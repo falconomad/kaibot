@@ -39,6 +39,13 @@ MD = "trend_momentum"
 R = 7
 SESSION = DAY.replace("-", "")
 
+# #1713 (audit 6: E36-2 #1539, E36-7 #1544, B6-5 #1521): with 0094 a rule pre-registered without a stop gets no
+# fail-safe stop and, with the intraday path off, the flatten sells nothing. This module proves the key (#585) of
+# the stop and intraday-sale machinery that still runs for a rule WITH a stop and the intraday path on: trend_momentum
+# is treated as such a rule here (Python: conftest fixtures; SQL: 0094's body with its two switches on). Every
+# idempotency assertion is unchanged.
+pytestmark = pytest.mark.usefixtures("md_rule_has_stop", "intraday_on")
+
 
 def at(hhmm: str):
     return pd.Timestamp(f"{DAY} {hhmm}", tz=NY).to_pydatetime()

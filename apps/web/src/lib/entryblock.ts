@@ -48,7 +48,7 @@ const WORDS = {
   data_check: ["daily prices failed a check", "New buys are blocked until the daily prices pass their check again. Sales still go out. The block ends by itself once the prices are right."],
   market_filter_off: ["market filter off", "The market filter is off, so the buys carried over from the last plan wait. Nothing else is blocked."],
   positions_unread: ["can't read the broker's positions", "The engine could not read what the broker holds, so it buys nothing until it can. Sales still go out."],
-  unknown: ["buys blocked, reason not known here", "The engine blocks new buys and gave a reason this page has no words for. Sales still go out. The Engine page has the log."],
+  unknown: ["buys blocked, reason not known here", "The engine blocks new buys and gave a reason this page has no words for. Sales still go out. Safety has the log, under Technical details."],
 } as const satisfies Record<string, readonly [string] | readonly [string, string]>;
 export type BlockCode = Exclude<keyof typeof WORDS, "unknown">;
 export const BLOCK_CODES = Object.keys(WORDS).filter((c) => c !== "unknown") as BlockCode[];

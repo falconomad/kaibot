@@ -14,6 +14,7 @@ import { MfaCode, NotOwner, SignIn } from "./pages/SignIn";
 import { aalOf, needsCode } from "./lib/mfa";
 import { Live } from "./pages/Live";
 import { Skeleton } from "./components/Skeleton";
+import { BootFrame } from "./components/BootFrame";
 import { ErrorBoundary, PageBoundary } from "./components/ErrorBoundary";
 import { ROUTE_LOADERS as load } from "./routes";
 import { STALE } from "./lib/poll";
@@ -136,18 +137,23 @@ function Gate() {
   // W6-23 (#1585): after the first screen, check that this device's notifications still reach it (lib/pushcheck, lazy)
   useEffect(() => {
     if (!isOwner) return;
-    const t = window.setTimeout(() => { void import("./lib/pushcheck").then((m) => m.startPushCheck(), () => null); }, 4000);
+    const t = window.setTimeout(() => {
+      void import("./lib/pushcheck").then((m) => m.startPushCheck(), () => null);
+      // P7-19 (#1678): this start's speed, kept on this device only (lib/vitals, lazy)
+      void import("./lib/vitals").then((m) => m.startVitals(), () => null);
+    }, 4000);
     return () => window.clearTimeout(t);
   }, [isOwner]);
 
-  if (session === undefined) return <Skeleton variant="center" />;
+  // P7-7 (#1638): until the session is known, and while the owner check runs, the frame index.html was painted with stays
+  if (session === undefined) return <BootFrame />;
   if (!session) return pathname === "/register"
     ? <Suspense fallback={<Skeleton variant="center" />}><Register search={search} /></Suspense> : <SignIn />;
   if (code) return <MfaCode session={session} />;
   // M-4 (#1231): offline at a cold start the ownership check is paused (react-query waits for a connection), not
   // failed: say so instead of a skeleton that never ends; it runs by itself when the connection is back.
   if (owner.isPending && owner.fetchStatus === "paused") return <NotOwner failed paused retry={() => { void owner.refetch(); }} />;
-  if (owner.isPending) return <Skeleton variant="center" />;
+  if (owner.isPending) return <BootFrame />;
   if (owner.data === false && me.isPending) return <Skeleton variant="center" />;
   if (owner.data === false && me.data?.member) {
     return <Suspense fallback={<Skeleton variant="center" />}><Member name={me.data.name} canInvite={me.data.can_invite === true} /></Suspense>;

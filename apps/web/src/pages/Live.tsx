@@ -1,14 +1,15 @@
 import { SPY_PRICE_ONLY } from "../lib/spydividend";
 import { serverNow } from "../lib/serverclock";
 import { skipToken, useQuery } from "@tanstack/react-query";
-import { Suspense, lazy, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
+import { markPot } from "../lib/potmark";
 import { Link, useNavigate } from "react-router-dom";
 import { engineChip, useOnline, useRunCtx } from "../components/Shell";
 import { asOfLine } from "../lib/snapshot";
 import { LimitMeters } from "../components/LimitMeters";
 import { PotChart, RANGES, type RangeKey, changePct, chartCaption, rangesFor } from "../components/PotChart";
 import { api, type Level, type Trade } from "../lib/api";
-import { BOOK_LEVELS, LEVELS, curve, stats } from "../lib/model";
+import { LEVELS, curve, stats } from "../lib/model";
 import { clock, dateEt, day, money, pct, px, R, signedMoney, timeBoth, tone, shares } from "../lib/fmt";
 import { exitText, ruleName } from "../lib/explain";
 import { etToday } from "../lib/derive";
@@ -22,7 +23,6 @@ import { HomeStatus, NewRunRow, TopHoldings, holdingRows } from "../components/H
 import { type StartState, startState } from "../lib/startstate";
 import { useBook } from "../components/useBook";
 import { mtmCurve } from "../lib/book";
-import { bookLine } from "../lib/multiday";
 import { DailyNoteCard } from "../components/DailyNote";
 import { engineDetail } from "../components/Experiment";
 import { dailyNote, showNote } from "../lib/engineevents";
@@ -38,6 +38,7 @@ import { nextAction } from "../lib/nextaction";
 import { NAME } from "../brand/brand";
 import { DEST } from "../routes";
 import { PRICE_SOURCE, lagFreshness } from "../lib/ownernotes";
+import { runEnd } from "../lib/endline";
 
 // #378: the market notices are their own chunk (the first load's budget is nearly full); nothing shows until it loads.
 // The market notices and the headline line (migration 0043): one chunk of their own, not first load
@@ -143,6 +144,8 @@ export function Live() {
   // #604: the market calendar for the "Next" line, from the market notices' answer when that chunk has fetched it
   // (kb_market_notices `sessions`); never asked for here.
   const calendar = useQuery<{ sessions?: string[] } | null>({ queryKey: ["market-notices"], queryFn: skipToken });
+  // P7-19 (#1678): when the pot is on the screen with the server's figures (lib/vitals keeps it on this device)
+  useEffect(() => { if (overview && !asOf) markPot(); }, [overview, asOf]);
   if (overviewError) return <ErrorState what="The run overview" error={overviewError} retry={retryOverview} />;
   // The book and the pot line are asked for beside the overview (lib/startup.ts), so they normally land with it.
   if (!overview) return <Skeleton variant="dashboard" />;
@@ -199,6 +202,7 @@ export function Live() {
   // W-8 (#885): the running rule's own limits (the heartbeat's experiment row at the run's level), not the day rules'
   const runExps = experimentsFrom(engineDetail(overview.heartbeat));
   const runRule = runExps.find((e) => e.level === run.level) ?? runExps[0] ?? null;
+  const endL = runEnd(overview, run); // S7-10 (#1650): the one end line (lib/endline)
   const allTime = pot - run.amount_usd;
   const src = live?.fresh?.kind ?? "none";
   // #604: one freshness rule for the pot, the holdings and the headlines (lib/freshness.ts); words only when not live
@@ -262,10 +266,10 @@ export function Live() {
       <ErrorBoundary name="Pot chart">
       <section aria-label="Pot over time" className="home-chart">
         <PotChart data={shown} start={chartStart} compact caption={run.kind === "paper" ? caption ?? "" : null} quiet={!!live?.live} benchmark={sameAll ? "same" : "spy"}
-          views peaks={shownBelow} endLine={bookLine(multiDayFrom(engineDetail(overview.heartbeat))?.raw, run.id)?.endPct ?? runRule?.retirePct ?? (run.level ? BOOK_LEVELS[run.level].endPct : null)}
+          views peaks={shownBelow} endLine={endL?.pct ?? null}
           base={range === "ALL" || !shown.length ? { pot: run.amount_usd, spy: run.amount_usd, same: run.amount_usd }
             : { pot: shown[0].pot, spy: shown[0].spy, ...(shown[0].spyMatched !== undefined ? { same: shown[0].spyMatched } : {}) }}
-          markers={(chapters.data ?? []).filter((c) => c.version > 0 && c.from).map((c) => ({ session: c.from.slice(0, 10), label: `v${c.version}` }))} />
+          markers={(chapters.data ?? []).filter((c) => c.version > 0 && c.from).map((c) => ({ session: c.from.slice(0, 10), label: "Changed" }))} />
         {ranges.length > 1 && <div className="range" role="group" aria-label="Chart range">
           {RANGES.filter(([k]) => ranges.includes(k)).map(([k, , label]) => <button key={k} type="button" aria-pressed={range === k} onClick={() => setRange(k)}>{label}</button>)}
           {/* S7-16: beside the buttons too, where the finger is (on a phone the pot's lines are above the screen by now) */}
@@ -342,9 +346,9 @@ export function Live() {
           {/* #1332 d: the rule's limits live on the Rule page; the two places a new reader needs are rows, not links in text */}
           <ul className="rows home-detail-rows">
             <li><Link to={DEST.rule} className="row"><span className="row-mid"><b>Rule and its limits</b><span className="muted">
-              {runRule && (runRule.capPct !== null || runRule.retirePct !== null) ? [runRule.capPct !== null ? `up to ${runRule.capPct}% invested` : null,
-                runRule.retirePct !== null ? `ends at ${runRule.retirePct}% below its peak` : null].filter(Boolean).join(" · ")
-                : `what ${NAME} follows, and what you can change`}</span></span><Chevron /></Link></li>
+              {[runRule?.capPct != null ? `up to ${runRule.capPct}% invested` : null,
+                endL ? `ends at ${Number(endL.pct.toFixed(1))}% below its peak` : null].filter(Boolean).join(" · ")
+                || `what ${NAME} follows, and what you can change`}</span></span><Chevron /></Link></li>
             <li><Link to="/how" className="row"><span className="row-mid"><b>How {NAME} decides</b><span className="muted">The five steps, in plain words</span></span><Chevron /></Link></li>
           </ul>
         </div>

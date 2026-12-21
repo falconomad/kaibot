@@ -5,7 +5,7 @@ import seedYaml from "../../../../config/universe_seed.yaml?raw";
 import presetsJson from "../data/presets.json";
 import type { Level } from "./api";
 import {
-  ADV_KEYS, BOLD_STEPS, CAUTION, HOURS, MAX_EXCLUDED, NUM_KEYS, PRESETS, canExclude, excludeStock, includeStock, RISK_KEYS, TIMING_KEYS, boldnessRisk, boldnessSteps, cautionOn, clampBody, diffConfig, diffSentence,
+  ADV_KEYS, BOLD_STEPS, CAUTION, HOURS, MAX_EXCLUDED, NUM_KEYS, PRESETS, canExclude, excludeStock, includeStock, RISK_KEYS, TIMING_KEYS, boldnessRisk, boldnessSteps, cautionOn, clampBody, diffConfig,
   dollars, focusSet, hoursShape, hoursWindow, levelDefaults, matchBoldness, matchPreset, nextOpenEt, normalizeBounds, presetBody,
   setBoldness, setCaution, toggleTheme, validateBody, type Bounds, type ConfigBody, type NumKey, type Themes,
 } from "./config";
@@ -31,6 +31,8 @@ function parseThemes(yaml: string): Themes {
   }
   return out;
 }
+
+const sentence = (r: { label: string; from: string; to: string }) => `${r.label}: ${r.from} → ${r.to}`;
 
 describe("themes.json mirrors config/universe_seed.yaml", () => {
   it("has the same keys, labels and symbols", () => {
@@ -184,7 +186,7 @@ describe("diff text", () => {
     expect(diffConfig(d, { ...d, preset: "custom", boldness: 1 }, THEMES)).toEqual([]);
   });
   it("speaks plain words", () => {
-    const rows = diffConfig(levelDefaults(b), presetBody("big_tech", b, THEMES, UNI), THEMES).map(diffSentence);
+    const rows = diffConfig(levelDefaults(b), presetBody("big_tech", b, THEMES, UNI), THEMES).map(sentence);
     expect(rows).toContain("Risk per trade (of the pot): 1.00% → 0.50%");
     expect(rows).toContain("New trades between: 09:35–15:45 ET → 10:00–15:45 ET");
     expect(rows.find((r) => r.startsWith("Focus"))).toBe("Focus: All 59 stocks → Only Big Tech, Hyperscalers, Semiconductors (13 stocks)");
@@ -194,7 +196,7 @@ describe("diff text", () => {
     const d = levelDefaults(b);
     const x = { ...toggleTheme(d, "energy"), strategies: { dip_reversal: true, spy_late_momentum: false } };
     x.focus = { ...x.focus, exclude: ["XOM"] };
-    const s = diffConfig(d, x, THEMES).map(diffSentence);
+    const s = diffConfig(d, x, THEMES).map(sentence);
     expect(s).toContain("Never traded: none → XOM");
     expect(s).toContain("SPY late-day rule: on → off");
     expect(s).toContain("Focus: All 59 stocks → Prefer Energy (2 stocks)");

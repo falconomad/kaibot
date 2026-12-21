@@ -90,6 +90,30 @@ def is_failsafe_sale(coid: str | None, symbol: str | None) -> bool:
                 and SALE_PURPOSE.match(m.group(5)))
 
 
+# The protective stop each rule's pre-registration declares, in ATR(20) below the entry (None: the rule has none).
+# Moved here from engine/live_daily.py (which imports it, the same dict) for audit 6, E36-2 (#1539): the fail-safes
+# place a stop only on a sleeve whose rule has one.
+PREREG_STOP_ATR: dict[str, float | None] = {"trend_momentum": None, "mom_12_1_band": None,
+                                            "mom_12_1_band_nofilter": None}
+
+
+def exit_kind(rule: str) -> str:
+    """How a rule's positions leave (Product, 18 Nov 2026, for the dashboard's stop alarm): "target_list" when its
+    pre-registration has no protective stop (the position is sold when it drops out of the rule's target list, so a
+    missing broker stop is expected), "broker_stop" when it has one (a missing stop is a real alarm). An unknown rule
+    is "broker_stop" (fail closed: its sleeve is shown as wanting a stop)."""
+    base = rule.split("~", 1)[0]
+    return "target_list" if base in PREREG_STOP_ATR and PREREG_STOP_ATR[base] is None else "broker_stop"
+
+
+def wants_stop(strategy: str) -> bool:
+    """Audit 6, E36-2 (#1539; backend-quant's choice, see the PR): a fail-safe places a protective stop on a sleeve
+    only when its rule's pre-registration has one. A rule that exits by its target list gets none: an emergency stop
+    10% below the last price is an exit the rule was never tested with, it sells at market into a gap (the scenario
+    the book is sized to survive, risk/gate.GAP_SCENARIO_PCT), and it rests at the venue after the engine is back."""
+    return exit_kind(strategy) != "target_list"
+
+
 def multi_day_names() -> tuple[str, ...]:
     from kaibot.strategies import registry
 
@@ -156,6 +180,9 @@ class Plan:
     unprotected: dict[str, float] = field(default_factory=dict)  # symbol -> multi-day shares no stop could cover
     # seed 772049902: symbol -> the venue's shares the flatten did not sell (a recent split, counts differ)
     split_held: dict[str, float] = field(default_factory=dict)
+    # E36-7 (#1544): symbol -> shares the flatten did not sell although no multi-day sleeve explains them (the
+    # intraday path is off, or the book is unknown)
+    unexplained: dict[str, float] = field(default_factory=dict)
     alarms: list[str] = field(default_factory=list)
 
     def summary(self) -> dict:
@@ -220,14 +247,21 @@ def split_like(have: float, book: float) -> float | None:
 
 
 def plan(positions: Mapping[str, dict], orders: list[dict], book: BookView | None, *, flatten: bool,
-         names: Iterable[str] | None = None, split_names: Iterable[str] = ()) -> Plan:
+         names: Iterable[str] | None = None, split_names: Iterable[str] = (),
+         sell_unexplained: bool = True) -> Plan:
     """The fail-safe plan for a silent engine. `positions`: the broker's, by symbol (qty, current_price); `orders`:
     its open orders (Alpaca shape, legs nested); `flatten`: it is the close minus 5 (or 4) minutes.
     `split_names`: symbols the venue posted a split for in the last SPLIT_HOLD_DAYS days (ratio unknown; the book's
     own `split_names` carry theirs): at the flatten, such a symbol whose split is reverse (`split_reverse_like`) and
     whose venue count differs from the book's is not sold (seed 772049902: the paper venue's unapplied reverse
-    split), it is held with an alarm."""
+    split), it is held with an alarm.
+    Audit 6, E36-7 / B6-5 (#1544, #1521): the flatten sells shares no multi-day sleeve explains only while
+    `sell_unexplained` (the intraday path is on: config/profiles.yaml `intraday.enabled`) and the book is known
+    (a book of source "none", or None, would make every position look intraday). Otherwise nothing is sold: such
+    shares are listed in `unexplained` and in an alarm.
+    E36-2 (#1539): a stop is planned only for a sleeve whose rule has one (`wants_stop`)."""
     names = tuple(names if names is not None else multi_day_names())
+    book_known = book is not None and book.source != "none"
     booked_splits = dict(book.split_names) if book is not None else {}
     venue_splits = set(split_names)
     out = Plan()
@@ -291,6 +325,8 @@ def plan(positions: Mapping[str, dict], orders: list[dict], book: BookView | Non
         cap = int(math.floor(md + EPS)) if rebased else 10 ** 12
         last = float(p.get("current_price") or 0) or None
         for s in mine:
+            if not wants_stop(s.strategy):  # E36-2: the rule has no stop by design; its shares stay multi-day
+                continue
             want = int(math.floor(s.qty * scale + EPS)) - int(math.floor(covered.get(clean(s.strategy), 0.0) + EPS))
             want = min(want, cap - int(math.floor(sum(covered.values()) + EPS)))
             if want < 1:
@@ -319,13 +355,24 @@ def plan(positions: Mapping[str, dict], orders: list[dict], book: BookView | Non
                               f"last {SPLIT_HOLD_DAYS} days (a paper split not applied yet?): nothing sold at the "
                               f"flatten; the owner checks the position")
             continue
+        if not sell_unexplained or not book_known:
+            # E36-7 (#1544): with the intraday path off nothing legitimate is intraday (the shares nobody explains
+            # are multi-day shares the book does not show yet, or the owner's), and with the book unknown every
+            # position would look intraday: nothing is sold, the alarm lists the shares
+            out.unexplained[sym] = float(intraday)
+            continue
         if md <= EPS:
             out.close.append(sym)
         else:  # keep the multi-day shares and their stops; free and sell the rest
             others = [o["id"] for o in sells if _md_stop(o, names) is None and o.get("id")]
             out.sell.append((sym, intraday, others))
-    if book is None or book.source == "none":
+    if not book_known:
         out.alarms.append("book unknown: multi-day shares taken from the resting multi-day stops only")
+    if out.unexplained:
+        why = "the book is unknown" if not book_known else "the intraday path is off"
+        out.alarms.append(f"close minus 5 min: shares no multi-day sleeve explains NOT sold ({why}): "
+                          + ", ".join(f"{k} {v:g}" for k, v in sorted(out.unexplained.items()))
+                          + "; the owner checks them")
     return out
 
 

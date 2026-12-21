@@ -51,9 +51,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 # #543 fixed (pragma integrity_check at open): journal_file compares reads by kind again
-KNOWN: dict[int, str] = {
-    1787: "halt_feed: an XML declaration with an unknown encoding raises LookupError out of HaltFeed.read",
-}
+# #1787 fixed (#1837: an undecodable or oddly-declared halt feed is one unreadable read): no strict xfail holds it
+KNOWN: dict[int, str] = {}
 GOOD_NUMBERS = ["1", "2", "10", "0.5", "3", 3, 2.5, "100.25"]
 
 

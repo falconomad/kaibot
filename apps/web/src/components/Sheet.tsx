@@ -8,6 +8,7 @@
 //   left it. A drag only ever closes (the same as "Keep running" / the X): it never confirms anything.
 // - Focus moves into the sheet and returns to the element that opened it; Tab stays inside while it is open; the page
 //   behind (#root) is inert while it is open.
+// - `nav` (S7-20, #1656): previous and next arrows in the title bar, to go through a list without closing the sheet.
 // - Height never animates; long content scrolls inside the sheet.
 // - `side` (#1333 g): from 1,100 px (#1371: one breakpoint set) a full-height panel at the right edge with no grabber and a light scrim, so the
 //   page beside it (the Positions table) stays in view. Phones and tablets keep the sheet. The side panel is not dragged.
@@ -40,7 +41,9 @@ const pageRoot = () => (typeof document === "undefined" ? null : document.getEle
 
 interface Drag { y0: number; dy: number; y: number; t: number; v: number; h: number; on: boolean }
 
-export function Sheet({ open, onClose, title, children, side = false }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; side?: boolean }) {
+export interface SheetNav { prev?: (() => void) | null; next?: (() => void) | null; prevLabel?: string; nextLabel?: string }
+
+export function Sheet({ open, onClose, title, children, side = false, nav }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; side?: boolean; nav?: SheetNav }) {
   const [shown, setShown] = useState(open);   // mounted
   const [leaving, setLeaving] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -195,6 +198,16 @@ export function Sheet({ open, onClose, title, children, side = false }: { open: 
         <div className="sheet-head" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
           <span className="sheet-grab" aria-hidden="true" />
           <h2 id={id} className="sheet-title">{title}</h2>
+          {nav && (nav.prev || nav.next) && (
+            <span className="sheet-nav">
+              <button type="button" className="sheet-step" aria-label={nav.prevLabel ?? "Previous"} disabled={!nav.prev} onClick={() => nav.prev?.()}>
+                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 6 L9 12 L15 18" /></svg>
+              </button>
+              <button type="button" className="sheet-step" aria-label={nav.nextLabel ?? "Next"} disabled={!nav.next} onClick={() => nav.next?.()}>
+                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 6 L15 12 L9 18" /></svg>
+              </button>
+            </span>
+          )}
           <button type="button" className="sheet-x" aria-label="Close" onClick={onClose}>
             <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M6 6 L18 18 M18 6 L6 18" /></svg>
           </button>

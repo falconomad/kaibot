@@ -1,5 +1,6 @@
 // S35: the agent room transcript. Model text is untrusted: it is only ever rendered as React text nodes (never as HTML),
 // and links come only from the evidence pack through safeUrl (http/https).
+import "./room.css";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api, type PackItem, type Room, type RoomSession } from "../lib/api";

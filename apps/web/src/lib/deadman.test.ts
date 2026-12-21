@@ -41,7 +41,7 @@ describe("W6-3: the last-resort stop's dot", () => {
     const old = deadmanCheck(health({ runs: [{ status: "succeeded", message: "x", start: ago(30) }] }), null, undefined, NOW);
     expect(old.problems).toContain("it has not run in the last 10 minutes");
     expect(deadmanCheck(health({ armed: false, runs: [] }), null, undefined, NOW).problems)
-      .toEqual(["no paper keys in Vault", "it has not run yet"]);
+      .toEqual(["no paper keys stored", "it has not run yet"]);
   });
 
   it("while kb_deadman_state loads: not green, said as being checked", () => {

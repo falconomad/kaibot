@@ -16,8 +16,9 @@ export const NOT_YET = "not available yet";
 /** The owner's budget (decision 25 section 6, 12 Dec 2026): three frozen-and-submitted tests a calendar month. The
  *  server enforces it; this number is only the fallback for words while the server has not answered. */
 export const BUDGET_PER_MONTH = 3;
-/** The engine side (the runner) starts after the release of Wed 16 Dec 2026 (decision 25, status line). */
-export const RUNNER_FROM = "2026-12-16";
+/** W6-28 / B7-5 (#1599, #1622): the test runner (ops/runner/queue.yaml, rule-tests-<weekday>) takes the queued tests
+ *  once each weekday, at most this many a day, on the first run of the day of the machine that runs it. */
+export const TESTS_PER_DAY = 3;
 
 // ---------------------------------------------------------------- the grammar
 
@@ -34,7 +35,9 @@ export interface RuleFields {
   list: string | null;
   /** the list's id in the storage (kb_rules().lists), when known */
   listId: number | null;
-  /** 2 Looks for: one or two from the fixed menu, in order (rank by the first, keep only those that pass the second). */
+  /** 2 Looks for: one or two from the fixed menu. With two, each stock gets one rank per signal and the two ranks count
+   *  equally (strategies/user_rule.py: the mean of the two percentile ranks; a stock needs both; 0073's read-back says
+   *  the same). The order does not change the result. */
   signals: SignalId[];
   /** 3 Holds: buy from the top N; keep a stock until it falls below rank M (M >= N). */
   enterN: number;
@@ -110,13 +113,15 @@ export const WEEKDAYS: { day: Weekday; short: string; long: string }[] = [
   { day: 4, short: "Thu", long: "Thursday" }, { day: 5, short: "Fri", long: "Friday" },
 ];
 
-/** A new rule's starting values (audit5 6.7 R4 "Default"): S&P 500, no signal chosen yet, 30 / 54, weekly, no filter.
- *  Tuesday is the day the rule that trades today decides on. */
-export const DEFAULT_FIELDS: RuleFields = { universe: "sp500", list: null, listId: null, signals: [], enterN: 30, stayM: 54, cadence: "weekly", weekday: 2, filter: "none" };
+/** A new rule's starting values (audit5 6.7 R4 "Default"): S&P 500, no signal chosen yet, 30 / 60, weekly, no filter.
+ *  Tuesday is the day the rule that trades today decides on. B7-9 (#1626): the sell line starts at twice the buy line
+ *  (KEEP_FACTOR), which the screen says, instead of an unexplained 54. */
+export const KEEP_FACTOR = 2;
+export const DEFAULT_FIELDS: RuleFields = { universe: "sp500", list: null, listId: null, signals: [], enterN: 30, stayM: 60, cadence: "weekly", weekday: 2, filter: "none" };
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(v)));
 
-/** Keep a field set inside the grammar: N in 10..50, M in N..150, at most two distinct known signals, a list only with
+/** Keep a field set inside the grammar: N in 5..30, M in N..100 (0073), at most two distinct known signals, a list only with
  *  a name. Applied to everything read from the server or the device, so a stored oddity can never reach the screen. */
 export function normalise(f: Partial<RuleFields> | null | undefined): RuleFields {
   const x = { ...DEFAULT_FIELDS, ...(f ?? {}) };
@@ -131,11 +136,16 @@ export function normalise(f: Partial<RuleFields> | null | undefined): RuleFields
     cadence: x.cadence === "monthly" ? "monthly" : "weekly", weekday, filter: x.filter === "index_trend" ? "index_trend" : "none" };
 }
 
-/** Toggle a signal: a third choice replaces the second (the menu allows one or two). */
+/** The menu allows one or two signals. */
+export const SIGNALS_MAX = 2;
+/** Toggle a signal. B7-7 (#1624): with two chosen, a third tap changes nothing (the screen says "Two at most: remove
+ *  one first"); it never swaps one out silently. */
 export function toggleSignal(have: SignalId[], id: SignalId): SignalId[] {
   if (have.includes(id)) return have.filter((s) => s !== id);
-  return have.length < 2 ? [...have, id] : [have[0], id];
+  return have.length < SIGNALS_MAX ? [...have, id] : have;
 }
+/** How two signals combine, in words (the server's read-back says the same: "the two ranks count equally"). */
+export const TWO_SIGNALS = "With two, each stock gets a rank for each and the two ranks count equally, so the order does not matter. A stock needs a value for both.";
 
 /** N changed: M follows so that M >= N always holds. */
 export const withEnter = (f: RuleFields, n: number): RuleFields => {
@@ -159,8 +169,8 @@ export function readBack(f: RuleFields, list?: ListInfo | null): { label: string
     : "one of your lists (none chosen yet)";
   const [a, b] = f.signals.map(signalOf);
   const looks = !a ? "not chosen yet: pick one or two from the menu"
-    : b ? `${a.short}; it keeps only stocks that are also ${b.short}` : a.short;
-  const holds = `up to ${f.enterN} stocks, bought from the top ${f.enterN} of the list. It keeps a stock until it falls below rank ${f.stayM}`;
+    : b ? `${a.short}, and ${b.short} (each stock gets one rank per signal; the two ranks count equally)` : a.short;
+  const holds = holdsWords(f);
   const decides = f.cadence === "weekly"
     ? `once a week, after ${WEEKDAYS[f.weekday - 1].long}'s close. Orders go out near the close of the next session (${dayAfter(f.weekday)})`
     : "once a month, after the close of the month's first session. Orders go out near the close of the next session";
@@ -172,26 +182,31 @@ export function readBack(f: RuleFields, list?: ListInfo | null): { label: string
   ];
 }
 
-/** C7-3 (#1612): the freeze sheet's sentence in parts; `step` is the builder's step (0 Picks from ... 4 Stays out when)
+/** B7-9 (#1626): Holds in plain words, the same in the read-back and under the field. */
+export const holdsWords = (f: RuleFields) =>
+  `up to ${f.enterN} stocks: it buys from the ${f.enterN} best-ranked. It keeps a stock it holds while the stock stays in the top ${f.stayM}, and sells it once it drops below`;
+
+/** C7-3 (#1612): the lock sheet's sentence in parts; `step` is the builder's step (0 Picks from ... 4 Stays out when)
  *  a phrase belongs to, null for the words between. Joined, the parts are exactly `sentence(f)`. */
 export interface SentencePart { text: string; step: 0 | 1 | 2 | 3 | 4 | null }
 export function sentenceParts(f: RuleFields): SentencePart[] {
   const when = f.cadence === "weekly" ? `Each week after ${WEEKDAYS[f.weekday - 1].long}'s close` : "Each month after its first session";
   const from = f.universe === "sp500" ? "from the S&P 500" : f.list ? `from your list “${f.list}”` : "from one of your lists";
   const [a, b] = f.signals.map(signalOf);
-  const what = a ? `with ${a.short}${b ? ` that are also ${b.short}` : ""}` : "";
+  // B7-7 (#1624): two signals are counted equally, never "the first, then also the second"
+  const what = a ? `with ${a.short}${b ? ` and ${b.short}, the two counted equally` : ""}` : "";
   const filter = f.filter === "none" ? "No market filter." : "It buys nothing new while the S&P 500 is below its 200-day average.";
   const parts: SentencePart[] = [
     { text: when, step: 3 }, { text: ", ", step: null }, { text: from, step: 0 }, { text: ", hold ", step: null },
     { text: `the ${f.enterN} stocks`, step: 2 },
   ];
   if (what) parts.push({ text: " ", step: null }, { text: what, step: 1 });
-  parts.push({ text: "; ", step: null }, { text: `keep each until it falls below rank ${f.stayM}`, step: 2 }, { text: ". ", step: null },
+  parts.push({ text: "; ", step: null }, { text: `keep each while it stays in the top ${f.stayM}`, step: 2 }, { text: ". ", step: null },
     { text: filter, step: 4 });
   return parts;
 }
 
-/** One sentence for the freeze sheet (R5): "Each week after Tuesday's close, from the S&P 500, hold ...". */
+/** One sentence for the lock sheet (R5): "Each week after Tuesday's close, from the S&P 500, hold ...". */
 export function sentence(f: RuleFields): string {
   return sentenceParts(f).map((p) => p.text).join("");
 }
@@ -233,7 +248,7 @@ export const LOCKED_WHY = `Why: these keep every rule inside the same limits, so
 
 export interface Budget { limit: number; used: number; left: number; resetsOn: string | null }
 
-/** Why "Freeze and test" cannot be used now, in words, or null. Order: the rule itself, then the list, then the budget,
+/** Why "Lock and test" cannot be used now, in words, or null. Order: the rule itself, then the list, then the budget,
  *  then the storage. */
 export function freezeBlocker(f: RuleFields, why: string, list: ListInfo | null, budget: Budget | null, storage: boolean, name = ""): string | null {
   if (!f.signals.length) return "Choose what the rule looks for first.";
@@ -241,15 +256,15 @@ export function freezeBlocker(f: RuleFields, why: string, list: ListInfo | null,
     if (!f.list) return "Choose one of your lists first.";
     if (!list) return "Checking your list…";
     if (list.checking) return `Checking ${list.checking} ticker${list.checking === 1 ? "" : "s"} of “${list.name}”…`;
-    if (list.refused.length) return `“${list.name}” has a refused ticker (${join(list.refused.slice(0, 3))}${list.refused.length > 3 ? " and more" : ""}). Remove it in Stock lists first.`;
-    if (list.accepted < LIST_MIN) return `“${list.name}” has ${list.accepted} accepted stock${list.accepted === 1 ? "" : "s"}. A rule holds at least ${LIST_MIN}, so its list needs at least ${LIST_MIN}. Add stocks in Stock lists.`;
+    if (list.refused.length) return `“${list.name}” has a refused ticker (${join(list.refused.slice(0, 3))}${list.refused.length > 3 ? " and more" : ""}). Remove it in My lists first.`;
+    if (list.accepted < LIST_MIN) return `“${list.name}” has ${list.accepted} accepted stock${list.accepted === 1 ? "" : "s"}. A rule holds at least ${LIST_MIN}, so its list needs at least ${LIST_MIN}. Add stocks in My lists.`;
     if (list.accepted < f.enterN) return `“${list.name}” has ${list.accepted} accepted stocks and the rule holds ${f.enterN}. A list needs at least as many stocks as the rule holds: hold ${list.accepted} or fewer, or add stocks.`;
   }
   if (!why.trim()) return "Write one line on why this should work.";
   // X7-1 (#1671): said before a test is spent; the server (0096) refuses the same
   const plain = plainLineWords("“Why should this work?”", why) ?? plainLineWords("The name", name);
   if (plain) return plain;
-  if (!storage) return "Freezing needs the rule storage, which is not ready yet. Your draft is kept.";
+  if (!storage) return "Locking needs the rule storage, which is not ready yet. Your draft is kept.";
   if (budget && budget.left <= 0) return `No tests left this month. Next test available on ${budget.resetsOn ? dateWord(budget.resetsOn) : "the 1st"}.`;
   return null;
 }
@@ -276,7 +291,7 @@ export function usedByLine(rules: StoredRule[], list: string): string | null {
 }
 export const BUDGET_WHY = [
   "Every test of an idea makes a lucky result more likely, so every test raises the pass mark for all your ideas.",
-  `A small number a month keeps the pass mark meaningful. Drafts are free; only "Freeze and run the test" uses one.`,
+  `A small number a month keeps the pass mark meaningful. Drafts are free; only "Lock and run the test" uses one.`,
 ];
 
 // ---------------------------------------------------------------- stored rules and their results
@@ -303,6 +318,9 @@ export interface Result {
   ideaProgramme: number | null; passMark: string | null;
   missing: string | null;
   series: { d: string; rule: number; spy: number }[];
+  /** #1702 (verdict rules 2): a hand-picked list is exploratory only; why the rule cannot pass, each in words */
+  exploratoryOnly: boolean | null;
+  cannotPassBecause: string[];
 }
 export interface StoredRule {
   id: string; name: string; state: RuleState; fields: RuleFields; why: string;
@@ -319,6 +337,43 @@ export interface StoredRule {
   planText: string | null; preregText: string | null; resultNote: string | null;
   /** true when the rule lives only on this device (the storage was not there when it was saved) */
   local?: boolean;
+  /** 0087 (#1583): the day of the verdict when the list carries it without the whole result */
+  testedOn?: string | null;
+  /** 0087: the test's result has more to show (kb_rules says so without sending it) */
+  hasResult?: boolean;
+  /** 0087 (#1702): a hand-picked list is exploratory only and can never pass; the reasons it cannot pass, in words */
+  exploratoryOnly?: boolean;
+  cannotPassBecause?: string[];
+  /** 0087: whether the server would start it as a paper experiment, and its reason when not */
+  mayExperiment?: boolean | null;
+  whyNotExperiment?: string | null;
+  /** 0087 (#1582): the paper-experiment request, if any. Nothing in the engine runs one yet (runs_on_paper false). */
+  experiment?: ExperimentRequest | null;
+}
+
+export interface ExperimentRequest {
+  state: "requested" | "running" | "ended" | "stopped";
+  endsOn: string | null; confirmFirst: number | null; requestedAt: string | null;
+  /** the server's word on whether anything runs it: false until the engine side exists */
+  runsOnPaper: boolean;
+}
+/** The experiment request as 0087's rule_experiment_view sends it (null for anything else). */
+export function experimentFrom(raw: unknown): ExperimentRequest | null {
+  const o = obj(raw);
+  if (!o) return null;
+  const st = String(o.state ?? "");
+  if (!["requested", "running", "ended", "stopped"].includes(st)) return null;
+  return { state: st as ExperimentRequest["state"], endsOn: str(o.ends_on), confirmFirst: numOr(o.confirm_first), requestedAt: str(o.requested_at),
+    runsOnPaper: o.runs_on_paper === true };
+}
+/** "each reason in words" (#1702): strings, or objects with a text; anything else is dropped. */
+function reasonsFrom(raw: unknown): string[] {
+  return (Array.isArray(raw) ? raw : []).flatMap((x) => {
+    if (typeof x === "string" && x.trim()) return [x.trim()];
+    const q = obj(x);
+    const t = q ? str(q.text) ?? str(q.message) ?? str(q.reason) : null;
+    return t ? [t] : [];
+  });
 }
 
 const str = (v: unknown) => (typeof v === "string" && v ? v : null);
@@ -375,6 +430,8 @@ export function resultFrom(raw: unknown): Result | null {
     finalCheckUsed: (hold?.final_check_used ?? o.final_check_used) === true,
     ideaProgramme: numOr(o.idea_no_programme), passMark: o.pass_mark_now === null || o.pass_mark_now === undefined ? null : String(o.pass_mark_now),
     missing: str(o.missing), series,
+    exploratoryOnly: typeof o.exploratory_only === "boolean" ? o.exploratory_only : null,
+    cannotPassBecause: reasonsFrom(o.cannot_pass_because),
   };
 }
 
@@ -385,9 +442,9 @@ export function blockWords(b: unknown): string | null {
     case "why_missing": return "Write one line on why this should work.";
     case "list_missing": return "Choose one of your lists first.";
     case "list_too_small": return `The list has ${numOr(o.size) ?? "too few"} stocks; it needs at least as many as the rule holds (${numOr(o.holds) ?? "top N"}).`;
-    case "tickers_not_accepted": return `Not accepted by the ticker check: ${(Array.isArray(o.symbols) ? o.symbols : []).join(", ")}. Remove them in Stock lists first.`;
+    case "tickers_not_accepted": return `Not accepted by the ticker check: ${(Array.isArray(o.symbols) ? o.symbols : []).join(", ")}. Remove them in My lists first.`;
     case "budget_used_up": return `No tests left this month. Next test available on ${str(o.resets_on) ? dateWord(String(o.resets_on)) : "the 1st"}.`;
-    case "not_draft": return "This rule is frozen. A changed rule is a new rule and a new test.";
+    case "not_draft": return "This rule is locked. A changed rule is a new rule and a new test.";
     default: return null;
   }
 }
@@ -408,9 +465,11 @@ export function ruleFrom(raw: unknown): StoredRule | null {
   const result = parsed && !parsed.testedOn ? { ...parsed, testedOn: str(test?.finished_at) } : parsed;
   const t = String(test?.state ?? "");
   const st = String(o.state ?? "");
+  // 0087 (#1583): kb_rules carries the verdict in `test` without the whole result
+  const listVerdict = test?.verdict === "passed" || test?.verdict === "did_not_pass" ? test.verdict : null;
   const state: RuleState = st === "frozen" ? (t === "running" ? "testing" : t === "could_not_run" ? "could_not_run" : "queued")
     : st === "testing" ? "testing"
-    : st === "tested" ? (result?.verdict ?? (t === "could_not_run" ? "could_not_run" : "tested"))
+    : st === "tested" ? (result?.verdict ?? listVerdict ?? (t === "could_not_run" ? "could_not_run" : "tested"))
     : STATES.includes(st as RuleState) ? (st as RuleState) : "draft";
   const rb = Array.isArray(o.readback) ? o.readback.flatMap((l) => {
     const q = obj(l); return q && str(q.label) && str(q.text) ? [{ label: String(q.label), text: String(q.text) }] : [];
@@ -424,6 +483,13 @@ export function ruleFrom(raw: unknown): StoredRule | null {
     canFreeze: typeof o.can_freeze === "boolean" ? o.can_freeze : null,
     planText: str(top.plan_text) ?? str(o.plan_text), preregText: str(top.prereg_text), resultNote: str(top.result_note),
     local: o.local === true,
+    testedOn: result?.testedOn ?? str(test?.tested_on) ?? (listVerdict ? str(test?.finished_at) : null),
+    hasResult: test?.has_result === true || result !== null,
+    exploratoryOnly: (result?.exploratoryOnly ?? (typeof test?.exploratory_only === "boolean" ? test.exploratory_only : null)) ?? fields.universe === "list",
+    cannotPassBecause: result?.cannotPassBecause.length ? result.cannotPassBecause : reasonsFrom(test?.cannot_pass_because),
+    mayExperiment: typeof test?.may_experiment === "boolean" ? test.may_experiment : null,
+    whyNotExperiment: str(test?.why_not_experiment),
+    experiment: experimentFrom(o.experiment ?? top.experiment),
   };
 }
 
@@ -451,23 +517,66 @@ export function groupOf(s: RuleState): Group {
   }
 }
 
+/** B7-12 (#1629): a draft discarded from the builder (retired before it was ever locked) leaves the library. */
+export const discarded = (r: StoredRule) => r.state === "retired" && !r.frozenAt && !r.ideaNo;
+
+/** The library's group of a rule: one with a paper-experiment request (requested or running) is listed under Paper
+ *  experiments, whatever its test state (0087, #1582). */
+export function groupOfRule(r: StoredRule): Group {
+  if (r.state !== "retired" && (r.experiment?.state === "requested" || r.experiment?.state === "running")) return "experiments";
+  return groupOf(r.state);
+}
+
+/** The words for a paper-experiment request (#1582): until the engine side exists, nothing runs it. */
+export function experimentLine(e: ExperimentRequest): string {
+  switch (e.state) {
+    case "requested": return e.runsOnPaper ? "Paper experiment requested" : "Paper experiment requested · nothing runs it yet";
+    case "running": return `Paper experiment${e.endsOn ? ` until ${dateWord(e.endsOn)}` : ""}`;
+    case "stopped": return "Paper experiment cancelled · nothing ran";
+    case "ended": return "Paper experiment ended";
+  }
+}
+
 /** The one line under a rule's name in the library, in words. */
 export function stateLine(r: StoredRule): string {
   const idea = r.ideaNo ? ` · idea ${r.ideaNo} of yours` : "";
+  if (r.experiment && r.state !== "retired" && (r.experiment.state === "requested" || r.experiment.state === "running")) return `${experimentLine(r.experiment)}${idea}`;
+  const on = r.result?.testedOn ?? r.testedOn ?? null;
+  const explo = r.exploratoryOnly && r.fields.universe === "list" ? " · exploratory only" : "";
   switch (r.state) {
-    case "draft": return r.local ? "Draft · saved on this device only · costs nothing until tested" : "Draft · not frozen yet · costs nothing until tested";
-    case "queued": return `Frozen · ${queuedWords()}${idea}`;
-    case "testing": return `Frozen · being tested now${idea}`;
-    case "tested": return `Tested · the result is ${NOT_YET}${idea}`;
-    case "could_not_run": return `Frozen · the test could not run${idea}`;
-    case "did_not_pass": return `Did not pass${r.result?.testedOn ? ` (${dateWord(r.result.testedOn)})` : ""}${idea}`;
-    case "passed": return `Passed on its own${r.result?.testedOn ? ` (${dateWord(r.result.testedOn)})` : ""}${idea}`;
+    case "draft": return r.local ? "Draft · saved on this device only · costs nothing until tested" : "Draft · not locked yet · costs nothing until tested";
+    case "queued": return `Locked · ${queuedWords(r.frozenAt)}${idea}`;
+    case "testing": return `Locked · being tested now${idea}`;
+    case "tested": return r.hasResult ? `Tested · open to see the result${idea}` : `Tested · the result is ${NOT_YET}${idea}`;
+    case "could_not_run": return `Locked · the test could not run${idea}`;
+    case "did_not_pass": return `Did not pass${on ? ` (${dateWord(on)})` : ""}${explo}${idea}`;
+    case "passed": return `Passed on its own${on ? ` (${dateWord(on)})` : ""}${idea}`;
     case "experiment": return `Paper experiment${r.experimentEnds ? ` until ${dateWord(r.experimentEnds)}` : ""}${idea}`;
     case "retired": return `Retired${idea}`;
   }
 }
 
-export const queuedWords = () => `queued: tests start after ${dateWord(RUNNER_FROM)}`;
+/** B7-5 (#1622): the weekday a queued test is expected by: the next weekday after the day it was locked (the runner takes
+ *  the queue once each weekday; a test locked after that day's run waits for the next one). New York dates. Null when
+ *  the lock time is not known. */
+export function expectedBy(lockedAt: string | null): string | null {
+  if (!lockedAt) return null;
+  const t = new Date(lockedAt);
+  if (Number.isNaN(t.getTime())) return null;
+  const ny = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(t);
+  const d = new Date(`${ny}T12:00:00Z`);
+  do d.setUTCDate(d.getUTCDate() + 1); while (d.getUTCDay() === 0 || d.getUTCDay() === 6);
+  return d.toISOString().slice(0, 10);
+}
+export const queuedWords = (lockedAt: string | null = null) => {
+  const by = expectedBy(lockedAt);
+  return by ? `waiting for its test, expected by ${dateWord(by)}` : "waiting for its test";
+};
+/** W6-28: the server's own status line (kb_rule_result.result_note), as a sentence; null when it sent none. */
+export const noteLine = (note: string | null | undefined): string | null => {
+  const n = (note ?? "").trim();
+  return n ? `${n.charAt(0).toUpperCase()}${n.slice(1)}${/[.!?]$/.test(n) ? "" : "."}` : null;
+};
 
 // ---------------------------------------------------------------- the result (R6)
 
@@ -477,13 +586,20 @@ const pp = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFi
 export function verdict(r: StoredRule): { head: string; body: string } {
   const res = r.result;
   switch (r.state) {
-    case "queued": case "draft":
-      return { head: `Queued: tests start after ${dateWord(RUNNER_FROM)}.`,
-        body: `The rule is frozen and its written test plan is kept. ${NAME} tests it on ten years of past prices once the test runner is switched on, and tells you when the result is in.` };
-    case "testing": return { head: "Being tested now.", body: `Testing on ten years of prices. You can leave; ${NAME} will tell you.` };
+    // W6-35: a draft is not "locked"; drafts open in the builder, so this is only a safe default
+    case "draft": return { head: "Draft.", body: "Not locked yet: nothing is tested until you lock it." };
+    case "queued": {
+      // B7-5 / W6-28 (#1622, #1599): when, from the lock day and the runner's weekday run; no fixed date; no promise of
+      // a notification (nothing sends one for a finished test yet)
+      const by = expectedBy(r.frozenAt);
+      return { head: by ? `Waiting for its test: expected by ${dateWord(by)}.` : "Waiting for its test.",
+        body: `The rule is locked and its written test plan is kept. ${NAME} tests the waiting rules once each weekday, up to ${TESTS_PER_DAY} a day, on ten years of past prices. This page checks again every minute while you have it open.` };
+    }
+    case "testing": return { head: "Being tested now.", body: "Testing on ten years of past prices. This page checks again every minute while you have it open." };
     case "tested": return { head: "Tested.", body: `The result in words is ${NOT_YET}.` };
     case "could_not_run":
-      return { head: "The test could not run.", body: res?.missing ? `Missing: ${res.missing}.` : `What was missing is ${NOT_YET}.` };
+      // W6-26 (#1599): the month's count is of locked rules, whatever the outcome; say so (backend-quant may change it)
+      return { head: "The test could not run.", body: `${res?.missing ? `Missing: ${res.missing}.` : `What was missing is ${NOT_YET}.`} This used one of your tests for the month; it is not given back.` };
     case "did_not_pass": {
       const ahead = res?.afterCosts !== null && res?.afterCosts !== undefined && res.afterCosts > 0;
       return { head: "Did not pass.", body: res?.sentence ?? (ahead ? "After costs it was ahead of the same amount in SPY, but not by more than luck would explain."
@@ -525,8 +641,18 @@ export function factsLine(res: Result | null): string | null {
 
 /** Only a rule that passed its own test may start as a paper experiment (decision 25 status line, 12 Dec 2026: the
  *  stricter wording holds until the owner says otherwise). */
-export const mayExperiment = (r: StoredRule) => r.state === "passed";
-/** A frozen rule cannot be edited: a changed rule is a new rule and a new test. */
+export const mayExperiment = (r: StoredRule) => r.state === "passed" && r.mayExperiment !== false && !r.experiment;
+/** 0087's reasons a passed rule cannot start (kaibot.rule_passed_refusal), in words. */
+export function whyNoExperiment(r: StoredRule): string {
+  if (r.experiment) return r.experiment.state === "stopped" ? "Its paper experiment was cancelled; a rule has one request only. Copy it as a new rule to try again."
+    : "It already has a paper-experiment request.";
+  switch (r.whyNotExperiment) {
+    case "hand_picked": return "A rule on a hand-picked list is exploratory only: it cannot run as a paper experiment.";
+    case "earlier_rules": return "It passed under the earlier, looser test, so it cannot run as a paper experiment. Copy it as a new rule to test it again.";
+    default: return "Only a rule that passed its own test can run as a paper experiment.";
+  }
+}
+/** A locked rule cannot be edited: a changed rule is a new rule and a new test. */
 export const editable = (r: StoredRule) => r.state === "draft";
 
 // ---------------------------------------------------------------- R7 and R8
@@ -539,12 +665,14 @@ export const CONFIRM_FIRST = 4;
  *  reaches the owner. KB412 carries the reason in its hint (rule_passed_refusal); 22023 names the argument in its
  *  message. Anything unknown (a lost connection, a server fault) is the same calm sentence. */
 const NOT_PASSED: Record<string, string> = {
-  draft: "This rule is still a draft. Freeze it and let its test run first.",
+  draft: "This rule is still a draft. Lock it and let its test run first.",
   queued: "This rule's test hasn't run yet, so it can't run as a paper experiment.",
   testing: "This rule's test is still running, so it can't run as a paper experiment yet.",
   could_not_run: "This rule's test couldn't run, so it can't run as a paper experiment.",
   no_result: "This rule's test has no result yet, so it can't run as a paper experiment.",
   did_not_pass: "This rule didn't pass its test, so it can't run as a paper experiment.",
+  hand_picked: "A rule on a hand-picked list is exploratory only, so it can't run as a paper experiment.",
+  earlier_rules: "This rule passed under the earlier, looser test, so it can't run as a paper experiment. Copy it as a new rule to test it again.",
   retired: "This rule is retired, so it can't run as a paper experiment.",
 };
 export function experimentRefusal(e: unknown): string {
@@ -572,9 +700,14 @@ export function nextMonday(now: Date): string {
   d.setUTCDate(d.getUTCDate() + add);
   return d.toISOString().slice(0, 10);
 }
+/** W6-35: n months later, kept inside the target month (31 Aug + 6 months = 28 Feb, never 3 Mar). */
 export function addMonths(iso: string, n: number): string {
   const d = new Date(`${iso}T00:00:00Z`);
+  const day = d.getUTCDate();
+  d.setUTCDate(1);
   d.setUTCMonth(d.getUTCMonth() + n);
+  const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  d.setUTCDate(Math.min(day, last));
   return d.toISOString().slice(0, 10);
 }
 
@@ -586,12 +719,17 @@ export function ordersFrom(raw: unknown): OrderList | null {
   const o = raw as Record<string, unknown>;
   const week = str(o.week);
   if (!week) return null;
+  // W6-35: a side that is not plainly buy or sell hides the whole list (a sale must never be shown as a buy)
+  let odd = false;
   const orders = (Array.isArray(o.orders) ? o.orders : []).flatMap((x): OrderLine[] => {
     const q = (x ?? {}) as Record<string, unknown>;
     const symbol = str(q.symbol), shares = numOr(q.shares ?? q.qty);
     if (!symbol || shares === null || shares <= 0) return [];
-    return [{ side: q.side === "sell" ? "sell" : "buy", symbol: symbol.toUpperCase(), shares, reason: str(q.reason) ?? "", sharePct: numOr(q.share_pct) }];
+    const side = typeof q.side === "string" ? q.side.trim().toLowerCase() : "";
+    if (side !== "buy" && side !== "sell") { odd = true; return []; }
+    return [{ side, symbol: symbol.toUpperCase(), shares, reason: str(q.reason) ?? "", sharePct: numOr(q.share_pct) }];
   });
+  if (odd) return null;
   return { week, deadline: str(o.deadline), left: numOr(o.confirmations_left), orders,
     answer: o.answer === "approve" || o.answer === "skip" ? o.answer : null };
 }

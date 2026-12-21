@@ -4,8 +4,8 @@ import { Link, useLocation, useOutletContext } from "react-router-dom";
 import { api, type Overview, type Run } from "../lib/api";
 import { signOutHere } from "../lib/signout";
 import { LEVELS, curve } from "../lib/model";
-import { type Limits, defaultRun, riskStatus, runEndedRed, runLimits } from "../lib/derive";
-import { bookLine } from "../lib/multiday";
+import { type Limits, defaultRun, riskStatus, runEndedRed } from "../lib/derive";
+import { meterLimits } from "../lib/endline";
 import { endedByRestart } from "../lib/haltend";
 import { Skeleton } from "./Skeleton";
 import { ErrorState } from "./States";
@@ -14,8 +14,9 @@ import { type Book, type SeriesPoint, bookChecks, potNow } from "../lib/book";
 import type { Snapshot } from "../lib/snapshot";
 import { engineClock } from "../lib/engineclock";
 import { exitKinds } from "../lib/engineevents";
-import { experimentsFrom, multiDayFrom } from "../lib/experiment";
-import { engineDetail } from "./Experiment";
+import { type Experiment, experimentTag, experimentsFrom, multiDayFrom } from "../lib/experiment";
+import { ExperimentSheetBody, engineDetail } from "./Experiment";
+import { ruleName } from "../lib/explain";
 import { type StopFacts, holdingsLine, stopFacts } from "../lib/stopfacts";
 import { Sheet } from "./Sheet";
 import { NavMenu } from "./NavMenu";
@@ -107,12 +108,30 @@ export const UNDER_MORE = ["/more", "/results", "/report", "/settings", "/how"];
 
 /** Page titles (document.title) follow the page names (page_map_v6.md section 6). Home keeps the app's own title. */
 const TITLES: [string, string][] = [["/positions", "Portfolio"], ["/activity", "Portfolio"], ["/results", "Results"], ["/report", "Results"],
-  ["/rule/rules", "Rules"], ["/rule/lists", "Rules"], ["/rule", "Rule"], ["/gate", "Rule"], ["/safety", "Safety"], ["/settings", "Settings"], ["/how", "Help"],
+  // N7-7 (#1606): each page under Rules has its own title
+  ["/rule/rules/new", "New rule"], ["/rule/rules/", "Rule"], ["/rule/rules", "Rules"], ["/rule/lists", "My lists"], ["/rule", "Current rule"], ["/gate", "Current rule"], ["/safety", "Safety"], ["/settings", "Settings"], ["/how", "Help"],
   ["/more", "More"]];
+/** A detail page's own name for its address, set while the page knows it (usePageName): a position is "<TICKER> ·
+ *  Portfolio" (D7-13, polish_p3_v5.md). Its address carries an id, so the name waits for the page's data. */
+const PAGE_NAMES = new Map<string, string>();
 export const pageTitle = (path: string) => {
-  const t = TITLES.find(([p]) => path === p || path.startsWith(p + "/"))?.[1];
+  const t = PAGE_NAMES.get(path) ?? TITLES.find(([p]) => path === p || (p.endsWith("/") ? path.startsWith(p) : path.startsWith(p + "/")))?.[1];
   return t ? `${t} · ${BRAND} · paper` : `${BRAND} · paper`;
 };
+
+/** A page names its own title for `path` (null: not known yet, the section's title stays). Set before the shell's title
+ *  effect on a first draw (a child's effect runs first), and on its own when the name arrives later. */
+export function usePageName(path: string, name: string | null) {
+  useEffect(() => {
+    if (!name) return;
+    PAGE_NAMES.set(path, name);
+    if (window.location.pathname === path) document.title = pageTitle(path);
+    return () => {
+      PAGE_NAMES.delete(path);
+      if (window.location.pathname === path) document.title = pageTitle(path);
+    };
+  }, [path, name]);
+}
 
 /** The Safety tab's dot: red while a halt or breach is in force, amber while the engine is offline in market hours
  *  (asleep at night is no dot). */
@@ -188,7 +207,7 @@ export function AccountMenu() {
     <NavMenu className="account-menu end hide-sm" buttonLabel="Settings and help" active={pathname === "/settings" || pathname === "/how"}
       icon={<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={GEAR_ICON} /></svg>}
       label={null}
-      items={[{ to: "/settings", label: "Settings", warm: warm("/settings") }, { to: "/how", label: `Help: how ${NAME} decides`, warm: warm("/how") },
+      items={[{ to: "/settings", label: "Settings", warm: warm("/settings") }, { to: "/how", label: "Help", warm: warm("/how") },
         { label: "Sign out", onSelect: () => { void signOutHere(); } }]} />
   );
 }
@@ -351,6 +370,22 @@ export const TAB_PAGES = ["/", "/positions", "/activity", DEST.rules, DEST.lists
 /** v4 PR 7: a detail page (two path segments: /positions/12, /rule/rules/new) is a push; a tab is a fade. */
 export const navKind = (path: string) => (!TAB_PAGES.includes(path) && path.split("/").filter(Boolean).length >= 2 ? "push" : "tab");
 
+/** S7-8 (#1648): the header's PAPER pill. While a rule runs as an experiment the pill is a button that opens the
+ *  experiment's sheet: Home and Rule keep the full row, the other pages no longer repeat it above their content. */
+function PaperPill({ title, exp, md }: { title: string; exp: Experiment | null; md: ReturnType<typeof multiDayFrom> }) {
+  const [open, setOpen] = useState(false);
+  if (!exp) return <span className="pill" title={title}>PAPER</span>;
+  return (
+    <>
+      <button type="button" className="pill-btn" aria-haspopup="dialog" title={`${title} · ${experimentTag(exp)}`} onClick={() => setOpen(true)}>
+        <span className="pill">PAPER<span className="pill-exp" aria-hidden="true"> · EXP</span></span>
+        <span className="sr-only">: {experimentTag(exp)}</span>
+      </button>
+      <Sheet open={open} onClose={() => setOpen(false)} title={ruleName(exp.strategy)}><ExperimentSheetBody e={exp} md={md} /></Sheet>
+    </>
+  );
+}
+
 export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) {
   // P7-2 (#1633): the last visit's run list and overview stand in (placeholderData: never in the cache) until the live
   // answers land; see `stored` below for what may use them.
@@ -424,7 +459,9 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
   const md = multiDayFrom(engineDetail(o?.heartbeat));
   // W4-02 (#1185): the multi-day book is measured by the engine's book line (as Positions shows it), not by the
   // realised-only curve against the retired day profile's limits
-  const limits = runLimits(lv, run.kind === "paper" ? bookLine(md?.raw, run.id) : null, dd);
+  // S7-10 (#1650): without the engine's book line the meter measures against the same end line as the chart, Results
+  // and Rule (lib/endline), never the retired day rules' run drawdown
+  const limits = meterLimits(o, run, dd);
   const risk = active ? riskStatus(run, oRisk, dayPct, dd, serverNow(), limits) : { severity: "ok" as const, items: [] as string[], red: [] as string[] };
   const kinds = exitKinds(md);
   const checks = bookQ.data?.session ? bookChecks(bookQ.data, kinds) : null;
@@ -443,7 +480,8 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
       <header className="top">
         <div className="brand-lockup">
           <Link to="/" className="brand" aria-label={`${BRAND} home`}><Logo animate idle /></Link>
-          <span className="pill" title={lv ? `Paper trading only · ${lv.name} level` : "Paper trading only"}>PAPER</span>
+          <PaperPill title={lv ? `Paper trading only · ${lv.name} level` : "Paper trading only"}
+            exp={run.kind === "paper" ? experimentsFrom(engineDetail(o?.heartbeat)).find((e) => e.experiment) ?? null : null} md={md} />
         </div>
         <TopNav dot={red.length ? "breach" : dot} />
         <div className="spacer" />

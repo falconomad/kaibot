@@ -85,7 +85,7 @@ def test_the_book_from_supabase_is_the_last_close():
     assert b.source == "store" and b.sleeves == [failsafe.SleeveView("trend_momentum", "B", 30.0, None)]
 
 
-def test_shares_held_by_other_orders_are_not_promised_to_a_new_stop():
+def test_shares_held_by_other_orders_are_not_promised_to_a_new_stop(md_rule_has_stop):
     pos = {"B": {"qty": "40", "current_price": "100"}}
     held = [{"id": "x", "symbol": "B", "side": "sell", "type": "limit", "qty": "30", "filled_qty": "0",
              "status": "new", "client_order_id": "manual"}]

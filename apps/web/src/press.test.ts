@@ -56,7 +56,7 @@ describe("press feedback and hover on touch screens (#1661)", () => {
   it("every row and tile named in the audit has a pressed state", () => {
     const active = ALL.filter((r) => r.selector.includes(":active") && !hoverOnly(r) && /background|transform:\s*scale|opacity/.test(r.body));
     const pressed = (cls: string) => active.some((r) => r.selector.includes(cls));
-    for (const cls of [".hold-row", ".row", ".more-row", ".posrow", ".note-btn", ".status-row", ".nt-row", ".since-row", ".hl-card", ".haltbar",
+    for (const cls of [".hold-row", ".row", ".more-row", ".note-btn", ".status-row", ".nt-row", ".since-row", ".hl-card", ".haltbar",
       ".navmenu-btn", ".rules-choice", ".rules-tile", "tr.click", "[role=menuitem]", ".exp-btn", ".halt-chip"])
       expect(pressed(cls), cls).toBe(true);
   });

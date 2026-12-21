@@ -8,6 +8,7 @@
 // a stop order as a fixed fact any more: steps 1, 6 and 7 read what the holdings have from the book's own stop state
 // (RunCtx.stops, lib/stopfacts.ts). No query of its own: the shell has read the book already. Without it (the book not
 // read yet) the page says that it does not know.
+import "./how.css";
 import { Link, useOutletContext } from "react-router-dom";
 import { NAME } from "../brand/brand";
 import type { RunCtx } from "../components/Shell";
@@ -50,7 +51,10 @@ export function HowItDecides() {
   const stops = useOutletContext<RunCtx | undefined>()?.stops ?? UNKNOWN_STOPS;
   return (
     <>
-      <h1 className="page-title">How {NAME} decides</h1>
+      {/* N7-7 (#1606): the page is "Help" everywhere (More, the footer, the menu, the browser title); its first topic is
+          how kaibo decides */}
+      <h1 className="page-title">Help</h1>
+      <p className="muted" style={{ margin: "0 0 var(--sp-3)" }}>How {NAME} decides, in five steps.</p>
       {/* #1334 h: the whole page in five boxes first; #1334 f: the steps start right away, the test phase note is at the end */}
       <ol className="how-strip" aria-label="In five steps">
         {STRIP.map((x) => <li key={x}>{x}</li>)}
