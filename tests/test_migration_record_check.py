@@ -220,16 +220,26 @@ def test_main_says_failed_when_the_history_cannot_be_read(tmp_path, capsys):
     assert "FAILED to read the history" in capsys.readouterr().out
 
 
-def _fake_psql(tmp_path: Path, rows: list[tuple[str, str]], code: int = 0) -> Path:
+def _fake_psql(tmp_path: Path, rows: list[tuple[str, str]], code: int = 0, net: str = "f\tf\tf",
+               net_code: int = 0) -> Path:
+    """A stand-in psql: the history rows for the history query; `net` (anon's USAGE on `net`, anon's and
+    authenticated's EXECUTE on net.http_post) for the B6-9 query (#1588)."""
     bindir = tmp_path / "bin"
     bindir.mkdir()
     data = tmp_path / "rows.tsv"
     data.write_text("".join(f"{v}\t{n}\n" for v, n in rows))
+    (tmp_path / "net.tsv").write_text(net + "\n")
     psql = bindir / "psql"
     psql.write_text(f"""#!/bin/sh
 printf '%s\\n' "$@" > "{tmp_path}/argv"
 printf '%s|%s\\n' "${{PGOPTIONS:-}}" "${{PGPASSWORD:-unset}}" > "{tmp_path}/env"
 [ {code} -eq 0 ] || {{ echo 'psql: connection refused' >&2; exit {code}; }}
+case "$*" in
+  *has_schema_privilege*)
+    printf '%s\\n' "$*" > "{tmp_path}/net_argv"
+    [ {net_code} -eq 0 ] || {{ echo 'psql: permission denied for schema net' >&2; exit {net_code}; }}
+    cat "{tmp_path}/net.tsv"; exit 0 ;;
+esac
 cat "{data}"
 """)
     psql.chmod(psql.stat().st_mode | stat.S_IXUSR)
@@ -258,6 +268,60 @@ def test_a_psql_failure_is_reported_as_failed(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
     assert mod.main(["--service", "kaibot-prod"]) == 2
     assert "connection refused" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------- B6-9 (#1588): `net` closed to the API roles
+@pytest.mark.parametrize(("answer", "found"), [
+    ("f\tf\tf", []),
+    ("t\tf\tf", ["net: anon has USAGE on schema net"]),
+    ("f\tt\tf", ["net: anon may EXECUTE net.http_post"]),
+    ("f\tf\tt", ["net: authenticated may EXECUTE net.http_post"]),
+    ("t\tt\tt", ["net: anon has USAGE on schema net", "net: anon may EXECUTE net.http_post",
+                 "net: authenticated may EXECUTE net.http_post"]),
+])
+def test_b6_9_each_open_door_to_net_is_a_difference(answer, found):
+    got = mod.net_problems(answer)
+    assert [g.split(" (")[0] for g in got] == found
+    assert all("#892" in g for g in got)
+
+
+@pytest.mark.parametrize("answer", ["", "0001\t0001_m", "f\tf", "x\ty\tz"])
+def test_b6_9_an_answer_it_cannot_read_is_a_difference(answer):
+    (got,) = mod.net_problems(answer)
+    assert got.startswith("net: could not read")
+
+
+def test_b6_9_the_query_asks_the_three_questions():
+    q = mod.NET_SQL
+    assert "has_schema_privilege('anon', 'net', 'usage')" in q
+    assert "has_function_privilege('anon', p.oid, 'execute')" in q
+    assert "has_function_privilege('authenticated', p.oid, 'execute')" in q
+    assert "proname = 'http_post'" in q
+
+
+def test_b6_9_main_fails_when_anon_can_use_net(tmp_path, monkeypatch, capsys):
+    bindir = _fake_psql(tmp_path, PRODUCTION_0047 + BACKFILL + APPLIED_0056, net="t\tt\tf")
+    monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
+    assert mod.main(["--service", "kaibot-prod"]) == 1
+    out = capsys.readouterr().out
+    assert "net: anon has USAGE on schema net" in out and "net: anon may EXECUTE net.http_post" in out
+    assert "migration record: 2 differences" in out
+    assert "service=kaibot-prod" in (tmp_path / "net_argv").read_text()  # through the same libpq service
+
+
+def test_b6_9_main_fails_when_the_net_check_cannot_run(tmp_path, monkeypatch, capsys):
+    bindir = _fake_psql(tmp_path, PRODUCTION_0047 + BACKFILL + APPLIED_0056, net_code=1)
+    monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
+    assert mod.main(["--service", "kaibot-prod"]) == 1
+    out = capsys.readouterr().out
+    assert "net: could not read" in out and "permission denied for schema net" in out
+
+
+def test_b6_9_a_list_migrations_file_has_no_database_to_ask(tmp_path, capsys):
+    f = tmp_path / "h.json"
+    f.write_text(json.dumps([{"version": v, "name": n} for v, n in PRODUCTION_0047 + BACKFILL + APPLIED_0056]))
+    assert mod.main(["--json", str(f)]) == 0
+    assert "net:" not in capsys.readouterr().out
 
 
 # ---------------------------------------------------------------- gaps and the schema level (#1253, audit 4 O-4)
