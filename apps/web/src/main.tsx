@@ -25,6 +25,7 @@ import { preloadPath, prefetchStart, rememberSeen } from "./lib/startup";
 import { afterFirstData } from "./pwa/after";
 import { keepSnapshot, readSnapshot } from "./lib/snapshot";
 import { watchNavDirection } from "./lib/navDirection";
+import { deferPopstate } from "./lib/popTransition";
 import { KEPT } from "./components/KeptPages";
 
 // Lazy routes (see routes.ts). Sign-in, the shell and Home stay in the first load so the first screen is one round trip.
@@ -227,6 +228,7 @@ if (!primeGlowFromUrl()) primeGlowArrival();
 
 // D7-1 (#1660): each navigation's direction from the history index (not the address depth), on <html data-nav>, before
 // React draws the new page. Between two kept tab pages it is a tab change.
+deferPopstate(); // before the router and watchNavDirection: Back slides too (lib/popTransition.ts)
 watchNavDirection((p) => KEPT.includes(p));
 // its keyframes: a stylesheet of its own, fetched once the first screen is up (first-load CSS budget)
 setTimeout(() => { void import("./navtransitions.css"); }, 500);
