@@ -88,7 +88,7 @@ def test_the_end_state_follows_the_drawn_event(seed, why):
 
 def test_judging_the_last_window_it_could_not_trade_fails_the_end_state(monkeypatch):
     """The teeth of 4: the stuck names judged again, as before."""
-    monkeypatch.setattr(Checker, "stuck_at_end", lambda self, names: set())
+    monkeypatch.setattr(Checker, "stuck_at_end", lambda self, names, buys=(): set())
     res = run_seed(114316854)
     assert any(v.startswith("at the end the book holds") for v in res.violations), res.report()
 
