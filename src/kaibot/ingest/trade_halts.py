@@ -172,7 +172,7 @@ def parse_feed_counted(body: bytes) -> tuple[datetime | None, list[Halt], list[s
         try:
             p = email.utils.parsedate_to_datetime(raw_pub)
             pub = p.astimezone(UTC) if p.tzinfo else p.replace(tzinfo=UTC)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):  # #1922: a huge year or offset overflows datetime
             raise FeedError(f"unreadable pubDate {raw_pub[:40]!r}") from None
     items = channel.findall("item")
     declared = _text(channel, "numItems")
