@@ -1,7 +1,8 @@
 import { SPY_PRICE_ONLY } from "../lib/spydividend";
 import { serverNow } from "../lib/serverclock";
 import { skipToken, useQuery } from "@tanstack/react-query";
-import { Suspense, lazy, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
+import { markPot } from "../lib/potmark";
 import { Link, useNavigate } from "react-router-dom";
 import { engineChip, useOnline, useRunCtx } from "../components/Shell";
 import { asOfLine } from "../lib/snapshot";
@@ -143,6 +144,8 @@ export function Live() {
   // #604: the market calendar for the "Next" line, from the market notices' answer when that chunk has fetched it
   // (kb_market_notices `sessions`); never asked for here.
   const calendar = useQuery<{ sessions?: string[] } | null>({ queryKey: ["market-notices"], queryFn: skipToken });
+  // P7-19 (#1678): when the pot is on the screen with the server's figures (lib/vitals keeps it on this device)
+  useEffect(() => { if (overview && !asOf) markPot(); }, [overview, asOf]);
   if (overviewError) return <ErrorState what="The run overview" error={overviewError} retry={retryOverview} />;
   // The book and the pot line are asked for beside the overview (lib/startup.ts), so they normally land with it.
   if (!overview) return <Skeleton variant="dashboard" />;
