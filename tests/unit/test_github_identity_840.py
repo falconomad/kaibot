@@ -147,3 +147,4 @@ def test_o6_1_one_required_check_dropped_is_named():
 def test_o6_1_the_weekly_workflow_runs_the_check_in_ci_mode():
     wf = (ROOT / ".github" / "workflows" / "guard.yml").read_text()
     assert "scripts/github_guard_check.py --ci" in wf and "schedule:" in wf and "contents: read" in wf
+    assert "ops/runner/allowed.yaml" in wf  # O6-2 (#1550): the runner's scripts are listed too
