@@ -197,6 +197,18 @@ def _json(o):
     raise TypeError(type(o))
 
 
+def engine_chain_tip(remote) -> str | None:
+    """E36-8 (#1592): the hash of the engine's newest event in Supabase (writer null; every other writer names
+    itself, migration 0097), where a new journal's chain goes on. Before 0097: the newest event, as before."""
+    try:
+        last = remote.select("event", {"select": "hash", "writer": "is.null", "order": "id.desc", "limit": "1"})
+    except Exception as e:
+        if "writer" not in str(e):
+            raise
+        last = remote.select("event", {"select": "hash", "order": "id.desc", "limit": "1"})
+    return last[0]["hash"] if last else None
+
+
 def canon(x):
     """What the row looks like after a trip through JSON (and through Supabase): datetimes as ISO text."""
     return json.loads(json.dumps(x, default=_json))
@@ -1111,7 +1123,7 @@ class JournalStore:
             rows["halt"] = rows.get("halt", []) + [
                 r for r in self.remote.select("halt", {"kind": "in.(multi_day_retired,multi_day_reenabled)"})
                 if r.get("id") not in have]
-            last = self.remote.select("event", {"select": "hash", "order": "id.desc", "limit": "1"})
+            tip = engine_chain_tip(self.remote)  # E36-8 (#1592): the engine's own newest row (writer null)
             seen = self._seen_now(self.observe(process))  # the journals before this one: known, not newer
         except Exception as e:
             raise BootstrapError(
@@ -1124,7 +1136,7 @@ class JournalStore:
                 self.journal.append("import", op)
                 self._apply(op)
                 n += 1
-        prev = last[0]["hash"] if last else None
+        prev = tip
         body = {"run_id": run and run["id"], "rows": n, "prev_hash": prev, **seen}
         book_line = takeover_book_line(hb if run else [], self.journal.journal_id)
         if book_line is not None and str(book_line.get("run_id")) == str(run["id"]):
