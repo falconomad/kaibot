@@ -6,6 +6,7 @@ import { KeyboardAvoidingView, RefreshControl, ScrollView, View } from "react-na
 import { type Anchor } from "@kaibot/shared/glow";
 import { useTheme } from "../theme";
 import { AppHeader } from "./AppHeader";
+import { ErrorBoundary } from "./ErrorBoundary";
 import { Icon } from "./Icon";
 import { PageGlow } from "./PageGlow";
 import { Press } from "./Press";
@@ -15,9 +16,9 @@ import { keyboardBehavior } from "./platform";
 
 export interface ScreenProps { children: ReactNode; anchor?: Anchor; /** the page's name, as an h1 */ title?: string; /** "‹ Portfolio": where the page came from */ back?: string | { label: string; to?: string };
   /** a page over the tabs draws the tab bar itself (default: when it has `back`) */ tabs?: boolean; header?: "app" | "plain" | "none"; onRefresh?: () => unknown; refreshing?: boolean;
-  /** stays under the scrolling part: a page's one action */ footer?: ReactNode; scrollRef?: ComponentProps<typeof ScrollView>["ref"]; /** no scrolling of its own (a list that scrolls itself) */ fixed?: boolean; testID?: string }
+  /** stays under the scrolling part: a page's one action */ footer?: ReactNode; scrollRef?: ComponentProps<typeof ScrollView>["ref"]; /** no scrolling of its own (a list that scrolls itself) */ fixed?: boolean; /** what stands in when the page itself breaks (Safety) */ fallback?: (retry: () => void) => ReactNode; testID?: string }
 
-export function Screen({ children, anchor = "more", title, back, tabs = back !== undefined, header = "app", onRefresh, refreshing, footer, scrollRef, fixed = false, testID }: ScreenProps) {
+export function Screen({ children, anchor = "more", title, back, tabs = back !== undefined, header = "app", onRefresh, refreshing, footer, scrollRef, fixed = false, fallback, testID }: ScreenProps) {
   const t = useTheme(), [pulling, setPulling] = useState(false);
   const pull = onRefresh && (() => { setPulling(true); void Promise.resolve(onRefresh()).finally(() => setPulling(false)); });
   const top = (
@@ -26,16 +27,17 @@ export function Screen({ children, anchor = "more", title, back, tabs = back !==
       {title !== undefined && <T size="xl" accessibilityRole="header">{title}</T>}
     </>
   );
+  const inside = <ErrorBoundary name={title ?? anchor} fallback={fallback}>{children}</ErrorBoundary>;
   const pad = { padding: t.space[4], gap: t.space[4] };
   return (
     <View style={{ flex: 1 }} testID={testID}>
       <PageGlow anchor={anchor} />
       {header !== "none" && <AppHeader run={header === "app"} />}
       <KeyboardAvoidingView behavior={keyboardBehavior} style={{ flex: 1 }}>
-        {fixed ? <View style={[{ flex: 1 }, pad]}>{top}{children}</View> : (
+        {fixed ? <View style={[{ flex: 1 }, pad]}>{top}{inside}</View> : (
           <ScrollView ref={scrollRef} style={{ flex: 1 }} contentContainerStyle={[pad, { paddingBottom: t.space[8] }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}
             refreshControl={pull ? <RefreshControl refreshing={refreshing ?? pulling} onRefresh={pull} tintColor={t.c.text3} colors={[t.c.accent]} progressBackgroundColor={t.c.surface} /> : undefined}>
-            {top}{children}
+            {top}{inside}
           </ScrollView>
         )}
         {footer && <View style={{ paddingHorizontal: t.space[4], paddingVertical: t.space[3], backgroundColor: t.c.bg, borderTopWidth: 1, borderTopColor: t.c.surface2 }}>{footer}</View>}

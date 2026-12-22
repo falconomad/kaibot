@@ -1,11 +1,11 @@
 import { noteServerTime } from "./serverclock";
-import { createClient, type RealtimeChannel, type RealtimeClient } from "./supa";
+import { createClient } from "./supa";
 import { makeApi, optional, rpcOn } from "./apiCore";
 // The stock summary's and the ticker checker's parsers are fetched with the pages that use them (Home's stock sheet,
 // Strategy), not in the first load: a static import here would pull their whole modules into it.
 import { type Marks, parseMarks } from "./marks";
 import { type ExtAnswer, parseExtended } from "./extended";
-import { STREAM_EVENT, STREAM_TOPIC, type Stream, parseStream } from "./stream";
+import { makePrices } from "./pricestream";
 import type { TickerCheck } from "./tickers";
 
 const url = import.meta.env.VITE_SUPABASE_URL as string;
@@ -160,72 +160,9 @@ const core = makeApi((fn, args) => supa.rpc(fn, args));
  *  lib/rulesRpc.ts, so their functions stay out of `api` and out of the first screen's bytes (size budget, #297). */
 export const optionalRpc = (fn: string, args?: Record<string, unknown>) => optional(() => rpc<unknown>(fn, args));
 
-/** The one shared subscription behind api.prices. */
-const PRICES_LEAVE_MS = 2_000;
-const priceStream: {
-  listeners: Set<(s: Stream) => void>; rt: RealtimeClient | null; ch: RealtimeChannel | null; joining: boolean;
-  leaveTimer: ReturnType<typeof setTimeout> | null;
-  /** `joined`: the channel was subscribed once; `down`: it was, and is lost now. */
-  joined: boolean; down: boolean; downs: Set<(down: boolean) => void>;
-} = { listeners: new Set(), rt: null, ch: null, joining: false, leaveTimer: null, joined: false, down: false, downs: new Set() };
+/** `stopRealtime`: at sign-out or another account (lib/session.ts) every realtime channel is left and its listeners go. */
+export const { prices, stopRealtime } = makePrices(() => supa.realtime());
 
-function setDown(down: boolean): void {
-  const p = priceStream;
-  if (p.down === down) return;
-  p.down = down;
-  for (const f of [...p.downs]) f(down);
-}
-
-function leavePrices(): void {
-  const p = priceStream;
-  if (p.leaveTimer) { clearTimeout(p.leaveTimer); p.leaveTimer = null; }
-  if (p.ch) { const ch = p.ch; p.ch = null; void p.rt?.removeChannel(ch); }
-  p.joined = false;
-  setDown(false);
-}
-
-/** Sign-out or another account (lib/session.ts): the price channel and every other realtime channel are left, and the
- *  listeners of the account before are dropped, so nothing it subscribed to reaches the next one. */
-export function stopRealtime(): void {
-  const p = priceStream;
-  leavePrices();
-  p.listeners.clear();
-  p.downs.clear();
-  void p.rt?.removeAllChannels().catch(() => []);
-}
-
-async function joinPrices(): Promise<void> {
-  const p = priceStream;
-  p.joining = true;
-  let rt: RealtimeClient;
-  try {
-    // The realtime code is not in the first load (lib/supa.ts): it is fetched here, the first time a page asks for
-    // streamed prices. If that fails the page stays on the 10 s poll, and the next page that asks tries again.
-    rt = p.rt = await supa.realtime();
-    await rt.setAuth().catch(() => {});  // the signed-in session's token, so the owner policy can see who asks
-    // A channel of this topic still leaving (an earlier leave) would be handed back by rt.channel and never join again.
-    const old = rt.getChannels().find((c) => c.topic === `realtime:${STREAM_TOPIC}`);
-    if (old) await rt.removeChannel(old).catch(() => "error");
-  } catch {
-    return;
-  } finally {
-    p.joining = false;
-  }
-  if (!p.listeners.size || p.ch) return;
-  const ch = rt.channel(STREAM_TOPIC, { config: { private: true } });
-  p.ch = ch
-    .on("broadcast", { event: STREAM_EVENT }, (m: { payload?: unknown }) => {
-      const s = parseStream(m.payload);
-      if (s) for (const f of [...p.listeners]) f(s);
-    })
-    .subscribe((status, err) => {
-      if (p.ch !== ch) return;
-      // refused by the owner policy: there is no stream here at all, which is not a stream that dropped
-      if (status === "CHANNEL_ERROR" && /unauthori[sz]ed|denied|policy/i.test(String(err?.message ?? ""))) return leavePrices();
-      if (status === "SUBSCRIBED") { p.joined = true; setDown(false); }
-      else if (p.joined) setDown(true);  // CHANNEL_ERROR, TIMED_OUT or CLOSED after a join; supabase-js joins again
-    });
-}
 
 /** kb_me (migration 0045): who the signed-in account is. */
 export interface Me { owner: boolean; member: boolean; helper: boolean; name: string | null; can_invite: boolean }
@@ -285,21 +222,8 @@ export const api = {
    *  leaving its own would take the next page's with it); the channel is left 2 s after the last page stops, so a move
    *  between Live and Positions keeps it. Refused (not the owner, 0032 not applied, the relay off): no message comes
    *  and the page stays on the 10 s poll; a refusal leaves the channel, so nothing retries until a page asks again. */
-  prices: (on: (s: Stream) => void, onDown?: (down: boolean) => void): (() => void) => {
-    const p = priceStream;
-    p.listeners.add(on);
-    if (onDown) { p.downs.add(onDown); onDown(p.down); }
-    if (p.leaveTimer) { clearTimeout(p.leaveTimer); p.leaveTimer = null; }
-    if (!p.ch && !p.joining) void joinPrices();
-    let done = false;
-    return () => {
-      if (done) return;
-      done = true;
-      p.listeners.delete(on);
-      if (onDown) p.downs.delete(onDown);
-      if (!p.listeners.size && !p.leaveTimer) p.leaveTimer = setTimeout(leavePrices, PRICES_LEAVE_MS);
-    };
-  },
+  prices,
+
   /** Stock summaries (migration 0023): the card from /api/summary, which writes today's on the first view (owner only,
    *  inside its own caps). Where the function is not deployed (local dev) the stored card is read with the RPC.
    *  Null: no card yet, or summaries unavailable here. */
