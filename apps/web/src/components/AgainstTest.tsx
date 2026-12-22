@@ -3,7 +3,6 @@
 // at least one compared session (the owner's choice 3B of the Results design: no empty box); never on a replay or a
 // past run (section 4, "Past run or replay shown"). Numbers are the weekly tracking report's (evaluation/tracking.py).
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
 import type { Run } from "../lib/api";
 import { STALE } from "../lib/poll";
 import { ageText, bandShape, bpPct, gapText, hasTracking, parseTracking, trackingCurve, verdictText, type Tracking } from "../lib/tracking";
@@ -47,12 +46,13 @@ export function AgainstTestCard({ t, start, now = new Date() }: { t: Tracking; s
   );
 }
 
-/** The Rule page's Evidence row: the verdict in words and a link to the chart on Results. Nothing without a report. */
+/** The Rule page's Evidence row: the verdict in words and the average gap. No link: Results no longer shows the chart
+ *  (S7-23), so there is nowhere to send her. Nothing without a report. */
 export function TrackingEvidence({ run }: { run: Run }) {
   const t = useTracking(run);
   if (!t) return null;
   const gap = t.meanAbsBp === null ? "" : ` Average gap ${bpPct(t.meanAbsBp)} a day (allowed: ${bpPct(t.toleranceBp)}).`;
   return (
-    <div><dt>Against the test</dt><dd>{verdictText(t)} {t.reason}{gap} <Link to="/results">Results ›</Link></dd></div>
+    <div><dt>Against the test</dt><dd>{verdictText(t)} {t.reason}{gap}</dd></div>
   );
 }

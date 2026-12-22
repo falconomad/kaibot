@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Overview } from "../lib/api";
 import type { SeriesPoint } from "../lib/book";
 import { Results } from "./Results";
-import { AgainstTest, AgainstTestCard } from "../components/AgainstTest";
+import { AgainstTest, AgainstTestCard, TrackingEvidence } from "../components/AgainstTest";
 import { DownloadBlock } from "../components/Download";
 import { parseTracking } from "../lib/tracking";
 import { ctxFor, emptyOverview, paperRun, render, replayRun, text } from "./testkit";
@@ -47,6 +47,11 @@ describe("Against the test (#1363, #1291)", () => {
     expect(t).toContain("Same rule replayed");
     expect(t).toMatch(/From the report of Fri 4 Dec/);
     expect(html).toContain("data-band");
+  });
+  it("the Rule page's row says the verdict and the gap, with no link to a chart that is not there", () => {
+    const html = render(<dl><TrackingEvidence run={run} /></dl>, { ctx, seeds: [{ key: ["tracking", run.id], data: TRACK }] });
+    expect(text(html)).toContain("Not judged yet. 3 of 20 sessions so far. Average gap 0.48% a day (allowed: 0.10%).");
+    expect(html).not.toContain("<a ");
   });
   it("never on a replay", () => {
     const r = replayRun();
