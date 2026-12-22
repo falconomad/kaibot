@@ -1,7 +1,7 @@
 // #1321 (UI-03, audit 5): Results replaces Report (docs/design/results_page.md). The week is the unit, because the rule
 // decides once a week: a day is only ever a row inside a week (the week sheet's "Day by day").
 // Data: lib/results.ts (pure). Until kb_results (#1349) is applied, the weeks and the stocks come from kb_equity_series,
-// kb_tape (paged), kb_book_closed and kb_book; nothing is invented when one of them is missing.
+// kb_results_orders (0100; kb_tape, paged, while it is missing), kb_book_closed and kb_book; nothing is invented when one of them is missing.
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -12,15 +12,15 @@ import { ErrorState } from "../components/States";
 import { Sheet } from "../components/Sheet";
 import { PotChart } from "../components/PotChart";
 import { DownloadBlock } from "../components/Download";
-import { api } from "../lib/api";
+import { api, optionalRpc } from "../lib/api";
 import type { SeriesPoint } from "../lib/book";
 import { curve } from "../lib/model";
 import { runEnd } from "../lib/endline";
 import { STALE } from "../lib/poll";
 import { parseSold, reasonText } from "../lib/multiday";
 import { px, tone } from "../lib/fmt";
-import { SAME_NOTE, arrowMoney, arrowPct, comparison, contributions, defaultPeriod, dm, figures, helpedHurt, ordersFrom, periods,
-  points, span, spyGapIn, tapeSince, wdm, weeks, type Contribution, type Order, type Period, type PeriodKey, type Week } from "../lib/results";
+import { SAME_NOTE, arrowMoney, arrowPct, comparison, contributions, defaultPeriod, dm, figures, helpedHurt, ordersOf, periods,
+  points, span, runOrders, spyGapIn, wdm, weeks, type Contribution, type Order, type Period, type PeriodKey, type Week } from "../lib/results";
 
 const pct1 = (v: number) => `${Number(Math.abs(v).toFixed(1))}%`;
 /** The colour of a figure as printed: a per cent that reads 0.0% is flat, never a red or green zero. */
@@ -40,8 +40,8 @@ export function Results() {
   const soldQ = useQuery({ queryKey: ["md-sold", run.id, 200], queryFn: () => api.bookClosed(run.id, 200), enabled: paper, staleTime: STALE.daily, retry: false });
   const daily = overview?.daily ?? [];
   const runStart = run.started_on ?? daily[0]?.session ?? null;
-  const tape = useQuery({ queryKey: ["results-tape", run.id, runStart], enabled: !!runStart, staleTime: STALE.daily,
-    queryFn: () => tapeSince((before) => api.tape(run.id, 500, before), runStart!) });
+  const orderQ = useQuery({ queryKey: ["results-orders", run.id, runStart], enabled: !!runStart, staleTime: STALE.daily,
+    queryFn: () => runOrders(() => optionalRpc("kb_results_orders", { p_run_id: run.id }), (before) => api.tape(run.id, 500, before), runStart!) });
   // N7-12 (#1675): the period is in the address (?period=month), replaced so it adds no history entry; a reload or a
   // shared link keeps it
   const [params, setParams] = useSearchParams();
@@ -79,7 +79,7 @@ export function Results() {
   const period = ps.find((p) => p.key === key)!;
   const fig = figures(period.pts, period.prev, run.amount_usd)!;
   const sold = parseSold(soldQ.data);
-  const orders = tape.data ? ordersFrom(tape.data.items, sold) : null;
+  const orders = orderQ.data ? ordersOf(orderQ.data.rows, sold) : null;
   const ws = weeks(all, run.amount_usd, orders ?? []);
   const shownWeeks = ws.filter((w) => w.fig.to >= period.pts[0].session);
   const cmp = comparison(fig.potUsd, fig.sameUsd);
@@ -128,9 +128,9 @@ export function Results() {
 
       <section className="res-weeks" aria-labelledby="wk-h">
         <h2 id="wk-h">Week by week</h2>
-        {tape.isError && <ErrorState compact what="The orders of each week" error={tape.error} retry={() => tape.refetch()} />}
-        {tape.data && !tape.data.complete && <p className="muted res-note">Only the newest orders are counted: the run has more than this page reads at once.</p>}
-        <WeekTable rows={shownWeeks} loading={tape.isPending && !!runStart} onOpen={setWeek} />
+        {orderQ.isError && <ErrorState compact what="The orders of each week" error={orderQ.error} retry={() => orderQ.refetch()} />}
+        {orderQ.data && !orderQ.data.complete && <p className="muted res-note">Only the newest orders are counted: the run has more than this page reads at once.</p>}
+        <WeekTable rows={shownWeeks} loading={orderQ.isPending && !!runStart} onOpen={setWeek} />
       </section>
 
       {paper && <HelpedHurt runId={run.id} period={period} orders={orders} endBook={book} potUsd={fig.potUsd} />}
