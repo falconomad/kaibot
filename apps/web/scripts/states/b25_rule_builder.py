@@ -155,7 +155,7 @@ def page(browser, dist, mock, w, h, path):
 def look(pg, name, w, fails, must=(), never=(), blue=True):
     SHOTS.mkdir(parents=True, exist_ok=True)
     body = pg.evaluate("document.body.innerText")
-    body = body.replace('Run: ', '')  # the header's run switcher says 'Run: Main run' to screen readers (#1915); the builder itself still offers no 'Run'
+    body = body.replace('Run:', '')  # the header's run switcher says 'Run: Main run' to screen readers (#1915); the builder itself still offers no 'Run'
     # sideways scrolling caused by these screens: anything in the page area (or a sheet) past the viewport's right edge.
     # The shell's fixed tab bar is measured by mobile_check; under this workspace's load it read 9 px wide for a moment.
     OVER = """() => { const W = document.documentElement.clientWidth;
