@@ -99,7 +99,7 @@ describe("R1: the Rule page", () => {
     expect(page()).toContain("Keep Hunter after all?");
     await act(async () => { button("Yes, keep Hunter").click(); });
     await settle();
-    expect(sent.calls.map((c) => c.payload)).toEqual([{ level: "aggressive" }]);
+    expect(sent.calls.map((c) => c.payload)).toEqual([{ level: "aggressive", expected_run: run.id }]);
   });
 });
 
@@ -139,7 +139,7 @@ describe("R2: the Change level sheet", () => {
     await act(async () => { confirm().click(); confirm().click(); }); // a retry, pressed twice
     await settle();
     expect(sent.calls.length).toBeGreaterThanOrEqual(2);
-    expect(new Set(sent.calls.map((c) => JSON.stringify([c.kind, c.payload])))).toEqual(new Set([JSON.stringify(["set_level", { level: "conservative" }])]));
+    expect(new Set(sent.calls.map((c) => JSON.stringify([c.kind, c.payload])))).toEqual(new Set([JSON.stringify(["set_level", { level: "conservative", expected_run: run.id }])]));
     expect(new Set(sent.calls.map((c) => c.idem)).size).toBe(1);
     await settle();
     expect(document.querySelector('[role="status"].rule-receipt')?.textContent).toMatch(/^Sent at .*Waiting for kaibo to pick it up\.$/);

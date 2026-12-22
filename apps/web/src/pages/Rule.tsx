@@ -6,6 +6,7 @@
 // Go / no-go's content lives here now (UI-15): the ten-year verdict in Evidence, the other rules and the closed-trade
 // report under "Other rules tested". The retired day rules' pages (Strategy, Fine-tune, their My lists) were removed
 // (#1602, owner 17 Dec 2026).
+import { runRefusal, sendForRun } from "../lib/runcommand";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -181,7 +182,8 @@ function LevelCard({ run, overview, fall, endPct, halted, offline, nextOpen }: {
         if (!r) throw new Error("the profiles are not in the database yet");
         return r;
       }
-      return api.command("set_level", { level }, keys.key("set_level", { level }));
+      return sendForRun(api.command, { kind: "set_level", payload: { level }, run: run.id, key: (renew) => { if (renew) keys.done("set_level", { level }); return keys.key("set_level", { level }); } })
+        .catch((e: unknown) => { const w = runRefusal(e); throw w ? new Error(w) : e; });
     },
     onSuccess: (_r, level) => {
       keys.done("set_level", { level }); if (rp.data?.profile) keys.done("set_level", { level, profile: rp.data.profile.id });

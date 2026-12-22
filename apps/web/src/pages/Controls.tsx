@@ -18,6 +18,7 @@ export function Controls({ run, overview, caption = pauseCaption(false, true) }:
         <p id="ctl-cap" className="ctl-cap">{caption}</p>
       </>)}
       {c.line && <p className={`ctl-cap pause-line${c.line.tone === "warn" ? " warn-text" : ""}`} role="status">{c.line.text}</p>}
+      {c.outcome && <p className="ctl-cap warn-text" role="alert">{c.outcome}</p>}
       {c.moved && <p className="ctl-cap warn-text" role="status">{c.moved}</p>}
       {c.error && !c.confirm && <p className="loss" role="alert">{c.error}</p>}
       {!c.ended && c.flat === "none" && <ListCard><ListRow danger icon="exit" tone="red" title={CONTROL_WORDS.sell} sub={SELL_NOTE} onPress={() => c.setConfirm(true)} /></ListCard>}
