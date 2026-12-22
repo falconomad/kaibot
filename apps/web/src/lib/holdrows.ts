@@ -4,7 +4,7 @@ import { ruleName } from "./explain";
 import { type PricedBook, markOf } from "./marks";
 
 export interface HoldingRowData { key: string; symbol: string; value: number; gain: number | null; to: string;
-  bar: { stop: number; now: number; target: number } | null; sub: string | null;
+  bar: { stop: number; now: number; target: number; /** the price paid */ paid?: number } | null; sub: string | null;
   /** Today's change against the previous close, in percent: only while the prices are live (lib/marks.ts). */
   day?: number | null;
   /** W6-5 (#1579): the price is not live ("as of 10:02 ET", "no trade yet today": lib/book.markNote) */
@@ -21,7 +21,7 @@ export function holdingRows(positions: Record<string, IntradayPos>, book: Book |
   const rows: [number, HoldingRowData][] = Object.entries(positions).map(([s, p]) => {
     const now = p.last ?? p.fill, value = p.qty * (now ?? 0);
     return [value, { key: `d-${s}`, symbol: s, value, gain: p.fill !== null && p.last !== null ? (p.last - p.fill) * p.qty : null,
-      to: `/positions/${p.trade_id}`, bar: now !== null && p.target > p.stop ? { stop: p.stop, now, target: p.target } : null,
+      to: `/positions/${p.trade_id}`, bar: now !== null && p.target > p.stop ? { stop: p.stop, now, target: p.target, ...(p.fill !== null ? { paid: p.fill } : {}) } : null,
       sub: p.status === "pending" ? "filling" : null }];
   });
   for (const p of book?.positions ?? []) {
@@ -45,3 +45,7 @@ export function movers<T extends { day?: number | null }>(rows: readonly T[], n 
   for (const r of [...rows].sort((a, b) => Math.abs(d(b)) - Math.abs(d(a)))) { if (pick.size >= n) break; pick.add(r); }
   return [...pick].slice(0, n).sort((a, b) => d(b) - d(a));
 }
+
+/** A row's second line: the company, then what the rule's line says after its name ("NVIDIA · 8 d"); the rule's own line
+ *  until the names have loaded. */
+export const holdLine = (r: HoldingRowData, name: string | null) => (name ? [name, r.book ? r.sub?.split(" · ")[1] : r.sub].filter(Boolean).join(" · ") : r.sub);

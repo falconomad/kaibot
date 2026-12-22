@@ -8,7 +8,9 @@ import type { SeriesPoint } from "../lib/book";
 import { type Statement, download, monthWord, parseStatement } from "../lib/statement";
 import { DOWNLOAD_WORDS, monthSoFar, statementFiles, statementMonths, statementView, useStatement } from "../lib/useStatement";
 import { ErrorState } from "./States";
-import { TChip, TONE_ICON } from "./Tone";
+import { ListCard, ListRow, SectionHead } from "./Cards";
+import { Sheet } from "./Sheet";
+import { TONE_ICON } from "./Tone";
 
 /** The three files of the month in hand; one that has nothing in it yet cannot be pressed. */
 function Files({ run, series, s }: { run: Run; series: SeriesPoint[] | undefined; s: Statement | null }) {
@@ -19,17 +21,22 @@ function Files({ run, series, s }: { run: Run; series: SeriesPoint[] | undefined
   );
 }
 
-/** Results' last card (approved prototype, colour v6): the newest month's files at once; the statement itself, and the
- *  other months, open in the sheet (DownloadBlock below, which shares this query). */
-export function DownloadCard({ run, series, onOpen }: { run: Run; series: SeriesPoint[] | undefined; onOpen: () => void }) {
-  const q = useStatement(run, null);
-  const s = parseStatement(q.data);
+/** Results' last list: the month's statement and the newest month's files, each in its sheet (they share one query). */
+export function DownloadCard({ run, series }: { run: Run; series: SeriesPoint[] | undefined }) {
+  const [open, setOpen] = useState<"statement" | "files" | null>(null), [last, setLast] = useState(open);
+  const show = (k: "statement" | "files") => { setLast(k); setOpen(k); };
+  const q = useStatement(run, null), s = parseStatement(q.data);
   return (
-    <section className="card res-dl tfill t-cyan" aria-labelledby="dlc-h">
-      <div className="res-dl-head"><TChip d={TONE_ICON.download} /><h2 id="dlc-h">Download</h2>{s && <span className="muted">{monthSoFar(s)}</span>}</div>
-      {q.isError && <ErrorState compact what="The statement" error={q.error} retry={() => q.refetch()} />}
-      <Files run={run} series={series} s={s} />
-      <button type="button" className="linkish" aria-haspopup="dialog" onClick={onOpen}>{DOWNLOAD_WORDS.open}</button>
+    <section className="res-dl" aria-labelledby="dlc-h">
+      <SectionHead id="dlc-h" count={s ? monthSoFar(s) : undefined}>Download</SectionHead>
+      <ListCard>
+        <ListRow icon={TONE_ICON.doc} tone="blue" title={DOWNLOAD_WORDS.open} sub={DOWNLOAD_WORDS.openSub} onPress={() => show("statement")} />
+        <ListRow icon={TONE_ICON.download} tone="cyan" title={DOWNLOAD_WORDS.files} sub={DOWNLOAD_WORDS.filesSub} onPress={() => show("files")} />
+      </ListCard>
+      <Sheet open={open !== null} onClose={() => setOpen(null)} title={last === "files" ? DOWNLOAD_WORDS.files : DOWNLOAD_WORDS.sheet}>
+        {last === "statement" && <DownloadBlock run={run} series={series} />}
+        {last === "files" && <>{q.isError && <ErrorState compact what="The statement" error={q.error} retry={() => q.refetch()} />}<Files run={run} series={series} s={s} /></>}
+      </Sheet>
     </section>
   );
 }
@@ -39,8 +46,7 @@ export function DownloadBlock({ run, series }: { run: Run; series: SeriesPoint[]
   const q = useStatement(run, month);
   const s = parseStatement(q.data);
   return (
-    <section className="card res-dl" aria-labelledby="dl-h">
-      <h2 id="dl-h">Download</h2>
+    <section aria-label={DOWNLOAD_WORDS.sheet}>
       {q.isError && <ErrorState compact what="The statement" error={q.error} retry={() => q.refetch()} />}
       {q.isPending && <span className="sk sk-line" role="status" aria-label="Loading" />}
       {!q.isPending && !q.isError && !s && <p className="muted res-note">{DOWNLOAD_WORDS.none}</p>}

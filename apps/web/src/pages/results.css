@@ -1,46 +1,37 @@
 /* #1321 Results (docs/design/results_page.md section 3). Tokens only. */
-.res-seg { width: 100%; max-width: 480px; }
+.res-seg { width: 100%; } @media (min-width: 761px) { .res-seg { max-width: 480px; } }
 .res-seg button { flex: 1 1 0; padding: 0 var(--sp-3); }
 @media (max-width: 359px) { .res-seg button { flex: 1 1 auto; padding: 0 var(--sp-2); white-space: nowrap; } }
 .res-seg button:disabled { opacity: 0.45; cursor: not-allowed; }
-.res-period { margin: var(--sp-3) 0 var(--sp-2); color: var(--text-2); font-size: var(--t-sm); }
 .res-note { font-size: var(--t-sm); margin: var(--sp-1) 0 var(--sp-2); }
 .res-ended { margin: 0 0 var(--sp-3); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); }
 
-/* figures row: one card, hairlines between; 2 x 2 on phones, 4 across from tablet */
-.res-figs { display: grid; grid-template-columns: 1fr 1fr; padding: 0; gap: 0; overflow: hidden; }
-.res-tile { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-4) var(--sp-4); min-width: 0; }
-.res-tile:nth-child(2n) { border-left: 1px solid var(--line); }
-.res-tile:nth-child(n+3) { border-top: 1px solid var(--line); }
-.res-tile-l { font-size: var(--t-sm); color: var(--text-2); }
-.res-tile-v { font-size: var(--t-lg); font-weight: 600; }
-.res-tile-s { font-size: var(--t-sm); }
-@media (min-width: 761px) {
-  .res-figs { grid-template-columns: repeat(4, 1fr); }
-  .res-tile:nth-child(n) { border-top: 0; border-left: 1px solid var(--line); }
-  .res-tile:first-child { border-left: 0; }
-}
-.res-cmp { font-size: var(--t-sm); margin: var(--sp-3) 0 var(--sp-4); }
-.res-chart { margin-bottom: var(--sp-5); }
+/* one figure, its chart, three facts (clean-up, owner-approved 22 Dec 2026) */
+.res-main { padding: var(--sp-4); }
+.res-period { margin: 0; color: var(--slate); font-size: var(--t-cap); }
+.res-figure { display: flex; align-items: baseline; gap: var(--sp-2); margin: 0 0 var(--sp-3); font-weight: 600; } .res-figure b { font-size: 40px; line-height: 1.15; font-weight: 700; letter-spacing: -0.02em; } /* token-exempt: the page's one figure, between --t-xl and --t-hero */
+.res-figure b::before { display: none; }
+.res-facts > .lc-facts { border-top: 0; }
+.res-cmp { margin: 0; padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-3); border-top: 1px solid var(--rule); color: var(--slate); font-size: var(--t-cap); line-height: 1.4; }
 
-/* week by week: rows on phones and tablets, a table on desktop */
-.res-weeks { margin-bottom: var(--sp-5); }
-.res-weeks h2 { font-size: var(--t-md); font-weight: 600; margin: 0 0 var(--sp-3); }
-.res-week { text-align: left; cursor: pointer; color: inherit; }
-.res-week .row-end { display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-hair); white-space: nowrap; }
+/* week by week: rows on phones and tablets, a table on desktop; two bars, kaibo and SPY, on one scale */
+.res-weeks, .res-helped, .res-dl { display: flex; flex-direction: column; gap: var(--sp-3); }
+.res-bars { flex: none; display: flex; flex-direction: column; gap: var(--sp-1); width: 44px; }
+.res-bars i { height: 5px; border-radius: var(--r-pill); background: var(--s-spy); transform-origin: left; } .res-bars i:first-child { background: var(--slate); } .res-bars i.gain { background: var(--gain); } .res-bars i.loss { background: var(--loss); }
+.res-end { flex: none; min-width: 74px; display: flex; flex-direction: column; align-items: flex-end; font-size: var(--t-sm); white-space: nowrap; } .res-end .res-spy { color: var(--slate); font-size: var(--t-cap); }
 .res-noorders { color: var(--text-3); }
 table.res-weektable { display: none; }
 .res-weeklink { background: none; border: 0; padding: 0; color: var(--text); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline;
   text-underline-offset: 3px; min-height: 44px; }
 @media (min-width: 1280px) {
   .res-weekrows { display: none; }
-  table.res-weektable { display: table; width: 100%; }
+  table.res-weektable { display: table; width: 100%; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r-list); overflow: hidden; }
 }
 
 /* what helped, what hurt: two columns; stacked under 360 px */
-.res-helped { margin-bottom: var(--sp-5); }
 .res-hh { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-4); }
 @media (max-width: 359px) { .res-hh { grid-template-columns: 1fr; } }
+.res-helped .card { margin: 0; }
 .res-helped h3, .res-weekdetail h3 { font-size: var(--t-sm); font-weight: 600; margin: var(--sp-2) 0 var(--sp-2); }
 .res-hhlist { list-style: none; margin: 0; padding: 0; }
 .res-hhlist li { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); align-items: baseline; padding: var(--sp-2) 0; border-top: 1px solid var(--line); }
@@ -59,10 +50,9 @@ table.res-weektable { display: none; }
 .res-first p { margin: 0; }
 
 /* #1363 / #1291 Against the test, #1290 Download (bff2) */
-.res-test, .res-dl { margin-bottom: var(--sp-5); }
-.res-test h2, .res-dl h2 { font-size: var(--t-md); font-weight: 600; margin: 0 0 var(--sp-3); }
 .res-test-verdict { margin: 0 0 var(--sp-2); }
 .res-test-stale { padding: var(--sp-2) var(--sp-3); border: 1px solid var(--warn-line); border-radius: var(--r-row); background: var(--amber-tint); }
+.res-test { margin-bottom: var(--sp-5); } .res-test h2 { font-size: var(--t-md); font-weight: 600; margin: 0 0 var(--sp-3); }
 .res-dl-month { display: inline-flex; gap: var(--sp-2); align-items: center; margin: 0 0 var(--sp-2); font-size: var(--t-sm); color: var(--text-2); }
 .res-dl-month select { min-height: 44px; }
 .res-dl-figs { display: grid; grid-template-columns: 1fr auto; gap: var(--sp-1) var(--sp-4); margin: 0 0 var(--sp-2); }
@@ -72,30 +62,4 @@ table.res-weektable { display: none; }
 .res-dl-btns { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); }
 .res-dl-btns button { min-height: 44px; }
 .res-dl-figs dt.sub { padding-left: var(--sp-3); }
-
-/* colour v6 (#1947): each figure on its tone's fill; weeks by result; SPY always in its own colour */
-.res-tile { background: linear-gradient(135deg, var(--f), var(--t)), var(--f); }
-.res-tile .res-tile-l, .res-tile .muted { color: var(--slate); }
-.res-tile.t-spy .res-tile-l, .res-spy { color: var(--s-spy-ink); }
-.res-tile.t-spy .res-tile-l { font-weight: 600; }
-.res-b { color: var(--sea-ink); font-weight: 600; } .res-s { color: var(--ai); font-weight: 600; }
-.res-tile-bar { position: relative; height: 6px; margin-top: var(--sp-1); border-radius: var(--r-pill); background: color-mix(in srgb, var(--paper) 50%, transparent); overflow: hidden; }
-.res-tile-bar i { position: absolute; inset: 0; background: var(--sea); transform-origin: left; }
-.res-week .res-noorders { color: var(--slate); font-size: var(--t-sm); }
-.res-tile-s > :is(.gain, .loss) { font-weight: 600; }
-@media (min-width: 761px) { /* four cards, as the desktop prototype */
-  .res-figs { gap: var(--sp-4); border: 0; background: transparent; overflow: visible; border-radius: 0; }
-  .res-tile:nth-child(n) { border: 1px solid var(--l); border-radius: var(--r-card); }
-  .res-tile-v { font-size: var(--t-xl); }
-}
-.res-tile .flat { color: var(--ink); }
-/* the desktop table: a week's row on its result's tint, the pot's figure as a pill */
-.res-weektable tbody td { background: var(--t); border-color: var(--l); }
-.res-weektable .muted, .res-weektable .res-noorders { color: var(--slate); }
-.res-pill { display: inline-block; padding: var(--sp-hair) var(--sp-2); border-radius: var(--r-pill); font-weight: 600; box-shadow: inset 0 0 0 1px var(--l); }
-/* phones: the chart's card fades from the sea tint (approved prototype); desktop stays plain */
-@media (max-width: 760px) { .res-chart { background: radial-gradient(120% 120% at 0% 0%, var(--sea-tint), var(--surface) 70%); } }
-.res-dl-head { display: flex; align-items: center; gap: var(--sp-3); margin: 0 0 var(--sp-3); }
-.res-dl .res-dl-head h2 { flex: 1; margin: 0; }
-.res-dl.tfill button:not(.linkish) { background: var(--surface); }
-.res-dl .linkish { margin-top: var(--sp-2); }
+@media (max-width: 360px) { .res-main { padding: var(--sp-3); } }

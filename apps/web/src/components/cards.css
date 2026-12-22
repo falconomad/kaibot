@@ -1,12 +1,12 @@
 /* The clean-up's plain cards (components/Cards.tsx; cleanup.md 1): surface, one hairline, no fill, no shadow. The tones are
    tiles.css .tn-…: --tn the colour, --tt its tint, --tl its line. */
-.lc { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--rule); border-radius: 20px; overflow: hidden; } /* token-exempt: the clean-up's card corner */
+.lc { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r-list); overflow: hidden; }
 .lc-ic { flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .lc-chev { color: var(--stale); transition: transform var(--d-base) var(--ease); }
 [aria-expanded=true] > .lc-chev { transform: rotate(90deg); }
 .lc-row, .lc-top { display: flex; align-items: center; gap: var(--sp-3); width: 100%; height: auto; box-sizing: border-box; border: 0; border-radius: 0; background: none; color: var(--ink);
   font-weight: 400; text-align: left; text-decoration: none; white-space: normal; }
-.lc-row { min-height: 60px; padding: 11px 14px; font-size: var(--t-sm); line-height: 1.35; } /* token-exempt: a name, a line and a state side by side at 390 px (cleanup.md 1) */
+.lc-row { min-height: 60px; padding: var(--row-pad); font-size: var(--t-sm); line-height: 1.35; }
 .lc > :not(:first-child) > .lc-row, .lc > .lc-row:not(:first-child) { border-top: 1px solid var(--rule); }
 .lc-row.on { background: var(--sea-tint); }
 :is(a, button).lc-row, button.lc-top { transition: background var(--d-fast) var(--ease); }

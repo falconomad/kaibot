@@ -143,7 +143,7 @@ describe("S7-19 (#1655): the phone rows' sort", () => {
 
 describe("S7-19: the company's short name on a phone row", () => {
   it("drops the legal form", async () => {
-    const { shortName } = await import("../lib/portfolioview");
+    const { shortName } = await import("../lib/companies");
     expect(shortName("NVDA")).toBe("NVIDIA");
     expect(shortName("XOM")).toBe("Exxonmobil");
     expect(shortName("JPM")).toBe("JPMorgan Chase");

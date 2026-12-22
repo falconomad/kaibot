@@ -20,8 +20,8 @@
 //   by the rule the browser uses (src/lib/logotile.ts); {} when the image is no PNG or cannot be read. The phones ask it for
 //   a stock that data/logo_colors.json does not have, because they cannot read an image's pixels. The same checks, limits
 //   and caching as the image: nothing about the image or the caller goes anywhere else.
-import { pngPixels } from "./_png";
-import { SIDE, tileFromPixels } from "../src/lib/logotile";
+import { pngPixels } from "./_png.js";
+import { SIDE, tileFromPixels } from "../src/lib/logotile.js";
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 

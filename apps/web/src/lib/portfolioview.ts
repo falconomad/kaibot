@@ -4,7 +4,7 @@ import sectors from "../data/symbols.json";
 import type { Trade, Level } from "./api";
 import { type Book, type BookPosition, bookChecks, holdingView } from "./book";
 import { type BuyState, buyStateText } from "./carry";
-import { companyName } from "./companies";
+import { shortName } from "./companies";
 import { type Unfilled, unfilledLine } from "./engineevents";
 import { exitOf } from "./exits";
 import { type Experiment, experimentTag, findExperiment } from "./experiment";
@@ -47,17 +47,6 @@ export const PORTFOLIO = [
 export const dayListHidden = (rows: number, total: number, page: number, sold: number) => rows === 0 && total === 0 && page === 0 && sold > 0;
 export const NO_TRADES = "No trades in this run yet. Each closed or open trade appears here with the reason it was made and how it closed.";
 export const pagerText = (all: boolean, total: number, page: number) => `${all ? `${total} total · ` : ""}page ${page + 1} of ${Math.max(1, Math.ceil(total / TRADES_PAGE))}`;
-
-/** S7-19 (#1655): the company's name for a phone row's grey line, without its legal form ("NVIDIA", "Exxonmobil",
- *  "JPMorgan Chase"), so "NVIDIA · 38 shares · 4 days" stays one line at 390 px. Null when the list has no name. */
-export function shortName(symbol: string): string | null {
-  const n = companyName(symbol);
-  if (!n || n === symbol) return null;
-  let s = n.replace(/\s*\(.*\)$/, "");
-  for (let i = 0; i < 3; i++)
-    s = s.replace(/[,\s]+(Corporation|Corp\.?|Incorporated|Inc\.?|Holdings?|Company|Co\.?|& Co\.?|and Company|plc|PLC|Ltd\.?|Limited|N\.V\.|S\.A\.|Group|Class [A-C])$/i, "").trim();
-  return s || n;
-}
 
 /** S7-19: the phone rows' sorts, largest first. A row without the figure (no price for today yet) goes last. */
 export type PhoneSort = "value" | "day" | "gain";

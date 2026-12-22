@@ -151,7 +151,7 @@ export function Health() {
     ...(ts?.halt ? [{ key: "halt", tone: "red" as const, title: "Why it halted", sub: haltText(ts.halt), head: "Halt", body: <HaltSheetBody h={ts.halt} link={false} /> }] : []),
     ...(notes ? [{ key: "risk", tone: breach ? "red" as const : "amber" as const, title: risk.items[0], sub: risk.items.length > 1 ? `${risk.items.length - 1} more` : undefined, head: breach ? "Limit or safety halt in force" : "Heads up",
       body: <><ul className="sheet-list">{risk.items.map((t) => <li key={t}>{t}</li>)}</ul><p className="muted">{NAME} applies its limits by itself. {holdingsLine(stops)}</p></> }] : []),
-    ...(view && chip ? noDecisionFacts(view.md, chip.live ? null : h!.events, stops).map((f) => ({ key: f.key, tone: f.tone === "breach" ? "red" as const : f.tone === "warn" ? "amber" as const : "blue" as const, title: f.text, sub: f.more ?? f.review, head: f.title, body: <FactBody f={f} /> })) : []),
+    ...(view && chip ? noDecisionFacts(view.md, chip.live ? null : h!.events, stops).map((f) => ({ key: f.key, tone: f.tone === "breach" ? "red" as const : f.tone === "warn" ? "amber" as const : "blue" as const, title: f.head ?? f.title, sub: [f.text, f.more ?? f.review].filter(Boolean).join(" · "), head: f.title, body: <FactBody f={f} /> })) : []),
   ];
   return (
     <>

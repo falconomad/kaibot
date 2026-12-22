@@ -18,7 +18,8 @@ export type StatusTone = "breach" | "warn" | "info" | "neutral" | "exp";
  *  damaged-journal steps, or the experiment's own sheet. */
 export type Say = { p: string; muted?: boolean; small?: boolean; hint?: string } | { list: string[] } | { to: string; label: string } | { href: string; label: string }
   | { journal: StopFacts } | { experiment: Experiment; md?: ReturnType<typeof multiDayFrom> };
-export interface StatusFact { key: string; tone: StatusTone; title: string; text: string; /** muted, after the text */ more?: string; /** a second, smaller line */ review?: string;
+export type StatusIcon = "warn" | "cal" | "flask" | "moon" | "info";
+export interface StatusFact { key: string; tone: StatusTone; icon?: StatusIcon; /** the sheet's */ title: string; /** the row's name; the sheet's title when it is the same */ head?: string; /** the row's second line */ text: string; /** muted, after the text */ more?: string; /** a second, smaller line */ review?: string;
   /** the phone's halt bar already says it on every page, so a phone does not show the row a second time */ dup?: boolean; body: Say[] }
 
 /** True when the phone halt bar shows every item of the risk row (all of them are red kinds). */
@@ -31,6 +32,9 @@ export interface HomeFactsInput { run: Run; overview: Overview; risk: { severity
   events?: LateEvents;
   /** The header chip's state (lib/shellstate engineChip): asleep outside market hours is a calm row, not the warning. */
   engine?: { asleep: boolean; note: string; journal?: boolean; late?: boolean } }
+
+/** "Experiment: failed the ten-year test" under the row's name "Experiment": "Failed the ten-year test · paper only". */
+const expLine = (e: Experiment) => { const t = experimentTag(e).replace(/^Experiment\s*[:·]\s*/i, ""); return `${t.charAt(0).toUpperCase()}${t.slice(1)}${/paper only/i.test(t) ? "" : " · paper only"}`; };
 
 export function homeFacts({ run, overview, risk, engineLive, engine, book, events }: HomeFactsInput): StatusFact[] {
   const active = run.kind === "paper" && ["scheduled", "running", "paused"].includes(run.status);
@@ -54,7 +58,7 @@ export function homeFacts({ run, overview, risk, engineLive, engine, book, event
   if (active && engine?.journal)
     rows.push({ key: "off", tone: "breach", dup: true, title: "Stopped: its journal is damaged", text: engine.note, body: [{ journal: stops }, safety] });
   else if (active && !engineLive && engine?.asleep)
-    rows.push({ key: "off", tone: "neutral", title: "The engine is asleep", text: engine.note, body: [
+    rows.push({ key: "off", tone: "neutral", icon: "moon", title: "The engine is asleep", text: engine.note, body: [
       { p: "The market is closed, so nothing would trade now anyway. The Mac that runs the engine is off on purpose at night: it shuts down at 22:20 CET and starts again on weekdays at 13:45 CET, before the US market opens (15:30 CET; 14:30 in the weeks when the US and Europe change their clocks on different dates)." },
       { p: "The stocks held overnight stay as they are. The multi-day rule sells only at a close, by its own list.", muted: true }] });
   else if (active && !engineLive)
@@ -69,17 +73,17 @@ export function homeFacts({ run, overview, risk, engineLive, engine, book, event
         ...(offBooks ? [{ p: `${NAME}'s books and the broker disagree. Buying stops until the two match again.` }] : []), { to: "/positions", label: "Positions" }] });
   rows.push(...noDecisionFacts(md, engineLive ? null : events, stops));
   if (run.kind === "replay")
-    rows.push({ key: "replay", tone: "neutral", title: "Replay, not live trading", text: "Replay on past data, not live trading",
+    rows.push({ key: "replay", tone: "neutral", icon: "info", title: "Replay, not live trading", text: "Played on past market data",
       body: [{ p: "This run was played on past market data with the Balanced rules and the shadow cost model." }] });
   else if (retired) {
     const r = parseRetired(retired.note ?? "");
-    rows.push({ key: "ended", tone: "warn", title: ruleName(retired.rule), text: `Experiment ended: ${ruleName(retired.rule)} retired`,
+    rows.push({ key: "ended", tone: "warn", icon: "flask", title: ruleName(retired.rule), head: "Experiment ended", text: `${ruleName(retired.rule)} retired`,
       body: [{ p: retiredText(ruleName(retired.rule), r.fellPct, r.session) }, ...(exps[0] ? [{ experiment: exps[0] }] : [])] });
   } else if (exps.length)
     // #1289: from 7 Berlin days before the experiment's end date, one line under its label (heartbeat ends_on)
-    rows.push({ key: "exp", tone: "exp", title: ruleName(exps[0].strategy), text: experimentTag(exps[0]), review: reviewLine(exps[0].endsOn, new Date()) ?? undefined, body: [{ experiment: exps[0], md }] });
+    rows.push({ key: "exp", tone: "exp", icon: "flask", title: ruleName(exps[0].strategy), head: "Experiment", text: expLine(exps[0]), review: reviewLine(exps[0].endsOn, new Date()) ?? undefined, body: [{ experiment: exps[0], md }] });
   else if (run.kind === "paper")
-    rows.push({ key: "phase", tone: "info", title: "Paper only", text: `Paper only: ${NAME} is testing its systems`, body: [{ p: TEST_PHASE.text }, { href: TEST_PHASE.url, label: TEST_PHASE.link }] });
+    rows.push({ key: "phase", tone: "info", icon: "info", title: "Paper only", text: `${NAME} is testing its systems`, body: [{ p: TEST_PHASE.text }, { href: TEST_PHASE.url, label: TEST_PHASE.link }] });
   return rows;
 }
 
@@ -92,11 +96,11 @@ export function homeFacts({ run, overview, risk, engineLive, engine, book, event
  *  `stops`: what the holdings have at the broker (lib/stopfacts.ts); unknown says nothing about stop orders. */
 export function noDecisionFacts(md: ReturnType<typeof multiDayFrom>, events?: LateEvents, stops: StopFacts = UNKNOWN_STOPS): StatusFact[] {
   const late = md ? dataLate(md.raw, events) : [];
-  return [...caFacts(md, stops), ...late.slice(0, 1).map((l): StatusFact => ({ key: `late-${l.session}`, tone: "warn", title: "Waiting for the daily prices", text: lateText(l), body: [
+  return [...caFacts(md, stops), ...late.slice(0, 1).map((l): StatusFact => ({ key: `late-${l.session}`, tone: "warn", icon: "cal", title: "Waiting for the daily prices", text: lateText(l), body: [
     { p: `${NAME} decides after a close from that day's prices. The prices for ${dayText(l.session)} were due by 03:30 ET and are not in yet, so the multi-day rule makes no new decision until they arrive. ${salesLine(stops)}` },
     { p: "At the Mac: run `./scripts/fetch_daily.sh` and see `logs/fetch_daily.log`.", muted: true }] })),
   ...(md?.rules ?? []).filter((r) => !r.retired && r.note && /^no decision today/i.test(r.note) && !(late.length > 0 && /daily store not refreshed/i.test(r.note)))
-    .map((r): StatusFact => ({ key: `nd-${r.rule}`, tone: "warn", title: "No decision today", text: `No decision today: ${ruleName(r.rule)} skipped its decision`, body: [
+    .map((r): StatusFact => ({ key: `nd-${r.rule}`, tone: "warn", icon: "cal", title: "No decision today", text: `${ruleName(r.rule)} skipped its decision`, body: [
       { p: noDecisionText(r.note!) },
       { p: `${ruleName(r.rule)} decides after a close and trades at the next close. This session's decision was skipped, so it bought and sold nothing new. ${holdingsLine(stops)}`, muted: true },
       { p: r.note!, muted: true, small: true, hint: "engine note" }] }))];
@@ -110,7 +114,7 @@ function caFacts(md: ReturnType<typeof multiDayFrom>, stops: StopFacts): StatusF
     ...held.map((a): StatusFact => ({ key: `ca-${a.symbol}`, tone: "warn", title: `${a.symbol}: ${a.action} coming`, text: `${a.symbol}: ${a.action} on ${onDay(a.on)}`, body: [
       { p: `${a.symbol}, which ${NAME} holds, has a ${a.action} announced for ${onDay(a.on)}. The engine does not handle this yet, so check the holding before then.` },
       { p: `${CA_REASON} It keeps the stocks it already holds. ${holdingsLine(stops)}`, muted: true }, { p: a.line, muted: true, small: true, hint: "engine note" }] })),
-    ...unread.slice(0, 1).map((u): StatusFact => ({ key: "ca-unread", tone: "warn", title: "No new buys this session", text: "No new buys this session: corporate actions couldn't be read", body: [
+    ...unread.slice(0, 1).map((u): StatusFact => ({ key: "ca-unread", tone: "warn", icon: "cal", title: "No new buys this session", text: "Corporate actions couldn't be read", body: [
       { p: `The list of announced corporate actions couldn't be read, so the multi-day rule buys nothing new this session. ${salesLine(stops)}` }, { p: u, muted: true, small: true, hint: "engine note" }] })),
   ];
 }
@@ -120,6 +124,6 @@ export function newRunFact(next: Run, overview: Overview): StatusFact {
   const open = typeof d?.next_open === "string" && Number.isFinite(Date.parse(d.next_open)) ? d.next_open : null;
   const lv = next.level ? LEVELS[next.level].name : null;
   const when = next.status === "scheduled" ? (open ? `starts at the open, ${timeBoth(open)}` : "starts at the next open") : "running now";
-  return { key: "new", tone: "info", title: "New run", text: `New run: ${money(next.amount_usd).replace(".00", "")}${lv ? ` · ${lv}` : ""} · ${when}`,
+  return { key: "new", tone: "info", icon: "info", title: "New run", text: `${money(next.amount_usd).replace(".00", "")}${lv ? ` · ${lv}` : ""} · ${when}`,
     body: [{ p: `A new paper run of ${money(next.amount_usd)}${lv ? ` at ${lv}` : ""} ${next.status === "scheduled" ? `is scheduled: it ${when}` : "is running"}. The figures below belong to the last run, which has ended.` }] };
 }

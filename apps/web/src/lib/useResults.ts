@@ -15,8 +15,6 @@ import { type Contribution, type Order, type Period, type PeriodKey, type Week, 
 export const pct1 = (v: number) => `${Number(Math.abs(v).toFixed(1))}%`;
 /** The colour of a figure as printed: a per cent that reads 0.0% is flat, never a red or green zero. */
 export const toneOf = (v: number | null | undefined, dp = 2) => tone(v === null || v === undefined ? 0 : Number(v.toFixed(dp)));
-/** The card's tone from the figure as it is shown: a week that rounds to 0.0% is grey, never red. */
-export const shownTone = (v: number | null | undefined): "green" | "red" | "grey" => { const t = toneOf(v, 1); return t === "gain" ? "green" : t === "loss" ? "red" : "grey"; };
 export const tp = (v: number | null | undefined) => toneOf(v, 1);
 // A figure in a gain or loss colour gets its ▲ / ▼ from the stylesheet (app.css `.num.gain::before`): sign only here, so the
 // arrow is never doubled. Plain text (the week sentences, the second lines) carries the arrow itself.
@@ -76,7 +74,10 @@ export function useResults(run: Run, overview: Overview | undefined, pick: Perio
     cmp, spyFull: `SPY fully invested: ${sp(fig.spyPct)}${gap ? ` · ${gap === 1 ? "1 day" : `${gap} days`} not known` : ""}.`,
     gapNote: gapText ? `${gapText}: the SPY figures above and the line in the chart are off by that day's move.` : null,
     ended: !ended ? null : `This run ended on ${run.ended_on ? wdm(run.ended_on) : wdm(all[all.length - 1].session)}${line !== null && fig.maxBelow >= line - 0.05 ? `: the pot fell ${pct1(line)} below its peak.` : "."}`,
-    below: { value: fig.maxBelow < 0.05 ? "At its peak" : `${pct1(fig.maxBelow)} at most`, sub: line === null ? "end line not known yet" : `ends at ${pct1(line)}`, bar: line ? fig.maxBelow / line : null },
+    /** the three facts under the chart */
+    facts: [{ label: "Below peak", value: fig.maxBelow < 0.05 ? "At its peak" : `${pct1(fig.maxBelow)} at most` }, { label: "Run ends at", value: line === null ? "Not known yet" : pct1(line) },
+      { label: "Orders", value: nOrders === null ? (orderQ.isError ? "Not loaded" : "Loading…") : nOrders.bought + nOrders.sold ? `${nOrders.bought} in, ${nOrders.sold} out` : "None" }],
+    same: fig.samePct === null ? "Same amount in SPY: not known for this run." : `Same amount in SPY: ${arrowPct(fig.samePct)}${fig.sameUsd === null ? "" : ` (${arrowMoney(fig.sameUsd)})`}.`,
     chart: { data: period.pts.map((p) => ({ session: p.session, pot: p.pot, spy: p.spy, ...(p.same !== null ? { spyMatched: p.same } : {}), ...(p.spyMissing ? { spyMissing: true } : {}) })),
       start: period.prev?.pot ?? run.amount_usd,
       base: period.prev ? { pot: period.prev.pot, spy: period.prev.spy, ...(period.prev.same !== null ? { same: period.prev.same } : {}) } : { pot: run.amount_usd, spy: run.amount_usd, same: run.amount_usd },
@@ -109,4 +110,10 @@ export function useHelpedHurt(runId: number, r: { period: Period; orders: Order[
   if (!cs.length) return { state: "none" as const };
   return { state: "ready" as const, hh: helpedHurt(cs),
     rest: Math.abs(sum - potUsd) >= 1 ? `The stocks add up to ${arrowMoney(sum)}; the pot changed ${arrowMoney(potUsd)}. The rest is cash and costs.` : null };
+}
+
+/** Each week's two bars, kaibo and SPY, as shares of the largest move in the list: one scale for all of them. */
+export function weekBars(ws: Week[]): Map<string, { pot: number; spy: number }> {
+  const top = Math.max(0.1, ...ws.flatMap((w) => [Math.abs(w.fig.potPct), Math.abs(w.fig.spyPct ?? 0)]));
+  return new Map(ws.map((w) => [w.monday, { pot: Math.abs(w.fig.potPct) / top, spy: Math.abs(w.fig.spyPct ?? 0) / top }]));
 }

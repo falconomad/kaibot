@@ -28,7 +28,7 @@ export function statementFiles(run: Run, series: SeriesPoint[] | undefined, s: S
 }
 /** The months to choose from, the one in hand first when the list lacks it. */
 export const statementMonths = (s: Statement) => (s.months.includes(s.month) ? s.months : [s.month, ...s.months]);
-export const DOWNLOAD_WORDS = { title: "Download", sheet: "The month's statement", open: "See the statement, any month", none: "The monthly statement is not available yet.", month: "Month" } as const;
+export const DOWNLOAD_WORDS = { title: "Download", sheet: "The month's statement", open: "See the statement", openSub: "Any month", files: "CSV files", filesSub: "Statement, fills, pot by day", none: "The monthly statement is not available yet.", month: "Month" } as const;
 export const monthSoFar = (s: Statement) => `${monthWord(s.month)}${s.closed ? "" : " so far"}`;
 
 /** The statement in rows and sentences; `sub`: a part of the row above it. */
