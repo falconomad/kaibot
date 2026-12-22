@@ -17,6 +17,7 @@ import { engineChip, useRunCtx } from "../components/Shell";
 import { RoomBySignal } from "../components/Room";
 import { type Experiment, experimentView, findExperiment } from "../lib/experiment";
 import { HaltSheetBody } from "../components/HaltChip";
+import { ErrorBoundary } from "../components/ErrorBoundary";
 import { Sheet } from "../components/Sheet";
 import { Empty, ErrorState } from "../components/States";
 import { NAME } from "../brand/brand";
@@ -54,7 +55,7 @@ export function Tape() {
     <>
       <section aria-labelledby="act-h" className="pos-head">
         <h1 id="act-h" className="page-title">Portfolio</h1>
-        <PortfolioCount />
+        <ErrorBoundary name="Portfolio count" fallback={() => null}><PortfolioCount /></ErrorBoundary>
         {/* page map v6 (#1600): Activity is Portfolio's third segment */}
         <PortfolioSeg at="activity" />
         <p className="muted desk-only" style={{ margin: 0 }}>What {NAME} did, and what it passed on.</p>

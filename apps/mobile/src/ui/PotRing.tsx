@@ -3,7 +3,7 @@
 // that sector; a finger held on the ring, or drawn sideways over it, goes from slice to slice, and a vertical swipe still
 // scrolls the page. The geometry, the words and the frames are lib/ring.ts.
 import { useMemo } from "react";
-import { View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { FadeIn, FadeInDown, ZoomIn } from "react-native-reanimated";
 import Svg, { Defs, G, Path, RadialGradient, Stop } from "react-native-svg";
@@ -63,10 +63,11 @@ export function PotRing({ stocks, cash, pot, limit = null, only, onOnly }: { sto
         <View key={picked.key} testID="ring-tiles" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: t.space[2] }}>
           {picked.stocks.map((s, i) => <Animated.View key={s} entering={still ? undefined : ZoomIn.delay(Math.min(i, 12) * 48).duration(t.duration.slow)}><CompanyTile symbol={s} size={40} /></Animated.View>)}
         </View>)}
-      <View accessibilityLabel="Show one sector" style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: t.space[2] }}>
+      {/* one row, to the screen's edge */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel="Show one sector" style={{ alignSelf: "stretch", marginHorizontal: -t.space[4], flexGrow: 0 }} contentContainerStyle={{ gap: t.space[2], paddingHorizontal: t.space[4], flexGrow: 1 }}>
         {[...slices].sort((a, b) => Number(a.key === "cash") - Number(b.key === "cash") || b.value - a.value).map((s) => (
           <Chip small key={s.key} label={`${s.name} ${shareText(s.pct)}`} on={only === s.key} colors={chip(s.key)} onPress={() => pick(s.key)} icon={<Icon d={icon(s.key)} size={16} color={ink(s.key)} />} />))}
-      </View>
+      </ScrollView>
     </View>
   );
 }

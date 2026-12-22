@@ -33,7 +33,7 @@ const LADDER_INK: Record<LadderKey, string> = { target: "var(--gain)", entry: "v
 export function Ladder({ t }: { t: Trade }) {
   const l = ladder(t), w = LADDER.band;
   return (
-    <svg viewBox={`0 0 ${LADDER.W} ${LADDER.H}`} style={{ width: "100%", maxWidth: 480, display: "block" }} role="img" aria-label={l.label}>
+    <svg viewBox={`0 0 ${LADDER.W} ${LADDER.H}`} style={{ width: "100%", maxWidth: 360, display: "block" }} role="img" aria-label={l.label}>
       {l.reward && <rect x="0" y={l.reward.y} width={w} height={l.reward.h} fill="var(--gain-tint)" />}
       {l.risk && <rect x="0" y={l.risk.y} width={w} height={l.risk.h} fill="var(--loss-tint)" />}
       {l.placed.map((p) => (

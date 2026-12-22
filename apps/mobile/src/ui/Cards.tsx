@@ -33,7 +33,7 @@ export function ListCard({ children, label, testID }: { children: ReactNode; lab
 
 export interface RowState { tone: StateTone; word: string; /** when it was so */ time?: string | null }
 export interface ListRowProps { icon?: IconD; tone?: Tone; /** in place of the icon: a company's tile, a picture */ lead?: ReactNode; title: ReactNode; sub?: ReactNode;
-  state?: RowState; end?: ReactNode; /** a page */ to?: string; /** a sheet */ onPress?: () => void; danger?: boolean; selected?: boolean; label?: string; hint?: string; testID?: string }
+  state?: RowState; end?: ReactNode; /** a page */ to?: string; /** a sheet */ onPress?: () => void; danger?: boolean; selected?: boolean; label?: string; hint?: string; testID?: string; /** false: a stock's row, which opens its sheet without one */ chevron?: boolean }
 
 export function CardChip({ icon, tone = "grey", big = false }: { icon: IconD; tone?: Tone; big?: boolean }) {
   const t = useTheme(), k = t.tone(tone), box = big ? 56 : 36;
@@ -41,7 +41,7 @@ export function CardChip({ icon, tone = "grey", big = false }: { icon: IconD; to
 }
 
 /** One row; the whole row is the target. The chevron shows only where a tap leads somewhere. */
-export function ListRow({ icon, tone = "grey", lead, title, sub, state, end, to, onPress, danger, selected, label, hint, testID }: ListRowProps) {
+export function ListRow({ icon, tone = "grey", lead, title, sub, state, end, to, onPress, danger, selected, label, hint, testID, chevron = true }: ListRowProps) {
   const t = useTheme(), router = useRouter(), go = to ? () => router.push(to as never) : onPress;
   const box = { flexDirection: "row" as const, alignItems: "center" as const, gap: t.space[3], minHeight: 60, paddingVertical: 11, paddingHorizontal: 14, backgroundColor: selected ? t.c.accentTint : undefined };
   const inside = (<>
@@ -54,20 +54,20 @@ export function ListRow({ icon, tone = "grey", lead, title, sub, state, end, to,
       <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[1] }}><Icon d={STATE_MARK[state.tone]} size={14} stroke={3} color={t.tone(state.tone).c} /><T size="cap" weight="600" style={{ color: t.tone(state.tone).c, flexShrink: 1, textAlign: "right" }}>{state.word}</T></View>
       {state.time ? <T size="cap" tone="text2">{state.time}</T> : null}</View>}
     {end}
-    {go && <Icon d="chevron" size={18} color={t.c.text3} />}
+    {go && chevron && <Icon d="chevron" size={18} color={t.c.text3} />}
   </>);
   return go ? <Press scale={0.985} onPress={go} accessibilityRole={to ? "link" : "button"} accessibilityState={selected === undefined ? undefined : { selected }} accessibilityLabel={label} accessibilityHint={hint} testID={testID} style={box}>{inside}</Press>
-    : <View accessible={!end} accessibilityLabel={label} testID={testID} style={box}>{inside}</View>;
+    : <View accessible={!end || label !== undefined} accessibilityLabel={label} testID={testID} style={box}>{inside}</View>;
 }
 
 /** A group's heading, with a count or one small way on at its right. */
-export function SectionHead({ children, count, countTone, action }: { children: string; count?: string; countTone?: Tone; action?: { label: string; to?: string; onPress?: () => void } }) {
+export function SectionHead({ children, count, countTone, action }: { children: string; count?: string; countTone?: Tone; action?: { label: string; /** its name for a screen reader, when the words alone do not say it */ spoken?: string; to?: string; onPress?: () => void } }) {
   const t = useTheme(), router = useRouter();
   return (
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: t.space[3], marginTop: t.space[2], marginBottom: -6, marginHorizontal: 2 }}>
       <T weight="600" accessibilityRole="header" style={{ flexShrink: 1 }}>{children}</T>
       {count ? <T size="cap" weight="500" tone="text2" style={[{ flexShrink: 1, textAlign: "right" }, countTone && { color: t.tone(countTone).c }]}>{count}</T> : null}
-      {action && <Press accessibilityRole={action.to ? "link" : "button"} onPress={action.to ? () => router.push(action.to as never) : action.onPress} style={{ minHeight: t.size.tap, marginVertical: -t.space[3], justifyContent: "center" }}><T size="sm" weight="500" tone="accent">{action.label}</T></Press>}
+      {action && <Press accessibilityRole={action.to ? "link" : "button"} accessibilityLabel={action.spoken ?? action.label} onPress={action.to ? () => router.push(action.to as never) : action.onPress} style={{ minHeight: t.size.tap, marginVertical: -t.space[3], justifyContent: "center" }}><T size="sm" weight="500" tone="accent">{action.label}</T></Press>}
     </View>
   );
 }

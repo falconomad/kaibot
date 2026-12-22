@@ -29,7 +29,7 @@ export function partLine(id: TradeTab, d: TradeDetail): string {
 
 export type LadderKey = "target" | "entry" | "stop" | "exit";
 /** `band`: how wide the zones and lines are; the labels stand in the rest. */
-export const LADDER = { H: 168, pad: 16, W: 320, band: 206, label: 222 };
+export const LADDER = { H: 168, pad: 16, W: 280, band: 150, label: 164 };
 /** Entry, stop, target and exit on one vertical price scale. `ly`: where the label stands, staggered so none overlap. */
 export function ladder(t: Trade) {
   const pts = ([["target", t.target_px], ["entry", t.entry_px], ["stop", t.stop_px], ["exit", t.exit_px]] as [LadderKey, number | null][])

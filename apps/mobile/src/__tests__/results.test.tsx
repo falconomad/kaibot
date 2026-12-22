@@ -54,7 +54,7 @@ test("Activity: a sale's row says its result, its sheet leads to the trade; a fi
   await fireEvent.press(await screen.findByRole("button", { name: /Sold NVDA\..*Result \+\$38\.20/ }));
   await fireEvent.press(await screen.findByRole("button", { name: "Full trade details" }));
   expect(router.push).toHaveBeenCalledWith("/positions/5");
-  await fireEvent.press(screen.getByRole("radio", { name: "Orders" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Orders" }));
   expect(router.setParams).toHaveBeenCalledWith({ show: "orders" });
 });
 test("Activity: a link's stock and time are taken, and the stock can be cleared", async () => {

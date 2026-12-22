@@ -2,29 +2,33 @@
 // passed on, newest first, a card per day. The filter is in the address, as on the web. Older entries load at the end.
 import { useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
-import { FlatList, RefreshControl, TextInput, View } from "react-native";
+import { memo, useEffect, useMemo, useState } from "react";
+import { FlatList, RefreshControl, ScrollView, TextInput, View } from "react-native";
 import { CLOSED_NOTE, type Filter, ICON, type Row, type RowSheet, type Shown, cleanSymbol, emptyText, sheetOf, showParam } from "@kaibot/shared/activityview";
 import { type Experiment, experimentView, findExperiment } from "@kaibot/shared/experiment";
 import { engineChip } from "@kaibot/shared/shellstate";
+import { money } from "@kaibot/shared/fmt";
+import { countWords } from "@kaibot/shared/portfolioview";
+import { usePortfolio } from "@kaibot/shared/usePortfolio";
 import { useActivity } from "@kaibot/shared/useActivity";
 import { useRunCtx } from "../run";
 import { HaltBody } from "../safety/HaltSheet";
 import { KvRows } from "../safety/SafetyScreen";
-import { ResultPill } from "../results/ResultsScreen";
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
-import { SideTile, SystemTile } from "../ui/CompanyTile";
+import { CardChip, ListLoading, SectionHead } from "../ui/Cards";
+import { Change, StockRow } from "../ui/StockParts";
+import { SideTile } from "../ui/CompanyTile";
 import { ExpTag } from "../ui/Experiment";
 import { Credit } from "../ui/Credit";
+import { ErrorBoundary } from "../ui/ErrorBoundary";
 import { Icon } from "../ui/Icon";
 import { Chip } from "../ui/Pill";
 import { PortfolioSeg } from "../ui/PortfolioSeg";
 import { Press } from "../ui/Press";
 import { Screen } from "../ui/Screen";
-import { Segmented } from "../ui/Segmented";
 import { Sheet } from "../ui/Sheet";
-import { EmptyState, ErrorState, Loading } from "../ui/States";
+import { EmptyState, ErrorState } from "../ui/States";
 import { MAX_SCALE, T } from "../ui/Text";
 import { face, fontBox } from "../ui/platform";
 import { RoomBySignal } from "./RoomBySignal";
@@ -51,23 +55,23 @@ export function ActivityScreen() {
   const refresh = () => { setPulling(true); void qc.refetchQueries({ type: "active" }).finally(() => setPulling(false)); };
   const head = (
     <View style={{ gap: t.space[4], paddingBottom: t.space[4] }}>
-      <T size="xl" accessibilityRole="header">Portfolio</T>
-      <PortfolioSeg at="activity" />
-      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: t.space[3] }}>
-        <Segmented dense label="Show" items={a.filters} value={filter} onChange={setFilter} />
+      <View style={{ gap: t.space[2] }}><T size="xl" accessibilityRole="header">Portfolio</T><ErrorBoundary name="Portfolio count" fallback={() => null}><PortfolioCount /></ErrorBoundary><PortfolioSeg at="activity" /></View>
+      {/* one row, to the screen's edge */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginHorizontal: -t.space[4], flexGrow: 0 }} contentContainerStyle={{ alignItems: "center", gap: t.space[2], paddingHorizontal: t.space[4] }}>
+        {a.filters.map(([k, l]) => <Chip key={k} label={l} on={filter === k} onPress={() => setFilter(k)} style={{ paddingHorizontal: t.space[4] }} />)}
         <Find value={symbol} set={(v) => setSymbol(cleanSymbol(v))} />
         {(a.testOnlyN > 0 || testOnly) && <Chip label={`Test only${a.testOnlyN ? ` · ${a.testOnlyN}` : ""}`} on={testOnly} accessibilityLabel="Test only: rules that are only measured, never traded" onPress={() => setTestOnly(!testOnly)} />}
-      </View>
+      </ScrollView>
       {a.lastPlan && <T tone="text2">{a.lastPlan}</T>}
     </View>
   );
-  const empty = q.isPending ? <Loading what="the activity" /> : q.isError ? <ErrorState compact what="The activity" error={q.error} retry={() => void q.refetch()} />
+  const empty = q.isPending ? <ListLoading rows={7} label="Loading the activity" /> : q.isError ? <ErrorState compact what="The activity" error={q.error} retry={() => void q.refetch()} />
     : <EmptyState next={a.emptyNext} action={!a.any && run.kind === "paper" ? <Button kind="link" style={{ alignSelf: "center" }} label="What the rule does ›" onPress={() => router.navigate("/rule")} /> : undefined}>{emptyText({ replay: run.kind === "replay", symbol, any: a.any })}</EmptyState>;
   const shown = q.isPending || (q.isError && !q.data) ? [] : a.shown;
   return (
     <Screen anchor="activity" fixed flush testID="activity">
       <FlatList data={shown} keyExtractor={(x, i) => `${x.r.kind}-${x.r.ts}-${i}`} renderItem={({ item }) => <Line s={item} open={setOpen} />} ListHeaderComponent={head} ListEmptyComponent={empty} accessibilityLabel={a.label}
-        ListFooterComponent={<View style={{ gap: t.space[4] }}>{q.hasNextPage && shown.length > 0 && <Button label={q.isFetchingNextPage ? "Loading…" : "Older"} busy={q.isFetchingNextPage} onPress={() => void q.fetchNextPage()} />}<Credit /></View>}
+        ListFooterComponent={<View style={{ gap: t.space[4] }}>{shown.length > 0 && <T size="cap" tone="text2" style={{ marginHorizontal: 2 }}>Times are yours. Tap a row for New York time.</T>}{q.hasNextPage && shown.length > 0 && <Button label={q.isFetchingNextPage ? "Loading…" : "Older"} busy={q.isFetchingNextPage} onPress={() => void q.fetchNextPage()} />}<Credit /></View>}
         onEndReachedThreshold={0.6} onEndReached={() => { if (filter === "all" && !symbol && q.hasNextPage && !q.isFetchingNextPage && !q.isFetchNextPageError) void q.fetchNextPage(); }}
         initialNumToRender={14} windowSize={9} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: t.space[4], paddingBottom: t.space[2] }}
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={refresh} tintColor={t.c.text3} colors={[t.c.accent]} progressBackgroundColor={t.c.surface} />} />
@@ -86,21 +90,25 @@ function Find({ value, set }: { value: string | null; set: (v: string | null) =>
     </View>
   );
 }
-function Line({ s, open }: { s: Shown; open: (r: Row) => void }) {
-  const t = useTheme(), { v } = s, first = s.day;
-  const said = `${first ? `${first.date}. ` : ""}${v.head}. ${s.line}${v.value ? `. ${v.result ? "Result " : ""}${v.value}` : ""}`;
-  const round = { borderTopLeftRadius: first ? t.radius.card : 0, borderTopRightRadius: first ? t.radius.card : 0, borderBottomLeftRadius: s.last ? t.radius.card : 0, borderBottomRightRadius: s.last ? t.radius.card : 0 };
+/** "20 open · $75,676.90 invested", as on the other two segments. */
+function PortfolioCount() {
+  const { run, overview } = useRunCtx(), v = usePortfolio(run, overview, "open", 0);
+  return <T tone="text2">{v.countKnown ? `${countWords(v.open.length, v.paper)}${v.open.length ? ` · ${money(v.invested)} invested` : ""}` : "\u00a0"}</T>;
+}
+/** One row of its day's card: the day's heading stands above the first, the card closes under the last. */
+const Line = memo(function Line({ s, open }: { s: Shown; open: (r: Row) => void }) {
+  const t = useTheme(), { v } = s, first = s.day, C = 20;
   return (
-    <View style={[{ borderColor: t.c.line, borderLeftWidth: 1, borderRightWidth: 1, borderTopWidth: first ? 1 : 0, borderBottomWidth: s.last ? 1 : 0, backgroundColor: t.c.surface, overflow: "hidden", marginBottom: s.last ? t.space[4] : 0 }, round]}>
-      {first && <T size="cap" weight="600" caps tone="text2" accessibilityRole="header" style={{ paddingHorizontal: t.space[4], paddingVertical: t.space[3] }}>{first.date}{first.time || first.sum ? <T size="cap" tone="text2" style={{ textTransform: "none", letterSpacing: 0 }}>{`${first.time ? ` · ${first.time}` : ""}${first.sum ? ` · ${first.sum}` : ""}`}</T> : null}</T>}
-      <Press scale={0.99} onPress={() => open(s.r)} accessibilityLabel={said} accessibilityHint="Opens the details" style={{ flexDirection: "row", alignItems: "center", gap: t.space[4], minHeight: t.size.row, paddingVertical: t.space[3], paddingHorizontal: t.space[4], borderTopWidth: first ? 0 : 1, borderTopColor: t.c.line }}>
-        {s.symbol ? <SideTile symbol={s.symbol} side={s.side} size={40} /> : <SystemTile d={ICON[v.icon]} tone={s.tone ?? "grey"} size={40} />}
-        <View style={{ flex: 1, minWidth: 0, gap: 2 }}><T weight="600">{v.head}</T><T size="sm" tone="text2">{s.line}</T></View>
-        {v.value ? <ResultPill tone={v.valueTone}>{v.value}</ResultPill> : null}
-      </Press>
+    <View style={{ marginBottom: s.last ? t.space[4] : 0 }}>
+      {first && <View style={{ marginBottom: t.space[3] }}><SectionHead count={first.sum ?? undefined}>{first.date}</SectionHead></View>}
+      <View style={{ borderColor: t.c.line, borderLeftWidth: 1, borderRightWidth: 1, borderTopWidth: 1, borderBottomWidth: s.last ? 1 : 0, backgroundColor: t.c.surface, overflow: "hidden", borderTopLeftRadius: first ? C : 0, borderTopRightRadius: first ? C : 0, borderBottomLeftRadius: s.last ? C : 0, borderBottomRightRadius: s.last ? C : 0 }}>
+        <StockRow symbol={s.symbol ?? ""} name={v.head} sub={s.line} onPress={() => open(s.r)} label={`${first ? `${first.date}. ` : ""}${v.head}. ${s.line}${v.value ? `. ${v.result ? "Result " : ""}${v.value}` : ""}. ${s.time}`}
+          lead={s.symbol ? <SideTile symbol={s.symbol} side={s.side} size={40} /> : <CardChip icon={ICON[v.icon]} tone={s.tone ?? "grey"} />}
+          end={<>{v.value ? v.result ? <Change v={v.valueTone === "gain" ? 1 : v.valueTone === "loss" ? -1 : 0}>{v.value}</Change> : <T size="sm" weight="600">{v.value}</T> : null}<T size="cap" tone="text2">{s.time}</T></>} />
+      </View>
     </View>
   );
-}
+});
 function DetailSheet({ row, exps, close }: { row: Row | null; exps: Experiment[]; close: () => void }) {
   const [last, setLast] = useState(row), r = row ?? last; // the words stay while the sheet leaves
   if (row && row !== last) setLast(row);

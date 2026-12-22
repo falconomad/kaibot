@@ -5,12 +5,12 @@ import { router, useLocalSearchParams } from "expo-router";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { findExperiment, experimentTag } from "@kaibot/shared/experiment";
-import { ruleName } from "@kaibot/shared/explain";
-import { R, money, pct, signedMoney } from "@kaibot/shared/fmt";
+import { exitText, ruleName } from "@kaibot/shared/explain";
+import { R, money, pct, shares, signedMoney } from "@kaibot/shared/fmt";
 import { BOOK_LEVELS } from "@kaibot/shared/model";
 import { lineText } from "@kaibot/shared/multiday";
 import { carryHoldText } from "@kaibot/shared/plantoday";
-import { NO_TRADES, type Open, PHONE_SORTS, type PhoneSort, TRADES_PAGE, cashLine, closedLine, countWords, dayListHidden, openKey, openRowWords, pagerText, phoneOrder, secOf, shareWords } from "@kaibot/shared/portfolioview";
+import { NO_TRADES, type Open, PHONE_SORTS, type PhoneSort, TRADES_PAGE, byDay, cashLine, closedDay, closedWhy, countWords, experimentNotes, dayListHidden, openKey, openRowWords, pagerText, phoneOrder, secOf, stockName } from "@kaibot/shared/portfolioview";
 import type { Trade } from "@kaibot/shared/types";
 import { inFilter } from "@kaibot/shared/ring";
 import { usePortfolio } from "@kaibot/shared/usePortfolio";
@@ -24,13 +24,14 @@ import { CompanyTile } from "../ui/CompanyTile";
 import { ErrorBoundary } from "../ui/ErrorBoundary";
 import { FreshNote } from "../ui/FreshNote";
 import { Icon } from "../ui/Icon";
-import { Chip, Pill } from "../ui/Pill";
 import { PortfolioSeg } from "../ui/PortfolioSeg";
 import { PotRing } from "../ui/PotRing";
-import { Row, Rows } from "../ui/Row";
+import { ListCard, ListLoading, ListRow, SectionHead } from "../ui/Cards";
+import { Change, ExpNotes, StockRow } from "../ui/StockParts";
+import { buzz } from "../ui/platform";
 import { Screen } from "../ui/Screen";
 import { Sheet } from "../ui/Sheet";
-import { EmptyState, ErrorState, Loading } from "../ui/States";
+import { EmptyState, ErrorState } from "../ui/States";
 import { Figure, T } from "../ui/Text";
 import { Tick } from "../ui/Tick";
 import { BookChecks, NextClose, SectorFold, SoldList } from "./Blocks";
@@ -46,7 +47,7 @@ function Portfolio() {
   const t = useTheme(), { run, overview } = useRunCtx(), { show } = useLocalSearchParams<{ show?: string }>(), tab = show === "closed" ? "closed" : "open";
   const [page, setPage] = useState(0), [order, setOrder] = useState<PhoneSort>("value"), [only, setOnly] = useState<string | null>(null);
   // the sheet keeps what it shows while it slides away
-  const [sheet, setSheet] = useState<Open | Trade | null>(null), [up, setUp] = useState(false);
+  const [sheet, setSheet] = useState<Open | Trade | null>(null), [up, setUp] = useState(false), [sorting, setSorting] = useState(false);
   const v = usePortfolio(run, overview, tab, page), { open, b, pot, invested, from, exps } = v, held = open.some((o) => o.kind === "book");
   const show1 = useCallback((o: Open | Trade) => { setSheet(o); setUp(true); }, []), close = useCallback(() => setUp(false), []);
   const go = useCallback((to: string) => { setUp(false); router.push(to as never); }, []);
@@ -61,14 +62,15 @@ function Portfolio() {
     <>
       <View style={{ gap: t.space[2] }}>
         <T size="xl" accessibilityRole="header">Portfolio</T>
-        {v.countKnown ? <Tick value={open.length ? invested : null} from={from}><T tone="text2" testID="count">{`${countWords(open.length, v.paper)}${open.length ? ` · ${money(invested)} invested` : ""}${shareWords(open.length, invested, pot)}`}</T></Tick> : <T>{"\u00a0"}</T>}
+        {v.countKnown ? <Tick value={open.length ? invested : null} from={from}><T tone="text2" testID="count">{`${countWords(open.length, v.paper)}${open.length ? ` · ${money(invested)} invested` : ""}`}</T></Tick> : <T>{"\u00a0"}</T>}
+        {/* the tabs stand in the same place on all three pages; what can come and go is under them */}
+        <PortfolioSeg at={v.showClosed ? "closed" : "open"} />
         <RunBadges run={run} />
         {held && <FreshNote f={v.fresh} what="Holdings" />}
         {held && <ExtendedPot v={v.ext} />}
         {v.line && <T tone={v.line.ended ? "down" : "text2"}>{lineText(v.line)}</T>}
         {/* only of a pot and a book that were read: all cash is a ring too, before the first booked close there is none */}
         {!v.showClosed && v.countKnown && pot !== null && pot > 0 && <ErrorBoundary name="Pot ring"><PotRing stocks={open.map((o) => ({ symbol: o.symbol, value: o.value, sector: secOf(o) }))} cash={Math.max(0, pot - invested)} pot={pot} limit={run.level ? BOOK_LEVELS[run.level].sectorPct : null} only={only} onOnly={setOnly} /></ErrorBoundary>}
-        <PortfolioSeg at={v.showClosed ? "closed" : "open"} />
       </View>
       {v.showClosed ? <Closed v={v} page={page} setPage={setPage} onOpen={show1} /> : (
         <>
@@ -76,13 +78,14 @@ function Portfolio() {
           {open.length ? (
             <>
               {only === "cash" && pot !== null && <T tone="text2">{cashLine(pot - invested)}</T>}
-              {open.length > 1 && <View accessibilityLabel="Sort by" style={{ flexDirection: "row", flexWrap: "wrap", gap: t.space[2] }}>{PHONE_SORTS.map(([k, l]) => <Chip key={k} label={l} on={order === k} onPress={() => setOrder(k)} style={{ paddingHorizontal: t.space[4] }} />)}</View>}
-              {rows.length > 0 && <Rows label={!v.multiRule && v.expHeld ? `Open now · ${ruleName(v.expHeld.strategy)}: ${experimentTag(v.expHeld)}` : "Open now"}>
+              <SectionHead action={open.length > 1 ? { label: `${PHONE_SORTS.find(([k]) => k === order)![1]} \u2304`, spoken: `Sort by, ${PHONE_SORTS.find(([k]) => k === order)![1]}`, onPress: () => setSorting(true) } : undefined}>Stocks</SectionHead>
+              {rows.length > 0 && <ListCard label={!v.multiRule && v.expHeld ? `Open now · ${ruleName(v.expHeld.strategy)}: ${experimentTag(v.expHeld)}` : "Open now"}>
                 {rows.map((o) => <OpenRow key={openKey(o)} rowKey={openKey(o)} symbol={o.symbol} value={o.value} gain={o.gain} day={o.kind === "book" ? o.day : null} note={o.kind === "book" ? o.note ?? null : null} from={from} onOpen={onOpen}
                   {...openRowWords(o, { b, multiRule: v.multiRule, exps, current: v.current, ext: v.ext })} />)}
-              </Rows>}
+              </ListCard>}
+              <Sheet open={sorting} onClose={() => setSorting(false)} title="Sort by" testID="sort-sheet"><ListCard>{PHONE_SORTS.map(([k, l]) => <ListRow key={k} title={l} selected={order === k} chevron={false} end={order === k ? <Icon d="check" size={18} color={t.c.accentText} /> : null} label={l} onPress={() => { buzz("tick"); setOrder(k); setSorting(false); }} />)}</ListCard></Sheet>
             </>
-          ) : v.book.isPending && v.paper ? <Loading what="Holdings" /> : v.book.isError ? null : <EmptyState>{`${v.none.title === "Holdings" ? "" : `${v.none.title}. `}${v.none.line}`}</EmptyState>}
+          ) : v.book.isPending && v.paper ? <ListLoading rows={5} label="Loading Holdings" /> : v.book.isError ? null : <EmptyState>{`${v.none.title === "Holdings" ? "" : `${v.none.title}. `}${v.none.line}`}</EmptyState>}
           {b?.session && b.positions.length > 0 && <BookChecks b={b} exits={v.exits} />}
           {b?.session && b.positions.length > 0 && <SectorFold book={b} level={run.level} />}
           {v.notes.map((n) => <Banner key={n.key} lead={`${ruleName(n.rule)}: ${n.title}.`}>{`${n.text}${n.skipped.map((x) => `\n\u2022 ${x.symbol} was left out: ${x.text}`).join("")}`}</Banner>)}
@@ -90,7 +93,7 @@ function Portfolio() {
           {(v.orders.length > 0 || v.unmatched.length > 0) && <NextClose orders={v.orders} extra={v.unmatched} today={v.today} />}
         </>
       )}
-      <Sheet open={up && sheet !== null} onClose={close} title={sheet?.symbol ?? ""} start={sheet ? <CompanyTile symbol={sheet.symbol} size={40} /> : null} nav={nav} testID="stock-sheet">
+      <Sheet open={up && sheet !== null} onClose={close} label={sheet ? stockName(sheet.symbol) : ""} title={sheet ? <View accessible accessibilityRole="header"><T size="lg" weight="600">{stockName(sheet.symbol)}</T><T size="cap" tone="text2">{`${sheet.symbol} · ${"id" in sheet ? ruleName(sheet.strategy) : sheet.kind === "book" ? ruleName(sheet.p.rule) : shares(sheet.p.qty)}`}</T></View> : ""} start={sheet ? <CompanyTile symbol={sheet.symbol} size={44} /> : null} nav={nav} testID="stock-sheet">
         {!sheet ? null : "id" in sheet ? <ClosedSheet key={sheet.id} t={sheet} exp={findExperiment(sheet.strategy, exps)} go={go} />
           : sheet.kind === "day" ? <DaySheet key={sheet.symbol} o={sheet} exps={exps} go={go} />
           : b ? <BookSheet key={sheet.symbol} o={sheet} b={b} exp={findExperiment(sheet.p.rule, exps)} exits={v.exits} live={v.markNow(sheet.symbol)} go={go} /> : null}
@@ -101,44 +104,44 @@ function Portfolio() {
 /** One open row, memoised on its figures and words: a new price redraws only the rows whose figures moved. */
 const OpenRow = memo(function OpenRow({ rowKey, symbol, sub, ext, exp, tag, value, gain, day, note, from, onOpen }: { rowKey: string; symbol: string; sub: string; ext: string | null; exp: string | null; tag: string | null;
   value: number; gain: number | null; day: number | null; note: string | null; from: string; onOpen: (key: string) => void }) {
-  const t = useTheme(), p = day === null ? null : Math.round(day * 100) / 100;
+  const p = day === null ? null : Math.round(day * 100) / 100, name = stockName(symbol);
   return (
-    <Row start={<CompanyTile symbol={symbol} size={44} />} title={symbol} onPress={() => onOpen(rowKey)} accessibilityHint="Opens the stock's sheet"
-      accessibilityLabel={`${symbol}, ${money(value)}${gain !== null ? `, ${signedMoney(gain)}` : ""}${p !== null ? `, ${pct(p)} today` : ""}${note ? `, ${note}` : ""}, ${sub}${ext ? `, ${ext}` : ""}${exp ? `, ${exp}` : ""}${tag ? `, ${tag}` : ""}`}
-      sub={<><T size="sm" tone="text2">{sub}</T>{ext && <T size="cap" tone="text2">{ext}</T>}
-        {(exp || tag) && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: t.space[1], marginTop: t.space[1] }}>{exp && <RowExp />}{tag && <View style={{ paddingHorizontal: t.space[2], paddingVertical: 2, borderRadius: t.radius.tag, borderWidth: 1, borderColor: t.c.warnLine, backgroundColor: t.c.warnTint }}><T size="cap" weight="600" tone="amber">{tag}</T></View>}</View>}</>}
-      end={<><Tick end value={value} from={from}><T size="sm" weight="600">{money(value)}</T></Tick>
-        {gain !== null && <Tick end value={gain} from={from}><Pill v={gain}>{signedMoney(gain)}</Pill></Tick>}
+    <StockRow symbol={symbol} name={name} sub={sub} flask={!!exp} onPress={() => onOpen(rowKey)}
+      label={`${name}, ${money(value)}${gain !== null ? `, ${signedMoney(gain)}` : ""}${p !== null ? `, ${pct(p)} today` : ""}${note ? `, ${note}` : ""}, ${sub}${ext ? `, ${ext}` : ""}${exp ? `, ${exp}` : ""}${tag ? `, ${tag}` : ""}`}
+      more={<>{ext && <T size="cap" tone="text2">{ext}</T>}{tag && <PlanTag>{tag}</PlanTag>}</>}
+      end={<><Tick end value={value} from={from}><T size="sm" weight="600">{money(value)}</T></Tick>{gain !== null && <Change v={gain} from={from}>{signedMoney(gain)}</Change>}
         {p !== null ? <Tick end value={p} from={from}><T size="cap" tone="text2"><Figure v={p} size="cap" weight="500">{pct(p)}</Figure>{` today${note ? ` · ${note}` : ""}`}</T></Tick> : note ? <T size="cap" tone="text2">{note}</T> : null}</>} />
   );
 });
-/** The row's experiment tag is one word, as on the web; the whole sentence is in the row's label and its sheet. */
-function RowExp() {
+/** What the next close does with this stock ("Selling tonight"). */
+function PlanTag({ children }: { children: string }) {
   const t = useTheme();
-  return <View style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: t.space[1], paddingHorizontal: t.space[2], paddingVertical: 2, borderRadius: t.radius.tag, borderWidth: 1, borderStyle: "dashed", borderColor: t.c.expLine, backgroundColor: t.c.expBg }}>
-    <Icon d="flask" size={12} color={t.c.expText} /><T size="cap" weight="600" style={{ color: t.c.expText }}>Experiment</T></View>;
+  return <View style={{ alignSelf: "flex-start", marginTop: 2, paddingHorizontal: t.space[2], paddingVertical: 2, borderRadius: t.radius.pill, borderWidth: 1, borderColor: t.c.warnLine, backgroundColor: t.c.warnTint }}><T size="cap" weight="600" tone="amber">{children}</T></View>;
 }
 
 function Closed({ v, page, setPage, onOpen }: { v: ReturnType<typeof usePortfolio>; page: number; setPage: (n: number) => void; onOpen: (t: Trade) => void }) {
   const t = useTheme(), { closed, closedRows, sold, soldQ } = v;
-  if (closed.isPending) return <Loading what="Trades" />;
+  if (closed.isPending) return <ListLoading rows={6} label="Loading Trades" />;
   if (closed.isError) return <ErrorState compact what="Trades" error={closed.error} retry={() => { void closed.refetch(); }} />;
   const { total, rows } = closed.data;
   return (
     <>
-      {sold.length > 0 && <SoldList sold={sold} more={sold.length >= v.soldLimit} loading={soldQ.isFetching && soldQ.isPlaceholderData} failed={soldQ.isError} onMore={v.moreSold} />}
+      {sold.length > 0 && <SoldList sold={sold} exps={v.exps} more={sold.length >= v.soldLimit} loading={soldQ.isFetching && soldQ.isPlaceholderData} failed={soldQ.isError} onMore={v.moreSold} />}
       {dayListHidden(closedRows.length, total - (rows.length - closedRows.length), page, sold.length) ? null : (
         <>
-          {closedRows.length ? <Rows label="Trades">{closedRows.map((x) => { const e = findExperiment(x.strategy, v.exps); return (
-            <Row key={x.id} start={<CompanyTile symbol={x.symbol} size={44} />} title={x.symbol} onPress={() => onOpen(x)} accessibilityHint="Opens the trade's sheet"
-              accessibilityLabel={`${x.symbol}, ${signedMoney(x.pnl_usd)}, ${R(x.pnl_usd, x.risk_usd)}, ${closedLine(x)}${e ? `, ${experimentTag(e)}` : ""}`}
-              sub={<><T size="sm" tone="text2">{closedLine(x)}</T>{e && <RowExp />}</>} end={<><Pill v={x.pnl_usd} size="md">{signedMoney(x.pnl_usd)}</Pill><T size="sm" weight="600" tone="text2">{R(x.pnl_usd, x.risk_usd)}</T></>} />); })}</Rows>
+          {closedRows.length ? <>{sold.length > 0 && <T weight="600" accessibilityRole="header">Trades</T>}{byDay(closedRows, closedDay).map((d) => (
+            <View key={d.day} style={{ gap: t.space[3] }}><SectionHead count={`${d.rows.length} ${v.paper ? "closed" : "in all"}`}>{d.day}</SectionHead>
+              <ListCard label={`Trades of ${d.day}`}>{d.rows.map((x) => { const e = findExperiment(x.strategy, v.exps); return (
+                <StockRow key={x.id} symbol={x.symbol} name={stockName(x.symbol)} rule={ruleName(x.strategy)} flask={!!e} sub={closedWhy(x)} onPress={() => onOpen(x)}
+                  label={`${stockName(x.symbol)}, ${signedMoney(x.pnl_usd)}, ${R(x.pnl_usd, x.risk_usd)}, ${ruleName(x.strategy)}, ${exitText(x.exit_reason)}${e ? `, ${experimentTag(e)}` : ""}`}
+                  end={<><Change v={x.pnl_usd}>{signedMoney(x.pnl_usd)}</Change><T size="cap" tone="text2">{R(x.pnl_usd, x.risk_usd)}</T></>} />); })}</ListCard></View>))}
+            <ExpNotes notes={experimentNotes(closedRows.map((x) => x.strategy), v.exps)} /></>
             : <EmptyState>{NO_TRADES}</EmptyState>}
-          <View accessibilityLabel="Pages" style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: t.space[3] }}>
+          {(page > 0 || total > TRADES_PAGE) && <View accessibilityLabel="Pages" style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: t.space[3] }}>
             <Button small label="Newer" disabled={page === 0} onPress={() => setPage(page - 1)} />
             <T size="sm" tone="text2" accessibilityLiveRegion="polite">{pagerText(closedRows.length === rows.length, total, page)}</T>
             <Button small label="Older" disabled={(page + 1) * TRADES_PAGE >= total} onPress={() => setPage(page + 1)} />
-          </View>
+          </View>}
         </>
       )}
     </>
