@@ -7,6 +7,7 @@ import { View } from "react-native";
 import { findExperiment, experimentTag } from "@kaibot/shared/experiment";
 import { ruleName } from "@kaibot/shared/explain";
 import { R, money, pct, signedMoney } from "@kaibot/shared/fmt";
+import { BOOK_LEVELS } from "@kaibot/shared/model";
 import { lineText } from "@kaibot/shared/multiday";
 import { carryHoldText } from "@kaibot/shared/plantoday";
 import { NO_TRADES, type Open, PHONE_SORTS, type PhoneSort, TRADES_PAGE, cashLine, closedLine, countWords, dayListHidden, openKey, openRowWords, pagerText, phoneOrder, secOf, shareWords } from "@kaibot/shared/portfolioview";
@@ -66,7 +67,7 @@ function Portfolio() {
         {held && <ExtendedPot v={v.ext} />}
         {v.line && <T tone={v.line.ended ? "down" : "text2"}>{lineText(v.line)}</T>}
         {/* only of a pot and a book that were read: all cash is a ring too, before the first booked close there is none */}
-        {!v.showClosed && v.countKnown && pot !== null && pot > 0 && <ErrorBoundary name="Pot ring"><PotRing stocks={open.map((o) => ({ symbol: o.symbol, value: o.value, sector: secOf(o) }))} cash={Math.max(0, pot - invested)} pot={pot} only={only} onOnly={setOnly} /></ErrorBoundary>}
+        {!v.showClosed && v.countKnown && pot !== null && pot > 0 && <ErrorBoundary name="Pot ring"><PotRing stocks={open.map((o) => ({ symbol: o.symbol, value: o.value, sector: secOf(o) }))} cash={Math.max(0, pot - invested)} pot={pot} limit={run.level ? BOOK_LEVELS[run.level].sectorPct : null} only={only} onOnly={setOnly} /></ErrorBoundary>}
         <PortfolioSeg at={v.showClosed ? "closed" : "open"} />
       </View>
       {v.showClosed ? <Closed v={v} page={page} setPage={setPage} onOpen={show1} /> : (
