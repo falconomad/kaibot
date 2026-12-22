@@ -61,7 +61,7 @@ LIVENESS_EVERY = 4  # audit 3, T-5 (#860): every fourth seed of the soak runs in
 BOOK_EVERY = 20  # audit 3, T-7 (#862): and one in twenty (seed % 20 == 10) on the big book (about 15 times slower)
 WIDE_EVERY = 40  # #849: and one in forty (seed % 40 == 30) on the big book over the full index (about 80 times slower)
 NETS_OFF_EVERY = 20  # M38 Q1 (#1916): and one in twenty (seed % 20 == 5) on the big book as a Custom run with every
-# safety net off on paper (world.NETS_OFF)
+# safety net off on paper (profiles.ALL_OFF, read by the engine from the run's profile)
 
 
 def _run(seed: int) -> tuple[int, bool, str, dict]:
@@ -70,12 +70,14 @@ def _run(seed: int) -> tuple[int, bool, str, dict]:
 
     net_guard.take()
     try:
-        from world import BOOK_NAMES, NETS_OFF
+        from profiles import ALL_OFF, saved
+        from world import BOOK_NAMES
 
         mode = seed_mode(seed)
         wide = mode == "wide"
         res = run_seed(seed, liveness=seed % LIVENESS_EVERY == 0 and not wide,
-                       book=BOOK_NAMES if mode else 0, wide=wide, custom=NETS_OFF if mode == "nets_off" else ())
+                       book=BOOK_NAMES if mode else 0, wide=wide, 
+                       switches=saved(ALL_OFF) if mode == "nets_off" else ())
     except Exception as e:  # the harness itself broke: that is a failure of the seed too
         import traceback
 

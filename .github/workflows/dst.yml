@@ -63,6 +63,7 @@ jobs:
       - name: 200 seeds, 100 of them again in the liveness mode, 8 on the big book, 3 on the full index, 20 with every net off (Custom on paper), the regression seeds, the plants
         env: {KAIBOT_DST_SEEDS: "200", KAIBOT_DST_LIVENESS_SEEDS: "100", KAIBOT_DST_BOOK_SEEDS: "8",  # #860, #862
               KAIBOT_DST_WIDE_SEEDS: "3",  # #849: the big book on the full index's store keys (about 2 min a seed)
+              KAIBOT_DST_SWITCH_SEEDS: "5",  # M38 Q1 (#1916): each safety switch off, alone and all; two hosts
               KAIBOT_DST_NETS_OFF_SEEDS: "20",  # M38 Q1 (#1916): Custom, every net off, on the big book (~70 s a seed)
               KAIBOT_DST_REACH: reach}  # audit 3 T-9 (#865): each seed writes what it reached
         run: uv run pytest tests/dst -q -p no:cacheprovider -n 4 --dist worksteal --durations=5
