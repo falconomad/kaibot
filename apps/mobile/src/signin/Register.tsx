@@ -7,7 +7,7 @@ import { REGISTER_LEAD } from "@kaibot/shared/signinwords";
 import { useAuth } from "../auth";
 import { Button } from "../ui/Button";
 import { T } from "../ui/Text";
-import { Field, InPage, LineLink, Problem, Title } from "./Card";
+import { Act, Field, InPage, LineLink, Problem, Title } from "./Card";
 import { CodeEntry } from "./CodeEntry";
 
 /** The web says "a link to finish"; on the phone it is the code of the same e-mail. */
@@ -44,7 +44,7 @@ export function Register() {
       <Field label="Your name" value={name} onChangeText={setName} maxLength={60} autoComplete="name" textContentType="name" autoCapitalize="words" />
       <Field label="Email" value={email} onChangeText={setEmail} onSubmitEditing={() => void go()} keyboardType="email-address" autoCapitalize="none" autoComplete="email" textContentType="emailAddress" />
       {err && <Problem>{err}</Problem>}
-      <Button primary full label={busy ? "Checking…" : "Register"} busy={busy} disabled={!ready} onPress={() => void go()} />
+      <Act primary label={busy ? "Checking…" : "Register"} busy={busy} disabled={!ready} onPress={() => void go()} />
       <LineLink before="Have an account?" link="Sign in" onPress={toSignIn} />
     </InPage>
   );

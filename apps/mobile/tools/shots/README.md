@@ -15,12 +15,16 @@ python3 tools/shots/shoot.py home --offline               # the connection is cu
 python3 tools/shots/shoot.py home --no-web-build --out /tmp/kb-shots-A --native-dist /tmp/kb-app-A --sheet .../sheet_A.png
 ```
 
+- **Accessibility:** `--a11y` fails the app's side for a control without a name or role, text under 4.5:1 and anything
+  tapped under 44 px (axe, as drawn); `--text 1.3 --widths 360 --height 640` draws it with the phone's larger text on the
+  smallest phone and fails when words get cut. Run both before you say a screen is done.
 - **On the shared machine** give your own `--out` and `--native-dist`, and use `--no-web-build` once the web app is built
   (`/tmp/kb-shots-web`). `--no-build` reuses your last export of the app.
 - **Your screen:** add it to `routes.json`, or keep your own file and pass `--routes`:
   `{ "name": "pause", "web": "/safety", "app": "/safety", "steps": [{ "press": "Pause buying" }] }`.
   Steps, in order: `press` (a button by its name), `tap` (words), `type` ([label, text]), `scroll` (px), `wait` (ms);
-  `webSteps` / `appSteps` for one side only; also `mock`, `clock: "closed"`, `signed: false`, `offline: true`.
+  `webSteps` / `appSteps` for one side only; also `mock`, `clock: "closed"`, `signed: false`, `offline: true` (cut after
+  the first answers) or `"start"` (opened again without a connection), `factor: true` (the authenticator code is due).
 - **Reading it:** page errors and sideways scroll are printed and fail the run for the app's side. The per cent is only a
   hint of where to look: two pictures shifted by one line differ a lot, a wrong word differs little.
 - **What it cannot show:** a browser is not a phone. Fonts, safe areas, the keyboard, haptics, gestures, screen readers

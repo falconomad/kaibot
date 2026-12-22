@@ -83,7 +83,9 @@ export function AuthProvider({ children, client: given }: { children: ReactNode;
   const code = !!session && needsCode(aalOf(session)), uid = session && !code ? session.user.id : null;
   const snap = useMemo(() => readSnapshot(uid), [uid]);
   const owner = useQuery({ queryKey: ["owner", uid ?? undefined], queryFn: () => api!.claimOwner(), enabled: !!uid && !!api, staleTime: Infinity, retry: 1,
-    placeholderData: snap ? true : undefined });
+    placeholderData: snap ? true : undefined,
+    // a dead spot: the phone says it is connected and nothing gets through, so nothing tells us when it does again
+    refetchInterval: (q) => (q.state.status === "error" && noConnection(q.state.error) ? 10_000 : false) });
   const me = useQuery({ queryKey: ["me", uid ?? undefined], queryFn: () => api!.meAtSignIn(), enabled: !!uid && !!api && owner.data === false, staleTime: Infinity, retry: 1 });
 
   const { refetch } = owner;
