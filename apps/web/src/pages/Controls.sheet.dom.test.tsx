@@ -8,16 +8,16 @@ import { emptyOverview, paperRun } from "./testkit";
 import { RAW_BOOK } from "./testkit-book";
 import { parseBook } from "../lib/book";
 
-const rec = vi.hoisted(() => ({ command: vi.fn(async () => ({ id: 1 })) }));
+const rec = vi.hoisted(() => ({ command: vi.fn(async () => ({ id: 1 })), book: null as null | (() => Promise<never>) }));
 vi.mock("../lib/api", async () => {
   const kit = await import("./testkit-api");
   const never = () => new Promise<never>(() => {});
-  return { ...kit, api: new Proxy({}, { get: (_t, k) => (k === "command" ? rec.command : never) }) };
+  return { ...kit, api: new Proxy({}, { get: (_t, k) => (k === "command" ? rec.command : k === "book" && rec.book ? rec.book : never) }) };
 });
 
 const run = paperRun({ started_on: "2026-11-16" });
 const btn = (label: string) => all<HTMLButtonElement>("button").find((b) => b.textContent === label);
-beforeEach(() => { reducedMotionOn(); rec.command.mockClear(); });
+beforeEach(() => { reducedMotionOn(); rec.command.mockClear(); rec.book = null; });
 afterEach(async () => { await unmount(); });
 
 describe("Sell everything confirmation", () => {
@@ -42,6 +42,29 @@ describe("Sell everything confirmation", () => {
     await settle();
     await doing(() => { btn("Sell all 4 and end the run")!.click(); });
     expect((rec.command.mock.calls[0] as unknown[])[0]).toBe("flatten_and_stop");
+  });
+  // #1971: the emergency sale never waits for the page's list of holdings
+  const UNREAD = "kaibo can't read the holdings right now. It will still sell everything it holds.";
+  it.each([
+    ["still loading", undefined, "kaibo will sell every stock of this run at the market price. Loading what the run holds…"],
+    ["a failed read", "fails", UNREAD],
+    ["no close booked yet (the run's first day)", { data: parseBook({ run_id: 1, session: null, mtm: null, positions: [] }, 1) }, UNREAD],
+    ["no answer at all", { data: parseBook(null, 1) }, UNREAD],
+  ])("#1971: %s: says so, never 'holds no stocks', and the sale can be sent", async (_n, seed, words) => {
+    if (seed === "fails") rec.book = async () => { throw Object.assign(new Error("statement timeout"), { code: "57014" }); };
+    await mount(<Controls run={run} overview={emptyOverview(run)} />, { seeds: typeof seed === "object" ? [{ key: ["book", 1], ...seed }] : [] });
+    await activate(btn("Sell everything and end the run…")!);
+    await settle();
+    const t = q('[role="dialog"]')!.textContent!;
+    expect(t).toContain(words);
+    expect(t).not.toContain("holds no stocks");
+    expect(t).toContain("It cannot be resumed.");
+    expect(document.activeElement?.textContent).toBe("Keep running");
+    const go = btn("Sell everything and end the run")!;
+    expect(go.disabled).toBe(false);
+    await doing(() => { go.click(); });
+    expect(rec.command).toHaveBeenCalledTimes(1);
+    expect((rec.command.mock.calls[0] as unknown[]).slice(0, 2)).toEqual(["flatten_and_stop", undefined]);
   });
   it("Pause buying sends pause; its receipt says when it was sent", async () => {
     await mount(<Controls run={run} overview={emptyOverview(run)} />);

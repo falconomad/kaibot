@@ -31,12 +31,15 @@ const nyDay = (d: Date) => { const p = nyParts(d); return `${p.year}-${p.month}-
 
 export interface FlattenWords { title: string; what: string; when: string; ends: string; confirm: string }
 
-/** The confirmation's sentences. `stocks` and `value` from the book (null while it loads); `started` the run's first
+/** The confirmation's sentences. `stocks` and `value` from the book (null: not known, because it still
+ *  loads or, with `unread`, because it can't be read: the engine sells from its own books, so the sale never waits for
+ *  the page's list, #1971); `started` the run's first
  *  session; `zone` for tests. */
-export function flattenWords(o: { stocks: number | null; value: number | null; started: string | null; now: Date; beat?: Heartbeat | null; zone?: string }): FlattenWords {
+export function flattenWords(o: { stocks: number | null; value: number | null; unread?: boolean; started: string | null; now: Date; beat?: Heartbeat | null; zone?: string }): FlattenWords {
   const { stocks, value } = o;
   const money = (v: number) => `$${Math.round(v).toLocaleString("en-US")}`;
-  const what = stocks === null ? `${NAME} will sell every stock of this run at the market price.`
+  const what = stocks === null && o.unread ? `${NAME} can't read the holdings right now. It will still sell everything it holds.`
+    : stocks === null ? `${NAME} will sell every stock of this run at the market price.`
     : stocks === 0 ? "This run holds no stocks, so nothing is sold."
     : `${NAME} will sell all ${stocks === 1 ? "1 stock" : `${stocks} stocks`}${value !== null ? ` (about ${money(value)})` : ""} at the market price.`;
   let when = "";
@@ -51,7 +54,7 @@ export function flattenWords(o: { stocks: number | null; value: number | null; s
     title: "Sell everything and end this run?",
     what, when,
     ends: `This ends the run${o.started ? ` that started on ${dateWord(o.started)}` : ""}. It cannot be resumed.`,
-    confirm: stocks ? `Sell all ${stocks} and end the run` : "End the run",
+    confirm: stocks ? `Sell all ${stocks} and end the run` : stocks === null ? "Sell everything and end the run" : "End the run",
   };
 }
 

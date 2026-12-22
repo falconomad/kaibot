@@ -358,6 +358,7 @@ describe("the test on past prices (optional; it never blocks)", () => {
     expect(res()!.textContent).not.toMatch(/passed/i);
     if (result && "cagr_pct" in result) expect(res()!.textContent).toContain("One look at the past. It can be luck.");
     if (state === "did_not_pass" || state === "could_not_run") expect(res()!.textContent).toContain("You can still run it on paper.");
+    await type(q<HTMLInputElement>("#pf-pot")!, "5000");
     expect(startBtn().disabled).toBe(false);
     expect(byText("button", "Test it now")).toBeUndefined();
   });
@@ -367,6 +368,7 @@ describe("the test on past prices (optional; it never blocks)", () => {
     db.trials = [trial("not_tested")];
     await dashboard(profileWith({ test_on_past_prices: false }));
     expect(byText("button", "Save as version 4")).toBeTruthy();
+    await type(q<HTMLInputElement>("#pf-pot")!, "5000");
     expect(startBtn().disabled).toBe(false);
     for (let i = 0; i < 50 && !res(); i++) await settle(10);
     await click(byText("button", "Test it now"));

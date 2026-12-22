@@ -71,6 +71,14 @@ export async function activate(el: HTMLElement) {
 }
 
 /** Let timers and promises that are due run (a sheet's close, a query's answer). */
+/** Type into the field `sel` as a person does (React sees the input event). #1971: the new run's pot starts empty when no
+ *  run is in progress, so a test that starts one types it first: `await type("#pf-pot", "5000")`. */
+export const type = (sel: string, value: string) => doing(() => {
+  const el = document.querySelector<HTMLInputElement>(sel);
+  if (!el) throw new Error(`no field ${sel}`);
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, value);
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+});
 export const settle = (ms = 5) => doing(() => new Promise<void>((r) => setTimeout(r, ms)));
 
 /** What a screen reader is told without moving focus: the text of every polite live region on the page. */

@@ -17,10 +17,13 @@ export function runInProgress(runs: readonly Run[] | undefined): Run | null {
 
 export interface Holding { stocks: number; invested: number; pot: number | null }
 
-/** What the run holds at its last close: the number of stocks, their value, and the pot (cash included). */
-export function holding(b: Book): Holding {
+/** What the run holds at its last close: the number of stocks, their value, and the pot (cash included). Null: not known,
+ *  never "nothing" (#1971). kb_book has no session until the run's first close is booked, so a run that bought its first
+ *  stocks an hour ago answers with an empty list; and money in stocks beside an empty list is a list that was not read. */
+export function holding(b: Book): Holding | null {
   const stocks = b.positions.filter((p) => p.qty > 0).length;
   const invested = b.invested ?? bookTotals(b).invested;
+  if (b.session === null || (stocks === 0 && invested > 0)) return null;
   return { stocks, invested, pot: b.equityReported ?? b.equity };
 }
 
