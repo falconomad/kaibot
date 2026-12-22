@@ -23,11 +23,11 @@ import { FIELD_KEYS as KEYS, saveClock, type DraftSave as Save } from "../lib/ho
 import { useRuleDraft } from "../lib/webRuleDraft";
 import type { Draft } from "../lib/ruleDraft";
 import type { Template } from "../lib/ruleTemplates";
-import { TEMPLATES_NOTE, TemplateCards } from "../components/RuleTemplates";
+import { TemplateCards } from "../components/RuleTemplates";
 import {
   ENTER_MIN, KEEP_FACTOR, LIST_MIN, LOCKED_WHY, SIGNALS_MAX, copyName, NAME_MAX, STAY_MAX, WHY_MAX, autoName, budgetLine, lockedRows, toggleSignal, withEnter, withStay, nyDay, type StoredRule,
 } from "../lib/rules";
-import { DISCARD_NOTE, FIELD_HINTS, FILTER_CHOICES, HAND_PICKED, IDEA_FIRST, LOCK_MEANS, MONTH_LOCKED, ORDERS_LOCKED, PICK_CHOICES, STEPS, draftedNote, fromExample, holdsNote, neverSells, signalsLeft } from "../lib/ruleWords";
+import { DISCARD_NOTE, FIELD_HINTS, FILTER_CHOICES, HAND_PICKED, IDEA_FIRST, LOCK_MEANS, MONTH_LOCKED, ORDERS_LOCKED, PICK_CHOICES, STEPS, TEMPLATES_NOTE, draftedNote, fromExample, holdsNote, neverSells, signalsLeft } from "../lib/ruleWords";
 import { oneLine } from "../lib/plainLine";
 import { SignalPic } from "../components/SignalPic";
 import { HueIcon } from "../components/HueIcon";

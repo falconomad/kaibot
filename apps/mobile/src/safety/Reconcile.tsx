@@ -38,12 +38,12 @@ export function Reconcile({ state, engineLive, waiting }: { state: ReconState; e
           {r.unbooked.map((d) => (
             <View key={d.coid!} accessibilityRole="radiogroup" accessibilityLabel={d.symbol ?? undefined}>
               <T weight="600">{d.symbol}</T>
-              {(["book", "accept"] as const).map((a) => <Check key={a} radio label={RECON_WORDS[a]} checked={(r.choice[d.coid!] ?? "book") === a} disabled={r.sent} onChange={() => r.setChoice((c) => ({ ...c, [d.coid!]: a }))} />)}
+              {(["book", "accept"] as const).map((a) => <Check key={a} radio on={(r.choice[d.coid!] ?? "book") === a} disabled={r.sent} onChange={() => r.setChoice((c) => ({ ...c, [d.coid!]: a }))}>{RECON_WORDS[a]}</Check>)}
             </View>
           ))}
           <Field label={r.unbooked.length ? RECON_WORDS.whyBook : RECON_WORDS.whyDiffer} value={r.reason} onChangeText={r.setReason} maxLength={REASON_MAX} editable={!r.sent}
             placeholder={r.unbooked.length ? RECON_WORDS.egBook : RECON_WORDS.egDiffer} />
-          <Check label={RECON_WORDS.compared} checked={r.checked} disabled={r.sent} onChange={r.tick} />
+          <Check on={r.checked} disabled={r.sent} onChange={r.tick}>{RECON_WORDS.compared}</Check>
           {!engineLive && <T tone="text2">{RECON_WORDS.off}</T>}
           <Button full primary label={r.busy ? RECON_WORDS.sending : r.unbooked.length ? RECON_WORDS.sendBook : RECON_WORDS.sendAccept} disabled={!r.ready} busy={r.busy} onPress={r.send} />
           {r.error && <T tone="down" accessibilityRole="alert">{r.error}</T>}

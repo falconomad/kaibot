@@ -13,8 +13,9 @@ import { Sheet } from "../components/Sheet";
 import { RulesHead } from "../components/RulesHead";
 import { experimentView, findExperiment } from "../lib/experiment";
 import { deviceStore, library, retire, saveDraft } from "../lib/rulesApi";
-import { BUDGET_WHY, GROUPS, budgetLine, copyName, discarded, groupOfRule, stateLine, type Group, type StoredRule } from "../lib/rules";
-import { TEMPLATES_NOTE, TemplateCards } from "../components/RuleTemplates";
+import { BUDGET_WHY, GROUPS, budgetLine, copyName, discarded, groupOfRule, stateLine, type StoredRule } from "../lib/rules";
+import { TemplateCards } from "../components/RuleTemplates";
+import { COUNT_AGAIN, DELETE_ASK, EMPTY_GROUP, NO_STORAGE, TEMPLATES_NOTE } from "../lib/ruleWords";
 import { LIVE_TEMPLATE } from "../lib/ruleTemplates";
 import { NAME } from "../brand/brand";
 import { ROAD_CARDS, roadSeen, setRoadSeen, trackChip } from "../lib/ruletrack";
@@ -23,13 +24,6 @@ import "./rules.css";
 
 export const RULES = "/rule/rules";
 export const ruleHref = (id: string) => `${RULES}/${encodeURIComponent(id)}`;
-
-const EMPTY: Record<Group, string> = {
-  live: "", experiments: "",
-  tested: "No tested rules yet. A rule is tested once you lock it.",
-  drafts: "No drafts yet. A draft costs nothing until you test it.",
-  retired: "",
-};
 
 export function Rules() {
   const { overview } = useRunCtx();
@@ -50,7 +44,7 @@ export function Rules() {
         <button type="button" className="rules-i" aria-label="Why tests are limited" aria-haspopup="dialog" onClick={() => setWhy(true)}>i</button>
       </p>
       {lib.data && !lib.data.storage && (
-        <p className="banner rules-banner">Rule storage is not ready yet. Drafts are kept on this device only, and no test can start until it is.</p>
+        <p className="banner rules-banner">{NO_STORAGE}</p>
       )}
       {lib.isError && <p className="banner rules-banner" role="alert">Couldn't load your rules. {NAME} keeps trading.{" "}
         <button type="button" className="linkbtn" onClick={() => { void lib.refetch(); }}>Try again</button></p>}
@@ -78,7 +72,7 @@ export function Rules() {
       {lib.isPending ? <span className="sk sk-card" role="status" aria-label="Loading your rules" /> : GROUPS.map((g) => {
         // C7-11: a deleted draft is retired on the server but was never frozen: it is not listed at all
         const rows = (lib.data?.rules ?? []).filter((r) => !discarded(r) && groupOfRule(r) === g.id);
-        if (!rows.length && !EMPTY[g.id]) return null;
+        if (!rows.length && !EMPTY_GROUP[g.id]) return null;
         return (
           <section key={g.id} aria-labelledby={`g-${g.id}`} className="rules-group">
             <h2 id={`g-${g.id}`} className="section-h">{g.title}</h2>
@@ -86,14 +80,14 @@ export function Rules() {
               <ul className="rows">
                 {rows.map((r) => <RuleRow key={r.id} r={r} />)}
               </ul>
-            ) : <p className="muted rules-empty">{EMPTY[g.id]}</p>}
+            ) : <p className="muted rules-empty">{EMPTY_GROUP[g.id]}</p>}
           </section>
         );
       })}
 
       <Sheet open={why} onClose={() => setWhy(false)} title="Why tests are limited">
         {BUDGET_WHY.map((s) => <p key={s} style={{ marginTop: 0 }}>{s}</p>)}
-        <p className="muted" style={{ marginBottom: 0 }}>The count starts again on the 1st of each month.</p>
+        <p className="muted" style={{ marginBottom: 0 }}>{COUNT_AGAIN}</p>
       </Sheet>
     </>
   );
@@ -151,7 +145,7 @@ function DraftMenu({ r, open, onClose }: { r: StoredRule; open: boolean; onClose
         </div>
       ) : (
         <div className="rules-menu" role="alertdialog" aria-label="Delete this draft">
-          <p style={{ margin: 0 }}>Delete “{r.name}”? It was never tested, so no test is given back or used.</p>
+          <p style={{ margin: 0 }}>{DELETE_ASK(r.name)}</p>
           <button type="button" onClick={() => setAsk(false)}>Keep it</button>
           <button type="button" className="danger" disabled={del.isPending} onClick={() => del.mutate()}>{del.isPending ? "Deleting…" : "Delete the draft"}</button>
         </div>
