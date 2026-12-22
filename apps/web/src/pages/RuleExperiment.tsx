@@ -56,7 +56,7 @@ export function RuleExperiment() {
         <input id="xp-end" type="date" value={ends} min={addMonths(start, 1)} max={max} required onChange={(e) => setEnds(e.target.value)} aria-describedby="xp-end-n" />
         <p id="xp-end-n" className="muted rules-note">At most {EXPERIMENT_MAX_MONTHS} months, until {dateWord(max)}. You review it then.</p>
         <p className="rules-label">Retirement line</p>
-        <p style={{ marginTop: 4 }}>{NAME} ends the experiment if its pot falls {pct1(lim.endPct)} below its peak (from your level, {levelName(level)}).</p>
+        <p style={{ marginTop: "var(--sp-1)" }}>{NAME} ends the experiment if its pot falls {pct1(lim.endPct)} below its peak (from your level, {levelName(level)}).</p>
         <label className="rules-tickline"><input type="checkbox" checked={tick} onChange={(e) => setTick(e.target.checked)} />
           <span>I confirm each of the first {CONFIRM_FIRST} weekly order lists before they are sent.</span></label>
         {go.data === null && <p className="loss" role="alert">Paper experiments need a database update that isn't applied yet. Nothing was started.</p>}

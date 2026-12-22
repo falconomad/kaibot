@@ -40,7 +40,7 @@ export function ExperimentSheetBody({ e, md }: { e: Experiment; md?: ReturnType<
   return (
     <>
       <span className="tag info exp-pill"><Whole text={v.text} /></span>
-      <p style={{ marginTop: 12 }}>{v.tip}</p>
+      <p style={{ marginTop: "var(--sp-3)" }}>{v.tip}</p>
       {(v.cap || v.stop) && (
         <div className="kv">
           {v.cap && <><span>Most it may hold</span><span /><span className="v">{v.cap}</span></>}

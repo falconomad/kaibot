@@ -244,7 +244,7 @@ export function Tape() {
             title="Rules that are only measured, never traded">Test only{shadowN ? ` · ${shadowN}` : ""}</button>}
         </div>
       </section>
-      {last && <p className="muted last-plan" style={{ margin: "0 0 8px" }}>{last.text}</p>}
+      {last && <p className="muted last-plan" style={{ margin: "0 0 var(--sp-2)" }}>{last.text}</p>}
       {q.isPending ? <Skeleton /> : q.isError ? <ErrorState compact what="The activity" error={q.error} retry={() => q.refetch()} /> : !rows.length ? (
         <Empty next={!all.length ? emptyNext : null} action={!all.length && run.kind === "paper" ? <Link to="/rule">What the rule does ›</Link> : undefined}>{run.kind === "replay" ? "Replays don't record activity: only live paper runs do."
           : symbol && all.length ? `Nothing for ${symbol} in the loaded part. Load older entries, or show every stock.`
@@ -354,7 +354,7 @@ function OrderSheet({ o, exp }: { o: Order; exp: Experiment | null }) {
   const sold = o.side === "sell", md = o.source === "multi_day";
   return (
     <>
-      {exp && <p style={{ margin: "0 0 12px" }}><span className="tag info exp-pill">{experimentView(exp).text}</span></p>}
+      {exp && <p style={{ margin: "0 0 var(--sp-3)" }}><span className="tag info exp-pill">{experimentView(exp).text}</span></p>}
       <div className="kv">
         <span>{sold ? "Sold" : "Bought"}</span><span /><span className="v num">{sharesText(o.qty)} at {px(o.avgPx)} average</span>
         <span>{sold ? "Proceeds" : "Cost"}</span><span /><span className="v num">{money(o.value)}</span>
@@ -362,7 +362,7 @@ function OrderSheet({ o, exp }: { o: Order; exp: Experiment | null }) {
         {sold && <><span>Why it sold</span><span /><span className="v">{orderWhy(o)}</span></>}
         {sold && o.pnl !== null && <><span>Result</span><span /><span className={`v num ${tone(o.pnl)}`}>{signedMoney(o.pnl)}</span></>}
       </div>
-      <h3 style={{ fontSize: "var(--t-sm)", margin: "16px 0 4px" }}>{o.fills.length} fills</h3>
+      <h3 style={{ fontSize: "var(--t-sm)", margin: "var(--sp-4) 0 var(--sp-1)" }}>{o.fills.length} fills</h3>
       <ul className="order-fills num">
         {o.fills.map((f, i) => {
           const t = fillTime(f);
@@ -393,7 +393,7 @@ function PlanSheet({ p }: { p: Plan }) {
 }
 
 function ItemSheet({ it, exp }: { it: Item; exp: Experiment | null }) {
-  const label = exp ? <p style={{ margin: "0 0 12px" }}><span className="tag info exp-pill">{experimentView(exp).text}</span></p> : null;
+  const label = exp ? <p style={{ margin: "0 0 var(--sp-3)" }}><span className="tag info exp-pill">{experimentView(exp).text}</span></p> : null;
   if (it.kind === "fill") {
     // 0050: a multi-day fill has no shadow price or fees unless the engine sends them (null, or a key left out): those
     // lines are left out, never a dash

@@ -211,7 +211,7 @@ export function Positions() {
           {/* below the list: the plan arrives after the rows, and must not push them down */}
           {notes.map((n) => (
             <div key={n.key} className="banner" role="status"><b>{ruleName(n.rule)}: {n.title}.</b> {n.text}
-              {n.skipped.length > 0 && <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>{n.skipped.map((x) => <li key={x.symbol}><b>{x.symbol}</b> was left out: {x.text}</li>)}</ul>}
+              {n.skipped.length > 0 && <ul style={{ margin: "var(--sp-2) 0 0", paddingLeft: "var(--sp-5)" }}>{n.skipped.map((x) => <li key={x.symbol}><b>{x.symbol}</b> was left out: {x.text}</li>)}</ul>}
             </div>
           ))}
           {hold && <p className="muted carry-hold" role="status">{carryHoldText(hold)}</p>}
@@ -334,7 +334,7 @@ function HoldingsTable({ rows, pot, multiRule, onOpen }: { rows: HoldingRow[]; p
 
 function ExperimentInfo({ e }: { e: Experiment }) {
   const v = experimentView(e);
-  return <p style={{ margin: "0 0 12px" }}><span className="tag info exp-pill">{v.text}</span>{(v.cap || v.stop) && <span className="muted" style={{ display: "block", fontSize: "var(--t-sm)", marginTop: 6 }}>{[v.cap, v.stop].filter(Boolean).join(" · ")}</span>}</p>;
+  return <p style={{ margin: "0 0 var(--sp-3)" }}><span className="tag info exp-pill">{v.text}</span>{(v.cap || v.stop) && <span className="muted" style={{ display: "block", fontSize: "var(--t-sm)", marginTop: "var(--sp-2)" }}>{[v.cap, v.stop].filter(Boolean).join(" · ")}</span>}</p>;
 }
 
 /** The row's experiment tag: one word, as on Activity (mobile audit, 4 Dec 2026: the whole sentence, "Experiment: ten-year
@@ -445,7 +445,7 @@ export function BookSheet({ o, b, exp, exits, live }: { o: Pick<Extract<Open, { 
           <>
             <h3 className="sheet-sub">Sells when</h3>
             {/* W4-08 (#1223): these are the readings of one decision, dated, not of now */}
-            {readingsAsOf(rs) && <p className="muted" style={{ fontSize: "var(--t-sm)", margin: "0 0 6px" }} data-note="readings-as-of">{readingsAsOf(rs)}</p>}
+            {readingsAsOf(rs) && <p className="muted" style={{ fontSize: "var(--t-sm)", margin: "0 0 var(--sp-2)" }} data-note="readings-as-of">{readingsAsOf(rs)}</p>}
             <ul className="sell-when">{rs.map((r) => <li key={r.code} className={r.met ? "met" : ""}>{r.met && <b>Met: sells at the next close. </b>}{r.text}</li>)}</ul>
           </>
         );
@@ -516,7 +516,7 @@ export function SoldList({ sold, more = false, loading = false, failed = false, 
   return (
     <ul className="rows" aria-label="Sold from the pot">
       <li><h2 className="day-head">Sold from the pot</h2>
-        {more && <p className="muted" style={{ fontSize: "var(--t-cap)", margin: 0, padding: "0 16px 8px" }}>The newest {sold.length}; older ones with “Show {SOLD_PAGE} more” at the end.</p>}</li>
+        {more && <p className="muted" style={{ fontSize: "var(--t-cap)", margin: 0, padding: "0 var(--sp-4) var(--sp-2)" }}>The newest {sold.length}; older ones with “Show {SOLD_PAGE} more” at the end.</p>}</li>
       {sold.map((x) => (
         <li key={`${x.rule}-${x.symbol}-${x.closed}`}><div className="row">
           <StockBadge symbol={x.symbol} size={44} />
@@ -526,9 +526,9 @@ export function SoldList({ sold, more = false, loading = false, failed = false, 
           <span className="row-end num"><b className={tone(x.pnl)}>{x.pnl === null ? "—" : signedMoney(x.pnl)}</b>{soldPct(x) !== null && <span className={tone(x.pnl)}>{pct(soldPct(x)!, 1)}</span>}</span>
         </div></li>
       ))}
-      {more && onMore && <li style={{ padding: "12px 16px" }}>
+      {more && onMore && <li style={{ padding: "var(--sp-3) var(--sp-4)" }}>
         <button type="button" className="full-sm" disabled={loading} onClick={onMore}>{loading ? "Loading…" : `Show ${SOLD_PAGE} more`}</button>
-        {failed && <span className="loss" role="alert" style={{ marginLeft: 8, fontSize: "var(--t-sm)" }}>Couldn't load more. Try again.</span>}</li>}
+        {failed && <span className="loss" role="alert" style={{ marginLeft: "var(--sp-2)", fontSize: "var(--t-sm)" }}>Couldn't load more. Try again.</span>}</li>}
     </ul>
   );
 }

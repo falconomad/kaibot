@@ -59,7 +59,7 @@ describe("the glow's place, and its drift", () => {
     expect(s2.body.dataset.glowMove).toBe("short");
     s2.body.dataset.glowMove = "x"; setGlow("activity", s2.d);
     expect(s2.body.dataset.glowMove).toBe("x");
-    expect(css).toMatch(/body\[data-glow-move="long"\]::before \{ transition-duration: 900ms; \}/);
+    expect(css).toMatch(/body\[data-glow-move="long"\]::before \{ transition-duration: calc\(var\(--d-glow\) \* 1\.5\); \}/);
     expect(css).toMatch(/body\[data-glow-move="none"\]::before \{ transition: none; \}/);
   });
 });

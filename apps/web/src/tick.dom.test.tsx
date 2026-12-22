@@ -92,7 +92,7 @@ describe("the tick never moves the layout", () => {
   // flow, the figure keeps tabular figures, and nothing that sets a box's size is touched by a tick rule or keyframe.
   const tickRules = [...css.matchAll(/(?:^|\n)([^{}@\n]*\btk(?:-fx|-mid)?\b[^{}]*)\{([^}]*)\}/g)].map((m) => [m[1].trim(), m[2]] as const);
   const keyframes = (name: string) => new RegExp(`@keyframes ${name} \\{([^@]*?)\\}\\s*\\}`).exec(css)?.[1] ?? "";
-  const SIZE = /(?:^|;)\s*(?:width|min-width|max-width|height|padding[a-z-]*|margin(?!-right: 1px)[a-z-]*|font-size(?!: var\(--t-cap\))|font-weight|letter-spacing|border(?!-radius)[a-z-]*|display(?!: inline-block))\s*:/;
+  const SIZE = /(?:^|;)\s*(?:width|min-width|max-width|height|padding[a-z-]*|margin(?!-right: calc\(var\(--sp-hair\) \/ 2\))[a-z-]*|font-size(?!: var\(--t-cap\))|font-weight|letter-spacing|border(?!-radius)[a-z-]*|display(?!: inline-block))\s*:/;
 
   it("mid-tick, the wash and the arrow are absolutely positioned and the figure keeps tabular figures", async () => {
     const style = document.createElement("style");

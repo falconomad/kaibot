@@ -116,7 +116,7 @@ function RunsSection() {
         {/* #1335 a: two sentences, not a record card ("Status: running", "Started / ended: … / —", "Scheduled change: none") */}
         <p className="settings-lead" style={{ marginTop: 0 }}>{runStateSentence(run, plan.next ? { level: plan.next.level, from: plan.next.from_session } : null)}</p>
         {runs.length > 1 && pickRun && (
-          <label className="run-pick" style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 8 }}>
+          <label className="run-pick" style={{ display: "flex", gap: "var(--sp-2)", alignItems: "center", flexWrap: "wrap", marginBottom: "var(--sp-2)" }}>
             <span>Run shown</span>
             <select aria-label="Run shown" value={run.id} onChange={(e) => pickRun(Number(e.target.value))} style={{ maxWidth: "100%" }}>
               {runs.map((r) => <option key={r.id} value={r.id}>{r.label ?? `Run ${r.id}`}</option>)}

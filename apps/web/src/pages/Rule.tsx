@@ -216,9 +216,9 @@ function LevelCard({ run, overview, fall, endPct, halted, offline, nextOpen }: {
         </p>
       )}
       {cmd.isError && !open && <p className="loss" role="alert">Not sent: {errWords(cmd.error)}. Try again.</p>}
-      <p style={{ marginBottom: 4 }}>{lines.invested}</p>
+      <p style={{ marginBottom: "var(--sp-1)" }}>{lines.invested}</p>
       <p className="muted" style={{ marginTop: 0 }}>{lines.caps}</p>
-      <p style={{ marginBottom: 6 }}>{lines.end}{shownFall !== null && end !== null ? ` Now: ${pct1(shownFall)} below.` : ""}</p>
+      <p style={{ marginBottom: "var(--sp-2)" }}>{lines.end}{shownFall !== null && end !== null ? ` Now: ${pct1(shownFall)} below.` : ""}</p>
       {shownFall !== null && end !== null && (
         <div className="rule-meter">
           <div className="bar" role="meter" aria-label="Below the peak" aria-valuenow={Number(shownFall.toFixed(1))} aria-valuemin={0} aria-valuemax={end}
@@ -275,7 +275,7 @@ export function LevelSheet({ open, onClose, current, pot, fall, from, sending, e
           })}
         </div>
       </fieldset>
-      <div className="rule-effect"><b>What happens to your stocks</b><p style={{ margin: "4px 0 0" }}>{changed ? holdingsEffect(current, choice) : HOLDINGS_EFFECT}</p></div>
+      <div className="rule-effect"><b>What happens to your stocks</b><p style={{ margin: "var(--sp-1) 0 0" }}>{changed ? holdingsEffect(current, choice) : HOLDINGS_EFFECT}</p></div>
       {note && <p className={ends ? "loss" : "muted"} role={ends ? "alert" : undefined}>{note}</p>}
       {error && <p className="loss" role="alert">Not sent: {error}. Try again.</p>}
       <div className="rule-sheet-actions">

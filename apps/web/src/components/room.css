@@ -1,19 +1,19 @@
 /* The agent room's record (components/Room.tsx): moved out of app.css on 18 Dec 2026 (first-load CSS budget). */
 /* S35 agent room transcript */
-.room-top { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: var(--t-sm); }
+.room-top { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); align-items: center; font-size: var(--t-sm); }
 .room-top .tag { font-size: var(--t-cap); }
 .room-out { margin: 0; font-size: var(--t-sm); }
 .room-res { grid-template-columns: 1fr auto auto; }
-.room-sides { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
-.room-role { border: 1px solid var(--rule); border-left: 3px solid var(--ai); background: var(--ai-tint); border-radius: var(--r-tag); padding: 10px 12px; min-width: 0; }
+.room-sides { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.room-role { border: 1px solid var(--rule); border-left: 3px solid var(--ai); background: var(--ai-tint); border-radius: var(--r-tag); padding: var(--sp-3); min-width: 0; }
 .room-role.critic { border-left-color: var(--warn); }
 .room-role.judge { border-left-color: var(--ink); background: var(--surface); }
-.room-text { margin: 6px 0 4px; font-size: var(--t-md); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
-.room-cause { margin: 0 0 6px; font-size: var(--t-cap); }
-.evlist { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.evlist li { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r-tag); padding: 6px 8px; font-size: var(--t-sm); min-width: 0; }
+.room-text { margin: var(--sp-2) 0 var(--sp-1); font-size: var(--t-md); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.room-cause { margin: 0 0 var(--sp-2); font-size: var(--t-cap); }
+.evlist { list-style: none; margin: var(--sp-2) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.evlist li { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r-tag); padding: var(--sp-2); font-size: var(--t-sm); min-width: 0; }
 .evlist li.unverified { border-style: dashed; border-color: var(--fail); }
-.ev-meta { font-size: var(--t-cap); margin-top: 2px; overflow-wrap: anywhere; }
-.ev-sum { font-size: var(--t-cap); margin-top: 3px; overflow-wrap: anywhere; }
-.ev-none { font-size: var(--t-cap); margin: 4px 0 0; }
+.ev-meta { font-size: var(--t-cap); margin-top: var(--sp-hair); overflow-wrap: anywhere; }
+.ev-sum { font-size: var(--t-cap); margin-top: var(--sp-1); overflow-wrap: anywhere; }
+.ev-none { font-size: var(--t-cap); margin: var(--sp-1) 0 0; }
 .room .pack summary { cursor: pointer; font-size: var(--t-sm); color: var(--slate); }

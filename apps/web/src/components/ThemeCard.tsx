@@ -8,9 +8,9 @@ const LABEL: Record<ThemeChoice, string> = { system: "System", dark: "Dark", lig
 export function ThemeCard() {
   const choice = useThemeChoice();
   return (
-    <section className="card" aria-labelledby="theme-h" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 16 }}>
+    <section className="card" aria-labelledby="theme-h" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "var(--sp-4)" }}>
       <div style={{ flex: "1 1 260px" }}>
-        <h2 id="theme-h" style={{ marginBottom: 4 }}>Light or dark</h2>
+        <h2 id="theme-h" style={{ marginBottom: "var(--sp-1)" }}>Light or dark</h2>
         <span id="theme-d" className="muted" style={{ fontSize: "var(--t-sm)" }}>System follows your device&apos;s light or dark setting. Kept on this device.</span>
       </div>
       <RadioGroup labelledBy="theme-h" className="seg" value={choice} onChange={setTheme}

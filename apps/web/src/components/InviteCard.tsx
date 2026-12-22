@@ -48,7 +48,7 @@ function RevokeCell({ invite, onDone }: { invite: InviteRow; onDone: (msg: strin
     return <button type="button" aria-label={`Revoke invite for ${invite.email}`} onClick={() => setAsking(true)}>Revoke</button>;
   }
   return (
-    <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+    <span style={{ display: "inline-flex", gap: "var(--sp-2)", alignItems: "center" }}>
       <button type="button" className="danger" disabled={busy} aria-label={`Yes, revoke invite for ${invite.email}`}
         onClick={revoke}>{busy ? "Revoking…" : "Yes, revoke"}</button>
       <button type="button" disabled={busy} onClick={() => setAsking(false)}>Keep</button>
@@ -107,8 +107,8 @@ export function InviteCard() {
       <h2 id="inv-h">Invite someone</h2>
       <p className="muted" style={{ fontSize: "var(--t-cap)" }}>They get a link and a code from you, and their sign-in email from {NAME} when they
         register. Invites work once and expire in 7 days.{left !== null && ` ${left} of ${cap} places left.`}</p>
-      <form onSubmit={create} style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "end" }}>
-        <span style={{ display: "grid", gap: 4, flex: "1 1 220px" }}>
+      <form onSubmit={create} style={{ display: "flex", gap: "var(--sp-2)", flexWrap: "wrap", alignItems: "end" }}>
+        <span style={{ display: "grid", gap: "var(--sp-1)", flex: "1 1 220px" }}>
           <label className="cap" htmlFor="inv-email">Their email</label>
           <input id="inv-email" type="email" required autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />
         </span>
@@ -118,14 +118,14 @@ export function InviteCard() {
       {state === "error" && <p className="loss" role="alert">{err}</p>}
       {list.isError && <p className="loss" role="alert">Couldn't load your invites: {(list.error as Error).message}</p>}
       {made && (
-        <div role="status" style={{ display: "grid", gap: 6, marginTop: 10 }}>
+        <div role="status" style={{ display: "grid", gap: "var(--sp-2)", marginTop: "var(--sp-3)" }}>
           <p style={{ margin: 0 }}>{made.reused ? "There's already an open invite for" : "Invite ready for"} <b>{made.email}</b>.
             Send them the link or the code; they get their sign-in email when they register.</p>
           <label className="cap" htmlFor="inv-link">Link</label>
           <input id="inv-link" readOnly value={link} onFocus={(e) => e.currentTarget.select()} />
           <span className="cap">Code</span>
           <span className="num" style={{ fontSize: "var(--t-md)", letterSpacing: 1 }}>{made.code}</span>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", gap: "var(--sp-2)", flexWrap: "wrap" }}>
             <button type="button" onClick={() => copy("link", link)}>Copy link</button>
             <button type="button" onClick={() => copy("code", made.code)}>Copy code</button>
             <a className="btn" style={{ display: "inline-flex", alignItems: "center", textDecoration: "none" }} href={mailto(made, link)}>Share by email</a>
@@ -135,7 +135,7 @@ export function InviteCard() {
         </div>
       )}
       {!!list.data?.invites.length && (
-        <table className="list invite-table" aria-label="Invites" style={{ marginTop: 10 }}>
+        <table className="list invite-table" aria-label="Invites" style={{ marginTop: "var(--sp-3)" }}>
           <thead><tr><th>Email</th><th>Status</th><th className="r">Expires</th>
             {/* position: relative keeps the absolute .sr-only label inside the table's sideways scroller on a phone; without
                 it the label sat past the screen edge and made the page 397 px wide at 375 and 390 px */}

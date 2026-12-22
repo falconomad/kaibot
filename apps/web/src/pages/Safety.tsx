@@ -63,7 +63,7 @@ function Proc({ h }: { h: Heartbeat }) {
   const ok = age <= p.staleS && d.state !== "stopped" && d.state !== "error";
   return (
     <tr>
-      <td><div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+      <td><div style={{ display: "flex", alignItems: "center", gap: "var(--sp-2)" }}>
           <svg width="10" height="10" aria-hidden="true"><circle cx="5" cy="5" r="4" fill={ok ? "var(--sea)" : age > p.staleS ? "var(--stale)" : "var(--warn-text)"} /></svg>
           <b>{p.name}</b><span className="sr-only">{ok ? "healthy" : "not healthy"}</span></div>
         <div className="muted" style={{ fontSize: "var(--t-cap)" }}>{p.what}</div></td>
@@ -117,7 +117,7 @@ function LlmBudgetCard() {
   const over = fin(ss?.over_reservation_calls) ?? 0;
   return (
     <section className="card" aria-labelledby="llm-h">
-      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+      <div style={{ display: "flex", gap: "var(--sp-2)", alignItems: "center" }}>
         <h2 id="llm-h" style={{ margin: 0 }}>LLM budget</h2><span className={`tag ${cls}`}>{label}</span>
       </div>
       <p style={{ fontSize: "var(--t-sm)" }} className={t.tone === "breach" ? "loss" : undefined}>{t.text}</p>
@@ -171,9 +171,9 @@ function ReleaseBehind({ code }: { code: string | null }) {
   if (!run || !ref) return null;
   return (
     <div className="release-behind">
-      <p style={{ fontSize: "var(--t-sm)", margin: "8px 0 0" }}>{q.isPending ? "Asking GitHub how far main is ahead of the running release…" : behindText(run, q.data)}
+      <p style={{ fontSize: "var(--t-sm)", margin: "var(--sp-2) 0 0" }}>{q.isPending ? "Asking GitHub how far main is ahead of the running release…" : behindText(run, q.data)}
         {q.data?.newest && q.data.newest !== run.label && <> Newest release: <span className="num">{q.data.newest}</span>.</>}</p>
-      {!!q.data?.behind && <p className="muted" style={{ fontSize: "var(--t-cap)", margin: "4px 0 0" }}>{WHY_BEHIND}</p>}
+      {!!q.data?.behind && <p className="muted" style={{ fontSize: "var(--t-cap)", margin: "var(--sp-1) 0 0" }}>{WHY_BEHIND}</p>}
     </div>
   );
 }
@@ -255,7 +255,7 @@ export function Health() {
       {ts && <p className="trading-state" role={ts.tone === "red" ? "alert" : undefined}><span className="sr-only">Trading: </span><TradingLine s={ts} />
         {ts.halt && <> <HaltChip h={ts.halt} label="Why it halted" link={false} /></>}</p>}
       {/* W-3: what the engine's own block means, in a sentence (lib/entryblock.ts); never its code */}
-      {ts?.detail && <p className="muted trading-detail" style={{ margin: "0 0 12px", fontSize: "var(--t-sm)" }}>{ts.detail}</p>}
+      {ts?.detail && <p className="muted trading-detail" style={{ margin: "0 0 var(--sp-3)", fontSize: "var(--t-sm)" }}>{ts.detail}</p>}
       {/* N6 and N7 (#724): which machine to look at, and a record the dashboard has not caught up with */}
       {!chip.live && chip.host && <p className="muted last-seen" style={{ margin: 0 }}>Last seen on <span className="num">{chip.host}</span>{beatTs ? `, ${timeBoth(beatTs)}` : ""}</p>}
       <FreshNote f={lagFreshness(engine?.detail)} what="Figures" />
@@ -357,7 +357,7 @@ export function Health() {
         <section className="card" aria-labelledby="halt-h">
           <h2 id="halt-h">Recent halts</h2>
           {h.halts.length ? (
-            <ul style={{ margin: 0, paddingLeft: 18, fontSize: "var(--t-sm)" }}>{h.halts.slice(0, 12).map((x, i) => (
+            <ul style={{ margin: 0, paddingLeft: "var(--sp-5)", fontSize: "var(--t-sm)" }}>{h.halts.slice(0, 12).map((x, i) => (
               <li key={i}><span className="num">{dateEt(x.ts)} {clock(x.ts)}</span> <HaltChip h={x} cleared={clearedAt(x, cleared)} resolved={haltResolved(x, beatTs, recovered)} /><HaltTag x={x} all={h.halts} />
                 {haltResolved(x, beatTs, recovered) && <> <span className="tag allow" title="The engine's heartbeat came back after this halt">resolved</span></>}
                 {clearedAt(x, cleared) && <> <span className="tag allow" title="This halt is over: the engine cleared it">cleared {clock(clearedAt(x, cleared)!)}</span></>}

@@ -117,7 +117,7 @@ export function RoomTranscript({ s, trade, compact }: { s: RoomSession; trade?: 
                 <span className="muted">Invalidation</span><span className="serif">{v.judge.invalidation || "—"}</span>
                 <span className="muted">Horizon</span><span className="num">{v.judge.horizon ? `${v.judge.horizon} min` : "—"}</span>
               </div>
-              <div className="cap" style={{ marginTop: 10 }}>Evidence the judge relied on</div>
+              <div className="cap" style={{ marginTop: "var(--sp-3)" }}>Evidence the judge relied on</div>
               <Refs refs={v.judge.evidence} />
             </>) : <p className="muted">No verdict.</p>}
           </section>
@@ -145,7 +145,7 @@ export function RoomBySignal({ signalId }: { signalId: number }) {
   if (!q.data) return <p className="muted">No room session for this setup.</p>;
   return (
     <>
-      {q.data.trade && <p style={{ margin: "0 0 8px" }}><Link to={`/positions/${q.data.trade.id}`}>Open the trade →</Link></p>}
+      {q.data.trade && <p style={{ margin: "0 0 var(--sp-2)" }}><Link to={`/positions/${q.data.trade.id}`}>Open the trade →</Link></p>}
       <RoomTranscript s={q.data.session} trade={q.data.trade} compact />
     </>
   );

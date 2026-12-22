@@ -320,7 +320,7 @@ export function Live() {
               <span>{vsSameText(vsSame, spyAt, false, end?.spyGap)}</span><span /><span className="v num">{money(Math.abs(vsSame))}</span>
             </>}
           </div>
-          {vsSame !== null && <p className="muted" style={{ fontSize: "var(--t-cap)", margin: "6px 0 0" }}>The same amount in SPY: {SAME_AMOUNT_NOTE.split(": ")[0]}.</p>}
+          {vsSame !== null && <p className="muted" style={{ fontSize: "var(--t-cap)", margin: "var(--sp-2) 0 0" }}>The same amount in SPY: {SAME_AMOUNT_NOTE.split(": ")[0]}.</p>}
           {meters?.limits && run.kind === "paper" && (
             <div className="phone-only meters meters-home" aria-label="Limits">
               <LimitMeters meters={meters} />

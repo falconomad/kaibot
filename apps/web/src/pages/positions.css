@@ -1,38 +1,38 @@
 /* Portfolio's own rules (pages/Positions.tsx): moved out of app.css on 18 Dec 2026 so the first load does not carry them
    (first-load CSS budget, size-budget.json). Loaded with the page's chunk; the shared row, sheet and card rules stay in app.css. */
 /* S7-22 (#1657): a sale's result under its value, smaller; the stock search beside the chips */
-.pager { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
-.sheet-figure { margin: 4px 0 12px; font-size: var(--t-xl); letter-spacing: -0.03em; }
+.pager { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; justify-content: space-between; }
+.sheet-figure { margin: var(--sp-1) 0 var(--sp-3); font-size: var(--t-xl); letter-spacing: -0.03em; }
 .sheet-figure span { font-size: var(--t-md); font-weight: 600; }
-.sheet-bar-ends { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; font-size: var(--t-cap); color: var(--text-2); }
+.sheet-bar-ends { display: flex; justify-content: space-between; gap: var(--sp-2); margin-top: var(--sp-2); font-size: var(--t-cap); color: var(--text-2); }
 /* #229: the next close's plan, a held row's plan tag, a holding's sell readings */
-.row-plan { align-self: flex-start; margin-top: 4px; padding: 2px 8px; border-radius: var(--r-tag); font-size: var(--t-cap); font-weight: 600;
+.row-plan { align-self: flex-start; margin-top: var(--sp-1); padding: var(--sp-hair) var(--sp-2); border-radius: var(--r-tag); font-size: var(--t-cap); font-weight: 600;
   letter-spacing: .02em; color: var(--warn-text); background: var(--warn-tint); border: 1px solid var(--warn-line); }
-.next-close { display: flex; flex-direction: column; gap: 8px; }
+.next-close { display: flex; flex-direction: column; gap: var(--sp-2); }
 .nc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.nc-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
-.nc-mid { display: flex; flex-direction: column; gap: 2px; }
+.nc-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--sp-1) var(--sp-3); align-items: center; padding: var(--sp-3) 0; border-top: 1px solid var(--line); }
+.nc-mid { display: flex; flex-direction: column; gap: var(--sp-hair); }
 .nc-list li:first-child { border-top: 0; }
 .nc-list li > * { min-width: 0; overflow-wrap: anywhere; }
 .nc-state { font-size: var(--t-sm); color: var(--text-2); text-align: right; }
 .nc-state.filled { color: var(--gain); }
 .nc-state.refused, .nc-state.canceled { color: var(--loss); }
 @media (max-width: 420px) { .nc-state { max-width: 9em; } }
-.sheet-sub { margin: 16px 0 6px; font-size: var(--t-md); font-weight: 600; }
-.sell-when { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: var(--t-sm); color: var(--text-2); }
+.sheet-sub { margin: var(--sp-4) 0 var(--sp-2); font-size: var(--t-md); font-weight: 600; }
+.sell-when { margin: 0; padding-left: var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--t-sm); color: var(--text-2); }
 .sell-when li.met { color: var(--warn-text); }
-.row-tags { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: flex-start; }
-.row-tags > .row-tag, .row-tags > .row-plan { margin-top: 4px; }
+.row-tags { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); align-items: flex-start; }
+.row-tags > .row-tag, .row-tags > .row-plan { margin-top: var(--sp-1); }
 /* #1070: the extended-hours price, apart from the booked figures: muted, smaller, wraps at 320 px */
 .row-mid .ext-row { font-size: var(--t-cap); }
 /* #1324 (UI-06): Positions as a table from 761 px; phones keep the rows */
 .pos-table-wrap { display: none; }
 @media (min-width: 761px) { .pos-table-wrap { display: block; overflow-x: auto; } }
 table.pos-table { width: 100%; }
-table.pos-table th, table.pos-table td { white-space: nowrap; padding-top: 4px; padding-bottom: 4px; }
+table.pos-table th, table.pos-table td { white-space: nowrap; padding-top: var(--sp-1); padding-bottom: var(--sp-1); }
 table.pos-table td:last-child { white-space: normal; min-width: 180px; }
 table.pos-table .th-sort { min-height: 44px; padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: inherit; border-radius: 0; }
-table.pos-table .pos-cell { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0; border: 0; background: none; border-radius: 0;
+table.pos-table .pos-cell { display: flex; align-items: center; gap: var(--sp-2); min-height: 44px; padding: 0; border: 0; background: none; border-radius: 0;
   font: inherit; font-weight: 400; color: inherit; text-align: left; }
 table.pos-table tfoot th, table.pos-table tfoot td { border-top: 1px solid var(--line-strong); font-weight: 600; text-align: left; }
 table.pos-table tfoot td.r { text-align: right; }

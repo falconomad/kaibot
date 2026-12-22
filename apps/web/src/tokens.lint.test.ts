@@ -103,9 +103,9 @@ describe("the token lint (#1371)", () => {
 
 // ---------------------------------------------------------------------------------------------------------------------
 // D7-9 (#1668, docs/design/tokens_v5.md section 6): spacing, motion, layers and shadows. Same lint, more properties.
-// While the screen-by-screen batches run it is a ratchet: tokens.baseline.json holds each file's count of literals as
-// measured at the start; a file may go down, never up, and a file not in the list must have none. Write the list again
-// (only ever to lower it) with UPDATE_BASELINE=1. The last batch empties the list and deletes it.
+// The screen-by-screen batches ran as a ratchet (tokens.baseline.json held each file's count). Batch 8 (22 Dec 2026)
+// brought every file to zero: the lint is strict now, and the list stays empty. An exception is written on its line
+// with "token-exempt: <reason>" and is listed below.
 
 const STEPS: [string, number][] = [["--sp-hair", 2], ["--sp-1", 4], ["--sp-2", 8], ["--sp-3", 12], ["--sp-4", 16], ["--sp-5", 20],
   ["--sp-6", 24], ["--sp-8", 32], ["--sp-12", 48]];
@@ -120,6 +120,19 @@ export function stepFor(px: number): string {
 }
 const SPACE = /^(margin(-[a-z-]+)?|padding(-[a-z-]+)?|gap|row-gap|column-gap|inset(-[a-z-]+)?|top|right|bottom|left)$/;
 const DURATION = /(?<![\w-])(\d*\.?\d+)(ms|s)\b/g;
+
+/** A comma list split at the top level only: `0 0 0 4px color-mix(in srgb, var(--live) 22%, transparent)` is one shadow. */
+export function splitTop(value: string): string[] {
+  const out: string[] = [];
+  let depth = 0, cur = "";
+  for (const ch of value) {
+    if (ch === "(") depth++;
+    else if (ch === ")") depth = Math.max(0, depth - 1);
+    if (ch === "," && depth === 0) { out.push(cur.trim()); cur = ""; } else cur += ch;
+  }
+  out.push(cur.trim());
+  return out;
+}
 
 /** CSS: spacing, durations, curves, layers and shadows written by hand (tokens_v5.md 6). */
 export function lintCssV5(file: string, src: string, exempt: Finding[] = []): Finding[] {
@@ -142,7 +155,7 @@ export function lintCssV5(file: string, src: string, exempt: Finding[] = []): Fi
       if (prop.startsWith("--")) continue;
       if (SPACE.test(prop)) {
         const px = [...value.replace(/var\([^)]*\)/g, "").matchAll(/(-?\d*\.?\d+)px/g)].map((x) => Number(x[1]))
-          .filter((n) => n !== 0 && !(n === 1 && prop.startsWith("inset")));
+          .filter((n) => n !== 0 && !(Math.abs(n) === 1 && prop.startsWith("inset"))); // a hairline, either side
         if (px.length) add(`${prop} ${value}: use ${[...new Set(px)].map((n) => `${n}px → ${stepFor(n)}`).join("; ")}`);
       } else if (/^(transition|animation)(-[a-z-]+)?$/.test(prop)) {
         const lit = [...value.replace(/var\([^)]*\)/g, "").matchAll(DURATION)].filter((x) => Number(x[1]) !== 0);
@@ -151,7 +164,7 @@ export function lintCssV5(file: string, src: string, exempt: Finding[] = []): Fi
       } else if (prop === "z-index") {
         if (!/^(var\(--z-[\w-]+\)|auto|0)$/.test(value)) add(`z-index ${value}: use var(--z-…)`);
       } else if (prop === "box-shadow") {
-        const shadows = value.split(/,(?![^(]*\))/).map((s) => s.trim());
+        const shadows = splitTop(value);
         const bad = shadows.some((s) => {
           if (/^(none|var\(--[\w-]+\))$/.test(s)) return false;
           const n = [...s.replace(/var\([^)]*\)|rgba?\([^)]*\)|color-mix\([^)]*\)/g, "").matchAll(/(-?\d*\.?\d+)(px)?(?![\w%])/g)].map((x) => Number(x[1]));
@@ -189,13 +202,16 @@ export function lintTsxV5(file: string, src: string, exempt: Finding[] = []): Fi
 import baseline from "./tokens.baseline.json";
 const BASELINE = baseline as Record<string, number>;
 
-describe("the spacing, motion, layer and shadow lint (D7-9, #1668), as a ratchet", () => {
+describe("the spacing, motion, layer and shadow lint (D7-9, #1668), strict", () => {
   it("catches each kind of literal, with the step to use, and passes the tokens", () => {
     expect(lintCssV5("x.css", ".a { padding: 6px 16px; }").map(show))
       .toEqual(["x.css:1 padding 6px 16px: use 6px → var(--sp-1) inside a control (down) or var(--sp-2) between blocks (up); 16px → var(--sp-4)"]);
     expect(lintCssV5("x.css", ".a { gap: 10px; transition: opacity .2s ease; z-index: 10; box-shadow: 0 8px 24px rgba(0, 0, 0, .4); }")).toHaveLength(4);
     expect(lintCssV5("x.css", ".a { transition: transform 1s cubic-bezier(.2, .7, .2, 1); }")).toHaveLength(2);
     expect(lintCssV5("x.css", ".a { inset: 1px; top: -1px; }")).toHaveLength(1);
+    expect(lintCssV5("x.css", ".a { inset: 100% -1px auto -1px; }")).toEqual([]);
+    expect(lintCssV5("x.css", ".a { box-shadow: 0 0 0 4px color-mix(in srgb, var(--live) 22%, transparent); }")).toEqual([]);
+    expect(lintCssV5("x.css", ".a { box-shadow: 0 0 0 2px var(--focus), 0 4px 8px color-mix(in srgb, var(--ink) 20%, transparent); }")).toHaveLength(1);
     expect(lintCssV5("x.css", ".a { padding: 0 var(--sp-4) max(var(--sp-4), env(safe-area-inset-bottom)); gap: var(--sp-2); inset: 0; }")).toEqual([]);
     expect(lintCssV5("x.css", ".a { transition: opacity var(--d-base) var(--ease), transform 0s; z-index: var(--z-sheet); }")).toEqual([]);
     expect(lintCssV5("x.css", ".a { box-shadow: 0 0 0 2px var(--focus), var(--elev-sheet); }")).toEqual([]);
@@ -211,21 +227,12 @@ describe("the spacing, motion, layer and shadow lint (D7-9, #1668), as a ratchet
   for (const [f, src] of Object.entries(CSS)) counts.set(f.replace(/^\.\//, ""), lintCssV5(f, src, exemptV5));
   for (const [f, src] of Object.entries(TSX)) counts.set(f.replace(/^\.\//, ""), lintTsxV5(f, src, exemptV5));
 
-  it("no file has more literals than it had when the batches began, and a file not in the list has none", async () => {
-    if (import.meta.env.UPDATE_BASELINE === "1" || (globalThis as { process?: { env: Record<string, string> } }).process?.env.UPDATE_BASELINE === "1") {
-      const next = Object.fromEntries([...counts].filter(([, l]) => l.length).map(([f, l]) => [f, l.length]).sort(([a], [b]) => String(a).localeCompare(String(b))));
-      const fs = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as { writeFileSync(p: string, s: string): void };
-      fs.writeFileSync(new URL("./tokens.baseline.json", import.meta.url).pathname, JSON.stringify(next, null, 2) + "\n");
-      return;
-    }
-    const over = [...counts].filter(([f, l]) => l.length > (BASELINE[f] ?? 0))
-      .map(([f, l]) => `${f}: ${l.length} literals, the list allows ${BASELINE[f] ?? 0}\n  ${l.map(show).join("\n  ")}`);
-    expect(over.join("\n")).toBe("");
+  it("no stylesheet, page or component writes a spacing, speed, curve, layer or shadow by hand", () => {
+    const found = [...counts].filter(([, l]) => l.length).map(([f, l]) => `${f}: ${l.length}\n  ${l.map(show).join("\n  ")}`);
+    expect(found.join("\n")).toBe("");
   });
-  it("the list only goes down: no entry for a file that is gone, and none above today's count", () => {
-    // a lower count is welcome; lower the list with it (UPDATE_BASELINE=1) so the ratchet holds the gain
-    const stale = Object.keys(BASELINE).filter((f) => !counts.has(f));
-    expect(stale).toEqual([]);
+  it("the ratchet's list is empty and stays empty (batch 8): a literal is fixed or exempted on its line, never listed", () => {
+    expect(BASELINE).toEqual({});
   });
   it("lists the exceptions it accepted", () => {
     console.info(`token-exempt, spacing and motion (${exemptV5.length}):\n${exemptV5.map(show).join("\n")}`);
