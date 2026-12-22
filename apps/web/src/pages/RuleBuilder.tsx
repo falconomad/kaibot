@@ -15,7 +15,6 @@ import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from "rea
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useRunCtx } from "../components/Shell";
 import { Sheet } from "../components/Sheet";
-import { RuleTrack } from "../components/RuleTrack";
 import { RadioGroup } from "../components/ConfigControls";
 import { ListCheck, ListPicker, listHref, useListCheck, useSavedList } from "../components/RuleListPick";
 import { ThemeLists } from "../components/ThemePick";
@@ -502,8 +501,6 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
         <h1 className="page-title">{title}</h1>
         {nameField}
       </>}
-      {/* C7-4 (#1613): where a draft stands on the road; the next step is "Lock and test" */}
-      <RuleTrack state="draft" compact />
       {fresh ? (
         // B7-13 (#1630): on a new, empty rule the idea box comes first; its answer opens the summary
         <section className="card rules-idea" aria-labelledby="idea-h">

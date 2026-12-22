@@ -64,7 +64,6 @@ export interface SaveArgs {
   p_confirm: string | null;
 }
 
-
 /** One version's test on past prices (kb_profile_trials). `passed` means only: earned more after costs than the same
  *  amount in SPY with dividends, no allowance for luck. */
 export interface ProfileTrial {

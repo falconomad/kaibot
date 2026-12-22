@@ -85,6 +85,8 @@ describe("R9 Describe an idea", () => {
     await mount(<Rules />, { ctx, path: "/rule/rules", route: "/rule/rules" });
     await settle();
     expect(button("Describe an idea")).toBeDefined();
+    // as drawn (Product, 22 Dec): New rule first, then Describe an idea
+    expect([...document.querySelector(".rules-head-acts")!.children].map((e) => e.textContent)).toEqual(["+New rule", "Describe an idea"]);
   });
 
   it("fills R4 as a draft with suggested tags, adds no Run button and no figure, and links the plan before freezing", async () => {
