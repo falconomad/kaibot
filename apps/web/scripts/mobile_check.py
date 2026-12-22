@@ -1213,7 +1213,7 @@ def main(a) -> int:
                     lists = page.locator("[data-testid='saved-list']")
                     if lists.count():
                         lists.first.click()
-                        page.wait_for_timeout(700)
+                        page.wait_for_timeout(1500)
                 shown = name if theme == "dark" else f"{name}-light"
                 alive(page, f"{shown}@{w}", threw, fails)
                 for e in threw:  # reported above with the page's name; not again at the end

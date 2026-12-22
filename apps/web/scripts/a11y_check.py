@@ -213,7 +213,7 @@ def run(a, theme: str) -> list[str]:
             ctx, pg = open_page(path, signed_in=act != "signed-out")
             if act == "lists":
                 pg.locator("[data-testid='saved-list']").first.click()
-                pg.wait_for_timeout(700)
+                pg.wait_for_timeout(1500)
             mobile_check.alive(pg, name, threw[before:], fails)
             del threw[before:]  # reported with the page's name
             axe_ok(pg, name, fails)
@@ -231,6 +231,7 @@ def run(a, theme: str) -> list[str]:
         ring_ok(pg, "a saved list's row", fails)
         pg.keyboard.press("Enter")
         pg.wait_for_selector("#ml-add")
+        pg.wait_for_timeout(700)   # the page's own focus move after a navigation comes first
         pg.locator("#ml-add").focus()
         heard: list[str] = []
         pg.keyboard.type("ZZZT,")
