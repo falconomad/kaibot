@@ -1,6 +1,6 @@
 // Audit 6, P3 checklists #1598 (W6-8..W6-12) and #1599 (W6-30..W6-35): the small fixes without a test file of their own.
 import { describe, expect, it, vi } from "vitest";
-import { dropAccountKeys } from "./lib/session";
+import { dropAccountKeys } from "./lib/accountkeys";
 import { receiptText } from "./lib/rule";
 import PKG from "../package.json";
 
