@@ -1110,7 +1110,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
             out["entry_block"], out["entry_block_why"] = (r[0], r[1]) if r is not None else (None, None)
         except Exception:
             log.exception("trading state unreadable (heartbeat)")
-        p = self.day.profile if self.day is not None else None
+        p = getattr(self.day, "profile", None)
         if p is not None:  # M38 (#1906): the run's profile in force, and its market filter
             out["profile"] = {**p.head(), "market_filter": "off" if p.filter_off() else "on"}
         return out
