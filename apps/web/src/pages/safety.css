@@ -49,4 +49,4 @@
 @media (min-width: 761px) { .ck-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 760px) { .ck-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; } }
 @media (prefers-reduced-motion: reduce) { .ck-in { transition: none; } }
-.ctl-ic { fill: none; stroke: var(--warn-text); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; margin-right: var(--sp-2); vertical-align: -3px; }
+.ctl-ic { display: inline-block; fill: none; stroke: var(--warn-text); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; margin-right: var(--sp-2); vertical-align: -3px; }

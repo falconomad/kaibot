@@ -34,6 +34,7 @@ const ROWS: Row[] = [
   ["net_watchdog", "nets", "bool", null, null, null, null, null, true, true, true, false, true],
   ["net_deadman", "nets", "bool", null, null, null, null, null, true, true, true, false, true],
   ["net_auto_halts", "nets", "bool", null, null, null, null, null, true, true, true, false, false],
+  ["test_on_past_prices", "algorithm", "bool", null, null, null, null, null, true, false, true, false, false],
   ["preopen_review", "nets", "bool", null, null, null, null, null, false, false, false, false, false],
 ];
 

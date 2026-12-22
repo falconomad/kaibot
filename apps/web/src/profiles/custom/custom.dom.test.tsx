@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useLocation } from "react-router-dom";
 import { all, doing, mount, q, reducedMotionOn, settle, unmount } from "../../a11y/dom";
-import type { Capabilities, ProfileDetail, SaveArgs } from "./contract";
+import type { Capabilities, ProfileDetail, ProfileTrial, SaveArgs } from "./contract";
 import { capsWith, profileWith } from "./testkit-custom";
 import { isTurnOff, payload, summary, effective } from "./model";
 
@@ -13,11 +13,14 @@ const db = vi.hoisted(() => ({
   caps: null as Capabilities | null,
   profile: null as ProfileDetail | null,
   saves: [] as SaveArgs[],
+  trials: null as ProfileTrial[] | null, testNow: [] as number[][],
   refuse: null as null | { code: string; message: string; hint?: string },
 }));
 vi.mock("./profilesRpc", () => ({ profilesRpc: {
   capabilities: async () => db.caps,
   profile: async () => db.profile,
+  trials: async () => db.trials,
+  testNow: async (id: number, version: number) => { db.testNow.push([id, version]); return { version, state: "waiting" }; },
   save: async (a: SaveArgs) => {
     db.saves.push(a);
     if (db.refuse) { const r = db.refuse; db.refuse = null; throw Object.assign(new Error(r.message), r); }
@@ -65,7 +68,7 @@ async function dashboard(p: ProfileDetail = profileWith()) {
   await settle(10);
 }
 
-beforeEach(() => { reducedMotionOn(); db.caps = capsWith("all"); db.profile = null; db.saves = []; db.refuse = null; where = ""; });
+beforeEach(() => { reducedMotionOn(); db.caps = capsWith("all"); db.profile = null; db.saves = []; db.trials = null; db.testNow = []; db.refuse = null; where = ""; });
 afterEach(async () => { await unmount(); });
 
 describe("the typed words", () => {
@@ -256,11 +259,11 @@ describe("the Custom dashboard", () => {
     expect(row("max_name_pct").className).toContain("is-changed");
     expect(text()).toContain("1 change · 0 nets off");
     await click(byText("button", "Review and save"));
-    await click(byText("button", "Save as version 4"));
+    await click(byText("button", "Save as version 4 and test"));
     await settle(5);
     expect(db.saves[0]).toMatchObject({ p_id: 3, p_kind: "custom", p_name: "Custom test", p_base_version: 3, p_confirm: null,
       p_settings: { max_names: 20, max_name_pct: 12 } });
-    expect(text()).toContain("Version 4 saved. The test replay runs tonight.");
+    expect(text()).toContain("Version 4 saved. Your Mac tests it on its next run.");
     expect(row("max_name_pct").textContent).not.toContain("was 15%");
   });
 
@@ -278,7 +281,7 @@ describe("the Custom dashboard", () => {
     expect(rail.map((b) => b.className.split(" ")[0])).toEqual(["cp-g-stocks", "cp-g-buys", "cp-g-sells", "cp-g-limits", "cp-g-nets", "cp-g-always"]);
     expect(q(".cp-mid")!.className).toContain("cp-g-warn");
     expect(text()).toContain("Safety nets off · 1");
-    await click(byText("button", "Save as version 4"));
+    await click(byText("button", "Save as version 4 and test"));
     expect(text()).toContain("Save with 1 safety net off?");
     await type(confirmField(), "turn off");
     await click(confirmBtn());
@@ -292,7 +295,7 @@ describe("the Custom dashboard", () => {
     await click(byText('nav[aria-label="Groups"] button', /^Limits/));
     await type(row("max_sector_pct").querySelector<HTMLInputElement>(".cp-numf")!, "30");
     db.refuse = { code: "22023", message: "at most 25% with this rule", hint: "max_sector_pct" };
-    await click(byText("button", "Save as version 4"));
+    await click(byText("button", "Save as version 4 and test"));
     await settle(5);
     expect(row("max_sector_pct").textContent).toContain("One sector: at most 25% with this rule");
     expect(row("max_sector_pct").className).toContain("is-bad");
@@ -303,7 +306,7 @@ describe("the Custom dashboard", () => {
     await dashboard(profileWith({ trend_exit: false }));
     db.refuse = { code: "KB428", message: "confirm", hint: "trend_exit" };
     // the profile already has a net off: Save asks first; the server's KB428 would ask too
-    await click(byText("button", "Save as version 4"));
+    await click(byText("button", "Save as version 4 and test"));
     expect(text()).toContain("Save with 1 safety net off?");
   });
 
@@ -313,9 +316,67 @@ describe("the Custom dashboard", () => {
     db.refuse = { code: "KB409", message: "stale", hint: "5" };
     await click(byText('nav[aria-label="Groups"] button', /^How it buys/));
     await click(byText('[role="radio"]', "Monthly"));
-    await click(byText("button", "Save as version 4"));
+    await click(byText("button", "Save as version 4 and test"));
     await settle(5);
     expect(text()).toContain("Someone saved version 5 in between");
+  });
+});
+
+describe("the test on past prices (optional; it never blocks)", () => {
+  const trial = (state: ProfileTrial["state"], result: Partial<NonNullable<ProfileTrial["result"]>> | null = null): ProfileTrial => ({ version: 3, state, queued_at: "2026-12-22T10:00:00Z",
+    finished_at: null, trial_id: null, result: result && { label: "Custom paper run: not tested", tested_on: "2026-12-22", not_simulated: [], ...result } });
+  const res = () => q(".cp-test-res");
+  const startBtn = () => byText("button", "Start with Custom test") as HTMLButtonElement;
+
+  it("is on in Review; off says so on the button, sends false and asks for no typed words", async () => {
+    await wizard();
+    await toStep(6);
+    const s = q<HTMLButtonElement>('[role="switch"][aria-label="Test it on past prices"]')!;
+    expect(s.getAttribute("aria-checked")).toBe("true");
+    expect(document.getElementById(s.getAttribute("aria-describedby")!)!.textContent).toBe("Your Mac tries this setup once on past prices. You can start without it, and also if it does not pass.");
+    expect(byText("button", "Save and test")).toBeTruthy();
+    await click(s);
+    expect(text()).toContain("12 of 12 nets on");
+    await click(byText("button", "Save"));
+    await settle(5);
+    expect(db.saves[0]).toMatchObject({ p_settings: { test_on_past_prices: false }, p_confirm: null });
+  });
+
+  it.each([
+    ["waiting", null, "Your Mac tests it on its next run."],
+    ["running", null, "Being tested on past prices now"],
+    ["passed", { cagr_pct: 9.1, spy_same_amount_cagr_pct: 7 }, "Beat the S&P 500 on past prices"],
+    ["did_not_pass", { cagr_pct: 2, spy_same_amount_cagr_pct: 7 }, "Did not beat the S&P 500 on past prices"],
+    ["could_not_run", { missing: "the prices of 2016" }, "The test on past prices could not run"],
+  ] as const)("%s: said calmly, and the start is never held back", async (state, result, words) => {
+    wide(true);
+    db.trials = [trial(state, result)];
+    await dashboard();
+    expect(res()!.textContent).toContain(words);
+    expect(res()!.textContent).not.toMatch(/passed/i);
+    if (result && "cagr_pct" in result) expect(res()!.textContent).toContain("One look at the past. It can be luck.");
+    if (state === "did_not_pass" || state === "could_not_run") expect(res()!.textContent).toContain("You can still run it on paper.");
+    expect(startBtn().disabled).toBe(false);
+    expect(byText("button", "Test it now")).toBeUndefined();
+  });
+
+  it("not tested: Test it now sends this version once", async () => {
+    wide(true);
+    db.trials = [trial("not_tested")];
+    await dashboard(profileWith({ test_on_past_prices: false }));
+    expect(byText("button", "Save as version 4")).toBeTruthy();
+    expect(startBtn().disabled).toBe(false);
+    await click(byText("button", "Test it now"));
+    await settle(5);
+    expect(db.testNow).toEqual([[3, 3]]);
+  });
+
+  it("a server without the test: no switch, and the button only saves", async () => {
+    db.caps!.fields = db.caps!.fields.filter((f) => f.key !== "test_on_past_prices");
+    await wizard();
+    await toStep(6);
+    expect(q('[aria-label="Test it on past prices"]')).toBeNull();
+    expect(byText("button", "Save")).toBeTruthy();
   });
 });
 

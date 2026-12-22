@@ -118,7 +118,7 @@ function RunTile({ r, on }: { r: Run; on: boolean }) {
     <li className={`ti-tile set-run ${live && r.kind === "paper" ? "" : "old "}pf-k-${f.kind}`} aria-current={on ? "true" : undefined}>
       <Ill kind={f.kind} />
       <span className="ti-words"><b className="run-name">{r.label ?? `Run ${r.id}`}</b>
-        <span className="ti-sub">{r.kind === "paper" ? <><span className="kb-pchip">{f.chip}</span> {f.side ? "Side run · " : ""}</> : "replay · "}{STATUS[r.status] ?? r.status}{live ? "" : " · read-only"}{on ? " · shown now" : ""}</span>
+        <span className="ti-sub">{r.kind === "paper" ? <><span className="kb-pchip">{f.chip}</span> </> : "replay · "}{STATUS[r.status] ?? r.status}{live ? "" : " · read-only"}{on ? " · shown now" : ""}</span>
         <span className="ti-sub num">{r.started_on ? day(r.started_on) : "not started"}{r.ended_on ? ` to ${day(r.ended_on)}` : ""} · {money(r.amount_usd)}</span></span>
       {f.netsOff.length > 0 && <RunBadge kind="nets" count={f.netsOff.length} />}
     </li>

@@ -15,6 +15,7 @@ const db = vi.hoisted(() => ({
 vi.mock("./profilesRpc", () => ({ profilesRpc: {
   capabilities: async () => db.caps,
   profile: async () => db.profile,
+  trials: async () => null,
   save: async (a: SaveArgs) => { db.saves.push(a); return { ...profileWith(a.p_settings, { version: (a.p_base_version ?? 0) + 1 }), saved: true, level_change_queued: false }; },
 } }));
 vi.mock("../../lib/rulesRpc", () => ({ rulesRpc: { rules: async () => ({ lists: db.lists.map(({ id, name, size }) => ({ id, name, size })) }) } }));
@@ -62,7 +63,7 @@ async function openPicker() {
   await click(q(".cp-unirow"));
   for (let i = 0; i < 100 && !q('[role="tablist"]'); i++) await settle(20);   // the picker's own chunk
 }
-const save = async () => { await click(byText("button", "Save as version 4")); await settle(10); };
+const save = async () => { await click(byText("button", "Save as version 4 and test")); await settle(10); };
 
 beforeEach(() => { reducedMotionOn(); wide(); db.caps = capsWith("all"); db.saves = []; db.lists = []; });
 afterEach(async () => { await unmount(); });
