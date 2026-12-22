@@ -5,13 +5,13 @@ import { StartFooter } from "../StartFooter";
 import { useProfileStart } from "../useStart";
 import { startNote } from "./wizardwords";
 
-export function StartCustom({ id, name, version, dirty }: { id: number; name: string; version: number; dirty: boolean }) {
+export function StartCustom({ id, version, dirty }: { id: number; version: number; dirty: boolean }) {
   const nav = useNavigate();
   const s = useProfileStart(() => nav("/"));
   return (
     <section className="card cp-start" aria-labelledby="cp-start-h">
       <h2 id="cp-start-h">Start it on paper</h2>
-      <StartFooter s={s} label={`Start with ${name}`} intent={{ kind: "custom", settings: {}, profileId: id }}
+      <StartFooter s={s} intent={{ kind: "custom", settings: {}, profileId: id }}
         note={startNote(version, dirty)} />
     </section>
   );

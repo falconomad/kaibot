@@ -64,7 +64,7 @@ async function wizard() {
 }
 async function dashboard(p: ProfileDetail = profileWith()) {
   db.profile = p;
-  await mount(<CustomDashboard />, { path: `/profiles/custom/${p.id}`, route: "/profiles/custom/:id" });
+  await mount(<CustomDashboard />, { path: `/profiles/custom/${p.id}`, route: "/profiles/custom/:id", seeds: [{ key: ["runs"], data: [] }] });
   await settle(10);
 }
 
@@ -250,7 +250,7 @@ describe("the Custom dashboard", () => {
     wide(false);
     await dashboard(profileWith({ max_names: 20 }));
     const heads = all('.cp-acc-h button');
-    expect(heads.map((b) => b.querySelector(".cp-acc-t")!.textContent)).toEqual(["Which stocks", "How it buys", "When it sells", "Limits", "Safety nets", "Always on"]);
+    expect(heads.map((b) => b.querySelector(".cp-acc-t")!.textContent)).toEqual(["Which stocks", "How it buys", "When it sells", "Limits", "Always on"]);
     expect(heads.every((b) => b.getAttribute("aria-controls"))).toBe(true);
     expect(heads[3].textContent).toContain("6 of 6 on");
     await click(heads[3]);
@@ -258,7 +258,7 @@ describe("the Custom dashboard", () => {
     await type(row("max_name_pct").querySelector<HTMLInputElement>(".cp-numf")!, "12");
     expect(row("max_name_pct").textContent).toContain("was 15%");
     expect(row("max_name_pct").className).toContain("is-changed");
-    expect(text()).toContain("1 change · 0 nets off");
+    expect(q(".cp-bar-t")!.textContent).toBe("1 change0 nets off");
     await click(byText("button", "Review and save"));
     await click(byText("button", "Save as version 4 and test"));
     await settle(5);
@@ -266,6 +266,29 @@ describe("the Custom dashboard", () => {
       p_settings: { max_names: 20, max_name_pct: 12 } });
     expect(text()).toContain("Version 4 saved. Your Mac tests it on its next run.");
     expect(row("max_name_pct").textContent).not.toContain("was 15%");
+  });
+
+  it("390 px: the safety nets are one list; off says so in words and amber, warns, and saving still asks for the typed words", async () => {
+    wide(false);
+    await dashboard();
+    const list = q('ul[aria-label="Safety nets"]')!;
+    expect([...list.querySelectorAll("b")].map((b) => b.textContent)).toEqual(["Backup guard", "Last-resort stop", "Automatic halts", "Emergency stops", "Show me first"]);
+    expect(sw("net_failsafe_stops").disabled).toBe(true);
+    expect(row("net_failsafe_stops").textContent).toContain("Not in use: this rule sells by its list");
+    await click(row("net_deadman").querySelector("button"));
+    expect(q('[role="dialog"]')!.textContent).toContain("If kaibo has not checked in for 3 minutes, the database acts, even with the Mac off. Main run only.");
+    await click(q('[role="dialog"] button'));
+    await settle(400);
+    await click(sw("net_watchdog"));
+    expect(row("net_watchdog").textContent).toContain("Switched off.");
+    expect(row("net_watchdog").textContent).toContain("Net off. Without the backup guard, nobody acts if kaibo freezes");
+    expect(row("net_watchdog").querySelector(".lc-chip")!.className).toContain("tn-amber");
+    expect(text()).toContain("Safety nets off · 1");
+    expect(q(".cp-bar-t")!.textContent).toBe("1 change1 net off");
+    await click(byText("button", "Review and save"));
+    await click(byText("button", "Save as version 4 and test"));
+    expect(text()).toContain("Save with 1 safety net off?");
+    expect(db.saves).toEqual([]);
   });
 
   it("desktop: the rail of groups, the controls and the summary card with Save as version N", async () => {
@@ -327,7 +350,7 @@ describe("the test on past prices (optional; it never blocks)", () => {
   const trial = (state: ProfileTrial["state"], result: Partial<NonNullable<ProfileTrial["result"]>> | null = null): ProfileTrial => ({ version: 3, state, queued_at: "2026-12-22T10:00:00Z",
     finished_at: null, trial_id: null, result: result && { label: "Custom paper run: not tested", tested_on: "2026-12-22", not_simulated: [], ...result } });
   const res = () => q(".cp-test-res");
-  const startBtn = () => byText("button", "Start with Custom test") as HTMLButtonElement;
+  const startBtn = () => byText("button", "Start as the main run") as HTMLButtonElement;
 
   it("is on in Review; off says so on the button, sends false and asks for no typed words", async () => {
     await wizard();

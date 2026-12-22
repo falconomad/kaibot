@@ -7,8 +7,6 @@
    --pf-hue / --pf-tint / --pf-line from --p-custom*); meaning colours only for meaning: green net on, amber net off and
    paper, red refused; blue for the switch, the slider, the primary button and a picked card. */
 .cp-tag { align-self: flex-start; color: var(--pf-hue); background: var(--pf-tint); box-shadow: inset 0 0 0 1px var(--pf-line); }
-.cp-badge { display: inline-flex; align-items: center; gap: var(--sp-1); padding: var(--sp-hair) var(--sp-2); border-radius: var(--r-pill);
-  font-size: var(--t-cap); font-weight: 700; color: var(--warn-text); background: var(--warn-tint); box-shadow: inset 0 0 0 1px var(--warn-line); }
 /* a net's state chip: green shield and tick on, amber shield struck through off (COLOURS.md 5) */
 .cp-netchip.off { --pf-hue: var(--warn); --pf-tint: var(--warn-tint); --pf-line: var(--warn-line); }
 .cp-netchip .sl, .cp-netchip.off .ck { display: none; }
@@ -106,17 +104,19 @@
 .cp-confirm-actions { flex-direction: column; }
 
 /* the dashboard: accordions and a bar on the phone */
-.cp-accs { display: flex; flex-direction: column; gap: var(--sp-3); }
-.cp-acc { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-row); padding: 0 var(--sp-4); }
-.cp-acc-h { margin: 0; font-size: var(--t-md); }
-.cp-acc-h button { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 52px; padding: 0; border: 0; background: none; color: var(--text); text-align: left; }
-.cp-acc-t { flex: 1; }
+.cp-acc-h { margin: 0; font-size: inherit; }
+.cp-acc .cp-count.on, .cp-acc .cp-count { font-weight: 400; } .cp-acc .cp-count.warn { font-weight: 600; }
 .cp-chev { transition: transform var(--d-base) var(--ease); }
 .cp-acc-h button[aria-expanded=true] .cp-chev { transform: rotate(90deg); }
-.cp-acc-body:not([hidden]) { animation: cp-rise var(--d-base) var(--ease); padding-bottom: var(--sp-2); }
-.cp-bar { position: sticky; bottom: calc(var(--tab-item) + var(--sp-3)); display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-4);
-  border: 1px solid var(--line); border-radius: var(--r-row); background: var(--surface); z-index: var(--z-raised); }
-.cp-bar span { flex: 1; font-weight: 600; font-size: var(--t-sm); }
+.cp-acc-body:not([hidden]) { animation: cp-rise var(--d-base) var(--ease); padding: 0 var(--sp-4) var(--sp-2); }
+.cp-net { position: relative; } .cp-net .warn-text { color: var(--warn-text); } .cp-net-sw { display: grid; place-items: center; padding-right: var(--sp-3); }
+.cp-net.is-soon .lc-chip, .cp-net.is-soon .cp-net-sw { opacity: .45; }
+.cp-net.is-changed::before { content: ""; position: absolute; left: 0; top: var(--sp-3); bottom: var(--sp-3); width: 3px; border-radius: var(--r-pill); background: var(--cp-k); }
+.cp-net > :is(.cp-was, .cp-err, .cp-risk) { display: block; margin: 0 var(--sp-4) var(--sp-3); }
+.cp-plain { display: inline-flex; align-items: center; min-height: 28px; padding: 0 var(--sp-3); border-radius: var(--r-pill); font-size: var(--t-cap); font-weight: 600; color: var(--slate); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--rule-strong); }
+.cp-bar { position: sticky; bottom: calc(var(--tab-item) + var(--sp-3)); display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4);
+  border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); z-index: var(--z-raised); }
+.cp-bar-t { flex: 1; display: flex; flex-direction: column; font-size: var(--t-cap); color: var(--slate); } .cp-bar-t b { font-size: var(--t-sm); font-weight: 600; color: var(--ink); } .cp-bar-t .warn-text { color: var(--warn-text); }
 .cp-sheetsum { display: flex; flex-direction: column; gap: var(--sp-3); }
 .cp-sheetsum h2 { margin: 0; font-size: var(--t-md); }
 

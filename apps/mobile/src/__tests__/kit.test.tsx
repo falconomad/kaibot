@@ -100,7 +100,7 @@ test("a confirmation that is being sent cannot be closed or sent twice", async (
 });
 test("a switch says what it switches and its state; the gauge moves by VoiceOver's and TalkBack's own gesture", async () => {
   const flip = jest.fn(), pick = jest.fn();
-  await draw(<><Toggle name="Market filter" on onChange={flip} /><LevelGauge level="balanced" onChange={pick} /></>);
+  await draw(<><Toggle name="Market filter" on onChange={flip} /><LevelGauge level="balanced" onChange={pick} hue="#5CD5E5" /></>);
   await fireEvent.press(screen.getByRole("switch", { name: "Market filter", checked: true }));
   expect(flip).toHaveBeenCalledWith(false);
   await fireEvent(screen.getByLabelText("How bold"), "accessibilityAction", { nativeEvent: { actionName: "increment" } });

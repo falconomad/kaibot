@@ -18,7 +18,7 @@ export function GroupCard({ g, icon, title, children }: { g: GroupId | "off"; ic
   const t = useTheme(), k = groupColours(t, g);
   return (
     <Card style={{ borderRadius: t.radius.row, paddingVertical: t.space[3] }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[3] }}><IconChip icon={icon} size="s" colors={{ c: k.hue, l: k.line, t: k.tint }} tinted /><T size="cap" weight="600" caps accessibilityRole="header" style={{ color: k.hue, flex: 1 }}>{title}</T></View>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[3] }}><IconChip icon={icon} size="s" colors={{ c: k.hue, l: k.line, t: k.tint }} tinted /><T size="sm" weight="600" accessibilityRole="header" style={{ color: k.hue, flex: 1 }}>{title}</T></View>
       {children}
     </Card>
   );

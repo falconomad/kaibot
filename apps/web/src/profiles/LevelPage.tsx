@@ -1,18 +1,20 @@
 // Profiles v1 sections 3.3-3.4 (F2, #1912): Guided is one control, the level dial; Flexible adds the market filter
-// switch. Under the dial, three consequence lines from BOOK_LEVELS that change with the choice; everything else is
-// kaibo default, locked, in a fold (open in a right column on desktop). Switching the filter off asks first in a
+// switch. Under the dial (in the profile's own colour), three facts from BOOK_LEVELS that change with the choice; everything
+// else is kaibo default, locked, behind one row (open in a right column on desktop). Switching the filter off asks first in a
 // sheet; when off the row carries "Market filter off" and the start button says so. The switch is live only when the
 // server's capability list says the engine reads the market filter per run (#1906); otherwise it is greyed and on.
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type React from "react";
 import type { Level } from "../lib/api";
 import { BOOK_LEVELS, LEVELS } from "../lib/model";
+import { FactStrip, ListRow } from "../components/Cards";
 import { Sheet } from "../components/Sheet";
-import { Chip, KIND_ICON } from "./Picker";
-import { NetRows } from "./NetRows";
+import { useLayout } from "../lib/useLayout";
+import { KIND_ICON } from "./Picker";
+import { GROUP_ICON, NetRows } from "./NetRows";
 import { RunBadge } from "./Badge";
 import { StartFooter } from "./StartFooter";
-import { FILTER_ASK, GAUGE, LEVEL_ORDER, angleOf, consequences, elseText, filterLive, filterText, gaugeArc, gaugeAt, gaugeTrack, levelLabel, levelSettings, levelTitle, pt } from "./levels";
+import { FILTER_ASK, GAUGE, LEVEL_ORDER, REST, angleOf, endLine, filterLive, filterText, gaugeArc, gaugeAt, gaugeTrack, levelFacts, levelSettings, netsLocked, levelTitle, pt } from "./levels";
 import type { ProfileStart } from "./useStart";
 import "../components/toggle.css";
 
@@ -37,8 +39,6 @@ export function LevelDial({ level, onChange }: { level: Level; onChange: (l: Lev
   );
 }
 
-const LV_VAR: Record<Level, string> = { conservative: "var(--lv-steady)", balanced: "var(--lv-balanced)", aggressive: "var(--lv-hunter)" };
-
 /** The level gauge (prototype Guided, COLOURS.md 6): an arc with three stops; the knob follows the finger and snaps to
  *  the nearest level on release; arrow keys move it. The big figure is the share of the pot in stocks. */
 export function LevelGauge({ level, onChange }: { level: Level; onChange: (l: Level) => void }) {
@@ -54,7 +54,7 @@ export function LevelGauge({ level, onChange }: { level: Level; onChange: (l: Le
   const end = () => { if (drag !== null) { onChange(LEVEL_ORDER[Math.round(drag)]); setDrag(null); } };
   return (
     <div className="pf-gauge" role="slider" tabIndex={0} aria-label="How bold" aria-valuemin={0} aria-valuemax={2} aria-valuenow={Math.round(p)}
-      aria-valuetext={LEVELS[shown].name} style={{ "--lv": LV_VAR[shown] } as React.CSSProperties}
+      aria-valuetext={LEVELS[shown].name}
       onPointerDown={(e) => { try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* no capture in this browser */ } setDrag(fromEvent(e)); }}
       onPointerMove={(e) => { if (drag !== null) setDrag(fromEvent(e)); }} onPointerUp={end} onPointerCancel={end}
       onKeyDown={(e) => {
@@ -69,19 +69,6 @@ export function LevelGauge({ level, onChange }: { level: Level; onChange: (l: Le
       </svg>
       <span className="pf-gauge-fig num">{BOOK_LEVELS[shown].capPct}%</span>
       <span className="pf-gauge-cap">of the pot in stocks</span>
-    </div>
-  );
-}
-
-export function Consequences({ level, pot }: { level: Level; pot: number | null }) {
-  const c = consequences(level, pot ?? 0);
-  // the key re-mounts a figure when it changes, so it rises 4 px and fades in (no counting up)
-  const fig = (v: string) => <b key={`${level}-${v}`} className={`pf-fig pf-lv-${level} num`}>{v}</b>;
-  return (
-    <div className="pf-cons" aria-live="polite">
-      <span>Up to {fig(c.invested)} of the pot in stocks</span>
-      <span>No stock above {fig(c.one)}</span>
-      <span>Sells everything at {fig(c.end)} below peak{pot !== null && <> <span className="pf-muted">(about {c.loss} on ${pot.toLocaleString("en-US")})</span></>}</span>
     </div>
   );
 }
@@ -101,44 +88,50 @@ export function LevelPage({ kind, s, back }: { kind: "guided" | "flexible"; s: P
   const [level, setLevel] = useState<Level>("balanced");
   const [filterOn, setFilterOn] = useState(true);
   const [asking, setAsking] = useState(false);
-  // desktop: the "everything else" fold starts open in its right column; the phone starts it closed
-  const fold = useRef<HTMLDetailsElement>(null);
-  useEffect(() => { if (fold.current && window.matchMedia?.("(min-width: 761px)").matches) fold.current.open = true; }, []);
+  // desktop: everything else stands open in its right column; on a phone it is a row that opens it
+  const wide = useLayout() === "wide", [rest, setRest] = useState(false);
+  const nets = <NetRows level={level} kind={kind} yours={kind === "flexible" ? ["market_filter"] : []} />;
   const live = filterLive(s.caps.data);
   const off = kind === "flexible" && !filterOn;
   const settings = levelSettings(kind, level, filterOn);
-  const label = levelLabel(kind, level, filterOn);
   return (
     <div className={`pf-level pf-k-${kind}`}>
       <div className="pf-level-main">
         <button type="button" className="linkbtn pf-back" onClick={back}>‹ Profiles</button>
         <div className="pf-hdr"><h1 className="pf-h1" id="pf-level-h">How bold?</h1>
-          <span className="pf-tag yours pf-name-tag"><Chip d={KIND_ICON[kind]} small />{title}</span></div>
-        <section className="pf-box pf-dialbox" aria-labelledby="pf-level-h">
+          <span className="pf-kind"><svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d={KIND_ICON[kind]} /></svg>{title}</span></div>
+        <section className="lc pf-dialbox" aria-labelledby="pf-level-h">
           <LevelGauge level={level} onChange={setLevel} />
           <LevelDial level={level} onChange={setLevel} />
-          <Consequences level={level} pot={s.amount} />
         </section>
+        <div className="pf-allows">
+          <div className="lc pf-facts" aria-live="polite">
+            <FactStrip facts={levelFacts(level)} />
+            {!wide && <ul className="lc-more"><ListRow icon={GROUP_ICON.nets} tone="green" title={netsLocked(kind)} sub={REST} onPress={() => setRest(true)} /></ul>}
+          </div>
+          <p className="pf-cap num">{endLine(level, s.amount)}</p>
+        </div>
         {kind === "flexible" && (
-          <section className={`pf-box pf-gcard ${filterOn ? "pf-g-nets" : "pf-g-off"}${live ? "" : " pf-soon"}`} aria-labelledby="pf-mf-h">
-            <div className="pf-switch-row">
-              <NetChip on={filterOn} />
-              <span className="pf-switch-text"><b id="pf-mf-h">Market filter</b>
-                <span id="pf-mf-d" className="pf-muted">{filterText(live, filterOn)}</span></span>
+          <section className={`lc${live ? "" : " pf-soon"}`} aria-labelledby="pf-mf-h">
+            <div className="lc-row pf-switch-row">
+              <span className={filterOn ? "pf-g-nets" : "pf-g-off"}><NetChip on={filterOn} /></span>
+              <span className="lc-words"><b id="pf-mf-h">Market filter</b>
+                <span id="pf-mf-d" className="lc-sub">{filterText(live, filterOn)}</span>
+                {off && <RunBadge kind="filter" />}</span>
               <button type="button" role="switch" className="kb-tog" aria-checked={filterOn} aria-labelledby="pf-mf-h" aria-describedby="pf-mf-d"
                 disabled={!live} onClick={() => { if (filterOn) setAsking(true); else setFilterOn(true); }}>
                 <span aria-hidden="true" />
               </button>
             </div>
-            {off && <RunBadge kind="filter" />}
           </section>
         )}
       </div>
-      <details className="pf-else" ref={fold}>
-        <summary className="pf-g-nets"><NetChip on />{elseText(kind)}</summary>
-        <NetRows level={level} kind={kind} yours={kind === "flexible" ? ["market_filter"] : []} />
-      </details>
-      <div className="pf-level-foot"><StartFooter s={s} label={label} intent={{ kind, settings }} /></div>
+      {wide && <section className="pf-else" aria-labelledby="pf-else-h">
+        <div className="lc"><div className="lc-row"><span className="pf-g-nets"><NetChip on /></span><span className="lc-words"><b id="pf-else-h">{netsLocked(kind)}</b><span className="lc-sub">{REST}</span></span></div></div>
+        {nets}
+      </section>}
+      <div className="pf-level-foot"><StartFooter s={s} intent={{ kind, settings }} /></div>
+      {!wide && <Sheet open={rest} onClose={() => setRest(false)} title={netsLocked(kind)}><p className="pf-lead">{REST}.</p>{nets}</Sheet>}
       <Sheet open={asking} onClose={() => setAsking(false)} title={FILTER_ASK.title}>
         <p>{FILTER_ASK.text(level)}</p>
         <div className="pf-sheet-actions">

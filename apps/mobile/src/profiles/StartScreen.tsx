@@ -4,17 +4,15 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { View, useWindowDimensions } from "react-native";
 import { NAME } from "@kaibot/shared/brand";
-import { CARD, PICKER_WORDS } from "@kaibot/shared/profiles/cards";
-import { KIND_ICON } from "@kaibot/shared/profiles/colour";
-import { FILTER_ASK, consequences, elseText, filterLive, filterText, levelLabel, levelSettings, levelTitle, LEVEL_ORDER } from "@kaibot/shared/profiles/levels";
+import { PICKER_WORDS } from "@kaibot/shared/profiles/cards";
+import { FILTER_ASK, LEVEL_ORDER, REST, endLine, filterLive, filterText, levelFacts, levelSettings, levelTitle, netsLocked } from "@kaibot/shared/profiles/levels";
 import type { ProfileKind } from "@kaibot/shared/profiles/types";
 import { type ProfileStart, useProfileStart } from "@kaibot/shared/profiles/useStart";
 import { LEVELS } from "@kaibot/shared/model";
 import type { Level } from "@kaibot/shared/types";
 import { useTheme } from "../theme";
-import { Accordion } from "../ui/Accordion";
 import { Button } from "../ui/Button";
-import { Card } from "../ui/Card";
+import { CardChip, FactStrip, ListRow } from "../ui/Cards";
 import { Icon } from "../ui/Icon";
 import { LevelGauge } from "../ui/LevelGauge";
 import { Press } from "../ui/Press";
@@ -22,13 +20,12 @@ import { Screen } from "../ui/Screen";
 import { Sheet } from "../ui/Sheet";
 import { ErrorState, Loading } from "../ui/States";
 import { T } from "../ui/Text";
-import { IconChip } from "../ui/Tile";
 import { Toggle } from "../ui/Toggle";
 import { buzz, useBackCloses } from "../ui/platform";
-import { groupColours } from "./group";
 import { NetRows } from "./NetRows";
 import { ProfilePicker } from "./Picker";
 import { RunBadge } from "./RunBadges";
+import { ProfileChip } from "./RunMenu";
 import { StartFooter } from "./StartFooter";
 
 const SHIELD = "M12 3 L20 6 V12 C20 16.5 16.5 20 12 21 C7.5 20 4 16.5 4 12 V6 Z";
@@ -60,7 +57,7 @@ const Back = ({ label, onPress }: { label: string; onPress: () => void }) => { c
 /** "kaibo does it all.": every setting and net, then the start. Without `s` it only explains. */
 export function DefaultSheet({ open, onClose, s }: { open: boolean; onClose: () => void; s?: ProfileStart }) {
   // the start stays in sight, as on the web; on a short screen it comes after the list
-  const tall = useWindowDimensions().height >= 740, start = s && <StartFooter s={s} label={`Start with ${CARD.default.title}`} intent={{ kind: "default", settings: {} }} />;
+  const tall = useWindowDimensions().height >= 740, start = s && <StartFooter s={s} intent={{ kind: "default", settings: {} }} />;
   return (
     <Sheet open={open} onClose={onClose} title={`${NAME} does it all.`} busy={s?.start.isPending} footer={tall ? start : undefined} testID="default-sheet">
       <T tone="text2">{`You choose the pot. ${NAME} chooses the stocks, buys, sells and watches itself. Every safety net is on and cannot be switched off in this profile.`}</T>
@@ -70,30 +67,33 @@ export function DefaultSheet({ open, onClose, s }: { open: boolean; onClose: () 
   );
 }
 function LevelScreen({ kind, s, back }: { kind: "guided" | "flexible"; s: ProfileStart; back: () => void }) {
-  const t = useTheme(), k = t.profile(kind), [level, setLevel] = useState<Level>("balanced"), [filterOn, setFilterOn] = useState(true), [asking, setAsking] = useState(false);
-  const live = filterLive(s.caps.data), g = groupColours(t, filterOn ? "nets" : "off");
+  const t = useTheme(), k = t.profile(kind), [level, setLevel] = useState<Level>("balanced"), [filterOn, setFilterOn] = useState(true), [asking, setAsking] = useState(false), [rest, setRest] = useState(false);
+  const live = filterLive(s.caps.data);
   return (
     <Screen anchor="start" header="plain" testID={`level-${kind}`}>
       <Back label="Profiles" onPress={back} />
       <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[3] }}><T size="xl" weight="600" accessibilityRole="header" style={{ flex: 1 }}>How bold?</T>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[2], paddingHorizontal: t.space[2], paddingVertical: 2, borderRadius: t.radius.tag, borderWidth: 1, borderColor: k.line, backgroundColor: `${t.c.paper}80` }}><IconChip icon={KIND_ICON[kind]} size="s" colors={{ c: k.hue, l: k.line }} /><T size="cap" weight="600" style={{ color: k.hue }}>{levelTitle(kind)}</T></View></View>
-      <View style={{ gap: t.space[3], padding: t.space[5], borderWidth: 1, borderColor: t.c.line, borderRadius: t.radius.card, backgroundColor: t.c.surface }}>
-        <LevelGauge level={level} onChange={setLevel} />
+        <ProfileChip kind={kind} label={levelTitle(kind)} /></View>
+      <View style={{ gap: t.space[3], paddingVertical: t.space[4], paddingHorizontal: t.space[3], borderWidth: 1, borderColor: t.c.line, borderRadius: 20, backgroundColor: t.c.surface }}>
+        <LevelGauge level={level} onChange={setLevel} hue={k.hue} />
         <LevelDial level={level} onChange={setLevel} />
-        <Consequences level={level} pot={s.amount} />
+      </View>
+      <View style={{ gap: t.space[2] }}>
+        <View accessibilityLiveRegion="polite" style={{ borderWidth: 1, borderColor: t.c.line, borderRadius: 20, backgroundColor: t.c.surface, overflow: "hidden" }}>
+          <View style={{ marginTop: -1 }}><FactStrip facts={levelFacts(level)} /></View>
+          <View style={{ borderTopWidth: 1, borderTopColor: t.c.line }}><ListRow icon={SHIELD} tone="green" title={netsLocked(kind)} sub={REST} onPress={() => setRest(true)} /></View>
+        </View>
+        <T size="cap" tone="text2" style={{ marginHorizontal: 4 }}>{endLine(level, s.amount)}</T>
       </View>
       {kind === "flexible" && (
-        <Card style={{ padding: t.space[5] }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[3] }}>
-            <IconChip icon={`${SHIELD} ${filterOn ? "M8.5 12 L11 14.5 L15.5 9.5" : "M4 4 L20 20"}`} colors={{ c: g.hue, l: g.line }} />
-            <View style={{ flex: 1, gap: t.space[1] }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><T weight="600">Market filter</T><T size="sm" tone="text2">{filterText(live, filterOn)}</T></View>
-            <Toggle on={filterOn} name={`Market filter. ${filterText(live, filterOn)}`} disabled={!live} onChange={(on) => { if (on) setFilterOn(true); else setAsking(true); }} />
-          </View>
-          {!filterOn && <RunBadge kind="filter" />}
-        </Card>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[3], paddingVertical: 11, paddingHorizontal: 14, borderWidth: 1, borderColor: t.c.line, borderRadius: 20, backgroundColor: t.c.surface }}>
+          <CardChip icon={`${SHIELD} ${filterOn ? "M8.5 12 L11 14.5 L15.5 9.5" : "M4 4 L20 20"}`} tone={filterOn ? "green" : "amber"} />
+          <View style={{ flex: 1, gap: t.space[1] }}><View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><T size="sm" weight="600">Market filter</T><T size="cap" tone="text2">{filterText(live, filterOn)}</T></View>{!filterOn && <RunBadge kind="filter" />}</View>
+          <Toggle on={filterOn} name={`Market filter. ${filterText(live, filterOn)}`} disabled={!live} onChange={(on) => { if (on) setFilterOn(true); else setAsking(true); }} />
+        </View>
       )}
-      <Accordion title={elseText(kind)} chip="green" d={`${SHIELD} M8.5 12 L11 14.5 L15.5 9.5`}><NetRows level={level} yours={kind === "flexible" ? ["market_filter"] : []} /></Accordion>
-      <StartFooter s={s} label={levelLabel(kind, level, filterOn)} intent={{ kind, settings: levelSettings(kind, level, filterOn) }} />
+      <StartFooter s={s} intent={{ kind, settings: levelSettings(kind, level, filterOn) }} />
+      <Sheet open={rest} onClose={() => setRest(false)} title={netsLocked(kind)}><T tone="text2">{`${REST}.`}</T><NetRows level={level} yours={kind === "flexible" ? ["market_filter"] : []} /></Sheet>
       <Sheet open={asking} onClose={() => setAsking(false)} title={FILTER_ASK.title} footer={<><Button full primary label={FILTER_ASK.keep} onPress={() => setAsking(false)} /><Button full label={FILTER_ASK.off} onPress={() => { setFilterOn(false); setAsking(false); }} /></>}>
         <T>{FILTER_ASK.text(level)}</T>
       </Sheet>
@@ -106,15 +106,6 @@ export function LevelDial({ level, onChange }: { level: Level; onChange: (l: Lev
     <View accessibilityRole="radiogroup" accessibilityLabel="How bold" style={{ flexDirection: "row", gap: t.space[1], backgroundColor: t.c.surface, borderWidth: 1, borderColor: t.c.line, borderRadius: t.radius.pill, padding: t.space[1] }}>
       {LEVEL_ORDER.map((l) => <Press key={l} accessibilityRole="radio" accessibilityLabel={LEVELS[l].name} accessibilityState={{ checked: l === level, selected: l === level }} onPress={() => { if (l !== level) { buzz("tick"); onChange(l); } }}
         style={{ flex: 1, minHeight: t.size.tap, borderRadius: t.radius.pill, alignItems: "center", justifyContent: "center", backgroundColor: l === level ? t.c.text : "transparent" }}><T size="sm" weight="600" style={{ color: l === level ? t.c.bg : t.c.text2 }}>{LEVELS[l].name}</T></Press>)}
-    </View>
-  );
-}
-export function Consequences({ level, pot }: { level: Level; pot: number | null }) {
-  const t = useTheme(), c = consequences(level, pot ?? 0), hue = t.scheme === "light" ? t.c.accentText : { conservative: t.c.lvSteady, balanced: t.c.lvBalanced, aggressive: t.c.lvHunter }[level], fig = (v: string) => <T weight="600" style={{ color: hue }}>{v}</T>;
-  return (
-    <View accessibilityLiveRegion="polite" style={{ gap: t.space[2] }}>
-      <T>Up to {fig(c.invested)} of the pot in stocks</T><T>No stock above {fig(c.one)}</T>
-      <T>Sells everything at {fig(c.end)} below peak{pot !== null ? <T size="sm" tone="text2">{` (about ${c.loss} on $${pot.toLocaleString("en-US")})`}</T> : null}</T>
     </View>
   );
 }
