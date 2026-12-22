@@ -144,7 +144,7 @@ describe("a theme list made in the builder opens in Stock lists", () => {
     await settle(10);
     // #1943: in Rules › Lists a tap opens the theme's stocks; "Add to my pick" is in the sheet
     const opener = document.getElementById("sl-th-banks")!;
-    expect(opener.getAttribute("aria-label")).toBe("Banks, 2 stocks. Preview");
+    expect(opener.textContent).toMatch(/^Banks.*2 stocks\. See its stocks$/); // named by its own words
     await click(opener);
     await settle(150);
     const sheet = () => document.querySelector<HTMLElement>("[role=dialog]")!;
@@ -164,7 +164,7 @@ describe("a theme list made in the builder opens in Stock lists", () => {
     expect(button("Take it out of my pick")).toBeTruthy();
     await click(button("Done"));
     await settle(20);
-    expect(opener.getAttribute("aria-label")).toBe("Banks, 2 stocks, picked. Preview");
+    expect(opener.textContent).toMatch(/2 stocks✓, picked\. See its stocks$/);
     await click(button("Save as a list"));
     await settle(20);
     expect(db.saves.map((s) => s.name)).toEqual(["Theme: Banks (2)"]);

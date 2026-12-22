@@ -43,9 +43,9 @@ export function StockLists() {
       <RadioGroup label="Show" className="seg lists-tabs" value={tab} onChange={show}
         options={[{ value: "lists" as const, label: "My lists" }, { value: "themes" as const, label: "Themes" }]} />
       {tab === "lists" ? (
-        <section className="lists-card" aria-label="My lists">
+        <div className="lists-card">
           <MyListsCard ed={ed} />
-        </section>
+        </div>
       ) : (
         <section className="lists-card" aria-labelledby="th-h">
           <h2 id="th-h" className="sr-only">Themes</h2>

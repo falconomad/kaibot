@@ -91,9 +91,10 @@ export function ThemeLists({ onSaved, idPrefix = "th", picked, preview = false }
     const meta = sector ? sectorMeta(g, LIST_MIN) : `${g.symbols.length} stocks`;
     const id = `${idPrefix}-${g.key.replace(":", "-")}`;
     return preview ? (
-      <button key={g.key} type="button" id={id} className={`gc ${look.hue}${on ? " picked" : ""}`} aria-haspopup="dialog" aria-label={`${g.label}, ${meta}${on ? ", picked" : ""}. Preview`}
+      <button key={g.key} type="button" id={id} className={`gc ${look.hue}${on ? " picked" : ""}`} aria-haspopup="dialog"
         onClick={() => { setSeen(true); setAt(groups.indexOf(g)); }}>
         <GroupBody name={g.label} icon={look.icon} symbols={g.symbols} meta={g.fits ? `${g.symbols.length} stocks` : `${g.symbols.length} stocks · over ${MAX_TICKERS}`} on={on} narrow />
+        <span className="sr-only">{on ? ", picked" : ""}. See its stocks</span>
       </button>
     ) : (
       <button key={g.key} type="button" id={id} className={`gc ${look.hue}`} aria-pressed={on} disabled={!g.fits} onClick={() => toggle(g.key)}>
