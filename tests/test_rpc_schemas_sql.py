@@ -163,7 +163,8 @@ def test_the_engine_reads_a_runs_profile_through_the_real_store(real_store):
     rid = int(psql(f"insert into kaibot.run (amount_usd, level, status, profile_id, profile_version) values "
                    f"(5000, 'balanced', 'ended', {pid}, 1) returning id;").stdout.strip())
     p = run_profile.read(real_store, {"id": rid, "profile_id": pid}, datetime.now(UTC))
-    assert p is not None and p.profile_id == pid and p.version == 1 and p.kind == "flexible" and p.effective.get("market_filter") is False
+    assert p is not None and (p.profile_id, p.version, p.kind) == (pid, 1, "flexible")
+    assert p.effective.get("market_filter") is False
 
 
 @needs_pg
