@@ -26,7 +26,9 @@ from kaibot.risk.gate import CUSTOM_BOOK_KEYS
 KINDS = ("default", "guided", "flexible", "custom")
 # M38 B3 (#1907): Custom's book numbers (gate.CUSTOM_BOOK_KEYS); B2 (#1906): the market filter (Flexible, Custom).
 # Later stories add their keys here.
-ENGINE_READS: frozenset[str] = frozenset({"level", *CUSTOM_BOOK_KEYS, "market_filter"})
+# B4 (#1908): the per-run net switches the engine honours (Custom only).
+NET_SWITCHES: frozenset[str] = frozenset({"pass_cap", "net_auto_halts"})
+ENGINE_READS: frozenset[str] = frozenset({"level", *CUSTOM_BOOK_KEYS, "market_filter", *NET_SWITCHES})
 FILTER_KINDS = ("flexible", "custom")  # the kinds that may switch the market filter off (0103's registry)
 
 
@@ -60,6 +62,11 @@ class RunProfile:
         """M38 B2 (#1906): the run buys without the SPY 200-day market filter. Only Flexible and Custom may (the
         server refuses the key for the other kinds; a stray answer is ignored here too, fail safe = filter on)."""
         return self.kind in FILTER_KINDS and self.effective.get("market_filter") is False
+
+    def engine_nets_off(self) -> frozenset[str]:
+        """M38 B4 (#1908): the net switches this run has off (NET_SWITCHES). Only a Custom profile's count (the server
+        lets no other kind save one; a stray answer is ignored: fail safe = every net on)."""
+        return frozenset(k for k in self.nets_off if k in NET_SWITCHES) if self.custom else frozenset()
 
     def nets_in_force(self) -> tuple[str, ...]:
         return tuple(k for k in self.nets_off if k in ENGINE_READS)

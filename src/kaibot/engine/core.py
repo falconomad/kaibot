@@ -186,6 +186,12 @@ def read_failure(err: BaseException) -> bool:
     manager books its answer), so such an error is a read, or a cancel the next tick asks for again."""
     return isinstance(err, BrokerError | OSError)
 
+
+# M38 B4 (#1908): the fail-closed halts a Custom run on paper may switch off (`net_auto_halts`): the kill switch's
+# trip after repeated loop errors and the stale event calendar. Never: reconciliation drift, the LLM budget (money),
+# the account check, the lease, the clock-skew hold (integrity, always on in every profile; decision 31 section 3).
+AUTO_HALT_KINDS = frozenset({"engine_errors", "calendar_stale"})
+
 class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
     intraday = False  # M10 1.19: True on engine/intraday_legacy.IntradayEngine only
     CONTAIN_DRIFT_READ = True  # audit 2 5.10: a failed positions read of the drift check holds buys, not the minute
@@ -655,6 +661,14 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         # its own row and event, and stays until the next session as it always did.
         if self.kill and not (self.kill == "engine_errors" and kind != "engine_errors"):
             return
+        if kind in AUTO_HALT_KINDS and "net_auto_halts" in self.profile_nets_off():
+            # M38 B4 (#1908): a Custom run on paper switched the automatic halts off: recorded, buys not stopped
+            log.error("automatic halt %s not applied: the run's profile has the automatic halts off (%s)", kind, reason)
+            self.store.insert("halt", {"run_id": self._rid(), "kind": kind, "reason": reason,
+                                       "session": str(self.day.day) if self.day else None}, returning=False)
+            self.store.event("halt", {"kind": kind, "reason": reason, "net_off": "net_auto_halts",
+                                      "entries": "not stopped", **(detail or {})}, self._rid())
+            return
         self.kill = kind
         log.error("entries halted: %s (%s)", kind, reason)
         self.store.insert(
@@ -1007,6 +1021,8 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         def data_check():
             # M12 3.11 (#473): the daily-data market checks (SPY's bar late, the universe log stale, ...): None unless
             # KAIBOT_DAILY_CHECKS_BLOCK is on (the daily path's `entry_checks`); the text starts "data check <code>"
+            if "net_auto_halts" in Engine.profile_nets_off(self):  # M38 B4 (#1908): a Custom run on paper
+                return None
             fn = getattr(getattr(self, "daily", None), "data_block", None)
             if fn is not None and getattr(self.daily, "entry_checks", None) is not None:
                 try:
@@ -1238,6 +1254,13 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
             return None, None, False
         paper = bool(d.profile_relaxed) and broker_is_paper(self.broker)
         return (p.profile_id, p.version, paper), book, paper
+
+    def profile_nets_off(self) -> frozenset[str]:
+        """M38 B4 (#1908): the net switches the run's Custom profile has off (run_profile.NET_SWITCHES), read at the
+        open; empty without a profile, before the first session start, and for every other kind."""
+        d = getattr(self, "day", None)
+        p = getattr(d, "profile", None) if d is not None else None
+        return p.engine_nets_off() if p is not None else frozenset()
 
     def profile_market_filter(self) -> bool | None:
         """M38 B2 (#1906): False when the run's profile (Flexible or Custom) has the market filter off; None: the

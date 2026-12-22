@@ -2,7 +2,8 @@
 
 The dashboard greys a setting the engine ignores (M27, "only true things"), so `live` must say exactly what the code
 honours: `engine/run_profile.ENGINE_READS`. Each M38 story flips its own keys in its own migration:
-0103 the level (#1905); 0104 Custom's book numbers (#1907 part 2); 0105 the market filter (#1906)."""
+0103 the level (#1905); 0104 Custom's book numbers (#1907 part 2); 0105 the market filter (#1906);
+0106 the pass cap and the automatic halts (#1908)."""
 
 from __future__ import annotations
 
@@ -18,10 +19,11 @@ ROOT = Path(__file__).resolve().parents[1]
 PG = os.environ.get("KAIBOT_TEST_PG")
 # in the registry's order (run_profile_field.ord)
 LIVE = ["level", "max_names", "market_filter", "run_end_pct", "max_name_pct", "max_exposure_pct", "max_sector_pct",
-        "min_cash_pct", "max_gap_loss_pct"]
+        "min_cash_pct", "max_gap_loss_pct", "pass_cap", "net_auto_halts"]
 FLIPS = {"0104_run_profile_book_live.sql": {"max_name_pct", "max_exposure_pct", "max_sector_pct", "max_names",
                                             "min_cash_pct", "max_gap_loss_pct", "run_end_pct"},
-         "0105_run_profile_market_filter_live.sql": {"market_filter"}}
+         "0105_run_profile_market_filter_live.sql": {"market_filter"},
+         "0106_run_profile_net_switches_live.sql": {"pass_cap", "net_auto_halts"}}
 
 
 def test_live_is_exactly_what_the_engine_reads():

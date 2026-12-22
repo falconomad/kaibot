@@ -911,6 +911,7 @@ def store_state(root: Path, market: str = "SPY") -> dict:
 class Rule:
     strategy: object
     builder: PortfolioBuilder
+    nets_off: frozenset = frozenset()  # M38 B4 (#1908): the run's net switches off (a Custom profile; paper only)
 
     @property
     def name(self) -> str:
@@ -2464,6 +2465,8 @@ class LiveDaily:
         """E-9 (#1194): this pass's cap (`profiles.pass_cap`). Its value limit is `max_turnover` times the equity
         (unreadable: no value limit, the order count still holds); an order's value is its shares at the sizing
         close (`_sizing_closes`, read once, only when a buy asks), else not counted."""
+        if "pass_cap" in getattr(r, "nets_off", ()):  # M38 B4 (#1908): a Custom run on paper switched it off
+            return PassCap(10**12, math.inf)
         n, turnover = self.pass_cap
         try:
             limit = float(self.account.equity()) * turnover
@@ -4130,11 +4133,12 @@ def for_engine(engine, load: Callable[[date, datetime], DailyData],
         names = tuple(s.name for s in engine.live_strategies() if s.holding is Holding.MULTI_DAY)
         prof, custom, paper = engine.profile_book() if hasattr(engine, "profile_book") else (None, None, False)
         mf = engine.profile_market_filter() if hasattr(engine, "profile_market_filter") else None
-        key = (names, engine.level(), prof, mf)  # M38 (#1907, #1906): the run's profile version in force
+        no = engine.profile_nets_off() if hasattr(engine, "profile_nets_off") else frozenset()
+        key = (names, engine.level(), prof, mf, no)  # M38 (#1907, #1906, #1908): the run's profile in force
         if key not in cache:
             cache.clear()
             cache[key] = rules_for(names, engine.policy(), engine.level(), custom=custom, paper=paper,
-                                   market_filter=mf)
+                                   market_filter=mf, nets_off=no)
         return cache[key]
 
     def known_ids() -> set[str]:
@@ -4243,7 +4247,8 @@ def engine_close(cal: dict | None, day: date) -> time:
 
 
 def rules_for(names: Sequence[str], pol: RiskPolicy, level: str, *, custom: Mapping | None = None,
-              paper: bool = False, market_filter: bool | None = None) -> list[Rule]:
+              paper: bool = False, market_filter: bool | None = None,
+              nets_off: frozenset = frozenset()) -> list[Rule]:
     """The enabled multi-day rules at the run's level, each with its live builder (#205's book: risk/profiles).
     M38 B3 (#1907): `custom` (a Custom profile's settings, migration 0103's keys) sets the book's numbers on top of
     the level's live book, checked against `gate.book_ceilings("custom", paper)`: relaxed values only when `paper`
@@ -4251,7 +4256,9 @@ def rules_for(names: Sequence[str], pol: RiskPolicy, level: str, *, custom: Mapp
     M38 B2 (#1906): `market_filter=False` (a Flexible or Custom profile with the filter off) runs each rule that has
     the SPY 200-day filter without it: its pre-registered `nofilter` neighbour (docs/prereg/addenda/
     trend_momentum_nofilter_profile.md), under the rule's own name, so the run's sleeves and orders stay the rule's.
-    None (the default) keeps each rule exactly as registered."""
+    None (the default) keeps each rule exactly as registered.
+    M38 B4 (#1908): `nets_off` (a Custom run's net switches off) is carried on each Rule (the send pass reads
+    `pass_cap`); empty (the default) is today's."""
     from kaibot.risk.gate import CUSTOM_BOOK_KEYS, book_ceilings, custom_book_limits
     from kaibot.risk.profiles import rule_book_limits
     from kaibot.strategies import registry
@@ -4266,7 +4273,7 @@ def rules_for(names: Sequence[str], pol: RiskPolicy, level: str, *, custom: Mapp
         if custom is not None:
             ceil = book_ceilings("custom", paper)
             lim = custom_book_limits(lim, {k: v for k, v in custom.items() if k in CUSTOM_BOOK_KEYS}, ceil)
-        out.append(Rule(s, live_builder(s, lim, ceil)))
+        out.append(Rule(s, live_builder(s, lim, ceil), frozenset(nets_off)))
     return out
 
 
