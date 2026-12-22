@@ -14,6 +14,7 @@ import {
 } from "../lib/rules";
 import { waitedLine } from "../lib/ruleWait";
 import { dateWord } from "../lib/fmt";
+import { EXPERIMENT, LOCK } from "../lib/ruleWords";
 import { NAME } from "../brand/brand";
 import { RuleBuilder } from "./RuleBuilder";
 import { isDraft, type Draft } from "../lib/ruleDraft";
@@ -120,7 +121,7 @@ export function RuleResult({ rule: r, already = false }: { rule: StoredRule; alr
       </div>
       {!waits && <RuleTrack state={r.state} />}
       {/* W6-25 (#1599): the first press locked it and its answer was lost; say what happened, not "nothing was used" */}
-      {already && <p className="banner rules-banner" role="status">It was already locked: your first press went through and used 1 test. Nothing more was used.</p>}
+      {already && <p className="banner rules-banner" role="status">{LOCK.already}</p>}
       <div className="rules-result">
       <section className={`card rules-verdict ${r.state}${waits ? " hue-XLB" : ""}`} aria-labelledby="vd-h">
         {sign && <span className="rr-badge" aria-hidden="true">{sign}</span>}
@@ -214,7 +215,7 @@ export function ExperimentCard({ r }: { r: StoredRule }) {
   return (
     <section className="card rules-xp" aria-labelledby="xp-req-h">
       <h2 id="xp-req-h">{e.state === "requested" ? "Paper experiment requested: nothing runs it yet" : experimentLine(e)}</h2>
-      {e.state === "requested" && <p style={{ marginTop: 0 }}>{e.runsOnPaper ? "Your request is recorded." : `Your request is recorded, but nothing in ${NAME} runs a paper experiment yet. No order list will come and nothing is traded until that part is switched on; ${NAME} will say so here.`}</p>}
+      {e.state === "requested" && <p style={{ marginTop: 0 }}>{e.runsOnPaper ? "Your request is recorded." : EXPERIMENT.requested}</p>}
       {e.state === "stopped" && <p style={{ marginTop: 0 }}>You cancelled the request. Nothing ran.</p>}
       <dl className="rule-lines">
         {e.requestedAt && <div><dt>Requested</dt><dd>{dateWord(e.requestedAt)}</dd></div>}

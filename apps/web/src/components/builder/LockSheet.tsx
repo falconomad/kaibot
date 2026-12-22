@@ -8,11 +8,9 @@ import { HueIcon } from "../HueIcon";
 import { Sheet } from "../Sheet";
 import { freeze, freezeError, getRule } from "../../lib/rulesApi";
 import { editable, sentence, type Budget, type RuleFields } from "../../lib/rules";
-import { NAME } from "../../brand/brand";
+import { HOLD_MS, LOCK } from "../../lib/ruleWords";
 import { RULES, ruleHref } from "../../pages/Rules";
 import "../ruleresult/ruleresult.css";
-
-export const HOLD_MS = 900;
 
 export function LockSheet({ open, onClose, id, name, planSha, planText, fields, why, blocker, budget, ideasTested }: { open: boolean; onClose: () => void; id: string; name: string;
   planSha: string | null; planText: string | null; fields: RuleFields; why: string; blocker: string | null; budget: Budget | null; ideasTested: number | null }) {
@@ -66,48 +64,46 @@ export function LockSheet({ open, onClose, id, name, planSha, planText, fields, 
   latest.current = lock;
   const hold = () => { if (!ready || timer.current) return; setHolding(true); timer.current = setTimeout(() => { release(); latest.current(); }, HOLD_MS); };
   const isPress = (e: KeyboardEvent) => e.key === " " || e.key === "Enter";
-  const idea = ideasTested !== null ? `It is your idea number ${ideasTested + 1}. Each` : "Each";
   const follow = () => { if (done) leave(done, ruleHref(done.rule?.id ?? id)); };
-  const left = done?.budget;
   return (
-    <Sheet open={open} onClose={done ? follow : onClose} title={done ? "Locked" : "Lock this rule and test it?"}>
+    <Sheet open={open} onClose={done ? follow : onClose} title={done ? "Locked" : LOCK.title}>
       <div className="hue-why">
         <blockquote className="lk-rule"><b>{name}</b>{sentence(fields)}{done && <span className="lk-seal" aria-hidden="true"><HueIcon name="lock" size={30} /></span>}</blockquote>
         {done ? (
           <div className="lk-done" role="status" tabIndex={-1} ref={sealed}>
-            <b>Locked. Its test is next.</b>
-            <p className="muted">The rule and its written test plan are kept as they are.{left ? ` Tests left this month: ${left.left} of ${left.limit}.` : ""}</p>
+            <b>{LOCK.done}</b>
+            <p className="muted">{LOCK.doneNote(done.budget)}</p>
             <div className="lk-acts">
-              <button type="button" className="primary" onClick={follow}>Follow its test</button>
-              <button type="button" onClick={() => leave(done, RULES)}>Back to Rules</button>
+              <button type="button" className="primary" onClick={follow}>{LOCK.follow}</button>
+              <button type="button" onClick={() => leave(done, RULES)}>{LOCK.back}</button>
             </div>
           </div>
         ) : <>
           <p className="muted rules-note"><b>The idea:</b> “{why.trim()}”</p>
-          {planText && <details className="acc rules-plan"><summary><span className="acc-title">The written test plan, as it will be locked</span></summary>
+          {planText && <details className="acc rules-plan"><summary><span className="acc-title">{LOCK.plan}</span></summary>
             <div className="acc-body"><pre className="rules-plantext">{planText}</pre></div></details>}
-          <p className="muted rules-note">{NAME} judges the result after costs against the same amount in SPY, on ten years of past prices. The last part of those years is kept unseen.</p>
+          <p className="muted rules-note">{LOCK.judged}</p>
           <fieldset className="rules-ticks">
-            <legend className="rules-label">What you agree to</legend>
+            <legend className="rules-label">{LOCK.agree}</legend>
             <label><input type="checkbox" checked={a} onChange={(e) => setA(e.target.checked)} data-autofocus="" />
-              <span>After the test this rule cannot be edited. A changed rule is a new rule and a new test.</span></label>
+              <span>{LOCK.tick1}</span></label>
             <label><input type="checkbox" checked={b} onChange={(e) => setB(e.target.checked)} />
-              <span>This uses 1 of my {budget?.limit ?? 3} tests this month{budget ? ` (${budget.left} left)` : ""}. {idea} idea tested makes the bar for “more than luck” a little higher for all my ideas.</span></label>
+              <span>{LOCK.tick2(budget, ideasTested)}</span></label>
           </fieldset>
-          {go.isError && <p className="loss" role="alert">Not locked: {freezeError(go.error)}. Nothing was used.</p>}
-          {go.data === null && <p className="loss" role="alert">Locking needs the rule storage, which is not ready yet. Nothing was used; your draft is kept.</p>}
+          {go.isError && <p className="loss" role="alert">{LOCK.refused(freezeError(go.error))}</p>}
+          {go.data === null && <p className="loss" role="alert">{LOCK.noStorage}</p>}
           {blocker && <p className="muted" role="status">{blocker}</p>}
           <div className="lk-acts">
-            <button type="button" className={`lk-hold${holding ? " on" : ""}`} data-no-drag="" disabled={!ready} aria-label="Hold to lock and run the test" style={{ "--lk-ms": `${HOLD_MS}ms` } as CSSProperties}
+            <button type="button" className={`lk-hold${holding ? " on" : ""}`} data-no-drag="" disabled={!ready} aria-label={LOCK.holdLabel} style={{ "--lk-ms": `${HOLD_MS}ms` } as CSSProperties}
               onPointerDown={(e) => { if (e.button === 0) hold(); }} onPointerUp={release} onPointerLeave={release} onPointerCancel={release} onBlur={release} onContextMenu={(e) => e.preventDefault()}
               onKeyDown={(e) => { if (isPress(e)) { e.preventDefault(); if (!e.repeat) hold(); } }} onKeyUp={(e) => { if (isPress(e)) release(); }}>
               <svg viewBox="0 0 132 132" aria-hidden="true"><circle className="lk-track" cx="66" cy="66" r="61" /><circle className="lk-ring" cx="66" cy="66" r="61" pathLength="1" /></svg>
-              <span className="lk-in" aria-hidden="true"><HueIcon name="lock" size={28} /><span>{go.isPending ? "Locking…" : holding ? "Keep holding" : "Hold to lock"}</span></span>
+              <span className="lk-in" aria-hidden="true"><HueIcon name="lock" size={28} /><span>{go.isPending ? LOCK.busy : holding ? LOCK.holding : LOCK.hold}</span></span>
             </button>
-            <button type="button" className={ready ? "primary" : undefined} disabled={!ready} onClick={lock}>{go.isPending ? "Locking…" : "Lock without holding"}</button>
-            <button type="button" onClick={onClose}>Keep as draft</button>
+            <button type="button" className={ready ? "primary" : undefined} disabled={!ready} onClick={lock}>{go.isPending ? LOCK.busy : LOCK.without}</button>
+            <button type="button" onClick={onClose}>{LOCK.keep}</button>
           </div>
-          {(!a || !b) && !blocker && <p className="muted rules-note">Tick both to lock.</p>}
+          {(!a || !b) && !blocker && <p className="muted rules-note">{LOCK.tickBoth}</p>}
         </>}
       </div>
     </Sheet>

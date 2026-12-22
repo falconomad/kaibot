@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const io = vi.hoisted(() => ({ invoke: vi.fn(), rpc: vi.fn() }));
 vi.mock("./api", () => ({ supa: { functions: { invoke: io.invoke } }, optionalRpc: io.rpc }));
-import { drafterError, rulesRpc } from "./rulesRpc";
+import { drafterError } from "./rulesRpcCore";
+import { rulesRpc } from "./rulesRpc";
 
 /** What supabase-js gives for a non-2xx answer: a FunctionsHttpError whose context is the Response. */
 const httpError = (status: number, body: unknown) => {

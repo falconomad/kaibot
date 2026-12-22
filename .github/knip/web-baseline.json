@@ -58,7 +58,6 @@
  "exports src/lib/tickers.ts withList",
  "exports src/lib/tickers.ts withoutCustom",
  "exports src/pages/Home.tsx earningsBasePx",
- "exports src/pages/RuleBuilder.tsx drafterPending",
  "exports src/pwa/install.ts resetInstall",
  "exports src/pwa/sw.ts shellFiles",
  "files src/lib/estimator.ts ",

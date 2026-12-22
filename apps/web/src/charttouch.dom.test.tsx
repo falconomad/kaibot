@@ -14,7 +14,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import css from "./app.css?raw";
 import { PotChart } from "./components/PotChart";
 import { PriceChart } from "./components/PriceChart";
-import { ResultChart, indexFrom, yearMarks, yearRows } from "./components/ResultChart";
+import { ResultChart } from "./components/ResultChart";
+import { indexFrom, yearMarks, yearRows } from "./lib/resultChart";
 import type { Curve } from "./lib/model";
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
