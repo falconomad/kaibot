@@ -130,6 +130,9 @@ export function ResultChart({ series: s, unseenFrom = null, frozenOn = null }: {
           <circle cx={g.xs(hover)} cy={g.ys(g.spy[hover])} r="4" fill="var(--s-spy)" stroke="var(--surface)" strokeWidth="2" />
         </g>}
       </svg>
+      {/* #1943: the same reading by keyboard or with the thumb under the chart, not only by touching it */}
+      {s.length > 1 && <input type="range" className="rr-read" min={0} max={n} value={at} aria-label="Read the chart at a day"
+        aria-valuetext={`${dateWord(s[at].d)}: rule ${g.rule[at].toFixed(0)}, the same in SPY ${g.spy[at].toFixed(0)}`} onChange={(e) => setHover(Number(e.target.value))} onBlur={() => setHover(null)} />}
       <figcaption className="muted rules-note">
         From 100 at the start · <span className="rules-key pot" aria-hidden="true" /> the rule · <span className="rules-key spy" aria-hidden="true" /> the same amount in SPY · grey: below its peak
         {s.length > 1 && <> · {dateWord(s[0].d)} to {dateWord(s[n].d)}</>}

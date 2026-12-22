@@ -20,15 +20,15 @@ import { RadioGroup } from "../components/ConfigControls";
 import { ListCheck, ListPicker, listHref, useListCheck, useSavedList } from "../components/RuleListPick";
 import { ThemeLists } from "../components/ThemePick";
 import { savedSymbols } from "../lib/tickers";
-import { freeze, freezeError, getRule, library, retire, saveDraft, type Library } from "../lib/rulesApi";
+import { library, retire, saveDraft, type Library } from "../lib/rulesApi";
 import { rulesRpc } from "../lib/rulesRpc";
 import { applyDraft, keyOfEdit, type Draft, type DraftKey } from "../lib/ruleDraft";
 import { TEMPLATE_KEYS, type Template } from "../lib/ruleTemplates";
 import { TEMPLATES_NOTE, TemplateCards } from "../components/RuleTemplates";
 import {
-  DEFAULT_FIELDS, ENTER_MIN, KEEP_FACTOR, LIST_MIN, LOCKED_WHY, SIGNALS_MAX, TWO_SIGNALS, copyName, editable, fitToList, holdsMax, holdsWords, NAME_MAX, SIGNALS, STAY_MAX,
-  WHY_MAX, autoName, budgetLine, freezeBlocker, lockedRows, readBack, ruleFrom, sentence, toggleSignal, withEnter, withStay,
-  nyDay, type Budget, type RuleFields, type StoredRule,
+  DEFAULT_FIELDS, ENTER_MIN, KEEP_FACTOR, LIST_MIN, LOCKED_WHY, SIGNALS_MAX, TWO_SIGNALS, copyName, fitToList, holdsMax, holdsWords, NAME_MAX, SIGNALS, STAY_MAX,
+  WHY_MAX, autoName, budgetLine, freezeBlocker, lockedRows, readBack, ruleFrom, toggleSignal, withEnter, withStay,
+  nyDay, type RuleFields, type StoredRule,
 } from "../lib/rules";
 import { oneLine, plainLineWords } from "../lib/plainLine";
 import { SignalPic } from "../components/SignalPic";
@@ -39,6 +39,7 @@ import { STEP_LOOK } from "../components/builder/fields";
 import { StockWall } from "../components/builder/StockWall";
 import { RankGrid } from "../components/builder/RankGrid";
 import { MonthCard, WeekStrip } from "../components/builder/WhenPics";
+import { LockSheet } from "../components/builder/LockSheet";
 import { MarketScene } from "../components/builder/MarketScene";
 import "../components/builder/builder.css";
 import { DualRange } from "../components/DualRange";
@@ -590,7 +591,7 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
         </Suspense>
       )}
       {id.current && (
-        <FreezeSheet open={sheet} onClose={() => setSheet(false)} id={id.current} planSha={saved?.planSha ?? null} planText={saved?.planText ?? null}
+        <LockSheet open={sheet} onClose={() => setSheet(false)} id={id.current} name={name.trim() || autoName(fields)} planSha={saved?.planSha ?? null} planText={saved?.planText ?? null}
           fields={fields} why={why} blocker={blocker}
           budget={lib.data?.budget ?? null} ideasTested={lib.data?.ideasTested ?? null} />
       )}
@@ -631,66 +632,3 @@ export const Lock = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="rules-lock">
     <path d="M6 11 H18 V20 H6 Z M8.5 11 V8 A3.5 3.5 0 0 1 15.5 8 V11" /></svg>
 );
-
-// ---------------------------------------------------------------- R5
-
-function FreezeSheet({ open, onClose, id, planSha, planText, fields, why, blocker, budget, ideasTested }: { open: boolean; onClose: () => void; id: string;
-  planSha: string | null; planText: string | null;
-  fields: RuleFields; why: string; blocker: string | null; budget: Budget | null; ideasTested: number | null }) {
-  const qc = useQueryClient();
-  const nav = useNavigate();
-  const [a, setA] = useState(false);
-  const [b, setB] = useState(false);
-  useEffect(() => { if (open) { setA(false); setB(false); } }, [open]);
-  const bud = budget;
-  const go = useMutation({
-    mutationFn: async () => {
-      try { return await freeze(id, planSha); }
-      catch (e) {
-        // W6-25 (#1599): "no longer a draft" after a lost answer: the first press locked it. Read it again and go there.
-        if ((e as { code?: string })?.code === "55000") {
-          const now = await getRule(id).catch(() => null);
-          if (now && !editable(now)) return { rule: now, budget: null, already: true as const };
-        }
-        throw e;
-      }
-    },
-    onSuccess: (r) => {
-      if (!r) return;
-      if (r.rule) qc.setQueryData(["rule", r.rule.id], r.rule);
-      void qc.invalidateQueries({ queryKey: ["rules"] });
-      void qc.invalidateQueries({ queryKey: ["rule", id] });
-      onClose();
-      nav(ruleHref(r.rule?.id ?? id), "already" in r ? { state: { alreadyLocked: true } } : undefined);
-    },
-  });
-  const idea = ideasTested !== null ? `It is your idea number ${ideasTested + 1}. Each` : "Each";
-  return (
-    <Sheet open={open} onClose={onClose} title={`Before ${NAME} tests this`}>
-      <p className="rules-label" style={{ marginTop: 0 }}>Your rule, as it will be written down</p>
-      <blockquote className="rules-quote">“{sentence(fields)}”</blockquote>
-      <p className="rules-label">The idea</p>
-      <blockquote className="rules-quote">“{why.trim()}”</blockquote>
-      {planText && <details className="acc rules-plan"><summary><span className="acc-title">The written test plan, as it will be locked</span></summary>
-        <div className="acc-body"><pre className="rules-plantext">{planText}</pre></div></details>}
-      <p className="rules-label">What the test will judge (fixed for every rule)</p>
-      <p style={{ marginTop: "var(--sp-1)" }}>The result after costs against the same amount in SPY, on ten years of past prices. The last part of those years is kept unseen.</p>
-      <fieldset className="rules-ticks">
-        <legend className="rules-label">What you agree to</legend>
-        <label><input type="checkbox" checked={a} onChange={(e) => setA(e.target.checked)} data-autofocus="" />
-          <span>After the test this rule cannot be edited. A changed rule is a new rule and a new test.</span></label>
-        <label><input type="checkbox" checked={b} onChange={(e) => setB(e.target.checked)} />
-          <span>This uses 1 of my {bud?.limit ?? 3} tests this month{bud ? ` (${bud.left} left)` : ""}. {idea} idea tested makes the bar for “more than luck” a little higher for all my ideas.</span></label>
-      </fieldset>
-      {go.isError && <p className="loss" role="alert">Not locked: {freezeError(go.error)}. Nothing was used.</p>}
-      {go.data === null && <p className="loss" role="alert">Locking needs the rule storage, which is not ready yet. Nothing was used; your draft is kept.</p>}
-      {blocker && <p className="muted" role="status">{blocker}</p>}
-      <div className="rule-sheet-actions">
-        <button type="button" onClick={onClose}>Keep as draft</button>
-        <button type="button" className="primary" disabled={!a || !b || !!blocker || go.isPending} onClick={() => go.mutate()}>
-          {go.isPending ? "Locking…" : "Lock and run the test"}</button>
-      </div>
-      {(!a || !b) && !blocker && <p className="muted rules-note" style={{ textAlign: "right" }}>Tick both to lock.</p>}
-    </Sheet>
-  );
-}
