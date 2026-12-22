@@ -63,7 +63,7 @@ export function Sheet({ open, onClose, title, label, children, start, nav, foote
         </Animated.View>
         <KeyboardAvoidingView behavior={keyboardBehavior} pointerEvents="box-none" style={{ flex: 1, justifyContent: "flex-end" }}>
           <Animated.View accessibilityViewIsModal accessibilityLabel={name} testID={testID} onAccessibilityEscape={close} onLayout={(e) => { tall.set(e.nativeEvent.layout.height); }}
-            style={[{ maxHeight: Math.round(height * 0.88), width: "100%", maxWidth: 560, alignSelf: "center", backgroundColor: t.c.surface, borderTopLeftRadius: t.radius.card, borderTopRightRadius: t.radius.card, borderWidth: 1, borderBottomWidth: 0, borderColor: t.c.lineStrong }, move]}>
+            style={[{ maxHeight: Math.round(height * 0.88), flexShrink: 1, width: "100%", maxWidth: 560, alignSelf: "center", backgroundColor: t.c.surface, borderTopLeftRadius: t.radius.card, borderTopRightRadius: t.radius.card, borderWidth: 1, borderBottomWidth: 0, borderColor: t.c.lineStrong }, move]}>
             <GestureDetector gesture={drag}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[3], paddingTop: t.space[5], paddingBottom: t.space[2], paddingLeft: t.space[5], paddingRight: t.space[3] }}>
                 <View style={{ position: "absolute", top: t.space[2], left: 0, right: 0, alignItems: "center" }}><View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: t.c.lineStrong }} /></View>

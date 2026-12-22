@@ -1,5 +1,3 @@
-import { NotYet } from "@/ui/NotYet";
+import { SettingsScreen } from "@/settings/SettingsScreen";
 
-export default function Page() {
-  return <NotYet title="Settings" web="/settings" anchor="more" />;
-}
+export default SettingsScreen;

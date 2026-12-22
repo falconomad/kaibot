@@ -1,5 +1,5 @@
 import "./settings.css";
-import { LIVE, RUNS_WORDS, SECTIONS, type SectionId, levelsView, runSentence, runStateSentence, runTile } from "../lib/settingsview";
+import { ACCOUNT_LINE, LIVE, RUNS_WORDS, SECTIONS, type SectionId, levelsView, runSentence, runStateSentence, runTile } from "../lib/settingsview";
 import { Suspense, lazy, useEffect, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useRunCtx } from "../components/Shell";
@@ -50,7 +50,7 @@ export function Settings() {
         <Group label="Sign-in"><MfaCard /></Group>
         <Group label="Account">
           <section className="card ti-card tn-violet settings-account" aria-label="Account">
-            <div className="ti-head"><IconChip icon="user" /><span className="muted" style={{ fontSize: "var(--t-sm)" }}>Signed in as the owner · paper money only, never real money</span></div>
+            <div className="ti-head"><IconChip icon="user" /><span className="muted" style={{ fontSize: "var(--t-sm)" }}>{ACCOUNT_LINE}</span></div>
             <button type="button" className="full-sm" onClick={() => { void signOutHere(); }}>
               <svg className="ti-btn-ic" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d={TILE_ICON.out} /></svg>Sign out</button>
           </section>

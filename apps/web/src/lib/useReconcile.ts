@@ -55,4 +55,10 @@ export const RECON_WORDS = {
   off: "The engine isn't running, so it can't do anything now. Start it, then come back.",
   sent: "Sent. The engine reads the broker once more and acts only if the numbers are still the same. This takes about 10 seconds; this page updates by itself.",
   decide: `For each one: book it puts the shares the broker filled into ${NAME}'s books, at the broker's average price for that order (the rule can then sell them, and buys in the stock resume), or accept it leaves the books as they are and stops waiting for the report. Nothing is bought or sold. The other gaps on this page are looked at again afterwards.`,
+  /** before "starts buying again", and after it */
+  means: (gaps: string) => `Accepting means: ${NAME} keeps its books as they are, treats ${gaps} as known, and `, buying: "starts buying again",
+  after: (some: boolean) => `. Nothing is bought or sold to close the gap. If a number changes later, buys stop again.${some ? " The differences marked as not acceptable stay open and keep their own stop on buys." : ""}`,
+  only: "Do this only after you have compared these numbers with the broker's account and know why they differ.",
+  whyBook: "Why (kept in the engine's record)", whyDiffer: "Why they differ (kept in the engine's record)", egBook: "for example: the broker never listed this fill", egDiffer: "for example: a broker fee the books don't include",
+  sending: "Sending…", sendBook: "Send my decision", sendAccept: "Accept the difference and resume buys",
 } as const;

@@ -6,11 +6,12 @@ import { buzz } from "./platform";
 
 export interface PathStep { label: string; icon: string; hue: HueColours; done: boolean }
 /** The path of a form's steps on one line: a done step in its hue, the open one filled. Every step can be tapped. */
-export function StepPath({ steps, at, go }: { steps: PathStep[]; at: number; go: (i: number) => void }) {
+export function StepPath({ steps, at, go, line }: { steps: PathStep[]; at: number; go: (i: number) => void; /** colours the part already walked */ line?: string }) {
   const t = useTheme();
   return (
     <View accessibilityRole="tablist" accessibilityLabel="Steps" style={{ flexDirection: "row" }}>
       <View style={{ position: "absolute", left: `${50 / steps.length}%`, right: `${50 / steps.length}%`, top: t.size.tabItem / 2 - 1, height: 2, backgroundColor: t.c.lineStrong }} />
+      {line && <View style={{ position: "absolute", left: `${50 / steps.length}%`, width: `${(100 / steps.length) * at}%`, top: t.size.tabItem / 2 - 1, height: 2, backgroundColor: line }} />}
       {steps.map((s, i) => {
         const on = i === at;
         return (

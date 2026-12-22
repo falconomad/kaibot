@@ -58,7 +58,13 @@ export function useControls(run: Run, overview: Overview) {
     onSuccess: (_r, v) => { keys.done(v.kind, v.payload); if (v.kind === "pause" || v.kind === "resume") { setSentAt(new Date(serverNow()).toISOString()); setSentKind(v.kind); setAppliedAt(null); }
       setConfirm(false); qc.invalidateQueries({ queryKey: ["overview"] }); qc.invalidateQueries({ queryKey: ["runs"] }); },
   });
-  const send = (kind: CommandKind, payload?: Record<string, unknown>) => { if (!cmd.isPending) cmd.mutate({ kind, payload }); };
+  // isPending is true only from the next draw on: a second tap in that moment must not send it again
+  const out = useRef(false);
+  const send = (kind: CommandKind, payload?: Record<string, unknown>) => {
+    if (cmd.isPending || out.current) return;
+    out.current = true;
+    cmd.mutate({ kind, payload }, { onSettled: () => { out.current = false; } });
+  };
   const flat = flattenState(overview);
   // the flatten has its own line below; the others are listed as before
   const pending = overview.pending_commands.filter((p) => p.kind !== "flatten_and_stop");

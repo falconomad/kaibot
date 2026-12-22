@@ -72,3 +72,6 @@ export function levelsView(run: Run, overview: Overview | undefined, current: Le
     foot: `${NAME} enforces these itself; the dashboard only shows them. The rule holds stocks overnight and for weeks. No level sells short or borrows: at most the whole pot is invested, and at least ${BOOK_LEVELS.aggressive.cashPct}% stays in cash. At its end line, that far below the pot's peak, ${NAME} sells everything and the run buys nothing more.`,
   };
 }
+export const THEME_WORDS = { title: "Light or dark", text: "System follows your device's light or dark setting. Kept on this device.", label: { system: "System", dark: "Dark", light: "Light" } } as const;
+export const MOTION_WORDS = { title: "Reduce motion", text: "Stops the logo's repeating motion on this device. It also stays still when your system asks for reduced motion." } as const;
+export const ACCOUNT_LINE = "Signed in as the owner · paper money only, never real money";

@@ -40,8 +40,9 @@ export function LevelGauge({ level, onChange }: { level: Level; onChange: (l: Le
           <Circle cx={kx} cy={ky} r={24} fill={colour} opacity={0.22} /><Circle cx={kx} cy={ky} r={15} fill={t.c.ink} stroke={colour} strokeWidth={4} />
         </Svg>
         <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "42%", alignItems: "center" }}>
-          <T size="hero" maxFontSizeMultiplier={1.1} style={{ color: colour, fontFamily: face("700") }}>{`${BOOK_LEVELS[shown].capPct}%`}</T><T size="cap" tone="text2">of the pot in stocks</T>
+          <T size="hero" maxFontSizeMultiplier={1.1} style={{ color: colour, fontFamily: face("700") }}>{`${BOOK_LEVELS[shown].capPct}%`}</T>
         </View>
+        <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "80%", alignItems: "center" }}><T size="cap" tone="text2">of the pot in stocks</T></View>
       </View>
     </GestureDetector>
   );
