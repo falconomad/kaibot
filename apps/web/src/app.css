@@ -345,8 +345,8 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--sea); }
   .tabbar a { position: relative; }
   .tabbar a.active { color: var(--text); }
   .tabbar a.active svg { color: var(--sea-ink); } /* colour v6: the active tab's icon in blue, its label in ink */
-  /* the active tab carries the point, 6 px, above its icon: two cues, not colour alone */
-  .tabbar a.active::before { content: ""; position: absolute; top: 0; left: 50%; width: 6px; height: 6px; margin-left: -3px; border-radius: var(--r-pill); background: var(--live); } /* token-exempt: centres a 6 px dot */
+  /* the active tab carries a short bar at the bar's edge: two cues, not colour alone */
+  .tabbar a.active::before { content: ""; position: absolute; top: calc(var(--sp-2) * -1); left: 50%; width: 28px; height: 3px; margin-left: -14px; border-radius: 0 0 var(--r-tag) var(--r-tag); background: var(--sea); } /* token-exempt: centres a 28 px bar */
   .tab-ico { position: relative; display: inline-flex; }
   .tab-dot { position: absolute; top: calc(var(--sp-hair) * -1); right: calc(var(--sp-1) * -1); width: 9px; height: 9px; border-radius: var(--r-pill); border: 2px solid var(--bg); }
   .tab-dot.breach { background: var(--down); } .tab-dot.offline { background: var(--amber); }
@@ -676,14 +676,14 @@ a.btn.sheet-cta { display: flex; align-items: center; justify-content: center; w
 /* ---------- v4 PR 6: the phone halt bar (Product, 16 Nov 2026) ---------- */
 .haltbar-wrap { display: none; }
 @media (max-width: 760px) {
-  .haltbar-wrap { display: block; position: sticky; top: var(--hdr, var(--topbar)); z-index: var(--z-haltbar); padding: 0 var(--sp-3); background: transparent; }
-  .haltbar { display: flex; align-items: center; width: 100%; min-height: var(--tap); height: var(--tap); padding: var(--sp-1) 0; border: 0; border-radius: 0;
+  .haltbar-wrap { display: block; position: sticky; top: var(--hdr, var(--topbar)); z-index: var(--z-haltbar); padding: var(--sp-2) var(--sp-4) 0; background: transparent; }
+  .haltbar { display: flex; align-items: center; width: 100%; min-height: var(--tap); height: var(--tap); padding: 0; border: 0; border-radius: 0;
     background: transparent; color: var(--text); font-weight: 500; text-align: left; }
   .haltbar:active:not(:disabled) { transform: none; } .haltbar:active:not(:disabled) .haltbar-in { transform: scale(.98); opacity: .85; }
   .haltbar-in { transition: transform var(--press-out) var(--ease), opacity var(--press-out) var(--ease); }
-  .haltbar-in { display: flex; align-items: center; gap: var(--sp-2); width: 100%; height: 36px; padding: 0 var(--sp-3); border-radius: var(--r-input);
-    background: var(--down-tint); border: 1px solid var(--loss-line); font-size: var(--t-sm); }
-  .haltbar-in > i { flex: none; width: 8px; height: 8px; border-radius: var(--r-pill); background: var(--down); }
+  .haltbar-in { display: flex; align-items: center; gap: var(--sp-2); width: 100%; height: var(--tap); padding: 0 var(--sp-3); border-radius: var(--r-input);
+    background: var(--down-tint); font-size: var(--t-sm); font-weight: 600; }
+  .haltbar-in > svg { flex: none; fill: none; stroke: var(--down); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .haltbar-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .dup-phone { display: none; }
   .haltbar-more { flex: none; font-size: var(--t-cap); font-weight: 700; color: var(--text-2); }
@@ -818,11 +818,10 @@ header.top .ts-chip.red::before { border-color: var(--fail); }
   header.top:has(.kb-runsw) nav.topnav a { padding: 0 var(--sp-1); }
   header.top:has(.kb-runsw) .kb-runsw { margin-left: auto; flex: 1 1 0; min-width: 0; max-width: fit-content; }
   header.top:has(.kb-runsw) .engine-chip { order: 9; flex: 1 0 100%; margin-left: 0; justify-content: flex-start; }
-  /* a calm strip is plain text, as in the prototype; a warning and a halt keep a border in their tone */
-  header.top:has(.kb-runsw) .engine-chip:not(.red, .warn)::before { border-color: transparent; background: none; }
-  header.top:has(.kb-runsw) .engine-chip:not(.red, .warn) { padding: 0; }
+  /* one line of plain text: the dot and the words carry the tone */
+  header.top:has(.kb-runsw) .engine-chip::before { border-color: transparent; background: none; }
+  header.top:has(.kb-runsw) .engine-chip { padding: 0; }
   header.top .strip-asof { margin-left: auto; padding-left: var(--sp-2); }
-  header.top:has(.kb-runsw) .engine-chip.warn::before { border-color: var(--warn-line); }
 }
 /* M-10: iOS Safari zooms the page when a control under 16 px takes focus, and does not zoom back. */
 @media (pointer: coarse) { select, select.chip { font-size: var(--t-md); } }

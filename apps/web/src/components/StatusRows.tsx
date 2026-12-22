@@ -4,7 +4,7 @@
 import { Suspense, lazy, memo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { Overview, Run } from "../lib/api";
-import { type HomeFactsInput, type Say, type StatusFact, type StatusIcon, type StatusTone as Tone, homeFacts, newRunFact, noDecisionFacts } from "../lib/statusrows";
+import { type HomeFactsInput, type Say, type StatusFact, type StatusIcon, type StatusTone as Tone, homeFacts, newRunFact } from "../lib/statusrows";
 import { ExperimentSheetBody } from "./Experiment";
 import { Sheet } from "./Sheet";
 
@@ -64,8 +64,8 @@ export const HomeStatus = memo(function HomeStatus(p: HomeFactsInput) {
 }, (a, b) => a.run === b.run && a.overview === b.overview && a.risk === b.risk && a.engineLive === b.engineLive && a.book === b.book
   && a.events === b.events && a.engine?.asleep === b.engine?.asleep && a.engine?.note === b.engine?.note && a.engine?.late === b.engine?.late);
 
-/** A skipped decision, late prices or a corporate action, on Home and Safety (lib/statusrows.ts noDecisionFacts). */
-export const noDecisionRows = (...a: Parameters<typeof noDecisionFacts>): ReactNode[] => noDecisionFacts(...a).map((f) => <FactRow key={f.key} f={f} />);
+/** A fact's explanation, for a page that draws the row itself (Safety). */
+export const FactBody = ({ f }: { f: StatusFact }) => <>{f.body.map((b, i) => <Said key={i} b={b} />)}</>;
 
 /** Stakeholder, 16 Nov 2026: an ended run is on screen while a newer run is scheduled (or already running). One row
  *  says so; its sheet can switch to the new run. */

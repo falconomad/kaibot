@@ -42,7 +42,7 @@ describe("the phone halt bar", () => {
     expect(shell(ov({ halts_today: [{ kind: "multi_day_retired", reason: "rule=trend_momentum; x", ts: now }] }), "/positions")).not.toContain("haltbar-wrap");
     expect(shell(ov(), "/")).not.toContain("haltbar-wrap");
     expect(css).toMatch(/\.haltbar \{[^}]*min-height: var\(--tap\)/);
-    expect(css).toMatch(/\.haltbar-in \{[^}]*height: 36px/);
+    expect(css).toMatch(/\.haltbar-in \{[^}]*height: var\(--tap\)/);
     expect(css).toMatch(/\.haltbar-text \{[^}]*text-overflow: ellipsis; white-space: nowrap;/);
   });
   it("a run that a limit ended is red; a run you stopped or replaced is not", () => {

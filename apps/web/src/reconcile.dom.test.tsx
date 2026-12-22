@@ -28,13 +28,9 @@ const DIFF = { ok: false, checked: true, ts: "2026-11-20T15:31:00+00:00", diffs:
 const start = async (h: HealthResp) => {
   await mount(<Health />, { ctx: ctxFor(run, { overview: { ...emptyOverview(run), heartbeat: h.heartbeat } }), seeds: [{ key: ["health"], data: h }] });
 };
-/** A Safety check's tile (components/CheckTile): its button, and its sheet (turned over first when it passed). */
-const tile = (name: RegExp) => all<HTMLButtonElement>(".ck > button.ck-flip").find((b) => name.test(b.textContent ?? ""));
-const openTile = async (b: HTMLButtonElement) => {
-  const more = () => b.parentElement!.querySelector<HTMLButtonElement>(".ck-more");
-  if (!more()) { await activate(b); expect(b.getAttribute("aria-expanded")).toBe("true"); }
-  await activate(more()!);
-};
+/** A Safety check's row (components/Cards ListRow); a tap opens its sheet. */
+const tile = (name: RegExp) => all<HTMLButtonElement>("button.lc-row").find((b) => name.test(b.textContent ?? ""));
+const openTile = (b: HTMLButtonElement) => activate(b);
 const row = () => tile(/Records and broker/)!;
 const sheet = () => q('[role="dialog"]')!;
 const text = (el: Element | null) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
@@ -49,11 +45,11 @@ beforeEach(() => { reducedMotionOn(); sent.command.mockReset(); });
 afterEach(async () => { await unmount(); });
 
 describe("Engine page: books and broker", () => {
-  it("an engine that reports nothing shows no row; a clean check says 'Match'", async () => {
+  it("an engine that reports nothing says so, amber; a clean check says that they match", async () => {
     await start(health(undefined));
-    expect(row()).toBeUndefined();
+    expect(text(row())).toBe("Records and broker No check is reported yet Not checked yet");
     await start(health({ ok: true, checked: true, ts: "2026-11-20T15:31:00+00:00" }));
-    expect(text(row())).toBe("Records and broker kaibo's records match the broker OK");
+    expect(text(row())).toBe("Records and broker Shares and cash agree They match Fri 20 Nov");
     await openTile(row());
     expect(text(sheet())).toContain("kaibo's books and the broker's account agree");
     expect(button()).toBeUndefined();
@@ -61,7 +57,7 @@ describe("Engine page: books and broker", () => {
 
   it("the difference appears: the stock, both share counts and the cash gap, before anything can be sent", async () => {
     await start(health(DIFF));
-    expect(text(row())).toBe("Records and broker 2 differences · new buys stopped Problem");
+    expect(text(row())).toBe("Records and broker 2 differences · new buys stopped They differ Fri 20 Nov");
     await openTile(row());
     const t = text(sheet());
     expect(t).toContain("kaibo's books and the broker don't agree, so new buys are stopped.");
@@ -98,7 +94,7 @@ describe("Engine page: books and broker", () => {
     // buys resume: the engine's next heartbeat says the books match
     await doing(() => { client.setQueryData(["health"], health({ ok: true, checked: true, ts: "2026-11-20T15:32:00+00:00" })); });
     await settle();
-    expect(text(row())).toBe("Records and broker kaibo's records match the broker OK");
+    expect(text(row())).toBe("Records and broker Shares and cash agree They match Fri 20 Nov");
     expect(text(sheet())).toContain("kaibo's books and the broker's account agree");
   });
 

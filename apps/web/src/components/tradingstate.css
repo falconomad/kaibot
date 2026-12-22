@@ -35,4 +35,7 @@
   header.top .ts-chip .trading-dot { margin-right: var(--sp-1); }
   header.top .ts-chip .trading-tl { display: inline; }
 }
+.trading-line .trading-mk { color: var(--slate); }
+/* on Safety and under the red notice the strip does not say the state a second time (cleanup.md 4): the market alone */
+@media (max-width: 1099px) { header.top .ts-chip.quiet :is(.trading-dot, .trading-short, .strip-next) { display: none; } header.top .ts-chip.quiet .trading-mk { display: inline; } }
 .trading-line .strip-next { color: var(--slate); white-space: pre; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
