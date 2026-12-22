@@ -1,6 +1,6 @@
 /* Profiles v1 (decision 31, M38): the picker, the kaibo default sheet, the start footer. Loaded with the start page's
    chunk, not the first load. v4 role tokens only; only transform and opacity move; reduced motion stops them. */
-.pf-main { max-width: 880px; margin: 0 auto; width: 100%; display: flex; flex-direction: column; gap: var(--sp-4); }
+.pf-main { max-width: 1200px; margin: 0 auto; width: 100%; display: flex; flex-direction: column; gap: var(--sp-4); }
 .pf-h1 { margin: 0; font-size: var(--t-xl); font-weight: 600; }
 .pf-lead { margin: 0; color: var(--text-2); }
 .pf-cap { margin: 0; color: var(--text-3); font-size: var(--t-cap); }
@@ -23,7 +23,7 @@
 .pf-card { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); text-align: left; height: auto;
   padding: var(--sp-4) var(--sp-4) var(--sp-5); border: 2px solid var(--pf-line); border-radius: var(--r-card);
   background: linear-gradient(135deg, var(--pf-fill), var(--pf-tint)), var(--pf-fill);
-  color: var(--ink); font-size: var(--t-sm); white-space: normal; cursor: pointer; transition: transform var(--d-fast) var(--ease); }
+  color: var(--ink); font-size: var(--t-sm); font-weight: 400; white-space: normal; cursor: pointer; transition: transform var(--d-fast) var(--ease); }
 .pf-card:active { transform: scale(.97); }
 /* picked (COLOURS.md rule 2): 2 px --sea border, a 4 px --sea halo at 35%, the stronger fill and a tick */
 .pf-card.on { border-color: var(--sea); box-shadow: 0 0 0 4px color-mix(in srgb, var(--sea) 35%, transparent);

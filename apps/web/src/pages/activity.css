@@ -16,3 +16,5 @@
 .chips-scroll::-webkit-scrollbar { display: none; }
 .chips-scroll > * { flex: none; scroll-snap-align: start; }
 @media (min-width: 761px) { .chips-scroll { margin: 0; padding: 0; flex-wrap: wrap; } }
+/* colour v6: the day's heading stays grey; the filled rows (decisions, alerts) read --slate */
+.act-rows .row.tn .muted { color: var(--slate); }

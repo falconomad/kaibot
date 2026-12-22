@@ -3,13 +3,16 @@
 // list below follows); the others fall back to their tint with the tone's text. The words stay: every segment and chip
 // names its stock or sector and its share. Loaded with Portfolio (hues.css is not in the first load).
 import { sectorName } from "../lib/sectors";
+import { HueIcon, type IconName } from "./HueIcon";
 import "./hues.css";
 import "./potbar.css";
 
 export interface PotBarStock { symbol: string; value: number; sector: string | null }
 
+const ICONS: Record<string, IconName> = { XLK: "chip", XLC: "antenna", XLY: "bag", XLP: "cart", XLV: "heart", XLF: "bank", XLI: "factory", XLE: "flame", XLU: "plug", XLRE: "building", XLB: "cube" };
 const pct = (v: number, pot: number) => (pot > 0 ? (v / pot) * 100 : 0);
-const known = (s: string | null) => (s && /^XL[A-Z]{1,2}$/.test(s) ? s : "other");
+/** A sector this app has a hue and an icon for; anything else (no code, an unknown one) is "Other", in grey. */
+const known = (s: string | null) => (s && Object.prototype.hasOwnProperty.call(ICONS, s) ? s : "other");
 
 export function PotBar({ stocks, cash, pot, only, onOnly }: { stocks: PotBarStock[]; cash: number | null; pot: number;
   only: string | null; onOnly: (sector: string | null) => void }) {
@@ -32,9 +35,9 @@ export function PotBar({ stocks, cash, pot, only, onOnly }: { stocks: PotBarStoc
       </div>
       <div className="potbar-legend" role="group" aria-label="Show one sector">
         {legend.map(([k, v]) => <button key={k} type="button" className={`potbar-chip hue-${k}`} aria-pressed={only === k} onClick={() => pick(k)}>
-          {k === "other" ? "Other" : sectorName(k)} <span className="num">{pct(v, pot).toFixed(0)}%</span></button>)}
+          <HueIcon name={ICONS[k] ?? "layers"} />{k === "other" ? "Other" : sectorName(k)} <span className="num">{pct(v, pot).toFixed(0)}%</span></button>)}
         {cash !== null && cash > 0 && <button type="button" className="potbar-chip potbar-cash" aria-pressed={only === "cash"} onClick={() => pick("cash")}>
-          Cash <span className="num">{pct(cash, pot).toFixed(0)}%</span></button>}
+          <HueIcon name="bank" />Cash <span className="num">{pct(cash, pot).toFixed(0)}%</span></button>}
       </div>
     </div>
   );

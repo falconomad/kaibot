@@ -1,0 +1,46 @@
+/* Colour v6 (COLOURS.md 3 and 3b, #1947) for Portfolio, the trade page, Activity and Results: one tone per card, its fill
+   running into its tint. Loaded with those pages, never in the first load. On a fill the text is --ink or --slate. The
+   words, the signs and the arrows carry the meaning; the page glow is untouched. */
+.t-blue { --c: var(--sea-ink); --t: var(--sea-tint); --l: var(--sea-line); --f: var(--fill-blue); }
+.t-cyan { --c: var(--p-guided); --t: var(--p-guided-tint); --l: var(--p-guided-line); --f: var(--fill-cyan); }
+.t-violet { --c: var(--ai); --t: var(--ai-tint); --l: var(--ai-line); --f: var(--fill-violet); }
+.t-green { --c: var(--gain); --t: var(--gain-tint); --l: var(--gain-line); --f: var(--fill-green); }
+.t-red { --c: var(--loss); --t: var(--loss-tint); --l: var(--loss-line); --f: var(--fill-red); }
+.t-amber { --c: var(--warn-text); --t: var(--warn-tint); --l: var(--warn-line); --f: var(--fill-amber); }
+.t-spy { --c: var(--s-spy-ink); --t: var(--fill-spy); --l: var(--fill-spy-2); --f: var(--fill-spy); }
+.t-grey { --c: var(--slate); --t: var(--surface-2); --l: var(--rule-strong); --f: var(--surface-2); }
+.tfill, .acc.tfill { background: linear-gradient(135deg, var(--f), var(--t)), var(--f); border-color: var(--l); }
+.tfill .muted, .tfill .kv > span:not(.v) { color: var(--slate); }
+/* a tinted icon chip, on a fill at half paper */
+.tchip { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: var(--r-tag); color: var(--c);
+  background: color-mix(in srgb, var(--paper) 50%, transparent); box-shadow: inset 0 0 0 1px var(--l); }
+.tchip svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.acc.tfill .acc-title { display: inline-flex; align-items: center; gap: var(--sp-3); }
+.acc.tfill > summary { align-items: center; }
+
+/* facts in a filled card: one row each, a line of the tone between */
+.facts { display: flex; flex-direction: column; padding: 0; gap: 0; border: 1px solid var(--l); border-radius: var(--r-card); }
+.fact { display: flex; align-items: center; gap: var(--sp-3); min-height: var(--tap); padding: var(--sp-3) var(--sp-4); border-top: 1px solid var(--l); font-size: var(--t-sm); }
+.fact:first-child { border-top: 0; }
+.fact > .fact-k { color: var(--slate); flex: none; }
+.fact > .fact-v { margin-left: auto; min-width: 0; text-align: right; font-weight: 600; overflow-wrap: anywhere; }
+/* a big result as a pill */
+.bigpill { display: inline-flex; align-items: center; gap: var(--sp-1); align-self: flex-start; padding: var(--sp-1) var(--sp-3); border-radius: var(--r-pill); font-size: var(--t-lg); font-weight: 600; }
+.bigpill.gain, .sheet-figure > .gain { background: var(--gain-tint); box-shadow: inset 0 0 0 1px var(--gain-line); }
+.bigpill.loss, .sheet-figure > .loss { background: var(--loss-tint); box-shadow: inset 0 0 0 1px var(--loss-line); }
+.sheet-figure > :is(.gain, .loss) { display: inline-flex; align-items: center; padding: var(--sp-hair) var(--sp-3); border-radius: var(--r-pill); letter-spacing: 0; vertical-align: middle; }
+
+/* bought (blue, arrow in) or sold (violet, arrow out) on the corner of a stock's tile */
+.sidetile { position: relative; display: inline-flex; flex: none; }
+.sidemark { position: absolute; right: calc(var(--sp-1) * -1); bottom: calc(var(--sp-1) * -1); width: 19px; height: 19px; border-radius: var(--r-pill); display: grid; place-items: center;
+  background: var(--t); color: var(--c); box-shadow: 0 0 0 2px var(--surface); }
+.sidemark svg { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.badge.sys[class*="t-"] { background: var(--t); color: var(--c); }
+.tinted .row.tn, .res-week.tn { background: linear-gradient(90deg, var(--f), var(--t)), var(--f); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .facts > .fact, .res-figs > .res-tile { animation: kb-in var(--d-base) var(--ease) backwards; }
+  .facts > .fact:nth-child(2), .res-figs > .res-tile:nth-child(2) { animation-delay: calc(var(--d-fast) / 3); }
+  .facts > .fact:nth-child(3), .res-figs > .res-tile:nth-child(3) { animation-delay: calc(var(--d-fast) * 2 / 3); }
+  .facts > .fact:nth-child(n+4), .res-figs > .res-tile:nth-child(4) { animation-delay: var(--d-fast); }
+}

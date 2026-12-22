@@ -25,7 +25,8 @@ import { Empty, ErrorState } from "../components/States";
 import { NAME } from "../brand/brand";
 import { type CaEvent, caEvents } from "../lib/corpactions";
 import { type Unfilled, unfilledDetail, unfilledFrom, unfilledLine, unfilledNext, unfilledText } from "../lib/engineevents";
-import { StockBadge, SystemTile } from "../components/StockBadge";
+import { SystemTile, tint } from "../components/StockBadge";
+import { SideTile, type Tone } from "../components/Tone";
 import { useBook } from "../components/useBook";
 import { STATE_TEXT, parsePlan, reasonText } from "../lib/multiday";
 import { carriedToday, lastPlan, sessionDate } from "../lib/plantoday";
@@ -251,7 +252,7 @@ export function Tape() {
           : all.length ? "Nothing of this kind in the loaded part. Choose All, or load older entries."
           : `Nothing yet. ${NAME}'s buys and sells are listed here as the broker fills them.`}</Empty>
       ) : (
-        <ul className="rows act-rows" aria-label={expShown ? `Activity · ${ruleName(expShown.strategy)}: ${experimentTag(expShown)}` : "Activity"}>
+        <ul className="rows act-rows tinted" aria-label={expShown ? `Activity · ${ruleName(expShown.strategy)}: ${experimentTag(expShown)}` : "Activity"}>
           {rows.map((r, i) => {
             const d = dateEt(r.ts), head = d !== lastDay;
             lastDay = d;
@@ -260,18 +261,19 @@ export function Tape() {
             const v: View = r.kind === "halt"
               ? { icon: "halt", head: haltText(r.h), line: `${haltTone(r.h.kind) === "breach" ? "Limit or safety halt" : "Note"} · ${clock(r.ts)}`, value: "", valueTone: "" }
               : r.kind === "ca" ? caView(r.c) : r.kind === "unf" ? unfView(r.u) : r.kind === "order" ? orderView(r.o) : r.kind === "plan" ? planView(r.p) : rowView(r.it);
+            const sym = r.kind === "item" ? r.it.symbol : r.kind === "order" ? r.o.symbol : r.kind === "ca" ? r.c.symbol : r.kind === "unf" ? r.u.symbol : null;
+            const side = r.kind === "order" ? r.o.side : null; // the corner mark: bought or sold
+            // colour v6: a decision is blue, a halt or an alert amber (a breach keeps the red row it had)
+            const t: Tone | null = sym ? null : r.kind === "plan" ? "blue" : r.kind === "halt" || (r.kind === "ca" && r.c.tone !== "note") ? "amber" : "grey";
             const own = timedKind(r) ? clock(r.ts) : null;
             const timed = own !== null && own !== dayTime;
             return (
               <li key={`${r.kind}-${r.ts}-${i}`}>
                 {head && <h2 className="day-head">{d}{dayTime && <span className="day-sum day-time"> · {atWords(r.ts, dayTime)}</span>}{sum && <span className="day-sum"> · {sum}</span>}</h2>}
-                <button type="button" className={`row ${(r.kind === "halt" && haltTone(r.h.kind) === "breach") || (r.kind === "ca" && r.c.tone === "alert") ? "alert" : ""}`} aria-haspopup="dialog" onClick={() => setOpen(r)}>
+                <button type="button" className={`row ${(r.kind === "halt" && haltTone(r.h.kind) === "breach") || (r.kind === "ca" && r.c.tone === "alert") ? "alert" : ""}${t && t !== "grey" ? ` tn t-${t}` : ""}`} style={sym ? tint(sym) : undefined} aria-haspopup="dialog" onClick={() => setOpen(r)}>
                   {/* the company's tile when the row is about a stock; a neutral icon tile otherwise, so the column lines up */}
-                  {(() => {
-                    const sym = r.kind === "item" ? r.it.symbol : r.kind === "order" ? r.o.symbol : r.kind === "ca" ? r.c.symbol : r.kind === "unf" ? r.u.symbol : null;
-                    return sym ? <StockBadge symbol={sym} size={36} />
-                      : <SystemTile size={36} tone={v.icon}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d={ICON[v.icon]} /></svg></SystemTile>;
-                  })()}
+                  {sym ? <SideTile symbol={sym} side={side} size={40} />
+                      : <SystemTile size={40} tone={`${v.icon} t-${t}`}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d={ICON[v.icon]} /></svg></SystemTile>}
                   {/* #1325: no "Experiment" tag on every row: one rule runs, and the row above the list says it once */}
                   <span className="row-mid"><b>{v.head}</b><span className="muted">{v.line}{timed ? ` · ${own}` : ""}</span></span>
                   {/* the tone (and its arrow) on the figure itself: on the column it was a flex item of its own, above the figure */}

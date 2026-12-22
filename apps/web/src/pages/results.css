@@ -71,3 +71,19 @@ table.res-weektable { display: none; }
 .res-dl-btns { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); }
 .res-dl-btns button { min-height: 44px; }
 .res-dl-figs dt.sub { padding-left: var(--sp-3); }
+
+/* colour v6 (#1947): each figure on its tone's fill; weeks by result; SPY always in its own colour */
+.res-tile { background: linear-gradient(135deg, var(--f), var(--t)), var(--f); }
+.res-tile .res-tile-l, .res-tile .muted { color: var(--slate); }
+.res-tile.t-spy .res-tile-l, .res-spy { color: var(--s-spy-ink); }
+.res-tile.t-spy .res-tile-l { font-weight: 600; }
+.res-b { color: var(--sea-ink); font-weight: 600; } .res-s { color: var(--ai); font-weight: 600; }
+.res-tile-bar { position: relative; height: 6px; margin-top: var(--sp-1); border-radius: var(--r-pill); background: color-mix(in srgb, var(--paper) 50%, transparent); overflow: hidden; }
+.res-tile-bar i { position: absolute; inset: 0; background: var(--sea); transform-origin: left; }
+.res-week .res-noorders { color: var(--slate); }
+@media (min-width: 761px) { /* four cards, as the desktop prototype */
+  .res-figs { gap: var(--sp-4); border: 0; background: transparent; overflow: visible; border-radius: 0; }
+  .res-tile:nth-child(n) { border: 1px solid var(--l); border-radius: var(--r-card); }
+  .res-tile-v { font-size: var(--t-xl); }
+}
+.res-tile .flat { color: var(--ink); }

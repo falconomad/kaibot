@@ -534,13 +534,19 @@ button.more-row { width: 100%; border: 0; border-top: 1px solid var(--line); bor
 .home-change { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); font-size: var(--t-md); font-weight: 600; }
 /* colour v6 (#1947, COLOURS.md 5): the pot's changes as pills, tint fill and tone text; the arrow and the sign stay */
 .home-change > :is(.gain, .loss, .flat) { display: inline-flex; align-items: center; gap: var(--sp-1); padding: var(--sp-hair) var(--sp-3); border-radius: var(--r-pill); }
-.home-change > .gain { background: var(--gain-tint); box-shadow: inset 0 0 0 1px var(--gain-line); }
-.home-change > .loss { background: var(--loss-tint); box-shadow: inset 0 0 0 1px var(--loss-line); }
+:is(.home-change, .hold-end, .tinted .row-end) > .gain { background: var(--gain-tint); box-shadow: inset 0 0 0 1px var(--gain-line); }
+:is(.home-change, .hold-end, .tinted .row-end) > .loss { background: var(--loss-tint); box-shadow: inset 0 0 0 1px var(--loss-line); }
+:is(.hold-end, .tinted .row-end) > :is(.gain, .loss) { padding: var(--sp-hair) var(--sp-2); border-radius: var(--r-pill); }
+/* a stock's row: its tile's tint fades into the card from the left (62%) */
+.hold-row, .tinted .row:not(.alert, .tn) { background: linear-gradient(90deg, var(--tint, transparent), transparent 62%); }
+:root[data-theme="light"] :is(.hold-row, .tinted .row:not(.alert, .tn)) { background: linear-gradient(90deg, var(--tint-l, transparent), transparent 62%); }
 .home-change > .flat { background: var(--surface-2); }
 /* S7-16 (#1653): the per cent beside each change, lighter than the dollars */
 .home-change .home-pct { font-weight: 500; }
 .range .range-result { align-self: center; margin-left: var(--sp-2); font-size: var(--t-sm); font-weight: 600; white-space: nowrap; }
 .home-meters { gap: var(--sp-3); }
+.home-meters .meter { padding: var(--sp-4) var(--sp-5); border-color: var(--ai-line); border-radius: var(--r-card); background: linear-gradient(135deg, var(--fill-violet), var(--ai-tint)), var(--fill-violet); }
+@media (min-width: 1100px) { .home-band { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 380px); align-items: start; } }
 .home-chart { display: flex; flex-direction: column; gap: var(--sp-3); }
 .home-section-link { display: flex; align-items: center; justify-content: space-between; min-height: var(--tap); color: var(--text); }
 .home-section-link h2 { margin: 0; font-size: var(--t-lg); font-weight: 600; }
@@ -548,8 +554,8 @@ button.more-row { width: 100%; border: 0; border-top: 1px solid var(--line); bor
 .hold-rows { list-style: none; margin: var(--sp-2) 0 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
 .hold-rows li + li { border-top: 1px solid var(--line); }
 .hold-row { display: flex; align-items: center; gap: var(--sp-4); width: 100%; min-height: var(--row); height: auto; padding: var(--sp-3) var(--sp-4); border: 0; border-radius: 0;
-  background: transparent; color: var(--text); font-weight: 400; text-align: left; }
-@media (hover: hover) { .hold-row:hover:not(:disabled) { background: var(--surface-2); filter: none; } }
+  color: var(--text); font-weight: 400; text-align: left; }
+@media (hover: hover) { .hold-row:hover:not(:disabled) { background-color: var(--surface-2); filter: none; } }
 .hold-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
 .hold-mid b { font-size: var(--t-md); } .hold-mid .muted { font-size: var(--t-cap); }
 .hold-end { display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-hair); font-size: var(--t-md); }
@@ -557,13 +563,17 @@ button.more-row { width: 100%; border: 0; border-top: 1px solid var(--line); bor
 /* live marks (19 Nov 2026): how fresh the figures are, in one small muted line, and a holding's change today */
 /* #604 freshness (components/Fresh.tsx): words only when a figure is not live; amber once stale. Nothing counts. */
 .fresh { margin: 0; font-size: var(--t-cap); color: var(--text-2); } .fresh.stale { color: var(--warn-text); }
-.home-next { margin: var(--sp-2) 0 0; font-size: var(--t-sm); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-row); background: var(--sea-tint); border: 1px solid var(--sea-line); color: var(--ink); }
+.home-next { display: flex; align-items: center; gap: var(--sp-3); margin: var(--sp-2) 0 0; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-row); font-size: var(--t-sm); text-decoration: none;
+  background: linear-gradient(135deg, var(--fill-blue), var(--sea-tint)), var(--fill-blue); border: 1px solid var(--sea-line); color: var(--ink); }
+.home-next > span { flex: 1; } .home-next > svg { flex: none; color: var(--sea-ink); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.home-next:active { transform: scale(.97); }
 .home-asof { margin: var(--sp-2) 0 0; font-size: var(--t-sm); }
 .day { color: var(--text-2); white-space: nowrap; }
 .hold-end .day, .hold-end .day span, .row-end .day, .row-end .day span { font-size: var(--t-cap); font-weight: 500; }
 .pbar { position: relative; display: block; height: 4px; max-width: 180px; border-radius: var(--r-pill); background: linear-gradient(90deg, var(--loss-tint), var(--surface-2) 50%, var(--gain-tint)); }
 .pbar i { position: absolute; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: var(--r-pill); background: var(--text); } /* token-exempt: centres a 10 px dot */
-.home-details { border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); }
+.home-details { border: 1px solid var(--ai-line); border-radius: var(--r-card); background: linear-gradient(120deg, var(--fill-violet), var(--ai-tint)), var(--fill-violet); }
+.home-details .muted { color: var(--slate); }
 .home-details > summary { list-style: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); min-height: var(--row); padding: var(--sp-3) var(--sp-5); font-weight: 600; }
 .home-details > summary::-webkit-details-marker { display: none; }
 .home-details > summary::after { content: "›"; margin-left: auto; color: var(--text-2); transition: transform var(--d-base) var(--ease); }
@@ -657,7 +667,7 @@ a.btn.sheet-cta { display: flex; align-items: center; justify-content: center; w
 /* ---------- v4 PR 6: the phone halt bar (Product, 16 Nov 2026) ---------- */
 .haltbar-wrap { display: none; }
 @media (max-width: 760px) {
-  .haltbar-wrap { display: block; position: sticky; top: calc(var(--topbar) + var(--strip)); z-index: var(--z-haltbar); padding: 0 var(--sp-3); background: transparent; }
+  .haltbar-wrap { display: block; position: sticky; top: var(--hdr, var(--topbar)); z-index: var(--z-haltbar); padding: 0 var(--sp-3); background: transparent; }
   .haltbar { display: flex; align-items: center; width: 100%; min-height: var(--tap); height: var(--tap); padding: var(--sp-1) 0; border: 0; border-radius: 0;
     background: transparent; color: var(--text); font-weight: 500; text-align: left; }
   .haltbar:active:not(:disabled) { transform: none; } .haltbar:active:not(:disabled) .haltbar-in { transform: scale(.98); opacity: .85; }
@@ -737,6 +747,7 @@ a.btn.sheet-cta { display: flex; align-items: center; justify-content: center; w
 .chart-legend { gap: var(--sp-1) var(--sp-5); margin-bottom: var(--sp-2); font-size: var(--t-sm); color: var(--text-2); }
 .chart-legend b { color: var(--text); font-weight: 600; }
 .legend .sw.pot { border-top: 2.5px solid var(--s-pot); }
+.legend :has(> .sw.spy) { color: var(--s-spy-ink); }
 .legend .sw.spy { border-top: 3px dotted var(--s-spy); }
 .chart-caption { margin: 0 0 var(--sp-2); font-size: var(--t-cap); color: var(--text-2); }
 .chart-scale { display: none; position: absolute; top: 0; right: 0; bottom: 0; width: 11%; pointer-events: none; }
@@ -797,14 +808,15 @@ header.top .ts-chip.red::before { border-color: var(--fail); }
 @media (max-height: 500px) and (pointer: coarse) { header.top { position: static; } }
 /* #1915 (approved prototype, Product 22 Dec): below 1,100 px the top bar is the logo, PAPER and the run switcher (a long
    name ends in an ellipsis); the trading status chip is a full-width strip directly under it, always whole, its tone
-   amber or red when something is wrong, still a link to Safety. The sticky halt bar sits under both. */
-:root { --strip: 0px; }
+   amber or red when something is wrong, still a link to Safety. The sticky halt bar sits right under it: --hdr is the header's own height, measured (Shell.tsx useHeaderHeight). */
 @media (max-width: 1099px) {
   header.top:has(.kb-runsw) { flex-wrap: wrap; row-gap: 0; }
   header.top:has(.kb-runsw) .brand-lockup { flex: none; }
   header.top:has(.kb-runsw) .kb-runsw { margin-left: auto; flex: 1 1 0; min-width: 0; max-width: fit-content; }
   header.top:has(.kb-runsw) .engine-chip { order: 9; flex: 1 0 100%; margin-left: 0; justify-content: flex-start; }
-  :root:has(header.top .kb-runsw) { --strip: var(--tap); }
+  /* a calm strip is plain text, as in the prototype; a warning and a halt keep a border in their tone */
+  header.top:has(.kb-runsw) .engine-chip:not(.red, .warn)::before { border-color: transparent; }
+  header.top:has(.kb-runsw) .engine-chip.warn::before { border-color: var(--warn-line); }
 }
 /* M-10: iOS Safari zooms the page when a control under 16 px takes focus, and does not zoom back. */
 @media (pointer: coarse) { select, select.chip { font-size: var(--t-md); } }

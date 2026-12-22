@@ -54,8 +54,9 @@ function scheduleSample(domain: string, img: HTMLImageElement, done: () => void)
   if (idle) idle(run, { timeout: 1000 }); else setTimeout(run, 0);
 }
 
-/** The tile's two colours, as the CSS variables app.css's `.badge.ini` reads: dark, and light for the light theme. */
-function tint(s: string) {
+/** The tile's two colours, as the CSS variables app.css's `.badge.ini` reads: dark, and light for the light theme. A row
+ *  about the stock takes them too (colour v6): its tile's tint fades into the card (app.css .hold-row, .tinted .row). */
+export function tint(s: string) {
   let h = 0;
   for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return { "--tint": TINTS[h % TINTS.length], "--tint-l": LIGHT_TINTS[h % TINTS.length] } as CSSProperties;

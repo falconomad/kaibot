@@ -10,13 +10,14 @@ import { type ReactNode, type SyntheticEvent, createContext, useContext, useStat
  *  in the markup; the app never sets it. */
 export const FoldsEager = createContext(false);
 
-export function Accordion({ title, hint, children, open = false, id }: { title: ReactNode; hint?: ReactNode; children: ReactNode; open?: boolean; id?: string }) {
+export function Accordion({ title, hint, children, open = false, id, className }: { title: ReactNode; hint?: ReactNode; children: ReactNode; open?: boolean; id?: string;
+  /** colour v6: a tone (components/tones.css) */ className?: string }) {
   const eager = useContext(FoldsEager);
   const [seen, setSeen] = useState(open);
   if (open && !seen) setSeen(true);
   const onToggle = (e: SyntheticEvent<HTMLDetailsElement>) => { if (e.currentTarget.open && !seen) setSeen(true); };
   return (
-    <details className="acc" open={open || undefined} id={id} onToggle={onToggle}>
+    <details className={className ? `acc ${className}` : "acc"} open={open || undefined} id={id} onToggle={onToggle}>
       <summary><span className="acc-title">{title}</span>{hint && <span className="acc-hint">{hint}</span>}</summary>
       <div className="acc-body">{seen || eager ? children : null}</div>
     </details>

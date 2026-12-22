@@ -18,6 +18,10 @@ import { experimentsOf } from "../components/Experiment";
 import { usePageName, useRunCtx } from "../components/Shell";
 import { useDrawOnView } from "../lib/motion";
 import { type Experiment, findExperiment } from "../lib/experiment";
+import { Fact, resultTone, TChip, TONE_ICON } from "../components/Tone";
+import { runFacts, useRunProfile } from "../profiles/runs";
+import { KIND_COLOUR } from "../profiles/colour";
+import "../profiles/badge.css";
 
 // Price ladder: entry, stop, target and exit on one vertical price scale.
 export function Ladder({ t }: { t: Trade }) {
@@ -56,6 +60,7 @@ function LadderIn({ t }: { t: Trade }) {
   return <div className="ladder-in" ref={viewRef} data-draw={drawState}><Ladder t={t} /></div>;
 }
 
+const TAB_ICON = { why: TONE_ICON.eye, gate: TONE_ICON.shield, room: TONE_ICON.news, fills: TONE_ICON.doc } as const;
 const TABS = [["why", "Why: what the rule saw"], ["gate", "Checks before the order"], ["room", "News check"], ["fills", "Fills and costs"]] as const;
 
 function NotRecorded({ what, replay }: { what: string; replay: boolean }) {
@@ -127,6 +132,7 @@ export function TradeDetailPage() {
   const tileVt = useSharedName(sym, "tile"), symVt = useSharedName(sym, "sym");
   useEffect(() => (sym ? () => releaseTile(sym) : undefined), [sym]);
   usePageName(useLocation().pathname, sym ? `${sym} · Portfolio` : null); // the tab's title, and what a screen reader says
+  const rp = useRunProfile(q.data?.run.kind === "paper" ? q.data.run.id : null);
   if (q.isPending) return <PageSkeleton page="position" />; // D7-10 (#1669)
   if (q.isError) return <ErrorState what="This trade" error={q.error} retry={() => q.refetch()} />;
   if (!q.data) return <section className="card"><p style={{ marginTop: 0 }}>Trade not found. It may belong to a run you can't see.</p><Link to="/positions">Portfolio</Link></section>;
@@ -134,31 +140,32 @@ export function TradeDetailPage() {
   const exp = findExperiment(t.strategy, experimentsOf(beats));
   return (
     <>
-      <Link to="/positions" className="back">← Positions</Link>
-      <section className="card">
+      <Link to="/positions" className="back">‹ Portfolio</Link>
+      {/* colour v6 (#1947): the result gives the card its tone; its sign and arrow say it too */}
+      <section className={`card tfill t-${resultTone(t.pnl_usd)}`}>
         <div style={{ display: "flex", gap: "var(--sp-4)", flexWrap: "wrap", alignItems: "baseline" }}>
           <span style={{ display: "flex", alignItems: "center", gap: "var(--sp-4)" }}><StockBadge symbol={t.symbol} size={52} vt={tileVt} /><span style={{ display: "flex", flexDirection: "column" }}><h1 style={{ margin: 0, fontSize: "var(--t-xl)", fontWeight: 700, letterSpacing: "-0.02em" }}>{companyName(t.symbol)}</h1><span className="muted" style={{ fontSize: "var(--t-sm)" }}><span style={symVt}>{t.symbol}</span> · <span>{ruleName(t.strategy)}</span> · {t.exit_ts ? "closed" : "open"}</span></span></span>
-          <span className={`num ${tone(t.pnl_usd)}`} style={{ fontSize: "var(--t-lg)" }}>{signedMoney(t.pnl_usd)} · {R(t.pnl_usd, t.risk_usd)}</span>
+          <span className={`num bigpill ${tone(t.pnl_usd)}`}>{signedMoney(t.pnl_usd)} · {R(t.pnl_usd, t.risk_usd)}</span>
         </div>
         <p className="muted num" style={{ margin: "var(--sp-1) 0 0" }}>
           {dateEt(t.entry_ts)} · in {timeBoth(t.entry_ts)}{t.exit_ts ? ` · out ${clock(t.exit_ts)}` : ""} · {shares(t.qty)} · {d.run.label ?? `run ${d.run.id}`}
         </p>
       </section>
-      <section className="card" aria-label="This trade">
-        {/* the labels are short and keep one line; the values take the rest and wrap (with "1fr auto" the rule's long
-            value took its whole width and "Why it closed" broke into three lines on every phone; mobile audit) */}
-        <div className="kv" style={{ gridTemplateColumns: "auto minmax(0, 1fr)" }}>
-          <span>Why it closed</span><span className="v" title={t.exit_reason ? `code: ${t.exit_reason}` : undefined}>{exitText(t.exit_reason)}{t.exit_ts ? ` · ${clock(t.exit_ts)}` : ""}</span>
-          <span>Rule</span><span className="v"><RuleName code={t.strategy} exp={exp} limits />{RULE_WHAT[t.strategy] && <div className="muted" style={{ fontSize: "var(--t-sm)", fontWeight: 400 }}>It {RULE_WHAT[t.strategy]}</div>}</span>
-          <span>Stop · target</span><span className="v num">{px(t.stop_px)} · {px(t.target_px)}</span>
-          <span>Risk (1R)</span><span className="v">{money(t.risk_usd)}</span>
-        </div>
+      <section className="facts tfill t-blue" aria-label="This trade">
+        <Fact icon={t.exit_ts ? "warn" : "clock"} tone={t.exit_ts && (t.pnl_usd ?? 0) < 0 ? "red" : undefined} k="Why it closed" title={t.exit_reason ? `code: ${t.exit_reason}` : undefined}>{exitText(t.exit_reason)}{t.exit_ts ? ` · ${clock(t.exit_ts)}` : ""}</Fact>
+        <Fact icon="rule" k="Rule"><RuleName code={t.strategy} exp={exp} limits />{RULE_WHAT[t.strategy] && <div className="muted" style={{ fontSize: "var(--t-sm)", fontWeight: 400 }}>It {RULE_WHAT[t.strategy]}</div>}</Fact>
+        <Fact icon="shield" k="Stop · target">{px(t.stop_px)} · {px(t.target_px)}</Fact>
+        <Fact icon="gauge" k="Risk (1R)">{money(t.risk_usd)}</Fact>
+        {rp.data !== undefined && d.run.kind === "paper" && (() => { const f = runFacts(d.run, rp.data);
+          return <Fact icon="profile" k="Profile"><span className={`kb-pchip ${KIND_COLOUR[f.kind]}`}>{f.chip}</span></Fact>; })()}
+      </section>
+      <section className="card" aria-label="Its prices">
         {/* draws in on mount: zones and price lines grow from the left, labels fade in after them (app.css .ladder-in) */}
         <LadderIn t={t} />
       </section>
       <StockSummary symbol={t.symbol} />
       {TABS.map(([k, l]) => (
-        <Accordion key={k} id={`trade-${k}`} title={l} open={initial === k && params.has("tab")}>
+        <Accordion key={k} id={`trade-${k}`} className="tfill t-cyan" title={<><TChip d={TAB_ICON[k]} />{l}</>} open={initial === k && params.has("tab")}>
           <Tab id={k} d={d} exp={exp} />
         </Accordion>
       ))}

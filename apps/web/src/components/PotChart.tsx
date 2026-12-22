@@ -262,8 +262,8 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
               <path key={`o${d.session}`} className="chart-ordertick" d={`M${g.x(i).toFixed(1)},${H - M.b + 4} l4,7 h-8 z`} fill="var(--slate)">
                 <title>{`Weekly orders ${day(d.session)} · ${ordersText(days.get(d.session)!)}`}</title></path>) : null)}
             <defs>
-              <linearGradient id="kb-potfill" gradientUnits="userSpaceOnUse" x1="0" y1={g.fillTop.toFixed(1)} x2="0" y2={(g.fillTop + 32).toFixed(1)}>
-                <stop offset="0" stopColor="var(--s-pot)" stopOpacity="0.14" /><stop offset="1" stopColor="var(--s-pot)" stopOpacity="0" />
+              <linearGradient id="kb-potfill" gradientUnits="userSpaceOnUse" x1="0" y1={g.fillTop.toFixed(1)} x2="0" y2={(H - M.b).toFixed(1)}>
+                <stop offset="0" stopColor="var(--s-pot)" stopOpacity="0.34" /><stop offset="1" stopColor="var(--s-pot)" stopOpacity="0.02" />
               </linearGradient>
             </defs>
             {/* "wait": the clip is closed (nothing drawn, the box at its full size); "go": it opens left to right; then it is removed */}

@@ -50,6 +50,18 @@ export function LogoCredit() {
 /** Warm a lazy route's chunk when the pointer or keyboard focus reaches its nav link. */
 const warm = (to: string) => ({ onPointerEnter: () => { preloadRoute(to); }, onFocus: () => { preloadRoute(to); } });
 
+/** The header's own height as --hdr, so the sticky halt bar sits right under it whatever the header holds (one row, or
+ *  the status strip under it) and whatever the text size: measured, never assumed. */
+function headerHeight(el: HTMLElement | null) {
+  if (!el) return;
+  const root = document.documentElement.style;
+  const set = () => root.setProperty("--hdr", `${Math.floor(el.getBoundingClientRect().height)}px`);
+  set();
+  const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(set);
+  ro?.observe(el);
+  return () => { ro?.disconnect(); root.removeProperty("--hdr"); };
+}
+
 export interface RunCtx {
   run: Run; runs: Run[]; overview: Overview | undefined;
   /** v4: the header's "Day vs stop" and "Run drawdown" meters, for pages that show them on phones (Home, More). */
@@ -509,7 +521,7 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
   return (
     <div className="shell">
       <a className="skip" href="#main">Skip to content</a>
-      <header className="top">
+      <header className="top" ref={headerHeight}>
         <div className="brand-lockup">
           <Link to="/" className="brand" aria-label={`${BRAND} home`}><Logo animate idle /></Link>
           <PaperPill title={lv ? `Paper trading only · ${lv.name} level` : "Paper trading only"}
