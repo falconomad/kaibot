@@ -101,6 +101,35 @@ def session_script(now, mock_data) -> str:
     return f"for (const [k, v] of Object.entries({json.dumps(items)})) if (localStorage.getItem(k) === null) localStorage.setItem(k, v);"
 
 
+# The phone's own text size (a browser has none): every text's size and line grow together, as React Native grows them.
+BIGGER = """(k) => {
+  const own = [...document.querySelectorAll('#root *, [role=dialog] *')].filter((e) => !e.closest('svg') && ([...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) || e.tagName === 'INPUT'));
+  const was = own.map((e) => { const c = getComputedStyle(e); return [parseFloat(c.fontSize), parseFloat(c.lineHeight)]; });
+  own.forEach((e, i) => { e.style.fontSize = was[i][0] * k + 'px'; if (was[i][1]) e.style.lineHeight = was[i][1] * k + 'px'; });
+}"""
+# Text that is cut: its box is smaller than its words. One line that ends in dots is meant to.
+CUT = """() => [...document.querySelectorAll('#root *, [role=dialog] *')].filter((e) => {
+  if (e.closest('svg') || e.closest('[aria-hidden=true]') || ![...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim())) return false;
+  const c = getComputedStyle(e), r = e.getBoundingClientRect();
+  if (!r.width || c.textOverflow === 'ellipsis') return false;
+  for (let p = e.parentElement; p; p = p.parentElement) {
+    const o = getComputedStyle(p), b = p.getBoundingClientRect();
+    if (/auto|scroll/.test(o.overflowX + o.overflowY)) return false;
+    if (/hidden|clip/.test(o.overflowX + o.overflowY) && (r.right > b.right + 2 || r.bottom > b.bottom + 2 || r.left < b.left - 2)) return true;
+  }
+  return false;
+}).map((e) => 'cut: ' + e.textContent.trim().slice(0, 40))"""
+# axe: names, roles and contrast as drawn. The rest of its rules are about web pages (landmarks, titles, zoom).
+AXE = """async () => (await axe.run(document, { resultTypes: ['violations'], runOnly: ['color-contrast', 'button-name', 'link-name', 'label', 'image-alt', 'svg-img-alt',
+  'aria-input-field-name', 'aria-toggle-field-name', 'aria-command-name', 'aria-required-children', 'aria-required-parent', 'aria-valid-attr-value', 'nested-interactive'] }))
+  .violations.flatMap((v) => v.nodes.map((n) => v.id + ': "' + (document.querySelector(n.target[0])?.textContent || '').trim().slice(0, 40) + '" ' + ((n.any[0] || n.all[0] || n.none[0] || {}).message || v.help).slice(0, 150)))"""
+SMALL = """() => [...document.querySelectorAll('a[href], button, input, [role=button], [role=link], [role=radio], [role=switch], [role=tab], [role=checkbox]')].flatMap((e) => {
+  const r = e.getBoundingClientRect();
+  if (!r.width || !r.height || e.closest('[aria-hidden=true]')) return [];
+  return r.height < 43.5 || r.width < 43.5 ? ['small: "' + (e.getAttribute('aria-label') || e.textContent || '').trim().slice(0, 40) + '" ' + Math.round(r.width) + 'x' + Math.round(r.height)] : [];
+})"""
+
+
 def act(page, steps: list) -> None:
     """A route's steps before its picture: {"tap": "words"} | {"wait": ms} | {"scroll": px} | {"type": ["label", "text"]}."""
     for s in steps:
@@ -126,6 +155,8 @@ def main() -> int:
     ap.add_argument("--themes", default="dark,light")
     ap.add_argument("--mock", default="running", help="running | empty | stress | file.py:Class")
     ap.add_argument("--offline", action="store_true", help="the connection is cut after the first answers")
+    ap.add_argument("--a11y", action="store_true", help="names, roles, contrast (axe) and 44 px targets of the app's side")
+    ap.add_argument("--text", type=float, default=1, help="the phone's text size, e.g. 1.3; text that gets cut fails")
     ap.add_argument("--out", default="/tmp/kb-shots")
     ap.add_argument("--sheet", help="where the sheet goes (default: <out>/sheet.png)")
     ap.add_argument("--native-dist", default="/tmp/kb-shots-app")
@@ -188,6 +219,13 @@ def main() -> int:
                         except Exception as e:
                             errors.append(f"step failed: {str(e).splitlines()[0][:160]}")
                         wide = pg.evaluate("Math.max(document.documentElement.scrollWidth, ...[...document.querySelectorAll('body *')].slice(0, 4000).filter((e) => getComputedStyle(e).position !== 'fixed' && e.children.length === 0 && e.textContent.trim()).map((e) => { const b = e.getBoundingClientRect(); let p = e.parentElement; while (p) { if (['auto', 'scroll', 'hidden', 'clip'].includes(getComputedStyle(p).overflowX)) return 0; p = p.parentElement; } return b.width > 1 ? b.right : 0; }))")
+                        if a.text != 1 and side == "app":
+                            pg.evaluate(BIGGER, a.text)
+                            pg.wait_for_timeout(400)
+                            errors += pg.evaluate(CUT)
+                        if a.a11y and side == "app":
+                            pg.add_script_tag(path=str(WEB / "node_modules" / "axe-core" / "axe.min.js"))
+                            errors += pg.evaluate(AXE) + pg.evaluate(SMALL)
                         f = out / f"{r['name']}_{w}_{theme}_{side}.png"
                         pg.screenshot(path=str(f))
                         shots[side] = f
@@ -203,7 +241,7 @@ def main() -> int:
                     pair.paste(right, (left.width + 24, 56))
                     pair.save(out / f"{r['name']}_{w}_{theme}.png")
                     pairs.append(pair)
-                    bad = [f"{x['side']}: {'; '.join(x['errors']) or ''}{f' wider than the screen ({x['wide']} px)' if x['wide'] else ''}" for x in results[-2:] if x["errors"] or x["wide"]]
+                    bad = [f"{x['side']}: {''.join(chr(10) + '      ' + y for y in x['errors'])}{f' wider than the screen ({x['wide']} px)' if x['wide'] else ''}" for x in results[-2:] if x["errors"] or x["wide"]]
                     print(f"{r['name']:18} {w} {theme:5} differs {share:5}%  {' | '.join(bad)}", flush=True)
         browser.close()
     per = min(4, len(pairs))

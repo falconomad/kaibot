@@ -81,7 +81,7 @@ function Held({ children }: { children: ReactNode }) {
     return (
       <Screen anchor={anchorFor(path)} tabs>
         {frame.online ? <Loading variant="list" /> : <Card><T weight="600">{`Offline · as of ${hm(kept.at)}`}</T><T tone="text2">{`This page needs a connection. Home shows the figures from ${hm(kept.at)}.`}</T>
-          <Button kind="link" label="Home" onPress={() => router.navigate("/")} style={{ marginTop: -t.space[2] }} /></Card>}
+          <Button kind="link" label="Home" onPress={() => router.navigate("/")} style={{ marginTop: -t.space[2], minWidth: t.size.tap }} /></Card>}
       </Screen>
     );
   if (!gate || path === "/start" || path.startsWith("/profiles/")) return children;
