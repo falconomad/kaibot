@@ -22,7 +22,7 @@ decided_in: docs/research/engine_audit/decisions.md   # D5
 #
 #   - id: 2027-02-01.my_rule.final        # date decided, rule, purpose
 #     rule: my_rule                        # the pre-registration name (docs/prereg/my_rule.md)
-#     purpose: final_check                 # final_check | gate_c_tracking | data_check
+#     purpose: final_check                 # final_check | gate_c_tracking | data_check | side_run
 #     scripts: [momentum_core.py]          # the scripts that may read under it
 #     max_runs: 1                          # reads allowed in all (one script call that reads data = one read);
 #                                          # a final_check allows exactly 1 (#878): the one look is one call
@@ -34,6 +34,7 @@ decided_in: docs/research/engine_audit/decisions.md   # D5
 # purpose gate_c_tracking: the SimBroker replay of sessions the paper engine already traded (Gate C compares the
 #   two); it judges tracking, not the rule.
 # purpose data_check: a data-quality run whose output holds no rule result.
+# purpose side_run: the evening job that plays the owner's side runs forward from their own start (#1910); never evidence.
 openings:
   # #874 (M26 12.5, audit 3 S-2): the weekly Gate C tracking of the paper experiment, approved by Product on
   # 30 Nov 2026 (proposal: #874 issuecomment-7272666637). The paper record itself needs no opening; the SimBroker
@@ -47,3 +48,17 @@ openings:
     decided_by: Product
     decided_on: 2026-11-30
     reason: "the paper experiment's own purpose is tracking and it was never measured (audit 3 S-2); one weekly replay of the sessions the paper engine traded, #874"
+  # #1910 (M38 B6): the side runs' evening job (src/kaibot/evaluation/side_runs.py). Product's decision of 22 Dec 2026,
+  # valid only with the owner's yes to the job itself (#1945); without it this entry does nothing. A side run is played
+  # forward only: the first session it plays is the first one that opened after it was started, enforced in
+  # `side_runs.play` and by migration 0108. As in the live engine, that session's signals read the earlier bars they
+  # need (about 250 sessions); no earlier session is played, no result of one is computed. One read per job that has a
+  # session to play; 65 cover a quarter of weekdays, then a new entry is needed.
+  - id: side_runs.forward
+    rule: side_runs
+    purpose: side_run
+    scripts: [side_runs.py]
+    max_runs: 65
+    decided_by: Product
+    decided_on: 2026-12-22
+    reason: "play a side run forward from its own start date only; its results are simulated, not tested: never evidence that a rule passed, never a trial row, never a go/no-go number (#1910)"

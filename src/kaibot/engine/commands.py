@@ -46,6 +46,18 @@ def run_refusal(amount, level, policies) -> str | None:
     return None
 
 
+def profile_refusal(pl) -> str | None:
+    """M38 B1 (#1905, migration 0103): a `new_run` from a profile names `profile_id` and `profile_version`, both
+    whole numbers >= 1, or neither (a run without a profile). Anything else is refused before the old book is sold."""
+    pid, ver = pl.get("profile_id"), pl.get("profile_version")
+    if pid is None and ver is None:
+        return None
+    for name, v in (("profile_id", pid), ("profile_version", ver)):
+        if isinstance(v, bool) or not isinstance(v, int) or v < 1:
+            return f"{name} is not a whole number >= 1: {_brief(v)}"
+    return None
+
+
 SPLIT_CREDIT_WAIT_DAYS = 10  # seed 2797242447: how long a booked split's new shares are expected at the paper venue
 
 
@@ -91,7 +103,8 @@ class Commands:
                         held = True
                         continue
                     self._cmd_started(c, kind)
-                    self._new_run(float(pl["amount_usd"]), pl["level"])
+                    self._new_run(float(pl["amount_usd"]), pl["level"], pl.get("profile_id"),
+                                  pl.get("profile_version"))
                 elif kind == "pause" and self.run:
                     self._set_run_status("paused")
                 elif kind == "resume" and self.run:
@@ -477,7 +490,7 @@ class Commands:
         if not isinstance(pl, Mapping):
             return "the payload is not an object"
         if kind == "new_run":
-            return run_refusal(pl.get("amount_usd"), pl.get("level"), self.policies)
+            return run_refusal(pl.get("amount_usd"), pl.get("level"), self.policies) or profile_refusal(pl)
         return None
 
     def _reject_command(self, c: dict, why: str) -> None:
@@ -492,10 +505,14 @@ class Commands:
         except Exception:  # a bad command must never stop the engine
             log.exception("command %r: the rejection could not be recorded", kind)
 
-    def _new_run(self, amount: float, level: str) -> None:
+    def _new_run(self, amount: float, level: str, profile_id: int | None = None,
+                 profile_version: int | None = None) -> None:
         why = run_refusal(amount, level, self.policies)  # M9 1.15: never a run outside the limits, whoever calls
+        why = why or profile_refusal({"profile_id": profile_id, "profile_version": profile_version})
         if why is not None:
             raise ValueError(why)
+        # M38 B1 (#1905): the run names its profile (0103's columns), written only when the command named one
+        prof = {} if profile_id is None else {"profile_id": profile_id, "profile_version": profile_version}
         if self.run:
             self._end_run("ended", "replaced by a new run")
         run = self.store.insert(
@@ -507,6 +524,7 @@ class Commands:
                 "level": level,
                 "label": f"Paper · {LEVEL_NAMES[level]} · ${amount:,.0f}",
                 "peak_equity": amount,
+                **prof,
             },
         )
         self.store.insert(
