@@ -54,14 +54,15 @@ function NetsOff({ c, onChange }: { c: ReturnType<typeof useCustom>; onChange?: 
 
 const LOCK = "M6 11 H18 V20 H6 Z M8.5 11 V8 A3.5 3.5 0 0 1 15.5 8 V11";
 const LIST = "M9 6 H20 M9 12 H20 M9 18 H20 M4.5 6 H5 M4.5 12 H5 M4.5 18 H5";
-/** A group's chip (COLOURS.md 3 and 5): the group's icon in Custom's hue; Safety nets as the net-state shield; Always on
- *  as a green lock. */
+/** A group's chip (COLOURS.md 3c, the bolder pass): the group's icon in its own hue (custom.css .cp-g-<group>); Safety
+ *  nets as the net-state shield; Always on as a green lock. */
 function GroupChip({ id, netsOn }: { id: GroupId | "always"; netsOn: boolean }) {
   if (id === "nets") return <NetChip on={netsOn} />;
   if (id === "always") return <span className="pf-net"><Chip d={LOCK} /></span>;
-  // .cp-g-<group>: the hook for a hue per group (Design's bolder pass); until then every group is Custom's hue
-  return <span className={`cp-g cp-g-${id}`}><Chip d={GROUP_ICON[id]} /></span>;
+  return <span className="cp-g"><Chip d={GROUP_ICON[id]} /></span>;
 }
+/** The group's hue class on its whole card (chip, sliders); Safety nets turn amber when one is off (COLOURS.md 3c). */
+const hueOf = (id: GroupId | "always", nOff: number) => `cp-g-${id}${id === "nets" && nOff ? " cp-g-warn" : ""}`;
 
 // ------------------------------------------------------------------------------------------------ the wizard
 
@@ -234,15 +235,15 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
         <div className="cp-cols">
           <nav aria-label="Groups" className="cp-rail">
             {GROUPS.map((g) => (
-              <button key={g.id} type="button" aria-current={sel === g.id ? "true" : undefined} onClick={() => setSel(g.id)}>
+              <button key={g.id} type="button" className={hueOf(g.id, nOff)} aria-current={sel === g.id ? "true" : undefined} onClick={() => setSel(g.id)}>
                 <GroupChip id={g.id} netsOn={!nOff} /><span className="cp-rail-t"><b>{g.title}</b><Count caps={caps} g={g} eff={c.eff} /></span>
               </button>
             ))}
-            <button type="button" aria-current={sel === "always" ? "true" : undefined} onClick={() => setSel("always")}>
+            <button type="button" className={hueOf("always", 0)} aria-current={sel === "always" ? "true" : undefined} onClick={() => setSel("always")}>
               <GroupChip id="always" netsOn /><span className="cp-rail-t"><b>Always on</b><span className="cp-count">{caps.always_on.length} locked</span></span>
             </button>
           </nav>
-          <section className="card cp-mid" aria-label={GROUPS.find((g) => g.id === sel)?.title ?? "Always on"}>
+          <section className={`card cp-mid ${hueOf(sel as GroupId | "always", nOff)}`} aria-label={GROUPS.find((g) => g.id === sel)?.title ?? "Always on"}>
             {sel === "always"
               ? <><h2>Always on</h2><AlwaysOnList items={caps.always_on} /></>
               : GROUPS.filter((g) => g.id === sel).map((g) => <div key={g.id}><h2>{g.title}</h2><GroupRows g={g} ctx={ctx} /></div>)}
@@ -252,9 +253,9 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
       ) : (
         <>
           <div className="cp-accs">
-            {GROUPS.map((g) => <Acc key={g.id} chip={<GroupChip id={g.id} netsOn={!nOff} />} title={g.title} hint={<Count caps={caps} g={g} eff={c.eff} />} open={!!open[g.id]}
+            {GROUPS.map((g) => <Acc key={g.id} hue={hueOf(g.id, nOff)} chip={<GroupChip id={g.id} netsOn={!nOff} />} title={g.title} hint={<Count caps={caps} g={g} eff={c.eff} />} open={!!open[g.id]}
               onToggle={() => setOpen((o) => ({ ...o, [g.id]: !o[g.id] }))}><GroupRows g={g} ctx={ctx} /></Acc>)}
-            <Acc chip={<GroupChip id="always" netsOn />} title="Always on" hint={<span className="cp-count">{caps.always_on.length} locked</span>} open={!!open.always}
+            <Acc hue={hueOf("always", 0)} chip={<GroupChip id="always" netsOn />} title="Always on" hint={<span className="cp-count">{caps.always_on.length} locked</span>} open={!!open.always}
               onToggle={() => setOpen((o) => ({ ...o, always: !o.always }))}><AlwaysOnList items={caps.always_on} /></Acc>
           </div>
           <div className="cp-bar">
@@ -273,10 +274,10 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
 }
 
 /** A group on the phone: a button with aria-expanded and aria-controls over its rows (profiles_v1.md section 6). */
-function Acc({ chip, title, hint, open, onToggle, children }: { chip: ReactNode; title: string; hint: ReactNode; open: boolean; onToggle: () => void; children: ReactNode }) {
+function Acc({ hue, chip, title, hint, open, onToggle, children }: { hue: string; chip: ReactNode; title: string; hint: ReactNode; open: boolean; onToggle: () => void; children: ReactNode }) {
   const id = useId();
   return (
-    <section className="cp-acc">
+    <section className={`cp-acc ${hue}`}>
       <h2 className="cp-acc-h">
         <button type="button" aria-expanded={open} aria-controls={id} onClick={onToggle}>
           {chip}<span className="cp-acc-t">{title}</span>{hint}<span className="cp-chev" aria-hidden="true">›</span>

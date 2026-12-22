@@ -233,6 +233,9 @@ describe("the Custom dashboard", () => {
     await click(sw("net_deadman"));
     expect(rail[4].textContent).toContain("3 of 4 on");
     expect(rail[4].querySelector(".cp-count")!.className).toContain("warn");
+    // COLOURS.md 3c: each group in its own hue; the Safety nets card turns amber when a net is off
+    expect(rail.map((b) => b.className.split(" ")[0])).toEqual(["cp-g-stocks", "cp-g-buys", "cp-g-sells", "cp-g-limits", "cp-g-nets", "cp-g-always"]);
+    expect(q(".cp-mid")!.className).toContain("cp-g-warn");
     expect(text()).toContain("Safety nets off · 1");
     await click(byText("button", "Save as version 4"));
     expect(text()).toContain("Save with 1 safety net off?");
