@@ -3,7 +3,7 @@
    action; a selected tile or choice is an ink ring (design system: chips and level options are never blue); green
    and red only for gains and losses (a refused ticker is the design system's red chip). */
 .rules-back { margin: 0 0 var(--sp-1); font-size: var(--t-sm); }
-.rules-back a { color: var(--sea-text); text-decoration: none; }
+.rules-back a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; color: var(--sea-text); text-decoration: none; }
 .rules-head { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; justify-content: space-between; }
 .rules-head .page-title { margin-bottom: 0; }
 a.rules-btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; color: var(--ink); background: var(--surface-2); }
