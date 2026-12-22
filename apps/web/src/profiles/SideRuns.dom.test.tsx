@@ -9,12 +9,12 @@ import { RunSwitch } from "./RunSwitch";
 import { SideRunPage } from "./SideRunPage";
 import type { Capabilities, SideRun, SideRunResults } from "./types";
 
-const rec = vi.hoisted(() => ({ promote: vi.fn(async (..._a: unknown[]) => ({ new_run: { queued: true }, side_run: {} })) }));
+const rec = vi.hoisted(() => ({ stop: vi.fn(async (..._a: unknown[]) => ({ id: 5, status: "stopped" })), promote: vi.fn(async (..._a: unknown[]) => ({ new_run: { queued: true }, side_run: {} })) }));
 vi.mock("../lib/api", () => import("../pages/testkit-api"));
 vi.mock("./rpc", async (orig) => {
   const real = await orig<typeof import("./rpc")>();
   const never = () => new Promise<never>(() => {});
-  return { ...real, profilesRpc: new Proxy({}, { get: (_t, k) => (k === "sidePromote" ? rec.promote : never) }) };
+  return { ...real, profilesRpc: new Proxy({}, { get: (_t, k) => (k === "sidePromote" ? rec.promote : k === "sideStop" ? rec.stop : never) }) };
 });
 
 const caps = (side: boolean): Capabilities => ({ version: 1, kinds: [], fields: [], always_on: [], side_runs: side });
@@ -27,7 +27,7 @@ const until = async (sel: string) => { for (let i = 0; i < 60 && !q(sel); i++) a
 const main = paperRun({ id: 1, label: "Main run" });
 const BOTH = /Side run: simulated, not sent to Alpaca · simulated, not tested/;
 
-beforeEach(() => { reducedMotionOn(); rec.promote.mockClear(); });
+beforeEach(() => { reducedMotionOn(); rec.promote.mockClear(); rec.stop.mockClear(); });
 afterEach(async () => { await unmount(); });
 
 async function openMenu(seeds: { key: unknown[]; data: unknown }[]) {
@@ -103,5 +103,25 @@ describe("the side-run page", () => {
     expect(rec.promote).toHaveBeenCalledTimes(1);
     expect(rec.promote.mock.calls[0][0]).toBe(5);
     expect(rec.promote.mock.calls[0][2]).toBe("replace main run");
+  });
+});
+
+describe("stopping a side run asks first", () => {
+  it("the button only asks; Keep it running sends nothing; the second button stops it", async () => {
+    const res = { label: "x", run: side(), days: [], positions: [], ledger: [] } as unknown as SideRunResults;
+    await mount(<SideRunPage />, { path: "/runs/side/5", route: "/runs/side/:id", seeds: [{ key: ["sideRun", 5], data: res }] as never });
+    const press = (name: string) => doing(() => { all<HTMLButtonElement>("button").find((b) => b.textContent === name)!.click(); });
+    await press("Stop this side run…");
+    await settle();
+    expect(q('[role="dialog"]')!.textContent).toContain("It plays no more evenings, and this cannot be undone. Your main run stays as it is.");
+    expect(document.activeElement?.textContent).toBe("Keep it running");
+    await press("Keep it running");
+    await settle(400);
+    expect(rec.stop).not.toHaveBeenCalled();
+    await press("Stop this side run…");
+    await press("Stop the side run");
+    await settle();
+    expect(rec.stop).toHaveBeenCalledTimes(1);
+    expect(rec.stop).toHaveBeenCalledWith(5);
   });
 });

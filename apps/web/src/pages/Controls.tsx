@@ -18,6 +18,7 @@ export function Controls({ run, overview, caption = pauseCaption(false, true) }:
         <p id="ctl-cap" className="ctl-cap">{caption}</p>
       </>)}
       {c.line && <p className={`ctl-cap pause-line${c.line.tone === "warn" ? " warn-text" : ""}`} role="status">{c.line.text}</p>}
+      {c.moved && <p className="ctl-cap warn-text" role="status">{c.moved}</p>}
       {c.error && !c.confirm && <p className="loss" role="alert">{c.error}</p>}
       {!c.ended && c.flat === "none" && <ListCard><ListRow danger icon="exit" tone="red" title={CONTROL_WORDS.sell} sub={SELL_NOTE} onPress={() => c.setConfirm(true)} /></ListCard>}
       <FlattenSheet c={c} />
@@ -40,6 +41,7 @@ function FlattenSheet({ c }: { c: ControlsState }) {
     <Sheet open={c.confirm} onClose={() => c.setConfirm(false)} title={<span className="ti-head mt-0" style={{ marginBottom: 0 }}><IconChip icon="warn" tone="red" size="l" /><span>{w.title}</span></span>}>
       <p>{w.what}{c.holdsLoading && <span className="muted" role="status"> {CONTROL_WORDS.loading}</span>}</p>
       {w.when && <p>{w.when}</p>}
+      {w.behind && <p className="warn-text">{w.behind}</p>}
       <p><b>{w.ends}</b></p>
       {c.error && <p className="loss" role="alert">{c.error}</p>}
       <div className="sheet-actions">
