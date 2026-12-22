@@ -269,12 +269,6 @@ export function freezeBlocker(f: RuleFields, why: string, list: ListInfo | null,
   return null;
 }
 
-/** The first day of the next calendar month, as YYYY-MM-DD (when the budget comes back). */
-export function nextMonth(now: Date): string {
-  const y = now.getUTCFullYear(), m = now.getUTCMonth();
-  return new Date(Date.UTC(m === 11 ? y + 1 : y, (m + 1) % 12, 1)).toISOString().slice(0, 10);
-}
-
 /** C7-12 (#1676): the line always says when the count starts again ("· new count on Fri 1 Jan"). */
 export const budgetLine = (b: Budget | null) =>
   b ? `Tests left this month: ${b.left} of ${b.limit} · new count on ${b.resetsOn ? dateWord(b.resetsOn) : "the 1st"}`
@@ -657,7 +651,7 @@ export function whyNoExperiment(r: StoredRule): string {
 /** A locked rule cannot be edited: a changed rule is a new rule and a new test. */
 export const editable = (r: StoredRule) => r.state === "draft";
 
-// ---------------------------------------------------------------- R7 and R8
+// ---------------------------------------------------------------- R7
 
 /** The longest paper experiment (R7 "at most N months"): six months, then the owner reviews it. */
 export const EXPERIMENT_MAX_MONTHS = 6;
@@ -713,25 +707,3 @@ export function addMonths(iso: string, n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-export interface OrderLine { side: "buy" | "sell"; symbol: string; shares: number; reason: string; sharePct: number | null }
-export interface OrderList { week: string; deadline: string | null; left: number | null; orders: OrderLine[]; answer: "approve" | "skip" | null }
-
-export function ordersFrom(raw: unknown): OrderList | null {
-  if (!raw || typeof raw !== "object") return null;
-  const o = raw as Record<string, unknown>;
-  const week = str(o.week);
-  if (!week) return null;
-  // W6-35: a side that is not plainly buy or sell hides the whole list (a sale must never be shown as a buy)
-  let odd = false;
-  const orders = (Array.isArray(o.orders) ? o.orders : []).flatMap((x): OrderLine[] => {
-    const q = (x ?? {}) as Record<string, unknown>;
-    const symbol = str(q.symbol), shares = numOr(q.shares ?? q.qty);
-    if (!symbol || shares === null || shares <= 0) return [];
-    const side = typeof q.side === "string" ? q.side.trim().toLowerCase() : "";
-    if (side !== "buy" && side !== "sell") { odd = true; return []; }
-    return [{ side, symbol: symbol.toUpperCase(), shares, reason: str(q.reason) ?? "", sharePct: numOr(q.share_pct) }];
-  });
-  if (odd) return null;
-  return { week, deadline: str(o.deadline), left: numOr(o.confirmations_left), orders,
-    answer: o.answer === "approve" || o.answer === "skip" ? o.answer : null };
-}

@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_FIELDS, ENTER_MAX, ENTER_MIN, LIST_MIN, STAY_MAX, fitToList, holdsMax, listFit, groupOfRule, whyNoExperiment, autoName, budgetFrom, budgetLine, factsLine, fieldsFrom, freezeBlocker,
-  addMonths, experimentRefusal, expectedBy, noteLine, lockedRows, mayExperiment, nextMonday, nextMonth, normalise, ordersFrom, readBack, ruleFrom, sentence, sentenceParts, stateLine, tiles, toggleSignal,
+  addMonths, experimentRefusal, expectedBy, noteLine, lockedRows, mayExperiment, nextMonday, normalise, readBack, ruleFrom, sentence, sentenceParts, stateLine, tiles, toggleSignal,
   toWire, usedByLine, verdict, withEnter, withStay, type RuleFields,
 } from "./rules";
 
@@ -148,7 +148,6 @@ describe("what blocks Freeze and test", () => {
     // C7-12 (#1676): always says when the count starts again
     expect(budgetLine(budgetFrom({ limit: 3, used: 1, resets_on: "2027-01-01" }))).toMatch(/^Tests left this month: 2 of 3 · new count on Fri 1 Jan( 2027)?$/);
     expect(budgetFrom({ limit: 3 })).toBeNull();
-    expect(nextMonth(new Date("2026-12-12T20:00:00Z"))).toBe("2027-01-01");
   });
 });
 
@@ -199,15 +198,10 @@ describe("results (R6): words first, four tiles, nothing invented", () => {
   });
 });
 
-describe("R7 and R8", () => {
+describe("R7", () => {
   it("an experiment starts on the next Monday", () => {
     expect(nextMonday(new Date("2026-12-12T20:00:00Z"))).toBe("2026-12-14");
     expect(nextMonday(new Date("2026-12-14T08:00:00Z"))).toBe("2026-12-21");
-  });
-  it("an order list drops rows without a stock or a positive amount", () => {
-    const o = ordersFrom({ week: "2027-01-11", orders: [{ side: "buy", symbol: "cost", shares: 6, reason: "new" }, { side: "buy", symbol: "X", shares: 0 }, { side: "sell" }] });
-    expect(o?.orders).toEqual([{ side: "buy", symbol: "COST", shares: 6, reason: "new", sharePct: null }]);
-    expect(ordersFrom({ orders: [] })).toBeNull();
   });
 });
 
@@ -316,11 +310,6 @@ describe("0087 (#1583 #1582): the list's verdict and the experiment request", ()
 });
 
 describe("W6-35 (#1599): small leftovers", () => {
-  it("an order side that is not plainly buy or sell hides the whole list; SELL in capitals is a sale", () => {
-    expect(ordersFrom({ week: "2027-01-11", orders: [{ side: "SELL", symbol: "A", shares: 1 }] })!.orders[0].side).toBe("sell");
-    expect(ordersFrom({ week: "2027-01-11", orders: [{ side: "buy", symbol: "A", shares: 1 }, { side: "short", symbol: "B", shares: 1 }] })).toBeNull();
-    expect(ordersFrom({ week: "2027-01-11", orders: [{ symbol: "A", shares: 1 }] })).toBeNull();
-  });
   it("addMonths stays inside the target month", () => {
     expect(addMonths("2026-08-31", 6)).toBe("2027-02-28");
     expect(addMonths("2026-12-21", 3)).toBe("2027-03-21");

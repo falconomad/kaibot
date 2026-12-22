@@ -50,7 +50,7 @@ describe("page map v6: navigation (the owner's decision of 17 Dec 2026, #1600)",
   });
   it("tab and segment pages fade; detail pages push", () => {
     for (const p of ["/", "/positions", "/activity", DEST.rules, DEST.lists, "/rule", "/results"]) expect(navKind(p), p).toBe("tab");
-    for (const p of ["/positions/12", "/rule/rules/new", "/rule/rules/abc/confirm"]) expect(navKind(p), p).toBe("push");
+    for (const p of ["/positions/12", "/rule/rules/new", "/rule/rules/abc/experiment"]) expect(navKind(p), p).toBe("push");
   });
   it("the account menu (⚙) is a button named 'Settings and help'; the footer has no New run and no Sign out", () => {
     const html = shell(paperRun());
