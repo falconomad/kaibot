@@ -227,14 +227,18 @@ def test_once_the_13_reads_are_used_it_is_not_started_and_says_so_once_a_week(tm
     assert res == {} and run.posted == [] and popen.cmds == []
 
 
+def prices_through(tmp_path, day):  # the store's fetch-complete marker (#1972: else the job waits for the prices)
+    store = tmp_path / "repo" / "data" / "daily"
+    store.mkdir(parents=True)
+    (store / "fetch_complete.json").write_text(json.dumps({"through": day}))
+
+
 def test_it_keeps_out_of_the_quiet_window_around_the_close(tmp_path, monkeypatch):
+    prices_through(tmp_path, "2026-12-04")
     in_window = datetime(2026, 12, 4, 20, 45, tzinfo=UTC)  # Friday 15:45 ET, a session
     res, _, popen, _ = tick_at(tmp_path, monkeypatch, in_window, [weekly(day="friday")])
     assert res == {"gate-c-tracking-2026-w49": "deferred"} and popen.cmds == []
     after = datetime(2026, 12, 4, 21, 15, tzinfo=UTC)  # 16:15 ET: the window is over
-    store = tmp_path / "repo" / "data" / "daily"  # and the day's prices are in (#1972: else it waits for them)
-    store.mkdir(parents=True)
-    (store / "fetch_complete.json").write_text('{"through": "2026-12-04"}')
     res, _, popen, _ = tick_at(tmp_path, monkeypatch, after, [weekly(day="friday")])
     assert res == {"gate-c-tracking-2026-w49": "ok"} and len(popen.cmds) == 1
 
