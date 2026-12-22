@@ -4,13 +4,14 @@
 // shown as it was left and brought up to date right after; Safety is never shown from before; the tab pages are built
 // ahead of their first visit; only a detail page uses the browser's page transition, which holds the screen still.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, startTransition, Suspense, use, useEffect } from "react";
+import { Activity, act, startTransition, Suspense, use, useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { CALM_MS, calm } from "./lib/prefetch";
 import { KeptPages } from "./components/KeptPages";
-import { TabBar, useRunCtx } from "./components/Shell";
+import { TabBar, TopNav, useRunCtx } from "./components/Shell";
 import css from "./app.css?raw";
+import { SegLinks } from "./components/SegLinks";
 import mainSrc from "./main.tsx?raw";
 import shellSrc from "./components/Shell.tsx?raw";
 import homeSrc from "./pages/Home.tsx?raw";
@@ -69,6 +70,19 @@ describe("a change of tab", () => {
     expect(document.getElementById("here")).not.toBeNull(); // the page on screen stays
     expect(tab("Safety").getAttribute("aria-current")).toBe("page");
     expect(tab("Home").getAttribute("aria-current")).toBeNull();
+  });
+
+  it("marks a link of the desktop's top row at once too", async () => {
+    const never = new Promise<void>(() => {});
+    const Slow = () => { use(never); return null; };
+    document.body.innerHTML = '<div id="app"></div>';
+    root = createRoot(document.getElementById("app")!);
+    const Bar = () => { const nav = useNavigate(); return <div onClickCapture={(e) => { const a = (e.target as Element).closest("a"); if (a) { e.preventDefault(); startTransition(() => nav(a.getAttribute("href")!)); } }}><TopNav dot={null} /></div>; };
+    await act(async () => { root!.render(<MemoryRouter><Suspense fallback={null}><Bar /><Routes><Route index element={null} /><Route path="safety" element={<Slow />} /></Routes></Suspense></MemoryRouter>); });
+    const on = () => [...document.querySelectorAll(".topnav > a[aria-current=page]")].map((a) => a.textContent);
+    expect(on()).toEqual(["Home"]);
+    await act(async () => { [...document.querySelectorAll<HTMLAnchorElement>(".topnav > a")].find((a) => a.textContent === "Safety")!.click(); });
+    expect(on()).toEqual(["Safety"]);
   });
 
   it("shows a page as it was left without drawing it again, then brings it up to date", async () => {
@@ -150,6 +164,27 @@ describe("what is not in the first load (22 Dec 2026: 203.0 of 204.0 kB)", () =>
   });
 });
 
+describe("a change of segment (Open, Closed, Activity; Rules, Lists)", () => {
+  it("marks the tapped segment at once, while its page waits, and forgets the tap when the page is left", async () => {
+    const never = new Promise<void>(() => {});
+    const Slow = () => { use(never); return null; };
+    document.body.innerHTML = '<div id="app"></div>';
+    root = createRoot(document.getElementById("app")!);
+    const items = [{ key: "a", to: "/", label: "Open" }, { key: "b", to: "/b", label: "Activity" }];
+    const Page = () => { const nav = useNavigate(); return <div onClickCapture={(e) => { const a = (e.target as Element).closest("a"); if (a) { e.preventDefault(); startTransition(() => nav(a.getAttribute("href")!)); } }}><SegLinks label="Portfolio" items={items} current="a" /></div>; };
+    let mode: (m: "visible" | "hidden") => void = () => {};
+    const App = () => { const [m, set] = useState<"visible" | "hidden">("visible"); mode = set; return <Activity mode={m}><Page /></Activity>; };
+    await act(async () => { root!.render(<MemoryRouter><Suspense fallback={null}><App /><Routes><Route index element={null} /><Route path="b" element={<Slow />} /></Routes></Suspense></MemoryRouter>); });
+    const on = () => document.querySelector("[aria-current=page]")?.textContent;
+    expect(on()).toBe("Open");
+    await act(async () => { document.querySelectorAll<HTMLAnchorElement>("a")[1].click(); });
+    expect(on()).toBe("Activity");
+    await act(async () => { mode("hidden"); });
+    await act(async () => { mode("visible"); });
+    expect(on()).toBe("Open");
+  });
+});
+
 describe("the answers asked ahead (lib/warm)", () => {
   it("uses the pages' own keys and functions, so a page finds them", () => {
     for (const [src, q] of [
@@ -161,6 +196,8 @@ describe("the answers asked ahead (lib/warm)", () => {
       [listsSrc, 'queryKey: ["tickerLists"], queryFn: api.tickerLists'],
       [ruleSrc, "queryKey: PK.run(run.id), queryFn: () => profilesRpc.runProfile(run.id)"],
     ] as const) { expect(src).toContain(q); expect(warmSrc).toContain(q); }
+    expect(positionsSrc).toContain('queryKey: ["trades", run.id, page], queryFn: () => api.trades(run.id, TRADES_PAGE, page * TRADES_PAGE)');
+    expect(warmSrc).toContain('queryKey: ["trades", run.id, 0], queryFn: () => api.trades(run.id, TRADES_PAGE, 0)');
     expect(activitySrc).toContain('queryKey: ["tape", run.id]');
     expect(activityWords).toContain(`const PAGE = ${/TAPE_PAGE = (\d+)/.exec(warmSrc)![1]};`);
   });
