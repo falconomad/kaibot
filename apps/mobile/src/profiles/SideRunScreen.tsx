@@ -51,7 +51,7 @@ export function SideRunScreen() {
         </View>
       )}
       <TypedConfirm open={x.asking} onClose={x.keep} title={SIDE_WORDS.title} words={PROMOTE_WORDS} confirm={SIDE_WORDS.go} busyLabel={SIDE_WORDS.sending} keep={SIDE_WORDS.keep} busy={x.promote.isPending} error={x.promoteError}
-        onConfirm={(typed) => { x.setTyped(typed); x.promote.mutate(typed); }}><T><T weight="600">{ask[0]}</T>{ask[1]}</T></TypedConfirm>
+        onConfirm={(typed) => x.promote.mutate(typed)}><T><T weight="600">{ask[0]}</T>{ask[1]}</T></TypedConfirm>
     </Screen>
   );
 }
