@@ -35,9 +35,6 @@ export function tabOf(path: string): Tab {
   for (const [tab, ps] of Object.entries(UNDER)) if (ps.some((p) => under(path, p))) return tab as Tab;
   return "/more";
 }
-/** Pages reached from More: the More tab is the active one on them (Results, Settings, Help). */
-export const UNDER_MORE = ["/more", "/results", "/report", "/settings", "/how"];
-
 /** The pages a tab or a segment opens: a fade, never a push, whatever their depth (page map v6). */
 export const TAB_PAGES = ["/", "/positions", "/activity", DEST.rules, DEST.lists, "/rule", "/safety", "/more", "/results", "/settings", "/how"];
 /** v4 PR 7: a detail page (two path segments: /positions/12, /rule/rules/new) is a push; a tab is a fade. */

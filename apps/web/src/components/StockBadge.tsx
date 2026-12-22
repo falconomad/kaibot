@@ -1,6 +1,5 @@
 import { useEffect, useState, type CSSProperties, type ReactNode, type SyntheticEvent } from "react";
 import { PENDING, TILES, initials, logoSources, scaled, tintOf } from "../lib/tile";
-export { LIGHT_TINTS, META, TILES, TILE_SCALE, TINTS, fmpLogo, logoSources } from "../lib/tile";
 export type { TileColours } from "../data/logodata";
 import {
   TICKERLOGOS, cachedTile, firstSample, hasImage, isBroken, keepImage, lookupDomain, markBroken, ownLogoUrl, peekDomain,

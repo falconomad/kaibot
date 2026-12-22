@@ -4,7 +4,8 @@
 import { describe, expect, it, vi } from "vitest";
 import css from "./app.css?raw";
 import mainSrc from "./main.tsx?raw";
-import { Shell, UNDER_MORE, navKind, pageTitle, tabHref, tabOf } from "./components/Shell";
+import { Shell, pageTitle, tabHref } from "./components/Shell";
+import { navKind, tabOf } from "./lib/navmap";
 import type { Run } from "./lib/api";
 import { DEST, ROUTE_LOADERS } from "./routes";
 import { paperRun, render, text } from "./pages/testkit";
@@ -66,8 +67,8 @@ describe("page map v6: navigation (the owner's decision of 17 Dec 2026, #1600)",
   });
   it("the chip links to Safety; More stays the active tab on Results, Settings and Help", () => {
     expect(shell(paperRun())).toMatch(/<a class="chip engine-chip[^>]*href="\/safety"/);
-    for (const p of [DEST.results, "/settings", "/how"]) expect(UNDER_MORE).toContain(p);
-    expect(UNDER_MORE).not.toContain(DEST.rule);
+    for (const p of [DEST.results, "/settings", "/how"]) expect(tabOf(p)).toBe("/more");
+    expect(tabOf(DEST.rule)).not.toBe("/more");
   });
   it("page titles follow the new names; Home keeps the app's title", () => {
     expect(pageTitle("/")).toBe("kaibo · paper");

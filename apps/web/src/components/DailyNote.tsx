@@ -7,7 +7,6 @@ import { Sheet } from "./Sheet";
 import { dateWord } from "../lib/fmt";
 import { noteWords } from "../lib/notewords";
 
-export { noteWords } from "../lib/notewords";
 
 const dayName = (s: string) => dateWord(s); // #1328
 

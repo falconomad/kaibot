@@ -18,7 +18,6 @@ import { Tick } from "./Tick";
 import type { Freshness } from "../lib/freshness";
 import { FreshNote } from "./Fresh";
 
-export { holdingRows, movers } from "../lib/holdrows";
 export type { HoldingRowData } from "../lib/holdrows";
 export { allRed } from "../lib/statusrows";
 

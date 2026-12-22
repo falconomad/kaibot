@@ -3,7 +3,7 @@ import type { Curve } from "../lib/model";
 import { day, money } from "../lib/fmt";
 import { NAME } from "../brand/brand";
 import { type ChartView, type OrderDay, VIEWS, belowText, changePct, ordersText, pctText } from "../lib/chartwords";
-export { RANGES, VIEWS, changePct, chartCaption, ordersText, rangesFor } from "../lib/chartwords";
+export { RANGES, changePct } from "../lib/chartwords";
 export type { ChartView, OrderDay, RangeKey } from "../lib/chartwords";
 import { SPY_PRICE_ONLY, lastSpyExDividend, spyDividendNote } from "../lib/spydividend";
 import { missingNote, missingSessions } from "../lib/sessions";

@@ -9,7 +9,7 @@ import { NAME } from "@kaibot/shared/brand";
 import { RANGES, type RangeKey } from "@kaibot/shared/chartwords";
 import { NONE_TEXT, type ExtView, potLineText } from "@kaibot/shared/extended";
 import { dateEt, day, money, pct, R, signedMoney } from "@kaibot/shared/fmt";
-import { type HomeView, homeView } from "@kaibot/shared/homeview";
+import { homeView } from "@kaibot/shared/homeview";
 import { type HoldingRowData, movers } from "@kaibot/shared/holdrows";
 import { SAME_AMOUNT_NOTE, vsSameText, vsSpyText } from "@kaibot/shared/marks";
 import { LEVELS } from "@kaibot/shared/model";
@@ -46,6 +46,7 @@ import { Tick } from "../ui/Tick";
 import { api } from "../webapi";
 import { Banner, DailyNoteCard, FactRow, Headlines, MarketNotices, SinceLastLook, UpcomingEarnings } from "./Notes";
 
+type HomeView = ReturnType<typeof homeView>;
 export function HomeScreen() {
   const f = useFrame(), ctx = useRunCtx(), { run, overview } = ctx, qc = useQueryClient();
   const refresh = () => Promise.all([qc.refetchQueries({ queryKey: ["runs"] }), qc.refetchQueries({ queryKey: ["overview", run.id] }), qc.refetchQueries({ queryKey: ["book", run.id] }), qc.refetchQueries({ queryKey: ["equity_series", run.id] })]);

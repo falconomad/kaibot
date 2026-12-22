@@ -21,7 +21,6 @@ import { Sheet } from "./Sheet";
 import { NavMenu } from "./NavMenu";
 import { preloadRoute } from "../routes";
 import { DEST, MORE_ICON, NAV, TABS, type Tab, navKind, tabOf, under } from "../lib/navmap";
-export { TABS, TAB_PAGES, UNDER, UNDER_MORE, navKind, tabOf } from "../lib/navmap";
 export type { Tab } from "../lib/navmap";
 import { anchorFor, useGlow } from "../lib/glow";
 import { BRAND, NAME } from "../brand/brand";
@@ -60,7 +59,7 @@ function headerHeight(el: HTMLElement | null) {
 }
 
 export { engineChip, livePot } from "../lib/shellstate";
-export type { EngineChip, EngineDot, PageLink, RunCtx } from "../lib/shellstate";
+export type { EngineDot, RunCtx } from "../lib/shellstate";
 export const useRunCtx = () => useOutletContext<RunCtx>();
 
 /** Tablets (page_map_v6.md section 3): the first four links show; Results folds into More ▾. */

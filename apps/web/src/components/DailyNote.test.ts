@@ -1,6 +1,6 @@
 // #1328 (UI-10): the engine's template note in plain words on the web, until daily_note.py writes them itself.
 import { describe, expect, it } from "vitest";
-import { noteWords } from "./DailyNote";
+import { noteWords } from "../lib/notewords";
 
 describe("the daily note's words", () => {
   it("the recorded note of 11 Dec: the rule's plain name, 'Pot', two decimals", () => {
