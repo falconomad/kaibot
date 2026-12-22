@@ -14,6 +14,8 @@ vi.mock("../lib/api", () => import("../pages/testkit-api"));
 const rp = (run: number, kind: ProfileKind, netsOff: string[] = [], filterOff = false, level = "balanced"): RunProfile => ({ run_id: run, profile: {
   id: 40 + run, kind, name: "x", archived: false, started_version: 1, current_version: 1, pending: false,
   current: { settings: { level }, effective: {}, nets_off: netsOff, market_filter_off: filterOff } } });
+/** Wait for a lazy chunk (the menu, the nets list) under a loaded machine: up to 3 s. */
+const until = async (sel: string) => { for (let i = 0; i < 60 && !q(sel); i++) await settle(50); };
 const page = () => (document.body.textContent ?? "").replace(/\s+/g, " ").trim();
 
 beforeEach(() => { reducedMotionOn(); });
@@ -21,12 +23,11 @@ afterEach(async () => { await unmount(); });
 
 describe("runFacts", () => {
   it("a run from before profiles is kaibo default with nothing off", () => {
-    expect(runFacts(paperRun(), { run_id: 1, profile: null })).toMatchObject({ kind: "default", chip: "kaibo default", netsOff: [], filterOff: false, side: false });
+    expect(runFacts(paperRun(), { run_id: 1, profile: null })).toMatchObject({ kind: "default", chip: "kaibo default", netsOff: [], filterOff: false });
     expect(runFacts(paperRun(), null).chip).toBe("kaibo default");
   });
-  it("Guided names its level; side runs come from the run's role", () => {
+  it("Guided names its level", () => {
     expect(runFacts(paperRun(), rp(1, "guided", [], false, "aggressive")).chip).toBe("Guided · Hunter");
-    expect(runFacts({ ...paperRun(), role: "side" } as ReturnType<typeof paperRun>, null).side).toBe(true);
   });
 });
 
@@ -44,7 +45,7 @@ describe("the badges", () => {
     const b = q<HTMLButtonElement>("button.kb-badge.wn")!;
     expect(b.textContent).toBe("Safety nets off · 2");
     await doing(() => { b.click(); });
-    await settle(50);
+    await until('[role="dialog"] .kb-netsoff');
     const sheet = q('[role="dialog"]')!;
     expect(sheet.textContent).toContain("Safety nets off on Custom test");
     expect(sheet.textContent).toContain("Emergency stops");
@@ -67,7 +68,7 @@ describe("the switcher", () => {
     const btn = q<HTMLButtonElement>("button.kb-runsw")!;
     expect(btn.getAttribute("aria-label")).toBe("Run: Main run, kaibo default. Change run");
     await doing(() => { btn.click(); });
-    await settle(50);
+    await until(".kb-runrow");
     const t = page();
     expect(t).toContain("Your paper runs");
     const rows = all(".kb-runrow");

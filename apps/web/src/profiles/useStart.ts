@@ -11,6 +11,7 @@ import { holding, pendingNewRun, runInProgress } from "../lib/startover";
 import { PK, profilesRpc } from "./rpc";
 import type { Capabilities, Profile, ProfileKind, Settings } from "./types";
 import { CARD } from "./Picker";
+import { profileErrorWords } from "./errors";
 
 export type RunRole = "main" | "side";
 export interface StartIntent { kind: ProfileKind; settings: Settings; amount: number; role: RunRole }
@@ -61,7 +62,7 @@ export function useProfileStart(onDone: () => void) {
     mutationFn: async (v: StartIntent) => {
       const settings = onlyAllowed(v.kind, v.settings);
       const intent = { kind: v.kind, settings, amount: v.amount } as Record<string, unknown>;
-      if (v.role === "side") throw new Error("side runs are not available yet");
+      if (v.role === "side" && !sideRunsLive(caps.data)) throw new Error("side runs are not available yet");
       if (!caps.data) {
         if (v.kind !== "default") throw new Error(`this profile arrives with the next ${NAME} release`);
         return api.newRun(v.amount, "balanced", keys.key("new_run", intent));
@@ -73,13 +74,20 @@ export function useProfileStart(onDone: () => void) {
         if (!saved) throw new Error("the profiles are not in the database yet");
         p = saved;
       }
+      if (v.role === "side") {
+        // a side run: simulated each evening next to the main run, never sent to Alpaca; the main run stays as it is
+        const side = await profilesRpc.sideStart(p.id, v.amount, keys.key("side_start", intent))
+          .catch((e: unknown) => { throw new Error(profileErrorWords(e)); });
+        if (!side) throw new Error("side runs are not in the database yet");
+        return side;
+      }
       const r = await profilesRpc.newRun(v.amount, null, keys.key("new_run", intent), p.id);
       if (!r) throw new Error("starting a run with a profile is not in the database yet");
       return r;
     },
     onSuccess: (_r, v) => {
       const intent = { kind: v.kind, settings: onlyAllowed(v.kind, v.settings), amount: v.amount } as Record<string, unknown>;
-      keys.done("new_run", intent); keys.done("profile_save", intent);
+      keys.done("new_run", intent); keys.done("profile_save", intent); keys.done("side_start", intent);
       void qc.invalidateQueries();
       onDone();
     },
