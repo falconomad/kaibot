@@ -20,6 +20,7 @@ import { Icon } from "../ui/Icon";
 import { KV } from "../ui/KV";
 import { Tag } from "../ui/Pill";
 import { Row, Rows } from "../ui/Row";
+import { Press } from "../ui/Press";
 import { Screen } from "../ui/Screen";
 import { Segmented } from "../ui/Segmented";
 import { Sheet } from "../ui/Sheet";
@@ -100,7 +101,7 @@ function Runs() {
         <T>{runSentence(run, plan.current)}</T>
         <T>{runStateSentence(run, plan.next ? { level: plan.next.level, from: plan.next.from_session } : null)}</T>
         {runs.length > 1 && pickRun && <Button small label={`Run shown: ${run.label ?? `Run ${run.id}`}`} hint="Opens the runs" icon={<Icon d="chevronDown" size={16} />} style={{ backgroundColor: t.c.surface }} onPress={() => setPick(true)} />}
-        <T size="cap" tone="text2">{RUNS_WORDS.change} <T size="cap" tone="accent" accessibilityRole="link" onPress={() => router.navigate("/safety")}>Safety</T>.</T>
+        <Press accessibilityRole="link" accessibilityLabel={`${RUNS_WORDS.change} Safety.`} onPress={() => router.navigate("/safety")}><T size="cap" tone="text2">{RUNS_WORDS.change} <T size="cap" tone="accent" style={{ textDecorationLine: "underline" }}>Safety</T>.</T></Press>
       </FillCard>
       <Sheet open={pick} onClose={() => setPick(false)} title="Run shown">
         <Rows label="Run shown">{runs.map((r) => <Row key={r.id} title={r.label ?? `Run ${r.id}`} sub={runTile(r, false).state} end={r.id === run.id ? <Icon d="check" color={t.c.accentText} /> : undefined} onPress={() => { pickRun?.(r.id); setPick(false); }} />)}</Rows>
