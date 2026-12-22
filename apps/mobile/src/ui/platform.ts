@@ -1,5 +1,6 @@
 // Every difference between the two phones, in one place. Screens never ask Platform.OS themselves.
 import * as Haptics from "expo-haptics";
+import { useNavigation } from "expo-router";
 import { useEffect, useRef } from "react";
 import { BackHandler, Platform, type TextStyle, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -33,13 +34,18 @@ export function useEdges() {
 }
 
 /** Android's back button or gesture closes this layer (a sheet, a menu) before it leaves the page. While `busy` (a
- *  command is being sent) back does nothing: a confirmation is never left half sent. iPhone has no such button. */
+ *  command is being sent) back does nothing: a confirmation is never left half sent. A page that another one covers stays
+ *  alive and keeps its layer, but the button is the covering page's. iPhone has no such button. */
 export function useBackCloses(open: boolean, close: () => void, busy = false) {
-  const now = useRef({ close, busy });
-  useEffect(() => { now.current = { close, busy }; });
+  const page = useNavigation(), now = useRef({ close, busy, page });
+  useEffect(() => { now.current = { close, busy, page }; });
   useEffect(() => {
     if (!open) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => { if (!now.current.busy) now.current.close(); return true; });
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (!now.current.page.isFocused()) return false;
+      if (!now.current.busy) now.current.close();
+      return true;
+    });
     return () => sub.remove();
   }, [open]);
 }

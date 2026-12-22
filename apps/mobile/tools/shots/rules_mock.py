@@ -14,7 +14,8 @@ class Rules(s_liststhemes.ListsMock):
 
     def rpc(self, fn, a):
         if fn == "kb_rule_preview":
-            return {"as_of": "2026-12-11", "universe_size": 503, "picks": [{"rank": i + 1, "symbol": s, "name": None} for i, s in enumerate(PICKS)]}
+            return {"as_of": "2026-12-11", "universe_size": 503,
+                    "picks": [{"rank": i + 1, "symbol": s, "name": None} for i, s in enumerate(PICKS)]}
         return super().rpc(fn, a)
 
 

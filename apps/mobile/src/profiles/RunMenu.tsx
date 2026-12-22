@@ -4,7 +4,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import type { ReactNode } from "react";
-import { View } from "react-native";
+import { View, useWindowDimensions } from "react-native";
 import { signedMoney } from "@kaibot/shared/fmt";
 import { KIND_ICON } from "@kaibot/shared/profiles/colour";
 import { ILL } from "@kaibot/shared/profiles/ill";
@@ -59,15 +59,20 @@ function Under({ words, nets, filter }: { words: string; nets: number; filter: b
   return <View style={{ gap: t.space[1] }}><T size="cap" tone="text2">{words}</T>{(nets > 0 || filter) && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: t.space[1] }}>{nets > 0 && <RunBadge kind="nets" count={nets} />}{filter && <RunBadge kind="filter" />}</View>}</View>;
 }
 const End = ({ children }: { children: ReactNode }) => <View style={{ alignItems: "flex-end", gap: 4, flexShrink: 0 }}>{children}</View>;
+/** A long name or larger text: the row's figures stand under the name, so that no word is broken to make room for them. */
+const useTight = (name: string) => useWindowDimensions().fontScale > 1.1 || name.length > 14;
+const Below = ({ children }: { children: ReactNode }) => <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 4 }}>{children}</View>;
 function MainRow({ r, on, todayPnl, pick }: { r: Run; on: boolean; todayPnl: number | null; pick: () => void }) {
   const t = useTheme(), f = runFacts(r, useRunProfile(r.id).data), name = r.label ?? `Run ${r.id}`, today = on && todayPnl !== null ? todayPnl : null, words = `${f.chip}${LIVE.has(r.status) ? "" : ` · ${r.status}`}`;
-  return <ListRow onAct={pick} selected={on} lead={<Lead kind={f.kind} />} title={name} sub={<Under words={words} nets={f.netsOff.length} filter={f.filterOff} />}
+  const tight = useTight(name), end = on ? <>{today !== null && <Pill v={today} size="cap">{`${signedMoney(today)} today`}</Pill>}<View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Icon d="check" size={14} stroke={2.4} color={t.c.accentText} /><T size="cap" weight="600" tone="accent">Shown</T></View></> : null;
+  return <ListRow onAct={pick} selected={on} lead={<Lead kind={f.kind} />} title={name} sub={<><Under words={words} nets={f.netsOff.length} filter={f.filterOff} />{tight && end && <Below>{end}</Below>}</>}
     label={`${name}, ${words}, main run${on ? ", shown" : ""}${f.netsOff.length ? `, ${f.netsOff.length} safety nets off` : ""}${f.filterOff ? ", market filter off" : ""}${today !== null ? `, ${signedMoney(today)} today` : ""}`}
-    end={on ? <End>{today !== null && <Pill v={today} size="cap">{`${signedMoney(today)} today`}</Pill>}<View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Icon d="check" size={14} stroke={2.4} color={t.c.accentText} /><T size="cap" weight="600" tone="accent">Shown</T></View></End> : undefined} />;
+    end={!tight && end ? <End>{end}</End> : undefined} />;
 }
 function SideRow({ r, open }: { r: SideRun; open: () => void }) {
-  const day = pctWords(r.day_change_pct), chip = kindChip(r.profile.kind, r.level);
-  return <ListRow onAct={open} lead={<Lead kind={r.profile.kind} />} title={r.profile.name} sub={<Under words={chip} nets={r.nets_off.length} filter={r.market_filter_off} />}
+  const day = pctWords(r.day_change_pct), chip = kindChip(r.profile.kind, r.level), tight = useTight(r.profile.name);
+  const end = r.last_session === null ? <T size="cap" tone="text2" style={tight ? undefined : { textAlign: "right", maxWidth: 110 }}>First numbers after tonight</T> : day ? <Pill v={(r.day_change_pct ?? 0) >= 0 ? 1 : -1} size="cap">{`${day} today`}</Pill> : null;
+  return <ListRow onAct={open} lead={<Lead kind={r.profile.kind} />} title={r.profile.name} sub={<><Under words={chip} nets={r.nets_off.length} filter={r.market_filter_off} />{tight && end && <Below>{end}</Below>}</>}
     label={`${r.profile.name}, ${chip}. ${sideWords(r)}${r.nets_off.length ? `. ${r.nets_off.length} safety nets off` : ""}${r.market_filter_off ? ". Market filter off" : ""}${r.last_session === null ? ". First numbers after tonight" : day ? `. ${day} today` : ""}`}
-    end={<End>{r.last_session === null ? <T size="cap" tone="text2" style={{ textAlign: "right", maxWidth: 110 }}>First numbers after tonight</T> : day ? <Pill v={(r.day_change_pct ?? 0) >= 0 ? 1 : -1} size="cap">{`${day} today`}</Pill> : null}</End>} />;
+    end={!tight && end ? <End>{end}</End> : undefined} />;
 }

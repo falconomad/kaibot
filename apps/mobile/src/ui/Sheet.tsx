@@ -21,7 +21,9 @@ export interface SheetProps { open: boolean; onClose: () => void; title: ReactNo
   /** before the title: a tile, an icon */ start?: ReactNode; nav?: SheetNav; /** stays under the scrolling body: the sheet's buttons */ footer?: ReactNode; /** a command is being sent */ busy?: boolean; testID?: string }
 
 export function Sheet({ open, onClose, title, label, children, start, nav, footer, busy = false, testID }: SheetProps) {
-  const t = useTheme(), still = useStill(), edge = useEdges(), { height } = useWindowDimensions();
+  const t = useTheme(), still = useStill(), edge = useEdges(), { height, width, fontScale } = useWindowDimensions();
+  // on a narrow phone or with larger text the two arrows would break the title's words: they get a line of their own
+  const under = !!nav && (width < 390 || fontScale > 1.1);
   const [shown, setShown] = useState(open), since = useRef(0);
   if (open && !shown) setShown(true);
   useEffect(() => { if (open) since.current = Date.now(); }, [open]);
@@ -58,6 +60,7 @@ export function Sheet({ open, onClose, title, label, children, start, nav, foote
   const move = useAnimatedStyle(() => ({ transform: [{ translateY: y.get() }] }));
   const dim = useAnimatedStyle(() => ({ opacity: light.get() }));
   if (!shown) return null;
+  const arrows = nav && <><Round d="back" label={nav.prevLabel ?? "Previous"} onPress={nav.prev ?? null} /><Round d="chevron" label={nav.nextLabel ?? "Next"} onPress={nav.next ?? null} /></>;
   const name = label ?? (typeof title === "string" ? title : undefined);
   return (
     <Modal visible transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={close}>
@@ -73,10 +76,11 @@ export function Sheet({ open, onClose, title, label, children, start, nav, foote
                 <View style={{ position: "absolute", top: t.space[2], left: 0, right: 0, alignItems: "center" }}><View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: t.c.lineStrong }} /></View>
                 {start}
                 <View style={{ flex: 1 }}>{typeof title === "string" ? <T size="lg" weight="600" accessibilityRole="header">{title}</T> : title}</View>
-                {nav && <><Round d="back" label={nav.prevLabel ?? "Previous"} onPress={nav.prev ?? null} /><Round d="chevron" label={nav.nextLabel ?? "Next"} onPress={nav.next ?? null} /></>}
+                {!under && arrows}
                 <Round d="close" label="Close" onPress={busy ? null : close} />
               </View>
             </GestureDetector>
+            {under && <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: t.space[3], paddingRight: t.space[3], paddingBottom: t.space[2] }}>{arrows}</View>}
             <GestureDetector gesture={Gesture.Simultaneous(list, pull)}>
             <ScrollView bounces={false} overScrollMode="never" scrollEventThrottle={16} onScroll={(e) => { scrolled.set(e.nativeEvent.contentOffset.y); }} style={{ flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: t.space[5], paddingTop: t.space[1], paddingBottom: footer ? t.space[4] : t.space[6] + edge.bottom, gap: t.space[3] }}
               keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>

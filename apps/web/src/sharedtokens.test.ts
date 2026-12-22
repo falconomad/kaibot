@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import tokens from "./tokens.css?raw";
 import v4 from "./v4tokens.css?raw";
 import hues from "./components/hues.css?raw";
-import tones from "./components/tones.css?raw";
+import tones from "./components/tiles.css?raw";
 import potbar from "./components/potring.css?raw";
 
 // read through globs: the web build type-checks this file, and must not need a folder outside apps/web

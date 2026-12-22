@@ -8,6 +8,7 @@ import { signOutHere } from "../lib/signout";
 import { LEVELS } from "../lib/model";
 import { defaultRun } from "../lib/derive";
 import { PageSkeleton, skeletonFor } from "./PageSkeleton";
+import { pageHeading } from "../lib/pagetitle";
 import { mainNav } from "../lib/navDirection";
 import { useTabTapTop } from "./tabtop";
 import { ErrorState } from "./States";
@@ -17,7 +18,7 @@ import { type Experiment, experimentTag, experimentsFrom, multiDayFrom } from ".
 import { ExperimentSheetBody, engineDetail } from "./Experiment";
 import { ruleName } from "../lib/explain";
 import { type StopFacts, holdingsLine } from "../lib/stopfacts";
-import { Sheet } from "./Sheet";
+import { Sheet } from "./SheetLater";
 import { NavMenu } from "./NavMenu";
 import { preloadRoute } from "../routes";
 import { DEST, MORE_ICON, NAV, TABS, type Tab, navKind, tabOf, under } from "../lib/navmap";
@@ -279,7 +280,7 @@ function PendingShell({ path, search }: { path: string; search: string }) {
         </span>
         <AccountMenu />
       </header>
-      <div className="body body-pending" aria-busy="true"><main id="main" tabIndex={-1}><PageSkeleton page={skeletonFor(path, search)} /></main></div>
+      <div className="body body-pending" aria-busy="true"><main id="main" tabIndex={-1}><PageSkeleton page={skeletonFor(path, search)} title={pageHeading(path)} delay={0} /></main></div>
       <TabBar dot={null} />
     </div>
   );
@@ -421,7 +422,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
         <div className="body body-pending" aria-busy="true"><main id="main" tabIndex={-1}>
           {stored && !online ? <div className="card" role="status"><b>Offline · as of {hm(snapshot.at)}</b>
             <span className="muted">This page needs a connection. <Link to="/">Home</Link> shows the figures from {hm(snapshot.at)}.</span></div>
-            : <PageSkeleton page={skeletonFor(pathname, search)} />}
+            : <PageSkeleton page={skeletonFor(pathname, search)} title={pageHeading(pathname)} delay={0} />}
         </main></div>
       ) : (
         <div className="body" key="ready">
@@ -433,7 +434,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
                 (view-transition class kb-nav; the direction is <html data-nav>, lib/navDirection.ts). D7-10 (#1669): while
                 a page's chunk loads with nothing on screen yet, that page's own skeleton, after 300 ms. */}
             <ViewTransition default={vt}>
-            <Suspense fallback={<PageSkeleton page={skeletonFor(pathname, search)} />}>
+            <Suspense fallback={<PageSkeleton page={skeletonFor(pathname, search)} title={pageHeading(pathname)} />}>
               <KeptPages tabs={tabs} ready={ready} context={{ run, runs: list, overview: stored ? overview.data : o, overviewError: !overview.data && overview.isError ? overview.error : undefined,
                 retryOverview: () => { void overview.refetch(); }, link, meters: stored ? undefined : { dayPct, dd: limits?.dd ?? dd, replay: run.kind === "replay", limits },
                 pickRun, risk, red, stops: stored ? undefined : stops,

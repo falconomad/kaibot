@@ -325,58 +325,58 @@ export const ease = {
   ]
 } as const;
 
-/** Colour groups per theme: a tone's text, tint, line and fill (components/tones.css), a hue's text, tint and line
+/** Colour groups per theme: a tone's text, tint, line and fill (components/tiles.css), a hue's text, tint and line
  *  (components/hues.css, potring.css), and the page glow's colour. */
 export const groups = {
   dark: {
     tones: {
       blue: {
         c: "#7FB4F9",
+        f: "#183863",
         t: "#0F1F39",
-        l: "#174189",
-        f: "#183863"
+        l: "#174189"
       },
       cyan: {
         c: "#5BD5E5",
+        f: "#034047",
         t: "#002D32",
-        l: "#025E67",
-        f: "#034047"
+        l: "#025E67"
       },
       violet: {
         c: "#C9B7FD",
+        f: "#3C2D5F",
         t: "#231E30",
-        l: "#50466C",
-        f: "#3C2D5F"
+        l: "#50466C"
+      },
+      mauve: {
+        c: "#EF9EDE",
+        f: "#522549",
+        t: "#381A32",
+        l: "#6F3F65"
       },
       green: {
         c: "#3ADD98",
+        f: "#00442A",
         t: "#092B1C",
-        l: "#0A5C3B",
-        f: "#00442A"
+        l: "#0A5C3B"
       },
       red: {
         c: "#FF716D",
+        f: "#5C2321",
         t: "#371715",
-        l: "#AD4B48",
-        f: "#5C2321"
+        l: "#AD4B48"
       },
       amber: {
         c: "#F7B746",
+        f: "#4A3302",
         t: "#32240B",
-        l: "#906E34",
-        f: "#4A3302"
-      },
-      spy: {
-        c: "#CB95CE",
-        t: "#4D2650",
-        l: "#5D2E60",
-        f: "#4D2650"
+        l: "#906E34"
       },
       grey: {
         c: "#C0C5CD",
+        f: "#1B1E23",
         t: "#1B1E23",
-        l: "#40454F",
-        f: "#1B1E23"
+        l: "#40454F"
       }
     },
     hues: {
@@ -472,51 +472,51 @@ export const groups = {
     tones: {
       blue: {
         c: "#1A54B7",
+        f: "#D5E6FE",
         t: "#ECF4FF",
-        l: "#B4D4FE",
-        f: "#D5E6FE"
+        l: "#B4D4FE"
       },
       cyan: {
         c: "#04616B",
+        f: "#C3EEF4",
         t: "#D1F2F7",
-        l: "#86D7E2",
-        f: "#C3EEF4"
+        l: "#86D7E2"
       },
       violet: {
         c: "#6844AA",
+        f: "#E6E0FE",
         t: "#F0EBFF",
-        l: "#C0B7DF",
-        f: "#E6E0FE"
+        l: "#C0B7DF"
+      },
+      mauve: {
+        c: "#7F3471",
+        f: "#F9DAF1",
+        t: "#FBE3F5",
+        l: "#E9B4DC"
       },
       green: {
         c: "#00764C",
+        f: "#CCEEDA",
         t: "#D8F8E5",
-        l: "#8ECFAC",
-        f: "#CCEEDA"
+        l: "#8ECFAC"
       },
       red: {
         c: "#BC262F",
+        f: "#FEDBD8",
         t: "#FFE9E6",
-        l: "#D14E4D",
-        f: "#FEDBD8"
+        l: "#D14E4D"
       },
       amber: {
         c: "#835B05",
+        f: "#F5E2C4",
         t: "#FFECCF",
-        l: "#A87507",
-        f: "#F5E2C4"
-      },
-      spy: {
-        c: "#78377C",
-        t: "#F9E6F9",
-        l: "#EEC4F0",
-        f: "#F9E6F9"
+        l: "#A87507"
       },
       grey: {
         c: "#40454F",
+        f: "#E4E6EA",
         t: "#E4E6EA",
-        l: "#808692",
-        f: "#E4E6EA"
+        l: "#808692"
       }
     },
     hues: {

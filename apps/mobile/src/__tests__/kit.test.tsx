@@ -63,6 +63,13 @@ test("Android's back closes a layer first and waits while it is busy", async () 
   await r.again(<Layer busy />);
   expect(press!()).toBe(true);
   expect(close).toHaveBeenCalledTimes(1);
+  // another page lies on top ("New paper run" from the header, over an open list): back is that page's, not ours
+  await r.again(<Layer busy={false} />);
+  const route = (jest.requireMock("expo-router") as { __route: { focused: boolean } }).__route;
+  route.focused = false;
+  expect(press!()).toBe(false);
+  route.focused = true;
+  expect(close).toHaveBeenCalledTimes(1);
   spy.mockRestore();
 });
 test("text: each weight is its own font file; Android gets no extra line padding", async () => {

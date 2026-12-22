@@ -90,7 +90,7 @@ export function buildTokens(tokensCss: string, v4Css: string, huesCss = "", tone
     if (m && k.startsWith("ease")) ease[camel(k)] = m[1].split(",").map(Number);
   }
   const groups = (scope: Vars, hueScope: Vars) => ({
-    tones: classes(tonesCss, /\.t-([a-z]+)\s*\{([^}]*)\}/g, [scope, roles, base]),
+    tones: classes(tonesCss.replace(/--t([nftl]):/g, (_, k: string) => `--${k === "n" ? "c" : k}:`), /\.tn-([a-z]+)\s*\{([^}]*)\}/g, [scope, roles, base]),
     hues: classes(huesCss + ringCss, /\.hue-([A-Za-z]+)\s*\{([^}]*)\}/g, [hueScope, scope, roles, base]),
     glow: glow(scope),
   });
@@ -126,7 +126,7 @@ export const duration = ${lit(duration)} as const;
 /** Motion curves, as cubic-bezier's four numbers */
 export const ease = ${lit(ease)} as const;
 
-/** Colour groups per theme: a tone's text, tint, line and fill (components/tones.css), a hue's text, tint and line
+/** Colour groups per theme: a tone's text, tint, line and fill (components/tiles.css), a hue's text, tint and line
  *  (components/hues.css, potring.css), and the page glow's colour. */
 export const groups = ${lit({ dark: groups(dark, hueDark), light: groups({ ...base, ...light }, hueLight) })} as const;
 `;

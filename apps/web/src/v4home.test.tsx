@@ -4,14 +4,16 @@ import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import type { ReactElement } from "react";
-import { HomeStatus, TopHoldings } from "./components/StatusRows";
+import { HomeStatus } from "./components/StatusRows";
+import { TopHoldings } from "./components/TopHoldings";
 import { holdingRows } from "./lib/holdrows";
-import { Live } from "./pages/Home";
+import { Live, loadLow } from "./pages/Home";
 import { Shell } from "./components/Shell";
 import { parseBook } from "./lib/book";
 import type { Overview } from "./lib/api";
 import { RAW_BOOK } from "./pages/testkit-book";
 import { ctxFor, emptyOverview, paperRun, render, replayRun, text } from "./pages/testkit";
+await loadLow(); // Home's second file, as on a page that has settled
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
 vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });

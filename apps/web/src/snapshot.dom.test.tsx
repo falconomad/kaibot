@@ -7,9 +7,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { client, mount, settle, unmount } from "./a11y/dom";
 import { Shell } from "./components/Shell";
-import { Live } from "./pages/Home";
+import { Live, loadLow } from "./pages/Home";
 import { emptyOverview, paperRun } from "./pages/testkit";
 import type { Snapshot } from "./lib/snapshot";
+await loadLow(); // Home's second file, as on a page that has settled
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
 
