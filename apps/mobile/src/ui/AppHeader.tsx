@@ -92,7 +92,7 @@ export function HaltBar({ items, f }: { items: string[]; f?: Frame }) {
       <Press scale={0.98} onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={items.length > 1 ? `${items[0]}, and ${items.length - 1} more` : items[0]} style={{ minHeight: t.size.tap, justifyContent: "center" }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[2], minHeight: t.size.tap, paddingHorizontal: t.space[3], borderRadius: t.radius.input, backgroundColor: t.c.lossTint }}>
           <Icon d={TILE_ICON.warn} size={17} color={t.c.down} />
-          <T size="sm" weight="600" numberOfLines={1} style={{ flex: 1 }}>{items[0]}</T>
+          <T size="sm" weight="600" numberOfLines={2} style={{ flex: 1, paddingVertical: t.space[1] }}>{items[0]}</T>
           {items.length > 1 && <T size="cap" weight="700" tone="text2">{`+${items.length - 1}`}</T>}
           <Icon d="chevron" size={16} color={t.c.down} />
         </View>
