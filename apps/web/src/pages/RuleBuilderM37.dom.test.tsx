@@ -11,7 +11,7 @@ import { Rules } from "./Rules";
 import { RuleScreen } from "./RuleScreen";
 import { RuleBuilder } from "./RuleBuilder";
 import { SIGNALS } from "../lib/rules";
-import { SIGNAL_PICS } from "../components/SignalPic";
+import { SIGNAL_PATHS } from "../lib/signalPics";
 import { rulePollMs } from "./RuleScreen";
 import { ruleFrom } from "../lib/rules";
 
@@ -70,7 +70,7 @@ const phoneOn = () => {
 
 describe("B7-6 (#1623): every 'Looks for' tile has its picture", () => {
   it("has a picture for each menu id, and draws one on each tile", async () => {
-    for (const s of SIGNALS) expect(SIGNAL_PICS[s.id], s.id).toBeDefined();
+    for (const s of SIGNALS) expect(SIGNAL_PATHS[s.id], s.id).toBeDefined();
     await mount(<RuleScreen />, { ctx, path: "/rule/rules/5", route: "/rule/rules/:id" });
     await settle(); await settle();
     const tiles = [...document.querySelectorAll(".rules-tile")];

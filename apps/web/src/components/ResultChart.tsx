@@ -6,49 +6,15 @@
 // "Deepest fall" figure stays the one stated. Part of the rule result page's chunk (lazy); no chart library.
 import { useMemo, useState } from "react";
 import { dateWord } from "../lib/fmt";
+import { RESULT_BOX, indexFrom, pct, resultGeometry, yearMarks, yearRows, type ResultPoint } from "../lib/resultChart";
 import { pointAt, scrubHandlers, useChartWidth } from "./useChartWidth";
 import "./resultchart.css";
 
-type Pt = { d: string; rule: number; spy: number };
-const H = 200, S = 60, M = { t: 10, r: 10, b: 22, l: 44 };
-const pct = (v: number) => `${v > 0.05 ? "+" : v < -0.05 ? "−" : ""}${Math.abs(v).toFixed(1)}%`;
-
-/** Each calendar year in the series: the change of the rule and of the same amount in SPY, from the year's last close
- *  before it (the series' first point for the first year) to its last close. A part year says so. */
-export function yearRows(s: Pt[]): { year: string; rule: number; spy: number; part: boolean }[] {
-  const out: { year: string; rule: number; spy: number; part: boolean }[] = [];
-  let from = s[0];
-  for (let i = 0; i < s.length; i++) {
-    const y = s[i].d.slice(0, 4);
-    const end = i === s.length - 1 || s[i + 1].d.slice(0, 4) !== y;
-    if (!end) continue;
-    const first = from === s[0] && s[0].d.slice(0, 4) === y;
-    out.push({ year: y, rule: (s[i].rule / from.rule - 1) * 100, spy: (s[i].spy / from.spy - 1) * 100,
-      part: (first && s[0].d.slice(5) > "01-10") || (i === s.length - 1 && s[i].d.slice(5) < "12-20") });
-    from = s[i];
-  }
-  return out;
-}
-
-/** Up to four year marks: the first point of a year, every k-th year so that no more than four are shown. */
-export function yearMarks(s: Pt[]): { i: number; label: string }[] {
-  const all = s.flatMap((p, i) => (i > 0 && p.d.slice(0, 4) !== s[i - 1].d.slice(0, 4) ? [{ i, label: p.d.slice(0, 4) }] : []));
-  const k = Math.ceil(all.length / 4);
-  return all.filter((_, j) => j % k === 0);
-}
-
-/** C7-6 (#1614): the first point on or after a date (YYYY-MM-DD...), or null when the date is outside the series. */
-export function indexFrom(s: Pt[], date: string | null | undefined): number | null {
-  if (!date || s.length < 2) return null;
-  const d = date.slice(0, 10);
-  if (d <= s[0].d.slice(0, 10) || d > s[s.length - 1].d.slice(0, 10)) return null;
-  const i = s.findIndex((p) => p.d.slice(0, 10) >= d);
-  return i > 0 ? i : null;
-}
+const { h: H, s: S, m: M } = RESULT_BOX;
 
 /** `unseenFrom`: the test's "kept unseen from" date (C7-6): the part after it is shaded and labelled. `frozenOn`: the day
  *  the rule was frozen, marked with a line when it falls inside the series (the test's prices usually end before it). */
-export function ResultChart({ series: s, unseenFrom = null, frozenOn = null }: { series: Pt[]; unseenFrom?: string | null; frozenOn?: string | null }) {
+export function ResultChart({ series: s, unseenFrom = null, frozenOn = null }: { series: ResultPoint[]; unseenFrom?: string | null; frozenOn?: string | null }) {
   const [boxRef, bw] = useChartWidth<HTMLElement>(640);
   const W = Math.max(280, bw);
   const [hover, setHover] = useState<number | null>(null);
@@ -57,20 +23,7 @@ export function ResultChart({ series: s, unseenFrom = null, frozenOn = null }: {
   const after = !!unseenFrom && s.length > 1 && unseenFrom.slice(0, 10) > s[s.length - 1].d.slice(0, 10);
   const band = after ? Math.max(64, Math.round((W - M.l - M.r) * 0.16)) : 0;
   const R = M.r + band;
-  const g = useMemo(() => {
-    const rule = s.map((x) => (x.rule / s[0].rule) * 100), spy = s.map((x) => (x.spy / s[0].spy) * 100);
-    const lo = Math.min(...rule, ...spy), hi = Math.max(...rule, ...spy);
-    const xs = (i: number) => M.l + (i / (s.length - 1)) * (W - M.l - R);
-    const ys = (v: number) => M.t + (1 - (v - lo) / (hi - lo || 1)) * (H - M.t - M.b);
-    const path = (vs: number[]) => vs.map((v, i) => `${i ? "L" : "M"}${xs(i).toFixed(1)},${ys(v).toFixed(1)}`).join(" ");
-    let peak = -Infinity;
-    const dd = rule.map((v) => { peak = Math.max(peak, v); return ((peak - v) / peak) * 100; });
-    const ddMax = Math.max(...dd, 0.0001);
-    const top = H + 6, depth = S - 28;
-    const strip = `M${M.l},${top} ` + dd.map((d, i) => `L${xs(i).toFixed(1)},${(top + (d / ddMax) * depth).toFixed(1)}`).join(" ") + ` L${W - R},${top} Z`;
-    const deepest = dd.indexOf(Math.max(...dd));
-    return { rule, spy, lo, hi, xs, ys, path, dd, ddMax, strip, deepest, top, depth };
-  }, [s, W, R]);
+  const g = useMemo(() => resultGeometry(s, W, R), [s, W, R]);
   const years = useMemo(() => yearRows(s), [s]);
   const marks = useMemo(() => yearMarks(s), [s]);
   const scrub = scrubHandlers((i) => setHover(i), (e) => pointAt(e.clientX, (e.currentTarget as Element).getBoundingClientRect(), W, M.l, R, s.length));

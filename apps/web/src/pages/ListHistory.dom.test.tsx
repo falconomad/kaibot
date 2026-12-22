@@ -8,7 +8,8 @@ import { all, doing, mount, q, reducedMotionOn, settle, unmount } from "../a11y/
 import { parseHistory, type HistoryItem } from "../lib/history";
 import type { Item } from "../lib/tickers";
 import { ListHistory } from "./ListHistory";
-import { MyListsCard, historySymbols, type ListEditor } from "./MyLists";
+import { MyListsCard } from "./MyLists";
+import { historySymbols, type ListEditor } from "../lib/hooks/useLists";
 
 const rec = vi.hoisted(() => ({ status: vi.fn<(s: string[]) => Promise<unknown>>(), request: vi.fn<(s: string[]) => Promise<unknown>>() }));
 vi.mock("../lib/api", async () => {
