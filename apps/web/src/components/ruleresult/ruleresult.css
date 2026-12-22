@@ -22,7 +22,7 @@
 .rr-stage { border-width: 2px; } .rr-road .done .rr-stage { background: var(--ink); border-color: var(--ink); color: var(--paper); }
 .rr-road .now .rr-stage { border-color: var(--h); color: var(--h); background: var(--ht); } .rr-road .now .rr-word { color: var(--h); font-weight: 600; } .rr-road .next .rr-stage { border-style: dashed; }
 .rules-figure[class*="hue-"] { border-color: var(--hl); background: linear-gradient(150deg, var(--ht), var(--surface) 85%); } .rules-figure[class*="hue-"] .rules-label { color: var(--h); }
-.rr-read { display: block; width: 100%; min-height: 44px; margin: 0; padding: 0; accent-color: var(--s-pot); touch-action: pan-y; }
+.rr-read { display: block; width: 100%; min-height: 44px; margin: 0; padding: 0; accent-color: var(--s-pot); touch-action: pan-y; } .rx-weeks + .rr-read { accent-color: var(--h); }
 
 /* the paper experiment's form */
 .rx-end { display: flex; align-items: center; gap: var(--sp-2); } .rx-end > span { flex: 1; min-width: 0; } .rx-end b { font-size: var(--t-lg); }

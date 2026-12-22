@@ -35,6 +35,10 @@ button.rb-node { position: relative; min-height: 48px; min-width: 44px; padding:
 .rules-phone .rules-field > h2 .rules-n { display: none; }
 .rules-phone .rules-step { font-size: var(--t-cap); }
 .rules-phone :is(button, input, textarea, a) { scroll-margin-top: calc(var(--row) * 5); scroll-margin-bottom: calc(var(--row) * 3); }
+/* the step's number stands at the right of its title */
+.rules-phone .rules-step.inline { position: relative; text-align: right; line-height: 28px; height: 28px; margin-bottom: calc((28px + var(--sp-3)) * -1); pointer-events: none; } /* token-exempt: one line's own height */
+.rules-choice, .rules-tile { display: grid; align-content: start; grid-template-columns: minmax(0, 1fr); }
+.rules-choices.pair { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); } .rules-choices.pair .rules-choice { padding: var(--sp-3); } .rules-choices.pair .rules-tile-meta { font-size: var(--t-cap); }
 .rules-field .rules-n { border-color: var(--h, var(--control)); color: var(--h, var(--slate)); }
 .rb-nexticon { display: inline-flex; vertical-align: middle; align-items: center; justify-content: center; width: 26px; height: 26px; margin-right: var(--sp-2); border-radius: var(--r-pill); background: var(--ht); color: var(--h); }
 

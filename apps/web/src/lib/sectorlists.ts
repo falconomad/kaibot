@@ -41,5 +41,5 @@ export function pickHint(themes: Themes, need: number): string {
   const most = sizes.length ? Math.max(...sizes) : 0;
   const themesNeeded = most ? Math.ceil(need / most) : 0;
   return `Pick a sector, or one or more themes. A rule needs at least ${need} stocks: a sector marked “enough for a rule” has them on its own`
-    + (most ? `; a theme holds at most ${most}, so it takes ${themesNeeded} or more themes together.` : ".");
+    + (most ? (themesNeeded > 1 ? `; a theme holds at most ${most}, so it takes ${themesNeeded} or more themes together.` : `; a theme with fewer needs a second one.`) : ".");
 }

@@ -140,10 +140,8 @@ h1.rules-top-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: var(--t
 .lists-tabs { margin: var(--sp-4) 0; }
 @media (max-width: 760px) { .lists-tabs { display: flex; align-self: stretch; } .lists-tabs > button { flex: 1; } }
 .lists-foot { margin: var(--sp-4) 0 0; }
-.lists-card { max-width: 960px; }
 .lists-card > .kb-ml { background: var(--surface); margin: 0; }
 .lists-card { margin: 0; }
-@media (min-width: 761px) { .lists-card { padding: var(--sp-6); } }
 
 /* R9 "Describe an idea" (#1457): the entry on R3 and R4, the "suggested" tag and the drafted note */
 .rules-head-acts { display: inline-flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
