@@ -47,21 +47,23 @@ export function ListsScreen() {
   if (p.list !== asked) { setAsked(p.list); if (p.list) { setAt(p.list); setTab("lists"); } }
   // the list is picked once the saved lists have it, and once only: what is typed in it stays while the owner looks elsewhere
   useEffect(() => {
-    if (at === null || at === opened.current) return;
+    if (at === null) { if (opened.current && ed.isNew) opened.current = null; return; } // it was deleted: its name can be opened again
+    if (at === opened.current) return;
     if (at === "") { opened.current = ""; ed.pick(null); return; }
     const l = ed.saved.find((x) => x.name === at);
     if (l) { opened.current = at; if (ed.sel !== at) ed.pick(l); }
   }, [at, ed.saved]); // eslint-disable-line react-hooks/exhaustive-deps
-  const close = () => { setAt(null); if (p.list || p.new) router.setParams({ list: undefined, new: undefined }); };
+  // back on the lists the address names no list any more, so the same one can be asked for again
+  useEffect(() => { if (at === null && (p.list || p.new)) router.setParams({ list: undefined, new: undefined }); }, [at, p.list, p.new]);
+  const close = () => setAt(null), [had, setHad] = useState(false), [saving, setSaving] = useState<string | null>(null);
   useBackCloses(at !== null, close);
-  // a save gives a new list its name
-  const sel = ed.isNew ? null : ed.sel;
-  useEffect(() => { if (at !== null && ed.save.kind === "saved" && sel && sel !== at) { opened.current = sel; setAt(sel); } }, [ed.save.kind, sel, at]);
-  const had = useRef(false), gone = () => { opened.current = null; close(); };
-  useEffect(() => { if (ed.cur) had.current = true; else if (had.current && ed.isNew) { had.current = false; if (at) gone(); } }, [ed.cur, ed.isNew]); // eslint-disable-line react-hooks/exhaustive-deps
-  const pick = usePick((nm) => { opened.current = null; setAt(nm); setTab("lists"); });
+  // a save gives a new list its name; a deleted one leaves its editor
+  if (saving !== null && (ed.save.kind === "error" || (ed.save.kind === "saved" && ed.sel === saving))) { setSaving(null); if (at !== null && ed.save.kind === "saved") setAt(saving); }
+  if (ed.cur && !had) setHad(true);
+  if (!ed.cur && had && ed.isNew) { setHad(false); if (at) setAt(null); }
+  const pick = usePick((nm) => { setAt(nm); setTab("lists"); });
   const refresh = () => qc.invalidateQueries({ queryKey: ["tickerLists"] });
-  if (at !== null) return <Screen key="edit" testID="list-edit" onRefresh={refresh}><Editor ed={ed} name={at} onBack={close} /></Screen>;
+  if (at !== null) return <Screen key="edit" testID="list-edit" onRefresh={refresh}><Editor ed={ed} name={at} onBack={close} onSave={() => { setSaving(ed.name.trim()); void ed.saveList(); }} /></Screen>;
   return (
     <Screen key="lists" testID="lists" onRefresh={refresh} footer={tab === "themes" && pick.keys.length ? <ThemeSave pick={pick} /> : undefined}>
       <RulesHead at="lists" />
@@ -97,7 +99,7 @@ function MyLists({ ed, open }: { ed: ListEditor; open: (name: string) => void })
 }
 
 /** One list's editor. `name`: the list that was opened, "" for a new one. */
-function Editor({ ed, name, onBack }: { ed: ListEditor; name: string; onBack: () => void }) {
+function Editor({ ed, name, onBack, onSave }: { ed: ListEditor; name: string; onBack: () => void; onSave: () => void }) {
   const t = useTheme(), still = useStill(), field = useField(), { t: n } = ed, [about, setAbout] = useState<string | null>(null);
   const blocker = saveBlocker(ed.name, ed.items), canSave = !blocker && !ed.same && ed.save.kind !== "saving", missing = ed.lists.isError && isMissingFunction(ed.lists.error);
   const saveNote = ed.save.kind === "error" ? ed.save.text : ed.save.kind === "saved" ? (ed.same ? "Saved. Refused tickers were left out." : "Saved.") : ed.same ? "Saved lists stay here for next time."
@@ -144,7 +146,7 @@ function Editor({ ed, name, onBack }: { ed: ListEditor; name: string; onBack: ()
         {ed.removed && <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: t.space[3], paddingLeft: t.space[4], borderRadius: t.radius.pill, backgroundColor: t.c.text }}><T size="sm" style={{ color: t.c.bg }}>{`Removed ${ed.removed.item.symbol}`}</T><Press onPress={ed.undo} accessibilityLabel="Undo" style={{ minHeight: t.size.tap, paddingHorizontal: t.space[4], justifyContent: "center" }}><T size="sm" weight="600" style={{ color: t.c.bg, textDecorationLine: "underline" }}>Undo</T></Press></View>}
         <Note>{!n.total ? "Nothing added yet" : `${n.accepted.length} accepted${n.refused.length ? ` · ${n.refused.length} refused` : ""}${n.checking.length ? ` · ${n.checking.length} checking` : ` · ${listFit(n.accepted.length)}`}`}</Note>
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: t.space[3] }}>
-          <Button primary={canSave} label={ed.save.kind === "saving" ? "Saving…" : ed.same ? "Saved" : ed.cur ? "Save changes" : "Save list"} disabled={!canSave} onPress={() => void ed.saveList()} />
+          <Button primary={canSave} label={ed.save.kind === "saving" ? "Saving…" : ed.same ? "Saved" : ed.cur ? "Save changes" : "Save list"} disabled={!canSave} onPress={onSave} />
           <Note tone={ed.save.kind === "error" ? "down" : "text2"} accessibilityLiveRegion="polite" style={{ flexGrow: 1, flexShrink: 1, flexBasis: 160 }}>{saveNote}</Note>
         </View>
         {ed.cur && !ed.deleteMissing() && <Button kind="link" label="Delete list" onPress={ed.askDelete} />}

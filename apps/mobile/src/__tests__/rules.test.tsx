@@ -260,6 +260,18 @@ test("My lists: a row opens its editor; Android's back and the link return to th
   await act(async () => { expect(backs.at(-1)!()).toBe(true); });
   expect(await row()).toBeTruthy();
   expect(backs).toHaveLength(0);
+  // saved under a new name, then another list: the editor follows the save, and later the owner, not the last save
+  server.__answers.kb_save_ticker_list = (a: { p_name: string; p_symbols: string[] }) => { const l = server.__answers.kb_ticker_lists as { lists: object[] };
+    server.__answers.kb_ticker_lists = { ...l, lists: [...l.lists, { name: a.p_name, updated_at: null, symbols: a.p_symbols }] }; return { ok: true }; };
+  await fireEvent.press(await row());
+  await fireEvent.changeText(await screen.findByLabelText("List name"), "Chips two");
+  await fireEvent.press(screen.getByRole("button", { name: "Save changes" }));
+  expect(await screen.findByRole("header", { name: "Chips two" })).toBeTruthy();
+  await fireEvent.press(screen.getByRole("link", { name: "Back to My lists" }));
+  await fireEvent.press(await row());
+  expect(await screen.findByRole("header", { name: "Chips" })).toBeTruthy();
+  expect(screen.queryByText("Saved.")).toBeNull();
+  await fireEvent.press(screen.getByRole("link", { name: "Back to My lists" }));
   await fireEvent.press(screen.getByRole("button", { name: "New list" }));
   expect(await screen.findByText("0 of 40 tickers")).toBeTruthy();
   await fireEvent.press(screen.getByRole("link", { name: "Back to My lists" }));
