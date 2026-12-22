@@ -207,6 +207,7 @@ def test_the_committed_allow_list_loads_and_lists_exactly_the_approved_scripts()
                               "kaibot.engine.research",  # #870 (C5): the engine + SimBroker run, SimBroker only
                               "kaibot.evaluation.rule_tests",  # #1392: queued rule tests, as the helper
                               "kaibot.evaluation.rule_preview",  # #1619: the builder's daily picks snapshot
+                              "kaibot.evaluation.profile_trials",  # #1909: a replay per saved Custom version
                               "kaibot.evaluation.side_runs"}  # #1910: the side runs' evening (SimBroker only)
     assert not cfg.specs["scripts/shadow_results.py"].flags and not cfg.specs["scripts/shadow_results.py"].writes
     assert cfg.repo == "falconomad/kaibot" and cfg.tail_lines == 150
@@ -1350,6 +1351,19 @@ def test_the_rule_tests_entry_is_strict_1392():
     assert sorted(w["weekday"] for w in weekly) == sorted(["monday", "tuesday", "wednesday", "thursday", "friday"])
     for w in weekly:
         assert rr.check_job({k: v for k, v in w.items()}, cfg, weekly=w["id"]).args == ("--max", "3")
+
+
+def test_the_profile_trials_entry_is_strict_1909():
+    """#1909: one replay per saved Custom version, as the helper (no env, no writes), heavy, at most 2 hours,
+    --max 1 to 3 only (the module takes up to 5)."""
+    cfg = rr.load_allowed()
+    spec = cfg.specs["kaibot.evaluation.profile_trials"]
+    assert set(spec.flags) == {"--max"} and not spec.env and not spec.writes and spec.heavy and spec.timeout_min == 120
+    for ok in ("1", "2", "3"):
+        assert rr.check_args(spec, ["--max", ok])
+    for bad in ("0", "4", "5", "10", "3 "):
+        with pytest.raises(rr.JobError):
+            rr.check_args(spec, ["--max", bad])
 
 
 def test_the_rule_preview_entry_is_strict_1619():
