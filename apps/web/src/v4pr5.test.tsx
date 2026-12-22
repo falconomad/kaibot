@@ -68,11 +68,11 @@ describe("Trade detail: the result first, detail in accordions", () => {
     const at = { path: "/positions/7?tab=gate", route: "/positions/:id", seeds: [{ key: ["trade", "7"], data: d }], ctx };
     const html = render(<TradeDetailPage />, at);
     const t = text(html);
-    expect(t).toContain("Why it closed stop hit");
-    expect(t).toContain("Rule Trend momentum Experiment · failed the ten-year test · paper only");
-    expect(t).toContain("Stop · target $140.00 · $170.00");
-    expect(html).toContain('<details class="acc tfill t-cyan" open="" id="trade-gate">');
-    expect(html).toMatch(/<details class="acc tfill t-cyan" id="trade-room">/);
+    expect(t).toContain("Why it closed Stop hit.");
+    expect(t).toContain("Trend momentum Experiment · failed the ten-year test · paper only");
+    expect(html).toContain("stop $140.00, target $170.00"); // the price picture, in words
+    expect(html).toContain('<details class="sp-fold" open="" id="trade-gate">');
+    expect(html).toMatch(/<details class="sp-fold" id="trade-room">/);
   });
 });
 

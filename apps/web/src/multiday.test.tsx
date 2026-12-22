@@ -74,16 +74,15 @@ describe("Positions with #247's data", () => {
     expect(t).toContain("The pot is 2.2% below its peak. kaibo ends this rule if it falls 21% below its peak.");
     expect(t).toMatch(/At the close of .* XOM Sell all 2 shares · fell out of the top ranks waiting for the close/);
     expect(t).toContain("AAPL Add 3 shares · in the top ranks waiting for the close · 1 of 4 held");
-    expect(html).toMatch(/<b>XOM<\/b>.*?<span class="row-plan">Selling tonight<\/span>/);
-    expect(html).toMatch(/<b>NVDA<\/b>.*?<span class="row-plan">Adding 2 tonight<\/span>/);
+    expect(html).toMatch(/<b>Exxonmobil<\/b>.*?<span class="sp-row-tag">Selling tonight<\/span>/);
+    expect(html).toMatch(/<b>NVIDIA<\/b>.*?<span class="sp-row-tag">Adding 2 tonight<\/span>/);
   });
   it("before 0020 and the engine code: nothing new", () => {
     const html = render(<Positions />, { ctx: ctxFor(run), seeds: [{ key: ["book", 1], data: book }, { key: ["md-plan", 1], data: null }] });
-    expect(html).not.toMatch(/row-plan|next-close|Multi-day book:/);
+    expect(html).not.toMatch(/sp-row-tag|nc-state|Multi-day book:/);
   });
   it("the styles keep a row's tag and the plan's lines inside a 375 px screen", () => {
-    expect(css).toMatch(/\.nc-list li > \* \{ min-width: 0; overflow-wrap: anywhere; \}/);
-    expect(css).toMatch(/\.row-plan \{[^}]*color: var\(--warn-text\)/);
+    expect(css).toMatch(/\.nc-state \{ flex: none; max-width: 9em; \}/);
   });
 });
 

@@ -14,9 +14,9 @@ export const companyName = (s: string) => META[s]?.name ?? s;
 export function shortName(symbol: string): string | null {
   const n = companyName(symbol);
   if (!n || n === symbol) return null;
-  let s = n.replace(/\s*\(.*\)$/, "");
+  let s = n.replace(/\s*\(.*\)$/, "").replace(/^The /, "").replace(/\.com\b/, "");
   for (let i = 0; i < 3; i++)
-    s = s.replace(/[,\s]+(Corporation|Corp\.?|Incorporated|Inc\.?|Holdings?|Company|Co\.?|& Co\.?|and Company|plc|PLC|Ltd\.?|Limited|N\.V\.|S\.A\.|Group|Class [A-C])$/i, "").trim();
+    s = s.replace(/[,\s]+(Corporation|Corp\.?|Incorporated|Inc\.?|Holdings?|Company|Co\.?|& Co\.?|and Company|plc|PLC|Ltd\.?|Limited|N\.V\.|S\.A\.|Group|Platforms|Wholesale|Class [A-C])$/i, "").trim();
   return s || n;
 }
 

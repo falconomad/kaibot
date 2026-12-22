@@ -36,19 +36,19 @@ describe("Positions (v4, Holdings folded in)", () => {
     // the pot is the marked book's close_equity (equity_reported), here set to the run's 10,070
     const html = render(<Positions />, { ctx: ctxFor(run, { overview: ov() }), seeds: [book({ ...RAW_BOOK, mtm: { ...RAW_BOOK.mtm, equity_reported: 10070 } })] });
     const t = text(html);
-    expect(t).toContain("Portfolio 5 open · $5,121.70 invested · 51% of the pot");
-    expect(t).toContain("NVDA 10 shares · in at $200.00 $2,070.00 +$70.00");
-    // S7-19 (#1655): the company's name leads the grey line
-    expect(t).toContain("AAPL Apple · Trend momentum · 4 shares · 51 days");
-    // S7-19 / S7-21: the rows and the table come before the book's checks and the sector weights
-    expect(html.indexOf('class="rows pos-rows tinted"')).toBeLessThan(html.indexOf("Safety stops"));
-    expect(html.indexOf('class="list pos-table"')).toBeLessThan(html.indexOf("By sector"));
+    expect(t).toContain("Portfolio 5 open · $5,121.70 invested");
+    expect(t).toContain("NVIDIA NVDA · 10 shares · in at $200.00 $2,070.00 +$70.00");
+    // S7-19 (#1655): the company's name leads; how long it is held is in its sheet
+    expect(t).toContain("Apple AAPL · Trend momentum · 4 shares");
+    // S7-19 / S7-21: the rows and the table come before the book's checks; the limits are said once, under the ring
+    expect(html.indexOf('aria-label="Open now"')).toBeLessThan(html.indexOf("Safety stops"));
+    expect(t).toMatch(/Largest sector: .+% of 40% allowed · Largest stock: \w+ [\d.]+% of \d+% allowed/);
     expect(t).not.toContain("is an experiment"); // S7-8 (#1648): said once, on Home and Rule; the header pill opens it here
     expect(t).toContain("2 of 3 in place · COST being placed again · 1 sold by the rule's list instead"); // the strip: ZZZQ (trend_momentum) has no stop by design
     // #1324: the rows stay for phones; from 761 px the same holdings are a table (CSS shows one of the two)
-    expect(html).toContain('<ul class="rows pos-rows tinted" aria-label="Open now">');
+    expect(html).toContain('<ul class="lc" aria-label="Open now">');
     expect(html).toContain('<table class="list pos-table" aria-label="Open positions">');
-    expect((html.match(/class="row"/g) ?? []).length).toBe(5);
+    expect((html.match(/class="sp-end num"/g) ?? []).length).toBe(5);
     expect(glitches(html)).toEqual([]);
   });
   it("empty: nothing held, in words", () => {
@@ -79,7 +79,7 @@ describe("Activity (v4)", () => {
     expect(t).toContain("Sold NVDA 5 shares at $142.18 · target reached");
     expect(t).not.toContain("Experiment: failed the ten-year test"); // S7-8 (#1648): no banner row on Activity
     expect(t).toContain("+$38.20");
-    expect(t).toContain("Skipped AMD the company had news in the last 24 hours");
+    expect(t).toContain("Skipped AMD The company had news in the last 24 hours");
     expect(t).toContain("3 losses in a row: 60-minute pause");
     expect(t).not.toContain("TSLA");
     expect(t).toContain("Test only · 1");

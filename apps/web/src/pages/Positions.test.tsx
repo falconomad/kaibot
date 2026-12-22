@@ -3,7 +3,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Health as HealthResp, Heartbeat } from "../lib/api";
 import { parseBook } from "../lib/book";
-import { BookSheet, Positions, dayListHidden } from "./Positions";
+import { BookSheet, Positions } from "./Positions";
+import { dayListHidden } from "../lib/portfolioview";
 import { boom, ctxFor, emptyOverview, glitches, hasAlert, hasStatus, paperRun, render, replayRun, text, zeros } from "./testkit";
 import { RAW_BOOK, RAW_EMPTY_BOOK } from "./testkit-book";
 
@@ -132,7 +133,7 @@ describe("Positions page states", () => {
 
 describe("S7-19 (#1655): the phone rows' sort", () => {
   it("by value keeps the booked order; Today and Since bought put the largest first and a missing figure last", async () => {
-    const { phoneOrder } = await import("./Positions");
+    const { phoneOrder } = await import("../lib/portfolioview");
     const rows = [{ s: "A", value: 300, gain: -5, day: 1 }, { s: "B", value: 200, gain: 20, day: null }, { s: "C", value: 100, gain: 3, day: 4 }];
     expect(phoneOrder(rows, "value").map((r) => r.s)).toEqual(["A", "B", "C"]);
     expect(phoneOrder(rows, "gain").map((r) => r.s)).toEqual(["B", "C", "A"]);
@@ -142,7 +143,7 @@ describe("S7-19 (#1655): the phone rows' sort", () => {
 
 describe("S7-19: the company's short name on a phone row", () => {
   it("drops the legal form", async () => {
-    const { shortName } = await import("./Positions");
+    const { shortName } = await import("../lib/companies");
     expect(shortName("NVDA")).toBe("NVIDIA");
     expect(shortName("XOM")).toBe("Exxonmobil");
     expect(shortName("JPM")).toBe("JPMorgan Chase");

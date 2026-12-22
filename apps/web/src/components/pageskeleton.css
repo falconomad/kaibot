@@ -2,6 +2,8 @@
    (surface, hairline, corner); a text line is a bar 0.72 x its size, centred in the line (--h, set per bar). */
 .psk { min-width: 0; }
 .psk-col { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
+/* the name is drawn over the bars: the shape leaves its own bar for it out */
+.psk-titled { margin-top: var(--sp-3); } .psk-titled .psk-title { display: none; }
 .psk-line2 { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
 .psk-wrap { flex-wrap: wrap; } .psk-between { justify-content: space-between; } .psk-grow { flex: 1; } .psk-end { align-items: flex-end; }
 .psk-pair > * { flex: 1 1 0; }

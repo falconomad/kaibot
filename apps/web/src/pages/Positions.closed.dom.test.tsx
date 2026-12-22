@@ -3,7 +3,8 @@
 // pages shared one cache entry with different limits.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { activate, all, mount, reducedMotionOn, settle, unmount } from "../a11y/dom";
-import { Positions, SOLD_PAGE } from "./Positions";
+import { Positions } from "./Positions";
+import { SOLD_PAGE } from "../lib/portfolioview";
 import { ctxFor, emptyOverview, paperRun } from "./testkit";
 
 const rec = vi.hoisted(() => ({ closed: vi.fn(async (_run: number, limit: number) => Array.from({ length: Math.min(limit, 70) }, (_x, i) => ({
@@ -18,7 +19,7 @@ vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
 
 const run = paperRun();
 const button = (t: RegExp) => all<HTMLButtonElement>("button").find((b) => t.test(b.textContent ?? ""));
-const rows = () => all('ul[aria-label="Sold from the pot"] .row').length;
+const rows = () => all('[aria-label="Sold from the pot"] .lc-row').length;
 
 beforeEach(() => { reducedMotionOn(); rec.closed.mockClear(); });
 afterEach(async () => { await unmount(); });

@@ -82,9 +82,9 @@ export function daySummary(orders: readonly Order[], plans: readonly Plan[], not
     weekly: !!plan, filled, notFilled };
 }
 
-/** "weekly orders · 2 sold, 0 bought · all filled" */
+/** "Weekly orders · 2 sold, 0 bought · all filled" */
 export function summaryText(s: DaySummary): string {
-  const parts = [s.weekly ? "weekly orders" : "orders", `${s.sold} sold, ${s.bought} bought`];
+  const parts = [...(s.weekly ? ["Weekly orders"] : []), `${s.sold} sold, ${s.bought} bought`];
   if (s.notFilled) parts.push(`${s.notFilled} not filled at the close`);
   else if (s.filled === "all") parts.push("all filled");
   return parts.join(" · ");

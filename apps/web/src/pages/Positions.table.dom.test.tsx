@@ -62,12 +62,12 @@ describe("P7-15 (#1678): Positions draws one layout", () => {
     width(390);
     await show();
     expect(q("table.pos-table")).toBeNull();
-    expect(all("ul.pos-rows > li").length).toBe(4);
+    expect(all(".pos-list .lc > li").length).toBe(4);
   });
   it("a desktop: the table only", async () => {
     width(1440);
     await show();
-    expect(q("ul.pos-rows")).toBeNull();
+    expect(q(".pos-list")).toBeNull();
     expect(symbols()).toEqual(["AAPL", "COST", "MSFT", "ZZZQ"]);
   });
 });
