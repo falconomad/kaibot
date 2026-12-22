@@ -49,7 +49,7 @@ export function TypedConfirm({ open, nets, busy, onConfirm, onKeep, onClose }: {
         <span id={`${id}-why`} role="status" className={wrong ? "cp-err" : "muted cp-sent"}>{left}</span>
         <div className="sheet-actions cp-confirm-actions">
           <button type="button" className="destructive" disabled={!ok || busy} onClick={() => onConfirm(typed)}>
-            {busy ? "Saving and testing…" : `Save with ${n} net${n === 1 ? "" : "s"} off`}
+            {busy ? "Saving…" : `Save with ${n} net${n === 1 ? "" : "s"} off`}
           </button>
           <button type="button" className="primary" disabled={busy} onClick={() => { setTyped(""); onKeep(); }}>Keep the nets on</button>
         </div>

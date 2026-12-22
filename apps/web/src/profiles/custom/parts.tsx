@@ -27,7 +27,8 @@ export const universeLive = (caps: Capabilities) => !!caps.fields.find((f) => f.
 export const CAPS_KEY = ["profiles", "capabilities"] as const;
 export const profileKey = (id: number) => ["profiles", "profile", id] as const;
 export const MISSING = `Custom arrives with the next ${NAME} release: the server cannot list its settings yet. Nothing was changed.`;
-export const TESTED = "Saving runs a test replay that counts as an idea tested in Custom's own family. Results of this run are labelled Custom paper run: not tested.";
+const LABELLED = "Results of this run are labelled Custom paper run: not tested.";
+export const testedWords = (on: boolean) => (on ? `The test counts as an idea tested in Custom's own family. ${LABELLED}` : LABELLED);
 
 export function useCaps() {
   return useQuery({ queryKey: CAPS_KEY, queryFn: async () => { const c = await profilesRpc.capabilities(); return c && withDailyStop(c); }, staleTime: 5 * 60_000 });
@@ -37,8 +38,8 @@ export function Missing() {
   return <section className="card cp-missing" role="status"><b>{MISSING}</b></section>;
 }
 
-export function SaveLine({ state }: { state: SaveState }) {
-  if (state.kind === "saved") return <p className="cp-status" role="status">{state.changed ? `Version ${state.version} saved. The test replay runs tonight.` : "Nothing changed, so nothing was saved."}</p>;
+export function SaveLine({ state, tests }: { state: SaveState; /** the saved version goes to its test on past prices; undefined: this server has none */ tests?: boolean }) {
+  if (state.kind === "saved") return <p className="cp-status" role="status">{state.changed ? `Version ${state.version} saved${tests === undefined ? "." : tests ? ". Your Mac tests it on its next run." : ", not tested on past prices."}` : "Nothing changed, so nothing was saved."}</p>;
   if (state.kind === "refused") return <p className="cp-err" role="alert">{state.text}</p>;
   return <p className="sr-only" role="status" />;
 }

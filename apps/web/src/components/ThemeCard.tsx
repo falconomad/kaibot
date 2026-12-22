@@ -1,4 +1,5 @@
 // Settings, "Theme" (#720; lib/theme.ts): System, Dark or Light.
+import { CardHead } from "./Tiles";
 import { RadioGroup } from "./ConfigControls";
 import { THEME_CHOICES, setTheme, useThemeChoice, type ThemeChoice } from "../lib/theme";
 
@@ -8,9 +9,9 @@ const LABEL: Record<ThemeChoice, string> = { system: "System", dark: "Dark", lig
 export function ThemeCard() {
   const choice = useThemeChoice();
   return (
-    <section className="card" aria-labelledby="theme-h" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "var(--sp-4)" }}>
+    <section className="card ti-card tn-violet" aria-labelledby="theme-h" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "var(--sp-4)" }}>
       <div style={{ flex: "1 1 260px" }}>
-        <h2 id="theme-h" style={{ marginBottom: "var(--sp-1)" }}>Light or dark</h2>
+        <CardHead icon="palette" id="theme-h">Light or dark</CardHead>
         <span id="theme-d" className="muted" style={{ fontSize: "var(--t-sm)" }}>System follows your device&apos;s light or dark setting. Kept on this device.</span>
       </div>
       <RadioGroup labelledBy="theme-h" className="seg" value={choice} onChange={setTheme}

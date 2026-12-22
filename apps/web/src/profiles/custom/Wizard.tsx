@@ -14,11 +14,12 @@ import { AlwaysOnList, SOON, SettingRow, type RowCtx } from "./controls";
 import { Icon, ICON } from "./icons";
 import { GROUPS, STEPS, fieldMap, label, risk, summaryParts } from "./model";
 import { NetPin } from "./NetPin";
+import { PastTestSwitch, TEST_KEY, hasTest, testOn } from "./PastTest";
 import { FallPic, NameDots, NetsPic, PotBar, RankBand, TrendPic } from "./Pictures";
 import { SectorBubbles } from "./Bubbles";
 import { StepPath } from "./StepPath";
 import { TypedConfirm } from "./TypedConfirm";
-import { Missing, SaveLine, TESTED, Universe, profileKey, universeLive, useCaps } from "./parts";
+import { Missing, SaveLine, testedWords, Universe, profileKey, universeLive, useCaps } from "./parts";
 import { useCustom } from "./useCustom";
 import { count, fromSettings, pickedSectors, tapSector, toSettings, universeSay, waysOpen } from "./universe";
 import type { UniTab } from "./UniversePicker";
@@ -63,6 +64,7 @@ function Wizard({ caps }: { caps: Capabilities }) {
   const n = count(u, []);
   const nameBad = c.state.kind === "refused" && c.state.key === "name";
   const off = c.offFields.length;
+  const tests = testOn(caps, c.eff);
 
   let body;
   if (step === 0) {
@@ -145,7 +147,8 @@ function Wizard({ caps }: { caps: Capabilities }) {
         <label className="cp-lab" htmlFor={nameId}>Name</label>
         <input id={nameId} type="text" value={name} maxLength={40} disabled={busy} aria-invalid={nameBad || undefined}
           onChange={(e) => setName(e.currentTarget.value)} />
-        <p className="muted cp-sent">{TESTED}</p>
+        {hasTest(caps) && <PastTestSwitch on={tests} busy={busy} onChange={(v) => c.set(TEST_KEY, v)} />}
+        <p className="muted cp-sent">{testedWords(tests)} You pick the pot and start it on the next page.</p>
         <SaveLine state={c.state} />
       </div>
     );
@@ -169,7 +172,7 @@ function Wizard({ caps }: { caps: Capabilities }) {
         <button type="button" disabled={busy} onClick={() => (step ? go(step - 1) : nav(-1))}>Back</button>
         {step < end
           ? <button type="button" className="primary" onClick={() => go(step + 1)}>Next: {STEPS[step + 1]}</button>
-          : <button type="button" className="primary" disabled={busy || c.blocked || !name.trim()} onClick={c.save}>{busy ? "Saving and testing…" : "Save and test"}</button>}
+          : <button type="button" className="primary" disabled={busy || c.blocked || !name.trim()} onClick={c.save}>{busy ? "Saving…" : tests ? "Save and test" : "Save"}</button>}
       </div>
       {c.blocked && step === end && <p className="cp-err" role="alert">Fix the values marked in red first: {Object.values(c.errors).join(" ")}</p>}
       {uni && <Universe c={c} caps={caps} open tab={uni} onClose={() => setUni(null)} />}

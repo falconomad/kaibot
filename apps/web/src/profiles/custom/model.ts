@@ -58,6 +58,7 @@ export const WORDS: Record<string, Words> = {
     risk: "Without it, a Mac that sleeps through the close leaves the run unwatched overnight." },
   net_auto_halts: { label: "Automatic halts", sentence: `${NAME} stops buying when a check fails: bad data, a stock split, a broken limit.`,
     risk: `Without automatic halts, ${NAME} can buy on bad data, such as a price that missed a 10-for-1 split.` },
+  test_on_past_prices: { label: "Test it on past prices", sentence: "Your Mac tries this setup once on past prices." },
   preopen_review: { label: "Show me first", sentence: "Before the open, you see the plan and can stop it." },
 };
 

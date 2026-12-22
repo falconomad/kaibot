@@ -10,15 +10,15 @@ const run = paperRun();
 /** S7-26 (#1659): Settings is a list; each section is its own short page at /settings?s=<id>. */
 const at = (s: string | null, ctx: RunCtx = ctxFor(run)) => render(<Settings />, { ctx, path: s ? `/settings?s=${s}` : "/settings", route: "/settings" });
 
-describe("S7-26 (#1659): Settings is a short list of sections", () => {
-  it("the list: Appearance, This device, People, Sign-in, Runs, Levels, each a row to its own page; no table, no Sign out", () => {
+describe("Settings: one page of groups, and each group at its own address (S7-26 #1659)", () => {
+  it("one page of groups (approved 22 Dec): each with its cards, the devices and the levels as tiles to their own page; no table", () => {
     const html = at(null);
     expect(html).toContain('<h1 class="page-title">Settings</h1>');
-    const rows = [...html.matchAll(/<a class="more-row" href="\/settings\?s=(\w+)"[^>]*><span><b>([^<]+)<\/b>/g)].map((m) => `${m[1]}:${m[2]}`);
-    expect(rows).toEqual(["appearance:Appearance", "device:This device", "people:People", "signin:Sign-in", "runs:Runs and profiles", "levels:Levels"]);
+    expect([...html.matchAll(/<h2 class="section-h">([^<]+)<\/h2>/g)].map((m) => m[1])).toEqual(["Appearance", "This device", "Runs and profiles", "People", "Sign-in", "Account"]);
+    expect([...html.matchAll(/href="\/settings\?s=(\w+)"/g)].map((m) => m[1])).toEqual(["device", "levels"]);
+    const t = text(html);
+    for (const w of ["Light or dark", "Reduce motion", "Devices and notifications", "This run", "All runs", "Start a new paper run", "Invite someone", "Two-factor sign-in", "Signed in as the owner", "Sign out"]) expect(t, w).toContain(w);
     expect(html).not.toContain("<table");
-    expect(text(html)).not.toContain("Sign out"); // one Sign out: More's on phones, the account menu's from 761 px
-    expect(text(html)).toContain("Signed in as the owner");
   });
   it("a section has a way back, its own title and only its cards", () => {
     const html = at("runs");
@@ -37,7 +37,7 @@ describe("#1319 start over on Settings › Runs", () => {
   it("a plain row, not the page's primary button; with a run in progress it says it sells and ends it", () => {
     const html = at("runs");
     expect(html).not.toMatch(/<button class="primary">New run<\/button>/);
-    expect(html).toMatch(/<a class="more-row startover-row" href="\/start"/);
+    expect(html).toMatch(/<a class="ti-tile tn-red startover-row"[^>]* href="\/start"/);
     expect(text(html)).toContain("Start a new paper run Pick a profile. As your main run it sells every stock of the run in progress and ends it");
   });
   it("with no run in progress it is a plain way to start a new run", () => {
@@ -81,10 +81,10 @@ describe("Settings › Runs states", () => {
   it("S7-26: all runs are stacked rows (name, kind and status, dates, amount), the run shown marked", () => {
     const a = paperRun({ id: 1, label: "Paper · Hunter", started_on: "2026-11-16" }), b = paperRun({ id: 2, label: "Old", status: "ended", started_on: "2026-11-02", ended_on: "2026-11-13" });
     const html = at("runs", { ...ctxFor(a, { runs: [a, b] }), pickRun: () => {} });
-    expect(html).toMatch(/<ul class="set-rows" aria-label="All runs">/);
+    expect(html).toMatch(/<ul class="ti-tiles" aria-label="All runs">/);
     const t = text(html);
-    expect(t).toMatch(/Old paper · ended · read-only Mon 2 Nov to Fri 13 Nov \$10,000\.00/);
-    expect(html).toMatch(/<li class="on" aria-current="true">/);
+    expect(t).toMatch(/Old kaibo default ended · read-only Mon 2 Nov to Fri 13 Nov · \$10,000\.00/);
+    expect(html).toMatch(/<li class="ti-tile set-run pf-k-default" aria-current="true">/);
     expect(html).toMatch(/<select aria-label="Run shown"/);
   });
 });

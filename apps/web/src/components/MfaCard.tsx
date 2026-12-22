@@ -1,3 +1,4 @@
+import { CardHead } from "./Tiles";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supa } from "../lib/api";
@@ -98,8 +99,8 @@ export function MfaCard() {
   function afterRemove(msg: string, ok: boolean) { setNote({ msg, ok }); if (ok) void refresh(); }
 
   return (
-    <section className="card" aria-labelledby="mfa-h">
-      <h2 id="mfa-h" style={{ marginBottom: "var(--sp-1)" }}>Two-factor sign-in</h2>
+    <section className="card ti-card tn-cyan" aria-labelledby="mfa-h">
+      <CardHead icon="key" id="mfa-h">Two-factor sign-in</CardHead>
       <p className="muted" style={{ fontSize: "var(--t-sm)", marginTop: 0 }}>
         {list.isPending ? "Sign-in can also ask for the 6-digit code from an authenticator app."
           : verified.length > 0 ? "On. Each new sign-in asks for the 6-digit code from your authenticator app after the email link."
