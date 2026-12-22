@@ -21,11 +21,25 @@ export const CARD: Record<ProfileKind, CardWords> = {
     shields: "All start on. Each is yours to switch." },
 };
 
+/** Each profile's icon (COLOURS.md 3): default auto, Guided compass, Flexible sliders, Custom wrench. */
+export const KIND_ICON: Record<ProfileKind, string> = {
+  default: "M12 3 V6 M5 9 H19 V19 H5 Z M9 13 V14.5 M15 13 V14.5 M2.5 13 V15 M21.5 13 V15",
+  guided: "M12 3 A9 9 0 1 0 12 21 A9 9 0 1 0 12 3 M15.5 8.5 L13.5 13.5 L8.5 15.5 L10.5 10.5 Z",
+  flexible: "M4 7 H12 M18 7 H20 M4 17 H6 M12 17 H20 M15 4 A3 3 0 1 0 15 10 A3 3 0 1 0 15 4 M9 14 A3 3 0 1 0 9 20 A3 3 0 1 0 9 14",
+  custom: "M14.7 6.3 a1 1 0 0 0 0 1.4 l1.6 1.6 a1 1 0 0 0 1.4 0 l3.3 -3.3 a6 6 0 0 1 -7.9 7.9 l-6.2 6.2 a2.1 2.1 0 0 1 -3 -3 l6.2 -6.2 a6 6 0 0 1 7.9 -7.9 Z",
+};
+
+/** A tinted icon chip; its hue is the enclosing .pf-k-<kind> (or .pf-net) class's. */
+export function Chip({ d, small }: { d: string; small?: boolean }) {
+  const px = small ? 15 : 19;
+  return <span className={small ? "pf-chip s" : "pf-chip"} aria-hidden="true"><svg width={px} height={px} viewBox="0 0 24 24"><path d={d} /></svg></span>;
+}
+
 const n = (k: ProfileKind) => KINDS.indexOf(k) + 1;
 
 function Shield({ filled, dot }: { filled: boolean; dot?: boolean }) {
   return (
-    <svg className={filled ? "pf-shield on" : "pf-shield"} width="12" height="14" viewBox="0 0 24 24" aria-hidden="true">
+    <svg className={filled ? "pf-shield on" : dot ? "pf-shield dot" : "pf-shield"} width="12" height="14" viewBox="0 0 24 24" aria-hidden="true">
       <path d="M12 3 L20 6 V12 C20 16.5 16.5 20 12 21 C7.5 20 4 16.5 4 12 V6 Z" />
       {dot && <circle cx="12" cy="12" r="2.5" className="pf-shield-dot" />}
     </svg>
@@ -81,10 +95,10 @@ export function ProfilePicker({ selected, onSelect, unavailable, labelledBy }: {
               ref={(el) => { refs.current[k] = el; }} tabIndex={on ? 0 : -1} aria-label={off ? `${cardName(k)} ${off}` : cardName(k)}
               className={`pf-card pf-k-${k}${on ? " on" : ""}${off ? " off" : ""}`} onClick={() => { if (!off) onSelect(k); }} onKeyDown={(e) => onKey(e, k)}>
               {on && <span className="pf-check" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24"><path d="M5 12 L10 17 L19 7" /></svg></span>}
-              <Meter n={n(k)} />
+              <span className="pf-hdr"><Chip d={KIND_ICON[k]} /><Meter n={n(k)} /></span>
               <span className="pf-name">{c.title}</span>
               <span className="pf-promise">{c.promise}</span>
-              <span className="pf-choose">You choose: {c.chooseLong ? <><b>{c.choose}</b> {c.chooseLong}</> : <b>{c.choose}</b>}</span>
+              <span className="pf-choose">You choose: <span className="pf-choose-v">{c.chooseLong ? <><b>{c.choose}</b> {c.chooseLong}</> : <b>{c.choose}</b>}</span></span>
               <ShieldRow kind={k} />
               <span className="pf-shield-text">{c.shields}</span>
               {k === "custom" && <><span className="pf-paper">Paper only</span>
