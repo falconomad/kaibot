@@ -11,6 +11,7 @@ import type { DeadmanState } from "./deadman";
 import { newKey } from "./intentkey";
 import { noteServerTime } from "./serverclock";
 import type { TickerCheck, TickerLists } from "./tickers";
+import { WRITES, sendNow } from "./writes";
 // lib/history.ts and lib/invites.ts are read only by pages loaded on demand (My lists, Settings): their parsers are
 // fetched with the answer, not in the first load (size budget, #297).
 const history = () => import("./history");
@@ -53,7 +54,7 @@ export async function meRepaired(me: () => Promise<Me | null>, repair: () => Pro
 }
 /** The RPC itself: an error keeps Postgres' or PostgREST's code and hint. */
 export const rpcOn = (call: RpcCall) => async <T,>(fn: string, args?: Record<string, unknown>): Promise<T> => {
-  const { data, error } = await call(fn, args);
+  const { data, error } = await (WRITES.test(fn) ? sendNow(() => call(fn, args)) : call(fn, args));
   if (error) throw Object.assign(new Error(error.message), { code: error.code, hint: error.hint });
   return data as T;
 };

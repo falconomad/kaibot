@@ -34,6 +34,7 @@ import { NAME, REPO_DIR } from "../brand/brand";
 import "./rule.css";
 import { levelErrWords, useLevelChange } from "../lib/useLevelChange";
 import { runEnd } from "../lib/endline";
+import { said } from "../lib/writes";
 
 const RULE = "trend_momentum";
 /** The rule's written test plan (its pre-registration) in the public repository. */
@@ -187,7 +188,7 @@ function LevelCard({ run, overview, fall, endPct, halted, offline, nextOpen }: {
           </span>
         </p>
       )}
-      {cmd.isError && !open && <p className="loss" role="alert">Not sent: {levelErrWords(cmd.error)}. Try again.</p>}
+      {cmd.isError && !open && <p className="loss" role="alert">{said(cmd.error, `Not sent: ${levelErrWords(cmd.error)}. Try again.`)}</p>}
       <p style={{ marginBottom: "var(--sp-1)" }}>{lines.invested}</p>
       <p className="muted" style={{ marginTop: 0 }}>{lines.caps}</p>
       <p style={{ marginBottom: "var(--sp-2)" }}>{lines.end}{shownFall !== null && end !== null ? ` Now: ${pct1(shownFall)} below.` : ""}</p>
@@ -203,7 +204,7 @@ function LevelCard({ run, overview, fall, endPct, halted, offline, nextOpen }: {
       {offline && !step && <p className="muted" style={{ fontSize: "var(--t-sm)" }}>{NAME} is not running now; a change is picked up when it is back.</p>}
       {pending && !sent && <p className="muted" style={{ fontSize: "var(--t-cap)" }}>Waiting for the engine: {commandText("set_level")}</p>}
       <LevelSheet open={open} onClose={() => setOpen(false)} current={plan.next?.level ?? current} pot={pot} fall={fall}
-        from={levelFrom(serverNow(), nextOpen)} sending={cmd.isPending} error={cmd.isError ? levelErrWords(cmd.error) : null}
+        from={levelFrom(serverNow(), nextOpen)} sending={cmd.isPending} error={cmd.isError ? said(cmd.error, `Not sent: ${levelErrWords(cmd.error)}. Try again.`) : null}
         onConfirm={(lv) => { if (!cmd.isPending) cmd.mutate(lv); }} />
     </>
   );
@@ -247,7 +248,7 @@ export function LevelSheet({ open, onClose, current, pot, fall, from, sending, e
       </fieldset>
       <div className="rule-effect"><b>What happens to your stocks</b><p style={{ margin: "var(--sp-1) 0 0" }}>{changed ? holdingsEffect(current, choice) : HOLDINGS_EFFECT}</p></div>
       {note && <p className={ends ? "loss" : "muted"} role={ends ? "alert" : undefined}>{note}</p>}
-      {error && <p className="loss" role="alert">Not sent: {error}. Try again.</p>}
+      {error && <p className="loss" role="alert">{error}</p>}
       <div className="rule-sheet-actions">
         <button type="button" onClick={onClose}>Keep {levelName(current)}</button>
         <button type="button" className={ends ? "destructive" : "primary"} disabled={!changed || sending} onClick={() => onConfirm(choice)}>

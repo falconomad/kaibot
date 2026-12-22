@@ -6,6 +6,7 @@ import { serverNow } from "../lib/serverclock";
 import { startLabel, stocksWord, tradedSince } from "../lib/startover";
 import { SIDE_LABEL } from "./side";
 import type { ProfileStart, RunRole } from "./useStart";
+import { said } from "../lib/writes";
 
 export const POT_RANGE = "$1,000 to $100,000 · trades in USD";
 export const clampPot = (v: number) => Math.min(100000, Math.max(1000, Math.round(v / 500) * 500));
@@ -34,7 +35,7 @@ export function startView(s: ProfileStart, role: RunRole, label: string, disable
     /** [the bold part, the rest] */
     warn: replacing ? [what, held || s.unread ? " Its record stays readable; it cannot be resumed." : ""] as const : null,
     waiting: s.waiting ? [`A new run is already waiting for ${NAME}`, ` (sent ${timeBoth(s.waiting.ts)}). It starts when ${NAME} picks it up; a second one is not sent.`] as const : null,
-    error: s.start.isError ? `The new run was not confirmed: ${e instanceof Error ? e.message : String(e)}. Press again to retry; the same request is queued only once.` : null,
+    error: s.start.isError ? said(e, `The new run was not confirmed: ${e instanceof Error ? e.message : String(e)}. Press again to retry; the same request is queued only once.`) : null,
     needPot: s.amount === null && !(s.current && s.book.isPending) ? "Type the pot to start with: $1,000 to $100,000." : null,
     when: s.current ? null : `${NAME} starts it at the next open. If the market is open now, it starts within a few minutes.`,
   };

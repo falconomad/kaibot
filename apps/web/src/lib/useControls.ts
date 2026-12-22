@@ -14,6 +14,7 @@ import { LEVELS } from "./model";
 import { serverNow } from "./serverclock";
 import { flattenState } from "./startstate";
 import { holding, tradedSince } from "./startover";
+import { said } from "./writes";
 
 /** "Flatten and stop" between the click and the run's end (M9 1.2, #525): the engine keeps the command unapplied
  *  until every position is sold, so "waiting for the engine" would be wrong while the engine is online. */
@@ -93,14 +94,16 @@ export function useControls(run: Run, overview: Overview) {
   return {
     ended, flat, paused, pc, toggling, busy: cmd.isPending, line,
     /** the confirmation: open only while the sale can still be asked for */
-    confirm: confirm && flat === "none" && !ended, setConfirm,
+    confirm: confirm && flat === "none" && !ended,
+    /** a new question starts without the last one's failure */
+    setConfirm: (open: boolean) => { if (open && cmd.isError) cmd.reset(); setConfirm(open); },
     /** "Loading what the run holds…": never a reason to hold the button back (#1971) */
     holdsLoading: (held?.stocks ?? null) === null && !unread,
     words: () => flattenWords({ stocks: held?.stocks ?? null, value: held?.invested ?? null, unread, since: !!held && tradedSince(book.data?.session, new Date(serverNow())),
       started: run.started_on, now: new Date(serverNow()), beat: overview.heartbeat.find((h) => h.process === "engine") }),
     togglePause: () => send(pc.kind), sellEverything: () => send("flatten_and_stop"),
     levelLine: plan.next ? `${LEVELS[plan.current ?? "balanced"].name} today; ${LEVELS[plan.next.level].name} from ${day(plan.next.from_session)}.` : null,
-    error: cmd.isError ? `The command was not sent: ${cmd.error instanceof Error ? cmd.error.message : String(cmd.error)}. Try again; a second try of the same command is queued once.` : null,
+    error: cmd.isError ? said(cmd.error, `The command was not sent: ${cmd.error instanceof Error ? cmd.error.message : String(cmd.error)}. Try again; a second try of the same command is queued once.`) : null,
     waitingFor: others.length ? `Waiting for the engine: ${others.map((p) => commandText(p.kind)).join(", ")}` : null,
   };
 }

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Capabilities, ProfileTrial, Settings } from "./contract";
 import { label } from "./model";
 import { profilesRpc } from "./profilesRpc";
+import { said } from "../../lib/writes";
 
 export const TEST_KEY = "test_on_past_prices";
 export const trialsKey = (id: number) => ["profiles", "trials", id] as const;
@@ -44,6 +45,6 @@ export function usePastTest(caps: Capabilities, id: number, version: number) {
   // the settings the test could not play, in the dashboard's words
   const left = (t.result?.not_simulated ?? []).map((k) => caps.fields.find((f) => f.key === k)).filter((f) => !!f).map((f) => label(f!));
   return { state: t.state, ...w, left: left.length ? `Not part of the test: ${left.join(", ")}.` : null, canAsk: t.state === "not_tested", busy: now.isPending, ask: () => now.mutate(),
-    error: now.isError ? `The test was not sent: ${(now.error as Error).message}` : null };
+    error: now.isError ? said(now.error, `The test was not sent: ${(now.error as Error).message}`) : null };
 }
 export const TEST_SWITCH = { name: "Test it on past prices", text: "Your Mac tries this setup once on past prices. You can start without it, and also if it does not pass.", ask: "Test it now", busy: "Sending…" } as const;

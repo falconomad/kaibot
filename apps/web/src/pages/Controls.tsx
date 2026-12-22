@@ -27,7 +27,7 @@ export function Controls({ run, overview }: { run: Run; overview: Overview }) {
         <p className={c.flat === "sent" ? "banner" : "banner warn"} role="status" style={{ marginBottom: 0 }}>
           <b>{FLATTEN_TEXT[c.flat]}</b>{c.flat === "waiting" ? <> {FLATTEN_MORE}</> : null}</p>
       )}
-      {c.error && <p className="loss" role="alert">{c.error}</p>}
+      {c.error && !c.confirm && <p className="loss" role="alert">{c.error}</p>}
       {c.waitingFor && <p className="muted" style={{ fontSize: "var(--t-cap)", marginBottom: 0 }}>{c.waitingFor}</p>}
     </section>
   );
@@ -43,6 +43,7 @@ function FlattenSheet({ c }: { c: ControlsState }) {
       <p>{w.what}{c.holdsLoading && <span className="muted" role="status"> {CONTROL_WORDS.loading}</span>}</p>
       {w.when && <p>{w.when}</p>}
       <p><b>{w.ends}</b></p>
+      {c.error && <p className="loss" role="alert">{c.error}</p>}
       <div className="sheet-actions">
         <button type="button" className="primary" data-autofocus onClick={() => c.setConfirm(false)}>{CONTROL_WORDS.keep}</button>
         <button type="button" className="danger" disabled={c.busy} onClick={c.sellEverything}>{c.busy ? CONTROL_WORDS.sending : w.confirm}</button>

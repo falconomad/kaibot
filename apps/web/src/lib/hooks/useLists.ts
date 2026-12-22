@@ -303,7 +303,7 @@ export function makeListHooks(api: ListsApi, library: () => Promise<Library>) {
       if (blocker || !check.info) return;
       setSave({ kind: "saving" });
       try {
-        const lists = await qc.fetchQuery({ queryKey: ["tickerLists"], queryFn: api.tickerLists, staleTime: 0 }).catch(() => null);
+        const lists = await qc.fetchQuery({ queryKey: ["tickerLists"], queryFn: api.tickerLists, staleTime: 0, networkMode: "always" }).catch(() => null);
         const nm = freeName(name, (lists?.lists ?? []).map((l) => l.name));
         const ok = check.items.filter((i) => i.state === "accepted").map((i) => i.symbol);
         await api.saveTickerList(nm, ok);

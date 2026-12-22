@@ -21,6 +21,7 @@ import { NAME } from "../brand/brand";
 import { ROAD_CARDS, roadSeen, setRoadSeen, trackChip } from "../lib/ruletrack";
 import "./rule.css";
 import "./rules.css";
+import { said } from "../lib/writes";
 
 export const RULES = "/rule/rules";
 export const ruleHref = (id: string) => `${RULES}/${encodeURIComponent(id)}`;
@@ -151,7 +152,7 @@ function DraftMenu({ r, open, onClose }: { r: StoredRule; open: boolean; onClose
         </div>
       )}
       {del.data === false && <p className="muted" role="status">Deleting needs the rule storage, which is not ready yet.</p>}
-      {(dup.isError || del.isError) && <p className="loss" role="alert">Not done: {String(((dup.error ?? del.error) as Error)?.message ?? "")}. Try again.</p>}
+      {(dup.isError || del.isError) && <p className="loss" role="alert">{said(dup.error ?? del.error, `Not done: ${String(((dup.error ?? del.error) as Error)?.message ?? "")}. Try again.`)}</p>}
     </Sheet>
   );
 }
