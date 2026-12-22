@@ -6,6 +6,9 @@ import { overview } from "../testkit/fixtures";
 import { draw, makeFrame } from "../testkit/render";
 import { AppHeader, HaltBar } from "../ui/AppHeader";
 import { Button } from "../ui/Button";
+import { ConfirmSheet, TypedConfirm } from "../ui/ConfirmSheet";
+import { LevelGauge } from "../ui/LevelGauge";
+import { Toggle } from "../ui/Toggle";
 import { Segmented } from "../ui/Segmented";
 import { Sheet } from "../ui/Sheet";
 import { TabBar } from "../ui/TabBar";
@@ -74,4 +77,32 @@ test("a loss is said with its sign and an arrow, not by colour alone; a control 
   expect(screen.getByText(/\u25BC.*−\$3\.00 today/)).toBeTruthy();
   expect(screen.getByRole("radio", { name: "$", selected: true })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+});
+test("a typed confirmation unlocks only on its words, in any case, and says how many letters are left", async () => {
+  const send = jest.fn();
+  await draw(<TypedConfirm open onClose={() => {}} title="Save with 1 safety net off?" words="turn off" confirm="Save with 1 net off" keep="Keep the nets on" onConfirm={send}><T>Risk</T></TypedConfirm>);
+  const go = () => screen.getByRole("button", { name: "Save with 1 net off" });
+  expect(go()).toBeDisabled();
+  await fireEvent.changeText(screen.getByLabelText("Type turn off to confirm"), "turn");
+  expect(screen.getByText("4 to go")).toBeTruthy();
+  expect(go()).toBeDisabled();
+  await fireEvent.changeText(screen.getByLabelText("Type turn off to confirm"), " Turn OFF ");
+  await fireEvent.press(go());
+  expect(send).toHaveBeenCalledWith(" Turn OFF ");
+});
+test("a confirmation that is being sent cannot be closed or sent twice", async () => {
+  const close = jest.fn(), send = jest.fn();
+  await draw(<ConfirmSheet open busy onClose={close} title="Sell everything" confirm="Sell everything" onConfirm={send}><T>All of it</T></ConfirmSheet>);
+  await fireEvent.press(screen.getByRole("button", { name: "Sending…" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
+  expect(send).not.toHaveBeenCalled();
+  expect(close).not.toHaveBeenCalled();
+});
+test("a switch says what it switches and its state; the gauge moves by VoiceOver's and TalkBack's own gesture", async () => {
+  const flip = jest.fn(), pick = jest.fn();
+  await draw(<><Toggle name="Market filter" on onChange={flip} /><LevelGauge level="balanced" onChange={pick} /></>);
+  await fireEvent.press(screen.getByRole("switch", { name: "Market filter", checked: true }));
+  expect(flip).toHaveBeenCalledWith(false);
+  await fireEvent(screen.getByLabelText("How bold"), "accessibilityAction", { nativeEvent: { actionName: "increment" } });
+  expect(pick).toHaveBeenCalledWith("aggressive");
 });

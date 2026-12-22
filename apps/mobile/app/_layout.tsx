@@ -28,6 +28,7 @@ import { PageGlow } from "@/ui/PageGlow";
 import { Screen } from "@/ui/Screen";
 import { ErrorState, Loading } from "@/ui/States";
 import { T } from "@/ui/Text";
+import { ToastProvider } from "@/ui/Toast";
 import { useStill } from "@/ui/motion";
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -46,7 +47,7 @@ export default function Root() {
       <SafeAreaProvider>
         <ThemeProvider>
           <QueryClientProvider client={qc}>
-            <AuthProvider><Frame /></AuthProvider>
+            <AuthProvider><ToastProvider><Frame /></ToastProvider></AuthProvider>
           </QueryClientProvider>
         </ThemeProvider>
       </SafeAreaProvider>
