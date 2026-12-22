@@ -1,7 +1,8 @@
+/* eslint-disable import/export -- the types come from the web's file; the names below stand in for its functions */
 // The web's `lib/api` inside this app: the same functions, made by the same code (apps/web/src/lib/apiCore.ts) on this
 // app's signed-in client. Modules shared with the web import it without knowing (webResolver.js), so a command is sent
 // with the same name, arguments and key on both. The answers of the web's own server (/api/...) are asked for at
-// EXPO_PUBLIC_WEB_ORIGIN with the session's token; without that address they are "not available here" (null), as on a
+// EXPO_PUBLIC_WEB_URL with the session's token; without that address they are "not available here" (null), as on a
 // preview of the web app.
 import { makeApi, optional, rpcOn, type RpcCall } from "../../web/src/lib/apiCore";
 import { type ExtAnswer, parseExtended } from "../../web/src/lib/extended";
@@ -9,7 +10,7 @@ import { type Marks, parseMarks } from "../../web/src/lib/marks";
 import { noteServerTime } from "../../web/src/lib/serverclock";
 import { parseSummary } from "../../web/src/lib/summary";
 import { checkerAnswer, type TickerCheck } from "../../web/src/lib/tickers";
-import { WEB_ORIGIN } from "./env";
+import { WEB_URL } from "./env";
 import { getClient } from "./supabase";
 
 export type * from "../../web/src/lib/api";
@@ -22,11 +23,11 @@ export const optionalRpc = (fn: string, args?: Record<string, unknown>) => optio
 
 /** One of the web's own functions, or null where it cannot be asked (no address set, signed out). */
 async function web(path: string, ms: number, init: RequestInit = {}): Promise<{ r: Response; json: unknown; at: number; sent: number } | null> {
-  const token = WEB_ORIGIN ? (await client().auth.getSession()).data.session?.access_token : null;
+  const token = WEB_URL ? (await client().auth.getSession()).data.session?.access_token : null;
   if (!token) return null;
   const stop = new AbortController(), t = setTimeout(() => stop.abort(), ms), sent = Date.now();
   try {
-    const r = await fetch(`${WEB_ORIGIN}${path}`, { ...init, signal: stop.signal, headers: { ...(init.headers as Record<string, string>), Authorization: `Bearer ${token}` } });
+    const r = await fetch(`${WEB_URL}${path}`, { ...init, signal: stop.signal, headers: { ...(init.headers as Record<string, string>), Authorization: `Bearer ${token}` } });
     const at = Date.now();
     return { r, at, sent, json: (r.headers.get("content-type") ?? "").includes("application/json") ? await r.json().catch(() => null) : null };
   } finally { clearTimeout(t); }

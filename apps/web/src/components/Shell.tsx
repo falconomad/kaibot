@@ -19,7 +19,10 @@ import { ruleName } from "../lib/explain";
 import { type StopFacts, holdingsLine } from "../lib/stopfacts";
 import { Sheet } from "./Sheet";
 import { NavMenu } from "./NavMenu";
-import { DEST, preloadRoute } from "../routes";
+import { preloadRoute } from "../routes";
+import { DEST, MORE_ICON, NAV, TABS, type Tab, navKind, tabOf, under } from "../lib/navmap";
+export { TABS, TAB_PAGES, UNDER, UNDER_MORE, navKind, tabOf } from "../lib/navmap";
+export type { Tab } from "../lib/navmap";
 import { anchorFor, useGlow } from "../lib/glow";
 import { BRAND, NAME } from "../brand/brand";
 import { Logo } from "./Logo";
@@ -60,42 +63,9 @@ export { engineChip, livePot } from "../lib/shellstate";
 export type { EngineChip, EngineDot, PageLink, RunCtx } from "../lib/shellstate";
 export const useRunCtx = () => useOutletContext<RunCtx>();
 
-// Page map v6 (docs/design/page_map_v6.md; #1600, the owner's decision of 17 Dec 2026). Five places: Home, Portfolio
-// (open and closed positions, and Activity), Rules (the current rule, the rules library, stock lists and themes),
-// Safety, and More (Results, Settings, Help, Sign out). Desktop: Home, Portfolio, Rules, Safety and Results as links,
-// Settings, Help and Sign out under the account menu (⚙). Tablets (761-1099 px): the first four, Results under More ▾.
-// Phones: the tab bar Home · Portfolio · Rules · Safety · More.
-const NAV: { to: string; label: string; icon: string }[] = [
-  { to: "/", label: "Home", icon: "M3 11 L12 4 L21 11 V20 H14 V14 H10 V20 H3 Z" },
-  { to: "/positions", label: "Portfolio", icon: "M4 7 H20 M4 12 H20 M4 17 H14" },
-  { to: DEST.rules, label: "Rules", icon: "M4 7 H14 M18 7 H20 M4 17 H8 M12 17 H20 M16 5 A2 2 0 1 0 16 9 A2 2 0 1 0 16 5 M10 15 A2 2 0 1 0 10 19 A2 2 0 1 0 10 15" },
-  { to: "/safety", label: "Safety", icon: "M12 3 L20 6 V12 C20 16.5 16.5 20 12 21 C7.5 20 4 16.5 4 12 V6 Z" },
-  { to: DEST.results, label: "Results", icon: "M5 20 V12 M12 20 V5 M19 20 V9" },
-];
 /** Tablets (page_map_v6.md section 3): the first four links show; Results folds into More ▾. */
 const SHOWN = 4;
-const MORE_ICON = "M5 12 H5.01 M12 12 H12.01 M19 12 H19.01";
 const GEAR_ICON = "M12 15 A3 3 0 1 0 12 9 A3 3 0 1 0 12 15 Z M19.4 15 a1.65 1.65 0 0 0 .33 1.82 l.06 .06 a2 2 0 1 1 -2.83 2.83 l-.06 -.06 a1.65 1.65 0 0 0 -1.82 -.33 a1.65 1.65 0 0 0 -1 1.51 V21 a2 2 0 1 1 -4 0 v-.09 A1.65 1.65 0 0 0 9 19.4 a1.65 1.65 0 0 0 -1.82 .33 l-.06 .06 a2 2 0 1 1 -2.83 -2.83 l.06 -.06 A1.65 1.65 0 0 0 4.68 15 a1.65 1.65 0 0 0 -1.51 -1 H3 a2 2 0 1 1 0 -4 h.09 A1.65 1.65 0 0 0 4.6 9 a1.65 1.65 0 0 0 -.33 -1.82 l-.06 -.06 a2 2 0 1 1 2.83 -2.83 l.06 .06 A1.65 1.65 0 0 0 9 4.68 a1.65 1.65 0 0 0 1 -1.51 V3 a2 2 0 1 1 4 0 v.09 a1.65 1.65 0 0 0 1 1.51 a1.65 1.65 0 0 0 1.82 -.33 l.06 -.06 a2 2 0 1 1 2.83 2.83 l-.06 .06 A1.65 1.65 0 0 0 19.4 9 a1.65 1.65 0 0 0 1.51 1 H21 a2 2 0 1 1 0 4 h-.09 a1.65 1.65 0 0 0 -1.51 1 Z";
-/** The phone's tabs, by the address each one opens first. */
-export const TABS = ["/", "/positions", DEST.rules, "/safety", "/more"] as const;
-export type Tab = (typeof TABS)[number];
-/** The addresses under each tab other than Home: the tab is the active one on all of them. Anything else is under More
- *  (Results, Settings, Help and the old addresses that redirect there). */
-export const UNDER: Record<Exclude<Tab, "/" | "/more">, string[]> = {
-  "/positions": ["/positions", "/activity", "/portfolio", "/trades", "/tape", "/holdings"],
-  [DEST.rules]: ["/rule", "/rules", "/strategy", "/gate"],
-  "/safety": ["/safety", "/health"],
-};
-const under = (path: string, p: string) => path === p || path.startsWith(p + "/");
-/** Which tab a page belongs to. */
-export function tabOf(path: string): Tab {
-  if (path === "/") return "/";
-  for (const [tab, ps] of Object.entries(UNDER)) if (ps.some((p) => under(path, p))) return tab as Tab;
-  return "/more";
-}
-/** Pages reached from More: the More tab is the active one on them (Results, Settings, Help). */
-export const UNDER_MORE = ["/more", "/results", "/report", "/settings", "/how"];
-
 /** Page titles (document.title) follow the page names (page_map_v6.md section 6). Home keeps the app's own title. */
 const TITLES: [string, string][] = [["/positions", "Portfolio"], ["/activity", "Portfolio"], ["/results", "Results"], ["/report", "Results"],
   // N7-7 (#1606): each page under Rules has its own title
@@ -263,11 +233,6 @@ export function useOnline(): boolean {
   }, []);
   return on;
 }
-
-/** The pages a tab or a segment opens: a fade, never a push, whatever their depth (page map v6). */
-export const TAB_PAGES = ["/", "/positions", "/activity", DEST.rules, DEST.lists, "/rule", "/safety", "/more", "/results", "/settings", "/how"];
-/** v4 PR 7: a detail page (two path segments: /positions/12, /rule/rules/new) is a push; a tab is a fade. */
-export const navKind = (path: string) => (!TAB_PAGES.includes(path) && path.split("/").filter(Boolean).length >= 2 ? "push" : "tab");
 
 /** S7-8 (#1648): the header's PAPER pill. While a rule runs as an experiment the pill is a button that opens the
  *  experiment's sheet: Home and Rule keep the full row, the other pages no longer repeat it above their content. */

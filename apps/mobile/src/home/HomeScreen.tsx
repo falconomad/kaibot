@@ -10,11 +10,14 @@ import { useOnline } from "../net";
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { PotChart } from "../ui/PotChart";
-import { Card, Screen } from "../ui/Screen";
-import { Empty, ErrorState, Loading, OfflineStrip } from "../ui/States";
+import { Card } from "../ui/Card";
+import { Screen as Page } from "../ui/Screen";
+import { EmptyState as Empty, ErrorState, Loading, OfflineNote as OfflineStrip } from "../ui/States";
 import { T, toneOf } from "../ui/Text";
 import { type ExperimentRow, homeModel } from "./model";
 import { useHome } from "./useHome";
+
+const Screen = (p: Parameters<typeof Page>[0]) => <Page anchor="home" {...p} />;
 
 export function HomeScreen({ kb, now }: { kb: KbApi; now?: () => Date }) {
   const online = useOnline();

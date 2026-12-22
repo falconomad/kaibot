@@ -1,22 +1,17 @@
-// The phone tabs of page map v5 (section 5): Home · Positions · Activity · Safety · More. Results, Rule and Settings
-// are under More, as on the web.
+// The pages a tab or a segment opens (the web's TAB_PAGES, lib/navmap.ts): they stay alive and change with a fade, never
+// a push. Five of them are tabs; the tab bar (ui/TabBar.tsx) shows which tab a page belongs to.
 import { Tabs } from "expo-router";
-import { type ColorValue, Text } from "react-native";
-import { useTheme } from "@/theme";
+import { TabBar } from "@/ui/TabBar";
+import { useStill } from "@/ui/motion";
 
-const glyph = (g: string) => function Icon({ color }: { color: ColorValue }) { return <Text style={{ color, fontSize: 18 }}>{g}</Text>; };
+/** SDK 58 draws only the screens declared here: a page missing from this list is a blank screen (routes.test.ts). */
+const PAGES = ["index", "positions", "activity", "rule/rules/index", "rule/lists", "rule/index", "safety", "more", "results", "settings", "how"];
 
 export default function TabsLayout() {
-  const t = useTheme();
+  const still = useStill();
   return (
-    <Tabs screenOptions={{ headerStyle: { backgroundColor: t.c.bg }, headerTintColor: t.c.text, headerShadowVisible: false,
-      tabBarStyle: { backgroundColor: t.c.surface, borderTopColor: t.c.line }, tabBarActiveTintColor: t.c.accentText,
-      tabBarInactiveTintColor: t.c.text3, sceneStyle: { backgroundColor: t.c.bg } }}>
-      <Tabs.Screen name="index" options={{ title: "Home", headerTitle: "kaibo · paper", tabBarIcon: glyph("⌂") }} />
-      <Tabs.Screen name="positions" options={{ title: "Positions", tabBarIcon: glyph("≡") }} />
-      <Tabs.Screen name="activity" options={{ title: "Activity", tabBarIcon: glyph("≣") }} />
-      <Tabs.Screen name="safety" options={{ title: "Safety", tabBarIcon: glyph("◇") }} />
-      <Tabs.Screen name="more" options={{ title: "More", tabBarIcon: glyph("⋯") }} />
+    <Tabs backBehavior="history" tabBar={() => <TabBar />} screenOptions={{ headerShown: false, animation: still ? "none" : "fade", lazy: true, sceneStyle: { backgroundColor: "transparent" } }}>
+      {PAGES.map((n) => <Tabs.Screen key={n} name={n} />)}
     </Tabs>
   );
 }

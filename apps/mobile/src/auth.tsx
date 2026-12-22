@@ -1,76 +1,153 @@
-// Sign-in for the app: the e-mail one-time CODE (Supabase Auth's email OTP), not the e-mail link the web's browser tab
-// uses, so the app needs no link domain (decision 29). Then the second factor, when the account has one (the web's
-// lib/mfa.ts decides). Invite-only stays the server's: the code is sent only to an account that exists
-// (shouldCreateUser: false), and kb_me says whether it is the owner's, a member's or neither.
-import type { Session } from "@supabase/auth-js";
+// Who is here, decided as the web's Gate does (apps/web/src/main.tsx), with the same sentences (lib/signinwords.ts):
+// the e-mail one-time CODE (not the e-mail link, so the app needs no link domain: decision 29), then the second factor
+// if the account has one, then the server's answer to "is this the owner?" (kb_claim_owner). A member gets their own
+// page, anyone else "Not your dashboard". Nothing here is logged: no address, no code, no invite.
+//
+// Without a connection the phone opens on this account's last figures, if it has any (lib/snapshot.ts: written only for
+// the confirmed owner, at most 24 hours old, always shown with their time). The server still decides when it answers.
+import { isAuthRetryableFetchError, type Session } from "@supabase/auth-js";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { cleanEmailCode, isEmailCode } from "@kaibot/shared/emailcode";
-import { aalOf, cleanCode, codeError, isCode, needsCode } from "@kaibot/shared/mfa";
+import { AppState } from "react-native";
+import { dropAccountKeys, watchUser } from "@kaibot/shared/accountkeys";
+import { NO_ACCOUNT, TOO_MANY, isNoAccount, isSignupRefused, takeAttempt } from "@kaibot/shared/attempts";
+import { cleanEmailCode } from "@kaibot/shared/emailcode";
+import { aalOf, cleanCode, codeError, needsCode } from "@kaibot/shared/mfa";
+import { BAD_EMAIL_CODE, EMAIL_NEEDED, NO_FACTOR, REFUSED, inviteData, inviteProblem, looksLikeEmail, noConnection } from "@kaibot/shared/signinwords";
+import { type Snapshot, clearSnapshot, keepSnapshot, readSnapshot } from "@kaibot/shared/snapshot";
+import { makeApi } from "../../web/src/lib/apiCore";
 import { getClient, type NativeClient } from "./supabase";
 
 export type AuthState =
   | { kind: "loading" } | { kind: "unconfigured" } | { kind: "signedOut" }
-  | { kind: "needsSecondFactor"; session: Session } | { kind: "signedIn"; session: Session };
+  | { kind: "needsSecondFactor"; session: Session }
+  | { kind: "member"; name: string | null; canInvite: boolean }
+  /** `failed`: the question had no answer; otherwise the answer was no */
+  | { kind: "notOwner"; failed: boolean; paused: boolean; error: unknown; retry: () => void }
+  | { kind: "signedIn"; session: Session };
 
 interface AuthApi {
   state: AuthState; client: NativeClient | null;
+  /** the owner's figures of the last visit, for the first screen (null: none, or the server said this is not the owner) */
+  snapshot: Snapshot | null;
+  /** each answers what went wrong, in words, or null */
   sendCode(email: string): Promise<string | null>;
+  register(code: string, name: string, email: string): Promise<string | null>;
   verifyCode(email: string, code: string): Promise<string | null>;
   verifySecondFactor(code: string): Promise<string | null>;
   signOut(): Promise<void>;
 }
 const Ctx = createContext<AuthApi | null>(null);
 
-/** Supabase's words for the common failures, in the app's words. */
-export function signInError(e: { message: string; code?: string; status?: number }): string {
-  if (e.code === "otp_expired" || /expired|invalid/i.test(e.message)) return "That code didn't work or has expired. Ask for a new one.";
-  if (e.code === "otp_disabled" || /signups not allowed|user not found/i.test(e.message))
-    return "This e-mail has no account here. kaibo is invite-only: register from the invite first.";
-  if (e.status === 429 || /rate limit|too many/i.test(e.message)) return "Too many codes asked for. Wait a minute, then try again.";
-  return e.message;
-}
-
-export const stateOf = (session: Session | null): AuthState =>
-  !session ? { kind: "signedOut" } : needsCode(aalOf(session)) ? { kind: "needsSecondFactor", session } : { kind: "signedIn", session };
+const NOT_SET_UP = "The app is not set up: see apps/mobile/README.md.";
+export const NO_NET = "This phone is offline. Nothing was sent; try again when the connection is back.";
+const words = (e: { message: string }) => (noConnection(e) ? NO_NET : e.message);
+/** What a screen's call says when it throws instead of answering. */
+const said = async (f: () => Promise<string | null>): Promise<string | null> => {
+  try { return await f(); } catch (x) { return words({ message: x instanceof Error && x.message ? x.message : "Something went wrong. Try again." }); }
+};
+const store = () => (typeof localStorage === "undefined" ? null : localStorage);
+/** Run at sign-out before the session goes (the phone's notifications: src/notify). */
+const leaving = new Set<() => Promise<unknown>>();
+export const beforeSignOut = (f: () => Promise<unknown>) => { leaving.add(f); return () => { leaving.delete(f); }; };
+const background = (flush: () => void) => {
+  const sub = AppState.addEventListener("change", (s) => { if (s !== "active") flush(); });
+  return () => sub.remove();
+};
 
 export function AuthProvider({ children, client: given }: { children: ReactNode; client?: NativeClient | null }) {
-  const client = given === undefined ? getClient() : given;
-  const [state, setState] = useState<AuthState>(client ? { kind: "loading" } : { kind: "unconfigured" });
+  const client = given === undefined ? getClient() : given, qc = useQueryClient();
+  const [session, setSession] = useState<Session | null | undefined>(undefined);
+  const api = useMemo(() => (client ? makeApi(client.rpc) : null), [client]);
+
+  // What one account saw is never shown to the next: on sign-out, and when the account changes, every answer goes.
+  // Subscribed before the session below, so the cache is empty before the next screen draws.
+  useEffect(() => {
+    if (!client) return;
+    return watchUser(client.auth, () => { void qc.cancelQueries(); qc.clear(); clearSnapshot(); dropAccountKeys(store()); });
+  }, [client, qc]);
+  useEffect(() => keepSnapshot(qc, undefined, background), [qc]);
   useEffect(() => {
     if (!client) return;
     let live = true;
-    client.auth.getSession().then(({ data }) => { if (live) setState(stateOf(data.session)); }, () => { if (live) setState({ kind: "signedOut" }); });
-    const { data } = client.auth.onAuthStateChange((_e, s) => { if (live) setState(stateOf(s)); });
+    void client.stored().then((s) => { if (live && s) setSession((now) => (now === undefined ? s : now)); });
+    client.auth.getSession().then(async ({ data, error }) => {
+      // no connection: the library could not renew the session and answers "none"; what is on the phone still stands
+      const s = data.session ?? (error && isAuthRetryableFetchError(error) ? await client.stored() : null);
+      if (live) setSession(s);
+    }, () => { if (live) setSession(null); });
+    const { data } = client.auth.onAuthStateChange((e, s) => { if (live && (s || e !== "INITIAL_SESSION")) setSession(s); });
     return () => { live = false; data.subscription.unsubscribe(); };
   }, [client]);
 
-  const sendCode = useCallback(async (email: string) => {
-    if (!client) return "The app is not set up: see apps/mobile/README.md.";
-    const { error } = await client.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: false } });
-    return error ? signInError(error) : null;
-  }, [client]);
-  const verifyCode = useCallback(async (email: string, code: string) => {
-    if (!client) return "The app is not set up.";
-    if (!isEmailCode(code)) return "Type the 6 to 10 digits from the e-mail.";
-    const { error } = await client.auth.verifyOtp({ email: email.trim(), token: cleanEmailCode(code), type: "email" });
-    return error ? signInError(error) : null;
-  }, [client]);
-  const verifySecondFactor = useCallback(async (code: string) => {
-    if (!client) return "The app is not set up.";
-    if (!isCode(code)) return "Type the 6-digit code from your authenticator app.";
-    const { data } = await client.auth.mfa.listFactors();
-    const factor = data?.totp[0];
-    if (!factor) return "No authenticator app is set up for this account.";
-    const { error } = await client.auth.mfa.challengeAndVerify({ factorId: factor.id, code: cleanCode(code) });
-    if (error) return codeError(error);
-    const { data: s } = await client.auth.getSession();
-    setState(stateOf(s.session));
-    return null;
-  }, [client]);
-  const signOut = useCallback(async () => { await client?.auth.signOut({ scope: "local" }); setState({ kind: "signedOut" }); }, [client]);
+  const code = !!session && needsCode(aalOf(session)), uid = session && !code ? session.user.id : null;
+  const snap = useMemo(() => readSnapshot(uid), [uid]);
+  const owner = useQuery({ queryKey: ["owner", uid ?? undefined], queryFn: () => api!.claimOwner(), enabled: !!uid && !!api, staleTime: Infinity, retry: 1,
+    placeholderData: snap ? true : undefined });
+  const me = useQuery({ queryKey: ["me", uid ?? undefined], queryFn: () => api!.meAtSignIn(), enabled: !!uid && !!api && owner.data === false, staleTime: Infinity, retry: 1 });
 
-  const value = useMemo(() => ({ state, client, sendCode, verifyCode, verifySecondFactor, signOut }),
-    [state, client, sendCode, verifyCode, verifySecondFactor, signOut]);
+  const { refetch } = owner;
+  const retry = useCallback(() => { void refetch(); }, [refetch]);
+  const paused = owner.fetchStatus === "paused";
+  const state = useMemo<AuthState>(() => {
+    if (!client) return { kind: "unconfigured" };
+    if (session === undefined) return { kind: "loading" };
+    if (!session) return { kind: "signedOut" };
+    if (code) return { kind: "needsSecondFactor", session };
+    if (owner.data === true) return { kind: "signedIn", session };
+    if (owner.data === false) {
+      if (me.isPending) return { kind: "loading" };
+      return me.data?.member ? { kind: "member", name: me.data.name, canInvite: me.data.can_invite === true }
+        : { kind: "notOwner", failed: false, paused: false, error: null, retry };
+    }
+    if (owner.isError || paused) return { kind: "notOwner", failed: true, paused, error: owner.error, retry };
+    return { kind: "loading" };
+  }, [client, session, code, owner.data, owner.isError, owner.error, paused, me.isPending, me.data, retry]);
+
+  const sendCode = useCallback((email: string) => said(async () => {
+    if (!client) return NOT_SET_UP;
+    if (!looksLikeEmail(email)) return EMAIL_NEEDED;
+    const turn = takeAttempt();
+    if (!turn.ok) return TOO_MANY(turn.waitMs, "phone");
+    // never creates an account: a new one needs an invite
+    const { error } = await client.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: false } });
+    return !error ? null : isNoAccount(error) ? NO_ACCOUNT : words(error);
+  }), [client]);
+  const register = useCallback((invite: string, name: string, email: string) => said(async () => {
+    if (!client || !api) return NOT_SET_UP;
+    if (!looksLikeEmail(email)) return EMAIL_NEEDED;
+    const turn = takeAttempt();
+    if (!turn.ok) return TOO_MANY(turn.waitMs, "phone");
+    const problem = inviteProblem(await api.inviteCheck(invite, email.trim()));
+    if (problem) return problem;
+    const { error } = await client.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true, data: inviteData(name, invite) } });
+    return !error ? null : isSignupRefused(error) ? REFUSED : words(error);
+  }), [client, api]);
+  const verifyCode = useCallback((email: string, typed: string) => said(async () => {
+    if (!client) return NOT_SET_UP;
+    const { error } = await client.auth.verifyOtp({ email: email.trim(), token: cleanEmailCode(typed), type: "email" });
+    return !error ? null : noConnection(error) ? NO_NET : BAD_EMAIL_CODE;
+  }), [client]);
+  const verifySecondFactor = useCallback((typed: string) => said(async () => {
+    if (!client) return NOT_SET_UP;
+    const { data, error: none } = await client.auth.mfa.listFactors();
+    if (none) return words(none);
+    const factor = data?.totp[0];
+    if (!factor) return NO_FACTOR;
+    const { error } = await client.auth.mfa.challengeAndVerify({ factorId: factor.id, code: cleanCode(typed) });
+    if (error) return noConnection(error) ? NO_NET : codeError(error);
+    setSession((await client.auth.getSession()).data.session);
+    return null;
+  }), [client]);
+  // this phone only: the web stays signed in. The library forgets the session here first, so it works offline too.
+  const signOut = useCallback(async () => {
+    await Promise.all([...leaving].map((f) => f().catch(() => null)));
+    await client?.auth.signOut({ scope: "local" });
+    setSession(null);
+  }, [client]);
+
+  const value = useMemo(() => ({ state, client, snapshot: owner.data === false ? null : snap, sendCode, register, verifyCode, verifySecondFactor, signOut }),
+    [state, client, owner.data, snap, sendCode, register, verifyCode, verifySecondFactor, signOut]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 export function useAuth(): AuthApi {
