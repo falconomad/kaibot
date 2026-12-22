@@ -1,4 +1,4 @@
-// Portfolio as data (split from pages/Positions.tsx, components/Book.tsx and components/SectorWeights.tsx for the phone
+// Portfolio as data (split from pages/Positions.tsx and components/Book.tsx for the phone
 // app, decision 29): which rows, in which order, with which words. The web's page and the phone's both draw it.
 import sectors from "../data/symbols.json";
 import type { Trade, Level } from "./api";
@@ -17,7 +17,7 @@ import { carriedText } from "./plantoday";
 import { RULE_WHAT } from "./rulewhat";
 import { DAY_STOPS } from "./stopfacts";
 import { sectorName } from "./holdings";
-import { sectorWeights } from "./sectors";
+import { nearCap, sectorWeights } from "./sectors";
 import { NAME } from "../brand/brand";
 
 export type IntradayPos = { qty: number; fill: number | null; stop: number; target: number; status: string; last: number | null; trade_id: number };
@@ -111,18 +111,17 @@ export function bookCheckWords(b: Book, exits?: Record<string, string>) {
 }
 const fmtQty = (v: number | null) => (v === null ? "none" : shares(v));
 
-// ---------------------------------------------------------------- sector weights (components/SectorWeights.tsx)
+// ---------------------------------------------------------------- the level's limits, under the ring
 
-/** The bars' rows and words: each sector against the level's sector cap, the largest stock against the per-stock cap.
- *  Null without a book to weigh. */
-export function sectorView(book: Book, level: Level | null) {
-  const w = sectorWeights(book);
-  if (!w) return null;
-  const lim = level ? BOOK_LEVELS[level] : null, cap = lim?.sectorPct ?? null, top = w.sectors[0] ?? null;
-  return { w, cap, nameCap: lim?.namePct ?? null, none: top ? null : "Nothing held: all cash.",
-    head: cap !== null && w.sectors.every((s) => s.pct <= cap) ? `no sector above ${cap}% of the pot` : cap !== null ? `a sector above ${cap}%` : "",
-    summary: top ? `largest ${top.name} ${Math.round(top.pct)}%${cap !== null ? ` of ${cap}%` : ""}` : "",
-    cash: w.cashPct !== null ? `Cash ${w.cashPct.toFixed(1)}% (not a sector)` : null };
+/** The two limits of a book in one line: the largest sector and the largest stock, each against its limit (lib/model
+ *  BOOK_LEVELS). `near`: one stands at 90% of its limit or above it, said in words too. Null without holdings to weigh. */
+export function limitsLine(book: Book, level: Level | null): { text: string; near: boolean } | null {
+  const w = sectorWeights(book), top = w?.sectors[0], big = w?.largest;
+  if (!top || !big) return null;
+  const lim = level ? BOOK_LEVELS[level] : null;
+  const part = (name: string, pct: number, cap: number | undefined) => cap === undefined ? `${name} ${pct.toFixed(1)}%` : `${name} ${pct.toFixed(1)}% of ${cap}% allowed${pct > cap ? ", above the limit" : nearCap(pct, cap) ? ", near the limit" : ""}`;
+  return { text: `Largest sector: ${part(top.name, top.pct, lim?.sectorPct)} · Largest stock: ${part(big.symbol, big.pct, lim?.namePct)}`,
+    near: !!lim && (nearCap(top.pct, lim.sectorPct) || nearCap(big.pct, lim.namePct)) };
 }
 
 // ---------------------------------------------------------------- a holding's sheet

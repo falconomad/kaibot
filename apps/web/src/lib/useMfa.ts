@@ -85,4 +85,5 @@ export function useMfa(auth: MfaAuth) {
       : "Off. Add an authenticator app (1Password, Google Authenticator, Authy …) and sign-in will also ask for its 6-digit code." };
 }
 export const MFA_WORDS = { scan: "1. Scan this QR code with your authenticator app.", type: "Or type this key into the app:", open: "Open in your authenticator app", copy: "Copy the key", copied: "Key copied. Paste it into your authenticator app.",
-  noCopy: "Couldn't copy: select the key and copy it.", code: "2. The 6-digit code the app shows", on: "Turn on", checking: "Checking…", add: "Add an authenticator app", another: "Add another app", starting: "Starting…" } as const;
+  noCopy: "Couldn't copy: select the key and copy it.", code: "2. The 6-digit code the app shows", on: "Turn on", checking: "Checking…", add: "Add an authenticator app", another: "Add another app", starting: "Starting…",
+  wait: "A code from an app, as well as the email", rowOn: "Each new sign-in asks for a code from your app", rowOff: "Off. Add an authenticator app" } as const;

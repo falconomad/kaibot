@@ -42,7 +42,7 @@ describe("the experiment tag", () => {
 describe("Settings' runs", () => {
   it("S7-26 (#1659): a run's name and status are rows of their own, never a table cut at 390 px", () => {
     const html = render(<Settings />, { ctx: ctxFor(paperRun()), path: "/settings?s=runs", route: "/settings" });
-    expect(html).toMatch(/<b class="run-name">/);
+    expect(html).toMatch(/<ul class="lc" aria-label="All runs">/);
     expect(html).not.toContain("<table");
   });
 });

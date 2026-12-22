@@ -16,11 +16,21 @@ export const tone = (v: number | null | undefined) => (!v ? "flat" : v > 0 ? "ga
 const etTime = new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const ET_ZONE = "America/New_York";
 const viewerZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch { return "UTC"; } };
+/** A formatter is slow to make (a page of times made over a hundred, each time it was drawn) and safe to keep. */
+const kept = new Map<string, Intl.DateTimeFormat>();
+function gb(zone: string, kind: "day" | "clock" | "dayClock"): Intl.DateTimeFormat {
+  let f = kept.get(kind + zone);
+  if (!f) {
+    const at = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } as const;
+    f = new Intl.DateTimeFormat("en-GB", { timeZone: zone, ...(kind === "day" ? { weekday: "short", day: "numeric", month: "short", year: "numeric" } as const
+      : kind === "clock" ? at : { ...at, day: "2-digit" } as const) });
+    kept.set(kind + zone, f);
+  }
+  return f;
+}
 const sameClock = (zone: string, at: Date) =>
-  new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit", day: "2-digit", hourCycle: "h23" }).format(at)
-  === new Intl.DateTimeFormat("en-GB", { timeZone: ET_ZONE, hour: "2-digit", minute: "2-digit", day: "2-digit", hourCycle: "h23" }).format(at);
-const parts = (d: Date, zone: string) => Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: zone, weekday: "short", day: "numeric",
-  month: "short", year: "numeric" }).formatToParts(d).map((p) => [p.type, p.value]));
+  gb(zone, "dayClock").format(at) === gb(ET_ZONE, "dayClock").format(at);
+const parts = (d: Date, zone: string) => Object.fromEntries(gb(zone, "day").formatToParts(d).map((p) => [p.type, p.value]));
 
 let yearNow: () => Date = () => new Date();
 /** Tests only (src/test-setup.ts): which year counts as "this year", so a fixture's date reads the same in any year. */
@@ -41,7 +51,7 @@ export function clock(iso: string | Date, zone: string = viewerZone()): string {
   if (Number.isNaN(d.getTime())) return "";
   const et = etTime.format(d);
   if (sameClock(zone, d)) return `${et} ET`;
-  const own = new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
+  const own = gb(zone, "clock").format(d);
   return `${own} (${et} ET)`;
 }
 /** The viewer's own clock time alone ("16:16"); New York's with its zone for a viewer there ("10:16 ET"). */

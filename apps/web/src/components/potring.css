@@ -17,6 +17,7 @@
 .ring-tiles { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-2); }
 .ring-tiles > span { display: inline-flex; animation: ring-pop var(--d-slow) var(--ease-pop) backwards; animation-delay: calc(var(--i) * var(--d-fast) * .4); }
 .ring-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-2); }
+.ring-note { margin: 0; font-size: var(--t-cap); color: var(--slate); text-align: center; } .ring-note.near { color: var(--warn-text); font-weight: 600; }
 .ring-chip { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: var(--tap); height: auto; padding: 0 var(--sp-3); border-radius: var(--r-pill);
   border: 1px solid var(--rb); background: var(--rt); color: var(--ink); font-size: var(--t-sm); font-weight: 600; }
 .ring-chip svg { color: var(--ri); flex: none; }
@@ -29,15 +30,10 @@
   .ring-legend { align-self: stretch; flex-wrap: nowrap; justify-content: flex-start; margin: 0 calc(var(--sp-4) * -1); padding: var(--sp-hair) var(--sp-4); overflow-x: auto; scrollbar-width: none; }
   .ring-legend::-webkit-scrollbar { display: none; } .ring-chip { flex: none; font-size: var(--t-cap); }
 }
-/* a tablet: the companies and the chips beside the ring; desktop: the ring beside the list */
+/* from a tablet on: the companies, the chips and the limits beside the ring, across the page */
 @media (min-width: 761px) {
-  .ring { display: grid; grid-template: "pic tiles" auto "pic legend" auto / 260px minmax(0, 1fr); gap: var(--sp-3) var(--sp-6); align-content: center; align-items: center; margin-bottom: var(--sp-3); }
-  .ring-pic { grid-area: pic; } .ring-tiles { grid-area: tiles; justify-content: flex-start; } .ring-legend { grid-area: legend; justify-content: flex-start; }
-}
-@media (min-width: 1280px) {
-  .pos-cols { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: var(--sp-5); align-items: start; }
-  .pos-cols > .ring { display: flex; } .pos-cols :is(.ring-tiles, .ring-legend) { justify-content: center; }
-  .pos-cols .pos-cell > span { white-space: normal; }
+  .ring { display: grid; grid-template: "pic ." 1fr "pic tiles" auto "pic legend" auto "pic note" auto "pic ." 1fr / 260px minmax(0, 1fr); gap: var(--sp-3) var(--sp-6); align-items: center; margin-bottom: var(--sp-3); }
+  .ring-pic { grid-area: pic; } .ring-tiles { grid-area: tiles; justify-content: flex-start; } .ring-legend { grid-area: legend; justify-content: flex-start; } .ring-note { grid-area: note; text-align: left; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ring { animation: ring-fade var(--d-fast) linear; } .ring-mid, .ring-tiles > span { animation: ring-fade var(--d-fast) linear; animation-delay: 0s; }

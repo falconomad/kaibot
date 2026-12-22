@@ -5,13 +5,10 @@ import type { Book } from "@kaibot/shared/book";
 import type { Unfilled } from "@kaibot/shared/engineevents";
 import { type Experiment, experimentTag, findExperiment } from "@kaibot/shared/experiment";
 import { ruleName } from "@kaibot/shared/explain";
-import { day, money, pct, signedMoney } from "@kaibot/shared/fmt";
+import { day, pct, signedMoney } from "@kaibot/shared/fmt";
 import { type Sold, soldPct } from "@kaibot/shared/multiday";
-import { type NextOrder, SOLD_PAGE, bookCheckWords, byDay, experimentNotes, nextClose, sectorView, soldLine, soldNewest, stockName } from "@kaibot/shared/portfolioview";
-import type { Level } from "@kaibot/shared/types";
+import { type NextOrder, SOLD_PAGE, bookCheckWords, byDay, experimentNotes, nextClose, soldLine, soldNewest, stockName } from "@kaibot/shared/portfolioview";
 import { useTheme } from "../theme";
-import { Accordion } from "../ui/Accordion";
-import { Bars } from "../ui/Bars";
 import { Button } from "../ui/Button";
 import { ListCard, ListRow, SectionHead } from "../ui/Cards";
 import { CompanyTile } from "../ui/CompanyTile";
@@ -35,22 +32,6 @@ export function BookChecks({ b, exits }: { b: Book; exits?: Record<string, strin
     <View testID="book-checks" accessibilityRole={bad ? "alert" : undefined} accessibilityLiveRegion="polite" style={{ gap: t.space[2], paddingVertical: t.space[3], paddingHorizontal: t.space[4], borderRadius: t.radius.row, backgroundColor: bad ? t.c.lossTint : t.c.surface2, borderWidth: bad ? 1 : 0, borderColor: t.c.fail }}>
       <Check ok={stops.ok} label="Safety stops" text={stops.text} /><Check ok={books.ok} label="Books" text={books.text} />
     </View>
-  );
-}
-
-export function SectorFold({ book, level }: { book: Book; level: Level | null }) {
-  const v = sectorView(book, level);
-  if (!v) return null;
-  if (v.none) return <T tone="text2">{v.none}</T>;
-  const { w, cap } = v;
-  return (
-    <Accordion title="By sector" hint={v.summary}>
-      <Bars label="Share of the pot by sector" cap={cap} rows={w.sectors.map((s) => ({ key: s.name, label: s.name, pct: s.pct }))}
-        table={{ head: ["Sector", "Share of pot", "Value", "Stocks"], rows: w.sectors.map((s) => [s.name, `${s.pct.toFixed(1)}%`, money(s.value), String(s.stocks)]) }} />
-      {v.cash && <T size="sm" tone="text2">{v.cash}</T>}
-      {w.largest && <Bars label="Largest stock against the per-stock cap" cap={v.nameCap} rows={[{ key: w.largest.symbol, label: `Largest stock ${w.largest.symbol}`, pct: w.largest.pct }]}
-        table={{ head: ["Stock", "Share of pot"], rows: [[w.largest.symbol, `${w.largest.pct.toFixed(1)}%`]] }} />}
-    </Accordion>
   );
 }
 

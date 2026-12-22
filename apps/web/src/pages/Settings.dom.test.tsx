@@ -60,7 +60,7 @@ describe("Settings with minimal or missing data", () => {
     const t = page();
     expect(t).toContain("Invite someone");
     if (left) expect(t).toContain(left); else expect(t).not.toContain("places left");
-    expect(document.querySelector('table[aria-label="Invites"]')).toBeNull();
+    expect(document.querySelectorAll('[aria-label="People"] li')).toHaveLength(1);
     expect(glitches()).toEqual([]);
   });
 
@@ -75,14 +75,14 @@ describe("Settings with minimal or missing data", () => {
       expires_at: "2026-12-01T10:00:00Z", used_at: null, status: "open", code: "ABCD", mine: true, can_revoke: true }] });
     expect(errors).toEqual([]);
     expect(page()).toContain("4 of 5 places left.");
-    expect(document.querySelector('table[aria-label="Invites"]')?.textContent).toContain("a@example.com");
+    expect(document.querySelector('[aria-label="People"]')?.textContent).toContain("a@example.com");
   });
 
   it("a replay run with no overview and a single run: still renders", async () => {
     const r = replayRun({ label: null, started_on: null, ended_on: null });
     const errors = await show({}, ctxFor(r, { overview: undefined, runs: [r] }), "runs");
     expect(errors).toEqual([]);
-    expect(page()).toContain("All runs");
+    expect(document.querySelector('[aria-label="All runs"]')).not.toBeNull();
     expect(glitches()).toEqual([]);
   });
 
@@ -95,7 +95,7 @@ describe("Settings with minimal or missing data", () => {
 });
 
 describe("S7-26: every section renders on its own", () => {
-  it.each([["appearance", "Reduce motion"], ["signin", "Two-factor sign-in"], ["runs", "All runs"], ["levels", "The levels"], ["people", "Invite someone"]])(
+  it.each([["appearance", "Reduce motion"], ["signin", "Two-factor sign-in"], ["runs", "Start a new paper run"], ["levels", "The levels"], ["people", "Invite someone"]])(
     "%s shows %s", async (section, words) => {
       const errors = await show({}, ctxFor(paperRun()), section);
       expect(errors).toEqual([]);

@@ -63,9 +63,9 @@ main > * { animation: kb-in var(--d-base) var(--ease) both; }
 .tint-up > .tk-fx { background: var(--up-tint); } .tint-down > .tk-fx { background: var(--down-tint); }
 .tk > .tk-fx::after { position: absolute; right: 100%; top: 50%; margin-right: calc(var(--sp-hair) / 2); transform: translateY(-50%); font-size: var(--t-cap); line-height: 1; }
 .tint-up > .tk-fx::after { content: "\25B2"; color: var(--up); } .tint-down > .tk-fx::after { content: "\25BC"; color: var(--down); }
-/* a gain or a loss already carries its own ▲/▼ (the sign of the total, below): no second arrow beside it; the roll's
+/* inside a sentence (.tk-in) the arrow would stand on the word before it. A gain or a loss already carries its own ▲/▼ (the sign of the total, below): no second arrow beside it; the roll's
    direction and the sign say the rest */
-.tk:is(.gain, .loss, .flat) > .tk-fx::after { content: none; }
+.tk:is(.gain, .loss, .flat, .tk-in) > .tk-fx::after { content: none; }
 .tk > .tk-mid { display: inline-block; }
 .tint-up > .tk-mid { animation: kb-roll-up calc(var(--d-fast) + var(--d-wash)) var(--ease); } .tint-down > .tk-mid { animation: kb-roll-down calc(var(--d-fast) + var(--d-wash)) var(--ease); }
 /* v4 PR 7: route fades. A tab change cross-fades with a 4 px rise (kb-in above); a push to a detail page
@@ -202,9 +202,11 @@ table.list td.r, table.list th.r { text-align: right; }
   font-weight: 700; letter-spacing: -0.01em; overflow: hidden; -webkit-mask: var(--squircle) center / 100% 100% no-repeat; mask: var(--squircle) center / 100% 100% no-repeat; }
 .badge::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--squircle-line) center / 100% 100% no-repeat; }
 .badge.logo { background: var(--tile-bg, var(--grey-50)); }
+/* the light theme: a dark hairline, so a logo on its own pure white keeps its tile on a white card */
+:root[data-theme="light"] .badge.logo::after { filter: invert(1); }
 /* initials: a dark tint, or its light twin in the light theme (#720), with --ink letters (StockBadge TINTS, LIGHT_TINTS) */
 .badge.ini { background: var(--tint); } :root[data-theme="light"] .badge.ini { background: var(--tint-l); }
-.badge.logo img { width: 100%; height: 100%; object-fit: contain; padding: var(--tile-pad, 12%); display: block; opacity: 0; transition: opacity var(--d-base) var(--ease); }
+.badge.logo img { flex: none; width: calc(100% - 2 * var(--tile-pad, 12%)); height: calc(100% - 2 * var(--tile-pad, 12%)); max-width: none; object-fit: contain; display: block; opacity: 0; transition: opacity var(--d-base) var(--ease); }
 .badge.logo img.loaded { opacity: 1; }
 .badge.sys { background: var(--surface-2); color: var(--text-2); }
 /* a system row's icon keeps its meaning colour: a halt is red */
@@ -398,7 +400,7 @@ tr.click:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; 
 
 /* v4 PR 1 (audit 16 Nov): fixes without a redesign. */
 summary { min-height: 44px; display: flex; align-items: center; gap: var(--sp-2); cursor: pointer; }
-a.back { display: inline-flex; align-items: center; min-height: 44px; align-self: flex-start; }
+a.back { display: inline-flex; align-items: center; min-height: 44px; margin-bottom: calc(var(--sp-4) * -1); align-self: flex-start; }
 /* the experiment label wraps inside its row and never overlaps the next column (audit #5); its button is 44 px tall */
 button.exp-btn { height: auto; min-height: 44px; padding: 0; border: 0; background: transparent; font: inherit; text-align: left; cursor: help; display: inline-flex; align-items: center; max-width: 100%; }
 @media (hover: hover) { button.exp-btn:hover:not(:disabled) { background-image: none; } } button.exp-btn:active:not(:disabled) { transform: none; opacity: .7; transition-duration: 0s; }
@@ -428,7 +430,7 @@ main > * { min-width: 0; max-width: 100%; }
 
 /* ---------- v4 PR 2: shell pieces ---------- */
 .phone-only { display: none; }
-@media (max-width: 760px) { .phone-only { display: flex; } }
+@media (max-width: 760px) { .phone-only { display: flex; } } @media (min-width: 761px) { a.back.phone-only { display: none; } }
 .meters-home { gap: var(--sp-3); }
 .page-title { margin: 0; font-size: var(--t-xl); font-weight: 700; letter-spacing: -0.03em; }
 /* mobile audit (4 Dec 2026): a meter's figure ("−0.62% / −1.50%") is one piece. Where it does not fit beside its label
@@ -436,7 +438,7 @@ main > * { min-width: 0; max-width: 100%; }
 .meter .row { flex-wrap: wrap; } .meter .row .num { white-space: nowrap; }
 .more-list { display: flex; flex-direction: column; padding: var(--sp-1) 0; }
 /* S7-26 (#1659): Settings' sections; the runs and the levels as stacked rows (no table to cut at 390 px) */
-.settings-back { margin: 0 0 var(--sp-1); font-size: var(--t-sm); } .settings-back a { color: var(--sea-text); text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; }
+.settings-back { margin: 0 0 calc(var(--sp-4) * -1); font-size: var(--t-sm); } .settings-back a { color: var(--sea-text); text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; }
 .set-rows, .set-levels { list-style: none; margin: 0 0 var(--sp-2); padding: 0; }
 .set-rows li { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-3) 0; border-top: 1px solid var(--line); }
 .set-rows li:first-child { border-top: 0; }

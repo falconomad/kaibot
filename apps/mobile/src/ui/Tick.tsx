@@ -6,15 +6,15 @@ import { useStill } from "./motion";
 
 /** Behind a figure that moved, a wash in the gain or loss tint comes in (120 ms) and fades (560 ms), as on the web. A
  *  change of source (`from`: live prices, the engine's row, a close) is not a move of the market: no wash. */
-export function Tick({ value, from, end = false, children }: { value: number | null | undefined; from?: string; /** a column that ends at the right */ end?: boolean; children: ReactNode }) {
+export function Tick({ value, from, end = false, soft = false, children }: { value: number | null | undefined; from?: string; /** a column that ends at the right */ end?: boolean; /** a figure inside a sentence: a lighter wash */ soft?: boolean; children: ReactNode }) {
   const t = useTheme(), still = useStill(), o = useSharedValue(0), was = useRef({ value, from }), [up, setUp] = useState(true);
   useEffect(() => {
     const dir = was.current.from === from ? tickDir(was.current.value, value) : null;
     was.current = { value, from };
     if (!dir || still) return;
     setUp(dir === "up");
-    o.set(withSequence(withTiming(1, { duration: TICK_IN_MS }), withTiming(0, { duration: TICK_OUT_MS })));
-  }, [value, from, still, o]);
+    o.set(withSequence(withTiming(soft ? 0.6 : 1, { duration: TICK_IN_MS }), withTiming(0, { duration: TICK_OUT_MS })));
+  }, [value, from, still, soft, o]);
   const wash = useAnimatedStyle(() => ({ opacity: o.get() }));
   return (
     <Animated.View style={{ alignSelf: end ? "flex-end" : "flex-start" }}>

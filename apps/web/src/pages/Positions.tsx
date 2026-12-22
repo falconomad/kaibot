@@ -27,7 +27,6 @@ import { Empty, ErrorState } from "../components/States";
 import { StockBadge } from "../components/StockBadge";
 import { companyName } from "../lib/companies";
 import { StockSummary } from "../components/StockSummary";
-import { SectorWeights } from "../components/SectorWeights";
 import { PriceChartBlock } from "../components/PriceChart";
 import { api, type Trade } from "../lib/api";
 import { type Book, type LiveMark, holdingView } from "../lib/book";
@@ -43,7 +42,7 @@ import { carryHoldText} from "../lib/plantoday";
 import { type HoldingRow, type SortDir, type SortKey, nearestSell, sectorName, sellShort, sortRows, totals, weightText } from "../lib/holdings";
 import { BOOK_LEVELS } from "../lib/model";
 import { useLayout } from "../lib/useLayout";
-import { DAY_STOPS, NO_TRADES, cashLine, ruleAndPrices, soldLine, soldNewest, type NextOrder, type Open, PHONE_SORTS, type PhoneSort, SOLD_PAGE, TRADES_PAGE, countWords, holdingFacts, nextClose, openKey, openRowWords, pagerText, pctOf, phoneOrder, secOf, dayListHidden, stopWords } from "../lib/portfolioview";
+import { DAY_STOPS, NO_TRADES, cashLine, ruleAndPrices, soldLine, soldNewest, type NextOrder, type Open, PHONE_SORTS, type PhoneSort, SOLD_PAGE, TRADES_PAGE, countWords, holdingFacts, nextClose, openKey, limitsLine, openRowWords, pagerText, pctOf, phoneOrder, secOf, dayListHidden, stopWords } from "../lib/portfolioview";
 import { HOLDING_STOP } from "../lib/stopfacts";
 import { byDay, closedDay, closedWhy, experimentNotes, paidAndNow, stockName, worthWords } from "../lib/portfolioview";
 import { usePortfolio } from "../lib/usePortfolio";
@@ -81,7 +80,7 @@ export function Positions() {
     prevLabel: at > 0 ? `Previous: ${shownOpen[at - 1].symbol}` : "Previous", nextLabel: at < shownOpen.length - 1 ? `Next: ${shownOpen[at + 1].symbol}` : "Next" };
   // owner, 22 Dec 2026: the pot as a ring. Only of a pot and a book that were read: all cash is a ring too, day one is none
   const ring = !showClosed && countKnown && pot !== null && pot > 0
-    ? <PotRing stocks={open.map((o) => ({ symbol: o.symbol, value: o.value, sector: secOf(o) }))} cash={Math.max(0, pot - invested)} pot={pot} limit={run.level ? BOOK_LEVELS[run.level].sectorPct : null} only={only} onOnly={setOnly} /> : null;
+    ? <PotRing stocks={open.map((o) => ({ symbol: o.symbol, value: o.value, sector: secOf(o) }))} cash={Math.max(0, pot - invested)} pot={pot} limit={run.level ? BOOK_LEVELS[run.level].sectorPct : null} note={b?.session ? limitsLine(b, run.level) : null} only={only} onOnly={setOnly} /> : null;
   const list = open.length ? (
             <>
             {/* #1324: from 761 px a table (pos-table); phones keep the rows (pos-rows) */}
@@ -110,7 +109,7 @@ export function Positions() {
       <section aria-labelledby="pos-h" className="pos-head">
         <h1 id="pos-h" className="page-title">Portfolio</h1>
         {/* #359: no count while the book loads or failed (a "0 open" there reads as data); a space keeps the line's height */}
-        <p className="muted num" style={{ margin: 0 }}>{countKnown ? <>{countWords(open.length, paper)}{open.length ? <> · <Tick value={invested} from={from}>{money(invested)}</Tick> invested</> : ""}
+        <p className="muted num" style={{ margin: 0 }}>{countKnown ? <>{countWords(open.length, paper)}{open.length ? <> · <Tick value={invested} from={from} className="tk-in">{money(invested)}</Tick> invested</> : ""}
           </> : "\u00a0"}</p>
         {/* the tabs stand in the same place on all three pages; what can come and go is under them */}
         <PortfolioSeg at={showClosed ? "closed" : "open"} />
@@ -125,13 +124,12 @@ export function Positions() {
         <>
           {/* S7-8 (#1648): the experiment is said once, on Home and Rule; here the header's PAPER · EXP pill opens it */}
           {book.isError && <ErrorState compact what="The stocks in the pot" error={book.error} retry={() => book.refetch()} />}
-          {/* desktop: the ring stands beside the list (from 1,280 px; below that, above it) */}
-          {layout === "wide" && ring ? <div className="pos-cols">{ring}<div className="pos-main">{list}</div></div> : list}
-          {/* S7-19 / S7-21 (#1655, #1679): the book's checks and the sector weights come after the holdings, so the rows
+          {/* desktop: the ring with its chips beside it, the table under them at the full width */}
+          {layout === "wide" && ring}
+          {list}
+          {/* S7-19 / S7-21 (#1655, #1679): the book's checks come after the holdings, so the rows
               start on the first screen of a phone and the table near the top on a desktop */}
           {b?.session && b.positions.length > 0 && <BookChecks b={b} exits={exits} />}
-          {/* #1331: sector weights against the cap (web4; one block, the table and rows below are web7's) */}
-          {b?.session && b.positions.length > 0 && <SectorWeights book={b} level={run.level} />}
           {/* below the list: the plan arrives after the rows, and must not push them down */}
           {notes.map((n) => (
             <div key={n.key} className="banner" role="status"><b>{ruleName(n.rule)}: {n.title}.</b> {n.text}
@@ -184,7 +182,7 @@ const COLS: { key: SortKey | null; label: string; num?: boolean }[] = [
 ];
 
 /** #1324: the holdings as a table on desktop and tablet: sortable by any figure (buttons in real column headers with
- *  aria-sort), a total row equal to the header's invested amount, and a cash row (each sector's weight against the cap: web4's bars above). A row opens the
+ *  aria-sort), a total row equal to the header's invested amount, and a cash row. A row opens the
  *  same sheet as a phone row. */
 function HoldingsTable({ rows, pot, multiRule, onOpen }: { rows: HoldingRow[]; pot: number | null; multiRule: boolean; onOpen: (key: string) => void }) {
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: "weight", dir: "descending" });

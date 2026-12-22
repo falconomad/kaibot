@@ -10,13 +10,13 @@ import { CATEGORIES, DEFAULT_CATEGORIES, MANY_ORDERS, PUSH_DRY_RUN, PUSH_NOTE, P
 import { type Prefs, type Where, save, saved, turnOff, turnOn, where } from "../notify";
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
-import { FillCard, TChip } from "../ui/Card";
+import { Card } from "../ui/Card";
 import { MAX_SCALE, T } from "../ui/Text";
+import { CardHead } from "../ui/Tile";
 import { ToggleRow } from "../ui/Toggle";
 import { face, fontBox } from "../ui/platform";
 import { api } from "../webapi";
 
-const BELL = "M6 16 V11 A6 6 0 0 1 18 11 V16 L19.5 18 H4.5 Z M10 21 H14";
 export const WHY_NOT: Record<Exclude<Where, "ok">, string> = {
   iphone: `On an iPhone, notifications come from the web app of ${NAME}, not from this one: Apple delivers them to an app like this only for a paid developer account. Open ${NAME} in Safari, add it to the Home Screen, open it from that icon, and turn them on there under Settings. This app works the same without them.`,
   "expo-go": `In Expo Go an Android phone gets no notifications. They work in the installed app (the APK), or in the web app of ${NAME}.`,
@@ -104,10 +104,10 @@ export function NotificationsCard() {
     </>
   );
   return (
-    <FillCard tone="violet" style={{ padding: t.space[6], gap: t.space[3] }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[3] }}><TChip d={BELL} tone="violet" size={36} /><T weight="600" accessibilityRole="header">Notifications</T></View>
+    <Card style={{ gap: t.space[3] }}>
+      <CardHead icon="bell" tone="violet">Notifications</CardHead>
       {body}
-    </FillCard>
+    </Card>
   );
 }
 function Time({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {

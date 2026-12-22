@@ -22,7 +22,7 @@ const icon = (k: string) => (k === "cash" ? HUE_ICONS.wallet : SECTOR_ICON_PATH[
 /** `share` of one #RRGGBB colour in another (the web's color-mix). */
 const mix = (a: string, b: string, share: number) => `#${[1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * share + parseInt(b.slice(i, i + 2), 16) * (1 - share)).toString(16).padStart(2, "0")).join("")}`;
 
-export function PotRing({ stocks, cash, pot, limit = null, only, onOnly }: { stocks: RingStock[]; cash: number | null; pot: number; /** the level's sector limit, in percent */ limit?: number | null; only: string | null; onOnly: (sector: string | null) => void }) {
+export function PotRing({ stocks, cash, pot, limit = null, note = null, only, onOnly }: { stocks: RingStock[]; cash: number | null; pot: number; /** the level's sector limit, in percent */ limit?: number | null; /** the limits in words, under the chips */ note?: { text: string; near: boolean } | null; only: string | null; onOnly: (sector: string | null) => void }) {
   const t = useTheme(), still = useStill(), figures = JSON.stringify([stocks, cash, pot]);
   // the same figures are the same ring: a redraw of the page starts no motion
   const slices = useMemo(() => { const [s, c, p] = JSON.parse(figures) as [RingStock[], number | null, number]; return ringSlices(s, c, p); }, [figures]);
@@ -68,6 +68,7 @@ export function PotRing({ stocks, cash, pot, limit = null, only, onOnly }: { sto
         {[...slices].sort((a, b) => Number(a.key === "cash") - Number(b.key === "cash") || b.value - a.value).map((s) => (
           <Chip small key={s.key} label={`${s.name} ${shareText(s.pct)}`} on={only === s.key} colors={chip(s.key)} onPress={() => pick(s.key)} icon={<Icon d={icon(s.key)} size={16} color={ink(s.key)} />} />))}
       </ScrollView>
+      {note && <T size="cap" tone="text2" weight={note.near ? "600" : "400"} style={[{ textAlign: "center" }, note.near && { color: t.c.warnText }]}>{note.text}</T>}
     </View>
   );
 }

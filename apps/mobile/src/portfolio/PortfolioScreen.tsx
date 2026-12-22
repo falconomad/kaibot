@@ -10,7 +10,7 @@ import { R, money, pct, shares, signedMoney } from "@kaibot/shared/fmt";
 import { BOOK_LEVELS } from "@kaibot/shared/model";
 import { lineText } from "@kaibot/shared/multiday";
 import { carryHoldText } from "@kaibot/shared/plantoday";
-import { NO_TRADES, type Open, PHONE_SORTS, type PhoneSort, TRADES_PAGE, byDay, cashLine, closedDay, closedWhy, countWords, experimentNotes, dayListHidden, openKey, openRowWords, pagerText, phoneOrder, secOf, stockName } from "@kaibot/shared/portfolioview";
+import { NO_TRADES, type Open, PHONE_SORTS, type PhoneSort, TRADES_PAGE, byDay, cashLine, closedDay, closedWhy, countWords, experimentNotes, dayListHidden, openKey, limitsLine, openRowWords, pagerText, phoneOrder, secOf, stockName } from "@kaibot/shared/portfolioview";
 import type { Trade } from "@kaibot/shared/types";
 import { inFilter } from "@kaibot/shared/ring";
 import { usePortfolio } from "@kaibot/shared/usePortfolio";
@@ -34,7 +34,7 @@ import { Sheet } from "../ui/Sheet";
 import { EmptyState, ErrorState } from "../ui/States";
 import { Figure, T } from "../ui/Text";
 import { Tick } from "../ui/Tick";
-import { BookChecks, NextClose, SectorFold, SoldList } from "./Blocks";
+import { BookChecks, NextClose, SoldList } from "./Blocks";
 import { BookSheet, ClosedSheet, DaySheet } from "./StockSheets";
 
 export function PortfolioScreen() {
@@ -62,7 +62,9 @@ function Portfolio() {
     <>
       <View style={{ gap: t.space[2] }}>
         <T size="xl" accessibilityRole="header">Portfolio</T>
-        {v.countKnown ? <Tick value={open.length ? invested : null} from={from}><T tone="text2" testID="count">{`${countWords(open.length, v.paper)}${open.length ? ` · ${money(invested)} invested` : ""}`}</T></Tick> : <T>{"\u00a0"}</T>}
+        {v.countKnown ? <View testID="count" accessible accessibilityLabel={`${countWords(open.length, v.paper)}${open.length ? ` · ${money(invested)} invested` : ""}`} style={{ flexDirection: "row", flexWrap: "wrap" }}>
+          <T tone="text2">{`${countWords(open.length, v.paper)}${open.length ? " · " : ""}`}</T>
+          {open.length > 0 && <><Tick soft value={invested} from={from}><T tone="text2">{money(invested)}</T></Tick><T tone="text2">{" invested"}</T></>}</View> : <T>{"\u00a0"}</T>}
         {/* the tabs stand in the same place on all three pages; what can come and go is under them */}
         <PortfolioSeg at={v.showClosed ? "closed" : "open"} />
         <RunBadges run={run} />
@@ -70,7 +72,7 @@ function Portfolio() {
         {held && <ExtendedPot v={v.ext} />}
         {v.line && <T tone={v.line.ended ? "down" : "text2"}>{lineText(v.line)}</T>}
         {/* only of a pot and a book that were read: all cash is a ring too, before the first booked close there is none */}
-        {!v.showClosed && v.countKnown && pot !== null && pot > 0 && <ErrorBoundary name="Pot ring"><PotRing stocks={open.map((o) => ({ symbol: o.symbol, value: o.value, sector: secOf(o) }))} cash={Math.max(0, pot - invested)} pot={pot} limit={run.level ? BOOK_LEVELS[run.level].sectorPct : null} only={only} onOnly={setOnly} /></ErrorBoundary>}
+        {!v.showClosed && v.countKnown && pot !== null && pot > 0 && <ErrorBoundary name="Pot ring"><PotRing stocks={open.map((o) => ({ symbol: o.symbol, value: o.value, sector: secOf(o) }))} cash={Math.max(0, pot - invested)} pot={pot} limit={run.level ? BOOK_LEVELS[run.level].sectorPct : null} note={b?.session ? limitsLine(b, run.level) : null} only={only} onOnly={setOnly} /></ErrorBoundary>}
       </View>
       {v.showClosed ? <Closed v={v} page={page} setPage={setPage} onOpen={show1} /> : (
         <>
@@ -87,7 +89,6 @@ function Portfolio() {
             </>
           ) : v.book.isPending && v.paper ? <ListLoading rows={5} label="Loading Holdings" /> : v.book.isError ? null : <EmptyState>{`${v.none.title === "Holdings" ? "" : `${v.none.title}. `}${v.none.line}`}</EmptyState>}
           {b?.session && b.positions.length > 0 && <BookChecks b={b} exits={v.exits} />}
-          {b?.session && b.positions.length > 0 && <SectorFold book={b} level={run.level} />}
           {v.notes.map((n) => <Banner key={n.key} lead={`${ruleName(n.rule)}: ${n.title}.`}>{`${n.text}${n.skipped.map((x) => `\n\u2022 ${x.symbol} was left out: ${x.text}`).join("")}`}</Banner>)}
           {v.hold && <T tone="text2" accessibilityLiveRegion="polite">{carryHoldText(v.hold)}</T>}
           {(v.orders.length > 0 || v.unmatched.length > 0) && <NextClose orders={v.orders} extra={v.unmatched} today={v.today} />}
