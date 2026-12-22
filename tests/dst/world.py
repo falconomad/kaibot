@@ -495,6 +495,9 @@ class Scenario:
     # the 09:30 bar: the day's open, so its range and the ATR, jump; the closes and the window's prices do not move)
     resize: tuple = ()
     spikes: tuple = ()
+    # soak of 22 Dec 2026 (seed 516450405): the seed's own drawn events (`seed_events`) are in this scenario. They are
+    # drawn only when the week is the seed's own draw (no week named), so its report says to run it without --week
+    drawn: bool = False
 
     @property
     def stocks(self) -> tuple[str, ...]:
@@ -665,17 +668,18 @@ class Scenario:
                 dividend_net &= DIVIDEND_NET_IN_SEEDS
                 dividend_twice &= DIVIDEND_TWICE_IN_SEEDS
         host: tuple = ()
-        halt_feed = False
+        halt_feed = drawn = False
         if own_week and book_loop and not book and not liveness and week is not SUMMER:  # T-3 (#1684): own stream
             extra, host, halt_feed = seed_events(seed, week, plan)
             forced = (*forced, *extra)
+            drawn = bool(extra or host or halt_feed)
         return cls(seed, plan, ready, tuple(sorted(outages, key=lambda o: o.arm)), flatten,
                    host=host, halt_feed=halt_feed,
                    watchdog=watchdog, profile=profile, week=week, book_loop=book_loop, lease=lease,
                    book_stop=book_stop, keep=keep, book=book, forced=forced, wide=wide, rule=rule,
                    split_orders=split_orders, reverse_splits=reverse_splits, paper_split=paper_split,
                    slow_venue=slow, dividend_p=dividend_p, dividend_net=dividend_net,
-                   dividend_twice=dividend_twice, resize=resize, spikes=spikes)
+                   dividend_twice=dividend_twice, resize=resize, spikes=spikes, drawn=drawn)
 
     def wanted(self, decidable: set[str] | None = None) -> tuple:
         """What the book must hold at the end: the latest decision's names. `decidable`: the fill sessions whose
@@ -1290,14 +1294,17 @@ class Result:
                                    for o in s.outages]),
                  f"week {s.week.name}  engine {'book loop' if s.book_loop else 'intraday'}  book stop {s.book_stop}"
                  + (f"  kept for the last session {list(s.keep)}" if s.keep else ""),
-                 f"run it again: PYTHONHASHSEED=0 PYTHONPATH=src python tests/dst/run_seed.py {s.seed} --week "
-                 f"{s.week.name} {'--book-loop' if s.book_loop else '--intraday'}" + (" --liveness" if s.keep else "")
+                 f"run it again: PYTHONHASHSEED=0 PYTHONPATH=src python tests/dst/run_seed.py {s.seed}"
+                 + ("" if s.drawn else f" --week {s.week.name}")  # a named week draws no events (T-3, #1684)
+                 + f" {'--book-loop' if s.book_loop else '--intraday'}" + (" --liveness" if s.keep else "")
                  + (" --wide" if s.wide else f" --book {s.book}" if s.book else "")
                  + (" --scripted" if s.book and not s.wide and s.rule == "scripted" else ""),
                  f"regression line (tests/dst/regression_seeds.txt, #859): {s.seed} {s.week.name} "
                  f"{'book_loop' if s.book_loop else 'intraday'}" + (" liveness" if s.keep else "")
                  + ((" wide" if s.wide else " book" if s.rule == "real" else " scripted_book") if s.book else "")
-                 + "  # why",
+                 + "  # why" + (" (its events are drawn: a regression line names the week and replays it "
+                                "without them; guard it with a test of run_seed(seed), as test_soak_*_drawn_*.py)"
+                                if s.drawn else ""),
                  f"the last {tail} lines of the trace:", *[f"  {t}" for t in self.trace[-tail:]]]
         return "\n".join(lines)
 
@@ -2996,8 +3003,22 @@ class Checker:
 
     def halted(self, now: datetime) -> frozenset:
         """Audit 6, T-3 (#1684), soak of 21 Dec 2026 (seed 760524323): the stocks halted in this minute. No order of a
-        halted stock trades (the venue rests it, `DstVenue._work`), and the engine, reading the halt feed, holds it."""
-        return frozenset(sym for sym, a, b in self.w.halts if a <= now < b)
+        halted stock trades (the venue rests it, `DstVenue._work`), and the engine, reading the halt feed, holds it.
+        Soak of 22 Dec 2026 (seed 516450405): a halt is the company's, so it covers the ticker a rename or a stock
+        merger gave it too (the venue trades the new ticker on the same bars, and the halt took those bars away)."""
+        return self._with_new_tickers({sym for sym, a, b in self.w.halts if a <= now < b})
+
+    def _with_new_tickers(self, syms: set[str]) -> frozenset:
+        out, more = set(syms), True
+        while more:
+            more = False
+            for a in getattr(self.w.broker, "actions", ()):
+                new = a.get("new_symbol")
+                if a.get("kind") in ("symbol_change", "stock_merger") and a.get("symbol") in out and new \
+                        and str(new) not in out:
+                    out.add(str(new))
+                    more = True
+        return frozenset(out)
 
     def _net_down(self, now: datetime) -> bool:
         """Final tests audit, finding 5: is the host's network down in this minute (its drawn spell)?"""
@@ -3365,7 +3386,7 @@ class Checker:
     def halted_through(self, start: datetime, until: datetime) -> set[str]:
         """Soak of 21 Dec 2026 (seeds 282837662, 760424639): the stocks one halt covers from `start` to `until`: no
         minute between them in which an order of the stock could trade."""
-        return {sym for sym, a, b in self.w.halts if a <= start and b >= until}
+        return set(self._with_new_tickers({sym for sym, a, b in self.w.halts if a <= start and b >= until}))
 
     def stuck_at_end(self, names, buys=frozenset()) -> set[str]:
         """Soak of 21 Dec 2026 (seeds 114316854, 760624355, 282737818): the names the last session's send window could

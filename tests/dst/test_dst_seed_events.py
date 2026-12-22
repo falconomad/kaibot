@@ -53,7 +53,7 @@ def test_t6_3_the_draw_moves_nothing_else_a_seed_draws(monkeypatch):
         off = Scenario.from_seed(s)
         assert not _kinds(off) and not off.halt_feed and off.host == ()
         assert set(off.forced) <= set(on[s].forced)
-        assert replace(on[s], forced=off.forced, host=(), halt_feed=False) == off, s
+        assert replace(on[s], forced=off.forced, host=(), halt_feed=False, drawn=False) == off, s
 
 
 def test_t6_3_the_dividend_switches_wait_for_1779():
