@@ -193,6 +193,20 @@ scripts:
     flags:
       --max: '[1-3]'
 
+  # #1909 (M38 B5, decision 31 guardrail 6; needs QA-Ops and the owner's OK): one replay per saved Custom profile
+  # version. In plain words: each time the owner saves a Custom profile, this plays its settings over past years in
+  # Kaibo's own simulator (SimBroker: no order, no Alpaca, no key) and writes one row to the test log in the family
+  # `custom`, labelled "Custom paper run: not tested" (never a verdict, never a rule's luck bar). At most 3 saved
+  # versions per job, and at most 2 hours a job (niced; paused 30 minutes before to 10 minutes after the close).
+  # Signs in as the HELPER (helper.env, refused if it holds a service key); research window only (the hold-out guard
+  # refuses later sessions); writes only through migration 0107's kb_helper_profile_trial_* functions. No --env, no
+  # writes, no lease, no engine.
+  kaibot.evaluation.profile_trials:
+    heavy: true
+    timeout_min: 120
+    flags:
+      --max: '[1-3]'
+
   # #1619 (audit 7 B7-2, PR #1694, migration 0086): the rule builder's "what this rule would pick today". Signs in as
   # the HELPER (helper.env; refused if it holds a service key), reads the last finished session through the live
   # engine's point-in-time loader (rows <= that close only) and publishes each stock's PLACE in each signal's order
@@ -201,6 +215,18 @@ scripts:
   # second run of the same session changes nothing. --dry-run computes and sends nothing.
   kaibot.evaluation.rule_preview:
     timeout_min: 20
+    flags:
+      --dry-run: null
+
+  # #1910 (M38 B6, decision 31 G2): the side runs' evening. Signs in as the HELPER (helper.env; refused if it holds a
+  # service key), plays each active side run's finished sessions through the one decision core on SimBroker and
+  # records them once through migration 0108's kb_helper_side_run_* functions. Simulated only: no broker, no Alpaca
+  # key, no order, no engine, no lease, no trial, no --env, no writes. It reads daily bars inside the hold-out and
+  # stops before the first one unless config/holdout.yaml holds Product's opening `side_runs.forward`. Safe to repeat:
+  # a recorded session is never revised. --dry-run plays and records nothing.
+  kaibot.evaluation.side_runs:
+    heavy: true
+    timeout_min: 60
     flags:
       --dry-run: null
 

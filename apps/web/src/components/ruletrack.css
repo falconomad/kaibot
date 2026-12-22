@@ -14,8 +14,3 @@
 .rt-words { display: flex; flex-direction: column; gap: var(--sp-hair); }
 .rt-now .rt-words b { color: var(--ink); }
 .rt-step { margin: var(--sp-3) 0 0; font-size: var(--t-sm); }
-.rule-track-sm { margin: var(--sp-1) 0 0; }
-.rule-track-sm ol { gap: var(--sp-1); }
-.rule-track-sm .rt-dot { width: 16px; height: 16px; font-size: 10px /* token-exempt: the step number inside a 16 px dot of the compact track (C7-4) */; }
-.rule-track-sm li::before { top: var(--sp-2); left: var(--sp-4); }
-.rule-track-sm .rt-words b { font-weight: 500; }

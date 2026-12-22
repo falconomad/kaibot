@@ -7,6 +7,7 @@
 .rules-head { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; justify-content: space-between; }
 .rules-head .page-title { margin-bottom: 0; }
 a.rules-btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; color: var(--ink); background: var(--surface-2); }
+.rules-new { gap: var(--sp-2); }
 a.rules-btn.primary { background: var(--sea); border-color: var(--sea); color: var(--on-sea); min-height: var(--btn); }
 .rules-budget { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: var(--sp-3) 0 var(--sp-5); font-size: var(--t-md); font-weight: 600; }
 .rules-budget .muted { font-weight: 400; font-size: var(--t-sm); }

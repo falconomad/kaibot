@@ -133,6 +133,7 @@ such an order without a request (`broker/protocol.not_sendable`). A sale of what
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 import math
 import secrets
@@ -371,11 +372,11 @@ def live_limits(strategy, pol: RiskPolicy, book: BookLimits) -> BookLimits:
     return out
 
 
-def live_builder(strategy, limits: BookLimits) -> PortfolioBuilder:
+def live_builder(strategy, limits: BookLimits, ceilings: BookLimits | None = None) -> PortfolioBuilder:
     """`engine/daily.momentum_builder`'s construction (ranked fill, the rule's k, the 10% resize buffer, the 3% cash
     reserve) at `limits`. The rule's k is never clamped: a book whose k is below the rule's refuses to build."""
     b = PortfolioBuilder(limits, k=float(strategy.atr_risk), band=RESIZE_BUFFER, fill="ranked",
-                         cash_reserve=CASH_RESERVE)
+                         cash_reserve=CASH_RESERVE, ceilings=ceilings)
     if b.k > b.limits.atr_risk_pct / 100 + 1e-12:
         raise ValueError(f"{strategy.name}: the book's atr_risk_pct {limits.atr_risk_pct} is below the rule's k")
     return b
@@ -910,6 +911,7 @@ def store_state(root: Path, market: str = "SPY") -> dict:
 class Rule:
     strategy: object
     builder: PortfolioBuilder
+    nets_off: frozenset = frozenset()  # M38 B4 (#1908): the run's net switches off (a Custom profile; paper only)
 
     @property
     def name(self) -> str:
@@ -1068,6 +1070,10 @@ class LiveDaily:
         self._caught_up: date | None = None  # M9 1.3: the session whose decision records are all there
         self._late_tried: tuple[date, datetime] | None = None  # (session, when its late decision was last tried)
         self.ca = ca
+        # M38 B4 (#1908): True while the run's Custom profile (paper only) has the automatic halts off (`for_engine`)
+        self.auto_halts_off: Callable[[], bool] = lambda: False
+        self._skips_said: set[tuple] = set()
+        self.profile_view: Callable[[DailyData], DailyData] = lambda data: data  # M38 B5 (#1909), `for_engine`
         self._ca_unread: dict[str, tuple[str, str]] = {}  # rule -> (session, why the read failed): no buys then
         self._ca_evening: date | None = None  # the decision evening whose held names the heartbeat notes cover
         self._preopen_day: date | None = None
@@ -2006,7 +2012,9 @@ class LiveDaily:
         `symbol`: the market checks (every buy; `Engine.entry_block` reads this); with it: that stock's checks
         (`_Gate.allows`, buys only). A check that raises blocks (fail closed: `checks_failed`). Each new block is
         journalled once a day (`md_data_block`, with its code) and is one event; a market block that lets go is
-        journalled too (`md_data_unblock`). Never raises."""
+        journalled too (`md_data_unblock`). Never raises.
+        M38 B4 (#1908): with the run's automatic halts off the checks are asked just the same, block nothing, and
+        what they would have blocked is one `halt_skipped` per session and code."""
         ec = self.entry_checks
         if ec is None:
             return None
@@ -2026,11 +2034,28 @@ class LiveDaily:
         except Exception as e:  # noqa: BLE001 - fail closed: no buy on data nobody could check
             log.exception("daily-data check failed: buys are blocked until it runs again")
             blocks = [Block("checks_failed", f"{type(e).__name__}: {e}"[:160], symbol)]
+        if self.auto_halts_off():
+            from kaibot.ingest.alpaca_history import ET
+
+            for b in blocks:
+                self._say_skip(str(now.astimezone(ET).date()), "data_check", b.code, b.text(), b.symbol)
+            return None
         try:
             self._note_blocks(now, symbol, blocks)
         except Exception:  # the record must never be what lets a buy through or stops the tick
             log.exception("daily-data block not journalled")
         return blocks[0].text() if blocks else None
+
+    def _say_skip(self, session: str, kind: str, code: str, reason: str, symbol: str | None = None) -> None:
+        """M38 B4 (#1908): one `halt_skipped` per session, kind and code (the first stock is named). Never raises."""
+        if (session, kind, code) in self._skips_said:
+            return
+        self._skips_said.add((session, kind, code))
+        try:
+            self.event("halt_skipped", {"kind": kind, "code": code, "reason": reason[:200], "symbol": symbol,
+                                        "net_off": "net_auto_halts", "session": session})
+        except Exception:
+            log.exception("halt_skipped not written")
 
     def _note_blocks(self, now: datetime, symbol: str | None, blocks: list) -> None:
         from kaibot.ingest.alpaca_history import ET
@@ -2176,7 +2201,7 @@ class LiveDaily:
 
     def _view(self, k: date, now: datetime) -> DailyData:
         if k not in self._data:
-            self._data = {k: self.load(k, now)}  # one evening's view at a time
+            self._data = {k: self.profile_view(self.load(k, now))}  # one evening's view at a time
         return self._data[k]
 
     def _close(self, day: date) -> time:
@@ -2463,6 +2488,8 @@ class LiveDaily:
         """E-9 (#1194): this pass's cap (`profiles.pass_cap`). Its value limit is `max_turnover` times the equity
         (unreadable: no value limit, the order count still holds); an order's value is its shares at the sizing
         close (`_sizing_closes`, read once, only when a buy asks), else not counted."""
+        if "pass_cap" in getattr(r, "nets_off", ()):  # M38 B4 (#1908): a Custom run on paper switched it off
+            return PassCap(10**12, math.inf)
         n, turnover = self.pass_cap
         try:
             limit = float(self.account.equity()) * turnover
@@ -2670,6 +2697,7 @@ class LiveDaily:
             state["closes"] = self._sizing_closes(r.name, session, symbols)
             state["cap"], state["floor"], state["quotes"] = None, 0.0, {}
             state["ceiling"], state["unread"], state["equity"] = None, None, None
+            state["not_paper"] = self._relaxed_not_paper(r, session)
             state["sectors"] = self._send_sectors(session)
             state["session"], state["book_closes"] = session, {}
             try:
@@ -2678,7 +2706,9 @@ class LiveDaily:
                     raise ValueError(f"the equity read is {eq}")
                 state["cap"] = eq * float(lim.max_name_pct) / 100 * (1 + self.presend_gate.collar)
                 state["floor"] = eq * float(lim.min_cash_pct) / 100
-                state["ceiling"] = eq * float(BOOK_HARD_CEILINGS.max_name_pct) / 100  # audit 6, R6-1
+                # M38 B3 (#1907): the run's ceiling set (a Custom run on paper: CUSTOM_PAPER_CEILINGS)
+                state["ceil"] = getattr(r.builder, "ceilings", None) or BOOK_HARD_CEILINGS
+                state["ceiling"] = eq * float(state["ceil"].max_name_pct) / 100  # audit 6, R6-1
                 state["equity"] = eq  # #1559: the book's hard ceilings at send (gate.book_room)
             except Exception as e:
                 # audit 6, R6-4: no cap and no floor is no check: every BUY of this pass is withheld (sales go on)
@@ -2714,6 +2744,8 @@ class LiveDaily:
                 return None  # the gate withholds no sale, and a sale never waits for the quote read (QA-Ops, #490)
             stop = halted(t.symbol) is True  # #1201: unknown (None) is not a halt
             load()
+            if state["not_paper"] and not stop:  # #1907: relaxed limits never buy on a broker not proven paper
+                return f"{WITHHELD}the book's limits are relaxed and the broker is not proven paper: no buy this pass"
             if state["unread"] is not None and not stop:  # audit 6, R6-4: fail closed for a buy
                 return (f"{WITHHELD}the book's equity or limits cannot be read ({state['unread']}): no value cap "
                         "and no cash floor, so no buy this pass")
@@ -2844,8 +2876,31 @@ class LiveDaily:
                 book[s] = v
         if state.get("sectors") is None:
             return 0.0, "sector (no sector map)"
-        room, rule = book_room(sym, float(eq), book, state["sectors"], BOOK_HARD_CEILINGS)
+        room, rule = book_room(sym, float(eq), book, state["sectors"], state.get("ceil") or BOOK_HARD_CEILINGS)
         return room, rule.removesuffix("_pct")
+
+    def _relaxed_not_paper(self, r: Rule, session: date) -> bool:
+        """M38 B3 (#1907, QA-Ops on #1935): asked again at every send pass, not only at the session open: a book on
+        the relaxed ceilings (`gate.CUSTOM_PAPER_CEILINGS`) and a broker that is not provably paper. True withholds
+        every buy of the pass (sales go on), with one `multi_day_error` per rule and session. A check that fails
+        counts as not paper."""
+        from kaibot.engine import profile_limits
+        from kaibot.risk.gate import CUSTOM_PAPER_CEILINGS
+
+        if getattr(r.builder, "ceilings", None) is not CUSTOM_PAPER_CEILINGS:
+            return False
+        try:
+            if profile_limits.broker_is_paper(self.broker):
+                return False
+        except Exception:
+            log.exception("the paper check at the send failed: no buy this pass")
+        if self._said.get(f"{r.name}:paper") != str(session):
+            self._said[f"{r.name}:paper"] = str(session)
+            self.event("multi_day_error", {
+                "step": "presend_paper", "strategy": r.name, "session": str(session),
+                "error": "the book's limits are relaxed (a Custom profile) and the broker is not proven paper",
+                "action": "no buy is sent; sales still go; asked again at every pass"})
+        return True
 
     def _book_closes(self, state: dict, symbols: Sequence[str]) -> dict[str, float]:
         """#1782: the previous session's raw close of each of `symbols` from the evening's daily view, on today's
@@ -3675,6 +3730,15 @@ class LiveDaily:
         if not buys:
             return targets, {}
         found, why = self.ca.lookup(prev, session, {t.symbol for t in buys} | set(held))
+        if self.auto_halts_off():  # M38 B4 (#1908): asked and said, not applied; `unapplied` above always holds
+            if why is not None:
+                self._say_skip(str(session), "corporate_action", "unread", why)
+            self._ca_unread.pop(rule, None)
+            for t in buys:
+                a = found.get(t.symbol.upper()) if why is None else None
+                if a is not None:
+                    self._say_skip(str(session), "corporate_action", t.symbol, f"{a.action} on {a.when}", t.symbol)
+            return targets, {}
         self._ca_evening = prev if why is None else self._ca_evening
         if why is not None:
             self._ca_unread[rule] = (str(session), why)
@@ -4125,10 +4189,17 @@ def for_engine(engine, load: Callable[[date, datetime], DailyData],
         from kaibot.strategies.base import Holding
 
         names = tuple(s.name for s in engine.live_strategies() if s.holding is Holding.MULTI_DAY)
-        key = (names, engine.level())
+        if not hasattr(engine, "session_profile"):  # a duck-typed engine (unit tests)
+            return rules_for(names, engine.policy(), engine.level())
+        from kaibot.engine import profile_rules
+
+        prof, paper = engine.session_profile()  # M38 (#1907, #1906, #1908, #1909): the run's profile in force
+        names, no = engine.session_rule_names(names), engine.profile_nets_off()
+        key = (names, engine.level(), prof and (prof.profile_id, prof.version), paper, no)
         if key not in cache:
             cache.clear()
-            cache[key] = rules_for(names, engine.policy(), engine.level())
+            cache[key] = profile_rules.profile_rules(prof, names, engine.policy(), engine.level(), paper=paper,
+                                                     nets_off=no)
         return cache[key]
 
     def known_ids() -> set[str]:
@@ -4144,6 +4215,12 @@ def for_engine(engine, load: Callable[[date, datetime], DailyData],
                      shadow=shadow, note=note, filing_flags=filing_flags,
                      quotes=quotes if quotes is not None else presend_quotes(engine), entry_checks=entry_checks,
                      halts=halts)
+    if hasattr(engine, "profile_nets_off"):  # M38 B4 (#1908)
+        ld.auto_halts_off = lambda: "net_auto_halts" in engine.profile_nets_off()
+    if hasattr(engine, "session_profile"):  # M38 B5 (#1909): the stocks the run may choose from
+        from kaibot.engine import profile_rules
+
+        ld.profile_view = lambda data: profile_rules.profile_view(engine.session_profile()[0], data)
     # E-1 (#1196): the send loop's beat, through the engine's progress hook (engine/__main__ sets it to its beat;
     # read at each call, so a hook set after this build is the one used)
     ld.progress = lambda st: engine.on_progress(engine._daily_status(dict(st)))
@@ -4236,15 +4313,34 @@ def engine_close(cal: dict | None, day: date) -> time:
     return close
 
 
-def rules_for(names: Sequence[str], pol: RiskPolicy, level: str) -> list[Rule]:
-    """The enabled multi-day rules at the run's level, each with its live builder (#205's book: risk/profiles)."""
+def rules_for(names: Sequence[str], pol: RiskPolicy, level: str, *, custom: Mapping | None = None,
+              paper: bool = False, market_filter: bool | None = None,
+              nets_off: frozenset = frozenset()) -> list[Rule]:
+    """The enabled multi-day rules at the run's level, each with its live builder (#205's book: risk/profiles).
+    M38 B3 (#1907): `custom` (a Custom profile's settings, migration 0103's keys) sets the book's numbers on top of
+    the level's live book, checked against `gate.book_ceilings("custom", paper)`: relaxed values only when `paper`
+    is True, refused (ValueError) otherwise. Without `custom` the book is exactly today's.
+    M38 B2 (#1906): `market_filter=False` (a Flexible or Custom profile with the filter off) runs each rule that has
+    the SPY 200-day filter without it: its pre-registered `nofilter` neighbour (docs/prereg/addenda/
+    trend_momentum_nofilter_profile.md), under the rule's own name, so the run's sleeves and orders stay the rule's.
+    None (the default) keeps each rule exactly as registered.
+    M38 B4 (#1908): `nets_off` (a Custom run's net switches off) is carried on each Rule (the send pass reads
+    `pass_cap`); empty (the default) is today's."""
+    from kaibot.risk.gate import CUSTOM_BOOK_KEYS, book_ceilings, custom_book_limits
     from kaibot.risk.profiles import rule_book_limits
     from kaibot.strategies import registry
 
     out = []
     for n in registry.multi_day_names(names):
         s = registry.get(n)
-        out.append(Rule(s, live_builder(s, live_limits(s, pol, rule_book_limits(n, level)))))
+        if market_filter is False and getattr(s, "market_filter", False) is True \
+                and "market_filter" in {f.name for f in dataclasses.fields(s)}:
+            s = replace(s, market_filter=False)
+        lim, ceil = live_limits(s, pol, rule_book_limits(n, level)), None
+        if custom is not None:
+            ceil = book_ceilings("custom", paper)
+            lim = custom_book_limits(lim, {k: v for k, v in custom.items() if k in CUSTOM_BOOK_KEYS}, ceil)
+        out.append(Rule(s, live_builder(s, lim, ceil), frozenset(nets_off)))
     return out
 
 

@@ -418,3 +418,15 @@ limit 1;` shows what it did. It never sells a multi-day position.
 | 18 | Shadow and room counterfactuals end at the flatten | unchanged | they belong to intraday shadow rules; the room as a pre-open review of the candidate list is #131 |
 | 19 | Owner config: flatten and "no overnight" locked | unchanged here | tighten-only multi-day settings are #132; until then the switches are `KAIBOT_MULTIDAY` (this story) and `all_levels.allow_overnight` (the stakeholder's level limits) |
 | 20 | Dashboard functions by entry day | changed in S77 | 0018 added `kb_book`, `kb_equity_series` and the mark-to-market start equity of `kb_report`; the multi-day dashboard is #130 |
+
+## A Custom run with the backup guard or the last-resort stop switched off (M38, #1908)
+
+Only the main run's Custom profile can switch them off, on paper, from the session whose open follows the save.
+
+- **Backup guard off** (`net_watchdog`): with the engine silent the watchdog cancels nothing, places nothing and sells
+  nothing. It writes one `halt_skipped` event and an ERROR log line.
+- **Last-resort stop off** (`net_deadman`, migration 0109): the dead-man reads and sends nothing. Its Healthchecks.io
+  check still goes red every minute, with "nothing was done about it".
+- Each is on again when: the switch cannot be read, the run is not Custom, or the engine refused the profile that
+  session. If the engine never started that day, the version in force at 09:30 New York counts.
+- A drill by hand (`select kaibot.deadman_flatten(true)`) still acts.
