@@ -5,6 +5,8 @@
 //     cd apps/web && node scripts/logo_domains.mjs            # only symbols whose domain is still null
 //     cd apps/web && node scripts/logo_domains.mjs --all      # look every symbol up again; prints what changed
 //     cd apps/web && node scripts/logo_domains.mjs --dry-run  # print, write nothing
+//     cd apps/web && node scripts/logo_domains.mjs --out FILE # {symbol: domain} of the null ones to FILE; symbols.json,
+//                                                             # which is in the web's first load, stays (logo_colors.py --domains)
 //
 // It asks AllInvestView's search API (GET https://www.allinvestview.com/api/logo-search/?q=AAPL, at most 60 a minute
 // per IP; this paces itself to one call every 1.2 s) and takes only the result whose symbol equals the ticker exactly,
@@ -52,6 +54,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function main(argv) {
   const all = argv.includes("--all"), dry = argv.includes("--dry-run");
+  const out = argv.includes("--out") ? argv[argv.indexOf("--out") + 1] : null, picked = {};
+  if (argv.includes("--out") && !out) throw new Error("--out needs a file");
   const file = join(dirname(fileURLToPath(import.meta.url)), "..", "src", "data", "symbols.json");
   const meta = JSON.parse(readFileSync(file, "utf8"));
   let asked = 0, found = 0;
@@ -70,9 +74,15 @@ async function main(argv) {
     }
     if (!domain) { console.error(`${sym}: no exact match; kept ${had}`); continue; }
     found++;
+    if (out) { picked[sym] = domain; continue; }
     const logo = await fetch(CDN + domain, { method: "GET", signal: AbortSignal.timeout(15000) }).then((r) => r.status).catch(() => "error");
     console.log(`${sym}: ${domain}${had && had !== domain ? ` (was ${had})` : ""}${logo === 200 ? "" : `  [logo: ${logo}]`}`);
     meta[sym] = { ...meta[sym], domain };
+  }
+  if (out) {
+    writeFileSync(out, JSON.stringify(picked, null, 1) + "\n");
+    console.log(`wrote ${out}: ${found} of ${asked} looked up found`);
+    return;
   }
   for (const sym of Object.keys(meta)) if (!("domain" in meta[sym])) meta[sym].domain = null;
   if (!dry) writeFileSync(file, JSON.stringify(meta, null, 1) + "\n");

@@ -16,7 +16,12 @@
 // - Found: kept by the browser and the CDN for 30 days (immutable: one address, one image). Not found: one day. Upstream
 //   errors, timeouts and refusals are never cached.
 // - Public data, so no auth; each instance limits each caller and its own upstream calls, as api/logo-domain.ts does.
-// Copied, not imported, so the function stays one self-contained file on Vercel.
+// - `&tile=1` beside any of the three: instead of the image, the colour the tile under it takes, {"bg":"#0052CC","pad":0},
+//   by the rule the browser uses (src/lib/logotile.ts); {} when the image is no PNG or cannot be read. The phones ask it for
+//   a stock that data/logo_colors.json does not have, because they cannot read an image's pixels. The same checks, limits
+//   and caching as the image: nothing about the image or the caller goes anywhere else.
+import { pngPixels } from "./_png";
+import { SIDE, tileFromPixels } from "../src/lib/logotile";
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -70,8 +75,10 @@ const fail = (status: number, cache: string, extra: Record<string, string> = {})
 
 export async function handle(req: Request, fetchFn: Fetch = fetch, limits: Limits = LIMITS, now = Date.now()): Promise<Response> {
   if (req.method !== "GET" && req.method !== "HEAD") return fail(405, "no-store", { allow: "GET, HEAD" });
-  const upstream = upstreamFor(new URL(req.url).searchParams);
-  if (!upstream) return fail(400, "no-store");
+  const search = new URL(req.url).searchParams, asked = search.getAll("tile");
+  search.delete("tile");
+  const upstream = upstreamFor(search);
+  if (!upstream || asked.length > 1 || (asked.length && asked[0] !== "1")) return fail(400, "no-store");
   const ip = (req.headers.get("x-real-ip") || req.headers.get("x-forwarded-for")?.split(",")[0] || "unknown").trim();
   const wait = limits.caller(ip, now) || limits.upstream(now);
   if (wait) return fail(429, "no-store", { "retry-after": String(wait) });
@@ -90,6 +97,11 @@ export async function handle(req: Request, fetchFn: Fetch = fetch, limits: Limit
   if (len > MAX_BYTES) return fail(404, CACHE_MISS);
   const body = new Uint8Array(await r.arrayBuffer());
   if (body.byteLength === 0 || body.byteLength > MAX_BYTES) return fail(404, CACHE_MISS);
+  if (asked.length) {
+    const px = await pngPixels(body, SIDE), t = px && tileFromPixels(px.data, px.w, px.h);
+    return new Response(req.method === "HEAD" ? null : JSON.stringify(t ? { bg: t.bg, pad: t.pad } : {}), { status: 200,
+      headers: { "content-type": "application/json", "cache-control": CACHE_FOUND, ...SAFE } });
+  }
   return new Response(req.method === "HEAD" ? null : body, { status: 200,
     headers: { "content-type": type.split(";")[0].trim().toLowerCase(), "content-length": String(body.byteLength), "cache-control": CACHE_FOUND, ...SAFE } });
 }

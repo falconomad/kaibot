@@ -6,19 +6,19 @@ import { MANIFEST_PATH, brandHtml, manifestJson } from "./src/brand/assets";
 import { SW_PATH, type Output, shellPlan, swSource } from "./src/pwa/sw";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { liveTiles, logoMeta } from "./src/data/logodata";
+import { firstTiles, logoMeta } from "./src/data/logodata";
 import { missingDeployEnv, tidyHtml } from "./src/lib/shippedhtml";
 import { FRAME_SLOT, frameHtml } from "./src/boot/frame";
 import { parseMark } from "./src/brand/mark";
 
 /** The first screen's cut of the logo data (src/data/logodata.ts): `virtual:kb-logo-meta` (logo and domain from
- *  symbols.json) and `virtual:kb-logo-tiles` (the sampled entries of logo_colors.json). The data files stay the one
+ *  symbols.json) and `virtual:kb-logo-tiles` (those stocks' sampled entries of logo_colors.json). The data files stay the one
  *  source; the whole symbols.json is read only by the lazy pages (lib/companies.ts, components/Book.tsx). */
 function logoData(): Plugin {
   const file = (name: string) => fileURLToPath(new URL(`./src/data/${name}`, import.meta.url));
-  const cuts: Record<string, [string, (all: never) => unknown]> = {
-    "virtual:kb-logo-meta": ["symbols.json", logoMeta as (all: never) => unknown],
-    "virtual:kb-logo-tiles": ["logo_colors.json", liveTiles as (all: never) => unknown],
+  const cuts: Record<string, [string[], (...files: never[]) => unknown]> = {
+    "virtual:kb-logo-meta": [["symbols.json"], logoMeta],
+    "virtual:kb-logo-tiles": [["logo_colors.json", "symbols.json"], firstTiles],
   };
   return {
     name: "kb-logo-data",
@@ -26,9 +26,9 @@ function logoData(): Plugin {
     load(id) {
       const cut = id.startsWith("\0") ? cuts[id.slice(1)] : undefined;
       if (!cut) return undefined;
-      const path = file(cut[0]);
-      this.addWatchFile(path);
-      return `export default ${JSON.stringify(cut[1](JSON.parse(readFileSync(path, "utf8")) as never))};`;
+      const paths = cut[0].map(file);
+      for (const p of paths) this.addWatchFile(p);
+      return `export default ${JSON.stringify(cut[1](...paths.map((p) => JSON.parse(readFileSync(p, "utf8")) as never)))};`;
     },
   };
 }
