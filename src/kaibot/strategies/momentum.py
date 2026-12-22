@@ -178,6 +178,9 @@ class _Momentum:
     schedule: tuple[When, ...] = (When(Event.AFTER_CLOSE),)
     owner_filters: bool = False
     room: bool = False
+    # M38 B5 (#1909): a Custom profile's own settings; the defaults are the registered rules, unchanged
+    cadence: str | None = None  # weekly | monthly: when it decides (None: the rule's own day)
+    trend_exit: bool = True  # False: a held name is sold only when it leaves the top band (never bought broken)
 
     rule = ""  # trend_momentum | mom_12_1_band: the pre-registration this version belongs to
 
@@ -186,7 +189,12 @@ class _Momentum:
 
     # -- what the engine reads
 
-    def decision_day(self, prev: date, fill: date) -> bool:  # pragma: no cover - each rule overrides
+    def decision_day(self, prev: date, fill: date) -> bool:
+        if self.cadence is not None:
+            return is_monthly_decision(prev, fill) if self.cadence == "monthly" else is_weekly_decision(prev, fill)
+        return self.own_day(prev, fill)
+
+    def own_day(self, prev: date, fill: date) -> bool:  # pragma: no cover - each rule overrides
         raise NotImplementedError
 
     def on_event(self, ctx: DailyContext) -> TargetList | None:
@@ -201,7 +209,7 @@ class _Momentum:
         sell: dict[str, str] = {}
         for sym in ctx.held:
             j = col(sym)
-            reason = sell_if(j)
+            reason = sell_if(j) if self.trend_exit else None
             if reason is None and j not in keep_top:
                 reason = "rank"  # out of the top band, or no longer in the ranked universe (choice 6 / 4)
             if reason is not None:
@@ -251,7 +259,8 @@ class _Momentum:
             j = v.col(sym)
             rank = place.get(j)
             out[sym] = [{"code": "rank", "reading": rank, "threshold": cutoff, "of": n,
-                         "met": rank is None or rank > cutoff, "as_of": as_of}, *self.readings(v, j, as_of)]
+                         "met": rank is None or rank > cutoff, "as_of": as_of},
+                        *(self.readings(v, j, as_of) if self.trend_exit else [])]
         return out
 
     def readings(self, v, j: int, as_of: str) -> list[dict]:
@@ -293,7 +302,7 @@ class TrendMomentum(_Momentum):
     def warmup(self) -> int:
         return max(self.reg_window, SMA_STOCK, MOVE_WINDOW + 1, SMA_MARKET)
 
-    def decision_day(self, prev: date, fill: date) -> bool:
+    def own_day(self, prev: date, fill: date) -> bool:
         return is_weekly_decision(prev, fill)
 
     def resize_week(self, fill: date) -> bool:
@@ -345,7 +354,7 @@ class MomBand(_Momentum):
     def warmup(self) -> int:
         return max(self.lookbacks) + SKIP
 
-    def decision_day(self, prev: date, fill: date) -> bool:
+    def own_day(self, prev: date, fill: date) -> bool:
         return is_monthly_decision(prev, fill)
 
     def signals(self, v):

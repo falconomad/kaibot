@@ -92,6 +92,68 @@ BOOK_HARD_CEILINGS = BookLimits(atr_risk_pct=0.25, max_name_pct=HARD_CEILINGS.ma
                                 max_index_pct=27.0)
 BOOK_FLOORS = ("min_cash_pct",)
 
+# M38 B3 (#1907; decision 31 section 4, the owner's ruling of 21 Dec 2026, "truly everything", paper only): the
+# ceilings of a Custom profile's run on PAPER. A separate set: HARD_CEILINGS and BOOK_HARD_CEILINGS above are not
+# changed and still bind every other run (profiles 1-3, and Custom on anything that is not provably paper). Still
+# long only with no leverage (gross and overnight at most 100%, an always-on integrity rule, not a net). "Off" for a
+# cap is its ceiling here (100%), for the cash floor 0, for the run end 100% (a fall of everything).
+CUSTOM_PAPER_CEILINGS = BookLimits(atr_risk_pct=1.0, max_name_pct=100.0, max_gross_pct=100.0, max_overnight_pct=100.0,
+                                   max_sector_pct=100.0, max_names=50, min_cash_pct=0.0, max_gap_loss_pct=100.0,
+                                   run_drawdown_end_pct=100.0, max_index_pct=BOOK_HARD_CEILINGS.max_index_pct)
+# a Custom profile's setting key (migration 0103's registry) -> the BookLimits fields it sets
+# (`atr_risk_pct`, the size per stock, is the rule's k: #1909 sets it with the rule's settings, not here)
+CUSTOM_BOOK_KEYS = {"max_name_pct": ("max_name_pct",),
+                    "max_exposure_pct": ("max_gross_pct", "max_overnight_pct"), "max_sector_pct": ("max_sector_pct",),
+                    "max_names": ("max_names",), "min_cash_pct": ("min_cash_pct",),
+                    "max_gap_loss_pct": ("max_gap_loss_pct",), "run_end_pct": ("run_drawdown_end_pct",)}
+CUSTOM_OFF_OK = ("max_name_pct", "max_sector_pct", "min_cash_pct", "max_gap_loss_pct", "run_end_pct")
+
+
+def book_ceilings(kind: object, paper: object) -> BookLimits:
+    """The ceiling set a run's book is validated against: CUSTOM_PAPER_CEILINGS only for a Custom profile (kind
+    exactly "custom") on a broker proven paper (`paper` exactly True); BOOK_HARD_CEILINGS for everything else."""
+    return CUSTOM_PAPER_CEILINGS if kind == "custom" and paper is True else BOOK_HARD_CEILINGS
+
+
+def custom_book_limits(base: BookLimits, settings: Mapping, ceil: BookLimits) -> BookLimits:
+    """A Custom profile's numbers on top of `base` (the level's live book). A key absent keeps base's value; null
+    ("off", only where CUSTOM_OFF_OK) is CUSTOM_PAPER_CEILINGS' value, so "off" against any other ceiling is
+    refused. Unknown keys, wrong types and values past `ceil` are refused (ValueError), never clamped: the same
+    relaxed settings checked against BOOK_HARD_CEILINGS are refused."""
+    changes: dict[str, float | int] = {}
+    for k, v in (settings or {}).items():
+        if k not in CUSTOM_BOOK_KEYS:
+            raise ValueError(f"unknown custom book setting {k!r}")
+        targets = CUSTOM_BOOK_KEYS[k]
+        if v is None:
+            if k not in CUSTOM_OFF_OK:
+                raise ValueError(f"custom book setting {k} cannot be switched off")
+            for t in targets:
+                changes[t] = getattr(CUSTOM_PAPER_CEILINGS, t)
+            continue
+        if isinstance(v, bool) or not isinstance(v, int | float) or not math.isfinite(v) or v < 0:
+            raise ValueError(f"custom book setting {k}={v!r} must be a number >= 0")
+        if k == "max_names" and v != int(v):
+            raise ValueError(f"custom book setting {k}={v!r} must be a whole number")
+        if v > 100:
+            raise ValueError(f"custom book setting {k}={v!r} is above 100")
+        for t in targets:
+            changes[t] = int(v) if t == "max_names" else float(v)
+    out = replace(base, **changes)
+    validate_book(out, ceil)
+    return out
+
+
+def relaxed_fields(lim: BookLimits) -> list[str]:
+    """The fields of `lim` past BOOK_HARD_CEILINGS (a floor: below it), in field order: what a Custom run on paper
+    has relaxed (session_start lists them; an empty list is a book every profile could run)."""
+    out = []
+    for f in fields(BookLimits):
+        v, c = getattr(lim, f.name), getattr(BOOK_HARD_CEILINGS, f.name)
+        if (v < c) if f.name in BOOK_FLOORS else (v > c):
+            out.append(f.name)
+    return out
+
 # The gap scenario: every overnight position opens this far below its last price; a resting stop does not help
 # (a stop gapped through fills at the open, decision 15 section 5).
 # What it is NOT (audit 4 S-4, #1208): a bound on a one-day loss. It takes each name's gap alone; for the

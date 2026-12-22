@@ -96,7 +96,12 @@ for Custom only, CLAUDE.md's "Profiles may only tighten `HARD_CEILINGS`" (sectio
 5. **Logged.** Saving, starting and changing a profile write events (`profile_saved`, `profile_started`,
    `safety_net_off`, `safety_net_on`) with the before and after values; the engine's `session_start` names the
    profile and every net that is off.
-6. **Every parameter change is a trial.** Each saved Custom configuration runs a replay that logs a `trial` row
+6. **Every parameter change is a trial, unless the owner turned the test off (amended 22 Dec 2026, 10:32 Berlin).** The
+   owner: testing a Custom profile on past prices "should be an optional field", and "even if the test is failing, if we
+   want to proceed, then he should be allowed to proceed". So `test_on_past_prices` is a Custom setting, on by default.
+   Off, the version is stored as not tested, logs no trial, and can be tested later once. The test never blocks: no
+   Custom paper run waits for it, or is refused because it failed, is missing or was skipped. Built-in rules and rule
+   cards keep their rules. With the test on, each saved Custom configuration runs a replay that logs a `trial` row
    (CLAUDE.md), in its own family `custom`, so Custom changes do not raise the luck bar of the programme's rules.
    A Custom result is labelled "Custom paper run: not tested" and never reads as a pass; it never starts a decision 25
    paper experiment, and decision 25's rule ("only a rule that passed may run as a paper experiment") is unchanged.
