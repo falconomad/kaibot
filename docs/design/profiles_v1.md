@@ -67,7 +67,7 @@ say the same thing:
 | | One sector | "No sector above this share of the pot." | 40% |
 | | Cash aside | "Always kept in cash, plus a 3% reserve for costs." | 1% (+3%) |
 | | Overnight gap test | "Skips a stock if a gap this size overnight would hurt the pot too much." | 15% |
-| | Daily loss cap | "None: the run end is the loss line." | none |
+| | Daily loss cap | "Stops new buys for the rest of the day after this loss. Nothing is sold." | 1.5% (Steady 0.75%, Hunter 3%) |
 | | Orders per pass | "A backstop: at most this many orders in one decision." | 120 |
 | Safety nets | Emergency stops | "If kaibo goes quiet, a stop order goes under each stock held, 10% below its last price." | on |
 | | Backup guard | "A separate process watches kaibo and acts if it goes quiet." | on |
@@ -165,7 +165,8 @@ so the wizard is complete from the first screen. A "Skip to review" link on ever
    size per stock (0.05%-1%), how often (weekly / monthly) and the market filter.
 3. **When to sell:** leaves the top (slider), trend breaks (switch), run end (2-100%, switch "off ok").
 4. **Limits:** section 2's limits, sliders with number twins, each with its "off ok" switch where the decision allows.
-   The daily loss cap starts **off** (kaibo default has none) with its slider disabled until switched on.
+   The daily loss cap starts **on** at the level's own value (0.75 / 1.5 / 3%), which every run has today; 0.5-20%, or
+   off with the typed confirmation, and then really off (Product, 22 Dec 2026).
 5. **Safety nets:** the five nets as switches, all on. Backup guard and Last-resort stop say "main run only" and are
    greyed on a side run.
 6. **Review:** a sentence summary ("Buys up to 30 stocks of the S&P 500 by Trend momentum, once a week, while SPY is
@@ -331,7 +332,8 @@ or code.
 
 1. Approve the four names (section 1).
 2. Approve the vertical stack on the phone instead of a carousel.
-3. The daily loss cap starts off in Custom (kaibo default has none). Keep, or start it on at a value?
+3. ~~The daily loss cap starts off in Custom.~~ Settled by Product, 22 Dec 2026: it starts on at the level's own daily
+   stop. The live book has had that stop all along; the earlier "kaibo default has none" was wrong.
 4. Decision 31 question 3 (what "truly everything" covers) is drawn as Product reads it: the "Always on" group is
    locked in every profile. If the owner widens it, those rows become switches in the same group.
 
