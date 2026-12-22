@@ -108,7 +108,7 @@ export function LevelDial({ level, onChange }: { level: Level; onChange: (l: Lev
   );
 }
 export function Consequences({ level, pot }: { level: Level; pot: number | null }) {
-  const t = useTheme(), c = consequences(level, pot ?? 0), hue = { conservative: t.c.lvSteady, balanced: t.c.lvBalanced, aggressive: t.c.lvHunter }[level], fig = (v: string) => <T weight="600" style={{ color: hue }}>{v}</T>;
+  const t = useTheme(), c = consequences(level, pot ?? 0), hue = t.scheme === "light" ? t.c.accentText : { conservative: t.c.lvSteady, balanced: t.c.lvBalanced, aggressive: t.c.lvHunter }[level], fig = (v: string) => <T weight="600" style={{ color: hue }}>{v}</T>;
   return (
     <View accessibilityLiveRegion="polite" style={{ gap: t.space[2] }}>
       <T>Up to {fig(c.invested)} of the pot in stocks</T><T>No stock above {fig(c.one)}</T>

@@ -7,13 +7,16 @@ import { UNKNOWN_STOPS } from "@kaibot/shared/stopfacts";
 import { useRunCtx } from "../run";
 import { useTheme } from "../theme";
 import { FillCard } from "../ui/Card";
+import { Press } from "../ui/Press";
 import { Screen } from "../ui/Screen";
 import { T } from "../ui/Text";
 import { CardHead } from "../ui/Tile";
 
 export function HelpScreen() {
   const t = useTheme(), router = useRouter(), { stops = UNKNOWN_STOPS } = useRunCtx();
-  const Go = (label: string, to: string) => <T size="sm" tone="accent" accessibilityRole="link" onPress={() => router.navigate(to as never)} style={{ textDecorationLine: "underline" }}>{label}</T>;
+  const Go = (before: string, label: string, after: string, to: string) => (
+    <Press scale={0.99} accessibilityRole="link" accessibilityLabel={`${before}${label}${after}`} onPress={() => router.navigate(to as never)} style={{ minHeight: t.size.tap, justifyContent: "center" }}>
+      <T size="sm" tone="text2">{before}<T size="sm" tone="accent" style={{ textDecorationLine: "underline" }}>{label}</T>{after}</T></Press>);
   return (
     <Screen anchor="more" title="Help" testID="help">
       <T tone="text2">{HELP_LEAD}</T>
@@ -27,7 +30,7 @@ export function HelpScreen() {
         <FillCard key={s.h} tone={tone}><CardHead icon={icon} tone={tone}>{s.h}</CardHead>{s.p.map((x) => <T key={x}>{x}</T>)}</FillCard>); })}
       <FillCard tone="violet"><CardHead icon="book" tone="violet">The words</CardHead>{WORDS.map(([w, x]) => <T key={w}><T weight="600">{w}</T><T tone="text2">{` ${x}`}</T></T>)}</FillCard>
       <T size="sm" tone="text2">{HELP_FOOT}</T>
-      <T size="sm" tone="text2">{"What it did today is on "}{Go("Activity", "/activity")}{"; whether it is running and safe is on "}{Go("Safety", "/safety")}.</T>
+      <View>{Go("What it did today is on ", "Activity", ";", "/activity")}{Go("whether it is running and safe is on ", "Safety", ".", "/safety")}</View>
     </Screen>
   );
 }
