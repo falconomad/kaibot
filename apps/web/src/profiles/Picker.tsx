@@ -1,0 +1,100 @@
+// Profiles v1 section 3.1 (F1, #1911): the four profile cards, left to right on desktop and a vertical stack on the
+// phone, as one radiogroup (arrow keys move and select, one tab stop). Each card: the control meter (1-4 bars), the
+// name and its promise, "You choose", the row of 12 shields with its one text twin, and on Custom the Paper only tag.
+import { NAME } from "../brand/brand";
+import { useRef, type KeyboardEvent } from "react";
+import { SHIELDS } from "../lib/safetynets";
+import type { ProfileKind } from "./types";
+import { KINDS } from "./types";
+
+export interface CardWords { title: string; promise: string; choose: string; chooseLong: string; shields: string }
+
+/** The approved words of each card (profiles_v1.md section 1, prototype Picker). */
+export const CARD: Record<ProfileKind, CardWords> = {
+  default: { title: `${NAME} default`, promise: `${NAME} does it all. Every safety net on.`, choose: "nothing", chooseLong: "",
+    shields: "All 12 safety nets on and locked." },
+  guided: { title: "Guided", promise: `Pick how bold. ${NAME} does the rest.`, choose: "1 thing:", chooseLong: "the level",
+    shields: "All 12 safety nets on and locked." },
+  flexible: { title: "Flexible", promise: "Pick how bold, and call the market yourself.", choose: "2 things:", chooseLong: "the level and the market filter",
+    shields: "11 locked on · market filter: yours." },
+  custom: { title: "Custom", promise: "Every dial is yours. Paper only.", choose: "everything", chooseLong: "",
+    shields: "All start on. Each is yours to switch." },
+};
+
+const n = (k: ProfileKind) => KINDS.indexOf(k) + 1;
+
+function Shield({ filled, dot }: { filled: boolean; dot?: boolean }) {
+  return (
+    <svg className={filled ? "pf-shield on" : "pf-shield"} width="12" height="14" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 3 L20 6 V12 C20 16.5 16.5 20 12 21 C7.5 20 4 16.5 4 12 V6 Z" />
+      {dot && <circle cx="12" cy="12" r="2.5" className="pf-shield-dot" />}
+    </svg>
+  );
+}
+
+export function ShieldRow({ kind }: { kind: ProfileKind }) {
+  // Flexible: the market filter is the one outlined shield, drawn last (prototype)
+  const order = kind === "flexible" ? [...SHIELDS.filter((s) => s.key !== "market_filter"), ...SHIELDS.filter((s) => s.key === "market_filter")] : SHIELDS;
+  return (
+    <span className="pf-shields" aria-hidden="true">
+      {order.map((s) => kind === "custom" ? <Shield key={s.key} filled={false} dot />
+        : <Shield key={s.key} filled={!(kind === "flexible" && s.key === "market_filter")} />)}
+    </span>
+  );
+}
+
+export function Meter({ n: filled }: { n: number }) {
+  return <span className="pf-meter" aria-hidden="true">{[0, 1, 2, 3].map((i) => <i key={i} className={i < filled ? "on" : undefined} />)}</span>;
+}
+
+/** "Guided. Pick how bold. You choose 1 thing: the level. All 12 safety nets on and locked." */
+export const cardName = (k: ProfileKind) => {
+  const c = CARD[k];
+  return `${c.title}. ${c.promise} You choose ${c.choose}${c.chooseLong ? ` ${c.chooseLong}` : ""}. ${c.shields}`;
+};
+
+export function ProfilePicker({ selected, onSelect, unavailable, labelledBy }: {
+  selected: ProfileKind;
+  onSelect: (k: ProfileKind) => void;
+  /** a kind that cannot be chosen yet, with the reason in words */
+  unavailable: Partial<Record<ProfileKind, string>>;
+  labelledBy: string;
+}) {
+  const refs = useRef<Partial<Record<ProfileKind, HTMLButtonElement | null>>>({});
+  const open = KINDS.filter((k) => !unavailable[k]);
+  const onKey = (e: KeyboardEvent, k: ProfileKind) => {
+    const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+    const to = step ? open[(open.indexOf(k) + step + open.length) % open.length]
+      : e.key === "Home" ? open[0] : e.key === "End" ? open[open.length - 1] : null;
+    if (!to) return;
+    e.preventDefault();
+    onSelect(to);
+    refs.current[to]?.focus();
+  };
+  return (
+    <div className="pf-pick">
+      <div role="radiogroup" aria-labelledby={labelledBy} className="pf-cards">
+        {KINDS.map((k) => {
+          const c = CARD[k], on = k === selected, off = unavailable[k];
+          return (
+            <button key={k} type="button" role="radio" aria-checked={on} aria-disabled={off ? true : undefined}
+              ref={(el) => { refs.current[k] = el; }} tabIndex={on ? 0 : -1} aria-label={off ? `${cardName(k)} ${off}` : cardName(k)}
+              className={`pf-card pf-k-${k}${on ? " on" : ""}${off ? " off" : ""}`} onClick={() => { if (!off) onSelect(k); }} onKeyDown={(e) => onKey(e, k)}>
+              {on && <span className="pf-check" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24"><path d="M5 12 L10 17 L19 7" /></svg></span>}
+              <Meter n={n(k)} />
+              <span className="pf-name">{c.title}</span>
+              <span className="pf-promise">{c.promise}</span>
+              <span className="pf-choose">You choose: {c.chooseLong ? <><b>{c.choose}</b> {c.chooseLong}</> : <b>{c.choose}</b>}</span>
+              <ShieldRow kind={k} />
+              <span className="pf-shield-text">{c.shields}</span>
+              {k === "custom" && <><span className="pf-paper">Paper only</span>
+                <span className="pf-note">Results are labelled Custom paper run: not tested.</span></>}
+              {off && <span className="pf-note">{off}</span>}
+            </button>
+          );
+        })}
+      </div>
+      <p className="pf-more" aria-hidden="true"><span className="pf-more-d">more you choose →</span><span className="pf-more-m">more you choose ↓</span></p>
+    </div>
+  );
+}

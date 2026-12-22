@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Suspense, ViewTransition, lazy, memo, useEffect, useRef, useState } from "react";
-import { Link, useLocation, useOutletContext } from "react-router-dom";
+import { Link, Navigate, useLocation, useOutletContext } from "react-router-dom";
 import { api, type Overview, type Run } from "../lib/api";
 import { signOutHere } from "../lib/signout";
 import { LEVELS, curve } from "../lib/model";
@@ -457,13 +457,8 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
   // S7-6 (#1646): the header and the tab bar are drawn before the run list answers; only the page area waits
   if (runs.isPending) return <PendingShell path={pathname} search={search} />;
   if (runs.isError) return <div className="center"><ErrorState what="Your runs" error={runs.error} retry={() => runs.refetch()} /></div>;
-  if (!run) return (
-    <div className="center"><div className="card">
-      <b>No runs yet</b><span className="muted">Start a paper run to give {NAME} an amount and a level.</span>
-      {/* #1336 e: a link styled as a button, not a button inside a link (one tab stop, valid markup) */}
-      <Link to="/start" className="btn primary">Start a run</Link>
-    </div></div>
-  );
+  // Profiles v1 section 4 (F1, #1911): with no run yet the profile picker is the first screen ("Start your first paper run")
+  if (!run) return <Navigate to="/start" replace />;
 
   const lv = run.level ? LEVELS[run.level] : null;
   // P7-2: stored figures. While any of them is on screen: only Home gets them (with their time); the chip, the halt bar,

@@ -20,7 +20,7 @@ export function safetyLine(input: {
   const red = (input.red ?? []).map(end), warn = (input.warn ?? []).map(end);
   if (run.kind === "replay") return { tone: "calm", state: "Replay.", next: "This is past data; nothing here sends orders." };
   if (!["scheduled", "running", "paused"].includes(run.status))
-    return { tone: "calm", state: "This run has ended.", next: `${NAME} sends no orders for it. Start over is in Settings › Runs.` };
+    return { tone: "calm", state: "This run has ended.", next: `${NAME} sends no orders for it. Start a new paper run in Settings › Runs and profiles.` };
   if (!chip) return { tone: "calm", state: "Checking…", next: "" };
   if (chip.journal) return { tone: "red", state: "Halted:", next: `${chip.note}.` };
   if (red.length) return { tone: "red", state: "Halted:", next: `${red[0]}${red.length > 1 ? ` (and ${red.length - 1} more)` : ""}.` };

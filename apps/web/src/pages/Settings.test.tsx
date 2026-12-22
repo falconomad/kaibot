@@ -15,7 +15,7 @@ describe("S7-26 (#1659): Settings is a short list of sections", () => {
     const html = at(null);
     expect(html).toContain('<h1 class="page-title">Settings</h1>');
     const rows = [...html.matchAll(/<a class="more-row" href="\/settings\?s=(\w+)"[^>]*><span><b>([^<]+)<\/b>/g)].map((m) => `${m[1]}:${m[2]}`);
-    expect(rows).toEqual(["appearance:Appearance", "device:This device", "people:People", "signin:Sign-in", "runs:Runs", "levels:Levels"]);
+    expect(rows).toEqual(["appearance:Appearance", "device:This device", "people:People", "signin:Sign-in", "runs:Runs and profiles", "levels:Levels"]);
     expect(html).not.toContain("<table");
     expect(text(html)).not.toContain("Sign out"); // one Sign out: More's on phones, the account menu's from 761 px
     expect(text(html)).toContain("Signed in as the owner");
@@ -23,7 +23,7 @@ describe("S7-26 (#1659): Settings is a short list of sections", () => {
   it("a section has a way back, its own title and only its cards", () => {
     const html = at("runs");
     expect(html).toMatch(/<a href="\/settings"[^>]*>‹ Settings<\/a>/);
-    expect(html).toContain('<h1 class="page-title">Runs</h1>');
+    expect(html).toContain('<h1 class="page-title">Runs and profiles</h1>');
     expect(text(html)).toContain("This run");
     expect(text(html)).not.toContain("The levels");
     expect(html).not.toContain("<table");
@@ -38,11 +38,11 @@ describe("#1319 start over on Settings › Runs", () => {
     const html = at("runs");
     expect(html).not.toMatch(/<button class="primary">New run<\/button>/);
     expect(html).toMatch(/<a class="more-row startover-row" href="\/start"/);
-    expect(text(html)).toContain("Start over… Sells every stock of the run in progress and ends it, then starts a new run");
+    expect(text(html)).toContain("Start a new paper run Pick a profile. As your main run it sells every stock of the run in progress and ends it");
   });
   it("with no run in progress it is a plain way to start a new run", () => {
     const ended = paperRun({ status: "ended" });
-    expect(text(at("runs", ctxFor(ended)))).toContain("Start over… A new amount and level");
+    expect(text(at("runs", ctxFor(ended)))).toContain("Start a new paper run Pick a profile: kaibo default, Guided, Flexible or Custom");
   });
 });
 

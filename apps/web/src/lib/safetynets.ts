@@ -1,0 +1,96 @@
+// Decision 31 / docs/design/profiles_v1.md section 2: every setting and safety net of a run, in the seven groups the
+// owner approved, in plain words. ONE source for the kaibo default sheet, Guided's and Flexible's "everything else",
+// the Custom dashboard's rows and the "Safety nets off" badge's list, so they all say the same thing. The level's
+// figures come from BOOK_LEVELS (lib/model.ts); nothing here invents a number. Pure: safetynets.test.ts.
+import { NAME } from "../brand/brand";
+import type { Level } from "./api";
+import { BOOK_LEVELS } from "./model";
+
+export type GroupId = "stocks" | "buys" | "sells" | "limits" | "nets";
+
+export interface NetRow {
+  /** the setting's key in the profiles API (kb_profile_capabilities), for the badge and the Custom controls */
+  key: string;
+  name: string;
+  sentence: string;
+  /** kaibo default's value at this level, as the sheet shows it */
+  value: (level: Level) => string;
+  /** one of the 12 shields on a picker card (limits and nets that can be off, the market filter, the run end) */
+  shield: boolean;
+  /** what switching it off risks, in one sentence (nets and off-able limits) */
+  risk?: string;
+  /** acts for the main run only (Backup guard, Last-resort stop) */
+  mainOnly?: boolean;
+}
+
+export interface NetGroup { id: GroupId; title: string; rows: NetRow[] }
+
+const pct = (n: number) => `${n}%`;
+const fixed = (s: string) => () => s;
+
+export const GROUPS: NetGroup[] = [
+  { id: "stocks", title: "Which stocks", rows: [
+    { key: "universe", name: "Which stocks", sentence: "The S&P 500 as it is each day.", value: fixed("about 500 stocks"), shield: false },
+  ] },
+  { id: "buys", title: "How it buys", rows: [
+    { key: "rule", name: "The rule", sentence: "Trend momentum: buys the stocks that have risen most steadily, holds them for weeks.", value: fixed("Trend momentum"), shield: false },
+    { key: "max_names", name: "How many stocks at most", sentence: "It never holds more than this many.", value: (l) => String(BOOK_LEVELS[l].names), shield: false },
+    { key: "atr_risk_pct", name: "Size per stock", sentence: "Each stock is sized so one ordinary day moves the pot by at most this much.", value: fixed("0.1% of the pot"), shield: false },
+    { key: "schedule", name: "How often it decides", sentence: "Once a week, after the close.", value: fixed("weekly"), shield: false },
+    { key: "market_filter", name: "Market filter", sentence: "Buys only while SPY is above its 200-day average.", value: fixed("on"), shield: true,
+      risk: `Without it, ${NAME} keeps buying while SPY is below its 200-day average, as in the falls of 2008 and 2022.` },
+  ] },
+  { id: "sells", title: "When it sells", rows: [
+    { key: "exit_top_pct", name: "Leaves the top", sentence: "Sells a stock when it drops out of the top of the list.", value: fixed("top band"), shield: false },
+    { key: "trend_exit", name: "Trend breaks", sentence: "Sells a stock when its own trend turns down.", value: fixed("on"), shield: false,
+      risk: "Without it, a stock whose trend has turned down is kept until it leaves the top of the list." },
+    { key: "run_end_pct", name: "Run end", sentence: `If the pot falls this far below its peak, ${NAME} sells everything and ends the run.`,
+      value: (l) => `${BOOK_LEVELS[l].endPct}% below peak`, shield: true,
+      risk: "Without the run end, a 1987-style day could cost about a third of the pot." },
+  ] },
+  { id: "limits", title: "Limits", rows: [
+    { key: "max_exposure_pct", name: "In stocks overall", sentence: "Up to this share of the pot is invested.", value: (l) => pct(BOOK_LEVELS[l].capPct), shield: false },
+    { key: "max_name_pct", name: "One stock", sentence: "No stock above this share of the pot.", value: (l) => pct(BOOK_LEVELS[l].namePct), shield: true,
+      risk: "Without it, one stock can grow to most of the pot, and its fall is the pot's fall." },
+    { key: "max_sector_pct", name: "One sector", sentence: "No sector above this share of the pot.", value: (l) => pct(BOOK_LEVELS[l].sectorPct), shield: true,
+      risk: "Without it, the pot can sit in one sector and fall with it." },
+    { key: "min_cash_pct", name: "Cash aside", sentence: "Always kept in cash, plus a 3% reserve for costs.", value: (l) => `${BOOK_LEVELS[l].cashPct}% (+3%)`, shield: true,
+      risk: "Without it, nothing is kept back for costs and price moves between the decision and the fill." },
+    { key: "max_gap_loss_pct", name: "Overnight gap test", sentence: "Skips a stock if a gap this size overnight would hurt the pot too much.", value: fixed("15%"), shield: true,
+      risk: `Without it, ${NAME} buys stocks whose overnight gap could hurt the pot badly.` },
+    { key: "daily_loss_pct", name: "Daily loss cap", sentence: "None: the run end is the loss line.", value: fixed("none"), shield: true,
+      risk: "Without a cap, a bad day is limited only by the run end." },
+    { key: "pass_cap", name: "Orders per pass", sentence: "A backstop: at most this many orders in one decision.", value: fixed("120"), shield: true,
+      risk: "Without it, a fault could send any number of orders in one decision." },
+  ] },
+  { id: "nets", title: "Safety nets", rows: [
+    { key: "net_failsafe_stops", name: "Emergency stops", sentence: `If ${NAME} goes quiet, a stop order goes under each stock held, 10% below its last price.`, value: fixed("on"), shield: true,
+      risk: `A stock held while ${NAME} is quiet has nothing under it.` },
+    { key: "net_watchdog", name: "Backup guard", sentence: `A separate process watches ${NAME} and acts if it goes quiet.`, value: fixed("on"), shield: true, mainOnly: true,
+      risk: `Nobody acts if ${NAME} freezes during the day until the last-resort stop at 15:56 ET.` },
+    { key: "net_deadman", name: "Last-resort stop", sentence: `If ${NAME} has not checked in for 3 minutes, the database acts, even with the Mac off (15:56 ET).`, value: fixed("on"), shield: true, mainOnly: true,
+      risk: "A Mac that sleeps through the close leaves the run unwatched overnight." },
+    { key: "net_auto_halts", name: "Automatic halts", sentence: `${NAME} stops buying when a check fails: bad data, a stock split, a broken limit.`, value: fixed("on"), shield: true,
+      risk: `${NAME} can buy on bad data, such as a price that missed a split.` },
+    { key: "preopen_review", name: "Show me first", sentence: "Before the open, you see the plan and can stop it.", value: fixed("as today"), shield: false },
+  ] },
+];
+
+/** Group 6: never switchable, in any profile, Custom included. */
+export const ALWAYS_ON = ["Paper only", `One ${NAME} at a time`, "Records checked against the broker", "Clock check",
+  "Prices as they were known then", "No AI sets price, size, stop or exit", "Long only, no borrowing", "Every change logged",
+  "Your Stop and sell button"];
+
+export const ROWS: NetRow[] = GROUPS.flatMap((g) => g.rows);
+/** The 12 shields of a picker card. */
+export const SHIELDS = ROWS.filter((r) => r.shield);
+
+/** The row of a setting key, or null for a key this dashboard does not know. */
+export const rowOf = (key: string): NetRow | null => ROWS.find((r) => r.key === key) ?? null;
+
+/** The names of the nets that are off, in the groups' order; an unknown key is shown as "another setting". */
+export function netsOffNames(keys: readonly string[]): string[] {
+  const known = ROWS.filter((r) => keys.includes(r.key)).map((r) => r.name);
+  const unknown = keys.filter((k) => !rowOf(k)).length;
+  return unknown ? [...known, unknown === 1 ? "another setting" : `${unknown} other settings`] : known;
+}

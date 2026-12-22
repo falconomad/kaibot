@@ -132,9 +132,11 @@ export const PAGES: Page[] = [
     loaded: [{ key: ["tickerLists"], data: savedLists }] },
   { name: "Settings", el: <Settings />, keys: [], empty: [], loaded: [] },
   // #1319: empty is the first run (no run yet: the four steps); loaded is a run in progress (step 0, what it holds)
-  { name: "Start over", el: <Onboarding />, path: "/start", route: "/start", keys: [["health"], ["runs"]],
-    empty: [{ key: ["health"], data: health0 }, { key: ["runs"], data: [] }],
-    loaded: [{ key: ["health"], data: health1() }, { key: ["runs"], data: [run] }, book(RAW_BOOK)] },
+  // F1 (#1911): the profile picker. Empty: the first run; loaded: a run in progress, the profiles API answering
+  { name: "Start over", el: <Onboarding />, path: "/start", route: "/start", keys: [["health"], ["runs"], ["profileCaps"], ["profiles"]],
+    empty: [{ key: ["health"], data: health0 }, { key: ["runs"], data: [] }, { key: ["profileCaps"], data: null }],
+    loaded: [{ key: ["health"], data: health1() }, { key: ["runs"], data: [run] }, book(RAW_BOOK),
+      { key: ["profileCaps"], data: { version: 1, kinds: [], fields: [], always_on: [] } }, { key: ["profiles"], data: [] }] },
   { name: "Sign in", el: <SignIn />, keys: [], empty: [], loaded: [] },
   { name: "Not the owner", el: <NotOwner failed={false} retry={() => {}} />, keys: [], empty: [], loaded: [] },
   { name: "Not the owner (the check failed)", el: <NotOwner failed retry={() => {}} />, keys: [], empty: [], loaded: [] },
