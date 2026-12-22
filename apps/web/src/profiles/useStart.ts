@@ -14,7 +14,9 @@ import { CARD } from "./Picker";
 import { profileErrorWords } from "./errors";
 
 export type RunRole = "main" | "side";
-export interface StartIntent { kind: ProfileKind; settings: Settings; amount: number; role: RunRole }
+export interface StartIntent { kind: ProfileKind; settings: Settings; amount: number; role: RunRole;
+  /** a profile already saved (the Custom wizard's Review, its dashboard): start it as it is, nothing is saved again */
+  profileId?: number }
 
 /** The settings a kind may send: exactly the keys it exposes (contract: default sends {}). */
 export const ALLOWED: Record<ProfileKind, string[] | null> = { default: [], guided: ["level"], flexible: ["level", "market_filter"], custom: null };
@@ -61,19 +63,21 @@ export function useProfileStart(onDone: () => void) {
   const start = useMutation({
     mutationFn: async (v: StartIntent) => {
       const settings = onlyAllowed(v.kind, v.settings);
-      const intent = { kind: v.kind, settings, amount: v.amount } as Record<string, unknown>;
+      const intent = { kind: v.kind, settings, amount: v.amount, profile: v.profileId ?? null } as Record<string, unknown>;
       if (v.role === "side" && !sideRunsLive(caps.data)) throw new Error("side runs are not available yet");
       if (!caps.data) {
         if (v.kind !== "default") throw new Error(`this profile arrives with the next ${NAME} release`);
         return api.newRun(v.amount, "balanced", keys.key("new_run", intent));
       }
-      let p = profileFor(list.data, v.kind);
-      if (!p || !same(p.settings, settings)) {
-        const saved = await profilesRpc.save({ id: p?.id ?? null, kind: v.kind, name: p?.name ?? CARD[v.kind].title, settings,
-          idem: keys.key("profile_save", intent), baseVersion: p?.version ?? null });
+      let p: { id: number } | null = v.profileId ? { id: v.profileId } : profileFor(list.data, v.kind);
+      if (!v.profileId && (!p || !same((p as Profile).settings, settings))) {
+        const old = p as Profile | null;
+        const saved = await profilesRpc.save({ id: old?.id ?? null, kind: v.kind, name: old?.name ?? CARD[v.kind].title, settings,
+          idem: keys.key("profile_save", intent), baseVersion: old?.version ?? null });
         if (!saved) throw new Error("the profiles are not in the database yet");
         p = saved;
       }
+      if (!p) throw new Error("no profile to start");
       if (v.role === "side") {
         // a side run: simulated each evening next to the main run, never sent to Alpaca; the main run stays as it is
         const side = await profilesRpc.sideStart(p.id, v.amount, keys.key("side_start", intent))
@@ -86,14 +90,17 @@ export function useProfileStart(onDone: () => void) {
       return r;
     },
     onSuccess: (_r, v) => {
-      const intent = { kind: v.kind, settings: onlyAllowed(v.kind, v.settings), amount: v.amount } as Record<string, unknown>;
+      const intent = { kind: v.kind, settings: onlyAllowed(v.kind, v.settings), amount: v.amount, profile: v.profileId ?? null } as Record<string, unknown>;
       keys.done("new_run", intent); keys.done("profile_save", intent); keys.done("side_start", intent);
       void qc.invalidateQueries();
       onDone();
     },
   });
 
-  return { caps, list, runs, current, book, held, waiting, amount, setAmount, start,
+  /** Start a saved profile (main: kb_new_run with p_profile; side: kb_side_run_start). Save it, nets off confirmed with
+   *  "turn off", through kb_profile_save first: kb_new_run takes no confirmation. */
+  const startSaved = (profileId: number, kind: ProfileKind, role: RunRole) => start.mutate({ kind, settings: {}, amount, role, profileId });
+  return { startSaved, caps, list, runs, current, book, held, waiting, amount, setAmount, start,
     /** the profiles API answered: every kind may be chosen */
     profilesLive: !!caps.data, sideLive: sideRunsLive(caps.data) };
 }

@@ -72,6 +72,7 @@ describe("the side-run page", () => {
     for (const sel of [".card .home-label", ".kb-badge.sim"]) expect(q(sel)!.textContent).toMatch(BOTH);
     expect(page()).toMatch(/Holding 1 · Side run: simulated, not sent to Alpaca · simulated, not tested/);
     expect(page()).toContain("+0.4% on");
+    expect(q(".kb-side-gap")!.textContent).toBe("Daily loss cap: a side run sees opening and closing prices only, so some buys may differ from the main run (marked in its orders).");
   });
 
   it("Make it the main run needs the typed words replace main run", async () => {
