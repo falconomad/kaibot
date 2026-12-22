@@ -39,6 +39,7 @@
  "exports src/lib/entryblock.ts BLOCK_CODES",
  "exports src/lib/eventNames.ts HEALTH_EVENTS",
  "exports src/lib/experiment.ts EXPERIMENT_HALTS",
+ "exports src/lib/experiment.ts verdictWords",
  "exports src/lib/explain.ts ruleLabel",
  "exports src/lib/fmt.ts setYearClock",
  "exports src/lib/logos.ts _resetLogoCaches",
@@ -48,6 +49,7 @@
  "exports src/lib/prefetch.ts safetyWarmState",
  "exports src/lib/results.ts PERIOD_TEXT",
  "exports src/lib/roomview.ts roomAbVerdict",
+ "exports src/lib/safetynets.ts netsOffNames",
  "exports src/lib/serverclock.ts clockOffset",
  "exports src/lib/serverclock.ts resetServerClock",
  "exports src/lib/sharedTile.ts resetSharedTile",
@@ -68,5 +70,7 @@
  "files src/lib/words.ts ",
  "types src/components/StockBadge.tsx TileColours",
  "types src/lib/api.ts EvidenceRef",
- "types src/lib/corpactions.ts CaSkip"
+ "types src/lib/corpactions.ts CaSkip",
+ "types src/profiles/types.ts ProfileError",
+ "types src/profiles/useStart.ts Level"
 ]
