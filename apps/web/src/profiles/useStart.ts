@@ -4,9 +4,9 @@
 // before profiles: that is exactly what kaibo default is. One idempotency key per intent (W6-2, #1576).
 import { NAME } from "../brand/brand";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { api, type Level } from "../lib/api";
-import { intentKeys } from "../lib/intentkey";
+import { lastingKeys } from "../lib/intentkey";
 import { holding, pendingNewRun, runInProgress } from "../lib/startover";
 import { PK, profilesRpc } from "./rpc";
 import type { Capabilities, Profile, ProfileKind, Settings, SideRun } from "./types";
@@ -63,7 +63,7 @@ export function useProfileStart(onDone: () => void) {
   const held = book.data ? holding(book.data) : null;
   const health = useQuery({ queryKey: ["health"], queryFn: api.health, retry: false, staleTime: 60_000 });
   const waiting = pendingNewRun(health.data?.pending_commands);
-  const keys = useRef(intentKeys()).current;
+  const keys = lastingKeys; // the same start keeps its key when the page was left before an answer came
 
   /** the run in progress holds something this page can't read (a failed read, or no close booked yet) */
   const unread = !!current && !held && !book.isPending;

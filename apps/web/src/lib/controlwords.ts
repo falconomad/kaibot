@@ -29,14 +29,15 @@ export function nextOpen(now: Date, beat?: Heartbeat | null): { iso: string | nu
 }
 const nyDay = (d: Date) => { const p = nyParts(d); return `${p.year}-${p.month}-${p.day}`; };
 
-export interface FlattenWords { title: string; what: string; when: string; ends: string; confirm: string }
+export interface FlattenWords { title: string; what: string; when: string; ends: string; confirm: string;
+  /** a new run waits for its start: what the sale then does */ behind: string | null }
 
 /** The confirmation's sentences. `stocks` and `value` from the book (null: not known, because it still
  *  loads or, with `unread`, because it can't be read: the engine sells from its own books, so the sale never waits for
  *  the page's list, #1971); `since`: stocks may have been bought
  *  after the close the count is from (lib/startover tradedSince), so no exact count is promised; `started` the run's first
  *  session; `zone` for tests. */
-export function flattenWords(o: { stocks: number | null; value: number | null; unread?: boolean; since?: boolean; started: string | null; now: Date; beat?: Heartbeat | null; zone?: string }): FlattenWords {
+export function flattenWords(o: { newRun?: boolean; stocks: number | null; value: number | null; unread?: boolean; since?: boolean; started: string | null; now: Date; beat?: Heartbeat | null; zone?: string }): FlattenWords {
   const { stocks, value } = o;
   const money = (v: number) => `$${Math.round(v).toLocaleString("en-US")}`;
   const what = stocks === null && o.unread ? `${NAME} can't read the holdings right now. It will still sell everything it holds.`
@@ -55,6 +56,7 @@ export function flattenWords(o: { stocks: number | null; value: number | null; u
   return {
     title: "Sell everything and end this run?",
     what, when,
+    behind: o.newRun ? `A new run is waiting to start: ${NAME} sells this run's stocks for it first. Sell everything waits behind it, so it then ends the new run too.` : null,
     ends: `This ends the run${o.started ? ` that started on ${dateWord(o.started)}` : ""}. It cannot be resumed.`,
     confirm: stocks && !o.since ? `Sell all ${stocks} and end the run` : stocks === null || o.since ? "Sell everything and end the run" : "End the run",
   };
