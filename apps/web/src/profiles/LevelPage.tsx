@@ -5,6 +5,7 @@
 // server's capability list says the engine reads the market filter per run (#1906); otherwise it is greyed and on.
 import { useEffect, useRef, useState } from "react";
 import type React from "react";
+import { SHIELDS } from "../lib/safetynets";
 import { NAME } from "../brand/brand";
 import type { Level } from "../lib/api";
 import { BOOK_LEVELS, LEVELS } from "../lib/model";
@@ -156,7 +157,7 @@ export function LevelPage({ kind, s, back }: { kind: "guided" | "flexible"; s: P
         )}
       </div>
       <details className="pf-else" ref={fold}>
-        <summary className="pf-g-nets"><NetChip on />Everything else is {NAME} default ({kind === "flexible" ? 11 : 12} safety nets locked on)</summary>
+        <summary className="pf-g-nets"><NetChip on />Everything else is {NAME} default ({SHIELDS.length - (kind === "flexible" ? 1 : 0)} safety nets locked on)</summary>
         <NetRows level={level} kind={kind} yours={kind === "flexible" ? ["market_filter"] : []} />
       </details>
       <div className="pf-level-foot"><StartFooter s={s} label={label} intent={{ kind, settings }} /></div>

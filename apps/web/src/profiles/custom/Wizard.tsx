@@ -1,7 +1,7 @@
 // The Custom wizard (#1913; INTERACTIONS.md "Custom wizard", prototype wiz.py, owner-approved 22 Dec 2026 with the two
 // corrections: the minimal page glow, and the rule cards in neutral with a border and a tick only). Six steps on one
 // state (useCustom): Stocks, The rule, When to sell, Limits, Safety nets, Review. Next is always allowed: every value
-// starts at kaibo default's. The twelve shields stay pinned on top. Each step's picture (Pictures.tsx, Bubbles.tsx) has a
+// starts at kaibo default's. The shields stay pinned on top. Each step's picture (Pictures.tsx, Bubbles.tsx) has a
 // sentence that says the same; the controls are the dashboard's rows (controls.tsx), greyed where the engine does not
 // read the setting yet. Step changes slide 28 px and fade (transform, opacity); reduced motion swaps them.
 import { useQueryClient } from "@tanstack/react-query";
@@ -20,7 +20,7 @@ import { StepPath } from "./StepPath";
 import { TypedConfirm } from "./TypedConfirm";
 import { Missing, SaveLine, TESTED, Universe, profileKey, universeLive, useCaps } from "./parts";
 import { useCustom } from "./useCustom";
-import { count, fromSettings, pickedSectors, tapSector, toSettings, universeSay } from "./universe";
+import { count, fromSettings, pickedSectors, tapSector, toSettings, universeSay, waysOpen } from "./universe";
 import type { UniTab } from "./UniversePicker";
 import { NAME } from "../../brand/brand";
 
@@ -54,7 +54,7 @@ function Wizard({ caps }: { caps: Capabilities }) {
   const end = STEPS.length - 1;
   const go = (n: number) => { const to = Math.max(0, Math.min(end, n)); setDir(to >= step ? "fwd" : "back"); setStep(to); };
   const busy = c.state.kind === "saving";
-  const live = universeLive(caps);
+  const live = universeLive(caps), ways = waysOpen(caps);
   const ctx: RowCtx = { caps, eff: c.eff, base: null, busy, errors: c.errors,
     set: (k, v) => { setLast(k); c.set(k, v); }, invalid: c.invalid, openUniverse: live ? () => setUni("S&P 500") : undefined };
   const map = fieldMap(caps);
@@ -73,13 +73,14 @@ function Wizard({ caps }: { caps: Capabilities }) {
         <p className="cp-sent-l"><b>{say.charAt(0).toUpperCase() + say.slice(1)}.</b>{" "}
           <span className="muted">{!live ? `Which stocks ${SOON}: the run trades the S&P 500.` : u.mode === "sp500" ? "Tap a sector to take it out." : "Tap a sector to add it or take it out."}</span></p>
         <div className={live ? undefined : "cp-soonbox"} inert={!live || undefined}>
-          <SectorBubbles picked={pickedSectors(u)} exclude={u.exclude} disabled={!live || busy}
+          <SectorBubbles picked={pickedSectors(u)} exclude={u.exclude} disabled={!live || !ways.sectors || busy}
             onTap={(code) => c.setMany(toSettings(tapSector(u, code)))} />
         </div>
         {n === 0 && <p className="cp-risk" role="status"><b>0 stocks:</b> pick at least one.</p>}
         <div className="cp-g2">
-          <button type="button" className="cp-lc t-violet" disabled={!live || busy} onClick={() => setUni("My lists")}><Icon d={ICON.list} size={22} /><b>Use a list, or pick one by one</b></button>
-          <button type="button" className="cp-lc t-orange" disabled={!live || busy} onClick={() => setUni("Exclude")}><Icon d={ICON.x} size={22} /><b>Leave stocks out</b>
+          <button type="button" className="cp-lc t-violet" disabled={!live || busy || !(ways.list || ways.picked)} onClick={() => setUni(ways.list ? "My lists" : "Pick stocks")}><Icon d={ICON.list} size={22} /><b>Use a list, or pick one by one</b>
+            {live && !(ways.list || ways.picked) && <span className="muted cp-sent">{SOON}</span>}</button>
+          <button type="button" className="cp-lc t-orange" disabled={!live || busy || !ways.exclude} onClick={() => setUni("Exclude")}><Icon d={ICON.x} size={22} /><b>Leave stocks out</b>
             <span className="muted cp-sent">{u.exclude.length ? `Leaves out ${u.exclude.join(", ")}` : "Nothing left out"}</span></button>
         </div>
         <p className="muted cp-sent">Safety filters stay on: tradable, enough volume, $5 or more, enough history. Sector counts are from 16 Dec 2026.</p>
@@ -171,7 +172,7 @@ function Wizard({ caps }: { caps: Capabilities }) {
           : <button type="button" className="primary" disabled={busy || c.blocked || !name.trim()} onClick={c.save}>{busy ? "Saving and testing…" : "Save and test"}</button>}
       </div>
       {c.blocked && step === end && <p className="cp-err" role="alert">Fix the values marked in red first: {Object.values(c.errors).join(" ")}</p>}
-      {uni && <Universe c={c} open tab={uni} onClose={() => setUni(null)} />}
+      {uni && <Universe c={c} caps={caps} open tab={uni} onClose={() => setUni(null)} />}
       <TypedConfirm open={c.state.kind === "confirm" || (busy && c.off.length > 0)} nets={c.offFields} busy={busy}
         onConfirm={c.confirm} onKeep={c.keepOn} onClose={c.cancel} />
     </div>

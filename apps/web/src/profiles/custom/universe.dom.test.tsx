@@ -143,6 +143,16 @@ describe("the universe picker", () => {
     expect(db.saves[0].p_settings).toEqual({ universe: "list", universe_list_id: 5 });
   });
 
+  it("offers only the ways the server offers: lists and picked stocks closed, sectors open (#1953)", async () => {
+    db.caps!.fields = db.caps!.fields.map((f) => (f.key === "universe" ? { ...f, options: ["sp500", "sectors"] }
+      : f.key === "universe_list_id" || f.key === "universe_symbols" ? { ...f, live: false } : f));
+    await openPicker();
+    expect((tab("My lists") as HTMLButtonElement).disabled).toBe(true);
+    expect((tab("Pick stocks") as HTMLButtonElement).disabled).toBe(true);
+    expect((tab("Sectors") as HTMLButtonElement).disabled).toBe(false);
+    expect(text()).toContain("My lists and Pick stocks: arrives with the next kaibo release.");
+  });
+
   it("is closed to the owner while the engine does not read the stocks setting", async () => {
     db.caps = capsWith(["level"]);
     db.profile = profileWith();

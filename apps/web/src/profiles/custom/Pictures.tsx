@@ -103,21 +103,23 @@ export function PotBar({ eff, last }: { eff: Settings; last: string | null }) {
 const NET_PIC: [key: string, icon: string][] = [["net_failsafe_stops", ICON.stopsq], ["net_watchdog", ICON.auto], ["net_deadman", ICON.db], ["net_auto_halts", ICON.pause]];
 const SAMPLE_STOCKS = ["NVDA", "COST", "LLY", "JPM"];
 
-/** Step 5: four nets under four stocks; an off one falls away. */
+/** Step 5: the nets under four stocks; an off one falls away. Emergency stops are drawn as an outline: neither Custom
+ *  rule was tested with stop orders, so nothing is placed for them (engine/failsafe.wants_stop). */
 export function NetsPic({ eff }: { eff: Settings }) {
-  const gap = NET_PIC.some(([k]) => eff[k] === false);
+  const idle = "net_failsafe_stops";
+  const gap = NET_PIC.some(([k]) => k !== idle && eff[k] === false);
   return (
     <div className="cp-netspic">
       <div className="cp-netspic-box" aria-hidden="true">
         <span className="cp-netspic-st">{SAMPLE_STOCKS.map((s) => <StockBadge key={s} symbol={s} size={44} />)}</span>
         {NET_PIC.map(([k, ic]) => (
-          <span key={k} className={`cp-bignet${eff[k] === false ? " off" : ""}`}>
+          <span key={k} className={`cp-bignet${eff[k] === false || k === idle ? " off" : ""}`}>
             <svg className="ghost" viewBox="0 0 24 24"><path d={ICON.safety} /></svg>
             <span className="sh"><svg viewBox="0 0 24 24"><path d={ICON.safety} /></svg><Icon d={ic} size={22} /></span>
           </span>
         ))}
       </div>
-      <p className={`cp-say${gap ? " warn" : ""}`} role="status"><b>{gap ? "A gap is open under your stocks." : "Four nets under your stocks. All on."}</b></p>
+      <p className={`cp-say${gap ? " warn" : ""}`} role="status"><b>{gap ? "A gap is open under your stocks." : "Three nets are at work under your stocks."}</b> Emergency stops wait for a rule with stop orders.</p>
     </div>
   );
 }

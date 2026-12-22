@@ -4,21 +4,21 @@ import { useQuery } from "@tanstack/react-query";
 import { Suspense, lazy } from "react";
 import { NAME } from "../../brand/brand";
 import type { Capabilities } from "./contract";
-import { label } from "./model";
+import { label, withDailyStop } from "./model";
 import { profilesRpc } from "./profilesRpc";
 import type { useCustom, SaveState } from "./useCustom";
-import { fromSettings, toSettings } from "./universe";
+import { fromSettings, toSettings, waysOpen } from "./universe";
 import type { UniTab } from "./UniversePicker";
 
 // #1914: the universe picker is its own chunk, fetched when it is first opened (profiles_v1.md section 7)
 const UniversePicker = lazy(() => import("./UniversePicker").then((m) => ({ default: m.UniversePicker })));
 
 /** The Which stocks sheet over the wizard or the dashboard; Done writes the five universe settings into the draft. */
-export function Universe({ c, open, tab, onClose }: { c: ReturnType<typeof useCustom>; open: boolean; tab?: UniTab; onClose: () => void }) {
+export function Universe({ c, caps, open, tab, onClose }: { c: ReturnType<typeof useCustom>; caps: Capabilities; open: boolean; tab?: UniTab; onClose: () => void }) {
   if (!open) return null;
   return (
     <Suspense fallback={null}>
-      <UniversePicker open={open} tab={tab} value={fromSettings(c.eff)} onClose={onClose} onDone={(u) => { c.setMany(toSettings(u)); onClose(); }} />
+      <UniversePicker open={open} tab={tab} ways={waysOpen(caps)} value={fromSettings(c.eff)} onClose={onClose} onDone={(u) => { c.setMany(toSettings(u)); onClose(); }} />
     </Suspense>
   );
 }
@@ -30,7 +30,7 @@ export const MISSING = `Custom arrives with the next ${NAME} release: the server
 export const TESTED = "Saving runs a test replay that counts as an idea tested in Custom's own family. Results of this run are labelled Custom paper run: not tested.";
 
 export function useCaps() {
-  return useQuery({ queryKey: CAPS_KEY, queryFn: () => profilesRpc.capabilities(), staleTime: 5 * 60_000 });
+  return useQuery({ queryKey: CAPS_KEY, queryFn: async () => { const c = await profilesRpc.capabilities(); return c && withDailyStop(c); }, staleTime: 5 * 60_000 });
 }
 
 export function Missing() {
