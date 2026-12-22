@@ -9,6 +9,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { KeptPages } from "./components/KeptPages";
 import { TabBar, useRunCtx } from "./components/Shell";
+import css from "./app.css?raw";
 import mainSrc from "./main.tsx?raw";
 import shellSrc from "./components/Shell.tsx?raw";
 import warmSrc from "./lib/warm.ts?raw";
@@ -107,6 +108,10 @@ describe("a change of tab", () => {
     expect(document.getElementById("positions")).toBe(node);
     expect(text("positions")).toBe("positions 5");
     expect(started).toEqual(["home", "positions"]);
+  });
+
+  it("leaves a long list's rows below the first screen to the browser until they are near", () => {
+    expect(css).toContain(":is(.rows, .lc) > :nth-child(n+6) { content-visibility: auto; contain-intrinsic-block-size: auto 88px; }");
   });
 
   it("only a push or a Back uses the browser's page transition", () => {
