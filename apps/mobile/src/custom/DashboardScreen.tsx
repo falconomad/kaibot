@@ -1,10 +1,9 @@
 // A saved Custom profile (the web's profiles/custom/CustomPage.tsx on a phone): its groups in cards that open in place,
 // the count of what changed with "Review and save", the optional test on past prices, and the start.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams } from "expo-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { type HostInstance, type ScrollViewInstance, StyleSheet, View } from "react-native";
+import { type HostInstance, type ScrollViewInstance, View } from "react-native";
 import type { Capabilities, ProfileDetail, SaveResult, Settings } from "@kaibot/shared/profiles/custom/contract";
 import { ICON } from "@kaibot/shared/profiles/custom/iconpaths";
 import { GROUPS, type GroupId, changed, effective, groupCount, summary } from "@kaibot/shared/profiles/custom/model";
@@ -73,8 +72,7 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
   const group = (id: GroupId | "always", title: string, hint: { text: string; warn?: boolean }, body: ReactNode) => {
     const warn = id === "nets" && nOff > 0, on = !!open[id], g = groupColours(t, id === "always" ? "nets" : warn ? "off" : id);
     return (
-      <View key={id} style={{ borderWidth: 1, borderColor: warn ? g.line : t.c.line, borderRadius: t.radius.row, backgroundColor: t.c.surface, paddingHorizontal: t.space[4], overflow: "hidden" }}>
-        {warn && <LinearGradient colors={[g.fill, g.tint]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />}
+      <View key={id} testID={`group-${id}`} style={{ borderWidth: 1, borderColor: t.c.line, borderRadius: t.radius.row, backgroundColor: t.c.surface, paddingHorizontal: t.space[4], overflow: "hidden" }}>
         <Press scale={0.99} onPress={() => setOpen((o) => ({ ...o, [id]: !on }))} accessibilityState={{ expanded: on }} accessibilityLabel={`${title}, ${hint.text}${hint.warn ? " (a safety net is off)" : ""}`} style={{ flexDirection: "row", alignItems: "center", gap: t.space[2], minHeight: 52, paddingVertical: t.space[2] }}>
           {id === "nets" ? <NetChip on={!nOff} /> : <IconChip icon={id === "always" ? LOCK : GROUP_ICON[id]} colors={{ c: g.hue, l: g.line, t: g.tint }} tinted />}
           <T weight="600" style={{ flex: 1 }}>{title}</T><T size="cap" weight="600" style={{ color: hint.warn ? t.c.warnText : id === "nets" ? t.c.gain : t.c.text2 }}>{`${hint.warn ? "! " : ""}${hint.text}`}</T>

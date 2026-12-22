@@ -1,5 +1,5 @@
 // Every setting and safety net in words (the web's profiles/NetRows.tsx): the kaibo default sheet and "everything else"
-// of Guided and Flexible. One filled card per group; a net says "On · locked", the owner's own setting "yours to set".
+// of Guided and Flexible. One plain card per group, its hue on the chip and the title; a net says "On · locked", the owner's own setting "yours to set".
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { NAME } from "@kaibot/shared/brand";
@@ -7,7 +7,7 @@ import { GROUP_ICON } from "@kaibot/shared/profiles/groupicons";
 import { ALWAYS_ON, GROUPS, type GroupId } from "@kaibot/shared/safetynets";
 import type { Level } from "@kaibot/shared/types";
 import { useTheme } from "../theme";
-import { FillCard } from "../ui/Card";
+import { Card } from "../ui/Card";
 import { Icon } from "../ui/Icon";
 import { T } from "../ui/Text";
 import { IconChip } from "../ui/Tile";
@@ -17,10 +17,10 @@ export const LOCK = "M6 11 H18 V20 H6 Z M8.5 11 V8 A3.5 3.5 0 0 1 15.5 8 V11";
 export function GroupCard({ g, icon, title, children }: { g: GroupId | "off"; icon: string; title: string; children: ReactNode }) {
   const t = useTheme(), k = groupColours(t, g);
   return (
-    <FillCard colors={[k.fill, k.tint]} line={k.line} style={{ borderRadius: t.radius.row, paddingVertical: t.space[3] }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[3] }}><IconChip icon={icon} size="s" colors={{ c: k.hue, l: k.line }} /><T size="cap" weight="600" caps accessibilityRole="header" style={{ color: k.hue, flex: 1 }}>{title}</T></View>
+    <Card style={{ borderRadius: t.radius.row, paddingVertical: t.space[3] }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[3] }}><IconChip icon={icon} size="s" colors={{ c: k.hue, l: k.line, t: k.tint }} tinted /><T size="cap" weight="600" caps accessibilityRole="header" style={{ color: k.hue, flex: 1 }}>{title}</T></View>
       {children}
-    </FillCard>
+    </Card>
   );
 }
 export function NetTag({ g, lock = false, grey = false, children }: { g: GroupId; lock?: boolean; grey?: boolean; children: string }) {
@@ -38,7 +38,7 @@ export function NetRows({ level, yours = [] }: { level: Level; yours?: string[] 
       {GROUPS.map((g) => (
         <GroupCard key={g.id} g={g.id} icon={GROUP_ICON[g.id]} title={g.title}>
           <View>{g.rows.map((r) => (
-            <View key={r.key} accessible style={{ borderTopWidth: 1, borderTopColor: groupColours(t, g.id).line, paddingVertical: t.space[3], gap: 2 }}>
+            <View key={r.key} accessible style={{ borderTopWidth: 1, borderTopColor: t.c.line, paddingVertical: t.space[3], gap: 2 }}>
               <View style={{ flexDirection: "row", justifyContent: "space-between", gap: t.space[3] }}><T size="sm" weight="600" style={{ flex: 1 }}>{r.name}</T><T size="sm" weight="600" style={{ textAlign: "right", flexShrink: 1, maxWidth: "55%" }}>{yours.includes(r.key) ? "yours" : r.value(level)}</T></View>
               <T size="cap" tone="text2">{r.sentence}</T>
               {yours.includes(r.key) ? <NetTag g={g.id}>yours to set</NetTag> : r.unused ? <NetTag g={g.id} grey>{r.unused}</NetTag> : g.id === "nets" ? <NetTag g="nets" lock>On · locked</NetTag> : null}

@@ -77,7 +77,7 @@ function LevelScreen({ kind, s, back }: { kind: "guided" | "flexible"; s: Profil
       <Back label="Profiles" onPress={back} />
       <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[3] }}><T size="xl" weight="600" accessibilityRole="header" style={{ flex: 1 }}>How bold?</T>
         <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[2], paddingHorizontal: t.space[2], paddingVertical: 2, borderRadius: t.radius.tag, borderWidth: 1, borderColor: k.line, backgroundColor: `${t.c.paper}80` }}><IconChip icon={KIND_ICON[kind]} size="s" colors={{ c: k.hue, l: k.line }} /><T size="cap" weight="600" style={{ color: k.hue }}>{levelTitle(kind)}</T></View></View>
-      <View style={{ gap: t.space[3], padding: t.space[5], borderWidth: 1, borderColor: k.line, borderRadius: t.radius.card, backgroundColor: k.tint }}>
+      <View style={{ gap: t.space[3], padding: t.space[5], borderWidth: 1, borderColor: t.c.line, borderRadius: t.radius.card, backgroundColor: t.c.surface }}>
         <LevelGauge level={level} onChange={setLevel} />
         <LevelDial level={level} onChange={setLevel} />
         <Consequences level={level} pot={s.amount} />
