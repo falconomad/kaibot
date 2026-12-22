@@ -13,7 +13,17 @@
     },
     "android": {
       "package": "dev.kaibo.personal",
-      "softwareKeyboardLayoutMode": "resize"
+      "softwareKeyboardLayoutMode": "resize",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon-android.png",
+        "backgroundColor": "#14171C"
+      },
+      "allowBackup": false,
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
     },
     "plugins": [
       "expo-router",
@@ -23,6 +33,18 @@
       [
         "expo-navigation-bar",
         {}
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/start-light.png",
+          "imageWidth": 96,
+          "backgroundColor": "#F4F5F7",
+          "dark": {
+            "image": "./assets/start-dark.png",
+            "backgroundColor": "#0A0B0D"
+          }
+        }
       ]
     ],
     "experiments": {
@@ -32,6 +54,10 @@
     "web": {
       "output": "single",
       "bundler": "metro"
-    }
+    },
+    "runtimeVersion": {
+      "policy": "sdkVersion"
+    },
+    "icon": "./assets/icon.png"
   }
 }
