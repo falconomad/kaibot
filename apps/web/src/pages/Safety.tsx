@@ -31,7 +31,7 @@ import { HaltChip } from "../components/HaltChip";
 import { lagFreshness } from "../lib/ownernotes";
 import { reconLine, reconcileFrom } from "../lib/reconcile";
 import { ReconcileAccept } from "../components/ReconcileAccept";
-import { deadmanCheck } from "../lib/deadman";
+import { deadmanCheck, readDeadmanState } from "../lib/deadman";
 import { EVENT_LABELS } from "../lib/eventNames";
 import { UNKNOWN_STOPS, holdingsLine } from "../lib/stopfacts";
 import { safetyLine } from "../lib/safetyline";
@@ -191,7 +191,7 @@ export const shortHost = (h: unknown) => { const s = String(h ?? ""); return s.l
 export function Health() {
   const q = useQuery({ queryKey: ["health"], queryFn: api.health, ...poll(15_000) });
   // W6-3 / B6-1 (#1577, #1517): the last-resort stop's readiness from migration 0093 (null until it is applied)
-  const dm = useQuery({ queryKey: ["deadman_state"], queryFn: api.deadmanState, retry: false, ...poll(60_000) });
+  const dm = useQuery({ queryKey: ["deadman_state"], queryFn: () => api.deadmanState().then(readDeadmanState), retry: false, ...poll(60_000) });
   const { run, overview, risk, red, stops = UNKNOWN_STOPS, overviewError, retryOverview } = useRunCtx();
   // N3: a refused broker answer links to the books sheet (the "Books and broker" check)
   const [books, setBooks] = useState(false);

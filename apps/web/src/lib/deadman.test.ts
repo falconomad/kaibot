@@ -1,6 +1,6 @@
 // W6-3 (#1577) / B6-1 (#1517): "Last-resort stop: Ready" only when the dead-man can really act.
 import { describe, expect, it } from "vitest";
-import { deadmanCheck, type DeadmanState } from "./deadman";
+import { readDeadmanState, deadmanCheck, type DeadmanState } from "./deadman";
 import type { Health } from "./api";
 
 const NOW = Date.parse("2026-12-17T15:00:00Z");
@@ -47,5 +47,11 @@ describe("W6-3: the last-resort stop's dot", () => {
   it("while kb_deadman_state loads: not green, said as being checked", () => {
     expect(deadmanCheck(health(), undefined, undefined, NOW))
       .toMatchObject({ ok: false, line: "Not ready · its paper keys are being checked with the broker" });
+  });
+
+  it("#1933: an answer of another shape is refused, a real one and null pass", () => {
+    for (const odd of [{ ok: true, queued: true }, { ready: true, problems: [] }, []]) expect(() => readDeadmanState(odd as never)).toThrow();
+    expect(readDeadmanState(null)).toBeNull();
+    expect(readDeadmanState(state())).toEqual(state());
   });
 });

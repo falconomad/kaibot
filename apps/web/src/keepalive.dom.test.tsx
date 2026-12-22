@@ -3,11 +3,12 @@
 // loading leaves the current page on screen; tab pages stay mounted, stop their effects while hidden, keep their own
 // address and scroll place, and replay no entrance when shown again; detail pages open fresh.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, Suspense, useEffect, useState } from "react";
+import { act, startTransition, Suspense, useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { KeptPages, KEPT, slotOf } from "./components/KeptPages";
 import { lazyPage } from "./components/lazyPage";
+import { PageBoundary } from "./components/ErrorBoundary";
 import css from "./app.css?raw";
 import shellSrc from "./components/Shell.tsx?raw";
 import mainSrc from "./main.tsx?raw";
@@ -140,7 +141,7 @@ describe("no skeleton on the way to a page (P7-3)", () => {
     expect(document.getElementById("ready")).not.toBeNull();
     expect(document.getElementById("skeleton")).toBeNull();
     // navigations are transitions (as BrowserRouter makes them): the page on screen stays while the chunk loads
-    await act(async () => { const { startTransition } = await import("react"); startTransition(() => go("/results")); });
+    await act(async () => { startTransition(() => go("/results")); });
     expect(document.getElementById("skeleton")).toBeNull();
     expect(shown("ready") || document.getElementById("ready") !== null).toBe(true);
     await act(async () => { release(); await gate; });
@@ -163,5 +164,25 @@ describe("no skeleton on the way to a page (P7-3)", () => {
     await P.preload();
     expect(P.ready()).toBe(true);
     expect(n).toBe(2);
+  });
+
+  it("#1933: a chunk that cannot load shows the boundary's fallback after one import, not an endless wait; Retry imports again", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    let n = 0, online = false;
+    const P = lazyPage(async () => { n++; if (!online) throw new Error("offline"); return { P: () => <p id="safe">safety</p> }; }, (m) => m.P);
+    await P.preload(); // the warm-up failed too: not shown to anyone, so the page itself still tries
+    await app(<Route path="safety" element={<PageBoundary name="Safety" fallback={(retry) => <button type="button" id="retry" onClick={retry}>Pause buying</button>}><P /></PageBoundary>} />);
+    await act(async () => { startTransition(() => go("/safety")); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    expect(document.getElementById("retry")).not.toBeNull();
+    expect(n).toBe(2);
+    await click("#retry"); // still offline: the fallback again
+    expect(document.getElementById("retry")).not.toBeNull();
+    expect(n).toBe(3);
+    online = true;
+    await click("#retry");
+    expect(document.getElementById("safe")).not.toBeNull();
+    expect(n).toBe(4);
+    quiet.mockRestore();
   });
 });
