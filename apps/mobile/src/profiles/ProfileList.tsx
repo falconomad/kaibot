@@ -6,10 +6,11 @@ import { ILL } from "@kaibot/shared/profiles/ill";
 import { DELETE_WORDS, profileFacts, profileSub, useProfileList } from "@kaibot/shared/profiles/useProfileList";
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
+import { ListCard, ListRow, SectionHead } from "../ui/Cards";
 import { Press } from "../ui/Press";
 import { Sheet } from "../ui/Sheet";
 import { T } from "../ui/Text";
-import { Picture, TileCard } from "../ui/Tile";
+import { Picture } from "../ui/Tile";
 
 export function ProfileList() {
   const t = useTheme(), router = useRouter(), l = useProfileList(), { p, why, asking } = l;
@@ -17,10 +18,9 @@ export function ProfileList() {
   if (!l.list.length && !l.done) return null;
   return (
     <View style={{ gap: t.space[3] }}>
-      <T weight="600" accessibilityRole="header">{`Your profiles (${l.list.length})`}</T>
+      <SectionHead count={String(l.list.length)}>Your profiles</SectionHead>
       {l.done ? <T size="sm" tone="text2" accessibilityLiveRegion="polite">{l.done}</T> : null}
-      {l.list.map((x) => { const k = t.profile(x.kind); return (
-        <TileCard key={x.id} title={x.name} sub={profileSub(x, l.sides)} colors={[k.fill, k.tint]} line={k.line} ink={k.hue} lead={<Picture shapes={ILL[x.kind]} hue={k.hue} />} onPress={() => l.open(x)} />); })}
+      {l.list.length > 0 && <ListCard label="Your profiles">{l.list.map((x) => <ListRow key={x.id} title={x.name} sub={profileSub(x, l.sides)} lead={<Picture size={40} shapes={ILL[x.kind]} hue={t.profile(x.kind).hue} />} onPress={() => l.open(x)} />)}</ListCard>}
       <Sheet open={!!p} onClose={l.close} busy={l.busy} title={!p ? "" : asking ? DELETE_WORDS.title(p.name) : p.name}
         footer={p && asking ? <>
           <Button full primary label={DELETE_WORDS.keep} disabled={l.busy} onPress={l.keep} />

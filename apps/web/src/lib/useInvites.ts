@@ -23,7 +23,7 @@ export function mailto(made: InviteMade, link: string): string {
   return `mailto:${encodeURIComponent(made.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
-export const INVITE_STATUS = { open: "open", used: "registered", expired: "expired", revoked: "revoked" } as const;
+export const INVITE_STATUS = { open: "Open", used: "Registered", expired: "Expired", revoked: "Revoked" } as const;
 export const INVITE_WORDS = {
   lead: `They get a link and a code from you, and their sign-in email from ${NAME} when they register. Invites work once and expire in 7 days.`,
   ready: (reused: boolean) => (reused ? "There's already an open invite for " : "Invite ready for "), send: ". Send them the link or the code; they get their sign-in email when they register.",

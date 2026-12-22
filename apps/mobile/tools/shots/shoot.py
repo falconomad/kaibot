@@ -164,6 +164,7 @@ def main() -> int:
     ap.add_argument("--sheet", help="where the sheet goes (default: <out>/sheet.png)")
     ap.add_argument("--native-dist", default="/tmp/kb-shots-app")
     ap.add_argument("--web-dist", default="/tmp/kb-shots-web")
+    ap.add_argument("--only", choices=("web", "app"), help="one side alone, quicker; --a11y and --text then look at that side")
     ap.add_argument("--no-build", action="store_true", help="use the app's last export")
     ap.add_argument("--no-web-build", action="store_true", help="use the web app's last build")
     a = ap.parse_args()
@@ -176,7 +177,7 @@ def main() -> int:
 
     native, web, out = pathlib.Path(a.native_dist), pathlib.Path(a.web_dist), pathlib.Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    build(native, web, not (a.no_build and (native / "index.html").exists()), not (a.no_web_build and (web / "index.html").exists()))
+    build(native, web, a.only != "web" and not (a.no_build and (native / "index.html").exists()), a.only != "app" and not (a.no_web_build and (web / "index.html").exists()))
     routes = [r for r in json.loads(pathlib.Path(a.routes).read_text()) if not a.names or r["name"] in a.names]
     unknown = set(a.names) - {r["name"] for r in routes}
     if unknown:
@@ -193,7 +194,7 @@ def main() -> int:
             for w in map(int, a.widths.split(",")):
                 for theme in a.themes.split(","):
                     shots = {}
-                    for side in ("web", "app"):
+                    for side in ((a.only,) if a.only else ("web", "app")):
                         errors: list[str] = []
                         ctx = mc.context(browser, now, viewport={"width": w, "height": h}, is_mobile=True, has_touch=True, device_scale_factor=2, color_scheme=theme)
                         cut = [False]
@@ -223,11 +224,11 @@ def main() -> int:
                         except Exception as e:
                             errors.append(f"step failed: {str(e).splitlines()[0][:160]}")
                         wide = pg.evaluate("Math.max(document.documentElement.scrollWidth, ...[...document.querySelectorAll('body *')].slice(0, 4000).filter((e) => getComputedStyle(e).position !== 'fixed' && e.children.length === 0 && e.textContent.trim()).map((e) => { const b = e.getBoundingClientRect(); let p = e.parentElement; while (p) { if (['auto', 'scroll', 'hidden', 'clip'].includes(getComputedStyle(p).overflowX)) return 0; p = p.parentElement; } return b.width > 1 ? b.right : 0; }))")
-                        if a.text != 1 and side == "app":
+                        if a.text != 1 and side == (a.only or "app"):
                             pg.evaluate(BIGGER, a.text)
                             pg.wait_for_timeout(400)
                             errors += pg.evaluate(CUT)
-                        if a.a11y and side == "app":
+                        if a.a11y and side == (a.only or "app"):
                             pg.add_script_tag(path=str(WEB / "node_modules" / "axe-core" / "axe.min.js"))
                             errors += pg.evaluate(AXE) + pg.evaluate(SMALL)
                         f = out / f"{r['name']}_{w}_{theme}_{side}.png"
@@ -235,6 +236,11 @@ def main() -> int:
                         shots[side] = f
                         results.append({"route": r["name"], "width": w, "theme": theme, "side": side, "errors": errors, "wide": round(wide) if wide > w + 1 else None})
                         ctx.close()
+                    if a.only:
+                        x = results[-1]
+                        print(f"{r['name']:18} {w} {theme:5} {''.join(chr(10) + '      ' + y for y in x['errors'])}{f' wider than the screen ({x['wide']} px)' if x['wide'] else ''}", flush=True)
+                        pairs.append(Image.open(shots[a.only]).convert("RGB"))
+                        continue
                     left, right = (Image.open(shots[s]).convert("RGB") for s in ("web", "app"))
                     diff = ImageChops.difference(left, right).convert("L").point(lambda p: 255 if p > 24 else 0)
                     share = round(100 * sum(diff.histogram()[255:]) / (diff.width * diff.height), 1)
@@ -248,7 +254,7 @@ def main() -> int:
                     bad = [f"{x['side']}: {''.join(chr(10) + '      ' + y for y in x['errors'])}{f' wider than the screen ({x['wide']} px)' if x['wide'] else ''}" for x in results[-2:] if x["errors"] or x["wide"]]
                     print(f"{r['name']:18} {w} {theme:5} differs {share:5}%  {' | '.join(bad)}", flush=True)
         browser.close()
-    per = min(4, len(pairs))
+    per = min(8 if a.only else 4, len(pairs))
     if pairs:
         small = [p.resize((p.width // 2, p.height // 2)) for p in pairs]
         rows = [small[i:i + per] for i in range(0, len(small), per)]

@@ -5,9 +5,9 @@
 import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { Sheet } from "../components/Sheet";
-import { TileButton } from "../components/Tiles";
+import { ListCard, ListRow, SectionHead } from "../components/Cards";
 import { Ill } from "./Picker";
-import { DELETE_WORDS, PROFILE_HUE, profileFacts, profileSub, useProfileList } from "./useProfileList";
+import { DELETE_WORDS, profileFacts, profileSub, useProfileList } from "./useProfileList";
 
 export function ProfileList() {
   const l = useProfileList();
@@ -17,13 +17,11 @@ export function ProfileList() {
   if (q.isError) return <p className="muted" role="status">{DELETE_WORDS.failed} <button type="button" className="linkish" onClick={() => void q.refetch()}>Try again</button></p>;
   if (!list.length && !done) return null;
   return (
-    <section className="set-runs" aria-labelledby="profiles-h">
-      <h3 id="profiles-h">Your profiles ({list.length})</h3>
-      <p role="status" className={done ? "pf-cap" : "sr-only"}>{done}</p>
-      <ul className="ti-tiles" aria-label="Your profiles">{list.map((x) => (
-        <li key={x.id}><TileButton tone={PROFILE_HUE[x.kind]} className={`pf-k-${x.kind}`} title={x.name} lead={<Ill kind={x.kind} />} onClick={() => l.open(x)}
-          sub={profileSub(x, sides)} /></li>
-      ))}</ul>
+    <section className="set-group" aria-labelledby="profiles-h">
+      <SectionHead id="profiles-h" count={list.length}>Your profiles</SectionHead>
+      <p role="status" className={done ? "lc-note" : "sr-only"}>{done}</p>
+      <ListCard label="Your profiles">{list.map((x) => (
+        <ListRow key={x.id} title={x.name} lead={<span className={`pf-k-${x.kind}`}><Ill kind={x.kind} /></span>} onPress={() => l.open(x)} sub={profileSub(x, sides)} />))}</ListCard>
       <Sheet open={!!p} onClose={l.close} title={!p ? "" : asking ? DELETE_WORDS.title(p.name) : p.name}>
         {p && (asking ? (
           <>

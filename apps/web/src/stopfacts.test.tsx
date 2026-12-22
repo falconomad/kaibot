@@ -25,7 +25,8 @@ import { nextAction } from "./lib/nextaction";
 import { FAILSAFE_TEXT, FAILSAFE_NONE, UNKNOWN_STOPS, allByDesign, anyStop, endLine, holdingsLine, keepsStops, salesLine,
   stopFacts, stopSection } from "./lib/stopfacts";
 import { Health, SAFETY_NET_TEXT, WATCHDOG_TEXT } from "./pages/Safety";
-import { HowItDecides, steps } from "./pages/HowItDecides";
+import { HowItDecides } from "./pages/HowItDecides";
+import { steps } from "./lib/helpwords";
 import { Live } from "./pages/Home";
 import { Positions } from "./pages/Positions";
 import { ctxFor, emptyOverview, paperRun, render, text, type Seed } from "./pages/testkit";
@@ -252,7 +253,8 @@ describe("every page, with every position `none_by_design`: no page claims a sto
 describe("each text the audit named, with the book as it is", () => {
   it("How kaibo decides: step 6 says there is no stop order, and why; steps 1 and 7 claim none", async () => {
     await mount(<HowItDecides />, { path: "/how", route: "/how", ctx: ctxFor(run, { overview: overviewOf(beat()), stops: STOPS }) });
-    const t = text(document.body.innerHTML);
+    let t = text(document.body.innerHTML);
+    for (const b of document.querySelectorAll<HTMLButtonElement>(".how-path button")) { await activate(b); t += ` ${text(q('[role="dialog"]')!.innerHTML)}`; } // the full text of each step
     expect(t).toContain("6. This rule keeps no stop order at the broker");
     expect(t).toContain("kaibo keeps no stop order at the broker for the 6 stocks it holds now. That is how the rule is written: it sells a stock by its list, at its weekly decision, and not at a price.");
     expect(t).toContain("The book as a whole has an end rule instead: if it falls 27% from its peak, kaibo sells all of it and retires the rule.");
@@ -365,7 +367,7 @@ describe("no screen writes a stop order as a fixed fact", () => {
 
   it("reads the app's own files", () => {
     expect(Object.keys(files).length).toBeGreaterThan(100);
-    for (const f of ["./pages/HowItDecides.tsx", "./components/StatusRows.tsx", "./components/Shell.tsx", "./pages/Safety.tsx", "./lib/stopfacts.ts"]) expect(files[f], f).toBeTypeOf("string");
+    for (const f of ["./pages/HowItDecides.tsx", "./lib/helpwords.ts", "./components/StatusRows.tsx", "./components/Shell.tsx", "./pages/Safety.tsx", "./lib/stopfacts.ts"]) expect(files[f], f).toBeTypeOf("string");
   });
   it("only lib/stopfacts.ts (and the listed, true exceptions) holds a sentence about a holding's stop order", () => {
     const found: string[] = [];

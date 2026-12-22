@@ -7,10 +7,8 @@ import { profileErrorWords } from "./errors";
 import { PK, profilesRpc } from "./rpc";
 import { kindChip } from "./runs";
 import { useSideRuns } from "./side";
-import type { Profile, ProfileKind, SideRun } from "./types";
+import type { Profile, SideRun } from "./types";
 import { said } from "../lib/writes";
-
-export const PROFILE_HUE: Record<ProfileKind, "blue" | "cyan" | "violet" | "mauve"> = { default: "blue", guided: "cyan", flexible: "violet", custom: "mauve" };
 
 /** Why the profile cannot be deleted now, or null. */
 export function inUse(p: Profile, sides: SideRun[]): string | null {

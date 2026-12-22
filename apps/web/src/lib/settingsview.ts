@@ -44,13 +44,13 @@ export const SECTIONS = [
 ] as const;
 export type SectionId = (typeof SECTIONS)[number]["id"];
 
-/** A run's tile: "running · shown now", "ended · read-only", then its dates and its pot. */
-export const runTile = (r: Run, on: boolean) => { const live = LIVE.includes(r.status); return {
-  live, name: r.label ?? `Run ${r.id}`, state: `${r.kind === "paper" ? "" : "replay · "}${STATUS[r.status] ?? r.status}${live ? "" : " · read-only"}${on ? " · shown now" : ""}`,
+/** A run's row: "running", "ended · read-only", then its dates and its pot. */
+export const runTile = (r: Run) => { const live = LIVE.includes(r.status); return {
+  live, name: r.label ?? `Run ${r.id}`, state: `${r.kind === "paper" ? "" : "replay · "}${STATUS[r.status] ?? r.status}${live ? "" : " · read-only"}`,
   dates: `${r.started_on ? day(r.started_on) : "not started"}${r.ended_on ? ` to ${day(r.ended_on)}` : ""} · ${money(r.amount_usd)}` }; };
 export const RUNS_WORDS = {
   change: "A level change never applies mid-session: it applies from the next open, and the results since your last change are shown on their own. Pause buying or sell everything on",
-  old: (n: number) => `Every old run stays read-only, so its record can't change.${n > 1 ? " Pick one under \"Run shown\" above to look at it." : ""}`,
+  old: (n: number) => `${n > 1 ? "Tap a run to look at it. " : ""}Every old run stays read-only, so its record can't change.`,
   start: "Start a new paper run",
   startSub: (inProgress: boolean) => (inProgress ? "Pick a profile. As your main run it sells every stock of the run in progress and ends it" : `Pick a profile: ${NAME} default, Guided, Flexible or Custom`),
 } as const;
@@ -72,6 +72,7 @@ export function levelsView(run: Run, overview: Overview | undefined, current: Le
     foot: `${NAME} enforces these itself; the dashboard only shows them. The rule holds stocks overnight and for weeks. No level sells short or borrows: at most the whole pot is invested, and at least ${BOOK_LEVELS.aggressive.cashPct}% stays in cash. At its end line, that far below the pot's peak, ${NAME} sells everything and the run buys nothing more.`,
   };
 }
-export const THEME_WORDS = { title: "Light or dark", text: "System follows your device's light or dark setting. Kept on this device.", label: { system: "System", dark: "Dark", light: "Light" } } as const;
-export const MOTION_WORDS = { title: "Reduce motion", text: "Stops the logo's repeating motion on this device. It also stays still when your system asks for reduced motion." } as const;
-export const ACCOUNT_LINE = "Signed in as the owner · paper money only, never real money";
+export const THEME_WORDS = { title: "Theme", text: "System follows your device. Kept on this device.", label: { system: "System", dark: "Dark", light: "Light" } } as const;
+export const MOTION_WORDS = { title: "Reduce motion", text: "Stops the logo's repeating motion. Also follows your system's setting." } as const;
+export const ACCOUNT_LINE = "Signed in as the owner · paper money only, never real money. Also turns off notifications on this device.";
+export const DEVICE_ICON = "M5 5 H19 V15 H5 Z M2.5 19 H21.5";

@@ -33,17 +33,22 @@ export function ListCard({ children, label, testID }: { children: ReactNode; lab
 
 export interface RowState { tone: StateTone; word: string; /** when it was so */ time?: string | null; /** another mark than the tone's own */ mark?: StateTone }
 export interface ListRowProps { icon?: IconD; tone?: Tone; /** in place of the icon: a company's tile, a picture */ lead?: ReactNode; title: ReactNode; sub?: ReactNode;
-  state?: RowState; end?: ReactNode; /** a page */ to?: string; /** a sheet */ onPress?: () => void; /** false: a row that opens its sheet without one */ chevron?: boolean; /** opens in place, under the card */ expanded?: boolean; danger?: boolean; selected?: boolean; label?: string; hint?: string; testID?: string }
+  state?: RowState; end?: ReactNode; /** a page */ to?: string; /** a sheet */ onPress?: () => void; /** a command at once, no page or sheet: no chevron */ onAct?: () => void; /** false: a row that opens its sheet without one */ chevron?: boolean; /** opens in place, under the card */ expanded?: boolean; danger?: boolean; selected?: boolean; label?: string; hint?: string; testID?: string }
 
 export function CardChip({ icon, tone = "grey", big = false }: { icon: IconD; tone?: Tone; big?: boolean }) {
   const t = useTheme(), k = t.tone(tone), box = big ? 56 : 36;
   return <View {...hidden} style={{ width: box, height: box, borderRadius: big ? t.radius.row : t.radius.input, borderWidth: 1, borderColor: k.l, backgroundColor: k.t, alignItems: "center", justifyContent: "center" }}><Icon d={path(icon)} size={big ? 28 : 20} color={k.c} /></View>;
 }
 
+/** A row of 92 with a picture (More). */
+export const Big = ({ children }: { children: ReactNode }) => <View style={{ minHeight: 92, justifyContent: "center" }}>{children}</View>;
+/** 13 pt words under a list. */
+export const Note = ({ children, mid = false }: { children: ReactNode; mid?: boolean }) => <T size="cap" tone="text2" style={{ marginHorizontal: 2, textAlign: mid ? "center" : "left" }}>{children}</T>;
+
 /** One row; the whole row is the target. The chevron shows only where a tap leads somewhere. */
-export function ListRow({ icon, tone = "grey", lead, title, sub, state, end, to, onPress, chevron = true, expanded, danger, selected, label, hint, testID }: ListRowProps) {
-  const t = useTheme(), router = useRouter(), go = to ? () => router.push(to as never) : onPress;
-  const box = { flexDirection: "row" as const, alignItems: "center" as const, gap: t.space[3], minHeight: 60, paddingVertical: 11, paddingHorizontal: 14, backgroundColor: selected ? t.c.accentTint : undefined };
+export function ListRow({ icon, tone = "grey", lead, title, sub, state, end, to, onPress, onAct, chevron = true, expanded, danger, selected, label, hint, testID }: ListRowProps) {
+  const t = useTheme(), router = useRouter(), go = to ? () => router.push(to as never) : onPress ?? onAct;
+  const box = { flexDirection: "row" as const, alignItems: "center" as const, gap: t.space[3], minHeight: 60, paddingVertical: 11, paddingHorizontal: 14, backgroundColor: selected && !onAct ? t.c.accentTint : undefined };
   const inside = (<>
     {lead ?? (icon ? <CardChip icon={icon} tone={tone} /> : null)}
     <View style={{ flex: 1, minWidth: 0 }}>
@@ -54,7 +59,7 @@ export function ListRow({ icon, tone = "grey", lead, title, sub, state, end, to,
       <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[1] }}><Icon d={STATE_MARK[state.mark ?? state.tone]} size={14} stroke={3} color={t.tone(state.tone).c} /><T size="cap" weight="600" style={{ color: t.tone(state.tone).c, flexShrink: 1, textAlign: "right" }}>{state.word}</T></View>
       {state.time ? <T size="cap" tone="text2">{state.time}</T> : null}</View>}
     {end}
-    {go && chevron && <View style={expanded ? { transform: [{ rotate: "90deg" }] } : undefined}><Icon d="chevron" size={18} color={t.c.text3} /></View>}
+    {go && chevron && !onAct && <View style={expanded ? { transform: [{ rotate: "90deg" }] } : undefined}><Icon d="chevron" size={18} color={t.c.text3} /></View>}
   </>);
   return go ? <Press scale={0.985} onPress={go} accessibilityRole={to ? "link" : "button"} accessibilityState={selected === undefined && expanded === undefined ? undefined : { selected, expanded }} accessibilityLabel={label} accessibilityHint={hint} testID={testID} style={box}>{inside}</Press>
     : <View accessible={!end} accessibilityLabel={label} testID={testID} style={box}>{inside}</View>;

@@ -26,19 +26,12 @@ export const TILE_ICON = {
 } as const;
 export type TileIcon = keyof typeof TILE_ICON;
 
-/** One shape of a picture. `c`: its colour's role: c the hue, k the page's dark, w the ink; `s`: drawn as a line of that width. */
-export type Shape = { c: "c" | "k" | "w"; s?: number } & ({ d: string } | { cx: number; cy: number; r: number } | { x: number; y: number; w: number; h: number; rx: number });
-/** The open book (Help) and the laptop with a phone (devices), kit ill(). */
-export const PIC: Record<"book" | "devices", Shape[]> = {
+/** One shape of a picture. `o`: its strength. `c`: its colour's role: c the hue, k the page's dark, w the ink; `s`: drawn as a line of that width. */
+export type Shape = { c: "c" | "k" | "w"; s?: number; o?: number } & ({ d: string } | { cx: number; cy: number; r: number } | { x: number; y: number; w: number; h: number; rx: number });
+/** More's pictures, kit ill(): the bars under a rising line (Results) and the open book (Help). */
+export const PIC: Record<"bars" | "book", Shape[]> = {
+  bars: [{ c: "c", o: 0.45, x: 10, y: 56, w: 16, h: 30, rx: 5 }, { c: "c", o: 0.65, x: 31, y: 42, w: 16, h: 44, rx: 5 }, { c: "c", o: 0.8, x: 52, y: 48, w: 16, h: 38, rx: 5 }, { c: "c", x: 73, y: 26, w: 16, h: 60, rx: 5 },
+    { c: "w", s: 5, d: "M12 38L36 22L56 30L86 10" }],
   book: [{ c: "c", d: "M48 22C36 12 20 12 8 16v58c12-4 28-4 40 6z" }, { c: "w", d: "M48 22c12-10 28-10 40-6v58c-12-4-28-4-40 6z" },
     { c: "k", s: 4, d: "M18 32c7-1 13 0 20 3M18 46c7-1 13 0 20 3M78 32c-7-1-13 0-20 3M78 46c-7-1-13 0-20 3" }],
-  devices: [{ c: "c", x: 4, y: 18, w: 66, h: 46, rx: 8 }, { c: "k", x: 11, y: 25, w: 52, h: 32, rx: 3 }, { c: "c", s: 7, d: "M0 72h72" }, { c: "w", x: 56, y: 34, w: 34, h: 54, rx: 9 }, { c: "k", x: 61, y: 41, w: 24, h: 37, rx: 3 }],
 };
-/** The small chart's line and area (116 x 54) from the pot's closes, or null with fewer than two. */
-export function miniChart(values: number[]): { line: string; area: string; end: { x: number; y: number } } | null {
-  const v = values.filter((n) => Number.isFinite(n));
-  if (v.length < 2) return null;
-  const lo = Math.min(...v), hi = Math.max(...v), x = (i: number) => (i / (v.length - 1)) * 110 + 1, y = (n: number) => 48 - ((n - lo) / (hi - lo || 1)) * 42;
-  const line = v.map((n, i) => `${x(i).toFixed(1)},${y(n).toFixed(1)}`).join(" ");
-  return { line, area: `1,54 ${line} 111,54`, end: { x: 111, y: Number(y(v[v.length - 1]).toFixed(1)) } };
-}

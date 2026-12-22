@@ -3,8 +3,8 @@
 import { LinearGradient } from "expo-linear-gradient";
 import type { ReactNode } from "react";
 import { View } from "react-native";
-import Svg, { Circle, Path, Polygon, Polyline, Rect } from "react-native-svg";
-import { type Shape, TILE_ICON, type TileIcon, miniChart } from "@kaibot/shared/tileicons";
+import Svg, { Circle, Path, Rect } from "react-native-svg";
+import { type Shape, TILE_ICON, type TileIcon } from "@kaibot/shared/tileicons";
 import { type Tone, useTheme } from "../theme";
 import { Icon } from "./Icon";
 import { Press } from "./Press";
@@ -25,7 +25,7 @@ export function IconChip({ icon, tone = "blue", size, tick, colors, tinted = fal
 /** A card's title line: the chip, then the heading. */
 export function CardHead({ icon, tone = "blue", children, right }: { icon: TileIcon | (string & {}); tone?: Tone; children: string; right?: ReactNode }) {
   const t = useTheme();
-  return <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[3], marginBottom: t.space[1] }}><IconChip icon={icon} tone={tone} /><T weight="600" accessibilityRole="header" style={{ flex: 1 }}>{children}</T>{right}</View>;
+  return <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[3], marginBottom: t.space[1] }}><IconChip icon={icon} tone={tone} tinted /><T weight="600" accessibilityRole="header" style={{ flex: 1 }}>{children}</T>{right}</View>;
 }
 export interface TileCardProps { title: string; sub?: ReactNode; tone?: Tone; /** a profile's own fill and line */ colors?: [string, string]; line?: string; ink?: string; lead?: ReactNode; pic?: ReactNode; end?: ReactNode;
   onPress?: () => void; /** a way on (a page) or a sheet */ role?: "link" | "button"; big?: boolean; selected?: boolean; chevron?: boolean; testID?: string; accessibilityLabel?: string }
@@ -47,17 +47,14 @@ export function TileCard({ title, sub, tone = "blue", colors, line, ink, lead, p
 }
 /** A picture from shared shapes (lib/tileicons.ts PIC, profiles/ill.ts), in one hue. */
 export function Picture({ shapes, hue, size = 56 }: { shapes: Shape[]; hue: string; size?: number }) {
-  const t = useTheme(), ink = { c: hue, k: t.c.paper, w: t.c.ink };
+  // on a white card the white parts are grey, or the card would swallow them (the web's tiles.css .ti-pic)
+  const t = useTheme(), light = t.scheme === "light", ink = light ? { c: hue, k: "#40454F", w: "#CDD1D9" } : { c: hue, k: t.c.paper, w: t.c.ink }, line = light ? { ...ink, w: "#40454F" } : ink;
   return (
     <Svg {...hidden} width={size} height={size} viewBox="0 0 96 96">
-      {shapes.map((s, i) => "d" in s ? <Path key={i} d={s.d} fill={s.s ? "none" : ink[s.c]} stroke={s.s ? ink[s.c] : undefined} strokeWidth={s.s} strokeLinecap="round" strokeLinejoin="round" />
-        : "r" in s ? <Circle key={i} cx={s.cx} cy={s.cy} r={s.r} fill={ink[s.c]} /> : <Rect key={i} x={s.x} y={s.y} width={s.w} height={s.h} rx={s.rx} fill={ink[s.c]} />)}
+      {shapes.map((s, i) => "d" in s ? <Path key={i} d={s.d} fill={s.s ? "none" : ink[s.c]} stroke={s.s ? line[s.c] : undefined} opacity={s.o} strokeWidth={s.s} strokeLinecap="round" strokeLinejoin="round" />
+        : "r" in s ? <Circle key={i} cx={s.cx} cy={s.cy} r={s.r} fill={ink[s.c]} opacity={s.o} /> : <Rect key={i} x={s.x} y={s.y} width={s.w} height={s.h} rx={s.rx} fill={ink[s.c]} opacity={s.o} />)}
     </Svg>
   );
-}
-export function MiniChart({ values, tone = "cyan" }: { values: number[]; tone?: Tone }) {
-  const t = useTheme(), m = miniChart(values), k = t.tone(tone);
-  return m && <Svg {...hidden} width={88} height={41} viewBox="0 0 116 54"><Polygon points={m.area} fill={k.c} opacity={0.28} /><Polyline points={m.line} fill="none" stroke={k.c} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" /><Circle cx={m.end.x} cy={m.end.y} r={4} fill={t.c.ink} /></Svg>;
 }
 /** The page's one status sentence as a banner (the web's `.ti-panel`). */
 export function TonePanel({ tone, start, children, alert = false }: { tone: Tone; start?: ReactNode; children: ReactNode; alert?: boolean }) {
