@@ -35,6 +35,7 @@ test("Results: a week opens its sheet; the pot by day goes to the share sheet as
   await show(<ResultsScreen />);
   await fireEvent.press(await screen.findByRole("button", { name: /^8–10 Dec/ }));
   expect(await screen.findByText("Day by day")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: /CSV files/ })); // the files are in their own sheet
   await fireEvent.press(screen.getAllByRole("button", { name: "Pot by day (CSV)" })[0]);
   await waitFor(() => expect(shareCsv).toHaveBeenCalledTimes(1));
   expect((shareCsv as jest.Mock).mock.calls[0]).toEqual([expect.stringMatching(/^kaibo-7-pot-by-day\.csv$/), expect.stringMatching(/^session,pot_usd\r\n2026-12-08,95500/)]);

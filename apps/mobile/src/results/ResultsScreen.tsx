@@ -45,7 +45,7 @@ export function ResultsScreen() {
       {run.kind === "replay" && <T size="sm" tone="text2">{RESULT_WORDS.replay}</T>}
       <Periods r={r} pick={(k) => router.setParams({ period: k })} />
       {!r.ps[1].enabled && <Note>{RESULT_WORDS.short}</Note>}
-      <Card style={{ borderRadius: 20 }}>
+      <Card style={{ borderRadius: 20, padding: 14 }}>
         <View accessible accessibilityLabel={`${period.label}. Pot ${sp(fig.potPct)}, ${sm(fig.potUsd)}`}>
           <T size="cap" tone="text2">{period.label}</T>
           <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: t.space[2] }}>

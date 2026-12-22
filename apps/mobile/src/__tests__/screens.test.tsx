@@ -33,7 +33,7 @@ test("the chart's second view, by its button", async () => {
 test("an unread book is never 'no holdings': the Holdings line leads to Portfolio", async () => {
   await draw(<HomeScreen />, { frame: makeFrame(), seeds: [{ key: ["equity_series", RUN.id], data: parseSeries(seriesRaw) }] });
   expect(screen.queryByText(/holds no stocks/i)).toBeNull();
-  await fireEvent.press(screen.getByRole("link", { name: /Opens Portfolio$/ }));
+  await fireEvent.press(screen.getByRole("link", { name: /^Portfolio/ }));
   expect(router.navigate).toHaveBeenCalledWith("/positions");
 });
 test("waiting for the first answer: a skeleton, never a zero", async () => {

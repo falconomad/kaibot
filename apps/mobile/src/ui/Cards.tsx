@@ -72,7 +72,7 @@ export function SectionHead({ children, count, countTone, action }: { children: 
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: t.space[3], marginTop: t.space[2], marginBottom: -6, marginHorizontal: 2 }}>
       <T weight="600" accessibilityRole="header" style={{ flexShrink: 1 }}>{children}</T>
       {count ? <T size="cap" weight="500" tone="text2" style={[{ flexShrink: 1, textAlign: "right" }, countTone && { color: t.tone(countTone).c }]}>{count}</T> : null}
-      {action && <Press accessibilityRole={action.to ? "link" : "button"} onPress={action.to ? () => router.push(action.to as never) : action.onPress} style={{ minHeight: t.size.tap, marginVertical: -t.space[3], justifyContent: "center" }}><T size="sm" weight="500" tone="accent">{action.label}</T></Press>}
+      {action && <Press accessibilityRole={action.to ? "link" : "button"} onPress={action.to ? () => router.navigate(action.to as never) : action.onPress} style={{ minHeight: t.size.tap, marginVertical: -t.space[3], justifyContent: "center" }}><T size="sm" weight="500" tone="accent">{action.label}</T></Press>}
     </View>
   );
 }
