@@ -9,6 +9,7 @@ import { Onboarding } from "./Onboarding";
 import { paperRun } from "./testkit";
 import { RAW_BOOK as BOOK } from "./testkit-book";
 import { parseBook } from "../lib/book";
+import { NO_ANSWER, NOT_SENT } from "../lib/writes";
 import { ALWAYS_ON, ROWS } from "../lib/safetynets";
 import { ProfilePicker } from "../profiles/Picker";
 import type { Capabilities, Profile } from "../profiles/types";
@@ -158,6 +159,16 @@ describe("the kaibo default sheet", () => {
     expect(rec.pNewRun.mock.calls[0][3]).toBe(3);
   });
 
+  it.each([NOT_SENT, NO_ANSWER])("a new run: only %j", async (words) => {
+    rec.pNewRun.mockImplementationOnce(async () => { throw new Error(words); });
+    await mount(<Onboarding />, { ...at, seeds: seeds({ list: [DEFAULT_PROFILE] }) });
+    await settle();
+    await click("Next");
+    await type("#pf-pot", "5000");
+    await click("Start with kaibo default");
+    expect(all('[role="alert"]').map((x) => x.textContent)).toContain(words);
+    expect(page()).not.toContain("was not confirmed");
+  });
   it("a retry after a lost answer sends the same keys", async () => {
     rec.pNewRun.mockImplementationOnce(async () => { throw new Error("network down"); });
     await mount(<Onboarding />, { ...at, seeds: seeds({ list: [DEFAULT_PROFILE] }) });
