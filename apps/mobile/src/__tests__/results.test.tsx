@@ -4,7 +4,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { ActivityScreen } from "../activity/ActivityScreen";
 import { ResultsScreen } from "../results/ResultsScreen";
 import { shareCsv } from "../share";
-import { RUN, overview, seriesRaw } from "../testkit/fixtures";
+import { overview, seriesRaw } from "../testkit/fixtures";
 import { draw, makeFrame } from "../testkit/render";
 import { api } from "../webapi";
 

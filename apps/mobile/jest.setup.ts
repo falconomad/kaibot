@@ -34,5 +34,6 @@ jest.mock("expo-router", () => {
   const route = { path: "/", params: {} as Record<string, string> };
   const router = { navigate: jest.fn(), push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true), setParams: jest.fn() };
   return { router, useRouter: () => router, usePathname: () => route.path, useLocalSearchParams: () => route.params, useGlobalSearchParams: () => route.params, useFocusEffect: (f: () => void) => useEffect(f, [f]),
+    Stack: { Screen: () => null },
     Redirect: ({ href }: { href: string }) => { router.replace(href); return null; }, Link: ({ children }: { children?: unknown }) => createElement("Link", null, children), __route: route };
 });

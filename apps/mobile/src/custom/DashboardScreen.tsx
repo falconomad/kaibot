@@ -1,0 +1,120 @@
+// A saved Custom profile (the web's profiles/custom/CustomPage.tsx on a phone): its groups in cards that open in place,
+// the count of what changed with "Review and save", the optional test on past prices, and the start.
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { LinearGradient } from "expo-linear-gradient";
+import { useLocalSearchParams } from "expo-router";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type HostInstance, type ScrollViewInstance, StyleSheet, View } from "react-native";
+import type { Capabilities, ProfileDetail, SaveResult, Settings } from "@kaibot/shared/profiles/custom/contract";
+import { ICON } from "@kaibot/shared/profiles/custom/iconpaths";
+import { GROUPS, type GroupId, changed, effective, groupCount, summary } from "@kaibot/shared/profiles/custom/model";
+import { profilesRpc } from "@kaibot/shared/profiles/custom/profilesRpc";
+import type { RowCtx } from "@kaibot/shared/profiles/custom/rowstate";
+import { profileKey, testedWords, universeLive, useCaps } from "@kaibot/shared/profiles/custom/useCaps";
+import { type SaveState, useCustom } from "@kaibot/shared/profiles/custom/useCustom";
+import { TEST_KEY, hasTest, testOn, trialsKey } from "@kaibot/shared/profiles/custom/usePastTest";
+import { WIZ, saveLabel, tally } from "@kaibot/shared/profiles/custom/wizardwords";
+import { GROUP_ICON } from "@kaibot/shared/profiles/groupicons";
+import { LOCK } from "../profiles/NetRows";
+import { groupColours } from "../profiles/group";
+import { useTheme } from "../theme";
+import { Button } from "../ui/Button";
+import { Card } from "../ui/Card";
+import { Icon } from "../ui/Icon";
+import { Tag } from "../ui/Pill";
+import { Press } from "../ui/Press";
+import { Screen } from "../ui/Screen";
+import { Sheet } from "../ui/Sheet";
+import { ErrorState, Loading } from "../ui/States";
+import { T } from "../ui/Text";
+import { IconChip } from "../ui/Tile";
+import { Missing, NetsConfirm, NetsOff, PastTest, PastTestSwitch, SaveLine, StartCustom } from "./parts";
+import { AlwaysOnList, NetChip, SettingRow, groupFields } from "./rows";
+import { UniverseSheet } from "./UniverseSheet";
+
+const BACK = { label: "Back", to: "/settings" };
+export function DashboardScreen() {
+  const id = Number(useLocalSearchParams<{ id: string }>().id), good = Number.isInteger(id) && id > 0, caps = useCaps(), prof = useQuery({ queryKey: profileKey(id), queryFn: () => profilesRpc.profile(id), enabled: good });
+  const page = (x: ReactNode) => <Screen back={BACK}>{x}</Screen>;
+  if (!good) return page(<Card><T accessibilityRole="alert">This profile does not exist.</T></Card>);
+  if (caps.isPending || prof.isPending) return page(<Loading what="the profile" variant="detail" />);
+  if (caps.isError) return page(<ErrorState what="The profile settings" error={caps.error} retry={() => void caps.refetch()} />);
+  if (prof.isError) return page(<ErrorState what="The profile" error={prof.error} retry={() => void prof.refetch()} />);
+  if (!caps.data || !prof.data) return page(<Missing />);
+  if (prof.data.kind !== "custom") return page(<Card><T>{`${prof.data.name} is not a Custom profile: its settings are set on its own page.`}</T></Card>);
+  return <Dashboard key={prof.data.id} caps={caps.data} p={prof.data} />;
+}
+const fmtDay = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }); };
+
+function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
+  const t = useTheme(), qc = useQueryClient(), k = t.profile("custom"), arrived = Number(useLocalSearchParams<{ saved?: string }>().saved) || undefined, scroll = useRef<ScrollViewInstance>(null), inner = useRef<HostInstance>(null), marks = useRef<Record<string, HostInstance | null>>({});
+  const [saved, setSaved] = useState<{ settings: Settings; version: number; at: string }>({ settings: p.settings, version: p.version, at: p.updated_at });
+  const [open, setOpen] = useState<Record<string, boolean>>({ nets: true }), [sheet, setSheet] = useState(false), [uni, setUni] = useState<true | null>(null);
+  const c = useCustom(caps, p.settings, { id: p.id, name: p.name, baseVersion: saved.version, onSaved: (r: SaveResult) => {
+    if (r.saved) setSaved({ settings: r.settings, version: r.version, at: r.updated_at });
+    c.reset(r.settings); setSheet(false);
+    qc.setQueryData(profileKey(r.id), (old: ProfileDetail | undefined) => ({ ...(old ?? p), ...r }));
+    void qc.invalidateQueries({ queryKey: ["profiles"], refetchType: "none" }); void qc.invalidateQueries({ queryKey: trialsKey(r.id) });
+    scroll.current?.scrollTo?.({ y: 0 });
+  } });
+  const base = effective(caps, saved.settings), busy = c.state.kind === "saving", ctx: RowCtx = { caps, eff: c.eff, base, busy, errors: c.errors, set: c.set, invalid: c.invalid, openUniverse: universeLive(caps) ? () => setUni(true) : undefined };
+  const nChanged = changed(caps, base, c.eff).length, nOff = c.off.length, tests = testOn(caps, c.eff), counted = tally(nChanged, nOff);
+  const line: SaveState = c.state.kind === "idle" && arrived ? { kind: "saved", version: arrived, changed: true } : c.state, fresh = !!arrived || c.state.kind === "saved";
+  // refused: the sheet makes way, the group opens and its setting (or, with none named, the sentence on top) comes into view
+  const [refused, setRefused] = useState<SaveState | null>(null);
+  if (c.state.kind === "refused" && refused !== c.state) { const key = c.state.key, g = GROUPS.find((x) => key && x.keys.includes(key)); setRefused(c.state); setSheet(false); if (g) setOpen((o) => ({ ...o, [g.id]: true })); }
+  const bad = c.state.kind === "refused" ? c.state.key ?? "" : null;
+  useEffect(() => {
+    if (bad === null) return;
+    const id = setTimeout(() => { const v = marks.current[bad], to = inner.current; if (v && to) v.measureLayout(to, (_x, y) => scroll.current?.scrollTo?.({ y: Math.max(0, y - 120) }), () => {}); else scroll.current?.scrollTo?.({ y: 0 }); }, 300);
+    return () => clearTimeout(id);
+  }, [bad]);
+  const start = p.active_run_id === null ? <StartCustom id={p.id} name={p.name} version={saved.version} dirty={nChanged > 0} /> : null;
+  const group = (id: GroupId | "always", title: string, hint: { text: string; warn?: boolean }, body: ReactNode) => {
+    const warn = id === "nets" && nOff > 0, on = !!open[id], g = groupColours(t, id === "always" ? "nets" : warn ? "off" : id);
+    return (
+      <View key={id} style={{ borderWidth: 1, borderColor: warn ? g.line : t.c.line, borderRadius: t.radius.row, backgroundColor: t.c.surface, paddingHorizontal: t.space[4], overflow: "hidden" }}>
+        {warn && <LinearGradient colors={[g.fill, g.tint]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />}
+        <Press scale={0.99} onPress={() => setOpen((o) => ({ ...o, [id]: !on }))} accessibilityState={{ expanded: on }} accessibilityLabel={`${title}, ${hint.text}${hint.warn ? " (a safety net is off)" : ""}`} style={{ flexDirection: "row", alignItems: "center", gap: t.space[2], minHeight: 52, paddingVertical: t.space[2] }}>
+          {id === "nets" ? <NetChip on={!nOff} /> : <IconChip icon={id === "always" ? LOCK : GROUP_ICON[id]} colors={{ c: g.hue, l: g.line, t: g.tint }} tinted />}
+          <T weight="600" style={{ flex: 1 }}>{title}</T><T size="cap" weight="600" style={{ color: hint.warn ? t.c.warnText : id === "nets" ? t.c.gain : t.c.text2 }}>{`${hint.warn ? "! " : ""}${hint.text}`}</T>
+          <View style={{ transform: [{ rotate: on ? "90deg" : "0deg" }] }}><Icon d="chevron" size={16} color={t.c.text2} /></View>
+        </Press>
+        {on && <View style={{ paddingBottom: t.space[2] }}>{body}</View>}
+      </View>
+    );
+  };
+  return (
+    <>
+      <Screen back={BACK} tabs scrollRef={scroll} testID="custom" footer={
+        <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[3] }}><T size="sm" weight="600" style={{ flex: 1 }} accessibilityLiveRegion="polite">{counted}</T><Button primary label={WIZ.review} onPress={() => setSheet(true)} /></View>}>
+        <View ref={inner} collapsable={false} style={{ gap: t.space[4] }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: t.space[2] }}>
+            <T size="xl" accessibilityRole="header" style={{ width: "100%" }}>{p.name}</T>
+            <View style={{ borderRadius: t.radius.pill, borderWidth: 1, borderColor: k.line, backgroundColor: k.tint, paddingHorizontal: t.space[2], paddingVertical: 2 }}><T size="cap" weight="600" style={{ color: k.hue }}>Custom</T></View>
+            <Tag tone="amber">Paper only</Tag>{nOff > 0 && <Tag tone="amber">{`Safety nets off · ${nOff}`}</Tag>}
+          </View>
+          <SaveLine state={line} tests={hasTest(caps) ? testOn(caps, base) : undefined} />
+          {fresh && start}
+          <PastTest caps={caps} id={p.id} version={saved.version} />
+          <View style={{ gap: t.space[3] }}>
+            {GROUPS.map((g) => group(g.id, g.title, groupCount(caps, g, c.eff), groupFields(g, ctx).map((f, i) => <View key={f.key} collapsable={false} ref={(v) => { marks.current[f.key] = v; }}><SettingRow f={f} ctx={ctx} first={!i} colour={groupColours(t, g.id).hue} /></View>)))}
+            {group("always", "Always on", { text: `${caps.always_on.length} locked` }, <AlwaysOnList items={caps.always_on} />)}
+          </View>
+          {!fresh && start}
+        </View>
+      </Screen>
+      <Sheet open={sheet && c.state.kind !== "confirm" && !(busy && nOff > 0)} onClose={() => setSheet(false)} busy={busy} title={WIZ.review} testID="review-sheet" footer={<>
+        {c.blocked && <T size="sm" tone="down" accessibilityRole="alert">{`${WIZ.fix}.`}</T>}
+        <Button full primary testID="save" label={saveLabel(saved.version + 1, tests, busy)} busy={busy} disabled={c.blocked} onPress={c.save} /></>}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[3] }}><IconChip icon={ICON.list} colors={{ c: k.hue, l: k.line }} /><T weight="600" accessibilityRole="header">{WIZ.does}</T></View>
+        <T tone="text2">{summary(caps, c.eff)}</T><NetsOff c={c} />
+        <T size="sm" weight="600" tone={nOff ? "amber" : "text"}>{counted}</T><T size="cap" tone="text2">{`Version ${saved.version} · saved ${fmtDay(saved.at)}`}</T>
+        {hasTest(caps) && <PastTestSwitch on={tests} busy={busy} onChange={(v) => c.set(TEST_KEY, v)} />}
+        <T size="cap" tone="text2">{testedWords(tests)}</T>
+      </Sheet>
+      <UniverseSheet c={c} caps={caps} tab={uni} onClose={() => setUni(null)} />
+      <NetsConfirm c={c} />
+    </>
+  );
+}

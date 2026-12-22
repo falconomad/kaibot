@@ -16,9 +16,9 @@ import { keyboardBehavior } from "./platform";
 
 export interface ScreenProps { children: ReactNode; anchor?: Anchor; /** the page's name, as an h1 */ title?: string; /** "‹ Portfolio": where the page came from */ back?: string | { label: string; to?: string };
   /** a page over the tabs draws the tab bar itself (default: when it has `back`) */ tabs?: boolean; header?: "app" | "plain" | "none"; onRefresh?: () => unknown; refreshing?: boolean;
-  /** stays under the scrolling part: a page's one action */ footer?: ReactNode; scrollRef?: ComponentProps<typeof ScrollView>["ref"]; /** no scrolling of its own (a list that scrolls itself) */ fixed?: boolean; /** and no margins: the list has them */ flush?: boolean; /** what stands in when the page itself breaks (Safety) */ fallback?: (retry: () => void) => ReactNode; testID?: string }
+  /** stays under the scrolling part: a page's one action */ footer?: ReactNode; scrollRef?: ComponentProps<typeof ScrollView>["ref"]; /** no scrolling of its own (a list that scrolls itself) */ fixed?: boolean; /** and no margins: the list has them */ flush?: boolean; /** stays at the top while the page scrolls under it, and what comes after it (the Custom wizard's picture over its controls) */ sticky?: ReactNode; after?: ReactNode; /** what stands in when the page itself breaks (Safety) */ fallback?: (retry: () => void) => ReactNode; testID?: string }
 
-export function Screen({ children, anchor = "more", title, back, tabs = back !== undefined, header = "app", onRefresh, refreshing, footer, scrollRef, fixed = false, flush = false, fallback, testID }: ScreenProps) {
+export function Screen({ children, anchor = "more", title, back, tabs = back !== undefined, header = "app", onRefresh, refreshing, footer, scrollRef, fixed = false, flush = false, sticky, after, fallback, testID }: ScreenProps) {
   const t = useTheme(), [pulling, setPulling] = useState(false);
   const pull = onRefresh && (() => { setPulling(true); void Promise.resolve(onRefresh()).finally(() => setPulling(false)); });
   const top = (
@@ -35,9 +35,10 @@ export function Screen({ children, anchor = "more", title, back, tabs = back !==
       {header !== "none" && <AppHeader run={header === "app"} />}
       <KeyboardAvoidingView behavior={keyboardBehavior} style={{ flex: 1 }}>
         {fixed ? <View style={[{ flex: 1 }, !flush && pad]}>{top}{inside}</View> : (
-          <ScrollView ref={scrollRef} style={{ flex: 1 }} contentContainerStyle={[pad, { paddingBottom: t.space[8] }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}
+          <ScrollView ref={scrollRef} stickyHeaderIndices={sticky ? [1] : undefined} style={{ flex: 1 }} contentContainerStyle={[!sticky && pad, { paddingBottom: t.space[8] }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}
             refreshControl={pull ? <RefreshControl refreshing={refreshing ?? pulling} onRefresh={pull} tintColor={t.c.text3} colors={[t.c.accent]} progressBackgroundColor={t.c.surface} /> : undefined}>
-            {top}{inside}
+            {sticky ? [<View key="top" style={pad}>{top}{inside}</View>,
+              <View key="sticky" style={{ paddingHorizontal: t.space[4], paddingVertical: t.space[2], backgroundColor: t.c.bg, borderBottomWidth: 1, borderBottomColor: t.c.line }}>{sticky}</View>, <View key="after" style={pad}>{after}</View>] : <>{top}{inside}</>}
           </ScrollView>
         )}
         {footer && <View style={{ paddingHorizontal: t.space[4], paddingVertical: t.space[3], backgroundColor: t.c.bg, borderTopWidth: 1, borderTopColor: t.c.surface2 }}>{footer}</View>}

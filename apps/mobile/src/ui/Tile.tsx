@@ -13,11 +13,11 @@ import { T } from "./Text";
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" } as const;
 
 /** An icon on its tinted square: 36, "s" 28, "l" 48. `d`: a tile icon's name or any 24-box path. `tick`: a check inside a shield. */
-export function IconChip({ icon, tone = "blue", size, tick, colors }: { icon: TileIcon | (string & {}); tone?: Tone; size?: "s" | "l"; tick?: boolean; /** a hue of its own: the icon and its line */ colors?: { c: string; l: string } }) {
+export function IconChip({ icon, tone = "blue", size, tick, colors, tinted = false }: { icon: TileIcon | (string & {}); tone?: Tone; size?: "s" | "l"; tick?: boolean; /** a hue of its own: the icon and its line */ colors?: { c: string; l: string; t?: string }; /** on a plain surface: its own tint behind the icon */ tinted?: boolean }) {
   const t = useTheme(), k = colors ?? t.tone(tone), box = size === "s" ? 28 : size === "l" ? 48 : 36, px = size === "s" ? 15 : size === "l" ? 26 : 19;
   const d = (TILE_ICON as Record<string, string>)[icon] ?? icon;
   return (
-    <View {...hidden} style={{ width: box, height: box, borderRadius: size === "s" ? t.radius.tag : size === "l" ? t.radius.row : t.radius.input, borderWidth: 1, borderColor: k.l, backgroundColor: `${t.c.paper}80`, alignItems: "center", justifyContent: "center" }}>
+    <View {...hidden} style={{ width: box, height: box, borderRadius: size === "s" ? t.radius.tag : size === "l" ? t.radius.row : t.radius.input, borderWidth: 1, borderColor: k.l, backgroundColor: tinted ? k.t ?? t.c.surface2 : `${t.c.paper}80`, alignItems: "center", justifyContent: "center" }}>
       <Icon d={tick ? `${d} M8.5 12 L11 14.5 L15.5 9.5` : d} size={px} color={k.c} />
     </View>
   );
