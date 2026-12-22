@@ -1,5 +1,5 @@
 # ruff: noqa: E501  (state sentences and JavaScript in strings run past 120)
-"""Decision 25, the rule-card builder (#1341 #1342): every screen and state of R3 to R8 at 393, 820 and 1440 px, on the
+"""Decision 25, the rule-card builder (#1341 #1342): every screen and state of R3 to R7 (R8 removed, N7-5 #1604) at 393, 820 and 1440 px, on the
 mock. Two worlds: the storage functions missing (PGRST202, as on main until lane builder-store's migration is applied)
 and present (a small stateful store of kb_rule* answers, shaped as posted on #1341). Screenshots go to $SHOTS (default
 /tmp/bui_shots) for the eye; the check fails on a thrown page, sideways scrolling, a missing state sentence, a Run
@@ -14,7 +14,7 @@ import pathlib
 import mobile_check as mc
 from mobile_check import audit, mock_data
 
-NAME = "B25 rule builder (R3-R8)"
+NAME = "B25 rule builder (R3-R7)"
 WIDTHS = [(393, 852), (820, 1180), (1440, 900)]
 SHOTS = pathlib.Path(os.environ.get("SHOTS", "/tmp/bui_shots"))
 
@@ -60,9 +60,9 @@ SEED = [
 class RulesMock(mock_data.Mock):
     """kb_rule* of migration 0073 answered from a store; `missing=True` answers them as functions that do not exist."""
 
-    def __init__(self, now, missing=False, left=2, rules=None, orders=False):
+    def __init__(self, now, missing=False, left=2, rules=None):
         super().__init__("running", now)
-        self.missing, self.left, self.orders = missing, left, orders
+        self.missing, self.left = missing, left
         self.rules = copy.deepcopy(SEED if rules is None else rules)
 
     def budget(self):
@@ -102,13 +102,6 @@ class RulesMock(mock_data.Mock):
             self.left -= 1
             r.update({"state": "frozen", "frozen_at": "2026-12-12T21:00:00Z", "plan_sha256": None, "test": {"state": "queued", "idea_no": 7}})
             return {"rule": r, "request_id": 1, "state": "queued", "idea_no": 7, "prereg_sha256": "d" * 64, "budget": self.budget()}
-        if fn == "kb_rule_orders":
-            if not self.orders:
-                return None
-            return {"week": "2027-01-11", "deadline": "2027-01-13T20:45:00Z", "confirmations_left": 2, "answer": None, "orders": [
-                {"side": "sell", "symbol": "PFE", "shares": 140, "reason": "fell out of the top ranks"},
-                {"side": "buy", "symbol": "COST", "shares": 6, "reason": "new in the top 30", "share_pct": 4.9},
-                {"side": "buy", "symbol": "AVGO", "shares": 12, "reason": "new in the top 30", "share_pct": 3.8}]}
         return super().rpc(fn, a)
 
 
@@ -276,10 +269,4 @@ def run(browser, dist, fails: list[str]) -> None:
 
         ctx, pg = page(browser, dist, m, w, h, "/rule/rules/3/experiment")
         look(pg, "r7", w, fails, must=("Start a paper experiment", "I confirm each of the first 4 weekly order lists", "Request it on paper from Mon 23 Nov", "Paper experiments are not switched on yet"))
-        ctx.close()
-        ctx, pg = page(browser, dist, RulesMock(mc.CLOSED, orders=True), w, h, "/rule/rules/3/confirm")
-        look(pg, "r8", w, fails, must=("Confirm this week's orders", "Approve all 3 orders", "You cannot change a stock or an amount", "No answer: nothing is sent"))
-        ctx.close()
-        ctx, pg = page(browser, dist, RulesMock(mc.CLOSED, missing=True), w, h, "/rule/rules/3/confirm")
-        look(pg, "r8_none", w, fails, must=("No order list is waiting",))
         ctx.close()

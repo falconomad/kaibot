@@ -34,10 +34,6 @@ export const rulesRpc = {
     call("kb_rule_save", { p_rule: rule, p_id: id === null ? null : Number(id) }),
   freezeRule: async (id: string, planSha: string) => call("kb_rule_freeze", { p_id: Number(id), p_plan_sha256: planSha }),
   retireRule: async (id: string) => call("kb_rule_retire", { p_id: Number(id) }),
-  /** R8 "show me, I confirm" (decision 25 point 6): this week's order list of a paper experiment, and the answer. */
-  ruleOrders: async (id: string) => call("kb_rule_orders", { p_id: id }),
-  answerRuleOrders: async (id: string, week: string, answer: "approve" | "skip", idem: string) =>
-    call("kb_rule_orders_answer", { p_id: id, p_week: week, p_answer: answer, p_idem: idem }),
   /** R7: start a passed rule as a labelled paper experiment (end date; the retirement line comes from the level).
    *  Migration 0083 (#1474): refuses a rule that has not passed (KB412, hint = why); lib/rules.experimentRefusal words it. */
   /** #1582 (0087): cancel a paper-experiment request that nothing ran (requested -> stopped); a running one is refused (55000). */

@@ -45,7 +45,6 @@ const StockLists = lazyPage(() => load["/rule/lists"](), (m) => m.StockLists);
 const Rules = lazyPage(() => load["/rule/rules"](), (m) => m.Rules);
 const RuleScreen = lazyPage(() => load["/rule/rules/:id"](), (m) => m.RuleScreen);
 const RuleExperiment = lazyPage(() => load["/rule/rules/:id/later"](), (m) => m.RuleExperiment);
-const RuleConfirm = lazyPage(() => load["/rule/rules/:id/later"](), (m) => m.RuleConfirm);
 const More = lazyPage(() => load["/more"](), (m) => m.More);
 const Positions = lazyPage(() => load["/positions"](), (m) => m.Positions);
 const HowItDecides = lazyPage(() => load["/how"](), (m) => m.HowItDecides);
@@ -203,9 +202,10 @@ function Gate() {
         <Route path="rule/rules" element={page("Rules", <Rules />)} />
         {/* one route for /new and /:id, so the builder stays mounted when its first save gives the draft its address */}
         <Route path="rule/rules/:id" element={page("Rule card", <RuleScreen />)} />
-        {/* R7 and R8: not in any menu until the engine runner exists (after the 16 Dec release) */}
+        {/* R7: opened from a passed rule's card ("Run as a paper experiment…"). N7-5 (#1604): R8 "Confirm this week's
+            orders" had no link and nothing runs a paper experiment yet, so its route and screen are removed until the
+            engine side is scheduled (git history keeps them) */}
         <Route path="rule/rules/:id/experiment" element={page("Paper experiment", <RuleExperiment />)} />
-        <Route path="rule/rules/:id/confirm" element={page("Confirm orders", <RuleConfirm />)} />
         <Route path="gate" element={<Moved to="/rule#evidence" />} />
         <Route path="strategy/*" element={<Navigate to="/rule/rules" replace />} />
         <Route path="settings" element={page("Settings", <Settings />)} />

@@ -1,9 +1,8 @@
-// R7 Start a paper experiment and R8 Confirm this week's orders (#1342; audit5 6.7; decision 25 point 6).
-// Built now, reachable only by their addresses (R7 from a passed rule's result) until the engine runner exists: the
-// storage answers (kb_rule_start_experiment, kb_rule_orders) are null until then and the screens say so.
+// R7 Start a paper experiment (#1342; audit5 6.7; decision 25 point 6), opened from a passed rule's result. Nothing in
+// the engine runs a paper experiment yet: the request is recorded and the screen says so. N7-5 (#1604): R8 "Confirm
+// this week's orders" had no link to it and is removed until the engine side is scheduled (git history keeps it).
 // #1474 (decision 25, 14 Dec): only a rule that passed its own test gets R7's form, also when opened by its address;
 // the server refuses the rest too (0083, KB412) and every refusal is one sentence (lib/rules.experimentRefusal).
-// R8: approve or skip the whole week; no stock or amount can be changed; no answer means nothing is sent.
 import { newKey } from "../lib/intentkey";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
@@ -11,9 +10,9 @@ import { Link, useParams } from "react-router-dom";
 import { useRunCtx } from "../components/Shell";
 import { rulesRpc } from "../lib/rulesRpc";
 import { getRule } from "../lib/rulesApi";
-import { CONFIRM_FIRST, EXPERIMENT_MAX_MONTHS, addMonths, experimentLine, experimentRefusal, mayExperiment, nextMonday, ordersFrom, whyNoExperiment } from "../lib/rules";
+import { CONFIRM_FIRST, EXPERIMENT_MAX_MONTHS, addMonths, experimentLine, experimentRefusal, mayExperiment, nextMonday, whyNoExperiment } from "../lib/rules";
 import { levelLimits, levelName, pct1 } from "../lib/rule";
-import { clock, dateWord, shares } from "../lib/fmt";
+import { dateWord } from "../lib/fmt";
 import { serverNow } from "../lib/serverclock";
 import { NAME } from "../brand/brand";
 import { RULES, ruleHref } from "./Rules";
@@ -69,52 +68,6 @@ export function RuleExperiment() {
           {go.isPending ? "Requesting…" : `Request it on paper from ${dateWord(start)}`}</button>}
         <p className="muted rules-note">{go.data != null ? "" : badEnd ? `Choose an end date before ${dateWord(max)}.` : !tick ? "Tick the confirmation to request it." : ""}</p>
       </section>}
-    </>
-  );
-}
-
-export function RuleConfirm() {
-  const { id = "" } = useParams();
-  const qc = useQueryClient();
-  const rule = useQuery({ queryKey: ["rule", id], queryFn: () => getRule(id), staleTime: 30_000 });
-  const list = useQuery({ queryKey: ["rule-orders", id], queryFn: async () => ordersFrom(await rulesRpc.ruleOrders(id)) });
-  const idem = useRef(newKey());
-  const answer = useMutation({ mutationFn: (a: "approve" | "skip") => rulesRpc.answerRuleOrders(id, list.data!.week, a, idem.current),
-    onSuccess: () => { void qc.invalidateQueries({ queryKey: ["rule-orders", id] }); } });
-  const name = rule.data?.name ?? "this rule";
-  const l = list.data;
-  return (
-    <>
-      <p className="rules-back"><Link to={ruleHref(id)}>‹ {rule.data?.name ?? "Rule"}</Link></p>
-      <h1 className="page-title">Confirm this week's orders</h1>
-      {list.isPending ? <span className="sk sk-card" role="status" aria-label="Loading the orders" />
-        : list.isError ? <p className="banner" role="alert">Couldn't load the orders. Nothing is sent without your answer. <button type="button" className="linkbtn" onClick={() => { void list.refetch(); }}>Try again</button></p>
-        : !l ? <p className="card muted">No order list is waiting. The first {CONFIRM_FIRST} weekly lists of a paper experiment come here for you to approve; nothing runs a paper experiment yet.</p>
-        : (
-          <section className="card" aria-labelledby="or-h">
-            <h2 id="or-h">This week's orders for {name}{l.left !== null ? ` (${l.left} of ${CONFIRM_FIRST} confirmations left)` : ""}</h2>
-            <ul className="rows rules-orders">
-              {l.orders.map((o) => (
-                <li key={`${o.side}${o.symbol}`}><div className="row">
-                  <span className="rules-ordside">{o.side === "buy" ? "Buy" : "Sell"}</span>
-                  <span className="row-mid"><b className="num">{o.symbol} · {shares(o.shares)}</b>
-                    <span className="muted">{o.reason}{o.sharePct !== null ? ` · ${pct1(o.sharePct)} of the pot` : ""}</span></span>
-                </div></li>
-              ))}
-            </ul>
-            <p>You can approve or skip the week. You cannot change a stock or an amount.</p>
-            <p className="muted">{l.deadline ? `Answer by ${dateWord(l.deadline)} ${clock(l.deadline)}.` : "Answer before the orders' time."} No answer: nothing is sent.</p>
-            {l.answer ? <p role="status"><b>{l.answer === "approve" ? "Approved." : "Skipped."}</b> {l.answer === "approve" ? "The orders go out at their time." : "Nothing is sent this week."}</p> : (
-              <div className="rule-sheet-actions">
-                <button type="button" disabled={answer.isPending} onClick={() => answer.mutate("skip")}>Skip this week</button>
-                <button type="button" className="primary" disabled={answer.isPending || !l.orders.length} onClick={() => answer.mutate("approve")}>
-                  {answer.isPending ? "Sending…" : `Approve all ${l.orders.length} orders`}</button>
-              </div>
-            )}
-            {answer.data === null && <p className="loss" role="alert">Answering needs the test runner, which is not ready yet. Nothing is sent.</p>}
-            {answer.isError && <p className="loss" role="alert">Not sent: {String(answer.error)}. Nothing is sent without your answer. Try again.</p>}
-          </section>
-        )}
     </>
   );
 }

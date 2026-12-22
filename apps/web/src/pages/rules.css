@@ -150,8 +150,6 @@ button.rules-dotbtn { width: 28px; min-width: 28px; min-height: 44px; padding: 0
 .rules-form input[type=date] { font: inherit; min-height: 48px; padding: 0 var(--sp-4); border: 1px solid var(--control); border-radius: var(--r-input);
   background: var(--paper); color: var(--ink); margin-top: var(--sp-2); }
 .rules-form .rules-tickline { margin: var(--sp-4) 0; }
-.rules-orders { margin: 0 0 var(--sp-3); }
-.rules-ordside { flex: none; width: 44px; font-size: var(--t-cap); font-weight: 700; color: var(--slate); text-transform: uppercase; letter-spacing: .06em; }
 .rules-day[aria-checked=true] { border-color: var(--ink); background: var(--ink); color: var(--paper); }
 .rules-plan { margin-top: var(--sp-3); }
 .rules-plantext { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: var(--t-sm); line-height: 1.5; margin: 0; }
