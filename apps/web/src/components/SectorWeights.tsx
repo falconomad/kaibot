@@ -4,35 +4,29 @@
 // (#1349 H2).
 import type { Book } from "../lib/book";
 import type { Level } from "../lib/api";
-import { BOOK_LEVELS } from "../lib/model";
 import { money } from "../lib/fmt";
-import { sectorWeights } from "../lib/sectors";
+import { sectorView } from "../lib/portfolioview";
 import { Accordion } from "./Accordion";
 import { Bars } from "./Bars";
 
 export function SectorWeights({ book, level }: { book: Book; level: Level | null }) {
-  const w = sectorWeights(book);
-  if (!w) return null;
-  const lim = level ? BOOK_LEVELS[level] : null;
-  const cap = lim?.sectorPct ?? null;
-  const top = w.sectors[0];
-  if (!top) return <p className="muted sector-none">Nothing held: all cash.</p>;
-  const pct = (v: number) => `${Math.round(v)}%`;
-  const head = cap !== null && w.sectors.every((s) => s.pct <= cap) ? `no sector above ${cap}% of the pot` : cap !== null ? `a sector above ${cap}%` : "";
+  const v = sectorView(book, level);
+  if (!v) return null;
+  if (v.none) return <p className="muted sector-none">{v.none}</p>;
+  const { w, cap, head, summary } = v;
   const body = (
     <>
       <Bars label="Share of the pot by sector" cap={cap}
         rows={w.sectors.map((s) => ({ key: s.name, label: s.name, pct: s.pct }))}
         table={{ head: ["Sector", "Share of pot", "Value", "Stocks"], rows: w.sectors.map((s) => [s.name, `${s.pct.toFixed(1)}%`, money(s.value), String(s.stocks)]) }} />
-      {w.cashPct !== null && <p className="muted sector-cash num">Cash {w.cashPct.toFixed(1)}% (not a sector)</p>}
+      {v.cash && <p className="muted sector-cash num">{v.cash}</p>}
       {w.largest && (
-        <Bars label="Largest stock against the per-stock cap" cap={lim?.namePct ?? null}
+        <Bars label="Largest stock against the per-stock cap" cap={v.nameCap}
           rows={[{ key: w.largest.symbol, label: `Largest stock ${w.largest.symbol}`, pct: w.largest.pct }]}
           table={{ head: ["Stock", "Share of pot"], rows: [[w.largest.symbol, `${w.largest.pct.toFixed(1)}%`]] }} />
       )}
     </>
   );
-  const summary = `largest ${top.name} ${pct(top.pct)}${cap !== null ? ` of ${cap}%` : ""}`;
   return (
     <>
       <div className="phone-only sector-fold"><Accordion title="By sector" hint={summary}>{body}</Accordion></div>
