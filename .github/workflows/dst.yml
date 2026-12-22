@@ -52,8 +52,10 @@ jobs:
     if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     # the bound: 200 seeds take about three minutes, the crash sweep about four, the matrix five; #849's full-index
-    # world (its tests and the wide seeds, about two minutes each) put the whole job past 30 minutes
-    timeout-minutes: 45
+    # world (its tests and the wide seeds, about two minutes each) put the whole job past 30 minutes; #1916's switch
+    # and nets-off seeds put it past 45 on 22 Dec (345ea2ad was cut off, and the release gate needs this job green).
+    # No seed is dropped for time: #1976 splits the job
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false}
