@@ -399,11 +399,11 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
       <p className="rules-locked-line"><Lock /> Orders always go out near the close of the next session. {NAME} sets this.</p>
     </Field>,
     <Field key="f" n={5} hue="out" tag={sug("filter")} title="Stays out when" hint="A market filter for new buys.">
-      <RadioGroup label="Stays out when" className="rules-choices" optClass="rules-choice" value={fields.filter}
+      <RadioGroup label="Stays out when" className="rules-choices pair" optClass="rules-choice" value={fields.filter}
         onChange={(v) => edit(() => setFields((f) => ({ ...f, filter: v })))}
-        options={[{ value: "none", label: "Never", content: <Choice icon="bolt" on={fields.filter === "none"} title="Never" line="It always picks, whatever the market does." /> },
-          { value: "index_trend", label: "When the S&P 500 is below its long average", content: <Choice icon="umb" on={fields.filter === "index_trend"} title="When the S&P 500 is below its long average"
-            line="Below its 200-day average it buys nothing new and keeps what it holds." /> }]} />
+        options={[{ value: "index_trend", label: "When the S&P 500 is below its long average", content: <Choice icon="umb" on={fields.filter === "index_trend"} title="When the S&P 500 is below its long average"
+            line="Below its 200-day average it buys nothing new and keeps what it holds." /> },
+          { value: "none", label: "Never", content: <Choice icon="bolt" on={fields.filter === "none"} title="Never" line="It always picks, whatever the market does." /> }]} />
       <MarketScene filter={fields.filter} />
     </Field>,
   ];
@@ -545,7 +545,7 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
       {phone ? (
         <div className="rules-phone" ref={phoneRef}>
           <BuilderPin fields={fields} steps={STEPS} step={step} done={done} go={setStep} />
-          <p className="muted rules-step num" ref={stepHead} tabIndex={-1}>Step {step + 1} of {STEPS.length}: {STEPS[step]}</p>
+          <p className={`muted rules-step num${step < 5 ? " inline" : ""}`} ref={stepHead} tabIndex={-1}>Step {step + 1} of {STEPS.length}<span className={step < 5 ? "sr-only" : undefined}>: {STEPS[step]}</span></p>
           <div key={step} className={`rb-slide${slide.current.way}`}>
           {step < 5 ? cards[step] : <>{readCard}{nameField}{whyCard}{preview}{locked}</>}
           </div>
