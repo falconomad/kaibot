@@ -46,7 +46,7 @@ function Card({ k, on, off, pick }: { k: ProfileKind; on: boolean; off?: string;
         <View style={{ flexDirection: "row", gap: t.space[1], paddingHorizontal: t.space[2], paddingVertical: t.space[1], borderRadius: t.radius.tag, backgroundColor: `${t.c.paper}80` }}>{[0, 1, 2, 3].map((i) => <Bar key={i} i={i} on={i < meterOf(k)} picked={on} hue={p.hue} />)}</View>
         <T size="lg" weight="700" style={{ color: p.hue, maxWidth: "68%" }}>{c.title}</T>
         <T size="sm" tone="text2" style={{ maxWidth: "68%" }}>{c.promise}</T>
-        <T size="sm" style={{ maxWidth: "68%" }}>{"You choose: "}<T size="sm" weight="600" style={{ color: p.hue }}>{c.choose}</T>{c.chooseLong ? <T size="sm" style={{ color: p.hue }}>{` ${c.chooseLong}`}</T> : null}</T>
+        <T size="sm">{"You choose: "}<T size="sm" weight="600" style={{ color: p.hue }}>{c.choose}</T>{c.chooseLong ? <T size="sm" style={{ color: p.hue }}>{` ${c.chooseLong}`}</T> : null}</T>
         <Shields kind={k} />
         <T size="cap" tone="text2">{c.shields}</T>
         {k === "custom" && <><Tag tone="amber">Paper only</Tag><T size="cap" tone="text2">{CUSTOM_NOTE}</T></>}

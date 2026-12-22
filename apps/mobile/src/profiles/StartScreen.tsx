@@ -14,7 +14,7 @@ import type { Level } from "@kaibot/shared/types";
 import { useTheme } from "../theme";
 import { Accordion } from "../ui/Accordion";
 import { Button } from "../ui/Button";
-import { FillCard } from "../ui/Card";
+import { Card } from "../ui/Card";
 import { Icon } from "../ui/Icon";
 import { LevelGauge } from "../ui/LevelGauge";
 import { Press } from "../ui/Press";
@@ -81,16 +81,16 @@ function LevelScreen({ kind, s, back }: { kind: "guided" | "flexible"; s: Profil
         <Consequences level={level} pot={s.amount} />
       </View>
       {kind === "flexible" && (
-        <FillCard colors={[g.fill, g.tint]} line={g.line} style={{ padding: t.space[4], borderRadius: t.radius.row }}>
+        <Card style={{ padding: t.space[5] }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[3] }}>
             <IconChip icon={`${SHIELD} ${filterOn ? "M8.5 12 L11 14.5 L15.5 9.5" : "M4 4 L20 20"}`} colors={{ c: g.hue, l: g.line }} />
             <View style={{ flex: 1, gap: t.space[1] }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><T weight="600">Market filter</T><T size="sm" tone="text2">{filterText(live, filterOn)}</T></View>
             <Toggle on={filterOn} name={`Market filter. ${filterText(live, filterOn)}`} disabled={!live} onChange={(on) => { if (on) setFilterOn(true); else setAsking(true); }} />
           </View>
           {!filterOn && <RunBadge kind="filter" />}
-        </FillCard>
+        </Card>
       )}
-      <Accordion title={elseText(kind)} tone="green" d={`${SHIELD} M8.5 12 L11 14.5 L15.5 9.5`}><NetRows level={level} yours={kind === "flexible" ? ["market_filter"] : []} /></Accordion>
+      <Accordion title={elseText(kind)} chip="green" d={`${SHIELD} M8.5 12 L11 14.5 L15.5 9.5`}><NetRows level={level} yours={kind === "flexible" ? ["market_filter"] : []} /></Accordion>
       <StartFooter s={s} label={levelLabel(kind, level, filterOn)} intent={{ kind, settings: levelSettings(kind, level, filterOn) }} />
       <Sheet open={asking} onClose={() => setAsking(false)} title={FILTER_ASK.title} footer={<><Button full primary label={FILTER_ASK.keep} onPress={() => setAsking(false)} /><Button full label={FILTER_ASK.off} onPress={() => { setFilterOn(false); setAsking(false); }} /></>}>
         <T>{FILTER_ASK.text(level)}</T>

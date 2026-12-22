@@ -22,3 +22,7 @@ const linear = (x: number) => x, make = () => linear;
 export const Easing = { linear, ease: linear, bezier: make, in: make, out: make, inOut: make, cubic: linear, quad: linear };
 const createAnimatedComponent = <C>(c: C) => c;
 export default { View, Text, ScrollView, Image, FlatList, createAnimatedComponent };
+/** Entering, leaving and layout animations: named, chainable, never run. */
+const still: Record<string, () => unknown> = {};
+for (const k of ["duration", "delay", "easing", "springify", "damping", "stiffness"]) still[k] = () => still;
+export const ZoomIn = still, ZoomOut = still, FadeIn = still, FadeOut = still, FadeInDown = still, FadeInLeft = still, FadeInRight = still, LinearTransition = still;

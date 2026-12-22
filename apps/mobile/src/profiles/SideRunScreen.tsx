@@ -10,9 +10,7 @@ import { PROMOTE_WORDS, SIDE_WORDS, sidePot, useSideRun } from "@kaibot/shared/p
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
-import { CompanyTile } from "../ui/CompanyTile";
 import { TypedConfirm } from "../ui/ConfirmSheet";
-import { Row, Rows } from "../ui/Row";
 import { Screen } from "../ui/Screen";
 import { ErrorState, Loading } from "../ui/States";
 import { Figure, T } from "../ui/Text";
@@ -32,16 +30,16 @@ export function SideRunScreen() {
         {r.nets_off.length > 0 && <RunBadge kind="nets" count={r.nets_off.length} />}{r.market_filter_off && <RunBadge kind="filter" />}
       </View>
       <Card>
-        <T size="cap" tone="text2" weight="600" accessibilityRole="header">{`Paper pot · ${x.words}`}</T>
+        <T tone="text2" weight="600" accessibilityRole="header">{`Paper pot · ${x.words}`}</T>
         <T size="xl">{p.pot}</T>
         {p.first ? <T>{p.first}</T> : <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: t.space[2] }}>{p.day && <Figure v={p.day.up ? 1 : -1}>{p.day.t}</Figure>}{p.total && <Figure v={p.total.up ? 1 : -1}>{p.total.t}</Figure>}</View>}
         {r.not_tested && <T tone="text2">{SIDE_WORDS.notTested}</T>}
         {r.note ? <T tone="text2">{r.note}</T> : null}
         <T size="cap" tone="text2">{SIDE_CAP_GAP}</T><T size="cap" tone="text2">{SIDE_WORDS.how(r)}</T>
       </Card>
-      {positions.length > 0 && <>
-        <T weight="600" accessibilityRole="header">{`Holding ${positions.length}`}<T size="sm" tone="text2">{` · ${x.words}`}</T></T>
-        <Rows label="Holdings">{positions.map((h) => <Row key={h.symbol} symbol={h.symbol} start={<CompanyTile symbol={h.symbol} />} title={h.symbol} sub={`since ${dateWord(h.since)}`} end={money(h.value)} />)}</Rows></>}
+      {positions.length > 0 &&
+        <Card><T weight="600" accessibilityRole="header">{`Holding ${positions.length}`}<T size="sm" tone="text2">{` · ${x.words}`}</T></T>
+        <View>{positions.map((h, i) => <View key={h.symbol} accessible style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: t.space[3], borderTopWidth: i ? 1 : 0, borderTopColor: t.c.line }}><View><T weight="600">{h.symbol}</T><T size="sm" tone="text2">{`since ${dateWord(h.since)}`}</T></View><T weight="600">{money(h.value)}</T></View>)}</View></Card>}
       {days.length > 0 && <T size="cap" tone="text2">{`${days.length} ${days.length === 1 ? "evening" : "evenings"} simulated · ${x.words}`}</T>}
       {r.status === "active" && (
         <View style={{ gap: t.space[2] }}>
