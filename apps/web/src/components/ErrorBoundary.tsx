@@ -7,6 +7,7 @@
 // so it adds no CSS.
 import { Component, Fragment, type ErrorInfo, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { failuresShown } from "./lazyPage";
 
 export const BOUNDARY_TEXT = "This part couldn't load.";
 
@@ -33,13 +34,14 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: unknown, info: ErrorInfo) {
     console.error(`[boundary] ${this.props.name} failed to render:`, error, info.componentStack ?? "");
+    failuresShown(); // #1933: a page chunk that failed is asked for again on the next try
   }
 
   componentDidUpdate(prev: Props) {
     if (this.state.error !== null && prev.resetKey !== this.props.resetKey) this.retry();
   }
 
-  /** Re-mount the children: a new key gives them fresh state (a lazy chunk that failed to load stays failed; Reload). */
+  /** Re-mount the children: a new key gives them fresh state, and a page chunk that failed is imported again. */
   retry = () => this.setState((s) => ({ error: null, attempt: s.attempt + 1 }));
 
   render() {
