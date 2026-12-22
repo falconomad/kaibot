@@ -4,8 +4,8 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { View, useWindowDimensions } from "react-native";
 import { NAME } from "@kaibot/shared/brand";
-import { CARD, PICKER_WORDS } from "@kaibot/shared/profiles/cards";
-import { FILTER_ASK, LEVEL_ORDER, REST, endLine, filterLive, filterText, levelFacts, levelLabel, levelSettings, levelTitle, netsLocked } from "@kaibot/shared/profiles/levels";
+import { PICKER_WORDS } from "@kaibot/shared/profiles/cards";
+import { FILTER_ASK, LEVEL_ORDER, REST, endLine, filterLive, filterText, levelFacts, levelSettings, levelTitle, netsLocked } from "@kaibot/shared/profiles/levels";
 import type { ProfileKind } from "@kaibot/shared/profiles/types";
 import { type ProfileStart, useProfileStart } from "@kaibot/shared/profiles/useStart";
 import { LEVELS } from "@kaibot/shared/model";
@@ -57,7 +57,7 @@ const Back = ({ label, onPress }: { label: string; onPress: () => void }) => { c
 /** "kaibo does it all.": every setting and net, then the start. Without `s` it only explains. */
 export function DefaultSheet({ open, onClose, s }: { open: boolean; onClose: () => void; s?: ProfileStart }) {
   // the start stays in sight, as on the web; on a short screen it comes after the list
-  const tall = useWindowDimensions().height >= 740, start = s && <StartFooter s={s} label={`Start with ${CARD.default.title}`} intent={{ kind: "default", settings: {} }} />;
+  const tall = useWindowDimensions().height >= 740, start = s && <StartFooter s={s} intent={{ kind: "default", settings: {} }} />;
   return (
     <Sheet open={open} onClose={onClose} title={`${NAME} does it all.`} busy={s?.start.isPending} footer={tall ? start : undefined} testID="default-sheet">
       <T tone="text2">{`You choose the pot. ${NAME} chooses the stocks, buys, sells and watches itself. Every safety net is on and cannot be switched off in this profile.`}</T>
@@ -92,7 +92,7 @@ function LevelScreen({ kind, s, back }: { kind: "guided" | "flexible"; s: Profil
           <Toggle on={filterOn} name={`Market filter. ${filterText(live, filterOn)}`} disabled={!live} onChange={(on) => { if (on) setFilterOn(true); else setAsking(true); }} />
         </View>
       )}
-      <StartFooter s={s} label={levelLabel(kind, level, filterOn)} intent={{ kind, settings: levelSettings(kind, level, filterOn) }} />
+      <StartFooter s={s} intent={{ kind, settings: levelSettings(kind, level, filterOn) }} />
       <Sheet open={rest} onClose={() => setRest(false)} title={netsLocked(kind)}><T tone="text2">{`${REST}.`}</T><NetRows level={level} yours={kind === "flexible" ? ["market_filter"] : []} /></Sheet>
       <Sheet open={asking} onClose={() => setAsking(false)} title={FILTER_ASK.title} footer={<><Button full primary label={FILTER_ASK.keep} onPress={() => setAsking(false)} /><Button full label={FILTER_ASK.off} onPress={() => { setFilterOn(false); setAsking(false); }} /></>}>
         <T>{FILTER_ASK.text(level)}</T>

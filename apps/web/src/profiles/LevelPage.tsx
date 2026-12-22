@@ -14,7 +14,7 @@ import { KIND_ICON } from "./Picker";
 import { GROUP_ICON, NetRows } from "./NetRows";
 import { RunBadge } from "./Badge";
 import { StartFooter } from "./StartFooter";
-import { FILTER_ASK, GAUGE, LEVEL_ORDER, REST, angleOf, endLine, filterLive, filterText, gaugeArc, gaugeAt, gaugeTrack, levelFacts, levelLabel, levelSettings, netsLocked, levelTitle, pt } from "./levels";
+import { FILTER_ASK, GAUGE, LEVEL_ORDER, REST, angleOf, endLine, filterLive, filterText, gaugeArc, gaugeAt, gaugeTrack, levelFacts, levelSettings, netsLocked, levelTitle, pt } from "./levels";
 import type { ProfileStart } from "./useStart";
 import "../components/toggle.css";
 
@@ -94,7 +94,6 @@ export function LevelPage({ kind, s, back }: { kind: "guided" | "flexible"; s: P
   const live = filterLive(s.caps.data);
   const off = kind === "flexible" && !filterOn;
   const settings = levelSettings(kind, level, filterOn);
-  const label = levelLabel(kind, level, filterOn);
   return (
     <div className={`pf-level pf-k-${kind}`}>
       <div className="pf-level-main">
@@ -131,7 +130,7 @@ export function LevelPage({ kind, s, back }: { kind: "guided" | "flexible"; s: P
         <div className="lc"><div className="lc-row"><span className="pf-g-nets"><NetChip on /></span><span className="lc-words"><b id="pf-else-h">{netsLocked(kind)}</b><span className="lc-sub">{REST}</span></span></div></div>
         {nets}
       </section>}
-      <div className="pf-level-foot"><StartFooter s={s} label={label} intent={{ kind, settings }} /></div>
+      <div className="pf-level-foot"><StartFooter s={s} intent={{ kind, settings }} /></div>
       {!wide && <Sheet open={rest} onClose={() => setRest(false)} title={netsLocked(kind)}><p className="pf-lead">{REST}.</p>{nets}</Sheet>}
       <Sheet open={asking} onClose={() => setAsking(false)} title={FILTER_ASK.title}>
         <p>{FILTER_ASK.text(level)}</p>
