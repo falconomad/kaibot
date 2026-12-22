@@ -442,9 +442,14 @@ function PendingShell({ path, search }: { path: string; search: string }) {
  *  page is there at once and rises by itself (components/KeptPages.tsx). Later updates of the same visit never use it. */
 function usePageTransition(visit: string): "kb-nav" | "none" {
   const drawn = useRef(visit);
-  useEffect(() => { drawn.current = visit; }, [visit]);
+  const [, again] = useState(0);
   const d = typeof document === "undefined" ? undefined : document.documentElement.dataset.nav;
-  return drawn.current !== visit && (d === "forward" || d === "back") ? "kb-nav" : "none";
+  const vt = drawn.current !== visit && (d === "forward" || d === "back") ? "kb-nav" : "none";
+  useEffect(() => {
+    drawn.current = visit;
+    if (vt === "kb-nav") again((n) => n + 1); // switched off again, or the page's own refresh after a Back would slide twice
+  }, [visit]); // eslint-disable-line react-hooks/exhaustive-deps
+  return vt;
 }
 
 export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | null; tabs?: ComponentProps<typeof KeptPages>["tabs"]; ready?: boolean } = {}) {
