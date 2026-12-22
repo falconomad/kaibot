@@ -78,7 +78,8 @@ test("one door to the database and one to the web's own server; no broker, no we
     [/createNativeClient\(|new (PostgrestClient|AuthClient)\(/, ["src/supabase.ts"]],
     [/\.from\(["'`]/, []],
     [/alpaca\.markets|APCA-|service_role|sb_secret_|XMLHttpRequest|react-native-webview|\beval\(/i, []],
-    [/console\.(log|info|debug|warn|error)\(/, []],
+    // a page that failed to draw says so in the phone's log, as on the web: the error, never an answer or a typed word
+    [/console\.(log|info|debug|warn|error)\(/, ["src/ui/ErrorBoundary.tsx"]],
   ];
   const extra = only.flatMap(([re, ok]) => files.filter((f) => re.test(f.text) && !ok.includes(f.name.replace(/\\/g, "/"))).map((f) => `${f.name}: ${re.source.slice(0, 40)}`));
   expect(extra).toEqual([]);
