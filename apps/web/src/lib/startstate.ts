@@ -2,7 +2,9 @@
 // startstate.test.ts. Sources: the overview's unapplied commands (kb_overview lists only commands with
 // applied_at null), the run's status, and the engine heartbeat (`ts`, `detail.state`, `detail.next_open`).
 // Only a stale heartbeat makes it say the run waits for the engine.
-import type { Overview, Run } from "./api";
+import type { Level, Overview, Run } from "./api";
+import { dateEt, money, timeBoth } from "./fmt";
+import { LEVELS } from "./model";
 import { serverNow } from "./serverclock"; // #886 (W-12): heartbeat ages on the database's clock
 
 export const ENGINE_FRESH_S = 90; // the engine chip's limit (Shell.engineChip)
@@ -52,4 +54,19 @@ export function startState(run: Run, o: Overview | undefined, now = serverNow())
   const next = typeof d?.next_open === "string" && Number.isFinite(Date.parse(d.next_open)) ? d.next_open : null;
   const marketOpen = online && (d?.state === "trading" || d?.state === "managing");
   return { kind: "scheduled", online, nextOpen: online ? next : null, marketOpen };
+}
+
+/** A new run between "Start paper run" and its first session, in words; null when there is none. */
+export function startWords(s: StartState): { lead?: string; text: string; warn: boolean } | null {
+  if (s.kind === "none") return null;
+  if (s.kind === "scheduled") {
+    const when = s.marketOpen ? "the market is open, so it starts within a minute or two"
+      : s.nextOpen ? `starts at the next open, ${dateEt(s.nextOpen)}, ${timeBoth(s.nextOpen)}` : "starts at the next open";
+    return { lead: "The engine has accepted it.", warn: false, text: s.online ? `Scheduled: ${when}.`
+      : "Scheduled: it starts at the next open, if the engine is running then (its last heartbeat is more than 90 seconds old)." };
+  }
+  const run = `A new run${s.amount !== null ? ` of ${money(s.amount)}${s.level && LEVELS[s.level as Level] ? ` at ${LEVELS[s.level as Level].name}` : ""}` : ""}`;
+  if (s.kind === "queued_waiting") return { warn: true, text: `${run} is queued. It waits for the engine: its last heartbeat is more than 90 seconds old.` };
+  if (s.kind === "queued_selling") return { warn: false, text: `${run} is waiting: the old run's sale is not complete yet, buys are blocked.` };
+  return { warn: false, text: `${run} is queued. The engine is online and picks it up within about 10 seconds.` };
 }

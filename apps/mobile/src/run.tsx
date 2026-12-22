@@ -9,6 +9,7 @@ import { dbUnreachable } from "@kaibot/shared/ownernotes";
 import { overviewPollMs, poll, STALE } from "@kaibot/shared/poll";
 import { serverNow } from "@kaibot/shared/serverclock";
 import { type PageLink, type RunCtx, shellFacts } from "@kaibot/shared/shellstate";
+import type { Snapshot } from "@kaibot/shared/snapshot";
 import { type TradingState, tradingState } from "@kaibot/shared/tradingstate";
 import type { Run } from "@kaibot/shared/types";
 import { useOnline } from "./net";
@@ -39,15 +40,15 @@ const GateCtx = createContext<Gate | null>(null);
 export const useGate = () => useContext(GateCtx);
 
 /** `path`: where the owner is, for how often the overview is asked (5 s on Home and Safety, 15 s elsewhere). `on`: only a
- *  signed-in owner's app asks at all. The pages themselves are held back by app/_layout.tsx while `useGate()` says why. */
-export function RunProvider({ children, path, on = true }: { children: ReactNode; path: string; on?: boolean }) {
+ *  signed-in owner's app asks at all. `snapshot`: the last visit's figures, for Home until the live answers land (web P7-2). The pages themselves are held back by app/_layout.tsx while `useGate()` says why. */
+export function RunProvider({ children, path, on = true, snapshot = null }: { children: ReactNode; path: string; on?: boolean; snapshot?: Snapshot | null }) {
   const online = useOnline();
   const [picked, setPicked] = useState<number | null>(savedRun);
-  const runs = useQuery({ queryKey: ["runs"], queryFn: api.runs, enabled: on, ...poll(60_000) });
+  const runs = useQuery({ queryKey: ["runs"], queryFn: api.runs, enabled: on, placeholderData: snapshot?.runs, ...poll(60_000) });
   const list = useMemo(() => runs.data ?? [], [runs.data]);
   const run: Run | undefined = list.find((r) => r.id === picked) ?? defaultRun(list);
   const paper = run?.kind === "paper";
-  const overview = useQuery({ queryKey: ["overview", run?.id], queryFn: () => api.overview(run!.id), enabled: !!run,
+  const overview = useQuery({ queryKey: ["overview", run?.id], queryFn: () => api.overview(run!.id), enabled: !!run, placeholderData: snapshot && run?.id === snapshot.runId ? snapshot.overview : undefined,
     refetchInterval: (q) => overviewPollMs(run, q.state.data, undefined, path), refetchIntervalInBackground: false });
   const book = useQuery({ queryKey: ["book", run?.id], queryFn: () => api.book(run!.id), enabled: paper, staleTime: STALE.daily, ...poll(300_000) });
   const health = useQuery({ queryKey: ["health"], queryFn: api.health, enabled: paper, retry: false, ...poll(60_000) });
@@ -58,16 +59,20 @@ export function RunProvider({ children, path, on = true }: { children: ReactNode
     const gate: Gate = runs.isError ? { kind: "error", error: runs.error, retry: () => { void runs.refetch(); } } : { kind: runs.isPending ? "loading" : "none" };
     return <GateCtx.Provider value={gate}>{children}</GateCtx.Provider>;
   }
-  const o = overview.data, events = health.data?.events;
+  // Stored figures: only Home gets them, with their time. The status, the halt bar and the meters are worked out from live
+  // answers only, and every other page (Safety's Pause and Sell everything among them) waits: app/_layout.tsx.
+  const stored = !!snapshot && (runs.isPlaceholderData || overview.isPlaceholderData);
+  const o = stored ? undefined : overview.data, events = health.data?.events;
   const dbDown = !!o && overview.isError && dbUnreachable(overview.error);
   const link: PageLink = { offline: !online, dbDown, since: overview.dataUpdatedAt || null };
-  const facts = shellFacts({ run, o, book: book.data, events, link, stored: false, failed: overview.isError });
+  const facts = shellFacts({ run, o, book: book.data, events, link, stored, failed: overview.isError });
   const ts = paper && (o || !online) ? tradingState(run, o, events, serverNow(), online, dbDown ? link.since ?? NaN : null) : null;
-  const ctx: RunCtx = { run, runs: list, overview: o, overviewError: !o && overview.isError ? overview.error : undefined, retryOverview: () => { void overview.refetch(); },
-    link, meters: { dayPct: facts.dayPct, dd: facts.limits?.dd ?? facts.dd, replay: run.kind === "replay", limits: facts.limits },
+  const ctx: RunCtx = { run, runs: list, overview: stored ? overview.data : o, overviewError: !overview.data && overview.isError ? overview.error : undefined, retryOverview: () => { void overview.refetch(); },
+    link, meters: stored ? undefined : { dayPct: facts.dayPct, dd: facts.limits?.dd ?? facts.dd, replay: run.kind === "replay", limits: facts.limits },
     pickRun: (id) => { setPicked(id); try { localStorage.setItem(RUN_KEY, String(id)); } catch { /* the pick lasts this visit */ } },
-    risk: facts.risk, red: facts.red, stops: facts.stops, asOf: null };
-  return <GateCtx.Provider value={null}><Ctx.Provider value={{ ctx, facts, ts, readAt: overview.dataUpdatedAt || null, dbDown, online, pending: overview.isPending }}>{children}</Ctx.Provider></GateCtx.Provider>;
+    risk: facts.risk, red: facts.red, stops: stored ? undefined : facts.stops,
+    asOf: stored ? { at: snapshot.at, book: snapshot.runId === run.id ? snapshot.book : null, series: snapshot.runId === run.id ? snapshot.series : null } : null };
+  return <GateCtx.Provider value={null}><Ctx.Provider value={{ ctx, facts, ts, readAt: stored ? snapshot.at : overview.dataUpdatedAt || null, dbDown, online, pending: overview.isPending }}>{children}</Ctx.Provider></GateCtx.Provider>;
 }
 export function useFrame(): Frame | null { return useContext(Ctx); }
 export function useRunCtx(): RunCtx {

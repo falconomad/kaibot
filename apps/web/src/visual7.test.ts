@@ -4,8 +4,8 @@
 import { describe, expect, it } from "vitest";
 import css from "./app.css?raw";
 import toggleCss from "./components/toggle.css?raw";
-import controls from "./lib/useControls.ts?raw";
 import tokens from "./tokens.css?raw";
+import controls from "./lib/useControls.ts?raw";
 // the same check `npm run build` runs on its output
 import { check as cssCheck } from "../scripts/css_check.mjs";
 
@@ -70,6 +70,6 @@ describe("#1663 (D7-4): a short page does not scroll", () => {
 
 describe("#1679 (S7-12): Safety's two sentences are apart", () => {
   it("a space before the name after 'end the run.'", () => {
-    expect(controls).toContain('sell everything and end the run. ${NAME} applies');
+    expect(controls).toContain("sell everything and end the run. ${NAME} applies"); // one sentence after the other, in lib/useControls.ts
   });
 });

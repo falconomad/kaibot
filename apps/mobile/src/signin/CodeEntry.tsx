@@ -2,8 +2,7 @@
 import { useState } from "react";
 import { isEmailCode } from "@kaibot/shared/emailcode";
 import { useAuth } from "../auth";
-import { Button } from "../ui/Button";
-import { Field, Problem } from "./Card";
+import { Act, Field, Problem } from "./Card";
 
 export function CodeEntry({ email, action = "Sign in" }: { email: string; action?: string }) {
   const { verifyCode } = useAuth();
@@ -19,7 +18,7 @@ export function CodeEntry({ email, action = "Sign in" }: { email: string; action
     <>
       <Field label="Code from the email" value={code} onChangeText={(v) => { setCode(v); setErr(null); }} onSubmitEditing={() => void check()} keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="one-time-code" autoCapitalize="none" />
       {err && <Problem>{err}</Problem>}
-      <Button primary full label={busy ? "Checking…" : action} busy={busy} disabled={!isEmailCode(code)} onPress={() => void check()} />
+      <Act primary label={busy ? "Checking…" : action} busy={busy} disabled={!isEmailCode(code)} onPress={() => void check()} />
     </>
   );
 }

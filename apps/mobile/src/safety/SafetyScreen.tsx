@@ -17,6 +17,7 @@ import { poll } from "@kaibot/shared/poll";
 import { KEEP_MS, WHY_BEHIND, behindText, parseRunning, releaseBehind } from "@kaibot/shared/release";
 import { type Kv, LINE_TONE, NEWS, NO_RECON, PROC, budgetView, eventDetail, eventText, failingLine, failingText, procView, profileLine, safetyView, usd, versionView } from "@kaibot/shared/safetyview";
 import { refusedPayloadText } from "@kaibot/shared/healthwords";
+import { noDecisionFacts } from "@kaibot/shared/statusrows";
 import { safetyLine } from "@kaibot/shared/safetyline";
 import { engineChip } from "@kaibot/shared/shellstate";
 import { UNKNOWN_STOPS, holdingsLine } from "@kaibot/shared/stopfacts";
@@ -31,6 +32,7 @@ import { RunBadges } from "../profiles/RunBadges";
 import { Accordion } from "../ui/Accordion";
 import { Button } from "../ui/Button";
 import { Card, FillCard } from "../ui/Card";
+import { FactRow } from "../ui/FactRow";
 import { KV } from "../ui/KV";
 import { Tag } from "../ui/Pill";
 import { Screen } from "../ui/Screen";
@@ -117,6 +119,8 @@ function Page({ h, dm, controls, ctx }: { h: Health; dm: Parameters<typeof safet
           </Sheet>
         </>
       )}
+      {chip.journal && <FactRow f={{ key: "journal", tone: "breach", title: "Stopped: its journal is damaged", text: `${NAME} stopped because its journal is damaged · needs you at the Mac`, body: [{ journal: stops }] }} />}
+      {noDecisionFacts(v.md, chip.live ? null : h.events, stops).map((f) => <FactRow key={f.key} f={f} />)}
       {controls}
 
       <SectionHead>Safety checks</SectionHead>

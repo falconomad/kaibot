@@ -68,7 +68,7 @@ export function StatusStrip({ f }: { f: Frame }) {
   const beat = facts.engineBeat, next = ts && !wrong ? nextDecision(engineDetail(f.ctx.overview?.heartbeat), serverNow()) : null;
   const words = ts ? LABEL_TINY[ts.kind] : facts.chip.text;
   const rest = ts ? ` · ${MARKET_SHORT[marketSession(serverNow(), beat)]}${next ? ` · next decision ${next}` : ""}` : facts.chip.sub ? ` · ${facts.chip.sub}` : "";
-  const asOf = readAt ? `as of ${hm(readAt)}` : "";
+  const asOf = readAt && !f.ctx.asOf ? `as of ${hm(readAt)}` : "";
   return (
     <Press scale={0.99} onPress={() => router.navigate("/safety")} accessibilityRole="link" accessibilityHint="Opens Safety"
       accessibilityLabel={`Trading: ${ts ? `${tradingLine(ts)}${ts.needsYou ? " (needs you)" : ""}${next ? ` · next decision ${next}` : ""}` : `${facts.chip.text} ${facts.chip.sub}`}${asOf ? ` · ${asOf}` : ""}`}
