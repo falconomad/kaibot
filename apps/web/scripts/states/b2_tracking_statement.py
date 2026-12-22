@@ -1,8 +1,10 @@
 # ruff: noqa: E501  (the browser scripts here are JavaScript inside strings, as in mobile_check.py)
-"""#1363 / #1291 "Against the test", #1290 "Download" on Results, and #1289 the review-date line on Home (lane bff2).
+"""#1363 / #1291 "Against the test", #1290 the statement and downloads on Results, and #1289 the review-date line on
+Home (lane bff2).
 
-Results with a tracking report and a statement shows both blocks, without a report hides "Against the test"; at 320,
-393 and 1440 px nothing sticks out. Home on Mon 25 Jan 2027 (6 days before the experiment's end date) shows the
+Since S7-23 (#1679) the two are in their own places: Results' row "Statement and downloads" opens a sheet with the
+month's statement, and the rule's page says "Against the test" in its Evidence, only when there is a report; at 320, 393
+and 1440 px nothing sticks out. Home on Mon 25 Jan 2027 (6 days before the experiment's end date) shows the
 review line under the experiment label, and on 22 Jan it does not."""
 from __future__ import annotations
 
@@ -53,7 +55,6 @@ class Mock(mock_data.Mock):
         return super().rpc(fn, a)
 
 
-FIT = "(() => [document.documentElement.scrollWidth > innerWidth + 1, [...document.querySelectorAll('section h2')].map((h) => h.innerText)])()"
 
 
 def page(browser, at, mock, path, w, h):
@@ -74,33 +75,35 @@ def run(browser, dist, fails: list[str]) -> None:
     for w, h in [(320, 568), (393, 852), (1440, 900)]:
         ctx, pg = page(browser, AT, Mock("running", AT), "/results", w, h)
         try:
-            pg.wait_for_selector("#dl-h", timeout=15000)
-            pg.wait_for_selector("#test-h", timeout=8000)
+            pg.click("button:has-text('Statement and downloads')", timeout=15000)
+            pg.wait_for_selector("[role=dialog] #dl-h", timeout=8000)
+            pg.wait_for_selector("[role=dialog] .res-dl-figs", timeout=8000)
             pg.wait_for_timeout(800)
-            over, heads = pg.evaluate(FIT)
-            txt = pg.inner_text("body")
+            over, wide, txt = pg.evaluate("(() => { const d = document.querySelector('[role=dialog]'); return [document.documentElement.scrollWidth > innerWidth + 1, "
+                                          "d.scrollWidth > d.clientWidth + 1 || d.getBoundingClientRect().right > innerWidth + 1, d.innerText]; })()")
             if SHOTS:
-                pg.locator(".res-test").screenshot(path=f"{SHOTS}/against_test_{w}.png")
                 pg.locator(".res-dl").screenshot(path=f"{SHOTS}/download_{w}.png")
         except Exception as e:
-            over, heads, txt = True, [], str(e)[:120]
-        print(f"  results {w}: overflow={over} heads={heads}")
-        if over or "Against the test" not in heads or "Download" not in heads or "Adds up to the ledger to the cent." not in txt \
-                or "Not judged yet." not in txt:
-            fails.append(f"bff2 results at {w} px: overflow {over}, heads {heads}, {txt[:120]!r}")
+            over, wide, txt = True, True, str(e)[:120]
+        print(f"  results {w}: overflow={over} sheet wide={wide} adds up={'Adds up to the ledger to the cent.' in txt}")
+        if over or wide or "Download" not in txt or "Adds up to the ledger to the cent." not in txt:
+            fails.append(f"bff2 results at {w} px: overflow {over}, sheet wide {wide}, {txt[:120]!r}")
         ctx.close()
-    # no report: the block is not there
-    ctx, pg = page(browser, AT, Mock("running", AT, track=False), "/results", 393, 852)
-    try:
-        pg.wait_for_selector("#dl-h", timeout=15000)
-        pg.wait_for_timeout(500)
-        none = pg.locator("#test-h").count() == 0
-    except Exception:
-        none = False
-    print(f"  results without a report: hidden={none}")
-    if not none:
-        fails.append("bff2: 'Against the test' shows without a report")
-    ctx.close()
+        # with a report the rule's Evidence says it; without one the row is not there
+        for track in (True, False):
+            ctx, pg = page(browser, AT, Mock("running", AT, track=track), "/rule", w, h)
+            try:
+                pg.wait_for_selector(".rule-ev", timeout=15000)
+                pg.wait_for_timeout(1000)
+                over = pg.evaluate("document.documentElement.scrollWidth > innerWidth + 1")
+                txt = pg.inner_text(".rule-ev")
+            except Exception as e:
+                over, txt = True, str(e)[:120]
+            said = "Against the test" in txt and "Not judged yet." in txt
+            print(f"  rule {w}, report {track}: overflow={over} said={said}")
+            if over or said != track or (not track and "Against the test" in txt) or "Ten-year test" not in txt:
+                fails.append(f"bff2 rule at {w} px, report {track}: overflow {over}, {txt[:200]!r}")
+            ctx.close()
     # the review line on Home: from 7 Berlin days before 31 Jan, not 8 or more
     for at, want in [(dt.datetime(2027, 1, 25, 18, 0, tzinfo=dt.UTC), True), (dt.datetime(2027, 1, 22, 18, 0, tzinfo=dt.UTC), False)]:
         ctx, pg = page(browser, at, Mock("running", at), "/", 393, 852)

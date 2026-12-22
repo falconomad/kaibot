@@ -36,10 +36,7 @@ def run(browser, dist, fails: list[str]) -> None:
             pg.wait_for_timeout(500)
         except Exception as e:
             asof = f"none ({str(e)[:60]})"
-        try:
-            pg.get_by_role("tab", name="Closed").click(timeout=4000)
-        except Exception:
-            pg.locator("button", has_text="Closed").first.click()
+        pg.click("main nav a[href='/positions?show=closed']", timeout=8000)  # page map v6: a segment is a link
         pg.wait_for_timeout(1500)
         body = pg.evaluate("document.querySelector('main').innerText")
         closed_rows = body.count("held ")
