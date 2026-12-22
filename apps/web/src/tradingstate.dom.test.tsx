@@ -70,7 +70,7 @@ describe("N1: the top bar says what kaibo does, with the reason in words", () =>
     // no code, none of the engine's text, and never the old all-clear
     expect(chip).not.toMatch(/data_check|benchmark_bar_missing|Buying|nothing blocks|no new entries/);
     // phones: the compact pieces still say the state and the session (#823)
-    expect(pieces(chip)).toEqual({ "trading-tl": "Sell only", "trading-ss": " · Open", "trading-st": " · Open" });
+    expect(pieces(chip)).toEqual({ "trading-mk": "Market open", "trading-tl": "Sell only", "trading-ss": " · Open", "trading-st": " · Open" });
   });
   it("the market filter and an unknown block read as words on the chip too", () => {
     vi.useFakeTimers({ now: OPEN, toFake: ["Date"] });
@@ -128,7 +128,7 @@ describe("phones: a compact top-bar line, never cut off (stakeholder, 27 Nov 202
     vi.useFakeTimers({ now: OPEN, toFake: ["Date"] });
     const chip = chipHtml(shell(paperRun(), b(OPEN, { state: "managing", lease: "degraded" })));
     expect(text(chip.replace(SHORT, "").replace(ASOF, ""))).toContain("Trading: Selling only — database unreachable at start (needs you)");
-    expect(pieces(chip)).toEqual({ "trading-tl": "Sell only", "trading-ss": " · Open", "trading-st": " · Open" });
+    expect(pieces(chip)).toEqual({ "trading-mk": "Market open", "trading-tl": "Sell only", "trading-ss": " · Open", "trading-st": " · Open" });
     vi.useFakeTimers({ now: NIGHT, toFake: ["Date"] });
     const off = chipHtml(shell(paperRun(), { process: "engine", ts: at(NIGHT, 600), detail: { state: "stopped" } }));
     expect(text(off.replace(SHORT, "").replace(ASOF, ""))).toContain("Trading: Not running — asleep · starts ");
