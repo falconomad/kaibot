@@ -27,13 +27,23 @@ import { TEMPLATE_KEYS, type Template } from "../lib/ruleTemplates";
 import { TEMPLATES_NOTE, TemplateCards } from "../components/RuleTemplates";
 import {
   DEFAULT_FIELDS, ENTER_MIN, KEEP_FACTOR, LIST_MIN, LOCKED_WHY, SIGNALS_MAX, TWO_SIGNALS, copyName, editable, fitToList, holdsMax, holdsWords, NAME_MAX, SIGNALS, STAY_MAX,
-  WEEKDAYS, WHY_MAX, autoName, budgetLine, freezeBlocker, lockedRows, readBack, ruleFrom, sentence, sentenceParts, toggleSignal, withEnter, withStay,
-  type Budget, type RuleFields, type StoredRule, type Weekday,
+  WHY_MAX, autoName, budgetLine, freezeBlocker, lockedRows, readBack, ruleFrom, sentence, toggleSignal, withEnter, withStay,
+  nyDay, type Budget, type RuleFields, type StoredRule,
 } from "../lib/rules";
 import { oneLine, plainLineWords } from "../lib/plainLine";
-import { RankPic, SignalPic } from "../components/SignalPic";
+import { SignalPic } from "../components/SignalPic";
+import { HueIcon } from "../components/HueIcon";
+import { Tick } from "../components/GroupCard";
+import { BuilderPin } from "../components/builder/BuilderPin";
+import { STEP_LOOK } from "../components/builder/fields";
+import { StockWall } from "../components/builder/StockWall";
+import { RankGrid } from "../components/builder/RankGrid";
+import { MonthCard, WeekStrip } from "../components/builder/WhenPics";
+import { MarketScene } from "../components/builder/MarketScene";
+import "../components/builder/builder.css";
 import { DualRange } from "../components/DualRange";
 import "../components/hues.css";
+import { serverNow } from "../lib/serverclock";
 import { NAME } from "../brand/brand";
 import { RULES, ruleHref } from "./Rules";
 
@@ -57,6 +67,7 @@ const DescribeIdea = lazy(() => import("../components/DescribeIdea"));
 const ChangeIdea = lazy(() => import("../components/DescribeIdea").then((m) => ({ default: m.ChangeIdea })));
 // B7-2 (#1619): "What it would pick today" loads on demand, beside the rule in words
 const RulePreview = lazy(() => import("../components/RulePreview"));
+const RankStrip = lazy(() => import("../components/RulePreview").then((m) => ({ default: m.RankStrip })));
 
 /** Whether the drafter's use is in the saved rule's test plan yet (R9). */
 type Link_ = { kind: "none" } | { kind: "pending"; loggedId: string } | { kind: "linked" } | { kind: "off"; loggedId: string } | { kind: "error"; loggedId: string };
@@ -144,6 +155,10 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
     try { window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - cover - 8) }); } catch { /* no layout (tests) */ }
     stepHead.current?.focus({ preventScroll: true });
   }, [step]);
+  // #1943: which way the step's content slides in
+  const slide = useRef({ step, way: "" });
+  if (slide.current.step !== step) slide.current = { step, way: step < slide.current.step ? " back" : " fwd" };
+  const done = [fields.universe === "sp500" || !!fields.list, fields.signals.length > 0, true, true, true, !!why.trim()];
   const [save, setSave] = useState<Save>({ kind: "idle" });
   const [sheet, setSheet] = useState(false);
   const [aboutLock, setAboutLock] = useState(false);
@@ -300,8 +315,8 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
   const words = readBack(fields, check.info);
 
   const cards: ReactNode[] = [
-    <Field key="u" n={1} tag={sug("universe")} title="Picks from" hint="Which stocks the rule may buy. Nothing is bought until the rule passes its test and you confirm it.">
-      <RadioGroup label="Picks from" className="rules-choices" optClass="rules-choice" value={pick}
+    <Field key="u" n={1} hue="from" tag={sug("universe")} title="Picks from" hint="Which stocks the rule may buy. Nothing is bought until the rule passes its test and you confirm it.">
+      <RadioGroup label="Picks from" className="rules-choices three" optClass="rules-choice" value={pick}
         onChange={(v) => {
           setPick(v); setFromTheme(null);
           if (v !== pick) themeKeys[1]([]);
@@ -309,9 +324,10 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
           edit(() => setFields((f) => (v === "sp500" ? { ...f, universe: "sp500", list: null, listId: null }
             : v === "theme" ? { ...f, universe: "list", list: null, listId: null } : { ...f, universe: "list" })));
         }}
-        options={[{ value: "sp500" as const, label: "The S&P 500", content: <Choice title="The S&P 500" line="About 500 large US companies." /> },
-          { value: "theme" as const, label: "A theme", content: <Choice title="A theme" line="Start from stocks grouped by theme; saved as one of your lists." /> },
-          { value: "list" as const, label: "One of my lists", content: <Choice title="One of my lists" line="Every ticker must pass the ticker check. A list needs at least as many stocks as the rule holds (5 to 30)." /> }]} />
+        options={[{ value: "sp500" as const, label: "The S&P 500", content: <Choice pic="wall" on={pick === "sp500"} title="The S&P 500" line="About 500 large US companies." /> },
+          { value: "theme" as const, label: "A theme", content: <Choice pic="theme" on={pick === "theme"} title="A theme" line="Start from stocks grouped by theme; saved as one of your lists." /> },
+          { value: "list" as const, label: "One of my lists", content: <Choice pic="list" on={pick === "list"} title="One of my lists" line="Every ticker must pass the ticker check. A list needs at least as many stocks as the rule holds (5 to 30)." /> }]} />
+      {pick === "sp500" && <StockWall />}
       {pick === "theme" && <ThemeLists idPrefix="rb-th" picked={themeKeys} onSaved={(nm) => {
         setPick("list"); setFromTheme(nm);
         edit(() => setFields((f) => ({ ...f, universe: "list", list: nm, listId: lib.data?.lists.find((l) => l.name === nm)?.id ?? null })));
@@ -321,10 +337,21 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
         <ListPicker value={fields.list} onChange={(v) => edit(() => setFields((f) => ({ ...f, list: v, listId: lib.data?.lists.find((l) => l.name === v)?.id ?? null })))} />
         {listNote && <p className="rules-note rules-fit" role="status">{listNote}{fittedNote}</p>}
         {check.info && <ListCheck items={check.items} info={check.info} retry={check.retry} holds={fields.enterN} />}
+        <p className="muted rules-note">A rule on a hand-picked list is exploratory only: its test shows what happened, but it cannot pass.</p>
       </>}
     </Field>,
-    <Field key="s" n={2} tag={sug("signals")} title="Looks for" hint={`Choose one or two. ${TWO_SIGNALS}`}>
-      <div className="rules-tiles" role="group" aria-label="Looks for" aria-describedby="sig-full">
+    <Field key="s" n={2} hue="look" tag={sug("signals")} title="Looks for" hint={`Choose one or two. ${TWO_SIGNALS}`}>
+      <div className="rb-slots">
+        {Array.from({ length: SIGNALS_MAX }, (_, i) => {
+          const id = fields.signals[i], s = id ? menu.find((x) => x.id === id) : null;
+          return id ? (
+            <button key={i} type="button" className="full" aria-label={`Remove ${s?.title ?? id}`} onClick={() => { setSigFull(false); edit(() => setFields((f) => ({ ...f, signals: toggleSignal(f.signals, id) }))); }}>
+              <i aria-hidden="true">{i + 1}</i><span>{s?.title ?? id}</span><span aria-hidden="true">×</span></button>
+          ) : <span key={i}><i aria-hidden="true">{i + 1}</i><span>{i === 0 ? "tap a card below" : "add one more, if you like"}</span></span>;
+        })}
+      </div>
+      {phone && <Suspense fallback={null}><RankStrip fields={fields} /></Suspense>}
+      <div className="rules-tiles two" role="group" aria-label="Looks for" aria-describedby="sig-full">
         {menu.map((s) => {
           const on = fields.signals.includes(s.id);
           // B7-7 (#1624): at two, the others are off and say why; a third tap never swaps one out
@@ -333,8 +360,8 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
             <button key={s.id} type="button" className={`rules-tile${full ? " full" : ""}`} aria-pressed={on} aria-disabled={full || undefined}
               onClick={() => { if (full) { setSigFull(true); return; } setSigFull(false); edit(() => setFields((f) => ({ ...f, signals: toggleSignal(f.signals, s.id) }))); }}>
               <span className="rules-tile-in">
-                <span className="rules-tile-top"><SignalPic id={s.id} /><span className={`rules-mark${on ? " on" : ""}`} aria-hidden="true">{on ? "✓" : ""}</span></span>
-                <b>{s.title}</b>
+                <span key={String(on)} className={`rb-sig${on ? " draw" : ""}`}><SignalPic id={s.id} /></span>
+                <span className="rules-tile-top"><b>{s.title}</b><span className={`gc-tick${on ? " on" : ""}`} aria-hidden="true">{on ? fields.signals.indexOf(s.id) + 1 : ""}</span></span>
                 <span className="muted rules-tile-meta">{s.sentence}</span>
               </span>
             </button>
@@ -346,6 +373,7 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
     </Field>,
     <Field key="h" n={3} hue="hold" tag={sug("holds")} title="Holds" hint="How many stocks it buys, and how long it keeps one.">
       {listNote && <p className="rules-note rules-fit">{listNote}{fittedNote}</p>}
+      <RankGrid n={fields.enterN} m={fields.stayM} size={listSize} />
       <DualRange from={1} to={STAY_MAX}
         lo={{ label: "Buys from the top", value: fields.enterN, min: ENTER_MIN, max: maxN, say: `${fields.enterN} stocks`,
           fewer: "Fewer: Buys from the top", more: "More: Buys from the top", onChange: (v) => edit(() => setFields((f) => withEnter(f, v))) }}
@@ -355,40 +383,37 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
       {listSize !== null && listSize >= LIST_MIN && fields.stayM >= listSize && <p className="rules-note rules-never" role="status">Your list has {listSize} stocks, so a line at rank {fields.stayM} never sells one.</p>}
       {fields.stayM !== Math.min(STAY_MAX, fields.enterN * KEEP_FACTOR) && <p style={{ margin: "var(--sp-3) 0 0" }}>
         <button type="button" onClick={() => edit(() => setFields((f) => withStay(f, f.enterN * KEEP_FACTOR)))}>Keep twice as many as it buys</button></p>}
-      {/* B7-9 (#1626): rank as a picture and in plain words, and why the sell line starts where it does */}
-      <div className="rules-rank">
-        <RankPic n={fields.enterN} m={fields.stayM} />
-        <p className="muted rules-note">Every decision day {NAME} ranks the stocks from best (1) down. It buys {holdsWords(fields).replace(/^up to \d+ stocks: it buys /, "")}.
+      {/* B7-9 (#1626): in plain words, and why the sell line starts where it does */}
+      <p className="muted rules-note">Every decision day {NAME} ranks the stocks from best (1) down. It buys {holdsWords(fields).replace(/^up to \d+ stocks: it buys /, "")}.
           {" "}A new rule starts its sell line at {KEEP_FACTOR} times the number it buys, so a small slip in the ranking does not sell a stock at once.</p>
-      </div>
     </Field>,
-    <Field key="d" n={4} tag={sug("cadence")} title="Decides" hint="When the rule looks again.">
-      <RadioGroup label="Decides" className="seg" value={fields.cadence}
+    <Field key="d" n={4} hue="when" tag={sug("cadence")} title="Decides" hint="When the rule looks again.">
+      <RadioGroup label="Decides" className="seg rb-seg" value={fields.cadence}
         onChange={(v) => edit(() => setFields((f) => ({ ...f, cadence: v })))}
         options={[{ value: "weekly", label: "Weekly" }, { value: "monthly", label: "Monthly" }]} />
       {fields.cadence === "weekly" ? (
-        <RadioGroup label="After the close of" className="chips rules-days" optClass="chip-btn rules-day" value={fields.weekday}
-          onChange={(v) => edit(() => setFields((f) => ({ ...f, weekday: v as Weekday })))}
-          options={WEEKDAYS.map((d) => ({ value: d.day, label: d.long, content: d.short }))} />
-      ) : <p className="rules-locked-line"><Lock /> After the close of the first trading day of each month. {NAME} sets this day.</p>}
+        <WeekStrip key="w" day={fields.weekday} onChange={(v) => edit(() => setFields((f) => ({ ...f, weekday: v })))} />
+      ) : <><MonthCard key="m" today={nyDay(new Date(serverNow()))} />
+        <p className="rules-locked-line"><Lock /> After the close of the first trading day of each month. {NAME} sets this day.</p></>}
       <p className="rules-locked-line"><Lock /> Orders always go out near the close of the next session. {NAME} sets this.</p>
     </Field>,
-    <Field key="f" n={5} tag={sug("filter")} title="Stays out when" hint="A market filter for new buys.">
+    <Field key="f" n={5} hue="out" tag={sug("filter")} title="Stays out when" hint="A market filter for new buys.">
       <RadioGroup label="Stays out when" className="rules-choices" optClass="rules-choice" value={fields.filter}
         onChange={(v) => edit(() => setFields((f) => ({ ...f, filter: v })))}
-        options={[{ value: "none", label: "Never", content: <Choice title="Never" line="It always picks, whatever the market does." /> },
-          { value: "index_trend", label: "When the S&P 500 is below its long average", content: <Choice title="When the S&P 500 is below its long average"
+        options={[{ value: "none", label: "Never", content: <Choice icon="bolt" on={fields.filter === "none"} title="Never" line="It always picks, whatever the market does." /> },
+          { value: "index_trend", label: "When the S&P 500 is below its long average", content: <Choice icon="umb" on={fields.filter === "index_trend"} title="When the S&P 500 is below its long average"
             line="Below its 200-day average it buys nothing new and keeps what it holds." /> }]} />
+      <MarketScene filter={fields.filter} />
     </Field>,
   ];
   const whyCard = (
-    <Field key="w" n={6} tag={sug("why")} title="Why should this work?" hint="One line, in your words. It goes into the written test plan as the idea being tested; nothing reads it to set the rule.">
+    <Field key="w" n={6} hue="why" tag={sug("why")} title="Why should this work?" hint="One line, in your words. It goes into the written test plan as the idea being tested; nothing reads it to set the rule.">
       <label className="sr-only" htmlFor="rule-why">Why should this work?</label>
       <textarea id="rule-why" className="rules-why-input" rows={2} maxLength={WHY_MAX} value={why} required aria-required="true"
         placeholder="e.g. Steady leaders keep leading for a few months."
         onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }}
         onChange={(e) => { setSuggested((s) => s.filter((k) => k !== "why")); edit(() => setWhy(oneLine(e.target.value))); }} />
-      <span className="muted rules-note num">{why.length} of {WHY_MAX}</span>
+      <span className="rb-why"><span className="rb-meter" aria-hidden="true"><i style={{ transform: `scaleX(${why.length / WHY_MAX})` }} /></span><span className="muted num">{why.length} of {WHY_MAX}</span></span>
     </Field>
   );
   const freezeCta = <button type="button" className="primary rules-cta" disabled={!!blocker} aria-describedby="freeze-why" onClick={() => setSheet(true)}>Lock and test…</button>;
@@ -399,8 +424,8 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
     <section className="card rules-read" aria-labelledby="rw-h">
       <h2 id="rw-h">Your rule in words</h2>
       <dl className="rule-lines">{words.map((l, i) => (
-        <div key={l.label}><dt>{l.label}{sug(KEYS[i]) && <Suggested />}</dt><dd>{l.text}
-          {phone && <> <button type="button" className="linkbtn rules-change" aria-label={`Change: ${l.label}`} onClick={() => setStep(i)}>Change</button></>}</dd></div>
+        <div key={l.label} className={STEP_LOOK[i].hue}><dt><span className="rb-chip" aria-hidden="true"><HueIcon name={STEP_LOOK[i].icon} /></span><span>{l.label}</span>{sug(KEYS[i]) && <Suggested />}</dt><dd><span>{l.text}</span>
+          {phone && <button type="button" className="rules-change" aria-label={`Change: ${l.label}`} onClick={() => setStep(i)}><HueIcon name="pen" /></button>}</dd></div>
       ))}</dl>
       <div className="rules-freeze">{phone ? null : freezeCta}{freezeNote}</div>
     </section>
@@ -485,7 +510,7 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
           </p>
           <p className="muted rules-note" style={{ marginBottom: 0 }}>Or fill in the fields yourself below.</p>
         </section>
-      ) : phone ? <p className="rules-tools">{startersBtn}<span aria-hidden="true"> · </span>{describeBtn}{draftActs}</p>
+      ) : phone ? null
         : <p className="rules-describe">{startersBtn}<span aria-hidden="true"> · </span>{describeBtn}<span className="muted"> {NAME} drafts the fields from your words; you check and change them.</span>{draftActs}</p>}
       {from !== null && drafted === null && (phone ? (
         <details className="banner rules-banner rules-drafted rules-drafted-sm rules-from">
@@ -512,26 +537,16 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
       )}
       {phone ? (
         <div className="rules-phone" ref={phoneRef}>
-          <div className="rules-progress">
-            <p className="muted rules-step num" ref={stepHead} tabIndex={-1}>Step {step + 1} of {STEPS.length}: {STEPS[step]}</p>
-            <ol className="rules-dots" aria-label="Steps">
-              {STEPS.map((s, i) => (
-                <li key={s}><button type="button" className={`rules-dotbtn${i === step ? " on" : i < step ? " done" : ""}`}
-                  aria-current={i === step ? "step" : undefined} aria-label={`Step ${i + 1} of ${STEPS.length}: ${s}`} onClick={() => setStep(i)}>
-                  <span aria-hidden="true" /></button></li>
-              ))}
-            </ol>
-          </div>
-          {/* C7-3 (#1612): the rule in one sentence on every step; each phrase opens its step */}
-          <p className="rules-stepsentence" aria-label="Your rule so far">
-            {sentenceParts(fields).map((p, i) => (p.step === null ? <span key={i}>{p.text}</span>
-              : <Phrase key={i} on={p.step === step} label={STEPS[p.step]} go={() => setStep(p.step!)}>{p.text}</Phrase>))}
-          </p>
+          <BuilderPin fields={fields} steps={STEPS} step={step} done={done} go={setStep} />
+          <p className="muted rules-step num" ref={stepHead} tabIndex={-1}>Step {step + 1} of {STEPS.length}: {STEPS[step]}</p>
+          <div key={step} className={`rb-slide${slide.current.way}`}>
           {step < 5 ? cards[step] : <>{readCard}{nameField}{whyCard}{preview}{locked}</>}
+          </div>
+          {!fresh && <p className="rules-tools">{startersBtn}<span aria-hidden="true"> · </span>{describeBtn}{draftActs}</p>}
           <div className="rules-stepbar">
             <div className="rules-stepnav">
               <button type="button" disabled={step === 0} onClick={() => setStep((s) => Math.max(0, s - 1))}>Back</button>
-              {step < 5 ? <button type="button" className="primary" onClick={() => setStep((s) => s + 1)}>Next: {STEPS[step + 1].split(",")[0]}</button> : freezeCta}
+              {step < 5 ? <button type="button" className={`primary ${STEP_LOOK[step + 1].hue}`} onClick={() => setStep((s) => s + 1)}><span className="rb-nexticon" aria-hidden="true"><HueIcon name={step === 4 ? "lock" : STEP_LOOK[step + 1].icon} size={16} /></span>Next: {STEPS[step + 1].split(",")[0]}</button> : freezeCta}
             </div>
           </div>
         </div>
@@ -595,18 +610,16 @@ function SaveDot({ save, local }: { save: Save; local: boolean }) {
     : local ? ["local", "On device", "Draft · saved on this device only."] : ["idle", "Draft", "A draft saves by itself and costs nothing until you test it."];
   return <span className={`rules-savedot ${cls}`} role="status"><i aria-hidden="true" /><span aria-hidden="true">{word}</span><span className="sr-only">{long}</span></span>;
 }
-/** C7-3: one phrase of the rule's sentence. A <button> cannot wrap across lines, so this is a span with the button role
- *  (Enter and Space press it, as on a button); its name says which step it opens. */
-function Phrase({ on, label, go, children }: { on: boolean; label: string; go: () => void; children: ReactNode }) {
-  return (
-    <span role="button" tabIndex={0} className={`rules-phrase${on ? " on" : ""}`} aria-current={on ? "step" : undefined} title={`Change: ${label}`}
-      onClick={go} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } }}>{children}</span>
-  );
-}
 /** R9: a field the drafter filled and the owner has not changed yet. */
 const Suggested = () => <span className="tag rules-suggested">suggested</span>;
-const Choice = ({ title, line }: { title: string; line: string }) => (
-  <span className="rules-tile-in"><span className="rules-tile-top"><b>{title}</b><span className="rules-dot" aria-hidden="true" /></span><span className="muted rules-tile-meta">{line}</span></span>
+const PICS = {
+  wall: <span className="rb-cwall">{["from", "hold", "when", "why", "look", "XLB", "out", "XLF"].map((h) => <i key={h} className={`hue-${h}`} />)}</span>,
+  theme: <span className="rb-cfan">{["XLB", "look", "why", "when"].map((h) => <i key={h} className={`hue-${h}`} />)}</span>,
+  list: <span className="rb-clist">{["XLF", "out", "hold"].map((h) => <i key={h} className={`hue-${h}`} />)}</span>,
+};
+const Choice = ({ title, line, on, pic, icon }: { title: string; line: string; on: boolean; pic?: keyof typeof PICS; icon?: "bolt" | "umb" }) => (
+  <span className="rules-tile-in">{pic && <span className="rb-cpic" aria-hidden="true">{PICS[pic]}</span>}{icon && <span className="rb-cicon"><HueIcon name={icon} size={24} /><Tick on={on} /></span>}
+    <span className="rules-tile-top"><b>{title}</b>{!icon && <Tick on={on} />}</span><span className="muted rules-tile-meta">{line}</span></span>
 );
 export const Lock = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="rules-lock">

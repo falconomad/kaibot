@@ -18,7 +18,7 @@ function useSettled<T>(v: T, ms: number): T {
   return x;
 }
 
-export default function RulePreview({ fields }: { fields: RuleFields }) {
+function usePreview(fields: RuleFields) {
   const wire = previewRule(fields);
   const key = useSettled(wire ? JSON.stringify(wire) : null, 600);
   const q = useQuery({
@@ -30,6 +30,27 @@ export default function RulePreview({ fields }: { fields: RuleFields }) {
       try { return previewFrom(await rulesRpc.preview(JSON.parse(key!) as Record<string, unknown>)); } catch (e) { return previewError(e); }
     },
   });
+  return { wire, q };
+}
+
+/** #1943, step 2 on a phone: the first eight of the same real order, as tiles (the same question, asked once: one query key).
+ *  Nothing is drawn while there is no real order to show: never a made-up one. */
+export function RankStrip({ fields }: { fields: RuleFields }) {
+  const { wire, q } = usePreview(fields);
+  const p = q.data;
+  if (wire === null || p?.kind !== "ok" || !p.picks.length) return null;
+  const top = p.picks.slice(0, 8);
+  return (
+    <section className="rb-strip" aria-labelledby="rs-h" aria-busy={q.isFetching}>
+      <p className="rb-strip-h"><b id="rs-h">How it lines them up</b><span className="muted num">{p.asOf ? dateWord(p.asOf) : "last close"}</span></p>
+      <ol>{top.map((x) => <li key={x.symbol}><StockBadge symbol={x.symbol} size={32} whole /><b className="num">{x.symbol}</b><span className="muted num">{x.rank}</span></li>)}</ol>
+      <p className="muted rules-note" role="status">Best first: {top.slice(0, 3).map((x) => x.symbol).join(", ")}. Names only, no returns.</p>
+    </section>
+  );
+}
+
+export default function RulePreview({ fields }: { fields: RuleFields }) {
+  const { wire, q } = usePreview(fields);
   const [all, setAll] = useState(false);
   const p = q.data;
   return (
