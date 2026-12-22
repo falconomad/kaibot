@@ -168,7 +168,9 @@ def test_capabilities_say_exactly_which_settings_each_kind_exposes(db):
     assert [k for k, f in fields.items() if f["live"]] == LIVE
     assert fields["max_name_pct"]["default"] == {"conservative": 10, "balanced": 15, "aggressive": 20}
     assert fields["run_end_pct"]["default"] == {"conservative": 13, "balanced": 21, "aggressive": 27}
-    assert fields["daily_loss_pct"]["default"] is None and fields["daily_loss_pct"]["off_ok"]
+    # 0107 (Product, 22 Dec): on at the level's own daily stop, which the live book has
+    assert fields["daily_loss_pct"]["default"] == {"conservative": 0.75, "balanced": 1.5, "aggressive": 3}
+    assert fields["daily_loss_pct"]["off_ok"]
     assert fields["net_deadman"]["main_run_only"] and fields["net_watchdog"]["main_run_only"]
     assert all(f["warning"] for f in fields.values() if f["is_net"])
     assert {a["key"] for a in cap["always_on"]} >= {"paper_only", "one_engine", "stop_and_sell", "no_llm_sizing"}
@@ -247,16 +249,19 @@ def test_a_net_off_needs_the_typed_confirmation_and_is_logged(db):
     assert "KB428" in e and "net_failsafe_stops" in e and "max_name_pct" in e
     assert "KB428" in save_err("custom", "bold", off, confirm="yes")
     p = do_save("custom", "bold", off, confirm="  Turn Off ")
-    assert p["nets_off"] == ["max_name_pct", "net_failsafe_stops"]  # daily_loss_pct is off by default: not counted
+    assert p["nets_off"] == ["daily_loss_pct", "max_name_pct", "net_failsafe_stops"]
     ev = j(f"public.kb_profile_events({p['id']}, 50)")
-    assert [e["type"] for e in ev][::-1] == ["profile_saved", "safety_net_off", "safety_net_off"]
+    assert [e["type"] for e in ev][::-1] == ["profile_saved", *["safety_net_off"] * 3]
     offs = [e["detail"] for e in ev if e["type"] == "safety_net_off"]
     assert {"key": "net_failsafe_stops", "before": True, "after": False} in offs
     assert {"key": "max_name_pct", "before": 15, "after": None} in offs
+    assert {"key": "daily_loss_pct", "before": 1.5, "after": None} in offs
     p2 = do_save("custom", "bold", {"max_name_pct": None}, pid=p["id"], confirm="turn off")
     assert p2["version"] == 2 and p2["nets_off"] == ["max_name_pct"]
     on = [e for e in j(f"public.kb_profile_events({p['id']}, 50)") if e["type"] == "safety_net_on"]
-    assert [e["detail"] for e in on] == [{"key": "net_failsafe_stops", "before": False, "after": True}]
+    assert sorted((e["detail"] for e in on), key=lambda d: d["key"]) == [
+        {"key": "daily_loss_pct", "before": None, "after": 1.5},
+        {"key": "net_failsafe_stops", "before": False, "after": True}]
     p3 = do_save("custom", "bold", {}, pid=p["id"])  # every net back on: no confirmation needed
     assert p3["version"] == 3 and p3["nets_off"] == []
 
