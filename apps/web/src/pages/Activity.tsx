@@ -16,7 +16,7 @@ import { Sheet } from "../components/Sheet";
 import { Skeleton } from "../components/Skeleton";
 import { Empty, ErrorState } from "../components/States";
 import { NAME } from "../brand/brand";
-import { SystemTile, tint } from "../components/StockBadge";
+import { SystemTile } from "../components/StockBadge";
 import { SideTile } from "../components/Tone";
 
 export { atWords, sharedTimes } from "../lib/activityview";
@@ -75,10 +75,10 @@ export function Tape() {
         <Empty next={a.emptyNext} action={!a.any && run.kind === "paper" ? <Link to="/rule">What the rule does ›</Link> : undefined}>{emptyText({ replay: run.kind === "replay", symbol, any: a.any })}</Empty>
       ) : (
         <ul className="act-rows tinted" aria-label={a.label}>
-          {a.shown.map(({ r, v, symbol: sym, side, tone: t, alert, line, day: d, last }, i) => (
+          {a.shown.map(({ r, v, symbol: sym, side, tone: t, line, day: d, last }, i) => (
             <li key={`${r.kind}-${r.ts}-${i}`} className={`${d ? "day-first" : ""}${last ? " day-last" : ""}`}>
               {d && <h2 className="day-head">{d.date}{d.time && <span className="day-sum day-time"> · {d.time}</span>}{d.sum && <span className="day-sum"> · {d.sum}</span>}</h2>}
-              <button type="button" className={`row ${alert ? "alert" : ""}${t && t !== "grey" ? ` tn t-${t}` : ""}`} style={sym ? tint(sym) : undefined} aria-haspopup="dialog" onClick={() => setOpen(r)}>
+              <button type="button" className="row" aria-haspopup="dialog" onClick={() => setOpen(r)}>
                 {/* the company's tile when the row is about a stock; a neutral icon tile otherwise, so the column lines up */}
                 {sym ? <SideTile symbol={sym} side={side} size={40} />
                   : <SystemTile size={40} tone={`${v.icon} t-${t}`}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d={ICON[v.icon]} /></svg></SystemTile>}

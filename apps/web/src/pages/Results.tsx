@@ -145,7 +145,7 @@ function WeekTable({ rows, loading, onOpen }: { rows: Week[]; loading: boolean; 
           <li key={w.monday}>
             {/* axe label-content-name-mismatch: no aria-label; the name is the week's visible words, then the spoken
                 summary (results_page.md section 7); the figures shown are not read twice (lane web8) */}
-            <button type="button" className={`row res-week tn t-${shownTone(w.fig.potPct)}`} onClick={() => onOpen(w)}>
+            <button type="button" className="row res-week" onClick={() => onOpen(w)}>
               <span className="row-mid">
                 <b>{weekName(w, span(w.fig.from, w.fig.to))}</b>
                 <span className="sr-only">: {w.said}</span>

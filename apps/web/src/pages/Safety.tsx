@@ -137,8 +137,8 @@ export function Health() {
   const [sheet, setSheet] = useState<string | null>(null), [tech, setTech] = useState(false);
   const eager = useContext(FoldsEager);
   const openBooks = (ev: { preventDefault(): void }) => { ev.preventDefault(); setSheet("books"); };
-  const live = paper && ["scheduled", "running", "paused"].includes(run.status), h = q.data, loading = !h && !q.isError;
-  const p = h && pageFacts({ h, run, overview, risk, red, link, stops, dm: dm.data, dmFailed: dm.isError, netsOff: !paper || rp.isSuccess ? profile.netsOff : null, netsFailed: rp.isError });
+  const live = paper && ["scheduled", "running", "paused"].includes(run.status), loading = !q.data && !q.isError;
+  const p = q.data ? pageFacts({ h: q.data, run, overview, risk, red, link, stops, dm: dm.data, dmFailed: dm.isError, netsOff: !paper || rp.isSuccess ? profile.netsOff : null, netsFailed: rp.isError }) : null, h = p ? q.data : undefined;
   const { hero, chip, view, ts, rows = [], lost } = p ?? {}, tally = checkTally(rows);
   const self = view?.checks.find((c) => c.key === "engine"), lag = view && lagFreshness(view.engine?.detail);
   const notes = !!risk && risk.severity !== "ok" && !allRed(risk), breach = risk?.severity === "breach" || !!risk?.red?.length;
@@ -178,7 +178,7 @@ export function Health() {
 
       <div className="safety-checks">
         <SectionHead count={rows.length ? tally.text : undefined} countTone={tally.tone}>Safety checks</SectionHead>
-        {!h ? loading ? <ListLoading rows={5} label="Loading the safety checks" /> : <ErrorState what="The engine's health" error={q.error} retry={() => q.refetch()} />
+        {!h ? loading ? <ListLoading rows={5} label="Loading the safety checks" /> : <ErrorState what="The engine's health" error={q.error ?? "an answer of another shape"} retry={() => q.refetch()} />
           : <ListCard>{rows.map((r) => { const c = view!.checks.find((x) => x.key === r.key); return (
             <Fragment key={r.key}><ListRow icon={r.icon} tone={r.state.tone} title={r.name} sub={r.sub} state={r.state} testID={`check-${r.key}`} onPress={() => setSheet(r.key)} />
               <Sheet open={sheet === r.key} onClose={() => setSheet(null)} title={r.name}>

@@ -63,6 +63,11 @@ describe("Safety's checks", () => {
     expect(all(".safety-state .tn-green, .safety-checks .lc-state.tn-green")).toHaveLength(0);
     expect(q('section[aria-label="Controls"]')!.textContent).toContain("Sell everything and end the run…");
   });
+  it("an answer that the page cannot read says so and leaves both controls", async () => {
+    await mount(<Health />, { ctx: ctxFor(run, { overview: emptyOverview(run) }), seeds: [{ key: ["health"], data: { heartbeat: 5 } }] });
+    expect(q(".lc-status")!.textContent).toContain("Not known");
+    expect(q('section[aria-label="Controls"]')!.textContent).toContain("Sell everything and end the run…");
+  });
   it("without the run's figures the controls work, and the page says that the holdings are not known", async () => {
     await mount(<Health />, { ctx: { ...ctxFor(run, {}), overview: undefined, overviewError: new Error("no answer") }, seeds: [] });
     const c = q(".safety-controls")!;

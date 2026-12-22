@@ -1,14 +1,12 @@
 // Activity (the web's pages/Activity.tsx; rows and words: lib/useActivity.ts, lib/activityview.ts): what kaibo did and
 // passed on, newest first, a card per day. The filter is in the address, as on the web. Older entries load at the end.
 import { useQueryClient } from "@tanstack/react-query";
-import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { FlatList, RefreshControl, StyleSheet, TextInput, View } from "react-native";
+import { FlatList, RefreshControl, TextInput, View } from "react-native";
 import { CLOSED_NOTE, type Filter, ICON, type Row, type RowSheet, type Shown, cleanSymbol, emptyText, sheetOf, showParam } from "@kaibot/shared/activityview";
 import { type Experiment, experimentView, findExperiment } from "@kaibot/shared/experiment";
 import { engineChip } from "@kaibot/shared/shellstate";
-import { tintOf } from "@kaibot/shared/tile";
 import { useActivity } from "@kaibot/shared/useActivity";
 import { useRunCtx } from "../run";
 import { HaltBody } from "../safety/HaltSheet";
@@ -89,16 +87,15 @@ function Find({ value, set }: { value: string | null; set: (v: string | null) =>
   );
 }
 function Line({ s, open }: { s: Shown; open: (r: Row) => void }) {
-  const t = useTheme(), { v } = s, fill = s.tone && s.tone !== "grey" ? t.tone(s.tone) : null, first = s.day, slate = { color: t.c.slate };
+  const t = useTheme(), { v } = s, first = s.day;
   const said = `${first ? `${first.date}. ` : ""}${v.head}. ${s.line}${v.value ? `. ${v.result ? "Result " : ""}${v.value}` : ""}`;
   const round = { borderTopLeftRadius: first ? t.radius.card : 0, borderTopRightRadius: first ? t.radius.card : 0, borderBottomLeftRadius: s.last ? t.radius.card : 0, borderBottomRightRadius: s.last ? t.radius.card : 0 };
   return (
     <View style={[{ borderColor: t.c.line, borderLeftWidth: 1, borderRightWidth: 1, borderTopWidth: first ? 1 : 0, borderBottomWidth: s.last ? 1 : 0, backgroundColor: t.c.surface, overflow: "hidden", marginBottom: s.last ? t.space[4] : 0 }, round]}>
       {first && <T size="cap" weight="600" caps tone="text2" accessibilityRole="header" style={{ paddingHorizontal: t.space[4], paddingVertical: t.space[3] }}>{first.date}{first.time || first.sum ? <T size="cap" tone="text2" style={{ textTransform: "none", letterSpacing: 0 }}>{`${first.time ? ` · ${first.time}` : ""}${first.sum ? ` · ${first.sum}` : ""}`}</T> : null}</T>}
       <Press scale={0.99} onPress={() => open(s.r)} accessibilityLabel={said} accessibilityHint="Opens the details" style={{ flexDirection: "row", alignItems: "center", gap: t.space[4], minHeight: t.size.row, paddingVertical: t.space[3], paddingHorizontal: t.space[4], borderTopWidth: first ? 0 : 1, borderTopColor: t.c.line }}>
-        <LinearGradient colors={fill ? [fill.f, fill.t] : s.symbol && !s.alert ? [t.pick(tintOf(s.symbol)), `${t.c.surface}00`] : [`${t.c.surface}00`, `${t.c.surface}00`]} locations={fill ? undefined : [0, 0.62]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
         {s.symbol ? <SideTile symbol={s.symbol} side={s.side} size={40} /> : <SystemTile d={ICON[v.icon]} tone={s.tone ?? "grey"} size={40} />}
-        <View style={{ flex: 1, minWidth: 0, gap: 2 }}><T weight="600">{v.head}</T><T size="sm" style={fill ? slate : { color: t.c.text2 }}>{s.line}</T></View>
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}><T weight="600">{v.head}</T><T size="sm" tone="text2">{s.line}</T></View>
         {v.value ? <ResultPill tone={v.valueTone}>{v.value}</ResultPill> : null}
       </Press>
     </View>

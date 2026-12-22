@@ -103,7 +103,7 @@ const OpenRow = memo(function OpenRow({ rowKey, symbol, sub, ext, exp, tag, valu
   value: number; gain: number | null; day: number | null; note: string | null; from: string; onOpen: (key: string) => void }) {
   const t = useTheme(), p = day === null ? null : Math.round(day * 100) / 100;
   return (
-    <Row symbol={symbol} start={<CompanyTile symbol={symbol} size={44} />} title={symbol} onPress={() => onOpen(rowKey)} accessibilityHint="Opens the stock's sheet"
+    <Row start={<CompanyTile symbol={symbol} size={44} />} title={symbol} onPress={() => onOpen(rowKey)} accessibilityHint="Opens the stock's sheet"
       accessibilityLabel={`${symbol}, ${money(value)}${gain !== null ? `, ${signedMoney(gain)}` : ""}${p !== null ? `, ${pct(p)} today` : ""}${note ? `, ${note}` : ""}, ${sub}${ext ? `, ${ext}` : ""}${exp ? `, ${exp}` : ""}${tag ? `, ${tag}` : ""}`}
       sub={<><T size="sm" tone="text2">{sub}</T>{ext && <T size="cap" tone="text2">{ext}</T>}
         {(exp || tag) && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: t.space[1], marginTop: t.space[1] }}>{exp && <RowExp />}{tag && <View style={{ paddingHorizontal: t.space[2], paddingVertical: 2, borderRadius: t.radius.tag, borderWidth: 1, borderColor: t.c.warnLine, backgroundColor: t.c.warnTint }}><T size="cap" weight="600" tone="amber">{tag}</T></View>}</View>}</>}
@@ -130,7 +130,7 @@ function Closed({ v, page, setPage, onOpen }: { v: ReturnType<typeof usePortfoli
       {dayListHidden(closedRows.length, total - (rows.length - closedRows.length), page, sold.length) ? null : (
         <>
           {closedRows.length ? <Rows label="Trades">{closedRows.map((x) => { const e = findExperiment(x.strategy, v.exps); return (
-            <Row key={x.id} symbol={x.symbol} start={<CompanyTile symbol={x.symbol} size={44} />} title={x.symbol} onPress={() => onOpen(x)} accessibilityHint="Opens the trade's sheet"
+            <Row key={x.id} start={<CompanyTile symbol={x.symbol} size={44} />} title={x.symbol} onPress={() => onOpen(x)} accessibilityHint="Opens the trade's sheet"
               accessibilityLabel={`${x.symbol}, ${signedMoney(x.pnl_usd)}, ${R(x.pnl_usd, x.risk_usd)}, ${closedLine(x)}${e ? `, ${experimentTag(e)}` : ""}`}
               sub={<><T size="sm" tone="text2">{closedLine(x)}</T>{e && <RowExp />}</>} end={<><Pill v={x.pnl_usd} size="md">{signedMoney(x.pnl_usd)}</Pill><T size="sm" weight="600" tone="text2">{R(x.pnl_usd, x.risk_usd)}</T></>} />); })}</Rows>
             : <EmptyState>{NO_TRADES}</EmptyState>}

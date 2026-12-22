@@ -107,7 +107,7 @@ function Weeks({ rows, loading, open }: { rows: Week[]; loading: boolean; open: 
   return (
     <Rows label="Weeks, newest first">
       {rows.map((w) => { const name = weekName(w, span(w.fig.from, w.fig.to)); return (
-        <Row key={w.monday} tone={shownTone(w.fig.potPct)} onPress={() => open(w)} accessibilityLabel={`${name}: ${w.said}`} title={name} sub={<T size="sm" style={{ color: t.c.slate }}>{loading ? "Orders loading…" : w.sentence}</T>}
+        <Row key={w.monday} onPress={() => open(w)} accessibilityLabel={`${name}: ${w.said}`} title={name} sub={<T size="sm" style={{ color: t.c.slate }}>{loading ? "Orders loading…" : w.sentence}</T>}
           end={<><ResultPill tone={tp(w.fig.potPct)}>{sp(w.fig.potPct)}</ResultPill><T size="sm" weight="600" style={{ color: t.c.sSpyInk }}>{`SPY ${arrowPct(w.fig.spyPct)}`}</T></>} />); })}
     </Rows>
   );

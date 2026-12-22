@@ -9,8 +9,9 @@ import { engineChip } from "./shellstate";
 import type { StopFacts } from "./stopfacts";
 import { tradingState } from "./tradingstate";
 
-export function pageFacts(o: { h: Health; run: Run; overview: Overview | undefined; risk?: { severity: string; items: string[] } | null; red?: string[]; link?: Link | null; stops: StopFacts;
-  dm: DeadmanState | null | undefined; dmFailed: boolean; netsOff: string[] | null; netsFailed: boolean }) {
+type Input = { h: Health; run: Run; overview: Overview | undefined; risk?: { severity: string; items: string[] } | null; red?: string[]; link?: Link | null; stops: StopFacts;
+  dm: DeadmanState | null | undefined; dmFailed: boolean; netsOff: string[] | null; netsFailed: boolean };
+function build(o: Input) {
   const { h, run, overview, risk, red, stops, dm } = o;
   const chip = engineChip({ ...(overview ?? {}), heartbeat: h.heartbeat } as never, run, h.events);
   const view = safetyView({ h, dm, run, stops, chip: chip as never }), engine = view.engine, lost = lostSight(o.link, engine);
@@ -20,4 +21,8 @@ export function pageFacts(o: { h: Health; run: Run; overview: Overview | undefin
   return { chip, view, ts, lost, hero, facts: heroFacts({ run, chip, beat: engine, lost, tone: hero.tone }),
     rows: checkRows({ checks: view.checks, dead: view.dead, dm, dmFailed: o.dmFailed, engine, guard: h.heartbeat.find((b) => b.process === "watchdog"), recon: view.recon,
       lastRead: haltFeedFrom(engine?.detail)?.lastRead ?? null, chip, lost, netsOff: o.netsOff, netsFailed: o.netsFailed }) };
+}
+/** Null when the answer has a shape this page cannot read: it then says so, and the controls beside it stay (#1933). */
+export function pageFacts(o: Input): ReturnType<typeof build> | null {
+  try { return build(o); } catch { return null; }
 }
