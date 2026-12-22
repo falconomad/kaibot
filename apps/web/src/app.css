@@ -338,7 +338,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--sea); }
   /* a run's name ("Paper 1") is one piece too */
   table.list td.run-name, table.list td.run-status { white-space: nowrap; }
   .tabbar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-tabbar);
-    padding: var(--sp-2) var(--sp-1) calc(var(--sp-2) + env(safe-area-inset-bottom)); background: var(--bar-bg); border-top: 1px solid var(--surface-2); }
+    padding: var(--sp-2) var(--sp-1) calc(var(--sp-2) + env(safe-area-inset-bottom)); background: var(--paper); border-top: 1px solid var(--surface-2); }
   .tabbar a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-1); min-height: var(--tab-item);
     color: var(--text-3); font-size: var(--t-cap); font-weight: 600; transition: color var(--d-fast) var(--ease), transform var(--d-fast) var(--ease); }
   .tabbar { -webkit-touch-callout: none; }

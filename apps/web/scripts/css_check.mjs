@@ -14,7 +14,7 @@ export function check(dist) {
   const css = readdirSync(dir).filter((f) => f.endsWith(".css")).map((f) => readFileSync(join(dir, f), "utf8")).join("\n");
   const bad = [];
   const n = (css.match(/backdrop-filter:\s*(?!none)/g) ?? []).length;
-  if (n) bad.push(`backdrop-filter is in the build ${n} times: use an opaque surface (--bar-bg)`);
+  if (n) bad.push(`backdrop-filter is in the build ${n} times: use an opaque surface (--paper, --surface)`);
   return bad;
 }
 

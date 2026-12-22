@@ -26,7 +26,7 @@ describe("the header and the tab bar are opaque (Product, 22 Dec 2026; was a blu
   it("nothing is blurred behind them, and nothing shows through", () => {
     expect(css).not.toMatch(/backdrop-filter:/);
     expect(css).toContain("background: color-mix(in srgb, var(--surface) 92%, var(--paper));");
-    expect(tokens.match(/--bar-bg: rgba\([^)]*, 1\)/g)).toHaveLength(2);
+    expect(css).toMatch(/\.tabbar \{[^}]*background: var\(--paper\); border-top/);
   });
   it("the build runs a check that no backdrop-filter is in the output", () => {
     expect(cssCheck("/no/such/dist")).toEqual(["no build: dist/assets is missing"]);
