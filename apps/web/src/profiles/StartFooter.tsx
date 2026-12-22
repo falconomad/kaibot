@@ -41,7 +41,7 @@ export function StartFooter({ s, label, intent, disabled = false, note }: {
   // the side run is the first choice. Whether the server offers it can arrive after the page: then the choice moves to it, once,
   // unless the owner chose; it never moves by itself to the main run, which sells
   const [picked, setPicked] = useState(false);
-  if (!picked && role === "main" && s.sideLive) { setPicked(true); setRole("side"); }
+  if (!picked && role === "main" && s.current && s.sideLive) { setPicked(true); setRole("side"); }
   const replacing = !!s.current && role === "main";
   const held = s.held;
   const since = !!held && tradedSince(s.book.data?.session, new Date(serverNow()));
