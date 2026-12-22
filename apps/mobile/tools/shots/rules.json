@@ -181,5 +181,25 @@
     "press": "Why tests are limited"
    }
   ]
+ },
+ {
+  "name": "rules-off",
+  "web": "/rule/rules",
+  "app": "/rule/rules",
+  "mock": "tools/shots/rules_mock.py:NoStorage"
+ },
+ {
+  "name": "rules-offline",
+  "web": "/rule/rules",
+  "app": "/rule/rules",
+  "mock": "tools/shots/rules_mock.py:Rules",
+  "offline": true
+ },
+ {
+  "name": "result-offline",
+  "web": "/rule/rules/2",
+  "app": "/rule/rules/2",
+  "mock": "tools/shots/rules_mock.py:Rules",
+  "offline": true
  }
 ]
