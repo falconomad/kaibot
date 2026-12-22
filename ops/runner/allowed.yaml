@@ -204,6 +204,18 @@ scripts:
     flags:
       --dry-run: null
 
+  # #1910 (M38 B6, decision 31 G2): the side runs' evening. Signs in as the HELPER (helper.env; refused if it holds a
+  # service key), plays each active side run's finished sessions through the one decision core on SimBroker and
+  # records them once through migration 0108's kb_helper_side_run_* functions. Simulated only: no broker, no Alpaca
+  # key, no order, no engine, no lease, no trial, no --env, no writes. It reads daily bars inside the hold-out and
+  # stops before the first one unless config/holdout.yaml holds Product's opening `side_runs.forward`. Safe to repeat:
+  # a recorded session is never revised. --dry-run plays and records nothing.
+  kaibot.evaluation.side_runs:
+    heavy: true
+    timeout_min: 60
+    flags:
+      --dry-run: null
+
   # The golden set's stub run only: --live spends money (stakeholder decision) and --record writes a tracked file.
   kaibot.agents.evalset.golden:
     timeout_min: 20

@@ -255,6 +255,9 @@ export interface SideRunResults {
 | `kb_side_run_results` | `p_id: number`, `p_days?: number` (1-1000, default 400) | `SideRunResults` |
 | `kb_side_run_promote` | `p_id: number`, `p_idem: string`, `p_confirm: string` = `"replace main run"` (else `KB428`) | `{ new_run: <kb_new_run's answer>, side_run: SideRun }`: `kb_new_run` from its profile with its pot (sells the main book, as today); the side run stops |
 
+Every side run's figures, whatever its profile, are shown as **"simulated, not tested"** next to `label`: they are never
+evidence that a rule passed (the condition of the hold-out opening `side_runs.forward`).
+
 The first session is the first one that opens after the start; a saved profile version applies from the next open, as on
 the main run. A session is recorded once and never revised. Known differences from the main run: orders fill at the
 closing print (the replay the tracking page uses), and the run end is judged on the close and sold at the next close.

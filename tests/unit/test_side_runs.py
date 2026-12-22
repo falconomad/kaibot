@@ -474,3 +474,38 @@ def test_now_is_an_argument_the_loader_gets(fx):
     srv = Server(side_run(data, i0))
     evening(srv, data, i0, loader=lambda d, now: seen.append(now) or ld.as_of(data, data.index_of(d)), now=at)
     assert seen == [at]
+
+
+# ------------------------------------------------------------------ the opening's conditions (Product, 22 Dec 2026)
+
+
+@pytest.mark.parametrize("after_open", [timedelta(0), timedelta(minutes=1), timedelta(days=30)])
+def test_a_session_that_opened_before_the_start_is_never_played(fx, monkeypatch, after_open):
+    data, i0 = fx
+    r = side_run(data, i0)
+    r["created_at"] = (open_utc(data.day(i0)) + after_open).isoformat()
+    monkeypatch.setattr(sr, "run_daily", lambda *a, **k: pytest.fail("it was played"))
+    with pytest.raises(ValueError, match="never played"):
+        sr.play(r, data.day(i0), data.day(i0 + 1), ld.as_of(data, i0), False)
+
+
+def test_the_committed_opening_covers_this_job_and_only_this_job(tmp_path):
+    h = holdout.load()
+    o = h.opening(sr.OPENING)
+    assert (o.rule, o.purpose, o.scripts) == ("side_runs", "side_run", (sr.SCRIPT,)) and sr.LABEL in o.reason
+    kw = {"data": tmp_path, "opening": sr.OPENING, "holdout": h}
+    assert REAL_CHECK("2026-12-23", script=sr.SCRIPT, rule="side_runs", **kw)["read"] == 1
+    for script, rule in (("momentum_core.py", "side_runs"), (sr.SCRIPT, "trend_momentum")):
+        with pytest.raises(holdout.HoldoutError):
+            REAL_CHECK("2026-12-23", script=script, rule=rule, **kw)
+
+
+def test_no_verdict_or_registry_code_reads_a_side_run_and_the_job_writes_no_trial():
+    src = sr.ROOT / "src" / "kaibot"
+    readers = [p.relative_to(sr.ROOT).as_posix() for d in (src, sr.ROOT / "scripts") for p in d.rglob("*.py")
+               if p.name != "side_runs.py" and ("side_run_day" in p.read_text() or "side_runs" in p.read_text())]
+    assert readers == ["src/kaibot/evaluation/holdout.py"]  # its comment on the purpose
+    tree = ast.parse((src / "evaluation" / "side_runs.py").read_text())
+    names = {n.module or "" for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)} | {
+        a.name for n in ast.walk(tree) if isinstance(n, ast.Import | ast.ImportFrom) for a in n.names}
+    assert not [n for n in names if "trials" in n or "gate_v" in n]
