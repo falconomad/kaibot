@@ -330,7 +330,8 @@ describe("C7-2 (#1611): Start from", () => {
     await settle();
     const cards = [...document.querySelectorAll(".rules-starter")];
     expect(cards.length).toBe(TEMPLATES.length);
-    expect(cards[0].getAttribute("aria-label")).toBe("Start from: Like the rule that trades today");
+    expect(cards[0].getAttribute("aria-label")).toBeNull(); // named by the words on it
+    expect(cards[0].textContent).toMatch(/^Like the rule that trades today.*Start from this ›$/);
     expect(document.querySelector(".rules-starters")!.textContent).not.toMatch(/a year|return|beat|backtest/i);
     expect(page()).toContain("no example has been tested for you, and testing one uses one of your tests");
     expect(button("Copy into a draft")).toBeDefined();
@@ -348,7 +349,7 @@ describe("C7-2 (#1611): Start from", () => {
     await mount(<RuleScreen />, { ctx, path: "/rule/rules/5", route: "/rule/rules/:id" });
     await settle(); await settle();
     await act(async () => { button("Start from an example…")!.click(); });
-    await act(async () => { (document.querySelector('button[aria-label="Start from: Near their highs"]') as HTMLButtonElement).click(); });
+    await act(async () => { ([...document.querySelectorAll("button.rules-starter")].find((b) => b.textContent!.startsWith("Near their highs")) as HTMLButtonElement).click(); });
     await settle();
     expect(page()).toContain("Started from the example “Near their highs”");
     expect((document.querySelector("#rule-name") as HTMLInputElement).value).toBe("Near their highs");
