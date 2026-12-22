@@ -32,7 +32,7 @@ export function exampleRow(x: Template): ViewRow {
   return { icon, tone, title: x.title, sub: `${x.fields.cadence === "weekly" ? "Weekly" : "Monthly"} · ${x.fields.enterN} stocks · ${x.fields.filter === "none" ? "no market filter" : "market filter"}` };
 }
 
-/** One of the owner's rules. What is long in `stateLine` (the queue, what a draft costs) is on the rule's own page. */
+/** One of the owner's rules. The queue and what a draft costs are said in full on the rule's own page. */
 export function ruleRow(r: StoredRule): ViewRow {
   const idea = r.ideaNo ? ` · idea ${r.ideaNo} of yours` : "", on = r.result?.testedOn ?? r.testedOn ?? null, day = on ? ` (${dateWord(on)})` : "";
   const row = (icon: ViewIcon, tone: ViewTone, sub: string): ViewRow => ({ icon, tone, title: r.name, sub });

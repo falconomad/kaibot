@@ -212,7 +212,7 @@ def run(a, theme: str) -> list[str]:
             before = len(threw)
             ctx, pg = open_page(path, signed_in=act != "signed-out")
             if act == "lists":
-                pg.get_by_role("radio", name="My lists").click()
+                pg.locator("[data-testid='saved-list']").first.click()
                 pg.wait_for_timeout(700)
             mobile_check.alive(pg, name, threw[before:], fails)
             del threw[before:]  # reported with the page's name
@@ -222,17 +222,15 @@ def run(a, theme: str) -> list[str]:
         # 2. My lists (Rules › Lists; #1602 removed the Strategy page's copy and its focus groups): the checking state and
         # its answers, by keyboard.
         ctx, pg = open_page("/rule/lists")
-        pg.get_by_role("radio", name="My lists").focus()
-        pg.keyboard.press("Space")
-        pg.wait_for_timeout(700)
-        # A saved list, picked by keyboard: its card is in a sideways scroller on a phone, which must not cut the ring.
-        # (Home moves to the first list and picks it, as in any radio group.)
-        pg.get_by_role("radio", name="New list").focus()
-        pg.keyboard.press("Home")
-        pg.wait_for_timeout(700)
-        if not pg.evaluate(FOCUS, '.kb-lcard[aria-checked="true"]'):
-            fails.append("My lists: the Home key did not pick the first saved list")
-        ring_ok(pg, "a saved list's card", fails)
+        # A saved list is a row (22 Dec 2026): Tab from "New list" reaches it, its ring is whole, Enter opens its editor.
+        pg.get_by_role("link", name="New list").focus()
+        pg.keyboard.press("Tab")
+        pg.wait_for_timeout(300)
+        if not pg.evaluate(FOCUS, '[data-testid="saved-list"]'):
+            fails.append("My lists: Tab from New list did not reach the first saved list")
+        ring_ok(pg, "a saved list's row", fails)
+        pg.keyboard.press("Enter")
+        pg.wait_for_selector("#ml-add")
         pg.locator("#ml-add").focus()
         heard: list[str] = []
         pg.keyboard.type("ZZZT,")

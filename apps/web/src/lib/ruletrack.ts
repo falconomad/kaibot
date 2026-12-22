@@ -50,12 +50,6 @@ export function nextStep(s: RuleState): string {
   }
 }
 
-/** Short form for a library row: "2 of 4 · Frozen and tested". */
-export function trackChip(s: RuleState): string {
-  const at = stageOf(s);
-  return at === null ? "Retired" : `${at + 1} of 4 · ${STAGES[at].title}`;
-}
-
 /** First visit to Rules (C7-4): the same road as three short cards, and why a test is "spent". Words only. */
 export const ROAD_CARDS = [
   { title: "Draft", text: "Pick what it looks for, how many it holds and how often it changes. A draft is free; change it as often as you like." },
