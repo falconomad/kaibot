@@ -232,6 +232,9 @@ def test_it_keeps_out_of_the_quiet_window_around_the_close(tmp_path, monkeypatch
     res, _, popen, _ = tick_at(tmp_path, monkeypatch, in_window, [weekly(day="friday")])
     assert res == {"gate-c-tracking-2026-w49": "deferred"} and popen.cmds == []
     after = datetime(2026, 12, 4, 21, 15, tzinfo=UTC)  # 16:15 ET: the window is over
+    store = tmp_path / "repo" / "data" / "daily"  # and the day's prices are in (#1972: else it waits for them)
+    store.mkdir(parents=True)
+    (store / "fetch_complete.json").write_text('{"through": "2026-12-04"}')
     res, _, popen, _ = tick_at(tmp_path, monkeypatch, after, [weekly(day="friday")])
     assert res == {"gate-c-tracking-2026-w49": "ok"} and len(popen.cmds) == 1
 

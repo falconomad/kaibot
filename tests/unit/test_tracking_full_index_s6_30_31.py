@@ -114,12 +114,13 @@ def test_s6_31_the_alarm_rings_when_the_replay_stops_before_the_record():
     short = tracking.tracking(live, rep.iloc[:20])
     assert not short["stop_rule_2_fired"] and len(short["missing_in_replay"]) == 20
     day = live.index[-1].date()
-    page = {"written": str(day), "pooled": {k: short[k] for k in ("stop_rule_2_fired", "judged", "longest_breach",
+    late = f"{day + pd.Timedelta(days=2)}T12:00:00+00:00"  # every session's prices were due (#1972)
+    page = {"written": str(day), "written_at": late, "pooled": {k: short[k] for k in ("stop_rule_2_fired", "judged", "longest_breach",
                                                                    "sessions", "missing_in_replay")}}
     got = tracking.alarm(page, day)
     assert got and "misses 20" in got and "2026-12-14 to 2027-01-08" in got
     none = tracking.tracking(live, rep.iloc[:0])
-    assert not none["judged"] and "misses 40" in tracking.alarm({"written": str(day), "pooled": none}, day)
+    assert not none["judged"] and "misses 40" in tracking.alarm({"written": str(day), "written_at": late, "pooled": none}, day)
     # a replay that covers every session (gap sessions aside) is no alarm; a page from before S6-31 is read as before
     live.iloc[5] = np.nan
     ok = tracking.tracking(live.iloc[:20], rep)
@@ -130,7 +131,8 @@ def test_s6_31_the_alarm_rings_when_the_replay_stops_before_the_record():
 def test_s6_31_the_report_carries_the_gap_and_the_script_fails_after_writing_the_page(tmp_path, monkeypatch):
     live, rep = series(30, 30)
     res = tr.report({"id": 1, "label": "t", "level": "aggressive", "amount_usd": 95000, "started_on": "2026-11-16"},
-                    live, rep.iloc[:25], {}, {}, [], {}, str(live.index[-1].date()), [])
+                    live, rep.iloc[:25], {}, {}, [], {}, str(live.index[-1].date()), [],
+                    at=(live.index[-1] + pd.Timedelta(days=2)).tz_localize("UTC").to_pydatetime())
     assert len(res["pooled"]["missing_in_replay"]) == 5
     assert "**Alarm: the replay covers 25 sessions but misses 5" in res["page"]
     assert tracking.alarm(res, live.index[-1].date()).startswith("tracking: the replay covers 25 sessions")
