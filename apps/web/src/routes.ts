@@ -17,6 +17,8 @@ export const ROUTE_LOADERS = {
   "/settings": () => import("./pages/Settings"),
   "/start": () => import("./pages/Onboarding"),
   "/how": () => import("./pages/HowItDecides"),
+  // M38 F3 (#1913): the Custom profile's wizard and dashboard, one chunk with its own stylesheet
+  "/profiles/custom": () => import("./profiles/custom/CustomPage"),
 } as const;
 
 export type LazyRoute = keyof typeof ROUTE_LOADERS;
