@@ -19,7 +19,7 @@ vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
 
 const run = paperRun();
 const button = (t: RegExp) => all<HTMLButtonElement>("button").find((b) => t.test(b.textContent ?? ""));
-const rows = () => all('ul[aria-label="Sold from the pot"] .row').length;
+const rows = () => all('[aria-label="Sold from the pot"] .lc-row').length;
 
 beforeEach(() => { reducedMotionOn(); rec.closed.mockClear(); });
 afterEach(async () => { await unmount(); });

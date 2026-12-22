@@ -21,11 +21,11 @@ describe("audit 5 P3", () => {
     expect(procState("new_state")).toBe("New state");
     expect(procState(undefined)).toBe("—");
   });
-  it("#1333 a: a sold holding's row: date, then reason; result in $ and %", () => {
+  it("#1333 a: a sold holding under its day: the reason; result in $ and %", () => {
     const sold = parseSold([{ rule: "trend_momentum", symbol: "BIIB", opened_session: "2026-11-18", closed_session: "2026-12-09", qty: 9, avg_cost: 251.48,
       exit_px: 301.11, pnl_usd: 446.69, dividends: 0, days_held: 21, reason: "gap" }]);
     const t = text(render(<SoldList sold={sold} />));
-    expect(t).toContain("BIIB Wed 9 Dec · a big daily move · held 21 days · 9 shares +$446.69 +19.7%");
+    expect(t).toContain("BIIB · a big daily move · held 21 days · 9 shares +$446.69 +19.7%");
   });
   it("#1334 f g h: How kaibo decides opens with five boxes, and step 3 names the live rule's limits, not a daily stop", () => {
     expect(STRIP).toHaveLength(5);

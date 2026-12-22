@@ -24,7 +24,11 @@
 .ring-chip:active { transform: scale(.92); }
 @keyframes ring-roll { from { opacity: 0; transform: translateY(12px); } }
 @keyframes ring-pop { from { opacity: 0; transform: scale(.4); } }
-@media (max-width: 760px) { .ring-chip { padding: 0 var(--sp-2); font-size: var(--t-cap); } }
+/* phones: one row that scrolls, to the screen's edge */
+@media (max-width: 760px) {
+  .ring-legend { align-self: stretch; flex-wrap: nowrap; justify-content: flex-start; margin: 0 calc(var(--sp-4) * -1); padding: var(--sp-hair) var(--sp-4); overflow-x: auto; scrollbar-width: none; }
+  .ring-legend::-webkit-scrollbar { display: none; } .ring-chip { flex: none; font-size: var(--t-cap); }
+}
 /* a tablet: the companies and the chips beside the ring; desktop: the ring beside the list */
 @media (min-width: 761px) {
   .ring { display: grid; grid-template: "pic tiles" auto "pic legend" auto / 260px minmax(0, 1fr); gap: var(--sp-3) var(--sp-6); align-content: center; align-items: center; margin-bottom: var(--sp-3); }

@@ -20,16 +20,17 @@ export const ListCard = ({ children, label }: { children: ReactNode; label?: str
 
 export interface RowState { tone: StateTone; word: string; /** when it was so */ time?: string | null }
 export interface ListRowProps { icon?: IconD; tone?: Tone; /** in place of the icon: a company's tile, a picture */ lead?: ReactNode; title: ReactNode; sub?: ReactNode;
-  state?: RowState; end?: ReactNode; /** a page */ to?: string; /** a sheet */ onPress?: () => void; danger?: boolean; selected?: boolean; label?: string; testID?: string }
+  state?: RowState; end?: ReactNode; /** a page */ to?: string; /** a sheet */ onPress?: () => void; danger?: boolean; selected?: boolean; label?: string; testID?: string;
+  /** false: a stock's row, which opens its sheet without one */ chevron?: boolean }
 
 /** One row; the whole row is the target. The chevron shows only where a tap leads somewhere. */
-export function ListRow({ icon, tone = "grey", lead, title, sub, state, end, to, onPress, danger, selected, label, testID }: ListRowProps) {
+export function ListRow({ icon, tone = "grey", lead, title, sub, state, end, to, onPress, danger, selected, label, testID, chevron = true }: ListRowProps) {
   const inside = (<>
     {lead ?? (icon && <span className={`lc-chip tn-${tone}`} aria-hidden="true"><Ic d={icon} size={20} /></span>)}
     <span className="lc-words"><b>{title}</b>{sub && <span className="lc-sub">{sub}</span>}</span>
     {state && <span className={`lc-state tn-${state.tone}`}><b><Ic d={STATE_MARK[state.tone]} size={14} />{state.word}</b>{state.time && <span className="lc-sub">{state.time}</span>}</span>}
     {end}
-    {(to || onPress) && <Chevron />}
+    {chevron && (to || onPress) && <Chevron />}
   </>);
   const cls = `lc-row${danger ? " danger" : ""}${selected ? " on" : ""}`;
   return <li>{to ? <Link to={to} className={cls} aria-label={label} data-testid={testID}>{inside}</Link>

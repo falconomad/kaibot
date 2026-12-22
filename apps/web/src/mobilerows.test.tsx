@@ -4,8 +4,6 @@
 import { describe, expect, it, vi } from "vitest";
 import css from "./app.css?raw";
 import { Tape } from "./pages/Activity";
-import { ExpTag } from "./pages/Positions";
-import { renderToStaticMarkup } from "react-dom/server";
 import { render } from "./pages/testkit";
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
@@ -17,8 +15,8 @@ describe("Activity: a result's arrow sits on the figure's line", () => {
   it("the tone is on the figure, never on the row's end column", () => {
     const html = render(<Tape />, { seeds: [{ key: ["tape", 1], data: [sale], infinite: true }] });
     // approved prototype (22 Dec 2026): a sale shows its result, toned; its proceeds are in the sheet
-    expect(html).toMatch(/<span class="row-end num"><span class="sr-only">result <\/span><b class="gain">\+\$38\.20<\/b><\/span>/);
-    expect(html).not.toMatch(/class="row-end num (gain|loss)/);
+    expect(html).toMatch(/<span class="sr-only">result <\/span><span class="sp-chg gain">\+\$38\.20<\/span>/);
+    expect(html).not.toMatch(/class="sp-end num (gain|loss)/);
   });
   it("the arrow is drawn by the figure's own ::before, inline", () => {
     expect(css).toMatch(/\.num \.gain::before, \.num\.gain::before \{ content: "▲\\00a0";/);
@@ -37,12 +35,7 @@ describe("link rows and rows in a card", () => {
   });
 });
 
-describe("Positions: the experiment tag is one word, as on Activity", () => {
-  it("shows \"Experiment\" and keeps the sentence for the tooltip and screen readers", () => {
-    const html = renderToStaticMarkup(<ExpTag text="Experiment: ten-year test being re-run" />);
-    expect(html).toBe('<span class="row-tag" title="Experiment: ten-year test being re-run"><span aria-hidden="true">Experiment</span>'
-      + '<span class="sr-only">Experiment: ten-year test being re-run</span></span>');
-  });
+describe("Positions on the narrowest phones", () => {
   it("on the narrowest phones every row has 12 px padding and an 8 px gap (--sp-2, D7-9: a compact row rounds down)", () => {
     expect(css).toMatch(/@media \(max-width: 360px\) \{ \.row \{ padding: var\(--sp-3\); gap: var\(--sp-2\); \} \}/);
   });

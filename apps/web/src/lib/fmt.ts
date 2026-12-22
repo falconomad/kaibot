@@ -44,6 +44,8 @@ export function clock(iso: string | Date, zone: string = viewerZone()): string {
   const own = new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
   return `${own} (${et} ET)`;
 }
+/** The viewer's own clock time alone ("16:16"); New York's with its zone for a viewer there ("10:16 ET"). */
+export const ownTime = (iso: string) => clock(iso).replace(/ \(.*\)$/, "");
 /** "1 share", "9 shares"; a fraction keeps up to four decimals. */
 export const shares = (n: number) => `${Number.isInteger(n) ? n : Number(n.toFixed(4))} ${n === 1 ? "share" : "shares"}`;
 

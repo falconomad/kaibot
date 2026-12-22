@@ -1,0 +1,3 @@
+/* the trade page's head (pages/TradeDetail.tsx) on the plain cards */
+.td-head h1 { margin: 0; font-size: var(--t-lg); font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; }
+.td-result { flex: none; display: flex; flex-direction: column; align-items: flex-end; } .td-result b { font-size: var(--t-lg); font-weight: 600; } .td-result small { font-size: var(--t-cap); color: var(--slate); }

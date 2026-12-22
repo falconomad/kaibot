@@ -4,24 +4,40 @@ import { NAME } from "../brand/brand";
 import type { PackItem, Room, RoomSession, Trade, TradeDetail } from "./api";
 import { fmtR } from "./derive";
 import { bindingText, causeText, checkText } from "./explain";
-import { clock, dateEt, money, px, shares, signedMoney, timeBoth } from "./fmt";
+import { clock, dateEt, money, ownTime, px, signedMoney, timeEt } from "./fmt";
 import { safeDate } from "./roomview";
 
-export const TRADE_TABS = [["why", "Why: what the rule saw"], ["gate", "Checks before the order"], ["room", "News check"], ["fills", "Fills and costs"]] as const;
+export const TRADE_TABS = [["why", "What the rule saw"], ["gate", "Checks before the order"], ["room", "News check"], ["fills", "Fills and costs"]] as const;
 export type TradeTab = (typeof TRADE_TABS)[number][0];
 export const TRADE_NOT_FOUND = "Trade not found. It may belong to a run you can't see.";
-export const tradeWhen = (d: TradeDetail) => { const t = d.trade; return `${dateEt(t.entry_ts)} · in ${timeBoth(t.entry_ts)}${t.exit_ts ? ` · out ${clock(t.exit_ts)}` : ""} · ${shares(t.qty)} · ${d.run.label ?? `run ${d.run.id}`}`; };
+/** The head's second line: the day it was bought and the run. */
+export const tradeWhen = (d: TradeDetail) => `${dateEt(d.trade.entry_ts)} · ${d.run.label ?? `run ${d.run.id}`}`;
+/** Three facts under the head, in the viewer's time; New York's stand under "Why it closed" (nyTimes). */
+export const tradeFacts = (t: Trade): { label: string; value: string }[] => [{ label: "Bought", value: ownTime(t.entry_ts) },
+  { label: "Sold", value: t.exit_ts ? `${dateEt(t.exit_ts) !== dateEt(t.entry_ts) ? `${dateEt(t.exit_ts)} ` : ""}${ownTime(t.exit_ts)}` : "Still open" }, { label: "Shares", value: String(Number(t.qty)) }];
+/** "Closed at 15:55 ET (end of day)." */
+export const sentence = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)}.`;
+export const nyTimes = (t: Trade) => `New York time: bought ${timeEt(t.entry_ts)}${t.exit_ts ? `, sold ${timeEt(t.exit_ts)}` : ""}`;
+/** The grey line of each part under "How it was decided": what a tap shows, or that nothing was recorded. */
+export function partLine(id: TradeTab, d: TradeDetail): string {
+  const replay = d.run.kind === "replay";
+  if (id === "why") return whyRows(d.trade, replay).rows.length ? "The numbers behind the buy" : "Not stored for this trade";
+  if (id === "gate") return d.gate ? `Size limited by ${bindingText(d.gate.binding)}` : replay ? "Not part of the replay" : "Not recorded";
+  if (id === "room") return d.room ? "What the reviewer said" : replay ? "Not part of the replay" : "None for this trade";
+  return d.fills.length ? "Every fill, with its cost" : replay ? "Not part of the replay" : "None recorded";
+}
 
 export type LadderKey = "target" | "entry" | "stop" | "exit";
-export const LADDER = { H: 200, pad: 20, W: 260 };
+/** `band`: how wide the zones and lines are; the labels stand in the rest. */
+export const LADDER = { H: 168, pad: 16, W: 320, band: 206, label: 222 };
 /** Entry, stop, target and exit on one vertical price scale. `ly`: where the label stands, staggered so none overlap. */
 export function ladder(t: Trade) {
   const pts = ([["target", t.target_px], ["entry", t.entry_px], ["stop", t.stop_px], ["exit", t.exit_px]] as [LadderKey, number | null][])
     .filter((p): p is [LadderKey, number] => p[1] !== null).map(([k, v]) => ({ k, v }));
   const lo = Math.min(...pts.map((p) => p.v)), hi = Math.max(...pts.map((p) => p.v)), { H, pad } = LADDER;
   const y = (v: number) => pad + (1 - (v - lo) / (hi - lo || 1)) * (H - 2 * pad);
-  const placed = [...pts].sort((a, b) => y(a.v) - y(b.v)).map((p) => ({ ...p, y: y(p.v), ly: y(p.v), text: `${p.k} ${px(p.v)}` }));
-  for (let i = 1; i < placed.length; i++) if (placed[i].ly - placed[i - 1].ly < 16) placed[i].ly = placed[i - 1].ly + 16;
+  const placed = [...pts].sort((a, b) => y(a.v) - y(b.v)).map((p) => ({ ...p, y: y(p.v), ly: y(p.v), name: `${p.k[0].toUpperCase()}${p.k.slice(1)}`, text: px(p.v) }));
+  for (let i = 1; i < placed.length; i++) if (placed[i].ly - placed[i - 1].ly < 19) placed[i].ly = placed[i - 1].ly + 19;
   const zone = (v: number | null) => (v === null ? null : { y: Math.min(y(t.entry_px), y(v)), h: Math.abs(y(v) - y(t.entry_px)) });
   return { placed, risk: zone(t.stop_px), reward: zone(t.target_px),
     label: `Entry ${px(t.entry_px)}, stop ${px(t.stop_px)}, target ${px(t.target_px)}, exit ${px(t.exit_px)}` };
