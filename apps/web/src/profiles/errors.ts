@@ -18,7 +18,7 @@ export function profileErrorWords(e: unknown): string {
       : hint === "profile" ? "this profile already has a side run"
       : said; // several refusals share this code without a hint (a side run that is over, a profile in use): the server's own words
     case "23505": return hint === "name" ? "another profile already has this name" : said;
-    case "54000": return said; // "at most 20 profiles" or "at most 5 side runs at once"
+    case "54000": return /profiles/.test(said) ? "you have 20 profiles, the most there can be: delete one in Settings, under Runs and profiles" : said; // or "at most 5 side runs at once"
     default: return said;
   }
 }

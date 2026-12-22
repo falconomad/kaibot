@@ -741,7 +741,8 @@ def honest_texts(browser, dist: pathlib.Path, now: dt.datetime, session: str, fa
         want = "Selling only · Open" if w > 420 else "Sell only · Open"
         if m["rows"] != HEADER_PHONE or m["headerWide"] or not m["chipWhole"] or m["chipRight"] > w - 8 or m["reason"] != "none" or m["compact"] != want or m["tone"] != "warn":
             bad.append(f"the top bar's line must read {want!r}, whole, amber, in the strip under the top bar: {m['compact']!r}, tone {m['tone']}, rows {m['rows']}, whole {m['chipWhole']}")
-        if m["name"] != "Trading: Selling only — daily prices failed a check (needs you)" or "The check that failed: SPY's daily price for the last session has not arrived." not in (m["tip"] or ""):
+        # the strip also dates the figures: "· as of 18:40" at its end (approved prototype, 22 Dec 2026)
+        if not re.fullmatch(r"Trading: Selling only — daily prices failed a check \(needs you\)( · as of \d\d:\d\d( [AP]M)?)?", m["name"]) or "The check that failed: SPY's daily price for the last session has not arrived." not in (m["tip"] or ""):
             bad.append(f"the chip's name and tooltip must say the block in plain words: {m['name']!r} / {m['tip']!r}")
         if re.search(r"_|Buying|nothing blocks|no new entries", f"{m['name']} {m['tip']} {m['compact']} {(m['next'] or {}).get('text', '')}"):
             bad.append(f"an engine code or the old all-clear is on the page: {m['name']!r} / {m['tip']!r} / {m['next']}")

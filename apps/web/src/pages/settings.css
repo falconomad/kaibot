@@ -9,3 +9,9 @@
 .set-run.old { --tf: var(--surface); --tt: var(--surface); --tl: var(--rule); }
 .set-run[aria-current=true] { border: 2px solid var(--tn); }
 .set-run .kb-pchip { background: color-mix(in srgb, var(--paper) 50%, transparent); }
+/* a profile's sheet: "Delete profile" is quiet; the confirm keeps the safe choice first */
+button.more-row.set-del { margin-top: var(--sp-3); padding: 0; color: var(--loss); }
+button.more-row.set-del:disabled { color: var(--text-3); cursor: not-allowed; }
+.set-del-why { margin: 0; font-size: var(--t-sm); }
+.set-del-actions { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-4); }
+.set-del-actions button { width: 100%; }

@@ -35,6 +35,8 @@ export const profilesRpc = {
     p_id: a.id, p_kind: a.kind, p_name: a.name, p_settings: a.settings, p_idem: a.idem,
     p_base_version: a.baseVersion ?? null, p_confirm: a.confirm ?? null,
   })) as SaveResult | null,
+  /** Archives it: gone from every list, its runs and their results stay. 55000 while a run uses it. */
+  remove: async (id: number) => (await call("kb_profile_delete", { p_id: id })) as { deleted: true; id: number } | null,
   /** kb_new_run with a profile: the level comes from the profile (p_level may be null). Replaces the main run. */
   newRun: async (amount: number, level: Level | null, idem: string, profile: number) =>
     (await call("kb_new_run", { p_amount: amount, p_level: level, p_idem: idem, p_profile: profile })) as NewRunResult | null,
