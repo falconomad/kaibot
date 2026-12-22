@@ -6,12 +6,14 @@
 import { NAME } from "../brand/brand";
 import { isStandalone, platform } from "../pwa/install";
 
-/** The five kinds, in the order Settings lists them. All on by default: the owner asked for every buy and sale. */
+/** The kinds, in the order Settings lists them. All on by default: the owner asked for every buy and sale. `rule_test`
+ *  (#1622) came with migration 0101, which also turned it on for the devices already there. */
 export const CATEGORIES = [
   { id: "plan", label: `The plan, as soon as ${NAME} has decided`, hint: "Plan for Wed 16 Dec, 21:50 (15:50 ET): sell 2 (PFE, BIIB), buy 3 (COST, …)" },
   { id: "reminder", label: "10 minutes before the orders go out", hint: "Orders go out in 10 minutes: 2 sells, 3 buys" },
   { id: "order", label: "Each order: bought, sold, or not filled and why", hint: "Bought 6 COST at $912.40 · Sold 140 PFE at $28.38 · ▼ −$17.35" },
   { id: "summary", label: "When all orders of a send are done", hint: "Orders done: 2 sold, 3 bought, all filled" },
+  { id: "rule_test", label: "When the test of a rule you made is done", hint: "Your rule's test is in: “Calm momentum” did not pass its test" },
   { id: "safety", label: `Safety: a halt, a last-resort stop, a sale not sent, ${NAME} not running`, hint: "Always comes, also in quiet hours" },
 ] as const;
 export type Category = (typeof CATEGORIES)[number]["id"];
