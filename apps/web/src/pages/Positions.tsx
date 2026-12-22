@@ -25,6 +25,7 @@ import { Skeleton } from "../components/Skeleton";
 import { Empty, ErrorState } from "../components/States";
 import { StockBadge } from "../components/StockBadge";
 import { companyName } from "../lib/companies";
+export { shortName } from "../lib/companies";
 import { StockSummary } from "../components/StockSummary";
 import { SectorWeights } from "../components/SectorWeights";
 import { PriceChartBlock } from "../components/PriceChart";
