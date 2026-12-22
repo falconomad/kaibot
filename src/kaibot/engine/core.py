@@ -1280,11 +1280,11 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         """(profile, relaxed fields, refused) in force for this run: today's session's, else `_profile_off_session`'s;
         (None, (), False) for a run without one. Never another run's. Also for a duck-typed engine (unit tests)."""
         d, run = getattr(self, "day", None), getattr(self, "run", None)
-        ours = d is not None and (not run or getattr(d, "run_id", None) == run["id"])
+        ours = d is not None and (not run or getattr(d, "run_id", None) == run.get("id"))
         if ours and getattr(d, "profile", None) is not None:
             return d.profile, d.profile_relaxed, d.profile_refused
         off = getattr(self, "_off_profile", None)
-        if off is not None and run and run.get("profile_id") is not None and off[0][0] == run["id"] \
+        if off is not None and run and run.get("profile_id") is not None and off[0][0] == run.get("id") \
                 and not (ours and getattr(d, "profile_read", False)):
             return off[1:]
         return None, (), False
