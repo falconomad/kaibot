@@ -296,7 +296,7 @@ describe("picked themes survive a layout change", () => {
 
 describe("N7-4 (#1603): My lists edits saved lists only", () => {
   it("the editor takes no retired draft, stock catalogue or report", async () => {
-    const { useListEditor } = await import("./pages/MyLists");
+    const { useListEditor } = await import("./lib/webLists");
     expect(useListEditor.length).toBe(0);
     const src = (await import("./pages/StockLists.tsx?raw")).default;
     expect(src).not.toMatch(/NO_DRAFT|ConfigBody|StrategyShared/);
