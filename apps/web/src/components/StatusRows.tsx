@@ -9,7 +9,7 @@ import { Link, useNavigate } from "react-router-dom";
 import type { Overview, Run } from "../lib/api";
 import { money, px, signedMoney } from "../lib/fmt";
 import { type HoldingRowData, holdLine, movers } from "../lib/holdrows";
-import { type HomeFactsInput, type Say, type StatusFact, type StatusIcon, type StatusTone as Tone, homeFacts, newRunFact, noDecisionFacts } from "../lib/statusrows";
+import { type HomeFactsInput, type Say, type StatusFact, type StatusIcon, type StatusTone as Tone, homeFacts, newRunFact } from "../lib/statusrows";
 import { ExperimentSheetBody } from "./Experiment";
 import { Sheet } from "./Sheet";
 import { StockBadge } from "./StockBadge";
@@ -74,9 +74,6 @@ export const HomeStatus = memo(function HomeStatus(p: HomeFactsInput) {
   return <>{homeFacts(p).map((f) => <FactRow key={f.key} f={f} />)}</>;
 }, (a, b) => a.run === b.run && a.overview === b.overview && a.risk === b.risk && a.engineLive === b.engineLive && a.book === b.book
   && a.events === b.events && a.engine?.asleep === b.engine?.asleep && a.engine?.note === b.engine?.note && a.engine?.late === b.engine?.late);
-
-/** A skipped decision, late prices or a corporate action, on Home and Safety (lib/statusrows.ts noDecisionFacts). */
-export const noDecisionRows = (...a: Parameters<typeof noDecisionFacts>): ReactNode[] => noDecisionFacts(...a).map((f) => <FactRow key={f.key} f={f} />);
 
 /** A fact's explanation, for a page that draws the row itself (Safety). */
 export const FactBody = ({ f }: { f: StatusFact }) => <>{f.body.map((b, i) => <Said key={i} b={b} />)}</>;

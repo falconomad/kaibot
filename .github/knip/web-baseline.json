@@ -7,7 +7,6 @@
  "exports src/components/Logo.tsx IDLE",
  "exports src/components/Logo.tsx SIZE",
  "exports src/components/Logo.tsx resetLogoMotion",
- "exports src/components/Shell.tsx UNDER_MORE",
  "exports src/components/States.tsx Loading",
  "exports src/components/Tick.tsx TINT_MS",
  "exports src/components/Tick.tsx tickDir",
