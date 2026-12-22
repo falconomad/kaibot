@@ -11,10 +11,12 @@ const avg = price.map((_, i) => { const w = price.slice(Math.max(0, i - 17), i +
 const lo = Math.min(...price, ...avg), hi = Math.max(...price, ...avg);
 const y = (v: number) => 10 + ((v - lo) / (hi - lo)) * (H - 20); // the drawing's y grows downward: a larger number is a lower price
 const x = (i: number) => (i / (N - 1)) * W;
-// one clean spell below the average, so the picture has one story
-const [from, to] = [30, 48];
+// one spell below the average, where the drawn price crosses it; elsewhere the price stays a little above, so the picture has
+// one story
+const from = price.findIndex((v, i) => i >= 26 && v > avg[i]);
+const to = price.findIndex((v, i) => i > from && v < avg[i]) - 1;
 const below = (i: number) => i >= from && i <= to;
-const P = price.map((v, i) => (below(i) ? Math.max(y(v), y(avg[i]) + 4) : Math.min(y(v), y(avg[i]) - 4)));
+const P = price.map((v, i) => (below(i) ? y(v) : Math.min(y(v), y(avg[i]) - 2)));
 const line = (ys: number[]) => ys.map((v, i) => `${x(i).toFixed(1)},${v.toFixed(1)}`).join(" ");
 const DAYS = Array.from({ length: 16 }, (_, k) => Math.round((k / 15) * (N - 1)));
 

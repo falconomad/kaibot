@@ -38,6 +38,8 @@ button.rb-node { position: relative; min-height: 48px; min-width: 44px; padding:
 .rules-field .rules-n { border-color: var(--h, var(--control)); color: var(--h, var(--slate)); }
 .rb-nexticon { display: inline-flex; vertical-align: middle; align-items: center; justify-content: center; width: 26px; height: 26px; margin-right: var(--sp-2); border-radius: var(--r-pill); background: var(--ht); color: var(--h); }
 
+.rules-stepnav > button:first-child { flex: 0 1 112px; padding: 0 var(--sp-3); } .rules-stepnav > button.primary { white-space: nowrap; padding: 0 var(--sp-3); }
+
 /* --- 1 Picks from */
 .rules-choices.three { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); }
 .rules-choice .rules-tile-top { align-items: flex-start; }
@@ -90,7 +92,7 @@ button.rb-node { position: relative; min-height: 48px; min-width: 44px; padding:
 .rules-rankpic i, .rb-slip { box-sizing: border-box; height: 18px; display: grid; place-items: center; border-radius: var(--r-tag); border: 1px solid var(--rule-strong); font-style: normal; font-weight: 600; line-height: 1; font-size: 11px /* token-exempt: a place's number in the drawn grid (aria-hidden), said in words below */; color: var(--stale); }
 .rules-rankpic .buy { background: var(--h); border-color: var(--h); color: var(--paper); }
 .rules-rankpic .keep { background: var(--ht); border-color: var(--hl); color: var(--h); }
-.rb-slip { position: absolute; left: 0; top: 0; width: calc((100% - 9 * var(--sp-1)) / 10); border-color: var(--ink); background: var(--ink); color: var(--paper); z-index: var(--z-raised);
+.rb-slip { position: absolute; left: 0; top: 0; width: calc((100% - 9 * var(--sp-1)) / 10); border-color: var(--ink); background: var(--ink); color: var(--paper);
   transform: translate(calc((100% + var(--sp-1)) * var(--col)), calc((100% + var(--sp-1)) * var(--line))) scale(1.35); transition: transform var(--d-slow) var(--ease); }
 .rb-play { display: flex; align-items: center; gap: var(--sp-3); min-height: 64px; margin-top: var(--sp-2); }
 .rb-play > button { flex: none; width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: var(--r-pill); display: grid; place-items: center; background: var(--h); color: var(--paper); }
@@ -129,7 +131,7 @@ button.rules-day { position: relative; min-width: 44px; height: 88px; margin: 0 
 .rb-scenebox svg { display: block; width: 100%; height: 100%; }
 .rb-bad { fill: var(--paper); opacity: 0; transition: opacity var(--d-base) var(--ease); } .rb-bad.on { opacity: .75; }
 .rb-px, .rb-avg { vector-effect: non-scaling-stroke; stroke-linejoin: round; } .rb-px { stroke: var(--sec-materials); stroke-width: 3; } .rb-avg { stroke: var(--slate); stroke-width: 2; stroke-dasharray: 5 4; }
-.rb-now { position: absolute; inset: 0; transform: translateX(calc(100% * var(--at))); } .rb-now i { position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--ink); }
+.rb-now { position: absolute; inset: 0; transform: translateX(calc(100% * (var(--at) - 1))); } .rb-now i { position: absolute; right: 0; top: 0; bottom: 0; width: 2px; background: var(--ink); }
 .rb-buys { display: flex; justify-content: space-between; margin: var(--sp-2) var(--sp-3) 0; }
 .rb-buys i { box-sizing: border-box; width: 12px; height: 12px; border-radius: var(--r-pill); border: 2px solid var(--h); background: var(--h); transition: transform var(--d-base) var(--ease); } .rb-buys .no { background: none; border-color: var(--control); transform: scale(.8); }
 .rb-scene input[type=range] { display: block; width: 100%; min-height: 44px; margin: 0; padding: 0; accent-color: var(--h); touch-action: pan-y; }
@@ -144,6 +146,11 @@ button.rules-day { position: relative; min-width: 44px; height: 88px; margin: 0 
 button.rules-change { flex: none; width: 44px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--slate); display: grid; place-items: center; }
 .rb-why { display: flex; align-items: center; gap: var(--sp-3); font-size: var(--t-cap); } .rb-meter { flex: 1; height: 4px; border-radius: var(--r-pill); background: var(--rule-strong); overflow: hidden; }
 .rb-meter i { display: block; height: 100%; background: var(--h); transform-origin: 0 50%; }
+
+/* --- the tools under a step, and what a drafted rule had filled in */
+.rules-phone .rules-tools { display: flex; flex-wrap: wrap; gap: 0 var(--sp-4); } .rules-phone .rules-tools > span[aria-hidden] { display: none; }
+.rb-filled { list-style: none; display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); margin: var(--sp-2) 0; padding: 0; font-size: var(--t-cap); font-weight: 600; }
+.rb-filled li { display: inline-flex; align-items: center; gap: var(--sp-1); padding: var(--sp-1) var(--sp-2); border-radius: var(--r-pill); background: var(--ht); color: var(--h); }
 
 @media (prefers-reduced-motion: reduce) {
   .rb-slide, .rb-wall button, .rb-strip li, .rules-phrase.flash, .rb-sig.draw::after { animation: none; }

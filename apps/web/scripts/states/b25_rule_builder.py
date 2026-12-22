@@ -194,6 +194,46 @@ def look(pg, name, w, fails, must=(), never=(), blue=True):
     return body
 
 
+SMALL = """() => [...document.querySelectorAll('main button, main input, .sheet button')]
+  .map((e) => [e, e.getBoundingClientRect()]).filter(([e, r]) => r.width && (r.width < 43.5 || r.height < 43.5) && !['checkbox', 'radio'].includes(e.type))
+  .map(([e, r]) => (e.getAttribute('aria-label') || e.textContent).slice(0, 30) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height))"""
+
+
+def targets(pg, what, fails):
+    small = pg.evaluate(SMALL)
+    if small:
+        fails.append(f"{what}: targets under 44 px: {small[:4]}")
+
+
+def steps(pg, w, fails):
+    """#1943: each step's picture answers, with the pinned sentence and the step bar in view (phone)."""
+    def said(sel):
+        return pg.locator(sel).first.inner_text()
+    pg.locator(".rb-wall button").nth(2).click()
+    if " · " not in said(".rb-wallbox [role=status]"):
+        fails.append(f"r4_step1 @{w}: a tile does not say its company and sector")
+    for i in range(1, 6):
+        pg.get_by_role("button", name="Next", exact=False).click()
+        pg.wait_for_timeout(400)
+        targets(pg, f"r4_step{i + 1} @{w}", fails)
+        if i == 2:
+            pg.locator(".rb-play button").click()
+            pg.wait_for_timeout(1700)
+            if "so it is" not in said(".rb-play [role=status]"):
+                fails.append(f"r4_step3 @{w}: the slip says nothing")
+        if i == 3:
+            pg.get_by_role("radio", name="Monthly").click()
+            pg.wait_for_timeout(300)
+            if "it ranks and decides" not in said(".rb-moments"):
+                fails.append(f"r4_step4 @{w}: monthly does not say when it decides")
+            pg.get_by_role("radio", name="Weekly").click()
+        if i == 4 and "Sample" not in said(".rb-scene"):
+            fails.append(f"r4_step5 @{w}: the drawn market is not marked as a sample")
+        box = pg.locator(".rules-stepbar").bounding_box()
+        if box is None or box["y"] + box["height"] > pg.viewport_size["height"] + 1:
+            fails.append(f"r4_step{i + 1} @{w}: Back and Next are not in view ({box})")
+
+
 NO_FUTURE = ("Run", "trades a month", "trades/mo", "estimated", "a year")
 
 
@@ -235,6 +275,9 @@ def run(browser, dist, fails: list[str]) -> None:
             pg.get_by_role("button", name="Back").click()
             pg.get_by_role("button", name="Back").click()
             pg.get_by_role("button", name="Back").click()
+            steps(pg, w, fails)
+            pg.locator(".rules-dots button").first.click()
+            pg.wait_for_timeout(400)
         # pick a list with a refused ticker: freezing is blocked with the reason
         pg.get_by_role("radio", name="One of my lists").click()
         pg.wait_for_timeout(800)

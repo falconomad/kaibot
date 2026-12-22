@@ -465,6 +465,10 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
   const describeBtn = <button type="button" className="linkbtn" aria-haspopup="dialog" onClick={() => setDescribe(true)}>Describe an idea…</button>;
   const startersBtn = <button type="button" className="linkbtn" aria-haspopup="dialog" onClick={() => setStarters(true)}>Start from an example…</button>;
   const draftedText = suggested.length ? "Each field marked suggested came from your description: check it, and change it if it is not what you meant. " : "You have changed every suggested field. ";
+  // #1943: the fields the drafter filled and that are still its suggestion, each in its field's hue
+  const filled = KEYS.flatMap((k, i) => (sug(k) ? [i] : []));
+  const filledChips = filled.length > 0 && <ul className="rb-filled" aria-label="Filled in from your words">{filled.map((i) => (
+    <li key={i} className={STEP_LOOK[i].hue}><HueIcon name={STEP_LOOK[i].icon} size={16} />{STEPS[i]}</li>))}</ul>;
   const title = rule ? "Draft rule" : "New rule";
   const changeBox = drafted !== null && (
     <Suspense fallback={null}><ChangeIdea fields={fields} lists={lib.data?.lists ?? []} onDraft={takeDraft} before={drafted} /></Suspense>
@@ -523,6 +527,7 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
         <details className="banner rules-banner rules-drafted rules-drafted-sm">
           <summary>Drafted from your words{suggested.length ? ": check the fields marked suggested" : ""}</summary>
           <p style={{ margin: "var(--sp-2) 0 0" }}>“{drafted}”</p>
+          {filledChips}
           <p className="muted" style={{ margin: "var(--sp-1) 0 0" }}>{draftedText}The written test plan says the idea helper was used. Nothing is tested until you lock the rule.</p>
         </details>
       ) : null)}
@@ -530,6 +535,7 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
       {drafted !== null && !phone && (
         <section className="banner rules-banner rules-drafted" aria-label="Drafted from your words">
           <p style={{ margin: 0 }}>Drafted from your words: “{drafted}”</p>
+          {filledChips}
           <p className="muted" style={{ margin: "var(--sp-1) 0 0" }}>
             {draftedText}The written test plan says the idea helper was used. Nothing is tested until you lock the rule.</p>
           {changeBox}
