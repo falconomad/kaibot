@@ -71,7 +71,7 @@ function Live({ online }: { online: boolean }) {
     <>
       <View style={{ gap: t.space[1] }}>
         <T weight="500" tone="text2" accessibilityRole="header">{run.kind === "replay" ? "Pot at the end of the replay" : v.newer?.status === "scheduled" ? "Last run (ended)" : v.ended ? "Paper pot · run ended" : "Paper pot"}</T>
-        <Tick value={v.pot} from={v.src}><T size="hero" testID="pot" adjustsFontSizeToFit numberOfLines={1}>{money(v.pot)}</T></Tick>
+        <Tick value={v.pot} from={v.src}><T size="hero" testID="pot" adjustsFontSizeToFit numberOfLines={1} style={{ paddingRight: 4 }}>{money(v.pot)}</T></Tick>
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: t.space[2], rowGap: t.space[1] }}>
           <Tick value={v.allTime} from={v.src}><Pill v={v.allTime}>{`${signedMoney(v.allTime)} all time`}</Pill></Tick>
           {v.rangeChange ? <Pill v={v.rangeChange.usd}>{`${signedMoney(v.rangeChange.usd)} ${v.rangeChange.words}`}</Pill>
@@ -141,7 +141,7 @@ function HoldRow({ r, from }: { r: HoldingRowData; from: string }) {
     <Row symbol={r.symbol} start={<CompanyTile symbol={r.symbol} size={40} />} title={r.symbol} onPress={() => router.navigate(r.to as never)}
       accessibilityLabel={`${r.symbol}, ${money(r.value)}${r.gain !== null ? `, ${signedMoney(r.gain)}` : ""}${p !== null ? `, ${pct(p)} today` : ""}${r.sub ? `, ${r.sub}` : ""}${r.note ? `, ${r.note}` : ""}`}
       sub={r.bar ? <PriceBar {...r.bar} /> : r.sub ? <T size="cap" tone="text2">{r.sub}</T> : null}
-      end={<><Tick end value={r.value} from={from}><T weight="600">{money(r.value)}</T></Tick>
+      end={<><Tick end value={r.value} from={from}><T size="sm" weight="600">{money(r.value)}</T></Tick>
         {r.gain !== null && <Pill v={r.gain}>{signedMoney(r.gain)}</Pill>}
         {p !== null ? <T size="cap" tone="text2"><Figure v={p} size="cap" weight="500">{pct(p)}</Figure>{` today${r.note ? ` · ${r.note}` : ""}`}</T> : r.note ? <T size="cap" tone="text2">{r.note}</T> : null}</>} />
   );

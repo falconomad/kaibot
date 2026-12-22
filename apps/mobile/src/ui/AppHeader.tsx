@@ -38,9 +38,9 @@ export function AppHeader({ run = true }: { /** the run switcher and the status 
         {f && <StatusStrip f={f} />}
         <View style={{ height: t.space[1] }} />
       </View>
+      {f && f.facts.red.length > 0 && <HaltBar items={f.facts.red} f={f} />}
       {f && !f.online && <OfflineNote since={f.readAt} />}
       {f && f.online && f.dbDown && <NoteStrip tone="warn" title={`${DB_DOWN}:`} action={<Button kind="link" label="Try again" onPress={f.ctx.retryOverview} />}>{`the figures below may be behind. ${DB_DOWN_WHY} ${holdingsLine(f.facts.stops, NAME)}`}</NoteStrip>}
-      {f && f.facts.red.length > 0 && <HaltBar items={f.facts.red} f={f} />}
       {f && f.facts.red.length === 0 && f.facts.risk.severity === "warn" && path !== "/" && path !== "/safety" && <NoteStrip tone="warn" title="Heads up:">{f.facts.risk.items.join(" · ")}</NoteStrip>}
     </View>
   );
