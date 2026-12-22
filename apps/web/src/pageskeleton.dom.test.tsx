@@ -2,11 +2,12 @@
 // D7-10 (#1669, docs/design/motion_loading_v5.md section 2): a skeleton per page, chosen by address, after 300 ms.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PageSkeleton, SKELETON_DELAY_MS, skeletonFor, type SkeletonPage } from "./components/PageSkeleton";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { loadShapes, PageSkeleton, SKELETON_DELAY_MS, skeletonFor, type SkeletonPage } from "./components/PageSkeleton";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root | null = null;
+beforeAll(async () => { await loadShapes(); }); // the shapes are a lazy chunk: on a busy machine it came after the first check
 beforeEach(() => { vi.useFakeTimers(); document.body.innerHTML = '<div id="r"></div>'; root = createRoot(document.getElementById("r")!); });
 afterEach(async () => { await act(async () => root?.unmount()); root = null; vi.useRealTimers(); });
 const render = async (ui: React.ReactElement) => { await act(async () => root!.render(ui)); };

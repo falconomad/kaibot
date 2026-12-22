@@ -352,6 +352,7 @@ describe("the test on past prices (optional; it never blocks)", () => {
     wide(true);
     db.trials = [trial(state, result)];
     await dashboard();
+    for (let i = 0; i < 50 && !res(); i++) await settle(10);
     expect(res()!.textContent).toContain(words);
     expect(res()!.textContent).not.toMatch(/passed/i);
     if (result && "cagr_pct" in result) expect(res()!.textContent).toContain("One look at the past. It can be luck.");
@@ -366,6 +367,7 @@ describe("the test on past prices (optional; it never blocks)", () => {
     await dashboard(profileWith({ test_on_past_prices: false }));
     expect(byText("button", "Save as version 4")).toBeTruthy();
     expect(startBtn().disabled).toBe(false);
+    for (let i = 0; i < 50 && !res(); i++) await settle(10);
     await click(byText("button", "Test it now"));
     await settle(5);
     expect(db.testNow).toEqual([[3, 3]]);
