@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import type { ReactElement } from "react";
-import { HomeStatus, TopHoldings, holdingRows } from "./components/StatusRows";
+import { HomeStatus, TopHoldings } from "./components/StatusRows";
+import { holdingRows } from "./lib/holdrows";
 import { Live } from "./pages/Home";
 import { Shell } from "./components/Shell";
 import { parseBook } from "./lib/book";
@@ -31,12 +32,12 @@ describe("Home status rows", () => {
     // ZZZQ under an intraday rule: a position that should carry a broker stop (trend_momentum has none by design)
     const b = parseBook({ ...RAW_BOOK, positions: RAW_BOOK.positions.map((p) => (p.symbol === "ZZZQ" ? { ...p, rule: "orb" } : p)) }, 1);
     const html = inRouter(<HomeStatus run={run} overview={ov()} engineLive={false} book={b} risk={{ severity: "ok", items: [] }} />);
-    expect(html).toMatch(/class="status-row warn"[^>]*><span class="status-text">kaibo is not running · no new trades until it is back/);
+    expect(html).toMatch(/class="status-row warn"[^>]*>.*?<b>kaibo is not running<\/b><span class="muted">kaibo is not running · no new trades until it is back/);
     expect(html).toMatch(/class="status-row breach"[^>]*>.*1 stock has no safety stop/);
   });
   it("a replay says so; nothing else when all is well", () => {
     expect(text(inRouter(<HomeStatus run={replayRun()} overview={ov()} engineLive book={undefined} risk={undefined} />)))
-      .toBe("Replay on past data, not live trading");
+      .toBe("Replay, not live trading Played on past market data");
   });
 });
 
@@ -49,7 +50,7 @@ describe("Home holdings and page", () => {
     expect(n).toMatchObject({ value: 2070, gain: 70, to: "/positions/7", bar: { stop: 190, now: 207, target: 220 } });
     expect(rows.find((r) => r.symbol === "AAPL")!.to).toBe("/positions");
     const html = inRouter(<TopHoldings rows={rows} max={null} />);
-    expect(text(html)).toMatch(/^Holding 5 NVDA/);
+    expect(text(html)).toMatch(/^Holding 5 See all 5 › NVDA/);
     expect(html.match(/class="hold-row"/g)).toHaveLength(3);
     expect(html).toContain('role="img" aria-label="Price $207.00 between stop $190.00 and target $220.00"');
   });
@@ -59,7 +60,7 @@ describe("Home holdings and page", () => {
     const t = text(html);
     expect(t).toContain("Paper pot $10,000.00");
     expect(t).toContain("$0.00 all time"); // a new run starts flat
-    expect(t).toContain("Details vs S&P 500, real money, the rule"); // #1332 d
+    expect(t).toContain("Details Against the S&P 500, real money, the rule"); // #1332 d
     expect(html).toContain('class="desk-only meters home-meters"');
     expect(t).not.toContain("Latest trades");
     const shell = render(<Shell />, { seeds: [{ key: ["runs"], data: [run] },

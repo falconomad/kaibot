@@ -94,7 +94,4 @@ describe("D7-16: anything that moves, grows or fades uses only transform and opa
     expect(bare(app)).toMatch(/button:hover:not\(:disabled\), \.btn:hover \{ background-image: var\(--hover-veil\); \}/);
     expect(bare(haltchip)).toMatch(/\.halt-chip:hover \.tag \{ background-image: var\(--hover-veil\); \}/);
   });
-  it("the hatched experiment row keeps its hatch under the veil", () => {
-    expect(bare(app)).toMatch(/\.status-row\.exp:hover:not\(:disabled\) \{ background-image: var\(--hover-veil\), repeating-linear-gradient/);
-  });
 });

@@ -29,6 +29,6 @@ describe("the PAPER pill (S7-8)", () => {
   });
   it("the Home row wraps on a phone instead of being cut", async () => {
     const css = (await import("./app.css?raw")).default;
-    expect(css).toContain(".home-notices .status-row:not(.exp) .status-text { white-space: nowrap;");
+    expect(css).not.toMatch(/\.status-(row|text)[^{]*\{[^}]*(nowrap|ellipsis)/);
   });
 });

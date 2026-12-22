@@ -2,7 +2,7 @@
 .set-cols { display: grid; gap: var(--sp-5); align-items: start; }
 .set-group { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-3); }
 @media (min-width: 1100px) { .set-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } .set-group.wide { grid-row: span 3; } }
-.lc > .set-theme { padding: 0 14px 14px; } .set-theme .seg { display: flex; background: var(--paper); } .set-theme .seg > * { flex: 1; } /* token-exempt: the row's own side padding */
+.lc > .set-theme { padding: 0 var(--sp-4) var(--sp-4); } .set-theme .seg { display: flex; background: var(--paper); } .set-theme .seg > * { flex: 1; }
 /* a quiet command at a row's right, and its question: under the name on a phone */
 .lc-row > .set-quiet { flex: none; padding: 0 var(--sp-2); border: 0; background: none; color: var(--loss); font-size: var(--t-cap); font-weight: 600; }
 .lc-row:has(.set-ask) { flex-wrap: wrap; } .set-ask { display: flex; justify-content: flex-end; gap: var(--sp-2); flex: 1 0 100%; }
