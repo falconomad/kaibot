@@ -44,7 +44,7 @@ export function heroView(o: { run: Pick<Run, "kind" | "status">; chip: Chip; ts:
   if (!chip.live && !chip.asleep) return say("amber", "Not running", "It cannot send orders until it is back.");
   const still = sells ? ` ${SELLS}` : "", off = `${NAME} is off while the market is closed${chip.sub.startsWith("starts") ? `; it ${chip.sub}` : ""}.`;
   if (chip.live && block.state === "halted") return say("red", "Halted", `${NAME} may send no order, not even a sale.`);
-  if (chip.live && ts?.tone === "red") return say("red", "Halted", `${cap(end(ts.reason.replace(/^halt: /, "")))}: no new buys.${still}`);
+  if (chip.live && ts?.tone === "red") { const why = cap(end(ts.reason.replace(/^halt: /, ""))); return say("red", "Halted", `${why}${why.includes(":") ? ". No" : ": no"} new buys.${still}`); }
   if (o.red.length) return say("red", "Halted", `${end(o.red[0])}${o.red.length > 1 ? ` (and ${o.red.length - 1} more)` : ""}.`);
   if (run.status === "paused") {
     const why = ts?.tone === "warn" ? `${cap(end(ts.reason.replace(/ · .*$/, "")))}.` : "";

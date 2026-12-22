@@ -11,7 +11,7 @@ import { FactBody, allRed } from "../components/StatusRows";
 import { noDecisionFacts } from "../lib/statusrows";
 import { haltText } from "../lib/derive";
 import { Sheet } from "../components/Sheet";
-import { useRunCtx } from "../components/Shell";
+import { engineChip, useRunCtx } from "../components/Shell";
 import { JournalSteps, TradingLine } from "../components/TradingState";
 import { api, type Heartbeat, type Overview, type Run } from "../lib/api";
 import { KEEP_MS, WHY_BEHIND, behindText, parseRunning, releaseBehind } from "../lib/release";
@@ -141,7 +141,7 @@ export function Health() {
   const eager = useContext(FoldsEager);
   const openBooks = (ev: { preventDefault(): void }) => { ev.preventDefault(); setSheet("books"); };
   const live = paper && ["scheduled", "running", "paused"].includes(run.status), loading = !q.data && !q.isError;
-  const p = q.data ? pageFacts({ h: q.data, run, overview, risk, red, link, stops, dm: dm.data, dmFailed: dm.isError, netsOff: !paper || rp.isSuccess ? profile.netsOff : null, netsFailed: rp.isError }) : null, h = p ? q.data : undefined;
+  const p = q.data ? pageFacts({ h: q.data, chipOf: () => engineChip({ ...(overview ?? {}), heartbeat: q.data.heartbeat } as never, run, q.data.events), run, overview, risk, red, link, stops, dm: dm.data, dmFailed: dm.isError, netsOff: !paper || rp.isSuccess ? profile.netsOff : null, netsFailed: rp.isError }) : null, h = p ? q.data : undefined;
   const { hero, chip, view, ts, rows = [], lost } = p ?? {}, tally = checkTally(rows);
   const self = view?.checks.find((c) => c.key === "engine"), lag = view && lagFreshness(view.engine?.detail);
   const notes = !!risk && risk.severity !== "ok" && !allRed(risk), breach = risk?.severity === "breach" || !!risk?.red?.length;

@@ -24,7 +24,7 @@ export function TradingLine({ s, className = "", market, next }: { s: TradingSta
       <b>{s.label}</b>
       {market && <span className="trading-short trading-tl" aria-hidden="true">{LABEL_TINY[s.kind]}</span>}
       <span className="trading-reason"> — {engineWords(s.reason)}</span>
-      {market && <span className="trading-mk" aria-hidden="true">{marketWords(market)}</span>}
+      {market && <span className="trading-short trading-mk" aria-hidden="true">{marketWords(market)}</span>}
       {market && <>
         <span className="trading-short trading-ss" aria-hidden="true"> · {MARKET_SHORT[market]}</span>
         {MARKET_TINY[market] && <span className="trading-short trading-st" aria-hidden="true"> · {MARKET_TINY[market]}</span>}

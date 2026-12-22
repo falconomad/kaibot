@@ -74,7 +74,8 @@ export function StatusCard({ tone, icon, title, line, facts, onPress, loading, l
   );
 }
 
-/** Nothing here yet, or an error: what it is, what comes next, one way on. */
+/** Nothing here yet, or an error: what it is, what comes next, one way on.
+ *  @public pages of the clean-up take it next */
 export const StateCard = ({ icon = "empty", tone = "grey", title, children, action }: { icon?: IconD; tone?: Tone; title: string; children?: ReactNode; action?: ReactNode }) => (
   <section className="lc lc-none" role={tone === "amber" || tone === "red" ? "alert" : undefined}>
     <span className={`lc-chip big tn-${tone}`} aria-hidden="true"><Ic d={icon} size={28} /></span><b>{title}</b>{children && <p>{children}</p>}{action}</section>

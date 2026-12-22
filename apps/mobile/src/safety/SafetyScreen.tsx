@@ -20,6 +20,7 @@ import { noDecisionFacts } from "@kaibot/shared/statusrows";
 import { LEVELS } from "@kaibot/shared/model";
 import { LOADING_FIGURES, NET_OFF, UNKNOWN_HOLDINGS, UNREAD, checkTally, pauseCaption } from "@kaibot/shared/safetycards";
 import { pageFacts } from "@kaibot/shared/safetypage";
+import { engineChip } from "@kaibot/shared/shellstate";
 import { UNKNOWN_STOPS, holdingsLine } from "@kaibot/shared/stopfacts";
 import { NAME } from "@kaibot/shared/brand";
 import { lagFreshness } from "@kaibot/shared/ownernotes";
@@ -75,7 +76,7 @@ export function SafetyScreen() {
   const paper = run.kind === "paper", rp = useRunProfile(run.id, paper), profile = runFacts(run, rp.data);
   useTick(5_000);
   const live = paper && ["scheduled", "running", "paused"].includes(run.status), refresh = () => Promise.all([q.refetch(), dm.refetch(), retryOverview?.()]);
-  const p = q.data ? pageFacts({ h: q.data, run, overview, risk, red, link, stops, dm: dm.data, dmFailed: dm.isError, netsOff: !paper || rp.isSuccess ? profile.netsOff : null, netsFailed: rp.isError }) : null;
+  const p = q.data ? pageFacts({ h: q.data, chipOf: () => engineChip({ ...(overview ?? {}), heartbeat: q.data.heartbeat } as never, run, q.data.events), run, overview, risk, red, link, stops, dm: dm.data, dmFailed: dm.isError, netsOff: !paper || rp.isSuccess ? profile.netsOff : null, netsFailed: rp.isError }) : null;
   const part = p && q.data ? { h: q.data, p, run, risk, stops } : null, loading = !q.data && !q.isError;
   // Three parts, each on its own feet, in places that never change: an answer that lands, fails or breaks a part leaves the
   // controls where they are, with the command they are sending, its question and its error.
