@@ -326,20 +326,20 @@ def test_a_switch_that_is_ignored_is_seen(plant, words, monkeypatch):
 # ---------------------------------------------------------------- 5. the seeds
 
 
-@pytest.mark.parametrize("seed", range(FIRST, FIRST + N))
-@pytest.mark.parametrize("name", [*SWITCHES, "all"])
-def test_the_invariants_hold_with_switches_off_under_seed(name, seed):
-    res = run_seed(seed, switches=saved(by_name(name)))
-    assert res.ok, res.report()
+if N:  # no budget, no test: an empty list would be a skipped test (KAIBOT_MAX_SKIPPED, docs/ops/skipped_tests.md)
+    @pytest.mark.parametrize("seed", range(FIRST, FIRST + N))
+    @pytest.mark.parametrize("name", [*SWITCHES, "all"])
+    def test_the_invariants_hold_with_switches_off_under_seed(name, seed):
+        res = run_seed(seed, switches=saved(by_name(name)))
+        assert res.ok, res.report()
 
-
-@pytest.mark.parametrize("seed", range(FIRST, FIRST + min(N, 2)))
-def test_one_engine_sends_with_everything_off_on_two_hosts(seed):
-    sc, plan = two_host_scenario(seed)
-    w = TwoHostSeeds(bad_week(seed, replace(sc, switches=saved(ALL_OFF))), plan)
-    res = w.run()  # its own verdict includes the one-sender check
-    assert res.ok, f"two hosts {plan}\n{res.report()}"
-    assert w.vm.enabled
+    @pytest.mark.parametrize("seed", range(FIRST, FIRST + min(N, 2)))
+    def test_one_engine_sends_with_everything_off_on_two_hosts(seed):
+        sc, plan = two_host_scenario(seed)
+        w = TwoHostSeeds(bad_week(seed, replace(sc, switches=saved(ALL_OFF))), plan)
+        res = w.run()  # its own verdict includes the one-sender check
+        assert res.ok, f"two hosts {plan}\n{res.report()}"
+        assert w.vm.enabled
 
 
 def test_a_failing_seed_is_reported_with_its_switches():
