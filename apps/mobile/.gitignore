@@ -14,3 +14,4 @@ ios/
 .expo-settings
 google-services.json
 .expo-link
+.build/
