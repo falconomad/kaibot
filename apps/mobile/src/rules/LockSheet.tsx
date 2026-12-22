@@ -51,7 +51,8 @@ export function LockSheet({ open, onClose, id, name, planSha, planText, fields, 
     hand(already ? { alreadyLocked: true } : {});
     router.replace(ruleHref(to) as never);
   }
-  useEffect(() => { if (open) { setA(false); setB(false); } }, [open]);
+  const [was, setWas] = useState(open);
+  if (open !== was) { setWas(open); if (open) { setA(false); setB(false); } }
   // the message takes the reader's focus, not a button
   useEffect(() => { if (done) focusOn(sealed); }, [done]);
   const ready = a && b && !blocker && !go.isPending && !done;

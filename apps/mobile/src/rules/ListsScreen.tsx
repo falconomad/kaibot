@@ -2,7 +2,7 @@
 // rule may buy; nothing trades from it. The editor's state is the web's (lib/hooks/useLists.ts).
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { TextInput, View } from "react-native";
 import Animated, { LinearTransition, ZoomIn } from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
@@ -42,10 +42,10 @@ export function ListsScreen() {
   const p = useLocalSearchParams<{ list?: string; themes?: string }>(), ed = useListEditor(), qc = useQueryClient();
   const [tab, setTab] = useState<"lists" | "themes">(p.themes === "1" && !p.list ? "themes" : "lists");
   // the list the address names, or the one a theme was just saved as, is opened once the saved lists have it
-  const [want, setWant] = useState<string | null>(p.list ?? null), [asked, setAsked] = useState(p.list);
+  const [want, setWant] = useState<string | null>(p.list ?? null), [asked, setAsked] = useState(p.list), opened = useRef<string | null>(null);
   if (p.list !== asked) { setAsked(p.list); if (p.list) { setWant(p.list); setTab("lists"); } }
-  useEffect(() => { const l = want && ed.saved.find((x) => x.name === want); if (l) { setWant(null); ed.pick(l); } }, [want, ed.saved]); // eslint-disable-line react-hooks/exhaustive-deps
-  const pick = usePick((nm) => { setWant(nm); setTab("lists"); });
+  useEffect(() => { const l = want !== opened.current && ed.saved.find((x) => x.name === want); if (l) { opened.current = want; ed.pick(l); } }, [want, ed.saved]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pick = usePick((nm) => { opened.current = null; setWant(nm); setTab("lists"); });
   return (
     <Screen testID="lists" onRefresh={() => qc.invalidateQueries({ queryKey: ["tickerLists"] })} footer={tab === "themes" && pick.keys.length ? <ThemeSave pick={pick} /> : undefined}>
       <RulesHead at="lists" />
@@ -64,8 +64,8 @@ function MyLists({ ed }: { ed: ListEditor }) {
     : blocker ?? (n.refused.length ? `Saves the ${n.accepted.length} accepted. Refused tickers are left out.` : `Saves ${plural(n.accepted.length, "ticker")}.`);
   const have = new Set(ed.items.map((i) => i.symbol)), q = ed.draft.trim(), hits = q.length >= 2 && !n.full && !/[,;|]/.test(q) ? searchCompanies(q, 6).filter((h) => !have.has(h.symbol)) : [];
   // each check and its answer is said once
-  const states = ed.items.map((i) => `${i.symbol}:${i.state}`).join(), [heard, setHeard] = useState(states);
-  useEffect(() => { if (states === heard) return; const old = new Set(heard.split(",")); setHeard(states); say(checkWords(ed.items.filter((i) => !old.has(`${i.symbol}:${i.state}`)))); }, [states, heard, ed.items]);
+  const states = ed.items.map((i) => `${i.symbol}:${i.state}`).join(), heard = useRef(states);
+  useEffect(() => { if (states === heard.current) return; const old = new Set(heard.current.split(",")); heard.current = states; say(checkWords(ed.items.filter((i) => !old.has(`${i.symbol}:${i.state}`)))); }, [states, ed.items]);
   const hue = t.hue(n.total ? hueOf([...have]) : "from"), tint = n.total ? hue : { h: t.c.text, ht: t.c.surface, hl: t.c.line }, busy = ed.del.kind === "busy";
   const usedBy = ed.cur ? ed.usedBy(ed.cur.name) : null, bad = ed.items.filter((i) => i.state !== "accepted"), good = ed.items.filter((i) => i.state === "accepted");
   return (

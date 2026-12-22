@@ -1,7 +1,7 @@
 // The small pieces of the Rules screens: the web's .banner, .rules-note, .rules-label, .gc cards, choices and <details>,
 // on the kit. A hue is a label, never a meaning: a word or a tick is always beside it.
 import { LinearGradient } from "expo-linear-gradient";
-import { Children, type ComponentRef, type ReactNode, type RefObject, useEffect, useState } from "react";
+import { Children, type ComponentRef, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, type StyleProp, View, type ViewStyle, useWindowDimensions } from "react-native";
 import { HUE_ICONS, type IconName } from "@kaibot/shared/hueIcons";
 import { type HueColours, useTheme } from "../theme";
@@ -25,8 +25,8 @@ export type ViewRef = ComponentRef<typeof View>;
 export const focusOn = (r: RefObject<ViewRef | null>) => { if (r.current) AccessibilityInfo.sendAccessibilityEvent(r.current, "focus"); };
 /** `words` is said each time it changes, not when it first shows. */
 export function useSaid(words: string) {
-  const [first] = useState(words), [was, setWas] = useState(first);
-  useEffect(() => { if (words !== was) { setWas(words); say(words); } }, [words, was]);
+  const was = useRef(words);
+  useEffect(() => { if (words !== was.current) { was.current = words; say(words); } }, [words]);
 }
 
 export function Banner({ children, tone, style, alert = false }: { children: ReactNode; tone?: "loss" | "warn"; style?: StyleProp<ViewStyle>; alert?: boolean }) {

@@ -20,17 +20,17 @@ export function HoldButton({ ms, onHeld, label, words, holding, icon, hue, disab
   useEffect(() => { act.current = onHeld; });
   const release = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
-    timer.current = null; setOn(false); fill.value = withTiming(0, { duration: 120 });
+    timer.current = null; setOn(false); fill.set(withTiming(0, { duration: 120 }));
   }, [fill]);
   useEffect(() => { if (disabled && timer.current) release(); }, [disabled, release]);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
   const hold = () => {
     if (disabled || timer.current) return;
     setOn(true); buzz("toggle");
-    if (!still) fill.value = withTiming(1, { duration: ms, easing: Easing.linear });
+    if (!still) fill.set(withTiming(1, { duration: ms, easing: Easing.linear }));
     timer.current = setTimeout(() => { release(); buzz("lock"); act.current(); }, ms);
   };
-  const ring = useAnimatedProps(() => ({ strokeDashoffset: LONG * (1 - fill.value) }));
+  const ring = useAnimatedProps(() => ({ strokeDashoffset: LONG * (1 - fill.get()) }));
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPressIn={hold} onPressOut={release}
       style={{ width: 132, height: 132, alignSelf: "center", alignItems: "center", justifyContent: "center", opacity: disabled ? 0.45 : 1 }}>

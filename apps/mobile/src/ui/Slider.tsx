@@ -1,7 +1,7 @@
 // One handle on a line, and the two-handle one of the web's DualRange. A sideways drag or a tap moves a handle, one buzz per
 // value; up and down stays the page's scroll. A screen reader swipes up or down on it. The handles stop 32 in from the screen's
 // edge, outside Android's edge-back strip, and every slider has buttons (or arrows) that do the same.
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { type AccessibilityActionEvent, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { type HueColours, useTheme } from "../theme";
@@ -17,10 +17,9 @@ export const valueAt = (x: number, w: number, from: number, to: number, min: num
   clamp(Math.round(from + ((x - THUMB / 2) / Math.max(1, w - THUMB)) * (to - from)), min, max);
 
 function Lane({ label, value, min, max, say, onChange, onEnd, disabled = false, from, to, colour }: LaneProps & { from: number; to: number; colour: string }) {
-  const t = useTheme(), [w, setW] = useState(0), last = useRef(value);
-  useEffect(() => { last.current = value; }, [value]);
+  const t = useTheme(), [w, setW] = useState(0);
   const off = disabled || min >= max;
-  const put = (v: number) => { if (v === last.current) return; last.current = v; buzz("tick"); onChange(v); };
+  const put = (v: number) => { if (v === value) return; buzz("tick"); onChange(v); };
   const at = (x: number) => { if (w) put(valueAt(x, w, from, to, min, max)); };
   const pan = Gesture.Pan().enabled(!off).runOnJS(true).activeOffsetX([-6, 6]).failOffsetY([-14, 14]).onUpdate((e) => at(e.x)).onFinalize(() => onEnd?.());
   const tap = Gesture.Tap().enabled(!off).runOnJS(true).onEnd((e) => at(e.x));

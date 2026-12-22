@@ -33,8 +33,10 @@ export function DescribeIdea({ open, onClose, onDraft, lists }: { open: boolean;
     onSuccess: (a, s) => { if (a.kind === "draft") { onClose(); onDraft(a.draft); return; } add(s, answerWords(a)); },
     onError: (e, s) => add(s, `Couldn't draft this: ${draftError(e)}. Nothing was saved.`),
   });
-  const { reset } = ask;
-  useEffect(() => { if (open) { reset(); setTurns([]); } }, [open, reset]);
+  // each opening starts a new conversation; the words typed stay
+  const [was, setWas] = useState(open), { reset } = ask;
+  if (open !== was) { setWas(open); if (open) setTurns([]); }
+  useEffect(() => { if (open) reset(); }, [open, reset]);
   const s = text.trim(), off = ask.data?.kind === "off";
   return (
     <Sheet open={open} onClose={onClose} title="Describe an idea" footer={

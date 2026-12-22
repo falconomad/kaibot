@@ -76,7 +76,9 @@ export function RankGrid({ n, m, size }: { n: number; m: number; /** the chosen 
   const [w, setW] = useState(0), [at, setAt] = useState<number | null>(null), timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cell = Math.max(0, (w - 9 * 4) / 10), lines = slipLines(n, m, count), x = useSharedValue(0), y = useSharedValue(0);
   const stop = () => { if (timer.current) clearTimeout(timer.current); };
-  useEffect(() => { stop(); setAt(null); return stop; }, [n, m, count]);
+  const key = `${n}/${m}/${count}`, [was, setWas] = useState(key);
+  if (key !== was) { setWas(key); setAt(null); }
+  useEffect(() => stop, [key]);
   const show = (i: number, jump: boolean) => {
     setAt(i);
     const p = lines[i].at - 1, tx = (p % 10) * (cell + 4), ty = Math.floor(p / 10) * 22;

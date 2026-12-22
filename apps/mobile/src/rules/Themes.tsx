@@ -1,7 +1,7 @@
 // Themes and sectors (the web's ThemePick and ThemePreview): pick some, see their stocks checked, save them as a list. In My
 // lists a tap opens the group's stocks in a sheet (swipe sideways, or the arrows, for the next one); in the builder a tap picks.
 import { useQuery } from "@tanstack/react-query";
-import { type Dispatch, type SetStateAction, useRef, useState } from "react";
+import { type Dispatch, type SetStateAction, useState } from "react";
 import { View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { FadeInLeft, FadeInRight } from "react-native-reanimated";
@@ -74,15 +74,15 @@ export function ThemeSave({ pick }: { pick: Pick }) {
 
 /** One group opened: all its stocks. A sideways swipe or the title bar's arrows go to the next one; nothing is saved here. */
 function ThemePreview({ groups, at, move, picked, toggle, onClose }: { groups: ReadySector[]; at: number | null; move: (to: number) => void; picked: string[]; toggle: (key: string) => void; onClose: () => void }) {
-  const t = useTheme(), still = useStill(), [dir, setDir] = useState<1 | -1>(1), [last, setLast] = useState(at ?? 0), moved = useRef(false);
+  const t = useTheme(), still = useStill(), [dir, setDir] = useState<1 | -1>(1), [last, setLast] = useState(at ?? 0), [moved, setMoved] = useState(false);
   if (at !== null && at !== last) setLast(at); // the closing sheet keeps showing its last group
   const g = groups[last];
   if (!g) return null;
-  const go = (d: 1 | -1) => { moved.current = true; buzz("tick"); setDir(d); move((last + d + groups.length) % groups.length); };
+  const go = (d: 1 | -1) => { setMoved(true); buzz("tick"); setDir(d); move((last + d + groups.length) % groups.length); };
   const on = picked.includes(g.key), look = groupLook(g.key, g.symbols), hue = t.hue(look.hue);
   // it starts 32 away from the screen's edges at the earliest: the edge itself is Android's (and iPhone's) way back
   const swipe = Gesture.Pan().runOnJS(true).activeOffsetX([-16, 16]).failOffsetY([-12, 12]).hitSlop({ horizontal: -12 }).onEnd((e) => { const d = swipeStep(e.translationX, e.translationY); if (d) go(d); });
-  const enter = still || !moved.current ? undefined : (dir > 0 ? FadeInRight : FadeInLeft).duration(t.duration.move);
+  const enter = still || !moved ? undefined : (dir > 0 ? FadeInRight : FadeInLeft).duration(t.duration.move);
   return (
     <Sheet open={at !== null} onClose={onClose} title={g.label} nav={{ prev: () => go(-1), next: () => go(1), prevLabel: "Previous theme", nextLabel: "Next theme" }} footer={<>
       <Button full primary={g.fits && !on} disabled={!g.fits} label={on ? "Take it out of my pick" : "Add to my pick"} onPress={() => { buzz("toggle"); toggle(g.key); }} />
