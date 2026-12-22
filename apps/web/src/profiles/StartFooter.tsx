@@ -5,9 +5,10 @@ import { NAME } from "../brand/brand";
 import { useState } from "react";
 import { money, timeBoth } from "../lib/fmt";
 import { startLabel, stocksWord, tradedSince } from "../lib/startover";
+import { VIEW_ICON } from "../lib/rulesview";
 import { serverNow } from "../lib/serverclock";
+import "../components/cards.css";
 import type { ProfileStart, RunRole, StartIntent } from "./useStart";
-import { SIDE_LABEL } from "./side";
 import { said } from "../lib/writes";
 
 const clamp = (v: number) => Math.min(100000, Math.max(1000, Math.round(v / 500) * 500));
@@ -15,7 +16,7 @@ const clamp = (v: number) => Math.min(100000, Math.max(1000, Math.round(v / 500)
 export function PotField({ amount, setAmount, id = "pf-pot" }: { amount: number | null; setAmount: (n: number | null) => void; id?: string }) {
   return (
     <div className="pf-pot">
-      <label htmlFor={id} className="pf-lab">Pot (paper dollars)</label>
+      <div className="lc-head"><label htmlFor={id}><b>Pot</b></label><span id={`${id}-range`}>paper dollars, $1,000 to $100,000</span></div>
       <div className="pf-pot-row">
         <button type="button" aria-label="Less" onClick={() => setAmount(clamp((amount ?? 0) - 500))}>−</button>
         <input id={id} type="text" inputMode="numeric" className="num" value={amount === null ? "" : money(amount).replace(".00", "")}
@@ -23,7 +24,6 @@ export function PotField({ amount, setAmount, id = "pf-pot" }: { amount: number 
           onBlur={() => { if (amount !== null) setAmount(clamp(amount)); }} aria-describedby={`${id}-range`} />
         <button type="button" aria-label="More" onClick={() => setAmount(clamp((amount ?? 0) + 500))}>+</button>
       </div>
-      <span id={`${id}-range`} className="pf-cap">$1,000 to $100,000 · trades in USD</span>
     </div>
   );
 }
@@ -42,7 +42,7 @@ export function StartFooter({ s, label, intent, disabled = false, note }: {
   const held = s.held;
   const since = !!held && tradedSince(s.book.data?.session, new Date(serverNow()));
   const blocked = disabled || s.start.isPending || (replacing && !held && !s.unread) || s.amount === null || !!s.waiting || (role === "side" && !s.sideLive);
-  const text = s.start.isPending ? "Queuing…" : replacing ? startLabel(held, true, since) : role === "side" && s.current ? `${label} as a side run` : label;
+  const text = s.start.isPending ? "Queuing…" : replacing ? startLabel(held, true, since) : role === "side" && s.current ? `Start as a side run${intent.settings.market_filter === false ? " · filter off" : ""}` : label;
   return (
     <div className="pf-foot">
       <PotField amount={s.amount} setAmount={s.setAmount} />
@@ -53,9 +53,10 @@ export function StartFooter({ s, label, intent, disabled = false, note }: {
         </div>
       )}
       {s.current && !s.sideLive && <p className="pf-cap">Side runs, simulated each evening next to your main run: coming soon.</p>}
-      {s.current && role === "side" && s.sideLive && <p className="pf-cap">{SIDE_LABEL}. Its figures are simulated, not tested. Your main run stays as it is.</p>}
+      {s.current && role === "side" && s.sideLive && <p className="pf-cap">Simulated, not sent to Alpaca, not tested. Your main run stays as it is.</p>}
       {replacing && (
-        <div className="startover-warn" role="note">
+        <div className="startover-warn pf-notice" role="note">
+          <svg className="lc-ic" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d={VIEW_ICON.warn} /></svg>
           <p style={{ margin: 0 }}><b>{held && held.stocks && since
             ? `This sells everything your current run holds as soon as the market is open, and ends that run for good. At the last close it held ${stocksWord(held.stocks)} (about ${money(held.invested)}).`
             : held && held.stocks
