@@ -22,6 +22,9 @@ describe("the tile", () => {
     expect(css).not.toMatch(/\.badge\.logo \{ background: #fff; \}/);
     expect(css).not.toMatch(/\.badge \{[^}]*border-radius: 999px/);
   });
+  it("on the light theme a logo's hairline is dark: a pure white tile does not vanish on a white card", () => {
+    expect(css).toContain(':root[data-theme="light"] .badge.logo::after { filter: invert(1); }');
+  });
   it("the curve is a superellipse: its corner sits well inside a square's and well outside a circle's", () => {
     const d = decodeURIComponent(css.match(/--squircle: url\("data:image\/svg\+xml,([^"]+)"\)/)![1]).match(/d='([^']+)'/)![1];
     const pts = d.replace(/[MZ]/g, "").split("L").map((p) => p.trim().split(" ").map(Number));

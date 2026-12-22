@@ -202,6 +202,8 @@ table.list td.r, table.list th.r { text-align: right; }
   font-weight: 700; letter-spacing: -0.01em; overflow: hidden; -webkit-mask: var(--squircle) center / 100% 100% no-repeat; mask: var(--squircle) center / 100% 100% no-repeat; }
 .badge::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--squircle-line) center / 100% 100% no-repeat; }
 .badge.logo { background: var(--tile-bg, var(--grey-50)); }
+/* the light theme: a dark hairline, so a logo on its own pure white keeps its tile on a white card */
+:root[data-theme="light"] .badge.logo::after { filter: invert(1); }
 /* initials: a dark tint, or its light twin in the light theme (#720), with --ink letters (StockBadge TINTS, LIGHT_TINTS) */
 .badge.ini { background: var(--tint); } :root[data-theme="light"] .badge.ini { background: var(--tint-l); }
 .badge.logo img { flex: none; width: calc(100% - 2 * var(--tile-pad, 12%)); height: calc(100% - 2 * var(--tile-pad, 12%)); max-width: none; object-fit: contain; display: block; opacity: 0; transition: opacity var(--d-base) var(--ease); }
