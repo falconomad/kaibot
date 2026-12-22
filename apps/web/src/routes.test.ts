@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import mainSrc from "./main.tsx?raw";
 import shellSrc from "./components/Shell.tsx?raw";
+import navmapSrc from "./lib/navmap.ts?raw";
 import { DEST, ROUTE_LOADERS, isLazyRoute } from "./routes";
 
 describe("lazy routes (#80)", () => {
@@ -20,7 +21,7 @@ describe("lazy routes (#80)", () => {
   });
 
   it("has a loader for every nav link except Home, so hover and focus can warm it", () => {
-    const navTargets = [...shellSrc.matchAll(/\{ to: "([^"]+)"/g)].map((m) => m[1]).concat(Object.values(DEST));
+    const navTargets = [...(navmapSrc + shellSrc).matchAll(/\{ to: "([^"]+)"/g)].map((m) => m[1]).concat(Object.values(DEST));
     expect(navTargets.length).toBeGreaterThanOrEqual(8); // page map v5: six links, Settings and Help in the account menu
     for (const to of navTargets) expect(isLazyRoute(to)).toBe(to !== "/");
     expect(shellSrc.match(/\{\.\.\.warm\((n\.)?to\)\}/g)).toHaveLength(2); // top nav and tab bar
