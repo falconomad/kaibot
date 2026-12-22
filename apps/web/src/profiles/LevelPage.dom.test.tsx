@@ -2,7 +2,7 @@
 // F2 (#1912, profiles_v1.md 3.3-3.4): Guided has one control (the level), Flexible two (the level and the market
 // filter). Saving sends only those keys. The filter switch is live only when the capability list says so.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { all, doing, mount, press, q, reducedMotionOn, settle, unmount } from "../a11y/dom";
+import { all, doing, mount, press, q, reducedMotionOn, settle, type, unmount } from "../a11y/dom";
 import { Onboarding } from "../pages/Onboarding";
 import type { Capabilities } from "./types";
 
@@ -46,6 +46,8 @@ describe("Guided", () => {
     await open("Guided");
     expect(controls()).toHaveLength(1);
     expect(page()).toContain("Up to 60% of the pot in stocks");
+    expect(page()).toContain("Sells everything at 21% below peakEverything else"); // no amount yet: no dollar figure
+    await type("#pf-pot", "5000");
     expect(page()).toContain("Sells everything at 21% below peak (about −$1,050 on $5,000)");
     await click("Hunter");
     expect(page()).toContain("Up to 100% of the pot in stocks");
@@ -65,6 +67,7 @@ describe("Guided", () => {
   it("starting saves only the level, then queues the run with the profile", async () => {
     await open("Guided");
     await click("Steady");
+    await type("#pf-pot", "5000");
     await click("Start with Guided · Steady");
     expect(rec.save.mock.calls[0][0]).toMatchObject({ id: null, kind: "guided", name: "Guided", settings: { level: "conservative" } });
     expect(Object.keys(rec.save.mock.calls[0][0].settings as object)).toEqual(["level"]);
@@ -93,6 +96,7 @@ describe("Flexible", () => {
     await settle(300);
     expect(q('[role="switch"]')!.getAttribute("aria-checked")).toBe("false");
     expect(page()).toContain("Market filter off");
+    await type("#pf-pot", "5000");
     await click("Start with Flexible · Balanced · filter off");
     expect(rec.save.mock.calls[0][0].settings).toEqual({ level: "balanced", market_filter: false });
   });

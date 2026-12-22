@@ -10,16 +10,16 @@ import { SIDE_LABEL } from "./side";
 
 const clamp = (v: number) => Math.min(100000, Math.max(1000, Math.round(v / 500) * 500));
 
-export function PotField({ amount, setAmount, id = "pf-pot" }: { amount: number; setAmount: (n: number) => void; id?: string }) {
+export function PotField({ amount, setAmount, id = "pf-pot" }: { amount: number | null; setAmount: (n: number | null) => void; id?: string }) {
   return (
     <div className="pf-pot">
       <label htmlFor={id} className="pf-lab">Pot (paper dollars)</label>
       <div className="pf-pot-row">
-        <button type="button" aria-label="Less" onClick={() => setAmount(clamp(amount - 500))}>−</button>
-        <input id={id} type="text" inputMode="numeric" className="num" value={money(amount).replace(".00", "")}
-          onChange={(e) => { const v = Number(e.target.value.replace(/[^0-9]/g, "")); if (v) setAmount(Math.min(100000, v)); }}
-          onBlur={() => setAmount(clamp(amount))} aria-describedby={`${id}-range`} />
-        <button type="button" aria-label="More" onClick={() => setAmount(clamp(amount + 500))}>+</button>
+        <button type="button" aria-label="Less" onClick={() => setAmount(clamp((amount ?? 0) - 500))}>−</button>
+        <input id={id} type="text" inputMode="numeric" className="num" value={amount === null ? "" : money(amount).replace(".00", "")}
+          onChange={(e) => { const v = Number(e.target.value.replace(/[^0-9]/g, "")); setAmount(v ? Math.min(100000, v) : null); }}
+          onBlur={() => { if (amount !== null) setAmount(clamp(amount)); }} aria-describedby={`${id}-range`} />
+        <button type="button" aria-label="More" onClick={() => setAmount(clamp((amount ?? 0) + 500))}>+</button>
       </div>
       <span id={`${id}-range`} className="pf-cap">$1,000 to $100,000 · trades in USD</span>
     </div>
@@ -38,7 +38,7 @@ export function StartFooter({ s, label, intent, disabled = false, note }: {
   const [role, setRole] = useState<RunRole>(s.sideLive ? "side" : "main");
   const replacing = !!s.current && role === "main";
   const held = s.held;
-  const blocked = disabled || s.start.isPending || (replacing && !held) || !!s.waiting || (role === "side" && !s.sideLive);
+  const blocked = disabled || s.start.isPending || (replacing && !held && !s.unread) || s.amount === null || !!s.waiting || (role === "side" && !s.sideLive);
   const text = s.start.isPending ? "Queuing…" : replacing ? startLabel(held, true) : role === "side" && s.current ? `${label} as a side run` : label;
   return (
     <div className="pf-foot">
@@ -55,7 +55,9 @@ export function StartFooter({ s, label, intent, disabled = false, note }: {
         <div className="startover-warn" role="note">
           <p style={{ margin: 0 }}><b>{held && held.stocks
             ? `This sells all ${stocksWord(held.stocks)} of your current run (about ${money(held.invested)}) as soon as the market is open, and ends that run for good.`
-            : held ? "This ends your current run for good. It holds no stocks." : "Loading what your current run holds…"}</b>{held ? " Its record stays readable; it cannot be resumed." : ""}</p>
+            : held ? "This ends your current run for good. It holds no stocks."
+            : s.unread ? `${NAME} can't read what your current run holds right now. Starting sells everything it holds and ends that run for good.`
+            : "Loading what your current run holds…"}</b>{held || s.unread ? " Its record stays readable; it cannot be resumed." : ""}</p>
         </div>
       )}
       {s.waiting && <p className="banner warn" role="status" style={{ marginBottom: 0 }}><b>A new run is already waiting for {NAME}</b> (sent {timeBoth(s.waiting.ts)}).
@@ -63,7 +65,8 @@ export function StartFooter({ s, label, intent, disabled = false, note }: {
       {s.start.isError && <p className="loss" role="alert">The new run was not confirmed: {s.start.error instanceof Error ? s.start.error.message : String(s.start.error)}.
         Press again to retry; the same request is queued only once.</p>}
       <button type="button" className={replacing ? "destructive" : "primary"} disabled={blocked}
-        onClick={() => s.start.mutate({ ...intent, amount: s.amount, role })}>{text}</button>
+        onClick={() => { if (s.amount !== null) s.start.mutate({ ...intent, amount: s.amount, role }); }}>{text}</button>
+      {s.amount === null && !(s.current && s.book.isPending) && <p className="pf-cap">Type the pot to start with: $1,000 to $100,000.</p>}
       {note && <p className="pf-cap">{note}</p>}
       {!s.current && <p className="pf-cap">{NAME} starts it at the next open. If the market is open now, it starts within a few minutes.</p>}
     </div>

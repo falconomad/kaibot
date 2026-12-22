@@ -27,6 +27,11 @@ describe("#1323 flatten confirmation words", () => {
     expect(flattenWords({ stocks: 0, value: 0, started: null, now: SAT })).toMatchObject({ what: "This run holds no stocks, so nothing is sold.", when: "", confirm: "End the run" });
     expect(flattenWords({ stocks: null, value: null, started: null, now: SAT }).what).toBe("kaibo will sell every stock of this run at the market price.");
   });
+  it("#1971: the holdings can't be read: it says so, and that everything is still sold", () => {
+    expect(flattenWords({ stocks: null, value: null, unread: true, started: null, now: WED_OPEN })).toMatchObject({
+      what: "kaibo can't read the holdings right now. It will still sell everything it holds.",
+      when: "The market is open: the orders go out now, within about 10 seconds.", confirm: "Sell everything and end the run" });
+  });
 });
 
 describe("#1323 pause receipt", () => {

@@ -4,11 +4,11 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Sheet } from "../components/Sheet";
-import { bookTotals } from "../lib/book";
 import { flattenWords, pauseControl, pauseLine } from "../lib/controlwords";
 import { serverNow } from "../lib/serverclock";
 import { api, type CommandKind, type Overview, type Run } from "../lib/api";
 import { levelPlan } from "../lib/derive";
+import { holding } from "../lib/startover";
 import { commandText } from "../lib/explain";
 import { day } from "../lib/fmt";
 import { LEVELS } from "../lib/model";
@@ -44,6 +44,7 @@ export function Controls({ run, overview }: { run: Run; overview: Overview }) {
   }, [run.status]);
   // the book's count and value for the confirmation (the shell's kb_book query, cached)
   const book = useQuery({ queryKey: ["book", run.id], queryFn: () => api.book(run.id), enabled: run.kind === "paper" && confirm, retry: false });
+  const held = book.data ? holding(book.data) : null;
   const cmd = useMutation({
     mutationFn: ({ kind, payload }: { kind: CommandKind; payload?: Record<string, unknown> }) => api.command(kind, payload, keys.key(kind, payload)),
     onSuccess: (_r, v) => { keys.done(v.kind, v.payload); if (v.kind === "pause" || v.kind === "resume") { setSentAt(new Date(serverNow()).toISOString()); setSentKind(v.kind); setAppliedAt(null); }
@@ -88,8 +89,7 @@ export function Controls({ run, overview }: { run: Run; overview: Overview }) {
       {(() => { const l = pauseLine({ paused, pending: pendingNow, sentAt, appliedAt });
         return l && !ended ? <p className={`muted pause-line ${l.tone === "warn" ? "warn-text" : ""}`} role="status" style={{ fontSize: "var(--t-sm)", margin: "var(--sp-2) 0 0" }}>{l.text}</p> : null; })()}
       <FlattenSheet open={confirm && flat === "none" && !ended} onClose={() => setConfirm(false)} run={run} overview={overview}
-        stocks={book.data ? book.data.positions.filter((p) => p.qty > 0).length : null}
-        value={book.data ? book.data.invested ?? bookTotals(book.data).invested : null}
+        stocks={held?.stocks ?? null} value={held?.invested ?? null} unread={!held && !book.isPending}
         busy={cmd.isPending} onConfirm={() => send("flatten_and_stop")} />
       {plan.next && <p className="muted" style={{ fontSize: "var(--t-cap)" }}>{LEVELS[plan.current ?? "balanced"].name} today; {LEVELS[plan.next.level].name} from {day(plan.next.from_session)}.</p>}
       {flat !== "none" && !ended && (
@@ -103,18 +103,19 @@ export function Controls({ run, overview }: { run: Run; overview: Overview }) {
 }
 
 /** #1323 (UI-05): the confirmation as a sheet: the count and value from the book, the real time the sales go out, that
- *  the run cannot be resumed. Focus starts on "Keep running"; Escape and the scrim close it (components/Sheet). */
-function FlattenSheet({ open, onClose, run, overview, stocks, value, busy, onConfirm }: { open: boolean; onClose: () => void; run: Run; overview: Overview;
-  stocks: number | null; value: number | null; busy: boolean; onConfirm: () => void }) {
-  const w = flattenWords({ stocks, value, started: run.started_on, now: new Date(serverNow()), beat: overview.heartbeat.find((h) => h.process === "engine") });
+ *  the run cannot be resumed. The button never waits for the book (#1971): it is the
+ *  emergency sale, and the engine sells from its own books. Focus starts on "Keep running"; Escape and the scrim close it (components/Sheet). */
+function FlattenSheet({ open, onClose, run, overview, stocks, value, unread, busy, onConfirm }: { open: boolean; onClose: () => void; run: Run; overview: Overview;
+  stocks: number | null; value: number | null; unread: boolean; busy: boolean; onConfirm: () => void }) {
+  const w = flattenWords({ stocks, value, unread, started: run.started_on, now: new Date(serverNow()), beat: overview.heartbeat.find((h) => h.process === "engine") });
   return (
     <Sheet open={open} onClose={onClose} title={<span className="ti-head mt-0" style={{ marginBottom: 0 }}><IconChip icon="warn" tone="red" size="l" /><span>{w.title}</span></span>}>
-      <p>{w.what}{stocks === null && <span className="muted" role="status"> Loading what the run holds…</span>}</p>
+      <p>{w.what}{stocks === null && !unread && <span className="muted" role="status"> Loading what the run holds…</span>}</p>
       {w.when && <p>{w.when}</p>}
       <p><b>{w.ends}</b></p>
       <div className="sheet-actions">
         <button type="button" className="primary" data-autofocus onClick={onClose}>Keep running</button>
-        <button type="button" className="danger" disabled={busy || stocks === null} onClick={onConfirm}>{busy ? "Sending…" : w.confirm}</button>
+        <button type="button" className="danger" disabled={busy} onClick={onConfirm}>{busy ? "Sending…" : w.confirm}</button>
       </div>
     </Sheet>
   );

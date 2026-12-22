@@ -14,7 +14,13 @@ describe("#1319 start over: the run a new run would end", () => {
   });
   it("what it holds: the count of stocks, their value and the pot", () => {
     expect(holding(parseBook(RAW_BOOK, 1))).toEqual({ stocks: 4, invested: 3051.7, pot: 4500.4 });
-    expect(holding(parseBook(RAW_EMPTY_BOOK, 1))).toEqual({ stocks: 0, invested: 0, pot: null });
+  });
+  it("#1971: no booked close, no answer, or money in stocks beside an empty list is not known, never no stocks", () => {
+    expect(holding(parseBook(RAW_EMPTY_BOOK, 1))).toBeNull();
+    expect(holding(parseBook(null, 1))).toBeNull();
+    expect(holding(parseBook({ ...RAW_BOOK, positions: [] }, 1))).toBeNull();
+    // a booked close with everything in cash really holds nothing
+    expect(holding(parseBook({ ...RAW_BOOK, positions: [], mtm: { equity: 5000, cash: 5000, invested: 0 } }, 1))).toEqual({ stocks: 0, invested: 0, pot: 5000 });
   });
   it("the last button names what happens; with no run in progress it stays as it was", () => {
     expect(startLabel(null, false)).toBe("Start paper run");

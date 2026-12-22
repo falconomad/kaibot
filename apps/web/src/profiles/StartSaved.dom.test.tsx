@@ -2,7 +2,7 @@
 // Starting a saved profile (the Custom wizard's Review): nothing is saved again; Main queues kb_new_run with the profile's
 // id, Side calls kb_side_run_start when side runs are live.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { all, doing, mount, reducedMotionOn, settle, unmount } from "../a11y/dom";
+import { all, doing, mount, reducedMotionOn, settle, type, unmount } from "../a11y/dom";
 import { StartFooter } from "./StartFooter";
 import { useProfileStart } from "./useStart";
 
@@ -28,6 +28,7 @@ describe("start a saved profile", () => {
   it("main: kb_new_run with the saved id, no save", async () => {
     await mount(<Review id={42} />, { seeds: [{ key: ["runs"], data: [] }, { key: ["profileCaps"], data: caps(false) }, { key: ["profiles"], data: [] },
       { key: ["health"], data: { heartbeat: [], pending_commands: [] } }] });
+    await type("#pf-pot", "5000");
     await doing(() => { btn("Start with Custom").click(); });
     await settle();
     expect(rec.save).not.toHaveBeenCalled();

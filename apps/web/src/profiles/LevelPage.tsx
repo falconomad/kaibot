@@ -92,15 +92,15 @@ export function LevelGauge({ level, onChange }: { level: Level; onChange: (l: Le
   );
 }
 
-export function Consequences({ level, pot }: { level: Level; pot: number }) {
-  const c = consequences(level, pot);
+export function Consequences({ level, pot }: { level: Level; pot: number | null }) {
+  const c = consequences(level, pot ?? 0);
   // the key re-mounts a figure when it changes, so it rises 4 px and fades in (no counting up)
   const fig = (v: string) => <b key={`${level}-${v}`} className={`pf-fig pf-lv-${level} num`}>{v}</b>;
   return (
     <div className="pf-cons" aria-live="polite">
       <span>Up to {fig(c.invested)} of the pot in stocks</span>
       <span>No stock above {fig(c.one)}</span>
-      <span>Sells everything at {fig(c.end)} below peak <span className="pf-muted">(about {c.loss} on ${pot.toLocaleString("en-US")})</span></span>
+      <span>Sells everything at {fig(c.end)} below peak{pot !== null && <> <span className="pf-muted">(about {c.loss} on ${pot.toLocaleString("en-US")})</span></>}</span>
     </div>
   );
 }

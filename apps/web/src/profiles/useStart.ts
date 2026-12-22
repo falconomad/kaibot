@@ -65,14 +65,21 @@ export function useProfileStart(onDone: () => void) {
   const waiting = pendingNewRun(health.data?.pending_commands);
   const keys = useRef(intentKeys()).current;
 
-  // #1335 g: starting over, the pot starts from the current pot (rounded to $500), not $5,000
-  const [amount, setAmount] = useState(5000);
-  const [fromPot, setFromPot] = useState(false);
+  /** the run in progress holds something this page can't read (a failed read, or no close booked yet) */
+  const unread = !!current && !held && !book.isPending;
+
+  // #1335 g: starting over, the pot starts from the current pot (rounded to $500). #1971: when that can't be read, from
+  // the amount the run started with; with no run in progress the field is empty (null). Never an amount nobody chose,
+  // and never over one that was typed.
+  const [amount, setPot] = useState<number | null>(null);
+  const [set, setSet] = useState(false);
+  const setAmount = (v: number | null) => { setSet(true); setPot(v); };
+  const from = held?.pot ? Math.round(held.pot / 500) * 500 : current && !book.isPending ? current.amount_usd : null;
   useEffect(() => {
-    if (fromPot || !held?.pot) return;
-    setFromPot(true);
-    setAmount(Math.min(100000, Math.max(1000, Math.round(held.pot / 500) * 500)));
-  }, [held?.pot, fromPot]);
+    if (set || !from) return;
+    setSet(true);
+    setPot(Math.min(100000, Math.max(1000, from)));
+  }, [from, set]);
 
   const start = useMutation({
     mutationFn: async (v: StartIntent) => {
@@ -112,8 +119,8 @@ export function useProfileStart(onDone: () => void) {
 
   /** Start a saved profile (main: kb_new_run with p_profile; side: kb_side_run_start). Save it, nets off confirmed with
    *  "turn off", through kb_profile_save first: kb_new_run takes no confirmation. */
-  const startSaved = (profileId: number, kind: ProfileKind, role: RunRole) => start.mutate({ kind, settings: {}, amount, role, profileId });
-  return { startSaved, caps, runs, current, book, held, waiting, amount, setAmount, start,
+  const startSaved = (profileId: number, kind: ProfileKind, role: RunRole) => { if (amount !== null) start.mutate({ kind, settings: {}, amount, role, profileId }); };
+  return { startSaved, caps, runs, current, book, held, unread, waiting, amount, setAmount, start,
     /** the profiles API answered: every kind may be chosen */
     profilesLive: !!caps.data, sideLive: sideRunsLive(caps.data) };
 }

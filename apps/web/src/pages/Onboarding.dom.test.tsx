@@ -4,7 +4,7 @@
 // default profile and queues kb_new_run with p_profile. Without the profiles API (migration 0103 not applied) the
 // picker is read-only and kaibo default starts with the 3-argument kb_new_run at Balanced, as before.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { all, doing, mount, press, q, reducedMotionOn, settle, unmount } from "../a11y/dom";
+import { all, client, doing, mount, press, q, reducedMotionOn, settle, type, unmount } from "../a11y/dom";
 import { Onboarding } from "./Onboarding";
 import { paperRun } from "./testkit";
 import { RAW_BOOK } from "./testkit-book";
@@ -103,6 +103,7 @@ describe("the picker", () => {
     expect(page()).toContain("Guided, Flexible and Custom arrive with the next kaibo release. kaibo default can start now.");
     expect(all('[role="radio"][aria-disabled="true"]').length).toBe(3);
     await click("Next");
+    await type("#pf-pot", "5000");
     await click("Start with kaibo default");
     expect(rec.newRun).toHaveBeenCalledTimes(1);
     expect(rec.newRun.mock.calls[0].slice(0, 2)).toEqual([5000, "balanced"]);
@@ -132,6 +133,7 @@ describe("the kaibo default sheet", () => {
     await settle();
     await click("Next");
     expect(button("Side run")).toBeUndefined(); // no run in progress: the first run is the main run
+    await type("#pf-pot", "5000");
     await click("Start with kaibo default");
     expect(rec.save).toHaveBeenCalledTimes(1);
     expect(rec.save.mock.calls[0][0]).toMatchObject({ id: null, kind: "default", name: "kaibo default", settings: {} });
@@ -147,6 +149,7 @@ describe("the kaibo default sheet", () => {
     await mount(<Onboarding />, { ...at, seeds: seeds({ list: [DEFAULT_PROFILE] }) });
     await settle();
     await click("Next");
+    await type("#pf-pot", "5000");
     await click("Start with kaibo default");
     expect(rec.save).not.toHaveBeenCalled();
     expect(rec.pNewRun.mock.calls[0][3]).toBe(3);
@@ -157,6 +160,7 @@ describe("the kaibo default sheet", () => {
     await mount(<Onboarding />, { ...at, seeds: seeds({ list: [DEFAULT_PROFILE] }) });
     await settle();
     await click("Next");
+    await type("#pf-pot", "5000");
     await click("Start with kaibo default");
     expect(page()).toContain("The new run was not confirmed: network down");
     await click("Start with kaibo default");
@@ -179,6 +183,49 @@ describe("the kaibo default sheet", () => {
     await settle();
     expect(rec.pNewRun).toHaveBeenCalledTimes(1);
     expect(rec.pNewRun.mock.calls[0][0]).toBe(4500);
+  });
+
+  it("#1971: no run in progress: the pot is empty, says what to type, and nothing starts until it is typed", async () => {
+    await mount(<Onboarding />, { ...at, seeds: seeds({ list: [DEFAULT_PROFILE] }) });
+    await settle();
+    await click("Next");
+    expect(q<HTMLInputElement>("#pf-pot")!.value).toBe("");
+    expect(page()).toContain("Type the pot to start with: $1,000 to $100,000.");
+    expect(button("Start with kaibo default")!.disabled).toBe(true);
+    await type("#pf-pot", "20000");
+    expect(q<HTMLInputElement>("#pf-pot")!.value).toBe("$20,000");
+    expect(page()).not.toContain("Type the pot to start with");
+    await type("#pf-pot", ""); // emptied again: never back to a number of its own
+    expect(q<HTMLInputElement>("#pf-pot")!.value).toBe("");
+    expect(button("Start with kaibo default")!.disabled).toBe(true);
+    await type("#pf-pot", "20000");
+    await click("Start with kaibo default");
+    expect(rec.pNewRun.mock.calls[0][0]).toBe(20000);
+  });
+
+  it("#1971: no close booked yet: the pot is the amount the run started with, and it is never said to hold no stocks", async () => {
+    const big = paperRun({ id: 1, label: "Paper 1", started_on: "2026-12-22", amount_usd: 95000 });
+    const empty = { key: ["book", 1], data: parseBook({ run_id: 1, session: null, mtm: null, positions: [], exposure: null, reconciled: null }, 1) };
+    await mount(<Onboarding />, { ...at, seeds: [...seeds({ runs: [big], list: [DEFAULT_PROFILE] }), empty] });
+    await settle();
+    await click("Next");
+    expect(q<HTMLInputElement>("#pf-pot")!.value).toBe("$95,000");
+    expect(page()).toContain("kaibo can't read what your current run holds right now. Starting sells everything it holds and ends that run for good.");
+    expect(page()).not.toContain("holds no stocks");
+    await click("End this run and start the new one");
+    expect(rec.pNewRun.mock.calls[0][0]).toBe(95000);
+  });
+
+  it("#1971: while the current run's pot loads the field is empty and nothing can start; a typed amount is kept", async () => {
+    await mount(<Onboarding />, { ...at, seeds: seeds({ runs: [running] }) });
+    await settle();
+    await click("Next");
+    expect(q<HTMLInputElement>("#pf-pot")!.value).toBe("");
+    expect(page()).toContain("Loading what your current run holds…");
+    await type("#pf-pot", "30000");
+    await doing(() => { client.setQueryData(["book", 1], parseBook(RAW_BOOK, 1)); });
+    await settle();
+    expect(q<HTMLInputElement>("#pf-pot")!.value).toBe("$30,000");
   });
 
   it("a new run already waiting: the sheet says so and does not send a second", async () => {

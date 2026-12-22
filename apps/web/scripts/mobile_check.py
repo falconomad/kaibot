@@ -429,7 +429,8 @@ def interact(browser, dist: pathlib.Path, now: dt.datetime, session: str, fails:
         fails.append("the start page does not show the four profile cards")
     pg.get_by_role("button", name="Next", exact=True).click()
     pg.wait_for_selector("[role=dialog] .pf-foot")
-    if "sells all" not in pg.inner_text("[role=dialog] .pf-foot") and "ends your current run" not in pg.inner_text("[role=dialog] .pf-foot"):
+    foot = pg.inner_text("[role=dialog] .pf-foot")  # this mock has no booked close: "sells everything it holds" (#1971)
+    if not any(w in foot for w in ("sells all", "ends your current run", "sells everything it holds and ends that run")):
         fails.append("a main run started with a run in progress does not say what it sells")
     on_start = pg.evaluate(LOGO_MOTION)
     pg.evaluate("history.pushState({}, '', '/'); dispatchEvent(new PopStateEvent('popstate'))")
