@@ -2,7 +2,7 @@
 // and sentences: pics.ts, netpin.ts). Each is decoration; its sentence says the same and is read when it changes.
 import { LinearGradient } from "expo-linear-gradient";
 import type { ReactNode } from "react";
-import { View } from "react-native";
+import { View, useWindowDimensions } from "react-native";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import Svg, { Circle, Path } from "react-native-svg";
 import type { Capabilities, Settings } from "@kaibot/shared/profiles/custom/contract";
@@ -82,7 +82,7 @@ export function PotAtMost({ eff, last }: { eff: Settings; last: string | null })
       <View {...hidden} style={{ height: 56, borderRadius: t.radius.row, overflow: "hidden", backgroundColor: t.c.line }}>
         <Grow share={share("inv")} colour={hue.inv} /><Grow share={share("sect")} colour={hue.sect} style={{ top: 22 }} /><Grow share={share("one")} colour={hue.one} style={{ top: 39 }} /><Grow share={share("cash")} colour={hue.cash} from="right" />
       </View>
-      <View style={{ flexDirection: "row", gap: t.space[1] }}>{v.rows.map((r) => (
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: t.space[1] }}>{v.rows.map((r) => (
         <View key={r.key} accessible style={{ flexGrow: 1, paddingVertical: 2, paddingHorizontal: 2, borderRadius: t.radius.input, borderWidth: 2, borderColor: last === r.key ? t.c.lineStrong : "transparent" }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[1] }}><View style={{ width: 9, height: 9, borderRadius: 3, backgroundColor: hue[r.c] }} /><T size="cap" style={{ flexShrink: 1 }} maxFontSizeMultiplier={1.15}>{r.name}</T></View><T weight="600">{`${r.pct}%`}</T></View>))}</View>
       {v.say && <Say>{v.say}</Say>}
@@ -112,19 +112,19 @@ export function NetsPic({ eff }: { eff: Settings }) {
 }
 /** The sectors as circles sized by their count; all eleven is the whole S&P 500. */
 export function SectorBubbles({ picked, exclude, onTap, disabled = false }: { picked: string[]; exclude: string[]; onTap: (code: string) => void; disabled?: boolean }) {
-  const { w, h } = BUBBLE_BOX, pct = (n: number, of: number) => `${(n / of) * 100}%` as const;
+  const { w, h } = BUBBLE_BOX, room = Math.min(420, useWindowDimensions().width - 32), small = Math.min(1, room / 361), pct = (n: number, of: number) => `${(n / of) * 100}%` as const;
   return (
     <View accessibilityLabel="Sectors" style={{ width: "100%", maxWidth: 420, alignSelf: "center", aspectRatio: w / h }}>
-      {BUBBLES.map((b) => <View key={b.k} style={{ position: "absolute", left: pct(b.x, w), top: pct(b.y, h), width: pct(b.d, w), aspectRatio: 1 }}><Bubble b={b} on={picked.includes(b.k)} n={sectorCount(b.k, exclude)} disabled={disabled} tap={() => onTap(b.k)} /></View>)}
+      {BUBBLES.map((b) => <View key={b.k} style={{ position: "absolute", left: pct(b.x, w), top: pct(b.y, h), width: pct(b.d, w), aspectRatio: 1 }}><Bubble b={b} on={picked.includes(b.k)} n={sectorCount(b.k, exclude)} disabled={disabled} small={small} tap={() => onTap(b.k)} /></View>)}
     </View>
   );
 }
-function Bubble({ b, on, n, disabled, tap }: { b: (typeof BUBBLES)[number]; on: boolean; n: number; disabled: boolean; tap: () => void }) {
+function Bubble({ b, on, n, disabled, small, tap }: { b: (typeof BUBBLES)[number]; on: boolean; n: number; disabled: boolean; /** the words shrink with the circles on a narrow phone; the full name is spoken */ small: number; tap: () => void }) {
   const t = useTheme(), k = t.hue(b.k), x = useMove(on ? 1.02 : 0), grow = useAnimatedStyle(() => ({ transform: [{ scale: x.get() }] })), ink = on ? t.c.bg : k.h;
   return (
     <Press onPress={() => { buzz("tick"); tap(); }} disabled={disabled} scale={0.94} accessibilityRole="checkbox" accessibilityLabel={`${sectorName(b.k)}, ${stocksWord(n)}`} accessibilityState={{ checked: on, disabled }} style={{ width: "100%", height: "100%", borderRadius: 999, borderWidth: 2, borderColor: k.h, overflow: "hidden", alignItems: "center", justifyContent: "center" }}>
       <Animated.View style={[fill, { backgroundColor: k.h, borderRadius: 999 }, grow]} />
-      <View><Icon d={SECTOR_ICON[b.k]} size={18} color={ink} /></View><T size="cap" weight="600" maxFontSizeMultiplier={1} style={{ color: ink, lineHeight: 15, textAlign: "center" }}>{b.l}</T><T size="cap" weight="600" maxFontSizeMultiplier={1} style={{ color: ink, lineHeight: 15 }}>{n}</T>
+      <View><Icon d={SECTOR_ICON[b.k]} size={Math.round(17 * small)} color={ink} /></View><T size="cap" weight="600" maxFontSizeMultiplier={1} style={{ color: ink, fontSize: 12.6 * small, lineHeight: 14 * small, textAlign: "center" }}>{b.l}</T><T size="cap" weight="600" maxFontSizeMultiplier={1} style={{ color: ink, fontSize: 12.6 * small, lineHeight: 14 * small }}>{n}</T>
     </Press>
   );
 }
@@ -135,8 +135,8 @@ function PinShield({ on }: { on: boolean }) {
 export function NetPin({ caps, eff }: { caps: Capabilities; eff: Settings }) {
   const t = useTheme(), v = netPin(caps, eff);
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[2], minHeight: 28 }}>
-      <View {...hidden} style={{ flex: 1, flexDirection: "row", gap: 2 }}>{v.shields.map((s) => <PinShield key={s.k} on={s.on} />)}</View>
+    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: t.space[2], minHeight: 28 }}>
+      <View {...hidden} style={{ flexDirection: "row", gap: 2 }}>{v.shields.map((s) => <PinShield key={s.k} on={s.on} />)}</View>
       <T size="cap" weight="600" accessibilityLiveRegion="polite" style={{ color: v.warn ? t.c.warnText : t.c.gain }}>{v.say}</T>
     </View>
   );

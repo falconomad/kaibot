@@ -4,7 +4,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Stack, useRouter } from "expo-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { type ScrollViewInstance, View } from "react-native";
+import { type ScrollViewInstance, View, useWindowDimensions } from "react-native";
 import Animated, { FadeInLeft, FadeInRight } from "react-native-reanimated";
 import type { Capabilities, ProfileDetail, ProfileField, SaveResult } from "@kaibot/shared/profiles/custom/contract";
 import { ICON } from "@kaibot/shared/profiles/custom/iconpaths";
@@ -42,7 +42,7 @@ export function WizardScreen() {
   return <Wizard caps={caps.data} />;
 }
 function Wizard({ caps }: { caps: Capabilities }) {
-  const t = useTheme(), router = useRouter(), qc = useQueryClient(), still = useStill(), scroll = useRef<ScrollViewInstance>(null), k = t.profile("custom");
+  const t = useTheme(), router = useRouter(), qc = useQueryClient(), still = useStill(), scroll = useRef<ScrollViewInstance>(null), tall = useWindowDimensions().height >= 740, k = t.profile("custom");
   const [step, setStep] = useState(0), [dir, setDir] = useState<"fwd" | "back" | null>(null), [name, setName] = useState("Custom"), [uni, setUni] = useState<UniTab | null>(null), [last, setLast] = useState<string | null>(null);
   const c = useCustom(caps, {}, { id: null, name, baseVersion: null, onSaved: (r: SaveResult) => {
     qc.setQueryData(profileKey(r.id), { ...r, versions: [] } satisfies ProfileDetail);
@@ -89,6 +89,8 @@ function Wizard({ caps }: { caps: Capabilities }) {
     {hasTest(caps) && <PastTestSwitch on={tests} busy={busy} onChange={(v) => c.set(TEST_KEY, v)} />}
     <T size="cap" tone="text2">{`${testedWords(tests)} ${WIZ.next}`}</T>{!nameBad && <SaveLine state={c.state} />}
   </>;
+  // on a short screen the picture would leave no room for its controls: it scrolls with them
+  if (sticky && !tall) { body = <>{sticky}{body}</>; sticky = null; }
   const slide = dir && !still ? (dir === "fwd" ? FadeInRight : FadeInLeft).duration(t.duration.move) : undefined, moved = <Animated.View key={step} entering={slide} style={{ gap: t.space[3] }}>{body}</Animated.View>;
   return (
     <>
