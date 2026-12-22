@@ -160,8 +160,9 @@ class Commands:
                     )
                 self._journal_intact()  # damage a handler caught itself: the command is not applied
                 if kind in RUN_COMMANDS and EXPECTED_RUN in pl:  # #1984: on which run, and was it the one named
-                    named = run_id_of(pl[EXPECTED_RUN])
-                    pl = {**pl, "current_run": rid, "run_changed": named is not None and named != run_id_of(rid)}
+                    named, on = run_id_of(pl[EXPECTED_RUN]), run_id_of(rid)
+                    checked = named is not None and (on is not None or rid is None)
+                    pl = {**pl, "current_run": rid, "run_checked": checked, "run_changed": checked and named != on}
                     self.store.mark_applied(c["id"], pl)
                 else:
                     self.store.mark_applied(c["id"])
@@ -518,11 +519,14 @@ class Commands:
 
     def _wrong_run(self, kind, pl: Mapping) -> tuple[str, str] | None:
         """#1984: (code, words) when this command names a run (`expected_run`) that is not the current one, else None.
-        Without the key: never (a page from before 0110). Null or unreadable is refused, never taken for a match.
+        Without the key: never (a page from before 0110). For resume and the level change a null or unreadable id is
+        refused, never taken for a match.
 
         - `pause` is never refused for another run: buying on after the owner pressed Pause is the worse mistake; a
           pause sells nothing and Resume undoes it. It is said (`run_changed`). Only with no run at all is there
           nothing to pause, and that is said as a refusal.
+        - `flatten_and_stop` is refused only when the current run is KNOWN to be another one (Product, 22 Dec 2026):
+          with an id that cannot be read it is carried out, and said (`run_checked: false`).
         - `flatten_and_stop` with no run left, whose own run is over: that is what was asked for (a crash between the
           run's end and the command's mark), so it is done, not refused."""
         if kind not in RUN_COMMANDS or EXPECTED_RUN not in pl:
@@ -531,10 +535,12 @@ class Commands:
         if kind == "pause":
             return None if self.run else ("run_changed", "no run is active: nothing was paused")
         if named is None:
-            return "run_unreadable", "the run this command is meant for cannot be read: nothing was done"
+            return None if kind == "flatten_and_stop" else \
+                ("run_unreadable", "the run this command is meant for cannot be read: nothing was done")
         cur = run_id_of((self.run or {}).get("id"))
         if self.run and cur is None:
-            return "run_unreadable", "the current run's id cannot be read: nothing was done"
+            return None if kind == "flatten_and_stop" else \
+                ("run_unreadable", "the current run's id cannot be read: nothing was done")
         if cur == named:
             return None
         if kind == "flatten_and_stop" and not self.run:

@@ -4,13 +4,16 @@
 may name the run on its screen: `p_payload.expected_run` (the run's id, a whole number). Agreed with the phone apps.
 
 **Leave the key out when you have no run id.** Then the command is for whatever run is current, exactly as before, so
-"Sell everything" can always be sent. `null`, or anything that is not a whole number, is not "no id": it is refused.
+"Sell everything" can always be sent. `null`, or anything that is not a whole number, is a mistake of the page, not
+"no id".
 
 | | another run | null or unreadable |
 |---|---|---|
-| `resume`, `flatten_and_stop`, `set_level` | refused, nothing queued | refused, nothing queued |
+| `resume`, `set_level` | refused, nothing queued | refused, nothing queued |
+| `flatten_and_stop` | refused, nothing queued | queued, `run_checked: false`: sells the run that is current |
 | `pause` | queued: pauses the run that is current | queued: pauses the run that is current |
 
+"Sell everything" is refused only when the current run is known to be another one, never because something cannot be read.
 A pause is never refused for its run: a run that goes on buying after "I pressed Pause" is the worse mistake, and a
 pause sells nothing and is undone with Resume. Say it when it happened: "This paused <run>, not the one you had open".
 
@@ -30,6 +33,7 @@ export interface CommandResult {
   expected_run?: number | null;
   current_run?: number | null;  // the run it was carried out on, or the current one when it was refused
   run_changed?: boolean;        // a pause that paused another run
+  run_checked?: boolean | null; // false: carried out without knowing which run was meant; null: not taken yet, or no key
 }
 ```
 

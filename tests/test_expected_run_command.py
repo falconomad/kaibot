@@ -51,7 +51,28 @@ def test_a_command_for_another_run_does_nothing_and_says_why(tmp_path, kind):
     assert len(_events(a, "command_rejected")) == 1
 
 
-@pytest.mark.parametrize("kind", sorted(SENT))
+@pytest.mark.parametrize("bad", UNREADABLE)
+def test_a_sale_is_never_refused_because_the_id_cannot_be_read(tmp_path, bad):
+    """Product, 22 Dec 2026: "Sell everything" is refused only when the current run is KNOWN to be another one. It is
+    said that the run was not checked."""
+    a = Account(tmp_path)
+    _cmd(a, "flatten_and_stop", {"expected_run": bad}, "s")
+    a.eng.apply_commands()
+    p = _row(a, "s")["payload"]
+    assert a.eng.run is None and "refused" not in p and _events(a, "command_rejected") == []
+    assert p["run_checked"] is False and p["run_changed"] is False and p["current_run"] == a.rid
+    assert _events(a, "command_flatten_and_stop")[0]["run_checked"] is False
+
+
+def test_a_sale_goes_through_when_the_current_runs_own_id_cannot_be_read(tmp_path):
+    a = Account(tmp_path)
+    a.eng.run = {**a.eng.run, "id": "?"}
+    assert a.eng._wrong_run("flatten_and_stop", {"expected_run": a.rid}) is None
+    for kind in ("resume", "set_level"):
+        assert a.eng._wrong_run(kind, {"expected_run": a.rid})[0] == "run_unreadable"
+
+
+@pytest.mark.parametrize("kind", ["resume", "set_level"])
 @pytest.mark.parametrize("bad", UNREADABLE)
 def test_null_or_unreadable_is_refused_never_a_match(tmp_path, kind, bad):
     a = Account(tmp_path)
@@ -73,6 +94,7 @@ def test_the_run_it_means_is_current_so_it_is_applied(tmp_path, as_text):
     for i in range(4):
         p = _row(a, f"run{i}")["payload"]
         assert p["current_run"] == a.rid and p["run_changed"] is False and "error" not in p
+        assert p["run_checked"] is True
 
 
 def test_without_the_key_nothing_is_different(tmp_path):
@@ -238,11 +260,14 @@ def test_sql_another_run_is_refused_and_nothing_is_queued(runs, kind):
 
 @needs_pg
 @pytest.mark.parametrize("bad", UNREADABLE)
-def test_sql_null_or_unreadable_is_refused_and_nothing_is_queued(runs, bad):
+def test_sql_null_or_unreadable_is_refused_and_only_a_sale_is_queued(runs, bad):
     n = len(queued())
-    for kind, pl in SENT.items():
-        assert send(kind, {**pl, "expected_run": bad})[:2] == ("KB412", "run_unreadable"), kind
+    for kind in ("resume", "set_level"):
+        assert send(kind, {**SENT[kind], "expected_run": bad})[:2] == ("KB412", "run_unreadable"), kind
     assert len(queued()) == n
+    assert send("flatten_and_stop", {"expected_run": bad}) == {
+        "queued": True, "run_checked": False, "run_changed": False, "current_run": runs[1]}
+    assert queued()[-1] == {"expected_run": None} and len(queued()) == n + 1
 
 
 @needs_pg
@@ -297,14 +322,16 @@ def test_sql_the_page_can_read_what_became_of_its_command(runs):
     assert result("never-sent-1")["state"] == "unknown"
     send("resume", {"expected_run": cur}, "result-key-1")
     assert result("result-key-1") == {"state": "waiting", "kind": "resume", "reason": None, "message": None,
-                                      "expected_run": cur, "current_run": None, "run_changed": False}
+                                      "expected_run": cur, "current_run": None, "run_changed": False,
+                                      "run_checked": None}
 
     def becomes(extra):
         psql("update kaibot.command set applied_at = now(), payload = payload || '" + json.dumps(extra)
              + "'::jsonb where idempotency_key = 'result-key-1';", uid=None)
         return result("result-key-1")
 
-    assert becomes({"current_run": cur, "run_changed": False})["state"] == "done"
+    r = becomes({"current_run": cur, "run_changed": False, "run_checked": True})
+    assert r["state"] == "done" and r["run_checked"] is True
     r = becomes({"refused": "run_changed", "error": "meant for another run", "current_run": old})
     assert (r["state"], r["reason"], r["message"], r["current_run"]) == ("refused", "run_changed",
                                                                          "meant for another run", old)

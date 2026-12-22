@@ -9,16 +9,18 @@
 -- What changes.
 --   public.kb_command          for these four kinds p_payload may hold `expected_run` (a whole number, or its digits
 --                              as text). Key absent: exactly 0099's behaviour, row and answer. Key present:
---                              - resume, flatten_and_stop, set_level: refused with nothing queued unless it is the
---                                current run: KB412, hint 'run_changed', or 'run_unreadable' when it is null or no id;
---                                detail {expected_run, current_run};
+--                              - resume, flatten_and_stop, set_level: refused with nothing queued when it is another
+--                                run than the current one: KB412, hint 'run_changed', detail {expected_run, current_run};
+--                              - null or no id: resume and set_level are refused (hint 'run_unreadable');
+--                                flatten_and_stop is queued with run_checked false: selling is never refused because
+--                                something could not be read (Product, 22 Dec 2026);
 --                              - pause: always queued; the answer says `run_changed`;
 --                              - queued: the id is stored with the command and the engine checks it again when it
 --                                takes it (the run can change in between). Answer {queued, run_checked, run_changed,
 --                                current_run}. The same p_idem again gets its first answer.
 --   public.kb_command_result   new, owner only, read only: what became of the command with this p_idem: {state: unknown
 --                              | waiting | done | refused | failed, kind, reason, message, expected_run, current_run,
---                              run_changed}, so a refusal by the engine reaches the page that sent the command.
+--                              run_changed, run_checked}, so a refusal by the engine reaches the page that sent the command.
 --   kaibot.command_run_id, kaibot.current_run_id   helpers, no API role. The current run is read as the engine reads it
 --                              (store.active_run): the newest paper run that is scheduled, running or paused.
 -- No signature, table, constraint, trigger or row changes. An older engine ignores the stored id (today's behaviour).
@@ -135,7 +137,9 @@ begin
     end if;
     -- A pause is never refused for its run: buying on after "I pressed Pause" is worse than pausing another run,
     -- which sells nothing and is undone with Resume. The answer says that it was another one.
-    if p_kind <> 'pause' and (expected is null or expected is distinct from cur) then
+    -- "Sell everything" is refused only for a run known to be another one, never because the id cannot be read.
+    if (p_kind in ('resume', 'set_level') and expected is null)
+       or (p_kind <> 'pause' and expected is not null and expected is distinct from cur) then
       raise exception '%', case when expected is null then 'the run this command is meant for cannot be read'
                                 else 'this command is meant for another run than the current one' end
         using errcode = 'KB412', hint = case when expected is null then 'run_unreadable' else 'run_changed' end,
@@ -167,7 +171,8 @@ begin
                   when c.payload ? 'error' then 'failed' else 'done' end,
     'kind', c.kind, 'reason', c.payload->'refused', 'message', c.payload->'error',
     'expected_run', c.payload->'expected_run', 'current_run', c.payload->'current_run',
-    'run_changed', coalesce(c.payload->'run_changed' = 'true'::jsonb, false));
+    'run_changed', coalesce(c.payload->'run_changed' = 'true'::jsonb, false),
+    'run_checked', c.payload->'run_checked');
 end $$;
 revoke all on function public.kb_command_result(text) from public, anon, service_role;
 grant execute on function public.kb_command_result(text) to authenticated;
