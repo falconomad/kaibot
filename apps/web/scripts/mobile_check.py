@@ -246,6 +246,9 @@ AXE_RUN = """async () => {
 
 def check(page, name: str, w: int, metrics: str, fails: list[str]) -> dict:
     m = page.evaluate(metrics)
+    # a link in a sentence of a closed fold has a box but is not drawn: nobody can see or tap it
+    unseen = page.evaluate("[...document.querySelectorAll('a, button')].filter((e) => !e.checkVisibility()).map((e) => { const r = e.getBoundingClientRect(); return `${Math.round(r.width)}x${Math.round(r.height)}`; })")
+    m["tapSmall"] = [t for t in m["tapSmall"] if t["text"] or f"{t['w']}x{t['h']}" not in unseen]
     layer = page.evaluate(GLOW_LAYER)
     if layer["position"] != "fixed" or not layer["image"].startswith("url(") or layer["z"] != "-1":
         fails.append(f"{name}@{w}: the page glow layer is missing or not fixed: {layer}")
