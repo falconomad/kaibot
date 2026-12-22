@@ -52,6 +52,8 @@ class FencedBroker(BrokerBase):
     start, at a degraded start (reducing only until the lease is taken) and when `confirm_lease` succeeds (None: no
     fence, as for a replay or before the start-up)."""
 
+    wraps_broker = "inner"  # #1907: engine/profile_limits.broker_is_paper judges the broker inside
+
     def __init__(self, inner, lease=None) -> None:
         self.inner, self.lease = inner, lease
         self.refused = 0  # calls the fence refused (for the tests and the log)
