@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Suspense, ViewTransition, lazy, memo, useEffect, useRef, useState } from "react";
+import { Suspense, ViewTransition, lazy, memo, useEffect, useRef, useState, type ComponentProps } from "react";
 import { Link, Navigate, useLocation, useOutletContext } from "react-router-dom";
 import { RunSwitch } from "../profiles/RunSwitch";
 import { api, type Overview, type Run } from "../lib/api";
@@ -161,8 +161,12 @@ export function tabHref(tab: Tab, path: string): string {
   return lastIn.get(tab) ?? tab;
 }
 
-export function TabBar({ dot }: { dot: EngineDot }) {
-  const { pathname, search } = useLocation();
+/** The tapped tab lights up in the tap's own frame: the page behind it is drawn as a transition, which may take a few
+ *  frames (and waits for a page file still on its way), and until then nothing on the screen answered the finger. The
+ *  mark is dropped as soon as the address changes. Memoised: the shell re-renders on every poll. */
+export const TabBar = memo(function TabBar({ dot }: { dot: EngineDot }) {
+  const { pathname, search, key } = useLocation();
+  const [tapped, setTapped] = useState<{ tab: Tab; key: string } | null>(null);
   useGlow(anchorFor(pathname));
   const here = tabOf(pathname);
   if (here !== "/") lastIn.set(here, pathname + search);
@@ -171,9 +175,10 @@ export function TabBar({ dot }: { dot: EngineDot }) {
       {TABS.map((to) => {
         const n = NAV.find((x) => x.to === to);
         const label = n?.label ?? "More";
-        const active = here === to;
+        const active = (tapped?.key === key ? tapped.tab : here) === to;
         return (
-          <Link key={to} to={tabHref(to, pathname)} {...warm(to)} className={active ? "active" : undefined} aria-current={active ? "page" : undefined}
+          <Link key={to} to={tabHref(to, pathname)} {...warm(to)}
+            onClick={(e) => { if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) setTapped({ tab: to, key }); }} className={active ? "active" : undefined} aria-current={active ? "page" : undefined}
             aria-label={to === "/safety" && dot ? `${label}, ${dotName(dot)}` : undefined}>
             <span className="tab-ico">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={n?.icon ?? MORE_ICON} /></svg>
@@ -185,7 +190,7 @@ export function TabBar({ dot }: { dot: EngineDot }) {
       })}
     </nav>
   );
-}
+});
 
 const dotName = (dot: EngineDot) => (dot === "breach" ? "halted" : dot === "offline" ? "not running" : "");
 
@@ -432,7 +437,17 @@ function PendingShell({ path, search }: { path: string; search: string }) {
   );
 }
 
-export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) {
+/** Which navigations the browser's page transition animates: only a push or a Back (a detail page). It takes a picture of
+ *  the page and holds the whole screen still until the next page is drawn, so a change of tab does without it: the new
+ *  page is there at once and rises by itself (components/KeptPages.tsx). Later updates of the same visit never use it. */
+function usePageTransition(visit: string): "kb-nav" | "none" {
+  const drawn = useRef(visit);
+  useEffect(() => { drawn.current = visit; }, [visit]);
+  const d = typeof document === "undefined" ? undefined : document.documentElement.dataset.nav;
+  return drawn.current !== visit && (d === "forward" || d === "back") ? "kb-nav" : "none";
+}
+
+export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | null; tabs?: ComponentProps<typeof KeptPages>["tabs"]; ready?: boolean } = {}) {
   // P7-2 (#1633): the last visit's run list and overview stand in (placeholderData: never in the cache) until the live
   // answers land; see `stored` below for what may use them.
   const runs = useQuery({ queryKey: ["runs"], queryFn: api.runs, placeholderData: snapshot?.runs, ...poll(60_000) });
@@ -440,7 +455,8 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
   const list = runs.data ?? [];
   const run = list.find((r) => r.id === picked) ?? defaultRun(list);
   const pickRun = (id: number) => { setPicked(id); try { localStorage.setItem("kb.run", String(id)); } catch { /* storage blocked: the pick lasts this visit */ } };
-  const { pathname, search } = useLocation();
+  const { pathname, search, key: visit } = useLocation();
+  const vt = usePageTransition(visit);
   // 5 s only while the engine is live in a session, and only on Home and Safety (P7-12: 15 s on other pages); slower
   // when the market is closed or the engine is off (lib/poll.ts).
   const overview = useQuery({ queryKey: ["overview", run?.id], queryFn: () => api.overview(run!.id), enabled: !!run,
@@ -594,9 +610,9 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
             {/* D7-1 (#1660, motion_loading_v5.md section 1): the page area is the one part that moves on a navigation
                 (view-transition class kb-nav; the direction is <html data-nav>, lib/navDirection.ts). D7-10 (#1669): while
                 a page's chunk loads with nothing on screen yet, that page's own skeleton, after 300 ms. */}
-            <ViewTransition default="kb-nav">
+            <ViewTransition default={vt}>
             <Suspense fallback={<PageSkeleton page={skeletonFor(pathname, search)} />}>
-              <KeptPages context={{ run, runs: list, overview: stored ? overview.data : o, overviewError: !overview.data && overview.isError ? overview.error : undefined,
+              <KeptPages tabs={tabs} ready={ready} context={{ run, runs: list, overview: stored ? overview.data : o, overviewError: !overview.data && overview.isError ? overview.error : undefined,
                 retryOverview: () => { void overview.refetch(); }, link, meters: stored ? undefined : { dayPct, dd: limits?.dd ?? dd, replay: run.kind === "replay", limits },
                 pickRun, risk, red, stops: stored ? undefined : stops,
                 asOf: stored ? { at: snapshot.at, book: snapshot.runId === run.id ? snapshot.book : null, series: snapshot.runId === run.id ? snapshot.series : null } : null } satisfies RunCtx} />
