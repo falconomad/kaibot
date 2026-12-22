@@ -59,6 +59,8 @@ export function useProfileStart(onDone: () => void) {
   const caps = useQuery({ queryKey: PK.caps, queryFn: profilesRpc.capabilities, retry: false, staleTime: 300_000 });
   const runs = useQuery({ queryKey: ["runs"], queryFn: api.runs, retry: false });
   const current = runInProgress(runs.data);
+  /** the list answered: only then "no run in progress" is true, and a main run sells nothing */
+  const runsKnown = !!runs.data && !runs.isError;
   const book = useQuery({ queryKey: ["book", current?.id], queryFn: () => api.book(current!.id), enabled: !!current, retry: false });
   const held = book.data ? holding(book.data) : null;
   const health = useQuery({ queryKey: ["health"], queryFn: api.health, retry: false, staleTime: 60_000 });
@@ -120,7 +122,7 @@ export function useProfileStart(onDone: () => void) {
   /** Start a saved profile (main: kb_new_run with p_profile; side: kb_side_run_start). Save it, nets off confirmed with
    *  "turn off", through kb_profile_save first: kb_new_run takes no confirmation. */
   const startSaved = (profileId: number, kind: ProfileKind, role: RunRole) => { if (amount !== null) start.mutate({ kind, settings: {}, amount, role, profileId }); };
-  return { startSaved, caps, runs, current, book, held, unread, waiting, amount, setAmount, start,
+  return { startSaved, caps, runs, runsKnown, current, book, held, unread, waiting, amount, setAmount, start,
     /** the profiles API answered: every kind may be chosen */
     profilesLive: !!caps.data, sideLive: sideRunsLive(caps.data) };
 }

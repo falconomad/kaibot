@@ -121,7 +121,6 @@ export function LevelPage({ kind, s, back }: { kind: "guided" | "flexible"; s: P
   const off = kind === "flexible" && !filterOn;
   // only the keys this kind exposes; the filter is sent only when it is off (absent = kaibo default, on)
   const settings: Settings = kind === "flexible" && off ? { level, market_filter: false } : { level };
-  const label = `Start with ${title} · ${LEVELS[level].name}${off ? " · filter off" : ""}`;
   return (
     <div className={`pf-level pf-k-${kind}`}>
       <div className="pf-level-main">
@@ -160,7 +159,7 @@ export function LevelPage({ kind, s, back }: { kind: "guided" | "flexible"; s: P
         <div className="lc"><div className="lc-row"><span className="pf-g-nets"><NetChip on /></span><span className="lc-words"><b id="pf-else-h">{locked} safety nets locked on</b><span className="lc-sub">Everything else is {NAME} default</span></span></div></div>
         {nets}
       </section>}
-      <div className="pf-level-foot"><StartFooter s={s} label={label} intent={{ kind, settings }} /></div>
+      <div className="pf-level-foot"><StartFooter s={s} intent={{ kind, settings }} /></div>
       {!wide && <Sheet open={rest} onClose={() => setRest(false)} title={`${locked} safety nets locked on`}><p className="pf-lead">Everything else is {NAME} default.</p>{nets}</Sheet>}
       <Sheet open={asking} onClose={() => setAsking(false)} title="Switch off the market filter?">
         <p>Without it, {NAME} keeps buying while SPY is below its 200-day average, as in the falls of 2008 and 2022. The run end at{" "}
