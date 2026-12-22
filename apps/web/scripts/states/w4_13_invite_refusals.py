@@ -39,9 +39,9 @@ def run(browser, dist, fails: list[str]) -> None:
             try:
                 pg.wait_for_selector("#inv-email", timeout=10000)
                 pg.fill("#inv-email", "friend@example.com")
-                pg.click("#inv-h ~ form button.primary")
-                pg.wait_for_selector("#inv-h ~ [role=alert]", timeout=8000)
-                got = pg.evaluate("(() => { const a = document.querySelector('#inv-h ~ [role=alert]'); const b = a.getBoundingClientRect(); return [a.innerText, b.right <= innerWidth + 1]; })()")
+                pg.click("section[aria-labelledby=inv-h] form button.primary")
+                pg.wait_for_selector("section[aria-labelledby=inv-h] [role=alert]", timeout=8000)
+                got = pg.evaluate("(() => { const a = document.querySelector('section[aria-labelledby=inv-h] [role=alert]'); const b = a.getBoundingClientRect(); return [a.innerText, b.right <= innerWidth + 1]; })()")
             except Exception as e:
                 got = [str(e)[:120], False]
             print(f"  {what} {w}: {got}")
