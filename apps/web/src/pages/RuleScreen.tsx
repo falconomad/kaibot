@@ -21,10 +21,15 @@ import { templateOf } from "../lib/ruleTemplates";
 import { RULES, ruleHref } from "./Rules";
 import { ResultChart } from "../components/ResultChart";
 import { RuleTrack } from "../components/RuleTrack";
+import { RuleRoad } from "../components/ruleresult/RuleRoad";
+import { Marks } from "../components/ruleresult/Marks";
+import { HueIcon } from "../components/HueIcon";
 import { Sheet } from "../components/Sheet";
 import { MIN } from "../lib/poll";
 import "./rule.css";
 import "./rules.css";
+import "../components/hues.css";
+import "../components/ruleresult/ruleresult.css";
 
 /** B7-5 (#1622): a rule waiting for or in its test is read again every minute while the page is open (never in the
  *  background); any other state is read once. */
@@ -104,6 +109,8 @@ export function RuleResult({ rule: r, already = false }: { rule: StoredRule; alr
   const head = [tested ? `Tested ${dateWord(tested)}` : r.frozenAt ? `Locked ${dateWord(r.frozenAt)}` : "Locked",
     tested ? "locked" : null, r.ideaNo ? `idea ${r.ideaNo} of yours` : null].filter(Boolean).join(" · ");
   const facts = factsLine(res);
+  const waits = r.state === "queued" || r.state === "testing";
+  const sign = waits ? <HueIcon name="clock" size={26} /> : r.state === "passed" || r.state === "experiment" ? "✓" : r.state === "did_not_pass" ? "✕" : null;
   return (
     <>
       <p className="rules-back"><Link to={RULES}>‹ Rules</Link></p>
@@ -111,11 +118,13 @@ export function RuleResult({ rule: r, already = false }: { rule: StoredRule; alr
         <h1 className="page-title">{r.name}</h1>
         <p className="muted num" style={{ margin: 0 }}>{head}</p>
       </div>
-      <RuleTrack state={r.state} />
+      {!waits && <RuleTrack state={r.state} />}
       {/* W6-25 (#1599): the first press locked it and its answer was lost; say what happened, not "nothing was used" */}
       {already && <p className="banner rules-banner" role="status">It was already locked: your first press went through and used 1 test. Nothing more was used.</p>}
       <div className="rules-result">
-      <section className={`card rules-verdict ${r.state}`} aria-labelledby="vd-h">
+      <section className={`card rules-verdict ${r.state}${waits ? " hue-XLB" : ""}`} aria-labelledby="vd-h">
+        {sign && <span className="rr-badge" aria-hidden="true">{sign}</span>}
+        <div>
         <h2 id="vd-h">{v.head}</h2>
         <p style={{ margin: 0 }}>{v.body}</p>
         {waited && <p className="muted num rules-waited" style={{ marginBottom: 0 }}>{waited}</p>}
@@ -129,12 +138,15 @@ export function RuleResult({ rule: r, already = false }: { rule: StoredRule; alr
         {/* B7-9 (#1626): the words a no-code reader needs, each with its plain line */}
         {res?.ideaProgramme && r.ideaNo && <p className="muted" style={{ marginBottom: 0 }}>This is your idea number {r.ideaNo}, and number {res.ideaProgramme} tested in {NAME} so far
           {res.passMark ? `. To count as more than luck, a result now has to clear ${res.passMark}` : ""}. The more ideas are tested, the higher that bar: with many tries, one of them looks good by chance.</p>}
+        </div>
       </section>
+      {waits && <RuleRoad state={r.state} />}
+      {hasResult && <Marks rule={r} />}
 
       {hasResult && <>
         <ul className="rules-tilerow" aria-label="The test in four figures">
-          {tiles(res).map((t) => (
-            <li key={t.label} className="card rules-figure"><span className="rules-label">{t.label}</span>
+          {tiles(res).map((t, i) => (
+            <li key={t.label} className={`card rules-figure hue-${["from", "look", "why", "hold"][i]}`}><span className="rules-label">{t.label}</span>
               <b className="num">{t.value}</b><span className="muted">{t.note}</span></li>
           ))}
         </ul>

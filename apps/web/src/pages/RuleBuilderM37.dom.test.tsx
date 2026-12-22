@@ -192,7 +192,7 @@ describe("W6-25 (#1599): a lock whose answer was lost", () => {
     await act(async () => { button("Lock and test…")!.click(); });
     await settle();
     for (const t of document.querySelectorAll<HTMLInputElement>(".rules-ticks input")) await act(async () => { t.click(); });
-    await act(async () => { button("Lock and run the test")!.click(); });
+    await act(async () => { button("Lock without holding")!.click(); });
     await settle(); await settle(); await settle();
     expect(page()).toContain("It was already locked: your first press went through and used 1 test.");
     expect(page()).not.toContain("Nothing was used");

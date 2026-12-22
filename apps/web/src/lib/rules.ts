@@ -6,6 +6,7 @@
 // level and risk/gate.py, as for the rule that trades today. Nothing here estimates a return or a trade count: a draft
 // costs nothing and shows nothing (audit5 6.7, R4). Every figure on a result screen comes from the server's answer;
 // where it has none, the screen says "not available yet".
+import { marksFrom, type Marks } from "./ruleMarks";
 import { NAME } from "../brand/brand";
 import type { Level } from "./api";
 import { levelLimits, pct1 } from "./rule";
@@ -315,6 +316,8 @@ export interface Result {
   /** #1702 (verdict rules 2): a hand-picked list is exploratory only; why the rule cannot pass, each in words */
   exploratoryOnly: boolean | null;
   cannotPassBecause: string[];
+  /** #1943: the five marks as the server judged them (0087); null when the result carries none */
+  marks: Marks | null;
 }
 export interface StoredRule {
   id: string; name: string; state: RuleState; fields: RuleFields; why: string;
@@ -425,7 +428,7 @@ export function resultFrom(raw: unknown): Result | null {
     ideaProgramme: numOr(o.idea_no_programme), passMark: o.pass_mark_now === null || o.pass_mark_now === undefined ? null : String(o.pass_mark_now),
     missing: str(o.missing), series,
     exploratoryOnly: typeof o.exploratory_only === "boolean" ? o.exploratory_only : null,
-    cannotPassBecause: reasonsFrom(o.cannot_pass_because),
+    cannotPassBecause: reasonsFrom(o.cannot_pass_because), marks: marksFrom(o.marks),
   };
 }
 

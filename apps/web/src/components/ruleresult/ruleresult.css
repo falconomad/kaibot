@@ -1,0 +1,48 @@
+/* A rule's result and waiting page (#1943). Green and red only for the verdict and the marks. */
+.rules-verdict { display: flex; gap: var(--sp-4); align-items: flex-start; } .rules-verdict > div { flex: 1; min-width: 0; }
+.rr-badge { flex: none; box-sizing: border-box; width: 52px; height: 52px; display: grid; place-items: center; border-radius: var(--r-row); border: 2px solid var(--rr); color: var(--rr); background: var(--rr-tint); font-size: var(--t-lg); font-weight: 700; }
+.rules-verdict.did_not_pass { --rr: var(--loss); --rr-tint: var(--loss-tint); border-color: var(--loss-line); background: linear-gradient(140deg, var(--loss-tint), var(--surface) 85%); }
+.rules-verdict.passed, .rules-verdict.experiment { --rr: var(--gain); --rr-tint: var(--gain-tint); border-color: var(--gain-line); background: linear-gradient(140deg, var(--gain-tint), var(--surface) 85%); }
+.rules-verdict.queued, .rules-verdict.testing { --rr: var(--h); --rr-tint: var(--ht); border: 1px solid var(--hl); background: linear-gradient(140deg, var(--ht), var(--surface) 85%); }
+.rules-verdict.queued .rr-badge, .rules-verdict.testing .rr-badge { border-radius: var(--r-pill); }
+.rules-verdict.did_not_pass h2, .rules-verdict.passed h2, .rules-verdict.experiment h2 { color: var(--rr); }
+.rr-markhead { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); font-size: var(--t-cap); } .rr-markhead h2 { margin: 0 0 var(--sp-1); }
+.rr-marks details, .rr-road details { border-top: 1px solid var(--rule); } .rr-road details:first-child { border-top: 0; }
+.rr-marks summary, .rr-road summary { display: flex; align-items: center; gap: var(--sp-3); min-height: 64px; cursor: pointer; list-style: none; }
+.rr-marks summary::-webkit-details-marker, .rr-road summary::-webkit-details-marker { display: none; }
+.rr-marks summary::after, .rr-road summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: 0 var(--sp-1); border: solid var(--slate); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.rr-marks details[open] > summary::after, .rr-road details[open] > summary::after { transform: rotate(-135deg); }
+.rr-marks details > p, .rr-road details > p { margin: 0 0 var(--sp-3); padding-left: calc(var(--row) - var(--sp-1)); font-size: var(--t-sm); line-height: 1.45; }
+.rr-markname { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; } .rr-markname > .muted { font-size: var(--t-cap); }
+.rr-word { font-size: var(--t-cap); color: var(--rr, var(--slate)); }
+.rr-marks .yes { --rr: var(--gain); --rr-tint: var(--gain-tint); } .rr-marks .no { --rr: var(--loss); --rr-tint: var(--loss-tint); }
+.rr-stamp, .rr-stage { flex: none; box-sizing: border-box; width: 44px; height: 44px; display: grid; place-items: center; border-radius: var(--r-pill); border: 3px solid var(--rr, var(--control)); color: var(--rr, var(--slate)); background: var(--rr-tint, var(--surface-2)); font-weight: 700; }
+.rr-stamp { transform: rotate(-8deg); animation: rr-stamp var(--d-move) var(--ease) backwards; }
+@keyframes rr-stamp { from { transform: scale(1.9) rotate(-22deg); opacity: 0; } }
+.rr-stage { border-width: 2px; } .rr-road .done .rr-stage { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.rr-road .now .rr-stage { border-color: var(--h); color: var(--h); background: var(--ht); } .rr-road .now .rr-word { color: var(--h); font-weight: 600; } .rr-road .next .rr-stage { border-style: dashed; }
+.rules-figure[class*="hue-"] { border-color: var(--hl); background: linear-gradient(150deg, var(--ht), var(--surface) 85%); } .rules-figure[class*="hue-"] .rules-label { color: var(--h); }
+.rr-read { display: block; width: 100%; min-height: 44px; margin: 0; padding: 0; accent-color: var(--s-pot); touch-action: pan-y; }
+
+/* the paper experiment's form */
+.rx-end { display: flex; align-items: center; gap: var(--sp-2); } .rx-end > span { flex: 1; min-width: 0; } .rx-end b { font-size: var(--t-lg); }
+.rx-end button { flex: none; width: 44px; min-height: 44px; padding: 0; border-radius: var(--r-input); font-size: var(--t-lg); }
+.rx-weeks { display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: var(--sp-1); margin: var(--sp-3) 0 var(--sp-1); }
+.rx-weeks i { box-sizing: border-box; height: 22px; display: grid; place-items: center; border-radius: var(--r-tag); border: 1px solid var(--rule-strong); font-style: normal; font-size: var(--t-cap); font-weight: 700; opacity: .5; transform: scale(.72); transition: transform var(--d-slow) var(--ease); }
+.rx-weeks .on { opacity: 1; transform: none; border-color: var(--h); background: var(--ht); } .rx-weeks .yes { background: var(--h); color: var(--paper); }
+.rx-line { display: block; width: 100%; height: 60px; margin: var(--sp-2) 0; } .rx-line path { vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+
+/* the lock sheet */
+.lk-hold { position: relative; justify-self: center; width: 132px; height: 132px; min-height: 132px; padding: 0; border: 0; border-radius: var(--r-pill); background: none; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.lk-hold:active:not(:disabled) { transform: none; background: none; }
+.lk-hold svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); fill: none; stroke-width: 9; } .lk-track { stroke: var(--rule-strong); }
+.lk-ring { stroke: var(--h); stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset var(--d-fast) linear; }
+.lk-hold.on .lk-ring { stroke-dashoffset: 0; transition-duration: var(--lk-ms); }
+.lk-in { position: absolute; inset: var(--sp-4); display: grid; place-content: center; justify-items: center; gap: var(--sp-1); border-radius: var(--r-pill); background: var(--ht); color: var(--ink); font-size: var(--t-cap); }
+.lk-in svg { position: static; width: 28px; height: 28px; transform: none; stroke-width: 2; color: var(--h); }
+.lk-acts { display: grid; gap: var(--sp-2); margin-top: var(--sp-3); } .lk-acts > .btn, .lk-acts > button:not(.lk-hold) { width: 100%; min-height: var(--btn); }
+.lk-rule { position: relative; margin: 0; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--hl); border-radius: var(--r-row); background: var(--surface); font-size: var(--t-sm); line-height: 1.55; } .lk-rule b { display: block; font-size: var(--t-md); }
+.lk-seal { position: absolute; right: calc(var(--sp-1) * -1); bottom: calc(var(--sp-6) * -1); width: 72px; height: 72px; display: grid; place-items: center; border-radius: var(--r-pill); background: var(--h); color: var(--paper); transform: rotate(-8deg); animation: lk-seal var(--d-slow) var(--ease); }
+@keyframes lk-seal { from { transform: scale(2.2) rotate(-24deg); opacity: 0; } }
+.lk-done { margin: var(--sp-8) 0 0; } .lk-done:focus { outline: none; } .lk-done b { display: block; font-size: var(--t-lg); }
+@media (prefers-reduced-motion: reduce) { .rr-stamp, .lk-seal { animation: none; } .rx-weeks i, .lk-ring { transition: none; } .lk-hold.on .lk-ring { stroke-dashoffset: 1; } }
