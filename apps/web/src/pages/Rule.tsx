@@ -33,6 +33,9 @@ import {
 import { Gate as OtherRulesReport } from "./Gate";
 import { NAME, REPO_DIR } from "../brand/brand";
 import "./rule.css";
+import { PK, profilesRpc } from "../profiles/rpc";
+import { profileErrorWords } from "../profiles/errors";
+import { levelChangeVia } from "../profiles/levelchange";
 import { runEnd } from "../lib/endline";
 
 const RULE = "trend_momentum";
@@ -165,10 +168,25 @@ function LevelCard({ run, overview, fall, endPct, halted, offline, nextOpen }: {
   const [undo, setUndo] = useState(false);
   const [sent, setSent] = useState<Sent | null>(null);
   const keys = useRef(intentKeys()).current;
+  // F2 (#1912): a run started from a profile changes its level by saving the profile (kb_profile_save, which queues the
+  // set_level for the run); a run from before profiles keeps the set_level command. kaibo default keeps Balanced.
+  const rp = useQuery({ queryKey: PK.run(run.id), queryFn: () => profilesRpc.runProfile(run.id), retry: false, staleTime: 60_000 });
+  const via = levelChangeVia(rp.data);
   const cmd = useMutation({
-    mutationFn: (level: Level) => api.command("set_level", { level }, keys.key("set_level", { level })),
+    mutationFn: async (level: Level) => {
+      if (via.kind === "profile") {
+        const p = via.profile;
+        const r = await profilesRpc.save({ id: p.id, kind: p.kind, name: p.name, settings: { ...p.current.settings, level },
+          idem: keys.key("set_level", { level, profile: p.id }), baseVersion: p.current_version })
+          .catch((e: unknown) => { throw new Error(profileErrorWords(e)); });
+        if (!r) throw new Error("the profiles are not in the database yet");
+        return r;
+      }
+      return api.command("set_level", { level }, keys.key("set_level", { level }));
+    },
     onSuccess: (_r, level) => {
-      keys.done("set_level", { level });
+      keys.done("set_level", { level }); if (via.kind === "profile") keys.done("set_level", { level, profile: via.profile.id });
+      void qc.invalidateQueries({ queryKey: PK.run(run.id) });
       setSent({ level, at: Date.now(), doneAt: null });
       setOpen(false); setUndo(false);
       void qc.invalidateQueries({ queryKey: ["overview"] });
@@ -196,9 +214,10 @@ function LevelCard({ run, overview, fall, endPct, halted, offline, nextOpen }: {
     <>
       <div className="rule-level-head">
         <span><span className="rule-cap">Level</span> <b className="rule-level-name">{levelName(current)}</b></span>
-        <button type="button" className="primary" disabled={!!halted || cmd.isPending} onClick={() => { cmd.reset(); setOpen(true); }}
+        <button type="button" className="primary" disabled={!!halted || cmd.isPending || via.kind === "locked"} onClick={() => { cmd.reset(); setOpen(true); }}
           aria-haspopup="dialog">Change level</button>
       </div>
+      {via.kind === "locked" && <p className="muted" style={{ fontSize: "var(--t-sm)" }}>{NAME} default keeps Balanced. To choose the level, start a Guided run.</p>}
       {halted && <p className="muted" style={{ fontSize: "var(--t-sm)" }}>Change level waits until the problem above is cleared.</p>}
       {step ? (
         <p role="status" className={step === "not_applied" ? "rule-receipt warn-text" : "rule-receipt"}>{receiptText(step, clock(new Date(step === "applied" ? sent!.doneAt! : sent!.at)), scheduled)}

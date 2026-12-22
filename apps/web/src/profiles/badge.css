@@ -1,0 +1,10 @@
+/* The run badges (profiles_v1.md 3.8, COLOURS.md: amber = net off, the experiment look = simulated). Fades in once. */
+.kb-badge { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 28px; height: auto; padding: 0 var(--sp-2); border-radius: var(--r-pill);
+  border: 1px solid var(--rule-strong); font-size: var(--t-cap); font-weight: 600; white-space: nowrap; color: var(--slate); background: transparent;
+  animation: kb-badge-in var(--d-base) var(--ease); }
+button.kb-badge { min-height: var(--tap); cursor: pointer; }
+.kb-badge.wn { color: var(--warn-text); background: var(--warn-tint); border-color: var(--warn-line); }
+.kb-badge.sim { color: var(--exp-text); background: var(--exp-bg); border-style: dashed; border-color: var(--exp-line); }
+.kb-badge-g { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+@keyframes kb-badge-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .kb-badge { animation: none; } }

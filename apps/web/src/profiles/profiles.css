@@ -93,3 +93,32 @@
 .pf-sk-card { flex: none; height: 260px; border-radius: var(--r-card); }
 @media (max-width: 760px) { .pf-sk-card { height: 160px; } }
 @media (prefers-reduced-motion: reduce) { .pf-card, .pf-check { transition: none; animation: none; } }
+
+/* Guided and Flexible (F2): the dial and its consequences, the market filter, "everything else" */
+.pf-level { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); }
+.pf-level-main { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
+.pf-name-tag { grid-column: auto; align-self: flex-start; margin-top: 0; }
+.pf-box { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-5); border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); }
+.pf-dial { align-self: stretch; }
+.pf-dial button { flex: 1; }
+.pf-cons { display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--t-md); }
+.pf-muted { color: var(--text-2); font-size: var(--t-sm); }
+.pf-fig { display: inline-block; animation: pf-rise var(--d-base) var(--ease); }
+.pf-lv-conservative { color: var(--lv-steady); }
+.pf-lv-balanced { color: var(--lv-balanced); }
+.pf-lv-aggressive { color: var(--lv-hunter); }
+@keyframes pf-rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.pf-switch-row { display: flex; align-items: center; gap: var(--sp-3); }
+.pf-switch-text { flex: 1; display: flex; flex-direction: column; gap: var(--sp-1); }
+.pf-soon .pf-switch-row .kb-tog { opacity: .45; }
+.pf-box .kb-badge { align-self: flex-start; }
+.pf-else { border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); padding: var(--sp-4) var(--sp-5); }
+.pf-else summary { cursor: pointer; font-weight: 600; min-height: var(--tap); display: flex; align-items: center; }
+.pf-sheet-actions { display: flex; flex-direction: column; gap: var(--sp-2); }
+.pf-sheet-actions button { width: 100%; }
+@media (min-width: 761px) {
+  .pf-level { grid-template-columns: minmax(0, 1fr) 360px; align-items: start; }
+  .pf-else { grid-column: 2; grid-row: 1 / span 2; }
+  .pf-level-foot { grid-column: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .pf-fig { animation: none; } }
