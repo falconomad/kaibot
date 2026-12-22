@@ -24,14 +24,16 @@ export function said<T>(e: unknown, other: T): T | string {
 }
 
 type Answer = { data: unknown; error: { message: string; code?: string; hint?: string | null } | null };
-/** Send a write now or not at all. `call`: the request, which a postgrest builder lets us give up on. */
+/** Send a write now or not at all. `call`: the request, which a postgrest builder lets us give up on. The 20 s are for all
+ *  of it: a sign-in that has to be renewed first may never answer, and one that answers late must not send the write then
+ *  (the clients look at the signal again before they send: lib/supa.ts, apps/mobile/src/supabase.ts). */
 export async function sendNow(call: () => PromiseLike<Answer>): Promise<Answer> {
   refuseOffline();
-  const stop = new AbortController(), t = setTimeout(() => stop.abort(), ANSWER_MS);
+  const stop = new AbortController();
+  let t: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_ok, no) => { t = setTimeout(() => { no(new Error(NO_ANSWER)); stop.abort(); }, ANSWER_MS); });
   try {
     const q = call() as PromiseLike<Answer> & { abortSignal?: (s: AbortSignal) => PromiseLike<Answer> };
-    const a = await (q.abortSignal ? q.abortSignal(stop.signal) : q);
-    if (a.error && stop.signal.aborted) throw new Error(NO_ANSWER);
-    return a;
+    return await Promise.race([q.abortSignal ? q.abortSignal(stop.signal) : q, late]);
   } finally { clearTimeout(t); }
 }
