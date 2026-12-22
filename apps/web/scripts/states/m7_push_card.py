@@ -1,5 +1,5 @@
 # ruff: noqa: E501  (the browser scripts here are JavaScript inside strings, as in mobile_check.py)
-"""M-7 (#1233): Settings' Notifications card, before the database update of migration 0074 (the check's mock has no
+"""M-7 (#1233): Settings' Notifications card (Settings > This device since S7-26), before the database update of migration 0074 (the check's mock has no
 kb_notify_status, or no sender key yet), says it is not set up yet (or almost ready) and offers no switch; at 320 and 393 px it fits."""
 from __future__ import annotations
 
@@ -18,9 +18,10 @@ def run(browser, dist, fails: list[str]) -> None:
         ctx.add_init_script(mc.signed_in(now))
         ctx.route("**/*", mc.serve(mock_data.Mock("running", now), dist, now))
         pg = ctx.new_page()
-        pg.goto(audit.APP + "/settings", wait_until="load")
+        pg.goto(audit.APP + "/settings?s=device", wait_until="load")
         try:
             pg.wait_for_selector("[data-state=push]", timeout=10000)
+            pg.wait_for_function("!document.querySelector('[data-state=push]').innerText.includes('Checking…')", timeout=10000)
             got = pg.evaluate(CARD)
         except Exception as e:
             got = None

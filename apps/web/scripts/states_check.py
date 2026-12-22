@@ -37,7 +37,12 @@ def main(a) -> int:
         browser = pw.chromium.launch()
         for m in mods:
             before = len(fails)
-            m.run(browser, dist, fails)
+            try:
+                m.run(browser, dist, fails)
+            except Exception as e:  # a state that breaks off is a failure, and the states after it still run
+                fails.append(f"{m.NAME}: broke off: {type(e).__name__}: {str(e).splitlines()[0] if str(e) else ''}")
+                for ctx in list(browser.contexts):
+                    ctx.close()
             print(f"{m.NAME}: {'PASS' if len(fails) == before else 'FAIL'}", flush=True)
         browser.close()
     for e in dict.fromkeys(mc.PAGE_ERRORS):

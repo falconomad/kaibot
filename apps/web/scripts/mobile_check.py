@@ -272,9 +272,9 @@ def check(page, name: str, w: int, metrics: str, fails: list[str]) -> dict:
     return row
 
 
-# Page map v5 (#1322): the seven destinations and Help, from the tab bar or More (Results and Rule have their own
-# pages since web4 and web5; /report and /strategy redirect to them). Go / no-go and Start over are two steps (Results, Settings).
-REACH = ["/", "/positions", "/activity", "/safety", "/more", "/results", "/rule", "/settings", "/how"]
+# Page map v6 (#1600, docs/design/page_map_v6.md section 2): every place is a tab, a row of More, or one tap inside
+# its tab: Activity is a segment of Portfolio; the current rule's card and My lists are on Rules.
+REACH = ["/", "/positions", "/activity", "/rule/rules", "/rule/lists", "/rule", "/safety", "/more", "/results", "/settings", "/how"]
 
 # The name and the logo as the browser has them (#254): the tab title, the header, the manifest, and every icon the page
 # and the manifest point to (each must load as an image of the size it claims).
@@ -489,14 +489,19 @@ def interact(browser, dist: pathlib.Path, now: dt.datetime, session: str, fails:
         fails.append(f"PAPER is a tag on the logo's top right: its top on the letters' top, 4-6 px after them, text 12 px or more: {hdr}")
     if hdr["rows"] != 1 or abs(hdr["hug"]) > 0.5:
         fails.append(f"header: one row, and the logo's box must hug its letters: {hdr}")
-    if [t[0] for t in tabs] != ["Home", "Positions", "Activity", "Safety", "More"] or any(t[1] < 48 for t in tabs):
+    if [t[0] for t in tabs] != ["Home", "Portfolio", "Rules", "Safety", "More"] or any(t[1] < 48 for t in tabs):
         fails.append(f"tab bar: {tabs}")
     links = set(pg.evaluate("[...document.querySelectorAll('nav.tabbar a')].map(a => a.getAttribute('href'))"))
     pg.click("nav.tabbar a[href='/more']")
     pg.wait_for_selector(".more-list")
     links |= set(pg.evaluate("[...document.querySelectorAll('.more-list a')].map(a => a.getAttribute('href'))"))
+    for tab, first in (("/positions", ".row"), ("/rule/rules", "a[href='/rule']")):
+        pg.click(f"nav.tabbar a[href='{tab}']")
+        with contextlib.suppress(Exception):  # not there: reported below as not reachable
+            pg.wait_for_selector(f"main {first} >> visible=true", timeout=8000)
+        links |= set(pg.evaluate("[...document.querySelectorAll('main a')].filter(a => a.offsetParent).map(a => a.getAttribute('href'))"))
     missing = [r for r in REACH if r not in links]
-    print("reachable on a phone:", sorted(links))
+    print("reachable on a phone:", sorted(r for r in REACH if r in links))
     if missing:
         fails.append(f"not reachable on a phone: {missing}")
     pg.click("nav.tabbar a[href='/']")
@@ -558,8 +563,7 @@ def interact(browser, dist: pathlib.Path, now: dt.datetime, session: str, fails:
         if wide != [80, 40, True]:
             fails.append(f"at {w} px the header is {wide[0]} px and the wordmark {wide[1]} px, halt chip {wide[2]} (want 80, 40 and the chip)")
         ctx.close()
-    # #1347 (page_map_v5.md section 4): at 820 and 1024 px the header is one row of at most 72 px, the links after the
-    # fourth are in More ▾, and the menu opens, takes focus and closes on Escape with focus back on its button.
+    # #1347 (page_map_v6.md section 3): at 820 and 1024 px the header is one row of at most 72 px, Results is in More ▾, and the menu opens, takes focus and closes on Escape with focus back on its button.
     for w in (820, 1024):
         ctx = context(browser, now, viewport={"width": w, "height": 1000})
         ctx.add_init_script(session)
@@ -573,11 +577,11 @@ def interact(browser, dist: pathlib.Path, now: dt.datetime, session: str, fails:
           return [Math.round(hd.getBoundingClientRect().height), tops.size, hd.scrollWidth <= hd.clientWidth + 1,
             !!document.querySelector('header.top .nav-more button[aria-haspopup=menu]')]; })()""")
         pg.click("header.top .nav-more button")
-        opened = pg.evaluate("[document.activeElement?.getAttribute('role'), document.querySelectorAll('.navmenu-pop [role=menuitem]').length]")
+        opened = pg.evaluate("[document.activeElement?.getAttribute('role'), [...document.querySelectorAll('.navmenu-pop [role=menuitem]')].map((e) => e.textContent.trim())]")
         pg.keyboard.press("Escape")
         back = pg.evaluate("document.activeElement?.closest('.nav-more') !== null && !document.querySelector('.navmenu-pop')")
         print(f"{w} px: header", tab[0], "px,", tab[1], "row(s), fits", tab[2], "| More menu", opened, "escape returns focus", back)
-        if tab[0] > 72 or tab[1] != 1 or not tab[2] or not tab[3] or opened[0] != "menuitem" or opened[1] < 2 or not back:
+        if tab[0] > 72 or tab[1] != 1 or not tab[2] or not tab[3] or opened[0] != "menuitem" or opened[1] != ["Results"] or not back:
             fails.append(f"at {w} px the header is {tab[0]} px in {tab[1]} rows (want one row, at most 72), fits {tab[2]}; More menu {opened}, focus back {back}")
         ctx.close()
     # 360x640, the smallest phone (25 Nov 2026, the 37.5 and 50 px logos): the header is one 72 px row with nothing past
@@ -854,12 +858,13 @@ def owner_notes(browser, dist: pathlib.Path, now: dt.datetime, session: str, fai
         pg.goto(audit.APP + "/more", wait_until="load")
         pg.wait_for_selector(".more-list")
         pg.click(".more-list a[href='/how']")
-        pg.wait_for_selector("main h1")
-        pg.wait_for_timeout(600)
-        how = pg.evaluate("[document.querySelector('main h1').innerText, document.documentElement.scrollWidth > innerWidth + 1]")
+        pg.wait_for_url("**/how")
+        pg.wait_for_timeout(1000)
+        # the pages left before stay in the document, hidden (P7-4): the heading that shows, not the first one
+        how = pg.evaluate("[[...document.querySelectorAll('main h1')].filter((e) => e.offsetParent).map((e) => e.innerText).join(), document.documentElement.scrollWidth > innerWidth + 1]")
         print(f"how {w}: {how}")
-        if how != ["How kaibo decides", False]:
-            fails.append(f"#724 at {w} px: How kaibo decides: {how}")
+        if how != ["Help", False]:  # N7-7: the page "How kaibo decides" is named Help
+            fails.append(f"#724 at {w} px: Help (how kaibo decides): {how}")
         ctx.close()
         ctx = context(browser, now, viewport={"width": w, "height": h}, is_mobile=True, has_touch=True)
         ctx.add_init_script(session)
