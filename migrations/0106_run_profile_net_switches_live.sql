@@ -5,8 +5,8 @@
 -- changes only the `live` flag the dashboard reads (`kb_profile_capabilities`). Merge and apply with #1908's code.
 --
 -- What it changes: `kaibot.run_profile_field.live = true` for `pass_cap` (the send pass's order and value cap) and
--- `net_auto_halts` (the kill switch's trip after loop errors, the stale event calendar and the daily-data checks:
--- recorded, but buys are not stopped). Integrity halts (reconciliation drift, the LLM budget, the account check, the
+-- `net_auto_halts` (the kill switch's trip after loop errors, the stale event calendar, the daily-data checks and the
+-- guard against announced corporate actions: said as `halt_skipped`, but buys are not stopped). Integrity halts (reconciliation drift, the LLM budget, the account check, the
 -- lease, the clock-skew hold) and the owner's Stop and sell stay on whatever the switch. `net_failsafe_stops`,
 -- `net_watchdog` and `net_deadman` stay not live (part 2). No other row; no table, column or function; no delete,
 -- drop or truncate. Creates no trial. Changes no trading behaviour by itself.

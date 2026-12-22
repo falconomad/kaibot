@@ -213,6 +213,8 @@ ROUTINE: tuple[Event, ...] = (
     Event("daily_fetch", "info", why="audit 2 5.12: the engine started, or finished, its own daily-bars fetch"),
     Event("dividend_booked", "info", why="a dividend booked"),
     Event("filing_flag_shadow", "info", why="#375: the 8-K flags' shadow log (research)"),
+    Event("halt_skipped", "warn",
+          why="M38 B4 (#1908): an automatic halt or check that did not stop buys: the run's Custom profile has it off"),
     Event("headline_feed_failed", "warn",
           why="the dashboard's headline line could not write (display only; nothing stops)"),
     Event("headline_feed_ok", "info", why="the headline line writes again"),

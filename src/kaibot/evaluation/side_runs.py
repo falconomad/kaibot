@@ -52,7 +52,7 @@ import numpy as np
 
 from kaibot.engine import run_profile as rp
 from kaibot.engine.daily import FILL_SESSIONS, DailyData, DayPlan, DayPosition, DayState, decide_after_close, run_daily
-from kaibot.engine.profile_limits import relaxed_refusal
+from kaibot.engine.profile_limits import nets_refusal, relaxed_refusal
 from kaibot.risk.gate import CUSTOM_BOOK_KEYS, book_run_ended
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -243,7 +243,7 @@ def play(run: Mapping, day: date, nxt: date, data: DailyData, nofilter_trial: ob
     view = with_columns(data, wanted)
     before = {} if st is None else {p.symbol: p.qty for p in st.positions}
     r = run_daily(rule.strategy, view, pol, i, i, equity0=amount, builder=rule.builder, resume=st, keep_open=True)
-    why = relaxed_refusal(rule.builder.limits, r.broker)
+    why = relaxed_refusal(rule.builder.limits, r.broker) or nets_refusal(rule.nets_off, r.broker)
     if why:  # never: run_daily's venue is SimBroker
         raise Refused(why)
     if r.refused:

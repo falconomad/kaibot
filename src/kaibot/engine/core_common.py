@@ -232,6 +232,7 @@ class Day:
     profile: object | None = None  # M38 (#1907): the run's profile in force at the open (engine/run_profile.py)
     profile_relaxed: tuple = ()  # M38 (#1907): the book fields Custom relaxed past the hard ceilings (paper only)
     profile_refused: bool = False  # M38 (#1907): the profile's book was refused: the level's book, entries off
+    profile_read: bool = False  # M38 (#1907): the run's profile was read at this session's start (None: it has none)
     custom_ok: frozenset = frozenset()  # S68: custom tickers that passed today's point-in-time check
     scan: dict = field(default_factory=lambda: new_scan())  # dashboard-only counters, never read by decisions
     # S77: what moves today's equity besides realised and unrealised trade P&L: dividends booked today, and for a
