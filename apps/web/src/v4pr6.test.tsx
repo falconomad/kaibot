@@ -75,14 +75,15 @@ describe("Run & settings: the pre-v4 page (stakeholder, 16 Nov 2026: the old des
     expect(html).not.toContain("level-card");
     expect(html).not.toContain("Flatten and stop"); // page map v5 (#1322): the controls are on Safety
     expect(html).not.toContain('role="dialog"');
-    expect(html).toMatch(/<select aria-label="Run shown"/);
+    expect(html).not.toContain("<select"); // a tap on a run shows it (owner, 22 Dec 2026)
+    expect(html.match(/aria-pressed="(true|false)"/g)).toEqual(['aria-pressed="true"', 'aria-pressed="false"']);
     const t = text(html);
-    for (const h of ["This run", "All runs"]) expect(t).toContain(h);
-    expect(t).toContain("Pick one under \"Run shown\" above to look at it.");
+    expect(t).toContain("This run started");
+    expect(t).toContain("Tap a run to look at it.");
   });
   it("one run: no picker, the run's name as before", () => {
     const html = render(<Settings />, { ctx: { ...ctxFor(run, { overview: ov() }), pickRun: () => {} }, path: "/settings?s=runs", route: "/settings" });
-    expect(html).not.toContain("<select aria-label=\"Run shown\"");
+    expect(html).not.toContain("aria-pressed");
   });
 });
 

@@ -11,6 +11,8 @@ import { engineChip } from "./components/Shell";
 import { tradingState } from "./lib/tradingstate";
 import { HaltChip, HaltSheetBody } from "./components/HaltChip";
 import { HowItDecides } from "./pages/HowItDecides";
+import { steps } from "./lib/helpwords";
+import { UNKNOWN_STOPS } from "./lib/stopfacts";
 import { More } from "./pages/More";
 import { Live } from "./pages/Home";
 import { Tape } from "./pages/Activity";
@@ -236,13 +238,14 @@ describe("How kaibo decides", () => {
   it("a page in plain words, lazy, reached from More and Home's details", () => {
     const t = text(renderToStaticMarkup(<MemoryRouter><HowItDecides /></MemoryRouter>));
     expect(t).toContain("How kaibo decides");
+    const full = [t, ...steps(UNKNOWN_STOPS).flatMap((x) => x.p)].join(" "); // the full text is a tap away
     for (const s of ["A language model never picks a stock, a price, a size, a stop or the moment to sell.", "It may hold back a buy or halve it, and nothing else.",
-      "Paper trading only"]) expect(t).toContain(s);
+      "Paper trading only"]) expect(full).toContain(s);
     // W-2 (third audit): no stop order is stated as a fixed fact. Without the book (as here) the page says it does not
     // know; what it says with a book is in stopfacts.test.tsx.
-    expect(t).toContain("This page could not read the holdings just now, so it does not say whether stop orders are at the broker.");
-    expect(t).not.toMatch(/Every holding has a safety stop|has a stop order waiting at the broker|The stop stays there/);
-    expect(t).not.toMatch(/\byou should\b|\bgood time to\b|kaibo thinks/i);
+    expect(full).toContain("This page could not read the holdings just now, so it does not say whether stop orders are at the broker.");
+    expect(full).not.toMatch(/Every holding has a safety stop|has a stop order waiting at the broker|The stop stays there/);
+    expect(full).not.toMatch(/\byou should\b|\bgood time to\b|kaibo thinks/i);
     expect(ROUTE_LOADERS["/how"]).toBeTypeOf("function");
     expect(mainSrc).toContain('<Route path="how" element={page("How it decides", <HowItDecides />)} />');
     const more = render(<More />, { path: "/more", route: "/more" });
