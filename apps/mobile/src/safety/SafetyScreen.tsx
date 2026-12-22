@@ -24,14 +24,15 @@ import { UNKNOWN_STOPS, holdingsLine } from "@kaibot/shared/stopfacts";
 import { NAME } from "@kaibot/shared/brand";
 import { tradingLine, tradingState } from "@kaibot/shared/tradingstate";
 import { lagFreshness } from "@kaibot/shared/ownernotes";
-import type { Health } from "@kaibot/shared/types";
+import type { Health, Overview, Run } from "@kaibot/shared/types";
 import { useRunCtx } from "../run";
 import { useTheme } from "../theme";
 import { api } from "../webapi";
 import { RunBadges } from "../profiles/RunBadges";
 import { Accordion } from "../ui/Accordion";
 import { Button } from "../ui/Button";
-import { Card, FillCard } from "../ui/Card";
+import { Card } from "../ui/Card";
+import { ErrorBoundary } from "../ui/ErrorBoundary";
 import { FactRow } from "../ui/FactRow";
 import { KV } from "../ui/KV";
 import { Tag } from "../ui/Pill";
@@ -40,11 +41,12 @@ import { Sheet } from "../ui/Sheet";
 import { ErrorState, Loading } from "../ui/States";
 import { StatusRow } from "../ui/StatusRow";
 import { T } from "../ui/Text";
-import { CardHead, IconChip, Picture, SectionHead, TileCard, TonePanel } from "../ui/Tile";
+import { IconChip, Picture, SectionHead, TileCard, TonePanel } from "../ui/Tile";
 import { CheckTile } from "./CheckTile";
 import { Controls } from "./Controls";
 import { HaltChip } from "./HaltSheet";
 import { Reconcile } from "./Reconcile";
+import { StandIn } from "./StandIn";
 
 /** A sheet's or a card's rows; a bar under a row that has one. */
 export function KvRows({ rows }: { rows: { k: string; v: string; tone?: string; bar?: number }[] }) {
@@ -63,31 +65,44 @@ function SheetTile({ title, sub, icon, tone, children, sheet }: { title: string;
   return <><TileCard title={title} sub={sub} tone={tone} lead={<IconChip icon={icon} tone={tone} />} onPress={() => setOpen(true)} /><Sheet open={open} onClose={() => setOpen(false)} title={sheet ?? title}>{children}</Sheet></>;
 }
 
+/** What the page is asked for before the overview has answered, or when it did not: the controls work without it. */
+const blank = (run: Run): Overview => ({ run, daily: [], heartbeat: [], pending_commands: [], ledger: null, today: null });
+
 export function SafetyScreen() {
-  const { run, overview, risk, red, stops = UNKNOWN_STOPS, overviewError, retryOverview } = useRunCtx();
+  const { run, overview, risk, red, stops = UNKNOWN_STOPS, overviewError, retryOverview } = useRunCtx(), t = useTheme();
   const q = useQuery({ queryKey: ["health"], queryFn: api.health, ...poll(15_000) });
   // W6-3 / B6-1: the last-resort stop's readiness from migration 0093 (null until it is applied)
   const dm = useQuery({ queryKey: ["deadman_state"], queryFn: () => api.deadmanState().then(readDeadmanState), retry: false, ...poll(60_000) });
-  const live = run.kind === "paper" && ["scheduled", "running", "paused"].includes(run.status);
-  const controls = live && (overview ? <Controls run={run} overview={overview} />
-    : overviewError ? <ErrorState what="The run controls" error={overviewError} retry={retryOverview} />
-    : <FillCard tone="blue"><CardHead icon="sliders">Controls</CardHead><Loading what="the controls" variant="detail" /></FillCard>);
-  const refresh = () => Promise.all([q.refetch(), dm.refetch(), retryOverview?.()]);
+  const live = run.kind === "paper" && ["scheduled", "running", "paused"].includes(run.status), refresh = () => Promise.all([q.refetch(), dm.refetch(), retryOverview?.()]);
+  const part = { dm: dm.data, ctx: { run, overview, risk, red, stops } };
+  // Three parts, each on its own feet, in places that never change: an answer that lands, fails or breaks a part leaves the
+  // controls where they are, with the command they are sending, its question and its error.
   return (
-    <Screen anchor="engine" title="Safety" onRefresh={refresh} testID="safety">
+    <Screen anchor="engine" title="Safety" onRefresh={refresh} testID="safety" fallback={(retry) => <StandIn run={run} retry={retry} />}>
       <RunBadges run={run} />
-      {q.data ? <Page h={q.data} dm={dm.data} controls={controls} ctx={{ run, overview, risk, red, stops }} />
-        : <>{controls}{q.isPending ? <Loading what="the safety checks" variant="list" /> : <ErrorState what="The engine's health" error={q.error} retry={() => void q.refetch()} />}</>}
+      <View style={{ gap: t.space[4] }}><ErrorBoundary name="Safety status">{q.data ? <Status h={q.data} {...part} /> : null}</ErrorBoundary></View>
+      <View style={{ gap: t.space[4] }}>
+        {live && <ErrorBoundary name="Safety controls" fallback={(retry) => <StandIn run={run} retry={retry} />}>
+          <Controls run={run} overview={overview ?? blank(run)} />
+          {!overview && (overviewError ? <ErrorState compact what="The run's figures" error={overviewError} retry={retryOverview} /> : <T size="sm" tone="text2">{"Loading the run's figures. Both controls work already."}</T>)}
+          {!overview && overviewError ? <T size="sm" tone="text2">{UNKNOWN_HOLDINGS}</T> : null}
+        </ErrorBoundary>}
+      </View>
+      <View style={{ gap: t.space[4] }}><ErrorBoundary name="Safety checks">
+        {q.data ? <Rest h={q.data} {...part} /> : q.isPending ? <Loading what="the safety checks" variant="list" /> : <ErrorState what="The engine's health" error={q.error} retry={() => void q.refetch()} />}
+      </ErrorBoundary></View>
     </Screen>
   );
 }
+export const UNKNOWN_HOLDINGS = `What the run holds, and what is already waiting for the engine, is not known right now. Pause buying and Sell everything still work: ${NAME} sells everything it holds.`;
 
-function Page({ h, dm, controls, ctx }: { h: Health; dm: Parameters<typeof safetyView>[0]["dm"]; controls: ReactNode; ctx: Pick<ReturnType<typeof useRunCtx>, "run" | "overview" | "risk" | "red"> & { stops: typeof UNKNOWN_STOPS } }) {
-  const t = useTheme(), router = useRouter(), { run, overview, risk, red, stops } = ctx;
-  const profile = runFacts(run, useRunProfile(run.id, run.kind === "paper").data), hue = t.profile(profile.kind);
-  const [sheet, setSheet] = useState<string | null>(null);
-  const chip = engineChip({ ...(overview ?? {}), heartbeat: h.heartbeat } as never, run, h.events);
-  const v = safetyView({ h, dm, run, stops, chip: chip as never });
+interface PartProps { h: Health; dm: Parameters<typeof safetyView>[0]["dm"]; ctx: Pick<ReturnType<typeof useRunCtx>, "run" | "overview" | "risk" | "red"> & { stops: typeof UNKNOWN_STOPS } }
+const chipOf = ({ h, ctx: { run, overview } }: PartProps) => engineChip({ ...(overview ?? {}), heartbeat: h.heartbeat } as never, run, h.events);
+const viewOf = (p: PartProps) => safetyView({ h: p.h, dm: p.dm, run: p.ctx.run, stops: p.ctx.stops, chip: chipOf(p) as never });
+
+/** Above the controls: whether it is running and safe, and what is wrong. */
+function Status(p: PartProps) {
+  const t = useTheme(), { h } = p, { run, overview, risk, red, stops } = p.ctx, chip = chipOf(p), v = viewOf(p);
   const ts = run.kind === "paper" ? tradingState(run, { pending_commands: [], halts_today: [], ...(overview ?? {}), heartbeat: h.heartbeat }, h.events) : null;
   const line = safetyLine({ run, chip, red: red?.length ? red : risk?.severity === "breach" ? risk.items : [], warn: risk?.severity === "warn" ? risk.items : [] });
   const [row, setRow] = useState(false);
@@ -119,8 +134,16 @@ function Page({ h, dm, controls, ctx }: { h: Health; dm: Parameters<typeof safet
       )}
       {chip.journal && <FactRow f={{ key: "journal", tone: "breach", title: "Stopped: its journal is damaged", text: `${NAME} stopped because its journal is damaged · needs you at the Mac`, body: [{ journal: stops }] }} />}
       {noDecisionFacts(v.md, chip.live ? null : h.events, stops).map((f) => <FactRow key={f.key} f={f} />)}
-      {controls}
-
+    </>
+  );
+}
+/** Below the controls: the checks, today, and the technical details. */
+function Rest(p: PartProps) {
+  const t = useTheme(), router = useRouter(), { h } = p, { run } = p.ctx, chip = chipOf(p), v = viewOf(p);
+  const profile = runFacts(run, useRunProfile(run.id, run.kind === "paper").data), hue = t.profile(profile.kind);
+  const [sheet, setSheet] = useState<string | null>(null);
+  return (
+    <>
       <SectionHead>Safety checks</SectionHead>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: t.space[3] }}>
         {v.checks.map((c, i) => (
