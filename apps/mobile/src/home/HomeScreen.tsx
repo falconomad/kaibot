@@ -29,6 +29,7 @@ import { useTheme } from "../theme";
 import { Accordion } from "../ui/Accordion";
 import { CompanyTile } from "../ui/CompanyTile";
 import { Credit } from "../ui/Credit";
+import { ErrorBoundary } from "../ui/ErrorBoundary";
 import { FreshNote } from "../ui/FreshNote";
 import { Icon } from "../ui/Icon";
 import { KV } from "../ui/KV";
@@ -89,22 +90,22 @@ function Live({ online }: { online: boolean }) {
           </FillCard>)}
       </View>
 
-      <PotChart data={v.shown} start={v.chartStart} peaks={v.shownBelow} endLine={v.endL?.pct ?? null} same={v.sameAll} caption={paper ? v.caption ?? "" : null}
+      <ErrorBoundary name="Pot chart"><PotChart data={v.shown} start={v.chartStart} peaks={v.shownBelow} endLine={v.endL?.pct ?? null} same={v.sameAll} caption={paper ? v.caption ?? "" : null}
         base={v.range === "ALL" || !v.shown.length ? { pot: run.amount_usd, spy: run.amount_usd, same: run.amount_usd } : { pot: v.shown[0].pot, spy: v.shown[0].spy, ...(v.shown[0].spyMatched !== undefined ? { same: v.shown[0].spyMatched } : {}) }}
         markers={(chapters.data ?? []).filter((c) => c.version > 0 && c.from).map((c) => ({ session: c.from.slice(0, 10), label: "Changed" }))}
         controls={v.ranges.length > 1 ? <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: t.space[2] }}>
           <Segmented dense label="Chart range" items={RANGES.filter(([k]) => v.ranges.includes(k)).map(([k, , label]) => [k, label] as const)} value={v.range} onChange={setRange} />
-          {v.rangeChange && <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><Figure v={v.rangeChange.usd} size="sm">{`${signedMoney(v.rangeChange.usd)} (${v.rangeChange.pct})`}</Figure></View>}</View> : null} />
+          {v.rangeChange && <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><Figure v={v.rangeChange.usd} size="sm">{`${signedMoney(v.rangeChange.usd)} (${v.rangeChange.pct})`}</Figure></View>}</View> : null} /></ErrorBoundary>
 
-      {paper && <TopHoldings rows={v.rows} max={v.book?.positions.length ? null : run.level ? LEVELS[run.level].maxPositions : null} none={noHoldings(v.book, bookQ.isError, !v.ended)} fresh={v.rowsFresh} from={v.live?.live ? "live" : v.live?.engine ? "engine" : "close"} />}
+      {paper && <ErrorBoundary name="Holdings"><TopHoldings rows={v.rows} max={v.book?.positions.length ? null : run.level ? LEVELS[run.level].maxPositions : null} none={noHoldings(v.book, bookQ.isError, !v.ended)} fresh={v.rowsFresh} from={v.live?.live ? "live" : v.live?.engine ? "engine" : "close"} /></ErrorBoundary>}
 
       {v.newer && <FactRow f={newRunFact(v.newer, overview)} onShow={pickRun ? () => pickRun(v.newer!.id) : undefined} />}
       {homeFacts({ run, overview, risk, engineLive: v.chip.live, engine: v.chip, book: v.book, events: health.data?.events }).filter((x) => !x.dup).map((x) => <FactRow key={x.key} f={x} />)}
-      {quiet && <SinceLastLook run={run} />}
+      {quiet && <ErrorBoundary name="SinceLastLook"><SinceLastLook run={run} /></ErrorBoundary>}
       {start && <Banner warn={start.warn} lead={start.lead}>{start.text}</Banner>}
-      {paper && <MarketNotices />}
-      {paper && !v.ended && <><Headlines fresh={v.newsFresh} /><UpcomingEarnings held={v.book?.positions.map((p) => p.symbol)} /></>}
-      {v.note && <DailyNoteCard note={v.note} />}
+      {paper && <ErrorBoundary name="MarketNotices"><MarketNotices /></ErrorBoundary>}
+      {paper && !v.ended && <><ErrorBoundary name="Headlines"><Headlines fresh={v.newsFresh} /></ErrorBoundary><ErrorBoundary name="UpcomingEarnings"><UpcomingEarnings held={v.book?.positions.map((p) => p.symbol)} /></ErrorBoundary></>}
+      {v.note && <ErrorBoundary name="DailyNoteCard"><DailyNoteCard note={v.note} /></ErrorBoundary>}
       {run.kind === "replay" && (trades.isError ? <ErrorState what="Trades" error={trades.error} retry={() => { void trades.refetch(); }} /> : trades.isPending ? <Loading what="Trades" />
         : <LastDay rows={trades.data.rows} daily={overview.daily} />)}
       <Details v={v} meters={meters} />
@@ -142,7 +143,7 @@ function HoldRow({ r, from }: { r: HoldingRowData; from: string }) {
     <Row symbol={r.symbol} start={<CompanyTile symbol={r.symbol} size={40} />} title={r.symbol} onPress={() => router.navigate(r.to as never)}
       accessibilityLabel={`${r.symbol}, ${money(r.value)}${r.gain !== null ? `, ${signedMoney(r.gain)}` : ""}${p !== null ? `, ${pct(p)} today` : ""}${r.sub ? `, ${r.sub}` : ""}${r.note ? `, ${r.note}` : ""}`}
       sub={r.bar ? <PriceBar {...r.bar} /> : r.sub ? <T size="cap" tone="text2">{r.sub}</T> : null}
-      end={<><Tick value={r.value} from={from}><T weight="600">{money(r.value)}</T></Tick>
+      end={<><Tick end value={r.value} from={from}><T weight="600">{money(r.value)}</T></Tick>
         {r.gain !== null && <Pill v={r.gain}>{signedMoney(r.gain)}</Pill>}
         {p !== null ? <T size="cap" tone="text2"><Figure v={p} size="cap" weight="500">{pct(p)}</Figure>{` today${r.note ? ` · ${r.note}` : ""}`}</T> : r.note ? <T size="cap" tone="text2">{r.note}</T> : null}</>} />
   );

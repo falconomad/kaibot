@@ -51,7 +51,7 @@ export function useMarks(run: Run, overview: Overview | undefined): { marks: Mar
   const waiting = open && (q.isPending || (q.isFetching && !q.isError && !!q.data && !fresh));
   // Nothing is late while the tab is hidden (nothing is asked then), nor while the first answer after its return is on
   // its way: the prices are old because the page slept, not because they stopped.
-  return { marks, waiting, pricesAt, watching: open && !waiting && globalThis.document?.visibilityState !== "hidden" };
+  return { marks, waiting, pricesAt, watching: open && !waiting && visible && globalThis.document?.visibilityState !== "hidden" };
 }
 
 /** The relay's streamed prices (api.prices, scripts/price_stream.py) while `on` (the same market-hours rule as the
