@@ -141,6 +141,9 @@ describe("the code screen at sign-in", () => {
 });
 
 describe("Settings: Two-factor sign-in", () => {
+  /** The apps and the form are in the row's sheet. */
+  const openIt = async () => { await doing(() => { [...document.querySelectorAll("button")].find((b) => text(b).startsWith("Two-factor sign-in"))!.click(); }); await settle(); };
+
   it("off: add an app, see the QR code and the key, confirm with a code", async () => {
     let factors: ReturnType<typeof factor>[] = [];
     rec.list.mockImplementation(() => ok({ all: factors, totp: factors.filter((f) => f.status === "verified") }));
@@ -149,6 +152,7 @@ describe("Settings: Two-factor sign-in", () => {
     rec.verify.mockImplementation(() => { factors = [factor("verified", "new", "Authenticator app")]; return ok(); });
     await mount(<MfaCard />);
     await settle();
+    await openIt();
     expect(text(document.body)).toContain("Off.");
     await click("Add an authenticator app");
     expect(rec.enroll).toHaveBeenCalledTimes(1);
@@ -178,6 +182,7 @@ describe("Settings: Two-factor sign-in", () => {
     rec.verify.mockImplementation(() => Promise.resolve({ data: null, error: { code: "mfa_verification_failed", message: "Invalid TOTP code entered" } }));
     await mount(<MfaCard />);
     await settle();
+    await openIt();
     await click("Add an authenticator app");
     await type("#mfa-new-code", "111111");
     await submit();
@@ -191,6 +196,7 @@ describe("Settings: Two-factor sign-in", () => {
     rec.unenroll.mockImplementation(() => ok());
     await mount(<MfaCard />);
     await settle();
+    await openIt();
     await click("Add an authenticator app");
     await click("Cancel");
     expect(rec.unenroll).toHaveBeenCalledWith({ factorId: "new" });
@@ -203,6 +209,7 @@ describe("Settings: Two-factor sign-in", () => {
     rec.unenroll.mockImplementation(() => { factors = []; return ok(); });
     await mount(<MfaCard />);
     await settle();
+    await openIt();
     expect(text(document.body)).toContain("On.");
     expect(text(document.body)).toContain(LOST_AUTHENTICATOR); // W4-13 (#1227)
     expect(text(q('[aria-label="Authenticator apps"]'))).toContain("Phone");
@@ -221,6 +228,7 @@ describe("Settings: Two-factor sign-in", () => {
     rec.unenroll.mockImplementation(() => Promise.resolve({ data: null, error: { message: "AAL2 required to unenroll verified factor" } }));
     await mount(<MfaCard />);
     await settle();
+    await openIt();
     await click("Remove Phone");
     await click("Yes, remove Phone");
     expect(text(q('[role="alert"]'))).toBe("AAL2 required to unenroll verified factor");

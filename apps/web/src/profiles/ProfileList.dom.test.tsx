@@ -26,7 +26,7 @@ describe("Settings: your profiles", () => {
   it("asks before it deletes, says what stays, then the profile is gone", async () => {
     db.del.mockImplementation((id: number) => { db.list = db.list.filter((p) => (p as { id: number }).id !== id); return { deleted: true, id }; });
     await start();
-    expect(page()).toContain("Your profiles (3)");
+    expect(page()).toContain("Your profiles3");
     await open("Spare");
     await activate(button(/^Delete profile$/));
     expect(db.del).not.toHaveBeenCalled();
@@ -36,7 +36,7 @@ describe("Settings: your profiles", () => {
     await activate(button(/^Delete profile$/)); await settle(40);
     expect(db.del).toHaveBeenCalledExactlyOnceWith(2);
     expect(page()).toContain('"Spare" is deleted.');
-    expect(page()).toContain("Your profiles (2)");
+    expect(page()).toContain("Your profiles2");
     expect(q('[role="dialog"]')).toBeNull();
   });
   it("Keep it changes nothing", async () => {
@@ -60,6 +60,6 @@ describe("Settings: your profiles", () => {
     await start(); await open("Spare");
     await activate(button(/^Delete profile$/)); await activate(button(/^Delete profile$/)); await settle(40);
     expect(page()).toContain("Not deleted: a run uses this profile: stop it first.");
-    expect(page()).toContain("Your profiles (3)");
+    expect(page()).toContain("Your profiles3");
   });
 });

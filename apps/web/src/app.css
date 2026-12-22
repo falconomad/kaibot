@@ -400,7 +400,7 @@ tr.click:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; 
 
 /* v4 PR 1 (audit 16 Nov): fixes without a redesign. */
 summary { min-height: 44px; display: flex; align-items: center; gap: var(--sp-2); cursor: pointer; }
-a.back { display: inline-flex; align-items: center; min-height: 44px; align-self: flex-start; }
+a.back { display: inline-flex; align-items: center; min-height: 44px; margin-bottom: calc(var(--sp-4) * -1); align-self: flex-start; }
 /* the experiment label wraps inside its row and never overlaps the next column (audit #5); its button is 44 px tall */
 button.exp-btn { height: auto; min-height: 44px; padding: 0; border: 0; background: transparent; font: inherit; text-align: left; cursor: help; display: inline-flex; align-items: center; max-width: 100%; }
 @media (hover: hover) { button.exp-btn:hover:not(:disabled) { background-image: none; } } button.exp-btn:active:not(:disabled) { transform: none; opacity: .7; transition-duration: 0s; }
@@ -430,7 +430,7 @@ main > * { min-width: 0; max-width: 100%; }
 
 /* ---------- v4 PR 2: shell pieces ---------- */
 .phone-only { display: none; }
-@media (max-width: 760px) { .phone-only { display: flex; } }
+@media (max-width: 760px) { .phone-only { display: flex; } } @media (min-width: 761px) { a.back.phone-only { display: none; } }
 .meters-home { gap: var(--sp-3); }
 .page-title { margin: 0; font-size: var(--t-xl); font-weight: 700; letter-spacing: -0.03em; }
 /* mobile audit (4 Dec 2026): a meter's figure ("−0.62% / −1.50%") is one piece. Where it does not fit beside its label
@@ -438,7 +438,7 @@ main > * { min-width: 0; max-width: 100%; }
 .meter .row { flex-wrap: wrap; } .meter .row .num { white-space: nowrap; }
 .more-list { display: flex; flex-direction: column; padding: var(--sp-1) 0; }
 /* S7-26 (#1659): Settings' sections; the runs and the levels as stacked rows (no table to cut at 390 px) */
-.settings-back { margin: 0 0 var(--sp-1); font-size: var(--t-sm); } .settings-back a { color: var(--sea-text); text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; }
+.settings-back { margin: 0 0 calc(var(--sp-4) * -1); font-size: var(--t-sm); } .settings-back a { color: var(--sea-text); text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; }
 .set-rows, .set-levels { list-style: none; margin: 0 0 var(--sp-2); padding: 0; }
 .set-rows li { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-3) 0; border-top: 1px solid var(--line); }
 .set-rows li:first-child { border-top: 0; }
@@ -622,6 +622,9 @@ button.more-row { width: 100%; border: 0; border-top: 1px solid var(--line); bor
 .seg-links a[aria-current=page] { background: var(--text); color: var(--bg); font-weight: 600; }
 @media (max-width: 760px) { .seg-links { display: flex; align-self: stretch; padding: var(--sp-hair); } .seg-links a { flex: 1; } }
 .rows { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
+/* the browser lays out and paints a list's rows from the sixth on only when they are near the screen (a page opens
+   sooner); a row keeps its last height, so the page's length and scroll place hold. Focus rings sit inside the row. */
+:is(.rows, .lc) > :nth-child(n+6) { content-visibility: auto; contain-intrinsic-block-size: auto 88px; }
 .rows > li + li > .row, .rows > li + li > .day-head { border-top: 1px solid var(--line); }
 .row { display: flex; align-items: center; gap: var(--sp-4); width: 100%; min-height: var(--row); height: auto; padding: var(--sp-3) var(--sp-4); border: 0; border-radius: 0;
   background: transparent; color: var(--text); font-weight: 400; text-align: left; }

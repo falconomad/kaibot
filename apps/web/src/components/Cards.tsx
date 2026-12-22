@@ -20,11 +20,11 @@ export const ListCard = ({ children, label }: { children: ReactNode; label?: str
 
 export interface RowState { tone: StateTone; word: string; /** when it was so */ time?: string | null }
 export interface ListRowProps { icon?: IconD; tone?: Tone; /** in place of the icon: a company's tile, a picture */ lead?: ReactNode; title: ReactNode; sub?: ReactNode;
-  state?: RowState; end?: ReactNode; /** a page */ to?: string; /** an address outside the app: opens in a new tab */ href?: string; /** a sheet */ onPress?: () => void; danger?: boolean; selected?: boolean; label?: string; testID?: string;
+  state?: RowState; end?: ReactNode; /** a page */ to?: string; /** an address outside the app: opens in a new tab */ href?: string; /** a sheet */ onPress?: () => void; /** a command at once, no page or sheet: no chevron */ onAct?: () => void; danger?: boolean; selected?: boolean; label?: string; testID?: string;
   /** a second control beside the row, outside its target (a draft's "…") */ extra?: ReactNode }
 
 /** One row; the whole row is the target. The chevron shows only where a tap leads somewhere. */
-export function ListRow({ icon, tone = "grey", lead, title, sub, state, end, to, href, onPress, danger, selected, label, testID, extra }: ListRowProps) {
+export function ListRow({ icon, tone = "grey", lead, title, sub, state, end, to, href, onPress, onAct, danger, selected, label, testID, extra }: ListRowProps) {
   const inside = (<>
     {lead ?? (icon && <span className={`lc-chip tn-${tone}`} aria-hidden="true"><Ic d={icon} size={20} /></span>)}
     <span className="lc-words"><b>{title}</b>{sub && <span className="lc-sub">{sub}</span>}</span>
@@ -35,6 +35,7 @@ export function ListRow({ icon, tone = "grey", lead, title, sub, state, end, to,
   const cls = `lc-row${danger ? " danger" : ""}${selected ? " on" : ""}`;
   return <li className={extra ? "lc-two" : undefined}>{to ? <Link to={to} className={cls} aria-label={label} data-testid={testID}>{inside}</Link>
     : href ? <a href={href} target="_blank" rel="noopener" className={cls} aria-label={label} data-testid={testID}>{inside}<span className="sr-only"> (opens in a new tab)</span></a>
+    : onAct ? <button type="button" className={`lc-row${danger ? " danger" : ""}`} aria-pressed={selected} aria-label={label} data-testid={testID} onClick={onAct}>{inside}</button>
     : onPress ? <button type="button" className={cls} aria-haspopup="dialog" aria-label={label} data-testid={testID} onClick={onPress}>{inside}</button>
     : <div className={cls} data-testid={testID}>{inside}</div>}{extra}</li>;
 }
