@@ -22,8 +22,8 @@ describe("the pot's ring (owner, 22 Dec 2026)", () => {
   });
   it("picked: the middle turns to the sector, its companies come in, the others are dim, a second tap clears", async () => {
     const on = vi.fn();
-    await mount(<PotRing stocks={STOCKS} cash={4000} pot={10000} only="XLK" onOnly={on} />);
-    expect(q(".ring-mid")!.textContent).toBe("Technology40%$4,000.00");
+    await mount(<PotRing stocks={STOCKS} cash={4000} pot={10000} limit={40} only="XLK" onOnly={on} />);
+    expect(q(".ring-mid")!.textContent).toBe("Technology40%$4,000.00limit 40%");
     expect(all(".ring-tiles > span")).toHaveLength(2);
     expect(all(".ring-slice.dim")).toHaveLength(2);
     expect(all(".ring-chip")[0].getAttribute("aria-pressed")).toBe("true");
@@ -34,10 +34,10 @@ describe("the pot's ring (owner, 22 Dec 2026)", () => {
     const on = vi.fn();
     await mount(<PotRing stocks={STOCKS} cash={4000} pot={10000} only={null} onOnly={on} />);
     const svg = q(".ring-pic svg")!;
-    svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 220, height: 220 }) as DOMRect;
+    svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 260, height: 260 }) as DOMRect;
     const tap = (x: number, y: number) => doing(() => { svg.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: x, clientY: y })); });
-    await tap(190, 110); expect(on).toHaveBeenLastCalledWith("XLK");
-    await tap(110, 110); expect(on).toHaveBeenLastCalledWith(null);
+    await tap(230, 130); expect(on).toHaveBeenLastCalledWith("XLK");
+    await tap(130, 130); expect(on).toHaveBeenLastCalledWith(null);
     on.mockClear(); await tap(1, 1); expect(on).not.toHaveBeenCalled();
   });
   it("nothing without a pot", async () => {
