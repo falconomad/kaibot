@@ -31,7 +31,7 @@ describe("Engine: status first", () => {
     // the tiles' two faces are the picture of what the button beside them says
     const t = text(html.replace(/<div class="ck-in" aria-hidden="true">.*?<\/div>/g, " "));
     // N1: the trading-state line sits under the headline (this heartbeat has no `lease`: not "Buying", said honestly)
-    expect(t).toMatch(/^Safety Halted: Engine halted entries for today\. Running Trading: Holding — lease not reported · reason not reported Engine halted entries for today Controls /);
+    expect(t).toMatch(/^Safety Halted: Engine halted entries for today\. Running Trading: Holding — lease not reported · reason not reported Limit or safety halt in force Engine halted entries for today Controls /);
     // #1322: Engine is Safety: one status sentence, then the controls moved from Run & settings, before the checks
     // W-3: the row says "Running", not the heartbeat's raw `state` ("trading": the retired intraday entry window)
     expect(t).toContain("Safety checks kaibo Running OK Backup guard watching"); // S7-11: the host name is in the sheet, not on the row

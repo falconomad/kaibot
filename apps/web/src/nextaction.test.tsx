@@ -85,7 +85,7 @@ describe("late daily prices (#645)", () => {
     vi.useFakeTimers({ now: new Date("2026-11-25T14:00:00Z"), toFake: ["Date"] });
     const html = home(beat("2026-11-25T13:59:50Z", late));
     const t = text(html);
-    expect(html).toMatch(/class="status-row warn"[^>]*><span class="status-text">The prices for Tue 24 Nov haven&#x27;t arrived; kaibo is waiting<\/span>/);
+    expect(html).toMatch(/class="status-row warn"[^>]*>.*?<b>Waiting for the daily prices<\/b><span class="muted">The prices for Tue 24 Nov haven&#x27;t arrived; kaibo is waiting<\/span>/);
     expect(t).not.toContain("No decision today: Trend momentum skipped its decision");
     expect(t).toContain("Next: decision once the prices for Tue 24 Nov arrive");
   });

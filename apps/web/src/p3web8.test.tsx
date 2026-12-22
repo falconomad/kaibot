@@ -1,6 +1,6 @@
 // Lane web8: the audit 5 polish items it built (#1332, #1334, #1335) and their pure helpers.
 import { describe, expect, it, vi } from "vitest";
-import { movers } from "./components/StatusRows";
+import { movers } from "./lib/holdrows";
 import { hasDates } from "./components/UpcomingEarnings";
 import { parseUpcoming } from "./lib/earnings";
 import { runStateSentence } from "./pages/Settings";
