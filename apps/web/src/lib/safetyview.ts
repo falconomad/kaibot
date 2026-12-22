@@ -94,7 +94,7 @@ export function eventDetail(p: Record<string, unknown>) {
 /** One row of a check's details: a name, its value, and whether the value is a figure or in a gain or loss tone. */
 export interface Kv { k: string; v: string; tone?: "gain" | "loss" | "warn"; num?: boolean }
 export interface SafetyCheck { key: "engine" | "guard" | "deadman" | "account" | "stops" | "feed" | "books"; state: CheckState; name: string; line: string;
-  /** another word for the state than CHECK_WORD's */ word?: string;
+  /** another word for the state than the state's own */ word?: string;
   /** the sheet: its sentences, then its rows; "books" has its own form (ReconcileAccept) */ text: { t: string; muted?: boolean }[]; rows: Kv[] }
 
 /** The engine chip's fields this page reads (the shell's engineChip). */
