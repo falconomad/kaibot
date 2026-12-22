@@ -35,6 +35,8 @@ function storage(broken = false) {
   return { m, api: broken ? { getItem: boom, setItem: boom, removeItem: boom }
     : { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) } };
 }
+// these stocks have no colour in the table here: what is tested must not change with the monthly reading of the logos
+beforeEach(() => { const was = { ...TILES }; for (const s of ["AAPL", "DIS", "NBIS"]) delete TILES[s]; return () => { Object.assign(TILES, was); }; });
 beforeEach(() => { _resetLogoCaches(); vi.stubGlobal("localStorage", storage().api); });
 afterEach(() => { vi.unstubAllGlobals(); _resetLogoCaches(); });
 
@@ -79,11 +81,12 @@ describe("source order", () => {
     // the lookup answered "none": our Finnhub logo, on its precomputed colour, without crossorigin
     localStorage.setItem("kb.logo-domains.v1", JSON.stringify({ DIS: [null, Date.now()] }));
     _resetLogoCaches({ keepStorage: true });
+    TILES.DIS = { bg: "#32A5CE", pad: 0, sampled: true, from: META.DIS.logo! };
     const dis = renderToStaticMarkup(<StockBadge symbol="DIS" />);
     expect(dis).toContain(`src="${ownLogoUrl(META.DIS.logo!).replace(/&/g, "&amp;")}"`);
     expect(dis).toContain('src="/api/logo?f=');
     expect(dis).not.toContain("crossorigin");
-    expect(dis).toContain(`--tile-bg:${TILES.DIS.bg}`);
+    expect(dis).toContain("--tile-bg:#32A5CE");
   });
   it("an invalid ticker makes no request and shows the initials", () => {
     expect(peekDomain("1234")).toEqual({ domain: null });
@@ -96,23 +99,20 @@ describe("tile colours", () => {
     for (const [s, t] of Object.entries(TILES)) {
       if (!t.sampled) continue;
       expect(t.from, s).toBeTruthy();
-      expect(logoSources(s, META[s].domain), s).toContain(t.from);
+      const looked = t.from!.startsWith(TICKERLOGOS) ? t.from!.slice(TICKERLOGOS.length) : null;   // by /api/logo-domain's own pick
+      expect(logoSources(s, META[s].domain ?? looked), s).toContain(t.from);
     }
     expect(Object.values(tiles).filter((t) => (t as { sampled: boolean }).sampled).length).toBeGreaterThanOrEqual(59);
   });
   it("a precomputed colour sampled from Finnhub is not used for the tickerlogos image: that waits for the browser's sample", () => {
-    const was = TILES.AAPL;
     TILES.AAPL = { bg: "#123456", pad: 0, sampled: true, from: META.AAPL.logo! };
-    try { expect(renderToStaticMarkup(<StockBadge symbol="AAPL" />)).toMatch(/--tile-bg:var\(--grey-50\);--tile-pad:12%/); } finally { TILES.AAPL = was; }
+    expect(renderToStaticMarkup(<StockBadge symbol="AAPL" />)).toMatch(/--tile-bg:var\(--grey-50\);--tile-pad:12%/);
   });
   it("a precomputed colour sampled from the tickerlogos image wins over any browser sample", () => {
-    const was = TILES.AAPL;
     TILES.AAPL = { bg: "#123456", pad: 0, sampled: true, from: "https://cdn.tickerlogos.com/apple.com" };
-    try {
-      localStorage.setItem("kb.logo-tiles.v2", JSON.stringify({ "apple.com": { bg: "#F4F5F7", pad: 12 } }));
-      _resetLogoCaches({ keepStorage: true });
-      expect(renderToStaticMarkup(<StockBadge symbol="AAPL" />)).toContain("--tile-bg:#123456;--tile-pad:0%");
-    } finally { TILES.AAPL = was; }
+    localStorage.setItem("kb.logo-tiles.v2", JSON.stringify({ "apple.com": { bg: "#F4F5F7", pad: 12 } }));
+    _resetLogoCaches({ keepStorage: true });
+    expect(renderToStaticMarkup(<StockBadge symbol="AAPL" />)).toContain("--tile-bg:#123456;--tile-pad:0%");
   });
   it("a browser sample cached for the domain colours the tickerlogos tile", () => {
     localStorage.setItem("kb.logo-tiles.v2", JSON.stringify({ "apple.com": { bg: "#1B1E23", fg: "#FAFAFA", pad: 12 } }));
