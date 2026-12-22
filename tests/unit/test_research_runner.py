@@ -1362,3 +1362,17 @@ def test_the_rule_preview_entry_is_strict_1619():
     assert sorted(w["weekday"] for w in weekly) == sorted(["monday", "tuesday", "wednesday", "thursday", "friday"])
     for w in weekly:
         assert rr.check_job({k: v for k, v in w.items()}, cfg, weekly=w["id"]).args == ()
+
+
+def test_the_side_runs_job_is_queued_each_weekday_after_every_other_weekly_job():
+    """#1910: helper only (no env, no writes), --dry-run its only flag; last in the file, so it delays no other job."""
+    cfg = rr.load_allowed()
+    spec = cfg.specs["kaibot.evaluation.side_runs"]
+    assert not spec.env and not spec.writes and set(spec.flags) == {"--dry-run"}
+    weekly = rr.load_weekly()
+    mine = [w for w in weekly if w["script"] == "kaibot.evaluation.side_runs"]
+    assert weekly[-5:] == mine and sorted(w["weekday"] for w in mine) == sorted(rr.WEEKDAYS[:5])
+    for w in mine:
+        assert rr.check_job(dict(w), cfg, weekly=w["id"]).args == ()
+    for day in rr.WEEKDAYS[:5]:  # one tick takes a whole day's weekly jobs: none waits for the next tick
+        assert sum(w["weekday"] == day for w in weekly) <= cfg.max_jobs

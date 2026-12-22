@@ -665,3 +665,37 @@ weekly:
     weekday: monday
     posts_to_issue: 1619
     note: "daily snapshot of the rule preview (#1619); places only, no result, no trial"
+  # #1910 (M38 B6): the side runs' evening, once each weekday, LAST in this list on purpose: a tick runs its due jobs
+  # in file order, one after the other, so the rule tests, the rule preview and Monday's reports always go first. The
+  # first tick of the New York day plays the session that closed the evening before (Monday's: Friday's), and every
+  # session missed before it, in order. A repeat changes nothing. No active side run: it ends in seconds, no price read.
+  - id: side-runs-tuesday
+    script: kaibot.evaluation.side_runs
+    args: []
+    weekday: tuesday
+    posts_to_issue: 1910
+    note: "side runs played forward (#1910); simulated, not tested; no order, no trial"
+  - id: side-runs-wednesday
+    script: kaibot.evaluation.side_runs
+    args: []
+    weekday: wednesday
+    posts_to_issue: 1910
+    note: "side runs played forward (#1910); simulated, not tested; no order, no trial"
+  - id: side-runs-thursday
+    script: kaibot.evaluation.side_runs
+    args: []
+    weekday: thursday
+    posts_to_issue: 1910
+    note: "side runs played forward (#1910); simulated, not tested; no order, no trial"
+  - id: side-runs-friday
+    script: kaibot.evaluation.side_runs
+    args: []
+    weekday: friday
+    posts_to_issue: 1910
+    note: "side runs played forward (#1910); simulated, not tested; no order, no trial"
+  - id: side-runs-monday
+    script: kaibot.evaluation.side_runs
+    args: []
+    weekday: monday
+    posts_to_issue: 1910
+    note: "side runs played forward (#1910); simulated, not tested; no order, no trial"
