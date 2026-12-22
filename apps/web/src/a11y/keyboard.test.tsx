@@ -12,7 +12,7 @@ import listsCss from "../pages/lists.css?raw";
 const css = `${appCss}\n${listsCss}`;
 import { StockSummary } from "../components/StockSummary";
 import { Sheet } from "../components/Sheet";
-import { MyListsCard, type ListEditor } from "../pages/MyLists";
+import { ListEditorPage, type ListEditor } from "../pages/MyLists";
 import type { Item } from "../lib/tickers";
 import { boom } from "../pages/testkit";
 import { activate, all, client, doing, mount, press, q, reducedMotionOn, said, settle, unmount } from "./dom";
@@ -42,7 +42,7 @@ let setItems: (xs: Item[]) => void = () => {};
 function Lists({ start, over }: { start: Item[]; over?: Partial<ListEditor> }) {
   const [items, set] = useState(start);
   setItems = set;
-  return <MyListsCard ed={fakeEd(items, over)} />;
+  return <ListEditorPage ed={fakeEd(items, over)} name={null} onGone={() => {}} />;
 }
 const ok = (symbol: string): Item => ({ symbol, state: "accepted", etf: "XLK", inCatalogue: false });
 

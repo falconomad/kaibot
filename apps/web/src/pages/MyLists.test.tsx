@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Item } from "../lib/tickers";
-import { MyListsCard, type ListEditor } from "./MyLists";
+import { ListEditorPage, type ListEditor } from "./MyLists";
 import { StockLists } from "./StockLists";
 import { glitches, hasAlert, render, text, type Seed } from "./testkit";
 
@@ -25,7 +25,7 @@ function fakeEd(items: Item[], over: Partial<ListEditor> = {}): ListEditor {
     ...over,
   } as unknown as ListEditor;
 }
-const card = (ed: ListEditor) => renderToStaticMarkup(<MyListsCard ed={ed} />);
+const card = (ed: ListEditor) => renderToStaticMarkup(<ListEditorPage ed={ed} name={null} onGone={() => {}} />);
 
 describe("My lists in Rules › Lists", () => {
   it("one copy, for rules: no day-rule note, no 'Prefer / Only' modes; the saved lists load as skeleton cards", () => {

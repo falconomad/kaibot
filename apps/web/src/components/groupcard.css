@@ -1,7 +1,6 @@
 /* A group of stocks as a card (components/GroupCard.tsx, #1943): one hue per card, quiet: the tint fades into the card. */
-.gc { height: auto; min-height: 64px; min-width: 0; padding: var(--sp-3); border-radius: var(--r-row); border: 2px solid var(--hl, var(--rule)); background: var(--surface) var(--gc-bg);
-  --gc-bg: linear-gradient(150deg, var(--ht, var(--surface)), var(--surface) 85%);
-   --ring: var(--ht, var(--surface)); color: var(--ink); text-align: left; font-weight: 400; font-size: var(--t-sm); white-space: normal; }
+.gc { height: auto; min-height: 64px; min-width: 0; padding: var(--sp-3); border-radius: var(--r-row); border: 2px solid var(--hl, var(--rule)); background: var(--surface);
+   --ring: var(--surface); color: var(--ink); text-align: left; font-weight: 400; font-size: var(--t-sm); white-space: normal; }
 /* a focused card scrolls clear of the header above and of the save bar and the tabs below (#1943) */
 .gc { scroll-margin-top: calc(var(--topbar) + var(--row)); scroll-margin-bottom: calc(var(--row) * 5); }
 .gc:active:not(:disabled) { transform: scale(.98); background-color: var(--surface-2); transition-duration: 0s; }

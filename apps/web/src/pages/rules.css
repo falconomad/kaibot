@@ -2,19 +2,13 @@
    chips, tag, Sheet, RadioGroup) and existing tokens; no .kb- rule (UI-12). Colour: blue only for the one primary
    action; a selected tile or choice is an ink ring (design system: chips and level options are never blue); green
    and red only for gains and losses (a refused ticker is the design system's red chip). */
-.rules-back { margin: 0 0 var(--sp-1); font-size: var(--t-sm); }
+.rules-back { margin: 0; font-size: var(--t-sm); }
 .rules-back a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; color: var(--sea-text); text-decoration: none; }
-.rules-head { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; justify-content: space-between; }
-.rules-head .page-title { margin-bottom: 0; }
 a.rules-btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; color: var(--ink); background: var(--surface-2); }
-.rules-new { gap: var(--sp-2); }
 a.rules-btn.primary { background: var(--sea); border-color: var(--sea); color: var(--on-sea); min-height: var(--btn); }
-.rules-budget { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: var(--sp-3) 0 var(--sp-5); font-size: var(--t-md); font-weight: 600; }
-.rules-budget .muted { font-weight: 400; font-size: var(--t-sm); }
 button.rules-i { min-height: 44px; min-width: 44px; padding: 0; border-radius: var(--r-pill); font-size: var(--t-sm); font-style: italic; font-family: serif;
   background: transparent; display: inline-flex; align-items: center; justify-content: center; }
 .rules-banner { margin: 0 0 var(--sp-5); background: var(--surface); }
-.rules-group { display: flex; flex-direction: column; gap: var(--sp-3); margin-bottom: var(--sp-6); }
 .rules-empty { margin: 0; font-size: var(--t-sm); }
 .rules-note { font-size: var(--t-sm); margin: var(--sp-2) 0 0; line-height: 1.45; }
 .rules-note a, .rules-check a { color: var(--sea-text); }
@@ -38,7 +32,7 @@ button.rules-i { min-height: 44px; min-width: 44px; padding: 0; border-radius: v
 .rules-choices, .rules-tiles { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
 .rules-choice, .rules-tile { height: auto; min-height: 64px; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-row); border: 1px solid var(--rule);
   background: var(--paper); color: var(--ink); text-align: left; font-weight: 400; font-size: var(--t-sm); }
-.rules-choice[aria-checked=true], .rules-tile[aria-checked=true], .rules-tile[aria-pressed=true] { border-color: var(--h, var(--ink)); box-shadow: inset 0 0 0 1px var(--h, var(--ink)); background: var(--ht, var(--paper)); } /* a 2 px frame without moving the text: border + ring */
+.rules-choice[aria-checked=true], .rules-tile[aria-checked=true], .rules-tile[aria-pressed=true] { border-color: var(--h, var(--ink)); box-shadow: inset 0 0 0 1px var(--h, var(--ink)); } /* a 2 px frame without moving the text: border + ring */
 /* #1661: a choice answers the finger: it darkens and gives a little (tiles, unlike full-width rows, may scale) */
 .rules-choice:active:not(:disabled), .rules-tile:active:not(:disabled) { transform: scale(.98); background: var(--surface-2); transition-duration: 0s; }
 .rules-choice, .rules-tile { --ring: var(--paper); }
@@ -84,8 +78,6 @@ h1.rules-top-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: var(--t
 .rules-savedot.saved i { background: var(--ink); }
 .rules-savedot.saving i { background: transparent; border: 1.5px solid var(--slate); }
 .rules-savedot.error { color: var(--ink); } .rules-savedot.error i { background: var(--fail); }
-.rules-tools { margin: 0; font-size: var(--t-sm); }
-.rules-tools .linkbtn { min-height: 44px; }
 .rules-drafted-sm { margin: 0; padding: var(--sp-3) var(--sp-4); font-size: var(--t-sm); }
 .rules-drafted-sm summary { cursor: pointer; min-height: 24px; }
 .rules-stepbar { position: sticky; bottom: calc(var(--tab-item) + var(--sp-4) + env(safe-area-inset-bottom)); z-index: var(--z-raised); margin: 0 calc(var(--sp-4) * -1);
@@ -99,12 +91,9 @@ h1.rules-top-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: var(--t
 /* R6 */
 .rules-reshead { display: flex; flex-direction: column; gap: var(--sp-1); margin-bottom: var(--sp-4); }
 .rules-reshead .page-title { margin-bottom: 0; }
-.rules-verdict { margin-bottom: var(--sp-4); }
-.rules-verdict h2 { font-size: var(--t-lg); margin-bottom: var(--sp-2); }
 .rules-tilerow { list-style: none; margin: 0 0 var(--sp-4); padding: 0; display: grid; gap: var(--sp-3); grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 1100px) { .rules-tilerow { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-.rules-figure { display: flex; flex-direction: column; gap: var(--sp-2); }
-.rules-figure .rules-label { margin: 0; }
+.rules-figure { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-3) 14px; } .rv-label { font-size: var(--t-cap); font-weight: 600; color: var(--tn); } /* token-exempt: lines up with the rows */
 .rules-figure b { font-size: var(--t-lg); font-weight: 600; }
 .rules-figure .muted { font-size: var(--t-cap); line-height: 1.4; }
 .rules-result { display: flex; flex-direction: column; gap: var(--sp-4); }
@@ -145,8 +134,6 @@ h1.rules-top-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: var(--t
 .lists-card { margin: 0; }
 
 /* R9 "Describe an idea" (#1457): the entry on R3 and R4, the "suggested" tag and the drafted note */
-.rules-head-acts { display: inline-flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
-.rules-describe-btn { min-height: var(--btn); }
 .rules-describe { font-size: var(--t-sm); margin: var(--sp-1) 0 0; }
 .rules-suggested { margin-left: var(--sp-2); vertical-align: middle; color: var(--warn-text); background: var(--warn-tint); }
 .rules-drafted { margin-bottom: var(--sp-4); }
@@ -180,7 +167,6 @@ button.rules-starter:active:not(:disabled) { transform: scale(.98); background: 
 /* #1934: on a phone the examples stand one under the other; nothing on the page scrolls sideways */
 @media (max-width: 760px) { .rules-starters { grid-template-columns: minmax(0, 1fr); } }
 .rules-starters-note { margin: 0; font-size: var(--t-sm); }
-.rules-live-acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 
 /* B7-2 (#1619): "What it would pick today": names only, in rank order */
 .rules-preview h2 { margin-bottom: var(--sp-1); }
@@ -193,15 +179,10 @@ button.rules-starter:active:not(:disabled) { transform: scale(.98); background: 
 .rules-preview-about { font-size: var(--t-cap); }
 
 /* C7-11 (#1676): a draft's row has a "…" button for Duplicate / Delete */
-li.rules-rowwrap { display: flex; align-items: stretch; gap: var(--sp-1); }
-li.rules-rowwrap > .row { flex: 1 1 auto; min-width: 0; }
 button.rules-rowmore { flex: none; min-width: 44px; padding: 0 var(--sp-2); border: 0; background: transparent; font-size: var(--t-lg); color: var(--slate); }
 .rules-menu { display: flex; flex-direction: column; gap: var(--sp-3); }
 
 /* #1582 / #1702: the experiment request and the exploratory-only label */
-.rules-explo { margin: var(--sp-3) 0 0; font-size: var(--t-sm); line-height: 1.45; }
-.rules-cannot { margin-top: var(--sp-3); font-size: var(--t-sm); }
-.rules-cannot ul { margin: var(--sp-1) 0 0; padding-left: var(--sp-5); line-height: 1.45; }
 .rules-xp .rule-lines { margin-bottom: var(--sp-3); }
 
 /* M37 (#1623 #1624 #1626 #1630): a full menu's other tiles, the rank picture, the idea card first, the summary's Change */
@@ -211,6 +192,21 @@ button.rules-rowmore { flex: none; min-width: 44px; padding: 0 var(--sp-2); bord
 .rules-read dt .rules-suggested { margin-left: var(--sp-2); }
 
 /* C7-4 (#1613): the road's stage in each library row, and the first-visit cards */
-.rules-stage { align-self: flex-start; margin-top: var(--sp-1); }
-.rules-road-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
-.rules-road-cards li { display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--t-sm); line-height: 1.45; }
+
+/* the clean-up of 22 Dec 2026 (cleanup.md 4): the rows are components/Cards.tsx; what only the Rules pages have */
+.rv-main { width: 100%; min-height: var(--btn); gap: var(--sp-2); font-size: var(--t-md); }
+@media (min-width: 761px) { .rv-main { width: auto; align-self: flex-start; padding: 0 var(--sp-8); } }
+.lc .rv-now, .rv-name { font-size: var(--t-lg); font-weight: 600; line-height: 1.2; } .rv-now small { display: block; font-size: var(--t-cap); font-weight: 400; color: var(--slate); }
+h1.rv-name { margin: 0; letter-spacing: -.01em; } .rv-exp { color: var(--ai); }
+.rv-copy > .lc-ic { color: var(--sea-text); }
+.rv-dots { display: flex; gap: var(--sp-1); } .rv-dots i { box-sizing: border-box; width: 12px; height: 12px; border-radius: var(--r-pill); border: 1.5px solid var(--control); } .rv-dots .on { border-color: var(--sea); background: var(--sea); }
+button.rv-info { flex: none; width: 48px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--slate); display: grid; place-items: center; }
+.rv-group { display: flex; flex-direction: column; gap: var(--sp-4); }
+.rv-road { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-4); } .rv-road b { display: block; } .rv-road span { font-size: var(--t-sm); line-height: 1.45; }
+.rv-line { font-weight: 400; font-size: var(--t-cap); color: var(--slate); line-height: 1.45; } .rv-fact { color: var(--ink); font-size: var(--t-sm); }
+.lc-chip.rv-round { width: 30px; height: 30px; border-radius: var(--r-pill); } .rv-round svg { stroke-width: 3; }
+.rv-word { flex: none; font-size: var(--t-cap); color: var(--tn); }
+.rv-next { margin: var(--sp-2) 0 0; font-size: var(--t-cap); color: var(--slate); text-align: center; } @media (min-width: 761px) { .rv-next { text-align: left; } }
+.lc-chip.rv-hue { color: var(--h); background: var(--ht); box-shadow: inset 0 0 0 1px var(--hl); } .rv-used { display: block; color: var(--ink); }
+.lc-row .kb-lstack { margin-top: var(--sp-2); }
+button.rules-more { align-self: flex-start; background: none; font-size: var(--t-sm); }

@@ -1,6 +1,7 @@
 // Audit 7 C7-4 (#1613): the road of a rule as one visible track: Draft (free) -> Frozen and tested (1 of 3 a month)
 // -> Result -> Paper experiment. Pure: the rule's state gives each stage done / now / next / closed, and the one next
 // step in words. The fourth stage says plainly that nothing runs paper experiments yet (W6-20, #1582).
+import { NAME } from "../brand/brand";
 import type { RuleState } from "./rules";
 
 export type StageMark = "done" | "now" | "next" | "closed";
@@ -69,3 +70,11 @@ export function roadSeen(): boolean {
 export function setRoadSeen(): void {
   try { localStorage.setItem(ROAD_KEY, "1"); } catch { /* storage blocked: shown again next visit */ }
 }
+
+/** The four stages in full words, for the sheet that a rule's marks open. */
+export const ROAD_DETAIL = [
+  "The rule was free to change until you locked it.",
+  `The rule and its written test plan cannot change now. ${NAME} tests the waiting rules once each weekday, up to 3 a day.`,
+  "The result says in words whether, after costs, it beat the same amount in SPY by more than luck would explain.",
+  "Only a rule that passed can go on as a paper experiment. Nothing runs paper experiments yet; a request is kept.",
+];

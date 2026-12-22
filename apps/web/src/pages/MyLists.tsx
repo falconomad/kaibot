@@ -5,12 +5,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useAnnounce } from "../lib/a11y";
-import { RadioGroup } from "../components/ConfigControls";
+import { ListCard, ListLoading, ListRow, SectionHead, StateCard } from "../components/Cards";
+import { HueIcon } from "../components/HueIcon";
 import { Sheet } from "../components/Sheet";
 import { StockBadge } from "../components/StockBadge";
 import { TileStack } from "../components/TileStack";
-import { Tick } from "../components/GroupCard";
-import { hueOf } from "../lib/hues";
+import { groupLook, hueOf } from "../lib/hues";
 import { companyName, searchCompanies } from "../lib/companies";
 import { Link } from "react-router-dom";
 import { StockSummary } from "../components/StockSummary";
@@ -214,8 +214,37 @@ export const historySymbols = (l: SavedList) =>
   l.symbols.filter((s) => typeof s === "string" || !s.in_catalogue).map((s) => String(typeof s === "string" ? s : s.symbol).toUpperCase());
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
-/** The 'My lists' card (board 10) in Rules › Lists (owner, 14 and 17 Dec 2026): a list picks which stocks a rule may buy. */
-export function MyListsCard({ ed }: { ed: ListEditor }) {
+/** Rules › Lists: New list, then each saved list as a row that opens its editor (clean-up of 22 Dec 2026). */
+export function ListsPage({ ed }: { ed: ListEditor }) {
+  const [filters, setFilters] = useState(false);
+  const missing = ed.lists.isError && isMissingFunction(ed.lists.error);
+  return (
+    <>
+      <Link to="/rule/lists?new=1" className="btn rules-btn primary rv-main"><span aria-hidden="true">+</span>New list</Link>
+      <SectionHead count={ed.saved.length || undefined}>My lists</SectionHead>
+      {ed.lists.isPending ? <ListLoading rows={2} label="Loading your lists" />
+        : missing ? <StateCard title="Saved lists are not ready yet">Saved lists need a database update that isn't applied yet. You can still check tickers and use them.</StateCard>
+        : ed.lists.isError && !ed.saved.length ? <StateCard icon="warn" tone="amber" title="Couldn't load your saved lists" action={<button type="button" onClick={() => { void ed.lists.refetch(); }}>Try again</button>}>{rpcErrorText(ed.lists.error)}</StateCard>
+        : !ed.saved.length ? <StateCard title="No lists yet">Your own tickers. A rule may buy only from the list it picks. Type any US stock and {NAME} checks it.</StateCard>
+        : <ListCard label="Saved lists">{ed.saved.map((l) => {
+          const syms = savedSymbols(l), look = groupLook("", syms), used = ed.usedBy?.(l.name) ?? null;
+          return <ListRow key={l.name} to={`/rule/lists?list=${encodeURIComponent(l.name)}`} testID="saved-list" title={l.name}
+            lead={<span className={`lc-chip rv-hue ${look.hue}`} aria-hidden="true"><HueIcon name={look.icon} size={20} /></span>}
+            sub={<><span className="num">{plural(syms.length, "stock")} · {fitShort(syms.length)}</span>{used && <span className="rv-used">{used}</span>}<span className="sr-only">. {syms.join(", ")}</span>
+              {syms.length > 0 && <TileStack symbols={syms} className="kb-lstack" />}</>} />;
+        })}</ListCard>}
+      <ListCard label="Safety filters">
+        <ListRow icon="lock" tone="green" title="Safety filters always on" sub="Tradable, enough volume, $5 or more" onPress={() => setFilters(true)} />
+      </ListCard>
+      <Sheet open={filters} onClose={() => setFilters(false)} title="Safety filters always on"><p style={{ margin: 0 }}>{FILTERS}</p></Sheet>
+    </>
+  );
+}
+const FILTERS = "Every ticker must be tradable at the broker, trade enough each day, have a tight spread, cost $5 or more and have enough history. These cannot be switched off.";
+
+/** One list's editor, a step of its own; the same editor as before, without the lists above it. `name`: the list the address
+ *  asks for; `onGone`: it was deleted. */
+export function ListEditorPage({ ed, name, onGone }: { ed: ListEditor; name: string | null; onGone: () => void }) {
   const { t } = ed;
   const blocker = saveBlocker(ed.name, ed.items);
   const canSave = !blocker && !ed.same && ed.save.kind !== "saving";
@@ -229,37 +258,23 @@ export function MyListsCard({ ed }: { ed: ListEditor }) {
   const have = new Set(ed.items.map((i) => i.symbol));
   const q = ed.draft.trim();
   const hits = q.length >= 2 && !t.full && !/[,;|]/.test(q) ? searchCompanies(q, 6).filter((h) => !have.has(h.symbol)) : [];
+  const waiting = name !== null && ed.cur?.name !== name && ed.save.kind !== "saved";
+  const had = useRef(false);
+  useEffect(() => { if (ed.cur) had.current = true; else if (had.current && ed.isNew && name !== null) { had.current = false; onGone(); } }, [ed.cur, ed.isNew]); // eslint-disable-line react-hooks/exhaustive-deps
+  const back = <p className="rules-back"><Link to="/rule/lists">‹ My lists</Link></p>;
+  if (waiting && ed.lists.isPending) return <>{back}<ListLoading rows={4} label="Loading your lists" /></>;
+  if (waiting && !ed.saved.some((l) => l.name === name)) return <>{back}<h1 className="page-title">{name}</h1><StateCard title="This list is not saved here">It may have been renamed or deleted.</StateCard></>;
   return (
     <section aria-labelledby="ml-h" className="kb-ml">
-      <div className="kb-ml-head">
-        <h3 id="ml-h" className="kb-ml-title">My lists</h3>
-        <span className="muted kb-ml-sub">Your own tickers. A rule may buy only from the list it picks. Type any US stock and {NAME} checks it.</span>
-      </div>
-
-      {ed.lists.isPending ? (
-        <div className="kb-lgrid" role="status" aria-busy="true" aria-label="Loading your lists">
-          {[0, 1].map((i) => <span key={i} className="sk" style={{ height: 68, borderRadius: "var(--r-row)" }} />)}
-        </div>
-      ) : (
-        <RadioGroup label="Saved lists" className="kb-lgrid" optClass="kb-lcard" value={ed.sel}
-          onChange={(v) => { if (v !== ed.sel) ed.pick(ed.saved.find((l) => l.name === v) ?? null); }}
-          options={[...ed.saved.map((l) => {
-            const syms = savedSymbols(l);
-            const on = l.name === ed.sel;
-            const meta = `${plural(syms.length, "stock")} · ${fitShort(syms.length)}`;
-            return { value: l.name, label: syms.length ? `${l.name}: ${syms.join(", ")}` : l.name, description: [meta, ed.usedBy?.(l.name)].filter(Boolean).join(" · "), className: hueOf(syms),
-              content: <LCard on={on} name={l.name} meta={meta} symbols={syms} used={ed.usedBy?.(l.name) ?? null} /> };
-          }),
-          { value: NEW, label: "New list", description: ed.isNew ? (t.total ? "Not saved yet" : "Empty") : "Start from scratch",
-            content: <LCard plus on={ed.isNew} name="New list" meta={ed.isNew ? (t.total ? "Not saved yet" : "Empty") : "Start from scratch"} /> }]} />
-      )}
+      {back}
+      <h1 id="ml-h" className="page-title">{ed.isNew ? "New list" : ed.cur?.name ?? ed.name}</h1>
       {listsMissing && <span className="muted" style={{ fontSize: "var(--t-sm)" }}>Saved lists need a database update that isn't applied yet. You can still check tickers and use them.</span>}
       {ed.lists.isError && !listsMissing && <span className="loss" role="alert" style={{ fontSize: "var(--t-sm)" }}>Couldn't load your saved lists: {rpcErrorText(ed.lists.error)}</span>}
 
       {/* B7-11 (#1628): the editor says which list it edits; #1943: in the list's own hue, with how full it is */}
       <div className={`kb-ml-edit ${t.total ? hueOf(ed.items.map((i) => i.symbol)) : ""}`}>
       <div className="kb-ml-edithead">
-        <h4 className="kb-ml-editing" aria-live="polite">{ed.isNew ? "New list" : `Editing “${ed.cur?.name ?? ed.name}”`}</h4>
+        <b className="kb-ml-editing">{ed.isNew ? "Not saved yet" : "Its stocks"}</b>
         <span className={`num kb-ml-count${t.full ? " kb-warn" : ""}`} aria-live="polite">{t.total} of {MAX_TICKERS} tickers</span>
       </div>
       <span className="kb-ml-bar" aria-hidden="true"><i style={{ transform: `scaleX(${Math.min(1, t.total / MAX_TICKERS)})` }} /></span>
@@ -342,19 +357,10 @@ export function MyListsCard({ ed }: { ed: ListEditor }) {
       </div>
       <div className="kb-ml-lock">
         <span style={{ flex: "none", marginTop: "var(--sp-hair)" }}><LockIcon /></span>
-        <span><b style={{ color: "var(--ink)", fontWeight: 600 }}>Safety filters always on.</b> Every ticker must be tradable at the broker, trade enough each day, have a tight spread, cost $5 or more and have enough history. These cannot be switched off.</span>
+        <span><b style={{ color: "var(--ink)", fontWeight: 600 }}>Safety filters always on.</b> {FILTERS}</span>
       </div>
     </section>
   );
-}
-
-function LCard({ name, meta, symbols, on, used = null, plus = false }: { name: string; meta: string; symbols?: string[]; on: boolean; used?: string | null; plus?: boolean }) {
-  return (<>
-    <span className="kb-lcard-top">{plus && <span aria-hidden="true" className="kb-lcard-plus">+</span>}<span className="kb-lcard-name">{name}</span><Tick on={on} /></span>
-    {symbols && symbols.length > 0 && <TileStack symbols={symbols} className="kb-lstack" />}
-    <span className="num kb-lcard-meta">{meta}</span>
-    {used && <span className="kb-lcard-used">{used}</span>}
-  </>);
 }
 
 /** What is said when tickers are added or a check is answered (#327). */
