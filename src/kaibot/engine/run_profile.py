@@ -16,13 +16,16 @@ What the engine does with it is kept here in one place, so the session start, th
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime, time
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from kaibot.risk.gate import CUSTOM_BOOK_KEYS
 
+log = logging.getLogger(__name__)
 KINDS = ("default", "guided", "flexible", "custom")
 # M38 B3 (#1907): Custom's book numbers (gate.CUSTOM_BOOK_KEYS); B2 (#1906): the market filter (Flexible, Custom).
 # Later stories add their keys here.
@@ -31,7 +34,9 @@ RULE_KEYS: frozenset[str] = frozenset({"universe", "universe_sectors", "universe
                                        "exit_top_pct", "atr_risk_pct", "schedule", "trend_exit", "daily_loss_pct"})
 # B4 (#1908): the per-run net switches the engine honours (Custom only).
 NET_SWITCHES: frozenset[str] = frozenset({"pass_cap", "net_auto_halts"})
-ENGINE_READS: frozenset[str] = frozenset({"level", *CUSTOM_BOOK_KEYS, "market_filter", *NET_SWITCHES,
+# B4 part 2: read by the backup guard (engine/watchdog.py, `main_run_net_off`) and by the database dead-man (0109)
+MAIN_RUN_NETS: frozenset[str] = frozenset({"net_watchdog", "net_deadman"})
+ENGINE_READS: frozenset[str] = frozenset({"level", *CUSTOM_BOOK_KEYS, "market_filter", *NET_SWITCHES, *MAIN_RUN_NETS,
                                           *RULE_KEYS})
 FILTER_KINDS = ("flexible", "custom")  # the kinds that may switch the market filter off (0103's registry)
 
@@ -124,3 +129,27 @@ def read(store, run: Mapping, as_of: datetime) -> RunProfile | None:
     if p is None:  # the run names a profile but no version existed at the open: never guess one
         raise ProfileUnreadable(f"run {run['id']} names profile {run['profile_id']} but no version was in force")
     return p
+
+
+def main_run_net_off(store, key: str, broker: object, now: datetime) -> bool:
+    """M38 B4 part 2 (#1908): the main run (the one on the paper account) has this net off: a Custom profile, its
+    version in force at today's open (09:30 New York), a broker proven paper, and not a version whose session the
+    engine refused (it then runs with every net). Never raises: whatever cannot be read keeps the net on.
+    kaibot.main_run_net_off (migration 0109) is the same rule for the database dead-man."""
+    from kaibot.engine.profile_limits import broker_is_paper
+
+    try:
+        run = store.active_run()
+        if not run or run.get("profile_id") is None or not broker_is_paper(broker):
+            return False
+        ny = ZoneInfo("America/New_York")
+        p = read(store, run, datetime.combine(now.astimezone(ny).date(), time(9, 30), ny).astimezone(UTC))
+        if p is None or not p.custom or key not in p.nets_off:
+            return False
+        rows = store.select("event", {"run_id": f"eq.{run['id']}", "type": "eq.session_start", "order": "id.desc",
+                                      "limit": "1"})
+        last = (max(rows, key=lambda r: int(r.get("id") or 0)).get("payload") or {}) if rows else {}
+        return not (last.get("profile_refused") and (last.get("profile") or {}).get("version") == p.version)
+    except Exception:
+        log.exception("the run's %s switch could not be read: the net stays on", key)
+        return False

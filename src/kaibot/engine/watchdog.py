@@ -274,7 +274,8 @@ class LocalEngine:
 class Watchdog:
     def __init__(self, broker: Broker, store, engine_process: str = "engine", stale_s: float = STALE_S,
                  now=lambda: datetime.now(UTC), book=None, local: LocalEngine | None = None,
-                 cancel_log: str | Path | None = None, intraday: bool | None = None):
+                 cancel_log: str | Path | None = None, intraday: bool | None = None,
+                 net_off: Callable[[], bool] | None = None):
         """`book`: a callable returning the book (failsafe.BookView: which sleeve holds which shares, at which stop),
         or None. main() reads the engine's local journal, else the ledger rows in Supabase.
         `local` (M9 1.6): this machine's own evidence of the engine, asked only when the heartbeat could not be
@@ -283,7 +284,12 @@ class Watchdog:
         `intraday` (audit 6, E36-7): whether the intraday path is on (config/profiles.yaml `intraday.enabled`); None:
         read from the file now (unreadable: off). Off, the close-minus-5 pass sells nothing: it lists the shares no
         multi-day sleeve explains in its alarm instead (they can only be multi-day shares the book does not show,
-        or the owner's)."""
+        or the owner's).
+        `net_off` (M38 B4, #1908): the main run's Custom profile has this guard switched off
+        (run_profile.main_run_net_off); asked only when the engine is silent. True: nothing at the broker is touched
+        and one `halt_skipped` says that the engine is silent. None: the guard is always on."""
+        self.net_off = net_off or (lambda: False)
+        self._net_off_said = False
         if intraday is None:
             try:
                 from kaibot.risk.profiles import intraday_enabled
@@ -521,15 +527,15 @@ class Watchdog:
         if not said:
             self._clock_local = False
         if not clk.get("is_open"):
-            self.tripped = False
+            self.tripped = self._net_off_said = False
             self._beat({"state": "waiting", "next_open": clk.get("next_open"), **said})  # visibly alive before the open
             return {"state": "market_closed", **({"clock": "local"} if said else {})}
         age = self.heartbeat_age()
         self._beat({"engine_heartbeat_age_s": None if age == float("inf") else round(age, 1), **said})
         if age <= self.stale_s:
-            if self.tripped:
+            if self.tripped or self._net_off_said:
                 self._event("watchdog_recovered", {"heartbeat_age_s": round(age, 1)})
-            self.tripped = False
+            self.tripped = self._net_off_said = False
             self._alive_said = False
             self._was_unreadable, self._readable_at = False, None  # a fresh beat was read: the spell is over
             return {"state": "ok", "age_s": age}
@@ -540,6 +546,13 @@ class Watchdog:
             self._alive_said = True
             return {"state": "heartbeat_unreadable_engine_alive", "why": why}
         self._alive_said = False
+        if self.net_off():
+            if not self._net_off_said:
+                self._net_off_said = True
+                why = f"engine heartbeat {age:.0f} s old; the run's profile has the backup guard off: nothing done"
+                log.error("%s", why)
+                self._event("halt_skipped", {"kind": "watchdog", "reason": why, "net_off": "net_watchdog"})
+            return {"state": "engine_stale_net_off", "age_s": age}
         out = {"state": "engine_stale", "age_s": age, "canceled": [], "closed": []}
         orders = None
         try:
@@ -772,6 +785,7 @@ def main() -> None:
     from kaibot.broker.alpaca import AlpacaPaper
     from kaibot.engine.config import Settings
     from kaibot.engine.journal import journal_path
+    from kaibot.engine.run_profile import main_run_net_off
     from kaibot.engine.store import Store
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s watchdog %(message)s")
@@ -784,7 +798,10 @@ def main() -> None:
                   settings.data_dir)
         raise SystemExit(3)
     store = Store(settings.supabase_url, settings.supabase_service_key)
-    wd = Watchdog(AlpacaPaper(settings.alpaca_key, settings.alpaca_secret), store, settings.engine_name,
+    broker = AlpacaPaper(settings.alpaca_key, settings.alpaca_secret)
+    quick = store.quick()  # the switch is asked while the engine is silent: one short try, else the guard acts
+    wd = Watchdog(broker, store, settings.engine_name,
+                  net_off=lambda: main_run_net_off(quick, "net_watchdog", broker, datetime.now(UTC)),
                   book=book_reader(journal_path(settings.data_dir), store), local=LocalEngine(settings.data_dir),
                   cancel_log=Path(settings.data_dir) / CANCELS_FILE)
     stop = {"now": False}

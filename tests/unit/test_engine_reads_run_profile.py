@@ -75,11 +75,11 @@ def test_a_failed_call_fails_closed():
 def test_only_custom_has_book_settings_and_only_read_nets_count():
     g = rp.parse(_answer(3, kind="guided", settings={"level": "aggressive"}), 3)
     assert g.book_settings() is None and g.nets_in_force() == ()
-    c = rp.parse(_answer(3, settings={"max_name_pct": None, "net_deadman": False, "rule": "trend_momentum"},
-                         nets_off=("max_name_pct", "net_deadman")), 3)
+    c = rp.parse(_answer(3, settings={"max_name_pct": None, "net_failsafe_stops": False, "rule": "trend_momentum"},
+                         nets_off=("max_name_pct", "net_failsafe_stops")), 3)
     assert c.book_settings() == {"max_name_pct": None}  # the rule and the nets are not book numbers
     assert c.nets_in_force() == ("max_name_pct",)
-    assert c.not_read() == ("net_deadman",)  # saved off, not honoured yet (#1908): never reported as off
+    assert c.not_read() == ("net_failsafe_stops",)  # saved off, not honoured yet (#1908): never reported as off
 
 
 # ------------------------------------------------------------------ the engine at the session open
@@ -148,13 +148,13 @@ def test_profiles_one_to_three_name_the_profile_and_nothing_off(tmp_path, monkey
 
 def test_custom_relaxed_on_paper_runs_and_says_what_is_off(tmp_path, monkeypatch):
     a = _account(tmp_path, monkeypatch)
-    a.answer = _answer(a.rid, settings={"max_name_pct": None, "net_deadman": False},
-                       nets_off=("max_name_pct", "net_deadman"))
+    a.answer = _answer(a.rid, settings={"max_name_pct": None, "net_failsafe_stops": False},
+                       nets_off=("max_name_pct", "net_failsafe_stops"))
     a.ticks(a.open1, 0, 2)
     (start,) = _ev(a, "session_start")
     assert start["profile"]["kind"] == "custom"
     assert "max_name_pct" in start["relaxed"]
-    assert start["nets_off"] == ["max_name_pct"] and start["nets_off_not_read"] == ["net_deadman"]
+    assert start["nets_off"] == ["max_name_pct"] and start["nets_off_not_read"] == ["net_failsafe_stops"]
     assert start["nets_off_new"] == ["max_name_pct"] and start["nets_on_again"] == []
     assert not _halts(a) and a.eng.day.refused is None
     key, custom, paper = a.eng.profile_book()
