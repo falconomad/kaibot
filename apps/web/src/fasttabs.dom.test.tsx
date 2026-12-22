@@ -13,6 +13,8 @@ import { TabBar, useRunCtx } from "./components/Shell";
 import css from "./app.css?raw";
 import mainSrc from "./main.tsx?raw";
 import shellSrc from "./components/Shell.tsx?raw";
+import homeSrc from "./pages/Home.tsx?raw";
+import experimentSrc from "./components/Experiment.tsx?raw";
 import warmSrc from "./lib/warm.ts?raw";
 import activitySrc from "./lib/useActivity.ts?raw";
 import activityWords from "./lib/activityview.ts?raw";
@@ -135,6 +137,16 @@ describe("the warm-up (lib/prefetch calm)", () => {
     await vi.advanceTimersByTimeAsync(1_300);
     expect(ok).toBe(true);
     expect(mainSrc).toContain("for (const p of pages) { await calm(); await p.preload(); }");
+  });
+});
+
+describe("what is not in the first load (22 Dec 2026: 203.0 of 204.0 kB)", () => {
+  it("Home's lower part and the sheet are files of their own: only their loaders are in it", () => {
+    expect(homeSrc).toContain('import("../components/HomeLow")');
+    expect(homeSrc).not.toMatch(/from "\.\.\/components\/(HomeLow|StatusRows|DailyNote|Sheet)"/);
+    for (const src of [shellSrc, experimentSrc]) { expect(src).toContain('from "./SheetLater"'); expect(src).not.toMatch(/from "\.\/(Sheet|StatusRows|HomeLow)"/); }
+    expect(mainSrc).toContain('if (window.location.pathname === "/") void loadLow();');
+    expect(mainSrc).toContain("await loadSheet()");
   });
 });
 

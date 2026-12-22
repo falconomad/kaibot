@@ -14,7 +14,7 @@ import css from "./app.css?raw";
 import type { Overview } from "./lib/api";
 import { parseBook, parseSeries } from "./lib/book";
 import { type Marks, liveBook, markOf } from "./lib/marks";
-import { Live } from "./pages/Home";
+import { Live, loadLow } from "./pages/Home";
 import { BookSheet, Positions } from "./pages/Positions";
 import { type Seed, ctxFor, emptyOverview, glitches, paperRun, render, text } from "./pages/testkit";
 import liveSrc from "./pages/Home.tsx?raw";
@@ -24,6 +24,7 @@ import freshSrc from "./components/Fresh.tsx?raw";
 import bookHookSrc from "./lib/useBook.ts?raw";
 
 const marksSrc = dayChangeSrc + hookSrc; // the poll and the stream (lib/useMarks.ts), and how a change is drawn
+await loadLow(); // Home's second file, as on a page that has settled
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
 vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });

@@ -80,7 +80,7 @@ export function shellPlan(outputs: Output[]): { first: string[]; later: string[]
   const entry = outputs.filter((o) => o.type === "chunk" && o.isEntry).map((o) => o.fileName);
   const first = closure(entry, new Set());
   for (const o of outputs) if (o.type === "asset" && /^assets\/index-[^/]+\.css$/.test(o.fileName)) first.add(o.fileName);
-  const tab = new RegExp(`/pages/(?:${TAB_PAGES.join("|")})\\.tsx$`);
+  const tab = new RegExp(`/(?:pages/(?:${TAB_PAGES.join("|")})|components/(?:HomeLow|Sheet))\\.tsx$`); // and what Home's first file left out
   const pages = outputs.filter((o) => o.type === "chunk" && !o.isEntry && o.facadeModuleId && tab.test(o.facadeModuleId)).map((o) => o.fileName);
   const later = [...closure(pages, new Set())].filter((f) => !first.has(f));
   const code = (f: string) => /^assets\/[^/]+\.(?:js|css)$/.test(f);

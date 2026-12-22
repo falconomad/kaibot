@@ -8,7 +8,7 @@ import { parseBook } from "./lib/book";
 import { HomeStatus } from "./components/StatusRows";
 import { Positions } from "./pages/Positions";
 import { Tape } from "./pages/Activity";
-import { Live } from "./pages/Home";
+import { Live, loadLow } from "./pages/Home";
 import mainSrc from "./main.tsx?raw";
 import appCss from "./app.css?raw";
 import positionsCss from "./pages/positions.css?raw";
@@ -17,6 +17,7 @@ import resultsCss from "./pages/results.css?raw";
 import tonesCss from "./components/tones.css?raw";
 import { RAW_BOOK, RAW_EMPTY_BOOK } from "./pages/testkit-book";
 import { ctxFor, emptyOverview, glitches, paperRun, render, text } from "./pages/testkit";
+await loadLow(); // Home's second file, as on a page that has settled
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
 
