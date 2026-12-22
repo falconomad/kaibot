@@ -1,5 +1,5 @@
 /* #1321 Results (docs/design/results_page.md section 3). Tokens only. */
-.res-seg { width: 100%; }
+.res-seg { width: 100%; } @media (min-width: 761px) { .res-seg { max-width: 480px; } }
 .res-seg button { flex: 1 1 0; padding: 0 var(--sp-3); }
 @media (max-width: 359px) { .res-seg button { flex: 1 1 auto; padding: 0 var(--sp-2); white-space: nowrap; } }
 .res-seg button:disabled { opacity: 0.45; cursor: not-allowed; }
@@ -25,7 +25,7 @@ table.res-weektable { display: none; }
   text-underline-offset: 3px; min-height: 44px; }
 @media (min-width: 1280px) {
   .res-weekrows { display: none; }
-  table.res-weektable { display: table; width: 100%; }
+  table.res-weektable { display: table; width: 100%; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r-list); overflow: hidden; }
 }
 
 /* what helped, what hurt: two columns; stacked under 360 px */
