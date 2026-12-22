@@ -16,13 +16,15 @@ import type { Capabilities, ProfileDetail, SaveResult, Settings } from "./contra
 import { GROUP_ICON } from "../NetRows";
 import { AlwaysOnList, Chip, Count, GroupRows, NetChip, type RowCtx } from "./controls";
 import { GROUPS, changed, effective, summary, type GroupId } from "./model";
-import { PastTest, PastTestSwitch, TEST_KEY, hasTest, testOn, trialsKey } from "./PastTest";
+import { PastTest, PastTestSwitch } from "./PastTest";
+import { TEST_KEY, hasTest, testOn, trialsKey } from "./usePastTest";
 import { StartCustom } from "./StartCustom";
 import { TypedConfirm } from "./TypedConfirm";
+import { WIZ, saveLabel, tally } from "./wizardwords";
 import { profilesRpc } from "./profilesRpc";
 import { useCustom, type SaveState } from "./useCustom";
-export { CAPS_KEY } from "./parts";
-import { Missing, NetsOff, SaveLine, testedWords, Universe, profileKey, universeLive, useCaps } from "./parts";
+import { Missing, NetsOff, SaveLine, Universe } from "./parts";
+import { testedWords, profileKey, universeLive, useCaps } from "./useCaps";
 
 const LOCK = "M6 11 H18 V20 H6 Z M8.5 11 V8 A3.5 3.5 0 0 1 15.5 8 V11";
 const LIST = "M9 6 H20 M9 12 H20 M9 18 H20 M4.5 6 H5 M4.5 12 H5 M4.5 18 H5";
@@ -85,7 +87,7 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
   const nChanged = changed(caps, base, c.eff).length;
   const nOff = c.off.length;
   const tests = testOn(caps, c.eff);
-  const tally = `${nChanged} change${nChanged === 1 ? "" : "s"} · ${nOff} net${nOff === 1 ? "" : "s"} off`;
+  const count = tally(nChanged, nOff);
   const next = saved.version + 1;
   const justSaved = (loc.state as { saved?: number } | null)?.saved;
   const firstLine: SaveState = c.state.kind === "idle" && justSaved ? { kind: "saved", version: justSaved, changed: true } : c.state;
@@ -100,7 +102,7 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
 
   const saveBtn = (
     <button type="button" className="primary cp-save" disabled={busy || c.blocked} onClick={c.save}>
-      {busy ? "Saving…" : `Save as version ${next}${tests ? " and test" : ""}`}
+      {saveLabel(next, tests, busy)}
     </button>
   );
   // just saved, the start comes first (the wizard's last step); on a later visit it stands after the settings
@@ -108,14 +110,14 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
   const start = p.active_run_id === null ? <StartCustom id={p.id} name={p.name} version={saved.version} dirty={nChanged > 0} /> : null;
   const summaryCard = (
     <>
-      <h2 className="cp-hdr"><Chip d={LIST} />What this run does</h2>
+      <h2 className="cp-hdr"><Chip d={LIST} />{WIZ.does}</h2>
       <p className="muted">{summary(caps, c.eff)}</p>
       <NetsOff c={c} />
-      <span className={`cp-tally num${nOff ? " warn" : ""}`}>{tally}</span>
+      <span className={`cp-tally num${nOff ? " warn" : ""}`}>{count}</span>
       <span className="muted cp-sent num">Version {saved.version} · saved {fmtDay(saved.at)}</span>
       {hasTest(caps) && <PastTestSwitch on={tests} busy={busy} onChange={(v) => c.set(TEST_KEY, v)} />}
       {saveBtn}
-      {c.blocked && <p className="cp-err" role="alert">Fix the values marked in red first.</p>}
+      {c.blocked && <p className="cp-err" role="alert">{WIZ.fix}.</p>}
       <p className="muted cp-sent">{testedWords(tests)}</p>
     </>
   );
@@ -162,10 +164,10 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
               onToggle={() => setOpen((o) => ({ ...o, always: !o.always }))}><AlwaysOnList items={caps.always_on} /></Acc>
           </div>
           <div className="cp-bar">
-            <span className="num">{tally}</span>
-            <button type="button" className="primary" onClick={() => setSheet(true)}>Review and save</button>
+            <span className="num">{count}</span>
+            <button type="button" className="primary" onClick={() => setSheet(true)}>{WIZ.review}</button>
           </div>
-          <Sheet open={sheet && c.state.kind !== "confirm"} onClose={() => setSheet(false)} title="Review and save">
+          <Sheet open={sheet && c.state.kind !== "confirm"} onClose={() => setSheet(false)} title={WIZ.review}>
             <div className="cp-sheetsum">{summaryCard}</div>
           </Sheet>
         </>
