@@ -1,63 +1,103 @@
 // Rules › Lists (the web's StockLists and MyLists): the owner's own lists and the themes. A list only picks which stocks a
 // rule may buy; nothing trades from it. The editor's state is the web's (lib/hooks/useLists.ts).
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { TextInput, View } from "react-native";
 import Animated, { LinearTransition, ZoomIn } from "react-native-reanimated";
-import { LinearGradient } from "expo-linear-gradient";
 import { NAME } from "@kaibot/shared/brand";
 import { companyName, searchCompanies } from "@kaibot/shared/companies";
 import { type HistoryItem, NO_DB, QUESTION, WHEN, historyWords, toAsk, waiting } from "@kaibot/shared/history";
-import { type ListEditor, NEW_LIST, checkWords, fitShort, historySymbols } from "@kaibot/shared/hooks/useLists";
-import { hueOf } from "@kaibot/shared/hues";
+import { type ListEditor, checkWords, fitShort, historySymbols } from "@kaibot/shared/hooks/useLists";
+import { groupLook, hueOf } from "@kaibot/shared/hues";
 import { MIN, poll } from "@kaibot/shared/poll";
 import { LIST_MIN, listFit } from "@kaibot/shared/rules";
 import { FILTERS_ON, LISTS_INTRO, LIST_EDIT_NOTE, THEMES_INTRO } from "@kaibot/shared/ruleWords";
+import { VIEW_ICON } from "@kaibot/shared/rulesview";
 import { type Item, MAX_NAME, MAX_TICKERS, isMissingFunction, listWords, rpcErrorText, saveBlocker, savedSymbols } from "@kaibot/shared/tickers";
 import { useListEditor } from "@kaibot/shared/webLists";
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
-import { Tick } from "../ui/Picked";
+import { ListCard, ListLoading, ListRow, SectionHead, StateCard } from "../ui/Cards";
 import { CompanyTile } from "../ui/CompanyTile";
 import { Icon } from "../ui/Icon";
 import { Press } from "../ui/Press";
 import { Screen } from "../ui/Screen";
-import { Segmented } from "../ui/Segmented";
 import { Sheet } from "../ui/Sheet";
 import { Bar } from "../ui/Skeleton";
 import { T } from "../ui/Text";
 import { TileStack } from "../ui/TileStack";
+import { UnderTabs } from "../ui/UnderTabs";
 import { useStill } from "../ui/motion";
-import { buzz } from "../ui/platform";
+import { buzz, useBackCloses } from "../ui/platform";
 import { api } from "../webapi";
 import { useField } from "./Field";
 import { RulesHead } from "./RulesHead";
 import { StockSummary } from "./StockSummary";
 import { ThemeGrid, ThemeSave, usePick } from "./Themes";
-import { Btn, Alert, HueCard, HueIcon, Label, Note, say } from "./parts";
+import { Btn, Alert, HueIcon, Label, Note, say } from "./parts";
 import { RULES, go } from "./nav";
 
+/** The lists and the themes; a list's editor is a step of its own (`at`: the saved list it edits, "" a new one), and Android's
+ *  back returns from it to the lists. */
 export function ListsScreen() {
-  const p = useLocalSearchParams<{ list?: string; themes?: string }>(), ed = useListEditor(), qc = useQueryClient();
+  const p = useLocalSearchParams<{ list?: string; new?: string; themes?: string }>(), ed = useListEditor(), qc = useQueryClient();
   const [tab, setTab] = useState<"lists" | "themes">(p.themes === "1" && !p.list ? "themes" : "lists");
-  // the list the address names, or the one a theme was just saved as, is opened once the saved lists have it
-  const [want, setWant] = useState<string | null>(p.list ?? null), [asked, setAsked] = useState(p.list), opened = useRef<string | null>(null);
-  if (p.list !== asked) { setAsked(p.list); if (p.list) { setWant(p.list); setTab("lists"); } }
-  useEffect(() => { const l = want !== opened.current && ed.saved.find((x) => x.name === want); if (l) { opened.current = want; ed.pick(l); } }, [want, ed.saved]); // eslint-disable-line react-hooks/exhaustive-deps
-  const pick = usePick((nm) => { opened.current = null; setWant(nm); setTab("lists"); });
+  const [at, setAt] = useState<string | null>(p.list ?? (p.new === "1" ? "" : null)), [asked, setAsked] = useState(p.list), opened = useRef<string | null>(null);
+  if (p.list !== asked) { setAsked(p.list); if (p.list) { setAt(p.list); setTab("lists"); } }
+  // the list is picked once the saved lists have it, and once only: what is typed in it stays while the owner looks elsewhere
+  useEffect(() => {
+    if (at === null || at === opened.current) return;
+    if (at === "") { opened.current = ""; ed.pick(null); return; }
+    const l = ed.saved.find((x) => x.name === at);
+    if (l) { opened.current = at; if (ed.sel !== at) ed.pick(l); }
+  }, [at, ed.saved]); // eslint-disable-line react-hooks/exhaustive-deps
+  const close = () => { setAt(null); if (p.list || p.new) router.setParams({ list: undefined, new: undefined }); };
+  useBackCloses(at !== null, close);
+  // a save gives a new list its name
+  const sel = ed.isNew ? null : ed.sel;
+  useEffect(() => { if (at !== null && ed.save.kind === "saved" && sel && sel !== at) { opened.current = sel; setAt(sel); } }, [ed.save.kind, sel, at]);
+  const had = useRef(false), gone = () => { opened.current = null; close(); };
+  useEffect(() => { if (ed.cur) had.current = true; else if (had.current && ed.isNew) { had.current = false; if (at) gone(); } }, [ed.cur, ed.isNew]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pick = usePick((nm) => { opened.current = null; setAt(nm); setTab("lists"); });
+  const refresh = () => qc.invalidateQueries({ queryKey: ["tickerLists"] });
+  if (at !== null) return <Screen key="edit" testID="list-edit" onRefresh={refresh}><Editor ed={ed} name={at} onBack={close} /></Screen>;
   return (
-    <Screen testID="lists" onRefresh={() => qc.invalidateQueries({ queryKey: ["tickerLists"] })} footer={tab === "themes" && pick.keys.length ? <ThemeSave pick={pick} /> : undefined}>
+    <Screen key="lists" testID="lists" onRefresh={refresh} footer={tab === "themes" && pick.keys.length ? <ThemeSave pick={pick} /> : undefined}>
       <RulesHead at="lists" />
-      <Segmented tabs full label="Show" items={[["lists", "My lists"], ["themes", "Themes"]] as const} value={tab} onChange={setTab} />
-      {tab === "lists" ? <MyLists ed={ed} /> : <><Note>{THEMES_INTRO}</Note><ThemeGrid pick={pick} preview /></>}
+      <UnderTabs label="Lists" items={[["lists", "My lists"], ["themes", "Themes"]] as const} value={tab} onChange={setTab} />
+      {tab === "lists" ? <MyLists ed={ed} open={setAt} /> : <><Note>{THEMES_INTRO}</Note><ThemeGrid pick={pick} preview /></>}
       <Note>{LISTS_INTRO}</Note>
     </Screen>
   );
 }
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
-function MyLists({ ed }: { ed: ListEditor }) {
+/** New list, then each saved list as a row that opens its editor. */
+function MyLists({ ed, open }: { ed: ListEditor; open: (name: string) => void }) {
+  const t = useTheme(), [filters, setFilters] = useState(false), missing = ed.lists.isError && isMissingFunction(ed.lists.error);
+  return (
+    <>
+      <Button full primary label="New list" icon={<Icon d="plus" size={18} color={t.c.onSea} />} onPress={() => open("")} />
+      <SectionHead count={ed.saved.length ? String(ed.saved.length) : undefined}>My lists</SectionHead>
+      {ed.lists.isPending ? <ListLoading rows={2} label="Loading your lists" />
+        : missing ? <StateCard title="Saved lists are not ready yet">{"Saved lists need a database update that isn't applied yet. You can still check tickers and use them."}</StateCard>
+        : ed.lists.isError && !ed.saved.length ? <StateCard icon="warn" tone="amber" title="Couldn't load your saved lists" action={<Btn label="Try again" onPress={() => { void ed.lists.refetch(); }} />}>{rpcErrorText(ed.lists.error)}</StateCard>
+        : !ed.saved.length ? <StateCard title="No lists yet">{`Your own tickers. A rule may buy only from the list it picks. Type any US stock and ${NAME} checks it.`}</StateCard>
+        : <ListCard label="Saved lists">{ed.saved.map((l) => {
+          const syms = savedSymbols(l), look = groupLook("", syms), h = t.hue(look.hue), used = ed.usedBy(l.name), meta = `${plural(syms.length, "stock")} · ${fitShort(syms.length)}`;
+          return <ListRow key={l.name} title={l.name} label={`${l.name}. ${[meta, used].filter(Boolean).join(" · ")}`} hint={syms.join(", ")} onPress={() => open(l.name)}
+            lead={<View style={{ width: 36, height: 36, borderRadius: t.radius.input, borderWidth: 1, borderColor: h.hl, backgroundColor: h.ht, alignItems: "center", justifyContent: "center" }}><HueIcon name={look.icon} size={20} color={h.h} /></View>}
+            sub={<View style={{ gap: t.space[1] }}><T size="cap" tone="text2">{meta}</T>{used && <T size="cap">{used}</T>}{syms.length > 0 && <TileStack symbols={syms} />}</View>} />;
+        })}</ListCard>}
+      <ListCard label="Safety filters"><ListRow icon={VIEW_ICON.lock} tone="green" title="Safety filters always on" sub="Tradable, enough volume, $5 or more" onPress={() => setFilters(true)} /></ListCard>
+      <Sheet open={filters} onClose={() => setFilters(false)} title="Safety filters always on"><T>{FILTERS_ON}</T></Sheet>
+    </>
+  );
+}
+
+/** One list's editor. `name`: the list that was opened, "" for a new one. */
+function Editor({ ed, name, onBack }: { ed: ListEditor; name: string; onBack: () => void }) {
   const t = useTheme(), still = useStill(), field = useField(), { t: n } = ed, [about, setAbout] = useState<string | null>(null);
   const blocker = saveBlocker(ed.name, ed.items), canSave = !blocker && !ed.same && ed.save.kind !== "saving", missing = ed.lists.isError && isMissingFunction(ed.lists.error);
   const saveNote = ed.save.kind === "error" ? ed.save.text : ed.save.kind === "saved" ? (ed.same ? "Saved. Refused tickers were left out." : "Saved.") : ed.same ? "Saved lists stay here for next time."
@@ -68,26 +108,17 @@ function MyLists({ ed }: { ed: ListEditor }) {
   useEffect(() => { if (states === heard.current) return; const old = new Set(heard.current.split(",")); heard.current = states; say(checkWords(ed.items.filter((i) => !old.has(`${i.symbol}:${i.state}`)))); }, [states, ed.items]);
   const hue = t.hue(n.total ? hueOf([...have]) : "from"), tint = n.total ? hue : { h: t.c.text, ht: t.c.surface, hl: t.c.line }, busy = ed.del.kind === "busy";
   const usedBy = ed.cur ? ed.usedBy(ed.cur.name) : null, bad = ed.items.filter((i) => i.state !== "accepted"), good = ed.items.filter((i) => i.state === "accepted");
+  const back = <Press accessibilityRole="link" accessibilityLabel="Back to My lists" onPress={onBack} style={{ flexDirection: "row", alignItems: "center", alignSelf: "flex-start", minHeight: t.size.tap, marginVertical: -8, gap: 2 }}><Icon d="back" size={16} color={t.c.accentText} /><T size="sm" tone="accent">My lists</T></Press>;
+  const wait = !!name && ed.cur?.name !== name && ed.save.kind !== "saved", title = (words: string) => <T size="xl" accessibilityRole="header">{words}</T>;
+  if (wait && ed.lists.isPending) return <>{back}<ListLoading rows={4} label="Loading your lists" /></>;
+  if (wait && !ed.saved.some((l) => l.name === name)) return <>{back}{title(name)}<StateCard title="This list is not saved here">It may have been renamed or deleted.</StateCard></>;
   return (
-    <View style={{ gap: t.space[4], padding: t.space[4], borderRadius: t.radius.row, borderWidth: 1, borderColor: t.c.line, backgroundColor: t.c.surface }}>
-      <View style={{ gap: t.space[1] }}><T weight="600" accessibilityRole="header">My lists</T><Note>{`Your own tickers. A rule may buy only from the list it picks. Type any US stock and ${NAME} checks it.`}</Note></View>
-      {ed.lists.isPending ? <View accessible accessibilityRole="progressbar" accessibilityLabel="Loading your lists" style={{ gap: t.space[3] }}><Bar h={68} s="box" /><Bar h={68} s="box" /></View> : (
-        <View accessibilityRole="radiogroup" accessibilityLabel="Saved lists" style={{ gap: t.space[3] }}>
-          {ed.saved.map((l) => { const syms = savedSymbols(l), on = l.name === ed.sel, h = t.hue(hueOf(syms)), used = ed.usedBy(l.name), meta = `${plural(syms.length, "stock")} · ${fitShort(syms.length)}`; return (
-            <HueCard key={l.name} hue={h} on={on} onPress={() => { if (!on) ed.pick(l); }} accessibilityRole="radio" accessibilityState={{ selected: on, checked: on }} accessibilityLabel={`${l.name}. ${[meta, used].filter(Boolean).join(" · ")}`} accessibilityHint={syms.join(", ")} style={{ gap: t.space[1] }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[2] }}><T size="sm" weight="600" numberOfLines={1} style={{ flex: 1 }}>{l.name}</T><Tick on={on} colour={h.h} /></View>
-              <TileStack symbols={syms} ring={h.ht} />
-              <T size="cap" style={{ color: h.h }}>{meta}</T>{used && <T size="cap">{used}</T>}</HueCard>); })}
-          <HueCard hue={{ h: t.c.text, ht: t.c.surface, hl: t.c.lineStrong }} on={ed.isNew} onPress={() => { if (!ed.isNew) ed.pick(null); }} accessibilityRole="radio" accessibilityState={{ selected: ed.sel === NEW_LIST, checked: ed.sel === NEW_LIST }} accessibilityLabel="New list" style={{ gap: t.space[1] }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[2] }}><T weight="600">+</T><T size="sm" weight="600" style={{ flex: 1 }}>New list</T><Tick on={ed.isNew} /></View>
-            <T size="cap" tone="text2">{ed.isNew ? (n.total ? "Not saved yet" : "Empty") : "Start from scratch"}</T></HueCard>
-        </View>
-      )}
+    <View style={{ gap: t.space[4] }}>
+      {back}{title(ed.isNew ? "New list" : ed.cur?.name ?? ed.name)}
       {missing && <Note>{"Saved lists need a database update that isn't applied yet. You can still check tickers and use them."}</Note>}
-      {ed.lists.isError && !missing && <><Alert>{`Couldn't load your saved lists: ${rpcErrorText(ed.lists.error)}`}</Alert><Btn label="Try again" onPress={() => { void ed.lists.refetch(); }} /></>}
-
-      <LinearGradient colors={[tint.ht, t.c.surface]} locations={[0, 0.6]} start={{ x: 0, y: 0 }} end={{ x: 0.7, y: 1 }} style={{ gap: t.space[4], padding: t.space[4], borderRadius: t.radius.row, borderWidth: 1, borderColor: tint.hl }}>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "baseline", columnGap: t.space[3] }}><T size="sm" weight="600" accessibilityRole="header">{ed.isNew ? "New list" : `Editing “${ed.cur?.name ?? ed.name}”`}</T><T size="cap" weight="600" style={{ color: n.full ? t.c.warnText : n.total ? hue.h : t.c.text2 }}>{`${n.total} of ${MAX_TICKERS} tickers`}</T></View>
+      {ed.lists.isError && !missing && <Alert>{`Couldn't load your saved lists: ${rpcErrorText(ed.lists.error)}`}</Alert>}
+      <View style={{ gap: t.space[4], padding: t.space[4], borderRadius: 20, borderWidth: 1, borderColor: tint.hl, backgroundColor: t.c.surface }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "baseline", columnGap: t.space[3] }}><T size="sm" weight="600" accessibilityRole="header">{ed.isNew ? "Not saved yet" : "Its stocks"}</T><T size="cap" weight="600" style={{ color: n.full ? t.c.warnText : n.total ? hue.h : t.c.text2 }}>{`${n.total} of ${MAX_TICKERS} tickers`}</T></View>
         <View style={{ height: 5, borderRadius: 3, backgroundColor: t.c.lineStrong, overflow: "hidden" }}><View style={{ height: 5, width: `${Math.min(1, n.total / MAX_TICKERS) * 100}%`, backgroundColor: tint.h }} /></View>
         <View style={{ gap: t.space[2] }}><Label>List name</Label><TextInput {...field} accessibilityLabel="List name" value={ed.name} maxLength={MAX_NAME} placeholder="e.g. AI infrastructure" autoComplete="off" onChangeText={ed.setName} style={[field.style, { borderRadius: t.radius.pill }]} /></View>
         {usedBy && <Note>{`${usedBy}. ${LIST_EDIT_NOTE}`}</Note>}
@@ -121,7 +152,7 @@ function MyLists({ ed }: { ed: ListEditor }) {
         {ed.cur && historySymbols(ed.cur).length > 0 && <History symbols={historySymbols(ed.cur)} asked={ed.asked} />}
         {ed.cur && ed.deleteMissing() && <Note>{"Deleting a list needs a database update that isn't applied yet. The list stays saved."}</Note>}
         {ed.del.kind === "error" && <Alert>{ed.del.text}</Alert>}
-      </LinearGradient>
+      </View>
       <View accessible style={{ flexDirection: "row", gap: t.space[3], borderTopWidth: 1, borderTopColor: t.c.line, paddingTop: t.space[4] }}><HueIcon name="lock" size={16} color={t.c.up} /><Note style={{ flex: 1 }}><T size="sm" weight="600">Safety filters always on.</T>{` ${FILTERS_ON}`}</Note></View>
 
       <Sheet open={about !== null} onClose={() => setAbout(null)} title={about ?? ""}>{about && <>{companyName(about) !== about && <T tone="text2">{companyName(about)}</T>}<StockSummary symbol={about} /></>}</Sheet>

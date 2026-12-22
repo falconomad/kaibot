@@ -3,10 +3,13 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_FIELDS, ENTER_MAX, ENTER_MIN, LIST_MIN, STAY_MAX, fitToList, holdsMax, listFit, groupOfRule, whyNoExperiment, autoName, budgetFrom, budgetLine, factsLine, fieldsFrom, freezeBlocker,
-  addMonths, experimentRefusal, expectedBy, noteLine, lockedRows, mayExperiment, nextMonday, normalise, readBack, ruleFrom, sentence, sentenceParts, stateLine, tiles, toggleSignal,
+  addMonths, experimentRefusal, expectedBy, noteLine, lockedRows, mayExperiment, nextMonday, normalise, readBack, ruleFrom, sentence, sentenceParts, tiles, toggleSignal,
   toWire, usedByLine, verdict, withEnter, withStay, type RuleFields,
 } from "./rules";
+import { ruleRow } from "./rulesview";
 
+/** the one line under a rule's name in the library */
+const subOf = (r: Parameters<typeof ruleRow>[0]) => ruleRow(r).sub;
 const f = (o: Partial<RuleFields> = {}): RuleFields => ({ ...DEFAULT_FIELDS, signals: ["mom_12_1"], ...o });
 const budget = { limit: 3, used: 1, left: 2, resetsOn: "2027-01-01" };
 const okList = { name: "AI", accepted: 24, refused: [], checking: 0 };
@@ -161,7 +164,7 @@ describe("results (R6): words first, four tiles, nothing invented", () => {
     expect(t).toHaveLength(4);
     expect(t.map((x) => x.value)).toEqual(["+1.1% a year", "+0.2% a year", "yes", "above 3.0% a year"]);
     expect(factsLine(r.result)).toBe("Deepest fall 18% (SPY 24%) · invested on average 82% · about 6 trades a week");
-    expect(stateLine(r)).toBe("Did not pass (Wed 3 Mar 2027) · idea 5 of yours");
+    expect(subOf(r)).toBe("Did not pass (Wed 3 Mar 2027) · idea 5 of yours");
   });
   it("a figure the server did not send is a dash with 'not available yet'", () => {
     const t = tiles(ruleFrom({ ...raw, result: { tested_on: "2027-03-03" } })!.result);
@@ -174,7 +177,7 @@ describe("results (R6): words first, four tiles, nothing invented", () => {
     expect(verdict(q).head).toBe("Waiting for its test: expected by Fri 18 Dec.");
     expect(verdict(q).body).toContain("once each weekday, up to 3 a day");
     expect(verdict(q).body).not.toMatch(/tells you|will tell|16 Dec|switched on/);
-    expect(stateLine(q)).toMatch(/^Locked · waiting for its test, expected by Fri 18 Dec/);
+    expect(subOf(q)).toBe("Waiting for its test, by Fri 18 Dec");
     expect(verdict(ruleFrom({ ...raw, state: "queued", result: null })!).head).toBe("Waiting for its test.");
     const cnr = verdict(ruleFrom({ ...raw, state: "could_not_run", result: { missing: "prices for CRWV" } })!).body;
     expect(cnr).toMatch(/^Missing: prices for CRWV\./);
@@ -278,13 +281,13 @@ describe("0087 (#1583 #1582): the list's verdict and the experiment request", ()
   it("kb_rules' test.verdict says passed / did not pass without the whole result (#1583)", () => {
     const passed = ruleFrom({ ...base, test: { state: "done", has_result: true, verdict: "passed", tested_on: "2026-12-18", idea_no: 3 } })!;
     expect(passed.state).toBe("passed");
-    expect(stateLine(passed)).toBe("Passed on its own (Fri 18 Dec) · idea 3 of yours");
+    expect(subOf(passed)).toBe("Passed on its own (Fri 18 Dec) · idea 3 of yours");
     const failed = ruleFrom({ ...base, fields: { ...base.fields, universe: { kind: "list", list_id: 3, list_name: "AI" } },
       test: { state: "done", has_result: true, verdict: "did_not_pass", tested_on: "2026-12-18", exploratory_only: true } })!;
-    expect(stateLine(failed)).toBe("Did not pass (Fri 18 Dec) · exploratory only");
+    expect(subOf(failed)).toBe("Did not pass (Fri 18 Dec) · exploratory only");
     // an older server: no verdict in the list, but it says a result exists
-    expect(stateLine(ruleFrom({ ...base, test: { state: "done", has_result: true } })!)).toBe("Tested · open to see the result");
-    expect(stateLine(ruleFrom({ ...base, test: { state: "done", has_result: false } })!)).toBe("Tested · the result is not available yet");
+    expect(subOf(ruleFrom({ ...base, test: { state: "done", has_result: true } })!)).toBe("Tested · open to see the result");
+    expect(subOf(ruleFrom({ ...base, test: { state: "done", has_result: false } })!)).toBe("Tested · the result is not available yet");
   });
   it("reads the cannot-pass reasons, in words, from the result or the test", () => {
     const r = ruleFrom({ rule: { ...base, test: { state: "done", verdict: "did_not_pass" } },
@@ -296,7 +299,7 @@ describe("0087 (#1583 #1582): the list's verdict and the experiment request", ()
     const r = ruleFrom({ ...base, test: { state: "done", verdict: "passed", may_experiment: false, why_not_experiment: null },
       experiment: { id: 1, rule_id: 3, state: "requested", ends_on: "2027-04-05", confirm_first: 4, requested_at: "2026-12-17T20:00:00Z", runs_on_paper: false } })!;
     expect(groupOfRule(r)).toBe("experiments");
-    expect(stateLine(r)).toBe("Paper experiment requested · nothing runs it yet");
+    expect(subOf(r)).toBe("Paper experiment requested · nothing runs it yet");
     expect(mayExperiment(r)).toBe(false);
     const stopped = ruleFrom({ ...base, test: { state: "done", verdict: "passed" }, experiment: { state: "stopped", runs_on_paper: false } })!;
     expect(groupOfRule(stopped)).toBe("tested");

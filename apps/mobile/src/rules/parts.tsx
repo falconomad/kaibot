@@ -1,6 +1,5 @@
 // The small pieces of the Rules screens: the web's .banner, .rules-note, .rules-label, .gc cards, choices and <details>,
 // on the kit. A hue is a label, never a meaning: a word or a tick is always beside it.
-import { LinearGradient } from "expo-linear-gradient";
 import { Children, type ComponentRef, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, type StyleProp, View, type ViewStyle, useWindowDimensions } from "react-native";
 import { HUE_ICONS, type IconName } from "@kaibot/shared/hueIcons";
@@ -83,13 +82,13 @@ export function useCols(min: number, gap = 8, sides = 32): number {
   const { width, fontScale } = useWindowDimensions();
   return Math.max(1, Math.floor((width - sides + gap) / (min * Math.max(1, Math.min(fontScale, 1.3)) + gap)));
 }
-/** A card in a hue: the tint runs out into the surface; picked, its frame takes the hue. */
-export function HueCard({ hue, on = false, flat = false, children, onPress, style, disabled, ...a11y }: { hue?: HueColours; on?: boolean; /** one even tint (a picked choice), not one that runs out */ flat?: boolean; children: ReactNode; onPress?: () => void; style?: StyleProp<ViewStyle>; disabled?: boolean;
+/** A card with a hue's frame on the plain surface (owner, 22 Dec 2026: no coloured fill behind cards); picked, the frame takes the whole hue. */
+export function HueCard({ hue, on = false, children, onPress, style, disabled, ...a11y }: { hue?: HueColours; on?: boolean; children: ReactNode; onPress?: () => void; style?: StyleProp<ViewStyle>; disabled?: boolean;
   accessibilityRole?: "button" | "radio" | "checkbox"; accessibilityLabel?: string; accessibilityHint?: string; accessibilityState?: object }) {
   const t = useTheme();
   const inner = (
-    <LinearGradient colors={hue ? [hue.ht, flat ? hue.ht : t.c.surface] : [t.c.bg, t.c.bg]} locations={[0, 0.85]} start={{ x: 0, y: 0 }} end={{ x: 0.7, y: 1 }}
-      style={[{ flexGrow: 1, minHeight: t.size.row, borderWidth: hue || on ? 2 : 1, margin: hue || on ? 0 : 1, borderColor: on ? hue?.h ?? t.c.text : hue?.hl ?? t.c.line, borderRadius: t.radius.row, padding: t.space[3], gap: t.space[2] }, style]}>{children}</LinearGradient>
+    <View
+      style={[{ flexGrow: 1, backgroundColor: hue ? t.c.surface : t.c.bg, minHeight: t.size.row, borderWidth: hue || on ? 2 : 1, margin: hue || on ? 0 : 1, borderColor: on ? hue?.h ?? t.c.text : hue?.hl ?? t.c.line, borderRadius: t.radius.row, padding: t.space[3], gap: t.space[2] }, style]}>{children}</View>
   );
   return onPress ? <Press onPress={() => { buzz("tick"); onPress(); }} disabled={disabled} scale={0.98} style={{ flexGrow: 1 }} {...a11y}>{inner}</Press> : <View style={{ flexGrow: 1 }}>{inner}</View>;
 }
@@ -103,7 +102,7 @@ export function GroupBody({ name, symbols, meta, on, icon, hue, narrow = false, 
         {icon && <View style={{ width: small, height: small, borderRadius: narrow ? t.radius.tag : t.radius.input, backgroundColor: t.c.surface, alignItems: "center", justifyContent: "center" }}><HueIcon name={icon} color={hue.h} /></View>}
         <T size="sm" weight="600" style={{ flex: 1, lineHeight: 19, alignSelf: "center" }}>{name}</T>{!narrow && <Tick on={on} colour={hue.h} />}
       </View>
-      <TileStack symbols={symbols} full={narrow ? 3 : 5} show={narrow ? 3 : 4} open={open} ring={hue.ht} />
+      <TileStack symbols={symbols} full={narrow ? 3 : 5} show={narrow ? 3 : 4} open={open} ring={t.c.surface} />
       <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[1], minHeight: 24, marginTop: "auto" }}>
         <T size="cap" weight="600" style={{ flex: 1, color: hue.h }}>{meta}</T>{narrow && on && <Tick on colour={hue.h} />}
       </View>
