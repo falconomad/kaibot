@@ -30,6 +30,8 @@ WRITE_ALLOWED = {("labeler.yml", "label"): {"pull-requests": "write"},
                  ("drills.yml", "report"): {"issues": "write"},  # the same, for a failing fail-safe drill
                  ("review-dates.yml", "report"): {"issues": "write"},  # #1266: switches past their review date
                  ("restore-drill-age.yml", "report"): {"issues": "write"},  # #1552: the restore drill is overdue
+                 # the logo tiles' colours, monthly: one JSON file on its own branch and the pull request, gh api only
+                 ("logo-colors.yml", "propose"): {"contents": "write", "pull-requests": "write"},
                  ("release.yml", "tag"): {"contents": "write"},  # #682: the rel-YYYYMMDD-N tag, gh api only
                  ("release-why.yml", "post"): {"statuses": "write"}}  # #1255: the release/why status, gh api only
 # the only secrets any workflow may read: workflow file -> (job, the secrets it reads)

@@ -26,8 +26,8 @@
 // {available: false} and Alpaca is not asked (the page then hides the line). It sends Alpaca a GET to one fixed address
 // of the data host and holds no other: it cannot place, change or cancel anything. Keys come from the environment only and are never logged or returned.
 // The answer: {available, as_of, window, feed, prints: [{symbol, price, at}]}: no quantity, no cost, no account.
-import { type ExtSession, etParts, extWindow } from "./_extsession";
-import { closeMin, isTradingDay } from "../src/lib/nyse";
+import { type ExtSession, etParts, extWindow } from "./_extsession.js";
+import { closeMin, isTradingDay } from "../src/lib/nyse.js";
 
 /** W6-35 (#1599): the window now by the NYSE calendar, as the page decides it (lib/extended.extNow): after hours start
  *  at the day's own close (13:00 ET on an early close), and a weekday holiday has no pre-market or after hours. */

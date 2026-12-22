@@ -202,9 +202,11 @@ table.list td.r, table.list th.r { text-align: right; }
   font-weight: 700; letter-spacing: -0.01em; overflow: hidden; -webkit-mask: var(--squircle) center / 100% 100% no-repeat; mask: var(--squircle) center / 100% 100% no-repeat; }
 .badge::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--squircle-line) center / 100% 100% no-repeat; }
 .badge.logo { background: var(--tile-bg, var(--grey-50)); }
+/* the light theme: a dark hairline, so a logo on its own pure white keeps its tile on a white card */
+:root[data-theme="light"] .badge.logo::after { filter: invert(1); }
 /* initials: a dark tint, or its light twin in the light theme (#720), with --ink letters (StockBadge TINTS, LIGHT_TINTS) */
 .badge.ini { background: var(--tint); } :root[data-theme="light"] .badge.ini { background: var(--tint-l); }
-.badge.logo img { width: 100%; height: 100%; object-fit: contain; padding: var(--tile-pad, 12%); display: block; opacity: 0; transition: opacity var(--d-base) var(--ease); }
+.badge.logo img { flex: none; width: calc(100% - 2 * var(--tile-pad, 12%)); height: calc(100% - 2 * var(--tile-pad, 12%)); max-width: none; object-fit: contain; display: block; opacity: 0; transition: opacity var(--d-base) var(--ease); }
 .badge.logo img.loaded { opacity: 1; }
 .badge.sys { background: var(--surface-2); color: var(--text-2); }
 /* a system row's icon keeps its meaning colour: a halt is red */
@@ -617,6 +619,9 @@ button.more-row { width: 100%; border: 0; border-top: 1px solid var(--line); bor
   border-radius: var(--r-pill); color: var(--text-2); font-size: var(--t-sm); text-decoration: none; }
 .seg-links a[aria-current=page] { background: var(--text); color: var(--bg); }
 .rows { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
+/* the browser lays out and paints a list's rows from the sixth on only when they are near the screen (a page opens
+   sooner); a row keeps its last height, so the page's length and scroll place hold. Focus rings sit inside the row. */
+:is(.rows, .lc) > :nth-child(n+6) { content-visibility: auto; contain-intrinsic-block-size: auto 88px; }
 .rows > li + li > .row, .rows > li + li > .day-head { border-top: 1px solid var(--line); }
 .row { display: flex; align-items: center; gap: var(--sp-4); width: 100%; min-height: var(--row); height: auto; padding: var(--sp-3) var(--sp-4); border: 0; border-radius: 0;
   background: transparent; color: var(--text); font-weight: 400; text-align: left; }

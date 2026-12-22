@@ -20,7 +20,7 @@ import { ROUTE_LOADERS as load } from "./routes";
 import { makeQueryClient } from "./lib/queryclient";
 import { hasStoredSession, primeGlowArrival, primeGlowFromUrl } from "./lib/glow";
 import { startTheme } from "./lib/theme";
-import { importWithRetry, prefetchSafetyWhenIdle } from "./lib/prefetch";
+import { calm, importWithRetry, prefetchSafetyWhenIdle } from "./lib/prefetch";
 import { SafetyFallback } from "./components/SafetyFallback";
 import { preloadPath, prefetchStart, rememberSeen } from "./lib/startup";
 import { afterFirstData } from "./pwa/after";
@@ -87,18 +87,20 @@ const TABS = {
 
 /** P7-3 (#1634): the pages a tab or a segment opens, loaded at the first idle moment after the owner's first screen
  *  (Safety's chunk is warmed first, lib/prefetch.ts), one after another. The service worker stores them anyway. */
-const TAB_PAGES = [Health, Positions, Tape, Rules, StockLists, Rule, More, Results, Settings, TradeDetailPage, RuleScreen, HowItDecides];
-/** Then the tabs' first answers are asked for (lib/warm), and `ready` lets the shell build the tab pages ahead: when the
- *  answers are in, or after 3 s without them. */
+const TAB_PAGES = [Health, Positions, Rules, More, Tape, StockLists, Rule, Results, Settings, TradeDetailPage, RuleScreen, HowItDecides];
+/** The four tabs first, then their first answers (lib/warm), then `ready`: the shell may build the tab pages ahead (when the
+ *  answers are in, or after 3 s without them); then the pages below the tabs. Every step waits for a calm moment. */
 function preloadTabsWhenIdle(ready: () => void) {
-  const idle = (globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
-  const go = () => {
-    void TAB_PAGES.reduce<Promise<void>>((p, pg) => p.then(() => pg.preload()), Promise.resolve())
-      .then(() => import("./lib/warm"))
-      .then((m) => Promise.race([m.warmTabs(qc), new Promise((r) => setTimeout(r, 3_000))]))
-      .catch(() => undefined).then(ready);
+  const load = async (pages: { preload: () => Promise<void> }[]) => { for (const p of pages) { await calm(); await p.preload(); } };
+  const go = async () => {
+    await load(TAB_PAGES.slice(0, 4));
+    await calm();
+    await import("./lib/warm").then((m) => Promise.race([m.warmTabs(qc), new Promise((r) => setTimeout(r, 3_000))])).catch(() => undefined);
+    await calm();
+    ready();
+    await load(TAB_PAGES.slice(4));
   };
-  if (idle) idle(go, { timeout: 4_000 }); else setTimeout(go, 1_000);
+  setTimeout(() => { void go(); }, 300);
 }
 
 // Polls pause in hidden tabs; a refocus refetches only data older than 30 s (lib/poll.ts), so switching back to the tab
