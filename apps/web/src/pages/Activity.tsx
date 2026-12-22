@@ -264,7 +264,7 @@ export function Tape() {
               : r.kind === "ca" ? caView(r.c) : r.kind === "unf" ? unfView(r.u) : r.kind === "order" ? orderView(r.o) : r.kind === "plan" ? planView(r.p) : rowView(r.it);
             const sym = r.kind === "item" ? r.it.symbol : r.kind === "order" ? r.o.symbol : r.kind === "ca" ? r.c.symbol : r.kind === "unf" ? r.u.symbol : null;
             const side = r.kind === "order" ? r.o.side : null; // the corner mark: bought or sold
-            // colour v6: a decision is blue, a halt or an alert amber (a breach keeps the red row it had)
+            // colour v6: a decision is blue, a halt or an alert amber (approved prototype); the words say which limit
             const t: Tone | null = sym ? null : r.kind === "plan" ? "blue" : r.kind === "halt" || (r.kind === "ca" && r.c.tone !== "note") ? "amber" : "grey";
             const own = timedKind(r) ? clock(r.ts) : null;
             const timed = own !== null && own !== dayTime;
