@@ -1,5 +1,5 @@
 # ruff: noqa: E501  (the browser scripts here are JavaScript inside strings, as in mobile_check.py)
-"""W4-13 (#1227): Settings' invite card says each refusal of kb_invite_create in plain words (the server's sentence is
+"""W4-13 (#1227): Settings' invite card (Settings > People since S7-26) says each refusal of kb_invite_create in plain words (the server's sentence is
 not shown), at 320 and 393 px."""
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ def run(browser, dist, fails: list[str]) -> None:
             ctx.add_init_script(mc.signed_in(now))
             ctx.route("**/*", refusing(mc.serve(mock_data.Mock("running", now), dist, now), body))
             pg = ctx.new_page()
-            pg.goto(audit.APP + "/settings", wait_until="load")
+            pg.goto(audit.APP + "/settings?s=people", wait_until="load")
             try:
                 pg.wait_for_selector("#inv-email", timeout=10000)
                 pg.fill("#inv-email", "friend@example.com")
