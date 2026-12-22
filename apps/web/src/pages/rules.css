@@ -91,7 +91,6 @@ h1.rules-top-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: var(--t
   padding: var(--sp-3) var(--sp-4) var(--sp-3); background: var(--surface);
   border-top: 1px solid var(--rule); display: flex; flex-direction: column; gap: var(--sp-2); }
 /* R5 */
-.rules-quote { margin: var(--sp-1) 0 0; padding: var(--sp-3) var(--sp-4); border-left: 2px solid var(--control); background: var(--surface-2); border-radius: 0 var(--r-input) var(--r-input) 0; font-size: var(--t-sm); line-height: 1.5; }
 .rules-ticks { border: 0; padding: 0; margin: var(--sp-2) 0 0; display: flex; flex-direction: column; gap: var(--sp-3); }
 .rules-ticks label, .rules-tickline { display: flex; gap: var(--sp-3); align-items: flex-start; font-size: var(--t-sm); line-height: 1.45; min-height: 44px; }
 .rules-ticks input, .rules-tickline input { flex: none; margin-top: var(--sp-hair); accent-color: var(--ink); }
@@ -101,7 +100,6 @@ h1.rules-top-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: var(--t
 .rules-reshead .page-title { margin-bottom: 0; }
 .rules-verdict { margin-bottom: var(--sp-4); }
 .rules-verdict h2 { font-size: var(--t-lg); margin-bottom: var(--sp-2); }
-.rules-verdict.queued, .rules-verdict.testing { border-style: dashed; border-color: var(--exp-line); }
 .rules-tilerow { list-style: none; margin: 0 0 var(--sp-4); padding: 0; display: grid; gap: var(--sp-3); grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 1100px) { .rules-tilerow { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .rules-figure { display: flex; flex-direction: column; gap: var(--sp-2); }
@@ -118,8 +116,6 @@ h1.rules-top-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: var(--t
 .rules-ask { display: flex; flex-direction: column; gap: var(--sp-3); margin-top: var(--sp-3); background: var(--surface); }
 
 /* R7, R8 */
-.rules-form input[type=date] { font: inherit; min-height: 48px; padding: 0 var(--sp-4); border: 1px solid var(--control); border-radius: var(--r-input);
-  background: var(--paper); color: var(--ink); margin-top: var(--sp-2); }
 .rules-form .rules-tickline { margin: var(--sp-4) 0; }
 .rules-plan { margin-top: var(--sp-3); }
 .rules-plantext { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: var(--t-sm); line-height: 1.5; margin: 0; }
