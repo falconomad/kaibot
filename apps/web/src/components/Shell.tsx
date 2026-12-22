@@ -197,17 +197,16 @@ const dotName = (dot: EngineDot) => (dot === "breach" ? "halted" : dot === "offl
 /** Desktop and tablet navigation (page_map_v5.md sections 3 and 4). Every link is in the row; from 761 to 1099 px the
  *  links after the fourth are hidden by app.css and offered in the More ▾ menu instead, whose label names the current
  *  page when it is one of them. Safety carries the tab bar's dot, and so does More ▾ while Safety is folded into it. */
-export const TopNav = memo(function TopNav({ dot }: { dot: EngineDot }) {
+export function TopNav({ dot }: { dot: EngineDot }) {
   const { pathname } = useLocation();
   const folded = NAV.slice(SHOWN);
   const here = folded.find((n) => under(pathname, n.to) || (n.to === DEST.results && under(pathname, "/report")));
   const tab = tabOf(pathname);
-  const tapped = useTapped();
-  const isOn = (to: string) => (tapped.on ? tapped.on === to : to === DEST.results ? !!here && here.to === to : tab === to);
+  const isOn = (to: string) => (to === DEST.results ? !!here && here.to === to : tab === to);
   return (
     <nav className="topnav" aria-label="Main">
       {NAV.map((n, i) => (
-        <Link key={n.to} to={n.to} {...warm(n.to)} onClick={(e) => tapped.tap(e, n.to)} className={[isOn(n.to) && "active", i >= SHOWN && "nav-fold"].filter(Boolean).join(" ") || undefined}
+        <Link key={n.to} to={n.to} {...warm(n.to)} className={[isOn(n.to) && "active", i >= SHOWN && "nav-fold"].filter(Boolean).join(" ") || undefined}
           aria-current={isOn(n.to) ? "page" : undefined}
           aria-label={n.to === "/safety" && dot ? `${n.label}, ${dotName(dot)}` : undefined}>
           {n.label}{n.to === "/safety" && dot && <i className={`tab-dot nav-dot ${dot}`} aria-hidden="true" />}
@@ -219,7 +218,7 @@ export const TopNav = memo(function TopNav({ dot }: { dot: EngineDot }) {
         items={folded.map((n) => ({ to: n.to, label: n.label, warm: warm(n.to), dot: null }))} />
     </nav>
   );
-});
+}
 
 /** The account menu (⚙, page_map_v5.md section 3; the owner's choice 3A): Settings, Help and Sign out, from 761 px. */
 export function AccountMenu() {

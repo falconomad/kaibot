@@ -9,7 +9,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { CALM_MS, calm } from "./lib/prefetch";
 import { KeptPages } from "./components/KeptPages";
-import { TabBar, TopNav, useRunCtx } from "./components/Shell";
+import { TabBar, useRunCtx } from "./components/Shell";
 import css from "./app.css?raw";
 import { SegLinks } from "./components/SegLinks";
 import mainSrc from "./main.tsx?raw";
@@ -70,19 +70,6 @@ describe("a change of tab", () => {
     expect(document.getElementById("here")).not.toBeNull(); // the page on screen stays
     expect(tab("Safety").getAttribute("aria-current")).toBe("page");
     expect(tab("Home").getAttribute("aria-current")).toBeNull();
-  });
-
-  it("marks a link of the desktop's top row at once too", async () => {
-    const never = new Promise<void>(() => {});
-    const Slow = () => { use(never); return null; };
-    document.body.innerHTML = '<div id="app"></div>';
-    root = createRoot(document.getElementById("app")!);
-    const Bar = () => { const nav = useNavigate(); return <div onClickCapture={(e) => { const a = (e.target as Element).closest("a"); if (a) { e.preventDefault(); startTransition(() => nav(a.getAttribute("href")!)); } }}><TopNav dot={null} /></div>; };
-    await act(async () => { root!.render(<MemoryRouter><Suspense fallback={null}><Bar /><Routes><Route index element={null} /><Route path="safety" element={<Slow />} /></Routes></Suspense></MemoryRouter>); });
-    const on = () => [...document.querySelectorAll(".topnav > a[aria-current=page]")].map((a) => a.textContent);
-    expect(on()).toEqual(["Home"]);
-    await act(async () => { [...document.querySelectorAll<HTMLAnchorElement>(".topnav > a")].find((a) => a.textContent === "Safety")!.click(); });
-    expect(on()).toEqual(["Safety"]);
   });
 
   it("shows a page as it was left without drawing it again, then brings it up to date", async () => {

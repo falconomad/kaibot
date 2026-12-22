@@ -1,7 +1,9 @@
-// The tapped tab, menu link or segment lights up in the tap's own frame. The page behind it is drawn as a transition, which
+// The tapped tab or segment lights up in the tap's own frame. The page behind it is drawn as a transition, which
 // may take a few frames (and waits for a page file still on its way); until then nothing on the screen answered the
 // finger. Dropped when the address changes, and when the page it stands on is left (a page stays mounted while it is away,
-// components/KeptPages.tsx). In the first load (the shell), so it is kept tiny.
+// components/KeptPages.tsx). Not for the desktop's
+// top row (Product, 23 Dec 2026): it answers quickly as it is, and marking it first brought the page later on slow machines.
+// In the first load (the shell), so it is kept tiny.
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 
