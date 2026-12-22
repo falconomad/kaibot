@@ -80,10 +80,13 @@ def test_app_only_runs_the_app_job_and_neither_the_python_suite_nor_web_nor_the_
         assert "apps/mobile" in text or "packages/shared" in text, f
 
 
-def test_a_web_change_never_starts_the_app_job():
-    """A web lane's pull request is never held up by the app: what the app reads of the web is checked on main."""
-    assert decide("apps/web/src/lib/fmt.ts")["mobile"] == "false"
-    assert decide("apps/web/src/tokens.css")["mobile"] == "false"
+def test_a_change_in_the_webs_source_starts_the_app_job():
+    """The phone app runs the web's hooks, words and colours (Product, 22 Dec 2026; before, only main checked them). The
+    job is not required, so it warns and never holds a web pull request up."""
+    assert decide("apps/web/src/lib/fmt.ts")["mobile"] == "true"
+    assert decide("apps/web/src/tokens.css")["mobile"] == "true"
+    assert decide("apps/web/scripts/mobile_check.py")["mobile"] == "false"
+    assert decide("apps/web/vercel.json")["mobile"] == "false"
     assert decide("src/kaibot/engine/core.py")["mobile"] == "false"
 
 
