@@ -1,7 +1,7 @@
 import { LinearGradient } from "expo-linear-gradient";
 import type { ReactNode } from "react";
 import { Children, Fragment, isValidElement } from "react";
-import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
+import { type StyleProp, StyleSheet, View, type ViewStyle, useWindowDimensions } from "react-native";
 import { tintOf } from "@kaibot/shared/tile";
 import { type Tone, useTheme } from "../theme";
 import { Icon } from "./Icon";
@@ -22,7 +22,7 @@ interface RowProps { /** the tile or icon at the left */ start?: ReactNode; titl
   onPress?: () => void; /** its tint fades in from the left */ symbol?: string; /** a filled row in a tone */ tone?: Tone; chevron?: boolean; accessibilityLabel?: string; accessibilityHint?: string; testID?: string; disabled?: boolean }
 /** One row: at least 64 high, 16 at the sides, as on the web. */
 export function Row({ start, title, sub, end, onPress, symbol, tone, chevron = false, testID, disabled, ...a11y }: RowProps) {
-  const t = useTheme();
+  const t = useTheme(), small = useWindowDimensions().width <= 360; // the web's rows on the smallest phones
   const fill = tone ? t.tone(tone) : null;
   const body = (
     <>
@@ -37,7 +37,7 @@ export function Row({ start, title, sub, end, onPress, symbol, tone, chevron = f
       {chevron && <Icon d="chevron" size={18} color={t.c.text3} />}
     </>
   );
-  const box: ViewStyle = { flexDirection: "row", alignItems: "center", gap: t.space[4], minHeight: t.size.row, paddingVertical: t.space[3], paddingHorizontal: t.space[4], overflow: "hidden" };
+  const box: ViewStyle = { flexDirection: "row", alignItems: "center", gap: t.space[small ? 2 : 4], minHeight: t.size.row, paddingVertical: t.space[3], paddingHorizontal: t.space[small ? 3 : 4], overflow: "hidden" };
   return onPress ? <Press scale={0.99} onPress={onPress} disabled={disabled} style={box} testID={testID} {...a11y}>{body}</Press>
     : <View accessible={!!a11y.accessibilityLabel} style={box} testID={testID} {...a11y}>{body}</View>;
 }

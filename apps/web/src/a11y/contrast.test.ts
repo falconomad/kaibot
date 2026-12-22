@@ -13,7 +13,7 @@ const css = `${appCss}\n${listsCss}\n${toggleCss}\n${ssCss}`;
 import tokens from "../tokens.css?raw";
 import v4 from "../v4tokens.css?raw";
 import badge from "../components/StockBadge.tsx?raw";
-import { LIGHT_TINTS, TINTS } from "../components/StockBadge";
+import { LIGHT_TINTS, TINTS } from "../lib/tile";
 
 type Rgb = [number, number, number];
 const rgb = (hex: string): Rgb => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as Rgb;

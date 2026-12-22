@@ -22,7 +22,9 @@ import { T } from "./Text";
 import { timing, useStill } from "./motion";
 import { useScrub } from "./useScrub";
 
-const PAD = { t: 12, r: 44, b: 6, l: 4 };
+const EDGE = { t: 12, b: 6, l: 4 };
+/** Room at the right for the scale's words: "$10,100" is wider than "+1.2%". */
+const gutter = (data: Curve[], view: ChartView) => (view === "usd" ? Math.max(44, Math.round(String(Math.round(Math.max(...data.map((d) => d.pot), 1))).length * 8 + 14)) : 44);
 const whole = (v: number) => `$${Math.round(v).toLocaleString("en-US")}`;
 let drawnOnce = false;
 
@@ -33,7 +35,8 @@ export interface PotChartProps { data: Curve[]; start: number; /** below the run
 export function PotChart({ data, start, peaks, endLine = null, same = false, base, markers = [], caption, controls, height = 170, benchLabel, views = true, table = false, orderDays = [] }: PotChartProps) {
   const t = useTheme(), still = useStill(), [w, setW] = useState(0), [pick, setView] = useState<ChartView>("usd"), [asTable, setTable] = useState(false), [note, setNote] = useState(false);
   const hasPeaks = !!peaks && peaks.length === data.length, view: ChartView = !views || (pick === "peak" && !hasPeaks) ? "usd" : pick;
-  const g = useMemo(() => (w > 0 && data.length > 1 ? chartGeometry({ data, start, view, peaks, endLine, same, base, width: w, height, pad: PAD }) : null), [w, data, start, view, peaks, endLine, same, base, height]);
+  const right = gutter(data, view), PAD = useMemo(() => ({ ...EDGE, r: right }), [right]);
+  const g = useMemo(() => (w > 0 && data.length > 1 ? chartGeometry({ data, start, view, peaks, endLine, same, base, width: w, height, pad: PAD }) : null), [w, data, start, view, peaks, endLine, same, base, height, PAD]);
   const { index, gesture } = useScrub(data.length, w, PAD.l, PAD.r);
   const [first] = useState(() => !drawnOnce && !still), open = useSharedValue(first ? 0 : 1);
   useEffect(() => { if (w > 0 && first) { drawnOnce = true; open.set(withDelay(120, withTiming(1, timing("draw")))); } }, [w, first, open]);

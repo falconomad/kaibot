@@ -325,7 +325,7 @@ export const ease = {
 } as const;
 
 /** Colour groups per theme: a tone's text, tint, line and fill (components/tones.css), a hue's text, tint and line
- *  (components/hues.css, potbar.css), and the page glow's colour. */
+ *  (components/hues.css, potring.css), and the page glow's colour. */
 export const groups = {
   dark: {
     tones: {
@@ -466,6 +466,11 @@ export const groups = {
       },
       other: {
         h: "#C0C5CD",
+        ht: "#1B1E23",
+        hl: "#40454F"
+      },
+      cash: {
+        h: "#40454F",
         ht: "#1B1E23",
         hl: "#40454F"
       }
@@ -611,6 +616,11 @@ export const groups = {
       },
       other: {
         h: "#40454F",
+        ht: "#E4E6EA",
+        hl: "#808692"
+      },
+      cash: {
+        h: "#808692",
         ht: "#E4E6EA",
         hl: "#808692"
       }

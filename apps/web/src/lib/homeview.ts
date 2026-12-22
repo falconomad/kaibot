@@ -98,4 +98,3 @@ export function homeView(x: HomeInput) {
   return { daily, curve: c, live, end, spyAt, ranges, range, shown, shownBelow, sameAll, chip, pot, vsSpy, spyPct, vsSame, samePct, ended, newer, rows, note, runRule, endL, allTime, src, potFresh, rowsFresh, newsFresh,
     next, chartStart, rangeChange, caption, book };
 }
-export type HomeView = ReturnType<typeof homeView>;

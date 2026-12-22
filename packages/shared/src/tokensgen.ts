@@ -51,7 +51,7 @@ function classes(css: string, re: RegExp, scopes: Vars[]): Record<string, Record
   return out;
 }
 
-export function buildTokens(tokensCss: string, v4Css: string, huesCss = "", tonesCss = "", potbarCss = ""): string {
+export function buildTokens(tokensCss: string, v4Css: string, huesCss = "", tonesCss = "", ringCss = ""): string {
   const base = block(tokensCss, ":root");
   const dark = block(tokensCss, ':root, :root[data-theme="dark"]');
   const light = block(tokensCss, ':root[data-theme="light"]');
@@ -91,7 +91,7 @@ export function buildTokens(tokensCss: string, v4Css: string, huesCss = "", tone
   }
   const groups = (scope: Vars, hueScope: Vars) => ({
     tones: classes(tonesCss, /\.t-([a-z]+)\s*\{([^}]*)\}/g, [scope, roles, base]),
-    hues: classes(huesCss + potbarCss, /\.hue-([A-Za-z]+)\s*\{([^}]*)\}/g, [hueScope, scope, roles, base]),
+    hues: classes(huesCss + ringCss, /\.hue-([A-Za-z]+)\s*\{([^}]*)\}/g, [hueScope, scope, roles, base]),
     glow: glow(scope),
   });
   const hueDark = block(huesCss, ":root"), hueLight = block(huesCss, ':root[data-theme="light"]');
@@ -127,7 +127,7 @@ export const duration = ${lit(duration)} as const;
 export const ease = ${lit(ease)} as const;
 
 /** Colour groups per theme: a tone's text, tint, line and fill (components/tones.css), a hue's text, tint and line
- *  (components/hues.css, potbar.css), and the page glow's colour. */
+ *  (components/hues.css, potring.css), and the page glow's colour. */
 export const groups = ${lit({ dark: groups(dark, hueDark), light: groups({ ...base, ...light }, hueLight) })} as const;
 `;
 }

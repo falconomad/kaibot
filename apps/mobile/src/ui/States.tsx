@@ -33,11 +33,11 @@ export function ErrorState({ what, error, retry, compact = false }: { what: stri
 export function EmptyState({ children, action, next, title }: { title?: string; children: ReactNode; action?: ReactNode; next?: string | null }) {
   const t = useTheme();
   return (
-    <View style={{ alignItems: "center", gap: t.space[3], paddingVertical: t.space[8], paddingHorizontal: t.space[4] }}>
-      <View style={{ width: 48, height: 48, borderRadius: t.radius.pill, backgroundColor: t.c.surface2, alignItems: "center", justifyContent: "center" }}><Icon d="empty" stroke={1.8} /></View>
-      {title && <T size="lg" weight="600" accessibilityRole="header" style={{ textAlign: "center" }}>{title}</T>}
-      <T size="sm" tone="text2" style={{ textAlign: "center" }}>{children}</T>
-      {next ? <T size="sm" weight="500" style={{ textAlign: "center" }}>{next}</T> : null}
+    <View style={{ gap: t.space[2] }}>
+      <View style={{ width: 40, height: 40, borderRadius: t.radius.pill, backgroundColor: t.c.surface2, alignItems: "center", justifyContent: "center" }}><Icon d="empty" stroke={1.8} /></View>
+      {title && <T size="lg" weight="600" accessibilityRole="header">{title}</T>}
+      <T size="sm" tone="text2">{children}</T>
+      {next ? <T size="sm">{next}</T> : null}
       {action}
     </View>
   );

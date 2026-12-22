@@ -3,7 +3,8 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { PotChart, mondays, ordersText } from "./components/PotChart";
+import { PotChart, mondays } from "./components/PotChart";
+import { ordersText } from "./lib/chartwords";
 import type { Curve } from "./lib/model";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

@@ -6,7 +6,8 @@
 // value, gain and change today are at the account's price now (lib/marks.ts); otherwise at its close mark, and the
 // line under the count says which.
 import { RunBadges } from "../profiles/RunBadges";
-import { PotBar, inFilter } from "../components/PotBar";
+import { PotRing } from "../components/PotRing";
+import { inFilter } from "../lib/ring";
 import { Fact } from "../components/Tone";
 import "./positions.css";
 import { RULE_WHAT } from "../lib/rulewhat";
@@ -69,32 +70,16 @@ export function Positions() {
       day: o.day ?? null, days: v.days, sector: sectorName(o.p.sector), sells: nearestSell(o.p.sellWhen) };
   });
   // S7-20 (#1656): the stock sheet goes to the previous or next holding, in the order the rows are shown, without closing
-  // colour v6 (#1947): the pot bar's filter: one sector (or cash) at a time, the list follows
+  // colour v6 (#1947): the ring's filter: one sector (or cash) at a time, the list follows
   const shownOpen = phoneOrder(open, order).filter((o) => inFilter(only, secOf(o)));
   const at = sheet && !("id" in sheet) ? shownOpen.findIndex((o) => openKey(o) === openKey(sheet)) : -1;
   const sheetNav = at < 0 || shownOpen.length < 2 ? undefined : {
     prev: at > 0 ? () => setSheet(shownOpen[at - 1]) : null, next: at < shownOpen.length - 1 ? () => setSheet(shownOpen[at + 1]) : null,
     prevLabel: at > 0 ? `Previous: ${shownOpen[at - 1].symbol}` : "Previous", nextLabel: at < shownOpen.length - 1 ? `Next: ${shownOpen[at + 1].symbol}` : "Next" };
-  return (
-    <>
-      <section aria-labelledby="pos-h" className="pos-head">
-        <h1 id="pos-h" className="page-title">Portfolio</h1>
-        {/* #359: no count while the book loads or failed (a "0 open" there reads as data); a space keeps the line's height */}
-        <p className="muted num" style={{ margin: 0 }}>{countKnown ? <>{countWords(open.length, paper)}{open.length ? <> · <Tick value={invested} from={from}>{money(invested)}</Tick> invested</> : ""}
-          {shareWords(open.length, invested, pot)}</> : "\u00a0"}</p>
-        <RunBadges run={run} />
-        {open.some((o) => o.kind === "book") && <FreshNote f={fresh} what="Holdings" />}
-        {open.some((o) => o.kind === "book") && <ExtendedPot v={ext} />}
-        {line && <p className={`muted num ${line.ended ? "loss" : ""}`} style={{ margin: 0 }} title={`peak ${money(line.peak)}, now ${money(line.equity)}`}>{lineText(line)}</p>}
-        {!showClosed && open.length > 0 && pot !== null && pot > 0 && <PotBar stocks={open.map((o) => ({ symbol: o.symbol, value: o.value, sector: secOf(o) }))} cash={Math.max(0, pot - invested)} pot={pot} only={only} onOnly={setOnly} />}
-        <PortfolioSeg at={showClosed ? "closed" : "open"} />
-      </section>
-
-      {!showClosed && (
-        <>
-          {/* S7-8 (#1648): the experiment is said once, on Home and Rule; here the header's PAPER · EXP pill opens it */}
-          {book.isError && <ErrorState compact what="The stocks in the pot" error={book.error} retry={() => book.refetch()} />}
-          {open.length ? (
+  // owner, 22 Dec 2026: the pot as a ring. Only of a pot and a book that were read: all cash is a ring too, day one is none
+  const ring = !showClosed && countKnown && pot !== null && pot > 0
+    ? <PotRing stocks={open.map((o) => ({ symbol: o.symbol, value: o.value, sector: secOf(o) }))} cash={Math.max(0, pot - invested)} pot={pot} only={only} onOnly={setOnly} /> : null;
+  const list = open.length ? (
             <>
             {/* #1324: from 761 px a table (pos-table); phones keep the rows (pos-rows) */}
             {/* P7-15 (#1678): only the layout this width shows is drawn (lib/useLayout) */}
@@ -117,7 +102,28 @@ export function Positions() {
             </>
           ) : book.isPending && run.kind === "paper" ? <Skeleton /> : book.isError ? null : (
             <Empty>{none.title === "Holdings" ? "" : `${none.title}. `}{none.line}</Empty>
-          )}
+          );
+  return (
+    <>
+      <section aria-labelledby="pos-h" className="pos-head">
+        <h1 id="pos-h" className="page-title">Portfolio</h1>
+        {/* #359: no count while the book loads or failed (a "0 open" there reads as data); a space keeps the line's height */}
+        <p className="muted num" style={{ margin: 0 }}>{countKnown ? <>{countWords(open.length, paper)}{open.length ? <> · <Tick value={invested} from={from}>{money(invested)}</Tick> invested</> : ""}
+          {shareWords(open.length, invested, pot)}</> : "\u00a0"}</p>
+        <RunBadges run={run} />
+        {open.some((o) => o.kind === "book") && <FreshNote f={fresh} what="Holdings" />}
+        {open.some((o) => o.kind === "book") && <ExtendedPot v={ext} />}
+        {line && <p className={`muted num ${line.ended ? "loss" : ""}`} style={{ margin: 0 }} title={`peak ${money(line.peak)}, now ${money(line.equity)}`}>{lineText(line)}</p>}
+        {layout !== "wide" && ring}
+        <PortfolioSeg at={showClosed ? "closed" : "open"} />
+      </section>
+
+      {!showClosed && (
+        <>
+          {/* S7-8 (#1648): the experiment is said once, on Home and Rule; here the header's PAPER · EXP pill opens it */}
+          {book.isError && <ErrorState compact what="The stocks in the pot" error={book.error} retry={() => book.refetch()} />}
+          {/* desktop: the ring stands beside the list (from 1,280 px; below that, above it) */}
+          {layout === "wide" && ring ? <div className="pos-cols">{ring}<div className="pos-main">{list}</div></div> : list}
           {/* S7-19 / S7-21 (#1655, #1679): the book's checks and the sector weights come after the holdings, so the rows
               start on the first screen of a phone and the table near the top on a desktop */}
           {b?.session && b.positions.length > 0 && <BookChecks b={b} exits={exits} />}
