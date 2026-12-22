@@ -13,3 +13,7 @@
 .kb-runrow .kb-badge { min-height: 24px; }
 .kb-runmenu-actions { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-3); }
 .kb-runmenu-actions button { width: 100%; }
+.kb-side-words { font-size: var(--t-cap); color: var(--slate); }
+.kb-side-soon { font-size: var(--t-sm); margin: var(--sp-2) 0 0; }
+.kb-type-lab { display: block; font-size: var(--t-cap); font-weight: 600; color: var(--slate); margin-top: var(--sp-3); }
+.kb-type { width: 100%; min-height: var(--tap); box-sizing: border-box; font-size: var(--t-md); margin: var(--sp-1) 0; }

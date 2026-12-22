@@ -1,0 +1,99 @@
+// @vitest-environment jsdom
+// F5 (#1915) with the side-run API of #1910: every side-run result shows "Side run: simulated, not sent to Alpaca" AND
+// the app's own "simulated, not tested" (the server's answer does not carry the latter); side runs are "coming soon"
+// until capabilities.side_runs; making one the main run needs the typed words "replace main run".
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { all, doing, mount, q, reducedMotionOn, settle, unmount } from "../a11y/dom";
+import { paperRun } from "../pages/testkit";
+import { RunSwitch } from "./RunSwitch";
+import { SideRunPage } from "./SideRunPage";
+import type { Capabilities, SideRun, SideRunResults } from "./types";
+
+const rec = vi.hoisted(() => ({ promote: vi.fn(async (..._a: unknown[]) => ({ new_run: { queued: true }, side_run: {} })) }));
+vi.mock("../lib/api", () => import("../pages/testkit-api"));
+vi.mock("./rpc", async (orig) => {
+  const real = await orig<typeof import("./rpc")>();
+  const never = () => new Promise<never>(() => {});
+  return { ...real, profilesRpc: new Proxy({}, { get: (_t, k) => (k === "sidePromote" ? rec.promote : never) }) };
+});
+
+const caps = (side: boolean): Capabilities => ({ version: 1, kinds: [], fields: [], always_on: [], side_runs: side });
+const side = (o: Partial<SideRun> = {}): SideRun => ({ id: 5, role: "side", simulated: true, label: "Side run: simulated, not sent to Alpaca", status: "active",
+  end_reason: null, amount_usd: 5000, created_at: "2026-12-21T20:00:00Z", finished_at: null,
+  profile: { id: 8, kind: "guided", name: "Hunter try", started_version: 1, current_version: 1 }, level: "aggressive", nets_off: [], market_filter_off: false,
+  not_tested: false, last_session: "2026-12-21", equity: 5021.4, day_change_pct: 0.4, total_change_pct: 0.43, positions: 2, note: null, note_at: null, ...o });
+const page = () => (document.body.textContent ?? "").replace(/\s+/g, " ").trim();
+const until = async (sel: string) => { for (let i = 0; i < 60 && !q(sel); i++) await settle(50); };
+const main = paperRun({ id: 1, label: "Main run" });
+const BOTH = /Side run: simulated, not sent to Alpaca · simulated, not tested/;
+
+beforeEach(() => { reducedMotionOn(); rec.promote.mockClear(); });
+afterEach(async () => { await unmount(); });
+
+async function openMenu(seeds: { key: unknown[]; data: unknown }[]) {
+  await mount(<RunSwitch run={main} runs={[main]} />, { seeds: [{ key: ["runProfile", 1], data: { run_id: 1, profile: null } }, ...seeds] as never });
+  await doing(() => { q<HTMLButtonElement>("button.kb-runsw")!.click(); });
+  await until(".kb-runrow");
+}
+
+describe("side runs in the switcher", () => {
+  it("not live: no side rows, 'coming soon'", async () => {
+    await openMenu([{ key: ["profileCaps"], data: caps(false) }]);
+    expect(page()).toContain("Side runs, simulated each evening next to your main run: coming soon.");
+    expect(all(".kb-runrow")).toHaveLength(1);
+  });
+
+  it("live: each side run says simulated, not sent to Alpaca AND simulated, not tested; first numbers after tonight", async () => {
+    await openMenu([{ key: ["profileCaps"], data: caps(true) },
+      { key: ["sideRuns"], data: [side(), side({ id: 6, last_session: null, profile: { id: 9, kind: "custom", name: "Custom test", started_version: 1, current_version: 1 }, nets_off: ["net_auto_halts"] }),
+        side({ id: 7, status: "stopped" })] }]);
+    const rows = all(".kb-runrow");
+    expect(rows).toHaveLength(3); // the stopped one is not listed
+    for (const r of rows.slice(1)) expect(r.textContent).toMatch(BOTH);
+    expect(rows[1].textContent).toContain("Guided · Hunter");
+    expect(rows[1].textContent).toContain("Side run");
+    expect(rows[2].textContent).toContain("First numbers after tonight");
+    expect(rows[2].textContent).toContain("Safety nets off · 1");
+    expect(page()).not.toContain("coming soon");
+  });
+});
+
+describe("the side-run page", () => {
+  const results = (o: Partial<SideRun> = {}): SideRunResults => ({ label: "Side run: simulated, not sent to Alpaca", run: side(o),
+    days: [{ session: "2026-12-21", profile_version: 1, start_equity: 5000, close_equity: 5021.4, cash: 3000, exposure: 0.4, costs: 1, positions: 2 }],
+    positions: [{ symbol: "NVDA", qty: 3, avg_cost: 180, mark: 182, value: 546, since: "2026-12-21" }], ledger: [] });
+  const open = async (r: SideRunResults) => {
+    await mount(<SideRunPage />, { path: "/side/5", route: "/side/:id", seeds: [{ key: ["sideRun", 5], data: r }] });
+    await settle();
+  };
+
+  it("every figure block carries both phrases, even when the server's label omits the second", async () => {
+    await open(results());
+    for (const sel of [".card .home-label", ".kb-badge.sim"]) expect(q(sel)!.textContent).toMatch(BOTH);
+    expect(page()).toMatch(/Holding 1 · Side run: simulated, not sent to Alpaca · simulated, not tested/);
+    expect(page()).toContain("+0.4% on");
+  });
+
+  it("Make it the main run needs the typed words replace main run", async () => {
+    await open(results());
+    await doing(() => { all<HTMLButtonElement>("button").find((b) => b.textContent === "Make it the main run…")!.click(); });
+    await settle(50);
+    const go = () => all<HTMLButtonElement>("button").find((b) => b.textContent === "Replace the main run")!;
+    expect(go().disabled).toBe(true);
+    const input = q<HTMLInputElement>("#side-promote")!;
+    const type = async (v: string) => doing(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, v);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await type("replace main");
+    expect(go().disabled).toBe(true);
+    expect(page()).toContain("Type the three words replace main run");
+    await type(" Replace main run ");
+    expect(go().disabled).toBe(false);
+    await doing(() => { go().click(); });
+    await settle();
+    expect(rec.promote).toHaveBeenCalledTimes(1);
+    expect(rec.promote.mock.calls[0][0]).toBe(5);
+    expect(rec.promote.mock.calls[0][2]).toBe("replace main run");
+  });
+});
