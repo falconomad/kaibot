@@ -64,10 +64,10 @@ test("the session is kept in SecureStore in chunks and removed whole", async () 
   const store = (jest.requireMock("expo-secure-store") as { __store: Map<string, string> }).__store;
   const big = "x".repeat(CHUNK * 2 + 10);
   await secureStorage.setItem("sb-abc-auth-token", big);
-  expect(store.get("sb-abc-auth-token.n")).toBe("3");
+  expect(store.get("sb-abc-auth-token.n")).toBe(`a:3:${big.length}`);
   expect(await secureStorage.getItem("sb-abc-auth-token")).toBe(big);
   await secureStorage.setItem("sb-abc-auth-token", "short");
-  expect(store.has("sb-abc-auth-token.1")).toBe(false);
+  expect(store.has("sb-abc-auth-token.a.1")).toBe(false);
   await secureStorage.removeItem("sb-abc-auth-token");
   expect(await secureStorage.getItem("sb-abc-auth-token")).toBeNull();
 });
