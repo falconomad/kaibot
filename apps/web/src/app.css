@@ -597,7 +597,7 @@ button.more-row { width: 100%; border: 0; border-top: 1px solid var(--line); bor
   .chart-foot .range button { padding: 0 var(--sp-2); min-width: 44px; }
   .home-band { gap: var(--sp-3); }
 }
-@media (max-width: 380px) { .home-chart { padding: var(--sp-3); } .chart-foot .chart-views button { padding: 0 var(--sp-2); } .chart-foot .chart-views { padding: var(--sp-hair); } .chart-foot .chart-table-btn { padding: 0 var(--sp-2) !important; } }
+@media (max-width: 420px) { .chart-foot .chart-views button { padding: 0 var(--sp-2); } .chart-foot .chart-views { padding: var(--sp-hair); } .chart-foot .chart-table-btn { padding: 0 var(--sp-2) !important; } } @media (max-width: 360px) { .home-chart { padding: var(--sp-3); } }
 /* v4 desktop item 2: one header row from 1280 px; the meters now live in Home's top band */
 @media (min-width: 761px) {
   header.top { gap: var(--sp-2) var(--sp-3); padding-left: max(var(--sp-5), env(safe-area-inset-left)); padding-right: max(var(--sp-5), env(safe-area-inset-right)); }

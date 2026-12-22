@@ -62,3 +62,4 @@ table.res-weektable { display: none; }
 .res-dl-btns { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); }
 .res-dl-btns button { min-height: 44px; }
 .res-dl-figs dt.sub { padding-left: var(--sp-3); }
+@media (max-width: 360px) { .res-main { padding: var(--sp-3); } }
