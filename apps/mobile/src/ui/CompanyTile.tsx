@@ -4,8 +4,9 @@ import { Image } from "expo-image";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { lookupDomain, ownLogoUrl, peekDomain } from "@kaibot/shared/logos";
-import { PENDING, TILES, initials, logoSources, scaled, tintOf } from "@kaibot/shared/tile";
+import { initials, logoSources, scaled, tintOf } from "@kaibot/shared/tile";
 import { WEB_URL } from "../env";
+import { useLogoFill } from "../logofill";
 import { type Tone, useTheme } from "../theme";
 import { Icon } from "./Icon";
 import { T } from "./Text";
@@ -25,6 +26,7 @@ export function CompanyTile({ symbol, size: base = 40, label = false, whole = fa
     return () => { live = false; };
   }, [symbol, found]);
   const src = WEB_URL && found ? logoSources(symbol, found.domain).find((s) => ownLogoUrl(s).startsWith("/") && !broken.has(s)) : undefined;
+  const k = useLogoFill(symbol, src, fromOwn);
   const a11y = label ? { accessible: true, accessibilityRole: "image" as const, accessibilityLabel: symbol } : { accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" as const };
   const f = initials(symbol, size, whole);
   const box = { width: src ? size : f.width, height: size, borderRadius: size * 0.22, overflow: "hidden" as const, alignItems: "center" as const, justifyContent: "center" as const, borderWidth: 1, borderColor: "#FFFFFF14" };
@@ -34,7 +36,6 @@ export function CompanyTile({ symbol, size: base = 40, label = false, whole = fa
         <T allowFontScaling={false} style={{ fontSize: f.font, lineHeight: Math.round(f.font * 1.2), fontFamily: face("700"), letterSpacing: -0.2 }}>{f.text}</T>
       </View>
     );
-  const own = TILES[symbol], k = own?.sampled && own.bg && own.from === src ? { bg: own.bg, pad: own.pad } : { bg: "#F4F5F7", pad: PENDING.pad };
   return (
     <View {...a11y} style={[box, { backgroundColor: k.bg }]}>
       <Image source={{ uri: `${WEB_URL}${ownLogoUrl(src)}` }} contentFit="contain" cachePolicy="disk" transition={t.duration.base} style={{ width: size * (1 - k.pad / 50), height: size * (1 - k.pad / 50) }}
