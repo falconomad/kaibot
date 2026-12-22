@@ -34,7 +34,7 @@ class _Store:
     def __init__(self, answer=None, fail=None):
         self.calls, self.answer, self.fail = [], answer, fail
 
-    def rpc(self, fn, args):
+    def rpc_public(self, fn, args):
         self.calls.append((fn, args))
         if self.fail:
             raise self.fail
@@ -243,3 +243,26 @@ def test_the_daily_paths_rules_follow_the_profile_version(tmp_path, monkeypatch)
     a.eng.day.profile = None
     (r3,) = daily.rules
     assert r3.builder.limits.max_name_pct == 15.0 and r3.builder.ceilings is None  # balanced: today's book
+
+
+def test_the_real_store_asks_the_public_schema():
+    """0103's function is `public.kb_engine_run_profile`; the store's own calls go to schema `kaibot`, where
+    PostgREST does not find it (PGRST202): every session start of a run with a profile would have failed."""
+    from kaibot.engine.store import Store
+
+    s, seen = Store("https://x.supabase.co", "k"), []
+
+    def call(self, method, path, params=None, body=None, **kw):
+        seen.append((method, path, self.h["Accept-Profile"], self.h["Content-Profile"], body))
+        return _answer(3)
+
+    mp = pytest.MonkeyPatch()
+    mp.setattr(Store, "_call", call)
+    try:
+        p = rp.read(s, {"id": 3, "profile_id": 7}, datetime(2026, 8, 3, 13, 30))
+    finally:
+        mp.undo()
+    assert p.profile_id == 7
+    assert seen == [("POST", "rpc/kb_engine_run_profile", "public", "public",
+                     {"p_run": 3, "p_as_of": "2026-08-03T13:30:00"})]
+    assert s.h["Accept-Profile"] == "kaibot"  # the store's own calls stay on kaibot

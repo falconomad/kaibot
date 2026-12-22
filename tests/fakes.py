@@ -143,6 +143,9 @@ class FakeStore:
         return {"llm": llm, "llm_before_month": before, "summaries": summ, "llm_open": open_llm,
                 "total": llm + summ + open_llm}
 
+    def rpc_public(self, fn, args):  # Store.rpc_public: the same functions, schema `public`
+        return self.rpc(fn, args)
+
     def rpc(self, fn, args):
         b = self.llm
         if fn in ("ai_spend", "llm_reserve_lifetime") and self.pre_0026:
