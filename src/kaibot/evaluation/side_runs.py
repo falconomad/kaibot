@@ -30,7 +30,9 @@ filter before the registry holds the `trend_momentum~nofilter` trial row (0108 c
 The hold-out (config/holdout.yaml): these sessions are inside it. A side run only ever plays sessions that opened
 after it was started, so it reads no history it could have been chosen on, but it is a rule's performance on held-back
 days. So the job asks `holdout.check` like every other run that reads them, under the opening `OPENING` (purpose
-`side_run`). That opening is Product's to commit; until it is there the job stops before it reads a price.
+`side_run`, Product, 22 Dec 2026): forward from the run's own start only (`play` refuses any earlier session), and the
+results are "simulated, not tested": never evidence that a rule passed, never in the trial registry, never a go/no-go
+number. Without the opening the job stops before it reads a price.
 
 Not modelled: the pre-open review, live quotes, filing flags, halts, unfilled paper orders, spin-off shares. No trial is
 logged: a side run tests nothing (its profile's trial is logged when the version is saved, #1909) and its numbers are
@@ -57,7 +59,8 @@ from kaibot.risk.gate import CUSTOM_BOOK_KEYS, book_run_ended
 
 ROOT = Path(__file__).resolve().parents[3]
 RULE = "trend_momentum"  # what every profile runs today; #1909 lets Custom choose
-OPENING = "side_runs.forward"  # config/holdout.yaml, purpose `side_run`: committed by Product, not here
+OPENING = "side_runs.forward"  # config/holdout.yaml, purpose `side_run`: Product's decision, not this module's
+LABEL = "simulated, not tested"  # what every result of a side run is called (the opening's condition)
 SCRIPT = "side_runs.py"
 SIMULATED = frozenset({"level", "market_filter", *CUSTOM_BOOK_KEYS})
 # settings about the venue, the Mac or a send pass: a simulation has none of them, so either value plays the same
@@ -221,6 +224,8 @@ def play(run: Mapping, day: date, nxt: date, data: DailyData, nofilter_trial: ob
     i = data.index_of(day)
     if i != len(data.dates) - 1:
         raise ValueError(f"the view ends {data.dates[-1]}, not {day}: nothing after the session is read")
+    if open_utc(day) <= datetime.fromisoformat(str(run["created_at"])):  # the opening's condition: forward only
+        raise ValueError(f"{day} opened before this side run was started: an earlier session is never played")
     version = version_at(run, open_utc(day))
     rule, pol = rule_for(run, version, nofilter_trial)
     amount = float(run["amount_usd"])
@@ -408,7 +413,7 @@ def main(argv: list[str] | None = None, helper_factory: Callable | None = None) 
     except HoldoutError as e:
         print(f"side runs: hold-out: {e}")
         return 3
-    print(f"side runs: {out['played']} sessions played, {len(out['waiting'])} runs waiting")
+    print(f"side runs ({LABEL}): {out['played']} sessions played, {len(out['waiting'])} runs waiting")
     return 1 if out["failed"] else 0
 
 
