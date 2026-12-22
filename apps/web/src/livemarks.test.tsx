@@ -21,7 +21,7 @@ import liveSrc from "./pages/Home.tsx?raw";
 import dayChangeSrc from "./components/Marks.tsx?raw";
 import hookSrc from "./lib/useMarks.ts?raw";
 import freshSrc from "./components/Fresh.tsx?raw";
-import bookHookSrc from "./components/useBook.ts?raw";
+import bookHookSrc from "./lib/useBook.ts?raw";
 
 const marksSrc = dayChangeSrc + hookSrc; // the poll and the stream (lib/useMarks.ts), and how a change is drawn
 

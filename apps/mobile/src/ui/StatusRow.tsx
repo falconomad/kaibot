@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { View } from "react-native";
+import Svg, { Line } from "react-native-svg";
 import { useTheme } from "../theme";
 import { Icon } from "./Icon";
 import { Press } from "./Press";
@@ -12,11 +13,12 @@ export function StatusRow({ tone = "info", children, sub, onPress }: { tone?: "b
   const inside = (
     <>
       {tone === "breach" && <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: t.c.down }} />}
+      {tone === "exp" && <Svg width={8} height="200%" style={{ position: "absolute", left: 0, top: 0 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{Array.from({ length: 40 }, (_, i) => <Line key={i} x1={0} y1={i * 8} x2={8} y2={i * 8 - 8} stroke={t.c.expHatch} strokeWidth={2} />)}</Svg>}
       {tone === "exp" && <Icon d="flask" size={16} color={t.c.expText} />}
       <View style={{ flex: 1 }}>{typeof children === "string" ? <T weight="500">{children}</T> : children}{sub ? <T size="sm" tone="text2">{sub}</T> : null}</View>
       {onPress && <Icon d="chevron" size={18} />}
     </>
   );
-  const box = { flexDirection: "row" as const, alignItems: "center" as const, gap: t.space[3], minHeight: 56, paddingVertical: t.space[3], paddingHorizontal: t.space[4], borderRadius: t.radius.row, borderWidth: 1, borderColor: line, borderStyle: tone === "exp" ? "dashed" as const : "solid" as const, backgroundColor: bg };
+  const box = { flexDirection: "row" as const, alignItems: "center" as const, gap: t.space[3], minHeight: 56, paddingVertical: t.space[3], paddingHorizontal: t.space[4], borderRadius: t.radius.row, borderWidth: 1, borderColor: line, borderStyle: tone === "exp" ? "dashed" as const : "solid" as const, backgroundColor: bg, overflow: "hidden" as const, ...(tone === "exp" ? { paddingLeft: t.space[6] } : {}) };
   return onPress ? <Press scale={0.98} onPress={onPress} accessibilityHint="Opens the explanation" style={box}>{inside}</Press> : <View accessible style={box}>{inside}</View>;
 }

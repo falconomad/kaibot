@@ -1,0 +1,176 @@
+// Portfolio as data (split from pages/Positions.tsx, components/Book.tsx and components/SectorWeights.tsx for the phone
+// app, decision 29): which rows, in which order, with which words. The web's page and the phone's both draw it.
+import sectors from "../data/symbols.json";
+import type { Trade, Level } from "./api";
+import { type Book, type BookPosition, bookChecks, holdingView } from "./book";
+import { type BuyState, buyStateText } from "./carry";
+import { companyName } from "./companies";
+import { type Unfilled, unfilledLine } from "./engineevents";
+import { exitOf } from "./exits";
+import { type Experiment, experimentTag, findExperiment } from "./experiment";
+import { exitText, ruleName } from "./explain";
+import { type ExtView, extRow, rowLineText } from "./extended";
+import { dateEt, day, money, px, shares } from "./fmt";
+import { BOOK_LEVELS } from "./model";
+import { type Plan, type PlanOrder, type Sold, STATE_TEXT, buyText, reasonText, rowTag, sectorText, soldQtyText } from "./multiday";
+import { carriedText } from "./plantoday";
+import { RULE_WHAT } from "./rulewhat";
+import { DAY_STOPS } from "./stopfacts";
+import { sectorName } from "./holdings";
+import { sectorWeights } from "./sectors";
+import { NAME } from "../brand/brand";
+
+export type IntradayPos = { qty: number; fill: number | null; stop: number; target: number; status: string; last: number | null; trade_id: number };
+/** `rank`: the value at the booked close, so rows keep their order while prices move. */
+export type Open =
+  | { kind: "day"; symbol: string; p: IntradayPos; value: number; gain: number | null; rank: number }
+  | { kind: "book"; symbol: string; p: BookPosition; value: number; gain: number; rank: number; day: number | null; note?: string | null };
+export const openKey = (o: Open) => `${o.kind}-${o.symbol}-${o.kind === "book" ? o.p.rule : ""}`;
+export const secOf = (o: Open): string | null => (o.kind === "book" && typeof o.p.sector === "string" ? o.p.sector : null);
+export const sectorOf = (symbol: string) => (sectors as Record<string, { industry?: string | null }>)[symbol]?.industry ?? null;
+export const pctOf = (a: number, b: number) => (b ? `${a >= 0 ? "+" : "−"}${Math.abs((a / b) * 100).toFixed(1)}%` : "");
+
+/** Trades on one page of Closed. */
+export const TRADES_PAGE = 50;
+/** W6-24 (#1586): how many sold holdings the Closed list asks for at a time. */
+export const SOLD_PAGE = 50;
+
+/** Portfolio (owner, 17 Dec 2026): open and closed positions, and Activity, as three segments of one tab. */
+export const PORTFOLIO = [
+  { key: "open", to: "/positions", label: "Open" },
+  { key: "closed", to: "/positions?show=closed", label: "Closed" },
+  { key: "activity", to: "/activity", label: "Activity" },
+] as const;
+
+/** W4-07 (#1221): Closed shows the multi-day rule's closed positions; with no day-trade row in the run, the empty
+ *  day-trade list and its "0 total · page 1 of 1" pager are left out under them. */
+export const dayListHidden = (rows: number, total: number, page: number, sold: number) => rows === 0 && total === 0 && page === 0 && sold > 0;
+export const NO_TRADES = "No trades in this run yet. Each closed or open trade appears here with the reason it was made and how it closed.";
+export const pagerText = (all: boolean, total: number, page: number) => `${all ? `${total} total · ` : ""}page ${page + 1} of ${Math.max(1, Math.ceil(total / TRADES_PAGE))}`;
+
+/** S7-19 (#1655): the company's name for a phone row's grey line, without its legal form ("NVIDIA", "Exxonmobil",
+ *  "JPMorgan Chase"), so "NVIDIA · 38 shares · 4 days" stays one line at 390 px. Null when the list has no name. */
+export function shortName(symbol: string): string | null {
+  const n = companyName(symbol);
+  if (!n || n === symbol) return null;
+  let s = n.replace(/\s*\(.*\)$/, "");
+  for (let i = 0; i < 3; i++)
+    s = s.replace(/[,\s]+(Corporation|Corp\.?|Incorporated|Inc\.?|Holdings?|Company|Co\.?|& Co\.?|and Company|plc|PLC|Ltd\.?|Limited|N\.V\.|S\.A\.|Group|Class [A-C])$/i, "").trim();
+  return s || n;
+}
+
+/** S7-19: the phone rows' sorts, largest first. A row without the figure (no price for today yet) goes last. */
+export type PhoneSort = "value" | "day" | "gain";
+export const PHONE_SORTS: [PhoneSort, string][] = [["value", "Value"], ["day", "Today"], ["gain", "Since bought"]];
+export function phoneOrder<T extends { value: number; gain: number | null; day?: number | null }>(rows: readonly T[], by: PhoneSort): T[] {
+  // by value: the rows come sorted by their value at the booked close, so they keep their order while prices move
+  if (by === "value") return [...rows];
+  const f = (o: T) => (by === "gain" ? o.gain : o.day ?? null);
+  return [...rows].sort((a, b) => {
+    const x = f(a), y = f(b);
+    if (x === null || x === undefined) return y === null || y === undefined ? 0 : 1;
+    if (y === null || y === undefined) return -1;
+    return y - x;
+  });
+}
+
+/** One phone row's words: the grey line, the extended-hours line, the experiment's tag and the plan's. */
+export function openRowWords(o: Open, x: { b: Book | null | undefined; multiRule: boolean; exps: Experiment[]; current: Plan[]; ext: ExtView }) {
+  if (o.kind === "day") return { sub: `${shares(o.p.qty)} · in at ${px(o.p.fill)}${o.p.status === "pending" ? " · filling" : ""}`, ext: null, exp: null, tag: null };
+  const days = holdingView(o.p, x.b!).days, name = shortName(o.symbol), fx = findExperiment(o.p.rule, x.exps), xr = extRow(x.ext, o.symbol, o.p.mark);
+  return {
+    sub: `${name ? `${name} · ` : ""}${x.multiRule ? `${ruleName(o.p.rule)} · ` : ""}${shares(o.p.qty)}${days !== null ? ` · ${days} days` : ""}`,
+    ext: xr ? rowLineText(xr) : null,
+    // #1324: no "Experiment" tag on every row while one rule holds the book: the row above the list says it once
+    exp: x.multiRule && fx ? experimentTag(fx) : null,
+    // one line of tags: the plan's tag joins the experiment's, so it adds no height when it arrives
+    tag: rowTag(x.current, o.p.rule, o.symbol) };
+}
+
+// ---------------------------------------------------------------- the book's checks (components/Book.tsx)
+
+/** `exits`: the heartbeat's rule -> exit kind (lib/engineevents.exitKinds), when the engine sends it. */
+export function bookCheckWords(b: Book, exits?: Record<string, string>) {
+  const c = bookChecks(b, exits);
+  // Stakeholder, 18 Nov 2026: a rule that sells by its target list has no per-stock stop by design (lib/exits.exitOf).
+  const design = c.byDesign.length ? ` · ${c.byDesign.length} sold by the rule's list instead` : "";
+  const stops = c.n === 0 ? { ok: true, text: "None needed yet" }
+    : c.needed === 0 ? { ok: true, text: "None by design: the rule sells by its list at a close; the book has its stop line" }
+    : c.missing.length ? { ok: false, text: `${c.resting} of ${c.needed} in place · ${c.missing.join(", ")} missing${design}` }
+    : c.rearming.length ? { ok: true, text: `${c.resting} of ${c.needed} in place · ${c.rearming.join(", ")} being placed again${design}` }
+    : { ok: true, text: `${c.resting} of ${c.needed} in place${design}` };
+  const rec = c.reconciled;
+  const books = !rec ? { ok: true, text: "Checked at the first close" }
+    : rec.ok ? { ok: true, text: "Match the broker" }
+    : { ok: false, text: rec.diffs.length ? rec.diffs.slice(0, 2).map((x) => `${x.symbol}: ${fmtQty(x.ledger)} here, ${fmtQty(x.broker)} at the broker`).join(" · ")
+      : `Cash differs by ${money(Math.abs(rec.cashDiff ?? 0))}` };
+  return { stops, books, checkedAt: rec?.ts ?? null };
+}
+const fmtQty = (v: number | null) => (v === null ? "none" : shares(v));
+
+// ---------------------------------------------------------------- sector weights (components/SectorWeights.tsx)
+
+/** The bars' rows and words: each sector against the level's sector cap, the largest stock against the per-stock cap.
+ *  Null without a book to weigh. */
+export function sectorView(book: Book, level: Level | null) {
+  const w = sectorWeights(book);
+  if (!w) return null;
+  const lim = level ? BOOK_LEVELS[level] : null, cap = lim?.sectorPct ?? null, top = w.sectors[0] ?? null;
+  return { w, cap, nameCap: lim?.namePct ?? null, none: top ? null : "Nothing held: all cash.",
+    head: cap !== null && w.sectors.every((s) => s.pct <= cap) ? `no sector above ${cap}% of the pot` : cap !== null ? `a sector above ${cap}%` : "",
+    summary: top ? `largest ${top.name} ${Math.round(top.pct)}%${cap !== null ? ` of ${cap}%` : ""}` : "",
+    cash: w.cashPct !== null ? `Cash ${w.cashPct.toFixed(1)}% (not a sector)` : null };
+}
+
+// ---------------------------------------------------------------- a holding's sheet
+
+/** The holding's safety stop in words. #359: a rule that sells by its target list has no stop by design (lib/exits.exitOf,
+ *  as the book strip says), so a missing stop there is not a problem and nothing is placed again. `folded`: in place (or
+ *  none by design), so it may stand under "More about the holding"; a stop that is not in place is never folded away. */
+export function stopWords(p: BookPosition, stopBelowPct: number | null, exits?: Record<string, string>) {
+  const byList = !p.stop && exitOf(p, exits) === "target_list";
+  return { bad: !p.stop && !byList, folded: p.stop?.state === "resting" || byList,
+    text: p.stop ? `${px(p.stop.price)} · ${p.stop.state === "resting" ? "in place" : p.stop.state === "re-arming" ? "being placed again" : "missing"}${stopBelowPct !== null ? ` · ${stopBelowPct.toFixed(1)}% below` : ""}`
+      : byList ? "none by design: the rule sells by its list at a close" : `none: ${NAME} places it again` };
+}
+/** The rows under "More about the holding" besides the stop. */
+export function holdingFacts(p: BookPosition, v: { days: number | null; share: number | null }) {
+  return { held: `${v.days !== null ? `${v.days} days` : "—"}${p.opened ? ` · since ${day(p.opened)}` : ""}`,
+    // #1333 b, c: the same words as the table ("Weight"), and a sector's name, not its fund's ticker
+    weight: v.share !== null ? `${(v.share * 100).toFixed(1)}% of the pot` : "—",
+    sector: sectorName(sectorText(p.sector)) ?? sectorOf(p.symbol) ?? "not known", dividends: p.dividends > 0 ? money(p.dividends) : null };
+}
+
+// ---------------------------------------------------------------- the next close
+
+export type NextOrder = PlanOrder & { rule: string; fillsAt: string | null; unfilled?: Unfilled | null; carry?: BuyState; carriedFrom?: string | null };
+/** #229 item 2: what the multi-day rule sends at the next close, and where each order stands. `extra` (#333): today's
+ *  orders not filled at the close that the plan no longer lists. `tone`: the web's class for the state. */
+export function nextClose(orders: NextOrder[], extra: Unfilled[] = [], today?: string) {
+  const at = orders.find((o) => o.fillsAt)?.fillsAt ?? (extra.length ? today ?? null : null);
+  const rows = orders.map((o) => {
+    const d = o.sharesTarget - o.sharesNow;
+    const what = o.sharesTarget === 0 ? `Sell all ${o.sharesNow}` : d > 0 ? `${o.sharesNow ? "Add" : "Buy"} ${d}` : `Sell ${-d}`;
+    const plan = `${what} share${Math.abs(d) === 1 && o.sharesTarget !== 0 ? "" : "s"}${o.why ? ` · ${d < 0 || o.sharesTarget === 0 ? reasonText(o.why) : buyText(o.why)}` : ""}`;
+    // #366: once the fill session is over a buy says where it stands: filled, carried, waiting or skipped (and why)
+    const c = o.carry && o.carry.kind !== "order" ? buyStateText(o.carry) : null;
+    return { key: `${o.rule}-${o.symbol}`, symbol: o.symbol,
+      line: c ? `${plan}${c.line ? ` · ${c.line}` : ""}` : o.unfilled ? unfilledLine(o.unfilled) : o.carriedFrom ? `${plan} · ${carriedText({ from: o.carriedFrom })}` : plan,
+      ...(c ? { tag: c.tag, tone: c.tone as string } : o.unfilled ? { tag: "not filled", tone: "canceled" } : o.carriedFrom ? { tag: "carried", tone: "" }
+        : { tag: `${STATE_TEXT[o.state]}${o.state === "working" && o.sharesNow > 0 && o.sharesTarget > o.sharesNow ? ` · ${o.sharesNow} of ${o.sharesTarget} held` : ""}`, tone: o.state as string }) };
+  });
+  return { title: `At the ${at ? `close of ${day(at)}` : "next close"}`,
+    rows: [...rows, ...extra.map((u) => ({ key: `u-${u.rule}-${u.symbol}-${u.ts}`, symbol: u.symbol, line: unfilledLine(u), tag: "not filled", tone: "canceled" }))] };
+}
+
+/** The line under the page's title: how many, how much, what share of the pot. Split where the web's figure ticks. */
+export const countWords = (n: number, paper: boolean) => `${n} open${n || !paper ? "" : " at the last close"}`;
+export const shareWords = (n: number, invested: number, pot: number | null) => (n && pot ? ` · ${Math.round((invested / pot) * 100)}% of the pot` : "");
+/** The pot bar's filter on cash. */
+export const cashLine = (cash: number) => `Cash: ${money(Math.max(0, cash))} kept aside, no stock.`;
+/** #1333 a: a sold holding's grey line: the date, then why; the share count only here. */
+export const soldLine = (x: Sold) => `${day(x.closed)} · ${reasonText(x.reason)}${x.days !== null ? ` · held ${x.days} days` : ""} · ${soldQtyText(x.qty)}`;
+export const soldNewest = (n: number) => `The newest ${n}; older ones with “Show ${SOLD_PAGE} more” at the end.`;
+export const closedLine = (t: Trade) => `${ruleName(t.strategy)} · ${t.exit_ts ? exitText(t.exit_reason) : "open"} · ${dateEt(t.entry_ts)}`;
+export const ruleAndPrices = (rule: string, live: boolean) => `The rule ${RULE_WHAT[rule]}. ${live ? "Prices are live, from the paper account." : "Prices are at the last close."}`;
+export { DAY_STOPS };

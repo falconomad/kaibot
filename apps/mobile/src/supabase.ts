@@ -4,6 +4,7 @@
 // the foreground (Supabase's advice for React Native). Same storage key name as the web, per device.
 import { AuthClient, type Session } from "@supabase/auth-js";
 import { PostgrestClient } from "@supabase/postgrest-js";
+import { RealtimeClient } from "@supabase/realtime-js";
 import { AppState } from "react-native";
 import { makeKbApi } from "@kaibot/shared/kbapi";
 import { SUPABASE_KEY, SUPABASE_URL } from "./env";
@@ -35,7 +36,12 @@ export function createNativeClient(url: string, key: string, storage: KeyValue =
       return s && typeof s.access_token === "string" && typeof s.refresh_token === "string" && typeof s.user?.id === "string" ? s : null;
     } catch { return null; }
   };
-  return { auth, rpc, stored, kb: makeKbApi(rpc) };
+  // the price stream (realtime-js): made on the first ask, with the session's own token, as the web's lib/supa.ts does
+  let live: RealtimeClient | null = null;
+  const realtime = async () => live ??= new RealtimeClient(new URL("realtime/v1", base).href.replace(/^http/, "ws"), {
+    headers: {}, params: { apikey: key }, fetch: authed, accessToken: async () => (await auth.getSession()).data.session?.access_token ?? key });
+  auth.onAuthStateChange((_e, s) => { void live?.setAuth(s?.access_token); });
+  return { auth, rpc, stored, realtime, kb: makeKbApi(rpc) };
 }
 export type NativeClient = ReturnType<typeof createNativeClient>;
 

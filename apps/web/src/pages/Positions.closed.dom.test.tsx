@@ -3,7 +3,8 @@
 // pages shared one cache entry with different limits.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { activate, all, mount, reducedMotionOn, settle, unmount } from "../a11y/dom";
-import { Positions, SOLD_PAGE } from "./Positions";
+import { Positions } from "./Positions";
+import { SOLD_PAGE } from "../lib/portfolioview";
 import { ctxFor, emptyOverview, paperRun } from "./testkit";
 
 const rec = vi.hoisted(() => ({ closed: vi.fn(async (_run: number, limit: number) => Array.from({ length: Math.min(limit, 70) }, (_x, i) => ({

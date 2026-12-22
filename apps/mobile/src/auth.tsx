@@ -16,6 +16,7 @@ import { aalOf, cleanCode, codeError, needsCode } from "@kaibot/shared/mfa";
 import { BAD_EMAIL_CODE, EMAIL_NEEDED, NO_FACTOR, REFUSED, inviteData, inviteProblem, looksLikeEmail, noConnection } from "@kaibot/shared/signinwords";
 import { type Snapshot, clearSnapshot, keepSnapshot, readSnapshot } from "@kaibot/shared/snapshot";
 import { makeApi } from "../../web/src/lib/apiCore";
+import { stopRealtime } from "./webapi";
 import { getClient, type NativeClient } from "./supabase";
 
 export type AuthState =
@@ -64,7 +65,7 @@ export function AuthProvider({ children, client: given }: { children: ReactNode;
   // Subscribed before the session below, so the cache is empty before the next screen draws.
   useEffect(() => {
     if (!client) return;
-    return watchUser(client.auth, () => { void qc.cancelQueries(); qc.clear(); clearSnapshot(); dropAccountKeys(store()); });
+    return watchUser(client.auth, () => { stopRealtime(); void qc.cancelQueries(); qc.clear(); clearSnapshot(); dropAccountKeys(store()); });
   }, [client, qc]);
   useEffect(() => keepSnapshot(qc, undefined, background), [qc]);
   useEffect(() => {
