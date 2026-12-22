@@ -98,8 +98,7 @@ cd ~/Projects/kaibo-phone && git checkout -- apps/mobile/app.json && git pull &&
 - **"You seem to be offline":** the phone has no connection. Home shows the last figures with their time, for one day.
 - **Pause buying or Sell everything pressed without a connection:** it says "The command was not sent". It is not kept
   and sent later; press it again when the connection is back.
-- **You lost the phone:** in the Supabase dashboard open Authentication, Users, your account, and sign it out everywhere;
-  or ask Claude for the steps.
+- **You lost the phone:** tell Claude at once; that phone's sign-in can be ended from the database.
 
 What leaves your Mac: for 2 and 3, the app's code goes to your own Expo account (not the engine, no secret, no figures).
 Sources, read on 22 December 2026: [what the free plan has](https://expo.dev/pricing.md),
