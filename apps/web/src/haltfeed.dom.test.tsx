@@ -59,7 +59,7 @@ describe("Safety: the news check failing", () => {
       payload: { strategy: "trend_momentum", session: "2026-11-19", failures_in_a_row: 3, error: "timeout", alarm: true, mode: "shadow", acted: false } };
     await start(health({}, { events: [ev] as never }));
     expect(document.body.textContent).toContain("News check failed 3 sessions in a row (watching only: no effect on trades)");
-    const row = all<HTMLButtonElement>("button.ti-tile").find((b) => /News check/.test(b.textContent ?? ""));
+    const row = all<HTMLButtonElement>("button.lc-row").find((b) => /News check/.test(b.textContent ?? ""));
     expect(text(row ?? null)).toContain("Failing: 3 sessions in a row");
   });
 });

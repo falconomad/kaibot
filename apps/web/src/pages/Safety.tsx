@@ -2,8 +2,8 @@ import "./safety.css";
 import { RunBadges } from "../profiles/RunBadges";
 import { useQuery } from "@tanstack/react-query";
 import { CheckTile } from "../components/CheckTile";
-import { IconChip, TileButton, TileLink, type TileIcon, type Tone } from "../components/Tiles";
-import { Ill } from "../profiles/Picker";
+import { IconChip, type TileIcon, type Tone } from "../components/Tiles";
+import { ListCard, ListRow, SectionHead } from "../components/Cards";
 import { runFacts, useRunProfile } from "../profiles/runs";
 import "../profiles/profiles.css";
 import { SkLines } from "../components/PageShapes";
@@ -351,8 +351,8 @@ export function Health() {
         )}
       </ul>
 
-      <h2 className="section-h">Today</h2>
-      <ul className="ti-tiles">
+      <SectionHead>This run</SectionHead>
+      <ListCard>
         {/* #1334 b: the weekly rule's decision (its last one and what comes next), not the retired dip rule's day scan,
             which moved into Technical details */}
         {decision && <SheetRow head="Weekly decision" line={decision.line} icon="cal" tone="cyan">
@@ -363,10 +363,10 @@ export function Health() {
           </div>
         </SheetRow>}
         {(shadow.length > 0 || failing.length > 0) && <ShadowRow reviews={shadow} failing={failing} />}
-        <li><TileLink to="/rule#evidence" tone="blue" lead={<IconChip icon="trend" />} title="Rule" sub="The ten-year test and the pass mark for real money" /></li>
-        {run.kind === "paper" && <li className={`pf-k-${profile.kind}`}><TileLink to="/settings?s=runs" tone={KIND_TONE[profile.kind]} lead={<Ill kind={profile.kind} />} title={`Profile: ${profile.chip}`}
-          sub={profile.netsOff.length ? `${profile.netsOff.length} safety net${profile.netsOff.length === 1 ? "" : "s"} off` : profile.filterOff ? "Market filter off" : profile.kind === "custom" ? "No safety net is switched off" : "Every safety net it uses is on and locked"} /></li>}
-      </ul>
+        {run.kind === "paper" && <ListRow to="/settings?s=runs" icon="sliders" tone={KIND_TONE[profile.kind]} title={`Profile: ${profile.chip}`}
+          sub={profile.netsOff.length ? `${profile.netsOff.length} safety net${profile.netsOff.length === 1 ? "" : "s"} off` : profile.filterOff ? "Market filter off" : profile.kind === "custom" ? "No safety net is switched off" : "Its safety nets are on and locked"} />}
+        <ListRow to="/rule#evidence" icon="trend" tone="violet" title="Rule" sub="The ten-year test and the pass mark for real money" />
+      </ListCard>
       {h.pending_commands.length > 0 && <p className="muted" style={{ fontSize: "var(--t-sm)", margin: 0 }}>Waiting for {NAME}: {h.pending_commands.map((c) => commandText(c.kind)).join(", ")}</p>}
 
       <Accordion title="Technical details" hint="version, processes, AI cost, halts, log">
@@ -417,10 +417,10 @@ const FEED_WORD: Record<RowState, string> = { ok: "OK", problem: "Problem", unkn
 function SheetRow({ head, line, icon, tone, children }: { head: string; line: string; icon: TileIcon; tone: Tone; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
-    <li>
-      <TileButton tone={tone} lead={<IconChip icon={icon} />} title={head} sub={line} onClick={() => setOpen(true)} />
+    <>
+      <ListRow icon={icon} tone={tone} title={head} sub={line} onPress={() => setOpen(true)} />
       <Sheet open={open} onClose={() => setOpen(false)} title={head}>{children}</Sheet>
-    </li>
+    </>
   );
 }
 
@@ -433,8 +433,8 @@ function ShadowRow({ reviews, failing = [] }: { reviews: ShadowReview[]; failing
   const failLine = fail ? `Failing: ${fail.inARow !== null && fail.inARow > 1 ? `${fail.inARow} sessions in a row` : `since ${fail.session ? day(fail.session) : "its last run"}`}` : null;
   const when = (r: ShadowReview) => (r.session ? ` · ${day(r.session)}` : "");
   return (
-    <li>
-      <TileButton tone="violet" lead={<IconChip icon="eye" />} title="News check" onClick={() => setOpen(true)}
+    <>
+      <ListRow tone="violet" icon="eye" title="News check" onPress={() => setOpen(true)}
         sub={<>{failLine ?? (first ? `${shadowLine(first)}${reviews.length > 1 ? ` · ${ruleName(first.rule)}` : ""}` : "")}<br /><span className="observer-tag">watching only · no effect on trades</span></>} />
       <Sheet open={open} onClose={() => setOpen(false)} title="News check (watching only)">
         <p><span className="observer-tag">watching only · no effect on trades</span></p>
@@ -450,7 +450,7 @@ function ShadowRow({ reviews, failing = [] }: { reviews: ShadowReview[]; failing
             {r.costUsd !== null && r.costUsd > 0 && <div className="muted" style={{ fontSize: "var(--t-cap)" }}>AI cost {usd(r.costUsd)}</div>}
           </li>))}</ul>
       </Sheet>
-    </li>
+    </>
   );
 }
 

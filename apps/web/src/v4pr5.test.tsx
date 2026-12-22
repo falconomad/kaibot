@@ -37,7 +37,7 @@ describe("Engine: status first", () => {
     expect(t).toContain("Safety checks kaibo Running OK Backup guard watching"); // S7-11: the host name is in the sheet, not on the row
     expect(t).toContain("Last-resort stop Ready");
     expect(t).toContain("Paper account Clean");
-    expect(t).toContain("Today Rule The ten-year test"); // #1334 b: no day-scan row; S7-8 (#1648): no experiment row
+    expect(t).toContain("This run Profile: kaibo default Its safety nets are on and locked Rule The ten-year test"); // #1334 b: no day-scan row; S7-8 (#1648): no experiment row
     expect(html).toMatch(/<details class="acc"><summary><span class="acc-title">Technical details<\/span>/);
   });
 });
