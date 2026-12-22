@@ -15,11 +15,13 @@
 #                                                    macOS user"). --dry-run --daemon --user NAME --out DIR writes the
 #                                                    daemon's plist to DIR only.
 #   sudo ./scripts/install_runner.sh --fix-perms --user NAME
-#                                                    #837 follow-up (12 Dec 2026): only make the runner's stores
-#                                                    readable by the owner (group kaibot-trials), as --daemon does at
-#                                                    its end; nothing else is changed (the owner's backup reads them)
+#                                                    #837 follow-up (12 Dec 2026): make the runner's stores readable
+#                                                    by the owner (group kaibot-trials) and, since #1966, write the
+#                                                    runner's own helper.env, both as --daemon does; nothing else
 #   ./scripts/install_runner.sh --runner-env SRC OUT write the runner's own .env to OUT from the secrets folder SRC
 #                                                    (what --daemon does; only the names its jobs need; works on Linux)
+#   ./scripts/install_runner.sh --runner-helper-env SRC OUT
+#                                                    the same for the runner's own helper.env (#1966): three names only
 # QA-Ops audit (25 Nov 2026): the runner never works in the engine's checkout. Its checkout is
 # KAIBOT_RUNNER_CHECKOUT (default ~/Projects/kaibot-runner), a second clone of the same repository; the engine's is
 # KAIBOT_ENGINE_CHECKOUT (default: the WorkingDirectory of com.kaibot.engine's plist, else ~/Projects/kaibot).
@@ -37,8 +39,9 @@ while [ $# -gt 0 ]; do
     --dry-run) DRY=1;; --out) OUT="$2"; shift;;
     --daemon) DAEMON=1;; --user) RUSER="$2"; shift;; --python) RPYTHON="$2"; shift;;
     --runner-env) ACTION=runner-env; ENV_SRC="$2"; ENV_OUT="$3"; shift 2;;
+    --runner-helper-env) ACTION=runner-helper-env; ENV_SRC="$2"; ENV_OUT="$3"; shift 2;;
     --fix-perms) ACTION=fix-perms;;
-    *) sed -n '2,23p' "$0"; exit 2;;
+    *) sed -n '2,25p' "$0"; exit 2;;
   esac; shift
 done
 home_of() {  # home_of USER: that user's home folder (Directory Services on macOS, else the passwd entry)
@@ -101,7 +104,8 @@ within() {  # within A B: A is B or inside it (by device and inode: macOS folder
 }
 within "$RUNNER" "$ENGINE" && die "the runner's checkout ($RUNNER) is or is inside the engine's ($ENGINE): set KAIBOT_RUNNER_CHECKOUT"
 within "$ENGINE" "$RUNNER" && die "the engine's checkout ($ENGINE) is inside the runner's ($RUNNER)"
-if [ "$DRY" = 0 ] && [ "$ACTION" != prepare ] && [ "$ACTION" != runner-env ] && [ "$ACTION" != fix-perms ] &&
+if [ "$DRY" = 0 ] && [ "$ACTION" != prepare ] && [ "$ACTION" != runner-env ] && [ "$ACTION" != runner-helper-env ] &&
+   [ "$ACTION" != fix-perms ] &&
    [ "$(uname -s)" != Darwin ]; then
   echo "launchd is macOS only (use --prepare, or --dry-run --out DIR)"; exit 1
 fi
@@ -254,7 +258,10 @@ esac
 # own, ~<runner>/Projects/kaibot-secrets (700), with a .env holding ONLY what the allow-listed `env` jobs need:
 # SEC_USER_AGENT and FRED_API_KEY (the owner's .env), ALPHAVANTAGE_API_KEY and the DATA pair of the second, empty paper
 # account (data.env, #712) under the names the fetchers read (ALPACA_API_KEY / ALPACA_API_SECRET). Never the engine's
-# trading pair, never a Supabase key (service or helper), never anything else. No value is printed.
+# trading pair, never a Supabase key, never anything else. No value is printed.
+# #1966 (Product, 22 Dec 2026) reverses one half of that decision: the runner's user also gets a helper.env of its own
+# (write_runner_helper_env), because most of its jobs sign in as the helper. Never the service key; the owner's own
+# helper.env stays closed to it.
 pick() {  # pick FILE NAME [AS]: the last NAME=value line of FILE, as AS=value (nothing on a miss)
   [ -f "$1" ] || return 0
   local line
@@ -290,6 +297,75 @@ write_runner_env() {  # write_runner_env SRC_DIR OUT
   fi
 }
 
+HELPER_NAMES="SUPABASE_PUBLISHABLE_KEY SUPABASE_HELPER_EMAIL SUPABASE_HELPER_PASSWORD"
+is_publishable() {  # stdin: the line's value. True only for a key the dashboard could ship: sb_publishable_..., or the
+                    # old anon JWT. A secret key under the publishable key's name is not one (by its value, not its name)
+  py -c 'import base64, json, sys
+v = sys.stdin.read().split(" #")[0].strip().strip("\"").strip("\x27")
+if v.startswith("sb_publishable_"):
+    sys.exit(0)
+try:
+    p = v.split(".")[1]
+    role = json.loads(base64.urlsafe_b64decode(p + "=" * (-len(p) % 4))).get("role")
+except Exception:
+    role = None
+sys.exit(0 if role == "anon" else 1)'
+}
+is_secret() {  # stdin: a line's value. True when it holds a secret key anywhere: sb_secret_..., or a service_role JWT
+  py -c 'import base64, json, re, sys
+v = sys.stdin.read()
+if "sb_secret_" in v:
+    sys.exit(0)
+for p in re.findall(r"[A-Za-z0-9_-]+\.([A-Za-z0-9_-]+)\.", v):
+    try:
+        if json.loads(base64.urlsafe_b64decode(p + "=" * (-len(p) % 4))).get("role") == "service_role":
+            sys.exit(0)
+    except Exception:
+        pass
+sys.exit(1)'
+}
+write_runner_helper_env() {  # write_runner_helper_env SRC_DIR OUT [USER]: 0 written, 1 refused, 2 no source file
+  local src="$1/helper.env" out="$2" owner="${3:-}" tmp n line
+  [ -f "$src" ] || { echo "install_runner: WARNING no $src: the runner gets no helper.env, so its helper jobs fail (docs/ops/helper_role.md)"; return 2; }
+  if [ -L "$out" ] || [ -d "$out" ]; then echo "install_runner: $out is a link or a folder: not written" >&2; return 1; fi
+  if grep -Eq "^[[:space:]]*(export[[:space:]]+)?[A-Z_]*SERVICE[A-Z_]*=[[:space:]]*[^[:space:]]" "$src"; then
+    echo "install_runner: $src names a service key: the runner's helper.env is not written (take that line out)" >&2; return 1
+  fi
+  for n in $HELPER_NAMES; do
+    line="$(pick "$src" "$n")"; line="${line#"$n="}"
+    case "$line" in ""|'""'*|"''"*|" "*) echo "install_runner: $src has no $n: the runner's helper.env is not written" >&2; return 1;; esac
+    if printf '%s\n' "$line" | is_secret; then  # by its value: a service key pasted on the password line, say
+      echo "install_runner: the value of $n in $src is a service key: the runner's helper.env is not written" >&2; return 1
+    fi
+  done
+  if ! pick "$src" SUPABASE_PUBLISHABLE_KEY | sed 's/^[^=]*=//' | is_publishable; then
+    echo "install_runner: the SUPABASE_PUBLISHABLE_KEY in $src is not a publishable key (a service key?): the runner's helper.env is not written" >&2
+    return 1
+  fi
+  for n in ALPACA_API_KEY ALPACA_SECRET ALPACA_API_SECRET; do
+    [ -z "$(pick "$src" "$n")" ] || echo "install_runner: WARNING $src still holds $n: left out (#712: take it out of that file)"
+  done
+  tmp="$(mktemp "$out.XXXXXX")" || return 1
+  chmod 600 "$tmp"
+  {
+    echo "# The research runner's own helper.env (#1966), written by install_runner.sh; rewritten at each install."
+    for n in $HELPER_NAMES; do pick "$src" "$n"; done
+  } > "$tmp"
+  if [ -n "$owner" ] && ! chown -h "$owner" "$tmp"; then rm -f "$tmp"; return 1; fi
+  mv "$tmp" "$out" || { rm -f "$tmp"; return 1; }
+  echo "install_runner: wrote $out (mode 600) with: $HELPER_NAMES"
+}
+runner_helper_env() {  # the owner's helper.env -> the runner's, in its own secrets folder (700), owned by it
+  local rsec="$RHOME/Projects/kaibot-secrets" osec="$OHOME/Projects/kaibot-secrets"
+  if [ "$osec" -ef "$rsec" ]; then echo "install_runner: the runner is $OWNER's own user: helper.env stays as it is"; return 0; fi
+  [ -d "$rsec" ] || install -d -m 700 -o "$RUSER" "$rsec" || return 1
+  write_runner_helper_env "$osec" "$rsec/helper.env" "$RUSER"
+}
+
+if [ "$ACTION" = runner-helper-env ]; then
+  [ -n "$ENV_SRC" ] && [ -n "$ENV_OUT" ] || { echo "install_runner: --runner-helper-env SRC_DIR OUT" >&2; exit 2; }
+  write_runner_helper_env "$ENV_SRC" "$ENV_OUT"; exit $?
+fi
 if [ "$ACTION" = runner-env ]; then
   [ -n "$ENV_SRC" ] && [ -n "$ENV_OUT" ] || { echo "install_runner: --runner-env SRC_DIR OUT" >&2; exit 2; }
   write_runner_env "$ENV_SRC" "$ENV_OUT"; exit 0
@@ -408,6 +484,8 @@ daemon_install() {
   install -d -m 700 -o "$RUSER" "$rsec"
   write_runner_env "$osec" "$rsec/.env"
   chown "$RUSER" "$rsec/.env"
+  runner_helper_env || echo "install_runner: WARNING no helper.env for $RUSER (above): the helper jobs fail until" \
+                            "it is there: sudo $0 --fix-perms --user $RUSER"
   if [ ! -e "$rsec/runner_gh_token" ] && [ -f "$osec/runner_gh_token" ] && [ ! -L "$osec/runner_gh_token" ]; then
     install -m 600 -o "$RUSER" "$osec/runner_gh_token" "$rsec/runner_gh_token"
     echo "install_runner: the runner's GitHub token copied to $rsec/runner_gh_token (the owner's copy may be deleted)"
@@ -486,7 +564,7 @@ with tempfile.TemporaryDirectory() as t:
 
 if [ "$DRY" = 1 ]; then write_plist; echo "wrote $PLIST for $RUNNER (dry run, nothing loaded)"; exit 0; fi
 [ "$DAEMON" = 0 ] || daemon_install
-if [ "$ACTION" = fix-perms ]; then  # #837 follow-up: the stores readable by the owner's backup, nothing else
+if [ "$ACTION" = fix-perms ]; then  # #837 follow-up: the stores readable by the owner's backup, and helper.env (#1966)
   if [ "$(uname -s)" = Darwin ]; then
     [ "$(id -u)" = 0 ] || die "--fix-perms changes the runner's files: run it with sudo"
     dseditgroup -o read "$GROUP" >/dev/null 2>&1 || die "no group $GROUP: sudo $0 --daemon --user $RUSER first"
@@ -497,7 +575,10 @@ if [ "$ACTION" = fix-perms ]; then  # #837 follow-up: the stores readable by the
   [ -d "$RUNNER" ] || die "no runner checkout at $RUNNER (KAIBOT_RUNNER_CHECKOUT)"
   [ "$(ls -ld "$RUNNER" | awk '{print $3}')" = "$RUSER" ] || die "$RUNNER does not belong to $RUSER: nothing changed"
   within "$RUNNER" "$ENGINE" && die "$RUNNER is the engine's checkout: nothing changed"
-  runner_perms; exit 0
+  runner_perms
+  rc=0; runner_helper_env || rc=$?  # #1966; 2 = the owner has no helper.env yet (said above), no failure
+  [ "$rc" != 1 ] || exit 1
+  exit 0
 fi
 if [ "$ACTION" = prepare ]; then prepare; say "prepared $RUNNER (engine checkout $ENGINE; nothing loaded)"; exit 0; fi
 

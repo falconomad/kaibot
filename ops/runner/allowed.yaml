@@ -6,7 +6,8 @@
 #                the whole value must match (anchored by the runner). Anything else is rejected, and so are
 #                --env, --data, --out, --root, --trials and --open-holdout (the runner adds --env itself).
 #   env:         true = the runner appends `--env ~/Projects/kaibot-secrets/.env`. The runner never opens that file.
-#   heavy:       true = started under `nice -n 10` (market hours are allowed, #600, 24 Nov 2026).
+#   heavy:       true = started under `nice -n 10` (market hours are allowed, #600, 24 Nov 2026). Heavy or not, no job
+#                runs in the quiet window around the close (#1966: 20:00 to 21:30 UTC on a trading day).
 #   sec:         true = calls SEC EDGAR in bulk: never two at once (see sec_process_patterns).
 #   timeout_min: the job is killed (its whole process group) after this many minutes.
 #   holdout_opening: (#874) one committed gate_c_tracking opening of config/holdout.yaml that names the script. The
@@ -21,7 +22,7 @@
 # Changing this file widens what Product can run on the owner's Mac: it needs the QA-Ops key and the owner.
 
 repo: falconomad/kaibot          # where results are posted (issue comments)
-max_jobs_per_run: 5              # at most this many new jobs per 15-minute tick
+max_jobs_per_run: 6              # at most this many new jobs per 15-minute tick (#1966: Monday has six weekly jobs)
 tail_lines: 150                  # lines of output posted per job
 # Other processes on the Mac that call SEC EDGAR in bulk. A sec job is deferred to the next tick while one of these
 # runs (as well as while the runner's own SEC lock is held).
@@ -197,7 +198,7 @@ scripts:
   # version. In plain words: each time the owner saves a Custom profile, this plays its settings over past years in
   # Kaibo's own simulator (SimBroker: no order, no Alpaca, no key) and writes one row to the test log in the family
   # `custom`, labelled "Custom paper run: not tested" (never a verdict, never a rule's luck bar). At most 3 saved
-  # versions per job, and at most 2 hours a job (niced; paused 30 minutes before to 10 minutes after the close).
+  # versions per job, and at most 2 hours a job (niced; nothing in the quiet window around the close).
   # Signs in as the HELPER (helper.env, refused if it holds a service key); research window only (the hold-out guard
   # refuses later sessions); writes only through migration 0107's kb_helper_profile_trial_* functions. No --env, no
   # writes, no lease, no engine.

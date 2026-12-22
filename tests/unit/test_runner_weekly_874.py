@@ -231,7 +231,7 @@ def test_it_keeps_out_of_the_quiet_window_around_the_close(tmp_path, monkeypatch
     in_window = datetime(2026, 12, 4, 20, 45, tzinfo=UTC)  # Friday 15:45 ET, a session
     res, _, popen, _ = tick_at(tmp_path, monkeypatch, in_window, [weekly(day="friday")])
     assert res == {"gate-c-tracking-2026-w49": "deferred"} and popen.cmds == []
-    after = datetime(2026, 12, 4, 21, 15, tzinfo=UTC)  # 16:15 ET: the window is over
+    after = datetime(2026, 12, 4, 21, 30, tzinfo=UTC)  # 16:30 ET: the window is over (#1966)
     res, _, popen, _ = tick_at(tmp_path, monkeypatch, after, [weekly(day="friday")])
     assert res == {"gate-c-tracking-2026-w49": "ok"} and len(popen.cmds) == 1
 
