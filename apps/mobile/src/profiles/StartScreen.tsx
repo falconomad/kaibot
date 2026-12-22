@@ -4,7 +4,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { View, useWindowDimensions } from "react-native";
 import { NAME } from "@kaibot/shared/brand";
-import { CARD, PICKER_WORDS } from "@kaibot/shared/profiles/cards";
+import { PICKER_WORDS } from "@kaibot/shared/profiles/cards";
 import { FILTER_ASK, LEVEL_ORDER, REST, endLine, filterLive, filterText, levelFacts, levelSettings, levelTitle, netsLocked } from "@kaibot/shared/profiles/levels";
 import type { ProfileKind } from "@kaibot/shared/profiles/types";
 import { type ProfileStart, useProfileStart } from "@kaibot/shared/profiles/useStart";

@@ -2,7 +2,7 @@
 // what it sends. Shared by the web's LevelPage and the phone app's.
 import { NAME } from "../brand/brand";
 import type { Level } from "../lib/api";
-import { BOOK_LEVELS, LEVELS } from "../lib/model";
+import { BOOK_LEVELS } from "../lib/model";
 import { SHIELDS } from "../lib/safetynets";
 import type { Capabilities, Settings } from "./types";
 
