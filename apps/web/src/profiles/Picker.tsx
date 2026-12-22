@@ -7,7 +7,6 @@ import type { ProfileKind } from "./types";
 import { KINDS } from "./types";
 import { CARD, CUSTOM_NOTE, cardName, meterOf, shieldsOf } from "./cards";
 export { KIND_ICON } from "./colour";
-export { CARD, cardName } from "./cards";
 
 /** A tinted icon chip; its hue is the enclosing .pf-k-<kind> (or .pf-net) class's. */
 export function Chip({ d, small }: { d: string; small?: boolean }) {

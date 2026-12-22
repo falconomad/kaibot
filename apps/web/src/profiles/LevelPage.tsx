@@ -13,7 +13,6 @@ import { NetRows } from "./NetRows";
 import { RunBadge } from "./Badge";
 import { StartFooter } from "./StartFooter";
 import { FILTER_ASK, GAUGE, LEVEL_ORDER, angleOf, consequences, elseText, filterLive, filterText, gaugeArc, gaugeAt, gaugeTrack, levelLabel, levelSettings, levelTitle, pt } from "./levels";
-export { LEVEL_ORDER, consequences, filterLive } from "./levels";
 import type { ProfileStart } from "./useStart";
 import "../components/toggle.css";
 

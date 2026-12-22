@@ -4,7 +4,6 @@
 import type { ReactNode } from "react";
 import "./badge.css";
 import { badgeText, type BadgeKind } from "./badgewords";
-export { badgeText, type BadgeKind } from "./badgewords";
 
 const SHIELD_OFF = "M12 3 L20 6 V12 C20 16.5 16.5 20 12 21 C7.5 20 4 16.5 4 12 V6 Z M4 4 L20 20";
 

@@ -1,6 +1,5 @@
 import { noteServerTime } from "./serverclock";
 import { createClient, type RealtimeChannel, type RealtimeClient } from "./supa";
-import { coerce } from "./coerce";
 import { makeApi, optional, rpcOn } from "./apiCore";
 // The stock summary's and the ticker checker's parsers are fetched with the pages that use them (Home's stock sheet,
 // Strategy), not in the first load: a static import here would pull their whole modules into it.
@@ -8,8 +7,6 @@ import { type Marks, parseMarks } from "./marks";
 import { type ExtAnswer, parseExtended } from "./extended";
 import { STREAM_EVENT, STREAM_TOPIC, type Stream, parseStream } from "./stream";
 import type { TickerCheck } from "./tickers";
-export { meRepaired } from "./apiCore";
-export { coerce };
 
 const url = import.meta.env.VITE_SUPABASE_URL as string;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string;
