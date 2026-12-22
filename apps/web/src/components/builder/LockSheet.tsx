@@ -11,6 +11,7 @@ import { editable, sentence, type Budget, type RuleFields } from "../../lib/rule
 import { HOLD_MS, LOCK } from "../../lib/ruleWords";
 import { RULES, ruleHref } from "../../pages/Rules";
 import "../ruleresult/ruleresult.css";
+import { said } from "../../lib/writes";
 
 export function LockSheet({ open, onClose, id, name, planSha, planText, fields, why, blocker, budget, ideasTested }: { open: boolean; onClose: () => void; id: string; name: string;
   planSha: string | null; planText: string | null; fields: RuleFields; why: string; blocker: string | null; budget: Budget | null; ideasTested: number | null }) {
@@ -90,7 +91,7 @@ export function LockSheet({ open, onClose, id, name, planSha, planText, fields, 
             <label><input type="checkbox" checked={b} onChange={(e) => setB(e.target.checked)} />
               <span>{LOCK.tick2(budget, ideasTested)}</span></label>
           </fieldset>
-          {go.isError && <p className="loss" role="alert">{LOCK.refused(freezeError(go.error))}</p>}
+          {go.isError && <p className="loss" role="alert">{said(go.error, LOCK.refused(freezeError(go.error)))}</p>}
           {go.data === null && <p className="loss" role="alert">{LOCK.noStorage}</p>}
           {blocker && <p className="muted" role="status">{blocker}</p>}
           <div className="lk-acts">

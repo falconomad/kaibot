@@ -1,5 +1,6 @@
 // kb_invite_list's answer, made safe to read (pure: no Supabase client, so the page tests import it as it is).
 import type { InviteList, InviteRow } from "./api";
+import { said } from "./writes";
 
 /** A count the answer may leave out: null unless it is a finite number. */
 const count = (v: unknown) => { const n = v === null || v === undefined || v === "" ? NaN : Number(v); return Number.isFinite(n) ? n : null; };
@@ -39,5 +40,5 @@ export function inviteErrorText(e: unknown): string {
   if (/not an email address/i.test(msg)) return INVITE_NOT_EMAIL;
   if (code === "42501" || /not authori[sz]ed|permission denied/i.test(msg)) return INVITE_SESSION;
   if (/failed to fetch|load failed|fetch failed|networkerror|network request failed/i.test(msg)) return INVITE_OFFLINE;
-  return msg ? `Couldn't create the invite: ${msg}` : "Couldn't create the invite. Try again in a moment.";
+  return msg ? said(e, `Couldn't create the invite: ${msg}`) : "Couldn't create the invite. Try again in a moment.";
 }

@@ -27,7 +27,7 @@ export function useLevelChange({ run, overview, offline, onSent }: { run: Run; o
   const cmd = useMutation({
     mutationFn: async (level: Level) => {
       // the run's profile may still be loading: ask before choosing the way, never send set_level past a profile
-      const way = levelChangeVia(rp.data !== undefined ? rp.data : await qc.fetchQuery({ queryKey: PK.run(run.id), queryFn: () => profilesRpc.runProfile(run.id), retry: false }));
+      const way = levelChangeVia(rp.data !== undefined ? rp.data : await qc.fetchQuery({ queryKey: PK.run(run.id), queryFn: () => profilesRpc.runProfile(run.id), retry: false, networkMode: "always" }));
       if (way.kind === "locked" || way.kind === "settings") throw new Error("this run's level is set by its profile");
       if (way.kind === "profile") {
         const p = way.profile;

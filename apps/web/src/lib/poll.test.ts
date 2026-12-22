@@ -1,3 +1,4 @@
+import { makeQueryClient } from "./queryclient";
 import { describe, expect, it } from "vitest";
 import type { Overview, Run } from "./api";
 import { overviewPollMs, poll, stackPoll } from "./poll";
@@ -39,7 +40,8 @@ describe("polling (no refetch storms)", () => {
   });
   it("never polls in a hidden tab", () => {
     expect(poll(15_000)).toEqual({ refetchInterval: 15_000, refetchIntervalInBackground: false });
-    expect(mainSrc).toMatch(/refetchIntervalInBackground: false/);
+    expect(mainSrc).toMatch(/const qc = makeQueryClient\(\)/);
+    expect(makeQueryClient().getDefaultOptions().queries?.refetchIntervalInBackground).toBe(false);
     expect(shellSrc).toMatch(/overviewPollMs\(/);
   });
   it("leaves no bare refetchInterval number in a page (every poll goes through poll())", async () => {

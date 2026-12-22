@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import type { Session } from "./lib/supa";
 import { Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from "react";
 import { lazyPage } from "./components/lazyPage";
@@ -11,12 +11,13 @@ import { api, stopRealtime, supa } from "./lib/api";
 import { resetUserData, watchUser } from "./lib/session";
 import { Shell } from "./components/Shell";
 import { aalOf, needsCode } from "./lib/mfa";
+import { keptSession, offlineNow } from "./lib/keptsession";
 import { Live } from "./pages/Home";
 import { Skeleton } from "./components/Skeleton";
 import { BootFrame } from "./components/BootFrame";
 import { ErrorBoundary, PageBoundary } from "./components/ErrorBoundary";
 import { ROUTE_LOADERS as load } from "./routes";
-import { STALE } from "./lib/poll";
+import { makeQueryClient } from "./lib/queryclient";
 import { hasStoredSession, primeGlowArrival, primeGlowFromUrl } from "./lib/glow";
 import { startTheme } from "./lib/theme";
 import { importWithRetry, prefetchSafetyWhenIdle } from "./lib/prefetch";
@@ -86,8 +87,7 @@ function preloadTabsWhenIdle() {
 
 // Polls pause in hidden tabs; a refocus refetches only data older than 30 s (lib/poll.ts), so switching back to the tab
 // doesn't fire every query at once.
-const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true, staleTime: STALE.default,
-  refetchIntervalInBackground: false } } });
+const qc = makeQueryClient();
 
 // The theme (#720): index.html's inline script set it before the first paint; from here it follows Settings, the device
 // (System) and other tabs.
@@ -124,10 +124,11 @@ function OldTrade() {
 }
 
 function Gate() {
-  const [session, setSession] = useState<Session | null | undefined>(undefined);
+  const [session, setSession] = useState<Session | null | undefined>(() => (offlineNow() && keptSession()) || undefined);
   useEffect(() => {
-    supa.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data } = supa.auth.onAuthStateChange((_e, s) => setSession(s));
+    // no connection: the library answers "none" for a session it could not renew; the one kept here still stands
+    supa.auth.getSession().then(({ data, error }) => setSession(data.session ?? (error?.name === "AuthRetryableFetchError" ? keptSession() : null)));
+    const { data } = supa.auth.onAuthStateChange((e, s) => { if (s || e !== "INITIAL_SESSION") setSession(s); });
     return () => data.subscription.unsubscribe();
   }, []);
   // Two-factor sign-in (#892; lib/mfa.ts): an account with a verified authenticator app gives its code before anything

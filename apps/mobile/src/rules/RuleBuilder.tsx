@@ -44,6 +44,7 @@ import { ThemeGrid, ThemeSave, usePick } from "./Themes";
 import { Btn, Alert, Banner, Disclosure, Grid, H2, HueCard, HueIcon, InfoButton, Label, Note, type ViewRef, errText, focusOn } from "./parts";
 import { MarketScene, MonthCard, RankGrid, SignalPic, StockWall, WeekStrip } from "./pics";
 import { listHref, ruleHref, toRules } from "./nav";
+import { said } from "@kaibot/shared/writes";
 
 const LAST = STEPS.length - 1;
 export function RuleBuilder({ rule, draft = null, template = null, startList = null }: { rule: StoredRule | null; draft?: Draft | null; template?: Template | null; startList?: string | null }) {
@@ -214,7 +215,7 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
               <Btn primary label="Describe an idea…" onPress={() => setDescribe(true)} /><Btn label="Start from an example…" onPress={() => setStarters(true)} />
               <Note>Or fill in the fields yourself below.</Note></Card>
           )}
-          {save.kind === "error" && <Alert>{`Not saved: ${save.text}. Your changes are still here; they are saved again with the next change.`}</Alert>}
+          {save.kind === "error" && <Alert>{`${said({ message: save.text }, `Not saved: ${save.text}.`)} Your changes are still here; they are saved again with the next change.`}</Alert>}
           {from !== null && drafted === null && <Banner style={{ paddingVertical: 0 }}><Disclosure title={`Started from the example “${from}”`}><Note>{fromExample(suggested.length > 0)}</Note></Disclosure></Banner>}
           {drafted !== null && <>
             <Banner style={{ paddingVertical: 0 }}><Disclosure title={`Drafted from your words${suggested.length ? ": check the fields marked suggested" : ""}`}>
@@ -236,14 +237,14 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
             <Button kind="link" label="Start from an example…" onPress={() => setStarters(true)} /><Button kind="link" label="Describe an idea…" onPress={() => setDescribe(true)} />
             {id.current && <><Button kind="link" label={dup.isPending ? "Copying…" : "Duplicate"} disabled={dup.isPending} onPress={() => dup.mutate()} /><Button kind="link" label="Discard draft…" onPress={() => setDiscard(true)} /></>}
           </View>}
-          {dup.isError && <Alert>{`Not copied: ${errText(dup.error)}. Try again.`}</Alert>}
+          {dup.isError && <Alert>{said(dup.error, `Not copied: ${errText(dup.error)}. Try again.`)}</Alert>}
         </ScrollView>
       </View></GestureDetector>
 
       <Sheet open={aboutLock} onClose={() => setAboutLock(false)} title="What locking means">{LOCK_MEANS.map((x) => <T key={x}>{x}</T>)}</Sheet>
       <Sheet open={discard} onClose={() => setDiscard(false)} title="Discard this draft?" busy={drop.isPending}>
         <T>{`“${shown}” ${DISCARD_NOTE}`}</T>
-        {drop.isError && <Alert>{`Not discarded: ${errText(drop.error)}. Try again.`}</Alert>}
+        {drop.isError && <Alert>{said(drop.error, `Not discarded: ${errText(drop.error)}. Try again.`)}</Alert>}
         {drop.data === false && <Note>Discarding needs the rule storage, which is not ready yet.</Note>}
         <Button full label="Keep it" onPress={() => setDiscard(false)} /><Button full kind="danger" label={drop.isPending ? "Discarding…" : "Discard draft"} disabled={drop.isPending} onPress={() => drop.mutate()} />
       </Sheet>
