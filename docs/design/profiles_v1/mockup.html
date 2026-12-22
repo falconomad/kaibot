@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kaibo · Profiles v1 mockup (#1904)</title>
+<style>
+/* Tokens copied from apps/web/src/tokens.css and v4tokens.css (dark v3 "night"), 21 Dec 2026. No new colour. */
+:root{
+  --paper:#0A0B0D;--surface:#131519;--surface-2:#1B1E23;--rule:#262A31;--rule-strong:#40454F;
+  --ink:#F4F5F7;--slate:#C0C5CD;--stale:#A7ADB8;
+  --sea:#4F95F0;--sea-ink:#7FB4F9;--sea-tint:#0F1F39;
+  --gain:#3ADD98;--loss:#FF716D;--warn:#F7B746;--warn-tint:#32240B;--warn-line:#906E34;--warn-text:#F7B746;
+  --on-sea:#0A0B0D;--focus:#7FB4F9;--control:#808692;--loss-line:#AD4B48;
+  --exp-bg:#1B1E23;--exp-line:#808692;--exp-hatch:#40454F;--scrim:rgba(0,0,0,.6);
+  --bg:var(--paper);--line:var(--rule);--line-strong:var(--rule-strong);--text:var(--ink);--text-2:var(--slate);--text-3:var(--stale);
+  --accent:var(--sea);--accent-text:var(--sea-ink);--accent-tint:var(--sea-tint);--amber:var(--warn);--amber-tint:var(--warn-tint);
+  --sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:20px;--sp-6:24px;--sp-8:32px;
+  --t-xl:28px;--t-lg:20px;--t-md:17px;--t-sm:15px;--t-cap:13px;
+  --r-tag:8px;--r-input:12px;--r-row:16px;--r-card:24px;--r-pill:999px;--tap:44px;--row:64px;--btn:52px;
+  --ease:cubic-bezier(.2,.7,.2,1);--d-fast:120ms;--d-base:200ms;--d-move:240ms;
+  --font-ui:"Outfit",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+section.screen{scroll-margin-top:64px}
+body{margin:0;background:#050607;color:var(--ink);font-family:var(--font-ui);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+.num{font-variant-numeric:tabular-nums}
+.muted{color:var(--text-2)} .cap{font-size:var(--t-cap)}
+/* the viewer */
+.viewer{position:sticky;top:0;z-index:9;background:#050607ee;border-bottom:1px solid var(--line);padding:12px 20px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.viewer h1{font-size:15px;margin:0 12px 0 0;font-weight:600}
+.viewer a{color:var(--text-2);font-size:13px;text-decoration:none;padding:6px 10px;border:1px solid var(--line);border-radius:999px}
+.viewer a:hover{color:var(--ink);border-color:var(--control)}
+section.screen{padding:32px 20px 48px;border-bottom:1px solid var(--line)}
+section.screen > h2{font-size:20px;margin:0 0 4px;font-weight:600}
+section.screen > p.note{margin:0 0 20px;color:var(--text-3);font-size:13px;max-width:900px}
+.boards{display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap}
+.board{flex:none}
+.board .lbl{font-size:12px;color:var(--text-3);margin-bottom:6px;letter-spacing:.04em}
+.frame{background:var(--paper);border:1px solid var(--rule-strong);border-radius:18px;overflow:hidden;position:relative}
+.frame.phone{width:390px;min-height:844px;border-radius:36px}
+.frame.desk{width:1200px;min-height:760px}
+/* app pieces */
+.top{display:flex;align-items:center;gap:10px;padding:14px 20px;border-bottom:1px solid var(--line);height:64px}
+.logo{font-weight:700;font-size:20px;letter-spacing:-.02em}
+.logo i{color:var(--sea);font-style:normal}
+.pill{font-size:var(--t-cap);line-height:1;font-weight:700;letter-spacing:.08em;color:var(--on-sea);background:var(--warn);border-radius:var(--r-pill);padding:3px 5px}
+.spacer{flex:1}
+.page{padding:24px 20px 120px}
+.desk .page{padding:32px 48px 48px;max-width:1100px;margin:0 auto}
+h1.pt{font-size:var(--t-xl);margin:0 0 6px;font-weight:600;letter-spacing:-.01em}
+.phone h1.pt{font-size:24px}
+.card{background:var(--surface);border:1px solid var(--rule);border-radius:var(--r-card);padding:var(--sp-6)}
+button,.btn{font:inherit;font-size:var(--t-md);font-weight:600;min-height:44px;padding:0 var(--sp-5);border-radius:var(--r-pill);border:1px solid var(--control);background:var(--surface-2);color:var(--ink);cursor:pointer;transition:transform var(--d-fast) var(--ease)}
+button:active:not(:disabled){transform:scale(.97)}
+button.primary{background:var(--sea);border-color:var(--sea);color:var(--on-sea)}
+button.destructive{background:var(--loss);border-color:var(--loss);color:var(--paper)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.linkbtn{background:none;border:0;padding:0;min-height:44px;color:var(--accent-text);font-size:var(--t-sm);font-weight:500;text-decoration:underline;text-underline-offset:2px}
+input[type=text]{font:inherit;font-size:var(--t-md);min-height:48px;padding:0 var(--sp-4);border:1px solid var(--control);border-radius:var(--r-input);background:var(--surface);color:var(--ink);width:100%}
+/* profile cards */
+.pick{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:24px}
+.phone .pick{grid-template-columns:1fr;gap:12px;padding-left:18px;position:relative}
+.phone .pick::before{content:"";position:absolute;left:4px;top:8px;bottom:28px;width:2px;background:var(--line)}
+.ramp{display:flex;align-items:center;gap:8px;color:var(--text-3);font-size:var(--t-cap);margin-top:10px}
+.ramp::before{content:"";flex:1;height:2px;background:linear-gradient(90deg,transparent,var(--line-strong))}
+.phone .ramp{margin:4px 0 0 0}
+.phone .ramp::before{display:none}
+.pcard{position:relative;text-align:left;display:flex;flex-direction:column;gap:10px;background:var(--surface);border:1px solid var(--rule);border-radius:var(--r-card);padding:20px;cursor:pointer;min-height:44px;transition:border-color var(--d-base) var(--ease)}
+.phone .pcard{padding:16px 18px;gap:8px}
+.pcard[aria-checked=true]{border:2px solid var(--accent);padding:19px}
+.phone .pcard[aria-checked=true]{padding:15px 17px}
+.pcard .chk{position:absolute;top:16px;right:16px;width:24px;height:24px;border-radius:50%;border:1.5px solid var(--control);display:grid;place-items:center}
+.pcard[aria-checked=true] .chk{background:var(--accent);border-color:var(--accent);animation:pop 440ms cubic-bezier(.3,1.4,.5,1)}
+.pcard[aria-checked=true] .chk::after{content:"";width:10px;height:6px;border-left:2px solid var(--on-sea);border-bottom:2px solid var(--on-sea);transform:translateY(-1px) rotate(-45deg)}
+@keyframes pop{from{transform:scale(.6)}to{transform:scale(1)}}
+.meter{display:flex;gap:4px;padding:6px 8px;border-radius:8px;align-self:flex-start}
+.pcard[aria-checked=true] .meter{background:var(--accent-tint)}
+.meter i{width:14px;height:6px;border-radius:3px;background:var(--line-strong)}
+.meter i.on{background:var(--accent)}
+.pname{font-size:var(--t-lg);font-weight:600;margin:0}
+.ppromise{color:var(--text-2);font-size:var(--t-sm);margin:0;line-height:1.4}
+.choose{font-size:var(--t-sm);margin:0}
+.choose b{font-weight:600}
+.shields{display:flex;flex-wrap:wrap;gap:3px}
+.sh{width:12px;height:14px;display:inline-block}
+.sh svg{display:block}
+.shtext{font-size:var(--t-cap);color:var(--text-3);margin:0}
+.tag{display:inline-flex;align-items:center;gap:6px;font-size:var(--t-cap);font-weight:600;padding:4px 8px;border-radius:var(--r-tag);border:1px solid var(--line-strong);color:var(--text-2);align-self:flex-start}
+.tag.on{color:var(--accent-text);background:var(--accent-tint);border-color:transparent}
+.tag.warn,.badge.warn{color:var(--warn-text);background:var(--amber-tint);border-color:var(--warn-line)}
+.badge{display:inline-flex;align-items:center;gap:6px;font-size:var(--t-cap);font-weight:600;padding:0 10px;min-height:28px;border-radius:var(--r-pill);border:1px solid var(--line-strong);white-space:nowrap}
+.badge.sim{background:var(--exp-bg);border-color:var(--exp-line);color:var(--text-2);background-image:repeating-linear-gradient(135deg,transparent 0 6px,rgba(64,69,79,.35) 6px 7px)}
+.footer{display:flex;gap:12px;align-items:center;margin-top:24px}
+.phone .footer{position:absolute;left:0;right:0;bottom:0;padding:16px 20px 28px;background:rgba(10,11,13,.92);border-top:1px solid var(--line);margin:0}
+.phone .footer button.primary{flex:1;min-height:var(--btn)}
+/* sheet */
+.scrimwrap{position:absolute;inset:0;background:var(--scrim);display:flex;align-items:flex-end;justify-content:center}
+.desk .scrimwrap{align-items:center}
+.sheet{background:var(--surface);border:1px solid var(--rule);width:100%;border-radius:24px 24px 0 0;max-height:94%;overflow:auto;padding:12px 20px 0;position:relative}
+.desk .sheet{width:640px;border-radius:24px;max-height:92%;padding:24px 28px 0}
+.grab{width:40px;height:4px;border-radius:2px;background:var(--line-strong);margin:0 auto 12px}
+.desk .grab{display:none}
+.sheet h3{font-size:var(--t-lg);margin:4px 0 6px}
+.grp{font-size:var(--t-cap);letter-spacing:.06em;text-transform:uppercase;color:var(--text-3);margin:20px 0 4px;font-weight:600}
+.row{display:grid;grid-template-columns:24px 1fr auto;gap:4px 12px;align-items:start;padding:12px 0;border-top:1px solid var(--line);min-height:var(--row)}
+.row .ic{color:var(--text-3);padding-top:2px}
+.row .nm{font-weight:600;font-size:var(--t-sm)}
+.row .sn{grid-column:2;color:var(--text-2);font-size:var(--t-cap);line-height:1.4}
+.row .val{grid-row:1;grid-column:3;font-weight:600;font-size:var(--t-sm);text-align:right}
+.row .lk{grid-column:3;justify-self:end}
+.sheetfoot{position:sticky;bottom:0;background:var(--surface);padding:14px 0 20px;border-top:1px solid var(--line);display:flex;gap:10px;align-items:center;margin-top:16px}
+.sheetfoot button.primary{flex:1;min-height:var(--btn);white-space:nowrap}
+.always{background:var(--surface-2);border-radius:var(--r-row);padding:14px 16px;margin-top:12px;font-size:var(--t-cap);color:var(--text-2);line-height:1.6}
+/* segmented level */
+.seg{display:inline-flex;padding:4px;gap:4px;border-radius:var(--r-pill);background:var(--surface);border:1px solid var(--line)}
+.phone .seg{display:flex}
+.seg button{min-height:44px;border:0;border-radius:var(--r-pill);background:transparent;color:var(--text-2);font-size:var(--t-sm);padding:0 20px;flex:1}
+.seg button[aria-checked=true]{background:var(--text);color:var(--bg)}
+.conseq{list-style:none;padding:0;margin:16px 0 0;display:grid;gap:10px}
+.conseq li{font-size:var(--t-md)} .conseq b{font-weight:700}
+.conseq li .f{display:inline-block;animation:rise var(--d-base) var(--ease)}
+@keyframes rise{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+/* switch, as .kb-tog */
+.tog{flex:none;position:relative;width:48px;height:44px;padding:0 3px;border:0;border-radius:var(--r-pill);background:transparent;display:flex;align-items:center}
+.tog::before{content:"";position:absolute;left:0;right:0;top:8px;bottom:8px;border-radius:var(--r-pill);background:var(--control)}
+.tog[aria-checked=true]::before{background:var(--sea)}
+.tog>span{position:relative;width:22px;height:22px;border-radius:var(--r-pill);background:var(--ink);transition:transform .25s var(--ease)}
+.tog[aria-checked=true]>span{transform:translateX(20px);background:var(--on-sea)}
+.tog:disabled{opacity:.45}
+.ctl{display:flex;gap:12px;align-items:center;padding:14px 0;border-top:1px solid var(--line);position:relative}
+.ctl .tx{flex:1;min-width:0}
+.ctl .tx b{display:block;font-size:var(--t-sm)}
+.ctl .tx span{display:block;font-size:var(--t-cap);color:var(--text-2);line-height:1.4;margin-top:2px}
+.ctl.changed::before{content:"";position:absolute;left:-14px;top:12px;bottom:12px;width:3px;border-radius:2px;background:var(--accent)}
+.ctl.greyed{opacity:.45}
+.was{font-size:var(--t-cap);color:var(--accent-text)!important}
+.warnpanel{background:var(--amber-tint);border:1px solid var(--warn-line);border-radius:var(--r-row);padding:12px 14px;font-size:var(--t-cap);line-height:1.5;color:var(--ink);margin:-4px 0 12px;animation:rise var(--d-base) var(--ease)}
+.warnpanel b{color:var(--warn-text)}
+.slide{display:flex;gap:12px;align-items:center;margin-top:8px}
+.slide input[type=range]{flex:1;accent-color:var(--sea);height:44px}
+.slide input[type=text]{width:84px;min-height:44px;text-align:right;padding:0 10px}
+/* dashboard */
+.dash{display:grid;grid-template-columns:240px 1fr 320px;gap:24px;align-items:start}
+.rail{display:flex;flex-direction:column;gap:2px;position:sticky;top:0}
+.rail a{display:flex;justify-content:space-between;gap:8px;align-items:center;min-height:44px;padding:0 12px;border-radius:12px;color:var(--text-2);text-decoration:none;font-size:var(--t-sm)}
+.rail a.cur{background:var(--surface);color:var(--ink);font-weight:600}
+.rail a .c{font-size:var(--t-cap);color:var(--text-3)}
+.rail a .c.w{color:var(--warn-text)}
+.sum{position:sticky;top:0}
+.sum p{font-size:var(--t-sm);line-height:1.5;margin:0 0 12px}
+.sum ul{margin:0 0 12px;padding-left:18px;font-size:var(--t-cap);color:var(--text-2)}
+.sum button.primary{width:100%;min-height:var(--btn)}
+.acc{border:1px solid var(--line);border-radius:var(--r-row);margin-bottom:8px;background:var(--surface)}
+.acc>button{width:100%;display:flex;justify-content:space-between;align-items:center;border:0;background:transparent;min-height:56px;padding:0 16px;font-size:var(--t-sm);border-radius:var(--r-row)}
+.acc>button .c{font-weight:500;font-size:var(--t-cap);color:var(--text-3)}
+.acc>button .c.w{color:var(--warn-text)}
+.acc .in{padding:0 16px 8px 30px;animation:rise var(--d-base) var(--ease)}
+.bbar{position:absolute;left:0;right:0;bottom:64px;padding:10px 16px;background:rgba(10,11,13,.94);border-top:1px solid var(--line);display:flex;gap:10px;align-items:center}
+.tabbar{position:absolute;left:0;right:0;bottom:0;height:64px;border-top:1px solid var(--line);background:var(--paper);display:flex;justify-content:space-around;align-items:center;font-size:11px;color:var(--text-3)}
+/* stepper */
+.stepper{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 20px}
+.stepper span{font-size:var(--t-sm);padding:8px 12px;border-radius:var(--r-pill);background:var(--surface);color:var(--text-3)}
+.stepper span.on{background:var(--accent-tint);color:var(--ink);font-weight:600}
+.stepper span.done{color:var(--text-2)}
+.prog{height:4px;border-radius:2px;background:var(--line);margin:8px 0 18px;overflow:hidden}
+.prog i{display:block;height:100%;background:var(--accent);transform-origin:left;transform:scaleX(.66)}
+/* universe */
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--rule);overflow-x:auto}
+.tabs button{flex:none;min-height:48px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;padding:0 12px;font-size:var(--t-sm);color:var(--text-3)}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--accent)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.chip{min-height:44px;padding:0 14px;font-size:var(--t-sm);font-weight:500}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.count{font-size:var(--t-xl);font-weight:600}
+/* switcher */
+.switchbtn{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;font-size:var(--t-sm);background:var(--surface);border:1px solid var(--line)}
+.pchip{font-size:12px;font-weight:600;padding:3px 8px;border-radius:var(--r-pill);background:var(--surface-2);color:var(--text-2);border:1px solid var(--line-strong)}
+.menu{position:absolute;top:60px;left:180px;width:380px;background:var(--surface);border:1px solid var(--rule-strong);border-radius:20px;box-shadow:0 8px 24px rgba(0,0,0,.4);padding:8px}
+.mrow{display:grid;grid-template-columns:1fr auto;gap:4px 10px;padding:12px;border-radius:14px;min-height:64px}
+.mrow.cur{background:var(--surface-2)}
+.mrow .n{font-weight:600;font-size:var(--t-sm);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.mrow .m{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.up{color:var(--gain)} .down{color:var(--loss)}
+.sk{display:block;background:var(--surface-2);border-radius:8px;animation:br 1.6s ease-in-out infinite}
+@keyframes br{0%,100%{opacity:1}50%{opacity:.55}}
+.stategrid{display:grid;grid-template-columns:repeat(3,390px);gap:20px}
+.statecard{background:var(--paper);border:1px solid var(--rule-strong);border-radius:20px;padding:20px}
+.statecard h4{margin:0 0 12px;font-size:12px;color:var(--text-3);letter-spacing:.04em;text-transform:uppercase}
+.banner{border:1px solid var(--rule);background:var(--surface);padding:14px 16px;border-radius:var(--r-row);font-size:var(--t-sm);line-height:1.5}
+.banner.warn{background:var(--warn-tint);border-color:var(--warn-line)}
+.err{color:var(--loss);font-size:var(--t-cap);margin-top:6px}
+@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<nav class="viewer" aria-label="Screens">
+  <h1>kaibo · Profiles v1 (#1904) · mockup <span style="color:var(--text-3);font-weight:400">· figures are sample data</span></h1>
+  <a href="#s1">1 Picker</a><a href="#s2">2 kaibo default sheet</a><a href="#s3">3 Guided · Flexible</a>
+  <a href="#s4">4 Custom wizard</a><a href="#s5">5 Custom dashboard</a><a href="#s6">6 Typed confirmation</a>
+  <a href="#s7">7 Universe picker</a><a href="#s8">8 Run switcher · badges</a><a href="#s9">9 States</a>
+</nav>
+<main id="root"></main>
+<script>
+/* All screens are drawn from one set of small templates, once at 390 px and once at desktop. Words: docs/design/profiles_v1.md. */
+const P = [
+  {k:"default", name:"kaibo default", promise:"kaibo does it all. Every safety net on.", choose:"nothing", bars:1, sh:"all"},
+  {k:"guided", name:"Guided", promise:"Pick how bold. kaibo does the rest.", choose:"the level", bars:2, sh:"all"},
+  {k:"flex", name:"Flexible", promise:"Pick how bold, and call the market yourself.", choose:"the level and the market filter", bars:3, sh:"one"},
+  {k:"custom", name:"Custom", promise:"Every dial is yours. Paper only.", choose:"everything", bars:4, sh:"yours"},
+];
+const LV = {Steady:[30,10,13], Balanced:[60,15,21], Hunter:[100,20,27]};
+const shield = (kind) => {
+  const f = kind==="fill" ? 'fill="#4F95F0" stroke="#4F95F0"' : kind==="dot" ? 'fill="none" stroke="#7FB4F9"' : 'fill="none" stroke="#808692"';
+  const dot = kind==="dot" ? '<circle cx="6" cy="7" r="1.6" fill="#7FB4F9"/>' : '';
+  return `<span class="sh"><svg width="12" height="14" viewBox="0 0 12 14" aria-hidden="true"><path d="M6 1 L11 3 V7 C11 10 8.8 12.2 6 13 C3.2 12.2 1 10 1 7 V3 Z" ${f} stroke-width="1.3"/>${dot}</svg></span>`;
+};
+const shieldRow = (s) => {
+  let h="", t="";
+  if (s==="all"){ h = shield("fill").repeat(12); t="All 12 safety nets on and locked"; }
+  if (s==="one"){ h = shield("fill").repeat(11)+shield("out"); t="11 locked on · market filter yours"; }
+  if (s==="yours"){ h = shield("dot").repeat(12); t="All 12 start on · each is yours to switch"; }
+  return `<div class="shields" aria-hidden="true">${h}</div><p class="shtext">${t}</p>`;
+};
+const icon = (n) => ({
+  stocks:'<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="11" y="3" width="6" height="6" rx="1.5"/><rect x="3" y="11" width="6" height="6" rx="1.5"/><rect x="11" y="11" width="6" height="6" rx="1.5"/></svg>',
+  buy:'<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 14l4-4 3 3 7-7"/><path d="M13 6h4v4"/></svg>',
+  sell:'<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 6l4 4 3-3 7 7"/><path d="M13 14h4v-4"/></svg>',
+  limit:'<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 16h14"/><path d="M5 16V9M10 16V5M15 16v-4"/></svg>',
+  net:'<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M10 2l7 3v4.5c0 4-3 7-7 8.5-4-1.5-7-4.5-7-8.5V5z"/></svg>',
+  lock:'<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="5.5" width="8" height="5.5" rx="1.2"/><path d="M4 5.5V4a2 2 0 014 0v1.5"/></svg>',
+  shoff:'<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10 2l7 3v4.5c0 4-3 7-7 8.5-4-1.5-7-4.5-7-8.5V5z"/><path d="M3 3l14 14"/></svg>',
+}[n]);
+const topBar = (phone, extra="") => `<header class="top"><span class="logo">ka<i>i</i>bo</span><span class="pill">PAPER</span>${extra}<span class="spacer"></span>${phone?"":'<span class="muted cap">Home · Portfolio · Rules · Safety · More</span>'}</header>`;
+
+/* 1 picker */
+function picker(phone){
+  const cards = P.map((p,i)=>`
+    <div class="pcard" role="radio" tabindex="${i===0?0:-1}" aria-checked="${i===0}" data-pick>
+      <span class="chk" aria-hidden="true"></span>
+      <div class="meter" aria-hidden="true">${[1,2,3,4].map(n=>`<i class="${n<=p.bars?"on":""}"></i>`).join("")}</div>
+      <p class="pname">${p.name}</p>
+      <p class="ppromise">${p.promise}</p>
+      <p class="choose">You choose: <b>${p.choose}</b></p>
+      ${shieldRow(p.sh)}
+      ${p.k==="custom"?'<span class="tag">Paper only · results labelled “not tested”</span>':""}
+    </div>`).join("");
+  return `${topBar(phone)}<div class="page">
+    <h1 class="pt">How much do you want to choose?</h1>
+    <p class="muted" style="margin:0;font-size:var(--t-sm)">All four trade paper money only. You can add another profile later and run it side by side.</p>
+    <div class="pick" role="radiogroup" aria-label="Profile">${cards}</div>
+    <div class="ramp">${phone?"more you choose ↓":"more you choose →"}</div>
+    <div class="footer">${phone?"":'<button>Cancel</button><span class="spacer"></span>'}<button class="primary">Next</button></div>
+  </div>`;
+}
+
+/* 2 default sheet */
+const ROWS = [
+  ["Which stocks","stocks",[["Which stocks","The S&P 500 as it is each day.","about 500"]]],
+  ["How it buys","buy",[["The rule","Trend momentum: buys the stocks that have risen most steadily, holds them for weeks.","Trend momentum"],
+     ["How many stocks at most","It never holds more than this many.","30"],
+     ["Size per stock","Sized so one ordinary day moves the pot by at most this much.","0.1%"],
+     ["How often it decides","Once a week, after the close.","weekly"],
+     ["Market filter","Buys only while SPY is above its 200-day average.","on"]]],
+  ["When it sells","sell",[["Leaves the top","Sells a stock when it drops out of the top of the list.","top band"],
+     ["Trend breaks","Sells a stock when its own trend turns down.","on"],
+     ["Run end","If the pot falls this far below its peak, kaibo sells everything and ends the run.","21% below peak"]]],
+  ["Limits","limit",[["In stocks overall","Up to this share of the pot is invested.","60%"],
+     ["One stock","No stock above this share of the pot.","15%"],
+     ["One sector","No sector above this share of the pot.","40%"],
+     ["Cash aside","Always kept in cash, plus a 3% reserve for costs.","1% (+3%)"],
+     ["Overnight gap test","Skips a stock if a gap this size overnight would hurt the pot too much.","15%"],
+     ["Daily loss cap","None: the run end is the loss line.","none"],
+     ["Orders per pass","A backstop: at most this many orders in one decision.","120"]]],
+  ["Safety nets","net",[["Emergency stops","If kaibo goes quiet, a stop order goes under each stock held, 10% below its last price.","on"],
+     ["Backup guard","A separate process watches kaibo and acts if it goes quiet.","on"],
+     ["Last-resort stop","If kaibo has not checked in for 3 minutes, the database acts, even with the Mac off.","on"],
+     ["Automatic halts","kaibo stops buying when a check fails: bad data, a stock split, a broken limit.","on"],
+     ["Show me first","Before the open, you see the plan and can stop it.","as today"]]],
+];
+function defaultRows(lockAll=true){
+  return ROWS.map(([g,ic,rows])=>`<div class="grp">${g}</div>`+rows.map(([n,s,v])=>`
+    <div class="row"><span class="ic">${icon(ic)}</span><span class="nm">${n}</span><span class="val num">${v}</span>
+    <span class="sn">${s}</span>${g==="Safety nets"&&lockAll?`<span class="lk tag on">${icon("lock")} On · locked</span>`:""}</div>`).join("")).join("")
+    + `<div class="grp">Always on</div><div class="always">Paper only · one kaibo at a time · records checked against the broker · clock check · prices as they were known then · no AI sets price, size, stop or exit · long only, no borrowing · every change logged · your <b>Stop and sell</b> button.<br><span style="color:var(--text-3)">These keep kaibo honest. No profile can switch them off.</span></div>`;
+}
+function defaultSheet(phone){
+  return `${picker(phone)}<div class="scrimwrap"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="dsh-${phone}">
+    <div class="grab"></div>
+    <h3 id="dsh-${phone}">kaibo does it all.</h3>
+    <p class="muted" style="margin:0;font-size:var(--t-sm);line-height:1.5">You choose the pot. kaibo chooses the stocks, buys, sells and watches itself. Every safety net is on and cannot be switched off in this profile.</p>
+    ${defaultRows()}
+    <div class="sheetfoot"><input type="text" value="$5,000" aria-label="Pot in US dollars" style="width:${phone?96:120}px;text-align:center;flex:none"><button class="primary">Start with kaibo default</button></div>
+  </div></div>`;
+}
+
+/* 3 guided / flexible */
+function levelBlock(id, lv="Balanced"){
+  const [c,n,e]=LV[lv];
+  return `<div class="seg" role="radiogroup" aria-label="Level" data-seg="${id}">${Object.keys(LV).map(k=>`<button role="radio" aria-checked="${k===lv}">${k}</button>`).join("")}</div>
+  <ul class="conseq" id="cq-${id}"><li>Up to <b class="f num">${c}%</b> of the pot in stocks</li><li>No stock above <b class="f num">${n}%</b></li><li>Sells everything at <b class="f num">${e}%</b> below peak <span class="muted">(about −$${(5000*e/100).toLocaleString("en-US")} on $5,000)</span></li></ul>`;
+}
+function guided(phone, flex, open=false){
+  const id=(flex?"f":"g")+(phone?"p":"d")+(open?"o":"");
+  const filt = flex?`<div class="ctl" style="margin-top:16px"><div class="tx"><b>Market filter</b><span>Buys only while SPY is above its 200-day average.</span></div><span class="badge warn" id="mfb-${id}" hidden>${icon("shoff")} Market filter off</span><button class="tog" role="switch" aria-checked="true" aria-label="Market filter" data-mf="${id}"><span></span></button></div>`:"";
+  const left = `<div class="card"><h2 style="margin:0 0 4px;font-size:var(--t-md)">${flex?"Flexible":"Guided"}: choose how bold</h2><p class="muted cap" style="margin:0 0 14px">${flex?"You choose 2 things: the level and the market filter.":"You choose 1 thing: the level."}</p>${levelBlock(id)}${filt}</div>`;
+  const rest = `<div class="card" style="${phone?"margin-top:12px":""}"><details ${phone?"":"open"}><summary style="min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600;font-size:var(--t-sm)">Everything else is kaibo default (${flex?"11":"12"} safety nets on)</summary>${defaultRows()}</details></div>`;
+  return `${topBar(phone)}<div class="page"><h1 class="pt">${flex?"Flexible":"Guided"}</h1>
+    <div style="display:grid;grid-template-columns:${phone?"1fr":"1fr 1fr"};gap:20px;margin-top:16px">${left}${rest}</div>
+    <div class="footer">${phone?"":'<button>Back</button><span class="spacer"></span>'}<button class="primary" id="go-${id}">Start with ${flex?"Flexible":"Guided"} · Balanced</button></div></div>
+    ${flex?`<div class="scrimwrap" id="mfs-${id}" ${open?"":"hidden"}><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="mfh-${id}"><div class="grab"></div><h3 id="mfh-${id}">Switch off the market filter?</h3>
+      <p style="font-size:var(--t-sm);line-height:1.5">Without it, kaibo keeps buying while SPY is below its 200-day average, as in the falls of 2008 and 2022. The run end at 21% below peak still applies.</p>
+      <div class="sheetfoot"><button data-mfoff="${id}">Switch it off</button><button class="primary" data-mfkeep="${id}">Keep the filter on</button></div></div></div>`:""}`;
+}
+
+/* custom controls */
+function ctl(o){
+  // o: {n,s,v,min,max,unit,sw,on,changed,was,grey,warn,id}
+  const sl = o.v!==undefined?`<div class="slide"><input type="range" min="${o.min}" max="${o.max}" value="${o.v}" aria-label="${o.n}" ${o.grey||o.on===false?"disabled":""}><input type="text" inputmode="decimal" value="${o.v}${o.unit||""}" aria-label="${o.n}, number" ${o.grey||o.on===false?"disabled":""}></div>`:"";
+  const sw = o.sw?`<button class="tog" role="switch" aria-checked="${o.on!==false}" aria-label="${o.n}" ${o.grey?"disabled":""} data-net="${o.id||""}" data-risk="${o.warn||""}"><span></span></button>`:"";
+  return `<div class="ctl ${o.changed?"changed":""} ${o.grey?"greyed":""}"><div class="tx"><b>${o.n}</b><span>${o.s}</span>${o.was?`<span class="was">was ${o.was}</span>`:""}${o.grey?'<span>Arrives with the next kaibo release.</span>':""}${sl}</div>${sw}</div>${o.on===false&&o.warn?`<div class="warnpanel" role="status"><b>Off.</b> ${o.warn}</div>`:""}`;
+}
+const LIMITS = (st={}) => [
+  ctl({n:"In stocks overall",s:"Up to this share of the pot is invested.",v:60,min:0,max:100,unit:"%"}),
+  ctl({n:"One stock",s:"No stock above this share of the pot.",v:st.one||15,min:1,max:100,unit:"%",sw:true,changed:!!st.one,was:st.one?"15%":"",warn:"Without it, one stock could be the whole pot: one bad day for that company is a bad day for the run."}),
+  ctl({n:"One sector",s:"No sector above this share of the pot.",v:40,min:5,max:100,unit:"%",sw:true,warn:"Without it, every stock could come from one sector."}),
+  ctl({n:"Cash aside",s:"Always kept in cash, plus a 3% reserve for costs.",v:1,min:0,max:50,unit:"%",sw:true,warn:"Without it, fees and gaps can leave the pot short of cash."}),
+  ctl({n:"Overnight gap test",s:"Skips a stock if a 15% gap overnight would hurt the pot too much.",sw:true,warn:"Without it, kaibo may buy stocks that can fall a lot before the next open."}),
+  ctl({n:"Daily loss cap",s:"Stops buying for the day after this loss. Starts off: kaibo default has none.",v:2,min:0.5,max:20,unit:"%",sw:true,on:false}),
+  ctl({n:"Orders per pass",s:"A backstop: at most 120 orders in one decision.",sw:true,grey:st.grey,warn:"Without it, a bad price feed could send a flood of orders."}),
+].join("");
+const NETS = (st={}) => [
+  ctl({n:"Emergency stops",s:"If kaibo goes quiet, a stop order goes under each stock held, 10% below its last price.",sw:true,id:"es",warn:"Without them, a stock held while kaibo is down has no stop at the broker."}),
+  ctl({n:"Backup guard",s:"A separate process watches kaibo and acts if it goes quiet. Main run only.",sw:true,grey:st.grey,id:"bg",warn:"Without it, nothing acts on this Mac if kaibo stops."}),
+  ctl({n:"Last-resort stop",s:"If kaibo has not checked in for 3 minutes, the database acts, even with the Mac off. Main run only.",sw:true,grey:st.grey,id:"lr",warn:"Without it, nothing acts when the Mac is off."}),
+  ctl({n:"Automatic halts",s:"kaibo stops buying when a check fails: bad data, a stock split, a broken limit.",sw:true,id:"ah",warn:"Without them, kaibo keeps buying on bad data or after a split it has not checked."}),
+  ctl({n:"Show me first",s:"Before the open, you see the plan and can stop it.",sw:true,id:"sm"}),
+].join("");
+const RUNEND = (off) => ctl({n:"Run end",s:"If the pot falls this far below its peak, kaibo sells everything and ends the run.",v:21,min:2,max:100,unit:"%",sw:true,on:!off,changed:off,was:off?"on at 21%":"",warn:"Without the run end, a 1987-style day could cost about a third of the pot."});
+
+/* 4 wizard */
+const STEPS=["Stocks","Rule","When to sell","Limits","Safety nets","Review"];
+function wizard(phone, step=4){
+  const head = phone?`<p class="muted cap" style="margin:0">Step ${step} of 6 · ${STEPS[step-1]}</p><div class="prog"><i style="transform:scaleX(${step/6})"></i></div>`
+    :`<div class="stepper" aria-label="Progress">${STEPS.map((s,i)=>`<span class="${i+1===step?"on":i+1<step?"done":""}" ${i+1===step?'aria-current="step"':""}>${i+1} ${s}</span>`).join("")}</div>`;
+  const body = step===4?`<h1 class="pt">Limits</h1><p class="muted" style="margin:0 0 8px;font-size:var(--t-sm)">Every value starts at kaibo default's. Change what you want; Next is always allowed.</p><div class="card" style="padding:4px 20px 8px">${LIMITS({one:25})}</div>`
+    : `<h1 class="pt">Review</h1><div class="card"><p style="font-size:var(--t-md);line-height:1.55;margin:0 0 14px">Buys up to <b>30</b> stocks of the <b>S&amp;P 500 minus 3</b> by <b>Trend momentum</b>, once a week, while SPY is above its 200-day average. No stock above <b>25%</b>, up to <b>60%</b> in stocks. <b style="color:var(--warn-text)">No run end.</b></p>
+      <div class="banner warn" style="margin-bottom:14px"><b>1 safety net off:</b> Run end. Without the run end, a 1987-style day could cost about a third of the pot.</div>
+      <label class="cap muted" for="rn-${phone}">Name</label><input type="text" id="rn-${phone}" value="Custom: momentum, no end" style="margin:4px 0 12px">
+      <p class="cap muted" style="margin:0">Saving runs a test replay; it counts as an idea tested in Custom's own family. Results of this run are labelled <b>Custom paper run: not tested</b>.</p></div>`;
+  return `${topBar(phone)}<div class="page">${head}${body}
+    <div class="footer"><button>Back</button>${phone?"":'<button class="linkbtn">Skip to review</button><span class="spacer"></span>'}<button class="primary">${step===6?"Save and test":"Next"}</button></div></div>`;
+}
+
+/* 5 dashboard */
+function dashboard(phone){
+  const groups=[["Which stocks","497 stocks"],["How it buys","5 of 5 set"],["When it sells","2 of 3 on",true],["Limits","6 of 7 on"],["Safety nets","5 of 5 on"],["Always on","locked"]];
+  const summary = `<p>Buys up to <b>30</b> stocks of the <b>S&amp;P 500 minus 3</b> by Trend momentum, once a week, while SPY is above its 200-day average. No stock above <b>25%</b>. <b style="color:var(--warn-text)">No run end.</b></p>
+    <p class="cap" style="margin:0 0 6px"><span class="badge warn">${icon("shoff")} Safety nets off · 1</span></p><ul><li>Run end (off since now)</li></ul>
+    <p class="cap muted">Version 3 · saved Mon 21 Dec · 2 changes not saved</p><button class="primary" data-save>Save as version 4</button>`;
+  if (!phone) return `${topBar(false,'<button class="switchbtn">Momentum test <span class="pchip">Custom</span> ▾</button>')}<div class="page" style="max-width:1200px;padding:28px 32px">
+    <h1 class="pt">Custom settings</h1><p class="muted" style="margin:0 0 20px;font-size:var(--t-sm)">Every setting is yours. Paper only.</p>
+    <div class="dash"><nav class="rail" aria-label="Groups">${groups.map(([g,c,w],i)=>`<a href="#" class="${i===2?"cur":""}" ${i===2?'aria-current="true"':""}>${g}<span class="c ${w?"w":""}">${w?"⚠ ":""}${c}</span></a>`).join("")}</nav>
+    <div><div class="card" style="padding:8px 24px 8px"><h2 style="font-size:var(--t-md);margin:12px 0 4px">When it sells</h2>
+      ${ctl({n:"Leaves the top",s:"Sells a stock when it drops out of the top of the list.",v:40,min:10,max:100,unit:""})}
+      ${ctl({n:"Trend breaks",s:"Sells a stock when its own trend turns down.",sw:true,warn:"Without it, a stock whose trend has turned is kept until it leaves the top."})}
+      ${RUNEND(true)}</div>
+      <div class="card" style="padding:8px 24px 8px;margin-top:16px"><h2 style="font-size:var(--t-md);margin:12px 0 4px">Limits</h2>${LIMITS({one:25,grey:true})}</div></div>
+    <aside class="card sum" aria-label="What this run does"><h2 style="font-size:var(--t-md);margin:0 0 10px">What this run does</h2>${summary}</aside></div></div>`;
+  return `${topBar(true,'<button class="switchbtn" style="margin-left:4px">Momentum… <span class="pchip">Custom</span></button>')}<div class="page" style="padding-bottom:180px">
+    <h1 class="pt">Custom settings</h1><p class="muted cap" style="margin:0 0 14px">Every setting is yours. Paper only.</p>
+    ${groups.map(([g,c,w],i)=>`<div class="acc"><button aria-expanded="${i===2}">${g}<span class="c ${w?"w":""}">${w?"⚠ ":""}${c} ${i===2?"▴":"▾"}</span></button>${i===2?`<div class="in">${ctl({n:"Trend breaks",s:"Sells a stock when its own trend turns down.",sw:true})}${RUNEND(true)}</div>`:""}</div>`).join("")}
+  </div><div class="bbar"><span class="cap" style="flex:1">2 changes · <span style="color:var(--warn-text)">1 net off</span></span><button class="primary" data-save>Review and save</button></div><div class="tabbar"><span>Home</span><span>Portfolio</span><span>Rules</span><span>Safety</span><span>More</span></div>`;
+}
+
+/* 6 typed confirmation */
+function confirmSheet(phone){
+  const id="tc"+(phone?"p":"d");
+  return `${phone?dashboard(true):dashboard(false)}<div class="scrimwrap"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="${id}h"><div class="grab"></div>
+    <h3 id="${id}h">Save with 1 safety net off?</h3>
+    <div class="row" style="grid-template-columns:24px 1fr"><span class="ic" style="color:var(--warn-text)">${icon("shoff")}</span><span class="nm">Run end</span><span class="sn">Without the run end, a 1987-style day could cost about a third of the pot. kaibo would keep the run going however far the pot falls.</span></div>
+    <label for="${id}i" style="display:block;font-weight:600;font-size:var(--t-sm);margin:16px 0 6px">Type <b style="color:var(--warn-text)">turn off</b> to confirm</label>
+    <input type="text" id="${id}i" autocomplete="off" aria-describedby="${id}e" data-typed="${id}">
+    <p class="err" id="${id}e" hidden>Type the two words turn off.</p>
+    <div class="sheetfoot" style="flex-wrap:wrap${phone?";flex-direction:column-reverse;align-items:stretch":""}"><button data-keep>Keep the net on</button><button class="destructive" id="${id}b" disabled style="flex:1;min-height:var(--btn)">Save version 4 with 1 net off</button>
+    <span class="cap muted" id="${id}r" style="width:100%">Type turn off above to save.</span></div>
+  </div></div>`;
+}
+
+/* 7 universe */
+function universe(phone){
+  const sectors=[["Communication",22],["Consumer discretionary",50],["Consumer staples",38],["Energy",22],["Financials",72],["Health care",61],["Industrials",78],["Information technology",68],["Materials",28],["Real estate",31],["Utilities",31]];
+  return `${dashboard(phone)}<div class="scrimwrap"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="uh${phone}" style="${phone?"height:92%":""}"><div class="grab"></div>
+    <div style="display:flex;align-items:baseline;gap:10px"><h3 id="uh${phone}" style="flex:1">Which stocks</h3><span class="count num" aria-live="polite" id="uc${phone}">181 stocks</span></div>
+    <div class="tabs" role="tablist"><button role="tab">S&amp;P 500</button><button role="tab" aria-selected="true">Sectors</button><button role="tab">My lists</button><button role="tab">Pick stocks</button><button role="tab">Exclude</button></div>
+    <div role="tabpanel"><p class="muted cap" style="margin:14px 0 0">Only stocks of the S&amp;P 500 in the sectors you pick.</p>
+    <div class="chips" data-sectors="${phone}">${sectors.map(([s,n],i)=>`<button class="chip" aria-pressed="${[4,5,7].includes(i)}" data-n="${n}">${s} <span class="num" style="opacity:.7">${n}</span></button>`).join("")}</div>
+    <div class="grp">Pick stocks</div>
+    <input type="text" value="BRK" aria-label="Search a stock">
+    <div class="row" style="grid-template-columns:1fr auto"><span class="nm">BRK.B · Berkshire Hathaway</span><button style="grid-row:1/3;grid-column:2;min-width:44px;padding:0" aria-label="Add BRK.B">+</button><span class="sn" style="grid-column:1">Tradable on paper</span></div>
+    <div class="row" style="grid-template-columns:1fr"><span class="nm">BRKX</span><span class="sn" style="grid-column:1">Not found.</span></div>
+    </div>
+    <div class="sheetfoot"><span class="cap muted" style="flex:1">3 excluded: TSLA, GME, AMC</span><button class="primary" style="flex:none">Done</button></div>
+  </div></div>`;
+}
+
+/* 8 switcher + badges */
+function switcher(phone){
+  const rows = `
+    <div class="mrow cur"><span class="n">Main run <span class="pchip">kaibo default</span></span><span class="num up">▲ +0.4%</span><span class="m"><span class="tag on" style="padding:2px 8px">Main · trades on Alpaca paper</span></span></div>
+    <div class="mrow"><span class="n">Momentum test <span class="pchip">Custom</span></span><span class="num down">▼ −1.2%</span><span class="m"><span class="badge sim">Side run: simulated</span><span class="badge warn">${icon("shoff")} Safety nets off · 1</span></span></div>
+    <div class="mrow"><span class="n">Bold, no filter <span class="pchip">Flexible</span></span><span class="cap muted">First numbers after tonight's run</span><span class="m"><span class="badge sim">Side run: simulated</span><span class="badge warn">${icon("shoff")} Market filter off</span></span></div>
+    <div style="border-top:1px solid var(--line);margin-top:6px;padding-top:6px;display:grid;gap:4px"><button style="width:100%;text-align:left;background:transparent;border:0">+ Add a profile</button></div>`;
+  const home = `<div class="page"><p class="muted cap" style="margin:0">Paper pot</p><p class="num" style="font-size:44px;font-weight:600;margin:0;letter-spacing:-.02em">$5,021.40</p>
+    <p class="num up" style="margin:2px 0 10px">▲ +$21.40 · +0.4% today</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="badge warn" style="font-size:var(--t-cap)">${icon("shoff")} Safety nets off · 1</button><span class="badge sim">Side run: simulated</span></div>
+    <p class="muted cap" style="margin-top:8px">Badges as they appear on Home for the side run “Momentum test”. Tapping the amber badge lists the nets off.</p></div>`;
+  if (!phone) return `${topBar(false,'<button class="switchbtn">Main run <span class="pchip">kaibo default</span> ▾</button>')}${home}<div class="menu" role="menu" aria-label="Runs">${rows}</div>`;
+  return `${topBar(true,'<button class="switchbtn">Main run <span class="pchip">default</span> ▾</button>')}${home}<div class="scrimwrap"><div class="sheet" role="dialog" aria-modal="true" aria-label="Runs"><div class="grab"></div><h3>Your runs</h3>${rows}<div style="height:20px"></div></div></div>`;
+}
+
+/* 9 states */
+function states(){
+  const c=(t,h)=>`<div class="statecard"><h4>${t}</h4>${h}</div>`;
+  return `<div class="stategrid">
+   ${c("Loading (after 300 ms)",`<span class="sk" style="height:28px;width:70%;margin-bottom:12px"></span>${[1,2,3].map(()=>'<span class="sk" style="height:120px;margin-bottom:12px;border-radius:24px"></span>').join("")}`)}
+   ${c("Error",`<div class="banner"><b>The profiles could not be read.</b> The server said: connection timed out.<div style="margin-top:10px"><button>Try again</button></div></div>`)}
+   ${c("Saving · saved",`<button class="primary" disabled style="width:100%">Saving and testing…</button><p role="status" class="cap" style="margin-top:12px">Version 4 saved. The test replay runs tonight.</p>`)}
+   ${c("Refused by the server",`<div class="ctl" style="border:1px solid var(--loss-line);border-radius:12px;padding:12px"><div class="tx"><b>One stock</b><span>No stock above this share of the pot.</span><div class="slide"><input type="range" value="100"><input type="text" value="120%" aria-invalid="true"></div><p class="err">At most 100%. The server refused 120%.</p></div></div>`)}
+   ${c("Capability not live",ctl({n:"Backup guard",s:"A separate process watches kaibo and acts if it goes quiet.",sw:true,grey:true}))}
+   ${c("Side run not simulated yet",`<div class="mrow" style="padding:0"><span class="n">Bold, no filter <span class="pchip">Flexible</span></span><span></span><span class="m"><span class="cap muted">First numbers after tonight's run</span></span></div>`)}
+   ${c("Nets off",`<span class="badge warn">${icon("shoff")} Safety nets off · 3</span><p class="cap muted">Run end · Emergency stops · Automatic halts</p>`)}
+   ${c("Engine offline",`<div class="banner warn">kaibo is not running. Your changes are saved and apply when it starts.</div>`)}
+   ${c("Empty (no run yet)",`<h1 class="pt" style="font-size:22px">Start your first paper run</h1><p class="muted cap">Pick a profile. You can add another later.</p><span class="sk" style="height:90px;border-radius:24px"></span>`)}
+  </div>`;
+}
+
+/* assemble */
+const S = [
+  ["s1","1. Profile picker","Four cards left to right, a radiogroup; kaibo default pre-selected. 390 px: a vertical stack in the same order with a 'more you choose' rail (changed from the brief's carousel). Click a card to select it.",picker],
+  ["s2","2. kaibo default sheet","Every safety net and limit in words and numbers, grouped; nets carry 'On · locked'. Bottom sheet at 390 px, dialog on desktop.",defaultSheet],
+  ["s3","3. Guided and Flexible","Guided: one 3-step level dial with its consequences. Flexible: plus the market filter switch; switching it off opens a confirmation, then the 'Market filter off' badge. Try the dial and the switch.",null],
+  ["s4","4. Custom wizard","Six steps; Next always allowed (defaults are complete). Shown: step 4 Limits (one stock changed to 25%) and step 6 Review.",null],
+  ["s5","5. Custom dashboard","Desktop: rail with on/off counts, controls, sticky summary. 390 px: accordions and a bottom bar. Run end switched off shows its risk inline; greyed rows wait for the next kaibo release. Switch a net off to see its panel.",dashboard],
+  ["s6","6. Typed confirmation","Saving with any net off lists them again and needs the typed words 'turn off'. Type into the field.",confirmSheet],
+  ["s7","7. Universe picker","Tabs with a live count; sectors as chips; ticker search checked by the server. Tap sectors to see the count change.",universe],
+  ["s8","8. Run switcher and badges","Header button with the run and its profile chip; menu lists main and side runs with badges and today's change. Badges: amber 'Safety nets off', amber 'Market filter off', hatched 'Side run: simulated'.",switcher],
+  ["s9","9. States","Loading, error, saving, refused, capability not live, side run not simulated, nets off, engine offline, empty.",null],
+];
+const board = (lbl, cls, html) => `<div class="board"><div class="lbl">${lbl}</div><div class="frame ${cls}">${html}</div></div>`;
+document.getElementById("root").innerHTML = S.map(([id,t,n,fn])=>{
+  let b="";
+  if (id==="s3") b = board("Guided · 390 px","phone",guided(true,false))+board("Flexible · 390 px","phone",guided(true,true))+board("Flexible · switching the filter off · 390 px","phone",guided(true,true,true))+board("Flexible · desktop","desk",guided(false,true));
+  else if (id==="s4") b = board("Step 4 · 390 px","phone",wizard(true,4))+board("Step 6 Review · 390 px","phone",wizard(true,6))+board("Step 4 · desktop","desk",wizard(false,4));
+  else if (id==="s9") b = states();
+  else b = board("390 px","phone",fn(true))+board("Desktop","desk",fn(false));
+  return `<section class="screen" id="${id}"><h2>${t}</h2><p class="note">${n}</p><div class="boards">${b}</div></section>`;
+}).join("");
+
+/* small interactions, so the owner can feel the controls */
+document.addEventListener("click",(e)=>{
+  const card=e.target.closest("[data-pick]");
+  if(card){card.parentElement.querySelectorAll("[data-pick]").forEach(c=>{c.setAttribute("aria-checked",c===card);c.tabIndex=c===card?0:-1;});return;}
+  const sb=e.target.closest("[data-seg] button");
+  if(sb){const seg=sb.parentElement, id=seg.dataset.seg;seg.querySelectorAll("button").forEach(b=>b.setAttribute("aria-checked",b===sb));
+    const [c,n,en]=LV[sb.textContent];const fs=document.querySelectorAll(`#cq-${id} .f`);[c,n,en].forEach((v,i)=>{const f=fs[i];f.style.animation="none";void f.offsetWidth;f.style.animation="";f.textContent=v+"%";});
+    const go=document.getElementById("go-"+id); if(go) go.textContent=go.textContent.replace(/· \w+/,"· "+sb.textContent);return;}
+  const mf=e.target.closest("[data-mf]");
+  if(mf){const id=mf.dataset.mf; if(mf.getAttribute("aria-checked")==="true"){document.getElementById("mfs-"+id).hidden=false;} else {mf.setAttribute("aria-checked","true");document.getElementById("mfb-"+id).hidden=true;} return;}
+  const off=e.target.closest("[data-mfoff]");
+  if(off){const id=off.dataset.mfoff;document.querySelector(`[data-mf="${id}"]`).setAttribute("aria-checked","false");document.getElementById("mfb-"+id).hidden=false;document.getElementById("mfs-"+id).hidden=true;return;}
+  const keep=e.target.closest("[data-mfkeep]");
+  if(keep){document.getElementById("mfs-"+keep.dataset.mfkeep).hidden=true;return;}
+  const t=e.target.closest(".tog[data-risk]");
+  if(t&&!t.disabled&&!t.closest("[data-mf]")){const on=t.getAttribute("aria-checked")==="true";t.setAttribute("aria-checked",!on);
+    const row=t.closest(".ctl");let p=row.nextElementSibling;
+    if(on&&t.dataset.risk){if(!(p&&p.classList.contains("warnpanel"))){row.insertAdjacentHTML("afterend",`<div class="warnpanel" role="status"><b>Off.</b> ${t.dataset.risk}</div>`);}}
+    else if(p&&p.classList.contains("warnpanel")) p.remove();
+    row.querySelectorAll(".slide input").forEach(i=>i.disabled=on);return;}
+  const chip=e.target.closest("[data-sectors] .chip");
+  if(chip){chip.setAttribute("aria-pressed",chip.getAttribute("aria-pressed")!=="true");const box=chip.parentElement;
+    const n=[...box.querySelectorAll('.chip[aria-pressed=true]')].reduce((a,c)=>a+Number(c.dataset.n),0);
+    const out=document.getElementById("uc"+box.dataset.sectors);out.textContent=n?`${n} stocks`:"0 stocks: pick at least one";return;}
+});
+document.addEventListener("input",(e)=>{
+  const i=e.target.closest("[data-typed]"); if(!i) return; const id=i.dataset.typed;
+  const ok=i.value.trim().toLowerCase()==="turn off";
+  document.getElementById(id+"b").disabled=!ok; document.getElementById(id+"r").hidden=ok;
+  const bad=i.value.trim().length>=8&&!ok; document.getElementById(id+"e").hidden=!bad; i.setAttribute("aria-invalid",bad);
+});
+document.addEventListener("keydown",(e)=>{
+  const card=e.target.closest&&e.target.closest("[data-pick]"); if(!card) return;
+  const all=[...card.parentElement.querySelectorAll("[data-pick]")]; let i=all.indexOf(card);
+  if(["ArrowRight","ArrowDown"].includes(e.key)) i=(i+1)%4; else if(["ArrowLeft","ArrowUp"].includes(e.key)) i=(i+3)%4; else return;
+  e.preventDefault(); all[i].click(); all[i].focus();
+});
+</script>
+</body>
+</html>

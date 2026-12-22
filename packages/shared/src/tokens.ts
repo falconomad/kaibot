@@ -76,6 +76,7 @@ export const dark = {
   sDown: "#BC262F",
   scrim: "rgba(0, 0, 0, .6)",
   barBg: "rgba(10, 11, 13, .86)",
+  linkHover: "#B4D4FE",
   bg: "#0A0B0D",
   line: "#262A31",
   lineStrong: "#40454F",
@@ -140,6 +141,7 @@ export const light = {
   sDown: "#A7021D",
   scrim: "rgba(10, 11, 13, .45)",
   barBg: "rgba(244, 245, 247, .94)",
+  linkHover: "#174189",
   bg: "#F4F5F7",
   line: "#CDD1D9",
   lineStrong: "#808692",
@@ -168,7 +170,8 @@ export const space = {
   5: 20,
   6: 24,
   8: 32,
-  12: 48
+  12: 48,
+  hair: 2
 } as const;
 
 /** Type scale, px (type_shape_scale.md): --t-hero (44 on phones, heroWide from 761 px) .. --t-cap */
@@ -203,7 +206,5 @@ export const size = {
 /** Motion, ms */
 export const duration = {
   fast: 120,
-  base: 200,
-  sheet: 320,
-  sheetOut: 240
+  base: 200
 } as const;
