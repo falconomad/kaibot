@@ -6,7 +6,7 @@ import { all, doing, mount, q, reducedMotionOn, settle, unmount } from "../a11y/
 import { paperRun } from "../pages/testkit";
 import { RunBadges } from "./RunBadges";
 import { RunSwitch } from "./RunSwitch";
-import { runFacts } from "./runs";
+import { headerName, runFacts } from "./runs";
 import type { ProfileKind, RunProfile } from "./types";
 
 vi.mock("../lib/api", () => import("../pages/testkit-api"));
@@ -28,6 +28,19 @@ describe("runFacts", () => {
   });
   it("Guided names its level", () => {
     expect(runFacts(paperRun(), rp(1, "guided", [], false, "aggressive")).chip).toBe("Guided · Hunter");
+  });
+});
+
+describe("the run's name in the header (owner, 22 Dec 2026)", () => {
+  it("leaves the amount at its end out; any other name stays whole", () => {
+    expect(headerName("Paper · Hunter · $95,168")).toEqual({ short: "Paper · Hunter", rest: " · $95,168" });
+    expect(headerName("Paper · Hunter · $95k").short).toBe("Paper · Hunter");
+    for (const n of ["Paper 1", "Run 7", "$95k test", "$95k"]) expect(headerName(n)).toEqual({ short: n, rest: "" });
+  });
+  it("the button's accessible name keeps it", async () => {
+    await mount(<RunSwitch run={paperRun({ id: 1, label: "Paper · Hunter · $95k" })} runs={[]} />, { seeds: [{ key: ["runProfile", 1], data: rp(1, "default") }] });
+    expect(q(".kb-runsw-name")!.textContent).toBe("Paper · Hunter");
+    expect(q(".kb-runsw")!.textContent).toMatch(/^Run: Paper · Hunter · \$95k/);
   });
 });
 
