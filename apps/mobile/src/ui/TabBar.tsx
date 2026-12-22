@@ -1,5 +1,5 @@
 // The web's tab bar: Home, Portfolio, Rules, Safety, More, from the same table (lib/navmap.ts). The open tab has its icon
-// in blue, its label in ink and a point above; Safety carries a dot while a halt is in force or the engine is offline.
+// in blue, its label in ink and a short bar at the top edge; Safety carries a dot while a halt is in force or the engine is offline.
 import { router, usePathname } from "expo-router";
 import { View } from "react-native";
 import { MORE_ICON, NAV, TABS, type Tab, tabOf } from "@kaibot/shared/navmap";
@@ -23,7 +23,7 @@ export function TabBar() {
         return (
           <Press key={to} scale={0.94} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={mark ? `${label}, ${mark === "breach" ? "halted" : "not running"}` : label}
             onPress={() => { if (!on) buzz("tick"); router.navigate((on ? to : lastIn.get(to) ?? to) as never); }} style={{ flex: 1, minHeight: t.size.tabItem, alignItems: "center", justifyContent: "center", gap: t.space[1] }}>
-            {on && <View style={{ position: "absolute", top: 0, width: 6, height: 6, borderRadius: 3, backgroundColor: t.c.live }} />}
+            {on && <View style={{ position: "absolute", top: -t.space[2], width: 28, height: 3, borderBottomLeftRadius: 3, borderBottomRightRadius: 3, backgroundColor: t.c.sea }} />}
             <View><Icon d={n?.icon ?? MORE_ICON} size={22} color={on ? t.c.seaInk : t.c.text3} />
               {mark && <View style={{ position: "absolute", top: -2, right: -4, width: 9, height: 9, borderRadius: 5, borderWidth: 2, borderColor: t.c.bg, backgroundColor: mark === "breach" ? t.c.down : t.c.amber }} />}</View>
             <T size="cap" weight="600" maxFontSizeMultiplier={1.15} numberOfLines={1} style={{ color: on ? t.c.text : t.c.text3, letterSpacing: 0.26 }}>{label}</T>

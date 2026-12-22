@@ -2,7 +2,8 @@
    tiles.css .tn-…: --tn the colour, --tt its tint, --tl its line. */
 .lc { position: relative; list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--rule); border-radius: 20px; overflow: hidden; } /* token-exempt: the clean-up's card corner */
 .lc-ic { flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.lc-chev { color: var(--stale); }
+.lc-chev { color: var(--stale); transition: transform var(--d-base) var(--ease); }
+[aria-expanded=true] > .lc-chev { transform: rotate(90deg); }
 .lc-row, .lc-top { display: flex; align-items: center; gap: var(--sp-3); width: 100%; height: auto; box-sizing: border-box; border: 0; border-radius: 0; background: none; color: var(--ink);
   font-weight: 400; text-align: left; text-decoration: none; white-space: normal; }
 .lc-row { min-height: 60px; padding: 11px 14px; font-size: var(--t-sm); line-height: 1.35; } /* token-exempt: a name, a line and a state side by side at 390 px (cleanup.md 1) */
@@ -40,6 +41,7 @@
 @keyframes lc-turn { from { transform: rotate(-270deg); } }
 .lc-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; border-top: 1px solid var(--rule); }
 .lc-status .lc-facts { grid-template-columns: 106px minmax(0, 1fr) 112px; }
+@media (min-width: 761px) { .lc-status .lc-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .lc-facts > div { min-width: 0; padding: var(--sp-3) 0 var(--sp-3) var(--sp-2); }
 .lc-facts > div:first-child { padding-left: var(--sp-3); } .lc-facts > div + div { border-left: 1px solid var(--rule); }
 .lc-facts dt { display: flex; align-items: center; gap: var(--sp-1); color: var(--slate); font-size: var(--t-cap); letter-spacing: -0.01em; }

@@ -11,11 +11,13 @@ import { DB_DOWN, DB_DOWN_WHY } from "@kaibot/shared/ownernotes";
 import { serverNow } from "@kaibot/shared/serverclock";
 import { hm } from "@kaibot/shared/shellstate";
 import { holdingsLine } from "@kaibot/shared/stopfacts";
-import { LABEL_TINY, MARKET_SHORT, tradingLine } from "@kaibot/shared/tradingstate";
+import { LABEL_TINY, MARKET_SHORT, marketWords, tradingLine } from "@kaibot/shared/tradingstate";
 import { type Frame, useFrame } from "../run";
 import { useTheme } from "../theme";
 import { RunSwitch } from "../profiles/RunSwitch";
+import { TILE_ICON } from "@kaibot/shared/tileicons";
 import { Button } from "./Button";
+import { Icon } from "./Icon";
 import { ExperimentSheet } from "./Experiment";
 import { Logo } from "./Logo";
 import { Press } from "./Press";
@@ -58,12 +60,13 @@ function Paper({ f }: { f: Frame | null }) {
     </>
   );
 }
-/** One quiet line while all is well ("Running · Open · next decision Tue", "as of 14:32"); a border in amber or red
- *  when something is wrong. A tap opens Safety. */
+/** One quiet line while all is well ("Running · Open · next decision Tue", "as of 14:32"); the dot and the words in amber or red
+ *  when something is wrong; only the market where the state is already on the screen. A tap opens Safety. */
 export function StatusStrip({ f }: { f: Frame }) {
-  const t = useTheme(), { ts, facts, readAt } = f;
+  const t = useTheme(), { ts, facts, readAt } = f, path = usePathname();
   const wrong = ts ? ts.tone === "warn" || ts.tone === "red" : !facts.chip.live && !facts.chip.asleep;
-  const [bg, line] = !wrong ? ["transparent", "transparent"] : ts?.tone === "red" ? [t.c.surface, t.c.fail] : [t.c.surface, t.c.warnLine];
+  // Safety's card and the red notice say the state: the strip then says the market alone, never the same thing twice
+  const quiet = !!ts && ts.kind !== "offline" && (facts.red.length > 0 || path === "/safety");
   const dot = !ts ? (facts.chip.live ? t.c.live : wrong ? t.c.warn : t.c.text3) : ts.kind === "running" || ts.tone === "ok" ? t.c.live : { calm: t.c.text3, warn: t.c.warn, red: t.c.fail, ok: t.c.live }[ts.tone];
   const beat = facts.engineBeat, next = ts && !wrong ? nextDecision(engineDetail(f.ctx.overview?.heartbeat), serverNow()) : null;
   const words = ts ? LABEL_TINY[ts.kind] : facts.chip.text;
@@ -73,9 +76,9 @@ export function StatusStrip({ f }: { f: Frame }) {
     <Press scale={0.99} onPress={() => router.navigate("/safety")} accessibilityRole="link" accessibilityHint="Opens Safety"
       accessibilityLabel={`Trading: ${ts ? `${tradingLine(ts)}${ts.needsYou ? " (needs you)" : ""}${next ? ` · next decision ${next}` : ""}` : `${facts.chip.text} ${facts.chip.sub}`}${asOf ? ` · ${asOf}` : ""}`}
       style={{ minHeight: t.size.tap, justifyContent: "center", paddingHorizontal: t.space[4] }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[1], minHeight: 36, borderRadius: t.radius.pill, borderWidth: 1, borderColor: line, backgroundColor: bg, paddingHorizontal: wrong ? t.space[2] : 0 }}>
-        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot, marginRight: t.space[1] }} />
-        <T size="cap" tone="text2" numberOfLines={1} style={{ flex: 1 }}><T size="cap" weight="600" style={ts?.tone === "red" ? { color: t.c.fail } : undefined}>{words}</T>{rest}</T>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[1], minHeight: 36, }}>
+        {!quiet && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot, marginRight: t.space[1] }} />}
+        <T size="cap" tone="text2" numberOfLines={1} style={{ flex: 1 }}>{quiet ? marketWords(marketSession(serverNow(), beat)) : <><T size="cap" weight="600" style={ts?.tone === "red" ? { color: t.c.fail } : undefined}>{words}</T>{rest}</>}</T>
         {asOf ? <T size="cap" tone="text2">{asOf}</T> : null}
       </View>
     </Press>
@@ -85,12 +88,13 @@ export function StatusStrip({ f }: { f: Frame }) {
 export function HaltBar({ items, f }: { items: string[]; f?: Frame }) {
   const t = useTheme(), [open, setOpen] = useState(false);
   return (
-    <View accessibilityLiveRegion="assertive" style={{ paddingHorizontal: t.space[3] }}>
+    <View accessibilityLiveRegion="assertive" style={{ paddingHorizontal: t.space[4], paddingTop: t.space[2] }}>
       <Press scale={0.98} onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={items.length > 1 ? `${items[0]}, and ${items.length - 1} more` : items[0]} style={{ minHeight: t.size.tap, justifyContent: "center" }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[2], minHeight: 36, paddingHorizontal: t.space[3], borderRadius: t.radius.input, borderWidth: 1, borderColor: t.c.lossLine, backgroundColor: t.c.lossTint }}>
-          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: t.c.down }} />
-          <T size="sm" weight="500" numberOfLines={1} style={{ flex: 1 }}>{items[0]}</T>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[2], minHeight: t.size.tap, paddingHorizontal: t.space[3], borderRadius: t.radius.input, backgroundColor: t.c.lossTint }}>
+          <Icon d={TILE_ICON.warn} size={17} color={t.c.down} />
+          <T size="sm" weight="600" numberOfLines={1} style={{ flex: 1 }}>{items[0]}</T>
           {items.length > 1 && <T size="cap" weight="700" tone="text2">{`+${items.length - 1}`}</T>}
+          <Icon d="chevron" size={16} color={t.c.down} />
         </View>
       </Press>
       <Sheet open={open} onClose={() => setOpen(false)} title="Limit or safety halt in force">
