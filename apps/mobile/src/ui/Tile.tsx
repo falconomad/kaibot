@@ -70,5 +70,3 @@ export function TonePanel({ tone, start, children, alert = false }: { tone: Tone
     </View>
   );
 }
-/** A small heading over a group (the web's `.section-h`). */
-export const SectionHead = ({ children }: { children: string }) => <T size="cap" tone="text3" weight="700" caps accessibilityRole="header">{children}</T>;

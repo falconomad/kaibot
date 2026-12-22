@@ -81,10 +81,10 @@ function Wizard({ caps }: { caps: Capabilities }) {
   } else body = <>
     <View accessible style={{ paddingVertical: t.space[3], paddingHorizontal: t.space[4], borderWidth: 1, borderColor: k.line, borderRadius: t.radius.row, backgroundColor: t.c.surface }}><SummaryText caps={caps} c={c} /></View>
     {c.offFields.length ? (
-      <View style={{ gap: t.space[2], padding: t.space[4], borderWidth: 1, borderColor: t.c.warnLine, borderRadius: t.radius.row, backgroundColor: t.c.warnTint }}><T weight="600" tone="amber">{`Safety nets off: ${c.offFields.length}`}</T>
+      <View style={{ gap: t.space[2], padding: t.space[4], borderWidth: 1, borderColor: t.c.line, borderRadius: t.radius.row, backgroundColor: t.c.surface }}><T weight="600" tone="amber">{`Safety nets off: ${c.offFields.length}`}</T>
         {c.offFields.map((f) => <View key={f.key} accessible style={{ flexDirection: "row", gap: t.space[2] }}><Icon d={ICON.shieldoff} size={20} color={t.c.warnText} /><View style={{ flex: 1 }}><T weight="600">{label(f)}</T><T size="cap" tone="text2">{risk(f)}</T></View></View>)}
         <Button small label={WIZ.look} onPress={() => go(4)} /></View>
-    ) : <View accessible style={{ flexDirection: "row", alignItems: "center", gap: t.space[2], paddingVertical: t.space[3], paddingHorizontal: t.space[4], borderWidth: 1, borderColor: t.c.gainLine, borderRadius: t.radius.row, backgroundColor: t.c.gainTint }}><Icon d={ICON.safety} size={22} color={t.c.gain} /><T weight="600">{WIZ.allOn}</T></View>}
+    ) : <View accessible style={{ flexDirection: "row", alignItems: "center", gap: t.space[2], paddingVertical: t.space[3], paddingHorizontal: t.space[4], borderWidth: 1, borderColor: t.c.line, borderRadius: t.radius.row, backgroundColor: t.c.surface }}><Icon d={ICON.safety} size={22} color={t.c.gain} /><T weight="600">{WIZ.allOn}</T></View>}
     <Field label="Name" value={name} maxLength={40} editable={!busy} onChangeText={setName} error={nameBad && c.state.kind === "refused" ? c.state.text : null} returnKeyType="done" />
     {hasTest(caps) && <PastTestSwitch on={tests} busy={busy} onChange={(v) => c.set(TEST_KEY, v)} />}
     <T size="cap" tone="text2">{`${testedWords(tests)} ${WIZ.next}`}</T>{!nameBad && <SaveLine state={c.state} />}

@@ -20,7 +20,7 @@ const SHIELD = "M12 3 L20 6 V12 C20 16.5 16.5 20 12 21 C7.5 20 4 16.5 4 12 V6 Z"
 export const NetChip = ({ on, small = false }: { on: boolean; small?: boolean }) => <IconChip icon={`${SHIELD} ${on ? "M8.5 12 L11 14.5 L15.5 9.5" : "M4 4 L20 20"}`} tone={on ? "green" : "amber"} size={small ? "s" : undefined} tinted />;
 export function RiskBox({ children }: { children: ReactNode }) {
   const t = useTheme();
-  return <View accessible accessibilityLiveRegion="polite" style={{ paddingVertical: t.space[3], paddingHorizontal: t.space[4], borderWidth: 1, borderColor: t.c.warnLine, borderRadius: t.radius.row, backgroundColor: t.c.warnTint }}><T size="sm">{children}</T></View>;
+  return <View accessible accessibilityLiveRegion="polite" style={{ paddingVertical: t.space[3], paddingHorizontal: t.space[4], borderWidth: 1, borderColor: t.c.lineStrong, borderRadius: t.radius.row, backgroundColor: t.c.surface2 }}><T size="sm">{children}</T></View>;
 }
 /** Choices side by side that wrap onto a second line when they must. */
 function Choices({ name, options, value, pick, disabled }: { name: string; options: { v: string; label: string }[]; value: Json; pick: (v: string) => void; disabled: boolean }) {
