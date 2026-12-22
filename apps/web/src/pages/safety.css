@@ -22,9 +22,6 @@
   .safety-cols { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); grid-template-areas: "state controls" "checks controls"; grid-template-rows: auto 1fr; column-gap: var(--sp-8); }
   .safety-state { grid-area: state; } .safety-controls { grid-area: controls; } .safety-checks { grid-area: checks; }
 }
-/* what needs a look, as rows of one card under the status */
-.safety-notes .status-row { border: 0; border-radius: 0; background: none; }
-.safety-notes > * + * { border-top: 1px solid var(--rule); }
 /* the two controls: one main button with its caption, the sale as a row of its own */
 .ctl { display: flex; flex-direction: column; gap: var(--sp-2); }
 .ctl > .lc { margin-top: var(--sp-3); }

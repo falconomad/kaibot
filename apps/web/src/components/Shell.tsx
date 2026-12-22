@@ -199,8 +199,8 @@ function PhoneHaltBar({ items, stops }: { items: string[]; stops: StopFacts }) {
   return (
     <div className="haltbar-wrap" role="alert">
       <button type="button" className="haltbar" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        <span className="haltbar-in"><i aria-hidden="true" /><span className="haltbar-text">{items[0]}</span>
-          {items.length > 1 && <span className="haltbar-more">+{items.length - 1}</span>}</span>
+        <span className="haltbar-in"><svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 L21 20 H3 Z M12 10 V14.5 M12 17.2 H12.01" /></svg><span className="haltbar-text">{items[0]}</span>
+          {items.length > 1 && <span className="haltbar-more">+{items.length - 1}</span>}<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 L16 12 L9 19" /></svg></span>
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title="Limit or safety halt in force">
         <ul className="sheet-list">{items.map((t) => <li key={t}>{t}</li>)}</ul>
@@ -352,7 +352,7 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
           // The accessible name is the chip's own text: "Trading: " and the whole line (its reason kept for screen readers
           // on phones, app.css), never an aria-label, which the phones' compact words ("Sell only · Open") could not
           // match (axe label-content-name-mismatch; the nightly check:a11y, #887)
-          <Link to="/safety" className={`chip engine-chip ts-chip ${ts.tone}`} title={`${tsm.tradingLine(ts)}${ts.detail ? `. ${ts.detail}` : ""} · ${chip.text} · ${chip.sub}${chip.host ? ` · ${lastSeenText(chip.host)}` : ""}`}>
+          <Link to="/safety" className={`chip engine-chip ts-chip ${ts.tone}${ts.kind !== "offline" && (red.length || pathname === "/safety") ? " quiet" : ""}`} title={`${tsm.tradingLine(ts)}${ts.detail ? `. ${ts.detail}` : ""} · ${chip.text} · ${chip.sub}${chip.host ? ` · ${lastSeenText(chip.host)}` : ""}`}>
             <span className="sr-only">Trading: </span><tsm.TradingLine s={ts} market={tsm.marketSession(serverNow(), engineBeat)}
               next={ts.tone === "ok" || ts.tone === "calm" ? tsm.nextDecision(engineDetail(o?.heartbeat), serverNow()) : null} />
             <FreshNote f={chip.fresh} what={NAME} inline className="hide-sm" />

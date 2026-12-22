@@ -33,7 +33,7 @@ export function ListCard({ children, label, testID }: { children: ReactNode; lab
 
 export interface RowState { tone: StateTone; word: string; /** when it was so */ time?: string | null; /** another mark than the tone's own */ mark?: StateTone }
 export interface ListRowProps { icon?: IconD; tone?: Tone; /** in place of the icon: a company's tile, a picture */ lead?: ReactNode; title: ReactNode; sub?: ReactNode;
-  state?: RowState; end?: ReactNode; /** a page */ to?: string; /** a sheet */ onPress?: () => void; /** opens in place, under the card */ expanded?: boolean; danger?: boolean; selected?: boolean; label?: string; hint?: string; testID?: string }
+  state?: RowState; end?: ReactNode; /** a page */ to?: string; /** a sheet */ onPress?: () => void; /** false: a row that opens its sheet without one */ chevron?: boolean; /** opens in place, under the card */ expanded?: boolean; danger?: boolean; selected?: boolean; label?: string; hint?: string; testID?: string }
 
 export function CardChip({ icon, tone = "grey", big = false }: { icon: IconD; tone?: Tone; big?: boolean }) {
   const t = useTheme(), k = t.tone(tone), box = big ? 56 : 36;
@@ -41,7 +41,7 @@ export function CardChip({ icon, tone = "grey", big = false }: { icon: IconD; to
 }
 
 /** One row; the whole row is the target. The chevron shows only where a tap leads somewhere. */
-export function ListRow({ icon, tone = "grey", lead, title, sub, state, end, to, onPress, expanded, danger, selected, label, hint, testID }: ListRowProps) {
+export function ListRow({ icon, tone = "grey", lead, title, sub, state, end, to, onPress, chevron = true, expanded, danger, selected, label, hint, testID }: ListRowProps) {
   const t = useTheme(), router = useRouter(), go = to ? () => router.push(to as never) : onPress;
   const box = { flexDirection: "row" as const, alignItems: "center" as const, gap: t.space[3], minHeight: 60, paddingVertical: 11, paddingHorizontal: 14, backgroundColor: selected ? t.c.accentTint : undefined };
   const inside = (<>
@@ -54,7 +54,7 @@ export function ListRow({ icon, tone = "grey", lead, title, sub, state, end, to,
       <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[1] }}><Icon d={STATE_MARK[state.mark ?? state.tone]} size={14} stroke={3} color={t.tone(state.tone).c} /><T size="cap" weight="600" style={{ color: t.tone(state.tone).c, flexShrink: 1, textAlign: "right" }}>{state.word}</T></View>
       {state.time ? <T size="cap" tone="text2">{state.time}</T> : null}</View>}
     {end}
-    {go && <View style={expanded ? { transform: [{ rotate: "90deg" }] } : undefined}><Icon d="chevron" size={18} color={t.c.text3} /></View>}
+    {go && chevron && <View style={expanded ? { transform: [{ rotate: "90deg" }] } : undefined}><Icon d="chevron" size={18} color={t.c.text3} /></View>}
   </>);
   return go ? <Press scale={0.985} onPress={go} accessibilityRole={to ? "link" : "button"} accessibilityState={selected === undefined && expanded === undefined ? undefined : { selected, expanded }} accessibilityLabel={label} accessibilityHint={hint} testID={testID} style={box}>{inside}</Press>
     : <View accessible={!end} accessibilityLabel={label} testID={testID} style={box}>{inside}</View>;
@@ -95,7 +95,7 @@ function Ring({ tone, icon }: { tone: Tone; icon?: IconD }) {
   return (
     <View {...hidden} style={{ width: 76, height: 76, alignItems: "center", justifyContent: "center" }}>
       <Svg width={76} height={76} viewBox="0 0 76 76" style={{ position: "absolute" }}><Circle cx={38} cy={38} r={35} stroke={k.l} strokeWidth={2} fill="none" /><Circle cx={38} cy={38} r={27} fill={k.t} /></Svg>
-      {icon ? <><Animated.View style={[{ position: "absolute", width: 76, height: 76 }, turn]}><Svg width={76} height={76} viewBox="0 0 76 76"><Path d="M38 3 A35 35 0 0 1 73 38" stroke={k.c} strokeWidth={3.5} strokeLinecap="round" fill="none" /></Svg></Animated.View><Icon d={path(icon)} size={32} stroke={1.9} color={k.c} /></> : null}
+      {icon ? <><Animated.View style={[{ position: "absolute", width: 76, height: 76 }, turn]}><Svg width={76} height={76} viewBox="0 0 76 76"><Path d="M38 3 A35 35 0 0 1 73 38" stroke={k.c} strokeWidth={3.5} strokeLinecap="round" fill="none" /></Svg></Animated.View><View style={{ position: "absolute" }}><Icon d={path(icon)} size={32} stroke={1.9} color={k.c} /></View></> : null}
     </View>
   );
 }

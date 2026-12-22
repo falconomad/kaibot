@@ -2,8 +2,9 @@
 // Every sentence, check and figure comes from the web's lib/safetypage.ts; the controls from lib/useControls.ts. The
 // controls are drawn as soon as the run is known, also while the engine's health loads or failed: stopping never waits.
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { View } from "react-native";
+import { haltText } from "@kaibot/shared/derive";
 import { readDeadmanState } from "@kaibot/shared/deadman";
 import { shadowLine } from "@kaibot/shared/engineevents";
 import { engineDetail, experimentsFrom, findExperiment } from "@kaibot/shared/experiment";
@@ -30,7 +31,7 @@ import { RunBadges } from "../profiles/RunBadges";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { ErrorBoundary } from "../ui/ErrorBoundary";
-import { FactRow } from "../ui/FactRow";
+import { FactBody } from "../ui/FactRow";
 import { KV } from "../ui/KV";
 import { Tag } from "../ui/Pill";
 import { IconChip } from "../ui/Tile";
@@ -40,7 +41,7 @@ import { ErrorState, Loading } from "../ui/States";
 import { T } from "../ui/Text";
 import { ListCard, ListLoading, ListRow, SectionHead, StatusCard } from "../ui/Cards";
 import { Controls } from "./Controls";
-import { HaltChip } from "./HaltSheet";
+import { HaltBody, HaltChip } from "./HaltSheet";
 import { Reconcile } from "./Reconcile";
 import { StandIn } from "./StandIn";
 
@@ -119,34 +120,34 @@ function Status({ p }: PartProps) {
     </>
   );
 }
-/** What needs a look, between the status and the controls. */
+/** What needs a look, as rows of one card between the status and the controls. */
 function Notes({ h, p, risk, stops }: PartProps) {
-  const { view: v, chip, ts } = p, [row, setRow] = useState(false), breach = risk?.severity === "breach" || !!risk?.red?.length, lag = lagFreshness(v.engine?.detail);
+  const { view: v, chip, ts } = p, [open, setOpen] = useState(false), [which, setWhich] = useState(""), breach = risk?.severity === "breach" || !!risk?.red?.length, lag = lagFreshness(v.engine?.detail), close = () => setOpen(false);
   // the red halt bar above the page already says a red one, as on the web's phone layout
   const note = !!risk && risk.severity !== "ok" && !(risk.items.length > 0 && risk.items.every((x) => risk.red?.includes(x)));
+  const list: { key: string; tone: "red" | "amber" | "blue"; title: string; sub?: string; head: string; body: ReactNode }[] = [
+    ...(chip.journal ? [{ key: "journal", tone: "red" as const, title: `${NAME} stopped because its journal is damaged`, sub: "Needs you at the Mac", head: "Stopped: its journal is damaged", body: <FactBody f={{ body: [{ journal: stops }] }} close={close} /> }] : []),
+    ...(ts?.halt ? [{ key: "halt", tone: "red" as const, title: "Why it halted", sub: haltText(ts.halt), head: "Halt", body: <HaltBody h={ts.halt} /> }] : []),
+    ...(note && risk ? [{ key: "risk", tone: breach ? "red" as const : "amber" as const, title: risk.items[0], sub: risk.items.length > 1 ? `${risk.items.length - 1} more` : undefined, head: breach ? "Limit or safety halt in force" : "Heads up",
+      body: <>{risk.items.map((x) => <T key={x}>{`• ${x}`}</T>)}<T tone="text2">{`${NAME} applies its limits by itself. ${holdingsLine(stops)}`}</T></> }] : []),
+    ...noDecisionFacts(v.md, chip.live ? null : h.events, stops).map((f) => ({ key: f.key, tone: f.tone === "breach" ? "red" as const : f.tone === "warn" ? "amber" as const : "blue" as const, title: f.text, sub: f.more ?? f.review, head: f.title, body: <FactBody f={f} close={close} /> })),
+  ], at = list.find((n) => n.key === which);
   return (
     <>
-      {ts?.halt && <HaltChip h={ts.halt} label="Why it halted" />}
+      {list.length > 0 && <ListCard label="Needs a look">{list.map((n) => <ListRow key={n.key} icon="warn" tone={n.tone} title={n.title} sub={n.sub} onPress={() => { setWhich(n.key); setOpen(true); }} />)}</ListCard>}
+      <Sheet open={open && !!at} onClose={close} title={at?.head ?? ""}>{at?.body}</Sheet>
       {lag && lag.state !== "live" && lag.text ? <T size="cap" tone={lag.state === "stale" ? "amber" : "text2"}>{lag.text}</T> : null}
-      {note && risk && <>
-        <ListCard><ListRow icon="warn" tone={breach ? "red" : "amber"} title={risk.items[0]} sub={risk.items.length > 1 ? `${risk.items.length - 1} more` : undefined} onPress={() => setRow(true)} /></ListCard>
-        <Sheet open={row} onClose={() => setRow(false)} title={breach ? "Limit or safety halt in force" : "Heads up"}>
-          {risk.items.map((x) => <T key={x}>{`• ${x}`}</T>)}
-          <T tone="text2">{`${NAME} applies its limits by itself. ${holdingsLine(stops)}`}</T>
-        </Sheet></>}
-      {chip.journal && <FactRow f={{ key: "journal", tone: "breach", title: "Stopped: its journal is damaged", text: `${NAME} stopped because its journal is damaged · needs you at the Mac`, body: [{ journal: stops }] }} />}
-      {noDecisionFacts(v.md, chip.live ? null : h.events, stops).map((f) => <FactRow key={f.key} f={f} />)}
     </>
   );
 }
 function Checks({ h, p }: PartProps) {
-  const { view: v, rows, chip } = p, [sheet, setSheet] = useState<string | null>(null), tally = checkTally(rows);
+  const { view: v, rows, chip } = p, [open, setOpen] = useState(false), [sheet, setSheet] = useState(""), tally = checkTally(rows);
   const r = rows.find((x) => x.key === sheet), c = v.checks.find((x) => x.key === sheet);
   return (
     <>
       <SectionHead count={tally.text} countTone={tally.tone}>Safety checks</SectionHead>
-      <ListCard>{rows.map((x) => <ListRow key={x.key} icon={x.icon} tone={x.state.tone} title={x.name} sub={x.sub} state={x.state} onPress={() => setSheet(x.key)} testID={`check-${x.key}`} />)}</ListCard>
-      <Sheet open={!!r} onClose={() => setSheet(null)} title={r?.name ?? ""}>
+      <ListCard>{rows.map((x) => <ListRow key={x.key} icon={x.icon} tone={x.state.tone} title={x.name} sub={x.sub} state={x.state} chevron={false} onPress={() => { setSheet(x.key); setOpen(true); }} testID={`check-${x.key}`} />)}</ListCard>
+      <Sheet open={open && !!r} onClose={() => setOpen(false)} title={r?.name ?? ""}>
         {r?.state.word === "Switched off" && <T tone="amber">{NET_OFF}</T>}
         {r?.key === "books" ? v.recon ? <Reconcile state={v.recon} engineLive={chip.live} waiting={h.pending_commands.some((x) => x.kind === "accept_reconcile")} /> : <T>{NO_RECON}</T>
           : c && <>{c.text.map((x) => <T key={x.t} tone={x.muted ? "text2" : "text"}>{x.t}</T>)}{c.rows.length > 0 && <KvRows rows={c.rows} />}</>}
