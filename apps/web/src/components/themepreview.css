@@ -1,0 +1,14 @@
+/* A theme's sheet (components/ThemePreview.tsx, #1943). A sideways swipe is ours; up and down stays the sheet's scroll. */
+.tp { display: flex; flex-direction: column; gap: var(--sp-3); touch-action: pan-y; }
+.tp > button { width: 100%; min-height: var(--btn); }
+.tp-page { min-height: 240px; animation: tp-fwd var(--d-move) var(--ease); }
+.tp-page.back { animation-name: tp-back; }
+.tp-head { display: flex; align-items: center; gap: var(--sp-3); margin: 0 0 var(--sp-4); }
+.tp-head b { display: block; }
+.tp-pos { font-size: var(--t-cap); }
+.tp-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: var(--r-input); background: var(--h); color: var(--paper); }
+.tp-tiles { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-3) var(--sp-1); grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); }
+.tp-tiles li { display: flex; flex-direction: column; align-items: center; gap: var(--sp-1); font-size: var(--t-cap); font-weight: 600; animation: tstack-pop var(--d-slow) var(--ease) backwards; }
+@keyframes tp-fwd { from { transform: translateX(28px); opacity: 0; } }
+@keyframes tp-back { from { transform: translateX(-28px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .tp-page, .tp-tiles li { animation: none; } }

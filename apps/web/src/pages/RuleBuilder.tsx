@@ -32,6 +32,8 @@ import {
 } from "../lib/rules";
 import { oneLine, plainLineWords } from "../lib/plainLine";
 import { RankPic, SignalPic } from "../components/SignalPic";
+import { DualRange } from "../components/DualRange";
+import "../components/hues.css";
 import { NAME } from "../brand/brand";
 import { RULES, ruleHref } from "./Rules";
 
@@ -342,14 +344,17 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
       <p id="sig-full" className={`rules-note${sigFull ? " kb-warn" : " muted"}`} role="status">
         {fields.signals.length >= SIGNALS_MAX ? `Two at most: remove one first to choose another.` : fields.signals.length === 1 ? "You can add one more." : ""}</p>
     </Field>,
-    <Field key="h" n={3} tag={sug("holds")} title="Holds" hint="How many stocks it buys, and how long it keeps one.">
-      <div className="rules-steppers">
-        <Steps label="Buys from the top" value={fields.enterN} min={ENTER_MIN} max={maxN} unit="stocks" presets={[5, 10, 20, 30]}
-          onChange={(v) => edit(() => setFields((f) => withEnter(f, v)))} />
-        {listNote && <p className="rules-note rules-fit">{listNote}{fittedNote}</p>}
-        <Steps label="Keeps a stock while it stays in the top" value={fields.stayM} min={fields.enterN} max={STAY_MAX} unit="" slider
-          onChange={(v) => edit(() => setFields((f) => withStay(f, v)))} />
-      </div>
+    <Field key="h" n={3} hue="hold" tag={sug("holds")} title="Holds" hint="How many stocks it buys, and how long it keeps one.">
+      {listNote && <p className="rules-note rules-fit">{listNote}{fittedNote}</p>}
+      <DualRange from={1} to={STAY_MAX}
+        lo={{ label: "Buys from the top", value: fields.enterN, min: ENTER_MIN, max: maxN, say: `${fields.enterN} stocks`,
+          fewer: "Fewer: Buys from the top", more: "More: Buys from the top", onChange: (v) => edit(() => setFields((f) => withEnter(f, v))) }}
+        hi={{ label: "Keeps it until rank", value: fields.stayM, min: fields.enterN, max: STAY_MAX, say: `rank ${fields.stayM}`,
+          fewer: "Sells sooner: Keeps it until rank", more: "Holds longer: Keeps it until rank", onChange: (v) => edit(() => setFields((f) => withStay(f, v))) }} />
+      {/* the server takes any sell line from N to 100 (0073), also past a short list's end: say what that means */}
+      {listSize !== null && listSize >= LIST_MIN && fields.stayM >= listSize && <p className="rules-note rules-never" role="status">Your list has {listSize} stocks, so a line at rank {fields.stayM} never sells one.</p>}
+      {fields.stayM !== Math.min(STAY_MAX, fields.enterN * KEEP_FACTOR) && <p style={{ margin: "var(--sp-3) 0 0" }}>
+        <button type="button" onClick={() => edit(() => setFields((f) => withStay(f, f.enterN * KEEP_FACTOR)))}>Keep twice as many as it buys</button></p>}
       {/* B7-9 (#1626): rank as a picture and in plain words, and why the sell line starts where it does */}
       <div className="rules-rank">
         <RankPic n={fields.enterN} m={fields.stayM} />
@@ -556,7 +561,7 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
       {dup.isError && <p className="loss" role="alert">Not copied: {String((dup.error as Error)?.message ?? dup.error)}. Try again.</p>}
       <Sheet open={starters} onClose={() => setStarters(false)} title="Start from an example">
         <p className="muted rules-starters-note" style={{ marginBottom: "var(--sp-3)" }}>{TEMPLATES_NOTE} It replaces what is on the card now.</p>
-        <div className="rules-sheet-starters"><TemplateCards onPick={takeTemplate} /></div>
+        <TemplateCards onPick={takeTemplate} />
       </Sheet>
       {describe && (
         <Suspense fallback={null}>
@@ -572,9 +577,9 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
   );
 }
 
-function Field({ n, title, hint, children, tag = false }: { n: number; title: string; hint: string; children: ReactNode; tag?: boolean }) {
+function Field({ n, title, hint, children, tag = false, hue }: { n: number; title: string; hint: string; children: ReactNode; tag?: boolean; hue?: string }) {
   return (
-    <section className="card rules-field" aria-labelledby={`f${n}-h`}>
+    <section className={`card rules-field${hue ? ` hue-${hue}` : ""}`} aria-labelledby={`f${n}-h`}>
       <h2 id={`f${n}-h`}><span className="rules-n num" aria-hidden="true">{n}</span>{title}{tag && <Suggested />}</h2>
       <p className="muted rules-hint">{hint}</p>
       {children}
@@ -607,40 +612,6 @@ export const Lock = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="rules-lock">
     <path d="M6 11 H18 V20 H6 Z M8.5 11 V8 A3.5 3.5 0 0 1 15.5 8 V11" /></svg>
 );
-
-/** B7-8 / B7-4: a number to choose. Quick choices (chips) or a slider for big moves, and - / + for one step. A choice
- *  above `max` (a list's size) is off, with the reason said beside the control by the caller. */
-function Steps({ label, value, min, max, unit, onChange, presets, slider = false }: { label: string; value: number; min: number; max: number; unit: string;
-  onChange: (v: number) => void; presets?: number[]; slider?: boolean }) {
-  const id = `st-${label.replace(/\W+/g, "-").toLowerCase()}`;
-  return (
-    <div className="rules-stepper" role="group" aria-label={label}>
-      <span className="rules-label" id={id}>{label}</span>
-      {presets && (
-        <span className="chips rules-presets">
-          {presets.map((n) => (
-            <button key={n} type="button" className="chip-btn rules-preset num" aria-pressed={value === n} disabled={n < min || n > max}
-              aria-label={`${n}${unit ? ` ${unit}` : ""}`} onClick={() => onChange(n)}>{n}</button>
-          ))}
-        </span>
-      )}
-      <span className="rules-stepper-row">
-        <span className="rules-stepper-ctl">
-          <button type="button" aria-label={`Fewer: ${label}`} disabled={value <= min} onClick={() => onChange(value - 1)}>−</button>
-          <output className="num" aria-live="polite">{value}{unit ? ` ${unit}` : ""}</output>
-          <button type="button" aria-label={`More: ${label}`} disabled={value >= max} onClick={() => onChange(value + 1)}>+</button>
-        </span>
-      </span>
-      {slider && min < max && (
-        <span className="rules-slider">
-          <input type="range" min={min} max={max} step={1} value={value} aria-labelledby={id} aria-valuetext={`${value}${unit ? ` ${unit}` : ""}`}
-            onChange={(e) => onChange(Number(e.target.value))} />
-          <span className="rules-slider-ends muted num" aria-hidden="true"><span>{min} · sells sooner</span><span>holds longer · {max}</span></span>
-        </span>
-      )}
-    </div>
-  );
-}
 
 // ---------------------------------------------------------------- R5
 
