@@ -1,5 +1,3 @@
-import { NotYet } from "@/ui/NotYet";
+import { HelpScreen } from "@/settings/HelpScreen";
 
-export default function Page() {
-  return <NotYet title="Help" web="/how" anchor="more" />;
-}
+export default HelpScreen;

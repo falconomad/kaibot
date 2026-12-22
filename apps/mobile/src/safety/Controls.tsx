@@ -17,16 +17,16 @@ import { TILE_ICON } from "@kaibot/shared/tileicons";
 
 export function Controls({ run, overview }: { run: Run; overview: Overview }) {
   const t = useTheme(), c = useControls(run, overview), router = useRouter();
-  const onFill = { backgroundColor: t.c.surface };
+  const onFill = { backgroundColor: t.c.surface, minHeight: t.size.tap };
   return (
     <FillCard tone="blue" testID="controls" style={{ gap: t.space[3] }}>
       <CardHead icon="sliders">Controls</CardHead>
       <T size="sm" tone="text2">{CONTROL_WORDS.lead}</T>
       {c.ended ? <T>{endedText(run)}</T> : (
         <>
-          <Button full small label={c.toggling ? CONTROL_WORDS.sending : c.pc.label} busy={c.busy} onPress={c.togglePause} style={onFill} testID="pause"
+          <Button full label={c.toggling ? CONTROL_WORDS.sending : c.pc.label} busy={c.busy} onPress={c.togglePause} style={onFill} testID="pause"
             icon={c.toggling ? undefined : <Icon d={TILE_ICON[c.pc.kind === "pause" ? "pause" : "play"]} size={18} stroke={3} color={t.c.warnText} />} />
-          {c.flat === "none" && <Button full small kind="danger" label={CONTROL_WORDS.sell} hint="Asks first" onPress={() => c.setConfirm(true)} style={onFill} testID="sell-all" />}
+          {c.flat === "none" && <Button full kind="danger" label={CONTROL_WORDS.sell} hint="Asks first" onPress={() => c.setConfirm(true)} style={onFill} testID="sell-all" />}
           <Press accessibilityRole="link" onPress={() => router.push("/rule")} style={{ minHeight: t.size.tap, justifyContent: "center", alignSelf: "flex-start" }}><T size="sm" tone="accent">{CONTROL_WORDS.level}</T></Press>
         </>
       )}

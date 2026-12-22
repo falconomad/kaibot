@@ -40,7 +40,7 @@ export function HaltChip({ h, label, cleared, resolved }: { h: Halt; label?: str
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Press onPress={() => setOpen(true)} accessibilityHint="Opens the reason" style={{ minHeight: 44, justifyContent: "center", alignSelf: "flex-start" }}>
+      <Press onPress={() => setOpen(true)} accessibilityLabel={label ?? haltText(h)} accessibilityHint="Opens the reason" style={{ minHeight: 44, justifyContent: "center", alignSelf: "flex-start" }}>
         <Tag tone={cleared || resolved ? "green" : TAG[haltTone(h.kind)]}>{label ?? haltText(h)}</Tag>
       </Press>
       <Sheet open={open} onClose={() => setOpen(false)} title="Halt"><HaltBody h={h} cleared={cleared} resolved={resolved} /></Sheet>

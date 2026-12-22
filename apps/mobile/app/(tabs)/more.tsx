@@ -1,5 +1,3 @@
-import { NotYet } from "@/ui/NotYet";
+import { MoreScreen } from "@/settings/MoreScreen";
 
-export default function Page() {
-  return <NotYet title="More" web="/more" anchor="more" />;
-}
+export default MoreScreen;
