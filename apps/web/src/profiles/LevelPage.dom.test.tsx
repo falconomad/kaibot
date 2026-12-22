@@ -14,7 +14,7 @@ vi.mock("../lib/api", () => import("../pages/testkit-api"));
 vi.mock("./rpc", async (orig) => {
   const real = await orig<typeof import("./rpc")>();
   const never = () => new Promise<never>(() => {});
-  return { ...real, profilesRpc: { capabilities: never, list: never, runProfile: never, save: rec.save, newRun: rec.pNewRun } };
+  return { ...real, profilesRpc: { capabilities: never, list: async () => [], runProfile: never, save: rec.save, newRun: rec.pNewRun } };
 });
 
 const caps = (live: boolean): Capabilities => ({ version: 1, kinds: [], always_on: [], fields: [

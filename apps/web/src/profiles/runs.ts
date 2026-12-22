@@ -18,7 +18,7 @@ export const kindChip = (kind: ProfileKind, level: unknown) => (kind === "guided
 export function runFacts(_run: Run, rp: RunProfile | null | undefined): RunFacts {
   const p = rp?.profile ?? null;
   const kind: ProfileKind = p?.kind ?? "default";
-  const level = typeof p?.current.settings.level === "string" ? p.current.settings.level : null;
+  const level = p?.current.settings.level ?? p?.current.effective?.level ?? null; // settings are sparse: a level never set is in `effective`
   return { kind, chip: kindChip(kind, level),
     netsOff: p ? p.current.nets_off : [], filterOff: p ? p.current.market_filter_off : false, profileId: p?.id ?? null };
 }

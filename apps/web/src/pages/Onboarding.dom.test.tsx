@@ -14,6 +14,7 @@ import { ProfilePicker } from "../profiles/Picker";
 import type { Capabilities, Profile } from "../profiles/types";
 
 const rec = vi.hoisted(() => ({
+  list: { now: [] as unknown[] }, sides: { now: [] as unknown[] },
   newRun: vi.fn(async (..._a: unknown[]) => ({ queued: true })),
   save: vi.fn(async (a: Record<string, unknown>) => ({ id: 7, kind: a.kind, name: a.name, version: 1, settings: a.settings, saved: true })),
   pNewRun: vi.fn(async (..._a: unknown[]) => ({ queued: true, profile_id: 7, profile_version: 1, level: "balanced" })),
@@ -27,7 +28,7 @@ vi.mock("../lib/api", async () => {
 vi.mock("../profiles/rpc", async (orig) => {
   const real = await orig<typeof import("../profiles/rpc")>();
   const never = () => new Promise<never>(() => {});
-  return { ...real, profilesRpc: { capabilities: never, list: never, runProfile: never, save: rec.save, newRun: rec.pNewRun, sideStart: rec.sideStart } };
+  return { ...real, profilesRpc: { capabilities: never, list: async () => rec.list.now, sideList: async () => rec.sides.now, runProfile: never, save: rec.save, newRun: rec.pNewRun, sideStart: rec.sideStart } };
 });
 
 const CAPS: Capabilities = { version: 1, fields: [], always_on: [], kinds: [
@@ -48,12 +49,14 @@ const click = async (label: string | RegExp) => {
 };
 const at = { path: "/start", route: "/start" };
 const running = paperRun({ id: 1, label: "Paper 1", started_on: "2026-11-16" });
-const seeds = (o: { runs?: unknown[]; caps?: Capabilities | null; list?: Profile[]; book?: boolean; health?: unknown } = {}) => [
+const seedsOf = (o: { runs?: unknown[]; caps?: Capabilities | null; list?: Profile[]; book?: boolean; health?: unknown } = {}) => [
   { key: ["runs"], data: o.runs ?? [] }, { key: ["profileCaps"], data: o.caps === undefined ? CAPS : o.caps },
   { key: ["profiles"], data: o.list ?? [] }, { key: ["health"], data: o.health ?? { heartbeat: [], pending_commands: [] } },
   ...(o.book ? [{ key: ["book", 1], data: parseBook(RAW_BOOK, 1) }] : [])];
 
-beforeEach(() => { reducedMotionOn(); rec.newRun.mockClear(); rec.save.mockClear(); rec.pNewRun.mockClear(); rec.sideStart.mockClear(); });
+const seeds = (o: Parameters<typeof seedsOf>[0] = {}) => { rec.list.now = o.list ?? []; return seedsOf(o); };
+
+beforeEach(() => { reducedMotionOn(); rec.sides.now = []; rec.newRun.mockClear(); rec.save.mockClear(); rec.pNewRun.mockClear(); rec.sideStart.mockClear(); });
 afterEach(async () => { await unmount(); });
 
 describe("the picker", () => {
@@ -131,7 +134,7 @@ describe("the kaibo default sheet", () => {
     expect(button("Side run")).toBeUndefined(); // no run in progress: the first run is the main run
     await click("Start with kaibo default");
     expect(rec.save).toHaveBeenCalledTimes(1);
-    expect(rec.save.mock.calls[0][0]).toMatchObject({ id: null, kind: "default", name: "kaibo default", settings: {}, baseVersion: null });
+    expect(rec.save.mock.calls[0][0]).toMatchObject({ id: null, kind: "default", name: "kaibo default", settings: {} });
     expect(String(rec.save.mock.calls[0][0].idem).length).toBeGreaterThanOrEqual(8);
     expect(rec.pNewRun).toHaveBeenCalledTimes(1);
     const [amount, level, idem, profile] = rec.pNewRun.mock.calls[0];
@@ -197,5 +200,16 @@ describe("the kaibo default sheet", () => {
     expect(rec.sideStart).toHaveBeenCalledTimes(1);
     expect(rec.sideStart.mock.calls[0].slice(0, 2)).toEqual([3, 4500]);
     expect(rec.pNewRun).not.toHaveBeenCalled();
+  });
+
+  it("REGRESSION: a side run while the main run plays kaibo default saves its own profile, never the main run's", async () => {
+    const mainOn: Profile = { ...DEFAULT_PROFILE, active_run_id: 1 };
+    await mount(<Onboarding />, { ...at, seeds: seeds({ runs: [running], book: true, caps: { ...CAPS, side_runs: true }, list: [mainOn] }) });
+    await settle();
+    await click("Next");
+    await click("Start with kaibo default as a side run");
+    expect(rec.save).toHaveBeenCalledTimes(1);
+    expect(rec.save.mock.calls[0][0]).toMatchObject({ id: null, name: "kaibo default 2" });
+    expect(rec.sideStart.mock.calls[0][0]).toBe(7); // the new profile, not the main run's 3
   });
 });

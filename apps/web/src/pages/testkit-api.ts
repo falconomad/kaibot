@@ -5,7 +5,8 @@ export { fixInviteList } from "../lib/invites";
 
 const never = () => new Promise<never>(() => {});
 export const api = new Proxy({}, { get: () => never }) as typeof import("../lib/api").api;
-export const optionalRpc = never as unknown as typeof import("../lib/api").optionalRpc;
+/** An older server: the function is not in the database (null), as lib/api answers it. */
+export const optionalRpc: typeof import("../lib/api").optionalRpc = async () => null;
 export const supa = {
   auth: { signOut: never, signInWithOtp: never, getSession: never, onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
     mfa: { listFactors: never, enroll: never, challengeAndVerify: never, unenroll: never, getAuthenticatorAssuranceLevel: never },
