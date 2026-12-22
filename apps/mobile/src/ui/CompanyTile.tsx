@@ -29,7 +29,7 @@ export function CompanyTile({ symbol, size: base = 40, label = false, whole = fa
   const k = useLogoFill(symbol, src, fromOwn);
   const a11y = label ? { accessible: true, accessibilityRole: "image" as const, accessibilityLabel: symbol } : { accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" as const };
   const f = initials(symbol, size, whole);
-  const box = { width: src ? size : f.width, height: size, borderRadius: size * 0.22, overflow: "hidden" as const, alignItems: "center" as const, justifyContent: "center" as const, borderWidth: 1, borderColor: "#FFFFFF14" };
+  const box = { width: src ? size : f.width, height: size, borderRadius: size * 0.22, overflow: "hidden" as const, alignItems: "center" as const, justifyContent: "center" as const, borderWidth: 1, borderColor: src ? t.pick(["#FFFFFF14", "#00000014"]) : "#FFFFFF14" };
   if (!src)
     return (
       <View {...a11y} style={[box, { backgroundColor: t.pick(tintOf(symbol)) }]}>
