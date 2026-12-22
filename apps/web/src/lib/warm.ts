@@ -42,4 +42,4 @@ export function warmBelow(qc: QueryClient, tab: string): void {
   }
 }
 /** Activity's page size (pages/Activity.tsx PAGE). */
-export const TAPE_PAGE = 100;
+const TAPE_PAGE = 100;
