@@ -71,8 +71,8 @@ describe("Trade detail: the result first, detail in accordions", () => {
     expect(t).toContain("Why it closed stop hit");
     expect(t).toContain("Rule Trend momentum Experiment · failed the ten-year test · paper only");
     expect(t).toContain("Stop · target $140.00 · $170.00");
-    expect(html).toContain('<details class="acc" open="" id="trade-gate">');
-    expect(html).toMatch(/<details class="acc" id="trade-room">/);
+    expect(html).toContain('<details class="acc tfill t-cyan" open="" id="trade-gate">');
+    expect(html).toMatch(/<details class="acc tfill t-cyan" id="trade-room">/);
   });
 });
 

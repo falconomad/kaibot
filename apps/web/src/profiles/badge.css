@@ -19,7 +19,7 @@ button.kb-badge { min-height: var(--tap); cursor: pointer; }
 .pf-k-flexible { --pf-hue: var(--p-flexible); --pf-tint: var(--p-flexible-tint); --pf-line: var(--p-flexible-line); --pf-fill: var(--fill-violet); --pf-fill-2: var(--fill-violet-2); }
 .pf-k-custom { --pf-hue: var(--p-custom); --pf-tint: var(--p-custom-tint); --pf-line: var(--p-custom-line); --pf-fill: var(--fill-mauve); --pf-fill-2: var(--fill-mauve-2); }
 /* the header's run switcher: the name, the profile chip in its hue */
-.kb-runsw { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); height: auto; max-width: 260px; padding: 0 var(--sp-2) 0 var(--sp-3);
+.kb-runsw { position: relative; display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); height: auto; max-width: 260px; padding: 0 var(--sp-2) 0 var(--sp-3);
   border: 1px solid var(--pf-line); border-radius: var(--r-pill); background: var(--pf-tint); color: var(--ink); font-size: var(--t-sm); }
 .kb-runsw-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 14ch; }
 .kb-runsw-chip, .kb-pchip { font-size: var(--t-cap); font-weight: 600; white-space: nowrap; padding: var(--sp-hair) var(--sp-2); border-radius: var(--r-pill);
@@ -32,5 +32,5 @@ button.kb-badge { min-height: var(--tap); cursor: pointer; }
 /* below 1,100 px (phones, and tablets with the menu in the bar) both words do not fit beside the logo: the run's name stays, the profile is a dot in its hue. Its full label
    is in the button's accessible name and in the switcher's sheet */
 .kb-runsw-dot { display: none; flex: none; width: 8px; height: 8px; border-radius: var(--r-pill); background: var(--pf-hue); }
-@media (max-width: 1099px) { .kb-runsw-chip { display: none; } .kb-runsw-dot { display: block; } }
+@media (max-width: 1099px) { .kb-runsw .kb-runsw-chip { position: absolute; width: 1px; height: 1px; padding: 0; clip-path: inset(50%); } .kb-runsw-dot { display: block; } }
 @media (max-width: 1099px) { .kb-runsw { gap: var(--sp-1); padding: 0 var(--sp-1) 0 var(--sp-2); } }

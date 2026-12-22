@@ -43,6 +43,13 @@ describe("side runs in the switcher", () => {
     expect(all(".kb-runrow")).toHaveLength(1);
   });
 
+  it("the evening job idle for a week (side_runs false again): side runs that exist are still shown, never 'coming soon'", async () => {
+    await openMenu([{ key: ["profileCaps"], data: caps(false) }, { key: ["sideRuns"], data: [side()] }]);
+    expect(all(".kb-runrow")).toHaveLength(2);
+    expect(page()).toContain("The evening simulation has not run for a week.");
+    expect(page()).not.toContain("coming soon");
+  });
+
   it("live: each side run says simulated, not sent to Alpaca AND simulated, not tested; first numbers after tonight", async () => {
     await openMenu([{ key: ["profileCaps"], data: caps(true) },
       { key: ["sideRuns"], data: [side(), side({ id: 6, last_session: null, profile: { id: 9, kind: "custom", name: "Custom test", started_version: 1, current_version: 1 }, nets_off: ["net_auto_halts"] }),

@@ -13,9 +13,13 @@ export const sideWords = (r: Pick<SideRun, "label">) => `${r.label?.trim() || SI
 
 export const sideLive = (caps: Capabilities | null | undefined) => caps?.side_runs === true;
 
-/** The side runs that run now (active), oldest first; none while side runs are not live. */
+/** This server knows side runs (0108). `side_runs` itself turns false again after seven days without the evening job (the
+ *  Mac off over a holiday): then nothing new can start, but the side runs there are must still be shown. */
+export const sideKnown = (caps: Capabilities | null | undefined) => typeof caps?.side_runs === "boolean";
+
+/** Every side run, oldest first; none asked for on a server without them. */
 export function useSideRuns(caps: Capabilities | null | undefined) {
-  return useQuery({ queryKey: PK.sides, queryFn: profilesRpc.sideList, enabled: sideLive(caps), retry: false, staleTime: 60_000 });
+  return useQuery({ queryKey: PK.sides, queryFn: profilesRpc.sideList, enabled: sideKnown(caps), retry: false, staleTime: 60_000 });
 }
 
 export const pctWords = (v: number | null) => (v === null ? null : `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(1)}%`);

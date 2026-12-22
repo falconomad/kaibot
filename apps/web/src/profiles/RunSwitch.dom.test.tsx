@@ -66,7 +66,8 @@ describe("the switcher", () => {
     await mount(<RunSwitch run={main} runs={[main, custom]} pickRun={() => {}} todayPnl={-63.4} />, { seeds: [
       { key: ["runProfile", 1], data: rp(1, "default") }, { key: ["runProfile", 2], data: rp(2, "custom", ["net_auto_halts"]) }] });
     const btn = q<HTMLButtonElement>("button.kb-runsw")!;
-    expect(btn.getAttribute("aria-label")).toBe("Run: Main run, kaibo default. Change run");
+    expect(btn.hasAttribute("aria-label")).toBe(false); // its name is its text
+    expect(btn.textContent).toBe("Run: Main run kaibo default. Change run");
     await doing(() => { btn.click(); });
     await until(".kb-runrow");
     const t = page();

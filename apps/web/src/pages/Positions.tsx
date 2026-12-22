@@ -260,7 +260,7 @@ export function Positions() {
         </>
       ))}
 
-      <Sheet side open={sheet !== null} onClose={() => setSheet(null)} title={sheet ? <span className="sheet-stock"><StockBadge symbol={sheet.symbol} size={36} />{sheet.symbol}</span> : ""} nav={sheetNav}>
+      <Sheet side open={sheet !== null} onClose={() => setSheet(null)} title={sheet ? <span className="sheet-stock"><StockBadge symbol={sheet.symbol} size={40} />{sheet.symbol}</span> : ""} nav={sheetNav}>
         {sheet && ("id" in sheet ? <ClosedSheet t={sheet} exp={findExperiment(sheet.strategy, exps)} />
           : sheet.kind === "day" ? <DaySheet o={sheet} exps={exps} />
           : <BookSheet o={sheet} b={b!} exp={findExperiment(sheet.p.rule, exps)} exits={exits} live={markOf(live?.live ?? live?.engine, sheet.symbol)} />)}

@@ -59,7 +59,7 @@ describe("v4 shell", () => {
     expect(html).not.toContain(" · BALANCED");
     const two = render(<Shell />, { seeds: [{ key: ["runs"], data: [paperRun(), paperRun({ id: 9, label: "Replay" })] }] });
     expect(two).not.toContain("<select");
-    expect(two).toMatch(/<button type="button" class="kb-runsw pf-k-default" aria-haspopup="dialog" aria-label="Run: [^"]+, kaibo default. Change run"/);
+    expect(two).toMatch(/<button type="button" class="kb-runsw pf-k-default" aria-haspopup="dialog"><span class="sr-only">Run: <\/span>/);
   });
   it("More lists every destination that is not a tab (Results, Settings, Help) and sign out (page map v6)", () => {
     const run = paperRun();

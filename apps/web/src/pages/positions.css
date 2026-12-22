@@ -39,7 +39,10 @@ table.pos-table tfoot td.r { text-align: right; }
 
 /* colour v6 (#1947): the table's rows carry their tile's tint, their results are pills; the pot bar takes 60% on desktop */
 @media (min-width: 761px) {
-  .potbar { max-width: 720px; }
+  .potbar { max-width: 720px; margin-bottom: var(--sp-2); }
+  .pos-table-wrap { border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); overflow: hidden auto; }
+  table.pos-table th:first-child, table.pos-table td:first-child { padding-left: var(--sp-4); }
+  table.pos-table thead th { padding-top: var(--sp-2); padding-bottom: var(--sp-2); }
   table.pos-table tbody tr { background: linear-gradient(90deg, var(--tint, transparent), transparent 40%); }
   :root[data-theme="light"] table.pos-table tbody tr { background: linear-gradient(90deg, var(--tint-l, transparent), transparent 40%); }
   table.pos-table td :is(b, span):is(.gain, .loss) { display: inline-flex; align-items: center; padding: var(--sp-hair) var(--sp-2); border-radius: var(--r-pill); }

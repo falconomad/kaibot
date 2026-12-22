@@ -144,7 +144,7 @@ export function TradeDetailPage() {
       {/* colour v6 (#1947): the result gives the card its tone; its sign and arrow say it too */}
       <section className={`card tfill t-${resultTone(t.pnl_usd)}`}>
         <div style={{ display: "flex", gap: "var(--sp-4)", flexWrap: "wrap", alignItems: "baseline" }}>
-          <span style={{ display: "flex", alignItems: "center", gap: "var(--sp-4)" }}><StockBadge symbol={t.symbol} size={52} vt={tileVt} /><span style={{ display: "flex", flexDirection: "column" }}><h1 style={{ margin: 0, fontSize: "var(--t-xl)", fontWeight: 700, letterSpacing: "-0.02em" }}>{companyName(t.symbol)}</h1><span className="muted" style={{ fontSize: "var(--t-sm)" }}><span style={symVt}>{t.symbol}</span> · <span>{ruleName(t.strategy)}</span> · {t.exit_ts ? "closed" : "open"}</span></span></span>
+          <span style={{ display: "flex", alignItems: "center", gap: "var(--sp-4)" }}><StockBadge symbol={t.symbol} size={40} vt={tileVt} /><span style={{ display: "flex", flexDirection: "column" }}><h1 style={{ margin: 0, fontSize: "var(--t-lg)", fontWeight: 700 }}>{companyName(t.symbol)}</h1><span className="muted" style={{ fontSize: "var(--t-sm)" }}><span style={symVt}>{t.symbol}</span> · <span>{ruleName(t.strategy)}</span> · {t.exit_ts ? "closed" : "open"}</span></span></span>
           <span className={`num bigpill ${tone(t.pnl_usd)}`}>{signedMoney(t.pnl_usd)} · {R(t.pnl_usd, t.risk_usd)}</span>
         </div>
         <p className="muted num" style={{ margin: "var(--sp-1) 0 0" }}>
@@ -163,7 +163,7 @@ export function TradeDetailPage() {
         {/* draws in on mount: zones and price lines grow from the left, labels fade in after them (app.css .ladder-in) */}
         <LadderIn t={t} />
       </section>
-      <StockSummary symbol={t.symbol} />
+      <StockSummary symbol={t.symbol} level="h2" />
       {TABS.map(([k, l]) => (
         <Accordion key={k} id={`trade-${k}`} className="tfill t-cyan" title={<><TChip d={TAB_ICON[k]} />{l}</>} open={initial === k && params.has("tab")}>
           <Tab id={k} d={d} exp={exp} />

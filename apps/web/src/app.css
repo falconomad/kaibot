@@ -545,7 +545,8 @@ button.more-row { width: 100%; border: 0; border-top: 1px solid var(--line); bor
 .home-change .home-pct { font-weight: 500; }
 .range .range-result { align-self: center; margin-left: var(--sp-2); font-size: var(--t-sm); font-weight: 600; white-space: nowrap; }
 .home-meters { gap: var(--sp-3); }
-.home-meters .meter { padding: var(--sp-4) var(--sp-5); border-color: var(--ai-line); border-radius: var(--r-card); background: linear-gradient(135deg, var(--fill-violet), var(--ai-tint)), var(--fill-violet); }
+.home-meters .meter { flex: 1; width: 100%; max-width: none; box-sizing: border-box; padding: var(--sp-4) var(--sp-5); border-color: var(--ai-line); border-radius: var(--r-card); background: linear-gradient(135deg, var(--fill-violet), var(--ai-tint)), var(--fill-violet); }
+.home-meters .meter .row { flex-direction: column; align-items: flex-start; padding: 0; min-height: 0; background: none; }
 @media (min-width: 1100px) { .home-band { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 380px); align-items: start; } }
 .home-chart { display: flex; flex-direction: column; gap: var(--sp-3); }
 .home-section-link { display: flex; align-items: center; justify-content: space-between; min-height: var(--tap); color: var(--text); }

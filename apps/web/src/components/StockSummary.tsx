@@ -14,7 +14,7 @@ import { NAME } from "../brand/brand";
 /** `hideEmpty` (S7-20, #1656): the stock sheets leave the block out when there is no card (none yet, or summaries
  *  switched off on this deployment): an empty card at the end of the sheet said only that there was nothing. Where the
  *  summary is the whole sheet (My lists) the sentence stays. */
-export function StockSummary({ symbol, hideEmpty = false }: { symbol: string; hideEmpty?: boolean }) {
+export function StockSummary({ symbol, hideEmpty = false, level: H = "h3" }: { symbol: string; hideEmpty?: boolean; /** the heading's level: h2 on a page, h3 in a sheet */ level?: "h2" | "h3" }) {
   const id = useId();
   const q = useQuery({ queryKey: ["stockSummary", symbol], queryFn: () => api.stockSummary(symbol), staleTime: 30 * 60_000,
     refetchOnWindowFocus: false, retry: false });
@@ -26,7 +26,7 @@ export function StockSummary({ symbol, hideEmpty = false }: { symbol: string; hi
     : !s ? `No summary for ${symbol} yet.` : `The summary for ${symbol} is shown.`;
   return (
     <section className="ss" aria-labelledby={id} aria-busy={q.isPending}>
-      <h3 id={id} className="ss-h">In plain words</h3>
+      <H id={id} className="ss-h">In plain words</H>
       <span className="sr-only" role="status">{said}</span>
       {q.isPending ? (
         <div className="ss-sk" aria-hidden="true">

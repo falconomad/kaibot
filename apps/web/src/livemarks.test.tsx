@@ -226,7 +226,7 @@ describe("Positions", () => {
     expect(t).toContain("Weight 3.3% of the pot"); // 3,173.60 of the live pot
     expect(t).toContain("Prices are live, from the paper account.");
     expect(t).not.toMatch(/Price at the close|at the last close/);
-    expect(html).toMatch(/<span class="v num loss">/);
+    expect(html).toMatch(/Today<\/span><span class="fact-v num"[^>]*><span class="tk loss">/);
   });
   it("the detail sheet, not live: the close mark, as before", () => {
     at(NOW);

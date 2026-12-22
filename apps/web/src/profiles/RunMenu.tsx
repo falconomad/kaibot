@@ -39,7 +39,8 @@ export function RunMenu({ open, onClose, run, runs, pickRun, todayPnl }: { open:
         {list.map((r) => <RunRow key={r.id} r={r} on={r.id === run.id} todayPnl={todayPnl} pick={() => { if (r.id !== run.id) pickRun?.(r.id); onClose(); }} />)}
         {active.map((r) => <SideRow key={`s${r.id}`} r={r} open={() => go(`/side/${r.id}`)} />)}
       </ul>
-      {!live && <p className="muted kb-side-soon">Side runs, simulated each evening next to your main run: coming soon.</p>}
+      {!live && <p className="muted kb-side-soon">{active.length ? "The evening simulation has not run for a week. These side runs keep their last figures until it runs again."
+        : "Side runs, simulated each evening next to your main run: coming soon."}</p>}
       <div className="kb-runmenu-actions">
         <button type="button" className="primary" onClick={() => go("/start")}>+ Add a profile</button>
         {cur?.kind === "custom" && cur.profileId && isLazyRoute("/profiles/custom") && <button type="button" onClick={() => go(`/profiles/custom/${cur.profileId}`)}>Edit settings of {run.label ?? `Run ${run.id}`}</button>}

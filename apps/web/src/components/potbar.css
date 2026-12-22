@@ -5,16 +5,19 @@
 .potbar-seg { flex: 1 1 0; min-width: var(--sp-1); height: 100%; padding: 0; border: 0; border-radius: 0; background: var(--h); color: var(--paper);
   font-size: var(--t-cap); font-weight: 700; white-space: nowrap; overflow: hidden; transform-origin: left;
   animation: potbar-grow var(--d-slow) var(--ease-out) backwards; transition: background var(--d-move) var(--ease), color var(--d-move) var(--ease); }
+/* a ticker that does not fit whole wraps below the bar's edge and is hidden, never cut */
+.potbar-seg { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; align-content: flex-start; }
+.potbar-seg::before { content: ""; width: 0; height: 100%; }
 .potbar-seg.dim, .potbar-seg.potbar-cash.dim { background: var(--ht); color: var(--slate); }
 .potbar-cash { --h: var(--rule-strong); --ht: var(--surface-2); --hl: var(--rule-strong); color: var(--ink); }
 .potbar-seg.potbar-cash { color: var(--ink); }
-.potbar-seg:active { transform: scale(.97); }
+button.potbar-seg:active { transform: scale(.97); }
 @keyframes potbar-grow { from { transform: scaleX(0); } }
 .potbar-legend { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .potbar-chip { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: var(--tap); height: auto; padding: 0 var(--sp-3); border-radius: var(--r-pill);
   border: 1px solid var(--hl); background: var(--ht); color: var(--ink); font-size: var(--t-sm); font-weight: 600; }
 .potbar-chip svg { color: var(--h); flex: none; }
-.potbar-chip.potbar-cash svg { color: var(--slate); }
+.potbar-chip.potbar-cash { --h: var(--slate); }
 .potbar-chip[aria-pressed=true] { box-shadow: 0 0 0 2px var(--h); }
 .potbar-chip:active { transform: scale(.92); }
 @media (prefers-reduced-motion: reduce) { .potbar-seg { animation: none; transition: none; } .potbar-seg:active, .potbar-chip:active { transform: none; opacity: .85; } }
