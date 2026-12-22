@@ -26,6 +26,7 @@ import { useStill } from "../ui/motion";
 import { ResultChart } from "./ResultChart";
 import { Alert, Banner, Disclosure, Grid, H2, HueCard, HueIcon, Label, Lines, Note, errText } from "./parts";
 import { RULES, go, ruleHref } from "./nav";
+import { said } from "@kaibot/shared/writes";
 
 /** This minute's time, moving on while `on`. */
 function useMinute(on: boolean): number {
@@ -93,7 +94,7 @@ export function RuleResult({ rule: r, already = false, refresh }: { rule: Stored
           {!inTest && r.state !== "experiment" && <Button full kind="danger" label="Retire…" onPress={() => setAsk(true)} />}
           {inTest && <Note>A rule in its test can be retired once its result is in.</Note>}
           {retireIt.data === false && <Note>Retiring needs the rule storage, which is not ready yet.</Note>}
-          {(retireIt.isError || copy.isError) && <Alert>{`Not done: ${errText(retireIt.error ?? copy.error)}. Try again.`}</Alert>}
+          {(retireIt.isError || copy.isError) && <Alert>{said(retireIt.error ?? copy.error, `Not done: ${errText(retireIt.error ?? copy.error)}. Try again.`)}</Alert>}
           {!mayExperiment(r) && r.state !== "experiment" && !(r.experiment && r.experiment.state !== "stopped") && <Note>{whyNoExperiment(r)}</Note>}
         </Card>
       )}
@@ -177,7 +178,7 @@ function ExperimentCard({ r }: { r: StoredRule }) {
       {cancel.data === null && <Note>{"Cancelling needs a database update that isn't applied yet. Nothing runs the request meanwhile."}</Note>}
       <Sheet open={ask} onClose={() => setAsk(false)} title="Cancel the request" busy={cancel.isPending}>
         <T>{`Cancel the request for “${r.name}”? Nothing has run. A rule has one request only, so to try again you copy it as a new rule.`}</T>
-        {cancel.isError && <Alert>{`Not cancelled: ${why}`}</Alert>}
+        {cancel.isError && <Alert>{said(cancel.error, `Not cancelled: ${why}`)}</Alert>}
         <Button full label="Keep the request" onPress={() => setAsk(false)} /><Button full kind="danger" label={cancel.isPending ? "Cancelling…" : "Cancel the request"} disabled={cancel.isPending} onPress={() => cancel.mutate()} />
       </Sheet>
     </Card>

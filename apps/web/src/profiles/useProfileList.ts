@@ -8,6 +8,7 @@ import { PK, profilesRpc } from "./rpc";
 import { kindChip } from "./runs";
 import { useSideRuns } from "./side";
 import type { Profile, ProfileKind, SideRun } from "./types";
+import { said } from "../lib/writes";
 
 export const PROFILE_HUE: Record<ProfileKind, "blue" | "cyan" | "violet" | "mauve"> = { default: "blue", guided: "cyan", flexible: "violet", custom: "mauve" };
 
@@ -43,7 +44,7 @@ export function useProfileList() {
   const why = p ? inUse(p, sides) : null;
   return { q, list, sides, done, p, why, asking, busy: del.isPending,
     open: (x: Profile) => { setDone(""); setOpen(x); }, close, ask: () => { del.reset(); setAsking(true); }, keep: () => setAsking(false),
-    remove: () => { if (!p || why || out.current) return; out.current = true; del.mutate(p, { onSettled: () => { out.current = false; } }); }, error: del.isError ? `Not deleted: ${profileErrorWords(del.error)}.` : null };
+    remove: () => { if (!p || why || out.current) return; out.current = true; del.mutate(p, { onSettled: () => { out.current = false; } }); }, error: del.isError ? said(del.error, `Not deleted: ${profileErrorWords(del.error)}.`) : null };
 }
 /** A profile's line in the list, and in its own sheet. */
 export const profileSub = (x: Profile, sides: SideRun[]) => [...(kindChip(x.kind, x.effective.level) === x.name ? [] : [kindChip(x.kind, x.effective.level)]), `version ${x.version}`, ...(inUse(x, sides) ? ["in use"] : [])].join(" · ");

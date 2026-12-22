@@ -45,6 +45,7 @@ import "../components/hues.css";
 import { serverNow } from "../lib/serverclock";
 import { NAME } from "../brand/brand";
 import { RULES, ruleHref } from "./Rules";
+import { said } from "../lib/writes";
 
 const PHONE = "(max-width: 760px)";
 function usePhone(): boolean {
@@ -257,7 +258,7 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
     <p className="rules-save" role="status">
       {save.kind === "saving" ? "Saving…"
         : save.kind === "saved" ? (save.local ? `Draft saved on this device at ${saveClock(save.at)}. Rule storage is not ready yet.` : `✓ Saved ${saveClock(save.at)}`)
-        : save.kind === "error" ? <span className="loss">Not saved: {save.text}. Your changes are still here; they are saved again with the next change.</span>
+        : save.kind === "error" ? <span className="loss">{said({ message: save.text }, `Not saved: ${save.text}.`)} Your changes are still here; they are saved again with the next change.</span>
         : rule ? (rule.local ? "Draft · saved on this device only." : "Draft · saves by itself.") : "A draft saves by itself and costs nothing until you test it."}
     </p>
   );
@@ -373,14 +374,14 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
       </Sheet>
       <Sheet open={discard} onClose={() => setDiscard(false)} title="Discard this draft?">
         <p style={{ marginTop: 0 }}>“{name.trim() || autoName(fields)}” {DISCARD_NOTE}</p>
-        {drop.isError && <p className="loss" role="alert">Not discarded: {String((drop.error as Error)?.message ?? drop.error)}. Try again.</p>}
+        {drop.isError && <p className="loss" role="alert">{said(drop.error, `Not discarded: ${String((drop.error as Error)?.message ?? drop.error)}. Try again.`)}</p>}
         {drop.data === false && <p className="muted" role="status">Discarding needs the rule storage, which is not ready yet.</p>}
         <div className="rule-sheet-actions">
           <button type="button" onClick={() => setDiscard(false)} data-autofocus="">Keep it</button>
           <button type="button" className="danger" disabled={drop.isPending} onClick={() => drop.mutate()}>{drop.isPending ? "Discarding…" : "Discard draft"}</button>
         </div>
       </Sheet>
-      {dup.isError && <p className="loss" role="alert">Not copied: {String((dup.error as Error)?.message ?? dup.error)}. Try again.</p>}
+      {dup.isError && <p className="loss" role="alert">{said(dup.error, `Not copied: ${String((dup.error as Error)?.message ?? dup.error)}. Try again.`)}</p>}
       <Sheet open={starters} onClose={() => setStarters(false)} title="Start from an example">
         <p className="muted rules-starters-note" style={{ marginBottom: "var(--sp-3)" }}>{TEMPLATES_NOTE} It replaces what is on the card now.</p>
         <TemplateCards onPick={takeTemplate} />

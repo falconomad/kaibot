@@ -19,6 +19,7 @@ import { T } from "../ui/Text";
 import { useStill } from "../ui/motion";
 import { Alert, Disclosure, HueIcon, Label, Note, type ViewRef, focusOn } from "./parts";
 import { hand, ruleHref, toRules } from "./nav";
+import { said } from "@kaibot/shared/writes";
 
 export function LockSheet({ open, onClose, id, name, planSha, planText, fields, why, blocker, budget, ideasTested }: { open: boolean; onClose: () => void; id: string; name: string; planSha: string | null; planText: string | null;
   fields: RuleFields; why: string; blocker: string | null; budget: Budget | null; ideasTested: number | null }) {
@@ -75,7 +76,7 @@ export function LockSheet({ open, onClose, id, name, planSha, planText, fields, 
         <Label>{LOCK.agree}</Label>
         <TickLine on={a} onChange={setA} disabled={go.isPending}>{LOCK.tick1}</TickLine>
         <TickLine on={b} onChange={setB} disabled={go.isPending}>{LOCK.tick2(budget, ideasTested)}</TickLine>
-        {go.isError && <Alert>{LOCK.refused(freezeError(go.error))}</Alert>}
+        {go.isError && <Alert>{said(go.error, LOCK.refused(freezeError(go.error)))}</Alert>}
         {go.data === null && <Alert>{LOCK.noStorage}</Alert>}
         {blocker && <Note>{blocker}</Note>}
         <HoldButton ms={HOLD_MS} onHeld={lock} disabled={!ready} label={LOCK.holdLabel} words={go.isPending ? LOCK.busy : LOCK.hold} holding={LOCK.holding} icon={HUE_ICONS.lock} hue={hue} />

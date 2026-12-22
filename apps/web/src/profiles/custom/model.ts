@@ -6,6 +6,7 @@ import type { Capabilities, Json, Level, ProfileField, Settings } from "./contra
 import { NAME } from "../../brand/brand";
 import { LEVELS } from "../../lib/model";
 import { rowOf } from "../../lib/safetynets";
+import { said } from "../../lib/writes";
 
 export type GroupId = "stocks" | "buys" | "sells" | "limits" | "nets";
 export interface Group { id: GroupId; title: string; step: string; keys: string[] }
@@ -234,7 +235,7 @@ export function refusal(e: unknown, caps: Capabilities | null): { text: string; 
     case "54000": return { text: "You have 20 profiles, the most there can be. Delete one in Settings, under Runs and profiles, then save again.", key: null };
     case "42501": return { text: "Only the owner can save a profile.", key: null };
     case "P0002": return { text: "This profile no longer exists.", key: null };
-    default: return { text: `The profile could not be saved: ${x.message ?? String(e)}`, key: null };
+    default: return { text: said(e, `The profile could not be saved: ${x.message ?? String(e)}`), key: null };
   }
 }
 

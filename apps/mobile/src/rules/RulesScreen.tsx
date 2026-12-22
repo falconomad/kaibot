@@ -27,6 +27,7 @@ import { Btn, Alert, Banner, Group, InfoButton, Note, errText } from "./parts";
 import { RulesHead } from "./RulesHead";
 import { RULES, go, ruleHref, take } from "./nav";
 import { useRulesLibrary } from "./useRulesLibrary";
+import { said } from "@kaibot/shared/writes";
 
 export function RulesScreen() {
   const t = useTheme(), { overview } = useRunCtx(), lib = useRulesLibrary();
@@ -125,7 +126,7 @@ function DraftMenu({ r, open, onClose }: { r: StoredRule; open: boolean; onClose
         <Button full kind="danger" label={del.isPending ? "Deleting…" : "Delete the draft"} disabled={del.isPending} onPress={() => del.mutate()} />
       </>}
       {del.data === false && <Note>Deleting needs the rule storage, which is not ready yet.</Note>}
-      {(dup.isError || del.isError) && <Alert>{`Not done: ${errText(dup.error ?? del.error)}. Try again.`}</Alert>}
+      {(dup.isError || del.isError) && <Alert>{said(dup.error ?? del.error, `Not done: ${errText(dup.error ?? del.error)}. Try again.`)}</Alert>}
     </Sheet>
   );
 }

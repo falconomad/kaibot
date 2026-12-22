@@ -1,8 +1,9 @@
 // A start without a connection: the last visit's figures with their time, on Home only; the live answers replace them; a
 // command pressed offline is refused, never kept for later.
-import { QueryClientProvider, onlineManager, useMutation } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, onlineManager, useMutation } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { Snapshot } from "@kaibot/shared/snapshot";
+import { NO_ANSWER, NOT_SENT } from "@kaibot/shared/writes";
 import { useControls } from "../../../web/src/lib/useControls";
 import { makeQueryClient } from "../queries";
 import { RunProvider, useFrame } from "../run";
@@ -42,25 +43,31 @@ function Controls() {
   const c = useControls(RUN, overview());
   return <><T accessibilityRole="button" onPress={c.togglePause}>pause</T><T accessibilityRole="button" onPress={c.sellEverything}>sell</T><T testID="error">{c.error ?? ""}</T></>;
 }
-test("Pause buying and Sell everything pressed offline: said at once, and not sent later by themselves", async () => {
+test("Pause buying and Sell everything pressed offline: refused at once in one sentence, nothing sent, nothing sent later", async () => {
   onlineManager.setOnline(false);
-  mockApi.command.mockRejectedValue(new Error("Network request failed"));
   await draw(<Controls />);
   for (const b of ["pause", "sell"]) {
-    mockApi.command.mockClear();
     await fireEvent.press(screen.getByRole("button", { name: b }));
-    await waitFor(() => expect(screen.getByTestId("error")).toHaveTextContent(/^The command was not sent: Network request failed\. Try again/));
-    expect(mockApi.command).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.getByTestId("error")).toHaveTextContent(NOT_SENT));
   }
   await act(() => { onlineManager.setOnline(true); });
   await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
-  expect(mockApi.command).toHaveBeenCalledTimes(1);
+  expect(mockApi.command).not.toHaveBeenCalled();
+});
+test("no answer: only that, never 'not sent' beside 'may have arrived'", async () => {
+  mockApi.command.mockRejectedValue(new Error(NO_ANSWER));
+  await draw(<Controls />);
+  for (const b of ["pause", "sell"]) {
+    await fireEvent.press(screen.getByRole("button", { name: b }));
+    await waitFor(() => expect(screen.getByTestId("error")).toHaveTextContent(NO_ANSWER));
+  }
 });
 test("why the setting is there: the library's own way holds the command and sends it when the connection is back", async () => {
   const send = jest.fn(async () => 1);
   const Held = () => { const m = useMutation({ mutationFn: send, networkMode: "online" }); return <T accessibilityRole="button" onPress={() => m.mutate()}>go</T>; };
   onlineManager.setOnline(false);
-  await draw(<Held />);
+  qc = new QueryClient({ defaultOptions: { mutations: { gcTime: Infinity } } }); // the library as it comes
+  await render(<QueryClientProvider client={qc}><ThemeProvider scheme="dark"><Held /></ThemeProvider></QueryClientProvider>);
   await fireEvent.press(screen.getByRole("button", { name: "go" }));
   expect(send).not.toHaveBeenCalled();
   await act(() => { onlineManager.setOnline(true); });

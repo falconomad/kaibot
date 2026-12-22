@@ -9,6 +9,7 @@ import { profileErrorWords } from "./errors";
 import { PK, profilesRpc } from "./rpc";
 import { pctWords, sideWords } from "./side";
 import type { SideRun } from "./types";
+import { said } from "../lib/writes";
 
 export const PROMOTE_WORDS = "replace main run";
 
@@ -37,8 +38,8 @@ export function useSideRun(id: number, onPromoted: () => void) {
   const data = res.data ?? null;
   return { res, data, words: data ? sideWords({ label: data.label || data.run.label }) : "", asking, typed, setTyped, ok: typed.trim().toLowerCase() === PROMOTE_WORDS, stop, promote,
     ask: () => { promote.reset(); setTyped(""); setAsking(true); }, keep: () => setAsking(false),
-    stopError: stop.isError ? `Not stopped: ${stop.error instanceof Error ? stop.error.message : String(stop.error)}.` : null,
-    promoteError: promote.isError ? `Not done: ${promote.error instanceof Error ? promote.error.message : String(promote.error)}.` : null };
+    stopError: stop.isError ? said(stop.error, `Not stopped: ${stop.error instanceof Error ? stop.error.message : String(stop.error)}.`) : null,
+    promoteError: promote.isError ? said(promote.error, `Not done: ${promote.error instanceof Error ? promote.error.message : String(promote.error)}.`) : null };
 }
 
 /** The pot card's lines. */
