@@ -2,6 +2,7 @@
 // decides once a week: a day is only ever a row inside a week (the week sheet's "Day by day").
 // Data: lib/results.ts (pure). Until kb_results (#1349) is applied, the weeks and the stocks come from kb_equity_series,
 // kb_tape (paged), kb_book_closed and kb_book; nothing is invented when one of them is missing.
+import { RunBadges } from "../profiles/RunBadges";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -51,7 +52,7 @@ export function Results() {
   const [week, setWeek] = useState<Week | null>(null);
   const [dl, setDl] = useState(false);
 
-  const title = <h1 className="page-title">Results</h1>;
+  const title = <><h1 className="page-title">Results</h1><RunBadges run={run} /></>;
   // S7-1 (#1642): a failed pot by day is an error with Try again, also when the overview has sessions. Never back to the
   // skeleton by itself: only Try again asks once more.
   if (series.isError) return <>{title}<ErrorState what="The pot by day" error={series.error} retry={() => void series.refetch()} /></>;

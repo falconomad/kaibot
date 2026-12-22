@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Suspense, ViewTransition, lazy, memo, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useOutletContext } from "react-router-dom";
+import { RunSwitch } from "../profiles/RunSwitch";
 import { api, type Overview, type Run } from "../lib/api";
 import { signOutHere } from "../lib/signout";
 import { LEVELS, curve } from "../lib/model";
@@ -516,11 +517,8 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
         </div>
         <TopNav dot={red.length ? "breach" : dot} />
         <div className="spacer" />
-        {list.length > 1 && (
-          <select aria-label="Run" className="chip hide-sm" value={run.id} onChange={(e) => pickRun(Number(e.target.value))}>
-            {list.map((r) => <option key={r.id} value={r.id}>{r.label ?? `Run ${r.id}`}</option>)}
-          </select>
-        )}
+        {/* F5 (#1915): the run switcher, every paper run with its profile chip; "Add a profile" at its foot */}
+        {run.kind === "paper" && <RunSwitch run={run} runs={list} pickRun={pickRun} todayPnl={o?.today?.pnl ?? null} />}
         {ts && tsm ? (
           // The accessible name is the chip's own text: "Trading: " and the whole line (its reason kept for screen readers
           // on phones, app.css), never an aria-label, which the phones' compact words ("Sell only · Open") could not

@@ -7,12 +7,8 @@
 .pf-lab { font-size: var(--t-cap); font-weight: 600; color: var(--text-2); }
 .pf-back { align-self: flex-start; min-height: var(--tap); font-size: var(--t-sm); text-decoration: none; }
 
-/* One class per profile (.pf-k-default, -guided, -flexible, -custom): every profile colour reads these two
-   properties, so a new hue per profile is a change here only (owner, 22 Dec: more colour; rules in Design's COLOURS.md). */
-.pf-k-default { --pf-hue: var(--p-default); --pf-tint: var(--p-default-tint); --pf-line: var(--p-default-line); }
-.pf-k-guided { --pf-hue: var(--p-guided); --pf-tint: var(--p-guided-tint); --pf-line: var(--p-guided-line); }
-.pf-k-flexible { --pf-hue: var(--p-flexible); --pf-tint: var(--p-flexible-tint); --pf-line: var(--p-flexible-line); }
-.pf-k-custom { --pf-hue: var(--p-custom); --pf-tint: var(--p-custom-tint); --pf-line: var(--p-custom-line); }
+/* One class per profile (.pf-k-default, -guided, -flexible, -custom, defined in badge.css): every profile colour reads
+   --pf-hue, --pf-tint and --pf-line, so a new hue per profile is a change there only (COLOURS.md, owner-approved 22 Dec). */
 /* a tinted icon chip in the profile's hue (COLOURS.md 5): 36 px, small 28 px; .pf-net is the green "net on" tone */
 .pf-chip { width: 36px; height: 36px; border-radius: var(--r-input); display: inline-grid; place-items: center; flex: none;
   background: var(--pf-tint); color: var(--pf-hue); box-shadow: inset 0 0 0 1px var(--pf-line); }

@@ -1,6 +1,7 @@
 // Profiles v1 section 3.1 (F1, #1911): the four profile cards, left to right on desktop and a vertical stack on the
 // phone, as one radiogroup (arrow keys move and select, one tab stop). Each card: the control meter (1-4 bars), the
 // name and its promise, "You choose", the row of 12 shields with its one text twin, and on Custom the Paper only tag.
+import "./badge.css";
 import { NAME } from "../brand/brand";
 import { useRef, type KeyboardEvent } from "react";
 import { SHIELDS } from "../lib/safetynets";

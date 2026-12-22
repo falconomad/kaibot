@@ -53,12 +53,13 @@ describe("v4 shell", () => {
     try { expect(tabbar(shell(paperRun(), dead))).not.toContain("tab-dot"); } finally { vi.useRealTimers(); }
     expect(tabbar(shell(paperRun(), {}))).not.toContain("tab-dot");
   });
-  it("Paper is always in the header, on its own (the level is in the run picker); the run picker is desktop-only", () => {
+  it("Paper is always in the header, on its own (the level is in the run picker); the run switcher (F5 #1915) names the run and its profile", () => {
     const html = shell(paperRun(), {});
     expect(html).toMatch(/<span class="pill"[^>]*>PAPER<\/span>/);
     expect(html).not.toContain(" · BALANCED");
     const two = render(<Shell />, { seeds: [{ key: ["runs"], data: [paperRun(), paperRun({ id: 9, label: "Replay" })] }] });
-    expect(two).toMatch(/<select aria-label="Run" class="chip hide-sm"/);
+    expect(two).not.toContain("<select");
+    expect(two).toMatch(/<button type="button" class="kb-runsw pf-k-default" aria-haspopup="dialog" aria-label="Run: [^"]+, kaibo default. Change run"/);
   });
   it("More lists every destination that is not a tab (Results, Settings, Help) and sign out (page map v6)", () => {
     const run = paperRun();

@@ -1,4 +1,5 @@
 import "./safety.css";
+import { RunBadges } from "../profiles/RunBadges";
 import { useQuery } from "@tanstack/react-query";
 import { SkLines } from "../components/PageShapes";
 import { engineWords } from "../lib/enginewords";
@@ -205,6 +206,7 @@ export function Health() {
   if (q.isPending || q.isError) return (
     <>
       <h1 className="page-title">Safety</h1>
+      <RunBadges run={run} />
       {/* #1340: the controls block also says a scheduled level change ("Balanced today; Hunter from …") until it applies */}
       {controls}
       {q.isPending ? <Skeleton /> : <ErrorState what="The engine's health" error={q.error} retry={() => q.refetch()} />}
@@ -247,6 +249,7 @@ export function Health() {
       {/* page_map_v5.md section 2 (#1322): Engine is now Safety: one status sentence, the two controls moved here from
           Run & settings, then the checks, today and the technical details */}
       <h1 className="page-title">Safety</h1>
+      <RunBadges run={run} />
       <div className={`headline safety-line ${line.tone}`} role={line.tone === "red" ? "alert" : undefined}>
         <i className={chip.live ? "ok-dot live-dot" : "ok-dot"} style={{ background: LINE_DOT[line.tone] }} aria-hidden="true" />
         <span><b>{line.state}</b> {line.next}

@@ -8,3 +8,21 @@ button.kb-badge { min-height: var(--tap); cursor: pointer; }
 .kb-badge-g { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 @keyframes kb-badge-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .kb-badge { animation: none; } }
+.kb-badges { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); }
+.kb-netsoff { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.kb-netsoff li { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-row);
+  background: var(--warn-tint); border: 1px solid var(--warn-line); font-size: var(--t-sm); }
+.kb-netsoff b { color: var(--warn-text); }
+/* the profile hues (COLOURS.md 3), also read by profiles.css */
+.pf-k-default { --pf-hue: var(--p-default); --pf-tint: var(--p-default-tint); --pf-line: var(--p-default-line); }
+.pf-k-guided { --pf-hue: var(--p-guided); --pf-tint: var(--p-guided-tint); --pf-line: var(--p-guided-line); }
+.pf-k-flexible { --pf-hue: var(--p-flexible); --pf-tint: var(--p-flexible-tint); --pf-line: var(--p-flexible-line); }
+.pf-k-custom { --pf-hue: var(--p-custom); --pf-tint: var(--p-custom-tint); --pf-line: var(--p-custom-line); }
+/* the header's run switcher: the name, the profile chip in its hue */
+.kb-runsw { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); height: auto; max-width: 260px; padding: 0 var(--sp-2) 0 var(--sp-3);
+  border: 1px solid var(--rule-strong); border-radius: var(--r-pill); background: transparent; color: var(--ink); font-size: var(--t-sm); }
+.kb-runsw-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 14ch; }
+.kb-runsw-chip, .kb-pchip { font-size: var(--t-cap); font-weight: 600; white-space: nowrap; padding: var(--sp-hair) var(--sp-2); border-radius: var(--r-pill);
+  color: var(--pf-hue); background: var(--pf-tint); }
+.kb-runsw svg { fill: none; stroke: var(--slate); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+@media (max-width: 420px) { .kb-runsw-name { max-width: 9ch; } }
