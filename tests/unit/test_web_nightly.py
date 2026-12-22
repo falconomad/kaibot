@@ -28,5 +28,5 @@ def test_every_check_runs_even_when_an_earlier_one_failed():
     for step in checks:
         assert step.get("if") == "${{ !cancelled() && steps.browser.outcome == 'success' }}", step["name"]
         assert "continue-on-error" not in step, step["name"]
-        assert step["run"].count("npm run check:") == 1, step["name"]  # a second one would be skipped by the first's failure
+        assert step["run"].count("npm run check:") == 1, step["name"]  # else a failure skips the second
         assert "PATH=/tmp/pw/bin:$PATH" in step["run"]  # the hash-locked Playwright
