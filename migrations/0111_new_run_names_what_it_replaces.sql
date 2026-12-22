@@ -14,11 +14,12 @@
 --     p_replaces is the run on the page (a whole number, or its digits) or "none". Another run is current (or any, for
 --     "none"): KB412, hint 'run_changed', nothing queued. Null or unreadable: KB412, 'run_unreadable'. Detail
 --     {expected_run, current_run}. Else today's function runs, and its command carries `expected_run`, which the engine
---     checks again. The same p_idem again gets its first answer. The outcome: 0110's kb_command_result(p_idem).
+--     checks again. The same p_idem again gets its first answer, from the stored command; with other content or
+--     another run it is refused (hint 'key_used'). The outcome: 0110's kb_command_result(p_idem).
 --   public.kb_profile_save: 0103's function; its level change carries `expected_run`, the profile's active run (not when
 --     the newest waiting new run is this profile's own: the change is then for that one, as today). The answer also has
 --     `level_command`, the key to ask kb_command_result with.
---   kaibot.new_run_check, kaibot.new_run_names   helpers, no API role.
+--   kaibot.new_run_check, new_run_stored, new_run_names   helpers, no API role.
 -- No table, constraint, trigger or existing row changes. An older engine ignores the names (today's behaviour).
 --
 -- Changes trading behaviour only for a command that names a run. Any time (the engine reads kaibot.command every loop).
@@ -52,34 +53,55 @@ begin
 end
 $kb_need$;
 
--- may a new main run replace the run the page names? {current_run, again}: `again`, the same p_idem was seen before
-create or replace function kaibot.new_run_check(p_idem text, p_replaces jsonb) returns jsonb
-language plpgsql stable security definer set search_path = '' as $$
+-- may a new main run replace the run the page names? {again, run_checked, run_changed, current_run, stored}: `again`, this
+-- p_idem has its command already (`stored`, its payload) with the same content (p_same) and name; else it is refused
+create or replace function kaibot.new_run_check(p_idem text, p_replaces jsonb, p_same jsonb) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
 declare
   none boolean := coalesce(p_replaces = '"none"'::jsonb, false);
-  expected bigint := kaibot.command_run_id(p_replaces);
-  cur bigint := kaibot.current_run_id();
+  expected jsonb := case when none then p_replaces else to_jsonb(kaibot.command_run_id(p_replaces)) end;
+  stored jsonb;
+  cur bigint;
   before kaibot.command;
 begin
+  perform pg_advisory_xact_lock(hashtextextended('kb_command:' || p_idem, 0));  -- 0110's: one press at a time per key
+  cur := kaibot.current_run_id();
   select * into before from kaibot.command c where c.idempotency_key = p_idem;
   if before.id is not null then
+    stored := nullif(before.payload->'expected_run', 'null'::jsonb);
+    if before.kind <> 'new_run' or stored is distinct from expected
+       or exists (select 1 from jsonb_each(p_same) e
+                   where coalesce(before.payload->e.key, 'null'::jsonb) is distinct from e.value) then
+      raise exception 'this key belongs to another command (%): nothing new was queued', before.kind
+        using errcode = 'KB412', hint = 'key_used',
+          detail = jsonb_build_object('kind', before.kind, 'expected_run', stored, 'current_run', cur)::text;
+    end if;
     if before.payload ? 'refused' then
       raise exception 'the engine refused this command' using errcode = 'KB412', hint = before.payload->>'refused',
-        detail = jsonb_build_object('expected_run', before.payload->'expected_run',
-                                    'current_run', before.payload->'current_run')::text;
+        detail = jsonb_build_object('expected_run', stored, 'current_run', before.payload->'current_run')::text;
     end if;
-    return jsonb_build_object('current_run', cur, 'again', true);
+    return jsonb_build_object('again', true, 'stored', before.payload,
+      'run_checked', coalesce(before.payload->'run_checked', to_jsonb(stored is not null)),
+      'run_changed', coalesce(before.payload->'run_changed' = 'true'::jsonb, false),
+      'current_run', coalesce(before.payload->'current_run', to_jsonb(cur)));
   end if;
-  if (not none and expected is null) or (none and cur is not null) or (not none and expected is distinct from cur) then
-    raise exception '%', case when not none and expected is null then 'the run to replace cannot be read'
-                              else 'the current run is not the one this new run was to replace' end
-      using errcode = 'KB412',
-        hint = case when not none and expected is null then 'run_unreadable' else 'run_changed' end,
-        detail = jsonb_build_object('expected_run', case when none then p_replaces else to_jsonb(expected) end,
-                                    'current_run', cur)::text;
+  if expected is null then
+    raise exception 'the run to replace cannot be read' using errcode = 'KB412', hint = 'run_unreadable',
+      detail = jsonb_build_object('expected_run', null, 'current_run', cur)::text;
+  elsif expected is distinct from coalesce(to_jsonb(cur), '"none"'::jsonb) then
+    raise exception 'the current run is not the one this new run was to replace' using errcode = 'KB412',
+      hint = 'run_changed', detail = jsonb_build_object('expected_run', expected, 'current_run', cur)::text;
   end if;
-  return jsonb_build_object('current_run', cur, 'again', false);
+  return jsonb_build_object('again', false, 'run_checked', true, 'run_changed', false, 'current_run', cur);
 end $$;
+
+-- the answer to a repeated press, from the stored command, in the words of today's kb_new_run
+create or replace function kaibot.new_run_stored(p_stored jsonb) returns jsonb
+language sql immutable security definer set search_path = '' as $$
+  select jsonb_build_object('queued', true) || case when p_stored->>'profile_id' is null then '{}'::jsonb else
+    jsonb_build_object('profile_id', p_stored->'profile_id', 'profile_version', p_stored->'profile_version',
+                       'level', p_stored->'level') end;
+$$;
 
 -- writes the name on the command queued in this same transaction (the engine never sees it without)
 create or replace function kaibot.new_run_names(p_idem text, p_replaces jsonb) returns void
@@ -88,7 +110,8 @@ language sql volatile security definer set search_path = '' as $$
       case when p_replaces = '"none"'::jsonb then p_replaces else to_jsonb(kaibot.command_run_id(p_replaces)) end)
    where idempotency_key = p_idem and kind = 'new_run' and applied_at is null;
 $$;
-revoke all on function kaibot.new_run_check(text, jsonb), kaibot.new_run_names(text, jsonb)
+revoke all on function kaibot.new_run_check(text, jsonb, jsonb), kaibot.new_run_stored(jsonb),
+  kaibot.new_run_names(text, jsonb)
   from public, anon, authenticated, service_role;
 
 create or replace function public.kb_new_run(p_amount numeric, p_level text, p_idem text, p_profile bigint,
@@ -97,15 +120,19 @@ language plpgsql volatile security definer set search_path = '' as $$
 declare chk jsonb; ans jsonb;
 begin
   if not kaibot.is_owner() then raise exception 'not authorised' using errcode = '42501'; end if;
-  chk := kaibot.new_run_check(p_idem, p_replaces);
+  chk := kaibot.new_run_check(p_idem, p_replaces, jsonb_build_object('amount_usd', p_amount, 'profile_id', p_profile)
+    || case when p_level is null then '{}'::jsonb else jsonb_build_object('level', p_level) end);
+  if (chk->>'again')::boolean then
+    return kaibot.new_run_stored(chk->'stored') || (chk - 'again' - 'stored');
+  end if;
   if p_profile is null then
     if p_level is null then raise exception 'unknown level'; end if;
     ans := public.kb_new_run(p_amount, p_level, p_idem);
   else
     ans := public.kb_new_run(p_amount, p_level, p_idem, p_profile);
   end if;
-  if not (chk->>'again')::boolean then perform kaibot.new_run_names(p_idem, p_replaces); end if;
-  return ans || jsonb_build_object('run_checked', true, 'run_changed', false, 'current_run', chk->'current_run');
+  perform kaibot.new_run_names(p_idem, p_replaces);
+  return ans || (chk - 'again');
 end $$;
 
 create or replace function public.kb_side_run_promote(p_id bigint, p_idem text, p_confirm text, p_replaces jsonb)
@@ -114,10 +141,14 @@ language plpgsql volatile security definer set search_path = '' as $$
 declare chk jsonb; ans jsonb;
 begin
   if not kaibot.is_owner() then raise exception 'not authorised' using errcode = '42501'; end if;
-  chk := kaibot.new_run_check(p_idem, p_replaces);
+  chk := kaibot.new_run_check(p_idem, p_replaces, '{}'::jsonb);  -- the side run itself: checked by the call below
   ans := public.kb_side_run_promote(p_id, p_idem, p_confirm);
-  if not (chk->>'again')::boolean then perform kaibot.new_run_names(p_idem, p_replaces); end if;
-  return ans || jsonb_build_object('run_checked', true, 'run_changed', false, 'current_run', chk->'current_run');
+  if (chk->>'again')::boolean then
+    ans := ans || jsonb_build_object('new_run', kaibot.new_run_stored(chk->'stored'));
+  else
+    perform kaibot.new_run_names(p_idem, p_replaces);
+  end if;
+  return ans || (chk - 'again' - 'stored');
 end $$;
 
 -- 0103's kb_profile_save; only the queued level change differs

@@ -74,6 +74,22 @@ def test_sell_everything_then_start_still_starts(tmp_path):
     assert _row(a, "n")["payload"]["run_changed"] is False
 
 
+def test_a_new_run_is_refused_when_the_run_it_names_cannot_be_read_and_none_is_current(tmp_path, monkeypatch):
+    a = Account(tmp_path)
+    a.eng._end_run("stopped", "stopped by user")
+    _cmd(a, "new_run", {**NEW, "expected_run": a.rid}, "n")
+    real = a.eng.store.select
+
+    def select(table, *args, **kw):
+        if table == "run":
+            raise ConnectionError("no answer")
+        return real(table, *args, **kw)
+
+    monkeypatch.setattr(a.eng.store, "select", select)
+    a.eng.apply_commands()
+    assert a.eng.run is None and _row(a, "n")["payload"]["refused"] == "run_unreadable"
+
+
 def test_of_two_new_runs_for_the_same_old_one_the_second_is_refused(tmp_path):
     """Two pages, or two presses with two keys: the second would sell the run the first has just started."""
     a = Account(tmp_path)
@@ -140,8 +156,8 @@ def test_it_waits_for_the_old_book_and_then_starts(tmp_path, monkeypatch):
 def test_0111_adds_two_overloads_and_changes_no_table():
     sql = _code(M111).lower()
     assert re.findall(r"create or replace function ([\w.]+)\(", sql) == [
-        "kaibot.new_run_check", "kaibot.new_run_names", "public.kb_new_run", "public.kb_side_run_promote",
-        "public.kb_profile_save"]
+        "kaibot.new_run_check", "kaibot.new_run_stored", "kaibot.new_run_names", "public.kb_new_run",
+        "public.kb_side_run_promote", "public.kb_profile_save"]
     for word in ("alter table", "create table", "drop ", "truncate", "delete ", "to anon", "to service_role"):
         assert word not in sql, word
     assert "if lvl > 111 then" in sql
@@ -259,6 +275,30 @@ def test_sql_the_same_press_again_and_an_engine_refusal(main):
     assert refused(new_run(cur)) == ("run_changed", {"expected_run": cur, "current_run": 5})
     r = j("public.kb_command_result('replace-key-1')")
     assert (r["state"], r["reason"], r["message"], r["kind"]) == ("refused", "run_changed", "why", "new_run")
+
+
+@needs_pg
+def test_sql_the_same_key_with_other_content_is_refused_and_says_what_is_stored(main):
+    old, cur, p = main
+    j(new_run(cur, p["id"]))
+    stored = {"kind": "new_run", "expected_run": cur, "current_run": cur}
+    for other in (new_run(old, p["id"]), new_run("none", p["id"]), new_run(None, p["id"]), new_run(cur),
+                  new_run(cur, p["id"]).replace("8000", "9000"), new_run(cur, p["id"], level="'balanced'")):
+        assert refused(other) == ("key_used", stored), other
+    j("public.kb_new_run(8000, 'aggressive', 'replace-key-2')")  # not named: a retry must not say it was checked
+    assert refused(new_run(cur, key="replace-key-2")) == ("key_used", {**stored, "expected_run": None})
+    j("public.kb_command('pause', 'replace-key-3')")
+    assert refused(new_run(cur, key="replace-key-3")) == ("key_used", {**stored, "kind": "pause", "expected_run": None})
+    assert len(queued()) == 3
+
+
+@needs_pg
+def test_sql_the_same_press_again_is_answered_from_the_stored_command(main):
+    _, cur, p = main
+    first = j(new_run(cur, p["id"], level="null"))
+    do_save("guided", "Bold", {"level": "balanced"}, pid=p["id"], base=1)  # the profile moved on; the command did not
+    assert j(new_run(cur, p["id"], level="null")) == first == j(new_run(str(cur), p["id"]))
+    assert first["profile_version"] == 1 and first["level"] == "aggressive"
 
 
 @needs_pg
