@@ -17,11 +17,7 @@ import { Accordion } from "../components/Accordion";
 import { BAR } from "../lib/model";
 import { STALE, poll } from "../lib/poll";
 import { NAME } from "../brand/brand";
-
-/** The review's overall word in the guide's words (content_guide.md 2.2). */
-const overallWord = (o: string) => o === "keep collecting" ? "Still collecting: not enough weeks to judge yet." : o === "kill" ? "Failed" : o === "discuss" ? "Passed: a written discussion" : o;
-
-const STATE_TEXT = { pass: "pass", fail: "fail", unknown: "unknown", provisional: "on track (provisional)", pending: "not yet" };
+import { REVIEW } from "../lib/ruleEvidence";
 
 /** Third audit, W-8 (#885), production's report of 4 Dec 2026: the rule that trades now (a daily-path rule, in the
  *  heartbeat's multi_day.rules, or an Engine v3 rule) books no closed trades, so its card said "900 more needed before
@@ -40,7 +36,7 @@ function StrategyCard({ name, st, exp, daily }: { name: string; st: GateStrategy
         <span className={`tag gate-${s.tone}`}>{s.label}</span>
       </div>
       {noTrades
-        ? <p className="muted" style={{ fontSize: "var(--t-sm)" }}>This rule holds stocks for weeks and books no closed trades in this report, so the trade count does not apply to it.</p>
+        ? <p className="muted" style={{ fontSize: "var(--t-sm)" }}>{REVIEW.bookless}</p>
         : <>
           <p className="muted" style={{ fontSize: "var(--t-sm)" }}>
             {st.n_trades.toLocaleString("en-US")} trades on the current code · {money(st.pnl_usd)} after costs
@@ -51,7 +47,7 @@ function StrategyCard({ name, st, exp, daily }: { name: string; st: GateStrategy
       {st.kills.length > 0 && <ul className="loss" style={{ fontSize: "var(--t-sm)" }}>{st.kills.map((k) => <li key={k}>Failed: {k}</li>)}</ul>}
       <ul className="check-list" aria-label="The pass mark, test by test">
         {gateRows(st).filter((r) => !(noTrades && r.key === "trades")).map((r) => (
-          <li key={r.key}><span className={`st ${r.state}`}>{STATE_TEXT[r.state]}</span>
+          <li key={r.key}><span className={`st ${r.state}`}>{REVIEW.state[r.state]}</span>
             <span><b style={{ fontWeight: 600 }}>{r.label}</b><br /><span className="muted num">now {r.value} · pass mark {r.limit}</span></span></li>
         ))}
       </ul>
@@ -100,7 +96,7 @@ export function Gate({ embedded = false }: { embedded?: boolean }) {
       {!embedded && <h1 className="page-title">Good enough for real money?</h1>}
       <section className="card" aria-labelledby="gate-h">
         <h2 id="gate-h" className="sr-only">The verdict</h2>
-        <p className="verdict">{latest ? gateOverallText(latest.overall) : `No review yet. ${NAME} writes one after each session closes.`}</p>
+        <p className="verdict">{latest ? gateOverallText(latest.overall) : REVIEW.none}</p>
         {/* W-8 (#885): no "N / 900" here: that bar counts closed trades, and the rule that trades now books none */}
         {latest && (
           <div className="kv" style={{ marginTop: "var(--sp-3)" }}>
@@ -112,10 +108,8 @@ export function Gate({ embedded = false }: { embedded?: boolean }) {
               {across.sessions}{across.since ? ` since ${day(across.since)}` : ""} · {across.releases} code version{across.releases === 1 ? "" : "s"}</span></>}
           </div>
         )}
-        <p className="muted" style={{ fontSize: "var(--t-sm)" }}>This report counts closed trades. The rule that trades now holds stocks for weeks and books no
-          trades in it, so it can neither pass nor fail here; real money stays barred for it (its ten-year verdict is below). The
-          review's count starts again with each new version of {NAME}; the run's own sessions are counted across them.</p>
-        <p style={{ fontSize: "var(--t-sm)", marginBottom: 0 }}><b>There is no go-live button.</b><span className="desk-only"> {NAME} trades paper only; passing the pass mark opens a written discussion.</span></p>
+        <p className="muted" style={{ fontSize: "var(--t-sm)" }}>{REVIEW.counts}</p>
+        <p style={{ fontSize: "var(--t-sm)", marginBottom: 0 }}><b>{REVIEW.noButton}</b><span className="desk-only"> {NAME} trades paper only; passing the pass mark opens a written discussion.</span></p>
       </section>
       <V3Verdicts exps={exps} />
       {latest && (strategies.length
@@ -123,21 +117,19 @@ export function Gate({ embedded = false }: { embedded?: boolean }) {
           <Accordion key={k} title={<RuleName code={k} exp={findExperiment(k, exps)} plain />} hint={gateStatusText(st.status).label}>
             <StrategyCard name={k} st={st} exp={findExperiment(k, exps)} daily={daily} />
           </Accordion>))
-        : <section className="card"><Empty>The latest review judged no rule: none traded on the current version yet.</Empty></section>)}
+        : <section className="card"><Empty>{REVIEW.empty}</Empty></section>)}
       {q.data.history.length > 1 && (
         <Accordion title="Verdict history" hint={`${q.data.history.length} reports`}>
           <ul className="check-list">
             {q.data.history.slice(0, 20).map((h) => (
               <li key={h.id}><span className="st">{day(h.session)}</span>
-                <span>{overallWord(h.overall)}<br /><span className="muted">{Object.entries(h.n_trades ?? {}).map(([k, n]) => `${ruleName(k)}: ${n}`).join(" · ")}</span></span></li>
+                <span>{REVIEW.overall(h.overall)}<br /><span className="muted">{Object.entries(h.n_trades ?? {}).map(([k, n]) => `${ruleName(k)}: ${n}`).join(" · ")}</span></span></li>
             ))}
           </ul>
         </Accordion>
       )}
       <Accordion title="How the day rules' pass mark was fixed">
-        <p style={{ margin: 0, fontSize: "var(--t-sm)" }}>The pass mark was fixed before any of these weeks were traded: ≥ {BAR.trades} trades over ≥ {BAR.months} months, t &gt; {BAR.t} after costs,
-          deflated Sharpe &gt; 0, above the {BAR.randomPct}th percentile of 1,000 random entries, a higher Sharpe than SPY, and never further below peak than the level allows.{" "}
-          {NAME} computes this report and it can't be edited afterwards.</p>
+        <p style={{ margin: 0, fontSize: "var(--t-sm)" }}>{REVIEW.fixed(BAR)}</p>
         {latest && (
           <p className="muted" style={{ fontSize: "var(--t-cap)", margin: 0 }}>
             Review for {day(latest.session)} · computed {timeBoth(latest.ts)}
