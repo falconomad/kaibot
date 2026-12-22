@@ -2,6 +2,7 @@
 // on a day from facts Kaibot holds or reads on free tiers: the Finnhub profile, the news, the earnings calendar and
 // Alpaca's corporate actions. The model only rewords the profile and the headlines; the dates,
 // earnings and actions here are the facts themselves. Server text is untrusted: parsed defensively, rendered as text.
+import { NAME } from "../brand/brand";
 import { day } from "./fmt";
 
 export type Status = "ok" | "none" | "unread";
@@ -70,3 +71,7 @@ export function creditLine(s: Summary): string {
   if (!s.ai) return `From ${from || "the facts read"}, ${day(s.day)}. Not reworded by AI.`;
   return from ? `Written by AI from ${from}, ${day(s.day)}.` : `Written by AI from the facts read on ${day(s.day)}.`;
 }
+
+export const SUMMARY_FAILED = "Couldn't load the summary. The rest of this page is unaffected.";
+export const noSummary = (symbol: string) => `No summary for ${symbol} yet. ${NAME} writes one the first time a stock is opened on a trading day, when summaries are switched on.`;
+export const newsMeta = (n: SummaryNews) => `${n.source ? `${n.source} · ` : ""}${day(n.date)}`;

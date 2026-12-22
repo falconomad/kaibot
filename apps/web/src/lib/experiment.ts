@@ -204,3 +204,5 @@ export function retirementUndone(h: Halt, all: Halt[]): boolean {
 
 /** The engine heartbeat's own report. */
 export const engineDetail = (beats: Heartbeat[] | undefined) => beats?.find((b) => b.process === "engine")?.detail ?? null;
+
+export const experimentsOf = (beats: Heartbeat[] | undefined) => experimentsFrom(engineDetail(beats));
