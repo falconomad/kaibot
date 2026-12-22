@@ -15,7 +15,7 @@ import { Route } from "react-router-dom";
 import { activate, all, doing, mount, q, reducedMotionOn, settle, unmount } from "./a11y/dom";
 import { PAGES } from "./a11y/fixtures";
 import { HaltSheetBody } from "./components/HaltChip";
-import { HomeStatus } from "./components/Home";
+import { HomeStatus } from "./components/StatusRows";
 import { Shell, engineChip, loadTradingState } from "./components/Shell";
 import { ErrorState } from "./components/States";
 import { JournalSteps } from "./components/TradingState";
@@ -24,9 +24,9 @@ import { type Book, parseBook } from "./lib/book";
 import { nextAction } from "./lib/nextaction";
 import { FAILSAFE_TEXT, FAILSAFE_UNDONE, UNKNOWN_STOPS, allByDesign, anyStop, endLine, holdingsLine, keepsStops, salesLine,
   stopFacts, stopSection } from "./lib/stopfacts";
-import { Health, SAFETY_NET_TEXT, WATCHDOG_TEXT } from "./pages/Health";
+import { Health, SAFETY_NET_TEXT, WATCHDOG_TEXT } from "./pages/Safety";
 import { HowItDecides, steps } from "./pages/HowItDecides";
-import { Live } from "./pages/Live";
+import { Live } from "./pages/Home";
 import { Positions } from "./pages/Positions";
 import { ctxFor, emptyOverview, paperRun, render, text, type Seed } from "./pages/testkit";
 import { RAW_BOOK } from "./pages/testkit-book";
@@ -362,7 +362,7 @@ describe("no screen writes a stop order as a fixed fact", () => {
 
   it("reads the app's own files", () => {
     expect(Object.keys(files).length).toBeGreaterThan(100);
-    for (const f of ["./pages/HowItDecides.tsx", "./components/Home.tsx", "./components/Shell.tsx", "./pages/Health.tsx", "./lib/stopfacts.ts"]) expect(files[f], f).toBeTypeOf("string");
+    for (const f of ["./pages/HowItDecides.tsx", "./components/StatusRows.tsx", "./components/Shell.tsx", "./pages/Safety.tsx", "./lib/stopfacts.ts"]) expect(files[f], f).toBeTypeOf("string");
   });
   it("only lib/stopfacts.ts (and the listed, true exceptions) holds a sentence about a holding's stop order", () => {
     const found: string[] = [];

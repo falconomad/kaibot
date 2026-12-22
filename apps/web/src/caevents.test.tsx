@@ -2,8 +2,8 @@
 // once migration 0021 (PR #274) lets kb_health return them; until then nothing new shows.
 import { describe, expect, it, vi } from "vitest";
 import { caEvent, caEvents } from "./lib/corpactions";
-import { Tape } from "./pages/Tape";
-import { Health } from "./pages/Health";
+import { Tape } from "./pages/Activity";
+import { Health } from "./pages/Safety";
 import { ctxFor, paperRun, render, text } from "./pages/testkit";
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));

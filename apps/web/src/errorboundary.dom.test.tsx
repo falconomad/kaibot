@@ -13,15 +13,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BOUNDARY_TEXT, ErrorBoundary, PageBoundary } from "./components/ErrorBoundary";
 import { doing, mount, unmount } from "./a11y/dom";
 import type { Overview } from "./lib/api";
-import { Live } from "./pages/Live";
+import { Live } from "./pages/Home";
 import { ctxFor, emptyOverview, paperRun } from "./pages/testkit";
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
 vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
 
 const fail = vi.hoisted(() => ({ holdings: false, notices: false }));
-vi.mock("./components/Home", async (orig) => {
-  const m = await orig<typeof import("./components/Home")>();
+vi.mock("./components/StatusRows", async (orig) => {
+  const m = await orig<typeof import("./components/StatusRows")>();
   return { ...m, TopHoldings: (p: Parameters<typeof m.TopHoldings>[0]) => {
     if (fail.holdings) throw new Error("holdings broke");
     return m.TopHoldings(p);

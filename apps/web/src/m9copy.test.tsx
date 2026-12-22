@@ -12,7 +12,7 @@ import { parsePlan } from "./lib/multiday";
 import { lateDecision, lateSend, planNotes } from "./lib/planlate";
 import { SEEN_AFTER_S, commandSeen, flattenState, startState } from "./lib/startstate";
 import { Controls } from "./pages/Controls";
-import { StartBanner } from "./pages/Live";
+import { StartBanner } from "./pages/Home";
 import { Positions } from "./pages/Positions";
 import { ctxFor, glitches, paperRun, render, text } from "./pages/testkit";
 

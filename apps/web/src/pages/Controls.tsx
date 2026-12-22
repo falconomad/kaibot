@@ -1,5 +1,5 @@
 // The run's controls (Settings): pause or resume entries, flatten and stop. The level moved to the Rule page (#1340).
-// Its own file so that only Settings loads it: pages/Live.tsx is part of the first load (#297).
+// Its own file so that only Settings loads it: pages/Home.tsx is part of the first load (#297).
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";

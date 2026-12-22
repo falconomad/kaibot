@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { client, mount, settle, unmount } from "./a11y/dom";
 import { Shell } from "./components/Shell";
-import { Live } from "./pages/Live";
+import { Live } from "./pages/Home";
 import { emptyOverview, paperRun } from "./pages/testkit";
 import type { Snapshot } from "./lib/snapshot";
 

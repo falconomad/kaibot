@@ -2,7 +2,7 @@
 // short fade, the next. Held and decided stocks come first. Tapping the card pauses it (tap again to go on); a person
 // who asked for less motion gets a short static list and nothing moves. The card also holds still while a keyboard or
 // screen reader has focus on it, or a mouse is over it, so nobody is read or shown a moving target (#606 QA). Its name
-// is its visible text (WCAG 2.5.3, label in name); whether it is paused is `aria-pressed`, the hint a description. Lazy (pages/Live.tsx, through components/Lines.tsx): this file,
+// is its visible text (WCAG 2.5.3, label in name); whether it is paused is `aria-pressed`, the hint a description. Lazy (pages/Home.tsx, through components/Lines.tsx): this file,
 // lib/headlines.ts and headlines.css are a chunk of their own, not first load.
 //
 // Why a card and not a ticker: a moving ticker cannot be read on a phone (the eye has to chase the text and a 140-

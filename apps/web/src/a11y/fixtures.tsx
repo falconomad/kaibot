@@ -5,10 +5,10 @@ import type { RunCtx } from "../components/Shell";
 import type { Evidence, GateResp, Health as HealthResp, Heartbeat, LlmBudget, Overview, TapeItem, Trade } from "../lib/api";
 import { parseBook } from "../lib/book";
 import { parseSummary } from "../lib/summary";
-import { Health } from "../pages/Health";
+import { Health } from "../pages/Safety";
 import { HowItDecides } from "../pages/HowItDecides";
 import { Gate } from "../pages/Gate";
-import { Live } from "../pages/Live";
+import { Live } from "../pages/Home";
 import { More } from "../pages/More";
 import { Onboarding } from "../pages/Onboarding";
 import { Positions } from "../pages/Positions";
@@ -18,7 +18,7 @@ import { NotOwner, SignIn } from "../pages/SignIn";
 import { Register } from "../pages/Register";
 import { Member } from "../pages/Member";
 import { StockLists } from "../pages/StockLists";
-import { Tape } from "../pages/Tape";
+import { Tape } from "../pages/Activity";
 import { TradeDetailPage } from "../pages/TradeDetail";
 import { ctxFor, emptyOverview, paperRun, type Seed } from "../pages/testkit";
 import { RAW_BOOK, RAW_EMPTY_BOOK } from "../pages/testkit-book";
@@ -119,10 +119,10 @@ export const PAGES: Page[] = [
     loaded: [tapeSeed(tape), { key: ["health"], data: health1() }] },
   { name: "More", el: <More />, keys: [], empty: [], loaded: [] },
   { name: "How it decides", el: <HowItDecides />, path: "/how", route: "/how", keys: [], empty: [], loaded: [] },
-  { name: "Engine", el: <Health />, keys: [["health"], ["llm_budget"], ["summary_spend"]],
+  { name: "Safety", el: <Health />, keys: [["health"], ["llm_budget"], ["summary_spend"]],
     empty: [{ key: ["health"], data: health0 }, { key: ["llm_budget"], data: budget0 }, { key: ["summary_spend"], data: null }],
     loaded: [{ key: ["health"], data: health1() }, { key: ["llm_budget"], data: budget1 }, { key: ["summary_spend"], data: null }] },
-  { name: "Go / no-go", el: <Gate />, keys: [["gate", 1]], empty: [{ key: ["gate", 1], data: gate0 }], loaded: [{ key: ["gate", 1], data: gate1 }] },
+  { name: "Current rule", el: <Gate />, keys: [["gate", 1]], empty: [{ key: ["gate", 1], data: gate0 }], loaded: [{ key: ["gate", 1], data: gate1 }] },
   { name: "Rule", el: <Rule />, path: "/rule", route: "/rule", keys: [["gate", 1], ["book", 1], ["equity_series", 1]],
     empty: [{ key: ["gate", 1], data: gate0 }, book(RAW_EMPTY_BOOK), { key: ["equity_series", 1], data: [] }],
     loaded: [{ key: ["gate", 1], data: gate1 }, book(RAW_BOOK), { key: ["equity_series", 1], data: [{ session: "2026-11-16", closeEquity: 10040, marked: true },
@@ -132,7 +132,7 @@ export const PAGES: Page[] = [
     loaded: [{ key: ["tickerLists"], data: savedLists }] },
   { name: "Settings", el: <Settings />, keys: [], empty: [], loaded: [] },
   // #1319: empty is the first run (no run yet: the four steps); loaded is a run in progress (step 0, what it holds)
-  { name: "New run", el: <Onboarding />, path: "/start", route: "/start", keys: [["health"], ["runs"]],
+  { name: "Start over", el: <Onboarding />, path: "/start", route: "/start", keys: [["health"], ["runs"]],
     empty: [{ key: ["health"], data: health0 }, { key: ["runs"], data: [] }],
     loaded: [{ key: ["health"], data: health1() }, { key: ["runs"], data: [run] }, book(RAW_BOOK)] },
   { name: "Sign in", el: <SignIn />, keys: [], empty: [], loaded: [] },

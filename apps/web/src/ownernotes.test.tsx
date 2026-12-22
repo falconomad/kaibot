@@ -12,8 +12,8 @@ import { tradingState } from "./lib/tradingstate";
 import { HaltChip, HaltSheetBody } from "./components/HaltChip";
 import { HowItDecides } from "./pages/HowItDecides";
 import { More } from "./pages/More";
-import { Live } from "./pages/Live";
-import { Tape } from "./pages/Tape";
+import { Live } from "./pages/Home";
+import { Tape } from "./pages/Activity";
 import SinceLastLook from "./components/SinceLastLook";
 import { ROUTE_LOADERS } from "./routes";
 import { ctxFor, paperRun, render, text } from "./pages/testkit";
@@ -209,7 +209,7 @@ describe("N10: since you last looked", () => {
       expect(JSON.parse(store.get(`${KEY}.1`)!).prev).toBeNull();
     });
     it("Home loads it lazily, in a boundary of its own, for a live paper run", async () => {
-      const src = (await import("./pages/Live.tsx?raw")).default;
+      const src = (await import("./pages/Home.tsx?raw")).default;
       expect(src).toContain('const SinceLastLook = lazy(() => import("../components/SinceLastLook"));');
       expect(src).toContain('<ErrorBoundary name="Since you last looked" compact><Suspense fallback={null}><SinceLastLook run={run} /></Suspense></ErrorBoundary>');
       expect(sinceCss).toContain("min-height: 48px");

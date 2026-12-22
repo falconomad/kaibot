@@ -20,7 +20,7 @@ import { Empty, ErrorState } from "../components/States";
 import { STALE } from "../lib/poll";
 import { RuleExperiment } from "../components/Experiment";
 import { Tick } from "../components/Tick";
-import { HomeStatus, NewRunRow, TopHoldings, holdingRows } from "../components/Home";
+import { HomeStatus, NewRunRow, TopHoldings, holdingRows } from "../components/StatusRows";
 import { type StartState, startState } from "../lib/startstate";
 import { useBook } from "../components/useBook";
 import { mtmCurve } from "../lib/book";

@@ -7,20 +7,20 @@
 // - reduced motion: a short static list and no timer;
 // - accessible: no serious axe finding in either mode; the card's name is its visible text (no aria-label), the pause
 //   state is aria-pressed; it holds still while hidden, while a keyboard has focus on it and while a mouse is over it;
-// - the card is its own chunk (pages/Live.tsx imports it lazily), so the first load does not grow.
+// - the card is its own chunk (pages/Home.tsx imports it lazily), so the first load does not grow.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { auditNode, lines } from "./a11y/axe";
 import { HeadlineCard } from "./components/Headlines";
 import cardSrc from "./components/Headlines.tsx?raw";
-import homeSrc from "./components/Home.tsx?raw";
+import homeSrc from "./components/StatusRows.tsx?raw";
 import linesSrc from "./components/Lines.tsx?raw";
 import shellSrc from "./components/Shell.tsx?raw";
 import libSrc from "./lib/headlines.ts?raw";
 import mainSrc from "./main.tsx?raw";
 import budget from "../size-budget.json";
-import liveSrc from "./pages/Live.tsx?raw";
+import liveSrc from "./pages/Home.tsx?raw";
 import { DWELL_MS, type Headline, httpsOnly, nextIndex, ordered, parseHeadline, parseHeadlines, plain, visibleTo } from "./lib/headlines";
 
 vi.mock("./lib/api", () => ({ supa: { rpc: vi.fn() } }));
@@ -217,7 +217,7 @@ describe("the card", () => {
 });
 
 describe("loading", () => {
-  it("the card is lazy: pages/Live.tsx loads it only through the Lines chunk, with the market notices", () => {
+  it("the card is lazy: pages/Home.tsx loads it only through the Lines chunk, with the market notices", () => {
     const live = liveSrc;
     expect(live).toMatch(/lazy\(\(\) => import\("\.\.\/components\/Lines"\)\)/);
     expect(live).not.toMatch(/^import .*components\/(Headlines|Lines|Notices)/m);

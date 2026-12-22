@@ -6,8 +6,8 @@ import css from "./app.css?raw";
 import tokens from "./tokens.css?raw";
 import indexHtml from "../index.html?raw";
 import { PotChart } from "./components/PotChart";
-import { HomeStatus } from "./components/Home";
-import { Tape } from "./pages/Tape";
+import { HomeStatus } from "./components/StatusRows";
+import { Tape } from "./pages/Activity";
 import { caNotes } from "./lib/corpactions";
 import { ctxFor, emptyOverview, paperRun, render, text } from "./pages/testkit";
 

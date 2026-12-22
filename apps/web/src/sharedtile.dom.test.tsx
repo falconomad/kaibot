@@ -7,7 +7,7 @@ import { act, Suspense } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { TopHoldings, type HoldingRowData } from "./components/Home";
+import { TopHoldings, type HoldingRowData } from "./components/StatusRows";
 import { TradeDetailPage } from "./pages/TradeDetail";
 import { RELEASE_MS, WAIT_MS, releaseTile, resetSharedTile, shareTile, symName, tileName } from "./lib/sharedTile";
 import vtCss from "./navtransitions.css?raw";

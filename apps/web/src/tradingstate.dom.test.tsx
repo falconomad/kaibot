@@ -2,8 +2,8 @@
 // stop (never "asleep"), and the refused broker answer's words with a link to the books.
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { Shell } from "./components/Shell";
-import { HomeStatus } from "./components/Home";
-import { Health } from "./pages/Health";
+import { HomeStatus } from "./components/StatusRows";
+import { Health } from "./pages/Safety";
 import { engineChip, loadTradingState } from "./components/Shell";
 import type { Health as HealthResp, Heartbeat, LlmBudget, Overview, Run } from "./lib/api";
 import { ctxFor, emptyOverview, hasAlert, paperRun, render, text } from "./pages/testkit";

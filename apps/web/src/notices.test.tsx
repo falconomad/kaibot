@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import css from "./components/notices.css?raw";
 import tokens from "./tokens.css?raw";
-import live from "./pages/Live.tsx?raw";
+import live from "./pages/Home.tsx?raw";
 import MarketNotices, { NoticeRows, NoticeSheetBody } from "./components/Notices";
 import { type Notices, homeNotices, noticeLine, parseNotices, untilText } from "./lib/notices";
 import { hasAlert, hasStatus, render, text, wrongName } from "./pages/testkit";

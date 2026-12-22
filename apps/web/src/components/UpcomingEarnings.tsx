@@ -1,6 +1,6 @@
 // "Upcoming earnings" on Home (lib/earnings.ts, migration 0054): the held stocks' next reports within 30 days. One calm
 // card: symbol, date, days until, before/after market when the calendar says, the estimated EPS. Display only: no
-// link, no order, never a warning colour. Lazy (pages/Live.tsx, through components/Lines.tsx): not in the first load.
+// link, no order, never a warning colour. Lazy (pages/Home.tsx, through components/Lines.tsx): not in the first load.
 //
 // Third audit, W-6: the card never says "no earnings reports" from an empty answer. Under the list it says what the
 // calendar knows (a held stock whose next report is later than the 30 days) and, apart from that, which held stocks the

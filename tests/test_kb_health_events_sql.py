@@ -71,7 +71,7 @@ def test_0029_has_no_destructive_statement():
 
 
 def test_the_dashboard_reads_no_event_type_kb_health_leaves_out():
-    """Every event type apps/web/src matches on (`type === "..."`, Health.tsx's EV labels) is in the list of the
+    """Every event type apps/web/src matches on (`type === "..."`, Safety.tsx's EV labels) is in the list of the
     latest kb_health: the newest migration that re-creates it (0031 since #354, 0033 once #401 is merged)."""
     latest = max(p for p in (ROOT / "migrations").glob("*.sql")
                  if "create or replace function public.kb_health()" in p.read_text())
@@ -88,12 +88,12 @@ def test_the_dashboard_reads_no_event_type_kb_health_leaves_out():
 
 
 def test_every_event_type_kb_health_returns_has_a_plain_word_label():
-    """The reverse of the test above: Health.tsx shows every type the latest kb_health returns in words, never by its
+    """The reverse of the test above: Safety.tsx shows every type the latest kb_health returns in words, never by its
     code name (EV, or a type it words elsewhere: halts, commands, the corporate-action events of lib/corpactions.ts)."""
     latest = max(p for p in (ROOT / "migrations").glob("*.sql")
                  if "create or replace function public.kb_health()" in p.read_text())
     web = ROOT / "apps" / "web" / "src"
-    # M10 1.22 (#447): Health.tsx's EV is the generated lib/eventNames.ts (from engine/event_names.py)
+    # M10 1.22 (#447): Safety.tsx's EV is the generated lib/eventNames.ts (from engine/event_names.py)
     health = (web / "lib" / "eventNames.ts").read_text()
     ev = re.search(r"export const EVENT_LABELS: Record<string, string> = \{(.*?)\n\};", health, re.S)
     labelled = set(re.findall(r"\b([a-z_]+):\s*\"", ev.group(1)))

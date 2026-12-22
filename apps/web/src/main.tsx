@@ -11,7 +11,7 @@ import { api, stopRealtime, supa } from "./lib/api";
 import { resetUserData, watchUser } from "./lib/session";
 import { Shell } from "./components/Shell";
 import { aalOf, needsCode } from "./lib/mfa";
-import { Live } from "./pages/Live";
+import { Live } from "./pages/Home";
 import { Skeleton } from "./components/Skeleton";
 import { BootFrame } from "./components/BootFrame";
 import { ErrorBoundary, PageBoundary } from "./components/ErrorBoundary";

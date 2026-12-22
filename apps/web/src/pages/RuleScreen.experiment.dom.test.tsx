@@ -5,7 +5,7 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount, reducedMotionOn, unmount } from "../a11y/dom";
 import { ctxFor, paperRun } from "./testkit";
-import { RuleScreen } from "./RuleResult";
+import { RuleScreen } from "./RuleScreen";
 
 const db = vi.hoisted(() => ({ experiment: null as Record<string, unknown> | null, cancels: [] as string[], list: false }));
 vi.mock("../lib/api", async () => ({ ...(await import("./testkit-api")) }));

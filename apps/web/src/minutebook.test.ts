@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Overview } from "./lib/api";
 import { holdingView, parseBook } from "./lib/book";
 import { engineMarks, markOf, parseMinuteBook, potLive } from "./lib/marks";
-import { holdingRows } from "./components/Home";
+import { holdingRows } from "./components/StatusRows";
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
 vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });

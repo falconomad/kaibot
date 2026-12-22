@@ -20,7 +20,7 @@ const K = 662.1 / 659.3;
 const live = (pot = 94_958.46, at = NOW - 4_000): { pot: number; fresh: Fresh } => ({ pot, fresh: { kind: "live", at } });
 const engine = (pot = 94_960): { pot: number; fresh: Fresh } => ({ pot, fresh: { kind: "engine", at: NOW - 40_000 } });
 
-/** What Home shows from one homeLine answer, worked out as Live.tsx works it out. */
+/** What Home shows from one homeLine answer, worked out as pages/Home.tsx works it out. */
 function home(c: Curve[], p: { pot: number; fresh: Fresh | null } | null, spy: SpyMark | null | undefined, now = NOW) {
   const { curve, end, spyAt } = homeLine(c, p, spy, TODAY, START, now);
   const hero = end?.pot ?? p?.pot ?? START;

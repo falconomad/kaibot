@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { Heartbeat, Overview } from "./lib/api";
 import { PotChart } from "./components/PotChart";
-import { Live } from "./pages/Live";
+import { Live } from "./pages/Home";
 import { ctxFor, emptyOverview, paperRun, render } from "./pages/testkit";
 import css from "./app.css?raw";
 

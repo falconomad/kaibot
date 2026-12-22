@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import MarketNotices, { NoticeRows } from "./components/Notices";
 import Lines from "./components/Lines";
 import linesSrc from "./components/Lines.tsx?raw";
-import liveSrc from "./pages/Live.tsx?raw";
+import liveSrc from "./pages/Home.tsx?raw";
 import { NOTICES_EVERY, type Notices, noticesFreshness, parseNotices } from "./lib/notices";
 import { RECENT_MS, liveFor } from "./lib/freshness";
 import { text } from "./pages/testkit";

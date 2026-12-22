@@ -2,9 +2,9 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Health as HealthResp, Heartbeat, LlmBudget, TapeItem, Trade, TradeDetail } from "../lib/api";
 import { Gate } from "./Gate";
-import { Health } from "./Health";
-import { Live } from "./Live";
-import { Tape } from "./Tape";
+import { Health } from "./Safety";
+import { Live } from "./Home";
+import { Tape } from "./Activity";
 import { TradeDetailPage } from "./TradeDetail";
 import { Positions } from "./Positions";
 import { ctxFor, emptyOverview, glitches, paperRun, render, text } from "./testkit";

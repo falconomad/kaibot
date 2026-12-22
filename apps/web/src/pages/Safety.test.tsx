@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Health as HealthResp, LlmBudget } from "../lib/api";
-import { Health } from "./Health";
+import { Health } from "./Safety";
 import { boom, glitches, hasAlert, hasStatus, render, text, zeros } from "./testkit";
 
 vi.mock("../lib/api", () => import("./testkit-api"));
