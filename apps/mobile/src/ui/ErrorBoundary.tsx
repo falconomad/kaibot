@@ -11,7 +11,6 @@ interface Props { /** what it holds, for the log */ name: string; children: Reac
 export class ErrorBoundary extends Component<Props, { error: unknown; attempt: number }> {
   state = { error: null as unknown, attempt: 0 };
   static getDerivedStateFromError(error: unknown) { return { error: error ?? new Error("render error") }; }
-  componentDidCatch(error: unknown) { console.error(`[boundary] ${this.props.name} failed to render:`, error); }
   retry = () => this.setState((s) => ({ error: null, attempt: s.attempt + 1 }));
   render() {
     if (this.state.error === null) return <Fragment key={this.state.attempt}>{this.props.children}</Fragment>;
