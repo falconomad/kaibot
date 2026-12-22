@@ -17,6 +17,7 @@ const rec = vi.hoisted(() => ({
   newRun: vi.fn(async (..._a: unknown[]) => ({ queued: true })),
   save: vi.fn(async (a: Record<string, unknown>) => ({ id: 7, kind: a.kind, name: a.name, version: 1, settings: a.settings, saved: true })),
   pNewRun: vi.fn(async (..._a: unknown[]) => ({ queued: true, profile_id: 7, profile_version: 1, level: "balanced" })),
+  sideStart: vi.fn(async (..._a: unknown[]) => ({ id: 3, role: "side" })),
 }));
 vi.mock("../lib/api", async () => {
   const kit = await import("./testkit-api");
@@ -26,7 +27,7 @@ vi.mock("../lib/api", async () => {
 vi.mock("../profiles/rpc", async (orig) => {
   const real = await orig<typeof import("../profiles/rpc")>();
   const never = () => new Promise<never>(() => {});
-  return { ...real, profilesRpc: { capabilities: never, list: never, runProfile: never, save: rec.save, newRun: rec.pNewRun } };
+  return { ...real, profilesRpc: { capabilities: never, list: never, runProfile: never, save: rec.save, newRun: rec.pNewRun, sideStart: rec.sideStart } };
 });
 
 const CAPS: Capabilities = { version: 1, fields: [], always_on: [], kinds: [
@@ -52,7 +53,7 @@ const seeds = (o: { runs?: unknown[]; caps?: Capabilities | null; list?: Profile
   { key: ["profiles"], data: o.list ?? [] }, { key: ["health"], data: o.health ?? { heartbeat: [], pending_commands: [] } },
   ...(o.book ? [{ key: ["book", 1], data: parseBook(RAW_BOOK, 1) }] : [])];
 
-beforeEach(() => { reducedMotionOn(); rec.newRun.mockClear(); rec.save.mockClear(); rec.pNewRun.mockClear(); });
+beforeEach(() => { reducedMotionOn(); rec.newRun.mockClear(); rec.save.mockClear(); rec.pNewRun.mockClear(); rec.sideStart.mockClear(); });
 afterEach(async () => { await unmount(); });
 
 describe("the picker", () => {
@@ -183,5 +184,18 @@ describe("the kaibo default sheet", () => {
     await click("Next");
     expect(page()).toContain("A new run is already waiting for kaibo");
     expect(button("Start with kaibo default")!.disabled).toBe(true);
+  });
+
+  it("side runs live: Side run is chosen first, says simulated, and starts kb_side_run_start; the main run is left alone", async () => {
+    await mount(<Onboarding />, { ...at, seeds: seeds({ runs: [running], book: true, caps: { ...CAPS, side_runs: true }, list: [DEFAULT_PROFILE] }) });
+    await settle();
+    await click("Next");
+    expect(button("Side run")!.getAttribute("aria-checked")).toBe("true");
+    expect(page()).toContain("Side run: simulated, not sent to Alpaca. Its figures are simulated, not tested.");
+    expect(page()).not.toContain("This sells all");
+    await click("Start with kaibo default as a side run");
+    expect(rec.sideStart).toHaveBeenCalledTimes(1);
+    expect(rec.sideStart.mock.calls[0].slice(0, 2)).toEqual([3, 4500]);
+    expect(rec.pNewRun).not.toHaveBeenCalled();
   });
 });

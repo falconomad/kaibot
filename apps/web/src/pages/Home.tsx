@@ -23,7 +23,6 @@ import { Tick } from "../components/Tick";
 import { HomeStatus, NewRunRow, TopHoldings, holdingRows } from "../components/StatusRows";
 import { type StartState, startState } from "../lib/startstate";
 import { RunBadges } from "../profiles/RunBadges";
-import { isSideRun } from "../profiles/runs";
 import { useBook } from "../components/useBook";
 import { mtmCurve } from "../lib/book";
 import { DailyNoteCard } from "../components/DailyNote";
@@ -232,7 +231,7 @@ export function Live() {
       <div className="home-band">
         <section aria-labelledby="pot-h" className="home-hero">
           <h1 id="pot-h" className="home-label">{run.kind === "replay" ? "Pot at the end of the replay" : newer?.status === "scheduled" ? "Last run (ended)"
-            : ended ? "Paper pot · run ended" : isSideRun(run as typeof run & { role?: unknown }) ? "Paper pot · simulated" : "Paper pot"}</h1>
+            : ended ? "Paper pot · run ended" : "Paper pot"}</h1>
           {/* `from`: a change of source (live prices, the engine's row, a close) is not a move of the market: no tint */}
           <div className="hero num"><Tick value={pot} from={src}>{money(pot)}</Tick></div>
           <div className="num home-change">
