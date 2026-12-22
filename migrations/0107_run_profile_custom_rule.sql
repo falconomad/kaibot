@@ -85,6 +85,7 @@ create table if not exists kaibot.run_profile_trial (
 create index if not exists run_profile_trial_queue on kaibot.run_profile_trial (queued_at) where state in ('queued', 'running');
 alter table kaibot.run_profile_trial enable row level security;
 revoke all on table kaibot.run_profile_trial from public, anon, authenticated, service_role;
+grant select on table kaibot.run_profile_trial to service_role;  -- read only, as every table since 0090
 
 create or replace function kaibot.run_profile_trial_queue() returns trigger
 language plpgsql security definer set search_path = '' as $$
