@@ -1,5 +1,5 @@
-import { NotYet } from "@/ui/NotYet";
+import { WizardScreen } from "@/custom/WizardScreen";
 
 export default function Page() {
-  return <NotYet title="Custom profile" web="/profiles/custom" anchor="more" back="Cancel" />;
+  return <WizardScreen />;
 }

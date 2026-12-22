@@ -1,5 +1,5 @@
-import { NotYet } from "@/ui/NotYet";
+import { SideRunScreen } from "@/profiles/SideRunScreen";
 
 export default function Page() {
-  return <NotYet title="Side run" web="/side" anchor="more" back="Back" />;
+  return <SideRunScreen />;
 }

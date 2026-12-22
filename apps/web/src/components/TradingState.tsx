@@ -3,6 +3,7 @@
 import "./tradingstate.css";
 import { engineWords } from "../lib/enginewords";
 import { NAME } from "../brand/brand";
+import { JOURNAL_STEPS } from "../lib/journalwords";
 import { type StopFacts, UNKNOWN_STOPS, holdingsLine } from "../lib/stopfacts";
 import { LABEL_TINY, MARKET_SHORT, MARKET_TINY, type MarketSession, type TradingState } from "../lib/tradingstate";
 
@@ -38,10 +39,7 @@ export function TradingLine({ s, className = "", market, next }: { s: TradingSta
 export function JournalSteps({ stops = UNKNOWN_STOPS }: { stops?: StopFacts }) {
   return (
     <>
-      <p>An entry in {NAME}'s local journal failed its check, so the engine stopped and will refuse every start until the
-        file is dealt with. This is not the engine's night: it will not start by itself.</p>
-      <p>At the Mac: move the damaged journal file aside, then restore last night's backup, or start a fresh journal from
-        Supabase ("Taking over" in docs/ops/ledger.md). Do not edit the file.</p>
+      {JOURNAL_STEPS.map((t) => <p key={t}>{t}</p>)}
       {stops.known && <p className="muted">{holdingsLine(stops, NAME)}</p>}
     </>
   );

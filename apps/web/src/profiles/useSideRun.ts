@@ -24,8 +24,9 @@ export function useSideRun(id: number, onPromoted: () => void) {
     onSuccess: refresh,
   });
   const promote = useMutation({
-    mutationFn: async () => {
-      const r = await profilesRpc.sidePromote(id, keys.key("side_promote", { id }), typed.trim().toLowerCase())
+    /** the typed words: what the web's field holds, or what the phone's confirmation passes along */
+    mutationFn: async (said: string | void) => {
+      const r = await profilesRpc.sidePromote(id, keys.key("side_promote", { id }), (said || typed).trim().toLowerCase())
         .catch((e: unknown) => { throw new Error(profileErrorWords(e)); });
       if (!r) throw new Error("side runs are not in the database yet");
       return r;

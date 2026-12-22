@@ -1,5 +1,5 @@
-import { NotYet } from "@/ui/NotYet";
+import { StartScreen } from "@/profiles/StartScreen";
 
 export default function Page() {
-  return <NotYet title="Start a paper run" web="/start" anchor="start" header="plain" />;
+  return <StartScreen />;
 }
