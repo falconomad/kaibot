@@ -26,7 +26,7 @@ const probe = () => JSON.parse(String(screen.getByTestId("probe").props.children
 
 test("stored figures carry their time and nothing live is worked out from them; the live answers take over by themselves", async () => {
   onlineManager.setOnline(false);
-  await draw(<RunProvider path="/" snapshot={snap}><Probe /></RunProvider>);
+  await draw(<RunProvider snapshot={snap}><Probe /></RunProvider>);
   expect(probe()).toEqual({ stored: at, readAt: at, has: true, meters: false, stops: false, red: 0 });
   expect(mockApi.overview).not.toHaveBeenCalled();
   await act(() => { onlineManager.setOnline(true); });
@@ -35,7 +35,7 @@ test("stored figures carry their time and nothing live is worked out from them; 
 });
 test("without stored figures the pages wait", async () => {
   onlineManager.setOnline(false);
-  await draw(<RunProvider path="/"><Probe /></RunProvider>);
+  await draw(<RunProvider><Probe /></RunProvider>);
   expect(screen.getByTestId("probe")).toHaveTextContent("no run");
 });
 

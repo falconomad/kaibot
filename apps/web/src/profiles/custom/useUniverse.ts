@@ -31,7 +31,7 @@ export function useLists() {
 function useCheck() {
   const [items, setItems] = useState<Item[]>([]);
   const alive = useRef(true);
-  useEffect(() => () => { alive.current = false; }, []);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []); // a page kept behind another comes back
   const settle = (next: Item) => alive.current && setItems((xs) => xs.map((x) => (x.symbol === next.symbol ? next : x)));
   async function check(symbol: string) {
     try {

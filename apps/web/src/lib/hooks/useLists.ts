@@ -83,7 +83,7 @@ export function makeListHooks(api: ListsApi, library: () => Promise<Library>) {
     const [items, setItems] = useState<Item[]>([]);
     const alive = useRef(true);
     const started = useRef(new Set<string>());
-    useEffect(() => () => { alive.current = false; }, []);
+    useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []); // a page kept behind another comes back
     useEffect(() => {
       started.current.clear();
       setItems(list ? list.symbols.map(itemFromSaved) : []);
@@ -156,7 +156,7 @@ export function makeListHooks(api: ListsApi, library: () => Promise<Library>) {
     const touched = useRef(false);
     const alive = useRef(true);
     const started = useRef(new Set<string>());
-    useEffect(() => () => { alive.current = false; }, []);
+    useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []); // a page kept behind another comes back
 
     const settle = (symbol: string, next: Item) =>
       alive.current && setItems((xs) => xs.map((x) => (x.symbol === symbol && (x.state === "checking" || x.state === "slow") ? next : x)));
