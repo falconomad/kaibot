@@ -485,22 +485,22 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
       {from !== null && drafted === null && (phone ? (
         <details className="banner rules-banner rules-drafted rules-drafted-sm rules-from">
           <summary>Started from the example “{from}”</summary>
-          <p className="muted" style={{ margin: "6px 0 0" }}>{fromText}</p>
+          <p className="muted" style={{ margin: "var(--sp-2) 0 0" }}>{fromText}</p>
         </details>
       ) : <p className="banner rules-banner rules-drafted rules-from" role="status">Started from the example “{from}”. {fromText}</p>)}
       {(!phone || save.kind === "error") && status}
       {drafted !== null && (phone ? (
         <details className="banner rules-banner rules-drafted rules-drafted-sm">
           <summary>Drafted from your words{suggested.length ? ": check the fields marked suggested" : ""}</summary>
-          <p style={{ margin: "6px 0 0" }}>“{drafted}”</p>
-          <p className="muted" style={{ margin: "4px 0 0" }}>{draftedText}The written test plan says the idea helper was used. Nothing is tested until you lock the rule.</p>
+          <p style={{ margin: "var(--sp-2) 0 0" }}>“{drafted}”</p>
+          <p className="muted" style={{ margin: "var(--sp-1) 0 0" }}>{draftedText}The written test plan says the idea helper was used. Nothing is tested until you lock the rule.</p>
         </details>
       ) : null)}
       {drafted !== null && phone && changeBox}
       {drafted !== null && !phone && (
         <section className="banner rules-banner rules-drafted" aria-label="Drafted from your words">
           <p style={{ margin: 0 }}>Drafted from your words: “{drafted}”</p>
-          <p className="muted" style={{ margin: "4px 0 0" }}>
+          <p className="muted" style={{ margin: "var(--sp-1) 0 0" }}>
             {draftedText}The written test plan says the idea helper was used. Nothing is tested until you lock the rule.</p>
           {changeBox}
         </section>
@@ -555,7 +555,7 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
       </Sheet>
       {dup.isError && <p className="loss" role="alert">Not copied: {String((dup.error as Error)?.message ?? dup.error)}. Try again.</p>}
       <Sheet open={starters} onClose={() => setStarters(false)} title="Start from an example">
-        <p className="muted rules-starters-note" style={{ marginBottom: 12 }}>{TEMPLATES_NOTE} It replaces what is on the card now.</p>
+        <p className="muted rules-starters-note" style={{ marginBottom: "var(--sp-3)" }}>{TEMPLATES_NOTE} It replaces what is on the card now.</p>
         <div className="rules-sheet-starters"><TemplateCards onPick={takeTemplate} /></div>
       </Sheet>
       {describe && (
@@ -684,7 +684,7 @@ function FreezeSheet({ open, onClose, id, planSha, planText, fields, why, blocke
       {planText && <details className="acc rules-plan"><summary><span className="acc-title">The written test plan, as it will be locked</span></summary>
         <div className="acc-body"><pre className="rules-plantext">{planText}</pre></div></details>}
       <p className="rules-label">What the test will judge (fixed for every rule)</p>
-      <p style={{ marginTop: 4 }}>The result after costs against the same amount in SPY, on ten years of past prices. The last part of those years is kept unseen.</p>
+      <p style={{ marginTop: "var(--sp-1)" }}>The result after costs against the same amount in SPY, on ten years of past prices. The last part of those years is kept unseen.</p>
       <fieldset className="rules-ticks">
         <legend className="rules-label">What you agree to</legend>
         <label><input type="checkbox" checked={a} onChange={(e) => setA(e.target.checked)} data-autofocus="" />

@@ -136,11 +136,11 @@ export function TradeDetailPage() {
     <>
       <Link to="/positions" className="back">← Positions</Link>
       <section className="card">
-        <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "baseline" }}>
-          <span style={{ display: "flex", alignItems: "center", gap: 14 }}><StockBadge symbol={t.symbol} size={52} vt={tileVt} /><span style={{ display: "flex", flexDirection: "column" }}><h1 style={{ margin: 0, fontSize: "var(--t-xl)", fontWeight: 700, letterSpacing: "-0.02em" }}>{companyName(t.symbol)}</h1><span className="muted" style={{ fontSize: "var(--t-sm)" }}><span style={symVt}>{t.symbol}</span> · <span>{ruleName(t.strategy)}</span> · {t.exit_ts ? "closed" : "open"}</span></span></span>
+        <div style={{ display: "flex", gap: "var(--sp-4)", flexWrap: "wrap", alignItems: "baseline" }}>
+          <span style={{ display: "flex", alignItems: "center", gap: "var(--sp-4)" }}><StockBadge symbol={t.symbol} size={52} vt={tileVt} /><span style={{ display: "flex", flexDirection: "column" }}><h1 style={{ margin: 0, fontSize: "var(--t-xl)", fontWeight: 700, letterSpacing: "-0.02em" }}>{companyName(t.symbol)}</h1><span className="muted" style={{ fontSize: "var(--t-sm)" }}><span style={symVt}>{t.symbol}</span> · <span>{ruleName(t.strategy)}</span> · {t.exit_ts ? "closed" : "open"}</span></span></span>
           <span className={`num ${tone(t.pnl_usd)}`} style={{ fontSize: "var(--t-lg)" }}>{signedMoney(t.pnl_usd)} · {R(t.pnl_usd, t.risk_usd)}</span>
         </div>
-        <p className="muted num" style={{ margin: "4px 0 0" }}>
+        <p className="muted num" style={{ margin: "var(--sp-1) 0 0" }}>
           {dateEt(t.entry_ts)} · in {timeBoth(t.entry_ts)}{t.exit_ts ? ` · out ${clock(t.exit_ts)}` : ""} · {shares(t.qty)} · {d.run.label ?? `run ${d.run.id}`}
         </p>
       </section>

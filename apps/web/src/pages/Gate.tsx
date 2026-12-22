@@ -35,7 +35,7 @@ function StrategyCard({ name, st, exp, daily }: { name: string; st: GateStrategy
   const noTrades = bookless(name, daily);
   return (
     <section className="card" aria-labelledby={`g-${name}`}>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", justifyContent: "space-between" }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--sp-2)", alignItems: "center", justifyContent: "space-between" }}>
         <h2 id={`g-${name}`} style={{ margin: 0 }}><RuleName code={name} exp={exp} /></h2>
         <span className={`tag gate-${s.tone}`}>{s.label}</span>
       </div>
@@ -103,7 +103,7 @@ export function Gate({ embedded = false }: { embedded?: boolean }) {
         <p className="verdict">{latest ? gateOverallText(latest.overall) : `No review yet. ${NAME} writes one after each session closes.`}</p>
         {/* W-8 (#885): no "N / 900" here: that bar counts closed trades, and the rule that trades now books none */}
         {latest && (
-          <div className="kv" style={{ marginTop: 12 }}>
+          <div className="kv" style={{ marginTop: "var(--sp-3)" }}>
             <span>Closed trades on the current code</span><span /><span className="v num">{trades.toLocaleString("en-US")}</span>
             {/* W4-06 (#1220): the counts above start again at each release; the run's own count does not */}
             {across && across.current !== null && <><span>Sessions on the current code</span><span /><span className="v num">

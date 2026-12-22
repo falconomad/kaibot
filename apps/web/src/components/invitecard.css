@@ -4,7 +4,7 @@
 @media (max-width: 760px) {
   table.invite-table, table.invite-table tbody { display: block; }
   table.invite-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  table.invite-table tr { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 10px 0; border-bottom: 1px solid var(--rule); }
+  table.invite-table tr { display: grid; grid-template-columns: 1fr auto; gap: var(--sp-hair) var(--sp-3); padding: var(--sp-3) 0; border-bottom: 1px solid var(--rule); }
   table.invite-table td { display: block; padding: 0; border: 0; text-align: left; }
   table.invite-table td.inv-email { grid-column: 1 / -1; font-weight: 600; overflow-wrap: anywhere; }
   table.invite-table td[data-label]::before { content: attr(data-label) " "; color: var(--text-3); }

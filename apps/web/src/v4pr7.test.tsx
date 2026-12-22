@@ -30,9 +30,9 @@ describe("number tick", () => {
     }
     expect(keyframes("kb-roll-up")).toMatch(/color: var\(--up\)/);
     expect(keyframes("kb-roll-down")).toMatch(/color: var\(--down\)/);
-    expect(css).toMatch(/\.tk > \.tk-fx \{[^}]*opacity: 0; animation: kb-wash 680ms/);
+    expect(css).toMatch(/\.tk > \.tk-fx \{[^}]*opacity: 0; animation: kb-wash calc\(var\(--d-fast\) \+ var\(--d-wash\)\)/);
     expect(css).toMatch(/\.tint-up > \.tk-fx \{ background: var\(--up-tint\); \} \.tint-down > \.tk-fx \{ background: var\(--down-tint\); \}/);
-    expect(css).toMatch(/\.tint-up > \.tk-mid \{ animation: kb-roll-up 680ms/);
+    expect(css).toMatch(/\.tint-up > \.tk-mid \{ animation: kb-roll-up calc\(var\(--d-fast\) \+ var\(--d-wash\)\)/);
     // colour is never the only cue: an arrow, drawn by CSS (so it is not in the figure's text) and hidden from readers
     expect(css).toMatch(/\.tint-up > \.tk-fx::after \{ content: "\\25B2"; color: var\(--up\); \} \.tint-down > \.tk-fx::after \{ content: "\\25BC"; color: var\(--down\); \}/);
     expect(css).toMatch(/\.tk:is\(\.gain, \.loss, \.flat\) > \.tk-fx::after \{ content: none; \}/); // no second arrow

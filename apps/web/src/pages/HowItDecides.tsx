@@ -61,8 +61,8 @@ export function HowItDecides() {
       </ol>
       {steps(stops).map((s) => (
         <section key={s.h} className="card" aria-label={s.h}>
-          <h2 style={{ margin: "0 0 8px" }}>{s.h}</h2>
-          {s.p.map((t) => <p key={t} style={{ margin: "0 0 8px" }}>{t}</p>)}
+          <h2 style={{ margin: "0 0 var(--sp-2)" }}>{s.h}</h2>
+          {s.p.map((t) => <p key={t} style={{ margin: "0 0 var(--sp-2)" }}>{t}</p>)}
         </section>
       ))}
       <p className="muted" style={{ fontSize: "var(--t-sm)", margin: 0 }}>Paper trading only: simulated money, a paper account at the broker. {TEST_PHASE.text}</p>

@@ -4,14 +4,14 @@
   main does not become a scroll box, so sticky parts inside keep working. */
 /* ---------- surfaces ---------- */
 .prog { height: 6px; background: var(--surface-2); position: relative; border-radius: var(--r-pill); overflow: hidden; }
-.prog i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--sea); border-radius: var(--r-pill); transform-origin: left; animation: kb-growX .9s var(--ease) .3s both; }
+.prog i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--sea); border-radius: var(--r-pill); transform-origin: left; animation: kb-growX var(--d-grow) var(--ease) var(--d-slow) both; }
 /* S35 agent room transcript */
-.kv .bar-row { grid-column: 1 / -1; margin: -2px 0 4px; }
+.kv .bar-row { grid-column: 1 / -1; margin: calc(var(--sp-hair) * -1) 0 var(--sp-1); }
 /* ---------- v4 PR 5: accordions, Engine, Go / no-go, Report, Trade detail ---------- */
 .headline .ok-dot { position: relative; width: 12px; height: 12px; border-radius: var(--r-pill); flex: none; }
 /* end stock summaries */
 /* ---------- engine follow-ups (19 Nov 2026): the daily note on Home, the shadow review on Engine ---------- */
-.observer-tag { align-self: flex-start; margin-top: 4px; padding: 2px 8px; border-radius: var(--r-tag); background: var(--surface-2); color: var(--text-2);
+.observer-tag { align-self: flex-start; margin-top: var(--sp-1); padding: var(--sp-hair) var(--sp-2); border-radius: var(--r-tag); background: var(--surface-2); color: var(--text-2);
   font-size: var(--t-cap); font-weight: 600; }
-.shadow-list { list-style: none; margin: 0 0 12px; padding: 0; }
-.shadow-list li { margin-bottom: 10px; overflow-wrap: anywhere; }
+.shadow-list { list-style: none; margin: 0 0 var(--sp-3); padding: 0; }
+.shadow-list li { margin-bottom: var(--sp-3); overflow-wrap: anywhere; }

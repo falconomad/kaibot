@@ -5,7 +5,7 @@
 .rule-track li::before { content: ""; position: absolute; top: var(--sp-3); left: var(--sp-6); right: calc(var(--sp-1) * -1); height: 2px; background: var(--rule); }
 .rule-track li:last-child::before { display: none; }
 .rule-track li.rt-done::before { background: var(--ink); }
-.rt-dot { position: relative; z-index: 1; width: 24px; height: 24px; border-radius: var(--r-pill); display: inline-flex; align-items: center;
+.rt-dot { position: relative; z-index: var(--z-raised); width: 24px; height: 24px; border-radius: var(--r-pill); display: inline-flex; align-items: center;
   justify-content: center; font-size: var(--t-cap); font-weight: 600; border: 1.5px solid var(--control); background: var(--surface); color: var(--slate); }
 .rt-done .rt-dot { background: var(--ink); border-color: var(--ink); color: var(--paper); }
 .rt-now .rt-dot { border: 2px solid var(--ink); color: var(--ink); box-shadow: 0 0 0 3px var(--surface-2); }

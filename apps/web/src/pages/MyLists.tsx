@@ -312,7 +312,7 @@ export function MyListsCard({ ed }: { ed: ListEditor }) {
           <button type="button" className="linkbtn" style={{ fontSize: "var(--t-sm)" }} onClick={ed.askDelete}>Delete list</button>
         )}
         {ed.cur && (ed.del.kind === "confirm" || ed.del.kind === "busy") && (
-          <span className="kb-row" style={{ gap: 8, fontSize: "var(--t-sm)" }}>
+          <span className="kb-row" style={{ gap: "var(--sp-2)", fontSize: "var(--t-sm)" }}>
             <span>Delete “{ed.cur.name}”? A rule already frozen for its test keeps its own copy.</span>
             <button type="button" onClick={() => void ed.deleteList()} disabled={ed.del.kind === "busy"}>{ed.del.kind === "busy" ? "Deleting…" : "Delete"}</button>
             <button type="button" className="linkbtn" onClick={ed.cancelDelete}>Keep it</button>
@@ -332,7 +332,7 @@ export function MyListsCard({ ed }: { ed: ListEditor }) {
       </Sheet>
 
       <div className="kb-ml-lock">
-        <span style={{ flex: "none", marginTop: 1 }}><LockIcon /></span>
+        <span style={{ flex: "none", marginTop: "var(--sp-hair)" }}><LockIcon /></span>
         <span><b style={{ color: "var(--ink)", fontWeight: 600 }}>Safety filters always on.</b> Every ticker must be tradable at the broker, trade enough each day, have a tight spread, cost $5 or more and have enough history. These cannot be switched off.</span>
       </div>
     </section>
