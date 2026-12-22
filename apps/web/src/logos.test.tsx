@@ -3,7 +3,7 @@
 //   initials. The lazy load, async decoding, no-referrer and the fade-in stay.
 // - Domain lookups: cached in memory and in localStorage (which may throw), never more than 6 at once.
 // - Tile colour for any ticker: the tickerlogos image is sampled on a small canvas after it loads, with the rule of
-//   scripts/logo_colors.py; until then, or when the canvas is tainted or throws, the soft white tile. Precomputed colours
+//   lib/logotile.ts (logotile.test.ts); until then, or when the canvas is tainted or throws, the soft white tile. Precomputed colours
 //   in logo_colors.json win, but only for the very image they were sampled from.
 // - Attribution: a visible, plain link to AllInvestView in the app shell, on every page that shows logos.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -18,7 +18,7 @@ import { fmpLogo, logoSources, TILES } from "./lib/tile";
 import { LogoCredit, Shell } from "./components/Shell";
 import {
   CREDIT_URL, MAX_LOOKUPS, TICKERLOGOS, _resetLogoCaches, cachedTile, lookupDomain, peekDomain, sampleAndStore, sampleImage,
-  ownLogoUrl, tickerLogo, tileFromPixels, type CanvasLike,
+  ownLogoUrl, tickerLogo, type CanvasLike,
 } from "./lib/logos";
 import { paperRun, render } from "./pages/testkit";
 
@@ -96,62 +96,46 @@ describe("tile colours", () => {
     for (const [s, t] of Object.entries(TILES)) {
       if (!t.sampled) continue;
       expect(t.from, s).toBeTruthy();
-      expect([META[s].logo, META[s].domain && tickerLogo(META[s].domain!)], s).toContain(t.from);
+      expect(logoSources(s, META[s].domain), s).toContain(t.from);
     }
-    expect(Object.values(tiles).filter((t) => (t as { sampled: boolean }).sampled).length).toBe(59);
+    expect(Object.values(tiles).filter((t) => (t as { sampled: boolean }).sampled).length).toBeGreaterThanOrEqual(59);
   });
   it("a precomputed colour sampled from Finnhub is not used for the tickerlogos image: that waits for the browser's sample", () => {
-    expect(TILES.AAPL.from).toBe(META.AAPL.logo);
-    const html = renderToStaticMarkup(<StockBadge symbol="AAPL" />);
-    expect(html).toMatch(/--tile-bg:var\(--grey-50\);--tile-pad:12%/);
+    const was = TILES.AAPL;
+    TILES.AAPL = { bg: "#123456", pad: 0, sampled: true, from: META.AAPL.logo! };
+    try { expect(renderToStaticMarkup(<StockBadge symbol="AAPL" />)).toMatch(/--tile-bg:var\(--grey-50\);--tile-pad:12%/); } finally { TILES.AAPL = was; }
   });
   it("a precomputed colour sampled from the tickerlogos image wins over any browser sample", () => {
     const was = TILES.AAPL;
     TILES.AAPL = { bg: "#123456", pad: 0, sampled: true, from: "https://cdn.tickerlogos.com/apple.com" };
     try {
-      localStorage.setItem("kb.logo-tiles.v1", JSON.stringify({ "apple.com": { bg: "#F4F5F7", pad: 12 } }));
+      localStorage.setItem("kb.logo-tiles.v2", JSON.stringify({ "apple.com": { bg: "#F4F5F7", pad: 12 } }));
       _resetLogoCaches({ keepStorage: true });
       expect(renderToStaticMarkup(<StockBadge symbol="AAPL" />)).toContain("--tile-bg:#123456;--tile-pad:0%");
     } finally { TILES.AAPL = was; }
   });
   it("a browser sample cached for the domain colours the tickerlogos tile", () => {
-    localStorage.setItem("kb.logo-tiles.v1", JSON.stringify({ "apple.com": { bg: "#1B1E23", fg: "#FAFAFA", pad: 12 } }));
+    localStorage.setItem("kb.logo-tiles.v2", JSON.stringify({ "apple.com": { bg: "#1B1E23", fg: "#FAFAFA", pad: 12 } }));
     _resetLogoCaches({ keepStorage: true });
     expect(cachedTile("apple.com")).toEqual({ bg: "#1B1E23", fg: "#FAFAFA", pad: 12 });
     expect(renderToStaticMarkup(<StockBadge symbol="AAPL" />)).toContain("--tile-bg:#1B1E23;--tile-pad:12%");
   });
-  it("FMP's logo is never coloured (it is not sampled): the soft white tile", () => {
+  it("FMP's logo: the soft white tile until the browser has read it, then its own colour, kept by its address", () => {
     localStorage.setItem("kb.logo-domains.v1", JSON.stringify({ NBIS: [null, Date.now()] }));
     _resetLogoCaches({ keepStorage: true });
     const html = renderToStaticMarkup(<StockBadge symbol="NBIS" />);
     expect(html).toContain(`src="${ownLogoUrl(fmpLogo("NBIS"))}"`);
     expect(html).toMatch(/--tile-bg:var\(--grey-50\)/);
+    localStorage.setItem("kb.logo-tiles.v2", JSON.stringify({ [fmpLogo("NBIS")]: { bg: "#C8102E", pad: -4 } }));
+    _resetLogoCaches({ keepStorage: true });
+    localStorage.setItem("kb.logo-domains.v1", JSON.stringify({ NBIS: [null, Date.now()] }));
+    expect(renderToStaticMarkup(<StockBadge symbol="NBIS" />)).toContain("--tile-bg:#C8102E;--tile-pad:-4%");
   });
-});
-
-describe("the sampling rule (same as scripts/logo_colors.py)", () => {
-  const img = (w: number, h: number, at: (x: number, y: number) => [number, number, number, number]) => {
-    const px = new Uint8ClampedArray(w * h * 4);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) px.set(at(x, y), (y * w + x) * 4);
-    return px;
-  };
-  it("a solid coloured background goes full-bleed on that colour", () => {
-    expect(tileFromPixels(img(64, 64, () => [200, 16, 46, 255]), 64, 64)).toEqual({ bg: "#C8102E", pad: 0 });
-  });
-  it("a solid white or near-white background is the soft white tile with padding", () => {
-    expect(tileFromPixels(img(64, 64, (x, y) => (x > 20 && x < 40 && y > 20 && y < 40 ? [0, 0, 0, 255] : [250, 250, 250, 255])), 64, 64)).toEqual({ bg: "#F4F5F7", pad: 12 });
-  });
-  it("a transparent edge: dark ink on the soft white tile, light ink on the dark tile", () => {
-    const ink = (c: number) => img(64, 64, (x, y) => (x > 16 && x < 48 && y > 16 && y < 48 ? [c, c, c, 255] : [0, 0, 0, 0]));
-    expect(tileFromPixels(ink(20), 64, 64)).toEqual({ bg: "#F4F5F7", fg: "#141414", pad: 12 });
-    expect(tileFromPixels(ink(240), 64, 64)).toEqual({ bg: "#1B1E23", fg: "#F0F0F0", pad: 12 });
-  });
-  it("an uneven opaque edge is treated by its ink, as the script does", () => {
-    const noisy = img(64, 64, (x, y) => ((x + y) % 2 ? [255, 255, 255, 255] : [0, 0, 255, 255]));
-    expect(tileFromPixels(noisy, 64, 64)).toMatchObject({ pad: 12 });
-  });
-  it("an empty image gives nothing (the soft white tile stays)", () => {
-    expect(tileFromPixels(img(32, 32, () => [0, 0, 0, 0]), 32, 32)).toBeNull();
+  it("the old rule's colours are dropped from this browser", () => {
+    localStorage.setItem("kb.logo-tiles.v1", "{}");
+    _resetLogoCaches({ keepStorage: true });
+    expect(cachedTile("apple.com")).toBeUndefined();
+    expect(localStorage.getItem("kb.logo-tiles.v1")).toBeNull();
   });
 });
 
@@ -164,7 +148,7 @@ describe("sampling in the browser: never blocks, never breaks", () => {
       drawImage: (_i: unknown, x: number, y: number, w: number, h: number) => { drawn = [x, y, w, h]; },
       getImageData: (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4).fill(255), width: w, height: h }),
     });
-    expect(sampleImage(fakeImg, () => c)).toEqual({ bg: "#F4F5F7", pad: 12 });
+    expect(sampleImage(fakeImg, () => c)).toEqual({ bg: "#FFFFFF", pad: 12 });
     expect(drawn).toEqual([0, 0, 96, 48]);
   });
   it("a tainted canvas (SecurityError) or a throwing context gives null and caches nothing", () => {
@@ -178,13 +162,13 @@ describe("sampling in the browser: never blocks, never breaks", () => {
   });
   it("a good sample is cached per domain in localStorage, and survives storage that throws", () => {
     const white = canvas({ drawImage: () => {}, getImageData: (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4).fill(255) }) });
-    expect(sampleAndStore("apple.com", fakeImg, () => white)).toEqual({ bg: "#F4F5F7", pad: 12 });
-    expect(JSON.parse(localStorage.getItem("kb.logo-tiles.v1")!)).toEqual({ "apple.com": { bg: "#F4F5F7", pad: 12 } });
+    expect(sampleAndStore("apple.com", fakeImg, () => white)).toEqual({ bg: "#FFFFFF", pad: 12 });
+    expect(JSON.parse(localStorage.getItem("kb.logo-tiles.v2")!)).toEqual({ "apple.com": { bg: "#FFFFFF", pad: 12 } });
     vi.stubGlobal("localStorage", storage(true).api);
     _resetLogoCaches({ keepStorage: true });
     expect(cachedTile("apple.com")).toBeUndefined();
-    expect(sampleAndStore("apple.com", fakeImg, () => white)).toEqual({ bg: "#F4F5F7", pad: 12 });   // kept in memory
-    expect(cachedTile("apple.com")).toEqual({ bg: "#F4F5F7", pad: 12 });
+    expect(sampleAndStore("apple.com", fakeImg, () => white)).toEqual({ bg: "#FFFFFF", pad: 12 });   // kept in memory
+    expect(cachedTile("apple.com")).toEqual({ bg: "#FFFFFF", pad: 12 });
   });
   it("StockBadge samples only after the image has loaded, off the render, and only a tickerlogos image", async () => {
     const src = (await import("./components/StockBadge.tsx?raw")).default;

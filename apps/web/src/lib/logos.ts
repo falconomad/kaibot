@@ -3,8 +3,8 @@
 // our own list (the build's cut, data/logodata.ts), else from /api/logo-domain (api/logo-domain.ts), kept in memory and in localStorage.
 // Attribution is required: a visible plain link to CREDIT_URL in the app shell (components/Shell.tsx, LogoCredit).
 //
-// Tile colour for any ticker: the tickerlogos image is drawn on a small canvas after it has loaded and read back with
-// the rule of scripts/logo_colors.py, kept per domain in localStorage. Until then, or when it cannot be read, the soft
+// Tile colour for any ticker: the logo is drawn on a small canvas after it has loaded and read back with
+// the rule of lib/logotile.ts, kept per domain (or address) in localStorage. Until then, or when it cannot be read, the soft
 // white tile. Every storage call is wrapped: private mode, a full quota or storage turned off only cost the cache.
 //
 // The images themselves (owner, 14 Dec 2026: "logos are re-fetched and re-drawn on every tab switch"): an image that
@@ -14,13 +14,14 @@
 // P7-9 (#1640), X7-6 (#1681): the browser loads every one of these images from kaibo's own /api/logo (ownLogoUrl,
 // api/logo.ts), never from the outside hosts named here; their URLs stay the logos' names (fallback order, colours).
 import KNOWN from "virtual:kb-logo-meta";
+import { SIDE, type Tile, tileFromPixels } from "./logotile";
 
 export const TICKERLOGOS = "https://cdn.tickerlogos.com/";
 export const CREDIT_URL = "https://www.allinvestview.com/tools/ticker-logos/";
 export const TICKER = /^[A-Z]{1,5}([.][A-Z])?$/;
 /** At most this many /api/logo-domain calls in flight from one page; the rest wait their turn. */
 export const MAX_LOOKUPS = 6;
-const DOMAINS_KEY = "kb.logo-domains.v1", TILES_KEY = "kb.logo-tiles.v1";
+const DOMAINS_KEY = "kb.logo-domains.v1", TILES_KEY = "kb.logo-tiles.v2" /* v2: the logo's own background, 22 Dec 2026 */;
 const DAY = 864e5, FOUND_TTL = 30 * DAY, MISS_TTL = DAY;
 const HOST = /^(?=.{4,253}$)(?!-)[a-z0-9-]{1,63}(?<!-)(\.(?!-)[a-z0-9-]{1,63}(?<!-))*\.[a-z]{2,63}$/;
 
@@ -120,46 +121,7 @@ export function lookupDomain(symbol: string, fetchFn: Fetch = (u, i) => fetch(u,
   return p;
 }
 
-// ------------------------------------------------------------------ tile colours (the rule of scripts/logo_colors.py)
-export type Tile = { bg: string; fg?: string; pad: number };
-const SOFT_WHITE = "#F4F5F7", DARK_TILE = "#1B1E23", PAD = 12, SIDE = 96;
-type RGB = [number, number, number];
-const hexc = (c: number[]) => "#" + c.slice(0, 3).map((v) => Math.round(v).toString(16).toUpperCase().padStart(2, "0")).join("");
-const rgbOf = (h: string): RGB => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as RGB;
-function lum(c: number[]) {
-  const ch = (v: number) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
-  return 0.2126 * ch(c[0]) + 0.7152 * ch(c[1]) + 0.0722 * ch(c[2]);
-}
-function contrast(a: number[], b: number[]) {
-  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
-  return (x + 0.05) / (y + 0.05);
-}
-const mean = (px: number[][], i: number) => px.reduce((s, p) => s + p[i], 0) / px.length;
-const pstdev = (px: number[][], i: number) => { const m = mean(px, i); return Math.sqrt(px.reduce((s, p) => s + (p[i] - m) ** 2, 0) / px.length); };
-
-/** RGBA pixels (already at most 96 px a side) -> the tile: the dominant opaque edge colour when the logo has a solid
- *  background (white stays the soft white tile with padding, any other colour goes full-bleed), otherwise a neutral
- *  tile with the better contrast against the logo's ink. null for an empty image. */
-export function tileFromPixels(data: ArrayLike<number>, w: number, h: number): Tile | null {
-  const band = Math.max(2, Math.floor(w / 25));
-  const edge: number[][] = [], ink: number[][] = [];
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const o = (y * w + x) * 4, p = [data[o], data[o + 1], data[o + 2], data[o + 3]];
-    if (Math.min(x, y, w - 1 - x, h - 1 - y) < band) edge.push(p);
-    if (p[3] > 200) ink.push(p);
-  }
-  const opaque = edge.filter((p) => p[3] > 240);
-  if (edge.length && opaque.length > 0.9 * edge.length) {
-    const m = [0, 1, 2].map((i) => mean(opaque, i));
-    const spread = Math.max(...[0, 1, 2].map((i) => pstdev(opaque, i)));
-    if (spread < 18) return lum(m) > 0.8 ? { bg: SOFT_WHITE, pad: PAD } : { bg: hexc(m), pad: 0 };
-  }
-  if (!ink.length) return null;
-  const c = [0, 1, 2].map((i) => mean(ink, i));
-  const bg = contrast(c, rgbOf(SOFT_WHITE)) >= contrast(c, rgbOf(DARK_TILE)) ? SOFT_WHITE : DARK_TILE;
-  return { bg, fg: hexc(c), pad: PAD };
-}
-
+// ------------------------------------------------------------------ tile colours (the rule: lib/logotile.ts)
 export interface CanvasLike {
   width: number; height: number;
   getContext(kind: "2d", opts?: { willReadFrequently?: boolean }): {
@@ -187,22 +149,26 @@ export function sampleImage(img: HTMLImageElement, makeCanvas: () => CanvasLike 
 }
 
 let tiles: Record<string, Tile> | null = null;
-const tileMap = () => (tiles ??= readStore<Tile>(TILES_KEY));
+const tileMap = () => {
+  if (!tiles) try { globalThis.localStorage?.removeItem("kb.logo-tiles.v1"); } catch { /* the old rule's colours: only space */ }
+  return (tiles ??= readStore<Tile>(TILES_KEY));
+};
 const isTile = (t: unknown): t is Tile => !!t && typeof t === "object" && /^#[0-9A-F]{6}$/.test((t as Tile).bg) && typeof (t as Tile).pad === "number";
 
-/** The browser's sample for this domain's logo, if one was taken (on this or an earlier visit). */
-export function cachedTile(domain: string | null | undefined): Tile | undefined {
-  if (!domain) return undefined;
-  const t = tileMap()[domain];
+/** The browser's sample of this logo, if one was taken (on this or an earlier visit). `key`: its tickerlogos domain, or
+ *  the whole address of a logo from another source. */
+export function cachedTile(key: string | null | undefined): Tile | undefined {
+  if (!key) return undefined;
+  const t = tileMap()[key];
   return isTile(t) ? t : undefined;
 }
 
-/** Sample a loaded tickerlogos image and keep the answer for its domain. null (and nothing kept) when it cannot be read. */
-export function sampleAndStore(domain: string, img: HTMLImageElement, makeCanvas?: () => CanvasLike): Tile | null {
+/** Sample a loaded logo and keep the answer under its key. null (and nothing kept) when it cannot be read. */
+export function sampleAndStore(key: string, img: HTMLImageElement, makeCanvas?: () => CanvasLike): Tile | null {
   const t = sampleImage(img, makeCanvas);
   if (!t) return null;
   const map = tileMap();
-  map[domain] = t;
+  map[key] = t;
   writeStore(TILES_KEY, map);
   return t;
 }
@@ -212,7 +178,7 @@ export function sampleAndStore(domain: string, img: HTMLImageElement, makeCanvas
 export const MAX_IMAGES = 400;
 const images = new Map<string, HTMLImageElement>();   // URL -> the loaded image, most recently used last
 const broken = new Set<string>();                     // URLs that failed on this page (404, not an image)
-const tried = new Set<string>();                      // domains whose colour step already ran on this page
+const tried = new Set<string>();                      // logos (by key) whose colour step already ran on this page
 
 /** Whether this URL's image has loaded on this page and is still held: the tile can draw it at once. */
 export function hasImage(src: string): boolean {
@@ -237,10 +203,10 @@ export function markBroken(src: string) {
 }
 export const isBroken = (src: string) => broken.has(src);
 
-/** True once per domain per page: the colour step runs at most once, even when its sample cannot be read. */
-export function firstSample(domain: string): boolean {
-  if (tried.has(domain)) return false;
-  tried.add(domain);
+/** True once per logo per page: the colour step runs at most once, even when its sample cannot be read. */
+export function firstSample(key: string): boolean {
+  if (tried.has(key)) return false;
+  tried.add(key);
   return true;
 }
 
