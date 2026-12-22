@@ -341,6 +341,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--sea); }
   .tabbar a:active { transform: scale(.94); }
   .tabbar a { position: relative; }
   .tabbar a.active { color: var(--text); }
+  .tabbar a.active svg { color: var(--sea-ink); } /* colour v6: the active tab's icon in blue, its label in ink */
   /* the active tab carries the point, 6 px, above its icon: two cues, not colour alone */
   .tabbar a.active::before { content: ""; position: absolute; top: 0; left: 50%; width: 6px; height: 6px; margin-left: -3px; border-radius: var(--r-pill); background: var(--live); } /* token-exempt: centres a 6 px dot */
   .tab-ico { position: relative; display: inline-flex; }
@@ -530,7 +531,12 @@ button.more-row { width: 100%; border: 0; border-top: 1px solid var(--line); bor
 .home-hero { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
 .home-label { margin: 0; font-size: var(--t-md); font-weight: 500; color: var(--text-2); }
 .home-hero .hero { font-size: var(--t-hero); line-height: 1.05; letter-spacing: -0.035em; }
-.home-change { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-5); font-size: var(--t-md); font-weight: 600; }
+.home-change { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); font-size: var(--t-md); font-weight: 600; }
+/* colour v6 (#1947, COLOURS.md 5): the pot's changes as pills, tint fill and tone text; the arrow and the sign stay */
+.home-change > :is(.gain, .loss, .flat) { display: inline-flex; align-items: center; gap: var(--sp-1); padding: var(--sp-hair) var(--sp-3); border-radius: var(--r-pill); }
+.home-change > .gain { background: var(--gain-tint); box-shadow: inset 0 0 0 1px var(--gain-line); }
+.home-change > .loss { background: var(--loss-tint); box-shadow: inset 0 0 0 1px var(--loss-line); }
+.home-change > .flat { background: var(--surface-2); }
 /* S7-16 (#1653): the per cent beside each change, lighter than the dollars */
 .home-change .home-pct { font-weight: 500; }
 .range .range-result { align-self: center; margin-left: var(--sp-2); font-size: var(--t-sm); font-weight: 600; white-space: nowrap; }
@@ -551,7 +557,7 @@ button.more-row { width: 100%; border: 0; border-top: 1px solid var(--line); bor
 /* live marks (19 Nov 2026): how fresh the figures are, in one small muted line, and a holding's change today */
 /* #604 freshness (components/Fresh.tsx): words only when a figure is not live; amber once stale. Nothing counts. */
 .fresh { margin: 0; font-size: var(--t-cap); color: var(--text-2); } .fresh.stale { color: var(--warn-text); }
-.home-next { margin: var(--sp-2) 0 0; font-size: var(--t-sm); }
+.home-next { margin: var(--sp-2) 0 0; font-size: var(--t-sm); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-row); background: var(--sea-tint); border: 1px solid var(--sea-line); color: var(--ink); }
 .home-asof { margin: var(--sp-2) 0 0; font-size: var(--t-sm); }
 .day { color: var(--text-2); white-space: nowrap; }
 .hold-end .day, .hold-end .day span, .row-end .day, .row-end .day span { font-size: var(--t-cap); font-weight: 500; }
