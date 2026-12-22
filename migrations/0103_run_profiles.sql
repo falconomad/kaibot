@@ -14,7 +14,8 @@
 --    the market filter; custom all), `live` (the running engine reads it now: only `level` today; #1906-#1909 flip
 --    their own flags), `is_net` (switching it off counts as a safety net off), `main_run_only`.
 -- 3) kaibot.run_profile (owner, kind, name, archived_at) and kaibot.run_profile_version (append-only: a saved change
---    is a new version, never an edit). kaibot.run_profile_event (append-only): profile_saved, profile_started,
+--    is a new version, never an edit). The owner is `on delete set null`: deleting an account keeps its profiles,
+--    versions and events (nobody's from then on: every owner read matches auth.uid()). kaibot.run_profile_event (append-only): profile_saved, profile_started,
 --    profile_deleted, safety_net_off, safety_net_on with before and after. These are the profile's own log; the
 --    engine's hash-chained kaibot.event is not written from SQL.
 -- 4) kaibot.run gains profile_id and profile_version (null: a run started before profiles).
@@ -177,7 +178,10 @@ on conflict (key) do nothing;
 -- ---------- 3) profiles, versions, events ----------
 create table if not exists kaibot.run_profile (
   id          bigint generated always as identity primary key,
-  owner       uuid not null references auth.users(id),
+  -- nullable: deleting the account keeps the profile and its append-only versions and events (decision 31: every
+  -- saved change stays recorded); a profile whose owner is gone (null) is nobody's: every owner read matches
+  -- `owner = auth.uid()`, which null never does
+  owner       uuid references auth.users(id) on delete set null,
   kind        text not null references kaibot.run_profile_kind(kind),
   name        text not null check (length(name) between 1 and 40),
   created_at  timestamptz not null default now(),
