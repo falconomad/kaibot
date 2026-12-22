@@ -1,5 +1,5 @@
-import { NotYet } from "@/ui/NotYet";
+import { RuleScreen } from "@/rules/RuleScreen";
 
 export default function Page() {
-  return <NotYet title="Rule" web="/rule/rules" anchor="more" back="Rules" />;
+  return <RuleScreen />;
 }

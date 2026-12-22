@@ -1,5 +1,5 @@
-import { NotYet } from "@/ui/NotYet";
+import { ExperimentScreen } from "@/rules/ExperimentScreen";
 
 export default function Page() {
-  return <NotYet title="Paper experiment" web="/rule/rules" anchor="more" back="Rule" />;
+  return <ExperimentScreen />;
 }
