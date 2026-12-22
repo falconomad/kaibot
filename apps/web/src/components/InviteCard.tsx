@@ -1,3 +1,4 @@
+import { CardHead } from "./Tiles";
 import "./invitecard.css";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -92,8 +93,8 @@ export function InviteCard() {
 
   if (list.data === null) {
     return (
-      <section className="card" aria-labelledby="inv-h">
-        <h2 id="inv-h">Invite someone</h2>
+      <section className="card ti-card tn-blue" aria-labelledby="inv-h">
+        <CardHead icon="people" id="inv-h">Invite someone</CardHead>
         <p className="muted" role="status" style={{ marginBottom: 0 }}>{NOT_APPLIED}</p>
       </section>
     );
@@ -103,8 +104,8 @@ export function InviteCard() {
   const left = cap !== null && taken !== null ? Math.max(0, cap - taken) : null;
   const link = made ? absoluteLink(made.link) : "";
   return (
-    <section className="card" aria-labelledby="inv-h">
-      <h2 id="inv-h">Invite someone</h2>
+    <section className="card ti-card tn-blue" aria-labelledby="inv-h">
+      <CardHead icon="people" id="inv-h">Invite someone</CardHead>
       <p className="muted" style={{ fontSize: "var(--t-cap)" }}>They get a link and a code from you, and their sign-in email from {NAME} when they
         register. Invites work once and expire in 7 days.{left !== null && ` ${left} of ${cap} places left.`}</p>
       <form onSubmit={create} style={{ display: "flex", gap: "var(--sp-2)", flexWrap: "wrap", alignItems: "end" }}>

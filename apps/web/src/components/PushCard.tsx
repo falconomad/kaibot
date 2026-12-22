@@ -3,6 +3,7 @@
 // from a tap (the browser asks for permission only then; on an iPhone only in the Home Screen app, iOS 16.4 or later).
 // Lazy: nothing of it is in the first load. Lane web2 built the first card here (#1379); lane notify (#1400) rebuilt it
 // on the database and sender of migration 0074.
+import { CardHead } from "./Tiles";
 import { useEffect, useId, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api";
@@ -58,8 +59,8 @@ export function PushCard() {
   }, [row?.endpoint]);
 
   const section = (body: React.ReactNode) => (
-    <section className="card" aria-labelledby={`${id}-h`} data-state="push">
-      <h2 id={`${id}-h`} style={{ marginBottom: "var(--sp-1)" }}>Notifications</h2>
+    <section className="card ti-card tn-violet" aria-labelledby={`${id}-h`} data-state="push">
+      <CardHead icon="bell" id={`${id}-h`}>Notifications</CardHead>
       {body}
     </section>
   );

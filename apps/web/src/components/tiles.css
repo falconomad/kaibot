@@ -1,0 +1,58 @@
+/* Filled tiles, icon chips and small pictures (components/Tiles.tsx; COLOURS.md 3b, 5). Role and fill tokens only, so both
+   themes work. --tn the tone's colour, --tf its fill, --tt its tint (the gradient's end), --tl its line. */
+.tn-blue { --tn: var(--sea-ink); --tf: var(--fill-blue); --tt: var(--sea-tint); --tl: var(--sea-line); }
+.tn-cyan { --tn: var(--p-guided); --tf: var(--fill-cyan); --tt: var(--p-guided-tint); --tl: var(--p-guided-line); }
+.tn-violet { --tn: var(--ai); --tf: var(--fill-violet); --tt: var(--ai-tint); --tl: var(--ai-line); }
+.tn-mauve { --tn: var(--p-custom); --tf: var(--fill-mauve); --tt: var(--p-custom-tint); --tl: var(--p-custom-line); }
+.tn-green { --tn: var(--gain); --tf: var(--fill-green); --tt: var(--gain-tint); --tl: var(--gain-line); }
+.tn-red { --tn: var(--loss); --tf: var(--fill-red); --tt: var(--loss-tint); --tl: var(--loss-line); }
+.tn-amber { --tn: var(--warn-text); --tf: var(--fill-amber); --tt: var(--warn-tint); --tl: var(--warn-line); }
+.tn-grey { --tn: var(--slate); --tf: var(--surface-2); --tt: var(--surface-2); --tl: var(--rule-strong); }
+
+.ti-chip { flex: none; display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-input); color: var(--tn);
+  background: color-mix(in srgb, var(--paper) 50%, transparent); box-shadow: inset 0 0 0 1px var(--tl); }
+.ti-chip.s { width: 28px; height: 28px; border-radius: var(--r-tag); }
+.ti-chip.l { width: 48px; height: 48px; border-radius: var(--r-row); }
+.ti-chip svg, .ti-chev { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ti-tick { stroke-dasharray: 1; animation: ti-draw var(--d-slow) var(--ease) backwards; }
+@keyframes ti-draw { from { stroke-dashoffset: 1; } }
+
+.ti-tiles { display: flex; flex-direction: column; gap: var(--sp-3); list-style: none; margin: 0; padding: 0; }
+.ti-tile { position: relative; display: flex; align-items: center; gap: var(--sp-4); width: 100%; height: auto; min-height: var(--row); padding: var(--sp-3) var(--sp-4);
+  box-sizing: border-box; overflow: hidden; border: 1px solid var(--tl); border-radius: var(--r-row); color: var(--ink); text-align: left; text-decoration: none;
+  font-weight: 400; font-size: var(--t-md); white-space: normal; background: linear-gradient(120deg, var(--tf), var(--tt)), var(--tf); transition: transform var(--d-fast) var(--ease); }
+.ti-tile:is(a, button):active { transform: scale(.97); }
+@media (hover: hover) { .ti-tile:is(a, button):hover { color: var(--ink); border-color: var(--tn); background: linear-gradient(120deg, var(--tf), var(--tt)), var(--tf); } }
+.ti-tile .ti-chev { flex: none; color: var(--tn); }
+.ti-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-hair); }
+.ti-words b { font-weight: 600; overflow-wrap: anywhere; }
+.ti-sub { color: var(--slate); font-size: var(--t-sm); overflow-wrap: anywhere; }
+.ti-tiles.big .ti-tile { min-height: 112px; }
+.ti-tiles.big .ti-words b { font-size: var(--t-lg); }
+
+/* pictures: the hue, the page's dark and the ink */
+.ti-pic, .ti-tile .pf-ill { flex: none; width: 56px; height: 56px; margin: 0; }
+.ti-tiles.big .ti-pic, .ti-tiles.big .pf-ill { width: 76px; height: 76px; }
+.ti-pic { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.ti-pic .c { fill: var(--tn); } .ti-pic .w { fill: var(--ink); } .ti-pic .d { fill: var(--paper); }
+.ti-pic .k { stroke: var(--paper); stroke-width: 4; } .ti-pic .b { stroke: var(--tn); stroke-width: 7; }
+.ti-mini { flex: none; width: 116px; height: 54px; }
+.ti-mini polygon { fill: var(--tn); opacity: .28; } .ti-mini polyline { fill: none; stroke: var(--tn); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+.ti-mini circle { fill: var(--ink); }
+@media (max-width: 420px) { .ti-mini { width: 88px; height: 41px; } }
+
+/* a card in its tone (Controls, Settings' cards, Help) */
+.card.ti-card { border-color: var(--tl); background: linear-gradient(135deg, var(--tf), var(--tt)), var(--tf); }
+.card.ti-card .muted, .ti-panel .muted { color: var(--slate); }
+.ti-head { display: flex; align-items: center; gap: var(--sp-3); margin: 0 0 var(--sp-3); }
+.ti-head h2 { flex: 1; min-width: 0; margin: 0; }
+.card.ti-card button:not(.primary, .destructive, .kb-tog, [role=radio]), .card.ti-card a.btn:not(.primary) { background: var(--surface); }
+.card.ti-card :is(p, li, span) > a:not(.btn) { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+
+/* the page's one status sentence as a banner */
+.ti-panel { display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--tl); border-radius: var(--r-row); color: var(--ink);
+  background: linear-gradient(135deg, var(--tf), var(--tt)), var(--tf); }
+
+@media (prefers-reduced-motion: reduce) { .ti-tile { transition: none; } .ti-tick { animation: none; } }
+
+.ti-btn-ic { fill: none; stroke: var(--sea-ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; margin-right: var(--sp-2); vertical-align: -3px; }

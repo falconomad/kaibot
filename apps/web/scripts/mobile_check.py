@@ -493,8 +493,8 @@ def interact(browser, dist: pathlib.Path, now: dt.datetime, session: str, fails:
         fails.append(f"tab bar: {tabs}")
     links = set(pg.evaluate("[...document.querySelectorAll('nav.tabbar a')].map(a => a.getAttribute('href'))"))
     pg.click("nav.tabbar a[href='/more']")
-    pg.wait_for_selector(".more-list")
-    links |= set(pg.evaluate("[...document.querySelectorAll('.more-list a')].map(a => a.getAttribute('href'))"))
+    pg.wait_for_selector(".more-list-tiles")
+    links |= set(pg.evaluate("[...document.querySelectorAll('.more-list-tiles a')].map(a => a.getAttribute('href'))"))
     for tab, first in (("/positions", ".row"), ("/rule/rules", "a[href='/rule']")):
         pg.click(f"nav.tabbar a[href='{tab}']")
         with contextlib.suppress(Exception):  # not there: reported below as not reachable
@@ -856,8 +856,8 @@ def owner_notes(browser, dist: pathlib.Path, now: dt.datetime, session: str, fai
         if not engine_seen:
             fails.append(f"#724 at {w} px: Engine does not say last seen on and the lag")
         pg.goto(audit.APP + "/more", wait_until="load")
-        pg.wait_for_selector(".more-list")
-        pg.click(".more-list a[href='/how']")
+        pg.wait_for_selector(".more-list-tiles")
+        pg.click(".more-list-tiles a[href='/how']")
         pg.wait_for_url("**/how")
         pg.wait_for_timeout(1000)
         # the pages left before stay in the document, hidden (P7-4): the heading that shows, not the first one

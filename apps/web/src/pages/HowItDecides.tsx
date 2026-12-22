@@ -10,6 +10,7 @@
 // read yet) the page says that it does not know.
 import "./how.css";
 import { Link, useOutletContext } from "react-router-dom";
+import { CardHead, type TileIcon, type Tone } from "../components/Tiles";
 import { NAME } from "../brand/brand";
 import type { RunCtx } from "../components/Shell";
 import { TEST_PHASE } from "../lib/explain";
@@ -47,6 +48,16 @@ export function steps(f: StopFacts): { h: string; p: string[] }[] {
 /** #1334 h: the five steps in a word each, the page's picture. */
 export const STRIP = ["Closing prices", "One rule picks", "Fixed limits", "News check (can only say no)", "Orders near the close"];
 
+/** Each step's hue and icon (COLOURS.md rule 5: neighbours differ), then the words. */
+const LOOK: [Tone, TileIcon][] = [["blue", "cal"], ["cyan", "trend"], ["violet", "gauge"], ["blue", "eye"], ["cyan", "clock"], ["violet", "list"], ["green", "safety"]];
+/** The words the app uses (content_guide.md). */
+const WORDS: [string, string][] = [
+  ["Below peak", "how far the pot is under its highest close."],
+  ["Idea tested", "one rule tested; each one raises the pass mark."],
+  ["Side run", "a second profile, simulated each evening, never sent to Alpaca."],
+  ["Profile", `how much you choose: ${NAME} default, Guided, Flexible or Custom.`],
+];
+
 export function HowItDecides() {
   const stops = useOutletContext<RunCtx | undefined>()?.stops ?? UNKNOWN_STOPS;
   return (
@@ -59,12 +70,18 @@ export function HowItDecides() {
       <ol className="how-strip" aria-label="In five steps">
         {STRIP.map((x) => <li key={x}>{x}</li>)}
       </ol>
-      {steps(stops).map((s) => (
-        <section key={s.h} className="card" aria-label={s.h}>
-          <h2 style={{ margin: "0 0 var(--sp-2)" }}>{s.h}</h2>
-          {s.p.map((t) => <p key={t} style={{ margin: "0 0 var(--sp-2)" }}>{t}</p>)}
+      <div className="how-cards">
+        {steps(stops).map((s, i) => (
+          <section key={s.h} className={`card ti-card tn-${LOOK[i % LOOK.length][0]}`} aria-label={s.h}>
+            <CardHead icon={LOOK[i % LOOK.length][1]}>{s.h}</CardHead>
+            {s.p.map((t) => <p key={t} style={{ margin: "0 0 var(--sp-2)" }}>{t}</p>)}
+          </section>
+        ))}
+        <section className="card ti-card tn-violet" aria-label="The words">
+          <CardHead icon="book">The words</CardHead>
+          <dl className="how-words">{WORDS.map(([w, t]) => <div key={w}><dt>{w}</dt><dd>{t}</dd></div>)}</dl>
         </section>
-      ))}
+      </div>
       <p className="muted" style={{ fontSize: "var(--t-sm)", margin: 0 }}>Paper trading only: simulated money, a paper account at the broker. {TEST_PHASE.text}</p>
       <p className="muted" style={{ fontSize: "var(--t-sm)", margin: 0 }}>
         What it did today is on <Link to="/activity">Activity</Link>; whether it is running and safe is on <Link to="/safety">Safety</Link>.

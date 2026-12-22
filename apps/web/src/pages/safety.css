@@ -15,3 +15,38 @@
   font-size: var(--t-cap); font-weight: 600; }
 .shadow-list { list-style: none; margin: 0 0 var(--sp-3); padding: 0; }
 .shadow-list li { margin-bottom: var(--sp-3); overflow-wrap: anywhere; }
+/* M38 colour v6 (COLOURS.md 5, owner 22 Dec 2026): the status banner, Controls in blue, the checks as tiles that turn over */
+.safety-cols { display: grid; gap: var(--sp-4); }
+.safety-cols > * { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-3); }
+@media (min-width: 1100px) {
+  .safety-cols { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); grid-template-areas: "state controls" "checks controls"; grid-template-rows: auto 1fr; column-gap: var(--sp-8); }
+  .safety-state { grid-area: state; } .safety-controls { grid-area: controls; } .safety-checks { grid-area: checks; }
+}
+.safety-line.ti-panel { padding: var(--sp-3) var(--sp-4); }
+.safety-line.ti-panel b { font-size: var(--t-md); }
+.ck-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); }
+.ck { position: relative; min-height: 112px; perspective: 700px; display: grid;
+  --cb: linear-gradient(135deg, var(--check-tile), var(--check-tile-2)), var(--check-tile); --cl: var(--check-tile-line); }
+.ck-asleep { --cb: var(--surface); --cl: var(--rule-strong); }
+.ck-unknown { --cb: linear-gradient(135deg, var(--fill-amber), var(--warn-tint)), var(--fill-amber); --cl: var(--warn); }
+.ck-problem { --cb: linear-gradient(135deg, var(--fill-red), var(--loss-tint)), var(--fill-red); --cl: var(--loss); }
+.ck-in { display: grid; transform-style: preserve-3d; transition: transform var(--d-slow) var(--ease); }
+.ck.over .ck-in { transform: rotateY(180deg); }
+.ck-face { grid-area: 1 / 1; box-sizing: border-box; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-2); padding: var(--sp-3);
+  text-align: center; color: var(--ink); font-size: var(--t-sm); border: 1px solid var(--cl); border-radius: var(--r-row); background: var(--cb);
+  -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+.ck-face b { font-weight: 600; }
+.ck-back { transform: rotateY(180deg); }
+.ck-line { font-size: var(--t-cap); overflow-wrap: anywhere; }
+.ck-room { height: var(--tap); } /* where Details sits */
+.ck-flip { position: absolute; inset: 0; z-index: var(--z-raised); width: 100%; height: 100%; padding: 0; border: 0; border-radius: var(--r-row); background: none; }
+.ck-flip:active:not(:disabled) { transform: none; }
+.ck-flip:active:not(:disabled) + .ck-in { opacity: .8; } /* the press shows on the tile itself */
+@media (hover: hover) { .ck-flip:hover:not(:disabled) { background: none; } .ck:hover .ck-face { border-color: var(--control); } }
+.ck-more { position: absolute; left: 50%; bottom: var(--sp-1); transform: translateX(-50%); z-index: var(--z-raised); min-height: var(--tap); padding: 0 var(--sp-3); border: 0; background: none;
+  color: var(--ink); font-size: var(--t-cap); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+.ck-more:active:not(:disabled) { transform: translateX(-50%) scale(.97); }
+@media (min-width: 761px) { .ck-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .ck-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; } }
+@media (prefers-reduced-motion: reduce) { .ck-in { transition: none; } }
+.ctl-ic { fill: none; stroke: var(--warn-text); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; margin-right: var(--sp-2); vertical-align: -3px; }
