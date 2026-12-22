@@ -231,7 +231,7 @@ describe("the logo: Design's Rising k, drawn from the delivered files", () => {
     expect(css).toMatch(/header\.top \{[^}]*min-height: 80px;/);
     expect(css).toMatch(/header\.top \{ flex-wrap: nowrap; min-height: var\(--topbar\);/);
     expect(tokens).toMatch(/--topbar: 72px;/);
-    expect(css).toMatch(/\.haltbar-wrap \{[^}]*top: var\(--topbar\)/);
+    expect(css).toMatch(/\.haltbar-wrap \{[^}]*top: calc\(var\(--topbar\) \+ var\(--strip\)\)/); // #1915: under the status strip
     expect(css).toMatch(/header\.top \.engine-chip::before \{[^}]*inset: var\(--sp-1\) 0;/);
     expect(css).toMatch(/\.brand \{[^}]*min-height: 44px/);
     // on phones the larger logo takes the spacer's room, not the trading chip's label: it never truncates, its reason
