@@ -3,7 +3,6 @@ trial row; the owner reads it. Needs KAIBOT_TEST_PG (KAIBOT_TEST_PG_AUTO=1 build
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
@@ -101,4 +100,21 @@ def test_stocks_that_are_not_built_are_refused_at_the_save(db):
     f = {x["key"]: x for x in j("public.kb_profile_capabilities()")["fields"]}
     assert f["universe"]["options"] == ["sp500", "sectors"] and f["universe"]["live"] is True
     assert not f["universe_symbols"]["live"] and not f["universe_list_id"]["live"]
-    assert json.dumps(f["daily_loss_pct"]["default"]) == "null"
+
+
+def test_the_daily_loss_cap_starts_on_at_the_levels_value_and_off_is_a_net(db):
+    """Product, 22 Dec: the live book has the level's daily stop today, so Custom starts with it on."""
+    import yaml
+
+    levels = yaml.safe_load((M107.parents[1] / "config" / "profiles.yaml").read_text())["levels"]
+    f = {x["key"]: x for x in j("public.kb_profile_capabilities()")["fields"]}["daily_loss_pct"]
+    assert f["by_level"] is True and f["is_net"] is True and f["off_ok"] is True
+    assert f["default"] == {k: v["daily_stop_pct"] for k, v in levels.items()}
+    assert "nothing is sold" in f["help"]
+    p = do_save("custom", "c", {"level": "aggressive"})
+    assert p["effective"]["daily_loss_pct"] == 3 and p["nets_off"] == []
+    assert "KB428" in save_err("custom", "off", {"daily_loss_pct": None})
+    q = do_save("custom", "off", {"daily_loss_pct": None}, confirm="turn off")
+    assert q["nets_off"] == ["daily_loss_pct"]
+    ev = [e for e in j(f"public.kb_profile_events({q['id']})") if e["type"] == "safety_net_off"]
+    assert [e["detail"]["key"] for e in ev] == ["daily_loss_pct"]

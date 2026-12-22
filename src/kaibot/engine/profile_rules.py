@@ -51,10 +51,12 @@ def _number(key: str, v, lo: float, hi: float) -> float:
     return float(v)
 
 
-def daily_loss_pct(profile: RunProfile | None) -> float | None:
-    """Custom's daily loss cap (None: not set, the level's own daily stop holds)."""
-    v = profile.settings.get("daily_loss_pct") if profile is not None and profile.custom else None
-    return None if v is None else _number("daily_loss_pct", v, 0.5, 20)
+def daily_loss(profile: RunProfile | None) -> tuple[bool, float | None]:
+    """Custom's daily loss cap: (the profile sets it, its percent or None for off). Not set: the level's own stop."""
+    if profile is None or not profile.custom or "daily_loss_pct" not in profile.settings:
+        return False, None
+    v = profile.settings["daily_loss_pct"]
+    return True, None if v is None else _number("daily_loss_pct", v, 0.5, 20)
 
 
 def rule_name(profile: RunProfile | None) -> str | None:
@@ -113,7 +115,7 @@ def profile_rules(profile: RunProfile | None, names: Sequence[str], pol: RiskPol
     if not profile.custom:
         return rules_for(names, pol, level, market_filter=False if profile.filter_off() else None)
     chosen_stocks(profile)  # a choice of stocks that is not built or not valid refuses the whole profile
-    daily_loss_pct(profile)
+    daily_loss(profile)
     book = profile.book_settings() or {}
     own = rule_name(profile) is not None or any(k in profile.settings for k in RULE_FIELDS)
     if not own and not book:

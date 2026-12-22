@@ -11,6 +11,8 @@
 --    exit_top_pct, atr_risk_pct, schedule, trend_exit, daily_loss_pct. `universe` offers sp500 and sectors only: "My
 --    list" and "Picked" are not built, so a save with them is refused (22023) instead of being ignored;
 --    universe_list_id and universe_symbols stay not live. Three help lines say what the engine does.
+--    daily_loss_pct starts ON at the level's own daily stop (0.75, 1.5 or 3%), which the live book has had all along
+--    (Product, 22 Dec; 0103 said "off"); switching it off is a net like the others (typed confirmation).
 -- 2) `kaibot.run_profile_trial`: one row per saved version of a Custom profile (a trigger on run_profile_version, and
 --    the versions already saved), queued -> running -> done | could_not_run. Not a rule test: it is outside the
 --    three-a-month budget of 0073 and never a verdict.
@@ -62,8 +64,9 @@ update kaibot.run_profile_field set label = 'Never hold',
        help = 'Stocks Kaibo never buys in this profile. One it already holds is sold at the rule''s next decision.'
  where key = 'universe_exclude';
 update kaibot.run_profile_field
-   set help = 'Stops buying for the day after this loss. Not set: the level''s own daily stop (0.75, 1.5 or 3%).',
-       warning = 'Not set, the level''s own daily stop still applies.'
+   set help = 'Stops new buys for the rest of the day after this loss; nothing is sold.',
+       warning = 'Without it nothing stops buying on a bad day except the run end.',
+       default_value = '{"conservative": 0.75, "balanced": 1.5, "aggressive": 3}', by_level = true
  where key = 'daily_loss_pct';
 
 -- ---------- 2) one replay per saved Custom version ----------
