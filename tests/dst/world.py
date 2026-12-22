@@ -75,7 +75,7 @@ import shutil
 import sqlite3
 import tempfile
 import uuid
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field, fields, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from unittest import mock
@@ -498,6 +498,11 @@ class Scenario:
     # soak of 22 Dec 2026 (seed 516450405): the seed's own drawn events (`seed_events`) are in this scenario. They are
     # drawn only when the week is the seed's own draw (no week named), so its report says to run it without --week
     drawn: bool = False
+    # M38 Q1 (#1916, decision 31): the run is a Custom profile's, with these settings (sorted (key, value) pairs of
+    # gate.CUSTOM_BOOK_KEYS; value None is "off"). The book's limits are `gate.custom_book_limits` over the level's,
+    # checked against `gate.book_ceilings("custom", broker_is_paper(<the engine's broker>))`, so relaxed values build
+    # only on a broker the engine's own check proves paper. () is every other profile: the book as before
+    custom: tuple = ()
 
     @property
     def stocks(self) -> tuple[str, ...]:
@@ -1428,13 +1433,11 @@ class World:
         else:
             self.rule_s = Scripted(plan=tuple(sorted(scenario.plan.items())), resizes=tuple(scenario.resize))
         pol = load_profiles()[scenario.level]
-        self.rule = ld.Rule(self.rule_s, ld.live_builder(self.rule_s, ld.live_limits(
-            self.rule_s, pol, rule_book_limits(MD, scenario.level, research=True))))
+        self.rule = ld.Rule(self.rule_s, self._builder(self.rule_s, pol))
         self.rules = [self.rule]
         if scenario.rules == 2:
             r2 = Scripted2(plan=self.rule_s.plan, resizes=getattr(self.rule_s, "resizes", ()))
-            self.rules.append(ld.Rule(r2, ld.live_builder(r2, ld.live_limits(
-                r2, pol, rule_book_limits(MD, scenario.level, research=True)))))
+            self.rules.append(ld.Rule(r2, self._builder(r2, pol)))
         self.jpath = self.root / "journal.sqlite"
         self.eng: Engine | None = None
         self.rep: Replicator | None = None
@@ -2092,6 +2095,53 @@ class World:
             setattr(order_path, n, wrap(n, f))
         return lambda: [setattr(order_path, n, f) for n, f in saved.items()]
 
+    def _builder(self, rule, pol):
+        """The rule's live builder at the run's level; for a Custom run (M38 Q1, `Scenario.custom`) its settings on
+        top, against the ceiling set the engine's own paper check gives for the broker the engine holds."""
+        lim = ld.live_limits(rule, pol, rule_book_limits(MD, self.s.level, research=True))
+        if not self.s.custom:
+            return ld.live_builder(rule, lim)
+        from kaibot.engine.profile_limits import broker_is_paper
+        from kaibot.risk.gate import book_ceilings, custom_book_limits
+
+        self.paper = broker_is_paper(self.broker)
+        ceil = book_ceilings("custom", self.paper)
+        return ld.live_builder(rule, custom_book_limits(lim, dict(self.s.custom), ceil), ceil)
+
+    def _check_custom(self) -> None:
+        """M38 Q1 (#1916), invariant 17: a Custom run's book is exactly its settings, on paper only.
+        17a the book is validated against `book_ceilings("custom", <the engine's own paper check of its broker>)`
+            (CUSTOM_PAPER_CEILINGS on paper, else the hard set; never a third), and a relaxed book only on paper;
+        17b every rule's limits are the level's book with the settings on top, field for field (a switched-off net
+            is the custom ceiling's value; nothing else moved), and the relaxed fields are exactly the settings'.
+        The rest of a Custom run is judged as every run: the ledger equals the venue (7b), sizes are recomputed from
+        the bars and the book's own (custom) per-name cap (15a/b), Stop and sell flattens (14, 14b)."""
+        from kaibot.engine.profile_limits import broker_is_paper
+        from kaibot.risk.gate import CUSTOM_BOOK_KEYS, CUSTOM_PAPER_CEILINGS, book_ceilings, relaxed_fields
+
+        paper = broker_is_paper(self.broker)
+        want_ceil = book_ceilings("custom", paper)
+        pol = load_profiles()[self.s.level]
+        settings = dict(self.s.custom)
+        for r in self.rules:
+            b = r.builder
+            if b.ceilings is not want_ceil:
+                self.bad(f"invariant 17a: {r.name}'s book is checked against "
+                         f"{'none' if b.ceilings is None else 'another set'}, not "
+                         f"{'CUSTOM_PAPER_CEILINGS' if paper else 'BOOK_HARD_CEILINGS'}", defects={("17a", r.name)})
+            if relaxed_fields(b.limits) and not paper:
+                self.bad(f"invariant 17a: {r.name}'s relaxed book ran on a broker the engine cannot prove paper",
+                         defects={("17a", "paper")})
+            base = ld.live_limits(r.strategy, pol, rule_book_limits(MD, self.s.level, research=True))
+            for f in fields(base):
+                keys = [k for k, ts in CUSTOM_BOOK_KEYS.items() if f.name in ts and k in settings]
+                want = getattr(base, f.name) if not keys else (
+                    getattr(CUSTOM_PAPER_CEILINGS, f.name) if settings[keys[0]] is None else settings[keys[0]])
+                if getattr(b.limits, f.name) != want:
+                    self.bad(f"invariant 17b: {r.name}'s {f.name} is {getattr(b.limits, f.name)}, the settings say "
+                             f"{want}", defects={("17b", r.name, f.name)})
+        self.stats["custom_relaxed"] = relaxed_fields(self.rule.builder.limits)
+
     def run(self) -> Result:
         os.environ["KAIBOT_MULTIDAY"] = "on"
         rng = random.Random(f"kaibot-dst-ticks-{self.s.seed}")
@@ -2127,6 +2177,8 @@ class World:
                     self.eng.journal.close()
             if self.own_root:
                 shutil.rmtree(self.root, ignore_errors=True)
+        if self.s.custom:
+            self._check_custom()
         faults = [*self.broker.log, *self.data.log, *self.remote.log]
         self.stats["faults"] = len(faults)
         self.stats["fault_kinds"] = sorted({f[1] for f in faults})
@@ -3664,17 +3716,24 @@ class Checker:
         return abs(value - float(p["qty"]) * float(p["mark"])) <= 0.0051 * (1 + len(kids)) * 2
 
 
+# M38 Q1 (#1916): a Custom run on paper with every safety net the engine reads per run switched off (decision 31,
+# section 3: "off ok"; today #1907's book limits: the most in one stock, in one sector, the cash kept aside, the
+# overnight gap test and the run end). The nets #1908 makes switchable join here when they land
+NETS_OFF = tuple(sorted((k, None) for k in ("max_name_pct", "max_sector_pct", "min_cash_pct", "max_gap_loss_pct",
+                                            "run_end_pct")))
 BOOK_NAMES = 80  # #862: the big book's size in the per-PR seeds, the soak and the regression lines (`book`)
 
 
 def run_seed(seed: int, profile: FaultProfile = DEFAULT_FAULTS, root: Path | None = None, week: Week | None = None,
              book_loop: bool | None = None, liveness: bool = False, book: int = 0, wide: bool = False,
-             rule: str | None = None, dividends: bool | None = None) -> Result:
+             rule: str | None = None, dividends: bool | None = None, custom: tuple = ()) -> Result:
     """The run of a seed: in its own week on its own engine (`Scenario.from_seed`), unless `week` / `book_loop`;
     `liveness`: in the liveness mode (audit 3, T-5); `wide`: the big book on the full index (#849); `rule` (#862):
-    "scripted" for the big book on `big_plan` (default: the real rule); `dividends` (#1215): see from_seed."""
-    return run_scenario(Scenario.from_seed(seed, profile, week=week, book_loop=book_loop, liveness=liveness,
-                                           book=book, wide=wide, rule=rule, dividends=dividends), root)
+    "scripted" for the big book on `big_plan` (default: the real rule); `dividends` (#1215): see from_seed;
+    `custom` (M38 Q1, #1916): the run is a Custom profile's with these settings (`NETS_OFF`: every net off)."""
+    s = Scenario.from_seed(seed, profile, week=week, book_loop=book_loop, liveness=liveness, book=book, wide=wide,
+                           rule=rule, dividends=dividends)
+    return run_scenario(replace(s, custom=tuple(custom)) if custom else s, root)
 
 
 def run_scenario(scenario: Scenario, root: Path | None = None) -> Result:

@@ -852,6 +852,7 @@ def test_the_soak_counts_its_big_book_and_full_index_seeds_by_the_modes_it_runs(
 
     assert [s for s in range(80) if seed_mode(s) == "wide"] == [30, 70]
     assert [s for s in range(80) if seed_mode(s) == "book"] == [10, 50]
+    assert [s for s in range(80) if seed_mode(s) == "nets_off"] == [5, 25, 45, 65]  # M38 Q1 (#1916)
 
 
 @pytest.mark.parametrize("shards, drills, ok", [
