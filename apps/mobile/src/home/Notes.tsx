@@ -17,36 +17,42 @@ import { noteWords } from "@kaibot/shared/notewords";
 import { MIN, poll } from "@kaibot/shared/poll";
 import { serverNow } from "@kaibot/shared/serverclock";
 import { digest, takeLook } from "@kaibot/shared/sincelast";
-import type { Say, StatusFact } from "@kaibot/shared/statusrows";
+import type { Say, StatusFact, StatusIcon } from "@kaibot/shared/statusrows";
 import { holdingsLine } from "@kaibot/shared/stopfacts";
 import type { Run } from "@kaibot/shared/types";
-import { useTheme } from "../theme";
+import { HUE_ICONS } from "@kaibot/shared/hueIcons";
+import { TILE_ICON } from "@kaibot/shared/tileicons";
+import { type Tone, useTheme } from "../theme";
 import { Button } from "../ui/Button";
+import { ListRow } from "../ui/Cards";
 import { ExperimentBody } from "../ui/Experiment";
 import { FreshNote } from "../ui/FreshNote";
 import { Icon } from "../ui/Icon";
 import { KV } from "../ui/KV";
 import { Press } from "../ui/Press";
 import { Sheet } from "../ui/Sheet";
-import { StatusRow } from "../ui/StatusRow";
 import { T } from "../ui/Text";
 import { useStill } from "../ui/motion";
 import { useVisible } from "../visible";
 import { api } from "../webapi";
 
+export const INFO = "M12 3 A9 9 0 1 0 12 21 A9 9 0 1 0 12 3 M12 11 V16.5 M12 7.5 H12.01";
+const FLASK = "M9 3 H15 M10 3 V9 L5 18 A2 2 0 0 0 6.8 21 H17.2 A2 2 0 0 0 19 18 L14 9 V3 M7.5 15 H16.5";
 const FLAG = "M5 21V4m0 0h11l-2 4 2 4H5", CAL = "M7 3v3m10-3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z";
 
+const FACT_ICON: Record<StatusIcon, string> = { warn: TILE_ICON.warn, cal: TILE_ICON.cal, flask: FLASK, moon: HUE_ICONS.moon, info: INFO };
+const FACT_TONE: Record<StatusFact["tone"], Tone> = { breach: "red", warn: "amber", info: "blue", neutral: "grey", exp: "violet" };
 /** A status row and its explanation in a sheet, from lib/statusrows' facts (Home and Safety). */
 export function FactRow({ f, onShow }: { f: StatusFact; /** the new run's button */ onShow?: () => void }) {
   const [open, setOpen] = useState(false);
   return (
-    <>
-      <StatusRow tone={f.tone} sub={f.review} onPress={() => setOpen(true)}>{`${f.text}${f.more ? ` · ${f.more}` : ""}`}</StatusRow>
+    <View accessibilityLiveRegion={f.tone === "breach" ? "polite" : "none"}>
+      <ListRow icon={FACT_ICON[f.icon ?? "warn"]} tone={FACT_TONE[f.tone]} title={f.head ?? f.title} sub={[`${f.text}${f.more ? ` · ${f.more}` : ""}`, f.review].filter(Boolean).join("\n")} onPress={() => setOpen(true)} hint="Opens the explanation" />
       <Sheet open={open} onClose={() => setOpen(false)} title={f.title}>
         {f.body.map((b, i) => <Said key={i} b={b} close={() => setOpen(false)} />)}
         {onShow && <Button full primary label="Show the new run" onPress={() => { setOpen(false); onShow(); }} />}
       </Sheet>
-    </>
+    </View>
   );
 }
 export function Said({ b, close }: { b: Say; close: () => void }) {

@@ -6,16 +6,16 @@ import type { SeriesPoint } from "@kaibot/shared/book";
 import { type Statement, monthWord, parseStatement } from "@kaibot/shared/statement";
 import type { Run } from "@kaibot/shared/types";
 import { DOWNLOAD_WORDS, type CsvFile, monthSoFar, statementFiles, statementMonths, statementView, useStatement } from "@kaibot/shared/useStatement";
+import { TONE_ICON } from "@kaibot/shared/toneicons";
 import { shareCsv } from "../share";
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
-import { FillCard } from "../ui/Card";
+import { ListCard, ListRow, SectionHead } from "../ui/Cards";
 import { Chip } from "../ui/Pill";
 import { Sheet } from "../ui/Sheet";
 import { Bar } from "../ui/Skeleton";
 import { ErrorState } from "../ui/States";
 import { T } from "../ui/Text";
-import { IconChip } from "../ui/Tile";
 
 function Files({ run, series, s }: { run: Run; series: SeriesPoint[] | undefined; s: Statement | null }) {
   const t = useTheme(), [busy, setBusy] = useState<string | null>(null), [error, setError] = useState<string | null>(null);
@@ -31,19 +31,23 @@ function Files({ run, series, s }: { run: Run; series: SeriesPoint[] | undefined
     </View>
   );
 }
-export function DownloadCard({ run, series, onOpen }: { run: Run; series: SeriesPoint[] | undefined; onOpen: () => void }) {
-  const t = useTheme(), q = useStatement(run, null), s = parseStatement(q.data);
+/** The month's statement and the newest month's files, each in its sheet (they share one query). */
+export function DownloadCard({ run, series }: { run: Run; series: SeriesPoint[] | undefined }) {
+  const t = useTheme(), q = useStatement(run, null), s = parseStatement(q.data), [open, setOpen] = useState<"statement" | "files" | null>(null), [last, setLast] = useState(open);
+  const show = (k: "statement" | "files") => () => { setLast(k); setOpen(k); };
   return (
-    <FillCard tone="cyan" style={{ padding: t.space[5], gap: t.space[3] }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[3] }}><IconChip icon="M12 4 V16 M7 11.5 L12 16.5 L17 11.5 M5 20.5 H19" tone="cyan" size="s" /><T weight="600" accessibilityRole="header" style={{ flex: 1 }}>{DOWNLOAD_WORDS.title}</T>{s && <T size="sm" tone="text2">{monthSoFar(s)}</T>}</View>
-      {q.isError && <ErrorState compact what="The statement" error={q.error} retry={() => void q.refetch()} />}
-      <Files run={run} series={series} s={s} />
-      <Button kind="link" label={DOWNLOAD_WORDS.open} onPress={onOpen} />
-    </FillCard>
+    <View style={{ gap: t.space[3] }}>
+      <SectionHead count={s ? monthSoFar(s) : undefined}>{DOWNLOAD_WORDS.title}</SectionHead>
+      <ListCard>
+        <ListRow icon={TONE_ICON.doc} tone="blue" title={DOWNLOAD_WORDS.open} sub={DOWNLOAD_WORDS.openSub} onPress={show("statement")} />
+        <ListRow icon={TONE_ICON.download} tone="cyan" title={DOWNLOAD_WORDS.files} sub={DOWNLOAD_WORDS.filesSub} onPress={show("files")} />
+      </ListCard>
+      <Sheet open={open !== null} onClose={() => setOpen(null)} title={last === "files" ? DOWNLOAD_WORDS.files : DOWNLOAD_WORDS.sheet} testID="statement-sheet">
+        {last === "statement" && <Block run={run} series={series} />}
+        {last === "files" && <>{q.isError && <ErrorState compact what="The statement" error={q.error} retry={() => void q.refetch()} />}<Files run={run} series={series} s={s} /></>}
+      </Sheet>
+    </View>
   );
-}
-export function StatementSheet({ open, onClose, run, series }: { open: boolean; onClose: () => void; run: Run; series: SeriesPoint[] | undefined }) {
-  return <Sheet open={open} onClose={onClose} title={DOWNLOAD_WORDS.sheet} testID="statement-sheet">{open && <Block run={run} series={series} />}</Sheet>;
 }
 function Block({ run, series }: { run: Run; series: SeriesPoint[] | undefined }) {
   const t = useTheme(), [month, setMonth] = useState<string | null>(null), q = useStatement(run, month), s = parseStatement(q.data), v = s && statementView(s);

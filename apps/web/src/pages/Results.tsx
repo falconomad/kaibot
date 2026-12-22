@@ -3,23 +3,22 @@
 // Data: lib/results.ts (pure). Until kb_results (#1349) is applied, the weeks and the stocks come from kb_equity_series,
 // kb_results_orders (0100; kb_tape, paged, while it is missing), kb_book_closed and kb_book; nothing is invented when one
 // of them is missing.
-import type { ReactNode } from "react";
-import type { Tone } from "../components/Tone";
-import "../components/tones.css";
 import { RunBadges } from "../profiles/RunBadges";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { SAME_NOTE, arrowMoney, arrowPct, span, wdm, type Contribution, type Order, type Period, type PeriodKey, type Week } from "../lib/results";
+import { SAME_NOTE, arrowPct, span, wdm, type Contribution, type Order, type Period, type PeriodKey, type Week } from "../lib/results";
 import "./results.css";
-import { RESULT_WORDS, type ResultsReady, pct1, shownTone, sm, sp, toneOf, tp, useHelpedHurt, useResults, weekName } from "../lib/useResults";
+import { RESULT_WORDS, type ResultsReady, pct1, sm, sp, toneOf, tp, useHelpedHurt, useResults, weekBars, weekName } from "../lib/useResults";
 import { useRunCtx } from "../components/Shell";
 import { ErrorState } from "../components/States";
 import { Sheet } from "../components/Sheet";
 import { PotChart } from "../components/PotChart";
-import { DownloadBlock, DownloadCard } from "../components/Download";
-import { DOWNLOAD_WORDS } from "../lib/useStatement";
+import { DownloadCard } from "../components/Download";
+import { FactStrip, ListCard, ListRow, SectionHead } from "../components/Cards";
 import { reasonText } from "../lib/multiday";
 import { px } from "../lib/fmt";
+
+const INFO = "M12 3 A9 9 0 1 0 12 21 A9 9 0 1 0 12 3 M12 11 V16.5 M12 7.5 H12.01";
 
 export function Results() {
   const { run, overview } = useRunCtx();
@@ -30,7 +29,6 @@ export function Results() {
   const pick: PeriodKey | null = asked === "week" || asked === "month" || asked === "run" ? asked : null;
   const setPick = (k: PeriodKey) => setParams((p) => { const q = new URLSearchParams(p); q.set("period", k); return q; }, { replace: true, preventScrollReset: true });
   const [week, setWeek] = useState<Week | null>(null);
-  const [dl, setDl] = useState(false);
 
   const r = useResults(run, overview, pick);
   const title = <><Link to="/more" className="back phone-only">‹ More</Link><h1 className="page-title">Results</h1><RunBadges run={run} /></>;
@@ -38,7 +36,7 @@ export function Results() {
   if (r.state === "error") return <>{title}<ErrorState what="The pot by day" error={r.series.error} retry={() => void r.series.refetch()} /></>;
   if (r.state === "loading") return <>{title}<ResultsSkeleton /></>;
   if (r.state === "empty") return <>{title}<section className="card res-first" aria-label="Results"><p>{r.text}</p></section></>;
-  const { paper, series, orderQ, runStart, ps, key, period, fig, shownWeeks, nOrders, line } = r;
+  const { paper, series, orderQ, runStart, ps, key, period, fig, shownWeeks, line } = r;
 
   return (
     <>
@@ -47,43 +45,33 @@ export function Results() {
       {run.kind === "replay" && <p className="muted res-note">{RESULT_WORDS.replay}</p>}
 
       <PeriodSwitch ps={ps} value={key} label={r.label} onPick={setPick} />
-      <p className="res-period">{period.label}</p>
-      {!ps[1].enabled && <p className="muted res-note">{RESULT_WORDS.short}</p>}
+      {!ps[1].enabled && <p className="lc-note">{RESULT_WORDS.short}</p>}
 
-      <section className="card res-figs" aria-label="Figures">
-        <Tile tone={shownTone(fig.potPct)} label="Pot" value={sp(fig.potPct)} sub={<span className={toneOf(fig.potUsd)}>{sm(fig.potUsd)}</span>} t={tp(fig.potPct)} />
-        <Tile tone="spy" label="Same amount in SPY" value={fig.samePct === null ? "—" : sp(fig.samePct)} sub={fig.sameUsd === null ? "not known for this run" : arrowMoney(fig.sameUsd)}
-          t={tp(fig.samePct)} info={SAME_NOTE} />
-        <Tile tone="blue" label="Below peak" value={r.below.value} sub={r.below.sub} t="flat" bar={r.below.bar} />
-        {/* colour v6 (approved prototype): the period's orders; SPY fully invested keeps its figure in the line below and in the chart */}
-        <Tile tone="violet" label="Orders" value={nOrders === null ? "—" : String(nOrders.sold + nOrders.bought)} t="flat"
-          sub={nOrders === null ? (orderQ.isError ? "not loaded" : "loading") : <><span className="res-b">{nOrders.bought} bought</span> · <span className="res-s">{nOrders.sold} sold</span></>} />
-      </section>
-      <p className="res-cmp" title={SAME_NOTE}>{r.cmp} <span className="muted num">{r.spyFull}</span></p>
-      {r.gapNote && <p className="muted res-note" role="note">{r.gapNote}</p>}
-
-      <section className="card res-chart" aria-label="Pot over the period">
+      <section className="lc res-main" aria-label="Pot over the period">
+        <p className="res-period">{period.label}</p>
+        <p className="num res-figure"><b className={tp(fig.potPct)}>{sp(fig.potPct)}</b> <span>{sm(fig.potUsd)}</span></p>
         {period.pts.length < 2 ? <p className="muted">{RESULT_WORDS.oneClose}</p> : (
           <PotChart {...r.chart} benchmark="same" views endLine={line} />
         )}
       </section>
+      <section className="lc res-facts" aria-label="Figures">
+        <FactStrip facts={r.facts} />
+        <p className="res-cmp" title={SAME_NOTE}>{[r.same, r.cmp, r.spyFull].filter(Boolean).join(" ")}</p>
+        {r.gapNote && <p className="res-cmp" role="note">{r.gapNote}</p>}
+      </section>
 
       <section className="res-weeks" aria-labelledby="wk-h">
-        <h2 id="wk-h">Week by week</h2>
+        <SectionHead id="wk-h">Week by week</SectionHead>
         {orderQ.isError && <ErrorState compact what="The orders of each week" error={orderQ.error} retry={() => orderQ.refetch()} />}
-        {orderQ.data && !orderQ.data.complete && <p className="muted res-note">{RESULT_WORDS.partial}</p>}
+        {orderQ.data && !orderQ.data.complete && <p className="lc-note">{RESULT_WORDS.partial}</p>}
         <WeekTable rows={shownWeeks} loading={orderQ.isPending && !!runStart} onOpen={setWeek} />
       </section>
 
       {paper && <HelpedHurt runId={run.id} r={r} />}
 
-      {/* S7-23 (#1679): "Against the test" is on Rule › Evidence; here the files of the newest month (#1290), and the
-          statement of any month in a sheet, so the page ends after what helped and what hurt */}
-      <DownloadCard run={run} series={series.data} onOpen={() => setDl(true)} />
-      <Sheet open={dl} onClose={() => setDl(false)} title={DOWNLOAD_WORDS.sheet}>
-        {dl && <DownloadBlock run={run} series={series.data} />}
-      </Sheet>
-
+      {/* S7-23 (#1679): "Against the test" is on Rule › Evidence; here the files of the newest month (#1290) and the
+          statement of any month, each in a sheet */}
+      <DownloadCard run={run} series={series.data} />
 
       <Sheet open={!!week} onClose={() => setWeek(null)} title={week ? span(week.fig.from, week.fig.to) : ""}>
         {week && <WeekDetail w={week} />}
@@ -125,33 +113,23 @@ function PeriodSwitch({ ps, value, label, onPick }: { ps: Period[]; value: Perio
   );
 }
 
-function Tile({ label, value, sub, t, info, tone, bar = null }: { label: string; value: string; sub: ReactNode; t: string; info?: string; tone: Tone;
-  /** how much of the way to the end line (0-1) */ bar?: number | null }) {
-  return (
-    <div className={`res-tile t-${tone}`}>
-      <span className="res-tile-l" title={info}>{label}</span>
-      <b className={`res-tile-v num ${t}`}>{value}</b>
-      <span className="res-tile-s num muted">{sub}</span>
-      {bar !== null && <span className="res-tile-bar" aria-hidden="true"><i style={{ transform: `scaleX(${Math.min(1, Math.max(0, bar))})` }} /></span>}
-    </div>
-  );
-}
-
 function WeekTable({ rows, loading, onOpen }: { rows: Week[]; loading: boolean; onOpen: (w: Week) => void }) {
+  const bars = weekBars(rows);
   return (
     <>
-      <ul className="rows res-weekrows tinted" aria-label="Weeks, newest first">
+      <ul className="lc res-weekrows" aria-label="Weeks, newest first">
         {rows.map((w) => (
           <li key={w.monday}>
             {/* axe label-content-name-mismatch: no aria-label; the name is the week's visible words, then the spoken
                 summary (results_page.md section 7); the figures shown are not read twice (lane web8) */}
-            <button type="button" className="row res-week" onClick={() => onOpen(w)}>
-              <span className="row-mid">
+            <button type="button" className="lc-row res-week" aria-haspopup="dialog" onClick={() => onOpen(w)}>
+              <span className="lc-words">
                 <b>{weekName(w, span(w.fig.from, w.fig.to))}</b>
                 <span className="sr-only">: {w.said}</span>
-                <span aria-hidden="true" className={!w.orders.length && !loading ? "res-noorders" : "muted"}>{loading ? "Orders loading…" : w.sentence}</span>
+                <span aria-hidden="true" className="lc-sub">{loading ? "Orders loading…" : w.sentence}</span>
               </span>
-              <span className="row-end num" aria-hidden="true">
+              <span className="res-bars" aria-hidden="true"><i className={tp(w.fig.potPct)} style={{ transform: `scaleX(${bars.get(w.monday)!.pot})` }} /><i style={{ transform: `scaleX(${bars.get(w.monday)!.spy})` }} /></span>
+              <span className="res-end num" aria-hidden="true">
                 <b className={tp(w.fig.potPct)}>{sp(w.fig.potPct)}</b>
                 <span className="res-spy">SPY {arrowPct(w.fig.spyPct)}</span>
               </span>
@@ -163,9 +141,9 @@ function WeekTable({ rows, loading, onOpen }: { rows: Week[]; loading: boolean; 
       <table className="list res-weektable" aria-label="Week by week">
         <thead><tr><th>Week</th><th className="r">Pot</th><th className="r res-spy">SPY</th><th className="r">Same in SPY</th><th className="r">Below peak</th><th>Orders</th></tr></thead>
         <tbody>{rows.map((w) => (
-          <tr key={w.monday} className={`t-${shownTone(w.fig.potPct)}`}>
+          <tr key={w.monday}>
             <td><button type="button" className="res-weeklink" aria-label={`${span(w.fig.from, w.fig.to)}${w.soFar ? " · so far" : ""}: ${w.said}`} onClick={() => onOpen(w)}>{span(w.fig.from, w.fig.to)}{w.soFar ? " · so far" : ""}</button></td>
-            <td className="r num"><b className={`res-pill ${tp(w.fig.potPct)}`}>{sp(w.fig.potPct)}</b></td>
+            <td className="r num"><b className={tp(w.fig.potPct)}>{sp(w.fig.potPct)}</b></td>
             <td className={`r num ${tp(w.fig.spyPct)}`}>{sp(w.fig.spyPct)}</td>
             <td className={`r num ${tp(w.fig.samePct)}`}>{w.fig.samePct === null ? "—" : sp(w.fig.samePct)}</td>
             <td className="r num">{pct1(w.fig.maxBelow)}</td>
@@ -217,8 +195,8 @@ function HelpedHurt({ runId, r }: { runId: number; r: ResultsReady }) {
   const [all, setAll] = useState(false);
   const body = h.state === "error" ? <ErrorState compact what="What each stock added" error={h.failed.error} retry={() => h.failed.refetch()} />
     : h.state === "loading" ? <span className="sk" style={{ height: 120 }} role="status" aria-label="Loading" />
-    : h.state === "off" ? <p className="muted">{h.text}</p> : h.state === "none" ? <p className="muted">{RESULT_WORDS.noHold}</p> : (
-      <>
+    : h.state === "off" ? <ListCard><ListRow icon={INFO} title="Not shown yet" sub={h.text} /></ListCard> : h.state === "none" ? <ListCard><ListRow icon={INFO} title="Nothing yet" sub={RESULT_WORDS.noHold} /></ListCard> : (
+      <div className="card">
         <div className="res-hh">
           <HHList title="What helped" rows={h.hh.helped} none="No stock gained in this period." />
           <HHList title="What hurt" rows={h.hh.hurt} none="No stock lost in this period." />
@@ -227,13 +205,12 @@ function HelpedHurt({ runId, r }: { runId: number; r: ResultsReady }) {
           <button type="button" className="linkish" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Hide the list" : `See all ${h.hh.all.length} stocks`}</button>
         )}
         {all && <HHList title="Every stock" rows={h.hh.all} none="" />}
-        {h.rest && <p className="muted res-note">{h.rest}</p>}
-      </>
+        <p className="muted res-note">{RESULT_WORDS.helped}{h.rest ? ` ${h.rest}` : ""}</p>
+      </div>
     );
   return (
-    <section className="card res-helped" aria-labelledby="hh-h">
-      <h2 id="hh-h">What helped, what hurt</h2>
-      <p className="muted res-note">{RESULT_WORDS.helped}</p>
+    <section className="res-helped" aria-labelledby="hh-h">
+      <SectionHead id="hh-h">What helped, what hurt</SectionHead>
       {body}
     </section>
   );

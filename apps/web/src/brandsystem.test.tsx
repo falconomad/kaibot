@@ -41,13 +41,13 @@ describe("brand system v1", () => {
     expect(css.match(/outline: 2px solid var\(--focus\)/g)!.length).toBeGreaterThan(5);
   });
   it("the experiment is a lab note: neutral, dashed, with the flask; other notes are neutral and nothing honest is blue", () => {
-    expect(css).toMatch(/\.status-row\.exp \{ color: var\(--exp-text\); border: 1px dashed var\(--exp-line\);/);
     expect(css).toMatch(/\.exp-tag, \.exp-pill, \.row-tag \{ color: var\(--exp-text\); background: var\(--exp-bg\); border: 1px dashed var\(--exp-line\); \}/);
-    expect(css).toMatch(/\.status-row\.exp \.status-text::before \{[^}]*mask:/);
-    expect(css).toContain(".status-row.info { background: var(--surface-2); border-color: var(--rule-strong); color: var(--text); }");
+    // on Home the rows are plain; the experiment is violet and a note grey in the icon's square only (owner, 22 Dec 2026)
+    expect(css).toContain(".status-chip.exp { --c: var(--ai); --t: var(--ai-tint); --l: var(--ai-line); }");
+    expect(css).not.toMatch(/\.status-row\.(exp|info|warn|breach) \{/);
     expect(css).toContain(".tag.info { color: var(--slate); background: var(--surface-2); }");
-    // halts keep their red, with the stronger edge
-    expect(css).toContain(".status-row.breach { background: var(--down-tint); border-color: var(--loss-line); }");
+    // halts keep their red, in the icon
+    expect(css).toContain(".status-chip.breach { --c: var(--loss); --t: var(--loss-tint); --l: var(--loss-line); }");
   });
   it("a gain or loss figure carries its arrow as well as its sign; the active tab carries a short bar", () => {
     expect(css).toMatch(/\.num \.gain::before, \.num\.gain::before \{ content: "▲/);

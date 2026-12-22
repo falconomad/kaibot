@@ -10,7 +10,8 @@ import { RANGES, type RangeKey } from "@kaibot/shared/chartwords";
 import { NONE_TEXT, type ExtView, potLineText } from "@kaibot/shared/extended";
 import { dateEt, day, money, pct, R, signedMoney } from "@kaibot/shared/fmt";
 import { homeView } from "@kaibot/shared/homeview";
-import { type HoldingRowData, movers } from "@kaibot/shared/holdrows";
+import { type HoldingRowData, holdLine, movers } from "@kaibot/shared/holdrows";
+import { shortName } from "@kaibot/shared/companies";
 import { SAME_AMOUNT_NOTE, vsSameText, vsSpyText } from "@kaibot/shared/marks";
 import { LEVELS } from "@kaibot/shared/model";
 import { DEST } from "@kaibot/shared/navmap";
@@ -26,17 +27,16 @@ import { useMarks } from "@kaibot/shared/useMarks";
 import { RunBadges } from "../profiles/RunBadges";
 import { useFrame, useRunCtx } from "../run";
 import { useTheme } from "../theme";
-import { Accordion } from "../ui/Accordion";
+import { ListCard, ListRow, SectionHead } from "../ui/Cards";
 import { CompanyTile } from "../ui/CompanyTile";
 import { ErrorBoundary } from "../ui/ErrorBoundary";
 import { FreshNote } from "../ui/FreshNote";
 import { Icon } from "../ui/Icon";
 import { KV } from "../ui/KV";
 import { Button } from "../ui/Button";
-import { FillCard } from "../ui/Card";
+import { Card } from "../ui/Card";
 import { Pill } from "../ui/Pill";
 import { PotChart } from "../ui/PotChart";
-import { Press } from "../ui/Press";
 import { Row, Rows } from "../ui/Row";
 import { Screen } from "../ui/Screen";
 import { Segmented } from "../ui/Segmented";
@@ -85,22 +85,26 @@ function Live({ online }: { online: boolean }) {
         {quiet && <ExtendedPot v={ext} />}
         {paper && !v.ended && <FreshNote f={lagFreshness(beat?.detail)} what="Figures" />}
         {v.next && (
-          <FillCard tone="blue" onPress={() => router.navigate(DEST.rule)} accessibilityLabel={v.next} style={{ flexDirection: "row", alignItems: "center", gap: t.space[3], borderRadius: t.radius.row, paddingVertical: t.space[3], marginTop: t.space[2] }}>
+          <Card onPress={() => router.navigate(DEST.rule)} accessibilityLabel={v.next} style={{ flexDirection: "row", alignItems: "center", gap: t.space[3], borderRadius: t.radius.row, paddingVertical: t.space[3], marginTop: t.space[2] }}>
             <Icon d="calendar" size={19} color={t.c.seaInk} /><T size="sm" style={{ flex: 1 }}>{v.next}</T><Icon d="chevron" size={16} color={t.c.seaInk} />
-          </FillCard>)}
+          </Card>)}
       </View>
 
-      <ErrorBoundary name="Pot chart"><PotChart data={v.shown} start={v.chartStart} peaks={v.shownBelow} endLine={v.endL?.pct ?? null} same={v.sameAll} caption={paper ? v.caption ?? "" : null}
+      <ErrorBoundary name="Pot chart"><Card style={{ borderRadius: 20, padding: 14 }}><PotChart data={v.shown} start={v.chartStart} peaks={v.shownBelow} endLine={v.endL?.pct ?? null} same={v.sameAll} caption={paper ? v.caption ?? "" : null}
         base={v.range === "ALL" || !v.shown.length ? { pot: run.amount_usd, spy: run.amount_usd, same: run.amount_usd } : { pot: v.shown[0].pot, spy: v.shown[0].spy, ...(v.shown[0].spyMatched !== undefined ? { same: v.shown[0].spyMatched } : {}) }}
         markers={(chapters.data ?? []).filter((c) => c.version > 0 && c.from).map((c) => ({ session: c.from.slice(0, 10), label: "Changed" }))}
         controls={v.ranges.length > 1 ? <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: t.space[2] }}>
           <Segmented dense label="Chart range" items={RANGES.filter(([k]) => v.ranges.includes(k)).map(([k, , label]) => [k, label] as const)} value={v.range} onChange={setRange} />
-          {v.rangeChange && <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><Figure v={v.rangeChange.usd} size="sm">{`${signedMoney(v.rangeChange.usd)} (${v.rangeChange.pct})`}</Figure></View>}</View> : null} /></ErrorBoundary>
+          {v.rangeChange && <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><Figure v={v.rangeChange.usd} size="sm">{`${signedMoney(v.rangeChange.usd)} (${v.rangeChange.pct})`}</Figure></View>}</View> : null} /></Card></ErrorBoundary>
 
       {paper && <ErrorBoundary name="Holdings"><TopHoldings rows={v.rows} max={v.book?.positions.length ? null : run.level ? LEVELS[run.level].maxPositions : null} none={noHoldings(v.book, bookQ.isError, !v.ended)} fresh={v.rowsFresh} from={v.live?.live ? "live" : v.live?.engine ? "engine" : "close"} /></ErrorBoundary>}
 
-      {v.newer && <FactRow f={newRunFact(v.newer, overview)} onShow={pickRun ? () => pickRun(v.newer!.id) : undefined} />}
-      {homeFacts({ run, overview, risk, engineLive: v.chip.live, engine: v.chip, book: v.book, events: health.data?.events }).filter((x) => !x.dup).map((x) => <FactRow key={x.key} f={x} />)}
+      <SectionHead>What to know</SectionHead>
+      <ListCard label="What to know">
+        {v.newer && <FactRow f={newRunFact(v.newer, overview)} onShow={pickRun ? () => pickRun(v.newer!.id) : undefined} />}
+        {homeFacts({ run, overview, risk, engineLive: v.chip.live, engine: v.chip, book: v.book, events: health.data?.events }).filter((x) => !x.dup).map((x) => <FactRow key={x.key} f={x} />)}
+        <Details v={v} meters={meters} />
+      </ListCard>
       {quiet && <ErrorBoundary name="SinceLastLook"><SinceLastLook run={run} /></ErrorBoundary>}
       {start && <Banner warn={start.warn} lead={start.lead}>{start.text}</Banner>}
       {paper && <ErrorBoundary name="MarketNotices"><MarketNotices /></ErrorBoundary>}
@@ -108,7 +112,6 @@ function Live({ online }: { online: boolean }) {
       {v.note && <ErrorBoundary name="DailyNoteCard"><DailyNoteCard note={v.note} /></ErrorBoundary>}
       {run.kind === "replay" && (trades.isError ? <ErrorState what="Trades" error={trades.error} retry={() => { void trades.refetch(); }} /> : trades.isPending ? <Loading what="Trades" />
         : <LastDay rows={trades.data.rows} daily={overview.daily} />)}
-      <Details v={v} meters={meters} />
     </>
   );
 }
@@ -125,35 +128,32 @@ export function ExtendedPot({ v }: { v: ExtView }) {
 function TopHoldings({ rows, max, none, fresh, from }: { rows: HoldingRowData[]; max: number | null; none?: { title: string; line: string }; fresh: HomeView["rowsFresh"]; from: string }) {
   const t = useTheme(), moved = movers(rows);
   return (
-    <View style={{ gap: t.space[2] }}>
-      <Press accessibilityRole="link" onPress={() => router.navigate("/positions")} accessibilityLabel={`${rows.length ? `Holding ${rows.length}${max ? ` of ${max}` : ""}` : none?.title ?? "Holdings"}. Opens Portfolio`} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: t.size.tap }}>
-        <T size="lg" weight="600">{rows.length ? `Holding ${rows.length}${max ? ` of ${max}` : ""}` : none?.title ?? "Holdings"}</T><Icon d="chevron" size={18} color={t.c.accentText} />
-      </Press>
+    <View style={{ gap: t.space[3] }}>
+      <SectionHead action={{ label: rows.length > 3 ? `See all ${rows.length} ›` : "Portfolio ›", to: "/positions" }}>{rows.length ? `Holding ${rows.length}${max ? ` of ${max}` : ""}` : none?.title ?? "Holdings"}</SectionHead>
       {rows.length > 0 && <FreshNote f={fresh} what="Holdings" />}
       {rows.length > 0 && moved && <T size="sm" tone="text2">{"Today's biggest moves"}</T>}
-      {rows.length > 0 ? <Rows label="Holdings">{(moved ?? rows.slice(0, 3)).map((r) => <HoldRow key={r.key} r={r} from={from} />)}</Rows> : none?.line ? <T size="sm" tone="text2">{none.line}</T> : null}
-      {rows.length > 3 && <Press accessibilityRole="link" onPress={() => router.navigate("/positions")} style={{ minHeight: t.size.tap, justifyContent: "center", alignSelf: "flex-start" }}><T size="sm" tone="accent" style={{ textDecorationLine: "underline" }}>{`See all ${rows.length} ›`}</T></Press>}
+      {rows.length > 0 ? <ListCard label="Holdings">{(moved ?? rows.slice(0, 3)).map((r) => <HoldRow key={r.key} r={r} from={from} />)}</ListCard> : none?.line ? <T size="sm" tone="text2">{none.line}</T> : null}
     </View>
   );
 }
 function HoldRow({ r, from }: { r: HoldingRowData; from: string }) {
-  const p = r.day === null || r.day === undefined ? null : Math.round(r.day * 100) / 100;
+  const t = useTheme(), p = r.day === null || r.day === undefined ? null : Math.round(r.day * 100) / 100, line = holdLine(r, shortName(r.symbol));
   return (
-    <Row start={<CompanyTile symbol={r.symbol} size={40} />} title={r.symbol} onPress={() => router.navigate(r.to as never)}
-      accessibilityLabel={`${r.symbol}, ${money(r.value)}${r.gain !== null ? `, ${signedMoney(r.gain)}` : ""}${p !== null ? `, ${pct(p)} today` : ""}${r.sub ? `, ${r.sub}` : ""}${r.note ? `, ${r.note}` : ""}`}
-      sub={r.bar ? <PriceBar {...r.bar} /> : r.sub ? <T size="cap" tone="text2">{r.sub}</T> : null}
-      end={<><Tick end value={r.value} from={from}><T size="sm" weight="600">{money(r.value)}</T></Tick>
+    <ListRow lead={<CompanyTile symbol={r.symbol} size={40} />} title={r.symbol} chevron={false} onPress={() => router.navigate(r.to as never)}
+      label={`${r.symbol}, ${money(r.value)}${r.gain !== null ? `, ${signedMoney(r.gain)}` : ""}${p !== null ? `, ${pct(p)} today` : ""}${line ? `, ${line}` : ""}${r.note ? `, ${r.note}` : ""}`}
+      sub={<View>{line ? <T size="cap" tone="text2" numberOfLines={1}>{line}</T> : null}{r.bar && <PriceBar {...r.bar} />}</View>}
+      end={<View style={{ alignItems: "flex-end", gap: 2, marginLeft: t.space[1] }}><Tick end value={r.value} from={from}><T size="sm" weight="600">{money(r.value)}</T></Tick>
         {r.gain !== null && <Pill v={r.gain}>{signedMoney(r.gain)}</Pill>}
-        {p !== null ? <T size="cap" tone="text2"><Figure v={p} size="cap" weight="500">{pct(p)}</Figure>{` today${r.note ? ` · ${r.note}` : ""}`}</T> : r.note ? <T size="cap" tone="text2">{r.note}</T> : null}</>} />
+        {p !== null ? <T size="cap" tone="text2"><Figure v={p} size="cap" weight="500">{pct(p)}</Figure>{` today${r.note ? ` · ${r.note}` : ""}`}</T> : r.note ? <T size="cap" tone="text2">{r.note}</T> : null}</View>} />
   );
 }
-/** Where the price is between the stop and the target. */
-function PriceBar({ stop, now, target }: { stop: number; now: number; target: number }) {
-  const t = useTheme(), at = Math.max(0, Math.min(1, (now - stop) / (target - stop)));
+/** Where the price is between the stop and the target; the piece from the price paid to it in the result's colour. */
+function PriceBar({ stop, now, target, paid }: { stop: number; now: number; target: number; paid?: number }) {
+  const t = useTheme(), on = (v: number) => Math.max(0, Math.min(1, (v - stop) / (target - stop))) * 100, at = on(now), p = paid === undefined ? at : on(paid);
   return (
-    <View style={{ height: 10, maxWidth: 180, justifyContent: "center" }}>
-      <View style={{ height: 4, borderRadius: 2, flexDirection: "row", overflow: "hidden" }}><View style={{ flex: 1, backgroundColor: t.c.lossTint }} /><View style={{ flex: 1, backgroundColor: t.c.surface2 }} /><View style={{ flex: 1, backgroundColor: t.c.gainTint }} /></View>
-      <View style={{ position: "absolute", left: `${at * 100}%`, marginLeft: -5, width: 10, height: 10, borderRadius: 5, backgroundColor: t.c.text }} />
+    <View style={{ height: 12, maxWidth: 180, justifyContent: "center" }}>
+      <View style={{ height: 4, borderRadius: 2, backgroundColor: t.c.surface2 }}><View style={{ position: "absolute", left: `${Math.min(at, p)}%`, width: `${Math.abs(at - p)}%`, height: 4, borderRadius: 2, backgroundColor: at < p ? t.c.loss : t.c.gain }} /></View>
+      <View style={{ position: "absolute", left: `${at}%`, marginLeft: -5, width: 10, height: 10, borderRadius: 5, backgroundColor: t.c.text }} />
     </View>
   );
 }
@@ -167,10 +167,12 @@ function LastDay({ rows, daily }: { rows: Awaited<ReturnType<typeof api.trades>>
 }
 
 function Details({ v, meters }: { v: HomeView; meters: ReturnType<typeof useRunCtx>["meters"] }) {
-  const { run } = useRunCtx(), paper = run.kind === "paper", l = meters?.limits, c = v.spyAt === "close" ? " (last close)" : "", sign = (n: number) => `${n >= 0 ? "+" : ""}${pct(n)}`;
+  const { run } = useRunCtx(), paper = run.kind === "paper", l = meters?.limits, c = v.spyAt === "close" ? " (last close)" : "", sign = (n: number) => pct(n), t = useTheme(), [open, setOpen] = useState(false);
   const limits = [v.runRule?.capPct != null ? `up to ${v.runRule.capPct}% invested` : null, v.endL ? `ends at ${Number(v.endL.pct.toFixed(1))}% below its peak` : null].filter(Boolean).join(" · ") || `what ${NAME} follows, and what you can change`;
   return (
-    <Accordion title="Details" hint="vs S&P 500, real money, the rule" tone="violet">
+    <View>
+      <ListRow icon="M6 20 V13 M12 20 V5 M18 20 V9" tone="blue" title="Details" sub="Against the S&P 500, real money, the rule" expanded={open} onPress={() => setOpen(!open)} testID="home-details" />
+      {open && <View style={{ gap: t.space[3], paddingHorizontal: 14, paddingBottom: t.space[5] }}>
       <View>
         <KV first k={`S&P 500 (SPY) price, same start${c}`}>{sign(v.spyPct)}</KV>
         <KV k={vsSpyText(v.vsSpy, v.spyAt, false, v.end?.spyGap)}>{money(Math.abs(v.vsSpy))}</KV>
@@ -184,8 +186,9 @@ function Details({ v, meters }: { v: HomeView; meters: ReturnType<typeof useRunC
       {paper && <T size="sm" tone="text2">{PRICE_SOURCE}</T>}
       {paper && <T size="sm" tone="text2">{`The pot is the ${money(run.amount_usd).replace(/\.00$/, "")} this run started with, and what became of it. It sits inside a larger paper account at the broker, so the broker's own total is higher.`}</T>}
       <T size="sm" tone="text2">{`Reported P&L is the worse of broker fills and the stricter cost model.${paper ? " Pause buying or sell everything on Safety." : ""}`}</T>
-      <Rows><Row title="Rule and its limits" sub={limits} chevron onPress={() => router.navigate(DEST.rule)} /><Row title={`How ${NAME} decides`} sub="The five steps, in plain words" chevron onPress={() => router.navigate("/how")} />{paper ? <Row title="Safety" sub="Pause buying, or sell everything and end the run" chevron onPress={() => router.navigate("/safety")} /> : null}</Rows>
-    </Accordion>
+      <Rows><Row title="Rule and its limits" sub={limits} chevron onPress={() => router.navigate(DEST.rule)} /><Row title={`How ${NAME} decides`} sub="Seven steps, in plain words" chevron onPress={() => router.navigate("/how")} />{paper ? <Row title="Safety" sub="Pause buying, or sell everything and end the run" chevron onPress={() => router.navigate("/safety")} /> : null}</Rows>
+      </View>}
+    </View>
   );
 }
 export function Meter({ label, value, frac }: { label: string; value: string; frac: number }) {

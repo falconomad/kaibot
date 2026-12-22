@@ -3,8 +3,6 @@ import type { Curve } from "../lib/model";
 import { day, money } from "../lib/fmt";
 import { NAME } from "../brand/brand";
 import { type ChartView, type OrderDay, VIEWS, belowText, changePct, ordersText, pctText } from "../lib/chartwords";
-export { RANGES, changePct } from "../lib/chartwords";
-export type { ChartView, OrderDay, RangeKey } from "../lib/chartwords";
 import { SPY_PRICE_ONLY, lastSpyExDividend, spyDividendNote } from "../lib/spydividend";
 import { missingNote, missingSessions } from "../lib/sessions";
 import { spyGapText } from "../lib/marks";
@@ -57,6 +55,8 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
   const [boxRef, bw] = useChartWidth<HTMLDivElement>(W0);
   const W = compact ? W0 : Math.max(280, bw);
   const narrow = !compact && W < 600;
+  /** Home on a phone: the value labels in a column of their own at the right, one legend line in per cent */
+  const phone = compact && bw < 600;
   const H = narrow ? 200 : H0;
   // owner, 4 Dec 2026: drawn once it is partly in view (15% of it, or 15% of the screen), once per app start (lib/motion.ts useDrawOnView)
   const [viewRef, drawState, drawn] = useDrawOnView<HTMLDivElement>("pot");
@@ -76,7 +76,7 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
   const ref = useRef<SVGSVGElement>(null);
   const days = useMemo(() => new Map(orderDays.map((o) => [o.session, o])), [orderDays]);
   const marks = !compact && days.size > 0 && data.some((d) => days.has(d.session));
-  const M = { ...M0, b: marks ? 36 : M0.b, r: narrow ? 14 : same ? 132 : M0.r, l: narrow ? 56 : M0.l };
+  const M = { ...M0, b: marks ? 36 : M0.b, r: phone ? 18 : narrow ? 56 : same || compact ? 132 : M0.r, l: phone ? 6 : narrow ? 8 : M0.l };
   // what each view plots: `a` is the pot (or how far below its peak), `b` the dotted benchmark (none below peak)
   const pts = useMemo(() => {
     const b0 = { pot: base?.pot ?? start, spy: same ? base?.same ?? base?.pot ?? start : base?.spy ?? start };
@@ -112,6 +112,8 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
     const bandPath = view === "usd" && band ? band.path(x, y) : "";
     return { x, y, ticks, pot, spy: view === "peak" ? "" : line("b"), area, step, fillTop: top, lo, hi, bandPath };
   }, [data, start, pts, view, endLine, M.b, M.r, M.l, band, W, H]);
+  /** the second label of the phone's scale: the strong line (the start), or the lowest tick when that is too near the top */
+  const far = g.ticks.filter((t) => (g.y(t) - g.y(g.ticks.at(-1)!)) / H > 0.15), low = far.find((t) => t === (view === "usd" ? start : 0)) ?? far[0];
   const tk = (v: number) => (view === "usd" ? tick(v, g.step) : view === "pct" ? pctText(v) : `${Number((-v).toFixed(1))}%`);
   /** the axis line drawn strong: the start amount ($), 0% (%), the peak (Below peak) */
   const zero = view === "usd" ? start : 0;
@@ -123,6 +125,7 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
   // `base.spy` is SPY fully invested's base; the same amount in SPY starts from the pot's base when measured from the start
   const from = same ? { pot: from0.pot, spy: base?.same ?? from0.pot, full: from0.spy } : { ...from0, full: from0.spy };
   const h = hover !== null ? data[hover] : null;
+  const hoverMark = hover === null ? undefined : markers.find((m) => data.findIndex((d) => d.session >= m.session) === hover)?.label; // Home: the dashed line's word, on touch
   const bench = benchLabel ?? (same ? { legend: "Same amount in SPY", short: "Same in SPY", table: "Same amount in SPY (price only)" }
     : { legend: "SPY, same start", short: "SPY", table: "SPY price, same start" });
   const exDiv = benchLabel ? null : lastSpyExDividend(data.slice(1).map((d) => d.session));
@@ -158,16 +161,18 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
   return (
     <div ref={boxRef} className={compact ? "potchart compact" : narrow ? "potchart narrow" : "potchart"} data-draw={drawState}>
       <div className="legend chart-legend">
-        {h && <b className="chart-at num" data-readout>{day(h.session)}</b>}
+        {h && <b className="chart-at num" data-readout>{day(h.session)}{hoverMark && <span className="chart-changed"> · {hoverMark}</span>}</b>}
         {view === "peak" ? (
           <span><i className="sw down" aria-hidden="true" />{NAME} <b className="num">{belowText(-atP.a)}</b>
             {endLine ? <span className="muted"> · ends the rule at {Number(endLine.toFixed(1))}%</span> : null}</span>
-        ) : <span title="after costs"><i className="sw pot" aria-hidden="true" />{NAME} <b className="num">{whole(at.pot)}</b> <span className="num">{changePct(at.pot, from.pot)}</span></span>}
-        {view !== "peak" && <span title={benchLabel ? undefined : SPY_PRICE_ONLY}><i className="sw spy" aria-hidden="true" />{bench.legend}{!h && last.spyClose ? " (last close)" : ""} <b className="num">{whole(at.spy)}</b> <span className="num">{changePct(at.spy, from.spy)}</span>{!benchLabel && <span className="sr-only">, price only</span>}</span>}
-        {same && view !== "peak" && <span className="muted spy-full" title={SPY_PRICE_ONLY}>SPY fully invested <b className="num">{whole(at.full)}</b> <span className="num">{changePct(at.full, from.full)}</span></span>}
+        ) : phone ? <><span><i className="sw pot" aria-hidden="true" />{NAME} <b className="num">{h ? whole(at.pot) : changePct(at.pot, from.pot)}</b></span>
+          <span><i className="sw spy" aria-hidden="true" />{h || bw < (same ? 345 : 310) ? bench.short : bench.legend} <b className="num">{h ? whole(at.spy) : changePct(at.spy, from.spy)}</b></span></>
+          : <span title="after costs"><i className="sw pot" aria-hidden="true" />{NAME} <b className="num">{whole(at.pot)}</b> <span className="num">{changePct(at.pot, from.pot)}</span></span>}
+        {view !== "peak" && !phone && <span title={benchLabel ? undefined : SPY_PRICE_ONLY}><i className="sw spy" aria-hidden="true" />{bench.legend}{!h && last.spyClose ? " (last close)" : ""} <b className="num">{whole(at.spy)}</b> <span className="num">{changePct(at.spy, from.spy)}</span>{!benchLabel && <span className="sr-only">, price only</span>}</span>}
+        {same && view !== "peak" && !phone && <span className="muted spy-full" title={SPY_PRICE_ONLY}>SPY fully invested <b className="num">{whole(at.full)}</b> <span className="num">{changePct(at.full, from.full)}</span></span>}
         {/* the key's own slot says the day's orders under a finger, so the legend keeps its lines and the chart stays put */}
         {marks && <span><span className="chart-ordermark" aria-hidden="true">▲</span> {h && days.has(h.session) ? `Orders · ${ordersText(days.get(h.session)!)}` : "Weekly orders"}</span>}
-        {!compact && <><span className="spacer" />{tableBtn}</>}
+        {!compact && !narrow && <><span className="spacer" />{tableBtn}</>}
       </div>
       {/* S7-17 (#1652): "" holds the caption's line until the book has answered, so the chart does not move down then */}
       {caption !== null && caption !== undefined && <p className="chart-caption">{caption || "\u00a0"}</p>}
@@ -199,7 +204,7 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
               <g key={t}>
                 <line x1={M.l} x2={W - M.r} y1={g.y(t)} y2={g.y(t)} stroke={t === zero ? "var(--rule-strong)" : "var(--rule)"} strokeWidth={t === zero ? 1 : 0.5}
                   strokeDasharray={t === zero ? undefined : "2 3"} />
-                <text x={M.l - 8} y={g.y(t) + 4} textAnchor="end" fill="var(--slate)" className="num axis">{tk(t)}</text>
+                <text x={narrow ? W - M.r + 8 : M.l - 8} y={g.y(t) + 4} textAnchor={narrow ? "start" : "end"} fill="var(--slate)" className="num axis">{tk(t)}</text>
               </g>
             ))}
             {markers.map((mk) => {
@@ -208,7 +213,7 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
               return (
                 <g key={mk.session + mk.label} className="fade-late">
                   <line x1={g.x(i)} x2={g.x(i)} y1={M.t} y2={H - M.b} stroke="var(--ai)" strokeWidth="1" strokeDasharray="4 4" />
-                  <text className="ct" x={g.x(i) + 4} y={M.t + 10} fill="var(--ai)">{mk.label}</text>
+                  {!compact && <text className="ct" x={g.x(i) + 4} y={M.t + 10} fill="var(--ai)">{mk.label}</text>}
                 </g>
               );
             })}
@@ -267,19 +272,13 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
           {compact && g.ticks.length > 0 && (
             <div className="chart-scale" aria-hidden="true">
               <span className="num" style={{ top: `${(g.y(g.ticks.at(-1)!) / H) * 100}%` }}>{tk(g.ticks.at(-1)!)}</span>
-              {g.ticks.length > 1 && <span className="num" style={{ top: `${(g.y(g.ticks[0]) / H) * 100}%` }}>{tk(g.ticks[0])}</span>}
+              {low !== undefined && <span className="num" style={{ top: `${(g.y(low) / H) * 100}%` }}>{tk(low)}</span>}
             </div>
           )}
           {/* Phones stretch the compact chart to fit (preserveAspectRatio none), which would draw a circle as an oval:
               there the live point is a dot laid over the chart at the line's end, in percent of the chart's box. */}
           {compact && <span key={`d${pops}`} className={`chart-point${pops ? " point-pop" : ""}`} aria-hidden="true"
             style={{ left: `${(g.x(data.length - 1) / W) * 100}%`, top: `${(g.y(lastP.a) / H) * 100}%`, ...(view === "peak" ? { display: "none" } : {}) }} />}
-          {/* S7-4 (#1644): the stretched phone chart would squeeze a marker's SVG label to 6 px: an HTML label stands in */}
-          {compact && markers.map((mk) => {
-            const i = data.findIndex((d) => d.session >= mk.session);
-            return i > 0 ? <span key={`m${mk.session}${mk.label}`} className="chart-mark" aria-hidden="true" style={{ left: `${(g.x(i) / W) * 100}%` }}>{mk.label}</span> : null;
-          })}
-          {compact && <div className="chart-days" aria-hidden="true"><span>{day(data[0].session)}</span><span>{last.live ? "now" : day(last.session)}</span></div>}
           {h && hover !== null && !touch && (
             <div className="tip" style={{ left: `${(g.x(hover) / W) * 100}%`, top: 0, transform: `translateX(${hover > data.length / 2 ? "-105%" : "5%"})` }}>
               <div className="muted">{day(h.session)}</div>
@@ -295,7 +294,9 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
           )}
         </div>
       )}
-      {compact ? <div className="chart-foot">{viewsSeg}{controls}{tableBtn}</div> : viewsSeg}
+      {/* outside the plot's box: the live point's place is a share of that box, so it must hold the plot alone */}
+      {compact && !table && <div className="chart-days" aria-hidden="true"><span>{day(data[0].session)}</span><span>{last.live ? "now" : day(last.session)}</span></div>}
+      {compact ? <div className="chart-foot">{viewsSeg}{controls}{tableBtn}</div> : narrow ? <div className="chart-foot">{viewsSeg}{tableBtn}</div> : viewsSeg}
     </div>
   );
 }

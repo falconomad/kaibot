@@ -92,8 +92,8 @@ describe("Home fixes (Product, 16 Nov 2026)", () => {
     const o = ov({ heartbeat: beat({ experiments: [EXP], multi_day: { book: "open", rules: { trend_momentum: {
       note: "no decision today: daily store not refreshed (see logs/fetch_daily.log)" } } } }) });
     const html = renderToStaticMarkup(<MemoryRouter><HomeStatus run={run} overview={o} engineLive book={undefined} risk={undefined} /></MemoryRouter>);
-    expect(html).toMatch(/class="status-row warn"[^>]*><span class="status-text">No decision today: Trend momentum skipped its decision/);
-    expect(html.indexOf("No decision today")).toBeLessThan(html.indexOf("Experiment: failed the ten-year test"));
+    expect(html).toMatch(/class="status-row warn"[^>]*>.*?<b>No decision today<\/b><span class="muted">Trend momentum skipped its decision/);
+    expect(html.indexOf("No decision today")).toBeLessThan(html.indexOf("Failed the ten-year test"));
     const yet = ov({ heartbeat: beat({ multi_day: { book: "open", rules: { trend_momentum: { note: "no decision yet: the first one is taken after a close" } } } }) });
     expect(renderToStaticMarkup(<MemoryRouter><HomeStatus run={run} overview={yet} engineLive book={undefined} risk={undefined} /></MemoryRouter>))
       .not.toContain("skipped its decision");

@@ -61,15 +61,14 @@ describe("Against the test (#1363, #1291)", () => {
 
 const dl = (seeds: { key: unknown[]; data: unknown }[]) => render(<DownloadBlock run={run} series={series} />, { ctx, seeds });
 describe("Download (#1290)", () => {
-  it("Results ends with the newest month's three files; the statement itself is in a sheet (S7-23)", () => {
+  it("Results ends with the statement and the newest month's files, each in a sheet (S7-23; clean-up, 22 Dec 2026)", () => {
     const html = render(<Results />, { ctx, seeds: [...base, { key: ["statement", run.id, null], data: STATEMENT }] });
-    for (const b of ["December 2026 so far", "Statement (CSV)", "Fills (CSV) · 1", "Pot by day (CSV)"]) expect(text(html)).toContain(b);
-    expect(html).toMatch(/aria-haspopup="dialog">See the statement, any month</);
+    for (const b of ["Download December 2026 so far", "See the statement Any month", "CSV files Statement, fills, pot by day"]) expect(text(html)).toContain(b);
+    expect(html.match(/<button type="button" class="lc-row" aria-haspopup="dialog"/g)).toHaveLength(2);
     expect(text(html)).not.toContain("Adds up to the ledger");
   });
   it("the month's statement, its check, and the three files", () => {
     const t = text(dl([{ key: ["statement", run.id, null], data: STATEMENT }]));
-    expect(t).toContain("Download");
     expect(t).toContain("December 2026 so far · 4 sessions");
     expect(t).toContain("Adds up to the ledger to the cent.");
     for (const b of ["Statement (CSV)", "Fills (CSV) · 1", "Pot by day (CSV)"]) expect(t).toContain(b);
