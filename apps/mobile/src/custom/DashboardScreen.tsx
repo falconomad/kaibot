@@ -73,7 +73,7 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
     const id = setTimeout(() => { const v = marks.current[bad], to = inner.current; if (v && to) v.measureLayout(to, (_x, y) => scroll.current?.scrollTo?.({ y: Math.max(0, y - 120) }), () => {}); else scroll.current?.scrollTo?.({ y: 0 }); }, 300);
     return () => clearTimeout(id);
   }, [bad]);
-  const start = p.active_run_id === null ? <StartCustom id={p.id} name={p.name} version={saved.version} dirty={nChanged > 0} /> : null;
+  const start = p.active_run_id === null ? <StartCustom id={p.id} version={saved.version} dirty={nChanged > 0} /> : null;
   const group = (id: GroupId | "always", title: string, hint: { text: string; warn?: boolean }, body: ReactNode) => {
     const on = !!open[id], g = groupColours(t, id === "always" ? "nets" : id);
     return (

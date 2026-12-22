@@ -69,12 +69,12 @@ export function NetsConfirm({ c }: { c: Custom }) {
     </TypedConfirm>
   );
 }
-export function StartCustom({ id, name, version, dirty }: { id: number; name: string; version: number; dirty: boolean }) {
+export function StartCustom({ id, version, dirty }: { id: number; version: number; dirty: boolean }) {
   const router = useRouter(), t = useTheme(), s = useProfileStart(() => router.replace("/"));
   return (
     <Card style={{ padding: t.space[5], gap: t.space[3] }}>
       <T weight="600" accessibilityRole="header">Start it on paper</T>
-      <StartFooter s={s} label={`Start with ${name}`} intent={{ kind: "custom", settings: {}, profileId: id }} note={startNote(version, dirty)} />
+      <StartFooter s={s} intent={{ kind: "custom", settings: {}, profileId: id }} note={startNote(version, dirty)} />
     </Card>
   );
 }

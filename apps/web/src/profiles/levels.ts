@@ -37,8 +37,6 @@ export const levelTitle = (kind: LevelKind) => (kind === "guided" ? "Guided" : "
 /** Only the keys this kind exposes; the filter is sent only when it is off (absent = kaibo default, on). */
 export const levelSettings = (kind: LevelKind, level: Level, filterOn: boolean): Settings =>
   (kind === "flexible" && !filterOn ? { level, market_filter: false } : { level });
-export const levelLabel = (kind: LevelKind, level: Level, filterOn: boolean) =>
-  `Start with ${levelTitle(kind)} · ${LEVELS[level].name}${kind === "flexible" && !filterOn ? " · filter off" : ""}`;
 export const filterText = (live: boolean, on: boolean) => (!live ? `Buys only while SPY is above its 200-day average. Switching it off arrives with the next ${NAME} release.`
   : on ? "Buys only while SPY is above its 200-day average." : `Off: ${NAME} keeps buying while SPY is below its 200-day average.`);
 export const netsLocked = (kind: LevelKind) => `${SHIELDS.length - (kind === "flexible" ? 1 : 0)} safety nets locked on`;

@@ -13,7 +13,7 @@ export function DefaultSheet({ open, onClose, s }: { open: boolean; onClose: () 
       <p className="pf-lead">You choose the pot. {NAME} chooses the stocks, buys, sells and watches itself. Every safety net is on and cannot be
         switched off in this profile.</p>
       <NetRows level="balanced" />
-      {s && <div className="pf-sheet-foot"><StartFooter s={s} label={`Start with ${NAME} default`} intent={{ kind: "default", settings: {} }} /></div>}
+      {s && <div className="pf-sheet-foot"><StartFooter s={s} intent={{ kind: "default", settings: {} }} /></div>}
     </Sheet>
   );
 }
