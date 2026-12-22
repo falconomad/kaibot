@@ -281,6 +281,7 @@ export const EVENT_SEVERITY: Record<string, EventSeverity> = {
   daily_fetch: "info",
   dividend_booked: "info",
   filing_flag_shadow: "info",
+  halt_skipped: "warn",
   headline_feed_failed: "warn",
   headline_feed_ok: "info",
   market_alarm: "info",

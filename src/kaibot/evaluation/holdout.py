@@ -49,7 +49,7 @@ ROOT = Path(__file__).resolve().parents[3]
 CONFIG = Path("config") / "holdout.yaml"
 ACCESS_LOG = "holdout_access.jsonl"  # under the data directory
 ENV_OPENING = "KAIBOT_HOLDOUT_OPENING"
-PURPOSES = ("final_check", "gate_c_tracking", "data_check")
+PURPOSES = ("final_check", "gate_c_tracking", "data_check", "side_run")  # side_run: #1910, evaluation/side_runs.py
 OPENING_KEYS = ("id", "rule", "purpose", "scripts", "max_runs", "decided_by", "decided_on", "reason")
 
 

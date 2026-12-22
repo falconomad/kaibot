@@ -56,6 +56,12 @@ notify-send: kb_notify_claim --> Web Push (VAPID, aes128gcm) to apple/google/moz
   key.
 - `notify-send` is deployed with JWT verification off: it takes no input and only drains what the database has
   already queued, with its own service key, so a stray call sends nothing that was not due.
+- Alarm (migration 0102, audit 6 B6-7, #1588): the dead-man's Healthchecks check gets `/fail` while
+  `kaibot.notify_outbox` has a row with an error in the last 24 h (that notification was lost) or a delivery has been
+  `pending` for more than 15 minutes (notify-send is not draining: down, or its secrets missing). The ping names the
+  counts only. Read it: `select kaibot.notify_path_state(now());`; the row: `select id, event_id, type, done_at, error
+  from kaibot.notify_outbox where error is not null order by id desc limit 5;`. It clears by itself once the sender
+  drains and 24 h after the last outbox error.
 - What the engine does not journal (engine issues for after the 16 Dec release): the order's fees per fill (the gain
   is before fees); the realised gain of a sale (computed from the ledger's average cost here); a withheld or skipped
   item's side (taken from the plan: a sale is never withheld).
