@@ -5,7 +5,7 @@
 .gc { scroll-margin-top: calc(var(--topbar) + var(--row)); scroll-margin-bottom: calc(var(--row) * 5); }
 .gc:active:not(:disabled) { transform: scale(.98); background-color: var(--surface-2); transition-duration: 0s; }
 /* a hover lays its veil over the card's own tint, not in its place */
-@media (hover: hover) { button.gc:hover:not(:disabled), button.kb-lcard:hover:not(:disabled) { background-image: var(--hover-veil), var(--gc-bg); } }
+@media (hover: hover) { button.gc:hover:not(:disabled) { background-image: var(--hover-veil); } }
 .gc[aria-pressed=true], .gc[aria-checked=true], .gc.picked { border-color: var(--h, var(--ink)); }
 .gc:disabled { opacity: 1; cursor: not-allowed; }
 .gc-in { display: flex; flex-direction: column; gap: var(--sp-2); height: 100%; }
