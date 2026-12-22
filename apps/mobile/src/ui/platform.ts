@@ -20,8 +20,10 @@ export const flat: ViewStyle = android ? { elevation: 0 } : {};
 /** The press the web has: the control shrinks a little and dims. No ripple beside it on Android. */
 export const pressed = (on: boolean, scale = 0.97): ViewStyle => (on ? { transform: [{ scale }], opacity: 0.85 } : {});
 
-/** How a form keeps its field above the keyboard: iOS moves the content, Android's window resizes (app.json "resize"). */
-export const keyboardBehavior = android ? undefined : ("padding" as const);
+/** How a form keeps its field above the keyboard, on both phones: the view measures how far the keyboard covers it and pads by
+ *  that much. Where Android already made the window smaller (app.json "resize") the overlap is 0 and nothing is added; inside a
+ *  full-screen sheet that draws edge to edge it may not have. */
+export const keyboardBehavior = "padding" as const;
 
 /** The free edges of the screen: status bar, Dynamic Island or cut-out, home indicator or Android's navigation bar.
  *  Both phones draw edge to edge. `bottom` is never less than 8, so a bar's last row keeps air on a phone without either. */

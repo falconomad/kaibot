@@ -124,7 +124,7 @@ function Bubble({ b, on, n, disabled, small, tap }: { b: (typeof BUBBLES)[number
   return (
     <Press onPress={() => { buzz("tick"); tap(); }} disabled={disabled} scale={0.94} accessibilityRole="checkbox" accessibilityLabel={`${sectorName(b.k)}, ${stocksWord(n)}`} accessibilityState={{ checked: on, disabled }} style={{ width: "100%", height: "100%", borderRadius: 999, borderWidth: 2, borderColor: k.h, overflow: "hidden", alignItems: "center", justifyContent: "center" }}>
       <Animated.View style={[fill, { backgroundColor: k.h, borderRadius: 999 }, grow]} />
-      <View><Icon d={SECTOR_ICON[b.k]} size={Math.round(17 * small)} color={ink} /></View><T size="cap" weight="600" maxFontSizeMultiplier={1} style={{ color: ink, fontSize: 12.6 * small, lineHeight: 14 * small, textAlign: "center" }}>{b.l}</T><T size="cap" weight="600" maxFontSizeMultiplier={1} style={{ color: ink, fontSize: 12.6 * small, lineHeight: 14 * small }}>{n}</T>
+      <View><Icon d={SECTOR_ICON[b.k]} size={Math.round(17 * small)} color={ink} /></View><T size="cap" weight="600" maxFontSizeMultiplier={1} numberOfLines={b.l.includes(" ") && b.d < 84 ? 2 : 1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ color: ink, fontSize: 12.6 * small, lineHeight: 14 * small, textAlign: "center", paddingHorizontal: 2 }}>{b.l}</T><T size="cap" weight="600" maxFontSizeMultiplier={1} style={{ color: ink, fontSize: 12.6 * small, lineHeight: 14 * small }}>{n}</T>
     </Press>
   );
 }

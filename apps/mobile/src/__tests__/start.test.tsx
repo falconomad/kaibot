@@ -53,6 +53,7 @@ test("Guided as a side run saves the profile and starts it once; while it is sen
   await fireEvent.press(screen.getByTestId("start-run"));
   await waitFor(() => expect(sent("kb_side_run_start")).toHaveLength(1));
   await fireEvent.press(screen.getByTestId("start-run"));
+  await waitFor(() => expect(screen.getByTestId("start-run")).toBeDisabled()); // drawn as being sent
   await fireEvent.press(screen.getByRole("link", { name: "Back to Profiles" }));
   expect(screen.getByTestId("level-guided")).toBeTruthy();
   expect(sent("kb_side_run_start")).toHaveLength(1);

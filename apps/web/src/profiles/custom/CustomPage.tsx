@@ -92,9 +92,11 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
   const justSaved = (loc.state as { saved?: number } | null)?.saved;
   const firstLine: SaveState = c.state.kind === "idle" && justSaved ? { kind: "saved", version: justSaved, changed: true } : c.state;
 
-  // A refused setting scrolls into view (profiles_v1.md section 4: "Refused by the server").
+  // A refused setting (or, with none named, the reason) scrolls into view (profiles_v1.md section 4: "Refused by the server").
   useEffect(() => {
-    if (c.state.kind !== "refused" || !c.state.key) return;
+    if (c.state.kind !== "refused") return;
+    setSheet(false); // the phone's review sheet would cover the reason
+    if (!c.state.key) { requestAnimationFrame(() => document.querySelector(".cp-dash > .cp-err")?.scrollIntoView?.({ block: "center" })); return; }
     const g = GROUPS.find((x) => x.keys.includes((c.state as { key: string }).key));
     if (g) { setOpen((o) => ({ ...o, [g.id]: true })); setSel(g.id); }
     requestAnimationFrame(() => document.querySelector(`[data-key="${(c.state as { key: string }).key}"]`)?.scrollIntoView?.({ block: "center" }));
