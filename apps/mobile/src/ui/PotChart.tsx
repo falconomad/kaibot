@@ -24,7 +24,7 @@ import { useScrub } from "./useScrub";
 
 const EDGE = { t: 12, b: 6, l: 4 };
 /** Room at the right for the scale's words: "$10,100" is wider than "+1.2%". */
-const gutter = (data: Curve[], view: ChartView) => (view === "usd" ? Math.max(44, Math.round(String(Math.round(Math.max(...data.map((d) => d.pot), 1))).length * 8 + 14)) : 44);
+const gutter = (data: Curve[], view: ChartView) => (view === "usd" ? Math.max(44, Math.round(String(Math.round(Math.max(...data.map((d) => d.pot), 1))).length * 8 + 18)) : 48);
 const whole = (v: number) => `$${Math.round(v).toLocaleString("en-US")}`;
 let drawnOnce = false;
 
@@ -55,18 +55,21 @@ export function PotChart({ data, start, peaks, endLine = null, same = false, bas
   const bench = benchLabel ?? (same ? { legend: "Same amount in SPY", short: "Same in SPY" } : { legend: "SPY, same start", short: "SPY" });
   const below = peaks?.[i] ?? 0, exDiv = benchLabel ? null : lastSpyExDividend(data.slice(1).map((d) => d.session));
   const gap = missingNote(missingSessions(data.filter((d) => !d.live).map((d) => d.session)), day), spyGap = benchLabel ? null : spyGapText(data.filter((d) => d.spyMissing).length);
-  const top = g?.ticks.at(-1), low = g?.ticks[0], px = (k: number) => PAD.l + (k / (data.length - 1)) * (w - PAD.l - PAD.r);
+  const top = g?.ticks.at(-1), far = (g?.ticks ?? []).filter((k) => top && k.y - top.y > height * 0.15), low = far.find((k) => k.v === (view === "usd" ? start : 0)) ?? far[0], px = (k: number) => PAD.l + (k / (data.length - 1)) * (w - PAD.l - PAD.r);
   const said = view === "peak" ? `Pot ${belowText(peaks?.at(-1) ?? 0)}${endLine ? `; the rule ends at ${Number(endLine.toFixed(1))}% below peak` : ""}`
     : view === "pct" ? `Pot ${pctText((last.pot / from.pot - 1) * 100)} versus ${bench.short} ${pctText((spy(last) / from.spy - 1) * 100)}` : `Pot ${money(last.pot)} versus ${bench.short} ${money(spy(last))}`;
+  /** Home: one legend line in per cent; under the finger the day and the dollars */
+  const brief = !table, tight = w < (same ? 345 : 310), changed = h ? markers.find((m) => data.findIndex((d) => d.session >= m.session) === i)?.label : undefined;
   const line = view === "peak" ? t.c.sDown : t.c.sPot;
   const yAt = (k: number) => { if (!g) return 0; const v = view === "peak" ? -(peaks?.[k] ?? 0) : view === "pct" ? (data[k].pot / from.pot - 1) * 100 : data[k].pot; return PAD.t + (1 - (v - g.lo) / (g.hi - g.lo)) * (height - PAD.t - PAD.b); };
   return (
     <View style={{ gap: t.space[2] }}>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: t.space[5], rowGap: t.space[1] }}>
-        {h && <T size="sm" weight="600">{day(h.session)}</T>}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: t.space[brief ? 4 : 5], rowGap: t.space[1] }}>
+        {h && <T size="sm" weight="600">{day(h.session)}{changed ? <T size="sm" weight="600" tone="ai">{` · ${changed}`}</T> : null}</T>}
         <Key colour={line}>{view === "peak" ? <T size="sm" tone="text2">{NAME} <T size="sm" weight="600">{belowText(below)}</T>{endLine ? ` · ends the rule at ${Number(endLine.toFixed(1))}%` : ""}</T>
+          : brief ? <T size="sm" tone="text2">{NAME} <T size="sm" weight="600">{h ? whole(at.pot) : changePct(at.pot, from.pot)}</T></T>
           : <T size="sm" tone="text2">{NAME} <T size="sm" weight="600">{whole(at.pot)}</T> {changePct(at.pot, from.pot)}</T>}</Key>
-        {view !== "peak" && <Key colour={t.c.sSpy} dotted><T size="sm" style={{ color: t.c.sSpyInk }}>{bench.legend}{!h && last.spyClose ? " (last close)" : ""} <T size="sm" weight="600">{whole(spy(at))}</T> {changePct(spy(at), from.spy)}</T></Key>}
+        {view !== "peak" && <Key colour={t.c.sSpy} dotted>{brief ? <T size="sm" style={{ color: t.c.sSpyInk }}>{h || tight ? bench.short : bench.legend} <T size="sm" weight="600">{h ? whole(spy(at)) : changePct(spy(at), from.spy)}</T></T> : <T size="sm" style={{ color: t.c.sSpyInk }}>{bench.legend}{!h && last.spyClose ? " (last close)" : ""} <T size="sm" weight="600">{whole(spy(at))}</T> {changePct(spy(at), from.spy)}</T>}</Key>}
       </View>
       {marks && <T size="sm" tone="text2">{`▲ ${h && days.has(h.session) ? `Orders · ${ordersText(days.get(h.session)!)}` : "Weekly orders"}`}</T>}
       {caption !== null && caption !== undefined && <T size="cap" tone="text2">{caption || "\u00a0"}</T>}
@@ -97,7 +100,6 @@ export function PotChart({ data, start, peaks, endLine = null, same = false, bas
                     </Svg>
                   </Animated.View>
                   {view !== "peak" && g.last && !h && <Animated.View style={[{ position: "absolute", left: g.last.x - 9, top: g.last.y - 9, width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, borderColor: `${t.c.live}59`, alignItems: "center", justifyContent: "center" }, late]}><View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: t.c.live }} /></Animated.View>}
-                  {markers.map((m) => { const k = data.findIndex((d) => d.session >= m.session); return k > 0 ? <T key={`l${m.session}${m.label}`} size="cap" tone="ai" maxFontSizeMultiplier={1.1} style={{ position: "absolute", top: 0, left: Math.min(px(k) + 4, w - 64) }}>{m.label}</T> : null; })}
                   {top && <T size="cap" tone="text2" maxFontSizeMultiplier={1.1} style={{ position: "absolute", right: 0, top: top.y - 9 }}>{top.label}</T>}
                   {low && low !== top && <T size="cap" tone="text2" maxFontSizeMultiplier={1.1} style={{ position: "absolute", right: 0, top: low.y - 9 }}>{low.label}</T>}
                 </>
@@ -105,7 +107,7 @@ export function PotChart({ data, start, peaks, endLine = null, same = false, bas
             </View>
           </GestureDetector>
           {marks && g && <Svg width={w} height={9} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{data.map((d, k) => (days.has(d.session) ? <Path key={d.session} d={`M${px(k)},1 l4,7 h-8 z`} fill={t.c.slate} /> : null))}</Svg>}
-          <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flexDirection: "row", justifyContent: "space-between" }}><T size="cap" tone="text2">{day(data[0].session)}</T><T size="cap" tone="text2">{last.live ? "now" : day(last.session)}</T></View>
+          <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flexDirection: "row", justifyContent: "space-between", paddingRight: right - t.space[2] }}><T size="cap" tone="text2">{day(data[0].session)}</T><T size="cap" tone="text2">{last.live ? "now" : day(last.session)}</T></View>
         </>
       )}
       {(views || controls || table) && <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: t.space[2] }}>
