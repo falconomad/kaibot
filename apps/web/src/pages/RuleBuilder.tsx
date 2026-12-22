@@ -346,8 +346,8 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
         {Array.from({ length: SIGNALS_MAX }, (_, i) => {
           const id = fields.signals[i], s = id ? menu.find((x) => x.id === id) : null;
           return id ? (
-            <button key={i} type="button" className="full" aria-label={`Remove ${s?.title ?? id}`} onClick={() => { setSigFull(false); edit(() => setFields((f) => ({ ...f, signals: toggleSignal(f.signals, id) }))); }}>
-              <i aria-hidden="true">{i + 1}</i><span>{s?.title ?? id}</span><span aria-hidden="true">×</span></button>
+            <button key={i} type="button" className="full" onClick={() => { setSigFull(false); edit(() => setFields((f) => ({ ...f, signals: toggleSignal(f.signals, id) }))); }}>
+              <i aria-hidden="true">{i + 1}</i><span><span className="sr-only">Remove </span>{s?.title ?? id}</span><span aria-hidden="true">×</span></button>
           ) : <span key={i}><i aria-hidden="true">{i + 1}</i><span>{i === 0 ? "tap a card below" : "add one more, if you like"}</span></span>;
         })}
       </div>

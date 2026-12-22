@@ -85,6 +85,6 @@ describe("Activity: the label once in full, no tag on every row (#1325)", () => 
     expect(html).not.toContain('class="row-tag"');
     expect(text(html)).not.toContain("Experiment: failed the ten-year test");
     expect(html).toContain('aria-label="Activity · Trend momentum: Experiment: failed the ten-year test"');
-    expect(html).toContain('class="chips chips-scroll"');
+    expect(html).toContain('class="act-tools"');
   });
 });

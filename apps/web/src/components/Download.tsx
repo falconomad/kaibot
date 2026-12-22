@@ -12,17 +12,47 @@ import { download, fillsCsv, monthWord, parseStatement, potCsv, statementCsv, ty
 import { ErrorState } from "./States";
 import { NAME } from "../brand/brand";
 import { resultsRpc } from "../lib/resultsRpc";
+import { TChip, TONE_ICON } from "./Tone";
 
 const usd = (v: number | null) => (v === null ? "—" : money(v));
 const pctS = (v: number | null) => (v === null ? "—" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v * 100).toFixed(2)}%`);
 
-export function DownloadBlock({ run, series }: { run: Run; series: SeriesPoint[] | undefined }) {
-  const [month, setMonth] = useState<string | null>(null);
-  const q = useQuery({ queryKey: ["statement", run.id, month], queryFn: () => resultsRpc.statement(run.id, month ? `${month}-01` : null),
-    staleTime: STALE.daily, retry: false });
-  const s = parseStatement(q.data);
+const useStatement = (run: Run, month: string | null) => useQuery({ queryKey: ["statement", run.id, month],
+  queryFn: () => resultsRpc.statement(run.id, month ? `${month}-01` : null), staleTime: STALE.daily, retry: false });
+
+/** The three files of the month in hand; one that has nothing in it yet cannot be pressed. */
+function Files({ run, series, s }: { run: Run; series: SeriesPoint[] | undefined; s: Statement | null }) {
   const pot = series?.some((p) => p.marked) ? series : null;
   const file = (what: string) => `${NAME.toLowerCase()}-${run.id}-${s?.month ?? "all"}-${what}.csv`;
+  return (
+    <div className="res-dl-btns">
+      <button type="button" disabled={!s} onClick={() => s && download(file("statement"), statementCsv(s))}>Statement (CSV)</button>
+      <button type="button" disabled={!s || !s.fills.length} onClick={() => s && download(file("fills"), fillsCsv(s))}>
+        Fills (CSV){s ? ` · ${s.fills.length}` : ""}</button>
+      <button type="button" disabled={!pot} onClick={() => pot && download(`${NAME.toLowerCase()}-${run.id}-pot-by-day.csv`, potCsv(pot))}>Pot by day (CSV)</button>
+    </div>
+  );
+}
+
+/** Results' last card (approved prototype, colour v6): the newest month's files at once; the statement itself, and the
+ *  other months, open in the sheet (DownloadBlock below, which shares this query). */
+export function DownloadCard({ run, series, onOpen }: { run: Run; series: SeriesPoint[] | undefined; onOpen: () => void }) {
+  const q = useStatement(run, null);
+  const s = parseStatement(q.data);
+  return (
+    <section className="card res-dl tfill t-cyan" aria-labelledby="dlc-h">
+      <div className="res-dl-head"><TChip d={TONE_ICON.download} /><h2 id="dlc-h">Download</h2>{s && <span className="muted">{monthWord(s.month)}{s.closed ? "" : " so far"}</span>}</div>
+      {q.isError && <ErrorState compact what="The statement" error={q.error} retry={() => q.refetch()} />}
+      <Files run={run} series={series} s={s} />
+      <button type="button" className="linkish" aria-haspopup="dialog" onClick={onOpen}>See the statement, any month</button>
+    </section>
+  );
+}
+
+export function DownloadBlock({ run, series }: { run: Run; series: SeriesPoint[] | undefined }) {
+  const [month, setMonth] = useState<string | null>(null);
+  const q = useStatement(run, month);
+  const s = parseStatement(q.data);
   return (
     <section className="card res-dl" aria-labelledby="dl-h">
       <h2 id="dl-h">Download</h2>
@@ -37,12 +67,7 @@ export function DownloadBlock({ run, series }: { run: Run; series: SeriesPoint[]
         </label>
         <StatementView s={s} />
       </>)}
-      <div className="res-dl-btns">
-        <button type="button" disabled={!s} onClick={() => s && download(file("statement"), statementCsv(s))}>Statement (CSV)</button>
-        <button type="button" disabled={!s || !s.fills.length} onClick={() => s && download(file("fills"), fillsCsv(s))}>
-          Fills (CSV){s ? ` · ${s.fills.length}` : ""}</button>
-        <button type="button" disabled={!pot} onClick={() => pot && download(`${NAME.toLowerCase()}-${run.id}-pot-by-day.csv`, potCsv(pot))}>Pot by day (CSV)</button>
-      </div>
+      <Files run={run} series={series} s={s} />
     </section>
   );
 }

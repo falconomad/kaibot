@@ -70,19 +70,18 @@ function fillWhy(it: Fill) {
 const itemTs = (it: Item) => (it.kind === "fill" ? fillTime(it).ts : it.ts);
 
 /** #1325: one order, whatever the number of fills: "Sold BIIB" · "9 shares at $301.11 average · a big daily move".
- *  S7-22 (#1657): the right column is always the order's value, so it can be scanned; a sale's result (gain or loss,
- *  with its sign) is a second, smaller line under it. */
+ *  The right side (approved prototype, 22 Dec 2026): a sale's result as a pill, a buy's amount plain. A sale whose result
+ *  is not known yet shows its proceeds, plain; the proceeds of every sale are in its sheet. */
 function orderView(o: Order): View {
   const sold = o.side === "sell";
   const why = sold ? orderWhy(o) : null;
   const at = `${sharesText(o.qty)} at ${px(o.avgPx)}${o.fills.length > 1 ? " average" : ""}`;
   return { icon: sold ? "sold" : "bought", head: `${sold ? "Sold" : "Bought"} ${o.symbol}`,
     line: [at, why, o.fills.length > 1 ? `${o.fills.length} fills` : null].filter(Boolean).join(" · "),
-    value: money(o.value), valueTone: "",
-    sub: o.pnl !== null ? { text: signedMoney(o.pnl), tone: tone(o.pnl) } : undefined };
+    ...(o.pnl !== null ? { value: signedMoney(o.pnl), valueTone: tone(o.pnl), result: true } : { value: money(o.value), valueTone: "" }) };
 }
-/** What one row shows. `sub`: a second, smaller figure under `value` (a sale's result). */
-interface View { icon: string; head: string; line: string; value: string; valueTone: string; sub?: { text: string; tone: string } }
+/** What one row shows. `result`: `value` is a sale's gain or loss, said so to a screen reader. */
+interface View { icon: string; head: string; line: string; value: string; valueTone: string; result?: boolean }
 
 /** S7-22 (#1657): the clock time most of a day's timed rows share ("21:59 (15:59 ET)": every order of the weekly rule
  *  fills at the close), said once in the day's header; a row keeps its own time only when it differs. Null when no
@@ -233,8 +232,10 @@ export function Tape() {
         {/* page map v6 (#1600): Activity is Portfolio's third segment */}
         <PortfolioSeg at="activity" />
         <p className="muted desk-only" style={{ margin: 0 }}>What {NAME} did, and what it passed on.</p>
-        <div className="chips chips-scroll" role="group" aria-label="Show">
-          {shownFilters.map(([k, l]) => <button key={k} type="button" className="chip-btn" aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>)}
+        <div className="act-tools">
+          <div className="seg" role="group" aria-label="Show">
+            {shownFilters.map(([k, l]) => <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>)}
+          </div>
           <span className="act-search">
             <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M10.5 17 A6.5 6.5 0 1 0 10.5 4 A6.5 6.5 0 1 0 10.5 17 Z M15.5 15.5 L20 20" /></svg>
             <input type="search" value={symbol ?? ""} onChange={(e) => setSymbol(e.target.value)} placeholder="Stock" aria-label="Find a stock"
@@ -252,7 +253,7 @@ export function Tape() {
           : all.length ? "Nothing of this kind in the loaded part. Choose All, or load older entries."
           : `Nothing yet. ${NAME}'s buys and sells are listed here as the broker fills them.`}</Empty>
       ) : (
-        <ul className="rows act-rows tinted" aria-label={expShown ? `Activity · ${ruleName(expShown.strategy)}: ${experimentTag(expShown)}` : "Activity"}>
+        <ul className="act-rows tinted" aria-label={expShown ? `Activity · ${ruleName(expShown.strategy)}: ${experimentTag(expShown)}` : "Activity"}>
           {rows.map((r, i) => {
             const d = dateEt(r.ts), head = d !== lastDay;
             lastDay = d;
@@ -263,12 +264,12 @@ export function Tape() {
               : r.kind === "ca" ? caView(r.c) : r.kind === "unf" ? unfView(r.u) : r.kind === "order" ? orderView(r.o) : r.kind === "plan" ? planView(r.p) : rowView(r.it);
             const sym = r.kind === "item" ? r.it.symbol : r.kind === "order" ? r.o.symbol : r.kind === "ca" ? r.c.symbol : r.kind === "unf" ? r.u.symbol : null;
             const side = r.kind === "order" ? r.o.side : null; // the corner mark: bought or sold
-            // colour v6: a decision is blue, a halt or an alert amber (a breach keeps the red row it had)
+            // colour v6: a decision is blue, a halt or an alert amber (approved prototype); the words say which limit
             const t: Tone | null = sym ? null : r.kind === "plan" ? "blue" : r.kind === "halt" || (r.kind === "ca" && r.c.tone !== "note") ? "amber" : "grey";
             const own = timedKind(r) ? clock(r.ts) : null;
             const timed = own !== null && own !== dayTime;
             return (
-              <li key={`${r.kind}-${r.ts}-${i}`}>
+              <li key={`${r.kind}-${r.ts}-${i}`} className={`${head ? "day-first" : ""}${rows[i + 1] && dateEt(rows[i + 1].ts) === d ? "" : " day-last"}`}>
                 {head && <h2 className="day-head">{d}{dayTime && <span className="day-sum day-time"> · {atWords(r.ts, dayTime)}</span>}{sum && <span className="day-sum"> · {sum}</span>}</h2>}
                 <button type="button" className={`row ${(r.kind === "halt" && haltTone(r.h.kind) === "breach") || (r.kind === "ca" && r.c.tone === "alert") ? "alert" : ""}${t && t !== "grey" ? ` tn t-${t}` : ""}`} style={sym ? tint(sym) : undefined} aria-haspopup="dialog" onClick={() => setOpen(r)}>
                   {/* the company's tile when the row is about a stock; a neutral icon tile otherwise, so the column lines up */}
@@ -277,8 +278,7 @@ export function Tape() {
                   {/* #1325: no "Experiment" tag on every row: one rule runs, and the row above the list says it once */}
                   <span className="row-mid"><b>{v.head}</b><span className="muted">{v.line}{timed ? ` · ${own}` : ""}</span></span>
                   {/* the tone (and its arrow) on the figure itself: on the column it was a flex item of its own, above the figure */}
-                  {v.value && <span className="row-end num"><b className={v.valueTone || undefined}>{v.value}</b>
-                    {v.sub && <span className={`row-sub ${v.sub.tone}`}><span className="sr-only"> result </span>{v.sub.text}</span>}</span>}
+                  {v.value && <span className="row-end num">{v.result && <span className="sr-only">result </span>}<b className={v.valueTone || undefined}>{v.value}</b></span>}
                 </button>
               </li>
             );

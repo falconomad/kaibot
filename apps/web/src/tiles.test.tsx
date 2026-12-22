@@ -73,6 +73,6 @@ describe("Activity", () => {
     expect(rows).toHaveLength(2);
     for (const r of rows) expect(r).toMatch(/^[^>]*>(?:<span class="sidetile">)?(<span class="badge(?: logo| sys[^"]*)?")/);
     expect(html).toContain('class="badge logo"');
-    expect(html).toContain('class="badge sys halt t-amber"'); // colour v6: a halt is amber
+    expect(html).toContain('class="badge sys halt t-amber"');
   });
 });

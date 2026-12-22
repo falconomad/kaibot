@@ -2,7 +2,7 @@
 """#1363 / #1291 "Against the test", #1290 the statement and downloads on Results, and #1289 the review-date line on
 Home (lane bff2).
 
-Since S7-23 (#1679) the two are in their own places: Results' row "Statement and downloads" opens a sheet with the
+Since S7-23 (#1679) the two are in their own places: Results' button "See the statement, any month" opens a sheet with the
 month's statement, and the rule's page says "Against the test" in its Evidence, only when there is a report; at 320, 393
 and 1440 px nothing sticks out. Home on Mon 25 Jan 2027 (6 days before the experiment's end date) shows the
 review line under the experiment label, and on 22 Jan it does not."""
@@ -75,14 +75,14 @@ def run(browser, dist, fails: list[str]) -> None:
     for w, h in [(320, 568), (393, 852), (1440, 900)]:
         ctx, pg = page(browser, AT, Mock("running", AT), "/results", w, h)
         try:
-            pg.click("button:has-text('Statement and downloads')", timeout=15000)
+            pg.click("button:has-text('See the statement')", timeout=15000)
             pg.wait_for_selector("[role=dialog] #dl-h", timeout=8000)
             pg.wait_for_selector("[role=dialog] .res-dl-figs", timeout=8000)
             pg.wait_for_timeout(800)
             over, wide, txt = pg.evaluate("(() => { const d = document.querySelector('[role=dialog]'); return [document.documentElement.scrollWidth > innerWidth + 1, "
                                           "d.scrollWidth > d.clientWidth + 1 || d.getBoundingClientRect().right > innerWidth + 1, d.innerText]; })()")
             if SHOTS:
-                pg.locator(".res-dl").screenshot(path=f"{SHOTS}/download_{w}.png")
+                pg.locator("[role=dialog] .res-dl").screenshot(path=f"{SHOTS}/download_{w}.png")
         except Exception as e:
             over, wide, txt = True, True, str(e)[:120]
         print(f"  results {w}: overflow={over} sheet wide={wide} adds up={'Adds up to the ledger to the cent.' in txt}")

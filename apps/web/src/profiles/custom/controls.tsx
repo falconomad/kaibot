@@ -72,10 +72,14 @@ export function SettingRow({ f, ctx }: { f: ProfileField; ctx: RowCtx }) {
           onValue={(n) => set(n)} onBad={(b) => ctx.invalid(f.key, b)} />;
   } else if (is(f, "enum") && f.key === "rule") {
     control = (
-      <RadioGroup<string> labelledBy={labelId} className="cp-cards" optClass="cp-card" value={typeof v === "string" ? v : null}
-        onChange={(x) => set(x)}
-        options={(f.options ?? []).map((o) => ({ value: o, label: optionLabel(f, o), disabled: lock,
-          content: <><b>{optionLabel(f, o)}</b>{optSentence(f, o)}</> }))} />
+      <>
+        <RadioGroup<string> labelledBy={labelId} className="cp-cards" optClass="cp-card" value={typeof v === "string" ? v : null}
+          onChange={(x) => set(x)}
+          options={(f.options ?? []).map((o) => ({ value: o, label: optionLabel(f, o), disabled: lock,
+            content: <><b>{optionLabel(f, o)}</b>{optSentence(f, o)}</> }))} />
+        {/* docs/api/profiles.md, "Custom's stocks, rule and replays": a run keeps its rule while it holds that rule's stocks */}
+        <p className="muted cp-sent">A run that holds stocks keeps the rule that bought them. Save another rule here and that run buys nothing more: start a new run to use it.</p>
+      </>
     );
   } else if (is(f, "enum") && f.key === "universe") {
     control = (

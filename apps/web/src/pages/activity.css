@@ -1,8 +1,7 @@
 /* Activity's own rules (pages/Activity.tsx): moved out of app.css on 18 Dec 2026 (first-load CSS budget). */
 /* #1325: a send day's summary beside its date, in sentence case */
 .day-head .day-sum { font-weight: 500; letter-spacing: 0; text-transform: none; }
-/* S7-22 (#1657): a sale's result under its value, smaller; the stock search beside the chips */
-.row-end .row-sub { font-size: var(--t-cap); font-weight: 600; }
+/* S7-22 (#1657): the stock search beside the filter */
 .act-search { position: relative; display: inline-flex; align-items: center; flex: none; }
 .act-search input { width: 7.5em; min-height: 44px; padding: 0 var(--sp-8) 0 var(--sp-8); border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: transparent; color: var(--text);
   text-transform: uppercase; font-size: var(--t-sm); }
@@ -11,10 +10,24 @@
 .act-search input::-webkit-search-cancel-button { display: none; }
 .act-search-x { position: absolute; right: var(--sp-hair); min-width: 40px; min-height: 40px; padding: 0; border: 0; background: none; color: var(--text-2); }
 .order-fills { margin: 0; padding-left: var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--t-sm); }
-/* Activity: the filter chips stay on one line and scroll sideways inside their row */
-.chips-scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 calc(var(--sp-4) * -1); padding: 0 var(--sp-4) var(--sp-hair); scroll-padding: 0 16px; scroll-snap-type: x proximity; }
-.chips-scroll::-webkit-scrollbar { display: none; }
-.chips-scroll > * { flex: none; scroll-snap-align: start; }
-@media (min-width: 761px) { .chips-scroll { margin: 0; padding: 0; flex-wrap: wrap; } }
+/* the filter (approved prototype): one segment, then the stock search and "Test only" */
+.act-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
+.act-tools .seg button[aria-pressed=true] { background: var(--text); color: var(--bg); }
+@media (max-width: 420px) { .act-tools .seg button { padding: 0 var(--sp-3); } }
+@media (max-width: 359px) { .act-tools .seg button { padding: 0 var(--sp-2); } }
+/* one card per day: its heading and its rows */
+.act-rows { list-style: none; margin: 0; padding: 0; }
+.act-rows > li { border: solid var(--line); border-width: 0 1px; background: var(--surface); overflow: hidden; }
+.act-rows > .day-first { border-top-width: 1px; border-radius: var(--r-card) var(--r-card) 0 0; }
+.act-rows > .day-last { border-bottom-width: 1px; border-bottom-left-radius: var(--r-card); border-bottom-right-radius: var(--r-card); }
+.act-rows > .day-last + li { margin-top: var(--sp-4); }
+.act-rows > li:not(.day-first) > .row { border-top: 1px solid var(--line); }
+@media (prefers-reduced-motion: no-preference) {
+  .act-rows > li:nth-child(-n+12) { animation: act-rise var(--d-base) var(--ease) backwards; }
+  .act-rows > li:nth-child(2) { animation-delay: calc(var(--d-fast) / 3); }
+  .act-rows > li:nth-child(3) { animation-delay: calc(var(--d-fast) * 2 / 3); }
+  .act-rows > li:nth-child(n+4) { animation-delay: var(--d-fast); }
+}
+@keyframes act-rise { from { opacity: 0; transform: translateY(var(--sp-2)); } }
 /* colour v6: the day's heading stays grey; the filled rows (decisions, alerts) read --slate */
 .act-rows .row.tn .muted { color: var(--slate); }
