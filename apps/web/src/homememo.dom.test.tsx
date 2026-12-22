@@ -14,8 +14,9 @@ import type { Overview } from "./lib/api";
 import { parseBook, parseSeries } from "./lib/book";
 import type { Marks } from "./lib/marks";
 import { HomeStatus } from "./components/StatusRows";
-import { Live } from "./pages/Home";
+import { Live, loadLow } from "./pages/Home";
 import { ctxFor, emptyOverview, paperRun } from "./pages/testkit";
+await loadLow(); // Home's second file, as on a page that has settled
 
 const renders = vi.hoisted(() => {
   const n = { HomeStatus: 0, Meter: 0 };

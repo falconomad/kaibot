@@ -16,9 +16,10 @@ import { mount, unmount } from "./a11y/dom";
 import type { Overview } from "./lib/api";
 import { parseBook, parseSeries } from "./lib/book";
 import type { Marks } from "./lib/marks";
-import { Live } from "./pages/Home";
+import { Live, loadLow } from "./pages/Home";
 import { Positions } from "./pages/Positions";
 import { ctxFor, emptyOverview, paperRun, render } from "./pages/testkit";
+await loadLow(); // Home's second file, as on a page that has settled
 
 const asked = vi.hoisted(() => ({ marks: vi.fn<() => Promise<unknown>>(), prices: vi.fn<(on: (s: unknown) => void, onDown?: (down: boolean) => void) => () => void>() }));
 vi.mock("./lib/api", async () => {

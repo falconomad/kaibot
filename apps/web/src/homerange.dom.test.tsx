@@ -6,8 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount, unmount } from "./a11y/dom";
 import type { Overview } from "./lib/api";
 import { parseBook, parseSeries } from "./lib/book";
-import { Live } from "./pages/Home";
+import { Live, loadLow } from "./pages/Home";
 import { ctxFor, emptyOverview, paperRun } from "./pages/testkit";
+await loadLow(); // Home's second file, as on a page that has settled
 
 vi.mock("./lib/api", async () => {
   const kit = await import("./pages/testkit-api");
