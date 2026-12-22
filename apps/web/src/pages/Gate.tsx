@@ -1,6 +1,7 @@
 // S41: the go/no-go review. Read-only: the verdict is computed by the engine from stored trades against the
 // pre-registered bar (config/gate.yaml) and written to an append-only table. This page has no controls that change
 // anything, and there is no live-trading switch anywhere in Kaibot (paper only).
+import { REVIEW } from "../lib/ruleEvidence";
 import "./gate.css";
 import { RULE_WHAT } from "../lib/rulewhat";
 import { useQuery } from "@tanstack/react-query";
@@ -100,7 +101,7 @@ export function Gate({ embedded = false }: { embedded?: boolean }) {
       {!embedded && <h1 className="page-title">Good enough for real money?</h1>}
       <section className="card" aria-labelledby="gate-h">
         <h2 id="gate-h" className="sr-only">The verdict</h2>
-        <p className="verdict">{latest ? gateOverallText(latest.overall) : `No review yet. ${NAME} writes one after each session closes.`}</p>
+        <p className="verdict">{latest ? gateOverallText(latest.overall) : REVIEW.none}</p>
         {/* W-8 (#885): no "N / 900" here: that bar counts closed trades, and the rule that trades now books none */}
         {latest && (
           <div className="kv" style={{ marginTop: "var(--sp-3)" }}>
@@ -112,10 +113,8 @@ export function Gate({ embedded = false }: { embedded?: boolean }) {
               {across.sessions}{across.since ? ` since ${day(across.since)}` : ""} · {across.releases} code version{across.releases === 1 ? "" : "s"}</span></>}
           </div>
         )}
-        <p className="muted" style={{ fontSize: "var(--t-sm)" }}>This report counts closed trades. The rule that trades now holds stocks for weeks and books no
-          trades in it, so it can neither pass nor fail here; real money stays barred for it (its ten-year verdict is below). The
-          review's count starts again with each new version of {NAME}; the run's own sessions are counted across them.</p>
-        <p style={{ fontSize: "var(--t-sm)", marginBottom: 0 }}><b>There is no go-live button.</b><span className="desk-only"> {NAME} trades paper only; passing the pass mark opens a written discussion.</span></p>
+        <p className="muted" style={{ fontSize: "var(--t-sm)" }}>{REVIEW.counts}</p>
+        <p style={{ fontSize: "var(--t-sm)", marginBottom: 0 }}><b>{REVIEW.noButton}</b><span className="desk-only"> {NAME} trades paper only; passing the pass mark opens a written discussion.</span></p>
       </section>
       <V3Verdicts exps={exps} />
       {latest && (strategies.length
@@ -123,7 +122,7 @@ export function Gate({ embedded = false }: { embedded?: boolean }) {
           <Accordion key={k} title={<RuleName code={k} exp={findExperiment(k, exps)} plain />} hint={gateStatusText(st.status).label}>
             <StrategyCard name={k} st={st} exp={findExperiment(k, exps)} daily={daily} />
           </Accordion>))
-        : <section className="card"><Empty>The latest review judged no rule: none traded on the current version yet.</Empty></section>)}
+        : <section className="card"><Empty>{REVIEW.empty}</Empty></section>)}
       {q.data.history.length > 1 && (
         <Accordion title="Verdict history" hint={`${q.data.history.length} reports`}>
           <ul className="check-list">
@@ -135,9 +134,7 @@ export function Gate({ embedded = false }: { embedded?: boolean }) {
         </Accordion>
       )}
       <Accordion title="How the day rules' pass mark was fixed">
-        <p style={{ margin: 0, fontSize: "var(--t-sm)" }}>The pass mark was fixed before any of these weeks were traded: ≥ {BAR.trades} trades over ≥ {BAR.months} months, t &gt; {BAR.t} after costs,
-          deflated Sharpe &gt; 0, above the {BAR.randomPct}th percentile of 1,000 random entries, a higher Sharpe than SPY, and never further below peak than the level allows.{" "}
-          {NAME} computes this report and it can't be edited afterwards.</p>
+        <p style={{ margin: 0, fontSize: "var(--t-sm)" }}>{REVIEW.fixed(BAR)}</p>
         {latest && (
           <p className="muted" style={{ fontSize: "var(--t-cap)", margin: 0 }}>
             Review for {day(latest.session)} · computed {timeBoth(latest.ts)}
