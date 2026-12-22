@@ -135,6 +135,25 @@
 .cp-sum p { margin: 0; }
 .cp-save { width: 100%; }
 
+/* the universe picker (#1914): tabs, sector chips, lists, the ticker search; provisional until INTERACTIONS.md */
+.cp-uni { display: flex; flex-direction: column; gap: var(--sp-3); }
+.cp-uni-count { margin: 0; font-size: var(--t-xl); }
+.cp-tabs { display: flex; gap: var(--sp-1); overflow-x: auto; }
+.cp-tabs [role=tab] { flex: none; font-size: var(--t-sm); padding: 0 var(--sp-4); }
+.cp-tabs [role=tab][aria-selected=true] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.cp-uni-panel { display: flex; flex-direction: column; gap: var(--sp-3); min-height: calc(var(--row) * 2); }
+.cp-chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.cp-sec .num { color: var(--text-2); }
+.cp-sec[aria-pressed=true] .num { color: inherit; }
+.cp-lists { display: flex; flex-direction: column; gap: var(--sp-2); }
+.cp-listrow { display: flex; justify-content: space-between; align-items: center; height: auto; min-height: var(--row); padding: 0 var(--sp-4); border-radius: var(--r-row); font-weight: 400; }
+.cp-listrow[aria-checked=true] { border: 2px solid var(--sea); background: var(--sea-tint); }
+.cp-search { display: flex; flex-direction: column; gap: var(--sp-1); }
+.cp-search-row { display: flex; gap: var(--sp-2); }
+.cp-search-row input { flex: 1; min-width: 0; }
+.cp-results { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.cp-results li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: var(--tap); border-top: 1px solid var(--line); }
+
 @media (prefers-reduced-motion: reduce) {
   .cp-risk, .cp-acc-body:not([hidden]) { animation: none; }
   .cp-prog i, .cp-chev { transition: none; }

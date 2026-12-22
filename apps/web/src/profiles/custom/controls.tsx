@@ -6,6 +6,7 @@ import { useId, type ReactNode } from "react";
 import { RadioGroup } from "../../components/ConfigControls";
 import { Slider, Toggle } from "./inputs";
 import { Chip } from "../Picker";
+import { count, fromSettings, stocksWord } from "./universe";
 import type { AlwaysOn, Capabilities, Json, Level, ProfileField, Settings } from "./contract";
 import {
   type Group, WORDS, fieldMap, is, groupCount, hasSwitch, isOff, label, levelOf, onValue, optionLabel, risk, sentence, show,
@@ -38,6 +39,9 @@ export function NetChip({ on, small }: { on: boolean; small?: boolean }) {
   );
 }
 export { Chip };
+
+/** "497 stocks" for the Which stocks row; a list's size is known only inside the picker. */
+const uniCount = (eff: Settings) => { const u = fromSettings(eff); return u.mode === "list" ? "Your checked list" : stocksWord(count(u, [])); };
 
 export function SettingRow({ f, ctx }: { f: ProfileField; ctx: RowCtx }) {
   const id = useId();
@@ -74,7 +78,7 @@ export function SettingRow({ f, ctx }: { f: ProfileField; ctx: RowCtx }) {
   } else if (is(f, "enum") && f.key === "universe") {
     control = (
       <button type="button" className="cp-unirow" disabled={lock || !ctx.openUniverse} onClick={() => ctx.openUniverse?.()} aria-describedby={labelId}>
-        <span><b>{universeWords(ctx.eff)}</b><span className="muted">Change which stocks</span></span><span aria-hidden="true">›</span>
+        <span><b>{universeWords(ctx.eff)}</b><span className="muted num">{uniCount(ctx.eff)}</span></span><span aria-hidden="true">›</span>
       </button>
     );
   } else if (is(f, "enum")) {

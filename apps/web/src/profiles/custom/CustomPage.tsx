@@ -6,7 +6,7 @@
 import "../profiles.css";
 import "./custom.css";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { Sheet } from "../../components/Sheet";
 import { ErrorState } from "../../components/States";
@@ -19,6 +19,21 @@ import { GROUPS, STEPS, changed, effective, label, summary, type GroupId } from 
 import { TypedConfirm } from "./TypedConfirm";
 import { profilesRpc } from "./profilesRpc";
 import { useCustom, type SaveState } from "./useCustom";
+import { fromSettings, toSettings } from "./universe";
+
+// #1914: the universe picker is its own chunk, fetched when it is first opened (profiles_v1.md section 7)
+const UniversePicker = lazy(() => import("./UniversePicker").then((m) => ({ default: m.UniversePicker })));
+
+/** The Which stocks sheet over the wizard or the dashboard; Done writes the five universe settings into the draft. */
+function Universe({ c, open, onClose }: { c: ReturnType<typeof useCustom>; open: boolean; onClose: () => void }) {
+  if (!open) return null;
+  return (
+    <Suspense fallback={null}>
+      <UniversePicker open={open} value={fromSettings(c.eff)} onClose={onClose} onDone={(u) => { c.setMany(toSettings(u)); onClose(); }} />
+    </Suspense>
+  );
+}
+const universeLive = (caps: Capabilities) => !!caps.fields.find((f) => f.key === "universe")?.live;
 import { NAME } from "../../brand/brand";
 
 export const CAPS_KEY = ["profiles", "capabilities"] as const;
@@ -90,7 +105,9 @@ function Wizard({ caps }: { caps: Capabilities }) {
   const last = STEPS.length - 1;
   const go = (n: number) => setStep(Math.max(0, Math.min(last, n)));
   const busy = c.state.kind === "saving";
-  const ctx: RowCtx = { caps, eff: c.eff, base: null, busy, errors: c.errors, set: c.set, invalid: c.invalid };
+  const [uni, setUni] = useState(false);
+  const ctx: RowCtx = { caps, eff: c.eff, base: null, busy, errors: c.errors, set: c.set, invalid: c.invalid,
+    openUniverse: universeLive(caps) ? () => setUni(true) : undefined };
   const g = GROUPS[step];
   const nameBad = c.state.kind === "refused" && c.state.key === "name";
 
@@ -141,6 +158,7 @@ function Wizard({ caps }: { caps: Capabilities }) {
           : <button type="button" className="primary" disabled={busy || c.blocked || !name.trim()} onClick={c.save}>{busy ? "Saving and testing…" : "Save and test"}</button>}
       </div>
       {c.blocked && step === last && <p className="cp-err" role="alert">Fix the values marked in red first: {Object.values(c.errors).join(" ")}</p>}
+      <Universe c={c} open={uni} onClose={() => setUni(false)} />
       <TypedConfirm open={c.state.kind === "confirm" || (busy && c.off.length > 0)} nets={c.offFields} version={1} busy={busy}
         onConfirm={c.confirm} onKeep={c.keepOn} onClose={c.cancel} />
     </div>
@@ -187,7 +205,9 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
   const c = useCustom(caps, p.settings, { id: p.id, name: p.name, baseVersion: saved.version, onSaved });
   const base = effective(caps, saved.settings);
   const busy = c.state.kind === "saving";
-  const ctx: RowCtx = { caps, eff: c.eff, base, busy, errors: c.errors, set: c.set, invalid: c.invalid };
+  const [uni, setUni] = useState(false);
+  const ctx: RowCtx = { caps, eff: c.eff, base, busy, errors: c.errors, set: c.set, invalid: c.invalid,
+    openUniverse: universeLive(caps) ? () => setUni(true) : undefined };
   const nChanged = changed(caps, base, c.eff).length;
   const nOff = c.off.length;
   const tally = `${nChanged} change${nChanged === 1 ? "" : "s"} · ${nOff} net${nOff === 1 ? "" : "s"} off`;
@@ -267,6 +287,7 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
           </Sheet>
         </>
       )}
+      <Universe c={c} open={uni} onClose={() => setUni(false)} />
       <TypedConfirm open={c.state.kind === "confirm" || (busy && nOff > 0)} nets={c.offFields} version={next} busy={busy}
         onConfirm={c.confirm} onKeep={c.keepOn} onClose={c.cancel} />
     </div>
