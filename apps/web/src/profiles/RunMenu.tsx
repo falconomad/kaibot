@@ -32,7 +32,7 @@ export function RunMenu({ open, onClose, run, runs, pickRun, todayPnl }: { open:
       </ul>
       <div className="kb-runmenu-actions">
         <button type="button" className="primary" onClick={() => go("/start")}>+ Add a profile</button>
-        {cur?.kind === "custom" && isLazyRoute("/profiles/custom") && <button type="button" onClick={() => go("/profiles/custom")}>Edit settings of {run.label ?? `Run ${run.id}`}</button>}
+        {cur?.kind === "custom" && cur.profileId && isLazyRoute("/profiles/custom") && <button type="button" onClick={() => go(`/profiles/custom/${cur.profileId}`)}>Edit settings of {run.label ?? `Run ${run.id}`}</button>}
       </div>
     </Sheet>
   );

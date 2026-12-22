@@ -26,7 +26,7 @@ export function NetsOffSheet({ open, onClose, run, keys, profileId, editable }: 
       </ul>
       <p className="muted" style={{ fontSize: "var(--t-cap)" }}>Every change is logged. Your Stop and sell button always works, and {NAME}&apos;s
         integrity checks stay on.</p>
-      {editable && isLazyRoute("/profiles/custom") && <Link className="btn primary" to="/profiles/custom" onClick={onClose}>Edit settings</Link>}
+      {editable && profileId && isLazyRoute("/profiles/custom") && <Link className="btn primary" to={`/profiles/custom/${profileId}`} onClick={onClose}>Edit settings</Link>}
     </Sheet>
   );
 }
