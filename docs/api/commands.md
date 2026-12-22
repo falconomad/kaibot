@@ -48,14 +48,29 @@ export interface CommandResult {
 ## A new main run names the run it replaces (0111, #1999)
 
 `kb_new_run(p_amount, p_level, p_idem, p_profile, p_replaces)` and `kb_side_run_promote(p_id, p_idem, p_confirm,
-p_replaces)`. `p_replaces` is the id of the main run on the page, or `"none"` when the page shows no main run. Leave it out
+p_replaces)`.
+
+**Only for a server with 0111.** On an older one a call with `p_replaces` fails: PostgREST finds no such function (error
+code `PGRST202`) and nothing is started. So an app must not send it before 0111 is applied, or it must fall back: on
+exactly that code, and no other error, send the same press again without `p_replaces` (nothing is checked then).
+
+`p_replaces` is the id of the main run on the page, or `"none"` when the page shows no main run. Leave it out
 when you cannot tell: that is today's call, unchanged. `p_profile` may be null (a run without a profile).
 
-- Another run is current, or any for `"none"`: `KB412`, hint `run_changed`, nothing queued.
+- Another run is current, or any for `"none"`: `KB412`, hint `run_changed`, nothing queued. A named run that is
+  over, with no run current, is accepted: nothing would be sold ("Sell everything", then a start).
+- Another new run is still waiting to start: `KB412`, hint `run_waiting`, details `{ expected_run, current_run }`, nothing
+  queued. A side run that was to be promoted stays active. Say that a start is already waiting; after it has started,
+  read the new main run and ask again. Without `p_replaces` the last start wins, as today.
 - Null or unreadable: `KB412`, hint `run_unreadable`. Unlike selling, starting a run is never urgent.
 - Otherwise today's answer plus `run_checked: true`, `run_changed: false`, `current_run`. The engine checks again when it
-  takes the command; ask `kb_command_result(p_idem)`. One case goes on there: the named run is over and no other is
-  current ("Sell everything", then a start).
+  takes the command, by the same rules; ask `kb_command_result(p_idem)`. For a new run `current_run` is always the run that
+  was, or was to be, replaced (null: none), never the new one.
+- **A promotion the engine refuses later** (`run_changed` or `run_unreadable`): nothing was sold or started, and the side
+  run is `active` again with its book and days as they were and a `note`. The evening job plays the sessions it missed. Until
+  the engine takes the command the side run says `promoted` and keeps its place: `kb_side_run_start` counts it for "one per
+  profile" (`55000`, hint `profile`) and "at most 5" (`54000`). When the command ends as `failed`, or is refused with
+  `other`, the side run stays `promoted`, as before 0111; so does one promoted without `p_replaces`.
 
 `kb_profile_save` needs nothing new. When it queued a level change, that change names the profile's run, and the answer
 has `level_command` (`"profile:"` + the save's `p_idem`, also when the save's answer was lost): ask

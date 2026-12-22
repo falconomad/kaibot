@@ -12,21 +12,27 @@
 --   public.kb_new_run(..., p_profile, p_replaces) and public.kb_side_run_promote(..., p_replaces): one more overload each,
 --     beside today's, which are unchanged. The new argument has no default, so today's calls stay unambiguous.
 --     p_replaces is the run on the page (a whole number, or its digits) or "none". Another run is current (or any, for
---     "none"): KB412, hint 'run_changed', nothing queued. Null or unreadable: KB412, 'run_unreadable'. Detail
+--     "none"): KB412, hint 'run_changed', nothing queued; a named run that is over with no run current is accepted, as the
+--     engine does. Another new run already waits: 'run_waiting' (a promoted side run then stays active). Null or unreadable: KB412, 'run_unreadable'. Detail
 --     {expected_run, current_run}. Else today's function runs, and its command carries `expected_run`, which the engine
 --     checks again. The same p_idem again gets its first answer, from the stored command; with other content or
 --     another run it is refused (hint 'key_used'). The outcome: 0110's kb_command_result(p_idem).
 --   public.kb_profile_save: 0103's function; its level change carries `expected_run`, the profile's active run (not when
 --     the newest waiting new run is this profile's own: the change is then for that one, as today). The answer also has
 --     `level_command`, the key to ask kb_command_result with.
+--   Trigger command_promotion_refused on kaibot.command: the engine refuses a named promotion because of the run, so the
+--     side run is active again, with its book and days as they were (the command carries `side_run_id`).
+--   Trigger side_run_place on kaibot.side_run: a side run whose promotion waits still counts for the limits (one per
+--     profile, five in all), so that coming back never breaks them.
 --   kaibot.new_run_check, new_run_stored, new_run_names   helpers, no API role.
--- No table, constraint, trigger or existing row changes. An older engine ignores the names (today's behaviour).
+-- No table, constraint or existing row changes. An older engine ignores the names (today's behaviour).
 --
 -- Changes trading behaviour only for a command that names a run. Any time (the engine reads kaibot.command every loop).
 --
 -- Check after applying (read-only):
 --   select count(*) from pg_proc where proname in ('kb_new_run', 'kb_side_run_promote');                       -- 5
 --   select has_function_privilege('anon', 'public.kb_new_run(numeric, text, text, bigint, jsonb)', 'execute'); -- false
+--   select count(*) from pg_trigger where tgname in ('command_promotion_refused', 'side_run_place');           -- 2
 --   select prosrc like '%level_command%' from pg_proc where proname = 'kb_profile_save';                       -- true
 
 begin;
@@ -62,9 +68,11 @@ declare
   expected jsonb := case when none then p_replaces else to_jsonb(kaibot.command_run_id(p_replaces)) end;
   stored jsonb;
   cur bigint;
+  over boolean;
   before kaibot.command;
 begin
   perform pg_advisory_xact_lock(hashtextextended('kb_command:' || p_idem, 0));  -- 0110's: one press at a time per key
+  perform pg_advisory_xact_lock(hashtext('kaibot.new_run'));  -- and of two named starts the second sees the first
   cur := kaibot.current_run_id();
   select * into before from kaibot.command c where c.idempotency_key = p_idem;
   if before.id is not null then
@@ -88,7 +96,16 @@ begin
   if expected is null then
     raise exception 'the run to replace cannot be read' using errcode = 'KB412', hint = 'run_unreadable',
       detail = jsonb_build_object('expected_run', null, 'current_run', cur)::text;
-  elsif expected is distinct from coalesce(to_jsonb(cur), '"none"'::jsonb) then
+  end if;
+  -- the engine takes the waiting one first, and this one would then name a run that is over
+  if exists (select 1 from kaibot.command c where c.kind = 'new_run' and c.applied_at is null) then
+    raise exception 'another new run is waiting to start: nothing new was queued' using errcode = 'KB412',
+      hint = 'run_waiting', detail = jsonb_build_object('expected_run', expected, 'current_run', cur)::text;
+  end if;
+  -- the engine's rule: the named run is over and no other is current, so nothing is sold that was not meant
+  over := cur is null and not none and exists (
+    select 1 from kaibot.run r where r.id = kaibot.command_run_id(p_replaces) and r.status in ('ended', 'stopped'));
+  if not over and expected is distinct from coalesce(to_jsonb(cur), '"none"'::jsonb) then
     raise exception 'the current run is not the one this new run was to replace' using errcode = 'KB412',
       hint = 'run_changed', detail = jsonb_build_object('expected_run', expected, 'current_run', cur)::text;
   end if;
@@ -103,15 +120,63 @@ language sql immutable security definer set search_path = '' as $$
                        'level', p_stored->'level') end;
 $$;
 
--- writes the name on the command queued in this same transaction (the engine never sees it without)
-create or replace function kaibot.new_run_names(p_idem text, p_replaces jsonb) returns void
+-- writes the name (and the side run it promotes) on the command queued in this same transaction: the engine never sees
+-- it without
+create or replace function kaibot.new_run_names(p_idem text, p_replaces jsonb, p_side bigint) returns void
 language sql volatile security definer set search_path = '' as $$
   update kaibot.command set payload = payload || jsonb_build_object('expected_run',
       case when p_replaces = '"none"'::jsonb then p_replaces else to_jsonb(kaibot.command_run_id(p_replaces)) end)
+      || case when p_side is null then '{}'::jsonb else jsonb_build_object('side_run_id', p_side) end
    where idempotency_key = p_idem and kind = 'new_run' and applied_at is null;
 $$;
 revoke all on function kaibot.new_run_check(text, jsonb, jsonb), kaibot.new_run_stored(jsonb),
-  kaibot.new_run_names(text, jsonb)
+  kaibot.new_run_names(text, jsonb, bigint)
+  from public, anon, authenticated, service_role;
+
+-- The engine refused a named promotion because of the run (run_changed, run_unreadable): it checks that before it begins,
+-- so nothing was sold or started, and the side run goes on. Its book, its days and its last session were never touched;
+-- the evening job plays the sessions it missed, in order, as after any missed evening. No row of kaibot.run is made or
+-- changed. A command that failed or was refused for something else changes nothing here, as before.
+-- An error in here never keeps the engine from marking its command (a command left pending would block buys).
+create or replace function kaibot.side_run_promotion_refused() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  begin
+    update kaibot.side_run s set status = 'active', finished_at = null, end_reason = null, note_at = now(),
+        note = 'not made the main run: the main run had changed'
+     where s.id = (old.payload->>'side_run_id')::bigint and s.status = 'promoted';
+  exception when others then
+    raise warning 'side run % could not be given back: %', old.payload->>'side_run_id', sqlerrm;
+  end;
+  return null;
+end $$;
+create or replace trigger command_promotion_refused after update of applied_at on kaibot.command
+  for each row when (old.kind = 'new_run' and old.applied_at is null and new.applied_at is not null
+                     and old.payload ? 'side_run_id' and new.payload->>'refused' in ('run_changed', 'run_unreadable'))
+  execute function kaibot.side_run_promotion_refused();
+
+-- while its promotion waits a side run keeps its place: it can come back, and then neither as a second side run of its
+-- profile nor as a sixth. The same two limits as kb_side_run_start, which counts the active ones only
+create or replace function kaibot.side_run_place() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare same int; every int;
+begin
+  select count(*) filter (where s.profile_id = new.profile_id), count(*) filter (where s.owner = new.owner)
+    into same, every from kaibot.side_run s
+   where s.status = 'active' or (s.status = 'promoted' and exists (
+     select 1 from kaibot.command c where c.kind = 'new_run' and c.applied_at is null
+        and c.payload->>'side_run_id' = s.id::text));
+  if same > 0 then
+    raise exception 'this profile''s side run is active or waits to become the main run' using errcode = '55000',
+      hint = 'profile';
+  elsif every >= 5 then
+    raise exception 'at most 5 side runs at once, with one that waits to become the main run' using errcode = '54000';
+  end if;
+  return new;
+end $$;
+create or replace trigger side_run_place before insert on kaibot.side_run
+  for each row execute function kaibot.side_run_place();
+revoke all on function kaibot.side_run_promotion_refused(), kaibot.side_run_place()
   from public, anon, authenticated, service_role;
 
 create or replace function public.kb_new_run(p_amount numeric, p_level text, p_idem text, p_profile bigint,
@@ -131,7 +196,7 @@ begin
   else
     ans := public.kb_new_run(p_amount, p_level, p_idem, p_profile);
   end if;
-  perform kaibot.new_run_names(p_idem, p_replaces);
+  perform kaibot.new_run_names(p_idem, p_replaces, null);
   return ans || (chk - 'again');
 end $$;
 
@@ -146,7 +211,7 @@ begin
   if (chk->>'again')::boolean then
     ans := ans || jsonb_build_object('new_run', kaibot.new_run_stored(chk->'stored'));
   else
-    perform kaibot.new_run_names(p_idem, p_replaces);
+    perform kaibot.new_run_names(p_idem, p_replaces, p_id);
   end if;
   return ans || (chk - 'again' - 'stored');
 end $$;
