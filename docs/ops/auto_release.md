@@ -80,7 +80,13 @@ O6-5 (#1553) `./scripts/release.sh --latest`, an unpinned engine start (`release
 release) and `./scripts/build_image.sh` (`--latest` or a tag) ask the same, and refuse when GitHub cannot be read
 (fail closed: they never fall back to an older tag then); `--show` and `--status` still read only the disk. The audit's
 hand-made tag (`soak-run: 1`, `soak-seeds: 1 (0 failed)`) passes `--verify` and fails `--verify-origin`
-(`tests/unit/test_release_provenance.py`). Later (audit 4's third step): a signed attestation from the workflow.
+(`tests/unit/test_release_provenance.py`). Audit 6 O6-6 (#1554): the message's own text (tagger, seeds,
+`required-migration`) could name the day's real release run from a second tag. Now the workflow's `tag` job writes a
+notice annotation `release-tag: <tag> <tag object> <commit>` on its own check run, and `provenance()` requires it to
+name exactly the tag object on disk (runs whose release.yml does not write it yet: the tag must be the only
+`rel-<day>-*` tag on GitHub). Audit 6 O6-13: before it acts the job also compares its clock with the `Date` of a
+GitHub answer and waits when they differ by more than 2 minutes (or GitHub gives none).
+Later (audit 4's third step): a signed attestation from the workflow.
 
 ## 2. The Mac's job, `com.kaibot.auto-release`
 

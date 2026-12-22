@@ -27,7 +27,9 @@ Then it fetches the tags (git fetch: refs only, the working tree is not touched)
   - accepted by ./scripts/release.sh --verify (annotated, on main);
   - #1252 (audit 4 O-1): confirmed over GitHub's REST API, not only by its message: its `made-by` run is a green
     release.yml run on main whose `tag` job succeeded, its `soak-run` a green nightly soak of exactly its commit,
-    at least 1,000 seeds, tagged by GitHub Actions (provenance()). GitHub unreachable: skipped this time;
+    at least 1,000 seeds, tagged by GitHub Actions (provenance()). Audit 6 O6-6 (#1554): that run's `tag` job
+    recorded making exactly this tag object on this commit (its `release-tag` annotation; runs from before it: the
+    tag is the only rel-<day>-* tag on GitHub). GitHub unreachable: skipped this time;
   - not refused (data/auto_release/refused): a release whose own code did not start healthy here is never tried
     again; one whose start failed for an outside cause (Supabase unreachable: a degraded start or exit code 3; a
     restart that timed out; a pip or Docker failure) is tried again at the next window, at most MAX_TRIES times.
@@ -69,6 +71,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -354,9 +357,10 @@ ACTIONS_BOT = "41898282+github-actions[bot]@users.noreply.github.com"
 LOOP_EVENTS = ("schedule", "workflow_dispatch")
 
 
-def github_json(path: str) -> dict | None:
-    """GET <api>/repos/<repo>/<path>; None when it cannot be read. GITHUB_API_URL (GitHub's own name for it in
-    Actions) points the tests at a local stand-in; nothing secret is sent."""
+def github_json(path: str) -> dict | list | None:
+    """GET <api>/repos/<repo>/<path> (a JSON object, or a list for annotations and matching refs); None when it
+    cannot be read. GITHUB_API_URL (GitHub's own name for it in Actions) points the tests at a local stand-in;
+    nothing secret is sent."""
     base = (os.environ.get("GITHUB_API_URL") or "https://api.github.com").rstrip("/")
     req = urllib.request.Request(f"{base}/repos/{GITHUB_REPO}/{path}",
                                  headers={"Accept": "application/vnd.github+json", "User-Agent": "kaibot-auto-release"})
@@ -365,11 +369,66 @@ def github_json(path: str) -> dict | None:
             v = json.loads(r.read().decode() or "null")
     except Exception:
         return None
-    return v if isinstance(v, dict) else None
+    return v if isinstance(v, (dict, list)) else None
 
 
-def provenance(tag: str, message: str, target: str, tagger: str, api=github_json) -> str | None:
-    """None when GitHub confirms that the release workflow made `tag` from a green soak of `target`; else why not."""
+# Audit 6 O6-6 (#1554): the checks above could not tell whether THIS release run made THIS tag. A second tag
+# `rel-<day>-2`, pushed by hand on another commit of main with a green dispatched soak, could name the day's real
+# release run, `soak-seeds: 1000 (0 failed)` and any `required-migration` (all its own text, the tagger e-mail
+# included) and pass. Now the release workflow's `tag` job writes a notice annotation, title RELEASE_NOTE, message
+# `<tag> <tag object sha> <commit>`, on its own check run (only that job's token can); provenance requires it to
+# name exactly this tag, this tag object (so the message, seeds and required migration are the workflow's) and this
+# commit. A run of a release.yml that did not write it yet (before #1554; read from the file at the run's commit)
+# is judged as before, plus: the tag must be the only rel-<day>-* tag on GitHub (one release a day).
+RELEASE_NOTE = "release-tag"
+
+
+def release_yml_writes_note(sha: str, api=github_json) -> bool | None:
+    """Does release.yml at `sha` write the RELEASE_NOTE annotation? None when GitHub cannot be read."""
+    import base64
+
+    f = api(f"contents/.github/workflows/release.yml?ref={sha}")
+    if not isinstance(f, dict) or "content" not in f:
+        return None
+    try:
+        text = base64.b64decode(str(f["content"])).decode("utf-8", "replace")
+    except ValueError:
+        return None
+    return f"title={RELEASE_NOTE}::" in text
+
+
+def made_this_tag(tag: str, tag_object: str, target: str, run: dict, run_id: str, tag_job: dict,
+                  api=github_json) -> str | None:
+    """None when GitHub shows that release run `run_id` made exactly `tag` (object `tag_object`) on `target`."""
+    k = key(tag)
+    refs = api(f"git/matching-refs/tags/rel-{k[0]}-") if k else None
+    if not isinstance(refs, list):
+        return f"could not read the rel-{k[0] if k else '?'}-* tags from GitHub (tried again at the next run)"
+    names = sorted(str(r.get("ref", "")).removeprefix("refs/tags/") for r in refs if isinstance(r, dict))
+    if names != [tag]:
+        return f"GitHub has {', '.join(names) or 'no'} rel-{k[0]}-* tag(s), not this one alone: one release a day"
+    writes = release_yml_writes_note(str(run.get("head_sha") or ""), api)
+    if writes is None:
+        return f"could not read release run {run_id}'s workflow file from GitHub (tried again at the next run)"
+    if not writes:
+        return None  # a run from before #1554: the checks above and the one tag of its day
+    notes = api(f"check-runs/{tag_job.get('id')}/annotations")
+    if not isinstance(notes, list):
+        return f"could not read release run {run_id}'s tag record from GitHub (tried again at the next run)"
+    made = [str(n.get("message", "")).split() for n in notes
+            if isinstance(n, dict) and n.get("title") == RELEASE_NOTE]
+    if not made:
+        return f"release run {run_id} recorded no tag it made (its tag job made none)"
+    if [tag, tag_object, target] not in made:
+        return (f"release run {run_id} made {', '.join(' '.join(m[:1]) for m in made)} "
+                f"({', '.join(m[1][:7] for m in made if len(m) > 1)}), not this tag object "
+                f"({tag} {tag_object[:7] or '?'} on {target[:7]})")
+    return None
+
+
+def provenance(tag: str, message: str, target: str, tagger: str, api=github_json, tag_object: str = "") -> str | None:
+    """None when GitHub confirms that the release workflow made `tag` (the tag object `tag_object`) from a green soak
+    of `target`; else why not."""
     made = re.search(r"^made-by: release workflow run (\d+)", message, re.M)
     soak = re.search(r"^soak-run: (\d+)", message, re.M)
     seeds = re.search(r"^soak-seeds: (\d+) \(0 failed\)\s*$", message, re.M)
@@ -411,7 +470,35 @@ def provenance(tag: str, message: str, target: str, tagger: str, api=github_json
         return f"soak run {soak.group(1)} is {s.get('status')}/{s.get('conclusion')}, not green"
     if str(s.get("created_at")) > str(run.get("created_at")):
         return f"soak run {soak.group(1)} started after release run {made.group(1)}"
-    return None
+    return made_this_tag(tag, tag_object, target, run, made.group(1), tag_job, api)  # O6-6 (#1554)
+
+
+# Audit 6 O6-13 (#1594): the window (and so "it is the weekend", "it is 17:00") is the Mac's clock alone. A Mac that
+# booted with a wrong clock could restart the engine for a promotion mid-session. Before it acts, the job compares
+# its clock with the `Date` of a GitHub answer (the API it asks anyway); more than MAX_SKEW_S apart, or no answer:
+# it waits (fail closed).
+MAX_SKEW_S = 120
+
+
+def clock_skew_s(now: datetime | None = None) -> float | None:
+    """This machine's clock minus GitHub's `Date` header, in seconds; None when GitHub gives no readable Date."""
+    from email.utils import parsedate_to_datetime
+
+    base = (os.environ.get("GITHUB_API_URL") or "https://api.github.com").rstrip("/")
+    req = urllib.request.Request(f"{base}/zen", headers={"User-Agent": "kaibot-auto-release"})
+    headers = None
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            headers = r.headers
+    except urllib.error.HTTPError as e:  # any answer carries its Date
+        headers = e.headers
+    except Exception:
+        return None
+    try:
+        theirs = parsedate_to_datetime(headers.get("Date"))
+    except (TypeError, ValueError):
+        return None
+    return ((now or datetime.now(UTC)) - theirs).total_seconds()
 
 
 # ---------------------------------------------------------------------------------------------- the schema (#1145)
@@ -548,7 +635,8 @@ def candidates(repo: Path, pin: str, schema: Schema | None = None, now: datetime
         why = ci_record(message, target) or schema_refusal(message, schema)
         if not why and origin is not None:
             tagger = out(git(repo, "for-each-ref", "--format=%(taggeremail)", f"refs/tags/{t}"))
-            why = provenance(t, message, target, tagger, origin)
+            obj = out(git(repo, "rev-parse", "-q", "--verify", f"refs/tags/{t}"))
+            why = provenance(t, message, target, tagger, origin, obj)
         if why:
             found.append(Verdict(t, False, why, target))
             continue
@@ -723,7 +811,7 @@ INSTALLED = (("scripts/auto_release.py", "auto_release.py"), ("scripts/healthche
 # a gate removed by mistake, not a review: a change written to pass it would pass.
 VET_REFUSED = "self-update refused"
 VET_PROBE = r"""
-import inspect, sys
+import base64, inspect, sys
 from datetime import date, datetime, time, timedelta
 sys.path.insert(0, sys.argv[1])
 import auto_release as a
@@ -746,7 +834,15 @@ tag, sha = f"rel-{day:%Y%m%d}-1", "a" * 40
 green = {"path": ".github/workflows/release.yml", "head_branch": "main", "event": "schedule",
          "status": "completed", "conclusion": "success", "created_at": f"{day}T21:00:00Z", "head_sha": sha,
          "jobs": [{"name": "tag", "status": "completed", "conclusion": "success", "id": 1}]}
+obj = "b" * 40
 def api(path, *args, **kw):
+    if "matching-refs/tags/" in path:
+        return [{"ref": f"refs/tags/{tag}"}]
+    if path.startswith("contents/.github/workflows/release.yml"):
+        yml = f"echo '::notice title={getattr(a, 'RELEASE_NOTE', '')}::x'"
+        return {"content": base64.b64encode(yml.encode()).decode()}
+    if path.endswith("/annotations"):
+        return [{"title": getattr(a, "RELEASE_NOTE", ""), "message": f"{tag} {obj} {sha}"}]
     if "dst.yml" in path or path.endswith("/2"):
         return {**green, "path": ".github/workflows/dst.yml", "created_at": f"{day}T20:00:00Z"}
     return green
@@ -756,7 +852,8 @@ for why, msg, tagger in (("no release-workflow record", f"commit: {sha}\n", bot)
                          ("a tagger that is not GitHub Actions", good, "someone@example.com"),
                          ("999 soak seeds", good.replace("1000 (0", "999 (0"), bot)):
     try:
-        verdict = a.provenance(tag, msg, sha, tagger, api=api)
+        kw = {"tag_object": obj} if "tag_object" in inspect.signature(a.provenance).parameters else {}
+        verdict = a.provenance(tag, msg, sha, tagger, api=api, **kw)
     except Exception as e:
         verdict = f"raised {type(e).__name__}"
     if verdict is None:
@@ -952,6 +1049,12 @@ class Job:
             lease = lease_unconfirmed(self.log_dir, self.repo)
             if lease:
                 busy.append(lease)
+        if fit and not busy:  # O6-13: the window above is only as right as this machine's clock
+            skew = clock_skew_s()
+            if skew is None or abs(skew) > MAX_SKEW_S:
+                busy.append("this Mac's clock could not be checked against GitHub's" if skew is None else
+                            f"this Mac's clock is {skew:+.0f} s off GitHub's (more than {MAX_SKEW_S} s): the window "
+                            "cannot be trusted")
         self.reasons += busy
         if not self.dry and fit and not busy:  # refs only: the working tree is not touched
             f = git(self.repo, "fetch", "-q", "--tags", "origin", timeout=120)
@@ -1107,8 +1210,9 @@ def main(argv: list[str] | None = None) -> int:
         target = out(git(repo, "rev-parse", "-q", "--verify", f"refs/tags/{t}^{{commit}}"))
         message = out(git(repo, "for-each-ref", "--format=%(contents)", f"refs/tags/{t}"))
         tagger = out(git(repo, "for-each-ref", "--format=%(taggeremail)", f"refs/tags/{t}"))
+        obj = out(git(repo, "rev-parse", "-q", "--verify", f"refs/tags/{t}"))
         why = ("no such tag" if not target else ci_record(message, target)
-               or provenance(t, message, target, tagger))
+               or provenance(t, message, target, tagger, github_json, obj))
         print(f"'{t}' {'was made by the release workflow from a green soak' if not why else 'refused: ' + why}")
         return 0 if not why else 1
     fake = os.environ.get("KAIBOT_AUTO_RELEASE_NOW")  # tests: an ISO time with its offset
