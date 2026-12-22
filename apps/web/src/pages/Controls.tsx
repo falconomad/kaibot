@@ -17,6 +17,7 @@ import { intentKeys } from "../lib/intentkey";
 import { Link } from "react-router-dom";
 import { NAME } from "../brand/brand";
 import { CardHead, IconChip, TILE_ICON } from "../components/Tiles";
+import { said } from "../lib/writes";
 
 /** "Flatten and stop" between the click and the run's end (M9 1.2, #525): the engine keeps the command unapplied
  *  until every position is sold, so "waiting for the engine" would be wrong while the engine is online. */
@@ -51,6 +52,7 @@ export function Controls({ run, overview }: { run: Run; overview: Overview }) {
       setConfirm(false); qc.invalidateQueries({ queryKey: ["overview"] }); qc.invalidateQueries({ queryKey: ["runs"] }); },
   });
   const send = (kind: CommandKind, payload?: Record<string, unknown>) => { if (!cmd.isPending) cmd.mutate({ kind, payload }); };
+  const failed = cmd.isError ? said(cmd.error, `The command was not sent: ${cmd.error instanceof Error ? cmd.error.message : String(cmd.error)}. Try again; a second try of the same command is queued once.`) : null;
   const flat = flattenState(overview);
   // the flatten has its own line below; the others are listed as before
   const pending = overview.pending_commands.filter((p) => p.kind !== "flatten_and_stop");
@@ -81,7 +83,7 @@ export function Controls({ run, overview }: { run: Run; overview: Overview }) {
       {ended ? <p>This run has {run.status}{run.end_reason ? `: ${run.end_reason}` : ""}. Start a new paper run under Settings › Runs and profiles.</p> : (
         <div style={{ display: "flex", gap: "var(--sp-3)", flexWrap: "wrap", alignItems: "center" }}>
           <button className="full-sm" disabled={cmd.isPending} aria-busy={toggling || undefined} onClick={() => send(pc.kind)}>{!toggling && <svg className="ctl-ic" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d={TILE_ICON[pc.kind === "pause" ? "pause" : "play"]} /></svg>}{toggling ? "Sending…" : pc.label}</button>
-          {flat !== "none" ? null : <button className="danger full-sm" aria-haspopup="dialog" onClick={() => setConfirm(true)}>Sell everything and end the run…</button>}
+          {flat !== "none" ? null : <button className="danger full-sm" aria-haspopup="dialog" onClick={() => { if (cmd.isError) cmd.reset(); setConfirm(true); }}>Sell everything and end the run…</button>}
           {/* #1340: the level is changed on the Rule page, in a sheet with a confirmation and a receipt */}
           <Link to="/rule" className="full-sm" style={{ fontSize: "var(--t-sm)", display: "inline-flex", alignItems: "center", minHeight: 44 }}>Change level on the Rule page ›</Link>
         </div>
@@ -90,13 +92,13 @@ export function Controls({ run, overview }: { run: Run; overview: Overview }) {
         return l && !ended ? <p className={`muted pause-line ${l.tone === "warn" ? "warn-text" : ""}`} role="status" style={{ fontSize: "var(--t-sm)", margin: "var(--sp-2) 0 0" }}>{l.text}</p> : null; })()}
       <FlattenSheet open={confirm && flat === "none" && !ended} onClose={() => setConfirm(false)} run={run} overview={overview}
         stocks={held?.stocks ?? null} value={held?.invested ?? null} unread={!held && !book.isPending} since={!!held && tradedSince(book.data?.session, new Date(serverNow()))}
-        busy={cmd.isPending} onConfirm={() => send("flatten_and_stop")} />
+        busy={cmd.isPending} failed={cmd.variables?.kind === "flatten_and_stop" ? failed : null} onConfirm={() => send("flatten_and_stop")} />
       {plan.next && <p className="muted" style={{ fontSize: "var(--t-cap)" }}>{LEVELS[plan.current ?? "balanced"].name} today; {LEVELS[plan.next.level].name} from {day(plan.next.from_session)}.</p>}
       {flat !== "none" && !ended && (
         <p className={flat === "sent" ? "banner" : "banner warn"} role="status" style={{ marginBottom: 0 }}>
           <b>{FLATTEN_TEXT[flat]}</b>{flat === "waiting" ? <> {FLATTEN_MORE}</> : null}</p>
       )}
-      {cmd.isError && <p className="loss" role="alert">The command was not sent: {cmd.error instanceof Error ? cmd.error.message : String(cmd.error)}. Try again; a second try of the same command is queued once.</p>}
+      {failed && !confirm && <p className="loss" role="alert">{failed}</p>}
       {pending.filter((p) => p.kind !== "pause" && p.kind !== "resume").length > 0 && <p className="muted" style={{ fontSize: "var(--t-cap)", marginBottom: 0 }}>Waiting for the engine: {pending.filter((p) => p.kind !== "pause" && p.kind !== "resume").map((p) => commandText(p.kind)).join(", ")}</p>}
     </section>
   );
@@ -105,14 +107,15 @@ export function Controls({ run, overview }: { run: Run; overview: Overview }) {
 /** #1323 (UI-05): the confirmation as a sheet: the count and value from the book, the real time the sales go out, that
  *  the run cannot be resumed. The button never waits for the book (#1971): it is the
  *  emergency sale, and the engine sells from its own books. Focus starts on "Keep running"; Escape and the scrim close it (components/Sheet). */
-function FlattenSheet({ open, onClose, run, overview, stocks, value, unread, since, busy, onConfirm }: { open: boolean; onClose: () => void; run: Run; overview: Overview;
-  stocks: number | null; value: number | null; unread: boolean; since: boolean; busy: boolean; onConfirm: () => void }) {
+function FlattenSheet({ open, onClose, run, overview, stocks, value, unread, since, busy, failed, onConfirm }: { open: boolean; onClose: () => void; run: Run; overview: Overview;
+  stocks: number | null; value: number | null; unread: boolean; since: boolean; busy: boolean; failed: string | null; onConfirm: () => void }) {
   const w = flattenWords({ stocks, value, unread, since, started: run.started_on, now: new Date(serverNow()), beat: overview.heartbeat.find((h) => h.process === "engine") });
   return (
     <Sheet open={open} onClose={onClose} title={<span className="ti-head mt-0" style={{ marginBottom: 0 }}><IconChip icon="warn" tone="red" size="l" /><span>{w.title}</span></span>}>
       <p>{w.what}{stocks === null && !unread && <span className="muted" role="status"> Loading what the run holds…</span>}</p>
       {w.when && <p>{w.when}</p>}
       <p><b>{w.ends}</b></p>
+      {failed && <p className="loss" role="alert">{failed}</p>}
       <div className="sheet-actions">
         <button type="button" className="primary" data-autofocus onClick={onClose}>Keep running</button>
         <button type="button" className="danger" disabled={busy} onClick={onConfirm}>{busy ? "Sending…" : w.confirm}</button>

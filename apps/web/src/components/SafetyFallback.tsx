@@ -5,16 +5,18 @@
 import { useRef, useState } from "react";
 import { api } from "../lib/api";
 import { newKey } from "../lib/intentkey";
+import { said } from "../lib/writes";
 
 export const SAFETY_FALLBACK_TEXT = "The Safety page couldn't load.";
 
 export function SafetyFallback({ retry }: { retry: () => void }) {
   const [sent, setSent] = useState<"no" | "sending" | "yes" | "failed">("no");
+  const [why, setWhy] = useState("");
   const key = useRef(newKey());
   const pause = () => {
     if (sent === "sending" || sent === "yes") return;
     setSent("sending");
-    api.command("pause", {}, key.current).then(() => setSent("yes"), () => setSent("failed"));
+    api.command("pause", {}, key.current).then(() => setSent("yes"), (e) => { setWhy(said(e, "Couldn't send the pause. Check the connection and press again.")); setSent("failed"); });
   };
   return (
     <section className="card">
@@ -28,7 +30,7 @@ export function SafetyFallback({ retry }: { retry: () => void }) {
           <button type="button" onClick={retry}>Retry</button>
         </span>
         {sent === "yes" && <span role="status">Pause is sent. The engine picks it up within about 10 seconds.</span>}
-        {sent === "failed" && <span role="status" className="warn-text">Couldn't send the pause. Check the connection and press again.</span>}
+        {sent === "failed" && <span role="status" className="warn-text">{why}</span>}
       </div>
     </section>
   );

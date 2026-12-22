@@ -13,6 +13,7 @@ import { clock, dateWord } from "../lib/fmt";
 import { CATEGORIES, DEFAULT_CATEGORIES, MANY_ORDERS, deviceName, deviceZone, iosVersion, keyBytes, pickKey, pushService, pushSupport, subscriptionParts, APP_VAPID_KEY } from "../lib/push";
 import { installSteps } from "../pwa/install";
 import { forget, offReason, remember, remembered } from "../lib/pushcheck";
+import { said } from "../lib/writes";
 
 export const PUSH_NOT_SET_UP = "Not set up yet: the database update for notifications (migration 0074) is not applied. Nothing to do on this phone; check again later.";
 export const PUSH_NO_SENDER = "Almost ready: the notification sender has not run yet. Check again in a few minutes.";
@@ -104,7 +105,7 @@ export function PushCard() {
       setMine(sub.endpoint);
       setMsg({ text: "Notifications are on for this device. Send a test to see one arrive.", ok: true });
       refresh();
-    } catch (e) { setMsg({ text: `Couldn't turn notifications on: ${(e as Error).message}`, ok: false }); }
+    } catch (e) { setMsg({ text: said(e, `Couldn't turn notifications on: ${(e as Error).message}`), ok: false }); }
     finally { setBusy(false); }
   }
   async function save() {
@@ -118,7 +119,7 @@ export function PushCard() {
       remember({ endpoint: sub.endpoint, device, categories: set.categories, quietFrom: set.quietFrom, quietUntil: set.quietUntil });
       setMsg({ text: "Saved.", ok: true });
       refresh();
-    } catch (e) { setMsg({ text: `Couldn't save: ${(e as Error).message}`, ok: false }); }
+    } catch (e) { setMsg({ text: said(e, `Couldn't save: ${(e as Error).message}`), ok: false }); }
     finally { setBusy(false); }
   }
   async function test() {
@@ -129,7 +130,7 @@ export function PushCard() {
       setMsg(r?.ok ? { text: "Test sent. It should arrive within a minute; if it doesn't, see the steps in the help below.", ok: true }
         : { text: "No device to send to: turn notifications on first.", ok: false });
       window.setTimeout(refresh, 20_000);
-    } catch (e) { setMsg({ text: `Couldn't send a test: ${(e as Error).message}`, ok: false }); }
+    } catch (e) { setMsg({ text: said(e, `Couldn't send a test: ${(e as Error).message}`), ok: false }); }
     finally { setBusy(false); }
   }
   async function turnOff() {
@@ -142,7 +143,7 @@ export function PushCard() {
       setMine(null);
       setMsg({ text: "Notifications are off for this device.", ok: true });
       refresh();
-    } catch (e) { setMsg({ text: `Couldn't turn them off: ${(e as Error).message}`, ok: false }); }
+    } catch (e) { setMsg({ text: said(e, `Couldn't turn them off: ${(e as Error).message}`), ok: false }); }
     finally { setBusy(false); }
   }
   // X7-3 (#1673): any device can be removed here, not only this one: a device the owner does not know of (a borrowed
@@ -154,7 +155,7 @@ export function PushCard() {
       await api.notifyUnsubscribe(endpoint);
       setMsg({ text: "That device no longer gets notifications.", ok: true });
       refresh();
-    } catch (e) { setMsg({ text: `Couldn't remove it: ${(e as Error).message}`, ok: false }); }
+    } catch (e) { setMsg({ text: said(e, `Couldn't remove it: ${(e as Error).message}`), ok: false }); }
     finally { setBusy(false); }
   }
   const flip = (k: string) => setCats((ks) => (ks.includes(k) ? ks.filter((x) => x !== k) : [...ks, k]));

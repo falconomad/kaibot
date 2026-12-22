@@ -21,6 +21,7 @@ import "./rule.css";
 import "./rules.css";
 import "../components/hues.css";
 import "../components/ruleresult/ruleresult.css";
+import { said } from "../lib/writes";
 
 const WEEKS_MIN = 5, WEEKS_MAX = 26;
 
@@ -71,7 +72,7 @@ export function RuleExperiment() {
         <label className="rules-tickline"><input type="checkbox" checked={tick} onChange={(e) => setTick(e.target.checked)} />
           <span>I confirm each of the first {CONFIRM_FIRST} weekly order lists before they are sent.</span></label>
         {go.data === null && <p className="loss" role="alert">Paper experiments need a database update that isn't applied yet. Nothing was started.</p>}
-        {go.isError && <p className="loss" role="alert">{experimentRefusal(go.error)}</p>}
+        {go.isError && <p className="loss" role="alert">{said(go.error, experimentRefusal(go.error))}</p>}
         {go.data != null && <p role="status"><b>Requested.</b> Nothing runs it yet: it would run on paper from {dateWord(start)} until {dateWord(ends)} once paper experiments are switched on.{" "}
 </p>}
         {/* B7-19 (#1677): the next screen is one clear step away: the rule's page, with the request's card */}

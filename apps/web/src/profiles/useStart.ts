@@ -94,9 +94,9 @@ export function useProfileStart(onDone: () => void) {
         let id = v.profileId ?? null;
         if (id === null) {
           // read now, not from the cache: a stale or missing list would pick a profile in use, or a name already taken
-          const all = await qc.fetchQuery({ queryKey: PK.list, queryFn: profilesRpc.list, retry: false, staleTime: 0 });
+          const all = await qc.fetchQuery({ queryKey: PK.list, queryFn: profilesRpc.list, retry: false, staleTime: 0, networkMode: "always" });
           if (!all) throw new Error("the profiles are not in the database yet");
-          const sides = sideKnown(caps.data) ? await qc.fetchQuery({ queryKey: PK.sides, queryFn: profilesRpc.sideList, retry: false, staleTime: 0 }) : [];
+          const sides = sideKnown(caps.data) ? await qc.fetchQuery({ queryKey: PK.sides, queryFn: profilesRpc.sideList, retry: false, staleTime: 0, networkMode: "always" }) : [];
           const found = profileFor(all, v.kind, settings, v.role, sides ?? []);
           const p = found ?? await profilesRpc.save({ id: null, kind: v.kind, name: freeName(CARD[v.kind].title, all), settings, idem: keys.key("profile_save", { ...intent, role: v.role }) });
           if (!p) throw new Error("the profiles are not in the database yet");

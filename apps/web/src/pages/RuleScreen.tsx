@@ -30,6 +30,7 @@ import "./rule.css";
 import "./rules.css";
 import "../components/hues.css";
 import "../components/ruleresult/ruleresult.css";
+import { said } from "../lib/writes";
 
 /** B7-5 (#1622): a rule waiting for or in its test is read again every minute while the page is open (never in the
  *  background); any other state is read once. */
@@ -192,7 +193,7 @@ export function RuleResult({ rule: r, already = false }: { rule: StoredRule; alr
             </div>
           </Sheet>
           {retireIt.data === false && <p className="muted" role="status">Retiring needs the rule storage, which is not ready yet.</p>}
-          {(retireIt.isError || copy.isError) && <p className="loss" role="alert">Not done: {String((retireIt.error ?? copy.error) as Error)}. Try again.</p>}
+          {(retireIt.isError || copy.isError) && <p className="loss" role="alert">{said(retireIt.error ?? copy.error, `Not done: ${String((retireIt.error ?? copy.error) as Error)}. Try again.`)}</p>}
           {!mayExperiment(r) && r.state !== "experiment" && !(r.experiment && r.experiment.state !== "stopped") && <p className="muted rules-note">{whyNoExperiment(r)}</p>}
         </section>
       )}
@@ -233,7 +234,7 @@ export function ExperimentCard({ r }: { r: StoredRule }) {
         </div>
       )}
       {cancel.data === null && <p className="muted" role="status">Cancelling needs a database update that isn't applied yet. Nothing runs the request meanwhile.</p>}
-      {cancel.isError && <p className="loss" role="alert">Not cancelled: {cancelError(cancel.error)}</p>}
+      {cancel.isError && <p className="loss" role="alert">{said(cancel.error, `Not cancelled: ${cancelError(cancel.error)}`)}</p>}
     </section>
   );
 }

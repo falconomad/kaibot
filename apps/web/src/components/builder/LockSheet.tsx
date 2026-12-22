@@ -11,6 +11,7 @@ import { editable, sentence, type Budget, type RuleFields } from "../../lib/rule
 import { NAME } from "../../brand/brand";
 import { RULES, ruleHref } from "../../pages/Rules";
 import "../ruleresult/ruleresult.css";
+import { said } from "../../lib/writes";
 
 export const HOLD_MS = 900;
 
@@ -94,7 +95,7 @@ export function LockSheet({ open, onClose, id, name, planSha, planText, fields, 
             <label><input type="checkbox" checked={b} onChange={(e) => setB(e.target.checked)} />
               <span>This uses 1 of my {budget?.limit ?? 3} tests this month{budget ? ` (${budget.left} left)` : ""}. {idea} idea tested makes the bar for “more than luck” a little higher for all my ideas.</span></label>
           </fieldset>
-          {go.isError && <p className="loss" role="alert">Not locked: {freezeError(go.error)}. Nothing was used.</p>}
+          {go.isError && <p className="loss" role="alert">{said(go.error, `Not locked: ${freezeError(go.error)}. Nothing was used.`)}</p>}
           {go.data === null && <p className="loss" role="alert">Locking needs the rule storage, which is not ready yet. Nothing was used; your draft is kept.</p>}
           {blocker && <p className="muted" role="status">{blocker}</p>}
           <div className="lk-acts">
