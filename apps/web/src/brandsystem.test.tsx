@@ -49,9 +49,9 @@ describe("brand system v1", () => {
     // halts keep their red, with the stronger edge
     expect(css).toContain(".status-row.breach { background: var(--down-tint); border-color: var(--loss-line); }");
   });
-  it("a gain or loss figure carries its arrow as well as its sign; the active tab carries the point", () => {
+  it("a gain or loss figure carries its arrow as well as its sign; the active tab carries a short bar", () => {
     expect(css).toMatch(/\.num \.gain::before, \.num\.gain::before \{ content: "▲/);
     expect(css).toMatch(/\.num \.loss::before, \.num\.loss::before \{ content: "▼/);
-    expect(css).toMatch(/\.tabbar a\.active::before \{[^}]*width: 6px; height: 6px;[^}]*background: var\(--live\)/);
+    expect(css).toMatch(/\.tabbar a\.active::before \{[^}]*width: 28px; height: 3px;[^}]*background: var\(--sea\)/); // owner, 22 Dec 2026: a short bar in place of the point
   });
 });

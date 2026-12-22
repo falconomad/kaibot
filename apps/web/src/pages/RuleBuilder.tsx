@@ -118,6 +118,7 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
   const [sheet, setSheet] = useState(false);
   const [aboutLock, setAboutLock] = useState(false);
   const [discard, setDiscard] = useState(false);
+  const [more, setMore] = useState(false); // on a phone the four ways out of a step are one sheet
   const level = run.level ?? "balanced";
   // Field 1 offers three choices; a theme is saved as one of the owner's lists, so the stored universe stays sp500 | list.
   const [pick, setPick] = useState<"sp500" | "theme" | "list">(fields.universe);
@@ -355,7 +356,7 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
           <div key={step} className={`rb-slide${slide.current.way}`}>
           {step < 5 ? cards[step] : <>{readCard}{nameField}{whyCard}{preview}{locked}</>}
           </div>
-          {!fresh && <p className="rules-tools">{startersBtn}<span aria-hidden="true"> · </span>{describeBtn}{draftActs}</p>}
+          {!fresh && <button type="button" className="rules-more" aria-haspopup="dialog" onClick={() => setMore(true)}>More</button>}
           <div className="rules-stepbar">
             <div className="rules-stepnav">
               <button type="button" disabled={step === 0} onClick={() => setStep((s) => Math.max(0, s - 1))}>Back</button>
@@ -379,6 +380,15 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
         <div className="rule-sheet-actions">
           <button type="button" onClick={() => setDiscard(false)} data-autofocus="">Keep it</button>
           <button type="button" className="danger" disabled={drop.isPending} onClick={() => drop.mutate()}>{drop.isPending ? "Discarding…" : "Discard draft"}</button>
+        </div>
+      </Sheet>
+      <Sheet open={more} onClose={() => setMore(false)} title="More">
+        <div className="rules-menu">
+          <button type="button" onClick={() => { setMore(false); setStarters(true); }}>Start from an example…</button>
+          <button type="button" onClick={() => { setMore(false); setDescribe(true); }}>Describe an idea…</button>
+          {id.current && <>
+            <button type="button" disabled={dup.isPending} onClick={() => dup.mutate(undefined, { onSuccess: () => setMore(false) })}>{dup.isPending ? "Copying…" : "Duplicate"}</button>
+            <button type="button" className="danger" onClick={() => { setMore(false); setDiscard(true); }}>Discard draft…</button></>}
         </div>
       </Sheet>
       {dup.isError && <p className="loss" role="alert">{said(dup.error, `Not copied: ${String((dup.error as Error)?.message ?? dup.error)}. Try again.`)}</p>}

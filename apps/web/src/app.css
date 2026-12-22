@@ -86,8 +86,8 @@ main[data-nav="none"] > * { animation: none; }
 
 /* ---------- top bar + nav ---------- */
 header.top { position: sticky; top: 0; z-index: var(--z-header); display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-5);
-  min-height: 80px; padding: var(--sp-3) max(var(--sp-6), env(safe-area-inset-right)) var(--sp-3) max(var(--sp-6), env(safe-area-inset-left)); background: color-mix(in srgb, var(--surface) 92%, transparent); -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px); border-bottom: 1px solid var(--surface-2); }
+  min-height: 80px; padding: var(--sp-3) max(var(--sp-6), env(safe-area-inset-right)) var(--sp-3) max(var(--sp-6), env(safe-area-inset-left)); background: color-mix(in srgb, var(--surface) 92%, var(--paper));
+  border-bottom: 1px solid var(--surface-2); }
 .brand { display: flex; align-items: center; min-height: 44px; color: var(--ink); }
 @media (hover: hover) { .brand:hover { color: var(--ink); } }
 /* the logo (components/Logo.tsx SIZE): Design's wordmark, 20 px tall on phones (the approved prototype, 22 Dec 2026) and 40 px above;
@@ -338,8 +338,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--sea); }
   /* a run's name ("Paper 1") is one piece too */
   table.list td.run-name, table.list td.run-status { white-space: nowrap; }
   .tabbar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-tabbar);
-    padding: var(--sp-2) var(--sp-1) calc(var(--sp-2) + env(safe-area-inset-bottom)); background: var(--bar-bg); -webkit-backdrop-filter: blur(14px);
-    backdrop-filter: blur(14px); border-top: 1px solid var(--surface-2); }
+    padding: var(--sp-2) var(--sp-1) calc(var(--sp-2) + env(safe-area-inset-bottom)); background: var(--paper); border-top: 1px solid var(--surface-2); }
   .tabbar a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-1); min-height: var(--tab-item);
     color: var(--text-3); font-size: var(--t-cap); font-weight: 600; transition: color var(--d-fast) var(--ease), transform var(--d-fast) var(--ease); }
   .tabbar { -webkit-touch-callout: none; }
@@ -619,9 +618,12 @@ button.more-row { width: 100%; border: 0; border-top: 1px solid var(--line); bor
 /* page map v6 (#1600, #1601): segments that are links (Portfolio: Open · Closed · Activity; Rules: Rules · Lists) */
 .seg-links a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 var(--sp-4);
   border-radius: var(--r-pill); color: var(--text-2); font-size: var(--t-sm); text-decoration: none; }
-.seg-links a[aria-current=page] { background: var(--text); color: var(--bg); }
-@media (max-width: 760px) { .seg-links { display: flex; align-self: stretch; } .seg-links a { flex: 1; font-weight: 600; } }
+.seg-links a[aria-current=page] { background: var(--text); color: var(--bg); font-weight: 600; }
+@media (max-width: 760px) { .seg-links { display: flex; align-self: stretch; padding: var(--sp-hair); } .seg-links a { flex: 1; } }
 .rows { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
+/* the browser lays out and paints a list's rows from the sixth on only when they are near the screen (a page opens
+   sooner); a row keeps its last height, so the page's length and scroll place hold. Focus rings sit inside the row. */
+:is(.rows, .lc) > :nth-child(n+6) { content-visibility: auto; contain-intrinsic-block-size: auto 88px; }
 .rows > li + li > .row, .rows > li + li > .day-head { border-top: 1px solid var(--line); }
 .row { display: flex; align-items: center; gap: var(--sp-4); width: 100%; min-height: var(--row); height: auto; padding: var(--sp-3) var(--sp-4); border: 0; border-radius: 0;
   background: transparent; color: var(--text); font-weight: 400; text-align: left; }

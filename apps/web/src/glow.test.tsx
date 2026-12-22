@@ -23,7 +23,7 @@ describe("the glow behind every page", () => {
   it("cards, rows, accordions and sheets are opaque, so text on them keeps the contrast it had", () => {
     for (const sel of [".card {", ".rows {", ".acc {"]) expect(css.slice(css.indexOf(sel)).split("}")[0], sel).toContain("background: var(--surface)");
     expect(css.slice(css.indexOf(".sheet {")).split("}")[0]).toContain("background: var(--surface)");
-    expect(css).toMatch(/header\.top \{[^}]*background: color-mix\(in srgb, var\(--surface\) 92%, transparent\)/);
+    expect(css).toMatch(/header\.top \{[^}]*background: color-mix\(in srgb, var\(--surface\) 92%, var\(--paper\)\)/);
   });
   it("text standing on the glow passes AA at its brightest point, dark and light", () => {
     for (const [head, glow] of [[':root, :root[data-theme="dark"] {', "--sea-tint"], [':root[data-theme="light"] {', null]] as const) {

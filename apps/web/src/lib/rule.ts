@@ -15,20 +15,6 @@ export const NOT_YET = "not available yet";
 /** The levels in their order on screen (lowest first). */
 export const LEVEL_ORDER: readonly Level[] = ["conservative", "balanced", "aggressive"];
 
-/** The rule card's five lines, from the pre-registration (docs/prereg/trend_momentum.md section 2; the near-close
- *  orders of Amendment 10; the rule's own loop of Amendment 26). `orderClock` is the time of the weekly orders in
- *  the viewer's clock with New York's ("21:50 (15:50 ET)"). */
-export function ruleLines(orderClock: string): { label: string; text: string }[] {
-  return [
-    { label: "Picks from", text: "the S&P 500 stocks that cost at least $5 and trade at least $50 million a day on average" },
-    { label: "Looks for", text: "the strongest and steadiest rises over the last 90 trading days (about four months)" },
-    { label: "Holds", text: "up to 30 stocks, bought from the top fifth of the list. It sells a stock when it leaves the top fifth, "
-      + "closes below its 100-day average, or has moved more than 15% in one day within those 90 days" },
-    { label: "Decides", text: `once a week, after Tuesday's close. Orders go out on Wednesday near the close: ${orderClock}` },
-    { label: "Stays out when", text: "SPY is below its 200-day average: then it buys nothing new and keeps what it holds" },
-  ];
-}
-
 /** What the owner cannot change (spec 2.1 block 3), as locked rows; the group ends with one "Why" sentence. */
 export const LOCKED_ROWS: { label: string; value: string }[] = [
   { label: "How much of each stock", value: "from the level and each stock's daily swings" },

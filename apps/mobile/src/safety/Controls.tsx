@@ -27,6 +27,7 @@ export function Controls({ run, overview, caption = pauseCaption(false, true) }:
         </>
       )}
       {c.line && <T size="cap" tone={c.line.tone === "warn" ? "amber" : "text2"} style={small} accessibilityLiveRegion="polite" testID="pause-line">{c.line.text}</T>}
+      {c.moved && <T size="sm" tone="amber" accessibilityRole="alert">{c.moved}</T>}
       {c.error && <T size="sm" tone="down" accessibilityRole="alert">{c.error}</T>}
       {!c.ended && c.flat === "none" && <View style={{ marginTop: t.space[3] }}><ListCard><ListRow danger icon="exit" tone="red" title={CONTROL_WORDS.sell} sub={SELL_NOTE} label={CONTROL_WORDS.sell} hint={SELL_NOTE} onPress={() => c.setConfirm(true)} testID="sell-all" /></ListCard></View>}
       <FlattenSheet c={c} />
@@ -51,6 +52,7 @@ function FlattenSheet({ c }: { c: ControlsState }) {
       </>}>
       <T>{w.what}{c.holdsLoading && <T tone="text2">{` ${CONTROL_WORDS.loading}`}</T>}</T>
       {w.when ? <T>{w.when}</T> : null}
+      {w.behind ? <T tone="amber">{w.behind}</T> : null}
       <T weight="600">{w.ends}</T>
       {c.error && <T size="sm" tone="down" accessibilityRole="alert">{c.error}</T>}
       <View />

@@ -16,7 +16,7 @@ export function Segmented<K extends string>({ label, items, value, onChange, scr
         return (
           <Press key={k} accessibilityRole={tabs ? "tab" : "radio"} accessibilityState={{ selected: on, checked: on }} accessibilityLabel={text} onPress={() => { if (!on) { buzz("tick"); onChange(k); } }}
             style={{ flex: full ? 1 : undefined, minHeight: t.size.tap, minWidth: t.size.tap, paddingHorizontal: dense ? t.space[3] : t.space[4], borderRadius: t.radius.pill, justifyContent: "center", alignItems: "center", backgroundColor: on ? t.c.text : "transparent" }}>
-            <T size="sm" weight={pages ? "400" : "600"} style={{ color: on ? t.c.bg : t.c.text2 }}>{text}</T>
+            <T size="sm" weight={pages && !on ? "400" : "600"} style={{ color: on ? t.c.bg : t.c.text2 }}>{text}</T>
           </Press>
         );
       })}
