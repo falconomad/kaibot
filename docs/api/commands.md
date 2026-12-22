@@ -30,7 +30,7 @@ export interface CommandResult {
   kind?: string;
   reason?: "run_changed" | "run_unreadable" | "other" | null;   // only when refused
   message?: string | null;      // the engine's words, for a detail line
-  expected_run?: number | null;
+  expected_run?: number | "none" | null; // "none": only a new run (0111, below)
   current_run?: number | null;  // the run it was carried out on, or the current one when it was refused
   run_changed?: boolean;        // a pause that paused another run
   run_checked?: boolean | null; // false: carried out without knowing which run was meant; null: not taken yet, or no key
@@ -52,7 +52,9 @@ when you cannot tell: that is today's call, unchanged. `p_profile` may be null (
   current ("Sell everything", then a start).
 
 `kb_profile_save` needs nothing new. When it queued a level change, that change names the profile's run, and the answer
-has `level_command`: ask `kb_command_result(level_command)` whether it was applied or refused.
+has `level_command` (`"profile:"` + the save's `p_idem`, also when the save's answer was lost): ask
+`kb_command_result(level_command)` whether it was applied or refused. Not named when the newest waiting new run is this
+profile's own: the change is then for that new run.
 
 ## Again with the same key
 

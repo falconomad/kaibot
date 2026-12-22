@@ -360,7 +360,7 @@ def test_a_level_change_on_a_running_profile_queues_set_level(db):
     assert s["level_change_queued"] is True and s["active_run_id"] == rid
     row = psql("select kind, payload from kaibot.command where idempotency_key = 'profile:lvl-click-1';",
                role=None).stdout.strip()
-    assert row == 'set_level|{"level": "aggressive"}'
+    assert row == 'set_level|{"level": "aggressive", "expected_run": %d}' % rid  # #1999: named since 0111
 
 
 @needs_pg

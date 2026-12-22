@@ -550,7 +550,7 @@ class Commands:
             return None if self.run else ("run_changed", "no run is active: nothing was paused")
         if kind == "new_run" and pl[EXPECTED_RUN] == NO_RUN:
             return None if not self.run else (
-                "run_changed", f"it was to start with no run active, the current run is {self._rid()}: nothing was done")
+                "run_changed", f"it was to start with no run active, run {self._rid()} is current: nothing was done")
         if named is None:
             return None if kind == "flatten_and_stop" else \
                 ("run_unreadable", "the run this command is meant for cannot be read: nothing was done")

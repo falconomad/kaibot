@@ -100,6 +100,7 @@ export interface ProfileDetail extends Profile {
 export interface SaveResult extends Profile {
   saved: boolean;            // false: nothing changed (same settings and name) or the same p_idem was seen
   level_change_queued: boolean; // the profile's active run gets a set_level command (applies next session)
+  level_command?: string;    // 0111, only when a level change was queued: ask kb_command_result(level_command)
 }
 
 export interface RunProfile {
@@ -141,7 +142,8 @@ Notes:
   `default` (which accepts only `{}`). With any net off, `p_confirm` must be `"turn off"` (any case, trimmed).
 - **Level for a run** always comes from the profile: `default` -> balanced; others -> `settings.level` or balanced.
   `p_level` may be null; if given it must equal the profile's level (`22023`, hint `level`). The 3-argument
-  `kb_new_run(p_amount, p_level, p_idem)` stays for runs without a profile.
+  `kb_new_run(p_amount, p_level, p_idem)` stays for runs without a profile. Since 0111 `kb_new_run` and
+  `kb_side_run_promote` also take `p_replaces`, the main run on the page: `docs/api/commands.md`.
 - **Changing a running profile**: the new version applies from the next session open (point-in-time). A level change
   on a profile with an active run also queues the existing `set_level` command, so Guided works end to end today.
 - **Several runs**: a profile may be saved and started any time, but the engine runs one run on the Alpaca paper

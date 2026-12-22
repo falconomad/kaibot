@@ -1,8 +1,8 @@
 """#1999, migration 0111: a new main run names the run it replaces, and a profile's level change names its run.
 
 Starting a new main run (also by promoting a side run) sells and ends whatever run is current, so a stale screen could
-end a run nobody meant. The page may now name the run it replaces, or say "none". Another run is current: refused, by the
-server with nothing queued and again by the engine. Unreadable: refused. Not named: as before."""
+end a run nobody meant. The page may now name the run it replaces, or say "none". Another run is current: refused, by
+the server with nothing queued and again by the engine. Unreadable: refused. Not named: as before."""
 
 from __future__ import annotations
 
@@ -96,6 +96,29 @@ def test_a_new_run_made_before_a_crash_is_not_refused_after_it(tmp_path, monkeyp
     assert a.eng.run["id"] == made != a.rid and _row(a, "n")["applied_at"] and _events(a, "command_rejected") == []
 
 
+@pytest.mark.parametrize("name", ["the run", "none"])
+def test_a_crash_after_the_old_run_ended_still_starts_the_new_one(tmp_path, monkeypatch, name):
+    a = Account(tmp_path)
+    if name == "none":
+        a.eng._end_run("stopped", "stopped by user")
+    _cmd(a, "new_run", {**NEW, "expected_run": a.rid if name == "the run" else "none"}, "n")
+    real = a.eng.store.insert
+
+    def insert(table, *args, **kw):
+        if table == "segment":  # the old run is over, the new run's row is there, its book is not
+            monkeypatch.setattr(a.eng.store, "insert", real)
+            raise Killed
+        return real(table, *args, **kw)
+
+    monkeypatch.setattr(a.eng.store, "insert", insert)
+    with pytest.raises(Killed):
+        a.eng.apply_commands()
+    a.restart()
+    a.eng.apply_commands()
+    assert a.eng.run["id"] != a.rid and a.eng.run["level"] == "aggressive" and _row(a, "n")["applied_at"]
+    assert _events(a, "command_rejected") == []
+
+
 def test_it_waits_for_the_old_book_and_then_starts(tmp_path, monkeypatch):
     a = daily_account(tmp_path, monkeypatch)
     a.day1()
@@ -123,7 +146,7 @@ def test_0111_adds_two_overloads_and_changes_no_table():
         assert word not in sql, word
     assert "if lvl > 111 then" in sql
     for fn in ("kb_new_run", "kb_side_run_promote"):  # no default on the new argument: today's calls stay unambiguous
-        head = sql.split(f"create or replace function public.{fn}(")[1].split(") returns")[0]
+        head = re.split(r"\)\s+returns", sql.split(f"create or replace function public.{fn}(")[1])[0]
         assert head.rstrip().endswith("p_replaces jsonb") and "default" not in head
 
 
@@ -134,8 +157,10 @@ def test_the_profile_save_is_0103s_apart_from_the_level_changes_run():
 
     new, old = fn(M111), fn(M103)
     for a, b in (("  waiting text;\n  named jsonb := '{}'::jsonb;\n", ""),
-                 (new[new.index("    select c.payload->>'profile_id'"):new.index("    insert into kaibot.command")], ""),
-                 ("jsonb_build_object('level', eff->>'level') || named)", "jsonb_build_object('level', eff->>'level'))"),
+                 (new[new.index("    select c.payload->>'profile_id'"):new.index("    insert into kaibot.command")],
+                  ""),
+                 ("jsonb_build_object('level', eff->>'level') || named)",
+                  "jsonb_build_object('level', eff->>'level'))"),
                  ("\n    || case when queued then jsonb_build_object('level_command', 'profile:' || p_idem) "
                   "else '{}'::jsonb end", "")):
         assert new.count(a) == 1, a
@@ -215,7 +240,8 @@ def test_sql_none_is_for_a_page_that_shows_no_main_run(main):
 @needs_pg
 def test_sql_the_calls_of_today_are_as_they_were(main):
     _, _, p = main
-    assert j("public.kb_new_run(p_amount => 8000, p_level => 'aggressive', p_idem => 'today-key-1')") == {"queued": True}
+    assert j("public.kb_new_run(p_amount => 8000, p_level => 'aggressive', p_idem => 'today-key-1')") == {
+        "queued": True}
     assert j(f"public.kb_new_run(p_amount => 8000, p_level => null, p_idem => 'today-key-2', p_profile => {p['id']})") \
         == {"queued": True, "profile_id": p["id"], "profile_version": 1, "level": "aggressive"}
     assert all("expected_run" not in x for x in queued()) and len(queued()) == 2
