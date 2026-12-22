@@ -8,9 +8,65 @@
   "started_on": "2026-11-16",
   "status": "running"
  },
- "as_of": "2026-12-04",
+ "as_of": "2026-12-21",
+ "written": "2026-12-22",
+ "pooled": {
+  "stop_rule_2_fired": false,
+  "judged": true,
+  "longest_breach": 3,
+  "mean_abs_bp": 29.496816918311705,
+  "sessions": 22,
+  "causes": [
+   {
+    "cause": "before the first decision",
+    "sessions": 2,
+    "abs_bp": 0.0,
+    "share": 0.0
+   },
+   {
+    "cause": "unfilled orders",
+    "sessions": 5,
+    "abs_bp": 376.5,
+    "share": 0.58
+   },
+   {
+    "cause": "data timing",
+    "sessions": 15,
+    "abs_bp": 272.4,
+    "share": 0.42
+   }
+  ],
+  "missing_in_replay": [
+   "2026-12-21"
+  ],
+  "session_causes": {
+   "2026-11-16": "before the first decision",
+   "2026-11-17": "before the first decision",
+   "2026-11-18": "unfilled orders",
+   "2026-11-19": "unfilled orders",
+   "2026-11-20": "unfilled orders",
+   "2026-11-23": "unfilled orders",
+   "2026-11-24": "unfilled orders",
+   "2026-11-25": "data timing",
+   "2026-11-27": "data timing",
+   "2026-11-30": "data timing",
+   "2026-12-01": "data timing",
+   "2026-12-04": "data timing",
+   "2026-12-07": "data timing",
+   "2026-12-08": "data timing",
+   "2026-12-09": "data timing",
+   "2026-12-10": "data timing",
+   "2026-12-11": "data timing",
+   "2026-12-14": "data timing",
+   "2026-12-15": "data timing",
+   "2026-12-16": "data timing",
+   "2026-12-17": "data timing",
+   "2026-12-18": "data timing"
+  }
+ },
  "breaks": [
-  "2026-12-01"
+  "2026-12-01",
+  "2026-12-15"
  ],
  "segments": [
   {
@@ -20,6 +76,7 @@
    "tracking": {
     "sessions": 10,
     "missing_in_replay": [],
+    "gap_sessions": [],
     "daily_bp": [
      0.0,
      0.0,
@@ -61,39 +118,150 @@
     "longest_breach": 0,
     "stop_rule_2_fired": false,
     "judged": false,
+    "live_daily": [
+     0.0,
+     0.0,
+     -4.1052631578830656e-05,
+     -0.0019620805485698334,
+     -0.00045607142981463067,
+     0.0005787912117019012,
+     0.004189036811552471,
+     -0.0006115406318496497,
+     0.000670657826845833,
+     -0.00033825463548509127
+    ],
+    "replay_daily": [
+     0.0,
+     0.0,
+     -0.00014821695188477047,
+     -0.014151571186956053,
+     -0.004757067714090186,
+     0.006748983318856207,
+     0.01907290630583674,
+     -0.00010087562545963328,
+     0.0034513844033602884,
+     -0.002005522813917702
+    ],
     "live_return": 0.0020201052631583227,
     "replay_return": 0.007817728325414164
    }
   },
   {
    "first": "2026-12-01",
-   "last": "2026-12-04",
-   "universe": "every point-in-time member",
+   "last": "2026-12-14",
+   "universe": "every point-in-time member; recorded sizes 268 to 268",
    "tracking": {
-    "sessions": 3,
+    "sessions": 8,
     "missing_in_replay": [],
+    "gap_sessions": [
+     "2026-12-03"
+    ],
     "daily_bp": [
      44.85,
-     81.44,
-     -86.08
+     -87.97,
+     -4.89,
+     -5.91,
+     5.34,
+     -16.8,
+     -7.52,
+     -10.69
     ],
     "dates": [
      "2026-12-01",
-     "2026-12-03",
-     "2026-12-04"
+     "2026-12-04",
+     "2026-12-07",
+     "2026-12-08",
+     "2026-12-09",
+     "2026-12-10",
+     "2026-12-11",
+     "2026-12-14"
     ],
     "rolling_bp": [
      null,
      null,
+     null,
+     null,
+     null,
+     null,
+     null,
      null
     ],
-    "mean_abs_bp": 70.79139369984789,
-    "cumulative_bp": 40.212164697355945,
+    "mean_abs_bp": 22.994592487322606,
+    "cumulative_bp": -83.57832911860987,
     "longest_breach": 0,
     "stop_rule_2_fired": false,
     "judged": false,
-    "live_return": 0.006155880263354341,
-    "replay_return": 0.002077509243415987
+    "live_daily": [
+     -0.0011701624644363529,
+     0.0008798907347087326,
+     -0.0023742429098987383,
+     0.0012782769320935916,
+     -0.005686056118029192,
+     -0.015405455181531025,
+     -0.0051137512579655375,
+     -0.005721465351893884
+    ],
+    "replay_daily": [
+     -0.005655157932697516,
+     0.009676689845227314,
+     -0.0018854651729752726,
+     0.0018690628882952825,
+     -0.006219981188766578,
+     -0.013725791949969608,
+     -0.004361789072867819,
+     -0.0046527001213372225
+    ],
+    "live_return": -0.03292898849031578,
+    "replay_return": -0.02484234084097503
+   }
+  },
+  {
+   "first": "2026-12-15",
+   "last": "2026-12-21",
+   "universe": "every point-in-time member; recorded sizes 491 to 491",
+   "tracking": {
+    "sessions": 4,
+    "missing_in_replay": [
+     "2026-12-21"
+    ],
+    "gap_sessions": [],
+    "daily_bp": [
+     -21.86,
+     -11.01,
+     -0.54,
+     5.46
+    ],
+    "dates": [
+     "2026-12-15",
+     "2026-12-16",
+     "2026-12-17",
+     "2026-12-18"
+    ],
+    "rolling_bp": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "mean_abs_bp": 9.717376561710715,
+    "cumulative_bp": -27.949653467802772,
+    "longest_breach": 0,
+    "stop_rule_2_fired": false,
+    "judged": false,
+    "live_daily": [
+     -0.017982748597910825,
+     0.007005118431739676,
+     0.0019716824273927624,
+     0.00832500843382844
+    ],
+    "replay_daily": [
+     -0.01579693960624973,
+     0.00810627722900248,
+     0.0020256726242011457,
+     0.007779015794876436
+    ],
+    "live_return": -0.0009050089248883175,
+    "replay_return": 0.0019249461224892794
    }
   }
  ],
@@ -107,7 +275,580 @@
    "only_replay": [
     "MAR",
     "TSLA"
-   ]
+   ],
+   "edge": "band edge",
+   "ranked_live": 265,
+   "ranked_replay": 272,
+   "held_only_live": [],
+   "held_only_replay": []
+  },
+  {
+   "session": "2026-11-24",
+   "same": true,
+   "names_live": 6,
+   "names_replay": 6,
+   "only_live": [],
+   "only_replay": [],
+   "edge": null,
+   "ranked_live": 268,
+   "ranked_replay": 272,
+   "held_only_live": [],
+   "held_only_replay": []
+  },
+  {
+   "session": "2026-12-01",
+   "same": false,
+   "names_live": 47,
+   "names_replay": 48,
+   "only_live": [],
+   "only_replay": [
+    "DG"
+   ],
+   "edge": "band edge",
+   "ranked_live": 268,
+   "ranked_replay": 272,
+   "held_only_live": [],
+   "held_only_replay": []
+  },
+  {
+   "session": "2026-12-08",
+   "same": true,
+   "names_live": 24,
+   "names_replay": 24,
+   "only_live": [],
+   "only_replay": [],
+   "edge": null,
+   "ranked_live": 268,
+   "ranked_replay": 271,
+   "held_only_live": [],
+   "held_only_replay": []
+  },
+  {
+   "session": "2026-12-15",
+   "same": true,
+   "names_live": 20,
+   "names_replay": 20,
+   "only_live": [],
+   "only_replay": [],
+   "edge": null,
+   "ranked_live": 490,
+   "ranked_replay": 497,
+   "held_only_live": [],
+   "held_only_replay": []
+  }
+ ],
+ "ledger_gaps": [
+  {
+   "missing": [
+    "2026-12-02"
+   ],
+   "carried_by": "2026-12-03"
+  }
+ ],
+ "fill_quality": [
+  {
+   "session": "2026-11-18",
+   "orders": 30,
+   "buys": 30,
+   "sells": 0,
+   "filled_share": 0.24543946932006633,
+   "full": 4,
+   "partial": 3,
+   "none": 23,
+   "expired": 26,
+   "send_minutes_after_1550": {
+    "first": -378.8,
+    "median": -378.7,
+    "last": -378.6
+   }
+  },
+  {
+   "session": "2026-11-20",
+   "orders": 7,
+   "buys": 0,
+   "sells": 7,
+   "filled_share": 0.0,
+   "full": 0,
+   "partial": 0,
+   "none": 7,
+   "expired": 0,
+   "send_minutes_after_1550": {
+    "first": -379.0,
+    "median": -379.0,
+    "last": -379.0
+   }
+  },
+  {
+   "session": "2026-11-25",
+   "orders": 8,
+   "buys": 0,
+   "sells": 8,
+   "filled_share": 0.11904761904761904,
+   "full": 1,
+   "partial": 0,
+   "none": 7,
+   "expired": 0,
+   "send_minutes_after_1550": {
+    "first": -379.0,
+    "median": -379.0,
+    "last": 1.4
+   }
+  },
+  {
+   "session": "2026-12-04",
+   "orders": 55,
+   "buys": 24,
+   "sells": 31,
+   "filled_share": 0.42174629324546953,
+   "full": 26,
+   "partial": 0,
+   "none": 29,
+   "expired": 0,
+   "send_minutes_after_1550": {
+    "first": -379.0,
+    "median": 3.0,
+    "last": 6.1
+   }
+  },
+  {
+   "session": "2026-12-09",
+   "orders": 2,
+   "buys": 0,
+   "sells": 2,
+   "filled_share": 1.0,
+   "full": 2,
+   "partial": 0,
+   "none": 0,
+   "expired": 0,
+   "send_minutes_after_1550": {
+    "first": 0.2,
+    "median": 0.2,
+    "last": 0.2
+   }
+  },
+  {
+   "session": "2026-12-14",
+   "orders": 24,
+   "buys": 0,
+   "sells": 24,
+   "filled_share": 0.0,
+   "full": 0,
+   "partial": 0,
+   "none": 24,
+   "expired": 0,
+   "send_minutes_after_1550": {
+    "first": -136.9,
+    "median": -134.3,
+    "last": -129.9
+   }
+  },
+  {
+   "session": "2026-12-16",
+   "orders": 10,
+   "buys": 4,
+   "sells": 6,
+   "filled_share": 1.0,
+   "full": 10,
+   "partial": 0,
+   "none": 0,
+   "expired": 0,
+   "send_minutes_after_1550": {
+    "first": 0.2,
+    "median": 0.2,
+    "last": 0.3
+   }
+  }
+ ],
+ "fill_slippage": {
+  "sessions": [
+   {
+    "session": "2026-11-18",
+    "orders": 30,
+    "paper_full": 4,
+    "paper_part": 3,
+    "paper_none": 23,
+    "paper_share": 0.24543946932006633,
+    "sim_share": 1.0,
+    "priced": 0,
+    "slip_1550_bp": null,
+    "slip_send_bp": null,
+    "model_bp": null,
+    "vs_sim_bp": null,
+    "scatter_1550_bp": null,
+    "worst_1550_bp": null
+   },
+   {
+    "session": "2026-11-20",
+    "orders": 7,
+    "paper_full": 0,
+    "paper_part": 0,
+    "paper_none": 7,
+    "paper_share": 0.0,
+    "sim_share": 1.0,
+    "priced": 0,
+    "slip_1550_bp": null,
+    "slip_send_bp": null,
+    "model_bp": null,
+    "vs_sim_bp": null,
+    "scatter_1550_bp": null,
+    "worst_1550_bp": null
+   },
+   {
+    "session": "2026-11-25",
+    "orders": 8,
+    "paper_full": 1,
+    "paper_part": 0,
+    "paper_none": 7,
+    "paper_share": 0.11904761904761904,
+    "sim_share": 1.0,
+    "priced": 0,
+    "slip_1550_bp": null,
+    "slip_send_bp": null,
+    "model_bp": null,
+    "vs_sim_bp": null,
+    "scatter_1550_bp": null,
+    "worst_1550_bp": null
+   },
+   {
+    "session": "2026-12-04",
+    "orders": 55,
+    "paper_full": 26,
+    "paper_part": 0,
+    "paper_none": 29,
+    "paper_share": 0.42174629324546953,
+    "sim_share": 1.0,
+    "priced": 0,
+    "slip_1550_bp": null,
+    "slip_send_bp": null,
+    "model_bp": null,
+    "vs_sim_bp": null,
+    "scatter_1550_bp": null,
+    "worst_1550_bp": null
+   },
+   {
+    "session": "2026-12-09",
+    "orders": 2,
+    "paper_full": 2,
+    "paper_part": 0,
+    "paper_none": 0,
+    "paper_share": 1.0,
+    "sim_share": 1.0,
+    "priced": 0,
+    "slip_1550_bp": null,
+    "slip_send_bp": null,
+    "model_bp": null,
+    "vs_sim_bp": null,
+    "scatter_1550_bp": null,
+    "worst_1550_bp": null
+   },
+   {
+    "session": "2026-12-14",
+    "orders": 24,
+    "paper_full": 0,
+    "paper_part": 0,
+    "paper_none": 24,
+    "paper_share": 0.0,
+    "sim_share": 1.0,
+    "priced": 0,
+    "slip_1550_bp": null,
+    "slip_send_bp": null,
+    "model_bp": null,
+    "vs_sim_bp": null,
+    "scatter_1550_bp": null,
+    "worst_1550_bp": null
+   },
+   {
+    "session": "2026-12-16",
+    "orders": 10,
+    "paper_full": 10,
+    "paper_part": 0,
+    "paper_none": 0,
+    "paper_share": 1.0,
+    "sim_share": 1.0,
+    "priced": 0,
+    "slip_1550_bp": null,
+    "slip_send_bp": null,
+    "model_bp": null,
+    "vs_sim_bp": null,
+    "scatter_1550_bp": null,
+    "worst_1550_bp": null
+   }
+  ],
+  "coverage": {
+   "orders": 136,
+   "filled": 46,
+   "priced_1550": 0,
+   "priced_send": 0,
+   "ref_dropped": 0
+  },
+  "missing": [
+   "A",
+   "ABBV",
+   "APA",
+   "BBY",
+   "BDX",
+   "BIIB",
+   "CME",
+   "COP",
+   "CVX",
+   "DHR",
+   "DIS",
+   "GILD",
+   "HCA",
+   "HLT",
+   "IQV",
+   "ISRG",
+   "KDP",
+   "KR",
+   "LLY",
+   "MA",
+   "MAR",
+   "MCK",
+   "MDT",
+   "MPC",
+   "PFE",
+   "PG",
+   "PSX",
+   "REGN",
+   "RSG",
+   "SNPS",
+   "TMO",
+   "TSLA",
+   "ULTA",
+   "V",
+   "VLO",
+   "WMT",
+   "XOM"
+  ],
+  "end": "2026-12-21"
+ },
+ "send_minute": {
+  "tracking": {
+   "sessions": 22,
+   "missing_in_replay": [
+    "2026-12-21"
+   ],
+   "gap_sessions": [
+    "2026-12-03"
+   ],
+   "daily_bp": [
+    0.0,
+    0.0,
+    1.67,
+    121.9,
+    43.01,
+    -61.71,
+    -148.85,
+    -5.09,
+    -27.81,
+    16.67,
+    44.85,
+    -87.86,
+    -4.88,
+    -5.95,
+    5.32,
+    -16.79,
+    -7.52,
+    -10.68,
+    -21.85,
+    -10.89,
+    -0.54,
+    5.94
+   ],
+   "dates": [
+    "2026-11-16",
+    "2026-11-17",
+    "2026-11-18",
+    "2026-11-19",
+    "2026-11-20",
+    "2026-11-23",
+    "2026-11-24",
+    "2026-11-25",
+    "2026-11-27",
+    "2026-11-30",
+    "2026-12-01",
+    "2026-12-04",
+    "2026-12-07",
+    "2026-12-08",
+    "2026-12-09",
+    "2026-12-10",
+    "2026-12-11",
+    "2026-12-14",
+    "2026-12-15",
+    "2026-12-16",
+    "2026-12-17",
+    "2026-12-18"
+   ],
+   "rolling_bp": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    32.17,
+    32.19,
+    32.49
+   ],
+   "mean_abs_bp": 29.535997382216273,
+   "cumulative_bp": -171.0347371244602,
+   "longest_breach": 3,
+   "stop_rule_2_fired": false,
+   "judged": true,
+   "live_daily": [
+    0.0,
+    0.0,
+    -4.1052631578830656e-05,
+    -0.0019620805485698334,
+    -0.00045607142981463067,
+    0.0005787912117019012,
+    0.004189036811552471,
+    -0.0006115406318496497,
+    0.000670657826845833,
+    -0.00033825463548509127,
+    -0.0011701624644363529,
+    0.0008798907347087326,
+    -0.0023742429098987383,
+    0.0012782769320935916,
+    -0.005686056118029192,
+    -0.015405455181531025,
+    -0.0051137512579655375,
+    -0.005721465351893884,
+    -0.017982748597910825,
+    0.007005118431739676,
+    0.0019716824273927624,
+    0.00832500843382844
+   ],
+   "replay_daily": [
+    0.0,
+    0.0,
+    -0.00020838593206686998,
+    -0.014152422850037105,
+    -0.00475735811148812,
+    0.006749397283039237,
+    0.019074068342709964,
+    -0.00010280594950069454,
+    0.0034515974101496628,
+    -0.002005646161684974,
+    -0.005655506446786299,
+    0.009665965825292992,
+    -0.0018862292973054326,
+    0.0018735524958909129,
+    -0.006217926041499557,
+    -0.013726765254245196,
+    -0.0043621026747294326,
+    -0.0046530361045782785,
+    -0.015798085675907434,
+    0.008094181768356934,
+    0.002025846252472989,
+    0.00773071588526254
+   ],
+   "live_return": -0.031852379158612165,
+   "replay_return": -0.015454402215023477
+  },
+  "notes": {
+   "sessions": {
+    "2026-11-18": "09:31",
+    "2026-11-20": "09:31",
+    "2026-11-25": "09:31",
+    "2026-12-04": "15:53",
+    "2026-12-09": "15:50",
+    "2026-12-14": "13:35",
+    "2026-12-16": "15:50"
+   },
+   "orders": 136,
+   "orders_priced": 0,
+   "basis_dropped": 0
+  },
+  "close_mean_abs_bp": 29.496816918311705,
+  "close_dates": [
+   "2026-11-16",
+   "2026-11-17",
+   "2026-11-18",
+   "2026-11-19",
+   "2026-11-20",
+   "2026-11-23",
+   "2026-11-24",
+   "2026-11-25",
+   "2026-11-27",
+   "2026-11-30",
+   "2026-12-01",
+   "2026-12-04",
+   "2026-12-07",
+   "2026-12-08",
+   "2026-12-09",
+   "2026-12-10",
+   "2026-12-11",
+   "2026-12-14",
+   "2026-12-15",
+   "2026-12-16",
+   "2026-12-17",
+   "2026-12-18"
+  ],
+  "close_daily_bp": [
+   0.0,
+   0.0,
+   1.07,
+   121.89,
+   43.01,
+   -61.7,
+   -148.84,
+   -5.11,
+   -27.81,
+   16.67,
+   44.85,
+   -87.97,
+   -4.89,
+   -5.91,
+   5.34,
+   -16.8,
+   -7.52,
+   -10.69,
+   -21.86,
+   -11.01,
+   -0.54,
+   5.46
+  ]
+ },
+ "active_vs_spy": {
+  "sessions": 22,
+  "first": "2026-11-16",
+  "last": "2026-12-18",
+  "mean_bp": -1.1014739041195007,
+  "tracking_error": 0.27694843196149727,
+  "t": -0.029613307249052236,
+  "effect": 0.05,
+  "sessions_needed": 30926
+ },
+ "targets_free_run": [
+  {
+   "session": "2026-11-17",
+   "same": false,
+   "names_live": 46,
+   "names_replay": 48,
+   "only_live": [],
+   "only_replay": [
+    "MAR",
+    "TSLA"
+   ],
+   "edge": "band edge",
+   "ranked_live": 265,
+   "ranked_replay": 272,
+   "held_only_live": [],
+   "held_only_replay": []
   },
   {
    "session": "2026-11-24",
@@ -135,6 +876,35 @@
     "REGN",
     "ULTA",
     "V"
+   ],
+   "edge": null,
+   "ranked_live": 268,
+   "ranked_replay": 272,
+   "held_only_live": [],
+   "held_only_replay": [
+    "A",
+    "BDX",
+    "CME",
+    "COP",
+    "CVX",
+    "DHR",
+    "DIS",
+    "GILD",
+    "HCA",
+    "IQV",
+    "ISRG",
+    "KDP",
+    "KR",
+    "MA",
+    "MCK",
+    "MDT",
+    "MPC",
+    "PSX",
+    "REGN",
+    "SNPS",
+    "ULTA",
+    "V",
+    "VLO"
    ]
   },
   {
@@ -145,8 +915,86 @@
    "only_live": [],
    "only_replay": [
     "DG"
+   ],
+   "edge": "band edge",
+   "ranked_live": 268,
+   "ranked_replay": 272,
+   "held_only_live": [],
+   "held_only_replay": [
+    "A",
+    "BDX",
+    "CME",
+    "COP",
+    "CVX",
+    "DHR",
+    "DIS",
+    "GILD",
+    "HCA",
+    "IQV",
+    "ISRG",
+    "KDP",
+    "KR",
+    "MA",
+    "MCK",
+    "MDT",
+    "REGN",
+    "ULTA",
+    "V"
+   ]
+  },
+  {
+   "session": "2026-12-08",
+   "same": false,
+   "names_live": 24,
+   "names_replay": 23,
+   "only_live": [
+    "LLY",
+    "WMT"
+   ],
+   "only_replay": [
+    "REGN"
+   ],
+   "edge": null,
+   "ranked_live": 268,
+   "ranked_replay": 271,
+   "held_only_live": [
+    "LLY",
+    "WMT"
+   ],
+   "held_only_replay": [
+    "COP",
+    "CVX",
+    "MDT",
+    "REGN",
+    "TSLA"
+   ]
+  },
+  {
+   "session": "2026-12-15",
+   "same": false,
+   "names_live": 20,
+   "names_replay": 19,
+   "only_live": [
+    "LLY",
+    "WMT"
+   ],
+   "only_replay": [
+    "REGN"
+   ],
+   "edge": null,
+   "ranked_live": 490,
+   "ranked_replay": 497,
+   "held_only_live": [
+    "LLY",
+    "WMT"
+   ],
+   "held_only_replay": [
+    "REGN"
    ]
   }
  ],
- "notes": []
+ "notes": [
+  "**Alarm: the replay covers 22 sessions but misses 1 of the paper record's (2026-12-21): stop rule 2 is not judged on it; the runner's daily store has probably stopped getting new days.**",
+  "The live universe is the full index (#849) from the decision of 2026-12-15: the replay names 318 store keys by their tickers from then on, as the live view does, and trades none of them before."
+ ]
 }
