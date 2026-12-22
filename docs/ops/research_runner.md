@@ -201,7 +201,7 @@ functions), and any engine restart then ran unreviewed `main`. Now:
   with `~`. A rejection reason is posted inside a code block, so text from the queue cannot @-mention anyone. The full raw log stays on the Mac in
   `data/runner/logs/<id>.log`. Redaction works by pattern, so treat a posted comment as public.
 - **One job at a time.** A lock (`data/runner/runner.lock`) is held for the whole tick, and launchd never starts
-  a second copy while one is running. Each tick runs at most 5 new jobs.
+  a second copy while one is running. Each tick runs at most 6 new jobs.
 - **SEC.** A job marked `sec` also takes `data/runner/sec.lock`. It is **deferred** to the next tick, not marked
   done, while that lock is held or while another bulk SEC fetcher (`fetch_earnings_dates`, `fetch_fundamentals`,
   `fetch_spinoffs`, `fetch_listings`, `fetch_sp500_history`, `fetch_sec_fundamentals`) is running on the Mac.
@@ -236,12 +236,14 @@ functions), and any engine restart then ran unreviewed `main`. Now:
   A tick with nothing to run does not ask.
 - **Market hours.** Allowed (stakeholder, #600, 24 Nov 2026). Heavy jobs run under `nice -n 10`, so the engine
   keeps priority.
-- **The quiet window around the close (audit 2 7.8, #718).** The engine sends its daily orders in the 10 minutes
-  before the close, so no heavy job runs from 30 minutes before a session's close to 10 minutes after it: 15:30 to
-  16:10 ET (21:30 to 22:10 Berlin most of the year), or 12:30 to 13:10 on a 13:00 close (NYSE sessions from
-  `kaibot.ingest.nyse_sessions`; a holiday has no window).
-  - A heavy job that comes due in the window is `deferred` to a later tick.
-  - A heavy job already running when the window starts is paused with SIGSTOP to its process group and resumed with
+- **The quiet window around the close (audit 2 7.8, #718; one window for all jobs since #1966).** The engine sends its
+  daily orders in the 10 minutes before the close, so no job, heavy or light, runs from 20:00 to 21:30 UTC on a
+  trading day. In detail (`research_runner.quiet_window`, NYSE sessions from `kaibot.ingest.nyse_sessions`): from an
+  hour before the close to half an hour after it, on a full session never ending before 21:30 UTC. In summer the close
+  is 20:00 UTC, so the window is 19:00 to 21:30 UTC; on a 13:00 close it is 17:00 to 18:30 UTC (24 December). A
+  holiday has none.
+  - A job that comes due in the window is `deferred` to a later tick.
+  - A job already running when the window starts is paused with SIGSTOP to its process group and resumed with
     SIGCONT when the window ends. Its log says so, and the pause does not count against its timeout. A network
     connection the job held open may time out during the pause; `common.http` retries it.
   - The launchd job runs as `ProcessType Background` with `LowPriorityIO`, so macOS throttles the runner and its
@@ -353,7 +355,7 @@ secrets folder and token, for which the engine's files are read-only and the own
    `.env` (600) is written by `install_runner.sh` from the owner's files and holds only what the allow-listed `env`
    jobs need: `SEC_USER_AGENT` and `FRED_API_KEY` (the owner's `.env`), `ALPHAVANTAGE_API_KEY` and the **data pair**
    of the second, empty paper account (`data.env`, #712) as `ALPACA_API_KEY` / `ALPACA_API_SECRET`. Never the
-   engine's trading pair (a data key equal to it is left out), never a Supabase key, service or helper. Without
+   engine's trading pair (a data key equal to it is left out), never a Supabase key. Without
    `data.env` (owner step B3) the Alpaca fetch jobs say so and fetch nothing. Consequences, accepted:
    `fetch_av_earnings.py` fetches but skips the display-only calendar push (the owner's nightly job still makes
    it, #891). `tracking_report.py` (Gate C) needs no Supabase key since #1104: it reads the paper record (the `run`
@@ -361,6 +363,14 @@ secrets folder and token, for which the engine's files are read-only and the own
    `md_decision` entries (decision 2), and the allow-list passes it no `.env`. With no readable journal, no run, no
    `ledger_day` row, or a journal that does not hold the run from its first session, it stops **before** its hold-out
    read: no read is spent and no page is written.
+   **Changed on 22 Dec 2026 (#1966):** the runner's user also gets a `helper.env` of its own (600, same folder). The
+   first answer said "never the helper's key either", and for about a week every job that signs in as the helper failed
+   unseen. The file holds exactly `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_HELPER_EMAIL` and `SUPABASE_HELPER_PASSWORD`,
+   copied from the owner's `helper.env`. Nothing is written when one is missing, when the source names a service key, or
+   when the publishable key is not one by its value (`sb_publishable_...` or the old anon key). A trading pair there is
+   left out with a WARNING. The helper can do only what [helper_role.md](helper_role.md) lists; the service key and the
+   owner's own `helper.env` stay out of the runner's reach. `--daemon` writes the file; `sudo
+   ./scripts/install_runner.sh --fix-perms --user <runner user>` writes it on an installed runner.
 2. **The journal: read-only, as today.** The Gate C job copies `data/live/journal.sqlite` with SQLite's read-only
    open and backup API; the runner's user cannot write the `-shm`. `install_runner.sh --daemon` tries exactly that
    read as the runner's user and prints `journal read as <user>: OK` or a WARNING. When the journal itself cannot be
@@ -460,6 +470,13 @@ the runner will not commit), could not read the queue or the allow-list, or foun
 disk, or could not read the GitHub checks of its commit (#837). No pings at all (the runner unloaded, the Mac asleep, launchd stuck) turn the check red after period +
 grace. Without the file, the runner's alarms are off and nothing else changes. `HEALTHCHECKS_RUNNER_PING_URL`
 in the environment takes the file's place.
+
+**A job that keeps failing (#1966).** The runner counts, per script, the failures in a row and their reason (the last line
+of output without times, ids and paths; `data/runner/failures.json`). The second failure in a row for the same reason
+turns the runner's check red, names the script, the reason and since when, and adds one line to that run's comment on
+its issue. It stays red until that script succeeds; a deferred job neither counts nor clears it. The trial registry
+mirror after each job is counted the same way. A script nobody will run again: as the runner's user,
+`.venv/bin/python scripts/research_runner.py --clear-failure scripts/<name>.py`.
 
 **Logs are rotated.** At the start of each tick, every `data/runner/*.log` over 10 MB is copied to `<name>.1` and
 emptied in place; `.1` to `.4` move up one, and the old `.5` is dropped, so 5 are kept. The per-job logs in

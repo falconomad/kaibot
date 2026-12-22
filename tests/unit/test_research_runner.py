@@ -393,7 +393,7 @@ def test_a_duplicate_id_runs_once(tmp_path):
 
 def test_at_most_max_jobs_per_tick(tmp_path):
     res, _, popen = tick(tmp_path, [job(f"j{i}") for i in range(8)])
-    assert len(popen.cmds) == 5 and len(res) == 5
+    assert len(popen.cmds) == 6 and len(res) == 6  # #1966: Monday has six weekly jobs
 
 
 def test_without_gh_the_result_is_written_to_out_and_logged(tmp_path):
@@ -1379,14 +1379,24 @@ def test_the_rule_preview_entry_is_strict_1619():
 
 
 def test_the_side_runs_job_is_queued_each_weekday_after_every_other_weekly_job():
-    """#1910: helper only (no env, no writes), --dry-run its only flag; last in the file, so it delays no other job."""
+    """#1910: helper only (no env, no writes), --dry-run its only flag; after every job but the Custom replays."""
     cfg = rr.load_allowed()
     spec = cfg.specs["kaibot.evaluation.side_runs"]
     assert not spec.env and not spec.writes and set(spec.flags) == {"--dry-run"}
     weekly = rr.load_weekly()
     mine = [w for w in weekly if w["script"] == "kaibot.evaluation.side_runs"]
-    assert weekly[-5:] == mine and sorted(w["weekday"] for w in mine) == sorted(rr.WEEKDAYS[:5])
+    assert weekly[-10:-5] == mine and sorted(w["weekday"] for w in mine) == sorted(rr.WEEKDAYS[:5])
     for w in mine:
         assert rr.check_job(dict(w), cfg, weekly=w["id"]).args == ()
     for day in rr.WEEKDAYS[:5]:  # one tick takes a whole day's weekly jobs: none waits for the next tick
         assert sum(w["weekday"] == day for w in weekly) <= cfg.max_jobs
+
+
+def test_the_custom_replays_are_queued_each_weekday_last_of_all():
+    """#1966, #1909: `kaibot.evaluation.profile_trials`, one entry a weekday, behind everything else."""
+    cfg = rr.load_allowed()
+    weekly = rr.load_weekly()
+    mine = [w for w in weekly if w["script"] == "kaibot.evaluation.profile_trials"]
+    assert weekly[-5:] == mine and sorted(w["weekday"] for w in mine) == sorted(rr.WEEKDAYS[:5])
+    for w in mine:
+        assert rr.check_job(dict(w), cfg, weekly=w["id"]).args == ("--max", "3") and w["posts_to_issue"] == 1909

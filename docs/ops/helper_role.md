@@ -72,6 +72,9 @@ file of step 3.
    stop here and tell Product: sending on a private channel with a user's sign-in over Realtime's REST endpoint
    is the one step that could not be tried before this setup (see "Not verified" below); delete `helper.env` and
    everything runs as before.
+   **The research runner has a copy of its own (#1966).** After you create or change this file, run once:
+   `sudo ./scripts/install_runner.sh --fix-perms --user kaibot-runner`. It copies the three lines above, and nothing
+   else, into the runner's own secrets folder; without it the runner's helper jobs fail.
 5. **Restart the service** so the relay picks the file up: `./scripts/service.sh restart` outside 09:30-16:00 New
    York time. `logs/price_stream.log` then says "signed in as the helper (no service key in this process)", and
    the Health page still shows the price stream's heartbeat. The next morning's `logs/notices.log` no longer says

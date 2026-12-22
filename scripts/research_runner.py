@@ -128,6 +128,8 @@ WRITES_RE = re.compile(r"docs/[a-z0-9_-]{1,64}(/[a-z0-9_-]{1,64}){0,5}/")
 SAFE_PATH_RE = re.compile(r"[A-Za-z0-9_.-]{1,128}(/[A-Za-z0-9_.-]{1,128}){0,15}")
 MAX_COMMIT_FILES, MAX_FILE_BYTES = 400, 2_000_000
 BRANCH_PREFIX = "runner/"
+FAILURES = "failures.json"       # #1966, in data/runner: per script, how often in a row it failed and why
+MIRROR_NAME = "the trial registry mirror (scripts/trial_registry.py mirror)"
 PAUSED = "paused.json"           # in data/runner: set while the checkout holds changes the runner will not commit
 GIT_USER = ("Kaibot research runner", "research-runner@users.noreply.github.com")  # never the owner's own email
 
@@ -725,20 +727,23 @@ def tick_problem(res: dict, free: int | None) -> str | None:
     tick by hand beside launchd's); everything else that kept jobs from running is. #1251: so is the tracking
     drift alarm (`tracking_alarm`)."""
     for key, what in (("_refused", "refused"), ("_paused", "paused"), ("_error", "cannot read queue or allow-list"),
-                      ("_unchecked", "ran nothing"), ("_tracking", "drift alarm")):
+                      ("_unchecked", "ran nothing"), ("_failing", "alarm, a job keeps failing"),
+                      ("_tracking", "drift alarm")):
         if key in res:
             return f"runner {what}: {redact(str(res[key]))[:300]}"
     return disk_problem(free)
 
 
 @contextlib.contextmanager
-def keepalive(pinger, every_s: float = KEEPALIVE_S):
-    """A success ping every `every_s` while the block runs (a long job), from a daemon thread."""
+def keepalive(pinger, every_s: float = KEEPALIVE_S, red=lambda: False):
+    """A success ping every `every_s` while the block runs (a long job), from a daemon thread; none while `red()`
+    (#1966: it would turn a check that must stay red green)."""
     stop = threading.Event()
 
     def beat():
         while not stop.wait(every_s):
-            pinger.send("success", "research runner: a job is running")
+            if not red():
+                pinger.send("success", "research runner: a job is running")
 
     t = threading.Thread(target=beat, daemon=True)
     t.start()
@@ -1312,7 +1317,10 @@ def paused_reason(root: Path, state: Path, run=subprocess.run) -> str | None:
 
 # ---------------------------------------------------------------- the quiet window around the close (#718)
 
-QUIET_BEFORE_CLOSE_MIN, QUIET_AFTER_CLOSE_MIN = 30, 10
+# #1966 (Product, 22 Dec 2026): ONE window for ALL jobs, heavy or light. The close is 21:00 UTC in winter and 20:00
+# in summer: a full session's window never ends before 21:30 UTC, so 20:00 to 21:30 UTC is quiet all year.
+QUIET_BEFORE_CLOSE_MIN, QUIET_AFTER_CLOSE_MIN = 60, 30
+QUIET_UNTIL_UTC = (21, 30)
 
 
 def wall_now() -> datetime:
@@ -1341,6 +1349,8 @@ def quiet_window(at: datetime) -> tuple[datetime, datetime] | None:
     close = ns.close_utc(day)
     lo = close - timedelta(minutes=QUIET_BEFORE_CLOSE_MIN)
     hi = close + timedelta(minutes=QUIET_AFTER_CLOSE_MIN)
+    if not ns.early_close(day):
+        hi = max(hi, close.replace(hour=QUIET_UNTIL_UTC[0], minute=QUIET_UNTIL_UTC[1]))
     return (lo, hi) if at < hi else None
 
 
@@ -1363,7 +1373,7 @@ def run_job(job: Job, cmd: list[str], logfile: Path, popen=subprocess.Popen, env
         left = job.spec.timeout_min * 60.0  # running time; a pause in the quiet window does not count
         try:
             while True:
-                w = quiet_window(wall_now()) if job.spec.heavy else None
+                w = quiet_window(wall_now())
                 until_quiet = (w[0] - wall_now()).total_seconds() if w else None
                 if until_quiet is not None and until_quiet <= 0:  # the window: stop the job's group until it ends
                     paused += _pause_group(p, w[1], out, sleep)
@@ -1605,9 +1615,9 @@ def tick(*, root: Path = ROOT, state: Path = STATE, queue: Path = QUEUE, allowed
                     log(state, f"{job.id}: not run, opening {job.spec.holdout_opening} has used {used} of "
                                f"{allowed_reads} reads")
                     continue
-            if job.spec.heavy and (w := in_quiet(wall_now())):
+            if w := in_quiet(wall_now()):
                 did[job.id] = "deferred"
-                log(state, f"{job.id}: deferred, heavy jobs wait for the end of the quiet window around the close "
+                log(state, f"{job.id}: deferred, jobs wait for the end of the quiet window around the close "
                            f"({w[1].strftime('%H:%M')} UTC)")
                 continue
             if gate is False:
@@ -1651,6 +1661,66 @@ def add_tracking_alarm(res: dict, root: Path = ROOT, state: Path = STATE, today=
     return res
 
 
+# ---------------------------------------------------------------- a job that keeps failing (#1966)
+
+
+# numbers that ARE the reason (an HTTP status, an exit code, an errno); every other number is a time, an id or a count
+_KEEP_NUMBER = re.compile(r"((?:HTTP|status|helper|exit|exit code|code|Errno|error)[ :=]*)(\d{1,3})\b", re.I)
+
+
+def failure_reason(res: dict) -> tuple[str, str]:
+    """(the reason without times, ids and paths, to compare two failures; the same line as printed, redacted)."""
+    if res.get("status") == "timeout":
+        return "stopped at its time limit", "stopped at its time limit"
+    if res.get("error"):
+        return f"did not start ({res['error']})", f"did not start ({res['error']})"
+    lines = [ln.strip() for ln in str(res.get("tail") or "").splitlines()
+             if ln.strip() and not ln.startswith("[research runner]")]
+    if not lines:
+        return (f"exit {res.get('rc')}, no output",) * 2
+    said = redact(lines[-1])[:300]
+    key = _KEEP_NUMBER.sub(lambda m: m[1] + "".join(chr(ord("A") + int(c)) for c in m[2]), said)
+    key = re.sub(r"(?:~|\.{0,2})/[^\s'\",:;)]+", "<path>", key)
+    key = re.sub(r"\b[0-9a-f]{7,}\b", "#", key)
+    return re.sub(r"\d+(?:[.:-]\d+)*(?:T#?)?", "#", key), said
+
+
+def note_outcome(state: Path, name: str, ok: bool, res: dict, at: str) -> str | None:
+    """Count one finished run of `name` (a script, or the registry mirror). Returns the alarm's text when this run is
+    the one that raises it: the second failure in a row for the same reason. A success clears everything."""
+    book = _load_json(state / FAILURES)
+    if ok:
+        if book.pop(name, None) is not None:
+            _save_json(state / FAILURES, book)
+        return None
+    key, said = failure_reason(res)
+    was = book.get(name) if isinstance(book.get(name), dict) else {}
+    same = int(was.get("same", 0)) + 1 if was.get("reason") == key else 1
+    e = {"reason": key, "said": said, "same": same, "fails": int(was.get("fails", 0)) + 1,
+         "since": was.get("since") or at, "alarm": bool(was.get("alarm")) or same >= 2}
+    book[name] = e
+    _save_json(state / FAILURES, book)
+    return failing_text(name, e) if e["alarm"] and not was.get("alarm") else None
+
+
+def failing_text(name: str, e: dict) -> str:
+    return f"{name} failed {e.get('fails')} times in a row since {e.get('since')}: {e.get('said')}"
+
+
+def failing(state: Path) -> list[str]:
+    """The scripts whose alarm is on, one line each."""
+    return [failing_text(n, e) for n, e in sorted(_load_json(state / FAILURES).items())
+            if isinstance(e, dict) and e.get("alarm")]
+
+
+def add_failing_alarm(res: dict, state: Path = STATE) -> dict:
+    """After a tick that ran (not refused, not locked), a job that keeps failing joins its result, so `report` pings
+    /fail on every tick until that script succeeds."""
+    if "_refused" not in res and "_locked" not in res and (bad := failing(state)):
+        res["_failing"] = "; ".join(bad)
+    return res
+
+
 def _execute(job, cfg, state, done, did, sha, python, run, popen, root) -> bool:
     """Run one job, settle the checkout, post the result. True when the runner must pause (changes held)."""
     done[job.id] = {"status": "started", "started": now(), "script": job.spec.target, "issue": job.issue}
@@ -1667,6 +1737,14 @@ def _execute(job, cfg, state, done, did, sha, python, run, popen, root) -> bool:
     res["registry_mirror"] = mirror.get("status")
     settled = settle_checkout(job, res, sha, cfg, root, state, run, mirror=mirror)
     res["checkout_note"] = settled["note"] + mirror_line(mirror) + "\n"
+    alarms = [note_outcome(state, job.spec.target, res["status"] == "ok", res, res["finished"]),
+              note_outcome(state, MIRROR_NAME, mirror.get("status") == "match",
+                           {"status": "failed", "tail": f"{mirror.get('status')}: {mirror.get('why') or ''}"},
+                           res["finished"])]
+    for text in filter(None, alarms):  # once per streak, in this run's own comment
+        res["checkout_note"] += (f"\n**Alarm (#1966):** {text.replace('`', chr(39))}\n\n"
+                                 "The runner's check is red until it succeeds.\n")
+        log(state, f"ALARM: {text}")
     if settled["checkout"] == "held":
         (state / PAUSED).write_text(json.dumps({"job": job.id, "since": now(), "reason": settled["reason"]}))
     body = comment(job, res, sha)
@@ -1706,7 +1784,18 @@ def main(argv_: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--check", action="store_true", help="validate the queue against the allow-list; run nothing")
     ap.add_argument("--no-pull", action="store_true", help="do not git pull first")
+    ap.add_argument("--clear-failure", metavar="SCRIPT",
+                    help="put away the alarm of a script that keeps failing and will not be run again; run nothing")
     a = ap.parse_args(argv_)
+    if a.clear_failure:
+        book = _load_json(STATE / FAILURES)
+        if a.clear_failure not in book:
+            print(f"no failure on record for {a.clear_failure}; on record: {', '.join(sorted(book)) or 'none'}")
+            return 1
+        del book[a.clear_failure]
+        _save_json(STATE / FAILURES, book)
+        log(STATE, f"alarm of {a.clear_failure} put away by hand")
+        return 0
     if a.check:
         cfg = load_allowed()
         bad = 0
@@ -1723,8 +1812,8 @@ def main(argv_: list[str] | None = None) -> int:
         return 1 if bad else 0
     url = ping_url(STATE)
     pinger = Pinger(url) if url else _NoPing()
-    with keepalive(pinger):
-        res = add_tracking_alarm(tick(pull=not a.no_pull))
+    with keepalive(pinger, red=lambda: bool(failing(STATE))):
+        res = add_failing_alarm(add_tracking_alarm(tick(pull=not a.no_pull)))
     if why := report(pinger, res, disk_free(str(ROOT))):
         with contextlib.suppress(OSError):
             log(STATE, f"alarm: {why}")

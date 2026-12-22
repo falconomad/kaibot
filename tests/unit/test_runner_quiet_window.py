@@ -1,9 +1,10 @@
-"""Audit 2 ticket 7.8 (#718): heavy runner jobs keep out of the engine's daily send.
+"""Audit 2 ticket 7.8 (#718), widened by #1966: runner jobs keep out of the engine's daily send.
 
 - The launchd job runs as `ProcessType Background` with `LowPriorityIO` (macOS throttles it whenever the engine
   wants the CPU or the disk).
-- No heavy job runs from 30 minutes before a session's close to 10 minutes after (15:30-16:10 ET; 12:30-13:10 on a
-  13:00 close; nothing on a holiday): one due then is deferred to a later tick, and one already running is paused
+- No job, heavy or light, runs in the one quiet window (Product, 22 Dec 2026): 20:00 to 21:30 UTC on a trading day,
+  an hour before to half an hour after a 13:00 close, and in summer (close 20:00 UTC) from 19:00 to 21:30 UTC;
+  nothing on a holiday. One due then is deferred to a later tick, and one already running is paused
   (SIGSTOP to its process group) for the window and resumed after it, the pause not counted against its timeout.
 
 The soak of the ticket (a 240-minute job, no engine tick more than 10 s late in the window) needs the Mac; here the
@@ -14,7 +15,6 @@ from __future__ import annotations
 
 import plistlib
 import sys
-import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -43,22 +43,24 @@ def test_the_plist_runs_the_runner_in_the_background_with_low_priority_io():
 
 
 @pytest.mark.parametrize(("at", "window"), [
-    (utc(2026, 11, 25, 15, 0), (utc(2026, 11, 25, 20, 30), utc(2026, 11, 25, 21, 10))),  # EST: 15:30-16:10 ET
-    (utc(2026, 7, 15, 12, 0), (utc(2026, 7, 15, 19, 30), utc(2026, 7, 15, 20, 10))),     # EDT
-    (utc(2026, 11, 27, 12, 0), (utc(2026, 11, 27, 17, 30), utc(2026, 11, 27, 18, 10))),  # 13:00 close: 12:30-13:10
+    (utc(2026, 11, 25, 15, 0), (utc(2026, 11, 25, 20, 0), utc(2026, 11, 25, 21, 30))),  # winter: the close is 21:00 UTC
+    (utc(2026, 7, 15, 12, 0), (utc(2026, 7, 15, 19, 0), utc(2026, 7, 15, 21, 30))),     # summer: it is 20:00 UTC
+    (utc(2026, 11, 27, 12, 0), (utc(2026, 11, 27, 17, 0), utc(2026, 11, 27, 18, 30))),  # 13:00 close: 18:00 UTC
+    (utc(2026, 12, 24, 12, 0), (utc(2026, 12, 24, 17, 0), utc(2026, 12, 24, 18, 30))),  # Christmas Eve, the same
+    (utc(2026, 11, 27, 20, 30), None),  # the half day's afternoon is free
     (utc(2026, 11, 26, 20, 45), None),  # Thanksgiving: no session, no window
     (utc(2026, 11, 28, 20, 45), None),  # Saturday
-    (utc(2026, 11, 25, 21, 10), None),  # over
+    (utc(2026, 11, 25, 21, 30), None),  # over
 ])
 def test_the_quiet_window_follows_the_nyse_close(at, window):
     assert rr.quiet_window(at) == window
 
 
 def test_in_quiet_only_inside():
-    assert rr.in_quiet(utc(2026, 11, 25, 20, 29, 59)) is None
-    assert rr.in_quiet(utc(2026, 11, 25, 20, 30)) is not None
-    assert rr.in_quiet(utc(2026, 11, 25, 21, 9, 59)) is not None
-    assert rr.in_quiet(utc(2026, 11, 25, 21, 10)) is None
+    assert rr.in_quiet(utc(2026, 11, 25, 19, 59, 59)) is None
+    assert rr.in_quiet(utc(2026, 11, 25, 20, 0)) is not None
+    assert rr.in_quiet(utc(2026, 11, 25, 21, 29, 59)) is not None
+    assert rr.in_quiet(utc(2026, 11, 25, 21, 30)) is None
 
 
 # ---------------------------------------------------------------- deferring and pausing
@@ -115,8 +117,16 @@ def test_a_heavy_job_due_in_the_window_is_deferred_not_done(tmp_path, monkeypatc
     assert "heavy-1" not in rr.load_done(tmp_path / "state")  # it runs at a later tick
 
 
+def test_a_light_job_due_in_the_window_is_deferred_too(tmp_path, monkeypatch):
+    """#1966: one window for all jobs (the rule tests could start at 20:10, the light ones at any minute)."""
+    assert not rr.load_allowed().specs["scripts/shadow_results.py"].heavy
+    light = {"id": "light-1", "script": "scripts/shadow_results.py", "args": [], "posts_to_issue": 371}
+    res, popen = _tick(tmp_path, monkeypatch, utc(2026, 11, 25, 20, 5), [light])
+    assert res == {"light-1": "deferred"} and popen.cmds == []
+
+
 def test_the_same_job_runs_before_or_after_the_window_and_on_a_holiday(tmp_path, monkeypatch):
-    for i, at in enumerate([utc(2026, 11, 25, 20, 29), utc(2026, 11, 25, 21, 10), utc(2026, 11, 26, 20, 45)]):
+    for i, at in enumerate([utc(2026, 11, 25, 19, 59), utc(2026, 11, 25, 21, 30), utc(2026, 11, 26, 20, 45)]):
         d = tmp_path / str(i)
         d.mkdir()
         res, popen = _tick(d, monkeypatch, at, [HEAVY])
@@ -146,14 +156,14 @@ def test_a_running_heavy_job_is_stopped_for_the_window_and_resumed(tmp_path, mon
     assert "paused for the quiet window" in log and "resumed" in log
 
 
-def test_a_light_job_is_never_paused(tmp_path, monkeypatch):
+def test_a_running_light_job_is_stopped_too(tmp_path, monkeypatch):
     import subprocess
 
     t0 = datetime.now(UTC)
+    hi = t0 + timedelta(seconds=1)
     monkeypatch.setattr(rr, "wall_now", lambda: datetime.now(UTC))
-    monkeypatch.setattr(rr, "quiet_window", lambda at: (t0, t0 + timedelta(hours=1)))
+    monkeypatch.setattr(rr, "quiet_window", lambda at: (t0, hi) if at < hi else None)
     spec = rr.Spec("scripts/x.py", {}, False, False, False, timeout_min=1)
-    start = time.time()
     res = rr.run_job(rr.Job("l", spec, (), 600), [sys.executable, "-c", "print(1)"], tmp_path / "l.log",
                      popen=subprocess.Popen, env={})
-    assert res["status"] == "ok" and "paused_minutes" not in res and time.time() - start < 10
+    assert res["status"] == "ok" and "paused_minutes" in res and datetime.now(UTC) >= hi
