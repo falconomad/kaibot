@@ -1,21 +1,23 @@
-// F5 (#1915, profiles_v1.md 3.8): "Your paper runs". One row per paper run: the name, its profile chip, Main or Side
-// run, its badge if any, today's change where known (arrow and sign, never colour alone). The current run has a check.
-// At the bottom: "Add a profile" (the picker) and, for a Custom run, "Edit settings". A sheet on phones, centred on
-// desktop. Loaded on first open.
+// F5 (#1915, profiles_v1.md 3.8; clean-up of 22 Dec 2026): "Your paper runs". The main run and the side runs in two groups,
+// what they are said once over each. A row: the profile's picture, the name and profile, its badges, today's change where
+// known (arrow and sign, never colour alone); the run on screen says "Shown". Then "Add a profile" (the picker) and, for a
+// Custom run, "Edit settings". A sheet on phones, centred on desktop. Loaded on first open.
 import { useNavigate } from "react-router-dom";
-import { NAME } from "../brand/brand";
 import type { Run } from "../lib/api";
 import { signedMoney, tone } from "../lib/fmt";
 import "./runmenu.css";
 import { isLazyRoute } from "../routes";
+import { ListCard, ListRow } from "../components/Cards";
 import { Sheet } from "../components/Sheet";
 import { RunBadge } from "./Badge";
 import { KIND_COLOUR } from "./colour";
 import { kindChip, runFacts, useRunProfile } from "./runs";
 import { useQuery } from "@tanstack/react-query";
 import { PK, profilesRpc } from "./rpc";
-import { pctWords, sideLive, sideWords, useSideRuns } from "./side";
-import type { SideRun } from "./types";
+import { SIDE_HEAD, pctWords, sideLive, sideWords, useSideRuns } from "./side";
+import { Ill } from "./Picker";
+import type { ProfileKind, SideRun } from "./types";
+import "./profiles.css";
 
 const LIVE = new Set(["scheduled", "running", "paused", "halted"]);
 
@@ -33,56 +35,40 @@ export function RunMenu({ open, onClose, run, runs, pickRun, todayPnl }: { open:
   const active = (sides.data ?? []).filter((r) => r.status === "active");
   return (
     <Sheet open={open} onClose={onClose} title="Your paper runs">
-      <p className="muted" style={{ marginTop: 0 }}>One main run trades on the Alpaca paper account. Side runs are simulated each evening with {NAME}&apos;s paper
-        fill model, never sent to Alpaca.</p>
-      <ul className="kb-runlist">
+      <div className="rm-page">
+      <h3 className="rm-head">Main run · trades on the Alpaca paper account</h3>
+      <ListCard label="Main run">
         {list.map((r) => <RunRow key={r.id} r={r} on={r.id === run.id} todayPnl={todayPnl} pick={() => { if (r.id !== run.id) pickRun?.(r.id); onClose(); }} />)}
-        {active.map((r) => <SideRow key={`s${r.id}`} r={r} open={() => go(`/side/${r.id}`)} />)}
-      </ul>
+      </ListCard>
+      {active.length > 0 && <><h3 className="rm-head">Side runs · {SIDE_HEAD}</h3>
+        <ListCard label={`Side runs, ${SIDE_HEAD}`}>{active.map((r) => <SideRow key={r.id} r={r} open={() => go(`/side/${r.id}`)} />)}</ListCard></>}
       {!live && <p className="muted kb-side-soon">{active.length ? "The evening simulation has not run for a week. These side runs keep their last figures until it runs again."
         : "Side runs, simulated each evening next to your main run: coming soon."}</p>}
       <div className="kb-runmenu-actions">
         <button type="button" className="primary" onClick={() => go("/start")}>+ Add a profile</button>
         {cur?.kind === "custom" && cur.profileId && isLazyRoute("/profiles/custom") && <button type="button" onClick={() => go(`/profiles/custom/${cur.profileId}`)}>Edit settings of {run.label ?? `Run ${run.id}`}</button>}
       </div>
+      </div>
     </Sheet>
   );
 }
+const picture = (kind: ProfileKind) => <span className={`rm-ill ${KIND_COLOUR[kind]}`} aria-hidden="true"><Ill kind={kind} /></span>;
 
 function RunRow({ r, on, todayPnl, pick }: { r: Run; on: boolean; todayPnl: number | null; pick: () => void }) {
   const f = runFacts(r, useRunProfile(r.id).data);
-  return (
-    <li>
-      <button type="button" className="kb-runrow" aria-current={on ? "true" : undefined} onClick={pick}>
-        <span className={on ? "kb-runrow-check on" : "kb-runrow-check"} aria-hidden="true">{on && <svg width="14" height="14" viewBox="0 0 24 24"><path d="M5 12 L10 17 L19 7" /></svg>}</span>
-        <span className="kb-runrow-main"><b>{r.label ?? `Run ${r.id}`}</b>
-          <span className="kb-runrow-tags"><span className={`kb-pchip ${KIND_COLOUR[f.kind]}`}>{f.chip}</span>
-            <span className="kb-role">Main</span>
-            {f.netsOff.length > 0 && <RunBadge kind="nets" count={f.netsOff.length} />}
-            {f.filterOff && <RunBadge kind="filter" />}</span></span>
-        <span className="kb-runrow-end num">{on && todayPnl !== null ? <span className={tone(todayPnl)}>{signedMoney(todayPnl)} today</span> : null}</span>
-      </button>
-    </li>
-  );
+  return <ListRow testID="run-row" selected={on} lead={picture(f.kind)} title={r.label ?? `Run ${r.id}`} onAct={pick}
+    sub={<>{f.chip}{LIVE.has(r.status) ? "" : ` · ${r.status}`}<span className="sr-only">. Main run.</span>
+      {(f.netsOff.length > 0 || f.filterOff) && <span className="rm-badges">{f.netsOff.length > 0 && <RunBadge kind="nets" count={f.netsOff.length} />}{f.filterOff && <RunBadge kind="filter" />}</span>}</>}
+    end={<span className="rm-end">{on && todayPnl !== null && <span className={`rm-pill num ${tone(todayPnl)}`}>{signedMoney(todayPnl)} today</span>}
+      {on && <span className="rm-shown"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12 L10 17 L19 7" /></svg>Shown</span>}</span>} />;
 }
 
-/** A side run's row: its profile, "Side run", its badges, today's change or "First numbers after tonight", and always
- *  the words "Side run: simulated, not sent to Alpaca · simulated, not tested". */
+/** A side run's row: its profile, its badges, and today's change or "First numbers after tonight". */
 function SideRow({ r, open }: { r: SideRun; open: () => void }) {
   const day = pctWords(r.day_change_pct);
-  return (
-    <li>
-      <button type="button" className="kb-runrow" onClick={open}>
-        <span className="kb-runrow-check" aria-hidden="true" />
-        <span className="kb-runrow-main"><b>{r.profile.name}</b>
-          <span className="kb-runrow-tags"><span className={`kb-pchip ${KIND_COLOUR[r.profile.kind]}`}>{kindChip(r.profile.kind, r.level)}</span>
-            <span className="kb-role">Side run</span>
-            {r.nets_off.length > 0 && <RunBadge kind="nets" count={r.nets_off.length} />}
-            {r.market_filter_off && <RunBadge kind="filter" />}</span>
-          <span className="kb-side-words">{sideWords(r)}</span></span>
-        <span className="kb-runrow-end num">{r.last_session === null ? "First numbers after tonight"
-          : day ? <span className={(r.day_change_pct ?? 0) >= 0 ? "gain" : "loss"}>{day} today</span> : null}</span>
-      </button>
-    </li>
-  );
+  return <ListRow testID="run-row" lead={picture(r.profile.kind)} title={r.profile.name} onAct={open}
+    sub={<>{kindChip(r.profile.kind, r.level)}<span className="sr-only">. {sideWords(r)}.</span>
+      {(r.nets_off.length > 0 || r.market_filter_off) && <span className="rm-badges">{r.nets_off.length > 0 && <RunBadge kind="nets" count={r.nets_off.length} />}{r.market_filter_off && <RunBadge kind="filter" />}</span>}</>}
+    end={<span className="rm-end">{r.last_session === null ? <span className="lc-sub">First numbers after tonight</span>
+      : day ? <span className={`rm-pill num ${(r.day_change_pct ?? 0) >= 0 ? "gain" : "loss"}`}>{day} today</span> : null}</span>} />;
 }

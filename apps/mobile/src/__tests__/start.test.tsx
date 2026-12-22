@@ -94,6 +94,8 @@ test("Make it the main run: locked until the words are typed, sent once with the
 
 test("the run menu names the side run simulated and not tested, and opens its page", async () => {
   await draw(<RunMenu open onClose={jest.fn()} run={RUN} runs={[RUN]} todayPnl={-63.4} />);
+  expect(await screen.findByText("Side runs · simulated each evening, not tested")).toBeTruthy();
+  expect(screen.getAllByText("Shown")).toHaveLength(1);
   await fireEvent.press(await screen.findByRole("button", { name: /^My tech mix, Custom.*simulated, not sent to Alpaca · simulated, not tested/ }));
   expect(router.push).toHaveBeenCalledWith("/side/2");
 });
@@ -122,7 +124,7 @@ test("stopping a side run asks first: a tap sends nothing, Keep it running neith
   answers.kb_side_run_stop = { ...side, status: "stopped" };
   await draw(<SideRunScreen />);
   await fireEvent.press(await screen.findByTestId("stop-side"));
-  expect(await screen.findByText("It plays no more evenings, and this cannot be undone. Your main run stays as it is.")).toBeTruthy();
+  expect(await screen.findByText("It plays no more evenings, and this cannot be undone.")).toBeTruthy();
   await press("Keep it running");
   await waitFor(() => expect(screen.queryByText("Stop this side run?")).toBeNull());
   expect(sent("kb_side_run_stop")).toHaveLength(0);

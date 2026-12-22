@@ -96,7 +96,7 @@ test("the saved profile: a change is counted and saved as the next version; a re
   await page();
   await press(/^How it buys/);
   await press("How many stocks at most: more");
-  expect(await screen.findByText("1 change · 0 nets off")).toBeTruthy();
+  expect(await screen.findByLabelText("1 change · 0 nets off")).toBeTruthy();
   answers.kb_profile_save = Object.assign(new Error("max_names is too high"), { code: "22023", hint: "max_names", message: "max_names is too high" });
   await press("Review and save");
   await fireEvent.press(await screen.findByTestId("save"));
@@ -113,11 +113,16 @@ test("a test on past prices that did not pass blocks nothing", async () => {
   await waitFor(() => expect(screen.getByTestId("start-run")).toBeEnabled());
 });
 
-test("a net off: its group keeps the plain surface; the amber is in the count and the badge (owner, 22 Dec 2026)", async () => {
+test("a net off: the list keeps the plain surface; the amber is in the count, the badge and the words (owner, 22 Dec 2026)", async () => {
   answers.kb_profile_get = { ...saved, settings: { ...saved.settings, net_watchdog: false }, nets_off: ["net_watchdog"] };
   await page();
-  const group = await screen.findByTestId("group-nets");
-  expect(JSON.stringify(group.props.style)).toContain(makeTheme("dark").c.surface);
+  expect(await screen.findByText("! 2 of 3 on")).toBeTruthy();
+  expect(JSON.stringify(screen.getByLabelText("Safety nets").props.style)).toContain(makeTheme("dark").c.surface);
+  expect(screen.getByText(/^Switched off\. Acts if kaibo goes quiet/)).toBeTruthy();
+  expect(screen.getByText(/^Net off\./)).toBeTruthy();
+  expect(screen.getByRole("switch", { name: "Emergency stops" })).toBeDisabled();
+  await press(/^Last-resort stop\./);
+  expect(screen.getByText(/^If kaibo has not checked in for 3 minutes/)).toBeTruthy();
   const names: string[] = []; const walk = (n: unknown) => { const x = n as { type?: string; children?: unknown[] } | null; if (x?.type) names.push(x.type); x?.children?.forEach(walk); };
   walk(screen.toJSON());
   expect(names.filter((n) => /LinearGradient/.test(n))).toHaveLength(0);

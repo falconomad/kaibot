@@ -4,17 +4,16 @@ import { NAME } from "../brand/brand";
 import { money, timeBoth } from "../lib/fmt";
 import { serverNow } from "../lib/serverclock";
 import { startLabel, stocksWord, tradedSince } from "../lib/startover";
-import { SIDE_LABEL } from "./side";
 import type { ProfileStart, RunRole } from "./useStart";
 import { said } from "../lib/writes";
 
-export const POT_RANGE = "$1,000 to $100,000 · trades in USD";
+export const POT_RANGE = "paper dollars, $1,000 to $100,000";
 export const clampPot = (v: number) => Math.min(100000, Math.max(1000, Math.round(v / 500) * 500));
 /** What is typed in the pot field as an amount; nothing typed is null, never an amount nobody chose. */
 export const typedPot = (text: string) => { const v = Number(text.replace(/[^0-9]/g, "")); return v ? Math.min(100000, v) : null; };
 export const potText = (amount: number | null) => (amount === null ? "" : money(amount).replace(".00", ""));
 
-export function startView(s: ProfileStart, role: RunRole, label: string, disabled = false) {
+export function startView(s: ProfileStart, role: RunRole, label: string, disabled = false, filterOff = false) {
   const replacing = !!s.current && role === "main";
   const held = s.held;
   const since = !!held && tradedSince(s.book.data?.session, new Date(serverNow()));
@@ -29,9 +28,9 @@ export function startView(s: ProfileStart, role: RunRole, label: string, disable
   return {
     replacing,
     blocked: disabled || s.start.isPending || (replacing && !held && !s.unread) || s.amount === null || !!s.waiting || (role === "side" && !s.sideLive),
-    button: s.start.isPending ? "Queuing…" : replacing ? startLabel(held, true, since) : role === "side" && s.current ? `${label} as a side run` : label,
+    button: s.start.isPending ? "Queuing…" : replacing ? startLabel(held, true, since) : role === "side" && s.current ? `Start as a side run${filterOff ? " · filter off" : ""}` : label,
     side: s.current && !s.sideLive ? "Side runs, simulated each evening next to your main run: coming soon."
-      : s.current && role === "side" ? `${SIDE_LABEL}. Its figures are simulated, not tested. Your main run stays as it is.` : null,
+      : s.current && role === "side" ? "Simulated, not sent to Alpaca, not tested. Your main run stays as it is." : null,
     /** [the bold part, the rest] */
     warn: replacing ? [what, held || s.unread ? " Its record stays readable; it cannot be resumed." : ""] as const : null,
     waiting: s.waiting ? [`A new run is already waiting for ${NAME}`, ` (sent ${timeBoth(s.waiting.ts)}). It starts when ${NAME} picks it up; a second one is not sent.`] as const : null,

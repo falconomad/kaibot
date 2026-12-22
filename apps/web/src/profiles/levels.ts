@@ -41,6 +41,16 @@ export const levelLabel = (kind: LevelKind, level: Level, filterOn: boolean) =>
   `Start with ${levelTitle(kind)} · ${LEVELS[level].name}${kind === "flexible" && !filterOn ? " · filter off" : ""}`;
 export const filterText = (live: boolean, on: boolean) => (!live ? `Buys only while SPY is above its 200-day average. Switching it off arrives with the next ${NAME} release.`
   : on ? "Buys only while SPY is above its 200-day average." : `Off: ${NAME} keeps buying while SPY is below its 200-day average.`);
-export const elseText = (kind: LevelKind) => `Everything else is ${NAME} default (${SHIELDS.length - (kind === "flexible" ? 1 : 0)} safety nets locked on)`;
+export const netsLocked = (kind: LevelKind) => `${SHIELDS.length - (kind === "flexible" ? 1 : 0)} safety nets locked on`;
+export const REST = `Everything else is ${NAME} default`;
+/** What the level allows, as three facts, and the loss it means on this pot in one sentence. */
+export function levelFacts(level: Level) {
+  const c = consequences(level, 0);
+  return [{ label: "In stocks", value: `Up to ${c.invested}` }, { label: "One stock", value: `${c.one} at most` }, { label: "Sells all at", value: `−${c.end}` }];
+}
+export function endLine(level: Level, pot: number | null) {
+  const c = consequences(level, pot ?? 0);
+  return `It sells everything at ${c.end} below its peak${pot !== null ? `: about ${c.loss} on $${pot.toLocaleString("en-US")}` : ""}.`;
+}
 export const FILTER_ASK = { title: "Switch off the market filter?", keep: "Keep the filter on", off: "Switch it off",
   text: (level: Level) => `Without it, ${NAME} keeps buying while SPY is below its 200-day average, as in the falls of 2008 and 2022. The run end at ${BOOK_LEVELS[level].endPct}% below peak still applies.` } as const;

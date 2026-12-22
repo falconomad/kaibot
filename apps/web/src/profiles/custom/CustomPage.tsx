@@ -13,7 +13,12 @@ import { ErrorState } from "../../components/States";
 import { Skeleton } from "../../components/Skeleton";
 import { useLayout } from "../../lib/useLayout";
 import type { Capabilities, ProfileDetail, SaveResult, Settings } from "./contract";
+import { SectionHead } from "../../components/Cards";
+import { RunBadge } from "../Badge";
+import { KIND_ICON } from "../colour";
 import { GROUP_ICON } from "../NetRows";
+import { NetList } from "./NetList";
+import { changesWord, netsWord } from "./netlist";
 import { AlwaysOnList, Chip, Count, GroupRows, NetChip, type RowCtx } from "./controls";
 import { GROUPS, changed, effective, summary, type GroupId } from "./model";
 import { PastTest, PastTestSwitch } from "./PastTest";
@@ -67,7 +72,7 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
   const layout = useLayout();
   const wide = layout === "wide";
   const [saved, setSaved] = useState<{ settings: Settings; version: number; at: string }>({ settings: p.settings, version: p.version, at: p.updated_at });
-  const [open, setOpen] = useState<Record<string, boolean>>({ nets: true });
+  const [open, setOpen] = useState<Record<string, boolean>>({});
   const [sel, setSel] = useState<string>("nets");
   const [sheet, setSheet] = useState(false);
   const onSaved = (r: SaveResult) => {
@@ -128,9 +133,9 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
     <div className={`cp-page cp-dash pf-k-custom${wide ? " is-wide" : ""}`}>
       <div className="cp-dash-head">
         <h1 className="page-title">{p.name}</h1>
-        <span className="tag cp-tag">Custom</span>
-        <span className="pf-paper">Paper only</span>
-        {nOff > 0 && <span className="cp-badge">Safety nets off · {nOff}</span>}
+        <span className="pf-kind"><svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d={KIND_ICON.custom} /></svg>Custom</span>
+        <span className="cp-plain">Paper only</span>
+        {nOff > 0 && <RunBadge kind="nets" count={nOff} />}
       </div>
       <SaveLine state={firstLine} tests={hasTest(caps) ? testOn(caps, base) : undefined} />
       <div className="cp-after">
@@ -159,14 +164,18 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
         </div>
       ) : (
         <>
-          <div className="cp-accs">
-            {GROUPS.map((g) => <Acc key={g.id} hue={hueOf(g.id, nOff)} chip={<GroupChip id={g.id} netsOn={!nOff} />} title={g.title} hint={<Count caps={caps} g={g} eff={c.eff} />} open={!!open[g.id]}
+          <ul className="lc cp-accs" aria-label="Settings">
+            {GROUPS.filter((g) => g.id !== "nets").map((g) => <Acc key={g.id} hue={hueOf(g.id, nOff)} chip={<GroupChip id={g.id} netsOn={!nOff} />} title={g.title} hint={<Count caps={caps} g={g} eff={c.eff} />} open={!!open[g.id]}
               onToggle={() => setOpen((o) => ({ ...o, [g.id]: !o[g.id] }))}><GroupRows g={g} ctx={ctx} /></Acc>)}
+          </ul>
+          <SectionHead count={netCount(caps, c.eff)}>Safety nets</SectionHead>
+          <NetList ctx={ctx} />
+          <ul className="lc cp-accs" aria-label="Always on">
             <Acc hue={hueOf("always", 0)} chip={<GroupChip id="always" netsOn />} title="Always on" hint={<span className="cp-count">{caps.always_on.length} locked</span>} open={!!open.always}
               onToggle={() => setOpen((o) => ({ ...o, always: !o.always }))}><AlwaysOnList items={caps.always_on} /></Acc>
-          </div>
+          </ul>
           <div className="cp-bar">
-            <span className="num">{count}</span>
+            <span className="cp-bar-t num"><b>{changesWord(nChanged)}</b><span className={nOff ? "warn-text" : undefined}>{netsWord(nOff)}</span></span>
             <button type="button" className="primary" onClick={() => setSheet(true)}>{WIZ.review}</button>
           </div>
           <Sheet open={sheet && c.state.kind !== "confirm"} onClose={() => setSheet(false)} title={WIZ.review}>
@@ -182,17 +191,20 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
   );
 }
 
-/** A group on the phone: a button with aria-expanded and aria-controls over its rows (profiles_v1.md section 6). */
+const netCount = (caps: Capabilities, eff: Settings) => <Count caps={caps} g={GROUPS.find((g) => g.id === "nets")!} eff={eff} />;
+
+/** A group on the phone: a row with aria-expanded and aria-controls over its settings (profiles_v1.md section 6). */
 function Acc({ hue, chip, title, hint, open, onToggle, children }: { hue: string; chip: ReactNode; title: string; hint: ReactNode; open: boolean; onToggle: () => void; children: ReactNode }) {
   const id = useId();
   return (
-    <section className={`cp-acc ${hue}`}>
+    <li className={`cp-acc ${hue}`}>
       <h2 className="cp-acc-h">
-        <button type="button" aria-expanded={open} aria-controls={id} onClick={onToggle}>
-          {chip}<span className="cp-acc-t">{title}</span>{hint}<span className="cp-chev" aria-hidden="true">›</span>
+        <button type="button" className="lc-row" aria-expanded={open} aria-controls={id} onClick={onToggle}>
+          {chip}<span className="lc-words"><b className="cp-acc-t">{title}</b>{" "}{hint}</span>
+          <svg className="lc-ic lc-chev cp-chev" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 L16 12 L9 19" /></svg>
         </button>
       </h2>
       <div id={id} className="cp-acc-body" hidden={!open}>{open ? children : null}</div>
-    </section>
+    </li>
   );
 }

@@ -15,9 +15,9 @@ const pt = (a: number) => [CX + R * Math.cos(a), CY - R * Math.sin(a)] as const;
 
 /** How bold: an arc with three stops. The knob follows the finger, buzzes as it passes a stop and settles on the nearest;
  *  VoiceOver and TalkBack swipe up and down to change it. The big figure is the share of the pot in stocks. */
-export function LevelGauge({ level, onChange }: { level: Level; onChange: (l: Level) => void }) {
+export function LevelGauge({ level, onChange, hue: colour }: { level: Level; onChange: (l: Level) => void; /** the profile's own colour */ hue: string }) {
   const t = useTheme(), [drag, setDrag] = useState<number | null>(null), [w, setW] = useState(318);
-  const idx = ORDER.indexOf(level), p = drag ?? idx, shown = ORDER[Math.round(p)], colour = { conservative: t.c.lvSteady, balanced: t.c.lvBalanced, aggressive: t.c.lvHunter }[shown];
+  const idx = ORDER.indexOf(level), p = drag ?? idx, shown = ORDER[Math.round(p)];
   const at = (x: number, y: number) => {
     const s = 318 / w, ang = Math.atan2(CY - y * s, x * s - CX);
     return Math.max(0, Math.min(2, (1 - (ang < -Math.PI / 2 ? Math.PI : Math.max(0, ang)) / Math.PI - 0.1) / 0.4));
@@ -40,7 +40,7 @@ export function LevelGauge({ level, onChange }: { level: Level; onChange: (l: Le
           <Circle cx={kx} cy={ky} r={24} fill={colour} opacity={0.22} /><Circle cx={kx} cy={ky} r={15} fill={t.c.ink} stroke={colour} strokeWidth={4} />
         </Svg>
         <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "42%", alignItems: "center" }}>
-          <T size="hero" maxFontSizeMultiplier={1.1} style={{ color: t.scheme === "light" ? t.c.accentText : colour, fontFamily: face("700") }}>{`${BOOK_LEVELS[shown].capPct}%`}</T>
+          <T size="hero" maxFontSizeMultiplier={1.1} style={{ color: colour, fontFamily: face("700") }}>{`${BOOK_LEVELS[shown].capPct}%`}</T>
         </View>
         <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "80%", alignItems: "center" }}><T size="cap" tone="text2">of the pot in stocks</T></View>
       </View>
