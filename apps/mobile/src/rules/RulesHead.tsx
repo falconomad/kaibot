@@ -20,7 +20,7 @@ export function RulesHead({ at }: { at: "rules" | "lists" }) {
         <Button primary label="New rule" icon={<Icon d="plus" size={18} color={t.c.onSea} />} onPress={() => go(`${RULES}/new`)} />
         <Button label="Describe an idea" onPress={() => setDescribe(true)} />
       </View>
-      <Segmented tabs label="Rules and lists" items={[["rules", "Rules"], ["lists", "Lists"]] as const} value={at} onChange={(k) => router.navigate((k === "rules" ? RULES : LISTS) as never)} />
+      <Segmented tabs pages label="Rules and lists" items={[["rules", "Rules"], ["lists", "Lists"]] as const} value={at} onChange={(k) => router.navigate((k === "rules" ? RULES : LISTS) as never)} />
       <DescribeIdea open={describe} onClose={() => setDescribe(false)} lists={lib.data?.lists ?? []} onDraft={(draft) => go(`${RULES}/new`, { draft })} />
     </View>
   );

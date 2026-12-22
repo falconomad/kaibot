@@ -28,7 +28,6 @@ import { useFrame, useRunCtx } from "../run";
 import { useTheme } from "../theme";
 import { Accordion } from "../ui/Accordion";
 import { CompanyTile } from "../ui/CompanyTile";
-import { Credit } from "../ui/Credit";
 import { ErrorBoundary } from "../ui/ErrorBoundary";
 import { FreshNote } from "../ui/FreshNote";
 import { Icon } from "../ui/Icon";
@@ -109,7 +108,6 @@ function Live({ online }: { online: boolean }) {
       {run.kind === "replay" && (trades.isError ? <ErrorState what="Trades" error={trades.error} retry={() => { void trades.refetch(); }} /> : trades.isPending ? <Loading what="Trades" />
         : <LastDay rows={trades.data.rows} daily={overview.daily} />)}
       <Details v={v} meters={meters} />
-      <Credit />
     </>
   );
 }

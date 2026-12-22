@@ -27,7 +27,7 @@ export function CompanyTile({ symbol, size: base = 40, label = false, whole = fa
   const src = WEB_URL && found ? logoSources(symbol, found.domain).find((s) => ownLogoUrl(s).startsWith("/") && !broken.has(s)) : undefined;
   const a11y = label ? { accessible: true, accessibilityRole: "image" as const, accessibilityLabel: symbol } : { accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" as const };
   const f = initials(symbol, size, whole);
-  const box = { width: src ? size : f.width, height: size, borderRadius: size * 0.22, overflow: "hidden" as const, alignItems: "center" as const, justifyContent: "center" as const, borderWidth: 1, borderColor: t.c.line };
+  const box = { width: src ? size : f.width, height: size, borderRadius: size * 0.22, overflow: "hidden" as const, alignItems: "center" as const, justifyContent: "center" as const, borderWidth: 1, borderColor: "#FFFFFF14" };
   if (!src)
     return (
       <View {...a11y} style={[box, { backgroundColor: t.pick(tintOf(symbol)) }]}>

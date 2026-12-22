@@ -2,9 +2,9 @@
 // Error: role="alert", a plain sentence, the server's message as detail, and a Retry button when the query can retry.
 // Empty: a plain sentence with what to expect next. Loading: the shaped skeleton (role="status").
 import type { ReactNode } from "react";
-import { EXPERIMENT_LABEL, STATUS_TAG, RETIRED_TEXT, ruleName, ruleStatus, ruleStatusText } from "../lib/explain";
+import { STATUS_TAG, ruleName} from "../lib/explain";
 import { Skeleton } from "./Skeleton";
-import { experimentView, type Experiment } from "../lib/experiment";
+import { experimentView, ruleBadge, type Experiment } from "../lib/experiment";
 import { ExperimentBadge, Whole } from "./Experiment";
 import { DB_DOWN, DB_DOWN_WHY, dbUnreachable } from "../lib/ownernotes";
 import { NAME } from "../brand/brand";
@@ -56,14 +56,11 @@ export function Empty({ children, action, next }: { children: ReactNode; action?
 /** `plain`: the experiment's label as words, not as the badge that opens a sheet. For a name that already sits inside a
  *  control (an accordion's summary): a button inside a control cannot be reached by keyboard or screen reader (#327). */
 export function RuleName({ code, tag = true, exp, limits, plain }: { code: string; tag?: boolean; exp?: Experiment | null; limits?: boolean; plain?: boolean }) {
-  const st = ruleStatus(code), txt = ruleStatusText(code);
-  // An experiment keeps its badge without the heartbeat's label row (market closed, older engine), only without limits.
-  const e = exp ?? (st === "experiment" ? { strategy: code, label: EXPERIMENT_LABEL, evidence: "failed_gate_b", experiment: true,
-    realMoney: false, level: null, capPct: null, retirePct: null } : null);
+  const { st, text: txt, exp: e } = ruleBadge(code, exp);
   return (
     <span>{ruleName(code)}
       {tag && e && (plain ? <> <span className="tag exp-tag"><Whole text={experimentView(e).text} /></span></> : <> <ExperimentBadge e={e} limits={limits} /></>)}
-      {tag && !e && txt && st && <> <span className={`tag ${STATUS_TAG[st]}`}>{st === "retired" ? RETIRED_TEXT : txt}</span></>}
+      {tag && !e && txt && st && <> <span className={`tag ${STATUS_TAG[st]}`}>{txt}</span></>}
     </span>
   );
 }

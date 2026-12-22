@@ -30,8 +30,8 @@ export function PotBar({ stocks, cash, pot, only, onOnly }: { stocks: PotBarStoc
         {stocks.map((s) => seg(s.symbol, knownSector(s.sector), s.value, s.symbol, t.hue(knownSector(s.sector)), t.c.paper))}{hasCash && seg("cash", "cash", cash, "Cash", grey, t.c.ink)}
       </View>
       <View accessibilityLabel="Show one sector" style={{ flexDirection: "row", flexWrap: "wrap", gap: t.space[2] }}>
-        {legend.map(([k, v]) => { const c = t.hue(k); return <Chip key={k} label={`${k === "other" ? "Other" : sectorName(k)} ${pct(v).toFixed(0)}%`} on={only === k} colors={c} onPress={() => pick(k)} icon={<Icon d={SECTOR_ICON_PATH[k] ?? SECTOR_ICON_PATH.other} size={16} color={c.h} />} />; })}
-        {hasCash && <Chip label={`Cash ${pct(cash).toFixed(0)}%`} on={only === "cash"} colors={{ ...grey, h: t.c.text2 }} onPress={() => pick("cash")} icon={<Icon d={SECTOR_ICON_PATH.XLF} size={16} color={t.c.text2} />} />}
+        {legend.map(([k, v]) => { const c = t.hue(k); return <Chip small key={k} label={`${k === "other" ? "Other" : sectorName(k)} ${pct(v).toFixed(0)}%`} on={only === k} colors={c} onPress={() => pick(k)} icon={<Icon d={SECTOR_ICON_PATH[k] ?? SECTOR_ICON_PATH.other} size={16} color={c.h} />} />; })}
+        {hasCash && <Chip small label={`Cash ${pct(cash).toFixed(0)}%`} on={only === "cash"} colors={{ ...grey, h: t.c.text2 }} onPress={() => pick("cash")} icon={<Icon d={SECTOR_ICON_PATH.XLF} size={16} color={t.c.text2} />} />}
       </View>
     </View>
   );
