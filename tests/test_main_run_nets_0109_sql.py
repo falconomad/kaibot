@@ -36,6 +36,10 @@ def db(probe_db):  # noqa: F811
     d.sql("""alter table kaibot.event alter column hash set default '';
       create table kaibot.run_profile_field (key text primary key, live boolean not null default false);
       insert into kaibot.run_profile_field (key) values ('net_watchdog'), ('net_deadman'), ('net_failsafe_stops');
+      create table kaibot.run_profile (id bigint primary key, archived_at timestamptz);
+      insert into kaibot.run_profile (id) values (1);
+      alter table kaibot.run add column if not exists profile_id bigint;
+      update kaibot.run set profile_id = 1;
       create table prof (j jsonb);
       create function public.kb_engine_run_profile(p_run bigint, p_as_of timestamptz) returns jsonb language sql stable
         as $$ select j || jsonb_build_object('asked', p_as_of) from public.prof $$;""")
@@ -88,32 +92,65 @@ def test_a_read_made_before_the_switch_is_dropped(db):
     assert db.one("select state from kaibot.deadman_pass order by id desc limit 1") == "expired"
 
 
-@pytest.mark.parametrize("case", ["none", "guided", "on", "other", "refused", "broken", "empty", "no nets", "odd nets"])
-def test_anything_else_and_the_dead_man_acts_as_before(db, case):
-    if case == "none":
-        db.sql("delete from prof")
-    elif case == "guided":
-        _profile(db, kind="guided")
-    elif case == "on":
-        _profile(db, nets=())
-    elif case == "other":
-        _profile(db, nets=("net_watchdog",))
-    elif case in ("empty", "no nets", "odd nets"):
-        _profile(db)
-        j = {"empty": "{}", "no nets": '{"kind": "custom"}',
-             "odd nets": '{"kind": "custom", "nets_off": "net_deadman"}'}
-        db.sql(f"update prof set j = '{j[case]}'")
-    elif case == "refused":
-        _profile(db)
-        db.sql(f"insert into kaibot.event (run_id, type, payload) values ({R}, 'session_start', "
-               "'{\"profile\": {\"version\": 1}, \"profile_refused\": true}')")
-    else:
-        _profile(db)
-        db.sql("create or replace function public.kb_engine_run_profile(p_run bigint, p_as_of timestamptz) returns "
-               "jsonb language plpgsql as $$ begin raise exception 'down'; end $$")
+ON = {  # every answer that is not a clear "off": the dead-man acts
+    "guided": {"kind": "guided", "version": 1, "nets_off": ["net_deadman"]},
+    "on": {"kind": "custom", "version": 1, "nets_off": []},
+    "another net": {"kind": "custom", "version": 1, "nets_off": ["net_watchdog"]},
+    "json null": None, "empty": {}, "a string": "custom", "a list": ["custom"],
+    "no kind": {"version": 1, "nets_off": ["net_deadman"]}, "null kind": {"kind": None, "nets_off": ["net_deadman"]},
+    "kind is a list": {"kind": ["custom"], "nets_off": ["net_deadman"]},
+    "no nets_off": {"kind": "custom", "version": 1}, "null nets_off": {"kind": "custom", "nets_off": None},
+    "nets_off an object": {"kind": "custom", "nets_off": {"net_deadman": False}},
+    "nets_off a string": {"kind": "custom", "nets_off": "net_deadman"},
+    "nets_off a number": {"kind": "custom", "nets_off": 1}, "nets_off a flag": {"kind": "custom", "nets_off": True},
+    "nested": {"kind": "custom", "nets_off": [["net_deadman"], {"net_deadman": True}, None]}}
+
+
+def _acts(db):
+    assert db.one(f"select kaibot.main_run_net_off('net_deadman', '{at('10:30').isoformat()}')") == "f"
     db.beat(at("10:00"))
     assert db.tick(at("10:30")).startswith("reading the account")
     assert len(_broker_calls(db)) == 3
+
+
+@pytest.mark.parametrize("case", ON)
+def test_an_answer_that_is_not_a_clear_off_keeps_the_net_on(db, case):
+    db.sql("delete from prof")
+    db.sql(f"insert into prof values ('{json.dumps(ON[case])}')")
+    db.sql("create or replace function public.kb_engine_run_profile(p_run bigint, p_as_of timestamptz) returns jsonb "
+           "language sql stable as $$ select j from public.prof $$")
+    _acts(db)
+
+
+@pytest.mark.parametrize("case", ["no answer", "raises", "no function", "no run", "deleted", "unknown profile"])
+def test_no_answer_at_all_keeps_the_net_on(db, case):
+    _profile(db)
+    db.sql({"no answer": "delete from prof",
+            "raises": "create or replace function public.kb_engine_run_profile(p_run bigint, p_as_of timestamptz) "
+                      "returns jsonb language plpgsql as $$ begin raise exception 'down'; end $$",
+            "no function": "drop function public.kb_engine_run_profile(bigint, timestamptz)",
+            "no run": "update kaibot.run set status = 'stopped'",
+            "deleted": "update kaibot.run_profile set archived_at = now()",
+            "unknown profile": "update kaibot.run set profile_id = 999"}[case])
+    _acts(db)
+
+
+@pytest.mark.parametrize("payload", [{"profile": {"version": 1}, "profile_refused": True}, {"profile_refused": True},
+                                     {"profile": {"version": None}, "profile_refused": True},
+                                     {"profile": {"version": 1}, "profile_refused": "maybe"}])
+def test_a_refused_session_keeps_the_net_on(db, payload):
+    _profile(db)
+    db.sql(f"insert into kaibot.event (run_id, type, payload) values ({R}, 'session_start', '{json.dumps(payload)}')")
+    _acts(db)
+
+
+@pytest.mark.parametrize("payload", [{}, {"profile": {"version": 1}}, {"profile_refused": False},
+                                     {"profile": {"version": 0}, "profile_refused": True}])
+def test_a_clear_off_is_off(db, payload):
+    _profile(db)
+    db.sql(f"insert into kaibot.event (run_id, type, payload) values ({R}, 'session_start', '{json.dumps(payload)}')")
+    db.beat(at("10:00"))
+    assert db.tick(at("10:30")).startswith("net off") and _broker_calls(db) == []
 
 
 def test_a_drill_by_hand_still_acts_and_a_beating_engine_is_alive(db):
@@ -143,6 +180,8 @@ def test_the_switch_on_the_real_profile_tables():
         assert psql(ask.format("net_watchdog", "now() + interval '1 day'"), role=None).stdout.strip() == "f"
         # saved after that day's open: not in force
         assert psql(ask.format("net_deadman", "now() - interval '2 days'"), role=None).stdout.strip() == "f"
+        psql(f"update kaibot.run_profile set archived_at = now() where id = {p['id']};", role=None)
+        assert psql(ask.format("net_deadman", "now() + interval '1 day'"), role=None).stdout.strip() == "f"
     finally:
         psql(f"update kaibot.run set status = 'stopped' where id = {rid};", role=None)
     assert psql(ask.format("net_deadman", "now() + interval '1 day'"), role=None).stdout.strip() == "f"

@@ -39,6 +39,7 @@ from kaibot.evaluation import rule_tests as rt
 LABEL = "Custom paper run: not tested"
 FAMILY = "custom"
 LIMIT = timedelta(minutes=15)  # one replay, prices included; past it: could_not_run
+CLOSE_BEFORE, CLOSE_AFTER = timedelta(minutes=60), timedelta(minutes=30)
 QUIET_UTC = (time(20, 0), time(21, 30))  # Product, 22 Dec 2026, on trading days, summer and winter
 SCRIPT = "profile_trials.py"
 
@@ -56,7 +57,6 @@ class TimeUp(Exception):
 
 def next_start(now: datetime) -> datetime:
     """`now` when a replay may start (its whole LIMIT ends before today's quiet time), else when that time is over."""
-    from kaibot.evaluation.side_runs import CLOSE_AFTER, CLOSE_BEFORE
     from kaibot.ingest.nyse_sessions import ET, close_utc, is_session
 
     day = now.astimezone(ET).date()

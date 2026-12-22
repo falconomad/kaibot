@@ -8,7 +8,8 @@
 -- What it changes.
 -- 1) New `kaibot.main_run_net_off(key, now)`: true only for the newest running or paused paper run whose profile is
 --    Custom, whose version in force at that day's 09:30 New York has the net off, and whose session the engine did not
---    refuse. Any error is false: the net stays on. The same rule as engine/run_profile.main_run_net_off.
+--    refuse. Any error, and any missing, null or wrongly typed part of the
+--    answer, is false: the net stays on. The same rule as engine/run_profile.main_run_net_off.
 -- 2) `kaibot.deadman_check` is 0080's body with one block (marked 0109): with `net_deadman` off and the engine silent
 --    it reads nothing, cancels nothing, sells nothing and answers 'net off'. `force` (a drill by hand) still acts.
 -- 3) `kaibot.deadman_tick` is 0093's body with one branch (marked 0109): 'net off' is a /fail ping that says the
@@ -77,10 +78,19 @@ begin
      or not coalesce((prof->'nets_off') ? p_key, false) then
     return false;
   end if;
-  -- a version whose session the engine refused runs with every net on
+  if not exists (select 1 from kaibot.run r join kaibot.run_profile p on p.id = r.profile_id
+                  where r.id = rid and p.archived_at is null) then
+    return false;  -- the profile is gone
+  end if;
+  -- a version whose session the engine refused runs with every net on; so does a refusal that names no version
   select e.payload into last from kaibot.event e where e.run_id = rid and e.type = 'session_start'
     order by e.id desc limit 1;
-  return not coalesce((last->>'profile_refused')::boolean and last->'profile'->'version' = prof->'version', false);
+  if coalesce(last->>'profile_refused', 'false') <> 'false'
+     and (jsonb_typeof(last->'profile'->'version') is distinct from 'number'
+          or last->'profile'->'version' = prof->'version') then
+    return false;
+  end if;
+  return ((prof->'nets_off') ? p_key) is true;
 exception when others then
   return false;  -- fail safe: a switch nobody can read leaves the net on
 end $$;

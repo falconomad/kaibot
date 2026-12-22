@@ -151,8 +151,10 @@ def main_run_net_off(store, key: str, broker: object, now: datetime) -> bool:
             return False
         rows = store.select("event", {"run_id": f"eq.{run['id']}", "type": "eq.session_start", "order": "id.desc",
                                       "limit": "1"})
+        # a refusal that names no version counts too: only a clear answer switches a net off
         last = (max(rows, key=lambda r: int(r.get("id") or 0)).get("payload") or {}) if rows else {}
-        return not (last.get("profile_refused") and (last.get("profile") or {}).get("version") == p.version)
+        refused = (last.get("profile") or {}).get("version")
+        return not (last.get("profile_refused") and (refused is None or refused == p.version))
     except Exception:
         log.exception("the run's %s switch could not be read: the net stays on", key)
         return False

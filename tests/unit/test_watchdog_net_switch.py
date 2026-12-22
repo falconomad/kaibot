@@ -147,3 +147,36 @@ def test_both_main_run_nets_are_engine_read_and_named_at_the_session_start():
     p = rp.parse({"run_id": 3, "profile_id": 7, "kind": "custom", "version": 1, "settings": {}, "effective": {},
                   "nets_off": ["net_deadman", "net_failsafe_stops"]}, 3)
     assert p.nets_in_force() == ("net_deadman",) and p.not_read() == ("net_failsafe_stops",)
+
+
+BAD = [None, {}, "custom", ["custom"], {"nets_off": ["net_watchdog"]}, {"kind": None, "nets_off": ["net_watchdog"]},
+       {"kind": "custom"}, {"kind": "custom", "nets_off": None},
+       {"kind": "custom", "nets_off": {"net_watchdog": False}},
+       {"kind": "custom", "nets_off": "net_watchdog"}, {"kind": "custom", "nets_off": 1},
+       {"kind": "custom", "nets_off": True}, {"kind": "custom", "nets_off": [["net_watchdog"], None]}]
+
+
+@pytest.mark.parametrize("answer", BAD)
+@pytest.mark.parametrize("whole", [True, False])
+def test_an_answer_that_is_not_a_clear_off_keeps_the_guard_on(answer, whole):
+    s = Store()
+    if isinstance(answer, dict) and whole:  # everything else as it should be: only this part is wrong
+        answer = {"run_id": 3, "profile_id": 7, "version": 2, **answer}
+    s.rpc_public = lambda fn, args: answer
+    assert off(s) is False
+
+
+@pytest.mark.parametrize("start", [{"profile_refused": True}, {"profile": None, "profile_refused": True},
+                                   {"profile": {"version": None}, "profile_refused": True}, ["odd"], "odd"])
+def test_a_refusal_that_names_no_version_or_an_odd_record_keeps_the_guard_on(start):
+    assert off(Store(start=start)) is False
+
+
+def test_a_call_that_raises_keeps_the_guard_on():
+    s = Store()
+
+    def down(fn, args):
+        raise ConnectionError("down")
+
+    s.rpc_public = down
+    assert off(s) is False
