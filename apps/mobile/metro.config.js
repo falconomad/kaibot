@@ -1,17 +1,22 @@
-// Metro sees this app, packages/shared and the web's pure modules (apps/web/src/lib, brand, data, api/_*.ts) that
-// packages/shared re-exports, and nothing else of the repo. A package a file outside this folder imports is looked
-// for in this app's node_modules too; the shared modules import no package at run time (decision 29, "What is shared").
+// Metro sees this app, packages/shared and the web's modules without DOM (apps/web/src/lib, profiles, brand, data) that
+// packages/shared re-exports, and nothing else of the repo. webResolver.js says how their imports resolve.
 const path = require("path");
 const { getDefaultConfig } = require("expo/metro-config");
+const { webTarget, root } = require("./webResolver");
 
-const root = path.resolve(__dirname, "../..");
 const config = getDefaultConfig(__dirname);
 config.watchFolders = [
   path.join(root, "packages/shared"),
-  path.join(root, "apps/web/src/lib"),
-  path.join(root, "apps/web/src/brand"),
-  path.join(root, "apps/web/src/data"),
-  path.join(root, "apps/web/api"),
+  ...["src/lib", "src/profiles", "src/brand", "src/data", "api"].map((d) => path.join(root, "apps/web", d)),
 ];
 config.resolver.nodeModulesPaths = [path.join(__dirname, "node_modules")];
+const here = path.join(__dirname, "package.json");
+const before = config.resolver.resolveRequest;
+config.resolver.resolveRequest = (context, name, platform) => {
+  const next = before ?? context.resolveRequest;
+  const t = webTarget(context.originModulePath, name);
+  if (typeof t === "string") return { type: "sourceFile", filePath: t };
+  if (t) return next({ ...context, originModulePath: here }, t.package, platform);
+  return next(context, name, platform);
+};
 module.exports = config;
