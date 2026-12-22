@@ -5,8 +5,6 @@
 // server's capability list says the engine reads the market filter per run (#1906); otherwise it is greyed and on.
 import { useEffect, useRef, useState } from "react";
 import type React from "react";
-import { SHIELDS } from "../lib/safetynets";
-import { NAME } from "../brand/brand";
 import type { Level } from "../lib/api";
 import { BOOK_LEVELS, LEVELS } from "../lib/model";
 import { Sheet } from "../components/Sheet";
@@ -14,21 +12,10 @@ import { Chip, KIND_ICON } from "./Picker";
 import { NetRows } from "./NetRows";
 import { RunBadge } from "./Badge";
 import { StartFooter } from "./StartFooter";
+import { FILTER_ASK, GAUGE, LEVEL_ORDER, angleOf, consequences, elseText, filterLive, filterText, gaugeArc, gaugeAt, gaugeTrack, levelLabel, levelSettings, levelTitle, pt } from "./levels";
+export { LEVEL_ORDER, consequences, filterLive } from "./levels";
 import type { ProfileStart } from "./useStart";
-import type { Capabilities, Settings } from "./types";
 import "../components/toggle.css";
-
-export const LEVEL_ORDER: Level[] = ["conservative", "balanced", "aggressive"];
-const usd = (n: number) => `−$${Math.round(n).toLocaleString("en-US")}`;
-
-/** Whether the engine reads the market filter per run now (kb_profile_capabilities, field `market_filter`). */
-export const filterLive = (caps: Capabilities | null | undefined) => caps?.fields.some((f) => f.key === "market_filter" && f.live === true) === true;
-
-/** The three consequence lines of a level, on this pot. */
-export function consequences(level: Level, pot: number) {
-  const b = BOOK_LEVELS[level];
-  return { invested: `${b.capPct}%`, one: `${b.namePct}%`, end: `${b.endPct}%`, loss: usd((pot * b.endPct) / 100) };
-}
 
 /** The level dial: a three-step segmented radiogroup (Steady · Balanced · Hunter) with arrow keys. */
 export function LevelDial({ level, onChange }: { level: Level; onChange: (l: Level) => void }) {
@@ -51,9 +38,6 @@ export function LevelDial({ level, onChange }: { level: Level; onChange: (l: Lev
   );
 }
 
-const CX = 159, CY = 142, R = 112;
-const angleOf = (p: number) => Math.PI * (1 - (0.1 + p * 0.4));
-const pt = (a: number) => [CX + R * Math.cos(a), CY - R * Math.sin(a)] as const;
 const LV_VAR: Record<Level, string> = { conservative: "var(--lv-steady)", balanced: "var(--lv-balanced)", aggressive: "var(--lv-hunter)" };
 
 /** The level gauge (prototype Guided, COLOURS.md 6): an arc with three stops; the knob follows the finger and snaps to
@@ -63,12 +47,10 @@ export function LevelGauge({ level, onChange }: { level: Level; onChange: (l: Le
   const [drag, setDrag] = useState<number | null>(null);
   const p = drag ?? idx;
   const shown = LEVEL_ORDER[Math.round(p)];
-  const a0 = angleOf(0), a = angleOf(p);
-  const [x0, y0] = pt(a0), [kx, ky] = pt(a);
+  const [kx, ky] = pt(angleOf(p));
   const fromEvent = (e: React.PointerEvent<HTMLDivElement>) => {
-    const r = e.currentTarget.getBoundingClientRect(), s = 318 / (r.width || 318);
-    const ang = Math.atan2(CY - (e.clientY - r.top) * s, (e.clientX - r.left) * s - CX);
-    return Math.max(0, Math.min(2, (1 - (ang < -Math.PI / 2 ? Math.PI : Math.max(0, ang)) / Math.PI - 0.1) / 0.4));
+    const r = e.currentTarget.getBoundingClientRect(), s = GAUGE.w / (r.width || GAUGE.w);
+    return gaugeAt((e.clientX - r.left) * s, (e.clientY - r.top) * s);
   };
   const end = () => { if (drag !== null) { onChange(LEVEL_ORDER[Math.round(drag)]); setDrag(null); } };
   return (
@@ -81,8 +63,8 @@ export function LevelGauge({ level, onChange }: { level: Level; onChange: (l: Le
         if (d) { e.preventDefault(); onChange(LEVEL_ORDER[Math.max(0, Math.min(2, idx + d))]); }
       }}>
       <svg viewBox="0 0 318 158" aria-hidden="true">
-        <path d={`M${pt(angleOf(0)).join(",")}A${R},${R} 0 0 1 ${pt(angleOf(2)).join(",")}`} className="pf-gauge-track" />
-        <path d={`M${x0},${y0}A${R},${R} 0 0 1 ${kx},${ky}`} className="pf-gauge-arc" />
+        <path d={gaugeTrack()} className="pf-gauge-track" />
+        <path d={gaugeArc(p)} className="pf-gauge-arc" />
         {[0, 1, 2].map((i) => { const [x, y] = pt(angleOf(i)); return <circle key={i} cx={x} cy={y} r="4" className="pf-gauge-dot" />; })}
         <circle cx={kx} cy={ky} r="24" className="pf-gauge-halo" /><circle cx={kx} cy={ky} r="15" className="pf-gauge-knob" />
       </svg>
@@ -116,7 +98,7 @@ export function NetChip({ on }: { on: boolean }) {
 }
 
 export function LevelPage({ kind, s, back }: { kind: "guided" | "flexible"; s: ProfileStart; back: () => void }) {
-  const title = kind === "guided" ? "Guided" : "Flexible";
+  const title = levelTitle(kind);
   const [level, setLevel] = useState<Level>("balanced");
   const [filterOn, setFilterOn] = useState(true);
   const [asking, setAsking] = useState(false);
@@ -125,9 +107,8 @@ export function LevelPage({ kind, s, back }: { kind: "guided" | "flexible"; s: P
   useEffect(() => { if (fold.current && window.matchMedia?.("(min-width: 761px)").matches) fold.current.open = true; }, []);
   const live = filterLive(s.caps.data);
   const off = kind === "flexible" && !filterOn;
-  // only the keys this kind exposes; the filter is sent only when it is off (absent = kaibo default, on)
-  const settings: Settings = kind === "flexible" && off ? { level, market_filter: false } : { level };
-  const label = `Start with ${title} · ${LEVELS[level].name}${off ? " · filter off" : ""}`;
+  const settings = levelSettings(kind, level, filterOn);
+  const label = levelLabel(kind, level, filterOn);
   return (
     <div className={`pf-level pf-k-${kind}`}>
       <div className="pf-level-main">
@@ -144,9 +125,7 @@ export function LevelPage({ kind, s, back }: { kind: "guided" | "flexible"; s: P
             <div className="pf-switch-row">
               <NetChip on={filterOn} />
               <span className="pf-switch-text"><b id="pf-mf-h">Market filter</b>
-                <span id="pf-mf-d" className="pf-muted">{!live ? `Buys only while SPY is above its 200-day average. Switching it off arrives with the next ${NAME} release.`
-                  : filterOn ? "Buys only while SPY is above its 200-day average."
-                  : `Off: ${NAME} keeps buying while SPY is below its 200-day average.`}</span></span>
+                <span id="pf-mf-d" className="pf-muted">{filterText(live, filterOn)}</span></span>
               <button type="button" role="switch" className="kb-tog" aria-checked={filterOn} aria-labelledby="pf-mf-h" aria-describedby="pf-mf-d"
                 disabled={!live} onClick={() => { if (filterOn) setAsking(true); else setFilterOn(true); }}>
                 <span aria-hidden="true" />
@@ -157,17 +136,16 @@ export function LevelPage({ kind, s, back }: { kind: "guided" | "flexible"; s: P
         )}
       </div>
       <details className="pf-else" ref={fold}>
-        <summary className="pf-g-nets"><NetChip on />Everything else is {NAME} default ({SHIELDS.length - (kind === "flexible" ? 1 : 0)} safety nets locked on)</summary>
+        <summary className="pf-g-nets"><NetChip on />{elseText(kind)}</summary>
         <NetRows level={level} kind={kind} yours={kind === "flexible" ? ["market_filter"] : []} />
       </details>
       <div className="pf-level-foot"><StartFooter s={s} label={label} intent={{ kind, settings }} /></div>
-      <Sheet open={asking} onClose={() => setAsking(false)} title="Switch off the market filter?">
-        <p>Without it, {NAME} keeps buying while SPY is below its 200-day average, as in the falls of 2008 and 2022. The run end at{" "}
-          {BOOK_LEVELS[level].endPct}% below peak still applies.</p>
+      <Sheet open={asking} onClose={() => setAsking(false)} title={FILTER_ASK.title}>
+        <p>{FILTER_ASK.text(level)}</p>
         <div className="pf-sheet-actions">
           {/* the safe choice first, and it takes the focus (Sheet focuses the first control) */}
-          <button type="button" className="primary" onClick={() => setAsking(false)}>Keep the filter on</button>
-          <button type="button" onClick={() => { setFilterOn(false); setAsking(false); }}>Switch it off</button>
+          <button type="button" className="primary" onClick={() => setAsking(false)}>{FILTER_ASK.keep}</button>
+          <button type="button" onClick={() => { setFilterOn(false); setAsking(false); }}>{FILTER_ASK.off}</button>
         </div>
       </Sheet>
     </div>
