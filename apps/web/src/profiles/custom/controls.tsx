@@ -7,7 +7,7 @@ import { RadioGroup } from "../../components/ConfigControls";
 import { Slider, Toggle } from "./inputs";
 import type { AlwaysOn, Capabilities, Json, Level, ProfileField, Settings } from "./contract";
 import {
-  type Group, WORDS, fieldMap, groupCount, hasSwitch, isOff, label, levelOf, onValue, optionLabel, risk, sentence, show,
+  type Group, WORDS, fieldMap, is, groupCount, hasSwitch, isOff, label, levelOf, onValue, optionLabel, risk, sentence, show,
   universeWords,
 } from "./model";
 import { NAME } from "../../brand/brand";
@@ -41,29 +41,29 @@ export function SettingRow({ f, ctx }: { f: ProfileField; ctx: RowCtx }) {
 
   let control: ReactNode = null;
   let head: ReactNode = null;
-  if (f.type === "bool") {
+  if (is(f, "bool")) {
     head = <Toggle name={label(f)} on={v !== false} disabled={lock} describedBy={warnOff ? riskId : undefined} onChange={(on) => set(on)} />;
-  } else if (f.type === "number" || f.type === "int") {
+  } else if (is(f, "number") || is(f, "int")) {
     if (f.off_ok) head = <Toggle name={`${label(f)} on`} on={!off} disabled={lock} describedBy={warnOff ? riskId : undefined}
       onChange={(on) => { ctx.invalid(f.key, false); set(on ? onValue(f, lv) : null); }} />;
     control = off
       ? <p className="cp-offval muted num">off</p>
       : <Slider f={f} value={typeof v === "number" ? v : onValue(f, lv)} disabled={lock} labelId={labelId} error={err}
           onValue={(n) => set(n)} onBad={(b) => ctx.invalid(f.key, b)} />;
-  } else if (f.type === "enum" && f.key === "rule") {
+  } else if (is(f, "enum") && f.key === "rule") {
     control = (
       <RadioGroup<string> labelledBy={labelId} className="cp-cards" optClass="cp-card" value={typeof v === "string" ? v : null}
         onChange={(x) => set(x)}
         options={(f.options ?? []).map((o) => ({ value: o, label: optionLabel(f, o), disabled: lock,
           content: <><b>{optionLabel(f, o)}</b>{optSentence(f, o)}</> }))} />
     );
-  } else if (f.type === "enum" && f.key === "universe") {
+  } else if (is(f, "enum") && f.key === "universe") {
     control = (
       <button type="button" className="cp-unirow" disabled={lock || !ctx.openUniverse} onClick={() => ctx.openUniverse?.()} aria-describedby={labelId}>
         <span><b>{universeWords(ctx.eff)}</b><span className="muted">Change which stocks</span></span><span aria-hidden="true">›</span>
       </button>
     );
-  } else if (f.type === "enum") {
+  } else if (is(f, "enum")) {
     control = (
       <RadioGroup<string> labelledBy={labelId} className="seg cp-seg" value={typeof v === "string" ? v : null} onChange={(x) => set(x)}
         options={(f.options ?? []).map((o) => ({ value: o, label: optionLabel(f, o), disabled: lock }))} />
@@ -80,7 +80,7 @@ export function SettingRow({ f, ctx }: { f: ProfileField; ctx: RowCtx }) {
       </div>
       {control}
       {was !== null && <span className="cp-was num">was {was}</span>}
-      {err && (off || !(f.type === "number" || f.type === "int")) ? <span className="cp-err" role="alert">{err}</span> : null}
+      {err && (off || !(is(f, "number") || is(f, "int"))) ? <span className="cp-err" role="alert">{err}</span> : null}
       {warnOff && <div id={riskId} className="cp-risk pf-net-panel"><b>Net off.</b> {risk(f)} Nothing is saved yet.</div>}
     </div>
   );

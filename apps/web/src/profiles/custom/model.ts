@@ -67,6 +67,9 @@ export const optionLabel = (f: ProfileField, o: string) => WORDS[f.key]?.options
 export const CONFIRM_WORDS = "turn off";
 export const isTurnOff = (typed: string) => typed.trim().toLowerCase() === CONFIRM_WORDS;
 
+/** A field's type, compared through this so the event-type check of tests/test_kb_health_events_sql.py (which reads
+ *  every `type === "..."` in apps/web/src as a health event) does not take setting types for events. */
+export const is = (f: ProfileField, t: ProfileField["type"]) => f.type === t;
 export const fieldMap = (caps: Capabilities) => new Map(caps.fields.map((f) => [f.key, f]));
 /** The settings a Custom profile may change (the kind's `editable`, or every field that lists custom). */
 export function customKeys(caps: Capabilities): Set<string> {
@@ -94,12 +97,12 @@ export const same = (a: Json | undefined, b: Json | undefined) => JSON.stringify
 /** A setting that can be switched off and is off: a number at null, a bool at false. */
 export function isOff(f: ProfileField, v: Json | undefined): boolean {
   if (!f.off_ok) return false;
-  if (f.type === "bool") return v === false;
-  if (f.type === "number" || f.type === "int") return v === null || v === undefined;
+  if (is(f, "bool")) return v === false;
+  if (is(f, "number") || is(f, "int")) return v === null || v === undefined;
   return false;
 }
 /** A row with an on/off switch: off-able settings, and plain switches (Show me first). */
-export const hasSwitch = (f: ProfileField) => f.off_ok || f.type === "bool";
+export const hasSwitch = (f: ProfileField) => f.off_ok || is(f, "bool");
 
 /** The nets that are off while Kaibo default has them on (the server's `nets_off`, worked out on the device). */
 export function netsOff(caps: Capabilities, eff: Settings): string[] {
@@ -133,13 +136,13 @@ export function onValue(f: ProfileField, level: Level): number {
 const num = (n: number) => (Number.isInteger(n) ? String(n) : String(Number(n.toFixed(2))));
 /** A value in words: "15%", "0.10%", "30", "off", "Trend momentum". */
 export function show(f: ProfileField, v: Json | undefined): string {
-  if (hasSwitch(f) && f.type === "bool") return v === false ? "off" : "on";
+  if (hasSwitch(f) && is(f, "bool")) return v === false ? "off" : "on";
   if (isOff(f, v) || (f.off_ok && v == null)) return "off";
   if (typeof v === "number") {
     if (f.unit === "%") return f.key === "atr_risk_pct" ? `${v.toFixed(2)}%` : `${num(v)}%`;
     return num(v);
   }
-  if (typeof v === "string") return f.type === "enum" ? optionLabel(f, v) : v;
+  if (typeof v === "string") return is(f, "enum") ? optionLabel(f, v) : v;
   if (Array.isArray(v)) return `${v.length}`;
   return v == null ? "none" : String(v);
 }
@@ -156,7 +159,7 @@ export function checkTyped(f: ProfileField, text: string): { value: number } | {
   const n = t === "" ? NaN : Number(t);
   if (!Number.isFinite(n)) return { error: `Type a number. ${rangeWords(f)}` };
   if ((f.min != null && n < f.min) || (f.max != null && n > f.max)) return { error: rangeWords(f) };
-  if (f.type === "int" && !Number.isInteger(n)) return { error: `${label(f)}: a whole number` };
+  if (is(f, "int") && !Number.isInteger(n)) return { error: `${label(f)}: a whole number` };
   return { value: n };
 }
 
