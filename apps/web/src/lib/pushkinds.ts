@@ -11,6 +11,12 @@ export const CATEGORIES = [
   { id: "rule_test", label: "When the test of a rule you made is done", hint: "Your rule's test is in: “Calm momentum” did not pass its test" },
   { id: "safety", label: `Safety: a halt, a last-resort stop, a sale not sent, ${NAME} not running`, hint: "Always comes, also in quiet hours" },
 ] as const;
+export const PUSH_NOT_SET_UP = "Not set up yet: the database update for notifications (migration 0074) is not applied. Nothing to do on this phone; check again later.";
+export const PUSH_NOTE = "A notification only tells you what happened and opens the right page; nothing is decided from it, and no safety rule depends on one arriving. Amounts and tickers show on the lock screen.";
+/** What became of a notification, as the sender reports it. */
+export const SENT_WORDS = { sent: "delivered to the push service", pending: "waiting", sending: "sending", failed: "failed", gone: "device gone", dry_run: "trial only", expired: "dropped (too late)" } as Record<string, string>;
+export const PUSH_DRY_RUN = "Trial mode: notifications are written down but not sent (a test is still sent).";
+export const QUIET_NOTE = "Your time. What comes in quiet hours waits until they end; a reminder that would be late is dropped.";
 export type Category = (typeof CATEGORIES)[number]["id"];
 export const DEFAULT_CATEGORIES: Category[] = CATEGORIES.map((c) => c.id);
 /** The settings screen says it plainly: a large send means many notifications (up to 54 orders on a Wednesday). */
