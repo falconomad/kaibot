@@ -36,7 +36,6 @@
   background: var(--t); color: var(--c); box-shadow: 0 0 0 2px var(--surface); }
 .sidemark svg { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .badge.sys[class*="t-"] { background: var(--t); color: var(--c); }
-.tinted .row.tn, .res-week.tn { background: linear-gradient(90deg, var(--f), var(--t)), var(--f); }
 
 @media (prefers-reduced-motion: no-preference) {
   .facts > .fact, .res-figs > .res-tile { animation: kb-in var(--d-base) var(--ease) backwards; }

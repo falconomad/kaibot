@@ -93,7 +93,7 @@ h1.rules-top-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: var(--t
 .rules-reshead .page-title { margin-bottom: 0; }
 .rules-tilerow { list-style: none; margin: 0 0 var(--sp-4); padding: 0; display: grid; gap: var(--sp-3); grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 1100px) { .rules-tilerow { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-.lc.rules-figure { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-3) 14px; } .rv-label { font-size: var(--t-cap); font-weight: 600; color: var(--tn); } /* token-exempt: lines up with the rows */
+.lc.rules-figure { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-3); } .rv-label { font-size: var(--t-cap); font-weight: 600; color: var(--tn); }
 .rules-figure b { font-size: var(--t-lg); font-weight: 600; }
 .rules-figure .muted { font-size: var(--t-cap); line-height: 1.4; }
 .rules-result { display: flex; flex-direction: column; gap: var(--sp-4); }

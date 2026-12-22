@@ -1,4 +1,4 @@
 .ut { display: flex; gap: var(--sp-6); border-bottom: 1px solid var(--rule); }
 .ut a { position: relative; display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; justify-content: center; color: var(--slate); font-size: var(--t-sm); font-weight: 500; text-decoration: none; }
 .ut a[aria-current=page] { color: var(--ink); font-weight: 600; }
-.ut a[aria-current=page]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: var(--sea); } /* token-exempt: the mark's own corner, as the tab bar's */
+.ut a[aria-current=page]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; border-radius: var(--r-pill); background: var(--sea); }
