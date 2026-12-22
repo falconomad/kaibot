@@ -181,6 +181,7 @@ Notes:
 | net_deadman | nets | bool (net, main run only) | | true | custom | false |
 | net_auto_halts | nets | bool (net) | | true | custom | false |
 | preopen_review | nets | bool | | false | custom | - |
+| test_on_past_prices | algorithm | bool | | true | custom | false (not a net) |
 
 Cross-field: `exit_top_pct >= enter_top_pct`; `universe = 'sectors'` needs `universe_sectors`; `'list'` needs
 `universe_list_id`; `'picked'` needs `universe_symbols`. Tickers match `^[A-Z]{1,5}([.][A-Z])?$`, no duplicates.
@@ -199,19 +200,27 @@ long only, no leverage; every change logged; the owner's Stop and sell button.
   a net like the others (`nets_off`, typed confirmation), and then really off, on paper.
 - A run keeps its rule while it holds that rule's stocks: with another `rule` saved the next session buys nothing and
   says so (`halt` kind `config`, "start a new run to change the rule"). Say this next to the control.
-- `kb_profile_trials(p_id: number)` -> `ProfileTrial[]`, newest version first:
+- `kb_profile_trials(p_id: number)` -> `ProfileTrial[]`, newest version first; Custom only (others: `[]`).
+- `kb_profile_test_now(p_id: number, p_version: number)` -> `{version, state: "waiting"}`: "Test it now" for a version
+  that is `not_tested`, once. `55000`: already sent to its test; `P0002`: no such Custom version.
+- `test_on_past_prices` (bool, Custom, default true, live, not a net, group `algorithm`): off saves the version as
+  `not_tested`; no typed confirmation. **The test never blocks**: start, keep running, side run and "make it the main
+  run" answer the same in every state, so no button may be disabled or wait because of it.
 
 ```ts
 export interface ProfileTrial {
   version: number;
-  state: "queued" | "running" | "done" | "could_not_run";
+  state: "not_tested" | "waiting" | "running" | "passed" | "did_not_pass" | "could_not_run";
   queued_at: string; finished_at: string | null; trial_id: string | null;
   result: null | {
-    label: "Custom paper run: not tested"; // always shown with any number below; there is never a verdict
+    // passed: earned more after costs than the same amount held in SPY with dividends, on past prices. Not the rule
+    // tests' "passed": no allowance for luck. Say so next to it
+    outcome?: "passed" | "did_not_pass"; // absent when it could not run
+    label: "Custom paper run: not tested";
     tested_on: string; not_simulated: string[]; missing?: string; // missing: why it could not run
-    window?: { from: string; to: string }; cagr_pct?: number | null; spy_cagr_pct?: number | null;
-    max_drawdown_pct?: number | null; daily_sharpe_ann?: number | null; exposure_pct?: number | null; trades?: number;
-    stocks_without_a_sector_left_out?: number;
+    window?: { from: string; to: string }; cagr_pct?: number | null; spy_same_amount_cagr_pct?: number | null;
+    spy_cagr_pct?: number | null; max_drawdown_pct?: number | null; daily_sharpe_ann?: number | null;
+    exposure_pct?: number | null; trades?: number; stocks_without_a_sector_left_out?: number;
   };
 }
 ```

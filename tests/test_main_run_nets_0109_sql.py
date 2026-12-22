@@ -88,7 +88,7 @@ def test_a_read_made_before_the_switch_is_dropped(db):
     assert db.one("select state from kaibot.deadman_pass order by id desc limit 1") == "expired"
 
 
-@pytest.mark.parametrize("case", ["none", "guided", "on", "other", "refused", "broken"])
+@pytest.mark.parametrize("case", ["none", "guided", "on", "other", "refused", "broken", "empty", "no nets", "odd nets"])
 def test_anything_else_and_the_dead_man_acts_as_before(db, case):
     if case == "none":
         db.sql("delete from prof")
@@ -98,6 +98,11 @@ def test_anything_else_and_the_dead_man_acts_as_before(db, case):
         _profile(db, nets=())
     elif case == "other":
         _profile(db, nets=("net_watchdog",))
+    elif case in ("empty", "no nets", "odd nets"):
+        _profile(db)
+        j = {"empty": "{}", "no nets": '{"kind": "custom"}',
+             "odd nets": '{"kind": "custom", "nets_off": "net_deadman"}'}
+        db.sql(f"update prof set j = '{j[case]}'")
     elif case == "refused":
         _profile(db)
         db.sql(f"insert into kaibot.event (run_id, type, payload) values ({R}, 'session_start', "

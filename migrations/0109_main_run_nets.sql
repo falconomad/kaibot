@@ -72,7 +72,11 @@ begin
   if rid is null then return false; end if;
   prof := public.kb_engine_run_profile(rid,
             ((p_now at time zone 'America/New_York')::date + time '09:30') at time zone 'America/New_York');
-  if prof is null or prof->>'kind' <> 'custom' or not (prof->'nets_off') ? p_key then return false; end if;
+  -- null-proof (QA-Ops on #1961): an answer without kind or nets_off is one nobody could read, so the net stays on
+  if prof is null or coalesce(prof->>'kind', '') <> 'custom' or jsonb_typeof(prof->'nets_off') is distinct from 'array'
+     or not coalesce((prof->'nets_off') ? p_key, false) then
+    return false;
+  end if;
   -- a version whose session the engine refused runs with every net on
   select e.payload into last from kaibot.event e where e.run_id = rid and e.type = 'session_start'
     order by e.id desc limit 1;

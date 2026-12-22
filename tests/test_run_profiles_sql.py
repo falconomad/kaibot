@@ -35,7 +35,7 @@ CUSTOM_KEYS = ["level", "universe", "universe_sectors", "universe_list_id", "uni
                "rule", "max_names", "enter_top_pct", "exit_top_pct", "atr_risk_pct", "schedule", "market_filter",
                "trend_exit", "run_end_pct", "max_name_pct", "max_exposure_pct", "max_sector_pct", "min_cash_pct",
                "max_gap_loss_pct", "daily_loss_pct", "pass_cap", "net_failsafe_stops", "net_watchdog",
-               "net_deadman", "net_auto_halts", "preopen_review"]
+               "net_deadman", "net_auto_halts", "preopen_review", "test_on_past_prices"]
 RPCS = {"kb_profile_capabilities": 0, "kb_profile_list": 0, "kb_profile_get": 1, "kb_profile_save": 7,
         "kb_profile_delete": 1, "kb_profile_events": 2, "kb_run_profile": 1}
 

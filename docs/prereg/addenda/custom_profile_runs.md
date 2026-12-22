@@ -31,3 +31,18 @@ configuration is the owner's choice, not a hypothesis of the programme.
 
 It is labelled "Custom paper run: not tested". It has no verdict, is never a pass, never evidence for or against a
 registered rule, and never starts a paper experiment (decision 25).
+
+## Amendment 1 (22 Dec 2026, before any run): the test is optional and never blocks
+
+The owner, 22 Dec 2026, 10:32 Berlin: whether a Custom profile is tested on past prices is an optional setting of its
+setup, and she may go ahead even if the test fails.
+
+- **Section 2 holds only while the setting is on.** `test_on_past_prices` is on by default. A version saved with it off is
+  stored as `not_tested`, logs no trial row, and can be tested later, once.
+- **No start waits for it.** A failed, running, missing or skipped test never stops a Custom paper run from starting,
+  going on or becoming the main run.
+- **A result now has an outcome:** `passed` when the settings earned more after costs over the window than the same
+  amount held in SPY with its dividends (each session at the share invested at the close before, cash at 0%), else
+  `did_not_pass`. It is one comparison with no allowance for luck. It is not the gate's verdict, gives the rule no
+  standing and starts no paper experiment; the label "Custom paper run: not tested" and family `custom` stay.
+- **Without SPY's dividends** there is no outcome (`could_not_run`).

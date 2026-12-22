@@ -11,22 +11,35 @@ hold-out is never read (`holdout.check`; no opening is ever passed).
 The row (data/trials.jsonl, then kaibot.trial_registry through migration 0107): `strategy` custom_profile_<id>,
 `family` custom, `variant` config_replay, `n_trials` 1. It belongs to no family of config/gate_v3.yaml, so it never
 raises a rule's luck bar, and a config_replay row is never eligible for a verdict (`trials.verdict_eligible`). The
-result carries no verdict: "Custom paper run: not tested". docs/prereg/addenda/custom_profile_runs.md."""
+result carries no gate verdict. Its `outcome` is one plain comparison (Amendment 1 of the addendum): `passed` when the
+settings earned more after costs than the same amount held in SPY with its dividends, else `did_not_pass`. It is for
+the owner to read; nothing waits for it and nothing refuses because of it (the owner, 22 Dec 2026).
+
+When it may run: never from 20:00 to 21:30 UTC on a trading day, nor from an hour before a session's close to half an
+hour after (the engine sends its orders then). A replay starts only when its whole time limit (LIMIT) fits before that
+time. On the Mac a replay of this window took 27 to 42 seconds plus about 20 to read the prices (9 Dec 2026), so LIMIT
+is a stop for a fault. docs/prereg/addenda/custom_profile_runs.md."""
 
 from __future__ import annotations
 
 import argparse
 import json
+import signal
 import sys
+import threading
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
 from types import SimpleNamespace
+
+import numpy as np
 
 from kaibot.evaluation import rule_tests as rt
 
 LABEL = "Custom paper run: not tested"
 FAMILY = "custom"
+LIMIT = timedelta(minutes=15)  # one replay, prices included; past it: could_not_run
+QUIET_UTC = (time(20, 0), time(21, 30))  # Product, 22 Dec 2026, on trading days, summer and winter
 SCRIPT = "profile_trials.py"
 
 
@@ -37,26 +50,73 @@ def not_simulated(settings) -> list[str]:
     return sorted(k for k in settings if k in NOT_SIMULATED)
 
 
+class TimeUp(Exception):
+    """The replay's time limit was reached."""
+
+
+def next_start(now: datetime) -> datetime:
+    """`now` when a replay may start (its whole LIMIT ends before today's quiet time), else when that time is over."""
+    from kaibot.evaluation.side_runs import CLOSE_AFTER, CLOSE_BEFORE
+    from kaibot.ingest.nyse_sessions import ET, close_utc, is_session
+
+    day = now.astimezone(ET).date()
+    if not is_session(day):
+        return now
+    close = close_utc(day)
+    fixed = tuple(datetime.combine(day, t, UTC) for t in QUIET_UTC)
+    for a, b in sorted((fixed, (close - CLOSE_BEFORE, close + CLOSE_AFTER))):
+        if a - LIMIT < now < b:
+            now = b
+    return now
+
+
+class Limit:
+    """Raises TimeUp in the main thread `seconds` after `start` (the runner's own limit is for the whole job)."""
+
+    def __init__(self, seconds: float) -> None:
+        self.seconds, self.on = seconds, threading.current_thread() is threading.main_thread()
+        self.was = None
+
+    def start(self) -> None:
+        if self.on:
+            def up(*_):
+                raise TimeUp(f"it took longer than {self.seconds / 60:g} minutes")
+
+            self.was = signal.signal(signal.SIGALRM, up)
+            signal.setitimer(signal.ITIMER_REAL, self.seconds)
+
+    def stop(self) -> None:
+        if self.on:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+            signal.signal(signal.SIGALRM, self.was)
+
+
 def _evaluate(run, data, i0: int, i1: int) -> dict:
     s = rt._series(run)
     net = s["net"]
     years = max(len(net) / 252, 1e-9)
     spy = data.sig_unfilled_c[:, data.spy]
-    tr = data.spy_tr
-    bench = tr[i0:i1 + 1] if tr is not None else spy[i0:i1 + 1] / spy[i0 - 1:i1] - 1
+    tr = None if data.spy_tr is None else np.asarray(data.spy_tr[i0:i1 + 1], dtype=float)
+    have_tr = tr is not None and bool(np.isfinite(tr).all())
+    bench = tr if have_tr else spy[i0:i1 + 1] / spy[i0 - 1:i1] - 1
+    # what the same amount held in SPY earned: each session at the share invested at the close before it, cash at 0%
+    same = np.asarray(s["exposure"].shift(1, fill_value=0.0), dtype=float) * bench
 
     def cagr(r) -> float | None:
         total = float((1 + r).prod())
         return rt._f((total ** (1 / years) - 1) * 100) if total > 0 else -100.0
 
     sd = float(net.std())
-    return {"cagr_pct": cagr(net), "spy_cagr_pct": cagr(bench), "max_drawdown_pct": rt._f(rt._drawdown_pct(net)),
+    return {"spy_same_amount_cagr_pct": cagr(same), "beat_spy": bool((1 + net).prod() > (1 + same).prod()),
+            "spy_with_dividends": have_tr,
+            "cagr_pct": cagr(net), "spy_cagr_pct": cagr(bench), "max_drawdown_pct": rt._f(rt._drawdown_pct(net)),
             "daily_sharpe_ann": rt._f(float(net.mean()) / sd * 252 ** 0.5) if sd > 0 else None,
             "exposure_pct": rt._f(float(s["exposure"].mean()) * 100), "trades": len(run.opened)}
 
 
 def run_one(session, *, data: Path, trials_file: Path, root: Path = rt.ROOT, loader: Callable | None = None,
-            minutes: Callable | None = None, gate=None, hold=None, log: Callable = print) -> dict:
+            minutes: Callable | None = None, gate=None, hold=None, log: Callable = print,
+            limit: timedelta = LIMIT) -> dict:
     """Take the oldest queued version and end it as `done` or `could_not_run`. Returns what happened."""
     from kaibot.engine import profile_rules as pr
     from kaibot.engine import run_profile as rp
@@ -76,6 +136,8 @@ def run_one(session, *, data: Path, trials_file: Path, root: Path = rt.ROOT, loa
                                                         "version": req["version"], "settings": req["settings"]}}
     result = {"label": LABEL, "tested_on": today.date().isoformat(), "not_simulated": not_simulated(req["settings"])}
     read = seen = False
+    timer = Limit(limit.total_seconds())
+    timer.start()
     try:
         if int(req.get("attempt") or 1) > rt.MAX_ATTEMPTS:
             raise rt.CouldNotRun("earlier runs of this replay stopped without an answer; it is not taken again")
@@ -132,9 +194,12 @@ def run_one(session, *, data: Path, trials_file: Path, root: Path = rt.ROOT, loa
         seen = True
         run = run_daily(s, dd, pol, i0, i1, builder=rule.builder, cost_model=rt.COST_MODEL, execution=execution)
         got = _evaluate(run, dd, i0, i1)
+        if not got["spy_with_dividends"]:
+            raise rt.CouldNotRun("SPY's prices with dividends are missing, so there is nothing fair to compare with")
+        result["outcome"] = "passed" if got["beat_spy"] else "did_not_pass"
         window = [str(dd.dates[i0]), str(dd.dates[i1])]
         result.update(got, window={"from": window[0], "to": window[1]}, fill=execution)
-        trial.update(n_trials=1, outcome="done", window=window, fill=execution, metrics=got,
+        trial.update(n_trials=1, outcome=result["outcome"], window=window, fill=execution, metrics=got,
                      universe_mode="point_in_time", not_simulated=result["not_simulated"])
         state = "done"
     except Exception as e:  # noqa: BLE001 - any error ends the replay, never a request left running
@@ -143,6 +208,8 @@ def run_one(session, *, data: Path, trials_file: Path, root: Path = rt.ROOT, loa
         state = "could_not_run"
         result["missing"] = why[:400]
         trial.update(n_trials=int(seen), outcome=state, missing=why[:400], read_prices=read)
+    finally:
+        timer.stop()
     written = trials_mod.append(trials_file, trial)
     session.rpc("kb_helper_profile_trial_finish", {"p_id": req["id"], "p_state": state, "p_result": result,
                                                    "p_trial": trials_mod.db_row(written)})
@@ -170,6 +237,10 @@ def main(argv: list[str] | None = None, helper_factory: Callable | None = None) 
         session = helper_factory()
     out = []
     for _ in range(a.max):
+        now = datetime.now(UTC)
+        if (at := next_start(now)) > now:
+            print(f"profile trials: nothing starts around the close; the next may start at {at:%H:%M} UTC")
+            break
         out.append(run_one(session, data=rt.ROOT / "data", trials_file=trials_mod.registry_file(rt.ROOT)))
         if out[-1]["status"] == "idle":
             break

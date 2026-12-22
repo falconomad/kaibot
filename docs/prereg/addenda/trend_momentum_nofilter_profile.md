@@ -52,3 +52,9 @@ programme's.
 - A paper run with the filter off is labelled "Market filter off" and, for Custom, "Custom paper run: not tested".
   Neither reads as a pass; the run is **never a paper experiment** under decision 25 and starts none.
 - Its numbers are never used for the rule's verdict, a neighbour's mark, or gate v3.
+
+## Amendment 1 (22 Dec 2026, before any run): a Custom run does not wait for section 3's trial row
+
+The owner, 22 Dec 2026, 10:32 Berlin: a test on past prices never stops a Custom paper run. Section 3's "before the first
+paper run with the filter off" therefore holds for Flexible runs only. The replay is still queued and its row still
+counts in the rule's own family.
