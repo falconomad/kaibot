@@ -27,3 +27,10 @@ export function useRunProfile(runId: number | null | undefined, enabled = true) 
   return useQuery({ queryKey: PK.run(runId ?? 0), queryFn: () => profilesRpc.runProfile(runId!), enabled: enabled && !!runId,
     retry: false, staleTime: 60_000 });
 }
+
+/** A run's name for the header (owner, 22 Dec 2026: "Paper · Hunter · $9…" was cut): without the amount at its end. The
+ *  switcher's sheet and the button's accessible name keep it whole. */
+export function headerName(name: string): { short: string; rest: string } {
+  const m = /^(.*\S)(\s*·\s*\$[\d.,]+\s*[kKmM]?)\s*$/.exec(name);
+  return m ? { short: m[1], rest: m[2] } : { short: name, rest: "" };
+}
