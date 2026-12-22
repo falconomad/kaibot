@@ -24,6 +24,7 @@
 -- The market filter: a side run without it neither starts nor records a session before the trial registry holds the
 -- pre-registered replay's row `trend_momentum~nofilter` (docs/prereg/addenda/trend_momentum_nofilter_profile.md
 -- section 3: a fresh engine + SimBroker run on the point-in-time universe, logged on or after 22 Dec 2026).
+-- A Custom profile is exempt: no test on past prices ever blocks a Custom paper run (the owner, 22 Dec 2026).
 --
 -- Additive: new tables and functions, one trigger, one `create or replace`. No row is changed, dropped or deleted.
 -- Changes no trading behaviour.
@@ -253,7 +254,8 @@ begin
     raise exception 'side runs are not available yet: the evening job has not run' using errcode = '55000',
       hint = 'side_runs';
   end if;
-  if kaibot.side_run_filter_off(p.kind, v.settings) and not kaibot.side_run_nofilter_trial() then
+  if p.kind <> 'custom' and kaibot.side_run_filter_off(p.kind, v.settings)
+     and not kaibot.side_run_nofilter_trial() then
     raise exception 'a side run without the market filter waits for its test (trend_momentum~nofilter)'
       using errcode = '55000', hint = 'market_filter';
   end if;
@@ -415,7 +417,8 @@ begin
   if v.version is null or v.version is distinct from (p_day->>'profile_version')::int then
     raise exception 'the profile version in force at the open of % is %', d, v.version using errcode = '22023';
   end if;
-  if kaibot.side_run_filter_off(p.kind, v.settings) and not kaibot.side_run_nofilter_trial() then
+  if p.kind <> 'custom' and kaibot.side_run_filter_off(p.kind, v.settings)
+     and not kaibot.side_run_nofilter_trial() then
     raise exception 'no session without the market filter before the trend_momentum~nofilter trial row'
       using errcode = '55000', hint = 'market_filter';
   end if;

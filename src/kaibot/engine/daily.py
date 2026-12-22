@@ -825,6 +825,7 @@ class DailyRun:
     cost_model: str = "v1"  # #578: the cost model the run's fills were priced with (its control uses the same)
     state: DayState | None = None  # #1910: the open book after i1 (`keep_open=True` only)
     booked: list[tuple[str, dict]] = field(default_factory=list)  # #1910: the ledger entries of i0..i1 (keep_open)
+    loss_stops: list[int] = field(default_factory=list)  # #1910: sessions whose buys `daily_loss_pct` stopped
 
     @property
     def entries(self) -> dict[int, int]:
@@ -865,7 +866,7 @@ def run_daily(strategy, data: DailyData, pol: RiskPolicy, i0: int, i1: int, *, f
               on_session: Callable[[int], None] | None = None, protect_atr: float | None = None,
               builder: PortfolioBuilder | None = None, execution: str = "near_close",
               carry: bool = True, cost_model: str = "v1", resume: DayState | None = None,
-              keep_open: bool = False) -> DailyRun:
+              keep_open: bool = False, daily_loss_pct: float | None = None) -> DailyRun:
     """One continuous account of one multi-day strategy over sessions i0..i1, starting flat: the strategy decides
     after each close, the portfolio builder sizes (`momentum_builder`: the pre-registered sizing at the rule's own
     limits), the target loop (engine/targets.py) sends
@@ -897,7 +898,13 @@ def run_daily(strategy, data: DailyData, pol: RiskPolicy, i0: int, i1: int, *, f
     `resume`, `keep_open` (#1910, side runs played one evening at a time; both off by default: every earlier run is
     unchanged): `resume` starts session i0 from an earlier run's `DailyRun.state` (its book, its target list for i0,
     its unsent rest) instead of flat with `equity0`; `keep_open` does not value the book as sold after i1 and
-    returns it as `DailyRun.state`. Not with `protect_atr` (resting stops are not part of the state)."""
+    returns it as `DailyRun.state`. Not with `protect_atr` (resting stops are not part of the state).
+    `daily_loss_pct` (#1910; None, the default: off, every earlier run unchanged; near-close orders only): the engine's
+    daily stop as far as daily bars can show it. A book that opens this much below the previous close sends no buy that
+    session; sales go out, and the buys are carried to the next session as on the live path. A loss reached after the
+    open is not seen: the close is not known when the orders go out."""
+    if daily_loss_pct is not None and not (math.isfinite(daily_loss_pct) and daily_loss_pct > 0):
+        raise ValueError(f"daily_loss_pct={daily_loss_pct!r} must be a number above 0, or None")
     if protect_atr and (resume is not None or keep_open):
         raise ValueError("resume and keep_open carry no resting stops: not with protect_atr")
     if execution not in ("near_close", "close", "at_1550"):
@@ -949,6 +956,8 @@ def run_daily(strategy, data: DailyData, pol: RiskPolicy, i0: int, i1: int, *, f
     builder = builder or momentum_builder(strategy, pol, exposure_pct)
     run = DailyRun(strategy.name, led.book, led, [], [], {}, [], 0, [], [], broker, i0, i1, om=om,
                    cost_model=cost_model)
+    if daily_loss_pct is not None and not near:
+        raise ValueError("daily_loss_pct reads the open: only for near-close orders")
     policy = ExecutionPolicy("near_close" if near else "close" if tif == "cls" else "open",
                              research_open=tif == "opg")
     at_close = ExecutionPolicy("near_close" if near else "close")
@@ -1077,6 +1086,12 @@ def run_daily(strategy, data: DailyData, pol: RiskPolicy, i0: int, i1: int, *, f
             run.orders += [(i, "sell", s, r) for s, r in plan.sell.items()]
             run.orders += [(i, "resize", s, t) for s, t in plan.resize] + [(i, "buy", s, t) for s, t in plan.buy]
             pending = {}
+        if daily_loss_pct is not None and held:
+            opened = led.cash + sum(q * (float(o) if math.isfinite(o := data.raw_o[i, data.col(s)]) else mark)
+                                    for s, (q, mark) in held.items())
+            if opened <= eq * (1 - daily_loss_pct / 100):  # as Engine: the equity against the day's start equity
+                run.loss_stops.append(i)
+                targets = [t for t in targets if t.shares <= held.get(t.symbol, (0.0, 0.0))[0]]
         send(i, targets, policy)
         sold = {t.symbol for t in targets if t.shares == 0}
         send(i, [Target(name, s, 0, "split_dispute", {"why": "split_dispute"}) for s in forced if s not in sold],
