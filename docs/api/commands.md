@@ -37,5 +37,24 @@ export interface CommandResult {
 }
 ```
 
+`expected_run` is the text `"none"` for a new run that was to start with no run active.
+
+## A new main run names the run it replaces (0111, #1999)
+
+`kb_new_run(p_amount, p_level, p_idem, p_profile, p_replaces)` and `kb_side_run_promote(p_id, p_idem, p_confirm,
+p_replaces)`. `p_replaces` is the id of the main run on the page, or `"none"` when the page shows no main run. Leave it out
+when you cannot tell: that is today's call, unchanged. `p_profile` may be null (a run without a profile).
+
+- Another run is current, or any for `"none"`: `KB412`, hint `run_changed`, nothing queued.
+- Null or unreadable: `KB412`, hint `run_unreadable`. Unlike selling, starting a run is never urgent.
+- Otherwise today's answer plus `run_checked: true`, `run_changed: false`, `current_run`. The engine checks again when it
+  takes the command; ask `kb_command_result(p_idem)`. One case goes on there: the named run is over and no other is
+  current ("Sell everything", then a start).
+
+`kb_profile_save` needs nothing new. When it queued a level change, that change names the profile's run, and the answer
+has `level_command`: ask `kb_command_result(level_command)` whether it was applied or refused.
+
+## Again with the same key
+
 The same `p_idem` again gets its first answer, also when the command itself has ended the run since. A refusal by the
 engine is also a `command_rejected` event, with `code`, `expected_run` and `current_run`.

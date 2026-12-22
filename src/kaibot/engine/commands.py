@@ -60,7 +60,9 @@ def profile_refusal(pl) -> str | None:
 
 # #1984 (migration 0110): the commands that may name the run they mean (`expected_run` in the payload)
 EXPECTED_RUN = "expected_run"
-RUN_COMMANDS = ("pause", "resume", "flatten_and_stop", "set_level")
+# (0111) a new_run names the run it replaces, or NO_RUN: started from a page that showed no main run
+RUN_COMMANDS = ("pause", "resume", "flatten_and_stop", "set_level", "new_run")
+NO_RUN = "none"
 
 
 def run_id_of(v) -> int | None:
@@ -96,7 +98,10 @@ class Commands:
             if why is not None:  # M9 1.15: refused before anything is done (a bad new_run sells nothing)
                 self._reject_command(c, why)
                 continue
-            wrong = self._wrong_run(kind, pl)  # on every pass: the run may have changed since the page sent it
+            # on every pass: the run may have changed since the page sent it. Not for a new run that already began:
+            # after a crash the run it made, or the ended old one, is no longer the run it named
+            wrong = None if kind == "new_run" and EXPECTED_RUN in pl and self._cmd_began(c) else \
+                self._wrong_run(kind, pl)
             if wrong is not None:
                 self._reject_command(c, wrong[1], wrong[0])
                 continue
@@ -161,8 +166,10 @@ class Commands:
                 self._journal_intact()  # damage a handler caught itself: the command is not applied
                 if kind in RUN_COMMANDS and EXPECTED_RUN in pl:  # #1984: on which run, and was it the one named
                     named, on = run_id_of(pl[EXPECTED_RUN]), run_id_of(rid)
-                    checked = named is not None and (on is not None or rid is None)
-                    pl = {**pl, "current_run": rid, "run_checked": checked, "run_changed": checked and named != on}
+                    checked = (named is not None and (on is not None or rid is None)) or \
+                        (kind == "new_run" and pl[EXPECTED_RUN] == NO_RUN)
+                    pl = {**pl, "current_run": rid, "run_checked": checked,
+                          "run_changed": named is not None and on is not None and named != on}
                     self.store.mark_applied(c["id"], pl)
                 else:
                     self.store.mark_applied(c["id"])
@@ -219,6 +226,11 @@ class Commands:
     def _cmd_started(self, c: dict, kind: str) -> None:
         self.journal.append("command_started", {"id": str(c.get("id")), "kind": kind, "run_id": self._rid(),
                                                 "ts": self.now().isoformat()})
+
+    def _cmd_began(self, c: dict) -> bool:
+        """Whether this command's action was begun (`command_started`): its run was checked then."""
+        cid = str(c.get("id"))
+        return any(str(b.get("id")) == cid for _s, _t, _k, b in self.journal.entries(kinds=("command_started",)))
 
     def _done_before_restart(self, c: dict, kind: str, nxt=None) -> bool:
         """E26-6: was this pending command's action already done? Asked only when it has a `command_started`:
@@ -527,6 +539,8 @@ class Commands:
           nothing to pause, and that is said as a refusal.
         - `flatten_and_stop` is refused only when the current run is KNOWN to be another one (Product, 22 Dec 2026):
           with an id that cannot be read it is carried out, and said (`run_checked: false`).
+        - `new_run` names the run it replaces, or NO_RUN. With no run left and the named one over it goes on ("Sell
+          everything", then a start): nothing is sold that was not meant.
         - `flatten_and_stop` with no run left, whose own run is over: that is what was asked for (a crash between the
           run's end and the command's mark), so it is done, not refused."""
         if kind not in RUN_COMMANDS or EXPECTED_RUN not in pl:
@@ -534,6 +548,9 @@ class Commands:
         named = run_id_of(pl[EXPECTED_RUN])
         if kind == "pause":
             return None if self.run else ("run_changed", "no run is active: nothing was paused")
+        if kind == "new_run" and pl[EXPECTED_RUN] == NO_RUN:
+            return None if not self.run else (
+                "run_changed", f"it was to start with no run active, the current run is {self._rid()}: nothing was done")
         if named is None:
             return None if kind == "flatten_and_stop" else \
                 ("run_unreadable", "the run this command is meant for cannot be read: nothing was done")
@@ -543,7 +560,7 @@ class Commands:
                 ("run_unreadable", "the current run's id cannot be read: nothing was done")
         if cur == named:
             return None
-        if kind == "flatten_and_stop" and not self.run:
+        if kind in ("flatten_and_stop", "new_run") and not self.run:
             try:
                 rows = self.store.select("run", {"id": f"eq.{named}"})
             except Exception as e:
