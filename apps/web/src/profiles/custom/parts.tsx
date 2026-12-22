@@ -1,0 +1,57 @@
+// Pieces the Custom wizard and dashboard share (#1913, #1914): the capability query, the missing state, the save line,
+// the nets-off list and the Which stocks sheet (its own lazy chunk).
+import { useQuery } from "@tanstack/react-query";
+import { Suspense, lazy } from "react";
+import { NAME } from "../../brand/brand";
+import type { Capabilities } from "./contract";
+import { label } from "./model";
+import { profilesRpc } from "./profilesRpc";
+import type { useCustom, SaveState } from "./useCustom";
+import { fromSettings, toSettings } from "./universe";
+import type { UniTab } from "./UniversePicker";
+
+// #1914: the universe picker is its own chunk, fetched when it is first opened (profiles_v1.md section 7)
+const UniversePicker = lazy(() => import("./UniversePicker").then((m) => ({ default: m.UniversePicker })));
+
+/** The Which stocks sheet over the wizard or the dashboard; Done writes the five universe settings into the draft. */
+export function Universe({ c, open, tab, onClose }: { c: ReturnType<typeof useCustom>; open: boolean; tab?: UniTab; onClose: () => void }) {
+  if (!open) return null;
+  return (
+    <Suspense fallback={null}>
+      <UniversePicker open={open} tab={tab} value={fromSettings(c.eff)} onClose={onClose} onDone={(u) => { c.setMany(toSettings(u)); onClose(); }} />
+    </Suspense>
+  );
+}
+export const universeLive = (caps: Capabilities) => !!caps.fields.find((f) => f.key === "universe")?.live;
+
+export const CAPS_KEY = ["profiles", "capabilities"] as const;
+export const profileKey = (id: number) => ["profiles", "profile", id] as const;
+export const MISSING = `Custom arrives with the next ${NAME} release: the server cannot list its settings yet. Nothing was changed.`;
+export const TESTED = "Saving runs a test replay that counts as an idea tested in Custom's own family. Results of this run are labelled Custom paper run: not tested.";
+
+export function useCaps() {
+  return useQuery({ queryKey: CAPS_KEY, queryFn: () => profilesRpc.capabilities(), staleTime: 5 * 60_000 });
+}
+
+export function Missing() {
+  return <section className="card cp-missing" role="status"><b>{MISSING}</b></section>;
+}
+
+export function SaveLine({ state }: { state: SaveState }) {
+  if (state.kind === "saved") return <p className="cp-status" role="status">{state.changed ? `Version ${state.version} saved. The test replay runs tonight.` : "Nothing changed, so nothing was saved."}</p>;
+  if (state.kind === "refused") return <p className="cp-err" role="alert">{state.text}</p>;
+  return <p className="sr-only" role="status" />;
+}
+
+/** The nets that are off, or that every net is on (Review, the summary card and sheet). */
+export function NetsOff({ c, onChange }: { c: ReturnType<typeof useCustom>; onChange?: () => void }) {
+  if (!c.offFields.length) return <p className="cp-allon">Every safety net is on.</p>;
+  return (
+    <div className="cp-netsoff">
+      <b>Safety nets off: {c.offFields.length}</b>
+      <ul>{c.offFields.map((f) => <li key={f.key}>{label(f)}</li>)}</ul>
+      {onChange && <button type="button" className="linkbtn" onClick={onChange}>Change ›</button>}
+    </div>
+  );
+}
+
