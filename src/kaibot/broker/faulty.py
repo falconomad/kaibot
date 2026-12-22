@@ -305,6 +305,8 @@ class FaultyBroker(BrokerBase):
     every write that reaches this wrapper (submit, cancel, replace), for a test's crash points.
     """
 
+    wraps_broker = "sim"  # #1907: engine/profile_limits.broker_is_paper judges the broker inside
+
     def __init__(self, sim: SimBroker, seed: int, profile: FaultProfile = NO_FAULTS, *,
                  on_write: Callable[[str, str], None] | None = None, forced: tuple[Forced, ...] = ()) -> None:
         if not isinstance(sim, SimBroker):

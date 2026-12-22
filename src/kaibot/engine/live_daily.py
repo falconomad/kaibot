@@ -2674,6 +2674,7 @@ class LiveDaily:
             state["closes"] = self._sizing_closes(r.name, session, symbols)
             state["cap"], state["floor"], state["quotes"] = None, 0.0, {}
             state["ceiling"], state["unread"], state["equity"] = None, None, None
+            state["not_paper"] = self._relaxed_not_paper(r, session)
             state["sectors"] = self._send_sectors(session)
             state["session"], state["book_closes"] = session, {}
             try:
@@ -2720,6 +2721,8 @@ class LiveDaily:
                 return None  # the gate withholds no sale, and a sale never waits for the quote read (QA-Ops, #490)
             stop = halted(t.symbol) is True  # #1201: unknown (None) is not a halt
             load()
+            if state["not_paper"] and not stop:  # #1907: relaxed limits never buy on a broker not proven paper
+                return f"{WITHHELD}the book's limits are relaxed and the broker is not proven paper: no buy this pass"
             if state["unread"] is not None and not stop:  # audit 6, R6-4: fail closed for a buy
                 return (f"{WITHHELD}the book's equity or limits cannot be read ({state['unread']}): no value cap "
                         "and no cash floor, so no buy this pass")
@@ -2852,6 +2855,29 @@ class LiveDaily:
             return 0.0, "sector (no sector map)"
         room, rule = book_room(sym, float(eq), book, state["sectors"], state.get("ceil") or BOOK_HARD_CEILINGS)
         return room, rule.removesuffix("_pct")
+
+    def _relaxed_not_paper(self, r: Rule, session: date) -> bool:
+        """M38 B3 (#1907, QA-Ops on #1935): asked again at every send pass, not only at the session open: a book on
+        the relaxed ceilings (`gate.CUSTOM_PAPER_CEILINGS`) and a broker that is not provably paper. True withholds
+        every buy of the pass (sales go on), with one `multi_day_error` per rule and session. A check that fails
+        counts as not paper."""
+        from kaibot.engine import profile_limits
+        from kaibot.risk.gate import CUSTOM_PAPER_CEILINGS
+
+        if getattr(r.builder, "ceilings", None) is not CUSTOM_PAPER_CEILINGS:
+            return False
+        try:
+            if profile_limits.broker_is_paper(self.broker):
+                return False
+        except Exception:
+            log.exception("the paper check at the send failed: no buy this pass")
+        if self._said.get(f"{r.name}:paper") != str(session):
+            self._said[f"{r.name}:paper"] = str(session)
+            self.event("multi_day_error", {
+                "step": "presend_paper", "strategy": r.name, "session": str(session),
+                "error": "the book's limits are relaxed (a Custom profile) and the broker is not proven paper",
+                "action": "no buy is sent; sales still go; asked again at every pass"})
+        return True
 
     def _book_closes(self, state: dict, symbols: Sequence[str]) -> dict[str, float]:
         """#1782: the previous session's raw close of each of `symbols` from the evening's daily view, on today's
