@@ -15,6 +15,7 @@ function useFocused() {
   useFocusEffect(useCallback(() => { set(true); return () => set(false); }, []));
   return on;
 }
+const FINE = 8;
 let last: Anchor | null = null;
 export function PageGlow({ anchor }: { anchor: Anchor }) {
   const t = useTheme(), still = useStill(), { width: w, height: h } = useWindowDimensions(), focused = useFocused();
@@ -37,10 +38,13 @@ export function PageGlow({ anchor }: { anchor: Anchor }) {
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: t.c.bg, overflow: "hidden" }]}>
       <Animated.View style={[{ position: "absolute", left: w / 2 - rx, top: h / 2 - ry }, move]}>
-        <Svg width={rx * 2} height={ry * 2}>
+        {/* drawn small and stretched: a soft light needs no more, and a phone would paint nine million points for each page */}
+        <View style={{ width: (rx * 2) / FINE, height: (ry * 2) / FINE, transformOrigin: "left top", transform: [{ scale: FINE }] }}>
+        <Svg width={(rx * 2) / FINE} height={(ry * 2) / FINE}>
           <Defs><RadialGradient id="glow" cx="50%" cy="50%" rx="50%" ry="50%"><Stop offset="0" stopColor={t.glow} /><Stop offset="0.6" stopColor={t.c.bg} /></RadialGradient></Defs>
-          <Rect width={rx * 2} height={ry * 2} fill="url(#glow)" />
+          <Rect width={(rx * 2) / FINE} height={(ry * 2) / FINE} fill="url(#glow)" />
         </Svg>
+        </View>
       </Animated.View>
     </View>
   );

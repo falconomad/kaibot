@@ -126,10 +126,11 @@ export function useRing(target: Slice[], only: string | null, still: boolean): F
     const glide = moved(a.slices, target), picks = target.some((s) => (a.lift[s.key] ?? 0) !== (s.key === only ? 1 : 0));
     if (still || (a.open >= 1 && !glide && !picks)) { put({ open: 1, slices: target, lift: lift(1) }); return; }
     const ms = a.open < 1 ? RING_MS.open * (1 - a.open) : glide ? RING_MS.glide : RING_MS.pick;
-    let id = 0, start: number | null = null;
-    const step = (ts: number) => {
-      start ??= ts;
-      const t = Math.min(1, (ts - start) / ms), k = ease(t);
+    let id = 0;
+    // from now, not from the first frame: on a busy machine the ring is late in its drawing, never late with its figures
+    const start = performance.now();
+    const step = () => {
+      const t = Math.min(1, (performance.now() - start) / ms), k = ease(t);
       put({ open: mix(a.open, 1, k), slices: mixSlices(a.slices, target, k), lift: lift(k) });
       if (t < 1) id = requestAnimationFrame(step);
     };
