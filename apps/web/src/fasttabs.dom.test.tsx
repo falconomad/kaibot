@@ -15,7 +15,7 @@ import mainSrc from "./main.tsx?raw";
 import shellSrc from "./components/Shell.tsx?raw";
 import warmSrc from "./lib/warm.ts?raw";
 import activitySrc from "./pages/Activity.tsx?raw";
-import resultsSrc from "./pages/Results.tsx?raw";
+import resultsSrc from "./lib/useResults.ts?raw";
 import safetySrc from "./pages/Safety.tsx?raw";
 import rulesSrc from "./pages/Rules.tsx?raw";
 import listsSrc from "./pages/MyLists.tsx?raw";

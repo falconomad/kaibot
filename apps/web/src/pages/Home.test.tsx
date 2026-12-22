@@ -55,7 +55,7 @@ describe("Live (Home) page states", () => {
   it("empty: a replay with no trading day", () => {
     const r = replayRun();
     const html = render(<Live />, { ctx: ctxFor(r), seeds: [{ key: ["trades-all", r.id], data: { total: 0, rows: [] } }] });
-    expect(text(html)).toContain("Replay on past data, not live trading");
+    expect(text(html)).toContain("Replay, not live trading Played on past market data");
     expect(text(html)).toContain("No trades yet.");
     expect(glitches(html)).toEqual([]);
   });

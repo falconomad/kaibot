@@ -5,9 +5,10 @@ import { ListCard, ListLoading, ListRow, SectionHead, StatusCard } from "../comp
 import type { TileIcon, Tone } from "../components/Tiles";
 import { runFacts, useRunProfile } from "../profiles/runs";
 import { SkLines } from "../components/PageShapes";
-import { Fragment, isValidElement, useContext, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useContext, useEffect, useState, type ReactNode } from "react";
 import { FoldsEager } from "../components/Accordion";
-import { type StatusRow, allRed, noDecisionRows } from "../components/StatusRows";
+import { FactBody, allRed } from "../components/StatusRows";
+import { noDecisionFacts } from "../lib/statusrows";
 import { haltText } from "../lib/derive";
 import { Sheet } from "../components/Sheet";
 import { engineChip, useRunCtx } from "../components/Shell";
@@ -121,7 +122,7 @@ function ReleaseBehind({ code }: { code: string | null }) {
 const EV: Record<string, string> = EVENT_LABELS;
 /** What the page is asked for before the overview has answered, or when it did not: the controls work without it (#1974). */
 const blank = (run: Run): Overview => ({ run, daily: [], heartbeat: [], pending_commands: [], ledger: null, today: null });
-interface Note { key: string; tone: "red" | "amber" | "blue"; title: ReactNode; sub?: string; head: string; body: ReactNode }
+interface Note { key: string; tone: "red" | "amber" | "blue"; title: string; sub?: string; head: string; body: ReactNode }
 /** The ages on this page move on while no answer comes, so an old check-in never keeps its green. */
 function useTick(ms: number) {
   const [, tick] = useState(0);
@@ -153,7 +154,7 @@ export function Health() {
     ...(ts?.halt ? [{ key: "halt", tone: "red" as const, title: "Why it halted", sub: haltText(ts.halt), head: "Halt", body: <HaltSheetBody h={ts.halt} link={false} /> }] : []),
     ...(notes ? [{ key: "risk", tone: breach ? "red" as const : "amber" as const, title: risk.items[0], sub: risk.items.length > 1 ? `${risk.items.length - 1} more` : undefined, head: breach ? "Limit or safety halt in force" : "Heads up",
       body: <><ul className="sheet-list">{risk.items.map((t) => <li key={t}>{t}</li>)}</ul><p className="muted">{NAME} applies its limits by itself. {holdingsLine(stops)}</p></> }] : []),
-    ...(view && chip ? noDecisionRows(view.md, chip.live ? null : h!.events, stops) : []).flatMap((r) => (isValidElement<Parameters<typeof StatusRow>[0]>(r) ? [{ key: String(r.key), tone: r.props.tone === "breach" ? "red" as const : "amber" as const, title: r.props.text, head: r.props.title, body: r.props.children }] : [])),
+    ...(view && chip ? noDecisionFacts(view.md, chip.live ? null : h!.events, stops).map((f) => ({ key: f.key, tone: f.tone === "breach" ? "red" as const : f.tone === "warn" ? "amber" as const : "blue" as const, title: f.head ?? f.title, sub: [f.text, f.more ?? f.review].filter(Boolean).join(" · "), head: f.title, body: <FactBody f={f} /> })) : []),
   ];
   return (
     <>
