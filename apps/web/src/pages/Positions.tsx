@@ -26,7 +26,8 @@ import { useRunCtx } from "../components/Shell";
 import { Skeleton } from "../components/Skeleton";
 import { Empty, ErrorState } from "../components/States";
 import { StockBadge } from "../components/StockBadge";
-import { companyName } from "../lib/companies";
+import { companyName, shortName } from "../lib/companies";
+export { shortName } from "../lib/companies";
 import { StockSummary } from "../components/StockSummary";
 import { SectorWeights } from "../components/SectorWeights";
 import { PriceChartBlock } from "../components/PriceChart";
@@ -279,17 +280,6 @@ export function Positions() {
       </Sheet>
     </>
   );
-}
-
-/** S7-19 (#1655): the company's name for a phone row's grey line, without its legal form ("NVIDIA", "Exxonmobil",
- *  "JPMorgan Chase"), so "NVIDIA · 38 shares · 4 days" stays one line at 390 px. Null when the list has no name. */
-export function shortName(symbol: string): string | null {
-  const n = companyName(symbol);
-  if (!n || n === symbol) return null;
-  let s = n.replace(/\s*\(.*\)$/, "");
-  for (let i = 0; i < 3; i++)
-    s = s.replace(/[,\s]+(Corporation|Corp\.?|Incorporated|Inc\.?|Holdings?|Company|Co\.?|& Co\.?|and Company|plc|PLC|Ltd\.?|Limited|N\.V\.|S\.A\.|Group|Class [A-C])$/i, "").trim();
-  return s || n;
 }
 
 /** S7-19: the phone rows' sorts, largest first. A row without the figure (no price for today yet) goes last. */

@@ -161,7 +161,7 @@ describe("3. the engine at night is asleep, not offline", () => {
       const chip = engineChip(o(b), run);
       expect(chip).toMatchObject({ live: false, asleep: true, text: "kaibo asleep" });
       const html = inRouter(<HomeStatus run={run} overview={o(b)} engineLive={false} engine={chip} book={undefined} risk={{ severity: "ok", items: [] }} />);
-      expect(html).toMatch(/class="status-row neutral"[^>]*><span class="status-text">kaibo asleep · starts /);
+      expect(html).toMatch(/class="status-row neutral"[^>]*>.*?<b>The engine is asleep<\/b><span class="muted">kaibo asleep · starts /);
       expect(html).not.toContain("status-row warn");
       expect(text(html)).not.toMatch(/nothing new trades/);
     } finally { vi.useRealTimers(); }
@@ -187,7 +187,7 @@ describe("3. the engine at night is asleep, not offline", () => {
       const chip = engineChip(o(b), run);
       expect(chip).toMatchObject({ live: false, asleep: false, text: "Not running" });
       const html = inRouter(<HomeStatus run={run} overview={o(b)} engineLive={false} engine={chip} book={undefined} risk={{ severity: "ok", items: [] }} />);
-      expect(html).toMatch(/class="status-row warn"[^>]*><span class="status-text">kaibo is not running · no new trades until it is back/);
+      expect(html).toMatch(/class="status-row warn"[^>]*>.*?<b>kaibo is not running<\/b><span class="muted">kaibo is not running · no new trades until it is back/);
     } finally { vi.useRealTimers(); }
   });
 });

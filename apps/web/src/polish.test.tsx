@@ -81,8 +81,8 @@ describe("corporate actions (#266)", () => {
     const run = paperRun();
     const o = { ...emptyOverview(run), heartbeat: [{ process: "engine", ts: new Date().toISOString(), detail: { multi_day: md } }] } as never;
     const html = renderToStaticMarkup(<MemoryRouter><HomeStatus run={run} overview={o} risk={undefined} engineLive book={undefined} /></MemoryRouter>);
-    expect(html).toMatch(/class="status-row warn"[^>]*><span class="status-text">NVDA: split on Fri 20 Nov<\/span>/);
-    expect(text(html)).toContain("No new buys this session: corporate actions couldn't be read");
+    expect(html).toMatch(/class="status-row warn"[^>]*>.*?<b>NVDA: split coming<\/b><span class="muted">NVDA: split on Fri 20 Nov<\/span>/);
+    expect(text(html)).toContain("No new buys this session Corporate actions couldn't be read");
     const none = renderToStaticMarkup(<MemoryRouter><HomeStatus run={run} overview={{ ...emptyOverview(run), heartbeat: [] } as never} risk={undefined} engineLive book={undefined} /></MemoryRouter>);
     expect(none).not.toContain("split on");
   });

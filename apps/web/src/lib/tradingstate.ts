@@ -242,6 +242,8 @@ export const tradingLine = (s: TradingState) => `${s.label} — ${s.reason}`;
  *  a weekend or the night "Closed". A heartbeat that says the market is closed with its next open still ahead wins over
  *  the table (a closure the table does not know). */
 export type MarketSession = "pre_market" | "open" | "early_close" | "after_hours" | "closed" | "holiday";
+/** The market's state alone, where the run's own state is said elsewhere (Safety's card, the red notice). */
+export const marketWords = (m: MarketSession) => (m === "open" ? "Market open" : MARKET_SHORT[m].replace(/^./, (c) => c.toUpperCase()));
 export const MARKET_SHORT: Record<MarketSession, string> = {
   pre_market: "Pre-market", open: "Open", early_close: "Early close", after_hours: "After hours", closed: "market closed", holiday: "Holiday",
 };

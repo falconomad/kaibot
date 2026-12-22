@@ -41,7 +41,7 @@ describe("the phone halt bar", () => {
     expect(shell(ov({ halts_today: [{ kind: "multi_day_retired", reason: "rule=trend_momentum; x", ts: now }] }), "/positions")).not.toContain("haltbar-wrap");
     expect(shell(ov(), "/")).not.toContain("haltbar-wrap");
     expect(css).toMatch(/\.haltbar \{[^}]*min-height: var\(--tap\)/);
-    expect(css).toMatch(/\.haltbar-in \{[^}]*height: 36px/);
+    expect(css).toMatch(/\.haltbar-in \{[^}]*height: var\(--tap\)/);
     expect(css).toMatch(/\.haltbar-text \{[^}]*text-overflow: ellipsis; white-space: nowrap;/);
   });
   it("a run that a limit ended is red; a run you stopped or replaced is not", () => {
@@ -101,9 +101,9 @@ describe("the stakeholder's iPhone fixes", () => {
     const next: Run = paperRun({ id: 4, status: "scheduled", amount_usd: 95000, level: "aggressive", created_at: "2026-11-16T20:00:00Z" });
     const o = { ...ov(), run: old, heartbeat: [{ process: "engine", ts: now, detail: { state: "market_closed", next_open: "2026-11-17T09:30:00-05:00" } }] };
     const row = text(renderToStaticMarkup(<MemoryRouter><NewRunRow next={next} overview={o} /></MemoryRouter>));
-    expect(row).toBe("New run: $95,000 · Hunter · starts at the open, 15:30 (09:30 ET)");
+    expect(row).toBe("New run $95,000 · Hunter · starts at the open, 15:30 (09:30 ET)");
     const html = render(<Live />, { ctx: { ...ctxFor(old, { runs: [next, old], overview: o }) }, seeds: [{ key: ["trades-all", 3], data: { total: 0, rows: [] } }] });
-    expect(text(html)).toContain("New run: $95,000 · Hunter · starts at the open");
+    expect(text(html)).toContain("New run $95,000 · Hunter · starts at the open");
     expect(text(html)).toContain("Last run (ended)");
     expect(text(html)).not.toContain("Paper pot");
   });
@@ -120,7 +120,7 @@ describe("the stakeholder's iPhone fixes", () => {
     const next: Run = paperRun({ id: 4, status: "running", amount_usd: 95000, level: "aggressive", created_at: "2026-11-16T20:00:00Z" });
     const o = { ...ov(), run: old };
     const html = render(<Live />, { ctx: { ...ctxFor(old, { runs: [next, old], overview: o }) }, seeds: [{ key: ["trades-all", 3], data: { total: 0, rows: [] } }] });
-    expect(text(html)).toContain("New run: $95,000 · Hunter · running now");
+    expect(text(html)).toContain("New run $95,000 · Hunter · running now");
     expect(text(html)).toContain("Paper pot · run ended");
     expect(text(html)).not.toContain("Last run (ended)");
   });
