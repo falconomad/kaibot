@@ -19,7 +19,7 @@ let store: ReturnType<typeof storage>;
 beforeEach(() => {
   store = storage();
   vi.stubGlobal("localStorage", store.api);
-  store.m.set("kb.logo-tiles.v1", JSON.stringify({ "apple.com": { bg: "#1B1E23", fg: "#FAFAFA", pad: 12 } }));
+  store.m.set("kb.logo-tiles.v2", JSON.stringify({ "apple.com": { bg: "#1B1E23", fg: "#FAFAFA", pad: 12 } }));
   _resetLogoCaches({ keepStorage: true });
 });
 afterEach(async () => { await unmount(); vi.unstubAllGlobals(); _resetLogoCaches(); });
@@ -59,7 +59,7 @@ describe("the logo memory cache: a tile that mounts again draws at once", () => 
   it("nothing of the image goes to localStorage: only the domain and colour entries that were there", async () => {
     await mount(<StockBadge symbol="AAPL" />);
     await fire("load");
-    expect([...store.m.keys()]).toEqual(["kb.logo-tiles.v1"]);
+    expect([...store.m.keys()]).toEqual(["kb.logo-tiles.v2"]);
     expect([...store.m.values()].join("")).not.toMatch(/data:|blob:|base64/);
   });
 
