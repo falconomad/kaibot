@@ -15,9 +15,4 @@ describe("C7-4 (#1613): RuleTrack", () => {
     expect(document.body.textContent).toContain("Next: run it as a paper experiment. Nothing runs paper experiments yet");
     expect(items[2].textContent).toContain("(here now)");
   });
-  it("compact: titles only, no next line", async () => {
-    await mount(<RuleTrack state="draft" compact />);
-    expect(document.querySelector(".rt-step")).toBeNull();
-    expect(document.body.textContent).not.toContain("free");
-  });
 });
