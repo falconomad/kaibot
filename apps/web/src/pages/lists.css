@@ -1,9 +1,6 @@
 /* My lists (Rules › Lists): the saved-list editor's styles, loaded with its chunk (pages/MyLists.tsx), so the first load
    does not carry them. Kept from the retired Strategy page's stylesheet (#723) when its pages were removed (#1602, owner
    17 Dec 2026); the rules are unchanged and in their old order. The switch (.kb-tog) stays in app.css (Settings). */
-/* On a phone the saved lists sit in a sideways scroller, which cuts off anything drawn outside it: their focus ring is
-   drawn just inside the card instead (#327). */
-.kb-lcard:focus-visible { outline-offset: -2px; }
 .kb-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); }
 .kb-warn { color: var(--warn-text); }
 /* 260 px basis (mobile audit follow-up): where the field and its button cannot both fit, the button goes under the field
@@ -13,21 +10,7 @@
 /* The input's own outline is off (it would cut through the pill), so the pill shows the focus instead. */
 .kb-search:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* S69 My lists (board 10 / 10m) */
-.kb-ml { display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-5); border-radius: var(--r-row); background: var(--surface-2); border: 1px solid var(--rule); }
-.kb-ml-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); }
-.kb-ml-title { margin: 0; flex: 1 1 200px; font-size: var(--t-md); font-weight: 600; }
-.kb-ml-sub { flex: 1 1 100%; font-size: var(--t-sm); line-height: 1.5; }
-.kb-lgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-3); }
-.kb-lcard { display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-1); height: auto; min-height: 68px; padding: var(--sp-3); border-radius: var(--r-row);
-  border: 2px solid var(--hl, var(--rule-strong)); background: var(--surface) var(--gc-bg); --gc-bg: linear-gradient(150deg, var(--ht, var(--surface)), var(--surface) 85%); --ring: var(--ht, var(--surface)); text-align: left; font-weight: 400;
-  transition: border-color var(--d-base) var(--ease), background-color var(--d-base) var(--ease), transform var(--d-fast) var(--ease); }
-.kb-lcard:active { transform: scale(.98); }
-.kb-lcard[aria-checked=true] { border-color: var(--h, var(--ink)); }
-.kb-lcard-top { display: flex; align-items: center; gap: var(--sp-2); }
-.kb-lcard-name { flex: 1; min-width: 0; font-size: var(--t-sm); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.kb-lcard-meta { font-size: var(--t-cap); color: var(--h, var(--slate)); }
-/* C7-13 (#1676): which rules pick from the list */
-.kb-lcard-used { font-size: var(--t-cap); color: var(--ink); line-height: 1.3; }
+.kb-ml { display: flex; flex-direction: column; gap: var(--sp-4); }
 .kb-ml-field { display: flex; flex-direction: column; gap: var(--sp-2); }
 .kb-ml-field > .kb-search { flex: none; } /* in a column, 220px basis became 220px of height (18 Nov) */
 .kb-ml-label { font-size: var(--t-cap); font-weight: 600; color: var(--slate); }
@@ -53,17 +36,10 @@
   font-size: var(--t-sm); line-height: 1.5; }
 .kb-ml-lock { display: flex; gap: var(--sp-3); padding-top: var(--sp-4); border-top: 1px solid var(--rule); font-size: var(--t-sm); color: var(--slate); line-height: 1.5; }
 @media (max-width: 760px) {
-  .kb-ml { padding: var(--sp-4); }
-  /* B7-11 (#1628): the saved lists are rows, one under the other (no sideways strip that hid the selected card) */
-  .kb-lgrid { display: flex; flex-direction: column; }
   .kb-ml-addrow { flex-wrap: wrap; }
 }
-/* (app.css, v4 PR 1) the saved lists' phone carousel scrolls inside its row instead of widening the page (audit #1): each
-   card's screen-reader text is absolutely positioned, so the card must be its containing block. */
-.kb-lgrid > * { position: relative; }
-.kb-lgrid { min-width: 0; max-width: 100%; }
 .kb-chip-info { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
-/* M37 (#1627 #1628 #1629): suggestions under the box, the editor's heading, Undo, the next step; lists as rows on a phone */
+/* M37 (#1627 #1628 #1629): suggestions under the box, the editor's heading, Undo, the next step */
 .kb-ml-editing { margin: 0; font-size: var(--t-sm); font-weight: 600; }
 .kb-sugg { list-style: none; margin: 0; padding: var(--sp-1) 0; border: 1px solid var(--rule); border-radius: var(--r-row); background: var(--surface); }
 .kb-sugg-row { width: 100%; min-height: 48px; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-3); border: 0; border-radius: 0; background: transparent;
@@ -76,16 +52,9 @@
   align-self: flex-start; font-size: var(--t-sm); }
 .kb-undo .linkbtn { color: var(--paper); min-height: 44px; font-weight: 600; }
 .kb-ml-next { margin: 0; }
-@media (max-width: 760px) {
-  .kb-lcard { flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: var(--sp-2); }
-  .kb-lcard-top { flex: 1 1 60%; min-width: 0; order: 1; }
-  .kb-lstack { order: 2; }
-  .kb-lcard-meta { flex: 1 1 100%; order: 3; }
-}
-.kb-lcard-plus { font-weight: 600; }
 /* #1943: the editor in its list's hue, how full it is as a bar, and the stocks as tiles with their tickers. A tile opens the
    stock's facts; its x takes it off the list. A ticker that is refused or still waiting keeps a row, for its reason. */
-.kb-ml-edit { display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-4); border-radius: var(--r-row); border: 1px solid var(--hl, var(--rule)); background: linear-gradient(150deg, var(--ht, var(--surface)), var(--surface) 60%); }
+.kb-ml-edit { display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-4); border-radius: var(--r-row); border: 1px solid var(--hl, var(--rule)); background: var(--surface); }
 .kb-ml-edithead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-1) var(--sp-3); }
 .kb-ml-count { font-size: var(--t-cap); font-weight: 600; color: var(--h, var(--slate)); }
 .kb-ml-count.kb-warn { color: var(--warn-text); }
