@@ -201,5 +201,56 @@
   "app": "/rule/rules/2",
   "mock": "tools/shots/rules_mock.py:Rules",
   "offline": true
+ },
+ {
+  "name": "more",
+  "web": "/rule/rules/5",
+  "app": "/rule/rules/5",
+  "mock": "tools/shots/rules_mock.py:Rules",
+  "steps": [
+   {
+    "press": "More"
+   }
+  ]
+ },
+ {
+  "name": "example",
+  "web": "/rule/rules",
+  "app": "/rule/rules",
+  "mock": "tools/shots/rules_mock.py:Rules",
+  "steps": [
+   {
+    "press": "Near their highs"
+   }
+  ]
+ },
+ {
+  "name": "mark",
+  "web": "/rule/rules/2",
+  "app": "/rule/rules/2",
+  "mock": "tools/shots/rules_mock.py:Rules",
+  "steps": [
+   {
+    "press": "More than luck"
+   }
+  ]
+ },
+ {
+  "name": "path",
+  "web": "/rule/rules/2",
+  "app": "/rule/rules/2",
+  "mock": "tools/shots/rules_mock.py:Rules",
+  "steps": [
+   {
+    "press": "Where this rule stands"
+   }
+  ]
+ },
+ {
+  "name": "list-new",
+  "web": "/rule/lists?new=1",
+  "app": "/rule/lists?new=1",
+  "mock": "tools/shots/rules_mock.py:Rules",
+  "steps": []
  }
 ]

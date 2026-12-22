@@ -74,7 +74,7 @@ export function SectionHead({ children, count, countTone, action }: { children: 
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: t.space[3], marginTop: t.space[2], marginBottom: -6, marginHorizontal: 2 }}>
       <T weight="600" accessibilityRole="header" style={{ flexShrink: 1 }}>{children}</T>
       {count ? <T size="cap" weight="500" tone="text2" style={[{ flexShrink: 1, textAlign: "right" }, countTone && { color: t.tone(countTone).c }]}>{count}</T> : null}
-      {action && <Press accessibilityRole={action.to ? "link" : "button"} onPress={action.to ? () => router.push(action.to as never) : action.onPress} style={{ minHeight: t.size.tap, marginVertical: -t.space[3], justifyContent: "center" }}><T size="sm" weight="500" tone="accent">{action.label}</T></Press>}
+      {action && <Press accessibilityRole={action.to ? "link" : "button"} onPress={action.to ? () => router.push(action.to as never) : action.onPress} style={{ minHeight: t.size.tap, minWidth: t.size.tap, marginVertical: -t.space[3], justifyContent: "center", alignItems: "flex-end" }}><T size="sm" weight="500" tone="accent">{action.label}</T></Press>}
     </View>
   );
 }
@@ -103,7 +103,7 @@ function Ring({ tone, icon, share = 0.25 }: { tone: Tone; icon?: IconD; share?: 
   return (
     <View {...hidden} style={{ width: 76, height: 76, alignItems: "center", justifyContent: "center" }}>
       <Svg width={76} height={76} viewBox="0 0 76 76" style={{ position: "absolute" }}><Circle cx={38} cy={38} r={35} stroke={k.l} strokeWidth={2} fill="none" /><Circle cx={38} cy={38} r={27} fill={k.t} /></Svg>
-      {icon ? <><Animated.View style={[{ position: "absolute", width: 76, height: 76 }, turn]}><Svg width={76} height={76} viewBox="0 0 76 76">{share > 0 && <Circle cx={38} cy={38} r={35} transform="rotate(-90 38 38)" stroke={k.c} strokeWidth={3.5} strokeLinecap="round" fill="none" strokeDasharray={[Math.min(1, share) * ROUND, ROUND]} />}</Svg></Animated.View><Icon d={path(icon)} size={32} stroke={1.9} color={k.c} /></> : null}
+      {icon ? <><Animated.View style={[{ position: "absolute", width: 76, height: 76 }, turn]}><Svg width={76} height={76} viewBox="0 0 76 76">{share > 0 && <Circle cx={38} cy={38} r={35} transform="rotate(-90 38 38)" stroke={k.c} strokeWidth={3.5} strokeLinecap="round" fill="none" strokeDasharray={[Math.min(1, share) * ROUND, ROUND]} />}</Svg></Animated.View><View style={{ position: "absolute" }}><Icon d={path(icon)} size={32} stroke={1.9} color={k.c} /></View></> : null}
     </View>
   );
 }
