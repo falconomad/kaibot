@@ -590,7 +590,7 @@ button.more-row { width: 100%; border: 0; border-top: 1px solid var(--line); bor
   .potchart.compact .chart-table-btn, .potchart.compact .axis, .potchart.compact circle.fade-late { display: none; }
   .potchart.compact .chart-scale, .potchart.compact .chart-days { display: flex; }
   /* the value labels have a column of their own beside the line, never on it */
-  .potchart.compact .chart { margin-right: 56px; } .potchart.compact .chart-legend { flex-wrap: nowrap; gap: var(--sp-4); white-space: nowrap; overflow: hidden; } /* token-exempt: "$10,150" at 13 px */
+  .potchart.compact :is(.chart, .chart-days) { margin-right: 56px; } .potchart.compact .chart-legend { flex-wrap: nowrap; gap: var(--sp-4); white-space: nowrap; overflow: hidden; } /* token-exempt: "$10,150" at 13 px */
   .potchart.compact .chart svg { height: 170px; }
   .chart-foot { gap: var(--sp-1); } .chart-foot .chart-views button { padding: 0 var(--sp-3); } .chart-foot .range { padding: var(--sp-1); gap: 0; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); }
   .chart-foot .range button { background: transparent; border-radius: var(--r-pill); } .chart-foot .range button[aria-pressed=true] { background: var(--ink); }
@@ -755,7 +755,7 @@ a.btn.sheet-cta { display: flex; align-items: center; justify-content: center; w
 .legend :has(> .sw.spy) { color: var(--s-spy-ink); }
 .legend .sw.spy { border-top: 3px dotted var(--s-spy); }
 .chart-caption { margin: 0 0 var(--sp-2); font-size: var(--t-cap); color: var(--text-2); }
-.chart-scale { display: none; position: absolute; top: 0; left: calc(100% + var(--sp-2)); bottom: 0; width: 48px; height: 170px; pointer-events: none; } /* token-exempt: the plot's height on a phone */
+.chart-scale { display: none; position: absolute; top: 0; left: calc(100% + var(--sp-2)); bottom: 0; width: 48px; pointer-events: none; }
 .chart-scale span { position: absolute; left: 0; transform: translateY(-50%); font-size: var(--t-cap); color: var(--text-2); }
 .chart-days { display: none; justify-content: space-between; margin-top: var(--sp-1); font-size: var(--t-cap); color: var(--text-2); }
 
