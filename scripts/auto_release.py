@@ -811,7 +811,7 @@ INSTALLED = (("scripts/auto_release.py", "auto_release.py"), ("scripts/healthche
 # a gate removed by mistake, not a review: a change written to pass it would pass.
 VET_REFUSED = "self-update refused"
 VET_PROBE = r"""
-import inspect, sys
+import base64, inspect, sys
 from datetime import date, datetime, time, timedelta
 sys.path.insert(0, sys.argv[1])
 import auto_release as a
@@ -834,7 +834,15 @@ tag, sha = f"rel-{day:%Y%m%d}-1", "a" * 40
 green = {"path": ".github/workflows/release.yml", "head_branch": "main", "event": "schedule",
          "status": "completed", "conclusion": "success", "created_at": f"{day}T21:00:00Z", "head_sha": sha,
          "jobs": [{"name": "tag", "status": "completed", "conclusion": "success", "id": 1}]}
+obj = "b" * 40
 def api(path, *args, **kw):
+    if "matching-refs/tags/" in path:
+        return [{"ref": f"refs/tags/{tag}"}]
+    if path.startswith("contents/.github/workflows/release.yml"):
+        yml = f"echo '::notice title={getattr(a, 'RELEASE_NOTE', '')}::x'"
+        return {"content": base64.b64encode(yml.encode()).decode()}
+    if path.endswith("/annotations"):
+        return [{"title": getattr(a, "RELEASE_NOTE", ""), "message": f"{tag} {obj} {sha}"}]
     if "dst.yml" in path or path.endswith("/2"):
         return {**green, "path": ".github/workflows/dst.yml", "created_at": f"{day}T20:00:00Z"}
     return green
@@ -844,7 +852,8 @@ for why, msg, tagger in (("no release-workflow record", f"commit: {sha}\n", bot)
                          ("a tagger that is not GitHub Actions", good, "someone@example.com"),
                          ("999 soak seeds", good.replace("1000 (0", "999 (0"), bot)):
     try:
-        verdict = a.provenance(tag, msg, sha, tagger, api=api)
+        kw = {"tag_object": obj} if "tag_object" in inspect.signature(a.provenance).parameters else {}
+        verdict = a.provenance(tag, msg, sha, tagger, api=api, **kw)
     except Exception as e:
         verdict = f"raised {type(e).__name__}"
     if verdict is None:
