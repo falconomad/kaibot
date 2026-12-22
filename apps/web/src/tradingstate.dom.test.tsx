@@ -191,7 +191,7 @@ describe("N2: a damaged-journal stop is never shown as asleep", () => {
     const html = render(<Health />, { ctx: ctxFor(run, { overview: { ...emptyOverview(run), heartbeat: [beat] } }),
       seeds: [{ key: ["health"], data: health }, { key: ["llm_budget"], data: budget }] });
     const t = text(html);
-    expect(t).toMatch(/^Safety Halted: Stopped — journal damaged · needs you at the Mac\. Stopped — journal damaged Trading: Stopped — journal damaged · needs you at the Mac/);
+    expect(t).toMatch(/^Safety Stopped Its journal is damaged\. Needs you at the Mac\. Run started/);
     expect(t).toContain("kaibo stopped because its journal is damaged · needs you at the Mac");
     expect(t).not.toMatch(/asleep/i);
     expect(hasAlert(html)).toBe(true);
@@ -215,7 +215,7 @@ describe("N3: a refused broker answer says what happened and links to the books"
     const t = text(html);
     expect(t).toContain("A broker answer was refused and not booked — orders may have gone out; check the books Check the records");
     expect(html).toContain('<a href="#books">Check the records</a>');
-    expect(html).toContain('<li id="books" class="ck ck-ok"');
+    expect(html).toContain('data-testid="check-books"');
     // another failed multi-day step keeps the registry's label
     expect(t).toContain("Multi-day step failed (no orders sent)");
     expect(t.match(/no orders sent/g)).toHaveLength(1);

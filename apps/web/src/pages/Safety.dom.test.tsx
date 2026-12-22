@@ -20,44 +20,54 @@ const show = async (detail: Record<string, unknown> = {}, stops: StopFacts = byD
   await mount(<Health />, { ctx: ctxFor(run, { overview: { ...emptyOverview(run), heartbeat }, stops }),
     seeds: [{ key: ["health"], data: { now, heartbeat, halts: [], events: [], pending_commands: [], deadman: { armed: true, jobs: [], runs: [] } } }] });
 };
-const tile = (name: string) => all<HTMLLIElement>(".ck").find((l) => l.querySelector(".ck-flip")!.textContent!.trim().startsWith(name))!;
-const flip = (name: string) => tile(name).querySelector<HTMLButtonElement>(".ck-flip")!;
+const row = (key: string) => q<HTMLButtonElement>(`[data-testid="check-${key}"]`)!;
 
-describe("Safety's check tiles", () => {
-  it("a passed check turns over to its line and its sheet, and back", async () => {
+describe("Safety's checks", () => {
+  it("one row each: its state in words with its mark, and its sheet one tap away", async () => {
     await show();
-    const b = flip("Paper account");
-    expect(tile("Paper account").dataset.state).toBe("ok");
-    expect(b.textContent).toBe("Paper account Clean OK");
-    expect(b.getAttribute("aria-expanded")).toBe("false");
-    expect(tile("Paper account").querySelector(".ck-more")).toBeNull();
+    const b = row("account");
+    expect(b.textContent).toMatch(/^Paper account Holds only what kaibo placed Clean \d\d:\d\d$/);
+    expect(b.querySelector(".lc-state")!.className).toContain("tn-green");
+    expect(b.querySelector(".lc-state svg")).not.toBeNull();
     await activate(b);
-    expect(b.getAttribute("aria-expanded")).toBe("true");
-    await activate(tile("Paper account").querySelector<HTMLButtonElement>(".ck-more")!);
     expect(q('[role="dialog"]')!.textContent).toContain("The paper account holds only what kaibo placed.");
-    await activate(b);
-    expect(b.getAttribute("aria-expanded")).toBe("false");
   });
-  it("a failing check says its problem on the front, with Details there at once", async () => {
+  it("a failing check says its problem in the row, and the count says that it needs a look", async () => {
     await show({ account_clean: false });
-    const t = tile("Paper account");
-    expect(t.className).toContain("ck-problem");
-    expect(t.querySelector(".ck-face")!.textContent).toContain("Has positions or orders kaibo didn't place");
-    expect(t.querySelector(".ck-more")).not.toBeNull();
+    expect(row("account").textContent).toContain("Has positions or orders kaibo didn't place");
+    expect(row("account").querySelector(".lc-state")!.className).toContain("tn-red");
+    expect(q(".safety-checks .lc-head span")!.textContent).toContain("need");
   });
   it("Stop orders: not in use for a rule without stops; the count only from the book", async () => {
     await show();
-    expect(flip("Stop orders").textContent).toBe("Stop orders This rule uses no stops: it sells by its list Not in use");
+    expect(row("stops").textContent).toBe("Stop orders This rule sells by its list Not in use");
     expect(document.body.textContent).not.toContain("4 of 4");
     expect(stopsCheck(UNKNOWN_STOPS)).toBeNull();
     expect(stopsCheck({ ...byDesign, byDesign: [], resting: ["A", "B", "C", "D"] })).toEqual({ state: "ok", line: "4 of 4 stocks have one" });
     expect(stopsCheck({ ...byDesign, byDesign: [], resting: ["A", "B", "C"], missing: ["D"] })).toEqual({ state: "problem", line: "1 of 4 stocks should have one and has none" });
   });
-  it("the controls come before the checks, with the same two commands", async () => {
+  it("the controls stand between the status and the checks, with the same two commands", async () => {
     await show();
-    const c = q('section[aria-labelledby="ctl-h"]')!;
+    const c = q('section[aria-label="Controls"]')!;
     expect(c.textContent).toContain("Pause buying");
     expect(c.textContent).toContain("Sell everything and end the run…");
-    expect(c.compareDocumentPosition(q(".ck-grid")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(q(".lc-status")!.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(c.compareDocumentPosition(q(".safety-checks")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+  it("without a connection no row and no card is green, and both controls stay", async () => {
+    const old = new Date(Date.now() - 120_000).toISOString();
+    const heartbeat = [{ process: "engine", ts: old, detail: { state: "managing", account_clean: true } as never }, { process: "watchdog", ts: old, detail: { state: "watching" } }];
+    await mount(<Health />, { ctx: { ...ctxFor(run, { overview: { ...emptyOverview(run), heartbeat }, stops: byDesign }), link: { offline: true, dbDown: false, since: Date.now() - 120_000 } },
+      seeds: [{ key: ["health"], data: { now: old, heartbeat, halts: [], events: [], pending_commands: [], deadman: { armed: true, jobs: [], runs: [] } } }] });
+    expect(q(".lc-status")!.textContent).toContain("Not known Connection lost.");
+    expect(all(".safety-state .tn-green, .safety-checks .lc-state.tn-green")).toHaveLength(0);
+    expect(q('section[aria-label="Controls"]')!.textContent).toContain("Sell everything and end the run…");
+  });
+  it("without the run's figures the controls work, and the page says that the holdings are not known", async () => {
+    await mount(<Health />, { ctx: { ...ctxFor(run, {}), overview: undefined, overviewError: new Error("no answer") }, seeds: [] });
+    const c = q(".safety-controls")!;
+    expect(c.textContent).toContain("Pause buying");
+    expect(c.textContent).toContain("Sell everything and end the run…");
+    expect(c.textContent).toContain("is not known right now");
   });
 });

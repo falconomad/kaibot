@@ -58,7 +58,6 @@ const EV: Record<string, string> = EVENT_LABELS;
 export const STATE_TAG = { ok: ["allow", "ok"], rules_only: ["downgrade", "rules-only"], no_entries: ["veto", "no entries"] } as const;
 export const usd = (v: number) => `$${v.toFixed(v < 10 ? 3 : 2)}`;
 
-export const LINE_TONE = { ok: "green", calm: "grey", warn: "amber", red: "red" } as const;
 
 /** The engine's host on its row, whole ("kai-macbook.local"); only a very long one is cut, with an ellipsis, never
  *  silently mid-word (it was cut at 16 characters: "kai-macbook.loca"; mobile audit follow-up, 4 Dec 2026). */
@@ -165,7 +164,7 @@ export const NO_RECON = `${NAME} hasn't reported a check of its records against 
 
 /** The profile's tile under "Today": what of its safety nets is off. */
 export const profileLine = (p: { kind: string; netsOff: string[]; filterOff: boolean }) =>
-  (p.netsOff.length ? `${p.netsOff.length} safety net${p.netsOff.length === 1 ? "" : "s"} off` : p.filterOff ? "Market filter off" : p.kind === "custom" ? "No safety net is switched off" : "Every safety net it uses is on and locked");
+  (p.netsOff.length ? `${p.netsOff.length} safety net${p.netsOff.length === 1 ? "" : "s"} off` : p.filterOff ? "Market filter off" : p.kind === "custom" ? "No safety net is switched off" : "Its safety nets are on and locked");
 
 /** #310: the shadow pre-open reviewer's words. */
 export const NEWS = { tag: "watching only · no effect on trades", title: "News check (watching only)",

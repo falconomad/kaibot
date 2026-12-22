@@ -1,34 +1,32 @@
 // The run's controls (Safety): pause or resume entries, flatten and stop. The level moved to the Rule page (#1340).
-// What they send and say is lib/useControls.ts, which the phone app runs too; this file is only how they look here.
-import { Link } from "react-router-dom";
+// What they send and say is lib/useControls.ts, which the phone app runs too; this file is only how they look here:
+// one main button with its caption, then the sale as a row of its own (owner, 22 Dec 2026).
+import { ListCard, ListRow } from "../components/Cards";
 import { Sheet } from "../components/Sheet";
-import { CardHead, IconChip, TILE_ICON } from "../components/Tiles";
+import { IconChip, TILE_ICON } from "../components/Tiles";
 import type { Overview, Run } from "../lib/api";
+import { SELL_NOTE, pauseCaption } from "../lib/safetycards";
 import { CONTROL_WORDS, FLATTEN_MORE, FLATTEN_TEXT, endedText, useControls, type ControlsState } from "../lib/useControls";
 
-export function Controls({ run, overview }: { run: Run; overview: Overview }) {
+export function Controls({ run, overview, caption = pauseCaption(false, true) }: { run: Run; overview: Overview; /** what holds under the button now */ caption?: string }) {
   const c = useControls(run, overview);
   return (
-    <section className="card ti-card tn-blue" aria-labelledby="ctl-h">
-      <CardHead icon="sliders" id="ctl-h">Controls</CardHead>
-      <p className="muted" style={{ marginTop: 0, fontSize: "var(--t-sm)" }}>{CONTROL_WORDS.lead}</p>
-      {c.ended ? <p>{endedText(run)}</p> : (
-        <div style={{ display: "flex", gap: "var(--sp-3)", flexWrap: "wrap", alignItems: "center" }}>
-          <button className="full-sm" disabled={c.busy} aria-busy={c.toggling || undefined} onClick={c.togglePause}>{!c.toggling && <svg className="ctl-ic" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d={TILE_ICON[c.pc.kind === "pause" ? "pause" : "play"]} /></svg>}{c.toggling ? CONTROL_WORDS.sending : c.pc.label}</button>
-          {c.flat !== "none" ? null : <button className="danger full-sm" aria-haspopup="dialog" onClick={() => c.setConfirm(true)}>{CONTROL_WORDS.sell}</button>}
-          {/* #1340: the level is changed on the Rule page, in a sheet with a confirmation and a receipt */}
-          <Link to="/rule" className="full-sm" style={{ fontSize: "var(--t-sm)", display: "inline-flex", alignItems: "center", minHeight: 44 }}>{CONTROL_WORDS.level}</Link>
-        </div>
-      )}
-      {c.line && <p className={`muted pause-line ${c.line.tone === "warn" ? "warn-text" : ""}`} role="status" style={{ fontSize: "var(--t-sm)", margin: "var(--sp-2) 0 0" }}>{c.line.text}</p>}
+    <section className="ctl" aria-label="Controls">
+      {c.ended ? <p>{endedText(run)}</p> : (<>
+        <button type="button" className="primary ctl-main" disabled={c.busy} aria-busy={c.toggling || undefined} aria-describedby="ctl-cap" onClick={c.togglePause}>
+          {!c.toggling && <svg className="lc-ic" width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d={TILE_ICON[c.pc.kind === "pause" ? "pause" : "play"]} /></svg>}{c.toggling ? CONTROL_WORDS.sending : c.pc.label}</button>
+        <p id="ctl-cap" className="ctl-cap">{caption}</p>
+      </>)}
+      {c.line && <p className={`ctl-cap pause-line${c.line.tone === "warn" ? " warn-text" : ""}`} role="status">{c.line.text}</p>}
+      {c.error && !c.confirm && <p className="loss" role="alert">{c.error}</p>}
+      {!c.ended && c.flat === "none" && <ListCard><ListRow danger icon="exit" tone="red" title={CONTROL_WORDS.sell} sub={SELL_NOTE} onPress={() => c.setConfirm(true)} /></ListCard>}
       <FlattenSheet c={c} />
-      {c.levelLine && <p className="muted" style={{ fontSize: "var(--t-cap)" }}>{c.levelLine}</p>}
       {c.flat !== "none" && !c.ended && (
         <p className={c.flat === "sent" ? "banner" : "banner warn"} role="status" style={{ marginBottom: 0 }}>
           <b>{FLATTEN_TEXT[c.flat]}</b>{c.flat === "waiting" ? <> {FLATTEN_MORE}</> : null}</p>
       )}
-      {c.error && !c.confirm && <p className="loss" role="alert">{c.error}</p>}
-      {c.waitingFor && <p className="muted" style={{ fontSize: "var(--t-cap)", marginBottom: 0 }}>{c.waitingFor}</p>}
+      {c.levelLine && <p className="ctl-cap">{c.levelLine}</p>}
+      {c.waitingFor && <p className="ctl-cap">{c.waitingFor}</p>}
     </section>
   );
 }
