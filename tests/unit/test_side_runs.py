@@ -22,7 +22,14 @@ from kaibot.ingest.nyse_sessions import open_utc, sessions
 from kaibot.risk.profiles import load_profiles
 
 LEVEL = "balanced"
+AROUND_CLOSE = sr.around_close
 REAL_CHECK = holdout.check  # conftest stubs it for synthetic bars; the two guard tests below use the real one
+
+
+@pytest.fixture(autouse=True)
+def _any_time_of_day(monkeypatch):
+    """The suite may run around a real close: the job's guard has its own tests below."""
+    monkeypatch.setattr(sr, "around_close", lambda now: False)
 
 
 def nyse_only(data):
@@ -509,3 +516,31 @@ def test_no_verdict_or_registry_code_reads_a_side_run_and_the_job_writes_no_tria
     names = {n.module or "" for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)} | {
         a.name for n in ast.walk(tree) if isinstance(n, ast.Import | ast.ImportFrom) for a in n.names}
     assert not [n for n in names if "trials" in n or "gate_v" in n]
+
+
+# ------------------------------------------------------------------ never around the close (Product, 22 Dec 2026)
+
+
+@pytest.mark.parametrize(("at", "quiet"), [
+    ("2026-12-23T19:59:00", False), ("2026-12-23T20:00:00", True), ("2026-12-23T21:29:00", True),
+    ("2026-12-23T21:30:00", False), ("2026-12-23T05:00:00", False),
+    ("2026-12-24T17:00:00", True), ("2026-12-24T18:29:00", True), ("2026-12-24T20:30:00", False),  # closes 13:00 ET
+    ("2026-12-25T20:30:00", False), ("2026-12-26T20:30:00", False),  # no session
+    ("2026-07-15T19:00:00", True), ("2026-07-15T20:30:00", False)])  # summer time: the close is 20:00 UTC
+def test_nothing_starts_around_a_close(at, quiet):
+    assert AROUND_CLOSE(datetime.fromisoformat(at).replace(tzinfo=UTC)) is quiet
+
+
+def test_a_job_started_around_the_close_asks_and_plays_nothing(monkeypatch, capsys):
+    monkeypatch.setattr(sr, "around_close", lambda now: True)
+    assert sr.main([], helper_factory=lambda: pytest.fail("it signed in")) == 0
+    assert "next run" in capsys.readouterr().out
+
+
+def test_no_session_starts_once_the_window_is_reached(fx, monkeypatch):
+    """A long catch-up stops before the window; the next evening goes on from there."""
+    data, i0 = fx
+    srv, answers = Server(side_run(data, i0)), iter([False, False, True])
+    monkeypatch.setattr(sr, "around_close", lambda now: next(answers))
+    out, views = evening(srv, data, i0 + 5)
+    assert out["played"] == 2 == len(views) and out["waiting"] == {} and out["failed"] == []

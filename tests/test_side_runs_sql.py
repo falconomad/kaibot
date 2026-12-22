@@ -306,7 +306,7 @@ def test_the_job_says_why_a_run_waits(db):
 
 
 @needs_pg
-def test_the_evening_job_against_the_real_functions(db):
+def test_the_evening_job_against_the_real_functions(db, monkeypatch):
     """`side_runs.evening` on the committed fixture's prices, dated to the last sessions, through 0108's functions."""
     import dataclasses
 
@@ -317,6 +317,7 @@ def test_the_evening_job_against_the_real_functions(db):
     from kaibot.engine.daily import DailyData
     from kaibot.evaluation import side_runs as sr
 
+    monkeypatch.setattr(sr, "around_close", lambda now: False)  # whatever the time of day the suite runs
     m, info = dr.load_fixture(dr.FIXTURE)
     d0 = DailyData.from_market(m)
     end = last_session_closed_by(datetime.now(UTC))

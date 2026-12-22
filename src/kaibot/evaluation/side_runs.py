@@ -49,7 +49,7 @@ import math
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -70,6 +70,7 @@ SIMULATED = frozenset({"level", "market_filter", "rule", *CUSTOM_BOOK_KEYS, *pr.
 NO_VENUE = frozenset({"pass_cap", "net_auto_halts", "net_failsafe_stops", "net_watchdog", "net_deadman",
                       "preopen_review"})
 MAX_SESSIONS = 10  # catch-up a job plays at most (about a minute each); the next evening goes on
+CLOSE_BEFORE, CLOSE_AFTER = timedelta(minutes=60), timedelta(minutes=30)  # winter: 20:00 to 21:30 UTC
 STATE_VERSION = 1
 NOT_IN_VIEW = "not_in_daily_view"
 RUN_END = "run_end"
@@ -316,14 +317,22 @@ def play(run: Mapping, day: date, nxt: date, data: DailyData, nofilter_trial: ob
 def due(run: Mapping, through: date) -> list[date]:
     """The run's sessions not recorded yet, oldest first, up to `through`. The first is the first one that opened
     after the run was started: never a day of history."""
-    from datetime import timedelta
-
     from kaibot.ingest.nyse_sessions import first_session_opening_after, sessions
 
     last = run.get("last_session")
     start = date.fromisoformat(str(last)) + timedelta(days=1) if last else \
         first_session_opening_after(datetime.fromisoformat(str(run["created_at"])))
     return sessions(start, through) if start <= through else []
+
+
+def around_close(now: datetime) -> bool:
+    """Whether `now` is in the time around a session's close in which this job starts nothing (Product, 22 Dec 2026):
+    the engine sends its orders then. Wider than the research runner's own quiet window, which would still let a late
+    tick start it a few minutes before the send."""
+    from kaibot.ingest.nyse_sessions import ET, close_utc, is_session
+
+    day = now.astimezone(ET).date()
+    return is_session(day) and close_utc(day) - CLOSE_BEFORE <= now < close_utc(day) + CLOSE_AFTER
 
 
 def default_loader(root: Path) -> Callable[[date, datetime], DailyData]:
@@ -367,6 +376,9 @@ def evening(session, *, root: Path = ROOT, through: date | None = None, loader: 
     (hold or holdout.check)(days[-1], script=SCRIPT, rule="side_runs", data=root / "data", opening=OPENING, root=root)
     load = loader or default_loader(root)
     for day in days[:MAX_SESSIONS]:
+        if around_close(datetime.now(UTC)):
+            log("side runs: stopped before the close; the next run goes on from here")
+            break
         now_playing = [r for r in runs if day in todo[r["id"]] and r["id"] not in out["waiting"]]
         if not now_playing:
             continue
@@ -408,6 +420,9 @@ def main(argv: list[str] | None = None, helper_factory: Callable | None = None) 
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--dry-run", action="store_true", help="play the sessions; record nothing")
     a = ap.parse_args(argv)
+    if around_close(datetime.now(UTC)):
+        print("side runs: nothing starts around the close; the next run plays what is missing")
+        return 0
     if helper_factory is not None:
         session = helper_factory()
     else:
