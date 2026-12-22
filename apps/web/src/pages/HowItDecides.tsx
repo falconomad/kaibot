@@ -14,6 +14,7 @@ import type { RunCtx } from "../components/Shell";
 import { TILE_ICON } from "../components/Tiles";
 import { HELP_FOOT, HELP_LEAD, LOOK, WORDS, steps } from "../lib/helpwords";
 import { UNKNOWN_STOPS } from "../lib/stopfacts";
+import { NAME } from "../brand/brand";
 import { DEST } from "../routes";
 
 export function HowItDecides() {
@@ -35,7 +36,7 @@ export function HowItDecides() {
       </ol>
       <SectionHead>More</SectionHead>
       <ListCard>
-        <ListRow icon="book" tone="blue" title="The words" sub="What kaibo's terms mean" onPress={() => setOpen("words")} />
+        <ListRow icon="book" tone="blue" title="The words" sub={`What ${NAME}'s terms mean`} onPress={() => setOpen("words")} />
         <ListRow icon="sliders" tone="violet" title="The rule it runs" sub="Trend momentum" to={DEST.rule} />
         <ListRow icon="clock" tone="cyan" title="What it did today" sub="Activity" to="/activity" />
         <ListRow icon="safety" tone="green" title="Whether it is running and safe" sub="Safety" to="/safety" />
