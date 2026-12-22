@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { keepStart, readStarts, speedLines, type Start } from "./vitals";
 import mainSrc from "../main.tsx?raw";
-import liveSrc from "../pages/Live.tsx?raw";
+import liveSrc from "../pages/Home.tsx?raw";
 
 const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); } }; };
 const st = (pot: number | null, cls = 0.01, inp: number | null = 80, lcp: number | null = 900): Start => ({ at: 1, pot, lcp, cls, inp });

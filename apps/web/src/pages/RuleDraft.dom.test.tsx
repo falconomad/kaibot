@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount, reducedMotionOn, unmount } from "../a11y/dom";
 import { ctxFor, paperRun } from "./testkit";
 import { Rules } from "./Rules";
-import { RuleScreen } from "./RuleResult";
+import { RuleScreen } from "./RuleScreen";
 
 const db = vi.hoisted(() => ({
   drafter: "draft" as "draft" | "refused" | "missing" | "stop" | "capped" | "down", link: true, asks: [] as string[], links: [] as unknown[], saves: [] as unknown[],

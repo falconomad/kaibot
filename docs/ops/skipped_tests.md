@@ -2,7 +2,10 @@
 
 What the CI python job skips, and why. Before #256 every run reported 14 skipped and nobody had the list. Now:
 - CI prints every skip with its reason (`pytest -rs`).
-- A part of the suite that skips more than `KAIBOT_MAX_SKIPPED` (3, the number below) fails (`tests/conftest.py`).
+- A part of the suite that skips more than `KAIBOT_MAX_SKIPPED` (4, the number below) fails (`tests/conftest.py`).
+- Audit 6, T-13 (#1688): the count is per part, and CI runs two parts. So every skipped test must also be **named** in the
+  "Skipped on purpose" table below (its `tests/<file>.py::<test>` id, parameters left out). A skip the table does not
+  name fails the part, whichever part it falls in.
 - A new skip therefore has to be written down here, or made to run.
 
 ## Run in CI since #256: 13 tests
@@ -24,13 +27,14 @@ So every CI run also checks that **migrations 0001 to the latest apply in order*
 | `tests/test_engine_lease_machine.py::test_real_sql_a_copied_holder_id_on_another_machine_is_refused_and_cannot_renew` | `KAIBOT_TEST_PG` unset | runs in CI (migration 0041, #562: the lease is bound to holder and machine) |
 | `tests/test_lease_fencing.py::test_real_sql_the_epoch_fences_an_older_process_of_the_same_install` | `KAIBOT_TEST_PG` unset | runs in CI (migration 0042, #477: the lease's fencing token) |
 
-## Skipped on purpose: 3 tests
+## Skipped on purpose: 4 tests
 
 | Test | Skip condition | Why, and where it runs |
 |---|---|---|
 | `tests/test_engine.py::test_live_matches_replay_on_a_real_day` | no `data/bars_1m/symbol=SPY` or `KAIBOT_SLOW` unset | It needs the M0 replay data, which is not in the repository, and takes about 7 minutes. Run on the Mac with `KAIBOT_SLOW=1 pytest tests/test_engine.py -k real_day`. |
 | `tests/test_journal_pre0018.py::test_pg_before_0018_the_engine_rows_land_in_the_old_tables` | `KAIBOT_TEST_PG_PRE` unset | It needs `psycopg`, which is not in the locked dependency set (`uv.lock`), and a database in production's pre-0018 state. Adding `psycopg` as a test dependency would let it run on the same scratch cluster (a template stopped before 0018). That is a separate small story because it changes the lock. |
 | `tests/test_journal_pre0018.py::test_pg_after_0018_the_engine_rows_and_the_ledger_land_with_engine_ids` | `KAIBOT_TEST_PG_POST` unset | Same as above, with 0018 applied. |
+| `tests/dst/test_dst_two_host_seeds.py::test_the_invariants_hold_with_two_hosts_under_seed` | no seeds asked for (`KAIBOT_DST_TWO_HOST_SEEDS` unset: an empty parameter set) | The seeded two-host runs are the DST workflow's (`.github/workflows/dst.yml`), not the ordinary suite's. Found unlisted by audit 6 (T-13): CI skipped 4 tests while this table named 3. |
 
 ## Conditional skips that do not fire in CI
 These are skips in the code that CI does not hit today. They are not counted, and if one ever fires, the budget above catches it:

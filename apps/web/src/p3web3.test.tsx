@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import css from "./app.css?raw";
 import shellSrc from "./components/Shell.tsx?raw";
-import { procState } from "./pages/Health";
+import { procState } from "./pages/Safety";
 import { STRIP, steps } from "./pages/HowItDecides";
 import { UNKNOWN_STOPS } from "./lib/stopfacts";
 import motionSrc from "./components/MotionCard.tsx?raw";

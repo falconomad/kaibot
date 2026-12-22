@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { activate, all, mount, q, reducedMotionOn, unmount } from "./a11y/dom";
 import type { Health, TapeItem } from "./lib/api";
 import { eventsFrom, failsafeCoid, fillTime, healthSales, mergeSales } from "./lib/tapesales";
-import { Tape } from "./pages/Tape";
+import { Tape } from "./pages/Activity";
 import { ctxFor, emptyOverview, paperRun } from "./pages/testkit";
 
 vi.mock("./lib/api", async () => {

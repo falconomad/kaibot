@@ -10,7 +10,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { mount, reducedMotionOn, unmount } from "../a11y/dom";
 import { ctxFor, paperRun } from "./testkit";
 import { Rules } from "./Rules";
-import { RuleScreen } from "./RuleResult";
+import { RuleScreen } from "./RuleScreen";
 import { RuleBuilder } from "./RuleBuilder";
 import { TEMPLATES } from "../lib/ruleTemplates";
 

@@ -5,11 +5,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from kaibot.broker import keepalive
@@ -20,11 +23,25 @@ class StoreError(RuntimeError):
     pass
 
 
+def default_writer() -> str:
+    """E36-8 (#1592): the event chain's name for a process that does not name itself: the script and its pid."""
+    return f"{Path(sys.argv[0] or 'python').stem or 'python'}:{os.getpid()}"
+
+
+def no_writer_column(e: Exception) -> bool:
+    """E36-8: the database has no `kaibot.event.writer` yet (migration 0097 not applied): PostgREST names it."""
+    return isinstance(e, StoreError) and "writer" in str(e)
+
+
 class Store:
-    def __init__(self, url: str, service_key: str):
+    def __init__(self, url: str, service_key: str, writer: str | None = None):
+        """`writer` (E36-8, #1592): this process's own chain in kaibot.event (migration 0097), e.g. "watchdog";
+        None: `default_writer()`. The engine's journal writes its rows with no writer (engine/journal.py)."""
         self.base = f"{url}/rest/v1"
+        self.writer = writer or default_writer()
         self._prev_hash: str | None = None
         self._chain_loaded = False
+        self._writer_col = False
         self.h = {
             "apikey": service_key,
             "Authorization": f"Bearer {service_key}",
@@ -148,23 +165,36 @@ class Store:
         self.upsert("heartbeat", {"process": process, "ts": datetime.now(UTC), "detail": detail}, "process")
 
     def event(self, kind: str, detail: dict, run_id: int | None = None) -> None:
-        """Append to the hash-chained event log (append-only in Postgres)."""
+        """Append to the hash-chained event log (append-only in Postgres).
+
+        E36-8 (#1592): this process chains on its OWN writer's newest row (`self.writer`, column `writer` of
+        migration 0097) and puts the writer in the hash, so two processes never fork one chain;
+        engine/event_chain.verify checks each writer's chain. Without the column (0097 not applied) it writes as
+        before: no writer, chained on the newest row of the table."""
         # M10 1.22 (#447): one registry of names; never stops a write here. #833: a critical event's alarm line
         first = event_names.note(kind, detail)
         if not self._chain_loaded:
-            last = self.select("event", {"select": "hash", "order": "id.desc", "limit": "1"})
+            try:
+                last = self.select("event", {"select": "hash", "writer": f"eq.{self.writer}", "order": "id.desc",
+                                             "limit": "1"})
+                self._writer_col = True
+            except StoreError as e:
+                if not no_writer_column(e):
+                    raise
+                last = self.select("event", {"select": "hash", "order": "id.desc", "limit": "1"})
+                self._writer_col = False
             self._prev_hash = last[0]["hash"] if last else None
             self._chain_loaded = True
         payload = json.loads(json.dumps(detail, default=_json))
         ts = datetime.now(UTC)
+        who = f"{self.writer}|" if self._writer_col else ""
         h = hashlib.sha256(
-            f"{self._prev_hash or ''}|{ts.isoformat()}|{kind}|{json.dumps(payload, sort_keys=True)}".encode()
+            f"{who}{self._prev_hash or ''}|{ts.isoformat()}|{kind}|{json.dumps(payload, sort_keys=True)}".encode()
         ).hexdigest()
-        self.insert(
-            "event",
-            {"ts": ts, "run_id": run_id, "type": kind, "payload": payload, "prev_hash": self._prev_hash, "hash": h},
-            returning=False,
-        )
+        row = {"ts": ts, "run_id": run_id, "type": kind, "payload": payload, "prev_hash": self._prev_hash, "hash": h}
+        if self._writer_col:
+            row["writer"] = self.writer
+        self.insert("event", row, returning=False)
         self._prev_hash = h
         if first:  # audit 2, 5.13 (#693): an unregistered name, the first time: one visible warning after it
             try:

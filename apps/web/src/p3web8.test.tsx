@@ -1,12 +1,12 @@
 // Lane web8: the audit 5 polish items it built (#1332, #1334, #1335) and their pure helpers.
 import { describe, expect, it, vi } from "vitest";
-import { movers } from "./components/Home";
+import { movers } from "./components/StatusRows";
 import { hasDates } from "./components/UpcomingEarnings";
 import { parseUpcoming } from "./lib/earnings";
 import { runStateSentence } from "./pages/Settings";
 import { paperRun } from "./pages/testkit";
-import liveSrc from "./pages/Live.tsx?raw";
-import healthSrc from "./pages/Health.tsx?raw";
+import liveSrc from "./pages/Home.tsx?raw";
+import healthSrc from "./pages/Safety.tsx?raw";
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
 

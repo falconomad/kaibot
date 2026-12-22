@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { activate, all, mount, q, reducedMotionOn, unmount } from "./a11y/dom";
 import type { Health as HealthResp } from "./lib/api";
-import { Health } from "./pages/Health";
+import { Health } from "./pages/Safety";
 import { ctxFor, emptyOverview, paperRun } from "./pages/testkit";
 
 vi.mock("./lib/api", async () => {

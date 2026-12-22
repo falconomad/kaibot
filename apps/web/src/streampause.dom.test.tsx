@@ -10,7 +10,7 @@ import { mount, unmount } from "./a11y/dom";
 import type { Overview } from "./lib/api";
 import { parseBook, parseSeries } from "./lib/book";
 import type { Marks } from "./lib/marks";
-import { Live } from "./pages/Live";
+import { Live } from "./pages/Home";
 import { ctxFor, emptyOverview, paperRun } from "./pages/testkit";
 
 const asked = vi.hoisted(() => ({ marks: vi.fn<() => Promise<unknown>>(), prices: vi.fn<(on: (s: unknown) => void, down?: (d: boolean) => void) => () => void>() }));

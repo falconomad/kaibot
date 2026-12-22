@@ -19,7 +19,7 @@
     "realtime": "The price stream (@supabase/realtime-js, lib/supa.ts) loads on demand (vite.config.ts manualChunks).",
     "pwa": "The service worker and install offer (pwa/start) load after the first screen.",
     "rule builder, install, history and invites parsers": "Fetched with the pages that call them (#1437).",
-    "market notices, headline, since-you-last-looked": "Their own chunks under Home (pages/Live.tsx), with Reserve keeping their height.",
+    "market notices, headline, since-you-last-looked": "Their own chunks under Home (pages/Home.tsx), with Reserve keeping their height.",
     "company data": "14 Dec 2026, lane sizeroom2 (-8.5 kB, 203,553 to 195,006 B on main bae9521): a logo tile needs only the logo and domain of the stocks that have one, and only the sampled tile colours. The build cuts those from symbols.json and logo_colors.json (virtual:kb-logo-meta, virtual:kb-logo-tiles; src/data/logodata.ts, vite.config.ts logoData). Company names (lib/companies.ts) and sectors (components/Book.tsx) read the whole symbols.json in the lazy pages' chunk; Home shows neither."
   }
 }

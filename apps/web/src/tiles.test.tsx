@@ -7,7 +7,7 @@ import symbols from "./data/symbols.json";
 import tiles from "./data/logo_colors.json";
 import { META, fmpLogo, logoSources, StockBadge, SystemTile, TILES, type TileColours } from "./components/StockBadge";
 import { lookupDomain } from "./lib/logos";
-import { Tape } from "./pages/Tape";
+import { Tape } from "./pages/Activity";
 import { ctxFor, paperRun, render } from "./pages/testkit";
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));

@@ -7,7 +7,9 @@ same tests as one plain `pytest` run; nothing is skipped or marked. Without the 
 from __future__ import annotations
 
 import os
+import re
 import sys
+from pathlib import Path
 
 import pytest
 from ci_shard import parse_shard, shard_of
@@ -82,18 +84,53 @@ def pytest_unconfigure(config: pytest.Config) -> None:
         _SCRATCH.stop()
 
 
+# T6-13 (#1688): every Hypothesis search of the suite is derandomised, as the stateful machine already was (#494): a
+# pull request is never turned red by a draw that another pull request did not get, and a failure is the same on every
+# run (no example database: CI keeps none). `print_blob` prints the reproduce line. A test's own @settings still wins
+# for what it sets. KAIBOT_HYPOTHESIS_RANDOM=1: a fresh random search (a weekly job, or by hand).
+try:
+    from hypothesis import settings as _hyp_settings
+except ImportError:  # pragma: no cover (in the locked set)
+    _hyp_settings = None
+if _hyp_settings is not None:
+    _hyp_settings.register_profile("kaibot", derandomize=True, database=None, print_blob=True)
+    _hyp_settings.register_profile("kaibot-random", database=None, print_blob=True)
+    _hyp_settings.load_profile("kaibot-random" if os.environ.get("KAIBOT_HYPOTHESIS_RANDOM") == "1" else "kaibot")
+
+
+def documented_skips(text: str | None = None) -> set[str]:
+    """T6-13 (#1688): the test ids of docs/ops/skipped_tests.md's "Skipped on purpose" table (`tests/...::name`)."""
+    if text is None:
+        text = (Path(__file__).resolve().parents[1] / "docs" / "ops" / "skipped_tests.md").read_text()
+    part = text.split("## Skipped on purpose", 1)[-1].split("\n## ", 1)[0]
+    return set(re.findall(r"`(tests/[^`:]+\.py::[A-Za-z0-9_]+)`", part))
+
+
+def undocumented_skips(nodeids, documented: set[str]) -> list[str]:
+    """The skipped tests (their ids, parameters dropped) that the table does not name."""
+    return sorted({n.split("[", 1)[0] for n in nodeids} - documented)
+
+
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     """KAIBOT_MAX_SKIPPED (CI): more skipped tests than docs/ops/skipped_tests.md accounts for fails the run, so a
-    new skip has to be written down there (and its reason is printed by `-rs`)."""
+    new skip has to be written down there (and its reason is printed by `-rs`). T6-13 (#1688): and every skipped test
+    must be NAMED in that table: the count alone is per part (two parts could skip twice the budget)."""
     limit = os.environ.get("KAIBOT_MAX_SKIPPED")
     if not limit or getattr(session.config, "workerinput", None) is not None:
         return
     tr = session.config.pluginmanager.get_plugin("terminalreporter")
-    n = len(tr.stats.get("skipped", [])) if tr is not None else 0
+    skipped = tr.stats.get("skipped", []) if tr is not None else []
+    n = len(skipped)
     if n > int(limit):
         if tr is not None:
             tr.write_line(f"{n} tests skipped, more than the {limit} docs/ops/skipped_tests.md accounts for: "
                           "write the new skip down there (or make it run)", red=True)
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED
+    unnamed = undocumented_skips((getattr(r, "nodeid", "") for r in skipped), documented_skips())
+    if unnamed:
+        if tr is not None:
+            tr.write_line("skipped tests not named in docs/ops/skipped_tests.md (\"Skipped on purpose\"): "
+                          + ", ".join(unnamed), red=True)
         session.exitstatus = pytest.ExitCode.TESTS_FAILED
 
 

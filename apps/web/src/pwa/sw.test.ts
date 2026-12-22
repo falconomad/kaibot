@@ -8,7 +8,7 @@ import { afterEach, vi } from "vitest";
 import { CACHE_PREFIX, LOGO_CACHE, LOGO_DAYS, LOGO_MAX, LOGO_PATH, SHELL_FONTS, SW_PATH, type Output, shellFiles, shellPlan, shellVersion, swSource } from "./sw";
 
 const ORIGIN = "https://kaibo.example";
-const OUTPUTS = ["index.html", "manifest.webmanifest", "assets/index-AbC12345.js", "assets/index-ZyX98765.css", "assets/Health-Qq11Ww22.js",
+const OUTPUTS = ["index.html", "manifest.webmanifest", "assets/index-AbC12345.js", "assets/index-ZyX98765.css", "assets/Safety-Qq11Ww22.js",
   "assets/react-CozFcNv-.js", "assets/outfit-latin-400-normal-AAAA1111.woff2", "sw.js"];
 const FILES = shellFiles(OUTPUTS);
 
@@ -72,7 +72,7 @@ const NAME = CACHE_PREFIX + shellVersion(FILES);
 
 describe("the app shell's file list", () => {
   it("is the page, every script and stylesheet the build made, and the fonts index.html preloads; nothing else", () => {
-    expect(FILES).toEqual(["/", "/assets/Health-Qq11Ww22.js", "/assets/index-AbC12345.js", "/assets/index-ZyX98765.css", "/assets/react-CozFcNv-.js", ...SHELL_FONTS]);
+    expect(FILES).toEqual(["/", "/assets/Safety-Qq11Ww22.js", "/assets/index-AbC12345.js", "/assets/index-ZyX98765.css", "/assets/react-CozFcNv-.js", ...SHELL_FONTS]);
     const preloaded = [...indexHtml.matchAll(/<link rel="preload" href="([^"]+)" as="font"/g)].map((m) => m[1]);
     expect(SHELL_FONTS).toEqual(preloaded);
     expect(FILES.some((f) => /api|manifest|sw\.js|supabase/.test(f))).toBe(false);
@@ -96,7 +96,7 @@ const BUNDLE: Output[] = [
   { fileName: "assets/index-ZyX98765.css", type: "asset" },
   chunk("assets/Positions-Pp.js", { facadeModuleId: "/app/src/pages/Positions.tsx", imports: ["assets/Sheet-Ss.js", "assets/api-Aa.js"], viteMetadata: css("assets/Positions-Pp.css") }),
   chunk("assets/Sheet-Ss.js"), { fileName: "assets/Positions-Pp.css", type: "asset" },
-  chunk("assets/Health-Qq11Ww22.js", { facadeModuleId: "/app/src/pages/Health.tsx", imports: ["assets/Sheet-Ss.js"] }),
+  chunk("assets/Safety-Qq11Ww22.js", { facadeModuleId: "/app/src/pages/Safety.tsx", imports: ["assets/Sheet-Ss.js"] }),
   chunk("assets/Strategy-Rr.js", { facadeModuleId: "/app/src/pages/Strategy.tsx", imports: ["assets/Retired-Xx.js"] }),
   chunk("assets/Retired-Xx.js"), chunk("assets/FineTune-Ff.js", { facadeModuleId: "/app/src/pages/FineTune.tsx" }),
   chunk("assets/Onboarding-Oo.js", { facadeModuleId: "/app/src/pages/Onboarding.tsx" }),
@@ -109,7 +109,7 @@ describe("the precache plan (P7-5)", () => {
   });
   it("later: the tab pages and what they import, nothing of first; never the retired pages or a rarely opened one", () => {
     const { later } = shellPlan(BUNDLE);
-    expect(later).toEqual(["/assets/Health-Qq11Ww22.js", "/assets/Positions-Pp.css", "/assets/Positions-Pp.js", "/assets/Sheet-Ss.js"]);
+    expect(later).toEqual(["/assets/Positions-Pp.css", "/assets/Positions-Pp.js", "/assets/Safety-Qq11Ww22.js", "/assets/Sheet-Ss.js"]);
     expect(later.some((f) => /Strategy|FineTune|Retired|Onboarding/.test(f))).toBe(false);
   });
   it("install stores the first list only; a 'warm' message fetches the later list, skipping what is stored or not code", async () => {
@@ -123,7 +123,7 @@ describe("the precache plan (P7-5)", () => {
     await w.message({ type: "something-else" });
     expect(w.asked.some((u) => later.includes(u))).toBe(false);
     await w.message({ type: "warm" });
-    expect([...w.stores.get(name)!.keys()]).toEqual([...first, "/assets/Health-Qq11Ww22.js", "/assets/Positions-Pp.css", "/assets/Positions-Pp.js"]);
+    expect([...w.stores.get(name)!.keys()]).toEqual([...first, "/assets/Positions-Pp.css", "/assets/Positions-Pp.js", "/assets/Safety-Qq11Ww22.js"]);
     const n = w.asked.length;
     await w.message({ type: "warm" });
     expect(w.asked.length - n).toBe(1); // only the one that was not stored (the host answered it with a page)
@@ -156,7 +156,7 @@ describe("the service worker", () => {
   });
 
   it("a file of the shell that cannot be fetched fails the install (the old worker stays)", async () => {
-    const w = boot(swSource(FILES), (u) => (u.includes("Health") ? res("", "text/html", 404) : online(u)));
+    const w = boot(swSource(FILES), (u) => (u.includes("Safety") ? res("", "text/html", 404) : online(u)));
     await expect(w.lifecycle("install")).rejects.toThrow(/precache/);
     expect(w.flags.skipped).toBe(false);
   });

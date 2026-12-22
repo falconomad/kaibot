@@ -53,7 +53,7 @@ export type Output = { fileName: string; type: "chunk" | "asset"; isEntry?: bool
 
 /** The pages a tab or the first screens lead to: their code is fetched when the browser is idle after the first screen.
  *  Every other page (the retired day-rule pages among them) is stored the first time it is opened. */
-export const TAB_PAGES = ["Positions", "Tape", "Health", "More", "Results", "Rule", "Rules", "Settings"];
+export const TAB_PAGES = ["Positions", "Activity", "Safety", "More", "Results", "Rule", "Rules", "Settings"];
 
 /** P7-5 (#1636): the worker's two lists.
  *  - `first`: what the first screen needs (the page, the entry script and everything it imports statically, their

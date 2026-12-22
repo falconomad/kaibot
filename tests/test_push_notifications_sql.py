@@ -444,10 +444,10 @@ def test_nobody_but_the_owner():
         assert psql(f"select has_function_privilege('authenticated', '{fn}', 'execute');") == "f", fn
     assert psql("select has_function_privilege('anon', 'public.kb_notify_test(text)', 'execute');") == "f"
     assert psql("select has_table_privilege('authenticated', 'kaibot.notify_device', 'select');") == "f"
-    with pytest.raises(AssertionError, match="check"):
+    with pytest.raises(AssertionError, match="push service"):  # 0098 (X7-3): https alone is not enough
         _as_owner("select public.kb_notify_subscribe('webpush', 'http://not-https.example/1', 'k', 'a', 'x', null, null, null, null)")
     with pytest.raises(AssertionError, match="check"):
-        _as_owner("select public.kb_notify_subscribe('webpush', 'https://x.example/1', 'k', 'a', 'x', '{{everything}}', null, null, null)")
+        _as_owner("select public.kb_notify_subscribe('webpush', 'https://web.push.apple.com/1', 'k', 'a', 'x', '{{everything}}', null, null, null)")
 
 
 @needs_pg

@@ -13,8 +13,8 @@ import { mount, unmount } from "./a11y/dom";
 import type { Overview } from "./lib/api";
 import { parseBook, parseSeries } from "./lib/book";
 import type { Marks } from "./lib/marks";
-import { HomeStatus } from "./components/Home";
-import { Live } from "./pages/Live";
+import { HomeStatus } from "./components/StatusRows";
+import { Live } from "./pages/Home";
 import { ctxFor, emptyOverview, paperRun } from "./pages/testkit";
 
 const renders = vi.hoisted(() => {
@@ -28,8 +28,8 @@ const renders = vi.hoisted(() => {
   };
   return { n, counted };
 });
-vi.mock("./components/Home", async (orig) => {
-  const m = await orig<typeof import("./components/Home")>();
+vi.mock("./components/StatusRows", async (orig) => {
+  const m = await orig<typeof import("./components/StatusRows")>();
   return { ...m, HomeStatus: renders.counted(m.HomeStatus, "HomeStatus") };
 });
 vi.mock("./components/Shell", async (orig) => {

@@ -3,7 +3,7 @@
 // word by word, and Report's trades, inside a card, broke words at 320 px ("momentu / m").
 import { describe, expect, it, vi } from "vitest";
 import css from "./app.css?raw";
-import { Tape } from "./pages/Tape";
+import { Tape } from "./pages/Activity";
 import { ExpTag } from "./pages/Positions";
 import { renderToStaticMarkup } from "react-dom/server";
 import { render } from "./pages/testkit";

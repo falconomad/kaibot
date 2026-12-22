@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { Tape } from "./Tape";
+import { Tape } from "./Activity";
 import { boom, ctxFor, glitches, hasAlert, hasStatus, render, replayRun, text, zeros } from "./testkit";
 
 vi.mock("../lib/api", () => import("./testkit-api"));

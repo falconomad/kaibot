@@ -1,9 +1,9 @@
 // v4 PR 5 (docs/design/mobile_first_v4.md, "Engine", "Go / no-go", "Report", "Trade detail") and the Activity trim.
 import { describe, expect, it, vi } from "vitest";
 import type { GateResp, Health as HealthResp, Heartbeat, LlmBudget, TapeItem, TradeDetail } from "./lib/api";
-import { Health } from "./pages/Health";
+import { Health } from "./pages/Safety";
 import { Gate } from "./pages/Gate";
-import { Tape } from "./pages/Tape";
+import { Tape } from "./pages/Activity";
 import { TradeDetailPage } from "./pages/TradeDetail";
 import { ctxFor, emptyOverview, paperRun, render, text } from "./pages/testkit";
 

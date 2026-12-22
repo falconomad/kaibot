@@ -67,7 +67,7 @@ describe("#885: no page describes the retired day rules as what trades now", () 
 });
 
 it("the exception is only that accordion: Go / no-go's verdict card says no '/ 900'", async () => {
-  const p = PAGES.find((x) => x.name === "Go / no-go")!;
+  const p = PAGES.find((x) => x.name === "Current rule")!;
   await mount(p.el, { seeds: p.loaded });
   const t = text(document.body.innerHTML);
   expect(t).toContain("Closed trades on the current code 12");

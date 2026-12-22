@@ -783,7 +783,7 @@ def main() -> None:
         log.error("another kaibot watchdog (pid %d) already watches %s: not starting a second one", other,
                   settings.data_dir)
         raise SystemExit(3)
-    store = Store(settings.supabase_url, settings.supabase_service_key)
+    store = Store(settings.supabase_url, settings.supabase_service_key, writer="watchdog")  # E36-8: its own chain
     wd = Watchdog(AlpacaPaper(settings.alpaca_key, settings.alpaca_secret), store, settings.engine_name,
                   book=book_reader(journal_path(settings.data_dir), store), local=LocalEngine(settings.data_dir),
                   cancel_log=Path(settings.data_dir) / CANCELS_FILE)

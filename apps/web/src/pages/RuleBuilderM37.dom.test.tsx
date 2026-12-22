@@ -8,11 +8,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount, reducedMotionOn, unmount } from "../a11y/dom";
 import { ctxFor, paperRun } from "./testkit";
 import { Rules } from "./Rules";
-import { RuleScreen } from "./RuleResult";
+import { RuleScreen } from "./RuleScreen";
 import { RuleBuilder } from "./RuleBuilder";
 import { SIGNALS } from "../lib/rules";
 import { SIGNAL_PICS } from "../components/SignalPic";
-import { rulePollMs } from "./RuleResult";
+import { rulePollMs } from "./RuleScreen";
 import { ruleFrom } from "../lib/rules";
 
 const db = vi.hoisted(() => ({ missing: false, saves: [] as unknown[], freezes: [] as unknown[], rules: [] as Record<string, unknown>[],

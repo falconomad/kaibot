@@ -374,9 +374,10 @@ def test_the_store_check_names_the_fetch_marker_and_the_wide_check_fails_without
     assert rep["live"]["universe"] == "full_index" and "error" not in rep["live"]
 
 
-def test_the_runner_may_run_the_full_index_check_and_it_is_queued():
+def test_the_runner_may_run_the_full_index_check_and_it_is_queued(monkeypatch):
     """The production check before the switch runs as a read-only runner job (no hand run on the Mac): the allow-list
     takes `--universe tickers|full_index` and nothing new."""
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))  # T6-7 (#1688): passes when this file is run alone
     import research_runner as rr
 
     cfg = rr.load_allowed()

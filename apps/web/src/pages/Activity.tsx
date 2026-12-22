@@ -2,7 +2,7 @@
 // grouped by day. One row per event: what happened, one plain sentence why, one number. A tap opens the row's sheet:
 // the full "why", prices, the counterfactual, the agent room's transcript and the trade. Test-only (shadow) rows are
 // off by default; the "Test only" chip turns them on (Product, 16 Nov 2026). Today's halts are listed as alerts.
-import "./tape.css";
+import "./activity.css";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";

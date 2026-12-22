@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { Live, StartBanner } from "./Live";
+import { Live, StartBanner } from "./Home";
 import { renderToStaticMarkup } from "react-dom/server";
 import { boom, ctxFor, glitches, hasAlert, hasStatus, paperRun, render, replayRun, text, zeros } from "./testkit";
 

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { auditNode, lines } from "./a11y/axe";
 import { activate, all, client, doing, mount, q, reducedMotionOn, said, settle, unmount } from "./a11y/dom";
 import type { Health as HealthResp } from "./lib/api";
-import { Health } from "./pages/Health";
+import { Health } from "./pages/Safety";
 import { ctxFor, emptyOverview, paperRun } from "./pages/testkit";
 
 const sent = vi.hoisted(() => ({ command: vi.fn<(kind: string, payload: unknown) => Promise<unknown>>() }));
