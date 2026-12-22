@@ -40,7 +40,7 @@ export function SettingsScreen() {
       <Section id={section} />
     </Screen>
   );
-  const Group = (label: string, children: ReactNode) => <View key={label} style={{ gap: t.space[3] }}><SectionHead>{label}</SectionHead>{children}</View>;
+  const Group = (label: string, children: ReactNode) => <View key={label} style={{ gap: t.space[3], marginTop: t.space[1] }}><SectionHead>{label}</SectionHead>{children}</View>;
   return (
     <Screen anchor="more" title="Settings" testID="settings">
       {Group("Appearance", <Section id="appearance" />)}
