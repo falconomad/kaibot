@@ -40,7 +40,7 @@ export function ExperimentInfo({ e }: { e: Experiment }) {
 function BigFigure({ value, gain, base, from }: { value: number; gain: number | null; base: number; from?: string }) {
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 4 }}>
-      <Tick value={value} from={from}><T size="xl">{money(value)}</T></Tick>
+      <Tick value={value} from={from}><T weight="700">{money(value)}</T></Tick>
       {gain !== null && <Tick value={gain} from={from}><Pill v={gain} size="md">{`${signedMoney(gain)} · ${pctOf(gain, base)}`}</Pill></Tick>}
     </View>
   );
