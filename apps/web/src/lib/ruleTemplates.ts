@@ -2,7 +2,7 @@
 // no figure about the past or the future is attached to any of them (C.md: "Our templates must carry no performance
 // figure"), and starting from one makes an ordinary draft, every field marked "suggested". Testing it still uses one
 // of the month's tests, like any rule. "Like the rule that trades today" is the closest the rule card can write
-// Trend momentum (docs/prereg/trend_momentum.md; lib/rule.ts ruleLines), and says what it leaves out.
+// Trend momentum (docs/prereg/trend_momentum.md; lib/rulesview.ts currentRuleRows), and says what it leaves out.
 import { DEFAULT_FIELDS, normalise, sentence, type RuleFields } from "./rules";
 import type { DraftKey } from "./ruleDraft";
 

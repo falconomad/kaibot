@@ -1,31 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { about, aboutText, endLineNote, levelCardLines, levelFrom, levelOptionLines, nextWeekly, receiptText, ruleLines, sendClock } from "./rule";
-import prereg from "../../../../docs/prereg/trend_momentum.md?raw";
+import { about, aboutText, endLineNote, levelCardLines, levelFrom, levelOptionLines, nextWeekly, receiptText, sendClock } from "./rule";
 
 const at = (iso: string) => Date.parse(iso);
-
-describe("the rule card's five lines (docs/prereg/trend_momentum.md, not the audit's sketch)", () => {
-  const lines = ruleLines("21:50 (15:50 ET)");
-  it("five labels in the spec's order", () => {
-    expect(lines.map((l) => l.label)).toEqual(["Picks from", "Looks for", "Holds", "Decides", "Stays out when"]);
-  });
-  it("each figure is the pre-registration's", () => {
-    const all = lines.map((l) => l.text).join(" ");
-    expect(all).toContain("90 trading days");
-    expect(prereg).toMatch(/over the last 90 sessions/);
-    expect(all).toContain("at least $5");
-    expect(all).toContain("$50 million");
-    expect(prereg).toMatch(/price >= \$5 and 20-day average dollar volume >= \$50M/);
-    expect(all).toContain("up to 30 stocks");
-    expect(prereg).toMatch(/at most 30 names/);
-    expect(all).toContain("100-day average");
-    expect(all).toContain("more than 15% in one day");
-    expect(all).toContain("SPY is below its 200-day average: then it buys nothing new and keeps what it holds");
-    expect(prereg).toMatch(/new buys only while SPY's close is above its 200-day simple average/);
-    expect(all).not.toMatch(/past year|no market filter/i);
-    expect(lines[3].text).toContain("Orders go out on Wednesday near the close: 21:50 (15:50 ET)");
-  });
-});
 
 describe("levels in dollars", () => {
   it("about: the pot times the cap, rounded to the thousand", () => {
