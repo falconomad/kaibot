@@ -384,3 +384,26 @@ def test_at_most_twenty_profiles(db):
     for i in range(20):
         do_save("default", f"n{i}")
     assert "54000" in save_err("default", "n20")
+
+
+def test_deleting_an_account_keeps_its_profiles_history_and_makes_them_nobodys(db):
+    """QA-Ops on #1920: deleting a user who owns a profile must not fail (test_invites_sql, test_auth_followups_sql
+    delete users), and the append-only versions and events stay. `owner` becomes null: nobody's."""
+    gone = "00000000-0000-0000-0000-0000000000c3"
+    psql(f"""insert into auth.users (id) values ('{gone}') on conflict do nothing;
+      insert into kaibot.run_profile (owner, kind, name) values ('{gone}', 'guided', 'gone-1');
+      insert into kaibot.run_profile_version (profile_id, version, settings, idem)
+        select id, 1, '{{"level": "aggressive"}}', 'gone-idem-1' from kaibot.run_profile where owner = '{gone}';
+      insert into kaibot.run_profile_event (profile_id, version, type, detail)
+        select id, 1, 'profile_saved', '{{}}' from kaibot.run_profile where owner = '{gone}';""", role=None)
+    pid = int(psql("select id from kaibot.run_profile where name = 'gone-1';", role=None).stdout.strip())
+    psql(f"delete from auth.users where id = '{gone}';", role=None)
+    row = psql(f"select coalesce(owner::text, 'null'), (select count(*) from kaibot.run_profile_version "
+               f"where profile_id = {pid}), (select count(*) from kaibot.run_profile_event where profile_id = {pid}) "
+               f"from kaibot.run_profile where id = {pid};", role=None).stdout.strip()
+    assert row == "null|1|1"
+    assert all(p["id"] != pid for p in j("public.kb_profile_list()"))
+    assert "P0002" in err(f"public.kb_profile_get({pid})")
+    # the history is still append-only
+    assert "append-only" in psql(f"delete from kaibot.run_profile_version where profile_id = {pid};",
+                                 role=None, check=False).stderr
