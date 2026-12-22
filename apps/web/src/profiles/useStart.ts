@@ -10,7 +10,7 @@ import { intentKeys } from "../lib/intentkey";
 import { holding, pendingNewRun, runInProgress } from "../lib/startover";
 import { PK, profilesRpc } from "./rpc";
 import type { Capabilities, Profile, ProfileKind, Settings, SideRun } from "./types";
-import { CARD } from "./Picker";
+import { CARD } from "./cards";
 import { profileErrorWords } from "./errors";
 import { sideKnown } from "./side";
 

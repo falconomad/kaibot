@@ -1,5 +1,5 @@
-import { NotYet } from "@/ui/NotYet";
+import { Register } from "@/signin/Register";
 
 export default function Page() {
-  return <NotYet title="Register" web="/register" anchor="signin" header="plain" />;
+  return <Register />;
 }

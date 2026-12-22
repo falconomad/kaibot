@@ -1,0 +1,41 @@
+// The start footer (profiles_v1.md section 3.2) in words: the pot field, what a main run sells and ends, why the button
+// waits. Shared by the web's StartFooter and the phone app's, so the warning before a run is replaced is one text.
+import { NAME } from "../brand/brand";
+import { money, timeBoth } from "../lib/fmt";
+import { serverNow } from "../lib/serverclock";
+import { startLabel, stocksWord, tradedSince } from "../lib/startover";
+import { SIDE_LABEL } from "./side";
+import type { ProfileStart, RunRole } from "./useStart";
+
+export const POT_RANGE = "$1,000 to $100,000 · trades in USD";
+export const clampPot = (v: number) => Math.min(100000, Math.max(1000, Math.round(v / 500) * 500));
+/** What is typed in the pot field as an amount; nothing typed is null, never an amount nobody chose. */
+export const typedPot = (text: string) => { const v = Number(text.replace(/[^0-9]/g, "")); return v ? Math.min(100000, v) : null; };
+export const potText = (amount: number | null) => (amount === null ? "" : money(amount).replace(".00", ""));
+
+export function startView(s: ProfileStart, role: RunRole, label: string, disabled = false) {
+  const replacing = !!s.current && role === "main";
+  const held = s.held;
+  const since = !!held && tradedSince(s.book.data?.session, new Date(serverNow()));
+  const what = held && held.stocks && since
+    ? `This sells everything your current run holds as soon as the market is open, and ends that run for good. At the last close it held ${stocksWord(held.stocks)} (about ${money(held.invested)}).`
+    : held && held.stocks
+    ? `This sells all ${stocksWord(held.stocks)} of your current run (about ${money(held.invested)}) as soon as the market is open, and ends that run for good.`
+    : held ? "This ends your current run for good. At the last close it held no stocks. Anything bought since is sold too."
+    : s.unread ? `${NAME} can't read what your current run holds right now. Starting sells everything it holds and ends that run for good.`
+    : "Loading what your current run holds…";
+  const e = s.start.error;
+  return {
+    replacing,
+    blocked: disabled || s.start.isPending || (replacing && !held && !s.unread) || s.amount === null || !!s.waiting || (role === "side" && !s.sideLive),
+    button: s.start.isPending ? "Queuing…" : replacing ? startLabel(held, true, since) : role === "side" && s.current ? `${label} as a side run` : label,
+    side: s.current && !s.sideLive ? "Side runs, simulated each evening next to your main run: coming soon."
+      : s.current && role === "side" ? `${SIDE_LABEL}. Its figures are simulated, not tested. Your main run stays as it is.` : null,
+    /** [the bold part, the rest] */
+    warn: replacing ? [what, held || s.unread ? " Its record stays readable; it cannot be resumed." : ""] as const : null,
+    waiting: s.waiting ? [`A new run is already waiting for ${NAME}`, ` (sent ${timeBoth(s.waiting.ts)}). It starts when ${NAME} picks it up; a second one is not sent.`] as const : null,
+    error: s.start.isError ? `The new run was not confirmed: ${e instanceof Error ? e.message : String(e)}. Press again to retry; the same request is queued only once.` : null,
+    needPot: s.amount === null && !(s.current && s.book.isPending) ? "Type the pot to start with: $1,000 to $100,000." : null,
+    when: s.current ? null : `${NAME} starts it at the next open. If the market is open now, it starts within a few minutes.`,
+  };
+}

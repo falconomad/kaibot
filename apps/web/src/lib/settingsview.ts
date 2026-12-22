@@ -1,0 +1,74 @@
+// Settings' words, for both apps: the sections, what a run's state says, the levels. Pure.
+import type { Heartbeat, Level, Overview, Run } from "./api";
+import { runEnd } from "./endline";
+import { experimentsFrom } from "./experiment";
+import { NAME } from "../brand/brand";
+import { day, money } from "./fmt";
+import { BOOK_LEVELS, LEVELS } from "./model";
+import { bookLine } from "./multiday";
+
+export const STATUS: Record<string, string> = {
+  scheduled: "starts at the next open", running: "running", paused: "paused (no new entries)", stopped: "stopped by you",
+  ended: "ended", halted: "halted",
+};
+
+export const LIVE = ["scheduled", "running", "paused"];
+
+/** "This run started on Mon 16 Nov with $95,000 at Hunter." (page_map_v5.md section 7) */
+export function runSentence(run: Run, level: Level | null | undefined): string {
+  const at = level ? ` at ${LEVELS[level].name}` : "";
+  if (run.kind === "replay") return `A replay of past data, with ${money(run.amount_usd)}${at}.`;
+  if (!run.started_on) return `This run starts at the next open with ${money(run.amount_usd)}${at}.`;
+  const ended = !LIVE.includes(run.status) && run.ended_on ? ` and ended on ${day(run.ended_on)}` : "";
+  return `This run started on ${day(run.started_on)}${ended} with ${money(run.amount_usd)}${at}.`;
+}
+
+/** #1335 a: the run's state and its scheduled level change in one sentence ("It is running; no level change is
+ *  scheduled.", "It is paused: no new buys; it moves to Balanced from Mon 21 Dec."). */
+export function runStateSentence(run: Run, next: { level: Level; from: string } | null): string {
+  const change = next ? `it moves to ${LEVELS[next.level].name} from ${day(next.from)}` : "no level change is scheduled";
+  if (run.kind === "replay") return "Replays are read-only: nothing in them can change.";
+  if (run.status === "scheduled" || (run.status === "running" && !run.started_on)) return `It waits for the next open; ${change}.`;
+  if (run.status === "running") return `It is running; ${change}.`;
+  if (run.status === "paused") return `It is paused: no new buys; ${change}.`;
+  return `It is ${STATUS[run.status] ?? run.status}${run.end_reason ? ` (${run.end_reason})` : ""}, and its record is read-only.`;
+}
+
+export const SECTIONS = [
+  { id: "appearance", label: "Appearance" },
+  { id: "device", label: "Devices and notifications" },
+  { id: "runs", label: "Runs and profiles" },
+  { id: "levels", label: "Levels" },
+  { id: "people", label: "People" },
+  { id: "signin", label: "Sign-in" },
+] as const;
+export type SectionId = (typeof SECTIONS)[number]["id"];
+
+/** A run's tile: "running · shown now", "ended · read-only", then its dates and its pot. */
+export const runTile = (r: Run, on: boolean) => { const live = LIVE.includes(r.status); return {
+  live, name: r.label ?? `Run ${r.id}`, state: `${r.kind === "paper" ? "" : "replay · "}${STATUS[r.status] ?? r.status}${live ? "" : " · read-only"}${on ? " · shown now" : ""}`,
+  dates: `${r.started_on ? day(r.started_on) : "not started"}${r.ended_on ? ` to ${day(r.ended_on)}` : ""} · ${money(r.amount_usd)}` }; };
+export const RUNS_WORDS = {
+  change: "A level change never applies mid-session: it applies from the next open, and the results since your last change are shown on their own. Pause buying or sell everything on",
+  old: (n: number) => `Every old run stays read-only, so its record can't change.${n > 1 ? " Pick one under \"Run shown\" above to look at it." : ""}`,
+  start: "Start a new paper run",
+  startSub: (inProgress: boolean) => (inProgress ? "Pick a profile. As your main run it sells every stock of the run in progress and ends it" : `Pick a profile: ${NAME} default, Guided, Flexible or Custom`),
+} as const;
+
+/** W4-05 (#1188): the limits that govern the book that trades now, from config/profiles.yaml and, for this run, the
+ *  engine's own figures from its heartbeat: one block per level, its figures as rows. */
+export function levelsView(run: Run, overview: Overview | undefined, current: Level | null | undefined, beats: Heartbeat[] | undefined) {
+  const detail = beats?.find((b) => b.process === "engine")?.detail ?? null;
+  const line = run.kind === "paper" ? bookLine((detail as { multi_day?: unknown } | null)?.multi_day, run.id) : null;
+  const rule = run.kind === "paper" ? experimentsFrom(detail).find((e) => e.level === current && (e.capPct !== null || e.retirePct !== null)) ?? null : null;
+  return {
+    levels: (Object.keys(LEVELS) as Level[]).map((k) => {
+      const b = BOOK_LEVELS[k], cur = k === current;
+      const cap = cur && rule?.capPct != null ? rule.capPct : b.capPct, end = cur ? runEnd(overview, run)?.pct ?? b.endPct : b.endPct; // S7-10 (#1650): lib/endline
+      return { key: k, name: LEVELS[k].name, current: cur, rows: [["Most invested", `${cap}%`], ["Most in one stock", `${b.namePct}%`], ["Stocks", String(b.names)], ["One sector", `${b.sectorPct}%`], ["Ends at", `${end}% below peak`]] as [string, string][] };
+    }),
+    now: line ? `This run now: ${line.drawdownPct < 0.05 ? "at its peak" : `${Number(line.drawdownPct.toFixed(1))}% below its peak`}, ends at ${Number(line.endPct.toFixed(1))}% below its peak (${NAME}'s own figure).` : null,
+    lead: "What each level allows the rule that trades now: it buys the strongest stocks of the S&P 500 and holds them overnight, for weeks. You change the level on the",
+    foot: `${NAME} enforces these itself; the dashboard only shows them. The rule holds stocks overnight and for weeks. No level sells short or borrows: at most the whole pot is invested, and at least ${BOOK_LEVELS.aggressive.cashPct}% stays in cash. At its end line, that far below the pot's peak, ${NAME} sells everything and the run buys nothing more.`,
+  };
+}
