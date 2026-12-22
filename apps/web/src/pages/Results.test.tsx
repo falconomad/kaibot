@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Overview, TapeItem } from "../lib/api";
 import type { SeriesPoint } from "../lib/book";
 import { parseBook } from "../lib/book";
+import { groupFills } from "../lib/results";
 import { Results } from "./Results";
 import { boom, ctxFor, emptyOverview, glitches, hasAlert, hasStatus, paperRun, render, text } from "./testkit";
 
@@ -15,14 +16,14 @@ const overview: Overview = { ...emptyOverview(run), daily: sessions.map((s) => (
 const ctx = ctxFor(run, { overview });
 const fill = (o: Record<string, unknown>) => ({ kind: "fill", ts: "2026-12-09T20:59:30Z", side: "sell", qty: 8, venue_px: 301.11, shadow_px: null, fees: null,
   tag: null, symbol: "BIIB", strategy: "trend_momentum", trade_id: null, exit_reason: "gap", pnl_usd: 446.69, source: "multi_day", coid: "x1", ...o }) as TapeItem;
-const tape = { items: [fill({}), fill({ symbol: "PFE", qty: 140, venue_px: 25.02, pnl_usd: -17.4, coid: "x2", exit_reason: "rank" }),
+const tape = { rows: groupFills([fill({}), fill({ symbol: "PFE", qty: 140, venue_px: 25.02, pnl_usd: -17.4, coid: "x2", exit_reason: "rank" }),
   fill({ ts: "2026-11-18T20:59:30Z", side: "buy", symbol: "PG", qty: 10, venue_px: 150, pnl_usd: null, coid: "b1", exit_reason: null }),
   fill({ ts: "2026-11-18T20:59:30Z", side: "buy", symbol: "BIIB", qty: 8, venue_px: 245.27, pnl_usd: null, coid: "b2", exit_reason: null }),
-  fill({ ts: "2026-11-18T20:59:30Z", side: "buy", symbol: "PFE", qty: 140, venue_px: 25.144, pnl_usd: null, coid: "b3", exit_reason: null })], complete: true };
+  fill({ ts: "2026-11-18T20:59:30Z", side: "buy", symbol: "PFE", qty: 140, venue_px: 25.144, pnl_usd: null, coid: "b3", exit_reason: null })]), complete: true };
 const book = parseBook({ session: "2026-12-11", mtm: { equity: 97_300 }, positions: [{ rule: "trend_momentum", symbol: "PG", qty: 10, avg_cost: 150, mark: 151.1 }] }, 1);
 const seeds = [
   { key: ["equity_series", run.id], data: series }, { key: ["book", run.id], data: book }, { key: ["md-sold", run.id, 200], data: [] },
-  { key: ["results-tape", run.id, "2026-11-16"], data: tape },
+  { key: ["results-orders", run.id, "2026-11-16"], data: tape },
 ];
 
 describe("Results page", () => {
@@ -86,7 +87,7 @@ describe("Results page", () => {
   });
 
   it("an error on the weeks' orders shows its own card; the figures stay", () => {
-    const html = render(<Results />, { ctx, seeds: [...seeds.slice(0, 3), { key: ["results-tape", run.id, "2026-11-16"], error: boom("rpc kb_tape failed") }] });
+    const html = render(<Results />, { ctx, seeds: [...seeds.slice(0, 3), { key: ["results-orders", run.id, "2026-11-16"], error: boom("rpc kb_results_orders failed") }] });
     expect(hasAlert(html)).toBe(true);
     expect(text(html)).toContain("The orders of each week couldn't load.");
     expect(text(html)).toContain("Same amount in SPY");
