@@ -12,7 +12,7 @@ import { type HoldingRowData, movers } from "../lib/holdrows";
 import { type HomeFactsInput, type Say, type StatusFact, type StatusTone as Tone, homeFacts, newRunFact, noDecisionFacts } from "../lib/statusrows";
 import { ExperimentSheetBody } from "./Experiment";
 import { Sheet } from "./Sheet";
-import { StockBadge, tint } from "./StockBadge";
+import { StockBadge } from "./StockBadge";
 import { DayChange } from "./Marks";
 import { Tick } from "./Tick";
 import type { Freshness } from "../lib/freshness";
@@ -132,7 +132,7 @@ const HoldRow = memo(function HoldRow({ r, waiting, from }: { r: HoldingRowData;
   };
   return (
     <li>
-      <button type="button" className="hold-row" style={tint(r.symbol)} onClick={open}>
+      <button type="button" className="hold-row" onClick={open}>
         <StockBadge symbol={r.symbol} size={40} vt={tileVt} />
         <span className="hold-mid"><b style={symVt}>{r.symbol}</b>
           {r.bar ? <PriceBar {...r.bar} /> : r.sub ? <span className="muted">{r.sub}</span> : null}</span>

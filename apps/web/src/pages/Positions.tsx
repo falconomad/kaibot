@@ -23,7 +23,7 @@ import { PRICE_SOURCE } from "../lib/ownernotes";
 import { useRunCtx } from "../components/Shell";
 import { Skeleton } from "../components/Skeleton";
 import { Empty, ErrorState } from "../components/States";
-import { StockBadge, tint } from "../components/StockBadge";
+import { StockBadge } from "../components/StockBadge";
 import { companyName } from "../lib/companies";
 import { StockSummary } from "../components/StockSummary";
 import { SectorWeights } from "../components/SectorWeights";
@@ -152,7 +152,7 @@ export function Positions() {
             <ul className="rows tinted" aria-label="Trades">
               {closedRows.map((t) => (
                 <li key={t.id}>
-                  <button type="button" className="row" style={tint(t.symbol)} aria-haspopup="dialog" onClick={() => setSheet(t)}>
+                  <button type="button" className="row" aria-haspopup="dialog" onClick={() => setSheet(t)}>
                     <StockBadge symbol={t.symbol} size={44} />
                     <span className="row-mid"><b>{t.symbol}</b>
                       <span className="muted">{closedLine(t)}</span>
@@ -204,7 +204,7 @@ function HoldingsTable({ rows, pot, multiRule, onOpen }: { rows: HoldingRow[]; p
           </th>))}</tr></thead>
         <tbody>
           {list.map((r) => (
-            <tr key={r.key} style={tint(r.symbol)}>
+            <tr key={r.key}>
               <td><button type="button" className="pos-cell" aria-haspopup="dialog" onClick={() => onOpen(r.key)}>
                 <StockBadge symbol={r.symbol} size={40} /><span><b>{r.symbol}</b> <span className="muted">{companyName(r.symbol) ?? ""}</span>
                   {multiRule && r.rule && <span className="muted"> · {ruleName(r.rule)}</span>}</span></button></td>
@@ -248,7 +248,7 @@ const OpenRow = memo(function OpenRow({ rowKey, symbol, sub, exp, tag, value, ga
   onOpen: (key: string) => void }) {
   return (
     <li>
-      <button type="button" className="row" style={tint(symbol)} aria-haspopup="dialog" onClick={() => onOpen(rowKey)}>
+      <button type="button" className="row" aria-haspopup="dialog" onClick={() => onOpen(rowKey)}>
         <StockBadge symbol={symbol} size={44} />
         <span className="row-mid">
           <b>{symbol}</b>

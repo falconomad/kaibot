@@ -46,4 +46,21 @@ describe("Safety fallback", () => {
     expect(spy.mock.calls[1][2]).toBe(spy.mock.calls[0][2]);
     expect(body.textContent).toContain("Pause is sent.");
   });
+
+  it("Sell everything asks first, sends flatten_and_stop once, and a second try after a failure keeps the key", async () => {
+    const spy = vi.fn((..._a: unknown[]) => Promise.resolve({})).mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ queued: true }); cmd.fn = spy;
+    const body = await mount(page(), { path: "/safety", route: "/safety" });
+    await act(async () => { button("Sell everything…")!.click(); });
+    expect(spy).not.toHaveBeenCalled();
+    expect(body.textContent).toContain("It cannot be resumed.");
+    await act(async () => { button("Keep running")!.click(); });
+    expect(spy).not.toHaveBeenCalled();
+    await act(async () => { button("Sell everything…")!.click(); });
+    await act(async () => { button("Sell everything and end the run")!.click(); });
+    expect(body.textContent).toContain("Couldn't send it.");
+    await act(async () => { button("Sell everything and end the run")!.click(); });
+    expect(spy.mock.calls.map((c) => c[0])).toEqual(["flatten_and_stop", "flatten_and_stop"]);
+    expect(spy.mock.calls[1][2]).toBe(spy.mock.calls[0][2]);
+    expect(body.textContent).toContain("Sell everything is sent.");
+  });
 });
