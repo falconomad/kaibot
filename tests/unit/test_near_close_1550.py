@@ -253,8 +253,9 @@ def test_the_job_is_allowed_with_strict_flags_and_queued():
 
 # research-only modules that may run the 15:50 execution: evaluation/rule_tests.py runs a rule's test through
 # run_daily with SimBroker, and its full gate's `final_requires` fills at 15:50 as the paper account trades
-# (#1565, decision 25 verdict rules 2). The engine never imports it (checked below).
-RESEARCH_1550 = ("rule_tests.py",)
+# (#1565, decision 25 verdict rules 2). evaluation/profile_trials.py replays a saved Custom version the same way
+# (#1909). The engine never imports either (checked below).
+RESEARCH_1550 = ("rule_tests.py", "profile_trials.py")
 
 
 def test_live_code_never_asks_for_the_1550_execution():
