@@ -1,5 +1,5 @@
-import { NotYet } from "@/ui/NotYet";
+import { ActivityScreen } from "@/activity/ActivityScreen";
 
 export default function Page() {
-  return <NotYet title="Portfolio" web="/activity" anchor="activity" />;
+  return <ActivityScreen />;
 }

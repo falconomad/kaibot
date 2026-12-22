@@ -15,7 +15,7 @@ import { ILL } from "@kaibot/shared/profiles/ill";
 import { runFacts, useRunProfile } from "@kaibot/shared/profiles/runs";
 import { poll } from "@kaibot/shared/poll";
 import { KEEP_MS, WHY_BEHIND, behindText, parseRunning, releaseBehind } from "@kaibot/shared/release";
-import { type Kv, LINE_TONE, NEWS, NO_RECON, PROC, budgetView, eventDetail, eventText, failingLine, failingText, procView, profileLine, safetyView, usd, versionView } from "@kaibot/shared/safetyview";
+import { LINE_TONE, NEWS, NO_RECON, PROC, budgetView, eventDetail, eventText, failingLine, failingText, procView, profileLine, safetyView, usd, versionView } from "@kaibot/shared/safetyview";
 import { refusedPayloadText } from "@kaibot/shared/healthwords";
 import { noDecisionFacts } from "@kaibot/shared/statusrows";
 import { safetyLine } from "@kaibot/shared/safetyline";
@@ -47,7 +47,7 @@ import { HaltChip } from "./HaltSheet";
 import { Reconcile } from "./Reconcile";
 
 /** A sheet's or a card's rows; a bar under a row that has one. */
-export function KvRows({ rows }: { rows: (Kv & { bar?: number })[] }) {
+export function KvRows({ rows }: { rows: { k: string; v: string; tone?: string; bar?: number }[] }) {
   const t = useTheme();
   return (
     <View>{rows.map((r, i) => (

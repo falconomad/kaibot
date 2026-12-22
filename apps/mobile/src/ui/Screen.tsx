@@ -16,9 +16,9 @@ import { keyboardBehavior } from "./platform";
 
 export interface ScreenProps { children: ReactNode; anchor?: Anchor; /** the page's name, as an h1 */ title?: string; /** "‹ Portfolio": where the page came from */ back?: string | { label: string; to?: string };
   /** a page over the tabs draws the tab bar itself (default: when it has `back`) */ tabs?: boolean; header?: "app" | "plain" | "none"; onRefresh?: () => unknown; refreshing?: boolean;
-  /** stays under the scrolling part: a page's one action */ footer?: ReactNode; scrollRef?: ComponentProps<typeof ScrollView>["ref"]; /** no scrolling of its own (a list that scrolls itself) */ fixed?: boolean; /** what stands in when the page itself breaks (Safety) */ fallback?: (retry: () => void) => ReactNode; testID?: string }
+  /** stays under the scrolling part: a page's one action */ footer?: ReactNode; scrollRef?: ComponentProps<typeof ScrollView>["ref"]; /** no scrolling of its own (a list that scrolls itself) */ fixed?: boolean; /** and no margins: the list has them */ flush?: boolean; /** what stands in when the page itself breaks (Safety) */ fallback?: (retry: () => void) => ReactNode; testID?: string }
 
-export function Screen({ children, anchor = "more", title, back, tabs = back !== undefined, header = "app", onRefresh, refreshing, footer, scrollRef, fixed = false, fallback, testID }: ScreenProps) {
+export function Screen({ children, anchor = "more", title, back, tabs = back !== undefined, header = "app", onRefresh, refreshing, footer, scrollRef, fixed = false, flush = false, fallback, testID }: ScreenProps) {
   const t = useTheme(), [pulling, setPulling] = useState(false);
   const pull = onRefresh && (() => { setPulling(true); void Promise.resolve(onRefresh()).finally(() => setPulling(false)); });
   const top = (
@@ -34,7 +34,7 @@ export function Screen({ children, anchor = "more", title, back, tabs = back !==
       <PageGlow anchor={anchor} />
       {header !== "none" && <AppHeader run={header === "app"} />}
       <KeyboardAvoidingView behavior={keyboardBehavior} style={{ flex: 1 }}>
-        {fixed ? <View style={[{ flex: 1 }, pad]}>{top}{inside}</View> : (
+        {fixed ? <View style={[{ flex: 1 }, !flush && pad]}>{top}{inside}</View> : (
           <ScrollView ref={scrollRef} style={{ flex: 1 }} contentContainerStyle={[pad, { paddingBottom: t.space[8] }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}
             refreshControl={pull ? <RefreshControl refreshing={refreshing ?? pulling} onRefresh={pull} tintColor={t.c.text3} colors={[t.c.accent]} progressBackgroundColor={t.c.surface} /> : undefined}>
             {top}{inside}

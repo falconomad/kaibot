@@ -1,0 +1,133 @@
+// Activity (the web's pages/Activity.tsx; rows and words: lib/useActivity.ts, lib/activityview.ts): what kaibo did and
+// passed on, newest first, a card per day. The filter is in the address, as on the web. Older entries load at the end.
+import { useQueryClient } from "@tanstack/react-query";
+import { LinearGradient } from "expo-linear-gradient";
+import { router, useLocalSearchParams } from "expo-router";
+import { useEffect, useMemo, useState } from "react";
+import { FlatList, RefreshControl, StyleSheet, TextInput, View } from "react-native";
+import { CLOSED_NOTE, type Filter, ICON, type Row, type RowSheet, type Shown, cleanSymbol, emptyText, sheetOf, showParam } from "@kaibot/shared/activityview";
+import { type Experiment, experimentView, findExperiment } from "@kaibot/shared/experiment";
+import { engineChip } from "@kaibot/shared/shellstate";
+import { tintOf } from "@kaibot/shared/tile";
+import { useActivity } from "@kaibot/shared/useActivity";
+import { useRunCtx } from "../run";
+import { HaltBody } from "../safety/HaltSheet";
+import { KvRows } from "../safety/SafetyScreen";
+import { ResultPill } from "../results/ResultsScreen";
+import { useTheme } from "../theme";
+import { Button } from "../ui/Button";
+import { SideTile, SystemTile } from "../ui/CompanyTile";
+import { ExpTag } from "../ui/Experiment";
+import { Icon } from "../ui/Icon";
+import { Chip } from "../ui/Pill";
+import { PortfolioSeg } from "../ui/PortfolioSeg";
+import { Press } from "../ui/Press";
+import { Screen } from "../ui/Screen";
+import { Segmented } from "../ui/Segmented";
+import { Sheet } from "../ui/Sheet";
+import { EmptyState, ErrorState, Loading } from "../ui/States";
+import { MAX_SCALE, T } from "../ui/Text";
+import { face, fontBox } from "../ui/platform";
+import { RoomBySignal } from "./RoomBySignal";
+
+const FIND = "M10.5 17 A6.5 6.5 0 1 0 10.5 4 A6.5 6.5 0 1 0 10.5 17 Z M15.5 15.5 L20 20";
+const same = (a: string, b: string) => a === b || Date.parse(a) === Date.parse(b);
+
+export function ActivityScreen() {
+  const { run, overview } = useRunCtx(), t = useTheme(), qc = useQueryClient(), p = useLocalSearchParams<{ show?: string; at?: string; symbol?: string }>();
+  const filter = showParam(p.show ?? null), setFilter = (k: Filter) => router.setParams({ show: k === "all" ? undefined : k });
+  const [at, setAt] = useState<string | null>(p.at ?? null), [askedAt, setAskedAt] = useState(p.at);
+  const [symbol, setSymbol] = useState<string | null>(cleanSymbol(p.symbol)), [askedSym, setAskedSym] = useState(p.symbol);
+  // the page stays mounted under its tab: a new link to it ("Orders for PG", "Since you last looked") counts again
+  if (p.at !== askedAt) { setAskedAt(p.at); setAt(p.at ?? null); }
+  if (p.symbol !== askedSym) { setAskedSym(p.symbol); setSymbol(cleanSymbol(p.symbol)); }
+  const [testOnly, setTestOnly] = useState(false), [open, setOpen] = useState<Row | null>(null), [pulling, setPulling] = useState(false);
+  const a = useActivity({ run, overview, filter, symbol, testOnly, engine: (events) => engineChip(overview, run, events) }), { q, rows, loading } = a;
+  useEffect(() => {
+    if (!at || loading) return;
+    const r = rows.find((x) => same(x.ts, at) || (x.kind === "item" && same(x.it.ts, at)));
+    if (r) setOpen(r); // eslint-disable-line react-hooks/set-state-in-effect -- the row a link names, once the rows are there
+    setAt(null);
+  }, [at, loading]); // eslint-disable-line react-hooks/exhaustive-deps
+  const refresh = () => { setPulling(true); void qc.refetchQueries({ type: "active" }).finally(() => setPulling(false)); };
+  const head = (
+    <View style={{ gap: t.space[4], paddingBottom: t.space[4] }}>
+      <T size="xl" accessibilityRole="header">Portfolio</T>
+      <PortfolioSeg at="activity" />
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: t.space[3] }}>
+        <Segmented dense label="Show" items={a.filters} value={filter} onChange={setFilter} />
+        <Find value={symbol} set={(v) => setSymbol(cleanSymbol(v))} />
+        {(a.testOnlyN > 0 || testOnly) && <Chip label={`Test only${a.testOnlyN ? ` · ${a.testOnlyN}` : ""}`} on={testOnly} accessibilityLabel="Test only: rules that are only measured, never traded" onPress={() => setTestOnly(!testOnly)} />}
+      </View>
+      {a.lastPlan && <T tone="text2">{a.lastPlan}</T>}
+    </View>
+  );
+  const empty = q.isPending ? <Loading what="the activity" /> : q.isError ? <ErrorState compact what="The activity" error={q.error} retry={() => void q.refetch()} />
+    : <EmptyState next={a.emptyNext} action={!a.any && run.kind === "paper" ? <Button kind="link" label="What the rule does ›" onPress={() => router.navigate("/rule")} /> : undefined}>{emptyText({ replay: run.kind === "replay", symbol, any: a.any })}</EmptyState>;
+  const shown = q.isPending || (q.isError && !q.data) ? [] : a.shown;
+  return (
+    <Screen anchor="activity" fixed flush testID="activity">
+      <FlatList data={shown} keyExtractor={(x, i) => `${x.r.kind}-${x.r.ts}-${i}`} renderItem={({ item }) => <Line s={item} open={setOpen} />} ListHeaderComponent={head} ListEmptyComponent={empty} accessibilityLabel={a.label}
+        ListFooterComponent={q.hasNextPage && shown.length ? <View style={{ paddingTop: t.space[4] }}><Button label={q.isFetchingNextPage ? "Loading…" : "Older"} busy={q.isFetchingNextPage} onPress={() => void q.fetchNextPage()} /></View> : undefined}
+        onEndReachedThreshold={0.6} onEndReached={() => { if (filter === "all" && !symbol && q.hasNextPage && !q.isFetchingNextPage && !q.isFetchNextPageError) void q.fetchNextPage(); }}
+        initialNumToRender={14} windowSize={9} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: t.space[4], paddingBottom: t.space[8] }}
+        refreshControl={<RefreshControl refreshing={pulling} onRefresh={refresh} tintColor={t.c.text3} colors={[t.c.accent]} progressBackgroundColor={t.c.surface} />} />
+      <DetailSheet row={open} exps={a.exps} close={() => setOpen(null)} />
+    </Screen>
+  );
+}
+function Find({ value, set }: { value: string | null; set: (v: string | null) => void }) {
+  const t = useTheme();
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", minHeight: t.size.tap, width: value ? 160 : 112, borderWidth: 1, borderColor: t.c.control, borderRadius: t.radius.pill, paddingLeft: t.space[3] }}>
+      <Icon d={FIND} size={14} stroke={2.4} color={t.c.text2} />
+      <TextInput value={value ?? ""} onChangeText={set} placeholder="Stock" placeholderTextColor={t.c.text2} accessibilityLabel="Find a stock" autoCapitalize="characters" autoCorrect={false} spellCheck={false} returnKeyType="search" maxLength={12} maxFontSizeMultiplier={MAX_SCALE} keyboardAppearance={t.scheme}
+        style={[fontBox, { flex: 1, minWidth: 0, minHeight: t.size.tap, paddingVertical: 0, paddingHorizontal: t.space[2], color: t.c.text, fontSize: t.type.sm, fontFamily: face("400") }]} />
+      {value && <Press onPress={() => set(null)} accessibilityLabel={`Only ${value}: show every stock`} style={{ width: t.size.tap, height: t.size.tap, alignItems: "center", justifyContent: "center" }}><Icon d="close" size={16} color={t.c.text2} /></Press>}
+    </View>
+  );
+}
+function Line({ s, open }: { s: Shown; open: (r: Row) => void }) {
+  const t = useTheme(), { v } = s, fill = s.tone && s.tone !== "grey" ? t.tone(s.tone) : null, first = s.day, slate = { color: t.c.slate };
+  const said = `${first ? `${first.date}. ` : ""}${v.head}. ${s.line}${v.value ? `. ${v.result ? "Result " : ""}${v.value}` : ""}`;
+  const round = { borderTopLeftRadius: first ? t.radius.card : 0, borderTopRightRadius: first ? t.radius.card : 0, borderBottomLeftRadius: s.last ? t.radius.card : 0, borderBottomRightRadius: s.last ? t.radius.card : 0 };
+  return (
+    <View style={[{ borderColor: t.c.line, borderLeftWidth: 1, borderRightWidth: 1, borderTopWidth: first ? 1 : 0, borderBottomWidth: s.last ? 1 : 0, backgroundColor: t.c.surface, overflow: "hidden", marginBottom: s.last ? t.space[4] : 0 }, round]}>
+      {first && <T size="cap" weight="600" caps tone="text2" accessibilityRole="header" style={{ paddingHorizontal: t.space[4], paddingVertical: t.space[3] }}>{first.date}{first.time || first.sum ? <T size="cap" tone="text2" style={{ textTransform: "none", letterSpacing: 0 }}>{`${first.time ? ` · ${first.time}` : ""}${first.sum ? ` · ${first.sum}` : ""}`}</T> : null}</T>}
+      <Press scale={0.99} onPress={() => open(s.r)} accessibilityLabel={said} accessibilityHint="Opens the details" style={{ flexDirection: "row", alignItems: "center", gap: t.space[4], minHeight: t.size.row, paddingVertical: t.space[3], paddingHorizontal: t.space[4], borderTopWidth: first ? 0 : 1, borderTopColor: t.c.line }}>
+        <LinearGradient colors={fill ? [fill.f, fill.t] : s.symbol && !s.alert ? [t.pick(tintOf(s.symbol)), `${t.c.surface}00`] : [`${t.c.surface}00`, `${t.c.surface}00`]} locations={fill ? undefined : [0, 0.62]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
+        {s.symbol ? <SideTile symbol={s.symbol} side={s.side} size={40} /> : <SystemTile d={ICON[v.icon]} tone={s.tone ?? "grey"} size={40} />}
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}><T weight="600">{v.head}</T><T size="sm" style={fill ? slate : { color: t.c.text2 }}>{s.line}</T></View>
+        {v.value ? <ResultPill tone={v.valueTone}>{v.value}</ResultPill> : null}
+      </Press>
+    </View>
+  );
+}
+function DetailSheet({ row, exps, close }: { row: Row | null; exps: Experiment[]; close: () => void }) {
+  const [last, setLast] = useState(row), r = row ?? last; // the words stay while the sheet leaves
+  if (row && row !== last) setLast(row);
+  const s = useMemo(() => (r ? sheetOf(r) : null), [r]);
+  return (
+    <Sheet open={row !== null} onClose={close} title={s?.title ?? ""} testID="activity-sheet">
+      {r && s && (r.kind === "halt" ? <HaltBody h={r.h} /> : <Details s={s} exp={s.rule ? findExperiment(s.rule, exps) : null} close={close} />)}
+    </Sheet>
+  );
+}
+function Details({ s, exp, close }: { s: RowSheet; exp: Experiment | null; close: () => void }) {
+  const t = useTheme(), go = (to: string) => { close(); router.push(to as never); };
+  return (
+    <>
+      {exp && <ExpTag>{experimentView(exp).text}</ExpTag>}
+      {s.text.map((p) => <T key={p.t} tone={p.muted ? "text2" : "text"}>{p.t}</T>)}
+      {s.rows.length > 0 && <KvRows rows={s.rows} />}
+      {s.list && <View style={{ gap: t.space[2] }}>
+        {s.list.title && <T size="sm" weight="600" accessibilityRole="header">{s.list.title}</T>}
+        {s.list.items.map(([b, text, m], i) => <View key={i} accessible style={{ flexDirection: "row", gap: t.space[2] }}><T size="sm" tone="text2">•</T><T size="sm" style={{ flex: 1 }}>{b ? <T size="sm" weight="600">{`${b} `}</T> : null}{text}<T size="sm" tone="text2">{` · ${m}`}</T></T></View>)}
+      </View>}
+      {s.closed && <Press accessibilityRole="link" accessibilityLabel={CLOSED_NOTE.join("")} onPress={() => go("/positions?show=closed")} style={{ minHeight: t.size.tap, justifyContent: "center" }}><T size="sm" tone="text2">{CLOSED_NOTE[0]}<T size="sm" tone="accent">{CLOSED_NOTE[1]}</T>{CLOSED_NOTE[2]}</T></Press>}
+      {s.notes.map((n) => <T key={n.t} size="sm" tone="text2">{n.t}</T>)}
+      {s.roomSignal !== null && <RoomBySignal signalId={s.roomSignal} close={close} />}
+      {s.tradeId ? <Button full primary label="Full trade details" onPress={() => go(`/positions/${s.tradeId}`)} /> : null}
+    </>
+  );
+}
