@@ -62,7 +62,7 @@ describe("Results page", () => {
     expect(t).toContain("No orders this week.");
     expect(html).toContain('aria-label="7–11 Dec: Week of 7 to 11 December, pot down');
     // phone rows: no aria-label (axe label-content-name-mismatch); the visible week words, then the spoken summary
-    { const row = html.slice(html.indexOf("class=\"row res-week\""), html.indexOf("</button>", html.indexOf("class=\"row res-week\"")));
+    { const row = html.slice(html.indexOf("class=\"row res-week "), html.indexOf("</button>", html.indexOf("class=\"row res-week ")));
       expect(row).not.toContain("aria-label"); expect(row.replace(/<!-- -->/g, "")).toMatch(/<b>7–11 Dec[^<]*<\/b><span class="sr-only">: Week of 7 to 11 December, pot down/); }
     expect(t).not.toContain("Retired day-rule pages");
     // retired concepts stay below the fold: nothing of the day pages before Week by week

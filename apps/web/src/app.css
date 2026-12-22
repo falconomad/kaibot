@@ -811,7 +811,9 @@ header.top .ts-chip.red::before { border-color: var(--fail); }
    amber or red when something is wrong, still a link to Safety. The sticky halt bar sits right under it: --hdr is the header's own height, measured (Shell.tsx useHeaderHeight). */
 @media (max-width: 1099px) {
   header.top:has(.kb-runsw) { flex-wrap: wrap; row-gap: 0; }
-  header.top:has(.kb-runsw) .brand-lockup { flex: none; }
+  header.top:has(.kb-runsw) .brand-lockup { flex: none; margin-right: 0; }
+  header.top:has(.kb-runsw) .spacer { display: none; } /* the pill takes that room: a short run name stays whole */
+  header.top:has(.kb-runsw) nav.topnav a { padding: 0 var(--sp-1); }
   header.top:has(.kb-runsw) .kb-runsw { margin-left: auto; flex: 1 1 0; min-width: 0; max-width: fit-content; }
   header.top:has(.kb-runsw) .engine-chip { order: 9; flex: 1 0 100%; margin-left: 0; justify-content: flex-start; }
   /* a calm strip is plain text, as in the prototype; a warning and a halt keep a border in their tone */

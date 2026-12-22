@@ -83,7 +83,7 @@ describe("the Home chart is readable with three flat sessions", () => {
     expect(html).toMatch(/<linearGradient id="kb-potfill"[^>]*gradientUnits="userSpaceOnUse"/);
     const m = /<linearGradient id="kb-potfill"[^>]*y1="([\d.]+)"[^>]*y2="([\d.]+)"/.exec(html)!;
     expect(Number(m[2])).toBeGreaterThan(Number(m[1]));
-    expect(html).toMatch(/stop-opacity="0.34"\/><stop offset="1"[^>]*stop-opacity="0.02"/);
+    expect(html).toMatch(/stop-opacity="0.34"(?:\/>|><\/stop>)<stop offset="1"[^>]*stop-opacity="0.02"/);
   });
   it("one axis: a single set of y ticks for both lines", () => {
     const html = renderToStaticMarkup(<PotChart data={DATA} start={95000} />);

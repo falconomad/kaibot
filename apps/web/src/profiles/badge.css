@@ -29,8 +29,8 @@ button.kb-badge { min-height: var(--tap); cursor: pointer; }
 /* below 1,100 px the run pill closes the top bar and the engine chip is the strip under it (app.css); the name shortens
    with an ellipsis (and under 360 px only the profile shows); the button keeps the run's name in its accessible name */
 .kb-runsw-chip { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-/* below 430 px both words do not fit beside the logo: the run's name stays, the profile is a dot in its hue. Its full label
+/* below 1,100 px (phones, and tablets with the menu in the bar) both words do not fit beside the logo: the run's name stays, the profile is a dot in its hue. Its full label
    is in the button's accessible name and in the switcher's sheet */
 .kb-runsw-dot { display: none; flex: none; width: 8px; height: 8px; border-radius: var(--r-pill); background: var(--pf-hue); }
-@media (max-width: 480px) { .kb-runsw-chip { display: none; } .kb-runsw-dot { display: block; } }
-@media (max-width: 420px) { .kb-runsw { gap: var(--sp-1); padding: 0 var(--sp-1) 0 var(--sp-2); } }
+@media (max-width: 1099px) { .kb-runsw-chip { display: none; } .kb-runsw-dot { display: block; } }
+@media (max-width: 1099px) { .kb-runsw { gap: var(--sp-1); padding: 0 var(--sp-1) 0 var(--sp-2); } }
