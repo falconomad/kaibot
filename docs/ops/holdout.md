@@ -51,7 +51,7 @@ The hold-out is opened for one purpose at a time, by a pull request that appends
 openings:
   - id: 2027-02-01.my_rule.final
     rule: my_rule
-    purpose: final_check          # final_check | gate_c_tracking | data_check
+    purpose: final_check          # final_check | gate_c_tracking | data_check | side_run
     scripts: [momentum_core.py]
     max_runs: 12
     decided_by: Product
@@ -72,6 +72,7 @@ also prints `HOLD-OUT OPENED: ...`.
 |---|---|---|
 | `final_check` | a rule has passed every research-window mark of gate v3 (decision 16) | the one look at the hold-out; its result is reported whatever it is |
 | `gate_c_tracking` | a rule is on paper | the `SimBroker` replay of sessions the paper engine already traded; it judges tracking, never the rule |
+| `side_run` | a profile runs as a side run (#1910) | the evening job plays only sessions that opened after the side run was started, one read a job; its numbers are a paper record, never a rule's verdict. The opening `side_runs.forward` is Product's to commit; without it `kaibot.evaluation.side_runs` stops before it reads a price |
 | `data_check` | a data repair must be verified on recent sessions | a run whose output holds no rule result |
 
 Rules for an opening: it is append-only (never edited or removed); a failed final check is not repeated with

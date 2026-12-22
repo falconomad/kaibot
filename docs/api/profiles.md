@@ -188,3 +188,48 @@ Cross-field: `exit_top_pct >= enter_top_pct`; `universe = 'sectors'` needs `univ
 Always on (every kind, Custom included; owner ruling read by Product, 21 Dec): paper only; one engine at a time;
 the ledger and its reconciliation; the clock-skew hold; point-in-time data; no LLM sets price, size, stop or exit;
 long only, no leverage; every change logged; the owner's Stop and sell button.
+
+## Side runs (0108, #1910)
+
+A side run is a profile played each evening with SimBroker, next to the main run: **simulated, not sent to Alpaca**. It is
+not a row of `kaibot.run`, so no existing run RPC lists it. `Capabilities` gains `side_runs: boolean`: `true` once the
+evening job has asked for work in the last 7 days; while `false`, `kb_side_run_start` refuses (`55000`, hint `side_runs`).
+
+```ts
+export interface SideRun {
+  id: number; role: "side"; simulated: true;
+  label: "Side run: simulated, not sent to Alpaca";
+  status: "active" | "stopped" | "ended" | "promoted";
+  end_reason: string | null;        // "run_end": the fall from the peak reached the profile's line
+  amount_usd: number; created_at: string; finished_at: string | null;
+  profile: { id: number; kind: ProfileKind; name: string; started_version: number; current_version: number };
+  level: Level; nets_off: string[]; market_filter_off: boolean;
+  not_tested: boolean;              // Custom: show "not tested"
+  last_session: string | null;      // null: "First numbers after tonight's run"
+  equity: number | null; day_change_pct: number | null; total_change_pct: number | null;
+  positions: number;                // how many stocks it holds
+  note: string | null; note_at: string | null; // why it waits (prices not ready, a setting not simulated)
+}
+export interface SideRunResults {
+  label: string; run: SideRun;
+  days: { session: string; profile_version: number; start_equity: number; close_equity: number; cash: number;
+          exposure: number /* 0-1 */; costs: number; positions: number }[]; // oldest first
+  positions: { symbol: string; qty: number; avg_cost: number; mark: number; value: number; since: string }[];
+  ledger: { session: string; seq: number; kind: "fill" | "dividend" | "split" | "symbol_change"; symbol: string;
+            side: "buy" | "sell" | null; qty: number | null /* split: the ratio */; price: number | null;
+            fees: number | null; amount_usd: number | null /* cash in (+) or out (-) */; pnl_usd: number | null;
+            reason: string | null }[];
+}
+```
+
+| RPC (owner only) | args | returns |
+|---|---|---|
+| `kb_side_run_start` | `p_profile: number`, `p_amount: number` (1,000-100,000), `p_idem: string` | `SideRun`. `55000` with hint `side_runs`, `market_filter` (waits for the `trend_momentum~nofilter` trial) or `profile` (it already has one); `54000`: more than 5 |
+| `kb_side_run_stop` | `p_id: number` | `SideRun` |
+| `kb_side_run_list` | - | `SideRun[]`, oldest first |
+| `kb_side_run_results` | `p_id: number`, `p_days?: number` (1-1000, default 400) | `SideRunResults` |
+| `kb_side_run_promote` | `p_id: number`, `p_idem: string`, `p_confirm: string` = `"replace main run"` (else `KB428`) | `{ new_run: <kb_new_run's answer>, side_run: SideRun }`: `kb_new_run` from its profile with its pot (sells the main book, as today); the side run stops |
+
+The first session is the first one that opens after the start; a saved profile version applies from the next open, as on
+the main run. A session is recorded once and never revised. Known differences from the main run: orders fill at the
+closing print (the replay the tracking page uses), and the run end is judged on the close and sold at the next close.
