@@ -2,8 +2,8 @@
 # of the S&P 500's logos once, the one the apps show, and picks its background colour (apps/web/scripts/logo_colors.py:
 # arithmetic, no AI). Only colours are kept: no image is saved, uploaded or committed.
 #   monthly, by hand   a pull request with the new apps/web/src/data/logo_colors.json when a colour changed
-#   pull request       a change to the rule shows its result before it is merged: the colours as notices on the run. That
-#                      run has a read-only token and proposes nothing.
+#   pull request       opened (or closed and opened again) with a change to the rule: shows its result before it is
+#                      merged, the colours as notices on the run. That run has a read-only token and proposes nothing.
 # Polite: one request at a time, 1.2 s between two searches (the host's limit is 60 a minute), 0.5 s between two images;
 # about 15 minutes a month. No secret. The job that writes runs no repository code (tests/unit/test_ci_supply_chain.py).
 name: logo-colors
@@ -12,6 +12,7 @@ on:
     - cron: "47 5 3 * *"  # the 3rd of the month, 05:47 UTC
   workflow_dispatch:
   pull_request:
+    types: [opened, reopened]  # once, not at every push: the hosts are asked about 1,000 times a run
     paths: [apps/web/scripts/logo_colors.py, .github/workflows/logo-colors.yml]
 permissions:
   contents: read
