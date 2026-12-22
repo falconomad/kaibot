@@ -3,7 +3,8 @@
 The dashboard greys a setting the engine ignores (M27, "only true things"), so `live` must say exactly what the code
 honours: `engine/run_profile.ENGINE_READS`. Each M38 story flips its own keys in its own migration:
 0103 the level (#1905); 0104 Custom's book numbers (#1907 part 2); 0105 the market filter (#1906);
-0106 the pass cap and the automatic halts (#1908)."""
+0106 the pass cap and the automatic halts (#1908); 0107 stocks, rule
+settings and the daily loss cap (#1909, tests/test_profile_trials_sql.py: it does more than flip flags)."""
 
 from __future__ import annotations
 
@@ -18,8 +19,10 @@ from kaibot.engine.run_profile import ENGINE_READS
 ROOT = Path(__file__).resolve().parents[1]
 PG = os.environ.get("KAIBOT_TEST_PG")
 # in the registry's order (run_profile_field.ord)
-LIVE = ["level", "max_names", "market_filter", "run_end_pct", "max_name_pct", "max_exposure_pct", "max_sector_pct",
-        "min_cash_pct", "max_gap_loss_pct", "pass_cap", "net_auto_halts"]
+LIVE = ["level", "universe", "universe_sectors", "universe_exclude", "rule", "max_names", "enter_top_pct",
+        "exit_top_pct", "atr_risk_pct", "schedule", "market_filter", "trend_exit", "run_end_pct", "max_name_pct",
+        "max_exposure_pct", "max_sector_pct", "min_cash_pct", "max_gap_loss_pct", "daily_loss_pct", "pass_cap",
+        "net_auto_halts"]
 FLIPS = {"0104_run_profile_book_live.sql": {"max_name_pct", "max_exposure_pct", "max_sector_pct", "max_names",
                                             "min_cash_pct", "max_gap_loss_pct", "run_end_pct"},
          "0105_run_profile_market_filter_live.sql": {"market_filter"},

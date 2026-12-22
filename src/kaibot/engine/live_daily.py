@@ -1073,6 +1073,7 @@ class LiveDaily:
         # M38 B4 (#1908): True while the run's Custom profile (paper only) has the automatic halts off (`for_engine`)
         self.auto_halts_off: Callable[[], bool] = lambda: False
         self._skips_said: set[tuple] = set()
+        self.profile_view: Callable[[DailyData], DailyData] = lambda data: data  # M38 B5 (#1909), `for_engine`
         self._ca_unread: dict[str, tuple[str, str]] = {}  # rule -> (session, why the read failed): no buys then
         self._ca_evening: date | None = None  # the decision evening whose held names the heartbeat notes cover
         self._preopen_day: date | None = None
@@ -2200,7 +2201,7 @@ class LiveDaily:
 
     def _view(self, k: date, now: datetime) -> DailyData:
         if k not in self._data:
-            self._data = {k: self.load(k, now)}  # one evening's view at a time
+            self._data = {k: self.profile_view(self.load(k, now))}  # one evening's view at a time
         return self._data[k]
 
     def _close(self, day: date) -> time:
@@ -4188,14 +4189,17 @@ def for_engine(engine, load: Callable[[date, datetime], DailyData],
         from kaibot.strategies.base import Holding
 
         names = tuple(s.name for s in engine.live_strategies() if s.holding is Holding.MULTI_DAY)
-        prof, custom, paper = engine.profile_book() if hasattr(engine, "profile_book") else (None, None, False)
-        mf = engine.profile_market_filter() if hasattr(engine, "profile_market_filter") else None
-        no = engine.profile_nets_off() if hasattr(engine, "profile_nets_off") else frozenset()
-        key = (names, engine.level(), prof, mf, no)  # M38 (#1907, #1906, #1908): the run's profile in force
+        if not hasattr(engine, "session_profile"):  # a duck-typed engine (unit tests)
+            return rules_for(names, engine.policy(), engine.level())
+        from kaibot.engine import profile_rules
+
+        prof, paper = engine.session_profile()  # M38 (#1907, #1906, #1908, #1909): the run's profile in force
+        names, no = engine.session_rule_names(names), engine.profile_nets_off()
+        key = (names, engine.level(), prof and (prof.profile_id, prof.version), paper, no)
         if key not in cache:
             cache.clear()
-            cache[key] = rules_for(names, engine.policy(), engine.level(), custom=custom, paper=paper,
-                                   market_filter=mf, nets_off=no)
+            cache[key] = profile_rules.profile_rules(prof, names, engine.policy(), engine.level(), paper=paper,
+                                                     nets_off=no)
         return cache[key]
 
     def known_ids() -> set[str]:
@@ -4213,6 +4217,10 @@ def for_engine(engine, load: Callable[[date, datetime], DailyData],
                      halts=halts)
     if hasattr(engine, "profile_nets_off"):  # M38 B4 (#1908)
         ld.auto_halts_off = lambda: "net_auto_halts" in engine.profile_nets_off()
+    if hasattr(engine, "session_profile"):  # M38 B5 (#1909): the stocks the run may choose from
+        from kaibot.engine import profile_rules
+
+        ld.profile_view = lambda data: profile_rules.profile_view(engine.session_profile()[0], data)
     # E-1 (#1196): the send loop's beat, through the engine's progress hook (engine/__main__ sets it to its beat;
     # read at each call, so a hook set after this build is the one used)
     ld.progress = lambda st: engine.on_progress(engine._daily_status(dict(st)))
