@@ -63,6 +63,3 @@ export interface SaveArgs {
   p_base_version: number | null;
   p_confirm: string | null;
 }
-
-/** A refusal from the server: PostgREST's SQLSTATE and hint (contract "Error codes"). */
-export interface RpcRefusal { code?: string; message?: string; hint?: string }
