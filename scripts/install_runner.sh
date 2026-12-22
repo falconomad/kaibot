@@ -311,6 +311,19 @@ except Exception:
     role = None
 sys.exit(0 if role == "anon" else 1)'
 }
+is_secret() {  # stdin: a line's value. True when it holds a secret key anywhere: sb_secret_..., or a service_role JWT
+  py -c 'import base64, json, re, sys
+v = sys.stdin.read()
+if "sb_secret_" in v:
+    sys.exit(0)
+for p in re.findall(r"[A-Za-z0-9_-]+\.([A-Za-z0-9_-]+)\.", v):
+    try:
+        if json.loads(base64.urlsafe_b64decode(p + "=" * (-len(p) % 4))).get("role") == "service_role":
+            sys.exit(0)
+    except Exception:
+        pass
+sys.exit(1)'
+}
 write_runner_helper_env() {  # write_runner_helper_env SRC_DIR OUT [USER]: 0 written, 1 refused, 2 no source file
   local src="$1/helper.env" out="$2" owner="${3:-}" tmp n line
   [ -f "$src" ] || { echo "install_runner: WARNING no $src: the runner gets no helper.env, so its helper jobs fail (docs/ops/helper_role.md)"; return 2; }
@@ -321,6 +334,9 @@ write_runner_helper_env() {  # write_runner_helper_env SRC_DIR OUT [USER]: 0 wri
   for n in $HELPER_NAMES; do
     line="$(pick "$src" "$n")"; line="${line#"$n="}"
     case "$line" in ""|'""'*|"''"*|" "*) echo "install_runner: $src has no $n: the runner's helper.env is not written" >&2; return 1;; esac
+    if printf '%s\n' "$line" | is_secret; then  # by its value: a service key pasted on the password line, say
+      echo "install_runner: the value of $n in $src is a service key: the runner's helper.env is not written" >&2; return 1
+    fi
   done
   if ! pick "$src" SUPABASE_PUBLISHABLE_KEY | sed 's/^[^=]*=//' | is_publishable; then
     echo "install_runner: the SUPABASE_PUBLISHABLE_KEY in $src is not a publishable key (a service key?): the runner's helper.env is not written" >&2

@@ -1687,7 +1687,8 @@ def failure_reason(res: dict) -> tuple[str, str]:
 
 def note_outcome(state: Path, name: str, ok: bool, res: dict, at: str) -> str | None:
     """Count one finished run of `name` (a script, or the registry mirror). Returns the alarm's text when this run is
-    the one that raises it: the second failure in a row for the same reason. A success clears everything."""
+    the one that raises it: the second failure in a row for the same reason, or the third in a row for any. A success
+    clears everything."""
     book = _load_json(state / FAILURES)
     if ok:
         if book.pop(name, None) is not None:
@@ -1697,7 +1698,8 @@ def note_outcome(state: Path, name: str, ok: bool, res: dict, at: str) -> str | 
     was = book.get(name) if isinstance(book.get(name), dict) else {}
     same = int(was.get("same", 0)) + 1 if was.get("reason") == key else 1
     e = {"reason": key, "said": said, "same": same, "fails": int(was.get("fails", 0)) + 1,
-         "since": was.get("since") or at, "alarm": bool(was.get("alarm")) or same >= 2}
+         "since": was.get("since") or at}
+    e["alarm"] = bool(was.get("alarm")) or same >= 2 or e["fails"] >= 3  # three in a row: whatever the reasons
     book[name] = e
     _save_json(state / FAILURES, book)
     return failing_text(name, e) if e["alarm"] and not was.get("alarm") else None

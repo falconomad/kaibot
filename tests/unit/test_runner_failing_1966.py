@@ -82,6 +82,15 @@ def test_two_different_reasons_are_no_alarm(tmp_path):
     assert kind == "fail"
 
 
+def test_the_third_failure_in_a_row_is_an_alarm_whatever_the_reasons(tmp_path):
+    """QA-Ops on #1967: failures that alternate between two reasons never reached two of the same."""
+    kinds = [step(tmp_path, f"a{i}", why, 1)[0][0] for i, why in
+             enumerate([NO_HELPER, "helper 503: unavailable\n", NO_HELPER, "helper 503: unavailable\n"])]
+    assert kinds == ["success", "success", "fail", "fail"]
+    assert [k for k, v in sorted(comments(tmp_path).items()) if "Alarm" in v] == ["a2"]  # said once
+    assert step(tmp_path, "a9")[0][0] == "success"
+
+
 def test_once_red_another_reason_does_not_turn_it_green(tmp_path):
     for i in (1, 2):
         step(tmp_path, f"a{i}", NO_HELPER, 1)

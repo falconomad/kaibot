@@ -275,6 +275,18 @@ def test_the_publishable_key_must_be_one_by_its_value_not_its_name(tmp_path, key
     assert key.strip('"') not in r.stdout + r.stderr
 
 
+@pytest.mark.parametrize("line", ["SUPABASE_PUBLISHABLE_KEY", "SUPABASE_HELPER_EMAIL", "SUPABASE_HELPER_PASSWORD"])
+@pytest.mark.parametrize("value", ["sb_secret_abc", '"sb_secret_abc"', "x sb_secret_abc", _jwt("service_role"),
+                                   f"'{_jwt('service_role')}'"])
+def test_a_service_key_pasted_on_any_line_is_refused_by_its_value(tmp_path, line, value):
+    """QA-Ops on #1967: only the publishable key was checked by its value; the password line let one through."""
+    good = {"SUPABASE_PUBLISHABLE_KEY": PUB, "SUPABASE_HELPER_EMAIL": EMAIL, "SUPABASE_HELPER_PASSWORD": "pw1"}
+    out, r = helper_env_run(tmp_path, helper_source(tmp_path, "".join(f"{k}={v}\n" for k, v in
+                                                                      {**good, line: value}.items())))
+    assert r.returncode == 1 and line in r.stderr and list(out.parent.iterdir()) == []
+    assert "sb_secret_abc" not in r.stdout + r.stderr and _jwt("service_role") not in r.stdout + r.stderr
+
+
 @pytest.mark.parametrize("gone", ["SUPABASE_PUBLISHABLE_KEY", "SUPABASE_HELPER_EMAIL", "SUPABASE_HELPER_PASSWORD"])
 @pytest.mark.parametrize("how", ["absent", "empty"])
 def test_a_missing_name_is_refused_and_an_older_file_is_left_as_it_was(tmp_path, gone, how):

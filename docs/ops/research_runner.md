@@ -364,13 +364,14 @@ secrets folder and token, for which the engine's files are read-only and the own
    `ledger_day` row, or a journal that does not hold the run from its first session, it stops **before** its hold-out
    read: no read is spent and no page is written.
    **Changed on 22 Dec 2026 (#1966):** the runner's user also gets a `helper.env` of its own (600, same folder). The
-   first answer said "never the helper's key either", and for about a week every job that signs in as the helper failed
-   unseen. The file holds exactly `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_HELPER_EMAIL` and `SUPABASE_HELPER_PASSWORD`,
-   copied from the owner's `helper.env`. Nothing is written when one is missing, when the source names a service key, or
-   when the publishable key is not one by its value (`sb_publishable_...` or the old anon key). A trading pair there is
-   left out with a WARNING. The helper can do only what [helper_role.md](helper_role.md) lists; the service key and the
-   owner's own `helper.env` stay out of the runner's reach. `--daemon` writes the file; `sudo
-   ./scripts/install_runner.sh --fix-perms --user <runner user>` writes it on an installed runner.
+   first answer said "never the helper's key either", and for about a week every job that signs in as the helper
+   failed unseen. The file holds exactly `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_HELPER_EMAIL` and
+   `SUPABASE_HELPER_PASSWORD`, copied from the owner's `helper.env`. Nothing is written when one is missing, when the
+   source names a service key, or when one of the three values is itself a service key, or when the publishable key is
+   not one by its value (`sb_publishable_...` or the old anon key). A trading pair there is left out with a WARNING.
+   The helper can do only what [helper_role.md](helper_role.md) lists; the service key and the owner's own
+   `helper.env` stay out of the runner's reach. `--daemon` writes the file; `sudo ./scripts/install_runner.sh
+   --fix-perms --user <runner user>` writes it on an installed runner.
 2. **The journal: read-only, as today.** The Gate C job copies `data/live/journal.sqlite` with SQLite's read-only
    open and backup API; the runner's user cannot write the `-shm`. `install_runner.sh --daemon` tries exactly that
    read as the runner's user and prints `journal read as <user>: OK` or a WARNING. When the journal itself cannot be
@@ -471,12 +472,12 @@ disk, or could not read the GitHub checks of its commit (#837). No pings at all 
 grace. Without the file, the runner's alarms are off and nothing else changes. `HEALTHCHECKS_RUNNER_PING_URL`
 in the environment takes the file's place.
 
-**A job that keeps failing (#1966).** The runner counts, per script, the failures in a row and their reason (the last line
-of output without times, ids and paths; `data/runner/failures.json`). The second failure in a row for the same reason
-turns the runner's check red, names the script, the reason and since when, and adds one line to that run's comment on
-its issue. It stays red until that script succeeds; a deferred job neither counts nor clears it. The trial registry
-mirror after each job is counted the same way. A script nobody will run again: as the runner's user,
-`.venv/bin/python scripts/research_runner.py --clear-failure scripts/<name>.py`.
+**A job that keeps failing (#1966).** The runner counts, per script, the failures in a row and their reason (the last
+line of output without times, ids and paths; `data/runner/failures.json`). The second failure in a row for the same
+reason (or the third in a row for any reason) turns the runner's check red, names the script, the reason and since
+when, and adds one line to that run's comment on its issue. It stays red until that script succeeds; a deferred job
+neither counts nor clears it. The trial registry mirror after each job is counted the same way. A script nobody will
+run again: as the runner's user, `.venv/bin/python scripts/research_runner.py --clear-failure scripts/<name>.py`.
 
 **Logs are rotated.** At the start of each tick, every `data/runner/*.log` over 10 MB is copied to `<name>.1` and
 emptied in place; `.1` to `.4` move up one, and the old `.5` is dropped, so 5 are kept. The per-job logs in
