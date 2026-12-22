@@ -53,6 +53,7 @@ import { carriedText, carriedToday, carryHold, carryHoldText, currentPlans, sess
 import { planNotes } from "../lib/planlate";
 import { markOf, potLive } from "../lib/marks";
 import { type HoldingRow, type SortDir, type SortKey, nearestSell, sectorName, sellShort, sortRows, totals, weightText } from "../lib/holdings";
+import { BOOK_LEVELS } from "../lib/model";
 import { useLayout } from "../lib/useLayout";
 
 const PAGE = 50;
@@ -171,7 +172,7 @@ export function Positions() {
     prevLabel: at > 0 ? `Previous: ${shownOpen[at - 1].symbol}` : "Previous", nextLabel: at < shownOpen.length - 1 ? `Next: ${shownOpen[at + 1].symbol}` : "Next" };
   // owner, 22 Dec 2026: the pot as a ring. Only of a pot and a book that were read: all cash is a ring too, day one is none
   const ring = !showClosed && countKnown && pot !== null && pot > 0
-    ? <PotRing stocks={open.map((o) => ({ symbol: o.symbol, value: o.value, sector: secOf(o) }))} cash={Math.max(0, pot - invested)} pot={pot} only={only} onOnly={setOnly} /> : null;
+    ? <PotRing stocks={open.map((o) => ({ symbol: o.symbol, value: o.value, sector: secOf(o) }))} cash={Math.max(0, pot - invested)} pot={pot} limit={run.level ? BOOK_LEVELS[run.level].sectorPct : null} only={only} onOnly={setOnly} /> : null;
   const list = open.length ? (
             <>
             {/* #1324: from 761 px a table (pos-table); phones keep the rows (pos-rows) */}

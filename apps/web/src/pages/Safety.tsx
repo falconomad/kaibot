@@ -209,13 +209,17 @@ export function Health() {
   const controls = live && (overview ? <Controls run={run} overview={overview} />
     : overviewError ? <ErrorState what="The run controls" error={overviewError} retry={retryOverview} />
     : <section className="card" aria-labelledby="ctl-h"><h2 id="ctl-h">Controls</h2><SkLines label="Loading the controls" /></section>);
+  // The controls stand in the same place of the page whatever the health answer does (loading, failed, there): drawn in
+  // another place React would start them again, and a command being sent would lose its question and its error.
   if (q.isPending || q.isError) return (
     <>
       <h1 className="page-title">Safety</h1>
       <RunBadges run={run} />
-      {/* #1340: the controls block also says a scheduled level change ("Balanced today; Hunter from …") until it applies */}
-      {controls}
-      {q.isPending ? <Skeleton /> : <ErrorState what="The engine's health" error={q.error} retry={() => q.refetch()} />}
+      <div className="safety-cols"><div className="safety-state" />
+        {/* #1340: the controls block also says a scheduled level change ("Balanced today; Hunter from …") until it applies */}
+        <div className="safety-controls">{controls}</div>
+        <div className="safety-checks">{q.isPending ? <Skeleton /> : <ErrorState what="The engine's health" error={q.error} retry={() => q.refetch()} />}</div>
+      </div>
     </>
   );
   const h = q.data;
