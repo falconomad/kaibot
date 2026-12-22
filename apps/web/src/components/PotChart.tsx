@@ -279,7 +279,6 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
               there the live point is a dot laid over the chart at the line's end, in percent of the chart's box. */}
           {compact && <span key={`d${pops}`} className={`chart-point${pops ? " point-pop" : ""}`} aria-hidden="true"
             style={{ left: `${(g.x(data.length - 1) / W) * 100}%`, top: `${(g.y(lastP.a) / H) * 100}%`, ...(view === "peak" ? { display: "none" } : {}) }} />}
-          {compact && <div className="chart-days" aria-hidden="true"><span>{day(data[0].session)}</span><span>{last.live ? "now" : day(last.session)}</span></div>}
           {h && hover !== null && !touch && (
             <div className="tip" style={{ left: `${(g.x(hover) / W) * 100}%`, top: 0, transform: `translateX(${hover > data.length / 2 ? "-105%" : "5%"})` }}>
               <div className="muted">{day(h.session)}</div>
@@ -295,6 +294,8 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
           )}
         </div>
       )}
+      {/* outside the plot's box: the live point's place is a share of that box, so it must hold the plot alone */}
+      {compact && !table && <div className="chart-days" aria-hidden="true"><span>{day(data[0].session)}</span><span>{last.live ? "now" : day(last.session)}</span></div>}
       {compact ? <div className="chart-foot">{viewsSeg}{controls}{tableBtn}</div> : narrow ? <div className="chart-foot">{viewsSeg}{tableBtn}</div> : viewsSeg}
     </div>
   );
