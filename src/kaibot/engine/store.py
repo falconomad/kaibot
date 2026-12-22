@@ -104,6 +104,14 @@ class Store:
         """Call a kaibot.* Postgres function (service role only)."""
         return self._call("POST", f"rpc/{fn}", body=args)
 
+    def rpc_public(self, fn: str, args: dict) -> Any:
+        """Call a public.kb_* function (#1907): the dashboard's functions live in schema `public`, and PostgREST looks
+        a function up only in the schema the request's profile headers name."""
+        q = object.__new__(Store)
+        q.__dict__.update(self.__dict__)
+        q.h = {**self.h, "Accept-Profile": "public", "Content-Profile": "public"}
+        return q._call("POST", f"rpc/{fn}", body=args)
+
     def schema_level(self) -> int | None:
         """#1145: production's highest applied migration, `public.kb_schema_level()` (0066; schema `public`, not
         `kaibot`). None: unknown (0066 not applied, or no numbered history row). Read-only, one quick try."""

@@ -106,7 +106,7 @@ def read(store, run: Mapping, as_of: datetime) -> RunProfile | None:
     if run.get("profile_id") is None:
         return None
     try:
-        raw = store.rpc("kb_engine_run_profile", {"p_run": int(run["id"]), "p_as_of": as_of.isoformat()})
+        raw = store.rpc_public("kb_engine_run_profile", {"p_run": int(run["id"]), "p_as_of": as_of.isoformat()})
     except Exception as e:
         raise ProfileUnreadable(f"kb_engine_run_profile: {type(e).__name__}: {e}"[:200]) from e
     p = parse(raw, int(run["id"]))
