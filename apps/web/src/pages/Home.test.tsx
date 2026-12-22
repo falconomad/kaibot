@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { Live, StartBanner } from "./Home";
+import { Live, loadLow } from "./Home";
+import { StartBanner } from "../components/HomeLow";
 import { renderToStaticMarkup } from "react-dom/server";
 import { boom, ctxFor, glitches, hasAlert, hasStatus, paperRun, render, replayRun, text, zeros } from "./testkit";
 
+await loadLow();
 vi.mock("../lib/api", () => import("./testkit-api"));
 
 const run = paperRun();

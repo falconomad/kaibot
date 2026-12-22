@@ -9,10 +9,11 @@ import { ExperimentSheetBody } from "./components/Experiment";
 import { HomeStatus, NewRunRow, allRed } from "./components/StatusRows";
 import { PotChart } from "./components/PotChart";
 import { Settings } from "./pages/Settings";
-import { Live } from "./pages/Home";
+import { Live, loadLow } from "./pages/Home";
 import { experimentsFrom } from "./lib/experiment";
 import css from "./app.css?raw";
 import { ctxFor, emptyOverview, paperRun, render, text } from "./pages/testkit";
+await loadLow(); // Home's second file, as on a page that has settled
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
 vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });

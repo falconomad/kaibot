@@ -1,7 +1,7 @@
 // #210: the paper experiment's badge (with its cap and stop line) and the daily path's status card (Home, Engine).
 // Everything comes from the engine heartbeat; with no `experiments` / `multi_day` fields nothing renders.
 import { useState, type KeyboardEvent, type MouseEvent } from "react";
-import { Sheet } from "./Sheet";
+import { Sheet } from "./SheetLater";
 import type { Halt, Heartbeat } from "../lib/api";
 import { ruleName } from "../lib/explain";
 import { type Experiment, experimentView, haltTone, retirementUndone, findExperiment, multiDayFrom, noDecisionText, parseRetired, retiredText, experimentsOf } from "../lib/experiment";
