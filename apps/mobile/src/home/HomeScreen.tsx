@@ -139,7 +139,7 @@ function TopHoldings({ rows, max, none, fresh, from }: { rows: HoldingRowData[];
 function HoldRow({ r, from }: { r: HoldingRowData; from: string }) {
   const p = r.day === null || r.day === undefined ? null : Math.round(r.day * 100) / 100;
   return (
-    <Row symbol={r.symbol} start={<CompanyTile symbol={r.symbol} size={40} />} title={r.symbol} onPress={() => router.navigate(r.to as never)}
+    <Row start={<CompanyTile symbol={r.symbol} size={40} />} title={r.symbol} onPress={() => router.navigate(r.to as never)}
       accessibilityLabel={`${r.symbol}, ${money(r.value)}${r.gain !== null ? `, ${signedMoney(r.gain)}` : ""}${p !== null ? `, ${pct(p)} today` : ""}${r.sub ? `, ${r.sub}` : ""}${r.note ? `, ${r.note}` : ""}`}
       sub={r.bar ? <PriceBar {...r.bar} /> : r.sub ? <T size="cap" tone="text2">{r.sub}</T> : null}
       end={<><Tick end value={r.value} from={from}><T size="sm" weight="600">{money(r.value)}</T></Tick>
@@ -162,7 +162,7 @@ function LastDay({ rows, daily }: { rows: Awaited<ReturnType<typeof api.trades>>
   const last = [...daily].reverse().find((d) => d.trades > 0), list = last ? rows.filter((x) => x.entry_ts.slice(0, 10) === last.session) : [];
   return (
     <View style={{ gap: 8 }}><T size="lg" weight="600" accessibilityRole="header">{last ? `Trades on ${day(last.session)}, the last trading day` : "Trades"}</T>
-      {list.length ? <Rows>{list.map((x) => <Row key={x.id} symbol={x.symbol} start={<CompanyTile symbol={x.symbol} />} title={x.symbol} sub={dateEt(x.entry_ts)} end={<><Pill v={x.pnl_usd}>{signedMoney(x.pnl_usd)}</Pill><T size="cap" tone="text2">{R(x.pnl_usd, x.risk_usd)}</T></>} onPress={() => router.push(`/positions/${x.id}` as never)} />)}</Rows> : <EmptyState>No trades yet.</EmptyState>}</View>
+      {list.length ? <Rows>{list.map((x) => <Row key={x.id} start={<CompanyTile symbol={x.symbol} />} title={x.symbol} sub={dateEt(x.entry_ts)} end={<><Pill v={x.pnl_usd}>{signedMoney(x.pnl_usd)}</Pill><T size="cap" tone="text2">{R(x.pnl_usd, x.risk_usd)}</T></>} onPress={() => router.push(`/positions/${x.id}` as never)} />)}</Rows> : <EmptyState>No trades yet.</EmptyState>}</View>
   );
 }
 
