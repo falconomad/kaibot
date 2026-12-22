@@ -1,0 +1,59 @@
+// A company's tile (the web's StockBadge): its logo on its own colour, or its ticker on a tint. Logos come from the
+// dashboard's own address (/api/logo), never from an outside host; without that address (.env) the ticker shows.
+import { Image } from "expo-image";
+import { useEffect, useState } from "react";
+import { View } from "react-native";
+import { lookupDomain, ownLogoUrl, peekDomain } from "@kaibot/shared/logos";
+import { PENDING, TILES, initials, logoSources, scaled, tintOf } from "@kaibot/shared/tile";
+import { WEB_URL } from "../env";
+import { type Tone, useTheme } from "../theme";
+import { Icon } from "./Icon";
+import { T } from "./Text";
+import { face } from "./platform";
+
+const broken = new Set<string>();
+const fromOwn = (path: string, init?: RequestInit) => fetch(`${WEB_URL}${path}`, init);
+
+export function CompanyTile({ symbol, size: base = 40, label = false, whole = false }: { symbol: string; size?: number; /** it stands alone: read its ticker aloud */ label?: boolean; whole?: boolean }) {
+  const t = useTheme(), size = scaled(base);
+  const [, again] = useState(0);
+  const found = peekDomain(symbol);
+  useEffect(() => {
+    if (found || !WEB_URL) return;
+    let live = true;
+    void lookupDomain(symbol, fromOwn).then(() => { if (live) again((n) => n + 1); });
+    return () => { live = false; };
+  }, [symbol, found]);
+  const src = WEB_URL && found ? logoSources(symbol, found.domain).find((s) => ownLogoUrl(s).startsWith("/") && !broken.has(s)) : undefined;
+  const a11y = label ? { accessible: true, accessibilityRole: "image" as const, accessibilityLabel: symbol } : { accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" as const };
+  const f = initials(symbol, size, whole);
+  const box = { width: src ? size : f.width, height: size, borderRadius: size * 0.22, overflow: "hidden" as const, alignItems: "center" as const, justifyContent: "center" as const, borderWidth: 1, borderColor: t.c.line };
+  if (!src)
+    return (
+      <View {...a11y} style={[box, { backgroundColor: t.pick(tintOf(symbol)) }]}>
+        <T allowFontScaling={false} style={{ fontSize: f.font, lineHeight: Math.round(f.font * 1.2), fontFamily: face("700"), letterSpacing: -0.2 }}>{f.text}</T>
+      </View>
+    );
+  const own = TILES[symbol], k = own?.sampled && own.bg && own.from === src ? { bg: own.bg, pad: own.pad } : { bg: "#F4F5F7", pad: PENDING.pad };
+  return (
+    <View {...a11y} style={[box, { backgroundColor: k.bg }]}>
+      <Image source={{ uri: `${WEB_URL}${ownLogoUrl(src)}` }} contentFit="contain" cachePolicy="disk" transition={t.duration.base} style={{ width: size * (1 - k.pad / 50), height: size * (1 - k.pad / 50) }}
+        onError={() => { broken.add(src); again((n) => n + 1); }} />
+    </View>
+  );
+}
+/** The same tile for a row with no company (a halt, a note): an icon on a tone's tint. */
+export function SystemTile({ d, tone = "grey", size: base = 36 }: { d: string; tone?: Tone; size?: number }) {
+  const t = useTheme(), c = t.tone(tone), size = scaled(base);
+  return <View style={{ width: size, height: size, borderRadius: size * 0.22, alignItems: "center", justifyContent: "center", backgroundColor: c.t, borderWidth: 1, borderColor: t.c.line }}><Icon d={d} size={Math.round(size * 0.46)} color={c.c} /></View>;
+}
+/** A stock's tile with a mark at its corner: bought (blue, arrow in) or sold (violet, arrow out). */
+export function SideTile({ symbol, side, size = 40 }: { symbol: string; side: "buy" | "sell" | null; size?: number }) {
+  const t = useTheme(), c = t.tone(side === "buy" ? "blue" : "violet");
+  return (
+    <View><CompanyTile symbol={symbol} size={size} />
+      {side && <View style={{ position: "absolute", right: -4, bottom: -4, width: 21, height: 21, borderRadius: 11, borderWidth: 2, borderColor: t.c.surface, backgroundColor: c.t, alignItems: "center", justifyContent: "center" }}>
+        <Icon d={side === "buy" ? "arrowIn" : "arrowOut"} size={12} color={c.c} stroke={3} /></View>}
+    </View>
+  );
+}

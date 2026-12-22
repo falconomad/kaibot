@@ -1,37 +1,11 @@
 import { useEffect, useState, type CSSProperties, type ReactNode, type SyntheticEvent } from "react";
-import meta from "virtual:kb-logo-meta";
-import tiles from "virtual:kb-logo-tiles";
-import type { TileColours } from "../data/logodata";
+import { PENDING, TILES, initials, logoSources, scaled, tintOf } from "../lib/tile";
+export { LIGHT_TINTS, META, TILES, TILE_SCALE, TINTS, fmpLogo, logoSources } from "../lib/tile";
+export type { TileColours } from "../data/logodata";
 import {
-  TICKER, TICKERLOGOS, cachedTile, firstSample, hasImage, isBroken, keepImage, lookupDomain, markBroken, ownLogoUrl, peekDomain,
-  sampleAndStore, tickerLogo,
+  TICKERLOGOS, cachedTile, firstSample, hasImage, isBroken, keepImage, lookupDomain, markBroken, ownLogoUrl, peekDomain,
+  sampleAndStore,
 } from "../lib/logos";
-
-/** Logo and domain per stock (the build's cut of symbols.json, data/logodata.ts): the names are not in the first load,
- *  they are in lib/companies.ts. */
-export const META = meta;
-export type { TileColours };
-/** Not sampled yet: a soft white tile, as most logos are drawn on. */
-const PENDING = { bg: "var(--grey-50)", pad: 12 };
-/** The sampled or unreadable entries of logo_colors.json (the build's cut, data/logodata.ts); a stock not in it is not
- *  sampled. */
-export const TILES = tiles;
-export const TINTS = ["#1E3A5F", "#3A2E1A", "#1F3A2C", "#3B1E2A", "#2A2540", "#1C3540", "#3A2A22", "#26323F", "#2F2440", "#3A2228"];
-/** The same ten hues for the light theme (#720), light enough for --ink initials (about 15:1): OKLCH lightness 0.91 at
- *  each dark tint's hue (docs/design/screens/light-theme-2026-11-26). Index for index with TINTS. */
-export const LIGHT_TINTS = ["#CFE3FF", "#ECE0CC", "#CFE9DA", "#F8D7E3", "#E1DDFA", "#CEE6F1", "#EFDDD5", "#D6E3F0", "#E6DBF9", "#F4D9DF"];
-
-/** Financial Modeling Prep's public logo images, no key (stakeholder, 18 Nov 2026): the third source. */
-export const fmpLogo = (s: string) => `https://financialmodelingprep.com/image-stock/${encodeURIComponent(s.toUpperCase())}.png`;
-/** The sources, in order (stakeholder, 18 Nov 2026): AllInvestView's tickerlogos for the company's domain, our list's
- *  Finnhub logo (unless it was found unreadable), FMP's; the initials when none loads. */
-export function logoSources(symbol: string, domain: string | null): string[] {
-  const own = META[symbol]?.logo;
-  const unreadable = TILES[symbol]?.unreadable;
-  const ticker = TICKER.test(symbol);
-  return [ticker && domain ? tickerLogo(domain) : null, own && !unreadable ? own : null, ticker ? fmpLogo(symbol) : null]
-    .filter((x): x is string => !!x);
-}
 
 /** The symbol's domain: known at once for our list and for anything looked up before; otherwise `undefined` while
  *  /api/logo-domain is asked (at most 6 at once per page, lib/logos.ts), then the answer. */
@@ -57,19 +31,13 @@ function scheduleSample(domain: string, img: HTMLImageElement, done: () => void)
 /** The tile's two colours, as the CSS variables app.css's `.badge.ini` reads: dark, and light for the light theme. A row
  *  about the stock takes them too (colour v6): its tile's tint fades into the card (app.css .hold-row, .tinted .row). */
 export function tint(s: string) {
-  let h = 0;
-  for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return { "--tint": TINTS[h % TINTS.length], "--tint-l": LIGHT_TINTS[h % TINTS.length] } as CSSProperties;
+  const [d, l] = tintOf(s);
+  return { "--tint": d, "--tint-l": l } as CSSProperties;
 }
 
 /** A company tile: an iOS-style squircle (app.css .badge) with the company's logo on its own colour, or its initials.
  *  The tile is laid out at its size before the logo arrives, and the logo fades in when it has loaded, the first time
  *  only: an image already loaded on this page (lib/logos.ts keepImage) is drawn at once, eager, already faded in. */
-/** Every tile is drawn 8% larger than the size it is given (stakeholder, 17 Nov 2026: "increase logo sizes in all
- *  screens up by 5-10%"), so call sites keep their sizes and the scale lives here. */
-export const TILE_SCALE = 1.08;
-const scaled = (n: number) => Math.round(n * TILE_SCALE);
-
 /** For screen readers (#327) a tile is decoration: it sits beside its ticker, so it is hidden and the ticker is read once,
  *  from the text. `label`: the tile stands alone as the only label (no ticker in text beside it), so it is an image
  *  named by its ticker. */
@@ -114,16 +82,12 @@ export function StockBadge({ symbol, size: base = 40, label = false, vt, whole =
   return <Initials symbol={symbol} size={size} label={label} sr={sr} vt={vt} whole={whole} />;
 }
 
-/** The initials fit inside the tile's curve (about 84% of its width, a bold capital about 0.72 of the size wide), at the
- *  12 px minimum: four letters where they fit, else three. */
+/** The initials, when no logo loads (lib/tile.ts sizes them). */
 function Initials({ symbol, size, label, sr, vt, whole }: { symbol: string; size: number; label: boolean; sr: Record<string, unknown>; vt?: CSSProperties; whole: boolean }) {
-  const letters = symbol.replace(/\W/g, "");
-  const box = { width: whole ? (letters.length > 4 ? Math.max(size, Math.ceil(letters.length * 9.2) + 6) : size) : size, height: size, flex: "none" as const };
-  const fit = (n: number) => Math.min(Math.round(size * 0.3), Math.floor((size * 0.84) / (n * 0.72)));
-  const n = whole ? letters.length : Math.min(letters.length, fit(4) >= 12 ? 4 : 3);
+  const f = initials(symbol, size, whole);
   return (
-    <span className="badge ini" style={{ ...box, ...tint(symbol), fontSize: Math.max(12, fit(n)), ...vt }} {...sr}>{/* token-exempt: initials fitted to the tile, a glyph */}
-      {label ? <span aria-hidden="true">{letters.slice(0, n)}</span> : letters.slice(0, n)}
+    <span className="badge ini" style={{ width: f.width, height: size, flex: "none", ...tint(symbol), fontSize: f.font, ...vt }} {...sr}>{/* token-exempt: initials fitted to the tile, a glyph */}
+      {label ? <span aria-hidden="true">{f.text}</span> : f.text}
     </span>
   );
 }
