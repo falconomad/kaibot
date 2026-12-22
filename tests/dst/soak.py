@@ -60,6 +60,8 @@ def _init(plant: str | None) -> None:
 LIVENESS_EVERY = 4  # audit 3, T-5 (#860): every fourth seed of the soak runs in the liveness mode
 BOOK_EVERY = 20  # audit 3, T-7 (#862): and one in twenty (seed % 20 == 10) on the big book (about 15 times slower)
 WIDE_EVERY = 40  # #849: and one in forty (seed % 40 == 30) on the big book over the full index (about 80 times slower)
+NETS_OFF_EVERY = 20  # M38 Q1 (#1916): and one in twenty (seed % 20 == 5) on the big book as a Custom run with every
+# safety net off on paper (world.NETS_OFF)
 
 
 def _run(seed: int) -> tuple[int, bool, str, dict]:
@@ -68,12 +70,12 @@ def _run(seed: int) -> tuple[int, bool, str, dict]:
 
     net_guard.take()
     try:
-        from world import BOOK_NAMES
+        from world import BOOK_NAMES, NETS_OFF
 
         mode = seed_mode(seed)
         wide = mode == "wide"
         res = run_seed(seed, liveness=seed % LIVENESS_EVERY == 0 and not wide,
-                       book=BOOK_NAMES if mode else 0, wide=wide)
+                       book=BOOK_NAMES if mode else 0, wide=wide, custom=NETS_OFF if mode == "nets_off" else ())
     except Exception as e:  # the harness itself broke: that is a failure of the seed too
         import traceback
 
@@ -138,7 +140,7 @@ def main(argv: list[str] | None = None) -> int:
             seed, ok, report, stats = r.get()
             done += 1
             wide_seeds += seed_mode(seed) == "wide"
-            book_seeds += seed_mode(seed) in ("book", "wide")
+            book_seeds += seed_mode(seed) in ("book", "wide", "nets_off")
             kinds |= set(stats.get("fault_kinds") or ())
             cover.add(stats)
             for k in totals:
@@ -191,9 +193,12 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def seed_mode(seed: int) -> str:
-    """The soak's mode of a seed (`_run`): "wide" (the big book over the full index), "book" (the big book) or ""."""
+    """The soak's mode of a seed (`_run`): "wide" (the big book over the full index), "book" (the big book),
+    "nets_off" (the big book as a Custom run with every net off on paper, M38 Q1) or ""."""
     if seed % WIDE_EVERY == 3 * WIDE_EVERY // 4:
         return "wide"
+    if seed % NETS_OFF_EVERY == NETS_OFF_EVERY // 4:
+        return "nets_off"
     return "book" if seed % BOOK_EVERY == BOOK_EVERY // 2 else ""
 
 
