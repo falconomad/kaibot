@@ -14,10 +14,10 @@ button.kb-badge { min-height: var(--tap); cursor: pointer; }
   background: var(--warn-tint); border: 1px solid var(--warn-line); font-size: var(--t-sm); }
 .kb-netsoff b { color: var(--warn-text); }
 /* the profile hues (COLOURS.md 3), also read by profiles.css */
-.pf-k-default { --pf-hue: var(--p-default); --pf-tint: var(--p-default-tint); --pf-line: var(--p-default-line); --pf-fill: var(--fill-blue); --pf-fill-2: var(--fill-blue-2); }
-.pf-k-guided { --pf-hue: var(--p-guided); --pf-tint: var(--p-guided-tint); --pf-line: var(--p-guided-line); --pf-fill: var(--fill-cyan); --pf-fill-2: var(--fill-cyan-2); }
-.pf-k-flexible { --pf-hue: var(--p-flexible); --pf-tint: var(--p-flexible-tint); --pf-line: var(--p-flexible-line); --pf-fill: var(--fill-violet); --pf-fill-2: var(--fill-violet-2); }
-.pf-k-custom { --pf-hue: var(--p-custom); --pf-tint: var(--p-custom-tint); --pf-line: var(--p-custom-line); --pf-fill: var(--fill-mauve); --pf-fill-2: var(--fill-mauve-2); }
+.pf-k-default { --pf-hue: var(--p-default); --pf-tint: var(--p-default-tint); --pf-line: var(--p-default-line); }
+.pf-k-guided { --pf-hue: var(--p-guided); --pf-tint: var(--p-guided-tint); --pf-line: var(--p-guided-line); }
+.pf-k-flexible { --pf-hue: var(--p-flexible); --pf-tint: var(--p-flexible-tint); --pf-line: var(--p-flexible-line); }
+.pf-k-custom { --pf-hue: var(--p-custom); --pf-tint: var(--p-custom-tint); --pf-line: var(--p-custom-line); }
 /* the header's run switcher: the name, the profile chip in its hue */
 .kb-runsw { position: relative; display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); height: auto; max-width: 260px; padding: 0 var(--sp-2) 0 var(--sp-3);
   border: 1px solid var(--pf-line); border-radius: var(--r-pill); background: var(--pf-tint); color: var(--ink); font-size: var(--t-sm); }

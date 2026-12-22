@@ -63,9 +63,9 @@ main > * { animation: kb-in var(--d-base) var(--ease) both; }
 .tint-up > .tk-fx { background: var(--up-tint); } .tint-down > .tk-fx { background: var(--down-tint); }
 .tk > .tk-fx::after { position: absolute; right: 100%; top: 50%; margin-right: calc(var(--sp-hair) / 2); transform: translateY(-50%); font-size: var(--t-cap); line-height: 1; }
 .tint-up > .tk-fx::after { content: "\25B2"; color: var(--up); } .tint-down > .tk-fx::after { content: "\25BC"; color: var(--down); }
-/* a gain or a loss already carries its own ▲/▼ (the sign of the total, below): no second arrow beside it; the roll's
+/* inside a sentence (.tk-in) the arrow would stand on the word before it. A gain or a loss already carries its own ▲/▼ (the sign of the total, below): no second arrow beside it; the roll's
    direction and the sign say the rest */
-.tk:is(.gain, .loss, .flat) > .tk-fx::after { content: none; }
+.tk:is(.gain, .loss, .flat, .tk-in) > .tk-fx::after { content: none; }
 .tk > .tk-mid { display: inline-block; }
 .tint-up > .tk-mid { animation: kb-roll-up calc(var(--d-fast) + var(--d-wash)) var(--ease); } .tint-down > .tk-mid { animation: kb-roll-down calc(var(--d-fast) + var(--d-wash)) var(--ease); }
 /* v4 PR 7: route fades. A tab change cross-fades with a 4 px rise (kb-in above); a push to a detail page
@@ -644,7 +644,6 @@ li > a.row { text-decoration: none; } @media (hover: hover) { li > a.row:hover {
 /* and every row on the narrowest phones, where a six-figure value and its gain take the end column */
 @media (max-width: 360px) { .row { padding: var(--sp-3); gap: var(--sp-2); } }
 /* S7-19 (#1655): the phone rows' sort, above them */
-.pos-sort { margin: var(--sp-1) 0 var(--sp-2); }
 .day-head { margin: 0; padding: var(--sp-4) var(--sp-4) var(--sp-2); font-size: var(--t-cap); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
 /* S7-22 (#1657): a sale's result under its value, smaller; the stock search beside the chips */
 .sheet-bar { margin: 0 0 var(--sp-4); } .pbar.wide { max-width: none; height: 6px; }

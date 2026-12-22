@@ -57,9 +57,13 @@ export const sidePot = (r: SideRun) => ({
 });
 export const SIDE_WORDS = {
   notTested: "Custom paper run: not tested.",
-  how: (r: SideRun) => `Played each evening with ${NAME}'s paper fill model at the closing price; never sent to Alpaca.${r.status !== "active" ? ` This side run has ${r.status === "promoted" ? "become the main run" : r.status}.` : ""}`,
+  /** the one line on the page; the whole of it is in its sheet */
+  short: "Not sent to Alpaca. Played each evening at the closing price, so some buys may differ from the main run.",
+  about: "How a side run works", tag: "Simulated, not tested", first: "You confirm first",
+  how: (r: SideRun) => `Played each evening with ${NAME}'s paper fill model at the closing price; never sent to Alpaca.${SIDE_WORDS.over(r) ? ` ${SIDE_WORDS.over(r)}` : ""}`,
+  over: (r: SideRun) => (r.status === "active" ? null : `This side run has ${r.status === "promoted" ? "become the main run" : r.status}.`),
   make: "Make it the main run…", stop: "Stop this side run…", stopping: "Stopping…",
-  stopTitle: "Stop this side run?", stopAsk: "It plays no more evenings, and this cannot be undone. Your main run stays as it is.", stopKeep: "Keep it running", stopGo: "Stop the side run",
+  stopTitle: "Stop this side run?", stopAsk: "It plays no more evenings, and this cannot be undone.", stopKeep: "Keep it running", stopGo: "Stop the side run",
   title: "Make this side run the main run?",
   ask: (r: SideRun) => ["This replaces your main run.", ` It sells everything the main run holds as soon as the market is open, ends it for good, and starts ${r.profile.name} on the Alpaca paper account with ${money(r.amount_usd)}. The side run stops.`] as const,
   type: "Type replace main run to confirm", wrong: "Type the three words replace main run", keep: "Keep my main run", go: "Replace the main run", sending: "Sending…",

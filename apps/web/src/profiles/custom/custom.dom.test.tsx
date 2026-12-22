@@ -250,7 +250,7 @@ describe("the Custom dashboard", () => {
     wide(false);
     await dashboard(profileWith({ max_names: 20 }));
     const heads = all('.cp-acc-h button');
-    expect(heads.map((b) => b.querySelector(".cp-acc-t")!.textContent)).toEqual(["Which stocks", "How it buys", "When it sells", "Limits", "Safety nets", "Always on"]);
+    expect(heads.map((b) => b.querySelector(".cp-acc-t")!.textContent)).toEqual(["Which stocks", "How it buys", "When it sells", "Limits", "Always on"]);
     expect(heads.every((b) => b.getAttribute("aria-controls"))).toBe(true);
     expect(heads[3].textContent).toContain("6 of 6 on");
     await click(heads[3]);
@@ -258,7 +258,7 @@ describe("the Custom dashboard", () => {
     await type(row("max_name_pct").querySelector<HTMLInputElement>(".cp-numf")!, "12");
     expect(row("max_name_pct").textContent).toContain("was 15%");
     expect(row("max_name_pct").className).toContain("is-changed");
-    expect(text()).toContain("1 change · 0 nets off");
+    expect(q(".cp-bar-t")!.textContent).toBe("1 change0 nets off");
     await click(byText("button", "Review and save"));
     await click(byText("button", "Save as version 4 and test"));
     await settle(5);
@@ -266,6 +266,29 @@ describe("the Custom dashboard", () => {
       p_settings: { max_names: 20, max_name_pct: 12 } });
     expect(text()).toContain("Version 4 saved. Your Mac tests it on its next run.");
     expect(row("max_name_pct").textContent).not.toContain("was 15%");
+  });
+
+  it("390 px: the safety nets are one list; off says so in words and amber, warns, and saving still asks for the typed words", async () => {
+    wide(false);
+    await dashboard();
+    const list = q('ul[aria-label="Safety nets"]')!;
+    expect([...list.querySelectorAll("b")].map((b) => b.textContent)).toEqual(["Backup guard", "Last-resort stop", "Automatic halts", "Emergency stops", "Show me first"]);
+    expect(sw("net_failsafe_stops").disabled).toBe(true);
+    expect(row("net_failsafe_stops").textContent).toContain("Not in use: this rule sells by its list");
+    await click(row("net_deadman").querySelector("button"));
+    expect(q('[role="dialog"]')!.textContent).toContain("If kaibo has not checked in for 3 minutes, the database acts, even with the Mac off. Main run only.");
+    await click(q('[role="dialog"] button'));
+    await settle(400);
+    await click(sw("net_watchdog"));
+    expect(row("net_watchdog").textContent).toContain("Switched off.");
+    expect(row("net_watchdog").textContent).toContain("Net off. Without the backup guard, nobody acts if kaibo freezes");
+    expect(row("net_watchdog").querySelector(".lc-chip")!.className).toContain("tn-amber");
+    expect(text()).toContain("Safety nets off · 1");
+    expect(q(".cp-bar-t")!.textContent).toBe("1 change1 net off");
+    await click(byText("button", "Review and save"));
+    await click(byText("button", "Save as version 4 and test"));
+    expect(text()).toContain("Save with 1 safety net off?");
+    expect(db.saves).toEqual([]);
   });
 
   it("desktop: the rail of groups, the controls and the summary card with Save as version N", async () => {
