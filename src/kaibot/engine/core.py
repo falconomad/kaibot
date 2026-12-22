@@ -1193,6 +1193,74 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
             return
         self._apply_rules(d, c)
 
+    def _load_profile(self, d: Day) -> None:
+        """M38 (#1907, decision 31): the run's profile version in force at this session's open (point-in-time; a
+        version saved later applies from the next session). Unreadable: raises, so the session start is tried
+        again every minute with buys held (never a guess). A Custom book past the hard ceilings is checked here:
+        on a broker not provably paper (`profile_limits.broker_is_paper`) the session is refused (entries off, the
+        level's own book manages what is held); invalid numbers are refused likewise."""
+        from kaibot.engine import run_profile
+        from kaibot.engine.live_daily import rules_for
+        from kaibot.engine.profile_limits import relaxed_refusal
+        from kaibot.risk.gate import relaxed_fields
+
+        d.profile, d.profile_relaxed, d.profile_refused = run_profile.read(self.store, self.run, d.open_utc), (), False
+        book = d.profile.book_settings() if d.profile is not None else None
+        if not book:
+            return
+        names = tuple(s.name for s in self.live_strategies() if s.holding is Holding.MULTI_DAY)
+        try:
+            rules = rules_for(names, self.policy(), self.level(), custom=book, paper=True)  # the relaxed set
+        except ValueError as e:
+            d.profile_refused = True
+            self._refuse_session(f"profile {d.profile.profile_id} v{d.profile.version} rejected: {e}")
+            return
+        d.profile_relaxed = tuple(dict.fromkeys(f for r in rules for f in relaxed_fields(r.builder.limits)))
+        for r in rules:
+            why = relaxed_refusal(r.builder.limits, self.broker)
+            if why is not None:
+                d.profile_refused = True
+                self._refuse_session(f"profile {d.profile.profile_id} v{d.profile.version}: {why}")
+                return
+
+    def profile_book(self) -> tuple[tuple | None, dict | None, bool]:
+        """M38 (#1907): (cache key, Custom's book settings, use the paper ceilings) for `live_daily.rules_for`.
+        No profile, not Custom, nothing set, or the profile refused: (None, None, False), today's book exactly."""
+        from kaibot.engine.profile_limits import broker_is_paper
+
+        d = self.day
+        p = d.profile if d is not None else None
+        book = p.book_settings() if p is not None else None
+        if not book or d.profile_refused:
+            return None, None, False
+        paper = bool(d.profile_relaxed) and broker_is_paper(self.broker)
+        return (p.profile_id, p.version, paper), book, paper
+
+    def _profile_prev_nets(self) -> set[str]:
+        """The nets the run's previous session_start named off (none before its first profiled session)."""
+        rows = self.store.select("event", {"run_id": f"eq.{self._rid()}", "type": "eq.session_start",
+                                           "order": "id.desc", "limit": "1"})
+        if not rows:
+            return set()
+        last = max(rows, key=lambda r: int(r.get("id") or 0))
+        return set((last.get("payload") or {}).get("nets_off") or [])
+
+    def _profile_start(self, d: Day) -> dict:
+        """session_start's profile part (decision 31 guardrail 5): the profile and its version, every book field
+        relaxed past the hard ceilings, every net the engine runs without (`nets_off`), and against the run's
+        previous session the nets newly off (`nets_off_new`) and on again (`nets_on_again`). The save itself is
+        logged by the server (`kaibot.run_profile_event`: profile_saved, safety_net_off, safety_net_on); this says
+        when the engine applied it. Nets saved off that the engine does not read yet: `nets_off_not_read`."""
+        p, prev = d.profile, self._profile_prev_nets()
+        off = list(p.nets_in_force())
+        out = {"profile": p.head(), "relaxed": list(d.profile_relaxed), "nets_off": off,
+               "nets_off_new": sorted(set(off) - prev), "nets_on_again": sorted(prev - set(off))}
+        if p.not_read():
+            out["nets_off_not_read"] = list(p.not_read())
+        if d.profile_refused:
+            out["profile_refused"] = True
+        return out
+
     def _apply_rules(self, d: Day, c: dict | None, late: bool = False) -> None:
         """The session's rules from the applied config `c` (None: the level's defaults). Invalid: refused."""
         lv_pol, lv_strats = self.policies[self.level()], self.level_strategies()
@@ -1786,6 +1854,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
     def _start_steps(self, today: date, open_utc: datetime, n_min: int, start_eq: float) -> None:
         """The session start's steps after its Day is built (`_start_day`). Raises: the start is then tried again."""
         self._load_rules(self.day)
+        self._load_profile(self.day)  # M38 (#1907): after the owner config (a refusal of either holds the entries)
         self._restore_session(self.day)
         self._corporate_actions(today)
         self._account_fees(today)  # #238: before the account check and the reconciliation below
@@ -1830,6 +1899,8 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         start = {"day": str(today), "start_equity": start_eq, "level": self.level(), "minutes": n_min}
         if self.experiments:
             start["experiments"] = self.experiments
+        if self.day.profile is not None:  # M38 (#1907, decision 31 guardrail 5): the profile and every net off
+            start.update(self._profile_start(self.day))
         self.store.event("session_start", start, self._rid())
         self._log_market_alarm(today)
 

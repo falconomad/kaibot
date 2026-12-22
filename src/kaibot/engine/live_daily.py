@@ -4127,10 +4127,11 @@ def for_engine(engine, load: Callable[[date, datetime], DailyData],
         from kaibot.strategies.base import Holding
 
         names = tuple(s.name for s in engine.live_strategies() if s.holding is Holding.MULTI_DAY)
-        key = (names, engine.level())
+        prof, custom, paper = engine.profile_book() if hasattr(engine, "profile_book") else (None, None, False)
+        key = (names, engine.level(), prof)  # M38 (#1907): a Custom run's book follows its profile version
         if key not in cache:
             cache.clear()
-            cache[key] = rules_for(names, engine.policy(), engine.level())
+            cache[key] = rules_for(names, engine.policy(), engine.level(), custom=custom, paper=paper)
         return cache[key]
 
     def known_ids() -> set[str]:

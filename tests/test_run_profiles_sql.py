@@ -162,7 +162,10 @@ def test_capabilities_say_exactly_which_settings_each_kind_exposes(db):
     assert kinds["custom"]["editable"] == CUSTOM_KEYS
     fields = {f["key"]: f for f in cap["fields"]}
     assert list(fields) == CUSTOM_KEYS
-    assert [k for k, f in fields.items() if f["live"]] == ["level"]  # only the level is read by the engine today
+    # what the engine reads today: 0103 the level; every later M38 migration flips its own (test_run_profile_live_sql)
+    from test_run_profile_live_sql import LIVE
+
+    assert [k for k, f in fields.items() if f["live"]] == LIVE
     assert fields["max_name_pct"]["default"] == {"conservative": 10, "balanced": 15, "aggressive": 20}
     assert fields["run_end_pct"]["default"] == {"conservative": 13, "balanced": 21, "aggressive": 27}
     assert fields["daily_loss_pct"]["default"] is None and fields["daily_loss_pct"]["off_ok"]
