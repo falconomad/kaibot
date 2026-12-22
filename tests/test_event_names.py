@@ -60,7 +60,7 @@ def test_the_dashboard_labels_are_generated_and_not_stale():
 
 
 def test_the_health_page_reads_the_generated_labels():
-    page = (ROOT / "apps" / "web" / "src" / "pages" / "Health.tsx").read_text()
+    page = (ROOT / "apps" / "web" / "src" / "pages" / "Safety.tsx").read_text()
     assert 'import { EVENT_LABELS } from "../lib/eventNames";' in page
     assert "const EV: Record<string, string> = EVENT_LABELS;" in page
     assert "engine_start: \"Engine started\"" not in page  # the hand-kept map is gone

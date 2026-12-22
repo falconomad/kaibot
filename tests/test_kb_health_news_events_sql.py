@@ -65,7 +65,7 @@ def test_0031_has_no_destructive_statement():
 
 
 def test_the_engine_sends_exactly_these_types():
-    """The poller's event names (ingest/news_poll.py) are the two 0031 adds, and Health.tsx labels both."""
+    """The poller's event names (ingest/news_poll.py) are the two 0031 adds, and Safety.tsx labels both."""
     src = (ROOT / "src" / "kaibot" / "ingest" / "news_poll.py")
     if src.exists():  # #355 may merge after this PR
         sent = set(re.findall(r'"(news_feed_[a-z_]+)"', src.read_text()))
