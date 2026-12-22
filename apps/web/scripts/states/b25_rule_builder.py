@@ -131,24 +131,16 @@ def blue_count(pg) -> int:
       }).length; }""")
 
 
-# A resize while a page transition runs aborts it ("Viewport size changed", an uncaught error of the browser's own), so the
-# running ones are counted and every resize waits for them.
-COUNT_VT = """(() => { const start = Document.prototype.startViewTransition; if (!start) return; window.__vt = 0;
-  Document.prototype.startViewTransition = function (...a) { const t = start.apply(this, a); window.__vt++;
-    const end = () => { window.__vt--; }; t.finished.then(end, end); return t; }; })()"""
-
-
-def still(pg):
-    """Wait until no page transition runs (and none starts in the next two frames)."""
-    for _ in range(2):
-        pg.wait_for_function("() => !window.__vt", timeout=15000)
-        pg.evaluate("() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
+# These checks resize the window (full-page pictures, the 760 px crossing), and a draft saves by itself at any moment: a page
+# transition caught by a resize is aborted by the browser ("Viewport size changed", an uncaught error of its own). So they
+# run as a browser without view transitions, which the app supports; the transitions have tests of their own.
+NO_VT = "delete Document.prototype.startViewTransition"
 
 
 def page(browser, dist, mock, w, h, path):
     ctx = mc.context(browser, mc.CLOSED, viewport={"width": w, "height": h}, is_mobile=w < 761, has_touch=w < 761)
     ctx.add_init_script(mc.signed_in(mc.CLOSED))
-    ctx.add_init_script(COUNT_VT)
+    ctx.add_init_script(NO_VT)
     ctx.route("**/*", serve(mock, dist, mc.CLOSED))
     pg = ctx.new_page()
     pg.goto(audit.APP + path, wait_until="load")
@@ -183,7 +175,6 @@ def look(pg, name, w, fails, must=(), never=(), blue=True):
             fails.append(f"{name} @{w}: shows {n!r}")
     caught = pg.evaluate(mc.BOUNDARY_JS)
     # the screenshot last: a full-page capture resizes the page for a moment
-    still(pg)
     pg.screenshot(path=str(SHOTS / f"{name}_{w}.png"), full_page=True)
     if caught:
         fails.append(f"{name} @{w}: error boundary {caught}")
@@ -192,6 +183,46 @@ def look(pg, name, w, fails, must=(), never=(), blue=True):
         if b:
             fails.append(f"{name} @{w}: {b} blue element(s) besides the primary action")
     return body
+
+
+SMALL = """() => [...document.querySelectorAll('main button, main input, .sheet button')]
+  .map((e) => [e, e.getBoundingClientRect()]).filter(([e, r]) => r.width && (r.width < 43.5 || r.height < 43.5) && !['checkbox', 'radio'].includes(e.type))
+  .map(([e, r]) => (e.getAttribute('aria-label') || e.textContent).slice(0, 30) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height))"""
+
+
+def targets(pg, what, fails):
+    small = pg.evaluate(SMALL)
+    if small:
+        fails.append(f"{what}: targets under 44 px: {small[:4]}")
+
+
+def steps(pg, w, fails):
+    """#1943: each step's picture answers, with the pinned sentence and the step bar in view (phone)."""
+    def said(sel):
+        return pg.locator(sel).first.inner_text()
+    pg.locator(".rb-wall button").nth(2).click()
+    if " · " not in said(".rb-wallbox [role=status]"):
+        fails.append(f"r4_step1 @{w}: a tile does not say its company and sector")
+    for i in range(1, 6):
+        pg.get_by_role("button", name="Next", exact=False).click()
+        pg.wait_for_timeout(400)
+        targets(pg, f"r4_step{i + 1} @{w}", fails)
+        if i == 2:
+            pg.locator(".rb-play button").click()
+            pg.wait_for_timeout(1700)
+            if "so it is" not in said(".rb-play [role=status]"):
+                fails.append(f"r4_step3 @{w}: the slip says nothing")
+        if i == 3:
+            pg.get_by_role("radio", name="Monthly").click()
+            pg.wait_for_timeout(300)
+            if "it ranks and decides" not in said(".rb-moments"):
+                fails.append(f"r4_step4 @{w}: monthly does not say when it decides")
+            pg.get_by_role("radio", name="Weekly").click()
+        if i == 4 and "Sample" not in said(".rb-scene"):
+            fails.append(f"r4_step5 @{w}: the drawn market is not marked as a sample")
+        box = pg.locator(".rules-stepbar").bounding_box()
+        if box is None or box["y"] + box["height"] > pg.viewport_size["height"] + 1:
+            fails.append(f"r4_step{i + 1} @{w}: Back and Next are not in view ({box})")
 
 
 NO_FUTURE = ("Run", "trades a month", "trades/mo", "estimated", "a year")
@@ -235,6 +266,9 @@ def run(browser, dist, fails: list[str]) -> None:
             pg.get_by_role("button", name="Back").click()
             pg.get_by_role("button", name="Back").click()
             pg.get_by_role("button", name="Back").click()
+            steps(pg, w, fails)
+            pg.locator(".rules-dots button").first.click()
+            pg.wait_for_timeout(400)
         # pick a list with a refused ticker: freezing is blocked with the reason
         pg.get_by_role("radio", name="One of my lists").click()
         pg.wait_for_timeout(800)
