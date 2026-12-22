@@ -64,7 +64,7 @@ export function ActivityScreen() {
     </View>
   );
   const empty = q.isPending ? <Loading what="the activity" /> : q.isError ? <ErrorState compact what="The activity" error={q.error} retry={() => void q.refetch()} />
-    : <EmptyState next={a.emptyNext} action={!a.any && run.kind === "paper" ? <Button kind="link" label="What the rule does ›" onPress={() => router.navigate("/rule")} /> : undefined}>{emptyText({ replay: run.kind === "replay", symbol, any: a.any })}</EmptyState>;
+    : <EmptyState next={a.emptyNext} action={!a.any && run.kind === "paper" ? <Button kind="link" style={{ alignSelf: "center" }} label="What the rule does ›" onPress={() => router.navigate("/rule")} /> : undefined}>{emptyText({ replay: run.kind === "replay", symbol, any: a.any })}</EmptyState>;
   const shown = q.isPending || (q.isError && !q.data) ? [] : a.shown;
   return (
     <Screen anchor="activity" fixed flush testID="activity">

@@ -2,7 +2,7 @@
 // Custom's set-up on its own page. With no profiles on the server yet only kaibo default can start.
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { View } from "react-native";
+import { View, useWindowDimensions } from "react-native";
 import { NAME } from "@kaibot/shared/brand";
 import { CARD, PICKER_WORDS } from "@kaibot/shared/profiles/cards";
 import { KIND_ICON } from "@kaibot/shared/profiles/colour";
@@ -59,11 +59,13 @@ const Back = ({ label, onPress }: { label: string; onPress: () => void }) => { c
 
 /** "kaibo does it all.": every setting and net, then the start. Without `s` it only explains. */
 export function DefaultSheet({ open, onClose, s }: { open: boolean; onClose: () => void; s?: ProfileStart }) {
+  // the start stays in sight, as on the web; on a short screen it comes after the list
+  const tall = useWindowDimensions().height >= 740, start = s && <StartFooter s={s} label={`Start with ${CARD.default.title}`} intent={{ kind: "default", settings: {} }} />;
   return (
-    <Sheet open={open} onClose={onClose} title={`${NAME} does it all.`} busy={s?.start.isPending} testID="default-sheet">
+    <Sheet open={open} onClose={onClose} title={`${NAME} does it all.`} busy={s?.start.isPending} footer={tall ? start : undefined} testID="default-sheet">
       <T tone="text2">{`You choose the pot. ${NAME} chooses the stocks, buys, sells and watches itself. Every safety net is on and cannot be switched off in this profile.`}</T>
       <NetRows level="balanced" />
-      {s && <StartFooter s={s} label={`Start with ${CARD.default.title}`} intent={{ kind: "default", settings: {} }} />}
+      {!tall && start}
     </Sheet>
   );
 }
