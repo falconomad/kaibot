@@ -156,6 +156,8 @@
 .pf-lv-conservative { color: var(--lv-steady); }
 .pf-lv-balanced { color: var(--lv-balanced); }
 .pf-lv-aggressive { color: var(--lv-hunter); }
+/* light: Steady's and Balanced's blues are too pale for text on the profile's tint (1.8 and 4.0 to 1); the arc keeps them */
+:root[data-theme="light"] :is(.pf-lv-conservative, .pf-lv-balanced, .pf-lv-aggressive, .pf-gauge-fig) { color: var(--sea-ink); }
 @keyframes pf-rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .pf-switch-row { display: flex; align-items: center; gap: var(--sp-3); }
 .pf-switch-text { flex: 1; display: flex; flex-direction: column; gap: var(--sp-1); }
