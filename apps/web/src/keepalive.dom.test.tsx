@@ -123,7 +123,7 @@ describe("tab pages stay mounted (P7-4)", () => {
   it("the kept pages are the tab and segment pages, and the shell renders them under one Suspense", () => {
     expect(KEPT).toEqual(expect.arrayContaining(["/", "/positions", "/activity", "/rule/rules", "/rule/lists", "/rule", "/safety", "/more", "/results"]));
     expect(KEPT).not.toContain("/positions/:id");
-    expect(shellSrc).toMatch(/<Suspense fallback=\{<PageSkeleton page=\{skeletonFor\(pathname, search\)\} \/>\}>\s*<KeptPages context=/); // D7-10
+    expect(shellSrc).toMatch(/<Suspense fallback=\{<PageSkeleton page=\{skeletonFor\(pathname, search\)\} \/>\}>\s*<KeptPages tabs=\{tabs\} ready=\{ready\} context=/); // D7-10
     expect(shellSrc).not.toMatch(/RouteVisit|VisitContext\.Provider/); // a chart draws once per app start, not per visit
   });
 });
@@ -150,8 +150,8 @@ describe("no skeleton on the way to a page (P7-3)", () => {
   });
 
   it("the tab pages' chunks are loaded at the first idle moment after the owner's first screen; pages have no Suspense of their own", () => {
-    expect(mainSrc).toMatch(/const TAB_PAGES = \[Health, Positions, Tape, Rules, StockLists, Rule, More, Results, Settings\];/);
-    expect(mainSrc).toContain("if (isOwner) { prefetchSafetyWhenIdle(); preloadTabsWhenIdle(); }");
+    expect(mainSrc).toMatch(/const TAB_PAGES = \[Health, Positions, Tape, Rules, StockLists, Rule, More, Results, Settings, TradeDetailPage, RuleScreen, HowItDecides\];/);
+    expect(mainSrc).toContain("if (isOwner) { prefetchSafetyWhenIdle(); preloadTabsWhenIdle(() => setReady(true)); }");
     expect(mainSrc).toContain("<PageBoundary key={name} name={name} fallback={fallback}>{el}</PageBoundary>");
     expect(mainSrc).not.toMatch(/const (Positions|Tape|Rules|More|Results|Rule|Settings|Health) = lazy\(/);
   });
