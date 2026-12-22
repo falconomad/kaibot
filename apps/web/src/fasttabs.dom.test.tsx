@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, startTransition, Suspense, use, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { CALM_MS, calm } from "./lib/prefetch";
 import { KeptPages } from "./components/KeptPages";
 import { TabBar, useRunCtx } from "./components/Shell";
 import mainSrc from "./main.tsx?raw";
@@ -112,6 +113,22 @@ describe("a change of tab", () => {
   it("only a push or a Back uses the browser's page transition", () => {
     expect(shellSrc).toContain('drawn.current !== visit && (d === "forward" || d === "back") ? "kb-nav" : "none"');
     expect(shellSrc).toContain("<ViewTransition default={vt}>");
+  });
+});
+
+describe("the warm-up (lib/prefetch calm)", () => {
+  it("waits while a finger was just on the screen, so a tapped page does not wait for the others", async () => {
+    vi.useFakeTimers();
+    let ok = false;
+    window.dispatchEvent(new Event("pointerdown"));
+    void calm().then(() => { ok = true; });
+    await vi.advanceTimersByTimeAsync(CALM_MS - 300);
+    window.dispatchEvent(new Event("pointerdown"));
+    await vi.advanceTimersByTimeAsync(CALM_MS - 100);
+    expect(ok).toBe(false);
+    await vi.advanceTimersByTimeAsync(1_300);
+    expect(ok).toBe(true);
+    expect(mainSrc).toContain("for (const p of pages) { await calm(); await p.preload(); }");
   });
 });
 

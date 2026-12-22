@@ -54,6 +54,21 @@ export function prefetchSafetyWhenIdle(env: Env = {}): boolean {
   return true;
 }
 
+/** The finger was on the screen this recently: the page it asked for comes first (ms). */
+export const CALM_MS = 1_200;
+let touched = -Infinity;
+if (typeof window !== "undefined") window.addEventListener("pointerdown", () => { touched = performance.now(); }, { capture: true, passive: true });
+/** Resolves at an idle moment with no touch in the last CALM_MS. The warm-up waits for it before every step: loading and
+ *  starting the other pages' code while a tapped page is being drawn made that page wait for all of them. */
+export async function calm(): Promise<void> {
+  for (let left; (left = touched + CALM_MS - performance.now()) > 0;) await new Promise((r) => setTimeout(r, left));
+  await new Promise<void>((r) => {
+    const idle = (globalThis as { requestIdleCallback?: Idle }).requestIdleCallback; // not in Safari
+    if (idle) idle(() => r(), { timeout: 1_000 }); else setTimeout(r, 30);
+  });
+  if (touched + CALM_MS > performance.now()) return calm();
+}
+
 /** A lazy route's import that tries once more after a short wait: one dropped request is not a failed page. */
 export function importWithRetry<T>(load: () => Promise<T>, waitMs = 1_000): Promise<T> {
   return load().catch(() => new Promise<T>((ok, no) => setTimeout(() => { load().then(ok, no); }, waitMs)));
