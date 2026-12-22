@@ -51,7 +51,7 @@ describe("the pieces", () => {
     expect(() => subscriptionParts({ endpoint: "https://x/", toJSON: () => ({}) })).toThrow();
     expect(deviceName(IPHONE, 5)).toBe("iPhone");
     expect(deviceName(MAC, 0)).toBe("This computer");
-    expect(DEFAULT_CATEGORIES).toEqual(["plan", "reminder", "order", "summary", "safety"]);
+    expect(DEFAULT_CATEGORIES).toEqual(["plan", "reminder", "order", "summary", "rule_test", "safety"]);
     expect(CATEGORIES.map((c) => c.id)).toEqual(DEFAULT_CATEGORIES);
   });
 });
@@ -140,7 +140,31 @@ describe("the Settings card", () => {
     expect(text()).not.toContain(MANY_ORDERS);
     await activate(button("Turn on for this device"));
     await settle();
-    expect(rec.sub).toHaveBeenCalledWith(expect.objectContaining({ categories: ["plan", "reminder", "summary", "safety"], quietFrom: "22:00", quietUntil: "07:00" }));
+    expect(rec.sub).toHaveBeenCalledWith(expect.objectContaining({ categories: ["plan", "reminder", "summary", "rule_test", "safety"], quietFrom: "22:00", quietUntil: "07:00" }));
+  });
+
+  it("#1622: the rule-test kind is listed and on; a device whose stored list lacks it shows it off, and saving keeps her choice", async () => {
+    const box = () => [...document.querySelectorAll("label")].find((l) => l.textContent?.includes("When the test of a rule you made is done"))!.querySelector("input")!;
+    await mount(<PushCard />);
+    await settle();
+    expect(box().checked).toBe(true);
+    expect(text()).toContain("Your rule's test is in");
+    await activate(button("Turn on for this device"));
+    await settle();
+    const old = ["plan", "reminder", "order", "summary", "safety"];
+    rec.status.mockResolvedValue({ ...STATUS, devices: [{ endpoint: made.endpoint, channel: "webpush", device: "This computer", categories: old,
+      quiet_from: null, quiet_until: null, tz: "Europe/Berlin", active: true, created_at: "2026-12-12T20:00:00Z", last_ok: null, last_error: null, last_error_at: null }] });
+    await unmount();
+    await mount(<PushCard />);
+    await settle();
+    expect(box().checked).toBe(false);
+    await activate(button("Save"));
+    await settle();
+    expect(rec.sub).toHaveBeenLastCalledWith(expect.objectContaining({ categories: old }));
+    await doing(() => { box().click(); });
+    await activate(button("Save"));
+    await settle();
+    expect(rec.sub).toHaveBeenLastCalledWith(expect.objectContaining({ categories: [...old, "rule_test"] }));
   });
 
   it("permission refused: says how to allow it, nothing is saved", async () => {

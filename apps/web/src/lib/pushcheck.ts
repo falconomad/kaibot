@@ -9,7 +9,7 @@
 //   be made without a tap, or permission withdrawn), Settings says "Notifications are off on this device".
 // Lazy: not in the first load (main.tsx imports it when idle). `decide` is pure: unit-tested in pushcheck.test.ts.
 import { api, type NotifyDevice } from "./api";
-import { deviceZone, keyBytes, pickKey, APP_VAPID_KEY, subscriptionParts } from "./push";
+import { CATEGORIES, deviceZone, keyBytes, pickKey, APP_VAPID_KEY, subscriptionParts } from "./push";
 
 export const PUSH_KEY = "kb.push.device";
 export const PUSH_OFF_KEY = "kb.push.off";
@@ -17,16 +17,24 @@ export const PUSH_OFF_KEY = "kb.push.off";
 /** What this device turned on, as it was saved. */
 export interface Remembered { endpoint: string; device: string; categories: string[]; quietFrom: string | null; quietUntil: string | null }
 
+/** The kinds there were before this device wrote down which kinds it was asked about (#1622). */
+const FIRST_KINDS: string[] = ["plan", "reminder", "order", "summary", "safety"];
+
 export function remember(r: Remembered): void {
-  try { localStorage.setItem(PUSH_KEY, JSON.stringify(r)); localStorage.removeItem(PUSH_OFF_KEY); } catch { /* storage blocked: nothing to remember */ }
+  try { localStorage.setItem(PUSH_KEY, JSON.stringify({ ...r, asked: CATEGORIES.map((c) => c.id) })); localStorage.removeItem(PUSH_OFF_KEY); } catch { /* storage blocked: nothing to remember */ }
 }
 export function forget(): void {
   try { localStorage.removeItem(PUSH_KEY); localStorage.removeItem(PUSH_OFF_KEY); } catch { /* storage blocked */ }
 }
 export function remembered(): Remembered | null {
   try {
-    const r = JSON.parse(localStorage.getItem(PUSH_KEY) ?? "null") as Remembered | null;
-    return r && typeof r.endpoint === "string" && Array.isArray(r.categories) ? r : null;
+    const r = JSON.parse(localStorage.getItem(PUSH_KEY) ?? "null") as (Remembered & { asked?: string[] }) | null;
+    if (!r || typeof r.endpoint !== "string" || !Array.isArray(r.categories)) return null;
+    // #1622: a kind added since these settings were saved is on, as in the database (0101); one she turned off stays off.
+    // Without this, a replaced subscription would be sent with the old list and drop the new kind without a word.
+    const { asked, ...mem } = r;
+    const known = Array.isArray(asked) ? asked : FIRST_KINDS;
+    return { ...mem, categories: [...r.categories, ...CATEGORIES.map((c) => c.id).filter((k) => !known.includes(k) && !r.categories.includes(k))] };
   } catch { return null; }
 }
 /** Why notifications stopped on this device, as the last check found it (null: they did not, or never were on). */
