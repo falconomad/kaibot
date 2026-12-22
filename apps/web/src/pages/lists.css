@@ -1,8 +1,6 @@
 /* My lists (Rules › Lists): the saved-list editor's styles, loaded with its chunk (pages/MyLists.tsx), so the first load
    does not carry them. Kept from the retired Strategy page's stylesheet (#723) when its pages were removed (#1602, owner
    17 Dec 2026); the rules are unchanged and in their old order. The switch (.kb-tog) stays in app.css (Settings). */
-/* On a phone the saved lists sit in a sideways scroller, which cuts off anything drawn outside it: their focus ring is
-   drawn just inside the card instead (#327). */
 .kb-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); }
 .kb-warn { color: var(--warn-text); }
 /* 260 px basis (mobile audit follow-up): where the field and its button cannot both fit, the button goes under the field
@@ -13,7 +11,6 @@
 .kb-search:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* S69 My lists (board 10 / 10m) */
 .kb-ml { display: flex; flex-direction: column; gap: var(--sp-4); }
-/* C7-13 (#1676): which rules pick from the list */
 .kb-ml-field { display: flex; flex-direction: column; gap: var(--sp-2); }
 .kb-ml-field > .kb-search { flex: none; } /* in a column, 220px basis became 220px of height (18 Nov) */
 .kb-ml-label { font-size: var(--t-cap); font-weight: 600; color: var(--slate); }
@@ -39,13 +36,10 @@
   font-size: var(--t-sm); line-height: 1.5; }
 .kb-ml-lock { display: flex; gap: var(--sp-3); padding-top: var(--sp-4); border-top: 1px solid var(--rule); font-size: var(--t-sm); color: var(--slate); line-height: 1.5; }
 @media (max-width: 760px) {
-  /* B7-11 (#1628): the saved lists are rows, one under the other (no sideways strip that hid the selected card) */
   .kb-ml-addrow { flex-wrap: wrap; }
 }
-/* (app.css, v4 PR 1) the saved lists' phone carousel scrolls inside its row instead of widening the page (audit #1): each
-   card's screen-reader text is absolutely positioned, so the card must be its containing block. */
 .kb-chip-info { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
-/* M37 (#1627 #1628 #1629): suggestions under the box, the editor's heading, Undo, the next step; lists as rows on a phone */
+/* M37 (#1627 #1628 #1629): suggestions under the box, the editor's heading, Undo, the next step */
 .kb-ml-editing { margin: 0; font-size: var(--t-sm); font-weight: 600; }
 .kb-sugg { list-style: none; margin: 0; padding: var(--sp-1) 0; border: 1px solid var(--rule); border-radius: var(--r-row); background: var(--surface); }
 .kb-sugg-row { width: 100%; min-height: 48px; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-3); border: 0; border-radius: 0; background: transparent;
@@ -58,8 +52,6 @@
   align-self: flex-start; font-size: var(--t-sm); }
 .kb-undo .linkbtn { color: var(--paper); min-height: 44px; font-weight: 600; }
 .kb-ml-next { margin: 0; }
-@media (max-width: 760px) {
-}
 /* #1943: the editor in its list's hue, how full it is as a bar, and the stocks as tiles with their tickers. A tile opens the
    stock's facts; its x takes it off the list. A ticker that is refused or still waiting keeps a row, for its reason. */
 .kb-ml-edit { display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-4); border-radius: var(--r-row); border: 1px solid var(--hl, var(--rule)); background: var(--surface); }

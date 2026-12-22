@@ -221,7 +221,7 @@ describe("B7-5 (#1622): a waiting test is read again every minute", () => {
     db.rules = [{ ...draft, id: "2", name: "Quality dip", state: "frozen", frozen_at: "2026-12-17T21:30:00Z", test: { state: "queued", idea_no: 4 } }];
     await mount(<RuleScreen />, { ctx, path: "/rule/rules/2", route: "/rule/rules/:id" });
     await settle(); await settle();
-    expect(page()).toContain("Waiting for its test: expected by Fri 18 Dec.");
+    expect(page()).toContain("Waiting for its testExpected by Fri 18 Dec.");
     expect(page()).toContain("kaibo's queue says: Not run yet: the request waits in the queue for the test runner's next run.");
   });
 });

@@ -1,6 +1,6 @@
 /* The clean-up's plain cards (components/Cards.tsx; cleanup.md 1): surface, one hairline, no fill, no shadow. The tones are
    tiles.css .tn-…: --tn the colour, --tt its tint, --tl its line. */
-.lc { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--rule); border-radius: 20px; overflow: hidden; } /* token-exempt: the clean-up's card corner */
+.lc { position: relative; list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--rule); border-radius: 20px; overflow: hidden; } /* token-exempt: the clean-up's card corner */
 .lc-ic { flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .lc-chev { color: var(--stale); }
 .lc-row, .lc-top { display: flex; align-items: center; gap: var(--sp-3); width: 100%; height: auto; box-sizing: border-box; border: 0; border-radius: 0; background: none; color: var(--ink);
