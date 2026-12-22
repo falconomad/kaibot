@@ -1,4 +1,4 @@
-"""Draw the logos that hold the tile rule (scripts/logo_colors.py, src/lib/logotile.ts) to one answer (dev-only, Pillow):
+"""Draw the logos that hold the tile rule (scripts/logo_colors.py, src/lib/logotile.ts) to one answer (Pillow):
 every case the rule tells apart, saved as a real PNG, WebP or JPEG, read back, and written with its answer to
 scripts/logo_fixtures.json. No company's logo is in it. Look at the answers before committing a change to them.
 
