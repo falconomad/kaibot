@@ -40,6 +40,7 @@ import { ExtendedPot} from "../components/Extended";
 import { FreshNote } from "../components/Fresh";
 import { carryHoldText} from "../lib/plantoday";
 import { type HoldingRow, type SortDir, type SortKey, nearestSell, sectorName, sellShort, sortRows, totals, weightText } from "../lib/holdings";
+import { BOOK_LEVELS } from "../lib/model";
 import { useLayout } from "../lib/useLayout";
 import { DAY_STOPS, NO_TRADES, cashLine, closedLine, ruleAndPrices, soldLine, soldNewest, type NextOrder, type Open, PHONE_SORTS, type PhoneSort, SOLD_PAGE, TRADES_PAGE, countWords, holdingFacts, nextClose, openKey, openRowWords, pagerText, pctOf, phoneOrder, secOf, shareWords, dayListHidden, stopWords } from "../lib/portfolioview";
 import { HOLDING_STOP } from "../lib/stopfacts";
@@ -78,7 +79,7 @@ export function Positions() {
     prevLabel: at > 0 ? `Previous: ${shownOpen[at - 1].symbol}` : "Previous", nextLabel: at < shownOpen.length - 1 ? `Next: ${shownOpen[at + 1].symbol}` : "Next" };
   // owner, 22 Dec 2026: the pot as a ring. Only of a pot and a book that were read: all cash is a ring too, day one is none
   const ring = !showClosed && countKnown && pot !== null && pot > 0
-    ? <PotRing stocks={open.map((o) => ({ symbol: o.symbol, value: o.value, sector: secOf(o) }))} cash={Math.max(0, pot - invested)} pot={pot} only={only} onOnly={setOnly} /> : null;
+    ? <PotRing stocks={open.map((o) => ({ symbol: o.symbol, value: o.value, sector: secOf(o) }))} cash={Math.max(0, pot - invested)} pot={pot} limit={run.level ? BOOK_LEVELS[run.level].sectorPct : null} only={only} onOnly={setOnly} /> : null;
   const list = open.length ? (
             <>
             {/* #1324: from 761 px a table (pos-table); phones keep the rows (pos-rows) */}

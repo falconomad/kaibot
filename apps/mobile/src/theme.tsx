@@ -21,7 +21,7 @@ const make = (scheme: "dark" | "light"): Theme => {
   const g = groups[scheme], c: Colours = scheme === "light" ? light : dark;
   return { scheme, c, space, type, radius, size, duration, ease, glow: g.glow,
     tone: (k) => g.tones[k] as ToneColours,
-    hue: (k) => { const n = k.replace(/^hue-/, "") as keyof typeof g.hues; return (g.hues[n] ?? g.hues.other) as HueColours; },
+    hue: (k) => { const n = k.replace(/^hue-/, "") as keyof typeof g.hues; return (g.hues[n] as HueColours | undefined) ?? { h: c.text2, ht: c.surface2, hl: c.lineStrong }; },
     pick: (p) => p[scheme === "light" ? 1 : 0],
     profile: (k) => ({ default: { hue: c.pDefault, tint: c.pDefaultTint, line: c.pDefaultLine, fill: c.fillBlue, fill2: c.fillBlue2 },
       guided: { hue: c.pGuided, tint: c.pGuidedTint, line: c.pGuidedLine, fill: c.fillCyan, fill2: c.fillCyan2 },

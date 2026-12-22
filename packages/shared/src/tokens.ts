@@ -463,16 +463,6 @@ export const groups = {
         h: "#7CCBE4",
         ht: "#052B36",
         hl: "#115667"
-      },
-      other: {
-        h: "#C0C5CD",
-        ht: "#1B1E23",
-        hl: "#40454F"
-      },
-      cash: {
-        h: "#40454F",
-        ht: "#1B1E23",
-        hl: "#40454F"
       }
     },
     glow: "#0F1F39"
@@ -613,16 +603,6 @@ export const groups = {
         h: "#005F75",
         ht: "#D6F0F9",
         hl: "#9FD4E6"
-      },
-      other: {
-        h: "#40454F",
-        ht: "#E4E6EA",
-        hl: "#808692"
-      },
-      cash: {
-        h: "#808692",
-        ht: "#E4E6EA",
-        hl: "#808692"
       }
     },
     glow: "#D9E9FF"
