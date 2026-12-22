@@ -40,8 +40,6 @@ export function StockLists() {
   return (
     <>
       <RulesHead at="lists" />
-      <p className="muted lists-intro">A list or a theme picks which stocks a rule may buy. Nothing trades from a list: a rule
-        that picks from it must first pass its test, and {NAME} buys only after you confirm.</p>
       <RadioGroup label="Show" className="seg lists-tabs" value={tab} onChange={show}
         options={[{ value: "lists" as const, label: "My lists" }, { value: "themes" as const, label: "Themes" }]} />
       {tab === "lists" ? (
@@ -49,13 +47,14 @@ export function StockLists() {
           <MyListsCard ed={ed} />
         </section>
       ) : (
-        <section className="card lists-card" aria-labelledby="th-h">
-          <h2 id="th-h">Themes</h2>
-          <p className="muted rules-hint">Stocks grouped by theme. Pick one or more and save them as a list; it then works like
-            any of your lists, and you can add or remove stocks.</p>
-          <ThemeLists idPrefix="sl-th" onSaved={(nm) => { opened.current = null; setOpen(nm); show("lists"); }} />
+        <section className="lists-card" aria-labelledby="th-h">
+          <h2 id="th-h" className="sr-only">Themes</h2>
+          <p className="muted lists-intro">Tap one to see its stocks. Pick one or more and save them as your own list.</p>
+          <ThemeLists idPrefix="sl-th" preview onSaved={(nm) => { opened.current = null; setOpen(nm); show("lists"); }} />
         </section>
       )}
+      <p className="muted lists-intro lists-foot">A list or a theme picks which stocks a rule may buy. Nothing trades from a list: a rule
+        that picks from it must first pass its test, and {NAME} buys only after you confirm.</p>
     </>
   );
 }

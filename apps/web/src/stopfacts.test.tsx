@@ -22,7 +22,7 @@ import { JournalSteps } from "./components/TradingState";
 import type { Health as HealthResp, Heartbeat, Overview } from "./lib/api";
 import { type Book, parseBook } from "./lib/book";
 import { nextAction } from "./lib/nextaction";
-import { FAILSAFE_TEXT, FAILSAFE_UNDONE, UNKNOWN_STOPS, allByDesign, anyStop, endLine, holdingsLine, keepsStops, salesLine,
+import { FAILSAFE_TEXT, FAILSAFE_NONE, UNKNOWN_STOPS, allByDesign, anyStop, endLine, holdingsLine, keepsStops, salesLine,
   stopFacts, stopSection } from "./lib/stopfacts";
 import { Health, SAFETY_NET_TEXT, WATCHDOG_TEXT } from "./pages/Safety";
 import { HowItDecides, steps } from "./pages/HowItDecides";
@@ -116,7 +116,7 @@ describe("the check itself", () => {
   });
   it("and passes what is true of a rule without stop orders", () => {
     for (const t of [NO_STOP, NO_STOP_NAMED, "Safety stop at the broker none by design: the rule sells by its list at a close", "Sales go on as usual.",
-      "No safety stop at the broker for GM. kaibo places it again.", FAILSAFE_TEXT, FAILSAFE_UNDONE, WATCHDOG_TEXT, SAFETY_NET_TEXT, endLine(STOPS),
+      "No safety stop at the broker for GM. kaibo places it again.", FAILSAFE_TEXT, FAILSAFE_NONE, WATCHDOG_TEXT, SAFETY_NET_TEXT, endLine(STOPS),
       "A language model never picks a stock, a price, a size, a stop or the moment to sell.", "Daily stop (flatten and halt) −3%",
       "Live prices are from one exchange (IEX). The stop line and P&L use confirmed closing marks.",
       "Broker-side stop and target on every day trade, fresh quotes only", "kaibo stops new buys. It keeps selling by its rule."])
@@ -255,7 +255,7 @@ describe("each text the audit named, with the book as it is", () => {
     expect(t).toContain("The book as a whole has an end rule instead: if it falls 27% from its peak, kaibo sells all of it and retires the rule.");
     expect(t).toContain("Until they are in, it makes no new decision. Sales go on as usual.");
     expect(t).toContain("kaibo stops new buys. It keeps selling by its rule. A halt shows as a red line on every page.");
-    expect(t).toContain(`${FAILSAFE_TEXT} ${FAILSAFE_UNDONE}`);
+    expect(t).toContain(`${FAILSAFE_TEXT} ${FAILSAFE_NONE}`);
     expect(claims(t)).toEqual([]);
     expect(t).not.toMatch(/Every holding has|safety stop/);
     // the page is built from the facts, not from a list of fixed sentences
@@ -314,9 +314,9 @@ describe("each text the audit named, with the book as it is", () => {
     expect(t).toContain(WATCHDOG_TEXT);
     expect(t).toContain(SAFETY_NET_TEXT);
     expect(WATCHDOG_TEXT).toBe("A separate process on the same Mac. If kaibo goes quiet while the market is open, it cancels buys that have not filled "
-      + "and puts an emergency stop order, 10% below the last price, under each multi-day stock that has no stop order. At 15:55 ET it sells day-trade shares only. It does not sell the multi-day stocks.");
+      + "and puts an emergency stop order, 10% below the last price, only under stocks whose rule was tested with stop orders (Trend momentum was not: it sells by its list). At 15:55 ET it sells day-trade shares only. It does not sell the multi-day stocks.");
     expect(SAFETY_NET_TEXT).toBe("If kaibo has not checked in for more than 3 minutes while the market is open, the database does the backup guard's job by itself, even if your Mac is off: "
-      + "it cancels buys that have not filled and puts an emergency stop order under each multi-day stock that has none. At 15:56 ET it sells day-trade shares only. It does not sell the multi-day stocks.");
+      + "it cancels buys that have not filled and puts an emergency stop order only under stocks whose rule was tested with stop orders. At 15:56 ET it sells day-trade shares only. It does not sell the multi-day stocks.");
     expect(claims(t)).toEqual([]);
   });
 

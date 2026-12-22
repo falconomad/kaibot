@@ -85,7 +85,7 @@ describe("stacked logos on a saved list's card", () => {
     const tiles = [...card.querySelectorAll(".kb-lstack .badge")];
     expect(tiles).toHaveLength(5);
     expect(tiles[4].classList.contains("logo")).toBe(false);
-    expect(tiles[4].textContent).toBe("ZQA");
+    expect(tiles[4].textContent).toBe("ZQAE");               // #1943: the whole ticker, never cut
     expect(imgs(card)).toHaveLength(4);
   });
 

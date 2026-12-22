@@ -50,7 +50,7 @@ describe("the badges", () => {
     expect(sheet.textContent).toContain("Safety nets off on Custom test");
     expect(sheet.textContent).toContain("Emergency stops");
     expect(sheet.textContent).toContain("Automatic halts");
-    expect(sheet.textContent).toContain("A stock held while kaibo is quiet has nothing under it.");
+    expect(sheet.textContent).toContain("A rule with stop orders would have nothing under its stocks while kaibo is quiet.");
   });
 
   it("Flexible with the filter off: Market filter off, no nets badge", async () => {

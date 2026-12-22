@@ -283,11 +283,18 @@ describe("B7-4 (#1621): the list-size rule, said where the list is chosen", () =
     await mount(<RuleScreen />, { ctx, path: "/rule/rules/5", route: "/rule/rules/:id" });
     await settle(); await settle(); await settle();
     expect(page()).toContain("Your list “Big 24” has 24 stocks, so the rule can hold at most 24. “Buys from the top” went from 30 to 24 to fit it.");
-    expect(document.querySelector(".rules-stepper output")?.textContent).toBe("24 stocks");
+    const slider = () => document.querySelector<HTMLInputElement>('input[type="range"][aria-label="Buys from the top"]')!;
+    expect([slider().value, slider().min, slider().max, slider().getAttribute("aria-valuetext")]).toEqual(["24", "5", "24", "24 stocks"]);
+    expect(page()).toContain("Your list has 24 stocks, so a line at rank 54 never sells one.");  // the server takes it (0073); said, not changed
     expect((document.querySelector('button[aria-label="More: Buys from the top"]') as HTMLButtonElement).disabled).toBe(true);
-    expect((document.querySelector('button[aria-label="30 stocks"]') as HTMLButtonElement).disabled).toBe(true);
-    await act(async () => { (document.querySelector('button[aria-label="10 stocks"]') as HTMLButtonElement).click(); });
-    expect(document.querySelector(".rules-stepper output")?.textContent).toBe("10 stocks");
+    await act(async () => { (document.querySelector('button[aria-label="Fewer: Buys from the top"]') as HTMLButtonElement).click(); });
+    expect(slider().value).toBe("23");
+    // the sell line cannot go above the number it buys, or past the menu's 100
+    const keep = document.querySelector<HTMLInputElement>('input[type="range"][aria-label="Keeps it until rank"]')!;
+    expect([keep.min, keep.max]).toEqual(["23", "100"]);
+    await act(async () => { button("Keep twice as many as it buys")!.click(); });
+    expect(keep.value).toBe("46");
+    expect(button("Keep twice as many as it buys")).toBeUndefined();
     expect(page()).not.toMatch(/at least 20/);
   });
 });

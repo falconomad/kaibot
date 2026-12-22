@@ -28,7 +28,7 @@ const ROWS: Row[] = [
   ["max_sector_pct", "limits", "number", null, 5, 100, 1, "%", true, true, 40, false, false],
   ["min_cash_pct", "limits", "number", null, 0, 50, 1, "%", true, true, 1, false, false],
   ["max_gap_loss_pct", "limits", "number", null, 1, 100, 1, "%", true, true, 15, false, false],
-  ["daily_loss_pct", "limits", "number", null, 0.5, 20, 0.5, "%", true, true, null, false, false],
+  ["daily_loss_pct", "limits", "number", null, 0.5, 20, 0.5, "%", true, true, LV(0.75, 1.5, 3), true, false],
   ["pass_cap", "limits", "bool", null, null, null, null, null, true, true, true, false, false],
   ["net_failsafe_stops", "nets", "bool", null, null, null, null, null, true, true, true, false, false],
   ["net_watchdog", "nets", "bool", null, null, null, null, null, true, true, true, false, true],

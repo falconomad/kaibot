@@ -1,0 +1,48 @@
+/* M38 colour v6 (work/m38/COLOURS.md, #1943): the sector hues and the rule builder's field hues. Loaded with the Rules screens, never in
+   the first load. A `.hue-…` class gives its element --h (text, icon, line), --ht (tint) and --hl (border); one hue per card. Colour never
+   stands alone: the word or the tick stays beside it. */
+:root {
+  --sec-tech: #99C1F4; --sec-tech-tint: #17273C; --sec-tech-line: #324E73;
+  --sec-comm: #B7B7F3; --sec-comm-tint: #24233C; --sec-comm-line: #494772;
+  --sec-disc: #D3AEE4; --sec-disc-tint: #2F1F36; --sec-disc-line: #5B4167;
+  --sec-health: #E6A8CA; --sec-health-tint: #361D2B; --sec-health-line: #683D56;
+  --sec-estate: #EFA8AC; --sec-estate-tint: #391D1F; --sec-estate-line: #6E3C41;
+  --sec-industrials: #EDAD90; --sec-industrials-tint: #391F13; --sec-industrials-line: #6D402C;
+  --sec-energy: #E1B581; --sec-energy-tint: #34220B; --sec-energy-line: #65461E;
+  --sec-staples: #C1C382; --sec-staples-tint: #28280C; --sec-staples-line: #4F501F;
+  --sec-utilities: #8DCFAB; --sec-utilities-tint: #0F2D1F; --sec-utilities-line: #255940;
+  --sec-financials: #78D0CA; --sec-financials-tint: #022D2B; --sec-financials-line: #085955;
+  --sec-materials: #7CCBE4; --sec-materials-tint: #052B36; --sec-materials-line: #115667;
+}
+:root[data-theme="light"] {
+  --sec-tech: #2B568B; --sec-tech-tint: #DFEDFE; --sec-tech-line: #B1CDF2;
+  --sec-comm: #504C8A; --sec-comm-tint: #E9E9FE; --sec-comm-line: #C6C6F1;
+  --sec-disc: #6A427B; --sec-disc-tint: #F3E6F9; --sec-disc-line: #DABFE6;
+  --sec-health: #7B3C62; --sec-health-tint: #FBE4F0; --sec-health-line: #E8BBD3;
+  --sec-estate: #833B43; --sec-estate-tint: #FFE4E5; --sec-estate-line: #EFBBBE;
+  --sec-industrials: #824121; --sec-industrials-tint: #FEE5DB; --sec-industrials-line: #EDBFAB;
+  --sec-energy: #774A03; --sec-energy-tint: #F9E8D6; --sec-energy-line: #E4C4A1;
+  --sec-staples: #595901; --sec-staples-tint: #ECEDD7; --sec-staples-line: #CCCFA2;
+  --sec-utilities: #056641; --sec-utilities-tint: #DBF2E4; --sec-utilities-line: #A9D7BD;
+  --sec-financials: #06625F; --sec-financials-tint: #D6F2EF; --sec-financials-line: #9DD8D3;
+  --sec-materials: #005F75; --sec-materials-tint: #D6F0F9; --sec-materials-line: #9FD4E6;
+}
+/* the rule's five fields and its reason (Product, 22 Dec: a picked card takes its field's colour) */
+.hue-from { --h: var(--sea-ink); --ht: var(--sea-tint); --hl: var(--sea-line); }
+.hue-look { --h: var(--ai); --ht: var(--ai-tint); --hl: var(--ai-line); }
+.hue-hold { --h: var(--p-guided); --ht: var(--p-guided-tint); --hl: var(--p-guided-line); }
+.hue-when { --h: var(--sec-staples); --ht: var(--sec-staples-tint); --hl: var(--sec-staples-line); }
+.hue-out { --h: var(--sec-industrials); --ht: var(--sec-industrials-tint); --hl: var(--sec-industrials-line); }
+.hue-why { --h: var(--sec-health); --ht: var(--sec-health-tint); --hl: var(--sec-health-line); }
+/* a sector's ready list, by its fund's ticker in data/sector_lists.json; a theme takes its parent sector's */
+.hue-XLK { --h: var(--sec-tech); --ht: var(--sec-tech-tint); --hl: var(--sec-tech-line); }
+.hue-XLC { --h: var(--sec-comm); --ht: var(--sec-comm-tint); --hl: var(--sec-comm-line); }
+.hue-XLY { --h: var(--sec-disc); --ht: var(--sec-disc-tint); --hl: var(--sec-disc-line); }
+.hue-XLP { --h: var(--sec-staples); --ht: var(--sec-staples-tint); --hl: var(--sec-staples-line); }
+.hue-XLV { --h: var(--sec-health); --ht: var(--sec-health-tint); --hl: var(--sec-health-line); }
+.hue-XLF { --h: var(--sec-financials); --ht: var(--sec-financials-tint); --hl: var(--sec-financials-line); }
+.hue-XLI { --h: var(--sec-industrials); --ht: var(--sec-industrials-tint); --hl: var(--sec-industrials-line); }
+.hue-XLE { --h: var(--sec-energy); --ht: var(--sec-energy-tint); --hl: var(--sec-energy-line); }
+.hue-XLU { --h: var(--sec-utilities); --ht: var(--sec-utilities-tint); --hl: var(--sec-utilities-line); }
+.hue-XLRE { --h: var(--sec-estate); --ht: var(--sec-estate-tint); --hl: var(--sec-estate-line); }
+.hue-XLB { --h: var(--sec-materials); --ht: var(--sec-materials-tint); --hl: var(--sec-materials-line); }

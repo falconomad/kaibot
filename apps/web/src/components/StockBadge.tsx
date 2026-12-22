@@ -73,7 +73,8 @@ const scaled = (n: number) => Math.round(n * TILE_SCALE);
  *  from the text. `label`: the tile stands alone as the only label (no ticker in text beside it), so it is an image
  *  named by its ticker. */
 /** `vt`: the shared-move name while a navigation runs (lib/sharedTile.ts), on the tile's own box. */
-export function StockBadge({ symbol, size: base = 40, label = false, vt }: { symbol: string; size?: number; label?: boolean; vt?: CSSProperties }) {
+/** `whole`: the initials show the whole ticker, never cut (stacked tiles, #1943); a five-letter one makes its tile wider. */
+export function StockBadge({ symbol, size: base = 40, label = false, vt, whole = false }: { symbol: string; size?: number; label?: boolean; vt?: CSSProperties; whole?: boolean }) {
   const size = scaled(base);
   const sr = label ? { role: "img" as const, "aria-label": symbol } : { "aria-hidden": true as const };
   const found = useLogoDomain(symbol);
@@ -83,7 +84,7 @@ export function StockBadge({ symbol, size: base = 40, label = false, vt }: { sym
   const box = { width: size, height: size, flex: "none" as const };
   // Still looking the domain up: S7-14 (#1679) the stock's tinted initials, laid out at its size, never a blank white tile,
   // and no image yet (no flash of another logo).
-  if (!found) return <Initials symbol={symbol} size={size} label={label} sr={sr} vt={vt} />;
+  if (!found) return <Initials symbol={symbol} size={size} label={label} sr={sr} vt={vt} whole={whole} />;
   const domain = found.domain;
   const src = logoSources(symbol, domain).find((s) => !failed.includes(s) && !isBroken(s));
   const cdn = !!src && !!domain && src.startsWith(TICKERLOGOS);
@@ -109,16 +110,16 @@ export function StockBadge({ symbol, size: base = 40, label = false, vt }: { sym
       </span>
     );
   // The initials fit inside the tile's curve (Initials, below), when no logo loads
-  return <Initials symbol={symbol} size={size} label={label} sr={sr} vt={vt} />;
+  return <Initials symbol={symbol} size={size} label={label} sr={sr} vt={vt} whole={whole} />;
 }
 
 /** The initials fit inside the tile's curve (about 84% of its width, a bold capital about 0.72 of the size wide), at the
  *  12 px minimum: four letters where they fit, else three. */
-function Initials({ symbol, size, label, sr, vt }: { symbol: string; size: number; label: boolean; sr: Record<string, unknown>; vt?: CSSProperties }) {
-  const box = { width: size, height: size, flex: "none" as const };
+function Initials({ symbol, size, label, sr, vt, whole }: { symbol: string; size: number; label: boolean; sr: Record<string, unknown>; vt?: CSSProperties; whole: boolean }) {
   const letters = symbol.replace(/\W/g, "");
+  const box = { width: whole ? (letters.length > 4 ? Math.max(size, Math.ceil(letters.length * 9.2) + 6) : size) : size, height: size, flex: "none" as const };
   const fit = (n: number) => Math.min(Math.round(size * 0.3), Math.floor((size * 0.84) / (n * 0.72)));
-  const n = Math.min(letters.length, fit(4) >= 12 ? 4 : 3);
+  const n = whole ? letters.length : Math.min(letters.length, fit(4) >= 12 ? 4 : 3);
   return (
     <span className="badge ini" style={{ ...box, ...tint(symbol), fontSize: Math.max(12, fit(n)), ...vt }} {...sr}>{/* token-exempt: initials fitted to the tile, a glyph */}
       {label ? <span aria-hidden="true">{letters.slice(0, n)}</span> : letters.slice(0, n)}
