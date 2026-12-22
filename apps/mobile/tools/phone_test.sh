@@ -42,7 +42,7 @@ case "$*" in
     printf '<LaunchAction\n      buildConfiguration = "Debug"\n' > ios/kaibo.xcodeproj/xcshareddata/xcschemes/kaibo.xcscheme ;;
   *prebuild*android*) mkdir -p android/app/build/outputs/apk/release; : > android/app/build/outputs/apk/release/app-release.apk
     printf "storeFile file('debug.keystore')\n storePassword 'android'\n keyAlias 'androiddebugkey'\n keyPassword 'android'\n" > android/app/build.gradle
-    printf '#!/bin/bash\necho "gradlew $*" >> "$LOG"\n' > android/gradlew; chmod +x android/gradlew ;;
+    printf '#!/bin/bash\necho "gradlew $*" >> "$LOG"; mkdir -p app/build/outputs/apk/release; : > app/build/outputs/apk/release/app-release.apk\n' > android/gradlew; chmod +x android/gradlew ;;
 esac
 E2
 fake "$S/platform-tools/adb" <<'E2'
@@ -101,6 +101,9 @@ want "Developer Mode off" "Settings > Privacy & Security > Developer Mode" DEVIC
 want "iPhone newer than Xcode" "this Xcode knows only up to iOS 26.4" DEVICES="$(dev 27.1 enabled)" iphone
 want "old iPhone" "the app needs 16.4" DEVICES="$(dev 15.8 enabled)" iphone
 want "little space" "has 6 GB free" GB=6 iphone
+want "little space: how to make some" "rm -rf ~/Library/Developer/Xcode/DerivedData" GB=6 iphone
+if [ -d "$HOME/.expo" ]; then good "Expo's folder is there before Expo runs"; else bad "~/.expo"; fi
+want "the build says what it used" "GB; the part that is not needed" X=1 iphone
 want "locked for a moment: asks and waits" "Please unlock My iPhone" LOCKED=2 iphone
 want "... and then it is there" "Done:" LOCKED=2 iphone
 want "locked for good" "did not get onto My iPhone" LOCKED=99 iphone
