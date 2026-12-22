@@ -16,8 +16,12 @@ NAME = "#1443 Safety chunk prefetch and fallback"
 OUT = pathlib.Path("/tmp/kb-1443")
 
 
-def health_chunk(dist: pathlib.Path) -> str:
-    return next(p.name for p in (dist / "assets").glob("Health-*.js"))
+def safety_chunk(dist: pathlib.Path) -> str:
+    """pages/Safety.tsx' own chunk (#1933: named Health-*.js until #1901)."""
+    names = sorted(p.name for p in (dist / "assets").glob("Safety-*.js"))
+    if len(names) != 1:
+        raise SystemExit(f"{NAME}: expected one Safety-*.js chunk in {dist / 'assets'}, found {names}")
+    return names[0]
 
 
 def wrap(inner, state: dict):
@@ -25,7 +29,7 @@ def wrap(inner, state: dict):
         url = route.request.url
         if "/assets/" in url:
             state["assets"].append(url.rsplit("/", 1)[-1])
-            if state["cut_all"] or (state["cut_health"] and state["health"] in url):
+            if state["cut_all"] or (state["cut_safety"] and state["safety"] in url):
                 return route.abort("internetdisconnected")
         if url.startswith(audit.SUPA) and url.split("?")[0].endswith("/rpc/kb_command"):
             state["commands"].append(json.loads(route.request.post_data or "{}"))
@@ -42,7 +46,7 @@ def open_safety(pg, w: int) -> None:
 def run(browser, dist, fails: list[str]) -> None:
     OUT.mkdir(exist_ok=True)
     now = mc.OPEN
-    health = health_chunk(dist)
+    safety = safety_chunk(dist)
     for w, h, mobile in [(390, 844, True), (1280, 800, False)]:
         for theme in ["dark", "light"]:
             for mode in ["warm", "cold"]:
@@ -50,13 +54,13 @@ def run(browser, dist, fails: list[str]) -> None:
                 ctx = mc.context(browser, now, viewport={"width": w, "height": h}, is_mobile=mobile, has_touch=mobile)
                 ctx.add_init_script(mc.signed_in(now))
                 ctx.add_init_script(f"localStorage.setItem('kb-theme', '{theme}');")
-                state = {"assets": [], "commands": [], "cut_all": False, "cut_health": mode == "cold", "health": health}
+                state = {"assets": [], "commands": [], "cut_all": False, "cut_safety": mode == "cold", "safety": safety}
                 ctx.route("**/*", wrap(mc.serve(mock_data.Mock("running", now), dist, now), state))
                 pg = ctx.new_page()
                 pg.goto(audit.APP + "/", wait_until="load")
                 pg.wait_for_selector("main > *", timeout=15000)
                 pg.wait_for_timeout(4500)  # the idle warm-up (at most 3 s after the first screen)
-                fetched = health in state["assets"]
+                fetched = safety in state["assets"]
                 if mode == "warm":
                     if not fetched:
                         fails.append(f"{tag}: the Safety chunk was not fetched after the first screen")
