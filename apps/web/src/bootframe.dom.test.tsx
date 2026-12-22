@@ -35,7 +35,7 @@ describe("the app's frame in the first paint (P7-7, #1638)", () => {
     expect(frame).toContain('<svg class="logo logo-word" viewBox="' + mark("word", "dark").box.join(" ") + '"></svg>');
     expect(frame).toContain('<span class="pill">PAPER</span>');
     expect(frame).toContain("<b>Checking…</b>");
-    expect(frame).toMatch(/<div class="body body-pending"><main><\/main><\/div><nav class="tabbar">/);
+    expect(frame).toMatch(/<div class="body body-pending"><main><div class="boot-sk">(<span class="sk"><\/span>){6}<\/div><\/main><\/div><nav class="tabbar">/);
   });
   it("its links and tabs are the shell's, in the same order, with the same icons", () => {
     expect(labels(part(frame, '<nav class="topnav"'))).toEqual(labels(part(shell, '<nav class="topnav"')).slice(0, FRAME_NAV.length));

@@ -332,51 +332,15 @@ export const groups = {
     tones: {
       blue: {
         c: "#7FB4F9",
-        t: "#0F1F39",
-        l: "#174189",
-        f: "#183863"
-      },
-      cyan: {
-        c: "#5BD5E5",
-        t: "#002D32",
-        l: "#025E67",
-        f: "#034047"
+        t: "#0F1F39"
       },
       violet: {
         c: "#C9B7FD",
-        t: "#231E30",
-        l: "#50466C",
-        f: "#3C2D5F"
-      },
-      green: {
-        c: "#3ADD98",
-        t: "#092B1C",
-        l: "#0A5C3B",
-        f: "#00442A"
-      },
-      red: {
-        c: "#FF716D",
-        t: "#371715",
-        l: "#AD4B48",
-        f: "#5C2321"
+        t: "#231E30"
       },
       amber: {
         c: "#F7B746",
-        t: "#32240B",
-        l: "#906E34",
-        f: "#4A3302"
-      },
-      spy: {
-        c: "#CB95CE",
-        t: "#4D2650",
-        l: "#5D2E60",
-        f: "#4D2650"
-      },
-      grey: {
-        c: "#C0C5CD",
-        t: "#1B1E23",
-        l: "#40454F",
-        f: "#1B1E23"
+        t: "#32240B"
       }
     },
     hues: {
@@ -472,51 +436,15 @@ export const groups = {
     tones: {
       blue: {
         c: "#1A54B7",
-        t: "#ECF4FF",
-        l: "#B4D4FE",
-        f: "#D5E6FE"
-      },
-      cyan: {
-        c: "#04616B",
-        t: "#D1F2F7",
-        l: "#86D7E2",
-        f: "#C3EEF4"
+        t: "#ECF4FF"
       },
       violet: {
         c: "#6844AA",
-        t: "#F0EBFF",
-        l: "#C0B7DF",
-        f: "#E6E0FE"
-      },
-      green: {
-        c: "#00764C",
-        t: "#D8F8E5",
-        l: "#8ECFAC",
-        f: "#CCEEDA"
-      },
-      red: {
-        c: "#BC262F",
-        t: "#FFE9E6",
-        l: "#D14E4D",
-        f: "#FEDBD8"
+        t: "#F0EBFF"
       },
       amber: {
         c: "#835B05",
-        t: "#FFECCF",
-        l: "#A87507",
-        f: "#F5E2C4"
-      },
-      spy: {
-        c: "#78377C",
-        t: "#F9E6F9",
-        l: "#EEC4F0",
-        f: "#F9E6F9"
-      },
-      grey: {
-        c: "#40454F",
-        t: "#E4E6EA",
-        l: "#808692",
-        f: "#E4E6EA"
+        t: "#FFECCF"
       }
     },
     hues: {
