@@ -39,10 +39,19 @@ until 21:30 UTC (22:30 in Berlin in winter, 23:30 in summer). At the weekend any
    **Allow & Restart**). The iPhone needs internet for this. Then open kaibo.
 7. Sign in with your e-mail and the code from the e-mail, then your authenticator code if you use one.
 
+**Rather in Xcode itself?** Paste this instead of step 2; it does the same checks and opens Xcode with kaibo, ready to go:
+```
+cd ~/Projects/kaibo-phone/apps/mobile && ./scripts/phone.sh xcode
+```
+Then in Xcode: choose your iPhone at the top, press **Run** (the triangle), and go on with step 6. What you choose there stays
+when you run it again. The project cannot be opened without this step first: it is made on your Mac from the app's code.
+
 **After 7 days it stops opening.** That is Apple's rule for a free Apple ID. To renew: cable, and the line of step 2
 again. Before the day is best; afterwards works too. You stay signed in.
 
 **What it may ask for, and where that is:**
+- **Node 24** (Mac): `brew install node@24`. It finds it by itself; your own Node stays as it is.
+- **CocoaPods** (Mac): `brew install cocoapods`.
 - **Developer Mode** (iPhone): Settings > Privacy & Security > Developer Mode, near the bottom. Switch it on, tap
   **Restart**. After the restart swipe up, tap **Enable**, type the phone's code. It shows only after step 1.
 - **A signing certificate** (Mac): Xcode > Settings > Accounts > your Apple ID > Manage Certificates > **+** > Apple
@@ -62,7 +71,9 @@ again. Before the day is best; afterwards works too. You stay signed in.
    it, and allow the install when Android asks. It does not run out.
 3. Installed by cable instead: on the phone turn on Developer options (Settings > About phone > tap "Build number" 7
    times), then "USB debugging", connect it and tap **Allow**. The script then installs it by itself.
-4. The first time it makes a key in the folder **kaibo-android-key** in your home folder. Keep that folder and show it to
+4. Rather in Android Studio: `./scripts/phone.sh studio`, then Build > Select Build Variant > `release`, your phone at the
+   top, Run.
+5. The first time it makes a key in the folder **kaibo-android-key** in your home folder. Keep that folder and show it to
    nobody. Without it a newer kaibo cannot replace the one on the phone.
 
 ### A newer version

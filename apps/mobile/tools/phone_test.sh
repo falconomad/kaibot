@@ -13,9 +13,19 @@ fake "$B/xcode-select" <<< 'echo /Applications/Xcode.app/Contents/Developer'
 fake "$B/pod" <<< 'echo 1.16.2'
 fake "$B/sleep" <<< ':'
 fake "$B/plutil" <<< 'echo 2026-12-30T10:00:00Z'
-fake "$B/xcodebuild" <<< 'case "$1" in -version) echo "Xcode $XC";; esac'
+fake "$B/open" <<< 'echo "open $*" >> "$LOG"'
+fake "$B/pgrep" <<< '[ -n "${STUDIO_OPEN:-}" ]'
+fake "$B/defaults" <<< '[ -z "$PREFS" ] || echo "teamID = $PREFS;"'
+fake "$B/xcodebuild" <<'E2'
+case "$1" in
+  -version) echo "Xcode $XC" ;;
+  -workspace) echo "xcodebuild $*" >> "$LOG"; if [ -n "${BUILD_SAYS:-}" ]; then echo "error: $BUILD_SAYS"; exit 65; fi
+    while [ $# -gt 0 ]; do [ "$1" != -derivedDataPath ] || mkdir -p "$2/Build/Products/Release-iphoneos/kaibo.app"; shift; done ;;
+esac
+E2
 fake "$B/df" <<< 'echo h; echo "x 1 1 $((GB * 1048576)) 1% /"'
-fake "$B/security" <<< 'case "$1" in find-identity) [ -z "$CERT" ] || echo "1) AB \"Apple Development: x (T1)\"";; cms) cat "$4" 2>/dev/null;; esac'
+openssl req -x509 -newkey rsa:2048 -nodes -keyout /dev/null -days 9 -subj "/UID=U/CN=Apple Development: x (ABC)/OU=TEAM123456/O=x/C=DE" -out "$T/cert.pem" 2>/dev/null
+fake "$B/security" <<< 'case "$1" in find-certificate) [ -z "$CERT" ] || cat "$CERTFILE";; cms) cat "$4" 2>/dev/null;; esac'
 fake "$B/xcrun" <<'E2'
 case "$*" in
   *show-sdk-version*) echo "$SDK" ;;
@@ -27,11 +37,12 @@ E2
 fake "$B/npx" <<'E2'
 echo "npx $* name=${KAIBO_IOS_ID:-}" >> "$LOG"
 case "$*" in
-  *prebuild*ios*) mkdir -p ios ;;
+  *prebuild*ios*) mkdir -p ios/kaibo.xcodeproj/xcshareddata/xcschemes
+    printf '\t\tPRODUCT_BUNDLE_IDENTIFIER = "%s";\n' "$KAIBO_IOS_ID" "$KAIBO_IOS_ID" > ios/kaibo.xcodeproj/project.pbxproj
+    printf '<LaunchAction\n      buildConfiguration = "Debug"\n' > ios/kaibo.xcodeproj/xcshareddata/xcschemes/kaibo.xcscheme ;;
   *prebuild*android*) mkdir -p android/app/build/outputs/apk/release; : > android/app/build/outputs/apk/release/app-release.apk
+    printf "storeFile file('debug.keystore')\n storePassword 'android'\n keyAlias 'androiddebugkey'\n keyPassword 'android'\n" > android/app/build.gradle
     printf '#!/bin/bash\necho "gradlew $*" >> "$LOG"\n' > android/gradlew; chmod +x android/gradlew ;;
-  *run:ios*) mkdir -p .expo; rm -f .expo/*; if [ -n "${BUILD_SAYS:-}" ]; then echo "$BUILD_SAYS" > .expo/xcodebuild.log; exit 1; fi
-    mkdir -p .build/iphone/kaibo.app; exit 1 ;; # the first start is refused; the app is there all the same
 esac
 E2
 fake "$S/platform-tools/adb" <<'E2'
@@ -45,7 +56,7 @@ dev() { # iOS version, Developer Mode, pairing
   echo "{\"result\":{\"devices\":[{\"identifier\":\"I-1\",\"hardwareProperties\":{\"udid\":\"U-1\",\"deviceType\":\"iPhone\",\"reality\":\"physical\"},\"deviceProperties\":{\"name\":\"My iPhone\",\"osVersionNumber\":\"$1\",\"developerModeStatus\":\"$2\"},\"connectionProperties\":{\"transportType\":\"wired\",\"pairingState\":\"${3:-paired}\",\"tunnelState\":\"connected\"}}]}}"
 }
 DEVICES=$(dev 26.2 enabled) PAIRED=$(dev 26.2 enabled)
-export DEVICES PAIRED LOG="$T/log" HOME="$T/home" JAVA_HOME="$T/jbr" PATH="$B:$PATH" XC=26.4.1 SDK=26.4 CERT=1 GB=200 ADB="" PHONE_NOW=2026-12-22T22:00:00Z
+export DEVICES PAIRED LOG="$T/log" HOME="$T/home" JAVA_HOME="$T/jbr" PATH="$B:$PATH" XC=26.4.1 SDK=26.4 CERT=1 PREFS="" CERTFILE="$T/cert.pem" PHONE_KEGS="$T/kegs" PHONE_LOCAL="$T/none" GB=200 ADB="" PHONE_NOW=2026-12-22T22:00:00Z
 good() { echo "ok    $1"; }
 bad() { echo "FAIL  $1"; fails=$((fails + 1)); }
 # want "name" "words said or run" VAR=value ... command
@@ -56,10 +67,11 @@ want() {
 }
 not() { if grep -qF -- "$2" "$LOG"; then bad "$1: \"$2\" was run"; else good "$1"; fi; }
 want "iPhone: built, installed, with its last day" "Done: kaibo is on My iPhone. It opens without the Mac until Wednesday" X=1 iphone
-want "a release build that needs no server" "npx expo run:ios --device U-1 --configuration Release --no-bundler" X=1 iphone
+want "a release build that needs no server" "-scheme kaibo -configuration Release -destination id=U-1" X=1 iphone
+want "every build may ask Apple for a new permission" "-allowProvisioningUpdates" X=1 iphone
 not "the project is made once" prebuild
 NAME=$(cat "$HOME/.kaibo-phone/iphone-name"); if [[ $NAME =~ ^dev\.kaibo\.p[0-9a-f]{10}$ ]]; then good "an app name of her own"; else bad "app name: $NAME"; fi
-want "the same app name every time" "name=$NAME" X=1 iphone
+if [ "$(grep -c "\"$NAME\"" "$A/ios/kaibo.xcodeproj/project.pbxproj")" = 2 ] && [ "$(cat "$HOME/.kaibo-phone/iphone-name")" = "$NAME" ]; then good "the same app name every time"; else bad "app name changed"; fi
 if cmp -s "$A/.env" "$A/phone.defaults"; then good "the public settings come by themselves"; else bad "settings"; fi
 P="$HOME/Library/MobileDevice/Provisioning Profiles"; mkdir -p "$P"; echo "<string>T1.$NAME</string>" > "$P/a.mobileprovision"; echo '<string>T1.dev.other.app</string>' > "$P/b.mobileprovision"
 want "renewal" "Done:" X=1 iphone
@@ -67,7 +79,21 @@ if [ ! -f "$P/a.mobileprovision" ] && [ -f "$P/b.mobileprovision" ]; then good "
 want "old Xcode" "Xcode is 26.2; this needs 26.4 or later" XC=26.2 iphone
 want "Xcode 27 is newer than 26.4" "Done:" XC=27.0 SDK=27.0 iphone
 want "Xcode 26.10 is newer than 26.4" "Done:" XC=26.10 iphone
-want "no certificate" "Manage Certificates" CERT= iphone
+PB="$A/ios/kaibo.xcodeproj/project.pbxproj"
+if [ "$(grep -c 'DEVELOPMENT_TEAM = TEAM123456;' "$PB")" = 2 ]; then good "the team from her certificate is in the project"; else bad "team"; fi
+if grep -q 'buildConfiguration = "Release"' "$A/ios/kaibo.xcodeproj/xcshareddata/xcschemes/kaibo.xcscheme"; then good "Run in Xcode makes the finished app"; else bad "scheme"; fi
+if grep -q "NODE_BINARY=\"$(command -v node)\"" "$A/ios/.xcode.env.local"; then good "Xcode's own steps get the same Node"; else bad "xcode.env.local"; fi
+rm -f "$HOME/.kaibo-phone/team"; sed -i.bak /DEVELOPMENT_TEAM/d "$PB"
+want "Xcode knows no Apple ID" "Xcode does not know your Apple ID yet" CERT= iphone
+want "the team from Xcode's accounts" "Apple team PREFS12345" CERT= PREFS=PREFS12345 iphone
+want "xcode: opens the workspace" "open ios/kaibo.xcworkspace" X=1 xcode
+want "xcode: the steps" "Press Run" X=1 xcode
+want "xcode: no iPhone yet is fine" "open ios/kaibo.xcworkspace" DEVICES='{"result":{"devices":[]}}' xcode
+want "xcode: not in market hours" "the US market is open" PHONE_NOW=2026-12-22T15:00:00Z xcode
+sed -i.bak 's/DEVELOPMENT_TEAM = .*/DEVELOPMENT_TEAM = CHOSEN7890;/' "$PB"; mkdir -p "$A/ios/kaibo.xcodeproj/xcuserdata"; echo mine > "$A/ios/kaibo.xcodeproj/xcuserdata/choice"
+want "her team in Xcode is kept" "Apple team CHOSEN7890" X=1 xcode
+echo >> "$A/app.json"; want "a newer version makes the project again" "prebuild --platform ios" X=1 xcode
+if grep -q CHOSEN7890 "$PB" && [ -f "$A/ios/kaibo.xcodeproj/xcuserdata/choice" ]; then good "... and her choices in Xcode are still there"; else bad "her choices are gone"; fi
 want "no iPhone" "no iPhone found" DEVICES='{"result":{"devices":[]}}' iphone
 want "connected for the first time" "tap Trust, type its code" DEVICES="$(dev 26.2 enabled unpaired)" iphone
 want "... and goes on after it" "INSTALL" DEVICES="$(dev 26.2 enabled unpaired)" iphone
@@ -91,8 +117,18 @@ want "Android: the file" "Done: the app file is in Downloads" X=1 android
 want "Android: release, one phone kind, two workers" "gradlew --no-daemon --max-workers=2 --console=plain -PreactNativeArchitectures=arm64-v8a :app:assembleRelease" X=1 android
 not "Android: the key is made once" keytool
 if [ "$(find "$HOME/kaibo-android-key" -type f -perm 600 | wc -l | tr -d ' ')" = 2 ]; then good "Android: the key and its password are readable by her alone"; else bad "key rights"; fi
+if grep -q kaibo.jks "$A/android/app/build.gradle" && ! grep -q "debug.keystore" "$A/android/app/build.gradle"; then good "Android: her key signs in the project"; else bad "gradle key"; fi
+want "studio: the steps" "choose release" X=1 studio
+want "studio: open already" "Quit it (Cmd Q)" STUDIO_OPEN=1 studio
 want "Android: onto the phone" "adb -s PIX install -r" ADB=PIX android
 want "Android: old Java" "Java is 11" JV=11 android
+# Node: her own is too new; a fitting one is found, or named
+N="$T/kegs/node@24/bin"; REAL=$(command -v node); fake "$B/node" <<< "if [ \"\$1\" = -v ]; then echo v25.9.0; elif [ \"\$1\" = -e ] && [[ \"\$2\" == *'a === 22'* ]]; then exit 1; else exec $REAL \"\$@\"; fi"
+want "Node 25 and no other" "brew install node@24" X=1 iphone
+mkdir -p "$N"; ln -s "$REAL" "$N/node"; ln -s "$(command -v npm)" "$N/npm"
+want "Node 25 beside node@24: goes on" "Done:" X=1 iphone
+if grep -q "NODE_BINARY=\"$N/node\"" "$A/ios/.xcode.env.local"; then good "... and Xcode gets it too"; else bad "node for Xcode"; fi
+rm "$B/node"
 rm "$S/licenses/android-sdk-license"; want "Android: licence" "tick API level 37" X=1 android
 sed 's/=sb_publishable_.*/=sb_secret_x/' phone.defaults > "$A/.env"; want "a secret key" "SECRET key" X=1 iphone
 # update: from the phone app's branch while it is there, then from main
