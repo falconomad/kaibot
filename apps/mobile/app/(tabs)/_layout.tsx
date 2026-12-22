@@ -1,8 +1,8 @@
 // The pages a tab or a segment opens (the web's TAB_PAGES, lib/navmap.ts): they stay alive and change with a fade, never
 // a push. A page that is not on screen rests (`activityEnabled`): it keeps what it shows and where it stood, but asks for
 // nothing and is not drawn again until it is back. Five of them are tabs; the tab bar (ui/TabBar.tsx) shows which tab a page belongs to.
-import { Tabs, router } from "expo-router";
-import { useEffect, useMemo } from "react";
+import { Tabs, router, usePathname } from "expo-router";
+import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@/run";
 import { TabBar } from "@/ui/TabBar";
 import { useStill } from "@/ui/motion";
@@ -18,9 +18,12 @@ const bar = () => <TabBar />;
 export default function TabsLayout() {
   const still = useStill(), ready = !!useFrame()?.ctx.overview;
   const options = useMemo(() => ({ headerShown: false, animation: still ? "none" as const : "fade" as const, transitionSpec: { animation: "timing" as const, config: { duration: still ? 0 : 90 } }, lazy: true, sceneStyle: { backgroundColor: "transparent" } }), [still]);
+  // a page that was opened already is left alone: building it again would forget its address ("Closed", a filter)
+  const path = usePathname(), seen = useRef(new Set<string>());
+  useEffect(() => { seen.current.add(path); }, [path]);
   useEffect(() => {
     if (!ready) return;
-    const ids = WARM.map((to, i) => setTimeout(() => router.prefetch(to), FIRST + i * EACH));
+    const ids = WARM.map((to, i) => setTimeout(() => { if (!seen.current.has(to)) router.prefetch(to); }, FIRST + i * EACH));
     return () => ids.forEach(clearTimeout);
   }, [ready]);
   return (

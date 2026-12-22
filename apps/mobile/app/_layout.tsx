@@ -11,6 +11,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { useFonts } from "expo-font";
 import { Redirect, Stack, router, usePathname } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
+import { NavigationBar } from "expo-navigation-bar";
 import { StatusBar } from "expo-status-bar";
 import { type ReactNode, memo, useEffect, useMemo, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -73,6 +74,8 @@ const Pages = memo(function Pages({ inside }: { inside: boolean }) {
   return (
     <>
       <StatusBar style={t.scheme === "dark" ? "light" : "dark"} />
+      {/* Android's back, home and recents buttons: light on the dark theme, dark on the light one, whatever the phone's own setting */}
+      <NavigationBar style={t.scheme === "dark" ? "light" : "dark"} />
       <Stack screenLayout={held} screenOptions={options}>
         <Stack.Protected guard={inside}>
           {["(tabs)", "start", "positions/[id]", "rule/rules/[id]/index", "rule/rules/[id]/experiment", "profiles/custom/index", "profiles/custom/[id]", "side/[id]"].map((n) => <Stack.Screen key={n} name={n} />)}

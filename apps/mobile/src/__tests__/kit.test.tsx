@@ -4,6 +4,7 @@ import { BackHandler, Platform, StyleSheet } from "react-native";
 import { router } from "expo-router";
 import { overview } from "../testkit/fixtures";
 import { draw, makeFrame } from "../testkit/render";
+import TabsLayout from "../../app/(tabs)/_layout";
 import { AppHeader, HaltBar } from "../ui/AppHeader";
 import { Button } from "../ui/Button";
 import { ConfirmSheet, TypedConfirm } from "../ui/ConfirmSheet";
@@ -112,4 +113,15 @@ test("a switch says what it switches and its state; the gauge moves by VoiceOver
   expect(flip).toHaveBeenCalledWith(false);
   await fireEvent(screen.getByLabelText("How bold"), "accessibilityAction", { nativeEvent: { actionName: "increment" } });
   expect(pick).toHaveBeenCalledWith("aggressive");
+});
+test("the warm-up builds the other tabs, never the one that is open: it would forget its address", async () => {
+  jest.useFakeTimers();
+  const mock = jest.requireMock("expo-router") as { __route: { path: string }; router: { prefetch: jest.Mock } };
+  mock.router.prefetch.mockClear();
+  mock.__route.path = "/positions"; // opened at once, at "Closed", by a notification or a quick tap
+  await draw(<TabsLayout />, { frame: makeFrame() });
+  await act(async () => { jest.advanceTimersByTime(5000); });
+  expect(mock.router.prefetch.mock.calls.map((c) => c[0])).toEqual(["/rule/rules", "/safety", "/more"]);
+  mock.__route.path = "/";
+  jest.useRealTimers();
 });
