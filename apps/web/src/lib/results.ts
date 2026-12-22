@@ -207,7 +207,6 @@ export function ordersOf(rows: OrderRow[], sold: Sold[] = []): Order[] {
       pnl: r.pnl_usd ?? closed?.pnl ?? null, reason: r.reason ?? closed?.reason ?? null, stop: STOP_REASONS.has(r.reason ?? "") };
   }).sort((a, b) => a.session.localeCompare(b.session) || (a.side === b.side ? a.symbol.localeCompare(b.symbol) || a.key.localeCompare(b.key) : a.side === "sell" ? -1 : 1));
 }
-export const ordersFrom = (tape: TapeItem[], sold: Sold[] = []) => ordersOf(groupFills(tape), sold);
 
 /** #1639: the run's orders in one call. No list (null: the function is not in the database yet): the tape is paged as before.
  *  Any other failure stays an error. `complete` is false only when the paging stopped at its cap. */

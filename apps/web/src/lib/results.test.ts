@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TapeItem } from "./api";
 import type { SeriesPoint } from "./book";
-import { arrowMoney, arrowPct, comparison, contributions, defaultPeriod, figures, helpedHurt, mondayOf, ordersFrom, periods, points,
+import { arrowMoney, arrowPct, comparison, contributions, defaultPeriod, figures, helpedHurt, mondayOf, periods, points,
   groupFills, nextTapeBefore, ordersOf, runOrders, span, tapeSince, weekEnd, weekSentence, weeks, type Order } from "./results";
 import recorded from "./results.orders.fixture.json";
 
@@ -76,7 +76,7 @@ describe("results: orders and weeks", () => {
     fill({ side: "buy", symbol: "PG", qty: 10, venue_px: 150, ts: "2026-11-18T20:59:00Z" }),
     { kind: "event", ts: "2026-12-09T21:00:00Z", type: "x", payload: {} } as TapeItem,
   ];
-  const orders = ordersFrom(tape, sold);
+  const orders = ordersOf(groupFills(tape), sold);
   it("one row per order: fills of one client order id are one order at their average price", () => {
     const biib = orders.find((o) => o.symbol === "BIIB")!;
     expect(orders).toHaveLength(4);
