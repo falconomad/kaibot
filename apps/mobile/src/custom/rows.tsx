@@ -26,7 +26,7 @@ export function RiskBox({ children }: { children: ReactNode }) {
 function Choices({ name, options, value, pick, disabled }: { name: string; options: { v: string; label: string }[]; value: Json; pick: (v: string) => void; disabled: boolean }) {
   const t = useTheme();
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel={name} style={{ flexDirection: "row", flexWrap: "wrap", alignSelf: "flex-start", gap: t.space[1], padding: t.space[1], borderWidth: 1, borderColor: t.c.line, borderRadius: t.radius.pill, backgroundColor: t.c.surface }}>
+    <View accessibilityRole="radiogroup" accessibilityLabel={name} style={{ flexDirection: "row", flexWrap: "wrap", alignSelf: "flex-start", gap: t.space[1], padding: t.space[1], borderWidth: 1, borderColor: t.c.line, borderRadius: 27, backgroundColor: t.c.surface }}>
       {options.map((o) => { const on = value === o.v; return (
         <Press key={o.v} disabled={disabled} accessibilityRole="radio" accessibilityLabel={o.label} accessibilityState={{ checked: on, selected: on, disabled }} onPress={() => { if (!on) { buzz("tick"); pick(o.v); } }}
           style={{ minHeight: t.size.tap, paddingHorizontal: t.space[4], borderRadius: t.radius.pill, alignItems: "center", justifyContent: "center", backgroundColor: on ? t.c.text : "transparent" }}><T size="sm" weight="600" style={{ color: on ? t.c.bg : t.c.text2 }}>{o.label}</T></Press>); })}
@@ -79,10 +79,10 @@ export function SettingRow({ f, ctx, first = false, colour }: { f: ProfileField;
   return (
     <View style={{ gap: t.space[2], paddingVertical: t.space[3], paddingLeft: was !== null ? t.space[3] : 0, borderTopWidth: first ? 0 : 1, borderTopColor: t.c.line }}>
       {was !== null && <View style={{ position: "absolute", left: 0, top: t.space[3], bottom: t.space[3], width: 3, borderRadius: 2, backgroundColor: t.c.pCustom }} />}
-      <View style={{ gap: t.space[2], opacity: live ? 1 : 0.6 }}>
+      <View style={{ gap: t.space[2] }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[3] }}>
           {f.is_net && !unused && <NetChip on={!off} small />}
-          <View style={{ flex: 1, gap: 2 }}><T weight="600">{label(f)}</T><T size="cap" tone="text2">{sentence(f)}</T>{note && <T size="cap" weight="600" tone="text2">{note}</T>}</View>
+          <View style={{ flex: 1, gap: 2 }}><T weight="600" tone={live ? "text" : "text3"}>{label(f)}</T><T size="cap" tone={live ? "text2" : "text3"}>{sentence(f)}</T>{note && <T size="cap" weight="600" tone="text2">{note}</T>}</View>
           {is(f, "bool") ? <Toggle name={label(f)} on={v !== false} disabled={lock} onChange={set} /> : number && f.off_ok ? <Toggle name={`${label(f)} on`} on={!off} disabled={lock} onChange={(on) => { ctx.invalid(f.key, false); set(on ? onValue(f, lv) : null); }} /> : null}
         </View>
         {number ? (off ? <T tone="text2">off</T> : <ValueSlider f={f} value={typeof v === "number" ? v : onValue(f, lv)} disabled={lock} error={err} colour={hue} put={set} bad={(b) => ctx.invalid(f.key, b)} />)

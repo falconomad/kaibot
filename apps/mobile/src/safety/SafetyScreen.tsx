@@ -57,7 +57,6 @@ export function KvRows({ rows }: { rows: { k: string; v: string; tone?: string; 
       </View>))}</View>
   );
 }
-const TS = { ok: "text", calm: "text2", warn: "amber", red: "down" } as const;
 /** One of today's tiles with its sheet. */
 function SheetTile({ title, sub, icon, tone, children, sheet }: { title: string; sub: ReactNode; icon: string; tone: "cyan" | "violet"; children: ReactNode; sheet?: string }) {
   const [open, setOpen] = useState(false);
@@ -101,8 +100,7 @@ function Page({ h, dm, controls, ctx }: { h: Health; dm: Parameters<typeof safet
       </TonePanel>
       {ts && (
         <View accessible accessibilityLabel={`Trading: ${tradingLine(ts)}`} accessibilityRole={ts.tone === "red" ? "alert" : undefined}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[1] }}><View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: ts.tone === "red" ? t.c.fail : ts.tone === "warn" ? t.c.warn : ts.tone === "ok" ? t.c.live : t.c.text3 }} /><T size="sm" weight="600" tone={TS[ts.tone]}>{ts.label}</T></View>
-          <T size="sm" tone={TS[ts.tone]}>{`— ${engineWords(ts.reason)}`}</T>
+          <T size="sm" tone={ts.tone === "red" ? "down" : "text"}><T size="sm" style={{ color: ts.tone === "red" ? t.c.fail : ts.tone === "warn" ? t.c.warn : ts.tone === "ok" ? t.c.live : t.c.text3 }}>{"\u25CF "}</T><T size="sm" weight="600" tone={ts.tone === "red" ? "down" : "text"}>{ts.label}</T>{` — ${engineWords(ts.reason)}`}</T>
         </View>
       )}
       {ts?.halt && <HaltChip h={ts.halt} label="Why it halted" />}
