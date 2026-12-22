@@ -11,3 +11,6 @@ ios/
 .env
 .env.*
 !.env.example
+.expo-settings
+google-services.json
+.expo-link
