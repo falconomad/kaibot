@@ -63,7 +63,7 @@ const timedRows = () => {
   });
 };
 const row = (sym: string) => all<HTMLButtonElement>("ul.act-rows button.row").find((b) => (b.textContent ?? "").includes(sym))!;
-const chip = (label: string) => all<HTMLButtonElement>("button.chip-btn").find((b) => norm(b) === label)!;
+const chip = (label: string) => all<HTMLButtonElement>(".act-tools button").find((b) => norm(b) === label)!;
 const sheet = () => norm(q('[role="dialog"]'));
 const etMin = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso));
 

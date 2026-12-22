@@ -36,7 +36,7 @@ const norm = (el: Element | null | undefined) => (el?.textContent ?? "").replace
 const rows = () => all<HTMLButtonElement>("ul.act-rows button.row")
   .map((b) => [norm(b.querySelector(".row-mid b")), norm(b.querySelector(".row-mid .muted")), norm(b.querySelector(".row-end"))].join(" | "));
 const row = (sym: string) => all<HTMLButtonElement>("ul.act-rows button.row").find((b) => (b.textContent ?? "").includes(sym))!;
-const chip = (label: string) => all<HTMLButtonElement>("button.chip-btn").find((b) => norm(b) === label)!;
+const chip = (label: string) => all<HTMLButtonElement>(".act-tools button").find((b) => norm(b) === label)!;
 const sheet = () => norm(q('[role="dialog"]'));
 
 beforeEach(() => { reducedMotionOn(); });
@@ -52,9 +52,9 @@ describe("Activity: the multi-day rule's buys and sells (0050)", () => {
     expect(r[0]).toMatch(/^Sold XOM \| 20 shares at \$158\.86 · fell below its average · [^|]+ ET\) \| \$3,177\.24$/);
     expect(r[1]).toMatch(/^Bought AAPL \| 3 shares at \$231\.40 · [^|]+ ET\) \| \$694\.20$/);
     expect(r[2]).toMatch(/^Sold HAL \| 4 shares at \$50\.25 · sold · [^|]+ \| \$201\.00$/); // no reason sent: "sold"
-    // S7-22 (#1657): the value column is always the order's value; a sale's result is a second line under it
-    expect(r[3]).toMatch(/^Sold NVDA \| 5 shares at \$142\.18 · target reached · [^|]+ \| \$710\.90 result \+\$38\.20$/);
-    expect(row("NVDA").querySelector(".row-end .row-sub")!.className).toContain("gain");
+    // approved prototype (22 Dec 2026): a sale with a known result shows it, toned; otherwise its proceeds, plain
+    expect(r[3]).toMatch(/^Sold NVDA \| 5 shares at \$142\.18 · target reached · [^|]+ \| result \+\$38\.20$/);
+    expect(row("NVDA").querySelector(".row-end b")!.className).toContain("gain");
     expect(r.join(" ")).not.toMatch(/AMD|—|null|undefined|NaN/);
     // the sale's value is its proceeds, not a gain or loss: no tint
     expect(row("XOM").querySelector(".row-end")!.className).not.toMatch(/gain|loss/);

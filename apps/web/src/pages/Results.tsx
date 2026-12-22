@@ -16,7 +16,7 @@ import { useRunCtx } from "../components/Shell";
 import { ErrorState } from "../components/States";
 import { Sheet } from "../components/Sheet";
 import { PotChart } from "../components/PotChart";
-import { DownloadBlock } from "../components/Download";
+import { DownloadBlock, DownloadCard } from "../components/Download";
 import { api, optionalRpc } from "../lib/api";
 import type { SeriesPoint } from "../lib/book";
 import { curve } from "../lib/model";
@@ -58,7 +58,7 @@ export function Results() {
   const [week, setWeek] = useState<Week | null>(null);
   const [dl, setDl] = useState(false);
 
-  const title = <><h1 className="page-title">Results</h1><RunBadges run={run} /></>;
+  const title = <><Link to="/more" className="back phone-only">‹ More</Link><h1 className="page-title">Results</h1><RunBadges run={run} /></>;
   // S7-1 (#1642): a failed pot by day is an error with Try again, also when the overview has sessions. Never back to the
   // skeleton by itself: only Try again asks once more.
   if (series.isError) return <>{title}<ErrorState what="The pot by day" error={series.error} retry={() => void series.refetch()} /></>;
@@ -115,7 +115,7 @@ export function Results() {
       {!ps[1].enabled && <p className="muted res-note">Month and since the start: after the first week.</p>}
 
       <section className="card res-figs" aria-label="Figures">
-        <Tile tone={shownTone(fig.potPct)} label="Pot" value={sp(fig.potPct)} sub={arrowMoney(fig.potUsd)} t={tp(fig.potPct)} />
+        <Tile tone={shownTone(fig.potPct)} label="Pot" value={sp(fig.potPct)} sub={<span className={toneOf(fig.potUsd)}>{sm(fig.potUsd)}</span>} t={tp(fig.potPct)} />
         <Tile tone="spy" label="Same amount in SPY" value={fig.samePct === null ? "—" : sp(fig.samePct)} sub={fig.sameUsd === null ? "not known for this run" : arrowMoney(fig.sameUsd)}
           t={tp(fig.samePct)} info={SAME_NOTE} />
         <Tile tone="blue" label="Below peak" value={fig.maxBelow < 0.05 ? "At its peak" : `${pct1(fig.maxBelow)} at most`}
@@ -147,15 +147,10 @@ export function Results() {
 
       {paper && <HelpedHurt runId={run.id} period={period} orders={orders} endBook={book} potUsd={fig.potUsd} />}
 
-      {/* S7-23 (#1679): "Against the test" is on Rule › Evidence (it was shown on both pages); the month's statement and the
-          CSV files (#1290) are one row here, opening a sheet, so the page ends after what helped and what hurt */}
-      <nav className="card more-list res-more tfill t-cyan" aria-label="More results">
-        <button type="button" className="more-row" aria-haspopup="dialog" onClick={() => setDl(true)}>
-          <span><b>Statement and downloads</b><span className="muted">The month's statement, fills and the pot by day as CSV files</span></span>
-          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 6 L15 12 L9 18" /></svg>
-        </button>
-      </nav>
-      <Sheet open={dl} onClose={() => setDl(false)} title="Statement and downloads">
+      {/* S7-23 (#1679): "Against the test" is on Rule › Evidence; here the files of the newest month (#1290), and the
+          statement of any month in a sheet, so the page ends after what helped and what hurt */}
+      <DownloadCard run={run} series={series.data} onOpen={() => setDl(true)} />
+      <Sheet open={dl} onClose={() => setDl(false)} title="The month's statement">
         {dl && <DownloadBlock run={run} series={series.data} />}
       </Sheet>
 
@@ -237,11 +232,11 @@ function WeekTable({ rows, loading, onOpen }: { rows: Week[]; loading: boolean; 
       </ul>
       {/* desktop: the same weeks as the design system's table */}
       <table className="list res-weektable" aria-label="Week by week">
-        <thead><tr><th>Week</th><th className="r">Pot</th><th className="r">SPY</th><th className="r">Same in SPY</th><th className="r">Below peak</th><th>Orders</th></tr></thead>
+        <thead><tr><th>Week</th><th className="r">Pot</th><th className="r res-spy">SPY</th><th className="r">Same in SPY</th><th className="r">Below peak</th><th>Orders</th></tr></thead>
         <tbody>{rows.map((w) => (
-          <tr key={w.monday}>
+          <tr key={w.monday} className={`t-${shownTone(w.fig.potPct)}`}>
             <td><button type="button" className="res-weeklink" aria-label={`${span(w.fig.from, w.fig.to)}${w.soFar ? " · so far" : ""}: ${w.said}`} onClick={() => onOpen(w)}>{span(w.fig.from, w.fig.to)}{w.soFar ? " · so far" : ""}</button></td>
-            <td className={`r num ${tp(w.fig.potPct)}`}>{sp(w.fig.potPct)}</td>
+            <td className="r num"><b className={`res-pill ${tp(w.fig.potPct)}`}>{sp(w.fig.potPct)}</b></td>
             <td className={`r num ${tp(w.fig.spyPct)}`}>{sp(w.fig.spyPct)}</td>
             <td className={`r num ${tp(w.fig.samePct)}`}>{w.fig.samePct === null ? "—" : sp(w.fig.samePct)}</td>
             <td className="r num">{pct1(w.fig.maxBelow)}</td>
