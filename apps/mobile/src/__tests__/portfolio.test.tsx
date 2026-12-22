@@ -51,11 +51,11 @@ test("the ring: one sentence for the picture; a chip shows one sector, its share
 test("a finger on the ring picks the slice under it, and the middle clears", async () => {
   await draw(<PortfolioScreen />, { frame: makeFrame(), seeds: at(book([pos("NVDA", 500, 150, 180)])) });
   const tap = getByGestureTestId("ring-tap");
-  await act(async () => { fireGestureHandler(tap, [{ state: State.BEGAN, x: 190, y: 90 }, { state: State.ACTIVE, x: 190, y: 90 }, { state: State.END, x: 190, y: 90 }]); });
+  await act(async () => { fireGestureHandler(tap, [{ state: State.BEGAN, x: 228, y: 110 }, { state: State.ACTIVE, x: 228, y: 110 }, { state: State.END, x: 228, y: 110 }]); });
   expect(within(screen.getByTestId("ring-picture")).getByText("Technology")).toBeTruthy();
-  await act(async () => { fireGestureHandler(getByGestureTestId("ring-drag"), [{ state: State.BEGAN, x: 190, y: 90 }, { state: State.ACTIVE, x: 190, y: 90 }, { state: State.ACTIVE, x: 98, y: 26 }, { state: State.END, x: 98, y: 26 }]); });
+  await act(async () => { fireGestureHandler(getByGestureTestId("ring-drag"), [{ state: State.BEGAN, x: 228, y: 110 }, { state: State.ACTIVE, x: 228, y: 110 }, { state: State.ACTIVE, x: 116, y: 32 }, { state: State.END, x: 116, y: 32 }]); });
   expect(within(screen.getByTestId("ring-picture")).getByText("Cash")).toBeTruthy();
-  await act(async () => { fireGestureHandler(getByGestureTestId("ring-tap"), [{ state: State.BEGAN, x: 110, y: 110 }, { state: State.ACTIVE, x: 110, y: 110 }, { state: State.END, x: 110, y: 110 }]); });
+  await act(async () => { fireGestureHandler(getByGestureTestId("ring-tap"), [{ state: State.BEGAN, x: 130, y: 130 }, { state: State.ACTIVE, x: 130, y: 130 }, { state: State.END, x: 130, y: 130 }]); });
   expect(within(screen.getByTestId("ring-picture")).getByText("Invested")).toBeTruthy();
 });
 test("a row opens the stock's sheet; next goes on; its orders are on Activity", async () => {
