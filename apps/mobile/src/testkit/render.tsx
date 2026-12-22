@@ -17,7 +17,7 @@ export const makeFrame = (o: Overview | undefined = overview(), run: Run = RUN, 
     ctx: { run, runs: [run], overview: o, link, risk: facts.risk, red: facts.red, stops: facts.stops, pickRun: jest.fn(), meters: { dayPct: facts.dayPct, dd: facts.dd, replay: false, limits: facts.limits } }, ...over };
 };
 export async function draw(ui: ReactNode, { scheme = "dark", frame, seeds = [] }: { scheme?: "dark" | "light"; frame?: Frame | null; seeds?: { key: unknown[]; data: unknown }[] } = {}) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity, staleTime: Infinity } } });
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity, staleTime: Infinity }, mutations: { gcTime: Infinity } } }); // a finished one keeps no timer, which would keep the run open
   for (const s of seeds) qc.setQueryData(s.key, s.data);
   const wrap = (x: ReactNode) => <GestureHandlerRootView><ThemeProvider scheme={scheme}><QueryClientProvider client={qc}><FrameCtx.Provider value={frame ?? null}>{x}</FrameCtx.Provider></QueryClientProvider></ThemeProvider></GestureHandlerRootView>;
   const r = await render(wrap(ui));
