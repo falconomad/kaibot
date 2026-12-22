@@ -110,7 +110,7 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
   );
   // just saved, the start comes first (the wizard's last step); on a later visit it stands after the settings
   const fresh = !!justSaved || c.state.kind === "saved";
-  const start = p.active_run_id === null ? <StartCustom id={p.id} name={p.name} version={saved.version} dirty={nChanged > 0} /> : null;
+  const start = p.active_run_id === null ? <StartCustom id={p.id} version={saved.version} dirty={nChanged > 0} /> : null;
   const summaryCard = (
     <>
       <h2 className="cp-hdr"><Chip d={LIST} />What this run does</h2>
