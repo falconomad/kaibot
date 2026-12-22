@@ -231,7 +231,7 @@ export function refusal(e: unknown, caps: Capabilities | null): { text: string; 
     case "KB428": return { text: "Saving with a safety net off needs the typed turn off.", key: null };
     case "KB409": return { text: `Someone saved version ${x.hint ?? "a newer version"} in between. Reload to see it; nothing was saved.`, key: null };
     case "23505": return { text: "Another profile already has this name.", key: "name" };
-    case "54000": return { text: "You have 20 profiles, the most there can be. Change one of them instead of saving a new one.", key: null };
+    case "54000": return { text: "You have 20 profiles, the most there can be. Delete one in Settings, under Runs and profiles, then save again.", key: null };
     case "42501": return { text: "Only the owner can save a profile.", key: null };
     case "P0002": return { text: "This profile no longer exists.", key: null };
     default: return { text: `The profile could not be saved: ${x.message ?? String(e)}`, key: null };

@@ -19,6 +19,7 @@ import { NAME } from "../brand/brand";
 import { DeviceSpeed } from "../components/DeviceSpeed";
 import { CardHead, IconChip, Pic, TileLink, TILE_ICON } from "../components/Tiles";
 import { Ill } from "../profiles/Picker";
+import { ProfileList } from "../profiles/ProfileList";
 import { RunBadge } from "../profiles/Badge";
 import { runFacts, useRunProfile } from "../profiles/runs";
 import "../profiles/profiles.css";
@@ -171,6 +172,7 @@ function RunsSection() {
         <TileLink to="/start" tone={inProgress ? "red" : "blue"} className="startover-row" title="Start a new paper run" lead={<IconChip icon="refresh" />}
           sub={inProgress ? "Pick a profile. As your main run it sells every stock of the run in progress and ends it" : `Pick a profile: ${NAME} default, Guided, Flexible or Custom`} />
       </section>
+      <ProfileList />
     </>
   );
 }

@@ -41,6 +41,8 @@ describe("the server's refusals (0103, 0108)", () => {
     [{ code: "55000", message: "this side run was already made the main run" }, "this side run was already made the main run"],
     [{ code: "55000", hint: "profile", message: "x" }, "this profile already has a side run"],
     [{ code: "54000", message: "at most 5 side runs at once" }, "at most 5 side runs at once"],
+    [{ code: "54000", message: "at most 20 profiles" }, "you have 20 profiles, the most there can be: delete one in Settings, under Runs and profiles"],
+    [{ code: "55000", message: "a run uses this profile: stop it first" }, "a run uses this profile: stop it first"],
     [{ code: "22023", hint: "amount", message: "x" }, "the pot must be $1,000 to $100,000"],
     [{ code: "KB428", hint: "replace main run", message: "x" }, "type replace main run to confirm"],
     [{ code: "KB428", hint: "net_auto_halts,pass_cap", message: "x" }, "a safety net is off: confirm with the two words turn off"],
