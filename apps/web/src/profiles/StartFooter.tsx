@@ -38,6 +38,10 @@ export function StartFooter({ s, label, intent, disabled = false, note }: {
   note?: string | null;
 }) {
   const [role, setRole] = useState<RunRole>(s.sideLive ? "side" : "main");
+  // the side run is the first choice. Whether the server offers it can arrive after the page: then the choice moves to it, once,
+  // unless the owner chose; it never moves by itself to the main run, which sells
+  const [picked, setPicked] = useState(false);
+  if (!picked && role === "main" && s.sideLive) { setPicked(true); setRole("side"); }
   const replacing = !!s.current && role === "main";
   const held = s.held;
   const since = !!held && tradedSince(s.book.data?.session, new Date(serverNow()));
@@ -48,8 +52,8 @@ export function StartFooter({ s, label, intent, disabled = false, note }: {
       <PotField amount={s.amount} setAmount={s.setAmount} />
       {s.current && (
         <div className="seg pf-role" role="radiogroup" aria-label="Where it runs">
-          <button type="button" role="radio" aria-checked={role === "side"} disabled={!s.sideLive} onClick={() => setRole("side")}>Side run</button>
-          <button type="button" role="radio" aria-checked={role === "main"} onClick={() => setRole("main")}>Main run</button>
+          <button type="button" role="radio" aria-checked={role === "side"} disabled={!s.sideLive} onClick={() => { setPicked(true); setRole("side"); }}>Side run</button>
+          <button type="button" role="radio" aria-checked={role === "main"} onClick={() => { setPicked(true); setRole("main"); }}>Main run</button>
         </div>
       )}
       {s.current && !s.sideLive && <p className="pf-cap">Side runs, simulated each evening next to your main run: coming soon.</p>}
