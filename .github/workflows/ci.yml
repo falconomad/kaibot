@@ -181,6 +181,14 @@ jobs:
         run: npm audit --audit-level=high
       - if: needs.changes.outputs.web == 'true'
         run: npx vitest run
+      # #1604 (audit 7 N7-5): new dead code (files, exports, types, dependencies) in what ships fails the build.
+      # Config and the 22 Dec 2026 baseline in .github/knip/; knip pinned (>= 7 days old, as dependabot's cooldown).
+      - name: knip --production (no new dead code)
+        if: needs.changes.outputs.web == 'true'
+        run: |
+          npx --yes knip@6.56.2 --config ../../.github/knip/web.json --production --no-progress --reporter json \
+            > "$RUNNER_TEMP/knip.json" || true
+          python3 ../../.github/scripts/knip_gate.py "$RUNNER_TEMP/knip.json" ../../.github/knip/web-baseline.json
       - if: needs.changes.outputs.web == 'true'
         run: npm run build
         env:
