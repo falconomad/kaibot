@@ -7,8 +7,8 @@ import { useStill } from "./motion";
 /** A placeholder in the shape of what is loading: a line of text, a row (box), a card, a chip. It breathes, as on the web. */
 export function Bar({ w = "100%", h = 14, s = "line" }: { w?: DimensionValue; h?: number; s?: "line" | "box" | "card" | "chip" }) {
   const t = useTheme(), still = useStill(), o = useSharedValue(1);
-  useEffect(() => { if (!still) o.value = withRepeat(withTiming(0.55, { duration: t.duration.breathe / 2, easing: Easing.inOut(Easing.ease) }), -1, true); }, [o, still, t.duration.breathe]);
-  const style = useAnimatedStyle(() => ({ opacity: o.value }));
+  useEffect(() => { if (!still) o.set(withRepeat(withTiming(0.55, { duration: t.duration.breathe / 2, easing: Easing.inOut(Easing.ease) }), -1, true)); }, [o, still, t.duration.breathe]);
+  const style = useAnimatedStyle(() => ({ opacity: o.get() }));
   return <Animated.View style={[{ width: w, height: h, borderRadius: { line: t.radius.tag, box: t.radius.row, card: t.radius.card, chip: t.radius.pill }[s], backgroundColor: t.c.surface2 }, style]} />;
 }
 export function Skeleton({ variant = "list", what }: { variant?: "dashboard" | "list" | "detail"; what?: string }) {

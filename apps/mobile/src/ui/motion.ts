@@ -6,8 +6,8 @@ const curve = (k: keyof typeof ease) => { const [a, b, c, d] = ease[k]; return E
 export const timing = (d: keyof typeof duration, e: keyof typeof ease = "ease"): WithTimingConfig => ({ duration: duration[d], easing: curve(e) });
 /** The web's --ease-spring: a damped spring that settles in about 440 ms. */
 export const spring = { damping: 20, stiffness: 180, mass: 1 } as const;
-const STILL = "kb-motion";
+const STILL = "kb-pause-animations";
 /** Settings' "Pause animations", kept under the web's key when it has one. */
-export const stillSaved = () => { try { return localStorage.getItem(STILL) === "still"; } catch { return false; } };
+export const stillSaved = () => { try { return localStorage.getItem(STILL) === "1"; } catch { return false; } };
 /** No motion: the phone's Reduce Motion, or Settings' Pause animations. */
 export function useStill(): boolean { return useReducedMotion() || stillSaved(); }

@@ -1,5 +1,5 @@
 import { NotYet } from "@/ui/NotYet";
 
-export default function Activity() {
-  return <NotYet title="Activity" web="/activity" />;
+export default function Page() {
+  return <NotYet title="Portfolio" web="/activity" anchor="activity" />;
 }
