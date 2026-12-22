@@ -45,8 +45,8 @@ describe("Live (Home) page states", () => {
       vi.useRealTimers();
     }
     const t = text(html);
-    expect(t).toContain("Holding nothing");
-    expect(t).toContain("Nothing held right now.");
+    expect(t).toContain("Loading the holdings…"); // #1971: a book that is not here yet is not "Holding nothing"
+    expect(t).not.toMatch(/Holding nothing|Nothing held|No stocks at/);
     expect(t).toContain("$10,000.00");
     expect(t).toContain("kaibo is not running · no new trades until it is back"); // never connected: always the warning
     expect(glitches(html)).toEqual([]);

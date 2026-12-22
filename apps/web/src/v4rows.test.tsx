@@ -47,8 +47,8 @@ describe("Positions (v4, Holdings folded in)", () => {
   });
   it("empty: nothing held, in words", () => {
     const t = text(render(<Positions />, { ctx: ctxFor(run, { overview: ov({ ledger: null }) }), seeds: [book(RAW_EMPTY_BOOK)] }));
-    expect(t).toContain("Portfolio 0 open");
-    expect(t).toContain("Nothing held right now.");
+    expect(t).not.toMatch(/0 open|Nothing held/); // #1971: no close booked yet
+    expect(t).toContain("show here once this run's first close is booked.");
   });
   it("/holdings and /trades lead to Positions", () => {
     expect(mainSrc).toContain('<Route path="holdings" element={<Navigate to="/positions" replace />} />');

@@ -4,7 +4,8 @@
 import { NAME } from "../brand/brand";
 import { useState } from "react";
 import { money, timeBoth } from "../lib/fmt";
-import { startLabel, stocksWord } from "../lib/startover";
+import { startLabel, stocksWord, tradedSince } from "../lib/startover";
+import { serverNow } from "../lib/serverclock";
 import type { ProfileStart, RunRole, StartIntent } from "./useStart";
 import { SIDE_LABEL } from "./side";
 
@@ -38,8 +39,9 @@ export function StartFooter({ s, label, intent, disabled = false, note }: {
   const [role, setRole] = useState<RunRole>(s.sideLive ? "side" : "main");
   const replacing = !!s.current && role === "main";
   const held = s.held;
+  const since = !!held && tradedSince(s.book.data?.session, new Date(serverNow()));
   const blocked = disabled || s.start.isPending || (replacing && !held && !s.unread) || s.amount === null || !!s.waiting || (role === "side" && !s.sideLive);
-  const text = s.start.isPending ? "Queuing…" : replacing ? startLabel(held, true) : role === "side" && s.current ? `${label} as a side run` : label;
+  const text = s.start.isPending ? "Queuing…" : replacing ? startLabel(held, true, since) : role === "side" && s.current ? `${label} as a side run` : label;
   return (
     <div className="pf-foot">
       <PotField amount={s.amount} setAmount={s.setAmount} />
@@ -53,9 +55,11 @@ export function StartFooter({ s, label, intent, disabled = false, note }: {
       {s.current && role === "side" && s.sideLive && <p className="pf-cap">{SIDE_LABEL}. Its figures are simulated, not tested. Your main run stays as it is.</p>}
       {replacing && (
         <div className="startover-warn" role="note">
-          <p style={{ margin: 0 }}><b>{held && held.stocks
+          <p style={{ margin: 0 }}><b>{held && held.stocks && since
+            ? `This sells everything your current run holds as soon as the market is open, and ends that run for good. At the last close it held ${stocksWord(held.stocks)} (about ${money(held.invested)}).`
+            : held && held.stocks
             ? `This sells all ${stocksWord(held.stocks)} of your current run (about ${money(held.invested)}) as soon as the market is open, and ends that run for good.`
-            : held ? "This ends your current run for good. It holds no stocks."
+            : held ? "This ends your current run for good. At the last close it held no stocks. Anything bought since is sold too."
             : s.unread ? `${NAME} can't read what your current run holds right now. Starting sells everything it holds and ends that run for good.`
             : "Loading what your current run holds…"}</b>{held || s.unread ? " Its record stays readable; it cannot be resumed." : ""}</p>
         </div>

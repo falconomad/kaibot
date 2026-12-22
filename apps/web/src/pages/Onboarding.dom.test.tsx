@@ -7,11 +7,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { all, client, doing, mount, press, q, reducedMotionOn, settle, type, unmount } from "../a11y/dom";
 import { Onboarding } from "./Onboarding";
 import { paperRun } from "./testkit";
-import { RAW_BOOK } from "./testkit-book";
+import { RAW_BOOK as BOOK } from "./testkit-book";
 import { parseBook } from "../lib/book";
 import { ALWAYS_ON, ROWS } from "../lib/safetynets";
 import { ProfilePicker } from "../profiles/Picker";
 import type { Capabilities, Profile } from "../profiles/types";
+
+// #1971: a book whose close is the newest there is, whatever day the test runs (the kit's own date is March 2027)
+const RAW_BOOK = { ...BOOK, session: "2099-12-31" };
 
 const rec = vi.hoisted(() => ({
   list: { now: [] as unknown[] }, sides: { now: [] as unknown[] },
@@ -214,6 +217,21 @@ describe("the kaibo default sheet", () => {
     expect(page()).not.toContain("holds no stocks");
     await click("End this run and start the new one");
     expect(rec.pNewRun.mock.calls[0][0]).toBe(95000);
+  });
+
+  it("#1971: the warning names the last close: no stocks then, or a count that today's orders may have changed", async () => {
+    const cash = { key: ["book", 1], data: parseBook({ ...RAW_BOOK, positions: [], mtm: { equity: 5000, cash: 5000, invested: 0 } }, 1) };
+    await mount(<Onboarding />, { ...at, seeds: [...seeds({ runs: [running] }), cash] });
+    await settle();
+    await click("Next");
+    expect(page()).toContain("This ends your current run for good. At the last close it held no stocks. Anything bought since is sold too.");
+    await unmount();
+    const old = { key: ["book", 1], data: parseBook({ ...RAW_BOOK, session: "2026-01-05" }, 1) }; // closes since then are not booked
+    await mount(<Onboarding />, { ...at, seeds: [...seeds({ runs: [running] }), old] });
+    await settle();
+    await click("Next");
+    expect(page()).toContain("This sells everything your current run holds as soon as the market is open, and ends that run for good. At the last close it held 4 stocks (about $3,051.70).");
+    expect(button("Sell everything and start the new run")).toBeTruthy();
   });
 
   it("#1971: while the current run's pot loads the field is empty and nothing can start; a typed amount is kept", async () => {

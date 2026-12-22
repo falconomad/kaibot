@@ -5,8 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { activate, all, doing, mount, press, q, reducedMotionOn, settle, unmount } from "../a11y/dom";
 import { Controls } from "./Controls";
 import { emptyOverview, paperRun } from "./testkit";
-import { RAW_BOOK } from "./testkit-book";
+import { RAW_BOOK as BOOK } from "./testkit-book";
 import { parseBook } from "../lib/book";
+
+// #1971: a book whose close is the newest there is, whatever day the test runs (the kit's own date is March 2027)
+const RAW_BOOK = { ...BOOK, session: "2099-12-31" };
 
 const rec = vi.hoisted(() => ({ command: vi.fn(async () => ({ id: 1 })), book: null as null | (() => Promise<never>) }));
 vi.mock("../lib/api", async () => {

@@ -5,6 +5,7 @@
 // Stakeholder, 19 Nov 2026: while the market is open and the paper account holds exactly the book, a multi-day holding's
 // value, gain and change today are at the account's price now (lib/marks.ts); otherwise at its close mark, and the
 // line under the count says which.
+import { holding, noHoldings } from "../lib/startover";
 import { RunBadges } from "../profiles/RunBadges";
 import { PotBar, inFilter } from "../components/PotBar";
 import { Fact } from "../components/Tone";
@@ -155,7 +156,9 @@ export function Positions() {
   // an open trade is not a closed one: Closed leaves it out (a replay's list has every trade)
   const closedRows = (closed.data?.rows ?? []).filter((t) => run.kind === "replay" || t.exit_ts);
   const showClosed = tab === "closed" || run.kind === "replay";
-  const countKnown = run.kind !== "paper" || book.isSuccess || open.length > 0;
+  // #1971: "0 open" only of a booked close, and as of it; before the run's first close the count is not known
+  const countKnown = run.kind !== "paper" || (!!b && holding(b) !== null) || open.length > 0;
+  const none = noHoldings(b, book.isError, !["ended", "stopped"].includes(run.status));
 
   // S7-20 (#1656): the stock sheet goes to the previous or next holding, in the order the rows are shown, without closing
   // colour v6 (#1947): the pot bar's filter: one sector (or cash) at a time, the list follows
@@ -170,7 +173,7 @@ export function Positions() {
       <section aria-labelledby="pos-h" className="pos-head">
         <h1 id="pos-h" className="page-title">Portfolio</h1>
         {/* #359: no count while the book loads or failed (a "0 open" there reads as data); a space keeps the line's height */}
-        <p className="muted num" style={{ margin: 0 }}>{countKnown ? <>{open.length} open{open.length ? <> · <Tick value={invested} from={from}>{money(invested)}</Tick> invested</> : ""}
+        <p className="muted num" style={{ margin: 0 }}>{countKnown ? <>{open.length} open{open.length || run.kind !== "paper" ? "" : " at the last close"}{open.length ? <> · <Tick value={invested} from={from}>{money(invested)}</Tick> invested</> : ""}
           {open.length && pot ? ` · ${Math.round((invested / pot) * 100)}% of the pot` : ""}</> : "\u00a0"}</p>
         <RunBadges run={run} />
         {open.some((o) => o.kind === "book") && <FreshNote f={paper && ["running", "paused"].includes(run.status) ? holdingsFreshness(live, b?.session, mk.watching, mk.pricesAt) : null} what="Holdings" />}
@@ -212,7 +215,7 @@ export function Positions() {
             </ul>}
             </>
           ) : book.isPending && run.kind === "paper" ? <Skeleton /> : book.isError ? null : (
-            <Empty>Nothing held right now. Stocks show here once bought at a close.</Empty>
+            <Empty>{none.title === "Holdings" ? "" : `${none.title}. `}{none.line}</Empty>
           )}
           {/* S7-19 / S7-21 (#1655, #1679): the book's checks and the sector weights come after the holdings, so the rows
               start on the first screen of a phone and the table near the top on a desktop */}

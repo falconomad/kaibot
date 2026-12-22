@@ -5,7 +5,7 @@ import type { Health as HealthResp, Heartbeat } from "../lib/api";
 import { parseBook } from "../lib/book";
 import { BookSheet, Positions, dayListHidden } from "./Positions";
 import { boom, ctxFor, emptyOverview, glitches, hasAlert, hasStatus, paperRun, render, replayRun, text, zeros } from "./testkit";
-import { RAW_EMPTY_BOOK } from "./testkit-book";
+import { RAW_BOOK, RAW_EMPTY_BOOK } from "./testkit-book";
 
 vi.mock("../lib/api", () => import("./testkit-api"));
 vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
@@ -47,11 +47,18 @@ describe("Positions page states", () => {
     const html = render(<Positions />, { ctx: ctxFor(run), seeds: [{ key: ["book", 7], data: parseBook(RAW_EMPTY_BOOK, 7) },
       { key: ["md-plan", 7], data: null }, { key: ["health"], data: health([]) }] });
     const t = text(html);
-    expect(t).toContain("Portfolio 0 open");
-    expect(t).toContain("Nothing held right now. Stocks show here once bought at a close."); // S7-13: no retired day rule
+    // #1971: before the run's first close is booked the count is not known: no "0 open", no "nothing held"
+    expect(t).not.toMatch(/0 open|Nothing held|No stocks at/);
+    expect(t).toContain("The stocks kaibo buys show here once this run's first close is booked."); // S7-13: no retired day rule
     expect(html).not.toMatch(/next-close|book-strip/);
     expect(hasStatus(html)).toBe(false);
     expect(glitches(html)).toEqual([]);
+  });
+
+  it("#1971: a booked close all in cash: 'no stocks' as of that close, not now", () => {
+    const t = text(render(<Positions />, { ctx: ctxFor(run), seeds: [{ key: ["book", 7], data: parseBook({ ...RAW_BOOK, positions: [], mtm: { equity: 5000, cash: 5000, invested: 0 } }, 7) }, { key: ["md-plan", 7], data: null }, { key: ["health"], data: health([]) }] }));
+    expect(t).toContain("0 open at the last close");
+    expect(t).toContain("No stocks at the last close. Stocks bought since then show here once the next close is booked.");
   });
 
   it("error: the book's error with a retry, and never 'nothing held' or '0 open' under it", () => {

@@ -23,9 +23,17 @@ describe("#1323 flatten confirmation words", () => {
     expect(nextOpen(new Date("2026-12-24T22:00:00Z")).day).toBe("2026-12-28");
     expect(flattenWords({ stocks: 1, value: 10, started: null, now: SAT }).when).toBe("The market is closed, so the orders go out at the next open: Mon 14 Dec, 09:30 ET.");
   });
-  it("nothing held: nothing sold; the book still loading: no count", () => {
-    expect(flattenWords({ stocks: 0, value: 0, started: null, now: SAT })).toMatchObject({ what: "This run holds no stocks, so nothing is sold.", when: "", confirm: "End the run" });
+  it("no stocks at the last close: said as of that close (#1971); the book still loading: no count", () => {
+    expect(flattenWords({ stocks: 0, value: 0, started: null, now: SAT })).toMatchObject({ what: "At the last close this run held no stocks. Anything bought since is sold too.", when: "", confirm: "End the run" });
+    // after today's 15:50 orders and before the close is booked: stocks may be there, so the time and the button say so
+    expect(flattenWords({ stocks: 0, value: 0, since: true, started: null, now: WED_OPEN })).toMatchObject({
+      when: "The market is open: the orders go out now, within about 10 seconds.", confirm: "Sell everything and end the run" });
     expect(flattenWords({ stocks: null, value: null, started: null, now: SAT }).what).toBe("kaibo will sell every stock of this run at the market price.");
+  });
+  it("#1971: stocks may have been bought since the last close: the count is of that close, and the button promises no number", () => {
+    const w = flattenWords({ stocks: 24, value: 83006.97, since: true, started: null, now: WED_OPEN });
+    expect(w.what).toBe("At the last close this run held 24 stocks (about $83,007). kaibo will sell everything it holds now, at the market price.");
+    expect(w.confirm).toBe("Sell everything and end the run");
   });
   it("#1971: the holdings can't be read: it says so, and that everything is still sold", () => {
     expect(flattenWords({ stocks: null, value: null, unread: true, started: null, now: WED_OPEN })).toMatchObject({
