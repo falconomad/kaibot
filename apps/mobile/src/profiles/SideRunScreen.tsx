@@ -13,6 +13,7 @@ import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { TypedConfirm } from "../ui/ConfirmSheet";
 import { Screen } from "../ui/Screen";
+import { Sheet } from "../ui/Sheet";
 import { ErrorState, Loading } from "../ui/States";
 import { Figure, T } from "../ui/Text";
 import { RunBadge } from "./RunBadges";
@@ -45,10 +46,16 @@ export function SideRunScreen() {
       {r.status === "active" && (
         <View style={{ gap: t.space[2] }}>
           <Button full label={SIDE_WORDS.make} hint="Asks for the words first" onPress={x.ask} />
-          <Button full kind="danger" label={x.stop.isPending ? SIDE_WORDS.stopping : SIDE_WORDS.stop} busy={x.stop.isPending} onPress={() => once((o) => x.stop.mutate(undefined, o))} />
-          {x.stopError && <T tone="down" accessibilityRole="alert">{x.stopError}</T>}
+          <Button full kind="danger" label={SIDE_WORDS.stop} hint="Asks first" onPress={x.askStop} testID="stop-side" />
+          {x.stopError && !x.asksStop && <T tone="down" accessibilityRole="alert">{x.stopError}</T>}
         </View>
       )}
+      <Sheet open={x.asksStop} onClose={x.keepRunning} busy={x.stop.isPending} title={SIDE_WORDS.stopTitle} testID="stop-side-sheet" footer={<>
+        <Button full primary label={SIDE_WORDS.stopKeep} disabled={x.stop.isPending} onPress={x.keepRunning} />
+        <Button full kind="danger" label={x.stop.isPending ? SIDE_WORDS.stopping : SIDE_WORDS.stopGo} busy={x.stop.isPending} onPress={x.stopNow} testID="stop-side-go" /></>}>
+        <T>{SIDE_WORDS.stopAsk}</T>
+        {x.stopError && <T tone="down" accessibilityRole="alert">{x.stopError}</T>}
+      </Sheet>
       <TypedConfirm open={x.asking} onClose={x.keep} title={SIDE_WORDS.title} words={PROMOTE_WORDS} confirm={SIDE_WORDS.go} busyLabel={SIDE_WORDS.sending} keep={SIDE_WORDS.keep} busy={x.promote.isPending} error={x.promoteError}
         onConfirm={(typed) => once((o) => x.promote.mutate(typed, o))}><T><T weight="600">{ask[0]}</T>{ask[1]}</T></TypedConfirm>
     </Screen>

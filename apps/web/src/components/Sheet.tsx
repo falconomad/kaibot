@@ -52,6 +52,7 @@ export function Sheet({ open, onClose, title, children, side = false, nav }: { o
   const body = useRef<HTMLDivElement>(null);
   const opener = useRef<Element | null>(null);
   const drag = useRef<Drag | null>(null);
+  const openedAt = useRef(0);
   const openRef = useRef(open);
   openRef.current = open;
   const closeRef = useRef(onClose);
@@ -73,6 +74,7 @@ export function Sheet({ open, onClose, title, children, side = false, nav }: { o
 
   useEffect(() => {
     if (!shown || leaving) return;
+    openedAt.current = performance.now();
     const el = panel.current;
     (el?.querySelector<HTMLElement>("[data-autofocus]") ?? el)?.focus();
     const overflow = document.body.style.overflow;
@@ -212,7 +214,9 @@ export function Sheet({ open, onClose, title, children, side = false, nav }: { o
             <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M6 6 L18 18 M18 6 L6 18" /></svg>
           </button>
         </div>
-        <div ref={body} className="sheet-body">{children}</div>
+        {/* the second tap of a double tap, on the button that opened the sheet, must not land on its own button ("Sell");
+            a key press or a screen reader has no pointer detail and is never held back */}
+        <div ref={body} className="sheet-body" onClickCapture={(e) => { if (e.detail > 0 && performance.now() - openedAt.current < 400) { e.stopPropagation(); e.preventDefault(); } }}>{children}</div>
       </div>
     </div>,
     document.body,

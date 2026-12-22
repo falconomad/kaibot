@@ -1,130 +1,120 @@
-// R3, the Rules library (decision 25; #1341; audit5 6.7): the live rule's card first, then paper experiments, tested
-// rules, drafts and retired ones; the test budget always visible with its (i); one primary action, "New rule".
-// Page map v6 (#1600): this is the Rules tab's first page; its head (components/RulesHead.tsx) holds New rule, Describe
-// an idea and the Rules · Lists segments.
+// R3, the Rules library (decision 25; #1341; audit5 6.7; clean-up of 22 Dec 2026, cleanup.md 4): what runs today first, then
+// what can be started (New rule, Describe an idea, the tests left), the rule's way in three marks on the first visit, the
+// examples and the owner's rules, each as one row (lib/rulesview.ts). A shortened text opens in full in its sheet.
 // Until the storage functions are in the database (lane builder-store) the page lists the drafts kept on this device
 // and says so; no budget figure is invented.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { Suspense, lazy, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useRunCtx } from "../components/Shell";
-import { experimentsOf, Whole } from "../components/Experiment";
+import { experimentsOf } from "../components/Experiment";
+import { ListCard, ListLoading, ListRow, SectionHead, StateCard } from "../components/Cards";
+import { PathMarks } from "../components/PathMarks";
 import { Sheet } from "../components/Sheet";
 import { RulesHead } from "../components/RulesHead";
 import { experimentView, findExperiment } from "../lib/experiment";
 import { deviceStore, library, retire, saveDraft } from "../lib/rulesApi";
-import { BUDGET_WHY, GROUPS, budgetLine, copyName, discarded, groupOfRule, stateLine, type StoredRule } from "../lib/rules";
-import { TemplateCards } from "../components/RuleTemplates";
+import { BUDGET_WHY, GROUPS, copyName, discarded, groupOfRule, type StoredRule } from "../lib/rules";
 import { COUNT_AGAIN, DELETE_ASK, EMPTY_GROUP, NO_STORAGE, TEMPLATES_NOTE } from "../lib/ruleWords";
-import { LIVE_TEMPLATE } from "../lib/ruleTemplates";
+import { LIVE_TEMPLATE, TEMPLATES, templateLine, type Template } from "../lib/ruleTemplates";
 import { NAME } from "../brand/brand";
-import { ROAD_CARDS, roadSeen, setRoadSeen, trackChip } from "../lib/ruletrack";
+import { ROAD_CARDS, roadSeen, setRoadSeen } from "../lib/ruletrack";
+import { PATH, VIEW_ICON, exampleRow, ruleRow, testsLeft } from "../lib/rulesview";
+import { said } from "../lib/writes";
 import "./rule.css";
 import "./rules.css";
-import { said } from "../lib/writes";
 
 export const RULES = "/rule/rules";
 export const ruleHref = (id: string) => `${RULES}/${encodeURIComponent(id)}`;
+// R9 (#1457): the drafter's sheet loads only when opened
+const DescribeIdea = lazy(() => import("../components/DescribeIdea"));
 
 export function Rules() {
   const { overview } = useRunCtx();
   const lib = useQuery({ queryKey: ["rules"], queryFn: library, staleTime: 30_000 });
   const exp = findExperiment("trend_momentum", experimentsOf(overview?.heartbeat));
-  const [why, setWhy] = useState(false);
+  const [sheet, setSheet] = useState<"why" | "path" | "describe" | null>(null);
+  const [example, setExample] = useState<Template | null>(null);
   const nav = useNavigate();
   const gone = (useLocation().state as { discarded?: string } | null)?.discarded ?? null;
-  const budget = lib.data?.budget ?? null;
   const [road, setRoad] = useState(() => !roadSeen(deviceStore));
+  const tests = testsLeft(lib.data?.budget ?? null);
+  const start = (t: Template) => nav(`${RULES}/new`, { state: { template: t.id } });
+  const close = () => setSheet(null);
   return (
     <>
       <RulesHead at="rules" />
       {gone && <p className="banner rules-banner" role="status">Discarded the draft “{gone}”.</p>}
-      {road && <RoadCards onDone={() => { setRoadSeen(deviceStore); setRoad(false); }} />}
-      <p className="rules-budget">
-        <span className="num" role="status">{lib.isPending ? "Tests left this month: …" : budgetLine(budget)}</span>
-        <button type="button" className="rules-i" aria-label="Why tests are limited" aria-haspopup="dialog" onClick={() => setWhy(true)}>i</button>
-      </p>
-      {lib.data && !lib.data.storage && (
-        <p className="banner rules-banner">{NO_STORAGE}</p>
-      )}
-      {lib.isError && <p className="banner rules-banner" role="alert">Couldn't load your rules. {NAME} keeps trading.{" "}
-        <button type="button" className="linkbtn" onClick={() => { void lib.refetch(); }}>Try again</button></p>}
 
-      <section aria-labelledby="live-h" className="rules-group">
-        <h2 id="live-h" className="section-h">Current rule · running on paper</h2>
-        <ul className="rows">
-          <li><Link to="/rule" className="row">
-            <span className="row-mid"><b>Trend momentum</b>
-              <span className="muted"><Whole text={exp ? experimentView(exp).text : "Experiment · paper only"} /></span></span>
-            <span className="row-end" aria-hidden="true">›</span>
-          </Link></li>
-        </ul>
+      <ListCard label="Current rule">
+        <ListRow to="/rule" title={<span className="rv-now"><small>Running on paper</small>Trend momentum</span>} sub={exp ? experimentView(exp).text : "Experiment · paper only"}
+          lead={<span className="lc-chip big tn-violet" aria-hidden="true"><svg className="lc-ic" width="27" height="27" viewBox="0 0 24 24"><path d={VIEW_ICON.trend} /></svg></span>} />
         {/* C7-2 (#1611): the rule that trades today, copied into a draft (the closest the rule card can write it) */}
-        <p className="rules-live-acts"><button type="button" className="rules-btn" onClick={() => nav(`${RULES}/new`, { state: { template: LIVE_TEMPLATE.id } })}>
-          Copy into a draft</button></p>
-      </section>
+        <li><button type="button" className="lc-row rv-copy" onClick={() => start(LIVE_TEMPLATE)}><svg className="lc-ic" width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d={VIEW_ICON.doc} /></svg><span className="lc-words">Copy into a draft</span><svg className="lc-ic lc-chev" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 L16 12 L9 19" /></svg></button></li>
+      </ListCard>
 
-      <section aria-labelledby="start-h" className="rules-group">
-        <h2 id="start-h" className="section-h">Start from</h2>
-        <p className="muted rules-starters-note">{TEMPLATES_NOTE}</p>
-        <TemplateCards onPick={(t) => nav(`${RULES}/new`, { state: { template: t.id } })} />
-      </section>
+      <Link to={`${RULES}/new`} className="btn rules-btn primary rv-main"><span aria-hidden="true">+</span>New rule</Link>
+      <ListCard label="Start a rule">
+        <ListRow icon={VIEW_ICON.spark} tone="cyan" title="Describe an idea" sub={`Say it in a sentence; ${NAME} fills in the fields`} onPress={() => setSheet("describe")} />
+        <ListRow icon={VIEW_ICON.flask} tone="blue" title={<span role="status">{lib.isPending ? "Tests left this month: …" : tests.title}</span>} sub={lib.isPending ? undefined : tests.sub}
+          end={tests.dots.length > 0 && <span className="rv-dots" aria-hidden="true">{tests.dots.map((on, i) => <i key={i} className={on ? "on" : undefined} />)}</span>}
+          extra={<button type="button" className="rv-info" aria-label="Why tests are limited" aria-haspopup="dialog" onClick={() => setSheet("why")}><svg className="lc-ic" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d={VIEW_ICON.info} /></svg></button>} />
+      </ListCard>
+      {lib.data && !lib.data.storage && <p className="banner rules-banner">{NO_STORAGE}</p>}
 
-      {lib.isPending ? <span className="sk sk-card" role="status" aria-label="Loading your rules" /> : GROUPS.map((g) => {
-        // C7-11: a deleted draft is retired on the server but was never frozen: it is not listed at all
-        const rows = (lib.data?.rules ?? []).filter((r) => !discarded(r) && groupOfRule(r) === g.id);
-        if (!rows.length && !EMPTY_GROUP[g.id]) return null;
-        return (
-          <section key={g.id} aria-labelledby={`g-${g.id}`} className="rules-group">
-            <h2 id={`g-${g.id}`} className="section-h">{g.title}</h2>
-            {rows.length ? (
-              <ul className="rows">
-                {rows.map((r) => <RuleRow key={r.id} r={r} />)}
-              </ul>
-            ) : <p className="muted rules-empty">{EMPTY_GROUP[g.id]}</p>}
-          </section>
-        );
-      })}
+      {road && <>
+        <SectionHead action={{ label: "Got it", onPress: () => { setRoadSeen(deviceStore); setRoad(false); } }}>How a rule goes</SectionHead>
+        <PathMarks marks={PATH} label="How a rule goes" onPress={() => setSheet("path")} /></>}
 
-      <Sheet open={why} onClose={() => setWhy(false)} title="Why tests are limited">
+      <SectionHead count="not tested for you">Start from an example</SectionHead>
+      <ListCard label="Examples to start from">
+        {TEMPLATES.map((t) => { const r = exampleRow(t); return <ListRow key={t.id} icon={VIEW_ICON[r.icon]} tone={r.tone} title={r.title} sub={r.sub} onPress={() => setExample(t)} />; })}
+      </ListCard>
+
+      {lib.isPending ? <ListLoading rows={3} label="Loading your rules" />
+        : lib.isError && !lib.data ? <StateCard icon="warn" tone="amber" title="Couldn't load your rules" action={<button type="button" onClick={() => { void lib.refetch(); }}>Try again</button>}>{NAME} keeps trading.</StateCard>
+        : GROUPS.map((g) => {
+          // C7-11: a deleted draft is retired on the server but was never frozen: it is not listed at all
+          const rows = (lib.data?.rules ?? []).filter((r) => !discarded(r) && groupOfRule(r) === g.id);
+          if (!rows.length && !EMPTY_GROUP[g.id]) return null;
+          return (
+            <section key={g.id} aria-labelledby={`g-${g.id}`} className="rv-group">
+              <SectionHead id={`g-${g.id}`} count={rows.length || undefined}>{g.title}</SectionHead>
+              {rows.length ? <ListCard label={g.title}>{rows.map((r) => <RuleRow key={r.id} r={r} />)}</ListCard> : <p className="muted rules-empty">{EMPTY_GROUP[g.id]}</p>}
+            </section>
+          );
+        })}
+
+      <Sheet open={sheet === "why"} onClose={close} title="Why tests are limited">
         {BUDGET_WHY.map((s) => <p key={s} style={{ marginTop: 0 }}>{s}</p>)}
         <p className="muted" style={{ marginBottom: 0 }}>{COUNT_AGAIN}</p>
       </Sheet>
+      <Sheet open={sheet === "path"} onClose={close} title="How a rule goes">
+        <ol className="rv-road">{ROAD_CARDS.map((c) => <li key={c.title}><b>{c.title}</b><span className="muted">{c.text}</span></li>)}</ol>
+      </Sheet>
+      <Sheet open={example !== null} onClose={() => setExample(null)} title={example?.title ?? ""}>
+        {example && <>
+          <p style={{ marginTop: 0 }}>{example.idea}</p>
+          <p>{templateLine(example)}</p>
+          {example.note && <p className="muted">{example.note}</p>}
+          <p className="muted rules-note">{TEMPLATES_NOTE}</p>
+          <button type="button" className="primary rules-cta" onClick={() => start(example)}>Start from this</button></>}
+      </Sheet>
+      {sheet === "describe" && (
+        <Suspense fallback={null}>
+          <DescribeIdea open onClose={close} lists={lib.data?.lists ?? []} onDraft={(draft) => nav(`${RULES}/new`, { state: { draft } })} />
+        </Suspense>
+      )}
     </>
-  );
-}
-
-/** C7-4 (#1613): on the first visit the rule's road as three short cards, with why a test is "spent". Kept away once
- *  read (this device). */
-function RoadCards({ onDone }: { onDone: () => void }) {
-  return (
-    <section aria-labelledby="road-h" className="rules-group rules-road">
-      <h2 id="road-h" className="section-h">How a rule goes</h2>
-      <ol className="rules-road-cards">
-        {ROAD_CARDS.map((c, i) => (
-          <li key={c.title} className="card"><span className="rules-n" aria-hidden="true">{i + 1}</span>
-            <b>{c.title}</b><span className="muted">{c.text}</span></li>
-        ))}
-      </ol>
-      <p className="rules-live-acts"><button type="button" className="rules-btn" onClick={onDone}>Got it</button></p>
-    </section>
   );
 }
 
 function RuleRow({ r }: { r: StoredRule }) {
   const [menu, setMenu] = useState(false);
-  return (
-    <li className={r.state === "draft" ? "rules-rowwrap" : undefined}><Link to={ruleHref(r.id)} className="row">
-      <span className="row-mid"><b>{r.name}</b><span className="muted">{stateLine(r)}</span>
-        <span className={`tag rules-stage${r.state === "retired" ? " retired" : ""}`}>{trackChip(r.state)}</span></span>
-      <span className="row-end" aria-hidden="true">›</span>
-    </Link>
-    {r.state === "draft" && <>
-      <button type="button" className="rules-rowmore" aria-label={`More for “${r.name}”`} aria-haspopup="dialog" onClick={() => setMenu(true)}>…</button>
-      <DraftMenu r={r} open={menu} onClose={() => setMenu(false)} />
-    </>}
-    </li>
-  );
+  const v = ruleRow(r);
+  return <ListRow to={ruleHref(r.id)} icon={VIEW_ICON[v.icon]} tone={v.tone} title={v.title} sub={v.sub} extra={r.state === "draft" && <>
+    <button type="button" className="rules-rowmore" aria-label={`More for “${r.name}”`} aria-haspopup="dialog" onClick={() => setMenu(true)}>…</button>
+    <DraftMenu r={r} open={menu} onClose={() => setMenu(false)} /></>} />;
 }
 
 /** C7-11 (#1676): a draft can be duplicated (to try a variant) or deleted (with a confirm). Deleting retires it on the

@@ -8,11 +8,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 import appCss from "../app.css?raw";
 import listsCss from "../pages/lists.css?raw";
+import cardsCss from "../components/cards.css?raw";
 // #723: the list editor's rules come with its chunk (pages/lists.css); together they are what that page gets
-const css = `${appCss}\n${listsCss}`;
+const css = `${appCss}\n${listsCss}\n${cardsCss}`;
 import { StockSummary } from "../components/StockSummary";
 import { Sheet } from "../components/Sheet";
-import { MyListsCard } from "../pages/MyLists";
+import { ListEditorPage } from "../pages/MyLists";
 import type { ListEditor } from "../lib/hooks/useLists";
 import type { Item } from "../lib/tickers";
 import { boom } from "../pages/testkit";
@@ -43,7 +44,7 @@ let setItems: (xs: Item[]) => void = () => {};
 function Lists({ start, over }: { start: Item[]; over?: Partial<ListEditor> }) {
   const [items, set] = useState(start);
   setItems = set;
-  return <MyListsCard ed={fakeEd(items, over)} />;
+  return <ListEditorPage ed={fakeEd(items, over)} name={null} onGone={() => {}} />;
 }
 const ok = (symbol: string): Item => ({ symbol, state: "accepted", etf: "XLK", inCatalogue: false });
 
@@ -164,9 +165,7 @@ describe("the focus ring", () => {
     expect(off.sort()).toEqual([".kb-search input", ".sheet", 'h1[tabindex="-1"]:focus', "main:focus"]);
     expect(css).toMatch(/\.kb-search:focus-within \{[^}]*(?:outline|border-color|box-shadow)/);
   });
-  it("saved-list cards draw the ring inside; on a phone they are rows, not a sideways scroller (B7-11)", () => {
-    expect(css).toMatch(/\.kb-lgrid \{ display: flex; flex-direction: column; \}/);
-    expect(css).not.toMatch(/\.kb-lgrid \{[^}]*overflow-x: auto/);
-    expect(css).toContain(".kb-lcard:focus-visible { outline-offset: -2px; }");
+  it("a list's rows draw the ring inside, for the card cuts off what is outside it (B7-11)", () => {
+    expect(css).toMatch(/:is\(a, button\)\.lc-row:focus-visible[^{]*\{[^}]*outline-offset: -2px/);
   });
 });

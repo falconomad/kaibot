@@ -58,10 +58,18 @@ export function SideRunPage() {
       {r.status === "active" && (
         <div className="kb-runmenu-actions">
           <button type="button" onClick={x.ask}>{SIDE_WORDS.make}</button>
-          <button type="button" className="danger" disabled={stop.isPending} onClick={() => stop.mutate()}>{stop.isPending ? SIDE_WORDS.stopping : SIDE_WORDS.stop}</button>
-          {x.stopError && <p className="loss" role="alert">{x.stopError}</p>}
+          <button type="button" className="danger" aria-haspopup="dialog" onClick={x.askStop}>{SIDE_WORDS.stop}</button>
+          {x.stopError && !x.asksStop && <p className="loss" role="alert">{x.stopError}</p>}
         </div>
       )}
+      <Sheet open={x.asksStop} onClose={x.keepRunning} title={SIDE_WORDS.stopTitle}>
+        <p>{SIDE_WORDS.stopAsk}</p>
+        {x.stopError && <p className="loss" role="alert">{x.stopError}</p>}
+        <div className="kb-runmenu-actions">
+          <button type="button" className="primary" data-autofocus onClick={x.keepRunning}>{SIDE_WORDS.stopKeep}</button>
+          <button type="button" className="danger" disabled={stop.isPending} onClick={x.stopNow}>{stop.isPending ? SIDE_WORDS.stopping : SIDE_WORDS.stopGo}</button>
+        </div>
+      </Sheet>
       <Sheet open={x.asking} onClose={x.keep} title={SIDE_WORDS.title}>
         <p><b>{ask[0]}</b>{ask[1]}</p>
         <label htmlFor="side-promote" className="kb-type-lab">{SIDE_WORDS.type}</label>

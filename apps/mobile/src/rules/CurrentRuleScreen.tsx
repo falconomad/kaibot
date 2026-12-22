@@ -3,7 +3,6 @@
 // live-trading control anywhere.
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
-import * as Linking from "expo-linking";
 import { useState } from "react";
 import { View } from "react-native";
 import { type BookLine, bookLine } from "@kaibot/shared/multiday";
@@ -11,14 +10,16 @@ import { mtmCurve } from "@kaibot/shared/book";
 import { NAME, REPO_DIR } from "@kaibot/shared/brand";
 import { runEnd } from "@kaibot/shared/endline";
 import { type Experiment, engineDetail, experimentView, experimentsFrom, findExperiment, multiDayFrom } from "@kaibot/shared/experiment";
+import { levelPlan } from "@kaibot/shared/derive";
 import { commandText } from "@kaibot/shared/explain";
 import { dateWord, pct } from "@kaibot/shared/fmt";
 import { etAt, nextAction, sessionsFrom } from "@kaibot/shared/nextaction";
 import { STALE, poll } from "@kaibot/shared/poll";
 import { resultsRpc } from "@kaibot/shared/resultsRpc";
-import { HOLDINGS_EFFECT, LEVEL_ORDER, LOCKED_ROWS, LOCKED_WHY, NOT_YET, endLineNote, endsRule, holdingsEffect, levelCardLines, levelFrom, levelName, levelOptionLines, nextWeekly, pct1, ruleLines, sendClock } from "@kaibot/shared/rule";
+import { HOLDINGS_EFFECT, LEVEL_ORDER, LOCKED_ROWS, LOCKED_WHY, NOT_YET, endLineNote, endsRule, holdingsEffect, levelCardLines, levelFrom, levelName, levelOptionLines, nextWeekly, pct1, sendClock } from "@kaibot/shared/rule";
 import { ideasTestedFrom, ideasTestedLine, ruleCard } from "@kaibot/shared/rulecard";
 import { tenYearVerdict, whyItRuns } from "@kaibot/shared/ruleEvidence";
+import { CURRENT_FACTS, VIEW_ICON, currentRuleRows, tenYearRow } from "@kaibot/shared/rulesview";
 import { serverNow } from "@kaibot/shared/serverclock";
 import { engineChip, livePot } from "@kaibot/shared/shellstate";
 import { bpPct, hasTracking, parseTracking, verdictText } from "@kaibot/shared/tracking";
@@ -29,10 +30,9 @@ import { useTheme } from "../theme";
 import { Accordion } from "../ui/Accordion";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
-import { Icon } from "../ui/Icon";
+import { CardChip, FactStrip, ListCard, ListRow, SectionHead } from "../ui/Cards";
 import { Tag } from "../ui/Pill";
 import { Press } from "../ui/Press";
-import { Row, Rows } from "../ui/Row";
 import { Screen } from "../ui/Screen";
 import { Sheet } from "../ui/Sheet";
 import { Bar } from "../ui/Skeleton";
@@ -40,7 +40,7 @@ import { T } from "../ui/Text";
 import { buzz } from "../ui/platform";
 import { api } from "../webapi";
 import { OtherRules } from "./OtherRules";
-import { Btn, Alert, Banner, H2, HueIcon, Label, Lines, Note, useSaid } from "./parts";
+import { Btn, Alert, H2, HueIcon, Label, Note, useSaid } from "./parts";
 import { RULES } from "./nav";
 import { said } from "@kaibot/shared/writes";
 
@@ -57,12 +57,11 @@ export function CurrentRuleScreen() {
   const paper = run.kind === "paper", runEnded = paper && !ACTIVE.includes(run.status), bookEnded = paper && (line?.ended === true || md?.bookEnded === true), ended = runEnded || bookEnded;
   const chip = overview ? engineChip(overview, run, undefined, now, link) : null, halted = paper && !ended && (red?.length ?? 0) > 0 ? red![0] : null;
   return (
-    <Screen tabs={false} back={{ label: "Rules", to: RULES }} title="Rule" onRefresh={retryOverview} testID="rule">
-      {halted && <Banner tone="loss" alert><T size="sm"><T size="sm" weight="600">{`${halted}.`}</T> The level cannot be changed until this is cleared.</T><Button kind="link" label="Safety ›" onPress={() => router.navigate("/safety" as never)} /></Banner>}
-      <RuleCard exp={exp} sendDay={weekly?.send ?? null} ended={bookEnded ? line : null} runEnded={runEnded ? run : null} />
-      <Card><H2>Evidence</H2><Evidence run={run} overview={overview} exp={exp} /></Card>
+    <Screen tabs={false} back={{ label: "Rules", to: RULES }} onRefresh={retryOverview} testID="rule">
+      <RuleCard exp={exp} sendDay={weekly?.send ?? null} ended={bookEnded ? line : null} runEnded={runEnded ? run : null} level={levelPlan(run, overview?.segments).current ?? run.level ?? null} halted={halted} />
+      <SectionHead>Evidence</SectionHead>
+      <Evidence run={run} overview={overview} exp={exp} />
       <Accordion title="Other rules tested" hint="good enough for real money?"><OtherRules /></Accordion>
-      <Rows><Row title={`How ${NAME} decides`} chevron onPress={() => router.push("/how" as never)} /></Rows>
       {paper && !ended && <Card><H2>What you can change</H2>{overview ? <LevelCard run={run} overview={overview} fall={line?.drawdownPct ?? null} endPct={runEnd(overview, run)?.pct ?? null} halted={halted} offline={chip ? !chip.live : false} nextOpen={obj(detail)?.next_open} />
         : <View accessible accessibilityRole="progressbar" accessibilityLabel="Loading the level"><Bar h={160} s="card" /></View>}</Card>}
       {paper && runEnded && <Card><H2>What you can change</H2><T tone="text2">This run has ended. Start a new paper run in Settings, under Runs and profiles.</T><Button kind="link" label="Settings" onPress={() => router.push("/settings" as never)} /></Card>}
@@ -76,17 +75,19 @@ export function CurrentRuleScreen() {
   );
 }
 
-function RuleCard({ exp, sendDay, ended, runEnded }: { exp: Experiment | null; sendDay: string | null; ended: BookLine | null; runEnded: Run | null }) {
+function RuleCard({ exp, sendDay, ended, runEnded, level, halted }: { exp: Experiment | null; sendDay: string | null; ended: BookLine | null; runEnded: Run | null; level: Level | null; halted: string | null }) {
   const t = useTheme(), tag = ended ? `Ended: the pot fell ${pct1(ended.drawdownPct)} below its peak` : runEnded ? `This run has ended${runEnded.end_reason ? `: ${runEnded.end_reason}` : ""}` : exp ? experimentView(exp).text : "Experiment · paper only";
-  return (
-    <Card>
-      <H2>Trend momentum</H2>
-      <Tag dashed icon={<Icon d="flask" size={14} color={t.c.expText} />}>{tag}</Tag>
-      <Lines rows={ruleLines(sendDay ? sendClock(sendDay) : "15:50 ET").map((l) => ({ label: l.label, text: l.text }))} />
-      <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 20 }}><Button kind="link" label="The written test plan ›" hint="Opens in the browser" onPress={() => { void Linking.openURL(PREREG_URL); }} /><Button kind="link" label={`How ${NAME} decides ›`} onPress={() => router.push("/how" as never)} /></View>
-      {ended && <T tone="text2">Start a new paper run in Settings, under Runs and profiles.</T>}
-    </Card>
-  );
+  return <>
+    <View style={{ borderRadius: 20, borderWidth: 1, borderColor: t.c.line, backgroundColor: t.c.surface, overflow: "hidden" }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[4], padding: t.space[4] }}><CardChip big icon={VIEW_ICON.trend} tone="violet" />
+        <View style={{ flex: 1, minWidth: 0 }}><T size="cap" tone="text2">{ended || runEnded ? "Ended" : "Running on paper"}</T><T size="lg" weight="600" accessibilityRole="header">Trend momentum</T><T size="cap" style={{ color: t.tone("violet").c }}>{tag}</T></View></View>
+      <FactStrip facts={[{ label: "Holds", value: CURRENT_FACTS.holds }, { label: "Decides", value: CURRENT_FACTS.decides }, { label: "Level", value: level ? levelName(level) : "Not known" }]} />
+    </View>
+    {halted && <View accessibilityLiveRegion="assertive"><ListCard label="Level"><ListRow icon={VIEW_ICON.lock} tone="red" title="No level change until this is cleared" sub={`${halted}. Open Safety`} onPress={() => router.navigate("/safety" as never)} /></ListCard></View>}
+    <SectionHead>What it does</SectionHead>
+    <ListCard label="What it does">{currentRuleRows(sendDay ? sendClock(sendDay) : "15:50 ET").map((r) => <ListRow key={r.title} icon={VIEW_ICON[r.icon]} tone={r.tone} title={r.title} label={`${r.title}: ${r.sub}`} sub={<T size="sm">{r.sub}</T>} />)}</ListCard>
+    {ended && <T tone="text2">Start a new paper run in Settings, under Runs and profiles.</T>}
+  </>;
 }
 
 function LevelCard({ run, overview, fall, endPct, halted, offline, nextOpen }: { run: Run; overview: Overview; fall: number | null; endPct: number | null; halted: string | null; offline: boolean; nextOpen: unknown }) {
@@ -174,15 +175,20 @@ function Evidence({ run, overview, exp }: { run: Run; overview: Overview | undef
   const paper = run.kind === "paper", series = useSeries(run), pts = paper && series.data && overview ? mtmCurve(run.amount_usd, series.data, overview.daily) : [], last = pts.at(-1);
   const ideas = useQuery({ queryKey: ["rule-card"], queryFn: async () => ideasTestedFrom(await ruleCard()), staleTime: 10 * 60_000, retry: false });
   const on = paper && ACTIVE.includes(run.status), tq = useQuery({ queryKey: ["tracking", run.id], queryFn: () => resultsRpc.tracking(run.id), enabled: on, staleTime: STALE.daily, retry: false });
-  const tr = on ? parseTracking(tq.data) : null, change = (v: number) => pct(((v - run.amount_usd) / run.amount_usd) * 100, 1), sm = (s: string) => <T size="sm">{s}</T>;
+  const tr = on ? parseTracking(tq.data) : null, change = (v: number) => pct(((v - run.amount_usd) / run.amount_usd) * 100, 1);
+  const [open, setOpen] = useState<"test" | "why" | null>(null), test = tenYearRow(exp), tested = ideasTestedLine(ideas.data ?? null);
+  const record = !paper ? "A replay on past data: no paper record." : series.isError ? `The record couldn't load. ${NAME} keeps trading.` : !last ? (series.isPending ? "Loading…" : "No closed session yet.") : `${pts.length} session${pts.length === 1 ? "" : "s"} · pot ${change(last.pot)} · same amount in SPY ${change(last.spy)}`;
   return <>
-    <Lines rows={[
-      { label: "Ten-year test", text: sm(tenYearVerdict(exp)) }, { label: "Why it runs anyway", text: sm(whyItRuns(exp)) },
-      ...(hasTracking(tr) ? [{ label: "Against the test", text: sm(`${verdictText(tr)} ${tr.reason}${tr.meanAbsBp === null ? "" : ` Average gap ${bpPct(tr.meanAbsBp)} a day (allowed: ${bpPct(tr.toleranceBp)}).`}`) }] : []),
-      { label: "On paper so far", text: sm(!paper ? "A replay on past data: no paper record." : series.isError ? `The record couldn't load. ${NAME} keeps trading.` : !last ? (series.isPending ? "Loading…" : "No closed session yet.") : `${pts.length} session${pts.length === 1 ? "" : "s"} · pot ${change(last.pot)} · same amount in SPY ${change(last.spy)}`) },
-    ]} />
-    {paper && series.isError && <Btn label="Try again" onPress={() => { void series.refetch(); }} />}
-    {last && <Button kind="link" label="Results ›" onPress={() => router.push("/results" as never)} />}
-    <Lines rows={[{ label: "Ideas tested", text: sm(`${ideasTestedLine(ideas.data ?? null)}. Every test raises the pass mark.`) }]} />
+    <ListCard label="Evidence">
+      <ListRow icon={VIEW_ICON[test.icon]} tone={test.tone} title={test.title} sub={test.sub} onPress={() => setOpen("test")} />
+      <ListRow icon={VIEW_ICON.flask} tone="violet" title="Why it runs anyway" sub="To check that live trading matches the test" onPress={() => setOpen("why")} />
+      {hasTracking(tr) && <ListRow icon={VIEW_ICON.trend} tone="cyan" title="Against the test" sub={`${verdictText(tr)} ${tr.reason}${tr.meanAbsBp === null ? "" : ` Average gap ${bpPct(tr.meanAbsBp)} a day (allowed: ${bpPct(tr.toleranceBp)}).`}`} />}
+      <ListRow icon={VIEW_ICON.cal} tone="blue" title="On paper so far" sub={record} to={last ? "/results" : undefined} end={paper && series.isError ? <Btn label="Try again" onPress={() => { void series.refetch(); }} /> : undefined} />
+      <ListRow icon={VIEW_ICON.target} tone="amber" title="Ideas tested" sub={`${tested[0].toUpperCase()}${tested.slice(1)}. Every test raises the pass mark.`} />
+      <ListRow icon={VIEW_ICON.doc} tone="blue" title="The written test plan" sub="Set before the first test" href={PREREG_URL} />
+      <ListRow icon={VIEW_ICON.info} tone="grey" title={`How ${NAME} decides`} sub="Step by step" to="/how" />
+    </ListCard>
+    <Sheet open={open === "test"} onClose={() => setOpen(null)} title="Ten-year test"><T>{tenYearVerdict(exp)}</T></Sheet>
+    <Sheet open={open === "why"} onClose={() => setOpen(null)} title="Why it runs anyway"><T>{whyItRuns(exp)}</T></Sheet>
   </>;
 }

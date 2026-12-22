@@ -17,6 +17,7 @@ import { api, type Heartbeat, type Overview, type Run } from "../lib/api";
 import { KEEP_MS, WHY_BEHIND, behindText, parseRunning, releaseBehind } from "../lib/release";
 import { ruleName } from "../lib/explain";
 import { Empty, ErrorState, RuleName } from "../components/States";
+import { EVENT_LABELS } from "../lib/eventNames";
 import { poll } from "../lib/poll";
 import { clock, dateEt, day, timeBoth } from "../lib/fmt";
 import { HaltTag, experimentsOf } from "../components/Experiment";
@@ -117,6 +118,8 @@ function ReleaseBehind({ code }: { code: string | null }) {
   );
 }
 
+// M10 1.22 (#447): generated from src/kaibot/engine/event_names.py (one registry of event names)
+const EV: Record<string, string> = EVENT_LABELS;
 /** What the page is asked for before the overview has answered, or when it did not: the controls work without it (#1974). */
 const blank = (run: Run): Overview => ({ run, daily: [], heartbeat: [], pending_commands: [], ledger: null, today: null });
 interface Note { key: string; tone: "red" | "amber" | "blue"; title: string; sub?: string; head: string; body: ReactNode }
@@ -215,7 +218,7 @@ export function Health() {
 function Technical({ h, view, openBooks }: { h: HealthData; view: ReturnType<typeof safetyView>; openBooks: (ev: { preventDefault(): void }) => void }) {
   const procs = h.heartbeat.filter((b) => b.process in PROC);
   return (
-    <>
+    <article className="lc-tech" aria-label="Technical details">
         <VersionCard h={h} />
         <section className="card" aria-labelledby="proc-h">
           <h2 id="proc-h">Processes</h2>
@@ -242,14 +245,14 @@ function Technical({ h, view, openBooks }: { h: HealthData; view: ReturnType<typ
             <tbody>{!h.events.length && <tr><td colSpan={3} className="muted">Nothing logged yet.</td></tr>}{h.events.map((e, i) => (
               <tr key={i}>
                 <td className="num" title={timeBoth(e.ts)}>{dateEt(e.ts)} {clock(e.ts)}</td>
-                <td title={`code: ${e.type}`}>{eventText(e)}
+                <td title={`code: ${e.type}`}>{eventText(e, EV)}
                   {refusedPayloadText(e.type, e.payload) && <> <a href="#books" onClick={openBooks}>Check the records</a></>}</td>
                 <td className="muted num" style={{ fontSize: "var(--t-cap)", maxWidth: 560, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {eventDetail(e.payload)}</td>
               </tr>))}</tbody>
           </table>
         </section>
-    </>
+    </article>
   );
 }
 

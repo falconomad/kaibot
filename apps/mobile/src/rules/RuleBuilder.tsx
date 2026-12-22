@@ -20,6 +20,7 @@ import { DISCARD_NOTE, FIELD_HINTS, FILTER_CHOICES, HAND_PICKED, IDEA_FIRST, LOC
 import { serverNow } from "@kaibot/shared/serverclock";
 import { useRuleDraft } from "@kaibot/shared/webRuleDraft";
 import { useRunCtx } from "../run";
+import { useOnce } from "../once";
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
@@ -52,7 +53,9 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
   // a new rule keeps this screen after its first save: there is no address bar to follow
   const d = useRuleDraft({ rule, draft, template, startList, onBorn: () => {} });
   const { lib, fields, setFields, name, setName, why, setWhy, suggested, setSuggested, sug, from, drafted, save, saved, done, check, listSize, maxN, listNote, fittedNote, edit, blocker, menu, words, id } = d;
-  const [starters, setStarters] = useState(false), [describe, setDescribe] = useState(false), [sheet, setSheet] = useState(false), [aboutLock, setAboutLock] = useState(false), [discard, setDiscard] = useState(false);
+  const [starters, setStarters] = useState(false), [describe, setDescribe] = useState(false), [sheet, setSheet] = useState(false), [aboutLock, setAboutLock] = useState(false), [discard, setDiscard] = useState(false), [more, setMore] = useState(false);
+  // an iPhone shows a second sheet only once the first has left the screen
+  const leave = (f: () => void) => { setMore(false); setTimeout(f, t.duration.sheetOut + 250); };
   // a drafted rule opens on its summary (the last step), not on step 1 of 6
   const [{ step, way }, setAt] = useState<{ step: number; way: 0 | 1 | -1 }>({ step: draft ? LAST : 0, way: 0 });
   const content = useRef(0), scroll = useRef<ComponentRef<typeof ScrollView>>(null), head = useRef<ViewRef>(null);
@@ -84,7 +87,7 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
     () => <>
       <View accessibilityRole="radiogroup" accessibilityLabel="Picks from"><Grid cols={3}>
         {PICK_CHOICES.map((c) => { const on = pick === c.value; return (
-          <HueCard key={c.value} flat hue={on ? hue : undefined} on={on} onPress={() => choose(c.value)} accessibilityRole="radio" accessibilityState={{ selected: on, checked: on }} accessibilityLabel={c.title} accessibilityHint={c.line}>
+          <HueCard key={c.value} hue={on ? hue : undefined} on={on} onPress={() => choose(c.value)} accessibilityRole="radio" accessibilityState={{ selected: on, checked: on }} accessibilityLabel={c.title} accessibilityHint={c.line}>
             <ChoicePic kind={c.value} /><T size="sm" weight="600" style={{ lineHeight: 19 }}>{c.title}</T></HueCard>); })}
       </Grid></View>
       {pick === "sp500" && <StockWall />}
@@ -112,7 +115,7 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
         {menu.map((s) => {
           const on = fields.signals.includes(s.id), full = !on && fields.signals.length >= SIGNALS_MAX;
           return (
-            <HueCard key={s.id} flat hue={on ? hue : undefined} on={on} style={full ? { opacity: 0.5 } : undefined} onPress={() => { if (full) { buzz("warn"); setSigFull(true); return; } signal(s.id); }}
+            <HueCard key={s.id} hue={on ? hue : undefined} on={on} style={full ? { opacity: 0.5 } : undefined} onPress={() => { if (full) { buzz("warn"); setSigFull(true); return; } signal(s.id); }}
               accessibilityRole="checkbox" accessibilityState={{ checked: on, disabled: full }} accessibilityLabel={`${s.title}. ${s.sentence}`}>
               <SignalPic key={String(on)} id={s.id} draw={on} />
               <View style={{ flexDirection: "row", gap: t.space[2] }}><T size="sm" weight="600" style={{ flex: 1, lineHeight: 19 }}>{s.title}</T><Tick on={on} colour={hue.h}>{fields.signals.indexOf(s.id) + 1}</Tick></View>
@@ -142,7 +145,7 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
     () => <>
       <View accessibilityRole="radiogroup" accessibilityLabel="Stays out when"><Grid cols={2}>
         {FILTER_CHOICES.map((c) => { const on = fields.filter === c.value; return (
-          <HueCard key={c.value} flat hue={on ? hue : undefined} on={on} onPress={() => edit(() => setFields((f) => ({ ...f, filter: c.value })))} accessibilityRole="radio" accessibilityState={{ selected: on, checked: on }} accessibilityLabel={`${c.title}. ${c.line}`}>
+          <HueCard key={c.value} hue={on ? hue : undefined} on={on} onPress={() => edit(() => setFields((f) => ({ ...f, filter: c.value })))} accessibilityRole="radio" accessibilityState={{ selected: on, checked: on }} accessibilityLabel={`${c.title}. ${c.line}`}>
             <View style={{ flexDirection: "row", justifyContent: "space-between" }}><HueIcon name={c.value === "none" ? "bolt" : "umb"} size={24} color={hue.h} /><Tick on={on} colour={hue.h} /></View>
             <T size="sm" weight="600" style={{ lineHeight: 19 }}>{c.title}</T><T size="cap" tone="text2">{c.line}</T></HueCard>); })}
       </Grid></View>
@@ -151,6 +154,7 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
   ];
 
   // a stored draft can be copied or discarded from here
+  const once = useOnce();
   const dup = useMutation({ mutationFn: () => saveDraft(null, copyName(shown), fields, why), onSuccess: (s) => { d.putInLibrary(s); qc.setQueryData(["rule", s.id], s); router.replace(ruleHref(s.id) as never); } });
   const drop = useMutation({ mutationFn: () => retire(id.current!), onSuccess: () => { d.forget(); setDiscard(false); toRules({ discarded: shown }); } });
   const fresh = !rule && drafted === null && from === null && !fields.signals.length && !id.current;
@@ -233,14 +237,16 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
               {steps[step]()}
             </> : <><View ref={head} accessible><T size="cap" tone="text2">{`Step ${step + 1} of ${STEPS.length}: ${STEPS[step]}`}</T></View>{summary}</>}
           </Animated.View></View>
-          {!fresh && <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: t.space[4] }}>
-            <Button kind="link" label="Start from an example…" onPress={() => setStarters(true)} /><Button kind="link" label="Describe an idea…" onPress={() => setDescribe(true)} />
-            {id.current && <><Button kind="link" label={dup.isPending ? "Copying…" : "Duplicate"} disabled={dup.isPending} onPress={() => dup.mutate()} /><Button kind="link" label="Discard draft…" onPress={() => setDiscard(true)} /></>}
-          </View>}
+          {!fresh && <View style={{ flexDirection: "row" }}><Btn label="More" onPress={() => setMore(true)} /></View>}
           {dup.isError && <Alert>{said(dup.error, `Not copied: ${errText(dup.error)}. Try again.`)}</Alert>}
         </ScrollView>
       </View></GestureDetector>
 
+      {/* the four ways out of a step (clean-up, 22 Dec 2026); each closes this sheet before its own opens */}
+      <Sheet open={more} onClose={() => setMore(false)} title="More">
+        <Button full label="Start from an example…" onPress={() => { leave(() => setStarters(true)); }} /><Button full label="Describe an idea…" onPress={() => { leave(() => setDescribe(true)); }} />
+        {id.current && <><Button full label={dup.isPending ? "Copying…" : "Duplicate"} disabled={dup.isPending} onPress={() => { leave(() => once((o) => dup.mutate(undefined, o))); }} /><Button full kind="danger" label="Discard draft…" onPress={() => { leave(() => setDiscard(true)); }} /></>}
+      </Sheet>
       <Sheet open={aboutLock} onClose={() => setAboutLock(false)} title="What locking means">{LOCK_MEANS.map((x) => <T key={x}>{x}</T>)}</Sheet>
       <Sheet open={discard} onClose={() => setDiscard(false)} title="Discard this draft?" busy={drop.isPending}>
         <T>{`“${shown}” ${DISCARD_NOTE}`}</T>

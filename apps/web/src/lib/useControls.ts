@@ -28,35 +28,41 @@ export const FLATTEN_MORE = `${NAME} sends the sales while the market is open an
 
 /** The card's fixed words. */
 export const CONTROL_WORDS = {
-  lead: `No trade-by-trade control. You can pause buying, or sell everything and end the run. ${NAME} applies a command within about 10 seconds; nothing here changes until it does.`,
   sell: "Sell everything and end the run…",
-  level: "Change level on the Rule page ›",
   keep: "Keep running",
   loading: "Loading what the run holds…",
   sending: "Sending…",
 } as const;
+/** "Sell everything" was asked for a run that is no longer the one on the screen. */
+export const movedText = (run: Run) => `Another run is on the screen now (${run.label ?? `Run ${run.id}`}), so the question was closed. Nothing was sent. Open it again if you mean this run.`;
 export const endedText = (run: Run) => `This run has ${run.status}${run.end_reason ? `: ${run.end_reason}` : ""}. Start a new paper run under Settings › Runs and profiles.`;
 
 export function useControls(run: Run, overview: Overview) {
   const qc = useQueryClient();
-  const [confirm, setConfirm] = useState(false);
-  const keys = useRef(intentKeys()).current;
+  // the run the question was asked for: with another run on the screen it closes, and the page says so
+  const [asked, setAsked] = useState<number | null>(null);
+  const confirm = asked === run.id, moved = asked !== null && !confirm;
+  const setConfirm = (open: boolean) => setAsked(open ? run.id : null);
+  // one set of keys per run: a command for this run is never answered as the repeat of one for another
+  const keys = useRef(new Map<number, ReturnType<typeof intentKeys>>());
+  const keysOf = (id: number) => { const k = keys.current.get(id) ?? intentKeys(); keys.current.set(id, k); return k; };
   // #1323: the pause's receipt: when it was sent, and when the page saw the engine apply it
   const [sentAt, setSentAt] = useState<string | null>(null);
   const [appliedAt, setAppliedAt] = useState<string | null>(null);
   // S7-25 (#1658): the pause or resume this page sent and got an answer for, until the run shows it applied
   const [sentKind, setSentKind] = useState<"pause" | "resume" | null>(null);
-  const lastStatus = useRef(run.status);
+  const lastStatus = useRef(run.status), lastRun = useRef(run.id);
   useEffect(() => {
+    if (lastRun.current !== run.id) { lastRun.current = run.id; lastStatus.current = run.status; setSentAt(null); setSentKind(null); setAppliedAt(null); return; } // a receipt belongs to its run
     if (lastStatus.current !== run.status && (run.status === "paused" || lastStatus.current === "paused")) setAppliedAt(new Date(serverNow()).toISOString());
     lastStatus.current = run.status;
-  }, [run.status]);
+  }, [run.id, run.status]);
   // the book's count and value for the confirmation (the shell's kb_book query, cached)
   const book = useQuery({ queryKey: ["book", run.id], queryFn: () => api.book(run.id), enabled: run.kind === "paper" && confirm, retry: false });
   const held = book.data ? holding(book.data) : null;
   const cmd = useMutation({
-    mutationFn: ({ kind, payload }: { kind: CommandKind; payload?: Record<string, unknown> }) => api.command(kind, payload, keys.key(kind, payload)),
-    onSuccess: (_r, v) => { keys.done(v.kind, v.payload); if (v.kind === "pause" || v.kind === "resume") { setSentAt(new Date(serverNow()).toISOString()); setSentKind(v.kind); setAppliedAt(null); }
+    mutationFn: ({ kind, payload, id }: { kind: CommandKind; payload?: Record<string, unknown>; id: number }) => api.command(kind, payload, keysOf(id).key(kind, payload)),
+    onSuccess: (_r, v) => { keysOf(v.id).done(v.kind, v.payload); if (v.id === lastRun.current && (v.kind === "pause" || v.kind === "resume")) { setSentAt(new Date(serverNow()).toISOString()); setSentKind(v.kind); setAppliedAt(null); }
       setConfirm(false); qc.invalidateQueries({ queryKey: ["overview"] }); qc.invalidateQueries({ queryKey: ["runs"] }); },
   });
   // isPending is true only from the next draw on: a second tap in that moment must not send it again
@@ -64,7 +70,7 @@ export function useControls(run: Run, overview: Overview) {
   const send = (kind: CommandKind, payload?: Record<string, unknown>) => {
     if (cmd.isPending || out.current) return;
     out.current = true;
-    cmd.mutate({ kind, payload }, { onSettled: () => { out.current = false; } });
+    cmd.mutate({ kind, payload, id: run.id }, { onSettled: () => { out.current = false; } });
   };
   const flat = flattenState(overview);
   // the flatten has its own line below; the others are listed as before
@@ -96,11 +102,13 @@ export function useControls(run: Run, overview: Overview) {
     /** the confirmation: open only while the sale can still be asked for */
     confirm: confirm && flat === "none" && !ended,
     /** a new question starts without the last one's failure */
+    /** the question closed because another run came on the screen */
+    moved: moved && !cmd.isPending && !cmd.isError ? movedText(run) : null,
     setConfirm: (open: boolean) => { if (open && cmd.isError) cmd.reset(); setConfirm(open); },
     /** "Loading what the run holds…": never a reason to hold the button back (#1971) */
     holdsLoading: (held?.stocks ?? null) === null && !unread,
     words: () => flattenWords({ stocks: held?.stocks ?? null, value: held?.invested ?? null, unread, since: !!held && tradedSince(book.data?.session, new Date(serverNow())),
-      started: run.started_on, now: new Date(serverNow()), beat: overview.heartbeat.find((h) => h.process === "engine") }),
+      started: run.started_on, newRun: overview.pending_commands.some((p) => p.kind === "new_run"), now: new Date(serverNow()), beat: overview.heartbeat.find((h) => h.process === "engine") }),
     togglePause: () => send(pc.kind), sellEverything: () => send("flatten_and_stop"),
     levelLine: plan.next ? `${LEVELS[plan.current ?? "balanced"].name} today; ${LEVELS[plan.next.level].name} from ${day(plan.next.from_session)}.` : null,
     error: cmd.isError ? said(cmd.error, `The command was not sent: ${cmd.error instanceof Error ? cmd.error.message : String(cmd.error)}. Try again; a second try of the same command is queued once.`) : null,

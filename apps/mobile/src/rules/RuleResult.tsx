@@ -2,30 +2,31 @@
 // four figures, the chart against the same amount in SPY, what was kept unseen, the rule as locked, and what can be done.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import Animated, { ZoomIn } from "react-native-reanimated";
 import { NAME } from "@kaibot/shared/brand";
 import { dateWord } from "@kaibot/shared/fmt";
-import { NOT_YET, type StoredRule, copyName, experimentLine, factsLine, mayExperiment, noteLine, readBack, tiles, verdict, whyNoExperiment } from "@kaibot/shared/rules";
+import { NOT_YET, type StoredRule, copyName, experimentLine, factsLine, mayExperiment, noteLine, readBack, verdict, whyNoExperiment } from "@kaibot/shared/rules";
 import { retire, saveDraft } from "@kaibot/shared/rulesApi";
 import { rulesRpc } from "@kaibot/shared/rulesRpc";
-import { markRows, markWord } from "@kaibot/shared/ruleMarks";
-import { nextStep, track } from "@kaibot/shared/ruletrack";
+import { type MarkRow, markRows, markWord } from "@kaibot/shared/ruleMarks";
+import { figures, markView, pathOf, verdictView, VIEW_ICON } from "@kaibot/shared/rulesview";
+import { ROAD_DETAIL, nextStep, track } from "@kaibot/shared/ruletrack";
 import { waitedLine } from "@kaibot/shared/ruleWait";
-import { EXPERIMENT, LOCK, ROAD_DETAIL, STAGE_WORD } from "@kaibot/shared/ruleWords";
+import { EXPERIMENT, LOCK } from "@kaibot/shared/ruleWords";
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
-import { Tag } from "../ui/Pill";
+import { ListCard, ListRow, SectionHead, StatusCard } from "../ui/Cards";
+import { Icon } from "../ui/Icon";
+import { PathMarks } from "../ui/PathMarks";
 import { Screen } from "../ui/Screen";
 import { Sheet } from "../ui/Sheet";
 import { T } from "../ui/Text";
-import { useStill } from "../ui/motion";
 import { ResultChart } from "./ResultChart";
-import { Alert, Banner, Disclosure, Grid, H2, HueCard, HueIcon, Label, Lines, Note, errText } from "./parts";
+import { Alert, Banner, Disclosure, Grid, H2, Lines, Note, errText } from "./parts";
 import { RULES, go, ruleHref } from "./nav";
+import { Steps } from "./RulesScreen";
 import { said } from "@kaibot/shared/writes";
 
 /** This minute's time, moving on while `on`. */
@@ -36,7 +37,7 @@ function useMinute(on: boolean): number {
 }
 
 export function RuleResult({ rule: r, already = false, refresh }: { rule: StoredRule; already?: boolean; refresh?: () => unknown }) {
-  const t = useTheme(), qc = useQueryClient(), v = verdict(r), res = r.result, [ask, setAsk] = useState(false);
+  const t = useTheme(), qc = useQueryClient(), v = verdictView(r), res = r.result, [ask, setAsk] = useState(false);
   const waits = r.state === "queued" || r.state === "testing", inTest = waits || r.state === "could_not_run";
   const hasResult = ["did_not_pass", "passed", "experiment", "retired"].includes(r.state) && !!res;
   const note = waits ? noteLine(r.resultNote) : null, waited = waitedLine(r, useMinute(waits)), tested = res?.testedOn ?? null, facts = factsLine(res);
@@ -44,29 +45,34 @@ export function RuleResult({ rule: r, already = false, refresh }: { rule: Stored
   const retireIt = useMutation({ mutationFn: () => retire(r.id), onSuccess: () => { again(); setAsk(false); } });
   const copy = useMutation({ mutationFn: () => saveDraft(null, copyName(r.name), r.fields, r.why), onSuccess: (s) => { void qc.invalidateQueries({ queryKey: ["rules"] }); go(ruleHref(s.id)); } });
   const head = [tested ? `Tested ${dateWord(tested)}` : r.frozenAt ? `Locked ${dateWord(r.frozenAt)}` : "Locked", tested ? "locked" : null, r.ideaNo ? `idea ${r.ideaNo} of yours` : null].filter(Boolean).join(" · ");
-  const sea = t.hue("XLB"), good = r.state === "passed" || r.state === "experiment", bad = r.state === "did_not_pass";
-  const [ink, tint, line] = waits ? [sea.h, sea.ht, sea.hl] : good ? [t.c.up, t.c.gainTint, t.c.gainLine] : bad ? [t.c.down, t.c.lossTint, t.c.lossLine] : [t.c.text, t.c.surface, t.c.line];
+  const [sheet, setSheet] = useState<"bar" | "path" | "mark" | null>(null), [mark, setMark] = useState<MarkRow | null>(null), marks = hasResult ? markRows(r) : [];
+  const small = (words: string) => <T size="cap" tone="text2" style={{ lineHeight: 19 }}>{words}</T>, copyLabel = copy.isPending ? "Copying…" : "Copy into a draft";
   return (
     <Screen back={{ label: "Rules", to: RULES }} title={r.name} onRefresh={refresh} testID="rule-result">
       <T tone="text2" style={{ marginTop: -t.space[3] }}>{head}</T>
-      {!waits && <Track state={r.state} />}
       {already && <Banner>{LOCK.already}</Banner>}
-      <LinearGradient colors={[tint, t.c.surface]} locations={[0, 0.85]} start={{ x: 0, y: 0 }} end={{ x: 0.8, y: 1 }} style={{ flexDirection: "row", gap: t.space[4], borderWidth: 1, borderColor: line, borderRadius: t.radius.card, padding: t.space[4] }}>
-        {(waits || good || bad) && <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: 52, height: 52, borderRadius: waits ? 26 : t.radius.row, borderWidth: 2, borderColor: ink, backgroundColor: tint, alignItems: "center", justifyContent: "center" }}>{waits ? <HueIcon name="clock" size={26} color={ink} /> : <T size="lg" weight="700" style={{ color: ink }}>{good ? "✓" : "✕"}</T>}</View>}
-        <View style={{ flex: 1, gap: t.space[2] }}>
-          <T size="lg" weight="600" accessibilityRole="header" style={good || bad ? { color: ink } : undefined}>{v.head}</T><T>{v.body}</T>
-          {waited && <T tone="text2">{waited}</T>}
-          {note && <Note>{`${NAME}'s queue says: ${note}`}</Note>}
-          {r.exploratoryOnly && r.fields.universe === "list" && <><Tag>Exploratory only</Tag><T size="sm">A rule on a hand-picked list cannot pass: the list was chosen today, with hindsight. Its test shows what happened, nothing more.</T></>}
-          {(r.cannotPassBecause?.length ?? 0) > 0 && <><Label>Why it cannot pass</Label>{r.cannotPassBecause!.map((w) => <T key={w} size="sm">{`• ${w}`}</T>)}</>}
-          {res?.ideaProgramme && r.ideaNo && <T tone="text2">{`This is your idea number ${r.ideaNo}, and number ${res.ideaProgramme} tested in ${NAME} so far${res.passMark ? `. To count as more than luck, a result now has to clear ${res.passMark}` : ""}. The more ideas are tested, the higher that bar: with many tries, one of them looks good by chance.`}</T>}
-        </View>
-      </LinearGradient>
-      {waits && <Road state={r.state} />}
+      <StatusCard icon={VIEW_ICON[v.icon]} tone={v.tone} title={v.title} line={v.line} share={v.share ?? undefined}>
+        {waits && <ListRow icon={VIEW_ICON.info} title={small(verdict(r).body)} />}
+        {waited && <ListRow icon={VIEW_ICON.clock} title={small(waited)} />}
+        {note && <ListRow icon={VIEW_ICON.doc} title={small(`${NAME}'s queue says: ${note}`)} />}
+        {r.exploratoryOnly && r.fields.universe === "list" && <ListRow icon={VIEW_ICON.eye} tone="amber" title="Exploratory only" sub="A rule on a hand-picked list cannot pass: the list was chosen today, with hindsight. Its test shows what happened, nothing more." />}
+        {(r.cannotPassBecause?.length ?? 0) > 0 && <ListRow icon={VIEW_ICON.warn} tone="amber" title="Why it cannot pass" sub={r.cannotPassBecause!.join(" ")} />}
+        {v.info && <ListRow icon={VIEW_ICON.info} title={small(v.info)} label={v.info} hint="Opens the details" onPress={() => setSheet("bar")} />}
+      </StatusCard>
+      <PathMarks marks={pathOf(r.state)} label="Where this rule stands" onPress={() => setSheet("path")} />
+      {r.state !== "retired" && <View style={{ gap: t.space[2] }}>
+        {mayExperiment(r) ? <Button full primary label="Run as a paper experiment…" onPress={() => router.push(`${ruleHref(r.id)}/experiment` as never)} />
+          : hasResult && <Button full primary label={copyLabel} disabled={copy.isPending} onPress={() => copy.mutate()} />}
+        <T size="cap" tone="text2" style={{ textAlign: "center" }}>{nextStep(r.state)}</T>
+      </View>}
+      {marks.length > 0 && <><SectionHead count={`${marks.filter((m) => m.met).length} of ${marks.length} met`}>The five marks</SectionHead>
+        <ListCard label="The five marks">{marks.map((m) => { const k = markView(m.met), c = t.tone(k.tone); return (
+          <ListRow key={m.id} title={m.title} label={`${m.title}: ${k.word}`} hint="Opens the details" onPress={() => { setMark(m); setSheet("mark"); }} end={<T size="cap" weight="600" style={{ color: c.c }}>{k.word}</T>}
+            lead={<View style={{ width: 30, height: 30, borderRadius: 15, borderWidth: 1, borderColor: c.l, backgroundColor: c.t, alignItems: "center", justifyContent: "center" }}><Icon d={VIEW_ICON[k.icon]} size={15} stroke={3} color={c.c} /></View>} />); })}</ListCard></>}
       {hasResult && <>
-        <Marks rule={r} />
+        <SectionHead count="against SPY">In numbers</SectionHead>
         <View accessibilityLabel="The test in four figures"><Grid cols={2} gap={t.space[3]}>
-          {tiles(res).map((x, i) => { const h = t.hue(["from", "look", "why", "hold"][i]); return <HueCard key={x.label} hue={h} style={{ borderWidth: 1, borderRadius: t.radius.card, padding: t.space[4] }}><View accessible style={{ gap: t.space[2] }}><T size="cap" weight="600" style={{ color: h.h }}>{x.label}</T><T size="lg" weight="600">{x.value}</T><T size="cap" tone="text2">{x.note}</T></View></HueCard>; })}
+          {figures(r).map((x) => <View key={x.label} accessible style={{ flexGrow: 1, gap: t.space[1], borderWidth: 1, borderColor: t.c.line, borderRadius: 20, padding: t.space[3], backgroundColor: t.c.surface }}><T size="cap" weight="600" style={{ color: t.tone(x.tone).c }}>{x.label}</T><T size="lg" weight="600">{x.value}</T><T size="cap" tone="text2">{x.note}</T></View>)}
         </Grid></View>
         <Card>
           <H2>The rule against the same amount in SPY</H2>
@@ -86,78 +92,27 @@ export function RuleResult({ rule: r, already = false, refresh }: { rule: Stored
         {r.preregText && <Disclosure title="The written test plan, as locked"><Note>{r.preregText}</Note></Disclosure>}
       </Card>
       {r.experiment && <ExperimentCard r={r} />}
-      {r.state !== "retired" && (
-        <Card>
-          <H2>What you can do</H2>
-          {mayExperiment(r) && <Button full primary label="Run as a paper experiment…" onPress={() => router.push(`${ruleHref(r.id)}/experiment` as never)} />}
-          <Button full label={copy.isPending ? "Copying…" : "Copy as a new rule (a new test)"} disabled={copy.isPending} onPress={() => copy.mutate()} />
-          {!inTest && r.state !== "experiment" && <Button full kind="danger" label="Retire…" onPress={() => setAsk(true)} />}
-          {inTest && <Note>A rule in its test can be retired once its result is in.</Note>}
-          {retireIt.data === false && <Note>Retiring needs the rule storage, which is not ready yet.</Note>}
-          {(retireIt.isError || copy.isError) && <Alert>{said(retireIt.error ?? copy.error, `Not done: ${errText(retireIt.error ?? copy.error)}. Try again.`)}</Alert>}
-          {!mayExperiment(r) && r.state !== "experiment" && !(r.experiment && r.experiment.state !== "stopped") && <Note>{whyNoExperiment(r)}</Note>}
-        </Card>
-      )}
+      {r.state !== "retired" && <>
+        <SectionHead>What you can do</SectionHead>
+        <ListCard label="What you can do">
+          {(mayExperiment(r) || !hasResult) && <ListRow icon={VIEW_ICON.doc} tone="blue" title={copyLabel} sub="A new rule, and a new test" onPress={() => { if (!copy.isPending) copy.mutate(); }} />}
+          {!inTest && r.state !== "experiment" && <ListRow icon={VIEW_ICON.box} tone="red" danger title="Retire…" sub="It stays in Retired with its result" onPress={() => setAsk(true)} />}
+          {inTest && <ListRow icon={VIEW_ICON.info} title={small("A rule in its test can be retired once its result is in.")} />}
+          {!mayExperiment(r) && r.state !== "experiment" && !(r.experiment && r.experiment.state !== "stopped") && <ListRow icon={VIEW_ICON.lock} title="On paper" sub={whyNoExperiment(r)} />}
+        </ListCard>
+        {retireIt.data === false && <Note>Retiring needs the rule storage, which is not ready yet.</Note>}
+        {(retireIt.isError || copy.isError) && <Alert>{said(retireIt.error ?? copy.error, `Not done: ${errText(retireIt.error ?? copy.error)}. Try again.`)}</Alert>}
+      </>}
+      <Sheet open={sheet === "bar"} onClose={() => setSheet(null)} title="How high the bar is">
+        <T>{`This is your idea number ${r.ideaNo}, and number ${res?.ideaProgramme} tested in ${NAME} so far${res?.passMark ? `. To count as more than luck, a result now has to clear ${res.passMark}` : ""}. The more ideas are tested, the higher that bar: with many tries, one of them looks good by chance.`}</T>
+      </Sheet>
+      <Sheet open={sheet === "path"} onClose={() => setSheet(null)} title="Where this rule stands"><Steps rows={track(r.state).map((x, i) => ({ title: x.title, text: ROAD_DETAIL[i] }))} /></Sheet>
+      <Sheet open={sheet === "mark"} onClose={() => setSheet(null)} title={mark?.title ?? ""}>{mark && <T><T weight="600">{`${markWord(mark.met)[0].toUpperCase()}${markWord(mark.met).slice(1)}.`}</T>{` ${mark.found} `}<T tone="text2">{mark.ask}</T></T>}</Sheet>
       <Sheet open={ask} onClose={() => setAsk(false)} title="Retire this rule?" busy={retireIt.isPending}>
         <T>{`Retire “${r.name}”? It stays in Retired with its result; the test it used is not given back.`}</T>
         <Button full label="Keep it" onPress={() => setAsk(false)} /><Button full kind="danger" label={retireIt.isPending ? "Retiring…" : "Retire the rule"} disabled={retireIt.isPending} onPress={() => retireIt.mutate()} />
       </Sheet>
     </Screen>
-  );
-}
-
-/** The road as four short stages (the web's RuleTrack), and the one next step. */
-function Track({ state }: { state: StoredRule["state"] }) {
-  const t = useTheme();
-  return (
-    <View style={{ gap: t.space[3] }}>
-      <View style={{ flexDirection: "row", gap: t.space[2] }}>
-        {track(state).map((s, i, all) => { const done = s.mark === "done", now = s.mark === "now", closed = s.mark === "closed"; return (
-          <View key={s.title} accessible accessibilityLabel={`${s.title}, ${s.note}${done ? " (done)" : now ? " (here now)" : closed ? " (not reachable)" : ""}`} style={{ flex: 1, gap: t.space[2] }}>
-            {i < all.length - 1 && <View style={{ position: "absolute", top: 11, left: 24, right: -8, height: 2, backgroundColor: done ? t.c.text : t.c.line }} />}
-            <View style={{ width: 24, height: 24, borderRadius: 12, borderWidth: now ? 2 : 1.5, borderStyle: closed ? "dashed" : "solid", borderColor: done || now ? t.c.text : t.c.control, backgroundColor: done ? t.c.text : t.c.surface, alignItems: "center", justifyContent: "center" }}><T size="cap" weight="600" maxFontSizeMultiplier={1} style={{ color: done ? t.c.bg : now ? t.c.text : t.c.text2 }}>{done ? "✓" : i + 1}</T></View>
-            <View style={{ gap: 2 }}><T size="cap" weight="600" maxFontSizeMultiplier={1.1} tone={closed ? "text3" : "text"} style={{ lineHeight: 17 }}>{s.title}</T><T size="cap" maxFontSizeMultiplier={1.1} tone={closed ? "text3" : "text2"} style={{ lineHeight: 17 }}>{s.note}</T></View>
-          </View>); })}
-      </View>
-      <T size="sm">{nextStep(state)}</T>
-    </View>
-  );
-}
-/** A waiting rule's four stages, each opening for what happens there; the current one is open. */
-function Road({ state }: { state: StoredRule["state"] }) {
-  const t = useTheme(), h = { h: t.c.text, ht: "transparent" };
-  return (
-    <Card style={{ gap: 0, paddingVertical: t.space[1] }}>
-      {track(state).map((s, i) => { const done = s.mark === "done", now = s.mark === "now"; return (
-        <Disclosure key={s.title} open={now} a11y={`${s.title}, ${s.note}: ${STAGE_WORD[s.mark]}`} style={{ borderTopWidth: i ? 1 : 0, borderTopColor: t.c.line }} head={
-          <MarkHead title={s.title} sub={s.note} word={STAGE_WORD[s.mark]} ink={now ? h.h : t.c.text2} badge={<View style={{ width: 44, height: 44, borderRadius: 22, borderWidth: 2, borderStyle: s.mark === "next" ? "dashed" : "solid", borderColor: done ? t.c.text : now ? h.h : t.c.control, backgroundColor: done ? t.c.text : now ? h.ht : t.c.surface2, alignItems: "center", justifyContent: "center" }}>{now ? <HueIcon name="lock" size={16} color={h.h} /> : <T weight="700" maxFontSizeMultiplier={1.1} style={{ color: done ? t.c.bg : t.c.text2 }}>{done ? "✓" : i + 1}</T>}</View>} />}>
-          <T size="sm" style={{ paddingLeft: 56 }}>{ROAD_DETAIL[i]}</T>
-        </Disclosure>); })}
-    </Card>
-  );
-}
-function MarkHead({ title, sub, word, ink, badge }: { title: string; sub: string; word: string; ink: string; badge: React.ReactNode }) {
-  const t = useTheme();
-  return <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[3], minHeight: t.size.row, paddingVertical: t.space[1] }}>{badge}<View style={{ flex: 1 }}><T weight="600" style={{ lineHeight: 22 }}>{title}</T><T size="cap" tone="text2">{sub}</T></View><T size="cap" weight="600" style={{ color: ink }}>{word}</T></View>;
-}
-/** The five marks of the test, each with its word; the word carries the state, colour and sign repeat it. */
-function Marks({ rule }: { rule: StoredRule }) {
-  const t = useTheme(), still = useStill(), rows = markRows(rule);
-  if (!rows.length) return null;
-  return (
-    <Card style={{ gap: 0 }}>
-      <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" }}><H2>The five marks</H2><T size="cap" tone="text2">{`${rows.filter((r) => r.met).length} of ${rows.length} met`}</T></View>
-      {rows.map((r, i) => {
-        const [ink, bg] = r.met === null ? [t.c.text2, t.c.surface2] : r.met ? [t.c.up, t.c.gainTint] : [t.c.down, t.c.lossTint];
-        return (
-          <Disclosure key={r.id} a11y={`${r.title}, ${r.id}: ${markWord(r.met)}`} style={{ borderTopWidth: i ? 1 : 0, borderTopColor: t.c.line }} head={
-            <MarkHead title={r.title} sub={r.id} word={markWord(r.met)} ink={ink} badge={
-              <Animated.View entering={still ? undefined : ZoomIn.duration(t.duration.move).delay(i * 110)}><View style={{ width: 44, height: 44, borderRadius: 22, borderWidth: 3, borderColor: r.met === null ? t.c.control : ink, backgroundColor: bg, alignItems: "center", justifyContent: "center", transform: [{ rotate: "-8deg" }] }}><T weight="700" maxFontSizeMultiplier={1.1} style={{ color: ink }}>{r.met === null ? "–" : r.met ? "✓" : "✕"}</T></View></Animated.View>} />}>
-            <T size="sm" style={{ paddingLeft: 56 }}>{r.found} <T size="sm" tone="text2">{r.ask}</T></T>
-          </Disclosure>
-        );
-      })}
-    </Card>
   );
 }
 

@@ -65,7 +65,7 @@ export function ExperimentScreen() {
           {go.isError && <Alert>{said(go.error, experimentRefusal(go.error))}</Alert>}
           {sent ? <><T accessibilityLiveRegion="polite"><T weight="600">Requested.</T>{` Nothing runs it yet: it would run on paper from ${dateWord(start)} until ${dateWord(ends)} once paper experiments are switched on.`}</T>
             <Button full primary label="See or cancel the request on the rule's page ›" onPress={page} /></>
-            : <><Button full primary label={go.isPending ? "Requesting…" : `Request it on paper from ${dateWord(start)}`} disabled={!tick || go.isPending} onPress={() => { if (!go.isPending) go.mutate(); }} />
+            : <><T tone="text2">{`On paper from ${dateWord(start)}.`}</T><Button full primary label={go.isPending ? "Requesting…" : "Request it"} disabled={!tick || go.isPending} onPress={() => { if (!go.isPending) go.mutate(); }} />
               {!tick && <Note>Tick the confirmation to request it.</Note>}</>}
         </Card>
       </>}
