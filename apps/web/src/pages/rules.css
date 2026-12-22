@@ -149,22 +149,27 @@ button.rules-dotbtn { width: 28px; min-width: 28px; min-height: 44px; padding: 0
 /* Themes as lists (owner, 14 Dec 2026): the save row under the chosen themes' stocks */
 .themes-pick { display: flex; flex-direction: column; gap: var(--sp-1); margin-top: var(--sp-4); }
 .themes-h { margin: var(--sp-3) 0 var(--sp-hair); }
+.themes-stocks { margin-top: var(--sp-3); }
+.themes-stocks > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-size: var(--t-sm); font-weight: 600; }
 .themes-save { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin-top: var(--sp-4); font-size: var(--t-sm); line-height: 1.45; }
-.themes-save > span { flex: 1 1 220px; }
+.themes-save > span:not(.tstack) { flex: 1 1 200px; }
+/* #1943: with a pick, the save stays in view, above the tab bar (and above Back / Next in the builder on a phone) */
+.themes-save.on { position: sticky; bottom: var(--sp-3); z-index: var(--z-raised); padding: var(--sp-3); border: 1px solid var(--control); border-radius: var(--r-row); background: var(--surface-2); --ring: var(--surface-2); }
+.themes-save.on > button { flex: 1 1 100%; min-height: var(--btn); }
+@media (max-width: 760px) {
+  .themes-save.on { bottom: calc(var(--tab-item) + var(--sp-6) + env(safe-area-inset-bottom)); }
+  .rules-phone .themes-save.on { bottom: calc(var(--tab-item) + var(--sp-4) + var(--btn) + var(--sp-8) + env(safe-area-inset-bottom)); }
+}
 .themes-done { margin: var(--sp-3) 0 0; font-size: var(--t-sm); }
 .themes-done a { color: var(--sea-text); }
 .lists-intro { margin: var(--sp-2) 0 var(--sp-4); font-size: var(--t-sm); line-height: 1.5; max-width: 680px; }
-.lists-tabs { margin: 0 0 var(--sp-4); }
+.lists-tabs { margin: var(--sp-4) 0; }
+@media (max-width: 760px) { .lists-tabs { display: flex; align-self: stretch; } .lists-tabs > button { flex: 1; } }
+.lists-foot { margin: var(--sp-4) 0 0; }
 .lists-card { max-width: 960px; }
 .lists-card > .kb-ml { background: var(--surface); margin: 0; }
 .lists-card { margin: 0; }
 @media (min-width: 761px) { .lists-card { padding: var(--sp-6); } }
-/* Stock lists sits in the Rule area: a chosen list is an ink ring there, as every choice in the builder (blue only for
-   the one primary action); the retired page keeps its own look */
-.lists-card .kb-lcard[aria-checked=true] { border: 2px solid var(--ink); background: var(--paper); }
-.lists-card .kb-lcard[aria-checked=true] .kb-lcard-meta { color: var(--slate); }
-.lists-card .kb-lcard[aria-checked=true] .kb-radio { border: 6px solid var(--ink); background: transparent; box-shadow: none; }
-.lists-card .kb-lcard[aria-checked=true] { --ring: var(--paper); }
 
 /* R9 "Describe an idea" (#1457): the entry on R3 and R4, the "suggested" tag and the drafted note */
 .rules-head-acts { display: inline-flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }

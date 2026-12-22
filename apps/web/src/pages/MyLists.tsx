@@ -9,6 +9,8 @@ import { RadioGroup } from "../components/ConfigControls";
 import { Sheet } from "../components/Sheet";
 import { StockBadge } from "../components/StockBadge";
 import { TileStack } from "../components/TileStack";
+import { Tick } from "../components/GroupCard";
+import { hueOf } from "../lib/hues";
 import { companyName, searchCompanies } from "../lib/companies";
 import { Link } from "react-router-dom";
 import { StockSummary } from "../components/StockSummary";
@@ -231,7 +233,6 @@ export function MyListsCard({ ed }: { ed: ListEditor }) {
     <section aria-labelledby="ml-h" className="kb-ml">
       <div className="kb-ml-head">
         <h3 id="ml-h" className="kb-ml-title">My lists</h3>
-        <span className={`num ${t.full ? "kb-warn" : "muted"}`} aria-live="polite" style={{ fontSize: "var(--t-sm)", fontWeight: 600 }}>{t.total} of {MAX_TICKERS} tickers</span>
         <span className="muted kb-ml-sub">Your own tickers. A rule may buy only from the list it picks. Type any US stock and {NAME} checks it.</span>
       </div>
 
@@ -244,18 +245,24 @@ export function MyListsCard({ ed }: { ed: ListEditor }) {
           onChange={(v) => { if (v !== ed.sel) ed.pick(ed.saved.find((l) => l.name === v) ?? null); }}
           options={[...ed.saved.map((l) => {
             const syms = savedSymbols(l);
+            const on = l.name === ed.sel;
             const meta = `${plural(syms.length, "stock")} · ${fitShort(syms.length)}`;
-            return { value: l.name, label: syms.length ? `${l.name}: ${syms.join(", ")}` : l.name, description: [meta, ed.usedBy?.(l.name)].filter(Boolean).join(" · "),
-              content: <LCard name={l.name} meta={meta} symbols={syms} used={ed.usedBy?.(l.name) ?? null} /> };
+            return { value: l.name, label: syms.length ? `${l.name}: ${syms.join(", ")}` : l.name, description: [meta, ed.usedBy?.(l.name)].filter(Boolean).join(" · "), className: hueOf(syms),
+              content: <LCard on={on} name={l.name} meta={meta} symbols={syms} used={ed.usedBy?.(l.name) ?? null} /> };
           }),
           { value: NEW, label: "New list", description: ed.isNew ? (t.total ? "Not saved yet" : "Empty") : "Start from scratch",
-            content: <LCard plus name="New list" meta={ed.isNew ? (t.total ? "Not saved yet" : "Empty") : "Start from scratch"} /> }]} />
+            content: <LCard plus on={ed.isNew} name="New list" meta={ed.isNew ? (t.total ? "Not saved yet" : "Empty") : "Start from scratch"} /> }]} />
       )}
       {listsMissing && <span className="muted" style={{ fontSize: "var(--t-sm)" }}>Saved lists need a database update that isn't applied yet. You can still check tickers and use them.</span>}
       {ed.lists.isError && !listsMissing && <span className="loss" role="alert" style={{ fontSize: "var(--t-sm)" }}>Couldn't load your saved lists: {rpcErrorText(ed.lists.error)}</span>}
 
-      {/* B7-11 (#1628): the editor says which list it edits */}
-      <h4 className="kb-ml-editing" aria-live="polite">{ed.isNew ? "New list" : `Editing “${ed.cur?.name ?? ed.name}”`}</h4>
+      {/* B7-11 (#1628): the editor says which list it edits; #1943: in the list's own hue, with how full it is */}
+      <div className={`kb-ml-edit ${t.total ? hueOf(ed.items.map((i) => i.symbol)) : ""}`}>
+      <div className="kb-ml-edithead">
+        <h4 className="kb-ml-editing" aria-live="polite">{ed.isNew ? "New list" : `Editing “${ed.cur?.name ?? ed.name}”`}</h4>
+        <span className={`num kb-ml-count${t.full ? " kb-warn" : ""}`} aria-live="polite">{t.total} of {MAX_TICKERS} tickers</span>
+      </div>
+      <span className="kb-ml-bar" aria-hidden="true"><i style={{ transform: `scaleX(${Math.min(1, t.total / MAX_TICKERS)})` }} /></span>
       <div className="kb-ml-field">
         <label htmlFor="ml-name" className="kb-ml-label">List name</label>
         <span className="kb-search"><input id="ml-name" type="text" value={ed.name} maxLength={MAX_NAME} placeholder="e.g. AI infrastructure" autoComplete="off"
@@ -332,6 +339,7 @@ export function MyListsCard({ ed }: { ed: ListEditor }) {
         {about && <>{companyName(about) !== about && <p className="muted" style={{ marginTop: 0 }}>{companyName(about)}</p>}<StockSummary symbol={about} /></>}
       </Sheet>
 
+      </div>
       <div className="kb-ml-lock">
         <span style={{ flex: "none", marginTop: "var(--sp-hair)" }}><LockIcon /></span>
         <span><b style={{ color: "var(--ink)", fontWeight: 600 }}>Safety filters always on.</b> Every ticker must be tradable at the broker, trade enough each day, have a tight spread, cost $5 or more and have enough history. These cannot be switched off.</span>
@@ -340,9 +348,9 @@ export function MyListsCard({ ed }: { ed: ListEditor }) {
   );
 }
 
-function LCard({ name, meta, symbols, used = null, plus = false }: { name: string; meta: string; symbols?: string[]; used?: string | null; plus?: boolean }) {
+function LCard({ name, meta, symbols, on, used = null, plus = false }: { name: string; meta: string; symbols?: string[]; on: boolean; used?: string | null; plus?: boolean }) {
   return (<>
-    <span className="kb-lcard-top">{plus && <span aria-hidden="true" className="kb-lcard-plus">+</span>}<span className="kb-lcard-name">{name}</span><span aria-hidden="true" className="kb-radio" /></span>
+    <span className="kb-lcard-top">{plus && <span aria-hidden="true" className="kb-lcard-plus">+</span>}<span className="kb-lcard-name">{name}</span><Tick on={on} /></span>
     {symbols && symbols.length > 0 && <TileStack symbols={symbols} className="kb-lstack" />}
     <span className="num kb-lcard-meta">{meta}</span>
     {used && <span className="kb-lcard-used">{used}</span>}
@@ -379,7 +387,7 @@ function Chip({ item: i, onDrop, onRetry, onInfo, open = false }: { item: Item; 
       <li className="kb-chip ok" aria-label={`${i.symbol}${nm ? `, ${nm}` : ""}, accepted`}>
         {/* Named by the words on it (ticker, company), then what it does: the name must contain the visible text. */}
         <button type="button" className="kb-chip-info" aria-haspopup="dialog" aria-expanded={open} onClick={onInfo}>
-          <StockBadge symbol={i.symbol} size={36} />
+          <StockBadge symbol={i.symbol} size={44} whole />
           <span className="num kb-chip-sym">{i.symbol}</span>
           {nm && <span className="kb-chip-name muted">{nm}</span>}
           <span className="sr-only">, about this stock</span>

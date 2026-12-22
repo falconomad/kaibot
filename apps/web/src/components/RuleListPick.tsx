@@ -8,7 +8,8 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { RadioGroup } from "./ConfigControls";
 import { StockBadge } from "./StockBadge";
-import { TileStack } from "./TileStack";
+import { GroupBody } from "./GroupCard";
+import { hueOf } from "../lib/hues";
 import { api } from "../lib/api";
 import { useAnnounce } from "../lib/a11y";
 import {
@@ -75,15 +76,11 @@ export function ListPicker({ value, onChange }: { value: string | null; onChange
   const saved = lists.data.lists;
   if (!saved.length) return <p className="muted rules-note">You have no saved lists yet. Make one in <Link to={MY_LISTS}>My lists ›</Link>, or choose “A theme” to start from one.</p>;
   return (
-    <RadioGroup label="My lists" className="rules-tiles" optClass="rules-tile" value={value} onChange={onChange}
+    <RadioGroup label="My lists" className="gc-grid" optClass="gc" value={value} onChange={onChange}
       options={saved.map((l) => {
-        const syms = savedSymbols(l);
-        return { value: l.name, label: `${l.name}: ${syms.length} tickers`, description: syms.slice(0, 8).join(", "),
-          content: <span className="rules-tile-in">
-            <span className="rules-tile-top"><b>{l.name}</b><span className="rules-dot" aria-hidden="true" /></span>
-            <TileStack symbols={syms} />
-            <span className="muted rules-tile-meta">{syms.length} ticker{syms.length === 1 ? "" : "s"} · {listFit(syms.length)}</span>
-          </span> };
+        const syms = savedSymbols(l), on = l.name === value;
+        return { value: l.name, label: `${l.name}: ${syms.length} tickers`, description: syms.slice(0, 8).join(", "), className: hueOf(syms),
+          content: <GroupBody name={l.name} symbols={syms} on={on} open={on} meta={`${syms.length} ticker${syms.length === 1 ? "" : "s"} · ${listFit(syms.length)}`} /> };
       })} />
   );
 }

@@ -117,7 +117,7 @@ export function StockBadge({ symbol, size: base = 40, label = false, vt, whole =
  *  12 px minimum: four letters where they fit, else three. */
 function Initials({ symbol, size, label, sr, vt, whole }: { symbol: string; size: number; label: boolean; sr: Record<string, unknown>; vt?: CSSProperties; whole: boolean }) {
   const letters = symbol.replace(/\W/g, "");
-  const box = { width: whole ? Math.max(size, Math.ceil(letters.length * 0.7 * 12) + 2) : size, height: size, flex: "none" as const };
+  const box = { width: whole ? (letters.length > 4 ? Math.max(size, Math.ceil(letters.length * 9.2) + 6) : size) : size, height: size, flex: "none" as const };
   const fit = (n: number) => Math.min(Math.round(size * 0.3), Math.floor((size * 0.84) / (n * 0.72)));
   const n = whole ? letters.length : Math.min(letters.length, fit(4) >= 12 ? 4 : 3);
   return (

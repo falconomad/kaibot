@@ -4,20 +4,23 @@
 // only the accepted tickers as one of the owner's lists ("Theme: Semiconductors"), never overwriting a list of the
 // same name. A theme is only a starting point: it picks which stocks a rule may buy, and nothing trades from it.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
+import { Suspense, lazy, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { useRunCtx } from "./Shell";
 import { ListCheck, useListCheck } from "./RuleListPick";
 import { TileStack } from "./TileStack";
+import { GroupBody } from "./GroupCard";
+import { groupLook } from "../lib/hues";
 import { api } from "../lib/api";
 import type { Themes } from "../lib/config";
 import { LIST_MIN } from "../lib/rules";
 import { dateWord } from "../lib/fmt";
 import { freeName, themeBlocker, themeListName, themeUnion } from "../lib/themelists";
-import { isMissingFunction, rpcErrorText, type SavedList } from "../lib/tickers";
+import { MAX_TICKERS, isMissingFunction, rpcErrorText, type SavedList } from "../lib/tickers";
 import themesJson from "../data/themes.json";
 import sectorFile from "../data/sector_lists.json";
-import { SECTOR_NAME_PREFIX, isSectorKey, pickHint, readySectors, sectorMeta, withSectors, type SectorFile } from "../lib/sectorlists";
+import { SECTOR_NAME_PREFIX, isSectorKey, pickHint, readySectors, sectorMeta, withSectors, type ReadySector, type SectorFile } from "../lib/sectorlists";
 
+const ThemePreview = lazy(() => import("./ThemePreview"));
 // C7-7 (#1615): the S&P 500's sectors as ready lists, beside the themes (a theme alone is too small for a rule)
 // those that fit a list first; the larger ones after, with the reason
 const SECTORS = readySectors(sectorFile as SectorFile).sort((a, b) => Number(b.fits) - Number(a.fits));
@@ -38,8 +41,10 @@ type Save = { kind: "idle" } | { kind: "saving" } | { kind: "error"; text: strin
 /** Pick themes, see their stocks checked, save them as a list. `onSaved` gets the saved list's name.
  *  `picked` lets a parent keep the chosen themes when this unmounts: the rule builder on a phone shows one field at a
  *  time, and a window crossing 760 px swaps its layout; without it the picks were lost and the save went disabled. */
-export function ThemeLists({ onSaved, idPrefix = "th", picked }: {
-  onSaved: (name: string) => void; idPrefix?: string; picked?: [string[], Dispatch<SetStateAction<string[]>>];
+/** `preview` (Rules › Lists): a tap opens the group's stocks in a sheet, and "Add to my pick" is there; without it (the rule
+ *  builder) a tap picks the group and fans its tiles out. */
+export function ThemeLists({ onSaved, idPrefix = "th", picked, preview = false }: {
+  onSaved: (name: string) => void; idPrefix?: string; preview?: boolean; picked?: [string[], Dispatch<SetStateAction<string[]>>];
 }) {
   const plain = useThemes();
   const themes = useMemo(() => withSectors(plain, SECTORS), [plain]);
@@ -77,54 +82,51 @@ export function ThemeLists({ onSaved, idPrefix = "th", picked }: {
   }
 
   const refused = check.info?.refused.length ?? 0;
+  const groups: ReadySector[] = useMemo(() => [...Object.entries(plain).map(([key, t]) => ({ key, label: t.label, symbols: t.symbols, fits: true })), ...SECTORS], [plain]);
+  const [at, setAt] = useState<number | null>(null);
+  const [seen, setSeen] = useState(false); // the sheet's chunk is asked for at the first tap, then kept
+  const toggle = (key: string) => { setSave({ kind: "idle" }); setKeys((xs) => (xs.includes(key) ? xs.filter((x) => x !== key) : [...xs, key])); };
+  const card = (g: ReadySector) => {
+    const on = keys.includes(g.key), look = groupLook(g.key, g.symbols), sector = isSectorKey(g.key);
+    const meta = sector ? sectorMeta(g, LIST_MIN) : `${g.symbols.length} stocks`;
+    const id = `${idPrefix}-${g.key.replace(":", "-")}`;
+    return preview ? (
+      <button key={g.key} type="button" id={id} className={`gc ${look.hue}${on ? " picked" : ""}`} aria-haspopup="dialog" aria-label={`${g.label}, ${meta}${on ? ", picked" : ""}. Preview`}
+        onClick={() => { setSeen(true); setAt(groups.indexOf(g)); }}>
+        <GroupBody name={g.label} icon={look.icon} symbols={g.symbols} meta={g.fits ? `${g.symbols.length} stocks` : `${g.symbols.length} stocks · over ${MAX_TICKERS}`} on={on} narrow />
+      </button>
+    ) : (
+      <button key={g.key} type="button" id={id} className={`gc ${look.hue}`} aria-pressed={on} disabled={!g.fits} onClick={() => toggle(g.key)}>
+        <GroupBody name={g.label} icon={look.icon} symbols={g.symbols} meta={meta} on={on} open={on} />
+      </button>
+    );
+  };
+  const grid = `gc-grid${preview ? " narrow" : ""}`;
   return (
     <div className="themes-pick">
-      <p className="rules-label themes-h" id={`${idPrefix}-sec-h`}>Sectors of the S&amp;P 500 <span className="muted">· ready lists, stocks as of {dateWord((sectorFile as SectorFile).as_of)}</span></p>
-      <div className="rules-tiles" role="group" aria-labelledby={`${idPrefix}-sec-h`}>
-        {SECTORS.map((s) => {
-          const on = keys.includes(s.key);
-          return (
-            <button key={s.key} type="button" className="rules-tile" aria-pressed={on} id={`${idPrefix}-${s.key.replace(":", "-")}`} disabled={!s.fits}
-              onClick={() => { setSave({ kind: "idle" }); setKeys((xs) => (on ? xs.filter((x) => x !== s.key) : [...xs, s.key])); }}>
-              <span className="rules-tile-in">
-                <span className="rules-tile-top"><b>{s.label}</b><span className={`rules-mark${on ? " on" : ""}`} aria-hidden="true">{on ? "✓" : ""}</span></span>
-                <span className="muted rules-tile-meta">{sectorMeta(s, LIST_MIN)}</span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
       <p className="rules-label themes-h" id={`${idPrefix}-th-h`}>Themes <span className="muted">· small groups to combine</span></p>
-      <div className="rules-tiles" role="group" aria-labelledby={`${idPrefix}-th-h`}>
-        {Object.entries(plain).map(([k, t]) => {
-          const on = keys.includes(k);
-          return (
-            <button key={k} type="button" className="rules-tile" aria-pressed={on} id={`${idPrefix}-${k}`}
-              onClick={() => { setSave({ kind: "idle" }); setKeys((xs) => (on ? xs.filter((x) => x !== k) : [...xs, k])); }}>
-              <span className="rules-tile-in">
-                <span className="rules-tile-top"><b>{t.label}</b><span className={`rules-mark${on ? " on" : ""}`} aria-hidden="true">{on ? "✓" : ""}</span></span>
-                <TileStack symbols={t.symbols} />
-                <span className="muted rules-tile-meta">{t.symbols.length} stocks</span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
-      {keys.length > 0 && check.info && <>
-        <p className="rules-label">Stocks in {name}</p>
-        <ListCheck items={check.items} info={check.info} retry={check.retry} editLink={false} />
-      </>}
-      <div className="themes-save">
-        <button type="button" className={blocker ? undefined : "primary"} disabled={!!blocker || save.kind === "saving"} onClick={() => void saveIt()}>
-          {save.kind === "saving" ? "Saving…" : "Save as a list"}
-        </button>
+      <div className={grid} role="group" aria-labelledby={`${idPrefix}-th-h`}>{groups.filter((g) => !isSectorKey(g.key)).map(card)}</div>
+      <p className="rules-label themes-h" id={`${idPrefix}-sec-h`}>Sectors of the S&amp;P 500 <span className="muted">· ready lists, stocks as of {dateWord((sectorFile as SectorFile).as_of)}</span></p>
+      <div className={grid} role="group" aria-labelledby={`${idPrefix}-sec-h`}>{SECTORS.map(card)}</div>
+      {keys.length > 0 && check.info && (
+        <details className="themes-stocks" open={refused > 0 || undefined}>
+          <summary>Stocks in {name}</summary>
+          <ListCheck items={check.items} info={check.info} retry={check.retry} editLink={false} />
+        </details>
+      )}
+      <div className={`themes-save${keys.length ? " on" : ""}`}>
+        {keys.length > 0 && <TileStack symbols={symbols} />}
         <span className={save.kind === "error" ? "loss" : "muted"} role={save.kind === "error" ? "alert" : "status"}>
           {save.kind === "error" ? save.text
             : blocker && keys.length ? blocker
-            : keys.length ? `Saves ${check.info?.accepted ?? 0} checked stocks as “${name}”${refused ? `; ${refused} refused ${refused === 1 ? "is" : "are"} left out` : ""}. You can edit it later like any list.`
+            : keys.length ? `Saves ${check.info?.accepted ?? 0} checked stocks as “${name}”${refused ? `; ${refused} refused ${refused === 1 ? "is" : "are"} left out` : ""}.`
             : pickHint(plain, LIST_MIN)}
         </span>
+        <button type="button" className={blocker ? undefined : "primary"} disabled={!!blocker || save.kind === "saving"} onClick={() => void saveIt()}>
+          {save.kind === "saving" ? "Saving…" : "Save as a list"}
+        </button>
       </div>
+      {seen && <Suspense fallback={null}><ThemePreview groups={groups} at={at} move={setAt} picked={keys} toggle={toggle} onClose={() => setAt(null)} /></Suspense>}
     </div>
   );
 }
