@@ -217,10 +217,11 @@ def test_the_whitelist_per_kind(db, kind, settings, ok):
     ({"enter_top_pct": 30, "exit_top_pct": 20}, "exit_top_pct"),
     ({"universe": "sectors"}, "universe_sectors"),
     ({"universe": "sectors", "universe_sectors": ["XLK", "XXX"]}, "universe_sectors"),
-    ({"universe": "picked"}, "universe_symbols"),
-    ({"universe": "picked", "universe_symbols": ["aapl"]}, "universe_symbols"),
-    ({"universe": "picked", "universe_symbols": ["AAPL", "AAPL"]}, "universe_symbols"),
-    ({"universe": "list", "universe_list_id": 987654}, "universe_list_id"),
+    ({"universe": "picked", "universe_symbols": ["AAPL"]}, "universe"),  # not built (0107): refused, never ignored
+    ({"universe": "list"}, "universe"),
+    ({"universe_symbols": ["aapl"]}, "universe_symbols"),
+    ({"universe_symbols": ["AAPL", "AAPL"]}, "universe_symbols"),
+    ({"universe_list_id": 987654}, "universe_list_id"),
     ({"universe_exclude": "AAPL"}, "universe_exclude"),
 ])
 @needs_pg

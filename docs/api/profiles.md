@@ -188,3 +188,28 @@ Cross-field: `exit_top_pct >= enter_top_pct`; `universe = 'sectors'` needs `univ
 Always on (every kind, Custom included; owner ruling read by Product, 21 Dec): paper only; one engine at a time;
 the ledger and its reconciliation; the clock-skew hold; point-in-time data; no LLM sets price, size, stop or exit;
 long only, no leverage; every change logged; the owner's Stop and sell button.
+
+## Custom's stocks, rule and replays (0107, #1909)
+
+- Live since 0107: `universe` (`sp500` or `sectors`), `universe_sectors`, `universe_exclude`, `rule`, `enter_top_pct`,
+  `exit_top_pct`, `atr_risk_pct`, `schedule`, `trend_exit`, `daily_loss_pct`. `universe` no longer offers `list` and
+  `picked`: a save with them is `22023` (hint `universe`). `universe_list_id` and `universe_symbols` are not live.
+- `daily_loss_pct` null: the level's own daily stop still applies (0.75, 1.5 or 3 %). A number replaces it.
+- A run keeps its rule while it holds that rule's stocks: with another `rule` saved the next session buys nothing and
+  says so (`halt` kind `config`, "start a new run to change the rule"). Say this next to the control.
+- `kb_profile_trials(p_id: number)` -> `ProfileTrial[]`, newest version first:
+
+```ts
+export interface ProfileTrial {
+  version: number;
+  state: "queued" | "running" | "done" | "could_not_run";
+  queued_at: string; finished_at: string | null; trial_id: string | null;
+  result: null | {
+    label: "Custom paper run: not tested"; // always shown with any number below; there is never a verdict
+    tested_on: string; not_simulated: string[]; missing?: string; // missing: why it could not run
+    window?: { from: string; to: string }; cagr_pct?: number | null; spy_cagr_pct?: number | null;
+    max_drawdown_pct?: number | null; daily_sharpe_ann?: number | null; exposure_pct?: number | null; trades?: number;
+    stocks_without_a_sector_left_out?: number;
+  };
+}
+```
