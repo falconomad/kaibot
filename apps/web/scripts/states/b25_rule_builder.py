@@ -131,24 +131,16 @@ def blue_count(pg) -> int:
       }).length; }""")
 
 
-# A resize while a page transition runs aborts it ("Viewport size changed", an uncaught error of the browser's own), so the
-# running ones are counted and every resize waits for them.
-COUNT_VT = """(() => { const start = Document.prototype.startViewTransition; if (!start) return; window.__vt = 0;
-  Document.prototype.startViewTransition = function (...a) { const t = start.apply(this, a); window.__vt++;
-    const end = () => { window.__vt--; }; t.finished.then(end, end); return t; }; })()"""
-
-
-def still(pg):
-    """Wait until no page transition runs (and none starts in the next two frames)."""
-    for _ in range(2):
-        pg.wait_for_function("() => !window.__vt", timeout=15000)
-        pg.evaluate("() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
+# These checks resize the window (full-page pictures, the 760 px crossing), and a draft saves by itself at any moment: a page
+# transition caught by a resize is aborted by the browser ("Viewport size changed", an uncaught error of its own). So they
+# run as a browser without view transitions, which the app supports; the transitions have tests of their own.
+NO_VT = "delete Document.prototype.startViewTransition"
 
 
 def page(browser, dist, mock, w, h, path):
     ctx = mc.context(browser, mc.CLOSED, viewport={"width": w, "height": h}, is_mobile=w < 761, has_touch=w < 761)
     ctx.add_init_script(mc.signed_in(mc.CLOSED))
-    ctx.add_init_script(COUNT_VT)
+    ctx.add_init_script(NO_VT)
     ctx.route("**/*", serve(mock, dist, mc.CLOSED))
     pg = ctx.new_page()
     pg.goto(audit.APP + path, wait_until="load")
@@ -183,7 +175,6 @@ def look(pg, name, w, fails, must=(), never=(), blue=True):
             fails.append(f"{name} @{w}: shows {n!r}")
     caught = pg.evaluate(mc.BOUNDARY_JS)
     # the screenshot last: a full-page capture resizes the page for a moment
-    still(pg)
     pg.screenshot(path=str(SHOTS / f"{name}_{w}.png"), full_page=True)
     if caught:
         fails.append(f"{name} @{w}: error boundary {caught}")

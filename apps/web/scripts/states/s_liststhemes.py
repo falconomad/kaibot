@@ -12,7 +12,7 @@ import pathlib
 
 import mobile_check as mc
 
-from states.b25_rule_builder import RulesMock, look, page, still
+from states.b25_rule_builder import RulesMock, look, page
 
 THEMES = json.loads((pathlib.Path(__file__).resolve().parents[2] / "src/data/themes.json").read_text())
 
@@ -101,10 +101,8 @@ def run(browser, dist, fails: list[str]) -> None:
             look(pg, f"lt_builder_theme_{tag}", w, fails, must=("A theme", f"Stocks in {NM}", f"Saves {n} checked stocks", "Save as a list"))
             targets(pg, at, fails)
             # webfix16: a window crossing 760 px swaps the builder's layouts; the picked themes and the save survive it
-            still(pg)
             pg.set_viewport_size({"width": 700 if w > 760 else 1000, "height": h})
             pg.wait_for_timeout(600)
-            still(pg)
             pg.set_viewport_size({"width": w, "height": h})
             pg.wait_for_timeout(600)
             kept = pg.locator(".themes-pick button[aria-pressed='true']").count()
