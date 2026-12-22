@@ -43,7 +43,9 @@ export const NEVER: Banned[] = [
   // 2.3 safety and the machine
   { re: /\bengine offline\b/i, say: `${NAME} is not running` },
   { re: /\bwatchdog\b/i, say: "Backup guard" },
-  { re: /\bsafety net\b/i, say: "Last-resort stop" },
+  // Decision 31 (owner-approved profiles screens, 22 Dec 2026): "safety nets" is now the name of the group of nets a
+  // profile keeps on ("Every safety net on", "Safety nets off · 2"); only the old name of one net stays banned.
+  { re: /\b(?:a|the) safety net\b(?!s)/i, say: "Last-resort stop" },
   { re: /\bdead-?man\b/i, say: "last-resort check" },
   { re: /\bpre-open reviewer\b/i, say: "News check" },
   { re: /\bagent room\b|\bRoom (?:on|off|vs)\b/i, say: "news check" },

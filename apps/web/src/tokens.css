@@ -62,6 +62,12 @@
   --s-pot: #4F95F0; --s-spy: #9E65A1;
   --on-sea: #0A0B0D; --sea-line: #174189; --focus: #7FB4F9; --selection: #174189; --live: #4F95F0; --control: #808692;
   --gain-line: #0A5C3B; --loss-line: #AD4B48; --warn-line: #906E34; --warn-text: #F7B746; --sea-text: #4F95F0; --on-warn: #0A0B0D; --paper-edge: #F7B746; --ai-line: #50466C;
+  /* M38 colour v6 (Design, work COLOURS.md, 22 Dec 2026): one identity hue per profile; the level ramp */
+  --p-default: var(--sea-ink); --p-default-tint: var(--sea-tint); --p-default-line: var(--sea-line);
+  --p-guided: #5BD5E5; --p-guided-tint: #002D32; --p-guided-line: #025E67;
+  --p-flexible: var(--ai); --p-flexible-tint: var(--ai-tint); --p-flexible-line: var(--ai-line);
+  --p-custom: #EF9EDE; --p-custom-tint: #381A32; --p-custom-line: #6F3F65;
+  --lv-steady: var(--blue-200); --lv-balanced: var(--blue-300); --lv-hunter: var(--blue-400);
   --exp-bg: #1B1E23; --exp-line: #808692; --exp-hatch: #40454F; --exp-text: #F4F5F7;
   --s-grid: #262A31; --s-up: #10A66E; --s-down: #BC262F;
   --scrim: rgba(0, 0, 0, .6); --bar-bg: rgba(10, 11, 13, .86); --elev-sheet: 0 -12px 40px rgba(0, 0, 0, .55);
@@ -83,6 +89,9 @@
   --s-pot: #2F6FDE; --s-spy: #A168A4;
   --on-sea: #FFFFFF; --sea-line: #B4D4FE; --focus: #2F6FDE; --selection: #B4D4FE; --live: #2F6FDE; --control: #5D646F;
   --gain-line: #8ECFAC; --loss-line: #D14E4D; --warn-line: #A87507; --warn-text: #835B05; --sea-text: #1A54B7; --on-warn: #0A0B0D; --paper-edge: #A87507; --ai-line: #C0B7DF;
+  --p-guided: #04616B; --p-guided-tint: #D1F2F7; --p-guided-line: #86D7E2;
+  --p-custom: #7F3471; --p-custom-tint: #FBE3F5; --p-custom-line: #E9B4DC;
+  --lv-steady: var(--blue-300); --lv-balanced: var(--blue-500); --lv-hunter: var(--blue-600);
   --exp-bg: #E4E6EA; --exp-line: #5D646F; --exp-hatch: #B2B8C1; --exp-text: #0A0B0D;
   --s-grid: #CDD1D9; --s-up: #039F68; --s-down: #A7021D;
   --scrim: rgba(10, 11, 13, .45); --bar-bg: rgba(244, 245, 247, .94); --elev-sheet: 0 -12px 40px rgba(10, 11, 13, .18);

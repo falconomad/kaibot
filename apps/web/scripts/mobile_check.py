@@ -419,13 +419,15 @@ def interact(browser, dist: pathlib.Path, now: dt.datetime, session: str, fails:
     if drift != [600] or home_at == tab_at:
         fails.append(f"the glow did not drift once in 600 ms on a tab change: {drift}, moved={home_at != tab_at}")
     pg.evaluate("history.pushState({}, '', '/start'); dispatchEvent(new PopStateEvent('popstate'))")
-    # #1319 (UI-01): the mock has a run in progress, so New run first says what starting over sells (step 0) and the
-    # four steps come only after "Sell all and start over" (which only moves on: the sale is sent at the last step).
-    pg.wait_for_selector(".startover")
-    if "You have a run in progress" not in pg.inner_text(".startover"):
-        fails.append("New run with a run in progress does not say so before the steps")
-    pg.get_by_role("button", name="Sell all and start over").click()
-    pg.wait_for_selector(".steps")
+    # F1 (#1911): the start page is the profile picker: four cards, kaibo default chosen; Next opens its sheet, which
+    # (the mock has a run in progress) warns that a main run sells what the run holds.
+    pg.wait_for_selector(".pf-cards [role=radio]")
+    if pg.locator(".pf-cards [role=radio]").count() != 4:
+        fails.append("the start page does not show the four profile cards")
+    pg.get_by_role("button", name="Next", exact=True).click()
+    pg.wait_for_selector("[role=dialog] .pf-foot")
+    if "sells all" not in pg.inner_text("[role=dialog] .pf-foot") and "ends your current run" not in pg.inner_text("[role=dialog] .pf-foot"):
+        fails.append("a main run started with a run in progress does not say what it sells")
     on_start = pg.evaluate(LOGO_MOTION)
     pg.evaluate("history.pushState({}, '', '/'); dispatchEvent(new PopStateEvent('popstate'))")
     pg.wait_for_selector("nav.tabbar")

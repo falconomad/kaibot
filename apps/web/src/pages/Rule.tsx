@@ -93,7 +93,7 @@ export function Rule() {
           )}
           {paper && runEnded && (
             <section className="card"><h2>What you can change</h2>
-              <p className="muted" style={{ margin: 0 }}>This run has ended. Start over is in <Link to="/settings">Settings</Link>, under Runs.</p></section>
+              <p className="muted" style={{ margin: 0 }}>This run has ended. Start a new paper run in <Link to="/settings">Settings</Link>, under Runs and profiles.</p></section>
           )}
           {paper && !ended && (
             <section className="card" aria-labelledby="nx-h">
@@ -144,7 +144,7 @@ function RuleCard({ exp, sendDay, ended, runEnded }: { exp: Experiment | null; s
           The written test plan ›<span className="sr-only"> (opens in a new tab)</span></a>
         <Link to="/how">How {NAME} decides ›</Link>
       </p>
-      {ended && <p className="muted" style={{ marginBottom: 0 }}>Start over is in <Link to="/settings">Settings</Link>, under Runs.</p>}
+      {ended && <p className="muted" style={{ marginBottom: 0 }}>Start a new paper run in <Link to="/settings">Settings</Link>, under Runs and profiles.</p>}
     </section>
   );
 }

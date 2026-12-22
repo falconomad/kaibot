@@ -53,7 +53,7 @@ export const SECTIONS = [
   { id: "device", label: "This device", line: "Install the app, notifications, speed" },
   { id: "people", label: "People", line: "Invite someone" },
   { id: "signin", label: "Sign-in", line: "Two-factor sign-in" },
-  { id: "runs", label: "Runs", line: "This run, all runs, start over" },
+  { id: "runs", label: "Runs and profiles", line: "This run, all runs, start a new paper run" },
   { id: "levels", label: "Levels", line: "What each level allows" },
 ] as const;
 export type SectionId = (typeof SECTIONS)[number]["id"];
@@ -143,8 +143,8 @@ function RunsSection() {
         {/* page_map_v5.md section 7 (#1319): Start over is a plain row here, never the page's primary button. With a run in
             progress it sells that run's stocks and ends it; the wizard opens on a screen that says what it holds. */}
         <Link to="/start" className="more-row startover-row">
-          <span><b>Start over…</b>
-            <span className="muted">{inProgress ? "Sells every stock of the run in progress and ends it, then starts a new run" : "A new amount and level"}</span></span>
+          <span><b>Start a new paper run</b>
+            <span className="muted">{inProgress ? "Pick a profile. As your main run it sells every stock of the run in progress and ends it" : `Pick a profile: ${NAME} default, Guided, Flexible or Custom`}</span></span>
           <Chevron />
         </Link>
       </section>
