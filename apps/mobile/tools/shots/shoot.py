@@ -127,6 +127,8 @@ AXE = """async () => (await axe.run(document, { resultTypes: ['violations'], run
 SMALL = """() => [...document.querySelectorAll('a[href], button, input, [role=button], [role=link], [role=radio], [role=switch], [role=tab], [role=checkbox]')].flatMap((e) => {
   const r = e.getBoundingClientRect();
   if (!r.width || !r.height || e.closest('[aria-hidden=true]')) return [];
+  // a link inside a sentence is as high as its line (WCAG 2.5.8, inline); the same step has a 48 px button beside it
+  if (getComputedStyle(e).display === 'inline' && e.parentElement.textContent.trim() !== e.textContent.trim()) return [];
   return r.height < 43.5 || r.width < 43.5 ? ['small: "' + (e.getAttribute('aria-label') || e.textContent || '').trim().slice(0, 40) + '" ' + Math.round(r.width) + 'x' + Math.round(r.height)] : [];
 })"""
 
