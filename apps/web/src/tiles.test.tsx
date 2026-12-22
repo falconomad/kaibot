@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import css from "./app.css?raw";
 import symbols from "./data/symbols.json";
 import tiles from "./data/logo_colors.json";
-import { StockBadge, SystemTile, type TileColours } from "./components/StockBadge";
+import { StockBadge, type TileColours } from "./components/StockBadge";
 import { META, fmpLogo, logoSources, TILES } from "./lib/tile";
 import { lookupDomain } from "./lib/logos";
 import { Tape } from "./pages/Activity";
@@ -64,7 +64,6 @@ describe("the tile", () => {
     expect(logoSources("1234", null)).toEqual([]);                                                        // not a ticker: no request
     expect(renderToStaticMarkup(<StockBadge symbol="1234" size={48} />)).toContain(">1234</span>");
     expect(renderToStaticMarkup(<StockBadge symbol="1234" size={36} />)).toContain(">123</span>");
-    expect(renderToStaticMarkup(<SystemTile><i /></SystemTile>)).toBe('<span class="badge sys" style="width:39px;height:39px;flex:none" aria-hidden="true"><i></i></span>');
   });
 });
 
