@@ -11,7 +11,7 @@ docs/ops/helper_role.md; never the service key) and writes only through migratio
 
 One session of one side run:
 1. the profile version in force at that session's 09:30 ET open, as the engine reads it (`engine/run_profile`), turned
-   into the live rule and book by the live path's own function (`live_daily.rules_for`);
+   into the rule, its book and the stocks it may hold by the live path's own functions (`engine/profile_rules`);
 2. the daily view of that evening from the live engine's own point-in-time loader (`live_daily.StoreLoader`: rows up to
    that close, available by now, the integrity gate). A missed evening is played later on the view of ITS session,
    oldest first; a session whose prices are not ready stops every later one;
@@ -24,7 +24,9 @@ One session of one side run:
    (The live engine checks it each minute and sells at once: a side run's exit is a session later.)
 The session is recorded once, in order (0108 refuses anything else); a repeat changes nothing.
 
-Refused, never guessed: a profile that saves a setting this module does not simulate; a session without the market
+Refused, never guessed: a profile that saves a setting this module does not simulate (Custom's daily loss cap acts
+during the day, a side run sees closes only); another rule while the book still holds the old rule's stocks (as the live
+engine: start a new run); a session without the market
 filter before the registry holds the `trend_momentum~nofilter` trial row (0108 checks it too).
 
 The hold-out (config/holdout.yaml): these sessions are inside it. A side run only ever plays sessions that opened
@@ -50,16 +52,17 @@ from pathlib import Path
 
 import numpy as np
 
+from kaibot.engine import profile_rules as pr
 from kaibot.engine import run_profile as rp
 from kaibot.engine.daily import FILL_SESSIONS, DailyData, DayPlan, DayPosition, DayState, decide_after_close, run_daily
 from kaibot.engine.profile_limits import nets_refusal, relaxed_refusal
 from kaibot.risk.gate import CUSTOM_BOOK_KEYS, book_run_ended
 
 ROOT = Path(__file__).resolve().parents[3]
-RULE = "trend_momentum"  # what every profile runs today; #1909 lets Custom choose
+RULE = "trend_momentum"  # every profile's rule unless a Custom one names another (#1909)
 OPENING = "side_runs.forward"  # config/holdout.yaml, purpose `side_run`: committed by Product, not here
 SCRIPT = "side_runs.py"
-SIMULATED = frozenset({"level", "market_filter", *CUSTOM_BOOK_KEYS})
+SIMULATED = frozenset({"level", "market_filter", "rule", *CUSTOM_BOOK_KEYS, *pr.RULE_FIELDS, *pr.UNIVERSE_FIELDS})
 # settings about the venue, the Mac or a send pass: a simulation has none of them, so either value plays the same
 NO_VENUE = frozenset({"pass_cap", "net_auto_halts", "net_failsafe_stops", "net_watchdog", "net_deadman",
                       "preopen_review"})
@@ -85,8 +88,7 @@ def version_at(run: Mapping, opens: datetime) -> Mapping:
 
 
 def rule_for(run: Mapping, version: Mapping, nofilter_trial: object):
-    """(the live rule with its book, the policy, the level) of one profile version, or Refused."""
-    from kaibot.engine import live_daily
+    """(the live rule with its book, the policy, the profile) of one version, or Refused."""
     from kaibot.risk.profiles import load_profiles
 
     p = rp.parse({**version, "run_id": run["id"], "profile_id": run["profile_id"], "kind": run["kind"]}, run["id"])
@@ -102,21 +104,23 @@ def rule_for(run: Mapping, version: Mapping, nofilter_trial: object):
     if level not in pols:
         raise Refused(f"unknown level {level!r}")
     try:  # paper=True: `play` checks the venue it really ran on (SimBroker) with the engine's own test
-        (rule,) = live_daily.rules_for((RULE,), pols[level], level, custom=p.book_settings(), paper=True,
-                                       market_filter=False if p.filter_off() else None, nets_off=p.engine_nets_off())
+        (rule,) = pr.profile_rules(p, (RULE,), pols[level], level, paper=True, nets_off=p.engine_nets_off())
     except ValueError as e:
-        raise Refused(f"the profile's limits are refused: {e}") from None
-    return rule, pols[level]
+        raise Refused(f"the profile's settings are refused: {e}") from None
+    if p.filter_off() and rule.name != RULE:  # the trial row is trend_momentum's, no other rule's
+        raise Refused(f"side runs do not simulate {rule.name} without the market filter yet")
+    return rule, pols[level], p
 
 
 # ---------------------------------------------------------------- the book between two evenings, as JSON
 # (lists of pairs where the order matters: Postgres does not keep an object's key order)
 
 
-def state_json(st: DayState, *, peak: float, ending: bool, keys: Mapping[str, str], idle: Mapping[str, int]) -> dict:
+def state_json(st: DayState, *, rule: str, peak: float, ending: bool, keys: Mapping[str, str],
+               idle: Mapping[str, int]) -> dict:
     from kaibot.engine.live_daily import target_to_json
 
-    return {"v": STATE_VERSION, "equity": st.equity, "cash": st.cash,
+    return {"v": STATE_VERSION, "rule": rule, "equity": st.equity, "cash": st.cash,
             "positions": [{**asdict(p), "entry": str(p.entry)} for p in st.positions],
             "target": target_to_json(st.target), "pending": [[s, w] for s, w in st.pending.items()],
             "plan": None if st.plan is None else {
@@ -222,10 +226,18 @@ def play(run: Mapping, day: date, nxt: date, data: DailyData, nofilter_trial: ob
     if i != len(data.dates) - 1:
         raise ValueError(f"the view ends {data.dates[-1]}, not {day}: nothing after the session is read")
     version = version_at(run, open_utc(day))
-    rule, pol = rule_for(run, version, nofilter_trial)
+    rule, pol, profile = rule_for(run, version, nofilter_trial)
+    try:
+        data = pr.profile_view(profile, data)  # the stocks the run may hold
+    except ValueError as e:
+        raise Refused(f"the profile's stocks are refused: {e}") from None
     amount = float(run["amount_usd"])
     old = run.get("state") or {}
     st = state_from(old) if old else None
+    if st is not None and old.get("rule", RULE) != rule.name:  # each rule manages its own stocks (#1909)
+        if st.positions:
+            raise Refused(f"still holds {old.get('rule', RULE)}'s stocks: start a new side run to change the rule")
+        st = replace(st, target=None, plan=None, pending={})  # nothing the old rule decided is bought
     keys, idle = dict(old.get("keys") or {}), dict(old.get("idle") or {})
     ticker_key = data.notes.get("ticker_key") or {}
     moved: list[dict] = []
@@ -289,7 +301,7 @@ def play(run: Mapping, day: date, nxt: date, data: DailyData, nofilter_trial: ob
                 "positions": [{"symbol": s, "qty": _num(p.qty), "avg_cost": _num(p.cost / p.qty), "mark": _num(p.mark),
                                "value": _num(p.qty * p.mark), "since": str(p.entry)} for s, p in held.items()]},
         "ledger": ledger, "end": end,
-        "state": state_json(st, peak=peak, ending=ending, idle=idle,
+        "state": state_json(st, rule=rule.name, peak=peak, ending=ending, idle=idle,
                             keys={s: ticker_key.get(s, keys.get(s, s)) for s in held})}
 
 

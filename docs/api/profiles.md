@@ -258,3 +258,6 @@ export interface SideRunResults {
 The first session is the first one that opens after the start; a saved profile version applies from the next open, as on
 the main run. A session is recorded once and never revised. Known differences from the main run: orders fill at the
 closing print (the replay the tracking page uses), and the run end is judged on the close and sold at the next close.
+Custom's rule, its settings and its stocks are simulated as the main run applies them. A side run waits, with the reason
+in `note`, when its profile sets a daily loss cap (it acts during the day), names another rule while stocks are held, or
+switches the market filter off for `mom_12_1_band`.

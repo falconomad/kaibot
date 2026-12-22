@@ -50,7 +50,8 @@ def fx():
 def version(n=1, at="2000-01-01T00:00:00+00:00", **settings):
     eff = {"level": LEVEL, "market_filter": True, **settings}
     return {"version": n, "created_at": at, "settings": settings, "effective": eff,
-            "defaults": {"level": LEVEL, "market_filter": True, "rule": "trend_momentum"}, "nets_off": [],
+            "defaults": {"level": LEVEL, "market_filter": True, "rule": "trend_momentum", "daily_loss_pct": None},
+            "nets_off": [],
             "market_filter_off": eff["market_filter"] is False}
 
 
@@ -202,21 +203,111 @@ def test_the_version_in_force_at_the_open_counts(fx):
     srv = Server(side_run(data, i0, kind="custom", versions=vs))
     evening(srv, data, i0 + 2)
     assert [d["day"]["profile_version"] for d in srv.days[1]] == [1, 1, 2]
-    rule, _ = sr.rule_for(srv.runs[1], vs[1], False)
+    rule, *_ = sr.rule_for(srv.runs[1], vs[1], False)
     assert rule.builder.limits.max_names == 3
 
 
-@pytest.mark.parametrize(("settings", "ok"), [({"rule": "mom_12_1_band"}, False), ({"rule": "trend_momentum"}, True),
-                                              ({"daily_loss_pct": 2}, False), ({"pass_cap": False}, True),
-                                              ({"max_name_pct": None}, True)])
+@pytest.mark.parametrize(("settings", "ok"), [
+    ({"rule": "mom_12_1_band"}, True), ({"rule": "trend_momentum"}, True), ({"schedule": "monthly"}, True),
+    ({"daily_loss_pct": 2}, False), ({"daily_loss_pct": None}, True), ({"pass_cap": False}, True),
+    ({"max_name_pct": None}, True), ({"universe": "picked", "universe_symbols": ["AAPL"]}, False),
+    ({"universe": "list", "universe_list_id": 3}, False), ({"enter_top_pct": 40, "exit_top_pct": 30}, False)])
 def test_a_setting_it_does_not_simulate_is_refused_never_ignored(fx, settings, ok):
     data, i0 = fx
     r = side_run(data, i0, kind="custom", versions=[version(**settings)])
     if ok:
         sr.rule_for(r, r["versions"][0], False)
     else:
-        with pytest.raises(sr.Refused, match=next(iter(settings))):
+        with pytest.raises(sr.Refused, match="|".join(settings)):
             sr.rule_for(r, r["versions"][0], False)
+
+
+def custom(data, i0, **settings):
+    return side_run(data, i0, kind="custom", versions=[version(**settings)])
+
+
+def before_open(data, i):
+    return (open_utc(data.day(i)) - timedelta(hours=1)).isoformat()
+
+
+def test_every_setting_the_engine_reads_is_simulated_or_named_as_not():
+    """A setting a later story makes live lands in neither set: this fails until a side run knows it."""
+    from kaibot.engine.run_profile import ENGINE_READS
+
+    assert {"daily_loss_pct"} == ENGINE_READS - sr.SIMULATED - sr.NO_VENUE
+    assert not sr.SIMULATED & sr.NO_VENUE
+
+
+def test_custom_evenings_are_the_engines_continuous_run_with_the_same_rule_and_stocks(fx, monkeypatch):
+    from kaibot.engine import profile_rules as pr
+
+    data, i0 = fx
+    monkeypatch.setattr(sr, "MAX_SESSIONS", 60)
+    never = [data.symbols[int(j)] for j in data.stocks[:3]]
+    srv = Server(custom(data, i0, enter_top_pct=50, exit_top_pct=80, max_names=6, atr_risk_pct=0.2, trend_exit=False,
+                        universe_exclude=never))
+    out, _ = evening(srv, data, i0 + 30)
+    assert out["waiting"] == {}
+    rule, pol, p = sr.rule_for(srv.runs[1], srv.runs[1]["versions"][0], False)
+    assert (rule.strategy.enter_top, rule.strategy.max_names, rule.strategy.trend_exit) == (0.5, 6, False)
+    ref = run_daily(rule.strategy, pr.profile_view(p, data), pol, i0, i0 + 30, equity0=25_000.0, builder=rule.builder,
+                    keep_open=True)
+    fills = [(x["symbol"], x["side"], x["qty"]) for d in srv.days[1] for x in d["ledger"] if x["kind"] == "fill"]
+    assert fills and fills == [(f["symbol"], f["side"], f["qty"]) for f in ref.fills]
+    assert not {s for s, *_ in fills} & set(never)
+    assert srv.days[1][-1]["day"]["close_equity"] == pytest.approx(ref.book.daily[-1]["end"], abs=1e-4)
+
+
+def test_a_held_stock_put_on_the_never_hold_list_is_sold_at_the_next_decision(fx, monkeypatch):
+    data, i0 = fx
+    monkeypatch.setattr(sr, "MAX_SESSIONS", 60)
+    srv, i = Server(custom(data, i0)), i0
+    while not (srv.runs[1]["state"] or {}).get("positions"):
+        evening(srv, data, i)
+        i += 1
+    sym = srv.runs[1]["state"]["positions"][0]["symbol"]
+    srv.runs[1]["versions"].append(version(2, at=before_open(data, i), universe_exclude=[sym]))
+    evening(srv, data, i + 10)
+    assert sym not in [p["symbol"] for p in srv.runs[1]["state"]["positions"]]
+    assert [x["side"] for d in srv.days[1] for x in d["ledger"] if x["symbol"] == sym][-1] == "sell"
+
+
+def test_no_stock_left_is_refused_and_plays_nothing(fx):
+    data, i0 = fx
+    srv = Server(custom(data, i0, universe_exclude=list(data.symbols)))
+    out, _ = evening(srv, data, i0)
+    assert out["played"] == 0 and "no stock" in srv.notes[1] and out["failed"] == []
+
+
+def test_the_rule_never_changes_while_stocks_are_held(fx):
+    data, i0 = fx
+    srv, i = Server(custom(data, i0)), i0
+    while not (srv.runs[1]["state"] or {}).get("positions"):
+        evening(srv, data, i)
+        i += 1
+    before = json.dumps(srv.runs[1]["state"])
+    srv.runs[1]["versions"].append(version(2, at=before_open(data, i), rule="mom_12_1_band"))
+    out, _ = evening(srv, data, i)
+    assert out["played"] == 0 and "start a new side run" in srv.notes[1] and json.dumps(srv.runs[1]["state"]) == before
+
+
+def test_with_an_empty_book_the_rule_changes_and_the_old_rules_targets_are_not_bought(fx):
+    data, i0 = fx
+    srv, i = Server(custom(data, i0)), i0
+    evening(srv, data, i)
+    while not (srv.runs[1]["state"].get("target") or {}).get("weights"):
+        i += 1
+        evening(srv, data, i)
+    assert srv.runs[1]["state"]["positions"] == []
+    srv.runs[1]["versions"].append(version(2, at=before_open(data, i + 1), rule="mom_12_1_band"))
+    evening(srv, data, i + 1)
+    assert srv.days[1][-1]["ledger"] == [] and srv.runs[1]["state"]["rule"] == "mom_12_1_band"
+
+
+def test_the_trend_momentum_trial_never_opens_another_rule_without_the_filter(fx):
+    data, i0 = fx
+    srv = Server(custom(data, i0, rule="mom_12_1_band", market_filter=False), trial=True)
+    assert evening(srv, data, i0)[0]["played"] == 0 and "without the market filter" in srv.notes[1]
 
 
 # ------------------------------------------------------------------ the book
