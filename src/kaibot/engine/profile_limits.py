@@ -31,6 +31,13 @@ def broker_is_paper(broker: object) -> bool:
     return getattr(broker, "base", None) == PAPER_TRADING_URL
 
 
+def nets_refusal(nets_off: frozenset[str], broker: object) -> str | None:
+    """M38 B4 (#1908, decision 31 guardrail 1): a run with a safety net switched off starts only on paper."""
+    if nets_off and not broker_is_paper(broker):
+        return f"safety nets off ({', '.join(sorted(nets_off))}) need the paper broker: the session is refused"
+    return None
+
+
 def relaxed_refusal(lim: BookLimits, broker: object) -> str | None:
     """Why a session with these book limits may not start on this broker (None: it may). Limits within the hard
     ceilings are fine anywhere (every profile's book); relaxed ones only on paper."""

@@ -1070,6 +1070,9 @@ class LiveDaily:
         self._caught_up: date | None = None  # M9 1.3: the session whose decision records are all there
         self._late_tried: tuple[date, datetime] | None = None  # (session, when its late decision was last tried)
         self.ca = ca
+        # M38 B4 (#1908): True while the run's Custom profile (paper only) has the automatic halts off (`for_engine`)
+        self.auto_halts_off: Callable[[], bool] = lambda: False
+        self._skips_said: set[tuple] = set()
         self._ca_unread: dict[str, tuple[str, str]] = {}  # rule -> (session, why the read failed): no buys then
         self._ca_evening: date | None = None  # the decision evening whose held names the heartbeat notes cover
         self._preopen_day: date | None = None
@@ -2008,7 +2011,9 @@ class LiveDaily:
         `symbol`: the market checks (every buy; `Engine.entry_block` reads this); with it: that stock's checks
         (`_Gate.allows`, buys only). A check that raises blocks (fail closed: `checks_failed`). Each new block is
         journalled once a day (`md_data_block`, with its code) and is one event; a market block that lets go is
-        journalled too (`md_data_unblock`). Never raises."""
+        journalled too (`md_data_unblock`). Never raises.
+        M38 B4 (#1908): with the run's automatic halts off the checks are asked just the same, block nothing, and
+        what they would have blocked is one `halt_skipped` per session and code."""
         ec = self.entry_checks
         if ec is None:
             return None
@@ -2028,11 +2033,28 @@ class LiveDaily:
         except Exception as e:  # noqa: BLE001 - fail closed: no buy on data nobody could check
             log.exception("daily-data check failed: buys are blocked until it runs again")
             blocks = [Block("checks_failed", f"{type(e).__name__}: {e}"[:160], symbol)]
+        if self.auto_halts_off():
+            from kaibot.ingest.alpaca_history import ET
+
+            for b in blocks:
+                self._say_skip(str(now.astimezone(ET).date()), "data_check", b.code, b.text(), b.symbol)
+            return None
         try:
             self._note_blocks(now, symbol, blocks)
         except Exception:  # the record must never be what lets a buy through or stops the tick
             log.exception("daily-data block not journalled")
         return blocks[0].text() if blocks else None
+
+    def _say_skip(self, session: str, kind: str, code: str, reason: str, symbol: str | None = None) -> None:
+        """M38 B4 (#1908): one `halt_skipped` per session, kind and code (the first stock is named). Never raises."""
+        if (session, kind, code) in self._skips_said:
+            return
+        self._skips_said.add((session, kind, code))
+        try:
+            self.event("halt_skipped", {"kind": kind, "code": code, "reason": reason[:200], "symbol": symbol,
+                                        "net_off": "net_auto_halts", "session": session})
+        except Exception:
+            log.exception("halt_skipped not written")
 
     def _note_blocks(self, now: datetime, symbol: str | None, blocks: list) -> None:
         from kaibot.ingest.alpaca_history import ET
@@ -3707,6 +3729,15 @@ class LiveDaily:
         if not buys:
             return targets, {}
         found, why = self.ca.lookup(prev, session, {t.symbol for t in buys} | set(held))
+        if self.auto_halts_off():  # M38 B4 (#1908): asked and said, not applied; `unapplied` above always holds
+            if why is not None:
+                self._say_skip(str(session), "corporate_action", "unread", why)
+            self._ca_unread.pop(rule, None)
+            for t in buys:
+                a = found.get(t.symbol.upper()) if why is None else None
+                if a is not None:
+                    self._say_skip(str(session), "corporate_action", t.symbol, f"{a.action} on {a.when}", t.symbol)
+            return targets, {}
         self._ca_evening = prev if why is None else self._ca_evening
         if why is not None:
             self._ca_unread[rule] = (str(session), why)
@@ -4180,6 +4211,8 @@ def for_engine(engine, load: Callable[[date, datetime], DailyData],
                      shadow=shadow, note=note, filing_flags=filing_flags,
                      quotes=quotes if quotes is not None else presend_quotes(engine), entry_checks=entry_checks,
                      halts=halts)
+    if hasattr(engine, "profile_nets_off"):  # M38 B4 (#1908)
+        ld.auto_halts_off = lambda: "net_auto_halts" in engine.profile_nets_off()
     # E-1 (#1196): the send loop's beat, through the engine's progress hook (engine/__main__ sets it to its beat;
     # read at each call, so a hook set after this build is the one used)
     ld.progress = lambda st: engine.on_progress(engine._daily_status(dict(st)))

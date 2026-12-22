@@ -250,6 +250,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         # S103 (#377): (session, now) -> the alarm's flags, written as a `market_alarm` event at session start. A
         # notice only: nothing in the engine reads it back, so it cannot change an order (None = not written).
         self.market_alarm = market_alarm
+        self._halts_skipped: set[tuple[str, str]] = set()  # M38 B4 (#1908): (session, kind) said as `halt_skipped`
         self.policies, self.fomc, self.process, self.now = policies, fomc, process, now
         self.calendar_until = calendar_until  # last date the event calendar covers; None = not checked
         self.clock_skew: dict | None = None  # M9 1.10: set while the host clock and the broker's disagree
@@ -662,12 +663,14 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         if self.kill and not (self.kill == "engine_errors" and kind != "engine_errors"):
             return
         if kind in AUTO_HALT_KINDS and "net_auto_halts" in self.profile_nets_off():
-            # M38 B4 (#1908): a Custom run on paper switched the automatic halts off: recorded, buys not stopped
-            log.error("automatic halt %s not applied: the run's profile has the automatic halts off (%s)", kind, reason)
-            self.store.insert("halt", {"run_id": self._rid(), "kind": kind, "reason": reason,
-                                       "session": str(self.day.day) if self.day else None}, returning=False)
-            self.store.event("halt", {"kind": kind, "reason": reason, "net_off": "net_auto_halts",
-                                      "entries": "not stopped", **(detail or {})}, self._rid())
+            # M38 B4 (#1908): a Custom run on paper switched the automatic halts off. Nothing is halted, so no halt
+            # row and no `halt` event: one `halt_skipped` per session and kind (QA-Ops on #1940)
+            key = (str(self.day.day), kind)
+            if key not in self._halts_skipped:
+                self._halts_skipped.add(key)
+                log.warning("halt %s not applied: the run's profile has the automatic halts off (%s)", kind, reason)
+                self.store.event("halt_skipped", {"kind": kind, "reason": reason, "net_off": "net_auto_halts",
+                                                  "session": key[0], **(detail or {})}, self._rid())
             return
         self.kill = kind
         log.error("entries halted: %s (%s)", kind, reason)
@@ -1021,8 +1024,6 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         def data_check():
             # M12 3.11 (#473): the daily-data market checks (SPY's bar late, the universe log stale, ...): None unless
             # KAIBOT_DAILY_CHECKS_BLOCK is on (the daily path's `entry_checks`); the text starts "data check <code>"
-            if "net_auto_halts" in Engine.profile_nets_off(self):  # M38 B4 (#1908): a Custom run on paper
-                return None
             fn = getattr(getattr(self, "daily", None), "data_block", None)
             if fn is not None and getattr(self.daily, "entry_checks", None) is not None:
                 try:
@@ -1217,14 +1218,22 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         version saved later applies from the next session). Unreadable: raises, so the session start is tried
         again every minute with buys held (never a guess). A Custom book past the hard ceilings is checked here:
         on a broker not provably paper (`profile_limits.broker_is_paper`) the session is refused (entries off, the
-        level's own book manages what is held); invalid numbers are refused likewise."""
+        level's own book manages what is held); invalid numbers are refused likewise, and so is any safety net
+        switched off on such a broker (B4, #1908)."""
         from kaibot.engine import run_profile
         from kaibot.engine.live_daily import rules_for
-        from kaibot.engine.profile_limits import relaxed_refusal
+        from kaibot.engine.profile_limits import nets_refusal, relaxed_refusal
         from kaibot.risk.gate import relaxed_fields
 
         d.profile, d.profile_relaxed, d.profile_refused = run_profile.read(self.store, self.run, d.open_utc), (), False
-        book = d.profile.book_settings() if d.profile is not None else None
+        if d.profile is None:
+            return
+        why = nets_refusal(d.profile.engine_nets_off(), self.broker)  # B4 (#1908): switches off, on paper only
+        if why is not None:
+            d.profile_refused = True
+            self._refuse_session(f"profile {d.profile.profile_id} v{d.profile.version}: {why}")
+            return
+        book = d.profile.book_settings()
         if not book:
             return
         names = tuple(s.name for s in self.live_strategies() if s.holding is Holding.MULTI_DAY)
@@ -1257,10 +1266,16 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
 
     def profile_nets_off(self) -> frozenset[str]:
         """M38 B4 (#1908): the net switches the run's Custom profile has off (run_profile.NET_SWITCHES), read at the
-        open; empty without a profile, before the first session start, and for every other kind."""
+        open; empty without a profile, before the first session start, for every other kind, when the session refused
+        the profile, and whenever the broker is not proven paper (asked each time)."""
         d = getattr(self, "day", None)
         p = getattr(d, "profile", None) if d is not None else None
-        return p.engine_nets_off() if p is not None else frozenset()
+        off = p.engine_nets_off() if p is not None else frozenset()
+        if not off or d.profile_refused:
+            return frozenset()
+        from kaibot.engine import profile_limits
+
+        return off if profile_limits.broker_is_paper(self.broker) else frozenset()
 
     def profile_market_filter(self) -> bool | None:
         """M38 B2 (#1906): False when the run's profile (Flexible or Custom) has the market filter off; None: the
@@ -1285,7 +1300,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         logged by the server (`kaibot.run_profile_event`: profile_saved, safety_net_off, safety_net_on); this says
         when the engine applied it. Nets saved off that the engine does not read yet: `nets_off_not_read`."""
         p, prev = d.profile, self._profile_prev_nets()
-        off = list(p.nets_in_force())
+        off = [] if d.profile_refused else list(p.nets_in_force())  # refused: the engine runs with every net
         out = {"profile": p.head(), "market_filter": "off" if p.filter_off() else "on",
                "relaxed": list(d.profile_relaxed), "nets_off": off,
                "nets_off_new": sorted(set(off) - prev), "nets_on_again": sorted(prev - set(off))}
