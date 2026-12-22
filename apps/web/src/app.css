@@ -747,10 +747,11 @@ header.top .ts-chip.red::before { border-color: var(--fail); }
 }
 @media (max-width: 420px) {
   header.top .ts-chip { padding: 0 var(--sp-2); }
-  /* " · EXP" made the row wider than a 360 px phone, and than 390 px with "Sell only · Holiday": the tag reads PAPER here
-     and still opens the experiment (its spoken name says so) */
-  header.top .pill-btn .pill-exp { display: none; }
 }
+/* " · EXP" made the row wider than the phone: at 360 px with every status, at 390 px with "Sell only · Holiday", at 430 px
+   with the full words. The tag reads PAPER on every phone and still opens the experiment (its spoken name
+   says so) */
+@media (max-width: 760px) { header.top .pill-btn .pill-exp { display: none; } }
 /* the smallest phones, 320-340 px (mobile audit, 4 Dec 2026): at 320 the one-row header was 7 px wider than the screen with
    "Sell only · Open", so every page scrolled sideways. Here the header's side padding is 12 px, its gap 6 px, the chip's
    padding 6 px and the logo 34 px (the brand row's own rule: PAPER's top on the letters' top, (44 - 34) / 2 - 8% of 34
