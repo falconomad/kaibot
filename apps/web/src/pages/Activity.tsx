@@ -25,7 +25,7 @@ import { Empty, ErrorState } from "../components/States";
 import { NAME } from "../brand/brand";
 import { type CaEvent, caEvents } from "../lib/corpactions";
 import { type Unfilled, unfilledDetail, unfilledFrom, unfilledLine, unfilledNext, unfilledText } from "../lib/engineevents";
-import { SystemTile, tint } from "../components/StockBadge";
+import { SystemTile } from "../components/StockBadge";
 import { SideTile, type Tone } from "../components/Tone";
 import { useBook } from "../components/useBook";
 import { STATE_TEXT, parsePlan, reasonText } from "../lib/multiday";
@@ -264,14 +264,14 @@ export function Tape() {
               : r.kind === "ca" ? caView(r.c) : r.kind === "unf" ? unfView(r.u) : r.kind === "order" ? orderView(r.o) : r.kind === "plan" ? planView(r.p) : rowView(r.it);
             const sym = r.kind === "item" ? r.it.symbol : r.kind === "order" ? r.o.symbol : r.kind === "ca" ? r.c.symbol : r.kind === "unf" ? r.u.symbol : null;
             const side = r.kind === "order" ? r.o.side : null; // the corner mark: bought or sold
-            // colour v6: a decision is blue, a halt or an alert amber (approved prototype); the words say which limit
+            // the icon's colour (the row itself stays plain): a decision is blue, a halt or an alert amber (approved prototype); the words say which limit
             const t: Tone | null = sym ? null : r.kind === "plan" ? "blue" : r.kind === "halt" || (r.kind === "ca" && r.c.tone !== "note") ? "amber" : "grey";
             const own = timedKind(r) ? clock(r.ts) : null;
             const timed = own !== null && own !== dayTime;
             return (
               <li key={`${r.kind}-${r.ts}-${i}`} className={`${head ? "day-first" : ""}${rows[i + 1] && dateEt(rows[i + 1].ts) === d ? "" : " day-last"}`}>
                 {head && <h2 className="day-head">{d}{dayTime && <span className="day-sum day-time"> · {atWords(r.ts, dayTime)}</span>}{sum && <span className="day-sum"> · {sum}</span>}</h2>}
-                <button type="button" className={`row ${(r.kind === "halt" && haltTone(r.h.kind) === "breach") || (r.kind === "ca" && r.c.tone === "alert") ? "alert" : ""}${t && t !== "grey" ? ` tn t-${t}` : ""}`} style={sym ? tint(sym) : undefined} aria-haspopup="dialog" onClick={() => setOpen(r)}>
+                <button type="button" className="row" aria-haspopup="dialog" onClick={() => setOpen(r)}>
                   {/* the company's tile when the row is about a stock; a neutral icon tile otherwise, so the column lines up */}
                   {sym ? <SideTile symbol={sym} side={side} size={40} />
                       : <SystemTile size={40} tone={`${v.icon} t-${t}`}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d={ICON[v.icon]} /></svg></SystemTile>}
