@@ -6,6 +6,7 @@
 // value, gain and change today are at the account's price now (lib/marks.ts); otherwise at its close mark, and the
 // line under the count says which.
 import { RunBadges } from "../profiles/RunBadges";
+import { PotBar, inFilter } from "../components/PotBar";
 import "./positions.css";
 import { RULE_WHAT } from "../lib/rulewhat";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -75,6 +76,7 @@ export function Positions() {
   const [sheet, setSheet] = useState<Open | Trade | null>(null);
   // S7-19 (#1659): the phone rows' order (the desktop table sorts by its own column headers)
   const [order, setOrder] = useState<PhoneSort>("value");
+  const [only, setOnly] = useState<string | null>(null);
   const { book } = useBook(run);
   const mk = useMarks(run, overview);
   // #1070: outside the regular session, each holding's latest extended-hours price on its own line
@@ -153,7 +155,9 @@ export function Positions() {
   const countKnown = run.kind !== "paper" || book.isSuccess || open.length > 0;
 
   // S7-20 (#1656): the stock sheet goes to the previous or next holding, in the order the rows are shown, without closing
-  const shownOpen = phoneOrder(open, order);
+  // colour v6 (#1947): the pot bar's filter: one sector (or cash) at a time, the list follows
+  const secOf = (o: Open): string | null => (o.kind === "book" && typeof o.p.sector === "string" ? o.p.sector : null);
+  const shownOpen = phoneOrder(open, order).filter((o) => inFilter(only, secOf(o)));
   const at = sheet && !("id" in sheet) ? shownOpen.findIndex((o) => openKey(o) === openKey(sheet)) : -1;
   const sheetNav = at < 0 || shownOpen.length < 2 ? undefined : {
     prev: at > 0 ? () => setSheet(shownOpen[at - 1]) : null, next: at < shownOpen.length - 1 ? () => setSheet(shownOpen[at + 1]) : null,
@@ -180,7 +184,9 @@ export function Positions() {
             <>
             {/* #1324: from 761 px a table (pos-table); phones keep the rows (pos-rows) */}
             {/* P7-15 (#1678): only the layout this width shows is drawn (lib/useLayout) */}
-            {layout !== "phone" && <HoldingsTable rows={tableRows} pot={pot} multiRule={multiRule} onOpen={openSheet} />}
+            {pot !== null && pot > 0 && <PotBar stocks={open.map((o) => ({ symbol: o.symbol, value: o.value, sector: secOf(o) }))} cash={Math.max(0, pot - invested)} pot={pot} only={only} onOnly={setOnly} />}
+            {only === "cash" && pot !== null && <p className="muted num">Cash: {money(Math.max(0, pot - invested))} kept aside, no stock.</p>}
+            {layout !== "phone" && <HoldingsTable rows={tableRows.filter((r) => inFilter(only, open.find((o) => openKey(o) === r.key) ? secOf(open.find((o) => openKey(o) === r.key)!) : null))} pot={pot} multiRule={multiRule} onOpen={openSheet} />}
             {/* S7-19 (#1655): phones sort the rows by value, today's change or the result since bought */}
             {layout !== "wide" && open.length > 1 && (
               <div className="chips pos-sort phone-only" role="group" aria-label="Sort by">

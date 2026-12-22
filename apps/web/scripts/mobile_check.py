@@ -10,7 +10,7 @@ production data, account or key is used.
     cd apps/web && VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_PUBLISHABLE_KEY=mock npm run build
     python scripts/mobile_check.py --dist dist [--routes home,tape] [--widths 390] [--json out.json] [--interact]
 
---interact (v4 PR 2) also checks, at 390 px: the top bar is 72 px (80 px at 1280 and 1440; one row of at most 72 px with a
+--interact (v4 PR 2) also checks, at 390 px: the top bar is 97 px with the status strip under it, #1915 (80 px at 1280 and 1440; 105 px, two rows, with a
 More menu at 820 and 1024, #1347); the tab bar has five 48 px items; every page
 is reachable from the tab bar or More; the experiment sheet opens as a dialog with focus inside, closes on Escape and
 returns focus; and with reduced motion on, nothing animates.
@@ -274,6 +274,9 @@ def check(page, name: str, w: int, metrics: str, fails: list[str]) -> dict:
 
 # Page map v6 (#1600, docs/design/page_map_v6.md section 2): every place is a tab, a row of More, or one tap inside
 # its tab: Activity is a segment of Portfolio; the current rule's card and My lists are on Rules.
+# The top bar's height with the status strip under it (#1915): 4 + 44 + 44 + 4 px and its line; 8 px sides on a tablet.
+HEADER_PHONE, HEADER_TABLET = 97, 105
+
 REACH = ["/", "/positions", "/activity", "/rule/rules", "/rule/lists", "/rule", "/safety", "/more", "/results", "/settings", "/how"]
 
 # The name and the logo as the browser has them (#254): the tab title, the header, the manifest, and every icon the page
@@ -479,16 +482,17 @@ def interact(browser, dist: pathlib.Path, now: dt.datetime, session: str, fails:
     tabs = pg.evaluate("[...document.querySelectorAll('nav.tabbar a')].map(a => [a.textContent.trim(), "
                        "Math.round(a.getBoundingClientRect().height)])")
     print("header", header, "px; tabs", tabs)
-    if header != 72:
-        fails.append(f"top bar is {header} px on a phone (want 72)")
+    # #1915 (Product, 22 Dec 2026): two rows below 1100 px: the logo, PAPER and the run switcher, then the status strip
+    if header != HEADER_PHONE:
+        fails.append(f"top bar is {header} px on a phone (want {HEADER_PHONE}: one row and the status strip)")
     hdr = pg.evaluate(HEADER_JS)
     print("header parts:", hdr)
     if not 37 <= hdr["logo"] <= 38 or hdr["pill"] != 18 or hdr["chip"] != 36 or hdr["chipTap"] < 44 or hdr["homeTap"] < 44:
         fails.append(f"header parts on a phone (logo 37.5, Paper 18, chip 36 drawn and 44 to tap, home link 44): {hdr}")
     if abs(hdr["tagTop"]) > 0.5 or not 4 <= hdr["tagGap"] <= 6 or hdr["tagFont"] < 12:
         fails.append(f"PAPER is a tag on the logo's top right: its top on the letters' top, 4-6 px after them, text 12 px or more: {hdr}")
-    if hdr["rows"] != 1 or abs(hdr["hug"]) > 0.5:
-        fails.append(f"header: one row, and the logo's box must hug its letters: {hdr}")
+    if hdr["rows"] != 2 or abs(hdr["hug"]) > 0.5:
+        fails.append(f"header: one row and the status strip, and the logo's box must hug its letters: {hdr}")
     if [t[0] for t in tabs] != ["Home", "Portfolio", "Rules", "Safety", "More"] or any(t[1] < 48 for t in tabs):
         fails.append(f"tab bar: {tabs}")
     links = set(pg.evaluate("[...document.querySelectorAll('nav.tabbar a')].map(a => a.getAttribute('href'))"))
@@ -563,7 +567,7 @@ def interact(browser, dist: pathlib.Path, now: dt.datetime, session: str, fails:
         if wide != [80, 40, True]:
             fails.append(f"at {w} px the header is {wide[0]} px and the wordmark {wide[1]} px, halt chip {wide[2]} (want 80, 40 and the chip)")
         ctx.close()
-    # #1347 (page_map_v6.md section 3): at 820 and 1024 px the header is one row of at most 72 px, Results is in More ▾, and the menu opens, takes focus and closes on Escape with focus back on its button.
+    # #1347 (page_map_v6.md section 3): at 820 and 1024 px the header is one row and the status strip under it (#1915), Results is in More ▾, and the menu opens, takes focus and closes on Escape with focus back on its button.
     for w in (820, 1024):
         ctx = context(browser, now, viewport={"width": w, "height": 1000})
         ctx.add_init_script(session)
@@ -581,10 +585,10 @@ def interact(browser, dist: pathlib.Path, now: dt.datetime, session: str, fails:
         pg.keyboard.press("Escape")
         back = pg.evaluate("document.activeElement?.closest('.nav-more') !== null && !document.querySelector('.navmenu-pop')")
         print(f"{w} px: header", tab[0], "px,", tab[1], "row(s), fits", tab[2], "| More menu", opened, "escape returns focus", back)
-        if tab[0] > 72 or tab[1] != 1 or not tab[2] or not tab[3] or opened[0] != "menuitem" or opened[1] != ["Results"] or not back:
-            fails.append(f"at {w} px the header is {tab[0]} px in {tab[1]} rows (want one row, at most 72), fits {tab[2]}; More menu {opened}, focus back {back}")
+        if tab[0] != HEADER_TABLET or tab[1] != 2 or not tab[2] or not tab[3] or opened[0] != "menuitem" or opened[1] != ["Results"] or not back:
+            fails.append(f"at {w} px the header is {tab[0]} px in {tab[1]} rows (want {HEADER_TABLET} px: one row and the status strip), fits {tab[2]}; More menu {opened}, focus back {back}")
         ctx.close()
-    # 360x640, the smallest phone (25 Nov 2026, the 37.5 and 50 px logos): the header is one 72 px row with nothing past
+    # 360x640, the smallest phone (25 Nov 2026, the 37.5 and 50 px logos): the header is one row and the status strip with nothing past
     # its edge, the halt chip in it, and sign-in's card, its button included, fits the screen with no scroll.
     for path, signed in (("/", True), ("/", False)):
         ctx = context(browser, now, viewport={"width": 360, "height": 640}, is_mobile=True, has_touch=True)
@@ -606,8 +610,8 @@ def interact(browser, dist: pathlib.Path, now: dt.datetime, session: str, fails:
                               "return e.getBoundingClientRect().width <= 1 ? 'none' : getComputedStyle(e).display; }; "
                               "return c.scrollWidth <= c.clientWidth && d('.trading-reason') === 'none' && d('.trading-tl') !== 'none' && d('.trading-st') !== 'none'; })()]; })()")
             print("360 px: header", top, hdr)
-            if hdr["rows"] != 1 or top[0] != 72 or top[1] or top[2] > 344 or not top[3] or not top[4] or not top[5] or not 37 <= hdr["logo"] <= 38:
-                fails.append(f"at 360 px the header must be one 72 px row inside 360 - 16 px, with the 37.5 px logo and the halt chip, its compact line whole: {top}, {hdr}")
+            if hdr["rows"] != 2 or top[0] != HEADER_PHONE or top[1] or top[2] > 344 or not top[3] or not top[4] or not top[5] or not 37 <= hdr["logo"] <= 38:
+                fails.append(f"at 360 px the header must be one row and the status strip, {HEADER_PHONE} px, inside 360 - 16 px, with the 37.5 px logo and the halt chip, its compact line whole: {top}, {hdr}")
         else:
             fit = pg.evaluate("(() => { const b = document.querySelector('.center form button').getBoundingClientRect(); "
                               "return [Math.round(document.documentElement.scrollHeight), innerHeight, Math.round(b.bottom * 10) / 10, "
@@ -732,10 +736,10 @@ def honest_texts(browser, dist: pathlib.Path, now: dt.datetime, session: str, fa
         m = pg.evaluate(HONEST_JS)
         print(f"honest texts {w}: {json.dumps(m, ensure_ascii=False)}")
         bad = []
-        # W-3: the compact line of #823, whole on one 72 px row, saying the block and never "Buying"
+        # W-3: the compact line of #823, whole in the status strip, saying the block and never "Buying"
         want = "Selling only · Open" if w > 420 else "Sell only · Open"
-        if m["rows"] != 72 or m["headerWide"] or not m["chipWhole"] or m["chipRight"] > w - 8 or m["reason"] != "none" or m["compact"] != want or m["tone"] != "warn":
-            bad.append(f"the top bar's line must read {want!r}, whole, amber, on one 72 px row: {m['compact']!r}, tone {m['tone']}, rows {m['rows']}, whole {m['chipWhole']}")
+        if m["rows"] != HEADER_PHONE or m["headerWide"] or not m["chipWhole"] or m["chipRight"] > w - 8 or m["reason"] != "none" or m["compact"] != want or m["tone"] != "warn":
+            bad.append(f"the top bar's line must read {want!r}, whole, amber, in the strip under the top bar: {m['compact']!r}, tone {m['tone']}, rows {m['rows']}, whole {m['chipWhole']}")
         if m["name"] != "Trading: Selling only — daily prices failed a check (needs you)" or "The check that failed: SPY's daily price for the last session has not arrived." not in (m["tip"] or ""):
             bad.append(f"the chip's name and tooltip must say the block in plain words: {m['name']!r} / {m['tip']!r}")
         if re.search(r"_|Buying|nothing blocks|no new entries", f"{m['name']} {m['tip']} {m['compact']} {(m['next'] or {}).get('text', '')}"):
@@ -1080,6 +1084,8 @@ def stress_live(browser, dist: pathlib.Path, metrics: str, fails: list[str]) -> 
                 pg.locator(".rows .row").first.click()
                 pg.wait_for_selector("[role=dialog]")
                 pg.wait_for_timeout(500)
+                pg.click("[role=dialog] summary:has-text('More about the holding')")  # a closed fold renders nothing (#1796)
+                pg.wait_for_timeout(300)
                 sheet = pg.evaluate("(() => { const d = document.querySelector('[role=dialog] .sheet, [role=dialog]'); const r = d.getBoundingClientRect(); "
                                     "return { over: d.scrollWidth > d.clientWidth + 1, right: Math.round(r.right), w: innerWidth, "
                                     "now: d.textContent.includes('Price now'), today: /Today[^A-Za-z]*%/.test(d.textContent), live: d.textContent.includes('Prices are live') }; })()")
@@ -1152,7 +1158,7 @@ def stress(browser, dist: pathlib.Path, metrics: str, fails: list[str]) -> None:
             if name == "positions":
                 pg.keyboard.press("Escape")
                 pg.wait_for_timeout(400)
-                pg.get_by_role("tab", name="Closed").click()
+                pg.click("main nav a[href='/positions?show=closed']")  # page map v6: a segment is a link
                 pg.wait_for_timeout(1200)
                 sold = pg.evaluate("document.querySelectorAll('[aria-label=\\'Sold from the pot\\'] .row').length")
                 bad = pg.evaluate(MISALIGN)

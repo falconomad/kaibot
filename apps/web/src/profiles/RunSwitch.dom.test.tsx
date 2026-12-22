@@ -80,4 +80,12 @@ describe("the switcher", () => {
     expect(rows[0].textContent).toContain("−$63.40 today");
     expect(all<HTMLButtonElement>("button").some((b) => b.textContent === "+ Add a profile")).toBe(true);
   });
+
+  it("while the Custom wizard is open the pill reads Custom · new in the Custom hue", async () => {
+    const main = paperRun({ id: 1, label: "Main run" });
+    await mount(<RunSwitch run={main} runs={[main]} />, { path: "/profiles/custom", route: "/profiles/custom", seeds: [{ key: ["runProfile", 1], data: rp(1, "default") }] });
+    const btn = q<HTMLButtonElement>("button.kb-runsw")!;
+    expect(btn.className).toContain("pf-k-custom");
+    expect(btn.querySelector(".kb-runsw-chip")!.textContent).toBe("Custom · new");
+  });
 });
