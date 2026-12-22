@@ -12,16 +12,21 @@ export function newKey(): string {
 }
 
 /** Keys by intent: `key(kind, payload)` gives the same key until `done(kind, payload)` forgets it. */
-export function intentKeys(make: () => string = newKey) {
-  const keys = new Map<string, string>();
+export function intentKeys(make: () => string = newKey, keepMs = Infinity, now: () => number = Date.now) {
+  const keys = new Map<string, { v: string; at: number }>();
   const id = (kind: string, payload: Record<string, unknown> = {}) => `${kind}:${JSON.stringify(payload)}`;
   return {
     key(kind: string, payload?: Record<string, unknown>) {
       const k = id(kind, payload);
-      let v = keys.get(k);
-      if (!v) { v = make(); keys.set(k, v); }
-      return v;
+      let e = keys.get(k);
+      if (!e || now() - e.at > keepMs) { e = { v: make(), at: now() }; keys.set(k, e); }
+      return e.v;
     },
     done(kind: string, payload?: Record<string, unknown>) { keys.delete(id(kind, payload)); },
   };
 }
+
+/** Keys that outlive the page, for a start: when no answer came and the owner leaves the page and starts the same again,
+ *  the server must see the same start, not a second one. Forgotten with the answer, or after half an hour: then the page
+ *  shows the run that did start, and the same start again is meant as a new one. */
+export const lastingKeys = intentKeys(newKey, 30 * 60_000);
