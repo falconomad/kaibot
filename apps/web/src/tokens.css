@@ -98,6 +98,8 @@
   --s-pot: #2F6FDE; --s-spy: #A168A4;
   --on-sea: #FFFFFF; --sea-line: #B4D4FE; --focus: #2F6FDE; --selection: #B4D4FE; --live: #2F6FDE; --control: #5D646F;
   --gain-line: #8ECFAC; --loss-line: #D14E4D; --warn-line: #A87507; --warn-text: #835B05; --sea-text: #1A54B7; --on-warn: #0A0B0D; --paper-edge: #A87507; --ai-line: #C0B7DF;
+  --p-default: var(--sea-ink); --p-default-tint: var(--sea-tint); --p-default-line: var(--sea-line);
+  --p-flexible: var(--ai); --p-flexible-tint: var(--ai-tint); --p-flexible-line: var(--ai-line);
   --p-guided: #04616B; --p-guided-tint: #D1F2F7; --p-guided-line: #86D7E2;
   --p-custom: #7F3471; --p-custom-tint: #FBE3F5; --p-custom-line: #E9B4DC;
   --lv-steady: var(--blue-300); --lv-balanced: var(--blue-500); --lv-hunter: var(--blue-600);
