@@ -48,12 +48,12 @@ export function SystemTile({ d, tone = "grey", size: base = 36 }: { d: string; t
   return <View style={{ width: size, height: size, borderRadius: size * 0.22, alignItems: "center", justifyContent: "center", backgroundColor: c.t, borderWidth: 1, borderColor: t.c.line }}><Icon d={d} size={Math.round(size * 0.46)} color={c.c} /></View>;
 }
 /** A stock's tile with a mark at its corner: bought (blue, arrow in) or sold (violet, arrow out). */
-export function SideTile({ symbol, side, size = 40 }: { symbol: string; side: "buy" | "sell" | null; size?: number }) {
-  const t = useTheme(), c = t.tone(side === "buy" ? "blue" : "violet");
+export function SideTile({ symbol, side, size = 40 }: { symbol: string; side: "buy" | "sell" | "alert" | null; size?: number }) {
+  const t = useTheme(), c = t.tone(side === "buy" ? "blue" : side === "alert" ? "amber" : "violet");
   return (
     <View><CompanyTile symbol={symbol} size={size} />
       {side && <View style={{ position: "absolute", right: -4, bottom: -4, width: 21, height: 21, borderRadius: 11, borderWidth: 2, borderColor: t.c.surface, backgroundColor: c.t, alignItems: "center", justifyContent: "center" }}>
-        <Icon d={side === "buy" ? "arrowIn" : "arrowOut"} size={12} color={c.c} stroke={3} /></View>}
+        <Icon d={side === "buy" ? "arrowIn" : side === "alert" ? "M12 5 V13 M12 18.5 H12.01" : "arrowOut"} size={12} color={c.c} stroke={3} /></View>}
     </View>
   );
 }

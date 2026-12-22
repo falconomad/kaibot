@@ -29,5 +29,3 @@
   .act-rows > li:nth-child(n+4) { animation-delay: var(--d-fast); }
 }
 @keyframes act-rise { from { opacity: 0; transform: translateY(var(--sp-2)); } }
-/* colour v6: the day's heading stays grey; the filled rows (decisions, alerts) read --slate */
-.act-rows .row.tn .muted { color: var(--slate); }

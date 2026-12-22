@@ -10,6 +10,11 @@ import { Positions } from "./pages/Positions";
 import { Tape } from "./pages/Activity";
 import { Live } from "./pages/Home";
 import mainSrc from "./main.tsx?raw";
+import appCss from "./app.css?raw";
+import positionsCss from "./pages/positions.css?raw";
+import activityCss from "./pages/activity.css?raw";
+import resultsCss from "./pages/results.css?raw";
+import tonesCss from "./components/tones.css?raw";
 import { RAW_BOOK, RAW_EMPTY_BOOK } from "./pages/testkit-book";
 import { ctxFor, emptyOverview, glitches, paperRun, render, text } from "./pages/testkit";
 
@@ -101,4 +106,16 @@ describe("Home fixes (Product, 16 Nov 2026)", () => {
     expect(html).toContain(`aria-label="Pot ${hero} versus SPY`);
     expect(html).toContain(">Pot $10,070 now<");
   });
+});
+
+// owner, 22 Dec 2026: "remove the gradient background from this table. it can stay grey"
+it("a list's row is plain: no stock tint, no tone fill behind it; the tile, the icon and the figures keep their colour", () => {
+  const css = [appCss, positionsCss, activityCss, resultsCss, tonesCss].join("\n").replace(/\/\*[\s\S]*?\*\//g, "");
+  // a rule whose last part is the row itself, with its states and classes; not a figure or a tile inside it
+  const isRow = /(\.(hold-row|row|res-week)|pos-table tbody tr)([.:][\w-]+(\([^)]*\))?)*\)?$/;
+  let seen = 0;
+  for (const [, sel, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) if (sel.split(/,(?![^(]*\))/).some((x) => isRow.test(x.trim()))) {
+    seen++; expect(body, sel.trim()).not.toMatch(/gradient|var\(--(tint|\w+-tint|f|t)\b/);
+  }
+  expect(seen).toBeGreaterThan(5);
 });
