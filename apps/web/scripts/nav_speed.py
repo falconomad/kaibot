@@ -13,7 +13,8 @@ For each tap, from the click event on, in the page's own frames:
   busy     the long tasks (over 50 ms) between the tap and `still`, added up
   asks     what was fetched from the tap until 1.5 s after it (data calls, page files, logos)
 
---early taps the tabs right after Home's figures appear, before the idle warm-up is done.
+--early opens the app afresh for each tab and taps it EARLY_MS after Home's figures appear, before the idle warm-up is done.
+--stored answers the app's own files at once, as the service worker does on a device that had the app open before.
 --check fails when a tap is not answered within CHECK_ANSWER ms or a page seen before takes over CHECK_CONTENT ms.
 """
 # ruff: noqa: E501  (browser scripts are JavaScript inside strings)
@@ -34,7 +35,7 @@ import perf_check as pc  # noqa: E402  (its server, network profile and pixel)
 import stress_mock  # noqa: E402
 from mobile_check import audit, mock_data  # noqa: E402
 
-RPC_MS, LOGO_MS = 250, 300
+RPC_MS, LOGO_MS, EARLY_MS = 250, 300, 300
 CHECK_ANSWER, CHECK_CONTENT = 100, 200
 
 INIT = """(() => {
@@ -90,7 +91,7 @@ SUBS: list[tuple[str, str]] = [
 ]
 
 
-async def open_app(browser, app: str, net: list) -> tuple:
+async def open_app(browser, app: str, net: list, stored: pathlib.Path | None = None) -> tuple:
     now = mc.OPEN
     ctx = await browser.new_context(**pc.PHONE, color_scheme="dark", reduced_motion="no-preference", service_workers="block")
     await ctx.clock.set_fixed_time(now)
@@ -116,6 +117,8 @@ async def open_app(browser, app: str, net: list) -> tuple:
                 await asyncio.sleep(RPC_MS / 1000)
                 return await route.fulfill(status=404, body="")
             net.append("file")
+            if stored and (stored / p.lstrip("/")).is_file():
+                return await route.fulfill(path=stored / p.lstrip("/"))
             return await route.continue_()
         if url.startswith(audit.SUPA):
             await asyncio.sleep(RPC_MS / 1000)
@@ -162,11 +165,17 @@ async def main(a) -> int:
     rows: dict[tuple[str, int], list[dict]] = {}
     async with async_playwright() as pw:
         browser = await pw.chromium.launch()
-        for _ in range(a.runs):
-            net: list = []
-            ctx, page = await open_app(browser, app, net)
-            if not a.early:
-                await page.wait_for_timeout(9000)
+        dist = pathlib.Path(a.dist).resolve() if a.stored else None
+        for name, sel in STEPS[:4] * a.runs if a.early else []:
+            net = []
+            ctx, page = await open_app(browser, app, net, dist)
+            await page.wait_for_timeout(EARLY_MS)
+            rows.setdefault((name, 1), []).append(await tap(page, sel, net))
+            await ctx.close()
+        for _ in range(0 if a.early else a.runs):
+            net = []
+            ctx, page = await open_app(browser, app, net, dist)
+            await page.wait_for_timeout(9000)
             seen: dict[str, int] = {}
             steps = STEPS + ([] if a.tabs else SUBS + SUBS)
             for name, sel in steps:
@@ -213,5 +222,6 @@ if __name__ == "__main__":
     ap.add_argument("--json")
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--early", action="store_true")
+    ap.add_argument("--stored", action="store_true")
     ap.add_argument("--tabs", action="store_true", help="the five tabs only")
     sys.exit(asyncio.run(main(ap.parse_args())))

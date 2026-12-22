@@ -20,10 +20,10 @@ export const ListCard = ({ children, label }: { children: ReactNode; label?: str
 
 export interface RowState { tone: StateTone; word: string; /** when it was so */ time?: string | null }
 export interface ListRowProps { icon?: IconD; tone?: Tone; /** in place of the icon: a company's tile, a picture */ lead?: ReactNode; title: ReactNode; sub?: ReactNode;
-  state?: RowState; end?: ReactNode; /** a page */ to?: string; /** a sheet */ onPress?: () => void; danger?: boolean; selected?: boolean; label?: string; testID?: string }
+  state?: RowState; end?: ReactNode; /** a page */ to?: string; /** a sheet */ onPress?: () => void; /** a command at once, no page or sheet: no chevron */ onAct?: () => void; danger?: boolean; selected?: boolean; label?: string; testID?: string }
 
 /** One row; the whole row is the target. The chevron shows only where a tap leads somewhere. */
-export function ListRow({ icon, tone = "grey", lead, title, sub, state, end, to, onPress, danger, selected, label, testID }: ListRowProps) {
+export function ListRow({ icon, tone = "grey", lead, title, sub, state, end, to, onPress, onAct, danger, selected, label, testID }: ListRowProps) {
   const inside = (<>
     {lead ?? (icon && <span className={`lc-chip tn-${tone}`} aria-hidden="true"><Ic d={icon} size={20} /></span>)}
     <span className="lc-words"><b>{title}</b>{sub && <span className="lc-sub">{sub}</span>}</span>
@@ -33,6 +33,7 @@ export function ListRow({ icon, tone = "grey", lead, title, sub, state, end, to,
   </>);
   const cls = `lc-row${danger ? " danger" : ""}${selected ? " on" : ""}`;
   return <li>{to ? <Link to={to} className={cls} aria-label={label} data-testid={testID}>{inside}</Link>
+    : onAct ? <button type="button" className={`lc-row${danger ? " danger" : ""}`} aria-pressed={selected} aria-label={label} data-testid={testID} onClick={onAct}>{inside}</button>
     : onPress ? <button type="button" className={cls} aria-haspopup="dialog" aria-label={label} data-testid={testID} onClick={onPress}>{inside}</button>
     : <div className={cls} data-testid={testID}>{inside}</div>}</li>;
 }
