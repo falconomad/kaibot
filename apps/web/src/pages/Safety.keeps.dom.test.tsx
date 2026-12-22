@@ -17,7 +17,7 @@ beforeEach(() => { reducedMotionOn(); net.health = []; net.sent = []; net.fail =
 afterEach(async () => { await unmount(); });
 
 const run = paperRun();
-const button = (t: string) => [...document.querySelectorAll("button")].find((b) => b.textContent === t)!;
+const button = (t: string) => [...document.querySelectorAll("button")].find((b) => (b.querySelector(".lc-words b") ?? b).textContent === t)!;
 /** the question's own button that sells */
 const sell = () => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button.danger')][0];
 const H = { now: new Date().toISOString(), heartbeat: [], halts: [], events: [], pending_commands: [], deadman: { armed: true, jobs: [], runs: [] } };
