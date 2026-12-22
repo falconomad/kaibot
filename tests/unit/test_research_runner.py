@@ -206,7 +206,8 @@ def test_the_committed_allow_list_loads_and_lists_exactly_the_approved_scripts()
                               "scripts/report_851_rows.py",  # #851: the hole log and ELV/ANTM rows, read-only
                               "kaibot.engine.research",  # #870 (C5): the engine + SimBroker run, SimBroker only
                               "kaibot.evaluation.rule_tests",  # #1392: queued rule tests, as the helper
-                              "kaibot.evaluation.rule_preview"}  # #1619: the builder's daily picks snapshot
+                              "kaibot.evaluation.rule_preview",  # #1619: the builder's daily picks snapshot
+                              "kaibot.evaluation.side_runs"}  # #1910: the side runs' evening (SimBroker only)
     assert not cfg.specs["scripts/shadow_results.py"].flags and not cfg.specs["scripts/shadow_results.py"].writes
     assert cfg.repo == "falconomad/kaibot" and cfg.tail_lines == 150
     assert sorted(t for t, s in cfg.specs.items() if s.sec) == ["scripts/fetch_listings.py",
@@ -1361,3 +1362,17 @@ def test_the_rule_preview_entry_is_strict_1619():
     assert sorted(w["weekday"] for w in weekly) == sorted(["monday", "tuesday", "wednesday", "thursday", "friday"])
     for w in weekly:
         assert rr.check_job({k: v for k, v in w.items()}, cfg, weekly=w["id"]).args == ()
+
+
+def test_the_side_runs_job_is_queued_each_weekday_after_every_other_weekly_job():
+    """#1910: helper only (no env, no writes), --dry-run its only flag; last in the file, so it delays no other job."""
+    cfg = rr.load_allowed()
+    spec = cfg.specs["kaibot.evaluation.side_runs"]
+    assert not spec.env and not spec.writes and set(spec.flags) == {"--dry-run"}
+    weekly = rr.load_weekly()
+    mine = [w for w in weekly if w["script"] == "kaibot.evaluation.side_runs"]
+    assert weekly[-5:] == mine and sorted(w["weekday"] for w in mine) == sorted(rr.WEEKDAYS[:5])
+    for w in mine:
+        assert rr.check_job(dict(w), cfg, weekly=w["id"]).args == ()
+    for day in rr.WEEKDAYS[:5]:  # one tick takes a whole day's weekly jobs: none waits for the next tick
+        assert sum(w["weekday"] == day for w in weekly) <= cfg.max_jobs

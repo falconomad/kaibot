@@ -1,0 +1,448 @@
+"""Side runs (M38 B6, issue #1910; decision 31 G2): every active side run's new sessions, played each evening through
+the one decision core on `SimBroker`. A side run is SIMULATED: nothing of it is sent to Alpaca.
+
+    python -m kaibot.evaluation.side_runs              # plays and records every finished session not recorded yet
+    python -m kaibot.evaluation.side_runs --dry-run    # plays them, records nothing
+
+A research-runner job (ops/runner/allowed.yaml: that entry is its own pull request, for QA-Ops and the owner). It is
+outside `src/kaibot/engine/`, the engine never imports it, it starts no engine, takes no lease, holds no broker key and
+builds no broker: `engine.daily.run_daily` makes its own `SimBroker`. It signs in as the helper (helper.env,
+docs/ops/helper_role.md; never the service key) and writes only through migration 0108's functions.
+
+One session of one side run:
+1. the profile version in force at that session's 09:30 ET open, as the engine reads it (`engine/run_profile`), turned
+   into the rule, its book and the stocks it may hold by the live path's own functions (`engine/profile_rules`);
+2. the daily view of that evening from the live engine's own point-in-time loader (`live_daily.StoreLoader`: rows up to
+   that close, available by now, the integrity gate). A missed evening is played later on the view of ITS session,
+   oldest first; a session whose prices are not ready stops every later one;
+3. `run_daily` for that one session, resumed from the recorded book (tests/unit/test_run_daily_resume.py: identical to
+   one continuous run), with the paper account's fill model: near-close orders at 15:50 ET filled at the closing
+   print, cost model v1, the replay scripts/tracking_report.py sets against the paper record;
+4. the decision for the next session (`decide_after_close`), with the live path's two adjustments: a held name outside
+   the view is sold, one whose prices failed the check tonight is kept;
+5. the run end (`gate.book_run_ended`) on the close: the book is sold at the next session's close and the run ends.
+   (The live engine checks it each minute and sells at once: a side run's exit is a session later.)
+The session is recorded once, in order (0108 refuses anything else); a repeat changes nothing.
+
+Refused, never guessed: a profile that saves a setting this module does not simulate (Custom's daily loss cap acts
+during the day, a side run sees closes only); another rule while the book still holds the old rule's stocks (as the live
+engine: start a new run); a session without the market
+filter before the registry holds the `trend_momentum~nofilter` trial row (0108 checks it too).
+
+The hold-out (config/holdout.yaml): these sessions are inside it. A side run only ever plays sessions that opened
+after it was started, so it reads no history it could have been chosen on, but it is a rule's performance on held-back
+days. So the job asks `holdout.check` like every other run that reads them, under the opening `OPENING` (purpose
+`side_run`, Product, 22 Dec 2026): forward from the run's own start only (`play` refuses any earlier session), and the
+results are "simulated, not tested": never evidence that a rule passed, never in the trial registry, never a go/no-go
+number. Without the opening the job stops before it reads a price.
+
+Not modelled: the pre-open review, live quotes, filing flags, halts, unfilled paper orders, spin-off shares. No trial is
+logged: a side run tests nothing (its profile's trial is logged when the version is saved, #1909) and its numbers are
+never a rule's verdict.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import sys
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import asdict, replace
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+
+import numpy as np
+
+from kaibot.engine import profile_rules as pr
+from kaibot.engine import run_profile as rp
+from kaibot.engine.daily import FILL_SESSIONS, DailyData, DayPlan, DayPosition, DayState, decide_after_close, run_daily
+from kaibot.engine.profile_limits import nets_refusal, relaxed_refusal
+from kaibot.risk.gate import CUSTOM_BOOK_KEYS, book_run_ended
+
+ROOT = Path(__file__).resolve().parents[3]
+RULE = "trend_momentum"  # every profile's rule unless a Custom one names another (#1909)
+OPENING = "side_runs.forward"  # config/holdout.yaml, purpose `side_run`: Product's decision, not this module's
+LABEL = "simulated, not tested"  # what every result of a side run is called (the opening's condition)
+SCRIPT = "side_runs.py"
+SIMULATED = frozenset({"level", "market_filter", "rule", *CUSTOM_BOOK_KEYS, *pr.RULE_FIELDS, *pr.UNIVERSE_FIELDS})
+# settings about the venue, the Mac or a send pass: a simulation has none of them, so either value plays the same
+NO_VENUE = frozenset({"pass_cap", "net_auto_halts", "net_failsafe_stops", "net_watchdog", "net_deadman",
+                      "preopen_review"})
+MAX_SESSIONS = 10  # catch-up a job plays at most (about a minute each); the next evening goes on
+CLOSE_BEFORE, CLOSE_AFTER = timedelta(minutes=60), timedelta(minutes=30)  # winter: 20:00 to 21:30 UTC
+STATE_VERSION = 1
+NOT_IN_VIEW = "not_in_daily_view"
+RUN_END = "run_end"
+
+
+class Refused(Exception):
+    """This side run cannot be played as its profile says; the message is shown on the dashboard."""
+
+
+# ---------------------------------------------------------------- the profile
+
+
+def version_at(run: Mapping, opens: datetime) -> Mapping:
+    """The profile version in force at a session's open (the last one saved by then)."""
+    got = [v for v in run["versions"] if datetime.fromisoformat(str(v["created_at"])) <= opens]
+    if not got:
+        raise Refused("no profile version was saved before the session's open")
+    return max(got, key=lambda v: int(v["version"]))
+
+
+def rule_for(run: Mapping, version: Mapping, nofilter_trial: object):
+    """(the live rule with its book, the policy, the profile) of one version, or Refused."""
+    from kaibot.risk.profiles import load_profiles
+
+    p = rp.parse({**version, "run_id": run["id"], "profile_id": run["profile_id"], "kind": run["kind"]}, run["id"])
+    base = version.get("defaults") or {}
+    unknown = sorted(k for k, v in p.settings.items()
+                     if k not in SIMULATED | NO_VENUE and not (k in base and base[k] == v))
+    if unknown:
+        raise Refused(f"side runs do not simulate {', '.join(unknown)} yet")
+    if p.filter_off() and nofilter_trial is not True:
+        raise Refused("waits for the test of the rule without the market filter (trend_momentum~nofilter)")
+    level = str(p.effective.get("level") or "")
+    pols = load_profiles()
+    if level not in pols:
+        raise Refused(f"unknown level {level!r}")
+    try:  # paper=True: `play` checks the venue it really ran on (SimBroker) with the engine's own test
+        (rule,) = pr.profile_rules(p, (RULE,), pols[level], level, paper=True, nets_off=p.engine_nets_off())
+    except ValueError as e:
+        raise Refused(f"the profile's settings are refused: {e}") from None
+    if p.filter_off() and rule.name != RULE:  # the trial row is trend_momentum's, no other rule's
+        raise Refused(f"side runs do not simulate {rule.name} without the market filter yet")
+    return rule, pols[level], p
+
+
+# ---------------------------------------------------------------- the book between two evenings, as JSON
+# (lists of pairs where the order matters: Postgres does not keep an object's key order)
+
+
+def state_json(st: DayState, *, rule: str, peak: float, ending: bool, keys: Mapping[str, str],
+               idle: Mapping[str, int]) -> dict:
+    from kaibot.engine.live_daily import target_to_json
+
+    return {"v": STATE_VERSION, "rule": rule, "equity": st.equity, "cash": st.cash,
+            "positions": [{**asdict(p), "entry": str(p.entry)} for p in st.positions],
+            "target": target_to_json(st.target), "pending": [[s, w] for s, w in st.pending.items()],
+            "plan": None if st.plan is None else {
+                "session": str(st.plan.session), "targets": [list(t) for t in st.plan.targets],
+                "base": [[s, q] for s, q in st.plan.base.items()],
+                "ended": [[s, w] for s, w in st.plan.ended.items()]},
+            "peak": peak, "ending": ending, "keys": dict(keys), "idle": dict(idle)}
+
+
+def state_from(d: Mapping) -> DayState:
+    from kaibot.engine.live_daily import target_from_json
+
+    if d.get("v") != STATE_VERSION:
+        raise Refused(f"the recorded book has version {d.get('v')!r}, this job reads {STATE_VERSION}")
+    pl = d.get("plan")
+    return DayState(float(d["equity"]), float(d["cash"]),
+                    tuple(DayPosition(**{**p, "entry": date.fromisoformat(p["entry"])}) for p in d["positions"]),
+                    target_from_json(d.get("target")), dict(d.get("pending") or []),
+                    None if pl is None else DayPlan(date.fromisoformat(pl["session"]),
+                                                    tuple((s, int(q), p) for s, q, p in pl["targets"]),
+                                                    dict(pl["base"]), dict(pl["ended"])))
+
+
+def renamed(st: DayState, names: Mapping[str, str]) -> DayState:
+    """The book with old tickers replaced by their company's ticker of today (`names`: old -> new)."""
+    def m(d: Mapping) -> dict:
+        return {names.get(k, k): v for k, v in d.items()}
+
+    tl = st.target
+    if tl is not None:
+        tl = replace(tl, weights=m(tl.weights), features={**tl.features, "sell": m(tl.features.get("sell") or {})})
+    pl = st.plan
+    if pl is not None:
+        pl = replace(pl, targets=tuple((names.get(s, s), q, p) for s, q, p in pl.targets), base=m(pl.base),
+                     ended=m(pl.ended))
+    return replace(st, positions=tuple(replace(p, symbol=names.get(p.symbol, p.symbol)) for p in st.positions),
+                   target=tl, pending=m(st.pending), plan=pl)
+
+
+def with_columns(data: DailyData, symbols: Sequence[str]) -> DailyData:
+    """`data` with a column without any bar for each symbol it lacks: never tradable, never a member. A holding (or
+    a target) the evening's view dropped keeps its last mark and its orders find no bar, instead of a KeyError."""
+    import copy
+
+    new = [s for s in dict.fromkeys(symbols) if s not in data._col]
+    if not new:
+        return data
+    out, shape = copy.copy(data), (len(data.dates), len(data.symbols))
+    for k, a in vars(data).items():
+        if isinstance(a, np.ndarray) and a.shape == shape:
+            fill = np.nan if a.dtype.kind == "f" else 0
+            setattr(out, k, np.hstack([a, np.full((shape[0], len(new)), fill, dtype=a.dtype)]))
+    out.symbols = [*data.symbols, *new]
+    out._col = {s: j for j, s in enumerate(out.symbols)}
+    return out
+
+
+# ---------------------------------------------------------------- one session
+
+
+def _num(x, digits: int = 6) -> float | None:
+    if x is None:
+        return None
+    v = float(x)
+    if not math.isfinite(v):
+        raise ValueError("a figure of the session is not a number")
+    return round(v, digits)
+
+
+def ledger_rows(booked: Sequence[tuple[str, dict]], trades, shares: Mapping[str, float]) -> list[dict]:
+    """The session's ledger entries as 0108 stores them. `shares`: held before the session (a dividend's cash)."""
+    pnl: dict[tuple[str, str], list[float]] = {}
+    for t in trades:
+        pnl.setdefault((t.symbol, t.reason), []).append(float(t.pnl))
+    out = []
+    for kind, e in booked:
+        if kind == "fill":
+            q, px, fees = float(e["qty"]), float(e["px"]), float(e.get("fees") or 0.0)
+            got = pnl.get((e["symbol"], e["reason"])) if e["side"] == "sell" else None
+            why = e.get("reason")
+            cash = (q if e["side"] == "sell" else -q) * px - fees
+            out.append({"kind": "fill", "symbol": e["symbol"], "side": e["side"], "qty": _num(q), "price": _num(px),
+                        "fees": _num(fees), "amount_usd": _num(cash),
+                        "pnl_usd": _num(got.pop(0)) if got else None,
+                        "reason": why if isinstance(why, str) else "buy"})
+        elif kind == "dividend":
+            q = float(shares.get(e["symbol"], 0.0))
+            out.append({"kind": "dividend", "symbol": e["symbol"], "qty": _num(q), "price": _num(e["per_share"]),
+                        "amount_usd": _num(q * float(e["per_share"])), "reason": "dividend"})
+        elif kind == "split":
+            out.append({"kind": "split", "symbol": e["symbol"], "qty": _num(e["ratio"]),
+                        "price": _num(e.get("price")), "reason": "split"})
+    return out
+
+
+def play(run: Mapping, day: date, nxt: date, data: DailyData, nofilter_trial: object) -> dict:
+    """Session `day` of one side run: {"day", "ledger", "state", "end"} as `kb_helper_side_run_record` takes them.
+    `data`: the view of that evening, its last row is `day`. Pure: no network, no file, no clock."""
+    from kaibot.engine.live_daily import kept_held, sold_outside
+    from kaibot.ingest.nyse_sessions import open_utc
+
+    i = data.index_of(day)
+    if i != len(data.dates) - 1:
+        raise ValueError(f"the view ends {data.dates[-1]}, not {day}: nothing after the session is read")
+    if open_utc(day) <= datetime.fromisoformat(str(run["created_at"])):  # the opening's condition: forward only
+        raise ValueError(f"{day} opened before this side run was started: an earlier session is never played")
+    version = version_at(run, open_utc(day))
+    rule, pol, profile = rule_for(run, version, nofilter_trial)
+    try:
+        data = pr.profile_view(profile, data)  # the stocks the run may hold
+    except ValueError as e:
+        raise Refused(f"the profile's stocks are refused: {e}") from None
+    amount = float(run["amount_usd"])
+    old = run.get("state") or {}
+    st = state_from(old) if old else None
+    if st is not None and old.get("rule", RULE) != rule.name:  # each rule manages its own stocks (#1909)
+        if st.positions:
+            raise Refused(f"still holds {old.get('rule', RULE)}'s stocks: start a new side run to change the rule")
+        st = replace(st, target=None, plan=None, pending={})  # nothing the old rule decided is bought
+    keys, idle = dict(old.get("keys") or {}), dict(old.get("idle") or {})
+    ticker_key = data.notes.get("ticker_key") or {}
+    moved: list[dict] = []
+    if st is not None:  # a company that changed its ticker overnight: the same store key under another name
+        by_key = {k: t for t, k in ticker_key.items()}
+        names = {p.symbol: by_key[keys[p.symbol]] for p in st.positions
+                 if p.symbol not in data._col and keys.get(p.symbol) in by_key}
+        if names:
+            st = renamed(st, names)
+            idle = {names.get(s, s): n for s, n in idle.items()}
+            moved = [{"kind": "symbol_change", "symbol": new, "reason": f"was {was}"} for was, new in names.items()]
+    wanted = [] if st is None else [*(p.symbol for p in st.positions), *(st.target.weights if st.target else {}),
+                                    *(s for s, _, _ in (st.plan.targets if st.plan else ()))]
+    known = set(data._col)
+    view = with_columns(data, wanted)
+    before = {} if st is None else {p.symbol: p.qty for p in st.positions}
+    r = run_daily(rule.strategy, view, pol, i, i, equity0=amount, builder=rule.builder, resume=st, keep_open=True)
+    why = relaxed_refusal(rule.builder.limits, r.broker) or nets_refusal(rule.nets_off, r.broker)
+    if why:  # never: run_daily's venue is SimBroker
+        raise Refused(why)
+    if r.refused:
+        raise ValueError(f"the simulated venue and the ledger disagree: {r.refused[0][1]}")
+    row, st = r.book.daily[-1], r.state
+    ledger = moved + ledger_rows(r.booked, r.book.trades, before)
+    # a company whose bars stopped: after FILL_SESSIONS sessions without one it is closed at its last mark (its venue
+    # would have paid it out); a name only dropped by tonight's price check waits
+    held = {p.symbol: p for p in st.positions}
+    idle = {s: int(idle.get(s, 0)) + 1 for s in held
+            if s not in data.dropped and not math.isfinite(float(view.raw_c[i, view.col(s)]))}
+    gone = [s for s, n in idle.items() if n >= FILL_SESSIONS]
+    for s in gone:
+        p = held.pop(s)
+        idle.pop(s)
+        ledger.append({"kind": "fill", "symbol": s, "side": "sell", "qty": _num(p.qty), "price": _num(p.mark),
+                       "fees": 0.0, "amount_usd": _num(p.qty * p.mark), "pnl_usd": _num((p.mark - p.fill) * p.qty),
+                       "reason": "delisted"})
+        st = replace(st, cash=st.cash + p.qty * p.mark, positions=tuple(held.values()),
+                     pending={k: w for k, w in st.pending.items() if k != s})
+    peak = max(float(old.get("peak") or amount), st.equity)
+    ending = bool(old.get("ending"))
+    end = None
+    if ending and not held:
+        end = RUN_END
+    elif not ending and book_run_ended(peak, st.equity, rule.builder.limits):
+        ending = True
+        if not held:
+            end = RUN_END
+    if ending:  # every holding is sold at the next close, nothing is bought; what finds no bar is tried again
+        st = replace(st, target=None, plan=None, pending={s: RUN_END for s in held})
+    else:
+        kept = {s: data.dropped[s] for s in held if s in data.dropped}
+        outside = {s: NOT_IN_VIEW for s in held if s not in known and s not in kept}
+        mine = {s: p.qty for s, p in held.items() if s not in kept and s not in outside}
+        tl = decide_after_close(rule.strategy, view, i, nxt, mine)
+        st = replace(st, target=kept_held(sold_outside(tl, outside), kept))
+    invested = sum(p.qty * p.mark for p in held.values())
+    return {
+        "day": {"session": str(day), "profile_version": int(version["version"]), "start_equity": _num(row["start"]),
+                "close_equity": _num(st.equity), "cash": _num(st.cash),
+                "exposure": _num(invested / st.equity if st.equity > 0 else 0.0), "costs": _num(row["cost"]),
+                "positions": [{"symbol": s, "qty": _num(p.qty), "avg_cost": _num(p.cost / p.qty), "mark": _num(p.mark),
+                               "value": _num(p.qty * p.mark), "since": str(p.entry)} for s, p in held.items()]},
+        "ledger": ledger, "end": end,
+        "state": state_json(st, rule=rule.name, peak=peak, ending=ending, idle=idle,
+                            keys={s: ticker_key.get(s, keys.get(s, s)) for s in held})}
+
+
+# ---------------------------------------------------------------- the evening
+
+
+def due(run: Mapping, through: date) -> list[date]:
+    """The run's sessions not recorded yet, oldest first, up to `through`. The first is the first one that opened
+    after the run was started: never a day of history."""
+    from kaibot.ingest.nyse_sessions import first_session_opening_after, sessions
+
+    last = run.get("last_session")
+    start = date.fromisoformat(str(last)) + timedelta(days=1) if last else \
+        first_session_opening_after(datetime.fromisoformat(str(run["created_at"])))
+    return sessions(start, through) if start <= through else []
+
+
+def around_close(now: datetime) -> bool:
+    """Whether `now` is in the time around a session's close in which this job starts nothing (Product, 22 Dec 2026):
+    the engine sends its orders then. Wider than the research runner's own quiet window, which would still let a late
+    tick start it a few minutes before the send."""
+    from kaibot.ingest.nyse_sessions import ET, close_utc, is_session
+
+    day = now.astimezone(ET).date()
+    return is_session(day) and close_utc(day) - CLOSE_BEFORE <= now < close_utc(day) + CLOSE_AFTER
+
+
+def default_loader(root: Path) -> Callable[[date, datetime], DailyData]:
+    from kaibot.engine import live_daily
+    from kaibot.risk.profiles import live_universe
+
+    return live_daily.StoreLoader(root / "data", root / "config" / "universe_history.yaml",
+                                  wide=live_universe() == live_daily.FULL_INDEX)
+
+
+def evening(session, *, root: Path = ROOT, through: date | None = None, loader: Callable | None = None,
+            now: datetime | None = None, dry_run: bool = False, log: Callable = print,
+            hold: Callable | None = None) -> dict:
+    """Play every due session of every active side run, day by day, and record each. {"played", "waiting" (run ->
+    why it stopped), "failed" (runs that stopped on an error or missing prices, not on their profile)}."""
+    from kaibot.engine.live_daily import DataNotReady
+    from kaibot.evaluation import holdout
+    from kaibot.evaluation.rule_preview import latest_session
+    from kaibot.ingest.nyse_sessions import first_session_opening_after, open_utc
+
+    now = now or datetime.now(UTC)
+    got = session.rpc("kb_helper_side_runs", {}) or {}
+    runs, trial = [dict(r) for r in got.get("runs") or []], got.get("nofilter_trial")
+    out: dict = {"played": 0, "waiting": {}, "failed": []}
+    through = through or latest_session(root / "data")
+    todo = {r["id"]: due(r, through) for r in runs} if through is not None else {}
+    days = sorted({d for v in todo.values() for d in v})
+
+    def wait(rid: int, why: str, failed: bool = True) -> None:
+        out["waiting"][rid] = why
+        if failed:
+            out["failed"].append(rid)
+        log(f"side run {rid}: {why}")
+        if not dry_run:
+            session.rpc("kb_helper_side_run_note", {"p_id": rid, "p_note": why[:300]})
+
+    if not days:
+        log(f"side runs: {len(runs)} active, nothing to play (prices through {through})")
+        return out
+    # refused (HoldoutError) until Product commits the opening: nothing is read
+    (hold or holdout.check)(days[-1], script=SCRIPT, rule="side_runs", data=root / "data", opening=OPENING, root=root)
+    load = loader or default_loader(root)
+    for day in days[:MAX_SESSIONS]:
+        if around_close(datetime.now(UTC)):
+            log("side runs: stopped before the close; the next run goes on from here")
+            break
+        now_playing = [r for r in runs if day in todo[r["id"]] and r["id"] not in out["waiting"]]
+        if not now_playing:
+            continue
+        try:
+            data = load(day, now)
+        except DataNotReady as e:  # in order: no later session before this one
+            for r in now_playing:
+                wait(r["id"], f"the prices of {day} are not ready: {e}")
+            break
+        nxt = first_session_opening_after(open_utc(day))
+        for r in now_playing:
+            try:
+                res = play(r, day, nxt, data, trial)
+            except (Refused, rp.ProfileUnreadable) as e:
+                wait(r["id"], str(e), failed=isinstance(e, rp.ProfileUnreadable))
+                continue
+            except Exception as e:  # one run's failure never stops the others; it is tried again next evening
+                wait(r["id"], f"{day} could not be played ({type(e).__name__}: {e})")
+                continue
+            body = {"p_id": r["id"], "p_prev": r.get("last_session"), "p_day": res["day"], "p_ledger": res["ledger"],
+                    "p_state": res["state"], "p_end": res["end"]}
+            json.dumps(body, allow_nan=False)
+            if not dry_run:
+                ans = session.rpc("kb_helper_side_run_record", body) or {}
+                if ans.get("recorded") is not True:  # stopped meanwhile, or another job recorded it: not ours
+                    log(f"side run {r['id']} {day}: not recorded ({json.dumps(ans)})")
+                    out["waiting"][r["id"]] = "not recorded"
+                    continue
+            r["last_session"], r["state"] = str(day), res["state"]
+            out["played"] += 1
+            log(f"side run {r['id']} {day}: {len(res['ledger'])} ledger rows, {len(res['day']['positions'])} held"
+                + (", run end" if res["end"] else "") + (" (dry run)" if dry_run else ""))
+            if res["end"]:
+                todo[r["id"]] = []
+    return out
+
+
+def main(argv: list[str] | None = None, helper_factory: Callable | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--dry-run", action="store_true", help="play the sessions; record nothing")
+    a = ap.parse_args(argv)
+    if around_close(datetime.now(UTC)):
+        print("side runs: nothing starts around the close; the next run plays what is missing")
+        return 0
+    if helper_factory is not None:
+        session = helper_factory()
+    else:
+        from kaibot.common.helper_session import HelperSession, helper_env
+        from kaibot.engine.config import DEFAULT_SUPABASE_URL
+
+        env = helper_env()
+        if env is None:
+            raise SystemExit("no helper.env (docs/ops/helper_role.md): the side runs sign in as the helper")
+        session = HelperSession.from_env(env, DEFAULT_SUPABASE_URL)
+    from kaibot.evaluation.holdout import HoldoutError
+
+    try:
+        out = evening(session, root=ROOT, dry_run=a.dry_run)
+    except HoldoutError as e:
+        print(f"side runs: hold-out: {e}")
+        return 3
+    print(f"side runs ({LABEL}): {out['played']} sessions played, {len(out['waiting'])} runs waiting")
+    return 1 if out["failed"] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,126 @@
+"""M38 (decision 31): the run's profile as the engine reads it, once, at the session open.
+
+`read(store, run, as_of)` asks `public.kb_engine_run_profile(p_run, p_as_of)` (migration 0103, service role only)
+for the profile version in force at the session's open (point-in-time: a version saved later applies from the next
+session). A run started before profiles (`run.profile_id` is null) is not asked at all and has no profile: the
+engine runs exactly as before (Kaibo default at the run's level).
+
+What the engine does with it is kept here in one place, so the session start, the book's rules and the tests agree:
+- `ENGINE_READS`: the settings the running engine honours today. A saved setting outside it is kept by the server
+  (and shown greyed "coming soon" on the dashboard, `run_profile_field.live = false`) but changes nothing here.
+  Each M38 story adds its own keys (and flips their `live` flag in its migration).
+- `book_settings()`: a Custom profile's explicit book numbers (the sparse settings, never the filled-in defaults,
+  so an unset key keeps the level's live book exactly as today). Only kind "custom" has any.
+- `nets_in_force()`: the nets the saved version has off AND the engine honours (session_start's `nets_off` names
+  only these); `not_read()`: saved as off but not read yet."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any
+
+from kaibot.risk.gate import CUSTOM_BOOK_KEYS
+
+KINDS = ("default", "guided", "flexible", "custom")
+# M38 B3 (#1907): Custom's book numbers (gate.CUSTOM_BOOK_KEYS); B2 (#1906): the market filter (Flexible, Custom).
+# Later stories add their keys here.
+# B5 (#1909): Custom's stocks, rule and daily loss cap (engine/profile_rules.py)
+RULE_KEYS: frozenset[str] = frozenset({"universe", "universe_sectors", "universe_exclude", "rule", "enter_top_pct",
+                                       "exit_top_pct", "atr_risk_pct", "schedule", "trend_exit", "daily_loss_pct"})
+# B4 (#1908): the per-run net switches the engine honours (Custom only).
+NET_SWITCHES: frozenset[str] = frozenset({"pass_cap", "net_auto_halts"})
+ENGINE_READS: frozenset[str] = frozenset({"level", *CUSTOM_BOOK_KEYS, "market_filter", *NET_SWITCHES,
+                                          *RULE_KEYS})
+FILTER_KINDS = ("flexible", "custom")  # the kinds that may switch the market filter off (0103's registry)
+
+
+class ProfileUnreadable(RuntimeError):
+    """The run names a profile but its version in force could not be read: the session start fails and is tried
+    again (buys wait; sales and the stops go on), never run on a guess."""
+
+
+@dataclass(frozen=True)
+class RunProfile:
+    run_id: int
+    profile_id: int
+    kind: str
+    version: int
+    settings: Mapping[str, Any] = field(default_factory=dict)  # as saved (sparse)
+    effective: Mapping[str, Any] = field(default_factory=dict)  # every key, defaults filled in
+    nets_off: tuple[str, ...] = ()  # as saved: every net off, whether the engine reads it yet or not
+    market_filter_off: bool = False
+
+    @property
+    def custom(self) -> bool:
+        return self.kind == "custom"
+
+    def book_settings(self) -> dict[str, Any] | None:
+        """Custom's explicit book numbers (gate.custom_book_limits' input); None for every other kind."""
+        if not self.custom:
+            return None
+        return {k: v for k, v in self.settings.items() if k in CUSTOM_BOOK_KEYS}
+
+    def filter_off(self) -> bool:
+        """M38 B2 (#1906): the run buys without the SPY 200-day market filter. Only Flexible and Custom may (the
+        server refuses the key for the other kinds; a stray answer is ignored here too, fail safe = filter on)."""
+        return self.kind in FILTER_KINDS and self.effective.get("market_filter") is False
+
+    def engine_nets_off(self) -> frozenset[str]:
+        """M38 B4 (#1908): the net switches this run has off (NET_SWITCHES). Only a Custom profile's count (the server
+        lets no other kind save one; a stray answer is ignored: fail safe = every net on)."""
+        return frozenset(k for k in self.nets_off if k in NET_SWITCHES) if self.custom else frozenset()
+
+    def nets_in_force(self) -> tuple[str, ...]:
+        return tuple(k for k in self.nets_off if k in ENGINE_READS)
+
+    def not_read(self) -> tuple[str, ...]:
+        return tuple(k for k in self.nets_off if k not in ENGINE_READS)
+
+    def head(self) -> dict:
+        """The profile's name tag for events: {id, kind, version}."""
+        return {"id": self.profile_id, "kind": self.kind, "version": self.version}
+
+
+def parse(raw: Mapping | None, run_id: int) -> RunProfile | None:
+    """kb_engine_run_profile's answer as a RunProfile. Anything malformed raises ProfileUnreadable (fail closed)."""
+    if raw is None:
+        return None
+    if isinstance(raw, list):  # PostgREST may wrap a scalar jsonb answer
+        if len(raw) != 1:
+            raise ProfileUnreadable(f"kb_engine_run_profile answered {len(raw)} rows")
+        raw = raw[0]
+        if raw is None:
+            return None
+    try:
+        kind = raw["kind"]
+        if kind not in KINDS:
+            raise ValueError(f"unknown kind {kind!r}")
+        if int(raw["run_id"]) != int(run_id):
+            raise ValueError(f"answer for run {raw['run_id']}, asked for {run_id}")
+        settings, effective = raw.get("settings") or {}, raw.get("effective") or {}
+        if not isinstance(settings, Mapping) or not isinstance(effective, Mapping):
+            raise ValueError("settings and effective must be objects")
+        nets = raw.get("nets_off") or []
+        if not isinstance(nets, list) or not all(isinstance(x, str) for x in nets):
+            raise ValueError("nets_off must be a list of keys")
+        return RunProfile(run_id=int(run_id), profile_id=int(raw["profile_id"]), kind=kind,
+                          version=int(raw["version"]), settings=dict(settings), effective=dict(effective),
+                          nets_off=tuple(nets), market_filter_off=raw.get("market_filter_off") is True)
+    except (KeyError, TypeError, ValueError) as e:
+        raise ProfileUnreadable(f"kb_engine_run_profile: {type(e).__name__}: {e}") from e
+
+
+def read(store, run: Mapping, as_of: datetime) -> RunProfile | None:
+    """The profile version in force at `as_of` for `run` (None: the run has no profile)."""
+    if run.get("profile_id") is None:
+        return None
+    try:
+        raw = store.rpc_public("kb_engine_run_profile", {"p_run": int(run["id"]), "p_as_of": as_of.isoformat()})
+    except Exception as e:
+        raise ProfileUnreadable(f"kb_engine_run_profile: {type(e).__name__}: {e}"[:200]) from e
+    p = parse(raw, int(run["id"]))
+    if p is None:  # the run names a profile but no version existed at the open: never guess one
+        raise ProfileUnreadable(f"run {run['id']} names profile {run['profile_id']} but no version was in force")
+    return p

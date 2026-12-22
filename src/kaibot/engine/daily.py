@@ -573,6 +573,50 @@ class Book:
     dividends: float = 0.0
 
 
+@dataclass(frozen=True)
+class DayPosition:
+    """An open position between two sessions (#1910): the ledger's shares, cost and mark, and what its trade row
+    needs (`_Stats`, with the entry session as a date)."""
+
+    symbol: str
+    qty: float
+    cost: float  # the ledger's cost of all the shares, fees included
+    mark: float
+    entry: date
+    fill: float
+    mid: float
+    half: float
+    imp: float
+    risk: float
+    equity: float
+    dividends: float = 0.0
+
+
+@dataclass(frozen=True)
+class DayPlan:
+    """The latest decision's targets as sent (#363), between two sessions: what `carry_targets` needs."""
+
+    session: date  # the decision's fill session
+    targets: tuple[tuple[str, int, str], ...]
+    base: Mapping[str, float]  # the shares held after the last session played
+    ended: Mapping[str, str] = field(default_factory=dict)  # how each symbol's buys since then ended (`ended_buys`)
+
+
+@dataclass(frozen=True)
+class DayState:
+    """One account of `run_daily` between two sessions (#1910): hand it back as `resume` and the next session is
+    played exactly as in one continuous run (tests/unit/test_run_daily_resume.py compares the two). `target`: the
+    list decided after the last session's close for the next one (the caller decides it with `decide_after_close`,
+    since the next session is not in the data yet); None: the rule did not decide."""
+
+    equity: float
+    cash: float
+    positions: tuple[DayPosition, ...] = ()
+    target: TargetList | None = None
+    pending: Mapping[str, str] = field(default_factory=dict)  # sales that found no bar yet -> why
+    plan: DayPlan | None = None
+
+
 class RunLedger:
     """One strategy's run: entries in the ledger's journal shapes (`run`, `fill`, `dividend`, `split`, `mark`;
     every body carries `run_id` and `strategy`; marks keyed `strategy|symbol`; cash in lieu of a split's fraction
@@ -642,6 +686,34 @@ class RunLedger:
 
     def _run(self, e: dict) -> None:
         pass
+
+    def _position(self, e: dict) -> None:
+        pass
+
+    @classmethod
+    def resumed(cls, state: DayState, strategy: str, rule: str, data: DailyData, mult: float,
+                journal: Journal | None = None, half=None) -> RunLedger:
+        """#1910: the ledger as it stood after the last session of `state`: its cash, sleeves (cost and mark) and
+        trade-row statistics, opened as `run` and `position` entries (no fill, no cost, no trade row)."""
+        cost = sum(p.qty * (p.cost / p.qty) for p in state.positions)
+        led = cls(strategy, rule, data, state.cash + cost, mult, journal, half=half)
+        for p in state.positions:
+            led.apply("position", {"symbol": p.symbol, "qty": p.qty, "px": p.cost / p.qty, "mark": p.mark,
+                                   "session": str(p.entry)})
+            led.stats[p.symbol] = _Stats(p.qty, data._row.get(p.entry, 0), p.fill, p.mid, p.half, p.imp, p.risk,
+                                         p.equity, p.dividends)
+        led.equity = led.book.equity = float(state.equity)
+        return led
+
+    def positions(self) -> tuple[DayPosition, ...]:
+        """#1910: the open positions as `DayState` keeps them, in the book's order."""
+        out = []
+        for (st, sym), s in self.lb.sleeves.items():
+            if st == self.strategy and s.qty > 0:
+                t = self.stats[sym]
+                out.append(DayPosition(sym, float(s.qty), float(s.cost), float(s.mark), self.d.day(t.entry_i), t.fill,
+                                       t.mid, t.half, t.imp, t.risk, t.equity, t.dividends))
+        return tuple(out)
 
     def _fill(self, e: dict) -> None:
         i, s, qty, px, mid = e["i"], e["symbol"], float(e["qty"]), float(e["px"]), float(e["mid"])
@@ -751,6 +823,8 @@ class DailyRun:
     basis_gaps: list[tuple[int, str]] = field(default_factory=list)  # (session, held symbol) see builder_sizing
     carried: list[tuple[int, str, int]] = field(default_factory=list)  # #363: (session, symbol, target) carried
     cost_model: str = "v1"  # #578: the cost model the run's fills were priced with (its control uses the same)
+    state: DayState | None = None  # #1910: the open book after i1 (`keep_open=True` only)
+    booked: list[tuple[str, dict]] = field(default_factory=list)  # #1910: the ledger entries of i0..i1 (keep_open)
 
     @property
     def entries(self) -> dict[int, int]:
@@ -790,7 +864,8 @@ def run_daily(strategy, data: DailyData, pol: RiskPolicy, i0: int, i1: int, *, f
               cost: float = 1.0, exposure_pct: float = 100.0, equity0: float = 100_000.0,
               on_session: Callable[[int], None] | None = None, protect_atr: float | None = None,
               builder: PortfolioBuilder | None = None, execution: str = "near_close",
-              carry: bool = True, cost_model: str = "v1") -> DailyRun:
+              carry: bool = True, cost_model: str = "v1", resume: DayState | None = None,
+              keep_open: bool = False) -> DailyRun:
     """One continuous account of one multi-day strategy over sessions i0..i1, starting flat: the strategy decides
     after each close, the portfolio builder sizes (`momentum_builder`: the pre-registered sizing at the rule's own
     limits), the target loop (engine/targets.py) sends
@@ -818,7 +893,13 @@ def run_daily(strategy, data: DailyData, pol: RiskPolicy, i0: int, i1: int, *, f
     to the bit) or "v2" (`AuctionCostsV2`, cost model v2: ADV buckets, the venue of each print, capped impact,
     2026 fees; Product, 22 Nov 2026: gate v3's final verdicts use it). The orders are the same code either way;
     only fill prices and fees differ, and through them the equity later decisions size on. Under v2 the stress fill
-    prices at v2's "open" venue, which already charges twice the midday half-spread, so its extra factor is 1."""
+    prices at v2's "open" venue, which already charges twice the midday half-spread, so its extra factor is 1.
+    `resume`, `keep_open` (#1910, side runs played one evening at a time; both off by default: every earlier run is
+    unchanged): `resume` starts session i0 from an earlier run's `DailyRun.state` (its book, its target list for i0,
+    its unsent rest) instead of flat with `equity0`; `keep_open` does not value the book as sold after i1 and
+    returns it as `DailyRun.state`. Not with `protect_atr` (resting stops are not part of the state)."""
+    if protect_atr and (resume is not None or keep_open):
+        raise ValueError("resume and keep_open carry no resting stops: not with protect_atr")
     if execution not in ("near_close", "close", "at_1550"):
         raise ValueError("execution is near_close, close or at_1550")
     at1550 = execution == "at_1550"
@@ -852,11 +933,18 @@ def run_daily(strategy, data: DailyData, pol: RiskPolicy, i0: int, i1: int, *, f
     else:
         costs = AuctionImpactCosts(sigma=sigma, mult=mult)
     clock = SimClock(_at(data.day(i0 - 1), AFTER_CLOSE) - timedelta(minutes=1))
+    journal = Journal(now=clock)
+    if resume is None:
+        led = RunLedger(strategy.name, strategy.rule, data, equity0, mult, journal, half=ledger_half)
+    else:
+        led = RunLedger.resumed(resume, strategy.name, strategy.rule, data, mult, journal, half=ledger_half)
+        equity0 = led.cash  # the venue starts with the book's cash and shares; reconciled like any other start
+    seeded = len(led.entries)
     broker = SimBroker(data.bar_history(at_1550=at1550), clock, costs=costs, cash=equity0,
                        calendar=data.calendar(), cash_at="fill",
                        near_close=NEAR_CLOSE if near and not at1550 else None)  # at_1550: the 15:50 bar fills
-    journal = Journal(now=clock)
-    led = RunLedger(strategy.name, strategy.rule, data, equity0, mult, journal, half=ledger_half)
+    broker.pos.update({s: {"qty": int(q) if float(q).is_integer() else q, "avg_entry_price": m}
+                       for s, (q, m) in led.held().items()})  # empty unless resumed
     om = OrderManager(broker, journal, clock)
     builder = builder or momentum_builder(strategy, pol, exposure_pct)
     run = DailyRun(strategy.name, led.book, led, [], [], {}, [], 0, [], [], broker, i0, i1, om=om,
@@ -872,6 +960,17 @@ def run_daily(strategy, data: DailyData, pol: RiskPolicy, i0: int, i1: int, *, f
     pending: dict[str, str] = {}
     # #363: the latest decision's fill session, its targets and the shares held when they were planned
     last_plan: tuple[int, list[tuple[str, int, str]], dict[str, float]] | None = None
+    ended_before: dict[str, str] = {}  # #1910: how the plan's buys ended in sessions played before this call
+    if resume is not None:
+        pending = dict(resume.pending)
+        if resume.plan is not None and resume.plan.session in data._row:
+            last_plan = (data.index_of(resume.plan.session), list(resume.plan.targets), dict(resume.plan.base))
+            ended_before = dict(resume.plan.ended)
+
+    def ended_since(upto: str, held_: Mapping[str, float]) -> dict[str, str]:
+        now_ = ended_buys(om, strategy.name, str(data.dates[last_plan[0]]), upto, base=last_plan[2], held=held_)
+        return {**ended_before, **now_, **{s: w for s, w in ended_before.items() if w == "sold"}}
+
     exits_on: dict[int, list[int]] = {}
     for j, sessions in data.exits.items():
         for s in sessions:
@@ -905,7 +1004,10 @@ def run_daily(strategy, data: DailyData, pol: RiskPolicy, i0: int, i1: int, *, f
             run.rejected.append((i, sym, why[:120]))
 
     name = strategy.name
-    decide(i0 - 1)
+    if resume is None:
+        decide(i0 - 1)
+    elif resume.target is not None:
+        run.targets[i0] = resume.target
     for i in range(i0, i1 + 1):
         d = data.day(i)
         # -- before the open: corporate actions of the session
@@ -960,8 +1062,7 @@ def run_daily(strategy, data: DailyData, pol: RiskPolicy, i0: int, i1: int, *, f
         if plan is None and carry and last_plan is not None and last_plan[0] < i:
             sold = {t.symbol for t in planned}
             now_held = {s: q for s, (q, _) in held.items()}
-            ended = ended_buys(om, name, str(data.dates[last_plan[0]]), str(data.dates[i]), base=last_plan[2],
-                               held=now_held)
+            ended = ended_since(str(data.dates[i]), now_held)
             more, _ = carry_targets(strategy, name, last_plan[1], now_held, data, last_plan[0], i - 1, ended)
             more = [t for t in more if t.symbol not in sold and t.symbol not in forced]
             targets += more
@@ -969,6 +1070,7 @@ def run_daily(strategy, data: DailyData, pol: RiskPolicy, i0: int, i1: int, *, f
         if plan is not None:
             last_plan = (i, [(t.symbol, int(t.shares), t.purpose) for t in planned],
                          {s: float(q) for s, (q, _) in held.items()})
+            ended_before = {}
             run.skipped += plan.skipped
             run.guards += [(i, s, why) for s, why in plan.guarded.items()]
             run.basis_gaps += [(i, s) for s in plan.basis_gaps]
@@ -1048,6 +1150,14 @@ def run_daily(strategy, data: DailyData, pol: RiskPolicy, i0: int, i1: int, *, f
             on_session(i)
         if i < i1:
             decide(i)
+    if keep_open:  # #1910: the open book goes on in the next call
+        now_held = {s: float(q) for s, (q, _) in led.held().items()}
+        plan_ = None if last_plan is None else DayPlan(data.day(last_plan[0]), tuple(last_plan[1]), now_held,
+                                                       ended_since(str(data.day(i1) + timedelta(days=1)), now_held))
+        run.state = DayState(led.equity, led.cash, led.positions(), None, dict(pending), plan_)
+        run.booked = led.entries[seeded:]
+        led.book.equity = led.equity
+        return run
     # -- end of data: what is still held is valued at its last mark less the modelled sale
     if led.pos:
         row = led.book.daily[-1]
@@ -1082,5 +1192,6 @@ def daily_returns(book: Book) -> np.ndarray:
 
 
 __all__: Sequence[str] = ("DailyData", "DailyView", "Plan", "momentum_limits", "momentum_builder", "builder_sizing",
-                          "decide_after_close", "plan_session", "RunLedger", "Book", "Trade", "DailyRun", "run_daily",
+                          "decide_after_close", "plan_session", "RunLedger", "Book", "Trade", "DailyRun", "DayPosition",
+                          "DayPlan", "DayState", "run_daily",
                           "sessions_window", "daily_returns")

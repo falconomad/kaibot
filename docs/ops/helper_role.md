@@ -15,6 +15,7 @@ the market-notice job and some research scripts used that same key. After this s
 | read nine columns of closed trades | `kb_helper_trades` | read open positions, orders, the ledger |
 | read the shadow rules' results (#371, migration 0047) | `kb_helper_shadow_results` | read `event` or `signal` rows themselves |
 | read which stocks the paper run holds, with their size (#712, migration 0053; the price relay) | `kb_helper_held_symbols` | read cost, stops, strategies, P&L or the ledger rows themselves |
+| read the active side runs and record their simulated sessions (#1910, migration 0108; `kaibot.evaluation.side_runs`) | `kb_helper_side_runs`, `kb_helper_side_run_record`, `kb_helper_side_run_note` | start, stop or promote a side run, change a recorded session, queue a command |
 
 It cannot insert a command, read or take the lease, write a halt, or touch the owner row: the helper is the
 ordinary `authenticated` role, which has no right on any `kaibot` table (migration 0004), and the dashboard's

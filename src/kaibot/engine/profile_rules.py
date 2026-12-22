@@ -1,0 +1,183 @@
+"""M38 B5 (#1909, decision 31 G6 and G7): a run's profile as rules and as the stocks they may choose from. Pure: the
+live path (`live_daily.for_engine`), the per-version replay (`evaluation/profile_trials.py`) and the side runs
+(#1910) call these two functions, so all of them run the same thing on the one decision core.
+
+- `profile_rules(profile, names, pol, level, paper=)`: the session's rules with their books. No profile, a kind
+  other than Custom, or a Custom with nothing set: `live_daily.rules_for` as it was. Custom: the rule it names, with
+  its own settings (`RULE_FIELDS`), on the level's live book with its own limits (`gate.CUSTOM_BOOK_KEYS`) and size
+  per stock. The hard ceilings bind unless a number is past them; then `gate.CUSTOM_PAPER_CEILINGS`, only with
+  `paper` exactly True.
+- `profile_view(profile, data)`: the same daily view with the stocks the run may hold: the point-in-time index, or
+  its members in the chosen sectors, less the never-hold list. It only ever takes stocks away. A stock already held
+  that is taken away is out of the ranking, so the rule sells it at its next decision, as an index leaver.
+
+Values are refused (ValueError), never clamped: the server (0103) checks the same ranges at the save. "list" and
+"picked" stocks and rule cards are not built; they are refused, never ignored.
+
+What a replay or a side run does not simulate (`NOT_SIMULATED`): the switches that act on the live process."""
+
+from __future__ import annotations
+
+import copy
+import math
+from collections.abc import Mapping, Sequence
+from dataclasses import replace
+
+import numpy as np
+
+from kaibot.engine.live_daily import Rule, live_builder, live_limits, rules_for
+from kaibot.engine.run_profile import RunProfile
+from kaibot.risk.gate import (
+    BOOK_HARD_CEILINGS,
+    CUSTOM_PAPER_CEILINGS,
+    RiskPolicy,
+    custom_book_limits,
+    relaxed_fields,
+    validate_book,
+)
+
+RULES = ("trend_momentum", "mom_12_1_band")
+BOOK_RULE = "trend_momentum"  # the level's live book (config/profiles.yaml): the one the registry's defaults show
+SECTORS = frozenset({"XLB", "XLC", "XLE", "XLF", "XLI", "XLK", "XLP", "XLRE", "XLU", "XLV", "XLY"})
+RULE_FIELDS = ("enter_top_pct", "exit_top_pct", "atr_risk_pct", "schedule", "trend_exit", "max_names")
+UNIVERSE_FIELDS = ("universe", "universe_sectors", "universe_exclude")
+NOT_SIMULATED = frozenset({"daily_loss_pct", "pass_cap", "net_failsafe_stops", "net_watchdog", "net_deadman",
+                           "net_auto_halts", "preopen_review", "run_end_pct"})
+
+
+def _number(key: str, v, lo: float, hi: float) -> float:
+    if isinstance(v, bool) or not isinstance(v, int | float) or not math.isfinite(v) or not lo <= v <= hi:
+        raise ValueError(f"{key}={v!r} must be a number from {lo:g} to {hi:g}")
+    return float(v)
+
+
+def daily_loss_pct(profile: RunProfile | None) -> float | None:
+    """Custom's daily loss cap (None: not set, the level's own daily stop holds)."""
+    v = profile.settings.get("daily_loss_pct") if profile is not None and profile.custom else None
+    return None if v is None else _number("daily_loss_pct", v, 0.5, 20)
+
+
+def rule_name(profile: RunProfile | None) -> str | None:
+    """The rule a Custom profile names (None: it names none, or it is another kind)."""
+    n = profile.settings.get("rule") if profile is not None and profile.custom else None
+    if n is not None and n not in RULES:
+        raise ValueError(f"rule={n!r} is not one of {', '.join(RULES)}")
+    return n
+
+
+def rule_names(profile: RunProfile | None, names: Sequence[str]) -> tuple[str, ...]:
+    """The session's multi-day rules: `names` (the level's), or the one a Custom profile names. None stay none."""
+    n = rule_name(profile)
+    return tuple(names) if n is None or not names else (n,)
+
+
+def _strategy(profile: RunProfile, name: str):
+    """The registered rule with the profile's settings. With another rule than Kaibo default's the effective values
+    count (what the dashboard shows as set), else only what the owner set."""
+    from kaibot.strategies import registry
+
+    base = registry.get(name)
+    src: Mapping = profile.settings if name == BOOK_RULE else {**profile.effective, **profile.settings}
+    ch: dict = {}
+    for key, attr in (("enter_top_pct", "enter_top"), ("exit_top_pct", "exit_top")):
+        if key in src:
+            ch[attr] = _number(key, src[key], 5, 50 if attr == "enter_top" else 100) / 100
+    if "atr_risk_pct" in src:
+        ch["atr_risk"] = _number("atr_risk_pct", src["atr_risk_pct"], 0.05, 1) / 100
+    if "max_names" in src:
+        n = _number("max_names", src["max_names"], 1, 50)
+        if n != int(n):
+            raise ValueError(f"max_names={n!r} must be a whole number")
+        ch["max_names"] = int(n)
+    if "schedule" in src:
+        if src["schedule"] not in ("weekly", "monthly"):
+            raise ValueError(f"schedule={src['schedule']!r} must be weekly or monthly")
+        ch["cadence"] = src["schedule"]
+    if "trend_exit" in src:
+        if not isinstance(src["trend_exit"], bool):
+            raise ValueError(f"trend_exit={src['trend_exit']!r} must be true or false")
+        ch["trend_exit"] = src["trend_exit"]
+    if profile.filter_off():
+        ch["market_filter"] = False
+    s = replace(base, **ch)
+    if s.exit_top < s.enter_top:
+        raise ValueError("exit_top_pct must be at least enter_top_pct")
+    return s
+
+
+def profile_rules(profile: RunProfile | None, names: Sequence[str], pol: RiskPolicy, level: str, *, paper: bool,
+                  nets_off: frozenset = frozenset()) -> list[Rule]:
+    names = tuple(names)
+    if profile is None or not names:
+        return rules_for(names, pol, level)
+    if not profile.custom:
+        return rules_for(names, pol, level, market_filter=False if profile.filter_off() else None)
+    chosen_stocks(profile)  # a choice of stocks that is not built or not valid refuses the whole profile
+    daily_loss_pct(profile)
+    book = profile.book_settings() or {}
+    own = rule_name(profile) is not None or any(k in profile.settings for k in RULE_FIELDS)
+    if not own and not book:
+        return rules_for(names, pol, level, market_filter=False if profile.filter_off() else None, nets_off=nets_off)
+    from kaibot.strategies import registry
+
+    out = []
+    for n in rule_names(profile, names):
+        if n not in RULES:
+            raise ValueError(f"the settings are for {', '.join(RULES)}, not {n}")
+        s = _strategy(profile, n)
+        lim = live_limits(registry.get(n), pol, rule_limits(level))
+        # the names cap the dashboard shows, also when the other rule's own default is smaller
+        lim = custom_book_limits(lim, {**({} if n == BOOK_RULE else {"max_names": s.max_names}), **book},
+                                 CUSTOM_PAPER_CEILINGS)
+        if s.atr_risk != registry.get(n).atr_risk:
+            lim = replace(lim, atr_risk_pct=s.atr_risk * 100)
+        relaxed = relaxed_fields(lim)
+        if relaxed and paper is not True:
+            raise ValueError(f"relaxed limits ({', '.join(relaxed)}) need the paper broker")
+        ceil = CUSTOM_PAPER_CEILINGS if relaxed else BOOK_HARD_CEILINGS
+        validate_book(lim, ceil)
+        out.append(Rule(s, live_builder(s, lim, ceil), frozenset(nets_off)))
+    return out
+
+
+def rule_limits(level: str):
+    from kaibot.risk.profiles import rule_book_limits
+
+    return rule_book_limits(BOOK_RULE, level)
+
+
+def chosen_stocks(profile: RunProfile | None) -> tuple[frozenset[str] | None, frozenset[str]]:
+    """(the sectors the run may hold or None for all, the stocks it never holds)."""
+    if profile is None or not profile.custom:
+        return None, frozenset()
+    s = profile.settings
+    kind = s.get("universe", "sp500")
+    if kind not in ("sp500", "sectors"):
+        raise ValueError(f"universe={kind!r} is not available yet (sp500 or sectors)")
+    ex = s.get("universe_exclude") or []
+    if not isinstance(ex, list) or not all(isinstance(x, str) for x in ex):
+        raise ValueError("universe_exclude must be a list of tickers")
+    sectors = None
+    if kind == "sectors":
+        got = s.get("universe_sectors")
+        if not isinstance(got, list) or not got or not set(got) <= SECTORS:
+            raise ValueError(f"universe_sectors={got!r} must name one or more sectors")
+        sectors = frozenset(got)
+    return sectors, frozenset(ex)
+
+
+def profile_view(profile: RunProfile | None, data):
+    """`data` (engine.daily.DailyData) with only the stocks the run may hold. The same object when it may hold all;
+    otherwise a copy that shares every array but the universe filter. Raises when no stock is left at the last
+    session: that is a reason to decide nothing, never to sell the whole book."""
+    sectors, never = chosen_stocks(profile)
+    if sectors is None and not never:
+        return data
+    off = [j for j, sym in enumerate(data.symbols)
+           if sym in never or (sectors is not None and data.sector.get(sym) not in sectors)]
+    out = copy.copy(data)
+    out.ok = np.array(data.ok, copy=True)
+    out.ok[:, off] = False
+    if not out.ok[-1].any():
+        raise ValueError("the profile's choice of stocks leaves no stock to choose from")
+    return out
