@@ -1,4 +1,4 @@
--- 0110 (backend-quant, 22 Dec 2026; #1984): a command may name the run it means. After 0099: it is 0099's kb_command
+-- 0110 (backend-quant, 22 Dec 2026; #1984): a command may name the run it means. After 0109. It is 0099's kb_command
 -- with one block more.
 --
 -- Status (applied or pending): docs/ops/migrations_pending.md.
@@ -17,7 +17,10 @@
 --                              - pause: always queued; the answer says `run_changed`;
 --                              - queued: the id is stored with the command and the engine checks it again when it
 --                                takes it (the run can change in between). Answer {queued, run_checked, run_changed,
---                                current_run}. The same p_idem again gets its first answer.
+--                                current_run}. The same p_idem again gets its first answer, from the stored command.
+--                              With or without the key: a p_idem that already belongs to another kind, level or named
+--                              run is refused (KB412, hint 'key_used', detail {kind, expected_run, current_run} of the
+--                              stored command). 0099 answered `queued` and queued nothing.
 --   public.kb_command_result   new, owner only, read only: what became of the command with this p_idem: {state: unknown
 --                              | waiting | done | refused | failed, kind, reason, message, expected_run, current_run,
 --                              run_changed, run_checked}, so a refusal by the engine reaches the page that sent the command.
@@ -73,6 +76,7 @@ declare
   named boolean := coalesce(p_kind in ('pause', 'resume', 'flatten_and_stop', 'set_level')
                             and p_payload ? 'expected_run', false);
   expected bigint;
+  stored bigint;
   cur bigint;
   before kaibot.command;
 begin
@@ -119,10 +123,19 @@ begin
                else jsonb_build_object('kind', x->>'kind', 'symbol', x->>'symbol', 'offset', x->'offset') end)
         from jsonb_array_elements(shown) x));
   end if;
+  -- 0110: a key belongs to one command. Two presses with the same key one after the other, never side by side
+  perform pg_advisory_xact_lock(hashtextextended('kb_command:' || p_idem, 0));
+  select * into before from kaibot.command c where c.idempotency_key = p_idem;
+  stored := kaibot.command_run_id(before.payload->'expected_run');
+  expected := kaibot.command_run_id(p_payload->'expected_run');
+  cur := kaibot.current_run_id();
+  if before.id is not null and (before.kind <> p_kind or (named and stored is distinct from expected)
+       or (p_kind = 'set_level' and before.payload->>'level' is distinct from pl->>'level')) then
+    raise exception 'this key belongs to another command (%): nothing new was queued', before.kind
+      using errcode = 'KB412', hint = 'key_used',
+        detail = jsonb_build_object('kind', before.kind, 'expected_run', stored, 'current_run', cur)::text;
+  end if;
   if named then
-    expected := kaibot.command_run_id(p_payload->'expected_run');
-    cur := kaibot.current_run_id();
-    select * into before from kaibot.command c where c.idempotency_key = p_idem;
     if before.id is not null then
       -- the same press again gets its first answer, also when the command itself has ended the run since
       if before.payload ? 'refused' then
@@ -131,9 +144,12 @@ begin
             detail = jsonb_build_object('expected_run', before.payload->'expected_run',
                                         'current_run', before.payload->'current_run')::text;
       end if;
-      return jsonb_build_object('queued', true, 'run_checked', expected is not null, 'run_changed',
-        coalesce(before.payload->'run_changed' = 'true'::jsonb,
-                 p_kind = 'pause' and expected is not null and expected is distinct from cur), 'current_run', cur);
+      -- what is said is what is stored, never what this retry brought
+      return jsonb_build_object('queued', true,
+        'run_checked', coalesce(before.payload->'run_checked', to_jsonb(stored is not null)),
+        'run_changed', coalesce(before.payload->'run_changed' = 'true'::jsonb,
+                                p_kind = 'pause' and stored is not null and stored is distinct from cur),
+        'current_run', coalesce(before.payload->'current_run', to_jsonb(cur)));
     end if;
     -- A pause is never refused for its run: buying on after "I pressed Pause" is worse than pausing another run,
     -- which sells nothing and is undone with Resume. The answer says that it was another one.

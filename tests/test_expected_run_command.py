@@ -158,7 +158,35 @@ def test_a_sale_finished_before_a_crash_is_done_not_refused(tmp_path, monkeypatc
     a.restart()
     assert a.eng.run is None
     a.eng.apply_commands()
+    p = _row(a, "s")["payload"]
     assert _row(a, "s")["applied_at"] and _events(a, "command_rejected") == []
+    assert (p["run_checked"], p["run_changed"], p["current_run"]) == (True, False, None) and "refused" not in p
+
+
+@pytest.mark.parametrize("crash", [True, False])
+def test_a_sale_with_no_run_left_is_not_refused_because_the_runs_row_cannot_be_read(tmp_path, monkeypatch, crash):
+    """Never "nothing was done" on a failed read: the stocks were sold before the restart. Said as not checked."""
+    a = Account(tmp_path)
+    _cmd(a, "flatten_and_stop", {"expected_run": a.rid}, "s")
+    if crash:
+        _kill_at_mark(a, monkeypatch)
+        with pytest.raises(Killed):
+            a.eng.apply_commands()
+        a.restart()
+    else:
+        a.eng._end_run("stopped", "stopped by user")
+    real = a.eng.store.select
+
+    def select(table, *args, **kw):
+        if table == "run":
+            raise ConnectionError("no answer")
+        return real(table, *args, **kw)
+
+    monkeypatch.setattr(a.eng.store, "select", select)
+    a.eng.apply_commands()
+    p = _row(a, "s")["payload"]
+    assert _row(a, "s")["applied_at"] and "refused" not in p and "error" not in p
+    assert (p["run_checked"], p["run_changed"]) == (False, False) and _events(a, "command_rejected") == []
 
 
 def test_a_sale_without_a_run_whose_own_run_cannot_be_found_is_refused(tmp_path):
@@ -314,6 +342,46 @@ def test_sql_a_second_try_with_the_same_key_gets_the_first_answer(runs):
     psql(f"update kaibot.run set status = 'stopped' where id = {cur};", uid=None)
     n = len(queued())
     assert send("flatten_and_stop", {"expected_run": cur}, "retry-key-1")["queued"] is True and len(queued()) == n
+
+
+@needs_pg
+def test_sql_the_same_key_with_other_content_is_refused_and_says_what_is_stored(runs):
+    """QA-Ops on #1987: the retry's own id was reported as checked while the stored command had none."""
+    old, cur = runs
+    sale = "flatten_and_stop"
+    for i, (first, kind, again) in enumerate([
+            ((sale, {}), sale, {"expected_run": cur}),
+            ((sale, {"expected_run": None}), sale, {"expected_run": old}),
+            ((sale, {"expected_run": None}), sale, {"expected_run": cur}),
+            ((sale, {"expected_run": cur}), sale, {"expected_run": None}),
+            (("pause", {"expected_run": old}), "pause", {"expected_run": cur}),
+            (("pause", {"expected_run": cur}), sale, {"expected_run": cur}),
+            (("pause", {}), sale, {}),
+            (("pause", {"expected_run": cur}), sale, {}),
+            (("set_level", {"level": "balanced", "expected_run": cur}), "set_level",
+             {"level": "aggressive", "expected_run": cur}),
+            (("set_level", {"level": "balanced"}), "set_level", {"level": "aggressive"})]):
+        key = f"other-content-{i}"
+        assert send(*first, key)["queued"] is True
+        n, stored = len(queued()), queued()[-1]
+        assert send(kind, again, key) == ("KB412", "key_used", {
+            "kind": first[0], "expected_run": stored.get("expected_run"), "current_run": cur}), i
+        assert len(queued()) == n and queued()[-1] == stored
+
+
+@needs_pg
+def test_sql_the_same_press_again_is_answered_from_the_stored_command(runs):
+    old, cur = runs
+    send("flatten_and_stop", {"expected_run": None}, "stored-key-1")
+    unchecked = {"queued": True, "run_checked": False, "run_changed": False, "current_run": cur}
+    assert send("flatten_and_stop", {"expected_run": "abc"}, "stored-key-1") == unchecked
+    send("flatten_and_stop", {}, "stored-key-2")
+    assert send("flatten_and_stop", {"expected_run": None}, "stored-key-2") == unchecked
+    assert send("flatten_and_stop", {}, "stored-key-2") == {"queued": True}
+    assert send("pause", {"expected_run": old}, "stored-key-3") == send("pause", {"expected_run": old}, "stored-key-3")
+    psql("update kaibot.command set applied_at = now(), payload = payload || '{\"run_checked\": false, "
+         f"\"run_changed\": false, \"current_run\": {old}}}'::jsonb where idempotency_key = 'stored-key-3';", uid=None)
+    assert send("pause", {"expected_run": str(old)}, "stored-key-3") == {**unchecked, "current_run": old}
 
 
 @needs_pg

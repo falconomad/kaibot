@@ -161,8 +161,9 @@ class Commands:
                 self._journal_intact()  # damage a handler caught itself: the command is not applied
                 if kind in RUN_COMMANDS and EXPECTED_RUN in pl:  # #1984: on which run, and was it the one named
                     named, on = run_id_of(pl[EXPECTED_RUN]), run_id_of(rid)
-                    checked = named is not None and (on is not None or rid is None)
-                    pl = {**pl, "current_run": rid, "run_checked": checked, "run_changed": checked and named != on}
+                    checked = named is not None and (on is not None or (rid is None and self._run_over(named) is True))
+                    pl = {**pl, "current_run": rid, "run_checked": checked,  # no run left: not another run
+                          "run_changed": named is not None and on is not None and named != on}
                     self.store.mark_applied(c["id"], pl)
                 else:
                     self.store.mark_applied(c["id"])
@@ -528,7 +529,8 @@ class Commands:
         - `flatten_and_stop` is refused only when the current run is KNOWN to be another one (Product, 22 Dec 2026):
           with an id that cannot be read it is carried out, and said (`run_checked: false`).
         - `flatten_and_stop` with no run left, whose own run is over: that is what was asked for (a crash between the
-          run's end and the command's mark), so it is done, not refused."""
+          run's end and the command's mark), so it is done, not refused. Nor is it refused when that run's row cannot
+          be read (QA-Ops on #1987): the stocks may have been sold; it is said as not checked."""
         if kind not in RUN_COMMANDS or EXPECTED_RUN not in pl:
             return None
         named = run_id_of(pl[EXPECTED_RUN])
@@ -543,17 +545,20 @@ class Commands:
                 ("run_unreadable", "the current run's id cannot be read: nothing was done")
         if cur == named:
             return None
-        if kind == "flatten_and_stop" and not self.run:
-            try:
-                rows = self.store.select("run", {"id": f"eq.{named}"})
-            except Exception as e:
-                self._journal_intact(cause=e)
-                log.warning("command %s: run %s could not be read (%s)", kind, named, str(e)[:120])
-                rows = []
-            if rows and rows[0].get("status") in ("ended", "stopped"):
-                return None
+        if kind == "flatten_and_stop" and not self.run and self._run_over(named) is not False:
+            return None
         return "run_changed", (f"it was meant for run {named}, the current run is {cur if cur else 'none'}: "
                                "nothing was done")
+
+    def _run_over(self, rid: int) -> bool | None:
+        """Whether this run has ended or was stopped; None when its row cannot be read."""
+        try:
+            rows = self.store.select("run", {"id": f"eq.{rid}"})
+        except Exception as e:
+            self._journal_intact(cause=e)
+            log.warning("run %s could not be read (%s)", rid, str(e)[:120])
+            return None
+        return bool(rows) and rows[0].get("status") in ("ended", "stopped")
 
     def _reject_command(self, c: dict, why: str, code: str = "other") -> None:
         """A refused command: marked applied with the reason (it is never looked at again) and one

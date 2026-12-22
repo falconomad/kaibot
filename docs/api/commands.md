@@ -21,6 +21,9 @@ pause sells nothing and is undone with Resume. Say it when it happened: "This pa
   come only when the key was sent; without them in the answer the server is older than 0110 and checked nothing.
 - **Refused at once:** `error.code` `KB412`, `error.hint` `run_changed` or `run_unreadable`, `error.details` a JSON text
   `{ expected_run, current_run }`.
+- **The key is taken:** a `p_idem` that already belongs to another kind, level or named run is refused with hint
+  `key_used` and details `{ kind, expected_run, current_run }`, the first and second of the stored command. Nothing new was
+  queued; send the press again with a new key. This also holds when `expected_run` is left out.
 - **Refused later:** the engine checks again when it takes the command; the run can change in between, for example when a
   waiting new run starts first. Ask `kb_command_result(p_idem)` with the command's own key until it is not `waiting`:
 
@@ -31,11 +34,14 @@ export interface CommandResult {
   reason?: "run_changed" | "run_unreadable" | "other" | null;   // only when refused
   message?: string | null;      // the engine's words, for a detail line
   expected_run?: number | null;
-  current_run?: number | null;  // the run it was carried out on, or the current one when it was refused
+  current_run?: number | null;  // the run it was carried out on, or the current one when it was refused; null also for a
+                                // sale that was finished just before the engine restarted (done, run_changed false)
   run_changed?: boolean;        // a pause that paused another run
-  run_checked?: boolean | null; // false: carried out without knowing which run was meant; null: not taken yet, or no key
+  // false: carried out without knowing which run was meant. null: not taken yet, no expected_run was sent, a level change
+  // that was finished just before the engine restarted, or an engine from before 0110 took it
+  run_checked?: boolean | null;
 }
 ```
 
-The same `p_idem` again gets its first answer, also when the command itself has ended the run since. A refusal by the
-engine is also a `command_rejected` event, with `code`, `expected_run` and `current_run`.
+The same `p_idem` with the same content gets its first answer again, read from the stored command, also when the command
+itself has ended the run since. A refusal by the engine is also a `command_rejected` event, with `code`, `expected_run` and `current_run`.
