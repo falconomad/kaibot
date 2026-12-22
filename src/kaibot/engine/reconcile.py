@@ -313,6 +313,24 @@ def _shown_mismatch(have: list[Difference], shown) -> str | None:
     return None
 
 
+def _split_foreign(shown) -> tuple[set[str] | None, list]:
+    """#1591 E26-8: (the activity ids of the `foreign_fill` rows of the owner's `shown`, the other rows). None for
+    the ids when a `foreign_fill` row names no activity, or `shown` is not a list of rows."""
+    if not isinstance(shown, list | tuple):
+        return None, []
+    named: set[str] = set()
+    rest = []
+    for x in shown:
+        if isinstance(x, Mapping) and x.get("kind") == "foreign_fill":
+            act = x.get("activity")
+            if act is None or not str(act).strip():
+                return None, []
+            named.add(str(act))
+        else:
+            rest.append(x)
+    return named, rest
+
+
 def _diff(d: dict) -> Difference:
     return Difference(d["kind"], d.get("symbol"), {k: v for k, v in d.items() if k not in ("kind", "symbol")})
 
@@ -438,9 +456,21 @@ class Reconciler:
         shown = [d for d in self.last.diffs if d.offset is not None]
         seen_fills = _foreign_ids(self.last.diffs)
         if owner is not None:
-            why = _shown_mismatch(shown, owner)
-            if why:
-                raise ValueError("nothing accepted: " + why)
+            # #1591 E26-8: the dashboard names each fill on an unknown order it showed (`foreign_fill` rows with the
+            # activity id, migration 0099); only those are accepted. A named fill that is not open refuses it all.
+            named, owner = _split_foreign(owner)
+            if named is None:
+                raise ValueError("nothing accepted: the command does not say which differences were shown")
+            if named - seen_fills:
+                raise ValueError("nothing accepted: a fill on an unknown order that was shown is no longer open: "
+                                 "check again and accept what is left")
+            seen_fills = named
+            if owner or shown:
+                why = _shown_mismatch(shown, owner)
+                if why:
+                    raise ValueError("nothing accepted: " + why)
+            elif not named:
+                raise ValueError("nothing accepted: the command does not say which differences were shown")
         if not shown and not seen_fills:
             return
         # issue #179: read the venue again; accept only what is still there at the value shown
