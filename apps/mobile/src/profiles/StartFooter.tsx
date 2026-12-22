@@ -1,6 +1,7 @@
 // The start of a run (the web's profiles/StartFooter.tsx; words and rules: profiles/startview.ts): the pot, Side or Main
 // run while one is in progress, what a main run sells and ends, the button. While it is being sent the button is busy,
 // and the sheet around it does not close.
+import { Stack } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { POT_RANGE, clampPot, potText, startView, typedPot } from "@kaibot/shared/profiles/startview";
@@ -13,7 +14,7 @@ import { Press } from "../ui/Press";
 import { StepButton } from "../ui/Slider";
 import { T } from "../ui/Text";
 import { NoteBox } from "./NoteBox";
-import { buzz } from "../ui/platform";
+import { buzz, useBackCloses } from "../ui/platform";
 
 export function PotField({ amount, setAmount }: { amount: number | null; setAmount: (n: number | null) => void }) {
   const t = useTheme();
@@ -44,8 +45,11 @@ export function RolePick({ role, setRole, sideLive }: { role: RunRole; setRole: 
 }
 export function StartFooter({ s, label, intent, disabled = false, note }: { s: ProfileStart; label: string; intent: Omit<StartIntent, "amount" | "role">; disabled?: boolean; note?: string | null }) {
   const t = useTheme(), [role, setRole] = useState<RunRole>(s.sideLive ? "side" : "main"), v = startView(s, role, label, disabled), once = useOnce();
+  // no way back while the start is on its way: the owner would leave without knowing whether a run began
+  useBackCloses(s.start.isPending, () => {}, true);
   return (
     <View style={{ gap: t.space[3] }}>
+      <Stack.Screen options={{ gestureEnabled: !s.start.isPending }} />
       <PotField amount={s.amount} setAmount={s.setAmount} />
       {s.current && <RolePick role={role} setRole={setRole} sideLive={s.sideLive} />}
       {v.side && <T size="cap" tone="text3">{v.side}</T>}

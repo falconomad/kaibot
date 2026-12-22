@@ -1,6 +1,6 @@
 // Starting a run and making a side run the main run (#1409, #1407): never on a single tap from the page, never half sent
 // when Android's back is pressed, one key per intent, and the names and arguments the web sends.
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { StartScreen } from "../profiles/StartScreen";
 import { SideRunScreen } from "../profiles/SideRunScreen";
 import { RunMenu } from "../profiles/RunMenu";
@@ -96,4 +96,38 @@ test("the run menu names the side run simulated and not tested, and opens its pa
   await draw(<RunMenu open onClose={jest.fn()} run={RUN} runs={[RUN]} todayPnl={-63.4} />);
   await fireEvent.press(await screen.findByRole("button", { name: /^My tech mix, Custom.*simulated, not sent to Alpaca · simulated, not tested/ }));
   expect(router.push).toHaveBeenCalledWith("/side/2");
+});
+
+test("a start without an answer keeps its key when the page is left and the same start is sent again", async () => {
+  const start = async () => {
+    await press("Next");
+    await fireEvent.press(await screen.findByTestId("start-run"));
+  };
+  answers.kb_profile_list = [{ id: 40, kind: "default", name: "kaibo default", version: 1, settings: {}, effective: {}, nets_off: [], market_filter_off: false, active_run_id: null }];
+  let fail: (e: Error) => void = () => {};
+  answers.kb_side_run_start = new Promise((_, no) => { fail = no; });
+  const first = await draw(<StartScreen />);
+  await start();
+  await waitFor(() => expect(sent("kb_side_run_start")).toHaveLength(1));
+  await act(async () => { fail(new Error("No answer came within 20 seconds.")); });
+  await first.unmount();
+  answers.kb_side_run_start = side;
+  await draw(<StartScreen />);
+  await start();
+  await waitFor(() => expect(sent("kb_side_run_start")).toHaveLength(2));
+  expect(sent("kb_side_run_start")[1]).toEqual(sent("kb_side_run_start")[0]);
+});
+
+test("stopping a side run asks first: a tap sends nothing, Keep it running neither; the second button stops it once", async () => {
+  answers.kb_side_run_stop = { ...side, status: "stopped" };
+  await draw(<SideRunScreen />);
+  await fireEvent.press(await screen.findByTestId("stop-side"));
+  expect(await screen.findByText("It plays no more evenings, and this cannot be undone. Your main run stays as it is.")).toBeTruthy();
+  await press("Keep it running");
+  await waitFor(() => expect(screen.queryByText("Stop this side run?")).toBeNull());
+  expect(sent("kb_side_run_stop")).toHaveLength(0);
+  await fireEvent.press(screen.getByTestId("stop-side"));
+  const go = await screen.findByTestId("stop-side-go");
+  await Promise.all([fireEvent.press(go), fireEvent.press(go)]);
+  await waitFor(() => expect(sent("kb_side_run_stop")).toEqual([["kb_side_run_stop", { p_id: 2 }]]));
 });

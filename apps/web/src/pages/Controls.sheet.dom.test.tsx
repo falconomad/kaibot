@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // #1323 (UI-05): "Sell everything and end the run…" confirms in a sheet: count and value from the book, focus on
 // "Keep running", Escape cancels, the red button names the count; the command is the same flatten_and_stop.
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { activate, all, doing, mount, press, q, reducedMotionOn, settle, unmount } from "../a11y/dom";
 import { Controls } from "./Controls";
@@ -91,4 +92,39 @@ describe("Sell everything confirmation", () => {
     await settle();
     expect((rec.command.mock.calls[0] as unknown[])[0]).toBe("pause");
   });
+  it("another run comes on the screen: the question closes, says so in words, and nothing is sent", async () => {
+    await mount(<Swap />, { seeds: [{ key: ["book", 1], data: parseBook(RAW_BOOK, 1) }] });
+    await activate(btn("Sell everything and end the run…")!);
+    await settle();
+    expect(q('[role="dialog"]')).not.toBeNull();
+    await doing(() => { swap(); });
+    await settle(400);
+    expect(q('[role="dialog"]')).toBeNull();
+    expect(document.body.textContent).toContain("Another run is on the screen now (Paper 9), so the question was closed. Nothing was sent.");
+    expect(rec.command).not.toHaveBeenCalled();
+    await activate(btn("Sell everything and end the run…")!);
+    expect(document.body.textContent).not.toContain("Another run is on the screen now");
+  });
+  it("while a new run waits for its start, the question says that the sale ends that one too", async () => {
+    await mount(<Controls run={run} overview={{ ...emptyOverview(run), pending_commands: [{ kind: "new_run", ts: new Date().toISOString(), payload: {} }] }} />);
+    await activate(btn("Sell everything and end the run…")!);
+    expect(q('[role="dialog"]')!.textContent).toContain("A new run is waiting to start: kaibo sells this run's stocks for it first. Sell everything waits behind it, so it then ends the new run too.");
+    expect(btn("Sell everything and end the run")!.disabled).toBe(false); // #1974: it can always be sent
+  });
+  it("the second tap of a double tap does not reach the sheet's own buttons", async () => {
+    await mount(<Controls run={run} overview={emptyOverview(run)} />);
+    await activate(btn("Sell everything and end the run…")!);
+    const go = btn("Sell everything and end the run")!, tap = () => doing(() => { go.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 })); });
+    await tap();
+    expect(rec.command).not.toHaveBeenCalled();
+    await settle(420);
+    await tap();
+    expect(rec.command).toHaveBeenCalledTimes(1);
+  });
 });
+let swap = () => {};
+function Swap() {
+  const [r, set] = useState(run);
+  swap = () => set({ ...run, id: 9, label: "Paper 9" });
+  return <Controls run={r} overview={emptyOverview(r)} />;
+}

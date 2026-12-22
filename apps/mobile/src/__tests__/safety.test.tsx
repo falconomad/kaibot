@@ -1,8 +1,10 @@
 // Pause buying and Sell everything on the phone (#1407): the same commands as the web, one key per intent, never on a
 // single tap, never half sent when Android's back button is pressed.
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { useState } from "react";
 import { Controls } from "../safety/Controls";
 import { SafetyScreen } from "../safety/SafetyScreen";
+import { SETTLE } from "../ui/Sheet";
 import { RUN, overview } from "../testkit/fixtures";
 import { draw, makeFrame } from "../testkit/render";
 import { api } from "../webapi";
@@ -72,6 +74,31 @@ test("Safety shows the controls while the engine's health is still loading", asy
   await draw(<SafetyScreen />, { frame: makeFrame() });
   expect(screen.getByRole("button", { name: "Pause buying" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Sell everything and end the run…" })).toBeTruthy();
+});
+
+test("another run comes on the screen: the question closes with a sentence, nothing is sent", async () => {
+  let swap = () => {};
+  const Swap = () => { const [r, set] = useState(RUN); swap = () => set({ ...RUN, id: 99, label: "Paper 9" }); return <Controls run={r} overview={overview()} />; };
+  await draw(<Swap />, { frame: makeFrame() });
+  await press("Sell everything and end the run…");
+  await act(async () => { swap(); });
+  await waitFor(() => expect(screen.queryByText("Sell everything and end this run?")).toBeNull());
+  expect(screen.getByText(/^Another run is on the screen now \(Paper 9\), so the question was closed\. Nothing was sent\./)).toBeTruthy();
+  expect(command).not.toHaveBeenCalled();
+});
+test("while a new run waits for its start, the question says that the sale ends that one too", async () => {
+  await draw(<Controls run={RUN} overview={overview({ pending_commands: [{ kind: "new_run", ts: new Date().toISOString(), payload: {} }] as never })} />, { frame: makeFrame() });
+  await press("Sell everything and end the run…");
+  expect(screen.getByText(/^A new run is waiting to start: .* so it then ends the new run too\.$/)).toBeTruthy();
+  expect(screen.getByTestId("sell-confirm")).toBeEnabled();
+});
+test("a sheet's buttons take no touch in its first moment", async () => {
+  await show();
+  await press("Sell everything and end the run…");
+  const holds = () => screen.getByTestId("sell-sheet").props.onStartShouldSetResponderCapture() as boolean;
+  expect(holds()).toBe(true);
+  await new Promise((r) => setTimeout(r, SETTLE + 20));
+  expect(holds()).toBe(false);
 });
 
 test("two taps in one moment send one command", async () => {

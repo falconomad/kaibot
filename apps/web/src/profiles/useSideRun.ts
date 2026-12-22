@@ -18,12 +18,14 @@ export function useSideRun(id: number, onPromoted: () => void) {
   const res = useQuery({ queryKey: PK.side(id), queryFn: () => profilesRpc.sideResults(id), enabled: Number.isFinite(id), retry: false });
   const keys = useRef(intentKeys()).current;
   const [asking, setAsking] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const [typed, setTyped] = useState("");
   const refresh = () => { void qc.invalidateQueries({ queryKey: PK.sides }); void qc.invalidateQueries({ queryKey: PK.side(id) }); };
   const stop = useMutation({
     mutationFn: async () => { const r = await profilesRpc.sideStop(id).catch((e: unknown) => { throw new Error(profileErrorWords(e)); }); if (!r) throw new Error("side runs are not in the database yet"); return r; },
-    onSuccess: refresh,
+    onSuccess: () => { setStopping(false); refresh(); },
   });
+  const stopOut = useRef(false);
   const promote = useMutation({
     /** the typed words: what the web's field holds, or what the phone's confirmation passes along */
     mutationFn: async (said: string | void) => {
@@ -38,6 +40,10 @@ export function useSideRun(id: number, onPromoted: () => void) {
   const data = res.data ?? null;
   return { res, data, words: data ? sideWords({ label: data.label || data.run.label }) : "", asking, typed, setTyped, ok: typed.trim().toLowerCase() === PROMOTE_WORDS, stop, promote,
     ask: () => { promote.reset(); setTyped(""); setAsking(true); }, keep: () => setAsking(false),
+    /** stopping asks first: it cannot be undone (Product, 22 Dec 2026) */
+    asksStop: stopping, askStop: () => { stop.reset(); setStopping(true); }, keepRunning: () => { if (!stop.isPending) setStopping(false); },
+    /** one command per press: the mutation is busy only from its next draw on */
+    stopNow: () => { if (stopOut.current) return; stopOut.current = true; stop.mutate(undefined, { onSettled: () => { stopOut.current = false; } }); },
     stopError: stop.isError ? said(stop.error, `Not stopped: ${stop.error instanceof Error ? stop.error.message : String(stop.error)}.`) : null,
     promoteError: promote.isError ? said(promote.error, `Not done: ${promote.error instanceof Error ? promote.error.message : String(promote.error)}.`) : null };
 }
@@ -52,7 +58,8 @@ export const sidePot = (r: SideRun) => ({
 export const SIDE_WORDS = {
   notTested: "Custom paper run: not tested.",
   how: (r: SideRun) => `Played each evening with ${NAME}'s paper fill model at the closing price; never sent to Alpaca.${r.status !== "active" ? ` This side run has ${r.status === "promoted" ? "become the main run" : r.status}.` : ""}`,
-  make: "Make it the main run…", stop: "Stop this side run", stopping: "Stopping…",
+  make: "Make it the main run…", stop: "Stop this side run…", stopping: "Stopping…",
+  stopTitle: "Stop this side run?", stopAsk: "It plays no more evenings, and this cannot be undone. Your main run stays as it is.", stopKeep: "Keep it running", stopGo: "Stop the side run",
   title: "Make this side run the main run?",
   ask: (r: SideRun) => ["This replaces your main run.", ` It sells everything the main run holds as soon as the market is open, ends it for good, and starts ${r.profile.name} on the Alpaca paper account with ${money(r.amount_usd)}. The side run stops.`] as const,
   type: "Type replace main run to confirm", wrong: "Type the three words replace main run", keep: "Keep my main run", go: "Replace the main run", sending: "Sending…",

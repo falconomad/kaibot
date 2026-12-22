@@ -20,6 +20,7 @@ import { DISCARD_NOTE, FIELD_HINTS, FILTER_CHOICES, HAND_PICKED, IDEA_FIRST, LOC
 import { serverNow } from "@kaibot/shared/serverclock";
 import { useRuleDraft } from "@kaibot/shared/webRuleDraft";
 import { useRunCtx } from "../run";
+import { useOnce } from "../once";
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
@@ -151,6 +152,7 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
   ];
 
   // a stored draft can be copied or discarded from here
+  const once = useOnce();
   const dup = useMutation({ mutationFn: () => saveDraft(null, copyName(shown), fields, why), onSuccess: (s) => { d.putInLibrary(s); qc.setQueryData(["rule", s.id], s); router.replace(ruleHref(s.id) as never); } });
   const drop = useMutation({ mutationFn: () => retire(id.current!), onSuccess: () => { d.forget(); setDiscard(false); toRules({ discarded: shown }); } });
   const fresh = !rule && drafted === null && from === null && !fields.signals.length && !id.current;
@@ -235,7 +237,7 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
           </Animated.View></View>
           {!fresh && <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: t.space[4] }}>
             <Button kind="link" label="Start from an example…" onPress={() => setStarters(true)} /><Button kind="link" label="Describe an idea…" onPress={() => setDescribe(true)} />
-            {id.current && <><Button kind="link" label={dup.isPending ? "Copying…" : "Duplicate"} disabled={dup.isPending} onPress={() => dup.mutate()} /><Button kind="link" label="Discard draft…" onPress={() => setDiscard(true)} /></>}
+            {id.current && <><Button kind="link" label={dup.isPending ? "Copying…" : "Duplicate"} disabled={dup.isPending} onPress={() => once((o) => dup.mutate(undefined, o))} /><Button kind="link" label="Discard draft…" onPress={() => setDiscard(true)} /></>}
           </View>}
           {dup.isError && <Alert>{said(dup.error, `Not copied: ${errText(dup.error)}. Try again.`)}</Alert>}
         </ScrollView>

@@ -12,6 +12,7 @@ import { deviceStore, retire, saveDraft } from "@kaibot/shared/rulesApi";
 import { ROAD_CARDS, roadSeen, setRoadSeen, trackChip } from "@kaibot/shared/ruletrack";
 import { COUNT_AGAIN, DELETE_ASK, EMPTY_GROUP, NO_STORAGE, TEMPLATES_NOTE } from "@kaibot/shared/ruleWords";
 import { useRunCtx } from "../run";
+import { useOnce } from "../once";
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
@@ -113,12 +114,13 @@ function RuleRow({ r }: { r: StoredRule }) {
 function DraftMenu({ r, open, onClose }: { r: StoredRule; open: boolean; onClose: () => void }) {
   const qc = useQueryClient(), [ask, setAsk] = useState(false);
   const done = () => { void qc.invalidateQueries({ queryKey: ["rules"] }); };
+  const once = useOnce();
   const dup = useMutation({ mutationFn: () => saveDraft(null, copyName(r.name), r.fields, r.why), onSuccess: (s) => { done(); onClose(); go(ruleHref(s.id)); } });
   const del = useMutation({ mutationFn: () => retire(r.id), onSuccess: (ok) => { if (ok) { onClose(); done(); } } });
   return (
     <Sheet open={open} onClose={() => { setAsk(false); onClose(); }} title={r.name} busy={del.isPending}>
       {!ask ? <>
-        <Button full label={dup.isPending ? "Duplicating…" : "Duplicate as a new draft"} disabled={dup.isPending} onPress={() => dup.mutate()} />
+        <Button full label={dup.isPending ? "Duplicating…" : "Duplicate as a new draft"} disabled={dup.isPending} onPress={() => once((o) => dup.mutate(undefined, o))} />
         <Button full kind="danger" label="Delete draft…" onPress={() => setAsk(true)} />
       </> : <>
         <T>{DELETE_ASK(r.name)}</T>

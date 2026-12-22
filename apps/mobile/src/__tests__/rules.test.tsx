@@ -272,3 +272,14 @@ test("a slider's value under the finger stays inside its own range", () => {
   expect(valueAt(316, 332, 1, 100, 5, 30)).toBe(30);
   expect(valueAt(166, 332, 0, 100, 0, 100)).toBe(50);
 });
+
+test("Duplicate pressed twice in one moment makes one copy", async () => {
+  serve([rule(1, "My draft", "draft")]);
+  server.__answers.kb_rule_save = () => new Promise(() => {});
+  await draw(<RulesScreen />, { frame: makeFrame() });
+  await fireEvent.press(await screen.findByRole("button", { name: "More for “My draft”" }));
+  const b = await screen.findByRole("button", { name: "Duplicate as a new draft" });
+  await Promise.all([fireEvent.press(b), fireEvent.press(b)]);
+  await waitFor(() => expect(sent("kb_rule_save").length).toBeGreaterThan(0));
+  expect(sent("kb_rule_save")).toHaveLength(1);
+});
