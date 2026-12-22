@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadShapes, PageSkeleton, SKELETON_DELAY_MS, skeletonFor, type SkeletonPage } from "./components/PageSkeleton";
-import { pageTitle } from "./lib/pagetitle";
+import { pageHeading } from "./lib/pagetitle";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root | null = null;
@@ -38,11 +38,11 @@ describe("PageSkeleton", () => {
   });
 
   it("the page's name stands there at once, before any bar, and only once", async () => {
-    await render(<PageSkeleton page="closed" title={pageTitle("/positions")} />);
+    await render(<PageSkeleton page="closed" title={pageHeading("/positions")} />);
     const s = document.querySelector(".psk")!;
     expect(s.textContent).toBe("Portfolio");
     expect(s.querySelector(".sk")).toBeNull();
-    expect(["/", "/positions/12", "/rule/lists", "/safety/"].map(pageTitle)).toEqual([null, null, "Rules", "Safety"]);
+    expect(["/", "/positions/12", "/rule/lists", "/safety/"].map(pageHeading)).toEqual([null, null, "Rules", "Safety"]);
   });
 
   it("every bar is hidden from screen readers, and there is one status per page", async () => {
