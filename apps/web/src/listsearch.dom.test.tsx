@@ -83,7 +83,7 @@ describe("B7-10 / C7-8: a company by its name", () => {
     expect(resolveTyped("ARM")).toBeNull();  // short and ticker-shaped: never read as a name
   });
   it("shows suggestions while typing; a tap adds the ticker; Enter on a name adds its ticker", async () => {
-    await mount(<StockLists />, { ctx, path: "/rule/lists", route: "/rule/lists" });
+    await mount(<StockLists />, { ctx, path: "/rule/lists?new=1", route: "/rule/lists" });
     await settle();
     await typeIn(box(), "nvid");
     const row = document.querySelector<HTMLButtonElement>('button[aria-label^="Add NVDA"]');
@@ -105,7 +105,7 @@ describe("B7-10 / C7-8: a company by its name", () => {
 
 describe("B7-12: Undo for a removed ticker", () => {
   it("says Removed X with Undo, which puts it back in its place; it goes after 5 s", async () => {
-    await mount(<StockLists />, { ctx, path: "/rule/lists", route: "/rule/lists" });
+    await mount(<StockLists />, { ctx, path: "/rule/lists?new=1", route: "/rule/lists" });
     await settle();
     await typeIn(box(), "AAPL MSFT AMZN ");
     await settle();
@@ -130,14 +130,16 @@ describe("B7-11: lists as rows, the editor named, the next step", () => {
     await mount(<StockLists />, { ctx, path: "/rule/lists", route: "/rule/lists" });
     await settle(); await settle();
     expect(page()).toContain("3 stocks · needs 2 more for a rule");
+    await click([...document.querySelectorAll("a")].find((a) => a.textContent === "+New list"));
+    await settle();
     expect(page()).toContain("0 of 40 tickers");
-    expect(document.querySelector(".kb-ml-editing")?.textContent).toBe("New list");
+    expect(document.querySelector("h1")?.textContent).toBe("New list");
     await typeIn(document.querySelector<HTMLInputElement>("#ml-name")!, "Five");
     await typeIn(box(), "AAPL MSFT AMZN NVDA GOOGL ");
     await settle(); await settle();
     await click(button("Save list"));
     await settle(); await settle();
-    expect(document.querySelector(".kb-ml-editing")?.textContent).toBe("Editing “Five”");
+    expect(document.querySelector("h1")?.textContent).toBe("Five");
     const go = [...document.querySelectorAll("a")].find((a) => a.textContent?.includes("Use in a new rule"));
     expect(go?.getAttribute("href")).toBe("/rule/rules/new?list=Five");
   });

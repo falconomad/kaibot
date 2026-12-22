@@ -58,7 +58,7 @@ def page(browser, dist, mock, w, h, path):
 
 def start(pg):
     pg.get_by_role("checkbox").check()
-    pg.get_by_role("button", name="Request it on paper from", exact=False).click()
+    pg.get_by_role("button", name="Request it").click()
     pg.wait_for_timeout(1200)
 
 
@@ -66,7 +66,7 @@ def run(browser, dist, fails: list[str]) -> None:
     for w, h in WIDTHS:
         ctx, pg = page(browser, dist, R7Mock(mc.CLOSED), w, h, "/rule/rules/2/experiment")
         look(pg, "r7_did_not_pass", w, fails, must=("Only a rule that passed its own test can run as a paper experiment.",),
-             never=("I confirm each of the first", "Request it on paper from", "Ends on"))
+             never=("I confirm each of the first", "Request it", "Ends on"))
         ctx.close()
 
         m = R7Mock(mc.CLOSED)
@@ -86,7 +86,7 @@ def run(browser, dist, fails: list[str]) -> None:
             body = look(pg, nm, w, fails, must=(sentence,))
             if any(r in body for r in RAW):
                 fails.append(f"{nm} @{w}: the raw error reached the page")
-            pg.get_by_role("button", name="Request it on paper from", exact=False).click()  # a retry keeps the key
+            pg.get_by_role("button", name="Request it").click()  # a retry keeps the key
             pg.wait_for_timeout(1200)
             if len(m.keys) != 2 or m.keys[0] != m.keys[1]:
                 fails.append(f"{nm} @{w}: a retry sent keys {m.keys}, not the same key twice")

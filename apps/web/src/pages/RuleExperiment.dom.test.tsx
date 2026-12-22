@@ -30,7 +30,7 @@ vi.mock("../lib/rulesRpc", () => ({ rulesRpc: {
 
 const ctx = ctxFor(paperRun({ level: "balanced" }));
 const page = () => (document.body.textContent ?? "").replace(/\s+/g, " ");
-const startBtn = () => [...document.querySelectorAll("button")].find((b) => /^(Request it on paper|Requesting)/.test(b.textContent ?? ""));
+const startBtn = () => [...document.querySelectorAll("button")].find((b) => /^(Request it|Requesting)/.test(b.textContent ?? ""));
 const settle = (ms = 0) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
 const err = (code: string, message: string, hint?: string) => Object.assign(new Error(message), { code, hint });
 const open = async () => { await mount(<RuleExperiment />, { ctx, path: "/rule/rules/7/experiment", route: "/rule/rules/:id/experiment" }); await settle(); };

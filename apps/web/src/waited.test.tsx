@@ -36,7 +36,7 @@ describe("B7-5: the time waited", () => {
     vi.useFakeTimers({ now: at("2026-12-18T02:00:00Z"), toFake: ["Date"] });
     const html = render(<RuleResult rule={queued} />);
     vi.useRealTimers();
-    expect(html).toContain('<p class="muted num rules-waited" style="margin-bottom:0">Waiting 4 h so far, since it was locked Thu 17 Dec.</p>');
-    expect(html.indexOf("rules-waited")).toBeGreaterThan(html.indexOf("Waiting for its test: expected by Fri 18 Dec."));
+    expect(html).toContain('<span class="num rules-waited">Waiting 4 h so far, since it was locked Thu 17 Dec.</span>');
+    expect(html.indexOf("rules-waited")).toBeGreaterThan(html.indexOf("Expected by Fri 18 Dec."));
   });
 });

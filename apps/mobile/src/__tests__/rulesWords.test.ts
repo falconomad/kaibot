@@ -11,7 +11,7 @@ const code = files(join(__dirname, "../../../web/src")).map((f) => readFileSync(
 const web = [[true, true], [true, false], [false, true], [false, false]].map(([a, b]) => plain(code, a, b)).join("\n");
 
 /** What only the phone says: the names a screen reader needs where the web has a landmark or its own markup. */
-const OWN = ["Rules and lists", "Your rule so far", "Open its settings", "Opens in the browser", "To change this list edit it in My lists", "Couldn t load this rule", "Undo the level change", "the real money review", "blue the rule dotted the same amount in SPY"];
+const OWN = ["Rules and lists", "Your rule so far", "Open its settings", "Back to My lists", "Opens in the browser", "To change this list edit it in My lists", "Couldn t load this rule", "Undo the level change", "the real money review", "blue the rule dotted the same amount in SPY"];
 
 const said = (src: string): string[] => {
   const own = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1").replace(/^import .*$/gm, "");

@@ -24,11 +24,12 @@ export function Sheet({ open, onClose, title, label, children, start, nav, foote
   const t = useTheme(), still = useStill(), edge = useEdges(), { height } = useWindowDimensions();
   const [shown, setShown] = useState(open), since = useRef(0);
   if (open && !shown) setShown(true);
+  useEffect(() => { if (open) since.current = Date.now(); }, [open]);
   const y = useSharedValue(height), light = useSharedValue(0);
   const gone = useCallback(() => setShown(false), []);
   useEffect(() => {
     if (!shown) return;
-    if (open) { since.current = Date.now(); y.set(still ? 0 : withTiming(0, timing("sheet"))); light.set(still ? 1 : withTiming(1, timing("base"))); return; }
+    if (open) { y.set(still ? 0 : withTiming(0, timing("sheet"))); light.set(still ? 1 : withTiming(1, timing("base"))); return; }
     if (still) { y.set(height); light.set(0); const id = setTimeout(gone, 0); return () => clearTimeout(id); }
     light.set(withTiming(0, timing("sheetOut", "easeOut")));
     y.set(withTiming(height, timing("sheetOut", "easeOut"), () => { scheduleOnRN(gone); }));

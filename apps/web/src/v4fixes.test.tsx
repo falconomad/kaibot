@@ -5,7 +5,8 @@ import appCss from "./app.css?raw";
 import toggleCss from "./components/toggle.css?raw";
 import listsCss from "./pages/lists.css?raw";
 // #723: the list editor's rules come with its chunk (pages/lists.css); together they are what that page gets
-const css = `${appCss}\n${listsCss}`;
+import cardsCss from "./components/cards.css?raw";
+const css = `${appCss}\n${listsCss}\n${cardsCss}`;
 import { Shell } from "./components/Shell";
 import { ExperimentBadge } from "./components/Experiment";
 import { paperRun, render, text } from "./pages/testkit";
@@ -18,8 +19,8 @@ describe("v4 PR 1 fixes", () => {
     const sizes = [...css.matchAll(/font-size:\s*(\d+(?:\.\d+)?)px/g)].map((m) => Number(m[1]));
     expect(sizes.filter((s) => s < 12)).toEqual([]);
   });
-  it("carousel cards contain their absolutely positioned text, so the page never widens (audit #1)", () =>
-    expect(css).toMatch(/\.kb-lgrid > \* \{ position: relative; \}/));
+  it("cards contain their absolutely positioned text, so the page never widens (audit #1)", () =>
+    expect(css).toMatch(/\.lc \{ position: relative;/));
   it("shell and list controls are at least 44 px tall (audit #7)", () => {
     for (const sel of [".brand", ".chip", ".range button", ".kb-tog", ".kb-chip-x"])
       expect(sel === ".kb-tog" ? toggleCss : css, sel).toMatch(new RegExp(`${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{[^}]*min-height: 44px`));

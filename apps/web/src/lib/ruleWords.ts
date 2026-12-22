@@ -55,14 +55,6 @@ export const LOCK = {
   follow: "Follow its test", back: "Back to Rules",
   already: "It was already locked: your first press went through and used 1 test. Nothing more was used.",
 };
-/** The four stages of a waiting rule's road, opened. */
-export const ROAD_DETAIL = [
-  "The rule was free to change until you locked it.",
-  `The rule and its written test plan cannot change now. ${NAME} tests the waiting rules once each weekday, up to 3 a day.`,
-  "The result says in words whether, after costs, it beat the same amount in SPY by more than luck would explain.",
-  "Only a rule that passed can go on as a paper experiment. Nothing runs paper experiments yet; a request is kept.",
-];
-export const STAGE_WORD = { done: "done", now: "now", next: "later", closed: "closed" } as const;
 
 export const EXPERIMENT = {
   weeksMin: 5, weeksMax: 26, weeksStart: 13,

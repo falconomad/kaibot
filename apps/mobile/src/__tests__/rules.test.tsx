@@ -55,9 +55,9 @@ test("the library: tests left, the current rule, the owner's rules by group; a d
   serve([rule(5, "Low swings", "draft"), rule(1, "12-month trend", "frozen")]);
   server.__answers.kb_rule_retire = (a: { p_id: number }) => rule(a.p_id, "Low swings", "retired");
   await draw(<RulesScreen />, { frame: makeFrame() });
-  expect(await screen.findByText(/Tests left this month: 2 of 3/)).toBeTruthy();
+  expect(await screen.findByText("2 of 3 tests left")).toBeTruthy();
   expect(screen.getByText("Trend momentum")).toBeTruthy();
-  expect(screen.getByRole("button", { name: /^12-month trend\./ })).toBeTruthy();
+  expect(screen.getByRole("button", { name: /^12-month trend\. Waiting for its test/ })).toBeTruthy();
   await fireEvent.press(screen.getByRole("button", { name: "More for “Low swings”" }));
   await fireEvent.press(screen.getByRole("button", { name: "Delete draft…" }));
   expect(screen.getByText(/It was never tested, so no test is given back or used/)).toBeTruthy();
@@ -72,7 +72,7 @@ test("no storage yet: it says so, and names no budget it does not know", async (
 test("the library does not load: the words and a way to try again", async () => {
   server.__answers.kb_rules = () => { throw { message: "permission denied", code: "42501" }; };
   await draw(<RulesScreen />, { frame: makeFrame() });
-  expect(await screen.findByText(/Couldn't load your rules\. kaibo keeps trading\./)).toBeTruthy();
+  expect(await screen.findByText("Couldn't load your rules")).toBeTruthy();
   serve([]);
   await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByText(/No drafts yet/)).toBeTruthy();
@@ -165,9 +165,10 @@ const RESULT = { verdict: "did_not_pass", marks: { s1_after_costs: true, s2_doub
 test("a result: the verdict first, the five marks in words (one not judged), and no way to an experiment", async () => {
   serve([rule(2, "Quality dip", "tested", { test: { state: "done", idea_no: 2 }, result: RESULT })]);
   await open("2");
-  expect(await screen.findByText("Did not pass.")).toBeTruthy();
+  expect(await screen.findByText("Did not pass")).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull(); // a result, not an alarm
   expect(screen.getByText("2 of 5 met")).toBeTruthy();
-  await fireEvent.press(screen.getByRole("button", { name: "Against random picks, S3: not judged" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Against random picks: not judged" }));
   expect(screen.getByText(/This test could not judge it\./)).toBeTruthy();
   expect(screen.getByLabelText(/^From 100 at the start: the rule ends at 129/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Run as a paper experiment/ })).toBeNull();
@@ -176,7 +177,7 @@ test("retiring asks first and is sent once", async () => {
   serve([rule(2, "Quality dip", "tested", { test: { state: "done", idea_no: 2 }, result: RESULT })]);
   server.__answers.kb_rule_retire = () => rule(2, "Quality dip", "retired");
   await open("2");
-  await fireEvent.press(await screen.findByRole("button", { name: "Retire…" }));
+  await fireEvent.press(await screen.findByRole("button", { name: /^Retire…/ }));
   expect(sent("kb_rule_retire")).toHaveLength(0);
   await fireEvent.press(screen.getByRole("button", { name: "Retire the rule" }));
   await waitFor(() => expect(sent("kb_rule_retire")).toHaveLength(1));
@@ -196,7 +197,7 @@ test("the paper experiment: off is said first, the tick comes before the request
   server.__answers.kb_rule_experiment_start = () => { if (!n++) throw { message: "timeout", code: "XX000" }; return { id: 1 }; };
   await open("3", <ExperimentScreen />);
   expect(await screen.findByText(/^Paper experiments are not switched on yet/)).toBeTruthy();
-  const go = () => screen.getByRole("button", { name: /^Request it on paper from/ });
+  const go = () => screen.getByRole("button", { name: "Request it" });
   expect(go()).toBeDisabled();
   await fireEvent.press(screen.getByRole("checkbox"));
   await fireEvent.press(go());
@@ -225,6 +226,8 @@ test("halted: the level cannot be changed, and it says why", async () => {
   await draw(<CurrentRuleScreen />, { frame: { ...f, ctx: { ...f.ctx, red: ["Daily loss limit"] } } });
   expect(screen.getByRole("button", { name: "Change level" })).toBeDisabled();
   expect(screen.getByText("Change level waits until the problem above is cleared.")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: /No level change until this is cleared/ }));
+  expect(router.navigate).toHaveBeenCalledWith("/safety");
 });
 
 test("My lists: a removed ticker can be put back, a save sends the accepted ones, deleting asks first", async () => {
@@ -232,7 +235,7 @@ test("My lists: a removed ticker can be put back, a save sends the accepted ones
   server.__answers.kb_save_ticker_list = (a: { p_name: string; p_symbols: string[] }) => ({ ok: true, name: a.p_name, symbols: a.p_symbols });
   route.params = { list: "Chips" };
   await draw(<ListsScreen />, { frame: makeFrame() });
-  expect(await screen.findByText("Editing “Chips”")).toBeTruthy();
+  expect(await screen.findByRole("header", { name: "Chips" })).toBeTruthy();
   await fireEvent.press(screen.getByRole("button", { name: "Remove AMD" }));
   expect(screen.getByText("Removed AMD")).toBeTruthy();
   await fireEvent.press(screen.getByRole("button", { name: "Undo" }));
@@ -244,6 +247,55 @@ test("My lists: a removed ticker can be put back, a save sends the accepted ones
   await fireEvent.press(screen.getByRole("link", { name: "Delete list" }));
   expect(sent("kb_delete_ticker_list")).toHaveLength(0);
   expect(screen.getByText(/^Delete “Chips”\?/)).toBeTruthy();
+});
+test("My lists: a row opens its editor; Android's back and the link return to the lists", async () => {
+  const backs: (() => boolean)[] = [];
+  jest.spyOn(BackHandler, "addEventListener").mockImplementation((_e, f) => { backs.push(f as () => boolean); return { remove: () => { backs.splice(backs.indexOf(f as () => boolean), 1); } }; });
+  serve([]);
+  await draw(<ListsScreen />, { frame: makeFrame() });
+  const row = () => screen.findByRole("button", { name: "Chips. 6 stocks · ready for a rule (up to 6)" });
+  await fireEvent.press(await row());
+  expect(await screen.findByRole("header", { name: "Chips" })).toBeTruthy();
+  expect(screen.getByText("6 of 40 tickers")).toBeTruthy();
+  await act(async () => { expect(backs.at(-1)!()).toBe(true); });
+  expect(await row()).toBeTruthy();
+  expect(backs).toHaveLength(0);
+  // saved under a new name, then another list: the editor follows the save, and later the owner, not the last save
+  server.__answers.kb_save_ticker_list = (a: { p_name: string; p_symbols: string[] }) => { const l = server.__answers.kb_ticker_lists as { lists: object[] };
+    server.__answers.kb_ticker_lists = { ...l, lists: [...l.lists, { name: a.p_name, updated_at: null, symbols: a.p_symbols }] }; return { ok: true }; };
+  await fireEvent.press(await row());
+  await fireEvent.changeText(await screen.findByLabelText("List name"), "Chips two");
+  await fireEvent.press(screen.getByRole("button", { name: "Save changes" }));
+  expect(await screen.findByRole("header", { name: "Chips two" })).toBeTruthy();
+  await fireEvent.press(screen.getByRole("link", { name: "Back to My lists" }));
+  await fireEvent.press(await row());
+  expect(await screen.findByRole("header", { name: "Chips" })).toBeTruthy();
+  expect(screen.queryByText("Saved.")).toBeNull();
+  await fireEvent.press(screen.getByRole("link", { name: "Back to My lists" }));
+  await fireEvent.press(screen.getByRole("button", { name: "New list" }));
+  expect(await screen.findByText("0 of 40 tickers")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("link", { name: "Back to My lists" }));
+  expect(await row()).toBeTruthy();
+});
+test("an example opens in full, then starts a rule; the first visit's way goes with Got it", async () => {
+  serve([]);
+  await draw(<RulesScreen />, { frame: makeFrame() });
+  await fireEvent.press(await screen.findByRole("button", { name: /12-month leaders, monthly/ }));
+  expect(screen.getByText(/no example has been tested for you/)).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Start from this" }));
+  expect(router.push).toHaveBeenCalledWith("/rule/rules/new");
+  expect(screen.getByLabelText(/^How a rule goes: Draft/)).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Got it" }));
+  expect(screen.queryByLabelText(/^How a rule goes: Draft/)).toBeNull();
+});
+test("the builder's four ways out are one More sheet", async () => {
+  serve([rule(5, "Low swings", "draft")]);
+  await open("5");
+  await fireEvent.press(await screen.findByRole("button", { name: "More" }));
+  for (const name of ["Start from an example…", "Describe an idea…", "Duplicate"]) expect(screen.getByRole("button", { name })).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Discard draft…" }));
+  expect(await screen.findByText(/^“Low swings” /, {}, { timeout: 2000 })).toBeTruthy();
+  expect(sent("kb_rule_retire")).toHaveLength(0);
 });
 test("Themes: a tap opens the stocks, the arrows go to the next group, a pick shows the save", async () => {
   serve([]);
@@ -261,7 +313,7 @@ test("Describe an idea: a refusal stays in the sheet with what was asked", async
   serve([]);
   server.__answers["rule-draft"] = { refused: "a price target" };
   await draw(<RulesScreen />, { frame: makeFrame() });
-  await fireEvent.press(await screen.findByRole("button", { name: "Describe an idea" }));
+  await fireEvent.press(await screen.findByRole("button", { name: /Describe an idea/ }));
   await fireEvent.changeText(screen.getByLabelText("Your idea"), "Buy at 10");
   await fireEvent.press(screen.getByRole("button", { name: "Draft the rule" }));
   expect(await screen.findByLabelText("You: Buy at 10")).toBeTruthy();

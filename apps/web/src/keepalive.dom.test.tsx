@@ -150,7 +150,7 @@ describe("no skeleton on the way to a page (P7-3)", () => {
   });
 
   it("the tab pages' chunks are loaded at the first idle moment after the owner's first screen; pages have no Suspense of their own", () => {
-    expect(mainSrc).toMatch(/const TAB_PAGES = \[Health, Positions, Tape, Rules, StockLists, Rule, More, Results, Settings, TradeDetailPage, RuleScreen, HowItDecides\];/);
+    expect(mainSrc).toMatch(/const TAB_PAGES = \[Health, Positions, Rules, More, Tape, StockLists, Rule, Results, Settings, TradeDetailPage, RuleScreen, HowItDecides\];/);
     expect(mainSrc).toContain("if (isOwner) { prefetchSafetyWhenIdle(); preloadTabsWhenIdle(() => setReady(true)); }");
     expect(mainSrc).toContain("<PageBoundary key={name} name={name} fallback={fallback}>{el}</PageBoundary>");
     expect(mainSrc).not.toMatch(/const (Positions|Tape|Rules|More|Results|Rule|Settings|Health) = lazy\(/);
