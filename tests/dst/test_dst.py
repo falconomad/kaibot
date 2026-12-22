@@ -16,8 +16,9 @@ from pathlib import Path
 
 import pytest
 import reach
+from profiles import ALL_OFF, saved
 from scenarios import FINDINGS, quiet
-from world import BOOK_NAMES, D0, D1, D2, KNOWN, NETS_OFF, WEEKS, Outage, Scenario, et, run_scenario, run_seed
+from world import BOOK_NAMES, D0, D1, D2, KNOWN, WEEKS, Outage, Scenario, et, run_scenario, run_seed
 
 from kaibot.broker.faulty import Forced
 
@@ -40,7 +41,8 @@ def regression_seeds(text: str) -> list[tuple]:
     test_dst_big_book.py: the real rule decides it), `scripted_book` on the big book's scripted plan (a seed found
     before the real rule decided it), `wide` on the big book over the full index (#849; soak 7 Dec: seed 797652350
     passes on the plain big book, unfixed too), `nets_off` on the big book as a Custom run with every safety net
-    off on paper (M38 Q1 #1916, world.NETS_OFF), as the soak's report gives it."""
+    off on paper (M38 Q1 #1916, profiles.ALL_OFF: the engine reads them from its profile), as the soak's report
+    gives it."""
     weeks = {w.name for w in WEEKS}
     out = []
     for n, line in enumerate(text.splitlines(), 1):
@@ -74,7 +76,7 @@ def test_a_seed_that_once_failed_still_passes(line):
                    liveness=mode == ["liveness"],
                    book=BOOK_NAMES if mode in (["book"], ["scripted_book"], ["wide"], ["nets_off"]) else 0,
                    wide=mode == ["wide"], rule="scripted" if mode == ["scripted_book"] else None,
-                   custom=NETS_OFF if mode == ["nets_off"] else ())
+                   switches=saved(ALL_OFF) if mode == ["nets_off"] else ())
     assert res.ok, res.report()
 
 

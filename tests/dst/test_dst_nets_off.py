@@ -1,7 +1,12 @@
 """M38 Q1 (#1916, decision 31): Custom runs with every safety net off, on paper (SimBroker), in the deterministic
-simulation.
+simulation: the big book, decided by the real rule.
 
-A Custom run (`Scenario.custom`, `world.NETS_OFF`) builds its book the way the engine will: the level's live book
+The 20 seeds run a saved Custom profile with everything off (`profiles.ALL_OFF`: the six switches, the five book limits
+and the trend exit), which the engine reads itself at every open, in a week in which the nets would have acted
+(`profiles.bad_week`). Each switch alone, on and off: tests/dst/test_dst_switches_off.py.
+
+The small tests below give the engine a finished book (`Scenario.custom`, `world.NETS_OFF`: the book limits only),
+built as the engine builds it: the level's live book
 with the profile's settings on top (`gate.custom_book_limits`), against `gate.book_ceilings("custom",
 profile_limits.broker_is_paper(<the broker the engine holds>))`. So the relaxed book exists only on a broker the
 engine's own check proves paper: the world's venue is `SimBroker`, behind the fault layer and (in the lease weeks)
@@ -28,6 +33,7 @@ import os
 from dataclasses import replace
 
 import pytest
+from profiles import ALL_OFF, saved
 from scenarios import quiet_in
 from world import BOOK_NAMES, NETS_OFF, STOCKS, SUMMER, World, run_scenario, run_seed
 
@@ -46,10 +52,9 @@ def test_nets_off_is_every_switchable_net():
 
 @pytest.mark.parametrize("seed", NETS_OFF_SEEDS[:N])
 def test_the_invariants_hold_with_every_net_off_on_paper(seed):
-    res = run_seed(seed, book=BOOK_NAMES, custom=NETS_OFF)
+    res = run_seed(seed, book=BOOK_NAMES, switches=saved(ALL_OFF))
     assert res.ok, res.report()
-    assert res.stats["custom_relaxed"] == ["max_name_pct", "max_sector_pct", "min_cash_pct", "max_gap_loss_pct",
-                                           "run_drawdown_end_pct"]
+    assert res.stats["profile_sessions"] >= 1 and set(res.stats["switches_off"]) == set(ALL_OFF)
 
 
 def small(**kw):
