@@ -127,7 +127,7 @@ def blue_count(pg) -> int:
       const blue = getComputedStyle(probe).color; probe.remove();
       return [...document.querySelectorAll('main *')].filter((e) => {
         const s = getComputedStyle(e);
-        if (e.matches('.primary, .primary *, svg *, .rules-key')) return false;  // the chart's pot line is the chart colour
+        if (e.matches('.primary, .primary *, svg *, .rules-key, .rv-dots i')) return false;  // the chart's pot line is the chart colour; the tests left are figures
         return s.backgroundColor === blue || (s.borderTopColor === blue && s.borderTopWidth !== '0px' && s.borderTopStyle !== 'none');
       }).length; }""")
 
@@ -235,7 +235,7 @@ def run(browser, dist, fails: list[str]) -> None:
         # --- storage missing (main today)
         m = RulesMock(mc.CLOSED, missing=True)
         ctx, pg = page(browser, dist, m, w, h, "/rule/rules")
-        look(pg, "r3_nostore", w, fails, must=("Tests left this month: not available yet", "Rule storage is not ready yet", "Trend momentum", "No drafts yet"))
+        look(pg, "r3_nostore", w, fails, must=("Tests left this month", "Not available yet", "Rule storage is not ready yet", "Trend momentum", "No drafts yet"))
         ctx.close()
         ctx, pg = page(browser, dist, m, w, h, "/rule/rules/new")
         look(pg, "r4_new_nostore", w, fails, must=("New rule", "Picks from"), never=NO_FUTURE)
@@ -249,7 +249,7 @@ def run(browser, dist, fails: list[str]) -> None:
         # --- storage present
         m = RulesMock(mc.CLOSED)
         ctx, pg = page(browser, dist, m, w, h, "/rule/rules")
-        look(pg, "r3", w, fails, must=("Tests left this month: 2 of 3", "Did not pass", "Passed on its own", "Draft · not locked yet", "waiting for its test"))
+        look(pg, "r3", w, fails, must=("2 of 3 tests left", "Did not pass", "Passed on its own", "Not locked yet", "Waiting for its test"))
         pg.get_by_role("button", name="Why tests are limited").click()
         pg.wait_for_timeout(500)
         look(pg, "r3_why", w, fails, must=("every test raises the pass mark",), blue=False)
@@ -318,9 +318,9 @@ def run(browser, dist, fails: list[str]) -> None:
         look(pg, "r6_queued", w, fails, must=("Waiting for its test", "can be retired once its result is in"), never=("Retire…",))
         ctx.close()
 
-        for rid, nm, must in [("2", "r6_failed", ("Did not pass.", "The five marks", "2 of 5 met", "not judged", "After costs", "If costs were double", "Could it be luck?", "Could this test have seen an edge?", "Deepest fall 18% (SPY 24%)")),
-                              ("3", "r6_passed", ("Passed the first test.", "5 of 5 met", "Run as a paper experiment…")),
-                              ("4", "r6_could_not", ("The test could not run.", "Missing: ten years of prices"))]:
+        for rid, nm, must in [("2", "r6_failed", ("Did not pass", "The five marks", "2 of 5 met", "not judged", "After costs", "If costs were double", "Could it be luck?", "Smallest edge it can see", "Deepest fall 18% (SPY 24%)")),
+                              ("3", "r6_passed", ("Passed the first test", "5 of 5 met", "Run as a paper experiment…")),
+                              ("4", "r6_could_not", ("The test could not run", "Missing: ten years of prices"))]:
             ctx, pg = page(browser, dist, m, w, h, f"/rule/rules/{rid}")
             look(pg, nm, w, fails, must=must)
             if rid == "2" and pg.locator(".rules-figure").count() != 4:
@@ -337,5 +337,5 @@ def run(browser, dist, fails: list[str]) -> None:
         ctx.close()
 
         ctx, pg = page(browser, dist, m, w, h, "/rule/rules/3/experiment")
-        look(pg, "r7", w, fails, must=("Start a paper experiment", "I confirm each of the first 4 weekly order lists", "Request it on paper from Mon 23 Nov", "Paper experiments are not switched on yet"))
+        look(pg, "r7", w, fails, must=("Start a paper experiment", "I confirm each of the first 4 weekly order lists", "On paper from Mon 23 Nov", "Request it", "Paper experiments are not switched on yet"))
         ctx.close()

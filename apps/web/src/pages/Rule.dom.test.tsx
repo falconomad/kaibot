@@ -57,11 +57,11 @@ describe("R1: the Rule page", () => {
   it("the rule card follows the pre-registration, and the level card says Hunter's limits and the fall", async () => {
     await open();
     const t = page();
-    expect(document.querySelector("h1")?.textContent).toBe("Rule");
-    for (const s of ["Picks from", "Looks for", "the last 90 trading days", "Holds", "up to 30 stocks", "Decides", "once a week, after Tuesday's close",
-      "Stays out when", "SPY is below its 200-day average: then it buys nothing new and keeps what it holds"]) expect(t).toContain(s);
+    expect(document.querySelector("h1")?.textContent).toBe("Trend momentum"); // the name is the title (clean-up, 22 Dec)
+    for (const s of ["Picks from", "Looks for", "the last 90 trading days", "Holds", "Up to 30", "Decides", "Weekly", "After Tuesday's close",
+      "Stays out when", "SPY is below its 200-day average: buys nothing new, keeps what it holds"]) expect(t).toContain(s);
     expect(t).not.toMatch(/past year|no market filter/i);
-    expect(document.querySelectorAll("dl.rule-lines dt")).toHaveLength(5);
+    expect(document.querySelectorAll('ul[aria-label="What it does"] > li')).toHaveLength(5);
     expect(t).toContain("Level Hunter");
     expect(t).toContain(`Up to 100% of the pot in stocks (about $${about(POT, 100).toLocaleString("en-US")})`);
     expect(t).toContain("No stock above 20% · no sector above 40%");
@@ -70,19 +70,24 @@ describe("R1: the Rule page", () => {
     expect([m.getAttribute("aria-valuenow"), m.getAttribute("aria-valuemax")]).toEqual(["3.2", "27"]);
     expect(t).toContain("kaibo decides");
     expect(t).toContain("orders go out");
-    expect(t).toContain("Did not pass (Mon 30 Nov)");
+    expect(t).toContain("Ten-year test: did not pass");
     expect(t).toContain("Ideas tested");
-    expect(t).toContain("not available yet. Every test raises the pass mark.");
-    expect(t).toContain("Review date: not available yet");
+    expect(t).toContain("Not available yet. Every test raises the pass mark.");
     expect(t).not.toContain("Retired day-rule settings"); // #1602: removed with their pages
     // nothing on the page changes anything but Change level
     expect([...document.querySelectorAll("button.primary")].map((b) => b.textContent)).toEqual(["Change level"]);
+    // the whole verdict, with its day, is behind its row
+    await act(async () => { button(/^Ten-year test/).click(); });
+    expect(page()).toContain("Did not pass (Mon 30 Nov)");
+    await act(async () => { button(/^Why it runs anyway/).click(); });
+    expect(page()).toContain("Review date: not available yet");
   });
 
   it("halted: Change level is off, with the reason above", async () => {
     await open(overview(), ["Halted: the account holds orders kaibo didn't place"]);
     expect(button("Change level").disabled).toBe(true);
-    expect(page()).toContain("The level cannot be changed until this is cleared.");
+    expect(document.querySelector("[role=alert]")?.textContent).toBe("No level change until this is cleared");
+    expect(document.querySelector('a[href="/safety"]')?.textContent).toContain("Halted: the account holds orders kaibo didn't place. Open Safety");
   });
 
   it("a scheduled change shows with Undo, and Undo asks before it sends", async () => {
@@ -177,6 +182,6 @@ describe("R2: the Change level sheet", () => {
 
   it("Evidence: ideas tested is never a guessed number", async () => {
     await open();
-    expect(page()).toMatch(/Ideas tested\s*not available yet/);
+    expect(page()).toMatch(/Ideas tested\s*Not available yet/);
   });
 });

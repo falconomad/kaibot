@@ -5,12 +5,12 @@
 // Also the screen a draft or a frozen rule opens on (RuleScreen), and R7 / R8 behind their own addresses: they are
 // not linked from the menu until the engine runner exists.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { getRule, retire, saveDraft } from "../lib/rulesApi";
 import { rulesRpc } from "../lib/rulesRpc";
 import {
-  NOT_YET, copyName, editable, experimentLine, factsLine, mayExperiment, noteLine, readBack, tiles, verdict, whyNoExperiment, type StoredRule,
+  NOT_YET, copyName, editable, experimentLine, factsLine, mayExperiment, noteLine, readBack, verdict, whyNoExperiment, type StoredRule,
 } from "../lib/rules";
 import { waitedLine } from "../lib/ruleWait";
 import { dateWord } from "../lib/fmt";
@@ -20,10 +20,11 @@ import { isDraft, type Draft } from "../lib/ruleDraft";
 import { templateOf } from "../lib/ruleTemplates";
 import { RULES, ruleHref } from "./Rules";
 import { ResultChart } from "../components/ResultChart";
-import { RuleTrack } from "../components/RuleTrack";
-import { RuleRoad } from "../components/ruleresult/RuleRoad";
-import { Marks } from "../components/ruleresult/Marks";
-import { HueIcon } from "../components/HueIcon";
+import { ListCard, ListRow, SectionHead, StatusCard } from "../components/Cards";
+import { PathMarks } from "../components/PathMarks";
+import { markRows, markWord, type MarkRow } from "../lib/ruleMarks";
+import { ROAD_DETAIL, nextStep, track } from "../lib/ruletrack";
+import { VIEW_ICON, figures, markView, pathOf, verdictView } from "../lib/rulesview";
 import { Sheet } from "../components/Sheet";
 import { MIN } from "../lib/poll";
 import "./rule.css";
@@ -89,7 +90,7 @@ function useMinute(on: boolean): number {
 }
 
 export function RuleResult({ rule: r, already = false }: { rule: StoredRule; already?: boolean }) {
-  const v = verdict(r);
+  const v = verdictView(r);
   const res = r.result;
   // 0073 retires only drafts and tested rules; a frozen rule (queued, testing, could not run) waits for its result
   const inTest = ["queued", "testing", "could_not_run"].includes(r.state);
@@ -111,7 +112,11 @@ export function RuleResult({ rule: r, already = false }: { rule: StoredRule; alr
     tested ? "locked" : null, r.ideaNo ? `idea ${r.ideaNo} of yours` : null].filter(Boolean).join(" · ");
   const facts = factsLine(res);
   const waits = r.state === "queued" || r.state === "testing";
-  const sign = waits ? <HueIcon name="clock" size={26} /> : r.state === "passed" || r.state === "experiment" ? "✓" : r.state === "did_not_pass" ? "✕" : null;
+  const [sheet, setSheet] = useState<"bar" | "path" | MarkRow | null>(null);
+  const marks = hasResult ? markRows(r) : [];
+  const explo = r.exploratoryOnly && r.fields.universe === "list";
+  const small = (t: ReactNode) => <span className="rv-line">{t}</span>;
+  const copyIt = { label: copy.isPending ? "Copying…" : "Copy into a draft", run: () => copy.mutate() };
   return (
     <>
       <p className="rules-back"><Link to={RULES}>‹ Rules</Link></p>
@@ -119,38 +124,43 @@ export function RuleResult({ rule: r, already = false }: { rule: StoredRule; alr
         <h1 className="page-title">{r.name}</h1>
         <p className="muted num" style={{ margin: 0 }}>{head}</p>
       </div>
-      {!waits && <RuleTrack state={r.state} />}
       {/* W6-25 (#1599): the first press locked it and its answer was lost; say what happened, not "nothing was used" */}
       {already && <p className="banner rules-banner" role="status">It was already locked: your first press went through and used 1 test. Nothing more was used.</p>}
-      <div className="rules-result">
-      <section className={`card rules-verdict ${r.state}${waits ? " hue-XLB" : ""}`} aria-labelledby="vd-h">
-        {sign && <span className="rr-badge" aria-hidden="true">{sign}</span>}
-        <div>
-        <h2 id="vd-h">{v.head}</h2>
-        <p style={{ margin: 0 }}>{v.body}</p>
-        {waited && <p className="muted num rules-waited" style={{ marginBottom: 0 }}>{waited}</p>}
-        {/* W6-28 (#1599): the server's own status line, as it sends it */}
-        {note && <p className="muted rules-note" role="status" style={{ marginBottom: 0 }}>{NAME}'s queue says: {note}</p>}
-        {/* #1702 (verdict rules 2): a hand-picked list is exploratory only, and why a rule cannot pass, in words */}
-        {r.exploratoryOnly && r.fields.universe === "list" && <p className="rules-explo"><span className="tag">Exploratory only</span>
-          {" "}A rule on a hand-picked list cannot pass: the list was chosen today, with hindsight. Its test shows what happened, nothing more.</p>}
-        {(r.cannotPassBecause?.length ?? 0) > 0 && <div className="rules-cannot"><p className="rules-label">Why it cannot pass</p>
-          <ul>{r.cannotPassBecause!.map((w) => <li key={w}>{w}</li>)}</ul></div>}
-        {/* B7-9 (#1626): the words a no-code reader needs, each with its plain line */}
-        {res?.ideaProgramme && r.ideaNo && <p className="muted" style={{ marginBottom: 0 }}>This is your idea number {r.ideaNo}, and number {res.ideaProgramme} tested in {NAME} so far
-          {res.passMark ? `. To count as more than luck, a result now has to clear ${res.passMark}` : ""}. The more ideas are tested, the higher that bar: with many tries, one of them looks good by chance.</p>}
-        </div>
-      </section>
-      {waits && <RuleRoad state={r.state} />}
-      {hasResult && <Marks rule={r} />}
+      <StatusCard icon={VIEW_ICON[v.icon]} tone={v.tone} title={v.title} line={v.line} share={v.share ?? undefined} label="The test">
+        <ul className="lc-more">
+          {waits && <ListRow icon={VIEW_ICON.info} title={small(verdict(r).body)} />}
+          {waited && <ListRow icon={VIEW_ICON.clock} title={small(<span className="num rules-waited">{waited}</span>)} />}
+          {/* W6-28 (#1599): the server's own status line, as it sends it */}
+          {note && <ListRow icon={VIEW_ICON.doc} title={small(<span role="status">{NAME}'s queue says: {note}</span>)} />}
+          {/* #1702 (verdict rules 2): a hand-picked list is exploratory only, and why a rule cannot pass, in words */}
+          {explo && <ListRow icon={VIEW_ICON.eye} tone="amber" title="Exploratory only" sub="A rule on a hand-picked list cannot pass: the list was chosen today, with hindsight. Its test shows what happened, nothing more." />}
+          {(r.cannotPassBecause?.length ?? 0) > 0 && <ListRow icon={VIEW_ICON.warn} tone="amber" title="Why it cannot pass" sub={r.cannotPassBecause!.join(" ")} />}
+          {/* B7-9 (#1626): the bar's height in one line; the whole of it in the sheet */}
+          {v.info && <ListRow icon={VIEW_ICON.info} title={small(v.info)} onPress={() => setSheet("bar")} />}
+        </ul>
+      </StatusCard>
+      <PathMarks marks={pathOf(r.state)} label="Where this rule stands" onPress={() => setSheet("path")} />
+
+      {r.state !== "retired" && <div className="rv-do">
+        {mayExperiment(r) ? <Link to={`${ruleHref(r.id)}/experiment`} className="btn rules-btn primary rv-main">Run as a paper experiment…</Link>
+          : hasResult && <button type="button" className="primary rv-main" disabled={copy.isPending} onClick={copyIt.run}>{copyIt.label}</button>}
+        <p className="rv-next">{nextStep(r.state)}</p>
+      </div>}
+
+      {marks.length > 0 && <section aria-labelledby="mk-h" className="rv-group">
+        <SectionHead id="mk-h" count={`${marks.filter((m) => m.met).length} of ${marks.length} met`}>The five marks</SectionHead>
+        <ListCard label="The five marks">{marks.map((m) => { const k = markView(m.met); return (
+          <ListRow key={m.id} lead={<span className={`lc-chip rv-round tn-${k.tone}`} aria-hidden="true"><svg className="lc-ic" width="15" height="15" viewBox="0 0 24 24"><path d={VIEW_ICON[k.icon]} /></svg></span>}
+            title={m.title} end={<b className={`rv-word tn-${k.tone}`}>{k.word}</b>} onPress={() => setSheet(m)} />); })}</ListCard>
+      </section>}
 
       {hasResult && <>
-        <ul className="rules-tilerow" aria-label="The test in four figures">
-          {tiles(res).map((t, i) => (
-            <li key={t.label} className={`card rules-figure hue-${["from", "look", "why", "hold"][i]}`}><span className="rules-label">{t.label}</span>
-              <b className="num">{t.value}</b><span className="muted">{t.note}</span></li>
-          ))}
-        </ul>
+        <section aria-labelledby="nu-h" className="rv-group">
+          <SectionHead id="nu-h" count="against SPY">In numbers</SectionHead>
+          <ul className="rules-tilerow" aria-label="The test in four figures">
+            {figures(r).map((t) => <li key={t.label} className={`lc rules-figure tn-${t.tone}`}><span className="rv-label">{t.label}</span><b className="num">{t.value}</b><span className="muted">{t.note}</span></li>)}
+          </ul>
+        </section>
         <section className="card" aria-labelledby="ch-h">
           <h2 id="ch-h">The rule against the same amount in SPY</h2>
           {res && res.series.length > 1 ? <ResultChart series={res.series} unseenFrom={res.keptUnseenFrom} frozenOn={r.frozenAt} /> : <p className="muted" style={{ margin: 0 }}>The chart is {NOT_YET}.</p>}
@@ -165,6 +175,7 @@ export function RuleResult({ rule: r, already = false }: { rule: StoredRule; alr
         </section>
       </>}
 
+      <div className="rules-result">
       <section className="card" aria-labelledby="rd-h">
         <h2 id="rd-h">The rule, as locked</h2>
         <dl className="rule-lines">{(r.readback ?? readBack(r.fields)).map((l) => <div key={l.label}><dt>{l.label}</dt><dd>{l.text}</dd></div>)}</dl>
@@ -176,14 +187,14 @@ export function RuleResult({ rule: r, already = false }: { rule: StoredRule; alr
       {r.experiment && <ExperimentCard r={r} />}
 
       {r.state !== "retired" && (
-        <section className="card" aria-labelledby="wd-h">
-          <h2 id="wd-h">What you can do</h2>
-          <div className="rules-actions">
-            {mayExperiment(r) && <Link to={`${ruleHref(r.id)}/experiment`} className="btn rules-btn primary">Run as a paper experiment…</Link>}
-            <button type="button" disabled={copy.isPending} onClick={() => copy.mutate()}>{copy.isPending ? "Copying…" : "Copy as a new rule (a new test)"}</button>
-            {!inTest && r.state !== "experiment" && <button type="button" className="danger" onClick={() => setAsk(true)}>Retire…</button>}
-          </div>
-          {inTest && <p className="muted rules-note">A rule in its test can be retired once its result is in.</p>}
+        <section aria-labelledby="wd-h" className="rv-group">
+          <SectionHead id="wd-h">What you can do</SectionHead>
+          <ListCard label="What you can do">
+            {(mayExperiment(r) || !hasResult) && <ListRow icon={VIEW_ICON.doc} tone="blue" title={<span className={copy.isPending ? "muted" : undefined}>{copyIt.label}</span>} sub="A new rule, and a new test" onPress={() => { if (!copy.isPending) copyIt.run(); }} />}
+            {!inTest && r.state !== "experiment" && <ListRow icon={VIEW_ICON.box} tone="red" danger title="Retire…" sub="It stays in Retired with its result" onPress={() => setAsk(true)} />}
+            {inTest && <ListRow icon={VIEW_ICON.info} title={small("A rule in its test can be retired once its result is in.")} />}
+            {!mayExperiment(r) && r.state !== "experiment" && !(r.experiment && r.experiment.state !== "stopped") && <ListRow icon={VIEW_ICON.lock} title="On paper" sub={whyNoExperiment(r)} />}
+          </ListCard>
           {/* W6-34 (#1599): a real sheet: focus moves into it, Escape and the backdrop close it */}
           <Sheet open={ask} onClose={() => setAsk(false)} title="Retire this rule?">
             <p style={{ marginTop: 0 }}>Retire “{r.name}”? It stays in Retired with its result; the test it used is not given back.</p>
@@ -194,14 +205,23 @@ export function RuleResult({ rule: r, already = false }: { rule: StoredRule; alr
           </Sheet>
           {retireIt.data === false && <p className="muted" role="status">Retiring needs the rule storage, which is not ready yet.</p>}
           {(retireIt.isError || copy.isError) && <p className="loss" role="alert">{said(retireIt.error ?? copy.error, `Not done: ${String((retireIt.error ?? copy.error) as Error)}. Try again.`)}</p>}
-          {!mayExperiment(r) && r.state !== "experiment" && !(r.experiment && r.experiment.state !== "stopped") && <p className="muted rules-note">{whyNoExperiment(r)}</p>}
         </section>
       )}
+
+      <Sheet open={sheet === "bar"} onClose={() => setSheet(null)} title="How high the bar is">
+        <p style={{ margin: 0 }}>This is your idea number {r.ideaNo}, and number {res?.ideaProgramme} tested in {NAME} so far
+          {res?.passMark ? `. To count as more than luck, a result now has to clear ${res.passMark}` : ""}. The more ideas are tested, the higher that bar: with many tries, one of them looks good by chance.</p>
+      </Sheet>
+      <Sheet open={sheet === "path"} onClose={() => setSheet(null)} title="Where this rule stands">
+        <ol className="rv-road">{track(r.state).map((x, i) => <li key={x.title}><b>{x.title}</b><span className="muted">{ROAD_DETAIL[i]}</span></li>)}</ol>
+      </Sheet>
+      <Sheet open={typeof sheet === "object" && sheet !== null} onClose={() => setSheet(null)} title={typeof sheet === "object" && sheet ? sheet.title : ""}>
+        {typeof sheet === "object" && sheet && <p style={{ margin: 0 }}><b>{markWord(sheet.met)[0].toUpperCase() + markWord(sheet.met).slice(1)}.</b> {sheet.found} <span className="muted">{sheet.ask}</span></p>}
+      </Sheet>
       </div>
     </>
   );
 }
-
 
 /** #1582 (0087): the paper-experiment request, said as it is: requested, and nothing runs it yet; it can be cancelled
  *  while nothing ran. */

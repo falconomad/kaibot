@@ -1210,10 +1210,10 @@ def main(a) -> int:
                 page.wait_for_timeout(1500)
                 if act == "lists":
                     # UI-14 (web5): Strategy and My lists are retired behind one row; without the switch the page is measured as it is
-                    lists = page.get_by_role("radio", name="My lists")
+                    lists = page.locator("[data-testid='saved-list']")
                     if lists.count():
                         lists.first.click()
-                        page.wait_for_timeout(700)
+                        page.wait_for_timeout(1500)
                 shown = name if theme == "dark" else f"{name}-light"
                 alive(page, f"{shown}@{w}", threw, fails)
                 for e in threw:  # reported above with the page's name; not again at the end

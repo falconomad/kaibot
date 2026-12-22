@@ -65,40 +65,43 @@ describe("R3 Rules", () => {
     await mount(<Rules />, { ctx, path: "/rule/rules", route: "/rule/rules" });
     await settle();
     const t = page();
-    expect(t).toContain("Tests left this month: 2 of 3");
+    expect(t).toContain("2 of 3 tests left");
+    expect(document.querySelectorAll(".rv-dots i.on")).toHaveLength(2);
     expect(t.indexOf("Trend momentum")).toBeLessThan(t.indexOf("Quality dip"));
-    expect(t.indexOf("Tested")).toBeLessThan(t.indexOf("Drafts"));
-    expect(t).toContain("Draft · not locked yet · costs nothing until tested");
-    expect(button("i")?.getAttribute("aria-label")).toBe("Why tests are limited");
+    expect(t.indexOf("Quality dip")).toBeLessThan(t.indexOf("Drafts"));
+    expect(t).toContain("Not locked yet · free until tested");
+    expect(document.querySelector('button[aria-label="Why tests are limited"]')).not.toBeNull();
   });
   it("without the storage: says so and invents no count", async () => {
     db.missing = true;
     await mount(<Rules />, { ctx, path: "/rule/rules", route: "/rule/rules" });
     await settle();
-    expect(page()).toContain("Tests left this month: not available yet (3 a month)");
+    expect(page()).toContain("Tests left this monthNot available yet");
+    expect(document.querySelector(".rv-dots")).toBeNull();
     expect(page()).toContain("Rule storage is not ready yet");
   });
 });
 
 describe("C7-4 (#1613): the road in each row and on a first visit", () => {
-  it("each library row says its stage", async () => {
+  it("each library row says where its rule stands, in words", async () => {
     await mount(<Rules />, { ctx, path: "/rule/rules", route: "/rule/rules" });
     await settle();
-    const tags = [...document.querySelectorAll(".rules-stage")].map((e) => e.textContent);
-    expect(tags).toContain("1 of 4 · Draft");
-    expect(tags).toContain("2 of 4 · Frozen and tested");
+    const row = (id: string) => document.querySelector(`a[href="/rule/rules/${id}"]`)!.textContent;
+    expect(row("5")).toBe("Low-volatility leadersNot locked yet · free until tested");
+    expect(row("2")).toMatch(/^Quality dipWaiting for its test/);
   });
-  it("shows three road cards on the first visit only, until Got it", async () => {
+  it("shows the way in three marks on the first visit only, in full in its sheet, until Got it", async () => {
     await mount(<Rules />, { ctx, path: "/rule/rules", route: "/rule/rules" });
     await settle();
-    expect(document.querySelectorAll(".rules-road-cards li")).toHaveLength(3);
+    expect(document.querySelectorAll(".pm-step")).toHaveLength(3);
+    await act(async () => { document.querySelector<HTMLButtonElement>("button.pm-card")!.click(); });
     expect(page()).toContain("That uses 1 of 3 tests a month");
     await act(async () => { button("Got it")!.click(); });
-    expect(document.querySelector(".rules-road")).toBeNull();
+    expect(document.querySelector(".pm-card")).toBeNull();
     await unmount();
     await mount(<Rules />, { ctx, path: "/rule/rules", route: "/rule/rules" });
     await settle();
-    expect(document.querySelector(".rules-road")).toBeNull();
+    expect(document.querySelector(".pm-card")).toBeNull();
   });
 });
 
@@ -106,7 +109,7 @@ describe("C7-11, C7-12 (#1676): a draft's menu; the budget's new count", () => {
   it("says when the count starts again", async () => {
     await mount(<Rules />, { ctx, path: "/rule/rules", route: "/rule/rules" });
     await settle();
-    expect(page()).toMatch(/Tests left this month: 2 of 3 · new count on Fri 1 Jan( 2027)?/);
+    expect(page()).toMatch(/2 of 3 tests leftNew count on Fri 1 Jan( 2027)?/);
   });
   it("duplicates a draft into a new draft, and deletes one after a confirm (it leaves the list)", async () => {
     await mount(<Rules />, { ctx, path: "/rule/rules", route: "/rule/rules" });
@@ -328,11 +331,15 @@ describe("C7-2 (#1611): Start from", () => {
   it("R3 shows the examples in words with no figure, and 'Copy into a draft' for the live rule", async () => {
     await mount(<Rules />, { ctx, path: "/rule/rules", route: "/rule/rules" });
     await settle();
-    const cards = [...document.querySelectorAll(".rules-starter")];
-    expect(cards.length).toBe(TEMPLATES.length);
-    expect(cards[0].getAttribute("aria-label")).toBeNull(); // named by the words on it
-    expect(cards[0].textContent).toMatch(/^Like the rule that trades today.*Start from this ›$/);
-    expect(document.querySelector(".rules-starters")!.textContent).not.toMatch(/a year|return|beat|backtest/i);
+    const list = document.querySelector('ul[aria-label="Examples to start from"]')!, rows = [...list.querySelectorAll("button")];
+    expect(rows.length).toBe(TEMPLATES.length);
+    expect(rows[0].getAttribute("aria-label")).toBeNull(); // named by the words on it
+    expect(rows[0].textContent).toBe("Like the rule that trades todayWeekly · 30 stocks · market filter");
+    // the whole text, the note and the start are in the row's sheet
+    await act(async () => { rows[0].click(); });
+    expect(page()).toContain(TEMPLATES[0].idea);
+    expect(button("Start from this")).toBeDefined();
+    expect(list.textContent! + document.querySelector('[role="dialog"]')!.textContent).not.toMatch(/a year|return|beat|backtest/i);
     expect(page()).toContain("no example has been tested for you, and testing one uses one of your tests");
     expect(button("Copy into a draft")).toBeDefined();
   });
