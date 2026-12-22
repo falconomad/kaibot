@@ -48,7 +48,7 @@ const ageText = (s: number) =>
 const PROC: Record<string, { name: string; what: string; staleS: number }> = {
   engine: { name: NAME, what: "trades the run: reads prices, decides after a close, sends its orders in the last minutes of a session", staleS: 90 },
   // third audit, W-2: since #120 the watchdog never sells a multi-day stock (engine/watchdog.py, engine/failsafe.py)
-  watchdog: { name: "Backup guard", what: `separate process: if ${NAME} goes quiet it cancels unfilled buys and puts an emergency stop under multi-day stocks that have none`, staleS: 60 },
+  watchdog: { name: "Backup guard", what: `separate process: if ${NAME} goes quiet it cancels unfilled buys, and puts an emergency stop only under stocks whose rule uses stop orders`, staleS: 60 },
 };
 
 /** #1334 c: a process's state in words ("market_closed" is "Market closed", as in the header); the code in the tooltip. */
@@ -81,14 +81,15 @@ function Proc({ h }: { h: Heartbeat }) {
 
 /** What the two fail-safes do while the engine is silent (third audit, W-2: "flattens at 15:55 ET" and "closes every
  *  paper position" were the plan before #120). Since then neither sells a multi-day stock: they cancel unfilled buys,
- *  put an emergency stop order under each multi-day stock that has no stop order (10% below the last price:
+ *  put an emergency stop order under a multi-day stock only when its rule was pre-registered with stop orders
+ *  (failsafe.wants_stop, migration 0094, #1539; neither momentum rule was; 10% below the last price:
  *  engine/failsafe.py EMERGENCY_STOP_PCT, migration 0019) and sell day-trade shares only before the close. What they
  *  would do, not an order that exists now: whether a holding has a stop order is the book's to say (lib/stopfacts.ts). */
 export const WATCHDOG_TEXT = `A separate process on the same Mac. If ${NAME} goes quiet while the market is open, it cancels buys that have not filled `
-  + "and puts an emergency stop order, 10% below the last price, under each multi-day stock that has no stop order. "
+  + "and puts an emergency stop order, 10% below the last price, only under stocks whose rule was tested with stop orders (Trend momentum was not: it sells by its list). "
   + "At 15:55 ET it sells day-trade shares only. It does not sell the multi-day stocks.";
 export const SAFETY_NET_TEXT = `If ${NAME} has not checked in for more than 3 minutes while the market is open, the database does the backup guard's job by itself, even if your Mac is off: `
-  + "it cancels buys that have not filled and puts an emergency stop order under each multi-day stock that has none. "
+  + "it cancels buys that have not filled and puts an emergency stop order only under stocks whose rule was tested with stop orders. "
   + "At 15:56 ET it sells day-trade shares only. It does not sell the multi-day stocks.";
 
 // M10 1.22 (#447): generated from src/kaibot/engine/event_names.py (one registry of event names)

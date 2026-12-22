@@ -84,10 +84,11 @@ describe("the Custom wizard", () => {
       expect(n.disabled).toBe(false);
       expect(n.textContent).toBe(`Next: ${s}`);
       if (s === "Safety nets") {
-        // step 4, Limits: every on/off limit is on, the daily loss cap starts off with no slider
+        // step 4, Limits: every on/off limit is on, the daily loss cap at the level's own 1.5%
         for (const k of ["max_name_pct", "max_sector_pct", "min_cash_pct", "max_gap_loss_pct", "pass_cap"]) expect(sw(k).getAttribute("aria-checked"), k).toBe("true");
-        expect(sw("daily_loss_pct").getAttribute("aria-checked")).toBe("false");
-        expect(row("daily_loss_pct").querySelector('input[type="range"]')).toBeNull();
+        expect(sw("daily_loss_pct").getAttribute("aria-checked")).toBe("true");
+        expect(row("daily_loss_pct").textContent).toContain("After a day this bad, kaibo stops buying until the next day. It does not sell.");
+        expect(row("daily_loss_pct").querySelector<HTMLInputElement>(".cp-numf")!.value).toBe("1.5");
         expect(row("max_name_pct").querySelector<HTMLInputElement>(".cp-numf")!.value).toBe("15");
       }
       await next();
@@ -104,11 +105,11 @@ describe("the Custom wizard", () => {
   it("shows what a net protects against as soon as it is switched off, and saves nothing yet", async () => {
     await wizard();
     await toStep(5);
-    await click(sw("net_failsafe_stops"));
-    const s = sw("net_failsafe_stops");
+    await click(sw("net_watchdog"));
+    const s = sw("net_watchdog");
     expect(s.getAttribute("aria-checked")).toBe("false");
     const panel = document.getElementById(s.getAttribute("aria-describedby")!)!;
-    expect(panel.textContent).toContain("a 30% overnight fall stays a 30% fall");
+    expect(panel.textContent).toContain("nobody acts if kaibo freezes during the day");
     expect(panel.textContent).toContain("Nothing is saved yet.");
     expect(text()).toContain("11 of 12 nets on");
     expect(db.saves).toHaveLength(0);
@@ -149,7 +150,7 @@ describe("the Custom wizard", () => {
   it("Keep the nets on switches them back on and saves nothing", async () => {
     await wizard();
     await toStep(5);
-    await click(sw("net_failsafe_stops"));
+    await click(sw("net_watchdog"));
     await next();
     await click(byText("button", "Save and test"));
     await click(byText("button", "Keep the nets on"));
@@ -217,13 +218,16 @@ describe("the Custom wizard", () => {
     db.caps = capsWith(["level"]);   // production on 22 Dec: only the level is live
     await wizard();
     await toStep(5);
-    const r = row("net_failsafe_stops");
+    const stops = row("net_failsafe_stops");   // closed for good reason, not "coming soon"
+    expect(stops.textContent).toContain("This rule uses no stops");
+    expect(stops.hasAttribute("inert")).toBe(true);
+    const r = row("net_watchdog");
     expect(r.hasAttribute("inert")).toBe(true);
     expect(r.getAttribute("aria-disabled")).toBe("true");
     expect(r.textContent).toContain("arrives with the next kaibo release");
-    expect(sw("net_failsafe_stops").disabled).toBe(true);
-    await click(sw("net_failsafe_stops"));
-    expect(sw("net_failsafe_stops").getAttribute("aria-checked")).toBe("true");
+    expect(sw("net_watchdog").disabled).toBe(true);
+    await click(sw("net_watchdog"));
+    expect(sw("net_watchdog").getAttribute("aria-checked")).toBe("true");
     await click(stepBtn(4));
     expect(row("level").hasAttribute("inert")).toBe(false);
     expect(row("max_name_pct").hasAttribute("inert")).toBe(true);
@@ -244,7 +248,7 @@ describe("the Custom dashboard", () => {
     const heads = all('.cp-acc-h button');
     expect(heads.map((b) => b.querySelector(".cp-acc-t")!.textContent)).toEqual(["Which stocks", "How it buys", "When it sells", "Limits", "Safety nets", "Always on"]);
     expect(heads.every((b) => b.getAttribute("aria-controls"))).toBe(true);
-    expect(heads[3].textContent).toContain("5 of 6 on");     // the daily loss cap starts off
+    expect(heads[3].textContent).toContain("6 of 6 on");
     await click(heads[3]);
     expect(heads[3].getAttribute("aria-expanded")).toBe("true");
     await type(row("max_name_pct").querySelector<HTMLInputElement>(".cp-numf")!, "12");
@@ -268,7 +272,7 @@ describe("the Custom dashboard", () => {
     expect(rail[4].getAttribute("aria-current")).toBe("true");
     expect(q('aside[aria-label="Summary"]')!.textContent).toContain("Buys up to 30 stocks of the S&P 500 by Trend momentum");
     await click(sw("net_deadman"));
-    expect(rail[4].textContent).toContain("3 of 4 on");
+    expect(rail[4].textContent).toContain("2 of 3 on");
     expect(rail[4].querySelector(".cp-count")!.className).toContain("warn");
     // COLOURS.md 3c: each group in its own hue; the Safety nets card turns amber when a net is off
     expect(rail.map((b) => b.className.split(" ")[0])).toEqual(["cp-g-stocks", "cp-g-buys", "cp-g-sells", "cp-g-limits", "cp-g-nets", "cp-g-always"]);
@@ -312,6 +316,36 @@ describe("the Custom dashboard", () => {
     await click(byText("button", "Save as version 4"));
     await settle(5);
     expect(text()).toContain("Someone saved version 5 in between");
+  });
+});
+
+describe("the daily loss cap", () => {
+  it("follows the level, and switching it off is a net off: the typed words, then null on the wire", async () => {
+    await wizard();
+    await toStep(4);
+    await click(byText('[data-key="level"] [role="radio"]', "Steady"));
+    const range = () => row("daily_loss_pct").querySelector<HTMLInputElement>('input[type="range"]')!;
+    expect(range().value).toBe("0.75");
+    await click(q('button[aria-label="Daily loss cap: more"]'));
+    expect(range().value).toBe("1");
+    await click(sw("daily_loss_pct"));
+    expect(row("daily_loss_pct").textContent).toContain("keeps buying on a very bad day");
+    expect(text()).toContain("11 of 12 nets on");
+    await toStep(3);
+    await click(byText("button", "Save and test"));
+    expect(text()).toContain("Save with 1 safety net off?");
+    await type(confirmField(), "turn off");
+    await click(confirmBtn());
+    await settle(5);
+    expect(db.saves[0]).toMatchObject({ p_settings: { level: "conservative", daily_loss_pct: null }, p_confirm: "turn off" });
+  });
+
+  it("a server that still sends no default: the level's figure is shown and the row stays closed (off would not be off)", async () => {
+    db.caps!.fields = db.caps!.fields.map((f) => (f.key === "daily_loss_pct" ? { ...f, default: null, by_level: false } : f));
+    await wizard();
+    await toStep(4);
+    expect(row("daily_loss_pct").querySelector<HTMLInputElement>(".cp-numf")!.value).toBe("1.5");
+    expect(row("daily_loss_pct").hasAttribute("inert")).toBe(true);
   });
 });
 

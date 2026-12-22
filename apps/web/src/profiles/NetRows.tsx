@@ -33,7 +33,7 @@ export function NetRows({ level, yours = [], kind = "default" }: { level: Level;
                 <b className="pf-row-val num">{yours.includes(r.key) ? "yours" : r.value(level)}</b>
                 <span className="pf-row-sent">{r.sentence}</span>
                 {yours.includes(r.key) ? <span className="pf-tag yours">yours to set</span>
-                  : g.id === "nets" ? <span className="pf-tag"><Lock /> On · locked</span> : null}
+                  : r.unused ? <span className="pf-tag unused">{r.unused}</span> : g.id === "nets" ? <span className="pf-tag"><Lock /> On · locked</span> : null}
               </li>
             ))}
           </ul>

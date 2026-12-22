@@ -13,7 +13,7 @@ import { Link, useOutletContext } from "react-router-dom";
 import { NAME } from "../brand/brand";
 import type { RunCtx } from "../components/Shell";
 import { TEST_PHASE } from "../lib/explain";
-import { FAILSAFE_TEXT, FAILSAFE_UNDONE, type StopFacts, UNKNOWN_STOPS, keepsStops, salesLine, stopSection } from "../lib/stopfacts";
+import { FAILSAFE_TEXT, FAILSAFE_NONE, type StopFacts, UNKNOWN_STOPS, keepsStops, salesLine, stopSection } from "../lib/stopfacts";
 
 export function steps(f: StopFacts): { h: string; p: string[] }[] {
   return [
@@ -40,7 +40,7 @@ export function steps(f: StopFacts): { h: string; p: string[] }[] {
     })(),
     { h: "7. When something is off, it stops buying", p: [
       `If its books and the broker disagree, its clock and the broker's differ, the paper account holds something ${NAME} did not place, or a limit is hit, ${NAME} stops new buys. It keeps selling by its rule${keepsStops(f)}. A halt shows as a red line on every page.`,
-      `${FAILSAFE_TEXT}${f.byDesign.length ? ` ${FAILSAFE_UNDONE}` : ""}` ] },
+      `${FAILSAFE_TEXT}${f.byDesign.length ? ` ${FAILSAFE_NONE}` : ""}` ] },
   ];
 }
 

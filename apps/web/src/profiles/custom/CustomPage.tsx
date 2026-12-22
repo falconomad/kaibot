@@ -2,7 +2,7 @@
 // a six-step wizard (/profiles/custom) and the dashboard of a saved profile (/profiles/custom/:id). Its own lazy chunk
 // with its own stylesheet (size budget). Every control comes from kb_profile_capabilities: a setting the engine does not
 // read yet is greyed with "arrives with the next kaibo release". Every value starts at Kaibo default's, so every net
-// starts on and Next is always allowed; the daily loss cap starts off (Kaibo default has none).
+// starts on and Next is always allowed; the daily loss cap at the level's own figure.
 import "../profiles.css";
 import "./custom.css";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -158,7 +158,7 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
           </Sheet>
         </>
       )}
-      <Universe c={c} open={uni} onClose={() => setUni(false)} />
+      <Universe c={c} caps={caps} open={uni} onClose={() => setUni(false)} />
       <TypedConfirm open={c.state.kind === "confirm" || (busy && nOff > 0)} nets={c.offFields} busy={busy}
         onConfirm={c.confirm} onKeep={c.keepOn} onClose={c.cancel} />
     </div>

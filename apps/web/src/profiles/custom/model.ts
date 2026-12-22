@@ -4,6 +4,8 @@
 // the fallback for a setting the prototype does not name.
 import type { Capabilities, Json, Level, ProfileField, Settings } from "./contract";
 import { NAME } from "../../brand/brand";
+import { LEVELS } from "../../lib/model";
+import { rowOf } from "../../lib/safetynets";
 
 export type GroupId = "stocks" | "buys" | "sells" | "limits" | "nets";
 export interface Group { id: GroupId; title: string; step: string; keys: string[] }
@@ -38,17 +40,18 @@ export const WORDS: Record<string, Words> = {
   trend_exit: { label: "Trend breaks", sentence: "Sells a stock when its own trend turns down." },
   run_end_pct: { label: "Run end", sentence: `If the pot falls this far below its peak, ${NAME} sells everything and ends the run.`,
     risk: "Without the run end, a 1987-style day could cost about a third of the pot, and nothing stops a slide." },
-  level: { label: "How bold", sentence: "Sets in stocks overall, one stock and the run end, unless you set them by hand.", options: {
+  level: { label: "How bold", sentence: "Sets in stocks overall, one stock, the daily loss cap and the run end, unless you set them by hand.", options: {
     conservative: { label: "Steady" }, balanced: { label: "Balanced" }, aggressive: { label: "Hunter" } } },
   max_exposure_pct: { label: "In stocks overall", sentence: "Up to this share of the pot is invested." },
   max_name_pct: { label: "One stock", sentence: "No stock above this share of the pot." },
   max_sector_pct: { label: "One sector", sentence: "No sector above this share of the pot." },
   min_cash_pct: { label: "Cash aside", sentence: "Always kept in cash, plus a 3% reserve for costs." },
   max_gap_loss_pct: { label: "Overnight gap test", sentence: "Skips a stock if a gap this size overnight would hurt the pot too much." },
-  daily_loss_pct: { label: "Daily loss cap", sentence: `Starts off: ${NAME} default has none. Switch it on to set a cap from 0.5% to 20%.` },
+  daily_loss_pct: { label: "Daily loss cap", sentence: `After a day this bad, ${NAME} stops buying until the next day. It does not sell.`,
+    risk: `Without it, ${NAME} keeps buying on a very bad day; only the run end stops it.` },
   pass_cap: { label: "Orders per pass", sentence: "A backstop: at most 120 orders in one decision." },
-  net_failsafe_stops: { label: "Emergency stops", sentence: `If ${NAME} goes quiet, a stop order goes under each stock held, 10% below its last price.`,
-    risk: `Without emergency stops, a stock held while ${NAME} is quiet has nothing under it: a 30% overnight fall stays a 30% fall.` },
+  net_failsafe_stops: { label: "Emergency stops", sentence: "Only for rules tested with stop orders. Trend momentum and 12-1 momentum band were not: they sell by their list, so this net does nothing for them.",
+    risk: `A rule with stop orders would have nothing under its stocks while ${NAME} is quiet.` },
   net_watchdog: { label: "Backup guard", sentence: `A separate process watches ${NAME} and acts if it goes quiet. Main run only.`,
     risk: `Without the backup guard, nobody acts if ${NAME} freezes during the day until the last-resort stop at 15:56 ET.` },
   net_deadman: { label: "Last-resort stop", sentence: `If ${NAME} has not checked in for 3 minutes, the database acts, even with the Mac off. Main run only.`,
@@ -125,12 +128,11 @@ export function changed(caps: Capabilities, before: Settings, after: Settings): 
   return caps.fields.filter((f) => !same(before[f.key], after[f.key])).map((f) => f.key);
 }
 
-/** The value a switched-on number starts at: Kaibo default's, or for one with none (the daily loss cap) 2%. */
+/** The value a switched-on number starts at: Kaibo default's at the level, or the lowest it may be. */
 export function onValue(f: ProfileField, level: Level): number {
   const d = defaultFor(f, level);
   if (typeof d === "number") return d;
-  const want = f.key === "daily_loss_pct" ? 2 : f.min ?? 0;
-  return Math.min(f.max ?? want, Math.max(f.min ?? want, want));
+  return f.min ?? 0;
 }
 
 const num = (n: number) => (Number.isInteger(n) ? String(n) : String(Number(n.toFixed(2))));
@@ -214,7 +216,7 @@ export function groupCount(caps: Capabilities, g: Group, eff: Settings): { text:
   const fields = g.keys.map((k) => f.get(k)).filter((x): x is ProfileField => !!x);
   const warn = fields.some((x) => off.has(x.key) || (x.key === "market_filter" && eff.market_filter === false));
   if (g.id === "stocks") return { text: universeWords(eff), warn };
-  const sw = fields.filter((x) => x.off_ok);
+  const sw = fields.filter((x) => x.off_ok && !rowOf(x.key)?.unused);
   if (g.id === "buys" || !sw.length) return { text: `${fields.length} settings`, warn };
   return { text: `${sw.filter((x) => !isOff(x, eff[x.key])).length} of ${sw.length} on`, warn };
 }
@@ -233,4 +235,22 @@ export function refusal(e: unknown, caps: Capabilities | null): { text: string; 
     case "P0002": return { text: "This profile no longer exists.", key: null };
     default: return { text: `The profile could not be saved: ${x.message ?? String(e)}`, key: null };
   }
+}
+
+/** The slider's step. A default that is not on the server's step (the daily loss cap at Steady, 0.75% on a 0.5 step)
+ *  halves it, so the slider can stand on the value it starts at. */
+export function stepOf(f: ProfileField): number {
+  const st = f.step ?? 1, lo = f.min ?? 0;
+  const values = f.by_level && f.default && typeof f.default === "object" && !Array.isArray(f.default) ? Object.values(f.default) : [f.default];
+  const on = (n: number) => Math.abs((n - lo) / st - Math.round((n - lo) / st)) < 1e-6;
+  return values.every((v) => typeof v !== "number" || on(v)) ? st : st / 2;
+}
+
+/** A database whose list still says the daily loss cap has no default (0103 before Product's correction of 22 Dec):
+ *  the engine holds the level's own daily stop all the same, so the row shows that figure and stays closed until the
+ *  server sends it, because "off" there would not switch it off. */
+export function withDailyStop(caps: Capabilities): Capabilities {
+  return { ...caps, fields: caps.fields.map((f) => (f.key === "daily_loss_pct" && f.default === null
+    ? { ...f, by_level: true, live: false, default: { conservative: LEVELS.conservative.stop, balanced: LEVELS.balanced.stop, aggressive: LEVELS.aggressive.stop } }
+    : f)) };
 }

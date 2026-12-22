@@ -1,6 +1,6 @@
 // Profiles v1 section 3.1 (F1, #1911): the four profile cards, left to right on desktop and a vertical stack on the
 // phone, as one radiogroup (arrow keys move and select, one tab stop). Each card: the control meter (1-4 bars), the
-// name and its promise, "You choose", the row of 12 shields with its one text twin, and on Custom the Paper only tag.
+// name and its promise, "You choose", the row of shields with its one text twin, and on Custom the Paper only tag.
 import "./badge.css";
 import { NAME } from "../brand/brand";
 import { useRef, type CSSProperties, type KeyboardEvent } from "react";
@@ -13,11 +13,11 @@ export interface CardWords { title: string; promise: string; choose: string; cho
 /** The approved words of each card (profiles_v1.md section 1, prototype Picker). */
 export const CARD: Record<ProfileKind, CardWords> = {
   default: { title: `${NAME} default`, promise: `${NAME} does it all. Every safety net on.`, choose: "nothing", chooseLong: "",
-    shields: "All 12 safety nets on and locked." },
+    shields: `All ${SHIELDS.length} safety nets on and locked.` },
   guided: { title: "Guided", promise: `Pick how bold. ${NAME} does the rest.`, choose: "1 thing:", chooseLong: "the level",
-    shields: "All 12 safety nets on and locked." },
+    shields: `All ${SHIELDS.length} safety nets on and locked.` },
   flexible: { title: "Flexible", promise: "Pick how bold, and call the market yourself.", choose: "2 things:", chooseLong: "the level and the market filter",
-    shields: "11 locked on · market filter: yours." },
+    shields: `${SHIELDS.length - 1} locked on · market filter: yours.` },
   custom: { title: "Custom", promise: "Every dial is yours. Paper only.", choose: "everything", chooseLong: "",
     shields: "All start on. Each is yours to switch." },
 };
