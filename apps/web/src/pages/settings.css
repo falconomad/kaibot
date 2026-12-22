@@ -5,9 +5,9 @@
 .lc > .set-theme { padding: 0 14px 14px; } .set-theme .seg { display: flex; background: var(--paper); } .set-theme .seg > * { flex: 1; } /* token-exempt: the row's own side padding */
 /* a quiet command at a row's right, and its question: under the name on a phone */
 .lc-row > .set-quiet { flex: none; padding: 0 var(--sp-2); border: 0; background: none; color: var(--loss); font-size: var(--t-cap); font-weight: 600; }
-.lc-row:has(.set-ask) { flex-wrap: wrap; } .set-ask { display: flex; gap: var(--sp-2); margin-left: auto; }
+.lc-row:has(.set-ask) { flex-wrap: wrap; } .set-ask { display: flex; justify-content: flex-end; gap: var(--sp-2); flex: 1 0 100%; }
 /* More's rows: 92 high, the pictures 56 */
-.more-pages .lc-row { min-height: 92px; gap: var(--sp-5); } .more-pages :is(.ti-pic, .pf-ill) { width: 56px; height: 56px; }
+.more-pages .lc-row { min-height: 92px; gap: var(--sp-5); } .more-pages b { font-size: var(--t-md); } .more-pages :is(.ti-pic, .pf-ill) { width: 56px; height: 56px; }
 /* a profile's sheet: "Delete profile" is quiet; the confirm keeps the safe choice first */
 button.more-row.set-del { margin-top: var(--sp-3); padding: 0; color: var(--loss); }
 button.more-row.set-del:disabled { color: var(--text-3); cursor: not-allowed; }

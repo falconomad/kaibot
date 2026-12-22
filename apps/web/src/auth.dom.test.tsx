@@ -292,7 +292,7 @@ describe("the invite card", () => {
     expect(text(q('p[role="status"]'))).toBe("Invite for open@example.com revoked. Its link and code no longer work.");
     expect(rec.list).toHaveBeenCalledTimes(2);
     expect(revokeButtons()).toHaveLength(0);
-    expect(all('[aria-label="People"] li').slice(1).map((li) => text(li.querySelector(".lc-sub")))).toEqual(["revoked", "registered", "expired"]);
+    expect(all('[aria-label="People"] li').slice(1).map((li) => text(li.querySelector(".lc-sub")))).toEqual(["Revoked", "Registered", "Expired"]);
   });
 
   it("before migration 0046: no Revoke button (the list sends no can_revoke)", async () => {
