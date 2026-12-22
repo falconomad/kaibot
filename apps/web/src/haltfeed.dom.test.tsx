@@ -22,13 +22,9 @@ const start = async (h: HealthResp) => {
   await mount(<Health />, { ctx: ctxFor(run, { overview: { ...emptyOverview(run), heartbeat: h.heartbeat } }), seeds: [{ key: ["health"], data: h }] });
 };
 const text = (el: Element | null) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
-/** A Safety check's tile (components/CheckTile): its button, and its sheet (turned over first when it passed). */
-const tile = (name: RegExp) => all<HTMLButtonElement>(".ck > button.ck-flip").find((b) => name.test(b.textContent ?? ""));
-const openTile = async (b: HTMLButtonElement) => {
-  const more = () => b.parentElement!.querySelector<HTMLButtonElement>(".ck-more");
-  if (!more()) { await activate(b); expect(b.getAttribute("aria-expanded")).toBe("true"); }
-  await activate(more()!);
-};
+/** A Safety check's row (components/Cards ListRow); a tap opens its sheet. */
+const tile = (name: RegExp) => all<HTMLButtonElement>("button.lc-row").find((b) => name.test(b.textContent ?? ""));
+const openTile = (b: HTMLButtonElement) => activate(b);
 const feedRow = () => tile(/Trade-halt list/) ?? null;
 const HALTS = { state: "alarm", known: false, why: "the feed has no pubDate", as_of: null, unknown_since: "2026-11-19T17:20:00+00:00",
   unknown_minutes: 19, last_known: "2026-11-19T17:00:00+00:00", skipped: 2, skipped_symbols: ["ABC.PR", "XYZ.U"], halted: 0,

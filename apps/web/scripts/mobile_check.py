@@ -843,7 +843,7 @@ def owner_notes(browser, dist: pathlib.Path, now: dt.datetime, session: str, fai
         pg.wait_for_selector("main > *")
         pg.wait_for_timeout(1200)
         # the engine is offline here, so the trading line carries no halt: the chips are in "Recent halts"
-        pg.click("details.acc summary:has-text('Technical details')")
+        pg.click("button.lc-row:has-text('Technical details')")
         pg.wait_for_timeout(400)
         chip = pg.locator(".halt-chip:visible").first
         if not chip.count():
