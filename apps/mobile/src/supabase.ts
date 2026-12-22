@@ -21,6 +21,8 @@ export function createNativeClient(url: string, key: string, storage: KeyValue =
   });
   const authed: typeof fetch = async (input, init) => {
     const token = (await auth.getSession()).data.session?.access_token ?? null;
+    // given up while the sign-in was renewed (lib/writes.ts): nothing goes out afterwards
+    if (init?.signal?.aborted) throw Object.assign(new Error("given up while the sign-in was renewed"), { name: "AbortError" });
     const headers = new Headers(init?.headers);
     if (!headers.has("apikey")) headers.set("apikey", key);
     if (!headers.has("Authorization")) headers.set("Authorization", `Bearer ${token ?? key}`);

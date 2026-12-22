@@ -128,8 +128,8 @@ npm run tokens      # rewrite packages/shared/src/tokens.ts from the web's token
 - Tokens: `@kaibot/shared/tokens`, through `useTheme()` (`src/theme.tsx`); never a colour literal in a screen.
 - Data: `useKb()` gives the `kb_*` answers (`packages/shared/src/kbapi.ts`); cache keys from
   `@kaibot/shared/queryKeys`. Only owner-checked `kb_*` functions; a missing one is a hand-off to Backend.
-- CI: the `mobile` job in `.github/workflows/ci.yml` runs on changes to `apps/mobile/` or `packages/shared/` and on
-  main; it is not a required check and never runs for a web-only change.
+- CI: the `mobile` job in `.github/workflows/ci.yml` runs on changes to `apps/mobile/` or `packages/shared/` or
+  `apps/web/src/` (the app runs its hooks and words), and on main. It is not a required check.
 - Pictures beside the web, accessibility and the bundle check: `tools/shots/README.md`. Icon: `tools/icons.py`.
 - `scripts/phone.sh`: the owner's way to her phones; `tools/phone_test.sh` rehearses every message with stand-ins (run it
   after each change; the Mac's bash is 3.2). `ios/` and `android/` are generated and stay out of git. `app.config.js` takes

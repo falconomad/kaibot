@@ -195,7 +195,7 @@ jobs:
           VITE_SUPABASE_URL: https://example.supabase.co
           VITE_SUPABASE_PUBLISHABLE_KEY: ci-build-only
   mobile:  # decision 29: the native app (apps/mobile) and packages/shared. Not a required check; runs beside the
-    # required ones, only when the app or the shared code changed (and on main), never for a web- or engine-only change
+    # required ones, only when the app, the shared code or apps/web/src (which the app runs too) changed, and on main
     needs: changes
     if: needs.changes.outputs.mobile == 'true'
     runs-on: ubuntu-latest
@@ -228,3 +228,5 @@ jobs:
       # what tests and types do not see: the app bundles for both phones, with no test, dev tool, web client or key in it
       - name: both phones' bundles hold the app and nothing else
         run: python3 tools/shots/check_bundle.py
+      - name: the owner's script says the right thing in every case (stand-ins, nothing is built)
+        run: bash tools/phone_test.sh

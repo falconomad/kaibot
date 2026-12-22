@@ -4,6 +4,7 @@ import { readFileSync, readdirSync, statSync } from "fs";
 import { join, relative } from "path";
 import { makeApi } from "../../../web/src/lib/apiCore";
 import { intentKeys } from "../../../web/src/lib/intentkey";
+import { ANSWER_MS, NO_ANSWER } from "@kaibot/shared/writes";
 import { sessionOf, token } from "../testkit/client";
 
 const mockKey = "sb_publishable_test";
@@ -58,6 +59,32 @@ test("a second try of one command carries the first one's key; the next command 
   const k = sent.map((s) => (s.body as { p_idem: string }).p_idem);
   expect(k[1]).toBe(k[0]);
   expect(k[2]).not.toBe(k[0]);
+});
+
+describe("the sign-in is renewed first, inside the same 20 s", () => {
+  beforeEach(() => { jest.useFakeTimers(); });
+  afterEach(() => { jest.useRealTimers(); });
+  const answer = { data: { session: sessionOf() }, error: null };
+  const start = (renewed: Promise<unknown>) => { jest.spyOn(getClient()!.auth, "getSession").mockReturnValue(renewed as never); return api.command("flatten_and_stop", {}, K).then(() => "sent", (e: Error) => e.message); };
+  test("never renewed: given up after 20 s, nothing sent", async () => {
+    const got = start(new Promise(() => {}));
+    await jest.advanceTimersByTimeAsync(ANSWER_MS);
+    expect(await got).toBe(NO_ANSWER);
+    expect(sent).toEqual([]);
+  });
+  test("renewed after 25 s: nothing goes out then", async () => {
+    const got = start(new Promise((r) => { setTimeout(() => r(answer), 25_000); }));
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(await got).toBe(NO_ANSWER);
+    expect(sent).toEqual([]);
+  });
+  test("renewed after 5 s: sent once", async () => {
+    const got = start(new Promise((r) => { setTimeout(() => r(answer), 5_000); }));
+    await jest.advanceTimersByTimeAsync(5_000);
+    jest.useRealTimers();
+    expect(await got).toBe("sent");
+    expect(sent).toHaveLength(1);
+  });
 });
 
 const root = join(__dirname, "../.."), web = join(root, "../web/src");
