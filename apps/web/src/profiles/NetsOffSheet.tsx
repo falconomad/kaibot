@@ -10,12 +10,15 @@ import { netsOffNames, rowOf } from "../lib/safetynets";
 import { isLazyRoute } from "../routes";
 import { profilesRpc } from "./rpc";
 
+/** A profile event (kb_profile_events), not one of kb_health's. */
+const NET_OFF = "safety_net_off";
+
 export function NetsOffSheet({ open, onClose, run, keys, profileId, editable }: { open: boolean; onClose: () => void; run: Run; keys: string[];
   profileId: number | null; editable: boolean }) {
   const name = run.label ?? `Run ${run.id}`;
   // since when: the newest "safety_net_off" event of each net (kb_profile_events), asked for when the sheet opens
   const ev = useQuery({ queryKey: ["profileEvents", profileId], queryFn: () => profilesRpc.events(profileId!), enabled: open && !!profileId, retry: false });
-  const since = (k: string) => (ev.data ?? []).find((e) => e.type === "safety_net_off" && e.detail?.key === k)?.at ?? null;
+  const since = (k: string) => (ev.data ?? []).find((e) => e.type === NET_OFF && e.detail?.key === k)?.at ?? null;
   const names = netsOffNames(keys);
   return (
     <Sheet open={open} onClose={onClose} title={`Safety nets off on ${name}`}>
