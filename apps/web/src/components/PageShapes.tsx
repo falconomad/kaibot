@@ -25,7 +25,7 @@ const Row = ({ h = 74, right = true, lines = 2 }: { h?: number; right?: boolean;
 const Rows = ({ n, h, right, lines }: { n: number; h?: number; right?: boolean; lines?: 2 | 3 }) =>
   <Card className="psk-rows">{Array.from({ length: n }, (_, i) => <Row key={i} h={h} right={right} lines={lines} />)}</Card>;
 /** The page's title (the 28 px title: a 20 px bar). */
-const Title = ({ w }: { w: number }) => <L w={w} h={20} />;
+const Title = ({ w }: { w: number }) => <span className="psk-title"><L w={w} h={20} /></span>;
 const Seg = ({ w, parts = 3 }: { w: number | string; parts?: number }) => (
   <span className="psk-seg" style={{ width: w }}>{Array.from({ length: parts }, (_, i) => <span key={i} className="sk sk-chip psk-segpart" />)}</span>
 );

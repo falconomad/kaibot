@@ -1,5 +1,4 @@
 // Colour v6 (#1947): the filled cards' tones and the icons of their facts (split from components/Tone.tsx for the phone app).
-type Tone = "blue" | "cyan" | "violet" | "green" | "red" | "amber" | "spy" | "grey";
 export const TONE_ICON = {
   warn: "M12 4 L21 20 H3 Z M12 10 V14.5 M12 17.2 H12.01", stocks: "M12 4 L20 8.5 L12 13 L4 8.5 Z M4 12.5 L12 17 L20 12.5 M4 16.5 L12 21 L20 16.5",
   buy: "M12 4 V16 M7 11.5 L12 16.5 L17 11.5 M5 20.5 H19", gauge: "M4.5 18 A9 9 0 1 1 19.5 18 M12 14 L16 9.5", shield: "M12 3 L20 6 V12 C20 16.5 16.5 20 12 21 C7.5 20 4 16.5 4 12 V6 Z",

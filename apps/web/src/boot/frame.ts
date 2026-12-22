@@ -2,7 +2,7 @@
 // the tab bar) and not an empty, softly lit page while the script loads. The build writes it into index.html's #root
 // (vite.config.ts appFrame); React draws the same markup (components/BootFrame.tsx) for as long as the gate waits for
 // the session and the ownership check, so nothing changes on screen when React starts. The shell's own loading state
-// (components/Shell.tsx, S7-6 #1646) has the same places, so the page area is the only thing that fills in.
+// (components/Shell.tsx, S7-6 #1646) has the same places, so the page area is the only thing that fills in: until then plain bars stand there, never an empty page.
 //
 // Plain markup with the app's own classes (app.css): no inline style and no script, so the Content-Security-Policy is
 // unchanged. Nothing in it is a link or a button yet (it is aria-hidden and inert); one "Loading" status speaks for it.
@@ -39,7 +39,7 @@ export function frameHtml(box: readonly number[]): string {
     + `<div class="spacer"></div>`
     + `<span class="chip engine-chip"><span class="boot-dot"></span><b>Checking…</b></span>`
     + `<div class="navmenu account-menu end hide-sm"><button type="button" class="navmenu-btn" tabindex="-1">${icon(GEAR)}</button></div>`
-    + `</header><div class="body body-pending"><main></main></div><nav class="tabbar">${tabs}</nav></div>`
+    + `</header><div class="body body-pending"><main><div class="boot-sk">${"<span class=\"sk\"></span>".repeat(6)}</div></main></div><nav class="tabbar">${tabs}</nav></div>`
     + `<p class="sr-only" role="status">Loading</p>`;
 }
 

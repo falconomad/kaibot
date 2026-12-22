@@ -421,6 +421,8 @@ main > * { min-width: 0; max-width: 100%; }
 .body-pending { min-height: 100vh; min-height: 100dvh; }
 /* P7-7 (#1638): the frame painted before the script (boot/frame.ts): no inline style (CSP), so its two styled bits are here */
 .boot-host { display: contents; }
+/* the start page's bars: a title, then blocks (boot/frame.ts) */
+.boot-sk { display: flex; flex-direction: column; gap: var(--sp-3); } .boot-sk > .sk { flex: none; height: 74px; border-radius: var(--r-row); } .boot-sk > .sk:first-child { width: 120px; height: 28px; border-radius: var(--r-tag); }
 .boot-dot { width: 8px; height: 8px; border-radius: var(--r-pill); display: inline-block; background: var(--text-3); flex: none; }
 
 /* ---------- v4 PR 2: shell pieces ---------- */
