@@ -24,7 +24,7 @@ import { Screen } from "../ui/Screen";
 import { Skeleton } from "../ui/Skeleton";
 import { Slider, StepButton } from "../ui/Slider";
 import { T } from "../ui/Text";
-import { Alert, Banner, H2, Label, Note } from "./parts";
+import { Btn, Alert, Banner, H2, Label, Note } from "./parts";
 import { RULES, ruleHref } from "./nav";
 
 const { weeksMin: MIN, weeksMax: MAX } = EXPERIMENT;
@@ -35,7 +35,7 @@ export function ExperimentScreen() {
   const [weeks, setWeeks] = useState<number>(EXPERIMENT.weeksStart), last = addDays(start, weeks * 7), ends = last > max ? max : last, [tick, setTick] = useState(false), [idem] = useState(newKey);
   const go = useMutation({ mutationFn: () => rulesRpc.startRuleExperiment(id, ends, idem, CONFIRM_FIRST), onSuccess: (r) => { if (r !== null) { void qc.invalidateQueries({ queryKey: ["rule", id] }); void qc.invalidateQueries({ queryKey: ["rules"] }); } } });
   if (q.isPending) return <Screen back={{ label: "Rules", to: RULES }}><Skeleton variant="detail" what="the rule" /></Screen>;
-  if (q.data === undefined) return <Screen back={{ label: "Rules", to: RULES }}><Banner alert><T size="sm">{`Couldn't load this rule. ${NAME} keeps trading.`}</T><Button small label="Try again" onPress={() => { void q.refetch(); }} /></Banner></Screen>;
+  if (q.data === undefined) return <Screen back={{ label: "Rules", to: RULES }}><Banner alert><T size="sm">{`Couldn't load this rule. ${NAME} keeps trading.`}</T><Btn label="Try again" onPress={() => { void q.refetch(); }} /></Banner></Screen>;
   const r = q.data, allowed = !!r && mayExperiment(r), level = run.level ?? "balanced", sent = go.data != null;
   const page = () => (router.canGoBack() ? router.back() : router.replace(ruleHref(id) as never));
   return (

@@ -29,6 +29,7 @@ import { useTheme } from "../theme";
 import { Accordion } from "../ui/Accordion";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
+import { Icon } from "../ui/Icon";
 import { Tag } from "../ui/Pill";
 import { Press } from "../ui/Press";
 import { Row, Rows } from "../ui/Row";
@@ -39,7 +40,7 @@ import { T } from "../ui/Text";
 import { buzz } from "../ui/platform";
 import { api } from "../webapi";
 import { OtherRules } from "./OtherRules";
-import { Alert, Banner, H2, HueIcon, Label, Lines, Note, useSaid } from "./parts";
+import { Btn, Alert, Banner, H2, HueIcon, Label, Lines, Note, useSaid } from "./parts";
 import { RULES } from "./nav";
 
 const PREREG_URL = `https://github.com/falconomad/${REPO_DIR}/blob/main/docs/prereg/trend_momentum.md`;
@@ -75,11 +76,11 @@ export function CurrentRuleScreen() {
 }
 
 function RuleCard({ exp, sendDay, ended, runEnded }: { exp: Experiment | null; sendDay: string | null; ended: BookLine | null; runEnded: Run | null }) {
-  const tag = ended ? `Ended: the pot fell ${pct1(ended.drawdownPct)} below its peak` : runEnded ? `This run has ended${runEnded.end_reason ? `: ${runEnded.end_reason}` : ""}` : exp ? experimentView(exp).text : "Experiment · paper only";
+  const t = useTheme(), tag = ended ? `Ended: the pot fell ${pct1(ended.drawdownPct)} below its peak` : runEnded ? `This run has ended${runEnded.end_reason ? `: ${runEnded.end_reason}` : ""}` : exp ? experimentView(exp).text : "Experiment · paper only";
   return (
     <Card>
       <H2>Trend momentum</H2>
-      <Tag dashed>{tag}</Tag>
+      <Tag dashed icon={<Icon d="flask" size={14} color={t.c.expText} />}>{tag}</Tag>
       <Lines rows={ruleLines(sendDay ? sendClock(sendDay) : "15:50 ET").map((l) => ({ label: l.label, text: l.text }))} />
       <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 20 }}><Button kind="link" label="The written test plan ›" hint="Opens in the browser" onPress={() => { void Linking.openURL(PREREG_URL); }} /><Button kind="link" label={`How ${NAME} decides ›`} onPress={() => router.push("/how" as never)} /></View>
       {ended && <T tone="text2">Start a new paper run in Settings, under Runs and profiles.</T>}
@@ -179,7 +180,7 @@ function Evidence({ run, overview, exp }: { run: Run; overview: Overview | undef
       ...(hasTracking(tr) ? [{ label: "Against the test", text: sm(`${verdictText(tr)} ${tr.reason}${tr.meanAbsBp === null ? "" : ` Average gap ${bpPct(tr.meanAbsBp)} a day (allowed: ${bpPct(tr.toleranceBp)}).`}`) }] : []),
       { label: "On paper so far", text: sm(!paper ? "A replay on past data: no paper record." : series.isError ? `The record couldn't load. ${NAME} keeps trading.` : !last ? (series.isPending ? "Loading…" : "No closed session yet.") : `${pts.length} session${pts.length === 1 ? "" : "s"} · pot ${change(last.pot)} · same amount in SPY ${change(last.spy)}`) },
     ]} />
-    {paper && series.isError && <Button small label="Try again" onPress={() => { void series.refetch(); }} />}
+    {paper && series.isError && <Btn label="Try again" onPress={() => { void series.refetch(); }} />}
     {last && <Button kind="link" label="Results ›" onPress={() => router.push("/results" as never)} />}
     <Lines rows={[{ label: "Ideas tested", text: sm(`${ideasTestedLine(ideas.data ?? null)}. Every test raises the pass mark.`) }]} />
   </>;

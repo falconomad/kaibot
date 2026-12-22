@@ -37,7 +37,7 @@ export function StockWall() {
       <View accessibilityLabel="Some of its companies" style={{ flexDirection: "row", flexWrap: "wrap" }}>
         {WALL.map((s) => (
           <Press key={s} scale={0.92} accessibilityLabel={s} accessibilityState={{ selected: on === s }} onPress={() => { buzz("tick"); setOn(s); }}
-            style={{ width: "12.5%", minHeight: t.size.tap, alignItems: "center", justifyContent: "center", borderRadius: t.radius.input, borderWidth: 2, borderColor: on === s ? h.h : "transparent" }}><CompanyTile symbol={s} size={36} whole /></Press>
+            style={{ width: "12.5%", minHeight: t.size.tap, alignItems: "center", justifyContent: "center", borderRadius: t.radius.input, borderWidth: 2, borderColor: on === s ? h.h : "transparent" }}><CompanyTile symbol={s} size={s.length > 4 ? 31 : 36} whole /></Press>
         ))}
       </View>
       <Note>{on ? <><T size="sm" weight="600">{on}</T>{` · ${companyName(on)} · ${SECTOR_OF.get(on)}`}</> : <><T size="sm" weight="600">{`and ${SECTOR_OF.size - WALL.length} more`}</T>{`, as of ${dateWord(WALL_AS_OF)}. Tap a tile for its name and sector.`}</>}</Note>

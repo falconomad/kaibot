@@ -41,7 +41,7 @@ import { LockSheet } from "./LockSheet";
 import { RankStrip, RulePreview } from "./Preview";
 import { TemplateCards } from "./RulesScreen";
 import { ThemeGrid, ThemeSave, usePick } from "./Themes";
-import { Alert, Banner, Disclosure, Grid, H2, HueCard, HueIcon, InfoButton, Label, Note, type ViewRef, errText, focusOn } from "./parts";
+import { Btn, Alert, Banner, Disclosure, Grid, H2, HueCard, HueIcon, InfoButton, Label, Note, type ViewRef, errText, focusOn } from "./parts";
 import { MarketScene, MonthCard, RankGrid, SignalPic, StockWall, WeekStrip } from "./pics";
 import { listHref, ruleHref, toRules } from "./nav";
 
@@ -83,7 +83,7 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
     () => <>
       <View accessibilityRole="radiogroup" accessibilityLabel="Picks from"><Grid cols={3}>
         {PICK_CHOICES.map((c) => { const on = pick === c.value; return (
-          <HueCard key={c.value} hue={on ? hue : undefined} on={on} onPress={() => choose(c.value)} accessibilityRole="radio" accessibilityState={{ selected: on, checked: on }} accessibilityLabel={c.title} accessibilityHint={c.line}>
+          <HueCard key={c.value} flat hue={on ? hue : undefined} on={on} onPress={() => choose(c.value)} accessibilityRole="radio" accessibilityState={{ selected: on, checked: on }} accessibilityLabel={c.title} accessibilityHint={c.line}>
             <ChoicePic kind={c.value} /><T size="sm" weight="600" style={{ lineHeight: 19 }}>{c.title}</T></HueCard>); })}
       </Grid></View>
       {pick === "sp500" && <StockWall />}
@@ -111,7 +111,7 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
         {menu.map((s) => {
           const on = fields.signals.includes(s.id), full = !on && fields.signals.length >= SIGNALS_MAX;
           return (
-            <HueCard key={s.id} hue={on ? hue : undefined} on={on} style={full ? { opacity: 0.5 } : undefined} onPress={() => { if (full) { buzz("warn"); setSigFull(true); return; } signal(s.id); }}
+            <HueCard key={s.id} flat hue={on ? hue : undefined} on={on} style={full ? { opacity: 0.5 } : undefined} onPress={() => { if (full) { buzz("warn"); setSigFull(true); return; } signal(s.id); }}
               accessibilityRole="checkbox" accessibilityState={{ checked: on, disabled: full }} accessibilityLabel={`${s.title}. ${s.sentence}`}>
               <SignalPic key={String(on)} id={s.id} draw={on} />
               <View style={{ flexDirection: "row", gap: t.space[2] }}><T size="sm" weight="600" style={{ flex: 1, lineHeight: 19 }}>{s.title}</T><Tick on={on} colour={hue.h}>{fields.signals.indexOf(s.id) + 1}</Tick></View>
@@ -129,11 +129,11 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
         lo={{ label: "Buys from the top", value: fields.enterN, min: ENTER_MIN, max: maxN, say: `${fields.enterN} stocks`, fewer: "Fewer: Buys from the top", more: "More: Buys from the top", onChange: (v) => edit(() => setFields((f) => withEnter(f, v))) }}
         hi={{ label: "Keeps it until rank", value: fields.stayM, min: fields.enterN, max: STAY_MAX, say: `rank ${fields.stayM}`, fewer: "Sells sooner: Keeps it until rank", more: "Holds longer: Keeps it until rank", onChange: (v) => edit(() => setFields((f) => withStay(f, v))) }} />
       {listSize !== null && listSize >= LIST_MIN && fields.stayM >= listSize && <Note>{neverSells(listSize, fields.stayM)}</Note>}
-      {fields.stayM !== Math.min(STAY_MAX, fields.enterN * KEEP_FACTOR) && <Button small label="Keep twice as many as it buys" onPress={() => edit(() => setFields((f) => withStay(f, f.enterN * KEEP_FACTOR)))} />}
+      {fields.stayM !== Math.min(STAY_MAX, fields.enterN * KEEP_FACTOR) && <Btn label="Keep twice as many as it buys" onPress={() => edit(() => setFields((f) => withStay(f, f.enterN * KEEP_FACTOR)))} />}
       <Note>{holdsNote(fields)}</Note>
     </>,
     () => <>
-      <Segmented label="Decides" items={[["weekly", "Weekly"], ["monthly", "Monthly"]] as const} value={fields.cadence} onChange={(v) => edit(() => setFields((f) => ({ ...f, cadence: v })))} />
+      <Segmented full label="Decides" items={[["weekly", "Weekly"], ["monthly", "Monthly"]] as const} value={fields.cadence} onChange={(v) => edit(() => setFields((f) => ({ ...f, cadence: v })))} />
       {fields.cadence === "weekly" ? <WeekStrip day={fields.weekday} onChange={(v) => edit(() => setFields((f) => ({ ...f, weekday: v })))} />
         : <><MonthCard today={nyDay(new Date(serverNow()))} /><LockedLine>{MONTH_LOCKED}</LockedLine></>}
       <LockedLine>{ORDERS_LOCKED}</LockedLine>
@@ -141,7 +141,7 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
     () => <>
       <View accessibilityRole="radiogroup" accessibilityLabel="Stays out when"><Grid cols={2}>
         {FILTER_CHOICES.map((c) => { const on = fields.filter === c.value; return (
-          <HueCard key={c.value} hue={on ? hue : undefined} on={on} onPress={() => edit(() => setFields((f) => ({ ...f, filter: c.value })))} accessibilityRole="radio" accessibilityState={{ selected: on, checked: on }} accessibilityLabel={`${c.title}. ${c.line}`}>
+          <HueCard key={c.value} flat hue={on ? hue : undefined} on={on} onPress={() => edit(() => setFields((f) => ({ ...f, filter: c.value })))} accessibilityRole="radio" accessibilityState={{ selected: on, checked: on }} accessibilityLabel={`${c.title}. ${c.line}`}>
             <View style={{ flexDirection: "row", justifyContent: "space-between" }}><HueIcon name={c.value === "none" ? "bolt" : "umb"} size={24} color={hue.h} /><Tick on={on} colour={hue.h} /></View>
             <T size="sm" weight="600" style={{ lineHeight: 19 }}>{c.title}</T><T size="cap" tone="text2">{c.line}</T></HueCard>); })}
       </Grid></View>
@@ -175,7 +175,7 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
       </Card>
       {nameField}
       <View style={{ gap: t.space[2] }}>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: t.space[2] }}><H2>Why should this work?</H2>{sug("why") && <Suggested />}</View>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: t.space[2] }}><T size="lg" weight="600" accessibilityRole="header">Why should this work?</T>{sug("why") && <Suggested />}</View>
         <Note>{FIELD_HINTS.why}</Note>
         <TextInput {...field} accessibilityLabel="Why should this work?" multiline submitBehavior="blurAndSubmit" maxLength={WHY_MAX} value={why} placeholder="e.g. Steady leaders keep leading for a few months."
           onChangeText={(v) => { setSuggested((s) => s.filter((k) => k !== "why")); edit(() => setWhy(oneLine(v))); }} style={[field.style, { minHeight: 76, textAlignVertical: "top" }]} />
@@ -211,7 +211,7 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
         <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ padding: t.space[4], gap: t.space[3], paddingBottom: t.space[8] }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}>
           {fresh && step === 0 && (
             <Card><H2>Start from your words</H2><Note>{IDEA_FIRST}</Note>
-              <Button primary label="Describe an idea…" onPress={() => setDescribe(true)} /><Button label="Start from an example…" onPress={() => setStarters(true)} />
+              <Btn primary label="Describe an idea…" onPress={() => setDescribe(true)} /><Btn label="Start from an example…" onPress={() => setStarters(true)} />
               <Note>Or fill in the fields yourself below.</Note></Card>
           )}
           {save.kind === "error" && <Alert>{`Not saved: ${save.text}. Your changes are still here; they are saved again with the next change.`}</Alert>}
@@ -272,7 +272,7 @@ export function LockedRows({ level }: { level: Parameters<typeof lockedRows>[0] 
   );
 }
 function ChoicePic({ kind }: { kind: "sp500" | "theme" | "list" }) {
-  const t = useTheme(), dot = (h: string, size: number, i: number, style?: object) => <View key={i} style={[{ width: size, height: size, borderRadius: size > 20 ? 8 : 4, backgroundColor: t.hue(h).h }, style]} />;
+  const t = useTheme(), dot = (h: string, size: number, i: number, style?: object) => <View key={i} style={[{ width: size, height: size, borderRadius: size > 20 ? 8 : size / 2, backgroundColor: t.hue(h).h }, style]} />;
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ height: 40 }}>
       {kind === "sp500" ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, width: 70 }}>{["from", "hold", "when", "why", "look", "XLB", "out", "XLF"].map((h, i) => dot(h, 14, i))}</View>

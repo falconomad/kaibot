@@ -35,7 +35,7 @@ import { useField } from "./Field";
 import { RulesHead } from "./RulesHead";
 import { StockSummary } from "./StockSummary";
 import { ThemeGrid, ThemeSave, usePick } from "./Themes";
-import { Alert, HueCard, HueIcon, Label, Note, say } from "./parts";
+import { Btn, Alert, HueCard, HueIcon, Label, Note, say } from "./parts";
 import { RULES, go } from "./nav";
 
 export function ListsScreen() {
@@ -49,7 +49,7 @@ export function ListsScreen() {
   return (
     <Screen testID="lists" onRefresh={() => qc.invalidateQueries({ queryKey: ["tickerLists"] })} footer={tab === "themes" && pick.keys.length ? <ThemeSave pick={pick} /> : undefined}>
       <RulesHead at="lists" />
-      <Segmented tabs label="Show" items={[["lists", "My lists"], ["themes", "Themes"]] as const} value={tab} onChange={setTab} />
+      <Segmented tabs full label="Show" items={[["lists", "My lists"], ["themes", "Themes"]] as const} value={tab} onChange={setTab} />
       {tab === "lists" ? <MyLists ed={ed} /> : <><Note>{THEMES_INTRO}</Note><ThemeGrid pick={pick} preview /></>}
       <Note>{LISTS_INTRO}</Note>
     </Screen>
@@ -75,15 +75,16 @@ function MyLists({ ed }: { ed: ListEditor }) {
         <View accessibilityRole="radiogroup" accessibilityLabel="Saved lists" style={{ gap: t.space[3] }}>
           {ed.saved.map((l) => { const syms = savedSymbols(l), on = l.name === ed.sel, h = t.hue(hueOf(syms)), used = ed.usedBy(l.name), meta = `${plural(syms.length, "stock")} · ${fitShort(syms.length)}`; return (
             <HueCard key={l.name} hue={h} on={on} onPress={() => { if (!on) ed.pick(l); }} accessibilityRole="radio" accessibilityState={{ selected: on, checked: on }} accessibilityLabel={`${l.name}. ${[meta, used].filter(Boolean).join(" · ")}`} accessibilityHint={syms.join(", ")} style={{ gap: t.space[1] }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[2] }}><T size="sm" weight="600" numberOfLines={1} style={{ flex: 1 }}>{l.name}</T><TileStack symbols={syms} full={3} show={3} ring={h.ht} /><Tick on={on} colour={h.h} /></View>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[2] }}><T size="sm" weight="600" numberOfLines={1} style={{ flex: 1 }}>{l.name}</T><Tick on={on} colour={h.h} /></View>
+              <TileStack symbols={syms} ring={h.ht} />
               <T size="cap" style={{ color: h.h }}>{meta}</T>{used && <T size="cap">{used}</T>}</HueCard>); })}
-          <HueCard on={ed.isNew} onPress={() => { if (!ed.isNew) ed.pick(null); }} accessibilityRole="radio" accessibilityState={{ selected: ed.sel === NEW_LIST, checked: ed.sel === NEW_LIST }} accessibilityLabel="New list" style={{ gap: t.space[1] }}>
+          <HueCard hue={{ h: t.c.text, ht: t.c.surface, hl: t.c.lineStrong }} on={ed.isNew} onPress={() => { if (!ed.isNew) ed.pick(null); }} accessibilityRole="radio" accessibilityState={{ selected: ed.sel === NEW_LIST, checked: ed.sel === NEW_LIST }} accessibilityLabel="New list" style={{ gap: t.space[1] }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[2] }}><T weight="600">+</T><T size="sm" weight="600" style={{ flex: 1 }}>New list</T><Tick on={ed.isNew} /></View>
             <T size="cap" tone="text2">{ed.isNew ? (n.total ? "Not saved yet" : "Empty") : "Start from scratch"}</T></HueCard>
         </View>
       )}
       {missing && <Note>{"Saved lists need a database update that isn't applied yet. You can still check tickers and use them."}</Note>}
-      {ed.lists.isError && !missing && <><Alert>{`Couldn't load your saved lists: ${rpcErrorText(ed.lists.error)}`}</Alert><Button small label="Try again" onPress={() => { void ed.lists.refetch(); }} /></>}
+      {ed.lists.isError && !missing && <><Alert>{`Couldn't load your saved lists: ${rpcErrorText(ed.lists.error)}`}</Alert><Btn label="Try again" onPress={() => { void ed.lists.refetch(); }} /></>}
 
       <LinearGradient colors={[tint.ht, t.c.surface]} locations={[0, 0.6]} start={{ x: 0, y: 0 }} end={{ x: 0.7, y: 1 }} style={{ gap: t.space[4], padding: t.space[4], borderRadius: t.radius.row, borderWidth: 1, borderColor: tint.hl }}>
         <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "baseline", columnGap: t.space[3] }}><T size="sm" weight="600" accessibilityRole="header">{ed.isNew ? "New list" : `Editing “${ed.cur?.name ?? ed.name}”`}</T><T size="cap" weight="600" style={{ color: n.full ? t.c.warnText : n.total ? hue.h : t.c.text2 }}>{`${n.total} of ${MAX_TICKERS} tickers`}</T></View>
@@ -94,19 +95,20 @@ function MyLists({ ed }: { ed: ListEditor }) {
           <Label>Add stocks</Label>
           <TextInput {...field} accessibilityLabel="Add stocks" value={ed.draft} editable={!n.full} autoCapitalize="none" autoComplete="off" autoCorrect={false} spellCheck={false} returnKeyType="done" submitBehavior="submit" onSubmitEditing={ed.commit}
             placeholder={n.full ? `Full: ${MAX_TICKERS} tickers` : "A company or ticker, or paste: NBIS, CRWV"} onChangeText={ed.setDraft} style={[field.style, { borderRadius: t.radius.pill }]} />
-          <Button small label="Add" disabled={n.full || !q} onPress={ed.commit} />
+          <Btn label="Add" disabled={n.full || !q} onPress={ed.commit} />
           {hits.length > 0 && <View accessibilityLabel="Matching companies" style={{ borderWidth: 1, borderColor: t.c.line, borderRadius: t.radius.row, backgroundColor: t.c.surface }}>
             {hits.map((h) => <Press key={h.symbol} scale={0.99} accessibilityLabel={`Add ${h.symbol}, ${h.name}`} onPress={() => { buzz("tick"); ed.addSymbol(h.symbol); }} style={{ flexDirection: "row", alignItems: "center", gap: t.space[2], minHeight: 48, paddingHorizontal: t.space[3] }}><CompanyTile symbol={h.symbol} size={28} /><T size="sm" weight="600">{h.symbol}</T><Note numberOfLines={1} style={{ flex: 1 }}>{h.name}</Note><T tone="text2">+</T></Press>)}</View>}
           <T size="cap" tone={n.full || ed.msg ? "amber" : "text2"} accessibilityLiveRegion="polite">{n.full ? `This list is full: ${MAX_TICKERS} tickers is the most ${NAME} can scan in time. Remove one to add another.` : ed.msg ?? "Type a company's name or its ticker and tap it, or paste many tickers at once. Each one is checked as you add it."}</T>
         </View>
         {ed.items.length ? <View accessibilityLabel="Tickers in this list" style={{ gap: t.space[2] }}>
-          {bad.map((i) => <WaitRow key={i.symbol} i={i} ed={ed} />)}
           <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: t.space[2] }}>
             {good.map((i) => { const nm = i.name || (companyName(i.symbol) !== i.symbol ? companyName(i.symbol) : ""); return (
               <Animated.View key={i.symbol} entering={still ? undefined : ZoomIn.duration(t.duration.slow)} layout={still ? undefined : LinearTransition.duration(t.duration.move)} style={{ flexDirection: "row", width: 92 }}>
                 <Press onPress={() => setAbout(i.symbol)} accessibilityLabel={`${i.symbol}${nm ? `, ${nm}` : ""}, about this stock`} style={{ width: 48, alignItems: "center", gap: t.space[1] }}><CompanyTile symbol={i.symbol} size={44} whole /><T size="cap" weight="600">{i.symbol}</T></Press>
                 <Remove i={i} ed={ed} /></Animated.View>); })}
-          </View></View>
+          </View>
+          {bad.map((i) => <WaitRow key={i.symbol} i={i} ed={ed} />)}
+        </View>
           : <View style={{ padding: t.space[4], borderRadius: t.radius.row, borderWidth: 1, borderStyle: "dashed", borderColor: t.c.lineStrong }}><Note>{`No tickers yet. A rule's list needs at least as many stocks as the rule holds (${LIST_MIN} to 30).`}</Note></View>}
         {ed.removed && <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: t.space[3], paddingLeft: t.space[4], borderRadius: t.radius.pill, backgroundColor: t.c.text }}><T size="sm" style={{ color: t.c.bg }}>{`Removed ${ed.removed.item.symbol}`}</T><Press onPress={ed.undo} accessibilityLabel="Undo" style={{ minHeight: t.size.tap, paddingHorizontal: t.space[4], justifyContent: "center" }}><T size="sm" weight="600" style={{ color: t.c.bg, textDecorationLine: "underline" }}>Undo</T></Press></View>}
         <Note>{!n.total ? "Nothing added yet" : `${n.accepted.length} accepted${n.refused.length ? ` · ${n.refused.length} refused` : ""}${n.checking.length ? ` · ${n.checking.length} checking` : ` · ${listFit(n.accepted.length)}`}`}</Note>
@@ -168,7 +170,7 @@ function History({ symbols, asked }: { symbols: string[]; asked: { at: number; s
     <View style={{ gap: t.space[2] }}>
       <Label accessibilityRole="header">Price history for backtesting</Label>
       {offer.length > 0 && <View style={{ gap: t.space[2], padding: t.space[4], borderRadius: t.radius.row, borderWidth: 1, borderColor: t.c.warnLine, backgroundColor: t.c.warnTint }}><T size="sm" weight="600">{QUESTION}</T><Note>{`${listWords(offer)} ${offer.length === 1 ? "has" : "have"} no price history in ${NAME} yet. ${WHEN}`}</Note>
-        <View style={{ flexDirection: "row", gap: t.space[2] }}><Button small primary label={busy ? "Asking…" : "Yes"} disabled={busy} onPress={() => void request(offer)} /><Button small label="Not now" disabled={busy} onPress={settle} /></View></View>}
+        <View style={{ flexDirection: "row", gap: t.space[2] }}><Btn primary label={busy ? "Asking…" : "Yes"} disabled={busy} onPress={() => void request(offer)} /><Btn label="Not now" disabled={busy} onPress={settle} /></View></View>}
       {err && <Alert>{err}</Alert>}
       {q.data.filter((i) => !i.inIndex).map((i) => { const w = historyWords(i); return (
         <View key={i.symbol} style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: t.space[2] }}><T size="sm" accessibilityLabel={`${i.symbol}: ${w.label}${w.detail ? `, ${w.detail}` : ""}`}><T size="sm" weight="600">{i.symbol}</T><T size="sm" tone={i.status === "failed" ? "down" : i.status === "ready" ? "text" : "text2"}>{` ${w.label}`}</T>{w.detail ? <T size="sm" tone="text2">{` · ${w.detail}`}</T> : null}</T>

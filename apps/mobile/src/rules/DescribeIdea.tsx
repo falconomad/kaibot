@@ -12,7 +12,7 @@ import { Button } from "../ui/Button";
 import { Press } from "../ui/Press";
 import { Sheet } from "../ui/Sheet";
 import { T } from "../ui/Text";
-import { Actions, Banner, Label, Note, say } from "./parts";
+import { Btn, Actions, Banner, Label, Note, say } from "./parts";
 import { useField } from "./Field";
 
 type Answer = DraftAnswer | { kind: "off" };
@@ -45,7 +45,7 @@ export function DescribeIdea({ open, onClose, onDraft, lists }: { open: boolean;
         <Button primary label={ask.isPending ? "Drafting…" : "Draft the rule"} busy={ask.isPending} disabled={!s || off} onPress={() => ask.mutate(s)} style={{ flex: 1 }} />
       </View>}>
       <T>{`Write the idea in a sentence or two, or start from an example. ${NAME} fills in the rule card as a draft for you to check and change.`}</T>
-      <Banner tone="warn">{CANNOT_SET}</Banner>
+      <Banner tone="warn" style={{ borderRadius: t.radius.input, paddingHorizontal: t.space[3], paddingVertical: t.space[2] }}>{CANNOT_SET}</Banner>
       {turns.length > 0 && (
         <View accessibilityLabel="This conversation" style={{ gap: t.space[3] }}>
           {turns.map((x, i) => (
@@ -60,7 +60,7 @@ export function DescribeIdea({ open, onClose, onDraft, lists }: { open: boolean;
         <View accessibilityLabel="Examples" style={{ flexDirection: "row", flexWrap: "wrap", gap: t.space[2] }}>
           {IDEA_EXAMPLES.map((e, i) => {
             const h = t.hue(["look", "when", "hold"][i % 3]), on = text === e;
-            return <Press key={e} onPress={() => setText(e)} accessibilityState={{ selected: on }} style={{ minHeight: t.size.tap, justifyContent: "center", paddingHorizontal: t.space[3], paddingVertical: t.space[2], borderRadius: t.radius.input, borderWidth: on ? 2 : 1, borderColor: on ? h.h : h.hl, backgroundColor: h.ht }}><T size="sm" weight="500">{e}</T></Press>;
+            return <Press key={e} onPress={() => setText(e)} accessibilityState={{ selected: on }} style={{ maxWidth: "100%", minHeight: t.size.tap, justifyContent: "center", paddingHorizontal: t.space[3], paddingVertical: t.space[2], borderRadius: t.radius.input, borderWidth: on ? 2 : 1, borderColor: on ? h.h : h.hl, backgroundColor: h.ht }}><T size="sm" weight="500">{e}</T></Press>;
           })}
         </View>
       )}
@@ -88,7 +88,7 @@ export function ChangeIdea({ fields, lists, onDraft, before }: { fields: RuleFie
       <Actions>
         <TextInput {...field} accessibilityLabel="Change something in this draft" value={text} maxLength={160} autoComplete="off" returnKeyType="send" onSubmitEditing={send} onChangeText={(v) => { setText(v); setSaid(null); }}
           placeholder="Change something… e.g. make it monthly" style={[field.style, { flexGrow: 1, flexBasis: 200 }]} />
-        <Button small label={ask.isPending ? "Asking…" : "Ask"} disabled={!s || ask.isPending} onPress={send} />
+        <Btn label={ask.isPending ? "Asking…" : "Ask"} disabled={!s || ask.isPending} onPress={send} />
       </Actions>
       {said && <Note>{said}</Note>}
     </View>

@@ -23,7 +23,7 @@ import { Screen } from "../ui/Screen";
 import { Sheet } from "../ui/Sheet";
 import { Bar } from "../ui/Skeleton";
 import { T } from "../ui/Text";
-import { Alert, Banner, Group, InfoButton, Note, errText } from "./parts";
+import { Btn, Alert, Banner, Group, InfoButton, Note, errText } from "./parts";
 import { RulesHead } from "./RulesHead";
 import { RULES, go, ruleHref, take } from "./nav";
 import { useRulesLibrary } from "./useRulesLibrary";
@@ -47,7 +47,7 @@ export function RulesScreen() {
               <T size="sm" weight="600">{c.title}</T><Note>{c.text}</Note>
             </Card>
           ))}
-          <Button small label="Got it" onPress={() => { setRoadSeen(deviceStore); setRoad(false); }} />
+          <Btn label="Got it" onPress={() => { setRoadSeen(deviceStore); setRoad(false); }} />
         </Group>
       )}
       <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[2] }}>
@@ -55,11 +55,11 @@ export function RulesScreen() {
         <InfoButton label="Why tests are limited" onPress={() => setWhy(true)} />
       </View>
       {lib.data && !lib.data.storage && <Banner>{NO_STORAGE}</Banner>}
-      {lib.isError && <Banner alert><T size="sm">{`Couldn't load your rules. ${NAME} keeps trading.`}</T><Button small label="Try again" onPress={() => { void lib.refetch(); }} /></Banner>}
+      {lib.isError && <Banner alert><T size="sm">{`Couldn't load your rules. ${NAME} keeps trading.`}</T><Btn label="Try again" onPress={() => { void lib.refetch(); }} /></Banner>}
 
       <Group title="Current rule · running on paper">
         <Rows label="Current rule"><Row title="Trend momentum" sub={exp ? experimentView(exp).text : "Experiment · paper only"} chevron onPress={() => router.push("/rule" as never)} /></Rows>
-        <Button small label="Copy into a draft" onPress={() => start(LIVE_TEMPLATE)} />
+        <Btn label="Copy into a draft" onPress={() => start(LIVE_TEMPLATE)} />
       </Group>
       <Group title="Start from">
         <Note>{TEMPLATES_NOTE}</Note>

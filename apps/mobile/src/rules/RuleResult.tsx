@@ -47,18 +47,18 @@ export function RuleResult({ rule: r, already = false, refresh }: { rule: Stored
   const [ink, tint, line] = waits ? [sea.h, sea.ht, sea.hl] : good ? [t.c.up, t.c.gainTint, t.c.gainLine] : bad ? [t.c.down, t.c.lossTint, t.c.lossLine] : [t.c.text, t.c.surface, t.c.line];
   return (
     <Screen back={{ label: "Rules", to: RULES }} title={r.name} onRefresh={refresh} testID="rule-result">
-      <Note style={{ marginTop: -t.space[3] }}>{head}</Note>
+      <T tone="text2" style={{ marginTop: -t.space[3] }}>{head}</T>
       {!waits && <Track state={r.state} />}
       {already && <Banner>{LOCK.already}</Banner>}
       <LinearGradient colors={[tint, t.c.surface]} locations={[0, 0.85]} start={{ x: 0, y: 0 }} end={{ x: 0.8, y: 1 }} style={{ flexDirection: "row", gap: t.space[4], borderWidth: 1, borderColor: line, borderRadius: t.radius.card, padding: t.space[4] }}>
         {(waits || good || bad) && <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: 52, height: 52, borderRadius: waits ? 26 : t.radius.row, borderWidth: 2, borderColor: ink, backgroundColor: tint, alignItems: "center", justifyContent: "center" }}>{waits ? <HueIcon name="clock" size={26} color={ink} /> : <T size="lg" weight="700" style={{ color: ink }}>{good ? "✓" : "✕"}</T>}</View>}
         <View style={{ flex: 1, gap: t.space[2] }}>
-          <H2 style={good || bad ? { color: ink } : undefined}>{v.head}</H2><T>{v.body}</T>
-          {waited && <Note>{waited}</Note>}
+          <T size="lg" weight="600" accessibilityRole="header" style={good || bad ? { color: ink } : undefined}>{v.head}</T><T>{v.body}</T>
+          {waited && <T tone="text2">{waited}</T>}
           {note && <Note>{`${NAME}'s queue says: ${note}`}</Note>}
           {r.exploratoryOnly && r.fields.universe === "list" && <><Tag>Exploratory only</Tag><T size="sm">A rule on a hand-picked list cannot pass: the list was chosen today, with hindsight. Its test shows what happened, nothing more.</T></>}
           {(r.cannotPassBecause?.length ?? 0) > 0 && <><Label>Why it cannot pass</Label>{r.cannotPassBecause!.map((w) => <T key={w} size="sm">{`• ${w}`}</T>)}</>}
-          {res?.ideaProgramme && r.ideaNo && <Note>{`This is your idea number ${r.ideaNo}, and number ${res.ideaProgramme} tested in ${NAME} so far${res.passMark ? `. To count as more than luck, a result now has to clear ${res.passMark}` : ""}. The more ideas are tested, the higher that bar: with many tries, one of them looks good by chance.`}</Note>}
+          {res?.ideaProgramme && r.ideaNo && <T tone="text2">{`This is your idea number ${r.ideaNo}, and number ${res.ideaProgramme} tested in ${NAME} so far${res.passMark ? `. To count as more than luck, a result now has to clear ${res.passMark}` : ""}. The more ideas are tested, the higher that bar: with many tries, one of them looks good by chance.`}</T>}
         </View>
       </LinearGradient>
       {waits && <Road state={r.state} />}
@@ -115,7 +115,7 @@ function Track({ state }: { state: StoredRule["state"] }) {
           <View key={s.title} accessible accessibilityLabel={`${s.title}, ${s.note}${done ? " (done)" : now ? " (here now)" : closed ? " (not reachable)" : ""}`} style={{ flex: 1, gap: t.space[2] }}>
             {i < all.length - 1 && <View style={{ position: "absolute", top: 11, left: 24, right: -8, height: 2, backgroundColor: done ? t.c.text : t.c.line }} />}
             <View style={{ width: 24, height: 24, borderRadius: 12, borderWidth: now ? 2 : 1.5, borderStyle: closed ? "dashed" : "solid", borderColor: done || now ? t.c.text : t.c.control, backgroundColor: done ? t.c.text : t.c.surface, alignItems: "center", justifyContent: "center" }}><T size="cap" weight="600" maxFontSizeMultiplier={1} style={{ color: done ? t.c.bg : now ? t.c.text : t.c.text2 }}>{done ? "✓" : i + 1}</T></View>
-            <T size="cap" weight="600" tone={closed ? "text3" : "text"} style={{ lineHeight: 17 }}>{s.title}</T><T size="cap" tone={closed ? "text3" : "text2"} style={{ lineHeight: 17 }}>{s.note}</T>
+            <View style={{ gap: 2 }}><T size="cap" weight="600" tone={closed ? "text3" : "text"} style={{ lineHeight: 17 }}>{s.title}</T><T size="cap" tone={closed ? "text3" : "text2"} style={{ lineHeight: 17 }}>{s.note}</T></View>
           </View>); })}
       </View>
       <T size="sm">{nextStep(state)}</T>
@@ -124,7 +124,7 @@ function Track({ state }: { state: StoredRule["state"] }) {
 }
 /** A waiting rule's four stages, each opening for what happens there; the current one is open. */
 function Road({ state }: { state: StoredRule["state"] }) {
-  const t = useTheme(), h = t.hue("XLB");
+  const t = useTheme(), h = { h: t.c.text, ht: "transparent" };
   return (
     <Card style={{ gap: 0, paddingVertical: t.space[1] }}>
       {track(state).map((s, i) => { const done = s.mark === "done", now = s.mark === "now"; return (
