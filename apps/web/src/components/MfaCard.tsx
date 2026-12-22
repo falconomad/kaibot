@@ -1,4 +1,5 @@
-import { CardHead } from "./Tiles";
+import { ListRow } from "./Cards";
+import { Sheet } from "./Sheet";
 import { useState } from "react";
 import { supa } from "../lib/api";
 import { NAME } from "../brand/brand";
@@ -7,8 +8,8 @@ import { MFA_WORDS, added, factorName, removeFactor, useMfa, type Factor } from 
 
 // Settings, "Two-factor sign-in" (owner steps Dec, step 18; #892). Supabase Auth's TOTP: add an authenticator app (QR
 // code or the secret typed in), confirm it with a 6-digit code, list the apps and remove one. Once one is confirmed,
-// every new sign-in asks for a code (main.tsx Gate, lib/mfa.ts). Nothing here makes it compulsory for anyone.
-
+// every new sign-in asks for a code (main.tsx Gate, lib/mfa.ts). Nothing here makes it compulsory for anyone. A row of
+// the Account list; the apps and the form are in its sheet, and closing it loses nothing of a half-done setup.
 
 function RemoveCell({ f, last, onDone }: { f: Factor; last: boolean; onDone: (msg: string, ok: boolean) => void }) {
   const [asking, setAsking] = useState(false);
@@ -33,14 +34,16 @@ function RemoveCell({ f, last, onDone }: { f: Factor; last: boolean; onDone: (ms
 export function MfaCard() {
   const m = useMfa(supa.auth);
   const { list, enrolling, code, setCode, state, err, note, factors, verified, start, cancel, afterRemove } = m;
-  const [copied, setCopied] = useState("");
+  const [copied, setCopied] = useState(""), [open, setOpen] = useState(false);
   async function copyKey(secret: string) {
     try { await navigator.clipboard.writeText(secret); setCopied(MFA_WORDS.copied); } catch { setCopied(MFA_WORDS.noCopy); }
   }
 
-  return (
-    <section className="card ti-card tn-cyan" aria-labelledby="mfa-h">
-      <CardHead icon="key" id="mfa-h">Two-factor sign-in</CardHead>
+  const on = verified.length > 0;
+  return (<>
+    <ListRow icon="key" tone="amber" title="Two-factor sign-in" onPress={() => setOpen(true)} state={on ? { tone: "green", word: "On" } : undefined}
+      sub={list.isPending ? MFA_WORDS.wait : list.isError ? "Couldn't load your authenticator apps" : on ? MFA_WORDS.rowOn : MFA_WORDS.rowOff} />
+    <Sheet open={open} onClose={() => setOpen(false)} title="Two-factor sign-in">
       <p className="muted" style={{ fontSize: "var(--t-sm)", marginTop: 0 }}>
         {m.lead}
       </p>
@@ -94,6 +97,6 @@ export function MfaCard() {
             onClick={() => { void start(); }}>{state === "busy" ? MFA_WORDS.starting : verified.length ? MFA_WORDS.another : MFA_WORDS.add}</button>
         </>
       )}
-    </section>
-  );
+    </Sheet>
+  </>);
 }

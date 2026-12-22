@@ -193,11 +193,15 @@ describe("the invite card", () => {
   const made = { email: "friend@example.com", code: "ABCD-1234-ABCD-1234", link: "/register?code=ABCD-1234-ABCD-1234",
     expires_at: "2026-12-01T12:00:00Z", reused: false };
 
+  /** The form is in the sheet of the list's first row. */
+  const form = () => doing(() => { all("button").find((b) => text(b).startsWith("Invite someone"))!.click(); });
+
   it("creates an invite and shows the link, the code, copy buttons and a mailto share", async () => {
     rec.list.mockResolvedValue({ cap: 5, taken: 2, invites: [] });
     rec.create.mockResolvedValue(made);
     await mount(<InviteCard />);
     await settle();
+    await form();
     expect(text(document.body)).toContain("3 of 5 places left.");
     expect(text(document.body)).toContain("their sign-in email from kaibo when they register");
     await type("#inv-email", " friend@example.com ");
@@ -218,6 +222,7 @@ describe("the invite card", () => {
     rec.list.mockResolvedValue({ cap: 5, taken: 5, invites: [] });
     await mount(<InviteCard />);
     await settle();
+    await form();
     await type("#inv-email", "x@example.com");
     expect(q<HTMLButtonElement>("button.primary")!.disabled).toBe(true);
     expect(text(document.body)).toContain("0 of 5 places left.");
@@ -234,6 +239,7 @@ describe("the invite card", () => {
     rec.create.mockRejectedValue(err);
     await mount(<InviteCard />);
     await settle();
+    await form();
     await type("#inv-email", "owner@example.com");
     await submit();
     expect(alert()).toBe(said);
@@ -245,6 +251,7 @@ describe("the invite card", () => {
     rec.create.mockResolvedValue({ email: "friend@example.com", code: "ABCD-1234-ABCD-1234", link: "/register?code=ABCD-1234-ABCD-1234", expires_at: "2026-12-19T00:00:00Z", reused: false });
     await mount(<InviteCard />);
     await settle();
+    await form();
     await type("#inv-email", "friend@example.com");
     await submit();
     expect(text(document.body)).toContain(INVITE_EMAIL_HELP);
@@ -283,10 +290,10 @@ describe("the invite card", () => {
     await doing(() => { all("button").find((b) => text(b) === "Yes, revoke")!.click(); });
     await settle();
     expect(rec.revoke).toHaveBeenCalledWith(7);
-    expect(text(q('[role="status"]'))).toBe("Invite for open@example.com revoked. Its link and code no longer work.");
+    expect(text(q('p[role="status"]'))).toBe("Invite for open@example.com revoked. Its link and code no longer work.");
     expect(rec.list).toHaveBeenCalledTimes(2);
     expect(revokeButtons()).toHaveLength(0);
-    expect(all("tbody tr").map((tr) => text(tr.children[1]))).toEqual(["revoked", "registered", "expired"]);
+    expect(all('[aria-label="People"] li').slice(1).map((li) => text(li.querySelector(".lc-sub")))).toEqual(["Revoked", "Registered", "Expired"]);
   });
 
   it("before migration 0046: no Revoke button (the list sends no can_revoke)", async () => {
@@ -295,7 +302,6 @@ describe("the invite card", () => {
     await settle();
     expect(text(document.body)).toContain("open@example.com");
     expect(revokeButtons()).toHaveLength(0);
-    expect(all("th").length).toBe(3);
   });
 
   it("the server's refusal, or the migration missing, is shown and the invite stays", async () => {

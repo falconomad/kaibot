@@ -84,18 +84,14 @@
   .pf-next button { width: 100%; }
 }
 
-/* COLOURS.md 3c: one hue per settings group, each group a filled card (blue, cyan, violet, lime, green, green) */
-.pf-g-stocks { --pf-hue: var(--sea-ink); --pf-tint: var(--sea-tint); --pf-line: var(--sea-line); --pf-fill: var(--fill-blue); }
-.pf-g-buys { --pf-hue: var(--p-guided); --pf-tint: var(--p-guided-tint); --pf-line: var(--p-guided-line); --pf-fill: var(--fill-cyan); }
-.pf-g-sells { --pf-hue: var(--ai); --pf-tint: var(--ai-tint); --pf-line: var(--ai-line); --pf-fill: var(--fill-violet); }
-.pf-g-limits { --pf-hue: var(--g-limits); --pf-tint: var(--g-limits-tint); --pf-line: var(--g-limits-line); --pf-fill: var(--fill-lime); }
-.pf-g-nets { --pf-hue: var(--gain); --pf-tint: var(--gain-tint); --pf-line: var(--gain-line); --pf-fill: var(--fill-green); }
-.pf-g-off { --pf-hue: var(--warn); --pf-tint: var(--warn-tint); --pf-line: var(--warn-line); --pf-fill: var(--fill-amber); }
-.pf-gcard { padding: var(--sp-3) var(--sp-4); border-radius: var(--r-row); border: 1px solid var(--pf-line);
-  background: linear-gradient(135deg, var(--pf-fill), var(--pf-tint)), var(--pf-fill); }
-.pf-gcard .pf-chip { background: color-mix(in srgb, var(--paper) 50%, transparent); }
-.pf-gcard .pf-row { border-top-color: var(--pf-line); }
-.pf-gcard .pf-row-sent { color: var(--slate); }
+/* COLOURS.md 3c: one hue per settings group, on its chip and its values; the card stays plain (owner, 22 Dec 2026) */
+.pf-g-stocks { --pf-hue: var(--sea-ink); --pf-tint: var(--sea-tint); --pf-line: var(--sea-line); }
+.pf-g-buys { --pf-hue: var(--p-guided); --pf-tint: var(--p-guided-tint); --pf-line: var(--p-guided-line); }
+.pf-g-sells { --pf-hue: var(--ai); --pf-tint: var(--ai-tint); --pf-line: var(--ai-line); }
+.pf-g-limits { --pf-hue: var(--g-limits); --pf-tint: var(--g-limits-tint); --pf-line: var(--g-limits-line); }
+.pf-g-nets { --pf-hue: var(--gain); --pf-tint: var(--gain-tint); --pf-line: var(--gain-line); }
+.pf-g-off { --pf-hue: var(--warn); --pf-tint: var(--warn-tint); --pf-line: var(--warn-line); }
+.pf-gcard { padding: var(--sp-3) var(--sp-4); border-radius: var(--r-row); border: 1px solid var(--rule); background: var(--surface); }
 
 /* the rows of the default sheet and the "everything else" folds */
 .pf-groups { display: flex; flex-direction: column; gap: var(--sp-3); }

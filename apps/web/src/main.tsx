@@ -76,12 +76,28 @@ const page = (name: string, el: ReactNode, _variant: "list" | "detail" = "list",
   <PageBoundary key={name} name={name} fallback={fallback}>{el}</PageBoundary>
 );
 
+/** The tab pages' elements: the routes below and the shell, which builds them ahead of their first visit, use the same ones. */
+const TABS = {
+  "/": <PageBoundary key="Home" name="Home"><Live /></PageBoundary>,
+  "/positions": page("Positions", <Positions />),
+  "/rule/rules": page("Rules", <Rules />),
+  "/safety": page("Safety", <Health />, "list", (retry) => <SafetyFallback retry={retry} />),
+  "/more": page("More", <More />),
+};
+
 /** P7-3 (#1634): the pages a tab or a segment opens, loaded at the first idle moment after the owner's first screen
  *  (Safety's chunk is warmed first, lib/prefetch.ts), one after another. The service worker stores them anyway. */
-const TAB_PAGES = [Health, Positions, Tape, Rules, StockLists, Rule, More, Results, Settings];
-function preloadTabsWhenIdle() {
+const TAB_PAGES = [Health, Positions, Tape, Rules, StockLists, Rule, More, Results, Settings, TradeDetailPage, RuleScreen, HowItDecides];
+/** Then the tabs' first answers are asked for (lib/warm), and `ready` lets the shell build the tab pages ahead: when the
+ *  answers are in, or after 3 s without them. */
+function preloadTabsWhenIdle(ready: () => void) {
   const idle = (globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
-  const go = () => { void TAB_PAGES.reduce<Promise<void>>((p, pg) => p.then(() => pg.preload()), Promise.resolve()); };
+  const go = () => {
+    void TAB_PAGES.reduce<Promise<void>>((p, pg) => p.then(() => pg.preload()), Promise.resolve())
+      .then(() => import("./lib/warm"))
+      .then((m) => Promise.race([m.warmTabs(qc), new Promise((r) => setTimeout(r, 3_000))]))
+      .catch(() => undefined).then(ready);
+  };
   if (idle) idle(go, { timeout: 4_000 }); else setTimeout(go, 1_000);
 }
 
@@ -149,7 +165,14 @@ function Gate() {
   const { pathname, search } = useLocation();
   // #1443: once the owner's dashboard is on the screen, warm the Safety page's chunk at the next idle moment
   const isOwner = !!session && !code && owner.data === true;
-  useEffect(() => { if (isOwner) { prefetchSafetyWhenIdle(); preloadTabsWhenIdle(); } }, [isOwner]);
+  const [ready, setReady] = useState(false);
+  useEffect(() => { if (isOwner) { prefetchSafetyWhenIdle(); preloadTabsWhenIdle(() => setReady(true)); } }, [isOwner]);
+  // the pages one tap below the tab on screen: their answers are asked for once that tab has settled
+  useEffect(() => {
+    if (!ready) return;
+    const t = window.setTimeout(() => { void import("./lib/warm").then((m) => m.warmBelow(qc, pathname), () => null); }, 600);
+    return () => window.clearTimeout(t);
+  }, [ready, pathname]);
   // W6-23 (#1585): after the first screen, check that this device's notifications still reach it (lib/pushcheck, lazy)
   useEffect(() => {
     if (!isOwner) return;
@@ -178,12 +201,12 @@ function Gate() {
   return (
     <Suspense fallback={<Skeleton variant="center" />}>
     <Routes>
-      <Route element={<Shell snapshot={snap} />}>
-        <Route index element={<PageBoundary key="Home" name="Home"><Live /></PageBoundary>} />
-        <Route path="positions" element={page("Positions", <Positions />)} />
+      <Route element={<Shell snapshot={snap} tabs={TABS} ready={ready} />}>
+        <Route index element={TABS["/"]} />
+        <Route path="positions" element={TABS["/positions"]} />
         <Route path="positions/:id" element={page("Position detail", <TradeDetailPage />, "detail")} />
         <Route path="activity" element={page("Activity", <Tape />)} />
-        <Route path="more" element={page("More", <More />)} />
+        <Route path="more" element={TABS["/more"]} />
         {/* v4: Trades is now Positions and Tape is Activity; old links keep working */}
         <Route path="trades" element={<Navigate to="/positions" replace />} />
         <Route path="trades/:id" element={<OldTrade />} />
@@ -197,14 +220,14 @@ function Gate() {
         <Route path="results" element={page("Results", <Results />)} />
         <Route path="report" element={<Moved to="/results" />} />
         {/* page_map_v5.md section 8: Engine is now Safety (with the controls from Run & settings) */}
-        <Route path="safety" element={page("Safety", <Health />, "list", (retry) => <SafetyFallback retry={retry} />)} />
+        <Route path="safety" element={TABS["/safety"]} />
         <Route path="health" element={<Moved to="/safety" />} />
         {/* #1339 (page_map_v5 section 8): Go / no-go and Strategy are the Rule page now; old links keep working */}
         <Route path="rule" element={page("Rule", <Rule />)} />
         {/* #1602 (owner, 17 Dec 2026): the retired day rules' pages are removed; their old addresses open Rules */}
         <Route path="rule/retired/*" element={<Navigate to="/rule/rules" replace />} />
         <Route path="rule/lists" element={page("Stock lists", <StockLists />)} />
-        <Route path="rule/rules" element={page("Rules", <Rules />)} />
+        <Route path="rule/rules" element={TABS["/rule/rules"]} />
         {/* one route for /new and /:id, so the builder stays mounted when its first save gives the draft its address */}
         <Route path="rule/rules/:id" element={page("Rule card", <RuleScreen />)} />
         {/* R7: opened from a passed rule's card ("Run as a paper experiment…"). N7-5 (#1604): R8 "Confirm this week's

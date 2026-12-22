@@ -92,7 +92,8 @@ describe("page map v5: addresses (section 8)", () => {
     expect(Object.keys(ROUTE_LOADERS)).toContain("/safety");
     expect(Object.keys(ROUTE_LOADERS)).not.toContain("/health");
     // #1443: with its own fallback (an inline Pause buying) when the chunk cannot load
-    expect(mainSrc).toContain('<Route path="safety" element={page("Safety", <Health />, "list", (retry) => <SafetyFallback retry={retry} />)} />');
+    expect(mainSrc).toContain('"/safety": page("Safety", <Health />, "list", (retry) => <SafetyFallback retry={retry} />),');
+    expect(mainSrc).toContain('<Route path="safety" element={TABS["/safety"]} />');
     expect(mainSrc).toContain('<Route path="health" element={<Moved to="/safety" />} />');
     expect(mainSrc).toMatch(/<Navigate to=\{`\$\{path\}\$\{search\}\$\{(\w+) \? `#\$\{\1\}` : hash\}`\} replace \/>/);
   });
