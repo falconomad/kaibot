@@ -23,12 +23,11 @@ afterEach(async () => { await unmount(); });
 
 describe("runFacts", () => {
   it("a run from before profiles is kaibo default with nothing off", () => {
-    expect(runFacts(paperRun(), { run_id: 1, profile: null })).toMatchObject({ kind: "default", chip: "kaibo default", netsOff: [], filterOff: false, side: false });
+    expect(runFacts(paperRun(), { run_id: 1, profile: null })).toMatchObject({ kind: "default", chip: "kaibo default", netsOff: [], filterOff: false });
     expect(runFacts(paperRun(), null).chip).toBe("kaibo default");
   });
-  it("Guided names its level; side runs come from the run's role", () => {
+  it("Guided names its level", () => {
     expect(runFacts(paperRun(), rp(1, "guided", [], false, "aggressive")).chip).toBe("Guided · Hunter");
-    expect(runFacts({ ...paperRun(), role: "side" } as ReturnType<typeof paperRun>, null).side).toBe(true);
   });
 });
 

@@ -6,6 +6,7 @@ import { useState } from "react";
 import { money, timeBoth } from "../lib/fmt";
 import { startLabel, stocksWord } from "../lib/startover";
 import type { ProfileStart, RunRole, StartIntent } from "./useStart";
+import { SIDE_LABEL } from "./side";
 
 const clamp = (v: number) => Math.min(100000, Math.max(1000, Math.round(v / 500) * 500));
 
@@ -38,7 +39,7 @@ export function StartFooter({ s, label, intent, disabled = false, note }: {
   const replacing = !!s.current && role === "main";
   const held = s.held;
   const blocked = disabled || s.start.isPending || (replacing && !held) || !!s.waiting || (role === "side" && !s.sideLive);
-  const text = s.start.isPending ? "Queuing…" : replacing ? startLabel(held, true) : label;
+  const text = s.start.isPending ? "Queuing…" : replacing ? startLabel(held, true) : role === "side" && s.current ? `${label} as a side run` : label;
   return (
     <div className="pf-foot">
       <PotField amount={s.amount} setAmount={s.setAmount} />
@@ -48,7 +49,8 @@ export function StartFooter({ s, label, intent, disabled = false, note }: {
           <button type="button" role="radio" aria-checked={role === "main"} onClick={() => setRole("main")}>Main run</button>
         </div>
       )}
-      {s.current && !s.sideLive && <p className="pf-cap">Side runs, simulated each evening next to your main run, arrive with the next {NAME} release.</p>}
+      {s.current && !s.sideLive && <p className="pf-cap">Side runs, simulated each evening next to your main run: coming soon.</p>}
+      {s.current && role === "side" && s.sideLive && <p className="pf-cap">{SIDE_LABEL}. Its figures are simulated, not tested. Your main run stays as it is.</p>}
       {replacing && (
         <div className="startover-warn" role="note">
           <p style={{ margin: 0 }}><b>{held && held.stocks

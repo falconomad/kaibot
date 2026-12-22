@@ -19,6 +19,8 @@ export const ROUTE_LOADERS = {
   "/how": () => import("./pages/HowItDecides"),
   // M38 F3 (#1913): the Custom profile's wizard and dashboard, one chunk with its own stylesheet
   "/profiles/custom": () => import("./profiles/custom/CustomPage"),
+  // F5 (#1915): a side run (#1910), simulated each evening next to the main run
+  "/side/:id": () => import("./profiles/SideRunPage"),
 } as const;
 
 export type LazyRoute = keyof typeof ROUTE_LOADERS;

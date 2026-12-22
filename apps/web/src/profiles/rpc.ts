@@ -3,7 +3,7 @@
 // release. Kept out of lib/api.ts so only the pages that use profiles load it (size budget, #297).
 import { optionalRpc as call } from "../lib/api";
 import type { Level } from "../lib/api";
-import type { Capabilities, NewRunResult, Profile, ProfileKind, RunProfile, SaveResult, Settings } from "./types";
+import type { Capabilities, NewRunResult, Profile, ProfileKind, RunProfile, SaveResult, Settings, SideRun, SideRunResults } from "./types";
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
@@ -40,8 +40,17 @@ export const profilesRpc = {
     (await call("kb_new_run", { p_amount: amount, p_level: level, p_idem: idem, p_profile: profile })) as NewRunResult | null,
   events: async (id: number, limit = 50) => (await call("kb_profile_events", { p_id: id, p_limit: limit })) as
     { id: number; at: string; type: string; detail: { key?: string } }[] | null,
+  /** Side runs (#1910, contract "Side runs"): null while the functions are not in the database. */
+  sideStart: async (profile: number, amount: number, idem: string) =>
+    (await call("kb_side_run_start", { p_profile: profile, p_amount: amount, p_idem: idem })) as SideRun | null,
+  sideStop: async (id: number) => (await call("kb_side_run_stop", { p_id: id })) as SideRun | null,
+  sideList: async () => { const v = await call("kb_side_run_list"); return v === null ? null : Array.isArray(v) ? v as SideRun[] : []; },
+  sideResults: async (id: number, days = 400) => (await call("kb_side_run_results", { p_id: id, p_days: days })) as SideRunResults | null,
+  sidePromote: async (id: number, idem: string, confirm: string) =>
+    (await call("kb_side_run_promote", { p_id: id, p_idem: idem, p_confirm: confirm })) as { new_run: NewRunResult; side_run: SideRun } | null,
   runProfile: async (runId: number) => (await call("kb_run_profile", { p_run_id: runId })) as RunProfile | null,
 };
 
 /** Query keys, one place so every screen invalidates the same answers. */
-export const PK = { caps: ["profileCaps"] as const, list: ["profiles"] as const, run: (id: number) => ["runProfile", id] as const };
+export const PK = { caps: ["profileCaps"] as const, list: ["profiles"] as const, run: (id: number) => ["runProfile", id] as const,
+  sides: ["sideRuns"] as const, side: (id: number) => ["sideRun", id] as const };

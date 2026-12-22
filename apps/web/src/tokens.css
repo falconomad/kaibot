@@ -75,6 +75,8 @@
   --fill-red: #5C2321; --fill-red-2: #702A28; --fill-amber: #4A3302; --fill-amber-2: #5A3E00;
   --fill-spy: #4D2650; --fill-spy-2: #5D2E60;
   --g-limits: #B4E373; --g-limits-tint: #172408; --g-limits-line: #4E6F24; --s-spy-ink: #CB95CE;
+  /* Safety's passed check tiles (owner 09:53): a dim green-black; text --ink on both sides */
+  --check-tile: #0F1A14; --check-tile-2: #0C1210; --check-tile-line: #1C3327;
   --exp-bg: #1B1E23; --exp-line: #808692; --exp-hatch: #40454F; --exp-text: #F4F5F7;
   --s-grid: #262A31; --s-up: #10A66E; --s-down: #BC262F;
   --scrim: rgba(0, 0, 0, .6); --bar-bg: rgba(10, 11, 13, .86); --elev-sheet: 0 -12px 40px rgba(0, 0, 0, .55);
@@ -105,6 +107,7 @@
   --fill-red: #FEDBD8; --fill-red-2: #FFC3BE; --fill-amber: #F5E2C4; --fill-amber-2: #EECF9C;
   --fill-spy: #F5DBF5; --fill-spy-2: #EEC4F0;
   --g-limits: #406113; --g-limits-tint: #E2F1D5; --g-limits-line: #ABCA8C; --s-spy-ink: #78377C;
+  --check-tile: #EEF6F1; --check-tile-2: #F7FBF8; --check-tile-line: #B9DCC7;
   --exp-bg: #E4E6EA; --exp-line: #5D646F; --exp-hatch: #B2B8C1; --exp-text: #0A0B0D;
   --s-grid: #CDD1D9; --s-up: #039F68; --s-down: #A7021D;
   --scrim: rgba(10, 11, 13, .45); --bar-bg: rgba(244, 245, 247, .94); --elev-sheet: 0 -12px 40px rgba(10, 11, 13, .18);
