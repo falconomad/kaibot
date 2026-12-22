@@ -2,7 +2,7 @@
    chips, tag, Sheet, RadioGroup) and existing tokens; no .kb- rule (UI-12). Colour: blue only for the one primary
    action; a selected tile or choice is an ink ring (design system: chips and level options are never blue); green
    and red only for gains and losses (a refused ticker is the design system's red chip). */
-.rules-back { margin: 0; font-size: var(--t-sm); }
+.rules-back { margin: 0 0 calc(var(--sp-3) * -1); font-size: var(--t-sm); }
 .rules-back a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; color: var(--sea-text); text-decoration: none; }
 a.rules-btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; color: var(--ink); background: var(--surface-2); }
 a.rules-btn.primary { background: var(--sea); border-color: var(--sea); color: var(--on-sea); min-height: var(--btn); }
@@ -93,7 +93,7 @@ h1.rules-top-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: var(--t
 .rules-reshead .page-title { margin-bottom: 0; }
 .rules-tilerow { list-style: none; margin: 0 0 var(--sp-4); padding: 0; display: grid; gap: var(--sp-3); grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 1100px) { .rules-tilerow { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-.rules-figure { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-3) 14px; } .rv-label { font-size: var(--t-cap); font-weight: 600; color: var(--tn); } /* token-exempt: lines up with the rows */
+.lc.rules-figure { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-3) 14px; } .rv-label { font-size: var(--t-cap); font-weight: 600; color: var(--tn); } /* token-exempt: lines up with the rows */
 .rules-figure b { font-size: var(--t-lg); font-weight: 600; }
 .rules-figure .muted { font-size: var(--t-cap); line-height: 1.4; }
 .rules-result { display: flex; flex-direction: column; gap: var(--sp-4); }
@@ -208,5 +208,5 @@ button.rv-info { flex: none; width: 48px; padding: 0; border: 0; border-radius: 
 .rv-word { flex: none; font-size: var(--t-cap); color: var(--tn); }
 .rv-next { margin: var(--sp-2) 0 0; font-size: var(--t-cap); color: var(--slate); text-align: center; } @media (min-width: 761px) { .rv-next { text-align: left; } }
 .lc-chip.rv-hue { color: var(--h); background: var(--ht); box-shadow: inset 0 0 0 1px var(--hl); } .rv-used { display: block; color: var(--ink); }
-.lc-row .kb-lstack { margin-top: var(--sp-2); }
+.lc-row .kb-lstack { margin-top: var(--sp-2); overflow-wrap: normal; white-space: nowrap; }
 button.rules-more { align-self: flex-start; background: none; font-size: var(--t-sm); }

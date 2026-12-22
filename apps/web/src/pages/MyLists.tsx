@@ -22,6 +22,7 @@ import {
 } from "../lib/tickers";
 import { ListHistory } from "./ListHistory";
 import { NAME } from "../brand/brand";
+import { VIEW_ICON } from "../lib/rulesview";
 import { ENTER_MAX, LIST_MIN as RULE_LIST_MIN, listFit, usedByLine } from "../lib/rules";
 import { library } from "../lib/rulesApi";
 import "./lists.css";
@@ -234,7 +235,7 @@ export function ListsPage({ ed }: { ed: ListEditor }) {
               {syms.length > 0 && <TileStack symbols={syms} className="kb-lstack" />}</>} />;
         })}</ListCard>}
       <ListCard label="Safety filters">
-        <ListRow icon="lock" tone="green" title="Safety filters always on" sub="Tradable, enough volume, $5 or more" onPress={() => setFilters(true)} />
+        <ListRow icon={VIEW_ICON.lock} tone="green" title="Safety filters always on" sub="Tradable, enough volume, $5 or more" onPress={() => setFilters(true)} />
       </ListCard>
       <Sheet open={filters} onClose={() => setFilters(false)} title="Safety filters always on"><p style={{ margin: 0 }}>{FILTERS}</p></Sheet>
     </>

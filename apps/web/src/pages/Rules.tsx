@@ -57,7 +57,7 @@ export function Rules() {
         <ListRow to="/rule" title={<span className="rv-now"><small>Running on paper</small>Trend momentum</span>} sub={exp ? experimentView(exp).text : "Experiment · paper only"}
           lead={<span className="lc-chip big tn-violet" aria-hidden="true"><svg className="lc-ic" width="27" height="27" viewBox="0 0 24 24"><path d={VIEW_ICON.trend} /></svg></span>} />
         {/* C7-2 (#1611): the rule that trades today, copied into a draft (the closest the rule card can write it) */}
-        <li><button type="button" className="lc-row rv-copy" onClick={() => start(LIVE_TEMPLATE)}><svg className="lc-ic" width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d={VIEW_ICON.doc} /></svg>Copy into a draft</button></li>
+        <li><button type="button" className="lc-row rv-copy" onClick={() => start(LIVE_TEMPLATE)}><svg className="lc-ic" width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d={VIEW_ICON.doc} /></svg><span className="lc-words">Copy into a draft</span><svg className="lc-ic lc-chev" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 L16 12 L9 19" /></svg></button></li>
       </ListCard>
 
       <Link to={`${RULES}/new`} className="btn rules-btn primary rv-main"><span aria-hidden="true">+</span>New rule</Link>

@@ -14,7 +14,7 @@ import { engineDetail, experimentsOf, Whole } from "../components/Experiment";
 import { Sheet } from "../components/Sheet";
 import { useTracking } from "../components/AgainstTest";
 import { FactStrip, ListCard, ListRow, SectionHead } from "../components/Cards";
-import { VIEW_ICON, currentRuleRows, tenYearRow } from "../lib/rulesview";
+import { CURRENT_FACTS, VIEW_ICON, currentRuleRows, tenYearRow } from "../lib/rulesview";
 import { tenYearVerdict, whyItRuns } from "../lib/ruleEvidence";
 import { bpPct, verdictText } from "../lib/tracking";
 import { Accordion } from "../components/Accordion";
@@ -44,6 +44,7 @@ import { runEnd } from "../lib/endline";
 import { said } from "../lib/writes";
 
 const RULE = "trend_momentum";
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 /** The rule's written test plan (its pre-registration) in the public repository. */
 const PREREG_URL = `https://github.com/falconomad/${REPO_DIR}/blob/main/docs/prereg/trend_momentum.md`;
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null);
@@ -137,9 +138,9 @@ function RuleCard({ exp, sendDay, ended, runEnded, level, halted }: { exp: Exper
       <section className="lc" aria-label="Trend momentum">
         <div className="lc-top"><span className="lc-chip big tn-violet" aria-hidden="true"><svg className="lc-ic" width="27" height="27" viewBox="0 0 24 24"><path d={VIEW_ICON.trend} /></svg></span>
           <div className="lc-words"><span className="lc-sub">{ended || runEnded ? "Ended" : "Running on paper"}</span><h1 className="rv-name">Trend momentum</h1><span className="lc-sub rv-exp"><Whole text={tag} /></span></div></div>
-        <FactStrip facts={[{ label: "Holds", value: "Up to 30" }, { label: "Decides", value: "Weekly" }, { label: "Level", value: level ? levelName(level) : "Not known" }]} />
+        <FactStrip facts={[{ label: "Holds", value: CURRENT_FACTS.holds }, { label: "Decides", value: CURRENT_FACTS.decides }, { label: "Level", value: level ? levelName(level) : "Not known" }]} />
       </section>
-      {halted && <ListCard label="Level"><ListRow icon="lock" tone="red" to="/safety" title={<span role="alert">No level change until this is cleared</span>} sub={`${halted}. Open Safety`} /></ListCard>}
+      {halted && <ListCard label="Level"><ListRow icon={VIEW_ICON.lock} tone="red" to="/safety" title={<span role="alert">No level change until this is cleared</span>} sub={`${halted}. Open Safety`} /></ListCard>}
       <SectionHead>What it does</SectionHead>
       <ListCard label="What it does">{currentRuleRows(orderClock).map((r) => <ListRow key={r.title} icon={VIEW_ICON[r.icon]} tone={r.tone} title={r.title} sub={<span className="rv-fact">{r.sub}</span>} />)}</ListCard>
       {ended && <p className="muted" style={{ margin: 0 }}>Start a new paper run in <Link to="/settings">Settings</Link>, under Runs and profiles.</p>}
@@ -349,7 +350,7 @@ function Evidence({ run, overview, exp }: { run: Run; overview: Overview | undef
         <ListRow icon={VIEW_ICON.flask} tone="violet" title="Why it runs anyway" sub="To check that live trading matches the test" onPress={() => setOpen("why")} />
         {track && <ListRow icon={VIEW_ICON.trend} tone="cyan" title="Against the test" sub={`${verdictText(track)} ${track.reason}${track.meanAbsBp === null ? "" : ` Average gap ${bpPct(track.meanAbsBp)} a day (allowed: ${bpPct(track.toleranceBp)}).`}`} />}
         <ListRow icon={VIEW_ICON.cal} tone="blue" title="On paper so far" sub={record} to={last ? "/results" : undefined} end={paper && series.isError && <button type="button" onClick={() => { void series.refetch(); }}>Try again</button>} />
-        <ListRow icon={VIEW_ICON.target} tone="amber" title="Ideas tested" sub={`${ideasTestedLine(ideas.data ?? null)}. Every test raises the pass mark.`} />
+        <ListRow icon={VIEW_ICON.target} tone="amber" title="Ideas tested" sub={`${cap(ideasTestedLine(ideas.data ?? null))}. Every test raises the pass mark.`} />
         <ListRow icon={VIEW_ICON.doc} tone="blue" title="The written test plan" sub="Set before the first test" href={PREREG_URL} />
         <ListRow icon={VIEW_ICON.info} tone="grey" title={`How ${NAME} decides`} sub="Step by step" to="/how" />
       </ListCard>

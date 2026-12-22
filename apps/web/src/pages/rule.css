@@ -51,5 +51,5 @@
 .sk-card { display: block; height: 160px; border-radius: var(--r-card); background: var(--surface-2); }
 .sk-line { display: inline-block; width: 60%; height: 16px; border-radius: var(--r-tag); background: var(--surface-2); }
 /* page map v6 (#1600): the way back to the Rules tab's first page */
-.rule-back { margin: 0; font-size: var(--t-sm); }
+.rule-back { margin: 0 0 calc(var(--sp-3) * -1); font-size: var(--t-sm); }
 .rule-back a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; color: var(--sea-text); text-decoration: none; }
