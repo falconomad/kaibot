@@ -73,19 +73,21 @@ begin
   if rid is null then return false; end if;
   prof := public.kb_engine_run_profile(rid,
             ((p_now at time zone 'America/New_York')::date + time '09:30') at time zone 'America/New_York');
-  -- null-proof (QA-Ops on #1961): an answer without kind or nets_off is one nobody could read, so the net stays on
+  -- null-proof (QA-Ops on #1961): an answer without kind, version or nets_off is one nobody could read: the net is on
   if prof is null or coalesce(prof->>'kind', '') <> 'custom' or jsonb_typeof(prof->'nets_off') is distinct from 'array'
-     or not coalesce((prof->'nets_off') ? p_key, false) then
+     or jsonb_typeof(prof->'version') is distinct from 'number' or not coalesce((prof->'nets_off') ? p_key, false) then
     return false;
   end if;
   if not exists (select 1 from kaibot.run r join kaibot.run_profile p on p.id = r.profile_id
                   where r.id = rid and p.archived_at is null) then
     return false;  -- the profile is gone
   end if;
-  -- a version whose session the engine refused runs with every net on; so does a refusal that names no version
+  -- a version whose session the engine refused runs with every net on; so does a refusal that names no version, and
+  -- a session record nobody can read
   select e.payload into last from kaibot.event e where e.run_id = rid and e.type = 'session_start'
     order by e.id desc limit 1;
-  if coalesce(last->>'profile_refused', 'false') <> 'false'
+  if last is not null and jsonb_typeof(last) is distinct from 'object' then return false; end if;
+  if coalesce(last ? 'profile_refused', false) and last->'profile_refused' is distinct from 'false'::jsonb
      and (jsonb_typeof(last->'profile'->'version') is distinct from 'number'
           or last->'profile'->'version' = prof->'version') then
     return false;

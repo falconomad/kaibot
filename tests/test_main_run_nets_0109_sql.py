@@ -96,14 +96,19 @@ ON = {  # every answer that is not a clear "off": the dead-man acts
     "guided": {"kind": "guided", "version": 1, "nets_off": ["net_deadman"]},
     "on": {"kind": "custom", "version": 1, "nets_off": []},
     "another net": {"kind": "custom", "version": 1, "nets_off": ["net_watchdog"]},
+    "no version": {"kind": "custom", "nets_off": ["net_deadman"]},
+    "null version": {"kind": "custom", "version": None, "nets_off": ["net_deadman"]},
+    "version a string": {"kind": "custom", "version": "1", "nets_off": ["net_deadman"]},
     "json null": None, "empty": {}, "a string": "custom", "a list": ["custom"],
     "no kind": {"version": 1, "nets_off": ["net_deadman"]}, "null kind": {"kind": None, "nets_off": ["net_deadman"]},
     "kind is a list": {"kind": ["custom"], "nets_off": ["net_deadman"]},
-    "no nets_off": {"kind": "custom", "version": 1}, "null nets_off": {"kind": "custom", "nets_off": None},
-    "nets_off an object": {"kind": "custom", "nets_off": {"net_deadman": False}},
-    "nets_off a string": {"kind": "custom", "nets_off": "net_deadman"},
-    "nets_off a number": {"kind": "custom", "nets_off": 1}, "nets_off a flag": {"kind": "custom", "nets_off": True},
-    "nested": {"kind": "custom", "nets_off": [["net_deadman"], {"net_deadman": True}, None]}}
+    "no nets_off": {"kind": "custom", "version": 1},
+    "null nets_off": {"kind": "custom", "version": 1, "nets_off": None},
+    "nets_off an object": {"kind": "custom", "version": 1, "nets_off": {"net_deadman": False}},
+    "nets_off a string": {"kind": "custom", "version": 1, "nets_off": "net_deadman"},
+    "nets_off a number": {"kind": "custom", "version": 1, "nets_off": 1},
+    "nets_off a flag": {"kind": "custom", "version": 1, "nets_off": True},
+    "nested": {"kind": "custom", "version": 1, "nets_off": [["net_deadman"], {"net_deadman": True}, None]}}
 
 
 def _acts(db):
@@ -137,7 +142,11 @@ def test_no_answer_at_all_keeps_the_net_on(db, case):
 
 @pytest.mark.parametrize("payload", [{"profile": {"version": 1}, "profile_refused": True}, {"profile_refused": True},
                                      {"profile": {"version": None}, "profile_refused": True},
-                                     {"profile": {"version": 1}, "profile_refused": "maybe"}])
+                                     {"profile": {"version": 1}, "profile_refused": "maybe"},
+                                     {"profile": {"version": "1"}, "profile_refused": True},
+                                     {"profile": {"version": 1}, "profile_refused": None},
+                                     {"profile": {"version": 1}, "profile_refused": 0},
+                                     {"profile": [1], "profile_refused": True}, "odd", ["odd"], 1])
 def test_a_refused_session_keeps_the_net_on(db, payload):
     _profile(db)
     db.sql(f"insert into kaibot.event (run_id, type, payload) values ({R}, 'session_start', '{json.dumps(payload)}')")

@@ -55,3 +55,17 @@ def test_the_database_marks_exactly_these_live():
                         "select string_agg(key, ',' order by ord) from kaibot.run_profile_field where live"],
                        capture_output=True, text=True, timeout=60, check=True)
     assert r.stdout.strip().split(",") == LIVE
+
+
+def test_the_engines_list_of_nets_is_the_registrys():
+    if not PG:
+        pytest.skip("set KAIBOT_TEST_PG")
+    import shlex
+    import subprocess
+
+    from kaibot.engine.run_profile import NETS
+
+    r = subprocess.run(["psql", *shlex.split(PG), "-X", "-tA", "-q", "-c",
+                        "select string_agg(key, ',') from kaibot.run_profile_field where is_net"],
+                       capture_output=True, text=True, timeout=60, check=True)
+    assert set(r.stdout.strip().split(",")) == set(NETS)

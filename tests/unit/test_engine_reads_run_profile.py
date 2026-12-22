@@ -266,3 +266,51 @@ def test_the_real_store_asks_the_public_schema():
     assert seen == [("POST", "rpc/kb_engine_run_profile", "public", "public",
                      {"p_run": 3, "p_as_of": "2026-08-03T13:30:00"})]
     assert s.h["Accept-Profile"] == "kaibot"  # the store's own calls stay on kaibot
+
+
+# ------------------------------------------------------------------ QA-Ops on #1961: nothing unreadable switches a net
+
+
+@pytest.mark.parametrize("part", ["nets_off", "settings", "effective", "version", "kind", "profile_id"])
+@pytest.mark.parametrize("bad", ["gone", None, "x", 1.5])
+def test_every_part_of_the_answer_is_required_and_typed(part, bad):
+    a = _answer(3, settings={"daily_loss_pct": None}, nets_off=("daily_loss_pct",))
+    a = {k: v for k, v in a.items() if k != part} if bad == "gone" else {**a, part: bad}
+    with pytest.raises(rp.ProfileUnreadable):
+        rp.parse(a, 3)
+
+
+@pytest.mark.parametrize(("settings", "net"), [
+    ({"daily_loss_pct": None}, "daily_loss_pct"), ({"trend_exit": False}, "trend_exit"),
+    ({"pass_cap": False}, "pass_cap"), ({"net_auto_halts": False}, "net_auto_halts"),
+    ({"net_deadman": False}, "net_deadman"), ({"run_end_pct": None}, "run_end_pct")])
+def test_a_net_that_only_the_settings_switch_off_needs_paper_and_is_named(tmp_path, monkeypatch, settings, net):
+    """The list says nothing is off, the settings say otherwise: the settings are what the engine would act on."""
+    a = _account(tmp_path / "x", monkeypatch, base="https://broker.example.invalid")
+    a.answer = _answer(a.rid, settings=settings, nets_off=())
+    a.ticks(a.open1, 0, 2)
+    (h,) = _halts(a)
+    assert net in h["reason"] and "need the paper broker" in h["reason"]
+    assert a.eng.day.profile_refused and a.eng.daily_loss_cap() == a.eng.policy().max_daily_loss_pct
+    b = _account(tmp_path / "y", monkeypatch)
+    b.answer = _answer(b.rid, settings=settings, nets_off=())
+    b.ticks(b.open1, 0, 2)
+    assert not _halts(b) and _ev(b, "session_start")[0]["nets_off"] == [net]
+
+
+def test_a_switch_the_list_and_the_settings_disagree_on_stays_on():
+    """`pass_cap` and the automatic halts act only when both say off."""
+    p = rp.parse(_answer(3, settings={}, nets_off=("pass_cap",)), 3)
+    assert p.engine_nets_off() == frozenset()
+    p = rp.parse(_answer(3, settings={"pass_cap": False}, nets_off=()), 3)
+    assert p.engine_nets_off() == frozenset() and p.nets_in_force() == ("pass_cap",)
+
+
+@pytest.mark.parametrize("pct", [None, 10])
+def test_the_daily_loss_cap_is_the_levels_whenever_the_broker_is_not_proven_paper(tmp_path, monkeypatch, pct):
+    a = _account(tmp_path, monkeypatch)
+    a.answer = _answer(a.rid, settings={"daily_loss_pct": pct}, nets_off=() if pct else ("daily_loss_pct",))
+    a.ticks(a.open1, 0, 2)
+    assert a.eng.daily_loss_cap() == pct
+    a.broker.base = "https://broker.example.invalid"
+    assert a.eng.daily_loss_cap() == a.eng.policy().max_daily_loss_pct

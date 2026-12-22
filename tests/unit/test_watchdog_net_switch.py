@@ -161,13 +161,17 @@ BAD = [None, {}, "custom", ["custom"], {"nets_off": ["net_watchdog"]}, {"kind": 
 def test_an_answer_that_is_not_a_clear_off_keeps_the_guard_on(answer, whole):
     s = Store()
     if isinstance(answer, dict) and whole:  # everything else as it should be: only this part is wrong
-        answer = {"run_id": 3, "profile_id": 7, "version": 2, **answer}
+        answer = {"run_id": 3, "profile_id": 7, "version": 2, "settings": {}, "effective": {}, **answer}
     s.rpc_public = lambda fn, args: answer
     assert off(s) is False
 
 
 @pytest.mark.parametrize("start", [{"profile_refused": True}, {"profile": None, "profile_refused": True},
-                                   {"profile": {"version": None}, "profile_refused": True}, ["odd"], "odd"])
+                                   {"profile": {"version": None}, "profile_refused": True}, ["odd"], "odd", 1,
+                                   {"profile": {"version": "2"}, "profile_refused": True},
+                                   {"profile": {"version": 2}, "profile_refused": None},
+                                   {"profile": {"version": 2}, "profile_refused": 0},
+                                   {"profile": [2], "profile_refused": True}])
 def test_a_refusal_that_names_no_version_or_an_odd_record_keeps_the_guard_on(start):
     assert off(Store(start=start)) is False
 
@@ -179,4 +183,15 @@ def test_a_call_that_raises_keeps_the_guard_on():
         raise ConnectionError("down")
 
     s.rpc_public = down
+    assert off(s) is False
+
+
+@pytest.mark.parametrize("version", ["gone", None, "2", True, 2.5])
+def test_an_answer_without_a_readable_version_keeps_the_guard_on(version):
+    a = {"run_id": 3, "profile_id": 7, "kind": "custom", "settings": {}, "effective": {},
+         "nets_off": ["net_watchdog"], **({} if version == "gone" else {"version": version})}
+    s = Store(start={"profile": {"version": 2}, "profile_refused": True})
+    s.rpc_public = lambda fn, args: a
+    assert off(s) is False
+    s.start = None
     assert off(s) is False

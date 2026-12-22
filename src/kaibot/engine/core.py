@@ -1240,7 +1240,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
 
         if p is None:
             return (), None
-        if p.custom:  # B4 (#1908): any net off (switches, limits, the trend exit), on paper only
+        if p.custom:  # B4 (#1908): any net off, by the server's list or by the settings themselves, on paper only
             why = nets_refusal(frozenset(p.nets_in_force()), self.broker)
             if why is not None:
                 return (), f": {why}"
@@ -1296,12 +1296,14 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         from kaibot.engine import profile_rules
 
         base = self.policy().max_daily_loss_pct
-        is_set, own = profile_rules.daily_loss(self.session_profile()[0])
-        if not is_set:
+        p, paper = self.session_profile()
+        is_set, own = profile_rules.daily_loss(p)
+        lvl = self.policies[self.level()].max_daily_loss_pct
+        if not is_set or (not paper and (own is None or own > lvl)):  # looser than the level's: asked at every check
             return base
         if own is None:
             return None
-        return own if base >= self.policies[self.level()].max_daily_loss_pct else min(own, base)
+        return own if base >= lvl else min(own, base)
 
     def _profile_off_session(self, now: datetime) -> None:
         """The run's profile for the evening's decision when no session of this run was started by this process (a

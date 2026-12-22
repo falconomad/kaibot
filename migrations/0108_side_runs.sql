@@ -249,12 +249,13 @@ begin
     return kaibot.side_run_json(s.id);
   end if;
   p := kaibot.run_profile_owned(p_profile);
+  if p.kind is null then raise exception 'no such profile' using errcode = 'P0002'; end if;  -- never past the gate below
   v := kaibot.run_profile_latest(p.id);
   if not kaibot.side_runs_live() then
     raise exception 'side runs are not available yet: the evening job has not run' using errcode = '55000',
       hint = 'side_runs';
   end if;
-  if p.kind <> 'custom' and kaibot.side_run_filter_off(p.kind, v.settings)
+  if coalesce(p.kind, '') <> 'custom' and kaibot.side_run_filter_off(p.kind, v.settings)
      and not kaibot.side_run_nofilter_trial() then
     raise exception 'a side run without the market filter waits for its test (trend_momentum~nofilter)'
       using errcode = '55000', hint = 'market_filter';
@@ -413,11 +414,12 @@ begin
     raise exception '% is not a finished session of this side run', d using errcode = '22023';
   end if;
   select * into p from kaibot.run_profile where id = s.profile_id;
+  if p.kind is null then raise exception 'no such profile' using errcode = 'P0002'; end if;  -- never past the gate below
   v := kaibot.side_run_version_at(p.id, opens);
   if v.version is null or v.version is distinct from (p_day->>'profile_version')::int then
     raise exception 'the profile version in force at the open of % is %', d, v.version using errcode = '22023';
   end if;
-  if p.kind <> 'custom' and kaibot.side_run_filter_off(p.kind, v.settings)
+  if coalesce(p.kind, '') <> 'custom' and kaibot.side_run_filter_off(p.kind, v.settings)
      and not kaibot.side_run_nofilter_trial() then
     raise exception 'no session without the market filter before the trend_momentum~nofilter trial row'
       using errcode = '55000', hint = 'market_filter';

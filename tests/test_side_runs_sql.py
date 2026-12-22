@@ -360,3 +360,26 @@ def test_the_evening_job_against_the_real_functions(db, monkeypatch):
     assert [x["session"] for x in got["days"]] == [str(x) for x in days] and got["ledger"] and got["positions"]
     cash = 25000 + sum(x["amount_usd"] or 0 for x in got["ledger"])
     assert cash == pytest.approx(got["days"][-1]["cash"], abs=0.01)
+
+
+@needs_pg
+@pytest.mark.parametrize("gone", ["kind", "profile"])
+def test_a_profile_nobody_can_read_is_refused_and_never_slips_past_the_filter_gate(db, gone):
+    """QA-Ops on #1961: a NULL kind made the gate's condition NULL, and the gate was skipped."""
+    p = do_save("flexible", "No filter", {"market_filter": False})
+    live()
+    trial("fresh")
+    sid = j(start(p["id"]))["id"]
+    days = past(sid)
+    broken = {"kind": f"alter table kaibot.run_profile alter column kind drop not null; "
+                      f"update kaibot.run_profile set kind = null where id = {p['id']};",
+              "profile": f"delete from kaibot.run_profile where id = {p['id']};"}[gone]
+    calls = [(HELPER, record(sid, None, days[0]))]
+    if gone == "kind":  # a missing profile is refused by run_profile_owned already
+        calls.append((OWNER, start(p["id"], idem="side-start-2")))
+    for who, call in calls:
+        r = psql(f"""begin; set local session_replication_role = replica;
+          delete from kaibot.trial_registry where "row"->'params'->>'spec' = 'trend_momentum~nofilter';
+          {broken} set local session_replication_role = origin; set local test.uid = '{who}';
+          set local role authenticated; select {call};""", role=None, check=False)  # never committed
+        assert r.returncode and "P0002" in r.stderr, r.stderr or r.stdout

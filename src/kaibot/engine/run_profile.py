@@ -43,6 +43,10 @@ ENGINE_READS: frozenset[str] = frozenset({"level", *CUSTOM_BOOK_KEYS, "market_fi
                                           *RULE_KEYS})
 FILTER_KINDS = ("flexible", "custom")  # the kinds that may switch the market filter off (0103's registry)
 
+# every setting that is a net when it is off (`is_net` in the registry of 0103; off is null or false)
+NETS = ("trend_exit", "run_end_pct", "max_name_pct", "max_sector_pct", "min_cash_pct", "max_gap_loss_pct",
+        "daily_loss_pct", "pass_cap", "net_failsafe_stops", "net_watchdog", "net_deadman", "net_auto_halts")
+
 
 class ProfileUnreadable(RuntimeError):
     """The run names a profile but its version in force could not be read: the session start fails and is tried
@@ -78,10 +82,17 @@ class RunProfile:
     def engine_nets_off(self) -> frozenset[str]:
         """M38 B4 (#1908): the net switches this run has off (NET_SWITCHES). Only a Custom profile's count (the server
         lets no other kind save one; a stray answer is ignored: fail safe = every net on)."""
-        return frozenset(k for k in self.nets_off if k in NET_SWITCHES) if self.custom else frozenset()
+        if not self.custom:
+            return frozenset()
+        # the server's list and the settings must both say off: a switch they disagree on stays on
+        return frozenset(k for k in self.nets_off if k in NET_SWITCHES and self.settings.get(k) is False)
 
     def nets_in_force(self) -> tuple[str, ...]:
-        return tuple(k for k in self.nets_off if k in ENGINE_READS)
+        """The nets the engine may run without: the server's list, and for Custom every net its settings switch off
+        (they are what the engine acts on: the loss cap, the trend exit, the limits). What `_judge_profile` asks the
+        paper broker for and session_start names, so a list that misses one hides nothing (QA-Ops on #1961)."""
+        own = [k for k in NETS if k in self.settings and self.settings[k] in (None, False)] if self.custom else []
+        return tuple(k for k in dict.fromkeys((*self.nets_off, *own)) if k in ENGINE_READS)
 
     def not_read(self) -> tuple[str, ...]:
         return tuple(k for k in self.nets_off if k not in ENGINE_READS)
@@ -91,8 +102,16 @@ class RunProfile:
         return {"id": self.profile_id, "kind": self.kind, "version": self.version}
 
 
+def _whole(raw: Mapping, key: str) -> int:
+    v = raw[key]
+    if isinstance(v, bool) or not isinstance(v, int):
+        raise ValueError(f"{key} must be a whole number, got {v!r}")
+    return v
+
+
 def parse(raw: Mapping | None, run_id: int) -> RunProfile | None:
-    """kb_engine_run_profile's answer as a RunProfile. Anything malformed raises ProfileUnreadable (fail closed)."""
+    """kb_engine_run_profile's answer as a RunProfile. Anything missing, null, malformed or wrongly typed raises
+    ProfileUnreadable (fail closed): a part that is not there is never read as "nothing is off"."""
     if raw is None:
         return None
     if isinstance(raw, list):  # PostgREST may wrap a scalar jsonb answer
@@ -107,14 +126,13 @@ def parse(raw: Mapping | None, run_id: int) -> RunProfile | None:
             raise ValueError(f"unknown kind {kind!r}")
         if int(raw["run_id"]) != int(run_id):
             raise ValueError(f"answer for run {raw['run_id']}, asked for {run_id}")
-        settings, effective = raw.get("settings") or {}, raw.get("effective") or {}
+        settings, effective, nets = raw["settings"], raw["effective"], raw["nets_off"]
         if not isinstance(settings, Mapping) or not isinstance(effective, Mapping):
             raise ValueError("settings and effective must be objects")
-        nets = raw.get("nets_off") or []
         if not isinstance(nets, list) or not all(isinstance(x, str) for x in nets):
             raise ValueError("nets_off must be a list of keys")
-        return RunProfile(run_id=int(run_id), profile_id=int(raw["profile_id"]), kind=kind,
-                          version=int(raw["version"]), settings=dict(settings), effective=dict(effective),
+        return RunProfile(run_id=int(run_id), profile_id=_whole(raw, "profile_id"), kind=kind,
+                          version=_whole(raw, "version"), settings=dict(settings), effective=dict(effective),
                           nets_off=tuple(nets), market_filter_off=raw.get("market_filter_off") is True)
     except (KeyError, TypeError, ValueError) as e:
         raise ProfileUnreadable(f"kb_engine_run_profile: {type(e).__name__}: {e}") from e
@@ -151,10 +169,12 @@ def main_run_net_off(store, key: str, broker: object, now: datetime) -> bool:
             return False
         rows = store.select("event", {"run_id": f"eq.{run['id']}", "type": "eq.session_start", "order": "id.desc",
                                       "limit": "1"})
-        # a refusal that names no version counts too: only a clear answer switches a net off
-        last = (max(rows, key=lambda r: int(r.get("id") or 0)).get("payload") or {}) if rows else {}
-        refused = (last.get("profile") or {}).get("version")
-        return not (last.get("profile_refused") and (refused is None or refused == p.version))
+        # a refusal counts unless it clearly names another version: only a clear answer switches a net off
+        last = max(rows, key=lambda r: int(r.get("id") or 0))["payload"] if rows else {}
+        if last.get("profile_refused", False) is not False:
+            of = (last.get("profile") or {}).get("version")
+            return isinstance(of, int) and not isinstance(of, bool) and of != p.version
+        return True
     except Exception:
         log.exception("the run's %s switch could not be read: the net stays on", key)
         return False
