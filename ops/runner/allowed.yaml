@@ -15,6 +15,8 @@
 #                weekly job (queue.yaml `weekly:`) and only while the opening has reads left: one weekly run, one read.
 #   engine_journal: (#874) true = the runner appends `--journal <engine checkout>/data/live/journal.sqlite` (the path
 #                only; the script copies the journal read-only with SQLite's backup API, the runner never opens it).
+#   after_prices: (#1972) true = deferred while the last session's daily prices are not in the store and not late yet (the
+#                night's refresh; at the latest until 03:30 New York time).
 #   writes:      folders under docs/ (ending in "/") the job may change in the checkout. After the job, changes only
 #                there are committed on runner/<job id> and opened as a pull request (never pushed to main), and the
 #                checkout goes back to clean main. Any change anywhere else pauses the runner until it is clean.
@@ -353,5 +355,6 @@ scripts:
     timeout_min: 60
     holdout_opening: 2026-11-30.trend_momentum.gate_c_tracking
     engine_journal: true
+    after_prices: true
     writes: [docs/research/results/tracking/]
     flags: {}

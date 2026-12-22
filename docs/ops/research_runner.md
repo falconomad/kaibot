@@ -62,6 +62,9 @@ The runner works in a checkout of its **own**, `~/Projects/kaibot-runner` (a sec
    that weekday, under the id `<id>-<YYYY>-w<NN>` (`gate-c-tracking-2026-w49`), so `done.json` still runs each id
    once; a week the Mac is off from that weekday to Sunday is not made up later. Its results PR is
    `runner/<id>-<YYYY>-w<NN>`. Heavy weekly jobs keep out of the quiet window like any other.
+   The Gate C tracking job also waits for the last session's daily prices (`after_prices`, #1972): it is deferred until
+   the night's refresh has them, at the latest until 03:30 New York time. A page made without them says "not there
+   yet"; only a session missing after that time is the "store has probably stopped" alarm.
 
    ```yaml
    weekly:

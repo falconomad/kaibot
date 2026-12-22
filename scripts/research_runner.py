@@ -171,6 +171,7 @@ class Spec:
     writes: tuple[str, ...] = ()     # folders the job may change in the checkout; committed to a PR, never to main
     holdout_opening: str = ""        # #874: the one opening the runner appends as --open-holdout (weekly jobs only)
     engine_journal: bool = False     # #874: the runner appends --journal <engine checkout>/data/live/journal.sqlite
+    after_prices: bool = False       # #1972: deferred while the last session's daily prices are not there and not late
 
 
 @dataclass(frozen=True)
@@ -244,7 +245,8 @@ def load_allowed(path: Path = ALLOWED, root: Path = ROOT) -> Config:
         if journal and not re.search(r"add_argument\(\s*['\"]--journal['\"]", source):
             raise JobError(f"allowed.yaml: {target}: engine_journal needs a --journal option in the script")
         specs[target] = Spec(target, flags, bool(raw.get("env")), bool(raw.get("heavy")), bool(raw.get("sec")),
-                             float(raw.get("timeout_min", 60)), tuple(writes), str(opening), journal)
+                             float(raw.get("timeout_min", 60)), tuple(writes), str(opening), journal,
+                             raw.get("after_prices") is True)
     return Config(repo, specs, int(doc.get("max_jobs_per_run", 5)), int(doc.get("tail_lines", 150)),
                   tuple(str(p) for p in doc.get("sec_process_patterns") or ()),
                   {"holdout_from": holdout_from(root) or holdout_from(ROOT)})
@@ -1515,6 +1517,20 @@ def recover_interrupted(cfg: Config, state: Path, done: dict, jobs: list, run) -
     return found
 
 
+def prices_awaited(root: Path) -> str | None:
+    """#1972: the session whose daily prices an `after_prices` job waits for, else None. When it cannot be told the job
+    runs, as before (the script checks again before it reads anything)."""
+    if str(ROOT / "src") not in sys.path:
+        sys.path.append(str(ROOT / "src"))
+    try:
+        from kaibot.evaluation import tracking
+
+        day = tracking.prices_awaited(root / "data" / "daily", wall_now())
+    except Exception:  # noqa: BLE001 - a wait that fails must never stop the tick
+        return None
+    return None if day is None else day.isoformat()
+
+
 def tick(*, root: Path = ROOT, state: Path = STATE, queue: Path = QUEUE, allowed: Path = ALLOWED, pull: bool = True,
          run=subprocess.run, popen=subprocess.Popen, python: str | None = None,
          engines: list[Path] | None = None, checks=None) -> dict:
@@ -1603,6 +1619,10 @@ def tick(*, root: Path = ROOT, state: Path = STATE, queue: Path = QUEUE, allowed
                     blocked_seen[job.id] = bad
                     _save_json(state / BLOCKED, blocked_seen)
                     _deliver(cfg, state, job.id, job.issue, blocked_comment(job, bad + waiting), run)
+                continue
+            if job.spec.after_prices and (day := prices_awaited(root)):
+                did[job.id] = "deferred"
+                log(state, f"{job.id}: deferred, the daily prices of {day} are not there yet (#1972)")
                 continue
             if job.spec.holdout_opening:  # #874: never a read the opening does not allow
                 used, allowed_reads = holdout_reads(job.spec, root)

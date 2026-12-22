@@ -406,7 +406,8 @@ def report(run: dict, live: pd.Series, rep: pd.Series, live_targets: dict, rep_t
            checked_targets: dict | None = None, decided: dict[str, str] | None = None,
            decisions: dict | None = None, unfilled: list[str] | None = None,
            written: str | None = None, gaps: list[dict] | None = None, fills: list[dict] | None = None,
-           spy: pd.Series | None = None, slippage: dict | None = None, send_minute: dict | None = None) -> dict:
+           spy: pd.Series | None = None, slippage: dict | None = None, send_minute: dict | None = None,
+           at: datetime | None = None) -> dict:
     """`checked_targets` (#874): the replay's decisions on the journal's holdings (`decide_on_live_holdings`), the
     acceptance check; the free-running replay's lists (`rep_targets`) are shown beside it. Without it (the fixture)
     the free-running lists are the check."""
@@ -425,9 +426,13 @@ def report(run: dict, live: pd.Series, rep: pd.Series, live_targets: dict, rep_t
     causes = tracking.session_causes(whole["dates"], targets, decisions or {}, unfilled or ())
     pooled = {"tracking": whole, "causes": tracking.cause_split(whole, causes), "session_causes": causes}
     active = tracking.active_vs_spy(live, spy) if spy is not None else None  # #1270 R-15
-    if short := tracking.coverage_gap(whole):  # S6-31 (#1574): said at the top of the page, and by the alarm
+    at = at or utc_now()
+    if early := tracking.not_there_yet(whole, at):  # #1972: no alarm
+        notes = [f"{early[0].upper()}{early[1:]}.", *notes]
+    if short := tracking.coverage_gap(whole, at):  # S6-31 (#1574): said at the top of the page, and by the alarm
         notes = [f"**Alarm: {short}.**", *notes]
-    return {"rule": RULE, "run": run, "as_of": as_of, "written": written or datetime.now(UTC).date().isoformat(),
+    return {"rule": RULE, "run": run, "as_of": as_of, "written": written or at.date().isoformat(),
+            "written_at": at.isoformat(timespec="seconds"),
             "pooled": {"stop_rule_2_fired": whole["stop_rule_2_fired"], "judged": whole["judged"],
                        "longest_breach": whole["longest_breach"], "mean_abs_bp": whole["mean_abs_bp"],
                        "sessions": whole["sessions"], "causes": pooled["causes"],
@@ -441,6 +446,10 @@ def report(run: dict, live: pd.Series, rep: pd.Series, live_targets: dict, rep_t
                                     free_run=free if checked_targets is not None else (), decided=decided,
                                     pooled=pooled, gaps=gaps or (), fills=fills, active=active,
                                     slippage=slippage, send_minute=send_minute)}
+
+
+def utc_now() -> datetime:
+    return datetime.now(UTC)
 
 
 def main(argv: list[str] | None = None) -> dict:
@@ -489,6 +498,9 @@ def main(argv: list[str] | None = None) -> dict:
                          "runner's user cannot read the engine's journal itself (#837 decision 2).")
         if not decisions:
             notes.append("No md_decision entry was found in the journal: the target lists are not compared.")
+        if (day := tracking.prices_awaited(data_dir / "daily", utc_now())) and day.isoformat() <= last:  # #1972
+            sys.exit(f"the prices of {day} are not there yet (they come with the night's refresh). No hold-out read "
+                     "was spent; no page was written")
         # the replay reads the hold-out's daily bars: one logged read under the committed gate_c_tracking opening
         holdout.enforce(script=__file__, end=None, rule=RULE, opening=a.open_holdout, data=data_dir)
         market, _ = dr.load_store(data_dir, Path(a.universe_file), "pit", "2016-01-04", last)
@@ -531,7 +543,7 @@ def main(argv: list[str] | None = None) -> dict:
                                                  default=str) + "\n")
     print(res["page"])
     print(f"wrote {out / RULE}.md and .json at {datetime.now(UTC).isoformat(timespec='seconds')}")
-    short = tracking.coverage_gap(res["pooled"])
+    short = tracking.coverage_gap(res["pooled"], datetime.fromisoformat(res["written_at"]))
     if short:  # S6-31 (#1574): the page is written (and carries the alarm), but the run is not "ok"
         sys.exit(f"the replay does not cover the paper record: {short}")
     return res
