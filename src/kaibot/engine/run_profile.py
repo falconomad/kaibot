@@ -24,8 +24,10 @@ from typing import Any
 from kaibot.risk.gate import CUSTOM_BOOK_KEYS
 
 KINDS = ("default", "guided", "flexible", "custom")
-# M38 B3 (#1907): Custom's book numbers (gate.CUSTOM_BOOK_KEYS). Later stories add their keys here.
-ENGINE_READS: frozenset[str] = frozenset({"level", *CUSTOM_BOOK_KEYS})
+# M38 B3 (#1907): Custom's book numbers (gate.CUSTOM_BOOK_KEYS); B2 (#1906): the market filter (Flexible, Custom).
+# Later stories add their keys here.
+ENGINE_READS: frozenset[str] = frozenset({"level", *CUSTOM_BOOK_KEYS, "market_filter"})
+FILTER_KINDS = ("flexible", "custom")  # the kinds that may switch the market filter off (0103's registry)
 
 
 class ProfileUnreadable(RuntimeError):
@@ -53,6 +55,11 @@ class RunProfile:
         if not self.custom:
             return None
         return {k: v for k, v in self.settings.items() if k in CUSTOM_BOOK_KEYS}
+
+    def filter_off(self) -> bool:
+        """M38 B2 (#1906): the run buys without the SPY 200-day market filter. Only Flexible and Custom may (the
+        server refuses the key for the other kinds; a stray answer is ignored here too, fail safe = filter on)."""
+        return self.kind in FILTER_KINDS and self.effective.get("market_filter") is False
 
     def nets_in_force(self) -> tuple[str, ...]:
         return tuple(k for k in self.nets_off if k in ENGINE_READS)

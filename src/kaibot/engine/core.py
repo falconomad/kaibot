@@ -1110,6 +1110,9 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
             out["entry_block"], out["entry_block_why"] = (r[0], r[1]) if r is not None else (None, None)
         except Exception:
             log.exception("trading state unreadable (heartbeat)")
+        p = self.day.profile if self.day is not None else None
+        if p is not None:  # M38 (#1906): the run's profile in force, and its market filter
+            out["profile"] = {**p.head(), "market_filter": "off" if p.filter_off() else "on"}
         return out
 
 
@@ -1236,6 +1239,13 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         paper = bool(d.profile_relaxed) and broker_is_paper(self.broker)
         return (p.profile_id, p.version, paper), book, paper
 
+    def profile_market_filter(self) -> bool | None:
+        """M38 B2 (#1906): False when the run's profile (Flexible or Custom) has the market filter off; None: the
+        rule's own setting (no profile, another kind, or the filter on). Read at the open only (point-in-time)."""
+        d = self.day
+        p = d.profile if d is not None else None
+        return False if p is not None and p.filter_off() else None
+
     def _profile_prev_nets(self) -> set[str]:
         """The nets the run's previous session_start named off (none before its first profiled session)."""
         rows = self.store.select("event", {"run_id": f"eq.{self._rid()}", "type": "eq.session_start",
@@ -1253,7 +1263,8 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         when the engine applied it. Nets saved off that the engine does not read yet: `nets_off_not_read`."""
         p, prev = d.profile, self._profile_prev_nets()
         off = list(p.nets_in_force())
-        out = {"profile": p.head(), "relaxed": list(d.profile_relaxed), "nets_off": off,
+        out = {"profile": p.head(), "market_filter": "off" if p.filter_off() else "on",
+               "relaxed": list(d.profile_relaxed), "nets_off": off,
                "nets_off_new": sorted(set(off) - prev), "nets_on_again": sorted(prev - set(off))}
         if p.not_read():
             out["nets_off_not_read"] = list(p.not_read())

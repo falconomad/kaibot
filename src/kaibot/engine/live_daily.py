@@ -133,6 +133,7 @@ such an order without a request (`broker/protocol.not_sendable`). A sale of what
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 import math
 import secrets
@@ -4128,10 +4129,12 @@ def for_engine(engine, load: Callable[[date, datetime], DailyData],
 
         names = tuple(s.name for s in engine.live_strategies() if s.holding is Holding.MULTI_DAY)
         prof, custom, paper = engine.profile_book() if hasattr(engine, "profile_book") else (None, None, False)
-        key = (names, engine.level(), prof)  # M38 (#1907): a Custom run's book follows its profile version
+        mf = engine.profile_market_filter() if hasattr(engine, "profile_market_filter") else None
+        key = (names, engine.level(), prof, mf)  # M38 (#1907, #1906): the run's profile version in force
         if key not in cache:
             cache.clear()
-            cache[key] = rules_for(names, engine.policy(), engine.level(), custom=custom, paper=paper)
+            cache[key] = rules_for(names, engine.policy(), engine.level(), custom=custom, paper=paper,
+                                   market_filter=mf)
         return cache[key]
 
     def known_ids() -> set[str]:
@@ -4240,11 +4243,15 @@ def engine_close(cal: dict | None, day: date) -> time:
 
 
 def rules_for(names: Sequence[str], pol: RiskPolicy, level: str, *, custom: Mapping | None = None,
-              paper: bool = False) -> list[Rule]:
+              paper: bool = False, market_filter: bool | None = None) -> list[Rule]:
     """The enabled multi-day rules at the run's level, each with its live builder (#205's book: risk/profiles).
     M38 B3 (#1907): `custom` (a Custom profile's settings, migration 0103's keys) sets the book's numbers on top of
     the level's live book, checked against `gate.book_ceilings("custom", paper)`: relaxed values only when `paper`
-    is True, refused (ValueError) otherwise. Without `custom` the book is exactly today's."""
+    is True, refused (ValueError) otherwise. Without `custom` the book is exactly today's.
+    M38 B2 (#1906): `market_filter=False` (a Flexible or Custom profile with the filter off) runs each rule that has
+    the SPY 200-day filter without it: its pre-registered `nofilter` neighbour (docs/prereg/addenda/
+    trend_momentum_nofilter_profile.md), under the rule's own name, so the run's sleeves and orders stay the rule's.
+    None (the default) keeps each rule exactly as registered."""
     from kaibot.risk.gate import CUSTOM_BOOK_KEYS, book_ceilings, custom_book_limits
     from kaibot.risk.profiles import rule_book_limits
     from kaibot.strategies import registry
@@ -4252,6 +4259,9 @@ def rules_for(names: Sequence[str], pol: RiskPolicy, level: str, *, custom: Mapp
     out = []
     for n in registry.multi_day_names(names):
         s = registry.get(n)
+        if market_filter is False and getattr(s, "market_filter", False) is True \
+                and "market_filter" in {f.name for f in dataclasses.fields(s)}:
+            s = replace(s, market_filter=False)
         lim, ceil = live_limits(s, pol, rule_book_limits(n, level)), None
         if custom is not None:
             ceil = book_ceilings("custom", paper)
