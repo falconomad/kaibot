@@ -190,6 +190,7 @@ def read_failure(err: BaseException) -> bool:
 # M38 B4 (#1908): the fail-closed halts a Custom run on paper may switch off (`net_auto_halts`): the kill switch's
 # trip after repeated loop errors and the stale event calendar. Never: reconciliation drift, the LLM budget (money),
 # the account check, the lease, the clock-skew hold (integrity, always on in every profile; decision 31 section 3).
+CUSTOM_LABEL = "Custom paper run: not tested"
 AUTO_HALT_KINDS = frozenset({"engine_errors", "calendar_stale"})
 
 class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
@@ -1233,26 +1234,71 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
 
     def _judge_profile(self, p) -> tuple[tuple, str | None]:
         """(the book fields the profile relaxes past the hard ceilings, why it may not run on this broker or None)."""
-        from kaibot.engine.live_daily import rules_for
-        from kaibot.engine.profile_limits import nets_refusal, relaxed_refusal
+        from kaibot.engine import profile_rules
+        from kaibot.engine.profile_limits import broker_is_paper, nets_refusal, relaxed_refusal
         from kaibot.risk.gate import relaxed_fields
 
         if p is None:
             return (), None
-        why = nets_refusal(p.engine_nets_off(), self.broker)  # B4 (#1908): switches off, on paper only
-        if why is not None:
-            return (), f": {why}"
-        book = p.book_settings()
-        if not book:
-            return (), None
+        if p.custom:  # B4 (#1908): any net off (switches, limits, the trend exit), on paper only
+            why = nets_refusal(frozenset(p.nets_in_force()), self.broker)
+            if why is not None:
+                return (), f": {why}"
         names = tuple(s.name for s in self.live_strategies() if s.holding is Holding.MULTI_DAY)
         try:
-            rules = rules_for(names, self.policy(), self.level(), custom=book, paper=True)  # the relaxed set
+            rules = profile_rules.profile_rules(p, names, self.policy(), self.level(), paper=True)
+            cap = profile_rules.daily_loss_pct(p)
         except ValueError as e:
             return (), f" rejected: {e}"
         relaxed = tuple(dict.fromkeys(f for r in rules for f in relaxed_fields(r.builder.limits)))
+        if cap is not None and cap > self.policies[self.level()].max_daily_loss_pct:
+            relaxed = (*relaxed, "max_daily_loss_pct")
+            if not broker_is_paper(self.broker):
+                return relaxed, ": a daily loss cap above the level's needs the paper broker: the session is refused"
         hit = [w for w in (relaxed_refusal(r.builder.limits, self.broker) for r in rules) if w is not None]
-        return relaxed, f": {hit[0]}" if hit else None
+        if hit:
+            return relaxed, f": {hit[0]}"
+        # B5 (#1909): each rule manages its own stocks, so a run changes its rule only with an empty book
+        other = self._held_rules() - {r.name for r in rules}
+        if p.custom and rules and other:
+            return relaxed, (f": the run still holds {', '.join(sorted(other))}'s stocks: start a new run to change "
+                             "the rule")
+        return relaxed, None
+
+    def _held_rules(self) -> set[str]:
+        return {k[0] for k in self._md_sleeves((self.run or {}).get("id"))}
+
+    def session_profile(self) -> tuple:
+        """M38 B5 (#1909): (the run's profile in force or None, the broker is proven paper), for
+        `profile_rules.profile_rules` and `profile_view`. A refused profile is None: the level's own rules."""
+        from kaibot.engine.profile_limits import broker_is_paper
+
+        p, _, refused = self._profile_state()
+        return (None, False) if p is None or refused else (p, broker_is_paper(self.broker))
+
+    def session_rule_names(self, names: Sequence[str]) -> tuple[str, ...]:
+        """M38 B5 (#1909): the session's multi-day rules: the level's `names`, or the one a Custom profile names.
+        When the profile was refused, the rule whose stocks the run holds: it still sells them."""
+        from kaibot.engine import profile_rules
+
+        p, _, refused = self._profile_state()
+        if p is None or not names:
+            return tuple(names)
+        if refused:
+            held = sorted(self._held_rules() & set(profile_rules.RULES)) if p.custom else []
+            return tuple(held) or tuple(names)
+        return profile_rules.rule_names(p, names)
+
+    def daily_loss_cap(self) -> float:
+        """The day's loss, in percent, at which buying stops: the session policy's, or a Custom profile's own number
+        (#1909). An owner config that tightened the level's still holds when it is the smaller."""
+        from kaibot.engine import profile_rules
+
+        base = self.policy().max_daily_loss_pct
+        own = profile_rules.daily_loss_pct(self.session_profile()[0])
+        if own is None:
+            return base
+        return own if base >= self.policies[self.level()].max_daily_loss_pct else min(own, base)
 
     def _profile_off_session(self, now: datetime) -> None:
         """The run's profile for the evening's decision when no session of this run was started by this process (a
@@ -1334,11 +1380,15 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         previous session the nets newly off (`nets_off_new`) and on again (`nets_on_again`). The save itself is
         logged by the server (`kaibot.run_profile_event`: profile_saved, safety_net_off, safety_net_on); this says
         when the engine applied it. Nets saved off that the engine does not read yet: `nets_off_not_read`."""
+        from kaibot.engine import run_profile
+
         p, prev = d.profile, self._profile_prev_nets()
         off = [] if d.profile_refused else list(p.nets_in_force())  # refused: the engine runs with every net
         out = {"profile": p.head(), "market_filter": "off" if p.filter_off() else "on",
                "relaxed": list(d.profile_relaxed), "nets_off": off,
                "nets_off_new": sorted(set(off) - prev), "nets_on_again": sorted(prev - set(off))}
+        if p.custom:
+            out["custom"] = {k: v for k, v in p.settings.items() if k in run_profile.RULE_KEYS or k == "max_names"}
         if p.not_read():
             out["nets_off_not_read"] = list(p.not_read())
         if d.profile_refused:
@@ -2108,7 +2158,8 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
             # engine only manages them. Nothing to halt any more: a second pass wrote the halt again and raised.
             return
         d, pol = self.day, self.policy()
-        if not d.halted and eq <= d.start_equity * (1 - pol.max_daily_loss_pct / 100):
+        cap = self.daily_loss_cap()  # the level's, or a Custom profile's own (#1909)
+        if not d.halted and eq <= d.start_equity * (1 - cap / 100):
             # S80 (#120): the day's change in mark-to-market equity, overnight gaps included. Entries are blocked;
             # intraday sleeves are flattened as before, multi-day sleeves keep their protective stops.
             self.flatten_all("daily_stop")
@@ -2117,7 +2168,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
             self.store.insert(
                 "halt",
                 {"run_id": self._rid(), "kind": "daily_stop",
-                 "reason": f"day P&L reached -{pol.max_daily_loss_pct}%"
+                 "reason": f"day P&L reached -{cap}%"
                            + (f"; entries blocked, multi-day positions keep their stops: {', '.join(kept)}"
                               if kept else ""),
                  "session": str(d.day)},
@@ -2199,7 +2250,12 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         try:
             from kaibot.risk.profiles import experiments
 
-            return experiments(names, self.level())
+            p, _, refused = self._profile_state()
+            rows = experiments(self.session_rule_names(names) if p is not None else names, self.level())
+            if p is None or refused or not p.custom:
+                return rows
+            # decision 31 guardrail 6 (#1909): a Custom run is the owner's own; never a paper experiment, never a pass
+            return [{**x, "experiment": False, "label": CUSTOM_LABEL, "ends_on": None} for x in rows]
         except Exception:
             log.exception("experiment label unavailable")
             return []

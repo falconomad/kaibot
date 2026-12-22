@@ -26,9 +26,13 @@ from kaibot.risk.gate import CUSTOM_BOOK_KEYS
 KINDS = ("default", "guided", "flexible", "custom")
 # M38 B3 (#1907): Custom's book numbers (gate.CUSTOM_BOOK_KEYS); B2 (#1906): the market filter (Flexible, Custom).
 # Later stories add their keys here.
+# B5 (#1909): Custom's stocks, rule and daily loss cap (engine/profile_rules.py)
+RULE_KEYS: frozenset[str] = frozenset({"universe", "universe_sectors", "universe_exclude", "rule", "enter_top_pct",
+                                       "exit_top_pct", "atr_risk_pct", "schedule", "trend_exit", "daily_loss_pct"})
 # B4 (#1908): the per-run net switches the engine honours (Custom only).
 NET_SWITCHES: frozenset[str] = frozenset({"pass_cap", "net_auto_halts"})
-ENGINE_READS: frozenset[str] = frozenset({"level", *CUSTOM_BOOK_KEYS, "market_filter", *NET_SWITCHES})
+ENGINE_READS: frozenset[str] = frozenset({"level", *CUSTOM_BOOK_KEYS, "market_filter", *NET_SWITCHES,
+                                          *RULE_KEYS})
 FILTER_KINDS = ("flexible", "custom")  # the kinds that may switch the market filter off (0103's registry)
 
 
