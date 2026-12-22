@@ -11,13 +11,13 @@ export function Bar({ w = "100%", h = 14, s = "line" }: { w?: DimensionValue; h?
   const style = useAnimatedStyle(() => ({ opacity: o.get() }));
   return <Animated.View style={[{ width: w, height: h, borderRadius: { line: t.radius.tag, box: t.radius.row, card: t.radius.card, chip: t.radius.pill }[s], backgroundColor: t.c.surface2 }, style]} />;
 }
-export function Skeleton({ variant = "list", what }: { variant?: "dashboard" | "list" | "detail"; what?: string }) {
+export function Skeleton({ variant = "list", what, titled = false }: { /** the page's name stands over it: no bar for it */ titled?: boolean; variant?: "dashboard" | "list" | "detail"; what?: string }) {
   const t = useTheme();
   return (
     <View accessible accessibilityRole="progressbar" accessibilityLabel={what ? `Loading ${what}` : "Loading"} style={{ gap: t.space[4] }}>
       {variant === "dashboard" ? <><Bar w={150} /><Bar w={260} h={44} s="box" /><Bar w={220} h={24} s="chip" /><Bar h={72} s="box" /><Bar h={230} s="card" /><Bar h={72} s="box" /><Bar h={72} s="box" /></>
         : variant === "detail" ? <><Bar w={120} /><Bar h={132} s="card" /><Bar h={280} s="card" /><Bar h={96} s="card" /></>
-        : <><Bar w={200} h={32} /><Bar w={250} h={48} s="chip" />{[0, 1, 2, 3, 4].map((i) => <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: t.space[4] }}><Bar w={43} h={43} s="box" /><View style={{ flex: 1 }}><Bar h={16} /></View><Bar w={80} h={16} /></View>)}</>}
+        : <>{!titled && <Bar w={200} h={32} />}<Bar w={250} h={48} s="chip" />{[0, 1, 2, 3, 4].map((i) => <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: t.space[4] }}><Bar w={43} h={43} s="box" /><View style={{ flex: 1 }}><Bar h={16} /></View><Bar w={80} h={16} /></View>)}</>}
     </View>
   );
 }

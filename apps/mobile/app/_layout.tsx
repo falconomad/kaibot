@@ -14,9 +14,11 @@ import * as SplashScreen from "expo-splash-screen";
 import { NavigationBar } from "expo-navigation-bar";
 import { StatusBar } from "expo-status-bar";
 import { type ReactNode, memo, useEffect, useMemo, useState } from "react";
+import { View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { anchorFor } from "@kaibot/shared/glow";
+import { pageHeading } from "@kaibot/shared/pagetitle";
 import { hm } from "@kaibot/shared/shellstate";
 import { AuthProvider, beforeSignOut, useAuth } from "@/auth";
 import { wireOnline } from "@/net";
@@ -26,13 +28,13 @@ import { RunProvider, useFrame, useGate } from "@/run";
 import { ThemeProvider, useTheme } from "@/theme";
 import { Button } from "@/ui/Button";
 import { Card } from "@/ui/Card";
-import { PageGlow } from "@/ui/PageGlow";
 import { Screen } from "@/ui/Screen";
 import { ErrorState, Loading } from "@/ui/States";
 import { T } from "@/ui/Text";
 import { ToastProvider } from "@/ui/Toast";
 import { useStill } from "@/ui/motion";
 
+const SPLASH_MS = 1200;
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function Root() {
@@ -42,7 +44,6 @@ export default function Root() {
   const ready = fonts || !!failed;
   useEffect(() => wireOnline(), []);
   useEffect(() => beforeSignOut(leave), []);
-  useEffect(() => { if (ready) void SplashScreen.hideAsync().catch(() => {}); }, [ready]);
   if (!ready) return null;
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
@@ -58,13 +59,22 @@ export default function Root() {
 }
 
 function Frame() {
-  const { state, snapshot } = useAuth(), inside = state.kind === "signedIn";
+  const { state, snapshot } = useAuth(), path = usePathname(), inside = state.kind === "signedIn";
   // Android's notifications (src/notify.ts): a tap opens its page once the owner is in; at start this phone's address is checked
   useEffect(() => { if (!inside) return; void recheck(); return onTap((page) => router.navigate(page as never)); }, [inside]);
-  if (state.kind === "loading") return <PageGlow anchor="home" />; // the stored session is being read: neither page yet
+  // the logo stays until the stored session is read, so the first page on screen has something on it; not longer than a
+  // moment: a slow answer gets the page's skeleton
+  const waiting = state.kind === "loading";
+  useEffect(() => { const h = () => void SplashScreen.hideAsync().catch(() => {}); if (!waiting) return h(); const id = setTimeout(h, SPLASH_MS); return () => clearTimeout(id); }, [waiting]);
+  if (waiting) return <View style={{ flex: 1 }} pointerEvents="none"><Screen anchor={anchorFor(path)} header="plain" tabs><PageWait path={path} /></Screen></View>;
   return (
     <RunProvider on={inside} snapshot={snapshot}><Pages inside={inside} /></RunProvider>
   );
+}
+/** What stands on a page that waits: its name and its skeleton, never an empty page. */
+function PageWait({ path }: { path: string }) {
+  const name = pageHeading(path);
+  return <>{name && <T size="xl" accessibilityRole="header">{name}</T>}<Loading variant={path === "/" ? "dashboard" : "list"} titled={!!name} /></>;
 }
 const held = ({ children }: { children: ReactNode }) => <Held>{children}</Held>;
 /** The navigator. It is drawn again only when the theme or the session changes, never for an answer or a new address. */
@@ -93,11 +103,11 @@ function Held({ children }: { children: ReactNode }) {
   if (!gate && kept && path !== "/")
     return (
       <Screen anchor={anchorFor(path)} tabs>
-        {frame.online ? <Loading variant="list" /> : <Card><T weight="600">{`Offline · as of ${hm(kept.at)}`}</T><T tone="text2">{`This page needs a connection. Home shows the figures from ${hm(kept.at)}.`}</T>
+        {frame.online ? <PageWait path={path} /> : <Card><T weight="600">{`Offline · as of ${hm(kept.at)}`}</T><T tone="text2">{`This page needs a connection. Home shows the figures from ${hm(kept.at)}.`}</T>
           <Button kind="link" label="Home" onPress={() => router.navigate("/")} style={{ marginTop: -t.space[2], minWidth: t.size.tap }} /></Card>}
       </Screen>
     );
   if (!gate || path === "/start" || path.startsWith("/profiles/")) return children;
   if (gate.kind === "none") return <Redirect href="/start" />;
-  return <Screen anchor={anchorFor(path)} header="plain" tabs>{gate.kind === "error" ? <ErrorState what="Your runs" error={gate.error} retry={gate.retry} /> : <Loading variant={path === "/" ? "dashboard" : "list"} />}</Screen>;
+  return <Screen anchor={anchorFor(path)} header="plain" tabs>{gate.kind === "error" ? <ErrorState what="Your runs" error={gate.error} retry={gate.retry} /> : <PageWait path={path} />}</Screen>;
 }
