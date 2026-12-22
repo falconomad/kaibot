@@ -33,7 +33,7 @@ test("a health answer that breaks the checks leaves both controls", async () => 
   jest.spyOn(console, "error").mockImplementation(() => {});
   health.mockResolvedValue({ heartbeat: 5 });
   await show();
-  expect((await screen.findAllByText("This part couldn't load.")).length).toBeGreaterThan(0);
+  expect(await screen.findByText("Whether kaibo is running could not be read.")).toBeTruthy();
   expect(screen.getByTestId("pause")).toBeEnabled();
   expect(screen.getByTestId("sell-all")).toBeEnabled();
 });
@@ -62,4 +62,25 @@ test("the overview could not be read: both controls work and the page says the h
   await fireEvent.press(screen.getByTestId("sell-all"));
   await fireEvent.press(await screen.findByTestId("sell-confirm"));
   await waitFor(() => expect(command).toHaveBeenCalledWith("flatten_and_stop", undefined, expect.any(String)));
+});
+
+const beat = (age: number, detail: object = {}) => [{ process: "engine", ts: new Date(Date.now() - age * 1000).toISOString(), detail: { state: "managing", lease: "held", trading_state: "active", entry_block: null, account_clean: true, reconcile: { ok: true, ts: new Date().toISOString(), diffs: [] }, ...detail } },
+  { process: "watchdog", ts: new Date(Date.now() - age * 1000).toISOString(), detail: { state: "watching" } }];
+test("the page: the card's word, one row per check with its sheet, technical details in place", async () => {
+  health.mockResolvedValue({ ...H, now: new Date().toISOString(), heartbeat: beat(4, { account_clean: false, trading_state: "reducing_only", entry_block: "account_not_clean" }) });
+  await show();
+  expect(await screen.findByRole("button", { name: /^Halted\. Account holds positions or orders kaibo didn't place: no new buys\. kaibo still sells\.$/ })).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("check-account"));
+  expect(await screen.findByText(/^The paper account holds positions or orders kaibo didn't place/)).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("technical", { includeHiddenElements: true }));
+  expect(await screen.findByText("Engine version", { includeHiddenElements: true })).toBeTruthy();
+});
+test("without a connection nothing is claimed: no check is well, and the page never says that kaibo still sells", async () => {
+  health.mockResolvedValue({ ...H, heartbeat: beat(4000, { halted: true, state: "stopped" }) });
+  const lost = { offline: true, dbDown: false, since: Date.now() };
+  await show(overview(), { link: lost });
+  expect(await screen.findByRole("button", { name: /^Not known\. Connection lost\./ })).toBeTruthy();
+  expect(screen.queryByText(/still sells/)).toBeNull();
+  expect(screen.getAllByText("Not known now").length).toBeGreaterThan(2);
+  expect(screen.queryByText("Watching")).toBeNull();
 });

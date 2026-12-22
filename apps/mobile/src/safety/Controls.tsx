@@ -1,44 +1,41 @@
 // Pause buying and Sell everything (the web's pages/Controls.tsx). What is sent, when, and every word is the web's own
 // hook (lib/useControls.ts): this file only draws it. The confirmation: a tap never sells; while the command is being
 // sent nothing closes the sheet, the phone's back button included (ui/Sheet `busy`), so it is never left half sent.
-import { useRouter } from "expo-router";
 import { View } from "react-native";
 import { FLATTEN_MORE, FLATTEN_TEXT, CONTROL_WORDS, type ControlsState, endedText, useControls } from "@kaibot/shared/useControls";
 import type { Overview, Run } from "@kaibot/shared/types";
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
-import { FillCard } from "../ui/Card";
+import { ListCard, ListRow } from "../ui/Cards";
 import { Icon } from "../ui/Icon";
-import { Press } from "../ui/Press";
 import { Sheet } from "../ui/Sheet";
 import { T } from "../ui/Text";
-import { CardHead, IconChip, TonePanel } from "../ui/Tile";
+import { StatusRow } from "../ui/StatusRow";
+import { IconChip } from "../ui/Tile";
+import { SELL_NOTE, pauseCaption } from "@kaibot/shared/safetycards";
 import { TILE_ICON } from "@kaibot/shared/tileicons";
 
-export function Controls({ run, overview }: { run: Run; overview: Overview }) {
-  const t = useTheme(), c = useControls(run, overview), router = useRouter();
-  const onFill = { backgroundColor: t.c.surface, minHeight: t.size.tap };
+export function Controls({ run, overview, caption = pauseCaption(false, true) }: { run: Run; overview: Overview; /** what holds under the button now (lib/safetycards.ts) */ caption?: string }) {
+  const t = useTheme(), c = useControls(run, overview), small = { textAlign: "center" as const, paddingHorizontal: t.space[5] };
   return (
-    <FillCard tone="blue" testID="controls" style={{ gap: t.space[3] }}>
-      <CardHead icon="sliders">Controls</CardHead>
-      <T size="sm" tone="text2">{CONTROL_WORDS.lead}</T>
+    <View testID="controls" style={{ gap: t.space[2] }}>
       {c.ended ? <T>{endedText(run)}</T> : (
         <>
-          <Button full label={c.toggling ? CONTROL_WORDS.sending : c.pc.label} busy={c.busy} onPress={c.togglePause} style={onFill} testID="pause"
-            icon={c.toggling ? undefined : <Icon d={TILE_ICON[c.pc.kind === "pause" ? "pause" : "play"]} size={18} stroke={3} color={t.c.warnText} />} />
-          {c.flat === "none" && <Button full kind="danger" label={CONTROL_WORDS.sell} hint="Asks first" onPress={() => c.setConfirm(true)} style={onFill} testID="sell-all" />}
-          <Press accessibilityRole="link" onPress={() => router.push("/rule")} style={{ minHeight: t.size.tap, justifyContent: "center", alignSelf: "flex-start" }}><T size="sm" tone="accent">{CONTROL_WORDS.level}</T></Press>
+          <Button full primary label={c.toggling ? CONTROL_WORDS.sending : c.pc.label} busy={c.busy} onPress={c.togglePause} testID="pause"
+            icon={c.toggling ? undefined : <Icon d={TILE_ICON[c.pc.kind === "pause" ? "pause" : "play"]} size={19} stroke={2.6} color={t.c.onSea} />} />
+          <T size="cap" tone="text2" style={small}>{caption}</T>
         </>
       )}
-      {c.line && <T size="sm" tone={c.line.tone === "warn" ? "amber" : "text2"} accessibilityLiveRegion="polite" testID="pause-line">{c.line.text}</T>}
-      <FlattenSheet c={c} />
-      {c.levelLine && <T size="cap" tone="text2">{c.levelLine}</T>}
-      {c.flat !== "none" && !c.ended && (
-        <TonePanel tone={c.flat === "sent" ? "blue" : "amber"}><T size="sm"><T size="sm" weight="600">{FLATTEN_TEXT[c.flat]}</T>{c.flat === "waiting" ? ` ${FLATTEN_MORE}` : ""}</T></TonePanel>
-      )}
+      {c.line && <T size="cap" tone={c.line.tone === "warn" ? "amber" : "text2"} style={small} accessibilityLiveRegion="polite" testID="pause-line">{c.line.text}</T>}
       {c.error && <T size="sm" tone="down" accessibilityRole="alert">{c.error}</T>}
-      {c.waitingFor && <T size="cap" tone="text2">{c.waitingFor}</T>}
-    </FillCard>
+      {!c.ended && c.flat === "none" && <View style={{ marginTop: t.space[3] }}><ListCard><ListRow danger icon="exit" tone="red" title={CONTROL_WORDS.sell} sub={SELL_NOTE} label={CONTROL_WORDS.sell} hint={SELL_NOTE} onPress={() => c.setConfirm(true)} testID="sell-all" /></ListCard></View>}
+      <FlattenSheet c={c} />
+      {c.flat !== "none" && !c.ended && (
+        <StatusRow tone={c.flat === "sent" ? "info" : "warn"}><T size="sm"><T size="sm" weight="600">{FLATTEN_TEXT[c.flat]}</T>{c.flat === "waiting" ? ` ${FLATTEN_MORE}` : ""}</T></StatusRow>
+      )}
+      {c.levelLine && <T size="cap" tone="text2" style={small}>{c.levelLine}</T>}
+      {c.waitingFor && <T size="cap" tone="text2" style={small}>{c.waitingFor}</T>}
+    </View>
   );
 }
 

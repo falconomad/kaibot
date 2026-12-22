@@ -1,39 +1,40 @@
 import "./safety.css";
 import { RunBadges } from "../profiles/RunBadges";
 import { useQuery } from "@tanstack/react-query";
-import { CheckTile } from "../components/CheckTile";
-import { IconChip, type TileIcon, type Tone } from "../components/Tiles";
-import { ListCard, ListRow, SectionHead } from "../components/Cards";
+import { ListCard, ListLoading, ListRow, SectionHead, StatusCard } from "../components/Cards";
+import type { TileIcon, Tone } from "../components/Tiles";
 import { runFacts, useRunProfile } from "../profiles/runs";
-import "../profiles/profiles.css";
 import { SkLines } from "../components/PageShapes";
-import { Fragment, useState, type ReactNode } from "react";
-import { Accordion } from "../components/Accordion";
-import { StatusRow, allRed, noDecisionRows } from "../components/StatusRows";
+import { Fragment, useContext, useEffect, useState, type ReactNode } from "react";
+import { FoldsEager } from "../components/Accordion";
+import { FactBody, allRed } from "../components/StatusRows";
+import { noDecisionFacts } from "../lib/statusrows";
+import { haltText } from "../lib/derive";
 import { Sheet } from "../components/Sheet";
 import { engineChip, useRunCtx } from "../components/Shell";
-import { JournalSteps, TradingLine, tradingState } from "../components/TradingState";
-import { api, type Heartbeat } from "../lib/api";
+import { JournalSteps, TradingLine } from "../components/TradingState";
+import { api, type Heartbeat, type Overview, type Run } from "../lib/api";
 import { KEEP_MS, WHY_BEHIND, behindText, parseRunning, releaseBehind } from "../lib/release";
 import { ruleName } from "../lib/explain";
 import { Empty, ErrorState, RuleName } from "../components/States";
 import { poll } from "../lib/poll";
 import { clock, dateEt, day, timeBoth } from "../lib/fmt";
-import { Skeleton } from "../components/Skeleton";
 import { HaltTag, experimentsOf } from "../components/Experiment";
 import { findExperiment } from "../lib/experiment";
 import { NAME } from "../brand/brand";
 import { type ShadowReview, shadowLine } from "../lib/engineevents";
 import { refusedPayloadText } from "../lib/healthwords";
 import { FreshNote } from "../components/Fresh";
-import { HaltChip } from "../components/HaltChip";
+import { HaltChip, HaltSheetBody } from "../components/HaltChip";
 import { lagFreshness } from "../lib/ownernotes";
 import { ReconcileAccept } from "../components/ReconcileAccept";
 import { readDeadmanState } from "../lib/deadman";
 import { UNKNOWN_STOPS, holdingsLine } from "../lib/stopfacts";
-import { safetyLine } from "../lib/safetyline";
+import { LOADING_FIGURES, NET_OFF, UNKNOWN_HOLDINGS, UNREAD, checkTally, pauseCaption } from "../lib/safetycards";
+import { pageFacts } from "../lib/safetypage";
+import { LEVELS } from "../lib/model";
 import { type ShadowFailing } from "../lib/haltfeed";
-import { KIND_TONE, LINE_TONE, NEWS, NO_RECON, PROC, budgetView, eventDetail, eventText, failingLine, failingText, procView, profileLine, safetyView, usd, versionView, type Kv } from "../lib/safetyview";
+import { KIND_TONE, NEWS, NO_RECON, PROC, budgetView, eventDetail, eventText, failingLine, failingText, procView, profileLine, type safetyView, usd, versionView, type Kv } from "../lib/safetyview";
 export { SAFETY_NET_TEXT, WATCHDOG_TEXT, procState, shortHost } from "../lib/safetyview";
 import { Controls } from "./Controls";
 
@@ -116,119 +117,105 @@ function ReleaseBehind({ code }: { code: string | null }) {
   );
 }
 
-/** v4 Engine (docs/design/mobile_first_v4.md, "Engine"): is it running, and is it safe. The status, a halt, four
- *  safety checks and today first; the technical detail (version, fingerprints, LLM budget, processes, halts, the
- *  operations log) behind one "Technical details" row. */
+/** What the page is asked for before the overview has answered, or when it did not: the controls work without it (#1974). */
+const blank = (run: Run): Overview => ({ run, daily: [], heartbeat: [], pending_commands: [], ledger: null, today: null });
+interface Note { key: string; tone: "red" | "amber" | "blue"; title: string; sub?: string; head: string; body: ReactNode }
+/** The ages on this page move on while no answer comes, so an old check-in never keeps its green. */
+function useTick(ms: number) {
+  const [, tick] = useState(0);
+  useEffect(() => { const id = setInterval(() => { if (!document.hidden) tick((n) => n + 1); }, ms); return () => clearInterval(id); }, [ms]);
+}
+
+/** Safety (owner's page of 22 Dec 2026, work/ios/cleanup.md 2): the status card, what needs a look, the two controls, the
+ *  checks, this run. The three parts keep their places whatever loads, fails or is missing, so a command being sent keeps
+ *  its question and its error. The words of the card and the rows: lib/safetycards.ts. */
 export function Health() {
   const q = useQuery({ queryKey: ["health"], queryFn: api.health, ...poll(15_000) });
   // W6-3 / B6-1 (#1577, #1517): the last-resort stop's readiness from migration 0093 (null until it is applied)
   const dm = useQuery({ queryKey: ["deadman_state"], queryFn: () => api.deadmanState().then(readDeadmanState), retry: false, ...poll(60_000) });
-  const { run, overview, risk, red, stops = UNKNOWN_STOPS, overviewError, retryOverview } = useRunCtx();
-  const profile = runFacts(run, useRunProfile(run.id, run.kind === "paper").data);
-  // N3: a refused broker answer links to the books sheet (the "Books and broker" check)
-  const [books, setBooks] = useState(false);
-  const openBooks = (ev: { preventDefault(): void }) => { ev.preventDefault(); setBooks(true); };
-  // The run's controls (pages/Controls.tsx), moved from Run & settings: the first block under the status, and shown
-  // also while the engine's health is loading or failed, so stopping never waits on it. They need the overview: say so
-  // while it loads or if it failed, rather than leaving them out without a word.
-  const live = run.kind === "paper" && ["scheduled", "running", "paused"].includes(run.status);
-  const controls = live && (overview ? <Controls run={run} overview={overview} />
-    : overviewError ? <ErrorState what="The run controls" error={overviewError} retry={retryOverview} />
-    : <section className="card" aria-labelledby="ctl-h"><h2 id="ctl-h">Controls</h2><SkLines label="Loading the controls" /></section>);
-  // The controls stand in the same place of the page whatever the health answer does (loading, failed, there): drawn in
-  // another place React would start them again, and a command being sent would lose its question and its error.
-  if (q.isPending || q.isError) return (
-    <>
-      <h1 className="page-title">Safety</h1>
-      <RunBadges run={run} />
-      <div className="safety-cols"><div className="safety-state" />
-        {/* #1340: the controls block also says a scheduled level change ("Balanced today; Hunter from …") until it applies */}
-        <div className="safety-controls">{controls}</div>
-        <div className="safety-checks">{q.isPending ? <Skeleton /> : <ErrorState what="The engine's health" error={q.error} retry={() => q.refetch()} />}</div>
-      </div>
-    </>
-  );
-  const h = q.data;
-  const procs = h.heartbeat.filter((b) => b.process in PROC);
-  const chip = engineChip({ ...(overview ?? {}), heartbeat: h.heartbeat } as never, run, h.events);
-  const view = safetyView({ h, dm: dm.data, run, stops, chip: chip as never });
-  const { engine, beatTs, md, decision, recon, shadow, failing } = view;
-  const ts = run.kind === "paper" ? tradingState(run, { pending_commands: [], halts_today: [], ...(overview ?? {}), heartbeat: h.heartbeat }, h.events) : null;
-  // a breach is a halt even where the shell's red list has not got it (the risk strip's items)
-  const line = safetyLine({ run, chip, red: red?.length ? red : risk?.severity === "breach" ? risk.items : [],
-    warn: risk?.severity === "warn" ? risk.items : [] });
+  const { run, overview, risk, red, link, stops = UNKNOWN_STOPS, overviewError, retryOverview } = useRunCtx();
+  const paper = run.kind === "paper", rp = useRunProfile(run.id, paper), profile = runFacts(run, rp.data);
+  useTick(5_000);
+  // one sheet at a time, by its row; N3: a refused broker answer links to the books' one
+  const [sheet, setSheet] = useState<string | null>(null), [tech, setTech] = useState(false);
+  const eager = useContext(FoldsEager);
+  const openBooks = (ev: { preventDefault(): void }) => { ev.preventDefault(); setSheet("books"); };
+  const live = paper && ["scheduled", "running", "paused"].includes(run.status), loading = !q.data && !q.isError;
+  const p = q.data ? pageFacts({ h: q.data, chipOf: () => engineChip({ ...(overview ?? {}), heartbeat: q.data.heartbeat } as never, run, q.data.events), run, overview, risk, red, link, stops, dm: dm.data, dmFailed: dm.isError, netsOff: !paper || rp.isSuccess ? profile.netsOff : null, netsFailed: rp.isError }) : null, h = p ? q.data : undefined;
+  const { hero, chip, view, ts, rows = [], lost } = p ?? {}, tally = checkTally(rows);
+  const self = view?.checks.find((c) => c.key === "engine"), lag = view && lagFreshness(view.engine?.detail);
+  const notes = !!risk && risk.severity !== "ok" && !allRed(risk), breach = risk?.severity === "breach" || !!risk?.red?.length;
+  // what needs a look, as rows of one card between the status and the controls
+  const list: Note[] = [
+    ...(chip?.journal ? [{ key: "journal", tone: "red" as const, title: `${NAME} stopped because its journal is damaged`, sub: "Needs you at the Mac", head: "Stopped: its journal is damaged", body: <JournalSteps stops={stops} /> }] : []),
+    ...(ts?.halt ? [{ key: "halt", tone: "red" as const, title: "Why it halted", sub: haltText(ts.halt), head: "Halt", body: <HaltSheetBody h={ts.halt} link={false} /> }] : []),
+    ...(notes ? [{ key: "risk", tone: breach ? "red" as const : "amber" as const, title: risk.items[0], sub: risk.items.length > 1 ? `${risk.items.length - 1} more` : undefined, head: breach ? "Limit or safety halt in force" : "Heads up",
+      body: <><ul className="sheet-list">{risk.items.map((t) => <li key={t}>{t}</li>)}</ul><p className="muted">{NAME} applies its limits by itself. {holdingsLine(stops)}</p></> }] : []),
+    ...(view && chip ? noDecisionFacts(view.md, chip.live ? null : h!.events, stops).map((f) => ({ key: f.key, tone: f.tone === "breach" ? "red" as const : f.tone === "warn" ? "amber" as const : "blue" as const, title: f.text, sub: f.more ?? f.review, head: f.title, body: <FactBody f={f} /> })) : []),
+  ];
   return (
     <>
-      {/* page_map_v5.md section 2 (#1322): Engine is now Safety: one status sentence, the two controls moved here from
-          Run & settings, then the checks, today and the technical details */}
       <h1 className="page-title">Safety</h1>
-      <RunBadges run={run} />
       <div className="safety-cols"><div className="safety-state">
-      <div className={`ti-panel tn-${LINE_TONE[line.tone]} safety-line ${line.tone}`} role={line.tone === "red" ? "alert" : undefined}>
-        <IconChip icon={line.tone === "ok" || line.tone === "calm" ? "safety" : "warn"} size="l" tick={line.tone === "ok"} />
-        <span><b>{line.state}</b> {line.next}
-          <br /><span className="muted">{chip.text}{beatTs ? chip.fresh?.text && <> · <FreshNote f={chip.fresh} what={NAME} inline /></> : <> · has not checked in yet</>}</span></span>
+        {hero ? <StatusCard tone={hero.tone} icon={hero.icon} title={hero.title} line={hero.line} onPress={() => setSheet("engine")} facts={p!.facts} />
+          : loading ? <StatusCard loading tone="grey" icon="safety" title="" label="Loading the status" facts={["Run started", "Next decision", "Last check-in"].map((label) => ({ label, value: "\u00a0" }))} />
+          : <StatusCard tone="amber" icon="warn" title="Not known" line={UNREAD} />}
+        {self && <Sheet open={sheet === "engine"} onClose={() => setSheet(null)} title={NAME}>
+          {ts && <p className="trading-state"><span className="sr-only">Trading: </span><TradingLine s={ts} /></p>}
+          {/* W-3: what the engine's own block means, in a sentence (lib/entryblock.ts); never its code */}
+          {ts?.detail && <p className="muted trading-detail">{ts.detail}</p>}
+          {self.text.map((x) => <p key={x.t}>{x.t}</p>)}<div className="kv"><Rows rows={self.rows} /></div>
+          {/* N6 (#724): which machine to look at */}
+          {chip && !chip.live && chip.host && <p className="muted last-seen">Last seen on <span className="num">{chip.host}</span>{view?.beatTs ? `, ${timeBoth(view.beatTs)}` : ""}</p>}
+        </Sheet>}
+        <RunBadges run={run} />
+        {list.length > 0 && <ListCard label="Needs a look">{list.map((n) => (
+          <Fragment key={n.key}><ListRow icon="warn" tone={n.tone} title={n.title} sub={n.sub} onPress={() => setSheet(`note-${n.key}`)} />
+            <Sheet open={sheet === `note-${n.key}`} onClose={() => setSheet(null)} title={n.head}>{n.body}</Sheet></Fragment>))}</ListCard>}
+        {/* N7 (#724): a record the dashboard has not caught up with */}
+        {lag && <FreshNote f={lag} what="Figures" />}
       </div>
-      {ts && <p className="trading-state" role={ts.tone === "red" ? "alert" : undefined}><span className="sr-only">Trading: </span><TradingLine s={ts} />
-        {ts.halt && <> <HaltChip h={ts.halt} label="Why it halted" link={false} /></>}</p>}
-      {/* W-3: what the engine's own block means, in a sentence (lib/entryblock.ts); never its code */}
-      {ts?.detail && <p className="muted trading-detail" style={{ margin: "0 0 var(--sp-3)", fontSize: "var(--t-sm)" }}>{ts.detail}</p>}
-      {/* N6 and N7 (#724): which machine to look at, and a record the dashboard has not caught up with */}
-      {!chip.live && chip.host && <p className="muted last-seen" style={{ margin: 0 }}>Last seen on <span className="num">{chip.host}</span>{beatTs ? `, ${timeBoth(beatTs)}` : ""}</p>}
-      <FreshNote f={lagFreshness(engine?.detail)} what="Figures" />
-      {chip.journal && (
-        <div className="status-rows">
-          <StatusRow tone="breach" title="Stopped: its journal is damaged" text={<>{NAME} stopped because its journal is damaged · needs you at the Mac</>}>
-            <JournalSteps stops={stops} />
-          </StatusRow>
-        </div>
-      )}
-      <div className="status-rows">
-        {risk && risk.severity !== "ok" && (
-          <StatusRow tone={risk.severity === "breach" || risk.red?.length ? "breach" : "warn"} phoneDup={allRed(risk)}
-            title={risk.severity === "breach" || risk.red?.length ? "Limit or safety halt in force" : "Heads up"}
-            text={<>{risk.items[0]}{risk.items.length > 1 ? <span className="muted"> · {risk.items.length - 1} more</span> : null}</>}>
-            <ul className="sheet-list">{risk.items.map((t) => <li key={t}>{t}</li>)}</ul>
-            <p className="muted">{NAME} applies its limits by itself. {holdingsLine(stops)}</p>
-          </StatusRow>
-        )}
-        {noDecisionRows(md, chip.live ? null : h.events, stops)}
-      </div>
-
-      </div>
-      <div className="safety-controls">{controls}</div>
+      {/* the controls stand here in every state: Pause buying and Sell everything never wait for an answer (#1971, #1974) */}
+      <div className="safety-controls">{live && <>
+        <Controls run={run} overview={overview ?? blank(run)} caption={pauseCaption(!!hero?.sells, !hero || !!lost || !!chip?.live)} />
+        {!overview && (overviewError ? <><ErrorState compact what="The run's figures" error={overviewError} retry={retryOverview} /><p className="muted" style={{ margin: 0 }}>{UNKNOWN_HOLDINGS}</p></>
+          : <p className="ctl-cap" role="status">{LOADING_FIGURES}</p>)}</>}</div>
 
       <div className="safety-checks">
-      <h2 className="section-h">Safety checks</h2>
-      <ul className="ck-grid">
-        {view.checks.map((c) => (
-          <CheckTile key={c.key} id={c.key === "books" ? "books" : undefined} state={c.state} word={c.word} name={c.name} line={c.line} {...(c.key === "books" ? { open: books, setOpen: setBooks } : {})}>
-            {c.key === "books" && recon ? <ReconcileAccept state={recon} engineLive={chip.live} waiting={h.pending_commands.some((x) => x.kind === "accept_reconcile")} />
-              : <>{c.text.map((p) => <p key={p.t} className={p.muted ? "muted" : undefined}>{p.t}</p>)}{c.rows.length > 0 && <div className="kv"><Rows rows={c.rows} /></div>}</>}
-          </CheckTile>
-        ))}
-        {!recon && (
-          <Sheet open={books} onClose={() => setBooks(false)} title="Records and broker">
-            <p>{NO_RECON}</p>
-          </Sheet>
-        )}
-      </ul>
+        <SectionHead count={rows.length ? tally.text : undefined} countTone={tally.tone}>Safety checks</SectionHead>
+        {!h ? loading ? <ListLoading rows={5} label="Loading the safety checks" /> : <ErrorState what="The engine's health" error={q.error ?? "an answer of another shape"} retry={() => q.refetch()} />
+          : <ListCard>{rows.map((r) => { const c = view!.checks.find((x) => x.key === r.key); return (
+            <Fragment key={r.key}><ListRow icon={r.icon} tone={r.state.tone} title={r.name} sub={r.sub} state={r.state} chevron={false} testID={`check-${r.key}`} onPress={() => setSheet(r.key)} />
+              <Sheet open={sheet === r.key} onClose={() => setSheet(null)} title={r.name}>
+                {r.state.word === "Switched off" && <p className="warn-text">{NET_OFF}</p>}
+                {r.key === "books" ? view!.recon ? <ReconcileAccept state={view!.recon} engineLive={!!chip?.live} waiting={h.pending_commands.some((x) => x.kind === "accept_reconcile")} /> : <p>{NO_RECON}</p>
+                  : <>{c?.text.map((x) => <p key={x.t} className={x.muted ? "muted" : undefined}>{x.t}</p>)}{!!c?.rows.length && <div className="kv"><Rows rows={c.rows} /></div>}</>}
+              </Sheet></Fragment>); })}</ListCard>}
 
-      <SectionHead>This run</SectionHead>
-      <ListCard>
-        {/* #1334 b: the weekly rule's decision (its last one and what comes next), not the retired dip rule's day scan,
-            which moved into Technical details */}
-        {decision && <SheetRow head="Weekly decision" line={decision.line} icon="cal" tone="cyan">
-          <p>{decision.text}</p>
-          <div className="kv"><Rows rows={decision.rows} /></div>
-        </SheetRow>}
-        {(shadow.length > 0 || failing.length > 0) && <ShadowRow reviews={shadow} failing={failing} />}
-        {run.kind === "paper" && <ListRow to="/settings?s=runs" icon="sliders" tone={KIND_TONE[profile.kind]} title={`Profile: ${profile.chip}`} sub={profileLine(profile)} />}
-        <ListRow to="/rule#evidence" icon="trend" tone="violet" title="Rule" sub="The ten-year test and the pass mark for real money" />
-      </ListCard>
-      {view.pending && <p className="muted" style={{ fontSize: "var(--t-sm)", margin: 0 }}>{view.pending}</p>}
+        <SectionHead>This run</SectionHead>
+        <ListCard>
+          {/* #1340: the level is changed on the Rule page, in a sheet with a confirmation and a receipt */}
+          {live && run.level && <ListRow icon="gauge" tone="blue" title={`Level: ${LEVELS[run.level].name}`} sub="Changed on the Rule page" to="/rule" />}
+          {/* #1334 b: the weekly rule's decision (its last one and what comes next) */}
+          {view?.decision && <SheetRow head="Weekly decision" line={view.decision.line} icon="cal" tone="cyan">
+            <p>{view.decision.text}</p><div className="kv"><Rows rows={view.decision.rows} /></div></SheetRow>}
+          {!!view && (view.shadow.length > 0 || view.failing.length > 0) && <ShadowRow reviews={view.shadow} failing={view.failing} />}
+          {paper && <ListRow to="/settings?s=runs" icon="sliders" tone={KIND_TONE[profile.kind]} title={rp.isSuccess ? `Profile: ${profile.chip}` : "Profile"} sub={rp.isSuccess ? profileLine(profile) : rp.isError ? "It could not be read" : "Loading"} />}
+          <ListRow to="/rule#evidence" icon="trend" tone="violet" title="Rule" sub="Ten-year test and real-money mark" />
+          {h && <ListRow icon="list" title="Technical details" sub="Version, processes, AI cost, halts, log" expanded={tech} onPress={() => setTech(!tech)} />}
+        </ListCard>
+        {h && !overview && view?.pending && <p className="muted" style={{ fontSize: "var(--t-sm)", margin: 0 }}>{view.pending}</p>}
+        {h && (tech || eager) && <Technical h={h} view={view!} openBooks={openBooks} />}
+      </div></div>
+    </>
+  );
+}
 
-      <Accordion title="Technical details" hint="version, processes, AI cost, halts, log">
+/** Version, processes, AI cost, halts and the log: asked for and drawn only once it is opened. */
+function Technical({ h, view, openBooks }: { h: HealthData; view: ReturnType<typeof safetyView>; openBooks: (ev: { preventDefault(): void }) => void }) {
+  const procs = h.heartbeat.filter((b) => b.process in PROC);
+  return (
+    <>
         <VersionCard h={h} />
         <section className="card" aria-labelledby="proc-h">
           <h2 id="proc-h">Processes</h2>
@@ -262,8 +249,6 @@ export function Health() {
               </tr>))}</tbody>
           </table>
         </section>
-      </Accordion>
-      </div></div>
     </>
   );
 }

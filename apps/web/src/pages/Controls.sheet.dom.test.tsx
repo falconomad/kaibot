@@ -20,7 +20,7 @@ vi.mock("../lib/api", async () => {
 });
 
 const run = paperRun({ started_on: "2026-11-16" });
-const btn = (label: string) => all<HTMLButtonElement>("button").find((b) => b.textContent === label);
+const btn = (name: string) => all<HTMLButtonElement>("button").find((b) => (b.querySelector(".lc-words b") ?? b).textContent === name);
 beforeEach(() => { reducedMotionOn(); rec.command.mockClear(); rec.book = null; });
 afterEach(async () => { await unmount(); });
 

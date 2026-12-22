@@ -33,7 +33,7 @@ export function StandIn({ run, retry }: { run: Run; retry: () => void }) {
     <Card testID="stand-in">
       <T weight="600" accessibilityRole="alert">{STAND_IN.title}</T>
       {live && <><T size="sm" tone="text2">{STAND_IN.text}</T>
-        <Button full label={busy === "pause" ? CONTROL_WORDS.sending : "Pause buying"} busy={busy !== null} disabled={sent.includes("pause")} onPress={() => void send("pause")} testID="stand-in-pause" />
+        <Button full primary label={busy === "pause" ? CONTROL_WORDS.sending : "Pause buying"} busy={busy !== null} disabled={sent.includes("pause")} onPress={() => void send("pause")} testID="stand-in-pause" />
         <Button full kind="danger" label={CONTROL_WORDS.sell} hint="Asks first" busy={busy !== null} disabled={sent.includes("flatten_and_stop")} onPress={() => { setFailed(null); setAsk(true); }} testID="stand-in-sell" /></>}
       {sent.includes("pause") && <T size="sm" accessibilityLiveRegion="polite">{STAND_IN.pause}</T>}
       {sent.includes("flatten_and_stop") && <T size="sm" accessibilityLiveRegion="polite">{STAND_IN.sell}</T>}

@@ -25,7 +25,7 @@ export function Screen({ children, anchor = "more", title, back, tabs = back !==
   const top = (
     <>
       {back !== undefined && <BackLink {...(typeof back === "string" ? { label: back } : back)} />}
-      {title !== undefined && <T size="xl" accessibilityRole="header">{title}</T>}
+      {title !== undefined && <T size="xl" weight="600" accessibilityRole="header">{title}</T>}
     </>
   );
   const inside = <ErrorBoundary name={title ?? anchor} fallback={fallback}>{children}</ErrorBoundary>;
