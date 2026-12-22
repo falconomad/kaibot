@@ -47,9 +47,9 @@ function useLogoDomain(symbol: string) {
   return hit;
 }
 
-/** Sample a loaded tickerlogos image off the render path (when the browser is idle), then redraw the tile. */
-function scheduleSample(domain: string, img: HTMLImageElement, done: () => void) {
-  const run = () => { if (sampleAndStore(domain, img)) done(); };
+/** Sample a loaded logo off the render path (when the browser is idle), then redraw the tile. */
+function scheduleSample(key: string, img: HTMLImageElement, done: () => void) {
+  const run = () => { if (sampleAndStore(key, img)) done(); };
   const idle = (globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
   if (idle) idle(run, { timeout: 1000 }); else setTimeout(run, 0);
 }
@@ -88,12 +88,13 @@ export function StockBadge({ symbol, size: base = 40, label = false, vt, whole =
   if (!found) return <Initials symbol={symbol} size={size} label={label} sr={sr} vt={vt} whole={whole} />;
   const domain = found.domain;
   const src = logoSources(symbol, domain).find((s) => !failed.includes(s) && !isBroken(s));
-  const cdn = !!src && !!domain && src.startsWith(TICKERLOGOS);
+  // the browser's samples are kept per tickerlogos domain, or per address for the other two sources
+  const key = src && domain && src.startsWith(TICKERLOGOS) ? domain : src;
   const t = TILES[symbol];
-  // A precomputed colour only for the image it was sampled from; the tickerlogos image otherwise takes the browser's
-  // sample for its domain once there is one; anything else (FMP, not sampled yet) sits on the soft white tile.
+  // A precomputed colour only for the image it was sampled from; otherwise the browser's own sample of the image once
+  // there is one (owner, 22 Dec 2026: from any source, all come from this site); until then the soft white tile.
   const own = src && t?.sampled && t.bg && t.from === src ? { bg: t.bg, pad: t.pad } : null;
-  const tile = own ?? (cdn ? cachedTile(domain) : undefined) ?? PENDING;
+  const tile = own ?? cachedTile(key) ?? PENDING;
   const kept = !!src && hasImage(src);   // loaded before on this page: drawn at once, no fade, no colour step
   if (src)
     return (
@@ -105,7 +106,7 @@ export function StockBadge({ symbol, size: base = 40, label = false, vt, whole =
             const img = e.currentTarget;
             keepImage(src, img);
             if (!kept) setLoaded(true);
-            if (cdn && !own && !cachedTile(domain) && firstSample(domain!)) scheduleSample(domain!, img, () => resampled((n) => n + 1));
+            if (key && !own && !cachedTile(key) && firstSample(key)) scheduleSample(key, img, () => resampled((n) => n + 1));
           }}
           onError={() => { markBroken(src); setLoaded(false); setFailed((f) => [...f, src]); }} />
       </span>
