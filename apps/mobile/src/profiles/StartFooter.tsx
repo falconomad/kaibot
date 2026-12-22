@@ -5,6 +5,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { POT_RANGE, clampPot, potText, startView, typedPot } from "@kaibot/shared/profiles/startview";
 import type { ProfileStart, RunRole, StartIntent } from "@kaibot/shared/profiles/useStart";
+import { useOnce } from "../once";
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
@@ -42,7 +43,7 @@ export function RolePick({ role, setRole, sideLive }: { role: RunRole; setRole: 
   );
 }
 export function StartFooter({ s, label, intent, disabled = false, note }: { s: ProfileStart; label: string; intent: Omit<StartIntent, "amount" | "role">; disabled?: boolean; note?: string | null }) {
-  const t = useTheme(), [role, setRole] = useState<RunRole>(s.sideLive ? "side" : "main"), v = startView(s, role, label, disabled);
+  const t = useTheme(), [role, setRole] = useState<RunRole>(s.sideLive ? "side" : "main"), v = startView(s, role, label, disabled), once = useOnce();
   return (
     <View style={{ gap: t.space[3] }}>
       <PotField amount={s.amount} setAmount={s.setAmount} />
@@ -52,7 +53,7 @@ export function StartFooter({ s, label, intent, disabled = false, note }: { s: P
       {v.waiting && <NoteBox tone="warn"><T weight="600" size="sm">{v.waiting[0]}</T>{v.waiting[1]}</NoteBox>}
       {v.error && <T size="sm" tone="down" accessibilityRole="alert">{v.error}</T>}
       <Button full kind={v.replacing ? "destructive" : "primary"} label={v.button} disabled={v.blocked} busy={s.start.isPending} testID="start-run"
-        onPress={() => { if (s.amount !== null && !s.start.isPending) s.start.mutate({ ...intent, amount: s.amount, role }); }} />
+        onPress={() => { const amount = s.amount; if (amount !== null && !s.start.isPending) once((o) => s.start.mutate({ ...intent, amount, role }, o)); }} />
       {v.needPot && <T size="cap" tone="text3">{v.needPot}</T>}
       {note ? <T size="cap" tone="text3">{note}</T> : null}
       {v.when && <T size="cap" tone="text3">{v.when}</T>}

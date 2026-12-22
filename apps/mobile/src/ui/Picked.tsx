@@ -7,7 +7,7 @@ import { T } from "./Text";
 import { buzz } from "./platform";
 
 /** A tick box with its sentence; the whole row is the target. `radio`: one of a few answers. */
-export function Check({ on, onChange, children, disabled, radio = false }: { on: boolean; onChange: (v: boolean) => void; children: string; disabled?: boolean; radio?: boolean }) {
+export function TickLine({ on, onChange, children, disabled, radio = false }: { on: boolean; onChange: (v: boolean) => void; children: string; disabled?: boolean; radio?: boolean }) {
   const t = useTheme();
   return (
     <Press scale={0.99} accessibilityRole={radio ? "radio" : "checkbox"} accessibilityState={{ checked: on, disabled: !!disabled }} accessibilityLabel={children} disabled={disabled} onPress={() => { buzz("toggle"); onChange(!on); }}

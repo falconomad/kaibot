@@ -73,3 +73,12 @@ test("Safety shows the controls while the engine's health is still loading", asy
   expect(screen.getByRole("button", { name: "Pause buying" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Sell everything and end the run…" })).toBeTruthy();
 });
+
+test("two taps in one moment send one command", async () => {
+  command.mockImplementationOnce(() => new Promise(() => {}));
+  await show();
+  const b = screen.getByRole("button", { name: "Pause buying" });
+  await Promise.all([fireEvent.press(b), fireEvent.press(b)]);
+  await waitFor(() => expect(command).toHaveBeenCalled());
+  expect(command).toHaveBeenCalledTimes(1);
+});

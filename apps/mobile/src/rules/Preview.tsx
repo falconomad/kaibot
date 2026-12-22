@@ -13,7 +13,7 @@ import { Card } from "../ui/Card";
 import { CompanyTile } from "../ui/CompanyTile";
 import { Bar } from "../ui/Skeleton";
 import { T } from "../ui/Text";
-import { H2, Note } from "./parts";
+import { Btn, H2, Note } from "./parts";
 
 const SHOWN = 10;
 function useSettled<V>(v: V, ms: number): V {
@@ -50,7 +50,7 @@ export function RulePreview({ fields }: { fields: RuleFields }) {
       {wire === null ? <Note>{`Choose what the rule looks for${fields.universe === "list" ? " and a list" : ""} to see the stocks it would pick.`}</Note>
         : !p ? <View accessible accessibilityRole="progressbar" accessibilityLabel="Loading the picks"><Bar h={120} s="card" /></View>
         : p.kind === "off" ? <Note>{PREVIEW_OFF}</Note>
-        : p.kind === "error" ? <><T size="sm" accessibilityRole="alert">{`Couldn't get the picks: ${p.text}.`}</T><Button small label="Try again" onPress={() => { void q.refetch(); }} /></>
+        : p.kind === "error" ? <><T size="sm" accessibilityRole="alert">{`Couldn't get the picks: ${p.text}.`}</T><Btn label="Try again" onPress={() => { void q.refetch(); }} /></>
         : !p.picks.length ? <Note>{p.note ?? "It would pick no stock today."}</Note>
         : <>
           <Note>{`${p.asOf ? `From the close of ${dateWord(p.asOf)}` : "From the last close"} · ${p.picks.length} stock${p.picks.length === 1 ? "" : "s"}${p.universeSize ? ` of ${p.universeSize}` : ""}${q.isFetching ? " · updating…" : ""}`}</Note>

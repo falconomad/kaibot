@@ -58,14 +58,14 @@ test("a net off: Save asks for the words; back leaves the question, nothing sent
   await fireEvent.press(go());
   await waitFor(() => expect(sent("kb_profile_save")).toHaveLength(1));
   expect(sent("kb_profile_save")[0][1]).toMatchObject({ p_confirm: "turn off", p_settings: { net_watchdog: false } });
-  expect(screen.getByRole("button", { name: "Keep the nets on" })).toBeDisabled();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Keep the nets on" })).toBeDisabled());
 });
 test("Android's back goes one step back, not out of the draft", async () => {
   const add = jest.spyOn(BackHandler, "addEventListener");
   await wizard();
   await press("Next: Rule");
   expect(await screen.findByText(/^Step 2 of 6/)).toBeTruthy();
-  const back = add.mock.calls.filter((c) => c[0] === "hardwareBackPress").at(-1)![1];
+  const back = add.mock.calls.filter((c) => c[0] === "hardwareBackPress").at(-1)![1] as () => boolean;
   await waitFor(() => { expect(back()).toBe(true); });
   expect(await screen.findByText(/^Step 1 of 6/)).toBeTruthy();
 });
@@ -78,7 +78,7 @@ test("a number out of range says the range and is not taken", async () => {
   expect(await screen.findByText("30 stocks")).toBeTruthy();
 });
 test("only an accepted ticker can be added", async () => {
-  check.mockResolvedValueOnce({ symbol: "PLTR", status: "accepted" }).mockResolvedValueOnce({ symbol: "ZZZZ", status: "rejected", reason: "not a listed stock" });
+  check.mockResolvedValueOnce({ symbol: "PLTR", status: "accepted" }).mockResolvedValueOnce({ symbol: "ZZZZ", status: "refused", reason: "not a listed stock" });
   await wizard();
   await press(/^Use a list, or pick one by one/);
   await fireEvent.press(await screen.findByRole("tab", { name: "Pick stocks" }));
@@ -88,7 +88,8 @@ test("only an accepted ticker can be added", async () => {
   expect(await screen.findByText(/not a listed stock/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Add ZZZZ" })).toBeNull();
   await press("Done · 1 stock");
-  expect(await screen.findByText("1")).toBeTruthy();
+  expect(await screen.findByText("1 stock")).toBeTruthy();
+  expect(screen.queryByText("497 stocks")).toBeNull();
 });
 test("the saved profile: a change is counted and saved as the next version; a refusal shows at its setting", async () => {
   await page();

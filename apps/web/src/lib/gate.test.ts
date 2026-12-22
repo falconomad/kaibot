@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { GateStrategy } from "./api";
 import src from "../pages/Gate.tsx?raw";
 import { gateOverallText, gateRows, gateStatusText } from "./gateview";
+import { REVIEW } from "./ruleEvidence";
 
 const crit = (met: boolean | null, value: number | null = 1, limit: number | null = 0) => ({ value, limit, met });
 const st = (over: Partial<GateStrategy> = {}): GateStrategy => ({
@@ -44,5 +45,5 @@ describe("S41: no live button", () => {
   it("the go/no-go page has no buttons, forms or commands at all", () => {
     expect(src).not.toMatch(/<button|<form|onClick|api\.command|newRun/);
   });
-  it("says so", () => expect(src).toMatch(/There is no go-live button/));
+  it("says so", () => { expect(src).toContain("{REVIEW.noButton}"); expect(REVIEW.noButton).toBe("There is no go-live button."); });
 });

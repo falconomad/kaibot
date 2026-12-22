@@ -37,7 +37,7 @@ export function StockWall() {
       <View accessibilityLabel="Some of its companies" style={{ flexDirection: "row", flexWrap: "wrap" }}>
         {WALL.map((s) => (
           <Press key={s} scale={0.92} accessibilityLabel={s} accessibilityState={{ selected: on === s }} onPress={() => { buzz("tick"); setOn(s); }}
-            style={{ width: "12.5%", minHeight: t.size.tap, alignItems: "center", justifyContent: "center", borderRadius: t.radius.input, borderWidth: 2, borderColor: on === s ? h.h : "transparent" }}><CompanyTile symbol={s} size={36} whole /></Press>
+            style={{ width: "12.5%", minHeight: t.size.tap, alignItems: "center", justifyContent: "center", borderRadius: t.radius.input, borderWidth: 2, borderColor: on === s ? h.h : "transparent" }}><CompanyTile symbol={s} size={s.length > 4 ? 31 : 36} whole /></Press>
         ))}
       </View>
       <Note>{on ? <><T size="sm" weight="600">{on}</T>{` · ${companyName(on)} · ${SECTOR_OF.get(on)}`}</> : <><T size="sm" weight="600">{`and ${SECTOR_OF.size - WALL.length} more`}</T>{`, as of ${dateWord(WALL_AS_OF)}. Tap a tile for its name and sector.`}</>}</Note>
@@ -66,7 +66,7 @@ const Cells = memo(function Cells({ n, m, count, w, hue }: { n: number; m: numbe
   return (
     <>{Array.from({ length: count }, (_, i) => {
       const [bg, line, ink] = i < n ? [hue.h, hue.h, t.c.bg] : i < m ? [hue.ht, hue.hl, hue.h] : ["transparent", t.c.lineStrong, t.c.text3];
-      return <View key={i} style={{ width: w, height: 18, borderRadius: 5, borderWidth: 1, borderColor: line, backgroundColor: bg, alignItems: "center", justifyContent: "center" }}><T allowFontScaling={false} weight="600" style={{ fontSize: 11, lineHeight: 14, color: ink }}>{i + 1}</T></View>;
+      return <View key={i} style={{ width: w, height: 18, borderRadius: 5, borderWidth: 1, borderColor: line, backgroundColor: bg, alignItems: "center", justifyContent: "center" }}><T maxFontSizeMultiplier={1} weight="600" style={{ fontSize: 11, lineHeight: 14, color: ink }}>{i + 1}</T></View>;
     })}</>
   );
 });
@@ -97,7 +97,7 @@ export function RankGrid({ n, m, size }: { n: number; m: number; /** the chosen 
     <View style={{ gap: t.space[2] }}>
       <View {...hidden} onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))} style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, minHeight: Math.ceil(count / 10) * 22 - 4 }}>
         {w > 0 && <Cells n={n} m={m} count={count} w={cell} hue={hue} />}
-        {at !== null && <Animated.View style={[{ position: "absolute", left: 0, top: 0, width: cell, height: 18, borderRadius: 5, backgroundColor: t.c.text, alignItems: "center", justifyContent: "center" }, mark]}><T allowFontScaling={false} weight="700" style={{ fontSize: 11, lineHeight: 14, color: t.c.bg }}>{lines[at].at}</T></Animated.View>}
+        {at !== null && <Animated.View style={[{ position: "absolute", left: 0, top: 0, width: cell, height: 18, borderRadius: 5, backgroundColor: t.c.text, alignItems: "center", justifyContent: "center" }, mark]}><T maxFontSizeMultiplier={1} weight="700" style={{ fontSize: 11, lineHeight: 14, color: t.c.bg }}>{lines[at].at}</T></Animated.View>}
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[3], minHeight: t.size.row }}>
         <Press onPress={play} accessibilityLabel="Watch one stock slip down the ranking" style={{ width: t.size.tap, height: t.size.tap, borderRadius: t.size.tap / 2, backgroundColor: hue.h, alignItems: "center", justifyContent: "center" }}><HueIcon name="play" size={20} color={t.c.bg} /></Press>

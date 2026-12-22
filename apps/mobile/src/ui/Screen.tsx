@@ -6,6 +6,7 @@ import { KeyboardAvoidingView, RefreshControl, ScrollView, View } from "react-na
 import { type Anchor } from "@kaibot/shared/glow";
 import { useTheme } from "../theme";
 import { AppHeader } from "./AppHeader";
+import { Credit } from "./Credit";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { Icon } from "./Icon";
 import { PageGlow } from "./PageGlow";
@@ -35,10 +36,11 @@ export function Screen({ children, anchor = "more", title, back, tabs = back !==
       {header !== "none" && <AppHeader run={header === "app"} />}
       <KeyboardAvoidingView behavior={keyboardBehavior} style={{ flex: 1 }}>
         {fixed ? <View style={[{ flex: 1 }, !flush && pad]}>{top}{inside}</View> : (
-          <ScrollView ref={scrollRef} stickyHeaderIndices={sticky ? [1] : undefined} style={{ flex: 1 }} contentContainerStyle={[!sticky && pad, { paddingBottom: t.space[8] }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}
+          <ScrollView ref={scrollRef} stickyHeaderIndices={sticky ? [1] : undefined} style={{ flex: 1 }} contentContainerStyle={[!sticky && pad, { flexGrow: 1, paddingBottom: t.space[2] }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}
             refreshControl={pull ? <RefreshControl refreshing={refreshing ?? pulling} onRefresh={pull} tintColor={t.c.text3} colors={[t.c.accent]} progressBackgroundColor={t.c.surface} /> : undefined}>
             {sticky ? [<View key="top" style={pad}>{top}{inside}</View>,
               <View key="sticky" style={{ paddingHorizontal: t.space[4], paddingVertical: t.space[2], backgroundColor: t.c.bg, borderBottomWidth: 1, borderBottomColor: t.c.line }}>{sticky}</View>, <View key="after" style={pad}>{after}</View>] : <>{top}{inside}</>}
+            {header === "app" && <View style={{ flexGrow: 1, justifyContent: "flex-end" }}><Credit /></View>}
           </ScrollView>
         )}
         {footer && <View style={{ paddingHorizontal: t.space[4], paddingVertical: t.space[3], backgroundColor: t.c.bg, borderTopWidth: 1, borderTopColor: t.c.surface2 }}>{footer}</View>}

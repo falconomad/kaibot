@@ -19,12 +19,12 @@ import { useRunCtx } from "../run";
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
-import { Check } from "../ui/Check";
+import { TickLine } from "../ui/Picked";
 import { Screen } from "../ui/Screen";
 import { Skeleton } from "../ui/Skeleton";
 import { Slider, StepButton } from "../ui/Slider";
 import { T } from "../ui/Text";
-import { Alert, Banner, H2, Label, Note } from "./parts";
+import { Btn, Alert, Banner, H2, Label, Note } from "./parts";
 import { RULES, ruleHref } from "./nav";
 
 const { weeksMin: MIN, weeksMax: MAX } = EXPERIMENT;
@@ -35,7 +35,7 @@ export function ExperimentScreen() {
   const [weeks, setWeeks] = useState<number>(EXPERIMENT.weeksStart), last = addDays(start, weeks * 7), ends = last > max ? max : last, [tick, setTick] = useState(false), [idem] = useState(newKey);
   const go = useMutation({ mutationFn: () => rulesRpc.startRuleExperiment(id, ends, idem, CONFIRM_FIRST), onSuccess: (r) => { if (r !== null) { void qc.invalidateQueries({ queryKey: ["rule", id] }); void qc.invalidateQueries({ queryKey: ["rules"] }); } } });
   if (q.isPending) return <Screen back={{ label: "Rules", to: RULES }}><Skeleton variant="detail" what="the rule" /></Screen>;
-  if (q.data === undefined) return <Screen back={{ label: "Rules", to: RULES }}><Banner alert><T size="sm">{`Couldn't load this rule. ${NAME} keeps trading.`}</T><Button small label="Try again" onPress={() => { void q.refetch(); }} /></Banner></Screen>;
+  if (q.data === undefined) return <Screen back={{ label: "Rules", to: RULES }}><Banner alert><T size="sm">{`Couldn't load this rule. ${NAME} keeps trading.`}</T><Btn label="Try again" onPress={() => { void q.refetch(); }} /></Banner></Screen>;
   const r = q.data, allowed = !!r && mayExperiment(r), level = run.level ?? "balanced", sent = go.data != null;
   const page = () => (router.canGoBack() ? router.back() : router.replace(ruleHref(id) as never));
   return (
@@ -59,7 +59,7 @@ export function ExperimentScreen() {
           <Label>Retirement line</Label>
           <Svg width="100%" height={60} viewBox="0 0 324 60" preserveAspectRatio="none" fill="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><Path d="M0 18 L40 12 L80 20 L120 10 L160 24 L200 16 L240 27 L280 20 L324 24" stroke={t.c.sPot} strokeWidth={3} /><Path d="M0 52 H324" stroke={t.c.loss} strokeWidth={2} strokeDasharray="6 5" /></Svg>
           <T>{`${NAME} ends the experiment if its pot falls ${pct1(levelLimits(level).endPct)} below its peak (from your level, ${levelName(level)}).`}</T>
-          <Check on={tick} onChange={setTick} disabled={sent}>{EXPERIMENT.confirm(CONFIRM_FIRST)}</Check>
+          <TickLine on={tick} onChange={setTick} disabled={sent}>{EXPERIMENT.confirm(CONFIRM_FIRST)}</TickLine>
           {go.data === null && <Alert>{"Paper experiments need a database update that isn't applied yet. Nothing was started."}</Alert>}
           {go.isError && <Alert>{experimentRefusal(go.error)}</Alert>}
           {sent ? <><T accessibilityLiveRegion="polite"><T weight="600">Requested.</T>{` Nothing runs it yet: it would run on paper from ${dateWord(start)} until ${dateWord(ends)} once paper experiments are switched on.`}</T>

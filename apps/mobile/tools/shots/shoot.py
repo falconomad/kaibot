@@ -137,7 +137,7 @@ def act(page, steps: list) -> None:
         if "tap" in s:
             page.get_by_text(s["tap"], exact=False).locator("visible=true").first.click(timeout=6000)
         elif "press" in s:
-            page.get_by_role("button", name=s["press"], exact=False).locator("visible=true").first.click(timeout=6000)
+            page.get_by_role("button", name=s["press"], exact=False).or_(page.get_by_role("tab", name=s["press"], exact=False)).locator("visible=true").first.click(timeout=6000)
         elif "type" in s:
             page.get_by_label(s["type"][0]).first.fill(s["type"][1], timeout=6000)
         elif "scroll" in s:

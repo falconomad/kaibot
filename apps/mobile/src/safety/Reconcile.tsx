@@ -5,7 +5,7 @@ import { REASON_MAX, type ReconState } from "@kaibot/shared/reconcile";
 import { RECON_WORDS, useReconcile } from "@kaibot/shared/useReconcile";
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
-import { Check } from "../ui/Check";
+import { TickLine } from "../ui/Picked";
 import { Field } from "../ui/Field";
 import { KV } from "../ui/KV";
 import { T } from "../ui/Text";
@@ -38,12 +38,12 @@ export function Reconcile({ state, engineLive, waiting }: { state: ReconState; e
           {r.unbooked.map((d) => (
             <View key={d.coid!} accessibilityRole="radiogroup" accessibilityLabel={d.symbol ?? undefined}>
               <T weight="600">{d.symbol}</T>
-              {(["book", "accept"] as const).map((a) => <Check key={a} radio on={(r.choice[d.coid!] ?? "book") === a} disabled={r.sent} onChange={() => r.setChoice((c) => ({ ...c, [d.coid!]: a }))}>{RECON_WORDS[a]}</Check>)}
+              {(["book", "accept"] as const).map((a) => <TickLine key={a} radio on={(r.choice[d.coid!] ?? "book") === a} disabled={r.sent} onChange={() => r.setChoice((c) => ({ ...c, [d.coid!]: a }))}>{RECON_WORDS[a]}</TickLine>)}
             </View>
           ))}
           <Field label={r.unbooked.length ? RECON_WORDS.whyBook : RECON_WORDS.whyDiffer} value={r.reason} onChangeText={r.setReason} maxLength={REASON_MAX} editable={!r.sent}
             placeholder={r.unbooked.length ? RECON_WORDS.egBook : RECON_WORDS.egDiffer} />
-          <Check on={r.checked} disabled={r.sent} onChange={r.tick}>{RECON_WORDS.compared}</Check>
+          <TickLine on={r.checked} disabled={r.sent} onChange={r.tick}>{RECON_WORDS.compared}</TickLine>
           {!engineLive && <T tone="text2">{RECON_WORDS.off}</T>}
           <Button full primary label={r.busy ? RECON_WORDS.sending : r.unbooked.length ? RECON_WORDS.sendBook : RECON_WORDS.sendAccept} disabled={!r.ready} busy={r.busy} onPress={r.send} />
           {r.error && <T tone="down" accessibilityRole="alert">{r.error}</T>}

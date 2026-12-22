@@ -12,7 +12,7 @@ import { Button } from "../ui/Button";
 import { KV } from "../ui/KV";
 import { Tag } from "../ui/Pill";
 import { Press } from "../ui/Press";
-import { Figure, T } from "../ui/Text";
+import { T, toneOf } from "../ui/Text";
 
 function PackCard({ item, id }: { item: PackItem; id: string }) {
   const url = item.url;
@@ -34,7 +34,7 @@ function Refs({ refs }: { refs: ResolvedRef[] }) {
 }
 function Role({ name, edge, plain = false, children }: { name: string; edge: string; plain?: boolean; children: ReactNode }) {
   const t = useTheme();
-  return <View style={{ gap: t.space[2], padding: t.space[3], borderWidth: 1, borderColor: t.c.line, borderLeftWidth: 3, borderLeftColor: edge, borderRadius: t.radius.tag, backgroundColor: plain ? t.c.surface : t.c.aiTint }}><T size="cap" tone="text2" accessibilityRole="header">{name}</T>{children}</View>;
+  return <View style={{ gap: t.space[2], padding: t.space[3], borderWidth: 1, borderColor: t.c.line, borderLeftWidth: 3, borderLeftColor: edge, borderRadius: t.radius.tag, backgroundColor: plain ? t.c.surface : t.c.aiTint }}><T size="cap" caps tone="text2" accessibilityRole="header">{name}</T>{children}</View>;
 }
 
 export function Transcript({ s, trade }: { s: RoomSession; trade?: Room["trade"] }) {
@@ -51,14 +51,14 @@ export function Transcript({ s, trade }: { s: RoomSession; trade?: Room["trade"]
       <T size="sm">{out.text}</T>
       {s.status === "error" && s.error ? <T size="cap" tone="text2">{`error: ${s.error.slice(0, 300)}`}</T> : null}
       {v.unverified > 0 && <Banner warn>{unverifiedText(v.unverified)}</Banner>}
-      {results.length > 0 && <View>{results.map((r, i) => <KV key={r.k} first={!i} k={r.k}><Figure v={r.v} size="sm" style={{ textAlign: "right" }}>{r.text}</Figure></KV>)}</View>}
+      {results.length > 0 && <View>{results.map((r, i) => <KV key={r.k} first={!i} k={r.k}><T size="sm" weight="500" tone={toneOf(r.v)} style={{ textAlign: "right", flexShrink: 1 }}>{r.text}</T></KV>)}</View>}
       {answered && <>
         <Role name="Proposer · the case for" edge={t.c.ai}>{v.proposer ? <><T>{v.proposer.thesis || "(no thesis)"}</T><T size="cap" tone="text2">{cause(v.proposer.cause)}</T><Refs refs={v.proposer.evidence} /></> : <T tone="text2">No answer.</T>}</Role>
         <Role name="Critic · strongest counter" edge={t.c.warn}>{v.critic ? <><T>{v.critic.counter || "(no counter)"}</T><T size="cap" tone="text2">{cause(v.critic.cause)}</T>
           {v.critic.redFlags.map((f, i) => <T key={i} size="sm" tone="down">{`\u2022 ${f}`}</T>)}<Refs refs={v.critic.evidence} /></> : <T tone="text2">No answer.</T>}</Role>
         <Role name="Judge" edge={t.c.ink} plain>{v.judge ? <>
           <View><KV first k="Verdict">{`${v.judge.verdict || "—"} · ${causeText(v.judge.cause)} · ${v.judge.confidence || "—"} confidence`}</KV><KV k="Invalidation">{v.judge.invalidation || "—"}</KV><KV k="Horizon">{v.judge.horizon ? `${v.judge.horizon} min` : "—"}</KV></View>
-          <T size="cap" tone="text2">Evidence the judge relied on</T><Refs refs={v.judge.evidence} /></> : <T tone="text2">No verdict.</T>}</Role>
+          <T size="cap" caps tone="text2">Evidence the judge relied on</T><Refs refs={v.judge.evidence} /></> : <T tone="text2">No verdict.</T>}</Role>
       </>}
       {v.pack.length > 0 && <View style={{ gap: t.space[2] }}>
         <Button kind="link" label={title} accessibilityLabel={`${pack ? "Hide" : "Show"} ${title}`} onPress={() => setPack(!pack)} />

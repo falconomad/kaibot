@@ -87,7 +87,7 @@ test("Make it the main run: locked until the words are typed, sent once with the
   await fireEvent.press(go());
   await waitFor(() => expect(sent("kb_side_run_promote")).toHaveLength(1));
   expect(sent("kb_side_run_promote")[0][1]).toEqual({ p_id: 2, p_idem: expect.any(String), p_confirm: "replace main run" });
-  expect(screen.getByRole("button", { name: "Keep my main run" })).toBeDisabled();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Keep my main run" })).toBeDisabled());
   expect(router.replace).not.toHaveBeenCalled();
 });
 

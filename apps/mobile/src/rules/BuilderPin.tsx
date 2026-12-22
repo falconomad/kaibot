@@ -35,7 +35,7 @@ export function BuilderPin({ fields, step, done, go }: { fields: RuleFields; ste
           {parts.map((p, i) => {
             if (p.step === null) return p.text;
             const h = t.hue(STEP_LOOK[p.step].hue), lit = fresh.includes(p.text);
-            return <T key={i} size="sm" weight="600" suppressHighlighting onPress={() => go(p.step!)} style={{ color: lit ? t.c.text : h.h, backgroundColor: lit ? h.hl : h.ht, textDecorationLine: p.step === step ? "underline" : "none" }}>{p.text}</T>;
+            return <T key={i} size="sm" weight="600" suppressHighlighting accessibilityRole="link" onPress={() => go(p.step!)} style={{ color: lit ? t.c.text : h.h, backgroundColor: lit ? h.hl : h.ht, textDecorationLine: p.step === step ? "underline" : "none" }}>{p.text}</T>;
           })}
         </T>
       </View>

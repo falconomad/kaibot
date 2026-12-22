@@ -7,6 +7,7 @@ import { dateWord, money } from "@kaibot/shared/fmt";
 import { kindChip } from "@kaibot/shared/profiles/runs";
 import { SIDE_CAP_GAP } from "@kaibot/shared/profiles/side";
 import { PROMOTE_WORDS, SIDE_WORDS, sidePot, useSideRun } from "@kaibot/shared/profiles/useSideRun";
+import { useOnce } from "../once";
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
@@ -18,7 +19,7 @@ import { RunBadge } from "./RunBadges";
 import { ProfileChip } from "./RunMenu";
 
 export function SideRunScreen() {
-  const t = useTheme(), router = useRouter(), id = Number(useLocalSearchParams<{ id: string }>().id), x = useSideRun(id, () => router.replace("/"));
+  const t = useTheme(), router = useRouter(), once = useOnce(), id = Number(useLocalSearchParams<{ id: string }>().id), x = useSideRun(id, () => router.replace("/"));
   const back = { label: "Home", to: "/" };
   if (x.res.isPending) return <Screen back={back} title="Side run"><Loading what="the side run" variant="detail" /></Screen>;
   if (!x.data) return <Screen back={back} title="Side run"><ErrorState what="The side run" error={x.res.error ?? new Error("side runs are not in the database yet")} retry={() => void x.res.refetch()} /></Screen>;
@@ -44,12 +45,12 @@ export function SideRunScreen() {
       {r.status === "active" && (
         <View style={{ gap: t.space[2] }}>
           <Button full label={SIDE_WORDS.make} hint="Asks for the words first" onPress={x.ask} />
-          <Button full kind="danger" label={x.stop.isPending ? SIDE_WORDS.stopping : SIDE_WORDS.stop} busy={x.stop.isPending} onPress={() => x.stop.mutate()} />
+          <Button full kind="danger" label={x.stop.isPending ? SIDE_WORDS.stopping : SIDE_WORDS.stop} busy={x.stop.isPending} onPress={() => once((o) => x.stop.mutate(undefined, o))} />
           {x.stopError && <T tone="down" accessibilityRole="alert">{x.stopError}</T>}
         </View>
       )}
       <TypedConfirm open={x.asking} onClose={x.keep} title={SIDE_WORDS.title} words={PROMOTE_WORDS} confirm={SIDE_WORDS.go} busyLabel={SIDE_WORDS.sending} keep={SIDE_WORDS.keep} busy={x.promote.isPending} error={x.promoteError}
-        onConfirm={(typed) => x.promote.mutate(typed)}><T><T weight="600">{ask[0]}</T>{ask[1]}</T></TypedConfirm>
+        onConfirm={(typed) => once((o) => x.promote.mutate(typed, o))}><T><T weight="600">{ask[0]}</T>{ask[1]}</T></TypedConfirm>
     </Screen>
   );
 }
