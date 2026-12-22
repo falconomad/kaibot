@@ -4,7 +4,7 @@
 // figures come from BOOK_LEVELS (lib/model.ts); nothing here invents a number. Pure: safetynets.test.ts.
 import { NAME } from "../brand/brand";
 import type { Level } from "./api";
-import { BOOK_LEVELS } from "./model";
+import { BOOK_LEVELS, LEVELS } from "./model";
 
 export type GroupId = "stocks" | "buys" | "sells" | "limits" | "nets";
 
@@ -15,10 +15,12 @@ export interface NetRow {
   sentence: string;
   /** kaibo default's value at this level, as the sheet shows it */
   value: (level: Level) => string;
-  /** one of the 12 shields on a picker card (limits and nets that can be off, the market filter, the run end) */
+  /** one of the shields on a picker card: the market filter and every net (is_net, 0103) that does something now */
   shield: boolean;
   /** what switching it off risks, in one sentence (nets and off-able limits) */
   risk?: string;
+  /** a net that does nothing for the rules that can run now, and why: shown in the lists, never counted as on */
+  unused?: string;
   /** acts for the main run only (Backup guard, Last-resort stop) */
   mainOnly?: boolean;
 }
@@ -35,14 +37,14 @@ export const GROUPS: NetGroup[] = [
   { id: "buys", title: "How it buys", rows: [
     { key: "rule", name: "The rule", sentence: "Trend momentum: buys the stocks that have risen most steadily, holds them for weeks.", value: fixed("Trend momentum"), shield: false },
     { key: "max_names", name: "How many stocks at most", sentence: "It never holds more than this many.", value: (l) => String(BOOK_LEVELS[l].names), shield: false },
-    { key: "atr_risk_pct", name: "Size per stock", sentence: "Each stock is sized so one ordinary day moves the pot by at most this much.", value: fixed("0.1% of the pot"), shield: false },
+    { key: "atr_risk_pct", name: "Risk per stock", sentence: "The most one ordinary day of a stock may move the pot.", value: fixed("0.1% of the pot"), shield: false },
     { key: "schedule", name: "How often it decides", sentence: "Once a week, after the close.", value: fixed("weekly"), shield: false },
     { key: "market_filter", name: "Market filter", sentence: "Buys only while SPY is above its 200-day average.", value: fixed("on"), shield: true,
       risk: `Without it, ${NAME} keeps buying while SPY is below its 200-day average, as in the falls of 2008 and 2022.` },
   ] },
   { id: "sells", title: "When it sells", rows: [
     { key: "exit_top_pct", name: "Leaves the top", sentence: "Sells a stock when it drops out of the top of the list.", value: fixed("top band"), shield: false },
-    { key: "trend_exit", name: "Trend breaks", sentence: "Sells a stock when its own trend turns down.", value: fixed("on"), shield: false,
+    { key: "trend_exit", name: "Trend breaks", sentence: "Sells a stock when its own trend turns down.", value: fixed("on"), shield: true,
       risk: "Without it, a stock whose trend has turned down is kept until it leaves the top of the list." },
     { key: "run_end_pct", name: "Run end", sentence: `If the pot falls this far below its peak, ${NAME} sells everything and ends the run.`,
       value: (l) => `${BOOK_LEVELS[l].endPct}% below peak`, shield: true,
@@ -58,14 +60,15 @@ export const GROUPS: NetGroup[] = [
       risk: "Without it, nothing is kept back for costs and price moves between the decision and the fill." },
     { key: "max_gap_loss_pct", name: "Overnight gap test", sentence: "Skips a stock if a gap this size overnight would hurt the pot too much.", value: fixed("15%"), shield: true,
       risk: `Without it, ${NAME} buys stocks whose overnight gap could hurt the pot badly.` },
-    { key: "daily_loss_pct", name: "Daily loss cap", sentence: "None: the run end is the loss line.", value: fixed("none"), shield: true,
-      risk: "Without a cap, a bad day is limited only by the run end." },
+    { key: "daily_loss_pct", name: "Daily loss cap", sentence: `After a day this bad, ${NAME} stops buying until the next day. It does not sell.`, value: (l) => pct(LEVELS[l].stop), shield: true,
+      risk: `Without it, ${NAME} keeps buying on a very bad day; only the run end stops it.` },
     { key: "pass_cap", name: "Orders per pass", sentence: "A backstop: at most this many orders in one decision.", value: fixed("120"), shield: true,
       risk: "Without it, a fault could send any number of orders in one decision." },
   ] },
   { id: "nets", title: "Safety nets", rows: [
-    { key: "net_failsafe_stops", name: "Emergency stops", sentence: `If ${NAME} goes quiet, a stop order goes under each stock held, 10% below its last price.`, value: fixed("on"), shield: true,
-      risk: `A stock held while ${NAME} is quiet has nothing under it.` },
+    { key: "net_failsafe_stops", name: "Emergency stops", // failsafe.wants_stop and migration 0094 (#1539): a rule pre-registered without stop orders gets no emergency stop
+      sentence: `If ${NAME} goes quiet, a stop order goes under stocks whose rule was tested with stop orders. Trend momentum was not: it sells by its list, so its stocks get none.`,
+      value: fixed("not used"), shield: false, unused: "This rule uses no stops", risk: `A rule with stop orders would have nothing under its stocks while ${NAME} is quiet.` },
     { key: "net_watchdog", name: "Backup guard", sentence: `A separate process watches ${NAME} and acts if it goes quiet.`, value: fixed("on"), shield: true, mainOnly: true,
       risk: `Nobody acts if ${NAME} freezes during the day until the last-resort stop at 15:56 ET.` },
     { key: "net_deadman", name: "Last-resort stop", sentence: `If ${NAME} has not checked in for 3 minutes, the database acts, even with the Mac off (15:56 ET).`, value: fixed("on"), shield: true, mainOnly: true,
@@ -82,7 +85,8 @@ export const ALWAYS_ON = ["Paper only", `One ${NAME} at a time`, "Records checke
   "Your Stop and sell button"];
 
 export const ROWS: NetRow[] = GROUPS.flatMap((g) => g.rows);
-/** The 12 shields of a picker card. */
+/** The shields of a picker card, the same set the Custom wizard pins (custom/NetPin.tsx): the market filter and every
+ *  net that is at work. Words that say the number read SHIELDS.length, so they cannot drift from the list. */
 export const SHIELDS = ROWS.filter((r) => r.shield);
 
 /** The row of a setting key, or null for a key this dashboard does not know. */

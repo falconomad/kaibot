@@ -12,9 +12,10 @@ describe("lib/safetynets", () => {
     expect(ALWAYS_ON.at(-1)).toBe("Your Stop and sell button");
   });
 
-  it("12 shields: the off-able limits and nets, the market filter and the run end", () => {
+  it("12 shields: the market filter and every net that is at work", () => {
     expect(SHIELDS).toHaveLength(12);
-    expect(SHIELDS.map((s) => s.key)).toEqual(expect.arrayContaining(["market_filter", "run_end_pct", "net_deadman", "daily_loss_pct"]));
+    expect(SHIELDS.map((s) => s.key)).not.toContain("net_failsafe_stops"); // places nothing for either rule (#1539)
+    expect(SHIELDS.map((s) => s.key)).toEqual(expect.arrayContaining(["market_filter", "run_end_pct", "net_deadman", "daily_loss_pct", "trend_exit"]));
     for (const s of SHIELDS) expect(s.risk, s.key).toBeTruthy();
   });
 
@@ -23,6 +24,7 @@ describe("lib/safetynets", () => {
       expect(rowOf("max_exposure_pct")!.value(l)).toBe(`${BOOK_LEVELS[l].capPct}%`);
       expect(rowOf("max_name_pct")!.value(l)).toBe(`${BOOK_LEVELS[l].namePct}%`);
       expect(rowOf("run_end_pct")!.value(l)).toBe(`${BOOK_LEVELS[l].endPct}% below peak`);
+      expect(rowOf("daily_loss_pct")!.value(l)).toBe({ conservative: "0.75%", balanced: "1.5%", aggressive: "3%" }[l]);
     }
   });
 

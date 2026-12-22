@@ -47,3 +47,21 @@ export interface NewRunResult { queued: true; profile_id?: number; profile_versi
 export interface ProfileError { code?: string; hint?: string; message: string }
 
 export const KINDS: ProfileKind[] = ["default", "guided", "flexible", "custom"];
+
+/** #1910 (migration 0108): a profile played each evening with SimBroker next to the main run. Not a kaibot.run row. */
+export interface SideRun {
+  id: number; role: "side"; simulated: true; label: string;
+  status: "active" | "stopped" | "ended" | "promoted"; end_reason: string | null;
+  amount_usd: number; created_at: string; finished_at: string | null;
+  profile: { id: number; kind: ProfileKind; name: string; started_version: number; current_version: number };
+  level: Level; nets_off: string[]; market_filter_off: boolean; not_tested: boolean;
+  last_session: string | null; equity: number | null; day_change_pct: number | null; total_change_pct: number | null;
+  positions: number; note: string | null; note_at: string | null;
+}
+export interface SideRunResults {
+  label: string; run: SideRun;
+  days: { session: string; profile_version: number; start_equity: number; close_equity: number; cash: number; exposure: number; costs: number; positions: number }[];
+  positions: { symbol: string; qty: number; avg_cost: number; mark: number; value: number; since: string }[];
+  ledger: { session: string; seq: number; kind: "fill" | "dividend" | "split" | "symbol_change"; symbol: string; side: "buy" | "sell" | null;
+    qty: number | null; price: number | null; fees: number | null; amount_usd: number | null; pnl_usd: number | null; reason: string | null }[];
+}

@@ -1,0 +1,36 @@
+// @vitest-environment jsdom
+// Starting a saved profile (the Custom wizard's Review): nothing is saved again; Main queues kb_new_run with the profile's
+// id, Side calls kb_side_run_start when side runs are live.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { all, doing, mount, reducedMotionOn, settle, unmount } from "../a11y/dom";
+import { StartFooter } from "./StartFooter";
+import { useProfileStart } from "./useStart";
+
+const rec = vi.hoisted(() => ({ save: vi.fn(), newRun: vi.fn(async () => ({ queued: true })), side: vi.fn(async () => ({ id: 1 })) }));
+vi.mock("../lib/api", () => import("../pages/testkit-api"));
+vi.mock("./rpc", async (orig) => {
+  const real = await orig<typeof import("./rpc")>();
+  const never = () => new Promise<never>(() => {});
+  return { ...real, profilesRpc: { capabilities: never, list: never, runProfile: never, save: rec.save, newRun: rec.newRun, sideStart: rec.side } };
+});
+
+function Review({ id }: { id: number }) {
+  const s = useProfileStart(() => {});
+  return <StartFooter s={s} label="Start with Custom" intent={{ kind: "custom", settings: {}, profileId: id }} />;
+}
+const caps = (side: boolean) => ({ version: 1, kinds: [], fields: [], always_on: [], side_runs: side });
+const btn = (t: string) => all<HTMLButtonElement>("button").find((b) => b.textContent === t)!;
+
+beforeEach(() => { reducedMotionOn(); rec.save.mockClear(); rec.newRun.mockClear(); rec.side.mockClear(); });
+afterEach(async () => { await unmount(); });
+
+describe("start a saved profile", () => {
+  it("main: kb_new_run with the saved id, no save", async () => {
+    await mount(<Review id={42} />, { seeds: [{ key: ["runs"], data: [] }, { key: ["profileCaps"], data: caps(false) }, { key: ["profiles"], data: [] },
+      { key: ["health"], data: { heartbeat: [], pending_commands: [] } }] });
+    await doing(() => { btn("Start with Custom").click(); });
+    await settle();
+    expect(rec.save).not.toHaveBeenCalled();
+    expect(rec.newRun.mock.calls[0]).toEqual([5000, null, expect.any(String), 42]);
+  });
+});

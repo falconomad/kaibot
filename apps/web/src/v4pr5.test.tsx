@@ -28,7 +28,8 @@ describe("Engine: status first", () => {
   it("the status, the halt row, four safety checks, today, and Technical details behind one row", () => {
     const html = render(<Health />, { ctx, seeds: [{ key: ["health"], data: health }, { key: ["llm_budget"], data: budget },
       { key: ["deadman_state"], data: deadmanReady }] });
-    const t = text(html);
+    // the tiles' two faces are the picture of what the button beside them says
+    const t = text(html.replace(/<div class="ck-in" aria-hidden="true">.*?<\/div>/g, " "));
     // N1: the trading-state line sits under the headline (this heartbeat has no `lease`: not "Buying", said honestly)
     expect(t).toMatch(/^Safety Halted: Engine halted entries for today\. Running Trading: Holding — lease not reported · reason not reported Engine halted entries for today Controls /);
     // #1322: Engine is Safety: one status sentence, then the controls moved from Run & settings, before the checks
@@ -70,8 +71,8 @@ describe("Trade detail: the result first, detail in accordions", () => {
     expect(t).toContain("Why it closed stop hit");
     expect(t).toContain("Rule Trend momentum Experiment · failed the ten-year test · paper only");
     expect(t).toContain("Stop · target $140.00 · $170.00");
-    expect(html).toContain('<details class="acc" open="" id="trade-gate">');
-    expect(html).toMatch(/<details class="acc" id="trade-room">/);
+    expect(html).toContain('<details class="acc tfill t-cyan" open="" id="trade-gate">');
+    expect(html).toMatch(/<details class="acc tfill t-cyan" id="trade-room">/);
   });
 });
 
@@ -84,6 +85,6 @@ describe("Activity: the label once in full, no tag on every row (#1325)", () => 
     expect(html).not.toContain('class="row-tag"');
     expect(text(html)).not.toContain("Experiment: failed the ten-year test");
     expect(html).toContain('aria-label="Activity · Trend momentum: Experiment: failed the ten-year test"');
-    expect(html).toContain('class="chips chips-scroll"');
+    expect(html).toContain('class="act-tools"');
   });
 });

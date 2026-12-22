@@ -160,15 +160,40 @@ describe("R4 New rule and R5 Freeze and test", () => {
     await settle();
     expect(page()).toContain("This uses 1 of my 3 tests this month (2 left). It is your idea number 5");
     expect(page()).toContain("The written test plan, as it will be locked");
-    const confirm = button("Lock and run the test")!;
+    const confirm = button("Lock without holding")!;
     expect(confirm.disabled).toBe(true);
     const ticks = [...document.querySelectorAll<HTMLInputElement>(".rules-ticks input")];
     await act(async () => { ticks[0].click(); });
-    expect(button("Lock and run the test")!.disabled).toBe(true);
+    expect(button("Lock without holding")!.disabled).toBe(true);
     await act(async () => { ticks[1].click(); });
-    await act(async () => { button("Lock and run the test")!.click(); });
+    await act(async () => { button("Lock without holding")!.click(); });
     await settle(); await settle();
     expect(db.freezes).toEqual([{ id: "5", sha: "a".repeat(64) }]);
+    // #1943: sealed first, with what is left of the month; the rule's own page after "Follow its test"
+    expect(page()).toContain("Locked. Its test is next.");
+    expect(document.activeElement?.className).toBe("lk-done"); // the message, not a button: a held key presses nothing
+    await act(async () => { button("Follow its test")!.click(); });
+    await settle(); await settle();
+    expect(document.querySelector("[role=dialog]")).toBeNull();
+  });
+  it("#1943: a hold of 0.9 s locks once; letting go early, or no ticks, locks nothing; Space works as the finger does", async () => {
+    await mount(<RuleScreen />, { ctx, path: "/rule/rules/5", route: "/rule/rules/:id" });
+    await settle(); await settle();
+    await act(async () => { button("Lock and test…")!.click(); });
+    await settle();
+    const ring = () => document.querySelector<HTMLButtonElement>('button[aria-label="Hold to lock and run the test"]')!;
+    const press = (type: string) => act(async () => { ring().dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0 })); });
+    const key = (type: string, repeat = false) => act(async () => { ring().dispatchEvent(new KeyboardEvent(type, { key: " ", bubbles: true, cancelable: true, repeat })); });
+    expect(ring().disabled).toBe(true);
+    for (const t of document.querySelectorAll<HTMLInputElement>(".rules-ticks input")) await act(async () => { t.click(); });
+    await press("pointerdown"); await settle(300); await press("pointerup"); await settle(900);
+    expect(db.freezes).toHaveLength(0);
+    await act(async () => { ring().click(); }); await settle(50); // a plain tap on the ring is not a hold
+    expect(db.freezes).toHaveLength(0);
+    await key("keydown"); await key("keydown", true); await settle(1000);
+    await settle(); await settle();
+    expect(db.freezes).toHaveLength(1);
+    expect(page()).toContain("Locked. Its test is next.");
   });
 });
 
@@ -283,11 +308,18 @@ describe("B7-4 (#1621): the list-size rule, said where the list is chosen", () =
     await mount(<RuleScreen />, { ctx, path: "/rule/rules/5", route: "/rule/rules/:id" });
     await settle(); await settle(); await settle();
     expect(page()).toContain("Your list “Big 24” has 24 stocks, so the rule can hold at most 24. “Buys from the top” went from 30 to 24 to fit it.");
-    expect(document.querySelector(".rules-stepper output")?.textContent).toBe("24 stocks");
+    const slider = () => document.querySelector<HTMLInputElement>('input[type="range"][aria-label="Buys from the top"]')!;
+    expect([slider().value, slider().min, slider().max, slider().getAttribute("aria-valuetext")]).toEqual(["24", "5", "24", "24 stocks"]);
+    expect(page()).toContain("Your list has 24 stocks, so a line at rank 54 never sells one.");  // the server takes it (0073); said, not changed
     expect((document.querySelector('button[aria-label="More: Buys from the top"]') as HTMLButtonElement).disabled).toBe(true);
-    expect((document.querySelector('button[aria-label="30 stocks"]') as HTMLButtonElement).disabled).toBe(true);
-    await act(async () => { (document.querySelector('button[aria-label="10 stocks"]') as HTMLButtonElement).click(); });
-    expect(document.querySelector(".rules-stepper output")?.textContent).toBe("10 stocks");
+    await act(async () => { (document.querySelector('button[aria-label="Fewer: Buys from the top"]') as HTMLButtonElement).click(); });
+    expect(slider().value).toBe("23");
+    // the sell line cannot go above the number it buys, or past the menu's 100
+    const keep = document.querySelector<HTMLInputElement>('input[type="range"][aria-label="Keeps it until rank"]')!;
+    expect([keep.min, keep.max]).toEqual(["23", "100"]);
+    await act(async () => { button("Keep twice as many as it buys")!.click(); });
+    expect(keep.value).toBe("46");
+    expect(button("Keep twice as many as it buys")).toBeUndefined();
     expect(page()).not.toMatch(/at least 20/);
   });
 });
@@ -298,7 +330,8 @@ describe("C7-2 (#1611): Start from", () => {
     await settle();
     const cards = [...document.querySelectorAll(".rules-starter")];
     expect(cards.length).toBe(TEMPLATES.length);
-    expect(cards[0].getAttribute("aria-label")).toBe("Start from: Like the rule that trades today");
+    expect(cards[0].getAttribute("aria-label")).toBeNull(); // named by the words on it
+    expect(cards[0].textContent).toMatch(/^Like the rule that trades today.*Start from this ›$/);
     expect(document.querySelector(".rules-starters")!.textContent).not.toMatch(/a year|return|beat|backtest/i);
     expect(page()).toContain("no example has been tested for you, and testing one uses one of your tests");
     expect(button("Copy into a draft")).toBeDefined();
@@ -316,7 +349,7 @@ describe("C7-2 (#1611): Start from", () => {
     await mount(<RuleScreen />, { ctx, path: "/rule/rules/5", route: "/rule/rules/:id" });
     await settle(); await settle();
     await act(async () => { button("Start from an example…")!.click(); });
-    await act(async () => { (document.querySelector('button[aria-label="Start from: Near their highs"]') as HTMLButtonElement).click(); });
+    await act(async () => { ([...document.querySelectorAll("button.rules-starter")].find((b) => b.textContent!.startsWith("Near their highs")) as HTMLButtonElement).click(); });
     await settle();
     expect(page()).toContain("Started from the example “Near their highs”");
     expect((document.querySelector("#rule-name") as HTMLInputElement).value).toBe("Near their highs");

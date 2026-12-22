@@ -26,7 +26,7 @@ function Where() {
 const start = (path: string) => mount(<><Tape /><Where /></>, { path, route: "/activity", ctx: ctxFor(run, { overview: emptyOverview(run) }),
   seeds: [{ key: ["tape", run.id], data: [fill], infinite: true }, { key: ["health"], data: { now: "2026-11-30T15:00:00Z", heartbeat: [],
     halts: [], events: [], deadman: { armed: true, jobs: [], runs: [] }, pending_commands: [] } }] });
-const chip = (label: string) => all<HTMLButtonElement>("button.chip-btn").find((b) => b.textContent?.trim() === label);
+const chip = (label: string) => all<HTMLButtonElement>(".act-tools button").find((b) => b.textContent?.trim() === label);
 const where = () => q("#where")!;
 
 afterEach(unmount);

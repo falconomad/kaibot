@@ -34,7 +34,7 @@ describe("audit 5 P3", () => {
     expect(s3).toContain("how far the book may fall from its peak");
   });
   it("#1335 c: 'Reduce motion', not a second 'Pause' beside 'Pause buying'", () => {
-    expect(motionSrc).toContain(">Reduce motion</h2>");
+    expect(motionSrc).toContain(">Reduce motion</CardHead>");
   });
   it("#1336 d: a statement timeout reads as slow, not unreachable; the server's sentence sits behind Details", () => {
     const html = render(<ErrorState what="Home" error={new Error("canceling statement due to statement timeout")} retry={() => {}} />);

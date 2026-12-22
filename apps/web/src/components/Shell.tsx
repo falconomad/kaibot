@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Suspense, ViewTransition, lazy, memo, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useOutletContext } from "react-router-dom";
+import { RunSwitch } from "../profiles/RunSwitch";
 import { api, type Overview, type Run } from "../lib/api";
 import { signOutHere } from "../lib/signout";
 import { LEVELS, curve } from "../lib/model";
@@ -48,6 +49,18 @@ export function LogoCredit() {
 
 /** Warm a lazy route's chunk when the pointer or keyboard focus reaches its nav link. */
 const warm = (to: string) => ({ onPointerEnter: () => { preloadRoute(to); }, onFocus: () => { preloadRoute(to); } });
+
+/** The header's own height as --hdr, so the sticky halt bar sits right under it whatever the header holds (one row, or
+ *  the status strip under it) and whatever the text size: measured, never assumed. */
+function headerHeight(el: HTMLElement | null) {
+  if (!el) return;
+  const root = document.documentElement.style;
+  const set = () => root.setProperty("--hdr", `${Math.floor(el.getBoundingClientRect().height)}px`);
+  set();
+  const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(set);
+  ro?.observe(el);
+  return () => { ro?.disconnect(); root.removeProperty("--hdr"); };
+}
 
 export interface RunCtx {
   run: Run; runs: Run[]; overview: Overview | undefined;
@@ -508,7 +521,7 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
   return (
     <div className="shell">
       <a className="skip" href="#main">Skip to content</a>
-      <header className="top">
+      <header className="top" ref={headerHeight}>
         <div className="brand-lockup">
           <Link to="/" className="brand" aria-label={`${BRAND} home`}><Logo animate idle /></Link>
           <PaperPill title={lv ? `Paper trading only · ${lv.name} level` : "Paper trading only"}
@@ -516,19 +529,18 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
         </div>
         <TopNav dot={red.length ? "breach" : dot} />
         <div className="spacer" />
-        {list.length > 1 && (
-          <select aria-label="Run" className="chip hide-sm" value={run.id} onChange={(e) => pickRun(Number(e.target.value))}>
-            {list.map((r) => <option key={r.id} value={r.id}>{r.label ?? `Run ${r.id}`}</option>)}
-          </select>
-        )}
+        {/* F5 (#1915): the run switcher, every paper run with its profile chip; "Add a profile" at its foot */}
+        {run.kind === "paper" && <RunSwitch run={run} runs={list} pickRun={pickRun} todayPnl={o?.today?.pnl ?? null} />}
         {ts && tsm ? (
           // The accessible name is the chip's own text: "Trading: " and the whole line (its reason kept for screen readers
           // on phones, app.css), never an aria-label, which the phones' compact words ("Sell only · Open") could not
           // match (axe label-content-name-mismatch; the nightly check:a11y, #887)
           <Link to="/safety" className={`chip engine-chip ts-chip ${ts.tone}`} title={`${tsm.tradingLine(ts)}${ts.detail ? `. ${ts.detail}` : ""} · ${chip.text} · ${chip.sub}${chip.host ? ` · ${lastSeenText(chip.host)}` : ""}`}>
-            <span className="sr-only">Trading: </span><tsm.TradingLine s={ts} market={tsm.marketSession(serverNow(), o?.heartbeat.find((h) => h.process === "engine"))} />
+            <span className="sr-only">Trading: </span><tsm.TradingLine s={ts} market={tsm.marketSession(serverNow(), engineBeat)}
+              next={ts.tone === "ok" || ts.tone === "calm" ? tsm.nextDecision(engineDetail(o?.heartbeat), serverNow()) : null} />
             <FreshNote f={chip.fresh} what={NAME} inline className="hide-sm" />
             {chip.host && <span className="num hide-sm chip-host">· {lastSeenText(chip.host)}</span>}
+            {!!overview.dataUpdatedAt && !stored && <span className="num strip-asof"><span className="sr-only"> · </span>as of {hm(overview.dataUpdatedAt)}</span>}
           </Link>
         ) : (
           <Link to="/safety" className="chip engine-chip" title={chip.sub}>

@@ -35,3 +35,4 @@
   header.top .ts-chip .trading-dot { margin-right: var(--sp-1); }
   header.top .ts-chip .trading-tl { display: inline; }
 }
+.trading-line .strip-next { color: var(--slate); white-space: pre; overflow: hidden; text-overflow: ellipsis; min-width: 0; }

@@ -142,8 +142,29 @@ describe("a theme list made in the builder opens in Stock lists", () => {
     db.lists = [{ id: 7, name: "Theme: Banks", updated_at: "x", symbols: [{ symbol: "WFC", status: "accepted", in_catalogue: true }] }];
     await mount(<StockLists />, { ctx, path: "/rule/lists?themes=1", route: "/rule/lists" });
     await settle(10);
-    await click(tile("Banks"));
+    // #1943: in Rules › Lists a tap opens the theme's stocks; "Add to my pick" is in the sheet
+    const opener = document.getElementById("sl-th-banks")!;
+    expect(opener.textContent).toMatch(/^Banks.*2 stocks\. See its stocks$/); // named by its own words
+    await click(opener);
+    await settle(150);
+    const sheet = () => document.querySelector<HTMLElement>("[role=dialog]")!;
+    expect([...sheet().querySelectorAll(".tp-tiles li")].map((l) => l.querySelector(".num")?.textContent)).toEqual(["JPM", "BAC"]);
+    // the arrows go to the next theme and back; a sector over 40 stocks cannot be added and says why
+    await click(sheet().querySelector<HTMLElement>('[aria-label="Next theme"]')!);
+    expect(sheet().querySelector("h2")?.textContent).not.toBe("Banks");
+    await click(sheet().querySelector<HTMLElement>('[aria-label="Previous theme"]')!);
+    expect(sheet().querySelector("h2")?.textContent).toBe("Banks");
+    await click(sheet().querySelector<HTMLElement>('[aria-label="Previous theme"]')!);
+    await click(sheet().querySelector<HTMLElement>('[aria-label="Previous theme"]')!);
+    await click(sheet().querySelector<HTMLElement>('[aria-label="Previous theme"]')!);
+    expect(sheet().textContent).toMatch(/more than a list holds \(40\)/);
+    expect(button("Add to my pick")?.disabled).toBe(true);
+    for (let i = 0; i < 3; i++) await click(sheet().querySelector<HTMLElement>('[aria-label="Next theme"]')!);
+    await click(button("Add to my pick"));
+    expect(button("Take it out of my pick")).toBeTruthy();
+    await click(button("Done"));
     await settle(20);
+    expect(opener.textContent).toMatch(/2 stocks✓, picked\. See its stocks$/);
     await click(button("Save as a list"));
     await settle(20);
     expect(db.saves.map((s) => s.name)).toEqual(["Theme: Banks (2)"]);
@@ -190,6 +211,19 @@ describe("C7-7 (#1615): ready lists by sector", () => {
     expect(db.saves[0].name).toBe("Sector: Utilities");
     expect(db.saves[0].symbols.length).toBeGreaterThanOrEqual(20);
     expect(db.saves[0].symbols).toContain("NEE");
+  });
+});
+
+describe("#1943: hues and swipes", () => {
+  it("a list takes its main sector's hue, a known theme its parent's, and a swipe needs 44 px sideways", async () => {
+    const { groupLook, hueOf } = await import("./lib/hues");
+    const { swipeStep } = await import("./components/ThemePreview");
+    expect(hueOf(["NEE", "SO", "NVDA"])).toBe("hue-XLU");
+    expect(hueOf(["ZQAA"])).toBe("hue-from");
+    expect(groupLook("healthcare", [])).toEqual({ hue: "hue-XLV", icon: "heart" });
+    expect(groupLook("sector:XLE", [])).toEqual({ hue: "hue-XLE", icon: "flame" });
+    expect(groupLook("mine", ["JPM"])).toEqual({ hue: "hue-XLF", icon: "bank" });
+    expect([swipeStep(-60, 10), swipeStep(60, 10), swipeStep(-30, 0), swipeStep(-60, 90)]).toEqual([1, -1, 0, 0]);
   });
 });
 

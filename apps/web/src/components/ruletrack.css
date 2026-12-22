@@ -9,13 +9,8 @@
   justify-content: center; font-size: var(--t-cap); font-weight: 600; border: 1.5px solid var(--control); background: var(--surface); color: var(--slate); }
 .rt-done .rt-dot { background: var(--ink); border-color: var(--ink); color: var(--paper); }
 .rt-now .rt-dot { border: 2px solid var(--ink); color: var(--ink); box-shadow: 0 0 0 3px var(--surface-2); }
-.rt-closed { opacity: .5; }
+.rt-closed .rt-dot { opacity: .6; } .rt-closed .rt-words, .rt-closed .rt-words .muted { color: var(--stale); } /* read at 4.5:1; the dashed dot says it is closed */
 .rt-closed .rt-dot { border-style: dashed; }
 .rt-words { display: flex; flex-direction: column; gap: var(--sp-hair); }
 .rt-now .rt-words b { color: var(--ink); }
 .rt-step { margin: var(--sp-3) 0 0; font-size: var(--t-sm); }
-.rule-track-sm { margin: var(--sp-1) 0 0; }
-.rule-track-sm ol { gap: var(--sp-1); }
-.rule-track-sm .rt-dot { width: 16px; height: 16px; font-size: 10px /* token-exempt: the step number inside a 16 px dot of the compact track (C7-4) */; }
-.rule-track-sm li::before { top: var(--sp-2); left: var(--sp-4); }
-.rule-track-sm .rt-words b { font-weight: 500; }

@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 const rpc = vi.hoisted(() => ({ unsub: vi.fn(async (_e: string) => ({ ok: true })) }));
 vi.mock("./api", () => ({ api: { notifyUnsubscribe: rpc.unsub } }));
-import { OFF_BLOCKED, OFF_DROPPED, decide, pushSignOut, type Remembered } from "./pushcheck";
+import { OFF_BLOCKED, OFF_DROPPED, decide, pushSignOut, remember, remembered, type Remembered } from "./pushcheck";
 
 const mem: Remembered = { endpoint: "https://push.example/a", device: "iPhone", categories: ["safety"], quietFrom: null, quietUntil: null };
 const row = (endpoint: string, active = true) => ({ endpoint, active }) as never;
@@ -42,5 +42,24 @@ describe("W6-31 (#1599): sign-out turns this device's notifications off", () => 
     expect(rpc.unsub).toHaveBeenCalledWith("https://push.example/a");
     expect(ended).toHaveBeenCalled();
     expect(store.has("kb.push.device")).toBe(false);
+  });
+});
+
+describe("#1622: a kind added after this device was set up", () => {
+  const storage = (v?: unknown) => {
+    const m = new Map<string, string>(v ? [["kb.push.device", JSON.stringify(v)]] : []);
+    vi.stubGlobal("localStorage", { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, x: string) => m.set(k, x), removeItem: (k: string) => m.delete(k) });
+  };
+  afterEach(() => { vi.unstubAllGlobals(); });
+  it("settings saved before it: the new kind is on, and what was off stays off", () => {
+    storage({ ...mem, categories: ["plan", "safety"] });
+    expect(remembered()).toEqual({ ...mem, categories: ["plan", "safety", "rule_test"] });
+  });
+  it("settings saved with it: turned off stays off, on is not doubled", () => {
+    storage();
+    remember({ ...mem, categories: ["plan", "safety"] });
+    expect(remembered()).toEqual({ ...mem, categories: ["plan", "safety"] });
+    remember({ ...mem, categories: ["rule_test"] });
+    expect(remembered()!.categories).toEqual(["rule_test"]);
   });
 });

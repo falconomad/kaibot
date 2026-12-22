@@ -6,12 +6,14 @@ import { useId, type ReactNode } from "react";
 import { RadioGroup } from "../../components/ConfigControls";
 import { Slider, Toggle } from "./inputs";
 import { Chip } from "../Picker";
+import { count, fromSettings, stocksWord } from "./universe";
 import type { AlwaysOn, Capabilities, Json, Level, ProfileField, Settings } from "./contract";
 import {
   type Group, WORDS, fieldMap, is, groupCount, hasSwitch, isOff, label, levelOf, onValue, optionLabel, risk, sentence, show,
   universeWords,
 } from "./model";
 import { NAME } from "../../brand/brand";
+import { rowOf } from "../../lib/safetynets";
 
 export const SOON = `arrives with the next ${NAME} release`;
 
@@ -39,10 +41,14 @@ export function NetChip({ on, small }: { on: boolean; small?: boolean }) {
 }
 export { Chip };
 
+/** "497 stocks" for the Which stocks row; a list's size is known only inside the picker. */
+const uniCount = (eff: Settings) => { const u = fromSettings(eff); return u.mode === "list" ? "Your checked list" : stocksWord(count(u, [])); };
+
 export function SettingRow({ f, ctx }: { f: ProfileField; ctx: RowCtx }) {
   const id = useId();
   const v = ctx.eff[f.key];
-  const live = f.live;
+  const unused = rowOf(f.key)?.unused;   // Emergency stops: neither rule uses stop orders, so it stays closed whatever the server says
+  const live = f.live && !unused;
   const lock = !live || ctx.busy;
   const lv: Level = levelOf(ctx.eff);
   const was = ctx.base && JSON.stringify(ctx.base[f.key] ?? null) !== JSON.stringify(v ?? null) ? show(f, ctx.base[f.key]) : null;
@@ -66,15 +72,19 @@ export function SettingRow({ f, ctx }: { f: ProfileField; ctx: RowCtx }) {
           onValue={(n) => set(n)} onBad={(b) => ctx.invalid(f.key, b)} />;
   } else if (is(f, "enum") && f.key === "rule") {
     control = (
-      <RadioGroup<string> labelledBy={labelId} className="cp-cards" optClass="cp-card" value={typeof v === "string" ? v : null}
-        onChange={(x) => set(x)}
-        options={(f.options ?? []).map((o) => ({ value: o, label: optionLabel(f, o), disabled: lock,
-          content: <><b>{optionLabel(f, o)}</b>{optSentence(f, o)}</> }))} />
+      <>
+        <RadioGroup<string> labelledBy={labelId} className="cp-cards" optClass="cp-card" value={typeof v === "string" ? v : null}
+          onChange={(x) => set(x)}
+          options={(f.options ?? []).map((o) => ({ value: o, label: optionLabel(f, o), disabled: lock,
+            content: <><b>{optionLabel(f, o)}</b>{optSentence(f, o)}</> }))} />
+        {/* docs/api/profiles.md, "Custom's stocks, rule and replays": a run keeps its rule while it holds that rule's stocks */}
+        <p className="muted cp-sent">A run that holds stocks keeps the rule that bought them. Save another rule here and that run buys nothing more: start a new run to use it.</p>
+      </>
     );
   } else if (is(f, "enum") && f.key === "universe") {
     control = (
       <button type="button" className="cp-unirow" disabled={lock || !ctx.openUniverse} onClick={() => ctx.openUniverse?.()} aria-describedby={labelId}>
-        <span><b>{universeWords(ctx.eff)}</b><span className="muted">Change which stocks</span></span><span aria-hidden="true">›</span>
+        <span><b>{universeWords(ctx.eff)}</b><span className="muted num">{uniCount(ctx.eff)}</span></span><span aria-hidden="true">›</span>
       </button>
     );
   } else if (is(f, "enum")) {
@@ -88,15 +98,15 @@ export function SettingRow({ f, ctx }: { f: ProfileField; ctx: RowCtx }) {
     <div className={`cp-row${was ? " is-changed" : ""}${live ? "" : " is-soon"}${err ? " is-bad" : ""}`} data-key={f.key}
       aria-disabled={live ? undefined : true} inert={!live || undefined}>
       <div className="cp-row-head">
-        {f.is_net && <NetChip on={!off} small />}
+        {f.is_net && !unused && <NetChip on={!off} small />}
         <span className="cp-row-name"><b id={labelId}>{label(f)}</b>
-          <span className="muted cp-sent">{live ? sentence(f) : <>{sentence(f)} <span className="cp-soon">{SOON}</span></>}</span></span>
+          <span className="muted cp-sent">{live ? sentence(f) : <>{sentence(f)} <span className="cp-soon">{unused ? `${unused}.` : SOON}</span></>}</span></span>
         {head}
       </div>
       {control}
       {was !== null && <span className="cp-was num">was {was}</span>}
       {err && (off || !(is(f, "number") || is(f, "int"))) ? <span className="cp-err" role="alert">{err}</span> : null}
-      {warnOff && <div id={riskId} className="cp-risk"><b>Net off.</b> {risk(f)} Nothing is saved yet.</div>}
+      {warnOff && <div id={riskId} className="cp-risk"><b>Net off.</b> {risk(f)}{!ctx.base || was !== null ? " Nothing is saved yet." : ""}</div>}
     </div>
   );
 }

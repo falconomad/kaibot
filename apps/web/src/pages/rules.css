@@ -3,10 +3,11 @@
    action; a selected tile or choice is an ink ring (design system: chips and level options are never blue); green
    and red only for gains and losses (a refused ticker is the design system's red chip). */
 .rules-back { margin: 0 0 var(--sp-1); font-size: var(--t-sm); }
-.rules-back a { color: var(--sea-text); text-decoration: none; }
+.rules-back a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; color: var(--sea-text); text-decoration: none; }
 .rules-head { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; justify-content: space-between; }
 .rules-head .page-title { margin-bottom: 0; }
 a.rules-btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; color: var(--ink); background: var(--surface-2); }
+.rules-new { gap: var(--sp-2); }
 a.rules-btn.primary { background: var(--sea); border-color: var(--sea); color: var(--on-sea); min-height: var(--btn); }
 .rules-budget { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: var(--sp-3) 0 var(--sp-5); font-size: var(--t-md); font-weight: 600; }
 .rules-budget .muted { font-weight: 400; font-size: var(--t-sm); }
@@ -37,21 +38,16 @@ button.rules-i { min-height: 44px; min-width: 44px; padding: 0; border-radius: v
 .rules-choices, .rules-tiles { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
 .rules-choice, .rules-tile { height: auto; min-height: 64px; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-row); border: 1px solid var(--rule);
   background: var(--paper); color: var(--ink); text-align: left; font-weight: 400; font-size: var(--t-sm); }
-.rules-choice[aria-checked=true], .rules-tile[aria-checked=true], .rules-tile[aria-pressed=true] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); } /* a 2 px frame without moving the text: border + ring */
+.rules-choice[aria-checked=true], .rules-tile[aria-checked=true], .rules-tile[aria-pressed=true] { border-color: var(--h, var(--ink)); box-shadow: inset 0 0 0 1px var(--h, var(--ink)); background: var(--ht, var(--paper)); } /* a 2 px frame without moving the text: border + ring */
 /* #1661: a choice answers the finger: it darkens and gives a little (tiles, unlike full-width rows, may scale) */
 .rules-choice:active:not(:disabled), .rules-tile:active:not(:disabled) { transform: scale(.98); background: var(--surface-2); transition-duration: 0s; }
+.rules-choice, .rules-tile { --ring: var(--paper); }
 .rules-tile-in { display: flex; flex-direction: column; gap: var(--sp-2); }
 .rules-tile-in b { font-size: var(--t-md); font-weight: 600; }
 .rules-tile-top { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); color: var(--slate); }
 .rules-tile-top b { color: var(--ink); }
 .rules-tile-meta { font-size: var(--t-sm); line-height: 1.4; }
-.rules-dot, .rules-mark { flex: none; width: 22px; height: 22px; border-radius: var(--r-pill); border: 1.5px solid var(--control); display: inline-flex;
-  align-items: center; justify-content: center; font-size: var(--t-cap); font-weight: 700; }
-[aria-checked=true] .rules-dot { border: 6px solid var(--ink); }
-.rules-mark.on { background: var(--ink); border-color: var(--ink); color: var(--paper); }
 .rules-sk-tiles { display: block; height: 96px; border-radius: var(--r-row); }
-.rules-stack { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
-.rules-stack b { font-size: var(--t-cap); color: var(--slate); }
 .rules-check { margin-top: var(--sp-4); }
 .rules-tally { margin: 0 0 var(--sp-3); font-size: var(--t-sm); color: var(--slate); }
 .rules-chip { cursor: default; font-size: var(--t-sm); }
@@ -60,14 +56,6 @@ button.rules-i { min-height: 44px; min-width: 44px; padding: 0; border-radius: v
 .rules-chip.refused b { text-decoration: line-through; }
 .rules-why { font-size: var(--t-cap); overflow-wrap: anywhere; }
 .rules-chip .linkbtn { font-size: var(--t-cap); min-height: 0; }
-.rules-steppers { display: flex; flex-wrap: wrap; gap: var(--sp-4) var(--sp-8); }
-.rules-stepper { display: flex; flex-direction: column; gap: var(--sp-2); }
-.rules-stepper .rules-label { margin: 0; }
-.rules-stepper-ctl { display: inline-flex; align-items: center; gap: var(--sp-1); align-self: flex-start; background: var(--paper); border: 1px solid var(--rule);
-  border-radius: var(--r-pill); padding: var(--sp-1); }
-.rules-stepper-ctl button { width: 44px; padding: 0; border: 0; font-size: var(--t-lg); background: transparent; }
-.rules-stepper-ctl output { min-width: 96px; text-align: center; font-weight: 600; font-size: var(--t-md); }
-.rules-days { margin-top: var(--sp-3); }
 .rules-locked-line { display: flex; gap: var(--sp-2); align-items: flex-start; font-size: var(--t-sm); color: var(--slate); margin: var(--sp-4) 0 0; }
 .rules-lock { flex: none; margin-top: var(--sp-1); color: var(--stale); }
 .rule-locked .rules-lock { margin-top: var(--sp-1); }
@@ -100,27 +88,10 @@ h1.rules-top-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: var(--t
 .rules-tools .linkbtn { min-height: 44px; }
 .rules-drafted-sm { margin: 0; padding: var(--sp-3) var(--sp-4); font-size: var(--t-sm); }
 .rules-drafted-sm summary { cursor: pointer; min-height: 24px; }
-.rules-progress { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
-.rules-progress .rules-step { flex: 1 1 auto; min-width: 0; }
-.rules-dots { flex: none; list-style: none; display: flex; margin: 0; padding: 0; }
-button.rules-dotbtn { width: 28px; min-width: 28px; min-height: 44px; padding: 0; border: 0; background: transparent; display: inline-flex;
-  align-items: center; justify-content: center; }
-.rules-dotbtn span { width: 10px; height: 10px; border-radius: var(--r-pill); border: 1.5px solid var(--control); }
-.rules-dotbtn.done span { background: var(--slate); border-color: var(--slate); }
-.rules-dotbtn.on span { background: var(--ink); border-color: var(--ink); width: 12px; height: 12px; }
 .rules-stepbar { position: sticky; bottom: calc(var(--tab-item) + var(--sp-4) + env(safe-area-inset-bottom)); z-index: var(--z-raised); margin: 0 calc(var(--sp-4) * -1);
   padding: var(--sp-3) var(--sp-4) var(--sp-3); background: var(--surface);
   border-top: 1px solid var(--rule); display: flex; flex-direction: column; gap: var(--sp-2); }
-/* C7-3 (#1612): the rule's sentence under the step dots; each phrase is a button that opens its step */
-.rules-stepsentence { margin: 0 0 var(--sp-3); padding: var(--sp-3) var(--sp-3); font-size: var(--t-sm); line-height: 1.75; color: var(--slate);
-  background: var(--surface-2); border-radius: var(--r-input); }
-.rules-phrase { color: var(--ink); text-decoration: underline; text-decoration-color: var(--control); text-decoration-thickness: 1px;
-  text-underline-offset: 3px; cursor: pointer; -webkit-tap-highlight-color: transparent; padding: var(--sp-1) 0; }
-.rules-phrase:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.rules-phrase.on { font-weight: 600; text-decoration-color: var(--ink); text-decoration-thickness: 2px; }
-
 /* R5 */
-.rules-quote { margin: var(--sp-1) 0 0; padding: var(--sp-3) var(--sp-4); border-left: 2px solid var(--control); background: var(--surface-2); border-radius: 0 var(--r-input) var(--r-input) 0; font-size: var(--t-sm); line-height: 1.5; }
 .rules-ticks { border: 0; padding: 0; margin: var(--sp-2) 0 0; display: flex; flex-direction: column; gap: var(--sp-3); }
 .rules-ticks label, .rules-tickline { display: flex; gap: var(--sp-3); align-items: flex-start; font-size: var(--t-sm); line-height: 1.45; min-height: 44px; }
 .rules-ticks input, .rules-tickline input { flex: none; margin-top: var(--sp-hair); accent-color: var(--ink); }
@@ -130,7 +101,6 @@ button.rules-dotbtn { width: 28px; min-width: 28px; min-height: 44px; padding: 0
 .rules-reshead .page-title { margin-bottom: 0; }
 .rules-verdict { margin-bottom: var(--sp-4); }
 .rules-verdict h2 { font-size: var(--t-lg); margin-bottom: var(--sp-2); }
-.rules-verdict.queued, .rules-verdict.testing { border-style: dashed; border-color: var(--exp-line); }
 .rules-tilerow { list-style: none; margin: 0 0 var(--sp-4); padding: 0; display: grid; gap: var(--sp-3); grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 1100px) { .rules-tilerow { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .rules-figure { display: flex; flex-direction: column; gap: var(--sp-2); }
@@ -147,32 +117,32 @@ button.rules-dotbtn { width: 28px; min-width: 28px; min-height: 44px; padding: 0
 .rules-ask { display: flex; flex-direction: column; gap: var(--sp-3); margin-top: var(--sp-3); background: var(--surface); }
 
 /* R7, R8 */
-.rules-form input[type=date] { font: inherit; min-height: 48px; padding: 0 var(--sp-4); border: 1px solid var(--control); border-radius: var(--r-input);
-  background: var(--paper); color: var(--ink); margin-top: var(--sp-2); }
 .rules-form .rules-tickline { margin: var(--sp-4) 0; }
-.rules-day[aria-checked=true] { border-color: var(--ink); background: var(--ink); color: var(--paper); }
 .rules-plan { margin-top: var(--sp-3); }
 .rules-plantext { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: var(--t-sm); line-height: 1.5; margin: 0; }
 
 /* Themes as lists (owner, 14 Dec 2026): the save row under the chosen themes' stocks */
 .themes-pick { display: flex; flex-direction: column; gap: var(--sp-1); margin-top: var(--sp-4); }
 .themes-h { margin: var(--sp-3) 0 var(--sp-hair); }
+.themes-stocks { margin-top: var(--sp-3); }
+.themes-stocks > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-size: var(--t-sm); font-weight: 600; }
 .themes-save { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin-top: var(--sp-4); font-size: var(--t-sm); line-height: 1.45; }
-.themes-save > span { flex: 1 1 220px; }
+.themes-save > span:not(.tstack) { flex: 1 1 200px; }
+/* #1943: with a pick, the save stays in view, above the tab bar (and above Back / Next in the builder on a phone) */
+.themes-save.on { position: sticky; bottom: var(--sp-3); z-index: var(--z-raised); padding: var(--sp-3); border: 1px solid var(--control); border-radius: var(--r-row); background: var(--surface-2); --ring: var(--surface-2); }
+.themes-save.on > button { flex: 1 1 100%; min-height: var(--btn); }
+@media (max-width: 760px) {
+  .themes-save.on { bottom: calc(var(--tab-item) + var(--sp-6) + env(safe-area-inset-bottom)); }
+  .rules-phone .themes-save.on { bottom: calc(var(--tab-item) + var(--sp-4) + var(--btn) + var(--sp-8) + env(safe-area-inset-bottom)); }
+}
 .themes-done { margin: var(--sp-3) 0 0; font-size: var(--t-sm); }
 .themes-done a { color: var(--sea-text); }
 .lists-intro { margin: var(--sp-2) 0 var(--sp-4); font-size: var(--t-sm); line-height: 1.5; max-width: 680px; }
-.lists-tabs { margin: 0 0 var(--sp-4); }
-.lists-card { max-width: 960px; }
+.lists-tabs { margin: var(--sp-4) 0; }
+@media (max-width: 760px) { .lists-tabs { display: flex; align-self: stretch; } .lists-tabs > button { flex: 1; } }
+.lists-foot { margin: var(--sp-4) 0 0; }
 .lists-card > .kb-ml { background: var(--surface); margin: 0; }
 .lists-card { margin: 0; }
-@media (min-width: 761px) { .lists-card { padding: var(--sp-6); } }
-/* Stock lists sits in the Rule area: a chosen list is an ink ring there, as every choice in the builder (blue only for
-   the one primary action); the retired page keeps its own look */
-.lists-card .kb-lcard[aria-checked=true] { border: 2px solid var(--ink); background: var(--paper); }
-.lists-card .kb-lcard[aria-checked=true] .kb-lcard-meta { color: var(--slate); }
-.lists-card .kb-lcard[aria-checked=true] .kb-radio { border: 6px solid var(--ink); background: transparent; box-shadow: none; }
-.lists-card .kb-lcard[aria-checked=true] .kb-lstack > * { box-shadow: 0 0 0 2px var(--paper); }
 
 /* R9 "Describe an idea" (#1457): the entry on R3 and R4, the "suggested" tag and the drafted note */
 .rules-head-acts { display: inline-flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
@@ -181,18 +151,14 @@ button.rules-dotbtn { width: 28px; min-width: 28px; min-height: 44px; padding: 0
 .rules-suggested { margin-left: var(--sp-2); vertical-align: middle; color: var(--warn-text); background: var(--warn-tint); }
 .rules-drafted { margin-bottom: var(--sp-4); }
 
-/* B7-4 / B7-8 (#1621): quick choices and a slider for the Holds numbers; the list's fit said where it is chosen */
-.rules-steppers { flex-direction: column; gap: var(--sp-5); }
-.rules-presets { margin: 0; }
-button.rules-preset { min-width: 52px; }
-.rules-preset:disabled { opacity: .45; }
-.rules-slider { display: flex; flex-direction: column; gap: var(--sp-1); max-width: 420px; }
-.rules-slider input[type=range] { width: 100%; min-height: 44px; accent-color: var(--ink); }
-.rules-slider-ends { display: flex; justify-content: space-between; font-size: var(--t-cap); }
+/* B7-4 (#1621): the list's fit, said where it is chosen */
 .rules-fit { margin: 0; }
 /* C7-9 (#1617): "Describe an idea" as a short conversation: example chips, the turns so far, and "Change something…" */
 .idea-chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: var(--sp-1) 0 var(--sp-3); }
 button.idea-chip { min-height: 44px; height: auto; padding: var(--sp-2) var(--sp-3); font-size: var(--t-sm); font-weight: 500; text-align: left; line-height: 1.3; }
+.idea-chip { border-color: var(--hl); background: var(--ht); color: var(--ink); border-radius: var(--r-input); }
+.idea-chip[aria-pressed=true] { border-color: var(--h); box-shadow: inset 0 0 0 1px var(--h); background: var(--ht); color: var(--ink); }
+.idea-cannot { margin: var(--sp-2) 0 var(--sp-3); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--warn-line); border-radius: var(--r-input); background: var(--warn-tint); font-size: var(--t-sm); line-height: 1.45; }
 .idea-turns { list-style: none; margin: 0 0 var(--sp-3); padding: 0; display: flex; flex-direction: column; gap: var(--sp-3); }
 .idea-turns li { display: flex; flex-direction: column; gap: var(--sp-2); }
 .idea-you, .idea-said { margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-input); font-size: var(--t-sm); line-height: 1.45; max-width: 88%; }
@@ -202,7 +168,7 @@ button.idea-chip { min-height: 44px; height: auto; padding: var(--sp-2) var(--sp
 .idea-change-input { flex: 1 1 200px; min-width: 0; min-height: 44px; }
 .idea-change-said { flex-basis: 100%; margin: 0; }
 
-/* C7-2 (#1611): "Start from" examples: words only, no figure. A row that scrolls sideways on a phone, a grid on desktop */
+/* C7-2 (#1611): "Start from" examples: words only, no figure. One column on a phone, a grid on desktop */
 .rules-starters { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
 button.rules-starter { height: 100%; width: 100%; min-height: 64px; padding: var(--sp-3) var(--sp-4); display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2);
   border-radius: var(--r-row); border: 1px solid var(--rule); background: var(--paper); color: var(--ink); text-align: left; font-weight: 400; font-size: var(--t-sm); }
@@ -211,11 +177,8 @@ button.rules-starter:active:not(:disabled) { transform: scale(.98); background: 
 .rules-starter-idea, .rules-starter-note { font-size: var(--t-cap); line-height: 1.4; }
 .rules-starter-line { line-height: 1.45; }
 .rules-starter-go { margin-top: auto; padding-top: var(--sp-1); font-weight: 600; color: var(--sea-text); }
-@media (max-width: 760px) {
-  .rules-starters { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 calc(var(--sp-4) * -1); padding: 0 var(--sp-4) var(--sp-1); }
-  .rules-starters > li { flex: 0 0 78%; scroll-snap-align: start; }
-  .rules-sheet-starters .rules-starters { display: grid; overflow: visible; margin: 0; padding: 0; }
-}
+/* #1934: on a phone the examples stand one under the other; nothing on the page scrolls sideways */
+@media (max-width: 760px) { .rules-starters { grid-template-columns: minmax(0, 1fr); } }
 .rules-starters-note { margin: 0; font-size: var(--t-sm); }
 .rules-live-acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 
@@ -243,15 +206,9 @@ button.rules-rowmore { flex: none; min-width: 44px; padding: 0 var(--sp-2); bord
 
 /* M37 (#1623 #1624 #1626 #1630): a full menu's other tiles, the rank picture, the idea card first, the summary's Change */
 .rules-tile.full { opacity: .5; }
-.rules-rank { display: flex; gap: var(--sp-3); align-items: flex-start; margin-top: var(--sp-3); }
-.rules-rankpic { flex: none; color: var(--slate); }
-.rules-rank .rules-note { margin: 0; }
-@media (max-width: 420px) { .rules-rank { flex-direction: column; } }
 .rules-idea h2 { margin-bottom: var(--sp-1); }
 .rules-idea-acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: var(--sp-3) 0 var(--sp-2); }
-button.rules-change { min-height: 44px; font-size: var(--t-sm); }
 .rules-read dt .rules-suggested { margin-left: var(--sp-2); }
-.rules-rankpic-t { font-size: var(--t-cap); }
 
 /* C7-4 (#1613): the road's stage in each library row, and the first-visit cards */
 .rules-stage { align-self: flex-start; margin-top: var(--sp-1); }

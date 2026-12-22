@@ -23,7 +23,8 @@ F = {"universe": {"kind": "sp500"}, "signals": ["mom_12_1"], "holds": {"top": 30
 CHART = [{"date": f"20{16 + i // 12}-{i % 12 + 1:02d}-01", "rule": 100 * (1.006 ** i) * (0.97 if 40 < i < 52 else 1),
           "spy_same_exposure": 100 * (1.0055 ** i) * (0.95 if 40 < i < 50 else 1)} for i in range(96)]
 # the planned result of #1392 section 3 (not final): only for drawing the states; the runner does not exist yet
-RES = {"verdict": "did_not_pass", "after_costs_vs_spy": 1.1, "doubled_costs_vs_spy": 0.2, "luck_range": [-2.0, 4.1],
+RES = {"verdict": "did_not_pass", "marks": {"s1_after_costs": True, "s2_doubled_costs": True, "s3_chance": None, "s4_luck": False, "s5_point_in_time": False},
+       "after_costs_vs_spy": 1.1, "doubled_costs_vs_spy": 0.2, "luck_range": [-2.0, 4.1],
        "power_line": {"could_detect_pts": 3.0, "shows_pts": 1.1}, "exposure_pct": 82, "window": {"from": "2016-01-01", "to": "2025-06-30"},
        "deepest_fall": 18, "spy_deepest_fall": 24, "trades_week": 6, "idea_no_user": 2, "idea_no_programme": 31, "pass_mark_now": "2.4%",
        "holdout": {"kept_unseen_from": "2025-07-01", "final_check_used": False}, "chart": CHART}
@@ -50,7 +51,7 @@ SEED = [
     rule(1, "12-month trend, weekly", "frozen", {"state": "queued", "idea_no": 1}),
     rule(2, "Quality dip, weekly", "tested", {"state": "done", "idea_no": 2}, RES),
     rule(3, "Calm leaders, monthly", "tested", {"state": "done", "idea_no": 3},
-         {**RES, "verdict": "passed", "after_costs_vs_spy": 4.6, "doubled_costs_vs_spy": 3.1, "luck_range": [0.8, 8.2], "power_line": {"could_detect_pts": 3.0, "shows_pts": 4.6}}),
+         {**RES, "verdict": "passed", "marks": dict.fromkeys(RES["marks"], True), "after_costs_vs_spy": 4.6, "doubled_costs_vs_spy": 3.1, "luck_range": [0.8, 8.2], "power_line": {"could_detect_pts": 3.0, "shows_pts": 4.6}}),
     rule(4, "52-week highs", "frozen", {"state": "could_not_run", "idea_no": 4}, {"missing": "ten years of prices for 3 stocks of your list (CRWV, NBIS, SMCI)"}),
     rule(5, "Low-volatility leaders", "draft"),
     rule(6, "Old idea", "retired", {"state": "done", "idea_no": 6}),
@@ -131,9 +132,16 @@ def blue_count(pg) -> int:
       }).length; }""")
 
 
+# These checks resize the window (full-page pictures, the 760 px crossing), and a draft saves by itself at any moment: a page
+# transition caught by a resize is aborted by the browser ("Viewport size changed", an uncaught error of its own). So they
+# run as a browser without view transitions, which the app supports; the transitions have tests of their own.
+NO_VT = "delete Document.prototype.startViewTransition"
+
+
 def page(browser, dist, mock, w, h, path):
     ctx = mc.context(browser, mc.CLOSED, viewport={"width": w, "height": h}, is_mobile=w < 761, has_touch=w < 761)
     ctx.add_init_script(mc.signed_in(mc.CLOSED))
+    ctx.add_init_script(NO_VT)
     ctx.route("**/*", serve(mock, dist, mc.CLOSED))
     pg = ctx.new_page()
     pg.goto(audit.APP + path, wait_until="load")
@@ -147,6 +155,7 @@ def page(browser, dist, mock, w, h, path):
 def look(pg, name, w, fails, must=(), never=(), blue=True):
     SHOTS.mkdir(parents=True, exist_ok=True)
     body = pg.evaluate("document.body.innerText")
+    body = body.replace('Run:', '')  # the header's run switcher says 'Run: Main run' to screen readers (#1915); the builder itself still offers no 'Run'
     # sideways scrolling caused by these screens: anything in the page area (or a sheet) past the viewport's right edge.
     # The shell's fixed tab bar is measured by mobile_check; under this workspace's load it read 9 px wide for a moment.
     OVER = """() => { const W = document.documentElement.clientWidth;
@@ -176,6 +185,46 @@ def look(pg, name, w, fails, must=(), never=(), blue=True):
         if b:
             fails.append(f"{name} @{w}: {b} blue element(s) besides the primary action")
     return body
+
+
+SMALL = """() => [...document.querySelectorAll('main button, main input, .sheet button')]
+  .map((e) => [e, e.getBoundingClientRect()]).filter(([e, r]) => r.width && (r.width < 43.5 || r.height < 43.5) && !['checkbox', 'radio'].includes(e.type))
+  .map(([e, r]) => (e.getAttribute('aria-label') || e.textContent).slice(0, 30) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height))"""
+
+
+def targets(pg, what, fails):
+    small = pg.evaluate(SMALL)
+    if small:
+        fails.append(f"{what}: targets under 44 px: {small[:4]}")
+
+
+def steps(pg, w, fails):
+    """#1943: each step's picture answers, with the pinned sentence and the step bar in view (phone)."""
+    def said(sel):
+        return pg.locator(sel).first.inner_text()
+    pg.locator(".rb-wall button").nth(2).click()
+    if " · " not in said(".rb-wallbox [role=status]"):
+        fails.append(f"r4_step1 @{w}: a tile does not say its company and sector")
+    for i in range(1, 6):
+        pg.get_by_role("button", name="Next", exact=False).click()
+        pg.wait_for_timeout(400)
+        targets(pg, f"r4_step{i + 1} @{w}", fails)
+        if i == 2:
+            pg.locator(".rb-play button").click()
+            pg.wait_for_timeout(1700)
+            if "so it is" not in said(".rb-play [role=status]"):
+                fails.append(f"r4_step3 @{w}: the slip says nothing")
+        if i == 3:
+            pg.get_by_role("radio", name="Monthly").click()
+            pg.wait_for_timeout(300)
+            if "it ranks and decides" not in said(".rb-moments"):
+                fails.append(f"r4_step4 @{w}: monthly does not say when it decides")
+            pg.get_by_role("radio", name="Weekly").click()
+        if i == 4 and "Sample" not in said(".rb-scene"):
+            fails.append(f"r4_step5 @{w}: the drawn market is not marked as a sample")
+        box = pg.locator(".rules-stepbar").bounding_box()
+        if box is None or box["y"] + box["height"] > pg.viewport_size["height"] + 1:
+            fails.append(f"r4_step{i + 1} @{w}: Back and Next are not in view ({box})")
 
 
 NO_FUTURE = ("Run", "trades a month", "trades/mo", "estimated", "a year")
@@ -219,6 +268,9 @@ def run(browser, dist, fails: list[str]) -> None:
             pg.get_by_role("button", name="Back").click()
             pg.get_by_role("button", name="Back").click()
             pg.get_by_role("button", name="Back").click()
+            steps(pg, w, fails)
+            pg.locator(".rules-dots button").first.click()
+            pg.wait_for_timeout(400)
         # pick a list with a refused ticker: freezing is blocked with the reason
         pg.get_by_role("radio", name="One of my lists").click()
         pg.wait_for_timeout(800)
@@ -240,17 +292,34 @@ def run(browser, dist, fails: list[str]) -> None:
             pg.wait_for_timeout(300)
         pg.get_by_role("button", name="Lock and test…").click()
         pg.wait_for_timeout(600)
-        look(pg, "r5_sheet", w, fails, must=("Before kaibo tests this", "cannot be edited", "This uses 1 of my 3 tests this month (2 left)", "your idea number 7"), blue=False)
+        look(pg, "r5_sheet", w, fails, must=("Lock this rule and test it?", "cannot be edited", "This uses 1 of my 3 tests this month (2 left)", "your idea number 7"), blue=False)
         for cb in pg.locator(".rules-ticks input").all():
             cb.check()
         look(pg, "r5_ticked", w, fails, blue=False)
-        pg.get_by_role("button", name="Lock and run the test").click()
+        # #1943: a short press on the ring locks nothing; a hold of 0.9 s locks; the sheet seals, then the rule's own page
+        ring = pg.get_by_role("button", name="Hold to lock and run the test")
+        ring.scroll_into_view_if_needed()
+        box = ring.bounding_box()
+        pg.mouse.move(box["x"] + 60, box["y"] + 60)
+        pg.mouse.down()
+        pg.wait_for_timeout(250)
+        pg.mouse.up()
+        pg.wait_for_timeout(900)
+        if m.left != 2:
+            fails.append(f"r5 @{w}: a short press used a test")
+        targets(pg, f"r5 @{w}", fails)
+        pg.mouse.down()
+        pg.wait_for_timeout(1100)
+        pg.mouse.up()
+        pg.wait_for_timeout(700)
+        look(pg, "r5_sealed", w, fails, must=("Locked. Its test is next.", "Tests left this month: 1 of 3"), blue=False)
+        pg.get_by_role("button", name="Follow its test").click()
         pg.wait_for_timeout(1500)
         look(pg, "r6_queued", w, fails, must=("Waiting for its test", "can be retired once its result is in"), never=("Retire…",))
         ctx.close()
 
-        for rid, nm, must in [("2", "r6_failed", ("Did not pass.", "After costs", "If costs were double", "Could it be luck?", "Could this test have seen an edge?", "Deepest fall 18% (SPY 24%)")),
-                              ("3", "r6_passed", ("Passed the first test.", "Run as a paper experiment…")),
+        for rid, nm, must in [("2", "r6_failed", ("Did not pass.", "The five marks", "2 of 5 met", "not judged", "After costs", "If costs were double", "Could it be luck?", "Could this test have seen an edge?", "Deepest fall 18% (SPY 24%)")),
+                              ("3", "r6_passed", ("Passed the first test.", "5 of 5 met", "Run as a paper experiment…")),
                               ("4", "r6_could_not", ("The test could not run.", "Missing: ten years of prices"))]:
             ctx, pg = page(browser, dist, m, w, h, f"/rule/rules/{rid}")
             look(pg, nm, w, fails, must=must)

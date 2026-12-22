@@ -1,19 +1,23 @@
 # ruff: noqa: E501  (state sentences in strings run past 120)
-"""Stock lists and themes in the Rule area (owner, 14 Dec 2026), on the mock, at 390 and 1440 px, in dark and light.
-The flow the owner asked for: in the rule builder, field 1 "Picks from" > "A theme" > two themes > their stocks checked >
-"Save as a list" > the rule picks from "Theme: ..." (by list_id) > "Edit it in Stock lists" opens that list in the
-editor. Also the Rule page's "Stock lists" row, the themes tab, and the retired page's My lists keeping its
-"do not affect trading" note. Fails on a thrown page, sideways scrolling, a missing sentence or a lost save."""
+"""My lists and Themes in Rules > Lists, and "A theme" in the rule builder (owner, 14 Dec 2026; redesigned #1943), on the
+mock, at 393, 360 and 1440 px, in dark and light. The flow: the builder's field 1 "Picks from" > "A theme" > three themes
+> their stocks checked > "Save as a list" > the rule picks from "Theme: ..." (by list_id) > "Edit it in My lists" opens
+that list in the editor. Then the Themes tab: a tap opens the theme's sheet, the arrows go on, "Add to my pick", and the
+save. Fails on a thrown page, a page that scrolls sideways, a missing sentence, a target under 44 px or a lost save."""
 from __future__ import annotations
 
 import copy
+import json
+import pathlib
 
 import mobile_check as mc
 
 from states.b25_rule_builder import RulesMock, look, page
 
-NAME = "Stock lists and themes (Rule area)"
-WIDTHS = [(390, 844), (1440, 900)]
+THEMES = json.loads((pathlib.Path(__file__).resolve().parents[2] / "src/data/themes.json").read_text())
+
+NAME = "My lists and Themes (Rules)"
+WIDTHS = [(393, 852), (360, 740), (1440, 900)]
 
 
 class ListsMock(RulesMock):
@@ -51,9 +55,9 @@ class ListsMock(RulesMock):
         return got
 
 
-def themed(browser, dist, w, h, scheme):
+def themed(browser, dist, w, h, scheme, path):
     m = ListsMock(mc.CLOSED)
-    ctx, pg = page(browser, dist, m, w, h, "/rule")
+    ctx, pg = page(browser, dist, m, w, h, path)
     pg.evaluate(f"localStorage.setItem('kb-theme', '{scheme}')")
     pg.reload(wait_until="load")
     pg.wait_for_selector("h1.page-title", timeout=30000)
@@ -61,85 +65,87 @@ def themed(browser, dist, w, h, scheme):
     return m, ctx, pg
 
 
-# The saved-list cards and the retired page's presets are a horizontal snap strip on phones (strategy.css .kb-lgrid,
-# .kb-presets: overflow-x auto, by design); look() measures every element, so a card past the edge inside that strip
-# reads as sideways scrolling of the page. Only those are let through; any other overflow still fails.
-STRIP = ("kb-lcard", "kb-preset")
+SMALL = """() => [...document.querySelectorAll('.lists-card button, .lists-card input, .themes-pick button, .sheet button')]
+  .map((e) => [e, e.getBoundingClientRect()]).filter(([, r]) => r.width && (r.width < 43.5 || r.height < 43.5))
+  .map(([e, r]) => (e.getAttribute('aria-label') || e.textContent).slice(0, 30) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height))"""
+NM = "Theme: Semiconductors + 2 more"
+
+
+def pick(pg, sel):
+    """Tap a card as a thumb does: scrolled into the free part of the screen, between the header and the save bar."""
+    pg.locator(sel).evaluate("(e) => window.scrollBy(0, e.getBoundingClientRect().top - 190)")
+    pg.wait_for_timeout(150)
+    pg.locator(sel).click(timeout=8000)
+
+
+def targets(pg, what, fails):
+    small = pg.evaluate(SMALL)
+    if small:
+        fails.append(f"{what}: targets under 44 px: {small[:4]}")
 
 
 def run(browser, dist, fails: list[str]) -> None:
-    mine: list[str] = []
-    _run(browser, dist, mine)
-    fails.extend(f for f in mine if not ("scrolls sideways" in f and all(x in f for x in ("BUTTON.",)) and any(c in f for c in STRIP)))
-
-
-def _run(browser, dist, fails: list[str]) -> None:
     for w, h in WIDTHS:
         for scheme in ("dark", "light"):
-            tag = f"{scheme}"
-            m, ctx, pg = themed(browser, dist, w, h, scheme)
+            tag, at = scheme, f"lists @{w} {scheme}"
+            # --- the builder: field 1 > A theme > three themes > checked > save
+            m, ctx, pg = themed(browser, dist, w, h, scheme, "/rule/rules/5")
             if pg.evaluate("document.documentElement.dataset.theme") != scheme:
-                fails.append(f"lists @{w}: the page is not in {scheme}")
-            body = look(pg, f"lt_rule_{tag}", w, fails, must=("Stock lists", "which stocks a rule may buy", "Your rules"), blue=False)  # Evidence's progress bar is blue by design
-            # Product, 14 Dec: both rows right under the rule card, above Evidence, on phones and desktop
-            if not (0 <= body.find("Your rules") < body.find("Stock lists") < body.find("Evidence")):
-                fails.append(f"lists @{w} {tag}: Your rules and Stock lists are not above Evidence")
-
-            # the builder: field 1 > A theme > two themes > checked > save
-            pg.goto(mc.audit.APP + "/rule/rules/new", wait_until="load")
-            pg.wait_for_selector("h1.page-title", timeout=30000)
-            pg.wait_for_timeout(600)
+                fails.append(f"{at}: the page is not in {scheme}")
             pg.get_by_role("radio", name="A theme").click()
             pg.wait_for_timeout(400)
-            pg.get_by_role("button", name="Semiconductors", exact=False).click()
-            pg.get_by_role("button", name="Big Tech", exact=False).click()
-            pg.get_by_role("button", name="Financials", exact=False).click()
+            for key in ("semiconductors", "big_tech", "financials"):
+                pick(pg, f"#rb-th-{key}")
             pg.wait_for_timeout(1500)
-            look(pg, f"lt_builder_theme_{tag}", w, fails,
-                 must=("A theme", "Stocks in Theme: Semiconductors + 2 more", "19 accepted", "Save as a list",
-                       "Nothing is bought until the rule passes its test and you confirm it"))
-            # webfix16: a window crossing 760 px swaps the builder's phone and desktop layouts (the full-page screenshot
-            # above did it by accident, and lost the picks); the picked themes and the save must survive it
+            n = len(dict.fromkeys(s for k in ("semiconductors", "big_tech", "financials") for s in THEMES[k]["symbols"]))
+            look(pg, f"lt_builder_theme_{tag}", w, fails, must=("A theme", f"Stocks in {NM}", f"Saves {n} checked stocks", "Save as a list"))
+            targets(pg, at, fails)
+            # webfix16: a window crossing 760 px swaps the builder's layouts; the picked themes and the save survive it
             pg.set_viewport_size({"width": 700 if w > 760 else 1000, "height": h})
             pg.wait_for_timeout(600)
             pg.set_viewport_size({"width": w, "height": h})
             pg.wait_for_timeout(600)
-            kept = pg.evaluate("document.querySelectorAll('.themes-pick button[aria-pressed=\"true\"]').length")
+            kept = pg.locator(".themes-pick button[aria-pressed='true']").count()
             if kept != 3:
-                fails.append(f"lists @{w} {tag}: crossing 760 px and back lost the picked themes ({kept} of 3 still picked)")
+                fails.append(f"{at}: crossing 760 px and back lost the picked themes ({kept} of 3 still picked)")
                 ctx.close()
                 continue
             pg.get_by_role("button", name="Save as a list").click()
-            pg.wait_for_timeout(2000)
-            body = look(pg, f"lt_builder_saved_{tag}", w, fails, must=("Saved as your list “Theme: Semiconductors + 2 more”.",))
-            if not m.saves or m.saves[-1][0] != "Theme: Semiconductors + 2 more" or len(m.saves[-1][1]) != 19:
-                fails.append(f"lists @{w} {tag}: the theme list was not saved with its 19 stocks ({m.saves})")
+            pg.wait_for_timeout(2500)
+            look(pg, f"lt_builder_saved_{tag}", w, fails, must=(f"Saved as your list “{NM}”.",))
+            if not m.saves or m.saves[-1][0] != NM or len(m.saves[-1][1]) != n:
+                fails.append(f"{at}: the theme list was not saved with its {n} stocks ({m.saves})")
             lid = next((x["id"] for x in m.ids() if x["name"].startswith("Theme: ")), None)
-            if not any((r.get("universe") or {}).get("kind") == "list" and (r.get("universe") or {}).get("list_id") == lid for r in m.rule_saves):
-                fails.append(f"lists @{w} {tag}: the rule was not saved with the theme list's id {lid} ({[r.get('universe') for r in m.rule_saves]})")
-            if "a rule needs at least 20" not in body:
-                fails.append(f"lists @{w} {tag}: 19 stocks should say a rule needs at least 20")
-
-            # open it in Stock lists from the builder's link
-            pg.get_by_role("link", name="Edit it in Stock lists", exact=False).click()
-            pg.wait_for_selector("h1.page-title:has-text('Stock lists')", timeout=30000)
+            if not any((r.get("universe") or {}).get("list_id") == lid for r in m.rule_saves):
+                fails.append(f"{at}: the rule was not saved with the theme list's id {lid} ({[r.get('universe') for r in m.rule_saves]})")
+            pg.get_by_role("link", name="Edit it in My lists", exact=False).click()
+            pg.wait_for_selector("#ml-name", timeout=30000)
             pg.wait_for_timeout(1200)
-            look(pg, f"lt_lists_open_{tag}", w, fails, must=("Stock lists", "A list or a theme picks which stocks a rule may buy", "Delete list"),
-                 never=("do not affect trading",))
-            if pg.input_value("#ml-name") != "Theme: Semiconductors + 2 more":
-                fails.append(f"lists @{w} {tag}: Stock lists did not open the theme list ({pg.input_value('#ml-name')!r})")
+            look(pg, f"lt_lists_open_{tag}", w, fails, must=("My lists", f"{n} of 40 tickers", "Delete list", "Safety filters always on"))
+            if pg.input_value("#ml-name") != NM:
+                fails.append(f"{at}: My lists did not open the theme list ({pg.input_value('#ml-name')!r})")
+            targets(pg, at, fails)
+
+            # --- the Themes tab: the sheet, its arrows, a sector over 40 stocks, add, save
             pg.get_by_role("radio", name="Themes").click()
             pg.wait_for_timeout(500)
-            look(pg, f"lt_lists_themes_{tag}", w, fails, must=("Themes", "Sectors of the S&P 500", "Pick a sector, or one or more themes"))
+            look(pg, f"lt_themes_{tag}", w, fails, must=("Themes", "Sectors of the S&P 500", "Pick a sector, or one or more themes"))
+            pick(pg, "#sl-th-sector-XLK")
+            pg.wait_for_timeout(700)
+            look(pg, f"lt_sheet_big_{tag}", w, fails, must=("more than a list holds (40)",), blue=False)
+            if pg.get_by_role("button", name="Add to my pick").is_enabled():
+                fails.append(f"{at}: a sector over 40 stocks can be added to the pick")
+            pg.get_by_role("button", name="Done").click()
+            pg.wait_for_timeout(500)
+            pick(pg, "#sl-th-big_tech")
+            pg.wait_for_timeout(700)
+            pg.get_by_role("button", name="Next theme").click()
+            pg.get_by_role("button", name="Previous theme").click()
+            pg.wait_for_timeout(500)
+            look(pg, f"lt_sheet_{tag}", w, fails, must=("Big Tech", "7 stocks", "3 of 22"), blue=False)
+            targets(pg, at, fails)
+            pg.get_by_role("button", name="Add to my pick").click()
+            pg.keyboard.press("Escape")
+            pg.wait_for_timeout(1500)
+            look(pg, f"lt_themes_picked_{tag}", w, fails, must=("Saves 7 checked stocks as “Theme: Big Tech”",))
             ctx.close()
-
-        # the retired page's My lists still works and still says it does not affect trading
-        ctx, pg = page(browser, dist, ListsMock(mc.CLOSED), w, h, "/rule")
-        pg.goto(mc.audit.APP + "/rule/retired?lists=1", wait_until="load")
-        pg.wait_for_selector("#ml-name", timeout=30000)
-        pg.wait_for_timeout(800)
-        look(pg, "lt_retired", w, fails, must=("My lists",), blue=False)
-        txt = pg.evaluate("document.body.innerText")
-        if "do not change current trading" not in txt:
-            fails.append(f"lists @{w}: the retired page lost its note that it does not affect trading")
-        ctx.close()

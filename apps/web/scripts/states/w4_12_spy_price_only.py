@@ -1,6 +1,6 @@
 # ruff: noqa: E501  (the browser scripts here are JavaScript inside strings, as in mobile_check.py)
 """W4-12 (#1226): the SPY line says it is price only, and with SPY's ex-dividend day (Fri 18 Dec 2026) in view Home's
-chart carries the footnote, fitting at 320 and 393 px."""
+chart carries the footnote (a line that opens to the full words), fitting at 320 and 393 px, closed and open."""
 from __future__ import annotations
 
 import datetime as dt
@@ -24,11 +24,13 @@ def run(browser, dist, fails: list[str]) -> None:
         try:
             pg.wait_for_selector(".chart-legend", timeout=10000)
             pg.wait_for_timeout(600)
+            closed = pg.evaluate(NOTE)
+            pg.click("[data-note=spy-dividend] summary")
             note = pg.evaluate(NOTE)
             tip = pg.evaluate("[...document.querySelectorAll('.chart-legend span[title]')].map((s) => s.title).find((t) => t.includes('price only')) || null")
         except Exception as e:
-            note, tip = None, str(e)[:80]
-        print(f"  {w}: tip={tip!r} note={note}")
-        if not tip or not note or "SPY went ex-dividend on" not in note[0] or not note[1] or note[2]:
+            closed, note, tip = None, None, str(e)[:80]
+        print(f"  {w}: tip={tip!r} closed={closed} open={note}")
+        if not tip or not note or not closed or "SPY paid a dividend in this view" not in closed[0] or not closed[1] or closed[2] or "SPY went ex-dividend on" not in note[0] or not note[1] or note[2]:
             fails.append(f"W4-12 at {w} px: tip {tip!r}, footnote {note}")
         ctx.close()

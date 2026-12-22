@@ -20,8 +20,8 @@ export function RulesHead({ at }: { at: "rules" | "lists" }) {
       <div className="rules-head">
         <h1 className="page-title">Rules</h1>
         <span className="rules-head-acts">
+          <Link to="/rule/rules/new" className="btn rules-btn primary rules-new"><span aria-hidden="true">+</span>New rule</Link>
           <button type="button" className="rules-btn rules-describe-btn" aria-haspopup="dialog" onClick={() => setDescribe(true)}>Describe an idea</button>
-          <Link to="/rule/rules/new" className="btn rules-btn primary rules-new">New rule</Link>
         </span>
       </div>
       <RulesSeg at={at} />

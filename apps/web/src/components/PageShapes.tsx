@@ -106,9 +106,7 @@ export function Shape({ page }: { page: SkeletonPage }) {
       return (
         <div className="psk-col">
           <Title w={64} />
-          <Card className="psk-rows">{[0, 1, 2].map((i) => (
-            <div key={i} className="psk-row" style={{ minHeight: 68 }}><div className="psk-col psk-grow"><L w="45%" h={13} /><L w="70%" h={11} /></div></div>
-          ))}</Card>
+          {[0, 1, 2].map((i) => <Card key={i} h={112}><L w="35%" h={16} /><L w="60%" h={11} /></Card>)}
           <L w={250} h={11} /><B w={120} h={44} s="chip" />
         </div>
       );

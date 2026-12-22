@@ -24,8 +24,8 @@ export function NetRows({ level, yours = [], kind = "default" }: { level: Level;
   return (
     <div className={`pf-groups pf-k-${kind}`}>
       {GROUPS.map((g) => (
-        <section key={g.id} aria-labelledby={`pf-g-${g.id}`}>
-          <h3 id={`pf-g-${g.id}`} className={g.id === "nets" ? "pf-grp pf-net" : "pf-grp"}><Chip d={GROUP_ICON[g.id]} small />{g.title}</h3>
+        <section key={g.id} aria-labelledby={`pf-g-${g.id}`} className={`pf-gcard pf-g-${g.id}`}>
+          <h3 id={`pf-g-${g.id}`} className="pf-grp"><Chip d={GROUP_ICON[g.id]} small />{g.title}</h3>
           <ul className="pf-rows">
             {g.rows.map((r) => (
               <li key={r.key} className="pf-row">
@@ -33,14 +33,14 @@ export function NetRows({ level, yours = [], kind = "default" }: { level: Level;
                 <b className="pf-row-val num">{yours.includes(r.key) ? "yours" : r.value(level)}</b>
                 <span className="pf-row-sent">{r.sentence}</span>
                 {yours.includes(r.key) ? <span className="pf-tag yours">yours to set</span>
-                  : g.id === "nets" ? <span className="pf-tag"><Lock /> On · locked</span> : null}
+                  : r.unused ? <span className="pf-tag unused">{r.unused}</span> : g.id === "nets" ? <span className="pf-tag"><Lock /> On · locked</span> : null}
               </li>
             ))}
           </ul>
         </section>
       ))}
-      <section className="pf-always" aria-labelledby="pf-g-always">
-        <h3 id="pf-g-always" className="pf-always-h">Always on</h3>
+      <section className="pf-gcard pf-g-nets pf-always" aria-labelledby="pf-g-always">
+        <h3 id="pf-g-always" className="pf-grp"><Chip d="M6 11 H18 V20 H6 Z M8.5 11 V8 A3.5 3.5 0 0 1 15.5 8 V11" small />Always on</h3>
         <p className="pf-row-sent">These keep {NAME} honest. No profile can switch them off, Custom included.</p>
         <ul>{ALWAYS_ON.map((a) => <li key={a}><Lock /> {a}</li>)}</ul>
       </section>

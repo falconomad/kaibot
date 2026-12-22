@@ -22,6 +22,7 @@ import { RuleExperiment } from "../components/Experiment";
 import { Tick } from "../components/Tick";
 import { HomeStatus, NewRunRow, TopHoldings, holdingRows } from "../components/StatusRows";
 import { type StartState, startState } from "../lib/startstate";
+import { RunBadges } from "../profiles/RunBadges";
 import { useBook } from "../components/useBook";
 import { mtmCurve } from "../lib/book";
 import { DailyNoteCard } from "../components/DailyNote";
@@ -246,13 +247,14 @@ export function Live() {
                 one above stays desktop only (the chart's legend has it, with the invested and cash line under it) */}
             {vsSame !== null && <span className="muted home-same" title={SAME_AMOUNT_NOTE}>{vsSameText(vsSame, spyAt, true, end?.spyGap)}</span>}
           </div>
+          <RunBadges run={run} />
           <FreshNote f={potFresh} what="Pot" />
           {/* P7-2 (#1633): stored figures always carry their time, and say they are being replaced */}
           {asOf && <p className="muted num home-asof" role="status">{asOfLine(asOf.at, online)}</p>}
           {run.kind === "paper" && !ended && !asOf && <ExtendedPot v={ext} />}
           {/* N7 (#724): the engine's record is ahead of what the database gave this screen */}
           {run.kind === "paper" && !ended && <FreshNote f={lagFreshness(beat?.detail)} what="Figures" />}
-          {next && <p className="muted home-next">{next}</p>}
+          {next && <Link to={DEST.rule} className="home-next"><svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6 H20 V20 H4 Z M4 10 H20 M8 3 V7 M16 3 V7" /></svg><span>{next}</span><Chevron /></Link>}
         </section>
         {meters?.limits && run.kind === "paper" && (
           <div className="desk-only meters home-meters" aria-label="Limits">
@@ -270,12 +272,12 @@ export function Live() {
           views peaks={shownBelow} endLine={endL?.pct ?? null}
           base={range === "ALL" || !shown.length ? { pot: run.amount_usd, spy: run.amount_usd, same: run.amount_usd }
             : { pot: shown[0].pot, spy: shown[0].spy, ...(shown[0].spyMatched !== undefined ? { same: shown[0].spyMatched } : {}) }}
-          markers={(chapters.data ?? []).filter((c) => c.version > 0 && c.from).map((c) => ({ session: c.from.slice(0, 10), label: "Changed" }))} />
-        {ranges.length > 1 && <div className="range" role="group" aria-label="Chart range">
+          markers={(chapters.data ?? []).filter((c) => c.version > 0 && c.from).map((c) => ({ session: c.from.slice(0, 10), label: "Changed" }))}
+          controls={ranges.length > 1 && <div className="range" role="group" aria-label="Chart range">
           {RANGES.filter(([k]) => ranges.includes(k)).map(([k, , label]) => <button key={k} type="button" aria-pressed={range === k} onClick={() => setRange(k)}>{label}</button>)}
           {/* S7-16: beside the buttons too, where the finger is (on a phone the pot's lines are above the screen by now) */}
           {rangeChange && <span className={`range-result num ${tone(rangeChange.usd)}`} aria-hidden="true">{signedMoney(rangeChange.usd)} ({rangeChange.pct})</span>}
-        </div>}
+        </div>} />
       </section>
       </ErrorBoundary>
 

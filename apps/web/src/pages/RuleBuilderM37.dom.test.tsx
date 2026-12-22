@@ -121,7 +121,7 @@ describe("B7-12 (#1629): no empty drafts; discard and duplicate from the builder
   it("a look at New rule and a change of a number store nothing until a signal is chosen", async () => {
     await mount(<RuleScreen />, { ctx, path: "/rule/rules/new", route: "/rule/rules/:id" });
     await settle();
-    await act(async () => { (document.querySelector('button[aria-label="10 stocks"]') as HTMLButtonElement).click(); });
+    await act(async () => { (document.querySelector('button[aria-label="Fewer: Buys from the top"]') as HTMLButtonElement).click(); });
     await settle(1000);
     expect(db.saves).toHaveLength(0);
     await act(async () => { button(/Calmest/)!.click(); });
@@ -175,7 +175,7 @@ describe("B7-17 (#1677): a save does not reload the whole library", () => {
     await mount(<RuleScreen />, { ctx, path: "/rule/rules/5", route: "/rule/rules/:id" });
     await settle(); await settle();
     const before = db.libs;
-    for (const n of ["10 stocks", "20 stocks", "5 stocks"]) {
+    for (const n of ["Fewer: Buys from the top", "Fewer: Buys from the top", "Holds longer: Keeps it until rank"]) {
       await act(async () => { (document.querySelector(`button[aria-label="${n}"]`) as HTMLButtonElement).click(); });
       await settle(1000);
     }
@@ -192,7 +192,7 @@ describe("W6-25 (#1599): a lock whose answer was lost", () => {
     await act(async () => { button("Lock and test…")!.click(); });
     await settle();
     for (const t of document.querySelectorAll<HTMLInputElement>(".rules-ticks input")) await act(async () => { t.click(); });
-    await act(async () => { button("Lock and run the test")!.click(); });
+    await act(async () => { button("Lock without holding")!.click(); });
     await settle(); await settle(); await settle();
     expect(page()).toContain("It was already locked: your first press went through and used 1 test.");
     expect(page()).not.toContain("Nothing was used");

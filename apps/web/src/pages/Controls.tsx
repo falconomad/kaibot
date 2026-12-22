@@ -16,6 +16,7 @@ import { flattenState } from "../lib/startstate";
 import { intentKeys } from "../lib/intentkey";
 import { Link } from "react-router-dom";
 import { NAME } from "../brand/brand";
+import { CardHead, IconChip, TILE_ICON } from "../components/Tiles";
 
 /** "Flatten and stop" between the click and the run's end (M9 1.2, #525): the engine keeps the command unapplied
  *  until every position is sold, so "waiting for the engine" would be wrong while the engine is online. */
@@ -72,13 +73,13 @@ export function Controls({ run, overview }: { run: Run; overview: Overview }) {
   const toggling = cmd.isPending && (cmd.variables?.kind === "pause" || cmd.variables?.kind === "resume");
   const ended = !["scheduled", "running", "paused"].includes(run.status);
   return (
-    <section className="card" aria-labelledby="ctl-h">
-      <h2 id="ctl-h">Controls</h2>
+    <section className="card ti-card tn-blue" aria-labelledby="ctl-h">
+      <CardHead icon="sliders" id="ctl-h">Controls</CardHead>
       <p className="muted" style={{ marginTop: 0, fontSize: "var(--t-sm)" }}>No trade-by-trade control. You can pause buying, or sell everything and end the run.{" "}
         {NAME} applies a command within about 10 seconds; nothing here changes until it does.</p>
       {ended ? <p>This run has {run.status}{run.end_reason ? `: ${run.end_reason}` : ""}. Start a new paper run under Settings › Runs and profiles.</p> : (
         <div style={{ display: "flex", gap: "var(--sp-3)", flexWrap: "wrap", alignItems: "center" }}>
-          <button className="full-sm" disabled={cmd.isPending} aria-busy={toggling || undefined} onClick={() => send(pc.kind)}>{toggling ? "Sending…" : pc.label}</button>
+          <button className="full-sm" disabled={cmd.isPending} aria-busy={toggling || undefined} onClick={() => send(pc.kind)}>{!toggling && <svg className="ctl-ic" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d={TILE_ICON[pc.kind === "pause" ? "pause" : "play"]} /></svg>}{toggling ? "Sending…" : pc.label}</button>
           {flat !== "none" ? null : <button className="danger full-sm" aria-haspopup="dialog" onClick={() => setConfirm(true)}>Sell everything and end the run…</button>}
           {/* #1340: the level is changed on the Rule page, in a sheet with a confirmation and a receipt */}
           <Link to="/rule" className="full-sm" style={{ fontSize: "var(--t-sm)", display: "inline-flex", alignItems: "center", minHeight: 44 }}>Change level on the Rule page ›</Link>
@@ -107,7 +108,7 @@ function FlattenSheet({ open, onClose, run, overview, stocks, value, busy, onCon
   stocks: number | null; value: number | null; busy: boolean; onConfirm: () => void }) {
   const w = flattenWords({ stocks, value, started: run.started_on, now: new Date(serverNow()), beat: overview.heartbeat.find((h) => h.process === "engine") });
   return (
-    <Sheet open={open} onClose={onClose} title={w.title}>
+    <Sheet open={open} onClose={onClose} title={<span className="ti-head mt-0" style={{ marginBottom: 0 }}><IconChip icon="warn" tone="red" size="l" /><span>{w.title}</span></span>}>
       <p>{w.what}{stocks === null && <span className="muted" role="status"> Loading what the run holds…</span>}</p>
       {w.when && <p>{w.when}</p>}
       <p><b>{w.ends}</b></p>

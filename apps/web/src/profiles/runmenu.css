@@ -1,0 +1,19 @@
+/* "Your paper runs" (F5), loaded with the menu */
+.kb-runlist { list-style: none; margin: 0; padding: 0; }
+.kb-runrow { width: 100%; height: auto; min-height: var(--row); display: flex; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-3) var(--sp-1);
+  border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--ink); text-align: left; font-size: var(--t-sm); }
+.kb-runlist li:first-child .kb-runrow { border-top: 0; }
+.kb-runrow-check { width: var(--sp-6); height: var(--sp-6); border-radius: var(--r-pill); flex: none; display: grid; place-items: center; }
+.kb-runrow-check.on { background: var(--sea); }
+.kb-runrow-check path { fill: none; stroke: var(--on-sea); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.kb-runrow-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.kb-runrow-tags { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
+.kb-role { font-size: var(--t-cap); font-weight: 600; padding: var(--sp-hair) var(--sp-2); border: 1px solid var(--rule-strong); border-radius: var(--r-tag); color: var(--slate); }
+.kb-runrow-end { text-align: right; max-width: 120px; color: var(--text-3); font-size: var(--t-cap); }
+.kb-runrow .kb-badge { min-height: 24px; }
+.kb-runmenu-actions { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-3); }
+.kb-runmenu-actions button { width: 100%; }
+.kb-side-words { font-size: var(--t-cap); color: var(--slate); }
+.kb-side-soon { font-size: var(--t-sm); margin: var(--sp-2) 0 0; }
+.kb-type-lab { display: block; font-size: var(--t-cap); font-weight: 600; color: var(--slate); margin-top: var(--sp-3); }
+.kb-type { width: 100%; min-height: var(--tap); box-sizing: border-box; font-size: var(--t-md); margin: var(--sp-1) 0; }

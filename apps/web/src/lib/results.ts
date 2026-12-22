@@ -4,7 +4,8 @@
 // Data, all from answers that exist today (until kb_results, #1349, is applied):
 // - kb_equity_series (lib/book.parseSeries): one close per session; with lib/book.mtmCurve the same amount in SPY.
 // - kb_overview.daily[].spy_ret: SPY's return per session.
-// - kb_tape fills (paged with p_before): the orders of each week, one row per order (fills grouped by client order id).
+// - kb_results_orders (migration 0100, #1639): the run's orders, one row per order. While it is not in the database, the
+//   same rows are made here from the kb_tape fills (paged with p_before, grouped by client order id).
 // - kb_book_closed (lib/multiday.parseSold): the result of each sale.
 // - kb_book at the period's start and at the latest close: what each stock added in the period.
 // Nothing here invents a figure: a value the sources do not give is null and the page prints "—" or says why.
@@ -166,7 +167,13 @@ export interface Order {
 }
 const STOP_REASONS = new Set(["stop", "failsafe_stop"]);
 
-export function ordersFrom(tape: TapeItem[], sold: Sold[] = []): Order[] {
+/** One order as kb_results_orders gives it (migration 0100), before the closed book fills what the fills do not say. */
+export interface OrderRow {
+  key: string; session: string; side: "buy" | "sell"; symbol: string; qty: number; avg_px: number; pnl_usd: number | null; reason: string | null;
+}
+
+/** The orders of the run's fills: what kb_results_orders does in the database (keep both the same). */
+export function groupFills(tape: TapeItem[]): OrderRow[] {
   const by = new Map<string, { fills: Fill[]; session: string }>();
   for (const t of tape) {
     if (t.kind !== "fill" || !(t.qty > 0) || !Number.isFinite(t.venue_px)) continue;
@@ -176,7 +183,7 @@ export function ordersFrom(tape: TapeItem[], sold: Sold[] = []): Order[] {
     g.fills.push(t);
     by.set(key, g);
   }
-  const out: Order[] = [];
+  const out: OrderRow[] = [];
   for (const [key, { fills, session }] of by) {
     const f0 = fills[0];
     const qty = fills.reduce((a, f) => a + f.qty, 0);
@@ -186,13 +193,29 @@ export function ordersFrom(tape: TapeItem[], sold: Sold[] = []): Order[] {
     if (f0.side === "sell") {
       const own = fills.filter((f) => f.pnl_usd !== null && f.pnl_usd !== undefined);
       if (own.length === fills.length) pnl = own.reduce((a, f) => a + (f.pnl_usd as number), 0);
-      else pnl = sold.find((s) => s.symbol === f0.symbol && s.closed === session)?.pnl ?? null;
     }
-    out.push({ key, session, side: f0.side, symbol: f0.symbol, qty, avgPx, pnl,
-      reason: reason ?? (f0.side === "sell" ? sold.find((s) => s.symbol === f0.symbol && s.closed === session)?.reason ?? null : null),
-      stop: STOP_REASONS.has(reason ?? "") });
+    out.push({ key, session, side: f0.side, symbol: f0.symbol, qty, avg_px: avgPx, pnl_usd: pnl, reason });
   }
-  return out.sort((a, b) => a.session.localeCompare(b.session) || (a.side === b.side ? a.symbol.localeCompare(b.symbol) : a.side === "sell" ? -1 : 1));
+  return out;
+}
+
+/** The page's orders, oldest first, sales before buys: a sale without its own result or reason takes the closed book's. */
+export function ordersOf(rows: OrderRow[], sold: Sold[] = []): Order[] {
+  return rows.map((r): Order => {
+    const closed = r.side === "sell" ? sold.find((s) => s.symbol === r.symbol && s.closed === r.session) : undefined;
+    return { key: r.key, session: r.session, side: r.side, symbol: r.symbol, qty: r.qty, avgPx: r.avg_px,
+      pnl: r.pnl_usd ?? closed?.pnl ?? null, reason: r.reason ?? closed?.reason ?? null, stop: STOP_REASONS.has(r.reason ?? "") };
+  }).sort((a, b) => a.session.localeCompare(b.session) || (a.side === b.side ? a.symbol.localeCompare(b.symbol) || a.key.localeCompare(b.key) : a.side === "sell" ? -1 : 1));
+}
+
+/** #1639: the run's orders in one call. No list (null: the function is not in the database yet): the tape is paged as before.
+ *  Any other failure stays an error. `complete` is false only when the paging stopped at its cap. */
+export async function runOrders(rpc: () => Promise<unknown>, tape: (before?: string) => Promise<TapeItem[]>, from: string):
+  Promise<{ rows: OrderRow[]; complete: boolean }> {
+  const got = await rpc();
+  if (Array.isArray(got)) return { rows: got as OrderRow[], complete: true };
+  const t = await tapeSince(tape, from);
+  return { rows: groupFills(t.items), complete: t.complete };
 }
 
 // ---------------------------------------------------------------- weeks

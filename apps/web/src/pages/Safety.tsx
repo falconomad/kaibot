@@ -1,9 +1,14 @@
 import "./safety.css";
+import { RunBadges } from "../profiles/RunBadges";
 import { useQuery } from "@tanstack/react-query";
+import { CheckTile } from "../components/CheckTile";
+import { IconChip, TileButton, TileLink, type TileIcon, type Tone } from "../components/Tiles";
+import { Ill } from "../profiles/Picker";
+import { runFacts, useRunProfile } from "../profiles/runs";
+import "../profiles/profiles.css";
 import { SkLines } from "../components/PageShapes";
 import { engineWords } from "../lib/enginewords";
 import { useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
 import { Accordion } from "../components/Accordion";
 import { StatusRow, allRed, noDecisionRows } from "../components/StatusRows";
 import { Sheet } from "../components/Sheet";
@@ -32,9 +37,9 @@ import { reconLine, reconcileFrom } from "../lib/reconcile";
 import { ReconcileAccept } from "../components/ReconcileAccept";
 import { deadmanCheck, readDeadmanState } from "../lib/deadman";
 import { EVENT_LABELS } from "../lib/eventNames";
-import { UNKNOWN_STOPS, holdingsLine } from "../lib/stopfacts";
+import { UNKNOWN_STOPS, endLine, holdingsLine } from "../lib/stopfacts";
 import { safetyLine } from "../lib/safetyline";
-import { CHECK_DOT, CHECK_WORD, accountCheck, guardCheck, type CheckState } from "../lib/safetychecks";
+import { accountCheck, guardCheck, stopsCheck } from "../lib/safetychecks";
 import { nextAction } from "../lib/nextaction";
 import { type RowState, type ShadowFailing, haltFeedFrom, haltFeedView, shadowFailing, shadowFailingText } from "../lib/haltfeed";
 import { Controls } from "./Controls";
@@ -47,7 +52,7 @@ const ageText = (s: number) =>
 const PROC: Record<string, { name: string; what: string; staleS: number }> = {
   engine: { name: NAME, what: "trades the run: reads prices, decides after a close, sends its orders in the last minutes of a session", staleS: 90 },
   // third audit, W-2: since #120 the watchdog never sells a multi-day stock (engine/watchdog.py, engine/failsafe.py)
-  watchdog: { name: "Backup guard", what: `separate process: if ${NAME} goes quiet it cancels unfilled buys and puts an emergency stop under multi-day stocks that have none`, staleS: 60 },
+  watchdog: { name: "Backup guard", what: `separate process: if ${NAME} goes quiet it cancels unfilled buys, and puts an emergency stop only under stocks whose rule uses stop orders`, staleS: 60 },
 };
 
 /** #1334 c: a process's state in words ("market_closed" is "Market closed", as in the header); the code in the tooltip. */
@@ -80,14 +85,15 @@ function Proc({ h }: { h: Heartbeat }) {
 
 /** What the two fail-safes do while the engine is silent (third audit, W-2: "flattens at 15:55 ET" and "closes every
  *  paper position" were the plan before #120). Since then neither sells a multi-day stock: they cancel unfilled buys,
- *  put an emergency stop order under each multi-day stock that has no stop order (10% below the last price:
+ *  put an emergency stop order under a multi-day stock only when its rule was pre-registered with stop orders
+ *  (failsafe.wants_stop, migration 0094, #1539; neither momentum rule was; 10% below the last price:
  *  engine/failsafe.py EMERGENCY_STOP_PCT, migration 0019) and sell day-trade shares only before the close. What they
  *  would do, not an order that exists now: whether a holding has a stop order is the book's to say (lib/stopfacts.ts). */
 export const WATCHDOG_TEXT = `A separate process on the same Mac. If ${NAME} goes quiet while the market is open, it cancels buys that have not filled `
-  + "and puts an emergency stop order, 10% below the last price, under each multi-day stock that has no stop order. "
+  + "and puts an emergency stop order, 10% below the last price, only under stocks whose rule was tested with stop orders (Trend momentum was not: it sells by its list). "
   + "At 15:55 ET it sells day-trade shares only. It does not sell the multi-day stocks.";
 export const SAFETY_NET_TEXT = `If ${NAME} has not checked in for more than 3 minutes while the market is open, the database does the backup guard's job by itself, even if your Mac is off: `
-  + "it cancels buys that have not filled and puts an emergency stop order under each multi-day stock that has none. "
+  + "it cancels buys that have not filled and puts an emergency stop order only under stocks whose rule was tested with stop orders. "
   + "At 15:56 ET it sells day-trade shares only. It does not sell the multi-day stocks.";
 
 // M10 1.22 (#447): generated from src/kaibot/engine/event_names.py (one registry of event names)
@@ -178,7 +184,7 @@ function ReleaseBehind({ code }: { code: string | null }) {
   );
 }
 
-const LINE_DOT = { ok: "var(--up)", calm: "var(--text-3)", warn: "var(--warn)", red: "var(--fail)" } as const;
+const LINE_TONE = { ok: "green", calm: "grey", warn: "amber", red: "red" } as const;
 
 /** v4 Engine (docs/design/mobile_first_v4.md, "Engine"): is it running, and is it safe. The status, a halt, four
  *  safety checks and today first; the technical detail (version, fingerprints, LLM budget, processes, halts, the
@@ -192,6 +198,7 @@ export function Health() {
   // W6-3 / B6-1 (#1577, #1517): the last-resort stop's readiness from migration 0093 (null until it is applied)
   const dm = useQuery({ queryKey: ["deadman_state"], queryFn: () => api.deadmanState().then(readDeadmanState), retry: false, ...poll(60_000) });
   const { run, overview, risk, red, stops = UNKNOWN_STOPS, overviewError, retryOverview } = useRunCtx();
+  const profile = runFacts(run, useRunProfile(run.id, run.kind === "paper").data);
   // N3: a refused broker answer links to the books sheet (the "Books and broker" check)
   const [books, setBooks] = useState(false);
   const openBooks = (ev: { preventDefault(): void }) => { ev.preventDefault(); setBooks(true); };
@@ -205,6 +212,7 @@ export function Health() {
   if (q.isPending || q.isError) return (
     <>
       <h1 className="page-title">Safety</h1>
+      <RunBadges run={run} />
       {/* #1340: the controls block also says a scheduled level change ("Balanced today; Hunter from …") until it applies */}
       {controls}
       {q.isPending ? <Skeleton /> : <ErrorState what="The engine's health" error={q.error} retry={() => q.refetch()} />}
@@ -236,6 +244,8 @@ export function Health() {
   const recon = reconcileFrom(engine?.detail);
   const shadow = shadowReviews(md, h.events.filter((e) => e.run_id === null || e.run_id === run.id));
   // #1525 (D6-4, A6-4): the trade-halt list's health (heartbeat `halts`) and a news check that keeps failing
+  // what the stocks held really have at the broker, from the book (never "4 of 4 have one" for a rule without stops)
+  const stopCheck = stopsCheck(stops);
   const feed = haltFeedFrom(engine?.detail);
   const feedView = feed ? haltFeedView(feed, chip.live) : null;
   const failing = shadowFailing(h.events.filter((e) => e.run_id === null || e.run_id === run.id));
@@ -247,8 +257,10 @@ export function Health() {
       {/* page_map_v5.md section 2 (#1322): Engine is now Safety: one status sentence, the two controls moved here from
           Run & settings, then the checks, today and the technical details */}
       <h1 className="page-title">Safety</h1>
-      <div className={`headline safety-line ${line.tone}`} role={line.tone === "red" ? "alert" : undefined}>
-        <i className={chip.live ? "ok-dot live-dot" : "ok-dot"} style={{ background: LINE_DOT[line.tone] }} aria-hidden="true" />
+      <RunBadges run={run} />
+      <div className="safety-cols"><div className="safety-state">
+      <div className={`ti-panel tn-${LINE_TONE[line.tone]} safety-line ${line.tone}`} role={line.tone === "red" ? "alert" : undefined}>
+        <IconChip icon={line.tone === "ok" || line.tone === "calm" ? "safety" : "warn"} size="l" tick={line.tone === "ok"} />
         <span><b>{line.state}</b> {line.next}
           <br /><span className="muted">{chip.text}{beatTs ? chip.fresh?.text && <> · <FreshNote f={chip.fresh} what={NAME} inline /></> : <> · has not checked in yet</>}</span></span>
       </div>
@@ -278,25 +290,27 @@ export function Health() {
         {noDecisionRows(md, chip.live ? null : h.events, stops)}
       </div>
 
-      {controls}
+      </div>
+      <div className="safety-controls">{controls}</div>
 
+      <div className="safety-checks">
       <h2 className="section-h">Safety checks</h2>
-      <ul className="rows">
+      <ul className="ck-grid">
         {/* W-3: the row says whether the engine runs (the chip's word). The heartbeat's raw `state` ("trading" is the
             retired intraday entry window, whatever blocks buys) stays in the sheet, as the engine's own word. */}
-        <CheckRow ok={chip.live ? "ok" : chip.asleep ? "asleep" : "problem"} name={NAME} line={!engine ? "never connected" : chip.asleep ? `${chip.text} · ${chip.sub}`
+        <CheckTile state={chip.live ? "ok" : chip.asleep ? "asleep" : "problem"} name={NAME} line={!engine ? "never connected" : chip.asleep ? `${chip.text} · ${chip.sub}`
           : chip.text}>
           <p>{PROC.engine.what}.</p>
           <div className="kv"><span>State</span><span /><span className="v">{procState(d.state)}</span>
             {d.host ? <><span>Computer</span><span /><span className="v">{shortHost(d.host)}</span></> : null}
             <span>Last check-in</span><span /><span className="v">{beatTs ? ageText(ageS(beatTs)) : "never"}</span>
             </div>
-        </CheckRow>
-        <CheckRow ok={guard.state} name="Backup guard" line={guard.line}>
+        </CheckTile>
+        <CheckTile state={guard.state} name="Backup guard" line={guard.line}>
           <p>{WATCHDOG_TEXT}</p>
           {guard.state === "asleep" && <p className="muted">It runs on the same Mac as {NAME} and sleeps with it outside market hours. That is expected.</p>}
-        </CheckRow>
-        <CheckRow ok={dead.ok} name="Last-resort stop" line={dead.line}>
+        </CheckTile>
+        <CheckTile state={dead.ok ? "ok" : "problem"} name="Last-resort stop" line={dead.line}>
           <p>{SAFETY_NET_TEXT}</p>
           {dead.problems.length > 0 && <p>Not ready: {dead.problems.join("; ")}.</p>}
           <div className="kv">
@@ -304,21 +318,27 @@ export function Health() {
             <span>Schedules</span><span /><span className="v">{(dm.data?.jobs ?? h.deadman.jobs).filter((j) => j.active).length} of 2 active</span>
             <span>Last check</span><span /><span className="v">{lastDead ? `${dateEt(lastDead.start)} ${clock(lastDead.start)} · ${lastDead.status}` : "not run yet"}</span>
           </div>
-        </CheckRow>
-        <CheckRow ok={account.state} name="Paper account" line={account.line}>
+        </CheckTile>
+        <CheckTile state={account.state} name="Paper account" line={account.line}>
           <p>{account.state === "problem" ? `The paper account holds positions or orders ${NAME} didn't place. Buying stays off until it is clean.`
             : account.state === "ok" ? `The paper account holds only what ${NAME} placed.`
             : `${NAME} checks this at every check-in. The page cannot tell what the account holds right now.`}</p>
-        </CheckRow>
+        </CheckTile>
+        {stopCheck && (
+          <CheckTile state={stopCheck.state} word={stopCheck.word} name="Stop orders" line={stopCheck.line}>
+            <p>{holdingsLine(stops, NAME)}</p>
+            {stops.byDesign.length > 0 && <p>{endLine(stops)}</p>}
+          </CheckTile>
+        )}
         {feedView && (
-          <CheckRow ok={feedView.state === "ok" || feedView.state === "asleep"} dot={FEED_DOT[feedView.state]} word={FEED_WORD[feedView.state]} name="Trade-halt list" line={feedView.line}>
+          <CheckTile state={feedView.state} word={FEED_WORD[feedView.state]} name="Trade-halt list" line={feedView.line}>
             {feedView.body.map((t) => <p key={t}>{t}</p>)}
-          </CheckRow>
+          </CheckTile>
         )}
         {recon ? (
-          <CheckRow id="books" ok={recon.ok} name="Records and broker" line={reconLine(recon)} open={books} setOpen={setBooks}>
+          <CheckTile id="books" state={recon.ok ? "ok" : "problem"} name="Records and broker" line={reconLine(recon)} open={books} setOpen={setBooks}>
             <ReconcileAccept state={recon} engineLive={chip.live} waiting={h.pending_commands.some((c) => c.kind === "accept_reconcile")} />
-          </CheckRow>
+          </CheckTile>
         ) : (
           <Sheet open={books} onClose={() => setBooks(false)} title="Records and broker">
             <p>{NAME} hasn't reported a check of its records against the broker yet. It checks again at its next start
@@ -328,10 +348,10 @@ export function Health() {
       </ul>
 
       <h2 className="section-h">Today</h2>
-      <ul className="rows">
+      <ul className="ti-tiles">
         {/* #1334 b: the weekly rule's decision (its last one and what comes next), not the retired dip rule's day scan,
             which moved into Technical details */}
-        {decision && <SheetRow head="Weekly decision" line={decision.line}>
+        {decision && <SheetRow head="Weekly decision" line={decision.line} icon="cal" tone="cyan">
           <p>{ruleName(decision.rule)} decides after a close{decision.rhythm ? `, ${decision.rhythm}` : ""}, and its orders go out near the next close (15:50 ET).</p>
           <div className="kv">
             <span>Last decision</span><span /><span className="v">{decision.last ? `after the close of ${day(decision.last)}` : "none yet"}</span>
@@ -339,8 +359,9 @@ export function Health() {
           </div>
         </SheetRow>}
         {(shadow.length > 0 || failing.length > 0) && <ShadowRow reviews={shadow} failing={failing} />}
-        <li><Link to="/rule#evidence" className="row"><span className="row-mid"><b>Rule</b><span className="muted">The ten-year test and the pass mark for real money</span></span>
-          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 6 L15 12 L9 18" /></svg></Link></li>
+        <li><TileLink to="/rule#evidence" tone="blue" lead={<IconChip icon="trend" />} title="Rule" sub="The ten-year test and the pass mark for real money" /></li>
+        {run.kind === "paper" && <li className={`pf-k-${profile.kind}`}><TileLink to="/settings?s=runs" tone={KIND_TONE[profile.kind]} lead={<Ill kind={profile.kind} />} title={`Profile: ${profile.chip}`}
+          sub={profile.netsOff.length ? `${profile.netsOff.length} safety net${profile.netsOff.length === 1 ? "" : "s"} off` : profile.filterOff ? "Market filter off" : profile.kind === "custom" ? "No safety net is switched off" : "Every safety net it uses is on and locked"} /></li>}
       </ul>
       {h.pending_commands.length > 0 && <p className="muted" style={{ fontSize: "var(--t-sm)", margin: 0 }}>Waiting for {NAME}: {h.pending_commands.map((c) => commandText(c.kind)).join(", ")}</p>}
 
@@ -379,40 +400,21 @@ export function Health() {
           </table>
         </section>
       </Accordion>
+      </div></div>
     </>
   );
 }
 
-/** #1525: the trade-halt list's row: green working, red after the alarm's time, amber unknown, grey when not in use. */
-const FEED_DOT: Record<RowState, string> = { ok: "var(--up)", problem: "var(--down)", unknown: "var(--warn-text)", asleep: "var(--stale)" };
+const KIND_TONE: Record<string, Tone> = { default: "blue", guided: "cyan", flexible: "violet", custom: "mauve" };
+
+/** #1525: the trade-halt list's tile: green working, red after the alarm's time, amber unknown, grey when not in use. */
 const FEED_WORD: Record<RowState, string> = { ok: "OK", problem: "Problem", unknown: "Not known", asleep: "Not in use" };
 
-/** One safety check: a dot, the name, one line; the detail opens in a sheet. */
-function CheckRow({ ok, name, line, children, id, dot, word, ...ctl }: { ok: boolean | CheckState; name: string; line: string; children: ReactNode; id?: string;
-  /** #1525: a dot colour and its word for a row with more than two states (the trade-halt list) */ dot?: string; word?: string;
-  open?: boolean; setOpen?: (v: boolean) => void }) {
-  const [own, setOwn] = useState(false);
-  const open = ctl.open ?? own, setOpen = ctl.setOpen ?? setOwn;
-  const st: CheckState = ok === true ? "ok" : ok === false ? "problem" : ok;
-  return (
-    <li id={id}>
-      <button type="button" className="row" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        <i className="ok-dot" data-state={st} style={{ width: 10, height: 10, borderRadius: "var(--r-pill)", flex: "none", background: dot ?? CHECK_DOT[st] }} aria-hidden="true" />
-        <span className="row-mid"><b>{name}</b><span className="muted">{line}</span></span>
-        <span className="sr-only">{word ?? CHECK_WORD[st]}</span>
-      </button>
-      <Sheet open={open} onClose={() => setOpen(false)} title={name}>{children}</Sheet>
-    </li>
-  );
-}
-
-function SheetRow({ head, line, children }: { head: string; line: string; children: ReactNode }) {
+function SheetRow({ head, line, icon, tone, children }: { head: string; line: string; icon: TileIcon; tone: Tone; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <li>
-      <button type="button" className="row" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        <span className="row-mid"><b>{head}</b><span className="muted">{line}</span></span>
-      </button>
+      <TileButton tone={tone} lead={<IconChip icon={icon} />} title={head} sub={line} onClick={() => setOpen(true)} />
       <Sheet open={open} onClose={() => setOpen(false)} title={head}>{children}</Sheet>
     </li>
   );
@@ -428,11 +430,8 @@ function ShadowRow({ reviews, failing = [] }: { reviews: ShadowReview[]; failing
   const when = (r: ShadowReview) => (r.session ? ` · ${day(r.session)}` : "");
   return (
     <li>
-      <button type="button" className="row" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        <span className="row-mid"><b>News check</b>
-          <span className="muted">{failLine ?? (first ? `${shadowLine(first)}${reviews.length > 1 ? ` · ${ruleName(first.rule)}` : ""}` : "")}</span>
-          <span className="observer-tag">watching only · no effect on trades</span></span>
-      </button>
+      <TileButton tone="violet" lead={<IconChip icon="eye" />} title="News check" onClick={() => setOpen(true)}
+        sub={<>{failLine ?? (first ? `${shadowLine(first)}${reviews.length > 1 ? ` · ${ruleName(first.rule)}` : ""}` : "")}<br /><span className="observer-tag">watching only · no effect on trades</span></>} />
       <Sheet open={open} onClose={() => setOpen(false)} title="News check (watching only)">
         <p><span className="observer-tag">watching only · no effect on trades</span></p>
         <p>Before the open an AI reviewer reads each multi-day plan and says what it would allow, halve or veto. It only

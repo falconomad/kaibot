@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Overview } from "../lib/api";
 import type { SeriesPoint } from "../lib/book";
 import { Results } from "./Results";
-import { AgainstTest, AgainstTestCard } from "../components/AgainstTest";
+import { AgainstTest, AgainstTestCard, TrackingEvidence } from "../components/AgainstTest";
 import { DownloadBlock } from "../components/Download";
 import { parseTracking } from "../lib/tracking";
 import { ctxFor, emptyOverview, paperRun, render, replayRun, text } from "./testkit";
@@ -48,6 +48,11 @@ describe("Against the test (#1363, #1291)", () => {
     expect(t).toMatch(/From the report of Fri 4 Dec/);
     expect(html).toContain("data-band");
   });
+  it("the Rule page's row says the verdict and the gap, with no link to a chart that is not there", () => {
+    const html = render(<dl><TrackingEvidence run={run} /></dl>, { ctx, seeds: [{ key: ["tracking", run.id], data: TRACK }] });
+    expect(text(html)).toContain("Not judged yet. 3 of 20 sessions so far. Average gap 0.48% a day (allowed: 0.10%).");
+    expect(html).not.toContain("<a ");
+  });
   it("never on a replay", () => {
     const r = replayRun();
     const t = text(render(<AgainstTest run={r} />, { ctx: ctxFor(r), seeds: [{ key: ["tracking", r.id], data: TRACK }] }));
@@ -61,11 +66,11 @@ describe("Against the test (#1363, #1291)", () => {
 
 const dl = (seeds: { key: unknown[]; data: unknown }[]) => render(<DownloadBlock run={run} series={series} />, { ctx, seeds });
 describe("Download (#1290)", () => {
-  it("S7-23: Results has one row for it, which opens a sheet; nothing of the statement is asked for before", () => {
-    const html = render(<Results />, { ctx, seeds: base });
-    expect(text(html)).toContain("Statement and downloads");
-    expect(html).toMatch(/<button type="button" class="more-row" aria-haspopup="dialog">/);
-    expect(text(html)).not.toContain("Statement (CSV)");
+  it("Results ends with the newest month's three files; the statement itself is in a sheet (S7-23)", () => {
+    const html = render(<Results />, { ctx, seeds: [...base, { key: ["statement", run.id, null], data: STATEMENT }] });
+    for (const b of ["December 2026 so far", "Statement (CSV)", "Fills (CSV) · 1", "Pot by day (CSV)"]) expect(text(html)).toContain(b);
+    expect(html).toMatch(/aria-haspopup="dialog">See the statement, any month</);
+    expect(text(html)).not.toContain("Adds up to the ledger");
   });
   it("the month's statement, its check, and the three files", () => {
     const t = text(dl([{ key: ["statement", run.id, null], data: STATEMENT }]));

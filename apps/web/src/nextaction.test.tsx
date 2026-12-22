@@ -1,6 +1,7 @@
 // #604 on the page: the "Next" line under the pot, the late daily prices notice (#645) on Home and Engine, and the one
 // freshness cue on the engine chip, the headlines and the Engine headline. The rules themselves are unit-tested in
 // lib/nextaction.test.ts and lib/freshness.test.ts.
+import { nextDecision } from "./lib/nextaction";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Health as HealthResp, Heartbeat, LlmBudget, Overview } from "./lib/api";
@@ -45,7 +46,7 @@ describe("Home: one 'Next' line under the pot", () => {
     vi.useFakeTimers({ now: new Date(EVENING), toFake: ["Date"] });
     const html = home(beat("2026-11-25T21:59:50Z", { rules: met }), [{ key: ["market-notices"], data: CAL }]);
     // #887 (W-14): the viewer's own time follows outside New York ("(21:50 your time)" in Berlin)
-    expect(html).toMatch(/<p class="muted home-next">Next: weekly orders on Wed 2 Dec at 15:50 ET( \(\d\d:\d\d your time\))?<\/p>/);
+    expect(html).toMatch(/<a class="home-next"[^>]*href="\/rule"[^>]*>.*?<span>Next: weekly orders on Wed 2 Dec at 15:50 ET( \(\d\d:\d\d your time\))?<\/span>/);
     // under the pot, in the hero
     expect(html.indexOf("home-next")).toBeGreaterThan(html.indexOf('class="hero num"'));
     expect(html.indexOf("home-next")).toBeLessThan(html.indexOf("home-chart"));
@@ -62,6 +63,18 @@ describe("Home: one 'Next' line under the pot", () => {
   });
   it("Home reads the calendar from the notices' cache and never asks for it", () => {
     expect(liveSrc).toMatch(/queryKey: \["market-notices"\], queryFn: skipToken/);
+  });
+});
+
+describe("the status strip's next decision", () => {
+  const md = (standing: object) => ({ multi_day: { rules: { trend_momentum: { standing } } } });
+  const TUE = Date.parse("2026-12-15T15:00:00Z"), THU = Date.parse("2026-12-17T15:00:00Z");
+  it("the session before the next weekly orders; today when it is today; nothing while orders are due or unknown", () => {
+    expect(nextDecision(md({ state: "sent", fill_session: "2026-12-16" }), THU)).toBe("Tue"); // orders Wed 23 Dec
+    expect(nextDecision(md({ state: "sent", fill_session: "2026-12-09" }), TUE)).toBe("today");
+    expect(nextDecision(md({ state: "due", fill_session: "2026-12-16" }), TUE)).toBeNull();
+    expect(nextDecision({ multi_day: { book: "ended", rules: {} } }, TUE)).toBeNull();
+    expect(nextDecision(null, TUE)).toBeNull();
   });
 });
 

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { TapeItem } from "./api";
 import type { SeriesPoint } from "./book";
-import { arrowMoney, arrowPct, comparison, contributions, defaultPeriod, figures, helpedHurt, mondayOf, ordersFrom, periods, points,
-  nextTapeBefore, span, tapeSince, weekEnd, weekSentence, weeks, type Order } from "./results";
+import { arrowMoney, arrowPct, comparison, contributions, defaultPeriod, figures, helpedHurt, mondayOf, periods, points,
+  groupFills, nextTapeBefore, ordersOf, runOrders, span, tapeSince, weekEnd, weekSentence, weeks, type Order } from "./results";
+import recorded from "./results.orders.fixture.json";
 
 const fill = (o: Partial<Extract<TapeItem, { kind: "fill" }>>): TapeItem => ({ kind: "fill", ts: "2026-12-09T20:59:00Z", side: "buy", qty: 1,
   venue_px: 10, shadow_px: null, fees: null, tag: null, symbol: "PG", strategy: "trend_momentum", trade_id: null, exit_reason: null, pnl_usd: null,
@@ -75,7 +76,7 @@ describe("results: orders and weeks", () => {
     fill({ side: "buy", symbol: "PG", qty: 10, venue_px: 150, ts: "2026-11-18T20:59:00Z" }),
     { kind: "event", ts: "2026-12-09T21:00:00Z", type: "x", payload: {} } as TapeItem,
   ];
-  const orders = ordersFrom(tape, sold);
+  const orders = ordersOf(groupFills(tape), sold);
   it("one row per order: fills of one client order id are one order at their average price", () => {
     const biib = orders.find((o) => o.symbol === "BIIB")!;
     expect(orders).toHaveLength(4);
@@ -184,5 +185,47 @@ describe("W6-9 (#1598): rows that share the page boundary's time are not skipped
   it("a page all at one instant still moves on", () => {
     expect(nextTapeBefore("2026-12-11T21:00:00.000Z", "2026-12-11T21:00:00.001Z")).toBe("2026-12-11T21:00:00.000Z");
     expect(nextTapeBefore("2026-12-11T21:00:00.000Z", undefined, false)).toBe("2026-12-11T21:00:00.000Z");
+  });
+});
+
+// #1639: one database run (made-up fills on a scratch Postgres with every migration applied), read both ways: `tape` is
+// kb_tape's answer, `orders` is kb_results_orders' answer.
+describe("#1639: kb_results_orders gives the page the same orders and totals as paging the tape", () => {
+  const rec = recorded as unknown as { tape: TapeItem[]; orders: Parameters<typeof ordersOf>[0] };
+  const noTape = async (): Promise<TapeItem[]> => { throw new Error("the tape must not be read"); };
+  const sold = [...new Set(rec.orders.filter((o) => o.side === "sell").map((o) => `${o.symbol}|${o.session}`))].slice(0, 6).map((k, i) => {
+    const [symbol, closed] = k.split("|");
+    return { rule: "trend_momentum", symbol, opened: "2026-11-01", closed, qty: 1, avgCost: 1, exitPx: 1, pnl: 100.25 * (i - 2), days: 9, reason: "rank" };
+  });
+  const both = async () => {
+    const one = await runOrders(async () => rec.orders, noTape, "2026-11-16");
+    const old = await runOrders(async () => null, async () => rec.tape, "2026-11-16");
+    return { one, old, a: ordersOf(old.rows, sold), b: ordersOf(one.rows, sold) };
+  };
+  it("the recording has the cases that matter: split orders, no order id, a result of its own, stops, a watchdog sale", () => {
+    expect(rec.tape.length).toBeGreaterThan(rec.orders.length);
+    expect(rec.orders.some((o) => !o.key.startsWith("c:"))).toBe(true);
+    expect(rec.orders.some((o) => o.pnl_usd !== null)).toBe(true);
+    for (const r of ["failsafe_stop", "watchdog_close"]) expect(rec.orders.map((o) => o.reason)).toContain(r);
+  });
+  it("order by order: the same, the price to the 6 places the database keeps", async () => {
+    const { a, b, one, old } = await both();
+    expect([one.complete, old.complete]).toEqual([true, true]);
+    expect(b.map((o) => ({ ...o, avgPx: 0 }))).toEqual(a.map((o) => ({ ...o, avgPx: 0 })));
+    b.forEach((o, i) => expect(Math.abs(o.avgPx - a[i].avgPx)).toBeLessThanOrEqual(5.1e-7));
+  });
+  it("the page's totals: every week's counts and sentence, and what each stock added to the cent", async () => {
+    const { a, b } = await both();
+    const days = [...new Set(a.map((o) => o.session))].sort();
+    const all = days.map((session) => ({ session, pot: 100_000, spy: 100_000, same: null, peak: 100_000, belowPct: 0, spyGap: 0 }));
+    expect(weeks(all, 100_000, b).map((w) => [w.monday, w.sold, w.bought, w.sentence, w.said]))
+      .toEqual(weeks(all, 100_000, a).map((w) => [w.monday, w.sold, w.bought, w.sentence, w.said]));
+    const end = { session: days[days.length - 1], positions: [] };
+    expect(contributions(null, end, b).map((c) => [c.symbol, c.usd, c.state])).toEqual(contributions(null, end, a).map((c) => [c.symbol, c.usd, c.state]));
+    expect(contributions(null, end, b).length).toBeGreaterThan(5);
+  });
+  it("an answer that is no list reads the tape; a failure is an error, never a quiet fallback", async () => {
+    expect((await runOrders(async () => ({ ok: true }), async () => rec.tape, "2026-11-16")).rows).toEqual(groupFills(rec.tape));
+    await expect(runOrders(async () => { throw new Error("not authorised"); }, async () => rec.tape, "2026-11-16")).rejects.toThrow("not authorised");
   });
 });

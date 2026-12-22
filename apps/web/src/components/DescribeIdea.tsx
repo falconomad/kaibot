@@ -17,6 +17,7 @@ import { CANNOT_SET, DRAFTER_OFF, DRAFT_COSTS, IDEA_EXAMPLES, IDEA_MAX, NOT_A_CA
   type Draft, type DraftAnswer } from "../lib/ruleDraft";
 import type { RuleFields } from "../lib/rules";
 import { NAME } from "../brand/brand";
+import "./hues.css";
 
 type Answer = DraftAnswer | { kind: "off" };
 type Lists = { id: number; name: string }[];
@@ -50,7 +51,7 @@ export default function DescribeIdea({ open, onClose, onDraft, lists }: { open: 
   return (
     <Sheet open={open} onClose={onClose} title="Describe an idea">
       <p style={{ marginTop: 0 }}>Write the idea in a sentence or two, or start from an example. {NAME} fills in the rule card as a draft for you to check and change.</p>
-      <p className="muted rules-note">{CANNOT_SET}</p>
+      <p className="idea-cannot">{CANNOT_SET}</p>
       {turns.length > 0 && (
         <ol className="idea-turns" aria-label="This conversation">
           {turns.map((x, i) => (
@@ -63,8 +64,8 @@ export default function DescribeIdea({ open, onClose, onDraft, lists }: { open: 
       )}
       {!off && (
         <div className="idea-chips" role="group" aria-label="Examples">
-          {IDEA_EXAMPLES.map((e) => (
-            <button key={e} type="button" className="chip-btn idea-chip" aria-pressed={text === e} onClick={() => setText(e)}>{e}</button>
+          {IDEA_EXAMPLES.map((e, i) => (
+            <button key={e} type="button" className={`chip-btn idea-chip hue-${["look", "when", "hold"][i % 3]}`} aria-pressed={text === e} onClick={() => setText(e)}>{e}</button>
           ))}
         </div>
       )}

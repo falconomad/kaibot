@@ -90,7 +90,7 @@ header.top { position: sticky; top: 0; z-index: var(--z-header); display: flex; 
   backdrop-filter: blur(14px); border-bottom: 1px solid var(--surface-2); }
 .brand { display: flex; align-items: center; min-height: 44px; color: var(--ink); }
 @media (hover: hover) { .brand:hover { color: var(--ink); } }
-/* the logo (components/Logo.tsx SIZE): Design's wordmark, 37.5 px tall on phones and 40 px above (stakeholder, 25 Nov 2026);
+/* the logo (components/Logo.tsx SIZE): Design's wordmark, 20 px tall on phones (the approved prototype, 22 Dec 2026) and 40 px above;
    lifted a little so its x-height, not its tall k and b, sits on the row's centre line (transform: no layout moves) */
 .logo { display: block; flex: none; height: 40px; overflow: visible; }
 .logo-word { transform: translateY(-8%); }
@@ -132,10 +132,13 @@ nav.topnav a.active { color: var(--ink); background: var(--surface-2); }
    the link is 44 px, its drawn shape (::before) 36 px */
 header.top .pill { display: inline-flex; align-items: center; min-height: 18px; padding: 0 6.5px; } /* token-exempt: the PAPER tag's optical padding, brand lockup */
 header.top .pill > span { white-space: pre; } /* " · BALANCED": a flex item would drop its leading space */
-/* S7-8 (#1648): while a rule runs as an experiment the pill opens its sheet; the button is a 44 px target around it */
-header.top .pill-btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; cursor: pointer; }
+/* S7-8 (#1648): while a rule runs as an experiment the pill opens its sheet; the button is a 44 px target around it, and
+   the tag in it keeps its place, its top on the logo's letters */
+header.top .pill-btn { display: inline-flex; align-items: flex-start; min-height: 44px; padding: 0; border: 0; background: none; cursor: pointer; }
 header.top .pill-btn .pill-exp { letter-spacing: 0.04em; }
 header.top .engine-chip { position: relative; isolation: isolate; border-color: transparent; background: transparent; }
+header.top .strip-asof { font-size: var(--t-cap); color: var(--slate); white-space: nowrap; }
+@media (min-width: 1100px) { header.top :is(.strip-asof, .strip-next) { display: none; } }
 header.top .engine-chip::before { content: ""; position: absolute; z-index: var(--z-behind); inset: var(--sp-1) 0; border: 1px solid var(--control); border-radius: var(--r-pill);
   background: var(--surface); transition: border-color var(--d-base) var(--ease); }
 @media (hover: hover) { header.top a.engine-chip:hover { border-color: transparent; } header.top a.engine-chip:hover::before { border-color: var(--rule-strong); } }
@@ -301,7 +304,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--sea); }
 @media (max-width: 760px) {
   /* v4: one-row top bar, 72 px (--topbar): mark, Paper, engine state. The run picker and the meters move to More and Home. */
   header.top { flex-wrap: nowrap; min-height: var(--topbar); padding: var(--sp-1) max(var(--sp-4), env(safe-area-inset-right)) var(--sp-1) max(var(--sp-4), env(safe-area-inset-left)); gap: var(--sp-2); }
-  .logo { height: 37.5px; }
+  .logo { height: 20px; }
   .logo-lg { height: 50px; }
   /* the chip never truncates (stakeholder, 27 Nov 2026): it keeps its width and one line; the trading line's compact
      form ("Holding · Closed", below) is what makes it fit at 360 px beside the logo and PAPER */
@@ -311,7 +314,8 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--sea); }
      its reason gives way first, and under 400 px it is left to the halt bar just below. PAPER is by the logo, so the
      chip itself keeps to the right (margin-left: auto) */
   header.top .spacer { display: none; } header.top .engine-chip { margin-left: auto; } header.top .pill { padding: 0 5.5px; } /* token-exempt: the PAPER tag's optical padding, brand lockup */
-  .brand-lockup .pill { margin-top: 0.25px; } .brand-row .pill { margin-top: -4px; } /* token-exempt: aligns the PAPER tag to the logo's cap height */
+  .brand-lockup { align-items: center; gap: var(--sp-2); } .brand-lockup .pill { margin-top: 0; } header.top .pill-btn { align-items: center; }
+  .brand-row .pill { margin-top: -4px; } /* token-exempt: aligns the PAPER tag to the logo's cap height */
   header.top .ts-chip b { flex: none; }
   nav.topnav, .hide-sm { display: none !important; }
   .meters { width: 100%; } .meter { flex: 1; min-width: 0; }
@@ -340,6 +344,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--sea); }
   .tabbar a:active { transform: scale(.94); }
   .tabbar a { position: relative; }
   .tabbar a.active { color: var(--text); }
+  .tabbar a.active svg { color: var(--sea-ink); } /* colour v6: the active tab's icon in blue, its label in ink */
   /* the active tab carries the point, 6 px, above its icon: two cues, not colour alone */
   .tabbar a.active::before { content: ""; position: absolute; top: 0; left: 50%; width: 6px; height: 6px; margin-left: -3px; border-radius: var(--r-pill); background: var(--live); } /* token-exempt: centres a 6 px dot */
   .tab-ico { position: relative; display: inline-flex; }
@@ -529,11 +534,27 @@ button.more-row { width: 100%; border: 0; border-top: 1px solid var(--line); bor
 .home-hero { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
 .home-label { margin: 0; font-size: var(--t-md); font-weight: 500; color: var(--text-2); }
 .home-hero .hero { font-size: var(--t-hero); line-height: 1.05; letter-spacing: -0.035em; }
-.home-change { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-5); font-size: var(--t-md); font-weight: 600; }
+.home-change { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); font-size: var(--t-md); font-weight: 600; }
+/* colour v6 (#1947, COLOURS.md 5): the pot's changes as pills, tint fill and tone text; the arrow and the sign stay */
+.home-change > :is(.gain, .loss, .flat) { display: inline-flex; align-items: center; gap: var(--sp-1); padding: var(--sp-hair) var(--sp-3); border-radius: var(--r-pill); }
+:is(.home-change, .hold-end, .tinted .row-end) > .gain { background: var(--gain-tint); box-shadow: inset 0 0 0 1px var(--gain-line); }
+:is(.home-change, .hold-end, .tinted .row-end) > .loss { background: var(--loss-tint); box-shadow: inset 0 0 0 1px var(--loss-line); }
+:is(.hold-end, .tinted .row-end) > :is(.gain, .loss) { padding: var(--sp-hair) var(--sp-2); border-radius: var(--r-pill); }
+/* a stock's row: its tile's tint fades into the card from the left (62%) */
+.hold-row, .tinted .row:not(.alert, .tn) { background: linear-gradient(90deg, var(--tint, transparent), transparent 62%); }
+:root[data-theme="light"] :is(.hold-row, .tinted .row:not(.alert, .tn)) { background: linear-gradient(90deg, var(--tint-l, transparent), transparent 62%); }
+.home-change > .flat { background: var(--surface-2); }
 /* S7-16 (#1653): the per cent beside each change, lighter than the dollars */
 .home-change .home-pct { font-weight: 500; }
+.home-change > * { white-space: nowrap; } .home-change > .home-same { white-space: normal; }
+/* phones, as drawn: both changes on one row, dollars only; the per cent stays for screen readers (the chart's legend and % view show it) */
+@media (max-width: 760px) { .home-change { gap: var(--sp-1) var(--sp-2); font-size: var(--t-sm); } .home-change > :is(.gain, .loss, .flat) { padding: var(--sp-hair) var(--sp-2); }
+  .home-change .home-pct { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 .range .range-result { align-self: center; margin-left: var(--sp-2); font-size: var(--t-sm); font-weight: 600; white-space: nowrap; }
 .home-meters { gap: var(--sp-3); }
+.home-meters .meter { flex: 1; width: 100%; max-width: none; box-sizing: border-box; padding: var(--sp-4) var(--sp-5); border-color: var(--ai-line); border-radius: var(--r-card); background: linear-gradient(135deg, var(--fill-violet), var(--ai-tint)), var(--fill-violet); }
+.home-meters .meter .row { flex-direction: column; align-items: flex-start; padding: 0; min-height: 0; background: none; }
+@media (min-width: 1100px) { .home-band { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 380px); align-items: start; } }
 .home-chart { display: flex; flex-direction: column; gap: var(--sp-3); }
 .home-section-link { display: flex; align-items: center; justify-content: space-between; min-height: var(--tap); color: var(--text); }
 .home-section-link h2 { margin: 0; font-size: var(--t-lg); font-weight: 600; }
@@ -541,8 +562,8 @@ button.more-row { width: 100%; border: 0; border-top: 1px solid var(--line); bor
 .hold-rows { list-style: none; margin: var(--sp-2) 0 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
 .hold-rows li + li { border-top: 1px solid var(--line); }
 .hold-row { display: flex; align-items: center; gap: var(--sp-4); width: 100%; min-height: var(--row); height: auto; padding: var(--sp-3) var(--sp-4); border: 0; border-radius: 0;
-  background: transparent; color: var(--text); font-weight: 400; text-align: left; }
-@media (hover: hover) { .hold-row:hover:not(:disabled) { background: var(--surface-2); filter: none; } }
+  color: var(--text); font-weight: 400; text-align: left; }
+@media (hover: hover) { .hold-row:hover:not(:disabled) { background-color: var(--surface-2); filter: none; } }
 .hold-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
 .hold-mid b { font-size: var(--t-md); } .hold-mid .muted { font-size: var(--t-cap); }
 .hold-end { display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-hair); font-size: var(--t-md); }
@@ -550,13 +571,17 @@ button.more-row { width: 100%; border: 0; border-top: 1px solid var(--line); bor
 /* live marks (19 Nov 2026): how fresh the figures are, in one small muted line, and a holding's change today */
 /* #604 freshness (components/Fresh.tsx): words only when a figure is not live; amber once stale. Nothing counts. */
 .fresh { margin: 0; font-size: var(--t-cap); color: var(--text-2); } .fresh.stale { color: var(--warn-text); }
-.home-next { margin: var(--sp-2) 0 0; font-size: var(--t-sm); }
+.home-next { display: flex; align-items: center; gap: var(--sp-3); margin: var(--sp-2) 0 0; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-row); font-size: var(--t-sm); text-decoration: none;
+  background: linear-gradient(135deg, var(--fill-blue), var(--sea-tint)), var(--fill-blue); border: 1px solid var(--sea-line); color: var(--ink); }
+.home-next > span { flex: 1; } .home-next > svg { flex: none; color: var(--sea-ink); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.home-next:active { transform: scale(.97); }
 .home-asof { margin: var(--sp-2) 0 0; font-size: var(--t-sm); }
 .day { color: var(--text-2); white-space: nowrap; }
 .hold-end .day, .hold-end .day span, .row-end .day, .row-end .day span { font-size: var(--t-cap); font-weight: 500; }
 .pbar { position: relative; display: block; height: 4px; max-width: 180px; border-radius: var(--r-pill); background: linear-gradient(90deg, var(--loss-tint), var(--surface-2) 50%, var(--gain-tint)); }
 .pbar i { position: absolute; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: var(--r-pill); background: var(--text); } /* token-exempt: centres a 10 px dot */
-.home-details { border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); }
+.home-details { border: 1px solid var(--ai-line); border-radius: var(--r-card); background: linear-gradient(120deg, var(--fill-violet), var(--ai-tint)), var(--fill-violet); }
+.home-details .muted { color: var(--slate); }
 .home-details > summary { list-style: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); min-height: var(--row); padding: var(--sp-3) var(--sp-5); font-weight: 600; }
 .home-details > summary::-webkit-details-marker { display: none; }
 .home-details > summary::after { content: "›"; margin-left: auto; color: var(--text-2); transition: transform var(--d-base) var(--ease); }
@@ -571,7 +596,9 @@ button.more-row { width: 100%; border: 0; border-top: 1px solid var(--line); bor
   /* S7-15 (#1652): on Home's phone chart SPY fully invested is a figure in Details, not a third legend line */
   .potchart.compact .spy-full { display: none; }
   .potchart.compact .chart svg { height: 170px; }
-  .home-chart .range { justify-content: space-between; } .home-chart .range button { flex: 1; }
+  .chart-foot { gap: var(--sp-2); } .chart-foot .chart-views button { padding: 0 var(--sp-3); } .chart-foot .range { padding: var(--sp-1); gap: 0; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); }
+  .chart-foot .range button { background: transparent; border-radius: var(--r-pill); } .chart-foot .range button[aria-pressed=true] { background: var(--ink); }
+  .chart-foot .range button { padding: 0 var(--sp-2); min-width: 44px; }
   .home-band { gap: var(--sp-3); }
 }
 /* v4 desktop item 2: one header row from 1280 px; the meters now live in Home's top band */
@@ -650,7 +677,7 @@ a.btn.sheet-cta { display: flex; align-items: center; justify-content: center; w
 /* ---------- v4 PR 6: the phone halt bar (Product, 16 Nov 2026) ---------- */
 .haltbar-wrap { display: none; }
 @media (max-width: 760px) {
-  .haltbar-wrap { display: block; position: sticky; top: var(--topbar); z-index: var(--z-haltbar); padding: 0 var(--sp-3); background: transparent; }
+  .haltbar-wrap { display: block; position: sticky; top: var(--hdr, var(--topbar)); z-index: var(--z-haltbar); padding: 0 var(--sp-3); background: transparent; }
   .haltbar { display: flex; align-items: center; width: 100%; min-height: var(--tap); height: var(--tap); padding: var(--sp-1) 0; border: 0; border-radius: 0;
     background: transparent; color: var(--text); font-weight: 500; text-align: left; }
   .haltbar:active:not(:disabled) { transform: none; } .haltbar:active:not(:disabled) .haltbar-in { transform: scale(.98); opacity: .85; }
@@ -730,6 +757,7 @@ a.btn.sheet-cta { display: flex; align-items: center; justify-content: center; w
 .chart-legend { gap: var(--sp-1) var(--sp-5); margin-bottom: var(--sp-2); font-size: var(--t-sm); color: var(--text-2); }
 .chart-legend b { color: var(--text); font-weight: 600; }
 .legend .sw.pot { border-top: 2.5px solid var(--s-pot); }
+.legend :has(> .sw.spy) { color: var(--s-spy-ink); }
 .legend .sw.spy { border-top: 3px dotted var(--s-spy); }
 .chart-caption { margin: 0 0 var(--sp-2); font-size: var(--t-cap); color: var(--text-2); }
 .chart-scale { display: none; position: absolute; top: 0; right: 0; bottom: 0; width: 11%; pointer-events: none; }
@@ -747,14 +775,15 @@ header.top .ts-chip.red::before { border-color: var(--fail); }
 @media (max-width: 420px) {
   header.top .ts-chip { padding: 0 var(--sp-2); }
 }
+/* " · EXP" made the row wider than the phone: at 360 px with every status, at 390 px with "Sell only · Holiday", at 430 px
+   with the full words. The tag reads PAPER on every phone and still opens the experiment (its spoken name
+   says so) */
+@media (max-width: 760px) { header.top .pill-btn .pill-exp { display: none; } }
 /* the smallest phones, 320-340 px (mobile audit, 4 Dec 2026): at 320 the one-row header was 7 px wider than the screen with
    "Sell only · Open", so every page scrolled sideways. Here the header's side padding is 12 px, its gap 6 px, the chip's
-   padding 6 px and the logo 34 px (the brand row's own rule: PAPER's top on the letters' top, (44 - 34) / 2 - 8% of 34
-   = 2.3 px), which leaves room for the longest compact line ("Sell only · Early"). 360 px and up are unchanged (359,
-   not 360: the token lint's set has both, and 360 is the check's smallest phone with the 37.5 px logo). */
+   padding 6 px. */
 @media (max-width: 359px) {
   header.top { padding-left: max(var(--sp-3), env(safe-area-inset-left)); padding-right: max(var(--sp-3), env(safe-area-inset-right)); gap: var(--sp-1); }
-  header.top .logo { height: 34px; } header.top .brand-lockup .pill { margin-top: 2.3px; } /* token-exempt: aligns the PAPER tag to the logo's cap height */
   header.top .ts-chip, header.top .engine-chip { padding: 0 var(--sp-1); }
 }
 /* the experiment tag on the narrowest phones (mobile audit follow-up, 4 Dec 2026): it keeps its flask and word on one
@@ -784,6 +813,22 @@ header.top .ts-chip.red::before { border-color: var(--fail); }
 /* M-6: a phone turned sideways (852x393) is wider than 760 px and gets the desktop header, which was sticky and took
    175 px of a 393 px screen. On a short touch screen the header scrolls away with the page. */
 @media (max-height: 500px) and (pointer: coarse) { header.top { position: static; } }
+/* #1915 (approved prototype, Product 22 Dec): below 1,100 px the top bar is the logo, PAPER and the run switcher (a long
+   name ends in an ellipsis); the trading status chip is a full-width strip directly under it, always whole, its tone
+   amber or red when something is wrong, still a link to Safety. The sticky halt bar sits right under it: --hdr is the header's own height, measured (Shell.tsx useHeaderHeight). */
+@media (max-width: 1099px) {
+  header.top:has(.kb-runsw) { flex-wrap: wrap; row-gap: 0; }
+  header.top:has(.kb-runsw) .brand-lockup { flex: none; margin-right: 0; }
+  header.top:has(.kb-runsw) .spacer { display: none; } /* the pill takes that room: a short run name stays whole */
+  header.top:has(.kb-runsw) nav.topnav a { padding: 0 var(--sp-1); }
+  header.top:has(.kb-runsw) .kb-runsw { margin-left: auto; flex: 1 1 0; min-width: 0; max-width: fit-content; }
+  header.top:has(.kb-runsw) .engine-chip { order: 9; flex: 1 0 100%; margin-left: 0; justify-content: flex-start; }
+  /* a calm strip is plain text, as in the prototype; a warning and a halt keep a border in their tone */
+  header.top:has(.kb-runsw) .engine-chip:not(.red, .warn)::before { border-color: transparent; background: none; }
+  header.top:has(.kb-runsw) .engine-chip:not(.red, .warn) { padding: 0; }
+  header.top .strip-asof { margin-left: auto; padding-left: var(--sp-2); }
+  header.top:has(.kb-runsw) .engine-chip.warn::before { border-color: var(--warn-line); }
+}
 /* M-10: iOS Safari zooms the page when a control under 16 px takes focus, and does not zoom back. */
 @media (pointer: coarse) { select, select.chip { font-size: var(--t-md); } }
 /* M-9: a flick at the end of a sheet no longer scrolls the page behind it */
