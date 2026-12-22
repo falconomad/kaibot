@@ -82,12 +82,12 @@ describe("the switcher", () => {
     expect(btn.hasAttribute("aria-label")).toBe(false); // its name is its text
     expect(btn.textContent).toBe("Run: Main run kaibo default. Change run");
     await doing(() => { btn.click(); });
-    await until(".kb-runrow");
+    await until("[data-testid='run-row']");
     const t = page();
     expect(t).toContain("Your paper runs");
-    const rows = all(".kb-runrow");
+    const rows = all("[data-testid='run-row']");
     expect(rows.map((r) => r.querySelector("b")!.textContent)).toEqual(["Main run", "Custom test"]);
-    expect(rows[0].getAttribute("aria-current")).toBe("true");
+    expect(rows[0].getAttribute("aria-pressed")).toBe("true");
     expect(rows[1].textContent).toContain("Custom");
     expect(rows[1].textContent).toContain("Safety nets off · 1");
     expect(rows[0].querySelector(".kb-badge")).toBeNull();
