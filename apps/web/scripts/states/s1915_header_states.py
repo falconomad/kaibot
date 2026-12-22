@@ -5,7 +5,9 @@ At 320, 360, 393, 430 and 820 px, with a halt, sells only, a pause, safety nets 
 ("Not running · market closed", the longest everyday status):
 - no page is wider than the screen, and nothing in the top bar passes its edge;
 - the trading status shows, whole and on the screen, in the top bar or in the strip under it (never only in the page);
-- with nets off, the "Safety nets off" badge shows, whole."""
+- with nets off, the "Safety nets off" badge shows, whole;
+- a run name of 14 characters or fewer ("Paper 1") is never cut in the run switcher (profiles_v1.md 3.8), from 360 px;
+- on a scrolled phone the halt bar sits right under the top bar: no strip of the page shows between them."""
 from __future__ import annotations
 
 import datetime as dt
@@ -61,10 +63,15 @@ MEASURE = r"""([w, status]) => {
   const top = leaves(document.body).filter((e) => !e.closest('main, nav, [role=dialog]') && e.getBoundingClientRect().bottom < 220);
   const said = top.filter((e) => words.test(e.textContent));
   const badge = leaves(document.querySelector('main') || document.body).filter((e) => /Safety nets off/.test(e.textContent));
-  return { page: document.documentElement.scrollWidth,
+  const name = document.querySelector('header.top .kb-runsw-name');
+  return { cut: name && name.textContent.length <= 14 && name.scrollWidth > name.clientWidth ? name.textContent : null, page: document.documentElement.scrollWidth,
     past: [...document.querySelectorAll('header.top > *')].filter((e) => shown(e) && e.getBoundingClientRect().right > w + 0.5).map((e) => `${e.className.toString().split(' ')[0]} ends at ${Math.round(e.getBoundingClientRect().right)}`),
     status: said.length > 0, statusWhole: said.some(whole), badge: badge.some(whole) };
 }"""
+
+
+GAP = """() => { const b = document.querySelector('.haltbar-wrap'), h = document.querySelector('header.top').getBoundingClientRect();
+  if (!b || !b.getBoundingClientRect().height) return null; return Math.round(b.getBoundingClientRect().top - h.bottom); }"""
 
 
 def run(browser, dist, fails: list[str]) -> None:
@@ -86,6 +93,14 @@ def run(browser, dist, fails: list[str]) -> None:
                     bad.append("the trading status is cut off or off the screen" if m["status"] else f"no trading status at the top (want {re.sub(r'[()?]', '', words)})")
                 if state == "nets off" and not m["badge"]:
                     bad.append("no whole 'Safety nets off' badge")
+                if m["cut"] and w >= 360:
+                    bad.append(f"the run's name {m['cut']!r} is cut")
+                if state == "halt" and path == "/" and w < 761:
+                    pg.evaluate("scrollTo(0, 500)")
+                    pg.wait_for_timeout(300)
+                    gap = pg.evaluate(GAP)
+                    if gap is None or not -1 <= gap <= 4:
+                        bad.append(f"scrolled, the halt bar is {gap} px under the top bar (want 0 to 4)")
                 if bad:
                     fails.append(f"top bar at {w} px, {state}, {path}: {'; '.join(bad)}")
                 print(f"  {w} {state} {path}: {'; '.join(bad) or 'fits'}")
