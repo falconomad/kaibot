@@ -19,3 +19,6 @@ export function useSideRuns(caps: Capabilities | null | undefined) {
 }
 
 export const pctWords = (v: number | null) => (v === null ? null : `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(1)}%`);
+
+/** The known gap (docs/api/profiles.md, side runs): shown once with every side run's results. */
+export const SIDE_CAP_GAP = "Daily loss cap: a side run sees opening and closing prices only, so some buys may differ from the main run (marked in its orders).";

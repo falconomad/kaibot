@@ -15,7 +15,7 @@ import { KIND_COLOUR } from "./colour";
 import { profileErrorWords } from "./errors";
 import { PK, profilesRpc } from "./rpc";
 import { kindChip } from "./runs";
-import { pctWords, sideWords } from "./side";
+import { pctWords, SIDE_CAP_GAP, sideWords } from "./side";
 import "./badge.css";
 import "./runmenu.css";
 
@@ -71,6 +71,7 @@ export function SideRunPage() {
             {total && <> · <span className={(r.total_change_pct ?? 0) >= 0 ? "gain" : "loss"}>{total} since the start</span></>}</>}</p>
         {r.not_tested && <p className="muted" style={{ margin: 0 }}>Custom paper run: not tested.</p>}
         {r.note && <p className="muted" style={{ margin: 0 }}>{r.note}</p>}
+        <p className="muted kb-side-gap" style={{ fontSize: "var(--t-cap)", margin: 0 }}>{SIDE_CAP_GAP}</p>
         <p className="muted" style={{ fontSize: "var(--t-cap)", margin: 0 }}>Played each evening with {NAME}&apos;s paper fill model at the closing price; never sent to
           Alpaca. {r.status !== "active" ? `This side run has ${r.status === "promoted" ? "become the main run" : r.status}.` : ""}</p>
       </section>
