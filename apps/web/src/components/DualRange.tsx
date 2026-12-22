@@ -2,15 +2,10 @@
 // above the line and one below, so the thumbs never sit on each other; each keeps its own real min and max, and both are
 // placed on the same axis (`from` to `to`). Each number also has - and + buttons for one step, and arrow keys work.
 import type { CSSProperties } from "react";
+import { lane } from "../lib/builderPics";
 import "./dualrange.css";
 
 export interface DualEnd { label: string; value: number; min: number; max: number; say: string; fewer: string; more: string; onChange: (v: number) => void }
-
-/** Where an input spanning min..max sits on the axis from..to, for a 32 px thumb whose centre moves inside the lane. */
-export function lane(min: number, max: number, from: number, to: number): { "--l": number; "--w": number } {
-  const span = Math.max(1, to - from);
-  return { "--l": (min - from) / span, "--w": (max - min) / span };
-}
 
 export function DualRange({ lo, hi, from, to }: { lo: DualEnd; hi: DualEnd; from: number; to: number }) {
   const at = (v: number) => (v - from) / Math.max(1, to - from);

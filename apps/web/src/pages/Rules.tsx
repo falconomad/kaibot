@@ -12,7 +12,7 @@ import { experimentsOf, Whole } from "../components/Experiment";
 import { Sheet } from "../components/Sheet";
 import { RulesHead } from "../components/RulesHead";
 import { experimentView, findExperiment } from "../lib/experiment";
-import { library, retire, saveDraft } from "../lib/rulesApi";
+import { deviceStore, library, retire, saveDraft } from "../lib/rulesApi";
 import { BUDGET_WHY, GROUPS, budgetLine, copyName, discarded, groupOfRule, stateLine, type Group, type StoredRule } from "../lib/rules";
 import { TEMPLATES_NOTE, TemplateCards } from "../components/RuleTemplates";
 import { LIVE_TEMPLATE } from "../lib/ruleTemplates";
@@ -39,12 +39,12 @@ export function Rules() {
   const nav = useNavigate();
   const gone = (useLocation().state as { discarded?: string } | null)?.discarded ?? null;
   const budget = lib.data?.budget ?? null;
-  const [road, setRoad] = useState(() => !roadSeen());
+  const [road, setRoad] = useState(() => !roadSeen(deviceStore));
   return (
     <>
       <RulesHead at="rules" />
       {gone && <p className="banner rules-banner" role="status">Discarded the draft “{gone}”.</p>}
-      {road && <RoadCards onDone={() => { setRoadSeen(); setRoad(false); }} />}
+      {road && <RoadCards onDone={() => { setRoadSeen(deviceStore); setRoad(false); }} />}
       <p className="rules-budget">
         <span className="num" role="status">{lib.isPending ? "Tests left this month: …" : budgetLine(budget)}</span>
         <button type="button" className="rules-i" aria-label="Why tests are limited" aria-haspopup="dialog" onClick={() => setWhy(true)}>i</button>

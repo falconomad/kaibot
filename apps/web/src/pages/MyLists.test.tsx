@@ -2,7 +2,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Item } from "../lib/tickers";
-import { MyListsCard, type ListEditor } from "./MyLists";
+import { MyListsCard } from "./MyLists";
+import type { ListEditor } from "../lib/hooks/useLists";
 import { StockLists } from "./StockLists";
 import { glitches, hasAlert, render, text, type Seed } from "./testkit";
 
