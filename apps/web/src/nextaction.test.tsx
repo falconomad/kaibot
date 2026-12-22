@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Health as HealthResp, Heartbeat, LlmBudget, Overview } from "./lib/api";
 import { parseBook, parseSeries } from "./lib/book";
-import { Live } from "./pages/Home";
+import { Live, loadLow } from "./pages/Home";
 import { Health } from "./pages/Safety";
 import { HeadlineCard } from "./components/Headlines";
 import { FreshNote } from "./components/Fresh";
@@ -14,6 +14,7 @@ import { dataLateText } from "./lib/healthwords";
 import { ctxFor, emptyOverview, paperRun, render, text } from "./pages/testkit";
 import liveSrc from "./pages/Home.tsx?raw";
 import css from "./app.css?raw";
+await loadLow(); // Home's second file, as on a page that has settled
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
 vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });

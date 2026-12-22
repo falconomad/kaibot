@@ -9,12 +9,13 @@ import type { ReactElement } from "react";
 import { HomeStatus } from "./components/StatusRows";
 import { BookChecks } from "./components/Book";
 import { engineChip } from "./components/Shell";
-import { Live } from "./pages/Home";
+import { Live, loadLow } from "./pages/Home";
 import { bookChecks, parseBook, parseSeries, potNow } from "./lib/book";
 import { needsStop } from "./lib/exits";
 import { engineClock, marketHours } from "./lib/engineclock";
 import type { Heartbeat, Overview } from "./lib/api";
 import { ctxFor, emptyOverview, paperRun, render, text } from "./pages/testkit";
+await loadLow(); // Home's second file, as on a page that has settled
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
 vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });

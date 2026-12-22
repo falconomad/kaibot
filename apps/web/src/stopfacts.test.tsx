@@ -27,10 +27,11 @@ import { FAILSAFE_TEXT, FAILSAFE_NONE, UNKNOWN_STOPS, allByDesign, anyStop, endL
 import { Health, SAFETY_NET_TEXT, WATCHDOG_TEXT } from "./pages/Safety";
 import { HowItDecides } from "./pages/HowItDecides";
 import { steps } from "./lib/helpwords";
-import { Live } from "./pages/Home";
+import { Live, loadLow } from "./pages/Home";
 import { Positions } from "./pages/Positions";
 import { ctxFor, emptyOverview, paperRun, render, text, type Seed } from "./pages/testkit";
 import { RAW_BOOK } from "./pages/testkit-book";
+await loadLow(); // Home's second file, as on a page that has settled
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
 vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
