@@ -8,6 +8,7 @@ import { useAnnounce } from "../lib/a11y";
 import { RadioGroup } from "../components/ConfigControls";
 import { Sheet } from "../components/Sheet";
 import { StockBadge } from "../components/StockBadge";
+import { TileStack } from "../components/TileStack";
 import { companyName, searchCompanies } from "../lib/companies";
 import { Link } from "react-router-dom";
 import { StockSummary } from "../components/StockSummary";
@@ -342,27 +343,10 @@ export function MyListsCard({ ed }: { ed: ListEditor }) {
 function LCard({ name, meta, symbols, used = null, plus = false }: { name: string; meta: string; symbols?: string[]; used?: string | null; plus?: boolean }) {
   return (<>
     <span className="kb-lcard-top">{plus && <span aria-hidden="true" className="kb-lcard-plus">+</span>}<span className="kb-lcard-name">{name}</span><span aria-hidden="true" className="kb-radio" /></span>
-    {symbols && symbols.length > 0 && <LogoStack symbols={symbols} />}
+    {symbols && symbols.length > 0 && <TileStack symbols={symbols} className="kb-lstack" />}
     <span className="num kb-lcard-meta">{meta}</span>
     {used && <span className="kb-lcard-used">{used}</span>}
   </>);
-}
-
-/** Most logos on a saved list's card; a longer list shows one fewer and "+N" for the rest. */
-export const STACK_MAX = 5;
-/** A saved list's company logos, stacked (stakeholder, 25 Nov 2026): overlapping circles, ringed in the card's colour.
- *  The same StockBadge as the chips, so the same logo URLs, domain lookup and caches (lib/logos.ts): a ticker is looked up
- *  once per page and kept in localStorage, so a reload or a change of selection asks nothing again. Decoration only: the
- *  card's name carries the tickers for screen readers. */
-export function LogoStack({ symbols }: { symbols: string[] }) {
-  const shown = symbols.length > STACK_MAX ? symbols.slice(0, STACK_MAX - 1) : symbols;
-  const more = symbols.length - shown.length;
-  return (
-    <span className="kb-lstack" aria-hidden="true">
-      {shown.map((s) => <StockBadge key={s} symbol={s} size={28} />)}
-      {more > 0 && <b className="num">+{more}</b>}
-    </span>
-  );
 }
 
 /** What is said when tickers are added or a check is answered (#327). */

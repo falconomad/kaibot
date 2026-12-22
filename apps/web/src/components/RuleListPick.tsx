@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { RadioGroup } from "./ConfigControls";
 import { StockBadge } from "./StockBadge";
+import { TileStack } from "./TileStack";
 import { api } from "../lib/api";
 import { useAnnounce } from "../lib/a11y";
 import {
@@ -80,7 +81,7 @@ export function ListPicker({ value, onChange }: { value: string | null; onChange
         return { value: l.name, label: `${l.name}: ${syms.length} tickers`, description: syms.slice(0, 8).join(", "),
           content: <span className="rules-tile-in">
             <span className="rules-tile-top"><b>{l.name}</b><span className="rules-dot" aria-hidden="true" /></span>
-            <Stack symbols={syms} />
+            <TileStack symbols={syms} />
             <span className="muted rules-tile-meta">{syms.length} ticker{syms.length === 1 ? "" : "s"} · {listFit(syms.length)}</span>
           </span> };
       })} />
@@ -90,16 +91,6 @@ export function ListPicker({ value, onChange }: { value: string | null; onChange
 export function useSavedList(name: string | null): SavedList | null {
   const lists = useQuery({ queryKey: ["tickerLists"], queryFn: api.tickerLists, staleTime: 60_000, enabled: !!name, retry: (n, e) => !isMissingFunction(e) && n < 1 });
   return name ? lists.data?.lists.find((l) => l.name === name) ?? null : null;
-}
-
-export function Stack({ symbols }: { symbols: string[] }) {
-  const shown = symbols.length > 5 ? symbols.slice(0, 4) : symbols;
-  return (
-    <span className="rules-stack" aria-hidden="true">
-      {shown.map((s) => <StockBadge key={s} symbol={s} size={28} />)}
-      {symbols.length > shown.length && <b className="num">+{symbols.length - shown.length}</b>}
-    </span>
-  );
 }
 
 /** The check of the chosen list: a tally, then the refused and still-checking tickers with their reason, then the rest. */

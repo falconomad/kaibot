@@ -31,13 +31,7 @@
 .kb-lcard-used { font-size: var(--t-cap); color: var(--ink); line-height: 1.3; }
 .kb-lcard[aria-checked=true] .kb-lcard-meta { color: var(--sea-ink); }
 .kb-lcard[aria-checked=true] .kb-radio { border-color: var(--sea); background: var(--sea); box-shadow: inset 0 0 0 3px var(--sea-tint); }
-/* A saved list's logos, stacked (25 Nov): StockBadge tiles as circles, each ringed 2 px in the card's colour; "+N" last. */
-.kb-lstack { display: flex; padding: var(--sp-hair) 0 var(--sp-hair) var(--sp-2); }
-.kb-lstack > * { margin-left: calc(var(--sp-2) * -1); border-radius: var(--r-pill); -webkit-mask: none; mask: none; box-shadow: 0 0 0 2px var(--surface); }
-.kb-lstack .badge::after { content: none; }
-.kb-lstack .badge:not(.logo) { letter-spacing: -.05em; } /* --ink on the theme's tint, as every tile (#720) */
-.kb-lstack b { position: relative; display: flex; align-items: center; padding: 0 var(--sp-2); border-radius: var(--r-pill); background: var(--surface-2); color: var(--slate); font-size: var(--t-cap); }
-.kb-lcard[aria-checked=true] .kb-lstack > * { box-shadow: 0 0 0 2px var(--sea-tint); }
+.kb-lcard[aria-checked=true] { --ring: var(--sea-tint); }
 .kb-ml-field { display: flex; flex-direction: column; gap: var(--sp-2); }
 .kb-ml-field > .kb-search { flex: none; } /* in a column, 220px basis became 220px of height (18 Nov) */
 .kb-ml-label { font-size: var(--t-cap); font-weight: 600; color: var(--slate); }

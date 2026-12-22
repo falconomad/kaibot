@@ -6,7 +6,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { useRunCtx } from "./Shell";
-import { ListCheck, Stack, useListCheck } from "./RuleListPick";
+import { ListCheck, useListCheck } from "./RuleListPick";
+import { TileStack } from "./TileStack";
 import { api } from "../lib/api";
 import type { Themes } from "../lib/config";
 import { LIST_MIN } from "../lib/rules";
@@ -102,7 +103,7 @@ export function ThemeLists({ onSaved, idPrefix = "th", picked }: {
               onClick={() => { setSave({ kind: "idle" }); setKeys((xs) => (on ? xs.filter((x) => x !== k) : [...xs, k])); }}>
               <span className="rules-tile-in">
                 <span className="rules-tile-top"><b>{t.label}</b><span className={`rules-mark${on ? " on" : ""}`} aria-hidden="true">{on ? "✓" : ""}</span></span>
-                <Stack symbols={t.symbols} />
+                <TileStack symbols={t.symbols} />
                 <span className="muted rules-tile-meta">{t.symbols.length} stocks</span>
               </span>
             </button>
