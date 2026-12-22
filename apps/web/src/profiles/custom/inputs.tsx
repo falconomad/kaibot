@@ -1,0 +1,45 @@
+// The visual inputs of the Custom screens (#1913), kept apart from the state and the rows (controls.tsx) so Design's
+// richer inputs (INTERACTIONS.md, owner 22 Dec 2026) replace them here without touching validation, payloads or gating.
+// Each keeps its contract: Toggle is a role="switch" button with aria-checked; Slider is a range input and a number
+// field twin sharing one label, which says the range in words when typed out of range and never clamps.
+import "../../components/toggle.css";
+import { useEffect, useId, useState } from "react";
+import type { ProfileField } from "./contract";
+import { checkTyped, show } from "./model";
+
+export function Toggle({ on, onChange, name, describedBy, disabled }: { on: boolean; onChange: (v: boolean) => void; name: string; describedBy?: string; disabled?: boolean }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-label={name} aria-describedby={describedBy} className="kb-tog" disabled={disabled}
+      onClick={() => onChange(!on)}>
+      <span aria-hidden="true" />
+    </button>
+  );
+}
+
+/** A value with a slider and a number field that share one label; typing out of range says the range, never clamps. */
+export function Slider({ f, value, disabled, onValue: put, onBad, labelId, error }: {
+  f: ProfileField; value: number; disabled: boolean; onValue: (n: number) => void; onBad: (bad: boolean) => void; labelId: string; error?: string;
+}) {
+  const [text, setText] = useState(String(value));
+  const [bad, setBad] = useState<string | null>(null);
+  useEffect(() => { setText(String(value)); setBad(null); }, [value]);
+  const errId = useId();
+  const say = bad ?? error ?? null;
+  return (
+    <div className="cp-slider">
+      <input type="range" min={f.min ?? 0} max={f.max ?? 100} step={f.step ?? 1} value={value} disabled={disabled} aria-labelledby={labelId}
+        aria-valuetext={f.unit === "%" ? `${show(f, value)} of the pot` : `${show(f, value)} ${f.unit ?? ""}`.trim()}
+        onChange={(e) => { onBad(false); put(Number(e.currentTarget.value)); }} />
+      <input className="cp-numf num" inputMode="decimal" value={text} disabled={disabled} aria-labelledby={labelId}
+        aria-invalid={say ? true : undefined} aria-describedby={say ? errId : undefined}
+        onChange={(e) => {
+          const t = e.currentTarget.value;
+          setText(t);
+          const r = checkTyped(f, t);
+          if ("error" in r) { setBad(r.error); onBad(true); } else { setBad(null); onBad(false); put(r.value); }
+        }} />
+      {f.unit === "%" && <span className="cp-unit" aria-hidden="true">%</span>}
+      {say && <span id={errId} className="cp-err">{say}</span>}
+    </div>
+  );
+}

@@ -1,0 +1,49 @@
+/* Profiles v1 (decision 31, M38): every colour the profile screens use, in one place (Product, 22 Dec 2026: the owner
+   wants more colour, matching the app's pages; Design writes the hues in /home/claude/work/m38/COLOURS.md). Each name
+   points at a v4 role token today, so this file changes nothing on screen until the new hues land here: one token per
+   profile kind, per net state (on, off) and per sector. Shared by the picker, the sheets and the Custom chunk; only
+   imported by lazy chunks, never by the first load. Role tokens follow the theme, so light and dark both work. */
+:root {
+  /* the four profiles: a hue, its tint (behind a tag or a selected card) and its text on that tint */
+  --pf-kind-default: var(--accent);  --pf-kind-default-tint: var(--accent-tint);  --pf-kind-default-text: var(--accent-text);
+  --pf-kind-guided: var(--accent);   --pf-kind-guided-tint: var(--accent-tint);   --pf-kind-guided-text: var(--accent-text);
+  --pf-kind-flexible: var(--accent); --pf-kind-flexible-tint: var(--accent-tint); --pf-kind-flexible-text: var(--accent-text);
+  --pf-kind-custom: var(--accent);   --pf-kind-custom-tint: var(--accent-tint);   --pf-kind-custom-text: var(--accent-text);
+
+  /* a safety net on (switch track, shield, "On · locked" / "Always on" tags) and off (the amber panel, badge, count) */
+  --pf-net-on: var(--sea);           --pf-net-on-tint: var(--accent-tint);        --pf-net-on-text: var(--accent-text);
+  --pf-net-off: var(--warn);         --pf-net-off-tint: var(--amber-tint);        --pf-net-off-text: var(--warn-text);
+  --pf-net-off-line: var(--warn-line);
+
+  /* "Paper only" and a changed value's bar */
+  --pf-paper-line: var(--warn);      --pf-paper-text: var(--warn-text);           --pf-paper-tint: var(--warn-tint);
+  --pf-changed: var(--accent);
+
+  /* the eleven sectors (universe picker chips, by their ETF code) */
+  --pf-sector-XLB: var(--accent);  --pf-sector-XLC: var(--accent);  --pf-sector-XLE: var(--accent);  --pf-sector-XLF: var(--accent);
+  --pf-sector-XLI: var(--accent);  --pf-sector-XLK: var(--accent);  --pf-sector-XLP: var(--accent);  --pf-sector-XLRE: var(--accent);
+  --pf-sector-XLU: var(--accent);  --pf-sector-XLV: var(--accent);  --pf-sector-XLY: var(--accent);
+}
+
+/* One class per profile kind: sets --pf-k / --pf-k-tint / --pf-k-text for whatever sits inside it. */
+.pf-k-default  { --pf-k: var(--pf-kind-default);  --pf-k-tint: var(--pf-kind-default-tint);  --pf-k-text: var(--pf-kind-default-text); }
+.pf-k-guided   { --pf-k: var(--pf-kind-guided);   --pf-k-tint: var(--pf-kind-guided-tint);   --pf-k-text: var(--pf-kind-guided-text); }
+.pf-k-flexible { --pf-k: var(--pf-kind-flexible); --pf-k-tint: var(--pf-kind-flexible-tint); --pf-k-text: var(--pf-kind-flexible-text); }
+.pf-k-custom   { --pf-k: var(--pf-kind-custom);   --pf-k-tint: var(--pf-kind-custom-tint);   --pf-k-text: var(--pf-kind-custom-text); }
+/* A tag in its profile's colours */
+.pf-kind-tag { color: var(--pf-k-text, var(--accent-text)); background: var(--pf-k-tint, var(--accent-tint)); }
+
+/* One class per net state */
+.pf-net-on  { --pf-n: var(--pf-net-on);  --pf-n-tint: var(--pf-net-on-tint);  --pf-n-text: var(--pf-net-on-text); }
+.pf-net-off { --pf-n: var(--pf-net-off); --pf-n-tint: var(--pf-net-off-tint); --pf-n-text: var(--pf-net-off-text); }
+.pf-net-on .kb-tog[aria-checked=true]::before { background: var(--pf-net-on); }
+.pf-net-panel { border: 1px solid var(--pf-net-off-line); background: var(--pf-net-off-tint); }
+.pf-net-panel b { color: var(--pf-net-off-text); }
+.pf-net-badge { border: 1px solid var(--pf-net-off-line); background: var(--pf-net-off-tint); color: var(--pf-net-off-text); }
+.pf-paper-tag { border: 1px solid var(--pf-paper-line); color: var(--pf-paper-text); background: var(--pf-paper-tint); }
+
+/* One class per sector: sets --pf-s for its chip */
+.pf-s-XLB { --pf-s: var(--pf-sector-XLB); } .pf-s-XLC { --pf-s: var(--pf-sector-XLC); } .pf-s-XLE { --pf-s: var(--pf-sector-XLE); }
+.pf-s-XLF { --pf-s: var(--pf-sector-XLF); } .pf-s-XLI { --pf-s: var(--pf-sector-XLI); } .pf-s-XLK { --pf-s: var(--pf-sector-XLK); }
+.pf-s-XLP { --pf-s: var(--pf-sector-XLP); } .pf-s-XLRE { --pf-s: var(--pf-sector-XLRE); } .pf-s-XLU { --pf-s: var(--pf-sector-XLU); }
+.pf-s-XLV { --pf-s: var(--pf-sector-XLV); } .pf-s-XLY { --pf-s: var(--pf-sector-XLY); }
