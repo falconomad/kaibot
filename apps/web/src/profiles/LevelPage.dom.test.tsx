@@ -56,7 +56,7 @@ describe("Guided", () => {
     await click(all<HTMLButtonElement>("button").find((b) => /^12 safety nets locked on/.test(b.textContent ?? ""))!);
     expect(q('[role="dialog"]')!.textContent).toContain("Everything else is kaibo default.");
     expect(q('[role="dialog"]')!.textContent).toContain("On · locked");
-    expect(button("Start with Guided · Hunter")).toBeTruthy();
+    expect(button("Start as the main run")).toBeTruthy();
   });
 
   it("arrow keys move the dial", async () => {
@@ -71,7 +71,7 @@ describe("Guided", () => {
     await open("Guided");
     await click("Steady");
     await type("#pf-pot", "5000");
-    await click("Start with Guided · Steady");
+    await click("Start as the main run");
     expect(rec.save.mock.calls[0][0]).toMatchObject({ id: null, kind: "guided", name: "Guided", settings: { level: "conservative" } });
     expect(Object.keys(rec.save.mock.calls[0][0].settings as object)).toEqual(["level"]);
     expect(rec.pNewRun.mock.calls[0][3]).toBe(9);
@@ -100,7 +100,7 @@ describe("Flexible", () => {
     expect(q('[role="switch"]')!.getAttribute("aria-checked")).toBe("false");
     expect(page()).toContain("Market filter off");
     await type("#pf-pot", "5000");
-    await click("Start with Flexible · Balanced · filter off");
+    await click("Start as the main run · filter off");
     expect(rec.save.mock.calls[0][0].settings).toEqual({ level: "balanced", market_filter: false });
   });
 
