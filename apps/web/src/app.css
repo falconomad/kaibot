@@ -651,7 +651,7 @@ a.btn.sheet-cta { display: flex; align-items: center; justify-content: center; w
 /* ---------- v4 PR 6: the phone halt bar (Product, 16 Nov 2026) ---------- */
 .haltbar-wrap { display: none; }
 @media (max-width: 760px) {
-  .haltbar-wrap { display: block; position: sticky; top: var(--topbar); z-index: var(--z-haltbar); padding: 0 var(--sp-3); background: transparent; }
+  .haltbar-wrap { display: block; position: sticky; top: calc(var(--topbar) + var(--strip)); z-index: var(--z-haltbar); padding: 0 var(--sp-3); background: transparent; }
   .haltbar { display: flex; align-items: center; width: 100%; min-height: var(--tap); height: var(--tap); padding: var(--sp-1) 0; border: 0; border-radius: 0;
     background: transparent; color: var(--text); font-weight: 500; text-align: left; }
   .haltbar:active:not(:disabled) { transform: none; } .haltbar:active:not(:disabled) .haltbar-in { transform: scale(.98); opacity: .85; }
@@ -788,6 +788,17 @@ header.top .ts-chip.red::before { border-color: var(--fail); }
 /* M-6: a phone turned sideways (852x393) is wider than 760 px and gets the desktop header, which was sticky and took
    175 px of a 393 px screen. On a short touch screen the header scrolls away with the page. */
 @media (max-height: 500px) and (pointer: coarse) { header.top { position: static; } }
+/* #1915 (approved prototype, Product 22 Dec): below 1,100 px the top bar is the logo, PAPER and the run switcher (a long
+   name ends in an ellipsis); the trading status chip is a full-width strip directly under it, always whole, its tone
+   amber or red when something is wrong, still a link to Safety. The sticky halt bar sits under both. */
+:root { --strip: 0px; }
+@media (max-width: 1099px) {
+  header.top:has(.kb-runsw) { flex-wrap: wrap; row-gap: 0; }
+  header.top:has(.kb-runsw) .brand-lockup { flex: none; }
+  header.top:has(.kb-runsw) .kb-runsw { margin-left: auto; flex: 1 1 0; min-width: 0; max-width: fit-content; }
+  header.top:has(.kb-runsw) .engine-chip { order: 9; flex: 1 0 100%; margin-left: 0; justify-content: flex-start; }
+  :root:has(header.top .kb-runsw) { --strip: var(--tap); }
+}
 /* M-10: iOS Safari zooms the page when a control under 16 px takes focus, and does not zoom back. */
 @media (pointer: coarse) { select, select.chip { font-size: var(--t-md); } }
 /* M-9: a flick at the end of a sheet no longer scrolls the page behind it */

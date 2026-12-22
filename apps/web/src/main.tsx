@@ -51,6 +51,7 @@ const HowItDecides = lazyPage(() => load["/how"](), (m) => m.HowItDecides);
 // M38 F3 (#1913): the Custom profile, wizard and dashboard in one chunk
 const CustomWizard = lazyPage(() => load["/profiles/custom"](), (m) => m.CustomWizard);
 const CustomDashboard = lazyPage(() => load["/profiles/custom"](), (m) => m.CustomDashboard);
+const SideRunPage = lazyPage(() => load["/side/:id"](), (m) => m.SideRunPage);
 // Invites (migration 0045): the registration page and an invited user's page, neither in the first load.
 // P7-13 (#1678): the sign-in screens are their own chunk, not in the first load of an owner who is signed in already.
 // With no session kept on this device the chunk is asked for at once, beside the first load.
@@ -215,6 +216,7 @@ function Gate() {
         <Route path="how" element={page("How it decides", <HowItDecides />)} />
         <Route path="profiles/custom" element={page("Custom profile", <CustomWizard />)} />
         <Route path="profiles/custom/:id" element={page("Custom settings", <CustomDashboard />)} />
+        <Route path="side/:id" element={page("Side run", <SideRunPage />)} />
       </Route>
       <Route path="start" element={<PageBoundary key="Start" name="Start"><Onboarding /></PageBoundary>} />
       <Route path="*" element={<Navigate to="/" replace />} />
