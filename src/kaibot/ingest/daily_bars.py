@@ -64,6 +64,11 @@ LAG_RECORD_SHARE = 0.01  # #1235: at most this share of the live keys (and at le
 LAG_RECORD_MIN = 5  # more lagging keys than that is a vendor late for the market, not halts: never recorded
 REVISION_FIELDS = ("o", "h", "l", "c", "v", "vw")  # #1236: the values of a stored bar a vendor may revise
 REVISION_ALARM = 20  # #1236: more changed values in one run than this is a WARNING (the report's verdict ALARM)
+# #2024: the vendor settles the volume and vwap of recent sessions every night (15 to 22 Dec 2026: about 500 values a
+# night, volume by up to 12.4 %, vwap by up to 0.022 %, bars 1 to 6 sessions old). Such a change is recorded, but does
+# not count for the alarm (`routine_revision`)
+SETTLING_SESSIONS = 10  # only the newest stored sessions may still be settling
+SETTLING_TOL = {"v": 0.20, "vw": 0.001}  # and only by this share of the stored value; a price never settles
 REVISION_COLUMNS = ["key", "date", "field", "old", "new", "seen_at"]
 FILE_HEADER = ["symbol", "asof_date"]  # the --symbols-file contract with story S83 (#123): do not change
 
@@ -509,6 +514,7 @@ class Outcome:
     reference: bool = False
     reason: str = ""
     revised: int = 0  # #1236: stored values the new answer changed (each one is a row of revisions.csv)
+    routine: int = 0  # #2024: of these, the vendor's settling of recent volumes (not counted for the alarm)
 
 
 def _hole(root: Path, req: Request, reason: str, start: date, through: date, now: datetime, http: int = 0,
@@ -592,12 +598,13 @@ def fetch_key(api, req: Request, root: Path, start: date, now: datetime, *, refe
                            n_req, ref_path(root, req.key).exists(),
                            f"Alpaca answered {table.num_rows} sessions {first}..{last}, the stored file has "
                            f"{old.get('rows')} ({old.get('first')}..{old.get('last')})")
-    revised = 0
+    revised = routine = 0
     if p.exists():  # #1236 (audit 4, D4-2): a vendor revision of a stored bar is recorded before the file is replaced
         old = read_meta(p)
         lim = date.fromisoformat(old["joined"]["until"]) if old.get("joined") else None
-        changes = bar_revisions(pq.read_table(p), table, req.key, now, after=lim)
-        revised = append_revisions(root, changes)
+        stored = pq.read_table(p)
+        changes = bar_revisions(stored, table, req.key, now, after=lim)
+        revised, routine = append_revisions(root, changes), routine_count(stored, changes)
     meta = {"schema": SCHEMA_VERSION, "key": req.key, "symbol": req.symbol,
             "asof": req.asof.isoformat() if req.asof else None, "start": start.isoformat(),
             "through": through.isoformat(), "first": first, "last": last, "rows": table.num_rows,
@@ -609,7 +616,8 @@ def fetch_key(api, req: Request, root: Path, start: date, now: datetime, *, refe
         ref_path(root, req.key).unlink(missing_ok=True)
     write_table(table, p, {**meta, "adjustment": "raw"})  # last: a bar file means the key is complete
     marker.unlink(missing_ok=True)
-    return Outcome(req.key, "fetched", table.num_rows, first, last, n_req, ref_state == "ok", revised=revised)
+    return Outcome(req.key, "fetched", table.num_rows, first, last, n_req, ref_state == "ok", revised=revised,
+                   routine=routine)
 
 
 STALE_REF_TYPES = (*SHARE_TYPES, "spin_off")  # #1522 (D6-1): actions a stale reference must not miss
@@ -695,7 +703,8 @@ def _fetch_recent(api, req: Request, root: Path, start: date, now: datetime, thr
         status = "kept" if not new.num_rows else "shorter"
         return Outcome(req.key, status, int(meta.get("rows") or 0), meta.get("first", ""), meta.get("last", ""), 1,
                        ref_path(root, req.key).exists(), why)
-    revised = append_revisions(root, bar_revisions(old, new, req.key, now))
+    changes = bar_revisions(old, new, req.key, now)
+    revised, routine = append_revisions(root, changes), routine_count(old, changes)
     import pyarrow.compute as pc
 
     keep = old.select(BARS_SCHEMA.names).cast(BARS_SCHEMA).filter(
@@ -709,7 +718,7 @@ def _fetch_recent(api, req: Request, root: Path, start: date, now: datetime, thr
                            since.isoformat()})
     p.with_suffix(".empty").unlink(missing_ok=True)
     return Outcome(req.key, "fetched", table.num_rows, first, last, 1, ref_path(root, req.key).exists(),
-                   revised=revised)
+                   revised=revised, routine=routine)
 
 
 # ---------------------------------------------------------------- #1236 (D4-2): revisions and lineage
@@ -754,6 +763,28 @@ def bar_revisions(old: pa.Table, new: pa.Table, key: str, now: datetime, after: 
     return out
 
 
+def routine_revision(change: Mapping, since: str | None) -> bool:
+    """#2024: is this changed value (a row of `bar_revisions`) the vendor's settling of a recent session, and not a
+    revision that may hold the store? Only volume or vwap, only by up to SETTLING_TOL, only on a session from `since`
+    on (the SETTLING_SESSIONS-th newest stored one: counted from what was stored, so a fetch after an outage is judged
+    like any other). Every price change, every older bar and every value that cannot be compared is not."""
+    tol = SETTLING_TOL.get(change["field"])
+    old, new = change["old"], change["new"]
+    if tol is None or since is None or change["date"] < since or old is None or new is None:
+        return False
+    a, b = float(old), float(new)
+    return math.isfinite(a) and math.isfinite(b) and a > 0 and b > 0 and abs(b / a - 1) <= tol + 1e-9
+
+
+def routine_count(stored: pa.Table, changes: Sequence[Mapping]) -> int:
+    """#2024: how many of `changes` to the `stored` bars are routine."""
+    if not changes:
+        return 0
+    newest = sorted(stored.column("date").to_pylist())[-SETTLING_SESSIONS:]
+    since = newest[0].isoformat() if newest else None
+    return sum(routine_revision(c, since) for c in changes)
+
+
 def append_revisions(root: Path, rows: Sequence[Mapping]) -> int:
     if not rows:
         return 0
@@ -776,12 +807,18 @@ def read_revisions(root: Path) -> list[dict]:
         return list(csv.DictReader(fh))
 
 
-def write_revisions_report(root: Path, now: datetime, by_key: Mapping[str, int]) -> dict:
-    """#1236: the run's revisions in one small file; verdict ALARM above REVISION_ALARM changed values."""
+def write_revisions_report(root: Path, now: datetime, by_key: Mapping[str, int],
+                           routine: Mapping[str, int] | None = None) -> dict:
+    """#1236: the run's revisions in one small file; verdict ALARM above REVISION_ALARM changed values that count.
+    `values` and `keys` are all of them; `routine` (#2024, key -> how many of its values) are the vendor's settling of
+    recent volumes and do not count. Without it every value counts."""
     n = sum(by_key.values())
+    counts = {k: v - (routine or {}).get(k, 0) for k, v in by_key.items()}
+    counted = sum(counts.values())
     doc = {"at": now.astimezone(UTC).isoformat(timespec="seconds"), "values": n,
            "keys": sorted(k for k, v in by_key.items() if v), "alarm_above": REVISION_ALARM,
-           "verdict": "ALARM" if n > REVISION_ALARM else "OK"}
+           "counted": counted, "counted_keys": sorted(k for k, v in counts.items() if v), "routine": n - counted,
+           "verdict": "ALARM" if counted > REVISION_ALARM else "OK"}
     revisions_report_path(root).parent.mkdir(parents=True, exist_ok=True)
     _write_json(revisions_report_path(root), doc)
     return doc
