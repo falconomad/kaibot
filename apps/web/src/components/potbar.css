@@ -21,3 +21,4 @@ button.potbar-seg:active { transform: scale(.97); }
 .potbar-chip[aria-pressed=true] { box-shadow: 0 0 0 2px var(--h); }
 .potbar-chip:active { transform: scale(.92); }
 @media (prefers-reduced-motion: reduce) { .potbar-seg { animation: none; transition: none; } .potbar-seg:active, .potbar-chip:active { transform: none; opacity: .85; } }
+@media (max-width: 760px) { .potbar-chip { padding: 0 var(--sp-2); font-size: var(--t-cap); } }

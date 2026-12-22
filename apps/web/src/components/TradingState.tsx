@@ -6,6 +6,7 @@ import { NAME } from "../brand/brand";
 import { type StopFacts, UNKNOWN_STOPS, holdingsLine } from "../lib/stopfacts";
 import { LABEL_TINY, MARKET_SHORT, MARKET_TINY, type MarketSession, type TradingState } from "../lib/tradingstate";
 
+export { nextDecision } from "../lib/nextaction";
 export { marketSession, shortLine, tradingLine, tradingState } from "../lib/tradingstate";
 
 const TONE_DOT: Record<TradingState["tone"], string> = { ok: "var(--live)", calm: "var(--text-3)", warn: "var(--warn)", red: "var(--fail)" };
@@ -15,10 +16,10 @@ const TONE_DOT: Record<TradingState["tone"], string> = { ok: "var(--live)", calm
  *  `market`: the market's session, for the top bar's compact form on phones (app.css, at 760 px and under: "Holding ·
  *  Closed" instead of the reason; at 420 px the state's short word, at 380 px the session's). The compact pieces are
  *  hidden from screen readers: the chip's aria-label carries the full line. */
-export function TradingLine({ s, className = "", market }: { s: TradingState; className?: string; market?: MarketSession }) {
+export function TradingLine({ s, className = "", market, next }: { s: TradingState; className?: string; market?: MarketSession; next?: string | null }) {
   return (
     <span className={`trading-line ${s.tone} ${className}`} data-kind={s.kind}>
-      <i className="trading-dot" aria-hidden="true" style={{ background: TONE_DOT[s.tone] }} />
+      <i className="trading-dot" aria-hidden="true" style={{ background: TONE_DOT[s.kind === "running" ? "ok" : s.tone] }} />
       <b>{s.label}</b>
       {market && <span className="trading-short trading-tl" aria-hidden="true">{LABEL_TINY[s.kind]}</span>}
       <span className="trading-reason"> — {engineWords(s.reason)}</span>
@@ -26,6 +27,7 @@ export function TradingLine({ s, className = "", market }: { s: TradingState; cl
         <span className="trading-short trading-ss" aria-hidden="true"> · {MARKET_SHORT[market]}</span>
         {MARKET_TINY[market] && <span className="trading-short trading-st" aria-hidden="true"> · {MARKET_TINY[market]}</span>}
       </>}
+      {next && <span className="strip-next"> · next decision {next}</span>}
       {s.needsYou && <span className="sr-only"> (needs you)</span>}
     </span>
   );

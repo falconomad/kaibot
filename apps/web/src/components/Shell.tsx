@@ -536,9 +536,11 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
           // on phones, app.css), never an aria-label, which the phones' compact words ("Sell only · Open") could not
           // match (axe label-content-name-mismatch; the nightly check:a11y, #887)
           <Link to="/safety" className={`chip engine-chip ts-chip ${ts.tone}`} title={`${tsm.tradingLine(ts)}${ts.detail ? `. ${ts.detail}` : ""} · ${chip.text} · ${chip.sub}${chip.host ? ` · ${lastSeenText(chip.host)}` : ""}`}>
-            <span className="sr-only">Trading: </span><tsm.TradingLine s={ts} market={tsm.marketSession(serverNow(), o?.heartbeat.find((h) => h.process === "engine"))} />
+            <span className="sr-only">Trading: </span><tsm.TradingLine s={ts} market={tsm.marketSession(serverNow(), engineBeat)}
+              next={ts.tone === "ok" || ts.tone === "calm" ? tsm.nextDecision(engineDetail(o?.heartbeat), serverNow()) : null} />
             <FreshNote f={chip.fresh} what={NAME} inline className="hide-sm" />
             {chip.host && <span className="num hide-sm chip-host">· {lastSeenText(chip.host)}</span>}
+            {!!overview.dataUpdatedAt && !stored && <span className="num strip-asof"><span className="sr-only"> · </span>as of {hm(overview.dataUpdatedAt)}</span>}
           </Link>
         ) : (
           <Link to="/safety" className="chip engine-chip" title={chip.sub}>

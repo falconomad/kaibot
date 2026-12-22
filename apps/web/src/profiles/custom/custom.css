@@ -192,8 +192,8 @@
 .cp-sent-l { margin: 0; font-size: var(--t-sm); }
 .cp-say-card { padding: var(--sp-1) var(--sp-4) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-row); background: var(--surface); }
 .cp-say-card > .cp-row:first-child { border-top: 0; }
-@media (min-width: 761px) { .cp-pin { position: sticky; top: calc(var(--topbar) + var(--strip, 0px)); } }
-.cp-stick { position: sticky; top: calc(var(--topbar) + var(--strip, 0px)); z-index: var(--z-raised); padding: var(--sp-2) 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+@media (min-width: 761px) { .cp-pin { position: sticky; top: var(--hdr, var(--topbar)); } }
+.cp-stick { position: sticky; top: var(--hdr, var(--topbar)); z-index: var(--z-raised); padding: var(--sp-2) 0; background: var(--bg); border-bottom: 1px solid var(--line); }
 .cp-smp { font-size: var(--t-cap); font-weight: 600; color: var(--text-2); border: 1px dashed var(--control); border-radius: var(--r-tag); padding: var(--sp-hair) var(--sp-2); }
 .cp-soonbox { opacity: .45; }
 
@@ -351,7 +351,7 @@
 .cp-after { display: grid; gap: var(--sp-4); align-items: start; }
 .cp-start h2 { margin: 0 0 var(--sp-3); }
 @media (min-width: 761px) { .cp-after { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (min-width: 761px) { .cp-stick { top: calc(var(--topbar) + var(--strip, 0px) + var(--row) * 2); } }
+@media (min-width: 761px) { .cp-stick { top: calc(var(--hdr, var(--topbar)) + var(--row) * 2); } }
 /* the wizard's buttons and the dashboard's bar stand above the phone's tab bar, never behind it */
 @media (max-width: 760px) {
   .cp-foot, .cp-bar { bottom: calc(var(--tab-item) + var(--sp-5) + env(safe-area-inset-bottom)); z-index: var(--z-raised); }

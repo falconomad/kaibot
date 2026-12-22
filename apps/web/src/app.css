@@ -90,7 +90,7 @@ header.top { position: sticky; top: 0; z-index: var(--z-header); display: flex; 
   backdrop-filter: blur(14px); border-bottom: 1px solid var(--surface-2); }
 .brand { display: flex; align-items: center; min-height: 44px; color: var(--ink); }
 @media (hover: hover) { .brand:hover { color: var(--ink); } }
-/* the logo (components/Logo.tsx SIZE): Design's wordmark, 37.5 px tall on phones and 40 px above (stakeholder, 25 Nov 2026);
+/* the logo (components/Logo.tsx SIZE): Design's wordmark, 20 px tall on phones (the approved prototype, 22 Dec 2026) and 40 px above;
    lifted a little so its x-height, not its tall k and b, sits on the row's centre line (transform: no layout moves) */
 .logo { display: block; flex: none; height: 40px; overflow: visible; }
 .logo-word { transform: translateY(-8%); }
@@ -137,6 +137,8 @@ header.top .pill > span { white-space: pre; } /* " · BALANCED": a flex item wou
 header.top .pill-btn { display: inline-flex; align-items: flex-start; min-height: 44px; padding: 0; border: 0; background: none; cursor: pointer; }
 header.top .pill-btn .pill-exp { letter-spacing: 0.04em; }
 header.top .engine-chip { position: relative; isolation: isolate; border-color: transparent; background: transparent; }
+header.top .strip-asof { font-size: var(--t-cap); color: var(--slate); white-space: nowrap; }
+@media (min-width: 1100px) { header.top :is(.strip-asof, .strip-next) { display: none; } }
 header.top .engine-chip::before { content: ""; position: absolute; z-index: var(--z-behind); inset: var(--sp-1) 0; border: 1px solid var(--control); border-radius: var(--r-pill);
   background: var(--surface); transition: border-color var(--d-base) var(--ease); }
 @media (hover: hover) { header.top a.engine-chip:hover { border-color: transparent; } header.top a.engine-chip:hover::before { border-color: var(--rule-strong); } }
@@ -302,7 +304,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--sea); }
 @media (max-width: 760px) {
   /* v4: one-row top bar, 72 px (--topbar): mark, Paper, engine state. The run picker and the meters move to More and Home. */
   header.top { flex-wrap: nowrap; min-height: var(--topbar); padding: var(--sp-1) max(var(--sp-4), env(safe-area-inset-right)) var(--sp-1) max(var(--sp-4), env(safe-area-inset-left)); gap: var(--sp-2); }
-  .logo { height: 37.5px; }
+  .logo { height: 20px; }
   .logo-lg { height: 50px; }
   /* the chip never truncates (stakeholder, 27 Nov 2026): it keeps its width and one line; the trading line's compact
      form ("Holding · Closed", below) is what makes it fit at 360 px beside the logo and PAPER */
@@ -312,7 +314,8 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--sea); }
      its reason gives way first, and under 400 px it is left to the halt bar just below. PAPER is by the logo, so the
      chip itself keeps to the right (margin-left: auto) */
   header.top .spacer { display: none; } header.top .engine-chip { margin-left: auto; } header.top .pill { padding: 0 5.5px; } /* token-exempt: the PAPER tag's optical padding, brand lockup */
-  .brand-lockup .pill { margin-top: 0.25px; } .brand-row .pill { margin-top: -4px; } /* token-exempt: aligns the PAPER tag to the logo's cap height */
+  .brand-lockup { align-items: center; gap: var(--sp-2); } .brand-lockup .pill { margin-top: 0; } header.top .pill-btn { align-items: center; }
+  .brand-row .pill { margin-top: -4px; } /* token-exempt: aligns the PAPER tag to the logo's cap height */
   header.top .ts-chip b { flex: none; }
   nav.topnav, .hide-sm { display: none !important; }
   .meters { width: 100%; } .meter { flex: 1; min-width: 0; }
@@ -543,6 +546,10 @@ button.more-row { width: 100%; border: 0; border-top: 1px solid var(--line); bor
 .home-change > .flat { background: var(--surface-2); }
 /* S7-16 (#1653): the per cent beside each change, lighter than the dollars */
 .home-change .home-pct { font-weight: 500; }
+.home-change > * { white-space: nowrap; } .home-change > .home-same { white-space: normal; }
+/* phones, as drawn: both changes on one row, dollars only; the per cent stays for screen readers (the chart's legend and % view show it) */
+@media (max-width: 760px) { .home-change { gap: var(--sp-1) var(--sp-2); font-size: var(--t-sm); } .home-change > :is(.gain, .loss, .flat) { padding: var(--sp-hair) var(--sp-2); }
+  .home-change .home-pct { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 .range .range-result { align-self: center; margin-left: var(--sp-2); font-size: var(--t-sm); font-weight: 600; white-space: nowrap; }
 .home-meters { gap: var(--sp-3); }
 .home-meters .meter { flex: 1; width: 100%; max-width: none; box-sizing: border-box; padding: var(--sp-4) var(--sp-5); border-color: var(--ai-line); border-radius: var(--r-card); background: linear-gradient(135deg, var(--fill-violet), var(--ai-tint)), var(--fill-violet); }
@@ -589,7 +596,9 @@ button.more-row { width: 100%; border: 0; border-top: 1px solid var(--line); bor
   /* S7-15 (#1652): on Home's phone chart SPY fully invested is a figure in Details, not a third legend line */
   .potchart.compact .spy-full { display: none; }
   .potchart.compact .chart svg { height: 170px; }
-  .home-chart .range { justify-content: space-between; } .home-chart .range button { flex: 1; }
+  .chart-foot { gap: var(--sp-2); } .chart-foot .chart-views button { padding: 0 var(--sp-3); } .chart-foot .range { padding: var(--sp-1); gap: 0; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); }
+  .chart-foot .range button { background: transparent; border-radius: var(--r-pill); } .chart-foot .range button[aria-pressed=true] { background: var(--ink); }
+  .chart-foot .range button { padding: 0 var(--sp-2); min-width: 44px; }
   .home-band { gap: var(--sp-3); }
 }
 /* v4 desktop item 2: one header row from 1280 px; the meters now live in Home's top band */
@@ -772,12 +781,9 @@ header.top .ts-chip.red::before { border-color: var(--fail); }
 @media (max-width: 760px) { header.top .pill-btn .pill-exp { display: none; } }
 /* the smallest phones, 320-340 px (mobile audit, 4 Dec 2026): at 320 the one-row header was 7 px wider than the screen with
    "Sell only · Open", so every page scrolled sideways. Here the header's side padding is 12 px, its gap 6 px, the chip's
-   padding 6 px and the logo 34 px (the brand row's own rule: PAPER's top on the letters' top, (44 - 34) / 2 - 8% of 34
-   = 2.3 px), which leaves room for the longest compact line ("Sell only · Early"). 360 px and up are unchanged (359,
-   not 360: the token lint's set has both, and 360 is the check's smallest phone with the 37.5 px logo). */
+   padding 6 px. */
 @media (max-width: 359px) {
   header.top { padding-left: max(var(--sp-3), env(safe-area-inset-left)); padding-right: max(var(--sp-3), env(safe-area-inset-right)); gap: var(--sp-1); }
-  header.top .logo { height: 34px; } header.top .brand-lockup .pill { margin-top: 2.3px; } /* token-exempt: aligns the PAPER tag to the logo's cap height */
   header.top .ts-chip, header.top .engine-chip { padding: 0 var(--sp-1); }
 }
 /* the experiment tag on the narrowest phones (mobile audit follow-up, 4 Dec 2026): it keeps its flask and word on one
@@ -818,7 +824,9 @@ header.top .ts-chip.red::before { border-color: var(--fail); }
   header.top:has(.kb-runsw) .kb-runsw { margin-left: auto; flex: 1 1 0; min-width: 0; max-width: fit-content; }
   header.top:has(.kb-runsw) .engine-chip { order: 9; flex: 1 0 100%; margin-left: 0; justify-content: flex-start; }
   /* a calm strip is plain text, as in the prototype; a warning and a halt keep a border in their tone */
-  header.top:has(.kb-runsw) .engine-chip:not(.red, .warn)::before { border-color: transparent; }
+  header.top:has(.kb-runsw) .engine-chip:not(.red, .warn)::before { border-color: transparent; background: none; }
+  header.top:has(.kb-runsw) .engine-chip:not(.red, .warn) { padding: 0; }
+  header.top .strip-asof { margin-left: auto; padding-left: var(--sp-2); }
   header.top:has(.kb-runsw) .engine-chip.warn::before { border-color: var(--warn-line); }
 }
 /* M-10: iOS Safari zooms the page when a control under 16 px takes focus, and does not zoom back. */

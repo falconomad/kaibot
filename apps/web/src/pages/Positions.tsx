@@ -152,6 +152,8 @@ export function Positions() {
       day: o.day ?? null, days: v.days, sector: sectorName(o.p.sector), sells: nearestSell(o.p.sellWhen) };
   });
   const expHeld = exps.find((e) => e.experiment && open.some((o) => o.kind === "book" && findExperiment(o.p.rule, [e])));
+  // an open trade is not a closed one: Closed leaves it out (a replay's list has every trade)
+  const closedRows = (closed.data?.rows ?? []).filter((t) => run.kind === "replay" || t.exit_ts);
   const showClosed = tab === "closed" || run.kind === "replay";
   const countKnown = run.kind !== "paper" || book.isSuccess || open.length > 0;
 
@@ -235,10 +237,10 @@ export function Positions() {
             failed={soldQ.isError} onMore={() => setSoldLimit((n) => n + SOLD_PAGE)} />}
           {/* W4-07 (#1221): the multi-day rule books no trade rows; with closed positions above and no trade rows, the
               empty day-trade list and its "0 total" pager are not shown under them */}
-          {dayListHidden(closed.data.rows.length, closed.data.total, page, sold.length) ? null : <>
-          {closed.data.rows.length ? (
+          {dayListHidden(closedRows.length, closed.data.total - (closed.data.rows.length - closedRows.length), page, sold.length) ? null : <>
+          {closedRows.length ? (
             <ul className="rows tinted" aria-label="Trades">
-              {closed.data.rows.map((t) => (
+              {closedRows.map((t) => (
                 <li key={t.id}>
                   <button type="button" className="row" style={tint(t.symbol)} aria-haspopup="dialog" onClick={() => setSheet(t)}>
                     <StockBadge symbol={t.symbol} size={44} />
@@ -253,7 +255,7 @@ export function Positions() {
           ) : <Empty>No trades in this run yet. Each closed or open trade appears here with the reason it was made and how it closed.</Empty>}
           <nav aria-label="Pages" className="pager">
             <button disabled={page === 0} onClick={() => setPage(page - 1)}>Newer</button>
-            <span className="num muted" aria-live="polite">{closed.data.total} total · page {page + 1} of {Math.max(1, Math.ceil(closed.data.total / PAGE))}</span>
+            <span className="num muted" aria-live="polite">{closedRows.length === closed.data.rows.length ? `${closed.data.total} total · ` : ""}page {page + 1} of {Math.max(1, Math.ceil(closed.data.total / PAGE))}</span>
             <button disabled={(page + 1) * PAGE >= closed.data.total} onClick={() => setPage(page + 1)}>Older</button>
           </nav>
           </>}

@@ -101,6 +101,16 @@ describe("Positions page states", () => {
     expect(dayListHidden(0, 12, 1, 4)).toBe(false);
   });
 
+  it("Closed lists closed trades only: one still open is left out, and is not counted", () => {
+    const r = paperRun();
+    const t = (id: number, symbol: string, exit_ts: string | null) => ({ id, run_id: r.id, signal_id: null, strategy: "trend_momentum", symbol, entry_ts: "2026-11-13T15:00:00Z", exit_ts, qty: 4,
+      entry_px: 231.4, exit_px: null, stop_px: 196.7, target_px: null, risk_usd: 138.8, exit_reason: exit_ts ? "stop" : null, pnl_usd: exit_ts ? -20 : null, verdict: null });
+    const html = text(render(<Positions />, { path: "/positions?show=closed", route: "/positions", ctx: ctxFor(r), seeds: [
+      { key: ["trades", r.id, 0], data: { total: 2, rows: [t(2, "NVDA", null), t(1, "JPM", "2026-11-13T19:00:00Z")] } }] }));
+    expect(html).toContain("JPM");
+    expect(html).not.toMatch(/NVDA|· open ·|2 total/);
+  });
+
   it("a replay: its trades load, are empty, or fail with a retry", () => {
     const r = replayRun();
     expect(hasStatus(render(<Positions />, { ctx: ctxFor(r) }))).toBe(true);

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Curve } from "../lib/model";
 import { day, money } from "../lib/fmt";
 import { NAME } from "../brand/brand";
@@ -70,7 +70,7 @@ const pctText = (v: number) => `${v > 0.05 ? "+" : v < -0.05 ? "−" : ""}${Math
 const belowText = (v: number) => (v < 0.05 ? "At its peak" : `${Number(v.toFixed(1))}% below peak`);
 
 export function PotChart({ data: raw, start, markers = [], compact = false, base, caption = null, quiet = false, benchmark = "spy",
-  peaks, endLine = null, orderDays = [], views = false, benchLabel, band }: { data: Curve[]; start: number; markers?: ChartMarker[];
+  peaks, endLine = null, orderDays = [], views = false, benchLabel, band, controls }: { /** more controls for the row under the chart (Home's ranges) */ controls?: ReactNode; data: Curve[]; start: number; markers?: ChartMarker[];
   /** #1291: the dotted line is something else than SPY (the same rule replayed): its legend, short and table names */
   benchLabel?: { legend: string; short: string; table: string };
   /** #1291: a shaded area drawn in the $ view only (the tolerance around the replay): the values it spans, and its
@@ -333,7 +333,7 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
           )}
         </div>
       )}
-      {compact ? <div className="chart-foot">{viewsSeg}{tableBtn}</div> : viewsSeg}
+      {compact ? <div className="chart-foot">{viewsSeg}{controls}{tableBtn}</div> : viewsSeg}
     </div>
   );
 }

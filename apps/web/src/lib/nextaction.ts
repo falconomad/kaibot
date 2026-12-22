@@ -217,3 +217,20 @@ export function nextDecisionFill(rule: string, fill: string, sessions: string[])
   if (base === "mom_12_1_band") return sessions.find((d) => d.slice(0, 7) > fill.slice(0, 7)) ?? null;
   return null;
 }
+
+/** The day of the next decision ("today", "Tue"), for the quiet status strip: the session before the next decision's
+ *  orders. Null when a decision's orders are still to go out, or when the page cannot tell. */
+export function nextDecision(detail: unknown, now = Date.now()): string | null {
+  const md = obj(obj(detail)?.multi_day), today = etAt(now).day;
+  if (!md || md.book === "ended") return null;
+  const sessions = sessionsFrom(today, null, obj(detail)?.next_open);
+  for (const [name, v] of Object.entries(obj(md.rules) ?? {})) {
+    const r = obj(v), st = obj(r?.standing), fill = date(st?.fill_session), state = str(st?.state, 20);
+    if (r?.retired === true || !fill || (state !== "sent" && state !== "met")) continue;
+    const next = nextDecisionFill(name, fill, sessions), i = next ? sessions.indexOf(next) : -1;
+    if (i < 1) continue;
+    const d = sessions[i - 1];
+    return d === today ? "today" : dayText(d).split(" ")[0];
+  }
+  return null;
+}

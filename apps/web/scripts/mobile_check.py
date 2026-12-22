@@ -325,8 +325,8 @@ HEADER_JS = r"""() => {
     homeTap: Math.round(h('header.top .brand').height),
     rows: new Set(tops).size,
     hug: Math.round((Math.abs(drawn.width - box.width) + Math.abs(drawn.height - box.height)) * 10) / 10,
-    // PAPER on the wordmark's top right (25 Nov 2026): px from the letters' top and right edge, and its text size
-    tagTop: Math.round((h('header.top .pill').top - box.top) * 10) / 10,
+    // PAPER in line with the wordmark: px from its middle and its right edge, and its text size
+    tagMid: Math.round((h('header.top .pill').top + h('header.top .pill').height / 2 - box.top - box.height / 2) * 10) / 10,
     tagGap: Math.round((h('header.top .pill').left - box.right) * 10) / 10,
     tagFont: parseFloat(getComputedStyle(document.querySelector('header.top .pill')).fontSize),
   };
@@ -487,10 +487,11 @@ def interact(browser, dist: pathlib.Path, now: dt.datetime, session: str, fails:
         fails.append(f"top bar is {header} px on a phone (want {HEADER_PHONE}: one row and the status strip)")
     hdr = pg.evaluate(HEADER_JS)
     print("header parts:", hdr)
-    if not 37 <= hdr["logo"] <= 38 or hdr["pill"] != 18 or hdr["chip"] != 36 or hdr["chipTap"] < 44 or hdr["homeTap"] < 44:
-        fails.append(f"header parts on a phone (logo 37.5, Paper 18, chip 36 drawn and 44 to tap, home link 44): {hdr}")
-    if abs(hdr["tagTop"]) > 0.5 or not 4 <= hdr["tagGap"] <= 6 or hdr["tagFont"] < 12:
-        fails.append(f"PAPER is a tag on the logo's top right: its top on the letters' top, 4-6 px after them, text 12 px or more: {hdr}")
+    if not 19.5 <= hdr["logo"] <= 20.5 or hdr["pill"] != 18 or hdr["chip"] != 36 or hdr["chipTap"] < 44 or hdr["homeTap"] < 44:
+        fails.append(f"header parts on a phone (logo 20, Paper 18, chip 36 drawn and 44 to tap, home link 44): {hdr}")
+    # the approved prototype (22 Dec 2026): PAPER in line with the logo, vertically centred, 8 px after it
+    if abs(hdr["tagMid"]) > 2 or not 7 <= hdr["tagGap"] <= 9 or hdr["tagFont"] < 12:
+        fails.append(f"PAPER is in line with the logo: centred on it within 2 px, 8 px after it, text 12 px or more: {hdr}")
     if hdr["rows"] != 2 or abs(hdr["hug"]) > 0.5:
         fails.append(f"header: one row and the status strip, and the logo's box must hug its letters: {hdr}")
     if [t[0] for t in tabs] != ["Home", "Portfolio", "Rules", "Safety", "More"] or any(t[1] < 48 for t in tabs):
@@ -610,8 +611,8 @@ def interact(browser, dist: pathlib.Path, now: dt.datetime, session: str, fails:
                               "return e.getBoundingClientRect().width <= 1 ? 'none' : getComputedStyle(e).display; }; "
                               "return c.scrollWidth <= c.clientWidth && d('.trading-reason') === 'none' && d('.trading-tl') !== 'none' && d('.trading-st') !== 'none'; })()]; })()")
             print("360 px: header", top, hdr)
-            if hdr["rows"] != 2 or top[0] != HEADER_PHONE or top[1] or top[2] > 344 or not top[3] or not top[4] or not top[5] or not 37 <= hdr["logo"] <= 38:
-                fails.append(f"at 360 px the header must be one row and the status strip, {HEADER_PHONE} px, inside 360 - 16 px, with the 37.5 px logo and the halt chip, its compact line whole: {top}, {hdr}")
+            if hdr["rows"] != 2 or top[0] != HEADER_PHONE or top[1] or top[2] > 344 or not top[3] or not top[4] or not top[5] or not 19.5 <= hdr["logo"] <= 20.5:
+                fails.append(f"at 360 px the header must be one row and the status strip, {HEADER_PHONE} px, inside 360 - 16 px, with the 20 px logo and the halt chip, its compact line whole: {top}, {hdr}")
         else:
             fit = pg.evaluate("(() => { const b = document.querySelector('.center form button').getBoundingClientRect(); "
                               "return [Math.round(document.documentElement.scrollHeight), innerHeight, Math.round(b.bottom * 10) / 10, "
