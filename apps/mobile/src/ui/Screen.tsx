@@ -1,18 +1,56 @@
-import type { ReactNode } from "react";
-import { RefreshControl, ScrollView, View, type ViewStyle } from "react-native";
+// A page: the glow, the header, the scrolling column with the web's phone margins, and (on a page pushed over the tabs)
+// the tab bar. Pull to refresh when the page can.
+import { router } from "expo-router";
+import { type ComponentProps, type ReactNode, useState } from "react";
+import { KeyboardAvoidingView, RefreshControl, ScrollView, View } from "react-native";
+import { type Anchor } from "@kaibot/shared/glow";
 import { useTheme } from "../theme";
+import { AppHeader } from "./AppHeader";
+import { Icon } from "./Icon";
+import { PageGlow } from "./PageGlow";
+import { Press } from "./Press";
+import { TabBar } from "./TabBar";
+import { T } from "./Text";
+import { keyboardBehavior } from "./platform";
 
-/** A page: the paper background, the 16 px side margin, pull to refresh when the page can. */
-export function Screen({ children, onRefresh, refreshing = false }: { children: ReactNode; onRefresh?: () => void; refreshing?: boolean }) {
-  const t = useTheme();
+export interface ScreenProps { children: ReactNode; anchor?: Anchor; /** the page's name, as an h1 */ title?: string; /** "‹ Portfolio": where the page came from */ back?: string | { label: string; to?: string };
+  /** a page over the tabs draws the tab bar itself (default: when it has `back`) */ tabs?: boolean; header?: "app" | "plain" | "none"; onRefresh?: () => unknown; refreshing?: boolean;
+  /** stays under the scrolling part: a page's one action */ footer?: ReactNode; scrollRef?: ComponentProps<typeof ScrollView>["ref"]; /** no scrolling of its own (a list that scrolls itself) */ fixed?: boolean; testID?: string }
+
+export function Screen({ children, anchor = "more", title, back, tabs = back !== undefined, header = "app", onRefresh, refreshing, footer, scrollRef, fixed = false, testID }: ScreenProps) {
+  const t = useTheme(), [pulling, setPulling] = useState(false);
+  const pull = onRefresh && (() => { setPulling(true); void Promise.resolve(onRefresh()).finally(() => setPulling(false)); });
+  const top = (
+    <>
+      {back !== undefined && <BackLink {...(typeof back === "string" ? { label: back } : back)} />}
+      {title !== undefined && <T size="xl" accessibilityRole="header">{title}</T>}
+    </>
+  );
+  const pad = { padding: t.space[4], gap: t.space[4] };
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: t.c.bg }} contentContainerStyle={{ padding: t.space[4], gap: t.space[4] }}
-      refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={t.c.text3} /> : undefined}>
-      {children}
-    </ScrollView>
+    <View style={{ flex: 1 }} testID={testID}>
+      <PageGlow anchor={anchor} />
+      {header !== "none" && <AppHeader run={header === "app"} />}
+      <KeyboardAvoidingView behavior={keyboardBehavior} style={{ flex: 1 }}>
+        {fixed ? <View style={[{ flex: 1 }, pad]}>{top}{children}</View> : (
+          <ScrollView ref={scrollRef} style={{ flex: 1 }} contentContainerStyle={[pad, { paddingBottom: t.space[8] }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}
+            refreshControl={pull ? <RefreshControl refreshing={refreshing ?? pulling} onRefresh={pull} tintColor={t.c.text3} colors={[t.c.accent]} progressBackgroundColor={t.c.surface} /> : undefined}>
+            {top}{children}
+          </ScrollView>
+        )}
+        {footer && <View style={{ paddingHorizontal: t.space[4], paddingVertical: t.space[3], backgroundColor: t.c.bg, borderTopWidth: 1, borderTopColor: t.c.surface2 }}>{footer}</View>}
+      </KeyboardAvoidingView>
+      {tabs && <TabBar />}
+    </View>
   );
 }
-export function Card({ children, style }: { children: ReactNode; style?: ViewStyle }) {
+/** "‹ Portfolio": back to where the owner came from, or to `to` when the page was opened on its own. */
+export function BackLink({ label, to }: { label: string; to?: string }) {
   const t = useTheme();
-  return <View style={[{ backgroundColor: t.c.surface, borderRadius: t.radius.card, padding: t.space[4], gap: t.space[2] }, style]}>{children}</View>;
+  return (
+    <Press accessibilityRole="link" accessibilityLabel={`Back to ${label}`} onPress={() => { if (router.canGoBack()) router.back(); else router.replace((to ?? "/") as never); }}
+      style={{ flexDirection: "row", alignItems: "center", alignSelf: "flex-start", minHeight: t.size.tap, marginVertical: -8, gap: 2 }}>
+      <Icon d="back" size={16} color={t.c.accentText} /><T size="sm" tone="accent">{label}</T>
+    </Press>
+  );
 }

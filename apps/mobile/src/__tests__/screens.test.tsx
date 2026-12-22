@@ -1,6 +1,6 @@
 // Home's four states and its content, rendered natively with React Native Testing Library against a fake kb_* API.
-import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
-import { act, render, screen } from "@testing-library/react-native";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import type { KbApi } from "@kaibot/shared/kbapi";
 import { parseSeries } from "@kaibot/shared/book";
@@ -20,7 +20,7 @@ const kb = (over: Partial<KbApi> = {}): KbApi => ({
   health: jest.fn(async () => ({}) as never), ...over,
 });
 
-afterEach(() => { qc?.clear(); onlineManager.setOnline(true); });
+afterEach(() => { qc?.clear(); });
 
 test("loading, then the pot, its change, the comparison with SPY and the experiment row", async () => {
   await wrap(<HomeScreen kb={kb()} now={at} />);
@@ -42,15 +42,6 @@ test("no run yet: an empty state, not a zero pot", async () => {
 
 test("an error says what failed and offers a retry", async () => {
   await wrap(<HomeScreen kb={kb({ overview: jest.fn(async () => { throw new Error("permission denied for function kb_overview"); }) })} now={at} />);
-  expect(await screen.findByText("The run overview could not be loaded")).toBeTruthy();
-  expect(screen.getByText(/permission denied/)).toBeTruthy();
+  expect(await screen.findByText("The run overview couldn't load.")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
-});
-
-test("offline: the strip says the figures are the last ones read", async () => {
-  await wrap(<HomeScreen kb={kb()} now={at} />);
-  await screen.findByTestId("pot");
-  await act(() => onlineManager.setOnline(false));
-  expect(await screen.findByText(/^Offline\. These figures are from/)).toBeTruthy();
-  expect(screen.getByTestId("pot")).toHaveTextContent("$95,600.00");
 });

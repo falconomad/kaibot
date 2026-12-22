@@ -18,8 +18,8 @@ export function Logo({ size = 20 }: { size?: number }) {
   const t = useTheme(), still = useStill(), m = MARK[t.scheme], [x, y, w, h] = m.box;
   const width = (size * w) / h, at = circle(m.parts[POINT].d)!, k = size / h;
   const pop = useSharedValue(played || still ? 1 : 0);
-  useEffect(() => { if (!played && !still) pop.value = withDelay(560, withTiming(1, timing("point", "easePop"))); played = true; }, [pop, still]);
-  const style = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
+  useEffect(() => { if (!played && !still) pop.set(withDelay(560, withTiming(1, timing("point", "easePop")))); played = true; }, [pop, still]);
+  const style = useAnimatedStyle(() => ({ transform: [{ scale: pop.get() }] }));
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={BRAND} style={{ width, height: size }}>
       <Svg width={width} height={size} viewBox={`${x} ${y} ${w} ${h}`}>

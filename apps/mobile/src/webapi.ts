@@ -1,3 +1,4 @@
+/* eslint-disable import/export -- the types come from the web's file; the names below stand in for its functions */
 // The web's `lib/api` inside this app: the same functions, made by the same code (apps/web/src/lib/apiCore.ts) on this
 // app's signed-in client. Modules shared with the web import it without knowing (webResolver.js), so a command is sent
 // with the same name, arguments and key on both. The answers of the web's own server (/api/...) are asked for at
