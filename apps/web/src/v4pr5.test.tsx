@@ -28,7 +28,8 @@ describe("Engine: status first", () => {
   it("the status, the halt row, four safety checks, today, and Technical details behind one row", () => {
     const html = render(<Health />, { ctx, seeds: [{ key: ["health"], data: health }, { key: ["llm_budget"], data: budget },
       { key: ["deadman_state"], data: deadmanReady }] });
-    const t = text(html);
+    // the tiles' two faces are the picture of what the button beside them says
+    const t = text(html.replace(/<div class="ck-in" aria-hidden="true">.*?<\/div>/g, " "));
     // N1: the trading-state line sits under the headline (this heartbeat has no `lease`: not "Buying", said honestly)
     expect(t).toMatch(/^Safety Halted: Engine halted entries for today\. Running Trading: Holding — lease not reported · reason not reported Engine halted entries for today Controls /);
     // #1322: Engine is Safety: one status sentence, then the controls moved from Run & settings, before the checks

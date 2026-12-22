@@ -16,11 +16,13 @@ import type { Capabilities, ProfileDetail, SaveResult, Settings } from "./contra
 import { GROUP_ICON } from "../NetRows";
 import { AlwaysOnList, Chip, Count, GroupRows, NetChip, type RowCtx } from "./controls";
 import { GROUPS, changed, effective, summary, type GroupId } from "./model";
+import { PastTest, PastTestSwitch, TEST_KEY, hasTest, testOn, trialsKey } from "./PastTest";
+import { StartCustom } from "./StartCustom";
 import { TypedConfirm } from "./TypedConfirm";
 import { profilesRpc } from "./profilesRpc";
 import { useCustom, type SaveState } from "./useCustom";
 export { CAPS_KEY } from "./parts";
-import { Missing, NetsOff, SaveLine, TESTED, Universe, profileKey, universeLive, useCaps } from "./parts";
+import { Missing, NetsOff, SaveLine, testedWords, Universe, profileKey, universeLive, useCaps } from "./parts";
 
 const LOCK = "M6 11 H18 V20 H6 Z M8.5 11 V8 A3.5 3.5 0 0 1 15.5 8 V11";
 const LIST = "M9 6 H20 M9 12 H20 M9 18 H20 M4.5 6 H5 M4.5 12 H5 M4.5 18 H5";
@@ -72,6 +74,7 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
     setSheet(false);
     qc.setQueryData(profileKey(r.id), (old: ProfileDetail | undefined) => ({ ...(old ?? p), ...r }));
     void qc.invalidateQueries({ queryKey: ["profiles"], refetchType: "none" });
+    void qc.invalidateQueries({ queryKey: trialsKey(r.id) });
   };
   const c = useCustom(caps, p.settings, { id: p.id, name: p.name, baseVersion: saved.version, onSaved });
   const base = effective(caps, saved.settings);
@@ -81,6 +84,7 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
     openUniverse: universeLive(caps) ? () => setUni(true) : undefined };
   const nChanged = changed(caps, base, c.eff).length;
   const nOff = c.off.length;
+  const tests = testOn(caps, c.eff);
   const tally = `${nChanged} change${nChanged === 1 ? "" : "s"} · ${nOff} net${nOff === 1 ? "" : "s"} off`;
   const next = saved.version + 1;
   const justSaved = (loc.state as { saved?: number } | null)?.saved;
@@ -96,9 +100,12 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
 
   const saveBtn = (
     <button type="button" className="primary cp-save" disabled={busy || c.blocked} onClick={c.save}>
-      {busy ? "Saving and testing…" : `Save as version ${next}`}
+      {busy ? "Saving…" : `Save as version ${next}${tests ? " and test" : ""}`}
     </button>
   );
+  // just saved, the start comes first (the wizard's last step); on a later visit it stands after the settings
+  const fresh = !!justSaved || c.state.kind === "saved";
+  const start = p.active_run_id === null ? <StartCustom id={p.id} name={p.name} version={saved.version} dirty={nChanged > 0} /> : null;
   const summaryCard = (
     <>
       <h2 className="cp-hdr"><Chip d={LIST} />What this run does</h2>
@@ -106,9 +113,10 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
       <NetsOff c={c} />
       <span className={`cp-tally num${nOff ? " warn" : ""}`}>{tally}</span>
       <span className="muted cp-sent num">Version {saved.version} · saved {fmtDay(saved.at)}</span>
+      {hasTest(caps) && <PastTestSwitch on={tests} busy={busy} onChange={(v) => c.set(TEST_KEY, v)} />}
       {saveBtn}
       {c.blocked && <p className="cp-err" role="alert">Fix the values marked in red first.</p>}
-      <p className="muted cp-sent">{TESTED}</p>
+      <p className="muted cp-sent">{testedWords(tests)}</p>
     </>
   );
 
@@ -120,7 +128,11 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
         <span className="pf-paper">Paper only</span>
         {nOff > 0 && <span className="cp-badge">Safety nets off · {nOff}</span>}
       </div>
-      <SaveLine state={firstLine} />
+      <SaveLine state={firstLine} tests={hasTest(caps) ? testOn(caps, base) : undefined} />
+      <div className="cp-after">
+        {fresh && start}
+        <PastTest caps={caps} id={p.id} version={saved.version} />
+      </div>
 
       {wide ? (
         <div className="cp-cols">
@@ -159,6 +171,7 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
         </>
       )}
       <Universe c={c} caps={caps} open={uni} onClose={() => setUni(false)} />
+      {!fresh && start && <div className="cp-after">{start}</div>}
       <TypedConfirm open={c.state.kind === "confirm" || (busy && nOff > 0)} nets={c.offFields} busy={busy}
         onConfirm={c.confirm} onKeep={c.keepOn} onClose={c.cancel} />
     </div>

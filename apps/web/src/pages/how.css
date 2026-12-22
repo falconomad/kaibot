@@ -4,3 +4,9 @@
 .how-strip li { counter-increment: how; flex: 1 1 140px; padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-row);
   background: var(--surface); font-weight: 600; font-size: var(--t-sm); }
 .how-strip li::before { content: counter(how) " "; color: var(--sea-text); }
+/* M38 colour v6: each step a card in its hue, two columns from 1,100 px */
+.how-cards { display: grid; gap: var(--sp-4); }
+.how-cards > .card { margin: 0; }
+@media (min-width: 1100px) { .how-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.how-words { margin: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.how-words dt { display: inline; font-weight: 600; } .how-words dd { display: inline; margin: 0 0 0 var(--sp-1); color: var(--slate); }

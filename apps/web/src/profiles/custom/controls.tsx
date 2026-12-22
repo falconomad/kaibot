@@ -102,7 +102,7 @@ export function SettingRow({ f, ctx }: { f: ProfileField; ctx: RowCtx }) {
       {control}
       {was !== null && <span className="cp-was num">was {was}</span>}
       {err && (off || !(is(f, "number") || is(f, "int"))) ? <span className="cp-err" role="alert">{err}</span> : null}
-      {warnOff && <div id={riskId} className="cp-risk"><b>Net off.</b> {risk(f)} Nothing is saved yet.</div>}
+      {warnOff && <div id={riskId} className="cp-risk"><b>Net off.</b> {risk(f)}{!ctx.base || was !== null ? " Nothing is saved yet." : ""}</div>}
     </div>
   );
 }

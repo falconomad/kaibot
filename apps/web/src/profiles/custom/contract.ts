@@ -64,3 +64,13 @@ export interface SaveArgs {
   p_confirm: string | null;
 }
 
+
+/** One version's test on past prices (kb_profile_trials). `passed` means only: earned more after costs than the same
+ *  amount in SPY with dividends, no allowance for luck. */
+export interface ProfileTrial {
+  version: number;
+  state: "not_tested" | "waiting" | "running" | "passed" | "did_not_pass" | "could_not_run";
+  queued_at: string; finished_at: string | null; trial_id: string | null;
+  result: null | { outcome?: "passed" | "did_not_pass"; label: string; tested_on: string; not_simulated: string[]; missing?: string;
+    window?: { from: string; to: string }; cagr_pct?: number | null; spy_same_amount_cagr_pct?: number | null };
+}

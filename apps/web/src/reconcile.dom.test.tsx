@@ -28,7 +28,14 @@ const DIFF = { ok: false, checked: true, ts: "2026-11-20T15:31:00+00:00", diffs:
 const start = async (h: HealthResp) => {
   await mount(<Health />, { ctx: ctxFor(run, { overview: { ...emptyOverview(run), heartbeat: h.heartbeat } }), seeds: [{ key: ["health"], data: h }] });
 };
-const row = () => all<HTMLButtonElement>("button.row").find((b) => /Records and broker/.test(b.textContent ?? ""))!;
+/** A Safety check's tile (components/CheckTile): its button, and its sheet (turned over first when it passed). */
+const tile = (name: RegExp) => all<HTMLButtonElement>(".ck > button.ck-flip").find((b) => name.test(b.textContent ?? ""));
+const openTile = async (b: HTMLButtonElement) => {
+  const more = () => b.parentElement!.querySelector<HTMLButtonElement>(".ck-more");
+  if (!more()) { await activate(b); expect(b.getAttribute("aria-expanded")).toBe("true"); }
+  await activate(more()!);
+};
+const row = () => tile(/Records and broker/)!;
 const sheet = () => q('[role="dialog"]')!;
 const text = (el: Element | null) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
 const button = () => all<HTMLButtonElement>('[role="dialog"] button[type="submit"]')[0];
@@ -46,16 +53,16 @@ describe("Engine page: books and broker", () => {
     await start(health(undefined));
     expect(row()).toBeUndefined();
     await start(health({ ok: true, checked: true, ts: "2026-11-20T15:31:00+00:00" }));
-    expect(text(row())).toBe("Records and brokerkaibo's records match the brokerOK");
-    await activate(row());
+    expect(text(row())).toBe("Records and broker kaibo's records match the broker OK");
+    await openTile(row());
     expect(text(sheet())).toContain("kaibo's books and the broker's account agree");
     expect(button()).toBeUndefined();
   });
 
   it("the difference appears: the stock, both share counts and the cash gap, before anything can be sent", async () => {
     await start(health(DIFF));
-    expect(text(row())).toBe("Records and broker2 differences · new buys stoppedProblem");
-    await activate(row());
+    expect(text(row())).toBe("Records and broker 2 differences · new buys stopped Problem");
+    await openTile(row());
     const t = text(sheet());
     expect(t).toContain("kaibo's books and the broker don't agree, so new buys are stopped.");
     expect(t).toContain("XOMkaibo's books10 sharesThe broker8 sharesDifference2 shares fewer at the broker");
@@ -68,7 +75,7 @@ describe("Engine page: books and broker", () => {
   it("the owner accepts: a reason and a tick first, then the command carries exactly what was shown", async () => {
     sent.command.mockResolvedValue({ queued: true });
     await start(health(DIFF));
-    await activate(row());
+    await openTile(row());
     const reason = q<HTMLInputElement>('[role="dialog"] input[type="text"]')!, box = q<HTMLInputElement>('[role="dialog"] input[type="checkbox"]')!;
     await tick(box);
     expect(button().disabled).toBe(true); // no reason yet
@@ -91,14 +98,14 @@ describe("Engine page: books and broker", () => {
     // buys resume: the engine's next heartbeat says the books match
     await doing(() => { client.setQueryData(["health"], health({ ok: true, checked: true, ts: "2026-11-20T15:32:00+00:00" })); });
     await settle();
-    expect(text(row())).toBe("Records and brokerkaibo's records match the brokerOK");
+    expect(text(row())).toBe("Records and broker kaibo's records match the broker OK");
     expect(text(sheet())).toContain("kaibo's books and the broker's account agree");
   });
 
   it("the engine refused (the numbers changed): said in words, with the new numbers, and it can be accepted again", async () => {
     await start(health({ ...DIFF, diffs: [{ ...QTY, broker: 7, offset: -3 }],
       refused: { ts: "2026-11-20T15:33:00+00:00", why: "nothing accepted: the difference has changed since it was shown: check again and accept the new value" } }));
-    await activate(row());
+    await openTile(row());
     expect(text(q('[role="dialog"] [role="alert"]'))).toMatch(/^The numbers changed after you looked, so nothing was accepted/);
     expect(text(sheet())).toContain("3 shares fewer at the broker");
     expect(q('[role="dialog"] input[type="text"]')).not.toBeNull();
@@ -107,7 +114,7 @@ describe("Engine page: books and broker", () => {
   it("the numbers change while the sheet is open: the tick is gone, and the command carries the numbers on the screen", async () => {
     sent.command.mockResolvedValue({ queued: true });
     await start(health(DIFF));
-    await activate(row());
+    await openTile(row());
     await tick(q<HTMLInputElement>('[role="dialog"] input[type="checkbox"]')!);
     await type(q<HTMLInputElement>('[role="dialog"] input[type="text"]')!, "a broker fee");
     expect(button().disabled).toBe(false);
@@ -128,7 +135,7 @@ describe("Engine page: books and broker", () => {
   it("the engine refuses while the sheet is still open: 'Sent' gives way to the reason, and the owner can accept again", async () => {
     sent.command.mockResolvedValue({ queued: true });
     await start(health(DIFF));
-    await activate(row());
+    await openTile(row());
     await tick(q<HTMLInputElement>('[role="dialog"] input[type="checkbox"]')!);
     await type(q<HTMLInputElement>('[role="dialog"] input[type="text"]')!, "a broker fee");
     await activate(button());
@@ -156,18 +163,18 @@ describe("Engine page: books and broker", () => {
 
   it("nothing to accept here: a failed read, an unknown fill, or a list cut short", async () => {
     await start(health({ ok: false, diffs: [{ kind: "unavailable", symbol: null, error: "RuntimeError: broker unreachable", offset: null }] }));
-    await activate(row());
+    await openTile(row());
     expect(text(sheet())).toContain("couldn't compare its books with the broker");
     expect(button()).toBeUndefined();
     await start(health({ ...DIFF, more: 3 }));
-    await activate(row());
+    await openTile(row());
     expect(text(sheet())).toContain("And 3 more that don't fit here, so the list can't be accepted from this page.");
     expect(button()).toBeUndefined();
   });
 
   it("the engine is not running: the difference shows, the button stays off and says why", async () => {
     await start(health(DIFF, {}, 10 * 60_000));
-    await activate(row());
+    await openTile(row());
     await tick(q<HTMLInputElement>('[role="dialog"] input[type="checkbox"]')!);
     await type(q<HTMLInputElement>('[role="dialog"] input[type="text"]')!, "a broker fee");
     expect(button().disabled).toBe(true);
@@ -176,7 +183,7 @@ describe("Engine page: books and broker", () => {
 
   it("a command already waiting for the engine cannot be sent twice", async () => {
     await start(health(DIFF, { pending_commands: [{ kind: "accept_reconcile", ts: new Date().toISOString() }] }));
-    await activate(row());
+    await openTile(row());
     await tick(q<HTMLInputElement>('[role="dialog"] input[type="checkbox"]')!);
     await type(q<HTMLInputElement>('[role="dialog"] input[type="text"]')!, "a broker fee");
     expect(button().disabled).toBe(true);
@@ -186,7 +193,7 @@ describe("Engine page: books and broker", () => {
   it("the database update is not applied: nothing is sent, said in words", async () => {
     sent.command.mockRejectedValue(Object.assign(new Error("unknown command"), { code: "P0001" }));
     await start(health(DIFF));
-    await activate(row());
+    await openTile(row());
     await tick(q<HTMLInputElement>('[role="dialog"] input[type="checkbox"]')!);
     await type(q<HTMLInputElement>('[role="dialog"] input[type="text"]')!, "a broker fee");
     await activate(button());

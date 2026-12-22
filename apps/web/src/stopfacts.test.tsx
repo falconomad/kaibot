@@ -210,6 +210,9 @@ async function readAll(): Promise<string> {
   const out = [read()];
   for (const d of all<HTMLElement>("details:not([open])")) d.setAttribute("open", "");
   out.push(read());
+  // Safety's passed checks: turned over, each offers its sheet
+  for (const b of all<HTMLButtonElement>('.ck-flip[aria-expanded="false"]')) await doing(() => { b.click(); });
+  out.push(read());
   const n = all<HTMLElement>(OPENERS).length;
   for (let i = 0; i < n; i++) {
     const b = all<HTMLElement>(OPENERS)[i];

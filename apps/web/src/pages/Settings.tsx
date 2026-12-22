@@ -1,3 +1,4 @@
+import "./settings.css";
 import { Suspense, lazy, useEffect, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useRunCtx } from "../components/Shell";
@@ -16,6 +17,12 @@ import { MotionCard } from "../components/MotionCard";
 import { ThemeCard } from "../components/ThemeCard";
 import { NAME } from "../brand/brand";
 import { DeviceSpeed } from "../components/DeviceSpeed";
+import { CardHead, IconChip, Pic, TileLink, TILE_ICON } from "../components/Tiles";
+import { Ill } from "../profiles/Picker";
+import { RunBadge } from "../profiles/Badge";
+import { runFacts, useRunProfile } from "../profiles/runs";
+import "../profiles/profiles.css";
+import { signOutHere } from "../lib/signout";
 const PushCard = lazy(() => import("../components/PushCard").then((m) => ({ default: m.PushCard })));
 
 const STATUS: Record<string, string> = {
@@ -45,21 +52,19 @@ export function runStateSentence(run: Run, next: { level: Level; from: string } 
   return `It is ${STATUS[run.status] ?? run.status}${run.end_reason ? ` (${run.end_reason})` : ""}, and its record is read-only.`;
 }
 
-// S7-26 (#1659): Settings is a short list of rows; each opens its own short page (/settings?s=<section>), with a way
-// back. Nothing is a table any more: the runs and the levels are stacked rows that fit a 390 px phone. One Sign out:
-// More's on phones, the account menu's (⚙) from 761 px.
+// M38 colour v6 (owner-approved 22 Dec 2026, prototype Settings and D-Settings): one page of groups, each card in its hue,
+// the runs with their profile's hue and picture; "Devices and notifications" and "Levels" are their own short pages. Every
+// group's old address (/settings?s=<id>, S7-26 #1659) still opens it alone, with a way back. Nothing is a table.
 export const SECTIONS = [
-  { id: "appearance", label: "Appearance", line: "Theme and motion" },
-  { id: "device", label: "This device", line: "Install the app, notifications, speed" },
-  { id: "people", label: "People", line: "Invite someone" },
-  { id: "signin", label: "Sign-in", line: "Two-factor sign-in" },
-  { id: "runs", label: "Runs and profiles", line: "This run, all runs, start a new paper run" },
-  { id: "levels", label: "Levels", line: "What each level allows" },
+  { id: "appearance", label: "Appearance" },
+  { id: "device", label: "Devices and notifications" },
+  { id: "runs", label: "Runs and profiles" },
+  { id: "levels", label: "Levels" },
+  { id: "people", label: "People" },
+  { id: "signin", label: "Sign-in" },
 ] as const;
 export type SectionId = (typeof SECTIONS)[number]["id"];
 const isSection = (v: string | null): v is SectionId => SECTIONS.some((x) => x.id === v);
-
-const Chevron = () => <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 6 L15 12 L9 18" /></svg>;
 
 export function Settings() {
   const [params] = useSearchParams();
@@ -70,14 +75,25 @@ export function Settings() {
   if (!section) return (
     <>
       <h1 className="page-title">Settings</h1>
-      <nav aria-label="Settings" className="card more-list settings-list">
-        {SECTIONS.map((x) => (
-          <Link key={x.id} to={`/settings?s=${x.id}`} className="more-row">
-            <span><b>{x.label}</b><span className="muted">{x.line}</span></span><Chevron />
-          </Link>
-        ))}
-      </nav>
-      <p className="muted settings-account" style={{ fontSize: "var(--t-sm)", margin: 0 }}>Signed in as the owner · paper money only, never real money</p>
+      <div className="set-cols">
+        <Group label="Appearance"><ThemeCard /><MotionCard /></Group>
+        <Group label="This device">
+          <TileLink to="/settings?s=device" tone="cyan" title="Devices and notifications" sub="Install the app, notifications, speed" pic={<Pic kind="devices" />} />
+        </Group>
+        <Group label="Runs and profiles" wide>
+          <RunsSection />
+          <TileLink to="/settings?s=levels" tone="blue" title="Levels" sub="What each level allows" lead={<IconChip icon="gauge" />} />
+        </Group>
+        <Group label="People"><InviteCard /></Group>
+        <Group label="Sign-in"><MfaCard /></Group>
+        <Group label="Account">
+          <section className="card ti-card tn-violet settings-account" aria-label="Account">
+            <div className="ti-head"><IconChip icon="user" /><span className="muted" style={{ fontSize: "var(--t-sm)" }}>Signed in as the owner · paper money only, never real money</span></div>
+            <button type="button" className="full-sm" onClick={() => { void signOutHere(); }}>
+              <svg className="ti-btn-ic" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d={TILE_ICON.out} /></svg>Sign out</button>
+          </section>
+        </Group>
+      </div>
     </>
   );
   const label = SECTIONS.find((x) => x.id === section)!.label;
@@ -87,6 +103,25 @@ export function Settings() {
       <h1 className="page-title">{label}</h1>
       <SectionBody id={section} />
     </>
+  );
+}
+
+function Group({ label, wide, children }: { label: string; wide?: boolean; children: ReactNode }) {
+  return <section className={wide ? "set-group wide" : "set-group"} aria-label={label}><h2 className="section-h">{label}</h2>{children}</section>;
+}
+
+/** One run as a tile: its profile's hue and picture, its state, dates and pot, and its badge when a net is off. */
+function RunTile({ r, on }: { r: Run; on: boolean }) {
+  const f = runFacts(r, useRunProfile(r.id, r.kind === "paper").data);
+  const live = LIVE.includes(r.status);
+  return (
+    <li className={`ti-tile set-run ${live && r.kind === "paper" ? "" : "old "}pf-k-${f.kind}`} aria-current={on ? "true" : undefined}>
+      <Ill kind={f.kind} />
+      <span className="ti-words"><b className="run-name">{r.label ?? `Run ${r.id}`}</b>
+        <span className="ti-sub">{r.kind === "paper" ? <><span className="kb-pchip">{f.chip}</span> </> : "replay · "}{STATUS[r.status] ?? r.status}{live ? "" : " · read-only"}{on ? " · shown now" : ""}</span>
+        <span className="ti-sub num">{r.started_on ? day(r.started_on) : "not started"}{r.ended_on ? ` to ${day(r.ended_on)}` : ""} · {money(r.amount_usd)}</span></span>
+      {f.netsOff.length > 0 && <RunBadge kind="nets" count={f.netsOff.length} />}
+    </li>
   );
 }
 
@@ -110,8 +145,8 @@ function RunsSection() {
   const inProgress = runs.some((r) => r.kind === "paper" && LIVE.includes(r.status));
   return (
     <>
-      <section className="card" aria-labelledby="run-h">
-        <h2 id="run-h">This run</h2>
+      <section className="card ti-card tn-blue" aria-labelledby="run-h">
+        <CardHead icon="trend" id="run-h">This run</CardHead>
         <p className="settings-lead" style={{ marginTop: 0 }}>{runSentence(run, plan.current)}</p>
         {/* #1335 a: two sentences, not a record card ("Status: running", "Started / ended: … / —", "Scheduled change: none") */}
         <p className="settings-lead" style={{ marginTop: 0 }}>{runStateSentence(run, plan.next ? { level: plan.next.level, from: plan.next.from_session } : null)}</p>
@@ -127,26 +162,14 @@ function RunsSection() {
           since your last change are shown on their own. Pause buying or sell everything on <Link to="/safety">Safety</Link>.</p>
       </section>
 
-      <section className="card" aria-labelledby="runs-h">
-        <h2 id="runs-h">All runs ({runs.length})</h2>
-        <p className="muted" style={{ fontSize: "var(--t-sm)" }}>Every old run stays read-only, so its record can't change.{runs.length > 1 ? " Pick one under \"Run shown\" above to look at it." : ""}</p>
-        {/* S7-26: stacked rows, not a six-column table, so nothing is cut at 390 px */}
-        <ul className="set-rows" aria-label="All runs">
-          {runs.map((r) => (
-            <li key={r.id} className={r.id === run.id ? "on" : undefined} aria-current={r.id === run.id ? "true" : undefined}>
-              <span className="set-row-main"><b className="run-name">{r.label ?? `Run ${r.id}`}</b>
-                <span className="muted run-status">{r.kind} · {STATUS[r.status] ?? r.status}{LIVE.includes(r.status) ? "" : " · read-only"}</span>
-                <span className="muted num">{r.started_on ? day(r.started_on) : "not started"}{r.ended_on ? ` to ${day(r.ended_on)}` : ""}</span></span>
-              <span className="set-row-end num">{money(r.amount_usd)}</span>
-            </li>))}
-        </ul>
-        {/* page_map_v5.md section 7 (#1319): Start over is a plain row here, never the page's primary button. With a run in
-            progress it sells that run's stocks and ends it; the wizard opens on a screen that says what it holds. */}
-        <Link to="/start" className="more-row startover-row">
-          <span><b>Start a new paper run</b>
-            <span className="muted">{inProgress ? "Pick a profile. As your main run it sells every stock of the run in progress and ends it" : `Pick a profile: ${NAME} default, Guided, Flexible or Custom`}</span></span>
-          <Chevron />
-        </Link>
+      <section className="set-runs" aria-labelledby="runs-h">
+        <h3 id="runs-h">All runs ({runs.length})</h3>
+        <p className="muted" style={{ fontSize: "var(--t-sm)", margin: 0 }}>Every old run stays read-only, so its record can't change.{runs.length > 1 ? " Pick one under \"Run shown\" above to look at it." : ""}</p>
+        <ul className="ti-tiles" aria-label="All runs">{runs.map((r) => <RunTile key={r.id} r={r} on={r.id === run.id} />)}</ul>
+        {/* page_map_v5.md section 7 (#1319): Start over is never the page's primary button. With a run in progress it sells
+            that run's stocks and ends it; the wizard opens on a screen that says what it holds. */}
+        <TileLink to="/start" tone={inProgress ? "red" : "blue"} className="startover-row" title="Start a new paper run" lead={<IconChip icon="refresh" />}
+          sub={inProgress ? "Pick a profile. As your main run it sells every stock of the run in progress and ends it" : `Pick a profile: ${NAME} default, Guided, Flexible or Custom`} />
       </section>
     </>
   );
@@ -161,8 +184,8 @@ function LevelsSection() {
   const line = run.kind === "paper" ? bookLine((detail as { multi_day?: unknown } | null)?.multi_day, run.id) : null;
   const runRule = run.kind === "paper" ? experimentsFrom(detail).find((e) => e.level === plan.current && (e.capPct !== null || e.retirePct !== null)) ?? null : null;
   return (
-    <section className="card" aria-labelledby="lv-h">
-      <h2 id="lv-h">The levels</h2>
+    <section className="card ti-card tn-blue" aria-labelledby="lv-h">
+      <CardHead icon="gauge" id="lv-h">The levels</CardHead>
       <p className="muted" style={{ fontSize: "var(--t-sm)", marginTop: 0 }}>What each level allows the rule that trades now: it buys the strongest stocks of the
         S&amp;P 500 and holds them overnight, for weeks. You change the level on the <Link to="/rule">Rule</Link> page.</p>
       <ul className="set-levels" aria-label="The levels">
