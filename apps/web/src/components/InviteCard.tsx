@@ -10,7 +10,6 @@ import { dateWord } from "../lib/fmt";
 // an email itself: it shows the link and the code to copy or share by mail. Supabase Auth sends the invitee their own
 // email (the link that creates the account) when they register.
 
-export { NOT_APPLIED, REVOKE_NOT_APPLIED, absoluteLink, mailto } from "../lib/useInvites";
 
 /** Revoke (0046, #635): shown only where kb_invite_list says can_revoke (absent before 0046), asked once more before
  * it is sent. A revoked code admits nobody; a new invite for the email gets a new code. */

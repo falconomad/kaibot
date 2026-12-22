@@ -9,7 +9,6 @@ import { MFA_WORDS, added, factorName, removeFactor, useMfa, type Factor } from 
 // code or the secret typed in), confirm it with a 6-digit code, list the apps and remove one. Once one is confirmed,
 // every new sign-in asks for a code (main.tsx Gate, lib/mfa.ts). Nothing here makes it compulsory for anyone.
 
-export { FACTORS_KEY } from "../lib/useMfa";
 
 function RemoveCell({ f, last, onDone }: { f: Factor; last: boolean; onDone: (msg: string, ok: boolean) => void }) {
   const [asking, setAsking] = useState(false);
