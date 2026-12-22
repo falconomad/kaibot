@@ -1,7 +1,7 @@
 // The sentences of the Rules screens that say what a choice means, what locking costs and what does not run yet. One copy for
 // the web and the native app (decision 29): a screen imports them, it never writes its own.
 import { NAME } from "../brand/brand";
-import { KEEP_FACTOR, TWO_SIGNALS, holdsWords, type Budget, type RuleFields } from "./rules";
+import { KEEP_FACTOR, TWO_SIGNALS, holdsWords, type Budget, type Group, type RuleFields } from "./rules";
 
 export const STEPS = ["Picks from", "Looks for", "Holds", "Decides", "Stays out when", "Why, and your rule in words"] as const;
 export const FIELD_HINTS = {
@@ -75,3 +75,15 @@ export const LISTS_INTRO = `A list or a theme picks which stocks a rule may buy.
 export const THEMES_INTRO = "Tap one to see its stocks. Pick one or more and save them as your own list.";
 export const FILTERS_ON = "Every ticker must be tradable at the broker, trade enough each day, have a tight spread, cost $5 or more and have enough history. These cannot be switched off.";
 export const LIST_EDIT_NOTE = "A change here reaches a draft; a frozen rule keeps the list it was tested with.";
+
+// the library
+export const NO_STORAGE = "Rule storage is not ready yet. Drafts are kept on this device only, and no test can start until it is.";
+export const COUNT_AGAIN = "The count starts again on the 1st of each month.";
+export const EMPTY_GROUP: Record<Group, string> = {
+  live: "", experiments: "",
+  tested: "No tested rules yet. A rule is tested once you lock it.",
+  drafts: "No drafts yet. A draft costs nothing until you test it.",
+  retired: "",
+};
+export const DELETE_ASK = (name: string) => `Delete “${name}”? It was never tested, so no test is given back or used.`;
+export const TEMPLATES_NOTE = "Each example only fills in the five fields: no example has been tested for you, and testing one uses one of your tests, like any rule.";
