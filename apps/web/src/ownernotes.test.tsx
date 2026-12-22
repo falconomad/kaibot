@@ -14,7 +14,7 @@ import { HowItDecides } from "./pages/HowItDecides";
 import { steps } from "./lib/helpwords";
 import { UNKNOWN_STOPS } from "./lib/stopfacts";
 import { More } from "./pages/More";
-import { Live } from "./pages/Home";
+import { Live, loadLow } from "./pages/Home";
 import { Tape } from "./pages/Activity";
 import SinceLastLook from "./components/SinceLastLook";
 import { ROUTE_LOADERS } from "./routes";
@@ -25,6 +25,7 @@ import positionsSrc from "./pages/Positions.tsx?raw";
 import mainSrc from "./main.tsx?raw";
 import sinceCss from "./components/since.css?raw";
 import chipCss from "./components/haltchip.css?raw";
+await loadLow(); // Home's second file, as on a page that has settled
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
 

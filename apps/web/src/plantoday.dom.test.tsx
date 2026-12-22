@@ -4,11 +4,12 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { Route } from "react-router-dom";
 import { Shell, loadTradingState } from "./components/Shell";
-import { Live } from "./pages/Home";
+import { Live, loadLow } from "./pages/Home";
 import { Positions } from "./pages/Positions";
 import { Tape } from "./pages/Activity";
 import type { Heartbeat, Health as HealthResp } from "./lib/api";
 import { ctxFor, emptyOverview, paperRun, render, text } from "./pages/testkit";
+await loadLow(); // Home's second file, as on a page that has settled
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
 vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });

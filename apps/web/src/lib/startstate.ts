@@ -57,7 +57,7 @@ export function startState(run: Run, o: Overview | undefined, now = serverNow())
 }
 
 /** A new run between "Start paper run" and its first session, in words; null when there is none. */
-export function startWords(s: StartState): { lead?: string; text: string; warn: boolean } | null {
+export function startWords(s: StartState): { lead?: string; text: string; /** the amount and the level in the text, for a page that sets them bold */ bold?: string[]; warn: boolean } | null {
   if (s.kind === "none") return null;
   if (s.kind === "scheduled") {
     const when = s.marketOpen ? "the market is open, so it starts within a minute or two"
@@ -65,8 +65,9 @@ export function startWords(s: StartState): { lead?: string; text: string; warn: 
     return { lead: "The engine has accepted it.", warn: false, text: s.online ? `Scheduled: ${when}.`
       : "Scheduled: it starts at the next open, if the engine is running then (its last heartbeat is more than 90 seconds old)." };
   }
+  const bold = s.amount !== null ? [money(s.amount), ...(s.level && LEVELS[s.level as Level] ? [LEVELS[s.level as Level].name] : [])] : [];
   const run = `A new run${s.amount !== null ? ` of ${money(s.amount)}${s.level && LEVELS[s.level as Level] ? ` at ${LEVELS[s.level as Level].name}` : ""}` : ""}`;
-  if (s.kind === "queued_waiting") return { warn: true, text: `${run} is queued. It waits for the engine: its last heartbeat is more than 90 seconds old.` };
-  if (s.kind === "queued_selling") return { warn: false, text: `${run} is waiting: the old run's sale is not complete yet, buys are blocked.` };
-  return { warn: false, text: `${run} is queued. The engine is online and picks it up within about 10 seconds.` };
+  if (s.kind === "queued_waiting") return { warn: true, bold, text: `${run} is queued. It waits for the engine: its last heartbeat is more than 90 seconds old.` };
+  if (s.kind === "queued_selling") return { warn: false, bold, text: `${run} is waiting: the old run's sale is not complete yet, buys are blocked.` };
+  return { warn: false, bold, text: `${run} is queued. The engine is online and picks it up within about 10 seconds.` };
 }

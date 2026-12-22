@@ -17,7 +17,7 @@ import { type Experiment, experimentTag, experimentsFrom, multiDayFrom } from ".
 import { ExperimentSheetBody, engineDetail } from "./Experiment";
 import { ruleName } from "../lib/explain";
 import { type StopFacts, holdingsLine } from "../lib/stopfacts";
-import { Sheet } from "./Sheet";
+import { Sheet } from "./SheetLater";
 import { NavMenu } from "./NavMenu";
 import { preloadRoute } from "../routes";
 import { DEST, MORE_ICON, NAV, TABS, type Tab, navKind, tabOf, under } from "../lib/navmap";

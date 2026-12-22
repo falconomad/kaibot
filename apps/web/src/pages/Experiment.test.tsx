@@ -3,11 +3,12 @@ import { describe, expect, it, vi } from "vitest";
 import type { Health as HealthResp, Heartbeat, LlmBudget, TapeItem, Trade, TradeDetail } from "../lib/api";
 import { Gate } from "./Gate";
 import { Health } from "./Safety";
-import { Live } from "./Home";
+import { Live, loadLow } from "./Home";
 import { Tape } from "./Activity";
 import { TradeDetailPage } from "./TradeDetail";
 import { Positions } from "./Positions";
 import { ctxFor, emptyOverview, glitches, paperRun, render, text } from "./testkit";
+await loadLow(); // Home's second file, as on a page that has settled
 
 vi.mock("../lib/api", () => import("./testkit-api"));
 

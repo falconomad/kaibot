@@ -12,7 +12,8 @@ import { resetUserData, watchUser } from "./lib/session";
 import { Shell } from "./components/Shell";
 import { aalOf, needsCode } from "./lib/mfa";
 import { keptSession, offlineNow } from "./lib/keptsession";
-import { Live } from "./pages/Home";
+import { Live, loadLow } from "./pages/Home";
+import { loadSheet } from "./components/SheetLater";
 import { Skeleton } from "./components/Skeleton";
 import { BootFrame } from "./components/BootFrame";
 import { ErrorBoundary, PageBoundary } from "./components/ErrorBoundary";
@@ -93,6 +94,8 @@ const TAB_PAGES = [Health, Positions, Rules, More, Tape, StockLists, Rule, Resul
 function preloadTabsWhenIdle(ready: () => void) {
   const load = async (pages: { preload: () => Promise<void> }[]) => { for (const p of pages) { await calm(); await p.preload(); } };
   const go = async () => {
+    await calm();
+    await loadSheet().catch(() => undefined); // the red bar's and the PAPER pill's sheet (a tap before this asks for it itself)
     await load(TAB_PAGES.slice(0, 4));
     await calm();
     await import("./lib/warm").then((m) => Promise.race([m.warmTabs(qc), new Promise((r) => setTimeout(r, 3_000))])).catch(() => undefined);
@@ -123,6 +126,7 @@ keepSnapshot(qc);
 void supa.auth.getSession().then(({ data }) => {
   if (data.session && !needsCode(aalOf(data.session))) {
     prefetchStart(qc);
+    if (window.location.pathname === "/") void loadLow(); // Home's second file: what stands under its chart
     preloadPath(window.location.pathname); // P7-6 (#1637): a deep link's page code, beside the data
   }
 }).catch(() => { /* the gate asks again and shows its own state */ });
