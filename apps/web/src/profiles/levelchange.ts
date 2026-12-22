@@ -7,11 +7,14 @@ import type { RunProfile } from "./types";
 export type LevelVia =
   | { kind: "command" }
   | { kind: "locked" }
+  /** Custom with a safety net off: every save needs the typed "turn off" (KB428), which its own settings page asks for */
+  | { kind: "settings"; id: number }
   | { kind: "profile"; profile: NonNullable<RunProfile["profile"]> };
 
 export function levelChangeVia(rp: RunProfile | null | undefined): LevelVia {
   const p = rp?.profile;
   if (!p || p.archived) return { kind: "command" };
   if (p.kind === "default") return { kind: "locked" };
+  if (p.current.nets_off.length) return { kind: "settings", id: p.id };
   return { kind: "profile", profile: p };
 }

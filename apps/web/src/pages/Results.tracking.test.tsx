@@ -66,11 +66,11 @@ describe("Against the test (#1363, #1291)", () => {
 
 const dl = (seeds: { key: unknown[]; data: unknown }[]) => render(<DownloadBlock run={run} series={series} />, { ctx, seeds });
 describe("Download (#1290)", () => {
-  it("S7-23: Results has one row for it, which opens a sheet; nothing of the statement is asked for before", () => {
-    const html = render(<Results />, { ctx, seeds: base });
-    expect(text(html)).toContain("Statement and downloads");
-    expect(html).toMatch(/<button type="button" class="more-row" aria-haspopup="dialog">/);
-    expect(text(html)).not.toContain("Statement (CSV)");
+  it("Results ends with the newest month's three files; the statement itself is in a sheet (S7-23)", () => {
+    const html = render(<Results />, { ctx, seeds: [...base, { key: ["statement", run.id, null], data: STATEMENT }] });
+    for (const b of ["December 2026 so far", "Statement (CSV)", "Fills (CSV) · 1", "Pot by day (CSV)"]) expect(text(html)).toContain(b);
+    expect(html).toMatch(/aria-haspopup="dialog">See the statement, any month</);
+    expect(text(html)).not.toContain("Adds up to the ledger");
   });
   it("the month's statement, its check, and the three files", () => {
     const t = text(dl([{ key: ["statement", run.id, null], data: STATEMENT }]));

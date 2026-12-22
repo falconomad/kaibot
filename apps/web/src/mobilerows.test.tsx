@@ -16,8 +16,8 @@ const sale = { kind: "fill", ts: new Date().toISOString(), side: "sell", qty: 5,
 describe("Activity: a result's arrow sits on the figure's line", () => {
   it("the tone is on the figure, never on the row's end column", () => {
     const html = render(<Tape />, { seeds: [{ key: ["tape", 1], data: [sale], infinite: true }] });
-    // S7-22 (#1657): the value on the first line, the sale's result under it, toned
-    expect(html).toMatch(/<span class="row-end num"><b>\$710\.90<\/b><span class="row-sub gain"><span class="sr-only"> result <\/span>\+\$38\.20<\/span><\/span>/);
+    // approved prototype (22 Dec 2026): a sale shows its result, toned; its proceeds are in the sheet
+    expect(html).toMatch(/<span class="row-end num"><span class="sr-only">result <\/span><b class="gain">\+\$38\.20<\/b><\/span>/);
     expect(html).not.toMatch(/class="row-end num (gain|loss)/);
   });
   it("the arrow is drawn by the figure's own ::before, inline", () => {

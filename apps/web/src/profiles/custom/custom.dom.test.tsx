@@ -86,6 +86,7 @@ describe("the Custom wizard", () => {
       const n = byText("button", /^Next: /) as HTMLButtonElement;
       expect(n.disabled).toBe(false);
       expect(n.textContent).toBe(`Next: ${s}`);
+      if (s === "When to sell") expect(text()).toContain("start a new run to use it"); // step 2: a run keeps the rule of the stocks it holds
       if (s === "Safety nets") {
         // step 4, Limits: every on/off limit is on, the daily loss cap at the level's own 1.5%
         for (const k of ["max_name_pct", "max_sector_pct", "min_cash_pct", "max_gap_loss_pct", "pass_cap"]) expect(sw(k).getAttribute("aria-checked"), k).toBe("true");

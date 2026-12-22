@@ -7,6 +7,7 @@
 // line under the count says which.
 import { RunBadges } from "../profiles/RunBadges";
 import { PotBar, inFilter } from "../components/PotBar";
+import { Fact } from "../components/Tone";
 import "./positions.css";
 import { RULE_WHAT } from "../lib/rulewhat";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -22,7 +23,7 @@ import { PRICE_SOURCE } from "../lib/ownernotes";
 import { useRunCtx } from "../components/Shell";
 import { Skeleton } from "../components/Skeleton";
 import { Empty, ErrorState } from "../components/States";
-import { StockBadge } from "../components/StockBadge";
+import { StockBadge, tint } from "../components/StockBadge";
 import { companyName } from "../lib/companies";
 import { StockSummary } from "../components/StockSummary";
 import { SectorWeights } from "../components/SectorWeights";
@@ -173,6 +174,7 @@ export function Positions() {
         {open.some((o) => o.kind === "book") && <FreshNote f={paper && ["running", "paused"].includes(run.status) ? holdingsFreshness(live, b?.session, mk.watching, mk.pricesAt) : null} what="Holdings" />}
         {open.some((o) => o.kind === "book") && <ExtendedPot v={ext} />}
         {line && <p className={`muted num ${line.ended ? "loss" : ""}`} style={{ margin: 0 }} title={`peak ${money(line.peak)}, now ${money(line.equity)}`}>{lineText(line)}</p>}
+        {!showClosed && open.length > 0 && pot !== null && pot > 0 && <PotBar stocks={open.map((o) => ({ symbol: o.symbol, value: o.value, sector: secOf(o) }))} cash={Math.max(0, pot - invested)} pot={pot} only={only} onOnly={setOnly} />}
         <PortfolioSeg at={showClosed ? "closed" : "open"} />
       </section>
 
@@ -184,7 +186,6 @@ export function Positions() {
             <>
             {/* #1324: from 761 px a table (pos-table); phones keep the rows (pos-rows) */}
             {/* P7-15 (#1678): only the layout this width shows is drawn (lib/useLayout) */}
-            {pot !== null && pot > 0 && <PotBar stocks={open.map((o) => ({ symbol: o.symbol, value: o.value, sector: secOf(o) }))} cash={Math.max(0, pot - invested)} pot={pot} only={only} onOnly={setOnly} />}
             {only === "cash" && pot !== null && <p className="muted num">Cash: {money(Math.max(0, pot - invested))} kept aside, no stock.</p>}
             {layout !== "phone" && <HoldingsTable rows={tableRows.filter((r) => inFilter(only, open.find((o) => openKey(o) === r.key) ? secOf(open.find((o) => openKey(o) === r.key)!) : null))} pot={pot} multiRule={multiRule} onOpen={openSheet} />}
             {/* S7-19 (#1655): phones sort the rows by value, today's change or the result since bought */}
@@ -193,7 +194,7 @@ export function Positions() {
                 {PHONE_SORTS.map(([k, l]) => <button key={k} type="button" className="chip-btn" aria-pressed={order === k} onClick={() => setOrder(k)}>{l}</button>)}
               </div>
             )}
-            {layout !== "wide" && <ul className="rows pos-rows" aria-label={!multiRule && expHeld ? `Open now · ${ruleName(expHeld.strategy)}: ${experimentTag(expHeld)}` : "Open now"}>
+            {layout !== "wide" && <ul className="rows pos-rows tinted" aria-label={!multiRule && expHeld ? `Open now · ${ruleName(expHeld.strategy)}: ${experimentTag(expHeld)}` : "Open now"}>
               {shownOpen.map((o) => {
                 const key = openKey(o);
                 // one line of tags: the plan's tag joins the experiment's, so it adds no height when it arrives
@@ -236,10 +237,10 @@ export function Positions() {
               empty day-trade list and its "0 total" pager are not shown under them */}
           {dayListHidden(closed.data.rows.length, closed.data.total, page, sold.length) ? null : <>
           {closed.data.rows.length ? (
-            <ul className="rows" aria-label="Trades">
+            <ul className="rows tinted" aria-label="Trades">
               {closed.data.rows.map((t) => (
                 <li key={t.id}>
-                  <button type="button" className="row" aria-haspopup="dialog" onClick={() => setSheet(t)}>
+                  <button type="button" className="row" style={tint(t.symbol)} aria-haspopup="dialog" onClick={() => setSheet(t)}>
                     <StockBadge symbol={t.symbol} size={44} />
                     <span className="row-mid"><b>{t.symbol}</b>
                       <span className="muted">{ruleName(t.strategy)} · {t.exit_ts ? exitText(t.exit_reason) : "open"} · {dateEt(t.entry_ts)}</span>
@@ -259,7 +260,7 @@ export function Positions() {
         </>
       ))}
 
-      <Sheet side open={sheet !== null} onClose={() => setSheet(null)} title={sheet?.symbol ?? ""} nav={sheetNav}>
+      <Sheet side open={sheet !== null} onClose={() => setSheet(null)} title={sheet ? <span className="sheet-stock"><StockBadge symbol={sheet.symbol} size={36} />{sheet.symbol}</span> : ""} nav={sheetNav}>
         {sheet && ("id" in sheet ? <ClosedSheet t={sheet} exp={findExperiment(sheet.strategy, exps)} />
           : sheet.kind === "day" ? <DaySheet o={sheet} exps={exps} />
           : <BookSheet o={sheet} b={b!} exp={findExperiment(sheet.p.rule, exps)} exits={exits} live={markOf(live?.live ?? live?.engine, sheet.symbol)} />)}
@@ -317,9 +318,9 @@ function HoldingsTable({ rows, pot, multiRule, onOpen }: { rows: HoldingRow[]; p
           </th>))}</tr></thead>
         <tbody>
           {list.map((r) => (
-            <tr key={r.key}>
+            <tr key={r.key} style={tint(r.symbol)}>
               <td><button type="button" className="pos-cell" aria-haspopup="dialog" onClick={() => onOpen(r.key)}>
-                <StockBadge symbol={r.symbol} size={28} /><span><b>{r.symbol}</b> <span className="muted">{companyName(r.symbol) ?? ""}</span>
+                <StockBadge symbol={r.symbol} size={40} /><span><b>{r.symbol}</b> <span className="muted">{companyName(r.symbol) ?? ""}</span>
                   {multiRule && r.rule && <span className="muted"> · {ruleName(r.rule)}</span>}</span></button></td>
               <td className="r num">{weightText(r.weight)}</td>
               <td className="r num">{money(r.value)}</td>
@@ -363,7 +364,7 @@ const OpenRow = memo(function OpenRow({ rowKey, symbol, sub, exp, tag, value, ga
   onOpen: (key: string) => void }) {
   return (
     <li>
-      <button type="button" className="row" aria-haspopup="dialog" onClick={() => onOpen(rowKey)}>
+      <button type="button" className="row" style={tint(symbol)} aria-haspopup="dialog" onClick={() => onOpen(rowKey)}>
         <StockBadge symbol={symbol} size={44} />
         <span className="row-mid">
           <b>{symbol}</b>
@@ -439,13 +440,14 @@ export function BookSheet({ o, b, exp, exits, live }: { o: Pick<Extract<Open, { 
       {exp && <ExperimentInfo e={exp} />}
       {/* #1331: the stock's 90-day price with its 100-day average and the buy (kb_price_history, #1354) */}
       <PriceChartBlock symbol={o.symbol} mark={p.opened ? { session: p.opened, label: "Bought", price: p.avgCost } : null} />
-      <div className="kv">
-        <span>Bought at</span><span /><span className="v">{px(p.avgCost)} a share</span>
-        {live ? <><span>Price now</span><span /><span className="v num"><Tick value={v.price}>{px(v.price)}</Tick></span>
-          {v.day !== null && v.dayPct !== null && <><span>Today</span><span /><span className={`v num ${tone(v.day)}`}><Tick value={v.day}>{signedMoney(v.day)} · {pct(v.dayPct)}</Tick></span></>}</>
-          : <><span>Price at the close</span><span /><span className="v">{px(p.mark)}{p.priced ? "" : " (last known)"}</span></>}
+      <div className="facts tfill t-violet">
+        <Fact icon="stocks" k="Shares">{shares(p.qty)}</Fact>
+        <Fact icon="buy" k="Bought at">{px(p.avgCost)} a share</Fact>
+        {live ? <><Fact icon="clock" k="Price now"><Tick value={v.price}>{px(v.price)}</Tick></Fact>
+          {v.day !== null && v.dayPct !== null && <Fact icon="gauge" k="Today"><Tick value={v.day} className={tone(v.day)}>{signedMoney(v.day)} · {pct(v.dayPct)}</Tick></Fact>}</>
+          : <Fact icon="clock" k="Price at the close">{px(p.mark)}{p.priced ? "" : " (last known)"}</Fact>}
         {/* a stop that is not in place is never folded away */}
-        {!(p.stop?.state === "resting" || byList) && stopRow}
+        {!(p.stop?.state === "resting" || byList) && <div className="fact kv">{stopRow}</div>}
       </div>
       {(() => {
         const rs = sellWhen(p.sellWhen);
@@ -547,11 +549,11 @@ function ClosedSheet({ t, exp }: { t: Trade; exp: Experiment | null }) {
       <p className="muted" style={{ marginTop: 0 }}>{companyName(t.symbol)} · {shares(t.qty)} · {ruleName(t.strategy)}</p>
       <p className="sheet-figure num"><b className={tone(t.pnl_usd)}>{signedMoney(t.pnl_usd)}</b> <span className="muted">{R(t.pnl_usd, t.risk_usd)}</span></p>
       {exp && <ExperimentInfo e={exp} />}
-      <div className="kv">
-        <span>In</span><span /><span className="v">{dateEt(t.entry_ts)} {clock(t.entry_ts)} at {px(t.entry_px)}</span>
-        <span>Out</span><span /><span className="v">{t.exit_ts ? `${clock(t.exit_ts)} at ${px(t.exit_px)}` : "still open"}</span>
-        <span>Why it closed</span><span /><span className="v">{exitText(t.exit_reason)}</span>
-        {t.verdict && <><span>News check</span><span /><span className="v">{t.verdict}</span></>}
+      <div className="facts tfill t-violet">
+        <Fact icon="buy" k="In">{dateEt(t.entry_ts)} {clock(t.entry_ts)} at {px(t.entry_px)}</Fact>
+        <Fact icon="clock" k="Out">{t.exit_ts ? `${clock(t.exit_ts)} at ${px(t.exit_px)}` : "still open"}</Fact>
+        <Fact icon="warn" k="Why it closed">{exitText(t.exit_reason)}</Fact>
+        {t.verdict && <Fact icon="news" k="News check">{t.verdict}</Fact>}
       </div>
       <StockSummary symbol={t.symbol} hideEmpty />
       <Link to={`/positions/${t.id}`} className="btn sheet-cta">Full trade details</Link>

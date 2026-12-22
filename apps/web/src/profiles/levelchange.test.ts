@@ -15,4 +15,8 @@ describe("levelChangeVia (F2 #1912)", () => {
     expect(levelChangeVia(rp("default")).kind).toBe("locked");
     for (const k of ["guided", "flexible", "custom"] as const) expect(levelChangeVia(rp(k)).kind).toBe("profile");
   });
+  it("Custom with a net off goes to its settings page: a save there asks for the typed turn off (KB428)", () => {
+    const r = rp("custom"); r.profile!.current.nets_off = ["pass_cap"];
+    expect(levelChangeVia(r)).toEqual({ kind: "settings", id: 4 });
+  });
 });

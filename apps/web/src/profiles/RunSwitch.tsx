@@ -24,6 +24,7 @@ export function RunSwitch({ run, runs, pickRun, todayPnl }: { run: Run; runs: Ru
       <button type="button" className={`kb-runsw ${KIND_COLOUR[kind]}`} aria-haspopup="dialog" aria-label={`Run: ${name}, ${chip}. Change run`}
         onClick={() => { setAsked(true); setOpen(true); }}>
         <span className="kb-runsw-name">{name}</span>
+        <span className="kb-runsw-dot" aria-hidden="true" />
         <span className="kb-runsw-chip">{chip}</span>
         <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9 L12 15 L18 9" /></svg>
       </button>

@@ -40,7 +40,7 @@ describe("Positions (v4, Holdings folded in)", () => {
     expect(t).not.toContain("is an experiment"); // S7-8 (#1648): said once, on Home and Rule; the header pill opens it here
     expect(t).toContain("2 of 3 in place · COST being placed again · 1 sold by the rule's list instead"); // the strip: ZZZQ (trend_momentum) has no stop by design
     // #1324: the rows stay for phones; from 761 px the same holdings are a table (CSS shows one of the two)
-    expect(html).toContain('<ul class="rows pos-rows" aria-label="Open now">');
+    expect(html).toContain('<ul class="rows pos-rows tinted" aria-label="Open now">');
     expect(html).toContain('<table class="list pos-table" aria-label="Open positions">');
     expect((html.match(/class="row"/g) ?? []).length).toBe(5);
     expect(glitches(html)).toEqual([]);

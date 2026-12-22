@@ -174,8 +174,11 @@ function LevelCard({ run, overview, fall, endPct, halted, offline, nextOpen }: {
   const via = levelChangeVia(rp.data);
   const cmd = useMutation({
     mutationFn: async (level: Level) => {
-      if (via.kind === "profile") {
-        const p = via.profile;
+      // the run's profile may still be loading: ask before choosing the way, never send set_level past a profile
+      const way = levelChangeVia(rp.data !== undefined ? rp.data : await qc.fetchQuery({ queryKey: PK.run(run.id), queryFn: () => profilesRpc.runProfile(run.id), retry: false }));
+      if (way.kind === "locked" || way.kind === "settings") throw new Error("this run's level is set by its profile");
+      if (way.kind === "profile") {
+        const p = way.profile;
         const r = await profilesRpc.save({ id: p.id, kind: p.kind, name: p.name, settings: { ...p.current.settings, level },
           idem: keys.key("set_level", { level, profile: p.id }), baseVersion: p.current_version })
           .catch((e: unknown) => { throw new Error(profileErrorWords(e)); });
@@ -185,7 +188,7 @@ function LevelCard({ run, overview, fall, endPct, halted, offline, nextOpen }: {
       return api.command("set_level", { level }, keys.key("set_level", { level }));
     },
     onSuccess: (_r, level) => {
-      keys.done("set_level", { level }); if (via.kind === "profile") keys.done("set_level", { level, profile: via.profile.id });
+      keys.done("set_level", { level }); if (rp.data?.profile) keys.done("set_level", { level, profile: rp.data.profile.id });
       void qc.invalidateQueries({ queryKey: PK.run(run.id) });
       setSent({ level, at: Date.now(), doneAt: null });
       setOpen(false); setUndo(false);
@@ -214,9 +217,10 @@ function LevelCard({ run, overview, fall, endPct, halted, offline, nextOpen }: {
     <>
       <div className="rule-level-head">
         <span><span className="rule-cap">Level</span> <b className="rule-level-name">{levelName(current)}</b></span>
-        <button type="button" className="primary" disabled={!!halted || cmd.isPending || via.kind === "locked"} onClick={() => { cmd.reset(); setOpen(true); }}
+        <button type="button" className="primary" disabled={!!halted || cmd.isPending || via.kind === "locked" || via.kind === "settings"} onClick={() => { cmd.reset(); setOpen(true); }}
           aria-haspopup="dialog">Change level</button>
       </div>
+      {via.kind === "settings" && <p className="muted" style={{ fontSize: "var(--t-sm)" }}>This run has a safety net off. Change its level in <Link to={`/profiles/custom/${via.id}`}>its settings</Link>.</p>}
       {via.kind === "locked" && <p className="muted" style={{ fontSize: "var(--t-sm)" }}>{NAME} default keeps Balanced. To choose the level, start a Guided run.</p>}
       {halted && <p className="muted" style={{ fontSize: "var(--t-sm)" }}>Change level waits until the problem above is cleared.</p>}
       {step ? (

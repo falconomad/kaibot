@@ -46,7 +46,7 @@ describe("Trade detail page states", () => {
       entry_px: 1201.37, exit_px: 1198.95, stop_px: 1189.29, target_px: 1225.53, risk_usd: 51, exit_reason: "stop", pnl_usd: -51, verdict: null };
     const html = render(<TradeDetailPage />, { ...at, seeds: [{ key, data: { trade, run, gate: null, room: null, fills: [] } }, { key: ["stockSummary", "JPM"], data: null }] });
     // the label column is as wide as its longest label; the values take the rest and wrap
-    expect(html).toContain('class="kv" style="grid-template-columns:auto minmax(0, 1fr)"');
+    expect(html).toContain('<span class="fact-k">Why it closed</span><span class="fact-v num"'); // tones.css: .fact-k never shrinks, .fact-v wraps
     // 260 units, at most 320 px wide: 13 px labels show at 12.8 px in a 320 px screen's card (256 px) and at most 16 px
     expect(html).toMatch(/<svg viewBox="0 0 260 210" style="width:100%;max-width:320px" role="img"/);
     // #1371: the labels' size comes from .axis (--t-cap, 13 px), not an SVG attribute

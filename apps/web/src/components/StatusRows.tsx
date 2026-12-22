@@ -14,7 +14,7 @@ import { money, px, signedMoney, timeBoth } from "../lib/fmt";
 import { LEVELS } from "../lib/model";
 import { ExperimentSheetBody, engineDetail } from "./Experiment";
 import { Sheet } from "./Sheet";
-import { StockBadge } from "./StockBadge";
+import { StockBadge, tint } from "./StockBadge";
 import { CA_REASON, caNotes, onDay } from "../lib/corpactions";
 import { exitKinds } from "../lib/engineevents";
 import { type PricedBook, markOf } from "../lib/marks";
@@ -316,7 +316,7 @@ const HoldRow = memo(function HoldRow({ r, waiting, from }: { r: HoldingRowData;
   };
   return (
     <li>
-      <button type="button" className="hold-row" onClick={open}>
+      <button type="button" className="hold-row" style={tint(r.symbol)} onClick={open}>
         <StockBadge symbol={r.symbol} size={40} vt={tileVt} />
         <span className="hold-mid"><b style={symVt}>{r.symbol}</b>
           {r.bar ? <PriceBar {...r.bar} /> : r.sub ? <span className="muted">{r.sub}</span> : null}</span>

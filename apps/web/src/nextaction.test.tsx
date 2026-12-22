@@ -45,7 +45,7 @@ describe("Home: one 'Next' line under the pot", () => {
     vi.useFakeTimers({ now: new Date(EVENING), toFake: ["Date"] });
     const html = home(beat("2026-11-25T21:59:50Z", { rules: met }), [{ key: ["market-notices"], data: CAL }]);
     // #887 (W-14): the viewer's own time follows outside New York ("(21:50 your time)" in Berlin)
-    expect(html).toMatch(/<p class="muted home-next">Next: weekly orders on Wed 2 Dec at 15:50 ET( \(\d\d:\d\d your time\))?<\/p>/);
+    expect(html).toMatch(/<a class="home-next"[^>]*href="\/rule"[^>]*>.*?<span>Next: weekly orders on Wed 2 Dec at 15:50 ET( \(\d\d:\d\d your time\))?<\/span>/);
     // under the pot, in the hero
     expect(html.indexOf("home-next")).toBeGreaterThan(html.indexOf('class="hero num"'));
     expect(html.indexOf("home-next")).toBeLessThan(html.indexOf("home-chart"));

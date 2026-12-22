@@ -3,6 +3,9 @@
 // Data: lib/results.ts (pure). Until kb_results (#1349) is applied, the weeks and the stocks come from kb_equity_series,
 // kb_results_orders (0100; kb_tape, paged, while it is missing), kb_book_closed and kb_book; nothing is invented when one
 // of them is missing.
+import type { ReactNode } from "react";
+import type { Tone } from "../components/Tone";
+import "../components/tones.css";
 import { RunBadges } from "../profiles/RunBadges";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -13,7 +16,7 @@ import { useRunCtx } from "../components/Shell";
 import { ErrorState } from "../components/States";
 import { Sheet } from "../components/Sheet";
 import { PotChart } from "../components/PotChart";
-import { DownloadBlock } from "../components/Download";
+import { DownloadBlock, DownloadCard } from "../components/Download";
 import { api, optionalRpc } from "../lib/api";
 import type { SeriesPoint } from "../lib/book";
 import { curve } from "../lib/model";
@@ -27,6 +30,8 @@ import { SAME_NOTE, arrowMoney, arrowPct, comparison, contributions, defaultPeri
 const pct1 = (v: number) => `${Number(Math.abs(v).toFixed(1))}%`;
 /** The colour of a figure as printed: a per cent that reads 0.0% is flat, never a red or green zero. */
 const toneOf = (v: number | null | undefined, dp = 2) => tone(v === null || v === undefined ? 0 : Number(v.toFixed(dp)));
+/** The card's tone from the figure as it is shown: a week that rounds to 0.0% is grey, never red. */
+const shownTone = (v: number | null | undefined): Tone => { const t = toneOf(v, 1); return t === "gain" ? "green" : t === "loss" ? "red" : "grey"; };
 const tp = (v: number | null | undefined) => toneOf(v, 1);
 const LIVE = ["scheduled", "running", "paused"];
 // A figure in a gain or loss colour gets its ▲ / ▼ from the stylesheet (app.css `.num.gain::before`): sign only here, so the
@@ -53,7 +58,7 @@ export function Results() {
   const [week, setWeek] = useState<Week | null>(null);
   const [dl, setDl] = useState(false);
 
-  const title = <><h1 className="page-title">Results</h1><RunBadges run={run} /></>;
+  const title = <><Link to="/more" className="back phone-only">‹ More</Link><h1 className="page-title">Results</h1><RunBadges run={run} /></>;
   // S7-1 (#1642): a failed pot by day is an error with Try again, also when the overview has sessions. Never back to the
   // skeleton by itself: only Try again asks once more.
   if (series.isError) return <>{title}<ErrorState what="The pot by day" error={series.error} retry={() => void series.refetch()} /></>;
@@ -95,6 +100,9 @@ export function Results() {
     ordered.set(o.session, d);
   }
 
+  const nOrders = orders === null ? null : orders.filter((o) => o.session >= period.pts[0].session && o.session <= period.pts[period.pts.length - 1].session)
+    .reduce((a, o) => (o.side === "sell" ? { ...a, sold: a.sold + 1 } : { ...a, bought: a.bought + 1 }), { sold: 0, bought: 0 });
+
   return (
     <>
       {title}
@@ -107,14 +115,16 @@ export function Results() {
       {!ps[1].enabled && <p className="muted res-note">Month and since the start: after the first week.</p>}
 
       <section className="card res-figs" aria-label="Figures">
-        <Tile label="Pot" value={sp(fig.potPct)} sub={arrowMoney(fig.potUsd)} t={tp(fig.potPct)} />
-        <Tile label="Same amount in SPY" value={fig.samePct === null ? "—" : sp(fig.samePct)} sub={fig.sameUsd === null ? "not known for this run" : arrowMoney(fig.sameUsd)}
+        <Tile tone={shownTone(fig.potPct)} label="Pot" value={sp(fig.potPct)} sub={<span className={toneOf(fig.potUsd)}>{sm(fig.potUsd)}</span>} t={tp(fig.potPct)} />
+        <Tile tone="spy" label="Same amount in SPY" value={fig.samePct === null ? "—" : sp(fig.samePct)} sub={fig.sameUsd === null ? "not known for this run" : arrowMoney(fig.sameUsd)}
           t={tp(fig.samePct)} info={SAME_NOTE} />
-        <Tile label="SPY" value={sp(fig.spyPct)} sub={gap ? `fully invested · ${gap === 1 ? "1 day" : `${gap} days`} not known` : "fully invested"} t={tp(fig.spyPct)} />
-        <Tile label="Below peak" value={fig.maxBelow < 0.05 ? "At its peak" : `${pct1(fig.maxBelow)} at most`}
-          sub={line === null ? "end line not known yet" : `ends at ${pct1(line)}`} t="flat" />
+        <Tile tone="blue" label="Below peak" value={fig.maxBelow < 0.05 ? "At its peak" : `${pct1(fig.maxBelow)} at most`}
+          sub={line === null ? "end line not known yet" : `ends at ${pct1(line)}`} t="flat" bar={line ? fig.maxBelow / line : null} />
+        {/* colour v6 (approved prototype): the period's orders; SPY fully invested keeps its figure in the line below and in the chart */}
+        <Tile tone="violet" label="Orders" value={nOrders === null ? "—" : String(nOrders.sold + nOrders.bought)} t="flat"
+          sub={nOrders === null ? (orderQ.isError ? "not loaded" : "loading") : <><span className="res-b">{nOrders.bought} bought</span> · <span className="res-s">{nOrders.sold} sold</span></>} />
       </section>
-      {cmp && <p className="res-cmp" title={SAME_NOTE}>{cmp}</p>}
+      <p className="res-cmp" title={SAME_NOTE}>{cmp} <span className="muted num">SPY fully invested: {sp(fig.spyPct)}{gap ? ` · ${gap === 1 ? "1 day" : `${gap} days`} not known` : ""}.</span></p>
       {gapText && <p className="muted res-note" role="note">{gapText}: the SPY figures above and the line in the chart are off by that day's move.</p>}
 
       <section className="card res-chart" aria-label="Pot over the period">
@@ -137,15 +147,10 @@ export function Results() {
 
       {paper && <HelpedHurt runId={run.id} period={period} orders={orders} endBook={book} potUsd={fig.potUsd} />}
 
-      {/* S7-23 (#1679): "Against the test" is on Rule › Evidence (it was shown on both pages); the month's statement and the
-          CSV files (#1290) are one row here, opening a sheet, so the page ends after what helped and what hurt */}
-      <nav className="card more-list res-more" aria-label="More results">
-        <button type="button" className="more-row" aria-haspopup="dialog" onClick={() => setDl(true)}>
-          <span><b>Statement and downloads</b><span className="muted">The month's statement, fills and the pot by day as CSV files</span></span>
-          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 6 L15 12 L9 18" /></svg>
-        </button>
-      </nav>
-      <Sheet open={dl} onClose={() => setDl(false)} title="Statement and downloads">
+      {/* S7-23 (#1679): "Against the test" is on Rule › Evidence; here the files of the newest month (#1290), and the
+          statement of any month in a sheet, so the page ends after what helped and what hurt */}
+      <DownloadCard run={run} series={series.data} onOpen={() => setDl(true)} />
+      <Sheet open={dl} onClose={() => setDl(false)} title="The month's statement">
         {dl && <DownloadBlock run={run} series={series.data} />}
       </Sheet>
 
@@ -191,12 +196,14 @@ function PeriodSwitch({ ps, value, runStart, onPick }: { ps: Period[]; value: Pe
   );
 }
 
-function Tile({ label, value, sub, t, info }: { label: string; value: string; sub: string; t: string; info?: string }) {
+function Tile({ label, value, sub, t, info, tone, bar = null }: { label: string; value: string; sub: ReactNode; t: string; info?: string; tone: Tone;
+  /** how much of the way to the end line (0-1) */ bar?: number | null }) {
   return (
-    <div className="res-tile">
+    <div className={`res-tile t-${tone}`}>
       <span className="res-tile-l" title={info}>{label}</span>
       <b className={`res-tile-v num ${t}`}>{value}</b>
       <span className="res-tile-s num muted">{sub}</span>
+      {bar !== null && <span className="res-tile-bar" aria-hidden="true"><i style={{ transform: `scaleX(${Math.min(1, Math.max(0, bar))})` }} /></span>}
     </div>
   );
 }
@@ -204,12 +211,12 @@ function Tile({ label, value, sub, t, info }: { label: string; value: string; su
 function WeekTable({ rows, loading, onOpen }: { rows: Week[]; loading: boolean; onOpen: (w: Week) => void }) {
   return (
     <>
-      <ul className="rows res-weekrows" aria-label="Weeks, newest first">
+      <ul className="rows res-weekrows tinted" aria-label="Weeks, newest first">
         {rows.map((w) => (
           <li key={w.monday}>
             {/* axe label-content-name-mismatch: no aria-label; the name is the week's visible words, then the spoken
                 summary (results_page.md section 7); the figures shown are not read twice (lane web8) */}
-            <button type="button" className="row res-week" onClick={() => onOpen(w)}>
+            <button type="button" className={`row res-week tn t-${shownTone(w.fig.potPct)}`} onClick={() => onOpen(w)}>
               <span className="row-mid">
                 <b>{span(w.fig.from, w.fig.to)}{w.soFar ? " · so far" : w.fig.sessions < 5 ? ` · ${w.fig.sessions} session${w.fig.sessions === 1 ? "" : "s"}` : ""}</b>
                 <span className="sr-only">: {w.said}</span>
@@ -217,7 +224,7 @@ function WeekTable({ rows, loading, onOpen }: { rows: Week[]; loading: boolean; 
               </span>
               <span className="row-end num" aria-hidden="true">
                 <b className={tp(w.fig.potPct)}>{sp(w.fig.potPct)}</b>
-                <span className="muted">SPY {arrowPct(w.fig.spyPct)}</span>
+                <span className="res-spy">SPY {arrowPct(w.fig.spyPct)}</span>
               </span>
             </button>
           </li>
@@ -225,11 +232,11 @@ function WeekTable({ rows, loading, onOpen }: { rows: Week[]; loading: boolean; 
       </ul>
       {/* desktop: the same weeks as the design system's table */}
       <table className="list res-weektable" aria-label="Week by week">
-        <thead><tr><th>Week</th><th className="r">Pot</th><th className="r">SPY</th><th className="r">Same in SPY</th><th className="r">Below peak</th><th>Orders</th></tr></thead>
+        <thead><tr><th>Week</th><th className="r">Pot</th><th className="r res-spy">SPY</th><th className="r">Same in SPY</th><th className="r">Below peak</th><th>Orders</th></tr></thead>
         <tbody>{rows.map((w) => (
-          <tr key={w.monday}>
+          <tr key={w.monday} className={`t-${shownTone(w.fig.potPct)}`}>
             <td><button type="button" className="res-weeklink" aria-label={`${span(w.fig.from, w.fig.to)}${w.soFar ? " · so far" : ""}: ${w.said}`} onClick={() => onOpen(w)}>{span(w.fig.from, w.fig.to)}{w.soFar ? " · so far" : ""}</button></td>
-            <td className={`r num ${tp(w.fig.potPct)}`}>{sp(w.fig.potPct)}</td>
+            <td className="r num"><b className={`res-pill ${tp(w.fig.potPct)}`}>{sp(w.fig.potPct)}</b></td>
             <td className={`r num ${tp(w.fig.spyPct)}`}>{sp(w.fig.spyPct)}</td>
             <td className={`r num ${tp(w.fig.samePct)}`}>{w.fig.samePct === null ? "—" : sp(w.fig.samePct)}</td>
             <td className="r num">{pct1(w.fig.maxBelow)}</td>
