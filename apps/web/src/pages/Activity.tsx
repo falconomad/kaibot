@@ -3,7 +3,12 @@
 // the full "why", prices, the counterfactual, the agent room's transcript and the trade. Test-only (shadow) rows are
 // off by default; the "Test only" chip turns them on (Product, 16 Nov 2026). Today's halts are listed as alerts.
 import "./activity.css";
-import { CLOSED_NOTE, type Filter, ICON, type Row, type RowSheet, cleanSymbol, emptyText, sheetOf, showParam } from "../lib/activityview";
+import { CLOSED_NOTE, type Filter, ICON, type Row, type RowSheet, type Shown, cleanSymbol, emptyText, sheetOf, showParam } from "../lib/activityview";
+import { usePortfolio } from "../lib/usePortfolio";
+import { countWords } from "../lib/portfolioview";
+import { money } from "../lib/fmt";
+import { ListCard, ListLoading, ListRow, SectionHead } from "../components/Cards";
+import "../components/stockparts.css";
 import { useActivity } from "../lib/useActivity";
 import { Fragment, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -12,14 +17,11 @@ import { engineChip, useRunCtx } from "../components/Shell";
 import { RoomBySignal } from "../components/Room";
 import { type Experiment, experimentView, findExperiment } from "../lib/experiment";
 import { HaltSheetBody } from "../components/HaltChip";
+import { ErrorBoundary } from "../components/ErrorBoundary";
 import { Sheet } from "../components/Sheet";
-import { Skeleton } from "../components/Skeleton";
 import { Empty, ErrorState } from "../components/States";
 import { NAME } from "../brand/brand";
-import { SystemTile } from "../components/StockBadge";
 import { SideTile } from "../components/Tone";
-
-export { atWords, sharedTimes } from "../lib/activityview";
 
 export function Tape() {
   const { run, overview } = useRunCtx();
@@ -53,12 +55,13 @@ export function Tape() {
     <>
       <section aria-labelledby="act-h" className="pos-head">
         <h1 id="act-h" className="page-title">Portfolio</h1>
+        <ErrorBoundary name="Portfolio count" fallback={() => null}><PortfolioCount /></ErrorBoundary>
         {/* page map v6 (#1600): Activity is Portfolio's third segment */}
         <PortfolioSeg at="activity" />
         <p className="muted desk-only" style={{ margin: 0 }}>What {NAME} did, and what it passed on.</p>
         <div className="act-tools">
-          <div className="seg" role="group" aria-label="Show">
-            {a.filters.map(([k, l]) => <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>)}
+          <div className="act-filters" role="group" aria-label="Show">
+            {a.filters.map(([k, l]) => <button key={k} type="button" className="chip-btn" aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>)}
           </div>
           <span className="act-search">
             <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M10.5 17 A6.5 6.5 0 1 0 10.5 4 A6.5 6.5 0 1 0 10.5 17 Z M15.5 15.5 L20 20" /></svg>
@@ -71,24 +74,19 @@ export function Tape() {
         </div>
       </section>
       {a.lastPlan && <p className="muted last-plan" style={{ margin: "0 0 var(--sp-2)" }}>{a.lastPlan}</p>}
-      {q.isPending ? <Skeleton /> : q.isError ? <ErrorState compact what="The activity" error={q.error} retry={() => q.refetch()} /> : !rows.length ? (
+      {q.isPending ? <ListLoading rows={7} label="Loading the activity" /> : q.isError ? <ErrorState compact what="The activity" error={q.error} retry={() => q.refetch()} /> : !rows.length ? (
         <Empty next={a.emptyNext} action={!a.any && run.kind === "paper" ? <Link to="/rule">What the rule does ›</Link> : undefined}>{emptyText({ replay: run.kind === "replay", symbol, any: a.any })}</Empty>
       ) : (
-        <ul className="act-rows tinted" aria-label={a.label}>
-          {a.shown.map(({ r, v, symbol: sym, side, tone: t, line, day: d, last }, i) => (
-            <li key={`${r.kind}-${r.ts}-${i}`} className={`${d ? "day-first" : ""}${last ? " day-last" : ""}`}>
-              {d && <h2 className="day-head">{d.date}{d.time && <span className="day-sum day-time"> · {d.time}</span>}{d.sum && <span className="day-sum"> · {d.sum}</span>}</h2>}
-              <button type="button" className="row" aria-haspopup="dialog" onClick={() => setOpen(r)}>
-                {/* the company's tile when the row is about a stock; a neutral icon tile otherwise, so the column lines up */}
-                {sym ? <SideTile symbol={sym} side={side} size={40} />
-                  : <SystemTile size={40} tone={`${v.icon} t-${t}`}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d={ICON[v.icon]} /></svg></SystemTile>}
-                <span className="row-mid"><b>{v.head}</b><span className="muted">{line}</span></span>
-                {/* the tone (and its arrow) on the figure itself: on the column it was a flex item of its own, above the figure */}
-                {v.value && <span className="row-end num">{v.result && <span className="sr-only">result </span>}<b className={v.valueTone || undefined}>{v.value}</b></span>}
-              </button>
-            </li>
-          ))}
-        </ul>
+        <div role="region" aria-label={a.label} className="act-days">
+          {days(a.shown).map((d) => (
+            <section key={d.key} aria-label={d.date} className="act-day"><SectionHead count={d.sum}>{d.date}</SectionHead>
+              <ListCard label={`Activity of ${d.date}`}>{d.rows.map(({ r, v, symbol: sym, side, tone: t, line, time }, i) => (
+                /* the company's tile when the row is about a stock; an icon otherwise. The words name the stock */
+                <ListRow key={`${r.kind}-${r.ts}-${i}`} onPress={() => setOpen(r)} chevron={false} title={v.head} sub={<span className="sp-one">{line}</span>}
+                  lead={sym ? <SideTile symbol={sym} side={side} size={40} /> : undefined} icon={sym ? undefined : ICON[v.icon]} tone={t ?? "grey"}
+                  end={<span className="sp-end num">{v.value && (v.result ? <span><span className="sr-only">result </span><span className={`sp-chg ${v.valueTone}`}>{v.value}</span></span> : <b className={v.valueTone || undefined}>{v.value}</b>)}{" "}<small>{time}</small></span>} />))}</ListCard></section>))}
+          <p className="muted act-times">Times are yours. Tap a row for New York time.</p>
+        </div>
       )}
       {q.hasNextPage && <p><button disabled={q.isFetchingNextPage} onClick={() => q.fetchNextPage()}>{q.isFetchingNextPage ? "Loading…" : "Older"}</button></p>}
       <Sheet open={open !== null} onClose={() => setOpen(null)} title={sheet?.title ?? ""}>
@@ -96,6 +94,18 @@ export function Tape() {
       </Sheet>
     </>
   );
+}
+
+/** The rows of one day together. */
+function days(shown: Shown[]): { key: number; date: string; sum: string | null; rows: Shown[] }[] {
+  const out: { key: number; date: string; sum: string | null; rows: Shown[] }[] = [];
+  for (const s of shown) { if (s.day) out.push({ key: out.length, date: s.day.date, sum: s.day.sum, rows: [] }); out[out.length - 1].rows.push(s); }
+  return out;
+}
+/** "20 open · $75,676.90 invested", as on the other two segments. */
+function PortfolioCount() {
+  const { run, overview } = useRunCtx(), v = usePortfolio(run, overview, "open", 0);
+  return <p className="muted num" style={{ margin: 0 }}>{v.countKnown ? `${countWords(v.open.length, v.paper)}${v.open.length ? ` · ${money(v.invested)} invested` : ""}` : "\u00a0"}</p>;
 }
 
 /** A row's sheet (lib/activityview.sheetOf): its sentences, its figures, the fills or planned orders, and where to go on. */

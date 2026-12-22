@@ -7,7 +7,7 @@ import { fmtR, haltText } from "./derive";
 import { type Unfilled, unfilledDetail, unfilledLine, unfilledNext, unfilledText } from "./engineevents";
 import { haltTone } from "./experiment";
 import { causeText, exitText, explainSignal, ruleName } from "./explain";
-import { clock, dateEt, day, money, px, shares, signedMoney, timeEt } from "./fmt";
+import { clock, dateEt, day, money, ownTime, px, shares, signedMoney } from "./fmt";
 import { STATE_TEXT, type Plan, reasonText } from "./multiday";
 import { type Order, sessionOf, sharesText } from "./orders";
 import { roomOutcome } from "./roomview";
@@ -60,27 +60,6 @@ export function orderView(o: Order): View {
 /** What one row shows. `result`: `value` is a sale's gain or loss, said so to a screen reader. */
 export interface View { icon: string; head: string; line: string; value: string; valueTone: string; result?: boolean }
 
-/** S7-22 (#1657): the clock time most of a day's timed rows share ("21:59 (15:59 ET)": every order of the weekly rule
- *  fills at the close), said once in the day's header; a row keeps its own time only when it differs. Null when no
- *  time is shared by two rows. */
-export function sharedTimes(rows: { ts: string; timed: boolean }[], zone?: string): Map<string, string> {
-  const by = new Map<string, Map<string, number>>();
-  for (const r of rows) {
-    if (!r.timed) continue;
-    const d = dateEt(r.ts), t = clock(r.ts, zone);
-    const m = by.get(d) ?? new Map<string, number>();
-    m.set(t, (m.get(t) ?? 0) + 1);
-    by.set(d, m);
-  }
-  const out = new Map<string, string>();
-  for (const [d, m] of by) {
-    const [t, n] = [...m].sort((a, b) => b[1] - a[1])[0];
-    if (n >= 2) out.set(d, t);
-  }
-  return out;
-}
-/** "at the close, 21:59 (15:59 ET)" for the last ten minutes of the session in New York, else "at 14:02 (08:02 ET)". */
-export const atWords = (ts: string, t: string) => { const et = timeEt(ts); return et >= "15:50" && et <= "16:00" ? `at the close, ${t}` : `at ${t}`; };
 function orderWhy(o: Order) {
   const f = o.fills.find((x) => x.exit_reason) ?? o.fills[0];
   return fillWhy(f);
@@ -126,12 +105,12 @@ export function rowHas(r: Row, sym: string) {
 
 /** A corporate-action event as a row: its words come from lib/corpactions. */
 export function caView(c: CaEvent): View {
-  return { icon: c.icon, head: c.head, line: `${c.line} · ${clock(c.ts)}`, value: "", valueTone: "" };
+  return { icon: c.icon, head: c.head, line: c.line, value: "", valueTone: "" };
 }
 
 /** #333: not filled at the close. */
 export function unfView(u: Unfilled): View {
-  return { icon: "skipped", head: u.symbol, line: `${unfilledLine(u)} · ${clock(u.ts)}`, value: "", valueTone: "" };
+  return { icon: "skipped", head: u.symbol, line: unfilledLine(u), value: "", valueTone: "" };
 }
 
 const secEt = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).format(new Date(iso));
@@ -144,29 +123,27 @@ export const kindOf = (r: Row): Filter => (r.kind === "order" || r.kind === "unf
   : r.kind === "ca" ? (r.c.type === "spin_off_adopted" ? "orders" : r.c.type === "multi_day_ca_skip" ? "decisions" : r.c.tone !== "note" ? "alerts" : "all") : "all");
 /** The stock typed in the search, as a ticker; nothing usable is null. */
 export const cleanSymbol = (v: string | null | undefined) => v?.trim().toUpperCase().replace(/[^A-Z0-9.\-]/g, "").slice(0, 12) || null;
-/** Orders, decisions and plans have a clock time of their own; a halt's or an event's is in its line. */
-export const timedKind = (r: Row) => r.kind === "item" || r.kind === "order" || r.kind === "plan";
 export const symbolOf = (r: Row) => (r.kind === "item" ? r.it.symbol : r.kind === "order" ? r.o.symbol : r.kind === "ca" ? r.c.symbol : r.kind === "unf" ? r.u.symbol : null);
 export const viewOf = (r: Row): View => (r.kind === "halt"
-  ? { icon: "halt", head: haltText(r.h), line: `${haltTone(r.h.kind) === "breach" ? "Limit or safety halt" : "Note"} · ${clock(r.ts)}`, value: "", valueTone: "" }
+  ? { icon: "halt", head: haltText(r.h), line: haltTone(r.h.kind) === "breach" ? "Limit or safety halt" : "Note", value: "", valueTone: "" }
   : r.kind === "ca" ? caView(r.c) : r.kind === "unf" ? unfView(r.u) : r.kind === "order" ? orderView(r.o) : r.kind === "plan" ? planView(r.p) : rowView(r.it));
 
 /** One row as the list draws it, with its day's heading when it starts a day. */
 export interface Shown { r: Row; v: View; symbol: string | null; side: "buy" | "sell" | "alert" | null;
   /** colour v6: a decision is blue, a halt or an alert amber (approved prototype); the words say which limit; null: the stock's own tile */ tone: "blue" | "amber" | "grey" | null;
-  line: string; day: { date: string; time: string | null; sum: string | null } | null; last: boolean }
+  line: string; /** the viewer's own clock; New York's is in the row's sheet */ time: string;
+  day: { date: string; sum: string | null } | null; last: boolean }
 
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** The list, day by day. `sums`: each send day's summary, left out while one stock is searched (it counts every stock). */
 export function shownRows(rows: Row[], sums: Map<string, string>, symbol: string | null): Shown[] {
-  const shared = sharedTimes(rows.map((r) => ({ ts: r.ts, timed: timedKind(r) })));
   return rows.map((r, i) => {
-    const d = dateEt(r.ts), dayTime = shared.get(d) ?? null, v = viewOf(r), sym = symbolOf(r);
+    const d = dateEt(r.ts), v = viewOf(r), sym = symbolOf(r);
     const first = !i || dateEt(rows[i - 1].ts) !== d;
-    const own = timedKind(r) ? clock(r.ts) : null;
     return { r, v, symbol: sym, side: r.kind === "order" ? r.o.side : r.kind === "ca" && r.c.tone === "alert" ? "alert" : null,
       tone: sym ? null : r.kind === "plan" ? "blue" : r.kind === "halt" || (r.kind === "ca" && r.c.tone !== "note") ? "amber" : "grey",
-      line: `${v.line}${own !== null && own !== dayTime ? ` · ${own}` : ""}`,
-      day: first ? { date: d, time: dayTime ? atWords(r.ts, dayTime) : null, sum: (!symbol && sums.get(sessionOf(r.ts))) || null } : null,
+      line: cap(v.line), time: ownTime(r.ts),
+      day: first ? { date: d, sum: (!symbol && sums.get(sessionOf(r.ts))) || null } : null,
       last: !rows[i + 1] || dateEt(rows[i + 1].ts) !== d };
   });
 }
@@ -183,6 +160,8 @@ export interface RowSheet { title: string; /** the rule whose experiment label s
   /** fills or planned orders: [bold, plain, muted] */ list: { title: string | null; items: [string, string, string][] } | null;
   notes: { t: string; code?: boolean }[]; /** "The result of the holding is under Positions, Closed." */ closed: boolean; tradeId: number | null; roomSignal: number | null }
 const blank = (title: string): RowSheet => ({ title, rule: null, text: [], rows: [], list: null, notes: [], closed: false, tradeId: null, roomSignal: null });
+/** "Thu 19 Nov 18:15 (12:15 ET)": a row shows the viewer's time only, its sheet both. */
+const when = (ts: string) => `${dateEt(ts)} ${clock(ts)}`;
 export const CLOSED_NOTE = ["The result of the holding is under ", "Positions", ", Closed."] as const;
 
 const fillLine = (it: Fill) => { const t = fillTime(it); return t.broker ? `Filled at the broker ${dateEt(t.ts)} ${secEt(t.ts)} ET (${secCet(t.ts)} CET)`
@@ -190,7 +169,7 @@ const fillLine = (it: Fill) => { const t = fillTime(it); return t.broker ? `Fill
 
 export function sheetOf(r: Row): RowSheet {
   if (r.kind === "halt") return blank("Halt");
-  if (r.kind === "ca") return { ...blank(caView(r.c).head), text: [{ t: r.c.detail }] };
+  if (r.kind === "ca") return { ...blank(caView(r.c).head), text: [{ t: r.c.detail }], notes: [{ t: when(r.ts) }] };
   if (r.kind === "unf") { const u = r.u; return { ...blank(unfilledText(u)), text: [{ t: unfilledDetail(u) },
     { t: `${unfilledNext(u)} A near-close order that is not filled by 16:00 ET expires.`, muted: true }],
     notes: [{ t: `${ruleName(u.rule)}${u.session ? ` · close of ${day(u.session)}` : ""} · reported ${dateEt(u.ts)} ${clock(u.ts)}` }] }; }
@@ -199,7 +178,7 @@ export function sheetOf(r: Row): RowSheet {
     return { ...blank(planView(p).head),
       text: [{ t: `${ruleName(p.rule)} decided${p.decidedAfter ? ` after the close of ${day(p.decidedAfter)}` : ""}${p.fillsAt ? `; its orders go out at the close of ${day(p.fillsAt)}` : ""}.` },
         ...(!p.orders.length && p.sellSoon.length ? [{ t: `To sell: ${p.sellSoon.join(", ")}.` }] : [])],
-      notes: p.note ? [{ t: p.note }] : [],
+      notes: [...(p.note ? [{ t: p.note }] : []), { t: when(r.ts) }],
       list: p.orders.length ? { title: null, items: p.orders.map((o) => [`${o.action === "buy" ? "Buy" : o.sharesTarget === 0 ? "Sell" : o.sharesTarget > o.sharesNow ? "Add to" : "Trim"} ${o.symbol}`,
         `${sharesText(Math.abs(o.sharesTarget - o.sharesNow))}${o.why ? ` · ${o.action === "sell" || o.sharesTarget < o.sharesNow ? reasonText(o.why) : o.why.replace(/_/g, " ")}` : ""}`, STATE_TEXT[o.state]]) } : null };
   }
@@ -217,7 +196,7 @@ export function sheetOf(r: Row): RowSheet {
   return { ...blank(rowView(it).head), rule: it.strategy, text: [{ t: ex.outcome }, { t: ex.saw, muted: true }],
     rows: [...(it.entry !== null ? [{ k: "Reference price", v: px(it.entry), num: true }] : []), ...(it.stop !== null ? [{ k: "Stop", v: px(it.stop), num: true }] : []), ...(it.target !== null ? [{ k: "Target", v: px(it.target), num: true }] : []),
       ...(cf?.pnl_usd !== undefined ? [{ k: it.mode === "shadow" ? "Result if traded" : "Would have made", v: `${signedMoney(cf.pnl_usd)} · ${fmtR(cf.r_multiple)}`, num: true, tone: tone(cf.pnl_usd) }] : [])],
-    notes: ex.detail ? [{ t: ex.detail, code: true }] : [], tradeId: it.trade_id, roomSignal: it.signal_id !== undefined && it.room ? it.signal_id : null };
+    notes: [{ t: when(r.ts) }, ...(ex.detail ? [{ t: ex.detail, code: true }] : [])], tradeId: it.trade_id, roomSignal: it.signal_id !== undefined && it.room ? it.signal_id : null };
 }
 
 /** 0050: a multi-day fill has no shadow price or fees unless the engine sends them (null, or a key left out): those

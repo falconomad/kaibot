@@ -15,7 +15,7 @@ const icon = (k: string) => (k === "cash" ? "wallet" : SECTOR_ICON[k] ?? "layers
 const paint = (k: string) => ({ "--rd": RING_COLOURS[k][0], "--rl": RING_COLOURS[k][1] }) as CSSProperties;
 const tint = (share: number, to: string) => ({ stopColor: `color-mix(in srgb, var(--r) ${Math.round((1 - share) * 100)}%, ${to})` });
 
-export function PotRing({ stocks, cash, pot, limit = null, only, onOnly }: { stocks: RingStock[]; cash: number | null; pot: number; /** the level's sector limit, in percent */ limit?: number | null;
+export function PotRing({ stocks, cash, pot, limit = null, note = null, only, onOnly }: { stocks: RingStock[]; cash: number | null; pot: number; /** the level's sector limit, in percent */ limit?: number | null; /** the limits in words, under the chips */ note?: { text: string; near: boolean } | null;
   only: string | null; onOnly: (sector: string | null) => void }) {
   const still = useReducedMotion(), id = useId();
   const key = JSON.stringify([stocks, cash, pot]);
@@ -56,6 +56,7 @@ export function PotRing({ stocks, cash, pot, limit = null, only, onOnly }: { sto
           <button key={s.key} type="button" className="ring-chip ring-hue" style={paint(s.key)} aria-pressed={only === s.key} onClick={() => pick(s.key)}>
             <HueIcon name={icon(s.key)} />{s.name} <span className="num">{shareText(s.pct)}</span></button>))}
       </div>
+      {note && <p className={`ring-note num${note.near ? " near" : ""}`}>{note.text}</p>}
     </div>
   );
 }

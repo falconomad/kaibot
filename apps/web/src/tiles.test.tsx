@@ -74,10 +74,10 @@ describe("Activity", () => {
     const run = paperRun();
     const ov = { run, daily: [], heartbeat: [], pending_commands: [], ledger: null, today: null, halts_today: [{ kind: "losses", reason: "3 losses", ts: "2026-11-17T16:00:00Z" }] };
     const html = render(<Tape />, { ctx: ctxFor(run, { overview: ov as never }), seeds: [{ key: ["tape", 1], data: [fill], infinite: true }] });
-    const rows = html.split('<button type="button" class="row').slice(1);
+    const rows = html.split('<button type="button" class="lc-row').slice(1);
     expect(rows).toHaveLength(2);
-    for (const r of rows) expect(r).toMatch(/^[^>]*>(?:<span class="sidetile">)?(<span class="badge(?: logo| sys[^"]*)?")/);
+    for (const r of rows) expect(r).toMatch(/^[^>]*>(?:<span class="sidetile">)?(<span class="(?:badge(?: logo)?|lc-chip[^"]*)")/);
     expect(html).toContain('class="badge logo"');
-    expect(html).toContain('class="badge sys halt t-amber"');
+    expect(html).toContain('class="lc-chip tn-amber"');
   });
 });

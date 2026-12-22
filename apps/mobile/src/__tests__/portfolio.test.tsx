@@ -28,12 +28,13 @@ const trade = (over = {}) => ({ id: 7, run_id: 1, signal_id: 1, strategy: "dip_r
 
 test("the holdings with their figures, biggest first; the sort puts the best result first", async () => {
   await draw(<PortfolioScreen />, { frame: makeFrame(), seeds: at(book([...HELD].reverse())) });
-  expect(screen.getByTestId("count")).toHaveTextContent("2 open · $5,600.00 invested · 6% of the pot");
+  expect(screen.getByTestId("count")).toHaveTextContent("2 open · $5,600.00 invested");
   const rows = () => screen.getAllByRole("button", { name: /shares/ }).map((r) => String(r.props.accessibilityLabel).split(",")[0]);
-  expect(rows()).toEqual(["NVDA", "XOM"]);
-  expect(screen.getByRole("button", { name: /^NVDA, \$3,600\.00, \+\$600\.00, NVIDIA · 20 shares/ })).toBeTruthy();
+  expect(rows()).toEqual(["NVIDIA", "Exxonmobil"]);
+  expect(screen.getByRole("button", { name: /^NVIDIA, \$3,600\.00, \+\$600\.00, NVDA · 20 shares/ })).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Sort by, Value" }));
   await fireEvent.press(screen.getByRole("button", { name: "Since bought" }));
-  expect(rows()).toEqual(["NVDA", "XOM"]);
+  expect(rows()).toEqual(["NVIDIA", "Exxonmobil"]);
   expect(screen.getByLabelText("Books: Match the broker")).toBeTruthy();
   expect(screen.getByLabelText(/^Safety stops: None by design/)).toBeTruthy();
 });
@@ -42,11 +43,11 @@ test("the ring: one sentence for the picture; a chip shows one sector, its share
   const picture = screen.getByTestId("ring-picture").props.accessibilityLabel as string;
   expect(picture).toMatch(/^The pot by sector: 6% invested, \$5,600\.00\. Technology 4%, Energy 2%, Cash \d+%\.$/);
   await fireEvent.press(screen.getByRole("button", { name: /^Energy/ }));
-  expect(screen.queryByRole("button", { name: /^NVDA,/ })).toBeNull(); expect(screen.getByRole("button", { name: /^XOM,/ })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /^NVIDIA,/ })).toBeNull(); expect(screen.getByRole("button", { name: /^Exxonmobil,/ })).toBeTruthy();
   expect(within(screen.getByTestId("ring-picture")).getByText("$2,000.00")).toBeTruthy();
   expect(screen.getByTestId("ring-tiles", { includeHiddenElements: true })).toBeTruthy();
   await fireEvent.press(screen.getByRole("button", { name: /^Energy/ }));
-  expect(screen.getByRole("button", { name: /^NVDA,/ })).toBeTruthy(); expect(screen.queryByTestId("ring-tiles", { includeHiddenElements: true })).toBeNull();
+  expect(screen.getByRole("button", { name: /^NVIDIA,/ })).toBeTruthy(); expect(screen.queryByTestId("ring-tiles", { includeHiddenElements: true })).toBeNull();
 });
 test("a finger on the ring picks the slice under it, and the middle clears", async () => {
   await draw(<PortfolioScreen />, { frame: makeFrame(), seeds: at(book([pos("NVDA", 500, 150, 180)])) });
@@ -60,10 +61,10 @@ test("a finger on the ring picks the slice under it, and the middle clears", asy
 });
 test("a row opens the stock's sheet; next goes on; its orders are on Activity", async () => {
   await draw(<PortfolioScreen />, { frame: makeFrame(), seeds: at(book(HELD)) });
-  await fireEvent.press(screen.getByRole("button", { name: /^NVDA,/ }));
+  await fireEvent.press(screen.getByRole("button", { name: /^NVIDIA,/ }));
   const sheet = within(screen.getByTestId("stock-sheet"));
-  expect(sheet.getByText("$3,600.00")).toBeTruthy(); expect(sheet.getByText("$150.00 a share")).toBeTruthy();
-  await fireEvent.press(sheet.getByRole("button", { name: "More about the holding" }));
+  expect(sheet.getByText("$3,600.00")).toBeTruthy(); expect(sheet.getByLabelText("Bought at $150.00, at the close $180.00")).toBeTruthy();
+  await fireEvent.press(sheet.getByRole("button", { name: /^More about the holding/ }));
   expect(sheet.getByText("Safety stop at the broker")).toBeTruthy(); expect(sheet.getByText(/none by design/)).toBeTruthy();
   await fireEvent.press(sheet.getByRole("button", { name: "Next: XOM" }));
   await fireEvent.press(within(screen.getByTestId("stock-sheet")).getByRole("button", { name: "Orders for XOM" }));
@@ -72,7 +73,7 @@ test("a row opens the stock's sheet; next goes on; its orders are on Activity", 
 test("a stop that is missing is in the sheet's first facts, never folded away", async () => {
   await draw(<PortfolioScreen />, { frame: makeFrame(), seeds: at(book([pos("NVDA", 20, 150, 180, { exit: "broker_stop" })])) });
   expect(screen.getByLabelText(/^Safety stops: Problem: .*NVDA missing/)).toBeTruthy();
-  await fireEvent.press(screen.getByRole("button", { name: /^NVDA,/ }));
+  await fireEvent.press(screen.getByRole("button", { name: /^NVIDIA,/ }));
   expect(within(screen.getByTestId("stock-sheet")).getByText(/places it again$/)).toBeTruthy();
 });
 test("loading, failed and empty: never '0 open' for a book that was not read", async () => {
@@ -91,10 +92,11 @@ test("loading, failed and empty: never '0 open' for a book that was not read", a
 });
 test("Closed: the sold holdings and the trades; a trade's sheet leads to its page", async () => {
   route.params = { show: "closed" };
-  await draw(<PortfolioScreen />, { frame: makeFrame(), seeds: [...at(book(HELD)), { key: ["trades", RUN.id, 0], data: { total: 1, rows: [trade()] } }, { key: ["md-sold", RUN.id, 50], data: [{ rule: "trend_momentum", symbol: "PFE", qty: 10, avg_cost: 20, exit_px: 22, opened_session: "2026-12-01", closed_session: "2026-12-09", pnl: 20, reason: "rank" }] }] });
+  await draw(<PortfolioScreen />, { frame: makeFrame(), seeds: [...at(book(HELD)), { key: ["trades", RUN.id, 0], data: { total: 1, rows: [trade()] } }, { key: ["md-sold", RUN.id, 50], data: [{ rule: "trend_momentum", symbol: "PFE", qty: 10, avg_cost: 20, exit_px: 22, opened_session: "2026-12-01", closed_session: "2026-12-09", pnl_usd: 20, reason: "rank" }] }] });
   expect(screen.getByRole("tab", { name: "Closed" }).props.accessibilityState.selected).toBe(true);
-  expect(screen.getByText("1 total · page 1 of 1")).toBeTruthy();
-  await fireEvent.press(screen.getByRole("button", { name: /^LLY, \+\$50\.00, \+1\.0R/ }));
+  // one page: no pager
+  expect(screen.queryByText(/page 1 of 1/)).toBeNull(); expect(screen.getByLabelText(/^Pfizer, \+\$20\.00/)).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: /^Eli Lilly, \+\$50\.00, \+1\.0R/ }));
   await fireEvent.press(screen.getByRole("button", { name: "Full trade details" }));
   expect(router.push).toHaveBeenCalledWith("/positions/7");
 });
@@ -103,10 +105,10 @@ const detail = (over = {}) => ({ trade: trade(), run: RUN, gate: { checks: { kil
 test("the trade page: result, prices, and the part named in the address stands open", async () => {
   route.params = { id: "7", tab: "gate" };
   await draw(<TradeScreen />, { frame: makeFrame(), seeds: [{ key: ["trade", "7"], data: detail() }] });
-  expect(screen.getByText("+$50.00 · +1.0R", { exact: false })).toBeTruthy();
+  expect(screen.getByLabelText("+$50.00")).toBeTruthy(); expect(screen.getByLabelText("Shares: 5")).toBeTruthy();
   expect(screen.getByLabelText("Entry $164.37, stop $154.51, target $184.09, exit $166.34")).toBeTruthy();
   expect(screen.getByLabelText(/Result ✕ fail, Actual 9, Limit 5$/)).toBeTruthy();
-  await fireEvent.press(screen.getByRole("button", { name: "Why: what the rule saw" }));
+  await fireEvent.press(screen.getByRole("button", { name: /^What the rule saw/ }));
   expect(screen.getByText("-2.413")).toBeTruthy();
 });
 test("the transcript: model text is only text, a citation outside the pack is marked, a bad address is no link", async () => {

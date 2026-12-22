@@ -63,18 +63,18 @@ export function ListRow({ icon, tone = "grey", lead, title, sub, state, end, to,
     {go && chevron && !onAct && <View style={expanded ? { transform: [{ rotate: "90deg" }] } : undefined}><Icon d="chevron" size={18} color={t.c.text3} /></View>}
   </>);
   const row = go ? <Press scale={0.985} onPress={go} accessibilityRole={to || href ? "link" : "button"} accessibilityState={selected === undefined && expanded === undefined ? undefined : { selected, expanded }} accessibilityLabel={label} accessibilityHint={hint ?? (href ? "Opens in the browser" : undefined)} testID={testID} style={[box, extra ? { flex: 1, paddingRight: t.space[1] } : undefined]}>{inside}</Press>
-    : <View accessible={!end} accessibilityLabel={label} testID={testID} style={[box, extra ? { flex: 1, paddingRight: t.space[1] } : undefined]}>{inside}</View>;
+    : <View accessible={!end || label !== undefined} accessibilityLabel={label} testID={testID} style={[box, extra ? { flex: 1, paddingRight: t.space[1] } : undefined]}>{inside}</View>;
   return extra ? <View style={{ flexDirection: "row", alignItems: "stretch" }}>{row}{extra}</View> : row;
 }
 
 /** A group's heading, with a count or one small way on at its right. */
-export function SectionHead({ children, count, countTone, action }: { children: string; count?: string; countTone?: Tone; action?: { label: string; to?: string; onPress?: () => void } }) {
+export function SectionHead({ children, count, countTone, action }: { children: string; count?: string; countTone?: Tone; action?: { label: string; /** its name for a screen reader, when the words alone do not say it */ spoken?: string; to?: string; onPress?: () => void } }) {
   const t = useTheme(), router = useRouter();
   return (
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: t.space[3], marginTop: t.space[2], marginBottom: -6, marginHorizontal: 2 }}>
       <T weight="600" accessibilityRole="header" style={{ flexShrink: 1 }}>{children}</T>
       {count ? <T size="cap" weight="500" tone="text2" style={[{ flexShrink: 1, textAlign: "right" }, countTone && { color: t.tone(countTone).c }]}>{count}</T> : null}
-      {action && <Press accessibilityRole={action.to ? "link" : "button"} onPress={action.to ? () => router.navigate(action.to as never) : action.onPress} style={{ minHeight: t.size.tap, minWidth: t.size.tap, marginVertical: -t.space[3], justifyContent: "center", alignItems: "flex-end" }}><T size="sm" weight="500" tone="accent">{action.label}</T></Press>}
+      {action && <Press accessibilityRole={action.to ? "link" : "button"} accessibilityLabel={action.spoken ?? action.label} onPress={action.to ? () => router.navigate(action.to as never) : action.onPress} style={{ minHeight: t.size.tap, minWidth: t.size.tap, marginVertical: -t.space[3], justifyContent: "center", alignItems: "flex-end" }}><T size="sm" weight="500" tone="accent">{action.label}</T></Press>}
     </View>
   );
 }
