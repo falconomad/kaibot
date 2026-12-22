@@ -59,6 +59,9 @@ describe("offline", () => {
   it("every page says the same one sentence", () => {
     const e = new Error(NOT_SENT);
     expect([said(e, "other"), queueErrorText(e), rpcErrorText(e), inviteErrorText(e), refusal(e, null).text]).toEqual(Array(5).fill(NOT_SENT));
+    const n = new Error(NO_ANSWER);
+    expect([said(n, "other"), queueErrorText(n), rpcErrorText(n), inviteErrorText(n), refusal(n, null).text]).toEqual(Array(5).fill(NO_ANSWER));
+    expect(NO_ANSWER).not.toMatch(/not sent/i);
     expect(said(new Error("boom"), "other")).toBe("other");
   });
 });

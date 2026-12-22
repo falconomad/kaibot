@@ -7,6 +7,7 @@ import { Controls } from "./Controls";
 import { emptyOverview, paperRun } from "./testkit";
 import { RAW_BOOK as BOOK } from "./testkit-book";
 import { parseBook } from "../lib/book";
+import { NO_ANSWER, NOT_SENT } from "../lib/writes";
 
 // #1971: a book whose close is the newest there is, whatever day the test runs (the kit's own date is March 2027)
 const RAW_BOOK = { ...BOOK, session: "2099-12-31" };
@@ -45,6 +46,21 @@ describe("Sell everything confirmation", () => {
     await settle();
     await doing(() => { btn("Sell all 4 and end the run")!.click(); });
     expect((rec.command.mock.calls[0] as unknown[])[0]).toBe("flatten_and_stop");
+  });
+  const alerts = () => all('[role="alert"]').map((x) => x.textContent);
+  it.each([NOT_SENT, NO_ANSWER])("Pause and Sell everything: only %j, never 'not sent' beside 'may have arrived'", async (words) => {
+    rec.command.mockImplementation(async () => { throw new Error(words); });
+    await mount(<Controls run={run} overview={emptyOverview(run)} />, { seeds: [{ key: ["book", 1], data: parseBook(RAW_BOOK, 1) }] });
+    await activate(all<HTMLButtonElement>("button").find((b) => /Pause buying/.test(b.textContent ?? ""))!);
+    await settle();
+    expect(alerts()).toEqual([words]);
+    await activate(btn("Sell everything and end the run…")!);
+    await settle();
+    expect(alerts()).toEqual([]); // a new question starts clean
+    await doing(() => { btn("Sell all 4 and end the run")!.click(); });
+    await settle();
+    expect([...q('[role="dialog"]')!.querySelectorAll('[role="alert"]')].map((x) => x.textContent)).toEqual([words]);
+    rec.command.mockImplementation(async () => ({ id: 1 }));
   });
   // #1971: the emergency sale never waits for the page's list of holdings
   const UNREAD = "kaibo can't read the holdings right now. It will still sell everything it holds.";
