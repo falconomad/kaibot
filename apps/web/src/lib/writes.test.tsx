@@ -8,7 +8,7 @@ const rpc = vi.hoisted(() => vi.fn());
 vi.mock("./supa", async (o) => ({ ...(await o<typeof import("./supa")>()), createClient: () => ({ auth: {}, rpc, functions: {} }) }));
 import { api, optionalRpc } from "./api";
 import { makeQueryClient } from "./queryclient";
-import { ANSWER_MS, NOT_SENT, NO_ANSWER, WRITES, said } from "./writes";
+import { ANSWER_MS, NOT_SENT, NO_ANSWER, WRITES, said, sendNow } from "./writes";
 import { keptSession } from "./keptsession";
 import { queueErrorText } from "./reconcile";
 import { rpcErrorText } from "./tickers";
@@ -76,6 +76,38 @@ it("a write without an answer is given up after 20 s, and does not say that noth
   await vi.advanceTimersByTimeAsync(1);
   expect(await got).toBe(NO_ANSWER);
   expect(rpc).toHaveBeenCalledTimes(1);
+});
+
+describe("the sign-in is renewed first, inside the same 20 s", () => {
+  const start = async (renewed: Promise<unknown>) => {
+    const { createClient } = await vi.importActual<typeof import("./supa")>("./supa");
+    const c = createClient("https://abc.example.test", "key"), net = vi.fn(async (..._a: unknown[]) => new Response(JSON.stringify({ queued: true }), { status: 200, headers: { "content-type": "application/json" } }));
+    vi.spyOn(c.auth, "getSession").mockReturnValue(renewed as never);
+    vi.stubGlobal("fetch", net);
+    const got = sendNow(() => c.rpc("kb_command", { p_kind: "flatten_and_stop" })).then((a) => a.data, (e: Error) => e.message);
+    return { net, got };
+  };
+  beforeEach(() => { vi.useFakeTimers(); }); // before the renewals below start their clocks
+  afterEach(() => { vi.unstubAllGlobals(); });
+  const answer = { data: { session: { access_token: "t" } }, error: null };
+  it("never renewed: given up after 20 s, nothing sent", async () => {
+    const { net, got } = await start(new Promise(() => {}));
+    await vi.advanceTimersByTimeAsync(ANSWER_MS);
+    expect(await got).toBe(NO_ANSWER);
+    expect(net).not.toHaveBeenCalled();
+  });
+  it("renewed after 25 s: nothing goes out then", async () => {
+    const { net, got } = await start(new Promise((r) => { setTimeout(() => r(answer), 25_000); }));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await got).toBe(NO_ANSWER);
+    expect(net).not.toHaveBeenCalled();
+  });
+  it("renewed after 5 s: sent once", async () => {
+    const { net, got } = await start(new Promise((r) => { setTimeout(() => r(answer), 5_000); }));
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await got).toEqual({ queued: true });
+    expect(net).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("the app's query client", () => {
