@@ -6,7 +6,6 @@
 .kb-lcard:focus-visible { outline-offset: -2px; }
 .kb-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); }
 .kb-warn { color: var(--warn-text); }
-.kb-radio { width: 18px; height: 18px; border-radius: var(--r-pill); border: 2px solid var(--rule); box-shadow: inset 0 0 0 3px var(--surface); }
 /* 260 px basis (mobile audit follow-up): where the field and its button cannot both fit, the button goes under the field
    instead of cutting the placeholder ("Exclude a stock, e.g. IN" at 414 px) */
 .kb-search { flex: 1 1 260px; display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-3); border: 1px solid var(--rule); border-radius: var(--r-pill); background: var(--paper); color: var(--stale); }
@@ -20,24 +19,15 @@
 .kb-ml-sub { flex: 1 1 100%; font-size: var(--t-sm); line-height: 1.5; }
 .kb-lgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-3); }
 .kb-lcard { display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-1); height: auto; min-height: 68px; padding: var(--sp-3); border-radius: var(--r-row);
-  border: 1.5px solid var(--rule-strong); background: var(--surface); text-align: left; font-weight: 400;
+  border: 2px solid var(--hl, var(--rule-strong)); background: var(--surface) var(--gc-bg); --gc-bg: linear-gradient(150deg, var(--ht, var(--surface)), var(--surface) 85%); --ring: var(--ht, var(--surface)); text-align: left; font-weight: 400;
   transition: border-color var(--d-base) var(--ease), background-color var(--d-base) var(--ease), transform var(--d-fast) var(--ease); }
 .kb-lcard:active { transform: scale(.98); }
-.kb-lcard[aria-checked=true] { border-color: var(--sea); background: var(--sea-tint); }
+.kb-lcard[aria-checked=true] { border-color: var(--h, var(--ink)); }
 .kb-lcard-top { display: flex; align-items: center; gap: var(--sp-2); }
 .kb-lcard-name { flex: 1; min-width: 0; font-size: var(--t-sm); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.kb-lcard-meta { font-size: var(--t-cap); color: var(--slate); }
+.kb-lcard-meta { font-size: var(--t-cap); color: var(--h, var(--slate)); }
 /* C7-13 (#1676): which rules pick from the list */
 .kb-lcard-used { font-size: var(--t-cap); color: var(--ink); line-height: 1.3; }
-.kb-lcard[aria-checked=true] .kb-lcard-meta { color: var(--sea-ink); }
-.kb-lcard[aria-checked=true] .kb-radio { border-color: var(--sea); background: var(--sea); box-shadow: inset 0 0 0 3px var(--sea-tint); }
-/* A saved list's logos, stacked (25 Nov): StockBadge tiles as circles, each ringed 2 px in the card's colour; "+N" last. */
-.kb-lstack { display: flex; padding: var(--sp-hair) 0 var(--sp-hair) var(--sp-2); }
-.kb-lstack > * { margin-left: calc(var(--sp-2) * -1); border-radius: var(--r-pill); -webkit-mask: none; mask: none; box-shadow: 0 0 0 2px var(--surface); }
-.kb-lstack .badge::after { content: none; }
-.kb-lstack .badge:not(.logo) { letter-spacing: -.05em; } /* --ink on the theme's tint, as every tile (#720) */
-.kb-lstack b { position: relative; display: flex; align-items: center; padding: 0 var(--sp-2); border-radius: var(--r-pill); background: var(--surface-2); color: var(--slate); font-size: var(--t-cap); }
-.kb-lcard[aria-checked=true] .kb-lstack > * { box-shadow: 0 0 0 2px var(--sea-tint); }
 .kb-ml-field { display: flex; flex-direction: column; gap: var(--sp-2); }
 .kb-ml-field > .kb-search { flex: none; } /* in a column, 220px basis became 220px of height (18 Nov) */
 .kb-ml-label { font-size: var(--t-cap); font-weight: 600; color: var(--slate); }
@@ -66,7 +56,6 @@
   .kb-ml { padding: var(--sp-4); }
   /* B7-11 (#1628): the saved lists are rows, one under the other (no sideways strip that hid the selected card) */
   .kb-lgrid { display: flex; flex-direction: column; }
-  .kb-chip-name { display: none; }
   .kb-ml-addrow { flex-wrap: wrap; }
 }
 /* (app.css, v4 PR 1) the saved lists' phone carousel scrolls inside its row instead of widening the page (audit #1): each
@@ -94,3 +83,23 @@
   .kb-lcard-meta { flex: 1 1 100%; order: 3; }
 }
 .kb-lcard-plus { font-weight: 600; }
+/* #1943: the editor in its list's hue, how full it is as a bar, and the stocks as tiles with their tickers. A tile opens the
+   stock's facts; its x takes it off the list. A ticker that is refused or still waiting keeps a row, for its reason. */
+.kb-ml-edit { display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-4); border-radius: var(--r-row); border: 1px solid var(--hl, var(--rule)); background: linear-gradient(150deg, var(--ht, var(--surface)), var(--surface) 60%); }
+.kb-ml-edithead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-1) var(--sp-3); }
+.kb-ml-count { font-size: var(--t-cap); font-weight: 600; color: var(--h, var(--slate)); }
+.kb-ml-count.kb-warn { color: var(--warn-text); }
+.kb-ml-bar { height: 5px; border-radius: var(--r-pill); overflow: hidden; background: var(--rule-strong); }
+.kb-ml-bar i { display: block; height: 100%; transform-origin: 0 50%; background: var(--h, var(--ink)); transition: transform var(--d-slow) var(--ease); }
+.kb-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); grid-auto-flow: dense; gap: var(--sp-2) var(--sp-1); }
+.kb-chip:not(.ok) { grid-column: 1 / -1; justify-self: start; }
+.kb-chip.ok { align-items: flex-start; gap: 0; padding: 0; border: 0; background: none; border-radius: var(--r-input); animation-name: kb-tile-in; }
+.kb-chip.ok .kb-chip-info { flex: none; width: 48px; flex-direction: column; justify-content: flex-start; gap: var(--sp-1); border-radius: var(--r-input); }
+.kb-chip.ok .kb-chip-sym { font-size: var(--t-cap); }
+.kb-chip.ok .kb-chip-name { display: none; }
+.kb-chip.ok .kb-chip-x { margin-left: calc(var(--sp-1) * -1); }
+@keyframes kb-tile-in { from { transform: translateY(calc(var(--sp-6) * -1)) scale(.4); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .kb-chip { animation: none; } .kb-ml-bar i { transition: none; } }
+/* a refusal is read whole, never cut */
+.kb-chip:not(.ok) .kb-chip-why { white-space: normal; overflow: visible; overflow-wrap: anywhere; line-height: 1.35; padding: var(--sp-2) 0; }
+.kb-chip:not(.ok) { border-radius: var(--r-row); }
