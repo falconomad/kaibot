@@ -56,7 +56,7 @@ export function CurrentRuleScreen() {
   const paper = run.kind === "paper", runEnded = paper && !ACTIVE.includes(run.status), bookEnded = paper && (line?.ended === true || md?.bookEnded === true), ended = runEnded || bookEnded;
   const chip = overview ? engineChip(overview, run, undefined, now, link) : null, halted = paper && !ended && (red?.length ?? 0) > 0 ? red![0] : null;
   return (
-    <Screen back={{ label: "Rules", to: RULES }} title="Rule" onRefresh={retryOverview} testID="rule">
+    <Screen tabs={false} back={{ label: "Rules", to: RULES }} title="Rule" onRefresh={retryOverview} testID="rule">
       {halted && <Banner tone="loss" alert><T size="sm"><T size="sm" weight="600">{`${halted}.`}</T> The level cannot be changed until this is cleared.</T><Button kind="link" label="Safety ›" onPress={() => router.navigate("/safety" as never)} /></Banner>}
       <RuleCard exp={exp} sendDay={weekly?.send ?? null} ended={bookEnded ? line : null} runEnded={runEnded ? run : null} />
       <Card><H2>Evidence</H2><Evidence run={run} overview={overview} exp={exp} /></Card>

@@ -37,11 +37,21 @@ quiet_hours() {
     console.error(`\nStopped: the US market is open or opens soon, and kaibo works on this Mac. Build before ${at(13, 0)} or after ${at(21, 30)} today, or at the weekend.`);
     process.exit(1);'
 }
+# First build or not, some room must stay: the engine writes to the same disk.
 free_gb() {
   local gb; gb=$(df -Pk . | awk 'NR==2 { print int($4 / 1048576) }')
-  [ "$gb" -ge "$1" ] || stop "this Mac has $gb GB free and the build needs about $1. Empty the Bin or remove something big, then run this again."
+  if [ "$gb" -lt "$1" ]; then
+    say "This Mac has $gb GB free; it needs $1, so that kaibo's own work keeps its room. These four only remove things that are made again when needed. Quit Xcode, then paste them one by one:"
+    echo "  brew cleanup --prune=all"
+    echo "  npm cache clean --force"
+    echo "  rm -rf ~/Library/Developer/Xcode/DerivedData"
+    echo "  xcrun simctl delete unavailable"
+    stop "too little space. Then run this again. If it is still too little: empty the Bin."
+  fi
   ok "disk: $gb GB free"
 }
+# What a build leaves behind, measured, and then the part that is not needed any more is removed.
+used() { du -sk "$@" 2>/dev/null | awk '{ s += $1 } END { printf "%.1f", s / 1048576 }'; }
 # A Node that fits, wherever it lives. Homebrew's newest one is often an odd number (25), which Expo does not support: the
 # fitting one is used for everything started here, and the Mac's own stays as it is.
 node_fits() { "$1" -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit((a === 22 && b >= 13) || (a === 24 && b >= 3) || (a >= 26 && a % 2 === 0) ? 0 : 1)' 2>/dev/null; }
@@ -227,7 +237,7 @@ iphone() {
   local app="$OUT/xcode/Build/Products/Release-iphoneos/kaibo.app" until try
   app_id; iphone_check; free_gb 15; settings; parts; project ios iPhone; team_in; fresh_permission
   rm -rf "$app"
-  say "Building for $PHONE. The first time takes 15 to 40 minutes, later a few. Leave the cable in and the iPhone unlocked. If the Mac asks for your password (codesign): type it and click Always Allow."
+  say "Building for $PHONE. It takes 15 to 40 minutes. Leave the cable in and the iPhone unlocked. If the Mac asks for your password (codesign): type it and click Always Allow."
   # Xcode itself, always with leave to ask Apple for a new 7-day permission (Expo's own command asks only the first time)
   waiting "$OUT/xcodebuild.log" xcodebuild -workspace ios/kaibo.xcworkspace -scheme kaibo -configuration Release -destination "id=$UDID" -derivedDataPath "$OUT/xcode" \
     -allowProvisioningUpdates -allowProvisioningDeviceRegistration COMPILER_INDEX_STORE_ENABLE=NO build || iphone_why
@@ -239,6 +249,8 @@ iphone() {
     [ "$try" != 1 ] || say "The app is ready. Please unlock $PHONE and keep it unlocked."
     sleep "${PHONE_WAIT:-10}"
   done
+  echo "  (space: this build used $(used "$OUT/xcode" ios node_modules) GB; the part that is not needed any more is removed now)"
+  rm -rf "$OUT/xcode/Build/Intermediates.noindex" "$OUT/xcode/ModuleCache.noindex" "$OUT/xcode/SDKStatCaches.noindex" "$OUT/xcode/Logs"
   until=$(security cms -D -i "$app/embedded.mobileprovision" 2>/dev/null | plutil -extract ExpirationDate raw - 2>/dev/null) || true
   # (its own line: the Mac's old bash misreads quotes inside a default value)
   if [ -n "$until" ]; then until=$(node -p 'new Date(process.argv[1]).toLocaleString([], { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })' "$until"); fi
@@ -297,16 +309,18 @@ key_in() {
 }
 android() {
   local tools adb phones abi=arm64-v8a apk="$OUT/kaibo.apk"
-  android_check; free_gb 15; settings; parts; project android Android; android_key; key_in
+  android_check; free_gb 20; settings; parts; project android Android; android_key; key_in
   adb="$ANDROID_HOME/platform-tools/adb"
   phones=$("$adb" devices 2>/dev/null | awk 'NR > 1 && $2 == "device" { print $1 }')
   if [ -n "$phones" ]; then abi=$("$adb" -s "$(echo "$phones" | head -1)" shell getprop ro.product.cpu.abi 2>/dev/null | tr -d '\r'); fi
-  say "Building the Android app. The first time takes 15 to 40 minutes, later a few."
+  say "Building the Android app. It takes 15 to 40 minutes."
   (cd android && low ./gradlew --no-daemon --max-workers=2 --console=plain -PreactNativeArchitectures="${abi:-arm64-v8a}" :app:assembleRelease) \
     || stop "the build did not finish. Send Claude the last 30 lines above."
+  echo "  (space: this build used $(used android node_modules) GB here, and $(used "$HOME/.gradle" "$ANDROID_HOME/ndk" "$ANDROID_HOME/platforms/android-$API"* "$ANDROID_HOME/build-tools" "$ANDROID_HOME/cmake") GB in Android's own folders)"
   tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1) || true
   cp android/app/build/outputs/apk/release/app-release.apk "$apk"
   "$tools/apksigner" verify "$apk" || stop "the app file is not signed correctly. Send this line to Claude."
+  rm -rf android/build android/app/build android/app/.cxx android/.gradle; find node_modules -type d \( -path '*/android/build' -o -path '*/android/.cxx' \) -prune -exec rm -rf {} + 2>/dev/null || true
   mkdir -p "$HOME/Downloads"; cp "$apk" "$HOME/Downloads/kaibo.apk"
   if [ -n "$phones" ]; then
     for p in $phones; do "$adb" -s "$p" install -r "$apk" && say "Done: kaibo is on the connected Android phone. It does not run out."; done
@@ -316,7 +330,7 @@ android() {
 }
 
 studio() {
-  android_check; free_gb 15; settings; parts; project android Android; android_key; key_in
+  android_check; free_gb 20; settings; parts; project android Android; android_key; key_in
   if pgrep -f "Android Studio.app/Contents/MacOS/studio" >/dev/null 2>&1; then stop "Android Studio is open. Quit it (Cmd Q) and run this again: it has to start from here to find the right Node."; fi
   # started from here it takes this Java, SDK and Node with it; from the Dock it would take the Mac's own Node
   nohup "${JAVA_HOME%/Contents/jbr/Contents/Home}/Contents/MacOS/studio" "$PWD/android" >/dev/null 2>&1 &
@@ -363,14 +377,15 @@ update() {
   exit 0
 }
 
-mkdir -p "$OUT"
+# Expo's commands expect this folder and stop without it on a Mac that never used Expo
+mkdir -p "$OUT" "$HOME/.expo"
 case "${1:-}" in
   iphone) own_folder; node_ok; quiet_hours; iphone ;;
   android) own_folder; node_ok; quiet_hours; android ;;
   xcode) own_folder; node_ok; quiet_hours; xcode ;;
   studio) own_folder; node_ok; quiet_hours; studio ;;
   update) own_folder; update ;;
-  check) node_ok; (app_id; iphone_check) || true; (android_check) || true ;;
+  check) node_ok; (free_gb 15) || true; (app_id; iphone_check) || true; (android_check) || true ;;
   expo-try)
     own_folder; node_ok; settings; parts
     # an iPhone's Expo Go opens only what the same account runs

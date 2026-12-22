@@ -115,7 +115,7 @@ function Track({ state }: { state: StoredRule["state"] }) {
           <View key={s.title} accessible accessibilityLabel={`${s.title}, ${s.note}${done ? " (done)" : now ? " (here now)" : closed ? " (not reachable)" : ""}`} style={{ flex: 1, gap: t.space[2] }}>
             {i < all.length - 1 && <View style={{ position: "absolute", top: 11, left: 24, right: -8, height: 2, backgroundColor: done ? t.c.text : t.c.line }} />}
             <View style={{ width: 24, height: 24, borderRadius: 12, borderWidth: now ? 2 : 1.5, borderStyle: closed ? "dashed" : "solid", borderColor: done || now ? t.c.text : t.c.control, backgroundColor: done ? t.c.text : t.c.surface, alignItems: "center", justifyContent: "center" }}><T size="cap" weight="600" maxFontSizeMultiplier={1} style={{ color: done ? t.c.bg : now ? t.c.text : t.c.text2 }}>{done ? "✓" : i + 1}</T></View>
-            <View style={{ gap: 2 }}><T size="cap" weight="600" tone={closed ? "text3" : "text"} style={{ lineHeight: 17 }}>{s.title}</T><T size="cap" tone={closed ? "text3" : "text2"} style={{ lineHeight: 17 }}>{s.note}</T></View>
+            <View style={{ gap: 2 }}><T size="cap" weight="600" maxFontSizeMultiplier={1.1} tone={closed ? "text3" : "text"} style={{ lineHeight: 17 }}>{s.title}</T><T size="cap" maxFontSizeMultiplier={1.1} tone={closed ? "text3" : "text2"} style={{ lineHeight: 17 }}>{s.note}</T></View>
           </View>); })}
       </View>
       <T size="sm">{nextStep(state)}</T>
@@ -137,7 +137,7 @@ function Road({ state }: { state: StoredRule["state"] }) {
 }
 function MarkHead({ title, sub, word, ink, badge }: { title: string; sub: string; word: string; ink: string; badge: React.ReactNode }) {
   const t = useTheme();
-  return <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[3], minHeight: t.size.row }}>{badge}<View style={{ flex: 1 }}><T weight="600" style={{ lineHeight: 22 }}>{title}</T><T size="cap" tone="text2">{sub}</T></View><T size="cap" weight="600" style={{ color: ink }}>{word}</T></View>;
+  return <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[3], minHeight: t.size.row, paddingVertical: t.space[1] }}>{badge}<View style={{ flex: 1 }}><T weight="600" style={{ lineHeight: 22 }}>{title}</T><T size="cap" tone="text2">{sub}</T></View><T size="cap" weight="600" style={{ color: ink }}>{word}</T></View>;
 }
 /** The five marks of the test, each with its word; the word carries the state, colour and sign repeat it. */
 function Marks({ rule }: { rule: StoredRule }) {

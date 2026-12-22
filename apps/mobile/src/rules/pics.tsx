@@ -1,7 +1,7 @@
 // The rule builder's pictures (the web's components/builder/*), drawn from the shared numbers (lib/builderPics.ts,
 // lib/signalPics.ts). Each picture is decoration or has its meaning in words beside it.
 import { memo, useEffect, useRef, useState } from "react";
-import { View } from "react-native";
+import { View, useWindowDimensions } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import Svg, { Path, Polyline, Rect } from "react-native-svg";
 import { MARKET, SECTOR_OF, SLIP_MS, WALL, WALL_AS_OF, marketSay, nextMonth, slipLines } from "@kaibot/shared/builderPics";
@@ -29,7 +29,7 @@ function Box({ children }: { children: React.ReactNode }) {
 
 /** Step 1: some of the index's companies; a tap says the name and the sector. */
 export function StockWall() {
-  const t = useTheme(), h = t.hue("from"), [on, setOn] = useState<string | null>(null);
+  const t = useTheme(), h = t.hue("from"), cols = Math.floor((useWindowDimensions().width - 32) / 44), [on, setOn] = useState<string | null>(null);
   const words = on ? `${on} · ${companyName(on)} · ${SECTOR_OF.get(on)}` : "";
   useSaid(words);
   return (
@@ -37,7 +37,7 @@ export function StockWall() {
       <View accessibilityLabel="Some of its companies" style={{ flexDirection: "row", flexWrap: "wrap" }}>
         {WALL.map((s) => (
           <Press key={s} scale={0.92} accessibilityLabel={s} accessibilityState={{ selected: on === s }} onPress={() => { buzz("tick"); setOn(s); }}
-            style={{ width: "12.5%", minHeight: t.size.tap, alignItems: "center", justifyContent: "center", borderRadius: t.radius.input, borderWidth: 2, borderColor: on === s ? h.h : "transparent" }}><CompanyTile symbol={s} size={s.length > 4 ? 31 : 36} whole /></Press>
+            style={{ width: `${100 / cols}%`, minHeight: t.size.tap, alignItems: "center", justifyContent: "center", borderRadius: t.radius.input, borderWidth: 2, borderColor: on === s ? h.h : "transparent" }}><CompanyTile symbol={s} size={s.length > 4 ? 31 : 36} whole /></Press>
         ))}
       </View>
       <Note>{on ? <><T size="sm" weight="600">{on}</T>{` · ${companyName(on)} · ${SECTOR_OF.get(on)}`}</> : <><T size="sm" weight="600">{`and ${SECTOR_OF.size - WALL.length} more`}</T>{`, as of ${dateWord(WALL_AS_OF)}. Tap a tile for its name and sector.`}</>}</Note>

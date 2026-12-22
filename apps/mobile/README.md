@@ -31,7 +31,7 @@ until 21:30 UTC (22:30 in Berlin in winter, 23:30 in summer). At the weekend any
    ```
 3. It checks everything first and says "ok" line by line. If something is missing it stops and says what to click; do that
    and paste the same line again. Nothing breaks when you run it twice.
-4. It builds: 15 to 40 minutes the first time, a few minutes later on. If a window asks for your Mac password
+4. It builds: 15 to 40 minutes. If a window asks for your Mac password
    ("codesign wants to access..."), type it and click **Always Allow**. Leave the iPhone connected and unlocked.
 5. It ends with **"Done: kaibo is on ... It opens without the Mac until ..."** with a day.
 6. Tap kaibo on the iPhone. The first time it says **Untrusted Developer**: tap **Cancel**, then
