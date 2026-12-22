@@ -274,7 +274,8 @@ export function movers<T extends { day?: number | null }>(rows: readonly T[], n 
   return [...pick].slice(0, n).sort((a, b) => d(b) - d(a));
 }
 
-export function TopHoldings({ rows, max, top = 3, waiting = false, from, fresh }: { rows: HoldingRowData[]; max: number | null; top?: number;
+export function TopHoldings({ rows, max, top = 3, waiting = false, from, fresh, none }: { rows: HoldingRowData[]; max: number | null; top?: number;
+  /** what stands in place of an empty list (lib/startover noHoldings, #1971) */ none?: { title: string; line: string };
   /** #604: how fresh the rows' figures are (lib/freshness.ts bookFreshness); nothing shows while they are live */ fresh?: Freshness | null;
   /** The first live prices are on their way: keep the place of each book row's "today" line. */ waiting?: boolean;
   /** Where the book rows' figures come from ("live" or "close"), for Tick: a change of source does not tint. */ from?: string }) {
@@ -282,7 +283,7 @@ export function TopHoldings({ rows, max, top = 3, waiting = false, from, fresh }
   return (
     <section aria-labelledby="hold-top-h" className="home-holdings">
       <Link to="/positions" className="home-section-link">
-        <h2 id="hold-top-h">{rows.length ? `Holding ${rows.length}${max ? ` of ${max}` : ""}` : "Holding nothing"}</h2>
+        <h2 id="hold-top-h">{rows.length ? `Holding ${rows.length}${max ? ` of ${max}` : ""}` : none?.title ?? "Holdings"}</h2>
         <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 6 L15 12 L9 18" /></svg>
       </Link>
       {rows.length > 0 && <FreshNote f={fresh} what="Holdings" />}
@@ -294,7 +295,7 @@ export function TopHoldings({ rows, max, top = 3, waiting = false, from, fresh }
           ))}
         </ul>
         {rows.length > top && <p className="hold-all"><Link to="/positions">See all {rows.length} ›</Link></p>}
-      </>) : <p className="muted" style={{ margin: 0, fontSize: "var(--t-sm)" }}>Nothing held right now. The stocks {NAME} buys show here once the broker has filled them.</p>}
+      </>) : none?.line ? <p className="muted" style={{ margin: 0, fontSize: "var(--t-sm)" }}>{none.line}</p> : null}
     </section>
   );
 }

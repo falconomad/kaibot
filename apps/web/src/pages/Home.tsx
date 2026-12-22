@@ -25,6 +25,7 @@ import { type StartState, startState } from "../lib/startstate";
 import { RunBadges } from "../profiles/RunBadges";
 import { useBook } from "../components/useBook";
 import { mtmCurve } from "../lib/book";
+import { noHoldings } from "../lib/startover";
 import { DailyNoteCard } from "../components/DailyNote";
 import { engineDetail } from "../components/Experiment";
 import { dailyNote, showNote } from "../lib/engineevents";
@@ -281,7 +282,7 @@ export function Live() {
       </section>
       </ErrorBoundary>
 
-      {run.kind === "paper" && <ErrorBoundary name="Holdings"><TopHoldings fresh={rowsFresh} from={live?.live ? "live" : live?.engine ? "engine" : "close"} rows={rows} max={book?.positions.length ? null : lv?.maxPositions ?? null} waiting={mk.waiting} /></ErrorBoundary>}
+      {run.kind === "paper" && <ErrorBoundary name="Holdings"><TopHoldings none={noHoldings(book, bookQ.isError, !ended)} fresh={rowsFresh} from={live?.live ? "live" : live?.engine ? "engine" : "close"} rows={rows} max={book?.positions.length ? null : lv?.maxPositions ?? null} waiting={mk.waiting} /></ErrorBoundary>}
       </div>
       {/* S7-15 (#1652, audit 7): on the first phone screen the pot, its change and the chart; the notices come after the
           chart and the day's movers, where a late card (S7-17: the earnings card, layout shift 0.13) moves nothing in view.
