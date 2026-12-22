@@ -1,12 +1,14 @@
 # ruff: noqa: E501  (the browser scripts here are JavaScript inside strings, as in mobile_check.py)
 """#1915 (Product, 22 Dec 2026): the top of the page fits every phone and the tablet, in every state that matters.
 The run switcher pushed "Sell only" off the screen on all phones, where nobody could see that buying was blocked.
-At 320, 360, 393, 430 and 820 px, with a halt, sells only, a pause and safety nets off (a Custom run with a long name):
+At 320, 360, 393, 430 and 820 px, with a halt, sells only, a pause, safety nets off (a Custom run with a long name) and the night
+("Not running · market closed", the longest everyday status):
 - no page is wider than the screen, and nothing in the top bar passes its edge;
 - the trading status shows, whole and on the screen, in the top bar or in the strip under it (never only in the page);
 - with nets off, the "Safety nets off" badge shows, whole."""
 from __future__ import annotations
 
+import datetime as dt
 import re
 
 import mobile_check as mc
@@ -15,7 +17,8 @@ from mobile_check import audit, mock_data
 NAME = "#1915 the top bar in every state"
 SIZES = [(320, 568), (360, 640), (393, 852), (430, 932), (820, 1180)]
 PAGES = ["/", "/results", "/safety"]
-STATUS = {"halt": r"Sell(ing)? only|Halted", "sell only": r"Sell(ing)? only", "paused": r"Sell(ing)? only|Paused", "nets off": r"Running"}
+STATUS = {"halt": r"Sell(ing)? only|Halted", "sell only": r"Sell(ing)? only", "paused": r"Sell(ing)? only|Paused", "nets off": r"Running",
+          "night": r"Not running|Off"}
 NETS = ["market_filter", "run_end_pct", "max_name_pct", "max_sector_pct"]
 
 
@@ -35,6 +38,8 @@ class StateMock(mock_data.Mock):
         rows = super().heartbeat()
         if self.state != "halt":
             block = ("reducing_only", "data_check") if self.state == "sell only" else ("reducing_only", "paused") if self.state == "paused" else ("active", None)
+            if self.state == "night":  # the Mac sleeps: the last heartbeat is hours old
+                rows[0]["ts"] = mock_data.iso(self.now - dt.timedelta(hours=3))
             rows[0]["detail"].update(halted=False, lease="ok", trading_state=block[0], entry_block=block[1])
         return rows
 
@@ -63,9 +68,9 @@ MEASURE = r"""([w, status]) => {
 
 
 def run(browser, dist, fails: list[str]) -> None:
-    now = mc.OPEN
     for w, h in SIZES:
         for state, words in STATUS.items():
+            now = mc.CLOSED if state == "night" else mc.OPEN
             ctx = mc.context(browser, now, viewport={"width": w, "height": h}, is_mobile=w < 761, has_touch=w < 761)
             ctx.add_init_script(mc.signed_in(now))
             ctx.route("**/*", mc.serve(StateMock(state, now), dist, now))
