@@ -26,7 +26,7 @@
 /* week by week: rows on phones and tablets, a table on desktop */
 .res-weeks { margin-bottom: var(--sp-5); }
 .res-weeks h2 { font-size: var(--t-md); font-weight: 600; margin: 0 0 var(--sp-3); }
-.res-week { text-align: left; cursor: pointer; background: transparent; color: inherit; }
+.res-week { text-align: left; cursor: pointer; color: inherit; }
 .res-week .row-end { display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-hair); white-space: nowrap; }
 .res-noorders { color: var(--text-3); }
 table.res-weektable { display: none; }
