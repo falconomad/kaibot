@@ -1,7 +1,8 @@
 // The app's frame: the providers, the fonts, and the one guard that shows the dashboard only to a signed-in session that
 // has passed its second factor (the web's gate). Inside it, the run on screen (src/run.tsx); every page draws its own
-// header from that. `localStorage` first: modules shared with the web keep drafts, logos and choices in it.
-import "expo-sqlite/localStorage/install";
+// header from that. `install` first: storage (modules shared with the web keep drafts, logos and choices in it) and what
+// makes a phone quick.
+import "@/install";
 import { Outfit_400Regular } from "@expo-google-fonts/outfit/400Regular";
 import { Outfit_500Medium } from "@expo-google-fonts/outfit/500Medium";
 import { Outfit_600SemiBold } from "@expo-google-fonts/outfit/600SemiBold";
@@ -11,7 +12,7 @@ import { useFonts } from "expo-font";
 import { Redirect, Stack, router, usePathname } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, memo, useEffect, useMemo, useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { anchorFor } from "@kaibot/shared/glow";
@@ -56,22 +57,31 @@ export default function Root() {
 }
 
 function Frame() {
-  const t = useTheme(), still = useStill(), { state, snapshot } = useAuth(), inside = state.kind === "signedIn", path = usePathname();
+  const { state, snapshot } = useAuth(), inside = state.kind === "signedIn";
   // Android's notifications (src/notify.ts): a tap opens its page once the owner is in; at start this phone's address is checked
   useEffect(() => { if (!inside) return; void recheck(); return onTap((page) => router.navigate(page as never)); }, [inside]);
   if (state.kind === "loading") return <PageGlow anchor="home" />; // the stored session is being read: neither page yet
   return (
-    <RunProvider path={path} on={inside} snapshot={snapshot}>
+    <RunProvider on={inside} snapshot={snapshot}><Pages inside={inside} /></RunProvider>
+  );
+}
+const held = ({ children }: { children: ReactNode }) => <Held>{children}</Held>;
+/** The navigator. It is drawn again only when the theme or the session changes, never for an answer or a new address. */
+const Pages = memo(function Pages({ inside }: { inside: boolean }) {
+  const t = useTheme(), still = useStill();
+  const options = useMemo(() => ({ headerShown: false, contentStyle: { backgroundColor: t.c.bg }, animation: still ? "none" as const : "default" as const, gestureEnabled: true }), [t, still]);
+  return (
+    <>
       <StatusBar style={t.scheme === "dark" ? "light" : "dark"} />
-      <Stack screenLayout={({ children }) => <Held>{children}</Held>} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.c.bg }, animation: still ? "none" : "default", gestureEnabled: true }}>
+      <Stack screenLayout={held} screenOptions={options}>
         <Stack.Protected guard={inside}>
           {["(tabs)", "start", "positions/[id]", "rule/rules/[id]/index", "rule/rules/[id]/experiment", "profiles/custom/index", "profiles/custom/[id]", "side/[id]"].map((n) => <Stack.Screen key={n} name={n} />)}
         </Stack.Protected>
         <Stack.Protected guard={!inside}><Stack.Screen name="sign-in" options={{ animation: "fade" }} /><Stack.Screen name="register" /></Stack.Protected>
       </Stack>
-    </RunProvider>
+    </>
   );
-}
+});
 /** A page waits here while there is no run behind it: its skeleton, an error with a retry, or the first screen ("Start
  *  your first paper run"), as on the web. The pages that start a run need none. */
 function Held({ children }: { children: ReactNode }) {
