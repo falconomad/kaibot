@@ -58,7 +58,7 @@ describe("#1702: exploratory only", () => {
   it("labels a hand-picked list and lists why it cannot pass", async () => {
     db.list = true;
     await open();
-    expect(page()).toContain("Exploratory onlyA rule on a hand-picked list cannot pass");
+    expect(page()).toMatch(/Exploratory only ?A rule on a hand-picked list cannot pass/);
     expect(page()).toContain("Why it cannot pass");
     expect(page()).toContain("The list was picked by hand today, with hindsight.");
     expect(page()).not.toContain("Run as a paper experiment…");
