@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { mount, unmount } from "./a11y/dom";
-import { StockBadge } from "./components/StockBadge";
+import { StockBadge, TILES } from "./components/StockBadge";
 import { MAX_IMAGES, _resetLogoCaches, firstSample, hasImage, isBroken, keepImage, markBroken } from "./lib/logos";
 
 const APPLE = "https://cdn.tickerlogos.com/apple.com";
@@ -16,6 +16,8 @@ function storage() {
   return { m, api: { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) } };
 }
 let store: ReturnType<typeof storage>;
+// these stocks have no colour in the table here: what is tested must not change with the monthly reading of the logos
+beforeEach(() => { const was = { ...TILES }; for (const s of ["AAPL", "DIS", "NBIS"]) delete TILES[s]; return () => { Object.assign(TILES, was); }; });
 beforeEach(() => {
   store = storage();
   vi.stubGlobal("localStorage", store.api);
