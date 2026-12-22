@@ -22,6 +22,6 @@ const linear = (x: number) => x, make = () => linear;
 export const Easing = { linear, ease: linear, bezier: make, in: make, out: make, inOut: make, cubic: linear, quad: linear };
 /** Entering and layout animations: chained settings that do nothing. */
 const still: Record<string, () => unknown> = new Proxy({}, { get: () => () => still });
-export const ZoomIn = still, FadeIn = still, FadeInLeft = still, FadeInRight = still, LinearTransition = still;
+export const ZoomIn = still, FadeIn = still, FadeInDown = still, FadeInLeft = still, FadeInRight = still, LinearTransition = still;
 const createAnimatedComponent = <C>(c: C) => c;
 export default { View, Text, ScrollView, Image, FlatList, createAnimatedComponent };

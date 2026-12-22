@@ -1,5 +1,7 @@
 // Portfolio, the stock sheet and the trade page, drawn from the server's answers as the app draws them.
-import { fireEvent, screen, within } from "@testing-library/react-native";
+import { act, fireEvent, screen, within } from "@testing-library/react-native";
+import { State } from "react-native-gesture-handler";
+import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-handler/jest-utils";
 import * as expoRouter from "expo-router";
 import { parseBook } from "@kaibot/shared/book";
 import { PortfolioScreen } from "../portfolio/PortfolioScreen";
@@ -35,11 +37,26 @@ test("the holdings with their figures, biggest first; the sort puts the best res
   expect(screen.getByLabelText("Books: Match the broker")).toBeTruthy();
   expect(screen.getByLabelText(/^Safety stops: None by design/)).toBeTruthy();
 });
-test("the pot bar's chip shows one sector", async () => {
+test("the ring: one sentence for the picture; a chip shows one sector, its share and its companies; again shows all", async () => {
   await draw(<PortfolioScreen />, { frame: makeFrame(), seeds: at(book(HELD)) });
+  const picture = screen.getByTestId("ring-picture").props.accessibilityLabel as string;
+  expect(picture).toMatch(/^The pot by sector: 6% invested, \$5,600\.00\. Technology 4%, Energy 2%, Cash \d+%\.$/);
   await fireEvent.press(screen.getByRole("button", { name: /^Energy/ }));
-  expect(screen.queryByRole("button", { name: /^NVDA,/ })).toBeNull();
-  expect(screen.getByRole("button", { name: /^XOM,/ })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /^NVDA,/ })).toBeNull(); expect(screen.getByRole("button", { name: /^XOM,/ })).toBeTruthy();
+  expect(within(screen.getByTestId("ring-picture")).getByText("$2,000.00")).toBeTruthy();
+  expect(screen.getByTestId("ring-tiles", { includeHiddenElements: true })).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: /^Energy/ }));
+  expect(screen.getByRole("button", { name: /^NVDA,/ })).toBeTruthy(); expect(screen.queryByTestId("ring-tiles", { includeHiddenElements: true })).toBeNull();
+});
+test("a finger on the ring picks the slice under it, and the middle clears", async () => {
+  await draw(<PortfolioScreen />, { frame: makeFrame(), seeds: at(book([pos("NVDA", 500, 150, 180)])) });
+  const tap = getByGestureTestId("ring-tap");
+  await act(async () => { fireGestureHandler(tap, [{ state: State.BEGAN, x: 190, y: 90 }, { state: State.ACTIVE, x: 190, y: 90 }, { state: State.END, x: 190, y: 90 }]); });
+  expect(within(screen.getByTestId("ring-picture")).getByText("Technology")).toBeTruthy();
+  await act(async () => { fireGestureHandler(getByGestureTestId("ring-drag"), [{ state: State.BEGAN, x: 190, y: 90 }, { state: State.ACTIVE, x: 190, y: 90 }, { state: State.ACTIVE, x: 98, y: 26 }, { state: State.END, x: 98, y: 26 }]); });
+  expect(within(screen.getByTestId("ring-picture")).getByText("Cash")).toBeTruthy();
+  await act(async () => { fireGestureHandler(getByGestureTestId("ring-tap"), [{ state: State.BEGAN, x: 110, y: 110 }, { state: State.ACTIVE, x: 110, y: 110 }, { state: State.END, x: 110, y: 110 }]); });
+  expect(within(screen.getByTestId("ring-picture")).getByText("Invested")).toBeTruthy();
 });
 test("a row opens the stock's sheet; next goes on; its orders are on Activity", async () => {
   await draw(<PortfolioScreen />, { frame: makeFrame(), seeds: at(book(HELD)) });
