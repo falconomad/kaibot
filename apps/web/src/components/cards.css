@@ -27,6 +27,7 @@
 .lc-head h2 { margin: 0; font-size: var(--t-md); font-weight: 600; letter-spacing: 0; }
 .lc-head > span { font-size: var(--t-cap); font-weight: 500; color: var(--tn, var(--slate)); }
 .lc-head > :is(a, button) { display: inline-flex; align-items: center; min-height: var(--tap); margin: calc(var(--sp-3) * -1) 0; padding: 0; border: 0; background: none; color: var(--sea-text); font-size: var(--t-sm); font-weight: 500; }
+.lc-note { margin: 0 var(--sp-hair); color: var(--slate); font-size: var(--t-cap); line-height: 1.4; } .lc-note.mid { text-align: center; }
 
 .lc-top { gap: var(--sp-4); padding: var(--sp-4) var(--sp-3) var(--sp-4) var(--sp-4); }
 .lc-top .lc-words > b { margin-bottom: var(--sp-hair); font-size: 24px; line-height: 1.15; font-weight: 600; letter-spacing: -0.01em; } /* token-exempt: the status word, between --t-lg and --t-xl */

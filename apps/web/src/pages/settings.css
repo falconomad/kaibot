@@ -1,14 +1,13 @@
-/* Settings (M38 colour v6, #1947): the groups in one column on phones, two from 1,100 px; the runs as tiles in their
-   profile's hue. An ended run or a replay is plain: it does not trade. */
+/* Settings: the groups in one column on phones, two from 1,100 px. The rows are components/Cards.tsx. */
 .set-cols { display: grid; gap: var(--sp-5); align-items: start; }
 .set-group { min-width: 0; display: flex; flex-direction: column; gap: var(--sp-3); }
-@media (min-width: 1100px) { .set-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } .set-group.wide { grid-row: span 4; } }
-.set-runs { display: flex; flex-direction: column; gap: var(--sp-3); }
-.set-runs h3 { margin: 0; font-size: var(--t-md); font-weight: 600; }
-.set-run { --tn: var(--pf-hue); --tf: var(--pf-fill); --tt: var(--pf-tint); --tl: var(--pf-line); }
-.set-run.old { --tf: var(--surface); --tt: var(--surface); --tl: var(--rule); }
-.set-run[aria-current=true] { border: 2px solid var(--tn); }
-.set-run .kb-pchip { background: color-mix(in srgb, var(--paper) 50%, transparent); }
+@media (min-width: 1100px) { .set-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } .set-group.wide { grid-row: span 3; } }
+.lc > .set-theme { padding: 0 14px 14px; } .set-theme .seg { display: flex; background: var(--paper); } .set-theme .seg > * { flex: 1; } /* token-exempt: the row's own side padding */
+/* a quiet command at a row's right, and its question: under the name on a phone */
+.lc-row > .set-quiet { flex: none; padding: 0 var(--sp-2); border: 0; background: none; color: var(--loss); font-size: var(--t-cap); font-weight: 600; }
+.lc-row:has(.set-ask) { flex-wrap: wrap; } .set-ask { display: flex; justify-content: flex-end; gap: var(--sp-2); flex: 1 0 100%; }
+/* More's rows: 92 high, the pictures 56 */
+.more-pages .lc-row { min-height: 92px; gap: var(--sp-5); } .more-pages b { font-size: var(--t-md); } .more-pages :is(.ti-pic, .pf-ill) { width: 56px; height: 56px; }
 /* a profile's sheet: "Delete profile" is quiet; the confirm keeps the safe choice first */
 button.more-row.set-del { margin-top: var(--sp-3); padding: 0; color: var(--loss); }
 button.more-row.set-del:disabled { color: var(--text-3); cursor: not-allowed; }
