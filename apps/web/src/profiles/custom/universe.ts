@@ -16,7 +16,6 @@ export const SECTOR_WORDS: [code: string, name: string][] = [
 const FILE = (sectorFile as { sectors: Record<string, { label: string; symbols: string[] }> }).sectors;
 export const SECTOR_SYMBOLS: Record<string, string[]> = Object.fromEntries(SECTOR_WORDS.map(([c]) => [c, FILE[c]?.symbols ?? []]));
 export const SP500: string[] = Object.values(SECTOR_SYMBOLS).flat();
-const SP_SET = new Set(SP500);
 
 /** The contract's limits (0103): sectors 1-11, picked 1-50, exclude 0-100. */
 export const MAX_PICKED = 50, MAX_EXCLUDE = 100;
@@ -62,7 +61,6 @@ export function blocker(u: Universe, lists: ListRef[]): string | null {
   return null;
 }
 
-export const inSp500 = (s: string) => SP_SET.has(s);
 export const sectorName = (code: string) => SECTOR_WORDS.find(([c]) => c === code)?.[1] ?? code;
 
 /** "S&P 500 minus 3", "2 sectors", "Your list", "12 picked stocks" with the count: "497 stocks". */
