@@ -2,34 +2,19 @@
 // add up to the ledger (start + deposits - withdrawals + result = end, kb_statement's check), and three CSV files:
 // the statement, its fills and the pot by day. Shown for every run with a ledger (also a past run: section 4).
 // The dashboard is the owner's only (main.tsx); kb_statement is owner-only in the database too (migration 0078).
-import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { Run } from "../lib/api";
 import type { SeriesPoint } from "../lib/book";
-import { money } from "../lib/fmt";
-import { STALE } from "../lib/poll";
-import { download, fillsCsv, monthWord, parseStatement, potCsv, statementCsv, type Statement } from "../lib/statement";
+import { type Statement, download, monthWord, parseStatement } from "../lib/statement";
+import { DOWNLOAD_WORDS, monthSoFar, statementFiles, statementMonths, statementView, useStatement } from "../lib/useStatement";
 import { ErrorState } from "./States";
-import { NAME } from "../brand/brand";
-import { resultsRpc } from "../lib/resultsRpc";
 import { TChip, TONE_ICON } from "./Tone";
-
-const usd = (v: number | null) => (v === null ? "—" : money(v));
-const pctS = (v: number | null) => (v === null ? "—" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v * 100).toFixed(2)}%`);
-
-const useStatement = (run: Run, month: string | null) => useQuery({ queryKey: ["statement", run.id, month],
-  queryFn: () => resultsRpc.statement(run.id, month ? `${month}-01` : null), staleTime: STALE.daily, retry: false });
 
 /** The three files of the month in hand; one that has nothing in it yet cannot be pressed. */
 function Files({ run, series, s }: { run: Run; series: SeriesPoint[] | undefined; s: Statement | null }) {
-  const pot = series?.some((p) => p.marked) ? series : null;
-  const file = (what: string) => `${NAME.toLowerCase()}-${run.id}-${s?.month ?? "all"}-${what}.csv`;
   return (
     <div className="res-dl-btns">
-      <button type="button" disabled={!s} onClick={() => s && download(file("statement"), statementCsv(s))}>Statement (CSV)</button>
-      <button type="button" disabled={!s || !s.fills.length} onClick={() => s && download(file("fills"), fillsCsv(s))}>
-        Fills (CSV){s ? ` · ${s.fills.length}` : ""}</button>
-      <button type="button" disabled={!pot} onClick={() => pot && download(`${NAME.toLowerCase()}-${run.id}-pot-by-day.csv`, potCsv(pot))}>Pot by day (CSV)</button>
+      {statementFiles(run, series, s).map((f) => <button key={f.key} type="button" disabled={!f.body} onClick={() => f.body && download(f.name, f.body())}>{f.label}</button>)}
     </div>
   );
 }
@@ -41,10 +26,10 @@ export function DownloadCard({ run, series, onOpen }: { run: Run; series: Series
   const s = parseStatement(q.data);
   return (
     <section className="card res-dl tfill t-cyan" aria-labelledby="dlc-h">
-      <div className="res-dl-head"><TChip d={TONE_ICON.download} /><h2 id="dlc-h">Download</h2>{s && <span className="muted">{monthWord(s.month)}{s.closed ? "" : " so far"}</span>}</div>
+      <div className="res-dl-head"><TChip d={TONE_ICON.download} /><h2 id="dlc-h">Download</h2>{s && <span className="muted">{monthSoFar(s)}</span>}</div>
       {q.isError && <ErrorState compact what="The statement" error={q.error} retry={() => q.refetch()} />}
       <Files run={run} series={series} s={s} />
-      <button type="button" className="linkish" aria-haspopup="dialog" onClick={onOpen}>See the statement, any month</button>
+      <button type="button" className="linkish" aria-haspopup="dialog" onClick={onOpen}>{DOWNLOAD_WORDS.open}</button>
     </section>
   );
 }
@@ -58,11 +43,11 @@ export function DownloadBlock({ run, series }: { run: Run; series: SeriesPoint[]
       <h2 id="dl-h">Download</h2>
       {q.isError && <ErrorState compact what="The statement" error={q.error} retry={() => q.refetch()} />}
       {q.isPending && <span className="sk sk-line" role="status" aria-label="Loading" />}
-      {!q.isPending && !q.isError && !s && <p className="muted res-note">The monthly statement is not available yet.</p>}
+      {!q.isPending && !q.isError && !s && <p className="muted res-note">{DOWNLOAD_WORDS.none}</p>}
       {s && (<>
         <label className="res-dl-month">Month{" "}
           <select value={s.month} onChange={(e) => setMonth(e.target.value)}>
-            {(s.months.includes(s.month) ? s.months : [s.month, ...s.months]).map((m) => <option key={m} value={m}>{monthWord(m)}</option>)}
+            {statementMonths(s).map((m) => <option key={m} value={m}>{monthWord(m)}</option>)}
           </select>
         </label>
         <StatementView s={s} />
@@ -73,32 +58,16 @@ export function DownloadBlock({ run, series }: { run: Run; series: SeriesPoint[]
 }
 
 export function StatementView({ s }: { s: Statement }) {
-  if (!s.sessions) return <p className="muted res-note">No closed session in {monthWord(s.month)}.</p>;
+  const v = statementView(s);
+  if (v.empty !== null) return <p className="muted res-note">{v.empty}</p>;
   return (
     <>
-      <p className="muted res-note">{monthWord(s.month)}{s.closed ? "" : " so far"} · {s.sessions} session{s.sessions === 1 ? "" : "s"}</p>
+      <p className="muted res-note">{v.head}</p>
       <dl className="res-dl-figs">
-        <div><dt>Start value</dt><dd className="num">{usd(s.startUsd)}</dd></div>
-        <div><dt>Deposits, withdrawals</dt><dd className="num">{usd(s.depositsUsd - s.withdrawalsUsd)} <span className="muted">(paper)</span></dd></div>
-        <div><dt>Result</dt><dd className="num">{usd(s.pnlUsd)}</dd></div>
-        <div><dt className="sub">From sales</dt><dd className="num">{usd(s.realizedUsd)}</dd></div>
-        <div><dt className="sub">From dividends</dt><dd className="num">{usd(s.dividendsUsd)}</dd></div>
-        <div><dt className="sub">Stocks still held</dt><dd className="num">{usd(s.heldChangeUsd)}</dd></div>
-        <div><dt>End value</dt><dd className="num">{usd(s.endUsd)}</dd></div>
-        <div><dt>Bought</dt><dd className="num">{usd(s.boughtUsd)}</dd></div>
-        <div><dt>Sold</dt><dd className="num">{usd(s.soldUsd)}</dd></div>
-        <div><dt>Costs</dt><dd className="num">{usd(s.feesUsd)}</dd></div>
-        <div><dt>SPY</dt><dd className="num">{pctS(s.spyRet)}</dd></div>
-        <div><dt>Same amount in SPY</dt><dd className="num">{pctS(s.sameSpyRet)}</dd></div>
+        {v.rows.map((r) => <div key={r.k}><dt className={r.sub ? "sub" : undefined}>{r.k}</dt><dd className="num">{r.v}{r.note && <> <span className="muted">{r.note}</span></>}</dd></div>)}
       </dl>
-      <p className="res-note" role={s.reconciles === false ? "status" : undefined}>
-        {s.reconciles === true ? "Adds up to the ledger to the cent."
-          : s.reconciles === false ? `Does not add up to the ledger: ${usd(s.diffUsd)} differs${s.breaks.length
-            ? ` (the start value of ${s.breaks.map((b) => b.session).join(", ")} is not the close before)` : ""}.`
-          : "Not checked."}
-        {s.cashDiffUsd !== null && Math.abs(s.cashDiffUsd) >= 0.01 ? ` The cash differs from the fills by ${usd(s.cashDiffUsd)} (the paper venue's own fees and rounding).` : ""}
-      </p>
-      {s.corporate.length > 0 && <p className="muted res-note">Corporate actions: {s.corporate.map((c) => `${c.symbol ?? ""} ${c.type.replace(/_/g, " ")} (${c.session})`.trim()).join("; ")}.</p>}
+      <p className="res-note" role={v.off ? "status" : undefined}>{v.check}</p>
+      {v.corporate && <p className="muted res-note">{v.corporate}</p>}
     </>
   );
 }

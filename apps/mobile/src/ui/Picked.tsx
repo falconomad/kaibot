@@ -6,13 +6,13 @@ import { Press } from "./Press";
 import { T } from "./Text";
 import { buzz } from "./platform";
 
-/** A tick box with its sentence; the whole row is the target. */
-export function TickLine({ on, onChange, children, disabled }: { on: boolean; onChange: (v: boolean) => void; children: string; disabled?: boolean }) {
+/** A tick box with its sentence; the whole row is the target. `radio`: one of a few answers. */
+export function TickLine({ on, onChange, children, disabled, radio = false }: { on: boolean; onChange: (v: boolean) => void; children: string; disabled?: boolean; radio?: boolean }) {
   const t = useTheme();
   return (
-    <Press scale={0.99} accessibilityRole="checkbox" accessibilityState={{ checked: on, disabled: !!disabled }} accessibilityLabel={children} disabled={disabled} onPress={() => { buzz("toggle"); onChange(!on); }}
+    <Press scale={0.99} accessibilityRole={radio ? "radio" : "checkbox"} accessibilityState={{ checked: on, disabled: !!disabled }} accessibilityLabel={children} disabled={disabled} onPress={() => { buzz("toggle"); onChange(!on); }}
       style={{ flexDirection: "row", gap: t.space[3], minHeight: t.size.tap, alignItems: "flex-start", paddingVertical: t.space[1] }}>
-      <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: on ? t.c.text : t.c.control, backgroundColor: on ? t.c.text : "transparent", alignItems: "center", justifyContent: "center" }}>{on && <Icon d="check" size={14} color={t.c.bg} stroke={3} />}</View>
+      <View style={{ width: 22, height: 22, borderRadius: radio ? 11 : 6, borderWidth: 2, borderColor: on ? t.c.text : t.c.control, backgroundColor: on ? t.c.text : "transparent", alignItems: "center", justifyContent: "center" }}>{on && <Icon d="check" size={14} color={t.c.bg} stroke={3} />}</View>
       <T size="sm" style={{ flex: 1 }}>{children}</T>
     </Press>
   );

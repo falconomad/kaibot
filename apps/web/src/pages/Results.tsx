@@ -17,6 +17,7 @@ import { ErrorState } from "../components/States";
 import { Sheet } from "../components/Sheet";
 import { PotChart } from "../components/PotChart";
 import { DownloadBlock, DownloadCard } from "../components/Download";
+import { DOWNLOAD_WORDS } from "../lib/useStatement";
 import { reasonText } from "../lib/multiday";
 import { px } from "../lib/fmt";
 
@@ -79,7 +80,7 @@ export function Results() {
       {/* S7-23 (#1679): "Against the test" is on Rule › Evidence; here the files of the newest month (#1290), and the
           statement of any month in a sheet, so the page ends after what helped and what hurt */}
       <DownloadCard run={run} series={series.data} onOpen={() => setDl(true)} />
-      <Sheet open={dl} onClose={() => setDl(false)} title="The month's statement">
+      <Sheet open={dl} onClose={() => setDl(false)} title={DOWNLOAD_WORDS.sheet}>
         {dl && <DownloadBlock run={run} series={series.data} />}
       </Sheet>
 

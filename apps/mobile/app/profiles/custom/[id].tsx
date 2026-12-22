@@ -1,5 +1,5 @@
-import { NotYet } from "@/ui/NotYet";
+import { DashboardScreen } from "@/custom/DashboardScreen";
 
 export default function Page() {
-  return <NotYet title="Custom settings" web="/profiles/custom" anchor="more" back="Back" />;
+  return <DashboardScreen />;
 }

@@ -50,16 +50,16 @@ export function ReconcileAccept({ state, engineLive, waiting }: { state: ReconSt
                   <span>{RECON_WORDS[a]}</span>
                 </label>))}
             </fieldset>))}
-          <label htmlFor={rid} style={{ display: "block", fontWeight: 600, marginBottom: "var(--sp-2)" }}>Why (kept in the engine's record)</label>
+          <label htmlFor={rid} style={{ display: "block", fontWeight: 600, marginBottom: "var(--sp-2)" }}>{RECON_WORDS.whyBook}</label>
           <input id={rid} type="text" value={reason} maxLength={REASON_MAX} autoComplete="off" style={{ width: "100%" }}
-            placeholder="for example: the broker never listed this fill" onChange={(e) => setReason(e.target.value)} disabled={sent} />
+            placeholder={RECON_WORDS.egBook} onChange={(e) => setReason(e.target.value)} disabled={sent} />
           <label htmlFor={cid} style={{ display: "flex", gap: "var(--sp-3)", alignItems: "flex-start", margin: "var(--sp-4) 0" }}>
             <input id={cid} type="checkbox" checked={checked} onChange={(e) => tick(e.target.checked)} disabled={sent} style={{ flex: "none", marginTop: "var(--sp-hair)" }} />
             <span>{RECON_WORDS.compared}</span>
           </label>
           {!engineLive && <p className="muted">{RECON_WORDS.off}</p>}
           <button type="submit" className="primary" style={{ width: "100%" }} disabled={!ready} aria-disabled={!ready}>
-            {r.busy ? "Sending…" : "Send my decision"}</button>
+            {r.busy ? RECON_WORDS.sending : RECON_WORDS.sendBook}</button>
           {r.error && <p role="alert" className="loss" style={{ marginTop: "var(--sp-3)" }}>{r.error}</p>}
           {sent && <p role="status" style={{ marginTop: "var(--sp-3)" }}>{RECON_WORDS.sent}</p>}
         </form>
@@ -67,20 +67,18 @@ export function ReconcileAccept({ state, engineLive, waiting }: { state: ReconSt
       {can && unbooked.length === 0 && (
         <form onSubmit={(e) => { e.preventDefault(); r.send(); }}>
           <h3 className="section-h" style={{ marginTop: "var(--sp-4)" }}>{r.head}</h3>
-          <p>Accepting means: {NAME} keeps its books as they are, treats {views.filter((v) => v.canAccept).length === 1 ? "this gap" : "these gaps"} as known,
-            and <b>starts buying again</b>. Nothing is bought or sold to close the gap. If a number changes later, buys stop again.
-            {some ? " The differences marked as not acceptable stay open and keep their own stop on buys." : ""}</p>
-          <p>Do this only after you have compared these numbers with the broker's account and know why they differ.</p>
-          <label htmlFor={rid} style={{ display: "block", fontWeight: 600, marginBottom: "var(--sp-2)" }}>Why they differ (kept in the engine's record)</label>
+          <p>{RECON_WORDS.means(r.gaps)}<b>{RECON_WORDS.buying}</b>{RECON_WORDS.after(some)}</p>
+          <p>{RECON_WORDS.only}</p>
+          <label htmlFor={rid} style={{ display: "block", fontWeight: 600, marginBottom: "var(--sp-2)" }}>{RECON_WORDS.whyDiffer}</label>
           <input id={rid} type="text" value={reason} maxLength={REASON_MAX} autoComplete="off" style={{ width: "100%" }}
-            placeholder="for example: a broker fee the books don't include" onChange={(e) => setReason(e.target.value)} disabled={sent} />
+            placeholder={RECON_WORDS.egDiffer} onChange={(e) => setReason(e.target.value)} disabled={sent} />
           <label htmlFor={cid} style={{ display: "flex", gap: "var(--sp-3)", alignItems: "flex-start", margin: "var(--sp-4) 0" }}>
             <input id={cid} type="checkbox" checked={checked} onChange={(e) => tick(e.target.checked)} disabled={sent} style={{ flex: "none", marginTop: "var(--sp-hair)" }} />
             <span>{RECON_WORDS.compared}</span>
           </label>
           {!engineLive && <p className="muted">The engine isn't running, so it can't accept anything now. Start it, then come back.</p>}
           <button type="submit" className="primary" style={{ width: "100%" }} disabled={!ready} aria-disabled={!ready}>
-            {r.busy ? "Sending…" : "Accept the difference and resume buys"}</button>
+            {r.busy ? RECON_WORDS.sending : RECON_WORDS.sendAccept}</button>
           {r.error && <p role="alert" className="loss" style={{ marginTop: "var(--sp-3)" }}>{r.error}</p>}
           {sent && <p role="status" style={{ marginTop: "var(--sp-3)" }}>{RECON_WORDS.sent}</p>}
         </form>
