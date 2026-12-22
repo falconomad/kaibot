@@ -2,5 +2,6 @@
   { "name": "home", "web": "/", "app": "/" },
   { "name": "safety", "web": "/safety", "app": "/safety" },
   { "name": "more", "web": "/more", "app": "/more" },
-  { "name": "signin", "web": "/", "app": "/", "signed": false }
+  { "name": "signin", "web": "/", "app": "/", "signed": false },
+  { "name": "register", "web": "/register", "app": "/register", "signed": false }
 ]

@@ -10,18 +10,16 @@ import { api } from "../lib/api";
 import type { NotifyDevice } from "../lib/api";
 import { NAME } from "../brand/brand";
 import { clock, dateWord } from "../lib/fmt";
-import { CATEGORIES, DEFAULT_CATEGORIES, MANY_ORDERS, deviceName, deviceZone, iosVersion, keyBytes, pickKey, pushService, pushSupport, subscriptionParts, APP_VAPID_KEY } from "../lib/push";
+import { CATEGORIES, DEFAULT_CATEGORIES, MANY_ORDERS, PUSH_DRY_RUN, PUSH_NOTE, PUSH_NOT_SET_UP, QUIET_NOTE, SENT_WORDS, deviceName, deviceZone, iosVersion, keyBytes, pickKey, pushService, pushSupport, subscriptionParts, APP_VAPID_KEY } from "../lib/push";
 import { installSteps } from "../pwa/install";
 import { forget, offReason, remember, remembered } from "../lib/pushcheck";
 
-export const PUSH_NOT_SET_UP = "Not set up yet: the database update for notifications (migration 0074) is not applied. Nothing to do on this phone; check again later.";
 export const PUSH_NO_SENDER = "Almost ready: the notification sender has not run yet. Check again in a few minutes.";
 export const PUSH_KEY_MISMATCH = "Not ready: the app and the notification sender use different keys, so this device could not receive anything. Nothing to do on this phone; it is being fixed.";
 export const PUSH_HOME_SCREEN = `On an iPhone, notifications work only in the ${NAME} app on the Home Screen (iOS 16.4 or later), not in Safari. Add it to the Home Screen, open it from the icon, sign in, and turn them on here.`;
 export const PUSH_OLD_IOS = "This iPhone needs iOS 16.4 or later for notifications (Settings > General > Software Update).";
 export const PUSH_UNSUPPORTED = "This browser can't receive notifications.";
 export const PUSH_DENIED = `Notifications are blocked for this app. On an iPhone: Settings > Notifications > ${NAME} > Allow Notifications. In a browser: the site's settings. Then come back here.`;
-export const PUSH_NOTE = "A notification only tells you what happened and opens the right page; nothing is decided from it, and no safety rule depends on one arriving. Amounts and tickers show on the lock screen.";
 
 type Reg = { pushManager: { getSubscription(): Promise<PushSubscription | null>; subscribe(o: PushSubscriptionOptionsInit): Promise<PushSubscription> } };
 const registration = async (): Promise<Reg | null> => (typeof navigator !== "undefined" && navigator.serviceWorker ? (await navigator.serviceWorker.ready) as unknown as Reg : null);
@@ -165,7 +163,7 @@ export function PushCard() {
 
   return section(<>
     <p className="muted" style={{ fontSize: "var(--t-sm)", marginTop: 0 }}>{PUSH_NOTE}</p>
-    {status.data.dry_run && <p className="muted" role="note" style={{ fontSize: "var(--t-sm)" }}>Trial mode: notifications are written down but not sent (a test is still sent).</p>}
+    {status.data.dry_run && <p className="muted" role="note" style={{ fontSize: "var(--t-sm)" }}>{PUSH_DRY_RUN}</p>}
     <fieldset style={{ border: 0, padding: 0, margin: "0 0 var(--sp-3)", display: "grid", gap: "var(--sp-2)" }}>
       <legend className="cap">Tell me</legend>
       {CATEGORIES.map((c) => (
@@ -181,7 +179,7 @@ export function PushCard() {
     {quiet && <div style={{ display: "flex", gap: "var(--sp-3)", flexWrap: "wrap", margin: "var(--sp-1) 0 var(--sp-2)" }}>
       <label>From <input type="time" value={from} onChange={(e) => setFrom(e.target.value)} disabled={busy} /></label>
       <label>until <input type="time" value={until} onChange={(e) => setUntil(e.target.value)} disabled={busy} /></label>
-      <span className="muted" style={{ fontSize: "var(--t-cap)", flexBasis: "100%" }}>Your time. What comes in quiet hours waits until they end; a reminder that would be late is dropped.</span>
+      <span className="muted" style={{ fontSize: "var(--t-cap)", flexBasis: "100%" }}>{QUIET_NOTE}</span>
     </div>}
     {lost && !denied && <p className="banner warn" role="alert" data-note="push-lost"><b>Notifications are off on this device.</b>{" "}
       They were on, but {offReason() ?? `the phone no longer accepts them for ${NAME}`}. Nothing arrives here until you turn them on again.</p>}
@@ -218,7 +216,7 @@ export function PushCard() {
         <summary className="muted" style={{ fontSize: "var(--t-sm)" }}>Last notifications to this device</summary>
         <ul style={{ listStyle: "none", padding: 0, margin: "var(--sp-2) 0 0", display: "grid", gap: "var(--sp-1)", fontSize: "var(--t-cap)" }}>
           {status.data.recent.slice(0, 10).map((m, i) => <li key={i}>{m.title} <span className="muted">· {when(m.created_at)} · {
-            ({ sent: "delivered to the push service", pending: "waiting", sending: "sending", failed: "failed", gone: "device gone", dry_run: "trial only", expired: "dropped (too late)" } as Record<string, string>)[m.status] ?? m.status}</span></li>)}
+            SENT_WORDS[m.status] ?? m.status}</span></li>)}
         </ul>
       </details>
     )}

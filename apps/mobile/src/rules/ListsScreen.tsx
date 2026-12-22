@@ -18,7 +18,7 @@ import { type Item, MAX_NAME, MAX_TICKERS, isMissingFunction, listWords, rpcErro
 import { useListEditor } from "@kaibot/shared/webLists";
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
-import { Tick } from "../ui/Check";
+import { Tick } from "../ui/Tick";
 import { CompanyTile } from "../ui/CompanyTile";
 import { Icon } from "../ui/Icon";
 import { Press } from "../ui/Press";

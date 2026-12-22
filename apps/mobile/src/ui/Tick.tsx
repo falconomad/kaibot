@@ -7,7 +7,7 @@ import { T } from "./Text";
 import { buzz } from "./platform";
 
 /** A tick box with its sentence; the whole row is the target. */
-export function Check({ on, onChange, children, disabled }: { on: boolean; onChange: (v: boolean) => void; children: string; disabled?: boolean }) {
+export function TickLine({ on, onChange, children, disabled }: { on: boolean; onChange: (v: boolean) => void; children: string; disabled?: boolean }) {
   const t = useTheme();
   return (
     <Press scale={0.99} accessibilityRole="checkbox" accessibilityState={{ checked: on, disabled: !!disabled }} accessibilityLabel={children} disabled={disabled} onPress={() => { buzz("toggle"); onChange(!on); }}

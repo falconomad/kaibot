@@ -23,7 +23,7 @@ import { useRunCtx } from "../run";
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
-import { Tick } from "../ui/Check";
+import { Tick } from "../ui/Tick";
 import { Tag } from "../ui/Pill";
 import { Press } from "../ui/Press";
 import { Screen } from "../ui/Screen";
@@ -54,13 +54,13 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
   const [starters, setStarters] = useState(false), [describe, setDescribe] = useState(false), [sheet, setSheet] = useState(false), [aboutLock, setAboutLock] = useState(false), [discard, setDiscard] = useState(false);
   // a drafted rule opens on its summary (the last step), not on step 1 of 6
   const [{ step, way }, setAt] = useState<{ step: number; way: 0 | 1 | -1 }>({ step: draft ? LAST : 0, way: 0 });
-  const scroll = useRef<ComponentRef<typeof ScrollView>>(null), head = useRef<ViewRef>(null);
+  const content = useRef(0), scroll = useRef<ComponentRef<typeof ScrollView>>(null), head = useRef<ViewRef>(null);
   const setStep = (to: number) => { const n = Math.min(LAST, Math.max(0, to)); if (n !== step) setAt({ step: n, way: n < step ? -1 : 1 }); };
   useEffect(() => {
     if (!way) return;
-    scroll.current?.scrollTo({ y: 0, animated: false });
+    scroll.current?.scrollTo({ y: height < 700 ? Math.max(0, content.current - 12) : 0, animated: false }); // a short phone: past the sentence, to the step
     focusOn(head);
-  }, [step, way]);
+  }, [step, way]); // eslint-disable-line react-hooks/exhaustive-deps
   // system back goes one step back; on the first step it is the page's own (the draft is saved already)
   useBackCloses(step > 0, () => setStep(step - 1));
   const edge = Gesture.Pan().runOnJS(true).enabled(step > 0).activeOffsetX(16).failOffsetY([-16, 16]).hitSlop({ left: 0, width: 28 }).onEnd((e) => { if (e.translationX > 60) { buzz("tick"); setStep(step - 1); } });
@@ -224,14 +224,14 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
             <ChangeIdea fields={fields} lists={lib.data?.lists ?? []} onDraft={(x) => { d.takeDraft(x); setStep(LAST); }} before={drafted} />
           </>}
           {(short || fresh || step === LAST) && pin}
-          <Animated.View key={step} entering={still || !way ? undefined : (way > 0 ? FadeInRight : FadeInLeft).duration(t.duration.move)} style={{ gap: t.space[3] }}>
+          <View onLayout={(e) => { content.current = e.nativeEvent.layout.y; }}><Animated.View key={step} entering={still || !way ? undefined : (way > 0 ? FadeInRight : FadeInLeft).duration(t.duration.move)} style={{ gap: t.space[3] }}>
             {step < LAST ? <>
               <View ref={head} accessible accessibilityRole="header" accessibilityLabel={`Step ${step + 1} of ${STEPS.length}: ${STEPS[step]}${sug(KEYS[step]) ? ", suggested" : ""}`} style={{ flexDirection: "row", alignItems: "center", gap: t.space[2] }}>
                 <T size="lg" weight="600">{STEPS[step]}</T>{sug(KEYS[step]) && <Suggested />}<T size="cap" tone="text2" style={{ marginLeft: "auto" }}>{`Step ${step + 1} of ${STEPS.length}`}</T></View>
               <Note>{[FIELD_HINTS.from, FIELD_HINTS.look, FIELD_HINTS.hold, FIELD_HINTS.when, FIELD_HINTS.out][step]}</Note>
               {steps[step]()}
             </> : <><View ref={head} accessible><T size="cap" tone="text2">{`Step ${step + 1} of ${STEPS.length}: ${STEPS[step]}`}</T></View>{summary}</>}
-          </Animated.View>
+          </Animated.View></View>
           {!fresh && <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: t.space[4] }}>
             <Button kind="link" label="Start from an example…" onPress={() => setStarters(true)} /><Button kind="link" label="Describe an idea…" onPress={() => setDescribe(true)} />
             {id.current && <><Button kind="link" label={dup.isPending ? "Copying…" : "Duplicate"} disabled={dup.isPending} onPress={() => dup.mutate()} /><Button kind="link" label="Discard draft…" onPress={() => setDiscard(true)} /></>}
