@@ -1,7 +1,7 @@
 # kaibo for iPhone and Android (apps/mobile)
 
 The web app's screens, as a native app, for the owner's own phones only (decision 29,
-`docs/decisions/29_native_app.md`). Paper only. Never published to a store. Expo SDK 54, React Native, TypeScript,
+`docs/decisions/29_native_app.md`). Paper only. Never published to a store. Expo SDK 58, React Native, TypeScript,
 Expo Router.
 
 What is in it today: sign-in (e-mail code, then the authenticator code if the account has one) and **Home** (the pot,
@@ -14,7 +14,7 @@ other destinations say "comes later" and name the web page meanwhile; their issu
 You need: the Mac with the kaibot folder, the iPhone, both on the same Wi-Fi.
 
 1. **On the Mac, once:** install Node.js 22 (nodejs.org, the LTS installer) if `node -v` in Terminal does not
-   print v22 or later.
+   print v22.13 or later.
 2. **On the Mac, once:** in Terminal:
    ```
    cd ~/Projects/kaibot/apps/mobile     # the kaibot folder; yours may be elsewhere
@@ -35,7 +35,7 @@ The app runs while `npx expo start` runs on the Mac and changes appear as soon a
 Ctrl+C in Terminal.
 
 If Expo Go says the project needs a different SDK: Expo Go on the App Store supports one SDK at a time, and this app
-is pinned to the one the App Store's Expo Go runs (SDK 54 on 12 Dec 2026). Tell Product; the fix is one pull request.
+is pinned to the one the App Store's Expo Go runs (SDK 58 on 22 Dec 2026; SDK 59 from early January 2027). Tell Product; the fix is one pull request.
 
 ## On the iPhone without the Mac running (a development build, free Apple ID)
 
@@ -70,7 +70,7 @@ limits; it is not needed and not bought.
 npm ci
 npm run lint        # ESLint (eslint-config-expo)
 npm run typecheck   # tsc, strict
-npm test            # Jest + React Native Testing Library
+npm test            # Jest + React Native Testing Library, once as iOS and once as Android
 npm run tokens      # rewrite packages/shared/src/tokens.ts from the web's token CSS
 ```
 

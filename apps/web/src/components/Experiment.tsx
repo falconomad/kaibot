@@ -4,10 +4,10 @@ import { useState, type KeyboardEvent, type MouseEvent } from "react";
 import { Sheet } from "./Sheet";
 import type { Halt, Heartbeat } from "../lib/api";
 import { ruleName } from "../lib/explain";
-import { type Experiment, experimentView, haltTone, retirementUndone, experimentsFrom, findExperiment, multiDayFrom, noDecisionText, parseRetired, retiredText } from "../lib/experiment";
+import { type Experiment, experimentView, haltTone, retirementUndone, experimentsFrom, findExperiment, multiDayFrom, noDecisionText, parseRetired, retiredText, engineDetail } from "../lib/experiment";
 import { NAME } from "../brand/brand";
 
-export const engineDetail = (beats: Heartbeat[] | undefined) => beats?.find((b) => b.process === "engine")?.detail ?? null;
+export { engineDetail } from "../lib/experiment";
 export const experimentsOf = (beats: Heartbeat[] | undefined) => experimentsFrom(engineDetail(beats));
 
 /** A hyphenated word in a pill ("ten-year", "re-run") never breaks at its hyphen ("ten- / year" at 375 px; owner, 4 Dec

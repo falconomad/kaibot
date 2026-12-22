@@ -1,26 +1,22 @@
+import { hm, type EngineDot, type PageLink, type RunCtx, shellFacts } from "../lib/shellstate";
 import { useQuery } from "@tanstack/react-query";
 import { Suspense, ViewTransition, lazy, memo, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useOutletContext } from "react-router-dom";
 import { RunSwitch } from "../profiles/RunSwitch";
-import { api, type Overview, type Run } from "../lib/api";
+import { api } from "../lib/api";
 import { signOutHere } from "../lib/signout";
-import { LEVELS, curve } from "../lib/model";
-import { type Limits, defaultRun, riskStatus, runEndedRed } from "../lib/derive";
-import { meterLimits } from "../lib/endline";
-import { endedByRestart } from "../lib/haltend";
+import { LEVELS } from "../lib/model";
+import { defaultRun } from "../lib/derive";
 import { PageSkeleton, skeletonFor } from "./PageSkeleton";
 import { mainNav } from "../lib/navDirection";
 import { useTabTapTop } from "./tabtop";
 import { ErrorState } from "./States";
 import { STALE, overviewPollMs, poll } from "../lib/poll";
-import { type Book, type SeriesPoint, bookChecks, potNow } from "../lib/book";
 import type { Snapshot } from "../lib/snapshot";
-import { engineClock } from "../lib/engineclock";
-import { exitKinds } from "../lib/engineevents";
 import { type Experiment, experimentTag, experimentsFrom, multiDayFrom } from "../lib/experiment";
 import { ExperimentSheetBody, engineDetail } from "./Experiment";
 import { ruleName } from "../lib/explain";
-import { type StopFacts, holdingsLine, stopFacts } from "../lib/stopfacts";
+import { type StopFacts, holdingsLine } from "../lib/stopfacts";
 import { Sheet } from "./Sheet";
 import { NavMenu } from "./NavMenu";
 import { DEST, preloadRoute } from "../routes";
@@ -30,11 +26,9 @@ import { Logo } from "./Logo";
 import { CREDIT_URL } from "../lib/logos";
 import { useDrawOnView } from "../lib/motion";
 import { KeptPages, slotOf } from "./KeptPages";
-import { type HealthEvent, JOURNAL_REASON, journalDamaged } from "../lib/journalstop";
-import { EVERY, type Freshness, freshness } from "../lib/freshness";
 import { FreshNote } from "./Fresh";
-import { DB_DOWN, DB_DOWN_WHY, dbUnreachable, hostOf, lastSeenText } from "../lib/ownernotes";
-import { AHEAD_S, serverNow } from "../lib/serverclock";
+import { DB_DOWN, DB_DOWN_WHY, dbUnreachable, lastSeenText } from "../lib/ownernotes";
+import { serverNow } from "../lib/serverclock";
 
 /** Required attribution for the company logos (AllInvestView's free ticker-logo CDN, stakeholder 18 Nov 2026): one
  *  visible, plain link on every screen that shows logos, phones included. Never hidden, never rel nofollow, sponsored
@@ -62,27 +56,8 @@ function headerHeight(el: HTMLElement | null) {
   return () => { ro?.disconnect(); root.removeProperty("--hdr"); };
 }
 
-export interface RunCtx {
-  run: Run; runs: Run[]; overview: Overview | undefined;
-  /** v4: the header's "Day vs stop" and "Run drawdown" meters, for pages that show them on phones (Home, More). */
-  meters?: { dayPct: number; dd: number; replay: boolean; limits?: Limits | null };
-  /** M-2 (#1279): the page's own connection, for engineChip on Home. */
-  link?: PageLink;
-  /** v4: the risk strip's state; Home shows it as its own status row instead of the strip. */
-  risk?: { severity: "ok" | "warn" | "breach"; items: string[]; red?: string[] };
-  /** v4: the red kinds in force (halts, the run ended, the daily stop, watchdog or dead-man, book problems). */
-  red?: string[];
-  /** v4: pick another run (the picker lives in More on phones). */
-  pickRun?: (id: number) => void;
-  /** W-2: what the holdings have at the broker, from the book's own stop state (lib/stopfacts.ts). Absent or not
-   *  `known`: the book has not been read, and no page says anything about stop orders. */
-  stops?: StopFacts;
-  /** P7-2 (#1633): the figures are the last visit's (lib/snapshot.ts), read at this time (ms); Home shows them with their
-   *  time and an updating mark. Only Home is ever given such figures, and never the safety state (risk, red, meters). */
-  asOf?: { at: number; book?: Book | null; series?: SeriesPoint[] | null } | null;
-  /** Set when the overview failed and has no data to show; pages show an error with a retry instead of a skeleton. */
-  overviewError?: unknown; retryOverview?: () => void;
-}
+export { engineChip, livePot } from "../lib/shellstate";
+export type { EngineChip, EngineDot, PageLink, RunCtx } from "../lib/shellstate";
 export const useRunCtx = () => useOutletContext<RunCtx>();
 
 // Page map v6 (docs/design/page_map_v6.md; #1600, the owner's decision of 17 Dec 2026). Five places: Home, Portfolio
@@ -147,10 +122,6 @@ export function usePageName(path: string, name: string | null) {
     };
   }, [path, name]);
 }
-
-/** The Safety tab's dot: red while a halt or breach is in force, amber while the engine is offline in market hours
- *  (asleep at night is no dot). */
-export type EngineDot = "breach" | "offline" | null;
 
 /** The last address seen under each tab, so a tab opens where its owner left it; a tap on the tab that is already
  *  open goes back to its first page (as on iOS). Kept for this page load only. */
@@ -241,83 +212,6 @@ export const Meter = memo(function Meter({ label, value, frac }: { label: string
   );
 });
 
-// `managing` is the heartbeat's word for "outside the retired intraday entry window" (engine/core.py _may_enter): it
-// says nothing about the rule that runs, so it reads as "Running" too (third audit, W-3). What blocks buys is the
-// trading-state line's to say (lib/tradingstate.ts, from trading_state and entry_block).
-const STATE_TEXT: Record<string, string> = {
-  trading: "Running", managing: "Running", market_closed: "Market closed", idle: "Idle",
-  starting: "Starting", error: "Error, retrying", preparing: "Loading price history",
-};
-
-/** M-2 (#1279): this page's own link: the device is offline, or the last read of the database failed at the
- *  connection. `since`: the time of the last good answer (ms), or null. */
-export interface PageLink { offline: boolean; dbDown: boolean; since: number | null }
-export interface EngineChip { dot: string; text: string; sub: string; live: boolean;
-  /** M-2: the page lost its connection; the engine's state is unknown, not "off" */
-  lost?: boolean;
-  /** Not live, but on purpose: outside market hours (the Mac's night, lib/engineclock.ts). A calm, neutral state. */
-  asleep: boolean;
-  /** The Home row's words for an engine that is not live. */
-  note: string;
-  /** N2 (ui_after_engine_v3): stopped by a damaged journal. Never "asleep": red, needs the owner at the Mac. */
-  journal?: boolean;
-  /** #604: how old the heartbeat is (lib/freshness.ts), while the engine should be beating: absent when it is live, or
-   *  asleep or off on purpose. */
-  fresh?: Freshness;
-  /** N6 (#724): the machine it was last seen on, while it is offline in market hours (the owner's screens only). */
-  host?: string;
-  /** #886 (W-11): not seen since the Mac's wake time, before the open (amber). */
-  late?: boolean;
-  /** #1326 (UI-08): the first answer has not come yet: neutral "Checking…", never "offline" or "Off". */
-  checking?: boolean }
-
-/** `events`: kb_health's events when the page has them (a damaged-journal stop is only visible there). `nowMs`: the
- *  server's clock (lib/serverclock.ts, #886 W-12), so a device clock set wrong never makes a live engine "offline". */
-export function engineChip(o: Overview | undefined, run: Run, events?: HealthEvent[], nowMs = serverNow(), link?: PageLink): EngineChip {
-  const beat = o?.heartbeat.find((h) => h.process === "engine");
-  if (run.kind === "replay") return { dot: "var(--ai)", text: "Replay", sub: "past data", live: false, asleep: false, note: "" };
-  // M-2 (#1279): with no connection (the device's, or to the database) a heartbeat this page holds only ages: past its
-  // limit it says nothing about the engine. "Connection lost", amber, never "off" or "needs you".
-  if (link && (link.offline || link.dbDown) && (!beat || (nowMs - new Date(beat.ts).getTime()) / 1000 > 90)) {
-    const since = link.since !== null ? ` since ${hm(link.since)}` : "";
-    const what = link.offline ? "this device is offline" : `no answer from ${NAME}'s database`;
-    return { dot: "var(--stale)", text: "Connection lost", sub: `${what}${since}`, live: false, asleep: false, lost: true,
-      note: `Connection lost: ${what}${since}. Whether ${NAME} is running is unknown here, not off; it does not depend on this device.` };
-  }
-  if (journalDamaged(events, beat))
-    return { dot: "var(--fail)", text: "Stopped — journal damaged", sub: "needs you at the Mac", live: false, asleep: false,
-      note: `Stopped — ${JOURNAL_REASON}`, journal: true };
-  const offline = `${NAME} is not running · no new trades until it is back`;
-  if (!beat) {
-    // #1326 (UI-08): no answer yet: nothing is known about the engine, so the chip says so, neutral, with no dot on the tab
-    if (!o) return { dot: "var(--text-3)", text: "Checking…", sub: "waiting for the first answer", live: false, asleep: true, note: "", checking: true };
-    const c = engineClock(new Date(nowMs), null);
-    if (c.kind === "late") return { dot: "var(--stale)", text: `${NAME} late`, sub: `expected since ${c.wake}`, live: false, asleep: false, note: c.text, late: true };
-    return { dot: "var(--stale)", text: "Not running", sub: "never connected", live: false, asleep: false, note: offline };
-  }
-  const now = new Date(nowMs);
-  const age = (now.getTime() - new Date(beat.ts).getTime()) / 1000;
-  const state = beat.detail?.state ?? "unknown";
-  // #886 (W-12): stamped ahead of the database's clock: not called live, since its age proves nothing
-  if (state !== "stopped" && age < -AHEAD_S)
-    return { dot: "var(--warn)", text: `${NAME}'s clock ahead`, sub: "its last check-in is dated in the future", live: false, asleep: false,
-      note: `${NAME}'s clock is ahead of the database's, so this page cannot tell whether it is running` };
-  if (state === "stopped" || age > 90) {
-    const c = engineClock(now, beat);
-    // W-11: late before the open is amber, like offline in market hours
-    if (c.kind === "late") return { dot: "var(--stale)", text: `${NAME} late`, sub: `expected since ${c.wake}`, live: false, asleep: false, note: c.text, late: true };
-    if (c.kind !== "offline")
-      return { dot: "var(--text-3)", text: c.kind === "asleep" ? `${NAME} asleep` : "Not running", sub: c.wake ? `starts ${c.wake}` : "market closed",
-        live: false, asleep: true, note: c.text };
-    const fresh = freshness(Date.parse(beat.ts), EVERY.heartbeat, now.getTime());
-    const host = hostOf(beat.detail) ?? undefined;
-    return { dot: "var(--stale)", text: "Not running", sub: fresh.text ?? "", live: false, asleep: false,
-      note: host ? `${c.text} · ${lastSeenText(host)}` : c.text, fresh, host };
-  }
-  return { dot: state === "error" ? "var(--warn)" : "var(--live)", text: STATE_TEXT[state] ?? state,
-    sub: beat.detail?.host ?? "", live: true, asleep: false, note: "" };
-}
-
 /** N1: the trading-state line is a lazy chunk (the first load has no room for it): the engine chip shows until it is
  *  here, then the line replaces it. Kept once loaded, so later renders (and tests that load it first) are synchronous. */
 type TsMod = typeof import("./TradingState");
@@ -327,13 +221,6 @@ function useTradingState(want: boolean): TsMod | null {
   const [, loaded] = useState(0);
   useEffect(() => { if (want && !tsMod) void loadTradingState().then(() => loaded(1)); }, [want]);
   return tsMod;
-}
-
-/** Paper runs: the pot marked to market (lib/book.ts potNow): the multi-day book's close_equity (kb_book) with the
- *  intraday sleeve's change today; before the first ledger close, the worse of broker and shadow equity in today's
- *  intraday ledger row, else closed P&L. Stakeholder, 18 Nov 2026: never the sum of closed trades while stocks are held. */
-export function livePot(run: Run, o: Overview | undefined, book?: Book | null, series?: SeriesPoint[] | null) {
-  return potNow(run, o, book, series);
 }
 
 /** Phones (Product, 16 Nov 2026): a red halt or safety problem shows on every page as one slim line under the header
@@ -376,9 +263,6 @@ export function useOnline(): boolean {
   }, []);
   return on;
 }
-
-/** "14:05" on this device's clock, for "the figures are from 14:05". */
-const hm = (ms: number) => new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(ms);
 
 /** The pages a tab or a segment opens: a fade, never a push, whatever their depth (page map v6). */
 export const TAB_PAGES = ["/", "/positions", "/activity", DEST.rules, DEST.lists, "/rule", "/safety", "/more", "/results", "/settings", "/how"];
@@ -483,40 +367,9 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
   // M-2 (#1279): the page's own connection, so a lost link never reads as the engine being off
   const dbDown = !!o && overview.isError && dbUnreachable(overview.error);
   const link: PageLink = { offline: !online, dbDown, since: overview.dataUpdatedAt || null };
-  // #1326: no answer because the request failed is not "checking" either: the engine's state is unknown here
-  const chip: EngineChip = !o && overview.isError && online
-    ? { dot: "var(--stale)", text: "State unknown", sub: "the dashboard got no answer", live: false, asleep: true, note: "" }
-    : engineChip(o, run, events, serverNow(), link);
+  const { chip, dd, dayPct, limits, risk, md, stops, red, dot, engineBeat } = shellFacts({ run, o, book: bookQ.data, events, link, stored, failed: overview.isError });
   // #1326: until the first answer the trading line is not computed (it would read "Off"); the chip says "Checking…"
   const ts = run.kind === "paper" && tsm && (o || !online) ? tsm.tradingState(run, o, events, serverNow(), online, dbDown ? link.since ?? NaN : null) : null;
-  const last = o?.daily.at(-1);
-  const c = o ? curve(run.amount_usd, o.daily) : [];
-  const live = run.kind === "paper" ? livePot(run, o, bookQ.data) : null;
-  const nowPot = live?.pot ?? c.at(-1)?.pot ?? run.amount_usd;
-  const peak = Math.max(run.amount_usd, run.peak_equity ?? 0, ...c.map((p) => p.pot));
-  const dd = ((peak - nowPot) / peak) * 100;
-  const dayPct = live ? (live.today ? live.dayPct : 0) : last ? (last.pnl / (nowPot - last.pnl)) * 100 : 0;
-  const active = !stored && run.kind === "paper" && ["scheduled", "running", "paused"].includes(run.status);
-  // W4-04 (#1187): a halt the restarted engine no longer holds is not "in force" on the strip or the phone bar either
-  const engineBeat = o?.heartbeat.find((h) => h.process === "engine") ?? null;
-  const oRisk = o && { ...o, halts_today: (o.halts_today ?? []).filter((h) => !endedByRestart(h, events, engineBeat)) };
-  const md = multiDayFrom(engineDetail(o?.heartbeat));
-  // W4-02 (#1185): the multi-day book is measured by the engine's book line (as Positions shows it), not by the
-  // realised-only curve against the retired day profile's limits
-  // S7-10 (#1650): without the engine's book line the meter measures against the same end line as the chart, Results
-  // and Rule (lib/endline), never the retired day rules' run drawdown
-  const limits = meterLimits(o, run, dd);
-  const risk = active ? riskStatus(run, oRisk, dayPct, dd, serverNow(), limits) : { severity: "ok" as const, items: [] as string[], red: [] as string[] };
-  const kinds = exitKinds(md);
-  const checks = bookQ.data?.session ? bookChecks(bookQ.data, kinds) : null;
-  // W-2: every sentence about stop orders is built from the book's own stop state, never written as a fixed fact
-  const stops = stopFacts(run.kind === "paper" ? bookQ.data : null, kinds, (md?.rules ?? []).filter((r) => !r.retired).map((r) => r.rule),
-    experimentsFrom(engineDetail(o?.heartbeat)).find((e) => e.retirePct !== null)?.retirePct ?? null);
-  const red = stored ? [] : [...risk.red, ...(run.kind === "paper" ? runEndedRed(run) : []),
-    ...(checks?.missing.length ? [`${checks.missing.length} stock${checks.missing.length === 1 ? " has" : "s have"} no safety stop (${checks.missing.join(", ")})`] : []),
-    ...(checks?.reconciled && !checks.reconciled.ok ? [`${NAME}'s books and the broker disagree`] : []),
-    ...(chip.journal ? [chip.note] : [])];
-  const dot: EngineDot = risk.severity === "breach" ? "breach" : active && !chip.live && !chip.asleep && !chip.lost ? "offline" : null;
 
   return (
     <div className="shell">
