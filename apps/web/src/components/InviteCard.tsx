@@ -5,6 +5,7 @@ import { useState } from "react";
 import { type InviteRow } from "../lib/api";
 import { INVITE_EMAIL_HELP } from "../lib/invites";
 import { dateWord } from "../lib/fmt";
+import "../pages/settings.css";
 
 // "Invite someone" (stakeholder, 24 Nov 2026; migration 0045). The dashboard holds no service key, so it cannot send
 // an email itself: it shows the link and the code to copy or share by mail. Supabase Auth sends the invitee their own
