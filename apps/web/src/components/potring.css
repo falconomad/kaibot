@@ -1,37 +1,37 @@
-/* the pot's ring: a sector's slice in its hue, cash grey; a pick dims the others. The frames (drawing, glide, the slice
-   that moves out) are lib/ring.ts useRing; reduced motion: one quick fade */
-.hue-other { --h: var(--slate); --ht: var(--surface-2); --hl: var(--rule-strong); }
-.hue-cash { --h: var(--rule-strong); --ht: var(--surface-2); --hl: var(--rule-strong); }
+/* the pot's ring: a sector's piece in the ring's own colour (lib/ring.ts RING_COLOURS, set by the component as --rd and
+   --rl), cash quiet; a pick dims the others. The frames (drawing, glide, the piece that grows) are lib/ring.ts useRing;
+   reduced motion: one quick fade */
+.ring-hue { --r: var(--rd); --ri: color-mix(in srgb, var(--r) 68%, white); --rt: color-mix(in srgb, var(--r) 20%, var(--bg)); --rb: color-mix(in srgb, var(--r) 46%, var(--bg)); }
+:root[data-theme="light"] .ring-hue { --r: var(--rl); --ri: color-mix(in srgb, var(--r) 80%, black); --rt: color-mix(in srgb, var(--r) 12%, var(--bg)); --rb: color-mix(in srgb, var(--r) 40%, var(--bg)); }
 .ring { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); }
-.ring-pic { position: relative; width: 220px; height: 220px; flex: none; }
+.ring-pic { position: relative; width: 260px; height: 260px; flex: none; }
 .ring-pic svg { display: block; width: 100%; height: 100%; overflow: visible; -webkit-tap-highlight-color: transparent; }
-.ring-arc { fill: var(--h); cursor: pointer; }
+.ring-arc { cursor: pointer; }
 .ring-slice { transition: opacity var(--d-move) var(--ease); }
-.ring-slice.dim { opacity: .28; }
-.ring-cuts { stroke: var(--bg); stroke-width: 1; fill: none; pointer-events: none; }
-.ring-mid { position: absolute; inset: var(--tap); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none; animation: ring-roll var(--d-slow) var(--ease) both; }
-.ring-mid svg { width: 20px; height: 20px; color: var(--h); } .ring-mid.hue-cash svg { color: var(--slate); }
-.ring-mid b { font-size: var(--t-xl); line-height: 1.15; letter-spacing: -.03em; }
-.ring-title { font-size: var(--t-cap); line-height: 1.25; color: var(--slate); }
-.ring-amount { font-size: var(--t-cap); color: var(--slate); }
+.ring-slice.dim { opacity: .3; }
+.ring-mid { position: absolute; inset: var(--sp-12); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none; animation: ring-roll var(--d-slow) var(--ease) both; }
+.ring-mid svg { width: 24px; height: 24px; color: var(--ri); }
+.ring-mid b { font-size: calc(var(--t-xl) * 1.5); line-height: 1.1; letter-spacing: -.035em; } /* token-exempt: the ring's one figure, fitted to its middle */
+.ring-title { font-size: var(--t-cap); line-height: 1.25; max-width: 110px; color: var(--slate); }
+.ring-amount { font-size: var(--t-cap); line-height: 1.35; color: var(--slate); } .ring-amount.near { color: var(--warn-text); font-weight: 600; }
 .ring-tiles { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-2); }
 .ring-tiles > span { display: inline-flex; animation: ring-pop var(--d-slow) var(--ease-pop) backwards; animation-delay: calc(var(--i) * var(--d-fast) * .4); }
 .ring-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-2); }
 .ring-chip { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: var(--tap); height: auto; padding: 0 var(--sp-3); border-radius: var(--r-pill);
-  border: 1px solid var(--hl); background: var(--ht); color: var(--ink); font-size: var(--t-sm); font-weight: 600; }
-.ring-chip svg { color: var(--h); flex: none; } .ring-chip.hue-cash svg { color: var(--slate); }
-.ring-chip[aria-pressed=true] { box-shadow: 0 0 0 2px var(--h); }
+  border: 1px solid var(--rb); background: var(--rt); color: var(--ink); font-size: var(--t-sm); font-weight: 600; }
+.ring-chip svg { color: var(--ri); flex: none; }
+.ring-chip[aria-pressed=true] { box-shadow: 0 0 0 2px var(--r); }
 .ring-chip:active { transform: scale(.92); }
 @keyframes ring-roll { from { opacity: 0; transform: translateY(12px); } }
 @keyframes ring-pop { from { opacity: 0; transform: scale(.4); } }
 @media (max-width: 760px) { .ring-chip { padding: 0 var(--sp-2); font-size: var(--t-cap); } }
 /* a tablet: the companies and the chips beside the ring; desktop: the ring beside the list */
 @media (min-width: 761px) {
-  .ring { display: grid; grid-template: "pic tiles" auto "pic legend" auto / 220px minmax(0, 1fr); gap: var(--sp-3) var(--sp-6); align-content: center; align-items: center; margin-bottom: var(--sp-3); }
+  .ring { display: grid; grid-template: "pic tiles" auto "pic legend" auto / 260px minmax(0, 1fr); gap: var(--sp-3) var(--sp-6); align-content: center; align-items: center; margin-bottom: var(--sp-3); }
   .ring-pic { grid-area: pic; } .ring-tiles { grid-area: tiles; justify-content: flex-start; } .ring-legend { grid-area: legend; justify-content: flex-start; }
 }
 @media (min-width: 1280px) {
-  .pos-cols { display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: var(--sp-5); align-items: start; }
+  .pos-cols { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: var(--sp-5); align-items: start; }
   .pos-cols > .ring { display: flex; } .pos-cols :is(.ring-tiles, .ring-legend) { justify-content: center; }
   .pos-cols .pos-cell > span { white-space: normal; }
 }
