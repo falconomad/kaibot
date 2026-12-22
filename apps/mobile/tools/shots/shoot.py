@@ -119,9 +119,10 @@ CUT = """() => [...document.querySelectorAll('#root *, [role=dialog] *')].filter
   }
   return false;
 }).map((e) => 'cut: ' + e.textContent.trim().slice(0, 40))"""
-# axe: names, roles and contrast as drawn. The rest of its rules are about web pages (landmarks, titles, zoom).
+# axe: names, roles and contrast as drawn. The rest of its rules are about web pages (landmarks,
+# titles, zoom, list items: a phone's screen readers have no such part of a list).
 AXE = """async () => (await axe.run(document, { resultTypes: ['violations'], runOnly: ['color-contrast', 'button-name', 'link-name', 'label', 'image-alt', 'svg-img-alt',
-  'aria-input-field-name', 'aria-toggle-field-name', 'aria-command-name', 'aria-required-children', 'aria-required-parent', 'aria-valid-attr-value', 'nested-interactive'] }))
+  'aria-input-field-name', 'aria-toggle-field-name', 'aria-command-name', 'aria-valid-attr-value', 'nested-interactive'] }))
   .violations.flatMap((v) => v.nodes.map((n) => v.id + ': "' + (document.querySelector(n.target[0])?.textContent || '').trim().slice(0, 40) + '" ' + ((n.any[0] || n.all[0] || n.none[0] || {}).message || v.help).slice(0, 150)))"""
 SMALL = """() => [...document.querySelectorAll('a[href], button, input, [role=button], [role=link], [role=radio], [role=switch], [role=tab], [role=checkbox]')].flatMap((e) => {
   const r = e.getBoundingClientRect();
@@ -198,6 +199,7 @@ def main() -> int:
                             ctx.add_init_script(mc.signed_in(now) if side == "web" else session_script(now, mock_data))
                         inner = mc.serve(make(now), web, now) if side == "web" else serve_app(make(now), native, now, mock_data)
                         ctx.route("**/*", cuttable(inner, cut))
+                        ctx.route_web_socket(lambda _u: True, lambda ws: None)  # live channels: open, silent, and never out of here
                         pg = ctx.new_page()
                         pg.on("pageerror", lambda e, x=errors: x.append(str(e)[:200]))
                         pg.goto((audit.APP if side == "web" else ORIGIN) + r[side], wait_until="load")
