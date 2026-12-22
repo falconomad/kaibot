@@ -1174,8 +1174,7 @@ def test_870_the_engine_research_entry_is_the_owners_c5_command_and_nothing_more
     assert cmd[cmd.index("/venv/python"):] == ["/venv/python", "-m", "kaibot.engine.research", *C5]
     assert "--env" not in cmd and rr.job_env({"HOME": "/h", "GH_TOKEN": "x"})["PYTHONPATH"] == "src"
     queued = [x for x in rr.load_queue() if x["script"] == "kaibot.engine.research"]
-    # the same command twice: C5 itself, and the fresh run the no-filter addendum asks for (#1906, #1910)
-    assert [(x["args"], x["posts_to_issue"]) for x in queued] == [(C5, 870), (C5, 1910)]
+    assert [x["args"] for x in queued] == [C5] and queued[0]["posts_to_issue"] == 870
 
 
 @pytest.mark.parametrize("args", [

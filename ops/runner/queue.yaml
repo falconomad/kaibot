@@ -578,18 +578,6 @@ jobs:
     posts_to_issue: 1569
     note: "re-run after S6-5, prediction features ranked across the universe of the day (#1569)"
 
-  # #1910, #1906 (docs/prereg/addenda/trend_momentum_nofilter_profile.md section 3): the fresh engine + SimBroker run of
-  # trend_momentum whose neighbour row `trend_momentum~nofilter` must be in the trial registry before the first run
-  # without the market filter. Same configuration as engine-trend-momentum-pit-726-c5-2026-12-09, research window only.
-  # TRIALS: it logs the rule and its five neighbours again. They COUNT (+6 for trend_momentum): the 9 Dec rows are
-  # after #812's fix, so nothing replaces them. Up to 4 hours; that tick's weekly jobs wait behind it once.
-  - id: engine-trend-momentum-nofilter-1910-2026-12-22
-    script: kaibot.engine.research
-    args: ["--strategy", "trend_momentum", "--level", "balanced", "--universe", "pit", "--end", "2024-12-31",
-           "--costs", "v1"]
-    posts_to_issue: 1910
-    note: "fresh run for the no-filter addendum (#1906): logs its nofilter trial row before the first filter-off run"
-
 # #874 (M26 12.5): the weekly Gate C tracking page (scripts/tracking_report.py), in place of the owner's weekly run on
 # the Mac. Monday, New York time (was Saturday; the Mac is off at weekends, owner's decision of 4 Dec 2026 on #897, so
 # a Saturday entry would skip every week): the first tick of the week, after Friday's close and its ledger row, kept
