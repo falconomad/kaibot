@@ -6,7 +6,7 @@ import { SECTOR_PREFIX, isSectorKey, type SectorFile } from "./sectorlists";
 import type { IconName } from "./hueIcons";
 
 const SECTORS = (sectorFile as SectorFile).sectors;
-const SECTOR_ICON: Record<string, IconName> = { XLK: "chip", XLC: "antenna", XLY: "bag", XLP: "cart", XLV: "heart", XLF: "bank", XLI: "factory", XLE: "flame", XLU: "plug", XLRE: "building", XLB: "cube" };
+export const SECTOR_ICON: Record<string, IconName> = { XLK: "chip", XLC: "antenna", XLY: "bag", XLP: "cart", XLV: "heart", XLF: "bank", XLI: "factory", XLE: "flame", XLU: "plug", XLRE: "building", XLB: "cube" };
 const THEME: Record<string, [hue: string, icon: IconName]> = { hyperscalers: ["XLK", "cloud"], semiconductors: ["from", "chip"], big_tech: ["look", "spark"], software: ["XLK", "laptop"],
   media_telecom: ["XLC", "antenna"], consumer: ["XLY", "bag"], healthcare: ["XLV", "heart"], financials: ["XLF", "bank"], industrials: ["XLI", "factory"], energy: ["XLE", "flame"], defensives: ["XLP", "cart"] };
 

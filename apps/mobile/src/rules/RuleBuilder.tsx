@@ -23,7 +23,7 @@ import { useRunCtx } from "../run";
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
-import { Tick } from "../ui/Tick";
+import { Tick } from "../ui/Picked";
 import { Tag } from "../ui/Pill";
 import { Press } from "../ui/Press";
 import { Screen } from "../ui/Screen";

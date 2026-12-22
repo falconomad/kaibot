@@ -9,6 +9,7 @@ import { makeApi, optional, rpcOn, type RpcCall } from "../../web/src/lib/apiCor
 import { type ExtAnswer, parseExtended } from "../../web/src/lib/extended";
 import { type Marks, parseMarks } from "../../web/src/lib/marks";
 import { noteServerTime } from "../../web/src/lib/serverclock";
+import { makePrices } from "../../web/src/lib/pricestream";
 import { parseSummary } from "../../web/src/lib/summary";
 import { checkerAnswer, type TickerCheck } from "../../web/src/lib/tickers";
 import { SUPABASE_KEY, SUPABASE_URL, WEB_URL } from "./env";
@@ -40,8 +41,12 @@ async function web(path: string, ms: number, init: RequestInit = {}): Promise<{ 
   } finally { clearTimeout(t); }
 }
 
+/** The relay's streamed prices, and leaving them at sign-out (auth.tsx). */
+export const { prices, stopRealtime } = makePrices(() => client().realtime());
+
 export const api = {
   ...makeApi(call),
+  prices,
   marks: async (): Promise<Marks | null> => {
     const a = await web("/api/marks", 8000);
     if (!a) return null;

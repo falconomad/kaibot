@@ -12,7 +12,7 @@ import { freeze, freezeError, getRule } from "@kaibot/shared/rulesApi";
 import { HOLD_MS, LOCK } from "@kaibot/shared/ruleWords";
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
-import { TickLine } from "../ui/Tick";
+import { TickLine } from "../ui/Picked";
 import { HoldButton } from "../ui/HoldButton";
 import { Sheet } from "../ui/Sheet";
 import { T } from "../ui/Text";

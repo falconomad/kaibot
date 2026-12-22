@@ -1,89 +1,200 @@
-// Home, natively: the same content as the web's Home first screen (page_map_v5 section 2, "Home"): the pot, its change,
-// the same amount in SPY, the next action, the pot chart ($ / % / Below peak), and the experiment row. Loading, empty
-// (no run yet), error and offline states as the web has them.
+// Home, the web's page (pages/Home.tsx) on a phone, in the same order: the pot and its changes, what comes next, the
+// chart, the holdings, then the quiet notes and Details. Every figure and sentence comes from lib/homeview.ts, which the
+// web's Home draws too; this file only lays them out.
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import { router } from "expo-router";
 import { useState } from "react";
-import { Modal, Pressable, View } from "react-native";
-import { money, signedMoney } from "@kaibot/shared/fmt";
-import { engineState } from "@kaibot/shared/engine";
-import type { KbApi } from "@kaibot/shared/kbapi";
-import { useOnline } from "../net";
+import { View } from "react-native";
+import { NAME } from "@kaibot/shared/brand";
+import { RANGES, type RangeKey } from "@kaibot/shared/chartwords";
+import { NONE_TEXT, type ExtView, potLineText } from "@kaibot/shared/extended";
+import { dateEt, day, money, pct, R, signedMoney } from "@kaibot/shared/fmt";
+import { type HomeView, homeView } from "@kaibot/shared/homeview";
+import { type HoldingRowData, movers } from "@kaibot/shared/holdrows";
+import { SAME_AMOUNT_NOTE, vsSameText, vsSpyText } from "@kaibot/shared/marks";
+import { LEVELS } from "@kaibot/shared/model";
+import { DEST } from "@kaibot/shared/navmap";
+import { PRICE_SOURCE, lagFreshness } from "@kaibot/shared/ownernotes";
+import { STALE } from "@kaibot/shared/poll";
+import { asOfLine } from "@kaibot/shared/snapshot";
+import { noHoldings } from "@kaibot/shared/startover";
+import { startState, startWords } from "@kaibot/shared/startstate";
+import { homeFacts, newRunFact } from "@kaibot/shared/statusrows";
+import { useBook } from "@kaibot/shared/useBook";
+import { useExtended } from "@kaibot/shared/useExtended";
+import { useMarks } from "@kaibot/shared/useMarks";
+import { RunBadges } from "../profiles/RunBadges";
+import { useFrame, useRunCtx } from "../run";
 import { useTheme } from "../theme";
+import { Accordion } from "../ui/Accordion";
+import { CompanyTile } from "../ui/CompanyTile";
+import { Credit } from "../ui/Credit";
+import { ErrorBoundary } from "../ui/ErrorBoundary";
+import { FreshNote } from "../ui/FreshNote";
+import { Icon } from "../ui/Icon";
+import { KV } from "../ui/KV";
 import { Button } from "../ui/Button";
+import { FillCard } from "../ui/Card";
+import { Pill } from "../ui/Pill";
 import { PotChart } from "../ui/PotChart";
-import { Card } from "../ui/Card";
-import { Screen as Page } from "../ui/Screen";
-import { EmptyState as Empty, ErrorState, Loading, OfflineNote as OfflineStrip } from "../ui/States";
-import { T, toneOf } from "../ui/Text";
-import { type ExperimentRow, homeModel } from "./model";
-import { useHome } from "./useHome";
+import { Press } from "../ui/Press";
+import { Row, Rows } from "../ui/Row";
+import { Screen } from "../ui/Screen";
+import { Segmented } from "../ui/Segmented";
+import { EmptyState, ErrorState, Loading } from "../ui/States";
+import { Figure, T } from "../ui/Text";
+import { Tick } from "../ui/Tick";
+import { api } from "../webapi";
+import { Banner, DailyNoteCard, FactRow, Headlines, MarketNotices, SinceLastLook, UpcomingEarnings } from "./Notes";
 
-const Screen = (p: Parameters<typeof Page>[0]) => <Page anchor="home" {...p} />;
-
-export function HomeScreen({ kb, now }: { kb: KbApi; now?: () => Date }) {
-  const online = useOnline();
-  const h = useHome(kb);
-  const [refreshing, setRefreshing] = useState(false);
-  const refresh = () => { setRefreshing(true); void h.refetch().finally(() => setRefreshing(false)); };
-  const lastRead = h.overview.dataUpdatedAt || h.runs.dataUpdatedAt || null;
-  const offline = !online ? <OfflineStrip since={lastRead} /> : null;
-
-  if (h.runs.isError && !h.runs.data) return <Screen>{offline}<ErrorState what="The runs" error={h.runs.error} retry={() => void h.runs.refetch()} /></Screen>;
-  if (h.runs.data && !h.run)
-    return <Screen onRefresh={refresh} refreshing={refreshing}>{offline}<Empty title="No run yet">There is no paper run yet. Start one on the web app, in Settings › Runs; the native screen for it comes later.</Empty></Screen>;
-  if (h.overview.isError && !h.overview.data)
-    return <Screen>{offline}<ErrorState what="The run overview" error={h.overview.error} retry={() => void h.overview.refetch()} /></Screen>;
-  if (!h.run || !h.overview.data || (h.run.kind === "paper" && h.book.isPending && h.book.fetchStatus !== "idle"))
-    return <Screen>{offline}{online || h.runs.data ? <Loading what="Home" /> : null}</Screen>;
-
-  const t0 = now ? now() : new Date();
-  const engine = engineState(h.overview.data, h.run, undefined, t0.getTime(), { offline: !online, dbDown: false, since: lastRead });
-  const m = homeModel(h.run, h.overview.data, h.book.data, h.series.data, engine, t0);
+export function HomeScreen() {
+  const f = useFrame(), ctx = useRunCtx(), { run, overview } = ctx, qc = useQueryClient();
+  const refresh = () => Promise.all([qc.refetchQueries({ queryKey: ["runs"] }), qc.refetchQueries({ queryKey: ["overview", run.id] }), qc.refetchQueries({ queryKey: ["book", run.id] }), qc.refetchQueries({ queryKey: ["equity_series", run.id] })]);
   return (
-    <Screen onRefresh={refresh} refreshing={refreshing}>
-      {offline}
-      {m.experiment && <StatusRow row={m.experiment} />}
-      <View accessibilityLabel="Paper pot" style={{ gap: 4 }}>
-        <T size="cap" tone="text3" accessibilityRole="header">{m.label}</T>
-        <T size="hero" testID="pot">{money(m.pot)}</T>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 12 }}>
-          <T size="sm" tone={toneOf(m.allTime)}>{signedMoney(m.allTime)} all time</T>
-          {m.day && <T size="sm" tone={toneOf(m.day.pnl)}>{signedMoney(m.day.pnl)} {m.day.label}</T>}
-        </View>
-        <T size="sm" tone="text2" testID="vs">{m.vsSame ?? m.vsSpy}</T>
-        {m.next && <T size="sm" tone="text2" testID="next">{m.next}</T>}
-        {!engine.live && !engine.asleep && h.run.kind === "paper" && !m.ended && <T size="sm" tone="amber">{engine.note}</T>}
-      </View>
-      <Card>
-        <PotChart data={m.curve} start={h.run.amount_usd} below={m.below} endLine={m.endLine} same={m.sameLine}
-          caption={m.vsSame !== null ? `The same amount in SPY: ${m.sameNote}.` : null} />
-      </Card>
+    <Screen anchor="home" onRefresh={refresh} testID="home">
+      {ctx.overviewError ? <ErrorState what="The run overview" error={ctx.overviewError} retry={ctx.retryOverview} /> : overview ? <Live online={f?.online ?? true} /> : <Loading what="Home" variant="dashboard" />}
     </Screen>
   );
 }
 
-/** One status row; its explanation opens in a sheet (the web's StatusRow and Sheet). */
-function StatusRow({ row }: { row: ExperimentRow }) {
-  const t = useTheme();
-  const [open, setOpen] = useState(false);
-  const bg = { exp: t.c.expBg, warn: t.c.amberTint, info: t.c.accentTint, neutral: t.c.surface2 }[row.tone];
+function Live({ online }: { online: boolean }) {
+  const t = useTheme(), { run, runs, overview: maybe, meters, risk, pickRun, link, asOf } = useRunCtx(), overview = maybe!, paper = run.kind === "paper";
+  const trades = useQuery({ queryKey: ["trades-all", run.id], queryFn: () => api.trades(run.id, 500, 0), enabled: run.kind === "replay" });
+  const chapters = useQuery({ queryKey: ["chapters", run.id], queryFn: () => api.chapters(run.id), enabled: paper, staleTime: STALE.daily, retry: false });
+  const { series, book: bookQ } = useBook(run), mk = useMarks(run, overview), book0 = bookQ.data ?? asOf?.book ?? undefined, ext = useExtended(run, book0);
+  const health = useQuery<Awaited<ReturnType<typeof api.health>>>({ queryKey: ["health"], queryFn: skipToken });
+  const calendar = useQuery<{ sessions?: string[] } | null>({ queryKey: ["market-notices"], queryFn: skipToken });
+  const [range, setRange] = useState<RangeKey>("ALL");
+  const v = homeView({ run, runs: runs ?? [], overview, book: book0, series: series.data ?? asOf?.series ?? undefined, marks: asOf ? null : mk.marks, events: health.data?.events, calendar: calendar.data?.sessions,
+    link, stored: !!asOf, range, watching: mk.watching, pricesAt: mk.pricesAt });
+  const beat = overview.heartbeat.find((h) => h.process === "engine"), start = startWords(startState(run, overview)), quiet = paper && !v.ended && !asOf;
   return (
     <>
-      <Pressable accessibilityRole="button" accessibilityHint="Opens the explanation" onPress={() => setOpen(true)}
-        style={{ minHeight: t.size.tap, borderRadius: t.radius.row, backgroundColor: bg, paddingHorizontal: t.space[4], paddingVertical: t.space[3],
-          flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: t.space[2] }}>
-        <T size="sm" style={{ flex: 1 }} tone={row.tone === "warn" ? "amber" : "text"}>{row.text}</T>
-        <T size="lg" tone="text3" accessibilityElementsHidden importantForAccessibility="no">›</T>
-      </Pressable>
-      <Modal visible={open} animationType="slide" transparent onRequestClose={() => setOpen(false)}>
-        <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: t.c.scrim }}>
-          <View accessibilityViewIsModal style={{ backgroundColor: t.c.surface, borderTopLeftRadius: t.radius.card, borderTopRightRadius: t.radius.card,
-            padding: t.space[6], gap: t.space[3] }}>
-            <T size="lg" weight="600" accessibilityRole="header">{row.title}</T>
-            <T>{row.body}</T>
-            <Button label="Close" onPress={() => setOpen(false)} />
-          </View>
+      <View style={{ gap: t.space[1] }}>
+        <T weight="500" tone="text2" accessibilityRole="header">{run.kind === "replay" ? "Pot at the end of the replay" : v.newer?.status === "scheduled" ? "Last run (ended)" : v.ended ? "Paper pot · run ended" : "Paper pot"}</T>
+        <Tick value={v.pot} from={v.src}><T size="hero" testID="pot" adjustsFontSizeToFit numberOfLines={1}>{money(v.pot)}</T></Tick>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: t.space[2], rowGap: t.space[1] }}>
+          <Tick value={v.allTime} from={v.src}><Pill v={v.allTime}>{`${signedMoney(v.allTime)} all time`}</Pill></Tick>
+          {v.rangeChange ? <Pill v={v.rangeChange.usd}>{`${signedMoney(v.rangeChange.usd)} ${v.rangeChange.words}`}</Pill>
+            : v.live && <Tick value={v.live.dayPnl} from={v.src}><Pill v={v.live.dayPnl}>{`${signedMoney(v.live.dayPnl)} ${v.live.dayLabel}`}</Pill></Tick>}
+          {v.vsSame !== null && <T size="sm" weight="600" tone="text2" testID="vs">{vsSameText(v.vsSame, v.spyAt, true, v.end?.spyGap)}</T>}
         </View>
-      </Modal>
+        <RunBadges run={run} />
+        <FreshNote f={v.potFresh} what="Pot" />
+        {asOf && <T size="sm" tone="text2">{asOfLine(asOf.at, online)}</T>}
+        {quiet && <ExtendedPot v={ext} />}
+        {paper && !v.ended && <FreshNote f={lagFreshness(beat?.detail)} what="Figures" />}
+        {v.next && (
+          <FillCard tone="blue" onPress={() => router.navigate(DEST.rule)} accessibilityLabel={v.next} style={{ flexDirection: "row", alignItems: "center", gap: t.space[3], borderRadius: t.radius.row, paddingVertical: t.space[3], marginTop: t.space[2] }}>
+            <Icon d="calendar" size={19} color={t.c.seaInk} /><T size="sm" style={{ flex: 1 }}>{v.next}</T><Icon d="chevron" size={16} color={t.c.seaInk} />
+          </FillCard>)}
+      </View>
+
+      <ErrorBoundary name="Pot chart"><PotChart data={v.shown} start={v.chartStart} peaks={v.shownBelow} endLine={v.endL?.pct ?? null} same={v.sameAll} caption={paper ? v.caption ?? "" : null}
+        base={v.range === "ALL" || !v.shown.length ? { pot: run.amount_usd, spy: run.amount_usd, same: run.amount_usd } : { pot: v.shown[0].pot, spy: v.shown[0].spy, ...(v.shown[0].spyMatched !== undefined ? { same: v.shown[0].spyMatched } : {}) }}
+        markers={(chapters.data ?? []).filter((c) => c.version > 0 && c.from).map((c) => ({ session: c.from.slice(0, 10), label: "Changed" }))}
+        controls={v.ranges.length > 1 ? <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: t.space[2] }}>
+          <Segmented dense label="Chart range" items={RANGES.filter(([k]) => v.ranges.includes(k)).map(([k, , label]) => [k, label] as const)} value={v.range} onChange={setRange} />
+          {v.rangeChange && <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><Figure v={v.rangeChange.usd} size="sm">{`${signedMoney(v.rangeChange.usd)} (${v.rangeChange.pct})`}</Figure></View>}</View> : null} /></ErrorBoundary>
+
+      {paper && <ErrorBoundary name="Holdings"><TopHoldings rows={v.rows} max={v.book?.positions.length ? null : run.level ? LEVELS[run.level].maxPositions : null} none={noHoldings(v.book, bookQ.isError, !v.ended)} fresh={v.rowsFresh} from={v.live?.live ? "live" : v.live?.engine ? "engine" : "close"} /></ErrorBoundary>}
+
+      {v.newer && <FactRow f={newRunFact(v.newer, overview)} onShow={pickRun ? () => pickRun(v.newer!.id) : undefined} />}
+      {homeFacts({ run, overview, risk, engineLive: v.chip.live, engine: v.chip, book: v.book, events: health.data?.events }).filter((x) => !x.dup).map((x) => <FactRow key={x.key} f={x} />)}
+      {quiet && <ErrorBoundary name="SinceLastLook"><SinceLastLook run={run} /></ErrorBoundary>}
+      {start && <Banner warn={start.warn} lead={start.lead}>{start.text}</Banner>}
+      {paper && <ErrorBoundary name="MarketNotices"><MarketNotices /></ErrorBoundary>}
+      {paper && !v.ended && <><ErrorBoundary name="Headlines"><Headlines fresh={v.newsFresh} /></ErrorBoundary><ErrorBoundary name="UpcomingEarnings"><UpcomingEarnings held={v.book?.positions.map((p) => p.symbol)} /></ErrorBoundary></>}
+      {v.note && <ErrorBoundary name="DailyNoteCard"><DailyNoteCard note={v.note} /></ErrorBoundary>}
+      {run.kind === "replay" && (trades.isError ? <ErrorState what="Trades" error={trades.error} retry={() => { void trades.refetch(); }} /> : trades.isPending ? <Loading what="Trades" />
+        : <LastDay rows={trades.data.rows} daily={overview.daily} />)}
+      <Details v={v} meters={meters} />
+      <Credit />
     </>
+  );
+}
+
+/** The latest extended-hours estimate, on its own muted line: it never replaces the pot. */
+export function ExtendedPot({ v }: { v: ExtView }) {
+  if (v.state === "hidden") return null;
+  return (
+    <View><T size="sm" tone="text2">{v.state === "none" ? NONE_TEXT : `${potLineText(v)}${v.traded < v.held ? ` · ${v.traded} of ${v.held} stocks traded` : ""}`}</T>
+      <T size="cap" tone="text2">{`Thin trading, estimate only${v.delayed ? " · 15 min delayed" : ""}. The pot stays at the last close.`}</T></View>
+  );
+}
+
+function TopHoldings({ rows, max, none, fresh, from }: { rows: HoldingRowData[]; max: number | null; none?: { title: string; line: string }; fresh: HomeView["rowsFresh"]; from: string }) {
+  const t = useTheme(), moved = movers(rows);
+  return (
+    <View style={{ gap: t.space[2] }}>
+      <Press accessibilityRole="link" onPress={() => router.navigate("/positions")} accessibilityLabel={`${rows.length ? `Holding ${rows.length}${max ? ` of ${max}` : ""}` : none?.title ?? "Holdings"}. Opens Portfolio`} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: t.size.tap }}>
+        <T size="lg" weight="600">{rows.length ? `Holding ${rows.length}${max ? ` of ${max}` : ""}` : none?.title ?? "Holdings"}</T><Icon d="chevron" size={18} color={t.c.accentText} />
+      </Press>
+      {rows.length > 0 && <FreshNote f={fresh} what="Holdings" />}
+      {rows.length > 0 && moved && <T size="sm" tone="text2">{"Today's biggest moves"}</T>}
+      {rows.length > 0 ? <Rows label="Holdings">{(moved ?? rows.slice(0, 3)).map((r) => <HoldRow key={r.key} r={r} from={from} />)}</Rows> : none?.line ? <T size="sm" tone="text2">{none.line}</T> : null}
+      {rows.length > 3 && <Press accessibilityRole="link" onPress={() => router.navigate("/positions")} style={{ minHeight: t.size.tap, justifyContent: "center", alignSelf: "flex-start" }}><T size="sm" tone="accent" style={{ textDecorationLine: "underline" }}>{`See all ${rows.length} ›`}</T></Press>}
+    </View>
+  );
+}
+function HoldRow({ r, from }: { r: HoldingRowData; from: string }) {
+  const p = r.day === null || r.day === undefined ? null : Math.round(r.day * 100) / 100;
+  return (
+    <Row symbol={r.symbol} start={<CompanyTile symbol={r.symbol} size={40} />} title={r.symbol} onPress={() => router.navigate(r.to as never)}
+      accessibilityLabel={`${r.symbol}, ${money(r.value)}${r.gain !== null ? `, ${signedMoney(r.gain)}` : ""}${p !== null ? `, ${pct(p)} today` : ""}${r.sub ? `, ${r.sub}` : ""}${r.note ? `, ${r.note}` : ""}`}
+      sub={r.bar ? <PriceBar {...r.bar} /> : r.sub ? <T size="cap" tone="text2">{r.sub}</T> : null}
+      end={<><Tick end value={r.value} from={from}><T weight="600">{money(r.value)}</T></Tick>
+        {r.gain !== null && <Pill v={r.gain}>{signedMoney(r.gain)}</Pill>}
+        {p !== null ? <T size="cap" tone="text2"><Figure v={p} size="cap" weight="500">{pct(p)}</Figure>{` today${r.note ? ` · ${r.note}` : ""}`}</T> : r.note ? <T size="cap" tone="text2">{r.note}</T> : null}</>} />
+  );
+}
+/** Where the price is between the stop and the target. */
+function PriceBar({ stop, now, target }: { stop: number; now: number; target: number }) {
+  const t = useTheme(), at = Math.max(0, Math.min(1, (now - stop) / (target - stop)));
+  return (
+    <View style={{ height: 10, maxWidth: 180, justifyContent: "center" }}>
+      <View style={{ height: 4, borderRadius: 2, flexDirection: "row", overflow: "hidden" }}><View style={{ flex: 1, backgroundColor: t.c.lossTint }} /><View style={{ flex: 1, backgroundColor: t.c.surface2 }} /><View style={{ flex: 1, backgroundColor: t.c.gainTint }} /></View>
+      <View style={{ position: "absolute", left: `${at * 100}%`, marginLeft: -5, width: 10, height: 10, borderRadius: 5, backgroundColor: t.c.text }} />
+    </View>
+  );
+}
+
+function LastDay({ rows, daily }: { rows: Awaited<ReturnType<typeof api.trades>>["rows"]; daily: { session: string; trades: number }[] }) {
+  const last = [...daily].reverse().find((d) => d.trades > 0), list = last ? rows.filter((x) => x.entry_ts.slice(0, 10) === last.session) : [];
+  return (
+    <View style={{ gap: 8 }}><T size="lg" weight="600" accessibilityRole="header">{last ? `Trades on ${day(last.session)}, the last trading day` : "Trades"}</T>
+      {list.length ? <Rows>{list.map((x) => <Row key={x.id} symbol={x.symbol} start={<CompanyTile symbol={x.symbol} />} title={x.symbol} sub={dateEt(x.entry_ts)} end={<><Pill v={x.pnl_usd}>{signedMoney(x.pnl_usd)}</Pill><T size="cap" tone="text2">{R(x.pnl_usd, x.risk_usd)}</T></>} onPress={() => router.push(`/positions/${x.id}` as never)} />)}</Rows> : <EmptyState>No trades yet.</EmptyState>}</View>
+  );
+}
+
+function Details({ v, meters }: { v: HomeView; meters: ReturnType<typeof useRunCtx>["meters"] }) {
+  const { run } = useRunCtx(), paper = run.kind === "paper", l = meters?.limits, c = v.spyAt === "close" ? " (last close)" : "", sign = (n: number) => `${n >= 0 ? "+" : ""}${pct(n)}`;
+  const limits = [v.runRule?.capPct != null ? `up to ${v.runRule.capPct}% invested` : null, v.endL ? `ends at ${Number(v.endL.pct.toFixed(1))}% below its peak` : null].filter(Boolean).join(" · ") || `what ${NAME} follows, and what you can change`;
+  return (
+    <Accordion title="Details" hint="vs S&P 500, real money, the rule" tone="violet">
+      <View>
+        <KV first k={`S&P 500 (SPY) price, same start${c}`}>{sign(v.spyPct)}</KV>
+        <KV k={vsSpyText(v.vsSpy, v.spyAt, false, v.end?.spyGap)}>{money(Math.abs(v.vsSpy))}</KV>
+        {v.vsSame !== null && v.samePct !== null && <><KV k={`The same amount in SPY (at the pot's invested share)${c}`}>{sign(v.samePct)}</KV><KV k={vsSameText(v.vsSame, v.spyAt, false, v.end?.spyGap)}>{money(Math.abs(v.vsSame))}</KV></>}
+      </View>
+      {v.vsSame !== null && <T size="cap" tone="text2">{`The same amount in SPY: ${SAME_AMOUNT_NOTE.split(": ")[0]}.`}</T>}
+      {l && paper && <Meter label="Below peak" value={`${l.dd.toFixed(1)}% below peak (ends at ${Number(l.runDd.toFixed(1))}%)`} frac={l.dd / l.runDd} />}
+      <T weight="600" accessibilityRole="header">Good enough for real money?</T>
+      <T size="sm">{"No rule trades real money unless it passes its pass mark. The test counts closed trades on the current version; the rule that trades now books none, so it can neither pass nor fail there, and real money stays barred for it. Its paper run is judged by how closely it tracks its replay instead."}</T>
+      <Button kind="link" label="Details: Rule › Evidence" onPress={() => router.navigate(DEST.rule)} />
+      {paper && <T size="sm" tone="text2">{PRICE_SOURCE}</T>}
+      {paper && <T size="sm" tone="text2">{`The pot is the ${money(run.amount_usd).replace(/\.00$/, "")} this run started with, and what became of it. It sits inside a larger paper account at the broker, so the broker's own total is higher.`}</T>}
+      <T size="sm" tone="text2">{`Reported P&L is the worse of broker fills and the stricter cost model.${paper ? " Pause buying or sell everything on Safety." : ""}`}</T>
+      <Rows><Row title="Rule and its limits" sub={limits} chevron onPress={() => router.navigate(DEST.rule)} /><Row title={`How ${NAME} decides`} sub="The five steps, in plain words" chevron onPress={() => router.navigate("/how")} />{paper ? <Row title="Safety" sub="Pause buying, or sell everything and end the run" chevron onPress={() => router.navigate("/safety")} /> : null}</Rows>
+    </Accordion>
+  );
+}
+export function Meter({ label, value, frac }: { label: string; value: string; frac: number }) {
+  const t = useTheme(), at = Math.min(1, Math.max(0, frac));
+  return (
+    <View accessible accessibilityRole="progressbar" accessibilityLabel={`${label}: ${value}`} accessibilityValue={{ min: 0, max: 100, now: Math.round(at * 100) }} style={{ gap: t.space[2], padding: t.space[3], borderWidth: 1, borderColor: t.c.line, borderRadius: t.radius.row, backgroundColor: t.c.surface }}>
+      <T size="cap" caps tone="text3">{label}</T><T size="cap">{value}</T>
+      <View style={{ height: 6, borderRadius: 3, backgroundColor: t.c.surface2, overflow: "hidden" }}><View style={{ width: `${at * 100}%`, height: 6, borderRadius: 3, backgroundColor: frac >= 0.8 ? t.c.fail : t.c.accent }} /></View>
+    </View>
   );
 }

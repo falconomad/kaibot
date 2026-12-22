@@ -3,12 +3,9 @@
 // native chart (react-native-svg) and its tests share it; the web's chart moves onto it when its lane settles.
 import type { Curve } from "./model";
 
-export type ChartView = "usd" | "pct" | "peak";
-export const VIEWS: [ChartView, string][] = [["usd", "$"], ["pct", "%"], ["peak", "Below peak"]];
-export const RANGES = [["1W", 5, "1W"], ["1M", 21, "1M"], ["3M", 63, "3M"], ["ALL", 0, "All"]] as const;
-export type RangeKey = (typeof RANGES)[number][0];
-/** Only ranges that show less than All (stakeholder, 19 Nov 2026). */
-export const rangesFor = (points: number): RangeKey[] => RANGES.filter(([, keep]) => keep === 0 || points > keep + 1).map(([k]) => k);
+import { type ChartView, pctText } from "./chartwords";
+export { RANGES, VIEWS, belowText, changePct, chartCaption, ordersText, pctText, rangesFor } from "./chartwords";
+export type { ChartView, OrderDay, RangeKey } from "./chartwords";
 
 export function niceStep(raw: number): number {
   if (!(raw > 0) || !Number.isFinite(raw)) return 1;
@@ -20,8 +17,6 @@ export function tick(v: number, step: number): string {
   if (Math.abs(v) >= 1e6 && step >= 1000) return `$${(v / 1e6).toFixed(step >= 1e6 ? 0 : step >= 1e5 ? 1 : step >= 1e4 ? 2 : 3)}M`;
   return step >= 1000 ? `$${(v / 1000).toFixed(0)}k` : whole(v);
 }
-export const pctText = (v: number) => `${v > 0.05 ? "+" : v < -0.05 ? "−" : ""}${Math.abs(v).toFixed(1)}%`;
-export const belowText = (v: number) => (v < 0.05 ? "At its peak" : `${Number(v.toFixed(1))}% below peak`);
 
 /** How far each point is under the run's running peak, in per cent, from the run's start (Live.tsx). */
 export function belowPeak(c: Pick<Curve, "pot">[], start: number): number[] {

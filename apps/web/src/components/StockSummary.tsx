@@ -7,9 +7,7 @@ import "./stocksummary.css";
 import { useQuery } from "@tanstack/react-query";
 import { useId } from "react";
 import { api } from "../lib/api";
-import { day } from "../lib/fmt";
-import { actionsLine, creditLine, earningsLine, newsNote } from "../lib/summary";
-import { NAME } from "../brand/brand";
+import { SUMMARY_FAILED, actionsLine, creditLine, earningsLine, newsMeta, newsNote, noSummary } from "../lib/summary";
 
 /** `hideEmpty` (S7-20, #1656): the stock sheets leave the block out when there is no card (none yet, or summaries
  *  switched off on this deployment): an empty card at the end of the sheet said only that there was nothing. Where the
@@ -33,15 +31,15 @@ export function StockSummary({ symbol, hideEmpty = false, level: H = "h3" }: { s
           <span className="sk" style={{ height: 15, borderRadius: "var(--r-tag)" }} /><span className="sk" style={{ height: 15, width: "70%", borderRadius: "var(--r-tag)" }} />
         </div>
       ) : q.isError ? (
-        <p className="ss-meta">Couldn't load the summary. The rest of this page is unaffected.</p>
+        <p className="ss-meta">{SUMMARY_FAILED}</p>
       ) : !s ? (
-        <p className="ss-body muted">No summary for {symbol} yet. {NAME} writes one the first time a stock is opened on a trading day, when summaries are switched on.</p>
+        <p className="ss-body muted">{noSummary(symbol)}</p>
       ) : (
         <>
           {s.about && <p className="ss-body">{s.about}</p>}
           {s.news.length > 0 ? (
             <ul className="ss-news" aria-label="Latest news">
-              {s.news.map((n, i) => <li key={i}><span className="ss-body">{n.text}</span><span className="ss-meta">{n.source ? `${n.source} · ` : ""}{day(n.date)}</span></li>)}
+              {s.news.map((n, i) => <li key={i}><span className="ss-body">{n.text}</span><span className="ss-meta">{newsMeta(n)}</span></li>)}
             </ul>
           ) : <p className="ss-body muted">{newsNote(s)}</p>}
           <p className="ss-body">{earningsLine(s)}</p>

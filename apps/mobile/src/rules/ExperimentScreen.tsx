@@ -19,7 +19,7 @@ import { useRunCtx } from "../run";
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
-import { TickLine } from "../ui/Tick";
+import { TickLine } from "../ui/Picked";
 import { Screen } from "../ui/Screen";
 import { Skeleton } from "../ui/Skeleton";
 import { Slider, StepButton } from "../ui/Slider";

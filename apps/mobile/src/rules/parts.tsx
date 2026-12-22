@@ -6,7 +6,7 @@ import { AccessibilityInfo, type StyleProp, View, type ViewStyle, useWindowDimen
 import { HUE_ICONS, type IconName } from "@kaibot/shared/hueIcons";
 import { type HueColours, useTheme } from "../theme";
 import { Button, type ButtonProps } from "../ui/Button";
-import { Tick } from "../ui/Tick";
+import { Tick } from "../ui/Picked";
 import { Icon } from "../ui/Icon";
 import { Press } from "../ui/Press";
 import { T, type TProps } from "../ui/Text";

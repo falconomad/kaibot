@@ -1,28 +1,25 @@
-import type { ReactNode } from "react";
-import { View } from "react-native";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
+import { TICK_IN_MS, TICK_OUT_MS, tickDir } from "@kaibot/shared/tick";
 import { useTheme } from "../theme";
-import { Icon } from "./Icon";
-import { Press } from "./Press";
-import { T } from "./Text";
-import { buzz } from "./platform";
+import { useStill } from "./motion";
 
-/** A tick box with its sentence; the whole row is the target. */
-export function TickLine({ on, onChange, children, disabled }: { on: boolean; onChange: (v: boolean) => void; children: string; disabled?: boolean }) {
-  const t = useTheme();
+/** Behind a figure that moved, a wash in the gain or loss tint comes in (120 ms) and fades (560 ms), as on the web. A
+ *  change of source (`from`: live prices, the engine's row, a close) is not a move of the market: no wash. */
+export function Tick({ value, from, end = false, children }: { value: number | null | undefined; from?: string; /** a column that ends at the right */ end?: boolean; children: ReactNode }) {
+  const t = useTheme(), still = useStill(), o = useSharedValue(0), was = useRef({ value, from }), [up, setUp] = useState(true);
+  useEffect(() => {
+    const dir = was.current.from === from ? tickDir(was.current.value, value) : null;
+    was.current = { value, from };
+    if (!dir || still) return;
+    setUp(dir === "up");
+    o.set(withSequence(withTiming(1, { duration: TICK_IN_MS }), withTiming(0, { duration: TICK_OUT_MS })));
+  }, [value, from, still, o]);
+  const wash = useAnimatedStyle(() => ({ opacity: o.get() }));
   return (
-    <Press scale={0.99} accessibilityRole="checkbox" accessibilityState={{ checked: on, disabled: !!disabled }} accessibilityLabel={children} disabled={disabled} onPress={() => { buzz("toggle"); onChange(!on); }}
-      style={{ flexDirection: "row", gap: t.space[3], minHeight: t.size.tap, alignItems: "flex-start", paddingVertical: t.space[1] }}>
-      <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: on ? t.c.text : t.c.control, backgroundColor: on ? t.c.text : "transparent", alignItems: "center", justifyContent: "center" }}>{on && <Icon d="check" size={14} color={t.c.bg} stroke={3} />}</View>
-      <T size="sm" style={{ flex: 1 }}>{children}</T>
-    </Press>
-  );
-}
-/** The round tick of a picked card; `children`: its place instead of the tick. */
-export function Tick({ on, colour, children }: { on: boolean; colour?: string; children?: ReactNode }) {
-  const t = useTheme(), c = colour ?? t.c.text;
-  return (
-    <View style={{ width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: on ? c : t.c.control, backgroundColor: on ? c : "transparent", alignItems: "center", justifyContent: "center" }}>
-      {on && (children !== undefined ? <T size="cap" weight="700" maxFontSizeMultiplier={1} style={{ color: t.c.bg, lineHeight: 17 }}>{children}</T> : <Icon d="check" size={13} color={t.c.bg} stroke={3.5} />)}
-    </View>
+    <Animated.View style={{ alignSelf: end ? "flex-end" : "flex-start" }}>
+      <Animated.View pointerEvents="none" style={[{ position: "absolute", left: -4, right: -4, top: -1, bottom: -1, borderRadius: t.radius.tag, backgroundColor: up ? t.c.upTint : t.c.downTint }, wash]} />
+      {children}
+    </Animated.View>
   );
 }

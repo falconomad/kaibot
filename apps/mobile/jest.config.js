@@ -6,6 +6,7 @@ const shared = {
     "^virtual:kb-logo-meta$": "<rootDir>/src/logometa.ts",
     "^virtual:kb-logo-tiles$": "<rootDir>/src/logotiles.ts",
     "^(\\.{1,2}/)+(lib/)?api$": "<rootDir>/src/webapi.ts",
+    "^\\.{1,2}/(lib/)?visible$": "<rootDir>/src/visible.ts",
     "^react$": "<rootDir>/node_modules/react",
     "^react/(.*)$": "<rootDir>/node_modules/react/$1",
     "^@tanstack/react-query$": "<rootDir>/node_modules/@tanstack/react-query",

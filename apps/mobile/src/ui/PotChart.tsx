@@ -1,76 +1,128 @@
-// The pot chart, natively (charts_v1 section 2, the web's components/PotChart.tsx): the pot, solid, against the same
-// amount in SPY (dotted; SPY fully invested when the series has no invested share), in three views ($, %, Below
-// peak), one y-axis each. Drawn with react-native-svg (decision 29: the web's chart is hand-drawn SVG too, so the same
-// paths come out of the same maths, packages/shared/src/chart.ts; react-native-svg runs in Expo Go, no extra native
-// code). The figures are read out as one sentence for VoiceOver and TalkBack; a table view comes with the
-// accessibility issue.
-import { useState } from "react";
-import { View } from "react-native";
-import Svg, { Defs, Line, LinearGradient, Path, Stop, Text as SvgText, Circle } from "react-native-svg";
-import { type ChartView, VIEWS, belowText, chartGeometry, pctText } from "@kaibot/shared/chart";
-import { money } from "@kaibot/shared/fmt";
+// The pot chart as the web draws it on a phone (components/PotChart.tsx, compact): the pot, solid, against the dotted
+// SPY line, in three views ($, %, Below peak). The legend above reads the point under the finger, or the last one; the
+// scale at the right, the days under it, and the controls in one row at the foot. The line draws itself once per app
+// start. The same paths come out of the same maths (packages/shared/src/chart.ts), and the words from the web's own file.
+import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { ScrollView, View } from "react-native";
+import { GestureDetector } from "react-native-gesture-handler";
+import Animated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
+import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from "react-native-svg";
+import { NAME } from "@kaibot/shared/brand";
+import { type ChartView, VIEWS, belowText, changePct, chartGeometry, pctText } from "@kaibot/shared/chart";
+import { day, money } from "@kaibot/shared/fmt";
 import type { Curve } from "@kaibot/shared/model";
+import { spyGapText } from "@kaibot/shared/marks";
+import { missingNote, missingSessions } from "@kaibot/shared/sessions";
+import { lastSpyExDividend, spyDividendNote } from "@kaibot/shared/spydividend";
 import { useTheme } from "../theme";
+import { Press } from "./Press";
 import { Segmented } from "./Segmented";
 import { T } from "./Text";
+import { timing, useStill } from "./motion";
+import { useScrub } from "./useScrub";
 
-const H = 200, PAD = { t: 10, r: 8, b: 10, l: 52 };
+const PAD = { t: 12, r: 44, b: 6, l: 4 };
+const whole = (v: number) => `$${Math.round(v).toLocaleString("en-US")}`;
+let drawnOnce = false;
 
-export function PotChart({ data, start, below, endLine, same, caption }: { data: Curve[]; start: number; below: number[];
-  endLine: number | null; same: boolean; caption?: string | null }) {
-  const t = useTheme();
-  const [w, setW] = useState(0);
-  const [view, setView] = useState<ChartView>("usd");
+export interface PotChartProps { data: Curve[]; start: number; /** below the running peak, per point: offers the Below peak view */ peaks?: number[]; endLine?: number | null; /** the dotted line is the same amount in SPY */ same?: boolean;
+  /** where each line's change is measured from */ base?: { pot: number; spy: number; same?: number }; markers?: { session: string; label: string }[]; caption?: string | null; /** beside the view switch: the ranges */ controls?: ReactNode; height?: number;
+  /** another benchmark than SPY: its legend and short name */ benchLabel?: { legend: string; short: string }; views?: boolean; /** offers "Show table" (Results; Home has no room for it) */ table?: boolean }
+
+export function PotChart({ data, start, peaks, endLine = null, same = false, base, markers = [], caption, controls, height = 170, benchLabel, views = true, table = false }: PotChartProps) {
+  const t = useTheme(), still = useStill(), [w, setW] = useState(0), [pick, setView] = useState<ChartView>("usd"), [asTable, setTable] = useState(false), [note, setNote] = useState(false);
+  const hasPeaks = !!peaks && peaks.length === data.length, view: ChartView = !views || (pick === "peak" && !hasPeaks) ? "usd" : pick;
+  const g = useMemo(() => (w > 0 && data.length > 1 ? chartGeometry({ data, start, view, peaks, endLine, same, base, width: w, height, pad: PAD }) : null), [w, data, start, view, peaks, endLine, same, base, height]);
+  const { index, gesture } = useScrub(data.length, w, PAD.l, PAD.r);
+  const [first] = useState(() => !drawnOnce && !still), open = useSharedValue(first ? 0 : 1);
+  useEffect(() => { if (w > 0 && first) { drawnOnce = true; open.set(withDelay(120, withTiming(1, timing("draw")))); } }, [w, first, open]);
+  const reveal = useAnimatedStyle(() => ({ width: open.get() * w }));
+  const late = useAnimatedStyle(() => ({ opacity: open.get() < 1 ? Math.max(0, (open.get() - 0.8) * 5) : 1 }));
   if (data.length < 2)
     return (
-      <View accessibilityLabel="Pot chart: no history yet" style={{ padding: t.space[4], gap: t.space[1] }}>
-        <T weight="600">No history yet</T>
-        <T size="sm" tone="text2">The line starts at the first close and runs next to the S&amp;P 500 from the same start.</T>
+      <View accessible style={{ minHeight: 140, justifyContent: "center", gap: t.space[1], padding: t.space[5], borderWidth: 1, borderColor: t.c.line, borderRadius: t.radius.row }}>
+        <T size="sm" weight="600">No history yet</T><T size="sm" tone="text2">{"The line starts at the first close and runs next to the S&P 500 from the same start."}</T>
       </View>
     );
-  const g = w > 0 ? chartGeometry({ data, start, view, peaks: below, endLine, same, width: w, height: H, pad: PAD }) : null;
-  const last = data.at(-1)!;
-  const spyLast = same && last.spyMatched !== undefined ? last.spyMatched : last.spy;
-  const spyName = same ? "The same amount in SPY" : "S&P 500 (SPY)";
-  const summary = view === "peak" ? `Pot chart, below peak view: ${belowText(below.at(-1) ?? 0)}.`
-    : view === "pct" ? `Pot chart, percent view: pot ${pctText((last.pot / start - 1) * 100)}, ${spyName} ${pctText((spyLast / start - 1) * 100)} since the start.`
-    : `Pot chart: pot ${money(last.pot)}, ${spyName} ${money(spyLast)}, from ${money(start)} at the start, over ${data.length} sessions.`;
+  const last = data[data.length - 1], h = index !== null ? data[index] : null, at = h ?? last, i = index ?? data.length - 1;
+  const spy = (d: Curve) => (same && d.spyMatched !== undefined ? d.spyMatched : d.spy);
+  const from = { pot: base?.pot ?? start, spy: same ? base?.same ?? base?.pot ?? start : base?.spy ?? start };
+  const bench = benchLabel ?? (same ? { legend: "Same amount in SPY", short: "Same in SPY" } : { legend: "SPY, same start", short: "SPY" });
+  const below = peaks?.[i] ?? 0, exDiv = benchLabel ? null : lastSpyExDividend(data.slice(1).map((d) => d.session));
+  const gap = missingNote(missingSessions(data.filter((d) => !d.live).map((d) => d.session)), day), spyGap = benchLabel ? null : spyGapText(data.filter((d) => d.spyMissing).length);
+  const top = g?.ticks.at(-1), low = g?.ticks[0], px = (k: number) => PAD.l + (k / (data.length - 1)) * (w - PAD.l - PAD.r);
+  const said = view === "peak" ? `Pot ${belowText(peaks?.at(-1) ?? 0)}${endLine ? `; the rule ends at ${Number(endLine.toFixed(1))}% below peak` : ""}`
+    : view === "pct" ? `Pot ${pctText((last.pot / from.pot - 1) * 100)} versus ${bench.short} ${pctText((spy(last) / from.spy - 1) * 100)}` : `Pot ${money(last.pot)} versus ${bench.short} ${money(spy(last))}`;
+  const line = view === "peak" ? t.c.sDown : t.c.sPot;
+  const yAt = (k: number) => { if (!g) return 0; const v = view === "peak" ? -(peaks?.[k] ?? 0) : view === "pct" ? (data[k].pot / from.pot - 1) * 100 : data[k].pot; return PAD.t + (1 - (v - g.lo) / (g.hi - g.lo)) * (height - PAD.t - PAD.b); };
   return (
-    <View style={{ gap: t.space[3] }}>
-      <Segmented label="Chart view" items={VIEWS} value={view} onChange={setView} />
-      <View accessible accessibilityRole="image" accessibilityLabel={summary} onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ height: H }}>
-        {g && (
-          <Svg width={w} height={H}>
-            <Defs>
-              <LinearGradient id="fill" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor={t.c.sPot} stopOpacity={0.22} />
-                <Stop offset="1" stopColor={t.c.sPot} stopOpacity={0} />
-              </LinearGradient>
-            </Defs>
-            {g.ticks.map((k) => (
-              <Line key={k.v} x1={PAD.l} x2={w - PAD.r} y1={k.y} y2={k.y} stroke={t.c.sGrid} strokeWidth={1} />
-            ))}
-            {g.ticks.map((k) => (
-              <SvgText key={`l${k.v}`} x={PAD.l - 6} y={k.y + 4} fontSize={t.type.cap - 2} fill={t.c.text3} textAnchor="end">{k.label}</SvgText>
-            ))}
-            <Line x1={PAD.l} x2={w - PAD.r} y1={g.zeroY} y2={g.zeroY} stroke={t.c.lineStrong} strokeWidth={1} />
-            {g.endY !== null && <Line x1={PAD.l} x2={w - PAD.r} y1={g.endY} y2={g.endY} stroke={t.c.loss} strokeWidth={1} strokeDasharray="4 4" />}
-            <Path d={g.area} fill="url(#fill)" />
-            {g.spy ? <Path d={g.spy} stroke={t.c.sSpy} strokeWidth={2} strokeDasharray="2 4" strokeLinecap="round" fill="none" /> : null}
-            <Path d={g.pot} stroke={view === "peak" ? t.c.loss : t.c.sPot} strokeWidth={2} fill="none" strokeLinejoin="round" />
-            {g.last && <Circle cx={g.last.x} cy={g.last.y} r={4} fill={view === "peak" ? t.c.loss : t.c.sPot} />}
-          </Svg>
-        )}
+    <View style={{ gap: t.space[2] }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: t.space[5], rowGap: t.space[1] }}>
+        {h && <T size="sm" weight="600">{day(h.session)}</T>}
+        <Key colour={line}>{view === "peak" ? <T size="sm" tone="text2">{NAME} <T size="sm" weight="600">{belowText(below)}</T>{endLine ? ` · ends the rule at ${Number(endLine.toFixed(1))}%` : ""}</T>
+          : <T size="sm" tone="text2">{NAME} <T size="sm" weight="600">{whole(at.pot)}</T> {changePct(at.pot, from.pot)}</T>}</Key>
+        {view !== "peak" && <Key colour={t.c.sSpy} dotted><T size="sm" style={{ color: t.c.sSpyInk }}>{bench.legend}{!h && last.spyClose ? " (last close)" : ""} <T size="sm" weight="600">{whole(spy(at))}</T> {changePct(spy(at), from.spy)}</T></Key>}
       </View>
-      {view !== "peak" ? (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: t.space[4] }}>
-          <T size="sm"><T size="sm" style={{ color: t.c.sPot }}>━ </T>Pot {view === "usd" ? money(last.pot) : pctText((last.pot / start - 1) * 100)}</T>
-          <T size="sm" tone="text2"><T size="sm" style={{ color: t.c.sSpy }}>┅ </T>{spyName} {view === "usd" ? money(spyLast) : pctText((spyLast / start - 1) * 100)}</T>
-        </View>
-      ) : (
-        <T size="sm" tone="text2">{belowText(below.at(-1) ?? 0)}{endLine ? ` · the rule ends at ${endLine}% below its peak` : ""}</T>
+      {caption !== null && caption !== undefined && <T size="cap" tone="text2">{caption || "\u00a0"}</T>}
+      {exDiv && (note ? <T size="cap" tone="text2">{spyDividendNote(exDiv, day)}</T>
+        : <Press onPress={() => setNote(true)} accessibilityLabel="SPY paid a dividend in this view. Show the note" hitSlop={8} style={{ flexDirection: "row", alignItems: "center", gap: t.space[2], minHeight: 28, alignSelf: "flex-start" }}>
+          <View style={{ width: 18, height: 18, borderRadius: 9, borderWidth: 1, borderColor: t.c.lineStrong, alignItems: "center", justifyContent: "center" }}><T maxFontSizeMultiplier={1} style={{ fontSize: 12, lineHeight: 15 }} tone="text2">i</T></View><T size="cap" tone="text2">SPY paid a dividend in this view</T></Press>)}
+      {gap && <T size="cap" tone="text2">{gap}</T>}
+      {spyGap && <T size="cap" tone="text2">{`${spyGap}.`}</T>}
+      {asTable ? <Table data={data} spy={spy} bench={bench.legend} peaks={hasPeaks ? peaks : undefined} /> : (
+        <>
+          <GestureDetector gesture={gesture}>
+            <View accessible accessibilityRole="image" accessibilityLabel={`${said} at the end${markers.length ? `; ${markers.length} settings change${markers.length === 1 ? "" : "s"} marked` : ""}`} onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ height }}>
+              {g && (
+                <>
+                  <Svg width={w} height={height} style={{ position: "absolute" }}>
+                    {g.ticks.map((k) => <Line key={k.v} x1={PAD.l} x2={w - PAD.r} y1={k.y} y2={k.y} stroke={t.c.line} strokeWidth={0.5} strokeDasharray="2 3" />)}
+                    <Line x1={PAD.l} x2={w - PAD.r} y1={g.zeroY} y2={g.zeroY} stroke={t.c.lineStrong} strokeWidth={1} />
+                    {markers.map((m) => { const k = data.findIndex((d) => d.session >= m.session); return k > 0 ? <Line key={m.session + m.label} x1={px(k)} x2={px(k)} y1={PAD.t} y2={height - PAD.b} stroke={t.c.ai} strokeWidth={1} strokeDasharray="4 4" /> : null; })}
+                    {g.endY !== null && <Line x1={PAD.l} x2={w - PAD.r} y1={g.endY} y2={g.endY} stroke={t.c.lossLine} strokeWidth={1} />}
+                  </Svg>
+                  <Animated.View style={[{ position: "absolute", left: 0, top: 0, bottom: 0, overflow: "hidden" }, reveal]}>
+                    <Svg width={w} height={height}>
+                      <Defs><LinearGradient id="pot" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={t.c.sPot} stopOpacity={0.34} /><Stop offset="1" stopColor={t.c.sPot} stopOpacity={0.02} /></LinearGradient></Defs>
+                      <Path d={g.area} fill={view === "peak" ? t.c.sDown : "url(#pot)"} fillOpacity={view === "peak" ? 0.24 : 1} />
+                      {g.spy ? <Path d={g.spy} stroke={t.c.sSpy} strokeWidth={1.5} strokeDasharray="0.1 5" strokeLinecap="round" strokeLinejoin="round" fill="none" /> : null}
+                      <Path d={g.pot} stroke={line} strokeWidth={view === "peak" ? 2 : 2.5} strokeLinejoin="round" strokeLinecap="round" fill="none" />
+                      {h && <><Line x1={px(i)} x2={px(i)} y1={PAD.t} y2={height - PAD.b} stroke={t.c.stale} strokeWidth={1} strokeDasharray="3 3" /><Circle cx={px(i)} cy={yAt(i)} r={5} fill={line} stroke={t.c.surface} strokeWidth={2} /></>}
+                    </Svg>
+                  </Animated.View>
+                  {view !== "peak" && g.last && !h && <Animated.View style={[{ position: "absolute", left: g.last.x - 9, top: g.last.y - 9, width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, borderColor: `${t.c.live}59`, alignItems: "center", justifyContent: "center" }, late]}><View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: t.c.live }} /></Animated.View>}
+                  {markers.map((m) => { const k = data.findIndex((d) => d.session >= m.session); return k > 0 ? <T key={`l${m.session}${m.label}`} size="cap" tone="ai" maxFontSizeMultiplier={1.1} style={{ position: "absolute", top: 0, left: Math.min(px(k) + 4, w - 64) }}>{m.label}</T> : null; })}
+                  {top && <T size="cap" tone="text2" maxFontSizeMultiplier={1.1} style={{ position: "absolute", right: 0, top: top.y - 9 }}>{top.label}</T>}
+                  {low && low !== top && <T size="cap" tone="text2" maxFontSizeMultiplier={1.1} style={{ position: "absolute", right: 0, top: low.y - 9 }}>{low.label}</T>}
+                </>
+              )}
+            </View>
+          </GestureDetector>
+          <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flexDirection: "row", justifyContent: "space-between" }}><T size="cap" tone="text2">{day(data[0].session)}</T><T size="cap" tone="text2">{last.live ? "now" : day(last.session)}</T></View>
+        </>
       )}
-      {caption ? <T size="cap" tone="text3">{caption}</T> : null}
+      {(views || controls || table) && <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: t.space[2] }}>
+        {views && <Segmented dense label="Chart view" items={VIEWS.filter(([k]) => k !== "peak" || hasPeaks)} value={view} onChange={setView} />}{controls}
+        {table && <Press onPress={() => setTable(!asTable)} style={{ minHeight: t.size.tap, justifyContent: "center", paddingHorizontal: t.space[3], borderWidth: 1, borderColor: t.c.control, borderRadius: t.radius.pill, backgroundColor: t.c.surface2 }}><T size="sm" weight="600">{asTable ? "Show chart" : "Show table"}</T></Press>}
+      </View>}
     </View>
+  );
+}
+function Key({ colour, dotted = false, children }: { colour: string; dotted?: boolean; children: ReactNode }) {
+  const t = useTheme();
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[2], flexShrink: 1 }}>
+      <Svg width={18} height={4} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><Line x1={1.5} x2={16.5} y1={2} y2={2} stroke={colour} strokeWidth={dotted ? 3 : 2.5} strokeDasharray={dotted ? "0.1 5" : undefined} strokeLinecap="round" /></Svg>{children}
+    </View>
+  );
+}
+function Table({ data, spy, bench, peaks }: { data: Curve[]; spy: (d: Curve) => number; bench: string; peaks?: number[] }) {
+  const t = useTheme(), cell = { flex: 1, textAlign: "right" as const };
+  return (
+    <ScrollView nestedScrollEnabled style={{ maxHeight: 260 }} accessibilityLabel="Pot and SPY by session">
+      <View style={{ flexDirection: "row", gap: t.space[2], paddingVertical: t.space[2] }}><T size="cap" tone="text2" style={{ flex: 1 }}>Session</T><T size="cap" tone="text2" style={cell}>Pot</T><T size="cap" tone="text2" style={cell}>{bench}</T>{peaks && <T size="cap" tone="text2" style={cell}>Below peak</T>}</View>
+      {data.map((d, i) => <View key={d.session} accessible style={{ flexDirection: "row", gap: t.space[2], paddingVertical: t.space[2], borderTopWidth: 1, borderTopColor: t.c.line }}>
+        <T size="cap" style={{ flex: 1 }}>{day(d.session)}</T><T size="cap" style={cell}>{money(d.pot)}</T><T size="cap" style={cell}>{money(spy(d))}</T>{peaks && <T size="cap" style={cell}>{`${Number(peaks[i].toFixed(1))}%`}</T>}</View>)}
+    </ScrollView>
   );
 }
