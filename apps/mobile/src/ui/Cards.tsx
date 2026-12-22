@@ -1,0 +1,145 @@
+// The plain cards of the clean-up (owner, 22 Dec 2026; values: cleanup.md 1), the web's components/Cards.tsx under the same
+// names and props: one list card with rows, a section's head, the status card with its ring, three facts under a hairline,
+// one card for "nothing here", an error or loading. The colour lives in the small icon squares and the state words.
+import { Children, Fragment, type ReactNode, isValidElement, useEffect } from "react";
+import { useRouter } from "expo-router";
+import { View, useWindowDimensions } from "react-native";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Svg, { Circle, Path } from "react-native-svg";
+import { CARD_ICON, type CardIcon, STATE_MARK, type StateTone } from "@kaibot/shared/cardicons";
+import { TILE_ICON, type TileIcon } from "@kaibot/shared/tileicons";
+import { type Tone, useTheme } from "../theme";
+import { Icon } from "./Icon";
+import { Press } from "./Press";
+import { Bar } from "./Skeleton";
+import { MAX_SCALE, T } from "./Text";
+import { timing, useStill } from "./motion";
+import { face } from "./platform";
+
+/** An icon's name in either set, or any path on a 24 box. */
+export type IconD = TileIcon | CardIcon | (string & {});
+const ICONS: Record<string, string> = { ...TILE_ICON, ...CARD_ICON };
+const path = (d: IconD) => ICONS[d] ?? d;
+const hidden = { accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" } as const;
+const CORNER = 20;
+const useCard = () => { const t = useTheme(); return { backgroundColor: t.c.surface, borderWidth: 1, borderColor: t.c.line, borderRadius: CORNER, overflow: "hidden" as const }; };
+
+/** The rows of `children`, fragments opened, so the line stands between any two. */
+const flat = (n: ReactNode): ReactNode[] => Children.toArray(n).flatMap((c) => (isValidElement<{ children?: ReactNode }>(c) && c.type === Fragment ? flat(c.props.children) : [c]));
+export function ListCard({ children, label, testID }: { children: ReactNode; label?: string; testID?: string }) {
+  const t = useTheme(), card = useCard();
+  return <View style={card} accessibilityLabel={label} testID={testID}>{flat(children).map((c, i) => <View key={isValidElement(c) && c.key !== null ? c.key : i} style={i ? { borderTopWidth: 1, borderTopColor: t.c.line } : undefined}>{c}</View>)}</View>;
+}
+
+export interface RowState { tone: StateTone; word: string; /** when it was so */ time?: string | null }
+export interface ListRowProps { icon?: IconD; tone?: Tone; /** in place of the icon: a company's tile, a picture */ lead?: ReactNode; title: ReactNode; sub?: ReactNode;
+  state?: RowState; end?: ReactNode; /** a page */ to?: string; /** a sheet */ onPress?: () => void; danger?: boolean; selected?: boolean; label?: string; hint?: string; testID?: string }
+
+export function CardChip({ icon, tone = "grey", big = false }: { icon: IconD; tone?: Tone; big?: boolean }) {
+  const t = useTheme(), k = t.tone(tone), box = big ? 56 : 36;
+  return <View {...hidden} style={{ width: box, height: box, borderRadius: big ? t.radius.row : t.radius.input, borderWidth: 1, borderColor: k.l, backgroundColor: k.t, alignItems: "center", justifyContent: "center" }}><Icon d={path(icon)} size={big ? 28 : 20} color={k.c} /></View>;
+}
+
+/** One row; the whole row is the target. The chevron shows only where a tap leads somewhere. */
+export function ListRow({ icon, tone = "grey", lead, title, sub, state, end, to, onPress, danger, selected, label, hint, testID }: ListRowProps) {
+  const t = useTheme(), router = useRouter(), go = to ? () => router.push(to as never) : onPress;
+  const box = { flexDirection: "row" as const, alignItems: "center" as const, gap: t.space[3], minHeight: 60, paddingVertical: 11, paddingHorizontal: 14, backgroundColor: selected ? t.c.accentTint : undefined };
+  const inside = (<>
+    {lead ?? (icon ? <CardChip icon={icon} tone={tone} /> : null)}
+    <View style={{ flex: 1, minWidth: 0 }}>
+      {typeof title === "string" ? <T size="sm" weight="600" tone={danger ? "down" : "text"}>{title}</T> : title}
+      {typeof sub === "string" ? <T size="cap" tone="text2">{sub}</T> : sub}
+    </View>
+    {state && <View style={{ maxWidth: "46%", alignItems: "flex-end" }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[1] }}><Icon d={STATE_MARK[state.tone]} size={14} stroke={3} color={t.tone(state.tone).c} /><T size="cap" weight="600" style={{ color: t.tone(state.tone).c, flexShrink: 1, textAlign: "right" }}>{state.word}</T></View>
+      {state.time ? <T size="cap" tone="text2">{state.time}</T> : null}</View>}
+    {end}
+    {go && <Icon d="chevron" size={18} color={t.c.text3} />}
+  </>);
+  return go ? <Press scale={0.985} onPress={go} accessibilityRole={to ? "link" : "button"} accessibilityState={selected === undefined ? undefined : { selected }} accessibilityLabel={label} accessibilityHint={hint} testID={testID} style={box}>{inside}</Press>
+    : <View accessible={!end} accessibilityLabel={label} testID={testID} style={box}>{inside}</View>;
+}
+
+/** A group's heading, with a count or one small way on at its right. */
+export function SectionHead({ children, count, countTone, action }: { children: string; count?: string; countTone?: Tone; action?: { label: string; to?: string; onPress?: () => void } }) {
+  const t = useTheme(), router = useRouter();
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: t.space[3], marginTop: t.space[2], marginBottom: -6, marginHorizontal: 2 }}>
+      <T weight="600" accessibilityRole="header" style={{ flexShrink: 1 }}>{children}</T>
+      {count ? <T size="cap" weight="500" tone="text2" style={[{ flexShrink: 1, textAlign: "right" }, countTone && { color: t.tone(countTone).c }]}>{count}</T> : null}
+      {action && <Press accessibilityRole={action.to ? "link" : "button"} onPress={action.to ? () => router.push(action.to as never) : action.onPress} style={{ minHeight: t.size.tap, marginVertical: -t.space[3], justifyContent: "center" }}><T size="sm" weight="500" tone="accent">{action.label}</T></Press>}
+    </View>
+  );
+}
+
+export interface CardFact { label: string; value: string; icon?: IconD; tone?: Tone; /** the value's own colour: an old check-in */ valueTone?: Tone }
+/** Three facts under a card's head. `widths`: the outer two fixed, as on the status card. */
+export function FactStrip({ facts, fixed = false }: { facts: CardFact[]; fixed?: boolean }) {
+  const t = useTheme(), w = useWindowDimensions(), big = w.fontScale > 1.1, icons = w.width > 360 && !big;
+  return (
+    <View style={{ flexDirection: big ? "column" : "row", borderTopWidth: 1, borderTopColor: t.c.line }}>
+      {facts.map((f, i) => (
+        <View key={f.label} accessible accessibilityLabel={`${f.label}: ${f.value}`} style={[{ paddingTop: big ? t.space[2] : 11, paddingBottom: big ? t.space[2] : t.space[3], paddingLeft: i && !big ? 9 : 14, paddingRight: t.space[1], borderColor: t.c.line },
+          i > 0 && (big ? { borderTopWidth: 1 } : { borderLeftWidth: 1 }), big ? { flexDirection: "row", justifyContent: "space-between", gap: t.space[3], paddingRight: 14 } : fixed && i !== 1 ? { width: i ? 112 : 106 } : { flex: 1, minWidth: 0 }]}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[1] }}>{f.icon && icons ? <Icon d={path(f.icon)} size={14} color={t.tone(f.tone ?? "grey").c} /> : null}<T size="cap" tone="text2" style={{ letterSpacing: -0.13 }}>{f.label}</T></View>
+          <T size="sm" weight="600" style={[{ fontSize: 14.5, lineHeight: 20, flexShrink: 1 }, f.valueTone && { color: t.tone(f.valueTone).c }]}>{f.value}</T>
+        </View>))}
+    </View>
+  );
+}
+
+function Ring({ tone, icon }: { tone: Tone; icon?: IconD }) {
+  const t = useTheme(), k = t.tone(tone), still = useStill(), a = useSharedValue(still || !icon ? 1 : 0);
+  useEffect(() => { if (!still && icon) a.set(withTiming(1, timing("slow"))); }, [a, icon, still]);
+  const turn = useAnimatedStyle(() => ({ transform: [{ rotate: `${(a.get() - 1) * 270}deg` }] }));
+  return (
+    <View {...hidden} style={{ width: 76, height: 76, alignItems: "center", justifyContent: "center" }}>
+      <Svg width={76} height={76} viewBox="0 0 76 76" style={{ position: "absolute" }}><Circle cx={38} cy={38} r={35} stroke={k.l} strokeWidth={2} fill="none" /><Circle cx={38} cy={38} r={27} fill={k.t} /></Svg>
+      {icon ? <><Animated.View style={[{ position: "absolute", width: 76, height: 76 }, turn]}><Svg width={76} height={76} viewBox="0 0 76 76"><Path d="M38 3 A35 35 0 0 1 73 38" stroke={k.c} strokeWidth={3.5} strokeLinecap="round" fill="none" /></Svg></Animated.View><Icon d={path(icon)} size={32} stroke={1.9} color={k.c} /></> : null}
+    </View>
+  );
+}
+/** A page's one state: the ring with its icon, the word, one sentence, the facts. `loading` keeps its height. */
+export function StatusCard({ tone, icon, title, line, facts, onPress, loading = false, label, testID }: { tone: Tone; icon: IconD; title: string; line?: string; facts?: CardFact[];
+  onPress?: () => void; loading?: boolean; label?: string; testID?: string }) {
+  const t = useTheme(), card = useCard();
+  const box = { flexDirection: "row" as const, alignItems: "center" as const, gap: t.space[4], paddingVertical: t.space[4], paddingLeft: t.space[4], paddingRight: t.space[3] };
+  const inside = (<>
+    <Ring key={loading ? "wait" : `${tone}${icon}`} tone={loading ? "grey" : tone} icon={loading ? undefined : icon} />
+    <View style={{ flex: 1, minWidth: 0, gap: loading ? t.space[2] : 3 }}>
+      {loading ? <><Bar w="45%" h={22} /><Bar w="80%" h={14} /></> : <>
+        <T maxFontSizeMultiplier={MAX_SCALE} style={{ fontSize: 24, lineHeight: 28, letterSpacing: -0.24, fontFamily: face("600") }}>{title}</T>
+        {line ? <T size="sm" tone="text2" style={{ lineHeight: 20 }}>{line}</T> : null}</>}
+    </View>
+    {onPress && !loading ? <Icon d="chevron" size={18} color={t.c.text3} /> : null}
+  </>);
+  const said = line ? `${title}. ${line}` : title, alert = tone === "red" && !loading;
+  return (
+    <View style={card} testID={testID} accessibilityLiveRegion={alert ? "assertive" : "none"}>
+      {onPress && !loading ? <Press scale={0.985} onPress={onPress} accessibilityLabel={said} accessibilityHint="Opens the details" style={box}>{inside}</Press>
+        : <View accessible accessibilityRole={loading ? "progressbar" : alert ? "alert" : undefined} accessibilityLabel={loading ? label ?? "Loading" : said} style={box}>{inside}</View>}
+      {facts && <FactStrip fixed facts={facts} />}
+    </View>
+  );
+}
+
+/** Nothing here yet, or an error: what it is, what comes next, one way on. */
+export function StateCard({ icon = "empty", tone = "grey", title, children, action }: { icon?: IconD; tone?: Tone; title: string; children?: ReactNode; action?: ReactNode }) {
+  const t = useTheme(), card = useCard();
+  return (
+    <View accessibilityRole={tone === "amber" || tone === "red" ? "alert" : undefined} style={[card, { alignItems: "center", gap: t.space[2], paddingVertical: 26, paddingHorizontal: 22 }]}>
+      <CardChip big icon={icon} tone={tone} /><T weight="600" style={{ textAlign: "center" }} accessibilityRole="header">{title}</T>
+      {typeof children === "string" ? <T size="sm" tone="text2" style={{ textAlign: "center" }}>{children}</T> : children}{action}
+    </View>
+  );
+}
+
+/** A list card at its final height while its rows load. */
+export function ListLoading({ rows = 4, label = "Loading" }: { rows?: number; label?: string }) {
+  const t = useTheme(), card = useCard();
+  return (
+    <View accessible accessibilityRole="progressbar" accessibilityLabel={label} style={card}>{Array.from({ length: rows }, (_, i) => (
+      <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: t.space[3], minHeight: 60, paddingHorizontal: 14, borderTopWidth: i ? 1 : 0, borderTopColor: t.c.line }}>
+        <Bar w={36} h={36} s="box" /><View style={{ flex: 1, gap: t.space[2] }}><Bar w="40%" h={12} /><Bar w="65%" h={10} /></View></View>))}</View>
+  );
+}
