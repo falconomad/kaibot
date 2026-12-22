@@ -216,7 +216,8 @@ def test_the_version_in_force_at_the_open_counts(fx):
 
 @pytest.mark.parametrize(("settings", "ok"), [
     ({"rule": "mom_12_1_band"}, True), ({"rule": "trend_momentum"}, True), ({"schedule": "monthly"}, True),
-    ({"daily_loss_pct": 2}, False), ({"daily_loss_pct": None}, True), ({"pass_cap": False}, True),
+    ({"daily_loss_pct": 2}, True), ({"daily_loss_pct": 50}, False), ({"daily_loss_pct": None}, True),
+    ({"pass_cap": False}, True), ({"test_on_past_prices": False}, True), ({"test_on_past_prices": True}, True),
     ({"max_name_pct": None}, True), ({"universe": "picked", "universe_symbols": ["AAPL"]}, False),
     ({"universe": "list", "universe_list_id": 3}, False), ({"enter_top_pct": 40, "exit_top_pct": 30}, False)])
 def test_a_setting_it_does_not_simulate_is_refused_never_ignored(fx, settings, ok):
@@ -241,7 +242,7 @@ def test_every_setting_the_engine_reads_is_simulated_or_named_as_not():
     """A setting a later story makes live lands in neither set: this fails until a side run knows it."""
     from kaibot.engine.run_profile import ENGINE_READS
 
-    assert {"daily_loss_pct"} == ENGINE_READS - sr.SIMULATED - sr.NO_VENUE
+    assert not ENGINE_READS - sr.SIMULATED - sr.NO_VENUE
     assert not sr.SIMULATED & sr.NO_VENUE
 
 
@@ -311,10 +312,16 @@ def test_with_an_empty_book_the_rule_changes_and_the_old_rules_targets_are_not_b
     assert srv.days[1][-1]["ledger"] == [] and srv.runs[1]["state"]["rule"] == "mom_12_1_band"
 
 
-def test_the_trend_momentum_trial_never_opens_another_rule_without_the_filter(fx):
+@pytest.mark.parametrize("rule", ["trend_momentum", "mom_12_1_band"])
+@pytest.mark.parametrize("tested", [True, False])
+def test_a_custom_run_never_waits_for_a_test_on_past_prices(fx, rule, tested):
+    """The owner, 22 Dec 2026: a missing, failed or skipped test never blocks a Custom paper run. Flexible still waits
+    (test_no_filter_off_session_before_its_trial_row)."""
     data, i0 = fx
-    srv = Server(custom(data, i0, rule="mom_12_1_band", market_filter=False), trial=True)
-    assert evening(srv, data, i0)[0]["played"] == 0 and "without the market filter" in srv.notes[1]
+    srv = Server(custom(data, i0, rule=rule, market_filter=False, test_on_past_prices=tested), trial=False)
+    assert evening(srv, data, i0 + 1)[0]["played"] == 2 and srv.notes == {}
+    r, *_ = sr.rule_for(srv.runs[1], srv.runs[1]["versions"][0], False)
+    assert r.name == rule and r.strategy.market_filter is False
 
 
 # ------------------------------------------------------------------ the book
@@ -544,3 +551,70 @@ def test_no_session_starts_once_the_window_is_reached(fx, monkeypatch):
     monkeypatch.setattr(sr, "around_close", lambda now: next(answers))
     out, views = evening(srv, data, i0 + 5)
     assert out["played"] == 2 == len(views) and out["waiting"] == {} and out["failed"] == []
+
+
+# ------------------------------------------------------------------ the daily loss cap (Product, 22 Dec 2026)
+
+
+@pytest.mark.parametrize(("kind", "settings", "cap"), [
+    ("guided", {}, 1.5), ("flexible", {}, 1.5), ("custom", {}, 1.5),  # the level's own stop, as on the main run
+    ("guided", {"level": "aggressive"}, 3.0), ("custom", {"level": "conservative"}, 0.75),
+    ("custom", {"daily_loss_pct": 1.5}, 1.5), ("custom", {"daily_loss_pct": 5}, 5.0),
+    ("custom", {"daily_loss_pct": None}, None)])
+def test_every_profile_has_the_cap_the_main_run_has(kind, settings, cap):
+    v = version(**settings)
+    _, pol, p = sr.rule_for({"id": 1, "profile_id": 7, "kind": kind}, v, False)
+    assert sr.loss_cap(p, pol) == cap
+
+
+def _buy_day(fx, **settings):
+    """A Custom side run one session before it buys while it holds stocks: (server, data, the buy session's index)."""
+    data, i0 = fx
+    ref = whole(data, i0, i0 + 120)
+    held = {str(r["date"]): r["positions"] for r in ref.book.daily}
+    i = next(f["i"] for f in ref.fills if f["side"] == "buy" and held[str(data.dates[f["i"] - 1])] >= 5)
+    srv = Server(custom(data, i0, **settings))
+    while srv.runs[1]["last_session"] != str(data.day(i - 1)):
+        evening(srv, data, i - 1)
+    return srv, data, i
+
+
+def _shift(data, i, *, opens=None, closes=None):
+    import copy
+
+    v = copy.copy(ld.as_of(data, i))
+    if opens is not None:
+        v.raw_o = v.raw_o.copy()
+        v.raw_o[i] = v.raw_c[i - 1] * opens
+    if closes is not None:
+        v.raw_c = v.raw_c.copy()
+        v.raw_c[i] = v.raw_c[i - 1] * closes
+    return v
+
+
+def _buys(srv):
+    return [x for x in srv.days[1][-1]["ledger"] if x["side"] == "buy"]
+
+
+def test_a_custom_run_with_the_cap_on_plays_and_a_bad_open_stops_its_buys(fx):
+    srv, data, i = _buy_day(fx, daily_loss_pct=1.5)
+    v = _shift(data, i, opens=0.9)
+    out, _ = evening(srv, data, i, loader=lambda d, now: v)
+    assert out["waiting"] == {} and out["played"] == 1 and _buys(srv) == []
+    assert "daily loss cap" in srv.notes[1] and str(data.day(i)) in srv.notes[1]
+
+
+def test_buys_on_a_day_the_cap_was_passed_later_say_what_the_main_run_may_have_done(fx):
+    srv, data, i = _buy_day(fx, daily_loss_pct=1.5)
+    v = _shift(data, i, opens=1.0, closes=0.9)
+    evening(srv, data, i, loader=lambda d, now: v)
+    assert _buys(srv) and {x["reason"] for x in _buys(srv)} == {sr.MAYBE_STOPPED}
+    assert "main run" in sr.MAYBE_STOPPED and len(sr.MAYBE_STOPPED) <= 200
+
+
+def test_with_the_cap_off_or_a_calm_day_a_buy_is_a_buy(fx):
+    for settings, closes in (({"daily_loss_pct": None}, 0.9), ({"daily_loss_pct": 1.5}, 1.0)):
+        srv, data, i = _buy_day(fx, **settings)
+        v = _shift(data, i, opens=1.0, closes=closes)
+        evening(srv, data, i, loader=lambda d, now, v=v: v)
+        assert _buys(srv) and {x["reason"] for x in _buys(srv)} == {"buy"} and 1 not in srv.notes

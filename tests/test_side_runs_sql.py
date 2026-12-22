@@ -212,6 +212,17 @@ def test_a_filter_switched_off_later_records_no_session_without_the_trial(db):
 
 
 @needs_pg
+def test_a_custom_run_without_the_filter_never_waits_for_the_trial(db):
+    """The owner, 22 Dec 2026: no test on past prices blocks a Custom paper run, at the start or at a session."""
+    p = do_save("custom", "Mine", {"market_filter": False})
+    assert live()["nofilter_trial"] is False
+    r = j(start(p["id"]))
+    assert r["market_filter_off"] is True and r["not_tested"] is True
+    days = past(r["id"])
+    assert helper(record(r["id"], None, days[0]))["recorded"] is True
+
+
+@needs_pg
 def test_once_per_session_in_order_never_revised(db):
     p = do_save("guided", "Bold", {"level": "aggressive"})
     live()

@@ -244,7 +244,7 @@ export interface SideRun {
   last_session: string | null;      // null: "First numbers after tonight's run"
   equity: number | null; day_change_pct: number | null; total_change_pct: number | null;
   positions: number;                // how many stocks it holds
-  note: string | null; note_at: string | null; // why it waits (prices not ready, a setting not simulated)
+  note: string | null; note_at: string | null; // why it waits, or what stopped its buys in the last session
 }
 export interface SideRunResults {
   label: string; run: SideRun;
@@ -260,7 +260,7 @@ export interface SideRunResults {
 
 | RPC (owner only) | args | returns |
 |---|---|---|
-| `kb_side_run_start` | `p_profile: number`, `p_amount: number` (1,000-100,000), `p_idem: string` | `SideRun`. `55000` with hint `side_runs`, `market_filter` (waits for the `trend_momentum~nofilter` trial) or `profile` (it already has one); `54000`: more than 5 |
+| `kb_side_run_start` | `p_profile: number`, `p_amount: number` (1,000-100,000), `p_idem: string` | `SideRun`. `55000` with hint `side_runs`, `market_filter` (Flexible only: waits for the `trend_momentum~nofilter` trial) or `profile` (it already has one); `54000`: more than 5 |
 | `kb_side_run_stop` | `p_id: number` | `SideRun` |
 | `kb_side_run_list` | - | `SideRun[]`, oldest first |
 | `kb_side_run_results` | `p_id: number`, `p_days?: number` (1-1000, default 400) | `SideRunResults` |
@@ -273,5 +273,10 @@ The first session is the first one that opens after the start; a saved profile v
 the main run. A session is recorded once and never revised. Known differences from the main run: orders fill at the
 closing print (the replay the tracking page uses), and the run end is judged on the close and sold at the next close.
 Custom's rule, its settings and its stocks are simulated as the main run applies them. A side run waits, with the reason
-in `note`, when its profile sets a daily loss cap (it acts during the day), names another rule while stocks are held, or
-switches the market filter off for `mom_12_1_band`.
+in `note`, when its profile names another rule while stocks are held. A Flexible run without the market filter waits for
+the `trend_momentum~nofilter` trial. A Custom run never waits for any test on past prices, missing, skipped or failed.
+
+**Known gap, show it with every side run's results:** the daily loss cap. The main run checks it every minute; a side run
+knows opening and closing prices only. When the book opens past the cap it buys nothing that day (`note` says so). When
+the cap was passed only later in the day, the day's buys stand and their ledger `reason` reads "buy (the daily loss cap
+was passed by the close: the main run may not have bought)". A cap passed and won back within the day is not seen.

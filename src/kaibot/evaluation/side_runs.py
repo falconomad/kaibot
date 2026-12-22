@@ -24,10 +24,15 @@ One session of one side run:
    (The live engine checks it each minute and sells at once: a side run's exit is a session later.)
 The session is recorded once, in order (0108 refuses anything else); a repeat changes nothing.
 
-Refused, never guessed: a profile that saves a setting this module does not simulate (Custom's daily loss cap acts
-during the day, a side run sees closes only); another rule while the book still holds the old rule's stocks (as the live
-engine: start a new run); a session without the market
-filter before the registry holds the `trend_momentum~nofilter` trial row (0108 checks it too).
+The daily loss cap (every profile has one: the level's, or Custom's own) stops new buys for the day. The main run checks
+it every minute; a side run knows opens and closes. A book that opens past the cap buys nothing that day, as the main
+run would. A cap passed only later in the day is not acted on (the close is not known at 15:50): the day's buys stand
+and each says so in the ledger (`MAYBE_STOPPED`).
+
+Refused, never guessed: a profile that saves a setting this module does not simulate; another rule while the book still
+holds the old rule's stocks (as the live engine: start a new run); a Flexible session without the market filter before
+the registry holds the `trend_momentum~nofilter` trial row (0108 checks it too). A Custom run never waits for a test on
+past prices, missing, skipped or failed (the owner, 22 Dec 2026).
 
 The hold-out (config/holdout.yaml): these sessions are inside it. A side run only ever plays sessions that opened
 after it was started, so it reads no history it could have been chosen on, but it is a rule's performance on held-back
@@ -65,15 +70,18 @@ RULE = "trend_momentum"  # every profile's rule unless a Custom one names anothe
 OPENING = "side_runs.forward"  # config/holdout.yaml, purpose `side_run`: Product's decision, not this module's
 LABEL = "simulated, not tested"  # what every result of a side run is called (the opening's condition)
 SCRIPT = "side_runs.py"
-SIMULATED = frozenset({"level", "market_filter", "rule", *CUSTOM_BOOK_KEYS, *pr.RULE_FIELDS, *pr.UNIVERSE_FIELDS})
+SIMULATED = frozenset({"level", "market_filter", "rule", "daily_loss_pct", *CUSTOM_BOOK_KEYS, *pr.RULE_FIELDS,
+                       *pr.UNIVERSE_FIELDS})
 # settings about the venue, the Mac or a send pass: a simulation has none of them, so either value plays the same
 NO_VENUE = frozenset({"pass_cap", "net_auto_halts", "net_failsafe_stops", "net_watchdog", "net_deadman",
                       "preopen_review"})
+NOT_TRADING = frozenset({"test_on_past_prices"})  # Custom: whether a saved version is tested; it changes no trade
 MAX_SESSIONS = 10  # catch-up a job plays at most (about a minute each); the next evening goes on
 CLOSE_BEFORE, CLOSE_AFTER = timedelta(minutes=60), timedelta(minutes=30)  # winter: 20:00 to 21:30 UTC
 STATE_VERSION = 1
 NOT_IN_VIEW = "not_in_daily_view"
 RUN_END = "run_end"
+MAYBE_STOPPED = "buy (the daily loss cap was passed by the close: the main run may not have bought)"
 
 
 class Refused(Exception):
@@ -98,10 +106,10 @@ def rule_for(run: Mapping, version: Mapping, nofilter_trial: object):
     p = rp.parse({**version, "run_id": run["id"], "profile_id": run["profile_id"], "kind": run["kind"]}, run["id"])
     base = version.get("defaults") or {}
     unknown = sorted(k for k, v in p.settings.items()
-                     if k not in SIMULATED | NO_VENUE and not (k in base and base[k] == v))
+                     if k not in SIMULATED | NO_VENUE | NOT_TRADING and not (k in base and base[k] == v))
     if unknown:
         raise Refused(f"side runs do not simulate {', '.join(unknown)} yet")
-    if p.filter_off() and nofilter_trial is not True:
+    if p.filter_off() and not p.custom and nofilter_trial is not True:  # Custom: no test ever blocks it (the owner)
         raise Refused("waits for the test of the rule without the market filter (trend_momentum~nofilter)")
     level = str(p.effective.get("level") or "")
     pols = load_profiles()
@@ -111,9 +119,14 @@ def rule_for(run: Mapping, version: Mapping, nofilter_trial: object):
         (rule,) = pr.profile_rules(p, (RULE,), pols[level], level, paper=True, nets_off=p.engine_nets_off())
     except ValueError as e:
         raise Refused(f"the profile's settings are refused: {e}") from None
-    if p.filter_off() and rule.name != RULE:  # the trial row is trend_momentum's, no other rule's
-        raise Refused(f"side runs do not simulate {rule.name} without the market filter yet")
     return rule, pols[level], p
+
+
+def loss_cap(profile: rp.RunProfile, pol) -> float | None:
+    """The day's loss, in percent, at which the run stops buying (None: Custom switched it off): `Engine.daily_loss_cap`
+    without the owner config, which is the main run's."""
+    is_set, own = pr.daily_loss(profile)
+    return own if is_set else float(pol.max_daily_loss_pct)
 
 
 # ---------------------------------------------------------------- the book between two evenings, as JSON
@@ -194,8 +207,10 @@ def _num(x, digits: int = 6) -> float | None:
     return round(v, digits)
 
 
-def ledger_rows(booked: Sequence[tuple[str, dict]], trades, shares: Mapping[str, float]) -> list[dict]:
-    """The session's ledger entries as 0108 stores them. `shares`: held before the session (a dividend's cash)."""
+def ledger_rows(booked: Sequence[tuple[str, dict]], trades, shares: Mapping[str, float],
+                bought: str = "buy") -> list[dict]:
+    """The session's ledger entries as 0108 stores them. `shares`: held before the session (a dividend's cash).
+    `bought`: what a purchase's row says."""
     pnl: dict[tuple[str, str], list[float]] = {}
     for t in trades:
         pnl.setdefault((t.symbol, t.reason), []).append(float(t.pnl))
@@ -209,7 +224,7 @@ def ledger_rows(booked: Sequence[tuple[str, dict]], trades, shares: Mapping[str,
             out.append({"kind": "fill", "symbol": e["symbol"], "side": e["side"], "qty": _num(q), "price": _num(px),
                         "fees": _num(fees), "amount_usd": _num(cash),
                         "pnl_usd": _num(got.pop(0)) if got else None,
-                        "reason": why if isinstance(why, str) else "buy"})
+                        "reason": bought if e["side"] == "buy" else str(why)})
         elif kind == "dividend":
             q = float(shares.get(e["symbol"], 0.0))
             out.append({"kind": "dividend", "symbol": e["symbol"], "qty": _num(q), "price": _num(e["per_share"]),
@@ -221,7 +236,8 @@ def ledger_rows(booked: Sequence[tuple[str, dict]], trades, shares: Mapping[str,
 
 
 def play(run: Mapping, day: date, nxt: date, data: DailyData, nofilter_trial: object) -> dict:
-    """Session `day` of one side run: {"day", "ledger", "state", "end"} as `kb_helper_side_run_record` takes them.
+    """Session `day` of one side run: {"day", "ledger", "state", "end", "note"}, the first four as
+    `kb_helper_side_run_record` takes them.
     `data`: the view of that evening, its last row is `day`. Pure: no network, no file, no clock."""
     from kaibot.engine.live_daily import kept_held, sold_outside
     from kaibot.ingest.nyse_sessions import open_utc
@@ -260,14 +276,18 @@ def play(run: Mapping, day: date, nxt: date, data: DailyData, nofilter_trial: ob
     known = set(data._col)
     view = with_columns(data, wanted)
     before = {} if st is None else {p.symbol: p.qty for p in st.positions}
-    r = run_daily(rule.strategy, view, pol, i, i, equity0=amount, builder=rule.builder, resume=st, keep_open=True)
+    cap = loss_cap(profile, pol)
+    r = run_daily(rule.strategy, view, pol, i, i, equity0=amount, builder=rule.builder, resume=st, keep_open=True,
+                  daily_loss_pct=cap)
     why = relaxed_refusal(rule.builder.limits, r.broker) or nets_refusal(rule.nets_off, r.broker)
     if why:  # never: run_daily's venue is SimBroker
         raise Refused(why)
     if r.refused:
         raise ValueError(f"the simulated venue and the ledger disagree: {r.refused[0][1]}")
     row, st = r.book.daily[-1], r.state
-    ledger = moved + ledger_rows(r.booked, r.book.trades, before)
+    passed = cap is not None and st.equity <= float(row["start"]) * (1 - cap / 100)
+    ledger = moved + ledger_rows(r.booked, r.book.trades, before, MAYBE_STOPPED if passed else "buy")
+    note = f"no buys on {day}: the book opened past its daily loss cap ({cap:g}%)" if r.loss_stops else None
     # a company whose bars stopped: after FILL_SESSIONS sessions without one it is closed at its last mark (its venue
     # would have paid it out); a name only dropped by tonight's price check waits
     held = {p.symbol: p for p in st.positions}
@@ -306,7 +326,7 @@ def play(run: Mapping, day: date, nxt: date, data: DailyData, nofilter_trial: ob
                 "exposure": _num(invested / st.equity if st.equity > 0 else 0.0), "costs": _num(row["cost"]),
                 "positions": [{"symbol": s, "qty": _num(p.qty), "avg_cost": _num(p.cost / p.qty), "mark": _num(p.mark),
                                "value": _num(p.qty * p.mark), "since": str(p.entry)} for s, p in held.items()]},
-        "ledger": ledger, "end": end,
+        "ledger": ledger, "end": end, "note": note,
         "state": state_json(st, rule=rule.name, peak=peak, ending=ending, idle=idle,
                             keys={s: ticker_key.get(s, keys.get(s, s)) for s in held})}
 
@@ -407,6 +427,10 @@ def evening(session, *, root: Path = ROOT, through: date | None = None, loader: 
                     log(f"side run {r['id']} {day}: not recorded ({json.dumps(ans)})")
                     out["waiting"][r["id"]] = "not recorded"
                     continue
+            if res["note"] and not res["end"]:
+                log(f"side run {r['id']}: {res['note']}")
+                if not dry_run:
+                    session.rpc("kb_helper_side_run_note", {"p_id": r["id"], "p_note": res["note"]})
             r["last_session"], r["state"] = str(day), res["state"]
             out["played"] += 1
             log(f"side run {r['id']} {day}: {len(res['ledger'])} ledger rows, {len(res['day']['positions'])} held"
