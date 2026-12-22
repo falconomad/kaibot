@@ -3,9 +3,8 @@
 // and select arrow are readable, #1663 (D7-4) a short page does not scroll, #1679 (S7-12) "run.kaibo" on Safety.
 import { describe, expect, it } from "vitest";
 import css from "./app.css?raw";
-import { NAME } from "./brand/brand";
-import { CONTROL_WORDS } from "./lib/useControls";
 import toggleCss from "./components/toggle.css?raw";
+import controls from "./lib/useControls.ts?raw";
 import tokens from "./tokens.css?raw";
 // the same check `npm run build` runs on its output
 import { check as cssCheck } from "../scripts/css_check.mjs";
@@ -71,6 +70,6 @@ describe("#1663 (D7-4): a short page does not scroll", () => {
 
 describe("#1679 (S7-12): Safety's two sentences are apart", () => {
   it("a space before the name after 'end the run.'", () => {
-    expect(CONTROL_WORDS.lead).toContain(`sell everything and end the run. ${NAME} applies`);
+    expect(controls).toContain('sell everything and end the run. ${NAME} applies');
   });
 });
