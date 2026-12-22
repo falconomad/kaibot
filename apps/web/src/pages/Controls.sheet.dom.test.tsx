@@ -84,7 +84,7 @@ describe("Sell everything confirmation", () => {
     expect(go.disabled).toBe(false);
     await doing(() => { go.click(); });
     expect(rec.command).toHaveBeenCalledTimes(1);
-    expect((rec.command.mock.calls[0] as unknown[]).slice(0, 2)).toEqual(["flatten_and_stop", undefined]);
+    expect((rec.command.mock.calls[0] as unknown[]).slice(0, 2)).toEqual(["flatten_and_stop", { expected_run: run.id }]);
   });
   it("Pause buying sends pause; its receipt says when it was sent", async () => {
     await mount(<Controls run={run} overview={emptyOverview(run)} />);
@@ -104,6 +104,15 @@ describe("Sell everything confirmation", () => {
     expect(rec.command).not.toHaveBeenCalled();
     await activate(btn("Sell everything and end the run…")!);
     expect(document.body.textContent).not.toContain("Another run is on the screen now");
+  });
+  it("another run is the current one: refused in words, the question stays, nothing says that it was sent", async () => {
+    rec.command.mockImplementationOnce(async () => { throw Object.assign(new Error("KB412"), { code: "KB412", hint: "run_changed" }); });
+    await mount(<Controls run={run} overview={emptyOverview(run)} />, { seeds: [{ key: ["book", 1], data: parseBook(RAW_BOOK, 1) }] });
+    await activate(btn("Sell everything and end the run…")!);
+    await settle();
+    await doing(() => { btn("Sell all 4 and end the run")!.click(); });
+    await settle();
+    expect(q('[role="dialog"] [role="alert"]')!.textContent).toBe("Not sent: another run is the current one now. Nothing was changed. Load the page again to see it.");
   });
   it("while a new run waits for its start, the question says that the sale ends that one too", async () => {
     await mount(<Controls run={run} overview={{ ...emptyOverview(run), pending_commands: [{ kind: "new_run", ts: new Date().toISOString(), payload: {} }] }} />);

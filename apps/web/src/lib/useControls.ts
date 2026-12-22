@@ -15,6 +15,7 @@ import { serverNow } from "./serverclock";
 import { flattenState } from "./startstate";
 import { holding, tradedSince } from "./startover";
 import { said } from "./writes";
+import { RUN_WORDS, resultWords, runRefusal, sendForRun } from "./runcommand";
 
 /** "Flatten and stop" between the click and the run's end (M9 1.2, #525): the engine keeps the command unapplied
  *  until every position is sold, so "waiting for the engine" would be wrong while the engine is online. */
@@ -53,16 +54,23 @@ export function useControls(run: Run, overview: Overview) {
   const [sentKind, setSentKind] = useState<"pause" | "resume" | null>(null);
   const lastStatus = useRef(run.status), lastRun = useRef(run.id);
   useEffect(() => {
-    if (lastRun.current !== run.id) { lastRun.current = run.id; lastStatus.current = run.status; setSentAt(null); setSentKind(null); setAppliedAt(null); return; } // a receipt belongs to its run
+    if (lastRun.current !== run.id) { lastRun.current = run.id; lastStatus.current = run.status; setSentAt(null); setSentKind(null); setAppliedAt(null); setWatch(null); return; } // a receipt belongs to its run
     if (lastStatus.current !== run.status && (run.status === "paused" || lastStatus.current === "paused")) setAppliedAt(new Date(serverNow()).toISOString());
     lastStatus.current = run.status;
   }, [run.id, run.status]);
   // the book's count and value for the confirmation (the shell's kb_book query, cached)
   const book = useQuery({ queryKey: ["book", run.id], queryFn: () => api.book(run.id), enabled: run.kind === "paper" && confirm, retry: false });
   const held = book.data ? holding(book.data) : null;
+  // what became of the last command (0110): asked until the engine has answered, and only while this run is on the screen
+  const [watch, setWatch] = useState<{ idem: string; kind: CommandKind } | null>(null);
+  const late = useQuery({ queryKey: ["command", watch?.idem], queryFn: () => api.commandResult(watch!.idem), enabled: !!watch, retry: false,
+    refetchInterval: (q) => (q.state.data?.state === "waiting" ? 5_000 : false) });
   const cmd = useMutation({
-    mutationFn: ({ kind, payload, id }: { kind: CommandKind; payload?: Record<string, unknown>; id: number }) => api.command(kind, payload, keysOf(id).key(kind, payload)),
-    onSuccess: (_r, v) => { keysOf(v.id).done(v.kind, v.payload); if (v.id === lastRun.current && (v.kind === "pause" || v.kind === "resume")) { setSentAt(new Date(serverNow()).toISOString()); setSentKind(v.kind); setAppliedAt(null); }
+    mutationFn: ({ kind, payload, id }: { kind: CommandKind; payload?: Record<string, unknown>; id: number }) => {
+      const k = keysOf(id);
+      return sendForRun(api.command, { kind, payload, run: id, key: (renew) => { if (renew) k.done(kind, payload); return k.key(kind, payload); } });
+    },
+    onSuccess: (r, v) => { keysOf(v.id).done(v.kind, v.payload); if (v.id === lastRun.current && r.run_checked !== undefined) setWatch({ idem: r.idem, kind: v.kind }); if (v.id === lastRun.current && (v.kind === "pause" || v.kind === "resume")) { setSentAt(new Date(serverNow()).toISOString()); setSentKind(v.kind); setAppliedAt(null); }
       setConfirm(false); qc.invalidateQueries({ queryKey: ["overview"] }); qc.invalidateQueries({ queryKey: ["runs"] }); },
   });
   // isPending is true only from the next draw on: a second tap in that moment must not send it again
@@ -111,7 +119,9 @@ export function useControls(run: Run, overview: Overview) {
       started: run.started_on, newRun: overview.pending_commands.some((p) => p.kind === "new_run"), now: new Date(serverNow()), beat: overview.heartbeat.find((h) => h.process === "engine") }),
     togglePause: () => send(pc.kind), sellEverything: () => send("flatten_and_stop"),
     levelLine: plan.next ? `${LEVELS[plan.current ?? "balanced"].name} today; ${LEVELS[plan.next.level].name} from ${day(plan.next.from_session)}.` : null,
-    error: cmd.isError ? said(cmd.error, `The command was not sent: ${cmd.error instanceof Error ? cmd.error.message : String(cmd.error)}. Try again; a second try of the same command is queued once.`) : null,
+    /** it was queued, but something else happened than what was pressed */
+    outcome: resultWords(watch?.kind ?? null, late.data) ?? (cmd.isSuccess && cmd.variables?.kind === "pause" && cmd.data.run_changed ? RUN_WORDS.pausedOther : null),
+    error: cmd.isError ? runRefusal(cmd.error) ?? said(cmd.error, `The command was not sent: ${cmd.error instanceof Error ? cmd.error.message : String(cmd.error)}. Try again; a second try of the same command is queued once.`) : null,
     waitingFor: others.length ? `Waiting for the engine: ${others.map((p) => commandText(p.kind)).join(", ")}` : null,
   };
 }

@@ -1,4 +1,5 @@
 import { noteServerTime } from "./serverclock";
+import type { CommandAnswer, CommandResult } from "./runcommand";
 import { createClient, type RealtimeChannel, type RealtimeClient } from "./supa";
 import { coerce } from "./coerce";
 import { newKey } from "./intentkey";
@@ -336,7 +337,9 @@ export const api = {
   /** W4-09 (#1189): `idem` is the intent's key (lib/intentkey.ts): a retry or a second click of one intent sends the
    *  same key, so kb_command queues it once. */
   command: (kind: CommandKind, payload: Record<string, unknown> = {}, idem: string = newKey()) =>
-    rpc<{ queued: boolean }>("kb_command", { p_kind: kind, p_idem: idem, p_payload: payload }),
+    rpc<CommandAnswer>("kb_command", { p_kind: kind, p_idem: idem, p_payload: payload }),
+  /** What became of a queued command (0110); null while the function is not in the database. */
+  commandResult: (idem: string) => optional(() => rpc<CommandResult>("kb_command_result", { p_idem: idem })),
   evidence: async (run: number) => coerce(await rpc<Evidence>("kb_evidence", { p_run: run })),
   report: async (run: number, session?: string) =>
     coerce(await rpc<Report>("kb_report", { p_run: run, p_session: session ?? null })),
