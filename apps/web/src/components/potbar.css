@@ -11,7 +11,6 @@
 .potbar-seg.dim, .potbar-seg.potbar-cash.dim { background: var(--ht); color: var(--slate); }
 .potbar-cash { --h: var(--rule-strong); --ht: var(--surface-2); --hl: var(--rule-strong); color: var(--ink); }
 .potbar-seg.potbar-cash { color: var(--ink); }
-button.potbar-seg:active { transform: scale(.97); }
 @keyframes potbar-grow { from { transform: scaleX(0); } }
 .potbar-legend { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .potbar-chip { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: var(--tap); height: auto; padding: 0 var(--sp-3); border-radius: var(--r-pill);
@@ -20,5 +19,5 @@ button.potbar-seg:active { transform: scale(.97); }
 .potbar-chip.potbar-cash { --h: var(--slate); }
 .potbar-chip[aria-pressed=true] { box-shadow: 0 0 0 2px var(--h); }
 .potbar-chip:active { transform: scale(.92); }
-@media (prefers-reduced-motion: reduce) { .potbar-seg { animation: none; transition: none; } .potbar-seg:active, .potbar-chip:active { transform: none; opacity: .85; } }
+@media (prefers-reduced-motion: reduce) { .potbar-seg { animation: none; transition: none; } .potbar-chip:active { transform: none; opacity: .85; } }
 @media (max-width: 760px) { .potbar-chip { padding: 0 var(--sp-2); font-size: var(--t-cap); } }

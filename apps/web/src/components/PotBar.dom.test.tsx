@@ -12,10 +12,9 @@ describe("the pot bar (colour v6)", () => {
       cash={4000} pot={10000} only={null} onOnly={on} />);
     expect(all(".potbar-seg")).toHaveLength(4);
     expect(all(".potbar-chip").map((c) => c.textContent)).toEqual(["Technology 40%", "Health care 20%", "Cash 40%"]);
-    expect(all(".potbar-seg")[0].getAttribute("aria-label")).toBe("NVDA, 30% of the pot, show Technology");
-    // LLY's 20% and up are buttons; MSFT's 10% is a plain shape (too narrow for a finger on a phone)
-    expect(all("button.potbar-seg")).toHaveLength(3);
-    expect(all("span.potbar-seg").map((c) => c.textContent)).toEqual(["MSFT"]);
+    // the bar is a drawing, out of the tab order; the chips are the targets, a sentence says every share
+    expect(all(".potbar-bar button, .potbar-bar [tabindex]")).toHaveLength(0);
+    expect(all(".potbar-bar")[0].getAttribute("aria-hidden")).toBe("true");
     expect(all(".potbar .sr-only")[0].textContent).toBe("The pot by stock: NVDA 30%, LLY 20%, MSFT 10%, cash 40%.");
     await doing(() => { all<HTMLButtonElement>(".potbar-chip")[1].click(); });
     expect(on).toHaveBeenLastCalledWith("XLV");
