@@ -21,7 +21,7 @@ export function TypedConfirm({ open, nets, version, busy, onConfirm, onKeep, onC
     <Sheet open={open} onClose={close} title={`Save with ${what}?`}>
       <div className="cp-confirm">
         {nets.map((f) => (
-          <div key={f.key} className="cp-risk pf-net-panel"><b>{label(f)}</b><br />{risk(f)}</div>
+          <div key={f.key} className="cp-risk"><b>{label(f)}</b><br />{risk(f)}</div>
         ))}
         <label htmlFor={`${id}-t`} className="cp-lab">Type turn off to confirm</label>
         <input id={`${id}-t`} type="text" autoComplete="off" autoCapitalize="off" spellCheck={false} value={typed} placeholder="turn off"

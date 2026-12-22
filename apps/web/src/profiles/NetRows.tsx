@@ -8,7 +8,7 @@ import { Chip } from "./Picker";
 import type { ProfileKind } from "./types";
 
 /** The groups' icons (COLOURS.md 3): stocks, buy, sell, gauge, shield; safety nets in the green "net on" tone. */
-const GROUP_ICON: Record<GroupId, string> = {
+export const GROUP_ICON: Record<GroupId, string> = {
   stocks: "M12 4 L20 8.5 L12 13 L4 8.5 Z M4 12.5 L12 17 L20 12.5 M4 16.5 L12 21 L20 16.5",
   buys: "M12 4 V16 M7 11.5 L12 16.5 L17 11.5 M5 20.5 H19",
   sells: "M12 17 V5 M7 9.5 L12 4.5 L17 9.5 M5 20.5 H19",

@@ -3,7 +3,7 @@
 // with its own stylesheet (size budget). Every control comes from kb_profile_capabilities: a setting the engine does not
 // read yet is greyed with "arrives with the next kaibo release". Every value starts at Kaibo default's, so every net
 // starts on and Next is always allowed; the daily loss cap starts off (Kaibo default has none).
-import "../colours.css";
+import "../profiles.css";
 import "./custom.css";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -13,8 +13,9 @@ import { ErrorState } from "../../components/States";
 import { Skeleton } from "../../components/Skeleton";
 import { useLayout } from "../../lib/useLayout";
 import type { Capabilities, ProfileDetail, SaveResult, Settings } from "./contract";
-import { AlwaysOnList, Count, GroupRows, type RowCtx } from "./controls";
-import { GROUPS, STEPS, changed, effective, label, summary } from "./model";
+import { GROUP_ICON } from "../NetRows";
+import { AlwaysOnList, Chip, Count, GroupRows, NetChip, type RowCtx } from "./controls";
+import { GROUPS, STEPS, changed, effective, label, summary, type GroupId } from "./model";
 import { TypedConfirm } from "./TypedConfirm";
 import { profilesRpc } from "./profilesRpc";
 import { useCustom, type SaveState } from "./useCustom";
@@ -49,6 +50,17 @@ function NetsOff({ c, onChange }: { c: ReturnType<typeof useCustom>; onChange?: 
       {onChange && <button type="button" className="linkbtn" onClick={onChange}>Change ›</button>}
     </div>
   );
+}
+
+const LOCK = "M6 11 H18 V20 H6 Z M8.5 11 V8 A3.5 3.5 0 0 1 15.5 8 V11";
+const LIST = "M9 6 H20 M9 12 H20 M9 18 H20 M4.5 6 H5 M4.5 12 H5 M4.5 18 H5";
+/** A group's chip (COLOURS.md 3 and 5): the group's icon in Custom's hue; Safety nets as the net-state shield; Always on
+ *  as a green lock. */
+function GroupChip({ id, netsOn }: { id: GroupId | "always"; netsOn: boolean }) {
+  if (id === "nets") return <NetChip on={netsOn} />;
+  if (id === "always") return <span className="pf-net"><Chip d={LOCK} /></span>;
+  // .cp-g-<group>: the hook for a hue per group (Design's bolder pass); until then every group is Custom's hue
+  return <span className={`cp-g cp-g-${id}`}><Chip d={GROUP_ICON[id]} /></span>;
 }
 
 // ------------------------------------------------------------------------------------------------ the wizard
@@ -87,7 +99,7 @@ function Wizard({ caps }: { caps: Capabilities }) {
         <button type="button" className="linkbtn" onClick={() => (step ? go(step - 1) : nav(-1))}>‹ Back</button>
         {step < last && <button type="button" className="linkbtn" onClick={() => go(last)}>Skip to review</button>}
       </div>
-      <span className="tag cp-tag pf-kind-tag">Custom · paper only</span>
+      <span className="tag cp-tag">Custom · paper only</span>
       <ol className="cp-stepper" aria-label="Steps">
         {STEPS.map((s, i) => (
           <li key={s} aria-current={i === step ? "step" : undefined} className={i < step ? "done" : undefined}>
@@ -197,10 +209,10 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
   );
   const summaryCard = (
     <>
-      <h2>What this run does</h2>
+      <h2 className="cp-hdr"><Chip d={LIST} />What this run does</h2>
       <p className="muted">{summary(caps, c.eff)}</p>
       <NetsOff c={c} />
-      <span className="cp-tally num">{tally}</span>
+      <span className={`cp-tally num${nOff ? " warn" : ""}`}>{tally}</span>
       <span className="muted cp-sent num">Version {saved.version} · saved {fmtDay(saved.at)}</span>
       {saveBtn}
       {c.blocked && <p className="cp-err" role="alert">Fix the values marked in red first.</p>}
@@ -212,9 +224,9 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
     <div className={`cp-page cp-dash pf-k-custom${wide ? " is-wide" : ""}`}>
       <div className="cp-dash-head">
         <h1 className="page-title">{p.name}</h1>
-        <span className="tag cp-tag pf-kind-tag">Custom</span>
-        <span className="tag pf-paper-tag">Paper only</span>
-        {nOff > 0 && <span className="cp-badge pf-net-badge">Safety nets off · {nOff}</span>}
+        <span className="tag cp-tag">Custom</span>
+        <span className="pf-paper">Paper only</span>
+        {nOff > 0 && <span className="cp-badge">Safety nets off · {nOff}</span>}
       </div>
       <SaveLine state={firstLine} />
 
@@ -223,11 +235,11 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
           <nav aria-label="Groups" className="cp-rail">
             {GROUPS.map((g) => (
               <button key={g.id} type="button" aria-current={sel === g.id ? "true" : undefined} onClick={() => setSel(g.id)}>
-                <b>{g.title}</b><Count caps={caps} g={g} eff={c.eff} />
+                <GroupChip id={g.id} netsOn={!nOff} /><span className="cp-rail-t"><b>{g.title}</b><Count caps={caps} g={g} eff={c.eff} /></span>
               </button>
             ))}
             <button type="button" aria-current={sel === "always" ? "true" : undefined} onClick={() => setSel("always")}>
-              <b>Always on</b><span className="cp-count">{caps.always_on.length} locked</span>
+              <GroupChip id="always" netsOn /><span className="cp-rail-t"><b>Always on</b><span className="cp-count">{caps.always_on.length} locked</span></span>
             </button>
           </nav>
           <section className="card cp-mid" aria-label={GROUPS.find((g) => g.id === sel)?.title ?? "Always on"}>
@@ -240,9 +252,9 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
       ) : (
         <>
           <div className="cp-accs">
-            {GROUPS.map((g) => <Acc key={g.id} title={g.title} hint={<Count caps={caps} g={g} eff={c.eff} />} open={!!open[g.id]}
+            {GROUPS.map((g) => <Acc key={g.id} chip={<GroupChip id={g.id} netsOn={!nOff} />} title={g.title} hint={<Count caps={caps} g={g} eff={c.eff} />} open={!!open[g.id]}
               onToggle={() => setOpen((o) => ({ ...o, [g.id]: !o[g.id] }))}><GroupRows g={g} ctx={ctx} /></Acc>)}
-            <Acc title="Always on" hint={<span className="cp-count">{caps.always_on.length} locked</span>} open={!!open.always}
+            <Acc chip={<GroupChip id="always" netsOn />} title="Always on" hint={<span className="cp-count">{caps.always_on.length} locked</span>} open={!!open.always}
               onToggle={() => setOpen((o) => ({ ...o, always: !o.always }))}><AlwaysOnList items={caps.always_on} /></Acc>
           </div>
           <div className="cp-bar">
@@ -261,13 +273,13 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
 }
 
 /** A group on the phone: a button with aria-expanded and aria-controls over its rows (profiles_v1.md section 6). */
-function Acc({ title, hint, open, onToggle, children }: { title: string; hint: ReactNode; open: boolean; onToggle: () => void; children: ReactNode }) {
+function Acc({ chip, title, hint, open, onToggle, children }: { chip: ReactNode; title: string; hint: ReactNode; open: boolean; onToggle: () => void; children: ReactNode }) {
   const id = useId();
   return (
     <section className="cp-acc">
       <h2 className="cp-acc-h">
         <button type="button" aria-expanded={open} aria-controls={id} onClick={onToggle}>
-          <span className="cp-acc-t">{title}</span>{hint}<span className="cp-chev" aria-hidden="true">›</span>
+          {chip}<span className="cp-acc-t">{title}</span>{hint}<span className="cp-chev" aria-hidden="true">›</span>
         </button>
       </h2>
       <div id={id} className="cp-acc-body" hidden={!open}>{open ? children : null}</div>

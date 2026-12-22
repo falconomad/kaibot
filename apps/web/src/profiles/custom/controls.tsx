@@ -5,6 +5,7 @@
 import { useId, type ReactNode } from "react";
 import { RadioGroup } from "../../components/ConfigControls";
 import { Slider, Toggle } from "./inputs";
+import { Chip } from "../Picker";
 import type { AlwaysOn, Capabilities, Json, Level, ProfileField, Settings } from "./contract";
 import {
   type Group, WORDS, fieldMap, is, groupCount, hasSwitch, isOff, label, levelOf, onValue, optionLabel, risk, sentence, show,
@@ -24,6 +25,19 @@ export interface RowCtx {
   invalid: (key: string, bad: boolean) => void;
   openUniverse?: () => void;
 }
+
+const SHIELD = "M12 3 L20 6 V12 C20 16.5 16.5 20 12 21 C7.5 20 4 16.5 4 12 V6 Z";
+/** A safety net's state (COLOURS.md 5): green shield with a tick when on, amber shield struck through when off. The words
+ *  beside it (the switch's state, the count) say it too; the chip is decorative. */
+export function NetChip({ on, small }: { on: boolean; small?: boolean }) {
+  const px = small ? 15 : 19;
+  return (
+    <span className={`pf-chip pf-net cp-netchip${small ? " s" : ""}${on ? "" : " off"}`} aria-hidden="true">
+      <svg width={px} height={px} viewBox="0 0 24 24"><path d={SHIELD} /><path className="ck" d="M8.5 12 L11 14.5 L15.5 9.5" /><path className="sl" d="M4 4 L20 20" /></svg>
+    </span>
+  );
+}
+export { Chip };
 
 export function SettingRow({ f, ctx }: { f: ProfileField; ctx: RowCtx }) {
   const id = useId();
@@ -71,9 +85,10 @@ export function SettingRow({ f, ctx }: { f: ProfileField; ctx: RowCtx }) {
   }
 
   return (
-    <div className={`cp-row${hasSwitch(f) ? (off ? " pf-net-off" : " pf-net-on") : ""}${was ? " is-changed" : ""}${live ? "" : " is-soon"}${err ? " is-bad" : ""}`} data-key={f.key}
+    <div className={`cp-row${was ? " is-changed" : ""}${live ? "" : " is-soon"}${err ? " is-bad" : ""}`} data-key={f.key}
       aria-disabled={live ? undefined : true} inert={!live || undefined}>
       <div className="cp-row-head">
+        {f.is_net && <NetChip on={!off} small />}
         <span className="cp-row-name"><b id={labelId}>{label(f)}</b>
           <span className="muted cp-sent">{live ? sentence(f) : <>{sentence(f)} <span className="cp-soon">{SOON}</span></>}</span></span>
         {head}
@@ -81,7 +96,7 @@ export function SettingRow({ f, ctx }: { f: ProfileField; ctx: RowCtx }) {
       {control}
       {was !== null && <span className="cp-was num">was {was}</span>}
       {err && (off || !(is(f, "number") || is(f, "int"))) ? <span className="cp-err" role="alert">{err}</span> : null}
-      {warnOff && <div id={riskId} className="cp-risk pf-net-panel"><b>Net off.</b> {risk(f)} Nothing is saved yet.</div>}
+      {warnOff && <div id={riskId} className="cp-risk"><b>Net off.</b> {risk(f)} Nothing is saved yet.</div>}
     </div>
   );
 }
@@ -118,6 +133,6 @@ export function AlwaysOnList({ items }: { items: AlwaysOn[] }) {
 /** "4 of 4 on" with the warning glyph and tone when a net in the group is off (never the colour alone). */
 export function Count({ caps, g, eff }: { caps: Capabilities; g: Group; eff: Settings }) {
   const c = groupCount(caps, g, eff);
-  return <span className={`cp-count${c.warn ? " warn" : ""}`}>{c.warn && <span aria-hidden="true">! </span>}{c.text}{c.warn && <span className="sr-only"> (a safety net is off)</span>}</span>;
+  return <span className={`cp-count${c.warn ? " warn" : g.id === "nets" ? " on" : ""}`}>{c.warn && <span aria-hidden="true">! </span>}{c.text}{c.warn && <span className="sr-only"> (a safety net is off)</span>}</span>;
 }
 

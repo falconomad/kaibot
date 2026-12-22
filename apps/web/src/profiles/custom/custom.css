@@ -3,10 +3,18 @@
 .cp-page { display: flex; flex-direction: column; gap: var(--sp-4); max-width: 880px; margin: 0 auto; width: 100%; padding-bottom: calc(var(--row) * 2); }
 .cp-dash.is-wide { max-width: 1200px; padding-bottom: var(--sp-8); }
 .cp-top { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); }
-/* colours: ../colours.css (pf-kind-tag, pf-paper-tag, pf-net-badge, pf-net-panel and the --pf-* tokens) */
-.cp-tag { align-self: flex-start; }
-.cp-badge { display: inline-flex; align-items: center; gap: var(--sp-1); padding: var(--sp-hair) var(--sp-2);
-  border-radius: var(--r-pill); font-size: var(--t-cap); font-weight: 700; }
+/* Colours: COLOURS.md v6 (owner-approved 22 Dec 2026). The profile's hue comes from ../profiles.css (.pf-k-custom sets
+   --pf-hue / --pf-tint / --pf-line from --p-custom*); meaning colours only for meaning: green net on, amber net off and
+   paper, red refused; blue for the switch, the slider, the primary button and a picked card. */
+.cp-tag { align-self: flex-start; color: var(--pf-hue); background: var(--pf-tint); box-shadow: inset 0 0 0 1px var(--pf-line); }
+.cp-badge { display: inline-flex; align-items: center; gap: var(--sp-1); padding: var(--sp-hair) var(--sp-2); border-radius: var(--r-pill);
+  font-size: var(--t-cap); font-weight: 700; color: var(--warn-text); background: var(--warn-tint); box-shadow: inset 0 0 0 1px var(--warn-line); }
+/* a net's state chip: green shield and tick on, amber shield struck through off (COLOURS.md 5) */
+.cp-netchip.off { --pf-hue: var(--warn); --pf-tint: var(--warn-tint); --pf-line: var(--warn-line); }
+.cp-netchip .sl, .cp-netchip.off .ck { display: none; }
+.cp-netchip.off .sl { display: inline; }
+.cp-g { display: inline-flex; }
+.cp-hdr { display: flex; align-items: center; gap: var(--sp-3); }
 .cp-dash-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .cp-dash-head .page-title { flex: 1 1 100%; }
 .cp-sent { font-size: var(--t-cap); line-height: 1.45; }
@@ -22,7 +30,7 @@
 .cp-stepper li[aria-current=step] .linkbtn { color: var(--text); font-weight: 700; }
 .cp-stepline { margin: 0; }
 .cp-prog { display: block; height: var(--sp-1); border-radius: var(--r-pill); background: var(--line); overflow: hidden; }
-.cp-prog i { display: block; height: 100%; background: var(--accent); transform-origin: left; transition: transform var(--d-move) var(--ease); }
+.cp-prog i { display: block; height: 100%; background: var(--pf-hue); transform-origin: left; transition: transform var(--d-move) var(--ease); }
 @media (min-width: 761px) {
   .cp-stepper { display: flex; }
   .cp-stepline { display: none; }
@@ -34,7 +42,7 @@
 .cp-row-head { display: flex; align-items: center; gap: var(--sp-3); }
 .cp-row-name { flex: 1; display: flex; flex-direction: column; gap: var(--sp-hair); min-width: 0; }
 .cp-row.is-changed { padding-left: var(--sp-3); }
-.cp-row.is-changed::before { content: ""; position: absolute; left: 0; top: var(--sp-3); bottom: var(--sp-3); width: 3px; border-radius: var(--r-pill); background: var(--pf-changed); }
+.cp-row.is-changed::before { content: ""; position: absolute; left: 0; top: var(--sp-3); bottom: var(--sp-3); width: 3px; border-radius: var(--r-pill); background: var(--pf-hue); }
 .cp-was { font-size: var(--t-cap); color: var(--text-2); }
 .cp-row.is-soon { opacity: .45; }
 .cp-soon { display: block; font-weight: 600; color: var(--text-2); }
@@ -45,14 +53,15 @@
 .cp-slider .cp-numf { width: 88px; min-height: 44px; text-align: right; }
 .cp-slider .cp-err { flex-basis: 100%; }
 .cp-unit { margin-left: calc(var(--sp-2) * -1); color: var(--text-2); }
-.cp-risk { padding: var(--sp-3) var(--sp-4); border-radius: var(--r-row); font-size: var(--t-sm);
+.cp-risk { padding: var(--sp-3) var(--sp-4); border: 1px solid var(--warn-line); border-radius: var(--r-row); background: var(--warn-tint); font-size: var(--t-sm);
   line-height: 1.45; animation: cp-rise var(--d-base) var(--ease); }
 @keyframes cp-rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .cp-seg { flex-wrap: wrap; }
 .cp-cards { display: flex; flex-direction: column; gap: var(--sp-2); }
 .cp-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); text-align: left; padding: var(--sp-3) var(--sp-4); height: auto;
   border-radius: var(--r-row); border: 1px solid var(--line-strong); background: transparent; font-weight: 400; }
-.cp-card[aria-checked=true] { border: 2px solid var(--pf-k); background: var(--pf-k-tint); }
+.cp-risk b { color: var(--warn-text); }
+.cp-card[aria-checked=true] { border: 2px solid var(--sea); background: var(--sea-tint); }
 .cp-card b { font-weight: 600; }
 .cp-unirow { display: flex; align-items: center; gap: var(--sp-3); width: 100%; height: auto; padding: var(--sp-3) var(--sp-4); text-align: left;
   border-radius: var(--r-row); background: var(--surface); font-weight: 400; }
@@ -62,17 +71,19 @@
 .cp-always { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .cp-always li { display: flex; flex-direction: column; gap: var(--sp-hair); padding: var(--sp-2) 0; border-top: 1px solid var(--line); font-size: var(--t-sm); }
 .cp-lock { display: inline-flex; align-items: center; gap: var(--sp-1); align-self: flex-start; padding: var(--sp-hair) var(--sp-2); border-radius: var(--r-pill);
-  background: var(--pf-net-on-tint); color: var(--pf-net-on-text); font-size: var(--t-cap); font-weight: 700; }
+  background: var(--gain-tint); color: var(--gain); box-shadow: inset 0 0 0 1px var(--gain-line); font-size: var(--t-cap); font-weight: 700; }
 .cp-alwayscard { padding: var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-card); background: var(--bg); }
 .cp-alwayscard h2 { margin: 0; font-size: var(--t-md); }
 
 /* counts and the review */
 .cp-count { font-size: var(--t-cap); font-weight: 600; color: var(--text-2); }
-.cp-count.warn { color: var(--pf-net-off-text); }
+.cp-count.on { color: var(--gain); }
+.cp-count.warn { color: var(--warn-text); }
 .cp-review { display: flex; flex-direction: column; gap: var(--sp-3); }
-.cp-warncard { border-color: var(--pf-net-off-line); }
+.cp-warncard { border-color: var(--warn-line); background: var(--warn-tint); }
 .cp-netsoff { display: flex; flex-direction: column; gap: var(--sp-1); }
-.cp-netsoff b { color: var(--pf-net-off-text); }
+.cp-netsoff b { color: var(--warn-text); }
+.cp-tally.warn { color: var(--warn-text); }
 .cp-netsoff ul { margin: 0; padding-left: var(--sp-5); }
 .cp-allon { margin: 0; }
 .cp-tally { font-weight: 600; font-size: var(--t-sm); }
@@ -100,9 +111,11 @@
 /* the dashboard from 761 px: rail, controls, summary */
 .cp-cols { display: grid; grid-template-columns: 240px minmax(0, 560px) 320px; gap: var(--sp-6); align-items: start; }
 .cp-rail { display: flex; flex-direction: column; gap: var(--sp-1); position: sticky; top: var(--sp-4); }
-.cp-rail button { display: flex; flex-direction: column; align-items: flex-start; height: auto; padding: var(--sp-2) var(--sp-3); border: 0; border-radius: var(--r-input);
+.cp-rail-t { display: flex; flex-direction: column; }
+.cp-rail button { display: flex; flex-direction: row; align-items: center; gap: var(--sp-3); height: auto; padding: var(--sp-2) var(--sp-3); border: 0; border-radius: var(--r-input);
   background: none; color: var(--text); text-align: left; font-size: var(--t-sm); }
 .cp-rail button[aria-current=true] { background: var(--surface-2); }
+.cp-sum .cp-hdr { margin: 0; }
 .cp-mid h2, .cp-sum h2 { margin: 0 0 var(--sp-2); font-size: var(--t-lg); }
 .cp-sum { position: sticky; top: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-3); }
 .cp-sum p { margin: 0; }
