@@ -58,6 +58,19 @@ def profile_refusal(pl) -> str | None:
     return None
 
 
+# #1984 (migration 0110): the commands that may name the run they mean (`expected_run` in the payload)
+EXPECTED_RUN = "expected_run"
+RUN_COMMANDS = ("pause", "resume", "flatten_and_stop", "set_level")
+
+
+def run_id_of(v) -> int | None:
+    """A run id as a command row holds it (a whole number, or its digits), or None for anything that is not one."""
+    if isinstance(v, bool) or not isinstance(v, (int, str)):
+        return None
+    s = str(v)
+    return int(s) if len(s) <= 18 and s.isascii() and s.isdigit() and s[0] != "0" else None
+
+
 SPLIT_CREDIT_WAIT_DAYS = 10  # seed 2797242447: how long a booked split's new shares are expected at the paper venue
 
 
@@ -83,6 +96,11 @@ class Commands:
             if why is not None:  # M9 1.15: refused before anything is done (a bad new_run sells nothing)
                 self._reject_command(c, why)
                 continue
+            wrong = self._wrong_run(kind, pl)  # on every pass: the run may have changed since the page sent it
+            if wrong is not None:
+                self._reject_command(c, wrong[1], wrong[0])
+                continue
+            rid = self._rid()  # the run it is carried out on (a flatten ends it)
             if held and kind != ACCEPT_COMMAND:
                 # audit 6, E26-7 (#1591): the commands are applied in the owner's order. Behind one that waits (a
                 # new run waiting for the old book to be sold, a flatten still selling), a later pause, resume,
@@ -141,7 +159,12 @@ class Commands:
                         returning=False,
                     )
                 self._journal_intact()  # damage a handler caught itself: the command is not applied
-                self.store.mark_applied(c["id"])
+                if kind in RUN_COMMANDS and EXPECTED_RUN in pl:  # #1984: on which run, and was it the one named
+                    named = run_id_of(pl[EXPECTED_RUN])
+                    pl = {**pl, "current_run": rid, "run_changed": named is not None and named != run_id_of(rid)}
+                    self.store.mark_applied(c["id"], pl)
+                else:
+                    self.store.mark_applied(c["id"])
                 self._cmd_done(str(c["id"]))
                 self.store.event(f"command_{kind}", pl, self._rid())
             except Exception as e:  # a bad command must never stop the engine (a damaged journal does)
@@ -493,15 +516,54 @@ class Commands:
             return run_refusal(pl.get("amount_usd"), pl.get("level"), self.policies) or profile_refusal(pl)
         return None
 
-    def _reject_command(self, c: dict, why: str) -> None:
+    def _wrong_run(self, kind, pl: Mapping) -> tuple[str, str] | None:
+        """#1984: (code, words) when this command names a run (`expected_run`) that is not the current one, else None.
+        Without the key: never (a page from before 0110). Null or unreadable is refused, never taken for a match.
+
+        - `pause` is never refused for another run: buying on after the owner pressed Pause is the worse mistake; a
+          pause sells nothing and Resume undoes it. It is said (`run_changed`). Only with no run at all is there
+          nothing to pause, and that is said as a refusal.
+        - `flatten_and_stop` with no run left, whose own run is over: that is what was asked for (a crash between the
+          run's end and the command's mark), so it is done, not refused."""
+        if kind not in RUN_COMMANDS or EXPECTED_RUN not in pl:
+            return None
+        named = run_id_of(pl[EXPECTED_RUN])
+        if kind == "pause":
+            return None if self.run else ("run_changed", "no run is active: nothing was paused")
+        if named is None:
+            return "run_unreadable", "the run this command is meant for cannot be read: nothing was done"
+        cur = run_id_of((self.run or {}).get("id"))
+        if self.run and cur is None:
+            return "run_unreadable", "the current run's id cannot be read: nothing was done"
+        if cur == named:
+            return None
+        if kind == "flatten_and_stop" and not self.run:
+            try:
+                rows = self.store.select("run", {"id": f"eq.{named}"})
+            except Exception as e:
+                self._journal_intact(cause=e)
+                log.warning("command %s: run %s could not be read (%s)", kind, named, str(e)[:120])
+                rows = []
+            if rows and rows[0].get("status") in ("ended", "stopped"):
+                return None
+        return "run_changed", (f"it was meant for run {named}, the current run is {cur if cur else 'none'}: "
+                               "nothing was done")
+
+    def _reject_command(self, c: dict, why: str, code: str = "other") -> None:
         """A refused command: marked applied with the reason (it is never looked at again) and one
-        `command_rejected` event. The event's type never carries the row's own kind."""
+        `command_rejected` event. The event's type never carries the row's own kind. `code` (#1984): the reason's
+        name for the page (`kb_command_result`); a block a waiting command had put on buys ends with it."""
         kind, pl = c.get("kind"), c.get("payload")
         log.error("command %r (id %s) rejected: %s", kind, c.get("id"), why)
         try:
-            self.store.mark_applied(c["id"], {**(pl if isinstance(pl, Mapping) else {}), "error": why[:200]})
-            self.store.event("command_rejected", {"command_id": c.get("id"), "kind": str(kind)[:40], "reason": why,
-                                                  "payload": _brief(pl)}, self._rid())
+            run = {} if code == "other" else {"current_run": self._rid()}
+            self.store.mark_applied(c["id"], {**(pl if isinstance(pl, Mapping) else {}), "error": why[:200],
+                                              "refused": code, **run})
+            self._cmd_done(str(c.get("id")))
+            self.store.event("command_rejected", {
+                "command_id": c.get("id"), "kind": str(kind)[:40], "reason": why, "payload": _brief(pl),
+                **({"code": code, EXPECTED_RUN: _brief(pl.get(EXPECTED_RUN)) if run_id_of(pl.get(EXPECTED_RUN)) is None
+                    else run_id_of(pl.get(EXPECTED_RUN)), **run} if run else {})}, self._rid())
         except Exception:  # a bad command must never stop the engine
             log.exception("command %r: the rejection could not be recorded", kind)
 
