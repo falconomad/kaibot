@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode, type SyntheticEvent } from "react";
+import { useEffect, useState, type CSSProperties, type SyntheticEvent } from "react";
 import meta from "virtual:kb-logo-meta";
 import tiles from "virtual:kb-logo-tiles";
 import type { TileColours } from "../data/logodata";
@@ -127,12 +127,6 @@ function Initials({ symbol, size, label, sr, vt, whole }: { symbol: string; size
       {label ? <span aria-hidden="true">{letters.slice(0, n)}</span> : letters.slice(0, n)}
     </span>
   );
-}
-
-/** The same tile for a row with no company (a halt, a note): a neutral squircle with a small icon, so rows line up. */
-export function SystemTile({ size: base = 36, tone, children }: { size?: number; tone?: string; children: ReactNode }) {
-  const size = scaled(base);
-  return <span className={`badge sys${tone ? ` ${tone}` : ""}`} style={{ width: size, height: size, flex: "none" }} aria-hidden="true">{children}</span>;
 }
 
 /** Logo + ticker + a line under it, for tables and lists. The company name is `sub={companyName(symbol)}`
