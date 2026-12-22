@@ -132,8 +132,9 @@ nav.topnav a.active { color: var(--ink); background: var(--surface-2); }
    the link is 44 px, its drawn shape (::before) 36 px */
 header.top .pill { display: inline-flex; align-items: center; min-height: 18px; padding: 0 6.5px; } /* token-exempt: the PAPER tag's optical padding, brand lockup */
 header.top .pill > span { white-space: pre; } /* " · BALANCED": a flex item would drop its leading space */
-/* S7-8 (#1648): while a rule runs as an experiment the pill opens its sheet; the button is a 44 px target around it */
-header.top .pill-btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; cursor: pointer; }
+/* S7-8 (#1648): while a rule runs as an experiment the pill opens its sheet; the button is a 44 px target around it, and
+   the tag in it keeps its place, its top on the logo's letters */
+header.top .pill-btn { display: inline-flex; align-items: flex-start; min-height: 44px; padding: 0; border: 0; background: none; cursor: pointer; }
 header.top .pill-btn .pill-exp { letter-spacing: 0.04em; }
 header.top .engine-chip { position: relative; isolation: isolate; border-color: transparent; background: transparent; }
 header.top .engine-chip::before { content: ""; position: absolute; z-index: var(--z-behind); inset: var(--sp-1) 0; border: 1px solid var(--control); border-radius: var(--r-pill);
@@ -746,6 +747,9 @@ header.top .ts-chip.red::before { border-color: var(--fail); }
 }
 @media (max-width: 420px) {
   header.top .ts-chip { padding: 0 var(--sp-2); }
+  /* " · EXP" made the row wider than a 360 px phone, and than 390 px with "Sell only · Holiday": the tag reads PAPER here
+     and still opens the experiment (its spoken name says so) */
+  header.top .pill-btn .pill-exp { display: none; }
 }
 /* the smallest phones, 320-340 px (mobile audit, 4 Dec 2026): at 320 the one-row header was 7 px wider than the screen with
    "Sell only · Open", so every page scrolled sideways. Here the header's side padding is 12 px, its gap 6 px, the chip's
