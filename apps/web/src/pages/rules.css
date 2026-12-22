@@ -3,7 +3,7 @@
    action; a selected tile or choice is an ink ring (design system: chips and level options are never blue); green
    and red only for gains and losses (a refused ticker is the design system's red chip). */
 .rules-back { margin: 0 0 var(--sp-1); font-size: var(--t-sm); }
-.rules-back a { color: var(--sea-text); text-decoration: none; }
+.rules-back a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; color: var(--sea-text); text-decoration: none; }
 .rules-head { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; justify-content: space-between; }
 .rules-head .page-title { margin-bottom: 0; }
 a.rules-btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; color: var(--ink); background: var(--surface-2); }
@@ -37,7 +37,7 @@ button.rules-i { min-height: 44px; min-width: 44px; padding: 0; border-radius: v
 .rules-choices, .rules-tiles { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
 .rules-choice, .rules-tile { height: auto; min-height: 64px; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-row); border: 1px solid var(--rule);
   background: var(--paper); color: var(--ink); text-align: left; font-weight: 400; font-size: var(--t-sm); }
-.rules-choice[aria-checked=true], .rules-tile[aria-checked=true], .rules-tile[aria-pressed=true] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); } /* a 2 px frame without moving the text: border + ring */
+.rules-choice[aria-checked=true], .rules-tile[aria-checked=true], .rules-tile[aria-pressed=true] { border-color: var(--h, var(--ink)); box-shadow: inset 0 0 0 1px var(--h, var(--ink)); background: var(--ht, var(--paper)); } /* a 2 px frame without moving the text: border + ring */
 /* #1661: a choice answers the finger: it darkens and gives a little (tiles, unlike full-width rows, may scale) */
 .rules-choice:active:not(:disabled), .rules-tile:active:not(:disabled) { transform: scale(.98); background: var(--surface-2); transition-duration: 0s; }
 .rules-choice, .rules-tile { --ring: var(--paper); }
@@ -46,10 +46,6 @@ button.rules-i { min-height: 44px; min-width: 44px; padding: 0; border-radius: v
 .rules-tile-top { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); color: var(--slate); }
 .rules-tile-top b { color: var(--ink); }
 .rules-tile-meta { font-size: var(--t-sm); line-height: 1.4; }
-.rules-dot, .rules-mark { flex: none; width: 22px; height: 22px; border-radius: var(--r-pill); border: 1.5px solid var(--control); display: inline-flex;
-  align-items: center; justify-content: center; font-size: var(--t-cap); font-weight: 700; }
-[aria-checked=true] .rules-dot { border: 6px solid var(--ink); }
-.rules-mark.on { background: var(--ink); border-color: var(--ink); color: var(--paper); }
 .rules-sk-tiles { display: block; height: 96px; border-radius: var(--r-row); }
 .rules-check { margin-top: var(--sp-4); }
 .rules-tally { margin: 0 0 var(--sp-3); font-size: var(--t-sm); color: var(--slate); }
@@ -59,7 +55,6 @@ button.rules-i { min-height: 44px; min-width: 44px; padding: 0; border-radius: v
 .rules-chip.refused b { text-decoration: line-through; }
 .rules-why { font-size: var(--t-cap); overflow-wrap: anywhere; }
 .rules-chip .linkbtn { font-size: var(--t-cap); min-height: 0; }
-.rules-days { margin-top: var(--sp-3); }
 .rules-locked-line { display: flex; gap: var(--sp-2); align-items: flex-start; font-size: var(--t-sm); color: var(--slate); margin: var(--sp-4) 0 0; }
 .rules-lock { flex: none; margin-top: var(--sp-1); color: var(--stale); }
 .rule-locked .rules-lock { margin-top: var(--sp-1); }
@@ -92,25 +87,9 @@ h1.rules-top-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: var(--t
 .rules-tools .linkbtn { min-height: 44px; }
 .rules-drafted-sm { margin: 0; padding: var(--sp-3) var(--sp-4); font-size: var(--t-sm); }
 .rules-drafted-sm summary { cursor: pointer; min-height: 24px; }
-.rules-progress { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
-.rules-progress .rules-step { flex: 1 1 auto; min-width: 0; }
-.rules-dots { flex: none; list-style: none; display: flex; margin: 0; padding: 0; }
-button.rules-dotbtn { width: 28px; min-width: 28px; min-height: 44px; padding: 0; border: 0; background: transparent; display: inline-flex;
-  align-items: center; justify-content: center; }
-.rules-dotbtn span { width: 10px; height: 10px; border-radius: var(--r-pill); border: 1.5px solid var(--control); }
-.rules-dotbtn.done span { background: var(--slate); border-color: var(--slate); }
-.rules-dotbtn.on span { background: var(--ink); border-color: var(--ink); width: 12px; height: 12px; }
 .rules-stepbar { position: sticky; bottom: calc(var(--tab-item) + var(--sp-4) + env(safe-area-inset-bottom)); z-index: var(--z-raised); margin: 0 calc(var(--sp-4) * -1);
   padding: var(--sp-3) var(--sp-4) var(--sp-3); background: var(--surface);
   border-top: 1px solid var(--rule); display: flex; flex-direction: column; gap: var(--sp-2); }
-/* C7-3 (#1612): the rule's sentence under the step dots; each phrase is a button that opens its step */
-.rules-stepsentence { margin: 0 0 var(--sp-3); padding: var(--sp-3) var(--sp-3); font-size: var(--t-sm); line-height: 1.75; color: var(--slate);
-  background: var(--surface-2); border-radius: var(--r-input); }
-.rules-phrase { color: var(--ink); text-decoration: underline; text-decoration-color: var(--control); text-decoration-thickness: 1px;
-  text-underline-offset: 3px; cursor: pointer; -webkit-tap-highlight-color: transparent; padding: var(--sp-1) 0; }
-.rules-phrase:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.rules-phrase.on { font-weight: 600; text-decoration-color: var(--ink); text-decoration-thickness: 2px; }
-
 /* R5 */
 .rules-quote { margin: var(--sp-1) 0 0; padding: var(--sp-3) var(--sp-4); border-left: 2px solid var(--control); background: var(--surface-2); border-radius: 0 var(--r-input) var(--r-input) 0; font-size: var(--t-sm); line-height: 1.5; }
 .rules-ticks { border: 0; padding: 0; margin: var(--sp-2) 0 0; display: flex; flex-direction: column; gap: var(--sp-3); }
@@ -142,7 +121,6 @@ button.rules-dotbtn { width: 28px; min-width: 28px; min-height: 44px; padding: 0
 .rules-form input[type=date] { font: inherit; min-height: 48px; padding: 0 var(--sp-4); border: 1px solid var(--control); border-radius: var(--r-input);
   background: var(--paper); color: var(--ink); margin-top: var(--sp-2); }
 .rules-form .rules-tickline { margin: var(--sp-4) 0; }
-.rules-day[aria-checked=true] { border-color: var(--ink); background: var(--ink); color: var(--paper); }
 .rules-plan { margin-top: var(--sp-3); }
 .rules-plantext { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: var(--t-sm); line-height: 1.5; margin: 0; }
 
@@ -183,6 +161,9 @@ button.rules-dotbtn { width: 28px; min-width: 28px; min-height: 44px; padding: 0
 /* C7-9 (#1617): "Describe an idea" as a short conversation: example chips, the turns so far, and "Change something…" */
 .idea-chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: var(--sp-1) 0 var(--sp-3); }
 button.idea-chip { min-height: 44px; height: auto; padding: var(--sp-2) var(--sp-3); font-size: var(--t-sm); font-weight: 500; text-align: left; line-height: 1.3; }
+.idea-chip { border-color: var(--hl); background: var(--ht); color: var(--ink); border-radius: var(--r-input); }
+.idea-chip[aria-pressed=true] { border-color: var(--h); box-shadow: inset 0 0 0 1px var(--h); background: var(--ht); color: var(--ink); }
+.idea-cannot { margin: var(--sp-2) 0 var(--sp-3); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--warn-line); border-radius: var(--r-input); background: var(--warn-tint); font-size: var(--t-sm); line-height: 1.45; }
 .idea-turns { list-style: none; margin: 0 0 var(--sp-3); padding: 0; display: flex; flex-direction: column; gap: var(--sp-3); }
 .idea-turns li { display: flex; flex-direction: column; gap: var(--sp-2); }
 .idea-you, .idea-said { margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-input); font-size: var(--t-sm); line-height: 1.45; max-width: 88%; }
@@ -230,15 +211,9 @@ button.rules-rowmore { flex: none; min-width: 44px; padding: 0 var(--sp-2); bord
 
 /* M37 (#1623 #1624 #1626 #1630): a full menu's other tiles, the rank picture, the idea card first, the summary's Change */
 .rules-tile.full { opacity: .5; }
-.rules-rank { display: flex; gap: var(--sp-3); align-items: flex-start; margin-top: var(--sp-3); }
-.rules-rankpic { flex: none; color: var(--slate); }
-.rules-rank .rules-note { margin: 0; }
-@media (max-width: 420px) { .rules-rank { flex-direction: column; } }
 .rules-idea h2 { margin-bottom: var(--sp-1); }
 .rules-idea-acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: var(--sp-3) 0 var(--sp-2); }
-button.rules-change { min-height: 44px; font-size: var(--t-sm); }
 .rules-read dt .rules-suggested { margin-left: var(--sp-2); }
-.rules-rankpic-t { font-size: var(--t-cap); }
 
 /* C7-4 (#1613): the road's stage in each library row, and the first-visit cards */
 .rules-stage { align-self: flex-start; margin-top: var(--sp-1); }
