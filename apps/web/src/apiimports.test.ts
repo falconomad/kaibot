@@ -3,8 +3,11 @@
 // the build stay green. Follows every relative import from api/ to the last file.
 import { expect, it } from "vitest";
 
-const raw = { query: "?raw", import: "default", eager: true } as const;
-const sources = { ...import.meta.glob("../api/*.ts", raw), ...import.meta.glob("./lib/*.ts", raw), ...import.meta.glob("./data/*.ts", raw) } as Record<string, string>;
+const sources = {
+  ...import.meta.glob("../api/*.ts", { query: "?raw", import: "default", eager: true }),
+  ...import.meta.glob("./lib/*.ts", { query: "?raw", import: "default", eager: true }),
+  ...import.meta.glob("./data/*.ts", { query: "?raw", import: "default", eager: true }),
+} as Record<string, string>;
 const join = (from: string, to: string) => new URL(to, `file:///web/src/${from}`).pathname.replace("/web/src/", "./").replace("/web/api/", "../api/");
 
 it("every relative import a Vercel route reaches names its file with .js", () => {
