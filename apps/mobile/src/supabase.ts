@@ -2,7 +2,7 @@
 // them, with three differences for a phone: the session lives in SecureStore (secureStorage.ts), no session is read
 // from a URL (the app signs in with the emailed code, decision 29), and the token refresh runs only while the app is in
 // the foreground (Supabase's advice for React Native). Same storage key name as the web, per device.
-import { AuthClient } from "@supabase/auth-js";
+import { AuthClient, type Session } from "@supabase/auth-js";
 import { PostgrestClient } from "@supabase/postgrest-js";
 import { AppState } from "react-native";
 import { makeKbApi } from "@kaibot/shared/kbapi";
@@ -11,10 +11,11 @@ import { type KeyValue, secureStorage } from "./secureStorage";
 
 export function createNativeClient(url: string, key: string, storage: KeyValue = secureStorage) {
   const base = new URL(url.endsWith("/") ? url : `${url}/`);
+  const storageKey = `sb-${base.hostname.split(".")[0]}-auth-token`;
   const auth = new AuthClient({
     url: new URL("auth/v1", base).href,
     headers: { Authorization: `Bearer ${key}`, apikey: key },
-    storageKey: `sb-${base.hostname.split(".")[0]}-auth-token`,
+    storageKey,
     storage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false, flowType: "pkce",
   });
   const authed: typeof fetch = async (input, init) => {
@@ -26,7 +27,15 @@ export function createNativeClient(url: string, key: string, storage: KeyValue =
   };
   const rest = new PostgrestClient(new URL("rest/v1", base).href, { schema: "public", fetch: authed });
   const rpc = (fn: string, args: Record<string, unknown> = {}) => rest.rpc(fn, args);
-  return { auth, rpc, kb: makeKbApi(rpc) };
+  /** The session as it lies on this phone, asked of nobody: at a start without a connection the library first tries to
+   *  renew it (up to 30 s) and then answers "none", though the owner never signed out. */
+  const stored = async (): Promise<Session | null> => {
+    try {
+      const s = JSON.parse((await storage.getItem(storageKey)) ?? "null") as Session | null;
+      return s && typeof s.access_token === "string" && typeof s.refresh_token === "string" && typeof s.user?.id === "string" ? s : null;
+    } catch { return null; }
+  };
+  return { auth, rpc, stored, kb: makeKbApi(rpc) };
 }
 export type NativeClient = ReturnType<typeof createNativeClient>;
 
