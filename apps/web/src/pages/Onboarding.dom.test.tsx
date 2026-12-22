@@ -270,9 +270,9 @@ describe("the kaibo default sheet", () => {
     await settle();
     await click("Next");
     expect(button("Side run")!.getAttribute("aria-checked")).toBe("true");
-    expect(page()).toContain("Side run: simulated, not sent to Alpaca. Its figures are simulated, not tested.");
+    expect(page()).toContain("Simulated, not sent to Alpaca, not tested. Your main run stays as it is.");
     expect(page()).not.toContain("This sells all");
-    await click("Start with kaibo default as a side run");
+    await click("Start as a side run");
     expect(rec.sideStart).toHaveBeenCalledTimes(1);
     expect(rec.sideStart.mock.calls[0].slice(0, 2)).toEqual([3, 4500]);
     expect(rec.pNewRun).not.toHaveBeenCalled();
@@ -283,7 +283,7 @@ describe("the kaibo default sheet", () => {
     await mount(<Onboarding />, { ...at, seeds: seeds({ runs: [running], book: true, caps: { ...CAPS, side_runs: true }, list: [mainOn] }) });
     await settle();
     await click("Next");
-    await click("Start with kaibo default as a side run");
+    await click("Start as a side run");
     expect(rec.save).toHaveBeenCalledTimes(1);
     expect(rec.save.mock.calls[0][0]).toMatchObject({ id: null, name: "kaibo default 2" });
     expect(rec.sideStart.mock.calls[0][0]).toBe(7); // the new profile, not the main run's 3
