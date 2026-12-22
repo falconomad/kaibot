@@ -37,6 +37,7 @@ import { PK, profilesRpc } from "../profiles/rpc";
 import { profileErrorWords } from "../profiles/errors";
 import { levelChangeVia } from "../profiles/levelchange";
 import { runEnd } from "../lib/endline";
+import { said } from "../lib/writes";
 
 const RULE = "trend_momentum";
 /** The rule's written test plan (its pre-registration) in the public repository. */
@@ -175,7 +176,7 @@ function LevelCard({ run, overview, fall, endPct, halted, offline, nextOpen }: {
   const cmd = useMutation({
     mutationFn: async (level: Level) => {
       // the run's profile may still be loading: ask before choosing the way, never send set_level past a profile
-      const way = levelChangeVia(rp.data !== undefined ? rp.data : await qc.fetchQuery({ queryKey: PK.run(run.id), queryFn: () => profilesRpc.runProfile(run.id), retry: false }));
+      const way = levelChangeVia(rp.data !== undefined ? rp.data : await qc.fetchQuery({ queryKey: PK.run(run.id), queryFn: () => profilesRpc.runProfile(run.id), retry: false, networkMode: "always" }));
       if (way.kind === "locked" || way.kind === "settings") throw new Error("this run's level is set by its profile");
       if (way.kind === "profile") {
         const p = way.profile;
@@ -238,7 +239,7 @@ function LevelCard({ run, overview, fall, endPct, halted, offline, nextOpen }: {
           </span>
         </p>
       )}
-      {cmd.isError && !open && <p className="loss" role="alert">Not sent: {errWords(cmd.error)}. Try again.</p>}
+      {cmd.isError && !open && <p className="loss" role="alert">{said(cmd.error, `Not sent: ${errWords(cmd.error)}. Try again.`)}</p>}
       <p style={{ marginBottom: "var(--sp-1)" }}>{lines.invested}</p>
       <p className="muted" style={{ marginTop: 0 }}>{lines.caps}</p>
       <p style={{ marginBottom: "var(--sp-2)" }}>{lines.end}{shownFall !== null && end !== null ? ` Now: ${pct1(shownFall)} below.` : ""}</p>
@@ -254,7 +255,7 @@ function LevelCard({ run, overview, fall, endPct, halted, offline, nextOpen }: {
       {offline && !step && <p className="muted" style={{ fontSize: "var(--t-sm)" }}>{NAME} is not running now; a change is picked up when it is back.</p>}
       {pending && !sent && <p className="muted" style={{ fontSize: "var(--t-cap)" }}>Waiting for the engine: {commandText("set_level")}</p>}
       <LevelSheet open={open} onClose={() => setOpen(false)} current={plan.next?.level ?? current} pot={pot} fall={fall}
-        from={levelFrom(serverNow(), nextOpen)} sending={cmd.isPending} error={cmd.isError ? errWords(cmd.error) : null}
+        from={levelFrom(serverNow(), nextOpen)} sending={cmd.isPending} error={cmd.isError ? said(cmd.error, `Not sent: ${errWords(cmd.error)}. Try again.`) : null}
         onConfirm={(lv) => { if (!cmd.isPending) cmd.mutate(lv); }} />
     </>
   );
@@ -300,7 +301,7 @@ export function LevelSheet({ open, onClose, current, pot, fall, from, sending, e
       </fieldset>
       <div className="rule-effect"><b>What happens to your stocks</b><p style={{ margin: "var(--sp-1) 0 0" }}>{changed ? holdingsEffect(current, choice) : HOLDINGS_EFFECT}</p></div>
       {note && <p className={ends ? "loss" : "muted"} role={ends ? "alert" : undefined}>{note}</p>}
-      {error && <p className="loss" role="alert">Not sent: {error}. Try again.</p>}
+      {error && <p className="loss" role="alert">{error}</p>}
       <div className="rule-sheet-actions">
         <button type="button" onClick={onClose}>Keep {levelName(current)}</button>
         <button type="button" className={ends ? "destructive" : "primary"} disabled={!changed || sending} onClick={() => onConfirm(choice)}>

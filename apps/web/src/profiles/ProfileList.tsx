@@ -14,6 +14,7 @@ import { PK, profilesRpc } from "./rpc";
 import { kindChip } from "./runs";
 import { useSideRuns } from "./side";
 import type { Profile, ProfileKind, SideRun } from "./types";
+import { said } from "../lib/writes";
 
 const HUE: Record<ProfileKind, Tone> = { default: "blue", guided: "cyan", flexible: "violet", custom: "mauve" };
 
@@ -62,7 +63,7 @@ export function ProfileList() {
         {p && (asking ? (
           <>
             <p style={{ marginTop: 0 }}>Its past runs and results stay. The profile itself cannot be brought back.</p>
-            {del.isError && <p className="loss" role="alert">Not deleted: {profileErrorWords(del.error)}.</p>}
+            {del.isError && <p className="loss" role="alert">{said(del.error, `Not deleted: ${profileErrorWords(del.error)}.`)}</p>}
             <div className="set-del-actions">
               <button ref={keep} type="button" className="primary" onClick={() => setAsking(false)}>Keep it</button>
               <button type="button" className="destructive" disabled={del.isPending || !!why} onClick={() => del.mutate(p)}>{del.isPending ? "Deleting…" : "Delete profile"}</button>

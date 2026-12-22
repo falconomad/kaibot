@@ -10,6 +10,7 @@ import { Icon, ICON } from "./icons";
 import { label } from "./model";
 import { Toggle } from "./inputs";
 import { profilesRpc } from "./profilesRpc";
+import { said } from "../../lib/writes";
 
 export const TEST_KEY = "test_on_past_prices";
 export const trialsKey = (id: number) => ["profiles", "trials", id] as const;
@@ -67,7 +68,7 @@ export function PastTest({ caps, id, version }: { caps: Capabilities; id: number
       <div className="cp-row-name">
         <div role="status"><b>{w.head}</b>{w.lines.map((l) => <p key={l} className="muted cp-sent">{l}</p>)}</div>
         {left.length > 0 && <p className="muted cp-sent">Not part of the test: {left.join(", ")}.</p>}
-        {now.isError && <p className="cp-err" role="alert">The test was not sent: {(now.error as Error).message}</p>}
+        {now.isError && <p className="cp-err" role="alert">{said(now.error, `The test was not sent: ${(now.error as Error).message}`)}</p>}
         {t.state === "not_tested" && <button type="button" disabled={now.isPending} onClick={() => now.mutate()}>{now.isPending ? "Sending…" : "Test it now"}</button>}
       </div>
     </section>

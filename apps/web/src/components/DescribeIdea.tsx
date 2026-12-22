@@ -18,6 +18,7 @@ import { CANNOT_SET, DRAFTER_OFF, DRAFT_COSTS, IDEA_EXAMPLES, IDEA_MAX, NOT_A_CA
 import type { RuleFields } from "../lib/rules";
 import { NAME } from "../brand/brand";
 import "./hues.css";
+import { said as failedWords } from "../lib/writes";
 
 type Answer = DraftAnswer | { kind: "off" };
 type Lists = { id: number; name: string }[];
@@ -43,7 +44,7 @@ export default function DescribeIdea({ open, onClose, onDraft, lists }: { open: 
       if (a.kind === "draft") { onDraft(a.draft); onClose(); return; }
       setTurns((x) => [...x, { asked: t, said: answerWords(a) }]);
     },
-    onError: (e, t) => setTurns((x) => [...x, { asked: t, said: `Couldn't draft this: ${draftError(e)}. Nothing was saved.` }]),
+    onError: (e, t) => setTurns((x) => [...x, { asked: t, said: failedWords(e, `Couldn't draft this: ${draftError(e)}. Nothing was saved.`) }]),
   });
   useEffect(() => { if (open) { ask.reset(); setTurns([]); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const t = text.trim();
@@ -96,7 +97,7 @@ export function ChangeIdea({ fields, lists, onDraft, before }: { fields: RuleFie
       if (a.kind === "draft") { onDraft(a.draft); setText(""); setSaid("Changed. Check the fields marked suggested."); return; }
       setSaid(answerWords(a));
     },
-    onError: (e) => setSaid(`Couldn't change it: ${draftError(e)}. Nothing was changed.`),
+    onError: (e) => setSaid(failedWords(e, `Couldn't change it: ${draftError(e)}. Nothing was changed.`)),
   });
   const t = text.trim();
   return (

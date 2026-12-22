@@ -18,6 +18,7 @@ import { kindChip } from "./runs";
 import { pctWords, SIDE_CAP_GAP, sideWords } from "./side";
 import "./badge.css";
 import "./runmenu.css";
+import { said } from "../lib/writes";
 
 export const PROMOTE_WORDS = "replace main run";
 
@@ -88,7 +89,7 @@ export function SideRunPage() {
         <div className="kb-runmenu-actions">
           <button type="button" onClick={() => { promote.reset(); setTyped(""); setAsking(true); }}>Make it the main run…</button>
           <button type="button" className="danger" disabled={stop.isPending} onClick={() => stop.mutate()}>{stop.isPending ? "Stopping…" : "Stop this side run"}</button>
-          {stop.isError && <p className="loss" role="alert">Not stopped: {stop.error instanceof Error ? stop.error.message : String(stop.error)}.</p>}
+          {stop.isError && <p className="loss" role="alert">{said(stop.error, `Not stopped: ${stop.error instanceof Error ? stop.error.message : String(stop.error)}.`)}</p>}
         </div>
       )}
       <Sheet open={asking} onClose={() => setAsking(false)} title="Make this side run the main run?">
@@ -98,7 +99,7 @@ export function SideRunPage() {
         <input id="side-promote" className="kb-type" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)}
           aria-invalid={typed.length > 0 && !ok} aria-describedby="side-promote-err" />
         {typed.length > 0 && !ok && <span id="side-promote-err" className="loss" style={{ fontSize: "var(--t-cap)" }}>Type the three words replace main run</span>}
-        {promote.isError && <p className="loss" role="alert">Not done: {promote.error instanceof Error ? promote.error.message : String(promote.error)}.</p>}
+        {promote.isError && <p className="loss" role="alert">{said(promote.error, `Not done: ${promote.error instanceof Error ? promote.error.message : String(promote.error)}.`)}</p>}
         <div className="kb-runmenu-actions">
           <button type="button" className="primary" onClick={() => setAsking(false)}>Keep my main run</button>
           <button type="button" className="destructive" disabled={!ok || promote.isPending} onClick={() => promote.mutate()}>

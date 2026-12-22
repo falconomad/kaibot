@@ -11,6 +11,7 @@ import { STREAM_EVENT, STREAM_TOPIC, type Stream, parseStream } from "./stream";
 import type { Chapter, ConfigBody, ConfigResp } from "./config";
 import type { TickerCheck, TickerLists } from "./tickers";
 import type { DeadmanState } from "./deadman";
+import { WRITES, sendNow } from "./writes";
 // lib/history.ts and lib/invites.ts are read only by pages loaded on demand (My lists, Settings): their parsers are
 // fetched with the answer, not in the first load (size budget, #297).
 const history = () => import("./history");
@@ -166,7 +167,7 @@ export interface TradeDetail {
 }
 
 async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
-  const { data, error } = await supa.rpc(fn, args);
+  const { data, error } = await (WRITES.test(fn) ? sendNow(() => supa.rpc(fn, args)) : supa.rpc(fn, args));
   if (error) throw Object.assign(new Error(error.message), { code: error.code, hint: error.hint });
   return data as T;
 }

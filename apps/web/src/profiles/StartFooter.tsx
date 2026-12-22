@@ -8,6 +8,7 @@ import { startLabel, stocksWord, tradedSince } from "../lib/startover";
 import { serverNow } from "../lib/serverclock";
 import type { ProfileStart, RunRole, StartIntent } from "./useStart";
 import { SIDE_LABEL } from "./side";
+import { said } from "../lib/writes";
 
 const clamp = (v: number) => Math.min(100000, Math.max(1000, Math.round(v / 500) * 500));
 
@@ -66,8 +67,7 @@ export function StartFooter({ s, label, intent, disabled = false, note }: {
       )}
       {s.waiting && <p className="banner warn" role="status" style={{ marginBottom: 0 }}><b>A new run is already waiting for {NAME}</b> (sent {timeBoth(s.waiting.ts)}).
         It starts when {NAME} picks it up; a second one is not sent.</p>}
-      {s.start.isError && <p className="loss" role="alert">The new run was not confirmed: {s.start.error instanceof Error ? s.start.error.message : String(s.start.error)}.
-        Press again to retry; the same request is queued only once.</p>}
+      {s.start.isError && <p className="loss" role="alert">{said(s.start.error, `The new run was not confirmed: ${s.start.error instanceof Error ? s.start.error.message : String(s.start.error)}. Press again to retry; the same request is queued only once.`)}</p>}
       <button type="button" className={replacing ? "destructive" : "primary"} disabled={blocked}
         onClick={() => { if (s.amount !== null) s.start.mutate({ ...intent, amount: s.amount, role }); }}>{text}</button>
       {s.amount === null && !(s.current && s.book.isPending) && <p className="pf-cap">Type the pot to start with: $1,000 to $100,000.</p>}
