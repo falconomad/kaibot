@@ -206,7 +206,8 @@ def test_the_committed_allow_list_loads_and_lists_exactly_the_approved_scripts()
                               "scripts/report_851_rows.py",  # #851: the hole log and ELV/ANTM rows, read-only
                               "kaibot.engine.research",  # #870 (C5): the engine + SimBroker run, SimBroker only
                               "kaibot.evaluation.rule_tests",  # #1392: queued rule tests, as the helper
-                              "kaibot.evaluation.rule_preview"}  # #1619: the builder's daily picks snapshot
+                              "kaibot.evaluation.rule_preview",  # #1619: the builder's daily picks snapshot
+                              "kaibot.evaluation.side_runs"}  # #1910: the side runs' evening (SimBroker only)
     assert not cfg.specs["scripts/shadow_results.py"].flags and not cfg.specs["scripts/shadow_results.py"].writes
     assert cfg.repo == "falconomad/kaibot" and cfg.tail_lines == 150
     assert sorted(t for t, s in cfg.specs.items() if s.sec) == ["scripts/fetch_listings.py",
