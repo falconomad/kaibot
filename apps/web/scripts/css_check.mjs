@@ -1,6 +1,7 @@
-// The built stylesheet keeps what the browsers need (#1664, audit 7 D7-5). Runs at the end of `npm run build`.
-// The minifier once merged `backdrop-filter` and `-webkit-backdrop-filter` into the prefixed one alone, so the header
-// and tab bar were not blurred in Chrome, Edge or Firefox. Node only.
+// The built stylesheet blurs nothing behind itself (Product, 22 Dec 2026; it replaces #1664's check that the blur was
+// kept). A backdrop blur behind the header and the tab bar is worked out again in every frame that something moves under
+// them: each scroll and each change of page. Both bars are opaque now, in the colour they had over the page. Runs at the
+// end of `npm run build`. Node only.
 //
 //   node scripts/css_check.mjs [--dist dist]
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -12,10 +13,8 @@ export function check(dist) {
   if (!existsSync(dir)) return ["no build: dist/assets is missing"];
   const css = readdirSync(dir).filter((f) => f.endsWith(".css")).map((f) => readFileSync(join(dir, f), "utf8")).join("\n");
   const bad = [];
-  const std = (css.match(/(?<![-\w])backdrop-filter:\s*blur/g) ?? []).length;
-  const pre = (css.match(/-webkit-backdrop-filter:\s*blur/g) ?? []).length;
-  if (std < 2) bad.push(`the standard backdrop-filter is in the build ${std} times (the header and the tab bar need it; -webkit- only: ${pre})`);
-  if (pre < 2) bad.push(`-webkit-backdrop-filter is in the build ${pre} times (older Safari needs it)`);
+  const n = (css.match(/backdrop-filter:\s*(?!none)/g) ?? []).length;
+  if (n) bad.push(`backdrop-filter is in the build ${n} times: use an opaque surface (--bar-bg)`);
   return bad;
 }
 
@@ -24,5 +23,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const dist = resolve(i > 0 ? process.argv[i + 1] : join(dirname(fileURLToPath(import.meta.url)), "..", "dist"));
   const bad = check(dist);
   if (bad.length) { for (const b of bad) console.error(`css check: ${b}`); process.exit(1); }
-  console.log("css check: backdrop-filter kept, prefixed and standard");
+  console.log("css check: no backdrop-filter");
 }

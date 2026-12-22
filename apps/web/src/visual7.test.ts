@@ -22,12 +22,13 @@ const hex = (name: string, where: string): string => {
   return ref ? hex(ref[1], where) : v.trim();
 };
 
-describe("#1664 (D7-5): the bars blur in Chrome, Edge and Firefox too", () => {
-  it("the prefixed declaration comes first, so the minifier keeps the standard one after it", () => {
-    expect(css.match(/-webkit-backdrop-filter: blur\(14px\);\s*backdrop-filter: blur\(14px\);/g)).toHaveLength(2);
-    expect(css).not.toMatch(/(?<![-\w])backdrop-filter: blur\(14px\);\s*-webkit-backdrop-filter/);
+describe("the header and the tab bar are opaque (Product, 22 Dec 2026; was a blur, #1664)", () => {
+  it("nothing is blurred behind them, and nothing shows through", () => {
+    expect(css).not.toMatch(/backdrop-filter:/);
+    expect(css).toContain("background: color-mix(in srgb, var(--surface) 92%, var(--paper));");
+    expect(tokens.match(/--bar-bg: rgba\([^)]*, 1\)/g)).toHaveLength(2);
   });
-  it("the build runs a check that both properties are in the output", () => {
+  it("the build runs a check that no backdrop-filter is in the output", () => {
     expect(cssCheck("/no/such/dist")).toEqual(["no build: dist/assets is missing"]);
   });
 });
