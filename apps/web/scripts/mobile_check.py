@@ -1080,6 +1080,8 @@ def stress_live(browser, dist: pathlib.Path, metrics: str, fails: list[str]) -> 
                 pg.locator(".rows .row").first.click()
                 pg.wait_for_selector("[role=dialog]")
                 pg.wait_for_timeout(500)
+                pg.click("[role=dialog] summary:has-text('More about the holding')")  # a closed fold renders nothing (#1796)
+                pg.wait_for_timeout(300)
                 sheet = pg.evaluate("(() => { const d = document.querySelector('[role=dialog] .sheet, [role=dialog]'); const r = d.getBoundingClientRect(); "
                                     "return { over: d.scrollWidth > d.clientWidth + 1, right: Math.round(r.right), w: innerWidth, "
                                     "now: d.textContent.includes('Price now'), today: /Today[^A-Za-z]*%/.test(d.textContent), live: d.textContent.includes('Prices are live') }; })()")
@@ -1152,7 +1154,7 @@ def stress(browser, dist: pathlib.Path, metrics: str, fails: list[str]) -> None:
             if name == "positions":
                 pg.keyboard.press("Escape")
                 pg.wait_for_timeout(400)
-                pg.get_by_role("tab", name="Closed").click()
+                pg.click("main nav a[href='/positions?show=closed']")  # page map v6: a segment is a link
                 pg.wait_for_timeout(1200)
                 sold = pg.evaluate("document.querySelectorAll('[aria-label=\\'Sold from the pot\\'] .row').length")
                 bad = pg.evaluate(MISALIGN)
