@@ -1,0 +1,6 @@
+[
+  { "name": "home", "web": "/", "app": "/" },
+  { "name": "safety", "web": "/safety", "app": "/safety" },
+  { "name": "more", "web": "/more", "app": "/more" },
+  { "name": "signin", "web": "/", "app": "/", "signed": false }
+]
