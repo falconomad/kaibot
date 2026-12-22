@@ -12,7 +12,7 @@ import { Icon } from "./Icon";
 import { Skeleton } from "./Skeleton";
 import { T } from "./Text";
 
-export const Loading = ({ what, variant }: { what?: string; variant?: "dashboard" | "list" | "detail" }) => <Skeleton what={what} variant={variant} />;
+export const Loading = ({ what, variant, titled }: { what?: string; titled?: boolean; variant?: "dashboard" | "list" | "detail" }) => <Skeleton what={what} variant={variant} titled={titled} />;
 const message = (e: unknown) => (e instanceof Error ? e.message : typeof e === "string" ? e : "unknown error");
 const noConnection = (e: unknown) => /failed to fetch|load failed|fetch failed|networkerror|network request failed/i.test(message(e));
 
