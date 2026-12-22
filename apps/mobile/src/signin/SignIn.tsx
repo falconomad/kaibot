@@ -6,9 +6,8 @@ import { isCode, LOST_AUTHENTICATOR } from "@kaibot/shared/mfa";
 import { ABOUT, APP_LEAD, APP_NOTE, APP_SENT, MEMBER_WHY, MFA_LEAD, WELCOME, gateWords } from "@kaibot/shared/signinwords";
 import { useAuth } from "../auth";
 import { useOnline } from "../net";
-import { Button } from "../ui/Button";
 import { T } from "../ui/Text";
-import { Field, InPage, LineLink, Problem, Small, Title } from "./Card";
+import { Act, Field, InPage, LineLink, Problem, Small, Title } from "./Card";
 import { CodeEntry } from "./CodeEntry";
 
 /** The page for whoever is not inside (app/sign-in.tsx). */
@@ -38,7 +37,7 @@ function EmailForm({ set }: { set: boolean }) {
         <T tone="text2">{APP_SENT(email.trim())}</T>
         <Small>{APP_NOTE}</Small>
         <CodeEntry email={email} />
-        <Button full label="Use a different email" onPress={() => setSent(false)} />
+        <Act label="Use a different email" onPress={() => setSent(false)} />
       </InPage>
     );
   return (
@@ -48,7 +47,7 @@ function EmailForm({ set }: { set: boolean }) {
       <T tone="text2">{APP_LEAD}</T>
       <Field label="Email" value={email} onChangeText={setEmail} onSubmitEditing={() => void send()} keyboardType="email-address" autoCapitalize="none" autoComplete="email" textContentType="emailAddress" returnKeyType="send" />
       {err && <Problem>{err}</Problem>}
-      <Button primary full label={busy ? "Sending…" : "Email me a code"} busy={busy} onPress={() => void send()} />
+      <Act primary label={busy ? "Sending…" : "Email me a code"} busy={busy} onPress={() => void send()} />
       <LineLink before="Got an invite?" link="Register with your code" onPress={() => router.push("/register")} />
     </InPage>
   );
@@ -70,8 +69,8 @@ function SecondFactor({ email }: { email: string | undefined }) {
       <T tone="text2">{MFA_LEAD(email)}</T>
       <Field label="6-digit code" value={code} onChangeText={setCode} onSubmitEditing={() => void check()} keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="one-time-code" maxLength={7} />
       {err && <Problem>{err}</Problem>}
-      <Button primary full label={busy ? "Checking…" : "Continue"} busy={busy} disabled={!isCode(code)} onPress={() => void check()} />
-      <Button full label="Sign out" onPress={() => void signOut()} />
+      <Act primary label={busy ? "Checking…" : "Continue"} busy={busy} disabled={!isCode(code)} onPress={() => void check()} />
+      <Act label="Sign out" onPress={() => void signOut()} />
       <Small>{LOST_AUTHENTICATOR.replace(" here in Settings", " in Settings")}</Small>
     </InPage>
   );
@@ -84,8 +83,8 @@ function NotOwner({ failed, paused, error, retry }: { failed: boolean; paused: b
     <InPage logo={false}>
       <Title>{w.title}</Title>
       <T tone="text2">{w.why}</T>
-      {failed && <Button full label="Try again" onPress={retry} />}
-      {!w.offline && !w.unreachable && <Button full label="Sign out" onPress={() => void signOut()} />}
+      {failed && <Act label="Try again" onPress={retry} />}
+      {!w.offline && !w.unreachable && <Act label="Sign out" onPress={() => void signOut()} />}
     </InPage>
   );
 }
@@ -96,7 +95,7 @@ function Member({ name }: { name: string | null }) {
     <InPage logo={false}>
       <Title>{WELCOME(name)}</Title>
       <T tone="text2">{MEMBER_WHY}</T>
-      <Button full label="Sign out" onPress={() => void signOut()} />
+      <Act label="Sign out" onPress={() => void signOut()} />
     </InPage>
   );
 }

@@ -1,0 +1,11 @@
+[
+  { "name": "signin", "web": "/", "app": "/", "signed": false },
+  { "name": "signin-none", "web": "/", "app": "/", "signed": false, "webSteps": [{ "press": "Email me a link" }], "appSteps": [{ "press": "Email me a code" }] },
+  { "name": "signin-code", "web": "/", "app": "/", "signed": false, "steps": [{ "type": ["Email", "owner@example.com"] }], "webSteps": [{ "press": "Email me a link" }], "appSteps": [{ "press": "Email me a code" }] },
+  { "name": "register", "web": "/register", "app": "/register", "signed": false },
+  { "name": "second-factor", "web": "/", "app": "/", "factor": true },
+  { "name": "not-yours", "web": "/", "app": "/", "mock": "tools/shots/gate_mock.py:Stranger" },
+  { "name": "member", "web": "/", "app": "/", "mock": "tools/shots/gate_mock.py:Member" },
+  { "name": "home-start-offline", "web": "/", "app": "/", "offline": "start" },
+  { "name": "safety-start-offline", "web": "/safety", "app": "/safety", "offline": "start" }
+]

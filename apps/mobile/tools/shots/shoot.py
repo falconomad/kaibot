@@ -83,9 +83,12 @@ def serve_app(mock, dist: pathlib.Path, now, mock_data):
     return handler
 
 
-def cuttable(inner, cut: list[bool]):
+def cuttable(inner, cut: list):
+    """`cut[0]`: True, no request gets out; "data", only the pages' own files do (a start without a connection: a phone has
+    its app on board, and so has the installed web app)."""
     def handler(route):
-        return route.abort("internetdisconnected") if cut[0] else inner(route)
+        data = "/rest/v1/" in route.request.url or "/auth/v1/" in route.request.url or "/api/" in route.request.url
+        return route.abort("internetdisconnected") if cut[0] is True or (cut[0] == "data" and data) else inner(route)
     return handler
 
 
@@ -145,11 +148,14 @@ def main() -> int:
     if unknown:
         sys.exit(f"not in {a.routes}: {', '.join(sorted(unknown))}")
     h, results, pairs = a.tall or a.height, [], []
+    blob = mock_data.session_blob
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         for r in routes:
             now = mc.CLOSED if r.get("clock") == "closed" else mc.OPEN
             make = mock_class(r.get("mock", a.mock))
+            # "factor": the account has an authenticator app and this session has not used it
+            mock_data.session_blob = (lambda n: (b := blob(n)) | {"user": b["user"] | {"factors": [{"id": "f1", "factor_type": "totp", "status": "verified"}]}}) if r.get("factor") else blob
             for w in map(int, a.widths.split(",")):
                 for theme in a.themes.split(","):
                     shots = {}
@@ -165,7 +171,15 @@ def main() -> int:
                         pg.on("pageerror", lambda e, x=errors: x.append(str(e)[:200]))
                         pg.goto((audit.APP if side == "web" else ORIGIN) + r[side], wait_until="load")
                         pg.wait_for_timeout(r.get("settle", 2500))
-                        if a.offline or r.get("offline"):
+                        if r.get("offline") == "start":  # opened once with a connection, then again without
+                            pg.close()
+                            cut[0] = "data"
+                            ctx.add_init_script("Object.defineProperty(navigator, 'onLine', { get: () => false })")
+                            pg = ctx.new_page()
+                            pg.on("pageerror", lambda e, x=errors: x.append(str(e)[:200]))
+                            pg.goto((audit.APP if side == "web" else ORIGIN) + r[side], wait_until="load")
+                            pg.wait_for_timeout(2500)
+                        elif a.offline or r.get("offline"):
                             cut[0] = True
                             ctx.set_offline(True)
                             pg.wait_for_timeout(1500)

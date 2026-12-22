@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { KeyboardAvoidingView, ScrollView, TextInput, type TextInputProps, View } from "react-native";
 import { useTheme } from "../theme";
+import { Button, type ButtonProps } from "../ui/Button";
 import { Logo } from "../ui/Logo";
 import { PageGlow } from "../ui/PageGlow";
 import { MAX_SCALE, T } from "../ui/Text";
@@ -30,14 +31,14 @@ function Brand() {
   const t = useTheme();
   return (
     <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 5, marginBottom: t.space[1] }}>
-      <Logo size={50} />
+      <View style={{ transform: [{ translateY: -4 }] }}><Logo size={50} /></View>
       <View style={{ marginTop: -4.4, backgroundColor: t.c.warn, borderRadius: t.radius.pill, paddingHorizontal: 4.5, paddingVertical: 2 }}>
         <T maxFontSizeMultiplier={1.1} style={{ fontSize: t.type.cap, lineHeight: t.type.cap, letterSpacing: t.type.cap * 0.08, fontFamily: face("700"), color: t.c.onWarn }}>PAPER</T>
       </View>
     </View>
   );
 }
-export const Title = ({ children }: { children: ReactNode }) => <T size="lg" weight="700" accessibilityRole="header">{children}</T>;
+export const Title = ({ children }: { children: ReactNode }) => <T size="lg" weight="400" accessibilityRole="header" style={{ letterSpacing: 0 }}>{children}</T>;
 export const Small = ({ children }: { children: ReactNode }) => <T size="cap" tone="text2">{children}</T>;
 export const Problem = ({ children }: { children: ReactNode }) => <T tone="down" accessibilityRole="alert" accessibilityLiveRegion="assertive">{children}</T>;
 
@@ -47,11 +48,13 @@ export function Field({ label, style, ...rest }: TextInputProps & { label: strin
   return (
     <View style={{ gap: t.space[4] }}>
       <T size="cap" caps tone="text3" accessible={false} importantForAccessibility="no">{label}</T>
-      <TextInput accessibilityLabel={label} maxFontSizeMultiplier={MAX_SCALE} placeholderTextColor={t.c.text3} selectionColor={t.c.accent} autoCorrect={false} spellCheck={false} {...rest}
+      <TextInput accessibilityLabel={label} maxFontSizeMultiplier={MAX_SCALE} placeholderTextColor={t.c.text3} selectionColor={t.c.accent} autoCorrect={false} spellCheck={false} keyboardAppearance={t.scheme} {...rest}
         style={[fontBox, { minHeight: 48, borderRadius: t.radius.input, borderWidth: 1, borderColor: t.c.control, backgroundColor: t.c.surface, color: t.c.text, paddingHorizontal: t.space[4], paddingVertical: 0, fontSize: t.type.md, fontFamily: face("400") }, style]} />
     </View>
   );
 }
+/** The web's ordinary button: 44 high, 17 px words, the card's full width. */
+export function Act(p: ButtonProps) { const t = useTheme(); return <Button full {...p} style={{ minHeight: t.size.tap }} />; }
 /** "Got an invite? Register with your code.": the last words are the link, with a finger's height around them. */
 export function LineLink({ before, link, after = ".", onPress }: { before: string; link: string; after?: string; onPress: () => void }) {
   return (
