@@ -67,3 +67,25 @@ export const sectorName = (code: string) => SECTOR_WORDS.find(([c]) => c === cod
 
 /** "S&P 500 minus 3", "2 sectors", "Your list", "12 picked stocks" with the count: "497 stocks". */
 export const stocksWord = (n: number) => `${n} stock${n === 1 ? "" : "s"}`;
+
+/** The sectors shown as picked: all of them for the whole S&P 500. */
+export const pickedSectors = (u: Universe): string[] => (u.mode === "sp500" ? SECTOR_WORDS.map(([c]) => c) : u.mode === "sectors" ? u.sectors : []);
+
+/** A tap on a sector bubble (INTERACTIONS.md, Custom wizard step 1): in or out of the picked sectors; all eleven is the
+ *  whole S&P 500; from a list or picked stocks, the tapped sector alone. */
+export function tapSector(u: Universe, code: string): Universe {
+  const cur = pickedSectors(u);
+  const next = u.mode === "sp500" || u.mode === "sectors" ? (cur.includes(code) ? cur.filter((c) => c !== code) : [...cur, code]) : [code];
+  return next.length === SECTOR_WORDS.length ? { ...u, mode: "sp500", sectors: [] } : { ...u, mode: "sectors", sectors: next };
+}
+
+/** A sector's stocks after the exclude list ("Energy shows 18" with XOM, CVX and OXY left out). */
+export const sectorCount = (code: string, exclude: string[]) => { const ex = new Set(exclude); return (SECTOR_SYMBOLS[code] ?? []).filter((s) => !ex.has(s)).length; };
+
+/** "the S&P 500 minus 3", "Energy", "2 of 11 sectors", "your list", "stocks picked one by one" */
+export function universeSay(u: Universe, lists: ListRef[] = []): string {
+  if (u.mode === "sp500") return `the S&P\u00a0500${u.exclude.length ? ` minus ${u.exclude.length}` : ""}`;
+  if (u.mode === "sectors") return u.sectors.length === 1 ? sectorName(u.sectors[0]) : `${u.sectors.length} of 11 sectors`;
+  if (u.mode === "list") { const l = lists.find((x) => x.id === u.listId); return l ? `my list “${l.name}”` : "my list"; }
+  return "stocks picked one by one";
+}

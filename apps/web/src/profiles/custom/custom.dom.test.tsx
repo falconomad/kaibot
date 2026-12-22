@@ -52,7 +52,8 @@ async function type(el: HTMLInputElement, value: string) {
 const next = () => click(byText("button", /^Next: /));
 async function toStep(n: number) { for (let i = 1; i < n; i++) await next(); }
 const confirmField = () => all<HTMLInputElement>("input").find((i) => i.labels?.[0]?.textContent === "Type turn off to confirm")!;
-const confirmBtn = () => byText("button", /^Save version \d+ with \d+ nets? off$/) as HTMLButtonElement;
+const confirmBtn = () => byText("button", /^Save with \d+ nets? off$/) as HTMLButtonElement;
+const stepBtn = (n: number) => q<HTMLButtonElement>(`nav[aria-label="Steps"] button[aria-label^="Step ${n}:"]`);
 
 async function wizard() {
   await mount(<><Where /><CustomWizard /></>, { path: "/profiles/custom", route: "*" });
@@ -93,9 +94,9 @@ describe("the Custom wizard", () => {
     }
     expect(text()).toContain("Step 6 of 6 · Review");
     expect(text()).toContain("Every safety net is on.");
-    await click(byText("button", "5. Safety nets"));
+    await click(stepBtn(5));
     for (const k of ["net_failsafe_stops", "net_watchdog", "net_deadman", "net_auto_halts"]) expect(sw(k).getAttribute("aria-checked"), k).toBe("true");
-    expect(text()).toContain("4 of 4 on");
+    expect(text()).toContain("12 of 12 nets on");
     expect(text()).toContain("Stop and sell");
     expect(text()).toContain("Always on");
   });
@@ -109,7 +110,7 @@ describe("the Custom wizard", () => {
     const panel = document.getElementById(s.getAttribute("aria-describedby")!)!;
     expect(panel.textContent).toContain("a 30% overnight fall stays a 30% fall");
     expect(panel.textContent).toContain("Nothing is saved yet.");
-    expect(text()).toContain("3 of 4 on");
+    expect(text()).toContain("11 of 12 nets on");
     expect(db.saves).toHaveLength(0);
   });
 
@@ -125,6 +126,10 @@ describe("the Custom wizard", () => {
     expect(text()).toContain("such as a price that missed a 10-for-1 split");
     expect(confirmBtn().disabled).toBe(true);
     await type(confirmField(), "turn of");
+    expect(confirmBtn().disabled).toBe(true);
+    expect(document.getElementById(confirmField().getAttribute("aria-describedby")!)!.textContent).toBe("1 to go");
+    expect(all(".cp-letters span.in")).toHaveLength(6);
+    await type(confirmField(), "turn on");
     expect(confirmBtn().disabled).toBe(true);
     expect(confirmField().getAttribute("aria-invalid")).toBe("true");
     expect(document.getElementById(confirmField().getAttribute("aria-describedby")!)!.textContent).toBe("Type the two words turn off");
@@ -176,6 +181,38 @@ describe("the Custom wizard", () => {
     expect((byText("button", "Save and test") as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it("step 1: the sector bubbles put a sector in or out, all eleven is the S&P 500, and the count follows", async () => {
+    await wizard();
+    const bub = (name: RegExp) => all<HTMLButtonElement>('[aria-label="Sectors"] button').find((b) => name.test(b.getAttribute("aria-label") ?? ""))!;
+    expect(all('[aria-label="Sectors"] button[aria-pressed="true"]')).toHaveLength(11);
+    expect(q(".cp-bigcount")!.textContent).toBe("497 stocks");
+    await click(bub(/^Energy, 21 stocks$/));
+    expect(bub(/^Energy/).getAttribute("aria-pressed")).toBe("false");
+    expect(q(".cp-bigcount")!.textContent).toBe("476 stocks");
+    expect(text()).toContain("10 of 11 sectors.");
+    await click(bub(/^Energy/));
+    expect(text()).toContain("The S&P 500.");
+    await toStep(6);
+    await click(byText("button", "Save and test"));
+    await settle(5);
+    expect(db.saves[0].p_settings).toEqual({});
+  });
+
+  it("every slider also moves by its - and + buttons, one step, within range; Risk per stock in steps of 0.05", async () => {
+    await wizard();
+    await toStep(2);
+    await click(q('button[aria-label="Risk per stock: more"]'));
+    expect(row("atr_risk_pct").querySelector<HTMLInputElement>(".cp-numf")!.value).toBe("0.15");
+    await click(q('button[aria-label="How many stocks at most: less"]'));
+    expect(row("max_names").querySelector<HTMLInputElement>('input[type="range"]')!.value).toBe("29");
+    await toStep(3);
+    await click(q('button[aria-label="One stock: more"]'));
+    await toStep(3);
+    await click(byText("button", "Save and test"));
+    await settle(5);
+    expect(db.saves[0].p_settings).toEqual({ atr_risk_pct: 0.15, max_names: 29, max_name_pct: 16 });
+  });
+
   it("greys and freezes every setting the engine does not read yet", async () => {
     db.caps = capsWith(["level"]);   // production on 22 Dec: only the level is live
     await wizard();
@@ -187,7 +224,7 @@ describe("the Custom wizard", () => {
     expect(sw("net_failsafe_stops").disabled).toBe(true);
     await click(sw("net_failsafe_stops"));
     expect(sw("net_failsafe_stops").getAttribute("aria-checked")).toBe("true");
-    await click(byText("button", "4. Limits"));
+    await click(stepBtn(4));
     expect(row("level").hasAttribute("inert")).toBe(false);
     expect(row("max_name_pct").hasAttribute("inert")).toBe(true);
   });

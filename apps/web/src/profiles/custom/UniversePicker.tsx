@@ -9,17 +9,21 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Link } from "react-router-dom";
 import { Sheet } from "../../components/Sheet";
 import { Toggle } from "./inputs";
+import { StockBadge } from "../../components/StockBadge";
+import { SectorBubbles } from "./Bubbles";
+import { Icon, ICON } from "./icons";
 import { api } from "../../lib/api";
 import { onTabKeys, tabProps } from "../../lib/a11y";
 import { rulesRpc } from "../../lib/rulesRpc";
 import { POLL_LIMIT_MS, POLL_MS, checkGate, isMissingFunction, itemFromCheck, rpcErrorText, savedSymbols, DB_UPDATE, type Item } from "../../lib/tickers";
 import { MY_LISTS } from "../../components/RuleListPick";
 import {
-  MAX_EXCLUDE, MAX_PICKED, SECTOR_SYMBOLS, SECTOR_WORDS, TICKER, blocker, count, stocksWord, type ListRef, type Universe,
+  MAX_EXCLUDE, MAX_PICKED, TICKER, blocker, count, pickedSectors, stocksWord, tapSector, type ListRef, type Universe,
 } from "./universe";
 
 const TABS = ["S&P 500", "Sectors", "My lists", "Pick stocks", "Exclude"] as const;
-type Tab = (typeof TABS)[number];
+export type UniTab = (typeof TABS)[number];
+type Tab = UniTab;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** The owner's lists: ids from kb_rules, members from kb_ticker_lists (by name). */
@@ -91,9 +95,49 @@ function Search({ label, onSubmit, error }: { label: string; onSubmit: (s: strin
   );
 }
 
-export function UniversePicker({ open, value, onDone, onClose }: { open: boolean; value: Universe; onDone: (u: Universe) => void; onClose: () => void }) {
+// The S&P 500 wall: two dozen of its largest names (decorative; a sample of the 497).
+const WALL = "NVDA AAPL MSFT AMZN GOOGL META AVGO LLY JPM V XOM UNH COST HD PG NFLX CAT KO GE ORCL WMT CRM MCD NEE".split(" ");
+const SUGGEST = ["MSFT", "AAPL", "AMZN", "JPM", "WMT", "CAT", "KO", "TSLA", "XOM", "CVX", "OXY", "NEE"];
+
+/** A list's members as overlapping logo tiles, five and "+N" (INTERACTIONS.md: every visible ticker whole). */
+function Stack({ symbols }: { symbols: string[] }) {
+  const shown = symbols.length > 5 ? symbols.slice(0, 4) : symbols;
+  return (
+    <span className="cp-stack" aria-hidden="true">
+      {shown.map((t) => <StockBadge key={t} symbol={t} size={38} />)}
+      {symbols.length > shown.length && <b className="num">+{symbols.length - shown.length}</b>}
+    </span>
+  );
+}
+
+/** Picked or excluded stocks as tiles; each tile is a "Remove X" button. */
+function Tray({ label: name, symbols, remove }: { label: string; symbols: string[]; remove: (t: string) => void }) {
+  return (
+    <ul className="cp-tray" aria-label={name}>
+      {symbols.map((t) => (
+        <li key={t}><button type="button" className="cp-tile" aria-label={`Remove ${t}`} onClick={() => remove(t)}>
+          <StockBadge symbol={t} size={48} /><span className="cp-tile-x" aria-hidden="true"><Icon d={ICON.x} size={12} /></span>
+        </button></li>
+      ))}
+    </ul>
+  );
+}
+
+/** "Or tap one": a few large names as tiles, each a button. */
+function Suggest({ label: verb, have, tap }: { label: string; have: string[]; tap: (t: string) => void }) {
+  const list = SUGGEST.filter((t) => !have.includes(t)).slice(0, 7);
+  if (!list.length) return null;
+  return (
+    <div className="cp-suggest">
+      <span className="muted cp-sent">Or tap one</span>
+      <span className="cp-suggest-row">{list.map((t) => <button key={t} type="button" className="cp-tile" aria-label={`${verb} ${t}`} onClick={() => tap(t)}><StockBadge symbol={t} size={40} /></button>)}</span>
+    </div>
+  );
+}
+
+export function UniversePicker({ open, value, tab: first, onDone, onClose }: { open: boolean; value: Universe; tab?: UniTab; onDone: (u: Universe) => void; onClose: () => void }) {
   const [u, setU] = useState<Universe>(value);
-  const [tab, setTab] = useState<Tab>(value.mode === "sectors" ? "Sectors" : value.mode === "list" ? "My lists" : value.mode === "picked" ? "Pick stocks" : "S&P 500");
+  const [tab, setTab] = useState<Tab>(first ?? (value.mode === "sectors" ? "Sectors" : value.mode === "list" ? "My lists" : value.mode === "picked" ? "Pick stocks" : "S&P 500"));
   const [typed, setTyped] = useState<string | null>(null);
   const lists = useLists();
   const chk = useCheck();
@@ -104,10 +148,6 @@ export function UniversePicker({ open, value, onDone, onClose }: { open: boolean
   const why = blocker(u, L);
   const ex = new Set(u.exclude);
 
-  const toggleSector = (c: string) => setU((x) => {
-    const has = x.sectors.includes(c);
-    return { ...x, mode: "sectors", sectors: has ? x.sectors.filter((s) => s !== c) : [...x.sectors, c] };
-  });
   const pick = (s: string) => setU((x) => (x.picked.includes(s) || x.picked.length >= MAX_PICKED ? x : { ...x, mode: "picked", picked: [...x.picked, s] }));
   const ask = (s: string) => { if (!TICKER.test(s)) { setTyped("That does not look like a US stock ticker (1 to 5 letters, for example PLTR)."); return; } setTyped(null); chk.ask(s); };
   const exclude = (s: string) => {
@@ -127,18 +167,20 @@ export function UniversePicker({ open, value, onDone, onClose }: { open: boolean
         </div>
         <div role="tabpanel" id={`${id}-p`} aria-labelledby={`${id}-t${tab}`} className="cp-uni-panel">
           {tab === "S&P 500" && (
-            <div className="cp-row-head">
-              <span className="cp-row-name"><b>The whole S&amp;P 500 as it is each day</b><span className="muted cp-sent">About {stocksWord(Object.values(SECTOR_SYMBOLS).flat().length)}, updated as the index changes.</span></span>
-              <Toggle name="The whole S&P 500" on={u.mode === "sp500"} onChange={(on) => setU((x) => ({ ...x, mode: on ? "sp500" : x.sectors.length ? "sectors" : x.picked.length ? "picked" : x.listId != null ? "list" : "sp500" }))} />
+            <div className="cp-uni-col">
+              <div className="cp-row-head">
+                <span className="cp-row-name"><b>The whole S&amp;P 500</b><span className="muted cp-sent">as it is each day</span></span>
+                <Toggle name="The whole S&P 500" on={u.mode === "sp500"} onChange={(on) => setU((x) => (on ? { ...x, mode: "sp500" } : { ...x, mode: "sectors", sectors: [] }))} />
+              </div>
+              <div className={`cp-wall${u.mode === "sp500" ? "" : " dim"}`} aria-hidden="true">
+                {WALL.map((t) => <span key={t} className={ex.has(t) ? "out" : undefined}><StockBadge symbol={t} size={36} /></span>)}
+              </div>
             </div>
           )}
           {tab === "Sectors" && (
-            <div className="cp-chips">
-              {SECTOR_WORDS.map(([c, w]) => (
-                <button key={c} type="button" className={`chip-btn cp-sec pf-sec-${c}`} aria-pressed={u.mode === "sectors" && u.sectors.includes(c)} onClick={() => toggleSector(c)}>
-                  {w} <span className="num">{SECTOR_SYMBOLS[c].length}</span>
-                </button>
-              ))}
+            <div className="cp-uni-col">
+              <SectorBubbles picked={pickedSectors(u)} exclude={u.exclude} onTap={(c) => setU((x) => tapSector(x, c))} />
+              <p className="muted cp-sent">{u.mode === "sp500" ? "Tap a sector to take it out." : "Tap a sector to add it or take it out."}</p>
             </div>
           )}
           {tab === "My lists" && (
@@ -150,7 +192,8 @@ export function UniversePicker({ open, value, onDone, onClose }: { open: boolean
                   {L.map((l) => (
                     <button key={l.id} type="button" role="radio" aria-checked={u.mode === "list" && u.listId === l.id} className="cp-listrow"
                       onClick={() => setU((x) => ({ ...x, mode: "list", listId: l.id }))}>
-                      <b>{l.name}</b><span className="muted num">{stocksWord(l.size)}</span>
+                      <span className="cp-listrow-h"><b>{l.name}</b><span className="muted num">{stocksWord(l.size)}</span></span>
+                      {l.symbols && <Stack symbols={l.symbols} />}
                     </button>
                   ))}
                 </div>
@@ -171,22 +214,18 @@ export function UniversePicker({ open, value, onDone, onClose }: { open: boolean
                   </li>
                 ))}
               </ul>
-              {u.picked.length > 0 && (
-                <ul className="cp-results" aria-label="Picked stocks">
-                  {u.picked.map((s) => <li key={s}><b className="num">{s}</b><button type="button" aria-label={`Remove ${s}`} onClick={() => setU((x) => ({ ...x, picked: x.picked.filter((p) => p !== s) }))}>Remove</button></li>)}
-                </ul>
-              )}
+              <b>{u.picked.length ? "Only these stocks" : "No stocks picked yet. Add one and the run buys only from your picks."}</b>
+              <Tray label="Picked stocks" symbols={u.picked} remove={(t) => setU((x) => ({ ...x, picked: x.picked.filter((p) => p !== t) }))} />
+              <Suggest label="Check" have={[...u.picked, ...chk.items.map((i) => i.symbol)]} tap={ask} />
               <p className="muted cp-sent">{u.picked.length} of {MAX_PICKED} picked.</p>
             </>
           )}
           {tab === "Exclude" && (
             <>
               <Search label="Never buy" onSubmit={exclude} error={typed} />
-              {u.exclude.length ? (
-                <ul className="cp-results" aria-label="Excluded stocks">
-                  {u.exclude.map((s) => <li key={s}><b className="num">{s}</b><button type="button" aria-label={`Remove ${s}`} onClick={() => setU((x) => ({ ...x, exclude: x.exclude.filter((p) => p !== s) }))}>Remove</button></li>)}
-                </ul>
-              ) : <p className="muted">Nothing excluded.</p>}
+              <b>{u.exclude.length ? "Never buy these" : "Nothing left out yet"}</b>
+              <Tray label="Excluded stocks" symbols={u.exclude} remove={(t) => setU((x) => ({ ...x, exclude: x.exclude.filter((p) => p !== t) }))} />
+              <Suggest label="Leave out" have={u.exclude} tap={exclude} />
               {[...ex].length > 0 && <p className="muted cp-sent">{u.exclude.length} of {MAX_EXCLUDE} excluded.</p>}
             </>
           )}

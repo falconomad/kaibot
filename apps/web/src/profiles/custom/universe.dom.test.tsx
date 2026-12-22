@@ -80,21 +80,27 @@ describe("the universe picker", () => {
     expect(tab("Exclude").getAttribute("aria-selected")).toBe("true");
   });
 
-  it("sectors and exclusions change the count, and Done then Save send them", async () => {
+  it("sector bubbles and exclusions change the count, and Done then Save send them", async () => {
     await openPicker();
     await click(tab("Sectors"));
-    await click(byText("button", /^Technology/));
-    expect(countNow()).toBe("76 stocks");
-    await click(byText("button", /^Health care/));
+    const bub = (re: RegExp) => all<HTMLButtonElement>('[aria-label="Sectors"] button').find((x) => re.test(x.getAttribute("aria-label") ?? ""))!;
+    expect(all('[aria-label="Sectors"] button[aria-pressed="true"]')).toHaveLength(11);
+    await click(bub(/^Energy/));
+    expect(countNow()).toBe("476 stocks");
+    for (const s of ["Technology", "Communication", "Consumer discretionary", "Consumer staples", "Financials", "Industrials", "Utilities", "Real estate", "Materials"])
+      await click(bub(new RegExp(`^${s},`)));
+    expect(countNow()).toBe("59 stocks");    // Health care alone
+    await click(bub(/^Technology/));
     expect(countNow()).toBe("135 stocks");
     await click(tab("Exclude"));
     await enter("Never buy", "aapl");
     expect(countNow()).toBe("134 stocks");
+    expect(q('button[aria-label="Remove AAPL"]')).not.toBeNull();
     await click(done());
     await settle(5);
     expect(q('[data-key="universe"]')!.textContent).toContain("2 sectors minus 1");
     await save();
-    expect(db.saves[0].p_settings).toEqual({ universe: "sectors", universe_sectors: ["XLK", "XLV"], universe_exclude: ["AAPL"] });
+    expect(db.saves[0].p_settings).toEqual({ universe: "sectors", universe_sectors: ["XLV", "XLK"], universe_exclude: ["AAPL"] });
   });
 
   it("a refused ticker shows the server's reason, cannot be added and is never saved", async () => {
@@ -115,9 +121,7 @@ describe("the universe picker", () => {
 
   it("zero stocks: Done is disabled with the reason beside it", async () => {
     await openPicker();
-    await click(tab("Sectors"));
-    await click(byText("button", /^Energy/));
-    await click(byText("button", /^Energy/));
+    await click(q('button[role="switch"][aria-label="The whole S&P 500"]'));
     expect(countNow()).toBe("0 stocks");
     expect(done().disabled).toBe(true);
     expect(document.getElementById(done().getAttribute("aria-describedby")!)!.textContent).toBe("0 stocks: pick at least one");
