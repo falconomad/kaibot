@@ -174,7 +174,7 @@ Notes:
 | max_sector_pct | limits | number (net) | 5-100 | 40 | custom | null |
 | min_cash_pct | limits | number (net) | 0-50 | 1 | custom | null |
 | max_gap_loss_pct | limits | number (net) | 1-100 | 15 | custom | null |
-| daily_loss_pct | limits | number (net) | 0.5-20 | null (off) | custom | null |
+| daily_loss_pct | limits | number (net) | 0.5-20 | by level 0.75/1.5/3 | custom | null |
 | pass_cap | limits | bool (net) | | true | custom | false |
 | net_failsafe_stops | nets | bool (net) | | true | custom | false |
 | net_watchdog | nets | bool (net, main run only) | | true | custom | false |
@@ -194,7 +194,9 @@ long only, no leverage; every change logged; the owner's Stop and sell button.
 - Live since 0107: `universe` (`sp500` or `sectors`), `universe_sectors`, `universe_exclude`, `rule`, `enter_top_pct`,
   `exit_top_pct`, `atr_risk_pct`, `schedule`, `trend_exit`, `daily_loss_pct`. `universe` no longer offers `list` and
   `picked`: a save with them is `22023` (hint `universe`). `universe_list_id` and `universe_symbols` are not live.
-- `daily_loss_pct` null: the level's own daily stop still applies (0.75, 1.5 or 3 %). A number replaces it.
+- `daily_loss_pct` (Product, 22 Dec): starts **on** at the level's own daily stop (0.75, 1.5 or 3 %), as every run has
+  today. It stops new buys for the rest of the day and sells nothing; three such days in 14 pause the run. null is off,
+  a net like the others (`nets_off`, typed confirmation), and then really off, on paper.
 - A run keeps its rule while it holds that rule's stocks: with another `rule` saved the next session buys nothing and
   says so (`halt` kind `config`, "start a new run to change the rule"). Say this next to the control.
 - `kb_profile_trials(p_id: number)` -> `ProfileTrial[]`, newest version first:

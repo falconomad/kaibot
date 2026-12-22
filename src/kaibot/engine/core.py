@@ -1247,7 +1247,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         names = tuple(s.name for s in self.live_strategies() if s.holding is Holding.MULTI_DAY)
         try:
             rules = profile_rules.profile_rules(p, names, self.policy(), self.level(), paper=True)
-            cap = profile_rules.daily_loss_pct(p)
+            _, cap = profile_rules.daily_loss(p)  # off is a net: `nets_refusal` above
         except ValueError as e:
             return (), f" rejected: {e}"
         relaxed = tuple(dict.fromkeys(f for r in rules for f in relaxed_fields(r.builder.limits)))
@@ -1289,15 +1289,18 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
             return tuple(held) or tuple(names)
         return profile_rules.rule_names(p, names)
 
-    def daily_loss_cap(self) -> float:
-        """The day's loss, in percent, at which buying stops: the session policy's, or a Custom profile's own number
-        (#1909). An owner config that tightened the level's still holds when it is the smaller."""
+    def daily_loss_cap(self) -> float | None:
+        """The day's loss, in percent, at which buying stops for the day (nothing of the book is sold): the session
+        policy's, or a Custom profile's own number, or None when that profile switched it off (#1909; paper only).
+        An owner config that tightened the level's still holds when it is smaller than the profile's number."""
         from kaibot.engine import profile_rules
 
         base = self.policy().max_daily_loss_pct
-        own = profile_rules.daily_loss_pct(self.session_profile()[0])
-        if own is None:
+        is_set, own = profile_rules.daily_loss(self.session_profile()[0])
+        if not is_set:
             return base
+        if own is None:
+            return None
         return own if base >= self.policies[self.level()].max_daily_loss_pct else min(own, base)
 
     def _profile_off_session(self, now: datetime) -> None:
@@ -2126,6 +2129,8 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
 
     def _check_recent_stops(self, today: date) -> None:
         rows = self.store.select("halt", {"run_id": f"eq.{self.run['id']}", "kind": "eq.daily_stop"})
+        if self.daily_loss_cap() is None:  # #1909: switched off, so stops of earlier days do not pause the run
+            return
         lo = today - timedelta(days=STOPS_WINDOW_DAYS)
         recent = sorted({r["session"] for r in rows if r.get("session") and lo <= date.fromisoformat(r["session"])})
         if len(recent) >= STOPS_TO_PAUSE and self.run["status"] == "running":
@@ -2159,7 +2164,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
             return
         d, pol = self.day, self.policy()
         cap = self.daily_loss_cap()  # the level's, or a Custom profile's own (#1909)
-        if not d.halted and eq <= d.start_equity * (1 - cap / 100):
+        if cap is not None and not d.halted and eq <= d.start_equity * (1 - cap / 100):
             # S80 (#120): the day's change in mark-to-market equity, overnight gaps included. Entries are blocked;
             # intraday sleeves are flattened as before, multi-day sleeves keep their protective stops.
             self.flatten_all("daily_stop")

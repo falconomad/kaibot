@@ -8,7 +8,8 @@ stock is sizing). Pure functions first (`engine/profile_rules.py`, also what the
 - The rule: trend_momentum or mom_12_1_band. With mom_12_1_band the settings the dashboard shows run (the effective
   ones), and the book is the level's live book. A rule is not changed while the other rule's stocks are held.
 - Stocks: the point-in-time index, its sectors, never-hold stocks. A choice that leaves nothing decides nothing.
-- The daily loss cap: not set = the level's own daily stop, as today; a number replaces it.
+- The daily loss cap (Product, 22 Dec): not set = the level's own daily stop, as today; a number replaces it; off means
+  off, on paper only, a net like the others. It stops buys for the day and sells nothing of the book.
 - A Custom run is never labelled a paper experiment."""
 
 from __future__ import annotations
@@ -259,3 +260,42 @@ def test_a_daily_loss_cap_looser_than_the_levels_needs_paper(tmp_path, monkeypat
     assert a.eng.day.profile_refused and a.eng.daily_loss_cap() == POL.max_daily_loss_pct
     b = _start(tmp_path / "y", monkeypatch, {"daily_loss_pct": 10})
     assert b.eng.daily_loss_cap() == 10 and "max_daily_loss_pct" in _ev(b, "session_start")[0]["relaxed"]
+
+
+def test_the_daily_loss_cap_off_is_really_off_and_said_like_every_net(tmp_path, monkeypatch):
+    a = _account(tmp_path, monkeypatch)
+    a.answer = {**_answer(a.rid, settings={"daily_loss_pct": None}, nets_off=("daily_loss_pct",)),
+                "effective": {**DEFAULTS, "daily_loss_pct": None}}
+    a.ticks(a.open1, 0, 2)
+    assert a.eng.daily_loss_cap() is None and not _halts(a)
+    d = a.eng.day
+    a.eng._risk_halts(5, d.start_equity * 0.95)
+    assert not d.halted and not [h for h in a.store.tables.get("halt", []) if h["kind"] == "daily_stop"]
+    r = a.eng.entry_reason()
+    assert r is None or r[0] != "daily_stop"
+    start = _ev(a, "session_start")[0]
+    assert start["nets_off"] == ["daily_loss_pct"] and start["nets_off_new"] == ["daily_loss_pct"]
+    d.profile = None  # the same day without the profile: the level's stop holds again
+    a.eng._risk_halts(6, d.start_equity * 0.95)
+    assert d.halted
+
+
+def test_the_daily_loss_cap_off_needs_paper(tmp_path, monkeypatch):
+    a = _account(tmp_path, monkeypatch, base="https://broker.example.invalid")
+    a.answer = {**_answer(a.rid, settings={"daily_loss_pct": None}, nets_off=("daily_loss_pct",)),
+                "effective": {**DEFAULTS, "daily_loss_pct": None}}
+    a.ticks(a.open1, 0, 2)
+    (h,) = _halts(a)
+    assert "daily_loss_pct" in h["reason"] and a.eng.daily_loss_cap() == POL.max_daily_loss_pct
+
+
+def test_with_the_cap_off_the_stops_of_earlier_days_do_not_pause_the_run(tmp_path, monkeypatch):
+    for off in (False, True):
+        a = _account(tmp_path / str(off), monkeypatch)
+        s = {"daily_loss_pct": None} if off else {}
+        a.answer = {**_answer(a.rid, settings=s, nets_off=("daily_loss_pct",) if off else ()),
+                    "effective": {**DEFAULTS, **s}}
+        for day in ("2026-07-29", "2026-07-30", "2026-07-31"):
+            a.store.insert("halt", {"run_id": a.rid, "kind": "daily_stop", "reason": "x", "session": day})
+        a.ticks(a.open1, 0, 2)
+        assert (a.eng.run["status"] == "paused") is not off
