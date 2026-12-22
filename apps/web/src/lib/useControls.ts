@@ -28,9 +28,7 @@ export const FLATTEN_MORE = `${NAME} sends the sales while the market is open an
 
 /** The card's fixed words. */
 export const CONTROL_WORDS = {
-  lead: `No trade-by-trade control. You can pause buying, or sell everything and end the run. ${NAME} applies a command within about 10 seconds; nothing here changes until it does.`,
   sell: "Sell everything and end the run…",
-  level: "Change level on the Rule page ›",
   keep: "Keep running",
   loading: "Loading what the run holds…",
   sending: "Sending…",

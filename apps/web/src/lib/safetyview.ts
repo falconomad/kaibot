@@ -69,7 +69,7 @@ export const KIND_TONE: Record<string, "blue" | "cyan" | "violet" | "mauve"> = {
 const FEED_WORD: Record<RowState, string> = { ok: "OK", problem: "Problem", unknown: "Not known", asleep: "Not in use" };
 
 /** One event in plain words. Halts name their kind; commands say what was asked. */
-export function eventText(e: Health["events"][number]): string {
+export function eventText(e: Health["events"][number], labels: Record<string, string> = EV): string {
   if (e.type === "halt" && typeof e.payload?.kind === "string") return `Halt: ${haltText({ kind: e.payload.kind, reason: String(e.payload.reason ?? ""), ts: e.ts })}`;
   // by what they carry (lib/healthwords.ts): why a halt ended, the clock's start and end, a command waiting or refused
   if (e.type === "halt_cleared") return haltClearedText(e.payload);
@@ -82,7 +82,7 @@ export function eventText(e: Health["events"][number]): string {
   if (refused) return refused;
   const ca = caEvent(e); // #266 corporate actions (kb_health lists them once 0021 is applied)
   if (ca) return ca.head;
-  return EV[e.type] ?? e.type.replace(/_/g, " ");
+  return labels[e.type] ?? e.type.replace(/_/g, " ");
 }
 
 /** Payload detail: engine_start's code version and fingerprint have their own card, so only their short form shows here. */

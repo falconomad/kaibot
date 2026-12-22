@@ -1,11 +1,11 @@
 // Audit 7's small visual defects, fixed together: #1664 (D7-5) the header and tab bar blur in every browser, #1665
 // (D7-6) the trading chip keeps its words inside the pill at 761-1099 px, #1666 (D7-7) the light theme's link hover
 // and select arrow are readable, #1663 (D7-4) a short page does not scroll, #1679 (S7-12) "run.kaibo" on Safety.
+import { LOADING_FIGURES, SELL_NOTE, UNKNOWN_HOLDINGS, UNREAD, pauseCaption } from "./lib/safetycards";
 import { describe, expect, it } from "vitest";
 import css from "./app.css?raw";
 import toggleCss from "./components/toggle.css?raw";
 import tokens from "./tokens.css?raw";
-import controls from "./pages/Controls.tsx?raw";
 // the same check `npm run build` runs on its output
 import { check as cssCheck } from "../scripts/css_check.mjs";
 
@@ -69,7 +69,9 @@ describe("#1663 (D7-4): a short page does not scroll", () => {
 });
 
 describe("#1679 (S7-12): Safety's two sentences are apart", () => {
-  it("a space before the name after 'end the run.'", () => {
-    expect(controls).toContain('sell everything and end the run.{" "}\n        {NAME} applies');
+  it("a space after every full stop in what stands around the two controls", () => {
+    const words = [pauseCaption(true, true), pauseCaption(false, true), pauseCaption(false, false), SELL_NOTE, UNKNOWN_HOLDINGS, LOADING_FIGURES, UNREAD];
+    expect(pauseCaption(true, true)).toContain("still sells. It applies");
+    for (const w of words) expect(w).not.toMatch(/[.:;][A-Za-z]/);
   });
 });
