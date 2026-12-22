@@ -2,7 +2,7 @@
 import { rulesRpc } from "./rulesRpc";
 import { makeRulesStore, type KeyValue } from "./rulesCore";
 
-export { freezeError, isLocal, type Library } from "./rulesCore";
+export { freezeError } from "./rulesCore";
 /** localStorage, or nothing in private mode or when it is full: a draft then stays on screen only. */
 export const deviceStore: KeyValue = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },

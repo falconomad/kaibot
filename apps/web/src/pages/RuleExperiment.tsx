@@ -13,6 +13,7 @@ import { getRule } from "../lib/rulesApi";
 import { CONFIRM_FIRST, EXPERIMENT_MAX_MONTHS, addMonths, experimentLine, experimentRefusal, mayExperiment, nextMonday, whyNoExperiment } from "../lib/rules";
 import { levelLimits, levelName, pct1 } from "../lib/rule";
 import { dateWord } from "../lib/fmt";
+import { EXPERIMENT } from "../lib/ruleWords";
 import { addDays } from "../lib/nyse";
 import { serverNow } from "../lib/serverclock";
 import { NAME } from "../brand/brand";
@@ -22,7 +23,7 @@ import "./rules.css";
 import "../components/hues.css";
 import "../components/ruleresult/ruleresult.css";
 
-const WEEKS_MIN = 5, WEEKS_MAX = 26;
+const { weeksMin: WEEKS_MIN, weeksMax: WEEKS_MAX } = EXPERIMENT;
 
 export function RuleExperiment() {
   const { id = "" } = useParams();
@@ -31,7 +32,7 @@ export function RuleExperiment() {
   const start = nextMonday(new Date(serverNow()));
   const max = addMonths(start, EXPERIMENT_MAX_MONTHS);
   // #1943: whole weeks from the start, 5 to 26; the request carries the date (never past the six months)
-  const [weeks, setWeeks] = useState(13);
+  const [weeks, setWeeks] = useState<number>(EXPERIMENT.weeksStart);
   const last = addDays(start, weeks * 7), ends = last > max ? max : last;
   const [tick, setTick] = useState(false);
   // one key for this screen's start: a retry (after a refusal or a lost answer) sends the same key, so the server
@@ -53,10 +54,10 @@ export function RuleExperiment() {
         ? <p className="banner" role="status">{experimentLine(r.experiment)}. <Link to={ruleHref(r.id)}>See {r.experiment.state === "requested" ? "or cancel " : ""}the request on the rule's page ›</Link></p>
         : <p className="banner" role="status">{r ? whyNoExperiment(r) : "This rule is not saved here."}</p>)}
       {/* #1582 (W6-20): nothing in the engine runs a paper experiment yet (0087 runs_on_paper false): say so first */}
-      {(allowed || go.data != null) && <p className="banner rules-banner" role="note">Paper experiments are not switched on yet. Starting one records your request; nothing runs it, no order list comes and nothing is traded until that part of {NAME} exists. You can cancel the request on the rule's page.</p>}
+      {(allowed || go.data != null) && <p className="banner rules-banner" role="note">{EXPERIMENT.off}</p>}
       {(allowed || go.data != null) && <section className="card rules-form" aria-labelledby="xp-h">
         <h2 id="xp-h">{r?.name ?? "Rule"} on paper</h2>
-        <p className="muted" style={{ marginTop: 0 }}>A labelled paper experiment: paper money only, with an end date. It never trades real money.</p>
+        <p className="muted" style={{ marginTop: 0 }}>{EXPERIMENT.about}</p>
         <div className="hue-look">
           <div className="rx-end"><span><span className="muted">Ends on</span><br /><b role="status">{dateWord(ends)}</b></span>
             <button type="button" aria-label="One week shorter" disabled={weeks <= WEEKS_MIN || go.data != null} onClick={() => setWeeks(weeks - 1)}>−</button>
@@ -69,7 +70,7 @@ export function RuleExperiment() {
         <svg className="rx-line" viewBox="0 0 324 60" preserveAspectRatio="none" fill="none" aria-hidden="true"><path d="M0 18 L40 12 L80 20 L120 10 L160 24 L200 16 L240 27 L280 20 L324 24" stroke="var(--s-pot)" strokeWidth="3" /><path d="M0 52 H324" stroke="var(--loss)" strokeWidth="2" strokeDasharray="6 5" /></svg>
         <p style={{ marginTop: "var(--sp-1)" }}>{NAME} ends the experiment if its pot falls {pct1(lim.endPct)} below its peak (from your level, {levelName(level)}).</p>
         <label className="rules-tickline"><input type="checkbox" checked={tick} onChange={(e) => setTick(e.target.checked)} />
-          <span>I confirm each of the first {CONFIRM_FIRST} weekly order lists before they are sent.</span></label>
+          <span>{EXPERIMENT.confirm(CONFIRM_FIRST)}</span></label>
         {go.data === null && <p className="loss" role="alert">Paper experiments need a database update that isn't applied yet. Nothing was started.</p>}
         {go.isError && <p className="loss" role="alert">{experimentRefusal(go.error)}</p>}
         {go.data != null && <p role="status"><b>Requested.</b> Nothing runs it yet: it would run on paper from {dateWord(start)} until {dateWord(ends)} once paper experiments are switched on.{" "}

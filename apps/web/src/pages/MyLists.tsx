@@ -16,6 +16,7 @@ import { Link } from "react-router-dom";
 import { StockSummary } from "../components/StockSummary";
 import { MAX_NAME, MAX_TICKERS, isMissingFunction, rpcErrorText, saveBlocker, savedSymbols, type Item } from "../lib/tickers";
 import { ListHistory } from "./ListHistory";
+import { FILTERS_ON, LIST_EDIT_NOTE } from "../lib/ruleWords";
 import { NAME } from "../brand/brand";
 import { LIST_MIN as RULE_LIST_MIN, listFit } from "../lib/rules";
 import "./lists.css";
@@ -79,7 +80,7 @@ export function MyListsCard({ ed }: { ed: ListEditor }) {
         <span className="kb-search"><input id="ml-name" type="text" value={ed.name} maxLength={MAX_NAME} placeholder="e.g. AI infrastructure" autoComplete="off"
           onChange={(e) => ed.setName(e.target.value)} /></span>
       </div>
-      {ed.cur && ed.usedBy?.(ed.cur.name) && <p className="muted kb-ml-used" style={{ margin: 0, fontSize: "var(--t-sm)" }}>{ed.usedBy(ed.cur.name)}. A change here reaches a draft; a frozen rule keeps the list it was tested with.</p>}
+      {ed.cur && ed.usedBy?.(ed.cur.name) && <p className="muted kb-ml-used" style={{ margin: 0, fontSize: "var(--t-sm)" }}>{ed.usedBy(ed.cur.name)}. {LIST_EDIT_NOTE}</p>}
 
       <div className="kb-ml-field">
         <label htmlFor="ml-add" className="kb-ml-label">Add stocks</label>
@@ -153,7 +154,7 @@ export function MyListsCard({ ed }: { ed: ListEditor }) {
       </div>
       <div className="kb-ml-lock">
         <span style={{ flex: "none", marginTop: "var(--sp-hair)" }}><LockIcon /></span>
-        <span><b style={{ color: "var(--ink)", fontWeight: 600 }}>Safety filters always on.</b> Every ticker must be tradable at the broker, trade enough each day, have a tight spread, cost $5 or more and have enough history. These cannot be switched off.</span>
+        <span><b style={{ color: "var(--ink)", fontWeight: 600 }}>Safety filters always on.</b> {FILTERS_ON}</span>
       </div>
     </section>
   );

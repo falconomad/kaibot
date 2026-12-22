@@ -4,6 +4,5 @@
 import { optionalRpc as call, supa } from "./api";
 import { makeRulesRpc } from "./rulesRpcCore";
 
-export { drafterError, type DrafterError } from "./rulesRpcCore";
 // The Edge Function rule-draft (PR #1505): the database cannot call the model, so the drafter is not an RPC.
 export const rulesRpc = makeRulesRpc({ call, invoke: (fn, body) => supa.functions.invoke(fn, { body }) });

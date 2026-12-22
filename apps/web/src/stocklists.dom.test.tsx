@@ -217,7 +217,7 @@ describe("C7-7 (#1615): ready lists by sector", () => {
 describe("#1943: hues and swipes", () => {
   it("a list takes its main sector's hue, a known theme its parent's, and a swipe needs 44 px sideways", async () => {
     const { groupLook, hueOf } = await import("./lib/hues");
-    const { swipeStep } = await import("./components/ThemePreview");
+    const { swipeStep } = await import("./lib/builderPics");
     expect(hueOf(["NEE", "SO", "NVDA"])).toBe("hue-XLU");
     expect(hueOf(["ZQAA"])).toBe("hue-from");
     expect(groupLook("healthcare", [])).toEqual({ hue: "hue-XLV", icon: "heart" });

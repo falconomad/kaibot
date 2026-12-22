@@ -4,7 +4,7 @@ import type { CSSProperties } from "react";
 import { RadioGroup } from "../ConfigControls";
 import { HueIcon } from "../HueIcon";
 import { dateWord } from "../../lib/fmt";
-import { COVERED_UNTIL, addDays, isTradingDay, tradingDayFrom } from "../../lib/nyse";
+import { nextMonth } from "../../lib/builderPics";
 import { WEEKDAYS, type Weekday } from "../../lib/rules";
 
 const Moments = ({ first, then }: { first: string; then: string }) => (
@@ -30,18 +30,6 @@ export function WeekStrip({ day, onChange }: { day: Weekday; onChange: (d: Weekd
       <Moments first={`After ${WEEKDAYS[i].long}'s close`} then={`Near ${i === 4 ? "Monday" : WEEKDAYS[i + 1].long}'s close`} />
     </div>
   );
-}
-
-/** Next month as the rule would see it: its first two sessions and its weekdays; null past the calendar kaibo knows. */
-export function nextMonth(today: string): { first: string; then: string; title: string; days: { d: string; open: boolean }[]; lead: number } | null {
-  const [y, m] = today.split("-").map(Number);
-  const start = `${m === 12 ? y + 1 : y}-${String((m % 12) + 1).padStart(2, "0")}-01`;
-  const days: { d: string; open: boolean }[] = [];
-  const wd = (d: string) => new Date(`${d}T12:00:00Z`).getUTCDay();
-  for (let d = start; d.slice(0, 7) === start.slice(0, 7); d = addDays(d, 1)) if (wd(d) >= 1 && wd(d) <= 5) days.push({ d, open: isTradingDay(d) });
-  if (days.at(-1)!.d > COVERED_UNTIL) return null;
-  const first = tradingDayFrom(start), then = tradingDayFrom(addDays(first, 1));
-  return { first, then, days, lead: wd(days[0].d) - 1, title: new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${start}T12:00:00Z`)) };
 }
 
 export function MonthCard({ today }: { today: string }) {

@@ -46,7 +46,6 @@ export interface RuleDraftDeps {
   useSavedList: (name: string | null) => SavedList | null;
   useListCheck: (list: SavedList | null) => { items: Item[]; info: ListInfo | null; retry: (s: string) => void };
 }
-export type RuleDraft = ReturnType<ReturnType<typeof makeUseRuleDraft>>;
 
 export function makeUseRuleDraft({ store, linkDraft, kv, useSavedList, useListCheck }: RuleDraftDeps) {
   /** `onBorn`: a new rule was stored for the first time; the screen's address follows it. */
