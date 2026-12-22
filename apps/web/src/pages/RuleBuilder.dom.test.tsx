@@ -76,7 +76,7 @@ describe("R3 Rules", () => {
     db.missing = true;
     await mount(<Rules />, { ctx, path: "/rule/rules", route: "/rule/rules" });
     await settle();
-    expect(page()).toContain("Tests left this monthNot available yet");
+    expect(page()).toMatch(/Tests left this month ?Not available yet/);
     expect(document.querySelector(".rv-dots")).toBeNull();
     expect(page()).toContain("Rule storage is not ready yet");
   });
@@ -87,8 +87,8 @@ describe("C7-4 (#1613): the road in each row and on a first visit", () => {
     await mount(<Rules />, { ctx, path: "/rule/rules", route: "/rule/rules" });
     await settle();
     const row = (id: string) => document.querySelector(`a[href="/rule/rules/${id}"]`)!.textContent;
-    expect(row("5")).toBe("Low-volatility leadersNot locked yet · free until tested");
-    expect(row("2")).toMatch(/^Quality dipWaiting for its test/);
+    expect(row("5")).toMatch(/^Low-volatility leaders ?Not locked yet · free until tested$/);
+    expect(row("2")).toMatch(/^Quality dip ?Waiting for its test/);
   });
   it("shows the way in three marks on the first visit only, in full in its sheet, until Got it", async () => {
     await mount(<Rules />, { ctx, path: "/rule/rules", route: "/rule/rules" });
@@ -109,7 +109,7 @@ describe("C7-11, C7-12 (#1676): a draft's menu; the budget's new count", () => {
   it("says when the count starts again", async () => {
     await mount(<Rules />, { ctx, path: "/rule/rules", route: "/rule/rules" });
     await settle();
-    expect(page()).toMatch(/2 of 3 tests leftNew count on Fri 1 Jan( 2027)?/);
+    expect(page()).toMatch(/2 of 3 tests left ?New count on Fri 1 Jan( 2027)?/);
   });
   it("duplicates a draft into a new draft, and deletes one after a confirm (it leaves the list)", async () => {
     await mount(<Rules />, { ctx, path: "/rule/rules", route: "/rule/rules" });
@@ -334,7 +334,7 @@ describe("C7-2 (#1611): Start from", () => {
     const list = document.querySelector('ul[aria-label="Examples to start from"]')!, rows = [...list.querySelectorAll("button")];
     expect(rows.length).toBe(TEMPLATES.length);
     expect(rows[0].getAttribute("aria-label")).toBeNull(); // named by the words on it
-    expect(rows[0].textContent).toBe("Like the rule that trades todayWeekly · 30 stocks · market filter");
+    expect(rows[0].textContent).toMatch(/^Like the rule that trades today ?Weekly · 30 stocks · market filter$/);
     // the whole text, the note and the start are in the row's sheet
     await act(async () => { rows[0].click(); });
     expect(page()).toContain(TEMPLATES[0].idea);
