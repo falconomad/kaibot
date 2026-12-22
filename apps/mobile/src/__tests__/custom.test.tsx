@@ -5,6 +5,7 @@ import { BackHandler } from "react-native";
 import { WizardScreen } from "../custom/WizardScreen";
 import { DashboardScreen } from "../custom/DashboardScreen";
 import caps from "../../tools/shots/profile_caps.json";
+import { makeTheme } from "../theme";
 import { RUN } from "../testkit/fixtures";
 import { draw, makeFrame } from "../testkit/render";
 import { api, optionalRpc } from "../webapi";
@@ -110,4 +111,15 @@ test("a test on past prices that did not pass blocks nothing", async () => {
   await page();
   expect(await screen.findByText("Did not beat the S&P 500 on past prices")).toBeTruthy();
   await waitFor(() => expect(screen.getByTestId("start-run")).toBeEnabled());
+});
+
+test("a net off: its group keeps the plain surface; the amber is in the count and the badge (owner, 22 Dec 2026)", async () => {
+  answers.kb_profile_get = { ...saved, settings: { ...saved.settings, net_watchdog: false }, nets_off: ["net_watchdog"] };
+  await page();
+  const group = await screen.findByTestId("group-nets");
+  expect(JSON.stringify(group.props.style)).toContain(makeTheme("dark").c.surface);
+  const names: string[] = []; const walk = (n: unknown) => { const x = n as { type?: string; children?: unknown[] } | null; if (x?.type) names.push(x.type); x?.children?.forEach(walk); };
+  walk(screen.toJSON());
+  expect(names.filter((n) => /LinearGradient/.test(n))).toHaveLength(0);
+  expect(screen.getByText("Safety nets off \u00b7 1")).toBeTruthy();
 });

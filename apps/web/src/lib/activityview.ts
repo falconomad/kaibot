@@ -152,9 +152,9 @@ export const viewOf = (r: Row): View => (r.kind === "halt"
   : r.kind === "ca" ? caView(r.c) : r.kind === "unf" ? unfView(r.u) : r.kind === "order" ? orderView(r.o) : r.kind === "plan" ? planView(r.p) : rowView(r.it));
 
 /** One row as the list draws it, with its day's heading when it starts a day. */
-export interface Shown { r: Row; v: View; symbol: string | null; side: "buy" | "sell" | null;
-  /** colour v6: a decision is blue, a halt or an alert amber (approved prototype); the words say which limit; null: a stock's own tint */ tone: "blue" | "amber" | "grey" | null;
-  alert: boolean; line: string; day: { date: string; time: string | null; sum: string | null } | null; last: boolean }
+export interface Shown { r: Row; v: View; symbol: string | null; side: "buy" | "sell" | "alert" | null;
+  /** colour v6: a decision is blue, a halt or an alert amber (approved prototype); the words say which limit; null: the stock's own tile */ tone: "blue" | "amber" | "grey" | null;
+  line: string; day: { date: string; time: string | null; sum: string | null } | null; last: boolean }
 
 /** The list, day by day. `sums`: each send day's summary, left out while one stock is searched (it counts every stock). */
 export function shownRows(rows: Row[], sums: Map<string, string>, symbol: string | null): Shown[] {
@@ -163,9 +163,8 @@ export function shownRows(rows: Row[], sums: Map<string, string>, symbol: string
     const d = dateEt(r.ts), dayTime = shared.get(d) ?? null, v = viewOf(r), sym = symbolOf(r);
     const first = !i || dateEt(rows[i - 1].ts) !== d;
     const own = timedKind(r) ? clock(r.ts) : null;
-    return { r, v, symbol: sym, side: r.kind === "order" ? r.o.side : null,
+    return { r, v, symbol: sym, side: r.kind === "order" ? r.o.side : r.kind === "ca" && r.c.tone === "alert" ? "alert" : null,
       tone: sym ? null : r.kind === "plan" ? "blue" : r.kind === "halt" || (r.kind === "ca" && r.c.tone !== "note") ? "amber" : "grey",
-      alert: (r.kind === "halt" && haltTone(r.h.kind) === "breach") || (r.kind === "ca" && r.c.tone === "alert"),
       line: `${v.line}${own !== null && own !== dayTime ? ` · ${own}` : ""}`,
       day: first ? { date: d, time: dayTime ? atWords(r.ts, dayTime) : null, sum: (!symbol && sums.get(sessionOf(r.ts))) || null } : null,
       last: !rows[i + 1] || dateEt(rows[i + 1].ts) !== d };

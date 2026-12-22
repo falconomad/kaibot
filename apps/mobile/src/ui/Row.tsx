@@ -1,9 +1,7 @@
-import { LinearGradient } from "expo-linear-gradient";
 import type { ReactNode } from "react";
 import { Children, Fragment, isValidElement } from "react";
-import { type StyleProp, StyleSheet, View, type ViewStyle, useWindowDimensions } from "react-native";
-import { tintOf } from "@kaibot/shared/tile";
-import { type Tone, useTheme } from "../theme";
+import { type StyleProp, View, type ViewStyle, useWindowDimensions } from "react-native";
+import { useTheme } from "../theme";
 import { Icon } from "./Icon";
 import { Press } from "./Press";
 import { T } from "./Text";
@@ -19,15 +17,12 @@ export function Rows({ children, label, style }: { children: ReactNode; label?: 
   );
 }
 interface RowProps { /** the tile or icon at the left */ start?: ReactNode; title: ReactNode; /** one muted line, or what goes under the title */ sub?: ReactNode; /** the figure at the right */ end?: ReactNode;
-  onPress?: () => void; /** its tint fades in from the left */ symbol?: string; /** a filled row in a tone */ tone?: Tone; chevron?: boolean; accessibilityLabel?: string; accessibilityHint?: string; testID?: string; disabled?: boolean }
-/** One row: at least 64 high, 16 at the sides, as on the web. */
-export function Row({ start, title, sub, end, onPress, symbol, tone, chevron = false, testID, disabled, ...a11y }: RowProps) {
+  onPress?: () => void; chevron?: boolean; accessibilityLabel?: string; accessibilityHint?: string; testID?: string; disabled?: boolean }
+/** One row: at least 64 high, 16 at the sides, as on the web. Always plain: colour is for its tile and its figures. */
+export function Row({ start, title, sub, end, onPress, chevron = false, testID, disabled, ...a11y }: RowProps) {
   const t = useTheme(), small = useWindowDimensions().width <= 360; // the web's rows on the smallest phones
-  const fill = tone ? t.tone(tone) : null;
   const body = (
     <>
-      {symbol && !fill && <LinearGradient colors={[t.pick(tintOf(symbol)), `${t.c.surface}00`]} locations={[0, 0.62]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />}
-      {fill && <LinearGradient colors={[fill.f, fill.t]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />}
       {start}
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         {typeof title === "string" ? <T weight="600">{title}</T> : title}

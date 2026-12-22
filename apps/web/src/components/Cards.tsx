@@ -1,0 +1,92 @@
+// The plain cards of the clean-up (owner, 22 Dec 2026; values: cleanup.md 1): one list card with rows, a section's head,
+// the status card with its ring, three facts under a hairline, one card for "nothing here", an error or loading. The colour
+// lives in the small icon squares and the state words. The phone app has the same parts under the same names
+// (apps/mobile/src/ui/Cards.tsx). Loaded with the pages that use them, never first.
+import "./tiles.css";
+import "./cards.css";
+import { useId, type ReactNode } from "react";
+import { Link } from "react-router-dom";
+import { CARD_ICON, STATE_MARK, type CardIcon, type StateTone } from "../lib/cardicons";
+import { TILE_ICON, type TileIcon, type Tone } from "./Tiles";
+
+/** An icon's name in either set, or any path on a 24 box. */
+type IconD = TileIcon | CardIcon | (string & {});
+const ICONS: Record<string, string> = { ...TILE_ICON, ...CARD_ICON };
+const path = (d: IconD) => ICONS[d] ?? d;
+const Ic = ({ d, size }: { d: IconD; size: number }) => <svg className="lc-ic" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"><path d={path(d)} /></svg>;
+const Chevron = () => <svg className="lc-ic lc-chev" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 L16 12 L9 19" /></svg>;
+
+export const ListCard = ({ children, label }: { children: ReactNode; label?: string }) => <ul className="lc" aria-label={label}>{children}</ul>;
+
+export interface RowState { tone: StateTone; word: string; /** when it was so */ time?: string | null }
+export interface ListRowProps { icon?: IconD; tone?: Tone; /** in place of the icon: a company's tile, a picture */ lead?: ReactNode; title: ReactNode; sub?: ReactNode;
+  state?: RowState; end?: ReactNode; /** a page */ to?: string; /** a sheet */ onPress?: () => void; danger?: boolean; selected?: boolean; label?: string; testID?: string }
+
+/** One row; the whole row is the target. The chevron shows only where a tap leads somewhere. */
+export function ListRow({ icon, tone = "grey", lead, title, sub, state, end, to, onPress, danger, selected, label, testID }: ListRowProps) {
+  const inside = (<>
+    {lead ?? (icon && <span className={`lc-chip tn-${tone}`} aria-hidden="true"><Ic d={icon} size={20} /></span>)}
+    <span className="lc-words"><b>{title}</b>{sub && <span className="lc-sub">{sub}</span>}</span>
+    {state && <span className={`lc-state tn-${state.tone}`}><b><Ic d={STATE_MARK[state.tone]} size={14} />{state.word}</b>{state.time && <span className="lc-sub">{state.time}</span>}</span>}
+    {end}
+    {(to || onPress) && <Chevron />}
+  </>);
+  const cls = `lc-row${danger ? " danger" : ""}${selected ? " on" : ""}`;
+  return <li>{to ? <Link to={to} className={cls} aria-label={label} data-testid={testID}>{inside}</Link>
+    : onPress ? <button type="button" className={cls} aria-haspopup="dialog" aria-label={label} data-testid={testID} onClick={onPress}>{inside}</button>
+    : <div className={cls} data-testid={testID}>{inside}</div>}</li>;
+}
+
+/** A group's heading, with a count or one small way on at its right.
+ *  @public the other pages of the clean-up take it next */
+export function SectionHead({ children, id, count, countTone, action }: { children: ReactNode; id?: string; count?: ReactNode; countTone?: Tone;
+  action?: { label: string; to?: string; onPress?: () => void } }) {
+  return (
+    <div className="lc-head"><h2 id={id}>{children}</h2>
+      {count && <span className={countTone ? `tn-${countTone}` : undefined}>{count}</span>}
+      {action && (action.to ? <Link to={action.to}>{action.label}</Link> : <button type="button" onClick={action.onPress}>{action.label}</button>)}</div>
+  );
+}
+
+export interface CardFact { label: string; value: ReactNode; icon?: IconD; tone?: Tone; /** the value's own colour: an old check-in */ valueTone?: Tone }
+/** Three facts under a card's head.
+ *  @public as SectionHead */
+export const FactStrip = ({ facts }: { facts: CardFact[] }) => (
+  <dl className="lc-facts">{facts.map((f) => (
+    <div key={f.label}><dt>{f.icon && <span className={`tn-${f.tone ?? "grey"}`}><Ic d={f.icon} size={14} /></span>}{f.label}</dt><dd className={f.valueTone ? `tn-${f.valueTone}` : undefined}>{f.value}</dd></div>))}</dl>
+);
+
+/** A page's one state: the ring with its icon, the word, one sentence, the facts. `loading` keeps its height.
+ *  @public as SectionHead */
+export function StatusCard({ tone, icon, title, line, facts, onPress, loading, label }: { tone: Tone; icon: IconD; title: string; line?: ReactNode; facts?: CardFact[];
+  onPress?: () => void; loading?: boolean; label?: string }) {
+  const id = useId();
+  const words = loading ? <span className="lc-words" role="status" aria-label={label ?? "Loading"}><span className="sk sk-line" /><span className="sk sk-line" /></span>
+    : <span className="lc-words"><b id={id}>{title}</b>{line && <span className="lc-line">{line}</span>}</span>;
+  const head = (<>
+    <span className={`lc-ring tn-${loading ? "grey" : tone}`} aria-hidden="true">
+      <svg width="76" height="76" viewBox="0 0 76 76"><circle className="track" cx="38" cy="38" r="35" /><circle className="disc" cx="38" cy="38" r="27" />{!loading && <path className="arc" d="M38 3 A35 35 0 0 1 73 38" />}</svg>
+      {!loading && <Ic d={icon} size={32} />}</span>
+    {words}{onPress && !loading && <Chevron />}
+  </>);
+  return (
+    <section className="lc lc-status" aria-label={label} role={tone === "red" && !loading ? "alert" : undefined}>
+      {onPress && !loading ? <button type="button" className="lc-top" aria-haspopup="dialog" onClick={onPress}>{head}</button> : <div className="lc-top">{head}</div>}
+      {facts && <FactStrip facts={facts} />}
+    </section>
+  );
+}
+
+/** Nothing here yet, or an error: what it is, what comes next, one way on.
+ *  @public as SectionHead */
+export const StateCard = ({ icon = "empty", tone = "grey", title, children, action }: { icon?: IconD; tone?: Tone; title: string; children?: ReactNode; action?: ReactNode }) => (
+  <section className="lc lc-none" role={tone === "amber" || tone === "red" ? "alert" : undefined}>
+    <span className={`lc-chip big tn-${tone}`} aria-hidden="true"><Ic d={icon} size={28} /></span><b>{title}</b>{children && <p>{children}</p>}{action}</section>
+);
+
+/** A list card at its final height while its rows load.
+ *  @public as SectionHead */
+export const ListLoading = ({ rows = 4, label = "Loading" }: { rows?: number; label?: string }) => (
+  <div className="lc" role="status" aria-busy="true" aria-label={label}>{Array.from({ length: rows }, (_, i) => (
+    <div key={i} className="lc-row"><span className="sk sk-box" /><span className="lc-words"><span className="sk sk-line" /><span className="sk sk-line" /></span></div>))}</div>
+);
