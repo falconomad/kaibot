@@ -12,13 +12,14 @@ import { Toggle } from "./inputs";
 import { StockBadge } from "../../components/StockBadge";
 import { SectorBubbles } from "./Bubbles";
 import { Icon, ICON } from "./icons";
+import { SOON } from "./controls";
 import { api } from "../../lib/api";
 import { onTabKeys, tabProps } from "../../lib/a11y";
 import { rulesRpc } from "../../lib/rulesRpc";
 import { POLL_LIMIT_MS, POLL_MS, checkGate, isMissingFunction, itemFromCheck, rpcErrorText, savedSymbols, DB_UPDATE, type Item } from "../../lib/tickers";
 import { MY_LISTS } from "../../components/RuleListPick";
 import {
-  MAX_EXCLUDE, MAX_PICKED, TICKER, blocker, count, pickedSectors, stocksWord, tapSector, type ListRef, type Universe,
+  MAX_EXCLUDE, MAX_PICKED, TICKER, blocker, count, pickedSectors, stocksWord, tapSector, type ListRef, type Universe, type Ways,
 } from "./universe";
 
 const TABS = ["S&P 500", "Sectors", "My lists", "Pick stocks", "Exclude"] as const;
@@ -135,7 +136,7 @@ function Suggest({ label: verb, have, tap }: { label: string; have: string[]; ta
   );
 }
 
-export function UniversePicker({ open, value, tab: first, onDone, onClose }: { open: boolean; value: Universe; tab?: UniTab; onDone: (u: Universe) => void; onClose: () => void }) {
+export function UniversePicker({ open, value, ways, tab: first, onDone, onClose }: { open: boolean; value: Universe; ways: Ways; tab?: UniTab; onDone: (u: Universe) => void; onClose: () => void }) {
   const [u, setU] = useState<Universe>(value);
   const [tab, setTab] = useState<Tab>(first ?? (value.mode === "sectors" ? "Sectors" : value.mode === "list" ? "My lists" : value.mode === "picked" ? "Pick stocks" : "S&P 500"));
   const [typed, setTyped] = useState<string | null>(null);
@@ -147,6 +148,8 @@ export function UniversePicker({ open, value, tab: first, onDone, onClose }: { o
   const n = count(u, L);
   const why = blocker(u, L);
   const ex = new Set(u.exclude);
+  const shut: Record<Tab, boolean> = { "S&P 500": false, Sectors: !ways.sectors, "My lists": !ways.list, "Pick stocks": !ways.picked, Exclude: !ways.exclude };
+  const later = TABS.filter((t) => shut[t]);
 
   const pick = (s: string) => setU((x) => (x.picked.includes(s) || x.picked.length >= MAX_PICKED ? x : { ...x, mode: "picked", picked: [...x.picked, s] }));
   const ask = (s: string) => { if (!TICKER.test(s)) { setTyped("That does not look like a US stock ticker (1 to 5 letters, for example PLTR)."); return; } setTyped(null); chk.ask(s); };
@@ -162,15 +165,16 @@ export function UniversePicker({ open, value, tab: first, onDone, onClose }: { o
         <p className="cp-uni-count num" role="status" aria-live="polite"><b>{stocksWord(n)}</b></p>
         <div role="tablist" aria-label="Which stocks" className="cp-tabs" onKeyDown={(e: KeyboardEvent<HTMLElement>) => onTabKeys(e)}>
           {TABS.map((t) => (
-            <button key={t} type="button" id={`${id}-t${t}`} aria-controls={`${id}-p`} {...tabProps(tab === t)} onClick={() => { setTab(t); setTyped(null); }}>{t}</button>
+            <button key={t} type="button" id={`${id}-t${t}`} aria-controls={`${id}-p`} {...tabProps(tab === t)} disabled={shut[t]} onClick={() => { setTab(t); setTyped(null); }}>{t}</button>
           ))}
         </div>
+        {later.length > 0 && <p className="muted cp-sent">{later.join(" and ")}: {SOON}.</p>}
         <div role="tabpanel" id={`${id}-p`} aria-labelledby={`${id}-t${tab}`} className="cp-uni-panel">
           {tab === "S&P 500" && (
             <div className="cp-uni-col">
               <div className="cp-row-head">
                 <span className="cp-row-name"><b>The whole S&amp;P 500</b><span className="muted cp-sent">as it is each day</span></span>
-                <Toggle name="The whole S&P 500" on={u.mode === "sp500"} onChange={(on) => setU((x) => (on ? { ...x, mode: "sp500" } : { ...x, mode: "sectors", sectors: [] }))} />
+                <Toggle name="The whole S&P 500" on={u.mode === "sp500"} disabled={!ways.sectors} onChange={(on) => setU((x) => (on ? { ...x, mode: "sp500" } : { ...x, mode: "sectors", sectors: [] }))} />
               </div>
               <div className={`cp-wall${u.mode === "sp500" ? "" : " dim"}`} aria-hidden="true">
                 {WALL.map((t) => <span key={t} className={ex.has(t) ? "out" : undefined}><StockBadge symbol={t} size={36} /></span>)}

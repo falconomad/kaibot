@@ -13,6 +13,7 @@ import {
   universeWords,
 } from "./model";
 import { NAME } from "../../brand/brand";
+import { rowOf } from "../../lib/safetynets";
 
 export const SOON = `arrives with the next ${NAME} release`;
 
@@ -46,7 +47,8 @@ const uniCount = (eff: Settings) => { const u = fromSettings(eff); return u.mode
 export function SettingRow({ f, ctx }: { f: ProfileField; ctx: RowCtx }) {
   const id = useId();
   const v = ctx.eff[f.key];
-  const live = f.live;
+  const unused = rowOf(f.key)?.unused;   // Emergency stops: neither rule uses stop orders, so it stays closed whatever the server says
+  const live = f.live && !unused;
   const lock = !live || ctx.busy;
   const lv: Level = levelOf(ctx.eff);
   const was = ctx.base && JSON.stringify(ctx.base[f.key] ?? null) !== JSON.stringify(v ?? null) ? show(f, ctx.base[f.key]) : null;
@@ -92,9 +94,9 @@ export function SettingRow({ f, ctx }: { f: ProfileField; ctx: RowCtx }) {
     <div className={`cp-row${was ? " is-changed" : ""}${live ? "" : " is-soon"}${err ? " is-bad" : ""}`} data-key={f.key}
       aria-disabled={live ? undefined : true} inert={!live || undefined}>
       <div className="cp-row-head">
-        {f.is_net && <NetChip on={!off} small />}
+        {f.is_net && !unused && <NetChip on={!off} small />}
         <span className="cp-row-name"><b id={labelId}>{label(f)}</b>
-          <span className="muted cp-sent">{live ? sentence(f) : <>{sentence(f)} <span className="cp-soon">{SOON}</span></>}</span></span>
+          <span className="muted cp-sent">{live ? sentence(f) : <>{sentence(f)} <span className="cp-soon">{unused ? `${unused}.` : SOON}</span></>}</span></span>
         {head}
       </div>
       {control}

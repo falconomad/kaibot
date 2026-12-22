@@ -1,7 +1,7 @@
 // Which stocks a Custom profile trades (#1914, profiles_v1.md 3.7): the S&P 500, some of its sectors, one of the
 // owner's lists, or stocks picked one by one, minus an exclude list. Pure: the picker's state, its live count, its
 // limits (the contract's ranges, checked before the server refuses) and the settings it saves.
-import type { Settings } from "./contract";
+import type { Capabilities, Settings } from "./contract";
 import sectorFile from "../../data/sector_lists.json";
 
 export type Mode = "sp500" | "sectors" | "list" | "picked";
@@ -88,4 +88,16 @@ export function universeSay(u: Universe, lists: ListRef[] = []): string {
   if (u.mode === "sectors") return u.sectors.length === 1 ? sectorName(u.sectors[0]) : `${u.sectors.length} of 11 sectors`;
   if (u.mode === "list") { const l = lists.find((x) => x.id === u.listId); return l ? `my list “${l.name}”` : "my list"; }
   return "stocks picked one by one";
+}
+
+export interface Ways { sectors: boolean; list: boolean; picked: boolean; exclude: boolean }
+/** The ways to choose that the engine reads now: the mode is one of the server's options for `universe` and its own
+ *  field is live (#1953 opens the S&P 500 and sectors first; lists and picked stocks come later). A closed way is never
+ *  offered, so no save is refused for it. */
+export function waysOpen(caps: Capabilities): Ways {
+  const f = (k: string) => caps.fields.find((x) => x.key === k);
+  const opts = f("universe")?.options ?? [];
+  const live = (k: string) => !!f(k)?.live;
+  return { sectors: opts.includes("sectors") && live("universe_sectors"), list: opts.includes("list") && live("universe_list_id"),
+    picked: opts.includes("picked") && live("universe_symbols"), exclude: live("universe_exclude") };
 }

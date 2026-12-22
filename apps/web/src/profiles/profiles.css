@@ -171,3 +171,5 @@
   .pf-level-foot { grid-column: 1; }
 }
 @media (prefers-reduced-motion: reduce) { .pf-fig { animation: none; } }
+/* a net that does nothing for the rules that can run now (Emergency stops): neutral, never the green of "on" */
+.pf-tag.unused { color: var(--slate); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--rule-strong); }
