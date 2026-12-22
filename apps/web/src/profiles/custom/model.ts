@@ -30,7 +30,7 @@ export const WORDS: Record<string, Words> = {
     mom_12_1_band: { label: "12-1 momentum band", sentence: "The best 12-month risers, skipping the last month." } } },
   max_names: { label: "How many stocks at most", sentence: "It never holds more than this many." },
   enter_top_pct: { label: "Buy from the top", sentence: "Buys only stocks in this top share of the list." },
-  atr_risk_pct: { label: "Size per stock", sentence: "One ordinary day moves the pot by at most this much per stock." },
+  atr_risk_pct: { label: "Risk per stock", sentence: "The most one ordinary day of a stock may move the pot. It is not the size of a holding." },
   schedule: { label: "How often it decides", options: { weekly: { label: "Weekly" }, monthly: { label: "Monthly" } } },
   market_filter: { label: "Market filter", sentence: "Buys only while SPY is above its 200-day average.",
     risk: `Without it, ${NAME} keeps buying while SPY is below its 200-day average, as in the falls of 2008 and 2022.` },
@@ -184,20 +184,29 @@ export function universeWords(eff: Settings): string {
   }
 }
 
-/** "What this run does" (profiles_v1.md 3.5 step 6, 3.6 summary card), from the effective settings. */
-export function summary(caps: Capabilities, eff: Settings): string {
+/** One phrase of "What this run does": its words, its hue (a COLOURS.md tone or sector) and whether it says a net is off. */
+export interface Phrase { t: string; hue?: string; bad?: boolean }
+
+/** "What this run does" (profiles_v1.md 3.5 step 6, 3.6 summary card; INTERACTIONS.md Review) as coloured phrases. */
+export function summaryParts(caps: Capabilities, eff: Settings): Phrase[] {
   const f = fieldMap(caps);
   const v = (k: string) => { const x = f.get(k); return x ? show(x, eff[k]) : ""; };
   const uni = universeWords(eff).replace(/^S&P 500/, "the S&P 500").replace(/^Your list/, "your list");
   const rule = f.get("rule") ? v("rule") : "Trend momentum";
-  const when = eff.schedule === "monthly" ? "once a month" : "once a week";
-  const filter = eff.market_filter === false ? "whatever the market does" : "while SPY is above its 200-day average";
-  const sells = `sells a stock when it leaves the top ${v("exit_top_pct")}${eff.trend_exit === false ? "" : " or its trend breaks"}`;
-  const end = eff.run_end_pct == null ? "never sells everything on a fall (run end off)" : `sells everything at ${v("run_end_pct")} below peak`;
-  const one = eff.max_name_pct == null ? "no limit on one stock" : `no stock above ${v("max_name_pct")}`;
-  const sector = eff.max_sector_pct == null ? "no limit on one sector" : `no sector above ${v("max_sector_pct")}`;
-  return `Buys up to ${v("max_names")} stocks of ${uni} by ${rule}, ${when}, ${filter}; ${sells}; ${end}; ${one}, ${sector}.`;
+  const w = (t: string): Phrase => ({ t }), p = (t: string, hue: string): Phrase => ({ t, hue }), bad = (t: string): Phrase => ({ t, bad: true });
+  return [
+    w("Buys up to "), p(`${v("max_names")} stocks`, "violet"), w(" of "), p(uni, "blue"), w(" by "), p(rule, "violet"), w(", "),
+    p(eff.schedule === "monthly" ? "once a month" : "once a week", "gold"), w(", "),
+    eff.market_filter === false ? bad("whatever the market does") : p("while SPY is above its 200-day average", "orange"),
+    w("; sells a stock when it leaves "), p(`the top ${v("exit_top_pct")}`, "teal"), eff.trend_exit === false ? w("") : w(" or its trend breaks"), w("; "),
+    eff.run_end_pct == null ? bad("never sells everything on a fall (run end off)") : p(`sells everything at ${v("run_end_pct")} below peak`, "pink"), w("; "),
+    eff.max_name_pct == null ? bad("no limit on one stock") : p(`no stock above ${v("max_name_pct")}`, "blue"), w(", "),
+    eff.max_sector_pct == null ? bad("no limit on one sector") : p(`no sector above ${v("max_sector_pct")}`, "cyan"), w("."),
+  ].filter((x) => x.t);
 }
+
+/** The same sentence as plain words. */
+export const summary = (caps: Capabilities, eff: Settings) => summaryParts(caps, eff).map((x) => x.t).join("");
 
 /** Per group: "4 of 4 on" for groups with switches, and whether any of its nets is off (the count turns amber). */
 export function groupCount(caps: Capabilities, g: Group, eff: Settings): { text: string; warn: boolean } {

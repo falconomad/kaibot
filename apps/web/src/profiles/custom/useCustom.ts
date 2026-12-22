@@ -31,6 +31,10 @@ export function useCustom(caps: Capabilities, start: Settings, opts: { id: numbe
     setDraft((d) => ({ ...d, [key]: v }));
     if (state.kind !== "saving") setState({ kind: "idle" });
   };
+  const setMany = (vals: Settings) => {
+    setDraft((d) => ({ ...d, ...vals }));
+    if (state.kind !== "saving") setState({ kind: "idle" });
+  };
   const invalid = (key: string, b: boolean) => setBad((x) => (x[key] === b ? x : { ...x, [key]: b }));
   /** "Keep the nets on": every net that is off goes back to Kaibo default's value. */
   const netsBackOn = () => setDraft((d) => {
@@ -59,7 +63,7 @@ export function useCustom(caps: Capabilities, start: Settings, opts: { id: numbe
 
   return {
     draft, setDraft, eff, off, offFields: off.map((k) => map.get(k)).filter((f): f is ProfileField => !!f), errors, blocked, state,
-    set, invalid, netsBackOn,
+    set, setMany, invalid, netsBackOn,
     /** Save pressed: with a net off, the typed confirmation first; else straight to the server. */
     save: () => { if (blocked || state.kind === "saving") return; if (off.length) setState({ kind: "confirm" }); else void submit(null); },
     confirm: (typed: string) => void submit(typed),

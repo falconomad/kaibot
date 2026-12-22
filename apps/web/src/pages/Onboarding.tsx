@@ -14,6 +14,7 @@ import { isLazyRoute } from "../routes";
 import { ProfilePicker } from "../profiles/Picker";
 import { DefaultSheet } from "../profiles/DefaultSheet";
 import { useProfileStart, type ProfileStart } from "../profiles/useStart";
+import { LevelPage } from "../profiles/LevelPage";
 import type { ProfileKind } from "../profiles/types";
 import "../profiles/profiles.css";
 
@@ -23,7 +24,10 @@ const SOON = `Arrives with the next ${NAME} release.`;
 
 /** The pages that follow a card, by kind; a kind without one is shown but cannot be chosen yet. */
 export type KindPage = (s: ProfileStart, back: () => void) => ReactNode;
-export const KIND_PAGES: Partial<Record<ProfileKind, KindPage>> = {};
+export const KIND_PAGES: Partial<Record<ProfileKind, KindPage>> = {
+  guided: (s, back) => <LevelPage kind="guided" s={s} back={back} />,
+  flexible: (s, back) => <LevelPage kind="flexible" s={s} back={back} />,
+};
 
 export function Onboarding() {
   useGlow("start");

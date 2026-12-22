@@ -1,0 +1,108 @@
+// @vitest-environment jsdom
+// F2 (#1912, profiles_v1.md 3.3-3.4): Guided has one control (the level), Flexible two (the level and the market
+// filter). Saving sends only those keys. The filter switch is live only when the capability list says so.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { all, doing, mount, press, q, reducedMotionOn, settle, unmount } from "../a11y/dom";
+import { Onboarding } from "../pages/Onboarding";
+import type { Capabilities } from "./types";
+
+const rec = vi.hoisted(() => ({
+  save: vi.fn(async (a: Record<string, unknown>) => ({ id: 9, kind: a.kind, name: a.name, version: 1, settings: a.settings, saved: true })),
+  pNewRun: vi.fn(async (..._a: unknown[]) => ({ queued: true })),
+}));
+vi.mock("../lib/api", () => import("../pages/testkit-api"));
+vi.mock("./rpc", async (orig) => {
+  const real = await orig<typeof import("./rpc")>();
+  const never = () => new Promise<never>(() => {});
+  return { ...real, profilesRpc: { capabilities: never, list: never, runProfile: never, save: rec.save, newRun: rec.pNewRun } };
+});
+
+const caps = (live: boolean): Capabilities => ({ version: 1, kinds: [], always_on: [], fields: [
+  { key: "market_filter", group: "market_filter", label: "Market filter", help: "", warning: null, type: "bool", options: null, min: null, max: null,
+    step: null, unit: null, off_ok: true, is_net: false, default: true, by_level: false, kinds: ["flexible", "custom"], live, main_run_only: false }] });
+const seeds = (live = true) => [{ key: ["runs"], data: [] }, { key: ["profileCaps"], data: caps(live) }, { key: ["profiles"], data: [] },
+  { key: ["health"], data: { heartbeat: [], pending_commands: [] } }];
+const page = () => (document.body.textContent ?? "").replace(/\s+/g, " ").trim();
+const button = (t: string) => all<HTMLButtonElement>("button").find((b) => b.textContent === t);
+const click = async (t: string | HTMLElement) => {
+  const b = typeof t === "string" ? button(t) : t;
+  if (!b) throw new Error(`no button "${t}" in ${page().slice(0, 200)}`);
+  await doing(() => { b.click(); }); await settle();
+};
+async function open(kind: "Guided" | "Flexible", live = true) {
+  await mount(<Onboarding />, { path: "/start", route: "/start", seeds: seeds(live) });
+  await settle();
+  await click(all<HTMLButtonElement>('[role="radio"]').find((r) => r.querySelector(".pf-name")?.textContent === kind)!);
+  await click("Next");
+}
+/** The controls a person can change on the page (outside the footer): radiogroups count once, switches once. */
+const controls = () => [...all(".pf-level-main [role=radiogroup]"), ...all<HTMLButtonElement>(".pf-level-main [role=switch]").filter((b) => !b.disabled)];
+
+beforeEach(() => { reducedMotionOn(); rec.save.mockClear(); rec.pNewRun.mockClear(); });
+afterEach(async () => { await unmount(); });
+
+describe("Guided", () => {
+  it("one control, the level; its consequences follow it; the rest is locked rows", async () => {
+    await open("Guided");
+    expect(controls()).toHaveLength(1);
+    expect(page()).toContain("Up to 60% of the pot in stocks");
+    expect(page()).toContain("Sells everything at 21% below peak (about −$1,050 on $5,000)");
+    await click("Hunter");
+    expect(page()).toContain("Up to 100% of the pot in stocks");
+    expect(page()).toContain("No stock above 20%");
+    expect(page()).toContain("Everything else is kaibo default (12 safety nets locked on)");
+    expect(button("Start with Guided · Hunter")).toBeTruthy();
+  });
+
+  it("arrow keys move the dial", async () => {
+    await open("Guided");
+    q<HTMLButtonElement>("#pf-lv-balanced")!.focus();
+    await press("ArrowLeft");
+    expect(q("#pf-lv-conservative")!.getAttribute("aria-checked")).toBe("true");
+    expect(document.activeElement?.id).toBe("pf-lv-conservative");
+  });
+
+  it("starting saves only the level, then queues the run with the profile", async () => {
+    await open("Guided");
+    await click("Steady");
+    await click("Start with Guided · Steady");
+    expect(rec.save.mock.calls[0][0]).toMatchObject({ id: null, kind: "guided", name: "Guided", settings: { level: "conservative" } });
+    expect(Object.keys(rec.save.mock.calls[0][0].settings as object)).toEqual(["level"]);
+    expect(rec.pNewRun.mock.calls[0][3]).toBe(9);
+  });
+});
+
+describe("Flexible", () => {
+  it("two controls; switching the filter off asks first; Keep the filter on keeps it", async () => {
+    await open("Flexible");
+    expect(controls()).toHaveLength(2);
+    const sw = q<HTMLButtonElement>('[role="switch"]')!;
+    expect(sw.getAttribute("aria-checked")).toBe("true");
+    await click(sw);
+    expect(q('[role="dialog"]')!.textContent).toContain("Switch off the market filter?");
+    await click("Keep the filter on");
+    await settle(300);
+    expect(sw.getAttribute("aria-checked")).toBe("true");
+    expect(page()).not.toContain("Market filter off");
+  });
+
+  it("switched off: the badge, the start label, and the save sends level and market_filter only", async () => {
+    await open("Flexible");
+    await click(q<HTMLButtonElement>('[role="switch"]')!);
+    await click("Switch it off");
+    await settle(300);
+    expect(q('[role="switch"]')!.getAttribute("aria-checked")).toBe("false");
+    expect(page()).toContain("Market filter off");
+    await click("Start with Flexible · Balanced · filter off");
+    expect(rec.save.mock.calls[0][0].settings).toEqual({ level: "balanced", market_filter: false });
+  });
+
+  it("filter not live on the server: the switch is greyed, on, and says when it arrives", async () => {
+    await open("Flexible", false);
+    const sw = q<HTMLButtonElement>('[role="switch"]')!;
+    expect(sw.disabled).toBe(true);
+    expect(sw.getAttribute("aria-checked")).toBe("true");
+    expect(page()).toContain("Switching it off arrives with the next kaibo release.");
+    expect(controls()).toHaveLength(1);
+  });
+});

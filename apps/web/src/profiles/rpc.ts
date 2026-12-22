@@ -38,6 +38,8 @@ export const profilesRpc = {
   /** kb_new_run with a profile: the level comes from the profile (p_level may be null). Replaces the main run. */
   newRun: async (amount: number, level: Level | null, idem: string, profile: number) =>
     (await call("kb_new_run", { p_amount: amount, p_level: level, p_idem: idem, p_profile: profile })) as NewRunResult | null,
+  events: async (id: number, limit = 50) => (await call("kb_profile_events", { p_id: id, p_limit: limit })) as
+    { id: number; at: string; type: string; detail: { key?: string } }[] | null,
   runProfile: async (runId: number) => (await call("kb_run_profile", { p_run_id: runId })) as RunProfile | null,
 };
 
