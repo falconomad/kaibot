@@ -35,7 +35,7 @@ export const GROUPS: NetGroup[] = [
   { id: "buys", title: "How it buys", rows: [
     { key: "rule", name: "The rule", sentence: "Trend momentum: buys the stocks that have risen most steadily, holds them for weeks.", value: fixed("Trend momentum"), shield: false },
     { key: "max_names", name: "How many stocks at most", sentence: "It never holds more than this many.", value: (l) => String(BOOK_LEVELS[l].names), shield: false },
-    { key: "atr_risk_pct", name: "Size per stock", sentence: "Each stock is sized so one ordinary day moves the pot by at most this much.", value: fixed("0.1% of the pot"), shield: false },
+    { key: "atr_risk_pct", name: "Risk per stock", sentence: "The most one ordinary day of a stock may move the pot.", value: fixed("0.1% of the pot"), shield: false },
     { key: "schedule", name: "How often it decides", sentence: "Once a week, after the close.", value: fixed("weekly"), shield: false },
     { key: "market_filter", name: "Market filter", sentence: "Buys only while SPY is above its 200-day average.", value: fixed("on"), shield: true,
       risk: `Without it, ${NAME} keeps buying while SPY is below its 200-day average, as in the falls of 2008 and 2022.` },
