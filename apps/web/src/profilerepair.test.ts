@@ -2,7 +2,8 @@
 // sign-in the Gate now asks kb_me, and for an account that is neither owner, member nor helper asks migration 0046's
 // kb_profile_repair once, then kb_me again. Before 0046 (null) or on an error the first answer stands.
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { api, meRepaired, type Me } from "./lib/api";
+import { api, type Me } from "./lib/api";
+import { meRepaired } from "./lib/apiCore";
 
 // the dashboard's Supabase client, replaced: only rpc is used here (no network, no env)
 const rpc = vi.hoisted(() => vi.fn<(fn: string, args?: unknown) => Promise<{ data: unknown; error: unknown }>>());

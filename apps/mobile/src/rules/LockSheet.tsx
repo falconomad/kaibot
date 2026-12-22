@@ -4,7 +4,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, View, findNodeHandle } from "react-native";
+import { View } from "react-native";
 import Animated, { ZoomIn } from "react-native-reanimated";
 import { HUE_ICONS } from "@kaibot/shared/hueIcons";
 import { type Budget, type RuleFields, editable, sentence } from "@kaibot/shared/rules";
@@ -17,13 +17,13 @@ import { HoldButton } from "../ui/HoldButton";
 import { Sheet } from "../ui/Sheet";
 import { T } from "../ui/Text";
 import { useStill } from "../ui/motion";
-import { Alert, Disclosure, HueIcon, Label, Note } from "./parts";
+import { Alert, Disclosure, HueIcon, Label, Note, type ViewRef, focusOn } from "./parts";
 import { hand, ruleHref, toRules } from "./nav";
 
 export function LockSheet({ open, onClose, id, name, planSha, planText, fields, why, blocker, budget, ideasTested }: { open: boolean; onClose: () => void; id: string; name: string; planSha: string | null; planText: string | null;
   fields: RuleFields; why: string; blocker: string | null; budget: Budget | null; ideasTested: number | null }) {
   const t = useTheme(), still = useStill(), hue = t.hue("why"), qc = useQueryClient();
-  const [a, setA] = useState(false), [b, setB] = useState(false), sent = useRef(false), sealed = useRef<View>(null);
+  const [a, setA] = useState(false), [b, setB] = useState(false), sent = useRef(false), sealed = useRef<ViewRef>(null);
   const go = useMutation({
     mutationFn: async () => {
       try { return await freeze(id, planSha); }
@@ -53,7 +53,7 @@ export function LockSheet({ open, onClose, id, name, planSha, planText, fields, 
   }
   useEffect(() => { if (open) { setA(false); setB(false); } }, [open]);
   // the message takes the reader's focus, not a button
-  useEffect(() => { if (!done) return; const n = sealed.current && findNodeHandle(sealed.current); if (n) AccessibilityInfo.setAccessibilityFocus(n); }, [done]);
+  useEffect(() => { if (done) focusOn(sealed); }, [done]);
   const ready = a && b && !blocker && !go.isPending && !done;
   const lock = () => { if (!ready || sent.current) return; sent.current = true; go.mutate(); };
   return (

@@ -1,7 +1,7 @@
 // The small pieces of the Rules screens: the web's .banner, .rules-note, .rules-label, .gc cards, choices and <details>,
 // on the kit. A hue is a label, never a meaning: a word or a tick is always beside it.
 import { LinearGradient } from "expo-linear-gradient";
-import { Children, type ReactNode, useEffect, useState } from "react";
+import { Children, type ComponentRef, type ReactNode, type RefObject, useEffect, useState } from "react";
 import { AccessibilityInfo, type StyleProp, View, type ViewStyle, useWindowDimensions } from "react-native";
 import { HUE_ICONS, type IconName } from "@kaibot/shared/hueIcons";
 import { type HueColours, useTheme } from "../theme";
@@ -20,6 +20,9 @@ export const H2 = ({ children, ...p }: TProps) => <T size="lg" weight="600" acce
 export const Alert = ({ children }: { children: ReactNode }) => <T size="sm" tone="down" accessibilityRole="alert" accessibilityLiveRegion="polite">{children}</T>;
 /** Says a change a sighted reader sees (the web's role="status"). */
 export const say = (words: string) => { if (words) AccessibilityInfo.announceForAccessibility(words); };
+/** Moves the screen reader to a heading or a message. */
+export type ViewRef = ComponentRef<typeof View>;
+export const focusOn = (r: RefObject<ViewRef | null>) => { if (r.current) AccessibilityInfo.sendAccessibilityEvent(r.current, "focus"); };
 /** `words` is said each time it changes, not when it first shows. */
 export function useSaid(words: string) {
   const [first] = useState(words), [was, setWas] = useState(first);

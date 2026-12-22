@@ -4,8 +4,8 @@
 // back; from the first step they leave, and the draft stays.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Stack, router } from "expo-router";
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, ScrollView, TextInput, View, findNodeHandle, useWindowDimensions } from "react-native";
+import { type ComponentRef, type ReactNode, useEffect, useRef, useState } from "react";
+import { ScrollView, TextInput, View, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { FadeInLeft, FadeInRight } from "react-native-reanimated";
 import { NAME } from "@kaibot/shared/brand";
@@ -41,7 +41,7 @@ import { LockSheet } from "./LockSheet";
 import { RankStrip, RulePreview } from "./Preview";
 import { TemplateCards } from "./RulesScreen";
 import { ThemeGrid, ThemeSave, usePick } from "./Themes";
-import { Alert, Banner, Disclosure, Grid, H2, HueCard, HueIcon, InfoButton, Label, Note, errText } from "./parts";
+import { Alert, Banner, Disclosure, Grid, H2, HueCard, HueIcon, InfoButton, Label, Note, type ViewRef, errText, focusOn } from "./parts";
 import { MarketScene, MonthCard, RankGrid, SignalPic, StockWall, WeekStrip } from "./pics";
 import { listHref, ruleHref, toRules } from "./nav";
 
@@ -54,13 +54,12 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
   const [starters, setStarters] = useState(false), [describe, setDescribe] = useState(false), [sheet, setSheet] = useState(false), [aboutLock, setAboutLock] = useState(false), [discard, setDiscard] = useState(false);
   // a drafted rule opens on its summary (the last step), not on step 1 of 6
   const [{ step, way }, setAt] = useState<{ step: number; way: 0 | 1 | -1 }>({ step: draft ? LAST : 0, way: 0 });
-  const scroll = useRef<ScrollView>(null), head = useRef<View>(null);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null), head = useRef<ViewRef>(null);
   const setStep = (to: number) => { const n = Math.min(LAST, Math.max(0, to)); if (n !== step) setAt({ step: n, way: n < step ? -1 : 1 }); };
   useEffect(() => {
     if (!way) return;
     scroll.current?.scrollTo({ y: 0, animated: false });
-    const n = head.current && findNodeHandle(head.current);
-    if (n) AccessibilityInfo.setAccessibilityFocus(n);
+    focusOn(head);
   }, [step, way]);
   // system back goes one step back; on the first step it is the page's own (the draft is saved already)
   useBackCloses(step > 0, () => setStep(step - 1));

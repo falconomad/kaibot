@@ -10,14 +10,13 @@ import { BAR } from "@kaibot/shared/model";
 import { STALE, poll } from "@kaibot/shared/poll";
 import { REVIEW } from "@kaibot/shared/ruleEvidence";
 import { experimentTag } from "@kaibot/shared/experiment";
-import type { GateStrategy } from "@kaibot/shared/types";
 import { useRunCtx } from "../run";
 import { useTheme } from "../theme";
 import { Tag } from "../ui/Pill";
 import { Skeleton } from "../ui/Skeleton";
 import { ErrorState } from "../ui/States";
 import { T } from "../ui/Text";
-import { api } from "../webapi";
+import { type GateStrategy, api } from "../webapi";
 import { Disclosure, Note } from "./parts";
 
 const TONE = { pass: "green", fail: "red", warn: "amber", muted: "grey" } as const;
