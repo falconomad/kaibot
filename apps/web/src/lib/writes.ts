@@ -23,6 +23,9 @@ export function said<T>(e: unknown, other: T): T | string {
   return m === NOT_SENT || m === NO_ANSWER ? m : other;
 }
 
+/** The server itself said no: it has a code. Without one (a lost connection, a gateway) the write may have arrived. */
+export const refusedBy = (e: unknown): boolean => { const c = (e as { code?: unknown } | null)?.code; return typeof c === "string" && c !== ""; };
+
 /** A read ends too, as on the phones: without an end a page would wait for ever and its polling would stop behind it (audit 8, W8-6). */
 const READ_MS = 15_000;
 const NO_REPLY = "Network request failed: no answer within 15 seconds";

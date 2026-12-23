@@ -36,7 +36,7 @@ export function SavedRule() {
   if (!ok) return <section className="card" role="alert">This rule does not exist.</section>;
   if (caps.wait) return caps.wait;
   if (prof.isPending) return <Skeleton />;
-  if (prof.isError) return <ErrorState what="The rule" error={prof.error} retry={() => void prof.refetch()} />;
+  if (prof.isError && !prof.data) return <ErrorState what="The rule" error={prof.error} retry={() => void prof.refetch()} />;
   if (!prof.data) return <Missing />;
   if (prof.data.kind !== "custom") return <section className="card" role="status">{prof.data.name} is not a rule of your own: its settings are set on its own page.</section>;
   return <Saved key={id} caps={caps.data} p={prof.data} />;

@@ -25,7 +25,7 @@ import { profilesRpc } from "../custom/profilesRpc";
 import { TypedConfirm } from "../custom/TypedConfirm";
 import { useLists } from "../custom/UniversePicker";
 import { testOn } from "../custom/PastTest";
-import { useCustom } from "../custom/useCustom";
+import { NO_ANSWER_SAVE, takeNewer, useCustom } from "../custom/useCustom";
 import { withBuilder } from "./fields";
 import { draftOf, dropDraft, editKey, keepDraft, type Draft } from "./drafts";
 import { AllSteps, NetWord, Rail, StepBoard, StepRows, Would } from "./Frame";
@@ -53,7 +53,7 @@ export function EditBuilder() {
   if (!ok) return <section className="card" role="alert">This rule does not exist.</section>;
   if (caps.wait) return caps.wait;
   if (prof.isPending) return <Skeleton />;
-  if (prof.isError) return <ErrorState what="The rule" error={prof.error} retry={() => void prof.refetch()} />;
+  if (prof.isError && !prof.data) return <ErrorState what="The rule" error={prof.error} retry={() => void prof.refetch()} />;
   if (!prof.data) return <Missing />;
   if (prof.data.kind !== "custom") return <section className="card" role="status">{prof.data.name} is not a rule of your own: its settings are set on its own page.</section>;
   return <Builder key={id} caps={caps.data} draftKey={editKey(id)} saved={prof.data} />;
@@ -62,7 +62,7 @@ type Ready = { wait: null; data: Capabilities } | { wait: React.JSX.Element; dat
 export function useBuilderCaps(): Ready {
   const q = useCaps(), data = useMemo(() => (q.data ? withBuilder(q.data) : null), [q.data]);
   if (q.isPending) return { wait: <Skeleton />, data: null };
-  if (q.isError) return { wait: <ErrorState what="The rule settings" error={q.error} retry={() => void q.refetch()} />, data: null };
+  if (q.isError && !data) return { wait: <ErrorState what="The rule settings" error={q.error} retry={() => void q.refetch()} />, data: null };
   return data ? { wait: null, data } : { wait: <Missing />, data: null };
 }
 
@@ -79,18 +79,22 @@ function Builder({ caps, draftKey, saved }: { caps: Capabilities; draftKey: stri
   const gone = useRef(false), head = useRef<HTMLHeadingElement>(null), first = useRef(true);
   const list = useQuery({ queryKey: PK.list, queryFn: profiles.list, retry: false, staleTime: 60_000 }), lists = useLists();
   const start: Settings = old?.settings ?? saved?.settings ?? {};
-  const onSaved = (r: SaveResult) => {
+  // the version this page builds on: a newer one read meanwhile is taken over only when nothing here is lost by it (takeNewer)
+  const [held, setHeld] = useState(saved ? { settings: saved.settings, version: saved.version, at: saved.updated_at } : null);
+  const onSaved = (r: SaveResult, mine: boolean) => {
     gone.current = true; dropDraft(draftKey);
     qc.setQueryData(profileKey(r.id), (o: ProfileDetail | undefined) => ({ ...(o ?? saved ?? {}), ...r, versions: o?.versions ?? saved?.versions ?? [] } as ProfileDetail));
     void qc.invalidateQueries({ queryKey: profileKey(r.id) }); void qc.invalidateQueries({ queryKey: trialsKey(r.id) }); void qc.invalidateQueries({ queryKey: PK.list });
-    nav(savedPath(r.id), { replace: true, state: { saved: r.version } });
+    nav(savedPath(r.id), { replace: true, state: mine ? { saved: r.version } : null });
   };
   const auto = useRef("");
   const name = typed ?? auto.current;
-  const c = useCustom(caps, start, { id: saved?.id ?? null, name, baseVersion: saved?.version ?? null, onSaved });
+  const c = useCustom(caps, start, { id: saved?.id ?? null, name, baseVersion: held?.version ?? null, onSaved });
+  const newer = saved && held ? takeNewer(caps, saved, held, c) : null;
+  if (newer) setHeld(newer);
   auto.current = freeName(autoName(c.eff), list.data ?? []);
   const shown = typed ?? auto.current, busy = c.state.kind === "saving";
-  const base = useMemo(() => (saved ? effective(caps, saved.settings) : null), [caps, saved]);
+  const base = useMemo(() => (held ? effective(caps, held.settings) : null), [caps, held]);
   const ctx: RowCtx = { caps, eff: c.eff, base, busy, errors: c.errors, set: (k, v) => { setTouched(true); c.set(k, v); }, invalid: c.invalid };
   const b: B = { caps, ctx, busy, wide, editing: !!saved, lists: lists.data ?? [], listsState: lists.isPending ? "loading" : lists.isError ? "failed" : "ready",
     c: { ...c, set: ctx.set, setMany: (v) => { setTouched(true); c.setMany(v); } } };
@@ -102,8 +106,12 @@ function Builder({ caps, draftKey, saved }: { caps: Capabilities; draftKey: stri
     setSp({ ...(saved ? {} : { d: draftKey }), s: STEPS[to].id, ...more });
   };
   // every change is kept on this device; nothing is written for a rule that was only opened
-  useEffect(() => { if (touched && !gone.current) keepDraft({ key: draftKey, id: saved?.id ?? null, base: saved?.version ?? null, name: typed, settings: c.draft, step: step.id, seen }); }, [touched, c.draft, typed, step.id, seen]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (touched && !gone.current) keepDraft({ key: draftKey, id: saved?.id ?? null, base: held?.version ?? null, name: typed, settings: c.draft, step: step.id, seen }); }, [touched, c.draft, typed, step.id, seen]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (first.current) { first.current = false; return; } window.scrollTo?.(0, 0); head.current?.focus({ preventScroll: true }); }, [at, all, adding]);
+  // no answer to a save: read the rule again; when it is stored after all, this page is done
+  const lost = c.state.kind === "refused" && c.state.text === NO_ANSWER_SAVE, stored = c.state.kind === "saved" ? c.state.version : 0;
+  useEffect(() => { if (lost && saved) void qc.invalidateQueries({ queryKey: profileKey(saved.id) }); }, [lost]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!stored || !saved || gone.current) return; gone.current = true; dropDraft(draftKey); nav(savedPath(saved.id), { replace: true, state: { saved: stored } }); }, [stored]); // eslint-disable-line react-hooks/exhaustive-deps
   // a setting the server refused opens on its own step
   useEffect(() => { if (c.state.kind === "refused" && c.state.key && c.state.key !== "name") { const i = stepOfKey(c.state.key); if (i >= 0) go(i); } }, [c.state]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -147,7 +155,7 @@ function Builder({ caps, draftKey, saved }: { caps: Capabilities; draftKey: stri
         </div>
       </div>
       {!all && <div className="bld-foot">
-        {wide && <><b className="bld-foot-n">{shown}</b><span className="muted bld-cap">{touched ? "Saved as a draft on this device" : saved ? `Version ${saved.version}` : "Nothing saved yet"}</span><NetWord off={off} /><span className="bld-gap" /></>}
+        {wide && <><b className="bld-foot-n">{shown}</b><span className="muted bld-cap">{touched ? "Saved as a draft on this device" : saved ? `Version ${held?.version ?? saved.version}` : "Nothing saved yet"}</span><NetWord off={off} /><span className="bld-gap" /></>}
         <button type="button" disabled={busy} onClick={back}>Back</button>
         {wide && !last && <button type="button" onClick={() => go(STEPS.length - 1)}>Skip to review</button>}
         {last ? <button type="button" className="primary" disabled={busy || c.blocked || !shown.trim()} onClick={c.save}>{busy ? "Saving…" : "Save rule"}</button>
