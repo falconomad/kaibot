@@ -30,3 +30,9 @@ state on every button, a 44 px target, and a destructive action is never the pro
   without a face is a row, a tile or a bare icon and stays flat.
 - A row of buttons that scrolls sideways needs 12 px above and below, or the phone cuts the shadows.
 - Android 9 draws the outer shadow only; Android 8 and older draw none (React Native's `boxShadow`).
+
+## Icons in buttons
+
+- An icon in a button is a line icon of 17 to 19 px in the colour of the button's words, 8 px before them. No circle, tile
+  or colour of its own behind it (owner, 23 Dec 2026), and no typed "+": draw it.
+- "Next: ..." and "Back" carry no icon.
