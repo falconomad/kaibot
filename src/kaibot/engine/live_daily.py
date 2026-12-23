@@ -2501,13 +2501,8 @@ class LiveDaily:
                 why = f"the check before the send failed ({type(e).__name__}): waiting"
                 self.gate.unread, self._recheck_open = {t.symbol: why for t in targets}, True
                 self._note_wait(r.name, session, self.gate.unread)
-            try:  # audit 8, E10-1
-                targets = self._without_made_sales(om, r.name, session, targets)
-            except JournalCorrupt:
-                raise
-            except Exception:
-                log.exception("E10-1: the check for sales already made failed: every sale goes out")
-            held_now ={(r.name, s): q for s, (q, _) in self.account.held(r.name).items()}
+            targets = self._without_made_sales(om, r.name, session, targets)  # audit 8, E10-1
+            held_now = {(r.name, s): q for s, (q, _) in self.account.held(r.name).items()}
             try:
                 mine = {i for x in om.live.values() if x.purpose != "stop" for i in x.ids}  # a stop counts
                 self.gate.opposite = opposite_orders(self.broker.open_orders(), mine)
@@ -2686,7 +2681,9 @@ class LiveDaily:
                     want = {str(s) for s, _ in (dec.get("target") or {}).get("weights") or []}
                     due = {s: 0 for s in held if s not in want}
                 sold = {x.symbol for x in self.orders_of(session) if x.strategy == r.name and x.side == "sell"}
-                out += [[r.name, s, held[s], q] for s, q in sorted(due.items()) if s not in sold]
+                made = self._made_sales(r.name, session)  # E10-1: left out on purpose, said when it was
+                out += [[r.name, s, held[s], q] for s, q in sorted(due.items())
+                        if s not in sold and math.floor(held[s] - q + 1e-9) > made.get(s, 0.0) + 1e-6]
             except Exception:
                 log.exception("E-11: the unsent sales of %s on %s could not be checked", r.name, session)
         if not out:
@@ -2731,29 +2728,73 @@ class LiveDaily:
 
     def _without_made_sales(self, om: OrderManager, rule: str, session: date,
                             targets: Sequence[Target]) -> list[Target]:
-        """Audit 8, E10-1: `targets` without the sales the venue cannot fill because an unread sale of an earlier
-        session has very likely made them: the owner accepted the share difference, the ledger still holds the
-        shares, and the same sale went out again every day, refused each time with a critical event. Left out
-        only when an account read of now says the venue holds fewer shares than the sale; in any doubt the sale
-        goes, as always. The next session asks again. Said once per rule and session."""
-        held = {s: q for s, (q, _) in self.account.held(rule).items()}
-        due = {t.symbol: float(held.get(t.symbol, 0.0)) - t.shares for t in targets
-               if t.shares < float(held.get(t.symbol, 0.0)) - 1e-9}
-        old = {s for s, sides in self._unread_orders(om, session).items() if s in due and "sell" in sides}
-        fresh, took = getattr(self.account, "fresh_reconcile", None), getattr(self.account, "accepted_shares", None)
-        if not old or fresh is None or took is None:
-            return list(targets)
-        waits = fresh(sorted(old))  # a check that failed or differs: nothing is proved, the sale goes
-        venue = took()
-        made = sorted(s for s in old if s not in waits and s in venue and venue[s] < due[s] - 1e-9)
-        key = f"made_sales:{rule}"
-        if made and self._said.get(key) != f"{session}:{made}":
-            self._said[key] = f"{session}:{made}"
-            self.event("multi_day_waiting", {
-                "strategy": rule, "session": str(session),
-                "why": f"not sent: the sale of {', '.join(made)}. A sale of an earlier session is still unread and the "
-                       "paper account no longer has the shares (difference accepted): it was very likely made"})
+        """Audit 8, E10-1: `targets` without the sales an unread sale of an earlier session has already made: the
+        owner accepted the share difference, the ledger still holds the shares, and the same sale went out again
+        every day, refused each time with a critical event. Which ones: `_find_made_sales`. In any doubt the sale
+        goes, as always. The next session asks again. The answer is journalled when it changes (`md_sales_made`),
+        for the rules after this one, the alarms after the window and a restart, and said when it does."""
+        try:
+            made = self._find_made_sales(om, rule, session, targets)
+        except JournalCorrupt:
+            raise
+        except Exception:
+            log.exception("E10-1: the check for sales already made failed: every sale goes out")
+            made = {}
+        if made != self._made_sales(rule, session):
+            if made:  # said first: a crash between the two says it twice, never not at all
+                self.event("multi_day_waiting", {
+                    "strategy": rule, "session": str(session),
+                    "why": f"not sent: the sale of {', '.join(f'{q:g} {s}' for s, q in made.items())}. A sale of an "
+                           "earlier session is still unread and at least as many shares are already gone from the "
+                           "paper account (difference accepted): it was very likely made"})
+            self.journal.append("md_sales_made", {"run_id": self.account.run_id(), "strategy": rule,
+                                                  "session": str(session), "made": made})
         return [t for t in targets if t.symbol not in made]
+
+    def _find_made_sales(self, om: OrderManager, rule: str, session: date,
+                         targets: Sequence[Target]) -> dict[str, float]:
+        """symbol -> shares of the due sales of `rule` that are already made. All of it must hold, read now:
+
+        - this rule's OWN sale of an earlier session is unread, and what it has not booked covers the due sale;
+        - the check against the venue is clean but for the difference the owner accepted, and that difference was
+          worked out on the ledger's shares of now (a fill booked during the check, or since a check of the same
+          minute, changes them: then nothing is proved);
+        - the shares missing at the venue, less those another rule's sale of the stock was left out for today, cover
+          the WHOLE due sale. A sale that filled in part leaves fewer missing: the rest is still to be sold."""
+        def due() -> dict[str, float]:  # whole shares: a split's fraction has its own sale (`reconcile_targets`)
+            held = {s: float(q) for s, (q, _) in self.account.held(rule).items()}
+            cut = {t.symbol: float(math.floor(held.get(t.symbol, 0.0) - t.shares + 1e-9)) for t in targets}
+            unread: dict[str, float] = {}
+            for x in om.working():
+                if x.strategy == rule and x.side == "sell" and x.purpose != "stop" \
+                        and ended_with_session(x, str(session)):
+                    unread[x.symbol] = unread.get(x.symbol, 0.0) + x.left
+            return {s: q for s, q in cut.items() if q >= 1 and unread.get(s, 0.0) >= q - 1e-9}
+
+        fresh, took = getattr(self.account, "fresh_reconcile", None), getattr(self.account, "accepted_shares", None)
+        asked = due() if fresh is not None and took is not None else {}
+        if not asked:
+            return {}
+        waits, now, seen = fresh(sorted(asked)), due(), took()  # `due` again: the check can book a fill
+        out: dict[str, float] = {}
+        for s in sorted(set(asked) & set(now) & set(seen) - set(waits)):
+            ledger, venue = seen[s]
+            mine = self.account.ledger_qty(s)
+            if mine is None or abs(mine - ledger) > 1e-6:
+                continue
+            others = sum(m.get(s, 0.0) for r, m in self._all_made_sales(session).items() if r != rule)
+            if ledger - venue - others >= now[s] - 1e-6:
+                out[s] = now[s]
+        return out
+
+    def _all_made_sales(self, session: date) -> dict[str, dict[str, float]]:
+        """rule -> symbol -> shares of its sales left out of `session`'s send as already made (the last answer)."""
+        rid = self.account.run_id()
+        return {str(b["strategy"]): {str(s): float(q) for s, q in (b.get("made") or {}).items()}
+                for b in self._entries("md_sales_made") if b.get("run_id") == rid and b.get("session") == str(session)}
+
+    def _made_sales(self, rule: str, session: date) -> dict[str, float]:
+        return self._all_made_sales(session).get(rule, {})
 
     @staticmethod
     def _unread_orders(om: OrderManager, session: date) -> dict[str, set[str]]:
@@ -2823,9 +2864,10 @@ class LiveDaily:
 
     def _refused_sales(self, session: date) -> None:
         """Audit 2, 5.9: after the send window of `session`, every sale (not a stop) whose LAST attempt of the
-        session the venue refused: one `multi_day_sale_refused` alarm per session (and per process). The sale is
-        not lost: it is still a target, and `_pending` sends it again at the next session. Nothing is journalled
-        when no sale was refused, and nothing is read from the venue."""
+        session the venue refused (and that was not left out afterwards as already made, E10-1): one
+        `multi_day_sale_refused` alarm per session (and per process). The sale is not lost: it is still a target, and
+        `_pending` sends it again at the next session. Nothing is journalled when no sale was refused, and nothing is
+        read from the venue."""
         if self._sale_alarm == session or self._window_left(self.now()) > 0:
             return  # before the window ends (or already said)
         last: dict[tuple[str, str], OrderRecord] = {}
@@ -2833,7 +2875,8 @@ class LiveDaily:
             if x.side == "sell":
                 last[(x.strategy, x.symbol)] = x
         self._sale_alarm = session
-        bad = sorted((k, x) for k, x in last.items() if x.state is St.REJECTED
+        made = self._all_made_sales(session)
+        bad = sorted((k, x) for k, x in last.items() if x.state is St.REJECTED and k[1] not in made.get(k[0], {})
                      and not str(x.reason or "").startswith("lost") and not unproved(x.reason))
         if not bad:
             return
@@ -4347,11 +4390,11 @@ class EngineAccount:
                     return why
         return self.e.recon.allows(symbol, side, purpose, qty)
 
-    def accepted_shares(self) -> dict[str, float]:
+    def accepted_shares(self) -> dict[str, tuple[float, float]]:
         """E9-1: the stocks whose share difference to the venue stands as accepted by the owner now, each with the
-        shares the venue holds (E10-1)."""
-        return {str(d.symbol): float(d.detail["broker"]) for d in self.e.recon.last.accepted
-                if d.symbol and d.kind == "quantity"}
+        ledger's and the venue's shares the check compared (E10-1)."""
+        return {str(d.symbol): (float(d.detail["ledger"]), float(d.detail["broker"]))
+                for d in self.e.recon.last.accepted if d.symbol and d.kind == "quantity"}
 
     def fresh_reconcile(self, symbols: Sequence[str]) -> dict[str, str]:
         """Audit 8, T8-2: the ledger against the venue now; symbol -> why its buy waits (empty: none does)."""

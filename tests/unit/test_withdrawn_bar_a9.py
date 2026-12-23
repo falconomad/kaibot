@@ -88,6 +88,23 @@ def test_a_known_withdrawn_bar_opens_the_door_for_that_stock_only(nights):
     assert [x["key"] for x in done["missing"]] == ["S08"] and [x["key"] for x in done["kept"]] == ["S07"]
 
 
+def test_a_known_one_whose_recent_bars_are_all_gone_is_not_joined_to_the_new_ones(nights):
+    """QA on #2107: a new listing under an old ticker. Alpaca serves none of the ten stored sessions it is asked for,
+    only new bars at another price: they are another company's, so they are not put behind the old company's."""
+    root, api, go = nights
+    before = held(root, "S07")
+    api.dropped = {("S07", d) for d in before}
+    assert go(NIGHTS[1]) == [1, 0]
+    for night in NIGHTS[2:4]:
+        go(night)
+        done = db.read_complete(root)
+        assert held(root, "S07") == before and done["through"] == night.isoformat()
+        assert [x["key"] for x in done["missing"]] == ["S07"] and not done.get("kept")  # no bar of the day: buys wait
+    api.dropped = {("S07", d) for d in before[:-1]}  # one common session is enough
+    go(NIGHTS[4], (0,))
+    assert held(root, "S07") == before + [d for d in NIGHTS[1:5]]
+
+
 def test_the_repair_by_hand_still_takes_alpacas_history_of_a_known_one(nights):
     root, api, go = nights
     api.dropped = {("S07", NIGHTS[0])}

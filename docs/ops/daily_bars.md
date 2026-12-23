@@ -264,7 +264,9 @@ it can only decide for a stock already that close to $50 million. The daily vwap
   the session and is treated like a stock without one (above; audit 8, D9-2): the first run ends with 1 and writes no
   marker; the second ask 3 hours later writes it and names the key under `missing` with the reason ("Alpaca's answer
   lacks 1 stored session(s)"). Buys of it are blocked that day. From the next night on it is known: its new bars are
-  added beside the stored ones, and the marker names it under `kept` (audit 8, D10-1). More than
+  added beside the stored ones, and the marker names it under `kept` (audit 8, D10-1). Not when Alpaca serves none of
+  its last ten stored sessions: that can be another company under the old ticker, so nothing is added, the marker names
+  it under `missing` and buys stay blocked until the weekly full download. More than
   1 % of the live stocks (at least 5) is a fault at Alpaca: never recorded, no marker, run again later. A key that
   holds the session already (the holiday night asks again) blocks nothing and is named under `kept`.
   - **It ends by itself** at the key's weekly full download, once that has as many sessions as the file; the log then

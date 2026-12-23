@@ -3069,7 +3069,8 @@ class Checker:
         1.11). At the window's end:
 
             12a  a due sale with two chances or more reached the venue in the window (one failing read endpoint
-                 must not hold a due sale behind it: 5.10, #737)
+                 must not hold a due sale behind it: 5.10, #737); one the venue made in full on an earlier day,
+                 its fill not booked yet, has nothing left to send (`sold_before`)
             12b  a sale the venue refused, with a chance after the refusal, reached it again in the window
                  (5.9, #736)
             12c  a buy the lease's fence refused because a renewal failed, with a chance after it in a minute the
@@ -3121,6 +3122,7 @@ class Checker:
                 waiting |= lost
                 if lost:
                     self.lost_waits.setdefault(day, set()).update(lost)
+                waiting |= self.sold_before(day)  # audit 8, E10-1: sold at the venue on an earlier day, not booked
                 self.chances.setdefault(day, []).append((now, waiting))
             return
         if now >= end and day in self.held_at and day not in self.judged:
@@ -3134,6 +3136,22 @@ class Checker:
         return frozenset(str(o.get("symbol")) for o in w.sim.orders.values()
                          if self.lost_reason.get(str(o.get("client_order_id") or ""), False)
                          and str(o.get("status")) in (*WORKING, "partially_filled", "filled"))
+
+    def sold_before(self, day: str) -> frozenset:
+        """Audit 8, E10-1 (QA on #2107): the stocks of which our own sales of EARLIER sessions have, by the venue's
+        record, sold every share the ledger still holds, with those fills not booked (the order's lookup and its fill
+        activity are down). That sale did reach the venue, on its own day: there is nothing left to sell, and the
+        engine is right not to send it again. A sale that filled in part, or not at all, is still due and is judged."""
+        w, om = self.w, self.eng.daily.om if self.eng.daily is not None else None
+        book = self.eng.ledger.book(self.rid)
+        if om is None or book is None:
+            return frozenset()
+        gone: dict[str, float] = {}
+        for o in w.sim.orders.values():
+            r = om.orders.get(str(o.get("client_order_id") or ""))
+            if r is not None and r.side == "sell" and r.session and r.session < day:
+                gone[r.symbol] = gone.get(r.symbol, 0.0) + float(o.get("filled_qty") or 0.0) - r.booked
+        return frozenset(s for s, q in book.qty_by_symbol().items() if q > 1e-9 and gone.get(s, 0.0) >= q - 1e-9)
 
     def _chance(self, now: datetime) -> bool:
         w, eng = self.w, self.eng

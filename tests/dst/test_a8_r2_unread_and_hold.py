@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import pytest
 from scenarios import quiet
-from test_a8_t8_2_unread_day_order import _events, _orders, _unread
+from test_a8_t8_2_unread_day_order import _down, _events, _orders, _plant, _unread
 from world import D1, D2, D3, Outage, World, et
 
 from kaibot.broker.faulty import Forced
@@ -120,61 +120,241 @@ def test_e9_4_a_carry_that_waits_for_a_held_store_says_the_hold_and_its_cure():
         assert late["session"] in (D1, D2)
 
 
+def _said(w: World, kind: str, day: str = D3) -> list[dict]:
+    return [e["payload"] for e in w.replica.tables["event"] if e["type"] == kind and e["payload"].get("session") == day]
+
+
+def _again(w: World) -> list[str]:
+    """The sales of B the engine wrote down for D3, sent or refused (a refused one is no order at the venue)."""
+    return sorted(c for c in w.check.intents if f"-B-{D3.replace('-', '')}-sell" in c)
+
+
 @pytest.mark.parametrize("accept", [True, False])
-def test_e10_1_a_sale_the_venue_has_already_made_is_not_sent_again_after_an_accepted_difference(accept):
-    w = Owner(quiet({D1: ("B",), D2: ("C",), D3: ("C",)}, book_loop=True))
+@pytest.mark.parametrize("buy", ["C", None], ids=["a-buy-waits-too", "alone"])
+def test_e10_1_a_sale_the_venue_has_already_made_is_not_sent_again_after_an_accepted_difference(buy, accept):
+    plan = {D2: (buy,), D3: (buy,)} if buy else {D2: (), D3: ()}
+    w = Owner(quiet({D1: ("B",), **plan}, book_loop=True))
     _unread(w, D2, D3)
     w.look = et(D3, "11:00") if accept else None
     res = w.run()
     assert ("B", "sell", 23.0) in _orders(w, D2)
-    ev = [(e["type"], e["payload"]) for e in w.replica.tables["event"]]
-    again = [o for o in _orders(w, D3) if o[:2] == ("B", "sell")]
-    if not accept:  # as before: a sale never waits for an open difference
+    assert not [v for v in res.violations if "12" in v], res.report()
+    if not accept:  # as before: the open difference caps the sale at the venue's count, and its own alarm stands
         return
-    assert again == [], res.report()
-    assert not [p for t, p in ev if t == "multi_day_sale_refused"], res.report()
-    said = [p for t, p in ev if t == "multi_day_waiting" and p["session"] == D3 and "B" in p["why"]]
+    assert _again(w) == [], res.report()
+    assert not _said(w, "multi_day_sale_refused"), res.report()
+    said = [p for p in _said(w, "multi_day_waiting") if "B" in p["why"]]
     assert len(said) == 1 and "sale" in said[0]["why"] and "still unread" in said[0]["why"]
+    assert not _events(w, "sale_unsent"), "left out on purpose: the engine was not down or slow"
+    assert bool(_events(w, "buys_not_checked")) == bool(buy)
+
+
+def test_e10_1_a_sale_that_filled_only_in_part_goes_out_again_and_its_alarm_comes():
+    """QA on #2107: 11 of 23 sold, 12 still there, the difference accepted. The rest is still to be sold."""
+    w = Owner(quiet({D1: ("B",), D2: (), D3: ()}, book_loop=True,
+                    forced=(Forced("partial_fill", f"-B-{D2.replace('-', '')}-sell", 0.5),)))
+    _unread(w, D2, D3)
+    w.look = et(D3, "11:00")
+    res = w.run()
+    left = sum(float(p["qty"]) for s, p in w.sim.pos.items() if s == "B")
+    assert 0 < left < 23, res.report()
+    assert _again(w) and _said(w, "multi_day_sale_refused"), res.report()
+    assert not [p for p in _said(w, "multi_day_waiting") if "not sent: the sale" in p["why"]], res.report()
+
+
+@pytest.mark.parametrize("effects", range(1, 7))
+def test_e10_1_the_same_answer_after_a_restart_inside_the_send(effects):
+    """`heal` after D3: a healed world drops its outages, so without it no kill on D3 ever fires."""
+    w = Owner(quiet({D1: ("B",), D2: ("C",), D3: ("C",)}, book_loop=True, heal="2026-08-06",
+                    outages=(Outage(et(D3, "15:50"), 1, kill=True, effects=effects, after=False),)))
+    _unread(w, D2, D3)
+    w.look = et(D3, "11:00")
+    res = w.run()
+    assert w.fuse.fired and res.stats["boots"] == 2 and _again(w) == [], res.report()
+    assert not _events(w, "sale_unsent") and not _said(w, "multi_day_sale_refused"), res.report()
+    assert not [v for v in res.violations if "12a" in v], res.report()
+
+
+@pytest.mark.parametrize("until,again", [("15:58", True), ("15:52", False)], ids=["whole-window", "heals-in-it"])
+def test_e10_1_a_failed_account_read_proves_nothing(until, again):
+    w = Owner(quiet({D1: ("B",), D2: ("C",), D3: ("C",)}, book_loop=True))
+    _unread(w, D2, D3)
+    now = w.clock
+    _plant(w, "positions", lambda: et(D3, "15:45") <= now() < et(D3, until), _down)
+    w.look = et(D3, "11:00")
+    res = w.run()
+    assert _again(w), res.report()
+    # refused at first, proved made once the account is read: "refused at every try of the window" would be false
+    assert bool(_said(w, "multi_day_sale_refused")) == again, res.report()
+
+
+@pytest.mark.parametrize("part", [0.5, 0.96])
+def test_e10_1_invariant_12a_still_catches_a_partly_filled_sale_that_is_left_out(part, monkeypatch):
+    """The simulation excuses only a sale the venue's own record shows as made in full. Here the engine leaves out
+    every sale of D3, as it did with 11 of 23 sold."""
+    monkeypatch.setattr(ld.LiveDaily, "_without_made_sales",
+                        lambda self, om, rule, session, targets: [t for t in targets if t.shares or str(session) != D3])
+    w = Owner(quiet({D1: ("B",), D2: (), D3: ()}, book_loop=True,
+                    forced=(Forced("partial_fill", f"-B-{D2.replace('-', '')}-sell", part),)))
+    _unread(w, D2, D3)
+    w.look = et(D3, "11:00")
+    res = w.run()
+    assert any("invariant 12a: the due sale of B" in v for v in res.violations), res.report()
+
+
+# ---------------------------------------------------------------- E10-1: the rule itself, case by case
+DAY, YESTERDAY = "2026-08-05", "2026-08-04"
+
+
+class _Book:
+    """The journal's part the check uses."""
+
+    def __init__(self):
+        self.rows: list[tuple[str, dict]] = []
+
+    def append(self, kind, body):
+        self.rows.append((kind, dict(body)))
+
+    def entries(self, kinds=()):
+        return [(0, 0, k, b) for k, b in self.rows if k in kinds]
 
 
 class _Account:
-    def __init__(self, held, accepted, clean=True):
-        self._held, self._accepted, self.asked, self.clean = held, accepted, [], clean
+    """Ledger shares per rule, the venue's shares, and what the owner accepted. `during`: runs inside the check."""
+
+    def __init__(self, held, venue, accepted=True, clean=True, during=None):
+        self.rules, self.venue, self.ok, self.clean, self.during = held, venue, accepted, clean, during
+        self.seen: dict = {}
+
+    def run_id(self):
+        return 1
 
     def held(self, rule):
-        return {s: (q, 10.0) for s, q in self._held.items()}
+        return {s: (q, 10.0) for s, q in self.rules.get(rule, {}).items() if q}
+
+    def ledger_qty(self, symbol):
+        return float(sum(h.get(symbol, 0.0) for h in self.rules.values()))
 
     def fresh_reconcile(self, symbols):
-        self.asked.append(symbols)
         if not self.clean:
-            self._accepted = {}
+            self.seen = {}
+            return dict.fromkeys(symbols, "ledger and broker differ (reconciliation)")
+        self.seen = {s: (self.ledger_qty(s), float(q)) for s, q in self.venue.items()}
+        if self.during is not None:
+            self.during, now = None, self.during
+            now(self)
         return {}
 
     def accepted_shares(self):
-        return self._accepted
+        return dict(self.seen) if self.ok else {}
 
 
-@pytest.mark.parametrize("case,held,accepted,sides,clean,goes", [
-    ("the venue has none", 23, {"B": 0}, {"sell"}, True, False),
-    ("the venue has fewer than the sale", 23, {"B": 10}, {"sell"}, True, False),
-    ("the venue has them all: a real sale", 23, {"B": 23}, {"sell"}, True, True),
-    ("more than the sale", 23, {"B": 33}, {"sell"}, True, True),
-    ("nothing accepted", 23, {}, {"sell"}, True, True),
-    ("only a buy is unread", 23, {"B": 0}, {"buy"}, True, True),
-    ("no unread order", 23, {"B": 0}, set(), True, True),
-    ("the check fails now: the sale goes, as always", 23, {"B": 0}, {"sell"}, False, True)])
-def test_e10_1_only_a_sale_the_venue_cannot_fill_is_left_out(monkeypatch, case, held, accepted, sides, clean, goes):
+def _order(rule="r", qty=23.0, side="sell", booked=0.0, symbol="B", session=YESTERDAY):
+    from kaibot.engine.orders import OrderRecord, St
+
+    return OrderRecord(f"kb-{rule}-{symbol}-{side}", rule, symbol, side, qty, session=session, state=St.ACCEPTED,
+                       order_id="v", booked=booked, cum=booked)
+
+
+class _Om:
+    def __init__(self, *orders):
+        self.orders = orders
+
+    def working(self):
+        return [x for x in self.orders if x.left > 0]
+
+
+def _daily(account, journal=None):
+    d = object.__new__(ld.LiveDaily)
+    d.account, d.journal, d.said = account, journal or _Book(), []
+    d.event = lambda k, b: d.said.append((k, b))
+    return d
+
+
+def _left_out(d, om, rule="r", **targets) -> list[str]:
     from datetime import date
-    from types import SimpleNamespace
 
     from kaibot.engine.targets import Target
 
-    said = []
-    d = SimpleNamespace(account=_Account({"B": held, "C": 5}, accepted, clean), _said={},
-                        event=lambda k, b: said.append((k, b)),
-                        _unread_orders=lambda om, session: {"B": sides} if sides else {})
-    targets = [Target("r", "B", 0, "sell", {}), Target("r", "C", 0, "sell", {}), Target("r", "D", 7, "buy", {})]
-    for _ in range(2):  # every tick of the window
-        out = ld.LiveDaily._without_made_sales(d, None, "r", date(2026, 8, 5), targets)
-        assert [t.symbol for t in out] == (["B"] if goes else []) + ["C", "D"], case
-    assert len(said) == (0 if goes else 1)
+    ts = [Target(rule, s, q, "sell", {}) for s, q in targets.items()]
+    got = [t.symbol for t in d._without_made_sales(om, rule, date.fromisoformat(DAY), ts)]
+    return [s for s in targets if s not in got]
+
+
+@pytest.mark.parametrize("case,held,target,venue,order,out", [
+    ("made in full", 23, 0, 0, {}, True),
+    ("filled in part: 11 of 23", 23, 0, 12, {}, False),
+    ("filled but for one share", 23, 0, 1, {}, False),
+    ("not made at all", 23, 0, 23, {}, False),
+    ("the venue has more", 23, 0, 33, {}, False),
+    ("a trim already sold", 23, 15, 15, {"qty": 8.0}, True),
+    ("a trim sold in part", 23, 15, 18, {"qty": 8.0}, False),
+    ("a trim yesterday, everything today", 23, 0, 15, {"qty": 8.0}, False),
+    ("more is missing than yesterday's sale can explain", 23, 0, 0, {"qty": 8.0}, False),
+    ("everything yesterday, a trim today", 23, 15, 0, {}, True),
+    ("a split's fraction stays for its own sale", 23.5, 0, 0.5, {}, True),
+    ("only a buy is unread", 23, 0, 0, {"side": "buy"}, False),
+    ("the unread sale is another rule's", 23, 0, 0, {"rule": "q"}, False),
+    ("the unread sale is of today", 23, 0, 0, {"session": DAY}, False)])
+def test_e10_1_left_out_only_when_the_missing_shares_cover_the_whole_sale(case, held, target, venue, order, out):
+    d = _daily(_Account({"r": {"B": held, "C": 5}}, {"B": venue}))
+    om = _Om(_order(**order))
+    for _ in range(3):  # every tick of the window
+        assert _left_out(d, om, B=target, C=0, D=7) == (["B"] if out else []), case
+    assert len(d.said) == out
+
+
+@pytest.mark.parametrize("kw", [{"accepted": False}, {"clean": False}])
+def test_e10_1_nothing_accepted_or_a_failed_check_and_the_sale_goes(kw):
+    d = _daily(_Account({"r": {"B": 23}}, {"B": 0}, **kw))
+    assert _left_out(d, _Om(_order()), B=0) == [] and d.said == []
+
+
+def test_e10_1_a_check_that_raises_takes_an_earlier_answer_back():
+    a = _Account({"r": {"B": 23}}, {"B": 0})
+    d, om = _daily(a), _Om(_order())
+    assert _left_out(d, om, B=0) == ["B"] and d._made_sales("r", DAY) == {"B": 23.0}
+
+    def broken(symbols):
+        raise RuntimeError("planted")
+
+    a.fresh_reconcile = broken
+    assert _left_out(d, om, B=0) == [] and d._made_sales("r", DAY) == {}
+
+
+def test_e10_1_a_fill_booked_during_the_check_counts():
+    """12 of 23 are booked while the account is read (its answer still says 23 against 11): 11 are left to sell and the
+    venue has them. The sale worked out before the check, or the missing shares of the answer, would hide them."""
+    order = _order()
+
+    def books(a):
+        a.rules["r"]["B"], order.booked, order.cum = 11, 12.0, 12.0
+
+    d = _daily(_Account({"r": {"B": 23}}, {"B": 11}, during=books))
+    assert _left_out(d, _Om(order), B=0) == [] and d.said == []
+
+
+def _two(venue, *orders, book=None):
+    a = _Account({"r": {"B": 23}, "q": {"B": 23}}, {"B": venue})
+    return _daily(a, book), _Om(*orders)
+
+
+def test_e10_1_two_rules_in_one_stock_only_the_one_whose_own_sale_is_unread():
+    d, om = _two(23, _order("q"))
+    assert _left_out(d, om, "r", B=0) == [] and _left_out(d, om, "q", B=0) == ["B"]
+
+
+@pytest.mark.parametrize("first,second", [("r", "q"), ("q", "r")])
+def test_e10_1_two_unread_sales_the_missing_shares_count_once(first, second):
+    """46 in the books, 23 at the venue: one sale was made, one is still due, also after a restart between them."""
+    d, om = _two(23, _order("r"), _order("q"))
+    assert _left_out(d, om, first, B=0) == ["B"]
+    d, _ = _two(23, book=d.journal)
+    for _ in range(2):
+        assert _left_out(d, om, second, B=0) == [] and _left_out(d, om, first, B=0) == ["B"]
+    assert d.said == []  # said before the restart
+
+
+def test_e10_1_two_unread_sales_both_made():
+    d, om = _two(0, _order("r"), _order("q"))
+    assert _left_out(d, om, "r", B=0) == ["B"] and _left_out(d, om, "q", B=0) == ["B"]

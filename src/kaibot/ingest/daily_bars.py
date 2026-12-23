@@ -635,8 +635,9 @@ def fetch_key(api, req: Request, root: Path, start: date, now: datetime, *, refe
     custom list's), whose revisions are recorded but not counted for the hold of the live store (D9-1).
     `reference_key`: SPY or a sector fund, whose sessions the checks count by: a stored bar the answer lacks stays and
     the new ones are added, whatever else is asked for (`keep_stored`, D9-2). `known`: a stock whose withdrawn bar the
-    last marker already names (`known_withdrawn`, D10-1): the same, but on an incremental night only. Its weekly full
-    download and a repair by hand still follow Alpaca's history.
+    last marker already names (`known_withdrawn`, D10-1): the same, but on an incremental night only, and only while
+    the answer still has one of the recent stored sessions. Its weekly full download and a repair by hand still follow
+    Alpaca's history.
 
     A ticker Alpaca does not know, a ticker without bars, and an as-of request whose bars do not cover its date
     (Alpaca fell back to another company with the same ticker) leave a `.empty` marker instead of a bar file.
@@ -655,7 +656,7 @@ def fetch_key(api, req: Request, root: Path, start: date, now: datetime, *, refe
             return Outcome(req.key, "fresh", meta.get("rows", 0), meta.get("first", ""), meta.get("last", ""),
                            reference=ref_path(root, req.key).exists())
     if incremental and not refresh and p.exists():  # #1269 D4-10: the last sessions only, a full download weekly
-        inc = _fetch_recent(api, req, root, start, now, through, end, allow_shorter, pending, reference_key or known)
+        inc = _fetch_recent(api, req, root, start, now, through, end, allow_shorter, pending, reference_key, known)
         if inc is not None:
             return inc
     def unusable(reason: str, http: int = 0, first: str = "", last: str = "") -> Outcome:
@@ -780,7 +781,8 @@ FULL_EVERY = timedelta(days=7)  # #1269 D4-10: a key not fully downloaded for th
 
 
 def _fetch_recent(api, req: Request, root: Path, start: date, now: datetime, through: date, end: datetime,
-                  allow_shorter: bool, pending: bool = True, reference_key: bool = False) -> Outcome | None:
+                  allow_shorter: bool, pending: bool = True, reference_key: bool = False,
+                  known: bool = False) -> Outcome | None:
     """#1269 (audit 4, D4-10): ask only from the RECENT_SESSIONS-th last stored session on, compare that overlap
     with the stored bars (#1236: a changed value goes to revisions.csv) and append what is new; the adjusted
     reference series is left as it is (its check compares steps, which a later fetch date does not move). None (the
@@ -814,7 +816,10 @@ def _fetch_recent(api, req: Request, root: Path, start: date, now: datetime, thr
     got = set(new.column("date").to_pylist())
     lost = [d for d in old_days[-RECENT_SESSIONS:] if d not in got]
     kept: list[date] = []
-    if reference_key and new.num_rows:
+    # D10-1, QA on #2107: an answer without one stored session of the overlap is no continuation of a stock's file (a
+    # new listing under an old ticker): never joined to it. No entry check would stop it: the 15% one-day move filter is
+    # the trend rules' own (`momentum.big_move`), a user rule has none, and a smaller jump passes it.
+    if (reference_key or (known and len(lost) < RECENT_SESSIONS)) and new.num_rows:
         new, kept = keep_stored(old, new, since)
         lost = []
     if not new.num_rows or (lost and not allow_shorter):
