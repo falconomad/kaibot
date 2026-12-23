@@ -26,6 +26,7 @@
 .bld-tick { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: var(--r-pill); background: var(--sea); color: var(--on-sea); }
 .bld-ring { flex: none; width: 24px; height: 24px; border-radius: var(--r-pill); border: 2px solid var(--control); }
 .bld button:has(> .cp-ic), .bld .btn:has(> .cp-ic) { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); }
+.bld a.btn { border: 0; background-color: var(--raised); box-shadow: var(--lift); } .bld a.btn:active { box-shadow: var(--press); }
 .bld-go { color: var(--text-3, var(--text-2)); }
 
 /* the rows of custom/controls.tsx inside a card: the first has no line above it */
@@ -55,6 +56,7 @@
 .bld .bld-pick:is([aria-checked=true], [aria-pressed=true]) { border-color: var(--sea); outline: 1px solid var(--sea); outline-offset: -2px; }
 .bld .bld-pick:is([aria-checked=true], [aria-pressed=true]):disabled { opacity: 1; }
 .bld .bld-pick:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.bld .bld-pick[aria-disabled=true] :is(.bld-mark, b) { opacity: .45; }
 .bld-pick .bld-tick { animation: cp-pop var(--d-slow) var(--ease-spring); }
 .bld-in { padding-left: var(--sp-5); }
 

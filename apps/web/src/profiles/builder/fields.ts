@@ -1,5 +1,5 @@
-// The single rule builder (owner-approved designs of 23 Dec 2026): the settings of migrations 0113 to 0117 and the ones
-// that come after them, as this dashboard knows them. The server's list wins, field by field; a setting the server does
+// The single rule builder (owner-approved designs of 23 Dec 2026): the settings of migrations 0113 to 0120,
+// as this dashboard knows them. The server's list wins, field by field; a setting the server does
 // not have yet is drawn from here, closed (`live: false`, "arrives with the next kaibo release"), and never sent. Pure:
 // web and phones.
 import type { Capabilities, FieldGroup, FieldType, Json, ProfileField } from "../custom/contract";
@@ -45,10 +45,8 @@ const FALLBACK: ProfileField[] = [
   f("max_hold_days", "sell", "int", "Longest time held", "", num(2, 750, 1)),
   f("min_hold_days", "sell", "int", "Shortest time held", "", num(2, 250, 1)),
   f("trend_exit_days", "sell", "enum", "Average length", "", one(["50", "100", "200"], "100")),
-  // not in any migration yet: the engine's next pieces
   f("rebuy_wait_days", "algorithm", "int", "Wait before buying back", "", num(1, 250, 1)),
   f("size_by", "limits", "enum", "Size of each buy", "", one(["same", "swings", "score"], "swings")),
-  f("spare_in_spy", "limits", "bool", "Unused money", "", { default: false }),
   f("resize_off_pct", "limits", "number", "Bring sizes back in line", "", num(1, 100, 1, "%")),
   f("max_traded_pct", "limits", "number", "Not too big for the stock", "", num(0.1, 10, 0.1, "%")),
   f("stop_sell_part", "sell", "enum", "How much to sell", "", one(["all", "half"], "all")),
@@ -104,7 +102,6 @@ export const BUILDER_WORDS: Record<string, { label: string; sentence?: string; o
   rebuy_wait_days: { label: "Wait before buying back", sentence: "A stock it just sold stays out this many trading days." },
   size_by: { label: "Size of each buy", options: { same: { label: "The same for each", sentence: "Every stock gets an equal part of the pot" }, swings: { label: "Less of jumpy stocks", sentence: "A calm stock gets more, a jumpy one less" },
     score: { label: "More of the best", sentence: "The higher the score, the bigger the buy" } } },
-  spare_in_spy: { label: "Unused money", sentence: "Puts part of the spare cash in the S&P 500 fund." },
   resize_off_pct: { label: "Bring sizes back in line", sentence: "Trims what grew, adds to what shrank, once it is off by this much." },
   max_traded_pct: { label: "Not too big for the stock", sentence: "One buy is at most this share of a stock's daily trading." },
   stop_loss_pct: { label: "Stop loss", sentence: "Sells a stock that falls this far below what you paid." },

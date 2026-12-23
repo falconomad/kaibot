@@ -27,7 +27,7 @@ export const STEPS: Step[] = [
   { id: "checks", name: "Checks", title: "What must be true?", icon: ICONS.checks, keys: ["checks_needed", "check_price_min", "check_traded_min", "check_jump_max", "check_average", "check_near_high", "check_rsi_max", "check_rise_6m"] },
   { id: "market", name: "Market", title: "When the market is weak", icon: ICONS.market, keys: ["market_filter", "market_avg_days", "market_fall_pct", "market_wait_days", "market_action", "market_come_back"] },
   { id: "buying", name: "Buying", title: "How it buys", icon: ICONS.buy, keys: ["enter_top_pct", "new_names_max", "schedule", "trade_day", "rebuy_wait_days"] },
-  { id: "size", name: "Size", title: "How much it buys", icon: ICONS.size, keys: ["level", "max_names", "size_by", "atr_risk_pct", "max_exposure_pct", "max_name_pct", "max_sector_pct", "min_cash_pct", "spare_in_spy", "resize_off_pct", "max_traded_pct", "max_gap_loss_pct"] },
+  { id: "size", name: "Size", title: "How much it buys", icon: ICONS.size, keys: ["level", "max_names", "size_by", "atr_risk_pct", "max_exposure_pct", "max_name_pct", "max_sector_pct", "min_cash_pct", "resize_off_pct", "max_traded_pct", "max_gap_loss_pct"] },
   { id: "stop", name: "Stop loss", title: "Stop loss", icon: ICONS.stop, keys: ["stop_loss_pct", "stop_swings", "trailing_stop_pct", "break_even_pct", "stop_sell_part"] },
   { id: "profit", name: "Take profit", title: "Take profit and selling", icon: ICONS.sell, keys: ["take_profit_pct", "profit_sell_part", "exit_top_pct", "trend_exit", "trend_exit_days", "min_hold_days", "max_hold_days"] },
   { id: "loss", name: "Loss limits", title: "Loss limits", icon: ICONS.loss, keys: ["daily_loss_pct", "week_loss_pct", "month_loss_pct", "run_end_pct", "losing_sales_max", "pass_cap", "orders_max"] },
