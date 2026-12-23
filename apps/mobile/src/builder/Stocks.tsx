@@ -48,7 +48,7 @@ export function StocksStep({ b }: { b: B }) {
         {u.exclude.length > 0 ? <Tiles name="Never bought" verb="Put back" symbols={u.exclude} disabled={b.busy} remove={st.putBack} /> : !never && <Cap>Nothing left out.</Cap>}
       </Card>}
       {editing ? <NewList key={st.edit ?? "new"} name={st.edit} onSaved={(x) => { void st.saved(x); }} />
-        : way === "list" ? <Card title="My lists" sub="Changing a list changes it for every rule that uses it.">
+        : way === "list" ? <Card title="My lists" sub="A rule keeps the stocks its list had when it was saved. Save the rule again to take over changes.">
           {b.lists.length ? <Lined>{b.lists.map((l) => { const on = u.mode === "list" && u.listId === l.id; return (
             <View key={l.id} style={{ flexDirection: "row", alignItems: "center", gap: t.space[3], minHeight: 56 }}>
               <Press scale={0.99} disabled={b.busy} accessibilityRole="radio" accessibilityState={{ checked: on, selected: on, disabled: b.busy }} accessibilityLabel={`${l.name}, ${stocksWord(l.size)}`} onPress={() => { if (!on) buzz("tick"); st.use(l.id); }} style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: t.space[3], minHeight: 48 }}>
@@ -82,7 +82,7 @@ function NewList({ name, onSaved }: { name: string | null; onSaved: (name: strin
   const wrap = { flexDirection: "row", flexWrap: "wrap", gap: t.space[2] } as const;
   return (
     <>
-      <Card title={name === null ? "Your new list" : "Change this list"} sub={name === null ? undefined : "It changes for every rule that uses it."}>
+      <Card title={name === null ? "Your new list" : "Change this list"} sub={name === null ? undefined : "A saved rule takes the change over when you save it again."}>
         <Field label="List name" value={ed.name} maxLength={MAX_NAME} placeholder="Steady growers" autoComplete="off" editable={name === null} onChangeText={ed.setName} />
         <T weight="600" accessibilityLiveRegion="polite">{l.count}</T>
         {have.length > 0 && <Tiles name="In this list" symbols={have} remove={ed.drop} note={l.note} />}
