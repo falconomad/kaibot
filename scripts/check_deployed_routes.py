@@ -21,7 +21,8 @@ from collections.abc import Callable
 BASE = "https://kaibot-zeta.vercel.app"  # docs/ops/notifications.md
 # path: the status of a bare GET (apps/web/api/*.ts; tests/unit/test_deployed_routes_t8_6.py holds the two together)
 ROUTES = {"/": 200, "/api/check-ticker": 405, "/api/csp-report": 405, "/api/extended": 401, "/api/logo-domain": 400,
-          "/api/logo": 400, "/api/marks": 401, "/api/summary?symbol=AAPL": 401}
+          "/api/logo": 400, "/api/marks": 401, "/api/news": 401,
+          "/api/summary?symbol=AAPL": 401}
 REFUSED = (0, 403, 429)  # not an answer of the route
 
 

@@ -86,6 +86,7 @@ export const ROUTES = {
   "logo-domain": [["GET", "", {}, 400], ["GET", "?symbol=AAPL", {}, 200]],
   logo: [["GET", "", {}, 400], ["GET", "?t=apple.com", {}, 200], ["GET", "?t=apple.com&tile=1", {}, 200]],
   marks: [["GET", "", {}, 401], ["GET", "", { headers: owner }, 200]],
+  news: [["GET", "", {}, 401], ["GET", "", { headers: owner }, 200]],
   summary: [["GET", "?symbol=AAPL", {}, 401], ["GET", "?symbol=AAPL", { headers: owner }, 200]],
 };
 async function routes() {
