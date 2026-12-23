@@ -111,11 +111,14 @@ def check_url(env: dict, env_file: str | None, check: str = "engine") -> str:
 class Pinger:
     """Sends pings without blocking the caller. No URL: logs once and does nothing."""
 
-    def __init__(self, url: str, opener=urllib.request.urlopen):
+    def __init__(self, url: str, opener=urllib.request.urlopen, check: str = "engine"):
         self.url, self.opener = url, opener
         self.threads: list[threading.Thread] = []
         if not url:
-            log(f"{ENV_KEY} is not set: alarms are off (docs/ops/always_on.md, step 1)")
+            own = CHECK_KEYS[check]  # O8-10 (#2043): the job's own setting is named too, not only the engine's
+            what = (f"{ENV_KEY} is not set: alarms are off" if own == ENV_KEY else
+                    f"neither {own} nor {ENV_KEY} is set: the {check} job's alarms are off")
+            log(f"{what} (docs/ops/always_on.md, step 1)")
 
     def send(self, kind: str, body: str = "") -> None:
         if not self.url:
@@ -413,7 +416,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--check", choices=sorted(CHECK_KEYS), default="engine",
                     help="whose Healthchecks check: the engine's (default), the nightly job's or auto-release's")
     a = ap.parse_args(argv)
-    pinger = Pinger(check_url(dict(os.environ), a.env_file, a.check))
+    pinger = Pinger(check_url(dict(os.environ), a.env_file, a.check), urllib.request.urlopen, a.check)
     if a.action == "watch":
         if not a.pid or not a.log:
             ap.error("watch needs --pid and --log")

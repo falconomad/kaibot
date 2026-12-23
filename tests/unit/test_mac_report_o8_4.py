@@ -1,0 +1,121 @@
+# ruff: noqa: F811
+"""Audit 8 O8-4 (#2042) and O8-10 (#2043): the owner hears that the Mac's alarms are off or the nightly job failed.
+
+Without HEALTHCHECKS_PING_URL each alarm was one line in a log on the Mac. The service leaves two small files, the
+engine's main loop puts them into its heartbeat and writes one health event per change (engine/mac_report.py)."""
+
+from __future__ import annotations
+
+import json
+import shutil
+
+import pytest
+from test_backup_restore import SCRIPTS, daily, mac, sh  # noqa: F401  (mac: a fixture)
+
+from kaibot.engine.mac_report import MacReport
+
+OFF = {"at": "2026-12-23T01:00:00Z", "engine": False, "daily": False, "release": False}
+FAILED = {"at": "2026-12-23T02:20:00Z", "failed": ["backup", "fetch_daily"], "why": ["offbox_permission", "runner"]}
+
+
+def report(tmp_path, alarms=None, job=None):
+    for name, d in (("mac_alarms.json", alarms), ("daily_job.json", job)):
+        if d is not None:
+            (tmp_path / name).write_text(d if isinstance(d, str) else json.dumps(d))
+    got = []
+    return MacReport(tmp_path, lambda k, d: got.append((k, d))), got
+
+
+def test_one_event_per_change_also_across_a_restart_and_the_report_on_every_beat(tmp_path):
+    m, got = report(tmp_path, OFF, FAILED)
+    want = {"alarms_off": ["engine", "daily", "release"], "daily": FAILED}
+    assert m.step() == want == m.step()
+    assert got == [("mac_alarms_off", {"checks": want["alarms_off"]}), ("daily_job_failed", FAILED)]
+    m, got = report(tmp_path)  # the engine starts again
+    assert m.step() == want and got == []
+    m, got = report(tmp_path, {**OFF, "engine": True, "daily": True, "release": True},
+                    {"at": "2026-12-24T02:20:00Z", "failed": [], "why": []})
+    assert m.step()["alarms_off"] == [] and got == []  # mended: said by the report, no event
+    m, got = report(tmp_path, OFF, {**FAILED, "at": "2026-12-25T02:20:00Z"})
+    m.step()
+    assert [k for k, _ in got] == ["mac_alarms_off", "daily_job_failed"]  # off again, and another failed night
+
+
+@pytest.mark.parametrize("alarms, job", [
+    (None, None), ("", "{"), ("[]", "3"), ({"engine": "no"}, {"at": 5, "failed": []}),
+    ({"engine": False}, {"failed": ["x"]})])
+def test_no_file_or_an_odd_one_says_nothing(tmp_path, alarms, job):
+    m, got = report(tmp_path, alarms, job)
+    assert m.step() == {} and got == []
+
+
+def test_only_plain_words_leave_the_mac(tmp_path):
+    m, _ = report(tmp_path, None, {**FAILED, "failed": ["backup", "https://hc-ping.com/x", 3], "why": "runner"})
+    assert m.step()["daily"] == {"at": FAILED["at"], "failed": ["backup"], "why": []}
+
+
+def test_a_disk_that_keeps_no_note_gets_no_event_every_pass(tmp_path):
+    m, got = report(tmp_path, OFF)
+    (tmp_path / "mac_said.json.tmp").mkdir()
+    assert m.step() == {"alarms_off": ["engine", "daily", "release"]} == m.step() and got == []
+
+
+# ---------------------------------------------------------------- the service's half
+def _live(r, name):
+    return json.loads((r / "data" / "live" / name).read_text())
+
+
+def test_the_nightly_job_leaves_its_result_and_whether_alarms_are_on_never_an_address(mac, tmp_path):
+    r, env, home = mac
+    (home / "Projects" / "kaibot-secrets" / "backup.pass").write_text("pw\n")
+    blocker = tmp_path / "not-a-disk"
+    blocker.write_text("x")
+    x = daily(r, env, "", KAIBOT_BACKUP_OFFBOX_DIR=str(blocker / "kb"))
+    assert x.returncode == 1, x.stdout + x.stderr
+    d = _live(r, "daily_job.json")
+    assert d["failed"] == ["backup"] and d["why"] == ["offbox"] and d["at"].endswith("Z")
+    assert {k: v for k, v in _live(r, "mac_alarms.json").items() if k != "at"} == {
+        "engine": False, "daily": False, "release": False}
+    url = "http://127.0.0.1:9/never"
+    x = daily(r, env, "", KAIBOT_BACKUP_OFFBOX_DIR=str(tmp_path / "disk"), HEALTHCHECKS_DAILY_URL=url)
+    assert x.returncode == 0, x.stdout + x.stderr
+    assert _live(r, "daily_job.json")["failed"] == [] == _live(r, "daily_job.json")["why"]
+    assert _live(r, "mac_alarms.json")["daily"] is True and _live(r, "mac_alarms.json")["engine"] is False
+    assert not [p for p in (r / "data" / "live").glob("*.json") if url in p.read_text()]
+    m = MacReport(r / "data" / "live", lambda k, d: None)
+    assert m.read()["alarms_off"] == ["engine", "release"]
+
+
+def test_macos_refusing_icloud_is_said_with_the_steps(mac, tmp_path):
+    """"Operation not permitted" is EPERM, which no chmod gives: bash's own message is stood in for."""
+    r, env, home = mac
+    (home / "Projects" / "kaibot-secrets" / "backup.pass").write_text("pw\n")
+    s = (r / "scripts" / "backup_local.sh").read_text()
+    probe = 'err="$( { : > "$PROBE"; } 2>&1)"'
+    assert s.count(probe) == 1
+    (r / "scripts" / "backup_local.sh").write_text(s.replace(
+        probe, 'err="$(echo "bash: $PROBE: Operation not permitted"; exit 1)"'))
+    why = tmp_path / "why"
+    x = sh(["bash", "scripts/backup_local.sh"], r, {**env, "KAIBOT_BACKUP_OFFBOX_DIR": str(tmp_path / "disk"),
+                                                    "KAIBOT_BACKUP_WHY_FILE": str(why)})
+    assert x.returncode == 1 and why.read_text().split() == ["offbox_permission"]
+    for words in ("Full Disk Access", "Cmd+Shift+G", "/bin/bash", "launchctl kickstart gui/", "com.kaibot.daily"):
+        assert words in x.stderr, x.stderr
+    assert list((home / "Projects" / "kaibot-backups").glob("kaibot-*.tar.gz"))  # the archive is kept
+
+
+def test_a_good_copy_leaves_no_probe_file(mac, tmp_path):
+    r, env, home = mac
+    (home / "Projects" / "kaibot-secrets" / "backup.pass").write_text("pw\n")
+    x = sh(["bash", "scripts/backup_local.sh"], r, {**env, "KAIBOT_BACKUP_OFFBOX_DIR": str(tmp_path / "disk")})
+    assert x.returncode == 0, x.stdout + x.stderr
+    assert [p.suffix for p in (tmp_path / "disk").iterdir()] == [".enc"]
+
+
+@pytest.mark.parametrize("check, says", [
+    ("engine", "HEALTHCHECKS_PING_URL is not set: alarms are off"),
+    ("daily", "neither HEALTHCHECKS_DAILY_URL nor HEALTHCHECKS_PING_URL is set: the daily job's alarms are off"),
+    ("release", "neither HEALTHCHECKS_RELEASE_URL nor HEALTHCHECKS_PING_URL is set: the release job's alarms are off")])
+def test_o8_10_the_missing_setting_is_named(tmp_path, check, says):
+    x = sh([shutil.which("python3"), str(SCRIPTS / "healthcheck.py"), "--check", check, "log", "x"], tmp_path, {})
+    assert says in x.stderr, x.stderr
