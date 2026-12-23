@@ -383,6 +383,7 @@ def main(argv: list[str] | None = None, api=None, now: datetime | None = None) -
         if done is None:
             print("No revision hold is open: nothing to confirm.")
             return 0
+        db.clear_pending(root)  # #2029: what a killed run left uncounted is in the revisions.csv that was checked
         print(f"Revision hold of {done.get('at')} confirmed ({done.get('values')} value(s)). The next full download "
               "(./scripts/fetch_daily.sh, or the engine's own fetch) writes the fetch-complete marker again.")
         return 0
@@ -496,6 +497,31 @@ def refresh_stale_references(api, reqs: list[db.Request], root: Path, start: dat
     return 0
 
 
+def judge_revisions(root: Path, now: datetime, finished: bool) -> bool:
+    """The revisions report of every key since the last judged run (#1236, #2029: also of runs that stopped early), and
+    the hold a mass revision opens (#1526). True when it opened one. A run that stops early and is under the limit
+    leaves the count for the next run."""
+    rep = db.write_revisions_report(root, now, *db.read_pending(root))
+    if rep["values"]:
+        print(("WARNING: " if rep["verdict"] == "ALARM" else "")
+              + f"Alpaca revised {rep['values']} stored value(s) of past bars in {len(rep['keys'])} key(s) "
+              f"({', '.join(rep['keys'][:10])}): each is recorded in {db.revisions_path(root)} (#1236). "
+              f"{rep['routine']} are the routine settling of recent volumes, {rep['counted']} count for the alarm"
+              + (f" ({', '.join(rep['counted_keys'][:10])})" if rep["counted_keys"] else ""), flush=True)
+    held = data_alarms.hold_on_alarm(root, rep, now) is not None
+    if held:  # #1526 (D6-5): a mass revision holds the store
+        print(f"HELD: more than {rep['alarm_above']} revised values that count: the store is held (no fetch-complete "
+              f"marker) until a person confirms it ({data_alarms.hold_path(root)})", flush=True)
+    if held or finished:
+        db.clear_pending(root)
+    return held
+
+
+def stopped(root: Path, now: datetime) -> int:
+    """The exit code of a download that stops early: 1, or HOLD_EXIT when what it had stored by then opens the hold."""
+    return data_alarms.HOLD_EXIT if judge_revisions(root, now, finished=False) else 1
+
+
 def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now: datetime) -> int:
     """The download itself: every request, holes.csv, the manifest (keys.csv, #846), the corporate actions, the
     status. The manifest is written wherever holes.csv is: also when the run stops early, so a key that got its
@@ -509,8 +535,6 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
     shorter: list[str] = []  # #848: keys whose answer had fewer sessions than their file (kept as stored)
     refused: list[str] = []  # keys Alpaca answered with 400 / 404 / 422 in this run
     asked: list[str] = []  # #1235: keys this run asked the vendor for (their lagging asks are counted)
-    revised: dict[str, int] = {}  # #1236: key -> stored values the vendor changed in this run (revisions.csv)
-    routine: dict[str, int] = {}  # #2024: of these, the vendor's settling of recent volumes
     members = member_keys(root, now.astimezone(ET).date()) if any(r.asof for r in reqs) else set()
     watch = EngineWatch(api, getattr(a, "per_min", None)) if getattr(a, "watch_engine", False) else None
     for i, r in enumerate(reqs, 1):
@@ -526,18 +550,16 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
             db.write_manifest(root, now)
             print(f"Alpaca request failed at {r.key}: HTTP {err.status}. Stopped; run the same command again to "
                   f"resume." + (f" {CERT_HINT}" if err.status == 0 else ""), flush=True)
-            return 1
+            return stopped(root, now)
         except (ValueError, KeyError, TypeError) as err:  # an answer that is not daily bars in Alpaca's shape
             db.write_holes(root)
             db.write_manifest(root, now)
             print(f"Alpaca's answer for {r.key} could not be read ({type(err).__name__}: {err}). Stopped; nothing "
                   "was stored for it. Tell the Data team.", flush=True)
-            return 1
+            return stopped(root, now)
         counts[out.status] += 1
         if out.status in ("fetched", "kept", "shorter"):
             asked.append(r.key)
-        if out.revised:
-            revised[r.key], routine[r.key] = out.revised, out.routine
         if out.status == "fetched":
             print(f"[{i}/{len(reqs)}] {r.key}: {out.rows} sessions {out.first}..{out.last}"
                   + (" + adjusted reference" if out.reference else ""), flush=True)
@@ -563,18 +585,9 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
                 print(f"Alpaca refused the first {len(plain)} requests ({out.reason}). That is not a list of "
                       "unknown tickers: the request itself is not accepted. Stopped; nothing was marked as a hole. "
                       "Tell the Data team.", flush=True)
-                return 1
+                return stopped(root, now)
     apply_joins(root)
-    rep = db.write_revisions_report(root, now, revised, routine)
-    if rep["values"]:
-        print(("WARNING: " if rep["verdict"] == "ALARM" else "")
-              + f"Alpaca revised {rep['values']} stored value(s) of past bars in {len(rep['keys'])} key(s) "
-              f"({', '.join(rep['keys'][:10])}): each is recorded in {db.revisions_path(root)} (#1236). "
-              f"{rep['routine']} are the routine settling of recent volumes, {rep['counted']} count for the alarm"
-              + (f" ({', '.join(rep['counted_keys'][:10])})" if rep["counted_keys"] else ""), flush=True)
-    if data_alarms.hold_on_alarm(root, rep, now) is not None:  # #1526 (D6-5): a mass revision holds the store
-        print(f"HELD: more than {rep['alarm_above']} revised values that count: the store is held (no fetch-complete "
-              f"marker) until a person confirms it ({data_alarms.hold_path(root)})", flush=True)
+    judge_revisions(root, now, finished=True)
     holes = db.write_holes(root)
     db.write_manifest(root, now)
     print(f"Bars: {counts['fetched']} downloaded, {counts['fresh']} already complete, {counts['kept']} kept as "
@@ -626,6 +639,8 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
               + ("" if cov["few"] else " (too many to record as halted: the vendor is late; nothing is recorded)")
               + ".", flush=True)
         return 1
+    if db.pending_path(root).exists():  # #2029: a stale reference's full download came after the report
+        judge_revisions(root, now, finished=True)
     hold = data_alarms.active_hold(root)
     if hold is not None:  # #1526 (D6-5): never mark a mass-revised store complete before a person has confirmed it
         print("NOT MARKED COMPLETE: " + data_alarms.hold_line(hold), flush=True)

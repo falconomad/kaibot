@@ -214,6 +214,9 @@ multi-day decision, one Healthchecks `/fail` ping, until a person has looked at 
 
 - **Counts:** every open, high, low or close, whatever the size; any value of a bar older than the 10 newest stored
   sessions; a volume that changes by more than 20 % or a vwap by more than 0.1 %; a value that cannot be compared.
+- **A download that stops early** (an HTTP error, the engine's 45-minute limit) leaves its count in
+  `data/daily/check/revisions_pending.json`; the next run judges it with its own (#2029). Over the limit already: the
+  hold opens at the stop (exit 4). A finished run and a confirmation empty the count.
 - **Routine, does not count:** a smaller change of volume or vwap on one of the 10 newest stored sessions. Alpaca
   settles these every night (15 to 22 Dec 2026: about 500 values a night, volume by up to 12.4 %, vwap by up to 0.022 %).
   `revisions.json` has `values` (all), `routine`, `counted` and `counted_keys`.

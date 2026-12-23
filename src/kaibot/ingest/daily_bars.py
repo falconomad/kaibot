@@ -605,6 +605,7 @@ def fetch_key(api, req: Request, root: Path, start: date, now: datetime, *, refe
         stored = pq.read_table(p)
         changes = bar_revisions(stored, table, req.key, now, after=lim)
         revised, routine = append_revisions(root, changes), routine_count(stored, changes)
+        add_pending(root, req.key, revised, routine)
     meta = {"schema": SCHEMA_VERSION, "key": req.key, "symbol": req.symbol,
             "asof": req.asof.isoformat() if req.asof else None, "start": start.isoformat(),
             "through": through.isoformat(), "first": first, "last": last, "rows": table.num_rows,
@@ -705,6 +706,7 @@ def _fetch_recent(api, req: Request, root: Path, start: date, now: datetime, thr
                        ref_path(root, req.key).exists(), why)
     changes = bar_revisions(old, new, req.key, now)
     revised, routine = append_revisions(root, changes), routine_count(old, changes)
+    add_pending(root, req.key, revised, routine)
     import pyarrow.compute as pc
 
     keep = old.select(BARS_SCHEMA.names).cast(BARS_SCHEMA).filter(
@@ -805,6 +807,38 @@ def read_revisions(root: Path) -> list[dict]:
         return []
     with p.open(newline="") as fh:
         return list(csv.DictReader(fh))
+
+
+def pending_path(root: Path) -> Path:
+    """#2029: the revisions no finished run has judged yet: {key: [values, of these routine]}."""
+    return Path(root) / "check" / "revisions_pending.json"
+
+
+def read_pending(root: Path) -> tuple[dict[str, int], dict[str, int]]:
+    """#2029: (values, routine values) by key since the last run that judged them. A file that cannot be read counts as
+    a mass revision: fail closed, a person looks at revisions.csv."""
+    p = pending_path(root)
+    if not p.exists():
+        return {}, {}
+    try:
+        doc = {str(k): (int(v), int(r)) for k, (v, r) in json.loads(p.read_text()).items()}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {f"unreadable {p.name}": REVISION_ALARM + 1}, {}
+    return {k: v for k, (v, _) in doc.items()}, {k: r for k, (_, r) in doc.items()}
+
+
+def add_pending(root: Path, key: str, revised: int, routine: int) -> None:
+    """#2029 (audit 8, D8-7): count a key's revisions on disk before its file is replaced. The next run compares with
+    the new values and sees nothing, so a run that stops (an HTTP error, a kill) must leave its count behind."""
+    if not revised:
+        return
+    values, settled = read_pending(root)
+    values[key], settled[key] = values.get(key, 0) + revised, settled.get(key, 0) + routine
+    _write_json(pending_path(root), {k: [v, settled.get(k, 0)] for k, v in values.items()})
+
+
+def clear_pending(root: Path) -> None:
+    pending_path(root).unlink(missing_ok=True)
 
 
 def write_revisions_report(root: Path, now: datetime, by_key: Mapping[str, int],
