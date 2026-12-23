@@ -17,7 +17,7 @@ import { VIEW_ICON, ruleRow } from "../lib/rulesview";
 import { useProfileList } from "../profiles/useProfileList";
 import { dropDraft, editKey, useDrafts, type Draft } from "../profiles/builder/drafts";
 import { RULES_HOME, asNewRule, goOn, savedPath as own } from "../profiles/builder/paths";
-import { notFinished } from "../profiles/builder/words";
+import { MAIN_RUN, notFinished } from "../profiles/builder/words";
 import "./rule.css";
 import "./rules.css";
 import "./ruleview.css";
@@ -42,7 +42,7 @@ export function Rules() {
 
       <div className="rh-top">
         <ListCard label="Current rule">
-          <ListRow to={live ? own(live.id) : "/rule"} title={<span className="rv-now"><small>Running on paper</small>{live?.name ?? "Trend momentum"}</span>} sub={live ? `Version ${live.version}` : exp ? experimentView(exp).text : "Paper only"}
+          <ListRow to={live ? own(live.id) : "/rule"} title={<span className="rv-now"><small>Running on paper</small>{live?.name ?? (q.isPending || (q.isError && !q.data) ? MAIN_RUN : "Trend momentum")}</span>} sub={live ? `Version ${live.version}` : exp ? experimentView(exp).text : "Paper only"}
             lead={<span className="lc-chip big tn-violet" aria-hidden="true"><svg className="lc-ic" width="27" height="27" viewBox="0 0 24 24"><path d={VIEW_ICON.trend} /></svg></span>} />
         </ListCard>
         <Link to={`${RULES}/new`} className="btn rules-btn primary rv-main"><span aria-hidden="true">+</span>New rule</Link>

@@ -40,8 +40,8 @@ export function NewRule() {
   });
   if (go.wait) return <><Back to={RULES_HOME} label="Rules"><h1 className="page-title">New rule</h1></Back>{go.wait}</>;
   const t = text.trim(), answer = typeof ask.data === "string" ? ask.data : ask.isError ? ideaError(ask.error) : null;
-  const way = (icon: string, title: string, sub: string, press: () => void, expanded?: boolean) => (
-    <button type="button" className="bld-pick" aria-expanded={expanded} onClick={press}><Mark d={icon} /><span className="bld-words"><b>{title}</b><span className="muted">{sub}</span></span><Icon d={ICONS.go} size={18} className="bld-go" /></button>);
+  const way = (icon: string, title: string, sub: string, press: () => void, expanded?: boolean, key?: string) => (
+    <button key={key} type="button" className="bld-pick" aria-expanded={expanded} onClick={press}><Mark d={icon} /><span className="bld-words"><b>{title}</b><span className="muted">{sub}</span></span><Icon d={ICONS.go} size={18} className="bld-go" /></button>);
   return (
     <div className="bld bld-page">
       <Back to={RULES_HOME} label="Rules"><h1 className="page-title">New rule</h1></Back>
@@ -57,9 +57,9 @@ export function NewRule() {
           {way(ICONS.plus, "An empty rule", "Go through the 12 steps yourself", () => go.start(from ? { universe: "list", universe_list_id: from.id } : {}, null))}
           {way(ICONS.trend, "Trend momentum", "The rule that runs today, yours to change", () => go.start({}, "My trend momentum"))}
           {old.length > 0 && way(ICONS.doc, "One of my old rule cards", `${old.length} saved`, () => setOpen(open === "card" ? null : "card"), open === "card")}
-          {open === "card" && <div className="bld-picks bld-in">{old.map((r) => way(ICONS.doc, r.name, `${r.fields.signals.length} signal${r.fields.signals.length === 1 ? "" : "s"}, ${r.fields.cadence}`, () => go.start(fromCard(r.fields), r.name)))}</div>}
+          {open === "card" && <div className="bld-picks bld-in">{old.map((r) => way(ICONS.doc, r.name, `${r.fields.signals.length} signal${r.fields.signals.length === 1 ? "" : "s"}, ${r.fields.cadence}`, () => go.start(fromCard(r.fields), r.name), undefined, r.id))}</div>}
           {way(ICONS.calm, "A ready example", "Calm stocks, strong year, steady rise and more", () => setOpen(open === "example" ? null : "example"), open === "example")}
-          {open === "example" && <div className="bld-picks bld-in">{TEMPLATES.slice(1).map((x) => way(ICONS.trend, x.title, exampleRow(x).sub, () => go.start(fromCard(x.fields), x.title)))}</div>}
+          {open === "example" && <div className="bld-picks bld-in">{TEMPLATES.slice(1).map((x) => way(ICONS.trend, x.title, exampleRow(x).sub, () => go.start(fromCard(x.fields), x.title), undefined, x.id))}</div>}
         </div><p className="muted bld-cap">{IDEA.start}</p></div>
       </div>
     </div>

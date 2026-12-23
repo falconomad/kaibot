@@ -6,7 +6,7 @@ import { NAME } from "@kaibot/shared/brand";
 import { engineDetail, experimentView, experimentsFrom, findExperiment } from "@kaibot/shared/experiment";
 import { type Draft, dropDraft, editKey, useDrafts } from "@kaibot/shared/profiles/builder/drafts";
 import { NEW_RULE, asNewRule, goOn, savedPath } from "@kaibot/shared/profiles/builder/paths";
-import { notFinished } from "@kaibot/shared/profiles/builder/words";
+import { MAIN_RUN, notFinished } from "@kaibot/shared/profiles/builder/words";
 import { useProfileList } from "@kaibot/shared/profiles/useProfileList";
 import { discarded } from "@kaibot/shared/rules";
 import { VIEW_ICON, ruleRow } from "@kaibot/shared/rulesview";
@@ -40,7 +40,7 @@ export function RulesScreen() {
 
       <ListCard label="Current rule">
         <ListRow to={live ? savedPath(live.id) : "/rule"} lead={<CardChip big icon={VIEW_ICON.trend} tone="violet" />} sub={live ? `Version ${live.version}` : exp ? experimentView(exp).text : "Paper only"}
-          title={<><T size="cap" tone="text2">Running on paper</T><T size="lg" weight="600">{live?.name ?? "Trend momentum"}</T></>} />
+          title={<><T size="cap" tone="text2">Running on paper</T><T size="lg" weight="600">{live?.name ?? (q.isPending || (q.isError && !q.data) ? MAIN_RUN : "Trend momentum")}</T></>} />
       </ListCard>
       <Button full primary label="New rule" icon={<Icon d="plus" size={18} color={t.c.onSea} />} onPress={() => go(NEW_RULE)} />
 

@@ -105,6 +105,8 @@
 .bld-bars i.a { background: var(--sea); } .bld-bars i.b { background: var(--sec-health); } .bld-bars i.c { background: var(--ai); } .bld-bars i.d { background: var(--sec-financials); }
 .bld-pot { margin: 0; } .bld-pot > div { display: flex; align-items: center; gap: var(--sp-3); min-height: 44px; font-size: var(--t-sm); } .bld-pot > div + div { border-top: 1px solid var(--line); } .bld-pot dt { flex: 1; } .bld-pot dd { margin: 0; font-weight: 600; }
 .bld-pot i { width: 10px; height: 10px; border-radius: var(--r-pill); background: var(--gain); } .bld-pot i.warn { background: var(--warn); } .bld-pot i.loss { background: var(--loss); }
+.bld-older { display: grid; gap: var(--sp-3); justify-items: start; }
+.bld-older p { margin: 0; }
 .bld-note { display: flex; gap: var(--sp-3); font-size: var(--t-cap); line-height: 1.45; }
 .bld-always li { display: flex; align-items: center; gap: var(--sp-3); min-height: 44px; font-size: var(--t-sm); } .bld-always .cp-ic { color: var(--gain); }
 .bld-off li { display: flex; gap: var(--sp-3); padding: var(--sp-2) 0; } .bld-off .cp-ic, .is-warn .bld-card-h h2 { color: var(--warn-text); }

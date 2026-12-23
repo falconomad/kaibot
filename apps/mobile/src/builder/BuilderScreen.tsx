@@ -62,7 +62,7 @@ export function NewBuilderScreen() {
   if (caps.wait) return <Waits>{caps.wait}</Waits>;
   return caps.data && <Builder key={d} caps={caps.data} draftKey={d} saved={null} />;
 }
-/** A saved rule. A draft of it from an older version is not used: its changes were made to other values. */
+/** A saved rule. A draft of it from an older version stays, and the page says so. */
 export function EditBuilderScreen() {
   const caps = useBuilderCaps(), r = useSavedRule();
   if (caps.wait || r.wait) return <Waits>{r.wait ?? caps.wait}</Waits>;
@@ -95,7 +95,7 @@ function Builder({ caps, draftKey, saved: now }: { caps: Capabilities; draftKey:
   const foot = all ? undefined : (
     <View style={{ flexDirection: "row", gap: t.space[3] }}>
       <Button label="Back" disabled={busy} onPress={back} style={{ flex: 1, paddingHorizontal: t.space[2] }} />
-      {last ? <Button primary label={busy ? "Saving…" : "Save rule"} busy={busy} disabled={x.cannotSave} onPress={c.save} testID="save" style={{ flex: 2, paddingHorizontal: t.space[2] }} />
+      {last ? <Button primary label={busy ? "Saving…" : "Save rule"} busy={busy} disabled={x.cannotSave} onPress={x.save} testID="save" style={{ flex: 2, paddingHorizontal: t.space[2] }} />
         : <Button primary label={`Next: ${STEPS[at + 1].name}`} onPress={() => go(at + 1)} style={{ flex: 2, paddingHorizontal: t.space[2] }} />}
     </View>
   );
@@ -109,6 +109,8 @@ function Builder({ caps, draftKey, saved: now }: { caps: Capabilities; draftKey:
       {all && <Back label={RULES_BACK.label} onPress={toRules} />}
       <T size="xl" weight="600" accessibilityRole="header">{title}</T>
       {x.why && <T size="sm" tone="down" accessibilityRole="alert">{x.why}</T>}
+      {x.notes.map((n) => <T key={n} size="sm" tone="text2" accessibilityLiveRegion="polite">{n}</T>)}
+      {x.older && <View style={{ gap: t.space[2], alignItems: "flex-start" }}><T size="sm" accessibilityLiveRegion="polite">{x.older.text}</T><Button small text="md" label={x.older.label} disabled={busy} onPress={x.older.drop} /></View>}
       <HueOf key={where} value={stepHue(t, step.id)}>{body}{x.picks && !adding && <Would eff={c.eff} lists={b.lists} />}</HueOf>
       <NetsConfirm c={c} />
     </Screen>

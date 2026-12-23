@@ -19,3 +19,7 @@ export function versionWords(caps: Capabilities, now: ProfileDetail["settings"],
   const say = keys.slice(0, 2).map((k) => { const f = m.get(k)!; return `${label(f)} ${show(f, a[k])} to ${show(f, b[k])}`; });
   return keys.length ? `${say.join(", ")}${keys.length > 2 ? ` and ${keys.length - 2} more` : ""}` : "the same settings";
 }
+/** "Go back" to an earlier version while a change to the rule is unfinished: asked first, it would be replaced. */
+export const GO_BACK = { title: (v: number) => `Go back to version ${v}?`, text: "You have changes to this rule that are not saved yet. Going back drops them.", go: "Drop them and go back", keep: "Keep my changes" } as const;
+/** The rule of the main run while the list of rules is not read yet, or could not be. */
+export const MAIN_RUN = "Your main run";

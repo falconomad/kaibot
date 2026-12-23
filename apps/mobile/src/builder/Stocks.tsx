@@ -88,7 +88,7 @@ function NewList({ name, onSaved }: { name: string | null; onSaved: (name: strin
         {have.length > 0 && <Tiles name="In this list" symbols={have} remove={ed.drop} note={l.note} />}
         {l.bad.map((i) => <T key={i.symbol} size="cap" tone="down">{`${i.symbol}: ${i.reason ?? "not found"}`}</T>)}
         {ed.msg ? <Cap live>{ed.msg}</Cap> : null}
-        <Cap>{`At least 5 are needed, at most ${MAX_TICKERS}. Tap a logo to take it out.`}</Cap>
+        <Cap>{`At least 5 S&P 500 stocks are needed, at most ${MAX_TICKERS} in all. Tap a logo to take it out.`}</Cap>
         <Button full primary label={busy ? "Saving…" : "Save list and use it"} busy={busy} disabled={l.cannotSave} hint={why ?? undefined} onPress={() => { void ed.saveList(); }} />
         {why && have.length > 0 ? <Cap>{why}</Cap> : null}
         {ed.save.kind === "error" && <T size="sm" tone="down" accessibilityRole="alert">{ed.save.text}</T>}

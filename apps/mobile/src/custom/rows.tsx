@@ -56,6 +56,8 @@ function RuleCards({ f, value, pick, disabled }: { f: ProfileField; value: Json;
 export function ValueSlider({ f, name = label(f), value, disabled, put, bad: setInvalid, error, colour }: { f: ProfileField; /** when it is not the setting's own */ name?: string; value: number; disabled: boolean; put: (n: number) => void; bad: (b: boolean) => void; error?: string; colour: string }) {
   const t = useTheme(), [text, setText] = useState(String(value)), [seen, setSeen] = useState(value), [bad, setBad] = useState<string | null>(null);
   if (seen !== value) { setSeen(value); setText(String(value)); setBad(null); }
+  // a typed number out of range goes with its field: Save must never wait for a value nobody can see
+  useEffect(() => () => setInvalid(false), []); // eslint-disable-line react-hooks/exhaustive-deps
   const lo = f.min ?? 0, hi = f.max ?? 100, st = stepOf(f), round = (n: number) => Math.round(Math.min(hi, Math.max(lo, n)) * 100) / 100, say = bad ?? error ?? null;
   const move = (n: number) => { setBad(null); setInvalid(false); put(round(n)); };
   const nudge = (d: 1 | -1) => move(Math.round(value / st) * st + d * st), unit = f.unit === "%" ? "%" : AFFIX[f.key]?.[1].trim() ?? "", wide = f.key === "test_pot" || f.key === "check_traded_min", words = f.unit === "%" && !NEW_KEYS.has(f.key) ? `${show(f, value)} of the pot` : `${show(f, value)} ${f.unit ?? ""}`.trim();

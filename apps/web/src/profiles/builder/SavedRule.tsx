@@ -29,13 +29,13 @@ import { StartCustom } from "../custom/StartCustom";
 import { useLists } from "../custom/useUniverse";
 import { useLayout } from "../../lib/useLayout";
 import { useBuilderCaps } from "./Builder";
-import { draftOf, editKey } from "./drafts";
+import { draftOf, editKey, useDrafts } from "./drafts";
 import { NetWord, StepRows, Would } from "./Frame";
 import { openSettings } from "./idea";
 import { ICONS, lines } from "./model";
 import { Card, Mark } from "./Parts";
 import { RULES_HOME, editPath, savedPath } from "./paths";
-import { versionWords } from "./words";
+import { GO_BACK, versionWords } from "./words";
 
 export function SavedRule() {
   const id = Number(useParams().id), ok = Number.isInteger(id) && id > 0, caps = useBuilderCaps();
@@ -57,7 +57,8 @@ function TestCurve({ caps, id, version }: { caps: Capabilities; id: number; vers
 function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
   const nav = useNavigate(), wide = useLayout() !== "phone", lists = useLists().data ?? [], l = useProfileList();
   usePageName(savedPath(p.id), p.name);
-  const just = (useLocation().state as { saved?: number } | null)?.saved, [start, setStart] = useState(false);
+  const just = (useLocation().state as { saved?: number } | null)?.saved, [start, setStart] = useState(false), [ask, setAsk] = useState<ProfileDetail["versions"][number] | null>(null);
+  useDrafts();
   const eff = effective(caps, p.settings), words = lines(caps, eff, lists), off = netsOff(caps, eff).length;
   const mine = l.list.find((x) => x.id === p.id), side = l.sides.some((s) => s.status === "active" && s.profile.id === p.id), main = p.active_run_id !== null;
   const earlier = [...p.versions].sort((a, b) => b.version - a.version), draft = draftOf(editKey(p.id));
@@ -66,7 +67,7 @@ function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
     <Card title="Earlier versions">
       {earlier.length ? <ul className="bld-versions">{earlier.map((v, i) => (
         <li key={v.version}><Mark d={ICONS.doc} /><span className="bld-words"><b className="num">Version {v.version}{v.version === p.version ? ", now" : ""}</b><span className="muted">{dateWord(v.created_at)}, {clock(v.created_at)} · {versionWords(caps, v.settings, earlier[i + 1]?.settings ?? null)}</span></span>
-          {v.version !== p.version && <button type="button" aria-label={`Go back to version ${v.version}`} onClick={() => open(v.settings, "review", false)}>Go back</button>}</li>))}</ul>
+          {v.version !== p.version && <button type="button" aria-label={`Go back to version ${v.version}`} onClick={() => (draft ? setAsk(v) : open(v.settings, "review", false))}>Go back</button>}</li>))}</ul>
         : <p className="muted">Version {p.version} is the only one.</p>}
     </Card>);
   const remove = <><button type="button" className="danger" disabled={!mine || !!(l.p ? l.why : null) || main || side} onClick={() => { if (mine) { l.open(mine); l.ask(); } }}>Delete rule</button>
@@ -86,7 +87,11 @@ function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
         <div><PastTest caps={caps} id={p.id} version={p.version} /><TestCurve caps={caps} id={p.id} version={p.version} /><Card title="What this rule does"><StepRows words={words} /></Card></div>
         <div><Would eff={eff} lists={lists} wide={wide} title="Could hold" />{versions}{remove}</div>
       </div>
-      <Sheet open={start} onClose={() => setStart(false)} title="Start on paper"><StartCustom id={p.id} version={p.version} dirty={false} /></Sheet>
+      <Sheet open={start} onClose={() => setStart(false)} title="Start on paper"><StartCustom id={p.id} version={p.version} dirty={!!draft} /></Sheet>
+      <Sheet open={!!ask} onClose={() => setAsk(null)} title={GO_BACK.title(ask?.version ?? 0)}>
+        <p style={{ marginTop: 0 }}>{GO_BACK.text}</p>
+        <div className="bld-acts"><button type="button" onClick={() => setAsk(null)}>{GO_BACK.keep}</button><button type="button" className="destructive" onClick={() => { if (ask) open(ask.settings, "review", false); }}>{GO_BACK.go}</button></div>
+      </Sheet>
       <Sheet open={!!l.p && l.asking} onClose={l.close} title={DELETE_WORDS.title(p.name)}>
         <p style={{ marginTop: 0 }}>Its past runs and results stay. The rule itself cannot be brought back.</p>
         {l.error && <p className="loss" role="alert">{l.error}</p>}

@@ -3,7 +3,7 @@
 // Each keeps its contract: Toggle is a role="switch" button with aria-checked; Slider is a range input and a number
 // field twin sharing one label, which says the range in words when typed out of range and never clamps.
 import "../../components/toggle.css";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { ProfileField } from "./contract";
 import { checkTyped, label, show, stepOf } from "./model";
 import { Icon, ICON } from "./icons";
@@ -25,6 +25,9 @@ export function Slider({ f, value, disabled, onValue: put, onBad, labelId, error
   const [text, setText] = useState(String(value));
   const [bad, setBad] = useState<string | null>(null);
   useEffect(() => { setText(String(value)); setBad(null); }, [value]);
+  // a typed number out of range goes with its field: Save must never wait for a value nobody can see
+  const free = useRef(onBad); free.current = onBad;
+  useEffect(() => () => free.current(false), []);
   const errId = useId();
   const say = bad ?? error ?? null;
   const lo = f.min ?? 0, hi = f.max ?? 100, st = stepOf(f);

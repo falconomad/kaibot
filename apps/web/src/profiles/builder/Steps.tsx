@@ -114,7 +114,8 @@ export function SizeStep({ b }: { b: B }) {
     <>
       <Card title="Your pot, at most"><Bars rows={potRows(eff)} /></Card>
       <div className="bld-cols">
-        <div><Card title="How much of each stock"><Rows b={b} keys={["max_names"]} /><Choice b={b} k="size_by" icons={{ same: ICONS.grid, swings: ICONS.calm, score: ICONS.trend }} />{(eff.size_by ?? "swings") === "swings" && <Rows b={b} keys={["atr_risk_pct"]} />}</Card>
+        <div><Card title="How bold"><Rows b={b} keys={["level"]} /></Card>
+          <Card title="How much of each stock"><Rows b={b} keys={["max_names"]} /><Choice b={b} k="size_by" icons={{ same: ICONS.grid, swings: ICONS.calm, score: ICONS.trend }} />{(eff.size_by ?? "swings") === "swings" && <Rows b={b} keys={["atr_risk_pct"]} />}</Card>
           <Card title="As prices move"><Rows b={b} keys={["resize_off_pct"]} /></Card></div>
         <div><Card title="Upper limits"><Rows b={b} keys={["max_exposure_pct", "max_name_pct", "max_sector_pct", "min_cash_pct"]} /></Card>
           <Card title="Risk of one buy"><Rows b={b} keys={["max_traded_pct", "max_gap_loss_pct"]} /></Card></div>
@@ -132,7 +133,7 @@ export function StopStep({ b }: { b: B }) {
       <div className="bld-cols">
         <div><Card><Switched b={b} k="stop_loss_pct" on={on} onChange={(x) => put(x ? "fixed" : null)}>
           <RadioGroup<string> label="Kind of stop" className="seg cp-seg" value={cur} onChange={(v) => put(v as StopKind)} options={STOP_KINDS.map((k) => ({ ...k, disabled: b.busy || !isLive(b, "stop_swings") }))} />
-          {f && <><span className="sr-only" id="bld-stop-l">{label(f)}</span><Slider f={f} value={Number(eff[f.key])} disabled={b.busy} labelId="bld-stop-l" error={b.ctx.errors[f.key]} onBad={(x) => b.ctx.invalid(f.key, x)} onValue={(n) => b.c.set(f.key, n)} /></>}
+          {f && <><span className="sr-only" id="bld-stop-l">{label(f)}</span><Slider key={f.key} f={f} value={Number(eff[f.key])} disabled={b.busy} labelId="bld-stop-l" error={b.ctx.errors[f.key]} onBad={(x) => b.ctx.invalid(f.key, x)} onValue={(n) => b.c.set(f.key, n)} /></>}
           <p className="muted bld-cap">{swings ? SWINGS.on : SWINGS.off}</p>
         </Switched></Card>
         <Card><Rows b={b} keys={["break_even_pct"]} /></Card></div>

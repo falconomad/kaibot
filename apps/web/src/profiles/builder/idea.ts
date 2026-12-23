@@ -10,7 +10,7 @@ import { said } from "../../lib/writes";
 import type { Capabilities, ProfileDetail, Settings } from "../custom/contract";
 import { waysOpen } from "../custom/universe";
 import { editKey, keepDraft } from "./drafts";
-import { STEPS, exitsFromWords, fromCard, readable, withoutExits, type StepId } from "./model";
+import { LIST_WORD, STEPS, dropped, exitsFromWords, fromCard, readable, withoutExits, type StepId } from "./model";
 import { draftPath, editPath } from "./paths";
 
 /** What an idea in words may set: never a count, a size, a stop or an exit from the drafter. */
@@ -36,9 +36,10 @@ export const ideaError = (e: unknown) => said(e, `The steps could not be filled 
 
 /** A draft on this device from a start; returns its address. Nothing is saved or started. */
 export function startDraft(caps: Capabilities, settings: Settings, name: string | null): string {
-  const key = newKey(), s = readable(caps, settings);
-  if (s.universe === "list" && !waysOpen(caps).list) { delete s.universe; delete s.universe_list_id; }
-  keepDraft({ key, id: null, base: null, name, settings: s, step: "stocks", seen: 1 });
+  const key = newKey(), s = readable(caps, settings), missed = dropped(caps, settings);
+  if (s.universe === "list" && !waysOpen(caps).list) { delete s.universe; delete s.universe_list_id; missed.push(LIST_WORD); }
+  // a name that promises signals the rule does not have is not kept: it gets one from what it does
+  keepDraft({ key, id: null, base: null, name: settings.rule === "own_rule" && s.rule !== "own_rule" && missed.length ? null : name, settings: s, step: "stocks", seen: 1, missed: [...new Set(missed)] });
   return draftPath(key, "stocks");
 }
 /** A saved rule's settings (or an earlier version's) opened for a change, or as a copy; returns the address. Saving makes the

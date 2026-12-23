@@ -9,7 +9,8 @@ import { draftOf, editKey, useDrafts } from "@kaibot/shared/profiles/builder/dra
 import { openSettings } from "@kaibot/shared/profiles/builder/idea";
 import { ICONS, lines } from "@kaibot/shared/profiles/builder/model";
 import { editPath } from "@kaibot/shared/profiles/builder/paths";
-import { versionWords } from "@kaibot/shared/profiles/builder/words";
+import { GO_BACK, versionWords } from "@kaibot/shared/profiles/builder/words";
+import { startNote } from "@kaibot/shared/profiles/custom/wizardwords";
 import type { Capabilities, ProfileDetail, Settings } from "@kaibot/shared/profiles/custom/contract";
 import { effective, netsOff } from "@kaibot/shared/profiles/custom/model";
 import { CURVE_TITLE, hasTest, testOn, useTestCurve } from "@kaibot/shared/profiles/custom/usePastTest";
@@ -34,7 +35,7 @@ export function SavedRuleScreen() {
 }
 
 function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
-  const t = useTheme(), lists = useLists().data ?? [], l = useProfileList(), just = Number(useLocalSearchParams<{ saved?: string }>().saved), [start, setStart] = useState(false), curve = useTestCurve(caps, p.id, p.version);
+  const t = useTheme(), lists = useLists().data ?? [], l = useProfileList(), just = Number(useLocalSearchParams<{ saved?: string }>().saved), [start, setStart] = useState(false), [ask, setAsk] = useState<ProfileDetail["versions"][number] | null>(null), curve = useTestCurve(caps, p.id, p.version);
   useDrafts(); // "Go on editing" while a change to it is unfinished
   const eff = effective(caps, p.settings), words = lines(caps, eff, lists), draft = draftOf(editKey(p.id));
   const mine = l.list.find((x) => x.id === p.id), side = l.sides.some((s) => s.status === "active" && s.profile.id === p.id), main = p.active_run_id !== null;
@@ -57,12 +58,15 @@ function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
         {earlier.length ? <Lined pad={t.space[2]}>{earlier.map((v, i) => (
           <View key={v.version} style={{ flexDirection: "row", alignItems: "center", gap: t.space[3] }}><Mark d={ICONS.doc} />
             <View accessible style={{ flex: 1 }}><Words title={`Version ${v.version}${v.version === p.version ? ", now" : ""}`} sub={`${dateWord(v.created_at)}, ${clock(v.created_at)} · ${versionWords(caps, v.settings, earlier[i + 1]?.settings ?? null)}`} /></View>
-            {v.version !== p.version && <Button small text="md" label="Go back" accessibilityLabel={`Go back to version ${v.version}`} onPress={() => open(v.settings, "review", false)} />}</View>))}</Lined>
+            {v.version !== p.version && <Button small text="md" label="Go back" accessibilityLabel={`Go back to version ${v.version}`} onPress={() => (draft ? setAsk(v) : open(v.settings, "review", false))} />}</View>))}</Lined>
           : <T tone="text2">{`Version ${p.version} is the only one.`}</T>}
       </Card>
       <Button full kind="danger" label="Delete rule" disabled={!mine || main || side} onPress={() => { if (mine) { l.open(mine); l.ask(); } }} />
       {(main || side) && <Cap>{main ? "Your main run uses it. You can delete it once that run has ended." : "A side run uses it. Stop that side run first."}</Cap>}
-      <StartSheet id={p.id} open={start} onClose={() => setStart(false)} />
+      <StartSheet id={p.id} note={startNote(p.version, !!draft)} open={start} onClose={() => setStart(false)} />
+      <ConfirmSheet open={!!ask} onClose={() => setAsk(null)} title={GO_BACK.title(ask?.version ?? 0)} confirm={GO_BACK.go} busyLabel={GO_BACK.go} cancel={GO_BACK.keep} busy={false} error={null} onConfirm={() => { const v = ask; setAsk(null); if (v) open(v.settings, "review", false); }}>
+        <T>{GO_BACK.text}</T>
+      </ConfirmSheet>
       <ConfirmSheet open={!!l.p && l.asking} onClose={l.close} title={DELETE_WORDS.title(p.name)} confirm="Delete rule" busyLabel={DELETE_WORDS.busy} cancel={DELETE_WORDS.keep} busy={l.busy} disabled={!!l.why} error={l.error} onConfirm={l.remove}>
         <T>Its past runs and results stay. The rule itself cannot be brought back.</T>
       </ConfirmSheet>

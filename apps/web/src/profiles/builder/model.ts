@@ -1,7 +1,7 @@
 // The single rule builder's steps, its signals, and every step in one line (the rail, the review, a saved rule). Pure:
 // web and phones. A rule is a Custom profile's settings (custom/model.ts); nothing here is a second set of numbers.
 import type { Capabilities, Settings } from "../custom/contract";
-import { fieldMap, netsOff, show } from "../custom/model";
+import { effective, fieldMap, label, netsOff, show } from "../custom/model";
 import { count, fromSettings, sectorName, SECTOR_WORDS, stocksWord, type ListRef } from "../custom/universe";
 import type { RuleFields } from "../../lib/rules";
 import { SIGNAL_IDS, type SignalKey } from "./fields";
@@ -156,6 +156,7 @@ export function lines(caps: Capabilities, eff: Settings, lists: ListRef[] = []):
   const pauses = [eff.daily_loss_pct != null && `${v("daily_loss_pct")} lost in a day`, eff.week_loss_pct != null && `${v("week_loss_pct")} in a week`, eff.month_loss_pct != null && `${v("month_loss_pct")} in a month`].filter((x): x is string => !!x);
   const off = netsOff(caps, eff).filter((k) => STEPS[9].keys.includes(k)).length;
   const years = eff.test_years === "2" ? "2 years" : eff.test_years === "5" ? "5 years" : "all years", tests = eff.test_on_past_prices !== false;
+  const lf = m.get("level"), level = lf ? show(lf, eff.level) : "";
   const or = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} or ${xs.at(-1)}`);
   return {
     stocks: { short: known ? `${n}${u.mode === "sp500" ? "" : u.mode === "sectors" && out.length <= 2 ? `, without ${out.join(", ")}` : `, ${which}`}` : cut(which), long: `${known ? `${stocksWord(n)}: ` : ""}${known ? which : cut(which)}${never}` },
@@ -163,7 +164,7 @@ export function lines(caps: Capabilities, eff: Settings, lists: ListRef[] = []):
     checks: { short: on ? `${on} on, ${need.replace(" must pass", on === 1 ? "" : " must pass")}` : "None of your own", long: on ? `${plural(on, "check")} on, ${need}` : "None of your own. The safety filters always stay on" },
     market: { short: weak ? WEAK_SHORT[String(eff.market_action)] ?? WEAK_SHORT.stop_buying : "Buys whatever happens", long: weak ? `${then[String(eff.market_action)] ?? then.stop_buying} when ${weak}${wait > 1 ? ` for ${wait} days` : ""}` : "Buys whatever the market does" },
     buying: { short: `Best ${v("enter_top_pct")}, ${whenWords(eff)}`, long: `From the best ${v("enter_top_pct")}, ${whenWords(eff)}${newN}` },
-    size: { short: `Up to ${plural(Number(eff.max_names) || 0, "stock")}`, long: `Up to ${plural(Number(eff.max_names) || 0, "stock")}, ${by}, ${v("max_exposure_pct")} in stocks at most` },
+    size: { short: `Up to ${plural(Number(eff.max_names) || 0, "stock")}`, long: `${level ? `${level}: up` : "Up"} to ${plural(Number(eff.max_names) || 0, "stock")}, ${by}, ${v("max_exposure_pct")} in stocks at most` },
     stop: { short: stopsShort || "Off", long: stops.length ? cut(or(stops)) : "No stop loss" },
     profit: { short: eff.take_profit_pct != null ? `${cut(`${part}at`)} ${v("take_profit_pct")} up` : "By the ranking", long: cut(or(sells)) },
     loss: { short: [eff.daily_loss_pct != null && `${v("daily_loss_pct")} a day`, eff.run_end_pct != null && `${v("run_end_pct")} in all`].filter(Boolean).join(", ") || "Off",
@@ -192,19 +193,41 @@ export function fromCard(f: RuleFields): Settings {
 /** "Sell if one drops 8%", "trailing stop 12%", "take profit at 25%": the owner's own figures, read from their own words
  *  by this pattern and by nothing else (no language model sets a stop or an exit). */
 export function exitsFromWords(text: string): Settings {
+  return Object.assign({}, ...clauses(text).map(exitsOf)) as Settings;
+}
+const clauses = (text: string) => text.split(/[,;.]\s+|\s+and\s+(?=sell|take profit|stop|a trailing|trailing)/i);
+/** Words that make a figure mean something else than "sell this stock when it moved this far": then it is not read. */
+const OTHER = /\b(never|not|don['’]?t|won['’]?t|unless|half|third|quarter|part|some of|market|index|s&p|spy|pot|portfolio|everything|all of|day|days|week|weeks|month|months|year|years)\b/i;
+function exitsOf(text: string): Settings {
+  if (OTHER.test(text)) return {};
+  const high = /(\d+(?:[.,]\d+)?)\s*%\s*(?:below|under|from|off)\s+(?:its|their|the|a)\s+(?:\w+\s+)?(?:high|highest|peak|top)\b/i;
   const n = (r: RegExp) => { const m = r.exec(text); const x = m ? Number(m[1].replace(",", ".")) : NaN; return Number.isFinite(x) ? x : null; };
-  const trail = n(/trailing(?: stop)?[^0-9.]{0,20}(\d+(?:[.,]\d+)?)\s*%/i);
+  const trail = n(/trailing(?: stop)?[^0-9.]{0,20}(\d+(?:[.,]\d+)?)\s*%/i) ?? n(high);
   const stop = n(/(?:stop loss|sell[^.]{0,40}?(?:drop|fall|los)\w*)[^0-9.]{0,16}(\d+(?:[.,]\d+)?)\s*%/i);
   const gain = n(/(?:take profit|sell[^.]{0,40}?(?:rise|gain|up)\w*)[^0-9.]{0,16}(\d+(?:[.,]\d+)?)\s*%/i);
   return { ...(trail !== null && trail >= 1 && trail <= 50 ? { trailing_stop_pct: trail } : {}), ...(stop !== null && stop >= 1 && stop <= 50 && stop !== trail ? { stop_loss_pct: stop } : {}),
     ...(gain !== null && gain >= 2 && gain <= 500 ? { take_profit_pct: gain } : {}) };
 }
 /** The idea without the owner's own stops and gains: the drafter knows no such field and would refuse the whole sentence. */
-export const withoutExits = (text: string): string => text.split(/[,;.]\s+|\s+and\s+(?=sell|take profit|stop|a trailing|trailing)/i).filter((p) => !Object.keys(exitsFromWords(p)).length).join(", ").replace(/[\s,.;]+$/, "").trim();
+export const withoutExits = (text: string): string => clauses(text).filter((p) => !Object.keys(exitsFromWords(p)).length).join(", ").replace(/[\s,.;]+$/, "").trim();
 /** Only what this server's engine reads: a start never carries a setting that a save would drop in silence. */
 export function readable(caps: Capabilities, s: Settings): Settings {
   const m = fieldMap(caps), own = ownRuleLive(caps);
   return Object.fromEntries(Object.entries(s).filter(([k, v]) => !!m.get(k)?.live && (k !== "rule" || own || v !== "own_rule")));
+}
+
+export const LIST_WORD = "your stock list";
+/** What `readable` leaves out, in words, so that no start loses a setting in silence. */
+export function dropped(caps: Capabilities, s: Settings): string[] {
+  const m = fieldMap(caps), kept = readable(caps, s), now = effective(caps, kept), before = new Set(picked(now).map((x) => x.id)), out: string[] = [];
+  const own = s.rule === "own_rule" && kept.rule !== "own_rule";
+  if (own) for (const x of picked(s)) if (!before.has(x.id)) out.push(`signal "${signalOf(x.id).title}"`);
+  for (const [k, v] of Object.entries(s)) {
+    if (k in kept || /^(rule|own_)/.test(k) || v === null || v === now[k]) continue;
+    const f = m.get(k);
+    out.push(k.startsWith("universe") ? LIST_WORD : f ? `${label(f).toLowerCase()} ${show(f, v)}` : k.replace(/_/g, " "));
+  }
+  return [...new Set(out)];
 }
 
 /** "Calm risers": a name for a rule nobody named. */
