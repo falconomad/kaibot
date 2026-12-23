@@ -568,6 +568,11 @@ key = f"{method} {path.split('?')[0]}"
 if key not in routes:
     sys.stderr.write(f"404 {key}\n"); sys.exit(1)
 body = routes[key]
+if isinstance(body, dict) and "workflow_runs" in body:  # as GitHub: the event filter, newest first, one page (O8-6)
+    q = dict(kv.split("=", 1) for kv in path.partition("?")[2].split("&") if "=" in kv)
+    runs = [w for w in body["workflow_runs"] if "event" not in w or q.get("event", w["event"]) == w["event"]]
+    runs.sort(key=lambda w: w.get("created_at", ""), reverse=True)
+    body = {"workflow_runs": runs[:int(q.get("per_page", 30))]}
 if isinstance(body, dict) and "__file__" in body:
     sys.stdout.buffer.write(open(body["__file__"], "rb").read()); sys.exit(0)
 text = json.dumps(body)
@@ -603,7 +608,12 @@ def routes(tmp, **over):
             {"id": 60, "head_sha": SHA, "conclusion": over.pop("conclusion", "success"), "event": "schedule",
              "created_at": (now - timedelta(hours=over.pop("age_h", 2))).strftime("%Y-%m-%dT%H:%M:%SZ")},
             {"id": 70, "head_sha": "d" * 40, "conclusion": "cancelled", "event": "push",
-             "created_at": now.strftime("%Y-%m-%dT%H:%M:%SZ")}]},
+             "created_at": now.strftime("%Y-%m-%dT%H:%M:%SZ")},
+            *({"id": 1000 + k, "head_sha": "d" * 40, "conclusion": "success", "event": "push",
+               "created_at": (now - timedelta(minutes=k)).strftime("%Y-%m-%dT%H:%M:%SZ")}
+              for k in range(over.pop("pushes", 0))),
+            *({"id": n, "head_sha": SHA, "conclusion": c, "event": e, "created_at": (now - timedelta(
+                minutes=30)).strftime("%Y-%m-%dT%H:%M:%SZ")} for n, e, c in over.pop("soaks_newer", []))]},
         f"GET repos/{R}/actions/runs/60/jobs": {"jobs": [{"name": "nightly-soak", "status": "completed",
                                                           "conclusion": "success"}]},
         f"GET repos/{R}/actions/runs/60/artifacts": {"artifacts": [{"id": 9, "name": "dst-soak", "expired": False}]},
@@ -690,6 +700,22 @@ def test_a_proven_commit_is_the_candidate(tmp_path):
     assert o == {"go": "true", "sha": SHA, "soak_run": "60", "seeds": "1302", "required": REQ}, (o, r.stdout, summary)
     assert f"Candidate: `{SHA}` (soak run 60, 1302 seeds, 0 failed)." in summary
     assert not [c for c in calls if c["method"] != "GET"]  # the candidate job writes nothing
+
+
+@pytest.mark.parametrize("pushes", [49, 50, 130])
+def test_the_soak_is_found_however_many_pushes_came_after_it(tmp_path, pushes):
+    """Audit 8 O8-6: dst.yml also runs on every push to main. 38 pushes in 14.5 hours were seen on 22 Dec; from 50 on
+    the gate said "no completed nightly soak on main yet" and made no release."""
+    r, o, summary, calls = play(tmp_path, "candidate", {}, pushes=pushes)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (o["go"], o.get("soak_run")) == ("true", "60"), summary
+
+
+def test_the_newer_of_a_scheduled_and_a_dispatched_soak_decides(tmp_path):
+    """O8-6: the two kinds are asked for one by one; a newer red dispatched soak still refuses an older green one."""
+    r, o, summary, calls = play(tmp_path, "candidate", {}, pushes=60,
+                                soaks_newer=[(61, "workflow_dispatch", "failure")])
+    assert o == {"go": "false"} and "the newest nightly soak (run 61 on ccccccc) is failure" in summary, summary
 
 
 @pytest.mark.parametrize("over, why", [
