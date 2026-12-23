@@ -33,6 +33,24 @@ def test_a_profile_run_names_its_profile_and_version(tmp_path):
     assert run["level"] == "aggressive" and run["profile_id"] == 7 and run["profile_version"] == 3
 
 
+def test_a_level_change_queued_behind_a_waiting_new_run_is_for_the_new_run(tmp_path):
+    """Audit 8 round 4: kb_profile_save queues it behind the profile's waiting new run (0103)."""
+    eng, broker, clock, store, open_utc = make(tmp_path, synth_frames())
+    old = store.active_run()["id"]
+    for k, kind, pl in (("k2", "new_run", {"amount_usd": 3000, "level": "aggressive", "profile_id": 7,
+                                           "profile_version": 1}), ("k3", "set_level", {"level": "conservative"})):
+        store.insert("command", {"kind": kind, "idempotency_key": k, "applied_at": None, "payload": pl})
+    flat, eng._flat_for_command = eng._flat_for_command, lambda c, kind: False  # the old book is being sold
+    eng.apply_commands()
+    assert store.active_run()["id"] == old
+    assert not store.select("segment", {"run_id": f"eq.{old}", "level": "eq.conservative"})
+    eng._flat_for_command = flat
+    eng.apply_commands()
+    new = store.active_run()["id"]
+    assert new != old
+    assert [s["level"] for s in store.select("segment", {"run_id": f"eq.{new}"})] == ["aggressive", "conservative"]
+
+
 def test_a_run_without_a_profile_writes_no_profile_columns(tmp_path):
     eng, store = _start(tmp_path, {})
     run = store.active_run()

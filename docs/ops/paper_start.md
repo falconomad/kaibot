@@ -1,5 +1,8 @@
 # Starting the trend_momentum paper experiment
 
+> **After the move** ([one_kaibo_folder.md](one_kaibo_folder.md), not before): `~/Projects/kaibot` below is
+> `~/Library/Kaibo/engine`, and `falconomad/kaibot` is `falconomad/kaibo`. Secrets and backups stay where they are.
+
 For the stakeholder, on the Mac. Decision: `docs/decisions/15_engine_v3.md` section 11 (13 Nov 2026). Issue #133.
 
 **What this is.** `trend_momentum` **failed the ten-year test** (Gate B). You decided to run it on **paper only**, as a

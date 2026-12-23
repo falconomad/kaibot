@@ -27,6 +27,11 @@ describe("#1255 release behind main", () => {
     await releaseBehind("66ace2fe", 1_000 + KEEP_MS + 1, f, s);
     expect(urls).toHaveLength(4);
   });
+  it.each([404, 0])("after the rename asks the new name when the old one gives nothing (%s)", async (status) => {
+    const f = ((u: string) => u.includes("/falconomad/kaibot/") ? (status ? Promise.resolve(new Response("", { status })) : Promise.reject(new TypeError("blocked")))
+      : u.includes("/compare/") ? ok({ behind_by: 2 }) : ok([{ name: "rel-20261228-1" }])) as unknown as typeof fetch;
+    expect(await releaseBehind("66ace2fe", 1, f, mem())).toMatchObject({ behind: 2, newest: "rel-20261228-1" });
+  });
   it("fails when GitHub answers nothing", async () => {
     const f = (() => Promise.resolve(new Response("", { status: 403 }))) as unknown as typeof fetch;
     await expect(releaseBehind("66ace2fe", 1, f, mem())).rejects.toThrow();

@@ -7,6 +7,7 @@ an unknown setting is refused; the run end sells the book; nothing can reach Alp
 from __future__ import annotations
 
 import ast
+import copy
 import json
 from datetime import UTC, datetime, timedelta
 
@@ -375,6 +376,32 @@ def test_a_holding_whose_bars_stop_is_closed_at_its_last_mark(fx):
     (row,) = [x for d in srv.days[1] for x in d["ledger"] if x.get("reason") == "delisted"]
     assert row["symbol"] == sym and row["price"] == pytest.approx(mark)
     assert sym not in [p["symbol"] for p in srv.runs[1]["state"]["positions"]]
+
+
+@pytest.mark.parametrize("ratio", [1.5, 0.1, 2.0])
+def test_the_entries_add_up_to_the_cash_through_a_split(fx, monkeypatch, ratio):
+    """Audit 8 round 4: the cash for a split's fraction was in the day's cash and in no entry."""
+    data, i0 = fx
+    monkeypatch.setattr(sr, "MAX_SESSIONS", 100)
+    ref = Server(side_run(data, i0))
+    evening(ref, data, i0 + 12)
+    held = {p["symbol"]: p["qty"] for p in ref.days[1][-1]["day"]["positions"]}
+    sym = next(s for s, q in held.items() if ratio == 2.0 or (q * ratio) % 1)
+    d, i = copy.copy(data), i0 + 13
+    d.split = np.array(d.split, copy=True)
+    d.split[i, d.col(sym)] = ratio
+    for a in ("raw_o", "raw_c", "raw_h", "raw_l"):
+        x = np.array(getattr(d, a), copy=True)
+        x[i:, d.col(sym)] /= ratio
+        setattr(d, a, x)
+    srv = Server(side_run(d, i0))
+    evening(srv, d, i0 + 14)
+    (row,) = [x for x in srv.days[1][13]["ledger"] if x["kind"] == "split"]
+    assert row["symbol"] == sym and (row["amount_usd"] is None) == (ratio == 2.0)
+    cash = 25_000.0
+    for z in srv.days[1]:
+        cash += sum(x.get("amount_usd") or 0.0 for x in z["ledger"])
+        assert cash == pytest.approx(z["day"]["cash"], abs=0.01), z["day"]["session"]
 
 
 def test_a_ticker_change_keeps_the_holding(fx):

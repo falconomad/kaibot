@@ -222,7 +222,8 @@ def _num(x, digits: int = 6) -> float | None:
 
 def ledger_rows(booked: Sequence[tuple[str, dict]], trades, shares: Mapping[str, float],
                 bought: str = "buy") -> list[dict]:
-    """The session's ledger entries as 0108 stores them. `shares`: held before the session (a dividend's cash).
+    """The session's ledger entries as 0108 stores them. `shares`: held before the session (a dividend's cash,
+    a split's fraction).
     `bought`: what a purchase's row says."""
     pnl: dict[tuple[str, str], list[float]] = {}
     for t in trades:
@@ -243,8 +244,13 @@ def ledger_rows(booked: Sequence[tuple[str, dict]], trades, shares: Mapping[str,
             out.append({"kind": "dividend", "symbol": e["symbol"], "qty": _num(q), "price": _num(e["per_share"]),
                         "amount_usd": _num(q * float(e["per_share"])), "reason": "dividend"})
         elif kind == "split":
+            # the run's book is whole shares: a fraction is paid out in cash at the entry's price (engine/daily);
+            # audit 8 round 4: without it the entries did not add up to the day's cash
+            exact = float(shares.get(e["symbol"], 0.0)) * float(e["ratio"])
+            frac = max(0.0, exact - math.floor(exact + 1e-9))
+            paid = frac * float(e["price"]) if frac > 1e-9 and e.get("price") is not None else None
             out.append({"kind": "split", "symbol": e["symbol"], "qty": _num(e["ratio"]),
-                        "price": _num(e.get("price")), "reason": "split"})
+                        "price": _num(e.get("price")), "amount_usd": _num(paid), "reason": "split"})
     return out
 
 

@@ -23,7 +23,8 @@
 --    kb_profile_list, kb_profile_get, kb_profile_save, kb_profile_delete (archives; refused while a run or a queued
 --    new run uses it), kb_profile_events, kb_run_profile, and kb_new_run(p_amount, p_level, p_idem, p_profile): the
 --    level comes from the profile; the command names the profile and its version. 0002's three-argument kb_new_run
---    stays. A level change saved on a profile with an active run queues the existing set_level command.
+--    stays. A level change saved on a profile with an active run, or with a new run waiting to start, queues the
+--    existing set_level command.
 -- 6) kb_engine_run_profile(p_run, p_as_of) for the service role only: the version in force at p_as_of,
 --    never older than the one the run was started from (point-in-time; the engine reads it at the session open, #1906 onwards).
 -- Values are refused, never clamped (22023 with the setting's key as the hint). With any net off a save needs
@@ -524,6 +525,8 @@ declare
   changed boolean := false;
   queued boolean := false;
   run_id bigint;
+  waiting text;
+  for_run boolean;
   f record;
 begin
   if not kaibot.is_owner() then raise exception 'not authorised' using errcode = '42501'; end if;
@@ -605,7 +608,13 @@ begin
 
   -- Guided end to end today: the profile's active run changes level through the existing command (next session)
   run_id := kaibot.run_profile_active_run(p.id);
-  if run_id is not null and (prev_eff->>'level') is distinct from (eff->>'level') then
+  -- audit 8 round 4: while a new run waits (the old book is being sold), the engine keeps every later command behind it,
+  -- so a level change queued now reaches THAT run. It is queued when the newest waiting new run is this profile's own
+  -- (its command froze the level before this save), and not when it is another's: that run would get this level.
+  select c.payload->>'profile_id' into waiting from kaibot.command c
+   where c.kind = 'new_run' and c.applied_at is null order by c.id desc limit 1;
+  if found then for_run := waiting is not distinct from p.id::text; else for_run := run_id is not null; end if;
+  if for_run and (prev_eff->>'level') is distinct from (eff->>'level') then
     insert into kaibot.command (idempotency_key, kind, payload)
       values ('profile:' || p_idem, 'set_level', jsonb_build_object('level', eff->>'level'))
       on conflict (idempotency_key) do nothing;

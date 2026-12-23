@@ -1,5 +1,8 @@
 # Alpha Vantage earnings backfill (free tier, research only; #797, decision 20)
 
+> **After the move** ([one_kaibo_folder.md](one_kaibo_folder.md), not before): `~/Projects/kaibot` below is
+> `~/Library/Kaibo/engine`, and `falconomad/kaibot` is `falconomad/kaibo`. Secrets and backups stay where they are.
+
 Research data only: the engine never reads it. Free tier only (stakeholder, 26 Nov 2026): 25 requests a day and
 5 a minute per key, shared with the owner's other uses of the key. The backfill spends at most **20 a UTC day**
 (`--budget`, never above 23), **13 s apart**, and stops at the first rate-limit answer. 500 symbols: about 25 days.

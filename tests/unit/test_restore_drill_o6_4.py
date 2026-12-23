@@ -13,7 +13,9 @@ from __future__ import annotations
 
 import gzip
 import importlib.util
+import shutil
 import tarfile
+from pathlib import Path
 
 from test_backup_db_dump import _archive, _psql, needs_pg, prod  # noqa: F401 (prod: a fixture)
 from test_backup_restore import SCRIPTS, age_key, drill, mac, names, sh  # noqa: F401 (mac: a fixture)
@@ -68,8 +70,13 @@ def test_o6_4_with_an_age_key_auth_vault_and_cron_are_dumped_and_the_drill_resto
         for m in t.getmembers():
             if m.isfile():
                 assert SECRET.encode() not in t.extractfile(m).read(), m.name  # never in plain, not even gzipped
-    d = drill(r, env, "--no-code", "--identity", str(ident))
+    d = drill(r, env, "--no-code", "--identity", str(ident), "--keep")
     out = d.stdout + d.stderr
+    # the scratch Postgres held them in plain: gone, also with --keep
+    kept = Path(d.stdout.split("restored into ")[1].strip())
+    left = sorted(p.name for p in kept.iterdir())
+    shutil.rmtree(kept)
+    assert left == ["kaibot-runner", "unpacked"], out
     assert d.returncode == 0, out
     assert "ok    database: auth part loaded: 1 accounts" in out
     assert "ok    database: Vault part loaded: 3 secrets" in out

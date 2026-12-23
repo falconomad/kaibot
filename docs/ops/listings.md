@@ -1,5 +1,8 @@
 # New-listing watch (story S102, #376)
 
+> **After the move** ([one_kaibo_folder.md](one_kaibo_folder.md), not before): `~/Projects/kaibot` below is
+> `~/Library/Kaibo/engine`, and `falconomad/kaibot` is `falconomad/kaibo`. Secrets and backups stay where they are.
+
 A **shadow collector**. It writes a store that the engine never reads. It changes no order, no rule and no engine
 decision. `tests/unit/test_listings.py` proves that nothing under `src/kaibot/{engine,risk,strategies,broker,
 features,replay}` imports it.
