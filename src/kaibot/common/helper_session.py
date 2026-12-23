@@ -33,6 +33,9 @@ from typing import Any
 
 HELPER_ENV = "KAIBOT_HELPER_ENV_FILE"
 DEFAULT_HELPER_ENV = "~/Projects/kaibot-secrets/helper.env"
+# The exit code of a research job that could not start yet and must be run again (sysexits' EX_TEMPFAIL): the runner
+# keeps the job queued and looks again at its next tick (scripts/research_runner.py, WAITS_RC; audit 8 O8-7).
+TRY_AGAIN_RC = 75
 NAMES = ("SUPABASE_PUBLISHABLE_KEY", "SUPABASE_HELPER_EMAIL", "SUPABASE_HELPER_PASSWORD")
 SERVICE_NAMES = ("SUPABASE_SERVICE_KEY", "SUPABASE_SERVICE_ROLE_KEY")
 # #712: the real paper account's trading pair is not a helper setting. A helpers' file that still holds it (the setup
@@ -48,6 +51,8 @@ class HelperError(RuntimeError):
     def __init__(self, status: int, message: str):
         super().__init__(f"helper {status}: {message[:200]}")
         self.status = status
+        # PostgREST's PGRST202: the database has no such function (yet): its migration is not applied (audit 8 O8-7)
+        self.missing_function = status == 404 and "could not find the function" in message.lower()
 
 
 def helper_env(path: str | None = None, keep_trading: bool = False) -> dict[str, str] | None:
