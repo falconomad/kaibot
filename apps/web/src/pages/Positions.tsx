@@ -122,12 +122,12 @@ export function Positions() {
 
       {!showClosed && (
         <>
-          {/* S7-8 (#1648): the experiment is said once, on Home and Rule; here the header's PAPER · EXP pill opens it */}
+          {/* S7-8 (#1648): the experiment is said once, on Home and Rule; here the header's PAPER pill opens it */}
           {book.isError && <ErrorState compact what="The stocks in the pot" error={book.error} retry={() => book.refetch()} />}
           {/* desktop: the ring with its chips beside it, the table under them at the full width */}
           {layout === "wide" && ring}
           {list}
-          {/* S7-19 / S7-21 (#1655, #1679): the book's checks come after the holdings, so the rows
+          {/* S7-19 / S7-21 (#1655, #1679): what is wrong with the book's checks comes after the holdings, so the rows
               start on the first screen of a phone and the table near the top on a desktop */}
           {b?.session && b.positions.length > 0 && <BookChecks b={b} exits={exits} />}
           {/* below the list: the plan arrives after the rows, and must not push them down */}

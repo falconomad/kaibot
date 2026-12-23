@@ -151,8 +151,8 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
   const tableBtn = <button className="chart-table-btn" style={{ minHeight: 44, fontSize: "var(--t-sm)", padding: "0 var(--sp-3)" }} onClick={() => setTable(!table)}>{table ? "Show chart" : "Show table"}</button>;
   const scrub = scrubHandlers((i, t) => { setHover(i); setTouch(t); },
     (e) => pointAt(e.clientX, ref.current!.getBoundingClientRect(), W, M.l, M.r, data.length));
-  // the legend reads the point under the pointer while there is one, the last point otherwise
-  const at = h ?? last, atP = hover !== null ? pts[hover] : pts[pts.length - 1];
+  const roomy = same && !narrow; // the box beside the pointer has room for SPY fully invested
+  const reading = h !== null && (touch || phone); // a finger is on the line, or a window has no room for the box
   // keep the two end labels from colliding
   const lastP = pts[pts.length - 1];
   let ly1 = g.y(lastP.a), ly2 = g.y(lastP.b ?? lastP.a);
@@ -160,18 +160,24 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
 
   return (
     <div ref={boxRef} className={compact ? "potchart compact" : narrow ? "potchart narrow" : "potchart"} data-draw={drawState}>
-      <div className="legend chart-legend">
-        {h && <b className="chart-at num" data-readout>{day(h.session)}{hoverMark && <span className="chart-changed"> · {hoverMark}</span>}</b>}
+      {/* owner, 23 Dec 2026: the legend always holds the end values, so its lines and the chart under it never move. A mouse
+          reads the day in the box beside the pointer, a finger in `.chart-read`, which lies over the legend's own place */}
+      <div className={reading ? "legend chart-legend reading" : "legend chart-legend"}>
         {view === "peak" ? (
-          <span><i className="sw down" aria-hidden="true" />{NAME} <b className="num">{belowText(-atP.a)}</b>
+          <span><i className="sw down" aria-hidden="true" />{NAME} <b className="num">{belowText(-lastP.a)}</b>
             {endLine ? <span className="muted"> · ends the rule at {Number(endLine.toFixed(1))}%</span> : null}</span>
-        ) : phone ? <><span><i className="sw pot" aria-hidden="true" />{NAME} <b className="num">{h ? whole(at.pot) : changePct(at.pot, from.pot)}</b></span>
-          <span><i className="sw spy" aria-hidden="true" />{h || bw < (same ? 345 : 310) ? bench.short : bench.legend} <b className="num">{h ? whole(at.spy) : changePct(at.spy, from.spy)}</b></span></>
-          : <span title="after costs"><i className="sw pot" aria-hidden="true" />{NAME} <b className="num">{whole(at.pot)}</b> <span className="num">{changePct(at.pot, from.pot)}</span></span>}
-        {view !== "peak" && !phone && <span title={benchLabel ? undefined : SPY_PRICE_ONLY}><i className="sw spy" aria-hidden="true" />{bench.legend}{!h && last.spyClose ? " (last close)" : ""} <b className="num">{whole(at.spy)}</b> <span className="num">{changePct(at.spy, from.spy)}</span>{!benchLabel && <span className="sr-only">, price only</span>}</span>}
-        {same && view !== "peak" && !phone && <span className="muted spy-full" title={SPY_PRICE_ONLY}>SPY fully invested <b className="num">{whole(at.full)}</b> <span className="num">{changePct(at.full, from.full)}</span></span>}
-        {/* the key's own slot says the day's orders under a finger, so the legend keeps its lines and the chart stays put */}
-        {marks && <span><span className="chart-ordermark" aria-hidden="true">▲</span> {h && days.has(h.session) ? `Orders · ${ordersText(days.get(h.session)!)}` : "Weekly orders"}</span>}
+        ) : phone ? <><span><i className="sw pot" aria-hidden="true" />{NAME} <b className="num">{changePct(last.pot, from.pot)}</b></span>
+          <span><i className="sw spy" aria-hidden="true" />{bw < (same ? 345 : 310) ? bench.short : bench.legend} <b className="num">{changePct(last.spy, from.spy)}</b></span></>
+          : <span title="after costs"><i className="sw pot" aria-hidden="true" />{NAME} <b className="num">{whole(last.pot)}</b> <span className="num">{changePct(last.pot, from.pot)}</span></span>}
+        {view !== "peak" && !phone && <span title={benchLabel ? undefined : SPY_PRICE_ONLY}><i className="sw spy" aria-hidden="true" />{bench.legend}{last.spyClose ? " (last close)" : ""} <b className="num">{whole(last.spy)}</b> <span className="num">{changePct(last.spy, from.spy)}</span>{!benchLabel && <span className="sr-only">, price only</span>}</span>}
+        {same && view !== "peak" && !phone && <span className="muted spy-full" title={SPY_PRICE_ONLY}>SPY fully invested <b className="num">{whole(last.full)}</b> <span className="num">{changePct(last.full, from.full)}</span></span>}
+        {marks && <span><span className="chart-ordermark" aria-hidden="true">▲</span> Weekly orders</span>}
+        {reading && h && hover !== null && <div className="chart-read">
+          <b className="chart-at num" data-readout>{day(h.session)}{hoverMark && <span className="chart-changed"> · {hoverMark}</span>}</b>
+          <span><i className={view === "peak" ? "sw down" : "sw pot"} aria-hidden="true" />{NAME} <b className="num">{view === "peak" ? belowText(-pts[hover].a) : whole(h.pot)}</b></span>
+          {view !== "peak" && <span><i className="sw spy" aria-hidden="true" />{bench.short} <b className="num">{whole(h.spy)}</b></span>}
+          {marks && days.has(h.session) && <span><span className="chart-ordermark" aria-hidden="true">▲</span> Orders · {ordersText(days.get(h.session)!)}</span>}
+        </div>}
         {!compact && !narrow && <><span className="spacer" />{tableBtn}</>}
       </div>
       {/* S7-17 (#1652): "" holds the caption's line until the book has answered, so the chart does not move down then */}
@@ -279,15 +285,17 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
               there the live point is a dot laid over the chart at the line's end, in percent of the chart's box. */}
           {compact && <span key={`d${pops}`} className={`chart-point${pops ? " point-pop" : ""}`} aria-hidden="true"
             style={{ left: `${(g.x(data.length - 1) / W) * 100}%`, top: `${(g.y(lastP.a) / H) * 100}%`, ...(view === "peak" ? { display: "none" } : {}) }} />}
-          {h && hover !== null && !touch && (
+          {h && hover !== null && !reading && (
             <div className="tip" style={{ left: `${(g.x(hover) / W) * 100}%`, top: 0, transform: `translateX(${hover > data.length / 2 ? "-105%" : "5%"})` }}>
               <div className="muted">{day(h.session)}</div>
               {view === "peak" ? <div className="num">{belowText(-pts[hover].a)}</div> : view === "pct" ? (<>
                 <div className="num">Pot {pctText(pts[hover].a)}</div>
                 <div className="num muted">{bench.short} {pctText(pts[hover].b ?? 0)}</div>
+                {roomy && <div className="num muted">SPY fully invested {changePct(h.full, from.full)}</div>}
               </>) : (<>
-              <div className="num">Pot {money(h.pot)}</div>
-              <div className="num muted">{bench.short} {money(h.spy)}</div>
+              <div className="num">Pot {money(h.pot)} {changePct(h.pot, from.pot)}</div>
+              <div className="num muted">{bench.short} {money(h.spy)} {changePct(h.spy, from.spy)}</div>
+              {roomy && <div className="num muted">SPY fully invested {money(h.full)} {changePct(h.full, from.full)}</div>}
               </>)}
               {days.has(h.session) && <div className="muted">Weekly orders · {ordersText(days.get(h.session)!)}</div>}
             </div>
