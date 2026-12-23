@@ -105,8 +105,8 @@ export function potCsv(series: SeriesPoint[]): string {
 export const monthWord = (m: string) => new Date(`${m}-15T12:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
 
 /** Hands a CSV to the browser as a file (a Blob URL, revoked after the click). */
-export function download(name: string, body: string): void {
-  const url = URL.createObjectURL(new Blob([body], { type: "text/csv;charset=utf-8" }));
+export function download(name: string, body: string, type = "text/csv"): void {
+  const url = URL.createObjectURL(new Blob([body], { type: `${type};charset=utf-8` }));
   const a = document.createElement("a");
   a.href = url; a.download = name; a.rel = "noopener";
   document.body.appendChild(a); a.click(); a.remove();
