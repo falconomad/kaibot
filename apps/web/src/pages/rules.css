@@ -2,8 +2,6 @@
    chips, tag, Sheet, RadioGroup) and existing tokens; no .kb- rule (UI-12). Colour: blue only for the one primary
    action; a selected tile or choice is an ink ring (design system: chips and level options are never blue); green
    and red only for gains and losses (a refused ticker is the design system's red chip). */
-.rules-back { margin: 0 0 calc(var(--sp-3) * -1); font-size: var(--t-sm); }
-.rules-back a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; color: var(--sea-text); text-decoration: none; }
 a.rules-btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; color: var(--ink); background: var(--surface-2); }
 a.rules-btn.primary { background: var(--sea); border-color: var(--sea); color: var(--on-sea); min-height: var(--btn); }
 button.rules-i { min-height: 44px; min-width: 44px; padding: 0; border-radius: var(--r-pill); font-size: var(--t-sm); font-style: italic; font-family: serif;
@@ -194,19 +192,5 @@ button.rules-rowmore { flex: none; min-width: 44px; padding: 0 var(--sp-2); bord
 /* C7-4 (#1613): the road's stage in each library row, and the first-visit cards */
 
 /* the clean-up of 22 Dec 2026 (cleanup.md 4): the rows are components/Cards.tsx; what only the Rules pages have */
-.rv-main { width: 100%; min-height: var(--btn); gap: var(--sp-2); font-size: var(--t-md); }
-@media (min-width: 761px) { .rv-main { width: auto; align-self: flex-start; padding: 0 var(--sp-8); } }
-.lc .rv-now, .rv-name { font-size: var(--t-lg); font-weight: 600; line-height: 1.2; } .rv-now small { display: block; font-size: var(--t-cap); font-weight: 400; color: var(--slate); }
-h1.rv-name { margin: 0; letter-spacing: -.01em; } .rv-exp { color: var(--ai); }
-.rv-copy > .lc-ic { color: var(--sea-text); }
-.rv-dots { display: flex; gap: var(--sp-1); } .rv-dots i { box-sizing: border-box; width: 12px; height: 12px; border-radius: var(--r-pill); border: 1.5px solid var(--control); } .rv-dots .on { border-color: var(--sea); background: var(--sea); }
-button.rv-info { flex: none; width: 48px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--slate); display: grid; place-items: center; }
-.rv-group { display: flex; flex-direction: column; gap: var(--sp-4); }
-.rv-road { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-4); } .rv-road b { display: block; } .rv-road span { font-size: var(--t-sm); line-height: 1.45; }
-.rv-line { font-weight: 400; font-size: var(--t-cap); color: var(--slate); line-height: 1.45; } .rv-fact { color: var(--ink); font-size: var(--t-sm); }
-.lc-chip.rv-round { width: 30px; height: 30px; border-radius: var(--r-pill); } .rv-round svg { stroke-width: 3; }
-.rv-word { flex: none; font-size: var(--t-cap); color: var(--tn); }
-.rv-next { margin: var(--sp-2) 0 0; font-size: var(--t-cap); color: var(--slate); text-align: center; } @media (min-width: 761px) { .rv-next { text-align: left; } }
-.lc-chip.rv-hue { color: var(--h); background: var(--ht); box-shadow: inset 0 0 0 1px var(--hl); } .rv-used { display: block; color: var(--ink); }
 .lc-row .kb-lstack { margin-top: var(--sp-2); overflow-wrap: normal; white-space: nowrap; }
 button.rules-more { align-self: flex-start; background: none; font-size: var(--t-sm); }

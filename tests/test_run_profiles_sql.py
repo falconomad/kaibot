@@ -382,7 +382,13 @@ def test_run_profile_and_the_engines_point_in_time_read(db):
     now = j(f"public.kb_engine_run_profile({rid}, now() + interval '1 minute')", role="service_role")
     assert now["version"] == 2 and now["effective"]["market_filter"] is True
     assert j(f"public.kb_engine_run_profile({legacy}, now())", role="service_role") is None
-    assert j(f"public.kb_engine_run_profile({rid}, '2000-01-01')", role="service_role") is None
+    # audit 8, E8-1: never older than the version the run was started from, whenever that was saved
+    assert j(f"public.kb_engine_run_profile({rid}, '2000-01-01')", role="service_role")["version"] == 1
+    end_run(rid)
+    fresh = run_row(p["id"], 2)
+    do_save("flexible", "flex", {"market_filter": False}, pid=p["id"])  # after the start: from the next open on
+    assert j(f"public.kb_engine_run_profile({fresh}, '{t1}')", role="service_role")["version"] == 2
+    assert j(f"public.kb_engine_run_profile({fresh}, now() + interval '1 minute')", role="service_role")["version"] == 3
 
 
 @needs_pg

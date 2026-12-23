@@ -133,7 +133,7 @@ export interface ProfileEvent {
 | `kb_profile_events` | `p_id: number`, `p_limit?: number` (1-200, default 50) | `ProfileEvent[]`, newest first |
 | `kb_new_run` | `p_amount: number`, `p_level: Level \| null`, `p_idem: string`, `p_profile: number` | `{ queued: true, profile_id, profile_version, level }` |
 | `kb_run_profile` | `p_run_id: number` | `RunProfile` |
-| `kb_engine_run_profile` *service* | `p_run: number`, `p_as_of: string` (ISO) | the version in force at `p_as_of`: `{run_id, profile_id, kind, version, settings, effective, nets_off, market_filter_off}` or `null` |
+| `kb_engine_run_profile` *service* | `p_run: number`, `p_as_of: string` (ISO) | the version in force at `p_as_of`, never older than the version the run was started from: `{run_id, profile_id, kind, version, settings, effective, nets_off, market_filter_off}` or `null` |
 
 Notes:
 - **Save** keeps every version (`version` +1 per settings change; a rename alone changes no version). `p_kind` must

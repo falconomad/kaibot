@@ -15,6 +15,7 @@ import { UnderTabs } from "../components/UnderTabs";
 import { NAME } from "../brand/brand";
 import "./rule.css";
 import "./rules.css";
+import "./ruleview.css";
 
 
 const TABS = [{ key: "lists", to: "/rule/lists", label: "My lists" }, { key: "themes", to: "/rule/lists?themes=1", label: "Themes" }];

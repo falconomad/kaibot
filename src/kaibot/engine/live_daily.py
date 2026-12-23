@@ -1053,7 +1053,8 @@ class LiveDaily:
         self.om: OrderManager | None = None
         self.stops: ProtectiveStops | None = None
         self._rid: int | None = None
-        self._data: dict[date, DailyData] = {}  # the day's view, read once per decision session
+        self._data: dict[date, DailyData] = {}  # the day's prices, read once per decision session
+        self._narrowed: tuple = (None, None, None)  # (the prices, `view_key`, the view of them): `_view`
         self._waiting: dict[str, str] = {}  # rule -> why the last decision could not be taken (event once)
         self._failed_check: set[str] = set()  # rules whose last wait was a store failing the integrity check
         self._dropped: dict[str, tuple[str, str]] = {}  # rule -> (fill session, note): stocks the gate left out
@@ -1074,6 +1075,7 @@ class LiveDaily:
         self.auto_halts_off: Callable[[], bool] = lambda: False
         self._skips_said: set[tuple] = set()
         self.profile_view: Callable[[DailyData], DailyData] = lambda data: data  # M38 B5 (#1909), `for_engine`
+        self.view_key: Callable[[], object] = lambda: None  # E8-2: whose view it is (the profile and its version)
         self._ca_unread: dict[str, tuple[str, str]] = {}  # rule -> (session, why the read failed): no buys then
         self._ca_evening: date | None = None  # the decision evening whose held names the heartbeat notes cover
         self._preopen_day: date | None = None
@@ -2201,8 +2203,13 @@ class LiveDaily:
 
     def _view(self, k: date, now: datetime) -> DailyData:
         if k not in self._data:
-            self._data = {k: self.profile_view(self.load(k, now))}  # one evening's view at a time
-        return self._data[k]
+            self._data = {k: self.load(k, now)}  # one evening's prices at a time
+        # audit 8, E8-2: narrowed for the run that asks. Kept with the prices it was the first run's of the evening, and
+        # a run started after it decided on the other run's stocks
+        data, key = self._data[k], self.view_key()
+        if self._narrowed[0] is not data or self._narrowed[1] != key:
+            self._narrowed = (data, key, self.profile_view(data))
+        return self._narrowed[2]
 
     def _close(self, day: date) -> time:
         """The session's close: the broker's calendar, read once per session (QA-Ops second key: not one per tick).
@@ -4221,6 +4228,7 @@ def for_engine(engine, load: Callable[[date, datetime], DailyData],
         from kaibot.engine import profile_rules
 
         ld.profile_view = lambda data: profile_rules.profile_view(engine.session_profile()[0], data)
+        ld.view_key = lambda: (p := engine.session_profile()[0]) and (p.profile_id, p.version)
     # E-1 (#1196): the send loop's beat, through the engine's progress hook (engine/__main__ sets it to its beat;
     # read at each call, so a hook set after this build is the one used)
     ld.progress = lambda st: engine.on_progress(engine._daily_status(dict(st)))
