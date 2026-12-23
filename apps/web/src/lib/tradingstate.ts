@@ -56,6 +56,7 @@ import { engineClock } from "./engineclock";
 import { AHEAD_S, serverNow } from "./serverclock";
 import { CLOSE_MIN, HOLIDAYS, OPEN_MIN, closeMin, isTradingDay, sendFromMin, sendUntilMin } from "./nyse";
 import { blockDetail, blockWords, engineBlock } from "./entryblock";
+import { atClock } from "./fmt";
 import { haltText } from "./derive";
 import { endedByRestart } from "./haltend";
 import { NAME } from "../brand/brand";
@@ -114,7 +115,7 @@ export function tradingState(run: Run, o: Pick<Overview, "heartbeat" | "pending_
   // answer ageing, not the engine stopping: say the connection is lost and since when, never "off" or "needs you".
   // `dbDownSince`: the last good answer (ms; NaN when unknown), null while the database answers.
   if (dbDownSince !== null && (!beat || !((now - t(beat.ts)) / 1000 <= FRESH_S))) {
-    const at = Number.isFinite(dbDownSince) ? ` since ${new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(dbDownSince)}` : "";
+    const at = Number.isFinite(dbDownSince) ? ` since ${atClock(dbDownSince)}` : "";
     return make("offline", `connection lost: no answer from ${NAME}'s database${at} · the engine's state is unknown here, not off`, "warn");
   }
   if (journalDamaged(events, beat)) return { ...make("stopped", JOURNAL_REASON, "red", true), journal: true };

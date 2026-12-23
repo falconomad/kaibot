@@ -2,14 +2,14 @@
 // (without its amount) and its profile chip. The menu loads on first open (its own chunk).
 import { lazy, Suspense, useState } from "react";
 import { useLocation } from "react-router-dom";
-import type { Run } from "../lib/api";
+import type { Overview, Run } from "../lib/api";
 import { KIND_COLOUR } from "./colour";
 import { headerName, runFacts, useRunProfile } from "./runs";
 import "./badge.css";
 
 const RunMenu = lazy(() => import("./RunMenu").then((m) => ({ default: m.RunMenu })));
 
-export function RunSwitch({ run, runs, pickRun, todayPnl }: { run: Run; runs: Run[]; pickRun?: (id: number) => void; todayPnl?: number | null }) {
+export function RunSwitch({ run, runs, pickRun, overview }: { run: Run; runs: Run[]; pickRun?: (id: number) => void; overview?: Overview }) {
   const rp = useRunProfile(run.kind === "paper" ? run.id : null);
   const f = runFacts(run, rp.data);
   const [open, setOpen] = useState(false);
@@ -30,7 +30,7 @@ export function RunSwitch({ run, runs, pickRun, todayPnl }: { run: Run; runs: Ru
         <span className="kb-runsw-chip">{chip}</span><span className="sr-only">. Change run</span>
         <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9 L12 15 L18 9" /></svg>
       </button>
-      {asked && <Suspense fallback={null}><RunMenu open={open} onClose={() => setOpen(false)} run={run} runs={runs} pickRun={pickRun} todayPnl={todayPnl ?? null} /></Suspense>}
+      {asked && <Suspense fallback={null}><RunMenu open={open} onClose={() => setOpen(false)} run={run} runs={runs} pickRun={pickRun} overview={overview} /></Suspense>}
     </>
   );
 }

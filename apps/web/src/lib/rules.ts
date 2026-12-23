@@ -545,6 +545,8 @@ export function expectedBy(lockedAt: string | null): string | null {
   do d.setUTCDate(d.getUTCDate() + 1); while (d.getUTCDay() === 0 || d.getUTCDay() === 6);
   return d.toISOString().slice(0, 10);
 }
+/** The day a waiting rule's test was expected by has gone by in New York (audit 8, W8-11). */
+export const waitsLate = (r: Pick<StoredRule, "state" | "frozenAt">, now = Date.now()) => { const by = r.state === "queued" ? expectedBy(r.frozenAt) : null; return by !== null && nyDay(new Date(now)) > by; };
 /** A time's date in New York (YYYY-MM-DD). */
 export const nyDay = (t: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(t);
 
@@ -559,7 +561,7 @@ export const noteLine = (note: string | null | undefined): string | null => {
 const pp = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)}%`;
 
 /** The verdict sentence first, in words (audit5 6.7 R6). */
-export function verdict(r: StoredRule): { head: string; body: string } {
+export function verdict(r: StoredRule, now = Date.now()): { head: string; body: string } {
   const res = r.result;
   switch (r.state) {
     // W6-35: a draft is not "locked"; drafts open in the builder, so this is only a safe default
@@ -568,7 +570,7 @@ export function verdict(r: StoredRule): { head: string; body: string } {
       // B7-5 / W6-28 (#1622, #1599): when, from the lock day and the runner's weekday run; no fixed date; no promise of
       // a notification (nothing sends one for a finished test yet)
       const by = expectedBy(r.frozenAt);
-      return { head: by ? `Waiting for its test: expected by ${dateWord(by)}.` : "Waiting for its test.",
+      return { head: waitsLate(r, now) ? "Waiting for its test, later than expected." : by ? `Waiting for its test: expected by ${dateWord(by)}.` : "Waiting for its test.",
         body: `The rule is locked and its written test plan is kept. ${NAME} tests the waiting rules once each weekday, up to ${TESTS_PER_DAY} a day, on ten years of past prices. This page checks again every minute while you have it open.` };
     }
     case "testing": return { head: "Being tested now.", body: "Testing on ten years of past prices. This page checks again every minute while you have it open." };

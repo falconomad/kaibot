@@ -55,9 +55,10 @@ export function riskStatus(run: Run, o: Overview | undefined, dayPct: number, dd
   };
   const lv = run.level ? LEVELS[run.level] : null;
   const beat = o?.heartbeat.find((h) => h.process === "engine");
-  const detail = (beat?.detail ?? {}) as { halted?: boolean; account_clean?: boolean };
+  const detail = (beat?.detail ?? {}) as { halted?: boolean; account_clean?: boolean; trading_state?: unknown };
   if (run.status === "paused") add("Buying paused", "warn");
-  if (detail.halted) add(`${NAME} halted buying for today`, "breach");
+  // W8-13 (audit 8): the engine's own word that no order may leave says more than "halted buying"
+  if (detail.halted) add(detail.trading_state === "halted" ? `${NAME} can send no order now, not even a sale` : `${NAME} halted buying for today`, "breach");
   if (detail.account_clean === false) add(`Paper account has positions or orders ${NAME} didn't place`, "breach");
   // A watchdog halt is over once the engine is back: a fresh heartbeat newer than the halt.
   const fresh = !!beat?.ts && ageS(beat.ts, now) < 120;
@@ -101,7 +102,8 @@ export function runEndedRed(run: Pick<Run, "status" | "end_reason">): string[] {
 }
 
 export const HALT_TEXT: Record<string, string> = {
-  daily_stop: "Daily stop: everything sold and halted for today",
+  // engine/core.py _risk_halts: buys are blocked and waiting buys cancelled; only trades of the retired day rule are sold
+  daily_stop: "Daily stop: buying halted for today; the stop itself sells nothing",
   run_drawdown: "The pot fell to its end line below its peak: run ended",
   drift: "Positions differ from the broker: buying halted",
   engine_errors: `Repeated errors in ${NAME}: buying halted`,

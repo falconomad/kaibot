@@ -69,4 +69,6 @@ export const day = (isoDate: string) => dateWord(isoDate);
 
 export const R = (pnl: number | null, risk: number | null) =>
   pnl === null || !risk ? "—" : (pnl >= 0 ? "+" : "−") + Math.abs(pnl / risk).toFixed(1) + "R";
-
+const own24 = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+/** The time of day here, always in 24 hours ("18:40"): one clock on every page (audit 8, W8-14). */
+export const atClock = (ms: number) => own24.format(ms);

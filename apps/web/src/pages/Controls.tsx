@@ -11,8 +11,8 @@ import { CONTROL_WORDS, FLATTEN_MORE, endedText, useControls, type ControlsState
 /** The finger tells its button what the words were when it went down (lib/commandstate.ts, rule a). */
 const fingers = (b: ControlsState["onMain"]) => ({ onPointerDown: b.down, onPointerUp: b.up, onPointerCancel: b.up, onPointerLeave: b.up, onKeyDown: b.key, onClick: b.tap });
 
-export function Controls({ run, overview, caption = pauseCaption(false, true) }: { run: Run; overview: Overview; /** what holds under the button now */ caption?: string }) {
-  const c = useControls(run, overview);
+export function Controls({ run, overview, dbDown, caption = pauseCaption(false, true) }: { run: Run; /** undefined: not read */ overview: Overview | undefined; dbDown?: boolean; /** what holds under the button now */ caption?: string }) {
+  const c = useControls(run, overview, dbDown);
   return (
     <section className="ctl" aria-label="Controls">
       {c.ended ? <p>{endedText(run)}</p> : (<>

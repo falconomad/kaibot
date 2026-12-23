@@ -41,7 +41,16 @@ days. So the job asks `holdout.check` like every other run that reads them, unde
 results are "simulated, not tested": never evidence that a rule passed, never in the trial registry, never a go/no-go
 number. Without the opening the job stops before it reads a price.
 
-Not modelled: the pre-open review, live quotes, filing flags, halts, unfilled paper orders, spin-off shares. No trial is
+Prices that are not in yet (audit 8, D8-5): while the newest finished session is missing from the store, or the store is
+held for a person's check, the job plays nothing, reads nothing and ends with exit code 75: the runner starts it again
+at its next tick, and the session is played once, when the prices are there. Past 03:30 ET, or held, each waiting run
+says why on its page. When the opening's reads are used up, every waiting run says that (D8-8).
+
+Not modelled: the pre-open review, live quotes, filing flags, halts, unfilled paper orders, spin-off shares, and what
+the main run's daily-data checks block (`ingest/entry_checks`, docs/ops/failsafe.md): every buy while SPY's bar is
+missing or wrong, the index change log is too old or members have no prices; a buy of a stock with a stale or wrong
+bar, a split the table lacks, or an announced corporate action (`engine/corp_guard`). The main run may therefore have
+bought less than its side run (D8-12). No trial is
 logged: a side run tests nothing (its profile's trial is logged when the version is saved, #1909) and its numbers are
 never a rule's verdict.
 """
@@ -70,6 +79,10 @@ RULE = "trend_momentum"  # every profile's rule unless a Custom one names anothe
 OPENING = "side_runs.forward"  # config/holdout.yaml, purpose `side_run`: Product's decision, not this module's
 LABEL = "simulated, not tested"  # what every result of a side run is called (the opening's condition)
 SCRIPT = "side_runs.py"
+FEW_READS = 10  # D8-8: from here on each job's output says how many evenings the opening still allows
+USED_UP = ("side runs stand still: all the evenings they were allowed to play are used. A new permission must be added "
+           "(Product); the missing days are then played")
+NOT_ALLOWED = "side runs stand still: reading the newest prices is not allowed for them right now"
 SIMULATED = frozenset({"level", "market_filter", "rule", "daily_loss_pct", *CUSTOM_BOOK_KEYS, *pr.RULE_FIELDS,
                        *pr.UNIVERSE_FIELDS})
 # settings about the venue, the Mac or a send pass: a simulation has none of them, so either value plays the same
@@ -367,16 +380,19 @@ def evening(session, *, root: Path = ROOT, through: date | None = None, loader: 
             now: datetime | None = None, dry_run: bool = False, log: Callable = print,
             hold: Callable | None = None) -> dict:
     """Play every due session of every active side run, day by day, and record each. {"played", "waiting" (run ->
-    why it stopped), "failed" (runs that stopped on an error or missing prices, not on their profile)}."""
-    from kaibot.engine.live_daily import DataNotReady
+    why it stopped), "failed" (runs that stopped on an error or missing prices, not on their profile)}
+    and, only while it waits, "awaits" (the session whose prices are not in yet: nothing was played or
+    read, start the job again)."""
+    from kaibot.engine.live_daily import DataNotReady, StoreHeld
     from kaibot.evaluation import holdout
-    from kaibot.evaluation.rule_preview import latest_session
+    from kaibot.evaluation.rule_preview import latest_session, prices_wait
     from kaibot.ingest.nyse_sessions import first_session_opening_after, open_utc
 
     now = now or datetime.now(UTC)
     got = session.rpc("kb_helper_side_runs", {}) or {}
     runs, trial = [dict(r) for r in got.get("runs") or []], got.get("nofilter_trial")
     out: dict = {"played": 0, "waiting": {}, "failed": []}
+    awaits = prices_wait(root / "data", now) if through is None else None
     through = through or latest_session(root / "data")
     todo = {r["id"]: due(r, through) for r in runs} if through is not None else {}
     days = sorted({d for v in todo.values() for d in v})
@@ -389,11 +405,28 @@ def evening(session, *, root: Path = ROOT, through: date | None = None, loader: 
         if not dry_run:
             session.rpc("kb_helper_side_run_note", {"p_id": rid, "p_note": why[:300]})
 
+    if awaits is not None and (behind := [r for r in runs if due(r, awaits.session)]):
+        for r in behind if awaits.late else ():  # before the night's deadline it is the ordinary wait: no note
+            wait(r["id"], awaits.text, failed=False)
+        log(f"side runs: {awaits.text}")
+        out["awaits"] = str(awaits.session)
+        return out
     if not days:
         log(f"side runs: {len(runs)} active, nothing to play (prices through {through})")
         return out
     # refused (HoldoutError) until Product commits the opening: nothing is read
-    (hold or holdout.check)(days[-1], script=SCRIPT, rule="side_runs", data=root / "data", opening=OPENING, root=root)
+    try:
+        read = (hold or holdout.check)(days[-1], script=SCRIPT, rule="side_runs", data=root / "data", opening=OPENING,
+                                       root=root)
+    except holdout.HoldoutError as e:  # D8-8: the run's page says that it stands still, and why
+        why = USED_UP if isinstance(e, holdout.HoldoutUsedUp) else NOT_ALLOWED
+        for r in runs:
+            if todo[r["id"]]:
+                wait(r["id"], why)
+        raise
+    if read and (left := int(read["max_runs"]) - int(read["read"])) <= FEW_READS:
+        log(f"side runs: WARNING: {left} more evenings are allowed ({OPENING} in config/holdout.yaml), then every side "
+            "run stands still until Product commits a new opening")
     load = loader or default_loader(root)
     for day in days[:MAX_SESSIONS]:
         if around_close(datetime.now(UTC)):
@@ -406,7 +439,7 @@ def evening(session, *, root: Path = ROOT, through: date | None = None, loader: 
             data = load(day, now)
         except DataNotReady as e:  # in order: no later session before this one
             for r in now_playing:
-                wait(r["id"], f"the prices of {day} are not ready: {e}")
+                wait(r["id"], str(e) if isinstance(e, StoreHeld) else f"the prices of {day} are not ready: {e}")
             break
         nxt = first_session_opening_after(open_utc(day))
         for r in now_playing:
@@ -441,12 +474,14 @@ def evening(session, *, root: Path = ROOT, through: date | None = None, loader: 
 
 
 def main(argv: list[str] | None = None, helper_factory: Callable | None = None) -> int:
+    from kaibot.common.helper_session import TRY_AGAIN_RC, HelperError
+
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--dry-run", action="store_true", help="play the sessions; record nothing")
     a = ap.parse_args(argv)
     if around_close(datetime.now(UTC)):
-        print("side runs: nothing starts around the close; the next run plays what is missing")
-        return 0
+        print("side runs: nothing starts around the close; the job waits")
+        return TRY_AGAIN_RC  # audit 8 O8-7: 0 would spend the job without a session played
     if helper_factory is not None:
         session = helper_factory()
     else:
@@ -464,6 +499,13 @@ def main(argv: list[str] | None = None, helper_factory: Callable | None = None) 
     except HoldoutError as e:
         print(f"side runs: hold-out: {e}")
         return 3
+    except HelperError as e:
+        if not e.missing_function:
+            raise
+        print(f"side runs: the database has no such function yet (migration 0108); the job waits: {e}")
+        return TRY_AGAIN_RC
+    if out.get("awaits"):
+        return TRY_AGAIN_RC
     print(f"side runs ({LABEL}): {out['played']} sessions played, {len(out['waiting'])} runs waiting")
     return 1 if out["failed"] else 0
 
