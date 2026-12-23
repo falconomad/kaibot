@@ -57,7 +57,7 @@ def test_the_store_reads_the_level_from_the_public_schema(monkeypatch):
 
 
 def test_the_number_covers_every_database_function_the_engine_calls():
-    """Audit 8 O8-8 (#2045): 0103's function was called while the number still said 66, so the release gate was inert."""
+    """Audit 8 O8-8 (#2045): 0103's function was called while the number said 66: the release gate was inert."""
     first: dict[str, int] = {}
     for f in sorted((ROOT / "migrations").glob("[0-9]*.sql")):
         for name in re.findall(r"create (?:or replace )?function\s+public\.(kb_\w+)", f.read_text(), re.I):

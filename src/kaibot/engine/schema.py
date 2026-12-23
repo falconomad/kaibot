@@ -6,8 +6,8 @@ release workflow reads it at the candidate commit and writes `required-migration
 auto-release job (scripts/auto_release.py) skips a tag whose number is above production's level, read through
 `public.kb_schema_level()` (migration 0066); `python -m kaibot.engine --check` shows the same comparison.
 
-103 (audit 8 O8-8, #2045): `engine/run_profile.py` calls 0103's `kb_engine_run_profile`. It said 66 until 23 Dec 2026, so
-the gate held nothing back. tests/unit/test_required_migration.py compares the number with what the engine calls.
+103 (audit 8 O8-8, #2045): `engine/run_profile.py` calls 0103's `kb_engine_run_profile`. It said 66 until 23 Dec 2026,
+so the gate held nothing back. tests/unit/test_required_migration.py compares the number with what the engine calls.
 
 The release workflow reads the line below with a regular expression (no checkout): keep it one plain integer.
 """
