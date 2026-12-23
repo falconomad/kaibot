@@ -1,35 +1,14 @@
-// "Picks from: one of my lists" (the web's RuleListPick): the saved lists as cards, and the live check of the chosen one.
-import { useQuery } from "@tanstack/react-query";
+// The live check of a stock list's tickers (the web's RuleListPick), under a picked theme.
 import { router } from "expo-router";
 import { View } from "react-native";
-import { hueOf } from "@kaibot/shared/hues";
-import { LIST_MIN, type ListInfo, listFit } from "@kaibot/shared/rules";
-import { type Item, isMissingFunction, rpcErrorText, savedSymbols } from "@kaibot/shared/tickers";
+import { LIST_MIN, type ListInfo } from "@kaibot/shared/rules";
+import { type Item } from "@kaibot/shared/tickers";
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { CompanyTile } from "../ui/CompanyTile";
-import { Bar } from "../ui/Skeleton";
 import { T } from "../ui/Text";
-import { api } from "../webapi";
-import { Grid, GroupBody, HueCard, Note, useSaid } from "./parts";
-import { LISTS, listHref } from "./nav";
-
-export function ListPicker({ value, onChange }: { value: string | null; onChange: (name: string) => void }) {
-  const t = useTheme();
-  const lists = useQuery({ queryKey: ["tickerLists"], queryFn: api.tickerLists, staleTime: 60_000, retry: (n, e) => !isMissingFunction(e) && n < 1 });
-  if (lists.isPending) return <View accessible accessibilityRole="progressbar" accessibilityLabel="Loading your lists"><Bar h={96} s="box" /></View>;
-  if (lists.isError) return <Note>{isMissingFunction(lists.error) ? "Saved lists need a database update that isn't applied yet." : `Couldn't load your lists: ${rpcErrorText(lists.error)}`}</Note>;
-  const saved = lists.data.lists;
-  if (!saved.length) return <View><Note>You have no saved lists yet.</Note><Button kind="link" go label="Make one in My lists" onPress={() => router.push(LISTS as never)} /></View>;
-  return (
-    <View accessibilityRole="radiogroup" accessibilityLabel="My lists"><Grid cols={1} gap={t.space[3]}>
-      {saved.map((l) => {
-        const syms = savedSymbols(l), on = l.name === value, hue = t.hue(hueOf(syms));
-        return <HueCard key={l.name} hue={hue} on={on} onPress={() => onChange(l.name)} accessibilityRole="radio" accessibilityState={{ selected: on, checked: on }} accessibilityLabel={`${l.name}: ${syms.length} tickers`} accessibilityHint={syms.slice(0, 8).join(", ")}>
-          <GroupBody name={l.name} symbols={syms} on={on} open={on} hue={hue} meta={`${syms.length} ticker${syms.length === 1 ? "" : "s"} · ${listFit(syms.length)}`} /></HueCard>;
-      })}</Grid></View>
-  );
-}
+import { Note, useSaid } from "./parts";
+import { listHref } from "./nav";
 
 const order = (i: Item) => (i.state === "refused" || i.state === "error" ? 0 : i.state === "slow" || i.state === "checking" ? 1 : 2);
 /** A tally, then the refused and still-checking tickers with their reason, then the rest. */

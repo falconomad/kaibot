@@ -15,9 +15,6 @@ export function plainLineProblem(t: string | null | undefined): string | null {
   return null;
 }
 
-/** What the box keeps as it is typed or pasted: line breaks and tabs become one space. */
-export const oneLine = (t: string) => t.replace(/[\r\n\t\v\f]+/g, " ");
-
 /** The words under a field, or null: "The name must be one line, without << or >>." */
 export function plainLineWords(field: string, t: string | null | undefined): string | null {
   const p = plainLineProblem(t);

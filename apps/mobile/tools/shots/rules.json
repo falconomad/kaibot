@@ -12,12 +12,6 @@
   "mock": "tools/shots/rules_mock.py:Rules"
  },
  {
-  "name": "new",
-  "web": "/rule/rules/new",
-  "app": "/rule/rules/new",
-  "mock": "tools/shots/rules_mock.py:Rules"
- },
- {
   "name": "lists",
   "web": "/rule/lists",
   "app": "/rule/lists",
@@ -54,107 +48,6 @@
   "mock": "tools/shots/rules_mock.py:Rules"
  },
  {
-  "name": "step1-theme",
-  "web": "/rule/rules/5",
-  "app": "/rule/rules/5",
-  "mock": "tools/shots/rules_mock.py:Rules",
-  "steps": [
-   {
-    "press": "Step 1 of 6"
-   }
-  ],
-  "webSteps": [
-   {
-    "tap": "A theme"
-   }
-  ],
-  "appSteps": [
-   {
-    "tap": "A theme"
-   }
-  ]
- },
- {
-  "name": "step2",
-  "web": "/rule/rules/5",
-  "app": "/rule/rules/5",
-  "mock": "tools/shots/rules_mock.py:Rules",
-  "steps": [
-   {
-    "press": "Step 2 of 6"
-   }
-  ]
- },
- {
-  "name": "step3",
-  "web": "/rule/rules/5",
-  "app": "/rule/rules/5",
-  "mock": "tools/shots/rules_mock.py:Rules",
-  "steps": [
-   {
-    "press": "Step 3 of 6"
-   }
-  ]
- },
- {
-  "name": "step4",
-  "web": "/rule/rules/5",
-  "app": "/rule/rules/5",
-  "mock": "tools/shots/rules_mock.py:Rules",
-  "steps": [
-   {
-    "press": "Step 4 of 6"
-   }
-  ]
- },
- {
-  "name": "step5",
-  "web": "/rule/rules/5",
-  "app": "/rule/rules/5",
-  "mock": "tools/shots/rules_mock.py:Rules",
-  "steps": [
-   {
-    "press": "Step 5 of 6"
-   }
-  ]
- },
- {
-  "name": "step6",
-  "web": "/rule/rules/5",
-  "app": "/rule/rules/5",
-  "mock": "tools/shots/rules_mock.py:Rules",
-  "steps": [
-   {
-    "press": "Step 6 of 6"
-   }
-  ]
- },
- {
-  "name": "lock",
-  "web": "/rule/rules/5",
-  "app": "/rule/rules/5",
-  "mock": "tools/shots/rules_mock.py:Rules",
-  "steps": [
-   {
-    "press": "Step 6 of 6"
-   },
-   {
-    "press": "Lock and test"
-   }
-  ]
- },
- {
-  "name": "describe",
-  "web": "/rule/rules",
-  "app": "/rule/rules",
-  "mock": "tools/shots/rules_mock.py:Rules",
-  "steps": [
-   {
-    "press": "Describe an idea"
-   }
-  ]
- },
- {
   "name": "theme-open",
   "web": "/rule/lists?themes=1",
   "app": "/rule/lists?themes=1",
@@ -170,17 +63,6 @@
   "web": "/rule/lists?list=AI%20infrastructure",
   "app": "/rule/lists?list=AI%20infrastructure",
   "mock": "tools/shots/rules_mock.py:Rules"
- },
- {
-  "name": "why",
-  "web": "/rule/rules",
-  "app": "/rule/rules",
-  "mock": "tools/shots/rules_mock.py:Rules",
-  "steps": [
-   {
-    "press": "Why tests are limited"
-   }
-  ]
  },
  {
   "name": "rules-off",
@@ -201,28 +83,6 @@
   "app": "/rule/rules/2",
   "mock": "tools/shots/rules_mock.py:Rules",
   "offline": true
- },
- {
-  "name": "more",
-  "web": "/rule/rules/5",
-  "app": "/rule/rules/5",
-  "mock": "tools/shots/rules_mock.py:Rules",
-  "steps": [
-   {
-    "press": "More"
-   }
-  ]
- },
- {
-  "name": "example",
-  "web": "/rule/rules",
-  "app": "/rule/rules",
-  "mock": "tools/shots/rules_mock.py:Rules",
-  "steps": [
-   {
-    "press": "Near their highs"
-   }
-  ]
  },
  {
   "name": "mark",

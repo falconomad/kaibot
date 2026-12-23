@@ -1,12 +1,9 @@
 // The capability list the Custom screens are drawn from, its keys, and the words around a save. No DOM.
 import { useQuery } from "@tanstack/react-query";
 import { NAME } from "../../brand/brand";
-import type { Capabilities } from "./contract";
 import { withDailyStop } from "./model";
 import { profilesRpc } from "./profilesRpc";
 import type { SaveState } from "./useCustom";
-
-export const universeLive = (caps: Capabilities) => !!caps.fields.find((f) => f.key === "universe")?.live;
 
 export const CAPS_KEY = ["profiles", "capabilities"] as const;
 export const profileKey = (id: number) => ["profiles", "profile", id] as const;

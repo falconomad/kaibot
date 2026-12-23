@@ -51,9 +51,11 @@ const RuleExperiment = lazyPage(() => load["/rule/rules/:id/later"](), (m) => m.
 const More = lazyPage(() => load["/more"](), (m) => m.More);
 const Positions = lazyPage(() => load["/positions"](), (m) => m.Positions);
 const HowItDecides = lazyPage(() => load["/how"](), (m) => m.HowItDecides);
-// M38 F3 (#1913): the Custom profile, wizard and dashboard in one chunk
-const CustomWizard = lazyPage(() => load["/profiles/custom"](), (m) => m.CustomWizard);
-const CustomDashboard = lazyPage(() => load["/profiles/custom"](), (m) => m.CustomDashboard);
+// The single rule builder (owner, 23 Dec 2026): New rule, the twelve steps and a saved rule in one chunk
+const NewRule = lazyPage(() => load["/profiles/custom"](), (m) => m.NewRule);
+const NewBuilder = lazyPage(() => load["/profiles/custom"](), (m) => m.NewBuilder);
+const EditBuilder = lazyPage(() => load["/profiles/custom"](), (m) => m.EditBuilder);
+const SavedRule = lazyPage(() => load["/profiles/custom"](), (m) => m.SavedRule);
 const SideRunPage = lazyPage(() => load["/side/:id"](), (m) => m.SideRunPage);
 // Invites (migration 0045): the registration page and an invited user's page, neither in the first load.
 // P7-13 (#1678): the sign-in screens are their own chunk, not in the first load of an owner who is signed in already.
@@ -239,6 +241,7 @@ function Gate() {
         <Route path="rule/lists" element={page("Stock lists", <StockLists />)} />
         <Route path="rule/rules" element={TABS["/rule/rules"]} />
         {/* one route for /new and /:id, so the builder stays mounted when its first save gives the draft its address */}
+        <Route path="rule/rules/new" element={page("New rule", <NewRule />)} />
         <Route path="rule/rules/:id" element={page("Rule card", <RuleScreen />)} />
         {/* R7: opened from a passed rule's card ("Run as a paper experiment…"). N7-5 (#1604): R8 "Confirm this week's
             orders" had no link and nothing runs a paper experiment yet, so its route and screen are removed until the
@@ -248,8 +251,9 @@ function Gate() {
         <Route path="strategy/*" element={<Navigate to="/rule/rules" replace />} />
         <Route path="settings" element={page("Settings", <Settings />)} />
         <Route path="how" element={page("How it decides", <HowItDecides />)} />
-        <Route path="profiles/custom" element={page("Custom profile", <CustomWizard />)} />
-        <Route path="profiles/custom/:id" element={page("Custom settings", <CustomDashboard />)} />
+        <Route path="profiles/custom" element={page("Rule builder", <NewBuilder />)} />
+        <Route path="profiles/custom/:id" element={page("Rule", <SavedRule />)} />
+        <Route path="profiles/custom/:id/edit" element={page("Rule builder", <EditBuilder />)} />
         <Route path="side/:id" element={page("Side run", <SideRunPage />)} />
       </Route>
       <Route path="start" element={<PageBoundary key="Start" name="Start"><Onboarding /></PageBoundary>} />
