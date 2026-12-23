@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { NAME } from "../brand/brand";
 import { api, type Health, type Overview, type Run } from "./api";
-import { type Kind, SALE_TEXT } from "./commandstate";
+import { type Kind } from "./commandstate";
 import { useCommands } from "./commandstore";
 import { flattenWords, pauseLine } from "./controlwords";
 import { levelPlan } from "./derive";
@@ -17,10 +17,6 @@ import { holding, tradedSince } from "./startover";
 import { tradingState } from "./tradingstate";
 import { said } from "./writes";
 
-/** "Flatten and stop" between the click and the run's end (M9 1.2, #525): the engine keeps the command unapplied
- *  until every position is sold, so "waiting for the engine" would be wrong while the engine is online. */
-// #1323: "Sell everything and end the run" in the owner's words (docs/design/content_guide.md); the command is the same
-export const FLATTEN_TEXT = SALE_TEXT;
 export const FLATTEN_MORE = `${NAME} sends the sales while the market is open and tries again about every 10 seconds. With the market closed they go out at the next open. The run ends when everything is sold.`;
 
 /** The card's fixed words. */

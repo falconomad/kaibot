@@ -131,7 +131,7 @@ export function look(m: Memory, f: Facts): View {
     pending, sentAt: w && w.at !== null && within(f.now, w.at, DAY_MS) && (waits || (w.kind === "pause" && paused)) ? w.at : null,
     sale: {
       on: free && !held, again, state,
-      text: state === "sent" ? SALE_TEXT.sent : state === "waiting" ? SALE_TEXT.waiting : state === "engine_off" ? SALE_TEXT.engine_off : state === null ? null
+      text: state === "sent" ? (f.overview ? SALE_TEXT.sent : SALE_TEXT.sent_unread) : state === "waiting" ? SALE_TEXT.waiting : state === "engine_off" ? SALE_TEXT.engine_off : state === null ? null
         : took.length ? `Sell everything was sent at ${times(took)}. What became of it could not be read yet.`
         : `Sell everything was sent at ${times(said)}, but no answer came. It may have arrived.`,
       note: !before.length ? null
@@ -139,8 +139,12 @@ export function look(m: Memory, f: Facts): View {
     },
   };
 }
+/** "Flatten and stop" between the click and the run's end (M9 1.2, #525): the engine keeps the command unapplied
+ *  until every position is sold, so "waiting for the engine" would be wrong while the engine is online. */
+// #1323: "Sell everything and end the run" in the owner's words (docs/design/content_guide.md); the command is the same
 export const SALE_TEXT = {
-  sent: `Sell everything is sent. ${NAME} picks it up within about 10 seconds while it runs.`,
+  sent: `Sell everything is sent. ${NAME} picks it up within about 10 seconds.`,
+  /** no overview read: nothing has shown that it runs (audit 8, W8-3) */ sent_unread: `Sell everything is sent. ${NAME} picks it up within about 10 seconds while it runs.`,
   waiting: "Sell everything is waiting: the sale is not complete yet, buys are blocked.",
   engine_off: `Sell everything waits for ${NAME}: it has not checked in for more than 90 seconds.`,
 } as const;
