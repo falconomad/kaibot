@@ -14,6 +14,7 @@ import { holdingsLine } from "@kaibot/shared/stopfacts";
 import { LABEL_TINY, MARKET_SHORT, marketWords, tradingLine } from "@kaibot/shared/tradingstate";
 import { type Frame, useFrame } from "../run";
 import { useTheme } from "../theme";
+import { oddities } from "../selfcheck";
 import { RunSwitch } from "../profiles/RunSwitch";
 import { TILE_ICON } from "@kaibot/shared/tileicons";
 import { Button } from "./Button";
@@ -26,7 +27,7 @@ import { NoteStrip, OfflineNote } from "./States";
 import { T } from "./Text";
 import { face, useEdges } from "./platform";
 
-export function AppHeader({ run = true }: { /** the run switcher and the status line; the start screens leave them out */ run?: boolean }) {
+export function AppHeader({ run = true, odd = oddities() }: { /** what this phone's dates or numbers answer wrongly */ odd?: string[]; /** the run switcher and the status line; the start screens leave them out */ run?: boolean }) {
   const t = useTheme(), edge = useEdges(), all = useFrame(), f = run ? all : null, path = usePathname();
   return (
     <View style={{ zIndex: 2 }}>
@@ -40,6 +41,7 @@ export function AppHeader({ run = true }: { /** the run switcher and the status 
         {f && <StatusStrip f={f} />}
         <View style={{ height: t.space[1] }} />
       </View>
+      {odd.length > 0 && <NoteStrip tone="warn" title="This phone writes dates or numbers in its own way:">{`the day, market hours or amounts can be wrong here. Read them on the web. Pause buying and Sell everything still work. Send Claude this line: ${odd.join("; ")}`}</NoteStrip>}
       {f && f.facts.red.length > 0 && <HaltBar items={f.facts.red} f={f} />}
       {f && !f.online && <OfflineNote since={f.readAt} />}
       {f && f.online && f.dbDown && <NoteStrip tone="warn" title={`${DB_DOWN}:`} action={<Button kind="link" label="Try again" onPress={f.ctx.retryOverview} />}>{`the figures below may be behind. ${DB_DOWN_WHY} ${holdingsLine(f.facts.stops, NAME)}`}</NoteStrip>}

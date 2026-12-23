@@ -1,7 +1,7 @@
 // Signed out, or signed in but not (yet) in: the web's pages/SignIn.tsx and Member.tsx, the same words from the same
 // module. The web's installed app is the pattern: a code to type, never a link to tap.
 import { router } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { isCode, LOST_AUTHENTICATOR } from "@kaibot/shared/mfa";
 import { ABOUT, APP_LEAD, APP_NOTE, APP_SENT, MEMBER_WHY, MFA_LEAD, WELCOME, gateWords } from "@kaibot/shared/signinwords";
 import { useAuth } from "../auth";
@@ -9,6 +9,7 @@ import { useOnline } from "../net";
 import { T } from "../ui/Text";
 import { Act, Field, InPage, LineLink, Problem, Small, Title } from "./Card";
 import { CodeEntry } from "./CodeEntry";
+import { codeDone, codeWaits } from "./step";
 
 /** The page for whoever is not inside (app/sign-in.tsx). */
 export function SignIn() {
@@ -22,6 +23,7 @@ export function SignIn() {
 function EmailForm({ set }: { set: boolean }) {
   const { sendCode } = useAuth();
   const [email, setEmail] = useState(""), [busy, setBusy] = useState(false), [sent, setSent] = useState(false), [err, setErr] = useState<string | null>(null);
+  useEffect(() => { let on = true; void codeWaits().then((e) => { if (on && e) { setEmail((now) => now || e); setSent(true); } }); return () => { on = false; }; }, []);
   const send = async () => {
     if (busy) return;
     setBusy(true); setErr(null);
@@ -37,7 +39,7 @@ function EmailForm({ set }: { set: boolean }) {
         <T tone="text2">{APP_SENT(email.trim())}</T>
         <Small>{APP_NOTE}</Small>
         <CodeEntry email={email} />
-        <Act label="Use a different email" onPress={() => setSent(false)} />
+        <Act label="Use a different email" onPress={() => { setSent(false); void codeDone(); }} />
       </InPage>
     );
   return (

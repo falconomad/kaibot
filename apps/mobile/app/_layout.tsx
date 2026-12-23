@@ -21,7 +21,7 @@ import { anchorFor } from "@kaibot/shared/glow";
 import { pageHeading } from "@kaibot/shared/pagetitle";
 import { hm } from "@kaibot/shared/shellstate";
 import { AuthProvider, beforeSignOut, useAuth } from "@/auth";
-import { wireOnline } from "@/net";
+import { wireFocus, wireOnline } from "@/net";
 import { leave, onTap, recheck } from "@/notify";
 import { makeQueryClient } from "@/queries";
 import { RunProvider, useFrame, useGate } from "@/run";
@@ -43,6 +43,7 @@ export default function Root() {
   const [fonts, failed] = useFonts({ Outfit_400Regular, Outfit_500Medium, Outfit_600SemiBold, Outfit_700Bold });
   const ready = fonts || !!failed;
   useEffect(() => wireOnline(), []);
+  useEffect(() => wireFocus(), []);
   useEffect(() => beforeSignOut(leave), []);
   if (!ready) return null;
   return (

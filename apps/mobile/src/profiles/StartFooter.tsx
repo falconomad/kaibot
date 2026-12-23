@@ -57,7 +57,7 @@ export function StartFooter({ s, intent, disabled = false, note }: { s: ProfileS
       {v.waiting && <NoteBox tone="warn"><T weight="600" size="sm">{v.waiting[0]}</T>{v.waiting[1]}</NoteBox>}
       {v.error && <T size="sm" tone="down" accessibilityRole="alert">{v.error}</T>}
       <Button full kind={v.replacing ? "destructive" : "primary"} label={v.button} disabled={v.blocked} busy={s.start.isPending} testID="start-run"
-        onPress={() => { const amount = s.amount; if (amount !== null && role && !s.start.isPending) once((o) => s.start.mutate({ ...intent, amount, role }, o)); }} />
+        onPress={() => { const amount = s.amount; if (amount !== null && role && !s.start.isPending) once(() => s.start.mutateAsync({ ...intent, amount, role })); }} />
       {v.needPot && <T size="cap" tone="text3">{v.needPot}</T>}
       {note ? <T size="cap" tone="text3">{note}</T> : null}
       {v.when && <T size="cap" tone="text3">{v.when}</T>}

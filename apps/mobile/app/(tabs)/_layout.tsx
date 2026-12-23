@@ -6,6 +6,7 @@ import { useMemo } from "react";
 import { useFrame } from "@/run";
 import { Warm } from "@/warm";
 import { TabBar } from "@/ui/TabBar";
+import { InTabs } from "@/ui/inTabs";
 import { useStill } from "@/ui/motion";
 
 /** SDK 58 draws only the screens declared here: a page missing from this list is a blank screen (routes.test.ts). */
@@ -16,12 +17,12 @@ export default function TabsLayout() {
   const still = useStill(), ready = !!useFrame()?.ctx.overview;
   const options = useMemo(() => ({ headerShown: false, animation: still ? "none" as const : "fade" as const, transitionSpec: { animation: "timing" as const, config: { duration: still ? 0 : 90 } }, lazy: true, sceneStyle: { backgroundColor: "transparent" } }), [still]);
   return (
-    <>
+    <InTabs.Provider value>
     <Warm ready={ready} />
     <Tabs activityEnabled backBehavior="history" tabBar={bar} screenOptions={options}>
       {/* Safety never rests: a command on its way must find its page listening when the answer comes */}
       {PAGES.map((n) => <Tabs.Screen key={n} name={n} activityEnabled={n === "safety" ? false : undefined} />)}
     </Tabs>
-    </>
+    </InTabs.Provider>
   );
 }

@@ -24,6 +24,8 @@ FILES = {"react-native-web": r"^apps/mobile/node_modules/react-native-web/",
 # if these are not seen, the names are not read rightly and the check would pass whatever is in there
 SEEN = ("apps/mobile/app/_layout.tsx", "apps/mobile/src/auth.tsx", "packages/shared/src/mfa.ts",
         "apps/web/src/lib/mfa.ts")
+HERMESC = str(APP / "node_modules/hermes-compiler/hermesc" / ("osx-bin" if sys.platform == "darwin" else "linux64-bin")
+              / "hermesc")
 WORDS = {"a service key": r"service_role|sb_secret_", "a broker's address": r"(paper-)?api\.alpaca\.markets"}
 
 
@@ -63,7 +65,13 @@ def main() -> int:
                     fails.append(f"{platform}: {what} is in the bundle: {', '.join(hit[:3])}")
             text = "\n".join(p.read_text(errors="replace") for p in code)
             fails += [f"{platform}: {what} is in the bundle" for what, pat in WORDS.items() if re.search(pat, text)]
-            print(f"{platform}: {len(sources)} files, {len(text) / 1e6:.1f} MB before Hermes")
+            # the phones' own engine takes it: its compiler reads the very bundle (it runs nothing: src/selfcheck.ts)
+            for p in code:
+                c = subprocess.run([HERMESC, "-emit-binary", "-O", "-w", "-out", f"{p}.hbc", str(p)],
+                                   capture_output=True, text=True)
+                if c.returncode:
+                    fails.append(f"{platform}: Hermes does not compile it: {c.stderr.strip()[:600]}")
+            print(f"{platform}: {len(sources)} files, {len(text) / 1e6:.1f} MB, and Hermes compiles it")
     print("\n".join("FAIL " + f for f in fails) or "PASS: both bundles hold the app and nothing else")
     return 1 if fails else 0
 

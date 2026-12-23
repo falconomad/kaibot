@@ -13,6 +13,7 @@ import { makePrices } from "../../web/src/lib/pricestream";
 import { parseSummary } from "../../web/src/lib/summary";
 import { checkerAnswer, type TickerCheck } from "../../web/src/lib/tickers";
 import { SUPABASE_KEY, SUPABASE_URL, WEB_URL } from "./env";
+import { patient } from "./patient";
 import { getClient } from "./supabase";
 
 export type * from "../../web/src/lib/api";
@@ -26,7 +27,7 @@ export const optionalRpc = (fn: string, args?: Record<string, unknown>) => optio
 /** The Edge Functions (the rule drafter), asked with the session's token as the web's client does. */
 export const supa = { functions: { invoke: async (fn: string, opts: { body: Record<string, unknown> }) => {
   const token = (await client().auth.getSession()).data.session?.access_token ?? SUPABASE_KEY;
-  return new FunctionsClient(`${SUPABASE_URL.replace(/\/+$/, "")}/functions/v1`, { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${token}` } }).invoke(fn, opts);
+  return new FunctionsClient(`${SUPABASE_URL.replace(/\/+$/, "")}/functions/v1`, { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${token}` }, customFetch: patient((i, o) => fetch(i, o), 60_000) }).invoke(fn, opts);
 } } };
 
 /** One of the web's own functions, or null where it cannot be asked (no address set, signed out). */

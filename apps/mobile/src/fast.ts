@@ -7,6 +7,16 @@
 // 2. localStorage. On a phone every read is a question to a database on the drawing thread, and each moving part reads
 //    "Pause animations" each time it is drawn. The values are kept in memory; writes still go to the database at once.
 
+/** The shared modules read a day as "2026-12-23" from the Canadian form, and some versions of these functions have written that
+ *  as 12/23/2026. Here the day is put together from its parts, which no version changes. */
+function isoDay<F extends object, O>(make: Make<F, O>, locale: unknown, options: O | undefined): F | null {
+  const o = options as Intl.DateTimeFormatOptions | undefined;
+  if (locale !== "en-CA" || !o?.timeZone || o.hour) return null;
+  const f = new make("en-US", { timeZone: o.timeZone, year: "numeric", month: "2-digit", day: "2-digit" } as O) as unknown as Intl.DateTimeFormat;
+  const format = (d?: Date | number) => { const p = Object.fromEntries(f.formatToParts(d).map((x) => [x.type, x.value])); return `${p.year}-${p.month.padStart(2, "0")}-${p.day.padStart(2, "0")}`; };
+  return { format, formatToParts: (d?: Date | number) => f.formatToParts(d), resolvedOptions: () => f.resolvedOptions() } as unknown as F;
+}
+
 type Make<F, O> = new (locale?: string | string[], options?: O) => F;
 export function keepFormatters<F extends object, O>(make: Make<F, O>, cacheable: (locale: unknown, options: O | undefined) => boolean): Make<F, O> {
   const kept = new Map<string, F>();
@@ -14,7 +24,7 @@ export function keepFormatters<F extends object, O>(make: Make<F, O>, cacheable:
     if (!cacheable(locale, options)) return new make(locale, options);
     const key = `${String(locale)}|${options ? JSON.stringify(options) : ""}`;
     let f = kept.get(key);
-    if (!f) { f = new make(locale, options); kept.set(key, f); }
+    if (!f) { f = isoDay(make, locale, options) ?? new make(locale, options); kept.set(key, f); }
     return f;
   };
   const Kept = function (locale?: string | string[], options?: O) { return get(locale, options); } as unknown as Make<F, O>;

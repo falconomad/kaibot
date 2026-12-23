@@ -61,7 +61,7 @@ export function SideRunScreen() {
         {x.stopError && <T tone="down" accessibilityRole="alert">{x.stopError}</T>}
       </Sheet>
       <TypedConfirm open={x.asking} onClose={x.keep} title={SIDE_WORDS.title} words={PROMOTE_WORDS} confirm={SIDE_WORDS.go} busyLabel={SIDE_WORDS.sending} keep={SIDE_WORDS.keep} busy={x.promote.isPending} error={x.promoteError}
-        onConfirm={(typed) => once((o) => x.promote.mutate(typed, o))}><T><T weight="600">{ask[0]}</T>{ask[1]}</T></TypedConfirm>
+        onConfirm={(typed) => once(() => x.promote.mutateAsync(typed))}><T><T weight="600">{ask[0]}</T>{ask[1]}</T></TypedConfirm>
     </Screen>
   );
 }
