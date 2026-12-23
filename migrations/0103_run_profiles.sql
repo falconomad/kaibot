@@ -263,13 +263,19 @@ end $$;
 -- audit 8, E8-5 (#2070): is this net off? false or null, or a limit at its widest number, which limits nothing: 100% in
 -- one stock is the same book as "no limit in one stock" (cash kept aside: 0). engine/run_profile.NET_WIDEST is the same
 create or replace function kaibot.run_profile_net_is_off(p_key text, p_value jsonb) returns boolean
-language sql stable security definer set search_path = '' as $$
-  select coalesce(p_value in ('false'::jsonb, 'null'::jsonb), true)
-      or coalesce((select case when f.key = 'min_cash_pct' then (p_value #>> '{}')::numeric <= f.min
-                               else (p_value #>> '{}')::numeric >= f.max end
-                     from kaibot.run_profile_field f
-                    where f.key = p_key and f.is_net and f.type = 'number' and jsonb_typeof(p_value) = 'number'), false);
-$$;
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  f kaibot.run_profile_field;
+  n numeric;
+begin
+  if p_value is null or p_value in ('false'::jsonb, 'null'::jsonb) then return true; end if;
+  -- step by step, not in one query: Postgres may cast before it filters, and a switch (true) is no number
+  if jsonb_typeof(p_value) <> 'number' then return false; end if;
+  n := (p_value #>> '{}')::numeric;
+  select * into f from kaibot.run_profile_field where key = p_key and is_net and type = 'number';
+  if f.key is null then return false; end if;
+  return coalesce(case when f.key = 'min_cash_pct' then n <= f.min else n >= f.max end, false);
+end $$;
 
 -- audit 8, E8-4 (#2069): the trial the no-filter addendum asks for before the first paper run with the market filter off
 -- (docs/prereg/addenda/trend_momentum_nofilter_profile.md section 3): the rule's own neighbour, engine + SimBroker,

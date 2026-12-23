@@ -61,3 +61,20 @@ def test_e8_9_zero_is_a_number_and_not_a_switch():
                        ("min_cash_pct", "min_cash_pct"), ("max_gap_loss_pct", "max_gap_loss_pct"),
                        ("run_end_pct", "run_drawdown_end_pct")):  # the same book as the net switched off
         assert NET_WIDEST[key] == getattr(CUSTOM_PAPER_CEILINGS, field)
+
+
+@needs_pg
+@pytest.mark.parametrize("mode", ["force_custom_plan", "force_generic_plan"])
+def test_e8_5_every_value_of_every_net_is_read_whatever_plan_postgres_picks(db, mode):  # noqa: F811
+    """CI's Postgres cast a switch's `true` to a number before the type was checked, and every save failed (#2083). The
+    local version (16) never did, so the check is now written step by step and tried under both kinds of plan."""
+    values = ["true", "false", "null", '"x"', "[]", "{}", "0", "0.5", "20", "99.5", "100", "1e3"]
+    rows = psql(f"set plan_cache_mode = {mode};\n" + "\n".join(
+        f"select '{k}', '{v}', kaibot.run_profile_net_is_off('{k}', '{v}'::jsonb);" for k in [*NETS, "level", "gone"]
+        for v in values), role=None).stdout.split()
+    got = {tuple(r.split("|")[:2]): r.split("|")[2] == "t" for r in rows}
+    assert len(got) == len(values) * (len(NETS) + 2)
+    for (k, v), off in got.items():
+        n = float(v) if v[0].isdigit() else None
+        wide = n is not None and k in NET_WIDEST and (n <= 0 if k == "min_cash_pct" else n >= NET_WIDEST[k])
+        assert off is (v in ("false", "null") or wide), (k, v)
