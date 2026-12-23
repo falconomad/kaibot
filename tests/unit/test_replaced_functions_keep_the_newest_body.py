@@ -13,6 +13,8 @@ from pathlib import Path
 MIG = Path(__file__).resolve().parents[2] / "migrations"
 FIRST = "0103"
 GONE = {  # (migration, function): (code lines of the newest earlier body that it changes or drops, why)
+    ("0112", "public.kb_health"): (1, "the event list goes on after its last name (#2090)"),
+    ("0112", "kaibot.notify_safety_text"): (1, "the watchdog's words say what it sold (#2090)"),
     ("0111", "public.kb_profile_save"): (2, "the level change names its run (#1999)"),
 }
 

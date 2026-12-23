@@ -83,6 +83,8 @@ export const EVENT_LABELS: Record<string, string> = {
   halt_feed_unknown: "Trade-halt feed unknown for 10+ minutes: the halt check before buys and sales is off",
   halt_feed_ok: "Trade-halt feed back",
   preopen_shadow_failing: "Shadow pre-open review failing several sessions in a row (observer only: no effect on orders)",
+  mac_alarms_off: "The Mac's alarms are off: nobody is told when something fails there",
+  daily_job_failed: "The Mac's nightly job failed (backup, daily prices)",
 };
 
 /** The event types kb_health() returns, in its order. */
@@ -177,6 +179,8 @@ export const HEALTH_EVENTS: readonly string[] = [
   "halt_feed_unknown",
   "halt_feed_ok",
   "preopen_shadow_failing",
+  "mac_alarms_off",
+  "daily_job_failed",
 ];
 
 /** info: routine, nothing to do. warn: degraded, skipped or waiting; the engine carries on safely.

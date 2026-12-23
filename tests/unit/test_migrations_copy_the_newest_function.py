@@ -25,6 +25,9 @@ COPIED = {
     "0110": {"public.kb_command(text, text, jsonb)": ("0099", "8161d03676ed")},
     "0111": {"public.kb_profile_save(bigint, text, text, jsonb, text, integer, text)":
              ("0103", "b989f6ed8a0e")},
+    "0112": {"kaibot.notify_handle(bigint, timestamptz)": ("0074", "78551309a661"),
+             "kaibot.notify_safety_text(text, jsonb, title text, body text)": ("0074", "e4232cdf9a6d"),
+             "public.kb_health()": ("0088", "b9986dcd99a5")},
 }
 
 
