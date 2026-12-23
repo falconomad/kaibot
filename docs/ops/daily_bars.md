@@ -351,11 +351,11 @@ with the IVV fund's holdings. Both only report: no price, marker or decision cha
 
 | Verdict | Message |
 |---|---|
-| WARN: a close differs by over 0.5 %, or over 10 % of the volumes by over 2 % | once that night |
+| WARN: a close differs by over 0.5 %, over 10 % of the volumes by over 2 %, or the median volume by over 0.5 % | once that night |
 | WARN: a stock is in one list and not in the other for 2 sessions | once a night until `sp500/supplement.csv` is right |
-| UNAVAILABLE / UNREADABLE: the source did not answer | once per outage, on its third night in a row. It ends when the source answers, not when the Mac misses a night |
+| UNAVAILABLE / UNREADABLE: the source did not answer | on its third night in a row, then every 28 days while it lasts. It counts as said only when the ping was delivered (not without `HEALTHCHECKS_PING_URL`, not after a failed send); until then it is tried every night. An outage ends when the source answers, not when the Mac misses a night |
 
-Volumes from 0.5 % on are listed in `check/second_source.json` and do not count: Alpaca itself settles them for days
+Volumes from 0.5 % on are listed in `check/second_source.json` and do not count one by one: Alpaca itself settles them for days
 (#2024). `tests/unit/test_quiet_nights_2051.py` plays eight ordinary nights around the index change of 21 Dec and
 Christmas. They are modelled on the measured figures, not recorded.
 

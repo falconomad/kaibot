@@ -64,13 +64,26 @@ def test_volume_differences_warn_only_when_many(tmp_path):
     assert [v["key"] for v in rep["volumes"]] == ["AAPL"] and rep["verdict"] == "WARN"  # 1 of 2 > 10%
 
 
-def test_2051_small_volume_differences_are_listed_and_never_warn(tmp_path):
+def test_2051_a_few_small_volume_differences_are_listed_and_do_not_warn(tmp_path):
     root = store(tmp_path)
     ours = pc.store_session(root, DAY)
-    near = pc.compare(ours, pc.parse_grouped(grouped({"AAPL": (200.0, 1.015e6), "BRK.B": (480.0, 0.985e6)})), DAY, NOW)
-    assert near["verdict"] == "OK" and len(near["volumes"]) == 2 and near["volumes_far"] == 0
+    near = pc.compare(ours, pc.parse_grouped(grouped({"AAPL": (200.0, 1.015e6), "BRK.B": (480.0, 1e6),
+                                                        "NEWCO": (30.0, 1e6)})), DAY, NOW)
+    assert near["verdict"] == "OK" and len(near["volumes"]) == 1 and near["volumes_far"] == 0
     far = pc.compare(ours, pc.parse_grouped(grouped({"AAPL": (200.0, 1.03e6), "BRK.B": (480.0, 1e6)})), DAY, NOW)
-    assert far["verdict"] == "WARN" and "1 volume(s) by over 0.5% (1 by over 2%)" in far["why"]
+    assert far["verdict"] == "WARN" and "1 volume(s) by over 0.5% (1 by over 2%, median " in far["why"]
+
+
+def test_2051_every_volume_a_little_off_warns(tmp_path):
+    """QA on #2109: all volumes 1.5 % off stay under the 2 % count, but that is no settling: the median says so."""
+    ours = pc.store_session(store(tmp_path), DAY)
+
+    def both(v: float) -> dict:
+        return pc.compare(ours, pc.parse_grouped(grouped({"AAPL": (200.0, v), "BRK.B": (480.0, v)})), DAY, NOW)
+
+    rep = both(1.015e6)
+    assert rep["verdict"] == "WARN" and rep["volumes_far"] == 0 and "median 1.48%" in rep["why"]
+    assert both(1.004e6)["verdict"] == "OK"
 
 
 def test_too_few_results_is_unavailable(tmp_path):
