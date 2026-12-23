@@ -30,7 +30,7 @@ import type { UniTab } from "./useUniverse";
 export function CustomWizard() {
   const caps = useCaps();
   if (caps.isPending) return <Skeleton />;
-  if (caps.isError) return <ErrorState what="The profile settings" error={caps.error} retry={() => void caps.refetch()} />;
+  if (caps.isError && !caps.data) return <ErrorState what="The profile settings" error={caps.error} retry={() => void caps.refetch()} />;
   if (!caps.data) return <Missing />;
   return <Wizard caps={caps.data} />;
 }
