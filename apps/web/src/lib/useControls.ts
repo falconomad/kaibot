@@ -4,7 +4,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { NAME } from "../brand/brand";
-import { api, type CommandKind, type Overview, type Run } from "./api";
+import { api, type CommandKind, type Health, type Overview, type Run } from "./api";
 import { flattenWords, pauseControl, pauseLine } from "./controlwords";
 import { levelPlan } from "./derive";
 import { commandText } from "./explain";
@@ -14,6 +14,7 @@ import { LEVELS } from "./model";
 import { serverNow } from "./serverclock";
 import { flattenState } from "./startstate";
 import { holding, tradedSince } from "./startover";
+import { tradingState } from "./tradingstate";
 import { said } from "./writes";
 
 /** "Flatten and stop" between the click and the run's end (M9 1.2, #525): the engine keeps the command unapplied
@@ -108,7 +109,8 @@ export function useControls(run: Run, overview: Overview) {
     /** "Loading what the run holds…": never a reason to hold the button back (#1971) */
     holdsLoading: (held?.stocks ?? null) === null && !unread,
     words: () => flattenWords({ stocks: held?.stocks ?? null, value: held?.invested ?? null, unread, since: !!held && tradedSince(book.data?.session, new Date(serverNow())),
-      started: run.started_on, newRun: overview.pending_commands.some((p) => p.kind === "new_run"), now: new Date(serverNow()), beat: overview.heartbeat.find((h) => h.process === "engine") }),
+      started: run.started_on, newRun: overview.pending_commands.some((p) => p.kind === "new_run"), now: new Date(serverNow()), beat: overview.heartbeat.find((h) => h.process === "engine"),
+      state: tradingState(run, overview, qc.getQueryData<Health>(["health"])?.events, serverNow(), globalThis.navigator?.onLine !== false) }),
     togglePause: () => send(pc.kind), sellEverything: () => send("flatten_and_stop"),
     levelLine: plan.next ? `${LEVELS[plan.current ?? "balanced"].name} today; ${LEVELS[plan.next.level].name} from ${day(plan.next.from_session)}.` : null,
     error: cmd.isError ? said(cmd.error, `The command was not sent: ${cmd.error instanceof Error ? cmd.error.message : String(cmd.error)}. Try again; a second try of the same command is queued once.`) : null,

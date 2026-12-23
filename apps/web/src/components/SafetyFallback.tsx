@@ -43,7 +43,7 @@ export function SafetyFallback({ retry }: { retry: () => void }) {
             <button type="button" onClick={retry}>Retry</button>
           </span>
         )}
-        {sent.map((k) => <span key={k} role="status">{SENT[k]} The engine picks it up within about 10 seconds.</span>)}
+        {sent.map((k) => <span key={k} role="status">{SENT[k]} The engine picks it up within about 10 seconds while it runs.</span>)}
         {failed && <span role="status" className="warn-text">{failed}</span>}
       </div>
     </section>

@@ -1,5 +1,7 @@
 // #1323 (UI-05): the confirmation names the count, the value and the real time; the pause leaves a receipt.
 import { describe, expect, it } from "vitest";
+import type { Heartbeat } from "./api";
+import type { TradingState } from "./tradingstate";
 import { flattenWords, marketOpen, nextOpen, pauseControl, pauseLine } from "./controlwords";
 
 const SAT = new Date("2026-12-12T14:00:00Z"); // Saturday
@@ -39,6 +41,31 @@ describe("#1323 flatten confirmation words", () => {
     expect(flattenWords({ stocks: null, value: null, unread: true, started: null, now: WED_OPEN })).toMatchObject({
       what: "kaibo can't read the holdings right now. It will still sell everything it holds.",
       when: "The market is open: the orders go out now, within about 10 seconds.", confirm: "Sell everything and end the run" });
+  });
+});
+
+describe("audit 8, W8-3: when the sale goes out is only promised when kaibo can send it", () => {
+  const at = (now: Date, state: TradingState | null, beat: Heartbeat | null = null) => flattenWords({ stocks: 3, value: 100, started: null, now, state, beat }).when;
+  const st = (kind: TradingState["kind"], tone: TradingState["tone"] = "calm"): TradingState => ({ kind, tone, label: "", reason: "", needsYou: false });
+  it("not running, market open: it waits until kaibo runs again", () => {
+    expect(at(WED_OPEN, st("not_running", "warn"))).toBe("kaibo is not running now. The orders wait, and go out once it runs and the market is open.");
+  });
+  it("stopped (it may send no order at all): it waits, and says so, open or closed", () => {
+    for (const now of [WED_OPEN, SAT]) expect(at(now, st("stopped", "red"))).toBe("kaibo is stopped and can send no order now, not even a sale. The orders wait until it can trade again and the market is open.");
+  });
+  it("offline or unknown: no promise from a page that cannot tell", () => {
+    for (const k of ["offline", "unknown"] as const) expect(at(WED_OPEN, st(k, "warn"))).toBe("This page can't tell whether kaibo is running. The orders go out once it runs and the market is open.");
+  });
+  it("selling only (a halt of new buys), running, paused: a sale goes out now", () => {
+    for (const s of [st("selling_only", "red"), st("running"), st("buying", "ok"), st("holding"), null]) expect(at(WED_OPEN, s)).toBe("The market is open: the orders go out now, within about 10 seconds.");
+  });
+  it("market closed: asleep as planned keeps the next open; not there when it should be does not", () => {
+    expect(at(SAT, st("not_running", "calm"))).toBe("The market is closed, so the orders go out at the next open: Mon 14 Dec, 09:30 ET.");
+    expect(at(SAT, st("not_running", "warn"))).toMatch(/^kaibo is not running now\./);
+  });
+  it("a closure the calendar does not know, told by the engine: closed", () => {
+    const beat: Heartbeat = { process: "engine", ts: "", detail: { state: "market_closed", next_open: "2026-12-17T09:30:00-05:00" } };
+    expect(at(WED_OPEN, st("running"), beat)).toMatch(/^The market is closed, so the orders go out at the next open: Thu 17 Dec/);
   });
 });
 
