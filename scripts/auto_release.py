@@ -1225,11 +1225,17 @@ def main(argv: list[str] | None = None) -> int:
                     help="only update the installed job from the release the engine runs steadily (the daily job)")
     ap.add_argument("--verify-origin", metavar="TAG",
                     help="only ask GitHub whether the release workflow made TAG (#1252); exit 0, or 1 and why")
+    ap.add_argument("--schema-level", action="store_true",
+                    help="only print production's highest applied migration (release.sh, O10-3); exit 0, or 3: unknown")
     a = ap.parse_args(argv)
     repo = a.repo.expanduser().resolve()
     if not (repo / "scripts/release.sh").exists():
         print(f"auto-release: {repo} is not a kaibot checkout (no scripts/release.sh)", file=sys.stderr)
         return 2
+    if a.schema_level:
+        s = schema_level(os.environ.get("KAIBOT_ENV_FILE") or str(Path.home() / "Projects/kaibot-secrets/.env"))
+        print(s.level if s.level is not None else s.why)
+        return 0 if s.level is not None else 3
     if a.verify_origin:
         t = a.verify_origin
         target = out(git(repo, "rev-parse", "-q", "--verify", f"refs/tags/{t}^{{commit}}"))

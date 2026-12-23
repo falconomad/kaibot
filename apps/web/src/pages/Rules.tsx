@@ -13,9 +13,9 @@ import { PathMarks } from "../components/PathMarks";
 import { Sheet } from "../components/Sheet";
 import { RulesHead } from "../components/RulesHead";
 import { experimentView, findExperiment } from "../lib/experiment";
-import { library, retire, saveDraft } from "../lib/rulesApi";
-import { BUDGET_WHY, GROUPS, copyName, discarded, groupOfRule, type Group, type StoredRule } from "../lib/rules";
-import { TEMPLATES_NOTE } from "../components/RuleTemplates";
+import { deviceStore, library, retire, saveDraft } from "../lib/rulesApi";
+import { BUDGET_WHY, GROUPS, copyName, discarded, groupOfRule, type StoredRule } from "../lib/rules";
+import { COUNT_AGAIN, DELETE_ASK, EMPTY_GROUP, NO_STORAGE, TEMPLATES_NOTE } from "../lib/ruleWords";
 import { LIVE_TEMPLATE, TEMPLATES, templateLine, type Template } from "../lib/ruleTemplates";
 import { NAME } from "../brand/brand";
 import { ROAD_CARDS, roadSeen, setRoadSeen } from "../lib/ruletrack";
@@ -30,13 +30,6 @@ export const ruleHref = (id: string) => `${RULES}/${encodeURIComponent(id)}`;
 // R9 (#1457): the drafter's sheet loads only when opened
 const DescribeIdea = lazy(() => import("../components/DescribeIdea"));
 
-const EMPTY: Record<Group, string> = {
-  live: "", experiments: "",
-  tested: "No tested rules yet. A rule is tested once you lock it.",
-  drafts: "No drafts yet. A draft costs nothing until you test it.",
-  retired: "",
-};
-
 export function Rules() {
   const { overview } = useRunCtx();
   const lib = useQuery({ queryKey: ["rules"], queryFn: library, staleTime: 30_000 });
@@ -45,7 +38,7 @@ export function Rules() {
   const [example, setExample] = useState<Template | null>(null);
   const nav = useNavigate();
   const gone = (useLocation().state as { discarded?: string } | null)?.discarded ?? null;
-  const [road, setRoad] = useState(() => !roadSeen());
+  const [road, setRoad] = useState(() => !roadSeen(deviceStore));
   const tests = testsLeft(lib.data?.budget ?? null);
   const start = (t: Template) => nav(`${RULES}/new`, { state: { template: t.id } });
   const close = () => setSheet(null);
@@ -68,10 +61,10 @@ export function Rules() {
           end={tests.dots.length > 0 && <span className="rv-dots" aria-hidden="true">{tests.dots.map((on, i) => <i key={i} className={on ? "on" : undefined} />)}</span>}
           extra={<button type="button" className="rv-info" aria-label="Why tests are limited" aria-haspopup="dialog" onClick={() => setSheet("why")}><svg className="lc-ic" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d={VIEW_ICON.info} /></svg></button>} />
       </ListCard>
-      {lib.data && !lib.data.storage && <p className="banner rules-banner">Rule storage is not ready yet. Drafts are kept on this device only, and no test can start until it is.</p>}
+      {lib.data && !lib.data.storage && <p className="banner rules-banner">{NO_STORAGE}</p>}
 
       {road && <>
-        <SectionHead action={{ label: "Got it", onPress: () => { setRoadSeen(); setRoad(false); } }}>How a rule goes</SectionHead>
+        <SectionHead action={{ label: "Got it", onPress: () => { setRoadSeen(deviceStore); setRoad(false); } }}>How a rule goes</SectionHead>
         <PathMarks marks={PATH} label="How a rule goes" onPress={() => setSheet("path")} /></>}
 
       <SectionHead count="not tested for you">Start from an example</SectionHead>
@@ -84,18 +77,18 @@ export function Rules() {
         : GROUPS.map((g) => {
           // C7-11: a deleted draft is retired on the server but was never frozen: it is not listed at all
           const rows = (lib.data?.rules ?? []).filter((r) => !discarded(r) && groupOfRule(r) === g.id);
-          if (!rows.length && !EMPTY[g.id]) return null;
+          if (!rows.length && !EMPTY_GROUP[g.id]) return null;
           return (
             <section key={g.id} aria-labelledby={`g-${g.id}`} className="rv-group">
               <SectionHead id={`g-${g.id}`} count={rows.length || undefined}>{g.title}</SectionHead>
-              {rows.length ? <ListCard label={g.title}>{rows.map((r) => <RuleRow key={r.id} r={r} />)}</ListCard> : <p className="muted rules-empty">{EMPTY[g.id]}</p>}
+              {rows.length ? <ListCard label={g.title}>{rows.map((r) => <RuleRow key={r.id} r={r} />)}</ListCard> : <p className="muted rules-empty">{EMPTY_GROUP[g.id]}</p>}
             </section>
           );
         })}
 
       <Sheet open={sheet === "why"} onClose={close} title="Why tests are limited">
         {BUDGET_WHY.map((s) => <p key={s} style={{ marginTop: 0 }}>{s}</p>)}
-        <p className="muted" style={{ marginBottom: 0 }}>The count starts again on the 1st of each month.</p>
+        <p className="muted" style={{ marginBottom: 0 }}>{COUNT_AGAIN}</p>
       </Sheet>
       <Sheet open={sheet === "path"} onClose={close} title="How a rule goes">
         <ol className="rv-road">{ROAD_CARDS.map((c) => <li key={c.title}><b>{c.title}</b><span className="muted">{c.text}</span></li>)}</ol>
@@ -144,7 +137,7 @@ function DraftMenu({ r, open, onClose }: { r: StoredRule; open: boolean; onClose
         </div>
       ) : (
         <div className="rules-menu" role="alertdialog" aria-label="Delete this draft">
-          <p style={{ margin: 0 }}>Delete “{r.name}”? It was never tested, so no test is given back or used.</p>
+          <p style={{ margin: 0 }}>{DELETE_ASK(r.name)}</p>
           <button type="button" onClick={() => setAsk(false)}>Keep it</button>
           <button type="button" className="danger" disabled={del.isPending} onClick={() => del.mutate()}>{del.isPending ? "Deleting…" : "Delete the draft"}</button>
         </div>

@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { activate, doing, mount, reducedMotionOn, settle, unmount } from "./a11y/dom";
 import { auditNode, lines } from "./a11y/axe";
 import { CATEGORIES, DEFAULT_CATEGORIES, MANY_ORDERS, deviceName, iosVersion, keyBytes, pickKey, pushService, pushSupport, subscriptionParts } from "./lib/push";
-import { PushCard, PUSH_DENIED, PUSH_HOME_SCREEN, PUSH_NO_SENDER, PUSH_NOT_SET_UP, PUSH_OLD_IOS } from "./components/PushCard";
+import { PushCard, PUSH_DENIED, PUSH_HOME_SCREEN, PUSH_NO_SENDER, PUSH_OLD_IOS } from "./components/PushCard";
+import { PUSH_NOT_SET_UP } from "./lib/pushkinds";
 
 const rec = vi.hoisted(() => ({ status: vi.fn(), sub: vi.fn(), unsub: vi.fn(), test: vi.fn() }));
 vi.mock("./lib/api", async () => {

@@ -9,10 +9,11 @@
 import { useEffect, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ThemeLists } from "../components/ThemePick";
-import { ListEditorPage, ListsPage, useListEditor } from "./MyLists";
+import { ListEditorPage, ListsPage } from "./MyLists";
+import { useListEditor } from "../lib/webLists";
 import { RulesHead } from "../components/RulesHead";
 import { UnderTabs } from "../components/UnderTabs";
-import { NAME } from "../brand/brand";
+import { LISTS_INTRO, THEMES_INTRO } from "../lib/ruleWords";
 import "./rule.css";
 import "./rules.css";
 import "./ruleview.css";
@@ -49,12 +50,11 @@ export function StockLists() {
       {themes ? (
         <section className="lists-card" aria-labelledby="th-h">
           <h2 id="th-h" className="sr-only">Themes</h2>
-          <p className="muted lists-intro">Tap one to see its stocks. Pick one or more and save them as your own list.</p>
+          <p className="muted lists-intro">{THEMES_INTRO}</p>
           <ThemeLists idPrefix="sl-th" preview onSaved={(nm) => { opened.current = null; nav(`/rule/lists?list=${encodeURIComponent(nm)}`); }} />
         </section>
       ) : <ListsPage ed={ed} />}
-      <p className="muted lists-intro lists-foot">A list or a theme picks which stocks a rule may buy. Nothing trades from a list: a rule
-        that picks from it must first pass its test, and {NAME} buys only after you confirm.</p>
+      <p className="muted lists-intro lists-foot">{LISTS_INTRO}</p>
     </>
   );
 }

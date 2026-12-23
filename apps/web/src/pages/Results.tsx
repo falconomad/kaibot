@@ -22,7 +22,7 @@ import { px } from "../lib/fmt";
 const INFO = "M12 3 A9 9 0 1 0 12 21 A9 9 0 1 0 12 3 M12 11 V16.5 M12 7.5 H12.01";
 
 export function Results() {
-  const { run, overview } = useRunCtx();
+  const { run, overview, overviewError, retryOverview } = useRunCtx();
   // N7-12 (#1675): the period is in the address (?period=month), replaced so it adds no history entry; a reload or a
   // shared link keeps it
   const [params, setParams] = useSearchParams();
@@ -35,6 +35,7 @@ export function Results() {
   const title = <><Back to="/more" label="More" phone><h1 className="page-title">Results</h1></Back><RunBadges run={run} /></>;
   // Never back to the skeleton by itself after an error: only Try again asks once more.
   if (r.state === "error") return <>{title}<ErrorState what="The pot by day" error={r.series.error} retry={() => void r.series.refetch()} /></>;
+  if (overviewError) return <>{title}<ErrorState what="The run overview" error={overviewError} retry={retryOverview} /></>; // W11-7: Home's card; without the overview the page would load for ever
   if (r.state === "loading") return <>{title}<ResultsSkeleton /></>;
   if (r.state === "empty") return <>{title}<section className="card res-first" aria-label="Results"><p>{r.text}</p></section></>;
   const { paper, series, orderQ, runStart, ps, key, period, fig, shownWeeks, line } = r;

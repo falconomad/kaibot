@@ -22,9 +22,9 @@ import activityWords from "./lib/activityview.ts?raw";
 import resultsSrc from "./lib/useResults.ts?raw";
 import safetySrc from "./pages/Safety.tsx?raw";
 import rulesSrc from "./pages/Rules.tsx?raw";
-import listsSrc from "./pages/MyLists.tsx?raw";
+import listsSrc from "./lib/hooks/useLists.ts?raw";
 import positionsSrc from "./lib/usePortfolio.ts?raw";
-import ruleSrc from "./pages/Rule.tsx?raw";
+import ruleSrc from "./lib/useLevelChange.ts?raw";
 
 vi.mock("./lib/api", () => ({ api: {}, supa: { auth: {} }, stopRealtime: () => undefined }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

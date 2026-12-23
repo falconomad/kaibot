@@ -24,7 +24,7 @@ export function useCustom(caps: Capabilities, start: Settings, opts: { id: numbe
   const [bad, setBad] = useState<Record<string, boolean>>({});
   const [state, setState] = useState<SaveState>({ kind: "idle" });
   /** the save that got no answer yet, and what it held: an edit makes the next one another save (W10-2) */
-  const idem = useRef<{ key: string; what: string } | null>(null);
+  const idem = useRef<{ key: string; what: string; settings: Settings } | null>(null);
   /** what the saves without an answer held, until one is answered: a stored version with these settings is this page's own */
   const unsure = useRef<Settings[]>([]);
   const alike = (a: Settings, b: Settings) => changed(caps, effective(caps, a), effective(caps, b)).length === 0;
@@ -57,7 +57,7 @@ export function useCustom(caps: Capabilities, start: Settings, opts: { id: numbe
     setState({ kind: "saving" });
     const settings = payload(caps, draft, customKeys(caps)), name = opts.name.trim(), what = JSON.stringify([opts.id, name, settings]);
     // one key per save: a retry after a lost answer is not a second version
-    if (idem.current?.what !== what) idem.current = { key: newKey(), what };
+    if (idem.current?.what !== what) idem.current = { key: newKey(), what, settings };
     try {
       const r = await profilesRpc.save({ p_id: opts.id, p_kind: "custom", p_name: name, p_settings: settings,
         p_idem: idem.current.key, p_base_version: base, p_confirm: confirm });
@@ -96,18 +96,21 @@ export function useCustom(caps: Capabilities, start: Settings, opts: { id: numbe
     keepOn: () => { netsBackOn(); setState({ kind: "idle" }); },
     /** these stored settings are a save of this page whose answer was lost */ own,
     /** the save whose answer was lost is stored: the profile was read again and holds it */
-    arrived: (version: number) => setState({ kind: "saved", version, changed: true }),
+    arrived: (version: number) => { idem.current = null; unsure.current = []; setState({ kind: "saved", version, changed: true }); },
+    /** a save with these settings is stored: its key is used up, or saving them again later would only get the old answer */
+    stored: (s: Settings) => { if (idem.current && alike(idem.current.settings, s)) idem.current = null; },
     reset: (s: Settings) => { setDraft(s); setBad({}); },
   };
 }
 
 /** W10-2: the profile was read again and is newer than what the page has as saved: a save whose answer was lost, or one made
  *  elsewhere. What to take over, or null. Only when nothing here is lost by it: the draft is what was stored, or was not
- *  touched. This page's own lost save counts as the version below a draft that was edited since, and the draft stays. Else the page keeps its version, and the server refuses the next save (KB409) instead of putting older values
- *  back without a word. Called while drawing. */
+ *  touched. This page's own lost save counts as the version below a draft that was edited since, and the draft stays. Else
+ *  the page keeps its version, and the server refuses the next save (KB409) instead of putting older values back without a word. Called while drawing. */
 export function takeNewer(caps: Capabilities, p: ProfileDetail, saved: { settings: Settings; version: number }, c: ReturnType<typeof useCustom>) {
   if (p.version <= saved.version || c.state.kind === "saving") return null;
   const same = (a: Settings) => changed(caps, effective(caps, c.draft), effective(caps, a)).length === 0, stored = same(p.settings);
+  c.stored(p.settings);
   const next = { settings: p.settings, version: p.version, at: p.updated_at };
   if (!stored && c.own(p.settings)) return next;
   if (!stored && !same(saved.settings)) return null;

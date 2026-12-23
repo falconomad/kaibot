@@ -26,16 +26,13 @@ describe("the phone chart's live point", () => {
 
 describe("landing from the emailed sign-in link", () => {
   const setup = (search: string) => {
-    const style = new Map<string, string>();
-    const doc = { body: { dataset: {} as Record<string, string>, style: { setProperty: (k: string, v: string) => style.set(k, v) } } } as unknown as Document;
     const calls: string[] = [];
     (globalThis as { history?: unknown }).history = { state: null, replaceState: (_s: unknown, _t: string, url: string) => calls.push(url) };
-    return { doc, calls, primed: primeGlowFromUrl({ search, pathname: "/", hash: "#access_token=x" }, doc) };
+    return { calls, primed: primeGlowFromUrl({ search, pathname: "/", hash: "#access_token=x" }) };
   };
-  it("starts the glow at sign-in's place and takes the marker out of the address bar, keeping the rest", () => {
-    const { doc, calls, primed } = setup(`?${FROM_SIGNIN}&tab=1`);
+  it("takes the marker out of the address bar, keeping the rest", () => {
+    const { calls, primed } = setup(`?${FROM_SIGNIN}&tab=1`);
     expect(primed).toBe(true);
-    expect(doc.body.dataset.glow).toBe("signin");
     expect(calls).toEqual(["/?tab=1#access_token=x"]);
   });
   it("does nothing on an ordinary load", () => {

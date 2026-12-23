@@ -453,5 +453,17 @@ describe("the summary and the payload", () => {
     expect(payload(caps, { level: "aggressive", max_name_pct: 20, run_end_pct: 21 })).toEqual({ level: "aggressive", run_end_pct: 21 });
     expect(payload(caps, {})).toEqual({});
   });
-});
 
+  it.each([["at its setting", { code: "22023", message: "at most 25% with this rule", hint: "max_sector_pct" }, "One sector: at most 25% with this rule"],
+    ["with no setting named", { code: "KB409", message: "stale", hint: "5" }, "Someone saved version 5 in between"]])("on a phone a refusal closes the review sheet, so the reason %s is in sight", async (_n, refuse, says) => {
+    wide(false);
+    await dashboard();
+    await click(byText("button", "Review and save"));
+    expect(q('[role="dialog"]')).not.toBeNull();
+    db.refuse = refuse;
+    await click(byText("button", "Save as version 4 and test"));
+    await settle(400);
+    expect(q('[role="dialog"]')).toBeNull();
+    expect(text()).toContain(says);
+  });
+});

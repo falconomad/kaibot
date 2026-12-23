@@ -17,7 +17,7 @@ import { KIND_COLOUR } from "./colour";
 import { kindChip, runFacts, useRunProfile } from "./runs";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PK, profilesRpc } from "./rpc";
-import { pctWords, sideLive, sideWords, useSideRuns } from "./side";
+import { SIDE_HEAD, pctWords, sideLive, sideWords, useSideRuns } from "./side";
 import { Ill } from "./Picker";
 import type { ProfileKind, SideRun } from "./types";
 import "./profiles.css";
@@ -57,8 +57,6 @@ export function RunMenu({ open, onClose, run, runs, pickRun, overview }: { open:
     </Sheet>
   );
 }
-/** Said once over the side runs, not on each row (cleanup.md 15). */
-const SIDE_HEAD = "simulated each evening, not tested";
 const picture = (kind: ProfileKind) => <span className={`rm-ill ${KIND_COLOUR[kind]}`} aria-hidden="true"><Ill kind={kind} /></span>;
 
 function RunRow({ r, on, change, pick }: { r: Run; on: boolean; change: RunDay | null; pick: () => void }) {

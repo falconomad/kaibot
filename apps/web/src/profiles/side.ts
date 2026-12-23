@@ -11,6 +11,9 @@ export const SIDE_NOT_TESTED = "simulated, not tested";
 /** The two phrases, together, as every side-run result shows them. */
 export const sideWords = (r: Pick<SideRun, "label">) => `${r.label?.trim() || SIDE_LABEL} · ${SIDE_NOT_TESTED}`;
 
+/** Said once over the side runs, not on each row (cleanup.md 15). */
+export const SIDE_HEAD = "simulated each evening, not tested";
+
 export const sideLive = (caps: Capabilities | null | undefined) => caps?.side_runs === true;
 
 /** This server knows side runs (0108). `side_runs` itself turns false again after seven days without the evening job (the

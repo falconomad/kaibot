@@ -245,7 +245,7 @@ describe("the v5 tokens and utilities (tokens_v5.md sections 1-4)", () => {
   it("five interface speeds, the sheet's as aliases; the named signals; nine layers in order; --sp-hair; --elev-1", () => {
     expect(v4).toMatch(/--d-fast: 120ms; --d-base: 200ms; --d-move: 240ms; --d-slow: 320ms; --d-spring: 440ms;/);
     expect(v4).toMatch(/--d-sheet: var\(--d-slow\); --d-sheet-out: var\(--d-move\);/);
-    expect(v4).toMatch(/--d-wash: 560ms; --d-glow: 600ms; --d-breathe: 1600ms; --d-pulse: 2000ms; --d-logo: 4000ms;/);
+    expect(v4).toMatch(/--d-wash: 560ms; --d-glow: 600ms; --d-drift: 16000ms; --d-breathe: 1600ms; --d-pulse: 2000ms; --d-logo: 4000ms;/);
     const z = [...v4.matchAll(/--z-([a-z]+): (-?\d+);/g)].map((m) => [m[1], Number(m[2])] as const);
     expect(z.map(([n]) => n)).toEqual(["behind", "raised", "haltbar", "header", "dock", "tabbar", "menu", "sheet", "toast"]);
     expect(z.map(([, v]) => v)).toEqual([...z.map(([, v]) => v)].sort((a, b) => a - b));

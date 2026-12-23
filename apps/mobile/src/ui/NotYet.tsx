@@ -1,11 +1,8 @@
-import { Screen } from "./Screen";
-import { Empty } from "./States";
+import { NAME } from "@kaibot/shared/brand";
+import { Screen, type ScreenProps } from "./Screen";
+import { EmptyState } from "./States";
 
-/** A destination whose native screen is not built yet: says so, and where it is on the web app meanwhile. */
-export function NotYet({ title, web }: { title: string; web: string }) {
-  return (
-    <Screen>
-      <Empty title={title}>{`This screen comes to the app with the M33 native-app issues. Until then it is on the web app, at ${web}.`}</Empty>
-    </Screen>
-  );
+/** A page that is still being built for the phone: says so, and where it is on the web app meanwhile. */
+export function NotYet({ title, web, ...screen }: { title: string; web: string } & Omit<ScreenProps, "children" | "title">) {
+  return <Screen title={title} {...screen}><EmptyState>{`This page is still being built for the phone. It is on the web app of ${NAME} at ${web}.`}</EmptyState></Screen>;
 }

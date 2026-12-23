@@ -3,7 +3,7 @@
 Home (lane bff2).
 
 Since S7-23 (#1679) the two are in their own places: Results' button "See the statement, any month" opens a sheet with the
-month's statement, and the rule's page says "Against the test" in its Evidence, only when there is a report; at 320, 393
+month's statement and its three files, and the rule's page says "Against the test" in its Evidence (a card of rows since #2009), only when there is a report; at 320, 393
 and 1440 px nothing sticks out. Home on Mon 25 Jan 2027 (6 days before the experiment's end date) shows the
 review line under the experiment label, and on 22 Jan it does not."""
 from __future__ import annotations
@@ -67,6 +67,9 @@ def page(browser, at, mock, path, w, h):
 
 
 DIST = ""
+# the sheet of "See the statement" since #2011: its title and the month's three files (lib/useStatement.ts)
+SHEET = ("The month's statement", "Statement (CSV)", "Fills (CSV) · 1", "Pot by day (CSV)")
+EVIDENCE = "main section#evidence"
 
 
 def run(browser, dist, fails: list[str]) -> None:
@@ -76,27 +79,27 @@ def run(browser, dist, fails: list[str]) -> None:
         ctx, pg = page(browser, AT, Mock("running", AT), "/results", w, h)
         try:
             pg.click("button:has-text('See the statement')", timeout=15000)
-            pg.wait_for_selector("[role=dialog] #dl-h", timeout=8000)
             pg.wait_for_selector("[role=dialog] .res-dl-figs", timeout=8000)
             pg.wait_for_timeout(800)
             over, wide, txt = pg.evaluate("(() => { const d = document.querySelector('[role=dialog]'); return [document.documentElement.scrollWidth > innerWidth + 1, "
                                           "d.scrollWidth > d.clientWidth + 1 || d.getBoundingClientRect().right > innerWidth + 1, d.innerText]; })()")
             if SHOTS:
-                pg.locator("[role=dialog] .res-dl").screenshot(path=f"{SHOTS}/download_{w}.png")
+                pg.locator("[role=dialog]").screenshot(path=f"{SHOTS}/download_{w}.png")
         except Exception as e:
             over, wide, txt = True, True, str(e)[:120]
         print(f"  results {w}: overflow={over} sheet wide={wide} adds up={'Adds up to the ledger to the cent.' in txt}")
-        if over or wide or "Download" not in txt or "Adds up to the ledger to the cent." not in txt:
-            fails.append(f"bff2 results at {w} px: overflow {over}, sheet wide {wide}, {txt[:120]!r}")
+        missing = [t for t in SHEET if t not in txt]
+        if over or wide or missing or "Adds up to the ledger to the cent." not in txt:
+            fails.append(f"bff2 results at {w} px: overflow {over}, sheet wide {wide}, missing {missing}, {txt[:120]!r}")
         ctx.close()
         # with a report the rule's Evidence says it; without one the row is not there
         for track in (True, False):
             ctx, pg = page(browser, AT, Mock("running", AT, track=track), "/rule", w, h)
             try:
-                pg.wait_for_selector(".rule-ev", timeout=15000)
+                pg.wait_for_selector(EVIDENCE, timeout=15000)
                 pg.wait_for_timeout(1000)
                 over = pg.evaluate("document.documentElement.scrollWidth > innerWidth + 1")
-                txt = pg.inner_text(".rule-ev")
+                txt = pg.inner_text(EVIDENCE)
             except Exception as e:
                 over, txt = True, str(e)[:120]
             said = "Against the test" in txt and "Not judged yet." in txt
