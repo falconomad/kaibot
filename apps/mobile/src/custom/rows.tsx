@@ -11,6 +11,7 @@ import { useTheme } from "../theme";
 import { Icon } from "../ui/Icon";
 import { Press } from "../ui/Press";
 import { Slider, StepButton } from "../ui/Slider";
+import { groove } from "../ui/soft";
 import { MAX_SCALE, T } from "../ui/Text";
 import { IconChip } from "../ui/Tile";
 import { Toggle } from "../ui/Toggle";
@@ -26,10 +27,10 @@ export function RiskBox({ children }: { children: ReactNode }) {
 export function Choices({ name, options, value, pick, disabled }: { name: string; options: { v: string | number; label: string }[]; value: Json; pick: (v: string | number) => void; disabled: boolean }) {
   const t = useTheme();
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel={name} style={{ flexDirection: "row", flexWrap: "wrap", padding: t.space[1], borderWidth: 1, borderColor: t.c.line, borderRadius: 27, backgroundColor: t.c.surface }}>
+    <View accessibilityRole="radiogroup" accessibilityLabel={name} style={[groove(t), { flexWrap: "wrap", borderRadius: 27 }]}>
       {options.map((o) => { const on = value === o.v; return (
-        <Press key={o.v} disabled={disabled} accessibilityRole="radio" accessibilityLabel={o.label} accessibilityState={{ checked: on, selected: on, disabled }} onPress={() => { if (!on) { buzz("tick"); pick(o.v); } }}
-          style={{ flexGrow: 1, minHeight: t.size.tap, minWidth: t.size.tap, paddingHorizontal: t.space[2], borderRadius: t.radius.pill, alignItems: "center", justifyContent: "center", backgroundColor: on ? t.c.text : "transparent" }}><T size="sm" weight="600" style={{ color: on ? t.c.bg : t.c.text2 }}>{o.label}</T></Press>); })}
+        <Press key={o.v} face={on ? "thumb" : undefined} disabled={disabled} accessibilityRole="radio" accessibilityLabel={o.label} accessibilityState={{ checked: on, selected: on, disabled }} onPress={() => { if (!on) { buzz("tick"); pick(o.v); } }}
+          style={{ flexGrow: 1, minHeight: t.size.tap, minWidth: t.size.tap, paddingHorizontal: t.space[2], borderRadius: t.radius.pill, alignItems: "center", justifyContent: "center" }}><T size="sm" weight="600" style={{ color: on ? t.c.text : t.c.text2 }}>{o.label}</T></Press>); })}
     </View>
   );
 }

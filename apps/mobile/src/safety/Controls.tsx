@@ -23,7 +23,7 @@ export function Controls({ run, overview, dbDown, unread, caption = pauseCaption
       {c.ended ? <T>{endedText(run)}</T> : (
         <>
           <Button full primary label={c.toggling ? CONTROL_WORDS.sending : c.main.label} busy={c.busy} disabled={!c.main.on} onPressIn={c.onMain.down} onPressOut={c.onMain.up} onPress={c.onMain.tap} testID="pause"
-            icon={c.toggling ? undefined : <Icon d={TILE_ICON[c.main.kind === "pause" ? "pause" : "play"]} size={19} stroke={2.6} color={t.c.onSea} />} />
+            icon={c.toggling ? undefined : <Icon d={TILE_ICON[c.main.kind === "pause" ? "pause" : "play"]} size={19} stroke={2.6} color={t.c.onMain} />} />
           <T size="cap" tone="text2" style={small}>{caption}</T>
         </>
       )}

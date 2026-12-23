@@ -49,7 +49,7 @@ export function SideRunScreen() {
       {positions.length > 0 && <ListCard label="Holding">{positions.map((h) => { const nm = companyName(h.symbol), since = `since ${dateWord(h.since)}`; return (
         <ListRow key={h.symbol} lead={<CompanyTile symbol={h.symbol} size={40} />} title={nm} sub={nm === h.symbol ? since : `${h.symbol} · ${since}`} end={<T size="sm" weight="600">{money(h.value)}</T>} />); })}</ListCard>}
       {r.status === "active" && <>
-        <Button full label={SIDE_WORDS.make} hint="Asks for the words first" onPress={x.ask} style={{ backgroundColor: "transparent" }} />
+        <Button full label={SIDE_WORDS.make} hint="Asks for the words first" onPress={x.ask} />
         <ListCard label="Stop"><ListRow icon={VIEW_ICON.cross} tone="red" danger title={SIDE_WORDS.stop} sub={SIDE_WORDS.first} label={SIDE_WORDS.stop} hint="Asks first" onPress={x.askStop} testID="stop-side" /></ListCard>
         {x.stopError && !x.asksStop && <T tone="down" accessibilityRole="alert">{x.stopError}</T>}
       </>}

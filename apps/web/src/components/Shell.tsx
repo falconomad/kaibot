@@ -18,7 +18,7 @@ import { useTabTapTop } from "./tabtop";
 import { useTapped } from "./tapped";
 import { ErrorState } from "./States";
 import { STALE, overviewPollMs, poll } from "../lib/poll";
-import { noteRead } from "../lib/commandstore";
+import { noteRead, useLiveRun } from "../lib/commandstore";
 import { OFFLINE } from "../lib/writes";
 import type { Snapshot } from "../lib/snapshot";
 import { type Experiment, experimentTag, experimentsFrom, multiDayFrom } from "../lib/experiment";
@@ -234,14 +234,15 @@ function useTick(ms: number): void {
 }
 
 /** S7-8 (#1648): the header's PAPER pill. While a rule runs as an experiment the pill is a button that opens the
- *  experiment's sheet: Home and Rule keep the full row, the other pages no longer repeat it above their content. */
+ *  experiment's sheet: Home and Rule keep the full row, the other pages no longer repeat it above their content. It reads
+ *  PAPER alone at every width (owner, 23 Dec 2026); its spoken name says the rest. */
 function PaperPill({ title, exp, md }: { title: string; exp: Experiment | null; md: ReturnType<typeof multiDayFrom> }) {
   const [open, setOpen] = useState(false);
   if (!exp) return <span className="pill" title={title}>PAPER</span>;
   return (
     <>
       <button type="button" className="pill-btn" aria-haspopup="dialog" title={`${title} · ${experimentTag(exp)}`} onClick={() => setOpen(true)}>
-        <span className="pill">PAPER<span className="pill-exp" aria-hidden="true"> · EXP</span></span>
+        <span className="pill">PAPER</span>
         <span className="sr-only">: {experimentTag(exp)}</span>
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title={ruleName(exp.strategy)}><ExperimentSheetBody e={exp} md={md} /></Sheet>
@@ -311,10 +312,10 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   // answers land; see `stored` below for what may use them.
   const runs = useQuery({ queryKey: ["runs"], queryFn: api.runs, placeholderData: snapshot?.runs, ...poll(60_000) });
   const [picked, setPicked] = useState<number | null>(() => { try { return Number(localStorage.getItem("kb.run")) || null; } catch { return null; } }); // W6-11: storage may be blocked
-  const list = runs.data ?? [];
+  const all = runs.data ?? [];
   const { pathname, search, key: visit } = useLocation();
   // W10-1: Safety is about the run in progress, the one its two controls act on, whatever run was picked for the other pages
-  const viewed = list.find((r) => r.id === picked) ?? defaultRun(list), run = (pathname === "/safety" ? liveRun(list) : null) ?? viewed;
+  const viewed = all.find((r) => r.id === picked) ?? defaultRun(all), shown = (pathname === "/safety" ? liveRun(all) : null) ?? viewed;
   // the pages start anew with another run; on Safety only on the way out, so that a question the new run closed says so
   const pagesOf = useRef(viewed?.id);
   if (pathname !== "/safety" || pagesOf.current === undefined) pagesOf.current = viewed?.id;
@@ -322,18 +323,23 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   const vt = usePageTransition(visit);
   // 5 s only while the engine is live in a session, and only on Home and Safety (P7-12: 15 s on other pages); slower
   // when the market is closed or the engine is off (lib/poll.ts).
-  const overview = useQuery({ queryKey: ["overview", run?.id], queryFn: () => noteRead(run!.id, () => api.overview(run!.id)), enabled: !!run,
-    placeholderData: snapshot && run?.id === snapshot.runId ? snapshot.overview : undefined, refetchInterval: (q) => overviewPollMs(run, q.state.data, undefined, pathname), refetchIntervalInBackground: false });
+  const overview = useQuery({ queryKey: ["overview", shown?.id], queryFn: () => noteRead(shown!.id, () => api.overview(shown!.id)), enabled: !!shown,
+    placeholderData: snapshot && shown?.id === snapshot.runId ? snapshot.overview : undefined, refetchInterval: (q) => overviewPollMs(shown, q.state.data, undefined, pathname), refetchIntervalInBackground: false });
   // v4 (Product, 16 Nov 2026): the multi-day book's safety problems are red kinds too (an unprotected stock, books
   // that disagree with the broker), so the phone bar can show them on every page.
-  const bookQ = useQuery({ queryKey: ["book", run?.id], queryFn: () => api.book(run!.id), enabled: !!run && run.kind === "paper",
+  const bookQ = useQuery({ queryKey: ["book", shown?.id], queryFn: () => api.book(shown!.id), enabled: !!shown && shown.kind === "paper",
     staleTime: STALE.daily, ...poll(300_000) });
   // N2 (ui_after_engine_v3): kb_health's events, so a damaged-journal stop never reads "asleep"; the cache is the one
   // Engine and Activity use, so Home reads the same answer. #886 (W-12): asked for every paper run now, not only while
   // the engine is not live: its `now` is the database's clock that every heartbeat age is measured on.
-  const healthQ = useQuery({ queryKey: ["health"], queryFn: api.health, enabled: !!run && run.kind === "paper", retry: false, ...poll(60_000) });
+  const healthQ = useQuery({ queryKey: ["health"], queryFn: api.health, enabled: !!shown && shown.kind === "paper", retry: false, ...poll(60_000) });
   // while the overview fails, the health answer may still bring a newer check-in (lib/engineseen.ts)
   const told = useMemo(() => overview.data && overview.isError && healthQ.data ? { ...overview.data, heartbeat: newestBeats(overview.data.heartbeat, healthQ.data.heartbeat) } : overview.data, [overview.data, overview.isError, healthQ.data]);
+  // P7-2: stored figures. While any of them is on screen: only Home gets them (with their time); the chip, the halt bar,
+  // the risk strip and the meters are worked out from live answers only (they wait, as before the first answer); every
+  // other page, Safety's Pause and Sell everything among them, waits for the live answers.
+  const stored = !!snapshot && (runs.isPlaceholderData || overview.isPlaceholderData), o = stored ? undefined : told;
+  const [list, run] = useLiveRun(all, shown, o, overview.dataUpdatedAt);
   const online = useOnline();
   useTick(15_000);
   useTabTapTop();
@@ -362,11 +368,6 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   if (!run) return <Navigate to="/start" replace />;
 
   const lv = run.level ? LEVELS[run.level] : null;
-  // P7-2: stored figures. While any of them is on screen: only Home gets them (with their time); the chip, the halt bar,
-  // the risk strip and the meters are worked out from live answers only (they wait, as before the first answer); every
-  // other page, Safety's Pause and Sell everything among them, waits for the live answers.
-  const stored = !!snapshot && (runs.isPlaceholderData || overview.isPlaceholderData);
-  const o = stored ? undefined : told;
   const events = healthQ.data?.events;
   // M-2 (#1279): the page's own connection, so a lost link never reads as the engine being off
   const dbDown = !!o && overview.isError, answered = dbDown && !dbUnreachable(overview.error);

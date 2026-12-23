@@ -13,13 +13,13 @@ export type Tone = keyof (typeof groups)["dark"]["tones"];
 export type Hue = string;
 export type ThemeChoice = "system" | "dark" | "light";
 export interface Theme { scheme: "dark" | "light"; c: Colours; space: typeof space; type: typeof type; radius: typeof radius; size: typeof size;
-  duration: typeof duration; ease: typeof ease; glow: string; tone: (k: Tone) => ToneColours; hue: (k: Hue) => HueColours;
+  duration: typeof duration; ease: typeof ease; glow: string; shadow: (typeof groups)["dark" | "light"]["shadows"]; tone: (k: Tone) => ToneColours; hue: (k: Hue) => HueColours;
   /** the two values of a pair [dark, light] that are data, not tokens (a stock's tint) */ pick: (pair: readonly [string, string]) => string;
   /** a profile's colours (the web's .pf-k-*): text, tint, line and the card's two fills */ profile: (k: ProfileKind) => { hue: string; tint: string; line: string; fill: string; fill2: string } }
 
 const make = (scheme: "dark" | "light"): Theme => {
   const g = groups[scheme], c: Colours = scheme === "light" ? light : dark;
-  return { scheme, c, space, type, radius, size, duration, ease, glow: g.glow,
+  return { scheme, c, space, type, radius, size, duration, ease, glow: g.glow, shadow: g.shadows,
     tone: (k) => g.tones[k] as ToneColours,
     hue: (k) => { const n = k.replace(/^hue-/, "") as keyof typeof g.hues; return (g.hues[n] as HueColours | undefined) ?? { h: c.text2, ht: c.surface2, hl: c.lineStrong }; },
     pick: (p) => p[scheme === "light" ? 1 : 0],

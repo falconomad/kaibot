@@ -21,7 +21,8 @@ import { noDecisionFacts } from "@kaibot/shared/statusrows";
 import { LEVELS } from "@kaibot/shared/model";
 import { LOADING_FIGURES, NET_OFF, UNKNOWN_HOLDINGS, UNREAD, checkTally, pauseCaption } from "@kaibot/shared/safetycards";
 import { newestBeats } from "@kaibot/shared/engineseen";
-import { healthLink, pageFacts } from "@kaibot/shared/safetypage";
+import { healthLink, pageFacts, unsureItems } from "@kaibot/shared/safetypage";
+import { usePauseUnsure } from "@kaibot/shared/commandstore";
 import { engineChip } from "@kaibot/shared/shellstate";
 import { UNKNOWN_STOPS, holdingsLine } from "@kaibot/shared/stopfacts";
 import { NAME } from "@kaibot/shared/brand";
@@ -69,9 +70,10 @@ const WAITING = ["Run started", "Next decision", "Last check-in"].map((label) =>
 /** The owner's page of 22 Dec 2026 (work/ios/cleanup.md 2): the status card, what needs a look, the two controls, the
  *  checks, this run. The words of the card and the rows: the web's lib/safetycards.ts. */
 export function SafetyScreen() {
-  const { run, viewed, runsUnread, overview: told, asOf, risk, red, link, stops = UNKNOWN_STOPS, overviewError, retryOverview } = useRunCtx(), t = useTheme();
+  const { run, viewed, runsUnread, overview: told, asOf, risk: found, red, link, stops = UNKNOWN_STOPS, overviewError, retryOverview } = useRunCtx(), t = useTheme();
   const qc = useQueryClient(), [asking, setAsking] = useState(false); // a question is open in what stands in for the controls
   const overview = asOf ? undefined : told; // the last visit's figures are never Safety's
+  const unsure = usePauseUnsure(run, overview ?? null, qc.getQueryState(["overview", run.id])?.dataUpdatedAt ?? 0), risk = found && unsure ? { ...found, items: unsureItems(found.items) } : found;
   const q = useQuery({ queryKey: ["health"], queryFn: api.health, ...poll(15_000) });
   // W6-3 / B6-1: the last-resort stop's readiness from migration 0093 (null until it is applied)
   const dm = useQuery({ queryKey: ["deadman_state"], queryFn: () => api.deadmanState().then(readDeadmanState), retry: false, ...poll(60_000) });
@@ -80,7 +82,7 @@ export function SafetyScreen() {
   const live = paper && ["scheduled", "running", "paused"].includes(run.status), refresh = () => Promise.all([q.refetch(), dm.refetch(), retryOverview?.()]);
   const seen = healthLink(link, q.isError, q.error, !!overview);
   const h = q.data && { ...q.data, heartbeat: Array.isArray(q.data.heartbeat) ? newestBeats(q.data.heartbeat, overview?.heartbeat) : q.data.heartbeat };
-  const p = h ? pageFacts({ h, chipOf: () => engineChip({ ...(overview ?? {}), heartbeat: h.heartbeat } as never, run, h.events), run, overview, risk, red, link: seen, stops, dm: dm.data, dmFailed: dm.isError, netsOff: !paper || rp.isSuccess ? profile.netsOff : null, netsFailed: rp.isError, unread: q.isError }) : null;
+  const p = h ? pageFacts({ unsure, h, chipOf: () => engineChip({ ...(overview ?? {}), heartbeat: h.heartbeat } as never, run, h.events), run, overview, risk, red, link: seen, stops, dm: dm.data, dmFailed: dm.isError, netsOff: !paper || rp.isSuccess ? profile.netsOff : null, netsFailed: rp.isError, unread: q.isError }) : null;
   const part = p && h ? { h, p, run, risk, stops } : null, loading = !q.data && !q.isError;
   // Three parts, each on its own feet, in places that never change: an answer that lands, fails or breaks a part leaves the
   // controls where they are, with the command they are sending, its question and its error.

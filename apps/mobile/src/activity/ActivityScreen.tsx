@@ -57,7 +57,7 @@ export function ActivityScreen() {
     <View style={{ gap: t.space[4], paddingBottom: t.space[4] }}>
       <View style={{ gap: t.space[2] }}><T size="xl" accessibilityRole="header">Portfolio</T><ErrorBoundary name="Portfolio count" fallback={() => null}><PortfolioCount /></ErrorBoundary><PortfolioSeg at="activity" /></View>
       {/* one row, to the screen's edge */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginHorizontal: -t.space[4], flexGrow: 0 }} contentContainerStyle={{ alignItems: "center", gap: t.space[2], paddingHorizontal: t.space[4] }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginHorizontal: -t.space[4], marginVertical: -t.space[3], flexGrow: 0 }} contentContainerStyle={{ alignItems: "center", gap: t.space[2], paddingHorizontal: t.space[4], paddingVertical: t.space[3] /* room for the shadows */ }}>
         {a.filters.map(([k, l]) => <Chip key={k} label={l} on={filter === k} onPress={() => setFilter(k)} style={{ paddingHorizontal: t.space[4] }} />)}
         <Find value={symbol} set={(v) => setSymbol(cleanSymbol(v))} />
         {(a.testOnlyN > 0 || testOnly) && <Chip label={`Test only${a.testOnlyN ? ` · ${a.testOnlyN}` : ""}`} on={testOnly} accessibilityLabel="Test only: rules that are only measured, never traded" onPress={() => setTestOnly(!testOnly)} />}

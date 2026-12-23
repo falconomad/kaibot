@@ -1,23 +1,22 @@
 // Signed out, or signed in but not (yet) in: the web's pages/SignIn.tsx and Member.tsx, the same words from the same
-// module. The web's installed app is the pattern: a code to type, never a link to tap.
+// module: a code to type, or the e-mail's button, which opens this app (app/open.tsx).
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { isCode, LOST_AUTHENTICATOR } from "@kaibot/shared/mfa";
-import { ABOUT, APP_LEAD, APP_NOTE, APP_SENT, MEMBER_WHY, MFA_LEAD, WELCOME, gateWords } from "@kaibot/shared/signinwords";
+import { ABOUT, APP_LEAD, APP_SENT, MEMBER_WHY, MFA_LEAD, PHONE_NOTE, WELCOME, gateWords } from "@kaibot/shared/signinwords";
 import { useAuth } from "../auth";
 import { useOnline } from "../net";
 import { T } from "../ui/Text";
-import { Act, Field, InPage, LineLink, Problem, Small, Title } from "./Card";
+import { Act, Field, InPage, LineLink, Problem, Small, Title, WayIn } from "./Card";
 import { CodeEntry } from "./CodeEntry";
 import { codeDone, codeWaits } from "./step";
 
 /** The page for whoever is not inside (app/sign-in.tsx). */
 export function SignIn() {
   const { state } = useAuth();
-  if (state.kind === "needsSecondFactor") return <SecondFactor email={state.session.user.email} />;
-  if (state.kind === "member") return <Member name={state.name} />;
-  if (state.kind === "notOwner") return <NotOwner {...state} />;
-  return <EmailForm set={state.kind !== "unconfigured"} />;
+  if (state.kind === "member") return <WayIn glow={false}><Member name={state.name} /></WayIn>;
+  if (state.kind === "notOwner") return <WayIn glow={false}><NotOwner {...state} /></WayIn>;
+  return <WayIn glow>{state.kind === "needsSecondFactor" ? <SecondFactor email={state.session.user.email} /> : <EmailForm set={state.kind !== "unconfigured"} />}</WayIn>;
 }
 
 function EmailForm({ set }: { set: boolean }) {
@@ -37,7 +36,7 @@ function EmailForm({ set }: { set: boolean }) {
       <InPage>
         <Title>Enter the code from your email</Title>
         <T tone="text2">{APP_SENT(email.trim())}</T>
-        <Small>{APP_NOTE}</Small>
+        <Small>{PHONE_NOTE}</Small>
         <CodeEntry email={email} />
         <Act label="Use a different email" onPress={() => { setSent(false); void codeDone(); }} />
       </InPage>

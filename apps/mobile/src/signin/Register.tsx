@@ -7,7 +7,7 @@ import { REGISTER_LEAD } from "@kaibot/shared/signinwords";
 import { useAuth } from "../auth";
 import { Button } from "../ui/Button";
 import { T } from "../ui/Text";
-import { Act, Field, InPage, LineLink, Problem, Title } from "./Card";
+import { Act, Field, InPage, LineLink, Problem, Title, WayIn } from "./Card";
 import { CodeEntry } from "./CodeEntry";
 
 /** The web says "a link to finish"; on the phone it is the code of the same e-mail. */
@@ -29,15 +29,15 @@ export function Register() {
   };
   if (sent)
     return (
-      <InPage>
+      <WayIn glow><InPage>
         <Title>Check your email</Title>
         <T tone="text2">{`We sent a code to ${email.trim()}. Type it here to finish registering. After that, sign in any time with your email on the sign-in page.`}</T>
         <CodeEntry email={email} action="Finish registering" />
         <Button kind="link" label="Go to sign-in" onPress={toSignIn} />
-      </InPage>
+      </InPage></WayIn>
     );
   return (
-    <InPage>
+    <WayIn glow><InPage>
       <Title>Register with an invite</Title>
       <T tone="text2">{LEAD}</T>
       <Field label="Invite code" value={code} onChangeText={setCode} placeholder="XXXX-XXXX-XXXX-XXXX" autoCapitalize="characters" autoComplete="off" textContentType="none" />
@@ -46,6 +46,6 @@ export function Register() {
       {err && <Problem>{err}</Problem>}
       <Act primary label={busy ? "Checking…" : "Register"} busy={busy} disabled={!ready} onPress={() => void go()} />
       <LineLink before="Have an account?" link="Sign in" onPress={toSignIn} />
-    </InPage>
+    </InPage></WayIn>
   );
 }

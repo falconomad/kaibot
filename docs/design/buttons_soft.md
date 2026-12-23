@@ -21,3 +21,12 @@ state on every button, a 44 px target, and a destructive action is never the pro
 - A button that is a row, a tile, a tab or a bare icon keeps its own look. A new push button with a class of its own
   must be added to the list in `app.css`, or carry one of the classes above.
 - In a sheet, the answers to a question are the same width, one under the other (`.sheet-actions`).
+
+## The iPhone and Android app
+
+- Same colours and shadows: `npm run tokens` reads them from the web's CSS (`theme.shadow`, `theme.c`), and
+  `apps/mobile/src/ui/soft.ts` draws the five faces: `raised`, `main`, `end`, `on` (a chosen filter), `thumb`.
+- Use `Button`, `Chip`, `Segmented` or `StepButton`. Anything else that is a button: `<Press face="raised">`. A `Press`
+  without a face is a row, a tile or a bare icon and stays flat.
+- A row of buttons that scrolls sideways needs 12 px above and below, or the phone cuts the shadows.
+- Android 9 draws the outer shadow only; Android 8 and older draw none (React Native's `boxShadow`).

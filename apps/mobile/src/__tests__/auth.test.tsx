@@ -29,6 +29,8 @@ const show = async (client: NativeClient | null, ui = <Inside />) => {
 const press = (name: string) => fireEvent.press(screen.getByRole("button", { name }));
 const type = (label: string, v: string) => fireEvent.changeText(screen.getByLabelText(label), v);
 const alert = () => screen.getByRole("alert");
+// the blue glow: at signing in and registering only (owner, 23 Dec 2026)
+const lit = () => screen.queryByTestId("glow", { includeHiddenElements: true }) !== null;
 const mem = new Map<string, string>();
 const quiet = ["log", "info", "warn", "error"] as const;
 let logged: unknown[][];
@@ -50,7 +52,7 @@ afterEach(async () => {
 });
 
 describe("the e-mail and its code", () => {
-  const start = async (o = fakeClient({ rpc: { kb_claim_owner: true } })) => { await show(o.client); await screen.findByText(ABOUT); return o; };
+  const start = async (o = fakeClient({ rpc: { kb_claim_owner: true } })) => { await show(o.client); await screen.findByText(ABOUT); expect(lit()).toBe(true); return o; };
 
   test("the phone ended the app while she read the e-mail: the code is asked for at once, for the same address", async () => {
     await codeSent("owner@example.com");
@@ -109,6 +111,7 @@ describe("the second factor", () => {
     const o = fakeClient({ session: sessionOf({ factor: true }), rpc: { kb_claim_owner: true } });
     await show(o.client);
     expect(await screen.findByText(/^Two-factor sign-in is on for someone@example\.com\./)).toBeTruthy();
+    expect(lit()).toBe(true);
     expect(o.calls).toEqual([]);
     o.auth.mfa.challengeAndVerify.mockResolvedValueOnce({ error: { code: "mfa_verification_failed", message: "Invalid TOTP code entered" } });
     await type("6-digit code", "123 456");
@@ -125,6 +128,7 @@ describe("the second factor", () => {
 describe("register with an invite", () => {
   const fill = async (o: ReturnType<typeof fakeClient>) => {
     await show(o.client, <Register />);
+    expect(lit()).toBe(true);
     expect(screen.getByRole("button", { name: "Register" })).toBeDisabled();
     await type("Invite code", "ABCD-1234 "); await type("Your name", " Sam "); await type("Email", "owner@example.com");
     await press("Register");
@@ -158,6 +162,7 @@ describe("whose dashboard it is", () => {
     const o = fakeClient({ session, rpc: { kb_claim_owner: false, kb_me: { owner: false, member: false, helper: false, name: null, can_invite: false }, kb_profile_repair: false } });
     await show(o.client);
     expect(await screen.findByText("Not your dashboard")).toBeTruthy();
+    expect(lit()).toBe(false);
     expect(o.calls.map((c) => c.fn)).toEqual(["kb_claim_owner", "kb_me", "kb_profile_repair"]);
     await press("Sign out");
     expect(await screen.findByText(ABOUT)).toBeTruthy();
@@ -167,6 +172,7 @@ describe("whose dashboard it is", () => {
     const o = fakeClient({ session, rpc: { kb_claim_owner: false, kb_profile_repair: true, kb_me: () => ({ owner: false, member: asked++ > 0, helper: false, name: "Sam", can_invite: false }) } });
     await show(o.client);
     expect(await screen.findByText("Welcome, Sam")).toBeTruthy();
+    expect(lit()).toBe(false);
   });
   test("the check fails: said, not taken for a no; Try again asks again", async () => {
     let up = false;

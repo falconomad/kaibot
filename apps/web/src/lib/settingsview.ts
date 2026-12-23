@@ -6,6 +6,7 @@ import { NAME } from "../brand/brand";
 import { day, money } from "./fmt";
 import { BOOK_LEVELS, LEVELS } from "./model";
 import { bookLine } from "./multiday";
+import { MAYBE_PAUSED, PAUSED_OR_ON } from "./pausewords";
 
 export const STATUS: Record<string, string> = {
   scheduled: "starts at the next open", running: "running", paused: "paused (no new entries)", stopped: "stopped by you",
@@ -30,7 +31,7 @@ export function runStateSentence(run: Run, next: { level: Level; from: string } 
   if (run.kind === "replay") return "Replays are read-only: nothing in them can change.";
   if (run.status === "scheduled" || (run.status === "running" && !run.started_on)) return `It waits for the next open; ${change}.`;
   if (run.status === "running") return `It is running; ${change}.`;
-  if (run.status === "paused") return `It is paused: no new buys; ${change}.`;
+  if (run.status === "paused") return `${run.unsure ? PAUSED_OR_ON : "It is paused: no new buys"}; ${change}.`;
   return `It is ${STATUS[run.status] ?? run.status}${run.end_reason ? ` (${run.end_reason})` : ""}, and its record is read-only.`;
 }
 
@@ -46,7 +47,7 @@ export type SectionId = (typeof SECTIONS)[number]["id"];
 
 /** A run's row: "running", "ended · read-only", then its dates and its pot. */
 export const runTile = (r: Run) => { const live = LIVE.includes(r.status); return {
-  live, name: r.label ?? `Run ${r.id}`, state: `${r.kind === "paper" ? "" : "replay · "}${STATUS[r.status] ?? r.status}${live ? "" : " · read-only"}`,
+  live, name: r.label ?? `Run ${r.id}`, state: `${r.kind === "paper" ? "" : "replay · "}${r.unsure ? MAYBE_PAUSED : STATUS[r.status] ?? r.status}${live ? "" : " · read-only"}`,
   dates: `${r.started_on ? day(r.started_on) : "not started"}${r.ended_on ? ` to ${day(r.ended_on)}` : ""} · ${money(r.amount_usd)}` }; };
 export const RUNS_WORDS = {
   change: "A level change never applies mid-session: it applies from the next open, and the results since your last change are shown on their own. Pause buying or sell everything on",

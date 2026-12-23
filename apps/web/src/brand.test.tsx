@@ -51,7 +51,8 @@ describe("the display name is written once, in lowercase", () => {
   it("the source never spells the name: no string or JSX text writes it, in either form or any case", () => {
     const sources = import.meta.glob("./**/*.{ts,tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
     // brand.ts is the one module that writes the name, knows the earlier one (brandText) and the repo's folder (REPO_DIR).
-    const files = Object.keys(sources).filter((f) => !/\.test\.tsx?$/.test(f) && !/\/testkit[^/]*$/.test(f) && f !== "./brand/brand.ts");
+    const files = Object.keys(sources).filter((f) => !/\.test\.tsx?$/.test(f) && !/\/testkit[^/]*$/.test(f) && f !== "./brand/brand.ts"
+      && f !== "./lib/openlink.ts"); // the phone app's scheme and package id: names for the phone, never shown (openlink.dom.test.tsx pins them to app.json)
     expect(files.length).toBeGreaterThan(40);
     const found: string[] = [];
     for (const f of files) {
@@ -216,7 +217,7 @@ describe("the logo: Design's Rising k, drawn from the delivered files", () => {
     expect(text(signIn)).toMatch(/^PAPER Sign in/);
     const sources = import.meta.glob("./**/*.tsx", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
     const draws = Object.keys(sources).filter((f) => !/\.test\.tsx$/.test(f) && /brand\/logo\/|<Logo\b/.test(sources[f])).sort();
-    expect(draws).toEqual(["./components/Logo.tsx", "./components/Shell.tsx", "./pages/Onboarding.tsx", "./pages/Register.tsx",
+    expect(draws).toEqual(["./components/Logo.tsx", "./components/Shell.tsx", "./pages/Onboarding.tsx", "./pages/OpenLink.tsx", "./pages/Register.tsx",
       "./pages/SignIn.tsx", "./pages/SignUp.tsx"]);
   });
 
@@ -283,7 +284,7 @@ describe("the logo: Design's Rising k, drawn from the delivered files", () => {
     expect(render(<SignIn />)).toMatch(/<div class="brand-row">(<span class="logo-box">)?<svg class="logo logo-word logo-lg[^]*?<span class="pill">PAPER<\/span><\/div>/);
     const sources = import.meta.glob("./**/*.tsx", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
     const shown = Object.keys(sources).filter((f) => !/\.test\.tsx$/.test(f) && /className="pill"/.test(sources[f])).sort();
-    expect(shown).toEqual(["./components/Shell.tsx", "./pages/Onboarding.tsx", "./pages/Register.tsx", "./pages/SignIn.tsx", "./pages/SignUp.tsx"]);
+    expect(shown).toEqual(["./components/Shell.tsx", "./pages/Onboarding.tsx", "./pages/OpenLink.tsx", "./pages/Register.tsx", "./pages/SignIn.tsx", "./pages/SignUp.tsx"]);
   });
 
   it("from 761 px no page title is set larger than the header's logo (25 Nov 2026; on phones the approved prototype's 20 px logo is smaller)", () => {

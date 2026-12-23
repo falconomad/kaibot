@@ -40,7 +40,7 @@ export function NewRuleScreen() {
     <Screen back={RULES_BACK} title="New rule" testID="new-rule">
       <Card>
         <Field label={IDEA.label} value={text} placeholder={IDEA.hint} maxLength={IDEA_MAX} multiline style={{ minHeight: 112, paddingVertical: t.space[3], textAlignVertical: "top" }} onChangeText={(x) => { setText(x); if (!ask.isPending) ask.reset(); }} />
-        <Button full primary icon={<Icon d={ICONS.spark} size={18} color={t.c.onSea} />} label={ask.isPending ? IDEA.busy : IDEA.go} busy={ask.isPending} disabled={!idea} onPress={() => once(() => ask.mutateAsync(idea))} />
+        <Button full primary icon={<Icon d={ICONS.spark} size={18} color={t.c.onMain} />} label={ask.isPending ? IDEA.busy : IDEA.go} busy={ask.isPending} disabled={!idea} onPress={() => once(() => ask.mutateAsync(idea))} />
         {answer && <T size="sm" accessibilityLiveRegion="polite" accessibilityRole="alert">{answer}</T>}
         <Cap>{IDEA.note}</Cap>
       </Card>

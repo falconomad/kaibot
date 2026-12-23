@@ -1,4 +1,4 @@
-// What stands under Portfolio's rows: the book's checks, the sector weights, the next close, and Closed's sold list. The
+// What stands under Portfolio's rows: what is wrong with the book's checks, the sector weights, the next close, and Closed's sold list. The
 // words come from lib/portfolioview.ts, which the web's page draws too.
 import { View } from "react-native";
 import type { Book } from "@kaibot/shared/book";
@@ -16,21 +16,23 @@ import { Icon } from "../ui/Icon";
 import { Change, ExpNotes, StockRow } from "../ui/StockParts";
 import { T, type TextTone } from "../ui/Text";
 
-const RING = "M12 3 A9 9 0 1 0 12 21 A9 9 0 1 0 12 3 ", OK = `${RING}M8 12.4 l2.7 2.7 L16 9.6`, BAD = `${RING}M9 9 l6 6 M15 9 l-6 6`;
-function Check({ ok, label, text }: { ok: boolean; label: string; text: string }) {
+const BAD = "M12 3 A9 9 0 1 0 12 21 A9 9 0 1 0 12 3 M9 9 l6 6 M15 9 l-6 6";
+function Check({ label, text }: { label: string; text: string }) {
   const t = useTheme();
   return (
-    <View accessible accessibilityLabel={`${label}: ${ok ? "" : "Problem: "}${text}`} style={{ flexDirection: "row", gap: t.space[2] }}>
-      <View style={{ paddingTop: 3 }}><Icon d={ok ? OK : BAD} size={14} stroke={2.4} color={ok ? t.c.pass : t.c.fail} /></View>
+    <View accessible accessibilityLabel={`${label}: Problem: ${text}`} style={{ flexDirection: "row", gap: t.space[2] }}>
+      <View style={{ paddingTop: 3 }}><Icon d={BAD} size={14} stroke={2.4} color={t.c.fail} /></View>
       <View style={{ flex: 1 }}><T size="cap" caps tone="text2">{label}</T><T size="sm">{text}</T></View>
     </View>
   );
 }
+/** Only what is wrong: Safety's rows "Stop orders" and "Records and broker" say both facts at all times. */
 export function BookChecks({ b, exits }: { b: Book; exits?: Record<string, string> }) {
-  const t = useTheme(), { stops, books } = bookCheckWords(b, exits), bad = !stops.ok || !books.ok;
+  const t = useTheme(), { stops, books } = bookCheckWords(b, exits);
+  if (stops.ok && books.ok) return null;
   return (
-    <View testID="book-checks" accessibilityRole={bad ? "alert" : undefined} accessibilityLiveRegion="polite" style={{ gap: t.space[2], paddingVertical: t.space[3], paddingHorizontal: t.space[4], borderRadius: t.radius.row, backgroundColor: t.c.surface2, borderWidth: bad ? 1 : 0, borderColor: t.c.fail }}>
-      <Check ok={stops.ok} label="Safety stops" text={stops.text} /><Check ok={books.ok} label="Books" text={books.text} />
+    <View testID="book-checks" accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ gap: t.space[2], paddingVertical: t.space[3], paddingHorizontal: t.space[4], borderRadius: t.radius.row, backgroundColor: t.c.surface2, borderWidth: 1, borderColor: t.c.fail }}>
+      {!stops.ok && <Check label="Safety stops" text={stops.text} />}{!books.ok && <Check label="Books" text={books.text} />}
     </View>
   );
 }

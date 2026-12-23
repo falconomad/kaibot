@@ -19,6 +19,7 @@ import { Press } from "../ui/Press";
 import { Screen } from "../ui/Screen";
 import { Sheet } from "../ui/Sheet";
 import { ErrorState, Loading } from "../ui/States";
+import { groove } from "../ui/soft";
 import { T } from "../ui/Text";
 import { Toggle } from "../ui/Toggle";
 import { buzz, useBackCloses } from "../ui/platform";
@@ -99,9 +100,9 @@ function LevelScreen({ kind, s, back }: { kind: "guided" | "flexible"; s: Profil
 export function LevelDial({ level, onChange }: { level: Level; onChange: (l: Level) => void }) {
   const t = useTheme();
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel="How bold" style={{ flexDirection: "row", gap: t.space[1], backgroundColor: t.c.surface, borderWidth: 1, borderColor: t.c.line, borderRadius: t.radius.pill, padding: t.space[1] }}>
-      {LEVEL_ORDER.map((l) => <Press key={l} accessibilityRole="radio" accessibilityLabel={LEVELS[l].name} accessibilityState={{ checked: l === level, selected: l === level }} onPress={() => { if (l !== level) { buzz("tick"); onChange(l); } }}
-        style={{ flex: 1, minHeight: t.size.tap, borderRadius: t.radius.pill, alignItems: "center", justifyContent: "center", backgroundColor: l === level ? t.c.text : "transparent" }}><T size="sm" weight="600" style={{ color: l === level ? t.c.bg : t.c.text2 }}>{LEVELS[l].name}</T></Press>)}
+    <View accessibilityRole="radiogroup" accessibilityLabel="How bold" style={groove(t)}>
+      {LEVEL_ORDER.map((l) => <Press key={l} face={l === level ? "thumb" : undefined} accessibilityRole="radio" accessibilityLabel={LEVELS[l].name} accessibilityState={{ checked: l === level, selected: l === level }} onPress={() => { if (l !== level) { buzz("tick"); onChange(l); } }}
+        style={{ flex: 1, minHeight: t.size.tap, borderRadius: t.radius.pill, alignItems: "center", justifyContent: "center" }}><T size="sm" weight="600" style={{ color: l === level ? t.c.text : t.c.text2 }}>{LEVELS[l].name}</T></Press>)}
     </View>
   );
 }

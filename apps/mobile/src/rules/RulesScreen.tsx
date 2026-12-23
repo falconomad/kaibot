@@ -42,7 +42,7 @@ export function RulesScreen() {
         <ListRow to={live ? savedPath(live.id) : "/rule"} lead={<CardChip big icon={VIEW_ICON.trend} tone="violet" />} sub={live ? `Version ${live.version}` : exp ? experimentView(exp).text : "Paper only"}
           title={<><T size="cap" tone="text2">Running on paper</T><T size="lg" weight="600">{live?.name ?? (q.isPending || (q.isError && !q.data) ? MAIN_RUN : "Trend momentum")}</T></>} />
       </ListCard>
-      <Button full primary label="New rule" icon={<Icon d="plus" size={18} color={t.c.onSea} />} onPress={() => go(NEW_RULE)} />
+      <Button full primary label="New rule" icon={<Icon d="plus" size={18} color={t.c.onMain} />} onPress={() => go(NEW_RULE)} />
 
       <SectionHead count={count ? String(count) : undefined}>My rules</SectionHead>
       {q.isPending ? <ListLoading rows={2} label="Loading your rules" />

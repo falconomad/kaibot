@@ -46,7 +46,7 @@ function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
       {just === p.version && <SaveLine state={{ kind: "saved", version: just, changed: true }} tests={hasTest(caps) ? testOn(caps, eff) : undefined} />}
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: t.space[3], rowGap: t.space[1] }}><T size="sm" tone="text2">{`${main ? "Running on paper" : side ? "On paper beside the main run" : "Not started"} · version ${p.version}`}</T><NetWord off={netsOff(caps, eff).length} /></View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: t.space[2] }}>
-        {!main && <Button primary icon={<Icon d={ICONS.play} size={18} color={t.c.onSea} />} label="Start on paper" onPress={() => setStart(true)} style={{ flexGrow: 1, flexBasis: 180 }} />}
+        {!main && <Button primary icon={<Icon d={ICONS.play} size={18} color={t.c.onMain} />} label="Start on paper" onPress={() => setStart(true)} style={{ flexGrow: 1, flexBasis: 180 }} />}
         <Button label={draft ? "Go on editing" : "Edit"} onPress={() => router.push(editPath(p.id) as never)} style={{ flexGrow: 1, flexBasis: 110 }} />
         <Button label="Copy" onPress={() => open(p.settings, "stocks", true)} style={{ flexGrow: 1, flexBasis: 110 }} />
       </View>
