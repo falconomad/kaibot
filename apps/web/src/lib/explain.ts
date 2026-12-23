@@ -54,7 +54,7 @@ export const ruleLabel = (code: string) => { const t = ruleStatusText(code); ret
 /** Why a trade closed (trade.exit_reason). */
 export const EXIT_TEXT: Record<string, string> = {
   stop: "stop hit", target: "target reached", trail: "trailing stop", time: "closed at 15:55 ET (end of day)",
-  moc: "sold at the close", manual: "closed by you", daily_stop: "daily loss stop: everything sold",
+  moc: "sold at the close", manual: "closed by you", daily_stop: "daily loss stop: the day trades sold",
   run_drawdown: "run loss limit: everything sold", carried_over: "closed: left over from an earlier day",
   watchdog: "closed by the watchdog", deadman: "closed by the dead-man check",
 };

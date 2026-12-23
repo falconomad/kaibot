@@ -258,7 +258,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--sea); }
 .chart-foot { margin-top: var(--sp-3); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-3); }
 .chart-foot .chart-views { margin-top: 0; }
 .chart-notes { margin: 0 0 var(--sp-2); font-size: var(--t-cap); color: var(--text-2); }
-.chart-notes > summary { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 32px; cursor: pointer; list-style: none; }
+.chart-notes > summary { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); cursor: pointer; list-style: none; }
 .chart-notes > summary::-webkit-details-marker { display: none; }
 .chart-i { display: inline-grid; place-items: center; width: 18px; height: 18px; border: 1px solid var(--rule-strong); border-radius: var(--r-pill);
   font-size: var(--t-cap); font-style: italic; font-weight: 600; line-height: 1; }
@@ -917,3 +917,8 @@ html { -webkit-tap-highlight-color: transparent; }
 .ptr { position: relative; display: flex; align-items: flex-end; justify-content: center; overflow: hidden; min-height: 28px;
   font-size: var(--t-sm); color: var(--text-2); padding-bottom: var(--sp-2); }
 .ptr-ready, .ptr-busy { color: var(--text); }
+/* on several pages, so not in one page's stylesheet (lazycss.test.ts): a button as a link, the way back, a warning in words */
+.linkish { background: none; border: 0; padding: 0; min-height: 44px; color: var(--text); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; font: inherit; }
+.rules-back { margin: 0 0 calc(var(--sp-3) * -1); font-size: var(--t-sm); }
+.rules-back a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; color: var(--sea-text); text-decoration: none; }
+.kb-warn { color: var(--warn-text); }

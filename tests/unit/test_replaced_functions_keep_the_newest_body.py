@@ -1,0 +1,65 @@
+"""Audit 8 O8-1 (#2038): a migration that replaces a function starts from that function's NEWEST earlier body.
+
+0109 replaced kaibot.deadman_tick from 0093's body and so took out what 0102 had added; its own test compared with 0093
+too. Here every `create or replace function` from 0103 on is compared with the newest earlier definition of the same
+signature: a code line that is gone must be listed in GONE with the reason."""
+
+from __future__ import annotations
+
+import re
+from collections import Counter
+from pathlib import Path
+
+MIG = Path(__file__).resolve().parents[2] / "migrations"
+FIRST = "0103"
+GONE = {  # (migration, function): (code lines of the newest earlier body that it changes or drops, why)
+    ("0111", "public.kb_profile_save"): (2, "the level change names its run (#1999)"),
+}
+
+
+def _args(sig: str) -> str:
+    """The argument types: names and defaults dropped, so an overload is its own function."""
+    out = []
+    for a in filter(None, (x.strip() for x in re.split(r",(?![^(]*\))", sig))):
+        out.append(re.split(r"\s+default\s+|\s*=\s*", a.lower())[0].split()[-1])
+    return ",".join(out)
+
+
+def definitions(path: Path):
+    s = path.read_text()
+    for m in re.finditer(r"create\s+(?:or\s+replace\s+)?function\s+([\w.]+)\s*\(((?:[^()]|\([^()]*\))*)\)", s, re.I):
+        q = re.search(r"\bas\s+(\$\w*\$)", s[m.end():], re.I)
+        if q:
+            a = m.end() + q.end()
+            yield m.group(1).lower(), _args(m.group(2)), s[a:s.index(q.group(1), a)]
+
+
+def _code(body: str) -> Counter:
+    lines = (re.sub(r"\s*--.*", "", ln).strip() for ln in body.splitlines())
+    return Counter(ln for ln in lines if ln)
+
+
+def lost(files) -> dict:
+    newest, out = {}, {}
+    for p in files:
+        n = p.name[:4]
+        for name, args, body in definitions(p):
+            before = newest.get((name, args))
+            if n >= FIRST and before is not None:
+                gone = _code(before[1]) - _code(body)
+                if gone:
+                    out[(n, name)] = (before[0], sorted(gone.elements()))
+            newest[(name, args)] = (n, body)
+    return out
+
+
+def test_no_replaced_function_drops_a_line_of_its_newest_earlier_body():
+    for key, (since, lines) in lost(sorted(MIG.glob("0*.sql"))).items():
+        assert len(lines) <= GONE.get(key, (0, ""))[0], f"{key} drops code of {since}'s body: {lines}"
+
+
+def test_the_check_sees_a_body_built_from_an_older_one(tmp_path):
+    fn = "create or replace function kaibot.f(p_now timestamptz default null) returns text as $$\nbegin\n{}end $$;\n"
+    for n, body in (("0093", "a;\n"), ("0102", "a;\nalarm;\n"), ("0109", "a;\nnet off;\n")):
+        (tmp_path / f"{n}_x.sql").write_text(fn.format(body))
+    assert lost(sorted(tmp_path.glob("*.sql"))) == {("0109", "kaibot.f"): ("0102", ["alarm;"])}

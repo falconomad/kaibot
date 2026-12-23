@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 from test_run_profiles_sql import OTHER, OWNER, PG, do_save, err, j, lit, needs_pg, psql
@@ -102,9 +103,29 @@ def trial(tid, ts="2026-12-23T10:00:00Z", spec="trend_momentum~nofilter", mode="
          f"('side-test-{tid}', '{ts}', 'trend_momentum', {n}, {lit(row)});", role=None)
 
 
+def finished_session(now: datetime) -> date:
+    """Audit 8, T8-10: the last session `kb_side_run_record` takes as finished (0108: 16:00 New York on every day).
+    On an early close (24 Dec) the exchange's own answer names today from 13:00 on, three hours before the database
+    does, and these tests failed there."""
+    d = last_session_closed_by(now)
+    at_four = datetime.combine(d, time(16), tzinfo=ZoneInfo("America/New_York"))
+    return d if at_four <= now else last_session_closed_by(open_utc(d))
+
+
+def test_the_finished_session_on_an_early_close_a_holiday_and_an_ordinary_day():
+    def at(day, hhmm):
+        return datetime.fromisoformat(f"{day}T{hhmm}:00").replace(tzinfo=ZoneInfo("America/New_York"))
+
+    for now, want in ((at("2026-12-24", "12:00"), "2026-12-23"), (at("2026-12-24", "14:00"), "2026-12-23"),
+                      (at("2026-12-24", "16:00"), "2026-12-24"), (at("2026-12-25", "12:00"), "2026-12-24"),
+                      (at("2026-12-28", "15:59"), "2026-12-24"), (at("2026-12-28", "16:00"), "2026-12-28"),
+                      (at("2027-01-02", "09:00"), "2026-12-31")):
+        assert str(finished_session(now)) == want, now
+
+
 def past(sid, n=4):
     """Back-dates a side run (and its profile's versions) by n sessions; the sessions it may record."""
-    last = last_session_closed_by(datetime.now(UTC))
+    last = finished_session(datetime.now(UTC))
     days = sessions(last - timedelta(days=20), last)[-n:]
     at = (open_utc(days[0]) - timedelta(hours=1)).isoformat()
     psql(f"set session_replication_role = replica; update kaibot.side_run set created_at = '{at}' where id = {sid}; "
@@ -256,7 +277,7 @@ def test_a_session_before_the_start_is_refused(db):
     p = do_save("guided", "Bold", {"level": "aggressive"})
     live()
     r = j(start(p["id"]))
-    day = last_session_closed_by(datetime.now(UTC))
+    day = finished_session(datetime.now(UTC))
     assert "not a finished session of this side run" in err(record(r["id"], None, day), HELPER)
 
 
@@ -331,7 +352,7 @@ def test_the_evening_job_against_the_real_functions(db, monkeypatch):
     monkeypatch.setattr(sr, "around_close", lambda now: False)  # whatever the time of day the suite runs
     m, info = dr.load_fixture(dr.FIXTURE)
     d0 = DailyData.from_market(m)
-    end = last_session_closed_by(datetime.now(UTC))
+    end = finished_session(datetime.now(UTC))
     alld = sessions(end - timedelta(days=900), end)[-len(d0.dates):]
     names = {f.name for f in dataclasses.fields(DailyData)}
     data = DailyData(**{k: v for k, v in vars(d0).items() if k in names and k != "dates"},
