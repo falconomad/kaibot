@@ -55,8 +55,9 @@ const STATE_TEXT: Record<string, string> = {
 };
 
 /** M-2 (#1279): this page's own link: the device is offline, or the last read of the database failed.
- *  `answered`: it failed with an answer, an error of any code. `since`: the time of the last good answer (ms), or null. */
-export interface PageLink { offline: boolean; dbDown: boolean; answered?: boolean; since: number | null }
+ *  `answered`: it failed with an answer, an error of any code. `off`: kaibo's health still answers and saw no fresh
+ *  check-in: it is off, not unknown. `since`: the time of the last good answer (ms), or null. */
+export interface PageLink { offline: boolean; dbDown: boolean; answered?: boolean; off?: boolean; since: number | null }
 export interface EngineChip { dot: string; text: string; sub: string; live: boolean;
   /** M-2: the page lost its connection; the engine's state is unknown, not "off" */
   lost?: boolean;
@@ -83,7 +84,7 @@ export function engineChip(o: Overview | undefined, run: Run, events?: HealthEve
   if (run.kind === "replay") return { dot: "var(--ai)", text: "Replay", sub: "past data", live: false, asleep: false, note: "" };
   // M-2 (#1279): with no connection (the device's, or to the database) a heartbeat this page holds only ages: past its
   // limit it says nothing about the engine. "Connection lost", amber, never "off" or "needs you".
-  if (link && (link.offline || link.dbDown) && (!beat || (nowMs - new Date(beat.ts).getTime()) / 1000 > 90)) {
+  if (link && (link.offline || (link.dbDown && !link.off)) && (!beat || (nowMs - new Date(beat.ts).getTime()) / 1000 > 90)) {
     const since = link.since !== null ? ` since ${hm(link.since)}` : "";
     const what = link.offline ? "this device is offline" : link.answered ? DB_ERROR : `no answer from ${NAME}'s database`, text = link.answered && !link.offline ? "State unknown" : "Connection lost";
     return { dot: "var(--stale)", text, sub: `${what}${since}`, live: false, asleep: false, lost: true,

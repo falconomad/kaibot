@@ -9,14 +9,15 @@ import { serverNow } from "./serverclock";
 import type { StopFacts } from "./stopfacts";
 import { tradingState } from "./tradingstate";
 
-/** The link of the answer that this page draws, kaibo's health: its own failed re-read is "not known" whatever the error; an
- *  overview that answered with an error says nothing about it while the health still comes (W9-5). */
-export const healthLink = (link: Link | null | undefined, failed: boolean, error: unknown): Link => ({ offline: !!link?.offline, dbDown: failed || (!!link?.dbDown && !link.answered), answered: failed && !dbUnreachable(error) });
+/** How well this page still sees kaibo. Its check-in comes with two reads, so one that fails takes nothing away: only when
+ *  the health answer fails and there is no overview, or the overview fails and the health found nothing out (W9-5). */
+export const healthLink = (link: Link | null | undefined, failed: boolean, error: unknown, overview: boolean): Link => ({ offline: !!link?.offline, dbDown: !!link?.dbDown || (failed && !overview), off: !!link?.off,
+  answered: link?.dbDown ? !!link.answered : failed && !dbUnreachable(error) });
 
 /** The chip's fields that this page reads. */
 export interface EngineChip { live: boolean; asleep: boolean; text: string; sub: string; note: string; journal?: boolean; checking?: boolean; host?: string }
 type Input = { /** the engine's chip from the same answer (the shell's engineChip) */ chipOf: () => EngineChip; h: Health; run: Run; overview: Overview | undefined; risk?: { severity: string; items: string[] } | null; red?: string[]; link?: Link | null; stops: StopFacts;
-  dm: DeadmanState | null | undefined; dmFailed: boolean; netsOff: string[] | null; netsFailed: boolean };
+  dm: DeadmanState | null | undefined; dmFailed: boolean; netsOff: string[] | null; netsFailed: boolean; /** the health answer's last re-read failed */ unread?: boolean };
 function build(o: Input) {
   const { h, run, overview, risk, red, stops, dm } = o;
   const chip = o.chipOf();
@@ -29,7 +30,7 @@ function build(o: Input) {
   const hero = heroView({ run, chip, ts, beat: engine, lost, answered: !o.link?.offline && !!o.link?.answered, red: red?.length ? red : risk?.severity === "breach" ? risk.items : [], warn: risk?.severity === "warn" ? risk.items : [] });
   return { chip, view, ts, line, lost, hero, facts: heroFacts({ run, chip, beat: engine, lost, tone: hero.tone }),
     rows: checkRows({ checks: view.checks, dead: view.dead, dm, dmFailed: o.dmFailed, engine, guard: h.heartbeat.find((b) => b.process === "watchdog"), recon: view.recon,
-      lastRead: haltFeedFrom(engine?.detail)?.lastRead ?? null, chip, lost, netsOff: o.netsOff, netsFailed: o.netsFailed }) };
+      lastRead: haltFeedFrom(engine?.detail)?.lastRead ?? null, chip, lost, unread: o.unread, netsOff: o.netsOff, netsFailed: o.netsFailed }) };
 }
 /** Null when the answer has a shape this page cannot read: it then says so, and the controls beside it stay (#1933). */
 export function pageFacts(o: Input): ReturnType<typeof build> | null {

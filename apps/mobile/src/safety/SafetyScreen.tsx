@@ -19,6 +19,7 @@ import { refusedPayloadText } from "@kaibot/shared/healthwords";
 import { noDecisionFacts } from "@kaibot/shared/statusrows";
 import { LEVELS } from "@kaibot/shared/model";
 import { LOADING_FIGURES, NET_OFF, UNKNOWN_HOLDINGS, UNREAD, checkTally, pauseCaption } from "@kaibot/shared/safetycards";
+import { newestBeats } from "@kaibot/shared/engineseen";
 import { healthLink, pageFacts } from "@kaibot/shared/safetypage";
 import { engineChip } from "@kaibot/shared/shellstate";
 import { UNKNOWN_STOPS, holdingsLine } from "@kaibot/shared/stopfacts";
@@ -75,9 +76,10 @@ export function SafetyScreen() {
   const paper = run.kind === "paper", rp = useRunProfile(run.id, paper), profile = runFacts(run, rp.data);
   useTick(5_000);
   const live = paper && ["scheduled", "running", "paused"].includes(run.status), refresh = () => Promise.all([q.refetch(), dm.refetch(), retryOverview?.()]);
-  const seen = healthLink(link, q.isError, q.error);
-  const p = q.data ? pageFacts({ h: q.data, chipOf: () => engineChip({ ...(overview ?? {}), heartbeat: q.data.heartbeat } as never, run, q.data.events), run, overview, risk, red, link: seen, stops, dm: dm.data, dmFailed: dm.isError, netsOff: !paper || rp.isSuccess ? profile.netsOff : null, netsFailed: rp.isError }) : null;
-  const part = p && q.data ? { h: q.data, p, run, risk, stops } : null, loading = !q.data && !q.isError;
+  const seen = healthLink(link, q.isError, q.error, !!overview);
+  const h = q.data && { ...q.data, heartbeat: Array.isArray(q.data.heartbeat) ? newestBeats(q.data.heartbeat, overview?.heartbeat) : q.data.heartbeat };
+  const p = h ? pageFacts({ h, chipOf: () => engineChip({ ...(overview ?? {}), heartbeat: h.heartbeat } as never, run, h.events), run, overview, risk, red, link: seen, stops, dm: dm.data, dmFailed: dm.isError, netsOff: !paper || rp.isSuccess ? profile.netsOff : null, netsFailed: rp.isError, unread: q.isError }) : null;
+  const part = p && h ? { h, p, run, risk, stops } : null, loading = !q.data && !q.isError;
   // Three parts, each on its own feet, in places that never change: an answer that lands, fails or breaks a part leaves the
   // controls where they are, with the command they are sending, its question and its error.
   return (

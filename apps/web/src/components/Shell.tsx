@@ -1,6 +1,6 @@
 import { type EngineDot, type PageLink, type RunCtx, shellFacts } from "../lib/shellstate";
 import { useQuery } from "@tanstack/react-query";
-import { Suspense, ViewTransition, lazy, memo, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { Suspense, ViewTransition, lazy, memo, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useOutletContext } from "react-router-dom";
 import { RunSwitch } from "../profiles/RunSwitch";
 import { api } from "../lib/api";
@@ -34,6 +34,7 @@ import { CREDIT_URL } from "../lib/logos";
 import { useDrawOnView } from "../lib/motion";
 import { KeptPages, slotOf } from "./KeptPages";
 import { FreshNote } from "./Fresh";
+import { newestBeats, seenOff } from "../lib/engineseen";
 import { DB_DOWN, DB_DOWN_WHY, DB_ERROR, dbUnreachable, lastSeenText } from "../lib/ownernotes";
 import { serverNow } from "../lib/serverclock";
 
@@ -336,6 +337,8 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   // Engine and Activity use, so Home reads the same answer. #886 (W-12): asked for every paper run now, not only while
   // the engine is not live: its `now` is the database's clock that every heartbeat age is measured on.
   const healthQ = useQuery({ queryKey: ["health"], queryFn: api.health, enabled: !!run && run.kind === "paper", retry: false, ...poll(60_000) });
+  // while the overview fails, the health answer may still bring a newer check-in (lib/engineseen.ts)
+  const told = useMemo(() => overview.data && overview.isError && healthQ.data ? { ...overview.data, heartbeat: newestBeats(overview.data.heartbeat, healthQ.data.heartbeat) } : overview.data, [overview.data, overview.isError, healthQ.data]);
   const online = useOnline();
   useTick(15_000);
   useTabTapTop();
@@ -368,16 +371,16 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   // the risk strip and the meters are worked out from live answers only (they wait, as before the first answer); every
   // other page, Safety's Pause and Sell everything among them, waits for the live answers.
   const stored = !!snapshot && (runs.isPlaceholderData || overview.isPlaceholderData);
-  const o = stored ? undefined : overview.data;
+  const o = stored ? undefined : told;
   const events = healthQ.data?.events;
   // M-2 (#1279): the page's own connection, so a lost link never reads as the engine being off
   const dbDown = !!o && overview.isError, answered = dbDown && !dbUnreachable(overview.error);
   // W8-1: a list of runs that could not be read again is kept, and said to be old
   const gone = dbDown ? overview.error : runs.isError ? runs.error : null;
-  const link: PageLink = { offline: !online, dbDown, answered, since: overview.dataUpdatedAt || null };
+  const link: PageLink = { offline: !online, dbDown, answered, off: dbDown && seenOff(healthQ.data, serverNow()), since: overview.dataUpdatedAt || null };
   const { chip, dd, dayPct, limits, risk, md, stops, red, dot, engineBeat } = shellFacts({ run, o, book: bookQ.data, events, link, stored, failed: overview.isError });
   // #1326: until the first answer the trading line is not computed (it would read "Off"); the chip says "Checking…"
-  const ts = run.kind === "paper" && tsm && (o || !online) ? tsm.tradingState(run, o, events, serverNow(), online, dbDown ? link.since ?? NaN : null, answered) : null;
+  const ts = run.kind === "paper" && tsm && (o || !online) ? tsm.tradingState(run, o, events, serverNow(), online, dbDown && !link.off ? link.since ?? NaN : null, answered) : null;
 
   return (
     <div className="shell">
