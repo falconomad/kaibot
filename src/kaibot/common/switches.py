@@ -230,6 +230,8 @@ SWITCHES: dict[str, Switch] = {s.name: s for s in (
          "service's daily job (default 1)"),
         ("KAIBOT_BACKUP_DB", "qa-ops", "#889 (audit 3 O-15): 0 turns backup_local.sh's database dump off on purpose "
          "(default 1: on; not set up, a warning)"),
+        ("KAIBOT_BACKUP_WHY_FILE", "qa-ops", "#2042 (audit 8 O8-4): where backup_local.sh writes why it failed, for "
+         "the service's daily job (set by service_run.sh, never by hand)"),
         ("KAIBOT_BACKUP_PGSERVICE", "qa-ops", "#889: the libpq service the nightly database dump runs through "
          "(password in ~/.pgpass; default KAIBOT_MIGRATIONS_PGSERVICE)"),
         ("KAIBOT_PRICE_STREAM", "frontend", "the price relay (scripts/price_stream.py) in the service"),
