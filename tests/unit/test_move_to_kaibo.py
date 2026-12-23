@@ -45,6 +45,9 @@ def start(name, plist):
         with open(F / "two", "a") as f: f.write(f"{wd}\n")
     if not (wd / "scripts/service_run.sh").exists() or not (wd / ".venv/bin/python").exists():
         return
+    if (F / "mute").exists():  # it runs, and says nothing: no heartbeat, no lease
+        engines.write_text(f"4242 {wd}/.venv/bin/python -m kaibot.engine\n")
+        (jobs / name).write_text(f"running {plist}"); return
     log = open(Path(env["KAIBOT_LOG_DIR"]) / "engine.log", "a")
     if str(wd) in (F / "bad").read_text().splitlines():
         log.write("service engine exited with code 1: launchd starts it again\n"); return
@@ -454,6 +457,27 @@ def test_an_engine_that_is_still_stopping_is_not_taken_for_a_running_one(mac, ho
     m.back()
     r = m.move("--undo")
     assert r.returncode == 2 and "Nothing to undo" in r.stdout and not (m.state / "stop-asked").exists()
+
+
+@pytest.mark.parametrize("cut", ["", "started"])
+def test_an_engine_that_runs_without_a_heartbeat_is_never_called_back(mac, cut):
+    """The way back starts the engine, and it runs but gives no sign of life: every --undo says so until it does."""
+    m = mac()
+    short = {"KAIBO_MOVE_HEALTH_MIN": "0"}
+    (m.fake / "mute").write_text("")
+    r = m.move("--go", **short)
+    assert r.returncode == 3 and "LOOK NOW" in r.stdout, r.stdout + r.stderr
+    if cut:  # the power fails while it waits for the heartbeat
+        m.move("--undo", cut=cut, **short)
+    for _ in range(2):
+        r = m.move("--undo", **short)
+        assert r.returncode == 3 and "LOOK NOW" in r.stdout, r.stdout + r.stderr
+        assert "Everything is back" not in r.stdout and "Nothing to undo" not in r.stdout
+    (m.fake / "mute").unlink()
+    r = m.move("--undo")
+    assert r.returncode == 0 and "the engine is healthy" in r.stdout and "Everything is back" in r.stdout, r.stdout
+    assert not (m.state / "unproven").exists()
+    m.back()
 
 
 def test_a_closed_window_puts_everything_back(mac):

@@ -125,7 +125,7 @@ go() {
   if [ "$phase" != going ]; then
     text="$(help_py check)" || refuse "something changed just now; run it again"
     [ ! -e "$ST/venv-old" ] || refuse "$ST/venv-old is there from an earlier move"
-    rm -f "${ST:?}/venv-made" "${ST:?}/acl" "${ST:?}/stop-asked"
+    rm -f "${ST:?}/venv-made" "${ST:?}/acl" "${ST:?}/stop-asked" "${ST:?}/unproven"
     nyse="$HERE/../src/kaibot/ingest/nyse_sessions.py"; [ -f "$nyse" ] || nyse="$HERE/nyse_sessions.py"
     for f in "$HERE/move_to_kaibo.sh" "$HERE/move_to_kaibo_help.py" "$HERE/auto_release.py" "$nyse"; do
       [ "$(dirname "$f")" -ef "$ST/bin" ] || cp "$f" "$ST/bin/" || refuse "cannot copy $f"
@@ -272,7 +272,8 @@ undo() {  # every step may be repeated; it looks at what is there, not at what w
   fi
   cp -p "$ST/plists/$ENGINE_JOB.plist" "$LA/" || bad=1
   cut_here u-plist
-  if running "$GUI/$ENGINE_JOB" && [ ! -e "$ST/stop-asked" ]; then say "the engine still runs from $E0"
+  if running "$GUI/$ENGINE_JOB" && [ ! -e "$ST/stop-asked" ] && [ ! -e "$ST/unproven" ]; then
+    say "the engine still runs from $E0"
   else stopped_as_asked; unload "$GUI/$ENGINE_JOB" && start_engine "$E0" || bad=1; fi
   others old || bad=1
   daemon_on old || { say "the research runner's job is not back"; rest=1; }
@@ -365,6 +366,8 @@ start_engine() {  # start_engine FOLDER: load it, then wait for a new heartbeat 
   local log off since end good=0 rc text
   log="$(help_py value "$ST/plists/$ENGINE_JOB.plist" EnvironmentVariables.KAIBOT_LOG_DIR)/engine.log"
   [ -z "$(engines)" ] || { say "an engine runs already"; return 1; }
+  # until it is seen healthy, "running" proves nothing: a later --undo starts it again and waits for its heartbeat
+  echo 1 | help_py put "$ST/unproven" || return 1
   rm -f "${ST:?}/stop-asked"  # none runs, and the one that starts now was not told to stop
   off="$(wc -c < "$log" 2>/dev/null | tr -d ' ')"; since="$(date +%s)"
   load "$GUI" "$LA/$ENGINE_JOB.plist" || return 1
@@ -376,7 +379,7 @@ start_engine() {  # start_engine FOLDER: load it, then wait for a new heartbeat 
     [ "$rc" != 1 ] || { say "$text"; return 1; }
     if [ "$rc" = 0 ]; then
       [ "$good" != 0 ] || good="$(date +%s)"
-      if [ $(($(date +%s) - good)) -ge "$SETTLE_S" ]; then say "the engine is healthy"; return 0; fi
+      if [ $(($(date +%s) - good)) -ge "$SETTLE_S" ]; then rm -f "${ST:?}/unproven"; say "the engine is healthy"; return 0; fi
     else
       good=0
       [ "$(date +%s)" -lt "$end" ] || { say "not healthy after $HEALTH_MIN minutes: $text"; return 1; }
