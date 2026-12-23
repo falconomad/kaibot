@@ -6,7 +6,7 @@ import { NAME } from "../brand/brand";
 import { type StopFacts, UNKNOWN_STOPS, holdingsLine } from "../lib/stopfacts";
 import { LABEL_TINY, MARKET_SHORT, MARKET_TINY, marketWords, type MarketSession, type TradingState } from "../lib/tradingstate";
 
-export { nextDecision } from "../lib/nextaction";
+export { nextDecision } from "../lib/nextdecision";
 export { marketSession, shortLine, tradingLine, tradingState } from "../lib/tradingstate";
 
 const TONE_DOT: Record<TradingState["tone"], string> = { ok: "var(--live)", calm: "var(--text-3)", warn: "var(--warn)", red: "var(--fail)" };

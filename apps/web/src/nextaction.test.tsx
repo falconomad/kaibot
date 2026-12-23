@@ -3,7 +3,7 @@
 // lib/nextaction.test.ts and lib/freshness.test.ts.
 import { noDecisionFacts } from "./lib/statusrows";
 import { multiDayFrom } from "./lib/experiment";
-import { nextDecision } from "./lib/nextaction";
+import { nextDecision } from "./lib/nextdecision";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Health as HealthResp, Heartbeat, LlmBudget, Overview } from "./lib/api";
@@ -73,7 +73,7 @@ describe("the status strip's next decision", () => {
   const md = (standing: object) => ({ multi_day: { rules: { trend_momentum: { standing } } } });
   const TUE = Date.parse("2026-12-15T15:00:00Z"), THU = Date.parse("2026-12-17T15:00:00Z");
   it("the session before the next weekly orders; today when it is today; nothing while orders are due or unknown", () => {
-    expect(nextDecision(md({ state: "sent", fill_session: "2026-12-16" }), THU)).toBe("Tue"); // orders Wed 23 Dec
+    expect(nextDecision(md({ state: "sent", fill_session: "2026-12-16" }), THU)).toBe("Tue 22 Dec"); // orders Wed 23 Dec, another week (W9-9)
     expect(nextDecision(md({ state: "sent", fill_session: "2026-12-09" }), TUE)).toBe("today");
     expect(nextDecision(md({ state: "due", fill_session: "2026-12-16" }), TUE)).toBeNull();
     expect(nextDecision({ multi_day: { book: "ended", rules: {} } }, TUE)).toBeNull();

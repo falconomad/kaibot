@@ -22,10 +22,10 @@ import { OPEN_MIN as OPEN, addDays, closeMin, hm, isTradingDay, sendFromMin, sen
 import { dateWord } from "./fmt";
 
 type Ev = { type: string; ts: string; payload: Record<string, unknown> | null; run_id?: number | null };
-const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null);
-const str = (v: unknown, max = 120) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
+export const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null);
+export const str = (v: unknown, max = 120) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const date = (v: unknown) => { const s = str(v, 10); return s && DATE.test(s) ? s : null; };
+export const date = (v: unknown) => { const s = str(v, 10); return s && DATE.test(s) ? s : null; };
 
 const ET = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit",
   hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
@@ -35,7 +35,7 @@ export function etAt(t: number): { day: string; min: number } {
   return { day: `${p.year}-${p.month}-${p.day}`, min: Number(p.hour) * 60 + Number(p.minute) };
 }
 const noon = (d: string) => new Date(`${d}T12:00:00Z`);
-const wd = (d: string) => noon(d).getUTCDay(); // 0 Sunday .. 6 Saturday
+export const wd = (d: string) => noon(d).getUTCDay(); // 0 Sunday .. 6 Saturday
 /** "Wed 25 Nov" */
 export const dayText = (d: string) => dateWord(d); // #1328
 
@@ -87,7 +87,8 @@ export function dataLate(md: unknown, events?: Ev[] | null): Late[] {
 }
 
 /** "The prices for Tue 24 Nov haven't arrived; kaibo is waiting" */
-export const lateText = (l: Late) => l.held ? `The prices for ${dayText(l.session)} are in; ${NAME} decides once you have checked them` : `The prices for ${dayText(l.session)} haven't arrived; ${NAME} is waiting`;
+/** `decided`: the rule has its decision for that session already, so only the next one waits. */
+export const lateText = (l: Late, decided = false) => l.held ? `The prices for ${dayText(l.session)} are in; ${NAME} ${decided ? "takes its next decision" : "decides"} once you have checked them` : `The prices for ${dayText(l.session)} haven't arrived; ${NAME} is waiting`;
 
 // ---------------------------------------------------------------- the next action
 
@@ -151,7 +152,9 @@ export function nextAction(x: NextInput): string | null {
   const open = (d: string) => d > today || (d === today && et.min < sendUntilMin(d));
   const sendDay = sessions.find(open) ?? null;
   const when = (d: string) => (d === today ? "today" : `on ${dayText(d)}`);
-  const at = (d: string) => `${when(d)} at ${hm(sendFromMin(d))} ET${localSuffix(d, sendFromMin(d), x.tz)}`;
+  const clockOf = (d: string, min: number) => `${hm(min)} ET${localSuffix(d, min, x.tz)}`;
+  // W9-7 (audit 8): inside the window its start is past: "now", and until when
+  const at = (d: string) => (d === today && et.min >= sendFromMin(d) ? `now, until ${clockOf(d, sendUntilMin(d))}` : `${when(d)} at ${clockOf(d, sendFromMin(d))}`);
   const marketOpen = isSession(today) && et.min >= OPEN && et.min < closeMin(today);
   const openDay = sessions.find((d) => d > today || (d === today && et.min < OPEN)) ?? null;
   // only a rule whose stocks rest a stop at the broker: the momentum rules sell by their list at a close and have none
@@ -164,8 +167,11 @@ export function nextAction(x: NextInput): string | null {
   if (eb.state === "halted") return "Next: no order goes out while the engine is halted";
   // W-2: nothing is said here about stop orders (whether a holding has one is the book's to say, lib/stopfacts.ts)
   if (run.status === "paused") return "Next: no new buys while the run is paused; sales still go out";
-  const late = dataLate(md, engine.live ? null : x.events);
-  if (late.length) return `Next: decision once the prices for ${dayText(late[0].session)} ${late[0].held ? "are checked" : "arrive"}`;
+  // W9-1 (audit 8): a hold stops new decisions only. What is decided goes out today, so it is said first, whatever waits.
+  const late = dataLate(md, engine.live ? null : x.events)[0];
+  const afterIt = (what: string) => (late ? `; ${what} waits for ${late.held ? "your check of " : ""}the prices for ${dayText(late.session)}` : "");
+  const stateOf = (r: Record<string, unknown>) => str(obj(r.standing)?.state, 20);
+  if (late) rules.sort(([, a], [, b]) => Number(stateOf(b) === "due") - Number(stateOf(a) === "due"));
   // the engine's block in plain words; the market filter is not a block of every buy (it holds the carried buys only)
   const filterOff = eb.code === "market_filter_off";
   // (an unknown block's words already start with "buys blocked": here the line has said "buys on hold")
@@ -175,15 +181,14 @@ export function nextAction(x: NextInput): string | null {
 
   for (const [name, r] of rules) {
     const st = obj(r.standing);
-    const state = str(st?.state, 20);
-    if (str(r.waiting, 200) || state === "undecided") return "Next: decision once the daily prices are in";
+    const state = str(st?.state, 20), fill = date(st?.fill_session);
+    if (!late && (str(r.waiting, 200) || state === "undecided")) return "Next: decision once the daily prices are in";
     if (!st || !state) continue;
-    const fill = date(st.fill_session);
     if (state === "due" && fill) {
       const day = open(fill) ? fill : sendDay;
       if (!day) continue;
       const head = `Next: orders go out ${fill === day ? "" : "late, "}${at(day)}`;
-      return block ? `${head}; buys on hold, ${block}` : head;
+      return `${head}${block ? `; buys on hold, ${block}` : ""}${afterIt("the decision after that")}`;
     }
     const short = Array.isArray(st.short) ? st.short.length : 0;
     if (state === "sent" && short > 0) {
@@ -191,11 +196,12 @@ export function nextAction(x: NextInput): string | null {
         && (!fill || (date(e.payload?.session) ?? "") > fill)).sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts))[0];
       const hold = block ?? (filterOff || carry?.payload?.risk_off === true || [r.note, r.waiting].some((s) => typeof s === "string" && FILTER.test(s))
         ? "market filter off" : null);
+      if (hold && late) continue; // nothing of this rule goes out: what waits is said below
       if (hold) return `Next: carried buys on hold, ${hold}`;
-      if (sendDay) return `Next: ${short} short buy${short === 1 ? "" : "s"} sent again ${at(sendDay)}`;
+      if (sendDay) return `Next: ${short} short buy${short === 1 ? "" : "s"} sent again ${at(sendDay)}${afterIt("the next decision")}`;
       continue;
     }
-    if ((state === "sent" || state === "met") && fill) {
+    if (!late && (state === "sent" || state === "met") && fill) {
       if (!marketOpen) { const s = stopsLine(); if (s) return s; }
       const nextFill = nextDecisionFill(name, fill, sessions);
       // W-14 (#887): today's window is over and the standing decision is still last week's: never a time already past
@@ -206,6 +212,7 @@ export function nextAction(x: NextInput): string | null {
       if (nextFill) return `Next: ${rhythm ? `${rhythm} orders` : "the next decision's orders"} ${at(nextFill)}${holdNow}`;
     }
   }
+  if (late) return `Next: decision once the prices for ${dayText(late.session)} ${late.held ? "are checked" : "arrive"}`;
   return (marketOpen ? null : stopsLine()) ?? (block ? `Next: no new buys for now, ${block}` : null);
 }
 
@@ -220,34 +227,4 @@ export function nextDecisionFill(rule: string, fill: string, sessions: string[])
   }
   if (base === "mom_12_1_band") return sessions.find((d) => d.slice(0, 7) > fill.slice(0, 7)) ?? null;
   return null;
-}
-
-/** The session after whose close the next decision is taken, from the orders that went out or are due. Null when the page
- *  cannot tell. */
-function decisionSession(detail: unknown, now: number, states: readonly string[]): string | null {
-  const md = obj(obj(detail)?.multi_day), today = etAt(now).day;
-  if (!md || md.book === "ended") return null;
-  const sessions = sessionsFrom(today, null, obj(detail)?.next_open);
-  for (const [name, v] of Object.entries(obj(md.rules) ?? {})) {
-    const r = obj(v), st = obj(r?.standing), fill = date(st?.fill_session), state = str(st?.state, 20);
-    if (r?.retired === true || !fill || !state || !states.includes(state)) continue;
-    const next = nextDecisionFill(name, fill, sessions), i = next ? sessions.indexOf(next) : -1;
-    if (i >= 1) return sessions[i - 1];
-  }
-  return null;
-}
-/** The day of the next decision ("today", "Tue"), for the quiet status strip: the session before the next decision's
- *  orders. Null when a decision's orders are still to go out, or when the page cannot tell. */
-export function nextDecision(detail: unknown, now = Date.now()): string | null {
-  const d = decisionSession(detail, now, ["sent", "met"]);
-  return d && (d === etAt(now).day ? "today" : dayText(d).split(" ")[0]);
-}
-/** The same day with the close it waits for, on the viewer's clock: "Today after 22:00", "Tue after 22:00"; a day more
- *  than six days away by its date. For Safety's status card. */
-export function nextDecisionShort(detail: unknown, now = Date.now(), tz?: string): string | null {
-  const d = decisionSession(detail, now, ["sent", "met", "due"]), today = etAt(now).day;
-  if (!d) return null;
-  if (d > addDays(today, 6)) return dayText(d);
-  const at = new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(etInstant(d, closeMin(d)));
-  return `${d === today ? "Today" : dayText(d).split(" ")[0]} after ${at}`;
 }

@@ -135,7 +135,7 @@ function Wizard({ caps }: { caps: Capabilities }) {
     body = (
       <div className="cp-review">
         <section className="cp-rc" aria-label="What this run does">
-          {summaryParts(caps, c.eff).map((p, i) => p.hue || p.bad ? <span key={i} className={`cp-pw ${p.bad ? "bad" : `h-${p.hue}`}`}>{p.t}</span> : <span key={i}>{p.t}</span>)}
+          {summaryParts(caps, c.eff).map((p, i) => p.hue || p.bad ? <span key={i} className={`cp-pw${p.bad ? " bad" : ""}`}>{p.t}</span> : <span key={i}>{p.t}</span>)}
         </section>
         {off ? (
           <section className="cp-panel t-amber">
