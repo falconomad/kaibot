@@ -423,6 +423,13 @@ def sold_outside(tl: TargetList | None, outside: Mapping[str, str]) -> TargetLis
                    features={**tl.features, "sell": sell})
 
 
+def decided_sales(tl: TargetList, held: Collection[str]) -> dict[str, str]:
+    """#2087: the held names the decision `tl` sells, each with its reason: every one that is neither in its weights nor
+    kept as held (#1523), as the full plan sells them. Needs no price: for a send that cannot use the evening's view."""
+    keep, why = {*tl.weights, *(tl.features.get("kept_as_is") or {})}, dict(tl.features.get("sell") or {})
+    return {s: str(why.get(s) or "rank") for s in held if s not in keep}
+
+
 def kept_held(tl: TargetList | None, kept: Mapping[str, str]) -> TargetList | None:
     """#1523 (audit 6, D6-2): the rule's target list with the held names the integrity gate dropped tonight (`kept`:
     symbol -> why) kept as they are: first in `weights` (a held name missing from the weights is sold), in `keep`,
@@ -3531,18 +3538,20 @@ class LiveDaily:
             return {**self._planned(r, session, rid, prev, targets, None), **ca, **({"carry": note} if note else {})}
         try:
             data = self._view(prev, self.now())
-        except DataNotReady as e:  # the evening's view went away (store moved): only the pending sales
+        except DataNotReady as e:  # the evening's view went away (store moved): only sales, no buy and no resize
             self.event("multi_day_waiting", {"strategy": r.name, "session": str(session), "why": str(e)[:200]})
-            _, targets = plan_session(r.builder, None, r.name, {}, pending, None, 0, 0.0, 0.0)
+            _, targets = plan_session(r.builder, None, r.name, {}, {**decided_sales(tl, held), **pending}, None, 0,
+                                      0.0, 0.0)  # #2087: the decision's own sales too
             return self._planned(r, session, rid, prev, targets, None)
         kept = {s for s in (tl.features.get("kept_as_is") or {}) if s in held}  # #1523: never resized, never sold
         hit = sorted((set(data.dropped) & (set(held) | set(tl.weights))) - kept)
         if hit:  # the store changed since the decision (restart) and a name of it now fails the check: no new
-            # sizing on those prices, only the sales already pending (as when the view went away)
+            # sizing on those prices, only the sales (as when the view went away)
             self.event("multi_day_waiting", {"strategy": r.name, "session": str(session),
                                              "why": ("failed the check since the decision: "
                                                      + "; ".join(data.dropped[s] for s in hit))[:200]})
-            _, targets = plan_session(r.builder, None, r.name, {}, pending, None, 0, 0.0, 0.0)
+            _, targets = plan_session(r.builder, None, r.name, {}, {**decided_sales(tl, held), **pending}, None, 0,
+                                      0.0, 0.0)  # #2087: the decision's own sales too
             return self._planned(r, session, rid, prev, targets, None)
         live = with_session(data, session, self.account.splits(session))
         i = len(live.dates) - 1
