@@ -131,6 +131,7 @@ export function NotOwner({ failed, retry, error, paused }: { failed: boolean; re
  *  aal2; lib/mfa.ts). Nothing of the dashboard is fetched or shown until the code is right. On success Supabase Auth
  *  stores the aal2 session and tells the gate (MFA_CHALLENGE_VERIFIED), which then shows the dashboard. */
 export function MfaCode({ session }: { session: Session }) {
+  useGlow("signin"); // still the way in
   const fromSession = (session.user.factors ?? []).filter((f) => f.factor_type === "totp" && f.status === "verified");
   const [factorId, setFactorId] = useState<string | undefined>(fromSession[0]?.id);
   const [code, setCode] = useState("");

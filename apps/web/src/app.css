@@ -2,23 +2,17 @@
    Class names are shared by every page, so restyling here restyles the whole app. */
 * { box-sizing: border-box; }
 body { font-size: var(--t-md); line-height: 1.5; }
-/* The page background on every screen (stakeholder, 16 Nov 2026): sign-in's blue glow from the bottom left. One layer
-   fixed to the viewport (a fixed background attachment would be ignored by iOS Safari), so it never scrolls, repeats or
-   stretches with a long page, and scrolling moves the content over it without repainting it. Its size is a share of
-   the viewport, so it reads the same at 390 px and at 1440 px. Cards, sheets and rows stay opaque on top of it. */
-/* The layer is three screens wide and tall with the glow at its centre; a translate puts the centre on the place's
-   anchor (lib/glow.ts), so the light can drift without repainting. A faint noise on top keeps the fade from banding. */
-body::before { content: ""; position: fixed; z-index: var(--z-behind); pointer-events: none; top: -100vh; left: -100vw; width: 300vw; height: 300vh;
-  background: var(--glow-noise), var(--glow); will-change: transform;
-  transform: translate(var(--glow-x, -50vw), var(--glow-y, 50vh)); transition: transform var(--d-glow) var(--ease); }
-body[data-glow-move="long"]::before { transition-duration: calc(var(--d-glow) * 1.5); }
-body[data-glow-move="none"]::before { transition: none; }
-/* Sign-in's entrance, the mirror of the sign-out drift (lib/glow.ts primeGlowArrival): sign-out moves the light
-   down-left into sign-in's corner in 600 ms on --ease (the transition above); on a first load of sign-in or /register
-   it sweeps up-right, from 40vw/40vh past that corner (sign-in's anchor is -50vw, 50vh) to rest, in the same 600 ms on
-   the same curve. Transform only; the layer stays three screens wide at every frame. Reduced motion: off (global rule). */
+/* Sign-in's blue glow, from the bottom left; every other page is plain (owner, 23 Dec 2026). One layer fixed to the viewport
+   (a fixed background attachment would be ignored by iOS Safari), three screens wide and tall with the glow at its centre;
+   a translate puts the centre in the corner, so the light moves without repainting. A faint noise keeps the fade from
+   banding. It sweeps in once, then makes a slow round on `translate` and `scale`, which add to the transform. Reduced
+   motion: off (global rule, and Settings' switch: lib/motion.ts watchStill). */
+body[data-glow="signin"]::before { content: ""; position: fixed; z-index: var(--z-behind); pointer-events: none; top: -100vh; left: -100vw; width: 300vw; height: 300vh;
+  background: var(--glow-noise), var(--glow); will-change: transform; transform: translate(-50vw, 50vh);
+  animation: kb-glow-arrive var(--d-glow) var(--ease) backwards, kb-glow-drift var(--d-drift) ease-in-out infinite; }
 @keyframes kb-glow-arrive { from { transform: translate(-90vw, 90vh); } to { transform: translate(-50vw, 50vh); } }
-body[data-glow-move="arrive"]::before { transition: none; animation: kb-glow-arrive var(--d-glow) var(--ease) both; }
+@keyframes kb-glow-drift { 0%, 100% { translate: 0 0; scale: 1; } 30% { translate: 44vw -14vh; scale: 1.2; } 65% { translate: 10vw -34vh; scale: 1.05; } }
+body[data-glow="signin"][data-still]::before { animation: none; }
 a { color: var(--sea-ink); text-decoration: none; }
 /* #1666: on hover a link moves further from the page in both themes (--link-hover: lighter on dark, darker on light) */
 @media (hover: hover) { a:hover { color: var(--link-hover); } }

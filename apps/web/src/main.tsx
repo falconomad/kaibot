@@ -21,6 +21,7 @@ import { ROUTE_LOADERS as load } from "./routes";
 import { makeQueryClient } from "./lib/queryclient";
 import { hasStoredSession, primeGlowArrival, primeGlowFromUrl } from "./lib/glow";
 import { startTheme } from "./lib/theme";
+import { watchStill } from "./lib/motion";
 import { calm, importWithRetry, prefetchSafetyWhenIdle } from "./lib/prefetch";
 import { SafetyFallback } from "./components/SafetyFallback";
 import { preloadPath, prefetchStart, rememberSeen } from "./lib/startup";
@@ -112,7 +113,7 @@ const qc = makeQueryClient();
 
 // The theme (#720): index.html's inline script set it before the first paint; from here it follows Settings, the device
 // (System) and other tabs.
-startTheme();
+startTheme(); watchStill();
 
 // Sign-out, or another account in this tab: drop every cached answer and the realtime channels (lib/session.ts). Wired
 // before Gate subscribes, so the cache is empty before the next screen renders.
@@ -259,8 +260,8 @@ function Gate() {
 // once the first screen has its data (or after 6 s), then when the browser is idle (pwa/install.ts).
 if (import.meta.env.PROD) afterFirstData(qc, () => { void import("./pwa/start"); });
 
-// Landing from the emailed sign-in link: the glow starts where sign-in had it (lib/glow.ts). Otherwise, a signed-out
-// first load (sign-in or /register) plays sign-in's entrance, the mirror of the sign-out drift.
+// A return from the emailed sign-in link drops its marker from the address. Otherwise, a signed-out first load (sign-in or
+// /register) has sign-in's light from the first frame (lib/glow.ts).
 if (!primeGlowFromUrl()) primeGlowArrival();
 
 // D7-1 (#1660): each navigation's direction from the history index (not the address depth), on <html data-nav>, before

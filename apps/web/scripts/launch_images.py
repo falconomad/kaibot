@@ -1,9 +1,8 @@
 """iOS launch images that look like the app's first frame (D7-8, issue #1667).
 
 Ported from Design's tool (docs/design/launch_v5/gen/launch_images.py, launch_v5.md; owner approved 17 Dec 2026) so the
-images are made where the icons are. One change: the page's 3.5 % grain (--glow-noise) is left out of the picture. It is
-invisible at that strength but made each file 0.3 to 0.9 MB; without it a file is 40 to 110 kB, within the spec's 30 to
-150 kB. Run it again after any change to the header, the tab bar or the page colours:
+images are made where the icons are. The pages have no glow since 23 Dec 2026 (docs/design/light_beige.md),
+so neither has the picture. Run it again after any change to the header, the tab bar or the page colours:
 
     cd apps/web && VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_PUBLISHABLE_KEY=mock \
         npx vite build --outDir /tmp/kb-launch
@@ -12,7 +11,7 @@ invisible at that strength but made each file 0.3 to 0.9 MB; without it a file i
 
 A design tool. It renders a production build of apps/web with the repo's mock (apps/web/scripts/mobile_check.py,
 imported read-only) at each iPhone's screen size, hides everything that is data or text (the page, the header's chip
-and menu, the tab bar's icons and labels), and keeps what the app draws first: the page colour and its glow, the header
+and menu, the tab bar's icons and labels), and keeps what the app draws first: the page colour, the header
 with the wordmark in its exact place, and the empty tab bar. Above it, the status bar's band in the colour iOS gives it
 ("black" style today). So the jump from the launch image to the app's first frame is the content appearing, nothing
 moving.
@@ -56,7 +55,6 @@ HIDE = """
 main, .haltbar-wrap, .body > :not(main), header.top > :not(.brand-lockup), .tabbar > *, .skip {
   visibility: hidden !important; }
 *, *::before, *::after { animation: none !important; transition: none !important; }
-body::before { background: var(--glow) !important; }
 """
 STATUS = {"dark": "#000000", "light": "#000000"}   # "black" status bar style: black in both themes (index.html today)
 

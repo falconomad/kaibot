@@ -96,14 +96,15 @@
    before the first paint). Without it (no script) the page is dark. */
 :root[data-theme="light"] {
   color-scheme: light;
-  --paper: #F4F5F7; --surface: #FFFFFF; --surface-2: #E4E6EA; --rule: #CDD1D9; --rule-strong: #808692;
-  --ink: #0A0B0D; --slate: #40454F; --stale: #5D646F;
+  /* warm beige page, cream cards, no pure white (owner, 23 Dec 2026) */
+  --paper: #F9F6F0; --surface: #FFFDFA; --surface-2: #EFE9DF; --rule: #E1DACE; --rule-strong: #857C6D;
+  --ink: #0A0B0D; --slate: #46413A; --stale: #615A4F;
   --sea: #2F6FDE; --sea-ink: #1A54B7; --sea-tint: #ECF4FF;
   --gain: #00764C; --gain-tint: #D8F8E5; --loss: #BC262F; --loss-tint: #FFE9E6;
   --pass: #00764C; --warn: #F7B746; --warn-tint: #FFECCF; --fail: #BC262F;
   --ai: #6844AA; --ai-tint: #F0EBFF;
   --s-pot: #2F6FDE; --s-spy: #A168A4;
-  --on-sea: #FFFFFF; --sea-line: #B4D4FE; --focus: #2F6FDE; --selection: #B4D4FE; --live: #2F6FDE; --control: #5D646F;
+  --on-sea: #FFFFFF; --sea-line: #B4D4FE; --focus: #2F6FDE; --selection: #B4D4FE; --live: #2F6FDE; --control: #615A4F;
   --gain-line: #8ECFAC; --loss-line: #D14E4D; --warn-line: #A87507; --warn-text: #835B05; --sea-text: #1A54B7; --on-warn: #0A0B0D; --paper-edge: #A87507; --ai-line: #C0B7DF;
   --p-default: var(--sea-ink); --p-default-tint: var(--sea-tint); --p-default-line: var(--sea-line);
   --p-flexible: var(--ai); --p-flexible-tint: var(--ai-tint); --p-flexible-line: var(--ai-line);
@@ -117,16 +118,16 @@
   --fill-spy: #F9E6F9; --fill-spy-2: #EEC4F0;
   --g-limits: #406113; --g-limits-tint: #E2F1D5; --g-limits-line: #ABCA8C; --s-spy-ink: #78377C;
   --check-tile: #EEF6F1; --check-tile-2: #F7FBF8; --check-tile-line: #B9DCC7;
-  --raised: #FFFFFF; --main-1: #3975E1; --main-2: #2762CB; --end-1: #C8303A; --end-2: #AE1F28; --on-main: #FFFFFF; --groove: #DDE0E6; --thumb: #FFFFFF;
+  --raised: #FFFEFC; --main-1: #3975E1; --main-2: #2762CB; --end-1: #C8303A; --end-2: #AE1F28; --on-main: #FFFFFF; --groove: #EBE5DA; --thumb: #FFFEFC;
   --lift: 0 0 0 1px rgba(10, 11, 13, .1), 0 1px 2px rgba(10, 11, 13, .16), 0 4px 10px rgba(10, 11, 13, .08);
   --lift-main: inset 0 1px 0 rgba(255, 255, 255, .3), 0 1px 2px rgba(10, 11, 13, .25), 0 4px 12px rgba(47, 111, 222, .25);
   --lift-end: inset 0 1px 0 rgba(255, 255, 255, .3), 0 1px 2px rgba(10, 11, 13, .25), 0 4px 12px rgba(188, 38, 47, .22);
   --press: 0 0 0 1px rgba(10, 11, 13, .1), inset 0 2px 4px rgba(0, 0, 0, .18), inset 0 0 0 99px rgba(0, 0, 0, .07);
-  --exp-bg: #E4E6EA; --exp-line: #5D646F; --exp-hatch: #B2B8C1; --exp-text: #0A0B0D;
-  --s-grid: #CDD1D9; --s-up: #039F68; --s-down: #A7021D;
-  --scrim: rgba(10, 11, 13, .45); --bar-bg: rgba(244, 245, 247, .94); --elev-sheet: 0 -12px 40px rgba(10, 11, 13, .18);
+  --exp-bg: #EFE9DF; --exp-line: #615A4F; --exp-hatch: #C4BCAE; --exp-text: #0A0B0D;
+  --s-grid: #E1DACE; --s-up: #039F68; --s-down: #A7021D;
+  --scrim: rgba(10, 11, 13, .45); --bar-bg: rgba(249, 246, 240, .94); --elev-sheet: 0 -12px 40px rgba(10, 11, 13, .18);
   /* #1666: a link on hover (8.9:1 on the page; --blue-200 was 1.40:1) and the select arrow (6.0:1 on white, was 2.40:1) */
-  --link-hover: var(--blue-700); --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%235D646F' fill='none' stroke-width='1.5'/%3E%3C/svg%3E");
+  --link-hover: var(--blue-700); --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23615A4F' fill='none' stroke-width='1.5'/%3E%3C/svg%3E");
   --glow: radial-gradient(36.667% 23.333% at 50% 50%, var(--blue-100) 0%, var(--paper) 60%);
 }
 
