@@ -95,7 +95,7 @@ describe("W9-5: every failed re-read is 'not known'", () => {
   it("between 60 and 90 seconds the header and the card still say the same, and the backup guard is not known, never at fault", async () => {
     await open(75); fail("53300", "sorry, too many clients already"); await refetch();
     expect(document.querySelector(".engine-chip")!.textContent).toContain("Running");
-    expect(document.querySelector(".safety-state")!.textContent).not.toContain("Not known");
+    expect(document.querySelector(".safety-state")!.textContent).toContain("All good. New buys allowed.");
     expect(document.querySelector('[data-testid="check-guard"]')!.textContent).toContain("Not known now");
     expect(page()).not.toContain("Not reporting");
   });
