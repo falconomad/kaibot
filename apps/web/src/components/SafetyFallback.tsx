@@ -3,7 +3,7 @@
 // (#1974: it is always sendable). They send the same commands as the Safety page's buttons (kb_command, one key each until
 // it is answered). Part of the first load, so it is kept small and uses only the shared state classes (app.css .state).
 // It also stands in on Safety while the list of runs has not come or can't be read (audit 8, W8-1, W8-6: `text`). The sale
-// shares its receipt and its key with the page's own control (lib/salereceipt.ts), so it is never sent twice by going back.
+// shares its receipt and its key with the page's own control (lib/commandstore.ts), so going back changes nothing.
 // Tests: safetyfallback.dom.test.tsx, commandsafety.dom.test.tsx.
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
@@ -43,7 +43,7 @@ export function SafetyFallback({ retry, text = SAFETY_FALLBACK_TEXT, onHeld }: {
             <button type="button" onClick={retry}>Retry</button>
           </span>
         )}
-        {!main.on && !busy && <span role="status">Pause is sent. The engine picks it up within about 10 seconds.</span>}
+        {!main.on && !busy && <span role="status">Pause is sent. The engine picks it up within about 10 seconds while it runs.</span>}
         {sale.text && <span role="status">{sale.text}</span>}
         {failed && <span role="status" className="warn-text">{failed}</span>}
       </div>

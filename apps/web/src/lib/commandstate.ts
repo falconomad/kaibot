@@ -140,7 +140,7 @@ export function look(m: Memory, f: Facts): View {
   };
 }
 export const SALE_TEXT = {
-  sent: `Sell everything is sent. ${NAME} picks it up within about 10 seconds.`,
+  sent: `Sell everything is sent. ${NAME} picks it up within about 10 seconds while it runs.`,
   waiting: "Sell everything is waiting: the sale is not complete yet, buys are blocked.",
   engine_off: `Sell everything waits for ${NAME}: it has not checked in for more than 90 seconds.`,
 } as const;
