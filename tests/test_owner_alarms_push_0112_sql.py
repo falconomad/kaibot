@@ -20,7 +20,7 @@ M = ROOT / "migrations" / "0112_owner_alarms_push.sql"
 QUIET = "update kaibot.notify_device set quiet_from = '22:00', quiet_until = '07:00', tz = 'Europe/Berlin';"
 LATE = {"session": "2026-12-23", "deadline": "2026-12-24T08:30:00+00:00", "strategy": "trend_momentum", "why": "the marker is missing"}
 HELD = {**LATE, "why": "the daily prices are held for a person's check", "held": True}
-LOST = {"run_id": 1, "strategy": "trend_momentum", "session": "2026-12-29", "fill_session": "2026-12-30", "why": "its prices never came", "noted_at": "2026-12-30T21:00:00+00:00"}
+LOST = {"run_id": 1, "strategy": "trend_momentum", "session": "2026-12-29", "fill_session": "2026-12-30", "why": "no daily prices within 5 sessions", "noted_at": "2026-12-30T21:00:00+00:00"}
 JOB = {"at": "2026-12-24T02:20:00Z", "failed": ["backup", "fetch_daily"], "why": ["offbox_permission", "prices_held"]}
 
 
@@ -54,7 +54,54 @@ def test_late_prices_and_a_lost_decision():
                ["2026-12-30 21:01:00+00"], QUIET)
     assert [(m["title"], m["body"], m["category"], m["url"]) for m in msgs] == [
         ("No daily prices yet: kaibo cannot decide", "kaibo tries again by itself. Without them it makes no new decision.", "safety", "/safety"),
-        ("A decision was never taken", "No orders go out for Wed 30 Dec. The daily prices did not come in time. The holdings stay as they are.", "safety", "/safety")]
+        ("A decision was never taken", "Its orders for Wed 30 Dec were never sent. The daily prices did not come in time.", "safety", "/safety")]
+
+
+def _whys() -> list[str]:
+    """Every reason the engine can give, from its source: a new one fails the test below until 0112's words know it."""
+    src = (ROOT / "src/kaibot/engine/live_daily.py").read_text()
+    calls = re.findall(r"self\._decision_lost\((.*?)\)\n", src, re.S)
+    assert len(calls) == 1
+    return [w.replace("{DECISION_LOOKBACK}", "5") for w in re.findall(r'f?"([^"]+)"', calls[0])]
+
+
+SAYS = {"a newer decision day replaced it": "kaibo decided for a newer day instead.",
+        "no daily prices within 5 sessions": "The daily prices did not come in time."}
+
+
+def test_every_reason_of_the_engine_has_its_sentence():
+    assert sorted(_whys()) == sorted(SAYS)
+
+
+@needs_pg
+@pytest.mark.parametrize("why", [*SAYS, "something new", None])
+@pytest.mark.parametrize("now, first", [
+    ("2026-12-30 14:36:00+00", "Its orders for Wed 23 Dec were never sent."),  # the Mac was off for a week
+    ("2026-12-23 21:01:00+00", "Its orders for Wed 23 Dec were never sent."),  # a minute after that day's close
+    ("2026-12-23 14:36:00+00", "It sends no orders on Wed 23 Dec.")])
+def test_a_lost_decision_says_its_own_reason_and_never_a_past_day_as_to_come(why, now, first):
+    p = {**LOST, "session": "2026-12-22", "fill_session": "2026-12-23", "why": why}
+    (m,) = run([_ev(now, "multi_day_decision_lost", p)], [now])
+    assert m["body"] == f"{first} {SAYS.get(why, 'Safety has the entry in its log.')}"
+
+
+@needs_pg
+@pytest.mark.parametrize("fill, now, first", [
+    ("2026-12-24", "2026-12-24 18:01:00+00", "Its orders for Thu 24 Dec were never sent."),  # the early close, 13:00 New York
+    ("2026-12-24", "2026-12-24 17:59:00+00", "It sends no orders on Thu 24 Dec."),
+    ("not a date", "2026-12-24 18:01:00+00", ""), (None, "2026-12-24 18:01:00+00", "")])
+def test_a_lost_decisions_day_on_a_half_day_and_unread(fill, now, first):
+    (m,) = run([_ev(now, "multi_day_decision_lost", {**LOST, "fill_session": fill})], [now])
+    assert m["body"] == f"{first} The daily prices did not come in time.".strip()
+
+
+@needs_pg
+@pytest.mark.parametrize("closed, failed, body", [
+    ([], {"AAPL": "403 refused"}, "Not sold: AAPL."), (["KO"], {"AAPL": "x", "MSFT": "y"}, "Not sold: AAPL, MSFT."),
+    ([], {"positions": "timeout"}, "The holdings could not be read.")])
+def test_a_sale_the_watchdog_could_not_make_is_said(closed, failed, body):
+    (m,) = run([_ev("2026-12-23 20:55:30+00", "watchdog_flatten", {"closed": closed, "failed": failed})], ["2026-12-23 20:56:00+00"])
+    assert (m["title"], m["body"]) == ("The watchdog could not finish at the close", body)
 
 
 @needs_pg

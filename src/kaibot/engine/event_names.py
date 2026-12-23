@@ -165,7 +165,7 @@ HEALTH: tuple[Event, ...] = (
           "The broker refused a sale all through the send window: it is tried again next session"),
     # Audit 2, 5.11: a multi-day decision day whose daily prices never came in time (or that a newer one replaced)
     Event("multi_day_decision_lost", "warn",
-          "A multi-day decision was never taken: its daily prices did not come in time"),
+          "A multi-day decision was never taken"),  # the payload says why: no prices, or a newer day
     # #780: a decision's buy the daily data has no prices for (no column in the view): not bought; once per name
     Event("multi_day_no_daily_bar", "warn", "A planned buy has no daily prices: it was not bought"),
     # #746: the broker's calendar unreadable: the session's days and hours from the engine's local NYSE calendar

@@ -69,6 +69,7 @@ declare
   title text;
   body text;
   mid bigint;
+  fill date := kaibot.notify_date(p->>'fill_session');  -- the day a lost decision was for
 begin
   if p_type = 'daily_job_failed' then
     failed := array(select jsonb_array_elements_text(case when jsonb_typeof(p->'failed') = 'array' then p->'failed' else '[]'::jsonb end));
@@ -99,8 +100,15 @@ begin
                 else 'Fetching the daily prices failed' end end;
     body := case c
       when 'held' then 'The vendor changed many past prices at once. kaibo makes no new decision until somebody has checked them. Safety says how.'
-      when 'lost' then coalesce('No orders go out for ' || kaibot.notify_day(kaibot.notify_date(p->>'fill_session')) || '. ', '')
-                       || 'The daily prices did not come in time. The holdings stay as they are.'
+      -- the engine has two reasons (live_daily._lookback); any other is not guessed at. Its day is usually over
+      when 'lost' then concat_ws(' ',
+        case when fill is null then null
+             when p_now >= coalesce(kaibot.notify_close_at(fill), (fill + 1)::timestamp at time zone 'America/New_York')
+               then 'Its orders for ' || kaibot.notify_day(fill) || ' were never sent.'
+             else 'It sends no orders on ' || kaibot.notify_day(fill) || '.' end,
+        case when p->>'why' like 'no daily prices %' then 'The daily prices did not come in time.'
+             when p->>'why' = 'a newer decision day replaced it' then 'kaibo decided for a newer day instead.'
+             else 'Safety has the entry in its log.' end)
       when 'backup' then case when 'offbox_permission' = any (why)
                               then 'The copy to iCloud was not written: macOS does not allow it. Safety says how to fix it.'
                               else 'Safety says what is missing and what to do.' end
@@ -283,6 +291,7 @@ begin
     when 'halt' then 'Halted: kaibo stopped new buys'
     when 'multi_day_sale_refused' then 'The broker refused a sale all through the send window'
     when 'watchdog_flatten' then case  -- 0112: it is written at every silent close, also when nothing was sold
+      when jsonb_typeof(p->'failed') = 'object' and p->'failed' <> '{}'::jsonb then 'The watchdog could not finish at the close'
       when jsonb_typeof(p->'closed') is distinct from 'array' then 'The watchdog acted at the close'
       when jsonb_array_length(p->'closed') = 0 then 'kaibo was silent at the close'
       else 'The watchdog sold day-trade shares' end
@@ -303,7 +312,11 @@ begin
     else replace(p_type, '_', ' ') end;
   body := case p_type
     when 'halt' then coalesce(p->>'reason', p->>'kind', '')
-    when 'watchdog_flatten' then case when jsonb_typeof(p->'closed') = 'array' then case
+    when 'watchdog_flatten' then case
+      when jsonb_typeof(p->'failed') = 'object' and p->'failed' <> '{}'::jsonb then concat_ws(' ',
+        case when p->'failed' ? 'positions' then 'The holdings could not be read.' end,
+        'Not sold: ' || (select string_agg(k, ', ' order by k) from jsonb_object_keys(p->'failed') k where k <> 'positions') || '.')
+      when jsonb_typeof(p->'closed') = 'array' then case
       when jsonb_array_length(p->'closed') = 0 then
         'The watchdog sold nothing. The holdings stay as they are until kaibo is back.'
       else (select string_agg(s, ', ') from jsonb_array_elements_text(p->'closed') s) end else '' end
