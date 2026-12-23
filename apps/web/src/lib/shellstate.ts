@@ -14,7 +14,7 @@ import { engineDetail, experimentsFrom, multiDayFrom } from "./experiment";
 import { type StopFacts, stopFacts } from "./stopfacts";
 import { type HealthEvent, JOURNAL_REASON, journalDamaged } from "./journalstop";
 import { EVERY, type Freshness, freshness } from "./freshness";
-import { hostOf, lastSeenText } from "./ownernotes";
+import { DB_ERROR, hostOf, lastSeenText } from "./ownernotes";
 import { AHEAD_S, serverNow } from "./serverclock";
 import { NAME } from "../brand/brand";
 
@@ -54,9 +54,9 @@ const STATE_TEXT: Record<string, string> = {
   starting: "Starting", error: "Error, retrying", preparing: "Loading price history",
 };
 
-/** M-2 (#1279): this page's own link: the device is offline, or the last read of the database failed at the
- *  connection. `since`: the time of the last good answer (ms), or null. */
-export interface PageLink { offline: boolean; dbDown: boolean; since: number | null }
+/** M-2 (#1279): this page's own link: the device is offline, or the last read of the database failed.
+ *  `answered`: it failed with an answer, an error of any code. `since`: the time of the last good answer (ms), or null. */
+export interface PageLink { offline: boolean; dbDown: boolean; answered?: boolean; since: number | null }
 export interface EngineChip { dot: string; text: string; sub: string; live: boolean;
   /** M-2: the page lost its connection; the engine's state is unknown, not "off" */
   lost?: boolean;
@@ -85,9 +85,9 @@ export function engineChip(o: Overview | undefined, run: Run, events?: HealthEve
   // limit it says nothing about the engine. "Connection lost", amber, never "off" or "needs you".
   if (link && (link.offline || link.dbDown) && (!beat || (nowMs - new Date(beat.ts).getTime()) / 1000 > 90)) {
     const since = link.since !== null ? ` since ${hm(link.since)}` : "";
-    const what = link.offline ? "this device is offline" : `no answer from ${NAME}'s database`;
-    return { dot: "var(--stale)", text: "Connection lost", sub: `${what}${since}`, live: false, asleep: false, lost: true,
-      note: `Connection lost: ${what}${since}. Whether ${NAME} is running is unknown here, not off; it does not depend on this device.` };
+    const what = link.offline ? "this device is offline" : link.answered ? DB_ERROR : `no answer from ${NAME}'s database`, text = link.answered && !link.offline ? "State unknown" : "Connection lost";
+    return { dot: "var(--stale)", text, sub: `${what}${since}`, live: false, asleep: false, lost: true,
+      note: `${text}: ${what}${since}. Whether ${NAME} is running is unknown here, not off; it does not depend on this device.` };
   }
   if (journalDamaged(events, beat))
     return { dot: "var(--fail)", text: "Stopped — journal damaged", sub: "needs you at the Mac", live: false, asleep: false,

@@ -30,7 +30,7 @@
 .cp-dash-head .page-title { flex: 1 1 100%; }
 .cp-sent { font-size: var(--t-cap); line-height: 1.45; }
 .cp-lab { font-size: var(--t-sm); font-weight: 600; }
-.cp-status { margin: 0; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--sea-line); border-radius: var(--r-row); background: var(--sea-tint); font-size: var(--t-sm); }
+.cp-status { margin: 0; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--sea-line); border-radius: var(--r-row); font-size: var(--t-sm); }
 .cp-err { color: var(--loss); font-size: var(--t-cap); }
 .cp-missing b { font-weight: 600; }
 
@@ -72,7 +72,7 @@
 .cp-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); text-align: left; padding: var(--sp-3) var(--sp-4); height: auto;
   border-radius: var(--r-row); border: 1px solid var(--line-strong); background: transparent; font-weight: 400; }
 .cp-risk b { color: var(--warn-text); }
-.cp-card[aria-checked=true] { border: 2px solid var(--sea); background: var(--sea-tint); }
+.cp-card[aria-checked=true] { border: 2px solid var(--sea); }
 .cp-card b { font-weight: 600; }
 .cp-unirow { display: flex; align-items: center; gap: var(--sp-3); width: 100%; height: auto; padding: var(--sp-3) var(--sp-4); text-align: left;
   border-radius: var(--r-row); background: var(--surface); font-weight: 400; }
@@ -145,7 +145,7 @@
 .cp-sec[aria-pressed=true] .num { color: inherit; }
 .cp-lists { display: flex; flex-direction: column; gap: var(--sp-2); }
 .cp-listrow { display: flex; justify-content: space-between; align-items: center; height: auto; min-height: var(--row); padding: 0 var(--sp-4); border-radius: var(--r-row); font-weight: 400; }
-.cp-listrow[aria-checked=true] { border: 2px solid var(--sea); background: var(--sea-tint); }
+.cp-listrow[aria-checked=true] { border: 2px solid var(--sea); }
 .cp-search { display: flex; flex-direction: column; gap: var(--sp-1); }
 .cp-search-row { display: flex; gap: var(--sp-2); }
 .cp-search-row input { flex: 1; min-width: 0; }
@@ -247,7 +247,7 @@
 .cp-dots i.h3 { background: var(--sec-health, var(--p-custom)); } .cp-dots i.h4 { background: var(--sec-industrials, var(--warn)); }
 
 /* step 3: the made-up fall, the trend */
-.cp-fall { position: relative; height: 120px; overflow: hidden; border-radius: var(--r-input); background: var(--sec-health-tint, var(--surface-2)); }
+.cp-fall { position: relative; height: 120px; overflow: hidden; border-radius: var(--r-input); background: var(--surface-2); }
 .cp-fall svg { display: block; height: 120px; fill: none; }
 .cp-fall .base { stroke: var(--control); stroke-dasharray: 3 5; }
 .cp-fall .line { stroke: var(--sea-ink); stroke-width: 3; stroke-linejoin: round; }
@@ -275,8 +275,7 @@
 .cp-bar4-l dd { margin: 0; font-weight: 700; }
 
 /* step 5: four nets under four stocks */
-.cp-netspic-box { display: grid; grid-template-columns: repeat(4, 1fr); justify-items: center; height: 160px; overflow: hidden; border-radius: var(--r-row);
-  background: linear-gradient(180deg, var(--sea-tint), var(--bg)); }
+.cp-netspic-box { display: grid; grid-template-columns: repeat(4, 1fr); justify-items: center; height: 160px; overflow: hidden; border: 1px solid var(--rule); border-radius: var(--r-row); background: var(--surface); }
 .cp-netspic-st { grid-column: 1 / 5; display: flex; gap: var(--sp-3); padding-top: var(--sp-3); }
 .cp-bignet { position: relative; width: 64px; height: 80px; display: block; }
 .cp-bignet svg { width: 64px; height: 64px; }
@@ -290,13 +289,8 @@
 
 /* step 6: the review sentence, the panels */
 .cp-rc { padding: var(--sp-3) var(--sp-4); border: 1px solid var(--p-custom-line); border-radius: var(--r-row); background: var(--surface); font-size: var(--t-md); line-height: 1.75; }
-.cp-pw { border-radius: var(--r-tag); padding: 0 var(--sp-1); font-weight: 600; color: var(--ph); background: var(--pt); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-.cp-pw.h-violet { --ph: var(--ai); --pt: var(--ai-tint); } .cp-pw.h-blue { --ph: var(--sea-ink); --pt: var(--sea-tint); }
-.cp-pw.h-gold { --ph: var(--sec-staples, var(--slate)); --pt: var(--sec-staples-tint, var(--surface-2)); }
-.cp-pw.h-orange { --ph: var(--sec-industrials, var(--slate)); --pt: var(--sec-industrials-tint, var(--surface-2)); }
-.cp-pw.h-teal { --ph: var(--p-guided); --pt: var(--p-guided-tint); } .cp-pw.h-pink { --ph: var(--sec-health, var(--p-custom)); --pt: var(--sec-health-tint, var(--p-custom-tint)); }
-.cp-pw.h-cyan { --ph: var(--sec-materials, var(--p-guided)); --pt: var(--sec-materials-tint, var(--p-guided-tint)); }
-.cp-pw.bad { --ph: var(--warn-text); --pt: var(--warn-tint); }
+.cp-pw { font-weight: 600; }
+.cp-pw.bad { color: var(--warn-text); }
 .cp-panel { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-row); border: 1px solid var(--rule); background: var(--surface); }
 .cp-panel.t-amber .cp-ic, .cp-warn-h { color: var(--warn-text); }
 .cp-panel.t-green { flex-direction: row; align-items: center; }

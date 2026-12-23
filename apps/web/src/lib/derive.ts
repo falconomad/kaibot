@@ -110,7 +110,7 @@ export const HALT_TEXT: Record<string, string> = {
   calendar_stale: "Event calendar out of date: buying halted",
   three_stops: "3 daily stops in ~10 sessions: run paused",
   watchdog: `${NAME} went quiet: the backup guard cancelled unfilled buys`,
-  deadman: "The last-resort check ran at 15:56 ET",
+  deadman: "The last-resort check ran before the close",
   losses: "3 losses in a row: 60-minute pause",
   config: "Rule settings refused: the level's defaults apply",
   llm_budget: "Monthly AI cost limit reached: no new buys",

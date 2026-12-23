@@ -51,20 +51,23 @@
 //     ui_after_engine_v3 N1, "outside the window, nothing blocks: calm"). An engine without the multi-day block keeps
 //     `state`'s meaning (its entry window is the truth there): `trading` -> Buying.
 //     Not reported (no `trading_state`, or no `entry_block` key) -> Holding, amber, the engine did not report it
+// Last: any calm state while the daily prices are late or held -> Heads up, amber (W9-2).
 import type { Halt, Overview, Run } from "./api";
 import { engineClock } from "./engineclock";
 import { AHEAD_S, serverNow } from "./serverclock";
 import { CLOSE_MIN, HOLIDAYS, OPEN_MIN, closeMin, isTradingDay, sendFromMin, sendUntilMin } from "./nyse";
 import { blockDetail, blockWords, engineBlock } from "./entryblock";
 import { atClock } from "./fmt";
+import { dataLate } from "./nextaction";
+import { DB_ERROR } from "./ownernotes";
 import { haltText } from "./derive";
 import { endedByRestart } from "./haltend";
 import { NAME } from "../brand/brand";
 import { type HealthEvent, JOURNAL_REASON, journalDamaged } from "./journalstop";
 
-export { type HealthEvent, JOURNAL_REASON, journalDamaged };
+export { JOURNAL_REASON, journalDamaged };
 
-export type TradingKind = "buying" | "running" | "holding" | "selling_only" | "stopped" | "not_running" | "offline" | "unknown";
+export type TradingKind = "buying" | "running" | "holding" | "selling_only" | "stopped" | "not_running" | "heads_up" | "offline" | "unknown";
 export type TradingTone = "ok" | "calm" | "warn" | "red";
 
 export interface TradingState {
@@ -82,11 +85,13 @@ export interface TradingState {
   halt?: Halt;
   /** rule 12: a sentence or two more about the block, for the chip's tooltip and the Engine page */
   detail?: string;
+  /** "Heads up": what the next decision waits for */
+  waits?: string;
 }
 
 export const LABEL: Record<TradingKind, string> = {
   buying: "Buying", running: "Running", holding: "Holding", selling_only: "Selling only", stopped: "Stopped", not_running: "Not running",
-  offline: "Offline", unknown: "State unknown",
+  heads_up: "Heads up", offline: "Offline", unknown: "State unknown",
 };
 export const UNKNOWN = "reason not reported";
 export const NOTHING_BLOCKS = "nothing blocks new buys";
@@ -100,10 +105,23 @@ const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "
 const make = (kind: TradingKind, reason: string, tone: TradingTone, needsYou = false): TradingState =>
   ({ kind, label: LABEL[kind], reason, tone, needsYou });
 
+/** W9-2 (audit 8): the daily prices are late or held for the owner's check. Selling and buying go on, so it is no block;
+ *  but the next decision will not come, so a calm state is an amber "Heads up" and never "nothing blocks new buys". */
+export function tradingState(...a: Parameters<typeof stateNow>): TradingState {
+  const s = stateNow(...a), [run, o, events] = a;
+  if (run.status !== "running" || (s.tone !== "ok" && s.tone !== "calm") || !["buying", "running", "holding", "not_running"].includes(s.kind)) return s;
+  const md = obj((o?.heartbeat.find((h) => h.process === "engine")?.detail as Record<string, unknown> | null | undefined)?.multi_day);
+  if (!md || md.book === "ended" || !Object.values(obj(md.rules) ?? {}).some((r) => obj(r)?.retired !== true)) return s;
+  const late = dataLate(md, s.kind === "not_running" ? events : null)[0];
+  if (!late) return s;
+  const waits = `the next decision waits for ${late.held ? "your check of " : ""}the daily prices`;
+  return { ...make("heads_up", s.reason === NOTHING_BLOCKS || s.reason === "market closed" ? waits : `${s.reason}; ${waits}`, "warn"), waits };
+}
+
 /** `now`: the server's clock (lib/serverclock.ts, W-12), never the device's alone. `online`: the device has a
  *  connection (navigator.onLine); without one every figure on screen is the last answer, so the line says so first. */
-export function tradingState(run: Run, o: Pick<Overview, "heartbeat" | "pending_commands" | "halts_today"> | undefined,
-  events?: HealthEvent[], now = serverNow(), online = true, dbDownSince: number | null = null): TradingState {
+function stateNow(run: Run, o: Pick<Overview, "heartbeat" | "pending_commands" | "halts_today"> | undefined,
+  events?: HealthEvent[], now = serverNow(), online = true, dbDownSince: number | null = null, answered = false): TradingState {
   const beat = o?.heartbeat.find((h) => h.process === "engine") ?? null;
   const d = (beat?.detail ?? {}) as Record<string, unknown>;
   // rule 0 (W-12, #886): this device is offline. Nothing on screen updates, so no state of the engine is claimed.
@@ -113,9 +131,11 @@ export function tradingState(run: Run, o: Pick<Overview, "heartbeat" | "pending_
   }
   // rule 0b (M-2, #1279): the database did not answer this page. A heartbeat held past its limit is the page's last
   // answer ageing, not the engine stopping: say the connection is lost and since when, never "off" or "needs you".
+  // `answered` (W9-5): it answered with an error, of any code; as little is known then.
   // `dbDownSince`: the last good answer (ms; NaN when unknown), null while the database answers.
   if (dbDownSince !== null && (!beat || !((now - t(beat.ts)) / 1000 <= FRESH_S))) {
     const at = Number.isFinite(dbDownSince) ? ` since ${atClock(dbDownSince)}` : "";
+    if (answered) return make("unknown", `${DB_ERROR}${at} · whether the engine runs is not known here`, "warn");
     return make("offline", `connection lost: no answer from ${NAME}'s database${at} · the engine's state is unknown here, not off`, "warn");
   }
   if (journalDamaged(events, beat)) return { ...make("stopped", JOURNAL_REASON, "red", true), journal: true };
@@ -258,7 +278,7 @@ export const MARKET_TINY: Record<MarketSession, string> = {
 /** Phones 420 px and under (app.css): the state in at most two short words, so the line fits beside the logo. */
 export const LABEL_TINY: Record<TradingKind, string> = {
   buying: "Buying", running: "Running", holding: "Holding", selling_only: "Sell only", stopped: "Stopped", not_running: "Off",
-  offline: "Offline", unknown: "Unknown",
+  heads_up: "Heads up", offline: "Offline", unknown: "Unknown",
 };
 const PRE_MIN = 4 * 60;
 const AFTER_MIN = 4 * 60; // after hours run four hours past the close (20:00, or 17:00 on an early close)

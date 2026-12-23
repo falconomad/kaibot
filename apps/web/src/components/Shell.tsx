@@ -34,7 +34,7 @@ import { CREDIT_URL } from "../lib/logos";
 import { useDrawOnView } from "../lib/motion";
 import { KeptPages, slotOf } from "./KeptPages";
 import { FreshNote } from "./Fresh";
-import { DB_DOWN, DB_DOWN_WHY, dbUnreachable, lastSeenText } from "../lib/ownernotes";
+import { DB_DOWN, DB_DOWN_WHY, DB_ERROR, dbUnreachable, lastSeenText } from "../lib/ownernotes";
 import { serverNow } from "../lib/serverclock";
 
 /** Required attribution for the company logos (AllInvestView's free ticker-logo CDN, stakeholder 18 Nov 2026): one
@@ -371,13 +371,13 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   const o = stored ? undefined : overview.data;
   const events = healthQ.data?.events;
   // M-2 (#1279): the page's own connection, so a lost link never reads as the engine being off
-  const dbDown = !!o && overview.isError && dbUnreachable(overview.error);
+  const dbDown = !!o && overview.isError, answered = dbDown && !dbUnreachable(overview.error);
   // W8-1: a list of runs that could not be read again is kept, and said to be old
   const gone = dbDown ? overview.error : runs.isError ? runs.error : null;
-  const link: PageLink = { offline: !online, dbDown, since: overview.dataUpdatedAt || null };
+  const link: PageLink = { offline: !online, dbDown, answered, since: overview.dataUpdatedAt || null };
   const { chip, dd, dayPct, limits, risk, md, stops, red, dot, engineBeat } = shellFacts({ run, o, book: bookQ.data, events, link, stored, failed: overview.isError });
   // #1326: until the first answer the trading line is not computed (it would read "Off"); the chip says "Checking…"
-  const ts = run.kind === "paper" && tsm && (o || !online) ? tsm.tradingState(run, o, events, serverNow(), online, dbDown ? link.since ?? NaN : null) : null;
+  const ts = run.kind === "paper" && tsm && (o || !online) ? tsm.tradingState(run, o, events, serverNow(), online, dbDown ? link.since ?? NaN : null, answered) : null;
 
   return (
     <div className="shell">
@@ -427,7 +427,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
       {/* N9 (#724): the overview failed at the connection while older figures stay on screen: the database, not the engine */}
       {gone && (
         <div className="riskstrip warn db-down" role="status">
-          <b>{dbUnreachable(gone) ? DB_DOWN : "Your runs couldn't be read again"}:</b> the figures below may be behind. {dbUnreachable(gone) ? DB_DOWN_WHY : null} {holdingsLine(stops, NAME)}
+          <b>{answered ? DB_ERROR : dbUnreachable(gone) ? DB_DOWN : "Your runs couldn't be read again"}:</b> the figures below may be behind. {answered || dbUnreachable(gone) ? DB_DOWN_WHY : null} {holdingsLine(stops, NAME)}
           {" "}<button type="button" className="link-btn" onClick={() => { void overview.refetch(); if (runs.isError) void runs.refetch(); }}>Try again</button>
         </div>
       )}
