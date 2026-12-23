@@ -67,6 +67,7 @@ if (!hasStoredSession(kept)) void signInChunk().catch(() => null);
 /** The sign-in screens behind the first-load skeleton while their chunk arrives. */
 const signing = (el: ReactNode) => <Suspense fallback={<Skeleton variant="center" />}>{el}</Suspense>;
 const Register = lazy(() => import("./pages/Register").then((m) => ({ default: m.Register })));
+const OpenLink = lazy(() => import("./pages/OpenLink").then((m) => ({ default: m.OpenLink })));
 const Member = lazy(() => import("./pages/Member").then((m) => ({ default: m.Member })));
 
 /** A lazy page inside the shell. Each page has its own error boundary (#738): a page that throws (or whose chunk fails)
@@ -192,6 +193,8 @@ function Gate() {
   }, [isOwner]);
 
   // P7-7 (#1638): until the session is known, and while the owner check runs, the frame index.html was painted with stays
+  // the page behind a sign-in e-mail's button: on to the phone app or the website, signed in here or not (lib/openlink.ts)
+  if (pathname === "/open") return signing(<OpenLink />);
   if (session === undefined) return <BootFrame />;
   if (!session) return pathname === "/register"
     ? <Suspense fallback={<Skeleton variant="center" />}><Register search={search} /></Suspense> : signing(<SignIn />);

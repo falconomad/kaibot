@@ -12,6 +12,9 @@ export const looksLikeEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s
 /** Owner report, 5 Dec: from the home screen the emailed link opens the browser, never this app, so there the code is
  *  the way in and is asked for first. A browser tab keeps the link. */
 export const APP_NOTE = "The link in the email opens your browser, not this app. Use the code instead.";
+/** The phone app: a tap on the e-mail's button opens it (lib/openlink.ts); the code stays the way in from another device. */
+export const PHONE_NOTE = "On this phone, tap Sign in in the email and this app opens. Or type the code here.";
+export const BAD_LINK = "That link didn't work. A link works once, for an hour, and only the newest one does. Type the code from the newest email, or ask for a new email.";
 export const APP_LEAD = "We'll email you a one-time code to type here; no password.";
 export const APP_SENT = (email: string) => `We sent a sign-in code to ${email}. It works once and expires in an hour.`;
 export const BAD_EMAIL_CODE = "That code didn't work. Check the digits, or ask for a new email: a code works once and expires in an hour.";

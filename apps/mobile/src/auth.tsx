@@ -1,5 +1,5 @@
 // Who is here, decided as the web's Gate does (apps/web/src/main.tsx), with the same sentences (lib/signinwords.ts):
-// the e-mail one-time CODE (not the e-mail link, so the app needs no link domain: decision 29), then the second factor
+// the e-mail's one-time code, or its button, which opens this app through the website's /open (decision 29), then the second factor
 // if the account has one, then the server's answer to "is this the owner?" (kb_claim_owner). A member gets their own
 // page, anyone else "Not your dashboard". Nothing here is logged: no address, no code, no invite.
 //
@@ -13,12 +13,14 @@ import { dropAccountKeys, watchUser } from "@kaibot/shared/accountkeys";
 import { NO_ACCOUNT, TOO_MANY, isNoAccount, isSignupRefused, takeAttempt } from "@kaibot/shared/attempts";
 import { cleanEmailCode } from "@kaibot/shared/emailcode";
 import { aalOf, cleanCode, codeError, needsCode } from "@kaibot/shared/mfa";
-import { BAD_EMAIL_CODE, EMAIL_NEEDED, NO_FACTOR, REFUSED, inviteData, inviteProblem, looksLikeEmail, noConnection } from "@kaibot/shared/signinwords";
+import { APP_LINK, type OpenLink } from "@kaibot/shared/openlink";
+import { BAD_EMAIL_CODE, BAD_LINK, EMAIL_NEEDED, NO_FACTOR, REFUSED, inviteData, inviteProblem, looksLikeEmail, noConnection } from "@kaibot/shared/signinwords";
 import { type Snapshot, clearSnapshot, keepSnapshot, readSnapshot } from "@kaibot/shared/snapshot";
 import { makeApi } from "../../web/src/lib/apiCore";
 import { again, noReply } from "./patient";
 import { stopRealtime } from "./webapi";
 import { codeDone, codeSent } from "./signin/step";
+import { WEB_URL } from "./env";
 import { getClient, type NativeClient } from "./supabase";
 
 export type AuthState =
@@ -37,6 +39,8 @@ interface AuthApi {
   sendCode(email: string): Promise<string | null>;
   register(code: string, name: string, email: string): Promise<string | null>;
   verifyCode(email: string, code: string): Promise<string | null>;
+  /** the e-mail's button, handed over by the website (app/open.tsx) */
+  verifyLink(link: OpenLink): Promise<string | null>;
   verifySecondFactor(code: string): Promise<string | null>;
   signOut(): Promise<void>;
 }
@@ -51,6 +55,8 @@ const words = (e: { message: string }) => (noReply(e) ? NO_REPLY : noConnection(
 const said = async (f: () => Promise<string | null>): Promise<string | null> => {
   try { return await f(); } catch (x) { return words({ message: x instanceof Error && x.message ? x.message : "Something went wrong. Try again." }); }
 };
+/** Where the e-mail's button leads: the website's page that opens this app on a phone. Without its address: Supabase's default. */
+const linkTo = () => (WEB_URL ? { emailRedirectTo: `${WEB_URL}${APP_LINK}` } : {});
 const store = () => (typeof localStorage === "undefined" ? null : localStorage);
 /** Run at sign-out before the session goes (the phone's notifications: src/notify). */
 const leaving = new Set<() => Promise<unknown>>();
@@ -117,7 +123,7 @@ export function AuthProvider({ children, client: given }: { children: ReactNode;
     const turn = takeAttempt();
     if (!turn.ok) return TOO_MANY(turn.waitMs, "phone");
     // never creates an account: a new one needs an invite
-    const { error } = await client.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: false } });
+    const { error } = await client.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: false, ...linkTo() } });
     if (!error) await codeSent(email);
     return !error ? null : isNoAccount(error) ? NO_ACCOUNT : words(error);
   }), [client]);
@@ -128,7 +134,7 @@ export function AuthProvider({ children, client: given }: { children: ReactNode;
     if (!turn.ok) return TOO_MANY(turn.waitMs, "phone");
     const problem = inviteProblem(await api.inviteCheck(invite, email.trim()));
     if (problem) return problem;
-    const { error } = await client.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true, data: inviteData(name, invite) } });
+    const { error } = await client.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true, data: inviteData(name, invite), ...linkTo() } });
     if (!error) await codeSent(email);
     return !error ? null : isSignupRefused(error) ? REFUSED : words(error);
   }), [client, api]);
@@ -137,6 +143,13 @@ export function AuthProvider({ children, client: given }: { children: ReactNode;
     const { error } = await client.auth.verifyOtp({ email: email.trim(), token: cleanEmailCode(typed), type: "email" });
     if (!error) await codeDone();
     return !error ? null : noConnection(error) ? words(error) : BAD_EMAIL_CODE;
+  }), [client]);
+  const verifyLink = useCallback((l: OpenLink) => said(async () => {
+    if (!client) return NOT_SET_UP;
+    if (!l.tokenHash && !l.code) return BAD_LINK;
+    const { error } = l.tokenHash ? await client.auth.verifyOtp({ token_hash: l.tokenHash, type: "email" }) : await client.auth.exchangeCodeForSession(l.code!);
+    if (!error) await codeDone();
+    return !error ? null : noConnection(error) ? words(error) : BAD_LINK;
   }), [client]);
   const verifySecondFactor = useCallback((typed: string) => said(async () => {
     if (!client) return NOT_SET_UP;
@@ -156,8 +169,8 @@ export function AuthProvider({ children, client: given }: { children: ReactNode;
     setSession(null);
   }, [client]);
 
-  const value = useMemo(() => ({ state, client, snapshot: owner.data === false ? null : snap, sendCode, register, verifyCode, verifySecondFactor, signOut }),
-    [state, client, owner.data, snap, sendCode, register, verifyCode, verifySecondFactor, signOut]);
+  const value = useMemo(() => ({ state, client, snapshot: owner.data === false ? null : snap, sendCode, register, verifyCode, verifyLink, verifySecondFactor, signOut }),
+    [state, client, owner.data, snap, sendCode, register, verifyCode, verifyLink, verifySecondFactor, signOut]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 export function useAuth(): AuthApi {
