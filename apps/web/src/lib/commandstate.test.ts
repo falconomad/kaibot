@@ -56,6 +56,7 @@ function play(seed: number, steps: number) {
     const old = tries.filter((t) => t.key === a.key), last = old.at(-1);
     // f: a used key only for the retry, without an answer, of the same wish; and such a retry within a minute keeps it
     if (last && (last.kind !== kind || old.some((t) => t.answered !== null) || tries.slice(tries.indexOf(old[0])).some((t) => t.kind !== kind && kind !== "flatten_and_stop" && t.kind !== "flatten_and_stop" && t.key !== a.key))) fail("f (an old key for a new wish)", { kind, key: a.key });
+    if (last && (local() - old[0].at >= (kind === "flatten_and_stop" ? HOLD_MS : RETRY_MS) || local() < old[0].at)) fail("f (a key that is too old)", { kind, key: a.key });
     const prev = tries.filter((t) => (kind === "flatten_and_stop") === (t.kind === "flatten_and_stop")).at(-1);
     if (prev && prev.kind === kind && prev.answered === null && !prev.refused && prev.wish === `${version}/${!!list}/${off}` && local() - prev.at < RETRY_MS && list && a.key !== prev.key) fail("f (a retry with a new key)", { kind });
     if (kind === "flatten_and_stop") {
@@ -102,8 +103,9 @@ function play(seed: number, steps: number) {
       if (e === "hold") { real += Math.floor(r() * 12_000); engine(); list = { ...run }; const from = local(); read(from, mark().n, real, snap()); }
       if (e === "slide") h = lift(h, local());
       else {
-        if (e !== "press") h = lift(h, local());
-        const now = draw(), says = (b === "main" ? now.main : now.back)?.label ?? "", what = tap(h, now, b, local());
+        draw(); if (e === "hold") real += Math.floor(r() * 3_000); // the finger stays a moment longer on the new words
+        const now = draw(), says = (b === "main" ? now.main : now.back)?.label ?? ""; if (e !== "press") h = lift(h, local());
+        const what = tap(h, now, b, local());
         h = noFinger(h);
         // a: only what the words said when the finger went down, and still say
         if (what && (words !== says || !new RegExp(what === "pause" ? "^(Pause buying|Stay paused)" : "^(Resume buying|Keep buying)").test(says))) fail("a", { what, words, says });
@@ -135,4 +137,19 @@ describe("the rules hold over random days", () => {
     for (let seed = FROM; seed < FROM + DAYS; seed++) { const t = play(seed, 60); sent += t.length; sales += t.filter((x) => x.kind === "flatten_and_stop").length; resumes += t.filter((x) => x.kind === "resume").length; }
     expect(sent).toBeGreaterThan(DAYS * 3); expect(sales).toBeGreaterThan(DAYS); expect(resumes).toBeGreaterThan(DAYS / 10);
   }, 600_000);
+});
+
+describe("the clock is set back", () => {
+  const f = (now: number, sending: Kind | null = null): Facts => ({ now, mark: { page: "p", n: 1 }, skew: 0, run: { id: 1, status: "running" }, overview: null, sending });
+  const at = (m: Memory, now: number) => { const s = settle(m, f(now)); return { m: s, v: look(s, f(now)) }; };
+  it("a sale and a pause sent before it hold nothing back, then or when the clock comes past that time again; the sale is still named", () => {
+    let m: Memory = NOTHING;
+    for (const kind of ["pause", "flatten_and_stop"] as const) { const a = ask(m, f(T0), kind, kind); m = answered(a.memory, a.key, T0 + 500, { page: "p", n: 2 }); }
+    expect(at(m, T0 + 60_000).v).toMatchObject({ main: { label: "Pause sent", on: false }, sale: { on: false } });
+    const back = at(m, T0 - 3_600_000);
+    expect(back.v).toMatchObject({ main: { label: "Pause buying", on: true }, sale: { on: true, again: true } });
+    expect(back.v.sale.note).toContain("already sent at");
+    expect(at(back.m, T0 + 60_000).v).toMatchObject({ main: { on: true }, sale: { on: true, again: true } });
+    expect(ask(back.m, f(T0 + 60_000), "flatten_and_stop", "new").key).toBe("new");
+  });
 });
