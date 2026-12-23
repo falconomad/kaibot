@@ -27,6 +27,7 @@ E0="$P/kaibot"; E1="$K/engine"; R0="$P/kaibot-runner"; R1="$K/runner"; F0="$P/ka
 DP="${KAIBO_DAEMON_DIR:-/Library/LaunchDaemons}/com.kaibot.research-runner.plist"
 GUI="gui/$(id -u)"; ENGINE_JOB=com.kaibot.engine; RUNNER_JOB=com.kaibot.research-runner
 HEALTH_MIN="${KAIBO_MOVE_HEALTH_MIN:-15}"; SETTLE_S="${KAIBO_MOVE_SETTLE_S:-60}"; POLL_S="${KAIBO_MOVE_POLL_S:-10}"
+STOP_S=120  # an engine that was told to stop gets this long; service.sh waits 90
 export PYTHONDONTWRITEBYTECODE=1
 PY=""; LABELS=""; DUSER=""; MOVES=""; PHONE_REF=""; QUIET=0; SU=sudo; phase=""
 load_plan
@@ -124,7 +125,7 @@ go() {
   if [ "$phase" != going ]; then
     text="$(help_py check)" || refuse "something changed just now; run it again"
     [ ! -e "$ST/venv-old" ] || refuse "$ST/venv-old is there from an earlier move"
-    rm -f "${ST:?}/venv-made" "${ST:?}/acl"
+    rm -f "${ST:?}/venv-made" "${ST:?}/acl" "${ST:?}/stop-asked"
     nyse="$HERE/../src/kaibot/ingest/nyse_sessions.py"; [ -f "$nyse" ] || nyse="$HERE/nyse_sessions.py"
     for f in "$HERE/move_to_kaibo.sh" "$HERE/move_to_kaibo_help.py" "$HERE/auto_release.py" "$nyse"; do
       [ "$(dirname "$f")" -ef "$ST/bin" ] || cp "$f" "$ST/bin/" || refuse "cannot copy $f"
@@ -271,8 +272,8 @@ undo() {  # every step may be repeated; it looks at what is there, not at what w
   fi
   cp -p "$ST/plists/$ENGINE_JOB.plist" "$LA/" || bad=1
   cut_here u-plist
-  if running "$GUI/$ENGINE_JOB"; then say "the engine still runs from $E0"
-  else unload "$GUI/$ENGINE_JOB" && start_engine "$E0" || bad=1; fi
+  if running "$GUI/$ENGINE_JOB" && [ ! -e "$ST/stop-asked" ]; then say "the engine still runs from $E0"
+  else stopped_as_asked; unload "$GUI/$ENGINE_JOB" && start_engine "$E0" || bad=1; fi
   others old || bad=1
   daemon_on old || { say "the research runner's job is not back"; rest=1; }
   jobs_there || rest=1
@@ -325,7 +326,7 @@ stop_all() {  # the engine last; afterwards nothing of kaibo is loaded, or found
     unload "$GUI/$l" && off_list "$l" || return 1
   done
   stop_daemon || [ "$phase" = undoing ] || return 1  # going back, the engine does not wait for it (daemon_on says so)
-  if running "$GUI/$ENGINE_JOB"; then (cd "$e" && bash scripts/service.sh stop) || return 1; fi
+  if running "$GUI/$ENGINE_JOB"; then echo 1 | help_py put "$ST/stop-asked" && (cd "$e" && bash scripts/service.sh stop) || return 1; fi
   cut_here half-stopped
   unload "$GUI/$ENGINE_JOB" && off_list "$ENGINE_JOB" || return 1
   p="$(cat "$e/data/live/watchdog.pid" 2>/dev/null || true)"; n=0
@@ -344,6 +345,16 @@ stop_all() {  # the engine last; afterwards nothing of kaibo is loaded, or found
   say "$p"; return 1
 }
 
+stopped_as_asked() {  # the stop was cut off: launchd says "running" until the engine is out, and does not start it again
+  local n=0
+  [ -e "$ST/stop-asked" ] || return 0
+  say "the engine was told to stop: waiting until it has, then it is started again"
+  while running "$GUI/$ENGINE_JOB" || [ -n "$(engines)" ]; do
+    n=$((n + 1)); [ "$n" -lt "$STOP_S" ] || { say "it still runs after $STOP_S s: launchd ends it"; return 0; }
+    sleep 1
+  done
+}
+
 folders() { help_py plist "$1" "$2" "$E0=$E1" "$R0=$R1" "$F0=$F1"; }
 install_plist() {  # install_plist LABEL: its first plist with the new folders
   folders "$ST/plists/$1.plist" "$LA/$1.plist" || return 1
@@ -354,6 +365,7 @@ start_engine() {  # start_engine FOLDER: load it, then wait for a new heartbeat 
   local log off since end good=0 rc text
   log="$(help_py value "$ST/plists/$ENGINE_JOB.plist" EnvironmentVariables.KAIBOT_LOG_DIR)/engine.log"
   [ -z "$(engines)" ] || { say "an engine runs already"; return 1; }
+  rm -f "${ST:?}/stop-asked"  # none runs, and the one that starts now was not told to stop
   off="$(wc -c < "$log" 2>/dev/null | tr -d ' ')"; since="$(date +%s)"
   load "$GUI" "$LA/$ENGINE_JOB.plist" || return 1
   (cd "$1" && bash scripts/service.sh start) >/dev/null 2>&1  # clears the planned stop; a running engine stays

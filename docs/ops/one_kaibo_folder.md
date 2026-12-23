@@ -60,7 +60,8 @@ Who: the owner, at the Mac. 15 to 40 minutes, most of it waiting. kaibo is stopp
 
    - **The window was closed.** The script goes back by itself, without a window, and the engine starts again from
      `~/Projects/kaibot`. The password you typed may end with the window. Then the research runner's job stays off and
-     its links may still point at the new folder. Wait 15 minutes, then read how it ended:
+     its links may still point at the new folder. Was the engine just stopping? Then the script waits until it is out
+     and starts it again; it never says that all is back before it has seen a new heartbeat. Wait 15 minutes, then read how it ended:
 
      ```bash
      tail ~/Library/Kaibo/.move/move.log
@@ -127,7 +128,7 @@ replaced, `REPO_DIR` in `apps/web/src/brand/brand.ts` and the "open Terminal in 
 Less than 90 minutes left of the window (weekdays 16:30-21:00 New York, weekends); no answer from GitHub or a wrong
 clock; an engine that is stopped, on hold, just started or without a confirmed lease; a release install, data fetch,
 research job, backup or phone build at work; work in a clone that is not on GitHub; a target that exists; different
-volumes; under 5 GB free; a setting in `.env` that is a path into a folder that moves; a second copy of the script; an engine in Docker mode; a job of someone else that uses the folders.
+volumes; under 5 GB free; a setting in `.env` that is a path into a folder that moves, or a path with an unreadable character; a second copy of the script; an engine in Docker mode; a job of someone else that uses the folders.
 
 ## What the code accepts
 

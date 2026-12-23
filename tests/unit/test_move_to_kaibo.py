@@ -12,6 +12,7 @@ import os
 import plistlib
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -33,7 +34,7 @@ G = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t
 
 LAUNCHCTL = r'''#!{py}
 """launchd: one file per loaded job. Loading or kickstarting the engine starts it, unless one runs (then: noted)."""
-import datetime, json, os, plistlib, subprocess, sys
+import datetime, json, os, plistlib, subprocess, sys, time
 from pathlib import Path
 F = Path(os.environ["FAKE"]); jobs = F / "jobs"; engines = F / "engines"
 def note(s):
@@ -74,6 +75,12 @@ elif a[0] == "bootout":
     if name.endswith("com.kaibot.engine"): engines.write_text("")
     (jobs / name).unlink(missing_ok=True); note(f"bootout {name}")
 elif a[0] == "kill" and (F / "stuck").exists(): note("did not stop")
+elif a[0] == "kill" and (F / "slow").exists() and len(a) == 3:  # the engine needs 4 s; "running" until then
+    note("told to stop")
+    subprocess.Popen([sys.executable, __file__, *a, str(engines.stat().st_mtime_ns)], start_new_session=True,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+elif a[0] == "kill" and len(a) == 4 and (time.sleep(4) or str(engines.stat().st_mtime_ns) != a[3]):
+    note("stopped late: another engine by then")
 elif a[0] == "kill":
     name = a[2].replace("/", "_"); engines.write_text("")
     (jobs / name).write_text((jobs / name).read_text().replace("running", "loaded")); note("engine stopped")
@@ -420,12 +427,41 @@ def test_a_step_that_fails_puts_everything_back(mac, what, rc):
     m.back()
 
 
+@pytest.mark.parametrize("how", ["HUP", "INT", "KILL"])
+def test_an_engine_that_is_still_stopping_is_not_taken_for_a_running_one(mac, how):
+    """Cut off just after the engine was told to stop: launchd says "running" for 4 s more, then it is out for good."""
+    m = mac()
+    (m.fake / "slow").write_text("")
+    p = subprocess.Popen(["bash", str(m.e0 / "scripts/move_to_kaibo.sh"), "--go"], cwd=m.home,
+                         env={**os.environ, **G, **m.env}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                         start_new_session=True)
+    for _ in range(1200):
+        if "told to stop" in m.calls():
+            break
+        time.sleep(0.05)
+    os.killpg(p.pid, getattr(signal, f"SIG{how}"))  # the window's: this script and service.sh
+    out = p.communicate(timeout=120)[0]
+    if how == "KILL":
+        r = m.move("--undo")
+        assert r.returncode == 0, r.stdout + r.stderr
+    else:
+        assert p.returncode == 1, out + (m.state / "move.log").read_text()
+    log = (m.state / "move.log").read_text()
+    assert "the engine is healthy" in log and "Everything is back" in log.splitlines()[-1], log
+    time.sleep(5)  # nothing stops it afterwards
+    calls = m.calls()
+    assert calls.index("engine stopped") < calls.rindex("bootstrap com.kaibot.engine") and "stopped late" not in calls
+    m.back()
+    r = m.move("--undo")
+    assert r.returncode == 2 and "Nothing to undo" in r.stdout and not (m.state / "stop-asked").exists()
+
+
 def test_a_closed_window_puts_everything_back(mac):
     m = mac()
     (m.fake / "bad").write_text("")
     env = {**os.environ, **G, **m.env, "KAIBO_MOVE_SETTLE_S": "600"}
     p = subprocess.Popen(["bash", str(m.e0 / "scripts/move_to_kaibo.sh"), "--go"], cwd=m.home, env=env,
-                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
     for _ in range(600):
         if str(m.e1) in (m.fake / "engines").read_text():
             break
@@ -436,7 +472,7 @@ def test_a_closed_window_puts_everything_back(mac):
         if str(m.e0) in (m.fake / "engines").read_text():
             break
         time.sleep(0.1)
-    p.kill()
+    os.killpg(p.pid, signal.SIGKILL)  # with the program it was waiting for, which holds the lock too
     p.communicate()
     assert m.move("--undo").returncode == 0
     m.back()
@@ -587,6 +623,14 @@ def test_a_setting_that_is_a_path_into_a_folder_that_moves_is_a_reason_to_refuse
     assert r.returncode == 2 and "the setting KAIBOT_DAILY_DATA" in r.stdout, r.stdout + r.stderr
     assert "KAIBOT_TRIALS" not in r.stdout and "KAIBOT_DATA_DIR" not in r.stdout and SECRET not in r.stdout + r.stderr
     assert m.tree() == {**m.before, str(m.env_file): m.env_file.read_bytes()} and not m.state.exists()
+
+
+def test_a_nul_in_a_path_of_the_settings_is_a_reason_and_no_traceback(mac):
+    m = mac()
+    m.env_file.write_text(m.env_file.read_text() + f"KAIBOT_DAILY_DATA={m.e0}/da\0ta\nKAIBOT_NOTE=a\0b\n")
+    r = m.move("--go")
+    assert r.returncode == 2 and "the setting KAIBOT_DAILY_DATA" in r.stdout and "NUL" in r.stdout, r.stdout + r.stderr
+    assert "Traceback" not in r.stdout + r.stderr and "KAIBOT_NOTE" not in r.stdout and not m.state.exists()
 
 
 def test_a_setting_that_turns_up_during_the_move_is_never_done(mac):

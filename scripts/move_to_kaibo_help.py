@@ -131,6 +131,10 @@ def stale(folders: list[Path]) -> list[str]:
     for ln in lines:  # read as engine/config.py load_env_file and service_run.sh do
         m = re.match(r"\s*(?:export\s+)?(\w+)\s*=(.*)", ln)
         v = m.group(2).split(" #")[0].strip().strip("\"'") if m else ""
+        if v.startswith("/") and "\0" in v:
+            out.append(f"the setting {m.group(1)} in the engine's .env is a path with an unreadable character (NUL) in "
+                       "it: write that line again or delete it")
+            continue
         hit = next((d for d in folders if v.startswith("/") and inside(v, d)), None)
         if m and hit:
             out.append(f"the setting {m.group(1)} in the engine's .env is a path into {hit}: "
