@@ -8,7 +8,7 @@ import { parseSummary } from "../lib/summary";
 import { Health } from "../pages/Safety";
 import { HowItDecides } from "../pages/HowItDecides";
 import { Gate } from "../pages/Gate";
-import { Live } from "../pages/Home";
+import { Live, loadLow } from "../pages/Home";
 import { More } from "../pages/More";
 import { Onboarding } from "../pages/Onboarding";
 import { Positions } from "../pages/Positions";
@@ -22,6 +22,7 @@ import { Tape } from "../pages/Activity";
 import { TradeDetailPage } from "../pages/TradeDetail";
 import { ctxFor, emptyOverview, paperRun, type Seed } from "../pages/testkit";
 import { RAW_BOOK, RAW_EMPTY_BOOK } from "../pages/testkit-book";
+await loadLow(); // Home's second file, as on a page that has settled
 
 export const run = paperRun();
 const now = () => new Date().toISOString();

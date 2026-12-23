@@ -197,6 +197,14 @@ describe("late daily prices (#645: heartbeat multi_day.data_late, event multi_da
     expect(dataLate({ rules: { trend_momentum: { last_decision: "2026-11-24" } } }, [ev("2026-11-24")])).toEqual([]);
     expect(dataLate(null, [{ ...ev("2026-11-24"), type: "multi_day_waiting" }])).toEqual([]);
   });
+  it("prices held for a check are no late prices (audit 8, D8-2)", () => {
+    const why = "the daily prices are held for a person's check: Alpaca changed 506 past values (data/daily/revisions.csv). Then run ./scripts/fetch_daily.sh --confirm-revisions";
+    const l = dataLate({ data_late: [{ session: "2026-12-22", rules: ["trend_momentum"], held: true, why }] });
+    expect(l).toEqual([{ session: "2026-12-22", rules: ["trend_momentum"], held: true, why }]);
+    expect(dataLate(null, [{ ...ev("2026-12-22"), payload: { session: "2026-12-22", strategy: "trend_momentum", held: true, why } }])).toEqual(l);
+    expect(dataLate({ data_late: [{ session: "2026-12-22", held: "yes", why }] })).toEqual([{ session: "2026-12-22", rules: [] }]);
+    expect(lateText(l[0])).toBe("The prices for Tue 22 Dec are in; kaibo decides once you have checked them");
+  });
   it("in plain words", () => {
     expect(lateText({ session: "2026-11-24", rules: [] })).toBe("The prices for Tue 24 Nov haven't arrived; kaibo is waiting");
   });

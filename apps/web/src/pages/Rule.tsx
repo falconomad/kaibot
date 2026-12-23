@@ -12,12 +12,16 @@ import { Link } from "react-router-dom";
 import { engineChip, livePot, useRunCtx } from "../components/Shell";
 import { engineDetail, experimentsOf, Whole } from "../components/Experiment";
 import { Sheet } from "../components/Sheet";
-import { TrackingEvidence } from "../components/AgainstTest";
+import { useTracking } from "../components/AgainstTest";
+import { FactStrip, ListCard, ListRow, SectionHead } from "../components/Cards";
+import { CURRENT_FACTS, VIEW_ICON, currentRuleRows, tenYearRow } from "../lib/rulesview";
+import { tenYearVerdict, whyItRuns } from "../lib/ruleEvidence";
+import { bpPct, verdictText } from "../lib/tracking";
 import { Accordion } from "../components/Accordion";
 import { useBook } from "../components/useBook";
 import { api, type Level, type Overview, type Run } from "../lib/api";
 import { levelPlan } from "../lib/derive";
-import { experimentView, findExperiment, multiDayFrom, retesting, type Experiment } from "../lib/experiment";
+import { experimentView, findExperiment, multiDayFrom, type Experiment } from "../lib/experiment";
 import { bookLine } from "../lib/multiday";
 import { mtmCurve } from "../lib/book";
 import { dateWord, clock, pct } from "../lib/fmt";
@@ -28,11 +32,12 @@ import { commandText } from "../lib/explain";
 import { ideasTestedFrom, ideasTestedLine, ruleCard } from "../lib/rulecard";
 import {
   HOLDINGS_EFFECT, LEVEL_ORDER, endsRule, holdingsEffect, LOCKED_ROWS, LOCKED_WHY, NOT_YET, endLineNote, levelCardLines, levelFrom, levelName, levelOptionLines,
-  NOT_APPLIED_AFTER_MS, nextWeekly, pct1, receiptText, ruleLines, scheduledText, sendClock, type ReceiptStep,
+  NOT_APPLIED_AFTER_MS, nextWeekly, pct1, receiptText, scheduledText, sendClock, type ReceiptStep,
 } from "../lib/rule";
 import { Gate as OtherRulesReport } from "./Gate";
 import { NAME, REPO_DIR } from "../brand/brand";
 import "./rule.css";
+import "./ruleview.css";
 import { PK, profilesRpc } from "../profiles/rpc";
 import { profileErrorWords } from "../profiles/errors";
 import { levelChangeVia } from "../profiles/levelchange";
@@ -40,6 +45,7 @@ import { runEnd } from "../lib/endline";
 import { said } from "../lib/writes";
 
 const RULE = "trend_momentum";
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 /** The rule's written test plan (its pre-registration) in the public repository. */
 const PREREG_URL = `https://github.com/falconomad/${REPO_DIR}/blob/main/docs/prereg/trend_momentum.md`;
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null);
@@ -66,16 +72,11 @@ export function Rule() {
     <>
       {/* page map v6 (#1600): the current rule's page, under the Rules tab */}
       <p className="rule-back"><Link to="/rule/rules">‹ Rules</Link></p>
-      <h1 className="page-title">Rule</h1>
-      {halted && (
-        <p className="banner rule-halt" role="alert"><b>{halted}.</b> The level cannot be changed until this is cleared.{" "}
-          <Link to="/safety">Safety ›</Link></p>
-      )}
       <div className="rule-cols">
         <div className="rule-col">
-          <RuleCard exp={exp} sendDay={weekly?.send ?? null} ended={bookEnded ? line : null} runEnded={runEnded ? run : null} />
-          <section className="card" aria-labelledby="ev-h" id="evidence">
-            <h2 id="ev-h">Evidence</h2>
+          <RuleCard exp={exp} sendDay={weekly?.send ?? null} ended={bookEnded ? line : null} runEnded={runEnded ? run : null} level={levelPlan(run, overview?.segments).current ?? run.level ?? null} halted={halted} />
+          <section aria-labelledby="ev-h" id="evidence" className="rv-group">
+            <SectionHead id="ev-h">Evidence</SectionHead>
             <Evidence run={run} overview={overview} exp={exp} />
           </section>
           <section aria-labelledby="other-h" className="rule-rows">
@@ -83,7 +84,6 @@ export function Rule() {
             <Accordion title="Other rules tested" hint="good enough for real money?" id="other-rules">
               <OtherRulesReport embedded />
             </Accordion>
-            <Link to="/how" className="card rule-link">How {NAME} decides<span aria-hidden="true">›</span></Link>
           </section>
         </div>
         <div className="rule-col">
@@ -127,29 +127,25 @@ export function Rule() {
 
 // ---------------------------------------------------------------- 1. the rule card
 
-function RuleCard({ exp, sendDay, ended, runEnded }: { exp: Experiment | null; sendDay: string | null;
-  ended: ReturnType<typeof bookLine>; runEnded: Run | null }) {
+function RuleCard({ exp, sendDay, ended, runEnded, level, halted }: { exp: Experiment | null; sendDay: string | null;
+  ended: ReturnType<typeof bookLine>; runEnded: Run | null; level: Level | null; halted: string | null }) {
   // the weekly orders' time on the viewer's clock and New York's; a day is needed for summer and winter time
   const orderClock = sendDay ? sendClock(sendDay) : "15:50 ET";
   const tag = ended ? `Ended: the pot fell ${pct1(ended.drawdownPct)} below its peak`
     : runEnded ? `This run has ended${runEnded.end_reason ? `: ${runEnded.end_reason}` : ""}`
     : exp ? experimentView(exp).text : "Experiment · paper only";
   return (
-    <section className="card rule-card" aria-labelledby="rc-h">
-      <h2 id="rc-h" className="rule-name">Trend momentum</h2>
-      <p className="rule-tag"><span className="tag exp-tag"><Whole text={tag} /></span></p>
-      <dl className="rule-lines">
-        {ruleLines(orderClock).map((l) => (
-          <div key={l.label}><dt>{l.label}</dt><dd>{l.text}</dd></div>
-        ))}
-      </dl>
-      <p className="rule-card-links">
-        <a href={PREREG_URL} target="_blank" rel="noopener">
-          The written test plan ›<span className="sr-only"> (opens in a new tab)</span></a>
-        <Link to="/how">How {NAME} decides ›</Link>
-      </p>
-      {ended && <p className="muted" style={{ marginBottom: 0 }}>Start a new paper run in <Link to="/settings">Settings</Link>, under Runs and profiles.</p>}
-    </section>
+    <>
+      <section className="lc" aria-label="Trend momentum">
+        <div className="lc-top"><span className="lc-chip big tn-violet" aria-hidden="true"><svg className="lc-ic" width="27" height="27" viewBox="0 0 24 24"><path d={VIEW_ICON.trend} /></svg></span>
+          <div className="lc-words"><span className="lc-sub">{ended || runEnded ? "Ended" : "Running on paper"}</span><h1 className="rv-name">Trend momentum</h1><span className="lc-sub rv-exp"><Whole text={tag} /></span></div></div>
+        <FactStrip facts={[{ label: "Holds", value: CURRENT_FACTS.holds }, { label: "Decides", value: CURRENT_FACTS.decides }, { label: "Level", value: level ? levelName(level) : "Not known" }]} />
+      </section>
+      {halted && <ListCard label="Level"><ListRow icon={VIEW_ICON.lock} tone="red" to="/safety" title={<span role="alert">No level change until this is cleared</span>} sub={`${halted}. Open Safety`} /></ListCard>}
+      <SectionHead>What it does</SectionHead>
+      <ListCard label="What it does">{currentRuleRows(orderClock).map((r) => <ListRow key={r.title} icon={VIEW_ICON[r.icon]} tone={r.tone} title={r.title} sub={<span className="rv-fact">{r.sub}</span>} />)}</ListCard>
+      {ended && <p className="muted" style={{ margin: 0 }}>Start a new paper run in <Link to="/settings">Settings</Link>, under Runs and profiles.</p>}
+    </>
   );
 }
 
@@ -343,24 +339,24 @@ function Evidence({ run, overview, exp }: { run: Run; overview: Overview | undef
   const last = pts.at(-1);
   // kb_rule_card (0071): the programme's count of ideas tested, from the trial registry's copy (0068)
   const ideas = useQuery({ queryKey: ["rule-card"], queryFn: async () => ideasTestedFrom(await ruleCard()), staleTime: 10 * 60_000, retry: false });
-  const verdict = !exp ? `${NOT_YET} (the engine sends it while it runs)`
-    : exp.evidence === "failed_gate_b"
-      ? retesting(exp)
-        ? `Being re-run on the full stock list${exp.decided ? `; the first test (${dateWord(exp.decided)}) did not pass` : ""}. Until a new result is in, it counts as not passed.`
-        : `Did not pass${exp.decided ? ` (${dateWord(exp.decided)})` : ""}: on ten years of past prices, after costs, it did not reach the pass mark set before the test.`
-      : experimentView(exp).text;
+  const [open, setOpen] = useState<"test" | "why" | null>(null);
+  const test = tenYearRow(exp), change = (v: number) => pct(((v - run.amount_usd) / run.amount_usd) * 100, 1);
+  const track = useTracking(run);
+  const record = !paper ? "A replay on past data: no paper record." : series.isError ? `The record couldn't load. ${NAME} keeps trading.`
+    : !last ? (series.isPending ? "Loading…" : "No closed session yet.") : `${pts.length} session${pts.length === 1 ? "" : "s"} · pot ${change(last.pot)} · same amount in SPY ${change(last.spy)}`;
   return (
-    <dl className="rule-ev">
-      <div><dt>Ten-year test</dt><dd>{verdict}</dd></div>
-      <div><dt>Why it runs anyway</dt><dd>A paper experiment, to check that live trading matches the test. It never trades real money.
-        Review date: {exp?.endsOn ? dateWord(exp.endsOn, new Date(`${exp.endsOn}T12:00:00Z`)) + ` ${exp.endsOn.slice(0, 4)}` : NOT_YET}.</dd></div>
-      <TrackingEvidence run={run} />
-      <div><dt>On paper so far</dt><dd>{!paper ? "A replay on past data: no paper record."
-        : series.isError ? <>The record couldn't load. {NAME} keeps trading. <button type="button" className="linkbtn" onClick={() => { void series.refetch(); }}>Try again</button></>
-        : !last ? (series.isPending ? <span className="sk sk-line" role="status" aria-label="Loading" /> : "No closed session yet.")
-        : <>{pts.length} session{pts.length === 1 ? "" : "s"} · pot {pct(((last.pot - run.amount_usd) / run.amount_usd) * 100, 1)} · same amount in SPY{" "}
-          {pct(((last.spy - run.amount_usd) / run.amount_usd) * 100, 1)} <Link to="/results">Results ›</Link></>}</dd></div>
-      <div><dt>Ideas tested</dt><dd>{ideasTestedLine(ideas.data ?? null)}. Every test raises the pass mark.</dd></div>
-    </dl>
+    <>
+      <ListCard label="Evidence">
+        <ListRow icon={VIEW_ICON[test.icon]} tone={test.tone} title={test.title} sub={test.sub} onPress={() => setOpen("test")} />
+        <ListRow icon={VIEW_ICON.flask} tone="violet" title="Why it runs anyway" sub="To check that live trading matches the test" onPress={() => setOpen("why")} />
+        {track && <ListRow icon={VIEW_ICON.trend} tone="cyan" title="Against the test" sub={`${verdictText(track)} ${track.reason}${track.meanAbsBp === null ? "" : ` Average gap ${bpPct(track.meanAbsBp)} a day (allowed: ${bpPct(track.toleranceBp)}).`}`} />}
+        <ListRow icon={VIEW_ICON.cal} tone="blue" title="On paper so far" sub={record} to={last ? "/results" : undefined} end={paper && series.isError && <button type="button" onClick={() => { void series.refetch(); }}>Try again</button>} />
+        <ListRow icon={VIEW_ICON.target} tone="amber" title="Ideas tested" sub={`${cap(ideasTestedLine(ideas.data ?? null))}. Every test raises the pass mark.`} />
+        <ListRow icon={VIEW_ICON.doc} tone="blue" title="The written test plan" sub="Set before the first test" href={PREREG_URL} />
+        <ListRow icon={VIEW_ICON.info} tone="grey" title={`How ${NAME} decides`} sub="Step by step" to="/how" />
+      </ListCard>
+      <Sheet open={open === "test"} onClose={() => setOpen(null)} title="Ten-year test"><p style={{ margin: 0 }}>{tenYearVerdict(exp)}</p></Sheet>
+      <Sheet open={open === "why"} onClose={() => setOpen(null)} title="Why it runs anyway"><p style={{ margin: 0 }}>{whyItRuns(exp)}</p></Sheet>
+    </>
   );
 }

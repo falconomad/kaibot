@@ -126,3 +126,7 @@ export const FAILSAFE_TEXT = `A backup guard on the same Mac watches ${NAME}. If
   + "A last-resort stop in the database does the same when the Mac is off.";
 /** For a rule without stop orders (engine/failsafe.wants_stop, migration 0094; #1539): nothing is placed for it. */
 export const FAILSAFE_NONE = `The rule running now was not: it sells by its list, so its stocks get no emergency stop and wait until ${NAME} runs again.`;
+
+/** A day position's bracket orders (its sheet, beside their prices). */
+export const DAY_STOPS = `${NAME} manages each trade itself; the stop and target rest at the broker.`;
+export const HOLDING_STOP = "Safety stop at the broker";

@@ -9,6 +9,7 @@
 // - halt rows (#207): `book_drawdown` (the book reached its stop line), `multi_day_retired` (reason
 //   "rule=<rule>; <rule> retired: book fell 21.3% from its peak on <date>"), `multi_day_reenabled`.
 // Every field is untrusted jsonb: read through the parsers below, rendered as plain text.
+import type { Heartbeat } from "./api";
 import type { Halt } from "./api";
 import { dateWord } from "./fmt";
 
@@ -139,6 +140,8 @@ export function noDecisionText(note: string): string {
   const n = note.toLowerCase();
   if (n.startsWith("no decision today: daily store not refreshed"))
     return "No decision today: the daily prices weren't refreshed after the last close, so the rule made no new choice.";
+  if (n.startsWith("no decision today: the daily prices are held"))
+    return "No decision today: the daily prices were held for your check, so the rule made no new choice.";
   if (n.startsWith("no decision yet")) return "No decision yet: the rule makes its first choice after a market close.";
   if (n.startsWith("no decision today: none was taken"))
     return "No decision today: none was made after the last close (was the engine off then?).";
@@ -200,3 +203,8 @@ export function retirementUndone(h: Halt, all: Halt[]): boolean {
   const rule = haltRule(h), t = Date.parse(h.ts);
   return all.some((x) => x.kind === "multi_day_reenabled" && haltRule(x) === rule && Date.parse(x.ts) > t);
 }
+
+/** The engine heartbeat's own report. */
+export const engineDetail = (beats: Heartbeat[] | undefined) => beats?.find((b) => b.process === "engine")?.detail ?? null;
+
+export const experimentsOf = (beats: Heartbeat[] | undefined) => experimentsFrom(engineDetail(beats));

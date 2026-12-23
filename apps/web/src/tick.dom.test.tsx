@@ -8,7 +8,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Tick } from "./components/Tick";
 import { money } from "./lib/fmt";
-import homeSrc from "./components/StatusRows.tsx?raw";
+import homeSrc from "./components/TopHoldings.tsx?raw";
 import posSrc from "./pages/Positions.tsx?raw";
 import css from "./app.css?raw";
 

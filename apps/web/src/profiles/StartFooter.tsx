@@ -1,78 +1,57 @@
-// Profiles v1 section 3.2 footer (F1, #1911): the pot, then "Side run" or "Main run" when a run is in progress, the
-// start-over warning for a main run, and the start button. Side runs are simulated next to the main run (#1910);
-// until the server offers them the choice is shown and greyed with its reason. Never a second engine or account.
-import { NAME } from "../brand/brand";
-import { useState } from "react";
-import { money, timeBoth } from "../lib/fmt";
-import { startLabel, stocksWord, tradedSince } from "../lib/startover";
-import { serverNow } from "../lib/serverclock";
-import type { ProfileStart, RunRole, StartIntent } from "./useStart";
-import { SIDE_LABEL } from "./side";
-import { said } from "../lib/writes";
-
-const clamp = (v: number) => Math.min(100000, Math.max(1000, Math.round(v / 500) * 500));
+// Profiles v1 section 3.2 footer (F1, #1911): the pot, then "Side run" or "Main run" when both are possible or a run
+// is in progress, the start-over warning for a main run that replaces one, and the start button, which names what is sent.
+// Side runs are simulated next to the main run (#1910); until the server offers them the choice is greyed with its
+// reason. Never a second engine or account.
+import { VIEW_ICON } from "../lib/rulesview";
+import "../components/cards.css";
+import { POT_RANGE, clampPot, potText, startView, typedPot, useRole } from "./startview";
+import type { ProfileStart, StartIntent } from "./useStart";
 
 export function PotField({ amount, setAmount, id = "pf-pot" }: { amount: number | null; setAmount: (n: number | null) => void; id?: string }) {
   return (
     <div className="pf-pot">
-      <label htmlFor={id} className="pf-lab">Pot (paper dollars)</label>
+      <div className="lc-head"><label htmlFor={id}><b>Pot</b></label><span id={`${id}-range`}>{POT_RANGE}</span></div>
       <div className="pf-pot-row">
-        <button type="button" aria-label="Less" onClick={() => setAmount(clamp((amount ?? 0) - 500))}>−</button>
-        <input id={id} type="text" inputMode="numeric" className="num" value={amount === null ? "" : money(amount).replace(".00", "")}
-          onChange={(e) => { const v = Number(e.target.value.replace(/[^0-9]/g, "")); setAmount(v ? Math.min(100000, v) : null); }}
-          onBlur={() => { if (amount !== null) setAmount(clamp(amount)); }} aria-describedby={`${id}-range`} />
-        <button type="button" aria-label="More" onClick={() => setAmount(clamp((amount ?? 0) + 500))}>+</button>
+        <button type="button" aria-label="Less" onClick={() => setAmount(clampPot((amount ?? 0) - 500))}>−</button>
+        <input id={id} type="text" inputMode="numeric" className="num" value={potText(amount)}
+          onChange={(e) => { setAmount(typedPot(e.target.value)); }}
+          onBlur={() => { if (amount !== null) setAmount(clampPot(amount)); }} aria-describedby={`${id}-range`} />
+        <button type="button" aria-label="More" onClick={() => setAmount(clampPot((amount ?? 0) + 500))}>+</button>
       </div>
-      <span id={`${id}-range`} className="pf-cap">$1,000 to $100,000 · trades in USD</span>
     </div>
   );
 }
 
-export function StartFooter({ s, label, intent, disabled = false, note }: {
+export function StartFooter({ s, intent, disabled = false, note }: {
   s: ProfileStart;
-  /** "Start with kaibo default", "Start with Guided · Balanced" */
-  label: string;
   intent: Omit<StartIntent, "amount" | "role">;
   disabled?: boolean;
   /** why the start is not possible, in words, shown beside the disabled button */
   note?: string | null;
 }) {
-  const [role, setRole] = useState<RunRole>(s.sideLive ? "side" : "main");
-  const replacing = !!s.current && role === "main";
-  const held = s.held;
-  const since = !!held && tradedSince(s.book.data?.session, new Date(serverNow()));
-  const blocked = disabled || s.start.isPending || (replacing && !held && !s.unread) || s.amount === null || !!s.waiting || (role === "side" && !s.sideLive);
-  const text = s.start.isPending ? "Queuing…" : replacing ? startLabel(held, true, since) : role === "side" && s.current ? `${label} as a side run` : label;
+  const [role, setRole] = useRole(s);
+  const v = startView(s, role, disabled, intent.settings.market_filter === false);
   return (
     <div className="pf-foot">
       <PotField amount={s.amount} setAmount={s.setAmount} />
-      {s.current && (
+      {v.choice && (
         <div className="seg pf-role" role="radiogroup" aria-label="Where it runs">
           <button type="button" role="radio" aria-checked={role === "side"} disabled={!s.sideLive} onClick={() => setRole("side")}>Side run</button>
           <button type="button" role="radio" aria-checked={role === "main"} onClick={() => setRole("main")}>Main run</button>
         </div>
       )}
-      {s.current && !s.sideLive && <p className="pf-cap">Side runs, simulated each evening next to your main run: coming soon.</p>}
-      {s.current && role === "side" && s.sideLive && <p className="pf-cap">{SIDE_LABEL}. Its figures are simulated, not tested. Your main run stays as it is.</p>}
-      {replacing && (
-        <div className="startover-warn" role="note">
-          <p style={{ margin: 0 }}><b>{held && held.stocks && since
-            ? `This sells everything your current run holds as soon as the market is open, and ends that run for good. At the last close it held ${stocksWord(held.stocks)} (about ${money(held.invested)}).`
-            : held && held.stocks
-            ? `This sells all ${stocksWord(held.stocks)} of your current run (about ${money(held.invested)}) as soon as the market is open, and ends that run for good.`
-            : held ? "This ends your current run for good. At the last close it held no stocks. Anything bought since is sold too."
-            : s.unread ? `${NAME} can't read what your current run holds right now. Starting sells everything it holds and ends that run for good.`
-            : "Loading what your current run holds…"}</b>{held || s.unread ? " Its record stays readable; it cannot be resumed." : ""}</p>
-        </div>
-      )}
-      {s.waiting && <p className="banner warn" role="status" style={{ marginBottom: 0 }}><b>A new run is already waiting for {NAME}</b> (sent {timeBoth(s.waiting.ts)}).
-        It starts when {NAME} picks it up; a second one is not sent.</p>}
-      {s.start.isError && <p className="loss" role="alert">{said(s.start.error, `The new run was not confirmed: ${s.start.error instanceof Error ? s.start.error.message : String(s.start.error)}. Press again to retry; the same request is queued only once.`)}</p>}
-      <button type="button" className={replacing ? "destructive" : "primary"} disabled={blocked}
-        onClick={() => { if (s.amount !== null) s.start.mutate({ ...intent, amount: s.amount, role }); }}>{text}</button>
-      {s.amount === null && !(s.current && s.book.isPending) && <p className="pf-cap">Type the pot to start with: $1,000 to $100,000.</p>}
+      {v.side && <p className="pf-cap">{v.side}</p>}
+      {v.unsure && <p className="pf-cap" role="status">{v.unsure.text}</p>}
+      {v.unsure?.again && <button type="button" onClick={() => { void s.runs.refetch(); }}>Try again</button>}
+      {v.warn && <div className="startover-warn pf-notice" role="note">
+        <svg className="lc-ic" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d={VIEW_ICON.warn} /></svg><p style={{ margin: 0 }}><b>{v.warn[0]}</b>{v.warn[1]}</p></div>}
+      {v.waiting && <p className="banner warn" role="status" style={{ marginBottom: 0 }}><b>{v.waiting[0]}</b>{v.waiting[1]}</p>}
+      {v.error && <p className="loss" role="alert">{v.error}</p>}
+      <button type="button" className={v.replacing ? "destructive" : "primary"} disabled={v.blocked}
+        onClick={() => { if (s.amount !== null && role) s.start.mutate({ ...intent, amount: s.amount, role }); }}>{v.button}</button>
+      {v.needPot && <p className="pf-cap">{v.needPot}</p>}
       {note && <p className="pf-cap">{note}</p>}
-      {!s.current && <p className="pf-cap">{NAME} starts it at the next open. If the market is open now, it starts within a few minutes.</p>}
+      {v.when && <p className="pf-cap">{v.when}</p>}
     </div>
   );
 }

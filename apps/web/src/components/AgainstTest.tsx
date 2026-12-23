@@ -5,9 +5,10 @@
 import { useQuery } from "@tanstack/react-query";
 import type { Run } from "../lib/api";
 import { STALE } from "../lib/poll";
-import { ageText, bandShape, bpPct, gapText, hasTracking, parseTracking, trackingCurve, verdictText, type Tracking } from "../lib/tracking";
+import { ageText, bandShape, gapText, hasTracking, parseTracking, trackingCurve, verdictText, type Tracking } from "../lib/tracking";
 import { PotChart } from "./PotChart";
 import { resultsRpc } from "../lib/resultsRpc";
+import "./againsttest.css";
 
 const LIVE_RUN = ["scheduled", "running", "paused"];
 const BENCH = { legend: "Same rule replayed", short: "Replay", table: "Same rule replayed (SimBroker)" };
@@ -43,16 +44,5 @@ export function AgainstTestCard({ t, start, now = new Date() }: { t: Tracking; s
         {age.stale ? " The weekly report is late." : ""}</p>
       <p className="muted res-note">Why the two differ (orders not filled, data timing, the stock list) is not split out yet.</p>
     </section>
-  );
-}
-
-/** The Rule page's Evidence row: the verdict in words and the average gap. No link: Results no longer shows the chart
- *  (S7-23), so there is nowhere to send her. Nothing without a report. */
-export function TrackingEvidence({ run }: { run: Run }) {
-  const t = useTracking(run);
-  if (!t) return null;
-  const gap = t.meanAbsBp === null ? "" : ` Average gap ${bpPct(t.meanAbsBp)} a day (allowed: ${bpPct(t.toleranceBp)}).`;
-  return (
-    <div><dt>Against the test</dt><dd>{verdictText(t)} {t.reason}{gap}</dd></div>
   );
 }

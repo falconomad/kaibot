@@ -113,3 +113,17 @@ def test_d6_5_a_check_that_printed_nothing_counts_as_not_run(tmp_path):
     for d in (date(2026, 12, 14), date(2026, 12, 15), date(2026, 12, 16)):
         got += da.night_alarms(root, at(d), "OK: 1", "")
     assert len(got) == 1 and got[0].startswith("holdings: UNREADABLE on 3 nights")
+
+
+def test_d8_9_a_source_that_stays_away_is_said_again_once_a_week(tmp_path):
+    """Audit 8: four weeks of nights without the second source: nights 3, 8, 13 and 18, not every night from the third.
+    A WARN in between is said the same night."""
+    from kaibot.ingest import nyse_sessions as ns
+
+    root = tmp_path / "daily"
+    nights = ns.sessions(date(2026, 11, 23), date(2026, 12, 18))[:19]
+    said = [i for i, d in enumerate(nights, 1) if da.night_alarms(root, at(d), "UNAVAILABLE: HTTP 429", "OK: x")]
+    assert said == [3, 8, 13, 18]
+    d = date(2026, 12, 21)
+    got = da.night_alarms(root, at(d), "WARN: 2 close(s) differ", "OK: x")
+    assert got == ["second_source: WARN: 2 close(s) differ"]

@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import css from "./app.css?raw";
 import symbols from "./data/symbols.json";
 import tiles from "./data/logo_colors.json";
-import { META, fmpLogo, logoSources, StockBadge, SystemTile, TILES, type TileColours } from "./components/StockBadge";
+import { META, fmpLogo, logoSources, StockBadge, TILES, type TileColours } from "./components/StockBadge";
 import { lookupDomain } from "./lib/logos";
 import { Tape } from "./pages/Activity";
 import { ctxFor, paperRun, render } from "./pages/testkit";
@@ -21,6 +21,9 @@ describe("the tile", () => {
     expect(css).not.toMatch(/\.badge\.logo \{ background: #fff; \}/);
     expect(css).not.toMatch(/\.badge \{[^}]*border-radius: 999px/);
   });
+  it("on the light theme a logo's hairline is dark: a pure white tile does not vanish on a white card", () => {
+    expect(css).toContain(':root[data-theme="light"] .badge.logo::after { filter: invert(1); }');
+  });
   it("the curve is a superellipse: its corner sits well inside a square's and well outside a circle's", () => {
     const d = decodeURIComponent(css.match(/--squircle: url\("data:image\/svg\+xml,([^"]+)"\)/)![1]).match(/d='([^']+)'/)![1];
     const pts = d.replace(/[MZ]/g, "").split("L").map((p) => p.trim().split(" ").map(Number));
@@ -32,7 +35,7 @@ describe("the tile", () => {
     expect(Object.keys(tiles).sort()).toEqual(Object.keys(symbols).sort());
     for (const [s, t] of Object.entries(tiles as Record<string, TileColours>)) {
       expect(typeof t.sampled, s).toBe("boolean");
-      expect(t.pad === 0 || t.pad === 12, s).toBe(true);
+      expect(Number.isInteger(t.pad) && t.pad >= -12 && t.pad <= 12, s).toBe(true);
       if (t.sampled) expect(t.bg, s).toMatch(/^#[0-9A-F]{6}$/);
     }
   });
@@ -44,6 +47,7 @@ describe("the tile", () => {
     expect(html).toMatch(/^<span class="badge logo" style="width:39px;height:39px;flex:none;--tile-bg:#C8102E;--tile-pad:0%" aria-hidden="true"><img src="https:\/\/example.com\/a.png" alt="" width="39" height="39"/);
     expect(html).not.toContain('class="loaded"');
     expect(css).toMatch(/\.badge\.logo img \{[^}]*opacity: 0; transition: opacity/);
+    expect(css).toMatch(/\.badge\.logo img \{ flex: none; width: calc\(100% - 2 \* var\(--tile-pad, 12%\)\)[^}]*max-width: none/);   // below 0: larger than the tile
     delete TILES.TESTA; delete META.TESTA;
   });
   it("not sampled yet: a soft white tile; unreadable: the next source; no source: the initials", () => {
@@ -59,7 +63,6 @@ describe("the tile", () => {
     expect(logoSources("1234", null)).toEqual([]);                                                        // not a ticker: no request
     expect(renderToStaticMarkup(<StockBadge symbol="1234" size={48} />)).toContain(">1234</span>");
     expect(renderToStaticMarkup(<StockBadge symbol="1234" size={36} />)).toContain(">123</span>");
-    expect(renderToStaticMarkup(<SystemTile><i /></SystemTile>)).toBe('<span class="badge sys" style="width:39px;height:39px;flex:none" aria-hidden="true"><i></i></span>');
   });
 });
 
@@ -69,10 +72,10 @@ describe("Activity", () => {
     const run = paperRun();
     const ov = { run, daily: [], heartbeat: [], pending_commands: [], ledger: null, today: null, halts_today: [{ kind: "losses", reason: "3 losses", ts: "2026-11-17T16:00:00Z" }] };
     const html = render(<Tape />, { ctx: ctxFor(run, { overview: ov as never }), seeds: [{ key: ["tape", 1], data: [fill], infinite: true }] });
-    const rows = html.split('<button type="button" class="row').slice(1);
+    const rows = html.split('<button type="button" class="lc-row').slice(1);
     expect(rows).toHaveLength(2);
-    for (const r of rows) expect(r).toMatch(/^[^>]*>(?:<span class="sidetile">)?(<span class="badge(?: logo| sys[^"]*)?")/);
+    for (const r of rows) expect(r).toMatch(/^[^>]*>(?:<span class="sidetile">)?(<span class="(?:badge(?: logo)?|lc-chip[^"]*)")/);
     expect(html).toContain('class="badge logo"');
-    expect(html).toContain('class="badge sys halt t-amber"');
+    expect(html).toContain('class="lc-chip tn-amber"');
   });
 });

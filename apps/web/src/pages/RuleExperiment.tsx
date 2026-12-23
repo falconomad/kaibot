@@ -19,6 +19,7 @@ import { NAME } from "../brand/brand";
 import { RULES, ruleHref } from "./Rules";
 import "./rule.css";
 import "./rules.css";
+import "./ruleview.css";
 import "../components/hues.css";
 import "../components/ruleresult/ruleresult.css";
 import { said } from "../lib/writes";
@@ -77,8 +78,9 @@ export function RuleExperiment() {
 </p>}
         {/* B7-19 (#1677): the next screen is one clear step away: the rule's page, with the request's card */}
         {go.data != null && <p><Link to={ruleHref(id)} className="btn rules-btn primary">See or cancel the request on the rule's page ›</Link></p>}
+        {go.data == null && <p className="muted" style={{ margin: "0 0 var(--sp-2)" }}>On paper from {dateWord(start)}.</p>}
         {go.data == null && <button type="button" className="primary rules-cta" disabled={!tick || go.isPending} onClick={() => go.mutate()}>
-          {go.isPending ? "Requesting…" : `Request it on paper from ${dateWord(start)}`}</button>}
+          {go.isPending ? "Requesting…" : "Request it"}</button>}
         <p className="muted rules-note">{go.data != null ? "" : !tick ? "Tick the confirmation to request it." : ""}</p>
       </section>}
     </>

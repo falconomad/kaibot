@@ -85,7 +85,7 @@ export const UNCHECKED_FOLDS = ["Technical details", "Retired day-rule pages", "
 /** Drop the unchecked folds: the <details> whose summary starts with one of UNCHECKED_FOLDS, with everything inside
  *  it, nested folds included. */
 export function withoutTechnical(html: string): string {
-  let out = html;
+  let out = html.replace(/<article class="lc-tech"[\s\S]*?<\/article>/g, ""); // Safety's, opened from its row
   const head = new RegExp(`<details\\b[^>]*>\\s*<summary\\b[^>]*>(?:\\s*<[^>]+>)*\\s*(?:${UNCHECKED_FOLDS.join("|")})`);
   for (;;) {
     const at = out.search(head);

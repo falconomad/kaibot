@@ -1,9 +1,9 @@
 """M38 (decision 31): the run's profile as the engine reads it, once, at the session open.
 
-`read(store, run, as_of)` asks `public.kb_engine_run_profile(p_run, p_as_of)` (migration 0103, service role only)
-for the profile version in force at the session's open (point-in-time: a version saved later applies from the next
-session). A run started before profiles (`run.profile_id` is null) is not asked at all and has no profile: the
-engine runs exactly as before (Kaibo default at the run's level).
+`read(store, run, as_of)` asks `public.kb_engine_run_profile(p_run, p_as_of)` (migration 0103, service role only) for
+the profile version in force at the session's open (point-in-time: a version saved after the run started applies from
+the next session). A run started before profiles (`run.profile_id` is null) is not asked at all and has no profile:
+the engine runs exactly as before (Kaibo default at the run's level).
 
 What the engine does with it is kept here in one place, so the session start, the book's rules and the tests agree:
 - `ENGINE_READS`: the settings the running engine honours today. A saved setting outside it is kept by the server
@@ -46,6 +46,21 @@ FILTER_KINDS = ("flexible", "custom")  # the kinds that may switch the market fi
 # every setting that is a net when it is off (`is_net` in the registry of 0103; off is null or false)
 NETS = ("trend_exit", "run_end_pct", "max_name_pct", "max_sector_pct", "min_cash_pct", "max_gap_loss_pct",
         "daily_loss_pct", "pass_cap", "net_failsafe_stops", "net_watchdog", "net_deadman", "net_auto_halts")
+
+# audit 8, E8-5: a limit at its widest number limits nothing, so it is that net switched off
+# (kaibot.run_profile_net_is_off, migration 0103: the widest number of the registry; for the cash floor the smallest)
+NET_WIDEST = {"run_end_pct": 100, "max_name_pct": 100, "max_sector_pct": 100, "min_cash_pct": 0,
+              "max_gap_loss_pct": 100, "daily_loss_pct": 20}
+
+
+def net_is_off(key: str, v: object) -> bool:
+    """Is the net `key` off with the value `v`? false or null, or its widest number. 0 is a number, not false (E8-9)."""
+    if v is None or v is False:
+        return True
+    widest = NET_WIDEST.get(key)
+    if widest is None or isinstance(v, bool) or not isinstance(v, int | float):
+        return False
+    return v <= widest if key == "min_cash_pct" else v >= widest
 
 
 class ProfileUnreadable(RuntimeError):
@@ -91,7 +106,7 @@ class RunProfile:
         """The nets the engine may run without: the server's list, and for Custom every net its settings switch off
         (they are what the engine acts on: the loss cap, the trend exit, the limits). What `_judge_profile` asks the
         paper broker for and session_start names, so a list that misses one hides nothing (QA-Ops on #1961)."""
-        own = [k for k in NETS if k in self.settings and self.settings[k] in (None, False)] if self.custom else []
+        own = [k for k in NETS if k in self.settings and net_is_off(k, self.settings[k])] if self.custom else []
         return tuple(k for k in dict.fromkeys((*self.nets_off, *own)) if k in ENGINE_READS)
 
     def not_read(self) -> tuple[str, ...]:

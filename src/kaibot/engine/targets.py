@@ -147,7 +147,9 @@ def ended_with_session(r: OrderRecord, session: str | None) -> bool:
     out. Such an order is no working order of today's target loop. An order nobody has confirmed yet is not judged
     here: it still blocks its symbol (`OrderManager.blocked`). Shares it filled that the books do not know yet are
     guarded as before: a fill the order reported (`unbooked`, #333/#507) and shares the venue holds beyond the
-    ledger (the reconciliation's difference refuses the buy)."""
+    ledger (the reconciliation's difference refuses the buy). Audit 8, T8-2 (#1853): that check stood on the session
+    start's reconciliation, which can be older than the fill's report: the live send reconciles again first while such
+    an order is unread (`live_daily.LiveDaily._check_unread`), and buys wait until it is clean."""
     return bool(session) and bool(r.session) and r.session < str(session) and r.tif in SESSION_TIFS \
         and r.state not in UNCONFIRMED and not _next_auction(r)
 

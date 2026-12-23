@@ -108,7 +108,7 @@ describe("the picker", () => {
     expect(all('[role="radio"][aria-disabled="true"]').length).toBe(3);
     await click("Next");
     await type("#pf-pot", "5000");
-    await click("Start with kaibo default");
+    await click("Start as the main run");
     expect(rec.newRun).toHaveBeenCalledTimes(1);
     expect(rec.newRun.mock.calls[0].slice(0, 2)).toEqual([5000, "balanced"]);
     expect(rec.save).not.toHaveBeenCalled();
@@ -136,9 +136,9 @@ describe("the kaibo default sheet", () => {
     await mount(<Onboarding />, { ...at, seeds: seeds() });
     await settle();
     await click("Next");
-    expect(button("Side run")).toBeUndefined(); // no run in progress: the first run is the main run
+    expect(button("Side run")).toBeUndefined(); // no run in progress and no side runs here: only the main run is possible
     await type("#pf-pot", "5000");
-    await click("Start with kaibo default");
+    await click("Start as the main run");
     expect(rec.save).toHaveBeenCalledTimes(1);
     expect(rec.save.mock.calls[0][0]).toMatchObject({ id: null, kind: "default", name: "kaibo default", settings: {} });
     expect(String(rec.save.mock.calls[0][0].idem).length).toBeGreaterThanOrEqual(8);
@@ -154,7 +154,7 @@ describe("the kaibo default sheet", () => {
     await settle();
     await click("Next");
     await type("#pf-pot", "5000");
-    await click("Start with kaibo default");
+    await click("Start as the main run");
     expect(rec.save).not.toHaveBeenCalled();
     expect(rec.pNewRun.mock.calls[0][3]).toBe(3);
   });
@@ -165,7 +165,7 @@ describe("the kaibo default sheet", () => {
     await settle();
     await click("Next");
     await type("#pf-pot", "5000");
-    await click("Start with kaibo default");
+    await click("Start as the main run");
     expect(all('[role="alert"]').map((x) => x.textContent)).toContain(words);
     expect(page()).not.toContain("was not confirmed");
   });
@@ -175,9 +175,9 @@ describe("the kaibo default sheet", () => {
     await settle();
     await click("Next");
     await type("#pf-pot", "5000");
-    await click("Start with kaibo default");
+    await click("Start as the main run");
     expect(page()).toContain("The new run was not confirmed: network down");
-    await click("Start with kaibo default");
+    await click("Start as the main run");
     expect(rec.pNewRun).toHaveBeenCalledTimes(2);
     expect(rec.pNewRun.mock.calls[1][2]).toBe(rec.pNewRun.mock.calls[0][2]);
   });
@@ -205,15 +205,15 @@ describe("the kaibo default sheet", () => {
     await click("Next");
     expect(q<HTMLInputElement>("#pf-pot")!.value).toBe("");
     expect(page()).toContain("Type the pot to start with: $1,000 to $100,000.");
-    expect(button("Start with kaibo default")!.disabled).toBe(true);
+    expect(button("Start as the main run")!.disabled).toBe(true);
     await type("#pf-pot", "20000");
     expect(q<HTMLInputElement>("#pf-pot")!.value).toBe("$20,000");
     expect(page()).not.toContain("Type the pot to start with");
     await type("#pf-pot", ""); // emptied again: never back to a number of its own
     expect(q<HTMLInputElement>("#pf-pot")!.value).toBe("");
-    expect(button("Start with kaibo default")!.disabled).toBe(true);
+    expect(button("Start as the main run")!.disabled).toBe(true);
     await type("#pf-pot", "20000");
-    await click("Start with kaibo default");
+    await click("Start as the main run");
     expect(rec.pNewRun.mock.calls[0][0]).toBe(20000);
   });
 
@@ -262,7 +262,7 @@ describe("the kaibo default sheet", () => {
     await settle();
     await click("Next");
     expect(page()).toContain("A new run is already waiting for kaibo");
-    expect(button("Start with kaibo default")!.disabled).toBe(true);
+    expect(button("Start as the main run")!.disabled).toBe(true);
   });
 
   it("side runs live: Side run is chosen first, says simulated, and starts kb_side_run_start; the main run is left alone", async () => {
@@ -270,9 +270,9 @@ describe("the kaibo default sheet", () => {
     await settle();
     await click("Next");
     expect(button("Side run")!.getAttribute("aria-checked")).toBe("true");
-    expect(page()).toContain("Side run: simulated, not sent to Alpaca. Its figures are simulated, not tested.");
+    expect(page()).toContain("Simulated, not sent to Alpaca, not tested. Your main run stays as it is.");
     expect(page()).not.toContain("This sells all");
-    await click("Start with kaibo default as a side run");
+    await click("Start as a side run");
     expect(rec.sideStart).toHaveBeenCalledTimes(1);
     expect(rec.sideStart.mock.calls[0].slice(0, 2)).toEqual([3, 4500]);
     expect(rec.pNewRun).not.toHaveBeenCalled();
@@ -283,7 +283,7 @@ describe("the kaibo default sheet", () => {
     await mount(<Onboarding />, { ...at, seeds: seeds({ runs: [running], book: true, caps: { ...CAPS, side_runs: true }, list: [mainOn] }) });
     await settle();
     await click("Next");
-    await click("Start with kaibo default as a side run");
+    await click("Start as a side run");
     expect(rec.save).toHaveBeenCalledTimes(1);
     expect(rec.save.mock.calls[0][0]).toMatchObject({ id: null, name: "kaibo default 2" });
     expect(rec.sideStart.mock.calls[0][0]).toBe(7); // the new profile, not the main run's 3

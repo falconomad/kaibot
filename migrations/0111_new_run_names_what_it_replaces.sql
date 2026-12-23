@@ -285,6 +285,11 @@ begin
     end if;
     prev_eff := kaibot.run_profile_effective(p.kind, prev.settings);
     ver := prev.version + 1;
+    -- audit 8, E8-4: nor is the filter switched off under a run of this profile (or one waiting to start) before it
+    if kaibot.run_profile_active_run(p.id) is not null or exists (select 1 from kaibot.command c
+         where c.kind = 'new_run' and c.applied_at is null and c.payload->>'profile_id' = p.id::text) then
+      perform kaibot.run_profile_filter_gate(p.kind, s);
+    end if;
     changed := prev.settings <> s;
     if p.name <> nm then
       update kaibot.run_profile set name = nm, updated_at = now() where id = p.id returning * into p;

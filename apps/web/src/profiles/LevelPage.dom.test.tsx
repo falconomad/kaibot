@@ -35,6 +35,7 @@ async function open(kind: "Guided" | "Flexible", live = true) {
   await click(all<HTMLButtonElement>('[role="radio"]').find((r) => r.querySelector(".pf-name")?.textContent === kind)!);
   await click("Next");
 }
+const facts = () => q(".pf-facts .lc-facts")!.textContent;
 /** The controls a person can change on the page (outside the footer): radiogroups count once, switches once. */
 const controls = () => [...all(".pf-level-main [role=radiogroup]"), ...all<HTMLButtonElement>(".pf-level-main [role=switch]").filter((b) => !b.disabled)];
 
@@ -45,15 +46,17 @@ describe("Guided", () => {
   it("one control, the level; its consequences follow it; the rest is locked rows", async () => {
     await open("Guided");
     expect(controls()).toHaveLength(1);
-    expect(page()).toContain("Up to 60% of the pot in stocks");
-    expect(page()).toContain("Sells everything at 21% below peakEverything else"); // no amount yet: no dollar figure
+    expect(facts()).toBe("In stocksUp to 60%One stock15% at mostSells all at−21%");
+    expect(page()).toContain("It sells everything at 21% below its peak."); // no amount yet: no dollar figure
     await type("#pf-pot", "5000");
-    expect(page()).toContain("Sells everything at 21% below peak (about −$1,050 on $5,000)");
+    expect(page()).toContain("It sells everything at 21% below its peak: about −$1,050 on $5,000.");
     await click("Hunter");
-    expect(page()).toContain("Up to 100% of the pot in stocks");
-    expect(page()).toContain("No stock above 20%");
-    expect(page()).toContain("Everything else is kaibo default (12 safety nets locked on)");
-    expect(button("Start with Guided · Hunter")).toBeTruthy();
+    expect(facts()).toBe("In stocksUp to 100%One stock20% at mostSells all at−27%");
+    // everything else is one row; it opens the whole list, locked
+    await click(all<HTMLButtonElement>("button").find((b) => /^12 safety nets locked on/.test(b.textContent ?? ""))!);
+    expect(q('[role="dialog"]')!.textContent).toContain("Everything else is kaibo default.");
+    expect(q('[role="dialog"]')!.textContent).toContain("On · locked");
+    expect(button("Start as the main run")).toBeTruthy();
   });
 
   it("arrow keys move the dial", async () => {
@@ -68,7 +71,7 @@ describe("Guided", () => {
     await open("Guided");
     await click("Steady");
     await type("#pf-pot", "5000");
-    await click("Start with Guided · Steady");
+    await click("Start as the main run");
     expect(rec.save.mock.calls[0][0]).toMatchObject({ id: null, kind: "guided", name: "Guided", settings: { level: "conservative" } });
     expect(Object.keys(rec.save.mock.calls[0][0].settings as object)).toEqual(["level"]);
     expect(rec.pNewRun.mock.calls[0][3]).toBe(9);
@@ -97,7 +100,7 @@ describe("Flexible", () => {
     expect(q('[role="switch"]')!.getAttribute("aria-checked")).toBe("false");
     expect(page()).toContain("Market filter off");
     await type("#pf-pot", "5000");
-    await click("Start with Flexible · Balanced · filter off");
+    await click("Start as the main run · filter off");
     expect(rec.save.mock.calls[0][0].settings).toEqual({ level: "balanced", market_filter: false });
   });
 

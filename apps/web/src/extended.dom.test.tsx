@@ -11,9 +11,10 @@ import { mount, unmount } from "./a11y/dom";
 import type { Overview } from "./lib/api";
 import { parseBook, parseSeries } from "./lib/book";
 import type { ExtAnswer } from "./lib/extended";
-import { Live } from "./pages/Home";
+import { Live, loadLow } from "./pages/Home";
 import { Positions } from "./pages/Positions";
 import { ctxFor, emptyOverview, paperRun } from "./pages/testkit";
+await loadLow(); // Home's second file, as on a page that has settled
 
 const asked = vi.hoisted(() => ({ extended: vi.fn<() => Promise<unknown>>() }));
 vi.mock("./lib/api", async () => {
@@ -86,11 +87,11 @@ describe("it never changes the booked value", () => {
   it("Positions: the row keeps its booked value, the extended price sits on its own line", async () => {
     asked.extended.mockImplementation(answer(161.2, "2026-12-07T23:42:10Z"));
     await start("2026-12-07T23:45:00Z", <Positions />);
-    const row = document.querySelector("ul.rows li")?.textContent?.replace(/\s+/g, " ") ?? "";
+    const row = document.querySelector(".pos-list li")?.textContent?.replace(/\s+/g, " ") ?? "";
     expect(row).toContain("After hours · 18:42 ET: $161.20 (+0.36%)");
     expect(row).toContain("$3,212.40"); // 20 x 160.62, the close
     expect(row).not.toContain("$3,224.00");
-    expect(document.querySelector(".ext-row")?.className).toContain("muted");
+    expect(document.querySelector(".sp-more")?.closest(".lc-sub")).toBeTruthy();
   });
 });
 

@@ -132,9 +132,7 @@ describe("a theme list made in the builder opens in Stock lists", () => {
     await mount(<StockLists />, { ctx, path: "/rule/lists?list=Theme%3A%20AI%20chips%20%2B%20Cloud", route: "/rule/lists" });
     await settle(20);
     expect((document.getElementById("ml-name") as HTMLInputElement).value).toBe("Theme: AI chips + Cloud");
-    expect(byLabel("radio", "Theme: AI chips + Cloud: " + db.saves[0].symbols.join(", "))?.getAttribute("aria-checked")).toBe("true");
     expect(document.querySelector('[aria-label="Remove NVDA"]')).toBeTruthy();
-    expect(page()).toContain("A list or a theme picks which stocks a rule may buy.");
     expect(page()).not.toMatch(/do not affect trading/i);
   });
 
@@ -228,14 +226,18 @@ describe("#1943: hues and swipes", () => {
 });
 
 describe("C7-13 (#1676): a list says which rules use it", () => {
-  it("on its card and in the editor", async () => {
+  it("in the editor and on its row", async () => {
     db.lists = [{ id: 7, name: "AI core", updated_at: "x", symbols: [{ symbol: "NVDA", status: "accepted", in_catalogue: true }] }];
     db.rules = [{ id: "3", name: "AI leaders", state: "draft", fields: { universe: { kind: "list", list_id: 7, list_name: "AI core" }, signals: ["calm"],
       holds: { top: 10, keep_until_rank: 20 }, cadence: { every: "month" }, filter: "none" } }];
     await mount(<StockLists />, { ctx, path: "/rule/lists?list=AI%20core", route: "/rule/lists" });
     await settle(20); await settle(20);
-    expect(document.querySelector(".kb-lcard-used")?.textContent).toBe("Used by: AI leaders (draft)");
     expect(page()).toContain("Used by: AI leaders (draft). A change here reaches a draft; a frozen rule keeps the list it was tested with.");
+    await unmount();
+    await mount(<StockLists />, { ctx, path: "/rule/lists", route: "/rule/lists" });
+    await settle(20); await settle(20);
+    expect(page()).toContain("A list or a theme picks which stocks a rule may buy.");
+    expect(document.querySelector(".rv-used")?.textContent).toBe("Used by: AI leaders (draft)");
   });
 });
 

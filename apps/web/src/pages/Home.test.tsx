@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { Live, StartBanner } from "./Home";
+import { Live, loadLow } from "./Home";
+import { StartBanner } from "../components/HomeLow";
 import { renderToStaticMarkup } from "react-dom/server";
 import { boom, ctxFor, glitches, hasAlert, hasStatus, paperRun, render, replayRun, text, zeros } from "./testkit";
 
+await loadLow();
 vi.mock("../lib/api", () => import("./testkit-api"));
 
 const run = paperRun();
@@ -55,7 +57,7 @@ describe("Live (Home) page states", () => {
   it("empty: a replay with no trading day", () => {
     const r = replayRun();
     const html = render(<Live />, { ctx: ctxFor(r), seeds: [{ key: ["trades-all", r.id], data: { total: 0, rows: [] } }] });
-    expect(text(html)).toContain("Replay on past data, not live trading");
+    expect(text(html)).toContain("Replay, not live trading Played on past market data");
     expect(text(html)).toContain("No trades yet.");
     expect(glitches(html)).toEqual([]);
   });

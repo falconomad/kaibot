@@ -534,25 +534,6 @@ export function experimentLine(e: ExperimentRequest): string {
   }
 }
 
-/** The one line under a rule's name in the library, in words. */
-export function stateLine(r: StoredRule): string {
-  const idea = r.ideaNo ? ` · idea ${r.ideaNo} of yours` : "";
-  if (r.experiment && r.state !== "retired" && (r.experiment.state === "requested" || r.experiment.state === "running")) return `${experimentLine(r.experiment)}${idea}`;
-  const on = r.result?.testedOn ?? r.testedOn ?? null;
-  const explo = r.exploratoryOnly && r.fields.universe === "list" ? " · exploratory only" : "";
-  switch (r.state) {
-    case "draft": return r.local ? "Draft · saved on this device only · costs nothing until tested" : "Draft · not locked yet · costs nothing until tested";
-    case "queued": return `Locked · ${queuedWords(r.frozenAt)}${idea}`;
-    case "testing": return `Locked · being tested now${idea}`;
-    case "tested": return r.hasResult ? `Tested · open to see the result${idea}` : `Tested · the result is ${NOT_YET}${idea}`;
-    case "could_not_run": return `Locked · the test could not run${idea}`;
-    case "did_not_pass": return `Did not pass${on ? ` (${dateWord(on)})` : ""}${explo}${idea}`;
-    case "passed": return `Passed on its own${on ? ` (${dateWord(on)})` : ""}${idea}`;
-    case "experiment": return `Paper experiment${r.experimentEnds ? ` until ${dateWord(r.experimentEnds)}` : ""}${idea}`;
-    case "retired": return `Retired${idea}`;
-  }
-}
-
 /** B7-5 (#1622): the weekday a queued test is expected by: the next weekday after the day it was locked (the runner takes
  *  the queue once each weekday; a test locked after that day's run waits for the next one). New York dates. Null when
  *  the lock time is not known. */
@@ -567,10 +548,6 @@ export function expectedBy(lockedAt: string | null): string | null {
 /** A time's date in New York (YYYY-MM-DD). */
 export const nyDay = (t: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(t);
 
-export const queuedWords = (lockedAt: string | null = null) => {
-  const by = expectedBy(lockedAt);
-  return by ? `waiting for its test, expected by ${dateWord(by)}` : "waiting for its test";
-};
 /** W6-28: the server's own status line (kb_rule_result.result_note), as a sentence; null when it sent none. */
 export const noteLine = (note: string | null | undefined): string | null => {
   const n = (note ?? "").trim();

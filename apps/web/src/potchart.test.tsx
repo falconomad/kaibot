@@ -5,7 +5,8 @@
 // tokens (never the series colour).
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { PotChart, changePct, chartCaption, rangesFor } from "./components/PotChart";
+import { PotChart } from "./components/PotChart";
+import { changePct, chartCaption, rangesFor } from "./lib/chartwords";
 import { text } from "./pages/testkit";
 
 // the three sessions of the real run (kb_equity_series) and SPY from the same start (daily_result spy_ret)

@@ -41,6 +41,11 @@ script after a download and its offline check that both passed; its verdict neve
 `daily_bars_off_session` (an ERROR line, so the Healthchecks.io /fail ping of the Mac's night job has its twin):
 Alpaca's daily bar may now take prints from outside the regular session. Nothing is blocked: the bars are what
 Alpaca serves, and whether to keep them is the owner's call.
+
+D8-3 (audit 8): while the store is held for a person's check (`ingest/data_alarms`, exit 4 of the fetch) no fetch is
+started: it would end in exit 4 again, and six of them used up the session's starts by 06:00 ET, so that nothing
+followed a later confirmation. Now a hold costs no start, each pass looks whether it is still open, and its confirmation
+is a check of its own: the fetch that writes the fetch-complete marker starts within a minute, with a fresh count.
 """
 
 from __future__ import annotations
@@ -110,7 +115,7 @@ class EngineFetch:
                  cmd: Sequence[str] | None = None, cwd: Path = ROOT, log_path: Path | None = LOG,
                  timeout_s: float = FETCH_TIMEOUT_S, clock: Callable[[], float] = _time.monotonic,
                  popen: Callable[..., subprocess.Popen] = subprocess.Popen,
-                 envelope: Path | None = None) -> None:
+                 envelope: Path | None = None, held: Callable[[], str | None] = lambda: None) -> None:
         self.missing, self.prev_session, self.next_session, self.send_from = (missing, prev_session, next_session,
                                                                               send_from)
         self.event, self.now, self.clock = event, now, clock
@@ -126,6 +131,8 @@ class EngineFetch:
         self._checked_for: date | None = None  # the session whose bars were due at that check
         self.starts: dict[str, int] = {}  # #854: session -> fetches started for its bars
         self.envelope = Path(envelope) if envelope is not None else None  # #1069: the range check's saved report
+        self.held = held  # D8-3: why the store waits for a person (None: it does not)
+        self._was_held = False
         self._envelope_before: int | None = None  # its mtime_ns when the fetch started (None: not there)
 
     def wake(self, why: str) -> None:
@@ -145,6 +152,8 @@ class EngineFetch:
                 self.wake("waking")  # the loop was frozen for over an hour: the Mac asleep, as engine/gap.py says
             self._last_step = now
             self._poll()
+            if self._held():
+                return
             if self._asked is None and self.proc is None and self._checked_at is not None:
                 self._ask_again(now)
             if self._asked is not None and self.proc is None:
@@ -152,6 +161,17 @@ class EngineFetch:
                 self._maybe_start(why)
         except Exception:  # a fetch must never cost the engine a pass
             log.exception("engine fetch step failed")
+
+    def _held(self) -> bool:
+        """D8-3: is the store held now? Its confirmation asks for a fetch and starts the session's count again."""
+        why = self.held()
+        if why and not self._was_held:
+            log.warning("no fetch is started while the daily prices are held: %s", why)
+        elif self._was_held and not why:
+            self.starts.clear()
+            self.wake("confirmed")
+        self._was_held = bool(why)
+        return self._was_held
 
     def _ask_again(self, now: datetime) -> None:
         """#854: a check of its own: a new session's bars have fallen due since the last check (the deadline), or
@@ -252,9 +272,12 @@ class EngineFetch:
                     "action": "check whether Alpaca's daily bars now include extended-hours or overnight prints "
                               "(docs/ops/daily_bars.md, #1068)"})
         else:
-            log.error("the engine's daily fetch failed (exit %s after %s s): see logs/fetch_daily.log; "
-                      "multi_day_data_late raises the alarm at the deadline; the engine tries again in %d minutes",
-                      rc, body["took_s"], RECHECK_EVERY.seconds // 60)
+            held = self.held()
+            log.error("the engine's daily fetch failed (exit %s after %s s): see logs/fetch_daily.log; %s", rc,
+                      body["took_s"], held or "multi_day_data_late raises the alarm at the deadline; the engine tries "
+                                              f"again in {RECHECK_EVERY.seconds // 60} minutes")
+            if held:  # the event says why, and that a person is needed
+                body["held"] = held[:200]
             self.event("daily_fetch_failed", body)
 
 
@@ -308,4 +331,5 @@ def for_engine(eng) -> EngineFetch | None:
     data = switches.get("KAIBOT_DAILY_DATA") or ROOT / "data"  # the store the engine reads (engine/__main__.py)
     return EngineFetch(missing, daily.prev_session, daily.next_session, daily.send_from,
                        event=lambda kind, body: eng.store.event(kind, body, eng._rid()), now=eng.now,
-                       cmd=default_cmd(Path(data)), envelope=Path(data) / ENVELOPE_REPORT)
+                       cmd=default_cmd(Path(data)), envelope=Path(data) / ENVELOPE_REPORT,
+                       held=getattr(load, "held", None) or (lambda: None))

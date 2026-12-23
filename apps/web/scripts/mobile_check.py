@@ -246,6 +246,9 @@ AXE_RUN = """async () => {
 
 def check(page, name: str, w: int, metrics: str, fails: list[str]) -> dict:
     m = page.evaluate(metrics)
+    # a link in a sentence of a closed fold has a box but is not drawn: nobody can see or tap it
+    unseen = page.evaluate("[...document.querySelectorAll('a, button')].filter((e) => !e.checkVisibility()).map((e) => { const r = e.getBoundingClientRect(); return `${Math.round(r.width)}x${Math.round(r.height)}`; })")
+    m["tapSmall"] = [t for t in m["tapSmall"] if t["text"] or f"{t['w']}x{t['h']}" not in unseen]
     layer = page.evaluate(GLOW_LAYER)
     if layer["position"] != "fixed" or not layer["image"].startswith("url(") or layer["z"] != "-1":
         fails.append(f"{name}@{w}: the page glow layer is missing or not fixed: {layer}")
@@ -265,7 +268,7 @@ def check(page, name: str, w: int, metrics: str, fails: list[str]) -> dict:
     if phone and m["docOverflow"]:
         fails.append(f"{name}@{w}: page wider than the screen ({m['docScrollWidth']} px)")
     if phone and m["tapSmall"]:
-        fails.append(f"{name}@{w}: {len(m['tapSmall'])} tap targets under 44 px")
+        fails.append(f"{name}@{w}: {len(m['tapSmall'])} tap targets under 44 px: {m['tapSmall'][:3]}")
     over = "YES" if m["docOverflow"] else "no"
     print(f"{name:13} {w:5}  overflow={over:3}  tap<44={len(m['tapSmall']):3}  text<12={m['smallWords']:4}  contrast={len(low)}  "
           f"tables-wider={row['tables_wider']}  cls={m['cls']:.3f}  words={m['foldWords']}", flush=True)
@@ -499,8 +502,8 @@ def interact(browser, dist: pathlib.Path, now: dt.datetime, session: str, fails:
         fails.append(f"tab bar: {tabs}")
     links = set(pg.evaluate("[...document.querySelectorAll('nav.tabbar a')].map(a => a.getAttribute('href'))"))
     pg.click("nav.tabbar a[href='/more']")
-    pg.wait_for_selector(".more-list-tiles")
-    links |= set(pg.evaluate("[...document.querySelectorAll('.more-list-tiles a')].map(a => a.getAttribute('href'))"))
+    pg.wait_for_selector(".more-pages")
+    links |= set(pg.evaluate("[...document.querySelectorAll('.more-pages a')].map(a => a.getAttribute('href'))"))
     for tab, first in (("/positions", ".row"), ("/rule/rules", "a[href='/rule']")):
         pg.click(f"nav.tabbar a[href='{tab}']")
         with contextlib.suppress(Exception):  # not there: reported below as not reachable
@@ -608,9 +611,10 @@ def interact(browser, dist: pathlib.Path, now: dt.datetime, session: str, fails:
                               "!!t.querySelector('.ts-chip.red'), (() => { const l = t.querySelector('.ts-chip .trading-tl'); return !!l && l.scrollWidth <= l.clientWidth; })(), "
                               # 27 Nov 2026: the compact line ("Sell only · After"), whole, never the reason cut off
                               # #887: a piece kept only for the accessible name (1 px, clipped) counts as not shown
+                              # 22 Dec 2026: while the red line under the header says the halt, the strip says only "Market open" (.trading-mk)
                               "(() => { const c = t.querySelector('.ts-chip'); const d = (s) => { const e = c.querySelector(s); "
                               "return e.getBoundingClientRect().width <= 1 ? 'none' : getComputedStyle(e).display; }; "
-                              "return c.scrollWidth <= c.clientWidth && d('.trading-reason') === 'none' && d('.trading-tl') !== 'none' && d('.trading-st') !== 'none'; })()]; })()")
+                              "return c.scrollWidth <= c.clientWidth && d('.trading-reason') === 'none' && (d('.trading-mk') !== 'none' || (d('.trading-tl') !== 'none' && d('.trading-st') !== 'none')); })()]; })()")
             print("360 px: header", top, hdr)
             if hdr["rows"] != 2 or top[0] != HEADER_PHONE or top[1] or top[2] > 344 or not top[3] or not top[4] or not top[5] or not 19.5 <= hdr["logo"] <= 20.5:
                 fails.append(f"at 360 px the header must be one row and the status strip, {HEADER_PHONE} px, inside 360 - 16 px, with the 20 px logo and the halt chip, its compact line whole: {top}, {hdr}")
@@ -772,11 +776,18 @@ def honest_texts(browser, dist: pathlib.Path, now: dt.datetime, session: str, fa
         pg.goto(audit.APP + "/how", wait_until="load")
         pg.wait_for_selector("main h1")
         pg.wait_for_timeout(900)
-        how = pg.evaluate("[[...document.querySelectorAll('main section h2')].map((e) => e.innerText)[5], document.querySelector('main').innerText.replace(/\\s+/g, ' '), "
-                          "document.documentElement.scrollWidth > innerWidth + 1]")
-        if how[0] != "6. This rule keeps no stop order at the broker" or "keeps no stop order at the broker for the 6 stocks it holds now" not in how[1] or how[2]:
-            bad.append(f"How kaibo decides, step 6: {how[0]!r}, overflow {how[2]}")
-        if re.search(r"Every holding has|safety stop|stop order waiting at the broker", how[1]):
+        # the clean Help (22 Dec 2026): the seven steps are rows, each with its whole text in a sheet
+        text = pg.evaluate("document.querySelector('main').innerText.replace(/\\s+/g, ' ')")
+        six = pg.get_by_role("button", name=re.compile(r"^6\. This rule keeps no stop order at the broker"))
+        said = ""
+        if six.count():
+            six.first.click()
+            pg.wait_for_selector("[role=dialog]")
+            pg.wait_for_timeout(400)
+            said = pg.evaluate("document.querySelector('[role=dialog]').innerText.replace(/\\s+/g, ' ')")
+        if "keeps no stop order at the broker for the 6 stocks it holds now" not in said or pg.evaluate("document.documentElement.scrollWidth > innerWidth + 1"):
+            bad.append(f"How kaibo decides, step 6: {said[:160]!r}, or Help is wider than the screen")
+        if re.search(r"Every holding has|safety stop|stop order waiting at the broker", f"{text} {said}"):
             bad.append("How kaibo decides still claims a stop order for every holding")
         fails.extend(f"honest texts at {w} px: {b}" for b in bad)
         ctx.close()
@@ -843,7 +854,7 @@ def owner_notes(browser, dist: pathlib.Path, now: dt.datetime, session: str, fai
         pg.wait_for_selector("main > *")
         pg.wait_for_timeout(1200)
         # the engine is offline here, so the trading line carries no halt: the chips are in "Recent halts"
-        pg.click("details.acc summary:has-text('Technical details')")
+        pg.click("button.lc-row:has-text('Technical details')")
         pg.wait_for_timeout(400)
         chip = pg.locator(".halt-chip:visible").first
         if not chip.count():
@@ -859,12 +870,16 @@ def owner_notes(browser, dist: pathlib.Path, now: dt.datetime, session: str, fai
             if tap < 44 or "In the engine's words" not in said or wide:
                 fails.append(f"#724 at {w} px: halt chip tap {tap} px, sheet {said[:60]!r}, wide={wide}")
             pg.keyboard.press("Escape")
-        engine_seen = pg.evaluate("document.body.innerText.includes('Last seen on') && document.body.innerText.includes(\"kaibo's record is ahead of this screen\")")
+            pg.wait_for_timeout(400)
+        lag = pg.evaluate("document.body.innerText.includes(\"kaibo's record is ahead of this screen\")")
+        pg.locator("main .safety-state button").first.click()  # the status card: its sheet names the machine (22 Dec 2026)
+        pg.wait_for_selector("[role=dialog] .last-seen", timeout=5000)
+        engine_seen = lag and pg.evaluate("document.querySelector('[role=dialog]').innerText.includes('Last seen on kai-macbook.local')")
         if not engine_seen:
             fails.append(f"#724 at {w} px: Engine does not say last seen on and the lag")
         pg.goto(audit.APP + "/more", wait_until="load")
-        pg.wait_for_selector(".more-list-tiles")
-        pg.click(".more-list-tiles a[href='/how']")
+        pg.wait_for_selector(".more-pages")
+        pg.click(".more-pages a[href='/how']")
         pg.wait_for_url("**/how")
         pg.wait_for_timeout(1000)
         # the pages left before stay in the document, hidden (P7-4): the heading that shows, not the first one
@@ -947,13 +962,13 @@ def connection_lost(browser, dist: pathlib.Path, now: dt.datetime, session: str,
 # Rows whose parts overlap or stick out: the name and the number of a row must sit side by side, inside the row.
 MISALIGN = r"""() => {
   const out = [];
-  for (const row of document.querySelectorAll('.row, .hold-row, .kv')) {
+  for (const row of document.querySelectorAll('.row, .hold-row, .lc-row, .kv')) {
     const r = row.getBoundingClientRect();
     if (!r.width) continue;
     // screen-reader-only text is a 1 px box by design: it never overlaps anything a person sees
     const kids = [...row.children].filter((k) => k.getBoundingClientRect().width > 0 && !k.matches('.sr-only'));
     for (const k of kids) { const b = k.getBoundingClientRect(); if (b.right > r.right + 1 || b.left < r.left - 1) out.push(`${row.className}: ${k.className || k.tagName} sticks out`); }
-    if (row.matches('.row, .hold-row')) for (let i = 1; i < kids.length; i++) {
+    if (row.matches('.row, .hold-row, .lc-row')) for (let i = 1; i < kids.length; i++) {
       const x = kids[i - 1].getBoundingClientRect(), y = kids[i].getBoundingClientRect();
       if (y.top < x.bottom - 1 && y.left < x.right - 1) out.push(`${row.className}: ${kids[i - 1].className} and ${kids[i].className} overlap (${(row.textContent || '').trim().slice(0, 30)})`);
     }
@@ -1001,7 +1016,7 @@ def stress_notes(browser, dist: pathlib.Path, metrics: str, fails: list[str]) ->
             pg.wait_for_selector("main > *")
             pg.wait_for_timeout(1200)
             pg.click("nav.tabbar a[href='/']")
-            pg.wait_for_selector("main .pot, main .note-card, main section")
+            pg.wait_for_selector("main :is(.pot, .note-card, section) >> visible=true")
             pg.wait_for_timeout(1500)
             check(pg, f"stress-note-{name}", w, metrics, fails)
             note = pg.evaluate(NOTE_JS)
@@ -1039,16 +1054,16 @@ def stress_notes(browser, dist: pathlib.Path, metrics: str, fails: list[str]) ->
 # The live state on a page: the freshness line (its text, and that it fits its box and the screen), how many rows carry
 # a change today, and the longest figure in a row's end column.
 LIVE_JS = """() => { const f = document.querySelector('.fresh'); const r = f ? f.getBoundingClientRect() : null;
-  const ends = [...document.querySelectorAll('.hold-end, .row-end')];
+  const ends = [...document.querySelectorAll('.hold-end, .row-end, .sp-end')];
   const wide = ends.filter((e) => e.scrollWidth > e.clientWidth + 1 || [...e.children].some((k) => k.getBoundingClientRect().left < e.parentElement.getBoundingClientRect().left)).length;
   return { line: f ? f.textContent : null, live: !!f && f.classList.contains('live'), lines: f ? Math.round(r.height / parseFloat(getComputedStyle(f).lineHeight)) : 0,
     over: !!f && (f.scrollWidth > f.clientWidth + 1 || r.right > innerWidth || r.left < 0), size: f ? getComputedStyle(f).fontSize : null,
-    days: document.querySelectorAll('.hold-end .day, .row-end .day').length, wide,
+    days: [...document.querySelectorAll('.hold-end .day, .row-end .day, .sp-end .sp-chg')].filter((e) => e.offsetParent).length, wide,
     longest: ends.flatMap((e) => [...e.children].map((k) => k.textContent.trim())).sort((a, b) => b.length - a.length)[0] || '',
     hero: (document.querySelector('.hero') || {}).textContent || null,
     heroOver: !!document.querySelector('.hero') && document.querySelector('.hero').scrollWidth > document.querySelector('.hero').clientWidth + 1,
     moving: document.getAnimations().filter((a) => a.effect && a.effect.getComputedTiming().iterations === Infinity
-      && a.effect.target && a.effect.target.closest('.home-hero, .hold-rows, .rows, .pos-head')).length }; }"""
+      && a.effect.target && a.effect.target.closest('.home-hero, .hold-rows, .rows, .lc, .pos-head')).length }; }"""
 
 
 def stress_live(browser, dist: pathlib.Path, metrics: str, fails: list[str]) -> None:
@@ -1084,7 +1099,7 @@ def stress_live(browser, dist: pathlib.Path, metrics: str, fails: list[str]) -> 
             if not live and (st["days"] or not st["hero"]):
                 fails.append(f"stress-live-{name}@{w}: the fallback shows no pot, or a row says today: {st}")
             if name == "positions":
-                pg.locator(".rows .row").first.click()
+                pg.locator("[aria-label^='Open now'] .lc-row >> visible=true").first.click()
                 pg.wait_for_selector("[role=dialog]")
                 pg.wait_for_timeout(500)
                 pg.click("[role=dialog] summary:has-text('More about the holding')")  # a closed fold renders nothing (#1796)
@@ -1118,8 +1133,8 @@ def stress(browser, dist: pathlib.Path, metrics: str, fails: list[str]) -> None:
             pg.wait_for_timeout(1500)
             check(pg, f"stress-{name}", w, metrics, fails)
             bad = pg.evaluate(MISALIGN)
-            rows = pg.evaluate("document.querySelectorAll('.hold-row, .rows .row').length")
-            zero = pg.evaluate("[...document.querySelectorAll('.rows .row, .hold-row')].some(r => [...r.querySelectorAll('b')].some(b => b.textContent.trim() === 'ORCL'))")
+            rows = pg.evaluate("document.querySelectorAll('.hold-row, .lc-row').length")
+            zero = pg.evaluate("[...document.querySelectorAll('[aria-label^=\\'Open now\\'] .lc-row, .hold-row')].some(r => /\\bORCL\\b/.test(r.textContent))")
             print(f"stress {name} {w}: {rows} rows, misaligned {bad}, 0-share ORCL shown {zero}")
             if bad:
                 fails.append(f"stress-{name}@{w}: {bad}")
@@ -1127,12 +1142,13 @@ def stress(browser, dist: pathlib.Path, metrics: str, fails: list[str]) -> None:
                 fails.append(f"stress-{name}@{w}: a position with 0 shares left is shown as held")
             if name == "positions":
                 # 3 orders tonight; one held row (SUPERLONG, still at the broker) is tagged; NFLX is filled, TSLA not held yet
-                plan = pg.evaluate("[document.querySelectorAll('.nc-list li').length, [...document.querySelectorAll('.row-plan')].map(t => t.closest('.row').querySelector('b').textContent + ': ' + t.textContent).join(), "
-                                   "(document.querySelector('.next-close')?.scrollWidth || 0) > (document.querySelector('.next-close')?.clientWidth || 0) + 1]")
+                # (22 Dec 2026, the clean look: both are rows of the page's cards)
+                plan = pg.evaluate("[document.querySelectorAll('main .nc-state').length, [...document.querySelectorAll('main .sp-row-tag')].map(t => t.closest('.lc-row').querySelector('b').textContent + ': ' + t.textContent).join(), "
+                                   "[...document.querySelectorAll('main .nc-state')].map(e => e.closest('.lc')).some(e => e.scrollWidth > e.clientWidth + 1)]")
                 print(f"stress plan {w}: {plan[0]} orders, tags [{plan[1]}], overflow {plan[2]}")
                 if plan[0] != 3 or plan[1] != "SUPERLONG: Selling tonight" or plan[2]:
                     fails.append(f"stress-positions@{w}: the next close's plan is missing or overflows: {plan}")
-                pg.locator(".rows .row").first.click()
+                pg.locator("[aria-label^='Open now'] .lc-row >> visible=true").first.click()
                 pg.wait_for_selector("[role=dialog]")
                 pg.wait_for_timeout(500)
                 sheet = pg.evaluate("(() => { const d = document.querySelector('[role=dialog] .sheet, [role=dialog]'); const r = d.getBoundingClientRect(); "
@@ -1163,7 +1179,7 @@ def stress(browser, dist: pathlib.Path, metrics: str, fails: list[str]) -> None:
                 pg.wait_for_timeout(400)
                 pg.click("main nav a[href='/positions?show=closed']")  # page map v6: a segment is a link
                 pg.wait_for_timeout(1200)
-                sold = pg.evaluate("document.querySelectorAll('[aria-label=\\'Sold from the pot\\'] .row').length")
+                sold = pg.evaluate("document.querySelectorAll('[aria-label=\\'Sold from the pot\\'] .lc-row').length")
                 bad = pg.evaluate(MISALIGN)
                 print(f"stress sold {w}: {sold} sold rows, misaligned {bad}")
                 if sold != 4 or bad:
@@ -1210,10 +1226,10 @@ def main(a) -> int:
                 page.wait_for_timeout(1500)
                 if act == "lists":
                     # UI-14 (web5): Strategy and My lists are retired behind one row; without the switch the page is measured as it is
-                    lists = page.get_by_role("radio", name="My lists")
+                    lists = page.locator("[data-testid='saved-list']")
                     if lists.count():
                         lists.first.click()
-                        page.wait_for_timeout(700)
+                        page.wait_for_timeout(1500)
                 shown = name if theme == "dark" else f"{name}-light"
                 alive(page, f"{shown}@{w}", threw, fails)
                 for e in threw:  # reported above with the page's name; not again at the end
