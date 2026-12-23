@@ -168,14 +168,41 @@ Notes:
 | universe_list_id | stocks | list_id | one of the owner's ticker lists | null | custom | - |
 | universe_symbols | stocks | symbols | 1-50 tickers | [] | custom | - |
 | universe_exclude | stocks | symbols | 0-100 tickers | [] | custom | - |
-| rule | algorithm | enum | trend_momentum, mom_12_1_band | trend_momentum | custom | - |
+| rule | algorithm | enum | trend_momentum, mom_12_1_band, own_rule (0113) | trend_momentum | custom | - |
+| own_signal | algorithm | enum | trend_90, mom_12_1, mom_6_1, near_high, above_avg_100, calm (0113); beats_market, dip_in_trend, low_beta, busy (0115) | trend_90 | custom | - |
+| own_signal_2, own_signal_3 | algorithm | enum | none, or one of the same (0113; the third 0115) | none | custom | - |
+| own_weight, own_weight_2, own_weight_3 | algorithm | number | 1-100 (0115) | 50 | custom | - |
+| own_score | algorithm | enum | place, distance (0115) | place | custom | - |
+| check_price_min | algorithm | number | 5-1000 $ (0115) | null | custom | null (not a net) |
+| check_traded_min | algorithm | number | 50-5000 $m a day (0115) | null | custom | null (not a net) |
+| check_jump_max | algorithm | number | 3-50 % (0115) | null | custom | null (not a net) |
+| check_average | algorithm | enum | none, 50, 100, 200 as text (0115) | none | custom | - |
+| check_near_high | algorithm | number | 1-80 % (0115) | null | custom | null (not a net) |
+| check_rsi_max | algorithm | number | 50-95 (0115) | null | custom | null (not a net) |
+| check_rise_6m | algorithm | bool | (0115) | false | custom | - |
+| checks_needed | algorithm | enum | all, all_but_one, any_3 (0115) | all | custom | - |
+| trade_day | algorithm | enum | mon, tue, wed, thu, fri (0115) | wed | custom | - |
+| new_names_max | algorithm | int | 1-50 (0115) | null | custom | null (not a net) |
 | max_names | algorithm | int | 1-50 | 30 | custom | - |
 | enter_top_pct | algorithm | number | 5-50 | 20 | custom | - |
 | exit_top_pct | algorithm | number | 5-100, >= enter_top_pct | 20 | custom | - |
 | atr_risk_pct | algorithm | number | 0.05-1 | 0.1 | custom | - |
-| schedule | algorithm | enum | weekly, monthly | weekly | custom | - |
+| schedule | algorithm | enum | weekly, monthly; two_weeks, quarterly (0115) | weekly | custom | - |
 | market_filter | market_filter | bool | | true | flexible, custom | false |
+| market_avg_days | market_filter | enum | 100, 150, 200 as text (0117) | 200 | custom | - |
+| market_fall_pct | market_filter | number | 3-50 (0117) | null | custom | null (not a net) |
+| market_wait_days | market_filter | int | 1-20 (0117) | 1 | custom | - |
+| market_action | market_filter | enum | stop_buying, hold_half, sell_all (0117) | stop_buying | custom | - |
+| market_come_back | market_filter | bool | (0117) | false | custom | - |
 | trend_exit | sell | bool (net) | | true | custom | false |
+| stop_loss_pct | sell | number | 1-50 (0114) | null | custom | null (not a net) |
+| take_profit_pct | sell | number | 2-500 (0114) | null | custom | null (not a net) |
+| stop_swings | sell | number | 0.5-20 normal days' moves (0116) | null | custom | null (not a net) |
+| break_even_pct | sell | number | 1-200 (0116) | null | custom | null (not a net) |
+| trailing_stop_pct | sell | number | 1-50 (0116) | null | custom | null (not a net) |
+| max_hold_days | sell | int | 2-750 (0116) | null | custom | null (not a net) |
+| min_hold_days | sell | int | 2-250, <= max_hold_days (0116) | null | custom | null (not a net) |
+| trend_exit_days | sell | enum | 50, 100, 200 as text (0116) | 100 | custom | - |
 | run_end_pct | sell | number (net) | 2-100 | by level 13/21/27 | custom | null |
 | max_name_pct | limits | number (net) | 1-100 | by level 10/15/20 | custom | null |
 | max_exposure_pct | limits | number | 0-100 | by level 30/60/100 | custom | - |
@@ -208,9 +235,25 @@ long only, no leverage; every change logged; the owner's Stop and sell button.
   a net like the others (`nets_off`, typed confirmation), and then really off, on paper.
 - A run keeps its rule while it holds that rule's stocks: with another `rule` saved the next session buys nothing and
   says so (`halt` kind `config`, "start a new run to change the rule"). Say this next to the control.
+- The owner's own rule (0113, one builder): with `rule = own_rule` the stocks are ranked by `own_signal`, or by the mean
+  of the two ranks when `own_signal_2` is not `none`. With another rule both are kept and not used. The same signal
+  twice is `22023` (hint `own_signal_2`). It may start without a passed test, as everything in Custom: label it
+  "not tested" or "did not pass". Before 0113 the settings are not in the registry, so the screens hide them.
+- Stop loss and take profit (0114): off (null) by default, for every rule. Checked on each day's close against the average
+  price paid; the whole holding is sold near the next close, so the loss can be larger than the level: say so next to
+  the control. Not nets: off needs no typed confirmation. Before 0114 they are not in the registry.
+- The own rule's further settings (0115): the shares are divided by their sum, so show them as shares of 100. The checks
+  stop buys only; a stock already held is never sold for one. Signals, shares and checks are read only with
+  `rule = own_rule`; `schedule`, `trade_day` and `new_names_max` count for every rule. `trade_day` is the day the orders go
+  out and counts only with `weekly` and `two_weeks`. The same signal twice is `22023` (hint `own_signal_2` or `_3`).
+- More exits (0116), for every rule, judged like the stop loss. `min_hold_days` holds back the ranking only: every stop
+  still sells. `trend_exit_days` has no effect with `mom_12_1_band`. A shortest time above the longest is `22023` (hint
+  `min_hold_days`).
+- A weak market (0117), for every rule. `market_avg_days` counts only while `market_filter` is on; `market_fall_pct` counts
+  also with it off. `sell_all` is checked every evening, `hold_half` at the rule's own decision days: say so.
 - `kb_profile_trials(p_id: number)` -> `ProfileTrial[]`, newest version first; Custom only (others: `[]`).
-- `kb_profile_test_now(p_id: number, p_version: number)` -> `{version, state: "waiting"}`: "Test it now" for a version
-  that is `not_tested`, once. `55000`: already sent to its test; `P0002`: no such Custom version.
+- `kb_profile_test_now(p_id: number, p_version: number)` -> `{version, state: "waiting"}`: "Test it" for a version
+  that is `not_tested`, once. It is queued, not started: the Mac takes the queue once each weekday, up to 3 a day. `55000`: already sent to its test; `P0002`: no such Custom version.
 - `test_on_past_prices` (bool, Custom, default true, live, not a net, group `algorithm`): off saves the version as
   `not_tested`; no typed confirmation. **The test never blocks**: start, keep running, side run and "make it the main
   run" answer the same in every state, so no button may be disabled or wait because of it.

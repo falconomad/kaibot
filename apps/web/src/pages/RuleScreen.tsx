@@ -2,25 +2,22 @@
 // same amount in SPY at the rule's own invested share; no table of variants, no sort by return, no "improve" hint;
 // the idea count in the header. States: queued (the runner starts after the 16 Dec release), being tested, could not
 // run (what is missing), did not pass, passed on its own, paper experiment, retired.
-// Also the screen a draft or a frozen rule opens on (RuleScreen), and R7 / R8 behind their own addresses: they are
+// Also the screen an old rule card opens on (RuleScreen), and R7 / R8 behind their own addresses: they are
 // not linked from the menu until the engine runner exists.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { Back } from "../components/Back";
-import { getRule, retire, saveDraft } from "../lib/rulesApi";
+import { getRule, retire } from "../lib/rulesApi";
 import { rulesRpc } from "../lib/rulesRpc";
 import {
-  NOT_YET, copyName, editable, experimentLine, factsLine, mayExperiment, noteLine, readBack, verdict, whyNoExperiment, type StoredRule,
+  NOT_YET, editable, experimentLine, factsLine, mayExperiment, noteLine, readBack, verdict, whyNoExperiment, type StoredRule,
 } from "../lib/rules";
 import { waitedLine } from "../lib/ruleWait";
 import { dateWord } from "../lib/fmt";
 import { EXPERIMENT, LOCK } from "../lib/ruleWords";
 import { NAME } from "../brand/brand";
-import { RuleBuilder } from "./RuleBuilder";
-import { isDraft, type Draft } from "../lib/ruleDraft";
-import { templateOf } from "../lib/ruleTemplates";
-import { RULES, ruleHref } from "./Rules";
+import { RULES, asNewRule, ruleHref } from "./Rules";
 import { ResultChart } from "../components/ResultChart";
 import { ListCard, ListRow, SectionHead, StatusCard } from "../components/Cards";
 import { PathMarks } from "../components/PathMarks";
@@ -42,20 +39,12 @@ export const rulePollMs = (r: StoredRule | null | undefined): number | false => 
 
 const pollRule = (q: { state: { data?: StoredRule | null } }) => rulePollMs(q.state.data);
 
-/** /rule/rules/new and /rule/rules/:id: the builder for a draft, the result for a locked rule. */
+/** /rule/rules/:id: an old rule card. One that was never tested opens as a new rule in the rule builder (the only builder
+ *  since 23 Dec 2026, profiles/builder); a locked one shows its test. */
 export function RuleScreen() {
   const { id } = useParams();
-  const st = useLocation().state as { born?: boolean; draft?: Draft; template?: string; alreadyLocked?: boolean } | null;
-  const born = st?.born === true;
-  // R9: a draft from "Describe an idea" on R3 arrives in the address's state and fills the new rule once
-  const draft = isDraft(st?.draft) ? st.draft : null;
-  // C7-2 (#1611): an example from "Start from" on R3 fills the new rule the same way, each field marked suggested
-  const template = draft ? null : templateOf(st?.template);
-  const isNew = !id || id === "new";
-  // B7-11 (#1628): "Use in a new rule" from Stock lists opens the builder with that list chosen
-  const [sp] = useSearchParams();
-  const startList = isNew && !draft && !template ? sp.get("list") : null;
-  const q = useQuery({ queryKey: ["rule", id], queryFn: () => getRule(id!), enabled: !isNew, staleTime: 30_000,
+  const st = useLocation().state as { alreadyLocked?: boolean } | null;
+  const q = useQuery({ queryKey: ["rule", id], queryFn: () => getRule(id!), staleTime: 30_000,
     refetchInterval: pollRule, refetchIntervalInBackground: false });
   // B7-5: when the result comes in while the page is open, the library learns it too
   const qcs = useQueryClient();
@@ -65,12 +54,11 @@ export function RuleScreen() {
     if (was.current && st8 && was.current !== st8) void qcs.invalidateQueries({ queryKey: ["rules"] });
     was.current = st8;
   }, [st8, qcs]);
-  if (isNew) return <RuleBuilder key="new" rule={null} draft={draft} template={template} startList={startList} />;
   if (q.isPending) return <span className="sk sk-card" role="status" aria-label="Loading the rule" />;
   if (q.isError) return <p className="banner" role="alert">Couldn't load this rule. {NAME} keeps trading.{" "}
     <button type="button" className="linkbtn" onClick={() => { void q.refetch(); }}>Try again</button></p>;
   if (!q.data) return <NotFound />;
-  return editable(q.data) ? <RuleBuilder key={born ? "new" : q.data.id} rule={q.data} /> : <RuleResult rule={q.data} already={st?.alreadyLocked === true} />;
+  return editable(q.data) ? <Navigate to={asNewRule(q.data.id)} replace /> : <RuleResult rule={q.data} already={st?.alreadyLocked === true} />;
 }
 
 function NotFound() {
@@ -107,8 +95,6 @@ export function RuleResult({ rule: r, already = false }: { rule: StoredRule; alr
   const waited = waitedLine(r, now);
   const retireIt = useMutation({ mutationFn: () => retire(r.id), onSuccess: () => {
     void qc.invalidateQueries({ queryKey: ["rules"] }); void qc.invalidateQueries({ queryKey: ["rule", r.id] }); setAsk(false); } });
-  const copy = useMutation({ mutationFn: () => saveDraft(null, copyName(r.name), r.fields, r.why), onSuccess: (s) => {
-    void qc.invalidateQueries({ queryKey: ["rules"] }); nav(ruleHref(s.id)); } });
   const tested = r.result?.testedOn ?? null;
   const head = [tested ? `Tested ${dateWord(tested)}` : r.frozenAt ? `Locked ${dateWord(r.frozenAt)}` : "Locked",
     tested ? "locked" : null, r.ideaNo ? `idea ${r.ideaNo} of yours` : null].filter(Boolean).join(" · ");
@@ -118,7 +104,7 @@ export function RuleResult({ rule: r, already = false }: { rule: StoredRule; alr
   const marks = hasResult ? markRows(r) : [];
   const explo = r.exploratoryOnly && r.fields.universe === "list";
   const small = (t: ReactNode) => <span className="rv-line">{t}</span>;
-  const copyIt = { label: copy.isPending ? "Copying…" : "Copy into a draft", run: () => copy.mutate() };
+  const use = { label: "Use in a new rule", run: () => nav(asNewRule(r.id)) };
   return (
     <>
       <div className="rules-reshead">
@@ -144,7 +130,7 @@ export function RuleResult({ rule: r, already = false }: { rule: StoredRule; alr
 
       {r.state !== "retired" && <div className="rv-do">
         {mayExperiment(r) ? <Link to={`${ruleHref(r.id)}/experiment`} className="btn rules-btn primary rv-main">Run as a paper experiment…</Link>
-          : hasResult && <button type="button" className="primary rv-main" disabled={copy.isPending} onClick={copyIt.run}>{copyIt.label}</button>}
+          : hasResult && <button type="button" className="primary rv-main" onClick={use.run}>{use.label}</button>}
         <p className="rv-next">{nextStep(r.state)}</p>
       </div>}
 
@@ -191,7 +177,7 @@ export function RuleResult({ rule: r, already = false }: { rule: StoredRule; alr
         <section aria-labelledby="wd-h" className="rv-group">
           <SectionHead id="wd-h">What you can do</SectionHead>
           <ListCard label="What you can do">
-            {(mayExperiment(r) || !hasResult) && <ListRow icon={VIEW_ICON.doc} tone="blue" title={<span className={copy.isPending ? "muted" : undefined}>{copyIt.label}</span>} sub="A new rule, and a new test" onPress={() => { if (!copy.isPending) copyIt.run(); }} />}
+            {(mayExperiment(r) || !hasResult) && <ListRow icon={VIEW_ICON.doc} tone="blue" title={use.label} sub="Its settings, filled in to the 12 steps" onPress={use.run} />}
             {!inTest && r.state !== "experiment" && <ListRow icon={VIEW_ICON.box} tone="red" danger title="Retire…" sub="It stays in Retired with its result" onPress={() => setAsk(true)} />}
             {inTest && <ListRow icon={VIEW_ICON.info} title={small("A rule in its test can be retired once its result is in.")} />}
             {!mayExperiment(r) && r.state !== "experiment" && !(r.experiment && r.experiment.state !== "stopped") && <ListRow icon={VIEW_ICON.lock} title="On paper" sub={whyNoExperiment(r)} />}
@@ -205,7 +191,7 @@ export function RuleResult({ rule: r, already = false }: { rule: StoredRule; alr
             </div>
           </Sheet>
           {retireIt.data === false && <p className="muted" role="status">Retiring needs the rule storage, which is not ready yet.</p>}
-          {(retireIt.isError || copy.isError) && <p className="loss" role="alert">{said(retireIt.error ?? copy.error, `Not done: ${String((retireIt.error ?? copy.error) as Error)}. Try again.`)}</p>}
+          {retireIt.isError && <p className="loss" role="alert">{said(retireIt.error, `Not done: ${String(retireIt.error as Error)}. Try again.`)}</p>}
         </section>
       )}
 

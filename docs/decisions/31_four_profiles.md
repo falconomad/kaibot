@@ -172,6 +172,24 @@ owner-approved Custom profile on paper (decision 31)." Everything else in that l
    section 3's "always on" list, and never the owner's own Stop and sell button. Confirm or widen.
 4. **Design approval** of the screens (`docs/design/profiles_v1.md`) when Design posts them (planned 23 Dec).
 
+## Amendment: one builder (the owner, 23 Dec 2026)
+
+- **Decided by the owner:** the rule cards and Custom are joined into one builder, in December, so the owner's own rule
+  can trade on paper. The screens wait for the owner's approval of the designs; the engine and database parts do not.
+- **First part (0113):** Custom's `rule` offers `own_rule`: one or two of the rule cards' six signals, computed by the
+  rule cards' own code (`strategies/user_rule.py`), inside the shape and limits Custom already has. One decision core:
+  the paper run, side runs and the replay use the same strategy object. Pre-registration: `docs/prereg/own_rule.md`.
+- **Second part (0114):** a stop loss and a take profit for every Custom rule, off by default, judged on each day's close
+  and sold near the next close (`docs/prereg/price_exits.md`). No order rests at the broker for them.
+- **Third part (0115):** up to three of ten signals with shares, seven checks before buying, four rhythms, the trade day
+  and a cap on new stocks (`docs/prereg/own_rule.md`, Amendment 1). Every default is the rule as it was.
+- **Fourth part (0116):** a trailing stop, a stop by a stock's own swings, no loss after a gain, the longest and
+  shortest time held, and the trend exit's average (`docs/prereg/price_exits.md`, Amendment 1). All off by default.
+- **Fifth part (0117):** what the rule does in a weak market: stop buying, hold half or sell everything, after a wait, and
+  a slow way back (`docs/prereg/market_weak.md`). The default is the market filter as it was.
+- **Product's reading:** section 4's ruling covers it, so a failed or missing test never blocks a start on paper.
+- **Unchanged:** the "always on" list of section 3; no LLM sets a price, size, stop or exit.
+
 ## References
 
 Decisions 12 (owner config), 15 (engine v3, one decision core), 22 and 30 (owner decisions), 25 (rule cards and the

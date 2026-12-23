@@ -376,7 +376,7 @@ def stock_filters_ignored(mp) -> None:
 
 def market_filter_ignored(mp) -> None:
     """The market filter lost: new names are bought while SPY is below its 200-day average."""
-    mp.setattr(mom, "market_on", lambda spy: True)
+    mp.setattr(mom, "market_on", lambda spy, n=200: True)
 
 
 def carry_top_up_doubled(mp) -> None:

@@ -722,6 +722,8 @@ def test_the_dead_man_flattens_an_intraday_only_book_with_one_call_as_0006_did(d
 def test_migration_0019_lists_every_multi_day_rule_and_replaces_the_old_jobs():
     sql = (ROOT / "migrations" / "0019_deadman_overnight.sql").read_text()
     seeded = set(re.findall(r"^\s+\('([a-z0-9_]+)', 'multi_day'\)", sql, re.M))
+    later = (ROOT / "migrations" / "0113_run_profile_own_rule.sql").read_text()  # Custom's own rule
+    seeded |= set(re.findall(r"strategy_holding \(name, holding\) values \('([a-z0-9_]+)', 'multi_day'\)", later))
     assert seeded == {s.name for s in registry.MULTI_DAY}
     assert "paper-api.alpaca.markets" in sql and "api.alpaca.markets'" not in sql.replace(
         "paper-api.alpaca.markets", "")

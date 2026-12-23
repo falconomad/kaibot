@@ -21,6 +21,6 @@ export function useCaps() {
 /** The line after a save: what was saved and whether it goes to its test, or why it was refused. `tests` undefined: this
  *  server has no test on past prices. */
 export function saveText(state: SaveState, tests?: boolean): { text: string; bad: boolean } | null {
-  if (state.kind === "saved") return { bad: false, text: state.changed ? `Version ${state.version} saved${tests === undefined ? "." : tests ? ". Your Mac tests it on its next run." : ", not tested on past prices."}` : "Nothing changed, so nothing was saved." };
+  if (state.kind === "saved") return { bad: false, text: state.changed ? `Version ${state.version} saved${tests === undefined ? "." : tests ? ". Your Mac tests it on the next weekday." : ", not tested on past prices."}` : "Nothing changed, so nothing was saved." };
   return state.kind === "refused" ? { bad: true, text: state.text } : null;
 }

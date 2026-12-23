@@ -46,3 +46,41 @@ setup, and she may go ahead even if the test fails.
   `did_not_pass`. It is one comparison with no allowance for luck. It is not the gate's verdict, gives the rule no
   standing and starts no paper experiment; the label "Custom paper run: not tested" and family `custom` stay.
 - **Without SPY's dividends** there is no outcome (`could_not_run`).
+
+## Amendment 2 (23 Dec 2026, before any run of it): the owner's own rule
+
+The owner, 23 Dec 2026, 12:12 Berlin: the rule builder and Custom become one builder, in December.
+
+- **Section 1 gains a third rule,** `own_rule` (`docs/prereg/own_rule.md`): one or two of the rule cards' six signals
+  (`own_signal`, `own_signal_2`), with the same settings and ranges as the other two. As with `mom_12_1_band`, a setting
+  not chosen has the value the dashboard shows. The signal settings are read only with this rule.
+- **Sections 2 and 3 and Amendment 1 hold unchanged:** one trial row per tested version in family `custom`, the label
+  "Custom paper run: not tested", no verdict, and no start that waits for a test.
+- **A rule card copied into Custom is not that card's test.** The card's ranks become shares of the index and its weekday
+  becomes Wednesday, so a card's result says nothing about the Custom run, nor the other way round.
+
+## Amendment 3 (23 Dec 2026, before any run of it): stop loss and take profit
+
+The owner, 23 Dec 2026, 12:15 Berlin: stop loss and take profit come with the one builder, in December.
+
+- **Section 1 gains two settings,** `stop_loss_pct` (1 to 50) and `take_profit_pct` (2 to 500), for each of the rules
+  (`docs/prereg/price_exits.md`). Both are off unless the owner sets them, and off is exactly the run without them.
+- **Sections 2 and 3 and Amendments 1 and 2 hold unchanged.**
+
+## Amendment 4 (23 Dec 2026, before any run of it): the own rule's further settings, and decision days
+
+- **Section 1 gains** the settings of `docs/prereg/own_rule.md`, Amendment 1. Signals, shares and checks count only with
+  `own_rule`; the rhythm, the weekday and the cap on new stocks count for all three rules. "Weekly means the rule's
+  Wednesday" now holds unless the owner picks another day.
+- **Every default is exactly the run without it.** Sections 2 and 3 and Amendments 1 to 3 hold unchanged. The trial row
+  records the signals, shares, score and checks.
+
+## Amendment 5 (23 Dec 2026, before any run of it): more exits
+
+- **Section 1 gains** the six settings of `docs/prereg/price_exits.md`, Amendment 1, for each of the rules, with its ranges.
+  Every default is exactly the run without them. Sections 2 and 3 and Amendments 1 to 4 hold unchanged.
+
+## Amendment 6 (23 Dec 2026, before any run of it): a weak market
+
+- **Section 1 gains** the five settings of `docs/prereg/market_weak.md`, for each of the rules, with its ranges. The
+  defaults are exactly the market filter as registered. Sections 2 and 3 and Amendments 1 to 5 hold unchanged.

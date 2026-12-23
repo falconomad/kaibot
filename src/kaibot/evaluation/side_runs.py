@@ -70,7 +70,16 @@ import numpy as np
 
 from kaibot.engine import profile_rules as pr
 from kaibot.engine import run_profile as rp
-from kaibot.engine.daily import FILL_SESSIONS, DailyData, DayPlan, DayPosition, DayState, decide_after_close, run_daily
+from kaibot.engine.daily import (
+    FILL_SESSIONS,
+    DailyData,
+    DayPlan,
+    DayPosition,
+    DayState,
+    decide_after_close,
+    price_exits,
+    run_daily,
+)
 from kaibot.engine.profile_limits import nets_refusal, relaxed_refusal
 from kaibot.risk.gate import CUSTOM_BOOK_KEYS, book_run_ended
 
@@ -84,7 +93,7 @@ USED_UP = ("side runs stand still: all the evenings they were allowed to play ar
            "(Product); the missing days are then played")
 NOT_ALLOWED = "side runs stand still: reading the newest prices is not allowed for them right now"
 SIMULATED = frozenset({"level", "market_filter", "rule", "daily_loss_pct", *CUSTOM_BOOK_KEYS, *pr.RULE_FIELDS,
-                       *pr.UNIVERSE_FIELDS})
+                       *pr.UNIVERSE_FIELDS, *pr.SIGNAL_FIELDS})
 # settings about the venue, the Mac or a send pass: a simulation has none of them, so either value plays the same
 NO_VENUE = frozenset({"pass_cap", "net_auto_halts", "net_failsafe_stops", "net_watchdog", "net_deadman",
                       "preopen_review"})
@@ -330,8 +339,10 @@ def play(run: Mapping, day: date, nxt: date, data: DailyData, nofilter_trial: ob
         kept = {s: data.dropped[s] for s in held if s in data.dropped}
         outside = {s: NOT_IN_VIEW for s in held if s not in known and s not in kept}
         mine = {s: p.qty for s, p in held.items() if s not in kept and s not in outside}
-        tl = decide_after_close(rule.strategy, view, i, nxt, mine)
-        st = replace(st, target=kept_held(sold_outside(tl, outside), kept))
+        lots = {s: (held[s].cost / held[s].qty, held[s].entry) for s in mine if held[s].qty > 0}
+        tl = decide_after_close(rule.strategy, view, i, nxt, mine, lots)
+        exits = price_exits(rule.strategy, view, i, lots)
+        st = replace(st, target=kept_held(sold_outside(tl, outside), kept), pending={**st.pending, **exits})
     invested = sum(p.qty * p.mark for p in held.values())
     return {
         "day": {"session": str(day), "profile_version": int(version["version"]), "start_equity": _num(row["start"]),
