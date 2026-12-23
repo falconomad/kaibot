@@ -87,7 +87,7 @@ export function MarketStep({ b }: { b: B }) {
         <div><Card title="When is the market weak?">
           <Switched b={b} k="market_filter" on={on} name="Below its average" sub="The S&P 500 fund (SPY) closes under its own average." risk={mf ? risk(mf) : undefined} onChange={(x) => b.c.set("market_filter", x)}><Segment b={b} k="market_avg_days" />{!isLive(b, "market_avg_days") && <p className="cp-soon">Other lengths: {SOON}.</p>}</Switched>
           <Rows b={b} keys={["market_fall_pct"]} />
-          <div className={`cp-row${isLive(b, "market_wait_days") ? "" : " is-soon"}`}><span className="cp-row-name"><b>Wait to be sure</b><span className="muted cp-sent">It must stay weak this many days before anything happens.{!isLive(b, "market_wait_days") && <> <span className="cp-soon">{SOON}</span></>}</span></span>
+          <div className={`cp-row${isLive(b, "market_wait_days") ? "" : " is-soon"}`} data-key="market_wait_days" aria-disabled={isLive(b, "market_wait_days") ? undefined : true} inert={!isLive(b, "market_wait_days") || undefined}><span className="cp-row-name"><b>Wait to be sure</b><span className="muted cp-sent">It must stay weak this many days before anything happens.{!isLive(b, "market_wait_days") && <> <span className="cp-soon">{SOON}</span></>}</span></span>
             <Segment b={b} k="market_wait_days" name="Days to wait" values={waitOptions(eff)} /></div>
         </Card></div>
         <div><Card title="Then do this">{any || !act ? <Choice b={b} k="market_action" icons={{ stop_buying: ICONS.minus, hold_half: ICONS.half, sell_all: ICONS.sell }} /> : <p className="muted">Nothing counts as weak now, so it always buys.</p>}</Card>

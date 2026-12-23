@@ -15,7 +15,7 @@ import { PK, profilesRpc as profiles } from "../rpc";
 import { freeName } from "../useStart";
 import { draftNow, draftOf, dropDraft, keepDraft, useDrafts, type Draft } from "./drafts";
 import { withBuilder } from "./fields";
-import { STEPS, autoName, lines, stepIndex, stepOfKey } from "./model";
+import { STEPS, autoName, lines, ownRuleLive, stepIndex, stepOfKey } from "./model";
 
 /** What every step gets. `wide`: two columns and the rail (a computer). */
 export interface B { caps: Capabilities; c: ReturnType<typeof useCustom>; ctx: RowCtx; busy: boolean; lists: ListRef[]; listsState: "loading" | "failed" | "ready"; wide: boolean; editing: boolean }
@@ -47,7 +47,7 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
   // the version this page started from: a newer one read later is only taken over when nothing here is lost by it (W10-2)
   const [saved, setSaved] = useState(now), qc = useQueryClient();
   const [first] = useState(() => goOn(caps, draftKey, now)), old = first.old, [from, setFrom] = useState(first.from);
-  const all = s === "all" && !wide, was = useRef(stepIndex(old?.step ?? null)), at = s && s !== "all" ? stepIndex(s) : was.current, adding = at === 1 && add === "1", step = STEPS[at], last = at === STEPS.length - 1;
+  const all = s === "all" && !wide, was = useRef(stepIndex(old?.step ?? null)), at = s && s !== "all" ? stepIndex(s) : was.current, adding = at === 1 && add === "1" && ownRuleLive(caps), step = STEPS[at], last = at === STEPS.length - 1;
   was.current = at; // the list of steps goes back to the step it was opened from
   useEffect(() => { if (first.done) dropDraft(draftKey); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [seen, setSeen] = useState(Math.max(old?.seen ?? 0, saved ? STEPS.length : at + 1));

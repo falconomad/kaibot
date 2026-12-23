@@ -91,6 +91,34 @@ describe("a new rule", () => {
     await click(yes());
     expect(db.saves[0].p_confirm).toBeTruthy();
   });
+  it("Keep the nets on switches them back and saves nothing", async () => {
+    await open("/profiles/custom?d=abc&s=nets");
+    await click(row("net_watchdog").querySelector('[role="switch"]'));
+    await click(button(/^Next/)); await click(button(/^Next/)); await click(button("Save rule"));
+    await click(button("Keep the nets on"));
+    expect(db.saves).toEqual([]); expect(text()).not.toContain("Safety nets off");
+    await click(button("Save rule"));
+    expect(db.saves).toHaveLength(1); expect(db.saves[0]).toMatchObject({ p_settings: {}, p_confirm: null });
+  });
+  it("a refused save uses up its key; the server asking for the typed words is a question, not a save", async () => {
+    db.refuse = { code: "22023", message: "a stop must be at least 1%", hint: "stop_loss_pct" };
+    await open("/profiles/custom?d=abc&s=review");
+    await click(button("Save rule"));
+    db.refuse = { code: "KB428", message: "typed words", hint: "" };
+    await click(button(/^Next/)); while (!button("Save rule")) await click(button(/^Next/));
+    await click(button("Save rule"));
+    expect(at.path).toBe("/profiles/custom"); expect(text()).toContain("Type turn off to confirm");
+    expect(new Set(db.saves.map((s) => s.p_idem)).size).toBe(2);
+  });
+  it("a database without the default of the daily loss cap: the row shows the level's own figure and stays closed", async () => {
+    db.caps = { ...db.caps!, fields: db.caps!.fields.map((f) => (f.key === "daily_loss_pct" ? { ...f, default: null, by_level: false } : f)) };
+    await open("/profiles/custom?d=abc&s=loss");
+    const r = row("daily_loss_pct"); expect(r.hasAttribute("inert")).toBe(true); expect(r.querySelector<HTMLInputElement>(".cp-numf")!.value).toBe("1.5");
+  });
+  it("signals this server cannot take are not reachable by the address either", async () => {
+    db.caps = capsWith("all"); await open("/profiles/custom?d=abc&s=signals&add=1");
+    expect(title()).toBe("How it ranks");
+  });
   it("a refusal opens the step of the setting it names", async () => {
     db.refuse = { code: "22023", message: "a stop must be at least 1%", hint: "stop_loss_pct" };
     await open("/profiles/custom?d=abc&s=review");
