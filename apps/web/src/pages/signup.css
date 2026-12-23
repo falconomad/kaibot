@@ -1,0 +1,70 @@
+/* The sign-up with agreements (pages/SignUp.tsx): one full screen per step, on sign-in's glow. */
+.su { box-sizing: border-box; min-height: 100vh; min-height: 100dvh; width: min(480px, 100%); margin: 0 auto; display: flex; flex-direction: column; gap: var(--sp-6);
+  padding: max(var(--sp-6), env(safe-area-inset-top)) max(var(--sp-6), env(safe-area-inset-right)) max(var(--sp-6), env(safe-area-inset-bottom)) max(var(--sp-6), env(safe-area-inset-left)); }
+.su-top { flex: none; }
+.su-wide { display: none; }
+.su-foot { display: grid; gap: var(--sp-3); margin-top: auto; }
+.su button.primary { min-height: 52px; }
+.su-two { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-3); }
+.su-two button { min-height: 52px; padding: 0 var(--sp-4); }
+.su-h { margin: 0; font-size: var(--t-xl); line-height: 1.1; font-weight: 600; letter-spacing: -0.02em; text-wrap: balance; outline: none; }
+.su-h-big { font-size: var(--t-hero); }
+.su-lead { margin: 0; color: var(--slate); line-height: 1.5; text-wrap: pretty; }
+.su-small { margin: 0; font-size: var(--t-sm); color: var(--stale); }
+.su-err { margin: 0; font-size: var(--t-sm); }
+.su-mid { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: var(--sp-5); }
+.su-form { display: grid; gap: var(--sp-6); align-content: start; padding-top: var(--sp-6); }
+.su-form > div:first-child { display: grid; gap: var(--sp-2); }
+.su-field { display: grid; gap: var(--sp-2); }
+.su-field label { font-size: var(--t-sm); font-weight: 500; color: var(--slate); }
+.su-field input { width: 100%; box-sizing: border-box; }
+.su-bars { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--sp-2); }
+.su-bars span { height: 5px; border-radius: var(--r-pill); background: var(--rule-strong); }
+.su-bars span[data-on] { background: var(--sea); }
+.su-say { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: var(--sp-8); }
+.su-say-words { display: grid; gap: var(--sp-3); align-content: start; min-height: 220px; animation: kb-in var(--d-base) var(--ease) both; }
+
+.sa { display: block; width: 250px; max-width: 80%; height: auto; margin: 0 auto; overflow: visible; }
+.sa-line, .sa-ghost { fill: none; stroke: var(--ink); stroke-width: 14; stroke-linecap: round; stroke-linejoin: round; }
+.sa-ghost { stroke: var(--rule-strong); }
+.sa-thin { stroke-width: 6; }
+.sa-point { fill: var(--sea); transform-box: fill-box; transform-origin: center; animation: sa-pop var(--d-slow) var(--ease) var(--d-glow) both; }
+.sa-draw { stroke-dasharray: 1; animation: sa-draw var(--d-glow) var(--ease) both; }
+.sa-turn { transform-origin: 140px 100px; animation: sa-turn var(--d-glow) var(--ease) both; }
+.sa-word { fill: var(--slate); font-size: var(--t-md); font-weight: 600; }
+.sa-strong { fill: var(--ink); }
+@keyframes sa-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes sa-pop { from { transform: scale(0); } to { transform: none; } }
+@keyframes sa-turn { from { transform: rotate(-90deg); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .sa :is(.sa-point, .sa-draw, .sa-turn), .su-say-words { animation: none; } }
+
+/* the agreement: the page scrolls, and the boxes stay in reach at the bottom */
+.su-agree { gap: 0; padding-bottom: 0; }
+.su-read { display: grid; gap: var(--sp-2); padding-bottom: var(--sp-6); }
+.su-read .ag-text { padding-top: var(--sp-4); }
+.su-sign { position: sticky; bottom: 0; display: grid; gap: var(--sp-1); margin: auto calc(var(--sp-6) * -1) 0; padding: var(--sp-3) var(--sp-6) max(var(--sp-4), env(safe-area-inset-bottom));
+  background: var(--surface); border-top: 1px solid var(--rule); }
+.su-who { display: none; }
+.su-tick { display: flex; align-items: center; gap: var(--sp-3); min-height: 44px; cursor: pointer; }
+.su-tick input { flex: none; width: 24px; height: 24px; margin: 0; }
+.su-sign .su-two { padding-top: var(--sp-1); }
+.su-sign .su-small { font-size: var(--t-cap); }
+.su button.su-link { display: inline; min-height: 0; padding: var(--sp-2) 0; border: 0; border-radius: 0; background: none; box-shadow: none; font-size: inherit; font-weight: 600; color: var(--sea-ink); text-decoration: underline; }
+/* a very short screen (a phone on its side): the text needs the room more than the boxes do */
+@media (max-height: 520px) { .su-sign { position: static; } }
+
+@media (min-width: 1100px) {
+  .su:has(.su-say) { width: min(1140px, 100%); }
+  .su:has(.su-say) .su-top { display: flex; justify-content: space-between; align-items: center; }
+  .su-wide { display: block; } .su-bars { width: 360px; }
+  .su:has(.su-form) .su-foot { margin-top: 0; }
+  .su-say { flex: none; margin: auto 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-12); align-items: center; }
+  .su-say .sa { width: 440px; }
+  .su-say-words { min-height: 0; }
+  .su-say .su-h { font-size: var(--t-hero); }
+  .su:has(.su-say) .su-foot { width: calc(50% - var(--sp-6)); margin: var(--sp-4) 0 auto auto; }
+  .su-agree { width: min(1140px, 100%); display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: var(--sp-12); align-items: start; padding-bottom: var(--sp-12); }
+  .su-sign { position: sticky; top: var(--sp-8); bottom: auto; margin: 0; padding: var(--sp-6); border: 1px solid var(--rule); border-radius: var(--r-card); }
+  .su-who { display: grid; gap: var(--sp-1); margin: 0 0 var(--sp-2); overflow-wrap: anywhere; }
+  .su-who b { font-size: var(--t-lg); font-weight: 600; } .su-who span { font-size: var(--t-sm); color: var(--stale); }
+}
