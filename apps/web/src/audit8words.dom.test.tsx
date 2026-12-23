@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { all, doing, mount, q, settle, unmount } from "./a11y/dom";
 import css from "./app.css?raw";
 import { parseBook } from "./lib/book";
-import { riskStatus } from "./lib/derive";
+import { haltText, riskStatus } from "./lib/derive";
+import { exitText } from "./lib/explain";
 import { atClock } from "./lib/fmt";
 import { nextAction } from "./lib/nextaction";
 import { ruleRow, verdictView } from "./lib/rulesview";
@@ -15,6 +16,7 @@ import { type CheckRow, checkTally, pauseCaption } from "./lib/safetycards";
 import { asOfLine } from "./lib/snapshot";
 import { emptyOverview, paperRun } from "./pages/testkit";
 import { RAW_BOOK } from "./pages/testkit-book";
+import { profileErrorWords } from "./profiles/errors";
 import { RunSwitch } from "./profiles/RunSwitch";
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
@@ -90,4 +92,11 @@ describe("the notes", () => {
       .toBe("1 working · 2 fine at the last check · 1 not in use · 1 asleep · 1 not known now");
   });
   it("W8-16: the chart's note is a full target", () => { expect(css).toMatch(/\.chart-notes > summary \{[^}]*min-height: var\(--tap\)/); });
+  it("the daily stop halts buying and sells none of this book (engine/core.py _risk_halts, INTRADAY_ONLY)", () => {
+    expect(haltText({ kind: "daily_stop", reason: "x" } as never)).toBe("Daily stop: buying halted for today; the stop itself sells nothing");
+    expect(exitText("daily_stop")).toBe("daily loss stop: the day trades sold");
+  });
+  it("a run without the market filter waits, the main run as well as a side run", () => {
+    expect(profileErrorWords({ code: "55000", hint: "market_filter" })).toBe("a run without the market filter waits until that idea has been tested");
+  });
 });
