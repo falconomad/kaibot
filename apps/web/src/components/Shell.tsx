@@ -15,6 +15,7 @@ import { mainNav } from "../lib/navDirection";
 import { useTabTapTop } from "./tabtop";
 import { ErrorState } from "./States";
 import { STALE, overviewPollMs, poll } from "../lib/poll";
+import { noteRead } from "../lib/readfrom";
 import type { Snapshot } from "../lib/snapshot";
 import { type Experiment, experimentTag, experimentsFrom, multiDayFrom } from "../lib/experiment";
 import { ExperimentSheetBody, engineDetail } from "./Experiment";
@@ -326,7 +327,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   const vt = usePageTransition(visit);
   // 5 s only while the engine is live in a session, and only on Home and Safety (P7-12: 15 s on other pages); slower
   // when the market is closed or the engine is off (lib/poll.ts).
-  const overview = useQuery({ queryKey: ["overview", run?.id], queryFn: () => api.overview(run!.id), enabled: !!run,
+  const overview = useQuery({ queryKey: ["overview", run?.id], queryFn: () => noteRead(run!.id, () => api.overview(run!.id)), enabled: !!run,
     placeholderData: snapshot && run?.id === snapshot.runId ? snapshot.overview : undefined, refetchInterval: (q) => overviewPollMs(run, q.state.data, undefined, pathname), refetchIntervalInBackground: false });
   // v4 (Product, 16 Nov 2026): the multi-day book's safety problems are red kinds too (an unprotected stock, books
   // that disagree with the broker), so the phone bar can show them on every page.

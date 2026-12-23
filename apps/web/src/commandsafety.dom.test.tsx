@@ -150,7 +150,7 @@ describe("W8-7: Sell everything has its own receipt", () => {
     expect(button(SELL)).toBeUndefined();
     const at = Date.now(); vi.spyOn(Date, "now").mockReturnValue(at + 60_000);
     await reload(); await safety();
-    expect(page()).toMatch(/Sell everything was sent at .* could not be read yet\. It is not sent a second time\./);
+    expect(page()).toMatch(/Sell everything was sent at .* could not be read yet\./);
     vi.restoreAllMocks();
     expect(kinds()).toEqual(["flatten_and_stop"]);
   });
@@ -163,10 +163,12 @@ describe("W8-7: Sell everything has its own receipt", () => {
     expect(net.sent).toHaveLength(2);
     expect(net.sent[1].idem).toBe(net.sent[0].idem);
   });
-  it("read after the sale, the list no longer has it and the run goes on: it can be asked again, with a new key", async () => {
+  it("asked for after the sale, the list no longer has it and the run goes on: it can be asked again, with a new key", async () => {
     await safety();
     await tap(button(SELL)); await confirmSale();
-    await unmount();
+    await unmount(); await settle(5);
+    const { noteRead } = await import("./lib/readfrom");
+    await noteRead(1, async () => ov());
     await mount(<Health />, { ctx: { run, runs: [run], overview: ov() } as never, seeds: [{ key: ["overview", 1], data: ov() }] });
     await settle(5);
     await tap(button(SELL)); await confirmSale();
@@ -195,5 +197,120 @@ describe("the words around the controls", () => {
     await mount(<Asker />, { ctx: { run, runs: [run], overview: ov({ run: { ...run, status: "paused" } }) } as never, seeds: [{ key: ["runs"], data: [run] }] });
     await settle(20);
     expect(asked).toBeGreaterThan(0);
+  });
+});
+
+// The independent review of #2073: its failing tests, taken over.
+describe("the review of #2073", () => {
+  const later = (ms: number) => { const n = Date.now(); vi.spyOn(Date, "now").mockReturnValue(n + ms); };
+  afterEach(() => { vi.restoreAllMocks(); });
+  let to = (_: string) => {};
+  const host = async (o: Partial<Overview> = {}) => {
+    const { Controls } = await import("./pages/Controls"), { useState } = await import("react");
+    const Host = () => { const [s, set] = useState({ status: "running" }); to = (status) => set({ status }); const r = paperRun({ id: 1, status: s.status as never }); return <Controls run={r} overview={{ ...ov(o), run: r }} />; };
+    await mount(<Host />, {});
+  };
+  const main = () => document.querySelector<HTMLButtonElement>(".ctl-main")!;
+
+  it("1: taken back on another device, or not applied: Pause buying is there again after two minutes, whatever is known", async () => {
+    await host(); await tap(main()); expect(main().textContent).toBe("Pause sent");
+    later(119_000); await act(async () => { to("running"); }); expect(main().disabled).toBe(true);
+    vi.restoreAllMocks(); later(121_000); await act(async () => { to("running"); });
+    expect(main().textContent).toBe("Pause buying"); expect(main().disabled).toBe(false);
+  });
+  it("1: and at once when an overview asked for after the pause has no such command", async () => {
+    await shell([{ key: ["runs"], data: [run] }], "/x");
+    await unmount();
+    net.runs = async () => [run]; net.overview = async () => ov();
+    await mount(<Shell tabs={{ "/safety": <Health /> }} />, { path: "/safety", route: "*", seeds: [{ key: ["runs"], data: [run] }] });
+    await settle(20);
+    net.overview = never;
+    await tap(main()); await settle(10);
+    expect(main().textContent).toBe("Pause sent");
+    net.overview = async () => ov();
+    await act(async () => { await client.refetchQueries({ queryKey: ["overview"] }); }); await settle(10);
+    expect(main().textContent).toBe("Pause buying");
+  });
+  it("2: the engine applies the pause while a finger is down on Pause sent: nothing is sent", async () => {
+    await host(); await tap(main()); later(5_000);
+    main().dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    await act(async () => { to("paused"); });
+    vi.restoreAllMocks(); later(20_000);
+    await act(async () => { main().click(); }); await settle(5);
+    expect(kinds()).toEqual(["pause"]);
+  });
+  it("2: a whole tap right after Pause sent became Resume buying: nothing is sent", async () => {
+    await host(); await tap(main()); later(5_000);
+    await act(async () => { to("paused"); }); await tap(main());
+    expect(kinds()).toEqual(["pause"]);
+  });
+  it("3: a later pause has a new key, after a pause nobody answered and a resume in between", async () => {
+    let n = 0; net.command = async () => { if (!n++) throw new Error("No answer"); return { queued: true }; };
+    await host(); await tap(main());
+    await act(async () => { to("paused"); }); later(60_000); await tap(main());
+    await act(async () => { to("running"); }); vi.restoreAllMocks(); later(3_600_000); await tap(main());
+    expect(kinds()).toEqual(["pause", "resume", "pause"]);
+    expect(net.sent[2].idem).not.toBe(net.sent[0].idem);
+  });
+  it("3: a retry of the same pause keeps its key", async () => {
+    let n = 0; net.command = async () => { if (!n++) throw new Error("No answer"); return { queued: true }; };
+    await host(); await tap(main()); await tap(main());
+    expect(net.sent[1]).toEqual(net.sent[0]);
+  });
+  const AGAIN = "Send it again: sell everything and end the run…";
+  it("4: nothing known of the sale for two minutes, after a reload: it can be sent again with a new key, and the question says so", async () => {
+    await safety(); await tap(button(SELL)); await confirmSale();
+    await reload(); later(119_000); await safety();
+    expect(button(AGAIN)).toBeUndefined();
+    await reload(); vi.restoreAllMocks(); later(121_000); await safety();
+    await tap(button(AGAIN));
+    expect(q('[role="dialog"]')!.textContent).toMatch(/already sent at .*If a new run was started since, this ends that one\./);
+    await confirmSale();
+    expect(kinds()).toEqual(["flatten_and_stop", "flatten_and_stop"]);
+    expect(net.sent[1].idem).not.toBe(net.sent[0].idem);
+    expect(button(AGAIN)).toBeUndefined();
+  });
+  it("4: the last overview listed the sale and none can be read since: it can be sent again too", async () => {
+    const listed = ov({ pending_commands: [{ kind: "flatten_and_stop", ts: new Date().toISOString(), payload: {} }] });
+    await mount(<Health />, { ctx: { run, runs: [run], overview: listed } as never, seeds: [{ key: ["overview", 1], data: listed }] });
+    expect(button(SELL)).toBeUndefined();
+    await unmount();
+    const at = Date.now();
+    await mount(<Health />, { ctx: { run, runs: [run], overview: listed } as never, seeds: [{ key: ["overview", 1], data: listed }] });
+    vi.spyOn(Date, "now").mockReturnValue(at + 125_000);
+    for (let i = 0; i < 120 && !button(AGAIN); i++) await settle(50);
+    expect(button(AGAIN)).toBeTruthy();
+  }, 15_000);
+  it("4: a sale of run 1 does not hold back the stand-in's for run 2; the question names the earlier one", async () => {
+    const { SafetyFallback } = await import("./components/SafetyFallback");
+    await safety(); await tap(button(SELL)); await confirmSale();
+    await unmount(); later(1_800_000);
+    await mount(<SafetyFallback retry={() => {}} />, {});
+    expect(button("Sell everything…")!.disabled).toBe(false);
+    await tap(button("Sell everything…"));
+    expect(page()).toContain("already sent at");
+  });
+  it("5: a read that began before the sale and landed after it clears nothing; nor does one while a try is on its way", async () => {
+    const { noteRead, readFrom } = await import("./lib/readfrom"), { isOver, sendSale } = await import("./lib/salereceipt");
+    let land = () => {};
+    const read = noteRead(1, () => new Promise<void>((ok) => { land = ok; }));
+    await settle(5);
+    await sendSale(1, async () => 1);
+    const receipt = JSON.parse(localStorage.getItem("kb.sale")!);
+    land(); await read;
+    expect(isOver(receipt, readFrom(1, Date.now()), false)).toBe(false);
+    await settle(5); await noteRead(1, async () => {});
+    expect(isOver(receipt, readFrom(1, Date.now()), false)).toBe(true);
+    let answer = () => {};
+    const second = sendSale(1, () => new Promise<void>((ok) => { answer = ok; }));
+    expect(isOver(receipt, readFrom(1, Date.now()), false)).toBe(false);
+    answer(); await second;
+  });
+  it("5: a pause sent from the stand-in is said on Safety", async () => {
+    const { SafetyFallback } = await import("./components/SafetyFallback");
+    await mount(<SafetyFallback retry={() => {}} />, {});
+    await tap(button("Pause buying")); await unmount();
+    await safety();
+    expect(main().textContent).toBe("Pause sent");
   });
 });

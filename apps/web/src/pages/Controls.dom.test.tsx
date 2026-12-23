@@ -23,7 +23,7 @@ const run = paperRun({ level: "balanced" });
 const button = (name: string) => [...document.querySelectorAll("button")].find((b) => b.textContent === name)!;
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
 
-beforeEach(() => { sent.calls = []; sent.fail = 0; sent.hold = null; });
+beforeEach(() => { localStorage.clear(); sent.calls = []; sent.fail = 0; sent.hold = null; });
 afterEach(async () => { await unmount(); });
 
 describe("Controls: level change and command keys", () => {

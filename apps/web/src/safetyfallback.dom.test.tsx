@@ -11,7 +11,7 @@ const cmd = vi.hoisted(() => ({ fn: (() => Promise.resolve({ queued: true })) as
 vi.mock("./lib/api", () => ({ api: { command: (...a: unknown[]) => cmd.fn(...a) } }));
 
 let errors: ReturnType<typeof vi.spyOn>;
-beforeEach(() => { errors = vi.spyOn(console, "error").mockImplementation(() => {}); });
+beforeEach(() => { localStorage.clear(); errors = vi.spyOn(console, "error").mockImplementation(() => {}); });
 afterEach(async () => { await unmount(); errors.mockRestore(); vi.restoreAllMocks(); });
 
 function ChunkFailed(): never { throw new TypeError("Failed to fetch dynamically imported module"); }

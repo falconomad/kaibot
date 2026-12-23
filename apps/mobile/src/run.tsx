@@ -8,6 +8,7 @@ import { AppState } from "react-native";
 import { defaultRun } from "@kaibot/shared/derive";
 import { dbUnreachable } from "@kaibot/shared/ownernotes";
 import { overviewPollMs, poll, STALE } from "@kaibot/shared/poll";
+import { noteRead } from "@kaibot/shared/readfrom";
 import { serverNow } from "@kaibot/shared/serverclock";
 import { type PageLink, type RunCtx, shellFacts } from "@kaibot/shared/shellstate";
 import type { Snapshot } from "@kaibot/shared/snapshot";
@@ -51,7 +52,7 @@ export function RunProvider({ children, on = true, snapshot = null }: { children
   const list = useMemo(() => runs.data ?? [], [runs.data]);
   const run: Run | undefined = list.find((r) => r.id === picked) ?? defaultRun(list);
   const paper = run?.kind === "paper";
-  const overview = useQuery({ queryKey: ["overview", run?.id], queryFn: () => api.overview(run!.id), enabled: !!run, placeholderData: snapshot && run?.id === snapshot.runId ? snapshot.overview : undefined,
+  const overview = useQuery({ queryKey: ["overview", run?.id], queryFn: () => noteRead(run!.id, () => api.overview(run!.id)), enabled: !!run, placeholderData: snapshot && run?.id === snapshot.runId ? snapshot.overview : undefined,
     refetchInterval: (q) => overviewPollMs(run, q.state.data, undefined, path), refetchIntervalInBackground: false });
   const book = useQuery({ queryKey: ["book", run?.id], queryFn: () => api.book(run!.id), enabled: paper, staleTime: STALE.daily, ...poll(300_000) });
   const health = useQuery({ queryKey: ["health"], queryFn: api.health, enabled: paper, retry: false, ...poll(60_000) });

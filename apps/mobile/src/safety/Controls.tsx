@@ -30,7 +30,7 @@ export function Controls({ run, overview, caption = pauseCaption(false, true) }:
       {c.takeBack && !c.ended && <Button small label={c.takeBack.label} disabled={c.busy} onPress={c.takeBack.press} style={{ alignSelf: "center" }} testID="take-back" />}
       {c.moved && <T size="sm" tone="amber" accessibilityRole="alert">{c.moved}</T>}
       {c.error && <T size="sm" tone="down" accessibilityRole="alert">{c.error}</T>}
-      {!c.ended && c.flat === "none" && <View style={{ marginTop: t.space[3] }}><ListCard><ListRow danger icon="exit" tone="red" title={CONTROL_WORDS.sell} sub={SELL_NOTE} label={CONTROL_WORDS.sell} hint={SELL_NOTE} onPress={() => c.setConfirm(true)} testID="sell-all" /></ListCard></View>}
+      {c.sellRow && <View style={{ marginTop: t.space[3] }}><ListCard><ListRow danger icon="exit" tone="red" title={c.sellRow} sub={SELL_NOTE} label={c.sellRow} hint={SELL_NOTE} onPress={() => c.setConfirm(true)} testID="sell-all" /></ListCard></View>}
       <FlattenSheet c={c} />
       {c.flat !== "none" && !c.ended && (
         <StatusRow tone={c.flat === "sent" ? "info" : "warn"}><T size="sm"><T size="sm" weight="600">{c.flatText}</T>{c.flat === "waiting" ? ` ${FLATTEN_MORE}` : ""}</T></StatusRow>
@@ -53,6 +53,7 @@ function FlattenSheet({ c }: { c: ControlsState }) {
       </>}>
       <T>{w.what}{c.holdsLoading && <T tone="text2">{` ${CONTROL_WORDS.loading}`}</T>}</T>
       {w.when ? <T>{w.when}</T> : null}
+      {c.againNote ? <T tone="amber">{c.againNote}</T> : null}
       {w.behind ? <T tone="amber">{w.behind}</T> : null}
       <T weight="600">{w.ends}</T>
       {c.error && <T size="sm" tone="down" accessibilityRole="alert">{c.error}</T>}

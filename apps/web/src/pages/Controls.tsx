@@ -13,7 +13,7 @@ export function Controls({ run, overview, caption = pauseCaption(false, true) }:
   return (
     <section className="ctl" aria-label="Controls">
       {c.ended ? <p>{endedText(run)}</p> : (<>
-        <button type="button" className="primary ctl-main" disabled={c.busy || c.main.off} aria-busy={c.toggling || undefined} aria-describedby="ctl-cap" onPointerDown={c.touchPause} onClick={c.togglePause}>
+        <button type="button" className="primary ctl-main" disabled={c.busy || c.main.off} aria-busy={c.toggling || undefined} aria-describedby="ctl-cap" onPointerDown={c.touchPause} onKeyDown={c.keyPause} onClick={c.togglePause}>
           {!c.toggling && <svg className="lc-ic" width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d={TILE_ICON[c.main.kind === "pause" ? "pause" : "play"]} /></svg>}{c.toggling ? CONTROL_WORDS.sending : c.main.label}</button>
         <p id="ctl-cap" className="ctl-cap">{caption}</p>
       </>)}
@@ -21,7 +21,7 @@ export function Controls({ run, overview, caption = pauseCaption(false, true) }:
       {c.takeBack && !c.ended && <button type="button" className="ctl-back" disabled={c.busy} onClick={c.takeBack.press}>{c.takeBack.label}</button>}
       {c.moved && <p className="ctl-cap warn-text" role="status">{c.moved}</p>}
       {c.error && !c.confirm && <p className="loss" role="alert">{c.error}</p>}
-      {!c.ended && c.flat === "none" && <ListCard><ListRow danger icon="exit" tone="red" title={CONTROL_WORDS.sell} sub={SELL_NOTE} onPress={() => c.setConfirm(true)} /></ListCard>}
+      {c.sellRow && <ListCard><ListRow danger icon="exit" tone="red" title={c.sellRow} sub={SELL_NOTE} onPress={() => c.setConfirm(true)} /></ListCard>}
       <FlattenSheet c={c} />
       {c.flat !== "none" && !c.ended && (
         <p className={c.flat === "sent" ? "banner" : "banner warn"} role="status" style={{ marginBottom: 0 }}>
@@ -42,6 +42,7 @@ function FlattenSheet({ c }: { c: ControlsState }) {
     <Sheet open={c.confirm} onClose={() => c.setConfirm(false)} title={<span className="ti-head mt-0" style={{ marginBottom: 0 }}><IconChip icon="warn" tone="red" size="l" /><span>{w.title}</span></span>}>
       <p>{w.what}{c.holdsLoading && <span className="muted" role="status"> {CONTROL_WORDS.loading}</span>}</p>
       {w.when && <p>{w.when}</p>}
+      {c.againNote && <p className="warn-text">{c.againNote}</p>}
       {w.behind && <p className="warn-text">{w.behind}</p>}
       <p><b>{w.ends}</b></p>
       {c.error && <p className="loss" role="alert">{c.error}</p>}
