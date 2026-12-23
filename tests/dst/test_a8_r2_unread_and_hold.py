@@ -10,10 +10,13 @@
 
 from __future__ import annotations
 
+import random
+from datetime import timedelta
+
 import pytest
-from scenarios import quiet
+from scenarios import quiet, quiet_in
 from test_a8_t8_2_unread_day_order import _down, _events, _orders, _plant, _unread
-from world import D1, D2, D3, Outage, World, et
+from world import CHRISTMAS, D1, D2, D3, Outage, World, et
 
 from kaibot.broker.faulty import Forced
 from kaibot.engine import live_daily as ld
@@ -239,7 +242,8 @@ def test_e10_1_invariant_12a_still_catches_a_partly_filled_sale_that_is_left_out
     """The simulation excuses only a sale the venue's own record shows as made in full. Here the engine leaves out
     every sale of D3, as it did with 11 of 23 sold."""
     monkeypatch.setattr(ld.LiveDaily, "_without_made_sales",
-                        lambda self, om, rule, session, targets: [t for t in targets if t.shares or str(session) != D3])
+                        lambda self, om, rule, session, targets, seen:
+                        [t for t in targets if t.shares or str(session) != D3])
     w = Owner(quiet({D1: ("B",), D2: (), D3: ()}, book_loop=True,
                     forced=(Forced("partial_fill", f"-B-{D2.replace('-', '')}-sell", part),)))
     _unread(w, D2, D3, until=until)
@@ -319,6 +323,7 @@ def _daily(account, journal=None):
     d = object.__new__(ld.LiveDaily)
     d.account, d.journal, d.said, d._recheck_open = account, journal or _Book(), [], False
     d.event = lambda k, b: d.said.append((k, b))
+    d.gate = ld._Gate(account)
     return d
 
 
@@ -328,7 +333,12 @@ def _left_out(d, om, rule="r", **targets) -> list[str]:
     from kaibot.engine.targets import Target
 
     ts = [Target(rule, s, q, "sell", {}) for s, q in targets.items()]
-    got = [t.symbol for t in d._without_made_sales(om, rule, date.fromisoformat(DAY), ts)]
+    day = date.fromisoformat(DAY)
+    try:
+        seen = d._check_unread(om, rule, day, ts)
+    except RuntimeError:  # as the send does: a check that raises proves nothing
+        seen = {}
+    got = [t.symbol for t in d._without_made_sales(om, rule, day, ts, seen)]
     return [s for s in targets if s not in got]
 
 
@@ -419,3 +429,103 @@ def test_e10_1_another_rules_stop_may_have_sold_the_missing_shares(venue, out):
     missing shares are q's, so r's sale is still due. None at the venue: both were made."""
     d, om = _two(venue, _order("r"), _order("q", purpose="stop", type="stop", tif="gtc"))
     assert _left_out(d, om, "r", B=0) == out
+
+
+# ---------------------------------------------------------------- E10-1: failed account reads never double a buy
+WEEKS = {"regular": ((D1, D2, D3), "15:45", "15:57", "16:20"),
+         "half-day": (("2026-12-22", "2026-12-23", "2026-12-24"), "12:45", "12:57", "13:20")}
+WEEK_DAYS = {days[2]: days[:2] for days, *_ in WEEKS.values()}
+
+
+def _both_unread(week: str, filled: bool = True) -> tuple[Owner, str]:
+    """Day 1 buys B; day 2 sells B and buys C; day 3 still wants C and no B. Neither order of day 2 is read until after
+    day 3's close, and the owner accepts the differences at 11:00. C filled. `filled`: so did the sale of B; else it
+    never did, and the owner accepted another difference in B (two shares more at the venue)."""
+    (a, b, c), _, _, close = WEEKS[week]
+    forced = {} if filled else {"forced": (Forced("hold", f"-B-{b.replace('-', '')}-sell", "never"),)}
+    if week == "regular":
+        w = Owner(quiet({a: ("B",), b: ("C",), c: ("C",)}, book_loop=True, **forced))
+    else:
+        w = Owner(quiet_in(CHRISTMAS, {**dict.fromkeys(CHRISTMAS.sessions, ("C",)), a: ("B",)}, **forced))
+    _unread(w, b, c, until=close)
+    if not filled:
+        now, real = w.clock, w.faulty.positions
+
+        def more(*x, **k):
+            pos = real(*x, **k)
+            have = float((pos.get("B") or {}).get("qty") or 0)
+            return {**pos, "B": {**(pos.get("B") or {"symbol": "B"}), "qty": str(have + 2)}}
+
+        _plant(w, "positions", lambda: et(c, "09:00") <= now() < et(c, close), more)
+    w.look = et(c, "11:00")
+    return w, c
+
+
+def _fail(w: World, day: str, week: str, call: str, fails) -> list[bool]:
+    """Every read of `call` in the send window of `day` asks `fails(n)` (n = 1, 2, ...); -> the answers given."""
+    _, start, end, _ = WEEKS[week]
+    now, real, got = w.clock, getattr(w.faulty, call), []
+
+    def read(*a, **k):
+        if et(day, start) <= now() < et(day, end):
+            got.append(bool(fails(len(got) + 1)))
+            if got[-1]:
+                _down()
+        return real(*a, **k)
+
+    setattr(w.faulty, call, read)
+    return got
+
+
+def _never_beyond_the_target(w: World, res, day: str) -> None:
+    bought = {s: sum(q for d in WEEK_DAYS[day] for x, side, q in _orders(w, d) if (x, side) == (s, "buy"))
+              for s in ("B", "C")}
+    assert w.look is None, "the owner accepted nothing"
+    assert bought["C"] > 0 and not [o for o in _orders(w, day) if o[1] == "buy"], res.report()
+    assert float((w.sim.pos.get("C") or {}).get("qty") or 0) <= bought["C"], res.report()
+    assert not [v for v in res.violations if "beyond the target" in v], res.report()
+
+
+@pytest.mark.parametrize("week", WEEKS)
+@pytest.mark.parametrize("ns", [(), (1,), (2,), (1, 2), (1, 3), (1, 2, 3, 4)], ids=str)
+def test_e10_1_a_buy_is_never_released_by_a_second_read_of_the_same_pass(ns, week):
+    """Third review of #2107: the pass's check of the unread orders failed, so no hold was set for C; the check for
+    sales already made read the account again, succeeded, cleared the block, and C was bought twice (76, target 38)."""
+    w, day = _both_unread(week)
+    start = et(day, WEEKS[week][1]) + timedelta(minutes=5)  # counted from the first pass of the window
+    n = [0]
+
+    def fails(_):
+        n[0] += w.clock() >= start
+        return w.clock() >= start and n[0] in ns
+
+    got = _fail(w, day, week, "positions", fails)
+    res = w.run()
+    assert sum(got) == len(ns), "a read that was to fail never came"
+    _never_beyond_the_target(w, res, day)
+
+
+@pytest.mark.parametrize("filled", [True, False], ids=["sale-made", "sale-never-filled"])
+@pytest.mark.parametrize("week", WEEKS)
+@pytest.mark.parametrize("seed", range(3))
+def test_e10_1_whatever_reads_fail_no_stock_is_bought_beyond_its_target_and_due_sales_go_out(seed, week, filled):
+    rng = random.Random(f"{seed}-{week}-{filled}")
+    w, day = _both_unread(week, filled)
+    odds = {"positions": rng.choice((0.3, 0.5, 0.7, 0.9)), "account": rng.choice((0.0, 0.3)),
+            "open_orders": rng.choice((0.0, 0.3))}
+    got = {call: _fail(w, day, week, call, lambda _n, p=p: rng.random() < p) for call, p in odds.items()}
+    res = w.run()
+    assert any(got["positions"]), "no read failed"
+    _never_beyond_the_target(w, res, day)
+    if not filled:
+        assert ("B", "sell") in [o[:2] for o in _orders(w, day)], res.report()
+
+
+@pytest.mark.parametrize("ok", [True, False])
+def test_e10_1_a_pass_asks_the_account_once_for_its_buys_and_its_sales(ok):
+    a = _Account({"r": {"B": 23}}, {"B": 0, "D": 7}, clean=ok)
+    d, om = _daily(a), _Om(_order(), _order(side="buy", symbol="D", qty=7.0))
+    for n in (1, 2):
+        assert _left_out(d, om, B=0, D=7) == (["B"] if ok else [])
+        assert a.asked == n and d._recheck_open is not ok
+        assert not ok or "still unread" in d.gate.unread["D"]
