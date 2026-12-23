@@ -704,7 +704,10 @@ def fetch_key(api, req: Request, root: Path, start: date, now: datetime, *, refe
         if old.get("joined"):  # #851: a joined file is measured by its own rows, the answer by its days after the join
             lim = date.fromisoformat(old["joined"]["until"])
             answered = sum(d > lim for d in days)
-        if own_rows(old) > answered:
+        # D10-1: the bars Alpaca is known to have withdrawn do not count: with new bars added beside them, three of
+        # them made the file longer than any full answer, and the weekly download was refused
+        withdrawn = set(old.get("withdrawn") or ()) - {d.isoformat() for d in days}
+        if own_rows(old) - len(withdrawn) > answered:
             return Outcome(req.key, "shorter", int(old.get("rows") or 0), old.get("first", ""), old.get("last", ""),
                            n_req, ref_path(root, req.key).exists(),
                            f"Alpaca answered {table.num_rows} sessions {first}..{last}, the stored file has "
@@ -842,7 +845,9 @@ def _fetch_recent(api, req: Request, root: Path, start: date, now: datetime, thr
     write_table(table, p, {**meta, "adjustment": "raw", "through": through.isoformat(), "first": first,
                            "last": last, "rows": table.num_rows,
                            "fetched_at": now.astimezone(UTC).isoformat(timespec="seconds"), "incremental_from":
-                           since.isoformat()})
+                           since.isoformat(),
+                           "withdrawn": [d for d in meta.get("withdrawn") or () if d < since.isoformat()]
+                           + [d.isoformat() for d in kept]})  # D10-1: for the next full download's count
     p.with_suffix(".empty").unlink(missing_ok=True)
     return Outcome(req.key, "fetched", table.num_rows, first, last, 1, ref_path(root, req.key).exists(),
                    revised=revised, routine=routine, reason=kept_note(kept), kept=kept)

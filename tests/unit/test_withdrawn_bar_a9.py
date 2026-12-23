@@ -126,6 +126,26 @@ def test_the_weekly_full_download_ends_it_and_says_which_bar_is_gone(nights, cap
     assert db.read_complete(root)["missing"] == [] and NIGHTS[0] not in held(root, "S07")
 
 
+@pytest.mark.parametrize("n", [1, 3])
+def test_the_weekly_full_download_is_taken_also_with_several_withdrawn_bars(nights, n):
+    """Second review of #2107: the new bars joined beside three withdrawn ones made the file longer than Alpaca's full
+    answer, which was refused for two nights. A bar missing without being known still refuses it."""
+    root, api, go = nights
+    gone = held(root, "S07")[-n:]
+    api.dropped = {("S07", d) for d in gone}
+    assert go(NIGHTS[1]) == [1, 0] and go(NIGHTS[2], (0,)) == [0]
+    p = db.bars_path(root, "S07")
+    db.write_table(pq.read_table(p), p, {**db.read_meta(p),
+                                         "full_at": (runs(NIGHTS[3])[0] - db.FULL_EVERY).isoformat()})
+    before, known = held(root, "S07"), set(api.dropped)
+    api.dropped = known | {("S07", d) for d in before[5:7]}  # cut short in the middle: not the known bars
+    assert go(NIGHTS[3], (0,)) == [1] and held(root, "S07") == before
+    api.dropped = known
+    assert go(NIGHTS[3], (1,)) == [0] and db.read_complete(root)["missing"] == []
+    assert held(root, "S07") == [d for d in before if d not in gone] + [NIGHTS[3]]
+    assert not db.read_meta(p).get("withdrawn")
+
+
 def test_an_answer_cut_short_once_heals_at_the_next_run(nights):
     root, api, go = nights
     api.dropped = {("S07", NIGHTS[0])}

@@ -2759,8 +2759,14 @@ class LiveDaily:
         - the check against the venue is clean but for the difference the owner accepted, and that difference was
           worked out on the ledger's shares of now (a fill booked during the check, or since a check of the same
           minute, changes them: then nothing is proved);
-        - the shares missing at the venue, less those another rule's sale of the stock was left out for today, cover
-          the WHOLE due sale. A sale that filled in part leaves fewer missing: the rest is still to be sold."""
+        - the shares missing at the venue, less those another rule's sale of the stock was left out for today and
+          those another rule's open stop may have sold (its fill can be unread too), cover the WHOLE due sale. A sale
+          that filled in part leaves fewer missing: the rest is still to be sold.
+
+        The venue is asked only while the owner's acceptance stands for a due stock: without one nothing can be left
+        out, and a failed read would hold every buy for nothing. A check that fails or differs is made again by the
+        next pass with a buy to send (`_recheck_open`): this sale may be booked by then and ask no more, and the
+        buys would wait for the 15-minute recheck, after the window."""
         def due() -> dict[str, float]:  # whole shares: a split's fraction has its own sale (`reconcile_targets`)
             held = {s: float(q) for s, (q, _) in self.account.held(rule).items()}
             cut = {t.symbol: float(math.floor(held.get(t.symbol, 0.0) - t.shares + 1e-9)) for t in targets}
@@ -2771,11 +2777,15 @@ class LiveDaily:
                     unread[x.symbol] = unread.get(x.symbol, 0.0) + x.left
             return {s: q for s, q in cut.items() if q >= 1 and unread.get(s, 0.0) >= q - 1e-9}
 
-        fresh, took = getattr(self.account, "fresh_reconcile", None), getattr(self.account, "accepted_shares", None)
-        asked = due() if fresh is not None and took is not None else {}
-        if not asked:
+        fresh, took, stands = (getattr(self.account, k, None)
+                               for k in ("fresh_reconcile", "accepted_shares", "accepted_symbols"))
+        asked = due() if None not in (fresh, took, stands) else {}
+        if not asked or not set(asked) & stands():
             return {}
-        waits, now, seen = fresh(sorted(asked)), due(), took()  # `due` again: the check can book a fill
+        still, self._recheck_open = self._recheck_open, True  # also when the check raises
+        waits = fresh(sorted({t.symbol for t in targets}))
+        self._recheck_open = still or bool(waits)
+        now, seen = due(), took()  # `due` again: the check can book a fill
         out: dict[str, float] = {}
         for s in sorted(set(asked) & set(now) & set(seen) - set(waits)):
             ledger, venue = seen[s]
@@ -2783,6 +2793,8 @@ class LiveDaily:
             if mine is None or abs(mine - ledger) > 1e-6:
                 continue
             others = sum(m.get(s, 0.0) for r, m in self._all_made_sales(session).items() if r != rule)
+            others += sum(x.left for x in om.working()
+                          if x.purpose == "stop" and x.side == "sell" and x.symbol == s and x.strategy != rule)
             if ledger - venue - others >= now[s] - 1e-6:
                 out[s] = now[s]
         return out
@@ -4395,6 +4407,11 @@ class EngineAccount:
         ledger's and the venue's shares the check compared (E10-1)."""
         return {str(d.symbol): (float(d.detail["ledger"]), float(d.detail["broker"]))
                 for d in self.e.recon.last.accepted if d.symbol and d.kind == "quantity"}
+
+    def accepted_symbols(self) -> set[str]:
+        """E10-1: the stocks of which the owner's acceptance of a share difference stands, by the journal: unlike
+        `accepted_shares` it needs no check that worked."""
+        return {str(s) for kind, s in self.e.recon.accepted if s and kind == "quantity"}
 
     def fresh_reconcile(self, symbols: Sequence[str]) -> dict[str, str]:
         """Audit 8, T8-2: the ledger against the venue now; symbol -> why its buy waits (empty: none does)."""

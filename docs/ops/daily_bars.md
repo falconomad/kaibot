@@ -269,8 +269,8 @@ it can only decide for a stock already that close to $50 million. The daily vwap
   it under `missing` and buys stay blocked until the weekly full download. More than
   1 % of the live stocks (at least 5) is a fault at Alpaca: never recorded, no marker, run again later. A key that
   holds the session already (the holiday night asks again) blocks nothing and is named under `kept`.
-  - **It ends by itself** at the key's weekly full download, once that has as many sessions as the file; the log then
-    says which stored session is gone.
+  - **It ends by itself** at the key's weekly full download, once that has as many sessions as the file, not
+    counting the withdrawn ones kept beside new bars; the log then says which stored session is gone.
   - **To take Alpaca's history at once**, after a check against a second source, run the command the log names:
     `fetch_daily.py --refresh --allow-shorter --symbols TICKER`, or `--key SYMBOL@DATE` for a dated key. Then
     `./scripts/fetch_daily.sh`, if the store has no marker yet.
