@@ -85,11 +85,12 @@ def nets_off(settings: dict) -> list[str]:
 
 
 def answer(run: dict | None, versions: list[dict], as_of: datetime) -> dict | None:
-    """`public.kb_engine_run_profile(p_run, p_as_of)`: the version in force at `as_of` of the run's profile. `versions`:
+    """`public.kb_engine_run_profile(p_run, p_as_of)`: the version in force at `as_of` of the run's profile (never
+    an older one than the run was started from: audit 8, E8-1). `versions`:
     [{"version", "settings", "created_at", "kind"}]; None: no such run, a run without a profile, or none in force."""
     if run is None or run.get("profile_id") is None:
         return None
-    got = [v for v in versions if v["created_at"] <= as_of]
+    got = [v for v in versions if v["created_at"] <= as_of or v["version"] <= (run.get("profile_version") or 0)]
     if not got:
         return None
     v = max(got, key=lambda x: x["version"])

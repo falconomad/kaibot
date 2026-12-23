@@ -180,15 +180,17 @@ def test_the_switch_on_the_real_profile_tables():
     psql(f"""insert into auth.users (id) values ('{OWNER}') on conflict do nothing;
       insert into kaibot.owner (user_id) values ('{OWNER}') on conflict do nothing;
       update kaibot.run set status = 'stopped' where status in ('scheduled', 'running', 'paused');""", role=None)
-    p = do_save("custom", "nets-0109", {"net_deadman": False}, confirm="turn off")
+    p = do_save("custom", "nets-0109", {"net_watchdog": False}, confirm="turn off")
+    do_save("custom", "nets-0109", {"net_deadman": False}, pid=p["id"], confirm="turn off")
     rid = psql(f"insert into kaibot.run (amount_usd, status, profile_id, profile_version) values (10000, 'running', "
                f"{p['id']}, 1) returning id;", role=None).stdout.strip()
     ask = "select kaibot.main_run_net_off('{}', {});"
     try:
         assert psql(ask.format("net_deadman", "now() + interval '1 day'"), role=None).stdout.strip() == "t"
         assert psql(ask.format("net_watchdog", "now() + interval '1 day'"), role=None).stdout.strip() == "f"
-        # saved after that day's open: not in force
+        # saved after that day's open: not in force, the version the run was started from is (audit 8, E8-1)
         assert psql(ask.format("net_deadman", "now() - interval '2 days'"), role=None).stdout.strip() == "f"
+        assert psql(ask.format("net_watchdog", "now() - interval '2 days'"), role=None).stdout.strip() == "t"
         psql(f"update kaibot.run_profile set archived_at = now() where id = {p['id']};", role=None)
         assert psql(ask.format("net_deadman", "now() + interval '1 day'"), role=None).stdout.strip() == "f"
     finally:
