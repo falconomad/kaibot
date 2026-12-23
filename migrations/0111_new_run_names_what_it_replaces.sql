@@ -18,7 +18,7 @@
 --     checks again. The same p_idem again gets its first answer, from the stored command; with other content or
 --     another run it is refused (hint 'key_used'). The outcome: 0110's kb_command_result(p_idem).
 --   public.kb_profile_save: 0103's function; its level change carries `expected_run`, the profile's active run (not when
---     the newest waiting new run is this profile's own: the change is then for that one, as today). The answer also has
+--     the newest waiting new run is this profile's own: the change is then for that one, as in 0103). The answer also has
 --     `level_command`, the key to ask kb_command_result with.
 --   Trigger command_promotion_refused on kaibot.command: the engine refuses a named promotion because of the run, so the
 --     side run is active again, with its book and days as they were (the command carries `side_run_id`).
@@ -239,6 +239,7 @@ declare
   queued boolean := false;
   run_id bigint;
   waiting text;
+  for_run boolean;
   named jsonb := '{}'::jsonb;
   f record;
 begin
@@ -321,12 +322,19 @@ begin
 
   -- Guided end to end today: the profile's active run changes level through the existing command (next session)
   run_id := kaibot.run_profile_active_run(p.id);
-  if run_id is not null and (prev_eff->>'level') is distinct from (eff->>'level') then
-    -- 0111: the change is for this run and is refused when another one is current by the time the engine takes it. Not
-    -- named when the newest waiting new run is this profile's own: queued behind it, the change is for that new run.
-    select c.payload->>'profile_id' into waiting from kaibot.command c
-     where c.kind = 'new_run' and c.applied_at is null order by c.id desc limit 1;
-    if waiting is distinct from p.id::text then named := jsonb_build_object('expected_run', run_id); end if;
+  -- audit 8 round 4: while a new run waits (the old book is being sold), the engine keeps every later command behind it,
+  -- so a level change queued now reaches THAT run. It is queued when the newest waiting new run is this profile's own
+  -- (its command froze the level before this save), and not when it is another's: that run would get this level.
+  select c.payload->>'profile_id' into waiting from kaibot.command c
+   where c.kind = 'new_run' and c.applied_at is null order by c.id desc limit 1;
+  if found then for_run := waiting is not distinct from p.id::text; else for_run := run_id is not null; end if;
+  -- 0111: otherwise the change is for the active run and names it, so that the engine refuses it when another run is
+  -- current by then. Another profile's waiting new run may itself be refused: today's run then goes on, with the change.
+  if run_id is not null and waiting is distinct from p.id::text then
+    for_run := true;
+    named := jsonb_build_object('expected_run', run_id);
+  end if;
+  if for_run and (prev_eff->>'level') is distinct from (eff->>'level') then
     insert into kaibot.command (idempotency_key, kind, payload)
       values ('profile:' || p_idem, 'set_level', jsonb_build_object('level', eff->>'level') || named)
       on conflict (idempotency_key) do nothing;

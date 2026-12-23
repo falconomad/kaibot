@@ -24,7 +24,7 @@ COPIED = {
              "kaibot.deadman_tick(timestamptz)": ("0102", "dd5a5d83fbca")},
     "0110": {"public.kb_command(text, text, jsonb)": ("0099", "8161d03676ed")},
     "0111": {"public.kb_profile_save(bigint, text, text, jsonb, text, integer, text)":
-             ("0103", "b989f6ed8a0e")},
+             ("0103", "d8440fa36266")},
 }
 
 
