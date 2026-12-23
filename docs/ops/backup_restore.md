@@ -233,13 +233,14 @@ the backup prints `no auth part in the dump: it could not be read` and the drill
 **The drill (about 5 minutes, any time; it never touches Supabase, the broker or the live `data/`).**
 ```bash
 cd ~/Projects/kaibot
-./scripts/backup_local.sh                      # tonight's backup now; look for the three lines
-                                               #   backup: database dump supabase/{cron,auth,vault}.sql.gz.age
+./scripts/backup_local.sh                      # tonight's backup now; look for the four lines
+                                               #   backup: database dump supabase/{rights,cron,auth,vault}.sql.gz.age
 ./scripts/restore_drill.sh --offbox --identity /Volumes/<usb>/kaibot-backup.agekey \
   --record ~/Desktop/$(date +%F)-restore.md
 ```
 **PASSED** needs these lines: `decrypted .age copy`; the manifest; the engine journal; both registries "the same as"
-(or rows appended since); `database: dump loaded ...`; `auth part loaded: N accounts` (N is the number of people
+(or rows appended since); `database: dump loaded ...`; `rights part loaded: service_role writes ...` (an archive from
+before #2041 has no such part and FAILS: make a new backup first); `auth part loaded: N accounts` (N is the number of people
 who sign in); `Vault part loaded: N secrets`; `cron part loaded: ... (kaibot_deadman, kaibot_deadman_watch active)`.
 Send the file to Product for `docs/ops/drill_records/`. A FAILED record is sent too: it is the finding.
 
@@ -249,9 +250,15 @@ Send the file to Product for `docs/ops/drill_records/`. A FAILED record is sent 
    (it also checks it); the parts are in `~/kaibot-restore/unpacked/kaibot/supabase/`.
 2. In this order, with psql through a libpq service of the NEW project (never a connection string):
    `age -d -i <key> auth.sql.gz.age | gunzip | psql -v ON_ERROR_STOP=1`, then the kaibot dump
-   (`gunzip -c kaibot.sql.gz | psql`, or its `.age` the same way), then `vault.sql.gz.age`, then `cron.sql.gz`.
-   Nothing is written to disk decrypted.
+   (`gunzip -c kaibot.sql.gz | psql`, or its `.age` the same way), then **at once the rights**
+   (`rights.sql.gz`, or its `.age`: `gunzip -c rights.sql.gz | psql -v ON_ERROR_STOP=1`), then `vault.sql.gz.age`, then
+   `cron.sql.gz`. Nothing is written to disk decrypted. The rights are not optional (audit 8 O8-3, #2041): the dump
+   holds no grant, so until they are loaded the engine cannot write, and a new Supabase project lets anyone with the
+   public key call every function of `public`. Load them as the project's `postgres` role. A line `-- not restored`
+   names a role of the old project that you set up again by hand (the backup's own reader, for example).
 3. Check: `select kb_schema_level();` the level of the dump; `select count(*) from auth.users;`;
+   `select has_function_privilege('anon', 'public.kb_notify_claim(integer)', 'execute');` **false**;
+   `select has_table_privilege('service_role', 'kaibot.event', 'insert');` **true**;
    `select name from vault.secrets;` (names only); `select jobname, active from cron.job;` both dead-man jobs.
 4. Point the engine's `.env`, the dashboard (Vercel) and the Edge Functions at the new project (its URL and keys:
    [secrets.md](secrets.md)), then start the engine. The lease and journal identity checks decide whether it may run.
