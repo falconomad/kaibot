@@ -32,9 +32,9 @@ function Refs({ refs }: { refs: ResolvedRef[] }) {
   if (!refs.length) return <T size="cap" tone="text2">No evidence cited.</T>;
   return <>{refs.map((r) => <Box key={r.id} bad={!r.item}>{r.item ? <PackCard item={r.item} id={r.id} /> : <><View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}><Tag tone="red">unverified</Tag><T size="sm">not in the evidence pack</T></View><T size="cap" tone="text2">{refMeta(r)}</T></>}</Box>)}</>;
 }
-function Role({ name, edge, plain = false, children }: { name: string; edge: string; plain?: boolean; children: ReactNode }) {
+function Role({ name, edge, children }: { name: string; edge: string; children: ReactNode }) {
   const t = useTheme();
-  return <View style={{ gap: t.space[2], padding: t.space[3], borderWidth: 1, borderColor: t.c.line, borderLeftWidth: 3, borderLeftColor: edge, borderRadius: t.radius.tag, backgroundColor: plain ? t.c.surface : t.c.aiTint }}><T size="cap" caps tone="text2" accessibilityRole="header">{name}</T>{children}</View>;
+  return <View style={{ gap: t.space[2], padding: t.space[3], borderWidth: 1, borderColor: t.c.line, borderLeftWidth: 3, borderLeftColor: edge, borderRadius: t.radius.tag, backgroundColor: t.c.surface }}><T size="cap" caps tone="text2" accessibilityRole="header">{name}</T>{children}</View>;
 }
 
 export function Transcript({ s, trade }: { s: RoomSession; trade?: Room["trade"] }) {
@@ -56,7 +56,7 @@ export function Transcript({ s, trade }: { s: RoomSession; trade?: Room["trade"]
         <Role name="Proposer · the case for" edge={t.c.ai}>{v.proposer ? <><T>{v.proposer.thesis || "(no thesis)"}</T><T size="cap" tone="text2">{cause(v.proposer.cause)}</T><Refs refs={v.proposer.evidence} /></> : <T tone="text2">No answer.</T>}</Role>
         <Role name="Critic · strongest counter" edge={t.c.warn}>{v.critic ? <><T>{v.critic.counter || "(no counter)"}</T><T size="cap" tone="text2">{cause(v.critic.cause)}</T>
           {v.critic.redFlags.map((f, i) => <T key={i} size="sm" tone="down">{`\u2022 ${f}`}</T>)}<Refs refs={v.critic.evidence} /></> : <T tone="text2">No answer.</T>}</Role>
-        <Role name="Judge" edge={t.c.ink} plain>{v.judge ? <>
+        <Role name="Judge" edge={t.c.ink}>{v.judge ? <>
           <View><KV first k="Verdict">{`${v.judge.verdict || "—"} · ${causeText(v.judge.cause)} · ${v.judge.confidence || "—"} confidence`}</KV><KV k="Invalidation">{v.judge.invalidation || "—"}</KV><KV k="Horizon">{v.judge.horizon ? `${v.judge.horizon} min` : "—"}</KV></View>
           <T size="cap" caps tone="text2">Evidence the judge relied on</T><Refs refs={v.judge.evidence} /></> : <T tone="text2">No verdict.</T>}</Role>
       </>}

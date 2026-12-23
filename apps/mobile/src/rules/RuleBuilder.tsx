@@ -108,7 +108,7 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
           const key = fields.signals[i], title = key ? menu.find((x) => x.id === key)?.title ?? key : null;
           const inside = <><View style={{ width: 24, height: 24, borderRadius: t.radius.tag, backgroundColor: hue.h, alignItems: "center", justifyContent: "center" }}><T size="cap" weight="700" maxFontSizeMultiplier={1} style={{ color: t.c.bg }}>{i + 1}</T></View>
             <T size="cap" weight={title ? "600" : "500"} tone={title ? "text" : "text2"} style={{ flex: 1 }}>{title ?? (i === 0 ? "tap a card below" : "add one more, if you like")}</T>{title && <Icon d="close" size={18} color={t.c.text} />}</>;
-          const box = { flexDirection: "row" as const, alignItems: "center" as const, gap: t.space[2], minHeight: 52, flexGrow: 1, paddingHorizontal: t.space[2], paddingVertical: t.space[1], borderWidth: 2, borderRadius: t.radius.input, borderStyle: title ? "solid" as const : "dashed" as const, borderColor: title ? hue.h : t.c.control, backgroundColor: title ? hue.ht : "transparent" };
+          const box = { flexDirection: "row" as const, alignItems: "center" as const, gap: t.space[2], minHeight: 52, flexGrow: 1, paddingHorizontal: t.space[2], paddingVertical: t.space[1], borderWidth: 2, borderRadius: t.radius.input, borderStyle: title ? "solid" as const : "dashed" as const, borderColor: title ? hue.h : t.c.control, backgroundColor: "transparent" };
           return key ? <Press key={i} onPress={() => signal(key)} accessibilityLabel={`Remove ${title}`} style={box}>{inside}</Press> : <View key={i} style={box}>{inside}</View>;
         })}
       </Grid>

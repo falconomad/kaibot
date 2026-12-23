@@ -29,7 +29,7 @@ function Check({ ok, label, text }: { ok: boolean; label: string; text: string }
 export function BookChecks({ b, exits }: { b: Book; exits?: Record<string, string> }) {
   const t = useTheme(), { stops, books } = bookCheckWords(b, exits), bad = !stops.ok || !books.ok;
   return (
-    <View testID="book-checks" accessibilityRole={bad ? "alert" : undefined} accessibilityLiveRegion="polite" style={{ gap: t.space[2], paddingVertical: t.space[3], paddingHorizontal: t.space[4], borderRadius: t.radius.row, backgroundColor: bad ? t.c.lossTint : t.c.surface2, borderWidth: bad ? 1 : 0, borderColor: t.c.fail }}>
+    <View testID="book-checks" accessibilityRole={bad ? "alert" : undefined} accessibilityLiveRegion="polite" style={{ gap: t.space[2], paddingVertical: t.space[3], paddingHorizontal: t.space[4], borderRadius: t.radius.row, backgroundColor: t.c.surface2, borderWidth: bad ? 1 : 0, borderColor: t.c.fail }}>
       <Check ok={stops.ok} label="Safety stops" text={stops.text} /><Check ok={books.ok} label="Books" text={books.text} />
     </View>
   );

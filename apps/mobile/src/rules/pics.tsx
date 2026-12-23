@@ -180,7 +180,7 @@ export function MarketScene({ filter }: { filter: MarketFilter }) {
     <Box>
       <T size="sm" style={{ minHeight: 44 }}><T size="sm" weight="600" tone={low ? "amber" : "text"}>{head}</T>{` ${say}`}</T>
       <View {...hidden} onLayout={(e) => setW(e.nativeEvent.layout.width - 32)} style={{ paddingHorizontal: 16 }}>
-        <View style={{ height: 110, borderRadius: t.radius.input, backgroundColor: sea.ht, overflow: "hidden" }}>
+        <View style={{ height: 110, borderRadius: t.radius.input, backgroundColor: t.c.surface2, overflow: "hidden" }}>
           {w > 0 && <Svg width={w} height={110} viewBox={`0 0 ${MARKET.w} ${MARKET.h}`} preserveAspectRatio="none" fill="none">
             {out && <Rect x={MARKET.bad.x} y={0} width={MARKET.bad.w} height={MARKET.h} fill={t.c.bg} opacity={0.75} />}
             <Polyline points={MARKET.avg} stroke={t.c.text2} strokeWidth={2} strokeDasharray="5 4" /><Polyline points={MARKET.price} stroke={sea.h} strokeWidth={3} strokeLinejoin="round" />

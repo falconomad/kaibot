@@ -74,7 +74,7 @@ export function Said({ b, close }: { b: Say; close: () => void }) {
 export function Banner({ warn = false, lead, children }: { warn?: boolean; lead?: string; children: string }) {
   const t = useTheme();
   return (
-    <View accessible accessibilityLiveRegion="polite" style={{ borderWidth: 1, borderColor: warn ? t.c.warnLine : t.c.line, backgroundColor: warn ? t.c.warnTint : t.c.aiTint, borderRadius: t.radius.row, paddingVertical: t.space[4], paddingHorizontal: t.space[5] }}>
+    <View accessible accessibilityLiveRegion="polite" style={{ borderWidth: 1, borderColor: warn ? t.c.warnLine : t.c.line, backgroundColor: t.c.surface, borderRadius: t.radius.row, paddingVertical: t.space[4], paddingHorizontal: t.space[5] }}>
       <T size="sm">{lead ? <T size="sm" weight="600">{`${lead} `}</T> : null}{children}</T>
     </View>
   );
@@ -220,7 +220,7 @@ export function DailyNoteCard({ note }: { note: DailyNote }) {
   const t = useTheme(), [open, setOpen] = useState(false), now = new Date(), head = `${isToday(note, now) ? "Today" : dateWord(note.session)} in plain words`, label = noteLabel(note, now), body = brandText(noteWords(note.text));
   return (
     <>
-      <Press scale={0.98} onPress={() => setOpen(true)} accessibilityLabel={`${head}. ${label}. ${body}`} style={{ gap: t.space[2], padding: t.space[4], borderRadius: t.radius.card, borderWidth: 1, borderColor: t.c.aiLine, backgroundColor: t.c.aiTint }}>
+      <Press scale={0.98} onPress={() => setOpen(true)} accessibilityLabel={`${head}. ${label}. ${body}`} style={{ gap: t.space[2], padding: t.space[4], borderRadius: t.radius.card, borderWidth: 1, borderColor: t.c.aiLine, backgroundColor: t.c.surface }}>
         <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: t.space[3] }}><T weight="600">{head}</T><T size="cap" tone="ai">{label}</T></View>
         <T size="sm" numberOfLines={3}>{body}</T>
       </Press>

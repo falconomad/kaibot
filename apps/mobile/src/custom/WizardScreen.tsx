@@ -118,9 +118,7 @@ function Wizard({ caps }: { caps: Capabilities }) {
     </>
   );
 }
-const PHRASE: Record<string, string> = { gold: "XLP", orange: "XLI", pink: "XLV", cyan: "XLB" };
-/** What this run does, each choice in its colour (model.summaryParts). */
+/** What this run does, each choice in bold (model.summaryParts); amber only where a net is off. */
 export function SummaryText({ caps, c }: { caps: Capabilities; c: ReturnType<typeof useCustom> }) {
-  const t = useTheme(), of = (h: string) => (h === "violet" ? { h: t.c.ai, ht: t.tone("violet").t } : h === "blue" ? { h: t.c.seaInk, ht: t.c.seaTint } : h === "teal" ? { h: t.c.pGuided, ht: t.c.pGuidedTint } : t.hue(PHRASE[h] ?? "other"));
-  return <T style={{ lineHeight: 30 }}>{summaryParts(caps, c.eff).map((p, i) => { if (!p.hue && !p.bad) return p.t; const k = p.bad ? { h: t.c.warnText, ht: t.c.warnTint } : of(p.hue!); return <T key={i} weight="600" style={{ color: k.h, backgroundColor: k.ht, lineHeight: 30 }}>{p.t}</T>; })}</T>;
+  return <T style={{ lineHeight: 30 }}>{summaryParts(caps, c.eff).map((p, i) => (p.hue || p.bad ? <T key={i} weight="600" tone={p.bad ? "amber" : "text"} style={{ lineHeight: 30 }}>{p.t}</T> : p.t))}</T>;
 }

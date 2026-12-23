@@ -32,9 +32,9 @@ export function useSaid(words: string) {
 
 export function Banner({ children, tone, style, alert = false }: { children: ReactNode; tone?: "loss" | "warn"; style?: StyleProp<ViewStyle>; alert?: boolean }) {
   const t = useTheme();
-  const [bg, line] = tone === "loss" ? [t.c.lossTint, t.c.lossLine] : tone === "warn" ? [t.c.warnTint, t.c.warnLine] : [t.c.surface, t.c.line];
+  const line = tone === "loss" ? t.c.lossLine : tone === "warn" ? t.c.warnLine : t.c.line;
   return (
-    <View accessibilityRole={alert ? "alert" : undefined} accessibilityLiveRegion={alert ? "polite" : "none"} style={[{ borderWidth: 1, borderColor: line, backgroundColor: bg, borderRadius: t.radius.row, paddingHorizontal: t.space[5], paddingVertical: t.space[4], gap: t.space[2] }, style]}>
+    <View accessibilityRole={alert ? "alert" : undefined} accessibilityLiveRegion={alert ? "polite" : "none"} style={[{ borderWidth: 1, borderColor: line, backgroundColor: t.c.surface, borderRadius: t.radius.row, paddingHorizontal: t.space[5], paddingVertical: t.space[4], gap: t.space[2] }, style]}>
       {typeof children === "string" ? <T size="sm">{children}</T> : children}
     </View>
   );

@@ -53,7 +53,7 @@ function Picker({ c, caps, first, close }: { c: ReturnType<typeof useCustom>; ca
         : !x.L.length ? <View><T tone="text2">No lists yet. Make one under Stock lists.</T><Button kind="link" label="Stock lists" onPress={() => { close(); router.push("/rule/lists" as never); }} /></View>
         : <View accessibilityRole="radiogroup" accessibilityLabel="My lists" style={{ gap: t.space[2] }}>{x.L.map((l) => { const on = u.mode === "list" && u.listId === l.id; return (
           <Press key={l.id} scale={0.99} accessibilityRole="radio" accessibilityLabel={`${l.name}, ${stocksWord(l.size)}`} accessibilityState={{ checked: on, selected: on }} onPress={() => { buzz("tick"); setU((v) => ({ ...v, mode: "list", listId: l.id })); }}
-            style={{ gap: t.space[2], paddingVertical: t.space[3], paddingHorizontal: t.space[4], borderWidth: 2, borderColor: on ? t.c.sea : t.c.lineStrong, borderRadius: t.radius.row, backgroundColor: on ? t.c.seaTint : t.c.surface }}>
+            style={{ gap: t.space[2], paddingVertical: t.space[3], paddingHorizontal: t.space[4], borderWidth: 2, borderColor: on ? t.c.sea : t.c.lineStrong, borderRadius: t.radius.row, backgroundColor: t.c.surface }}>
             <View style={{ flexDirection: "row", justifyContent: "space-between", gap: t.space[2] }}><T weight="600" style={{ flex: 1 }}>{l.name}</T><T tone="text2">{stocksWord(l.size)}</T></View>{l.symbols && <TileStack symbols={l.symbols} />}
           </Press>); })}</View>)}
       {x.tab === "Pick stocks" && <>

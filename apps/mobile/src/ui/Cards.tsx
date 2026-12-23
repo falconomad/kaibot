@@ -49,7 +49,7 @@ export const Note = ({ children, mid = false }: { children: ReactNode; mid?: boo
 /** One row; the whole row is the target. The chevron shows only where a tap leads somewhere. */
 export function ListRow({ icon, tone = "grey", lead, title, sub, state, end, to, href, onPress, onAct, chevron = true, expanded, danger, selected, label, hint, testID, extra }: ListRowProps) {
   const t = useTheme(), router = useRouter(), go = to ? () => router.push(to as never) : href ? () => { void Linking.openURL(href); } : onPress ?? onAct;
-  const box = { flexDirection: "row" as const, alignItems: "center" as const, gap: t.space[3], minHeight: 60, paddingVertical: 11, paddingHorizontal: 14, backgroundColor: selected && !onAct ? t.c.accentTint : undefined };
+  const box = { flexDirection: "row" as const, alignItems: "center" as const, gap: t.space[3], minHeight: 60, paddingVertical: 11, paddingHorizontal: 14, backgroundColor: selected && !onAct ? t.c.surface2 : undefined };
   const inside = (<>
     {lead ?? (icon ? <CardChip icon={icon} tone={tone} /> : null)}
     <View style={{ flex: 1, minWidth: 0 }}>

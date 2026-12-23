@@ -172,9 +172,9 @@ function Remove({ i, ed, colour }: { i: Item; ed: ListEditor; colour?: string })
 /** A ticker that is being checked, waits for the checker, or was refused: a row, so its reason is read whole. */
 function WaitRow({ i, ed }: { i: Item; ed: ListEditor }) {
   const t = useTheme(), slow = i.state === "slow", busy = i.state === "checking", why = slow ? "Waiting for the checker" : i.state === "error" ? `Not checked · ${i.reason ?? ""}` : `Refused · ${i.reason ?? ""}`;
-  const [bg, line, ink] = busy ? [t.c.surface, t.c.lineStrong, t.c.text2] : slow ? [t.c.warnTint, t.c.warnLine, t.c.warnText] : [t.c.lossTint, t.c.lossLine, t.c.down];
+  const [line, ink] = busy ? [t.c.lineStrong, t.c.text2] : slow ? [t.c.warnLine, t.c.warnText] : [t.c.lossLine, t.c.down];
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", alignSelf: "flex-start", maxWidth: "100%", gap: t.space[2], minHeight: t.size.tap, paddingLeft: t.space[3], borderRadius: t.radius.row, borderWidth: 1, borderStyle: busy ? "dashed" : "solid", borderColor: line, backgroundColor: bg }}>
+    <View style={{ flexDirection: "row", alignItems: "center", alignSelf: "flex-start", maxWidth: "100%", gap: t.space[2], minHeight: t.size.tap, paddingLeft: t.space[3], borderRadius: t.radius.row, borderWidth: 1, borderStyle: busy ? "dashed" : "solid", borderColor: line, backgroundColor: t.c.surface }}>
       <View accessible accessibilityLabel={busy ? `${i.symbol}, checking` : slow ? `${i.symbol}, waiting for the checker` : `${i.symbol}, refused: ${i.reason ?? ""}`} style={{ flexShrink: 1, flexDirection: "row", alignItems: "center", gap: t.space[2], paddingVertical: t.space[2], paddingRight: busy ? t.space[3] : 0 }}>
         <T size="sm" weight="600" style={i.state === "refused" ? { textDecorationLine: "line-through" } : undefined}>{i.symbol}</T>{busy ? <><Bar w={74} h={12} /><T size="cap" tone="text2">checking</T></> : <T size="sm" style={{ flexShrink: 1, color: ink }}>{why}</T>}
       </View>
@@ -202,7 +202,7 @@ function History({ symbols, asked }: { symbols: string[]; asked: { at: number; s
   return (
     <View style={{ gap: t.space[2] }}>
       <Label accessibilityRole="header">Price history for backtesting</Label>
-      {offer.length > 0 && <View style={{ gap: t.space[2], padding: t.space[4], borderRadius: t.radius.row, borderWidth: 1, borderColor: t.c.warnLine, backgroundColor: t.c.warnTint }}><T size="sm" weight="600">{QUESTION}</T><Note>{`${listWords(offer)} ${offer.length === 1 ? "has" : "have"} no price history in ${NAME} yet. ${WHEN}`}</Note>
+      {offer.length > 0 && <View style={{ gap: t.space[2], padding: t.space[4], borderRadius: t.radius.row, borderWidth: 1, borderColor: t.c.warnLine, backgroundColor: t.c.surface }}><T size="sm" weight="600">{QUESTION}</T><Note>{`${listWords(offer)} ${offer.length === 1 ? "has" : "have"} no price history in ${NAME} yet. ${WHEN}`}</Note>
         <View style={{ flexDirection: "row", gap: t.space[2] }}><Btn primary label={busy ? "Asking…" : "Yes"} disabled={busy} onPress={() => void request(offer)} /><Btn label="Not now" disabled={busy} onPress={settle} /></View></View>}
       {err && <Alert>{err}</Alert>}
       {q.data.filter((i) => !i.inIndex).map((i) => { const w = historyWords(i); return (

@@ -7,7 +7,7 @@ import { View } from "react-native";
 import { NAME } from "@kaibot/shared/brand";
 import { engineDetail, experimentTag, experimentsFrom } from "@kaibot/shared/experiment";
 import { marketSession, nextDecision } from "@kaibot/shared/nextdecision";
-import { DB_DOWN, DB_DOWN_WHY } from "@kaibot/shared/ownernotes";
+import { DB_DOWN, DB_DOWN_WHY, DB_ERROR } from "@kaibot/shared/ownernotes";
 import { serverNow } from "@kaibot/shared/serverclock";
 import { hm } from "@kaibot/shared/shellstate";
 import { holdingsLine } from "@kaibot/shared/stopfacts";
@@ -45,7 +45,7 @@ export function AppHeader({ run = true, odd = oddities() }: { /** what this phon
       {odd.length > 0 && <NoteStrip tone="warn" title="This phone writes dates or numbers in its own way:">{`the day, market hours or amounts can be wrong here. Read them on the web. Pause buying and Sell everything still work. Send Claude this line: ${odd.join("; ")}`}</NoteStrip>}
       {f && f.facts.red.length > 0 && <HaltBar items={f.facts.red} f={f} />}
       {(run ? f && !f.online : !online) && <OfflineNote since={all?.readAt ?? null} />}
-      {f && f.online && f.dbDown && <NoteStrip tone="warn" title={`${DB_DOWN}:`} action={<Button kind="link" label="Try again" onPress={f.ctx.retryOverview} />}>{`the figures below may be behind. ${DB_DOWN_WHY} ${holdingsLine(f.facts.stops, NAME)}`}</NoteStrip>}
+      {f && f.online && f.dbDown && <NoteStrip tone="warn" title={`${f.answered ? DB_ERROR : DB_DOWN}:`} action={<Button kind="link" label="Try again" onPress={f.ctx.retryOverview} />}>{`the figures below may be behind. ${DB_DOWN_WHY} ${holdingsLine(f.facts.stops, NAME)}`}</NoteStrip>}
       {f && f.facts.red.length === 0 && f.facts.risk.severity === "warn" && path !== "/" && path !== "/safety" && <NoteStrip tone="warn" title="Heads up:">{f.facts.risk.items.join(" · ")}</NoteStrip>}
     </View>
   );

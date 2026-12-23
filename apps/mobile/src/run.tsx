@@ -20,7 +20,7 @@ import { api } from "./webapi";
 export type { RunCtx } from "@kaibot/shared/shellstate";
 type Facts = ReturnType<typeof shellFacts>;
 /** The frame's own facts beside RunCtx: the header, the status strip, the halt bar and the tab bar read these. */
-export interface Frame { ctx: RunCtx; facts: Facts; ts: TradingState | null; readAt: number | null; dbDown: boolean; online: boolean; pending: boolean; /** the list of runs is the server's, not the last visit's */ runsLive: boolean }
+export interface Frame { ctx: RunCtx; facts: Facts; ts: TradingState | null; readAt: number | null; dbDown: boolean; /** it failed with an error answer (W9-5) */ answered: boolean; online: boolean; pending: boolean; /** the list of runs is the server's, not the last visit's */ runsLive: boolean }
 
 const Ctx = createContext<Frame | null>(null);
 const RUN_KEY = "kb.run";
@@ -65,16 +65,16 @@ export function RunProvider({ children, on = true, snapshot = null }: { children
   const runsLive = runs.data !== undefined && !runs.isPlaceholderData;
   const frame = useMemo<Frame | null>(() => {
     if (!run) return null;
-    const o = stored ? undefined : data, dbDown = !!o && failed && dbUnreachable(error);
-    const link: PageLink = { offline: !online, dbDown, since: readAt || null };
+    const o = stored ? undefined : data, dbDown = !!o && failed, answered = dbDown && !dbUnreachable(error);
+    const link: PageLink = { offline: !online, dbDown, answered, since: readAt || null };
     const facts = shellFacts({ run, o, book: booked, events, link, stored, failed });
-    const ts = run.kind === "paper" && (o || !online) ? tradingState(run, o, events, serverNow(), online, dbDown ? link.since ?? NaN : null) : null;
+    const ts = run.kind === "paper" && (o || !online) ? tradingState(run, o, events, serverNow(), online, dbDown ? link.since ?? NaN : null, answered) : null;
     const ctx: RunCtx = { run, runs: list, overview: data, overviewError: !data && failed ? error : undefined, retryOverview: () => { void refetch(); },
       link, meters: stored ? undefined : { dayPct: facts.dayPct, dd: facts.limits?.dd ?? facts.dd, replay: run.kind === "replay", limits: facts.limits },
       pickRun: (id) => { setPicked(id); try { localStorage.setItem(RUN_KEY, String(id)); } catch { /* the pick lasts this visit */ } },
       risk: facts.risk, red: facts.red, stops: stored ? undefined : facts.stops,
       asOf: stored && snapshot ? { at: snapshot.at, book: snapshot.runId === run.id ? snapshot.book : null, series: snapshot.runId === run.id ? snapshot.series : null } : null };
-    return { ctx, facts, ts, readAt: stored && snapshot ? snapshot.at : readAt || null, dbDown, online, pending, runsLive };
+    return { ctx, facts, ts, readAt: stored && snapshot ? snapshot.at : readAt || null, dbDown, answered, online, pending, runsLive };
     // `minute`: the clock is part of the status, so it is read again every 15 s
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [run, list, data, error, failed, pending, readAt, refetch, booked, events, online, stored, snapshot, minute, runsLive]);

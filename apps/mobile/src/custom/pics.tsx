@@ -1,6 +1,5 @@
 // The pictures over the Custom wizard's controls (the web's profiles/custom/Pictures.tsx, Bubbles.tsx, NetPin.tsx; geometry
 // and sentences: pics.ts, netpin.ts). Each is decoration; its sentence says the same and is read when it changes.
-import { LinearGradient } from "expo-linear-gradient";
 import type { ReactNode } from "react";
 import { View, useWindowDimensions } from "react-native";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
@@ -56,7 +55,7 @@ export function FallPic({ end }: { end: number | null }) {
   return (
     <View style={{ gap: t.space[2], paddingTop: t.space[3] }}>
       <Head sample>The run end, in a made-up fall</Head>
-      <View {...hidden} style={{ height: h, borderRadius: t.radius.input, overflow: "hidden", backgroundColor: t.hue("XLV").ht }}>
+      <View {...hidden} style={{ height: h, borderRadius: t.radius.input, overflow: "hidden", backgroundColor: t.c.surface2 }}>
         <Svg width="100%" height={h} viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none"><Path d={`M0 16 H${w}`} stroke={t.c.control} strokeDasharray="3 5" fill="none" /><Path d={FALL_PATH} stroke={t.c.seaInk} strokeWidth={3} strokeLinejoin="round" fill="none" /></Svg>
         <Animated.View style={[{ position: "absolute", top: 0, bottom: 0, width: "100%", backgroundColor: t.c.surface }, cover]} />
         <Animated.View style={[{ position: "absolute", left: 0, right: 0, top: 0 }, line]}><Svg width="100%" height={2}><Path d="M0 1 H1000" stroke={t.c.loss} strokeWidth={2} strokeDasharray="6 5" /></Svg><T size="cap" weight="600" style={{ marginLeft: t.space[2] }}>{`run end −${end ?? 0}%`}</T></Animated.View>
@@ -102,9 +101,9 @@ export function NetsPic({ eff }: { eff: Settings }) {
   const t = useTheme(), v = netsView(eff);
   return (
     <View style={{ gap: t.space[2] }}>
-      <View {...hidden} style={{ height: 156, borderRadius: t.radius.row, overflow: "hidden" }}><LinearGradient colors={[t.c.seaTint, t.c.bg]} style={{ flex: 1, paddingTop: t.space[3], gap: t.space[2] }}>
+      <View {...hidden} style={{ height: 156, borderRadius: t.radius.row, borderWidth: 1, borderColor: t.c.line, backgroundColor: t.c.surface, overflow: "hidden", paddingTop: t.space[3], gap: t.space[2] }}>
         <View style={{ flexDirection: "row", justifyContent: "center", gap: t.space[3] }}>{SAMPLE_STOCKS.map((s) => <CompanyTile key={s} symbol={s} size={44} />)}</View>
-        <View style={{ flexDirection: "row", justifyContent: "space-around" }}>{NET_PIC.map(([k, icon]) => <BigNet key={k} icon={icon} off={v.off(k)} />)}</View></LinearGradient>
+        <View style={{ flexDirection: "row", justifyContent: "space-around" }}>{NET_PIC.map(([k, icon]) => <BigNet key={k} icon={icon} off={v.off(k)} />)}</View>
       </View>
       <Say warn={v.gap}><T size="sm" weight="600" tone={v.gap ? "amber" : "text"}>{v.say[0]}</T>{v.say[1]}</Say>
     </View>

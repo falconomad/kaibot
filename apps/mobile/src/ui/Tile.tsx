@@ -1,13 +1,11 @@
 // The web's filled tiles (components/Tiles.tsx): a tile that leads somewhere or opens a sheet, an icon on its tinted
 // square, a card's title line, the small pictures. Decorative parts are hidden from screen readers: the words say it all.
-import { LinearGradient } from "expo-linear-gradient";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import { type Shape, TILE_ICON, type TileIcon } from "@kaibot/shared/tileicons";
 import { type Tone, useTheme } from "../theme";
 import { Icon } from "./Icon";
-import { Press } from "./Press";
 import { T } from "./Text";
 
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" } as const;
@@ -27,24 +25,6 @@ export function CardHead({ icon, tone = "blue", children, right }: { icon: TileI
   const t = useTheme();
   return <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[3], marginBottom: t.space[1] }}><IconChip icon={icon} tone={tone} tinted /><T weight="600" accessibilityRole="header" style={{ flex: 1 }}>{children}</T>{right}</View>;
 }
-export interface TileCardProps { title: string; sub?: ReactNode; tone?: Tone; /** a profile's own fill and line */ colors?: [string, string]; line?: string; ink?: string; lead?: ReactNode; pic?: ReactNode; end?: ReactNode;
-  onPress?: () => void; /** a way on (a page) or a sheet */ role?: "link" | "button"; big?: boolean; selected?: boolean; chevron?: boolean; testID?: string; accessibilityLabel?: string }
-export function TileCard({ title, sub, tone = "blue", colors, line, ink, lead, pic, end, onPress, role = "button", big = false, selected = false, chevron = !!onPress, testID, accessibilityLabel }: TileCardProps) {
-  const t = useTheme(), k = t.tone(tone);
-  const inner = (
-    <LinearGradient colors={colors ?? [k.f, k.t]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0.6 }}
-      style={{ flexDirection: "row", alignItems: "center", gap: t.space[4], minHeight: big ? 112 : t.size.row, paddingVertical: t.space[3], paddingHorizontal: t.space[4], borderWidth: selected ? 2 : 1, borderColor: selected ? ink ?? k.c : line ?? k.l, borderRadius: t.radius.row, overflow: "hidden" }}>
-      {lead}
-      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <T weight="600" size={big ? "lg" : "md"}>{title}</T>
-        {typeof sub === "string" ? <T size="sm" tone="text2">{sub}</T> : sub}
-      </View>
-      {end}{pic}
-      {chevron && <Icon d="chevron" size={18} color={ink ?? k.c} />}
-    </LinearGradient>
-  );
-  return onPress ? <Press onPress={onPress} accessibilityRole={role} testID={testID} accessibilityLabel={accessibilityLabel}>{inner}</Press> : <View accessible testID={testID} accessibilityLabel={accessibilityLabel}>{inner}</View>;
-}
 /** A picture from shared shapes (lib/tileicons.ts PIC, profiles/ill.ts), in one hue. */
 export function Picture({ shapes, hue, size = 56 }: { shapes: Shape[]; hue: string; size?: number }) {
   // on a white card the white parts are grey, or the card would swallow them (the web's tiles.css .ti-pic)
@@ -54,16 +34,5 @@ export function Picture({ shapes, hue, size = 56 }: { shapes: Shape[]; hue: stri
       {shapes.map((s, i) => "d" in s ? <Path key={i} d={s.d} fill={s.s ? "none" : ink[s.c]} stroke={s.s ? line[s.c] : undefined} opacity={s.o} strokeWidth={s.s} strokeLinecap="round" strokeLinejoin="round" />
         : "r" in s ? <Circle key={i} cx={s.cx} cy={s.cy} r={s.r} fill={ink[s.c]} opacity={s.o} /> : <Rect key={i} x={s.x} y={s.y} width={s.w} height={s.h} rx={s.rx} fill={ink[s.c]} opacity={s.o} />)}
     </Svg>
-  );
-}
-/** The page's one status sentence as a banner (the web's `.ti-panel`). */
-export function TonePanel({ tone, start, children, alert = false }: { tone: Tone; start?: ReactNode; children: ReactNode; alert?: boolean }) {
-  const t = useTheme(), k = t.tone(tone);
-  return (
-    <View accessibilityRole={alert ? "alert" : undefined} accessibilityLiveRegion={alert ? "polite" : "none"}>
-      <LinearGradient colors={[k.f, k.t]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0.6 }} style={{ flexDirection: "row", alignItems: "center", gap: t.space[4], paddingVertical: t.space[3], paddingHorizontal: t.space[4], borderWidth: 1, borderColor: k.l, borderRadius: t.radius.row }}>
-        {start}<View style={{ flex: 1, gap: 2 }}>{children}</View>
-      </LinearGradient>
-    </View>
   );
 }

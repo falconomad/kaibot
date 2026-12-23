@@ -26,7 +26,7 @@ export function SaveLine({ state, tests }: { state: SaveState; tests?: boolean }
   const t = useTheme(), s = saveText(state, tests);
   if (!s) return null;
   return s.bad ? <T size="sm" tone="down" accessibilityRole="alert">{s.text}</T>
-    : <View accessible accessibilityLiveRegion="polite" style={{ paddingVertical: t.space[3], paddingHorizontal: t.space[4], borderWidth: 1, borderColor: t.c.seaLine, borderRadius: t.radius.row, backgroundColor: t.c.seaTint }}><T size="sm">{s.text}</T></View>;
+    : <View accessible accessibilityLiveRegion="polite" style={{ paddingVertical: t.space[3], paddingHorizontal: t.space[4], borderWidth: 1, borderColor: t.c.seaLine, borderRadius: t.radius.row, backgroundColor: t.c.surface }}><T size="sm">{s.text}</T></View>;
 }
 export function NetsOff({ c }: { c: Custom }) {
   const t = useTheme();

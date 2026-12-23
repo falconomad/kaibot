@@ -19,7 +19,7 @@ import { refusedPayloadText } from "@kaibot/shared/healthwords";
 import { noDecisionFacts } from "@kaibot/shared/statusrows";
 import { LEVELS } from "@kaibot/shared/model";
 import { LOADING_FIGURES, NET_OFF, UNKNOWN_HOLDINGS, UNREAD, checkTally, pauseCaption } from "@kaibot/shared/safetycards";
-import { pageFacts } from "@kaibot/shared/safetypage";
+import { healthLink, pageFacts } from "@kaibot/shared/safetypage";
 import { engineChip } from "@kaibot/shared/shellstate";
 import { UNKNOWN_STOPS, holdingsLine } from "@kaibot/shared/stopfacts";
 import { NAME } from "@kaibot/shared/brand";
@@ -75,7 +75,8 @@ export function SafetyScreen() {
   const paper = run.kind === "paper", rp = useRunProfile(run.id, paper), profile = runFacts(run, rp.data);
   useTick(5_000);
   const live = paper && ["scheduled", "running", "paused"].includes(run.status), refresh = () => Promise.all([q.refetch(), dm.refetch(), retryOverview?.()]);
-  const p = q.data ? pageFacts({ h: q.data, chipOf: () => engineChip({ ...(overview ?? {}), heartbeat: q.data.heartbeat } as never, run, q.data.events), run, overview, risk, red, link, stops, dm: dm.data, dmFailed: dm.isError, netsOff: !paper || rp.isSuccess ? profile.netsOff : null, netsFailed: rp.isError }) : null;
+  const seen = healthLink(link, q.isError, q.error);
+  const p = q.data ? pageFacts({ h: q.data, chipOf: () => engineChip({ ...(overview ?? {}), heartbeat: q.data.heartbeat } as never, run, q.data.events), run, overview, risk, red, link: seen, stops, dm: dm.data, dmFailed: dm.isError, netsOff: !paper || rp.isSuccess ? profile.netsOff : null, netsFailed: rp.isError }) : null;
   const part = p && q.data ? { h: q.data, p, run, risk, stops } : null, loading = !q.data && !q.isError;
   // Three parts, each on its own feet, in places that never change: an answer that lands, fails or breaks a part leaves the
   // controls where they are, with the command they are sending, its question and its error.
@@ -88,7 +89,7 @@ export function SafetyScreen() {
       </ErrorBoundary></View>
       <View style={{ gap: t.space[4] }}>
         {live && <ErrorBoundary name="Safety controls" fallback={(retry) => <StandIn run={run} retry={retry} />}>
-          <Controls run={run} overview={overview} dbDown={link?.dbDown} caption={pauseCaption(!!p?.hero.sells, !p || p.chip.live, link, p?.lost)} />
+          <Controls run={run} overview={overview} dbDown={link?.dbDown} caption={pauseCaption(!!p?.hero.sells, !p || p.chip.live, seen, p?.lost)} />
           {!overview && (overviewError ? <ErrorState compact what="The run's figures" error={overviewError} retry={retryOverview} /> : <T size="cap" tone="text2" style={{ textAlign: "center" }}>{LOADING_FIGURES}</T>)}
           {!overview && overviewError ? <T size="sm" tone="text2">{UNKNOWN_HOLDINGS}</T> : null}
         </ErrorBoundary>}
@@ -106,12 +107,12 @@ interface PartProps { h: Health; p: Page; run: Run; risk: ReturnType<typeof useR
 
 /** Whether it is running and safe; a tap opens kaibo's own check. */
 function Status({ p }: PartProps) {
-  const { hero, view: v, ts, chip } = p, [open, setOpen] = useState(false), self = v.checks.find((c) => c.key === "engine");
+  const { hero, view: v, ts, line, chip } = p, [open, setOpen] = useState(false), self = v.checks.find((c) => c.key === "engine");
   return (
     <>
       <StatusCard tone={hero.tone} icon={hero.icon} title={hero.title} line={hero.line} facts={p.facts} onPress={() => setOpen(true)} testID="status" />
       <Sheet open={open} onClose={() => setOpen(false)} title={NAME}>
-        {ts && <T weight="600">{`${ts.label} — ${engineWords(ts.reason)}`}</T>}
+        {line && <T weight="600">{`${line.label} — ${engineWords(line.reason)}`}</T>}
         {ts?.detail ? <T tone="text2">{ts.detail}</T> : null}
         {self?.text.map((x) => <T key={x.t}>{x.t}</T>)}
         {self && <KvRows rows={self.rows} />}
