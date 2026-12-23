@@ -12,7 +12,7 @@ No real order is ever filled. Real prices, fees and taxes would change every num
 
 ## Nothing here is advice.
 
-kaibo doesn’t know you, your savings or your plans. We are not a bank, a broker or an adviser.
+kaibo doesn’t look at you, your savings or your plans. We are not a bank, a broker or an adviser.
 
 ## Your money is your decision.
 

@@ -91,15 +91,18 @@ export function SignUp({ code: first, docs: given, words, typed }: { code: strin
   const alert = err && <p className="loss su-err" role="alert">{err}</p>;
   const head = (t: string, big = false) => <h1 ref={title} tabIndex={-1} className={big ? "su-h su-h-big" : "su-h"}>{t}</h1>;
   const back = (to: Step) => <button type="button" onClick={() => go(to)} disabled={busy}>Back</button>;
+  // offered from the first page on, not only beside the boxes: the notice is for before anything is typed
+  const privacy = docs && <Sheet open={notice} onClose={() => setNotice(false)} title="Privacy notice"><p className="muted">Version {docs.privacy.version}, {longDay(docs.privacy.published_at)}</p><AgreementText doc={docs.privacy} level={3} /></Sheet>;
   const last = said.length ? said.length - 1 : "invite";
 
   if (step === "invite") return (
     <Page onSubmit={start} top={<Brand />} foot={<><p className="su-small">{W.soon}</p><button className="primary" disabled={busy || !code.trim()}>{busy ? "Checking…" : "Tell me"}</button>
-      <p className="su-small">Have an account? <a href="/">Sign in</a>.</p></>}>
+      <p className="su-small">Have an account? <a href="/">Sign in</a>.{docs && <> <button type="button" className="su-link" onClick={() => setNotice(true)}>Privacy notice</button></>}</p></>}>
       <div className="su-mid">{head(W.invited, true)}<p className="su-lead">{W.what}</p>
         {!docs && <div className="su-field"><label htmlFor="code">Invite code</label>
           <input id="code" required autoComplete="off" spellCheck={false} placeholder="XXXX-XXXX-XXXX-XXXX" value={code} onChange={(e) => setCode(e.target.value)} />{alert}</div>}
       </div>
+      {privacy}
     </Page>
   );
   if (!docs) return null;
@@ -137,7 +140,7 @@ export function SignUp({ code: first, docs: given, words, typed }: { code: strin
         <div className="su-two">{back("details")}<button className="primary" disabled={busy}>{busy ? "Checking…" : "Agree and create account"}</button></div>
         <p className="su-small">What we keep about you is in the <button type="button" className="su-link" onClick={() => setNotice(true)}>privacy notice</button>.</p>
       </div>
-      <Sheet open={notice} onClose={() => setNotice(false)} title="Privacy notice"><p className="muted">Version {docs.privacy.version}, {longDay(docs.privacy.published_at)}</p><AgreementText doc={docs.privacy} level={3} /></Sheet>
+      {privacy}
     </form>
   );
   return (

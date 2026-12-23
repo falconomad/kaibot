@@ -63,7 +63,7 @@ export function agreementFile(m: MyAgreement): { name: string; body: string } | 
 
 export const AGREE_WORDS = {
   invited: "You’re invited to watch an experiment.",
-  what: `${NAME} trades US shares by a fixed rule, on its own, with simulated money. You watch what happens. It costs you nothing, and none of your money is involved.`,
+  what: `${NAME} trades US shares by a fixed rule, on its own, with simulated money. Later you can watch its overall figures; for now your account shows none. It costs you nothing, and none of your money is involved.`,
   soon: "First, a few things you should know. It takes a minute.",
   binding: "Plain words, and binding. All of it is on this page.",
   terms: "I agree to the terms of use",

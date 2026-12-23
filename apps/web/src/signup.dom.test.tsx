@@ -68,6 +68,13 @@ describe("before terms are published", () => {
 });
 
 describe("the sign-up", () => {
+  it("offers the privacy notice on the first page, before anything is typed, with the right to object under its own heading", async () => {
+    await open();
+    await tap("Privacy notice");
+    const sheet = q('[role="dialog"]');
+    expect(text(sheet)).toContain("What we keep, and why");
+    expect([...sheet!.querySelectorAll("h3, h4")].map(text)).toContain("You can object");
+  });
   it("shows the five statements, then the whole agreement, and sends the texts that were on screen", async () => {
     await open();
     expect(text()).toContain(W.invited);
