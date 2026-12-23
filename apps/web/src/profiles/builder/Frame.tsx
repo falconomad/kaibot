@@ -3,12 +3,14 @@
 import type { ReactNode } from "react";
 import type { Settings } from "../custom/contract";
 import { Icon, ICON } from "../custom/icons";
-import { base, count, fromSettings, type ListRef } from "../custom/universe";
+import type { ListRef } from "../custom/universe";
+import { FIRST, NOT_REAL, example, exampleFoot, exampleHead } from "./example";
 import { ICONS, PARTS, STEPS, type Line, type StepId } from "./model";
 import { Card, Mark, StockRow, Wall } from "./Parts";
+import { netWord } from "./words";
 
 export function NetWord({ off }: { off: number }) {
-  return <span className={`bld-nets${off ? " off" : ""}`} role="status"><Icon d={off ? ICON.shieldoff : ICONS.safety} size={17} />{off ? `${off} safety net${off === 1 ? "" : "s"} off` : "All safety nets on"}</span>;
+  return <span className={`bld-nets${off ? " off" : ""}`} role="status"><Icon d={off ? ICON.shieldoff : ICONS.safety} size={17} />{netWord(off)}</span>;
 }
 export function Rail({ at, seen, words, go }: { at: number; seen: number; words: Record<StepId, Line>; go: (i: number) => void }) {
   return (
@@ -25,21 +27,11 @@ export function AllSteps({ words, go }: { words: Record<StepId, Line>; go: (i: n
       <li key={s.id} className={`bld-h-${s.id}`}><button type="button" onClick={() => go(p.from + j)}><Mark d={s.icon} size={36} /><span className="bld-words"><b>{s.name}</b><span className="muted">{words[s.id].short}</span></span><Icon d={ICONS.go} size={16} className="bld-go" /></button></li>))}</ul></section>))}</>;
 }
 
-// Large companies first, so the example shows logos everyone knows; the rest of the chosen stocks follow.
-const KNOWN = "MSFT V COST LIN MA ADP WMT PG KO JPM HD TXN AVGO MCD SPGI HON ABBV CSCO TMUS BRK-B AAPL NVDA AMZN CAT GE XOM NEE LLY UNH JNJ".split(" ");
-/** An example of what the rule could hold: stocks from the chosen ones, as many as it may hold, an even share each. */
-export function example(eff: Settings, lists: ListRef[]): { symbols: string[]; n: number; share: string } {
-  const u = fromSettings(eff), out = new Set(u.exclude), pool = (base(u, lists) ?? []).filter((s) => !out.has(s)), inPool = new Set(pool);
-  const n = Math.min(Number(eff.max_names) || 0, count(u, lists)), sorted = [...KNOWN.filter((s) => inPool.has(s)), ...pool.filter((s) => !KNOWN.includes(s))];
-  const each = n ? Math.min(Number(eff.max_exposure_pct ?? 60) / n, typeof eff.max_name_pct === "number" ? eff.max_name_pct : 100) : 0;
-  return { symbols: sorted.slice(0, n), n, share: `${each >= 10 ? Math.round(each) : Math.round(each * 10) / 10}%` };
-}
-const NOT_REAL = "Example, not today's real ranking.";
 export function Would({ eff, lists, wide, title = "What it would pick" }: { eff: Settings; lists: ListRef[]; wide: boolean; title?: string }) {
   const x = example(eff, lists);
   if (!x.symbols.length) return null;
-  const head = `${title}: ${x.n} stock${x.n === 1 ? "" : "s"}`;
-  if (!wide) return <Card title={head}><Wall symbols={x.symbols.slice(0, 14)} /><p className="muted bld-cap">{x.n > 14 ? `First 14 of ${x.n}. ` : ""}{NOT_REAL}</p></Card>;
+  const head = exampleHead(title, x.n);
+  if (!wide) return <Card title={head}><Wall symbols={x.symbols.slice(0, FIRST)} /><p className="muted bld-cap">{exampleFoot(x.n)}</p></Card>;
   return <Card title={head}><ol className="bld-stocks">{x.symbols.slice(0, 6).map((s, i) => <StockRow key={s} s={s} n={i + 1} size={36} end={<b className="num">{x.share}</b>} />)}</ol>{x.symbols.length > 6 && <Wall symbols={x.symbols.slice(6, 26)} size={36} />}<p className="muted bld-cap">{NOT_REAL}</p></Card>;
 }
 

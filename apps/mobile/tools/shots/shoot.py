@@ -200,6 +200,8 @@ def main() -> int:
                         cut = [False]
                         if r.get("signed", True):
                             ctx.add_init_script(mc.signed_in(now) if side == "web" else session_script(now, mock_data))
+                        for k, v in r.get("store", {}).items():  # what the device already keeps, e.g. the builder's drafts
+                            ctx.add_init_script(f"localStorage.setItem({json.dumps(k)}, {json.dumps(json.dumps(v))});")
                         inner = mc.serve(make(now), web, now) if side == "web" else serve_app(make(now), native, now, mock_data)
                         ctx.route("**/*", cuttable(inner, cut))
                         ctx.route_web_socket(lambda _u: True, lambda ws: None)  # live channels: open, silent, and never out of here

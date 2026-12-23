@@ -103,7 +103,7 @@ test("only the overview fails and kaibo is off", async () => {
 /** What may carry a tint: small marks and drawn things, by the file and the words of its line. */
 const MAY = [/radius\.pill|borderRadius: \d+|MARK \/ 2|width: (MARK|size|box|32|36|28|26|30)\b|height: 6,|StyleSheet\.absoluteFill|position: "absolute"|<LinearGradient id=/,
   /src\/ui\/AppHeader\.tsx.*lossTint/, /src\/ui\/States\.tsx.*borderBottomWidth/, // the two notice strips under the header
-  /<(IconChip|StepPath)\b/, /src\/(theme|ui\/Pill|trade\/Ladder)\.tsx/, /style=\{\[\{ width: 64/, /src\/rules\/pics\.tsx/, /src\/rules\/BuilderPin\.tsx/, /src\/rules\/DescribeIdea\.tsx/, /src\/rules\/ExperimentScreen\.tsx.*MAX/]; // the builder's pictures and phrases
+  /<IconChip\b/, /src\/(theme|ui\/Pill|trade\/Ladder)\.tsx/, /style=\{\[\{ width: 64/, /src\/rules\/ExperimentScreen\.tsx.*MAX/];
 test("no tint or gradient behind a row, a card or a group", () => {
   const root = join(__dirname, ".."), files = (readdirSync(root, { recursive: true }) as string[]).filter((f) => f.endsWith(".tsx") && !f.includes("__tests__"));
   const left = files.flatMap((f) => readFileSync(join(root, f), "utf8").split("\n").map((l, i) => [`src/${f}:${i + 1}`, l] as const))

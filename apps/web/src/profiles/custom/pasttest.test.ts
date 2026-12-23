@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ProfileTrial } from "./contract";
-import { testWords } from "./PastTest";
+import { testWords } from "./usePastTest";
 
 vi.mock("./profilesRpc", () => ({ profilesRpc: {} }));
 

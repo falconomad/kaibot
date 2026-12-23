@@ -1,0 +1,1130 @@
+[
+ {
+  "name": "build-home",
+  "web": "/rule/rules",
+  "app": "/rule/rules",
+  "mock": "tools/shots/builder_mock.py:Builder",
+  "store": {
+   "kb.builder.drafts.v1": [
+    {
+     "key": "half",
+     "id": null,
+     "base": null,
+     "name": "Half-built idea",
+     "settings": {},
+     "step": "market",
+     "seen": 4,
+     "at": "2026-11-19T20:00:00Z"
+    }
+   ]
+  }
+ },
+ {
+  "name": "build-new",
+  "web": "/rule/rules/new",
+  "app": "/rule/rules/new",
+  "mock": "tools/shots/builder_mock.py:Builder"
+ },
+ {
+  "name": "build-stocks",
+  "web": "/profiles/custom?d=x&s=stocks",
+  "app": "/profiles/custom?d=x&s=stocks",
+  "mock": "tools/shots/builder_mock.py:Builder",
+  "store": {
+   "kb.builder.drafts.v1": [
+    {
+     "key": "x",
+     "id": null,
+     "base": null,
+     "name": "Calm risers",
+     "settings": {
+      "rule": "own_rule",
+      "own_signal": "trend_90",
+      "own_signal_2": "near_high",
+      "own_signal_3": "calm",
+      "own_weight": 50,
+      "own_weight_2": 30,
+      "own_weight_3": 20,
+      "universe": "sectors",
+      "universe_sectors": [
+       "XLK",
+       "XLV",
+       "XLF",
+       "XLI",
+       "XLP",
+       "XLU",
+       "XLB",
+       "XLRE",
+       "XLC",
+       "XLY"
+      ],
+      "universe_exclude": [
+       "TSLA",
+       "NFLX"
+      ],
+      "check_price_min": 10,
+      "check_traded_min": 100,
+      "check_jump_max": 15,
+      "check_average": "200",
+      "check_near_high": 25,
+      "check_rsi_max": 80,
+      "market_wait_days": 3,
+      "enter_top_pct": 10,
+      "exit_top_pct": 30,
+      "new_names_max": 5,
+      "max_names": 20,
+      "stop_loss_pct": 8,
+      "trailing_stop_pct": 12,
+      "take_profit_pct": 25,
+      "min_hold_days": 5,
+      "week_loss_pct": 4
+     },
+     "step": "stocks",
+     "seen": 1,
+     "at": "2026-11-19T20:00:00Z"
+    }
+   ]
+  }
+ },
+ {
+  "name": "build-signals",
+  "web": "/profiles/custom?d=x&s=signals",
+  "app": "/profiles/custom?d=x&s=signals",
+  "mock": "tools/shots/builder_mock.py:Builder",
+  "store": {
+   "kb.builder.drafts.v1": [
+    {
+     "key": "x",
+     "id": null,
+     "base": null,
+     "name": "Calm risers",
+     "settings": {
+      "rule": "own_rule",
+      "own_signal": "trend_90",
+      "own_signal_2": "near_high",
+      "own_signal_3": "calm",
+      "own_weight": 50,
+      "own_weight_2": 30,
+      "own_weight_3": 20,
+      "universe": "sectors",
+      "universe_sectors": [
+       "XLK",
+       "XLV",
+       "XLF",
+       "XLI",
+       "XLP",
+       "XLU",
+       "XLB",
+       "XLRE",
+       "XLC",
+       "XLY"
+      ],
+      "universe_exclude": [
+       "TSLA",
+       "NFLX"
+      ],
+      "check_price_min": 10,
+      "check_traded_min": 100,
+      "check_jump_max": 15,
+      "check_average": "200",
+      "check_near_high": 25,
+      "check_rsi_max": 80,
+      "market_wait_days": 3,
+      "enter_top_pct": 10,
+      "exit_top_pct": 30,
+      "new_names_max": 5,
+      "max_names": 20,
+      "stop_loss_pct": 8,
+      "trailing_stop_pct": 12,
+      "take_profit_pct": 25,
+      "min_hold_days": 5,
+      "week_loss_pct": 4
+     },
+     "step": "stocks",
+     "seen": 1,
+     "at": "2026-11-19T20:00:00Z"
+    }
+   ]
+  }
+ },
+ {
+  "name": "build-checks",
+  "web": "/profiles/custom?d=x&s=checks",
+  "app": "/profiles/custom?d=x&s=checks",
+  "mock": "tools/shots/builder_mock.py:Builder",
+  "store": {
+   "kb.builder.drafts.v1": [
+    {
+     "key": "x",
+     "id": null,
+     "base": null,
+     "name": "Calm risers",
+     "settings": {
+      "rule": "own_rule",
+      "own_signal": "trend_90",
+      "own_signal_2": "near_high",
+      "own_signal_3": "calm",
+      "own_weight": 50,
+      "own_weight_2": 30,
+      "own_weight_3": 20,
+      "universe": "sectors",
+      "universe_sectors": [
+       "XLK",
+       "XLV",
+       "XLF",
+       "XLI",
+       "XLP",
+       "XLU",
+       "XLB",
+       "XLRE",
+       "XLC",
+       "XLY"
+      ],
+      "universe_exclude": [
+       "TSLA",
+       "NFLX"
+      ],
+      "check_price_min": 10,
+      "check_traded_min": 100,
+      "check_jump_max": 15,
+      "check_average": "200",
+      "check_near_high": 25,
+      "check_rsi_max": 80,
+      "market_wait_days": 3,
+      "enter_top_pct": 10,
+      "exit_top_pct": 30,
+      "new_names_max": 5,
+      "max_names": 20,
+      "stop_loss_pct": 8,
+      "trailing_stop_pct": 12,
+      "take_profit_pct": 25,
+      "min_hold_days": 5,
+      "week_loss_pct": 4
+     },
+     "step": "stocks",
+     "seen": 1,
+     "at": "2026-11-19T20:00:00Z"
+    }
+   ]
+  }
+ },
+ {
+  "name": "build-market",
+  "web": "/profiles/custom?d=x&s=market",
+  "app": "/profiles/custom?d=x&s=market",
+  "mock": "tools/shots/builder_mock.py:Builder",
+  "store": {
+   "kb.builder.drafts.v1": [
+    {
+     "key": "x",
+     "id": null,
+     "base": null,
+     "name": "Calm risers",
+     "settings": {
+      "rule": "own_rule",
+      "own_signal": "trend_90",
+      "own_signal_2": "near_high",
+      "own_signal_3": "calm",
+      "own_weight": 50,
+      "own_weight_2": 30,
+      "own_weight_3": 20,
+      "universe": "sectors",
+      "universe_sectors": [
+       "XLK",
+       "XLV",
+       "XLF",
+       "XLI",
+       "XLP",
+       "XLU",
+       "XLB",
+       "XLRE",
+       "XLC",
+       "XLY"
+      ],
+      "universe_exclude": [
+       "TSLA",
+       "NFLX"
+      ],
+      "check_price_min": 10,
+      "check_traded_min": 100,
+      "check_jump_max": 15,
+      "check_average": "200",
+      "check_near_high": 25,
+      "check_rsi_max": 80,
+      "market_wait_days": 3,
+      "enter_top_pct": 10,
+      "exit_top_pct": 30,
+      "new_names_max": 5,
+      "max_names": 20,
+      "stop_loss_pct": 8,
+      "trailing_stop_pct": 12,
+      "take_profit_pct": 25,
+      "min_hold_days": 5,
+      "week_loss_pct": 4
+     },
+     "step": "stocks",
+     "seen": 1,
+     "at": "2026-11-19T20:00:00Z"
+    }
+   ]
+  }
+ },
+ {
+  "name": "build-buying",
+  "web": "/profiles/custom?d=x&s=buying",
+  "app": "/profiles/custom?d=x&s=buying",
+  "mock": "tools/shots/builder_mock.py:Builder",
+  "store": {
+   "kb.builder.drafts.v1": [
+    {
+     "key": "x",
+     "id": null,
+     "base": null,
+     "name": "Calm risers",
+     "settings": {
+      "rule": "own_rule",
+      "own_signal": "trend_90",
+      "own_signal_2": "near_high",
+      "own_signal_3": "calm",
+      "own_weight": 50,
+      "own_weight_2": 30,
+      "own_weight_3": 20,
+      "universe": "sectors",
+      "universe_sectors": [
+       "XLK",
+       "XLV",
+       "XLF",
+       "XLI",
+       "XLP",
+       "XLU",
+       "XLB",
+       "XLRE",
+       "XLC",
+       "XLY"
+      ],
+      "universe_exclude": [
+       "TSLA",
+       "NFLX"
+      ],
+      "check_price_min": 10,
+      "check_traded_min": 100,
+      "check_jump_max": 15,
+      "check_average": "200",
+      "check_near_high": 25,
+      "check_rsi_max": 80,
+      "market_wait_days": 3,
+      "enter_top_pct": 10,
+      "exit_top_pct": 30,
+      "new_names_max": 5,
+      "max_names": 20,
+      "stop_loss_pct": 8,
+      "trailing_stop_pct": 12,
+      "take_profit_pct": 25,
+      "min_hold_days": 5,
+      "week_loss_pct": 4
+     },
+     "step": "stocks",
+     "seen": 1,
+     "at": "2026-11-19T20:00:00Z"
+    }
+   ]
+  }
+ },
+ {
+  "name": "build-size",
+  "web": "/profiles/custom?d=x&s=size",
+  "app": "/profiles/custom?d=x&s=size",
+  "mock": "tools/shots/builder_mock.py:Builder",
+  "store": {
+   "kb.builder.drafts.v1": [
+    {
+     "key": "x",
+     "id": null,
+     "base": null,
+     "name": "Calm risers",
+     "settings": {
+      "rule": "own_rule",
+      "own_signal": "trend_90",
+      "own_signal_2": "near_high",
+      "own_signal_3": "calm",
+      "own_weight": 50,
+      "own_weight_2": 30,
+      "own_weight_3": 20,
+      "universe": "sectors",
+      "universe_sectors": [
+       "XLK",
+       "XLV",
+       "XLF",
+       "XLI",
+       "XLP",
+       "XLU",
+       "XLB",
+       "XLRE",
+       "XLC",
+       "XLY"
+      ],
+      "universe_exclude": [
+       "TSLA",
+       "NFLX"
+      ],
+      "check_price_min": 10,
+      "check_traded_min": 100,
+      "check_jump_max": 15,
+      "check_average": "200",
+      "check_near_high": 25,
+      "check_rsi_max": 80,
+      "market_wait_days": 3,
+      "enter_top_pct": 10,
+      "exit_top_pct": 30,
+      "new_names_max": 5,
+      "max_names": 20,
+      "stop_loss_pct": 8,
+      "trailing_stop_pct": 12,
+      "take_profit_pct": 25,
+      "min_hold_days": 5,
+      "week_loss_pct": 4
+     },
+     "step": "stocks",
+     "seen": 1,
+     "at": "2026-11-19T20:00:00Z"
+    }
+   ]
+  }
+ },
+ {
+  "name": "build-stop",
+  "web": "/profiles/custom?d=x&s=stop",
+  "app": "/profiles/custom?d=x&s=stop",
+  "mock": "tools/shots/builder_mock.py:Builder",
+  "store": {
+   "kb.builder.drafts.v1": [
+    {
+     "key": "x",
+     "id": null,
+     "base": null,
+     "name": "Calm risers",
+     "settings": {
+      "rule": "own_rule",
+      "own_signal": "trend_90",
+      "own_signal_2": "near_high",
+      "own_signal_3": "calm",
+      "own_weight": 50,
+      "own_weight_2": 30,
+      "own_weight_3": 20,
+      "universe": "sectors",
+      "universe_sectors": [
+       "XLK",
+       "XLV",
+       "XLF",
+       "XLI",
+       "XLP",
+       "XLU",
+       "XLB",
+       "XLRE",
+       "XLC",
+       "XLY"
+      ],
+      "universe_exclude": [
+       "TSLA",
+       "NFLX"
+      ],
+      "check_price_min": 10,
+      "check_traded_min": 100,
+      "check_jump_max": 15,
+      "check_average": "200",
+      "check_near_high": 25,
+      "check_rsi_max": 80,
+      "market_wait_days": 3,
+      "enter_top_pct": 10,
+      "exit_top_pct": 30,
+      "new_names_max": 5,
+      "max_names": 20,
+      "stop_loss_pct": 8,
+      "trailing_stop_pct": 12,
+      "take_profit_pct": 25,
+      "min_hold_days": 5,
+      "week_loss_pct": 4
+     },
+     "step": "stocks",
+     "seen": 1,
+     "at": "2026-11-19T20:00:00Z"
+    }
+   ]
+  }
+ },
+ {
+  "name": "build-profit",
+  "web": "/profiles/custom?d=x&s=profit",
+  "app": "/profiles/custom?d=x&s=profit",
+  "mock": "tools/shots/builder_mock.py:Builder",
+  "store": {
+   "kb.builder.drafts.v1": [
+    {
+     "key": "x",
+     "id": null,
+     "base": null,
+     "name": "Calm risers",
+     "settings": {
+      "rule": "own_rule",
+      "own_signal": "trend_90",
+      "own_signal_2": "near_high",
+      "own_signal_3": "calm",
+      "own_weight": 50,
+      "own_weight_2": 30,
+      "own_weight_3": 20,
+      "universe": "sectors",
+      "universe_sectors": [
+       "XLK",
+       "XLV",
+       "XLF",
+       "XLI",
+       "XLP",
+       "XLU",
+       "XLB",
+       "XLRE",
+       "XLC",
+       "XLY"
+      ],
+      "universe_exclude": [
+       "TSLA",
+       "NFLX"
+      ],
+      "check_price_min": 10,
+      "check_traded_min": 100,
+      "check_jump_max": 15,
+      "check_average": "200",
+      "check_near_high": 25,
+      "check_rsi_max": 80,
+      "market_wait_days": 3,
+      "enter_top_pct": 10,
+      "exit_top_pct": 30,
+      "new_names_max": 5,
+      "max_names": 20,
+      "stop_loss_pct": 8,
+      "trailing_stop_pct": 12,
+      "take_profit_pct": 25,
+      "min_hold_days": 5,
+      "week_loss_pct": 4
+     },
+     "step": "stocks",
+     "seen": 1,
+     "at": "2026-11-19T20:00:00Z"
+    }
+   ]
+  }
+ },
+ {
+  "name": "build-loss",
+  "web": "/profiles/custom?d=x&s=loss",
+  "app": "/profiles/custom?d=x&s=loss",
+  "mock": "tools/shots/builder_mock.py:Builder",
+  "store": {
+   "kb.builder.drafts.v1": [
+    {
+     "key": "x",
+     "id": null,
+     "base": null,
+     "name": "Calm risers",
+     "settings": {
+      "rule": "own_rule",
+      "own_signal": "trend_90",
+      "own_signal_2": "near_high",
+      "own_signal_3": "calm",
+      "own_weight": 50,
+      "own_weight_2": 30,
+      "own_weight_3": 20,
+      "universe": "sectors",
+      "universe_sectors": [
+       "XLK",
+       "XLV",
+       "XLF",
+       "XLI",
+       "XLP",
+       "XLU",
+       "XLB",
+       "XLRE",
+       "XLC",
+       "XLY"
+      ],
+      "universe_exclude": [
+       "TSLA",
+       "NFLX"
+      ],
+      "check_price_min": 10,
+      "check_traded_min": 100,
+      "check_jump_max": 15,
+      "check_average": "200",
+      "check_near_high": 25,
+      "check_rsi_max": 80,
+      "market_wait_days": 3,
+      "enter_top_pct": 10,
+      "exit_top_pct": 30,
+      "new_names_max": 5,
+      "max_names": 20,
+      "stop_loss_pct": 8,
+      "trailing_stop_pct": 12,
+      "take_profit_pct": 25,
+      "min_hold_days": 5,
+      "week_loss_pct": 4
+     },
+     "step": "stocks",
+     "seen": 1,
+     "at": "2026-11-19T20:00:00Z"
+    }
+   ]
+  }
+ },
+ {
+  "name": "build-nets",
+  "web": "/profiles/custom?d=x&s=nets",
+  "app": "/profiles/custom?d=x&s=nets",
+  "mock": "tools/shots/builder_mock.py:Builder",
+  "store": {
+   "kb.builder.drafts.v1": [
+    {
+     "key": "x",
+     "id": null,
+     "base": null,
+     "name": "Calm risers",
+     "settings": {
+      "rule": "own_rule",
+      "own_signal": "trend_90",
+      "own_signal_2": "near_high",
+      "own_signal_3": "calm",
+      "own_weight": 50,
+      "own_weight_2": 30,
+      "own_weight_3": 20,
+      "universe": "sectors",
+      "universe_sectors": [
+       "XLK",
+       "XLV",
+       "XLF",
+       "XLI",
+       "XLP",
+       "XLU",
+       "XLB",
+       "XLRE",
+       "XLC",
+       "XLY"
+      ],
+      "universe_exclude": [
+       "TSLA",
+       "NFLX"
+      ],
+      "check_price_min": 10,
+      "check_traded_min": 100,
+      "check_jump_max": 15,
+      "check_average": "200",
+      "check_near_high": 25,
+      "check_rsi_max": 80,
+      "market_wait_days": 3,
+      "enter_top_pct": 10,
+      "exit_top_pct": 30,
+      "new_names_max": 5,
+      "max_names": 20,
+      "stop_loss_pct": 8,
+      "trailing_stop_pct": 12,
+      "take_profit_pct": 25,
+      "min_hold_days": 5,
+      "week_loss_pct": 4
+     },
+     "step": "stocks",
+     "seen": 1,
+     "at": "2026-11-19T20:00:00Z"
+    }
+   ]
+  }
+ },
+ {
+  "name": "build-test",
+  "web": "/profiles/custom?d=x&s=test",
+  "app": "/profiles/custom?d=x&s=test",
+  "mock": "tools/shots/builder_mock.py:Builder",
+  "store": {
+   "kb.builder.drafts.v1": [
+    {
+     "key": "x",
+     "id": null,
+     "base": null,
+     "name": "Calm risers",
+     "settings": {
+      "rule": "own_rule",
+      "own_signal": "trend_90",
+      "own_signal_2": "near_high",
+      "own_signal_3": "calm",
+      "own_weight": 50,
+      "own_weight_2": 30,
+      "own_weight_3": 20,
+      "universe": "sectors",
+      "universe_sectors": [
+       "XLK",
+       "XLV",
+       "XLF",
+       "XLI",
+       "XLP",
+       "XLU",
+       "XLB",
+       "XLRE",
+       "XLC",
+       "XLY"
+      ],
+      "universe_exclude": [
+       "TSLA",
+       "NFLX"
+      ],
+      "check_price_min": 10,
+      "check_traded_min": 100,
+      "check_jump_max": 15,
+      "check_average": "200",
+      "check_near_high": 25,
+      "check_rsi_max": 80,
+      "market_wait_days": 3,
+      "enter_top_pct": 10,
+      "exit_top_pct": 30,
+      "new_names_max": 5,
+      "max_names": 20,
+      "stop_loss_pct": 8,
+      "trailing_stop_pct": 12,
+      "take_profit_pct": 25,
+      "min_hold_days": 5,
+      "week_loss_pct": 4
+     },
+     "step": "stocks",
+     "seen": 1,
+     "at": "2026-11-19T20:00:00Z"
+    }
+   ]
+  }
+ },
+ {
+  "name": "build-review",
+  "web": "/profiles/custom?d=x&s=review",
+  "app": "/profiles/custom?d=x&s=review",
+  "mock": "tools/shots/builder_mock.py:Builder",
+  "store": {
+   "kb.builder.drafts.v1": [
+    {
+     "key": "x",
+     "id": null,
+     "base": null,
+     "name": "Calm risers",
+     "settings": {
+      "rule": "own_rule",
+      "own_signal": "trend_90",
+      "own_signal_2": "near_high",
+      "own_signal_3": "calm",
+      "own_weight": 50,
+      "own_weight_2": 30,
+      "own_weight_3": 20,
+      "universe": "sectors",
+      "universe_sectors": [
+       "XLK",
+       "XLV",
+       "XLF",
+       "XLI",
+       "XLP",
+       "XLU",
+       "XLB",
+       "XLRE",
+       "XLC",
+       "XLY"
+      ],
+      "universe_exclude": [
+       "TSLA",
+       "NFLX"
+      ],
+      "check_price_min": 10,
+      "check_traded_min": 100,
+      "check_jump_max": 15,
+      "check_average": "200",
+      "check_near_high": 25,
+      "check_rsi_max": 80,
+      "market_wait_days": 3,
+      "enter_top_pct": 10,
+      "exit_top_pct": 30,
+      "new_names_max": 5,
+      "max_names": 20,
+      "stop_loss_pct": 8,
+      "trailing_stop_pct": 12,
+      "take_profit_pct": 25,
+      "min_hold_days": 5,
+      "week_loss_pct": 4
+     },
+     "step": "stocks",
+     "seen": 1,
+     "at": "2026-11-19T20:00:00Z"
+    }
+   ]
+  }
+ },
+ {
+  "name": "build-all",
+  "web": "/profiles/custom?d=x&s=all",
+  "app": "/profiles/custom?d=x&s=all",
+  "mock": "tools/shots/builder_mock.py:Builder",
+  "store": {
+   "kb.builder.drafts.v1": [
+    {
+     "key": "x",
+     "id": null,
+     "base": null,
+     "name": "Calm risers",
+     "settings": {
+      "rule": "own_rule",
+      "own_signal": "trend_90",
+      "own_signal_2": "near_high",
+      "own_signal_3": "calm",
+      "own_weight": 50,
+      "own_weight_2": 30,
+      "own_weight_3": 20,
+      "universe": "sectors",
+      "universe_sectors": [
+       "XLK",
+       "XLV",
+       "XLF",
+       "XLI",
+       "XLP",
+       "XLU",
+       "XLB",
+       "XLRE",
+       "XLC",
+       "XLY"
+      ],
+      "universe_exclude": [
+       "TSLA",
+       "NFLX"
+      ],
+      "check_price_min": 10,
+      "check_traded_min": 100,
+      "check_jump_max": 15,
+      "check_average": "200",
+      "check_near_high": 25,
+      "check_rsi_max": 80,
+      "market_wait_days": 3,
+      "enter_top_pct": 10,
+      "exit_top_pct": 30,
+      "new_names_max": 5,
+      "max_names": 20,
+      "stop_loss_pct": 8,
+      "trailing_stop_pct": 12,
+      "take_profit_pct": 25,
+      "min_hold_days": 5,
+      "week_loss_pct": 4
+     },
+     "step": "stocks",
+     "seen": 1,
+     "at": "2026-11-19T20:00:00Z"
+    }
+   ]
+  }
+ },
+ {
+  "name": "build-add",
+  "web": "/profiles/custom?d=x&s=signals&add=1",
+  "app": "/profiles/custom?d=x&s=signals&add=1",
+  "mock": "tools/shots/builder_mock.py:Builder",
+  "store": {
+   "kb.builder.drafts.v1": [
+    {
+     "key": "x",
+     "id": null,
+     "base": null,
+     "name": "Calm risers",
+     "settings": {
+      "rule": "own_rule",
+      "own_signal": "trend_90",
+      "own_signal_2": "near_high",
+      "own_signal_3": "calm",
+      "own_weight": 50,
+      "own_weight_2": 30,
+      "own_weight_3": 20,
+      "universe": "sectors",
+      "universe_sectors": [
+       "XLK",
+       "XLV",
+       "XLF",
+       "XLI",
+       "XLP",
+       "XLU",
+       "XLB",
+       "XLRE",
+       "XLC",
+       "XLY"
+      ],
+      "universe_exclude": [
+       "TSLA",
+       "NFLX"
+      ],
+      "check_price_min": 10,
+      "check_traded_min": 100,
+      "check_jump_max": 15,
+      "check_average": "200",
+      "check_near_high": 25,
+      "check_rsi_max": 80,
+      "market_wait_days": 3,
+      "enter_top_pct": 10,
+      "exit_top_pct": 30,
+      "new_names_max": 5,
+      "max_names": 20,
+      "stop_loss_pct": 8,
+      "trailing_stop_pct": 12,
+      "take_profit_pct": 25,
+      "min_hold_days": 5,
+      "week_loss_pct": 4
+     },
+     "step": "stocks",
+     "seen": 1,
+     "at": "2026-11-19T20:00:00Z"
+    }
+   ]
+  }
+ },
+ {
+  "name": "build-saved",
+  "web": "/profiles/custom/3",
+  "app": "/profiles/custom/3",
+  "mock": "tools/shots/builder_mock.py:Builder"
+ },
+ {
+  "name": "build-confirm",
+  "web": "/profiles/custom?d=x&s=review",
+  "app": "/profiles/custom?d=x&s=review",
+  "mock": "tools/shots/builder_mock.py:Builder",
+  "store": {
+   "kb.builder.drafts.v1": [
+    {
+     "key": "x",
+     "id": null,
+     "base": null,
+     "name": "Calm risers",
+     "settings": {
+      "rule": "own_rule",
+      "own_signal": "trend_90",
+      "own_signal_2": "near_high",
+      "own_signal_3": "calm",
+      "own_weight": 50,
+      "own_weight_2": 30,
+      "own_weight_3": 20,
+      "universe": "sectors",
+      "universe_sectors": [
+       "XLK",
+       "XLV",
+       "XLF",
+       "XLI",
+       "XLP",
+       "XLU",
+       "XLB",
+       "XLRE",
+       "XLC",
+       "XLY"
+      ],
+      "universe_exclude": [
+       "TSLA",
+       "NFLX"
+      ],
+      "check_price_min": 10,
+      "check_traded_min": 100,
+      "check_jump_max": 15,
+      "check_average": "200",
+      "check_near_high": 25,
+      "check_rsi_max": 80,
+      "market_wait_days": 3,
+      "enter_top_pct": 10,
+      "exit_top_pct": 30,
+      "new_names_max": 5,
+      "max_names": 20,
+      "stop_loss_pct": 8,
+      "trailing_stop_pct": 12,
+      "take_profit_pct": 25,
+      "min_hold_days": 5,
+      "week_loss_pct": 4,
+      "net_watchdog": false
+     },
+     "step": "stocks",
+     "seen": 1,
+     "at": "2026-11-19T20:00:00Z"
+    }
+   ]
+  },
+  "steps": [
+   {
+    "press": "Save"
+   }
+  ]
+ },
+ {
+  "name": "build-start",
+  "web": "/profiles/custom/3",
+  "app": "/profiles/custom/3",
+  "mock": "tools/shots/builder_mock.py:Builder",
+  "steps": [
+   {
+    "press": "Start on paper"
+   }
+  ]
+ },
+ {
+  "name": "build-now-stop",
+  "web": "/profiles/custom?d=x&s=stop",
+  "app": "/profiles/custom?d=x&s=stop",
+  "mock": "tools/shots/builder_mock.py:Now",
+  "store": {
+   "kb.builder.drafts.v1": [
+    {
+     "key": "x",
+     "id": null,
+     "base": null,
+     "name": "Calm risers",
+     "settings": {},
+     "step": "stocks",
+     "seen": 1,
+     "at": "2026-11-19T20:00:00Z"
+    }
+   ]
+  }
+ },
+ {
+  "name": "build-lists",
+  "web": "/profiles/custom?d=x&s=stocks",
+  "app": "/profiles/custom?d=x&s=stocks",
+  "mock": "tools/shots/builder_mock.py:All",
+  "store": {
+   "kb.builder.drafts.v1": [
+    {
+     "key": "x",
+     "id": null,
+     "base": null,
+     "name": "Calm risers",
+     "settings": {
+      "rule": "own_rule",
+      "own_signal": "trend_90",
+      "own_signal_2": "near_high",
+      "own_signal_3": "calm",
+      "own_weight": 50,
+      "own_weight_2": 30,
+      "own_weight_3": 20,
+      "universe": "sectors",
+      "universe_sectors": [
+       "XLK",
+       "XLV",
+       "XLF",
+       "XLI",
+       "XLP",
+       "XLU",
+       "XLB",
+       "XLRE",
+       "XLC",
+       "XLY"
+      ],
+      "universe_exclude": [
+       "TSLA",
+       "NFLX"
+      ],
+      "check_price_min": 10,
+      "check_traded_min": 100,
+      "check_jump_max": 15,
+      "check_average": "200",
+      "check_near_high": 25,
+      "check_rsi_max": 80,
+      "market_wait_days": 3,
+      "enter_top_pct": 10,
+      "exit_top_pct": 30,
+      "new_names_max": 5,
+      "max_names": 20,
+      "stop_loss_pct": 8,
+      "trailing_stop_pct": 12,
+      "take_profit_pct": 25,
+      "min_hold_days": 5,
+      "week_loss_pct": 4
+     },
+     "step": "stocks",
+     "seen": 1,
+     "at": "2026-11-19T20:00:00Z"
+    }
+   ]
+  },
+  "steps": [
+   {
+    "tap": "One of my lists"
+   }
+  ]
+ },
+ {
+  "name": "build-newlist",
+  "web": "/profiles/custom?d=x&s=stocks",
+  "app": "/profiles/custom?d=x&s=stocks",
+  "mock": "tools/shots/builder_mock.py:All",
+  "store": {
+   "kb.builder.drafts.v1": [
+    {
+     "key": "x",
+     "id": null,
+     "base": null,
+     "name": "Calm risers",
+     "settings": {
+      "rule": "own_rule",
+      "own_signal": "trend_90",
+      "own_signal_2": "near_high",
+      "own_signal_3": "calm",
+      "own_weight": 50,
+      "own_weight_2": 30,
+      "own_weight_3": 20,
+      "universe": "sectors",
+      "universe_sectors": [
+       "XLK",
+       "XLV",
+       "XLF",
+       "XLI",
+       "XLP",
+       "XLU",
+       "XLB",
+       "XLRE",
+       "XLC",
+       "XLY"
+      ],
+      "universe_exclude": [
+       "TSLA",
+       "NFLX"
+      ],
+      "check_price_min": 10,
+      "check_traded_min": 100,
+      "check_jump_max": 15,
+      "check_average": "200",
+      "check_near_high": 25,
+      "check_rsi_max": 80,
+      "market_wait_days": 3,
+      "enter_top_pct": 10,
+      "exit_top_pct": 30,
+      "new_names_max": 5,
+      "max_names": 20,
+      "stop_loss_pct": 8,
+      "trailing_stop_pct": 12,
+      "take_profit_pct": 25,
+      "min_hold_days": 5,
+      "week_loss_pct": 4
+     },
+     "step": "stocks",
+     "seen": 1,
+     "at": "2026-11-19T20:00:00Z"
+    }
+   ]
+  },
+  "steps": [
+   {
+    "tap": "Make a new list"
+   },
+   {
+    "press": "Add"
+   },
+   {
+    "type": [
+     "Search a stock or company",
+     "app"
+    ]
+   },
+   {
+    "wait": 600
+   }
+  ]
+ }
+]

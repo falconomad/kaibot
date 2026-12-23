@@ -16,18 +16,14 @@ import { NAME } from "../brand/brand";
 import { VIEW_ICON, ruleRow } from "../lib/rulesview";
 import { useProfileList } from "../profiles/useProfileList";
 import { dropDraft, editKey, useDrafts, type Draft } from "../profiles/builder/drafts";
+import { RULES_HOME, asNewRule, goOn, savedPath as own } from "../profiles/builder/paths";
+import { notFinished } from "../profiles/builder/words";
 import "./rule.css";
 import "./rules.css";
 import "./ruleview.css";
 
-export const RULES = "/rule/rules";
+export const RULES = RULES_HOME;
 export const ruleHref = (id: string) => `${RULES}/${encodeURIComponent(id)}`;
-/** An old rule card as the start of a new rule. */
-export const asNewRule = (id: string) => `${RULES}/new?card=${encodeURIComponent(id)}`;
-const own = (id: number) => `/profiles/custom/${id}`;
-const goOn = (d: Draft) => (d.id !== null ? `${own(d.id)}/edit?s=${d.step}` : `/profiles/custom?d=${encodeURIComponent(d.key)}&s=${d.step}`);
-const STEPS_N = 12;
-
 export function Rules() {
   const { overview } = useRunCtx();
   const lib = useQuery({ queryKey: ["rules"], queryFn: library, staleTime: 30_000 });
@@ -58,7 +54,7 @@ export function Rules() {
           : q.isError && !fresh.length ? <StateCard icon="warn" tone="amber" title="Couldn't load your rules" action={<button type="button" onClick={() => { void q.refetch(); }}>Try again</button>}>{NAME} keeps trading.</StateCard>
           : !mine.length && !fresh.length ? <p className="muted rules-empty">None yet. New rule takes you through it in 12 short steps, each already filled in.</p>
           : <ListCard label="My rules">
-            {fresh.map((d) => <ListRow key={d.key} icon={VIEW_ICON.pen} tone="blue" title={d.name ?? "Unnamed rule"} sub={`Not finished: ${Math.min(d.seen, STEPS_N)} of ${STEPS_N} steps`} to={goOn(d)} end={<span className="rh-go">Go on</span>}
+            {fresh.map((d) => <ListRow key={d.key} icon={VIEW_ICON.pen} tone="blue" title={d.name ?? "Unnamed rule"} sub={notFinished(d.seen)} to={goOn(d)} end={<span className="rh-go">Go on</span>}
               extra={<button type="button" className="rules-rowmore" aria-label={`More for ${d.name ?? "the unnamed rule"}`} aria-haspopup="dialog" onClick={() => setDrop(d)}>…</button>} />)}
             {mine.map((p) => { const side = sides.some((s) => s.status === "active" && s.profile.id === p.id), edit = kept.some((d) => d.key === editKey(p.id) && d.base === p.version); return (
               <ListRow key={p.id} icon={VIEW_ICON.trend} tone="violet" title={p.name} to={own(p.id)}

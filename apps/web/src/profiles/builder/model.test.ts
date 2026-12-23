@@ -6,7 +6,7 @@ import { effective } from "../custom/model";
 import { NEW_KEYS, STARTS, withBuilder } from "./fields";
 import { STEPS, exitsFromWords, fromCard, lines, picked, reshared, stepOfKey, toggled, withPicked, withoutExits, readable, autoName } from "./model";
 import { builderCaps } from "./testkit-builder";
-import { potRows, stopStory } from "./Pics";
+import { potRows, stopStory } from "./pictures";
 import { DEFAULT_FIELDS, normalise } from "../../lib/rules";
 
 const CAPS = builderCaps();

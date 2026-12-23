@@ -5,7 +5,7 @@ import { Outlet, Route, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { all, client, doing, mount, q, reducedMotionOn, settle, unmount } from "../../a11y/dom";
 import type { ProfileDetail, SaveArgs } from "../custom/contract";
-import { profileKey } from "../custom/parts";
+import { profileKey } from "../custom/useCaps";
 import { profileWith } from "../custom/testkit-custom";
 import { forgetDrafts } from "./drafts";
 import { builderCaps } from "./testkit-builder";

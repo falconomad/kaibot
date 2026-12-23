@@ -15,23 +15,27 @@ import { Sheet } from "../../components/Sheet";
 import { Skeleton } from "../../components/Skeleton";
 import { ErrorState } from "../../components/States";
 import { clock, dateWord } from "../../lib/fmt";
-import { newKey } from "../../lib/intentkey";
 import { DELETE_WORDS, useProfileList } from "../useProfileList";
 import type { Capabilities, ProfileDetail } from "../custom/contract";
 import { Icon } from "../custom/icons";
-import { changed, effective, fieldMap, label, netsOff, show } from "../custom/model";
-import { PastTest, hasTest, testOn, trialsKey } from "../custom/PastTest";
+import { effective, netsOff } from "../custom/model";
+import { PastTest } from "../custom/PastTest";
+import { hasTest, testOn, trialsKey } from "../custom/usePastTest";
 import { ResultChart } from "../../components/ResultChart";
-import { Missing, SaveLine, profileKey } from "../custom/parts";
+import { Missing, SaveLine } from "../custom/parts";
+import { profileKey } from "../custom/useCaps";
 import { profilesRpc } from "../custom/profilesRpc";
 import { StartCustom } from "../custom/StartCustom";
-import { useLists } from "../custom/UniversePicker";
+import { useLists } from "../custom/useUniverse";
 import { useLayout } from "../../lib/useLayout";
-import { RULES_HOME, draftPath, savedPath, useBuilderCaps } from "./Builder";
-import { draftOf, editKey, keepDraft } from "./drafts";
+import { useBuilderCaps } from "./Builder";
+import { draftOf, editKey } from "./drafts";
 import { NetWord, StepRows, Would } from "./Frame";
-import { ICONS, STEPS, lines } from "./model";
+import { openSettings } from "./idea";
+import { ICONS, lines } from "./model";
 import { Card, Mark } from "./Parts";
+import { RULES_HOME, editPath, savedPath } from "./paths";
+import { versionWords } from "./words";
 
 export function SavedRule() {
   const id = Number(useParams().id), ok = Number.isInteger(id) && id > 0, caps = useBuilderCaps();
@@ -43,14 +47,6 @@ export function SavedRule() {
   if (!prof.data) return <Missing />;
   if (prof.data.kind !== "custom") return <section className="card" role="status">{prof.data.name} is not a rule of your own: its settings are set on its own page.</section>;
   return <Saved key={id} caps={caps.data} p={prof.data} />;
-}
-
-/** "Stop loss 10% to 8%, Take profit off to 25%": what one version changed of the one before it. */
-export function versionWords(caps: Capabilities, now: ProfileDetail["settings"], before: ProfileDetail["settings"] | null): string {
-  if (!before) return "first save";
-  const a = effective(caps, before), b = effective(caps, now), m = fieldMap(caps), keys = changed(caps, a, b);
-  const say = keys.slice(0, 2).map((k) => { const f = m.get(k)!; return `${label(f)} ${show(f, a[k])} to ${show(f, b[k])}`; });
-  return keys.length ? `${say.join(", ")}${keys.length > 2 ? ` and ${keys.length - 2} more` : ""}` : "the same settings";
 }
 
 /** What the test's money did, beside the same amount in the S&P 500: the test's own series, only when it sent one (0120). */
@@ -68,11 +64,7 @@ function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
   const eff = effective(caps, p.settings), words = lines(caps, eff, lists), off = netsOff(caps, eff).length;
   const mine = l.list.find((x) => x.id === p.id), side = l.sides.some((s) => s.status === "active" && s.profile.id === p.id), main = p.active_run_id !== null;
   const earlier = [...p.versions].sort((a, b) => b.version - a.version), draft = draftOf(editKey(p.id));
-  const open = (settings: ProfileDetail["settings"], step: "stocks" | "review", copy: boolean) => {
-    const key = copy ? newKey() : editKey(p.id);
-    keepDraft({ key, id: copy ? null : p.id, base: copy ? null : p.version, name: copy ? `${p.name} copy`.slice(0, 40) : p.name, settings, step, seen: STEPS.length });
-    nav(copy ? draftPath(key, step) : `${savedPath(p.id)}/edit?s=${step}`);
-  };
+  const open = (settings: ProfileDetail["settings"], step: "stocks" | "review", copy: boolean) => nav(openSettings(p, settings, step, copy));
   const versions = (
     <Card title="Earlier versions">
       {earlier.length ? <ul className="bld-versions">{earlier.map((v, i) => (
@@ -90,7 +82,7 @@ function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
       <p className="bld-line bld-state"><span className="muted">{main ? "Running on paper" : side ? "On paper beside the main run" : "Not started"} · version {p.version}</span><NetWord off={off} /></p>
       <div className="bld-acts">
         {!main && <button type="button" className="primary" onClick={() => setStart(true)}><Icon d={ICONS.play} size={18} /> Start on paper</button>}
-        <Link className="btn" to={`${savedPath(p.id)}/edit`}>{draft ? "Go on editing" : "Edit"}</Link>
+        <Link className="btn" to={editPath(p.id)}>{draft ? "Go on editing" : "Edit"}</Link>
         <button type="button" onClick={() => open(p.settings, "stocks", true)}>Copy</button>
       </div>
       <div className="bld-cols">

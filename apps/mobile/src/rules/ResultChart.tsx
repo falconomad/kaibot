@@ -11,7 +11,6 @@ import { Slider } from "../ui/Slider";
 import { T } from "../ui/Text";
 import { buzz, face } from "../ui/platform";
 import { Note } from "./parts";
-import { Key } from "./pics";
 
 const { h: H, s: S, m: M } = RESULT_BOX;
 export function ResultChart({ series: s, unseenFrom = null, frozenOn = null }: { series: ResultPoint[]; unseenFrom?: string | null; frozenOn?: string | null }) {
@@ -65,4 +64,7 @@ export function ResultChart({ series: s, unseenFrom = null, frozenOn = null }: {
 function YearRow({ a, b, c, head = false }: { a: string; b: string; c: string; head?: boolean }) {
   const t = useTheme(), p = { size: head ? "cap" as const : "sm" as const, tone: head ? "text2" as const : "text" as const, weight: head ? "600" as const : "400" as const };
   return <View accessible accessibilityLabel={head ? undefined : `${a}: rule ${b}, SPY ${c}`} style={{ flexDirection: "row", gap: t.space[2], paddingVertical: t.space[2], borderBottomWidth: 1, borderBottomColor: t.c.line }}><T {...p} style={{ flex: 1.2 }}>{a}</T><T {...p} style={{ flex: 1, textAlign: "right" }}>{b}</T><T {...p} style={{ flex: 1.7, textAlign: "right" }}>{c}</T></View>;
+}
+function Key({ colour, words, dashed = false }: { colour: string; words: string; dashed?: boolean }) {
+  return <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Svg width={16} height={4}><Path d="M0 2 H16" stroke={colour} strokeWidth={dashed ? 2 : 3} strokeDasharray={dashed ? "4 3" : undefined} /></Svg><T size="cap" tone="text2">{words}</T></View>;
 }
