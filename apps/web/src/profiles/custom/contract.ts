@@ -71,5 +71,12 @@ export interface ProfileTrial {
   state: "not_tested" | "waiting" | "running" | "passed" | "did_not_pass" | "could_not_run";
   queued_at: string; finished_at: string | null; trial_id: string | null;
   result: null | { outcome?: "passed" | "did_not_pass"; label: string; tested_on: string; not_simulated: string[]; missing?: string;
-    window?: { from: string; to: string }; cagr_pct?: number | null; spy_same_amount_cagr_pct?: number | null };
+    window?: { from: string; to: string }; cagr_pct?: number | null; spy_same_amount_cagr_pct?: number | null;
+    max_drawdown_pct?: number | null; trades?: number;
+    // since 0120; an older result has none of these
+    options?: { years: "2" | "5" | "all"; costs: "low" | "normal" | "high"; pot: number }; spy_same_amount_max_drawdown_pct?: number | null;
+    curve?: { date: string; rule: number; spy_same_amount: number }[]; // both 100 at the first point, then month ends
+    nearby?: { tried: { setting: string; value: number }[]; ran: number; beat_spy: number; cagr_pct: TrialRange | null; max_drawdown_pct: TrialRange | null; missing?: string } };
+  looks?: number | null; // how many configurations of this profile had been tried when this test ended
 }
+export interface TrialRange { lowest: number; highest: number }

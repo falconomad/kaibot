@@ -50,21 +50,6 @@ export function nextStep(s: RuleState): string {
   }
 }
 
-/** First visit to Rules (C7-4): the same road as three short cards, and why a test is "spent". Words only. */
-export const ROAD_CARDS = [
-  { title: "Draft", text: "Pick what it looks for, how many it holds and how often it changes. A draft is free; change it as often as you like." },
-  { title: "Frozen and tested", text: "Freezing locks the rule and runs its test. That uses 1 of 3 tests a month: every test makes a lucky result more likely, so tests are few." },
-  { title: "Result, then paper", text: "The result says in words whether, after costs, it beat the same amount in SPY by more than luck would explain. Only a rule that passed can go on as a paper experiment." },
-] as const;
-
-const ROAD_KEY = "kb.rules.road";
-export function roadSeen(): boolean {
-  try { return localStorage.getItem(ROAD_KEY) === "1"; } catch { return false; }
-}
-export function setRoadSeen(): void {
-  try { localStorage.setItem(ROAD_KEY, "1"); } catch { /* storage blocked: shown again next visit */ }
-}
-
 /** The four stages in full words, for the sheet that a rule's marks open. */
 export const ROAD_DETAIL = [
   "The rule was free to change until you locked it.",

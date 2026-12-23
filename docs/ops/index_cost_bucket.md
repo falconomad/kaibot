@@ -1,5 +1,8 @@
 # The index-fund cost bucket (M11 ticket 2.3, issue #454)
 
+> **After the move** ([one_kaibo_folder.md](one_kaibo_folder.md), not before): `~/Projects/kaibot` below is
+> `~/Library/Kaibo/engine`, and `falconomad/kaibot` is `falconomad/kaibo`. Secrets and backups stay where they are.
+
 Cost model v2 charges SPY what it charges every stock that trades over $500M a day: 1.75 bp a side. The SPY
 noise-band rule's pre-registration says it needs fills under about half a basis point a side, and its ten-year
 test failed on exactly that cost. This ticket adds a way to price an index fund by its own measured spread.

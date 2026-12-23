@@ -1,5 +1,8 @@
 # Research runner (owner's Mac mini)
 
+> **After the move** ([one_kaibo_folder.md](one_kaibo_folder.md), not before): `~/Projects/kaibot` below is
+> `~/Library/Kaibo/engine`, and `falconomad/kaibot` is `falconomad/kaibo`. Secrets and backups stay where they are.
+
 Product works in the cloud, with no access to the Mac, its data or its secrets. The research runner lets Product
 queue **approved** research commands in the repo. The Mac runs them and the results come back to GitHub as issue
 comments, so the owner doesn't have to paste anything.
@@ -62,6 +65,11 @@ The runner works in a checkout of its **own**, `~/Projects/kaibot-runner` (a sec
    that weekday, under the id `<id>-<YYYY>-w<NN>` (`gate-c-tracking-2026-w49`), so `done.json` still runs each id
    once; a week the Mac is off from that weekday to Sunday is not made up later. Its results PR is
    `runner/<id>-<YYYY>-w<NN>`. Heavy weekly jobs keep out of the quiet window like any other.
+   **Once each weekday, on purpose (#2051, audit 8 D8-11).** The rule tests (decision 30, item 7) and the tests of saved
+   Custom versions (#1909) are five weekly entries each, at most 3 a day. They run on the first ticks of the New York
+   weekday (from 00:00 ET, about 06:00 Berlin). One queued after that day's run is played on the next weekday: up to a day
+   later, on Monday when it was queued on a Friday or at the weekend. A Custom run never waits for its test. The pages
+   say so.
    The Gate C tracking job also waits for the last session's daily prices (`after_prices`, #1972): it is deferred until
    the night's refresh has them, at the latest until 03:30 New York time. A page made without them says "not there
    yet"; only a session missing after that time is the "store has probably stopped" alarm.

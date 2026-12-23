@@ -6,7 +6,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { mount, unmount } from "./a11y/dom";
-import { StockBadge, TILES } from "./components/StockBadge";
+import { StockBadge } from "./components/StockBadge";
+import { TILES } from "./lib/tile";
 import { MAX_IMAGES, _resetLogoCaches, firstSample, hasImage, isBroken, keepImage, markBroken } from "./lib/logos";
 
 const APPLE = "https://cdn.tickerlogos.com/apple.com";

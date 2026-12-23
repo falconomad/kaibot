@@ -99,7 +99,7 @@ export interface ProfileDetail extends Profile {
 
 export interface SaveResult extends Profile {
   saved: boolean;            // false: nothing changed (same settings and name) or the same p_idem was seen
-  level_change_queued: boolean; // the profile's active run gets a set_level command (applies next session)
+  level_change_queued: boolean; // the profile's active or waiting run gets a set_level command (applies next session)
   level_command?: string;    // 0111, only when a level change was queued: ask kb_command_result(level_command)
 }
 
@@ -142,7 +142,8 @@ Notes:
   `default` (which accepts only `{}`). With any net off, `p_confirm` must be `"turn off"` (any case, trimmed).
   A limit at its widest number is a net off too (audit 8, E8-5): `max_name_pct`, `max_sector_pct`, `max_gap_loss_pct` and
   `run_end_pct` at 100, `daily_loss_pct` at 20, `min_cash_pct` at 0. In general: a net of type number at the registry's
-  `max` (`min_cash_pct`: at its `min`).
+  `max` (`min_cash_pct`: at its `min`). One step inside it (99.9 %, 0.1 %) counts as a limit you set: no typed words and
+  no badge (Product, 23 Dec 2026); the engine still lists a value past the hard ceiling as relaxed.
 - **Level for a run** always comes from the profile: `default` -> balanced; others -> `settings.level` or balanced.
   `p_level` may be null; if given it must equal the profile's level (`22023`, hint `level`). The 3-argument
   `kb_new_run(p_amount, p_level, p_idem)` stays for runs without a profile. Since 0111 `kb_new_run` and
@@ -210,8 +211,8 @@ long only, no leverage; every change logged; the owner's Stop and sell button.
 - A run keeps its rule while it holds that rule's stocks: with another `rule` saved the next session buys nothing and
   says so (`halt` kind `config`, "start a new run to change the rule"). Say this next to the control.
 - `kb_profile_trials(p_id: number)` -> `ProfileTrial[]`, newest version first; Custom only (others: `[]`).
-- `kb_profile_test_now(p_id: number, p_version: number)` -> `{version, state: "waiting"}`: "Test it now" for a version
-  that is `not_tested`, once. `55000`: already sent to its test; `P0002`: no such Custom version.
+- `kb_profile_test_now(p_id: number, p_version: number)` -> `{version, state: "waiting"}`: "Test it" for a version
+  that is `not_tested`, once. It is queued, not started: the Mac takes the queue once each weekday, up to 3 a day. `55000`: already sent to its test; `P0002`: no such Custom version.
 - `test_on_past_prices` (bool, Custom, default true, live, not a net, group `algorithm`): off saves the version as
   `not_tested`; no typed confirmation. **The test never blocks**: start, keep running, side run and "make it the main
   run" answer the same in every state, so no button may be disabled or wait because of it.

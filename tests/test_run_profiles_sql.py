@@ -352,6 +352,8 @@ def test_delete_is_refused_while_a_run_or_a_queued_new_run_uses_the_profile(db):
 
 @needs_pg
 def test_a_level_change_on_a_running_profile_queues_set_level(db):
+    # no new run waits (other tests leave theirs): see the next test for a change made while one does
+    psql("update kaibot.command set applied_at = now() where applied_at is null;", role=None)
     p = do_save("guided", "live", {"level": "conservative"})
     rid = run_row(p["id"], 1)
     assert do_save("guided", "live", {"level": "conservative"}, pid=p["id"], idem="lvl-same-1")[
@@ -361,6 +363,40 @@ def test_a_level_change_on_a_running_profile_queues_set_level(db):
     row = psql("select kind, payload from kaibot.command where idempotency_key = 'profile:lvl-click-1';",
                role=None).stdout.strip()
     assert row == f'set_level|{{"level": "aggressive", "expected_run": {rid}}}'  # #1999: named since 0111
+
+
+@needs_pg
+def test_a_level_change_while_a_new_run_waits_is_for_that_run(db):
+    """Audit 8 round 4: the waiting command froze the level it was started with, and the engine keeps a later set_level
+    behind it. The change was dropped (the book ran at the old level) or, for another profile, reached the wrong run."""
+    def queued(idem):
+        return psql(f"select payload from kaibot.command where idempotency_key = 'profile:{idem}';",
+                    role=None).stdout.strip()
+
+    def level(name, pid, lvl, idem):
+        return do_save("guided", name, {"level": lvl}, pid=pid, idem=idem)["level_change_queued"]
+
+    a, b = do_save("guided", "wait-a", {"level": "aggressive"}), do_save("guided", "wait-b", {"level": "aggressive"})
+    rid = run_row(a["id"], 1)
+    j(f"public.kb_new_run(5000, null, 'newrun-wait-b', {b['id']})")
+    # no run of b yet: the change follows its waiting new run
+    assert level("wait-b", b["id"], "conservative", "lvl-wait-b1") is True
+    assert queued("lvl-wait-b1") == '{"level": "conservative"}'
+    order = psql("select kind from kaibot.command where applied_at is null order by id desc limit 2;", role=None)
+    assert order.stdout.split() == ["set_level", "new_run"]
+    # a's run is about to end: its change must not reach b's
+    assert level("wait-a", a["id"], "conservative", "lvl-wait-a1") is False
+    assert queued("lvl-wait-a1") == ""
+    # a waiting new run without a profile is another run too
+    psql("update kaibot.command set applied_at = now() where applied_at is null;", role=None)
+    psql("insert into kaibot.command (idempotency_key, kind, payload) values ('newrun-wait-0', 'new_run', '{}');",
+         role=None)
+    assert level("wait-a", a["id"], "aggressive", "lvl-wait-a2") is False
+    # nothing waits any more: the active run changes, as before
+    psql("update kaibot.command set applied_at = now() where applied_at is null;", role=None)
+    assert level("wait-a", a["id"], "conservative", "lvl-wait-a3") is True
+    psql("update kaibot.command set applied_at = now() where applied_at is null;", role=None)
+    end_run(rid)
 
 
 @needs_pg

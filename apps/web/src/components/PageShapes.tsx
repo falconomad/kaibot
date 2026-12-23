@@ -130,7 +130,7 @@ export function Shape({ page }: { page: SkeletonPage }) {
     case "position":
       return (
         <div className="psk-col">
-          <L w={60} />
+          <B w={40} h={44} s="chip" />
           <Card h={242}><div className="psk-line2"><B w={40} h={40} s="tile" /><div className="psk-col"><L w={140} h={20} /><L w={100} h={20} /></div></div>
             <L w={200} h={11} /><L w={160} h={28} /><L w={180} h={11} /><L w={150} h={11} /></Card>
           <Card h={544}>{[0, 1, 2, 3, 4, 5, 6].map((i) => <div key={i} className="psk-line2 psk-between"><L w={110} h={11} /><L w={90} h={13} /></div>)}</Card>

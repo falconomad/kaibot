@@ -1,5 +1,3 @@
-import { NotYet } from "@/ui/NotYet";
+import { SafetyScreen } from "@/safety/SafetyScreen";
 
-export default function Safety() {
-  return <NotYet title="Safety" web="/safety" />;
-}
+export default SafetyScreen;

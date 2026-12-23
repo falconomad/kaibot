@@ -22,9 +22,9 @@ import dayChangeSrc from "./components/Marks.tsx?raw";
 import hookSrc from "./lib/useMarks.ts?raw";
 import freshSrc from "./components/Fresh.tsx?raw";
 import bookHookSrc from "./lib/useBook.ts?raw";
+await loadLow(); // Home's second file, as on a page that has settled
 
 const marksSrc = dayChangeSrc + hookSrc; // the poll and the stream (lib/useMarks.ts), and how a change is drawn
-await loadLow(); // Home's second file, as on a page that has settled
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
 vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
@@ -106,7 +106,7 @@ describe("Home while the market is open and the account holds exactly the book",
     expect([...html.matchAll(/class="hold-row".*?<b>([A-Z]+)<\/b>/gs)].map((m) => m[1])).toEqual(["PFE", "BIIB", "APA"]);
     expect(rowOf(html, "PFE")).toBe("PFE Trend momentum · 0 d $1,626.34 −$29.80 −1.78% today");
     expect(rowOf(html, "BIIB")).toMatch(/\$2,712\.82 −\$53\.46 −1\.93% today$/);
-    expect(text(html)).toMatch(/See all \d+ › Today's biggest moves /);
+    expect(text(html)).toMatch(/See all \d+ Today's biggest moves /);
     // gains and losses keep their colours (and so their arrows, which the stylesheet adds to .gain and .loss in .num)
     expect(html).toMatch(/<span class="hold-end num">.*?<span class="tk loss">−\$29\.80<\/span><span class="day"><span class="tk loss">−1\.78%<\/span> today<\/span>/s);
   });

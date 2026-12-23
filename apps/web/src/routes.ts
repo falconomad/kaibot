@@ -17,8 +17,8 @@ export const ROUTE_LOADERS = {
   "/settings": () => import("./pages/Settings"),
   "/start": () => import("./pages/Onboarding"),
   "/how": () => import("./pages/HowItDecides"),
-  // M38 F3 (#1913): the Custom profile's wizard and dashboard, one chunk with its own stylesheet
-  "/profiles/custom": () => import("./profiles/custom/CustomPage"),
+  // The single rule builder (owner, 23 Dec 2026): New rule, the twelve steps, a saved rule; one chunk with its own stylesheet
+  "/profiles/custom": () => import("./profiles/builder"),
   // F5 (#1915): a side run (#1910), simulated each evening next to the main run
   "/side/:id": () => import("./profiles/SideRunPage"),
 } as const;
@@ -34,6 +34,4 @@ export function preloadRoute(to: string): boolean {
   return true;
 }
 
-/** Page map v6 (#1600, docs/design/page_map_v6.md): where the names lead. Rules opens the library (`/rule/rules`) with
- *  the current rule's card first; its Lists segment is `/rule/lists`; the current rule's own page is `/rule`. */
-export const DEST = { results: "/results", rule: "/rule", rules: "/rule/rules", lists: "/rule/lists" } as const;
+export { DEST } from "./lib/navmap";

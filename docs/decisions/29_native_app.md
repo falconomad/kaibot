@@ -33,12 +33,12 @@ Expo is React Native's recommended framework; its managed workflow keeps no `ios
 so the app stays TypeScript only and anyone can build it again from `package.json`. Expo Router gives one file per
 screen with the same names as the web's routes.
 
-**The SDK.** The app is on **Expo SDK 54** (React Native 0.81, React 19.1), not the newest SDK, on purpose: Expo Go
-from Apple's App Store is the version an iPhone can install for free, and Expo's own changelog says its App Store
-build has stayed on SDK 54 while newer ones wait for Apple's approval ("Expo Go for SDK 54 will continue to be
-available on both the App Store and Play Store", 4 May 2026; SDK 57 "still waiting on approval", 30 Jun 2026). An
-iPhone cannot install an older or newer Expo Go any other way without a paid Apple account (`eas go` builds it for
-TestFlight). When the App Store's Expo Go moves on, the app follows with `npx expo install --fix` in one pull request.
+**The SDK.** The app is on **Expo SDK 58** (React Native 0.88, React 19.3) since 22 Dec 2026: Expo Go from the App
+Store and from Google Play is the version a phone can install for free, it supports one SDK at a time, and Expo's
+changelog says both stores' builds are on SDK 58 ("will update to SDK 59 in early January, and stay on SDK 58 until
+then", SDK 59 beta, 16 Dec 2026). It was on SDK 54 before, while Apple had not approved newer builds. **When the stores
+move to SDK 59 (early January 2027), Expo Go stops opening this app until it moves too**: one pull request, `npx expo
+install expo@^59 --fix` and the checks (#1414). SDK 58 needs Node.js 22.13 or later on the Mac.
 
 ## 2. Screens: the web's, nativized
 
@@ -80,9 +80,11 @@ there, once the web lanes settle (issue in M33, with the list of which modules a
 ## 4. Sign-in
 
 - **E-mail one-time code** (Supabase Auth's e-mail OTP): the app asks for the e-mail, Supabase sends the code, the
-  owner types it. The web's browser tab uses the e-mail link (PKCE); a link would need a domain that opens the app
-  (universal links, app links), which is a paid-Apple-account feature and a hosting change. The code needs neither, and
-  the web's installed app already signs in this way.
+  owner types it. The code needs no link domain, and the web's installed app already signs in this way.
+- **The e-mail's button opens the app on a phone** (owner, 23 Dec 2026). It leads to the website's `/open`
+  (`apps/web/src/lib/openlink.ts`): a phone is handed on to `kaibo://open`, a computer to the website. A link that opens
+  the app without a page in between (universal links) stays out: Apple gives it only to a paid developer account.
+  `docs/ops/sign_in_email.md` has the flow and the e-mail's text.
 - **Invite-only stays the server's:** the code is sent only to an account that exists (`shouldCreateUser: false`);
   `kb_me` and the `kb_*` owner checks decide what an account reads. Registering from an invite stays on the web until
   its issue.

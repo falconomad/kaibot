@@ -17,16 +17,17 @@ import type { RealtimeClient } from "@supabase/realtime-js";
 import type { FunctionsClient, FunctionInvokeOptions, FunctionsResponse } from "@supabase/functions-js";
 
 export type { Session } from "@supabase/auth-js";
-export type { RealtimeChannel, RealtimeClient } from "@supabase/realtime-js";
+export type { RealtimeClient } from "@supabase/realtime-js";
 
 /** X7-2 (#1672): the invite page's own `?code=` (/register?code=<invite>) is not a sign-in return. auth-js counts any
  *  `?code=` as one when a sign-in secret (PKCE verifier) is stored, which it is right after "Register" sends the e-mail:
  *  a reload of the register page then sent the INVITE code to the token endpoint, failed, and deleted the secret, so the
  *  e-mailed link no longer worked. A page loaded at /register never reads its address as a sign-in return (a
  *  `detectSessionInUrl` function would not do: auth-js asks it only for the implicit flow, not for PKCE). The e-mailed
- *  link lands on "/" and is read there as before. */
+ *  link lands on "/" and is read there as before. /open (lib/openlink.ts) only passes a link on, on a phone to the app: read
+ *  there, this browser would spend its own secret on a link that the app asked for. */
 export function detectsSignInReturn(loc: { pathname: string } | undefined = typeof window === "undefined" ? undefined : window.location): boolean {
-  return loc?.pathname !== "/register";
+  return loc?.pathname !== "/register" && loc?.pathname !== "/open";
 }
 
 export function createClient(supabaseUrl: string, supabaseKey: string) {

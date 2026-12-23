@@ -1,7 +1,7 @@
 import { MutationCache, QueryClient, onlineManager } from "@tanstack/react-query";
 import { offlineNow } from "./keptsession";
 import { STALE } from "./poll";
-import { refuseOffline } from "./writes";
+import { again, refuseOffline } from "./writes";
 
 /** The app's one query client. Mutations: never held for later (lib/writes.ts); offline they fail before anything runs, a
  *  look-up first included. */
@@ -12,7 +12,7 @@ export function makeQueryClient(): QueryClient {
   return new QueryClient({
     mutationCache: new MutationCache({ onMutate: () => refuseOffline() }),
     defaultOptions: {
-      queries: { retry: 1, refetchOnWindowFocus: true, staleTime: STALE.default, refetchIntervalInBackground: false },
+      queries: { retry: again, refetchOnWindowFocus: true, staleTime: STALE.default, refetchIntervalInBackground: false },
       mutations: { networkMode: "always" },
     },
   });

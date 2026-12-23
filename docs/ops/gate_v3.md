@@ -1,5 +1,8 @@
 # Evidence gate v3: how to use it (decision 16)
 
+> **After the move** ([one_kaibo_folder.md](one_kaibo_folder.md), not before): `~/Projects/kaibot` below is
+> `~/Library/Kaibo/engine`, and `falconomad/kaibot` is `falconomad/kaibo`. Secrets and backups stay where they are.
+
 The marks and the reasons are in `docs/decisions/16_gate_v3.md`. The numbers are in `config/gate_v3.yaml`. This
 page is the how-to.
 

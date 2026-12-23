@@ -52,15 +52,20 @@ def universe_symbols(path: Path) -> set[str]:
     return {str(s) for syms in cfg["sectors"].values() for s in syms} | set(cfg["sectors"]) | {cfg["market"]}
 
 
-def make_fetch(api, root: Path, now: datetime):
+def make_fetch(api, root: Path, now: datetime, log=print):
     """`fetch(plan)` for `history_requests.drain`: one key through `daily_bars.fetch_key` (the index's fetch). A
-    request the owner made asks Alpaca again even when an earlier night left a hole marker (retry_holes)."""
+    request the owner made asks Alpaca again even when an earlier night left a hole marker (retry_holes). The live path
+    reads none of these keys, so their revisions never count for the hold of the live store (D9-1): a note only."""
 
     def fetch(p: hr.Plan):
         try:
-            return db.fetch_key(api, db.Request(p.symbol), root, db.START, now, retry_holes=True)
+            out = db.fetch_key(api, db.Request(p.symbol), root, db.START, now, retry_holes=True, pending=False)
         except HttpError as e:  # 429, 5xx, no network: SKIP_STATUSES (400/404/422) come back as a hole instead
             raise hr.Unreachable(e.status) from None
+        if out.revised:
+            log(f"{p.symbol}: Alpaca changed {out.revised} stored value(s), each a row of {db.revisions_path(root)}; "
+                "the live path does not read this ticker, so they do not count for the hold")
+        return out
 
     return fetch
 
@@ -119,8 +124,8 @@ def run(store, api, data: Path, universe: set[str], now: datetime, log=print, ch
             log(f"Another daily fetch is running (lock {Path(root).resolve().parent / LOCK}): the requests wait for "
                 "the next run.")
             return 0
-        res = hr.drain(store, make_fetch(api, root, now), store_keys=lambda: db.store_keys(root), universe=universe,
-                       meta=meta_of(root), start=db.START, through=db.complete_through(now), log=log)
+        res = hr.drain(store, make_fetch(api, root, now, log), store_keys=lambda: db.store_keys(root),
+                       universe=universe, meta=meta_of(root), start=db.START, through=db.complete_through(now), log=log)
         listed = hr.write_hand_picked(root, res["hand_picked"], universe)
         log(f"Custom-list history: {res['rows']} requests read; {res['ready']} ready, {res['failed']} failed, "
             f"{res['queued']} waiting for the next night, {res['refreshed']} kept current; {len(res['fetched_keys'])} "

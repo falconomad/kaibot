@@ -13,7 +13,8 @@ import mainSrc from "./main.tsx?raw";
 import indexHtml from "../index.html?raw";
 import symbols from "./data/symbols.json";
 import tiles from "./data/logo_colors.json";
-import { fmpLogo, logoSources, StockBadge, TILES } from "./components/StockBadge";
+import { StockBadge } from "./components/StockBadge";
+import { fmpLogo, logoSources, TILES } from "./lib/tile";
 import { LogoCredit, Shell } from "./components/Shell";
 import {
   CREDIT_URL, MAX_LOOKUPS, TICKERLOGOS, _resetLogoCaches, cachedTile, lookupDomain, peekDomain, sampleAndStore, sampleImage,

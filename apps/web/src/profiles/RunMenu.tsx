@@ -17,7 +17,7 @@ import { KIND_COLOUR } from "./colour";
 import { kindChip, runFacts, useRunProfile } from "./runs";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PK, profilesRpc } from "./rpc";
-import { pctWords, sideLive, sideWords, useSideRuns } from "./side";
+import { SIDE_HEAD, pctWords, sideLive, sideWords, useSideRuns } from "./side";
 import { Ill } from "./Picker";
 import type { ProfileKind, SideRun } from "./types";
 import "./profiles.css";
@@ -43,7 +43,7 @@ export function RunMenu({ open, onClose, run, runs, pickRun, overview }: { open:
       <div className="rm-page">
       <h3 className="rm-head">Main run · trades on the Alpaca paper account</h3>
       <ListCard label="Main run">
-        {list.map((r) => <RunRow key={r.id} r={r} on={r.id === run.id} change={change} pick={() => { if (r.id !== run.id) pickRun?.(r.id); onClose(); }} />)}
+        {list.map((r) => <RunRow key={r.id} r={r} on={r.id === run.id} change={change} pick={() => { pickRun?.(r.id); /* the one on the screen too: Safety may show another run than the other pages */ onClose(); }} />)}
       </ListCard>
       {active.length > 0 && <><h3 className="rm-head">Side runs · {SIDE_HEAD}</h3>
         <ListCard label={`Side runs, ${SIDE_HEAD}`}>{active.map((r) => <SideRow key={r.id} r={r} open={() => go(`/side/${r.id}`)} />)}</ListCard></>}
@@ -57,8 +57,6 @@ export function RunMenu({ open, onClose, run, runs, pickRun, overview }: { open:
     </Sheet>
   );
 }
-/** Said once over the side runs, not on each row (cleanup.md 15). */
-const SIDE_HEAD = "simulated each evening, not tested";
 const picture = (kind: ProfileKind) => <span className={`rm-ill ${KIND_COLOUR[kind]}`} aria-hidden="true"><Ill kind={kind} /></span>;
 
 function RunRow({ r, on, change, pick }: { r: Run; on: boolean; change: RunDay | null; pick: () => void }) {

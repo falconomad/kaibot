@@ -14,6 +14,7 @@ import gzip
 import io
 import os
 import shlex
+import shutil
 import subprocess
 import tarfile
 
@@ -134,3 +135,16 @@ def test_o8_3_an_encrypted_part_without_its_key_is_a_note_and_a_missing_one_a_fa
     assert len(d.failures) == 1
     m.check_rights(tmp_path, "x", "", d)  # the questions were not answered: never "ok"
     assert len(d.failures) == 2
+
+
+@needs_pg
+def test_another_copys_backup_reads_its_own_rights_file_not_the_pinned_engines(prod, tmp_path):
+    """The engine's checkout is an older release without the file; the copy that runs the backup has it."""
+    r, env, home, db = prod
+    (r / "scripts" / "backup_rights.sql").unlink()
+    tools = tmp_path / "tools" / "scripts"
+    tools.mkdir(parents=True)
+    for n in ("backup_local.sh", "backup_rights.sql"):
+        shutil.copy(SCRIPTS / n, tools)
+    x = sh(["bash", "scripts/backup_local.sh"], tools.parent, {**env, "KAIBOT_ENGINE_CHECKOUT": str(r)})
+    assert "backup: database dump supabase/rights.sql.gz" in x.stdout, x.stdout + x.stderr

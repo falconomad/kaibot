@@ -36,7 +36,8 @@ SCRIPTS = ROOT / "scripts"
 FAKE_AGE = r"""#!/bin/bash
 # stand-in for age: -R recipients -o out in | -d -i identity -o out in; "encrypts" by prefixing a header
 set -e
-if [ "$1" = -d ]; then id="$3"; out="$5"; in="$6"; grep -q AGE-SECRET-KEY "$id"; tail -c +9 "$in" > "$out"
+if [ "$1" = -d ]; then id="$3"; out="$5"; in="$6"; [ "$out" != - ] || out=/dev/stdout
+  grep -q AGE-SECRET-KEY "$id"; tail -c +9 "$in" > "$out"
 else r="$2"; out="$4"; in="${5:--}"; grep -q '^age1' "$r"; { printf 'FAKEAGE\n'; cat "$in"; } > "$out"; fi
 """
 
@@ -175,9 +176,10 @@ def test_setup_prints_the_commands_and_changes_nothing(mac):
     r, env, home = mac
     x = sh(["bash", "scripts/backup_local.sh", "--setup"], r, env, check=True)
     assert "the nightly backup WARNS until it is" in x.stdout and "FAILS the nightly backup" in x.stdout
-    for s in ("age-keygen -o", "backup_age_recipients.txt", "KAIBOT_BACKUP_OFFBOX_DIR=", "com~apple~CloudDocs",
-              "/Volumes/", "restore_drill.sh --offbox --identity", "Secrets"):
+    for s in ("./scripts/backup_new_key.sh", "backup_age_recipients.txt", "KAIBOT_BACKUP_OFFBOX_DIR=",
+              "com~apple~CloudDocs", "/Volumes/", "restore_drill.sh --offbox --ask-key", "Secrets"):
         assert s in x.stdout, s
+    assert "age-keygen" not in x.stdout and ".agekey" not in x.stdout  # no step writes the private key to a file
     assert not (home / "Projects" / "kaibot-backups").exists()
 
 

@@ -1,5 +1,8 @@
 # Secrets: which process reads which key (audit 2 7.2, #712)
 
+> **After the move** ([one_kaibo_folder.md](one_kaibo_folder.md), not before): `~/Projects/kaibot` below is
+> `~/Library/Kaibo/engine`, and `falconomad/kaibot` is `falconomad/kaibo`. Secrets and backups stay where they are.
+
 Every secret lives in a file under `~/Projects/kaibot-secrets/` on the Mac (never in the repository, GitHub or a
 chat), except the dead-man's copy in Supabase Vault. Each file is mode 600. This page lists every process and what
 it reads. Keep it in step when a process or a key changes.
@@ -17,7 +20,7 @@ replaced, and the post is edited.
 | `helper.env` | the helper sign-in: `SUPABASE_PUBLISHABLE_KEY` (not secret), `SUPABASE_HELPER_EMAIL`, `SUPABASE_HELPER_PASSWORD`; optional `SUPABASE_URL`. Until `data.env` works it may still hold the trading pair (the setup before #712: only the price relay reads it, and only while there is no `data.env`); the owner deletes those lines once `data.env` works (setup step 7). A service key is refused | the price relay, the notice job, `shadow_results.py`, `run_ablation.py --supabase`, `helper_check.py` ([helper_role.md](helper_role.md)) |
 | `data.env` (#712) | the **data pair** `ALPACA_DATA_KEY` / `ALPACA_DATA_SECRET` of a **second, empty Alpaca paper account**; `ALPHAVANTAGE_API_KEY` (#797, free tier, research only). A trading pair or a service key in it is refused | the price relay, the ticker-check worker, `data_key_check.py`; `fetch_av_earnings.py` (its one name only, [alphavantage.md](alphavantage.md)) |
 | `runner_gh_token` (#711) | the research runner's fine-grained GitHub token | the research runner only ([research_runner.md](research_runner.md)) |
-| Vercel's environment (#835) | for the dashboard's API routes (`apps/web/api/`): `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` (not secret), `FINNHUB_API_KEY` and the **data pair** `ALPACA_DATA_KEY` / `ALPACA_DATA_SECRET` of the second paper account (the code reads only these since #835; the old trading pair `ALPACA_API_KEY` / `ALPACA_SECRET` stays in Vercel until the owner deletes it, unread: section "Vercel's keys" below) | `api/marks.ts` (the held stocks from the database, kb_runs and kb_book; their and SPY's snapshots on the data host), `api/check-ticker.ts` (asset record, daily bars), `api/summary.ts` (Alpaca news, corporate actions) |
+| Vercel's environment (#835) | for the dashboard's API routes (`apps/web/api/`): `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` (not secret), `FINNHUB_API_KEY` and the **data pair** `ALPACA_DATA_KEY` / `ALPACA_DATA_SECRET` of the second paper account (the code reads only these since #835; the old trading pair `ALPACA_API_KEY` / `ALPACA_SECRET` stays in Vercel until the owner deletes it, unread: section "Vercel's keys" below) | `api/news.ts` (the news of the largest US companies for the card on Home, owner only), `api/marks.ts` (the held stocks from the database, kb_runs and kb_book; their and SPY's snapshots on the data host), `api/check-ticker.ts` (asset record, daily bars), `api/summary.ts` (Alpaca news, corporate actions) |
 | Supabase Vault | `kaibot_alpaca_paper_key_id`, `kaibot_alpaca_paper_secret`: the trading pair again | the database dead-man (pg_cron), which must cancel and sell on the real paper account when the Mac is gone ([failsafe.md](failsafe.md)) |
 | `staging.env` (optional) | a staging account's own keys, same names as `.env` | a staging engine only ([always_on.md](always_on.md)) |
 

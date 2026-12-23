@@ -5,6 +5,8 @@ import { type Overview, type Run, api, optionalRpc } from "./api";
 import type { SeriesPoint } from "./book";
 import { runEnd } from "./endline";
 import { tone } from "./fmt";
+import { etInstant } from "./nextaction";
+import { closeMin, hm, tradingDayFrom } from "./nyse";
 import { spyGapText } from "./marks";
 import { curve } from "./model";
 import { parseSold } from "./multiday";
@@ -22,6 +24,13 @@ export const sp = (v: number | null | undefined) => arrowPct(v).replace(/^[▲�
 export const sm = (v: number | null | undefined) => arrowMoney(v).replace(/^[▲▼] /, "");
 
 const LIVE = ["scheduled", "running", "paused"];
+
+/** W10-5: the first close is the start day's own: 13:00 ET on a short day. */
+export function firstResults(runStart: string | null): string {
+  if (!runStart) return "The first results appear after the first close.";
+  const d = tradingDayFrom(runStart), berlin = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  return `The first results appear after the first close, ${wdm(d)} at ${berlin.format(etInstant(d, closeMin(d)))} Berlin (${hm(closeMin(d))} ET).`;
+}
 
 export function useResults(run: Run, overview: Overview | undefined, pick: PeriodKey | null) {
   const paper = run.kind === "paper";
@@ -44,7 +53,7 @@ export function useResults(run: Run, overview: Overview | undefined, pick: Perio
   const line = runEnd(overview, run)?.pct ?? null; // S7-10 (#1650): lib/endline, the same as Home and Rule
 
   if (!all.length) return { ...base, state: "empty" as const,
-    text: `The first results appear after the first close${runStart ? `, ${wdm(runStart)}` : ""} at 22:00 Berlin (16:00 ET).` };
+    text: firstResults(runStart) };
   const ps = periods(all, runStart);
   const def = defaultPeriod(all, runStart);
   const key: PeriodKey = pick && ps.find((p) => p.key === pick)?.enabled ? pick : def;

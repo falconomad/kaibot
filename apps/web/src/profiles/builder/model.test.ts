@@ -1,0 +1,89 @@
+// The single rule builder's pure parts: every setting has its step, the signals' shares, old rule cards as steps, what an idea
+// in words may set, and the pictures' stories.
+import { describe, expect, it } from "vitest";
+import { capsWith } from "../custom/testkit-custom";
+import { effective } from "../custom/model";
+import { NEW_KEYS, STARTS, withBuilder } from "./fields";
+import { STEPS, exitsFromWords, fromCard, lines, picked, reshared, stepOfKey, toggled, withPicked, withoutExits, readable, autoName } from "./model";
+import { builderCaps } from "./testkit-builder";
+import { potRows, stopStory } from "./pictures";
+import { DEFAULT_FIELDS, normalise } from "../../lib/rules";
+
+const CAPS = builderCaps();
+const eff = (s = {}) => effective(CAPS, s);
+
+describe("the steps", () => {
+  it("hold every setting once; only the level's number source stays off the pages", () => {
+    const keys = STEPS.flatMap((s) => s.keys);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(CAPS.fields.map((f) => f.key).filter((k) => !keys.includes(k))).toEqual([]);
+    expect(stepOfKey("take_profit_pct")).toBe(7);
+    expect(stepOfKey("no_such")).toBe(-1);
+  });
+  it("a setting the server does not have yet is closed, and the server's own row wins", () => {
+    const f = withBuilder(capsWith("all")).fields;
+    expect(f.filter((x) => NEW_KEYS.has(x.key)).every((x) => !x.live)).toBe(true);
+    const mine = { ...f.find((x) => x.key === "stop_loss_pct")!, live: true, min: 2 };
+    const c = capsWith("all");
+    expect(withBuilder({ ...c, fields: [...c.fields, mine] }).fields.filter((x) => x.key === "stop_loss_pct")).toEqual([mine]);
+  });
+  it("a number that is switched on starts inside its own range", () => {
+    for (const [k, v] of Object.entries(STARTS)) { const f = CAPS.fields.find((x) => x.key === k)!; expect(v >= f.min! && v <= f.max!, k).toBe(true); }
+  });
+  it("say themselves in one line each", () => {
+    const w = lines(CAPS, eff({ rule: "own_rule", own_signal: "calm", stop_loss_pct: 8, trailing_stop_pct: 12, take_profit_pct: 25 }));
+    expect(w.stop.long).toContain("8% below what you paid");
+    expect(w.profit.long.toLowerCase()).toContain("25% up");
+    for (const s of STEPS) expect(w[s.id].short, s.id).toBeTruthy();
+  });
+});
+
+describe("the signals", () => {
+  it("always share 100%, three at the most and one at the least", () => {
+    let xs = picked(eff({}));
+    expect(xs).toEqual([{ id: "trend_90", share: 100 }]);
+    expect(toggled(xs, "trend_90")).toEqual(xs);
+    xs = toggled(toggled(xs, "calm"), "near_high");
+    expect(xs).toHaveLength(3); expect(xs.reduce((a, x) => a + x.share, 0)).toBe(100);
+    expect(toggled(xs, "busy")).toEqual(xs);
+    const y = reshared(xs, 0, 70);
+    expect(y[0].share).toBe(70); expect(y.reduce((a, x) => a + x.share, 0)).toBe(100);
+    expect(Math.min(...reshared(xs, 0, 100).map((x) => x.share))).toBe(1);
+  });
+  it("come back from the settings as they went in", () => {
+    const xs = [{ id: "calm" as const, share: 60 }, { id: "busy" as const, share: 40 }];
+    expect(picked(eff(withPicked(eff({}), xs)))).toEqual(xs);
+  });
+});
+
+describe("where a rule comes from", () => {
+  it("an old rule card becomes settings the builder knows", () => {
+    const s = readable(CAPS, fromCard(normalise({ ...DEFAULT_FIELDS, signals: ["near_high", "calm"] })));
+    expect(picked(eff(s)).map((x) => x.id)).toEqual(["near_high", "calm"]);
+    expect(Object.keys(s).every((k) => CAPS.fields.some((f) => f.key === k))).toBe(true);
+    expect(autoName(eff(s))).toBeTruthy();
+  });
+  it("a stop or a gain comes only from the number the owner typed", () => {
+    expect(exitsFromWords("calm stocks near their high, sell if one drops 8%")).toEqual({ stop_loss_pct: 8 });
+    expect(exitsFromWords("calm stocks near their high")).toEqual({});
+    expect(exitsFromWords("sell if it falls 10% below its high")).toEqual({ trailing_stop_pct: 10 });
+    expect(exitsFromWords("trailing stop 12% and take profit at 25%")).toEqual({ trailing_stop_pct: 12, take_profit_pct: 25 });
+    for (const x of ["stop loss 8%", "stop loss at 8%", "sell if one drops more than 8%", "sell when a stock falls by 8%", "sell if it is down 8%"]) expect(exitsFromWords(x), x).toEqual({ stop_loss_pct: 8 });
+    // words that make the figure mean something else: not read, never guessed
+    for (const x of ["sell everything if the market falls 10%", "never sell because it drops 8%", "don't sell if one drops 8%", "sell half if one gains 20%", "sell if it drops 5% in a day", "sell if the pot loses 10%", "sell when it falls out of the top 20%", "sell when it drops below the top 30%",
+      "sell stocks that fall in the bottom 20%", "without a stop loss of 8%", "sell if the sector drops 10%", "sell when RSI rises above 70%", "sell if it rises less than 5%",
+      "sell the losers and buy stocks up 10%", "sell 50% when up 20%", "sell if volume drops 20%", "sell if volatility rises over 30%"]) expect(exitsFromWords(x), x).toEqual({});
+    expect(withoutExits("calm stocks near their high, sell if one drops 8%")).not.toMatch(/8/);
+  });
+});
+
+describe("the pictures", () => {
+  it("sell where the owner's stop says", () => {
+    expect(stopStory(eff({}))).toMatchObject({ sold: -1, stop: null });
+    expect(stopStory(eff({ stop_loss_pct: 8 })).say).toMatch(/^Bought at \$100\. The stop loss sells it at about \$/);
+    expect(stopStory(eff({ stop_loss_pct: 8, trailing_stop_pct: 12 })).say).toContain("trailing stop");
+  });
+  it("never show more than the pot", () => {
+    for (const s of [{}, { max_exposure_pct: 100, min_cash_pct: 20, max_name_pct: 100 }]) for (const r of potRows(eff(s))) expect(r.share).toBeLessThanOrEqual(100);
+  });
+});

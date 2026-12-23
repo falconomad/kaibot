@@ -13,7 +13,7 @@ const css = `${appCss}\n${listsCss}\n${toggleCss}\n${ssCss}`;
 import tokens from "../tokens.css?raw";
 import v4 from "../v4tokens.css?raw";
 import badge from "../components/StockBadge.tsx?raw";
-import { LIGHT_TINTS, TINTS } from "../components/StockBadge";
+import { LIGHT_TINTS, TINTS } from "../lib/tile";
 
 type Rgb = [number, number, number];
 const rgb = (hex: string): Rgb => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as Rgb;
@@ -40,6 +40,9 @@ describe("the two grey text colours (#294) meet 4.5:1 wherever text is set in th
   // Every background a muted line sits on in the new screens: the page, a card, a raised card or sheet row, a picked
   // theme or list, and the refused, waiting and accepted chips.
   const grounds = ["paper", "surface", "surface-2", "sea-tint", "loss-tint", "warn-tint", "gain-tint"];
+  it("gains, losses and warnings in words: 4.5:1 on the page, a card and a pressed row", () => {
+    for (const c of ["gain", "loss", "warn-text"]) for (const g of ["paper", "surface", "surface-2"]) expect(l(c, g), `--${c} on --${g}`).toBeGreaterThanOrEqual(4.5);
+  });
   for (const grey of ["slate", "stale"]) it(`--${grey}`, () => {
     for (const g of grounds) expect(r(grey, g), `--${grey} on --${g}`).toBeGreaterThanOrEqual(4.5);
   });
@@ -137,9 +140,12 @@ const alpha = (decl: string) => { const m = /rgba\((\d+), (\d+), (\d+), ([.\d]+)
 describe("the light theme (#720)", () => {
   it("reads its own block", () => {
     expect(Object.keys(L).length).toBeGreaterThan(30);
-    expect([L.paper, L.ink]).toEqual([rgb("#F4F5F7"), rgb("#0A0B0D")]);
+    expect([L.paper, L.ink]).toEqual([rgb("#F9F6F0"), rgb("#0A0B0D")]);
   });
   const grounds = ["paper", "surface", "surface-2", "sea-tint", "loss-tint", "warn-tint", "gain-tint"];
+  it("gains, losses and warnings in words: 4.5:1 on the page, a card and a pressed row", () => {
+    for (const c of ["gain", "loss", "warn-text"]) for (const g of ["paper", "surface", "surface-2"]) expect(l(c, g), `--${c} on --${g}`).toBeGreaterThanOrEqual(4.5);
+  });
   for (const grey of ["ink", "slate", "stale"]) it(`--${grey} text: 4.5:1 on every ground`, () => {
     for (const g of grounds) expect(l(grey, g), `--${grey} on --${g}`).toBeGreaterThanOrEqual(4.5);
   });
@@ -169,5 +175,19 @@ describe("the light theme (#720)", () => {
   });
   it("the focus ring: 3:1 on every ground", () => {
     for (const g of ["paper", "surface", "surface-2", "sea-tint", "loss-tint", "warn-tint"]) expect(l("focus", g), `--focus on --${g}`).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("W11-10: white words on a main or a final button, also under the pointer", () => {
+  it.each(["dark", "light"])("%s", (theme) => {
+    const part = theme === "dark" ? dark : tokens.slice(tokens.indexOf(':root[data-theme="light"]')), c = (n: string) => rgb(new RegExp(`--${n}:\\s*(#[0-9A-Fa-f]{6})`).exec(part)![1]);
+    const hover = /\.primary:hover:not\(:disabled\) \{ background-image: var\(--([a-z-]+)\), var\(--face-main\)/.exec(css)![1];
+    expect(css).toContain(`button.destructive:hover:not(:disabled) { background-image: var(--${hover}), var(--face-end)`);
+    const veil = new RegExp(`--${hover}: linear-gradient\\(rgb\\((\\d+) (\\d+) (\\d+) / ([.\\d]+)\\)`).exec(tokens)!, on = veil.slice(1, 4).map(Number) as Rgb;
+    for (const n of ["main-1", "main-2", "end-1", "end-2"]) {
+      expect(ratio(c("on-main"), over(on, c(n), Number(veil[4]))), `${n} hovered`).toBeGreaterThanOrEqual(4.5);
+    }
+    // at rest the words stand in the middle of the face's two colours
+    for (const n of ["main", "end"]) expect(ratio(c("on-main"), over(c(`${n}-1`), c(`${n}-2`), 0.5)), n).toBeGreaterThanOrEqual(4.5);
   });
 });

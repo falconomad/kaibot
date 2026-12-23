@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Tick, TINT_MS, tickDir } from "./components/Tick";
-import { navKind } from "./components/Shell";
+import { navKind } from "./lib/navmap";
 import css from "./app.css?raw";
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));

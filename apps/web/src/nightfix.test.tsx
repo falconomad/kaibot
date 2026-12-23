@@ -112,7 +112,7 @@ describe("2. the safety-stop alarm counts only positions meant to carry a broker
     const html = inRouter(<HomeStatus run={run} overview={overview()} engineLive book={b} risk={{ severity: "ok", items: [] }} />);
     expect(text(html)).not.toMatch(/no safety stop/);
     expect(html).not.toContain("status-row breach");
-    expect(text(inRouter(<BookChecks b={b} />))).toContain("None by design");
+    expect(inRouter(<BookChecks b={b} />)).toBe("");
   });
   it("still red for a rule that should carry one: an intraday position, or a multi-day sleeve with a stop", () => {
     const b = parseBook({ ...RAW, positions: [...RAW.positions, pos("NVDA", 3, 190, 191, "orb"), pos("GM", 2, 60, 61, "trend_momentum", null)] }, 7);

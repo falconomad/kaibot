@@ -1,6 +1,6 @@
 // M9 1.14 (#439): the heartbeat's reconcile block, read defensively, and its differences in plain words.
 import { describe, expect, it } from "vitest";
-import { acceptable, diffView, queueErrorText, reconLine, reconcileFrom, refusedText, shares, shownOf, unbookedOf } from "./reconcile";
+import { acceptable, diffView, queueErrorText, reconLine, reconcileFrom, refusedText, shares, shownOf, unbookedOf, unreadIn, unreadText } from "./reconcile";
 
 const QTY = { kind: "quantity", symbol: "XOM", ledger: 10, broker: 8, offset: -2 };
 const CASH = { kind: "cash", symbol: null, ledger_change: -1606.2, broker_change: -1608.95, receivable: 0, tolerance: 47.5, offset: -2.75 };
@@ -98,5 +98,28 @@ describe("the heartbeat's reconcile block", () => {
       expect(shownOf(t)).toEqual([]);
     }
     expect(queueErrorText(new Error("a difference shown is not one that can be accepted"))).toMatch(/migration 0040/);
+  });
+});
+
+describe("a difference in a stock whose order of an earlier day is not read yet (audit 8, E9-1)", () => {
+  const s = reconcileFrom(beat({ ok: false, checked: true, diffs: [QTY, CASH] }))!;
+  const ev = (ts: string, payload: Record<string, unknown>, run_id: number | null = 7) => ({ type: "reconcile_blocked", ts, run_id, payload });
+  const said = ev("2026-12-22T14:30:00Z", { when: "session", unread_orders: ["XOM", "NVDA"] });
+  it("is named from the engine's last alarm, only while its shares differ", () => {
+    expect(unreadIn(s, [said], 7)).toEqual(["XOM"]);
+    expect(unreadIn(reconcileFrom(beat({ ok: true }))!, [said], 7)).toEqual([]);
+    expect(unreadIn(reconcileFrom(beat({ ok: false, diffs: [CASH] }))!, [said], 7)).toEqual([]);
+  });
+  it("a later alarm without it, another run's, and a missing or odd field say nothing; a refused acceptance changes nothing", () => {
+    expect(unreadIn(s, [said, ev("2026-12-22T15:30:00Z", { when: "session" })], 7)).toEqual([]);
+    expect(unreadIn(s, [said, ev("2026-12-22T15:30:00Z", { when: "accept_refused" })], 7)).toEqual(["XOM"]);
+    expect(unreadIn(s, [said], 8)).toEqual([]);
+    expect(unreadIn(s, undefined, 7)).toEqual([]);
+    expect(unreadIn(s, [ev("2026-12-22T14:30:00Z", { unread_orders: "XOM" })], 7)).toEqual([]);
+  });
+  it("the words advise to wait and say what accepting does", () => {
+    expect(unreadText([])).toBeNull();
+    expect(unreadText(["XOM"])).toBe("Better wait: kaibo has not read yet how an order of an earlier day in XOM ended, and the difference may be its fill. kaibo reads it again by itself. If you accept now, buys of XOM still wait until the order is read.");
+    expect(unreadText(["A", "B", "C"])).toContain("in A, B and C ended");
   });
 });

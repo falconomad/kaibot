@@ -3,7 +3,7 @@
 // run, start); Guided and Flexible open their page (F2, #1912); Custom opens its set-up (F3, #1913) once that page is in
 // this build. With no profiles on the server yet (migration 0103 not applied) the picker is read-only apart from
 // kaibo default, which starts as runs did before profiles.
-import { NAME } from "../brand/brand";
+import { Back } from "../components/Back";
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Logo } from "../components/Logo";
@@ -11,6 +11,7 @@ import { useGlow } from "../lib/glow";
 import { BRAND } from "../brand/brand";
 import { ErrorState } from "../components/States";
 import { isLazyRoute } from "../routes";
+import { PICKER_WORDS } from "../profiles/cards";
 import { ProfilePicker } from "../profiles/Picker";
 import { DefaultSheet } from "../profiles/DefaultSheet";
 import { useProfileStart, type ProfileStart } from "../profiles/useStart";
@@ -20,7 +21,7 @@ import "../profiles/profiles.css";
 
 /** The Custom set-up's address (#1913 builds it; until its route is in this build the card says it is coming). */
 export const CUSTOM_PATH = "/profiles/custom";
-const SOON = `Arrives with the next ${NAME} release.`;
+const SOON = PICKER_WORDS.soon;
 
 /** The pages that follow a card, by kind; a kind without one is shown but cannot be chosen yet. */
 export type KindPage = (s: ProfileStart, back: () => void) => ReactNode;
@@ -65,10 +66,10 @@ export function Onboarding() {
           : s.caps.isError ? <ErrorState what="The profiles" error={s.caps.error} retry={() => { void s.caps.refetch(); }} />
           : kindPage ? kindPage(s, () => setPage(null))
           : <>
-            {!first && <button type="button" className="linkbtn pf-back" onClick={() => nav(-1)}>‹ Cancel</button>}
-            <h1 id="pf-h" className="pf-h1">{first ? "Start your first paper run" : "How much do you want to choose?"}</h1>
-            <p className="pf-lead">{first ? "How much do you want to choose? " : ""}All four trade paper money only. You can add another profile later and run it side by side.</p>
-            {!s.profilesLive && <p className="pf-cap" role="note">Guided, Flexible and Custom arrive with the next {NAME} release. {NAME} default can start now.</p>}
+            {first ? <h1 id="pf-h" className="pf-h1">{PICKER_WORDS.first}</h1>
+              : <Back onClick={() => nav(-1)} label="Cancel" name="Cancel"><h1 id="pf-h" className="pf-h1">{PICKER_WORDS.more}</h1></Back>}
+            <p className="pf-lead">{first ? `${PICKER_WORDS.more} ` : ""}{PICKER_WORDS.lead}</p>
+            {!s.profilesLive && <p className="pf-cap" role="note">{PICKER_WORDS.notLive}</p>}
             <ProfilePicker selected={kind} onSelect={setKind} unavailable={unavailable} labelledBy="pf-h" />
             <div className="pf-next">
               <button type="button" className="primary" onClick={next} disabled={!!unavailable[kind]}>{kind === "custom" ? "Next: set it up" : "Next"}</button>

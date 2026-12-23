@@ -220,6 +220,8 @@ multi-day decision, one Healthchecks `/fail` ping, until a person has looked at 
 - **Routine, does not count:** a smaller change of volume or vwap on one of the 10 newest stored sessions. Alpaca
   settles these every night (15 to 22 Dec 2026: about 500 values a night, volume by up to 12.4 %, vwap by up to 0.022 %).
   `revisions.json` has `values` (all), `routine`, `counted` and `counted_keys`.
+- **The tickers of the owner's own lists do not count** (audit 8, D9-1): the live path never reads them. Their changes are
+  rows of `revisions.csv` and a line in the log, no more; a count of theirs an older release left is under `hand_picked`.
 
 What a volume is used for: the multi-day rules buy only stocks whose 20-day average of price x volume is at least $50
 million. One day's change moves that average by a twentieth of it for an average day (12.4 %: about 0.6 %; 20 %: 1 %), so
@@ -257,10 +259,34 @@ it can only decide for a stock already that close to $50 million. The daily vwap
   `--lock-held`. Any other run of `fetch_daily.py` (the documented repair, a runner job) takes the lock itself. While
   another fetch holds it, the run asks nothing and says "Another daily fetch is running". Temporary files carry the
   writer's process id, so two writers never share one.
-- **A shorter answer is refused.** When Alpaca answers a key with fewer sessions than its stored file, the file is
-  kept, the line says `REFUSED a shorter answer`, the run ends with 1 (the nightly job's `/fail`), and the store is
-  not marked complete. Bars do not disappear from a company's history, so this is a truncated or wrong reply. If the
-  history really changed, the repair is `fetch_daily.py --refresh --allow-shorter --symbols KEY`.
+- **A shorter answer is refused.** When Alpaca's answer for a key lacks a stored session, the file is kept as it is and
+  the line says `REFUSED a shorter answer`. The new bars of that answer are not taken either, so the key has no bar of
+  the session and is treated like a stock without one (above; audit 8, D9-2): the first run ends with 1 and writes no
+  marker; the second ask 3 hours later writes it and names the key under `missing` with the reason ("Alpaca's answer
+  lacks 1 stored session(s)"). Buys of it are blocked that day. From the next night on it is known: its new bars are
+  added beside the stored ones, and the marker names it under `kept` (audit 8, D10-1). Not when Alpaca serves none of
+  its last ten stored sessions: that can be another company under the old ticker, so nothing is added, the marker names
+  it under `missing` and buys stay blocked until the weekly full download. More than
+  1 % of the live stocks (at least 5) is a fault at Alpaca: never recorded, no marker, run again later. A key that
+  holds the session already (the holiday night asks again) blocks nothing and is named under `kept`.
+  - **It ends by itself** at the key's weekly full download, once that has as many sessions as the file, not
+    counting the withdrawn ones kept beside new bars; the log then says which stored session is gone.
+  - **To take Alpaca's history at once**, after a check against a second source, run the command the log names:
+    `fetch_daily.py --refresh --allow-shorter --symbols TICKER`, or `--key SYMBOL@DATE` for a dated key. Then
+    `./scripts/fetch_daily.sh`, if the store has no marker yet.
+  - **SPY and the sector funds never lose a stored bar.** SPY's bars are the sessions every check counts by: without its
+    bar of a day all other bars of that day fail the hard check and no price can be used. So when Alpaca withdraws one,
+    it stays as stored and the new bars are added, at every night's run, at the weekly full download and with
+    `--allow-shorter`. The marker is written, the log and the marker's `kept` name the bar. Nothing to do.
+  - **A wrong stored bar of SPY or a sector fund** (audit 8, D10-2). Look the day up at a second source first.
+    1. Alpaca serves the right bar now: `.venv/bin/python scripts/fetch_daily.py --refresh --symbols SPY` takes it, and
+       `revisions.csv` lists the change. A bar of the last ten sessions is corrected by the next night's run anyway,
+       an older one by the weekly full download.
+    2. Alpaca serves no bar of that day: it stays. No command removes or overwrites it, on purpose. Without SPY's bar the
+       whole day is unusable for every stock, while one wrong close moves SPY's 200-day average by a 200th of the error.
+       If the error is large, tell the Data team: a price typed in by hand needs a second pair of eyes.
+    Never delete the file: the next run would build SPY without that day.
+  - A run by hand for single keys still ends with 1 on a shorter answer.
 
 ## The checks (`./scripts/fetch_daily.sh --check`, offline)
 
@@ -327,6 +353,22 @@ stock that is not held, nothing else is needed: the gate leaves it out every eve
 **Quarantine.** Do not move or delete a bars file to get rid of a finding. A held stock that is missing from the
 store is sold by the daily path ("not in the daily view"). If a held stock's bars cannot be repaired, decide with
 Product whether to close the position by hand. Until then that position is kept as it is and the rule decides the rest.
+
+## The two outside comparisons and their alarm (#1237, #1238, #1526, #2051)
+
+After every download the night job compares the last session's closes and volumes with Massive's, and the membership
+with the IVV fund's holdings. Both only report: no price, marker or decision changes. Each night's two verdicts are in
+`logs/fetch_daily.log`, after `== second source check` and `== index holdings check`.
+
+| Verdict | Message |
+|---|---|
+| WARN: a close differs by over 0.5 %, over 10 % of the volumes by over 2 %, or the median volume by over 0.5 % | once that night |
+| WARN: a stock is in one list and not in the other for 2 sessions | once a night until `sp500/supplement.csv` is right |
+| UNAVAILABLE / UNREADABLE: the source did not answer | on its third night in a row, then every 28 days while it lasts. It counts as said only when the ping was delivered (not without `HEALTHCHECKS_PING_URL`, not after a failed send); until then it is tried every night. An outage ends when the source answers, not when the Mac misses a night |
+
+Volumes from 0.5 % on are listed in `check/second_source.json` and do not count one by one: Alpaca itself settles them for days
+(#2024). `tests/unit/test_quiet_nights_2051.py` plays eight ordinary nights around the index change of 21 Dec and
+Christmas. They are modelled on the measured figures, not recorded.
 
 ## Custom-list tickers (#1015)
 

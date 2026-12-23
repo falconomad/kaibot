@@ -3,7 +3,8 @@
 // whole of it in that row's sheet): its figures are never evidence that a rule passed. Stop asks first, for it cannot be
 // undone; "Make it the main run" replaces the main run (sells the main book) and needs the typed words "replace main run".
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
+import { Back } from "../components/Back";
 import { ListCard, ListRow, SectionHead } from "../components/Cards";
 import { Sheet } from "../components/Sheet";
 import { ErrorState } from "../components/States";
@@ -28,15 +29,14 @@ export function SideRunPage() {
   const { res, words, typed, setTyped, ok, stop, promote } = x;
   const [about, setAbout] = useState(false);
 
-  if (res.isPending) return <><h1 className="page-title">Side run</h1><p className="skeleton" role="status">Loading the side run…</p></>;
-  if (res.isError || !res.data) return <><h1 className="page-title">Side run</h1>
+  if (res.isPending) return <><Back to="/" label="Home"><h1 className="page-title">Side run</h1></Back><p className="skeleton" role="status">Loading the side run…</p></>;
+  if (res.isError || !res.data) return <><Back to="/" label="Home"><h1 className="page-title">Side run</h1></Back>
     <ErrorState what="The side run" error={res.error ?? new Error("side runs are not in the database yet")} retry={() => { void res.refetch(); }} /></>;
   const { run: r, days, positions } = res.data;
   const p = sidePot(r), ask = SIDE_WORDS.ask(r), over = SIDE_WORDS.over(r);
   return (
     <div className="rm-page">
-      <p className="rules-back"><Link to="/">‹ Home</Link></p>
-      <h1 className="page-title">{r.profile.name}</h1>
+      <Back to="/" label="Home"><h1 className="page-title">{r.profile.name}</h1></Back>
       <div className="kb-badges">
         <span className={`kb-pchip rm-tag ${KIND_COLOUR[r.profile.kind]}`}><svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d={KIND_ICON[r.profile.kind]} /></svg>{kindChip(r.profile.kind, r.level)}</span>
         <RunBadge kind="side">{SIDE_WORDS.tag}</RunBadge>

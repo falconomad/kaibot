@@ -1,5 +1,8 @@
 # Every 8-K filing with its items, point-in-time (story S100, #374)
 
+> **After the move** ([one_kaibo_folder.md](one_kaibo_folder.md), not before): `~/Projects/kaibot` below is
+> `~/Library/Kaibo/engine`, and `falconomad/kaibot` is `falconomad/kaibo`. Secrets and backups stay where they are.
+
 Research data only. The live engine does not read any of it, and nothing here changes an order, a rule or a setting.
 
 `data/earnings/announcements.parquet` (S85, `docs/ops/earnings_dates.md`) keeps only the 8-K filings with Item 2.02,

@@ -20,7 +20,7 @@ function Review({ id }: { id: number }) {
   return <StartFooter s={s} intent={{ kind: "custom", settings: {}, profileId: id }} />;
 }
 const caps = (side: boolean) => ({ version: 1, kinds: [], fields: [], always_on: [], side_runs: side });
-const btn = (t: string) => all<HTMLButtonElement>("button").find((b) => b.textContent === t)!;
+const btn = (t: string) => all<HTMLButtonElement>("button").find((b) => b.textContent === t || b.textContent?.startsWith(`${t} · $`))!;
 
 beforeEach(() => { reducedMotionOn(); rec.save.mockClear(); rec.newRun.mockClear(); rec.side.mockClear(); });
 afterEach(async () => { await unmount(); });
