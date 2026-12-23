@@ -57,6 +57,10 @@ class HoldoutError(RuntimeError):
     """A research run asked for sessions inside the hold-out and may not read them."""
 
 
+class HoldoutUsedUp(HoldoutError):
+    """The opening is valid, but every read it allows is logged (audit 8, D8-8)."""
+
+
 @dataclass(frozen=True)
 class Opening:
     id: str
@@ -186,8 +190,8 @@ def check(end, *, script: str, rule: str | None, data: Path | str, opening: str 
     log_path = Path(data) / ACCESS_LOG
     used = sum(1 for r in read_log(data) if r.get("opening") == o.id or "unreadable" in r)
     if used >= o.max_runs:
-        raise HoldoutError(f"{name}: opening {o.id!r} allows {o.max_runs} reads and {used} are logged in "
-                           f"{log_path}: a further read needs a new opening")
+        raise HoldoutUsedUp(f"{name}: opening {o.id!r} allows {o.max_runs} reads and {used} are logged in "
+                            f"{log_path}: a further read needs a new opening")
     row = {"ts": (now or datetime.now(UTC)).isoformat(timespec="seconds"), "opening": o.id, "purpose": o.purpose,
            "rule": rule, "script": name, "end": None if last is None else last.isoformat(),
            "holdout_from": h.start.isoformat(), "holdout_sha256": h.sha, "read": used + 1, "max_runs": o.max_runs,

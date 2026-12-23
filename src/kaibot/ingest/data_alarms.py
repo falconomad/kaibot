@@ -23,8 +23,10 @@ What happens now:
 - `night_alarms` (run by `scripts/fetch_alarms.py` at the end of the night job) turns the three verdicts into alarm
   lines, which fetch_daily.sh sends as one `/fail` ping: an open revision hold (once per hold), a second-source
   WARN, a holdings WARN, and either source UNAVAILABLE / UNREADABLE on `UNAVAILABLE_NIGHTS` nights in a row (a
-  check that never runs is no check). The consecutive count is kept per ET night in <daily>/check/alarms_state.json,
-  so a second run on the same night (the engine's own fetch) neither counts twice nor pings twice.
+  check that never runs is no check), said again only every `REMIND_NIGHTS` nights (audit 8, D8-9: nightly, it would
+  hide the alarms that need someone the same day). The consecutive count is kept per ET night in
+  <daily>/check/alarms_state.json, so a second run on the same night (the engine's own fetch) neither counts twice nor
+  pings twice.
 
 Report only for the two outside comparisons: they never change the store, the marker or an exit code of the fetch.
 """
@@ -42,7 +44,9 @@ HOLD = Path("check") / "revisions_hold.json"  # under the daily store root
 STATE = Path("check") / "alarms_state.json"
 HOLD_EXIT = 4  # scripts/fetch_daily.py's exit code while a revision hold is open (1: failed, 3: integrity)
 UNAVAILABLE_NIGHTS = 3  # a source that has not answered this many nights in a row is an alarm
+REMIND_NIGHTS = 5  # and is said again after this many more nights (a week), while it lasts
 KEYS_SHOWN = 50
+HELD = "the daily prices are held for a person's check"  # D8-2: every text about an open hold begins with this
 
 
 def _iso(t: datetime) -> str:
@@ -119,6 +123,16 @@ def confirm_hold(root: Path, now: datetime, note: str = "") -> dict | None:
     return doc
 
 
+def held_reason(hold: Mapping) -> str:
+    """D8-2 (audit 8): why nothing is decided while the store is held, and the cure, short enough for an event and the
+    heartbeat (200 characters). The prices are in: another fetch changes nothing."""
+    n = hold.get("values")
+    what = "the record of the check cannot be read" if hold.get("unreadable") else (
+        f"Alpaca changed {n} past values" if n is not None else "Alpaca changed past values")
+    return (f"{HELD}: {what} (data/daily/revisions.csv). "
+            "Then run ./scripts/fetch_daily.sh --confirm-revisions")
+
+
 def hold_line(hold: Mapping) -> str:
     if hold.get("unreadable"):
         return f"the revision hold file {HOLD} cannot be read: the store is held until it is confirmed"
@@ -177,7 +191,8 @@ def night_alarms(root: Path, now: datetime, second_source: str, holdings: str,
         alarm = None
         if v == bad:
             alarm = f"{name}: {line.strip()[:300]}"
-        elif v == missing and int(s.get("missing_nights") or 0) >= UNAVAILABLE_NIGHTS:
+        elif v == missing and (n := int(s.get("missing_nights") or 0) - UNAVAILABLE_NIGHTS) >= 0 \
+                and n % REMIND_NIGHTS == 0:
             alarm = (f"{name}: {v} on {s['missing_nights']} nights in a row, the check is not running: "
                      f"{(line or 'no verdict printed').strip()[:200]}")
         if alarm and not s.get("alarmed"):

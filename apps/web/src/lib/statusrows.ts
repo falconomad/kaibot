@@ -9,7 +9,7 @@ import { money, timeBoth } from "./fmt";
 import { LEVELS } from "./model";
 import { CA_REASON, caNotes, onDay } from "./corpactions";
 import { exitKinds } from "./engineevents";
-import { dataLate, dayText, lateText } from "./nextaction";
+import { type Late, dataLate, dayText, lateText } from "./nextaction";
 import { type StopFacts, UNKNOWN_STOPS, holdingsLine, salesLine, stopFacts } from "./stopfacts";
 import { NAME, REPO_DIR } from "../brand/brand";
 
@@ -96,15 +96,22 @@ export function homeFacts({ run, overview, risk, engineLive, engine, book, event
  *  `stops`: what the holdings have at the broker (lib/stopfacts.ts); unknown says nothing about stop orders. */
 export function noDecisionFacts(md: ReturnType<typeof multiDayFrom>, events?: LateEvents, stops: StopFacts = UNKNOWN_STOPS): StatusFact[] {
   const late = md ? dataLate(md.raw, events) : [];
-  return [...caFacts(md, stops), ...late.slice(0, 1).map((l): StatusFact => ({ key: `late-${l.session}`, tone: "warn", icon: "cal", title: "Waiting for the daily prices", text: lateText(l), body: [
+  return [...caFacts(md, stops), ...late.slice(0, 1).map((l): StatusFact => l.held ? heldFact(l, stops) : ({ key: `late-${l.session}`, tone: "warn", icon: "cal", title: "Waiting for the daily prices", text: lateText(l), body: [
     { p: `${NAME} decides after a close from that day's prices. The prices for ${dayText(l.session)} were due by 03:30 ET and are not in yet, so the multi-day rule makes no new decision until they arrive. ${salesLine(stops)}` },
     { p: "At the Mac: run `./scripts/fetch_daily.sh` and see `logs/fetch_daily.log`.", muted: true }] })),
-  ...(md?.rules ?? []).filter((r) => !r.retired && r.note && /^no decision today/i.test(r.note) && !(late.length > 0 && /daily store not refreshed/i.test(r.note)))
+  ...(md?.rules ?? []).filter((r) => !r.retired && r.note && /^no decision today/i.test(r.note) && !(late.length > 0 && /daily store not refreshed|daily prices are held/i.test(r.note)))
     .map((r): StatusFact => ({ key: `nd-${r.rule}`, tone: "warn", icon: "cal", title: "No decision today", text: `${ruleName(r.rule)} skipped its decision`, body: [
       { p: noDecisionText(r.note!) },
       { p: `${ruleName(r.rule)} decides after a close and trades at the next close. This session's decision was skipped, so it bought and sold nothing new. ${holdingsLine(stops)}`, muted: true },
       { p: r.note!, muted: true, small: true, hint: "engine note" }] }))];
 }
+
+/** Audit 8, D8-2: the daily prices are in and wait for a person (more than 20 past values changed at once). The cure is
+ *  the confirmation; fetching again ends the same way. */
+const heldFact = (l: Late, stops: StopFacts): StatusFact => ({ key: `late-${l.session}`, tone: "warn", icon: "cal", title: "The daily prices are held for your check", text: lateText(l), body: [
+  { p: `${NAME} decides after a close from that day's prices. The prices for ${dayText(l.session)} are in, but the price source changed many values it had given before. Until you have checked them, the multi-day rule makes no new decision. ${salesLine(stops)}` },
+  { p: "At the Mac: every changed value is in `data/daily/revisions.csv`. If they are right, run `./scripts/fetch_daily.sh --confirm-revisions`. A running engine then fetches and decides by itself; otherwise run `./scripts/fetch_daily.sh` next." },
+  ...(l.why ? [{ p: l.why, muted: true, small: true, hint: "engine note" }] : [])] });
 
 /** #266: a held stock with a split, spin-off, merger or ticker change announced, and a session the list couldn't be
  *  read (no new buys then). Amber: something to know, not a halt. */
