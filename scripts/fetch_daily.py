@@ -510,6 +510,7 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
     refused: list[str] = []  # keys Alpaca answered with 400 / 404 / 422 in this run
     asked: list[str] = []  # #1235: keys this run asked the vendor for (their lagging asks are counted)
     revised: dict[str, int] = {}  # #1236: key -> stored values the vendor changed in this run (revisions.csv)
+    routine: dict[str, int] = {}  # #2024: of these, the vendor's settling of recent volumes
     members = member_keys(root, now.astimezone(ET).date()) if any(r.asof for r in reqs) else set()
     watch = EngineWatch(api, getattr(a, "per_min", None)) if getattr(a, "watch_engine", False) else None
     for i, r in enumerate(reqs, 1):
@@ -536,7 +537,7 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
         if out.status in ("fetched", "kept", "shorter"):
             asked.append(r.key)
         if out.revised:
-            revised[r.key] = out.revised
+            revised[r.key], routine[r.key] = out.revised, out.routine
         if out.status == "fetched":
             print(f"[{i}/{len(reqs)}] {r.key}: {out.rows} sessions {out.first}..{out.last}"
                   + (" + adjusted reference" if out.reference else ""), flush=True)
@@ -564,14 +565,16 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
                       "Tell the Data team.", flush=True)
                 return 1
     apply_joins(root)
-    rep = db.write_revisions_report(root, now, revised)
+    rep = db.write_revisions_report(root, now, revised, routine)
     if rep["values"]:
         print(("WARNING: " if rep["verdict"] == "ALARM" else "")
               + f"Alpaca revised {rep['values']} stored value(s) of past bars in {len(rep['keys'])} key(s) "
-              f"({', '.join(rep['keys'][:10])}): each is recorded in {db.revisions_path(root)} (#1236)", flush=True)
+              f"({', '.join(rep['keys'][:10])}): each is recorded in {db.revisions_path(root)} (#1236). "
+              f"{rep['routine']} are the routine settling of recent volumes, {rep['counted']} count for the alarm"
+              + (f" ({', '.join(rep['counted_keys'][:10])})" if rep["counted_keys"] else ""), flush=True)
     if data_alarms.hold_on_alarm(root, rep, now) is not None:  # #1526 (D6-5): a mass revision holds the store
-        print(f"HELD: more than {rep['alarm_above']} revised values: the store is held (no fetch-complete marker) "
-              f"until a person confirms it ({data_alarms.hold_path(root)})", flush=True)
+        print(f"HELD: more than {rep['alarm_above']} revised values that count: the store is held (no fetch-complete "
+              f"marker) until a person confirms it ({data_alarms.hold_path(root)})", flush=True)
     holes = db.write_holes(root)
     db.write_manifest(root, now)
     print(f"Bars: {counts['fetched']} downloaded, {counts['fresh']} already complete, {counts['kept']} kept as "
