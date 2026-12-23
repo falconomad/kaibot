@@ -1,5 +1,5 @@
 # M12 ticket 3.7 (#469): the weekly fail-safe drills against the simulated venue (tests/drills/, docs/ops/drills.md):
-# watchdog takeover, dead-man stop placement (the watchdog and the SQL dead-man of migration 0019, in a throwaway
+# watchdog takeover, engine dead: held shares ride (the watchdog and the SQL dead-man of migration 0019, in a throwaway
 # local Postgres: the runner has the binaries), lease lost, Supabase down at start, journal damaged at start and
 # while running. The pass or fail record goes into the summary and an artifact; a failing drill opens an issue (or
 # comments on the open one). The ordinary `ci` run checks on every pull request that each drill's documented

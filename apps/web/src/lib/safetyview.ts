@@ -74,6 +74,11 @@ export function eventText(e: Health["events"][number], labels: Record<string, st
   // by what they carry (lib/healthwords.ts): why a halt ended, the clock's start and end, a command waiting or refused
   if (e.type === "halt_cleared") return haltClearedText(e.payload);
   if (e.type === "clock_skew") return clockSkewText(e.payload);
+  // T9-1 (audit 8): written at every close with kaibo silent, also when nothing was sold (today's rule: never anything)
+  if (e.type === "watchdog_flatten") {
+    const closed = Array.isArray(e.payload?.closed) ? e.payload.closed.filter((x: unknown) => typeof x === "string") : null;
+    if (closed) return closed.length ? `Backup guard sold ${closed.join(", ")}` : `${NAME} was silent at the close: the backup guard sold nothing`;
+  }
   if (e.type === "preopen_shadow_failing") return shadowFailingText(e.payload);
   const cmd = commandEventText(e.type, e.payload);
   if (cmd) return cmd;
