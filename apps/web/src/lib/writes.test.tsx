@@ -142,6 +142,26 @@ describe("the app's query client", () => {
     await p.end();
   });
 });
+describe("online by the browser, offline by the query library: it missed the event (the page started without a connection)", () => {
+  it.each(["pause", "flatten_and_stop"] as const)("%s is sent at once", async (kind) => {
+    net(false);
+    const qc = makeQueryClient(); // the library now says offline ...
+    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => true }); // ... and hears nothing of the return
+    expect(onlineManager.isOnline()).toBe(false);
+    const m = qc.getMutationCache().build(qc, { mutationFn: () => api.command(kind) });
+    await expect(m.execute(undefined)).resolves.toEqual({ queued: true, ok: true });
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc.mock.calls[0]).toEqual(["kb_command", expect.objectContaining({ p_kind: kind })]);
+  });
+  it("where nothing like navigator.onLine exists (the phones) the library's word counts", async () => {
+    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => undefined });
+    onlineManager.setOnline(false);
+    await expect(api.command("pause")).rejects.toThrow(NOT_SENT);
+    expect(rpc).not.toHaveBeenCalled();
+    onlineManager.setOnline(true);
+    await expect(api.command("pause")).resolves.toEqual({ queued: true, ok: true });
+  });
+});
 it("a look-up inside a write fails without a connection: held back, the write behind it would go out later", () => {
   const held = Object.entries(sources).filter(([p]) => !/\.test\.|testkit/.test(p)).flatMap(([p, s]) => [...s.matchAll(/\.fetchQuery\(\{[^}]*\}/g)].filter((m) => !m[0].includes('networkMode: "always"')).map((m) => `${p}: ${m[0].slice(0, 60)}`));
   expect(held).toEqual([]);

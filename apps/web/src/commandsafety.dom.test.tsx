@@ -126,6 +126,19 @@ describe("W8-6: the runs or the overview hang", () => {
     expect(button("Pause buying")).toBeTruthy();
     expect(button(SELL)).toBeTruthy();
   });
+  it("offline: after a moment it says so and promises neither control; back online the two work from here again", async () => {
+    let online = false;
+    const link = vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
+    try {
+      await shell([]);
+      for (let i = 0; i < 80 && !button("Sell everything…"); i++) await settle(50);
+      expect(page()).toContain("This device is offline. Pause buying and Sell everything can't be sent until the connection is back.");
+      expect(page()).not.toMatch(/still loading|You can still pause buying/);
+      online = true;
+      await act(async () => { window.dispatchEvent(new Event("online")); }); await settle(10);
+      expect(page()).toContain("Your run is still loading. You can still pause buying or sell everything from here.");
+    } finally { link.mockRestore(); }
+  });
   it("the runs hang: after a moment the two controls stand in; an open question stays when the list comes", async () => {
     let come = (_: unknown) => {};
     net.runs = () => new Promise((ok) => { come = ok; });

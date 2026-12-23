@@ -22,9 +22,9 @@ import dayChangeSrc from "./components/Marks.tsx?raw";
 import hookSrc from "./lib/useMarks.ts?raw";
 import freshSrc from "./components/Fresh.tsx?raw";
 import bookHookSrc from "./lib/useBook.ts?raw";
+await loadLow(); // Home's second file, as on a page that has settled
 
 const marksSrc = dayChangeSrc + hookSrc; // the poll and the stream (lib/useMarks.ts), and how a change is drawn
-await loadLow(); // Home's second file, as on a page that has settled
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
 vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });

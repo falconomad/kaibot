@@ -10,6 +10,8 @@ import { offlineNow } from "./keptsession";
 export const WRITES = /^kb_(command|new_run|(save|apply|reset)_config|(save|delete)_ticker_list|request_history|invite_(create|revoke)|notify_(subscribe|unsubscribe|test)|profile_(save|delete|test_now)|rule_(save|freeze|retire|start_experiment|cancel_experiment|draft_link)|side_run_(start|stop|promote))$/;
 
 export const NOT_SENT = "Not sent: you are offline. Nothing was changed.";
+/** What stands over the two controls while the device is offline: nothing is sent from here then. */
+export const OFFLINE = { title: "This device is offline.", text: "Pause buying and Sell everything can't be sent until the connection is back." } as const;
 export const NO_ANSWER = "No answer came within 20 seconds. The command may still have arrived: look at Safety before you try again.";
 export const ANSWER_MS = 20_000;
 

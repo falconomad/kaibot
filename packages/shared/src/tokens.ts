@@ -303,5 +303,325 @@ export const size = {
 /** Motion, ms */
 export const duration = {
   fast: 120,
-  base: 200
+  base: 200,
+  move: 240,
+  slow: 320,
+  spring: 440,
+  sheet: 320,
+  sheetOut: 240,
+  wash: 560,
+  glow: 600,
+  breathe: 1600,
+  pulse: 2000,
+  logo: 4000,
+  draw: 2500,
+  grow: 1650,
+  point: 180
+} as const;
+
+/** Motion curves, as cubic-bezier's four numbers */
+export const ease = {
+  ease: [
+    0.2,
+    0.7,
+    0.2,
+    1
+  ],
+  easePop: [
+    0.3,
+    1.4,
+    0.5,
+    1
+  ],
+  easeOut: [
+    0.4,
+    0,
+    1,
+    1
+  ]
+} as const;
+
+/** Colour groups per theme: a tone's text, tint, line and fill (components/tiles.css), a hue's text, tint and line
+ *  (components/hues.css, potring.css), and the page glow's colour. */
+export const groups = {
+  dark: {
+    tones: {
+      blue: {
+        c: "#7FB4F9",
+        f: "#183863",
+        t: "#0F1F39",
+        l: "#174189"
+      },
+      cyan: {
+        c: "#5BD5E5",
+        f: "#034047",
+        t: "#002D32",
+        l: "#025E67"
+      },
+      violet: {
+        c: "#C9B7FD",
+        f: "#3C2D5F",
+        t: "#231E30",
+        l: "#50466C"
+      },
+      mauve: {
+        c: "#EF9EDE",
+        f: "#522549",
+        t: "#381A32",
+        l: "#6F3F65"
+      },
+      green: {
+        c: "#3ADD98",
+        f: "#00442A",
+        t: "#092B1C",
+        l: "#0A5C3B"
+      },
+      red: {
+        c: "#FF716D",
+        f: "#5C2321",
+        t: "#371715",
+        l: "#AD4B48"
+      },
+      amber: {
+        c: "#F7B746",
+        f: "#4A3302",
+        t: "#32240B",
+        l: "#906E34"
+      },
+      grey: {
+        c: "#C0C5CD",
+        f: "#1B1E23",
+        t: "#1B1E23",
+        l: "#40454F"
+      }
+    },
+    hues: {
+      from: {
+        h: "#7FB4F9",
+        ht: "#0F1F39",
+        hl: "#174189"
+      },
+      look: {
+        h: "#C9B7FD",
+        ht: "#231E30",
+        hl: "#50466C"
+      },
+      hold: {
+        h: "#5BD5E5",
+        ht: "#002D32",
+        hl: "#025E67"
+      },
+      when: {
+        h: "#C1C382",
+        ht: "#28280C",
+        hl: "#4F501F"
+      },
+      out: {
+        h: "#EDAD90",
+        ht: "#391F13",
+        hl: "#6D402C"
+      },
+      why: {
+        h: "#E6A8CA",
+        ht: "#361D2B",
+        hl: "#683D56"
+      },
+      XLK: {
+        h: "#99C1F4",
+        ht: "#17273C",
+        hl: "#324E73"
+      },
+      XLC: {
+        h: "#B7B7F3",
+        ht: "#24233C",
+        hl: "#494772"
+      },
+      XLY: {
+        h: "#D3AEE4",
+        ht: "#2F1F36",
+        hl: "#5B4167"
+      },
+      XLP: {
+        h: "#C1C382",
+        ht: "#28280C",
+        hl: "#4F501F"
+      },
+      XLV: {
+        h: "#E6A8CA",
+        ht: "#361D2B",
+        hl: "#683D56"
+      },
+      XLF: {
+        h: "#78D0CA",
+        ht: "#022D2B",
+        hl: "#085955"
+      },
+      XLI: {
+        h: "#EDAD90",
+        ht: "#391F13",
+        hl: "#6D402C"
+      },
+      XLE: {
+        h: "#E1B581",
+        ht: "#34220B",
+        hl: "#65461E"
+      },
+      XLU: {
+        h: "#8DCFAB",
+        ht: "#0F2D1F",
+        hl: "#255940"
+      },
+      XLRE: {
+        h: "#EFA8AC",
+        ht: "#391D1F",
+        hl: "#6E3C41"
+      },
+      XLB: {
+        h: "#7CCBE4",
+        ht: "#052B36",
+        hl: "#115667"
+      }
+    },
+    glow: "#0F1F39"
+  },
+  light: {
+    tones: {
+      blue: {
+        c: "#1A54B7",
+        f: "#D5E6FE",
+        t: "#ECF4FF",
+        l: "#B4D4FE"
+      },
+      cyan: {
+        c: "#04616B",
+        f: "#C3EEF4",
+        t: "#D1F2F7",
+        l: "#86D7E2"
+      },
+      violet: {
+        c: "#6844AA",
+        f: "#E6E0FE",
+        t: "#F0EBFF",
+        l: "#C0B7DF"
+      },
+      mauve: {
+        c: "#7F3471",
+        f: "#F9DAF1",
+        t: "#FBE3F5",
+        l: "#E9B4DC"
+      },
+      green: {
+        c: "#00764C",
+        f: "#CCEEDA",
+        t: "#D8F8E5",
+        l: "#8ECFAC"
+      },
+      red: {
+        c: "#BC262F",
+        f: "#FEDBD8",
+        t: "#FFE9E6",
+        l: "#D14E4D"
+      },
+      amber: {
+        c: "#835B05",
+        f: "#F5E2C4",
+        t: "#FFECCF",
+        l: "#A87507"
+      },
+      grey: {
+        c: "#40454F",
+        f: "#E4E6EA",
+        t: "#E4E6EA",
+        l: "#808692"
+      }
+    },
+    hues: {
+      from: {
+        h: "#1A54B7",
+        ht: "#ECF4FF",
+        hl: "#B4D4FE"
+      },
+      look: {
+        h: "#6844AA",
+        ht: "#F0EBFF",
+        hl: "#C0B7DF"
+      },
+      hold: {
+        h: "#04616B",
+        ht: "#D1F2F7",
+        hl: "#86D7E2"
+      },
+      when: {
+        h: "#595901",
+        ht: "#ECEDD7",
+        hl: "#CCCFA2"
+      },
+      out: {
+        h: "#824121",
+        ht: "#FEE5DB",
+        hl: "#EDBFAB"
+      },
+      why: {
+        h: "#7B3C62",
+        ht: "#FBE4F0",
+        hl: "#E8BBD3"
+      },
+      XLK: {
+        h: "#2B568B",
+        ht: "#DFEDFE",
+        hl: "#B1CDF2"
+      },
+      XLC: {
+        h: "#504C8A",
+        ht: "#E9E9FE",
+        hl: "#C6C6F1"
+      },
+      XLY: {
+        h: "#6A427B",
+        ht: "#F3E6F9",
+        hl: "#DABFE6"
+      },
+      XLP: {
+        h: "#595901",
+        ht: "#ECEDD7",
+        hl: "#CCCFA2"
+      },
+      XLV: {
+        h: "#7B3C62",
+        ht: "#FBE4F0",
+        hl: "#E8BBD3"
+      },
+      XLF: {
+        h: "#06625F",
+        ht: "#D6F2EF",
+        hl: "#9DD8D3"
+      },
+      XLI: {
+        h: "#824121",
+        ht: "#FEE5DB",
+        hl: "#EDBFAB"
+      },
+      XLE: {
+        h: "#774A03",
+        ht: "#F9E8D6",
+        hl: "#E4C4A1"
+      },
+      XLU: {
+        h: "#056641",
+        ht: "#DBF2E4",
+        hl: "#A9D7BD"
+      },
+      XLRE: {
+        h: "#833B43",
+        ht: "#FFE4E5",
+        hl: "#EFBBBE"
+      },
+      XLB: {
+        h: "#005F75",
+        ht: "#D6F0F9",
+        hl: "#9FD4E6"
+      }
+    },
+    glow: "#D9E9FF"
+  }
 } as const;
