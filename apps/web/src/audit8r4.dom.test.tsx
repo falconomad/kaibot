@@ -145,6 +145,17 @@ describe("the overview fails after a good read, or lags behind the health answer
     expect(all()).not.toContain("weekly orders on");
     expect(card()).not.toContain("New buys allowed");
   });
+  it("a halt that was cleared later is over on the card too, not only in the header", async () => {
+    const events = [{ id: 1, run_id: 1, ts: "2026-12-28T15:10:00Z", type: "halt_cleared", payload: { kind: "daily_stop" } }];
+    await page("/safety", run, over(run), health());
+    await again(boom(), health({ halts: HALT, events }));
+    expect(card()).not.toContain("Halted");
+    expect(header()).toContain("Running");
+    await again(over(run, { halts_today: HALT }), health({ halts: HALT, events }));
+    expect(card()).toContain("All good. New buys allowed.");
+    await again(over(run, { halts_today: HALT }), health({ halts: HALT }));
+    expect(card()).toContain("Halted");
+  });
   it("a health answer that cannot be read again does not keep a sale waiting that the overview no longer lists", async () => {
     await page("/safety", run, over(run), health({ pending_commands: SALE }));
     expect(nextFact()).toBe("None");

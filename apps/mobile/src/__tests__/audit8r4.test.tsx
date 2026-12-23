@@ -3,8 +3,8 @@
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { AuthApiError, AuthRetryableFetchError, AuthUnknownError } from "@supabase/auth-js";
-import { BAD_LINK, LINK_SPENT, LINK_UNANSWERED } from "@kaibot/shared/signinwords";
-import { AuthProvider, NO_NET, NO_REPLY } from "../auth";
+import { BAD_LINK } from "@kaibot/shared/signinwords";
+import { AuthProvider, LINK_SPENT, LINK_UNANSWERED, NO_NET, NO_REPLY } from "../auth";
 import { HomeScreen } from "../home/HomeScreen";
 import { ResultsScreen } from "../results/ResultsScreen";
 import { RunProvider, useFrame } from "../run";
@@ -106,7 +106,7 @@ describe("a sign-in link opened without a connection", () => {
     await wait();
     expect(a.auth.verifyOtp).toHaveBeenCalledTimes(1);
   });
-  test.each([["503", new AuthRetryableFetchError("Service Unavailable", 503)], ["500", new AuthRetryableFetchError("Database error", 500)], ["another 5xx", new AuthApiError("odd", 507, undefined)], ["a page instead of an answer", new AuthUnknownError("Unexpected token <", null)]])("%s: the server failed, not the link: Try again sends it again", async (n, error) => {
+  test.each([["503", new AuthRetryableFetchError("Service Unavailable", 503)], ["500", new AuthRetryableFetchError("Database error", 500)], ["another 5xx", new AuthApiError("odd", 507, undefined)], ["429", new AuthApiError("Request rate limit reached", 429, "over_request_rate_limit")], ["a page instead of an answer", new AuthUnknownError("Unexpected token <", null)]])("%s: the server failed, not the link: Try again sends it again", async (n, error) => {
     __route.params = { token_hash: `pkce_server_${n.replace(/\W/g, "")}` };
     const a = fakeClient(owner);
     a.auth.verifyOtp.mockResolvedValueOnce({ error });

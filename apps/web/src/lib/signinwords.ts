@@ -16,11 +16,6 @@ export const APP_LEAD = "We'll email you a one-time code to type here; no passwo
 export const APP_SENT = (email: string) => `We sent a sign-in code to ${email}. It works once and expires in an hour.`;
 export const BAD_EMAIL_CODE = "That code didn't work. Check the digits, or ask for a new email: a code works once and expires in an hour.";
 
-/** The request with the link did not get through, or the server failed on it. A `token_hash` link may be sent again; a `code`
- *  link may not: the library throws its half of the secret away with the first try (auth-js _exchangeCodeForSession). */
-export const LINK_UNANSWERED = "The server had a problem, so it is not known whether this link works. Try again in a moment.";
-export const LINK_SPENT = "The connection or the server failed while this link was being checked, and a link like this can't be tried twice. Go to sign-in and ask for a new email.";
-
 export const REASON: Record<InviteReason, string> = {
   unknown: "That code isn't an invite. Check it, or ask for a new invite.",
   revoked: "That invite was withdrawn by the person who sent it. Ask them for a new one.",

@@ -14,7 +14,7 @@ import { NO_ACCOUNT, TOO_MANY, isNoAccount, isSignupRefused, takeAttempt } from 
 import { cleanEmailCode } from "@kaibot/shared/emailcode";
 import { aalOf, cleanCode, codeError, needsCode } from "@kaibot/shared/mfa";
 import { APP_LINK, type OpenLink } from "@kaibot/shared/openlink";
-import { BAD_EMAIL_CODE, BAD_LINK, EMAIL_NEEDED, LINK_SPENT, LINK_UNANSWERED, NO_FACTOR, REFUSED, inviteData, inviteProblem, looksLikeEmail, noConnection } from "@kaibot/shared/signinwords";
+import { BAD_EMAIL_CODE, BAD_LINK, EMAIL_NEEDED, NO_FACTOR, REFUSED, inviteData, inviteProblem, looksLikeEmail, noConnection } from "@kaibot/shared/signinwords";
 import { type Snapshot, clearSnapshot, keepSnapshot, readSnapshot } from "@kaibot/shared/snapshot";
 import { makeApi } from "../../web/src/lib/apiCore";
 import { again, noReply } from "./patient";
@@ -50,11 +50,15 @@ const NOT_SET_UP = "The app is not set up: see apps/mobile/README.md.";
 export const NO_NET = "This phone is offline. Nothing was sent; try again when the connection is back.";
 /** A request that was waited for in full may have arrived all the same. */
 export const NO_REPLY = "No answer came within 15 seconds. If you asked for a code, look at your e-mail first; then try again.";
+/** The request with the link did not get through, or the server failed on it. A `token_hash` link may be sent again; a `code`
+ *  link may not: the library throws its half of the secret away with the first try (auth-js _exchangeCodeForSession). */
+export const LINK_UNANSWERED = "The server had a problem, so it is not known whether this link works. Try again in a moment.";
+export const LINK_SPENT = "The connection or the server failed while this link was being checked, and a link like this can't be tried twice. Go to sign-in and ask for a new email.";
 const words = (e: { message: string }) => (noReply(e) ? NO_REPLY : noConnection(e) ? NO_NET : e.message);
 /** The answer to a request that did not get through, or whose reply did not: the same thing may be asked again. */
 export const notReached = (said: string | null) => said === NO_NET || said === NO_REPLY || said === LINK_UNANSWERED;
-/** The server failed (5xx, or a page instead of an answer): that says nothing about the link itself. */
-const serverFailed = (e: { name?: string; status?: number }) => isAuthRetryableFetchError(e) || e.name === "AuthUnknownError" || (e.status ?? 0) >= 500;
+/** The server failed (5xx, or a page instead of an answer) or was asked too often (429): that says nothing about the link itself. */
+const serverFailed = (e: { name?: string; status?: number }) => isAuthRetryableFetchError(e) || e.name === "AuthUnknownError" || e.status === 429 || (e.status ?? 0) >= 500;
 /** What a screen's call says when it throws instead of answering. */
 const said = async (f: () => Promise<string | null>): Promise<string | null> => {
   try { return await f(); } catch (x) { return words({ message: x instanceof Error && x.message ? x.message : "Something went wrong. Try again." }); }
