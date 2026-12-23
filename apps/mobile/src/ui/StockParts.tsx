@@ -1,7 +1,7 @@
 // What Portfolio, a stock's sheet, a trade and Activity share in the clean-up (the web's components/StockParts.tsx): a
 // stock's row, its result as a small chip, a row that opens in place, and the bar from the price paid to the price now.
 import { type ReactNode, useEffect, useState } from "react";
-import { View } from "react-native";
+import { View, useWindowDimensions } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { CARD_ICON } from "@kaibot/shared/cardicons";
 import { TILE_ICON } from "@kaibot/shared/tileicons";
@@ -27,11 +27,12 @@ export function Change({ v, from, children }: { v: number | null | undefined; fr
 /** One stock: its tile, its name, one grey line (cut with dots; the sheet has all of it), what stands at the right.
  *  `rule`: a rule's name before the line, with the flask when it is an experiment. `label`: all of it in words. */
 export function StockRow({ symbol, name, lead, rule, flask = false, sub, lines = 1, more, end, onPress, label }: { symbol: string; name: string; lead?: ReactNode; rule?: string | null; flask?: boolean; sub: string; lines?: 1 | 3; more?: ReactNode; end: ReactNode; onPress?: () => void; label: string }) {
+  const big = useWindowDimensions().fontScale > 1.15; // large text: the rule and the reason each get a line, not half of one
   const line = (x: string) => <T size="cap" tone="text2" numberOfLines={lines === 1 ? 1 : undefined} style={{ flexShrink: 1 }}>{x}</T>;
   return (
     <ListRow lead={lead ?? <CompanyTile symbol={symbol} size={40} />} chevron={false} onPress={onPress} label={label} hint={onPress ? "Opens the details" : undefined}
       title={<T size="sm" weight="600" numberOfLines={2}>{name}</T>}
-      sub={<>{flask || rule ? <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>{rule ? <T size="cap" tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>{rule}</T> : null}{flask && <Flask />}{line(rule ? `· ${sub}` : sub)}</View> : line(sub)}{more}</>}
+      sub={<>{flask || rule ? <View style={{ flexDirection: "row", flexWrap: big ? "wrap" : "nowrap", alignItems: "center", columnGap: 4 }}>{rule ? <T size="cap" tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>{rule}</T> : null}{flask && <Flask />}{line(rule ? `· ${sub}` : sub)}</View> : line(sub)}{more}</>}
       end={<View style={{ alignItems: "flex-end", gap: 2, maxWidth: "46%" }}>{end}</View>} />
   );
 }

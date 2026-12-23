@@ -39,7 +39,7 @@ export function SideRunScreen() {
         {r.nets_off.length > 0 && <RunBadge kind="nets" count={r.nets_off.length} />}{r.market_filter_off && <RunBadge kind="filter" />}
       </View>
       <View style={{ borderRadius: 20, borderWidth: 1, borderColor: t.c.line, backgroundColor: t.c.surface, overflow: "hidden" }}>
-        <View style={{ padding: t.space[4] }}><View accessible accessibilityLabel={`Paper pot, ${x.words}: ${p.pot}`}><T size="cap" tone="text2">Paper pot</T><T size="hero" weight="600">{p.pot}</T></View>
+        <View style={{ padding: t.space[4] }}><View accessible accessibilityLabel={`Paper pot, ${x.words}: ${p.pot}`}><T size="cap" tone="text2">Paper pot</T><T size="hero" weight="600" adjustsFontSizeToFit numberOfLines={1}>{p.pot}</T></View>
           {p.first ? <T size="sm" tone="text2">{p.first}</T> : <View style={{ flexDirection: "row", flexWrap: "wrap", gap: t.space[2], marginTop: t.space[2] }}>{p.total && <Pill v={p.total.up ? 1 : -1} size="cap">{p.total.t}</Pill>}{p.day && <Pill v={p.day.up ? 1 : -1} size="cap">{p.day.t}</Pill>}</View>}</View>
         <Line><ListRow icon={VIEW_ICON.info} title={<Small>{SIDE_WORDS.short}</Small>} label={SIDE_WORDS.short} hint="Opens the details" onPress={() => setAbout(true)} /></Line>
         {over && <Line><ListRow icon={VIEW_ICON.box} title={over} /></Line>}
