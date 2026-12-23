@@ -44,9 +44,9 @@ export function WizardScreen() {
 function Wizard({ caps }: { caps: Capabilities }) {
   const t = useTheme(), router = useRouter(), qc = useQueryClient(), still = useStill(), scroll = useRef<ScrollViewInstance>(null), tall = useWindowDimensions().height >= 740, k = t.profile("custom");
   const [step, setStep] = useState(0), [dir, setDir] = useState<"fwd" | "back" | null>(null), [name, setName] = useState("Custom"), [uni, setUni] = useState<UniTab | null>(null), [last, setLast] = useState<string | null>(null);
-  const c = useCustom(caps, {}, { id: null, name, baseVersion: null, onSaved: (r: SaveResult) => {
+  const c = useCustom(caps, {}, { id: null, name, baseVersion: null, onSaved: (r: SaveResult, mine: boolean) => {
     qc.setQueryData(profileKey(r.id), { ...r, versions: [] } satisfies ProfileDetail);
-    router.replace({ pathname: "/profiles/custom/[id]", params: { id: String(r.id), saved: String(r.version) } });
+    router.replace({ pathname: "/profiles/custom/[id]", params: { id: String(r.id), ...(mine ? { saved: String(r.version) } : null) } });
   } });
   const end = STEPS.length - 1, busy = c.state.kind === "saving", live = universeLive(caps), ways = waysOpen(caps), map = fieldMap(caps);
   const go = (n: number) => { if (busy) return; const to = Math.max(0, Math.min(end, n)); setDir(to >= step ? "fwd" : "back"); setStep(to); };

@@ -27,8 +27,11 @@ at_least() { [ "$(printf '%s\n%s\n' "$1" "$2" | sort -t. -k1,1n -k2,2n -k3,3n | 
 low() { if command -v taskpolicy >/dev/null; then taskpolicy -c utility nice -n 15 "$@"; else nice -n 15 "$@"; fi; }
 
 own_folder() {
-  local main; main=$(cd "$HOME/Projects/kaibot" 2>/dev/null && pwd -P || true)
+  local main lib; main=$(cd "$HOME/Projects/kaibot" 2>/dev/null && pwd -P || true)
   case "$HERE/" in */kaibot-runner/*) stop "this is the engine's folder. Use the copy for the phones: ~/Projects/kaibo-phone (README.md)." ;; esac
+  # the engine's home after the move to one kaibo folder (docs/ops/one_kaibo_folder.md)
+  lib=$(cd "$HOME/Library/Kaibo" 2>/dev/null && pwd -P || echo "$HOME/Library/Kaibo")
+  case "$HERE/" in "$lib"/*) stop "this is the engine's folder. Use the copy for the phones: ~/Projects/kaibo (README.md)." ;; esac
   [ -z "$main" ] || case "$HERE/" in "$main"/*) stop "this is the engine's folder. Use the copy for the phones: ~/Projects/kaibo-phone (README.md)." ;; esac
 }
 # A build takes the Mac for up to 40 minutes: in New York's time, summer and winter, not from 08:00 (90 minutes before the open)

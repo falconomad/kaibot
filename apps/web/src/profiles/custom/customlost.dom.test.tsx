@@ -112,3 +112,86 @@ it("saved elsewhere with nothing touched here: the page shows the newer version"
   expect(byText("button", /^Save as version 5/)).toBeTruthy();
   expect(text()).toContain("0 changes");
 });
+const buys = () => click(byText('nav[aria-label="Groups"] button', /^How it buys/));
+const fewer = async () => { await buys(); await click(byText('[role="radio"]', "Weekly")); await click(byText('[role="radio"]', /12-1|12 month|12-month/i)); };
+const reread = async () => { await doing(async () => { await client.refetchQueries({ queryKey: profileKey(3) }); }); await settle(10); };
+it("own save stored, answer lost, then an edit, and the profile cannot be read: the next save goes on top of it", async () => {
+  await open();
+  db.lose = "answer"; db.readFails = true;
+  await save();
+  await fewer();
+  db.readFails = false;
+  await save();
+  expect(text()).not.toContain("in between");
+  expect(text()).toMatch(/Version 5 saved/);
+  expect(db.saves.map((s) => s.p_base_version)).toEqual([3, 3, 4]);
+  expect(db.profile!.settings).toEqual(db.saves[1].p_settings);
+});
+it("own save stored, answer lost, then an edit, and the profile is read after that: it is the version below, the draft stays", async () => {
+  await open();
+  db.lose = "answer"; db.readFails = true;
+  await save();
+  await click(byText('[role="radio"]', "Weekly")); // back to what version 3 had: still an edit of version 4
+  db.readFails = false;
+  await reread();
+  expect(byText('[role="radio"]', "Weekly")!.getAttribute("aria-checked")).toBe("true");
+  expect(byText("button", /^Save as version 5/)).toBeTruthy();
+  await save();
+  expect(db.saves[1].p_base_version).toBe(4);
+  expect(text()).toMatch(/Version 5 saved/);
+});
+it("answer lost, an edit, and another device's version on the server: that one is still a conflict", async () => {
+  await open();
+  db.lose = "all"; db.readFails = true;
+  await save();
+  await fewer();
+  db.readFails = false; db.profile = profileWith({ max_names: 12 }, { version: 4 });
+  await save();
+  expect(text()).toContain("Someone saved version 4 in between");
+  expect(db.saves).toHaveLength(2);
+});
+it("stored, answer lost, another device saved after it: the retry does not call that version ours, and the draft stays", async () => {
+  await open();
+  db.lose = "answer"; db.readFails = true;
+  await save();
+  db.profile = profileWith({ max_names: 12 }, { version: 5 });
+  await save();
+  expect(new Set(keys()).size).toBe(1);
+  expect(text()).toContain("Your save is stored, but version 5 was saved after it on another device.");
+  expect(text()).not.toMatch(/Version 5 saved/);
+  expect(byText('[role="radio"]', "Monthly")!.getAttribute("aria-checked")).toBe("true");
+  await save();
+  expect(text()).toContain("Someone saved version 5 in between");
+  expect(db.profile!.version).toBe(5);
+});
+it("stored, answer lost, found by reading again; another device then goes back, and the same settings are saved once more: a new save, not the old answer", async () => {
+  await open();
+  db.lose = "answer";
+  await save();
+  await settle(10);
+  expect(text()).toMatch(/Version 4 saved/);
+  db.profile = profileWith({}, { version: 5 });
+  await reread();
+  expect(byText("button", /^Save as version 6/)).toBeTruthy();
+  await buys(); await click(byText('[role="radio"]', "Monthly"));
+  await save();
+  expect(new Set(keys()).size).toBe(2);
+  expect(text()).toMatch(/Version 6 saved/);
+  expect(text()).not.toContain("saved after it on another device");
+  expect(db.profile!.settings).toEqual(db.saves[1].p_settings);
+});
+it("the same after an edit in between: the lost save became the version below, and its key is used up", async () => {
+  await open();
+  db.lose = "answer"; db.readFails = true;
+  await save();
+  await click(byText('[role="radio"]', "Weekly"));
+  db.readFails = false;
+  await reread();
+  await click(byText('[role="radio"]', "Monthly")); // as stored: nothing to save
+  db.profile = profileWith({}, { version: 5 });
+  await reread();
+  await click(byText('[role="radio"]', "Monthly"));
+  await save();
+  expect(new Set(keys()).size).toBe(2);
+  expect(text()).toMatch(/Version 6 saved/);
+});

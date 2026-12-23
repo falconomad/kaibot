@@ -1,12 +1,13 @@
 // Audit 8, the commands on the phones, as on the web (commandsafety.dom.test.tsx): a second tap on "Pause buying" sends
 // nothing (W8-2); both controls are there while the list of runs hangs or fails (W8-1, W8-6); a sale has its receipt and
 // one key (W8-7); the start pages say when the phone is offline.
-import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import { onlineManager } from "@tanstack/react-query";
+import { OFFLINE } from "@kaibot/shared/writes";
 import { Held } from "../Held";
 import { RunProvider } from "../run";
 import { Controls } from "../safety/Controls";
-import { StandIn } from "../safety/StandIn";
+import { STAND_IN, StandIn } from "../safety/StandIn";
 import { overview, RUN } from "../testkit/fixtures";
 import { draw } from "../testkit/render";
 import { AppHeader } from "../ui/AppHeader";
@@ -73,6 +74,20 @@ describe("W8-1, W8-6: Safety without a list of runs", () => {
     expect(await screen.findByText("Your runs couldn't load.", {}, { timeout: 4_000 })).toBeTruthy();
     await fireEvent.press(screen.getByTestId("stand-in-pause"));
     await waitFor(() => expect(kinds()).toEqual(["pause"]));
+  });
+  test("offline: it says so and promises neither control; back online the two work from here again", async () => {
+    runs.mockImplementation(() => new Promise(() => {}));
+    await act(async () => { onlineManager.setOnline(false); });
+    try {
+      await draw(page);
+      const card = within(await screen.findByTestId("stand-in", {}, { timeout: 4_000 }));
+      expect(card.getByText(OFFLINE.title)).toBeTruthy();
+      expect(card.getByText(OFFLINE.text)).toBeTruthy();
+      expect(screen.queryByText(/still loading|still work from here/)).toBeNull();
+      await act(async () => { onlineManager.setOnline(true); });
+      expect(await screen.findByText("Your run is still loading.")).toBeTruthy();
+      expect(screen.getByText(STAND_IN.text)).toBeTruthy();
+    } finally { await act(async () => { onlineManager.setOnline(true); }); }
   });
 });
 test("the start pages say when the phone is offline", async () => {

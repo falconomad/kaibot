@@ -163,4 +163,9 @@ want "update: main when the branch is gone" "from main" X=1 update
 if [ "$(cat "$A/.env")" = keep ] && [ -z "$(git -C "$T/copy" status --short --untracked-files=no)" ]; then good "update: her settings stay, the rest is clean"; else bad "update: files"; fi
 mkdir -p "$HOME/Projects/kaibot/apps/mobile"; cp -r "$T/home/Projects/kaibo-phone/apps/mobile/scripts" "$HOME/Projects/kaibot/apps/mobile/"; A="$HOME/Projects/kaibot/apps/mobile"
 want "the engine's folder" "this is the engine's folder" X=1 iphone
+for d in engine/apps/mobile runner/apps/mobile; do
+  A="$HOME/Library/Kaibo/$d"; mkdir -p "$A"; cp -r "$T/home/Projects/kaibo-phone/apps/mobile/scripts" "$A/"
+  want "the engine's folder after the move: $d" "this is the engine's folder" X=1 iphone
+done
+want "the engine's folder after the move: update" "this is the engine's folder" X=1 update
 echo; if [ "$fails" = 0 ]; then echo PASS; else echo "$fails failed"; exit 1; fi

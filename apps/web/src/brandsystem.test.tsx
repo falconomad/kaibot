@@ -30,9 +30,27 @@ describe("brand system v1", () => {
     expect(css.match(/#[0-9A-Fa-f]{6}\b/g) ?? []).toEqual([]);
   });
   it("the one action is brand blue; a selected filter is ink; a destructive button is never blue", () => {
-    expect(css).toContain("button.primary { background: var(--sea); border-color: var(--sea); color: var(--on-sea); }");
+    // "Soft" (owner's pick, 23 Dec 2026): white words on a deeper blue, and red words on the raised face
+    expect(css).toMatch(/:is\(button, a\.btn\)\.primary \{[^}]*background-image: var\(--face-main\)[^}]*color: var\(--on-main\)/);
     expect(css).toContain(".chip-btn[aria-pressed=true] { border-color: var(--ink); background: var(--ink); color: var(--paper); }");
-    expect(css).toContain("button.danger { background: transparent; border-color: var(--loss-line); color: var(--loss); }");
+    expect(css).toContain("button.danger { color: var(--loss); }");
+    expect(css).toMatch(/button\.destructive \{[^}]*background-image: var\(--face-end\)/);
+  });
+  it("a push button is raised, sinks in when pressed, and gets its border back in high contrast", () => {
+    expect(css).toMatch(/border: 0; background-color: var\(--raised\); box-shadow: var\(--lift\)/);
+    expect(css).toMatch(/:active[^{]*\{\s*box-shadow: var\(--press\)/);
+    expect(css).toMatch(/@media \(forced-colors: active\), \(prefers-contrast: more\) \{ button[^{]*\{ border: 1px solid; \}/);
+    // a row in a card is no push button: no shadow of its own
+    expect(css).toContain(".danger:not(.lc-row)");
+  });
+  it("the words on the two solid faces read at 4.5:1 in the middle of the face, both themes", () => {
+    const lum = (h: string) => { const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((x) => (x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4)); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
+    const mid = (a: string, b: string) => "#" + [1, 3, 5].map((i) => Math.round((parseInt(a.slice(i, i + 2), 16) + parseInt(b.slice(i, i + 2), 16)) / 2).toString(16).padStart(2, "0")).join("");
+    for (const k of ["main", "end"]) {
+      const one = [...tokens.matchAll(new RegExp(`--${k}-1: (#\\w{6})`, "g"))], two = [...tokens.matchAll(new RegExp(`--${k}-2: (#\\w{6})`, "g"))];
+      expect(one.length).toBe(2);
+      one.forEach((m, i) => expect(1.05 / (lum(mid(m[1], two[i][1])) + .05)).toBeGreaterThanOrEqual(4.5));
+    }
   });
   it("controls have a border that can be seen, and one focus ring", () => {
     expect(css).toMatch(/button, \.btn \{[^}]*border: 1px solid var\(--control\)/);

@@ -10,6 +10,8 @@ import { defaultRun, liveRun } from "../lib/derive";
 import { PageSkeleton, skeletonFor } from "./PageSkeleton";
 import { atClock } from "../lib/fmt";
 import { SafetyFallback } from "./SafetyFallback";
+import { useOnline } from "./online";
+export { useOnline } from "./online";
 import { pageHeading } from "../lib/pagetitle";
 import { mainNav } from "../lib/navDirection";
 import { useTabTapTop } from "./tabtop";
@@ -17,6 +19,7 @@ import { useTapped } from "./tapped";
 import { ErrorState } from "./States";
 import { STALE, overviewPollMs, poll } from "../lib/poll";
 import { noteRead } from "../lib/commandstore";
+import { OFFLINE } from "../lib/writes";
 import type { Snapshot } from "../lib/snapshot";
 import { type Experiment, experimentTag, experimentsFrom, multiDayFrom } from "../lib/experiment";
 import { ExperimentSheetBody, engineDetail } from "./Experiment";
@@ -230,18 +233,6 @@ function useTick(ms: number): void {
   }, [ms]);
 }
 
-/** #886: whether this device has a connection (navigator.onLine and its events). */
-export function useOnline(): boolean {
-  const [on, set] = useState(() => (typeof navigator === "undefined" ? true : navigator.onLine !== false));
-  useEffect(() => {
-    const up = () => set(true), down = () => set(false);
-    window.addEventListener("online", up);
-    window.addEventListener("offline", down);
-    return () => { window.removeEventListener("online", up); window.removeEventListener("offline", down); };
-  }, []);
-  return on;
-}
-
 /** S7-8 (#1648): the header's PAPER pill. While a rule runs as an experiment the pill is a button that opens the
  *  experiment's sheet: Home and Rule keep the full row, the other pages no longer repeat it above their content. */
 function PaperPill({ title, exp, md }: { title: string; exp: Experiment | null; md: ReturnType<typeof multiDayFrom> }) {
@@ -364,7 +355,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   // W8-1: a list that is in memory stays when asking again fails. W8-6: on Safety the two controls stand in for a run that
   // is not known yet, and stay while a question is open or a command is on its way.
   if (standIn) return <PendingShell path={pathname} search={search}><h1 className="page-title">Safety</h1>
-    <SafetyFallback text={runs.isError ? "Your runs couldn't load." : "Your run is still loading."} retry={() => { void runs.refetch(); }} onHeld={setHeld} /></PendingShell>;
+    <SafetyFallback text={!online ? OFFLINE.title : runs.isError ? "Your runs couldn't load." : "Your run is still loading."} retry={() => { void runs.refetch(); }} onHeld={setHeld} /></PendingShell>;
   if (runs.isPending) return <PendingShell path={pathname} search={search} />;
   if (!runs.data) return <div className="center"><ErrorState what="Your runs" error={runs.error} retry={() => runs.refetch()} /></div>;
   // Profiles v1 section 4 (F1, #1911): with no run yet the profile picker is the first screen ("Start your first paper run")

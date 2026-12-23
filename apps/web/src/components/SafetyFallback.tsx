@@ -8,8 +8,9 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { NAME } from "../brand/brand";
+import { useOnline } from "./online";
 import { useCommands } from "../lib/commandstore";
-import { refusedBy, said } from "../lib/writes";
+import { OFFLINE, refusedBy, said } from "../lib/writes";
 
 export const SAFETY_FALLBACK_TEXT = "The Safety page couldn't load.";
 /** lib/controlwords.ts CANT_TELL, word for word: that module is not in the first load. */
@@ -18,7 +19,7 @@ type Kind = "pause" | "flatten_and_stop";
 
 export function SafetyFallback({ retry, text = SAFETY_FALLBACK_TEXT, onHeld }: { retry: () => void; text?: string; /** a question is open or a command is on its way: this must stay */ onHeld?: (on: boolean) => void }) {
   // every rule of what may be sent, and with which key: lib/commandstate.ts
-  const c = useCommands(null, null), { main, sale } = c.view, busy = c.sending;
+  const c = useCommands(null, null), { main, sale } = c.view, busy = c.sending, online = useOnline();
   const [failed, setFailed] = useState<string | null>(null);
   const [ask, setAsk] = useState(false);
   const held = ask || busy !== null;
@@ -32,7 +33,7 @@ export function SafetyFallback({ retry, text = SAFETY_FALLBACK_TEXT, onHeld }: {
     <section className="card">
       <div className="state state-error" role="alert" data-part="Safety">
         <b>{text}</b>{" "}
-        <span className="muted">You can still pause buying or sell everything from here.</span>
+        <span className="muted">{online ? "You can still pause buying or sell everything from here." : OFFLINE.text}</span>
         {ask ? (
           <span role="group" aria-label="Sell everything and end this run?">
             <b>Sell everything and end this run?</b> It is for the run in progress now: it sells everything that run holds and ends it. {CANT_TELL} It cannot be resumed.{sale.note && ` ${sale.note}`}{" "}

@@ -209,8 +209,8 @@ long only, no leverage; every change logged; the owner's Stop and sell button.
 - A run keeps its rule while it holds that rule's stocks: with another `rule` saved the next session buys nothing and
   says so (`halt` kind `config`, "start a new run to change the rule"). Say this next to the control.
 - `kb_profile_trials(p_id: number)` -> `ProfileTrial[]`, newest version first; Custom only (others: `[]`).
-- `kb_profile_test_now(p_id: number, p_version: number)` -> `{version, state: "waiting"}`: "Test it now" for a version
-  that is `not_tested`, once. `55000`: already sent to its test; `P0002`: no such Custom version.
+- `kb_profile_test_now(p_id: number, p_version: number)` -> `{version, state: "waiting"}`: "Test it" for a version
+  that is `not_tested`, once. It is queued, not started: the Mac takes the queue once each weekday, up to 3 a day. `55000`: already sent to its test; `P0002`: no such Custom version.
 - `test_on_past_prices` (bool, Custom, default true, live, not a net, group `algorithm`): off saves the version as
   `not_tested`; no typed confirmation. **The test never blocks**: start, keep running, side run and "make it the main
   run" answer the same in every state, so no button may be disabled or wait because of it.

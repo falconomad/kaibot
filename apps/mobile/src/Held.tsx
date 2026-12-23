@@ -5,6 +5,8 @@ import { type ReactNode, useEffect, useState } from "react";
 import { anchorFor } from "@kaibot/shared/glow";
 import { pageHeading } from "@kaibot/shared/pagetitle";
 import { hm } from "@kaibot/shared/shellstate";
+import { OFFLINE } from "@kaibot/shared/writes";
+import { useOnline } from "./net";
 import { useFrame, useGate } from "./run";
 import { StandIn } from "./safety/StandIn";
 import { useTheme } from "./theme";
@@ -32,12 +34,12 @@ function useLasting(on: boolean, ms: number): boolean {
 /** A page waits here while there is no run behind it: its skeleton, an error with a retry, or the first screen ("Start
  *  your first paper run"), as on the web. The pages that start a run need none. */
 export function Held({ children }: { children: ReactNode }) {
-  const gate = useGate(), qc = useQueryClient(), path = usePathname(), t = useTheme(), frame = useFrame(), kept = frame?.ctx.asOf;
+  const gate = useGate(), qc = useQueryClient(), path = usePathname(), t = useTheme(), frame = useFrame(), online = useOnline(), kept = frame?.ctx.asOf;
   // Safety waits for the list of runs only, and not for long: Pause buying and Sell everything need none of it (audit 8,
   // W8-1, W8-6). They stay while their question is open or a command is on its way.
   const [held, setHeld] = useState(false), safety = path === "/safety", unread = !!gate && gate.kind !== "none" || (!gate && !!frame && !frame.runsLive), slow = useLasting(safety && unread, 1_500), failed = gate?.kind === "error";
   if (safety && (held || (unread && (slow || failed))))
-    return <Screen anchor="engine" title="Safety" header={gate ? "plain" : undefined} tabs><StandIn run={null} title={failed ? "Your runs couldn't load." : "Your run is still loading."} retry={failed ? gate.retry : () => { void qc.invalidateQueries({ queryKey: ["runs"] }); }} onHeld={setHeld} /></Screen>;
+    return <Screen anchor="engine" title="Safety" header={gate ? "plain" : undefined} tabs><StandIn run={null} title={!online ? OFFLINE.title : failed ? "Your runs couldn't load." : "Your run is still loading."} retry={failed ? gate.retry : () => { void qc.invalidateQueries({ queryKey: ["runs"] }); }} onHeld={setHeld} /></Screen>;
   // the last visit's figures are Home's only: every other page waits for live answers, and offline says so
   if (!gate && kept && path !== "/" && !(safety && frame.runsLive))
     return (

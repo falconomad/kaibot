@@ -6,7 +6,8 @@ import { useCommands } from "@kaibot/shared/commandstore";
 import { flattenWords, runName } from "@kaibot/shared/controlwords";
 import type { Run } from "@kaibot/shared/types";
 import { CONTROL_WORDS, commandFailed } from "@kaibot/shared/useControls";
-import { said } from "@kaibot/shared/writes";
+import { OFFLINE, said } from "@kaibot/shared/writes";
+import { useOnline } from "../net";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { Sheet } from "../ui/Sheet";
@@ -19,7 +20,7 @@ export const STAND_IN = { title: "Part of the Safety page couldn't load.", text:
 
 /** `run` null: no run could be read (yet); the two controls need none. `title`: what is missing then. */
 export function StandIn({ run, retry, title = STAND_IN.title, onHeld }: { run: Run | null; retry: () => void; title?: string; /** a question is open or a command is on its way: this must stay */ onHeld?: (on: boolean) => void }) {
-  const [failed, setFailed] = useState<string | null>(null), [ask, setAsk] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null), [ask, setAsk] = useState(false), online = useOnline();
   // what may be sent, with which key, and what is said of it: lib/commandstate.ts, as on the page itself
   // The overview is not read here, so a run that is paused by the list gets no "Resume buying": this stands in for the
   // controls that only stop things, as on the web, and a pause that is not needed changes nothing (#2097, 1)
@@ -36,7 +37,7 @@ export function StandIn({ run, retry, title = STAND_IN.title, onHeld }: { run: R
   return (
     <Card testID="stand-in">
       <T weight="600" accessibilityRole="alert">{title}</T>
-      {live && <><T size="sm" tone="text2">{STAND_IN.text}</T>
+      {live && <><T size="sm" tone="text2">{online ? STAND_IN.text : OFFLINE.text}</T>
         <Button full primary label={busy === "pause" ? CONTROL_WORDS.sending : main.label} busy={busy !== null} disabled={!main.on} onPressIn={c.main.down} onPressOut={c.main.up} onPress={() => { if (c.main.tap() === "pause") void send("pause"); }} testID="stand-in-pause" />
         <Button full kind="danger" label={CONTROL_WORDS.sell} hint="Asks first" busy={busy !== null} disabled={!sale.on} onPress={() => { setFailed(null); setAsk(true); }} testID="stand-in-sell" /></>}
       {!main.on && !busy && <T size="sm" accessibilityLiveRegion="polite">{STAND_IN.pause}</T>}

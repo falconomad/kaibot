@@ -222,13 +222,25 @@ button, .btn { font: inherit; font-size: var(--t-md); font-weight: 600; min-heig
    colour and nothing but a small area repaints */
 @media (hover: hover) { button:hover:not(:disabled), .btn:hover { background-image: var(--hover-veil); } }
 button:active:not(:disabled), .btn:active { transform: scale(.97); }
-button.primary { background: var(--sea); border-color: var(--sea); color: var(--on-sea); }
-a.btn.primary { background: var(--sea); border-color: var(--sea); color: var(--on-sea); }
 a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
-button.danger { background: transparent; border-color: var(--loss-line); color: var(--loss); }
-/* #1319 (UI-01): the destructive primary, for a button that sells or ends something (Start over, Flatten). Never blue. */
-button.destructive { background: var(--loss); border-color: var(--loss); color: var(--paper); }
-button:disabled { opacity: 0.45; cursor: not-allowed; }
+/* "Soft" buttons (owner's pick, 23 Dec 2026, after Apple's button guide): no outline, a raised face with a small shadow that
+   sinks in under the finger. Plain push buttons, and the classes named here; a button that is a row, a tile, a tab or a
+   bare icon has its own look and no shadow. The :where() keeps this as weak as `button`, so a page's own rule wins. */
+button:where(.primary, .danger:not(.lc-row), .destructive, .btn, .chip-btn, .chart-table-btn, .full, .full-sm, .ctl-back, .rm-quiet, .rules-more,
+  :not([class], [role], .seg *, .range *, .tabs *, .levels *, .lc-head > *, .cp-path *, .cp-rail *, .rb-wall *, .rb-play > *, .how-path *)), a:where(.btn) {
+  border: 0; background-color: var(--raised); box-shadow: var(--lift); }
+:is(button, a.btn).primary { background-color: var(--main-2); background-image: var(--face-main); box-shadow: var(--lift-main); color: var(--on-main); }
+/* a button that leads to a sale or a removal: red words. #1319 (UI-01): `destructive` is the last step, all red, never blue */
+button.danger { color: var(--loss); }
+button.destructive { background-color: var(--end-2); background-image: var(--face-end); box-shadow: var(--lift-end); color: var(--on-main); }
+@media (hover: hover) { :is(button, a.btn).primary:hover:not(:disabled) { background-image: var(--hover-veil), var(--face-main); }
+  button.destructive:hover:not(:disabled) { background-image: var(--hover-veil), var(--face-end); } }
+button:where(.primary, .danger:not(.lc-row), .destructive, .btn, .chip-btn, .chart-table-btn, .full, .full-sm, .ctl-back, .rm-quiet, .rules-more,
+  :not([class], [role], .seg *, .range *, .tabs *, .levels *, .lc-head > *, .cp-path *, .cp-rail *, .rb-wall *, .rb-play > *, .how-path *)):active:not(:disabled), a.btn:active {
+  box-shadow: var(--press); transition-duration: 0s; }
+@media (forced-colors: active), (prefers-contrast: more) { button:where(.primary, .danger:not(.lc-row), .destructive, .btn, :not([class], [role])), a.btn { border: 1px solid; } }
+button:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
+button.danger:disabled, button:not([class], [role]):disabled { background-color: var(--surface-2); } /* white on a white card without its shadow */
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-tag); }
 /* Page headings take focus from script after a page switch (never from Tab), so they show no ring. */
@@ -249,7 +261,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--sea); }
 .tabs button[aria-selected=true] { border-bottom-color: var(--sea); color: var(--ink); }
 .range { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
 .range button { min-height: 44px; min-width: 52px; padding: 0 var(--sp-3); border: 0; background: var(--surface); color: var(--slate); font-size: var(--t-sm); }
-.range button[aria-pressed=true] { background: var(--ink); color: var(--paper); }
+.range button[aria-pressed=true] { background: var(--thumb); color: var(--ink); box-shadow: var(--lift); }
 
 /* ---------- charts ---------- */
 .chart { position: relative; }
@@ -590,8 +602,8 @@ button.more-row { width: 100%; border: 0; border-top: 1px solid var(--line); bor
   /* the value labels have a column of their own beside the line, never on it */
   .potchart.compact :is(.chart, .chart-days) { margin-right: 56px; } .potchart.compact .chart-legend { flex-wrap: nowrap; gap: var(--sp-4); white-space: nowrap; overflow: hidden; } /* token-exempt: "$10,150" at 13 px */
   .potchart.compact .chart svg { height: 170px; }
-  .chart-foot { gap: var(--sp-1); } .chart-foot .chart-views button { padding: 0 var(--sp-3); } .chart-foot .range { padding: var(--sp-1); gap: 0; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); }
-  .chart-foot .range button { background: transparent; border-radius: var(--r-pill); } .chart-foot .range button[aria-pressed=true] { background: var(--ink); }
+  .chart-foot { gap: var(--sp-1); } .chart-foot .chart-views button { padding: 0 var(--sp-3); } .chart-foot .range { padding: var(--sp-1); gap: 0; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--groove); }
+  .chart-foot .range button { background: transparent; border-radius: var(--r-pill); } .chart-foot .range button[aria-pressed=true] { background: var(--thumb); }
   .chart-foot .range button { padding: 0 var(--sp-2); min-width: 44px; }
   .home-band { gap: var(--sp-3); }
 }
@@ -609,13 +621,13 @@ button.more-row { width: 100%; border: 0; border-top: 1px solid var(--line); bor
 
 /* ---------- v4 PR 4: rows (Positions, Activity) and their sheets ---------- */
 .pos-head { display: flex; flex-direction: column; gap: var(--sp-2); }
-.seg { display: inline-flex; align-self: flex-start; padding: var(--sp-1); gap: var(--sp-1); border-radius: var(--r-pill); background: var(--surface); border: 1px solid var(--line); }
+.seg { display: inline-flex; align-self: flex-start; padding: var(--sp-1); gap: var(--sp-1); border-radius: var(--r-pill); background: var(--groove); border: 1px solid var(--line); }
 .seg button { min-height: 44px; min-width: 44px; padding: 0 var(--sp-5); border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text-2); font-size: var(--t-sm); }
-.seg button[aria-selected=true], .seg button[aria-checked=true] { background: var(--text); color: var(--bg); }
+.seg button[aria-selected=true], .seg button[aria-checked=true], .seg-links a[aria-current=page] { background: var(--thumb); color: var(--text); box-shadow: var(--lift); }
 /* page map v6 (#1600, #1601): segments that are links (Portfolio: Open · Closed · Activity; Rules: Rules · Lists) */
 .seg-links a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 var(--sp-4);
   border-radius: var(--r-pill); color: var(--text-2); font-size: var(--t-sm); text-decoration: none; }
-.seg-links a[aria-current=page] { background: var(--text); color: var(--bg); font-weight: 600; }
+.seg-links a[aria-current=page] { font-weight: 600; }
 @media (max-width: 760px) { .seg-links { display: flex; align-self: stretch; padding: var(--sp-hair); } .seg-links a { flex: 1; } }
 .rows { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
 /* the browser lays out and paints a list's rows from the sixth on only when they are near the screen (a page opens
@@ -869,6 +881,7 @@ header.top .ts-chip.red::before { border-color: var(--fail); }
 @media (max-width: 760px) { .navmenu.account-menu { display: none; } }
 /* #1323 (UI-05): the buttons of a confirmation sheet; the pause receipt while it waits */
 .sheet-actions { display: flex; flex-wrap: wrap; gap: var(--sp-3); margin-top: var(--sp-4); }
+.sheet .sheet-actions > button { flex: 1 1 100%; min-height: var(--btn); } /* a choice: the same size, told apart by style */
 .pause-line.warn-text { color: var(--warn-text); }
 
 /* #1332 b: Home's holdings: the day's biggest movers under a quiet line, then "See all N" */

@@ -3,7 +3,7 @@
 // the stand-in, a question that must not open by itself; and the words of a page that takes the stand-in's place.
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mount, q, reducedMotionOn, settle, unmount } from "./a11y/dom";
+import { client, mount, q, reducedMotionOn, settle, unmount } from "./a11y/dom";
 import { Health } from "./pages/Safety";
 import { NOT_SENT } from "./lib/writes";
 import { emptyOverview, paperRun } from "./pages/testkit";
@@ -117,34 +117,73 @@ describe("wiring", () => {
   });
 });
 
-describe("W10-6: an error is over once the server shows that the command arrived", () => {
+describe("W10-6: a lost answer is over once an overview asked for after it shows the command; a refusal never", () => {
   const LOST = "No answer to the command";
   const lose = () => { net.command = async () => { throw new TypeError("Failed to fetch"); }; };
+  const cmd = (kind: string) => ({ kind, ts: new Date().toISOString(), payload: {} });
+  /** The page reads the overview, as Shell does. */
+  const reads = async (x: { status?: string; pending?: unknown[] }) => {
+    const { noteRead } = await import("./lib/commandstore"), r = paperRun({ id: 1, status: x.status ?? "running" } as never);
+    const o = await noteRead(1, async () => ({ ...ov({ pending_commands: (x.pending ?? []) as never }), run: r }));
+    await act(async () => { client.setQueryData(["overview", 1], o); to({ status: "running", pending: [], ...x }); }); await settle(5);
+  };
   it("a pause whose answer was lost: said while nothing is known, gone once the run is paused, and it does not come back", async () => {
     await host(); lose();
     await tap(main());
     expect(page()).toContain(LOST);
-    await act(async () => to({ status: "paused" })); await settle(5);
+    await reads({ status: "paused" });
     expect(page()).not.toContain(LOST);
-    await act(async () => to({ status: "running" })); await settle(5);
+    await reads({ status: "running" });
     expect(page()).not.toContain(LOST);
   });
   it("gone as well once the server lists it", async () => {
     await host(); lose();
     await tap(main());
-    await act(async () => to({ pending: [{ kind: "pause", ts: new Date().toISOString(), payload: {} }] })); await settle(5);
+    await reads({ pending: [cmd("pause")] });
     expect(page()).toContain("Pause sent");
     expect(page()).not.toContain(LOST);
   });
   it("another command in the list is not this one: the error stays", async () => {
     await host(); lose();
     await tap(main());
-    await act(async () => to({ pending: [{ kind: "set_level", ts: new Date().toISOString(), payload: {} }] })); await settle(5);
+    await reads({ pending: [cmd("set_level")] });
     expect(page()).toContain(LOST);
   });
   it("taking a pause back failed while the pause still waits: the error stays", async () => {
-    await host({ pending: [{ kind: "pause", ts: new Date().toISOString(), payload: {} }] }); lose();
+    await host({ pending: [cmd("pause")] }); lose();
     await tap(back());
+    await reads({ pending: [cmd("pause")] });
     expect(page()).toContain(LOST);
+  });
+  /** Paused; Resume is answered, and the overview on the screen is still the one from before it. */
+  const resumed = async () => {
+    await host({ status: "paused" }); await reads({ status: "paused" });
+    later(1_500); await tap(main()); expect(kinds()).toEqual(["resume"]);
+    later(5_000);
+  };
+  it("Resume answered, then Stay paused gets no answer: an overview from before says nothing about it", async () => {
+    await resumed(); lose();
+    await tap(back());
+    expect(kinds()).toEqual(["resume", "pause"]);
+    expect(page()).toContain(LOST);
+    await reads({ status: "paused", pending: [cmd("resume")] }); // only the resume arrived: buying will start again
+    expect(page()).toContain(LOST);
+    await reads({ status: "paused", pending: [cmd("resume"), cmd("pause")] });
+    expect(page()).not.toContain(LOST);
+  });
+  it("Resume answered, then Stay paused is refused: the refusal stays, whatever is read later", async () => {
+    await resumed(); net.command = async () => { throw Object.assign(new Error("not authorised"), { code: "42501" }); };
+    await tap(back());
+    expect(page()).toContain("The command was refused: not authorised");
+    await reads({ status: "paused" });
+    expect(page()).toContain("The command was refused: not authorised");
+  });
+  it("a sale: listed before it was sent again proves nothing, listed after it does", async () => {
+    const old = { ...cmd("flatten_and_stop"), ts: new Date(Date.now() - 180_000).toISOString() };
+    await host({ pending: [old] }); await reads({ pending: [old] }); lose();
+    await tap(row()); await confirmSale();
+    expect(page()).toContain(LOST);
+    await reads({ pending: [old, cmd("flatten_and_stop")] });
+    expect(page()).not.toContain(LOST);
   });
 });

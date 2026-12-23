@@ -16,7 +16,7 @@ import { LEVELS } from "./model";
 import { serverNow } from "./serverclock";
 import { holding, tradedSince } from "./startover";
 import { tradingState } from "./tradingstate";
-import { refusedBy, said } from "./writes";
+import { NOT_SENT, refusedBy, said } from "./writes";
 
 export const FLATTEN_MORE = `${NAME} sends the sales while the market is open and tries again about every 10 seconds. With the market closed they go out at the next open. The run ends when everything is sold.`;
 
@@ -100,9 +100,13 @@ export function useControls(run: Run, read: Overview | undefined, dbDown = false
   const line = ended ? null : pauseLine({ paused, pending: view.pending, sentAt: iso(view.sentAt), appliedAt: iso(c.changed) });
   const others = pending.filter((p) => p.kind !== "pause" && p.kind !== "resume");
   const unread = !held && !book.isPending;
-  // W10-6: a command whose answer was lost, and that the server's later answers show: it arrived, so its error is over
-  const lost = cmd.isError ? cmd.variables.kind : null, queued = lastPauseCommand(overview.pending_commands)?.kind;
-  const arrived = lost === "flatten_and_stop" ? overview.pending_commands.some((p) => p.kind === lost) : lost !== null && (queued ? queued === lost : (lost === "pause") === paused);
+  // W10-6: a command whose answer was lost, and that an overview asked for after it shows: it arrived, so its error is over. An
+  // older overview proves nothing (it may say "paused" while a resume is queued), and a refusal is never over by itself.
+  // Read from the cache, where the answer and the time it landed always belong together
+  const lost = cmd.isError && !refusedBy(cmd.error) && (cmd.error as { message?: unknown } | null)?.message !== NOT_SENT ? cmd.variables.kind : null;
+  const after = lost && c.reread ? qc.getQueryData<Overview>(["overview", run.id]) : undefined, queued = after && lastPauseCommand(after.pending_commands)?.kind;
+  const arrived = !!after && (lost === "flatten_and_stop" ? after.pending_commands.some((p) => p.kind === lost)
+    : queued ? queued === lost : after.run?.status === run.status && (lost === "pause") === paused);
   const { reset } = cmd;
   useEffect(() => { if (arrived) reset(); }, [arrived, reset]);
   return {

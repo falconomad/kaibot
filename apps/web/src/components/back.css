@@ -2,11 +2,11 @@
    the target's 2 px are taken back at the left, so the disc stands on the page's edge like the cards under it. */
 .bk { flex: none; align-self: flex-start; display: inline-flex; align-items: center; gap: var(--sp-2); min-width: var(--tap); min-height: var(--tap); margin-left: calc(var(--sp-hair) * -1);
   padding: 0 var(--sp-hair); border: 0; border-radius: var(--r-pill); background: none; color: var(--ink); font-size: var(--t-sm); font-weight: 500; text-decoration: none; }
-.bk svg { flex: none; box-sizing: border-box; width: 40px; height: 40px; padding: var(--sp-2); border: 1px solid var(--rule-strong); border-radius: var(--r-pill); background: var(--surface);
+.bk svg { flex: none; box-sizing: border-box; width: 40px; height: 40px; padding: var(--sp-2); border-radius: var(--r-pill); background: var(--raised); box-shadow: var(--lift);
   fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform var(--d-fast) var(--ease), background-color var(--d-fast) var(--ease); }
 .bk span { padding-right: var(--sp-2); }
-@media (hover: hover) { .bk:hover { color: var(--ink); } button.bk:hover:not(:disabled) { background-image: none; } .bk:hover svg { background: var(--surface-2); } }
-.bk:active svg { background: var(--surface-2); transform: scale(.94); }
+@media (hover: hover) { .bk:hover { color: var(--ink); } button.bk:hover:not(:disabled) { background-image: none; } .bk:hover svg { background-image: var(--hover-veil); } }
+.bk:active svg { box-shadow: var(--press); transform: scale(.94); }
 /* the title's first line stands in the middle of the button; a long name wraps beside it, never under it */
 .bk-head { display: flex; align-items: flex-start; gap: var(--sp-2); min-width: 0; }
 .bk-head h1 { flex: 0 1 auto; min-width: 0; margin: 0; padding: var(--sp-1) 0; line-height: 36px; overflow-wrap: anywhere; } /* 4 + 36 + 4: the button's 44 */

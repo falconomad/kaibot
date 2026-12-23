@@ -150,3 +150,10 @@ test("W10-2: a save whose answer was lost keeps its key; stored, the page finds 
   expect(await screen.findByText(/^Version 4 saved/)).toBeTruthy();
   expect(sent("kb_profile_save")[2][1].p_idem).toBe(keys[0]);
 });
+test("W10-2: a new profile whose first save lost its answer, then changed on another device: opened without calling that version saved here", async () => {
+  await wizard();
+  answers.kb_profile_save = { ...saved, version: 5, settings: { ...saved.settings, max_names: 12 }, saved: false, level_change_queued: false };
+  await fireEvent.press(await screen.findByRole("tab", { name: /Review/ }));
+  await fireEvent.press(await screen.findByTestId("save"));
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith({ pathname: "/profiles/custom/[id]", params: { id: "12" } }));
+});
