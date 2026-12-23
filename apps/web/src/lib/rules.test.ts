@@ -177,7 +177,7 @@ describe("results (R6): words first, four tiles, nothing invented", () => {
     expect(verdict(q, Date.parse("2026-12-18T15:00:00Z")).head).toBe("Waiting for its test: expected by Fri 18 Dec.");
     expect(verdict(q).body).toContain("once each weekday, up to 3 a day");
     expect(verdict(q).body).not.toMatch(/tells you|will tell|16 Dec|switched on/);
-    expect(subOf(q)).toBe("Waiting for its test, by Fri 18 Dec");
+    expect(ruleRow(q, Date.parse("2026-12-18T15:00:00Z")).sub).toBe("Waiting for its test, by Fri 18 Dec");
     expect(verdict(ruleFrom({ ...raw, state: "queued", result: null })!).head).toBe("Waiting for its test.");
     const cnr = verdict(ruleFrom({ ...raw, state: "could_not_run", result: { missing: "prices for CRWV" } })!).body;
     expect(cnr).toMatch(/^Missing: prices for CRWV\./);
