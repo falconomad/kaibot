@@ -14,6 +14,8 @@ import { said } from "../../lib/writes";
 
 export const TEST_KEY = "test_on_past_prices";
 export const trialsKey = (id: number) => ["profiles", "trials", id] as const;
+/** #2051: the Mac takes the queue once each weekday (New York), at most this many (ops/runner/queue.yaml, profile-trials-<weekday>). */
+const TESTS_A_DAY = 3;
 const CAN_RUN = "You can still run it on paper.";
 const LUCK = "One look at the past. It can be luck.";
 
@@ -42,7 +44,7 @@ export function testWords(t: ProfileTrial): { head: string; lines: string[] } {
   const beat = t.state === "passed";
   switch (t.state) {
     case "not_tested": return { head: "Not tested on past prices", lines: [CAN_RUN] };
-    case "waiting": return { head: "Waiting for its test on past prices", lines: ["Your Mac tests it on its next run. You do not have to wait for it."] };
+    case "waiting": return { head: "Waiting for its test on past prices", lines: [`Your Mac tests saved versions once each weekday, up to ${TESTS_A_DAY} a day. You do not have to wait for it.`] };
     case "running": return { head: "Being tested on past prices now", lines: ["You do not have to wait for it."] };
     case "could_not_run": return { head: "The test on past prices could not run", lines: [...(r?.missing ? [`Why: ${r.missing}.`.replace(/\.\.$/, ".")] : []), CAN_RUN] };
     default: return { head: beat ? "Beat the S&P 500 on past prices" : "Did not beat the S&P 500 on past prices", lines: [
@@ -69,7 +71,7 @@ export function PastTest({ caps, id, version }: { caps: Capabilities; id: number
         <div role="status"><b>{w.head}</b>{w.lines.map((l) => <p key={l} className="muted cp-sent">{l}</p>)}</div>
         {left.length > 0 && <p className="muted cp-sent">Not part of the test: {left.join(", ")}.</p>}
         {now.isError && <p className="cp-err" role="alert">{said(now.error, `The test was not sent: ${(now.error as Error).message}`)}</p>}
-        {t.state === "not_tested" && <button type="button" disabled={now.isPending} onClick={() => now.mutate()}>{now.isPending ? "Sending…" : "Test it now"}</button>}
+        {t.state === "not_tested" && <button type="button" disabled={now.isPending} onClick={() => now.mutate()}>{now.isPending ? "Sending…" : "Test it"}</button>}
       </div>
     </section>
   );

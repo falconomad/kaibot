@@ -154,7 +154,8 @@ fi
 # #1526 (audit 6, D6-5): the two comparisons above are report only, but their WARN (or a source that has not answered
 # on 3 nights in a row) is now an alarm: one /fail ping with the lines (scripts/fetch_alarms.py,
 # src/kaibot/ingest/data_alarms.py; once per night, an engine re-run the same night sends nothing more). Never
-# changes this script's exit code.
+# changes this script's exit code. #2051: a source's outage counts as said only when the ping was delivered
+# (--confirm: not without an address, not after a failed send); until then the next night says it again.
 ALARM="$(.venv/bin/python scripts/fetch_alarms.py --data data --second-source "$SVERDICT" --holdings "$HVERDICT" \
          2>&1 | tail -n 1 || true)"
 if [ "$TO_LOG" != /dev/null ]; then
@@ -162,8 +163,13 @@ if [ "$TO_LOG" != /dev/null ]; then
 fi
 if [ "${ALARM#ALARM}" != "$ALARM" ] && [ -f scripts/healthcheck.py ]; then
   echo "$ALARM"
-  .venv/bin/python scripts/healthcheck.py --env-file "$ENV_FILE" fail "daily data: $ALARM" >/dev/null 2>&1 \
-    || echo "The data alarm's ping could not be sent."
+  if .venv/bin/python scripts/healthcheck.py --env-file "$ENV_FILE" --confirm fail "daily data: $ALARM" \
+       >/dev/null 2>&1; then
+    .venv/bin/python scripts/fetch_alarms.py --data data --delivered >/dev/null 2>&1 \
+      || echo "The data alarm was sent but not recorded: an outage in it is said again tomorrow."
+  else
+    echo "The data alarm's ping could not be sent."
+  fi
 fi
 # #1375: the held stocks' split-adjusted closes and 100-day average into kaibot.daily_close (migration 0076), for the
 # stock sheet's chart. Reads only this store (up to its fetch-complete marker) and writes Supabase with the service
