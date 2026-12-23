@@ -45,9 +45,9 @@ describe("W9-1: a decision already taken comes before the hold's line", () => {
     expect(next(detail(MET, {}, { data_late: LATE }), NOON)).toBe("Next: decision once the prices for Tue 22 Dec arrive");
   });
   it("the row does not say that kaibo has not decided when it has", () => {
-    const row = (standing: object) => noDecisionFacts(multiDayFrom(detail(standing, {}, { data_late: HELD }) as never))[0];
+    const row = (standing: object) => noDecisionFacts(multiDayFrom(detail(standing, {}, { data_late: HELD }) as never), null, undefined, NOON)[0];
     expect(row(MET).text).toBe("The prices for Tue 22 Dec are in; kaibo decides once you have checked them");
-    expect(row(DUE).text).toBe("The prices for Tue 22 Dec are in; kaibo takes its next decision once you have checked them");
+    expect(row(DUE).text).toBe("The prices for Tue 22 Dec are in and wait for your check; the next decision is on Tue 29 Dec");
     expect(JSON.stringify(row(DUE).body)).toContain("What it has already decided still goes out");
     expect(JSON.stringify(row(MET).body)).not.toContain("already decided");
   });
@@ -63,7 +63,7 @@ describe("W9-2: a hold or late prices in force: amber, never 'all good'", () => 
   });
   it("in every calm state: the send window, the market filter, after the close, asleep", () => {
     const late = { data_late: HELD }, wait = "the next decision waits for your check of the daily prices";
-    expect(tradingLine(line(detail(DUE, {}, late), ny("2026-12-23", "15:52")))).toBe(`Heads up — orders are going out now; ${wait}`);
+    expect(tradingLine(line(detail(DUE, {}, late), ny("2026-12-23", "15:52")))).toBe(`Heads up — orders are going out now; the daily prices wait for your check`);
     expect(tradingLine(line(detail(MET, { entry_block: "market_filter_off" }, late), NOON))).toBe(`Heads up — market filter off; ${wait}`);
     expect(tradingLine(line(detail(MET, { state: "market_closed" }, late), ny("2026-12-23", "17:00")))).toBe(`Heads up — ${wait}`);
     const night = line(detail(MET, { state: "stopped" }, late), ny("2026-12-23", "22:00"), RUN, 9000);
@@ -130,5 +130,48 @@ describe("W9-6: a week's orders are those up to its last close", () => {
     const w = weeks(all, 10_000, [o("2026-12-22", "sell", "PG"), o("2026-12-23", "buy", "KO"), o("2026-12-23", "sell", "PM")])[0];
     expect([w.sold, w.bought, w.orders.length]).toEqual([1, 0, 1]);
     expect(w.sentence).not.toMatch(/KO|PM/);
+  });
+});
+
+// QA's review of #2102: a hold stays open after the orders of 23 Dec; checking the prices brings no decision then.
+describe("a hold with no decision waiting", () => {
+  const DONE = { state: "met", decided: "2026-12-22", fill_session: "2026-12-23", sent_on: "2026-12-23" };
+  const held = (session: string) => ({ data_late: [{ ...HELD[0], session }] });
+  const asleep = { engine: { live: false, asleep: true } };
+  it.each([["2026-12-23", "15:58"], ["2026-12-23", "17:10"], ["2026-12-24", "12:00"], ["2026-12-24", "14:00"], ["2026-12-25", "11:00"], ["2026-12-28", "10:00"]])("%s %s: the next decision's date, and apart from it that the prices wait", (day, hm) => {
+    const d = detail(DONE, day === "2026-12-25" ? { next_open: "2026-12-28T14:30:00Z" } : {}, held("2026-12-23")), want = "Next: decision on Tue 29 Dec after the close; the prices for Wed 23 Dec wait for your check";
+    expect(next(d, ny(day, hm))).toBe(want);
+    expect(next(d, ny(day, hm), asleep)).toBe(want);
+    expect(noDecisionFacts(multiDayFrom(d as never), null, undefined, ny(day, hm))[0].text).toBe("The prices for Wed 23 Dec are in and wait for your check; the next decision is on Tue 29 Dec");
+    const s = line(d, ny(day, hm));
+    expect([s.kind, s.waits]).toEqual(["heads_up", "the daily prices wait for your check"]);
+  });
+  it("late prices the same way", () => {
+    expect(next(detail(DONE, {}, { data_late: [{ session: "2026-12-23", rules: [] }] }), ny("2026-12-24", "12:00"))).toBe("Next: decision on Tue 29 Dec after the close; the prices for Wed 23 Dec haven't arrived");
+  });
+  it("the decision day itself: ahead until its close, waiting after it", () => {
+    const d = detail(DONE, {}, held("2026-12-28"));
+    expect(next(d, ny("2026-12-29", "12:00"))).toBe("Next: decision today after the close; the prices for Mon 28 Dec wait for your check");
+    expect(next(detail(DONE, {}, held("2026-12-29")), ny("2026-12-29", "20:00"))).toBe("Next: decision once the prices for Tue 29 Dec are checked");
+    expect(next(detail(DONE, {}, held("2026-12-29")), ny("2026-12-30", "10:00"))).toBe("Next: decision once the prices for Tue 29 Dec are checked");
+  });
+  it("the monthly rule: its own day", () => {
+    const d = detail(DONE, {}, held("2026-12-23")) as { multi_day: { rules: Record<string, unknown> } };
+    d.multi_day.rules = { mom_12_1_band: { last_decision: "2026-11-30", standing: { state: "met", fill_session: "2026-12-01" } } };
+    expect(next(d, ny("2026-12-24", "12:00"))).toBe("Next: decision on Thu 31 Dec after the close; the prices for Wed 23 Dec wait for your check");
+  });
+});
+describe("a decision missed because of the hold (standing still 16 Dec)", () => {
+  it.each([["2026-12-23", "10:00", {}], ["2026-12-24", "13:10", { next_open: "2026-12-28T14:30:00Z" }], ["2026-12-25", "11:00", { next_open: "2026-12-28T14:30:00Z" }]])("%s %s: it waits; no card names Tue 29 Dec", (day, hm, over) => {
+    const d = detail(MET, over, { data_late: HELD }), now = ny(day, hm);
+    expect(next(d, now)).toBe("Next: decision once the prices for Tue 22 Dec are checked");
+    expect(nextDecisionShort(d, now, "Europe/Berlin")).toBe("Waiting");
+    expect(line(d, now).waits).toBe("the next decision waits for your check of the daily prices");
+    // missed for another reason: when it comes is not known, and no later day is named
+    expect(nextDecisionShort(detail(MET, over), now, "Europe/Berlin")).toBeNull();
+    expect(nextDecision(detail(MET, over), now)).toBeNull();
+  });
+  it("on the evening of the decision day the card still says today", () => {
+    expect(nextDecisionShort(detail(MET), ny("2026-12-22", "18:00"), "Europe/Berlin")).toBe("Today after 22:00");
   });
 });

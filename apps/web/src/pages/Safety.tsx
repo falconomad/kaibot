@@ -32,6 +32,7 @@ import { ReconcileAccept } from "../components/ReconcileAccept";
 import { readDeadmanState } from "../lib/deadman";
 import { UNKNOWN_STOPS, holdingsLine } from "../lib/stopfacts";
 import { LOADING_FIGURES, NET_OFF, UNKNOWN_HOLDINGS, UNREAD, checkTally, pauseCaption } from "../lib/safetycards";
+import { newestBeats } from "../lib/engineseen";
 import { healthLink, pageFacts } from "../lib/safetypage";
 import { LEVELS } from "../lib/model";
 import { type ShadowFailing } from "../lib/haltfeed";
@@ -142,8 +143,8 @@ export function Health() {
   const eager = useContext(FoldsEager);
   const openBooks = (ev: { preventDefault(): void }) => { ev.preventDefault(); setSheet("books"); };
   const live = paper && ["scheduled", "running", "paused"].includes(run.status), loading = !q.data && !q.isError;
-  const seen = healthLink(link, q.isError, q.error);
-  const p = q.data ? pageFacts({ h: q.data, chipOf: () => engineChip({ ...(overview ?? {}), heartbeat: q.data.heartbeat } as never, run, q.data.events), run, overview, risk, red, link: seen, stops, dm: dm.data, dmFailed: dm.isError, netsOff: !paper || rp.isSuccess ? profile.netsOff : null, netsFailed: rp.isError }) : null, h = p ? q.data : undefined;
+  const seen = healthLink(link, q.isError, q.error, !!overview), h0 = q.data && { ...q.data, heartbeat: Array.isArray(q.data.heartbeat) ? newestBeats(q.data.heartbeat, overview?.heartbeat) : q.data.heartbeat };
+  const p = h0 ? pageFacts({ h: h0, chipOf: () => engineChip({ ...(overview ?? {}), heartbeat: h0.heartbeat } as never, run, h0.events), run, overview, risk, red, link: seen, stops, dm: dm.data, dmFailed: dm.isError, netsOff: !paper || rp.isSuccess ? profile.netsOff : null, netsFailed: rp.isError, unread: q.isError }) : null, h = p ? h0 : undefined;
   const { hero, chip, view, ts, line, rows = [], lost } = p ?? {}, tally = checkTally(rows);
   const self = view?.checks.find((c) => c.key === "engine"), lag = view && lagFreshness(view.engine?.detail);
   const notes = !!risk && risk.severity !== "ok" && !allRed(risk), breach = risk?.severity === "breach" || !!risk?.red?.length;
