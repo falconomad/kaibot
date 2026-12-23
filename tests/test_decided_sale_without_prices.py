@@ -1,7 +1,8 @@
 """#2087: a sale the rule decided goes out also when the send cannot use the evening's prices any more: the engine
 restarted since the decision and the store moved or lost its marker, or a stock of the plan fails the price check now.
-Both branches planned only the sales left from an earlier send, and that empty plan was journalled as the session's: the
-stock was kept until the rule's next decision. A sale needs no price; buys and resizes do, so they stay out."""
+Both branches planned only the sales left from an earlier send, so the decided sale waited for the late send of the next
+session with usable prices (M9 1.4). A sale needs no price; buys and resizes do, and they still wait for the late send
+(tests/unit/test_m9_late_send.py: nothing is sold or bought twice)."""
 
 from __future__ import annotations
 
