@@ -148,7 +148,9 @@ export function checkTally(rows: CheckRow[]): { text: string; tone?: "red" | "am
 }
 
 /** The caption under Pause buying. "Still sells" only when that is true; "10 seconds" not while kaibo is known to be off. */
-export const pauseCaption = (sells: boolean, on: boolean) => on ? `${sells ? `${SELLS} ` : ""}It applies a command within about 10 seconds; nothing changes here until it does.`
+export const pauseCaption = (sells: boolean, on: boolean, lost: "offline" | "unknown" | null = null) => lost === "offline" ? "This device is offline: no command can be sent from it now."
+  : lost ? `Whether ${NAME} is running is not known now. It applies a command once it runs.`
+  : on ? `${sells ? `${SELLS} ` : ""}It applies a command within about 10 seconds; nothing changes here until it does.`
   : `A command waits until ${NAME} runs again; nothing changes here until it applies it.`;
 export const SELL_NOTE = "Final: no way back. You confirm first.";
 export const UNREAD = `Whether ${NAME} is running could not be read.`;
