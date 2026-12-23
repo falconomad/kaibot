@@ -441,12 +441,14 @@ def evening(session, *, root: Path = ROOT, through: date | None = None, loader: 
 
 
 def main(argv: list[str] | None = None, helper_factory: Callable | None = None) -> int:
+    from kaibot.common.helper_session import TRY_AGAIN_RC, HelperError
+
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--dry-run", action="store_true", help="play the sessions; record nothing")
     a = ap.parse_args(argv)
     if around_close(datetime.now(UTC)):
-        print("side runs: nothing starts around the close; the next run plays what is missing")
-        return 0
+        print("side runs: nothing starts around the close; the job waits")
+        return TRY_AGAIN_RC  # audit 8 O8-7: 0 would spend the job without a session played
     if helper_factory is not None:
         session = helper_factory()
     else:
@@ -464,6 +466,11 @@ def main(argv: list[str] | None = None, helper_factory: Callable | None = None) 
     except HoldoutError as e:
         print(f"side runs: hold-out: {e}")
         return 3
+    except HelperError as e:
+        if not e.missing_function:
+            raise
+        print(f"side runs: the database has no such function yet (migration 0108); the job waits: {e}")
+        return TRY_AGAIN_RC
     print(f"side runs ({LABEL}): {out['played']} sessions played, {len(out['waiting'])} runs waiting")
     return 1 if out["failed"] else 0
 

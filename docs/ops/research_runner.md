@@ -482,6 +482,11 @@ when, and adds one line to that run's comment on its issue. It stays red until t
 neither counts nor clears it. The trial registry mirror after each job is counted the same way. A script nobody will
 run again: as the runner's user, `.venv/bin/python scripts/research_runner.py --clear-failure scripts/<name>.py`.
 
+**A job that waits (audit 8 O8-7, #2039).** A job that ends with exit code 75 could not start yet: the database
+function it calls does not exist (its migration is not applied), or it is the time around the close. It is not marked
+done, posts nothing, counts as no failure and runs again at the next tick; `runner.log` says why. A script that has
+waited for 3 days turns the runner's check red. Today `side_runs` and `profile_trials` do this.
+
 **Logs are rotated.** At the start of each tick, every `data/runner/*.log` over 10 MB is copied to `<name>.1` and
 emptied in place; `.1` to `.4` move up one, and the old `.5` is dropped, so 5 are kept. The per-job logs in
 `data/runner/logs/` are overwritten by each run of the job.
