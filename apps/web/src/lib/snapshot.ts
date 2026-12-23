@@ -8,6 +8,7 @@
 // - display only: the snapshot is never put into the query cache. The shell hands it to Home as placeholder figures; the
 //   header's trading chip, the halt bar, the limit meters and every other page (Safety's Pause and Sell everything
 //   among them) wait for live answers (components/Shell.tsx).
+import { atClock } from "./fmt";
 import type { QueryClient } from "@tanstack/react-query";
 import type { Overview, Run } from "./api";
 import type { Book, SeriesPoint } from "./book";
@@ -94,7 +95,7 @@ export function keepSnapshot(qc: QueryClient, every = SNAP_EVERY_MS): () => void
 }
 
 /** "21:50" on this device's clock. */
-export const asOfTime = (ms: number) => new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(ms);
+const asOfTime = atClock;
 
 /** The line shown with stored figures: never a stored figure without its time. */
 export const asOfLine = (ms: number, online: boolean) => (online ? `as of ${asOfTime(ms)} · updating` : `offline · as of ${asOfTime(ms)}`);

@@ -93,7 +93,7 @@ export interface NextInput {
   /** the engine heartbeat's `detail` */
   detail: unknown;
   /** the engine chip (Shell.engineChip) */
-  engine: { live: boolean; asleep: boolean; journal?: boolean };
+  engine: { live: boolean; asleep: boolean; journal?: boolean; /** this device's own connection is lost: nothing is known of the engine */ lost?: boolean };
   events?: Ev[] | null;
   /** kb_market_notices' sessions, when cached */
   calendar?: string[] | null;
@@ -134,6 +134,7 @@ const FILTER = /market filter (is )?off/i;
 export function nextAction(x: NextInput): string | null {
   const { run, detail, engine } = x;
   if (run.kind !== "paper" || !["scheduled", "running", "paused"].includes(run.status) || engine.journal) return null;
+  if (engine.lost) return null; // W8-9 (audit 8): not known here is not "off"
   if (!engine.live && !engine.asleep) return "Next: nothing new until the engine runs again";
   const md = obj(obj(detail)?.multi_day);
   if (!md || md.book === "ended") return null;

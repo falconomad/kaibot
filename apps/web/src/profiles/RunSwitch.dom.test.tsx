@@ -3,7 +3,9 @@
 // a net off (or the market filter off); kaibo default and Guided never have one.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { all, doing, mount, q, reducedMotionOn, settle, unmount } from "../a11y/dom";
-import { paperRun } from "../pages/testkit";
+import { parseBook } from "../lib/book";
+import { emptyOverview, paperRun } from "../pages/testkit";
+import { RAW_BOOK } from "../pages/testkit-book";
 import { RunBadges } from "./RunBadges";
 import { RunSwitch } from "./RunSwitch";
 import { headerName, runFacts } from "./runs";
@@ -73,11 +75,12 @@ describe("the badges", () => {
   });
 });
 
+const OV = emptyOverview(paperRun({ id: 1 })), BOOK = parseBook(RAW_BOOK, 1);
 describe("the switcher", () => {
   it("names the run and its profile; the menu lists the paper runs with chip, Main, badge, and Add a profile", async () => {
     const main = paperRun({ id: 1, label: "Main run" }), custom = paperRun({ id: 2, label: "Custom test" });
-    await mount(<RunSwitch run={main} runs={[main, custom]} pickRun={() => {}} todayPnl={-63.4} />, { seeds: [
-      { key: ["runProfile", 1], data: rp(1, "default") }, { key: ["runProfile", 2], data: rp(2, "custom", ["net_auto_halts"]) }] });
+    await mount(<RunSwitch run={main} runs={[main, custom]} pickRun={() => {}} overview={OV} />, { seeds: [
+      { key: ["book", 1], data: BOOK }, { key: ["runProfile", 1], data: rp(1, "default") }, { key: ["runProfile", 2], data: rp(2, "custom", ["net_auto_halts"]) }] });
     const btn = q<HTMLButtonElement>("button.kb-runsw")!;
     expect(btn.hasAttribute("aria-label")).toBe(false); // its name is its text
     expect(btn.textContent).toBe("Run: Main run kaibo default. Change run");
@@ -91,7 +94,7 @@ describe("the switcher", () => {
     expect(rows[1].textContent).toContain("Custom");
     expect(rows[1].textContent).toContain("Safety nets off · 1");
     expect(rows[0].querySelector(".kb-badge")).toBeNull();
-    expect(rows[0].textContent).toContain("−$63.40 today");
+    expect(rows[0].textContent).toMatch(/[+−]\$[\d,.]+ (today|on \w{3} \d+ \w{3})/);
     expect(all<HTMLButtonElement>("button").some((b) => b.textContent === "+ Add a profile")).toBe(true);
   });
 

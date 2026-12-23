@@ -9,6 +9,7 @@ import { type Limits, defaultRun, riskStatus, runEndedRed } from "../lib/derive"
 import { meterLimits } from "../lib/endline";
 import { endedByRestart } from "../lib/haltend";
 import { PageSkeleton, skeletonFor } from "./PageSkeleton";
+import { atClock } from "../lib/fmt";
 import { pageHeading } from "../lib/pagetitle";
 import { mainNav } from "../lib/navDirection";
 import { useTabTapTop } from "./tabtop";
@@ -285,7 +286,7 @@ export function engineChip(o: Overview | undefined, run: Run, events?: HealthEve
   // M-2 (#1279): with no connection (the device's, or to the database) a heartbeat this page holds only ages: past its
   // limit it says nothing about the engine. "Connection lost", amber, never "off" or "needs you".
   if (link && (link.offline || link.dbDown) && (!beat || (nowMs - new Date(beat.ts).getTime()) / 1000 > 90)) {
-    const since = link.since !== null ? ` since ${hm(link.since)}` : "";
+    const since = link.since !== null ? ` since ${atClock(link.since)}` : "";
     const what = link.offline ? "this device is offline" : `no answer from ${NAME}'s database`;
     return { dot: "var(--stale)", text: "Connection lost", sub: `${what}${since}`, live: false, asleep: false, lost: true,
       note: `Connection lost: ${what}${since}. Whether ${NAME} is running is unknown here, not off; it does not depend on this device.` };
@@ -384,7 +385,6 @@ export function useOnline(): boolean {
 }
 
 /** "14:05" on this device's clock, for "the figures are from 14:05". */
-const hm = (ms: number) => new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(ms);
 
 /** The pages a tab or a segment opens: a fade, never a push, whatever their depth (page map v6). */
 export const TAB_PAGES = ["/", "/positions", "/activity", DEST.rules, DEST.lists, "/rule", "/safety", "/more", "/results", "/settings", "/how"];
@@ -552,7 +552,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
         <TopNav dot={red.length ? "breach" : dot} />
         <div className="spacer" />
         {/* F5 (#1915): the run switcher, every paper run with its profile chip; "Add a profile" at its foot */}
-        {run.kind === "paper" && <RunSwitch run={run} runs={list} pickRun={pickRun} todayPnl={o?.today?.pnl ?? null} />}
+        {run.kind === "paper" && <RunSwitch run={run} runs={list} pickRun={pickRun} overview={o} />}
         {ts && tsm ? (
           // The accessible name is the chip's own text: "Trading: " and the whole line (its reason kept for screen readers
           // on phones, app.css), never an aria-label, which the phones' compact words ("Sell only · Open") could not
@@ -562,7 +562,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
               next={ts.tone === "ok" || ts.tone === "calm" ? tsm.nextDecision(engineDetail(o?.heartbeat), serverNow()) : null} />
             <FreshNote f={chip.fresh} what={NAME} inline className="hide-sm" />
             {chip.host && <span className="num hide-sm chip-host">· {lastSeenText(chip.host)}</span>}
-            {!!overview.dataUpdatedAt && !stored && <span className="num strip-asof"><span className="sr-only"> · </span>as of {hm(overview.dataUpdatedAt)}</span>}
+            {!!overview.dataUpdatedAt && !stored && <span className="num strip-asof"><span className="sr-only"> · </span>as of {atClock(overview.dataUpdatedAt)}</span>}
           </Link>
         ) : (
           <Link to="/safety" className="chip engine-chip" title={chip.sub}>
@@ -581,7 +581,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
       {/* #886 (W-12): the device has no connection. The figures stay, dated; nothing below is live until it is back. */}
       {!online && (
         <div className="riskstrip warn offline-strip" role="status">
-          <b>This device is offline:</b> the figures below are from {stored ? hm(snapshot.at) : overview.dataUpdatedAt ? hm(overview.dataUpdatedAt) : "the last answer"} and
+          <b>This device is offline:</b> the figures below are from {stored ? atClock(snapshot.at) : overview.dataUpdatedAt ? atClock(overview.dataUpdatedAt) : "the last answer"} and
           do not update until the connection is back. The engine does not depend on this device.
         </div>
       )}
@@ -603,8 +603,8 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
           inserted once, with the strip, instead of being pushed down by it. */}
       {overview.isPending || (stored && pathname !== "/") ? (
         <div className="body body-pending" aria-busy="true"><main id="main" tabIndex={-1}>
-          {stored && !online ? <div className="card" role="status"><b>Offline · as of {hm(snapshot.at)}</b>
-            <span className="muted">This page needs a connection. <Link to="/">Home</Link> shows the figures from {hm(snapshot.at)}.</span></div>
+          {stored && !online ? <div className="card" role="status"><b>Offline · as of {atClock(snapshot.at)}</b>
+            <span className="muted">This page needs a connection. <Link to="/">Home</Link> shows the figures from {atClock(snapshot.at)}.</span></div>
             : <PageSkeleton page={skeletonFor(pathname, search)} title={pageHeading(pathname)} delay={0} />}
         </main></div>
       ) : (

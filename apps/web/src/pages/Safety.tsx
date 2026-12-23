@@ -180,7 +180,7 @@ export function Health() {
       </div>
       {/* the controls stand here in every state: Pause buying and Sell everything never wait for an answer (#1971, #1974) */}
       <div className="safety-controls">{live && <>
-        <Controls run={run} overview={overview ?? blank(run)} caption={pauseCaption(!!hero?.sells, !hero || !!lost || !!chip?.live)} />
+        <Controls run={run} overview={overview ?? blank(run)} caption={pauseCaption(!!hero?.sells, !hero || !!lost || !!chip?.live, !!lost)} />
         {!overview && (overviewError ? <><ErrorState compact what="The run's figures" error={overviewError} retry={retryOverview} /><p className="muted" style={{ margin: 0 }}>{UNKNOWN_HOLDINGS}</p></>
           : <p className="ctl-cap" role="status">{LOADING_FIGURES}</p>)}</>}</div>
 
