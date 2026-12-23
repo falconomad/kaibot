@@ -638,6 +638,16 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         if self.recon.last.diffs and (force or (m is not None and m % RECHECK_MINUTES == 0)):
             self._startup_reconcile("recheck")
 
+    def fresh_reconcile(self, symbols: Sequence[str]) -> dict[str, str]:
+        """Audit 8, T8-2 (#1853): the ledger against the venue again, right before a send that would buy beside an
+        order of an earlier session nobody has read (`LiveDaily._check_unread`): a clean check of this minute stands,
+        an older one or one with a difference is made again. symbol -> why its buy waits (empty: none does)."""
+        ts = self._recon_ts
+        if self.recon.last.diffs or ts is None or not timedelta(0) <= self.now() - ts < timedelta(minutes=1):
+            self._startup_reconcile("before_send")
+        every = "ledger and broker differ (reconciliation)" if self.recon.blocks_every_buy() else None
+        return {s: why for s in symbols if (why := every or self.recon.allows(s, "buy"))}
+
     def _retry_failed_reconcile(self) -> None:
         """#1420 (seed 765383800): a reconciliation whose read failed (`unavailable`) is tried again every
         RECHECK_MINUTES also where the open market's per-minute recheck does not run: after the close, and in the
