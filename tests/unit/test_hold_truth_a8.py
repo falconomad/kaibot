@@ -1,6 +1,6 @@
 """Audit 8, D8-2 and D8-3: while the daily prices are held for a person's check (a mass vendor revision, #1526) every
-text says so and names the cure, and the confirmation starts the engine's fetch again. The hold is the real one: the night
-of 22 Dec 2026, 506 values, the fetch ends with exit 4 and leaves the marker at the session before."""
+text says so and names the cure, and the confirmation starts the engine's fetch again. The hold is the real one: the
+night of 22 Dec 2026, 506 values, the fetch ends with exit 4 and leaves the marker at the session before."""
 
 from __future__ import annotations
 
