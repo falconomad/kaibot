@@ -42,6 +42,7 @@ describe("brand system v1", () => {
     expect(css).toMatch(/@media \(forced-colors: active\), \(prefers-contrast: more\) \{ button[^{]*\{ border: 1px solid; \}/);
     // a link drawn as a button too: `.btn` stands bare, as weak as :where() the base rule kept its outline (23 Dec 2026)
     expect(css).toMatch(/\), \.btn \{\s*border: 0;/);
+    expect(css).toContain(":is(button, a).btn { border: 1px solid; } }");
     // a row in a card is no push button: no shadow of its own
     expect(css).toContain(".danger:not(.lc-row)");
   });

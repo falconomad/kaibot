@@ -233,7 +233,7 @@ button.destructive { background-color: var(--end-2); background-image: var(--fac
 button:where(.primary, .danger:not(.lc-row), .destructive, .btn, .chip-btn, .chart-table-btn, .full, .full-sm, .ctl-back, .rm-quiet, .rules-more,
   :not([class], [role], .seg *, .range *, .tabs *, .levels *, .lc-head > *, .cp-path *, .cp-rail *, .rb-wall *, .rb-play > *, .how-path *)):active:not(:disabled), a.btn:active {
   box-shadow: var(--press); transition-duration: 0s; }
-@media (forced-colors: active), (prefers-contrast: more) { button:where(.primary, .danger:not(.lc-row), .destructive, .btn, :not([class], [role])), a.btn { border: 1px solid; } }
+@media (forced-colors: active), (prefers-contrast: more) { button:where(.primary, .danger:not(.lc-row), .destructive, .btn, :not([class], [role])), :is(button, a).btn { border: 1px solid; } }
 button:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
 button.danger:disabled, button:not([class], [role]):disabled { background-color: var(--surface-2); } /* white on a white card without its shadow */
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }

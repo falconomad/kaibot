@@ -34,5 +34,6 @@ state on every button, a 44 px target, and a destructive action is never the pro
 ## Icons in buttons
 
 - An icon in a button is a line icon of 17 to 19 px in the colour of the button's words, 8 px before them. No circle, tile
-  or colour of its own behind it (owner, 23 Dec 2026), and no typed "+": draw it.
+  or colour of its own behind it (owner, 23 Dec 2026), and no typed "+" beside
+  words: draw it.
 - "Next: ..." and "Back" carry no icon.
