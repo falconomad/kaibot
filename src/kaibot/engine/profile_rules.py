@@ -42,7 +42,8 @@ RULES = ("trend_momentum", "mom_12_1_band", OWN_RULE)
 BOOK_RULE = "trend_momentum"  # the level's live book (config/profiles.yaml): the one the registry's defaults show
 SECTORS = frozenset({"XLB", "XLC", "XLE", "XLF", "XLI", "XLK", "XLP", "XLRE", "XLU", "XLV", "XLY"})
 RULE_FIELDS = ("enter_top_pct", "exit_top_pct", "atr_risk_pct", "schedule", "trend_exit", "max_names",
-               "stop_loss_pct", "take_profit_pct", "trade_day", "new_names_max")
+               "stop_loss_pct", "take_profit_pct", "trade_day", "new_names_max", "stop_swings",
+               "break_even_pct", "trailing_stop_pct", "max_hold_days", "min_hold_days", "trend_exit_days")
 SIGNALS_OF = ("own_signal", "own_signal_2", "own_signal_3")
 WEIGHTS_OF = ("own_weight", "own_weight_2", "own_weight_3")
 # setting -> (the check in strategies/own_signals.py, lowest, highest, what one unit of the rule is in the setting)
@@ -52,8 +53,12 @@ CHECKS = {"check_price_min": ("price", 5, 1000, 1), "check_traded_min": ("traded
 # read only with OWN_RULE; kept, unused, with another rule
 SIGNAL_FIELDS = (*SIGNALS_OF, *WEIGHTS_OF, "own_score", *CHECKS, "check_average", "check_rise_6m", "checks_needed")
 DAYS = ("mon", "tue", "wed", "thu", "fri")
-# the owner's stop loss and take profit (docs/prereg/price_exits.md): setting, the strategy's field, lowest, highest %
-PRICE_EXITS = (("stop_loss_pct", "stop_loss", 1, 50), ("take_profit_pct", "take_profit", 2, 500))
+# the owner's own exits (docs/prereg/price_exits.md): setting, the strategy's field, lowest, highest, and the setting's
+# units in one of the field's (100: percent; 1: ranges; 0: whole sessions)
+PRICE_EXITS = (("stop_loss_pct", "stop_loss", 1, 50, 100), ("take_profit_pct", "take_profit", 2, 500, 100),
+               ("stop_swings", "stop_swings", 0.5, 20, 1), ("break_even_pct", "break_even", 1, 200, 100),
+               ("trailing_stop_pct", "trailing_stop", 1, 50, 100), ("max_hold_days", "max_hold", 2, 750, 0),
+               ("min_hold_days", "min_hold", 2, 250, 0))
 UNIVERSE_FIELDS = ("universe", "universe_sectors", "universe_exclude")
 NOT_SIMULATED = frozenset({"daily_loss_pct", "pass_cap", "net_failsafe_stops", "net_watchdog", "net_deadman",
                            "net_auto_halts", "preopen_review", "run_end_pct"})
@@ -154,9 +159,11 @@ def _strategy(profile: RunProfile, name: str):
         if not isinstance(src["trend_exit"], bool):
             raise ValueError(f"trend_exit={src['trend_exit']!r} must be true or false")
         ch["trend_exit"] = src["trend_exit"]
-    for key, attr, lo, hi in PRICE_EXITS:
+    for key, attr, lo, hi, unit in PRICE_EXITS:
         if src.get(key) is not None:  # null, the default: off
-            ch[attr] = _number(key, src[key], lo, hi) / 100
+            ch[attr] = _number(key, src[key], lo, hi) / unit if unit else _whole(key, src[key], lo, hi)
+    if "trend_exit_days" in src:
+        ch["trend_days"] = int(_choice("trend_exit_days", src["trend_exit_days"], ("50", "100", "200")))
     if name == OWN_RULE:
         ch.update(_own(src))
     if profile.filter_off():
@@ -164,6 +171,8 @@ def _strategy(profile: RunProfile, name: str):
     s = replace(base, **ch)
     if s.exit_top < s.enter_top:
         raise ValueError("exit_top_pct must be at least enter_top_pct")
+    if s.min_hold is not None and s.max_hold is not None and s.min_hold > s.max_hold:
+        raise ValueError("min_hold_days must be at most max_hold_days")
     return s
 
 

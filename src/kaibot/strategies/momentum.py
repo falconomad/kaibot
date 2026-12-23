@@ -63,6 +63,14 @@ class DailyContext:
     fill_session: date  # the session its orders fill on (T + 1)
     view: Any  # engine.daily.DailyView, rows <= view.k only
     held: dict[str, float] = field(default_factory=dict)
+    opened: dict[str, object] = field(default_factory=dict)  # symbol -> the session of its first buy, where known
+
+
+def held_sessions(data, k: int, opened: object) -> int | None:
+    """Sessions between the first buy and row k of the daily data (0: bought at that close); None when unknown."""
+    if opened is None:
+        return None
+    return max(0, k - int(np.searchsorted(data.dates, np.datetime64(str(opened)[:10]))))
 
 
 # ---------------------------------------------------------------- calendar
@@ -131,10 +139,11 @@ def momentum_score(c: np.ndarray, ok: np.ndarray, lookbacks: tuple[int, ...]) ->
     return np.mean(ranks, axis=0)
 
 
-def below_average(c: np.ndarray) -> np.ndarray:
-    """The last close is below its 100-session simple average (True also when there are not 100 closes)."""
-    w = c[-SMA_STOCK:]
-    avg = w.mean(axis=0) if w.shape[0] == SMA_STOCK else np.full(c.shape[1], np.nan)
+def below_average(c: np.ndarray, n: int = SMA_STOCK) -> np.ndarray:
+    """The last close is below its n-session simple average, 100 in every registered rule (True also when there are
+    not n closes)."""
+    w = c[-n:]
+    avg = w.mean(axis=0) if w.shape[0] == n else np.full(c.shape[1], np.nan)
     with np.errstate(invalid="ignore"):
         return ~(c[-1] >= avg)
 
@@ -194,9 +203,15 @@ class _Momentum:
     # M38 B5 (#1909): a Custom profile's own settings; the defaults are the registered rules, unchanged
     cadence: str | None = None  # one of CADENCES: when it decides (None: the rule's own day)
     trend_exit: bool = True  # False: a held name is sold only when it leaves the top band (never bought broken)
-    # the single rule builder (docs/prereg/price_exits.md), both off in every registered rule: shares of what was paid
-    stop_loss: float | None = None  # sold after a close this far below the average price paid
-    take_profit: float | None = None  # sold after a close this far above it
+    # the single rule builder (docs/prereg/price_exits.md), all off in every registered rule; read on each close
+    stop_loss: float | None = None  # sold after a close this share below the average price paid
+    stop_swings: float | None = None  # sold after a close this many normal days' ranges below it
+    break_even: float | None = None  # once a close was this share above it: sold after a close at or below it
+    trailing_stop: float | None = None  # sold after a close this share below the highest close since the buy
+    take_profit: float | None = None  # sold after a close this share above the average price paid
+    max_hold: int | None = None  # sold at the close of the session this many after the first buy
+    min_hold: int | None = None  # its rank does not sell it before this many sessions; every other exit still does
+    trend_days: int = SMA_STOCK  # the average of the trend exit
     weekday: int = DECISION_WEEKDAY  # with a weekly cadence: the session its orders go out (Monday = 0)
     new_names: int | None = None  # at most this many stocks it does not hold yet in one decision (None: no such cap)
 
@@ -225,11 +240,15 @@ class _Momentum:
         keep_top = set(order[:math.ceil(self.exit_top * n)].tolist())
         col = v.col
         sell: dict[str, str] = {}
+        ranked = set(order.tolist()) if self.min_hold is not None else set()
         for sym in ctx.held:
             j = col(sym)
             reason = sell_if(j) if self.trend_exit else None
             if reason is None and j not in keep_top:
-                reason = "rank"  # out of the top band, or no longer in the ranked universe (choice 6 / 4)
+                # out of the top band, or no longer in the ranked universe (choice 6 / 4)
+                n_held = held_sessions(v.d, v.k, ctx.opened.get(sym)) if j in ranked else None
+                young = n_held is not None and n_held + 1 < self.min_hold  # its sale would fill one session later
+                reason = None if young else "rank"
             if reason is not None:
                 sell[sym] = reason
         keep = [s for s in ctx.held if s not in sell]
@@ -328,7 +347,7 @@ class TrendMomentum(_Momentum):
 
     @property
     def warmup(self) -> int:
-        return max(self.reg_window, SMA_STOCK, MOVE_WINDOW + 1, SMA_MARKET)
+        return max(self.reg_window, self.trend_days, MOVE_WINDOW + 1, SMA_MARKET)
 
     def own_day(self, prev: date, fill: date) -> bool:
         return is_weekly_decision(prev, fill)
@@ -337,9 +356,9 @@ class TrendMomentum(_Momentum):
         return self.resize and week_number(fill) % 2 == 0
 
     def signals(self, v):
-        c = v.close(max(self.reg_window, SMA_STOCK, MOVE_WINDOW + 1))
+        c = v.close(max(self.reg_window, self.trend_days, MOVE_WINDOW + 1))
         score = regression_score(c[-self.reg_window:])
-        below, gap = below_average(c), big_move(c[-(MOVE_WINDOW + 1):])
+        below, gap = below_average(c, self.trend_days), big_move(c[-(MOVE_WINDOW + 1):])
         ok = v.ok()
 
         def sell_if(j: int) -> str | None:
@@ -348,18 +367,18 @@ class TrendMomentum(_Momentum):
         return score, ok, sell_if
 
     def readings(self, v, j: int, as_of: str) -> list[dict]:
-        c = v.close(max(SMA_STOCK, MOVE_WINDOW + 1))[:, j]
-        w = c[-SMA_STOCK:]
-        avg = float(w.mean()) if w.shape[0] == SMA_STOCK else math.nan
+        c = v.close(max(self.trend_days, MOVE_WINDOW + 1))[:, j]
+        w = c[-self.trend_days:]
+        avg = float(w.mean()) if w.shape[0] == self.trend_days else math.nan
         trend = (float(c[-1]) / avg - 1) * 100 if math.isfinite(avg) and avg > 0 else None
         with np.errstate(invalid="ignore", divide="ignore"):
             r = np.abs(c[1:] / c[:-1] - 1)[-MOVE_WINDOW:]
         r = r[np.isfinite(r)]
         move = float(r.max()) * 100 if len(r) else None
-        below = bool(below_average(c[:, None])[0])
+        below = bool(below_average(c[:, None], self.trend_days)[0])
         gap = bool(big_move(c[-(MOVE_WINDOW + 1):, None])[0])
         return [{"code": "trend", "reading_pct": None if trend is None else round(trend, 2), "threshold_pct": 0.0,
-                 "window_days": SMA_STOCK, "met": below, "as_of": as_of},
+                 "window_days": self.trend_days, "met": below, "as_of": as_of},
                 {"code": "gap", "reading_pct": None if move is None else round(move, 2),
                  "threshold_pct": round(MOVE_MAX * 100, 6), "window_days": MOVE_WINDOW, "met": gap, "as_of": as_of,
                  # #1207: how long the stock stays not buyable after the move (0 when there is none)

@@ -51,3 +51,23 @@ The engine's decision core with SimBroker, cost model v2, 15:50 fills where minu
 
 None. The settings are part of a Custom configuration: its runs log in family `custom`, variant `config_replay`, one trial
 per tested version, and can never pass Gate B or C. Never real money.
+
+## Amendment 1 (23 Dec 2026, before any run): more exits
+
+The owner, 23 Dec 2026, 12:18 and 12:41 Berlin. Migration 0116. Each is off by default and, unless said otherwise, is
+judged and sold exactly as the two above. "Since the buy" is since the session of the first buy of the shares held.
+
+- **Stop by its own swings** (`stop_swings`, 0.5 to 20): a close at or below `paid x (1 - n x s)`, where `s` is ATR(20) over
+  the price at the close before the first buy. It is fixed while the stock is held.
+- **No loss after a gain** (`break_even_pct`, 1 to 200%): once a close since the buy was this far above the price paid, a
+  close at or below the price paid sells it.
+- **Trailing stop** (`trailing_stop_pct`, 1 to 50%): a close this far below the highest close since the buy, that session's
+  own included, on one share basis.
+- **Longest time held** (`max_hold_days`, 2 to 750 sessions): sold at the close of that session, counted from the first buy.
+- **Shortest time held** (`min_hold_days`, 2 to 250 sessions): until then its place in the ranking does not sell it. Every
+  other exit does, and so does leaving the index or the owner's choice of stocks.
+- **The trend exit's average** (`trend_exit_days`): 50, 100 (as registered) or 200 sessions, for `trend_momentum` and
+  `own_rule`; `mom_12_1_band` has no trend exit.
+- **When several hold,** the reason recorded is the first of: stop loss, own swings, no loss after a gain, trailing stop, take
+  profit, longest time. The sale is the same.
+- **Neighbours, fill model and pass marks:** unchanged.

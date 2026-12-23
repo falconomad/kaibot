@@ -71,7 +71,7 @@ from kaibot.replay.history import BarHistory
 from kaibot.risk.gate import BOOK_HARD_CEILINGS, BookLimits, RiskPolicy
 from kaibot.risk.portfolio import Instrument, PortfolioBuilder
 from kaibot.strategies.base import Event, TargetList
-from kaibot.strategies.momentum import RESIZE_BUFFER, SMA_MARKET, DailyContext, market_on
+from kaibot.strategies.momentum import RESIZE_BUFFER, SMA_MARKET, DailyContext, held_sessions, market_on
 
 FILL_SESSIONS = 5  # a missing close carries the last one for at most 5 sessions (both pre-registrations)
 MIN_PRICE, MIN_ADV = 5.0, 50e6  # the universe filter: price >= $5, 20-day average dollar volume >= $50M
@@ -342,43 +342,77 @@ def builder_sizing(builder: PortfolioBuilder, tl: TargetList, held: Mapping[str,
 # ---------------------------------------------------------------- the decision core shared with the live path
 
 
+Lot = tuple[float, object]  # a holding's average price paid a share, and the session of its first buy (date or text)
+
+
 def decide_after_close(strategy, data: DailyData, k: int, fill_session: date,
-                       held: Mapping[str, float]) -> TargetList | None:
+                       held: Mapping[str, float], lots: Mapping[str, Lot] | None = None) -> TargetList | None:
     """After the close of session k: the strategy reads the daily bars up to that close (`data.view(k)`, nothing
-    after row k) and its own book (`held`: symbol -> shares) and returns its target list for `fill_session`, or
-    None on a day it does not decide. The research runner and the live daily path (engine/live_daily.py) both call
-    exactly this (decision 15: one decision core)."""
-    ctx = DailyContext(Event.AFTER_CLOSE, data.day(k), fill_session, data.view(k), dict(held))
+    after row k) and its own book (`held`: symbol -> shares; `lots`: what was paid and since when, for the owner's
+    shortest holding time) and returns its target list for `fill_session`, or None on a day it does not decide. The
+    research runner and the live daily path (engine/live_daily.py) both call exactly this (decision 15: one decision
+    core)."""
+    ctx = DailyContext(Event.AFTER_CLOSE, data.day(k), fill_session, data.view(k), dict(held),
+                       {s: d for s, (_, d) in (lots or {}).items()})
     return strategy.on_event(ctx)
 
 
-STOP_LOSS, TAKE_PROFIT = "stop_loss", "take_profit"
+PRICE_EXITS = ("stop_loss", "stop_swings", "break_even", "trailing_stop", "take_profit", "max_hold")
 
 
 def has_price_exits(strategy) -> bool:
-    return getattr(strategy, "stop_loss", None) is not None or getattr(strategy, "take_profit", None) is not None
+    return any(getattr(strategy, f, None) is not None for f in PRICE_EXITS)
 
 
-def price_exits(strategy, data: DailyData, k: int, paid: Mapping[str, float]) -> dict[str, str]:
-    """After the close of session k, decision day or not: the held names whose close reached the owner's stop loss or
-    take profit (docs/prereg/price_exits.md) -> which. `paid`: symbol -> the average price paid, in the shares of
-    session k. They are sold at the next close, like a sale of the target list. No close that day, no column or no
-    price paid: no sale. Shared by the research runner, side runs and the live path (decision 15)."""
-    stop, take = getattr(strategy, "stop_loss", None), getattr(strategy, "take_profit", None)
+def price_exits(strategy, data: DailyData, k: int, lots: Mapping[str, Lot]) -> dict[str, str]:
+    """After the close of session k, decision day or not: the held names one of the owner's own exits sells
+    (docs/prereg/price_exits.md) -> which, the first of `PRICE_EXITS` that holds. The price paid is in the shares of
+    session k. They are sold at the next close, like a sale of the target list. No close that day, no column or no price
+    paid: no sale. Shared by the research runner, side runs and the live path (decision 15)."""
     out: dict[str, str] = {}
-    if stop is None and take is None:
+    if not has_price_exits(strategy):
         return out
-    for sym, cost in paid.items():
+    stop, swings, even, trail, take, longest = (getattr(strategy, f, None) for f in PRICE_EXITS)
+    for sym, (cost, opened) in lots.items():
         j = data._col.get(sym)
         px = float(data.raw_c[k, j]) if j is not None else math.nan
         if not (math.isfinite(px) and px > 0 and math.isfinite(cost) and cost > 0):
             continue
         # a half-millionth of slack: a close exactly at the level counts, whatever the last binary digit says
-        if stop is not None and px <= cost * (1 - stop) * (1 + 5e-7):
-            out[sym] = STOP_LOSS
-        elif take is not None and px >= cost * (1 + take) * (1 - 5e-7):
-            out[sym] = TAKE_PROFIT
+        low, high = px * (1 - 5e-7), px * (1 + 5e-7)
+        n = held_sessions(data, k, opened) if swings is not None or even is not None or trail is not None \
+            or longest is not None else None  # sessions since the first buy, this one not counted
+        peak = _peak(data, k, j, n, px) if n is not None and (even is not None or trail is not None) else None
+        swing = _swing(data, k - n - 1, j) if n is not None and swings is not None else None
+        if stop is not None and low <= cost * (1 - stop):
+            out[sym] = "stop_loss"
+        elif swing is not None and low <= cost * (1 - swings * swing):
+            out[sym] = "stop_swings"
+        elif even is not None and peak is not None and peak * (1 + 5e-7) >= cost * (1 + even) and low <= cost:
+            out[sym] = "break_even"
+        elif trail is not None and peak is not None and low <= peak * (1 - trail):
+            out[sym] = "trailing_stop"
+        elif take is not None and high >= cost * (1 + take):
+            out[sym] = "take_profit"
+        elif longest is not None and n is not None and n + 1 >= longest:  # sold at the next close: n + 1 sessions
+            out[sym] = "max_hold"
     return out
+
+
+def _peak(data: DailyData, k: int, j: int, n: int, px: float) -> float:
+    """The highest close since the first buy (that session's own included), in the shares of session k."""
+    w = data.sig_c[max(0, k - n):k + 1, j]
+    now = w[-1]
+    return float(np.nanmax(w)) * px / float(now) if math.isfinite(now) and now > 0 else px
+
+
+def _swing(data: DailyData, row: int, j: int) -> float | None:
+    """A normal day's range (ATR 20) as a share of the price at the close before the first buy: fixed while it is
+    held, so a stock that gets jumpy does not move its own stop away. None when it is not known."""
+    if row < 0:
+        return None
+    a, p = float(data.atr20[row, j]), float(data.px[row, j])
+    return a / p if math.isfinite(a) and a > 0 and math.isfinite(p) and p > 0 else None
 
 
 def plan_session(builder: PortfolioBuilder, tl: TargetList | None, name: str,
@@ -689,9 +723,10 @@ class RunLedger:
         """symbol -> (shares, last mark)."""
         return {sym: (s.qty, s.mark) for (st, sym), s in self.lb.sleeves.items() if st == self.strategy and s.qty > 0}
 
-    def costs(self) -> dict[str, float]:
-        """symbol -> the average price paid a share, fees included, in today's shares (`price_exits`)."""
-        return {sym: s.avg_cost for (st, sym), s in self.lb.sleeves.items() if st == self.strategy and s.qty > 0}
+    def lots(self) -> dict[str, Lot]:
+        """symbol -> (the average price paid a share, fees included, in today's shares; the first buy's session)."""
+        return {sym: (s.avg_cost, s.opened) for (st, sym), s in self.lb.sleeves.items()
+                if st == self.strategy and s.qty > 0}
 
     def exposure(self) -> float:
         return sum(s.qty * s.mark for s in self.lb.sleeves.values() if s.mark is not None)
@@ -1021,10 +1056,11 @@ def run_daily(strategy, data: DailyData, pol: RiskPolicy, i0: int, i1: int, *, f
     def decide(k: int) -> None:
         """After the close of session k: the strategy's target list for session k + 1."""
         clock.set(_at(data.day(k), AFTER_CLOSE))
-        tl = decide_after_close(strategy, data, k, data.day(k + 1), {s: q for s, (q, _) in led.held().items()})
+        tl = decide_after_close(strategy, data, k, data.day(k + 1), {s: q for s, (q, _) in led.held().items()},
+                                led.lots())
         if tl is not None:
             run.targets[k + 1] = tl
-        pending.update(price_exits(strategy, data, k, led.costs()))  # the owner's stop loss and take profit
+        pending.update(price_exits(strategy, data, k, led.lots()))  # the owner's own exits
 
     def send(i: int, targets: list[Target], pol_: ExecutionPolicy) -> None:
         """The target loop, in the plan's order (the venue fills a print in the order the orders arrived)."""

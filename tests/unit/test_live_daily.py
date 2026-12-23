@@ -82,6 +82,10 @@ class SimAccount:
     def held(self, strategy):
         return {s: (sl.qty, sl.mark) for (st, s), sl in self.book.sleeves.items() if st == strategy and sl.qty > 0}
 
+    def lots(self, strategy):  # as EngineAccount.lots
+        return {s: (float(sl.avg_cost), sl.opened) for (st, s), sl in self.book.sleeves.items()
+                if st == strategy and sl.qty > 1e-9}
+
     def costs(self, strategy):  # #1782: as EngineAccount.costs (the book check at send values an unpriced holding)
         return {s: float(sl.avg_cost) for (st, s), sl in self.book.sleeves.items() if st == strategy and sl.qty > 1e-9}
 

@@ -16,7 +16,7 @@ from test_side_runs import fx as _fx
 
 from kaibot.engine import live_daily as ld
 from kaibot.engine import profile_rules as pr
-from kaibot.engine.daily import has_price_exits, momentum_limits, price_exits, run_daily
+from kaibot.engine.daily import decide_after_close, has_price_exits, momentum_limits, price_exits, run_daily
 from kaibot.evaluation import side_runs as sr
 from kaibot.strategies import momentum as mom
 
@@ -31,7 +31,7 @@ def builder(s):
 
 def exits(close, paid=100.0, stop=None, take=None):
     d = SimpleNamespace(_col={"A": 0}, raw_c=np.array([[close]]))
-    return price_exits(SimpleNamespace(stop_loss=stop, take_profit=take), d, 0, {"A": paid})
+    return price_exits(SimpleNamespace(stop_loss=stop, take_profit=take), d, 0, {"A": (paid, None)})
 
 
 @pytest.mark.parametrize("close,stop,take,want", [
@@ -53,7 +53,99 @@ def test_a_close_exactly_at_the_level_counts(paid, pct):
 def test_no_price_paid_or_no_column_is_no_sale(paid):
     assert exits(50.0, paid, stop=0.08) == {}
     d = SimpleNamespace(_col={}, raw_c=np.array([[50.0]]))
-    assert price_exits(BOTH, d, 0, {"A": 100.0}) == {}
+    assert price_exits(BOTH, d, 0, {"A": (100.0, None)}) == {}
+
+
+# ------------------------------------------------------------------ the exits that look back to the first buy
+
+
+DAYS = np.arange("2026-01-05", "2026-03-06", dtype="datetime64[D]")
+DAYS = DAYS[np.is_busday(DAYS)]
+
+
+def path(closes, atr=2.0, raw=None):
+    """A stock's closes, one a session; bought at the close of session 1 (100) unless the test says otherwise."""
+    c = np.asarray(closes, dtype=float)[:, None]
+    r = c if raw is None else np.asarray(raw, dtype=float)[:, None]
+    return SimpleNamespace(_col={"A": 0}, dates=DAYS[:len(c)], sig_c=c, raw_c=r, px=r, atr20=np.full_like(c, atr))
+
+
+def last(d, paid=100.0, opened=1, **kw):
+    return price_exits(replace(TREND, **kw), d, len(d.dates) - 1, {"A": (paid, str(d.dates[opened]))}).get("A")
+
+
+def test_the_trailing_stop_follows_the_highest_close_since_the_buy():
+    assert last(path([200, 100, 120, 108.1]), trailing_stop=0.10) is None
+    assert last(path([200, 100, 120, 108.0]), trailing_stop=0.10) == "trailing_stop"  # 200 was before the buy
+    assert last(path([90, 100, 95, 90]), trailing_stop=0.10) == "trailing_stop"  # the buy's own close counts
+
+
+def test_a_split_is_not_a_fall():
+    d = path([50, 50, 60, 58], raw=[100, 100, 120, 58])  # two for one before the last session: paid 50 a share now
+    assert last(d, paid=50.0, trailing_stop=0.10) is None and last(d, paid=50.0, stop_loss=0.10) is None
+    assert last(path([50, 50, 60, 54], raw=[100, 100, 120, 54]), paid=50.0, trailing_stop=0.10) == "trailing_stop"
+
+
+def test_no_loss_after_a_gain():
+    assert last(path([100, 100, 110, 100.0]), break_even=0.10) == "break_even"
+    assert last(path([100, 100, 109.9, 90]), break_even=0.10) is None  # it never was up enough
+    assert last(path([100, 100, 110, 100.1]), break_even=0.10) is None
+
+
+def test_the_stop_by_its_own_swings_is_fixed_at_the_buy():
+    d = path([100, 100, 97, 94.0])
+    d.atr20[1:] = 50.0  # it got jumpy after the buy: its stop stays three times 2% below
+    assert last(d, stop_swings=3) == "stop_swings"
+    assert last(path([100, 100, 97, 94.1]), stop_swings=3) is None
+    assert last(path([100, 50]), opened=0, stop_swings=3) is None  # no session before the buy: not known, no sale
+
+
+def test_the_longest_time_held_counts_to_the_sale():
+    flat = [100] * 12
+    got = [last(path(flat[:n]), max_hold=5) for n in range(2, 9)]
+    assert got == [None] * 4 + ["max_hold"] * 3  # bought in session 1, sold at the close of session 6
+    assert price_exits(replace(TREND, max_hold=2, trailing_stop=0.01, stop_swings=1, break_even=0.01), path(flat), 11,
+                       {"A": (100.0, None)}) == {}  # since when is not known: only the price paid can sell
+
+
+def test_the_first_reason_that_holds_is_named():
+    d = path([100, 100, 130, 80])
+    every = {"stop_loss": 0.1, "stop_swings": 3, "break_even": 0.1, "trailing_stop": 0.1, "max_hold": 2}
+    for name in ("stop_loss", "stop_swings", "break_even", "trailing_stop", "max_hold"):
+        assert last(d, **every) == name
+        every.pop(name)
+
+
+def test_min_hold_stops_the_ranking_only(data):
+    s = replace(TREND, trend_exit=False, min_hold=10, market_filter=False)
+    k = next(k for k in range(I0, I1) if s.decision_day(data.day(k), data.day(k + 1)))
+    ctx_day, view = data.day(k + 1), data.view(k)
+    order = mom.ranking(*s.signals(view)[:2])
+    bad = data.symbols[int(order[-1])]
+    out = next(data.symbols[j] for j in range(len(data.symbols)) if j not in set(order.tolist()) and j != data.spy)
+    since = lambda n: str(data.day(k + 1 - n))  # noqa: E731  (n sessions held at the close it would be sold at)
+
+    def sells(sym, n, strategy=s):
+        tl = decide_after_close(strategy, data, k, ctx_day, {sym: 1.0}, {sym: (100.0, since(n))})
+        return tl.features["sell"].get(sym)
+
+    assert sells(bad, 9) is None and sells(bad, 10) == "rank" and sells(bad, 9, TREND)
+    assert sells(out, 2) == "rank"  # out of the index or the owner's stocks: sold whatever its age
+    broken = next((data.symbols[int(j)] for j in order if TREND.signals(view)[2](int(j))), None)
+    assert broken is None or sells(broken, 2, replace(s, trend_exit=True)) in ("trend", "gap")
+
+
+@pytest.mark.parametrize("n", [50, 200])
+def test_the_trend_exit_uses_the_chosen_average(data, n):
+    s = replace(TREND, trend_days=n)
+    v = data.view(I1)
+    c = data.sig_c[I1 - n + 1:I1 + 1]
+    broken = s.signals(v)[2]
+    for j in np.flatnonzero(data.ok[I1])[:40]:
+        if broken(int(j)) != "gap":
+            assert (broken(int(j)) == "trend") == (not c[-1, j] >= c[:, j].mean())
+    sym = next(data.symbols[int(j)] for j in np.flatnonzero(data.ok[I1]))
+    assert s.readings(v, data.col(sym), "x")[0]["window_days"] == n
 
 
 def test_every_registered_rule_has_them_off():
@@ -111,6 +203,18 @@ def test_the_live_path_sells_what_the_replay_sells(data, tmp_path):
     assert not shown & {b["session"] for b in rest}  # the dashboard's plan stays the last decision
 
 
+MANY = replace(TREND, trailing_stop=0.05, break_even=0.03, stop_swings=3, max_hold=30, min_hold=8, trend_days=50)
+
+
+def test_the_live_path_and_the_replay_agree_on_every_exit(data, tmp_path):
+    ref = reference(data, MANY, builder(MANY))
+    h = Harness(data, MANY, builder(MANY), tmp_path)
+    h.run()
+    assert venue_orders(h.broker) == venue_orders(ref.broker) and venue_fills(h.broker) == venue_fills(ref.broker)
+    why = {w for *_, b in h.journal.entries(kinds=("md_decision",)) for w in (b.get("exits") or {}).values()}
+    assert why >= {"trailing_stop", "break_even", "max_hold"}, why
+
+
 @pytest.mark.parametrize("where", ["after_decision", "after_send", "before_booking"])
 def test_a_restart_sells_once(data, tmp_path, where):
     ref = reference(data, BOTH, builder(BOTH))
@@ -124,11 +228,14 @@ def test_a_restart_sells_once(data, tmp_path, where):
 def test_a_side_run_sells_what_the_replay_sells(fx, monkeypatch):
     d, i0 = fx
     monkeypatch.setattr(sr, "MAX_SESSIONS", 60)
-    srv = Server(custom(d, i0, stop_loss_pct=5, take_profit_pct=8))
+    srv = Server(custom(d, i0, stop_loss_pct=5, take_profit_pct=8, trailing_stop_pct=6, max_hold_days=20,
+                        min_hold_days=8, break_even_pct=4, stop_swings=2.5, trend_exit_days="50"))
     for i in range(i0 + 5, i0 + 41, 5):  # several evenings, so the exits cross the saved state
         evening(srv, d, i)
     rule, pol, p = sr.rule_for(srv.runs[1], srv.runs[1]["versions"][0], False)
-    assert (rule.strategy.stop_loss, rule.strategy.take_profit) == (0.05, 0.08)
+    s = rule.strategy
+    assert (s.stop_loss, s.take_profit, s.trailing_stop, s.max_hold, s.min_hold, s.break_even, s.stop_swings,
+            s.trend_days) == (0.05, 0.08, 0.06, 20, 8, 0.04, 2.5, 50)
     ref = run_daily(rule.strategy, pr.profile_view(p, d), pol, i0, i0 + 40, equity0=25_000.0, builder=rule.builder,
                     keep_open=True)
     fills = [(x["symbol"], x["side"], x["qty"]) for day in srv.days[1] for x in day["ledger"] if x["kind"] == "fill"]

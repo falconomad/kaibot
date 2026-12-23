@@ -39,7 +39,8 @@ RULE_KEYS: frozenset[str] = frozenset({"universe", "universe_sectors", "universe
                                        "trade_day", "new_names_max", "own_signal_3", "own_weight", "own_weight_2",
                                        "own_weight_3", "own_score", "check_price_min", "check_traded_min",
                                        "check_jump_max", "check_average", "check_near_high", "check_rsi_max",
-                                       "check_rise_6m", "checks_needed"})
+                                       "check_rise_6m", "checks_needed", "stop_swings", "break_even_pct",
+                                       "trailing_stop_pct", "max_hold_days", "min_hold_days", "trend_exit_days"})
 # B4 (#1908): the per-run net switches the engine honours (Custom only).
 NET_SWITCHES: frozenset[str] = frozenset({"pass_cap", "net_auto_halts"})
 # B4 part 2: read by the backup guard (engine/watchdog.py, `main_run_net_off`) and by the database dead-man (0109)

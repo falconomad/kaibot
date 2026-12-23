@@ -339,8 +339,9 @@ def play(run: Mapping, day: date, nxt: date, data: DailyData, nofilter_trial: ob
         kept = {s: data.dropped[s] for s in held if s in data.dropped}
         outside = {s: NOT_IN_VIEW for s in held if s not in known and s not in kept}
         mine = {s: p.qty for s, p in held.items() if s not in kept and s not in outside}
-        tl = decide_after_close(rule.strategy, view, i, nxt, mine)
-        exits = price_exits(rule.strategy, view, i, {s: held[s].cost / held[s].qty for s in mine if held[s].qty > 0})
+        lots = {s: (held[s].cost / held[s].qty, held[s].entry) for s in mine if held[s].qty > 0}
+        tl = decide_after_close(rule.strategy, view, i, nxt, mine, lots)
+        exits = price_exits(rule.strategy, view, i, lots)
         st = replace(st, target=kept_held(sold_outside(tl, outside), kept), pending={**st.pending, **exits})
     invested = sum(p.qty * p.mark for p in held.values())
     return {

@@ -344,6 +344,9 @@ class Account(Protocol):
     # optional (#1782): `costs(strategy)` -> {symbol: average cost}, the send-time book check's bound for a holding
     # without a price (with its last close; neither: the check withholds the buy)
 
+    # `lots(strategy)` -> {symbol: (average cost, the first buy's session)}: read only for a rule with an exit or a
+    # holding time of the owner's own (`_lots`)
+
     def book_fill(self, body: dict) -> None: ...  # fold a `fill` entry the order manager journalled
 
     # optional (follow-up of #333): `before_send(strategy, session, planned)` with planned = {symbol: target shares}
@@ -1968,15 +1971,13 @@ class LiveDaily:
                 self._say_not_tradable({"at": "decision", "strategy": r.name, "session": str(closed),
                                         "members": uni["members"], "tradable": uni["tradable"]},
                                        uni["not_mapped"], uni["no_bar"], uni["no_sector"])
-            tl = decide_after_close(r.strategy, data, data.index_of(closed), fill, held)
+            lots = self._lots(r, held)
+            tl = decide_after_close(r.strategy, data, data.index_of(closed), fill, held, lots)
             tl = sold_outside(tl, outside)
             tl = kept_held(tl, kept_as_is)
-            # the owner's stop loss and take profit, every evening (docs/prereg/price_exits.md): sent as sales at the
-            # next session (`_plan`), also when the list of a decision day would keep the stock
-            exits = {}
-            if has_price_exits(r.strategy) and held:
-                paid = self.account.costs(r.name)
-                exits = price_exits(r.strategy, data, data.index_of(closed), {s: paid[s] for s in held if s in paid})
+            # the owner's own exits (stop loss, take profit and so on), every evening (docs/prereg/price_exits.md): sent
+            # as sales at the next session (`_plan`), also when the list of a decision day would keep the stock
+            exits = price_exits(r.strategy, data, data.index_of(closed), lots)
             body = {"run_id": rid, "strategy": r.name, "session": str(closed), "fill_session": str(fill),
                     "decided_at": now.isoformat(), "held": holdings, "target": target_to_json(tl),
                     "universe": decision_universe(data),  # #874 (audit 3 D-19): the view this decision ranked
@@ -3464,6 +3465,14 @@ class LiveDaily:
         log.warning("%s: open orders unreadable in the send of %s: sales go out, buys wait", rule, session)
         self.event("multi_day_waiting", {"strategy": rule, "session": str(session), "why": OPEN_UNREAD})
 
+    def _lots(self, r: Rule, held: Mapping[str, float]) -> dict[str, tuple[float, object]]:
+        """What was paid for each of `held` and since when; read only for a rule with an exit or holding time of the
+        owner's own."""
+        if not held or not (has_price_exits(r.strategy) or getattr(r.strategy, "min_hold", None) is not None):
+            return {}
+        lots = self.account.lots(r.name)
+        return {s: lots[s] for s in held if s in lots}
+
     def _pending(self, rule: str, session: date, held: Mapping[str, object]) -> dict[str, str]:
         """Sales sent on an earlier session that did not fill (no closing print): sent again, with their reason."""
         last, rid = None, self.account.run_id()
@@ -4276,6 +4285,13 @@ class EngineAccount:
         if b is None:
             return {}
         return {sym: (float(s.qty), s.mark) for (st, sym), s in b.sleeves.items() if st == strategy and s.qty > 1e-9}
+
+    def lots(self, strategy: str) -> dict[str, tuple[float, object]]:
+        """symbol -> (the average cost of the rule's open sleeve, the session of its first buy): the owner's own exits
+        and shortest holding time (`daily.price_exits`)."""
+        b = self._book()
+        return {} if b is None else {sym: (float(s.avg_cost), s.opened) for (st, sym), s in b.sleeves.items()
+                                     if st == strategy and s.qty > 1e-9}
 
     def costs(self, strategy: str) -> dict[str, float]:
         """#1782: symbol -> the average cost of the rule's open sleeve (the send-time book check's bound for a

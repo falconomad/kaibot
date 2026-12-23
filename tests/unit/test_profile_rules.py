@@ -75,7 +75,12 @@ def test_each_field_sets_its_own_setting_only():
                                    ("schedule", "monthly", "cadence", "monthly"),
                                    ("atr_risk_pct", 0.05, "atr_risk", 0.0005),
                                    ("stop_loss_pct", 8, "stop_loss", 0.08),
-                                   ("take_profit_pct", 25, "take_profit", 0.25)):
+                                   ("take_profit_pct", 25, "take_profit", 0.25),
+                                   ("trailing_stop_pct", 12, "trailing_stop", 0.12),
+                                   ("break_even_pct", 10, "break_even", 0.10),
+                                   ("stop_swings", 2.5, "stop_swings", 2.5), ("max_hold_days", 60, "max_hold", 60),
+                                   ("min_hold_days", 5, "min_hold", 5),
+                                   ("trend_exit_days", "200", "trend_days", 200)):
         s = one({key: value, **({"exit_top_pct": 35} if key == "enter_top_pct" else {})}).strategy
         assert getattr(s, attr) == pytest.approx(want) and s.name == base.name
         same = {f for f in base.__dataclass_fields__ if f not in (attr, "exit_top")}
@@ -87,7 +92,10 @@ def test_each_field_sets_its_own_setting_only():
                                  {"atr_risk_pct": 1.5}, {"atr_risk_pct": True}, {"enter_top_pct": "20"},
                                  {"schedule": "daily"}, {"trend_exit": None}, {"rule": "dip_reversal"},
                                  {"max_names": 51}, {"max_names": 0}, {"exit_top_pct": float("nan")},
-                                 {"stop_loss_pct": 0.5}, {"stop_loss_pct": 51},
+                                 {"trailing_stop_pct": 51}, {"break_even_pct": 0},
+                                 {"stop_swings": 0.1}, {"max_hold_days": 1}, {"max_hold_days": 9.5},
+                                 {"min_hold_days": 20, "max_hold_days": 10}, {"trend_exit_days": 100},
+                                 {"trend_exit_days": "90"}, {"stop_loss_pct": 0.5}, {"stop_loss_pct": 51},
                                  {"take_profit_pct": 1}, {"take_profit_pct": 501}, {"stop_loss_pct": True},
                                  {"stop_loss_pct": "8"}, {"take_profit_pct": float("nan")},
                                  {"daily_loss_pct": 0.1}, {"daily_loss_pct": 21}, {"universe": "picked"},

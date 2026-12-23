@@ -74,3 +74,8 @@ The owner, 23 Dec 2026, 12:15 Berlin: stop loss and take profit come with the on
   Wednesday" now holds unless the owner picks another day.
 - **Every default is exactly the run without it.** Sections 2 and 3 and Amendments 1 to 3 hold unchanged. The trial row
   records the signals, shares, score and checks.
+
+## Amendment 5 (23 Dec 2026, before any run of it): more exits
+
+- **Section 1 gains** the six settings of `docs/prereg/price_exits.md`, Amendment 1, for each of the rules, with its ranges.
+  Every default is exactly the run without them. Sections 2 and 3 and Amendments 1 to 4 hold unchanged.
