@@ -8,7 +8,7 @@ import { type Experiment, experimentsFrom, multiDayFrom } from "./experiment";
 import type { Level, Run } from "./api";
 import { type Limits, levelPlan, runLimits } from "./derive";
 import { BOOK_LEVELS, LEVELS } from "./model";
-import { type BookLine, bookLine } from "./multiday";
+import { type BookLine, bookLine } from "./bookline";
 
 export interface EndLine {
   pct: number;

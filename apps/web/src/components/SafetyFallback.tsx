@@ -25,7 +25,7 @@ export function SafetyFallback({ retry, text = SAFETY_FALLBACK_TEXT, onHeld }: {
   useEffect(() => { onHeld?.(held); }, [held, onHeld]);
   const send = (kind: Kind) => {
     setFailed(null);
-    c.send(kind, (key) => api.command(kind, {}, key)).then(() => { setAsk(false); },
+    c.send(kind, (key) => api.command(kind, {}, key)).then((sent) => { if (sent) setAsk(false); },
       (e: unknown) => setFailed(said(e, `Couldn't send ${kind === "pause" ? "the pause" : "it"}. Check the connection and press again.`)));
   };
   return (

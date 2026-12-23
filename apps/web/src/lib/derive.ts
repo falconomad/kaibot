@@ -5,7 +5,7 @@ import type { AttributionGroup, Evidence, Halt, Level, Overview, Report, Run, Sc
 import { serverNow } from "./serverclock"; // #886 (W-12): heartbeat ages on the database's clock
 import { BAR, LEVELS } from "./model";
 import { experimentHaltText, haltTone, retirementUndone } from "./experiment";
-import { ruleName } from "./explain";
+import { ruleName } from "./rulenames";
 import { NAME } from "../brand/brand";
 
 export const etToday = (d = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(d);

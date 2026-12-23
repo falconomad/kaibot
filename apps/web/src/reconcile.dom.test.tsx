@@ -45,6 +45,13 @@ beforeEach(() => { reducedMotionOn(); sent.command.mockReset(); });
 afterEach(async () => { await unmount(); });
 
 describe("Engine page: books and broker", () => {
+  it("a stock whose order of an earlier day is not read yet: the sheet advises to wait, above the form (audit 8, E9-1)", async () => {
+    const ev = { type: "reconcile_blocked", ts: "2026-11-20T15:31:00+00:00", run_id: run.id, payload: { when: "session", unread_orders: ["XOM"] } };
+    await start(health(DIFF, { events: [ev] })); await openTile(row());
+    const t = text(sheet()); expect(t).toContain("Better wait: kaibo has not read yet how an order of an earlier day in XOM ended");
+    expect(t.indexOf("Better wait")).toBeLessThan(t.indexOf("Accept the difference"));
+    await unmount(); await start(health(DIFF)); await openTile(row()); expect(text(sheet())).not.toContain("Better wait");
+  });
   it("an engine that reports nothing says so, amber; a clean check says that they match", async () => {
     await start(health(undefined));
     expect(text(row())).toBe("Records and broker No check is reported yet Not checked yet");

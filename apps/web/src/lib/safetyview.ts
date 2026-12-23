@@ -16,7 +16,7 @@ import { clock, dateEt, day } from "./fmt";
 import { type RowState, type ShadowFailing, haltFeedFrom, haltFeedView, shadowFailing, shadowFailingText } from "./haltfeed";
 import { clearedAt, clearedFrom, clockSkewText, commandEventText, dataLateText, haltClearedText, refusedPayloadText } from "./healthwords";
 import { nextAction } from "./nextaction";
-import { reconLine, reconcileFrom } from "./reconcile";
+import { reconLine, reconcileFrom, unreadIn } from "./reconcile";
 import { budgetText } from "./roomview";
 import { type CheckState, accountCheck, guardCheck, stopsCheck } from "./safetychecks";
 import { type StopFacts, endLine, holdingsLine } from "./stopfacts";
@@ -153,7 +153,7 @@ export function safetyView(o: { h: Health; dm: DeadmanState | null | undefined; 
   const recovered = h.events.filter((e) => e.type === "watchdog_recovered").map((e) => e.ts);
   const cleared = clearedFrom(h.events); // #483: a halt row stays on record after its halt was cleared
   return {
-    engine, beatTs, md, checks, decision, recon, dead,
+    engine, beatTs, md, checks, decision, recon, /** stocks with an order not read yet (lib/reconcile unreadText) */ unread: recon ? unreadIn(recon, h.events, run.id) : [], dead,
     shadow: shadowReviews(md, mine) as ShadowReview[], failing: shadowFailing(mine) as ShadowFailing[],
     pending: h.pending_commands.length ? `Waiting for ${NAME}: ${h.pending_commands.map((c) => commandText(c.kind)).join(", ")}` : null,
     halts: h.halts.slice(0, 12).map((x: Halt) => ({ x, at: `${dateEt(x.ts)} ${clock(x.ts)}`, why: x.reason ? engineWords(x.reason) : null,

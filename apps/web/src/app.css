@@ -25,6 +25,8 @@ a { color: var(--sea-ink); text-decoration: none; }
 .serif { font-family: var(--font-ai); }
 .muted { color: var(--slate); }
 .gain { color: var(--gain); } .loss { color: var(--loss); } .flat { color: var(--slate); }
+/* what the page warns of (Safety's controls, Custom, the receipts): above the grey of the line it stands in */
+:is(p, span).warn-text { color: var(--warn-text); }
 .cap { font-size: var(--t-cap); letter-spacing: 0.08em; text-transform: uppercase; color: var(--stale); font-weight: 600; }
 .shell { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
 code { background: var(--paper); border: 1px solid var(--rule); border-radius: var(--r-tag); padding: var(--sp-hair) var(--sp-2); }
