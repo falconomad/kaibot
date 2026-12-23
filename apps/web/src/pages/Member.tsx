@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supa } from "../lib/api";
 import { NAME } from "../brand/brand";
+import { MEMBER_WHY, WELCOME } from "../lib/signinwords";
 import { AGREE_WORDS as W, type MyAgreement, acceptAgreement, accountGone, agreementFile, dayTime, declineAgreement, deleteAccount, longDay, myAgreement } from "../lib/agreement";
 import { download } from "../lib/statement";
 import { AgreementText } from "../components/AgreementText";
@@ -35,9 +36,8 @@ export function Member({ name, canInvite }: { name: string | null; canInvite: bo
     <div className="center">
       <div className="mem">
         <section className="card" aria-labelledby="mem-h">
-          <h1 id="mem-h" ref={page} tabIndex={-1} className="mem-h1">{name ? `Welcome, ${name}` : "Welcome"}</h1>
-          <p className="muted">You're registered. {NAME}'s dashboard is the owner's private paper run, and it isn't shared
-            with other accounts yet. When it is, it'll appear here; you don't need to do anything.</p>
+          <h1 id="mem-h" ref={page} tabIndex={-1} className="mem-h1">{WELCOME(name)}</h1>
+          <p className="muted">{MEMBER_WHY}</p>
           {failed && <p className="muted" role="status">Your agreement couldn't load. <button type="button" onClick={load}>Try again</button></p>}
           <button onClick={() => supa.auth.signOut()}>Sign out</button>
         </section>

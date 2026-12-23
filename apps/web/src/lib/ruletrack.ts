@@ -3,6 +3,7 @@
 // step in words. The fourth stage says plainly that nothing runs paper experiments yet (W6-20, #1582).
 import { NAME } from "../brand/brand";
 import type { RuleState } from "./rules";
+import type { KeyValue } from "./rulesCore";
 
 export type StageMark = "done" | "now" | "next" | "closed";
 export interface Stage { title: string; note: string; mark: StageMark }
@@ -58,12 +59,9 @@ export const ROAD_CARDS = [
 ] as const;
 
 const ROAD_KEY = "kb.rules.road";
-export function roadSeen(): boolean {
-  try { return localStorage.getItem(ROAD_KEY) === "1"; } catch { return false; }
-}
-export function setRoadSeen(): void {
-  try { localStorage.setItem(ROAD_KEY, "1"); } catch { /* storage blocked: shown again next visit */ }
-}
+/** Whether the three cards were put away, in the device's own store (each app gives its own). */
+export const roadSeen = (kv: KeyValue): boolean => kv.get(ROAD_KEY) === "1";
+export const setRoadSeen = (kv: KeyValue): void => kv.set(ROAD_KEY, "1");
 
 /** The four stages in full words, for the sheet that a rule's marks open. */
 export const ROAD_DETAIL = [

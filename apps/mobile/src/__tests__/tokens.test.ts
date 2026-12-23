@@ -8,7 +8,8 @@ const root = join(__dirname, "../../../..");
 const css = (f: string) => readFileSync(join(root, "apps/web/src", f), "utf8");
 
 test("packages/shared/src/tokens.ts matches apps/web's token CSS (run `npm run tokens` after a CSS change)", () => {
-  expect(readFileSync(join(root, "packages/shared/src/tokens.ts"), "utf8")).toBe(buildTokens(css("tokens.css"), css("v4tokens.css")));
+  expect(readFileSync(join(root, "packages/shared/src/tokens.ts"), "utf8")).toBe(buildTokens(css("tokens.css"), css("v4tokens.css"),
+    css("components/hues.css"), css("components/tiles.css"), css("components/potring.css")));
 });
 
 test("dark and light carry the same colour names, and the role names resolve", () => {

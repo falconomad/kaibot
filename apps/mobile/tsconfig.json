@@ -7,7 +7,6 @@
       "jest",
       "node"
     ],
-    "baseUrl": ".",
     "paths": {
       "@/*": [
         "./src/*"
@@ -29,8 +28,21 @@
       ],
       "@supabase/functions-js": [
         "./node_modules/@supabase/functions-js"
+      ],
+      "react": [
+        "./node_modules/@types/react"
+      ],
+      "react/jsx-runtime": [
+        "./node_modules/@types/react/jsx-runtime"
+      ],
+      "virtual:kb-logo-meta": [
+        "./src/logometa.ts"
+      ],
+      "virtual:kb-logo-tiles": [
+        "./src/logotiles.ts"
       ]
-    }
+    },
+    "resolveJsonModule": true
   },
   "include": [
     "app",

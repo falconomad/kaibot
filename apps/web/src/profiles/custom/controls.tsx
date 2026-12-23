@@ -7,27 +7,13 @@ import { Go } from "../../components/Signs";
 import { RadioGroup } from "../../components/ConfigControls";
 import { Slider, Toggle } from "./inputs";
 import { Chip } from "../Picker";
-import { count, fromSettings, stocksWord } from "./universe";
-import type { AlwaysOn, Capabilities, Json, Level, ProfileField, Settings } from "./contract";
+import { RULE_NOTE, SOON, optionSentence, riskTail, rowState, uniCount, type RowCtx } from "./rowstate";
+export { SOON, type RowCtx } from "./rowstate";
+import type { AlwaysOn, Capabilities, Json, ProfileField, Settings } from "./contract";
 import {
-  type Group, WORDS, fieldMap, is, groupCount, hasSwitch, isOff, label, levelOf, onValue, optionLabel, risk, sentence, show,
+  type Group, fieldMap, is, groupCount, hasSwitch, label, onValue, optionLabel, risk, sentence,
   universeWords,
 } from "./model";
-import { NAME } from "../../brand/brand";
-import { rowOf } from "../../lib/safetynets";
-
-export const SOON = `arrives with the next ${NAME} release`;
-
-export interface RowCtx {
-  caps: Capabilities;
-  eff: Settings;                 // the draft, every key filled
-  base: Settings | null;         // the saved values ("was X"); null in the wizard (everything starts at Kaibo default)
-  busy: boolean;                 // saving: readable, not editable
-  errors: Record<string, string>;
-  set: (key: string, v: Json) => void;
-  invalid: (key: string, bad: boolean) => void;
-  openUniverse?: () => void;
-}
 
 const SHIELD = "M12 3 L20 6 V12 C20 16.5 16.5 20 12 21 C7.5 20 4 16.5 4 12 V6 Z";
 /** A safety net's state (COLOURS.md 5): green shield with a tick when on, amber shield struck through when off. The words
@@ -42,19 +28,9 @@ export function NetChip({ on, small }: { on: boolean; small?: boolean }) {
 }
 export { Chip };
 
-/** "497 stocks" for the Which stocks row; a list's size is known only inside the picker. */
-const uniCount = (eff: Settings) => { const u = fromSettings(eff); return u.mode === "list" ? "Your checked list" : stocksWord(count(u, [])); };
-
 export function SettingRow({ f, ctx }: { f: ProfileField; ctx: RowCtx }) {
   const id = useId();
-  const v = ctx.eff[f.key];
-  const unused = rowOf(f.key)?.unused;   // Emergency stops: neither rule uses stop orders, so it stays closed whatever the server says
-  const live = f.live && !unused;
-  const lock = !live || ctx.busy;
-  const lv: Level = levelOf(ctx.eff);
-  const was = ctx.base && JSON.stringify(ctx.base[f.key] ?? null) !== JSON.stringify(v ?? null) ? show(f, ctx.base[f.key]) : null;
-  const off = isOff(f, v);
-  const warnOff = off && (f.is_net || f.key === "market_filter") && !!risk(f);
+  const { v, unused, live, lock, lv, was, off, warnOff } = rowState(f, ctx);
   const riskId = `${id}-risk`;
   const err = ctx.errors[f.key];
   const set = (x: Json) => { if (!lock) ctx.set(f.key, x); };
@@ -79,7 +55,7 @@ export function SettingRow({ f, ctx }: { f: ProfileField; ctx: RowCtx }) {
           options={(f.options ?? []).map((o) => ({ value: o, label: optionLabel(f, o), disabled: lock,
             content: <><b>{optionLabel(f, o)}</b>{optSentence(f, o)}</> }))} />
         {/* docs/api/profiles.md, "Custom's stocks, rule and replays": a run keeps its rule while it holds that rule's stocks */}
-        <p className="muted cp-sent">A run that holds stocks keeps the rule that bought them. Save another rule here and that run buys nothing more: start a new run to use it.</p>
+        <p className="muted cp-sent">{RULE_NOTE}</p>
       </>
     );
   } else if (is(f, "enum") && f.key === "universe") {
@@ -107,13 +83,13 @@ export function SettingRow({ f, ctx }: { f: ProfileField; ctx: RowCtx }) {
       {control}
       {was !== null && <span className="cp-was num">was {was}</span>}
       {err && (off || !(is(f, "number") || is(f, "int"))) ? <span className="cp-err" role="alert">{err}</span> : null}
-      {warnOff && <div id={riskId} className="cp-risk"><b>Net off.</b> {risk(f)}{!ctx.base || was !== null ? " Nothing is saved yet." : ""}</div>}
+      {warnOff && <div id={riskId} className="cp-risk"><b>Net off.</b> {risk(f)}{riskTail(ctx, was)}</div>}
     </div>
   );
 }
 
 function optSentence(f: ProfileField, o: string) {
-  const s = WORDS[f.key]?.options?.[o]?.sentence;
+  const s = optionSentence(f, o);
   return s ? <span className="muted">{s}</span> : null;
 }
 

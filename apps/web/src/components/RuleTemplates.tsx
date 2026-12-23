@@ -4,8 +4,6 @@
 import { Go } from "./Signs";
 import { TEMPLATES, templateLine, type Template } from "../lib/ruleTemplates";
 
-export const TEMPLATES_NOTE = "Each example only fills in the five fields: no example has been tested for you, and testing one uses one of your tests, like any rule.";
-
 /** The button is named by the words on it (title, idea, the rule, "Start from this"), so what is seen, said and spoken to is the same. */
 export function TemplateCards({ onPick, busy = null }: { onPick: (t: Template) => void; busy?: string | null }) {
   return (

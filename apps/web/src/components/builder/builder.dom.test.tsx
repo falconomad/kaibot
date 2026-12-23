@@ -7,9 +7,10 @@ import { reducedMotionOn } from "../../a11y/dom";
 import { DEFAULT_FIELDS } from "../../lib/rules";
 import { BuilderPin } from "./BuilderPin";
 import { MarketScene } from "./MarketScene";
-import { RankGrid, slipLines } from "./RankGrid";
+import { nextMonth, slipLines } from "../../lib/builderPics";
+import { RankGrid } from "./RankGrid";
 import { StockWall } from "./StockWall";
-import { MonthCard, WeekStrip, nextMonth } from "./WhenPics";
+import { MonthCard, WeekStrip } from "./WhenPics";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement, root: Root;

@@ -34,6 +34,4 @@ export function preloadRoute(to: string): boolean {
   return true;
 }
 
-/** Page map v6 (#1600, docs/design/page_map_v6.md): where the names lead. Rules opens the library (`/rule/rules`) with
- *  the current rule's card first; its Lists segment is `/rule/lists`; the current rule's own page is `/rule`. */
-export const DEST = { results: "/results", rule: "/rule", rules: "/rule/rules", lists: "/rule/lists" } as const;
+export { DEST } from "./lib/navmap";

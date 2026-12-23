@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { HueIcon } from "../HueIcon";
 import { sentenceParts, type RuleFields } from "../../lib/rules";
-import { STEP_LOOK } from "./fields";
+import { STEP_LOOK } from "../../lib/builderPics";
 
 /** How much of the top of the window the app's header and the halt bar cover. */
 const cover = () => Math.max(0, ...[...document.querySelectorAll("header.top, .haltbar-wrap")].map((e) => e.getBoundingClientRect().bottom));

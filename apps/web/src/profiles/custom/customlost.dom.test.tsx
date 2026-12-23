@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { all, client, doing, mount, reducedMotionOn, settle, unmount } from "../../a11y/dom";
 import type { ProfileDetail, SaveArgs } from "./contract";
-import { profileKey } from "./parts";
+import { profileKey } from "./useCaps";
 import { capsWith, profileWith } from "./testkit-custom";
 
 const db = vi.hoisted(() => ({ profile: null as ProfileDetail | null, keys: [] as string[], saves: [] as SaveArgs[], lose: "" as "" | "answer" | "all", readFails: false }));
@@ -163,4 +163,35 @@ it("stored, answer lost, another device saved after it: the retry does not call 
   await save();
   expect(text()).toContain("Someone saved version 5 in between");
   expect(db.profile!.version).toBe(5);
+});
+it("stored, answer lost, found by reading again; another device then goes back, and the same settings are saved once more: a new save, not the old answer", async () => {
+  await open();
+  db.lose = "answer";
+  await save();
+  await settle(10);
+  expect(text()).toMatch(/Version 4 saved/);
+  db.profile = profileWith({}, { version: 5 });
+  await reread();
+  expect(byText("button", /^Save as version 6/)).toBeTruthy();
+  await buys(); await click(byText('[role="radio"]', "Monthly"));
+  await save();
+  expect(new Set(keys()).size).toBe(2);
+  expect(text()).toMatch(/Version 6 saved/);
+  expect(text()).not.toContain("saved after it on another device");
+  expect(db.profile!.settings).toEqual(db.saves[1].p_settings);
+});
+it("the same after an edit in between: the lost save became the version below, and its key is used up", async () => {
+  await open();
+  db.lose = "answer"; db.readFails = true;
+  await save();
+  await click(byText('[role="radio"]', "Weekly"));
+  db.readFails = false;
+  await reread();
+  await click(byText('[role="radio"]', "Monthly")); // as stored: nothing to save
+  db.profile = profileWith({}, { version: 5 });
+  await reread();
+  await click(byText('[role="radio"]', "Monthly"));
+  await save();
+  expect(new Set(keys()).size).toBe(2);
+  expect(text()).toMatch(/Version 6 saved/);
 });
