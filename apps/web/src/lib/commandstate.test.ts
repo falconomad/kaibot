@@ -153,3 +153,14 @@ describe("the clock is set back", () => {
     expect(ask(back.m, f(T0 + 60_000), "flatten_and_stop", "new").key).toBe("new");
   });
 });
+
+describe("the words of a sale just sent", () => {
+  it("without an overview nothing has shown that kaibo runs, so the time has its condition; with one the page says it plainly", () => {
+    const run = { id: 1, status: "running" }, mark = { page: "p", n: 1 };
+    const f: Facts = { now: T0, mark, skew: 0, run, overview: null, sending: null };
+    const a = ask(NOTHING, f, "flatten_and_stop", "k"), m = answered(a.memory, "k", T0 + 500, { page: "p", n: 2 });
+    const now = T0 + 5_000, read = { status: "running", pending: [], landed: T0 + 400, from: T0 + 300, n: 1 };
+    expect(look(m, { ...f, now }).sale.text).toMatch(/within about 10 seconds while it runs\.$/);
+    expect(look(m, { ...f, now, overview: read }).sale.text).toMatch(/within about 10 seconds\.$/);
+  });
+});
