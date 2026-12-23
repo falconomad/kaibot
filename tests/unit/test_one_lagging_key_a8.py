@@ -1,6 +1,6 @@
 """Audit 8, D8-4: one stock without the session's bar (halted, or just delisted) must not fail both runs of the night
-and raise "prices missed their deadline". The nights here are the night job's own: 21:15 and 01:45 ET (install_service.sh),
-41 live keys."""
+and raise "prices missed their deadline". The nights here are the night job's own: 21:15 and 01:45 ET
+(install_service.sh), 41 live keys."""
 
 from __future__ import annotations
 
