@@ -231,6 +231,12 @@ it can only decide for a stock already that close to $50 million. The daily vwap
   decides on session k only when the marker says k. Before that the decision waits ("the daily fetch for k has not
   finished"), and the engine's fetch is started again. A store without the marker (filled before #848) is read as
   before, and the next full run writes it.
+- **A live stock without the session's bar** (halted, or just delisted; #1235, audit 8 D8-4). The first run that lacks
+  it writes no marker (exit 1) and the next asks again. Still no bar at the second ask 3 hours later (the night job's
+  01:45 ET run), or at the third ask whenever: the marker is written and names it under `missing` with the reason. A
+  stock the last marker named with the same last bar is named at its first ask. More than 1 % of the live stocks (at
+  least 5) without a bar is a vendor that is late: never recorded, no marker. The log, the marker and each decision's
+  record (`fetch.missing`) name every stock left out; the daily-data checks block a buy of it.
 - **One lock for every writer.** `fetch_daily.sh` and the engine's fetch run under `data/fetch_daily.lock` and pass
   `--lock-held`. Any other run of `fetch_daily.py` (the documented repair, a runner job) takes the lock itself. While
   another fetch holds it, the run asks nothing and says "Another daily fetch is running". Temporary files carry the
