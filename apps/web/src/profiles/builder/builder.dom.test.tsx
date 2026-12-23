@@ -138,6 +138,21 @@ describe("a saved rule", () => {
   });
 });
 
+describe("a tested rule", () => {
+  it("draws the test's own months beside the same amount in the S&P 500, and nothing without them", async () => {
+    db.profile = profileWith({}, { id: 3, name: "Calm risers", version: 2 });
+    const curve = ["2017-01-03", "2017-01-31", "2017-02-28", "2018-01-31"].map((date, i) => ({ date, rule: 100 + i * 5, spy_same_amount: 100 + i * 2 }));
+    const t = { version: 2, state: "passed", result: { cagr_pct: 8, spy_same_amount_cagr_pct: 6 } } as unknown as ProfileTrial;
+    db.trials = [t];
+    await open("/profiles/custom/3");
+    expect(q(".result-chart")).toBeNull();
+    await unmount(); reducedMotionOn(); wide(false);
+    db.trials = [{ ...t, result: { ...t.result, curve } } as ProfileTrial];
+    await open("/profiles/custom/3");
+    expect(q(".result-chart svg")!.getAttribute("aria-label")).toContain("the rule ends at 115, the same amount in SPY at 106");
+  });
+});
+
 describe("New rule", () => {
   it("takes a stop from the owner's own number, without the language model", async () => {
     await open("/rule/rules/new");

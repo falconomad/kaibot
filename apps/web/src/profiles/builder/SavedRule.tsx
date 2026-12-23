@@ -3,6 +3,8 @@
 // next version, so nothing is ever overwritten and a net that was off then is asked about again.
 import "../profiles.css";
 import "../custom/custom.css";
+import "../../pages/rules.css";
+import "../../components/ruleresult/ruleresult.css";
 import "./builder.css";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -18,7 +20,8 @@ import { DELETE_WORDS, useProfileList } from "../useProfileList";
 import type { Capabilities, ProfileDetail } from "../custom/contract";
 import { Icon } from "../custom/icons";
 import { changed, effective, fieldMap, label, netsOff, show } from "../custom/model";
-import { PastTest, hasTest, testOn } from "../custom/PastTest";
+import { PastTest, hasTest, testOn, trialsKey } from "../custom/PastTest";
+import { ResultChart } from "../../components/ResultChart";
 import { Missing, SaveLine, profileKey } from "../custom/parts";
 import { profilesRpc } from "../custom/profilesRpc";
 import { StartCustom } from "../custom/StartCustom";
@@ -48,6 +51,14 @@ export function versionWords(caps: Capabilities, now: ProfileDetail["settings"],
   const a = effective(caps, before), b = effective(caps, now), m = fieldMap(caps), keys = changed(caps, a, b);
   const say = keys.slice(0, 2).map((k) => { const f = m.get(k)!; return `${label(f)} ${show(f, a[k])} to ${show(f, b[k])}`; });
   return keys.length ? `${say.join(", ")}${keys.length > 2 ? ` and ${keys.length - 2} more` : ""}` : "the same settings";
+}
+
+/** What the test's money did, beside the same amount in the S&P 500: the test's own series, only when it sent one (0120). */
+function TestCurve({ caps, id, version }: { caps: Capabilities; id: number; version: number }) {
+  const q = useQuery({ queryKey: trialsKey(id), queryFn: () => profilesRpc.trials(id), enabled: hasTest(caps), retry: false });
+  const c = q.data?.find((t) => t.version === version)?.result?.curve;
+  if (!c || c.length < 3) return null;
+  return <Card title="The test, month by month"><ResultChart series={c.map((x) => ({ d: x.date, rule: x.rule, spy: x.spy_same_amount }))} /></Card>;
 }
 
 function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
@@ -83,7 +94,7 @@ function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
         <button type="button" onClick={() => open(p.settings, "stocks", true)}>Copy</button>
       </div>
       <div className="bld-cols">
-        <div><PastTest caps={caps} id={p.id} version={p.version} /><Card title="What this rule does"><StepRows words={words} /></Card></div>
+        <div><PastTest caps={caps} id={p.id} version={p.version} /><TestCurve caps={caps} id={p.id} version={p.version} /><Card title="What this rule does"><StepRows words={words} /></Card></div>
         <div><Would eff={eff} lists={lists} wide={wide} title="Could hold" />{versions}{remove}</div>
       </div>
       <Sheet open={start} onClose={() => setStart(false)} title="Start on paper"><StartCustom id={p.id} version={p.version} dirty={false} /></Sheet>
