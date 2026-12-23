@@ -12,7 +12,8 @@ from pathlib import Path
 
 MIG = Path(__file__).resolve().parents[2] / "migrations"
 FIRST = "0103"
-GONE = {  # (migration, function): (code lines of the newest earlier body that it changes or drops, why)
+GONE = {
+    ("0113", "kaibot.deadman_wants_stop"): (1, "the same list of rules without an own stop, with the owner's own rule added"),  # (migration, function): (code lines of the newest earlier body that it changes or drops, why)
     ("0111", "public.kb_profile_save"): (2, "the level change names its run (#1999)"),
 }
 
