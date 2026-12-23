@@ -24,7 +24,7 @@ test("the health answer lands while Sell everything is being sent: the question 
   expect(await screen.findByText("Safety checks", { includeHiddenElements: true })).toBeTruthy();
   expect(screen.getByTestId("sell-sheet")).toBeTruthy();
   await act(async () => { fail(new Error("boom")); });
-  expect((await screen.findAllByText(/The command was not sent: boom/)).length).toBeGreaterThan(0);
+  expect((await screen.findAllByText(/No answer to the command \(boom\): it may have arrived/)).length).toBeGreaterThan(0);
   await fireEvent.press(screen.getByTestId("sell-confirm"));
   await waitFor(() => expect(command).toHaveBeenCalledTimes(2));
   expect(command.mock.calls[1]).toEqual(command.mock.calls[0]);
@@ -49,7 +49,7 @@ test("the controls card itself breaks: the stand-in pauses, and sells only after
   expect(await screen.findByText("Sell everything and end this run?")).toBeTruthy();
   command.mockRejectedValueOnce(new Error("no answer"));
   await fireEvent.press(screen.getByTestId("stand-in-confirm"));
-  expect((await screen.findAllByText(/^No answer to the command: no answer/)).length).toBeGreaterThan(0);
+  expect((await screen.findAllByText(/^No answer to the command \(no answer\): it may have arrived/)).length).toBeGreaterThan(0);
   await fireEvent.press(screen.getByTestId("stand-in-confirm"));
   await waitFor(() => expect(command).toHaveBeenCalledTimes(3));
   expect(command.mock.calls[2]).toEqual(command.mock.calls[1]);
