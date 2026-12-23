@@ -44,7 +44,7 @@ const DEFAULT_PROFILE: Profile = { id: 3, kind: "default", name: "kaibo default"
   market_filter_off: false, active_run_id: null, created_at: "2026-12-22T08:00:00Z", updated_at: "2026-12-22T08:00:00Z" };
 
 const page = () => (document.body.textContent ?? "").replace(/\s+/g, " ").trim();
-const button = (label: string | RegExp) => all<HTMLButtonElement>("button").find((b) => (typeof label === "string" ? b.textContent === label : label.test(b.textContent ?? "")));
+const button = (label: string | RegExp) => all<HTMLButtonElement>("button").find((b) => (typeof label === "string" ? b.textContent === label || !!b.textContent?.startsWith(`${label} · $`) : label.test(b.textContent ?? "")));
 const click = async (label: string | RegExp) => {
   const b = button(label);
   if (!b) throw new Error(`no button "${label}" in: ${page().slice(0, 300)}`);
@@ -77,7 +77,7 @@ describe("the picker", () => {
     expect(cards[1].getAttribute("aria-label")).toMatch(/^Guided. Pick how bold. kaibo does the rest. You choose 1 thing: the level. All 12 safety nets on and locked./);
     expect(page()).toContain("Start your first paper run");
     expect(page()).toContain("Results are labelled Custom paper run: not tested.");
-    expect(button("‹ Cancel")).toBeUndefined(); // the first run: nowhere to go back to
+    expect(document.querySelector(".bk")).toBeNull(); // the first run: nowhere to go back to
   });
 
   it("arrow keys move and select, skipping a card that cannot be chosen; one tab stop", async () => {

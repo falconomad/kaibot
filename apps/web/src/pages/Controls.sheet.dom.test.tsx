@@ -22,7 +22,7 @@ vi.mock("../lib/api", async () => {
 
 const run = paperRun({ started_on: "2026-11-16" });
 const btn = (name: string) => all<HTMLButtonElement>("button").find((b) => (b.querySelector(".lc-words b") ?? b).textContent === name);
-beforeEach(() => { reducedMotionOn(); rec.command.mockClear(); rec.book = null; });
+beforeEach(() => { localStorage.clear(); reducedMotionOn(); rec.command.mockClear(); rec.book = null; });
 afterEach(async () => { await unmount(); });
 
 describe("Sell everything confirmation", () => {
@@ -33,7 +33,7 @@ describe("Sell everything confirmation", () => {
     const sheet = q('[role="dialog"]')!;
     expect(sheet.textContent).toContain("Sell everything and end this run?");
     expect(sheet.textContent).toContain("kaibo will sell all 4 stocks (about $3,052) at the market price.");
-    expect(sheet.textContent).toContain("This ends the run that started on Mon 16 Nov. It cannot be resumed.");
+    expect(sheet.textContent).toContain("This ends Paper 1, which started on Mon 16 Nov. It cannot be resumed.");
     expect(document.activeElement?.textContent).toBe("Keep running");
     expect(btn("Sell all 4 and end the run")!.className).toBe("danger");
     await press("Escape");
@@ -47,6 +47,16 @@ describe("Sell everything confirmation", () => {
     await settle();
     await doing(() => { btn("Sell all 4 and end the run")!.click(); });
     expect((rec.command.mock.calls[0] as unknown[])[0]).toBe("flatten_and_stop");
+  });
+  it("audit 8, W8-3: while kaibo can send no order the question promises no 'now', and the sale can still be asked for", async () => {
+    const o = emptyOverview(run), now = new Date().toISOString();
+    await mount(<Controls run={run} overview={{ ...o, heartbeat: [{ process: "engine", ts: now, detail: { state: "trading", lease: "held", trading_state: "halted" } as never }] }} />, { seeds: [{ key: ["book", 1], data: parseBook(RAW_BOOK, 1) }] });
+    await activate(btn("Sell everything and end the run…")!);
+    await settle();
+    const t = q('[role="dialog"]')!.textContent!;
+    expect(t).toContain("kaibo is stopped and can send no order now, not even a sale.");
+    expect(t).not.toMatch(/go out now|within about 10 seconds/);
+    expect(btn("Sell all 4 and end the run")!.disabled).toBe(false);
   });
   const alerts = () => all('[role="alert"]').map((x) => x.textContent);
   it.each([NOT_SENT, NO_ANSWER])("Pause and Sell everything: only %j, never 'not sent' beside 'may have arrived'", async (words) => {

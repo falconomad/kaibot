@@ -6,27 +6,29 @@
 // holdings have from the book's own stop state (RunCtx.stops, lib/stopfacts.ts). No query of its own: the shell has read
 // the book already. Without it (the book not read yet) the page says that it does not know.
 import "./how.css";
-import { useState } from "react";
-import { Link, useOutletContext } from "react-router-dom";
+import { QueryClientContext } from "@tanstack/react-query";
+import { useContext, useState } from "react";
+import { useOutletContext } from "react-router-dom";
+import { Back } from "../components/Back";
 import { ListCard, ListRow, SectionHead } from "../components/Cards";
 import { Sheet } from "../components/Sheet";
 import type { RunCtx } from "../components/Shell";
 import { TILE_ICON } from "../components/Tiles";
-import { HELP_FOOT, HELP_LEAD, LOOK, WORDS, steps } from "../lib/helpwords";
+import { HELP_FOOT, HELP_LEAD, LOOK, WORDS, newsMode, steps } from "../lib/helpwords";
+import type { Health } from "../lib/api";
 import { UNKNOWN_STOPS } from "../lib/stopfacts";
 import { NAME } from "../brand/brand";
 import { DEST } from "../routes";
 
 export function HowItDecides() {
-  const stops = useOutletContext<RunCtx | undefined>()?.stops ?? UNKNOWN_STOPS, all = steps(stops);
+  const stops = useOutletContext<RunCtx | undefined>()?.stops ?? UNKNOWN_STOPS, news = newsMode(useContext(QueryClientContext)?.getQueryData<Health>(["health"])?.events), all = steps(stops, news);
   const [open, setOpen] = useState<number | "words" | null>(null);
   const step = typeof open === "number" ? all[open] : null;
   return (
     <>
       {/* N7-7 (#1606): the page is "Help" everywhere (More, the footer, the menu, the browser title); its first topic is
           how kaibo decides */}
-      <Link to="/more" className="back phone-only">‹ More</Link>
-      <h1 className="page-title">Help</h1>
+      <Back to="/more" label="More" phone><h1 className="page-title">Help</h1></Back>
       <p className="muted how-lead">{HELP_LEAD}</p>
       <ol className="lc how-path" aria-label={HELP_LEAD}>
         {all.map((s, i) => { const [tone, icon] = LOOK[i]; return (

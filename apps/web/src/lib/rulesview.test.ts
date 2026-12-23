@@ -4,7 +4,7 @@ import prereg from "../../../../docs/prereg/trend_momentum.md?raw";
 import type { Experiment } from "./experiment";
 import { ruleFrom, type RuleState, type StoredRule } from "./rules";
 import { TEMPLATES } from "./ruleTemplates";
-import { CURRENT_FACTS, VIEW_ICON, currentRuleRows, exampleRow, figures, markView, pathOf, ruleRow, tenYearRow, testsLeft, verdictView } from "./rulesview";
+import { CURRENT_FACTS, VIEW_ICON, currentRuleRows, exampleRow, figures, markView, pathOf, ruleRow, tenYearRow, verdictView } from "./rulesview";
 
 describe("the current rule's five rows (docs/prereg/trend_momentum.md, not the audit's sketch)", () => {
   const lines = currentRuleRows("21:50 (15:50 ET)");
@@ -50,7 +50,7 @@ describe("rows", () => {
     expect(v).toMatchObject({ title: "Did not pass", tone: "red", share: 2 / 5 });
     expect(v.info).toBe("It had to clear 2.4%: idea 31 tested so far. The more ideas, the higher the bar.");
     expect(verdictView(rule({ result: { verdict: "did_not_pass" } })).share).toBeNull(); // no marks sent: none counted
-    expect(verdictView(at("queued"))).toMatchObject({ title: "Waiting for its test", line: "Expected by Mon 14 Dec.", share: null });
+    expect(verdictView(at("queued"), Date.parse("2026-12-14T15:00:00Z"))).toMatchObject({ title: "Waiting for its test", line: "Expected by Mon 14 Dec.", share: null });
   });
   it("a mark that was not judged is grey and says so", () => {
     expect(markView(null)).toEqual({ icon: "minus", tone: "grey", word: "not judged" });
@@ -60,10 +60,6 @@ describe("rows", () => {
     expect(figures(rule()).map((f) => [f.label, f.value, f.note])).toEqual([["After costs", "+1.1% a year", "against the same amount in SPY"], ["If costs were double", "+0.2% a year", "against the same amount in SPY"],
       ["Could it be luck?", "Yes", "−2.0% to +4.1% a year"], ["Smallest edge it can see", "3.0% a year", "yours shows 1.1"]]);
     expect(figures(rule({ result: null })).map((f) => f.value)).toEqual(["—", "—", "—", "—"]);
-  });
-  it("tests left: a dot per test; without an answer no number", () => {
-    expect(testsLeft({ limit: 3, used: 1, left: 2, resetsOn: "2027-01-01" } as never)).toEqual({ title: "2 of 3 tests left", sub: expect.stringMatching(/^New count on Fri 1 Jan/), dots: [true, true, false] });
-    expect(testsLeft(null)).toEqual({ title: "Tests left this month", sub: "Not available yet", dots: [] });
   });
   it("an example says its own fields, and no figure about returns", () => {
     expect(TEMPLATES.map((t) => exampleRow(t).sub)).toEqual(["Weekly · 30 stocks · market filter", "Monthly · 20 stocks · no market filter", "Weekly · 20 stocks · market filter", "Weekly · 15 stocks · market filter", "Weekly · 20 stocks · no market filter"]);

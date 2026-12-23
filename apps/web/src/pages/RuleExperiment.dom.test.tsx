@@ -106,7 +106,7 @@ describe("#1582 (0087): the request as it is", () => {
   it("a rule with a request shows it, with the way to the rule's page, and no second form", async () => {
     db.experiment = { id: 1, rule_id: 7, state: "requested", ends_on: "2027-04-05", confirm_first: 4, requested_at: "2026-12-17T20:00:00Z", runs_on_paper: false };
     await open();
-    expect(page()).toContain("Paper experiment requested · nothing runs it yet. See or cancel the request on the rule's page ›");
+    expect(page()).toContain("Paper experiment requested · nothing runs it yet. See or cancel the request on the rule's page");
     expect(startBtn()).toBeUndefined();
   });
   it("a passed rule on a hand-picked list gets the server's reason, no form", async () => {

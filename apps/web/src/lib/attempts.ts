@@ -31,7 +31,7 @@ export function waitWords(ms: number): string {
   return min <= 1 ? "a minute" : `${min} minutes`;
 }
 
-export const TOO_MANY = (ms: number) => `Too many tries from this browser. Try again in ${waitWords(ms)}.`;
+export const TOO_MANY = (ms: number, from: "browser" | "phone" = "browser") => `Too many tries from this ${from}. Try again in ${waitWords(ms)}.`;
 
 /** Supabase Auth's answer when shouldCreateUser is false and the email has no account (code otp_disabled, 422). */
 export function isNoAccount(error: { code?: string; message?: string } | null | undefined): boolean {

@@ -79,6 +79,9 @@ jobs:
       # sandbox tests run (KAIBOT_REQUIRE_SANDBOX=1 makes them fail, not skip, when the sandbox is missing).
       - if: needs.changes.outputs.python != 'none'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: age, so the backup key's tests run with the real program too (test_restore_drill_dec23.py)
+        if: needs.changes.outputs.python != 'none'
+        run: sudo apt-get install -y -q age || { sudo apt-get update -q && sudo apt-get install -y -q age; }
       - name: pytest
         if: needs.changes.outputs.python != 'none'
         # #1216: `subset` (a docs- or web-only change) runs only the test files that read docs/ or apps/ or name a
@@ -195,7 +198,7 @@ jobs:
           VITE_SUPABASE_URL: https://example.supabase.co
           VITE_SUPABASE_PUBLISHABLE_KEY: ci-build-only
   mobile:  # decision 29: the native app (apps/mobile) and packages/shared. Not a required check; runs beside the
-    # required ones, only when the app or the shared code changed (and on main), never for a web- or engine-only change
+    # required ones, only when the app, the shared code or apps/web/src (which the app runs too) changed, and on main
     needs: changes
     if: needs.changes.outputs.mobile == 'true'
     runs-on: ubuntu-latest
@@ -212,7 +215,7 @@ jobs:
           cache: npm
           cache-dependency-path: apps/mobile/package-lock.json
       - run: npm ci --no-audit --no-fund
-      # SDK 54 (pinned to the iPhone's App Store Expo Go, decision 29) carries high advisories in its build tools (tar in
+      # The SDK (pinned to the one the stores' Expo Go runs, decision 29) carries high advisories in its build tools (tar in
       # the Expo CLI, image-size in Metro) and decode-uri-component in expo-router, none fixable inside the SDK: the
       # count is shown, not blocking, until the SDK moves (M33 issue). A critical one fails the job.
       - name: npm audit (critical blocks; high is counted)
@@ -225,3 +228,8 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npx jest --ci
+      # what tests and types do not see: the app bundles for both phones, with no test, dev tool, web client or key in it
+      - name: both phones' bundles hold the app and nothing else
+        run: python3 tools/shots/check_bundle.py
+      - name: the owner's script says the right thing in every case (stand-ins, nothing is built)
+        run: bash tools/phone_test.sh

@@ -1,5 +1,8 @@
 # Auto-release: proven releases reach the Mac by themselves
 
+> **After the move** ([one_kaibo_folder.md](one_kaibo_folder.md), not before): `~/Projects/kaibot` below is
+> `~/Library/Kaibo/engine`, and `falconomad/kaibot` is `falconomad/kaibo`. Secrets and backups stay where they are.
+
 Until now a fix reached the engine only when the owner ran `./scripts/release.sh <tag>` and
 `./scripts/service.sh restart` by hand. Now two pieces do it, and the owner installs the second one once:
 

@@ -1,11 +1,12 @@
 // Pure helpers for the M2 screens. No React, no network: unit-tested in derive.test.ts.
 // Home and the shell load this module in the first chunk, so it stays small: the agent room (roomview.ts), the
 // go/no-go rows (gateview.ts) and the M5 estimator (estimator.ts) live in their own modules, loaded with their pages.
+import { PAUSED_OR_ON } from "./pausewords";
 import type { AttributionGroup, Evidence, Halt, Level, Overview, Report, Run, Scan } from "./api";
 import { serverNow } from "./serverclock"; // #886 (W-12): heartbeat ages on the database's clock
 import { BAR, LEVELS } from "./model";
 import { experimentHaltText, haltTone, retirementUndone } from "./experiment";
-import { ruleName } from "./explain";
+import { ruleName } from "./rulenames";
 import { NAME } from "../brand/brand";
 
 export const etToday = (d = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(d);
@@ -55,9 +56,10 @@ export function riskStatus(run: Run, o: Overview | undefined, dayPct: number, dd
   };
   const lv = run.level ? LEVELS[run.level] : null;
   const beat = o?.heartbeat.find((h) => h.process === "engine");
-  const detail = (beat?.detail ?? {}) as { halted?: boolean; account_clean?: boolean };
-  if (run.status === "paused") add("Buying paused", "warn");
-  if (detail.halted) add(`${NAME} halted buying for today`, "breach");
+  const detail = (beat?.detail ?? {}) as { halted?: boolean; account_clean?: boolean; trading_state?: unknown };
+  if (run.status === "paused") add(run.unsure ? PAUSED_OR_ON : "Buying paused", "warn");
+  // W8-13 (audit 8): the engine's own word that no order may leave says more than "halted buying"
+  if (detail.halted) add(detail.trading_state === "halted" ? `${NAME} can send no order now, not even a sale` : `${NAME} halted buying for today`, "breach");
   if (detail.account_clean === false) add(`Paper account has positions or orders ${NAME} didn't place`, "breach");
   // A watchdog halt is over once the engine is back: a fresh heartbeat newer than the halt.
   const fresh = !!beat?.ts && ageS(beat.ts, now) < 120;
@@ -90,6 +92,13 @@ export function defaultRun<T extends Pick<Run, "kind" | "status" | "started_on">
   return runs.find((r) => r.kind === "paper" && r.status !== "scheduled" && !!r.started_on) ?? first;
 }
 
+/** The run in progress: the one a command acts on (kb_command carries no run), read as the engine reads it (store.py
+ *  active_run; migration 0110 current_run_id): the newest paper run that is scheduled, running or paused. Safety is always
+ *  about this one, whatever run the other pages show (W10-1). */
+export function liveRun<T extends Pick<Run, "id" | "kind" | "status">>(runs: readonly T[]): T | undefined {
+  return runs.reduce<T | undefined>((a, r) => (r.kind === "paper" && ["scheduled", "running", "paused"].includes(r.status) && (!a || r.id > a.id) ? r : a), undefined);
+}
+
 /** v4 (Product, 16 Nov 2026): a run that a limit ended is a red kind on the phone bar. A run you stopped, or one
  *  replaced by a new run, is not: nothing went wrong. The engine ends a run with status "ended" and the reason
  *  "drawdown N% from peak" (engine/core.py), or marks it "halted". */
@@ -101,14 +110,15 @@ export function runEndedRed(run: Pick<Run, "status" | "end_reason">): string[] {
 }
 
 export const HALT_TEXT: Record<string, string> = {
-  daily_stop: "Daily stop: everything sold and halted for today",
+  // engine/core.py _risk_halts: buys are blocked and waiting buys cancelled; only trades of the retired day rule are sold
+  daily_stop: "Daily stop: buying halted for today; the stop itself sells nothing",
   run_drawdown: "The pot fell to its end line below its peak: run ended",
   drift: "Positions differ from the broker: buying halted",
   engine_errors: `Repeated errors in ${NAME}: buying halted`,
   calendar_stale: "Event calendar out of date: buying halted",
   three_stops: "3 daily stops in ~10 sessions: run paused",
   watchdog: `${NAME} went quiet: the backup guard cancelled unfilled buys`,
-  deadman: "The last-resort check ran at 15:56 ET",
+  deadman: "The last-resort check ran before the close",
   losses: "3 losses in a row: 60-minute pause",
   config: "Rule settings refused: the level's defaults apply",
   llm_budget: "Monthly AI cost limit reached: no new buys",

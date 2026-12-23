@@ -78,7 +78,7 @@ describe("1. the exit kind comes from the source; lib/exits.ts only for older ro
     const calm = inRouter(<HomeStatus run={run} overview={emptyOverview(run)} engineLive book={b} risk={{ severity: "ok", items: [] }} />);
     expect(text(calm)).not.toContain("no safety stop");
     expect(text(inRouter(<BookChecks b={b} exits={{ trend_momentum: "broker_stop" }} />))).toContain("0 of 1 in place · KO missing");
-    expect(text(inRouter(<BookChecks b={b} />))).toContain("None by design");
+    expect(inRouter(<BookChecks b={b} />)).toBe("");
   });
 });
 

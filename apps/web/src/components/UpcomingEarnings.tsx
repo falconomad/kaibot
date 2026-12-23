@@ -11,6 +11,7 @@ import { useQuery } from "@tanstack/react-query";
 import { MIN, poll } from "../lib/poll";
 import { HELD_UNKNOWN_TEXT, NOTHING_HELD_TEXT, NOT_LOADED_TEXT, TIME_LABEL, type Upcoming, clearText, coverage, dateText, estimateText,
   fetchUpcoming, missingText, rowSourceText, sourceText, staleText, untilText } from "../lib/earnings";
+import { useHold } from "./Reserve";
 import "./earnings.css";
 
 /** Nothing while loading, before migration 0054 or on an error (the card is extra, never a reason for an error row).
@@ -18,6 +19,7 @@ import "./earnings.css";
  *  `held`: the symbols of the stocks held (the book's positions); undefined while the page has not read them. */
 export default function UpcomingEarnings({ held }: { held?: readonly string[] | null }) {
   const q = useQuery({ queryKey: ["upcoming-earnings"], queryFn: fetchUpcoming, staleTime: 10 * MIN, retry: 1, ...poll(30 * MIN) });
+  useHold(q.isLoading);
   // #1332 a (audit 5): on Home the card shows only when it has a date to report; with none it takes no space
   if (!q.data || !hasDates(q.data, held)) return null;
   return <EarningsCard data={q.data} held={held} />;

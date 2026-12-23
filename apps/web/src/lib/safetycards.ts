@@ -8,7 +8,9 @@ import { DEADMAN_RUN_MAX_AGE_S, type DeadmanCheck, type DeadmanState } from "./d
 import { ageS } from "./derive";
 import { engineBlock } from "./entryblock";
 import { dateWord } from "./fmt";
-import { nextDecisionShort } from "./nextaction";
+import { noDecision, nextDecisionShort } from "./nextdecision";
+import { DB_ERROR } from "./ownernotes";
+import { PAUSED_OR_ON } from "./pausewords";
 import { type ReconState, reconLine } from "./reconcile";
 import { FRESH_S } from "./safetychecks";
 import { type SafetyCheck, ageText } from "./safetyview";
@@ -19,25 +21,28 @@ export type HeroTone = "green" | "amber" | "red" | "grey";
 export interface Hero { tone: HeroTone; icon: "shieldTick" | "safety" | "pause" | "warn"; title: string; line: string;
   /** kaibo runs and may send orders: only then may the page say that it still sells */ sells: boolean }
 interface Chip { live: boolean; asleep: boolean; journal?: boolean; checking?: boolean; sub: string }
-export interface Link { offline: boolean; dbDown: boolean }
+export interface Link { offline: boolean; dbDown: boolean; /** it failed with an error answer, not at the connection */ answered?: boolean; /** another read still answers and found it off */ off?: boolean }
 
 /** A sentence's first letter; the app's name stays as it is written. */
 const cap = (s: string) => (s.startsWith(NAME) ? s : s.replace(/^./, (c) => c.toUpperCase())), end = (s: string) => s.replace(/[.\s]+$/, "");
 const SELLS = `${NAME} still sells.`;
 
-/** The page cannot know what kaibo does now: no connection, and the last check-in it holds is no longer fresh. */
+/** Nothing new can be read, so an answer's age says nothing about kaibo. */
+export const cutOff = (link: Link | null | undefined): boolean => !!link && (link.offline || (link.dbDown && !link.off));
+/** The page cannot know what kaibo does now: no connection, and the last check-in it holds is no longer fresh, by the header's
+ *  own limit (Shell engineChip), so that the two never differ. */
 export function lostSight(link: Link | null | undefined, beat: Beat): boolean {
-  return !!link && (link.offline || link.dbDown) && (!beat || ageS(beat.ts) > FRESH_S.watchdog);
+  return cutOff(link) && (!beat || ageS(beat.ts) > FRESH_S.engine);
 }
 
 /** The status card's word and sentence; the first case that holds wins. "Not running" stands before a halt: a halt says
  *  "still sells", which is false while kaibo is off. */
-export function heroView(o: { run: Pick<Run, "kind" | "status">; chip: Chip; ts: TradingState | null; beat: Beat; lost: boolean; red: string[]; warn: string[] }): Hero {
+export function heroView(o: { /** a resume may have ended the pause (lib/commandstate.ts, rule g) */ unsure?: boolean; run: Pick<Run, "kind" | "status">; chip: Chip; ts: TradingState | null; beat: Beat; lost: boolean; /** the database answered with an error */ answered?: boolean; red: string[]; warn: string[] }): Hero {
   const { run, chip, ts } = o, block = engineBlock(o.beat?.detail), sells = !o.lost && chip.live && block.state !== "halted";
   const say = (tone: HeroTone, title: string, line = "", icon?: Hero["icon"]): Hero => ({ tone, title, line, sells, icon: icon ?? (tone === "green" ? "shieldTick" : tone === "grey" ? "safety" : "warn") });
   if (run.kind === "replay") return say("grey", "Replay", "This is past data; nothing here sends orders.");
   if (!["scheduled", "running", "paused"].includes(run.status)) return say("grey", "Run ended", `${NAME} sends no orders for it. Start a new paper run in Settings › Runs and profiles.`);
-  if (o.lost) return say("grey", "Not known", `Connection lost. ${NAME} does not depend on this device.`);
+  if (o.lost) return say("grey", "Not known", o.answered ? `${DB_ERROR}. ${NAME} runs on its own.` : `Connection lost. ${NAME} does not depend on this device.`);
   if (chip.journal) return say("red", "Stopped", "Its journal is damaged. Needs you at the Mac.");
   if (chip.checking) return say("grey", "Checking");
   if (ts?.kind === "unknown") return say("amber", "Not known", `${cap(end(ts.reason))}.`);
@@ -46,11 +51,13 @@ export function heroView(o: { run: Pick<Run, "kind" | "status">; chip: Chip; ts:
   if (chip.live && block.state === "halted") return say("red", "Halted", `${NAME} may send no order, not even a sale.`);
   if (chip.live && ts?.tone === "red") { const why = cap(end(ts.reason.replace(/^halt: /, ""))); return say("red", "Halted", `${why}${why.includes(":") ? ". No" : ": no"} new buys.${still}`); }
   if (o.red.length) return say("red", "Halted", `${end(o.red[0])}${o.red.length > 1 ? ` (and ${o.red.length - 1} more)` : ""}.`);
+  if (run.status === "paused" && o.unsure) return say("amber", "Not known yet", `${PAUSED_OR_ON}.${chip.live ? still : ` ${off}`}`);
   if (run.status === "paused") {
     const why = ts?.tone === "warn" ? `${cap(end(ts.reason.replace(/ · .*$/, "")))}.` : "";
     return say("amber", "Buying paused", chip.live ? `${why}${still}`.trim() : off, "pause");
   }
   if (chip.live && ts?.kind === "selling_only") return say("amber", "No new buys", `${cap(end(ts.reason))}.${ts.tone === "warn" ? still : ""}`);
+  if (ts?.waits) return say("amber", "Heads up", `${cap(ts.waits)}.`);
   if (o.warn.length) return say("amber", "Heads up", `${end(o.warn[0])}.`);
   if (chip.asleep) return say("green", "All good", off);
   const silent = !block.reported || block.state === null;
@@ -61,9 +68,9 @@ export function heroView(o: { run: Pick<Run, "kind" | "status">; chip: Chip; ts:
 
 export interface HeroFact { label: string; value: string; icon: "cal" | "clock" | "motion"; tone: "violet" | "cyan" | HeroTone; valueTone?: "amber" }
 /** The three facts under it. A date is never guessed, an old check-in is amber (not while kaibo is off by design). */
-export function heroFacts(o: { run: Run; chip: Chip; beat: Beat; lost: boolean; tone: HeroTone; now?: number; tz?: string }): HeroFact[] {
+export function heroFacts(o: { unsure?: boolean; run: Run; chip: Chip; beat: Beat; lost: boolean; tone: HeroTone; /** the commands not carried out yet */ pending?: readonly { kind: string }[] | null; now?: number; tz?: string }): HeroFact[] {
   const { run, chip, beat } = o, on = !o.lost && (chip.live || chip.asleep), age = beat ? ageS(beat.ts) : null;
-  const next = run.status === "paused" ? "Paused" : on ? nextDecisionShort(beat?.detail, o.now, o.tz) : null;
+  const next = noDecision(run, o.pending) ? "None" : run.status === "paused" ? (o.unsure ? null : "Paused") : on ? nextDecisionShort(beat?.detail, o.now, o.tz) : null;
   return [{ label: "Run started", value: run.started_on ? dateWord(run.started_on) : "Not known", icon: "cal", tone: "violet" },
     { label: "Next decision", value: next ?? "Not known", icon: "clock", tone: "cyan" },
     { label: "Last check-in", value: age === null ? "Never" : ageText(Math.max(0, age)), icon: "motion", tone: o.tone, ...(age !== null && age > FRESH_S.engine && !chip.asleep ? { valueTone: "amber" as const } : {}) }];
@@ -85,7 +92,7 @@ const TONE = { ok: "green", problem: "red", unknown: "amber", asleep: "grey" } a
 const hhmm = (iso: string | null | undefined, tz?: string) => { const d = iso ? new Date(iso) : null; return d && !Number.isNaN(d.getTime()) ? ageS(iso!) > 20 * 3600 ? dateWord(iso!) : new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d) : null; };
 
 export interface RowsInput { checks: SafetyCheck[]; dead: DeadmanCheck; /** kb_deadman_state: still loading, or its answer failed */ dm: DeadmanState | null | undefined; dmFailed: boolean;
-  engine: Beat; guard: Beat; recon: ReconState | null; lastRead: string | null; chip: Chip; lost: boolean;
+  engine: Beat; guard: Beat; recon: ReconState | null; lastRead: string | null; chip: Chip; lost: boolean; /** the health answer could not be read again: what only it tells (the guard) ages */ unread?: boolean;
   /** the run's safety nets that its Custom profile switched off; null while that is not known */ netsOff: string[] | null; netsFailed: boolean; tz?: string }
 /** The list, in the page's order. */
 export function checkRows(o: RowsInput): CheckRow[] {
@@ -103,7 +110,7 @@ export function checkRows(o: RowsInput): CheckRow[] {
   const out: CheckRow[] = [
     net("guard", "net_watchdog", () => {
       const c = by.get("guard")!;
-      if (o.lost) return gone("guard", hhmm(o.guard?.ts, o.tz));
+      if (o.lost || (o.unread && (!o.guard || ageS(o.guard.ts) > FRESH_S.watchdog))) return gone("guard", hhmm(o.guard?.ts, o.tz));
       if (c.state === "ok") return row("guard", { tone: "green", word: "Watching", time: guardAt });
       if (c.state === "asleep") return row("guard", { tone: "grey", word: "Asleep", time: guardAt }, `Sleeps with ${NAME} on the Mac`);
       const quiet = !o.guard || ageS(o.guard.ts) > FRESH_S.watchdog;
@@ -142,13 +149,17 @@ export function checkRows(o: RowsInput): CheckRow[] {
 export function checkTally(rows: CheckRow[]): { text: string; tone?: "red" | "amber" } {
   const n = (f: (r: CheckRow) => boolean) => rows.filter(f).length, w = (r: CheckRow) => r.state.word;
   const bad = n((r) => (r.state.tone === "red" || r.state.tone === "amber") && w(r) !== "Switched off"), off = n((r) => w(r) === "Switched off"), ok = n((r) => r.state.tone === "green");
-  const grey = [["Not in use", "not in use"], ["Asleep", "asleep"], ["Checking", "being checked"], ["Not known now", "not known now"]].map(([k, t]) => [n((r) => r.state.tone === "grey" && w(r) === k), t] as const);
+  const grey = [["Clean", "fine at the last check"], ["Not in use", "not in use"], ["Asleep", "asleep"], ["Checking", "being checked"], ["Not known now", "not known now"]].map(([k, t]) => [n((r) => r.state.tone === "grey" && (w(r) === k || (k === "Clean" && w(r) === "Matched"))), t] as const);
   const parts = [bad ? `${bad} ${bad === 1 ? "needs" : "need"} a look` : "", off ? `${off} switched off` : "", ok ? `${ok} working` : "", ...(bad || off ? [] : grey.map(([k, t]) => (k ? `${k} ${t}` : "")))].filter(Boolean);
   return { text: parts.join(" · "), ...(rows.some((r) => r.state.tone === "red") ? { tone: "red" as const } : bad || off ? { tone: "amber" as const } : {}) };
 }
 
-/** The caption under Pause buying. "Still sells" only when that is true; "10 seconds" not while kaibo is known to be off. */
-export const pauseCaption = (sells: boolean, on: boolean) => on ? `${sells ? `${SELLS} ` : ""}It applies a command within about 10 seconds; nothing changes here until it does.`
+/** The caption under Pause buying. "Still sells" only when that is true; "10 seconds" not while kaibo is known to be off.
+ *  Only a device that is offline can send nothing: while just the database's answers fail, a command may still arrive, and
+ *  no word here may keep the owner from trying. `lost`: what kaibo does is out of sight (undefined: its health was not read). */
+export const pauseCaption = (sells: boolean, on: boolean, link?: Link | null, lost = true) => link?.offline ? "The connection is lost: a command cannot be sent from here until it is back."
+  : link?.dbDown && lost ? "The connection is unsteady: a command may not arrive. Watch for its receipt."
+  : on ? `${sells ? `${SELLS} ` : ""}It applies a command within about 10 seconds${sells ? "" : " while it runs"}; nothing changes here until it does.`
   : `A command waits until ${NAME} runs again; nothing changes here until it applies it.`;
 export const SELL_NOTE = "Final: no way back. You confirm first.";
 export const UNREAD = `Whether ${NAME} is running could not be read.`;

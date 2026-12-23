@@ -113,17 +113,14 @@ const monday = (d: string) => addDays(d, -((wd(d) + 6) % 7));
 export function nextWeekly(now: number, sessions: string[]): { decide: string; send: string } | null {
   const et = etAt(now);
   const open = (d: string) => d > et.day || (d === et.day && et.min < sendUntilMin(d));
-  const seen = new Set<string>();
+  // a day the calendar covers counts only if it lists it; before the calendar's first day, NYSE days
+  const closed = (x: string) => !isTradingDay(x) || (x >= sessions[0] && !sessions.includes(x));
+  // the first session of a week on Wednesday or later is the fill day; a later one the same week is not, also when the
+  // first is past and no longer in the list (W10-3: Thursday 24 Dec 2026, after the orders of Wednesday)
+  const fills = (d: string) => { for (let x = addDays(monday(d), 2); x < d; x = addDays(x, 1)) if (!closed(x)) return false; return wd(d) >= 3; };
   for (const d of sessions) {
-    const wk = monday(d);
-    if (wd(d) < 3 || seen.has(wk)) continue;
-    seen.add(wk);
-    // the first session of that week on Wednesday or later is the fill day; a later session the same week is not
-    const first = sessions.find((s) => monday(s) === wk && wd(s) >= 3) ?? d;
-    if (first !== d || !open(d)) continue;
+    if (!open(d) || !fills(d)) continue;
     let before = addDays(d, -1);
-    // a day the calendar covers counts only if it lists it; before the calendar's first day, NYSE days
-    const closed = (x: string) => !isTradingDay(x) || (x >= sessions[0] && !sessions.includes(x));
     for (let i = 0; i < 14 && closed(before); i++) before = addDays(before, -1);
     return { decide: before, send: d };
   }

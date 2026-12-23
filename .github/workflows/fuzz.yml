@@ -101,13 +101,15 @@ jobs:
         if: failure() && steps.fuzz.outcome == 'failure'
         with: {name: "fuzz-finding-${{ matrix.target }}", path: finding/, retention-days: 30}
   report:
-    # a target found an input: opens an issue per target (or comments on the open one). Runs no repository code:
+    # a target found an input: opens an issue per target (or comments on the open one). A target that was cut off
+    # or broke before the search is said in one issue of its own (audit 8 T9-4). Runs no repository code:
     # it reads the issue text the fuzzing job wrote from its artifact.
     needs: target
-    if: always() && needs.target.result == 'failure'
+    if: always() && (needs.target.result == 'failure' || needs.target.result == 'cancelled')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      actions: read  # which targets of this run did not finish
       issues: write  # to open the issue with a finding: the only thing this job writes
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
@@ -116,6 +118,9 @@ jobs:
       - name: open an issue with each finding
         env:
           GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          COMMIT: ${{ github.sha }}
         run: |
           shopt -s nullglob
           for f in findings/*.md; do
@@ -130,3 +135,29 @@ jobs:
                 --label bug --label team:qa-ops
             fi
           done
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" \
+            --jq '.jobs[] | select(.name | startswith("target ")) | select(.conclusion != "success") | "\(.name) \(.conclusion)"' \
+            > jobs.txt
+          while read -r _ name how; do
+            target=${name//[()]/}
+            [ -z "$target" ] || [ -e "findings/$target.md" ] || echo "- \`$target\`: $how"
+          done < jobs.txt > unfinished.txt
+          [ -s unfinished.txt ] || exit 0
+          {
+            echo "The nightly fuzzing did not finish for these targets. It proves nothing about them, and they handed over no finding:"
+            echo
+            cat unfinished.txt
+            echo
+            echo "- commit: \`$COMMIT\`"
+            echo "- run: $RUN_URL"
+            echo
+            echo "Stopped on purpose, its time limit, or a step before the search: the run says which. Start it again."
+          } > issue.md
+          title="Nightly fuzzing did not finish"
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body-file issue.md
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file issue.md \
+              --label bug --label team:qa-ops
+          fi

@@ -7,7 +7,7 @@ import { markRows, markWord } from "./ruleMarks";
 import { NOT_YET } from "./rule";
 import { stageOf, track, type StageMark } from "./ruletrack";
 import type { Template } from "./ruleTemplates";
-import { expectedBy, experimentLine, tiles, verdict, type Budget, type RuleState, type StoredRule } from "./rules";
+import { expectedBy, experimentLine, tiles, verdict, waitsLate, type RuleState, type StoredRule } from "./rules";
 
 export type ViewTone = "green" | "red" | "amber" | "blue" | "cyan" | "violet" | "grey";
 export type ViewIcon = "trend" | "cal" | "shield" | "up" | "target" | "clock" | "cross" | "check" | "warn" | "pen" | "flask" | "box" | "lock" | "minus" | "globe" | "sell" | "pause" | "doc" | "info" | "eye" | "spark";
@@ -33,13 +33,13 @@ export function exampleRow(x: Template): ViewRow {
 }
 
 /** One of the owner's rules. The queue and what a draft costs are said in full on the rule's own page. */
-export function ruleRow(r: StoredRule): ViewRow {
+export function ruleRow(r: StoredRule, now = Date.now()): ViewRow {
   const idea = r.ideaNo ? ` · idea ${r.ideaNo} of yours` : "", on = r.result?.testedOn ?? r.testedOn ?? null, day = on ? ` (${dateWord(on)})` : "";
   const row = (icon: ViewIcon, tone: ViewTone, sub: string): ViewRow => ({ icon, tone, title: r.name, sub });
   if (r.experiment && r.state !== "retired" && (r.experiment.state === "requested" || r.experiment.state === "running")) return row("flask", "violet", experimentLine(r.experiment));
   switch (r.state) {
     case "draft": return row("pen", "blue", r.local ? "Saved on this device only · free until tested" : "Not locked yet · free until tested");
-    case "queued": { const by = expectedBy(r.frozenAt); return row("clock", "cyan", by ? `Waiting for its test, by ${dateWord(by)}` : "Waiting for its test"); }
+    case "queued": { const by = expectedBy(r.frozenAt); return row("clock", "cyan", waitsLate(r, now) ? "Waiting for its test, later than expected" : by ? `Waiting for its test, by ${dateWord(by)}` : "Waiting for its test"); }
     case "testing": return row("clock", "cyan", "Being tested now");
     case "tested": return row("info", "grey", r.hasResult ? `Tested · open to see the result${idea}` : `Tested · the result is ${NOT_YET}`);
     case "could_not_run": return row("warn", "amber", `The test could not run${idea}`);
@@ -50,17 +50,7 @@ export function ruleRow(r: StoredRule): ViewRow {
   }
 }
 
-/** "2 of 3 tests left", when the count starts again, and one dot per test. Without an answer no number is shown. */
-export function testsLeft(b: Budget | null): { title: string; sub: string; dots: boolean[] } {
-  if (!b) return { title: "Tests left this month", sub: `${NOT_YET[0].toUpperCase()}${NOT_YET.slice(1)}`, dots: [] };
-  return { title: `${b.left} of ${b.limit} tests left`, sub: `New count on ${b.resetsOn ? dateWord(b.resetsOn) : "the 1st"}`, dots: Array.from({ length: b.limit }, (_, i) => i < b.left) };
-}
-
 export interface PathMark { icon: ViewIcon; tone: ViewTone; title: string; note?: string; /** for a screen reader */ said?: string }
-/** A rule's way in three marks (first visit). */
-export const PATH: PathMark[] = [
-  { icon: "pen", tone: "blue", title: "Draft", note: "Free to change" }, { icon: "lock", tone: "amber", title: "Locked, tested", note: "Uses 1 test" }, { icon: "check", tone: "green", title: "On paper", note: "If it passed" },
-];
 
 // ---------------------------------------------------------------- one rule
 
@@ -79,12 +69,12 @@ export function pathOf(state: RuleState): PathMark[] {
 export interface VerdictView { icon: ViewIcon; tone: ViewTone; title: string; line: string; /** how much of the ring is filled: the marks met; null: no marks to count */ share: number | null; /** the bar's height, or how long it has waited */ info: string | null }
 /** The card at the head of a rule's page. The words are `verdict()`'s own; the title loses its full stop, and the day of a
  *  waiting rule's test moves into the line. */
-export function verdictView(r: StoredRule): VerdictView {
-  const v = verdict(r), res = r.result, marks = markRows(r), by = r.state === "queued" ? expectedBy(r.frozenAt) : null;
+export function verdictView(r: StoredRule, now = Date.now()): VerdictView {
+  const v = verdict(r, now), res = r.result, marks = markRows(r), by = r.state === "queued" ? expectedBy(r.frozenAt) : null;
   const look: Record<RuleState, [ViewIcon, ViewTone]> = { draft: ["pen", "blue"], queued: ["clock", "cyan"], testing: ["clock", "cyan"], tested: ["info", "grey"], could_not_run: ["warn", "amber"], did_not_pass: ["cross", "red"],
     passed: ["check", "green"], experiment: ["check", "green"], retired: ["box", "grey"] };
   const [icon, tone] = look[r.state];
-  return { icon, tone, title: r.state === "queued" ? "Waiting for its test" : v.head.replace(/\.$/, ""), line: r.state === "queued" ? (by ? `Expected by ${dateWord(by)}.` : `The day is ${NOT_YET}.`) : v.body,
+  return { icon, tone, title: r.state === "queued" ? "Waiting for its test" : v.head.replace(/\.$/, ""), line: r.state === "queued" ? (waitsLate(r, now) ? "Later than expected: the test has not run yet." : by ? `Expected by ${dateWord(by)}.` : `The day is ${NOT_YET}.`) : v.body,
     share: marks.length && r.state !== "queued" && r.state !== "testing" ? marks.filter((m) => m.met).length / marks.length : null,
     info: res?.ideaProgramme && r.ideaNo ? `${res.passMark ? `It had to clear ${res.passMark}: ` : ""}idea ${res.ideaProgramme} tested so far. The more ideas, the higher the bar.` : null };
 }

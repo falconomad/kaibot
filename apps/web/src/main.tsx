@@ -21,6 +21,7 @@ import { ROUTE_LOADERS as load } from "./routes";
 import { makeQueryClient } from "./lib/queryclient";
 import { hasStoredSession, primeGlowArrival, primeGlowFromUrl } from "./lib/glow";
 import { startTheme } from "./lib/theme";
+import { watchStill } from "./lib/motion";
 import { calm, importWithRetry, prefetchSafetyWhenIdle } from "./lib/prefetch";
 import { SafetyFallback } from "./components/SafetyFallback";
 import { preloadPath, prefetchStart, rememberSeen } from "./lib/startup";
@@ -50,9 +51,11 @@ const RuleExperiment = lazyPage(() => load["/rule/rules/:id/later"](), (m) => m.
 const More = lazyPage(() => load["/more"](), (m) => m.More);
 const Positions = lazyPage(() => load["/positions"](), (m) => m.Positions);
 const HowItDecides = lazyPage(() => load["/how"](), (m) => m.HowItDecides);
-// M38 F3 (#1913): the Custom profile, wizard and dashboard in one chunk
-const CustomWizard = lazyPage(() => load["/profiles/custom"](), (m) => m.CustomWizard);
-const CustomDashboard = lazyPage(() => load["/profiles/custom"](), (m) => m.CustomDashboard);
+// The single rule builder (owner, 23 Dec 2026): New rule, the twelve steps and a saved rule in one chunk
+const NewRule = lazyPage(() => load["/profiles/custom"](), (m) => m.NewRule);
+const NewBuilder = lazyPage(() => load["/profiles/custom"](), (m) => m.NewBuilder);
+const EditBuilder = lazyPage(() => load["/profiles/custom"](), (m) => m.EditBuilder);
+const SavedRule = lazyPage(() => load["/profiles/custom"](), (m) => m.SavedRule);
 const SideRunPage = lazyPage(() => load["/side/:id"](), (m) => m.SideRunPage);
 // Invites (migration 0045): the registration page and an invited user's page, neither in the first load.
 // P7-13 (#1678): the sign-in screens are their own chunk, not in the first load of an owner who is signed in already.
@@ -66,6 +69,7 @@ if (!hasStoredSession(kept)) void signInChunk().catch(() => null);
 /** The sign-in screens behind the first-load skeleton while their chunk arrives. */
 const signing = (el: ReactNode) => <Suspense fallback={<Skeleton variant="center" />}>{el}</Suspense>;
 const Register = lazy(() => import("./pages/Register").then((m) => ({ default: m.Register })));
+const OpenLink = lazy(() => import("./pages/OpenLink").then((m) => ({ default: m.OpenLink })));
 const Member = lazy(() => import("./pages/Member").then((m) => ({ default: m.Member })));
 
 /** A lazy page inside the shell. Each page has its own error boundary (#738): a page that throws (or whose chunk fails)
@@ -112,7 +116,7 @@ const qc = makeQueryClient();
 
 // The theme (#720): index.html's inline script set it before the first paint; from here it follows Settings, the device
 // (System) and other tabs.
-startTheme();
+startTheme(); watchStill();
 
 // Sign-out, or another account in this tab: drop every cached answer and the realtime channels (lib/session.ts). Wired
 // before Gate subscribes, so the cache is empty before the next screen renders.
@@ -191,6 +195,8 @@ function Gate() {
   }, [isOwner]);
 
   // P7-7 (#1638): until the session is known, and while the owner check runs, the frame index.html was painted with stays
+  // the page behind a sign-in e-mail's button: on to the phone app or the website, signed in here or not (lib/openlink.ts)
+  if (pathname === "/open") return signing(<OpenLink />);
   if (session === undefined) return <BootFrame />;
   if (!session) return pathname === "/register"
     ? <Suspense fallback={<Skeleton variant="center" />}><Register search={search} /></Suspense> : signing(<SignIn />);
@@ -235,6 +241,7 @@ function Gate() {
         <Route path="rule/lists" element={page("Stock lists", <StockLists />)} />
         <Route path="rule/rules" element={TABS["/rule/rules"]} />
         {/* one route for /new and /:id, so the builder stays mounted when its first save gives the draft its address */}
+        <Route path="rule/rules/new" element={page("New rule", <NewRule />)} />
         <Route path="rule/rules/:id" element={page("Rule card", <RuleScreen />)} />
         {/* R7: opened from a passed rule's card ("Run as a paper experiment…"). N7-5 (#1604): R8 "Confirm this week's
             orders" had no link and nothing runs a paper experiment yet, so its route and screen are removed until the
@@ -244,8 +251,9 @@ function Gate() {
         <Route path="strategy/*" element={<Navigate to="/rule/rules" replace />} />
         <Route path="settings" element={page("Settings", <Settings />)} />
         <Route path="how" element={page("How it decides", <HowItDecides />)} />
-        <Route path="profiles/custom" element={page("Custom profile", <CustomWizard />)} />
-        <Route path="profiles/custom/:id" element={page("Custom settings", <CustomDashboard />)} />
+        <Route path="profiles/custom" element={page("Rule builder", <NewBuilder />)} />
+        <Route path="profiles/custom/:id" element={page("Rule", <SavedRule />)} />
+        <Route path="profiles/custom/:id/edit" element={page("Rule builder", <EditBuilder />)} />
         <Route path="side/:id" element={page("Side run", <SideRunPage />)} />
       </Route>
       <Route path="start" element={<PageBoundary key="Start" name="Start"><Onboarding /></PageBoundary>} />
@@ -259,8 +267,8 @@ function Gate() {
 // once the first screen has its data (or after 6 s), then when the browser is idle (pwa/install.ts).
 if (import.meta.env.PROD) afterFirstData(qc, () => { void import("./pwa/start"); });
 
-// Landing from the emailed sign-in link: the glow starts where sign-in had it (lib/glow.ts). Otherwise, a signed-out
-// first load (sign-in or /register) plays sign-in's entrance, the mirror of the sign-out drift.
+// A return from the emailed sign-in link drops its marker from the address. Otherwise, a signed-out first load (sign-in or
+// /register) has sign-in's light from the first frame (lib/glow.ts).
 if (!primeGlowFromUrl()) primeGlowArrival();
 
 // D7-1 (#1660): each navigation's direction from the history index (not the address depth), on <html data-nav>, before

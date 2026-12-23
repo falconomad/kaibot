@@ -17,7 +17,7 @@
   --d-fast: 120ms; --d-base: 200ms; --d-move: 240ms; --d-slow: 320ms; --d-spring: 440ms;
   --d-sheet: var(--d-slow); --d-sheet-out: var(--d-move);
   /* signal and data speeds, each for one thing (--d-point, --d-draw and --d-grow are in tokens.css) */
-  --d-wash: 560ms; --d-glow: 600ms; --d-breathe: 1600ms; --d-pulse: 2000ms; --d-logo: 4000ms;
+  --d-wash: 560ms; --d-glow: 600ms; --d-drift: 16000ms; --d-breathe: 1600ms; --d-pulse: 2000ms; --d-logo: 4000ms;
   /* layers, in order */
   --z-behind: -1; --z-raised: 5; --z-haltbar: 9; --z-header: 10; --z-dock: 15; --z-tabbar: 20; --z-menu: 30; --z-sheet: 50; --z-toast: 60;
   /* #1661: a press shows at once and eases out on release in --press-out */

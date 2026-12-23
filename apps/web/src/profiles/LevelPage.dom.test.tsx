@@ -23,7 +23,7 @@ const caps = (live: boolean): Capabilities => ({ version: 1, kinds: [], always_o
 const seeds = (live = true) => [{ key: ["runs"], data: [] }, { key: ["profileCaps"], data: caps(live) }, { key: ["profiles"], data: [] },
   { key: ["health"], data: { heartbeat: [], pending_commands: [] } }];
 const page = () => (document.body.textContent ?? "").replace(/\s+/g, " ").trim();
-const button = (t: string) => all<HTMLButtonElement>("button").find((b) => b.textContent === t);
+const button = (t: string) => all<HTMLButtonElement>("button").find((b) => b.textContent === t || !!b.textContent?.startsWith(`${t} · $`));
 const click = async (t: string | HTMLElement) => {
   const b = typeof t === "string" ? button(t) : t;
   if (!b) throw new Error(`no button "${t}" in ${page().slice(0, 200)}`);
@@ -100,7 +100,7 @@ describe("Flexible", () => {
     expect(q('[role="switch"]')!.getAttribute("aria-checked")).toBe("false");
     expect(page()).toContain("Market filter off");
     await type("#pf-pot", "5000");
-    await click("Start as the main run · filter off");
+    await click("Start as the main run · $5,000 · filter off");
     expect(rec.save.mock.calls[0][0].settings).toEqual({ level: "balanced", market_filter: false });
   });
 

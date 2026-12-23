@@ -2,6 +2,7 @@
 // and links come only from the evidence pack through safeUrl (http/https).
 import "./room.css";
 import { Fragment } from "react";
+import { Go } from "./Signs";
 import { ROOM_NOTE, packHead, packMeta, packTitle, refMeta, roomCost, roomResults, unverifiedText } from "../lib/tradeview";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -133,7 +134,7 @@ export function RoomBySignal({ signalId }: { signalId: number }) {
   if (!q.data) return <p className="muted">No room session for this setup.</p>;
   return (
     <>
-      {q.data.trade && <p style={{ margin: "0 0 var(--sp-2)" }}><Link to={`/positions/${q.data.trade.id}`}>Open the trade →</Link></p>}
+      {q.data.trade && <p style={{ margin: "0 0 var(--sp-2)" }}><Link to={`/positions/${q.data.trade.id}`}>Open the trade<Go /></Link></p>}
       <RoomTranscript s={q.data.session} trade={q.data.trade} compact />
     </>
   );

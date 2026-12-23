@@ -14,6 +14,7 @@ import type { Freshness } from "../lib/freshness";
 import { FreshNote } from "./Fresh";
 import { Sheet } from "./Sheet";
 import { NAME } from "../brand/brand";
+import { useHold } from "./Reserve";
 import "./notices.css";
 
 const MAX_ROWS = 2;
@@ -31,6 +32,7 @@ const Chev = () => <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="
  *  are older than its rule allows, instead of vanishing behind an error line. */
 export default function MarketNotices({ tz }: { tz?: string }) {
   const q = useQuery({ queryKey: ["market-notices"], queryFn: fetchNotices, staleTime: 10 * MIN, ...poll(NOTICES_EVERY) });
+  useHold(q.isLoading);
   if (!q.data) return q.isError ? (
     <p className="nt-err">Market notices could not load. <button type="button" className="link" onClick={() => { void q.refetch(); }}>Try again</button></p>
   ) : null;

@@ -42,6 +42,7 @@ These are skips in the code that CI does not hit today. They are not counted, an
 - `skipif(git is None)`: git is on the runner.
 - "a shallow clone has no history of the pre-registrations": CI checks out with `fetch-depth: 0`.
 - `tests/pg_harness.py` (the dead-man drills): skipped only without Postgres binaries.
+- `tests/unit/test_restore_drill_dec23.py`, "real age": skipped only without `age`, which the job installs.
 - `tests/test_universe_files.py`: skipped only when a universe file is missing.
 
 ## Removed as dead

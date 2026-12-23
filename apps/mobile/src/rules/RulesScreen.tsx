@@ -1,0 +1,77 @@
+// The Rules page (the web's pages/Rules.tsx): what runs today, New rule, the owner's own rules with the unfinished ones first,
+// the old rule cards, which open as before and can be used as the start of a new rule, and the stock lists.
+import { useState } from "react";
+import { View } from "react-native";
+import { NAME } from "@kaibot/shared/brand";
+import { engineDetail, experimentView, experimentsFrom, findExperiment } from "@kaibot/shared/experiment";
+import { type Draft, dropDraft, editKey, useDrafts } from "@kaibot/shared/profiles/builder/drafts";
+import { NEW_RULE, asNewRule, goOn, savedPath } from "@kaibot/shared/profiles/builder/paths";
+import { MAIN_RUN, notFinished } from "@kaibot/shared/profiles/builder/words";
+import { useProfileList } from "@kaibot/shared/profiles/useProfileList";
+import { discarded } from "@kaibot/shared/rules";
+import { VIEW_ICON, ruleRow } from "@kaibot/shared/rulesview";
+import { useRunCtx } from "../run";
+import { useTheme } from "../theme";
+import { Button } from "../ui/Button";
+import { CardChip, ListCard, ListLoading, ListRow, SectionHead, StateCard } from "../ui/Cards";
+import { ConfirmSheet } from "../ui/ConfirmSheet";
+import { Icon } from "../ui/Icon";
+import { Press } from "../ui/Press";
+import { Screen } from "../ui/Screen";
+import { T } from "../ui/Text";
+import { Btn, Note } from "./parts";
+import { RulesHead } from "./RulesHead";
+import { LISTS, go, listHref, ruleHref } from "./nav";
+import { useRulesLibrary } from "./useRulesLibrary";
+
+const MORE = "M5 11 a1 1 0 1 0 .01 0 Z M12 11 a1 1 0 1 0 .01 0 Z M19 11 a1 1 0 1 0 .01 0 Z";
+
+export function RulesScreen() {
+  const t = useTheme(), { overview } = useRunCtx(), lib = useRulesLibrary(), { list, sides, q } = useProfileList(), kept = useDrafts();
+  const exp = findExperiment("trend_momentum", experimentsFrom(engineDetail(overview?.heartbeat)));
+  // the unfinished rule whose question is open; it keeps its words while the sheet leaves
+  const [drop, setDrop] = useState<Draft | null>(null), [ask, setAsk] = useState(false);
+  const { refetch } = q;
+  const mine = list.filter((p) => p.kind === "custom"), live = mine.find((p) => p.active_run_id !== null), fresh = kept.filter((d) => d.id === null);
+  const cards = (lib.data?.rules ?? []).filter((r) => !discarded(r)), lists = lib.data?.lists ?? [], count = mine.length + fresh.length;
+  return (
+    <Screen onRefresh={() => Promise.all([lib.refetch(), refetch()])} testID="rules">
+      <RulesHead at="rules" />
+
+      <ListCard label="Current rule">
+        <ListRow to={live ? savedPath(live.id) : "/rule"} lead={<CardChip big icon={VIEW_ICON.trend} tone="violet" />} sub={live ? `Version ${live.version}` : exp ? experimentView(exp).text : "Paper only"}
+          title={<><T size="cap" tone="text2">Running on paper</T><T size="lg" weight="600">{live?.name ?? (q.isPending || (q.isError && !q.data) ? MAIN_RUN : "Trend momentum")}</T></>} />
+      </ListCard>
+      <Button full primary label="New rule" icon={<Icon d="plus" size={18} color={t.c.onMain} />} onPress={() => go(NEW_RULE)} />
+
+      <SectionHead count={count ? String(count) : undefined}>My rules</SectionHead>
+      {q.isPending ? <ListLoading rows={2} label="Loading your rules" />
+        : q.isError && !fresh.length ? <StateCard icon="warn" tone="amber" title="Couldn't load your rules" action={<Btn label="Try again" onPress={() => { void refetch(); }} />}>{`${NAME} keeps trading.`}</StateCard>
+        : !count ? <Note>None yet. New rule takes you through it in 12 short steps, each already filled in.</Note>
+        : <ListCard label="My rules">
+          {fresh.map((d) => <ListRow key={d.key} icon={VIEW_ICON.pen} tone="blue" title={d.name ?? "Unnamed rule"} sub={notFinished(d.seen)} to={goOn(d)} end={<T size="sm" weight="600" tone="accent">Go on</T>}
+            extra={<Press onPress={() => { setDrop(d); setAsk(true); }} accessibilityLabel={`More for ${d.name ?? "the unnamed rule"}`} style={{ width: 48, alignItems: "center", justifyContent: "center" }}><Icon d={MORE} size={20} stroke={3} /></Press>} />)}
+          {mine.map((p) => { const side = sides.some((s) => s.status === "active" && s.profile.id === p.id), edit = kept.some((d) => d.key === editKey(p.id) && d.base === p.version); return (
+            <ListRow key={p.id} icon={VIEW_ICON.trend} tone="violet" title={p.name} to={savedPath(p.id)}
+              sub={`${p.active_run_id !== null ? "Running on paper" : side ? "On paper beside the main run" : "Saved, not started"} · version ${p.version}${edit ? " · changes not saved" : ""}`} />); })}
+        </ListCard>}
+
+      {lib.isPending ? <ListLoading rows={2} label="Loading your old rule cards" />
+        : lib.isError && !lib.data ? <StateCard icon="warn" tone="amber" title="Couldn't load your old rule cards" action={<Btn label="Try again" onPress={() => { void lib.refetch(); }} />}>{`${NAME} keeps trading.`}</StateCard>
+        : cards.length > 0 && <><SectionHead count={String(cards.length)}>My old rule cards</SectionHead>
+          <ListCard label="My old rule cards">{cards.map((r) => { const v = ruleRow(r); return (
+            <ListRow key={r.id} to={ruleHref(r.id)} icon={VIEW_ICON[v.icon]} tone={v.tone} title={v.title} sub={v.sub}
+              extra={<View style={{ justifyContent: "center", paddingRight: t.space[3] }}><Button small label="Use" accessibilityLabel={`Use ${r.name} for a new rule`} onPress={() => go(asNewRule(r.id))} style={{ paddingHorizontal: t.space[4] }} /></View>} />); })}</ListCard></>}
+
+      <SectionHead count={lists.length ? String(lists.length) : undefined}>My stock lists</SectionHead>
+      <ListCard label="My stock lists">
+        {lists.map((l) => <ListRow key={l.id} to={listHref(l.name)} title={l.name} sub={`${l.size} stock${l.size === 1 ? "" : "s"}`} />)}
+        {!lists.length && <ListRow to={`${LISTS}?new=1`} title="Make a list" sub="Your own stocks, for any rule" />}
+      </ListCard>
+
+      <ConfirmSheet open={ask} onClose={() => setAsk(false)} title={`Delete ${drop?.name ?? "this unfinished rule"}?`} kind="danger" confirm="Delete it" cancel="Keep it" onConfirm={() => { if (drop) dropDraft(drop.key); setAsk(false); }}>
+        <T>It was never saved, so it cannot be brought back.</T>
+      </ConfirmSheet>
+    </Screen>
+  );
+}

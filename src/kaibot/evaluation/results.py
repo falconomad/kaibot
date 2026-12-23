@@ -93,6 +93,9 @@ def portable(text: str, root: Path | str | None = None, data: Path | str | None 
     end = r"(?![\w.-])"
     bases = [(data, "data")] if data is not None else []
     bases += [(d, "data") for d in _linked_data_folders(data)] if data is not None else []
+    # reports written before the engine's folder moved (docs/ops/one_kaibo_folder.md) hold its old path
+    former = ("Projects/kaibot/data", "Projects/kaibot-runner/data") if data is not None else ()
+    bases += [(home / p, "data") for p in former]
     for base, short in bases + ([(root, ".")] if root is not None else []):
         for s in spellings(Path(base)):
             text = re.sub(re.escape(s) + "/", "" if short == "." else f"{short}/", text)

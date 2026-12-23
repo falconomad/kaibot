@@ -47,7 +47,7 @@ shipping; a size that matches no device is simply never used.
    images would add megabytes to the first install. The installable-web-app check must agree.
 3. **`theme-color`:** two tags instead of one, so the first paint is right before any script runs:
    `<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0A0B0D">` and
-   `<meta name="theme-color" media="(prefers-color-scheme: light)" content="#F4F5F7">`. The script that follows the
+   `<meta name="theme-color" media="(prefers-color-scheme: light)" content="#F9F6F0">`. The script that follows the
    saved choice in Settings keeps setting the colour after that, as today.
 4. **Status bar on iPhone:** keep `apple-mobile-web-app-status-bar-style` at `black`. It takes one value for both
    themes, read when the app is installed: `default` would put a white band over the dark theme, and

@@ -100,7 +100,7 @@ describe("stacked logos on a saved list's card", () => {
     expect(document.querySelector("#ml-add")).not.toBeNull();   // its editor, a step of its own
     expect(cardOf("High beta")).toBeUndefined();
     const asked = [...lookups], lists = calls.tickerLists;
-    await k.doing(() => { document.querySelector<HTMLElement>(".rules-back a")!.click(); });
+    await k.doing(() => { document.querySelector<HTMLElement>(".bk")!.click(); });
     await k.settle();
     expect(srcs()).toEqual(before);
     expect(lookups).toEqual(asked);

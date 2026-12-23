@@ -39,7 +39,7 @@ def _repo(tmp_path: Path, gh: str | None) -> tuple[Path, dict[str, str]]:
     env = {"PATH": f"{bindir}{os.pathsep}/usr/bin{os.pathsep}/bin", "HOME": str(tmp_path),
            "KAIBOT_ENV_FILE": str(env_file), "KAIBOT_LOG_DIR": str(tmp_path / "logs"), "KAIBOT_DAILY_FETCH": "0",
            "KAIBOT_AV_EARNINGS": "0", "KAIBOT_MIGRATIONS_WEEKDAY": "9", "GH_CALLS": str(tmp_path / "gh_calls"),
-           "TZ": "UTC"}
+           "TZ": "UTC", "REPO_NOW": "falconomad/kaibot"}
     return repo, env
 
 
@@ -48,8 +48,10 @@ def _daily(repo: Path, env: dict[str, str]) -> subprocess.CompletedProcess:
                           text=True, timeout=120)
 
 
-GH_OK = '#!/bin/sh\n[ "$1" = auth ] && exit 0\necho "$*" >> "$GH_CALLS"\nexit 0\n'
-GH_DOWN = '#!/bin/sh\n[ "$1" = auth ] && exit 0\necho "$*" >> "$GH_CALLS"\nexit 1\n'
+# `gh api repos/<name>`: GitHub's answer for the repository's number, under the name it has now ($REPO_NOW)
+API = '[ "$1" = api ] && { [ -n "$REPO_NOW" ] && echo "$REPO_NOW"; exit 0; }\n'
+GH_OK = '#!/bin/sh\n[ "$1" = auth ] && exit 0\n' + API + 'echo "$*" >> "$GH_CALLS"\nexit 0\n'
+GH_DOWN = '#!/bin/sh\n[ "$1" = auth ] && exit 0\n' + API + 'echo "$*" >> "$GH_CALLS"\nexit 1\n'
 
 
 def test_first_run_dispatches_the_soak_and_a_run_an_hour_later_the_release(tmp_path):
@@ -70,6 +72,17 @@ def test_first_run_dispatches_the_soak_and_a_run_an_hour_later_the_release(tmp_p
     assert "release gate dispatched" in r.stdout
     _daily(repo, env)  # once a day each
     assert len(Path(env["GH_CALLS"]).read_text().splitlines()) == 2
+
+
+@pytest.mark.parametrize("name", ["falconomad/kaibo", "", "someone/kaibot"])
+def test_after_the_rename_the_dispatch_goes_to_the_new_name_and_never_to_an_unconfirmed_one(tmp_path, name):
+    repo, env = _repo(tmp_path, GH_OK)
+    r = _daily(repo, {**env, "REPO_NOW": name})
+    assert r.returncode == 0, r.stdout + r.stderr
+    if name == "falconomad/kaibo":
+        assert Path(env["GH_CALLS"]).read_text().splitlines() == ["workflow run dst.yml -R falconomad/kaibo --ref main"]
+    else:
+        assert not Path(env["GH_CALLS"]).exists() and "nothing dispatched" in r.stdout
 
 
 def test_without_a_gh_login_nothing_is_sent_and_nothing_warns(tmp_path):

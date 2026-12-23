@@ -30,7 +30,10 @@ def run(browser, dist, fails: list[str]) -> None:
             tip = pg.evaluate("[...document.querySelectorAll('.chart-legend span[title]')].map((s) => s.title).find((t) => t.includes('price only')) || null")
         except Exception as e:
             closed, note, tip = None, None, str(e)[:80]
+        said = pg.evaluate("[...document.querySelectorAll('.chart-legend')].filter((e) => e.checkVisibility()).map((e) => e.textContent).join(' ')")
         print(f"  {w}: tip={tip!r} closed={closed} open={note}")
+        if "price only" not in said:
+            fails.append(f"W4-12 at {w} px: the SPY line does not say it is price only to a screen reader: {said!r}")
         if not tip or not note or not closed or "SPY paid a dividend in this view" not in closed[0] or not closed[1] or closed[2] or "SPY went ex-dividend on" not in note[0] or not note[1] or note[2]:
             fails.append(f"W4-12 at {w} px: tip {tip!r}, footnote {note}")
         ctx.close()

@@ -82,12 +82,26 @@ describe("Positions page states", () => {
     expect(t).toContain("Portfolio 2 open");
     expect(html).toMatch(/<b>ABBV<\/b>/);
     expect(html).toMatch(/<b>NVDA<\/b>/);
-    // the exit kind: one stop needed (NVDA's, in place), ABBV sold by its rule's list
-    expect(t).toContain("Safety stops 1 of 1 in place · 1 sold by the rule's list instead");
+    // one stop needed (NVDA's, in place), ABBV sold by its rule's list: all is well, so Portfolio says nothing about it
+    expect(html).not.toMatch(/book-strip|Safety stops/);
     expect(t).toContain("At the close of Thu 19 Nov");
     expect(t).toMatch(/AAPL Buy 5 shares .*planned/);
     expect(t).toContain("MPC 4 shares not filled · expired at the close not filled");
     expect(glitches(html)).toEqual([]);
+  });
+
+  it("a missing stop and books that differ are an alert under the holdings, each only when it is wrong", () => {
+    const page = (data: typeof BOOK) => render(<Positions />, { ctx: ctxFor(run, { overview: ov }), seeds: [{ key: ["book", 7], data },
+      { key: ["md-plan", 7], data: null }, { key: ["health"], data: health([]) }] });
+    const differ = { ts: "2026-11-18T21:05:00Z", ok: false, cashDiff: null, diffs: [{ symbol: "ABBV", ledger: 4, broker: 3 }] } as typeof BOOK.reconciled;
+    const noStop = BOOK.positions.map((p) => (p.symbol === "NVDA" ? { ...p, stop: null } : p));
+    const strip = (html: string) => text(/<div class="book-strip" role="alert">.*?<\/div>/.exec(html)?.[0] ?? "");
+    const books = page({ ...BOOK, reconciled: differ }), stops = page({ ...BOOK, positions: noStop });
+    expect(strip(books)).toMatch(/Books Problem: ABBV: 4 shares here, 3 shares at the broker/);
+    expect(strip(books)).not.toContain("Safety stops");
+    expect(strip(stops)).toMatch(/Safety stops Problem: 0 of 1 in place · NVDA missing/);
+    expect(strip(stops)).not.toContain("Books");
+    expect(books.indexOf('aria-label="Open now"')).toBeLessThan(books.indexOf("book-strip"));
   });
 
   it("the holding's sheet: no stop by design is not a missing stop", () => {

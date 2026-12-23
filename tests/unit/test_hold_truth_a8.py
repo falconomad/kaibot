@@ -178,6 +178,20 @@ def test_a_hold_the_engines_own_fetch_meets_is_said_and_not_tried_again(tmp_path
     assert len(n.started()) == 2
 
 
+def test_t9_2_the_confirmation_starts_the_count_afresh(tmp_path):
+    """The session's fetches were used up before the hold: the confirmed prices still get theirs."""
+    n = Night(tmp_path)
+    n.until(2026, 12, 23, 3, 31)
+    n.fetch.starts[str(TUE)] = ef.MAX_STARTS + 1
+    hold(tmp_path, n.t)
+    n.until(2026, 12, 23, 9, 0)
+    before = len(n.started())
+    da.confirm_hold(tmp_path / "daily", n.t)
+    n.until(2026, 12, 23, 9, 5)
+    assert len(n.started()) == before + 1 and n.fetch.starts == {str(TUE): 1}
+    assert (tmp_path / "daily" / "done").exists()
+
+
 def test_the_engine_gives_its_fetch_the_loaders_hold(tmp_path):
     loader = ld.StoreLoader(tmp_path, tmp_path / "u.yaml", mode="today")
     daily = SimpleNamespace(load=loader, prev_session=None, next_session=None, send_from=None)
