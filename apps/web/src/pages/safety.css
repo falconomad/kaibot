@@ -31,3 +31,4 @@
 .ctl-cap.warn-text { color: var(--warn-text); }
 .lc-tech { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
 .lc-tech h2 { margin: 0 0 var(--sp-2); font-size: var(--t-md); }
+.ctl-back { align-self: center; min-height: 44px; margin-top: var(--sp-1); }

@@ -10,8 +10,10 @@ import { said } from "../lib/writes";
 
 export const POT_RANGE = "paper dollars, $1,000 to $100,000";
 export const clampPot = (v: number) => Math.min(100000, Math.max(1000, Math.round(v / 500) * 500));
-/** What is typed in the pot field as an amount; nothing typed is null, never an amount nobody chose. */
-export const typedPot = (text: string) => { const v = Number(text.replace(/[^0-9]/g, "")); return v ? Math.min(100000, v) : null; };
+/** What is typed in the pot field as an amount, exactly as typed; nothing typed is null, never an amount nobody chose. It is
+ *  never changed for her: one outside the range is refused in words (audit 8, W8-8). */
+export const typedPot = (text: string) => { const v = Number(text.replace(/[^0-9]/g, "")); return v || null; };
+const inRange = (v: number) => v >= 1000 && v <= 100000;
 export const potText = (amount: number | null) => (amount === null ? "" : money(amount).replace(".00", ""));
 
 /** Side run or main run, and nothing chosen without her seeing it. While a run is in progress the side run is the first
@@ -28,7 +30,7 @@ export function startView(s: ProfileStart, role: RunRole | null, disabled = fals
   const replacing = !!s.current && role === "main";
   /** whether a run is in progress is not known: a main run could sell it, so none starts */
   const unsure = role === "main" && !s.current && !s.runsKnown;
-  const off = filterOff ? " · filter off" : "";
+  const pot = s.amount !== null && inRange(s.amount) ? ` · ${potText(s.amount)}` : "", off = `${pot}${filterOff ? " · filter off" : ""}`;
   const held = s.held;
   const since = !!held && tradedSince(s.book.data?.session, new Date(serverNow()));
   const what = held && held.stocks && since
@@ -43,9 +45,9 @@ export function startView(s: ProfileStart, role: RunRole | null, disabled = fals
     replacing,
     /** both are possible, or a run is in progress (then an unavailable side run is shown greyed) */
     choice: !!s.current || s.sideLive,
-    blocked: disabled || !role || unsure || s.start.isPending || (replacing && !held && !s.unread) || s.amount === null || !!s.waiting || (role === "side" && !s.sideLive),
-    /** the button names what is sent */
-    button: s.start.isPending ? "Queuing…" : replacing ? startLabel(held, true, since) : !role ? "Start" : role === "side" ? `Start as a side run${off}` : `Start as the main run${off}`,
+    blocked: disabled || !role || unsure || s.start.isPending || (replacing && !held && !s.unread) || s.amount === null || !inRange(s.amount) || !!s.waiting || (role === "side" && !s.sideLive),
+    /** the button names what is sent, the amount too */
+    button: s.start.isPending ? "Queuing…" : replacing ? `${startLabel(held, true, since)}${pot}` : !role ? "Start" : role === "side" ? `Start as a side run${off}` : `Start as the main run${off}`,
     side: s.current && !s.sideLive ? "Side runs, simulated each evening next to your main run: coming soon."
       : !role ? "Choose where it runs: Side run or Main run."
       : role === "side" ? `Simulated, not sent to Alpaca, not tested. ${s.current ? "Your main run stays as it is." : "No main run is started."}` : null,
@@ -55,7 +57,7 @@ export function startView(s: ProfileStart, role: RunRole | null, disabled = fals
     warn: replacing ? [what, held || s.unread ? " Its record stays readable; it cannot be resumed." : ""] as const : null,
     waiting: s.waiting ? [`A new run is already waiting for ${NAME}`, ` (sent ${timeBoth(s.waiting.ts)}). It starts when ${NAME} picks it up; a second one is not sent.`] as const : null,
     error: s.start.isError ? said(e, `The new run was not confirmed: ${e instanceof Error ? e.message : String(e)}. Press again to retry; the same request is queued only once.`) : null,
-    needPot: s.amount === null && !(s.current && s.book.isPending) ? "Type the pot to start with: $1,000 to $100,000." : null,
+    needPot: s.amount !== null && !inRange(s.amount) ? "The pot must be $1,000 to $100,000." : s.amount === null && !(s.current && s.book.isPending) ? "Type the pot to start with: $1,000 to $100,000." : null,
     when: s.current || role !== "main" || unsure ? null : `${NAME} starts it at the next open. If the market is open now, it starts within a few minutes.`,
   };
 }

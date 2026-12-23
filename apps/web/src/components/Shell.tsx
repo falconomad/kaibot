@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Suspense, ViewTransition, lazy, memo, useEffect, useRef, useState, type ComponentProps } from "react";
+import { Suspense, ViewTransition, lazy, memo, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useOutletContext } from "react-router-dom";
 import { RunSwitch } from "../profiles/RunSwitch";
 import { api, type Overview, type Run } from "../lib/api";
@@ -9,6 +9,7 @@ import { type Limits, defaultRun, riskStatus, runEndedRed } from "../lib/derive"
 import { meterLimits } from "../lib/endline";
 import { endedByRestart } from "../lib/haltend";
 import { PageSkeleton, skeletonFor } from "./PageSkeleton";
+import { SafetyFallback } from "./SafetyFallback";
 import { atClock } from "../lib/fmt";
 import { pageHeading } from "../lib/pagetitle";
 import { mainNav } from "../lib/navDirection";
@@ -16,6 +17,7 @@ import { useTabTapTop } from "./tabtop";
 import { useTapped } from "./tapped";
 import { ErrorState } from "./States";
 import { STALE, overviewPollMs, poll } from "../lib/poll";
+import { noteRead } from "../lib/commandstore";
 import { type Book, type SeriesPoint, bookChecks, potNow } from "../lib/book";
 import type { Snapshot } from "../lib/snapshot";
 import { engineClock } from "../lib/engineclock";
@@ -415,7 +417,7 @@ export const PULL_PAGES = ["/", "/positions", "/activity"];
 /** S7-6: the shell before the run list has answered: the logo, the PAPER pill, the navigation (no dot: nothing is known
  *  yet), a neutral "Checking…" chip and the tab bar, with the page's skeleton. The same places as the loaded shell, so
  *  nothing moves when it arrives. */
-function PendingShell({ path, search }: { path: string; search: string }) {
+function PendingShell({ path, search, children }: { path: string; search: string; /** instead of the skeleton */ children?: ReactNode }) {
   return (
     <div className="shell shell-pending">
       <header className="top">
@@ -431,10 +433,21 @@ function PendingShell({ path, search }: { path: string; search: string }) {
         </span>
         <AccountMenu />
       </header>
-      <div className="body body-pending" aria-busy="true"><main id="main" tabIndex={-1}><PageSkeleton page={skeletonFor(path, search)} title={pageHeading(path)} delay={0} /></main></div>
+      <div className="body body-pending" aria-busy={!children}><main id="main" tabIndex={-1}>{children ?? <PageSkeleton page={skeletonFor(path, search)} title={pageHeading(path)} delay={0} />}</main></div>
       <TabBar dot={null} />
     </div>
   );
+}
+
+/** True once `on` has lasted `ms`. */
+function useLasting(on: boolean, ms: number): boolean {
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    if (!on) return;
+    const id = setTimeout(() => setLong(true), ms);
+    return () => { clearTimeout(id); setLong(false); };
+  }, [on, ms]);
+  return on && long;
 }
 
 /** Which navigations the browser's page transition animates: only a push or a Back (a detail page). It takes a picture of
@@ -464,7 +477,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   const vt = usePageTransition(visit);
   // 5 s only while the engine is live in a session, and only on Home and Safety (P7-12: 15 s on other pages); slower
   // when the market is closed or the engine is off (lib/poll.ts).
-  const overview = useQuery({ queryKey: ["overview", run?.id], queryFn: () => api.overview(run!.id), enabled: !!run,
+  const overview = useQuery({ queryKey: ["overview", run?.id], queryFn: () => noteRead(run!.id, () => api.overview(run!.id)), enabled: !!run,
     placeholderData: snapshot && run?.id === snapshot.runId ? snapshot.overview : undefined, refetchInterval: (q) => overviewPollMs(run, q.state.data, undefined, pathname), refetchIntervalInBackground: false });
   // v4 (Product, 16 Nov 2026): the multi-day book's safety problems are red kinds too (an unprotected stock, books
   // that disagree with the broker), so the phone bar can show them on every page.
@@ -480,6 +493,9 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   const tsm = useTradingState(run?.kind === "paper");
   // Focus order: after a navigation, move focus to the page so keyboard and screen-reader users start at the content.
   const mainRef = useRef<HTMLElement>(null);
+  const [held, setHeld] = useState(false), unread = !runs.data || runs.isPlaceholderData;
+  const slow = useLasting(pathname === "/safety" && unread, 1_500);
+  const standIn = pathname === "/safety" && (held || (unread && (slow || runs.isError)));
   const first = useRef(true);
   useEffect(() => { document.title = pageTitle(pathname); }, [pathname]);
   useEffect(() => {
@@ -489,8 +505,12 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   }, [slotOf(pathname)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // S7-6 (#1646): the header and the tab bar are drawn before the run list answers; only the page area waits
+  // W8-1: a list that is in memory stays when asking again fails. W8-6: on Safety the two controls stand in for a run that
+  // is not known yet, and stay while a question is open or a command is on its way.
+  if (standIn) return <PendingShell path={pathname} search={search}><h1 className="page-title">Safety</h1>
+    <SafetyFallback text={runs.isError ? "Your runs couldn't load." : "Your run is still loading."} retry={() => { void runs.refetch(); }} onHeld={setHeld} /></PendingShell>;
   if (runs.isPending) return <PendingShell path={pathname} search={search} />;
-  if (runs.isError) return <div className="center"><ErrorState what="Your runs" error={runs.error} retry={() => runs.refetch()} /></div>;
+  if (!runs.data) return <div className="center"><ErrorState what="Your runs" error={runs.error} retry={() => runs.refetch()} /></div>;
   // Profiles v1 section 4 (F1, #1911): with no run yet the profile picker is the first screen ("Start your first paper run")
   if (!run) return <Navigate to="/start" replace />;
 
@@ -503,6 +523,8 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   const events = healthQ.data?.events;
   // M-2 (#1279): the page's own connection, so a lost link never reads as the engine being off
   const dbDown = !!o && overview.isError && dbUnreachable(overview.error);
+  // W8-1: a list of runs that could not be read again is kept, and said to be old
+  const gone = dbDown ? overview.error : runs.isError ? runs.error : null;
   const link: PageLink = { offline: !online, dbDown, since: overview.dataUpdatedAt || null };
   // #1326: no answer because the request failed is not "checking" either: the engine's state is unknown here
   const chip: EngineChip = !o && overview.isError && online
@@ -585,10 +607,10 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
         </div>
       )}
       {/* N9 (#724): the overview failed at the connection while older figures stay on screen: the database, not the engine */}
-      {o && overview.isError && dbUnreachable(overview.error) && (
+      {gone && (
         <div className="riskstrip warn db-down" role="status">
-          <b>{DB_DOWN}:</b> the figures below may be behind. {DB_DOWN_WHY} {holdingsLine(stops, NAME)}
-          {" "}<button type="button" className="link-btn" onClick={() => { void overview.refetch(); }}>Try again</button>
+          <b>{dbUnreachable(gone) ? DB_DOWN : "Your runs couldn't be read again"}:</b> the figures below may be behind. {dbUnreachable(gone) ? DB_DOWN_WHY : null} {holdingsLine(stops, NAME)}
+          {" "}<button type="button" className="link-btn" onClick={() => { void overview.refetch(); if (runs.isError) void runs.refetch(); }}>Try again</button>
         </div>
       )}
       {risk.severity !== "ok" && pathname !== "/" && pathname !== "/safety" && (
@@ -600,7 +622,8 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
       {/* v4 PR 1 (audit #9): the halt strip above depends on the overview. Until its first answer the page shows a
           placeholder block of its own (one screen tall, so the footer stays below the fold); the real page is then
           inserted once, with the strip, instead of being pushed down by it. */}
-      {overview.isPending || (stored && pathname !== "/") ? (
+      {/* W8-6: Safety is drawn without the overview: its controls need no figures */}
+      {(pathname === "/safety" ? unread : overview.isPending || (stored && pathname !== "/")) ? (
         <div className="body body-pending" aria-busy="true"><main id="main" tabIndex={-1}>
           {stored && !online ? <div className="card" role="status"><b>Offline · as of {atClock(snapshot.at)}</b>
             <span className="muted">This page needs a connection. <Link to="/">Home</Link> shows the figures from {atClock(snapshot.at)}.</span></div>
@@ -617,7 +640,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
                 a page's chunk loads with nothing on screen yet, that page's own skeleton, after 300 ms. */}
             <ViewTransition default={vt}>
             <Suspense fallback={<PageSkeleton page={skeletonFor(pathname, search)} title={pageHeading(pathname)} />}>
-              <KeptPages tabs={tabs} ready={ready} context={{ run, runs: list, overview: stored ? overview.data : o, overviewError: !overview.data && overview.isError ? overview.error : undefined,
+              <KeptPages tabs={tabs} ready={ready} context={{ run, runs: list, overview: stored && pathname === "/" ? overview.data : o, overviewError: !overview.data && overview.isError ? overview.error : undefined,
                 retryOverview: () => { void overview.refetch(); }, link, meters: stored ? undefined : { dayPct, dd: limits?.dd ?? dd, replay: run.kind === "replay", limits },
                 pickRun, risk, red, stops: stored ? undefined : stops,
                 asOf: stored ? { at: snapshot.at, book: snapshot.runId === run.id ? snapshot.book : null, series: snapshot.runId === run.id ? snapshot.series : null } : null } satisfies RunCtx} />

@@ -14,8 +14,7 @@ export function PotField({ amount, setAmount, id = "pf-pot" }: { amount: number 
       <div className="pf-pot-row">
         <button type="button" aria-label="Less" onClick={() => setAmount(clampPot((amount ?? 0) - 500))}>−</button>
         <input id={id} type="text" inputMode="numeric" className="num" value={potText(amount)}
-          onChange={(e) => { setAmount(typedPot(e.target.value)); }}
-          onBlur={() => { if (amount !== null) setAmount(clampPot(amount)); }} aria-describedby={`${id}-range`} />
+          onChange={(e) => { setAmount(typedPot(e.target.value)); }} aria-describedby={`${id}-range`} />
         <button type="button" aria-label="More" onClick={() => setAmount(clampPot((amount ?? 0) + 500))}>+</button>
       </div>
     </div>
@@ -49,7 +48,7 @@ export function StartFooter({ s, intent, disabled = false, note }: {
       {v.error && <p className="loss" role="alert">{v.error}</p>}
       <button type="button" className={v.replacing ? "destructive" : "primary"} disabled={v.blocked}
         onClick={() => { if (s.amount !== null && role) s.start.mutate({ ...intent, amount: s.amount, role }); }}>{v.button}</button>
-      {v.needPot && <p className="pf-cap">{v.needPot}</p>}
+      {v.needPot && <p className="pf-cap" role="status">{v.needPot}</p>}
       {note && <p className="pf-cap">{note}</p>}
       {v.when && <p className="pf-cap">{v.when}</p>}
     </div>
