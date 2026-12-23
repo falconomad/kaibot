@@ -35,7 +35,7 @@ export function SafetyFallback({ retry, text = SAFETY_FALLBACK_TEXT, onHeld }: {
         <span className="muted">You can still pause buying or sell everything from here.</span>
         {ask ? (
           <span role="group" aria-label="Sell everything and end this run?">
-            <b>Sell everything and end this run?</b> It sells everything the run holds and ends it. {CANT_TELL} It cannot be resumed.{sale.note && ` ${sale.note}`}{" "}
+            <b>Sell everything and end this run?</b> It is for the run in progress now: it sells everything that run holds and ends it. {CANT_TELL} It cannot be resumed.{sale.note && ` ${sale.note}`}{" "}
             <button type="button" className="primary" autoFocus disabled={!!busy} onClick={() => setAsk(false)}>Keep running</button>{" "}
             <button type="button" className="danger" disabled={!!busy} onClick={() => send("flatten_and_stop")}>{busy ? "Sending…" : "Sell everything and end the run"}</button>
           </span>

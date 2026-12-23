@@ -5,7 +5,7 @@ import { RunSwitch } from "../profiles/RunSwitch";
 import { api, type Overview, type Run } from "../lib/api";
 import { signOutHere } from "../lib/signout";
 import { LEVELS, curve } from "../lib/model";
-import { type Limits, defaultRun, riskStatus, runEndedRed } from "../lib/derive";
+import { type Limits, defaultRun, liveRun, riskStatus, runEndedRed } from "../lib/derive";
 import { meterLimits } from "../lib/endline";
 import { endedByRestart } from "../lib/haltend";
 import { PageSkeleton, skeletonFor } from "./PageSkeleton";
@@ -70,6 +70,10 @@ function headerHeight(el: HTMLElement | null) {
 
 export interface RunCtx {
   run: Run; runs: Run[]; overview: Overview | undefined;
+  /** Safety only (W10-1): `run` is the run in progress there; this is the one the other pages show, when it is another. */
+  viewed?: Run | null;
+  /** The list of runs is from before: reading it again failed. */
+  runsUnread?: boolean;
   /** v4: the header's "Day vs stop" and "Run drawdown" meters, for pages that show them on phones (Home, More). */
   meters?: { dayPct: number; dd: number; replay: boolean; limits?: Limits | null };
   /** M-2 (#1279): the page's own connection, for engineChip on Home. */
@@ -473,9 +477,13 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   const runs = useQuery({ queryKey: ["runs"], queryFn: api.runs, placeholderData: snapshot?.runs, ...poll(60_000) });
   const [picked, setPicked] = useState<number | null>(() => { try { return Number(localStorage.getItem("kb.run")) || null; } catch { return null; } }); // W6-11: storage may be blocked
   const list = runs.data ?? [];
-  const run = list.find((r) => r.id === picked) ?? defaultRun(list);
-  const pickRun = (id: number) => { setPicked(id); try { localStorage.setItem("kb.run", String(id)); } catch { /* storage blocked: the pick lasts this visit */ } };
   const { pathname, search, key: visit } = useLocation();
+  // W10-1: Safety is about the run in progress, the one its two controls act on, whatever run was picked for the other pages
+  const viewed = list.find((r) => r.id === picked) ?? defaultRun(list), run = (pathname === "/safety" ? liveRun(list) : null) ?? viewed;
+  // the pages start anew with another run; on Safety only on the way out, so that a question the new run closed says so
+  const pagesOf = useRef(viewed?.id);
+  if (pathname !== "/safety" || pagesOf.current === undefined) pagesOf.current = viewed?.id;
+  const pickRun = (id: number) => { if (id === viewed?.id) return; setPicked(id); try { localStorage.setItem("kb.run", String(id)); } catch { /* storage blocked: the pick lasts this visit */ } };
   const vt = usePageTransition(visit);
   // 5 s only while the engine is live in a session, and only on Home and Safety (P7-12: 15 s on other pages); slower
   // when the market is closed or the engine is off (lib/poll.ts).
@@ -635,7 +643,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
         </main></div>
       ) : (
         <div className="body" key="ready">
-          <main key={run.id} id="main" ref={mainRef} tabIndex={-1} data-nav={mainNav(pathname, navKind)}>
+          <main key={pagesOf.current} id="main" ref={mainRef} tabIndex={-1} data-nav={mainNav(pathname, navKind)}>
             {/* P7-3 (#1634): one Suspense for the page area. A navigation is a transition, so while a page's chunk loads the
                 page on screen stays; the skeleton shows only when nothing is there yet. P7-4 (#1635): the tab pages stay
                 mounted (components/KeptPages.tsx), and a chart draws once per app start, not on every visit. */}
@@ -644,7 +652,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
                 a page's chunk loads with nothing on screen yet, that page's own skeleton, after 300 ms. */}
             <ViewTransition default={vt}>
             <Suspense fallback={<PageSkeleton page={skeletonFor(pathname, search)} title={pageHeading(pathname)} />}>
-              <KeptPages tabs={tabs} ready={ready} context={{ run, runs: list, overview: stored && pathname === "/" ? overview.data : o, overviewError: !overview.data && overview.isError ? overview.error : undefined,
+              <KeptPages tabs={tabs} ready={ready} context={{ run, viewed: viewed?.id === run.id ? null : viewed, runsUnread: runs.isError, runs: list, overview: stored && pathname === "/" ? overview.data : o, overviewError: !overview.data && overview.isError ? overview.error : undefined,
                 retryOverview: () => { void overview.refetch(); }, link, meters: stored ? undefined : { dayPct, dd: limits?.dd ?? dd, replay: run.kind === "replay", limits },
                 pickRun, risk, red, stops: stored ? undefined : stops,
                 asOf: stored ? { at: snapshot.at, book: snapshot.runId === run.id ? snapshot.book : null, series: snapshot.runId === run.id ? snapshot.series : null } : null } satisfies RunCtx} />
