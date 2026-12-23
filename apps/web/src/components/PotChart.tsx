@@ -166,7 +166,7 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
           <span><i className="sw down" aria-hidden="true" />{NAME} <b className="num">{belowText(-atP.a)}</b>
             {endLine ? <span className="muted"> · ends the rule at {Number(endLine.toFixed(1))}%</span> : null}</span>
         ) : phone ? <><span><i className="sw pot" aria-hidden="true" />{NAME} <b className="num">{h ? whole(at.pot) : changePct(at.pot, from.pot)}</b></span>
-          <span><i className="sw spy" aria-hidden="true" />{h || bw < (same ? 345 : 310) ? bench.short : bench.legend} <b className="num">{h ? whole(at.spy) : changePct(at.spy, from.spy)}</b></span></>
+          <span title={benchLabel ? undefined : SPY_PRICE_ONLY}><i className="sw spy" aria-hidden="true" />{h || bw < (same ? 345 : 310) ? bench.short : bench.legend} <b className="num">{h ? whole(at.spy) : changePct(at.spy, from.spy)}</b>{!benchLabel && <span className="sr-only">, price only</span>}</span></>
           : <span title="after costs"><i className="sw pot" aria-hidden="true" />{NAME} <b className="num">{whole(at.pot)}</b> <span className="num">{changePct(at.pot, from.pot)}</span></span>}
         {view !== "peak" && !phone && <span title={benchLabel ? undefined : SPY_PRICE_ONLY}><i className="sw spy" aria-hidden="true" />{bench.legend}{!h && last.spyClose ? " (last close)" : ""} <b className="num">{whole(at.spy)}</b> <span className="num">{changePct(at.spy, from.spy)}</span>{!benchLabel && <span className="sr-only">, price only</span>}</span>}
         {same && view !== "peak" && !phone && <span className="muted spy-full" title={SPY_PRICE_ONLY}>SPY fully invested <b className="num">{whole(at.full)}</b> <span className="num">{changePct(at.full, from.full)}</span></span>}
