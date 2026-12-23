@@ -7,6 +7,7 @@ import { curve } from "./model";
 import { type Limits, etToday, riskStatus, runEndedRed } from "./derive";
 import { meterLimits } from "./endline";
 import { endedByRestart } from "./haltend";
+import { haltCleared } from "./tradingstate";
 import { type Book, type SeriesPoint, bookChecks, potNow } from "./book";
 import { engineClock } from "./engineclock";
 import { exitKinds } from "./engineevents";
@@ -15,7 +16,7 @@ import { type StopFacts, stopFacts } from "./stopfacts";
 import { type HealthEvent, JOURNAL_REASON, journalDamaged } from "./journalstop";
 import { EVERY, type Freshness, freshness } from "./freshness";
 import { DB_ERROR, dbUnreachable, hostOf, lastSeenText } from "./ownernotes";
-import { seenOff } from "./engineseen";
+import { newestBeats, seenOff } from "./engineseen";
 import { AHEAD_S, serverNow } from "./serverclock";
 import { NAME } from "../brand/brand";
 
@@ -145,6 +146,20 @@ export function fromHealth(h: Health, run: Pick<Run, "id">): Known {
   return { heartbeat: list(h.heartbeat), pending_commands: list(h.pending_commands) as Overview["pending_commands"],
     halts_today: list(h.halts).filter((x) => x.session === today && (x.run_id == null || x.run_id === run.id)) };
 }
+/** `o` with what only the health answer lists: a sale or a halt that either of them names is there. Nothing is taken away, since
+ *  a command that is gone from the newer list may have changed the run, which `o` does not know yet. */
+export function withHealth<T extends Known>(o: T, h: Health, run: Pick<Run, "id">): T {
+  const told = fromHealth(h, run), at = (x: { kind: string; ts: string }) => `${x.kind} ${Date.parse(x.ts)}`;
+  const both = <X extends { kind: string; ts: string }>(a: X[] | undefined, b: X[]) => { const mine = Array.isArray(a) ? a : [], has = new Set(mine.map(at)), more = b.filter((x) => !has.has(at(x))); return more.length ? [...mine, ...more] : mine; };
+  return { ...o, pending_commands: both(o.pending_commands, told.pending_commands), halts_today: both(o.halts_today, told.halts_today ?? []) };
+}
+/** The overview the pages get. While reading it fails, the health answer may bring a newer check-in (lib/engineseen.ts), and a
+ *  sale, a pause or a halt that came after it. An older health answer adds nothing: its commands may be done. */
+export function toldBoth(o: Overview | undefined, failed: boolean, readAt: number, h: Health | undefined, healthAt: number): Overview | undefined {
+  if (!o || !failed || !h) return o;
+  const beats = { ...o, heartbeat: newestBeats(o.heartbeat, h.heartbeat) };
+  return healthAt >= readAt ? withHealth(beats, h, o.run) : beats;
+}
 /** What this page's own connection is worth. Without an overview the health answer stands in: only when that fails too is
  *  nothing new read. */
 export function pageLink(x: { online: boolean; failed: boolean; error: unknown; since: number; read: boolean; health: { data?: Health; isError: boolean; error: unknown; dataUpdatedAt: number } }): PageLink {
@@ -171,7 +186,7 @@ export function shellFacts({ run, o, heard, book, events, link, stored, failed }
   const active = !stored && run.kind === "paper" && ["scheduled", "running", "paused"].includes(run.status);
   // W4-04 (#1187): a halt the restarted engine no longer holds is not "in force" on the strip or the phone bar either
   const engineBeat = known?.heartbeat.find((h) => h.process === "engine") ?? null;
-  const oRisk = known && { ...known, halts_today: (known.halts_today ?? []).filter((h) => !endedByRestart(h, events, engineBeat)) };
+  const oRisk = known && { ...known, halts_today: (known.halts_today ?? []).filter((h) => !haltCleared(h, events) && !endedByRestart(h, events, engineBeat)) };
   const md = multiDayFrom(engineDetail(known?.heartbeat));
   // W4-02 (#1185): the multi-day book is measured by the engine's book line (as Positions shows it), not by the
   // realised-only curve against the retired day profile's limits

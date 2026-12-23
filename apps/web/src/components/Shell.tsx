@@ -1,4 +1,4 @@
-import { type EngineDot, type RunCtx, fromHealth, pageLink, shellFacts } from "../lib/shellstate";
+import { type EngineDot, type RunCtx, fromHealth, pageLink, shellFacts, toldBoth } from "../lib/shellstate";
 import { useQuery } from "@tanstack/react-query";
 import { Suspense, ViewTransition, lazy, memo, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useOutletContext } from "react-router-dom";
@@ -37,7 +37,6 @@ import { CREDIT_URL } from "../lib/logos";
 import { useDrawOnView } from "../lib/motion";
 import { KeptPages, slotOf } from "./KeptPages";
 import { FreshNote } from "./Fresh";
-import { newestBeats } from "../lib/engineseen";
 import { DB_DOWN, DB_DOWN_WHY, DB_ERROR, dbUnreachable, lastSeenText } from "../lib/ownernotes";
 import { serverNow } from "../lib/serverclock";
 
@@ -333,8 +332,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   // Engine and Activity use, so Home reads the same answer. #886 (W-12): asked for every paper run now, not only while
   // the engine is not live: its `now` is the database's clock that every heartbeat age is measured on.
   const healthQ = useQuery({ queryKey: ["health"], queryFn: api.health, enabled: !!shown && shown.kind === "paper", retry: false, ...poll(60_000) });
-  // while the overview fails, the health answer may still bring a newer check-in (lib/engineseen.ts)
-  const told = useMemo(() => overview.data && overview.isError && healthQ.data ? { ...overview.data, heartbeat: newestBeats(overview.data.heartbeat, healthQ.data.heartbeat) } : overview.data, [overview.data, overview.isError, healthQ.data]);
+  const told = useMemo(() => toldBoth(overview.data, overview.isError, overview.dataUpdatedAt, healthQ.data, healthQ.dataUpdatedAt), [overview.data, overview.isError, overview.dataUpdatedAt, healthQ.data, healthQ.dataUpdatedAt]);
   // P7-2: stored figures. While any of them is on screen: only Home gets them (with their time); the chip, the halt bar,
   // the risk strip and the meters are worked out from live answers only (they wait, as before the first answer); every
   // other page, Safety's Pause and Sell everything among them, waits for the live answers.

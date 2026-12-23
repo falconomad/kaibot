@@ -101,8 +101,9 @@ export interface SafetyCheck { key: "engine" | "guard" | "deadman" | "account" |
 /** The engine chip's fields this page reads (the shell's engineChip). */
 interface Chip { live: boolean; asleep: boolean; text: string; sub: string }
 
-export function safetyView(o: { h: Health; dm: DeadmanState | null | undefined; run: Run; stops: StopFacts; chip: Chip & Record<string, unknown>; /** the page cannot know what kaibo does now (W9-3) */ lost?: boolean }) {
-  const { h, run, stops, chip } = o;
+export function safetyView(o: { h: Health; dm: DeadmanState | null | undefined; run: Run; stops: StopFacts; chip: Chip & Record<string, unknown>; /** the page cannot know what kaibo does now (W9-3) */ lost?: boolean;
+  /** the commands not carried out yet, as the status card has them (lib/safetypage.ts); without them the health answer's own */ pending?: readonly { kind: string }[] }) {
+  const { h, run, stops, chip } = o, pending = o.pending ?? h.pending_commands;
   const engine = h.heartbeat.find((b) => b.process === "engine");
   const watchdog = h.heartbeat.find((b) => b.process === "watchdog");
   const beatTs = engine?.ts;
@@ -144,7 +145,7 @@ export function safetyView(o: { h: Health; dm: DeadmanState | null | undefined; 
   ];
   // #1334 b: the live (not retired) multi-day rule's last decision and the next step (lib/nextaction.ts, the Home line)
   const rule = md?.rules.find((r) => !r.retired) ?? null;
-  const next = run.kind === "paper" ? nextAction({ run, detail: engine?.detail, engine: { live: chip.live, asleep: chip.asleep, journal: chip.journal === true, lost: o.lost === true }, events: h.events, pending: h.pending_commands }) : null;
+  const next = run.kind === "paper" ? nextAction({ run, detail: engine?.detail, engine: { live: chip.live, asleep: chip.asleep, journal: chip.journal === true, lost: o.lost === true }, events: h.events, pending }) : null;
   const decision = rule ? {
     line: next ?? (rule.lastDecision ? `Last: after the close of ${day(rule.lastDecision)}` : "No decision yet"),
     text: decisionText(rule.rule),
@@ -155,7 +156,7 @@ export function safetyView(o: { h: Health; dm: DeadmanState | null | undefined; 
   return {
     engine, beatTs, md, checks, decision, recon, /** stocks with an order not read yet (lib/reconcile unreadText) */ unread: recon ? unreadIn(recon, h.events, run.id) : [], dead,
     shadow: shadowReviews(md, mine) as ShadowReview[], failing: shadowFailing(mine) as ShadowFailing[],
-    pending: h.pending_commands.length ? `Waiting for ${NAME}: ${h.pending_commands.map((c) => commandText(c.kind)).join(", ")}` : null,
+    pending: pending.length ? `Waiting for ${NAME}: ${pending.map((c) => commandText(c.kind)).join(", ")}` : null,
     halts: h.halts.slice(0, 12).map((x: Halt) => ({ x, at: `${dateEt(x.ts)} ${clock(x.ts)}`, why: x.reason ? engineWords(x.reason) : null,
       resolved: haltResolved(x, beatTs, recovered), cleared: clearedAt(x, cleared) })),
   };

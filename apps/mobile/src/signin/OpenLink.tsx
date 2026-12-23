@@ -9,7 +9,8 @@ import { T } from "../ui/Text";
 import { Act, InPage, Problem, Title, WayIn } from "./Card";
 
 /** The page is drawn anew when the session changes; a link is sent once all the same, and its answer kept. Only a request
- *  that did not get through is forgotten: the link is unused then, so the next tap (here, or on the e-mail's button) sends it. */
+ *  that did not get through, or that the server failed on, is forgotten: the next tap (here, or on the e-mail's button) sends
+ *  the link again. Not so a `code` link: it works with the first try or not at all (auth.tsx, LINK_SPENT). */
 const asked = new Map<string, Promise<string | null>>();
 
 export function OpenLink() {

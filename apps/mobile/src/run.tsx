@@ -6,12 +6,11 @@ import { createContext, type ReactNode, useContext, useEffect, useMemo, useState
 import { usePathname } from "expo-router";
 import { AppState } from "react-native";
 import { defaultRun, liveRun } from "@kaibot/shared/derive";
-import { newestBeats } from "@kaibot/shared/engineseen";
 import { dbUnreachable } from "@kaibot/shared/ownernotes";
 import { overviewPollMs, poll, STALE } from "@kaibot/shared/poll";
 import { noteRead, useLiveRun } from "@kaibot/shared/commandstore";
 import { serverNow } from "@kaibot/shared/serverclock";
-import { type RunCtx, fromHealth, pageLink, shellFacts } from "@kaibot/shared/shellstate";
+import { type RunCtx, fromHealth, pageLink, shellFacts, toldBoth } from "@kaibot/shared/shellstate";
 import type { Snapshot } from "@kaibot/shared/snapshot";
 import { type TradingState, tradingState } from "@kaibot/shared/tradingstate";
 import type { Run } from "@kaibot/shared/types";
@@ -65,8 +64,7 @@ export function RunProvider({ children, on = true, snapshot = null }: { children
   const stored = !!snapshot && (runs.isPlaceholderData || overview.isPlaceholderData);
   const { data: healthRead, isError: healthFailed, error: healthError, dataUpdatedAt: healthAt } = health;
   const events = health.data?.events, healthData = health.data, { data: read, error, isError: failed, isPending: pending, dataUpdatedAt: readAt, refetch } = overview, booked = book.data;
-  // while the overview fails, the health answer may still bring a newer check-in (lib/engineseen.ts)
-  const data = useMemo(() => read && failed && healthData ? { ...read, heartbeat: newestBeats(read.heartbeat, healthData.heartbeat) } : read, [read, failed, healthData]);
+  const data = useMemo(() => toldBoth(read, failed, readAt, healthData, healthAt), [read, failed, readAt, healthData, healthAt]);
   const [list, run] = useLiveRun(all, shown, stored ? undefined : data, readAt);
   const { isError: noRuns, error: runsError, isPending: asking, refetch: askRuns } = runs;
   const runsLive = runs.data !== undefined && !runs.isPlaceholderData;
