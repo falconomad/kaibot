@@ -30,6 +30,7 @@ import { Sheet } from "../components/Sheet";
 import { MIN } from "../lib/poll";
 import "./rule.css";
 import "./rules.css";
+import "./ruleview.css";
 import "../components/hues.css";
 import "../components/ruleresult/ruleresult.css";
 import { said } from "../lib/writes";

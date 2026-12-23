@@ -577,6 +577,18 @@ jobs:
     args: ["--end", "2024-12-31", "--universe", "pit", "--cost-model", "v1"]
     posts_to_issue: 1569
     note: "re-run after S6-5, prediction features ranked across the universe of the day (#1569)"
+  # Audit 8 O8-7 (#2039): once, as soon as migrations 0107 and 0108 are applied (until then both wait: exit 75). The
+  # side-runs button opens only after this job ran once, and the weekday jobs of 22 and 23 Dec may be spent by then.
+  - id: side-runs-after-0108
+    script: kaibot.evaluation.side_runs
+    args: []
+    posts_to_issue: 1910
+    note: "first run after migration 0108 (#2039); simulated, not tested; no order, no trial"
+  - id: profile-trials-after-0107
+    script: kaibot.evaluation.profile_trials
+    args: ["--max", "3"]
+    posts_to_issue: 1909
+    note: "first run after migration 0107 (#2039); not a verdict, blocks nothing"
 
 # #874 (M26 12.5): the weekly Gate C tracking page (scripts/tracking_report.py), in place of the owner's weekly run on
 # the Mac. Monday, New York time (was Saturday; the Mac is off at weekends, owner's decision of 4 Dec 2026 on #897, so

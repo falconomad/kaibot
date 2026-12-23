@@ -2,7 +2,6 @@
    does not carry them. Kept from the retired Strategy page's stylesheet (#723) when its pages were removed (#1602, owner
    17 Dec 2026); the rules are unchanged and in their old order. The switch (.kb-tog) stays in app.css (Settings). */
 .kb-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); }
-.kb-warn { color: var(--warn-text); }
 /* 260 px basis (mobile audit follow-up): where the field and its button cannot both fit, the button goes under the field
    instead of cutting the placeholder ("Exclude a stock, e.g. IN" at 414 px) */
 .kb-search { flex: 1 1 260px; display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-3); border: 1px solid var(--rule); border-radius: var(--r-pill); background: var(--paper); color: var(--stale); }

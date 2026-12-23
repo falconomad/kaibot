@@ -23,6 +23,7 @@ import { PATH, VIEW_ICON, exampleRow, ruleRow, testsLeft } from "../lib/rulesvie
 import { said } from "../lib/writes";
 import "./rule.css";
 import "./rules.css";
+import "./ruleview.css";
 
 export const RULES = "/rule/rules";
 export const ruleHref = (id: string) => `${RULES}/${encodeURIComponent(id)}`;

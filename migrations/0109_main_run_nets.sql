@@ -2,7 +2,7 @@
 -- (M38 B4 part 2 #1908, decision 31 G5).
 --
 -- Status (applied or pending): docs/ops/migrations_pending.md.
--- After 0107 and 0103 (refused without 0103), and after 0094. **Outside 09:30-16:00 ET** (it changes the dead-man);
+-- After 0107 and 0103 (refused without 0103), after 0094 and after 0102 (refused without it). **Outside 09:30-16:00 ET** (it changes the dead-man);
 -- Product applies it. Merge with #1908 part 2's code (the backup guard's half, engine/watchdog.py).
 --
 -- What it changes.
@@ -12,19 +12,20 @@
 --    answer, is false: the net stays on. The same rule as engine/run_profile.main_run_net_off.
 -- 2) `kaibot.deadman_check` is 0080's body with one block (marked 0109): with `net_deadman` off and the engine silent
 --    it reads nothing, cancels nothing, sells nothing and answers 'net off'. `force` (a drill by hand) still acts.
--- 3) `kaibot.deadman_tick` is 0093's body with one branch (marked 0109): 'net off' is a /fail ping that says the
+-- 3) `kaibot.deadman_tick` is 0102's body (0093's plus the push-notification alarm) with one branch (marked 0109): 'net off' is a /fail ping that says the
 --    engine is silent and nothing was done.
 -- 4) `run_profile_field.live = true` for `net_watchdog` and `net_deadman`. `net_failsafe_stops` stays not live: both
 --    of Custom's rules are pre-registered without stops, so there is nothing to switch off.
 -- A run without a profile, or with any other kind, or with the net on: the dead-man is exactly as before.
 -- deadman_act, deadman_flatten and pg_cron's job are unchanged. No table change; no delete, drop or truncate.
 --
--- Guard: refuses (nothing changed) unless deadman_check is 0080's and deadman_tick is 0093's, or both are this file's.
+-- Guard: refuses (nothing changed) unless deadman_check is 0080's and deadman_tick is 0102's, or both are this file's.
 --
 -- Check after applying (read-only):
 --   select kaibot.main_run_net_off('net_deadman', now());                          -- false (no such run today)
 --   select count(*) from pg_proc where pronamespace = 'kaibot'::regnamespace
 --     and proname in ('deadman_check', 'deadman_tick') and prosrc like '%net off%';                       -- 2
+--   select prosrc like '%notify_path_state%' from pg_proc where oid = 'kaibot.deadman_tick(timestamptz)'::regprocedure;  -- true
 --   select has_function_privilege('authenticated', 'kaibot.main_run_net_off(text, timestamptz)', 'execute');  -- false
 --   select count(*) from cron.job where jobname = 'kaibot_deadman';                                       -- 1
 
@@ -55,8 +56,9 @@ begin
   select prosrc into c from pg_proc where oid = to_regprocedure('kaibot.deadman_check(boolean, boolean, timestamptz)');
   select prosrc into k from pg_proc where oid = to_regprocedure('kaibot.deadman_tick(timestamptz)');
   if c is null or c not like '%req_splits%' or k is null or k not like '%deadman_key_probe_step%'
+     or k not like '%notify_path_state%'  -- 0102's push-notification alarm (audit 8 O8-1)
      or (c like '%net off%') <> (k like '%net off%') then
-    raise exception '0109: deadman_check is not 0080''s or deadman_tick is not 0093''s: nothing changed';
+    raise exception '0109: deadman_check is not 0080''s or deadman_tick is not 0102''s: nothing changed';
   end if;
 end
 $guard$;
@@ -211,7 +213,7 @@ begin
 end;
 $$;
 
--- 0093's deadman_tick, with 0109's one branch
+-- 0102's deadman_tick, with 0109's one branch
 create or replace function kaibot.deadman_tick(p_now timestamptz default null)
 returns text
 language plpgsql
@@ -231,6 +233,7 @@ declare
   live jsonb := null;  -- 0057: the liveness rule, read only where 0055 pinged success
   wd jsonb := null;    -- 0064: the watchdog's heartbeat, read only while the engine is alive in a session
   kp jsonb := null;    -- 0093: the paper keys' verdict (kaibot.deadman_key_state)
+  np jsonb := null;    -- 0102: the push-notification path (kaibot.notify_path_state)
   reading bigint;      -- 0093: the pass deadman_check would act on this minute
   unanswered boolean := false;  -- 0093: that pass expired because the broker did not answer
   ny date := (coalesce(p_now, now()) at time zone 'America/New_York')::date;
@@ -313,6 +316,7 @@ begin
       wd := null;
     end;
   end if;
+  np := kaibot.notify_path_state(p_now);  -- 0102: never raises (a read error is itself bad)
   if halts is not null then
     perform kaibot.deadman_ping('fail', 'kaibot dead-man halt: ' || halts || coalesce('; ' || unreg, ''));
   elsif keys < 2 then
@@ -329,6 +333,8 @@ begin
     perform kaibot.deadman_ping('fail', 'kaibot dead-man (' || said || '): ' || (live->>'msg'));  -- 0057
   elsif wd->>'verdict' in ('stale', 'missing') then
     perform kaibot.deadman_ping('fail', 'kaibot dead-man (engine alive): ' || (wd->>'msg'));  -- 0064
+  elsif said in ('engine alive', 'market closed', 'weekend', 'market holiday') and (np->>'bad')::boolean is true then
+    perform kaibot.deadman_ping('fail', 'kaibot dead-man (' || said || '): ' || (np->>'msg'));  -- 0102
   elsif said in ('engine alive', 'market closed', 'weekend', 'market holiday') then
     perform kaibot.deadman_ping('success', 'kaibot dead-man: ' || said);
   elsif said = 'net off' then  -- 0109: the owner still hears that the engine is silent
@@ -348,7 +354,8 @@ begin
               || case when wd->>'verdict' in ('stale', 'missing') then '; watchdog ' || (wd->>'verdict')
                       else '' end
               || case when kp->>'verdict' in ('refused', 'unproven') then '; keys ' || (kp->>'verdict')
-                      else '' end;
+                      else '' end
+              || case when (np->>'bad')::boolean is true then '; notifications' else '' end;
 end;
 $$;
 

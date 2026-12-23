@@ -9,6 +9,7 @@ import { PK, profilesRpc } from "../profiles/rpc";
 import { api } from "./api";
 import { readDeadmanState } from "./deadman";
 import { MIN } from "./poll";
+import { TRADES_PAGE } from "./portfolioview";
 import { library } from "./rulesApi";
 import { startRun } from "./startup";
 
@@ -33,6 +34,8 @@ export function warmBelow(qc: QueryClient, tab: string): void {
   if (tab === "/positions" && run?.paper) {
     void qc.prefetchInfiniteQuery({ queryKey: ["tape", run.id], queryFn: ({ pageParam }: { pageParam?: string }) => api.tape(run.id, TAPE_PAGE, pageParam),
       initialPageParam: undefined as string | undefined, getNextPageParam: () => undefined, ...below });
+    // Closed, its first page (lib/usePortfolio)
+    void qc.prefetchQuery({ queryKey: ["trades", run.id, 0], queryFn: () => api.trades(run.id, TRADES_PAGE, 0), ...below });
     void qc.prefetchQuery({ queryKey: ["md-sold", run.id, 50], queryFn: () => api.bookClosed(run.id, 50), ...below });
   } else if (tab === "/rule/rules") {
     void qc.prefetchQuery({ queryKey: ["tickerLists"], queryFn: api.tickerLists, ...below });

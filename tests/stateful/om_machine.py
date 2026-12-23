@@ -9,6 +9,12 @@ What is the test's: the clock, the decisions (targets of 0..CAP shares per sleev
 (reject, timeout with and without the order arriving, partial fill, an order the venue sits on, a fill reported
 twice, a network cut) and the crashes.
 
+The reconciliation (audit 8, T8-2, #1853, seed 953042285). The live send stands on `reconcile.Reconciler`: made at the
+start and at every session's start (after a sync), and again right before a send that would buy beside an order of an
+earlier session nobody has read (`live_daily._check_unread`). The machine sent without any of it, so a day order
+filled and never read was bought again the next morning, which the engine does not do. `_reconcile` and
+`_send_gate` are the live rules on the machine's own reads.
+
 Crashes. `crash(0, ...)` is a clean kill between two calls. `crash(n, phase)` plants a fuse: the n-th effect from now
 (a journal append, or a submit / cancel / replace at the venue) kills the process either just before it happens or
 just after it happened and before anything else ran. The kill is a `BaseException`, so no `except Exception` of
@@ -59,8 +65,8 @@ from kaibot.engine.execution import ExecutionPolicy
 from kaibot.engine.journal import Journal
 from kaibot.engine.ledger import LEDGER_KINDS, Ledger, price_key
 from kaibot.engine.orders import TERMINAL, UNCONFIRMED, VENUE, OrderBlocked, OrderManager, St
-from kaibot.engine.reconcile import compare
-from kaibot.engine.targets import Target, reconcile_targets
+from kaibot.engine.reconcile import Difference, Reconciler, Reconciliation, compare
+from kaibot.engine.targets import Target, ended_with_session, reconcile_targets
 from kaibot.replay.history import BarHistory
 
 RUN = 1
@@ -183,6 +189,19 @@ def bars(day: str, shift: int) -> pd.DataFrame:
     return pd.DataFrame({"ts": ts, "o": px, "h": px + 0.05, "l": px - 0.05, "c": px, "v": 10_000.0, "vw": px})
 
 
+class SendGate:
+    """The target loop's `reconciler` as the live path builds it (`live_daily._Gate`): buys wait while the account's
+    reconciliation stops every buy, or while the stock has an unread buy and an unread sale of an earlier session."""
+
+    def __init__(self, recon: Reconciler, unread: set[str]) -> None:
+        self.recon, self.unread = recon, unread
+
+    def allows(self, symbol: str, side: str, purpose: str = "target", qty: float | None = None) -> str | None:
+        if side == "buy" and (self.recon.blocks_every_buy() or symbol in self.unread):
+            return "entries blocked: ledger and broker differ, or cannot be compared"
+        return self.recon.allows(symbol, side, purpose, qty)
+
+
 def strategy_of(coid: str) -> str:
     """kb<run>-<strategy>-<symbol>-<day>-<purpose>-<n>: read by the test, independently of the manager."""
     return coid.split("-")[1]
@@ -209,12 +228,14 @@ class OrdersAndLedger(RuleBasedStateMachine):
         self.om: OrderManager
         self._open()
         self.journal.append("run", {"run_id": RUN, "amount": START_CASH})
+        self._reconcile("startup")
 
     # ---------------------------------------------------------------- the process: start, die, start again
     def _open(self) -> None:
         self.journal = FusedJournal(self.dir / "journal.sqlite", self.clock, self.fuse)
         self.venue.journal = self.journal
         self.om = OrderManager(self.venue, self.journal, self.clock, run_id=RUN)
+        self.recon = Reconciler(self._recon_inputs)
 
     def _restart(self) -> None:
         """Everything in memory is gone; the journal file, the venue and the clock are not."""
@@ -223,6 +244,39 @@ class OrdersAndLedger(RuleBasedStateMachine):
         self.restarts += 1
         self._open()
         self.om.recover()
+        self._reconcile("startup")
+
+    def _recon_inputs(self) -> dict:
+        """What the engine compares (`Engine._recon_inputs`): the venue first, then the account's fills."""
+        positions = self.venue.positions()
+        cash = float(self.venue.account()["cash"])
+        n = len(self.om.errors)
+        self.om.read_fills()
+        if len(self.om.errors) > n:
+            raise RuntimeError("fill activities not read")
+        book = self._book()
+        return {"ledger_qty": book.qty_by_symbol(), "broker_positions": positions, "om": self.om,
+                "ledger_cash": book.cash, "ledger_cash0": START_CASH, "broker_cash": cash,
+                "broker_cash0": START_CASH, "equity": START_CASH, "now": self.clock()}
+
+    def _reconcile(self, when: str) -> None:
+        """`Engine._startup_reconcile`: a read that fails is a difference (fail closed)."""
+        try:
+            self.recon.check(when)
+        except Exception as e:  # noqa: BLE001 - as the engine
+            self.recon.last = Reconciliation([Difference("unavailable", None, {"error": str(e)})])
+            self.recon.checked = True
+
+    def _send_gate(self) -> SendGate:
+        """`LiveDaily._check_unread`: unread orders of an earlier session, and a check that failed, are looked at
+        again before the send."""
+        old: dict[str, set[str]] = {}
+        for r in self.om.working():
+            if ended_with_session(r, self._session()):
+                old.setdefault(r.symbol, set()).add(r.side)
+        if old or self.recon.last.diffs:
+            self._reconcile("before_send")
+        return SendGate(self.recon, {s for s, sides in old.items() if len(sides) == 2})
 
     def _run(self, step) -> bool:
         """Run one engine step; False when the process was killed in it (and restarted)."""
@@ -337,6 +391,12 @@ class OrdersAndLedger(RuleBasedStateMachine):
     def to_next_session(self) -> None:
         self.clock.set(et(DAYS[1], "09:31", 7))
 
+        def start() -> None:  # the engine's session start: the orders' fills, then the reconciliation
+            self.om.sync()
+            self._reconcile("session_start")
+
+        self._run(start)
+
     # ---------------------------------------------------------------- rules: decisions and orders
     def _open_styles(self) -> list[str]:
         t = self._et()
@@ -378,11 +438,16 @@ class OrdersAndLedger(RuleBasedStateMachine):
             script.hold(None, bars=3)
         elif fault == "duplicate":
             script.duplicate()
-        held = {k: s.qty for k, s in self._book().sleeves.items()}
         quotes = {s: (px - 0.01, px + 0.01) for s, px in self._prices().items()}
         targets = [Target(s, sym, n) for (s, sym), n in sorted(self.targets.items())]
-        self._run(lambda: reconcile_targets(self.om, ExecutionPolicy(style), targets, held, now=self.clock(),
-                                            session=self._session(), run=RUN, quotes=quotes))
+
+        def step() -> None:
+            gate = self._send_gate()  # first: it can book a fill
+            held = {k: s.qty for k, s in self._book().sleeves.items()}
+            reconcile_targets(self.om, ExecutionPolicy(style), targets, held, now=self.clock(),
+                              session=self._session(), run=RUN, quotes=quotes, reconciler=gate)
+
+        self._run(step)
         script._plans.clear()
 
     @precondition(lambda self: any(n > 0 for n in self.targets.values()))

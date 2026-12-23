@@ -53,7 +53,7 @@ export function Settings() {
   const label = SECTIONS.find((x) => x.id === section)!.label;
   return (
     <>
-      <p className="rules-back settings-back"><Link to="/settings">‹ Settings</Link></p>
+      <p className="settings-back"><Link to="/settings">‹ Settings</Link></p>
       <h1 className="page-title">{label}</h1>
       <SectionBody id={section} />
     </>

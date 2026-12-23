@@ -37,6 +37,7 @@ import {
 import { Gate as OtherRulesReport } from "./Gate";
 import { NAME, REPO_DIR } from "../brand/brand";
 import "./rule.css";
+import "./ruleview.css";
 import { levelErrWords, useLevelChange } from "../lib/useLevelChange";
 import { runEnd } from "../lib/endline";
 import { said } from "../lib/writes";

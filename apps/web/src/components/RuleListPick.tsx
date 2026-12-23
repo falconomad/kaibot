@@ -13,6 +13,7 @@ import { api } from "../lib/api";
 import { useAnnounce } from "../lib/a11y";
 import { isMissingFunction, rpcErrorText, savedSymbols, type Item } from "../lib/tickers";
 import { LIST_MIN, listFit, type ListInfo } from "../lib/rules";
+import "../pages/rules.css";
 
 /** Stock lists in the Rule area (owner, 14 Dec 2026); `?list=<name>` opens that list. */
 export const MY_LISTS = "/rule/lists";
