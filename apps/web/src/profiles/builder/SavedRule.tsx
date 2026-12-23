@@ -20,7 +20,7 @@ import type { Capabilities, ProfileDetail } from "../custom/contract";
 import { Icon } from "../custom/icons";
 import { effective, netsOff } from "../custom/model";
 import { PastTest } from "../custom/PastTest";
-import { hasTest, testOn, trialsKey } from "../custom/usePastTest";
+import { CURVE_TITLE, hasTest, testOn, useTestCurve } from "../custom/usePastTest";
 import { ResultChart } from "../../components/ResultChart";
 import { Missing, SaveLine } from "../custom/parts";
 import { profileKey } from "../custom/useCaps";
@@ -49,12 +49,9 @@ export function SavedRule() {
   return <Saved key={id} caps={caps.data} p={prof.data} />;
 }
 
-/** What the test's money did, beside the same amount in the S&P 500: the test's own series, only when it sent one (0120). */
 function TestCurve({ caps, id, version }: { caps: Capabilities; id: number; version: number }) {
-  const q = useQuery({ queryKey: trialsKey(id), queryFn: () => profilesRpc.trials(id), enabled: hasTest(caps), retry: false });
-  const c = q.data?.find((t) => t.version === version)?.result?.curve;
-  if (!c || c.length < 3) return null;
-  return <Card title="The test, month by month"><ResultChart series={c.map((x) => ({ d: x.date, rule: x.rule, spy: x.spy_same_amount }))} /></Card>;
+  const c = useTestCurve(caps, id, version);
+  return c && <Card title={CURVE_TITLE}><ResultChart series={c} /></Card>;
 }
 
 function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {

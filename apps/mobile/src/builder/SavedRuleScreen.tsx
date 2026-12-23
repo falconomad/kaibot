@@ -12,10 +12,11 @@ import { editPath } from "@kaibot/shared/profiles/builder/paths";
 import { versionWords } from "@kaibot/shared/profiles/builder/words";
 import type { Capabilities, ProfileDetail, Settings } from "@kaibot/shared/profiles/custom/contract";
 import { effective, netsOff } from "@kaibot/shared/profiles/custom/model";
-import { hasTest, testOn } from "@kaibot/shared/profiles/custom/usePastTest";
+import { CURVE_TITLE, hasTest, testOn, useTestCurve } from "@kaibot/shared/profiles/custom/usePastTest";
 import { useLists } from "@kaibot/shared/profiles/custom/useUniverse";
 import { DELETE_WORDS, useProfileList } from "@kaibot/shared/profiles/useProfileList";
 import { PastTest, SaveLine, StartSheet } from "../custom/parts";
+import { ResultChart } from "../rules/ResultChart";
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { ConfirmSheet } from "../ui/ConfirmSheet";
@@ -33,7 +34,7 @@ export function SavedRuleScreen() {
 }
 
 function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
-  const t = useTheme(), lists = useLists().data ?? [], l = useProfileList(), just = Number(useLocalSearchParams<{ saved?: string }>().saved), [start, setStart] = useState(false);
+  const t = useTheme(), lists = useLists().data ?? [], l = useProfileList(), just = Number(useLocalSearchParams<{ saved?: string }>().saved), [start, setStart] = useState(false), curve = useTestCurve(caps, p.id, p.version);
   useDrafts(); // "Go on editing" while a change to it is unfinished
   const eff = effective(caps, p.settings), words = lines(caps, eff, lists), draft = draftOf(editKey(p.id));
   const mine = l.list.find((x) => x.id === p.id), side = l.sides.some((s) => s.status === "active" && s.profile.id === p.id), main = p.active_run_id !== null;
@@ -49,6 +50,7 @@ function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
         <Button label="Copy" onPress={() => open(p.settings, "stocks", true)} style={{ flexGrow: 1, flexBasis: 110 }} />
       </View>
       <PastTest caps={caps} id={p.id} version={p.version} />
+      {curve && <Card title={CURVE_TITLE}><ResultChart series={curve} /></Card>}
       <Card title="What this rule does"><StepRows words={words} /></Card>
       <Would eff={eff} lists={lists} title="Could hold" />
       <Card title="Earlier versions">

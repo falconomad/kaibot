@@ -60,4 +60,11 @@ export function usePastTest(caps: Capabilities, id: number, version: number) {
   return { state: t.state, ...w, left: left.length ? `Not part of the test: ${left.join(", ")}.` : null, canAsk: t.state === "not_tested", busy: now.isPending, ask: () => now.mutate(),
     error: now.isError ? said(now.error, `The test was not sent: ${(now.error as Error).message}`) : null };
 }
+/** What the test's money did beside the same amount in the S&P 500: the test's own series, null without one (0120). */
+export function useTestCurve(caps: Capabilities, id: number, version: number) {
+  const q = useQuery({ queryKey: trialsKey(id), queryFn: () => profilesRpc.trials(id), enabled: hasTest(caps), retry: false });
+  const c = q.data?.find((t) => t.version === version)?.result?.curve;
+  return c && c.length > 2 ? c.map((x) => ({ d: x.date, rule: x.rule, spy: x.spy_same_amount })) : null;
+}
+export const CURVE_TITLE = "The test, month by month";
 export const TEST_SWITCH = { name: "Test it on past prices", text: "Your Mac tries this setup once on past prices. You can start without it, and also if it does not pass.", ask: "Test it", busy: "Sending…" } as const;

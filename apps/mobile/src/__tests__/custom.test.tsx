@@ -250,3 +250,9 @@ test("W10-2: a new rule whose first save lost its answer, then changed on anothe
   await fireEvent.press(await screen.findByTestId("save"));
   await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith({ pathname: "/profiles/custom/[id]", params: { id: "12" } }));
 });
+test("the saved rule: the test's own months are drawn beside the same amount in the S&P 500, when the test sent them", async () => {
+  const curve = ["2017-01-03", "2017-01-31", "2017-02-28", "2018-01-31"].map((date, i) => ({ date, rule: 100 + i * 5, spy_same_amount: 100 + i * 2 }));
+  answers.kb_profile_trials = [{ version: 3, state: "passed", result: { cagr_pct: 8, spy_same_amount_cagr_pct: 6, curve } }];
+  await page();
+  expect(await screen.findByText("The test, month by month")).toBeTruthy();
+});
