@@ -36,8 +36,6 @@
 --   select has_function_privilege('service_role', 'public.kb_helper_side_runs()', 'execute');                 -- false
 
 begin;
-set local lock_timeout = '5s';  -- audit 8 O8-9 (#2040): the foreign keys and the trigger lock kaibot.run_profile.
--- Behind a long reader every later read would queue: after 5 s the file fails, nothing changed; run it again
 
 -- #1519 (audit 6 B6-3): refuses to run over a database that already has a later migration, so re-running this
 -- file can never put back older function bodies (docs/ops/migrations_pending.md, "Never").
@@ -52,6 +50,9 @@ begin
   end if;
 end
 $kb_level$;
+
+set local lock_timeout = '5s';  -- audit 8 O8-9 (#2040): the foreign keys and the trigger lock kaibot.run_profile.
+-- Behind a long reader every later read would queue: after 5 s the file fails, nothing changed; run it again
 
 do $kb_need$
 begin
