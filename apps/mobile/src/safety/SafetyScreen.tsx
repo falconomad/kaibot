@@ -89,7 +89,7 @@ export function SafetyScreen() {
       </ErrorBoundary></View>
       <View style={{ gap: t.space[4] }}>
         {live && <ErrorBoundary name="Safety controls" fallback={(retry) => <StandIn run={run} retry={retry} />}>
-          <Controls run={run} overview={overview ?? blank(run)} caption={pauseCaption(!!p?.hero.sells, !p || p.lost || p.chip.live)} />
+          <Controls run={run} overview={overview ?? blank(run)} caption={pauseCaption(!!p?.hero.sells, !p || p.lost || p.chip.live, !!p?.lost)} />
           {!overview && (overviewError ? <ErrorState compact what="The run's figures" error={overviewError} retry={retryOverview} /> : <T size="cap" tone="text2" style={{ textAlign: "center" }}>{LOADING_FIGURES}</T>)}
           {!overview && overviewError ? <T size="sm" tone="text2">{UNKNOWN_HOLDINGS}</T> : null}
         </ErrorBoundary>}

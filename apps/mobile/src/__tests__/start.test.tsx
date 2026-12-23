@@ -93,7 +93,7 @@ test("Make it the main run: locked until the words are typed, sent once with the
 });
 
 test("the run menu names the side run simulated and not tested, and opens its page", async () => {
-  await draw(<RunMenu open onClose={jest.fn()} run={RUN} runs={[RUN]} todayPnl={-63.4} />);
+  await draw(<RunMenu open onClose={jest.fn()} run={RUN} runs={[RUN]} />);
   expect(await screen.findByText("Side runs · simulated each evening, not tested")).toBeTruthy();
   expect(screen.getAllByText("Shown")).toHaveLength(1);
   await fireEvent.press(await screen.findByRole("button", { name: /^My tech mix, Custom.*simulated, not sent to Alpaca · simulated, not tested/ }));

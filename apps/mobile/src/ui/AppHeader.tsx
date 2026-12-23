@@ -35,7 +35,7 @@ export function AppHeader({ run = true }: { /** the run switcher and the status 
           <Press accessibilityLabel={`${NAME} home`} accessibilityRole="link" onPress={() => router.navigate("/")} style={{ minHeight: t.size.tap, justifyContent: "center" }}><Logo /></Press>
           <Paper f={f} />
           <View style={{ flex: 1 }} />
-          {f?.ctx.run.kind === "paper" && <RunSwitch run={f.ctx.run} runs={f.ctx.runs} pickRun={f.ctx.pickRun} todayPnl={f.ctx.overview?.today?.pnl ?? null} />}
+          {f?.ctx.run.kind === "paper" && <RunSwitch run={f.ctx.run} runs={f.ctx.runs} pickRun={f.ctx.pickRun} overview={f.ctx.overview} />}
         </View>
         {f && <StatusStrip f={f} />}
         <View style={{ height: t.space[1] }} />

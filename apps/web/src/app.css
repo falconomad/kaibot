@@ -258,7 +258,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--sea); }
 .chart-foot { margin-top: var(--sp-3); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-3); }
 .chart-foot .chart-views { margin-top: 0; }
 .chart-notes { margin: 0 0 var(--sp-2); font-size: var(--t-cap); color: var(--text-2); }
-.chart-notes > summary { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 32px; cursor: pointer; list-style: none; }
+.chart-notes > summary { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); cursor: pointer; list-style: none; }
 .chart-notes > summary::-webkit-details-marker { display: none; }
 .chart-i { display: inline-grid; place-items: center; width: 18px; height: 18px; border: 1px solid var(--rule-strong); border-radius: var(--r-pill);
   font-size: var(--t-cap); font-style: italic; font-weight: 600; line-height: 1; }

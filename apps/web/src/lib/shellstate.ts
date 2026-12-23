@@ -1,6 +1,7 @@
 // What the frame of every page works out from the server's answers, with no DOM: the engine chip, the limits in force
 // (risk, red), the Safety tab's dot and what a page gets of it all (RunCtx). The web's components/Shell.tsx and the
 // phone app's frame (apps/mobile/src/run.tsx) both call it, so the two can never disagree about a halt.
+import { atClock } from "./fmt";
 import type { Overview, Run } from "./api";
 import { curve } from "./model";
 import { type Limits, riskStatus, runEndedRed } from "./derive";
@@ -43,7 +44,7 @@ export interface RunCtx {
 export type EngineDot = "breach" | "offline" | null;
 
 /** "14:05" on this device's clock, for "the figures are from 14:05". */
-export const hm = (ms: number) => new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(ms);
+export const hm = atClock;
 
 // `managing` is the heartbeat's word for "outside the retired intraday entry window" (engine/core.py _may_enter): it
 // says nothing about the rule that runs, so it reads as "Running" too (third audit, W-3). What blocks buys is the

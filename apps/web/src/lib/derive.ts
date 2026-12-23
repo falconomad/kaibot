@@ -55,9 +55,10 @@ export function riskStatus(run: Run, o: Overview | undefined, dayPct: number, dd
   };
   const lv = run.level ? LEVELS[run.level] : null;
   const beat = o?.heartbeat.find((h) => h.process === "engine");
-  const detail = (beat?.detail ?? {}) as { halted?: boolean; account_clean?: boolean };
+  const detail = (beat?.detail ?? {}) as { halted?: boolean; account_clean?: boolean; trading_state?: unknown };
   if (run.status === "paused") add("Buying paused", "warn");
-  if (detail.halted) add(`${NAME} halted buying for today`, "breach");
+  // W8-13 (audit 8): the engine's own word that no order may leave says more than "halted buying"
+  if (detail.halted) add(detail.trading_state === "halted" ? `${NAME} can send no order now, not even a sale` : `${NAME} halted buying for today`, "breach");
   if (detail.account_clean === false) add(`Paper account has positions or orders ${NAME} didn't place`, "breach");
   // A watchdog halt is over once the engine is back: a fresh heartbeat newer than the halt.
   const fresh = !!beat?.ts && ageS(beat.ts, now) < 120;

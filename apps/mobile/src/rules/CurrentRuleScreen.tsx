@@ -66,7 +66,7 @@ export function CurrentRuleScreen() {
       {paper && !ended && <Card><H2>What you can change</H2>{overview ? <LevelCard run={run} overview={overview} fall={line?.drawdownPct ?? null} endPct={runEnd(overview, run)?.pct ?? null} halted={halted} offline={chip ? !chip.live : false} nextOpen={obj(detail)?.next_open} />
         : <View accessible accessibilityRole="progressbar" accessibilityLabel="Loading the level"><Bar h={160} s="card" /></View>}</Card>}
       {paper && runEnded && <Card><H2>What you can change</H2><T tone="text2">This run has ended. Start a new paper run in Settings, under Runs and profiles.</T><Button kind="link" label="Settings" onPress={() => router.push("/settings" as never)} /></Card>}
-      {paper && !ended && <Card><H2>What happens next</H2><NextBlock run={run} overview={overview} weekly={weekly} live={chip?.live ?? false} asleep={chip?.asleep ?? false} journal={chip?.journal === true} now={now} calendar={calendar.data?.sessions} /></Card>}
+      {paper && !ended && <Card><H2>What happens next</H2><NextBlock run={run} overview={overview} weekly={weekly} live={chip?.live ?? false} asleep={chip?.asleep ?? false} journal={chip?.journal === true} lost={chip?.lost === true} now={now} calendar={calendar.data?.sessions} /></Card>}
       <Card>
         <H2>{`What ${NAME} decides, not you`}</H2>
         {LOCKED_ROWS.map((r) => <View key={r.label} accessible style={{ flexDirection: "row", gap: t.space[3], paddingVertical: t.space[2], borderBottomWidth: 1, borderBottomColor: t.c.line }}><HueIcon name="lock" size={16} color={t.c.text3} /><View style={{ flex: 1 }}><T>{r.label}</T><T tone="text2">{r.value}</T></View></View>)}
@@ -158,15 +158,15 @@ export function LevelSheet({ open, onClose, current, pot, fall, from, sending, e
   );
 }
 
-function NextBlock({ run, overview, weekly, live, asleep, journal, now, calendar }: { run: Run; overview: Overview | undefined; weekly: { decide: string; send: string } | null; live: boolean; asleep: boolean; journal: boolean; now: number; calendar?: string[] }) {
+function NextBlock({ run, overview, weekly, live, asleep, journal, lost, now, calendar }: { run: Run; overview: Overview | undefined; weekly: { decide: string; send: string } | null; live: boolean; asleep: boolean; journal: boolean; lost: boolean; now: number; calendar?: string[] }) {
   const t = useTheme();
   if (!overview) return <Bar w="60%" h={16} />;
   if (!weekly) return <T tone="text2">{`The next decision day is ${NOT_YET}.`}</T>;
-  const beat = overview.heartbeat.find((h) => h.process === "engine"), sentence = nextAction({ run, detail: beat?.detail, engine: { live, asleep, journal }, now, calendar });
+  const beat = overview.heartbeat.find((h) => h.process === "engine"), sentence = nextAction({ run, detail: beat?.detail, engine: { live, asleep, journal, lost }, now, calendar });
   const extra = sentence && !/^Next: weekly orders/.test(sentence) ? sentence.replace(/^Next: /, "") : null;
   const row = (when: string, what: string) => <View accessible style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: t.space[4] }}><T>{when}</T><T tone="text2">{what}</T></View>;
   return <>
-    {!live && !asleep && <T>{`When ${NAME} is back: next decision ${dateWord(weekly.decide)}.`}</T>}
+    {!live && !asleep && !lost && <T>{`When ${NAME} is back: next decision ${dateWord(weekly.decide)}.`}</T>}
     {row(`${dateWord(weekly.decide)} after the close`, `${NAME} decides`)}{row(`${dateWord(weekly.send)} ${sendClock(weekly.send)}`, "orders go out")}
     {extra && <Note>{`${extra.charAt(0).toUpperCase()}${extra.slice(1)}.`}</Note>}
   </>;
