@@ -128,3 +128,25 @@ test("a net off: the list keeps the plain surface; the amber is in the count, th
   expect(names.filter((n) => /LinearGradient/.test(n))).toHaveLength(0);
   expect(screen.getByText("Safety nets off \u00b7 1")).toBeTruthy();
 });
+
+test("W10-2: a save whose answer was lost keeps its key; stored, the page finds it by itself, and the next save starts from there", async () => {
+  await page();
+  await press(/^How it buys/);
+  await press("How many stocks at most: more");
+  answers.kb_profile_save = Object.assign(new TypeError("Network request failed"), { code: "" });
+  await press("Review and save");
+  await fireEvent.press(await screen.findByTestId("save"));
+  expect(await screen.findByText(/^No answer came: the profile may already be saved\./)).toBeTruthy();
+  await press("Review and save");
+  await fireEvent.press(await screen.findByTestId("save"));
+  await waitFor(() => expect(sent("kb_profile_save")).toHaveLength(2));
+  const keys = sent("kb_profile_save").map((c) => c[1].p_idem);
+  expect(keys[1]).toBe(keys[0]);
+  // it was stored: the server answers the third press with the profile as it is, saved: false (migration 0103)
+  answers.kb_profile_save = { ...saved, version: 4, settings: { ...saved.settings, max_names: 13 }, saved: false, level_change_queued: false };
+  answers.kb_profile_get = { ...saved, version: 4, settings: { ...saved.settings, max_names: 13 } };
+  await press("Review and save");
+  await fireEvent.press(await screen.findByTestId("save"));
+  expect(await screen.findByText(/^Version 4 saved/)).toBeTruthy();
+  expect(sent("kb_profile_save")[2][1].p_idem).toBe(keys[0]);
+});

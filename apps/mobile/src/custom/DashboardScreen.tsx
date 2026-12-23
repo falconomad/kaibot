@@ -10,7 +10,7 @@ import { GROUPS, type GroupId, changed, effective, groupCount, summary } from "@
 import { profilesRpc } from "@kaibot/shared/profiles/custom/profilesRpc";
 import type { RowCtx } from "@kaibot/shared/profiles/custom/rowstate";
 import { profileKey, testedWords, universeLive, useCaps } from "@kaibot/shared/profiles/custom/useCaps";
-import { type SaveState, useCustom } from "@kaibot/shared/profiles/custom/useCustom";
+import { NO_ANSWER_SAVE, type SaveState, takeNewer, useCustom } from "@kaibot/shared/profiles/custom/useCustom";
 import { TEST_KEY, hasTest, testOn, trialsKey } from "@kaibot/shared/profiles/custom/usePastTest";
 import { WIZ, saveLabel, tally } from "@kaibot/shared/profiles/custom/wizardwords";
 import { changesWord, netsWord } from "@kaibot/shared/profiles/custom/netlist";
@@ -42,8 +42,9 @@ export function DashboardScreen() {
   const page = (x: ReactNode) => <Screen back={BACK}>{x}</Screen>;
   if (!good) return page(<Card><T accessibilityRole="alert">This profile does not exist.</T></Card>);
   if (caps.isPending || prof.isPending) return page(<Loading what="the profile" variant="detail" />);
-  if (caps.isError) return page(<ErrorState what="The profile settings" error={caps.error} retry={() => void caps.refetch()} />);
-  if (prof.isError) return page(<ErrorState what="The profile" error={prof.error} retry={() => void prof.refetch()} />);
+  // a read that fails again keeps what is on the screen: an unsaved draft would go with it
+  if (caps.isError && !caps.data) return page(<ErrorState what="The profile settings" error={caps.error} retry={() => void caps.refetch()} />);
+  if (prof.isError && !prof.data) return page(<ErrorState what="The profile" error={prof.error} retry={() => void prof.refetch()} />);
   if (!caps.data || !prof.data) return page(<Missing />);
   if (prof.data.kind !== "custom") return page(<Card><T>{`${prof.data.name} is not a Custom profile: its settings are set on its own page.`}</T></Card>);
   return <Dashboard key={prof.data.id} caps={caps.data} p={prof.data} />;
@@ -55,12 +56,16 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
   const [saved, setSaved] = useState<{ settings: Settings; version: number; at: string }>({ settings: p.settings, version: p.version, at: p.updated_at });
   const [open, setOpen] = useState<Record<string, boolean>>({}), [sheet, setSheet] = useState(false), [uni, setUni] = useState<true | null>(null);
   const c = useCustom(caps, p.settings, { id: p.id, name: p.name, baseVersion: saved.version, onSaved: (r: SaveResult) => {
-    if (r.saved) setSaved({ settings: r.settings, version: r.version, at: r.updated_at });
+    if (r.saved || r.version > saved.version) setSaved({ settings: r.settings, version: r.version, at: r.updated_at });
     c.reset(r.settings); setSheet(false);
     qc.setQueryData(profileKey(r.id), (old: ProfileDetail | undefined) => ({ ...(old ?? p), ...r }));
     void qc.invalidateQueries({ queryKey: ["profiles"], refetchType: "none" }); void qc.invalidateQueries({ queryKey: trialsKey(r.id) });
     scroll.current?.scrollTo?.({ y: 0 });
   } });
+  // W10-2: after a save without an answer the profile is read again, and what is stored is taken over (useCustom.ts)
+  const newer = takeNewer(caps, p, saved, c), lost = c.state.kind === "refused" && c.state.text === NO_ANSWER_SAVE;
+  if (newer) setSaved(newer);
+  useEffect(() => { if (lost) void qc.invalidateQueries({ queryKey: profileKey(p.id) }); }, [lost, qc, p.id]);
   const base = effective(caps, saved.settings), busy = c.state.kind === "saving", ctx: RowCtx = { caps, eff: c.eff, base, busy, errors: c.errors, set: c.set, invalid: c.invalid, openUniverse: universeLive(caps) ? () => setUni(true) : undefined };
   const nChanged = changed(caps, base, c.eff).length, nOff = c.off.length, tests = testOn(caps, c.eff), counted = tally(nChanged, nOff);
   const line: SaveState = c.state.kind === "idle" && arrived ? { kind: "saved", version: arrived, changed: true } : c.state, fresh = !!arrived || c.state.kind === "saved";

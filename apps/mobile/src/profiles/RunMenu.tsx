@@ -47,7 +47,7 @@ export function RunMenu({ open, onClose, run, runs, pickRun, overview }: RunMenu
   return (
     <Sheet open={open} onClose={onClose} title="Your paper runs" testID="run-menu">
       <Head>Main run · trades on the Alpaca paper account</Head>
-      <ListCard label="Main run">{list.map((r) => <MainRow key={r.id} r={r} on={r.id === run.id} change={change} pick={() => { if (r.id !== run.id) pickRun?.(r.id); onClose(); }} />)}</ListCard>
+      <ListCard label="Main run">{list.map((r) => <MainRow key={r.id} r={r} on={r.id === run.id} change={change} pick={() => { pickRun?.(r.id); /* the one on the screen too: Safety may show another run than the other pages */ onClose(); }} />)}</ListCard>
       {active.length > 0 && <><Head>{`Side runs · ${SIDE_HEAD}`}</Head>
         <ListCard label="Side runs">{active.map((r) => <SideRow key={r.id} r={r} open={() => go(`/side/${r.id}`)} />)}</ListCard></>}
       {!live && <T size="sm" tone="text2">{active.length ? "The evening simulation has not run for a week. These side runs keep their last figures until it runs again." : "Side runs, simulated each evening next to your main run: coming soon."}</T>}

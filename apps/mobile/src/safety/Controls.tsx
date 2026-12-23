@@ -2,6 +2,7 @@
 // hook (lib/useControls.ts): this file only draws it. The confirmation: a tap never sells; while the command is being
 // sent nothing closes the sheet, the phone's back button included (ui/Sheet `busy`), so it is never left half sent.
 import { View } from "react-native";
+import { UNREAD_RUN } from "@kaibot/shared/controlwords";
 import { FLATTEN_MORE, CONTROL_WORDS, type ControlsState, endedText, useControls } from "@kaibot/shared/useControls";
 import type { Overview, Run } from "@kaibot/shared/types";
 import { useTheme } from "../theme";
@@ -15,7 +16,7 @@ import { IconChip } from "../ui/Tile";
 import { SELL_NOTE, pauseCaption } from "@kaibot/shared/safetycards";
 import { TILE_ICON } from "@kaibot/shared/tileicons";
 
-export function Controls({ run, overview, dbDown, caption = pauseCaption(false, true) }: { run: Run; /** undefined: not read */ overview: Overview | undefined; dbDown?: boolean; /** what holds under the button now (lib/safetycards.ts) */ caption?: string }) {
+export function Controls({ run, overview, dbDown, unread, caption = pauseCaption(false, true) }: { run: Run; /** undefined: not read */ overview: Overview | undefined; dbDown?: boolean; /** the list of runs could not be read again */ unread?: boolean; /** what holds under the button now (lib/safetycards.ts) */ caption?: string }) {
   const t = useTheme(), c = useControls(run, overview, dbDown), small = { textAlign: "center" as const, paddingHorizontal: t.space[5] };
   return (
     <View testID="controls" style={{ gap: t.space[2] }}>
@@ -31,7 +32,7 @@ export function Controls({ run, overview, dbDown, caption = pauseCaption(false, 
       {c.moved && <T size="sm" tone="amber" accessibilityRole="alert">{c.moved}</T>}
       {c.error && <T size="sm" tone="down" accessibilityRole="alert">{c.error}</T>}
       {c.sellRow && <View style={{ marginTop: t.space[3] }}><ListCard><ListRow danger icon="exit" tone="red" title={c.sellRow} sub={SELL_NOTE} label={c.sellRow} hint={SELL_NOTE} onPress={() => c.setConfirm(true)} testID="sell-all" /></ListCard></View>}
-      <FlattenSheet c={c} />
+      <FlattenSheet c={c} unread={unread} />
       {c.flatText && !c.ended && (
         <StatusRow tone={c.flat === "sent" ? "info" : "warn"}><T size="sm"><T size="sm" weight="600">{c.flatText}</T>{c.flat === "waiting" ? ` ${FLATTEN_MORE}` : ""}</T></StatusRow>
       )}
@@ -43,7 +44,7 @@ export function Controls({ run, overview, dbDown, caption = pauseCaption(false, 
 
 /** #1323: what is sold, when the orders go out, and that the run cannot be resumed. The button never waits for the book
  *  (#1971): it is the emergency sale, and the engine sells from its own books. */
-function FlattenSheet({ c }: { c: ControlsState }) {
+function FlattenSheet({ c, unread }: { c: ControlsState; unread?: boolean }) {
   const w = c.words();
   return (
     <Sheet open={c.confirm} onClose={() => c.setConfirm(false)} busy={c.busy} title={w.title} start={<IconChip icon="warn" tone="red" size="l" />} testID="sell-sheet"
@@ -56,6 +57,7 @@ function FlattenSheet({ c }: { c: ControlsState }) {
       {c.againNote ? <T tone="amber">{c.againNote}</T> : null}
       {w.behind ? <T tone="amber">{w.behind}</T> : null}
       <T weight="600">{w.ends}</T>
+      {unread ? <T tone="amber">{UNREAD_RUN}</T> : null}
       {c.error && <T size="sm" tone="down" accessibilityRole="alert">{c.error}</T>}
       <View />
     </Sheet>

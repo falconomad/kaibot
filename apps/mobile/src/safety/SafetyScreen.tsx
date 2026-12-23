@@ -1,10 +1,11 @@
 // Safety (the web's pages/Safety.tsx): the status card, the two controls, the checks, this run, the technical details.
 // Every sentence, check and figure comes from the web's lib/safetypage.ts; the controls from lib/useControls.ts. The
 // controls are drawn as soon as the run is known, also while the engine's health loads or failed: stopping never waits.
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
 import { View } from "react-native";
 import { haltText } from "@kaibot/shared/derive";
+import { MAYBE_LIVE_RUN, NO_LIVE_RUN, UNREAD_RUN, controlsFor } from "@kaibot/shared/controlwords";
 import { readDeadmanState } from "@kaibot/shared/deadman";
 import { shadowLine } from "@kaibot/shared/engineevents";
 import { engineDetail, experimentsFrom, findExperiment } from "@kaibot/shared/experiment";
@@ -68,7 +69,8 @@ const WAITING = ["Run started", "Next decision", "Last check-in"].map((label) =>
 /** The owner's page of 22 Dec 2026 (work/ios/cleanup.md 2): the status card, what needs a look, the two controls, the
  *  checks, this run. The words of the card and the rows: the web's lib/safetycards.ts. */
 export function SafetyScreen() {
-  const { run, overview: told, asOf, risk, red, link, stops = UNKNOWN_STOPS, overviewError, retryOverview } = useRunCtx(), t = useTheme();
+  const { run, viewed, runsUnread, overview: told, asOf, risk, red, link, stops = UNKNOWN_STOPS, overviewError, retryOverview } = useRunCtx(), t = useTheme();
+  const qc = useQueryClient(), [asking, setAsking] = useState(false); // a question is open in what stands in for the controls
   const overview = asOf ? undefined : told; // the last visit's figures are never Safety's
   const q = useQuery({ queryKey: ["health"], queryFn: api.health, ...poll(15_000) });
   // W6-3 / B6-1: the last-resort stop's readiness from migration 0093 (null until it is applied)
@@ -90,8 +92,10 @@ export function SafetyScreen() {
         {part && <Notes {...part} />}
       </ErrorBoundary></View>
       <View style={{ gap: t.space[4] }}>
-        {live && <ErrorBoundary name="Safety controls" fallback={(retry) => <StandIn run={run} retry={retry} />}>
-          <Controls run={run} overview={overview} dbDown={link?.dbDown} caption={pauseCaption(!!p?.hero.sells, !p || p.chip.live, seen, p?.lost)} />
+        {asking || (!live && runsUnread) ? <StandIn run={null} title={MAYBE_LIVE_RUN} retry={() => { void qc.invalidateQueries({ queryKey: ["runs"] }); }} onHeld={setAsking} />
+          : !live ? <T size="cap" tone="text2" style={{ textAlign: "center" }} testID="no-live-run">{NO_LIVE_RUN}</T> : <ErrorBoundary name="Safety controls" fallback={(retry) => <StandIn run={run} retry={retry} />}>
+          <T size="cap" tone="text2" style={{ textAlign: "center" }} testID="controls-for">{controlsFor(run, viewed)}{runsUnread ? <T size="cap" tone="amber">{` ${UNREAD_RUN}`}</T> : null}</T>
+          <Controls unread={runsUnread} run={run} overview={overview} dbDown={link?.dbDown} caption={pauseCaption(!!p?.hero.sells, !p || p.chip.live, seen, p?.lost)} />
           {!overview && (overviewError ? <ErrorState compact what="The run's figures" error={overviewError} retry={retryOverview} /> : <T size="cap" tone="text2" style={{ textAlign: "center" }}>{LOADING_FIGURES}</T>)}
           {!overview && overviewError ? <T size="sm" tone="text2">{UNKNOWN_HOLDINGS}</T> : null}
         </ErrorBoundary>}

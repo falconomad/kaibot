@@ -37,7 +37,7 @@ const STEP_ICON = [ICON.stocks, ICON.trend, ICON.sell, ICON.gauge, ICON.safety, 
 export function WizardScreen() {
   const caps = useCaps(), page = (x: ReactNode) => <Screen back="Cancel">{x}</Screen>;
   if (caps.isPending) return page(<Loading what="the settings" variant="detail" />);
-  if (caps.isError) return page(<ErrorState what="The profile settings" error={caps.error} retry={() => void caps.refetch()} />);
+  if (caps.isError && !caps.data) return page(<ErrorState what="The profile settings" error={caps.error} retry={() => void caps.refetch()} />);
   if (!caps.data) return page(<Missing />);
   return <Wizard caps={caps.data} />;
 }

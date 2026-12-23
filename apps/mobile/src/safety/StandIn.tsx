@@ -3,9 +3,10 @@
 // one key each, kept until an answer is known; Sell everything asks first and nothing closes the question while it is sent.
 import { useEffect, useState } from "react";
 import { useCommands } from "@kaibot/shared/commandstore";
-import { flattenWords } from "@kaibot/shared/controlwords";
+import { flattenWords, runName } from "@kaibot/shared/controlwords";
 import type { Run } from "@kaibot/shared/types";
-import { CONTROL_WORDS } from "@kaibot/shared/useControls";
+import { CONTROL_WORDS, commandFailed } from "@kaibot/shared/useControls";
+import { said } from "@kaibot/shared/writes";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { Sheet } from "../ui/Sheet";
@@ -28,10 +29,10 @@ export function StandIn({ run, retry, title = STAND_IN.title, onHeld }: { run: R
   const send = async (kind: Kind) => {
     setFailed(null);
     try { if (await c.send(kind, (key) => api.command(kind, undefined, key))) setAsk(false); }
-    catch (e) { setFailed(`No answer to the command: ${e instanceof Error ? e.message : String(e)}. Try again; a second try of the same command is queued once.`); }
+    catch (e) { setFailed(said(e, commandFailed(e))); }
   };
   // nothing here has read whether kaibo runs, so the question promises no time (audit 8, W8-3)
-  const w = flattenWords({ stocks: null, value: null, unread: true, state: { kind: "unknown", tone: "warn" }, started: run?.started_on ?? null, now: new Date() }), error = failed ? <T size="sm" tone="down" accessibilityRole="alert">{failed}</T> : null;
+  const w = flattenWords({ name: run ? runName(run) : "the run in progress now", stocks: null, value: null, unread: true, state: { kind: "unknown", tone: "warn" }, started: run?.started_on ?? null, now: new Date() }), error = failed ? <T size="sm" tone="down" accessibilityRole="alert">{failed}</T> : null;
   return (
     <Card testID="stand-in">
       <T weight="600" accessibilityRole="alert">{title}</T>
