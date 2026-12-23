@@ -25,7 +25,7 @@ export function useProfileList() {
   const [asking, setAsking] = useState(false);
   const [done, setDone] = useState("");
   const qc = useQueryClient();
-  const out = useRef(false); // sent and not answered yet: a second tap sends nothing
+  const out = useRef(false); // sent and not answered yet: a second tap sends nothing; released also when the page rests (phones)
   const del = useMutation({
     mutationFn: async (p: Profile) => { if (!await profilesRpc.remove(p.id)) throw new Error(`deleting arrives with the next ${NAME} release`); },
     onSuccess: async (_d, p) => {
@@ -42,7 +42,7 @@ export function useProfileList() {
   const why = p ? inUse(p, sides) : null;
   return { q, list, sides, done, p, why, asking, busy: del.isPending,
     open: (x: Profile) => { setDone(""); setOpen(x); }, close, ask: () => { del.reset(); setAsking(true); }, keep: () => setAsking(false),
-    remove: () => { if (!p || why || out.current) return; out.current = true; del.mutate(p, { onSettled: () => { out.current = false; } }); }, error: del.isError ? said(del.error, `Not deleted: ${profileErrorWords(del.error)}.`) : null };
+    remove: () => { if (!p || why || out.current) return; out.current = true; void del.mutateAsync(p).catch(() => {}).finally(() => { out.current = false; }); }, error: del.isError ? said(del.error, `Not deleted: ${profileErrorWords(del.error)}.`) : null };
 }
 /** A profile's line in the list, and in its own sheet. */
 export const profileSub = (x: Profile, sides: SideRun[]) => [...(kindChip(x.kind, x.effective.level) === x.name ? [] : [kindChip(x.kind, x.effective.level)]), `version ${x.version}`, ...(inUse(x, sides) ? ["in use"] : [])].join(" · ");
