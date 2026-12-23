@@ -142,13 +142,17 @@ export function checkRows(o: RowsInput): CheckRow[] {
 export function checkTally(rows: CheckRow[]): { text: string; tone?: "red" | "amber" } {
   const n = (f: (r: CheckRow) => boolean) => rows.filter(f).length, w = (r: CheckRow) => r.state.word;
   const bad = n((r) => (r.state.tone === "red" || r.state.tone === "amber") && w(r) !== "Switched off"), off = n((r) => w(r) === "Switched off"), ok = n((r) => r.state.tone === "green");
-  const grey = [["Not in use", "not in use"], ["Asleep", "asleep"], ["Checking", "being checked"], ["Not known now", "not known now"]].map(([k, t]) => [n((r) => r.state.tone === "grey" && w(r) === k), t] as const);
+  const grey = [["Clean", "fine at the last check"], ["Not in use", "not in use"], ["Asleep", "asleep"], ["Checking", "being checked"], ["Not known now", "not known now"]].map(([k, t]) => [n((r) => r.state.tone === "grey" && (w(r) === k || (k === "Clean" && w(r) === "Matched"))), t] as const);
   const parts = [bad ? `${bad} ${bad === 1 ? "needs" : "need"} a look` : "", off ? `${off} switched off` : "", ok ? `${ok} working` : "", ...(bad || off ? [] : grey.map(([k, t]) => (k ? `${k} ${t}` : "")))].filter(Boolean);
   return { text: parts.join(" · "), ...(rows.some((r) => r.state.tone === "red") ? { tone: "red" as const } : bad || off ? { tone: "amber" as const } : {}) };
 }
 
-/** The caption under Pause buying. "Still sells" only when that is true; "10 seconds" not while kaibo is known to be off. */
-export const pauseCaption = (sells: boolean, on: boolean) => on ? `${sells ? `${SELLS} ` : ""}It applies a command within about 10 seconds; nothing changes here until it does.`
+/** The caption under Pause buying. "Still sells" only when that is true; "10 seconds" not while kaibo is known to be off.
+ *  Only a device that is offline can send nothing: while just the database's answers fail, a command may still arrive, and
+ *  no word here may keep the owner from trying. `lost`: what kaibo does is out of sight (undefined: its health was not read). */
+export const pauseCaption = (sells: boolean, on: boolean, link?: Link | null, lost = true) => link?.offline ? "The connection is lost: a command cannot be sent from here until it is back."
+  : link?.dbDown && lost ? "The connection is unsteady: a command may not arrive. Watch for its receipt."
+  : on ? `${sells ? `${SELLS} ` : ""}It applies a command within about 10 seconds${sells ? "" : " while it runs"}; nothing changes here until it does.`
   : `A command waits until ${NAME} runs again; nothing changes here until it applies it.`;
 export const SELL_NOTE = "Final: no way back. You confirm first.";
 export const UNREAD = `Whether ${NAME} is running could not be read.`;

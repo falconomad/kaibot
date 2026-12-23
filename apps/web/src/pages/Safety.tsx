@@ -13,7 +13,7 @@ import { haltText } from "../lib/derive";
 import { Sheet } from "../components/Sheet";
 import { engineChip, useRunCtx } from "../components/Shell";
 import { JournalSteps, TradingLine } from "../components/TradingState";
-import { api, type Heartbeat, type Overview, type Run } from "../lib/api";
+import { api, type Heartbeat } from "../lib/api";
 import { KEEP_MS, WHY_BEHIND, behindText, parseRunning, releaseBehind } from "../lib/release";
 import { ruleName } from "../lib/explain";
 import { Empty, ErrorState, RuleName } from "../components/States";
@@ -120,8 +120,6 @@ function ReleaseBehind({ code }: { code: string | null }) {
 
 // M10 1.22 (#447): generated from src/kaibot/engine/event_names.py (one registry of event names)
 const EV: Record<string, string> = EVENT_LABELS;
-/** What the page is asked for before the overview has answered, or when it did not: the controls work without it (#1974). */
-const blank = (run: Run): Overview => ({ run, daily: [], heartbeat: [], pending_commands: [], ledger: null, today: null });
 interface Note { key: string; tone: "red" | "amber" | "blue"; title: string; sub?: string; head: string; body: ReactNode }
 /** The ages on this page move on while no answer comes, so an old check-in never keeps its green. */
 function useTick(ms: number) {
@@ -180,7 +178,7 @@ export function Health() {
       </div>
       {/* the controls stand here in every state: Pause buying and Sell everything never wait for an answer (#1971, #1974) */}
       <div className="safety-controls">{live && <>
-        <Controls run={run} overview={overview ?? blank(run)} caption={pauseCaption(!!hero?.sells, !hero || !!lost || !!chip?.live)} />
+        <Controls run={run} overview={overview} dbDown={link?.dbDown} caption={pauseCaption(!!hero?.sells, !hero || !!chip?.live, link, lost)} />
         {!overview && (overviewError ? <><ErrorState compact what="The run's figures" error={overviewError} retry={retryOverview} /><p className="muted" style={{ margin: 0 }}>{UNKNOWN_HOLDINGS}</p></>
           : <p className="ctl-cap" role="status">{LOADING_FIGURES}</p>)}</>}</div>
 

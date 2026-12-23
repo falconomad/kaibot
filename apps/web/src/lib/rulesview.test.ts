@@ -50,7 +50,7 @@ describe("rows", () => {
     expect(v).toMatchObject({ title: "Did not pass", tone: "red", share: 2 / 5 });
     expect(v.info).toBe("It had to clear 2.4%: idea 31 tested so far. The more ideas, the higher the bar.");
     expect(verdictView(rule({ result: { verdict: "did_not_pass" } })).share).toBeNull(); // no marks sent: none counted
-    expect(verdictView(at("queued"))).toMatchObject({ title: "Waiting for its test", line: "Expected by Mon 14 Dec.", share: null });
+    expect(verdictView(at("queued"), Date.parse("2026-12-14T15:00:00Z"))).toMatchObject({ title: "Waiting for its test", line: "Expected by Mon 14 Dec.", share: null });
   });
   it("a mark that was not judged is grey and says so", () => {
     expect(markView(null)).toEqual({ icon: "minus", tone: "grey", word: "not judged" });
