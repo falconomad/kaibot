@@ -1,5 +1,5 @@
-"""Migrations 0114 and 0116: Custom's own exits in the settings registry. The file check needs nothing; the SQL checks
-need KAIBOT_TEST_PG (CI builds it), never Supabase."""
+"""Migrations 0114, 0116 and 0117: Custom's own exits and weak-market settings in the registry. The file
+checks need nothing; the SQL checks need KAIBOT_TEST_PG (CI builds it), never Supabase."""
 
 from __future__ import annotations
 
@@ -8,7 +8,8 @@ from test_run_profiles_sql import ROOT, db, do_save, j, needs_pg, save_err  # no
 
 from kaibot.engine.profile_rules import PRICE_EXITS
 
-FILES = {114: "0114_run_profile_price_exits.sql", 116: "0116_run_profile_more_exits.sql"}
+FILES = {114: "0114_run_profile_price_exits.sql", 116: "0116_run_profile_more_exits.sql",
+         117: "0117_run_profile_market_weak.sql"}
 
 
 @pytest.mark.parametrize("n", FILES)
@@ -67,3 +68,20 @@ def test_a_shortest_time_above_the_longest_is_refused(rule):
     e = save_err("custom", "exits time", {"rule": rule, "min_hold_days": 20, "max_hold_days": 10})
     assert "22023" in e and "HINT:  min_hold_days" in e, e
     assert do_save("custom", f"exits time {rule}", {"rule": rule, "min_hold_days": 10, "max_hold_days": 10})
+
+
+@needs_pg
+@pytest.mark.usefixtures("db")
+def test_the_weak_market_settings_are_the_engines():
+    from kaibot.strategies.momentum import MARKET_ACTIONS
+
+    f = {x["key"]: x for x in j("public.kb_profile_capabilities()")["fields"]}
+    assert f["market_action"]["options"] == list(MARKET_ACTIONS) and f["market_action"]["default"] == "stop_buying"
+    want = {"market_avg_days": "150", "market_fall_pct": 12, "market_wait_days": 3, "market_action": "sell_all",
+            "market_come_back": True}
+    assert all(f[k]["live"] and not f[k]["is_net"] and f[k]["kinds"] == ["custom"] for k in want)
+    p = do_save("custom", "weak 0117", want)
+    assert {k: p["effective"][k] for k in want} == want and p["nets_off"] == []
+    for bad in ({"market_avg_days": "50"}, {"market_wait_days": 0}, {"market_action": "short"}, {"market_fall_pct": 2}):
+        e = save_err("custom", "weak bad", bad)
+        assert "22023" in e and f"HINT:  {next(iter(bad))}" in e, e

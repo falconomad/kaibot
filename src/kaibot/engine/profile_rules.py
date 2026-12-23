@@ -35,7 +35,7 @@ from kaibot.risk.gate import (
     relaxed_fields,
     validate_book,
 )
-from kaibot.strategies.momentum import CADENCES
+from kaibot.strategies.momentum import CADENCES, MARKET_ACTIONS
 
 OWN_RULE = "own_rule"  # "Build your own": one or two signals of the rule builder (strategies/own_rule.py)
 RULES = ("trend_momentum", "mom_12_1_band", OWN_RULE)
@@ -43,7 +43,8 @@ BOOK_RULE = "trend_momentum"  # the level's live book (config/profiles.yaml): th
 SECTORS = frozenset({"XLB", "XLC", "XLE", "XLF", "XLI", "XLK", "XLP", "XLRE", "XLU", "XLV", "XLY"})
 RULE_FIELDS = ("enter_top_pct", "exit_top_pct", "atr_risk_pct", "schedule", "trend_exit", "max_names",
                "stop_loss_pct", "take_profit_pct", "trade_day", "new_names_max", "stop_swings",
-               "break_even_pct", "trailing_stop_pct", "max_hold_days", "min_hold_days", "trend_exit_days")
+               "break_even_pct", "trailing_stop_pct", "max_hold_days", "min_hold_days", "trend_exit_days",
+               "market_avg_days", "market_fall_pct", "market_wait_days", "market_action", "market_come_back")
 SIGNALS_OF = ("own_signal", "own_signal_2", "own_signal_3")
 WEIGHTS_OF = ("own_weight", "own_weight_2", "own_weight_3")
 # setting -> (the check in strategies/own_signals.py, lowest, highest, what one unit of the rule is in the setting)
@@ -164,6 +165,18 @@ def _strategy(profile: RunProfile, name: str):
             ch[attr] = _number(key, src[key], lo, hi) / unit if unit else _whole(key, src[key], lo, hi)
     if "trend_exit_days" in src:
         ch["trend_days"] = int(_choice("trend_exit_days", src["trend_exit_days"], ("50", "100", "200")))
+    if "market_avg_days" in src:
+        ch["market_days"] = int(_choice("market_avg_days", src["market_avg_days"], ("100", "150", "200")))
+    if src.get("market_fall_pct") is not None:
+        ch["market_fall"] = _number("market_fall_pct", src["market_fall_pct"], 3, 50) / 100
+    if "market_wait_days" in src:
+        ch["market_wait"] = _whole("market_wait_days", src["market_wait_days"], 1, 20)
+    if "market_action" in src:
+        ch["market_action"] = _choice("market_action", src["market_action"], MARKET_ACTIONS)
+    if "market_come_back" in src:
+        if not isinstance(src["market_come_back"], bool):
+            raise ValueError(f"market_come_back={src['market_come_back']!r} must be true or false")
+        ch["market_steps"] = src["market_come_back"]
     if name == OWN_RULE:
         ch.update(_own(src))
     if profile.filter_off():

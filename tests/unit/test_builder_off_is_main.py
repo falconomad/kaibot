@@ -1,6 +1,7 @@
 """With none of the single builder's settings on, the live path is what it was before them (#2115): every evening's
-decision record, every send's plan, every order and fill. The digests were taken with this same code on main at b911c58,
-the commit the builder started from. A later change of the live path that means to change one of them records it anew."""
+decision record, every send's plan, every order and fill. The digests were taken with this same code on main at
+b911c58, the commit the builder started from. A later change of the live path that means to change one of them records
+it anew."""
 
 from __future__ import annotations
 

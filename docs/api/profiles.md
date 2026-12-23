@@ -189,6 +189,11 @@ Notes:
 | atr_risk_pct | algorithm | number | 0.05-1 | 0.1 | custom | - |
 | schedule | algorithm | enum | weekly, monthly; two_weeks, quarterly (0115) | weekly | custom | - |
 | market_filter | market_filter | bool | | true | flexible, custom | false |
+| market_avg_days | market_filter | enum | 100, 150, 200 as text (0117) | 200 | custom | - |
+| market_fall_pct | market_filter | number | 3-50 (0117) | null | custom | null (not a net) |
+| market_wait_days | market_filter | int | 1-20 (0117) | 1 | custom | - |
+| market_action | market_filter | enum | stop_buying, hold_half, sell_all (0117) | stop_buying | custom | - |
+| market_come_back | market_filter | bool | (0117) | false | custom | - |
 | trend_exit | sell | bool (net) | | true | custom | false |
 | stop_loss_pct | sell | number | 1-50 (0114) | null | custom | null (not a net) |
 | take_profit_pct | sell | number | 2-500 (0114) | null | custom | null (not a net) |
@@ -244,6 +249,8 @@ long only, no leverage; every change logged; the owner's Stop and sell button.
 - More exits (0116), for every rule, judged like the stop loss. `min_hold_days` holds back the ranking only: every stop
   still sells. `trend_exit_days` has no effect with `mom_12_1_band`. A shortest time above the longest is `22023` (hint
   `min_hold_days`).
+- A weak market (0117), for every rule. `market_avg_days` counts only while `market_filter` is on; `market_fall_pct` counts
+  also with it off. `sell_all` is checked every evening, `hold_half` at the rule's own decision days: say so.
 - `kb_profile_trials(p_id: number)` -> `ProfileTrial[]`, newest version first; Custom only (others: `[]`).
 - `kb_profile_test_now(p_id: number, p_version: number)` -> `{version, state: "waiting"}`: "Test it now" for a version
   that is `not_tested`, once. `55000`: already sent to its test; `P0002`: no such Custom version.

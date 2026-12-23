@@ -52,6 +52,8 @@ The engine's decision core with SimBroker, cost model v2, 15:50 fills where minu
 None. The settings are part of a Custom configuration: its runs log in family `custom`, variant `config_replay`, one trial
 per tested version, and can never pass Gate B or C. Never real money.
 
+<!-- The market's "sell everything" (docs/prereg/market_weak.md) uses the same evening check and sale. -->
+
 ## Amendment 1 (23 Dec 2026, before any run): more exits
 
 The owner, 23 Dec 2026, 12:18 and 12:41 Berlin. Migration 0116. Each is off by default and, unless said otherwise, is

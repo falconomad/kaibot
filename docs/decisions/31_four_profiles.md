@@ -185,6 +185,8 @@ owner-approved Custom profile on paper (decision 31)." Everything else in that l
   and a cap on new stocks (`docs/prereg/own_rule.md`, Amendment 1). Every default is the rule as it was.
 - **Fourth part (0116):** a trailing stop, a stop by a stock's own swings, no loss after a gain, the longest and
   shortest time held, and the trend exit's average (`docs/prereg/price_exits.md`, Amendment 1). All off by default.
+- **Fifth part (0117):** what the rule does in a weak market: stop buying, hold half or sell everything, after a wait, and
+  a slow way back (`docs/prereg/market_weak.md`). The default is the market filter as it was.
 - **Product's reading:** section 4's ruling covers it, so a failed or missing test never blocks a start on paper.
 - **Unchanged:** the "always on" list of section 3; no LLM sets a price, size, stop or exit.
 

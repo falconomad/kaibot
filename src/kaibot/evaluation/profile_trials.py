@@ -159,7 +159,9 @@ def run_one(session, *, data: Path, trials_file: Path, root: Path = rt.ROOT, loa
                                                               "market_filter", "cadence", "trend_exit",
                                                               "stop_loss", "take_profit", "weekday", "new_names",
                                                               "stop_swings", "break_even", "trailing_stop", "max_hold",
-                                                              "min_hold", "trend_days")}
+                                                              "min_hold", "trend_days", "market_days",
+                                                              "market_fall", "market_wait", "market_action",
+                                                              "market_steps")}
         if s.name == pr.OWN_RULE:
             trial["params"]["rule"].update(signals=list(s.signal_keys), weights=list(s.weights), score=s.score,
                                            checks=dict(s.checks), checks_needed=s.checks_needed)
