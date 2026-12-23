@@ -2501,6 +2501,12 @@ class LiveDaily:
                 why = f"the check before the send failed ({type(e).__name__}): waiting"
                 self.gate.unread, self._recheck_open = {t.symbol: why for t in targets}, True
                 self._note_wait(r.name, session, self.gate.unread)
+            try:  # audit 8, E10-1
+                targets = self._without_made_sales(om, r.name, session, targets)
+            except JournalCorrupt:
+                raise
+            except Exception:
+                log.exception("E10-1: the check for sales already made failed: every sale goes out")
             held_now ={(r.name, s): q for s, (q, _) in self.account.held(r.name).items()}
             try:
                 mine = {i for x in om.live.values() if x.purpose != "stop" for i in x.ids}  # a stop counts
@@ -2717,11 +2723,37 @@ class LiveDaily:
             got = fresh(sorted(due))
             self._recheck_open = bool(got)
             took = getattr(self.account, "accepted_shares", None)
-            for s in (took() if took is not None else set()) & set(old):
+            for s in set(took() if took is not None else ()) & set(old):
                 self.gate.unread.setdefault(s, f"an order of an earlier session in {s} is still unread: the accepted "
                                                "difference may be its fill: waiting until the order is read")
             wait = {**got, **self.gate.unread}
         self._note_wait(rule, session, wait)
+
+    def _without_made_sales(self, om: OrderManager, rule: str, session: date,
+                            targets: Sequence[Target]) -> list[Target]:
+        """Audit 8, E10-1: `targets` without the sales the venue cannot fill because an unread sale of an earlier
+        session has very likely made them: the owner accepted the share difference, the ledger still holds the
+        shares, and the same sale went out again every day, refused each time with a critical event. Left out
+        only when an account read of now says the venue holds fewer shares than the sale; in any doubt the sale
+        goes, as always. The next session asks again. Said once per rule and session."""
+        held = {s: q for s, (q, _) in self.account.held(rule).items()}
+        due = {t.symbol: float(held.get(t.symbol, 0.0)) - t.shares for t in targets
+               if t.shares < float(held.get(t.symbol, 0.0)) - 1e-9}
+        old = {s for s, sides in self._unread_orders(om, session).items() if s in due and "sell" in sides}
+        fresh, took = getattr(self.account, "fresh_reconcile", None), getattr(self.account, "accepted_shares", None)
+        if not old or fresh is None or took is None:
+            return list(targets)
+        waits = fresh(sorted(old))  # a check that failed or differs: nothing is proved, the sale goes
+        venue = took()
+        made = sorted(s for s in old if s not in waits and s in venue and venue[s] < due[s] - 1e-9)
+        key = f"made_sales:{rule}"
+        if made and self._said.get(key) != f"{session}:{made}":
+            self._said[key] = f"{session}:{made}"
+            self.event("multi_day_waiting", {
+                "strategy": rule, "session": str(session),
+                "why": f"not sent: the sale of {', '.join(made)}. A sale of an earlier session is still unread and the "
+                       "paper account no longer has the shares (difference accepted): it was very likely made"})
+        return [t for t in targets if t.symbol not in made]
 
     @staticmethod
     def _unread_orders(om: OrderManager, session: date) -> dict[str, set[str]]:
@@ -4315,9 +4347,11 @@ class EngineAccount:
                     return why
         return self.e.recon.allows(symbol, side, purpose, qty)
 
-    def accepted_shares(self) -> set[str]:
-        """E9-1: the stocks whose share difference to the venue stands as accepted by the owner now."""
-        return {str(d.symbol) for d in self.e.recon.last.accepted if d.symbol and d.offset is not None}
+    def accepted_shares(self) -> dict[str, float]:
+        """E9-1: the stocks whose share difference to the venue stands as accepted by the owner now, each with the
+        shares the venue holds (E10-1)."""
+        return {str(d.symbol): float(d.detail["broker"]) for d in self.e.recon.last.accepted
+                if d.symbol and d.kind == "quantity"}
 
     def fresh_reconcile(self, symbols: Sequence[str]) -> dict[str, str]:
         """Audit 8, T8-2: the ledger against the venue now; symbol -> why its buy waits (empty: none does)."""

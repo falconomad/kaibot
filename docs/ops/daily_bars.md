@@ -263,7 +263,8 @@ it can only decide for a stock already that close to $50 million. The daily vwap
   the line says `REFUSED a shorter answer`. The new bars of that answer are not taken either, so the key has no bar of
   the session and is treated like a stock without one (above; audit 8, D9-2): the first run ends with 1 and writes no
   marker; the second ask 3 hours later writes it and names the key under `missing` with the reason ("Alpaca's answer
-  lacks 1 stored session(s)"); the nights after name it at the first ask. Buys of it are blocked meanwhile. More than
+  lacks 1 stored session(s)"). Buys of it are blocked that day. From the next night on it is known: its new bars are
+  added beside the stored ones, and the marker names it under `kept` (audit 8, D10-1). More than
   1 % of the live stocks (at least 5) is a fault at Alpaca: never recorded, no marker, run again later. A key that
   holds the session already (the holiday night asks again) blocks nothing and is named under `kept`.
   - **It ends by itself** at the key's weekly full download, once that has as many sessions as the file; the log then
@@ -275,6 +276,14 @@ it can only decide for a stock already that close to $50 million. The daily vwap
     bar of a day all other bars of that day fail the hard check and no price can be used. So when Alpaca withdraws one,
     it stays as stored and the new bars are added, at every night's run, at the weekly full download and with
     `--allow-shorter`. The marker is written, the log and the marker's `kept` name the bar. Nothing to do.
+  - **A wrong stored bar of SPY or a sector fund** (audit 8, D10-2). Look the day up at a second source first.
+    1. Alpaca serves the right bar now: `.venv/bin/python scripts/fetch_daily.py --refresh --symbols SPY` takes it, and
+       `revisions.csv` lists the change. A bar of the last ten sessions is corrected by the next night's run anyway,
+       an older one by the weekly full download.
+    2. Alpaca serves no bar of that day: it stays. No command removes or overwrites it, on purpose. Without SPY's bar the
+       whole day is unusable for every stock, while one wrong close moves SPY's 200-day average by a 200th of the error.
+       If the error is large, tell the Data team: a price typed in by hand needs a second pair of eyes.
+    Never delete the file: the next run would build SPY without that day.
   - A run by hand for single keys still ends with 1 on a shorter answer.
 
 ## The checks (`./scripts/fetch_daily.sh --check`, offline)

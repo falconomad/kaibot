@@ -563,6 +563,8 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
     counts = {"fetched": 0, "fresh": 0, "kept": 0, "hole": 0, "hole_known": 0, "shorter": 0}
     unread, refs = unread_keys(a, root), reference_keys(a)
     kept: list[dict] = []  # D9-2: references whose stored bars Alpaca no longer serves
+    held: dict[str, str] = {}  # D10-1: the same of a known stock, key -> which bars; counted with the refused ones
+    known = db.known_withdrawn(root)
     shorter: dict[str, str] = {}  # #848: key -> why: its answer lacked stored sessions (the file is kept as stored)
     refused: list[str] = []  # keys Alpaca answered with 400 / 404 / 422 in this run
     asked: list[str] = []  # #1235: keys this run asked the vendor for (their lagging asks are counted)
@@ -576,7 +578,7 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
             out = db.fetch_key(api, r, root, start, now, reference=not a.no_reference, refresh=a.refresh,
                                retry_holes=a.retry_holes, allow_shorter=a.allow_shorter,
                                incremental=getattr(a, "incremental", False), member=r.key in members,
-                               reference_key=r.key in refs)
+                               reference_key=r.key in refs, known=r.key in known)
         except HttpError as err:
             db.write_holes(root)
             db.write_manifest(root, now)
@@ -592,7 +594,9 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
         counts[out.status] += 1
         if out.status in ("fetched", "kept", "shorter"):
             asked.append(r.key)
-        if out.kept:
+        if out.kept and r.key not in refs:
+            held[r.key] = out.reason
+        elif out.kept:
             kept.append({"key": r.key, "last": out.last, "reason": out.reason})
         if out.status == "fetched":
             print(f"[{i}/{len(reqs)}] {r.key}: {out.rows} sessions {out.first}..{out.last}"
@@ -657,7 +661,7 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
     print_status(root, reqs)
     # #1235 (audit 4, D4-1): the store is complete through k only when every requested live key holds k's bar, or
     # is recorded (asked MAX_ASKS times for k, few of them) with a reason
-    cov = db.session_coverage(root, [r.key for r in reqs], through, asked, now, members, shorter)
+    cov = db.session_coverage(root, [r.key for r in reqs], through, asked, now, members, shorter | held)
     cov["kept"] += kept
     if cov["lagging"]:
         print(f"{len(cov['lagging'])} live key(s) lack session {cov['session']}: "

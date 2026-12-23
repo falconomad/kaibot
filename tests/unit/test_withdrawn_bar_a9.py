@@ -67,10 +67,33 @@ def test_one_withdrawn_bar_costs_one_repeat_and_no_decision(nights, capsys):
     assert m["key"] == "S07" and "lacks 1 stored session" in m["reason"] and "halted" not in m["reason"]
     assert held(root, "S07") == before  # nothing dropped, nothing made up
     assert why(root, NIGHTS[1]) is None
+    # D10-1 (round 3): known now, it gets its new bars each night, as SPY does, and is no longer without a price
     for night in NIGHTS[2:4]:
+        capsys.readouterr()
         assert go(night, (0,)) == [0]
-        assert db.read_complete(root)["through"] == night.isoformat()
-        assert [x["key"] for x in db.read_complete(root)["missing"]] == ["S07"]
+        done = db.read_complete(root)
+        assert done["through"] == night.isoformat() and done["missing"] == []
+        assert [x["key"] for x in done["kept"]] == ["S07"] and str(NIGHTS[0]) in done["kept"][0]["reason"]
+        assert held(root, "S07") == before + [d for d in NIGHTS[1:4] if d <= night]  # the withdrawn bar stays too
+        assert "S07" in capsys.readouterr().out
+
+
+def test_a_known_withdrawn_bar_opens_the_door_for_that_stock_only(nights):
+    root, api, go = nights
+    api.dropped = {("S07", NIGHTS[0])}
+    assert go(NIGHTS[1]) == [1, 0]
+    api.dropped.add(("S08", NIGHTS[0]))  # another stock: asked twice, as before
+    assert go(NIGHTS[2]) == [1, 0]
+    done = db.read_complete(root)
+    assert [x["key"] for x in done["missing"]] == ["S08"] and [x["key"] for x in done["kept"]] == ["S07"]
+
+
+def test_the_repair_by_hand_still_takes_alpacas_history_of_a_known_one(nights):
+    root, api, go = nights
+    api.dropped = {("S07", NIGHTS[0])}
+    assert go(NIGHTS[1]) == [1, 0] and go(NIGHTS[2], (0,)) == [0] and NIGHTS[0] in held(root, "S07")
+    go(NIGHTS[2], (1,), refresh=True, allow_shorter=True, symbols="S07", pit_universe=False)
+    assert NIGHTS[0] not in held(root, "S07") and NIGHTS[2] in held(root, "S07")
 
 
 def test_the_weekly_full_download_ends_it_and_says_which_bar_is_gone(nights, capsys):

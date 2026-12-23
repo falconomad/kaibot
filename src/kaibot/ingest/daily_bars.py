@@ -249,7 +249,9 @@ def session_coverage(root: Path, keys: Iterable[str], through: date, asked: Iter
     lagging key is unrecorded. Keys without bars (holes) are not counted: holes.csv names them with their reason.
     D9-2 (audit 8): `refused`, key -> why its answer was refused (status `shorter`: a stored bar the vendor withdrew).
     Such a key keeps its stored bars, so it lacks k and is recorded like any lagging key, with that reason. One whose
-    file holds k already (a holiday night asks again) is only named (`kept`); both kinds count for `few`."""
+    file holds k already (a holiday night asks again) is only named (`kept`); both kinds count for `few`.
+    D10-1: so does a known one that got its new bars; it is not asked again for k, so its reason comes from the run
+    before."""
     root, k = Path(root), last_session(through)
     asked, members, refused = set(asked), set(members), dict(refused or {})
     prev = {}
@@ -261,6 +263,8 @@ def session_coverage(root: Path, keys: Iterable[str], through: date, asked: Iter
             prev = {}
     same = isinstance(prev, dict) and prev.get("session") == k.isoformat()
     counts, since = (prev.get("asks") or {}, prev.get("first") or {}) if same else ({}, {})
+    if same and isinstance(prev.get("refused"), dict):
+        refused = {key: why for key, why in prev["refused"].items() if key not in asked} | refused
     before = {m.get("key"): m.get("last") for m in (read_complete(root) or {}).get("missing") or []}
     live = ended = 0
     lag: list[tuple[str, str]] = []
@@ -299,7 +303,8 @@ def session_coverage(root: Path, keys: Iterable[str], through: date, asked: Iter
             return f"no bar of {k}, none since {last} (halted or late, recorded for the session before too)"
         return f"no bar of {k} after {n} asks (halted or late)" if n >= MAX_ASKS or apart else None
 
-    missing = [{"key": key, "last": last, "asks": asks[key], "reason": reason}
+    missing = [{"key": key, "last": last, "asks": asks[key], "reason": reason,
+                **({"withdrawn": True} if key in refused else {})}
                for key, last in lag if few and (reason := why(key, last))]
     pending = [key for key, _ in lag if key not in {m["key"] for m in missing}]
     # the withdrawn bars that keep the store from being complete: those not recorded yet, or, when there are too many
@@ -311,6 +316,15 @@ def session_coverage(root: Path, keys: Iterable[str], through: date, asked: Iter
     return {"session": k.isoformat(), "live": live, "holding": live - len(lag), "ended": ended, "missing": missing,
             "lagging": [key for key, _ in lag], "pending": pending, "asks": asks, "few": few, "kept": kept,
             "refused": named, "withdrawn": withdrawn, "complete": few and not pending}
+
+
+def known_withdrawn(root: Path) -> set[str]:
+    """D10-1 (audit 8, round 3): the keys the last marker names for a stored bar that Alpaca withdrew. Such a stock had
+    no new bar until its weekly full download, so a held one was judged on its old close for days. Known, it gets its
+    new bars each night beside the stored ones. The first two asks stay: an answer cut short heals by itself."""
+    done = read_complete(root) or {}
+    rows = [*(m for m in done.get("missing") or [] if m.get("withdrawn") is True), *(done.get("kept") or [])]
+    return {str(m["key"]) for m in rows if m.get("key")}
 
 
 def names(keys: Iterable[str], n: int = 3) -> str:
@@ -615,12 +629,14 @@ def _hole(root: Path, req: Request, reason: str, start: date, through: date, now
 def fetch_key(api, req: Request, root: Path, start: date, now: datetime, *, reference: bool = True,
               refresh: bool = False, retry_holes: bool = False, allow_shorter: bool = False,
               incremental: bool = False, member: bool = False, pending: bool = True,
-              reference_key: bool = False) -> Outcome:
+              reference_key: bool = False, known: bool = False) -> Outcome:
     """Download one key (raw bars, then Alpaca's adjusted series for the check) unless the store already has it.
     `member`: the key of a current index member (`is_fresh`, D6-9). `pending` False: a key the live path never reads (a
     custom list's), whose revisions are recorded but not counted for the hold of the live store (D9-1).
     `reference_key`: SPY or a sector fund, whose sessions the checks count by: a stored bar the answer lacks stays and
-    the new ones are added, whatever else is asked for (`keep_stored`, D9-2).
+    the new ones are added, whatever else is asked for (`keep_stored`, D9-2). `known`: a stock whose withdrawn bar the
+    last marker already names (`known_withdrawn`, D10-1): the same, but on an incremental night only. Its weekly full
+    download and a repair by hand still follow Alpaca's history.
 
     A ticker Alpaca does not know, a ticker without bars, and an as-of request whose bars do not cover its date
     (Alpaca fell back to another company with the same ticker) leave a `.empty` marker instead of a bar file.
@@ -639,7 +655,7 @@ def fetch_key(api, req: Request, root: Path, start: date, now: datetime, *, refe
             return Outcome(req.key, "fresh", meta.get("rows", 0), meta.get("first", ""), meta.get("last", ""),
                            reference=ref_path(root, req.key).exists())
     if incremental and not refresh and p.exists():  # #1269 D4-10: the last sessions only, a full download weekly
-        inc = _fetch_recent(api, req, root, start, now, through, end, allow_shorter, pending, reference_key)
+        inc = _fetch_recent(api, req, root, start, now, through, end, allow_shorter, pending, reference_key or known)
         if inc is not None:
             return inc
     def unusable(reason: str, http: int = 0, first: str = "", last: str = "") -> Outcome:

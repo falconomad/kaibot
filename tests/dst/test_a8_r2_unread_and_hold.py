@@ -4,14 +4,16 @@
   alarm offered. The buy went out again (46 held, target 23). It waits until the order is read, and the alarm says so.
 - E9-2: the alarm about buys that waited to the end of the window comes also when the engine dies while writing it.
 - E9-4: while the store is held for a person's check, a decided buy that cannot be carried says the hold's reason and
-  its cure, not "run the fetch again", and the heartbeat says it on days without a decision too."""
+  its cure, not "run the fetch again", and the heartbeat says it on days without a decision too.
+- E10-1 (round 3): yesterday's sale is unread, the venue no longer has the shares, and the owner accepted the
+  difference: the sale is not sent again. The broker refused it every day, with a critical event each time."""
 
 from __future__ import annotations
 
 import pytest
 from scenarios import quiet
 from test_a8_t8_2_unread_day_order import _events, _orders, _unread
-from world import D1, D2, Outage, World, et
+from world import D1, D2, D3, Outage, World, et
 
 from kaibot.broker.faulty import Forced
 from kaibot.engine import live_daily as ld
@@ -116,3 +118,63 @@ def test_e9_4_a_carry_that_waits_for_a_held_store_says_the_hold_and_its_cure():
         (late,) = b["data_late"]
         assert late["held"] is True and "--confirm-revisions" in late["why"] and "--confirm-revisions" in b["note"]
         assert late["session"] in (D1, D2)
+
+
+@pytest.mark.parametrize("accept", [True, False])
+def test_e10_1_a_sale_the_venue_has_already_made_is_not_sent_again_after_an_accepted_difference(accept):
+    w = Owner(quiet({D1: ("B",), D2: ("C",), D3: ("C",)}, book_loop=True))
+    _unread(w, D2, D3)
+    w.look = et(D3, "11:00") if accept else None
+    res = w.run()
+    assert ("B", "sell", 23.0) in _orders(w, D2)
+    ev = [(e["type"], e["payload"]) for e in w.replica.tables["event"]]
+    again = [o for o in _orders(w, D3) if o[:2] == ("B", "sell")]
+    if not accept:  # as before: a sale never waits for an open difference
+        return
+    assert again == [], res.report()
+    assert not [p for t, p in ev if t == "multi_day_sale_refused"], res.report()
+    said = [p for t, p in ev if t == "multi_day_waiting" and p["session"] == D3 and "B" in p["why"]]
+    assert len(said) == 1 and "sale" in said[0]["why"] and "still unread" in said[0]["why"]
+
+
+class _Account:
+    def __init__(self, held, accepted, clean=True):
+        self._held, self._accepted, self.asked, self.clean = held, accepted, [], clean
+
+    def held(self, rule):
+        return {s: (q, 10.0) for s, q in self._held.items()}
+
+    def fresh_reconcile(self, symbols):
+        self.asked.append(symbols)
+        if not self.clean:
+            self._accepted = {}
+        return {}
+
+    def accepted_shares(self):
+        return self._accepted
+
+
+@pytest.mark.parametrize("case,held,accepted,sides,clean,goes", [
+    ("the venue has none", 23, {"B": 0}, {"sell"}, True, False),
+    ("the venue has fewer than the sale", 23, {"B": 10}, {"sell"}, True, False),
+    ("the venue has them all: a real sale", 23, {"B": 23}, {"sell"}, True, True),
+    ("more than the sale", 23, {"B": 33}, {"sell"}, True, True),
+    ("nothing accepted", 23, {}, {"sell"}, True, True),
+    ("only a buy is unread", 23, {"B": 0}, {"buy"}, True, True),
+    ("no unread order", 23, {"B": 0}, set(), True, True),
+    ("the check fails now: the sale goes, as always", 23, {"B": 0}, {"sell"}, False, True)])
+def test_e10_1_only_a_sale_the_venue_cannot_fill_is_left_out(monkeypatch, case, held, accepted, sides, clean, goes):
+    from datetime import date
+    from types import SimpleNamespace
+
+    from kaibot.engine.targets import Target
+
+    said = []
+    d = SimpleNamespace(account=_Account({"B": held, "C": 5}, accepted, clean), _said={},
+                        event=lambda k, b: said.append((k, b)),
+                        _unread_orders=lambda om, session: {"B": sides} if sides else {})
+    targets = [Target("r", "B", 0, "sell", {}), Target("r", "C", 0, "sell", {}), Target("r", "D", 7, "buy", {})]
+    for _ in range(2):  # every tick of the window
+        out = ld.LiveDaily._without_made_sales(d, None, "r", date(2026, 8, 5), targets)
+        assert [t.symbol for t in out] == (["B"] if goes else []) + ["C", "D"], case
+    assert len(said) == (0 if goes else 1)
