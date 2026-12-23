@@ -137,7 +137,7 @@ const alpha = (decl: string) => { const m = /rgba\((\d+), (\d+), (\d+), ([.\d]+)
 describe("the light theme (#720)", () => {
   it("reads its own block", () => {
     expect(Object.keys(L).length).toBeGreaterThan(30);
-    expect([L.paper, L.ink]).toEqual([rgb("#F4F5F7"), rgb("#0A0B0D")]);
+    expect([L.paper, L.ink]).toEqual([rgb("#F1EADD"), rgb("#0A0B0D")]);
   });
   const grounds = ["paper", "surface", "surface-2", "sea-tint", "loss-tint", "warn-tint", "gain-tint"];
   for (const grey of ["ink", "slate", "stale"]) it(`--${grey} text: 4.5:1 on every ground`, () => {

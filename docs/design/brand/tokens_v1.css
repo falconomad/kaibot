@@ -94,14 +94,14 @@
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --paper: #F4F5F7;
-  --surface: #FFFFFF;
-  --surface-2: #E4E6EA;
-  --rule: #CDD1D9;
-  --rule-strong: #808692;
+  --paper: #F1EADD;
+  --surface: #FBF7EF;
+  --surface-2: #E8DFCF;
+  --rule: #D9CFBD;
+  --rule-strong: #857C6D;
   --ink: #0A0B0D;
-  --slate: #40454F;
-  --stale: #5D646F;
+  --slate: #46413A;
+  --stale: #615A4F;
   --sea: #2F6FDE;
   --sea-ink: #1A54B7;
   --sea-tint: #ECF4FF;
@@ -122,7 +122,7 @@
   --focus: #2F6FDE;
   --selection: #B4D4FE;
   --live: #2F6FDE;
-  --control: #5D646F;
+  --control: #615A4F;
   --gain-line: #8ECFAC;
   --loss-line: #D14E4D;
   --warn-line: #A87507;
@@ -131,15 +131,15 @@
   --on-warn: #0A0B0D;
   --paper-edge: #A87507;
   --ai-line: #C0B7DF;
-  --exp-bg: #E4E6EA;
-  --exp-line: #5D646F;
-  --exp-hatch: #B2B8C1;
+  --exp-bg: #E8DFCF;
+  --exp-line: #615A4F;
+  --exp-hatch: #BFB5A3;
   --exp-text: #0A0B0D;
-  --s-grid: #CDD1D9;
+  --s-grid: #D9CFBD;
   --s-up: #039F68;
   --s-down: #A7021D;
   --scrim: rgba(10, 11, 13, .45);
-  --bar-bg: rgba(244, 245, 247, .94);
+  --bar-bg: rgba(241, 234, 221, .94);
   --elev-sheet: 0 -12px 40px rgba(10, 11, 13, .18);
 }
 

@@ -482,8 +482,8 @@ describe("the browser tab, the home-screen label and the manifest read the same 
     expect([m.background_color, m.theme_color]).toEqual([APP_COLOUR, APP_COLOUR]);
     // D7-8: one theme-color per device scheme before any script; the dark one is the manifest's (Android's splash stays dark)
     expect(indexHtml).toContain(`<meta name="theme-color" media="(prefers-color-scheme: dark)" content="${APP_COLOUR}" />`);
-    expect(indexHtml).toContain('<meta name="theme-color" media="(prefers-color-scheme: light)" content="#F4F5F7" />');
-    expect(themes).toMatch(/--paper: #F4F5F7;/);
+    expect(indexHtml).toContain('<meta name="theme-color" media="(prefers-color-scheme: light)" content="#F1EADD" />');
+    expect(themes).toMatch(/--paper: #F1EADD;/);
     expect(indexHtml).toContain('<meta name="apple-mobile-web-app-capable" content="yes" />');
     expect(indexHtml).toContain('<meta name="mobile-web-app-capable" content="yes" />');
     expect(indexHtml).toContain('<meta name="apple-mobile-web-app-status-bar-style" content="black" />');

@@ -13,7 +13,7 @@ const theme = (head: string) => Object.fromEntries([...tokens.slice(tokens.index
 describe("the glow behind every page", () => {
   it("one layer fixed to the viewport, not a scrolling or fixed-attachment background", () => {
     expect(css).toMatch(/body::before \{ content: ""; position: fixed; z-index: var\(--z-behind\); pointer-events: none; top: -100vh; left: -100vw; width: 300vw; height: 300vh;/);
-    expect(css).toMatch(/background: var\(--glow-noise\), var\(--glow\); will-change: transform;\s*transform: translate\(var\(--glow-x, -50vw\), var\(--glow-y, 50vh\)\); transition: transform var\(--d-glow\) var\(--ease\);/);
+    expect(css).toMatch(/background: var\(--glow-noise\), var\(--glow\); will-change: transform;\s*transform: translate\(var\(--glow-x, -50vw\), var\(--glow-y, 50vh\)\); transition: transform var\(--d-glow\) var\(--ease\); animation: kb-glow-drift var\(--d-drift\) ease-in-out infinite;/);
     expect(css).not.toMatch(/background-attachment:\s*fixed/);
     // sign-in now uses the same layer instead of its own
     expect(css).toMatch(/\.center \{[^}]*padding: var\(--sp-6\); \}/);
@@ -36,6 +36,16 @@ describe("the glow behind every page", () => {
 });
 
 describe("the glow's place, and its drift", () => {
+  it("is never quite still (owner, 23 Dec 2026): a slow round beside the place's own transform, off with reduced motion", () => {
+    const rounds = [...css.matchAll(/@keyframes kb-glow-drift(?:-in)? \{(.*)\}\n/g)].map((m) => m[1]);
+    expect(rounds).toHaveLength(2);
+    for (const r of rounds) {
+      expect(r).toContain("0%, 100% { translate: 0 0; scale: 1; }"); // it starts and ends at the anchor: no jump
+      expect(r).not.toContain("transform"); // the drift between pages owns that one
+      expect(Math.max(...[...r.matchAll(/(-?\d+)v[wh]/g)].map((m) => Math.abs(Number(m[1]))))).toBeLessThan(50); // the layer reaches a screen past every edge
+    }
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\*, \*::before, \*::after \{ animation: none !important;/);
+  });
   const doc = () => { const style = new Map<string, string>(); const body = { dataset: {} as Record<string, string>, style: { setProperty: (k: string, v: string) => style.set(k, v) } };
     return { d: { body } as unknown as Document, body, style }; };
   it("each place has its anchor: sign-in bottom-left, Home top-right, small offsets for the tabs", () => {

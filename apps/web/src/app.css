@@ -10,7 +10,12 @@ body { font-size: var(--t-md); line-height: 1.5; }
    anchor (lib/glow.ts), so the light can drift without repainting. A faint noise on top keeps the fade from banding. */
 body::before { content: ""; position: fixed; z-index: var(--z-behind); pointer-events: none; top: -100vh; left: -100vw; width: 300vw; height: 300vh;
   background: var(--glow-noise), var(--glow); will-change: transform;
-  transform: translate(var(--glow-x, -50vw), var(--glow-y, 50vh)); transition: transform var(--d-glow) var(--ease); }
+  transform: translate(var(--glow-x, -50vw), var(--glow-y, 50vh)); transition: transform var(--d-glow) var(--ease); animation: kb-glow-drift var(--d-drift) ease-in-out infinite; }
+/* The light is never quite still (owner, 23 Dec 2026): a slow round about its anchor, on `translate` and `scale`, which add to
+   the place's own transform, so the drift between pages stays as it was. Reduced motion: off (global rule). */
+@keyframes kb-glow-drift { 0%, 100% { translate: 0 0; scale: 1; } 30% { translate: -44vw 14vh; scale: 1.2; } 65% { translate: -10vw 34vh; scale: 1.05; } }
+body[data-glow="signin"]::before { animation-name: kb-glow-drift-in; }
+@keyframes kb-glow-drift-in { 0%, 100% { translate: 0 0; scale: 1; } 30% { translate: 44vw -14vh; scale: 1.2; } 65% { translate: 10vw -34vh; scale: 1.05; } }
 body[data-glow-move="long"]::before { transition-duration: calc(var(--d-glow) * 1.5); }
 body[data-glow-move="none"]::before { transition: none; }
 /* Sign-in's entrance, the mirror of the sign-out drift (lib/glow.ts primeGlowArrival): sign-out moves the light
@@ -18,7 +23,8 @@ body[data-glow-move="none"]::before { transition: none; }
    it sweeps up-right, from 40vw/40vh past that corner (sign-in's anchor is -50vw, 50vh) to rest, in the same 600 ms on
    the same curve. Transform only; the layer stays three screens wide at every frame. Reduced motion: off (global rule). */
 @keyframes kb-glow-arrive { from { transform: translate(-90vw, 90vh); } to { transform: translate(-50vw, 50vh); } }
-body[data-glow-move="arrive"]::before { transition: none; animation: kb-glow-arrive var(--d-glow) var(--ease) both; }
+body[data-glow-move="arrive"]::before { transition: none; animation: kb-glow-arrive var(--d-glow) var(--ease) both, kb-glow-drift-in var(--d-drift) ease-in-out infinite; }
+body[data-still][data-glow]::before { animation: none; } /* Settings' Reduce motion (lib/motion.ts watchStill) */
 a { color: var(--sea-ink); text-decoration: none; }
 /* #1666: on hover a link moves further from the page in both themes (--link-hover: lighter on dark, darker on light) */
 @media (hover: hover) { a:hover { color: var(--link-hover); } }

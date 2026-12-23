@@ -94,6 +94,7 @@ About 22 different durations are written today (counted from `transition` and `a
 | `--d-point` | 180ms | the chart point's pop (exists) |
 | `--d-wash` | 560ms | the number tick's colour wash fading out |
 | `--d-glow` | 600ms | the glow between tabs; 900 ms from sign-in to Home becomes `calc(var(--d-glow) * 1.5)` |
+| `--d-drift` | 16000ms | the glow's slow round about its place (`light_beige.md`) |
 | `--d-draw`, `--d-grow` | 2500ms, 1650ms | the pot chart's draw, once per app start (#1772) (exist) |
 | `--d-breathe` | 1600ms | the skeleton loop (exists as a literal in `kb-breathe`) |
 | `--d-pulse` | 2000ms | the live dot's loop |
