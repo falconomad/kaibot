@@ -9,9 +9,9 @@
   padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-3); text-align: left; font: inherit; color: inherit; background: none; border: 0; border-radius: var(--r-row); }
 .hl-card { cursor: pointer; transition: opacity var(--d-slow) ease, background-color var(--press-out) var(--ease), transform var(--press-out) var(--ease); }
 .hl-card.fading { opacity: 0; }
-/* it stands above the chart: every headline takes the room of the tallest (a chip and two lines) where they can wrap, so
-   the page below does not move each time the headline changes */
-@media (max-width: 1099px) { .hl-card { min-height: calc(22px + var(--sp-hair) + 2.7 * var(--t-sm) + 2 * var(--sp-2)); } }
+/* it stands above the chart: every headline takes the room of the tallest (a chip and two lines), so the
+   page below does not move each time the headline changes */
+.hl-card { min-height: calc(22px + var(--sp-hair) + 2.7 * var(--t-sm) + 2 * var(--sp-2)); }
 @media (hover: hover) { .hl-card:hover { background: var(--surface-2); filter: none; } }
 .hl-meta { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; font-size: var(--t-cap); color: var(--slate); }
 .hl-sym { font-weight: 600; color: var(--ink); }

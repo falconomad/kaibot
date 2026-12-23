@@ -35,12 +35,11 @@ function keep(id: string, width: number, h: number) {
   try { globalThis.localStorage?.setItem(`kb.reserve.${id}.${width}`, String(Math.round(h))); } catch { /* this page only */ }
 }
 
-/** `id`: the block's name. `base`: the space to hold on a first visit (px, or px for a screen width). The wrapper is a column with the page's
+/** `id`: the block's name. `base`: the space to hold on a first visit (px). The wrapper is a column with the page's
  *  own gap, so the cards inside are spaced as they were as children of <main>; with nothing to hold and nothing in it,
  *  it takes no room and no gap (app.css .reserve). */
-export function Reserve({ id, base: b = 0, children }: { id: string; base?: number | ((width: number) => number); children: ReactNode }) {
+export function Reserve({ id, base = 0, children }: { id: string; base?: number; children: ReactNode }) {
   const width = typeof window === "undefined" ? 0 : window.innerWidth;
-  const base = typeof b === "function" ? b(width) : b;
   const [min] = useState(() => reservedHeight(id, width) ?? base);
   const inner = useRef<HTMLDivElement>(null);
   // how many parts inside are waiting; null until the first one says so
