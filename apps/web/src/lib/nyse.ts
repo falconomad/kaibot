@@ -6,7 +6,7 @@
 // (nyse.test.ts fails from 1 Dec 2027 to say so).
 // Pure: unit-tested in nyse.test.ts.
 
-/** The last day the table covers. */
+/** The last day the table covers. @internal its test says when to extend it */
 export const COVERED_UNTIL = "2027-12-31";
 
 /** NYSE full-day holidays (weekdays only; a holiday on a weekend is observed on the day listed). */

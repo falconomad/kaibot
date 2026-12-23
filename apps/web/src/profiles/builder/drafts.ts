@@ -12,6 +12,7 @@ const KEY = "kb.builder.drafts.v1", MAX = 20;
 /** Where the drafts are kept: the browser's own storage; the phone app gives its own (`setDraftStore`). */
 export type DraftStore = Pick<Storage, "getItem" | "setItem">;
 let store: () => DraftStore = () => localStorage;
+/** @public the phone app gives its storage here */
 export const setDraftStore = (s: DraftStore) => { store = () => s; cache = null; };
 let cache: Draft[] | null = null;
 const heard = new Set<() => void>();
@@ -30,7 +31,7 @@ function write(next: Draft[]) {
 export const draftOf = (key: string) => drafts().find((d) => d.key === key) ?? null;
 export const keepDraft = (d: Omit<Draft, "at">, now = new Date()) => write([{ ...d, at: now.toISOString() }, ...drafts().filter((x) => x.key !== d.key)]);
 export const dropDraft = (key: string) => { if (drafts().some((d) => d.key === key)) write(drafts().filter((d) => d.key !== key)); };
-/** Tests: read the device again. */
+/** Tests: read the device again. @internal */
 export const forgetDrafts = () => { cache = null; };
 /** The draft that changes a saved rule. */
 export const editKey = (id: number) => `rule-${id}`;

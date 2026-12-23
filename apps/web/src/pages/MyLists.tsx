@@ -2,6 +2,7 @@
 // one copy in Rules › Lists (#1601, #1602: the retired Strategy page's copy is gone). The owner types or pastes any US
 // tickers; each one is checked by kb_check_ticker and shows accepted or refused with the server's reason. Only accepted
 // tickers are saved. Server text (reasons, names) is always rendered as plain text.
+import { listAsNewRule } from "../profiles/builder/paths";
 import { Cross, Go } from "../components/Signs";
 import { Back } from "../components/Back";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -154,7 +155,7 @@ export function ListEditorPage({ ed, name, onGone }: { ed: ListEditor; name: str
       </div>
       {/* B7-11: after a save, the next step: a rule from this list (the builder opens with it chosen) */}
       {ed.save.kind === "saved" && ed.cur && (savedSymbols(ed.cur).length >= RULE_LIST_MIN
-        ? <p className="kb-ml-next"><Link to={`/rule/rules/new?list=${encodeURIComponent(ed.cur.name)}`} className="btn rules-btn primary">Use in a new rule<Go /></Link></p>
+        ? <p className="kb-ml-next"><Link to={listAsNewRule(ed.cur.name)} className="btn rules-btn primary">Use in a new rule<Go /></Link></p>
         : <p className="kb-ml-next muted" role="status">Too small for a rule yet: add {RULE_LIST_MIN - savedSymbols(ed.cur).length} more.</p>)}
       {ed.cur && <ListHistory symbols={historySymbols(ed.cur)} asked={ed.asked ?? null} />}
       {ed.cur && ed.deleteMissing() && <span className="muted" style={{ fontSize: "var(--t-sm)" }}>Deleting a list needs a database update that isn't applied yet. The list stays saved.</span>}

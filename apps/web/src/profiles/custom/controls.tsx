@@ -6,12 +6,11 @@ import { useId, type ReactNode } from "react";
 import { Go } from "../../components/Signs";
 import { RadioGroup } from "../../components/ConfigControls";
 import { Slider, Toggle } from "./inputs";
-import { Chip } from "../Picker";
 import { RULE_NOTE, SOON, optionSentence, riskTail, rowState, uniCount, type RowCtx } from "./rowstate";
 export { SOON, type RowCtx } from "./rowstate";
-import type { AlwaysOn, Capabilities, Json, ProfileField, Settings } from "./contract";
+import type { Json, ProfileField } from "./contract";
 import {
-  type Group, fieldMap, is, groupCount, hasSwitch, label, onValue, optionLabel, risk, sentence,
+  is, label, onValue, optionLabel, risk, sentence,
   universeWords,
 } from "./model";
 
@@ -26,7 +25,6 @@ export function NetChip({ on, small }: { on: boolean; small?: boolean }) {
     </span>
   );
 }
-export { Chip };
 
 export function SettingRow({ f, ctx }: { f: ProfileField; ctx: RowCtx }) {
   const id = useId();
@@ -92,34 +90,3 @@ function optSentence(f: ProfileField, o: string) {
   const s = optionSentence(f, o);
   return s ? <span className="muted">{s}</span> : null;
 }
-
-/** The lock glyph of "Always on" rows (decorative: the words say it). */
-const Lock = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-    <rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" />
-  </svg>
-);
-
-/** One group's rows, in the capability list's order. */
-export function GroupRows({ g, ctx }: { g: Group; ctx: RowCtx }) {
-  const map = fieldMap(ctx.caps);
-  const rows = g.keys.map((k) => map.get(k)).filter((f): f is ProfileField => !!f && (hasSwitch(f) || f.type !== "symbols"));
-  return <div className="cp-rows">{rows.map((f) => <SettingRow key={f.key} f={f} ctx={ctx} />)}</div>;
-}
-
-export function AlwaysOnList({ items }: { items: AlwaysOn[] }) {
-  return (
-    <ul className="cp-always">
-      {items.map((a) => (
-        <li key={a.key}><span className="cp-lock"><Lock /> Always on</span><b>{a.label}</b><span className="muted">{a.help}</span></li>
-      ))}
-    </ul>
-  );
-}
-
-/** "4 of 4 on" with the warning glyph and tone when a net in the group is off (never the colour alone). */
-export function Count({ caps, g, eff }: { caps: Capabilities; g: Group; eff: Settings }) {
-  const c = groupCount(caps, g, eff);
-  return <span className={`cp-count${c.warn ? " warn" : g.id === "nets" ? " on" : ""}`}>{c.warn && <span aria-hidden="true">! </span>}{c.text}{c.warn && <span className="sr-only"> (a safety net is off)</span>}</span>;
-}
-

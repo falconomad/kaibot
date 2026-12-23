@@ -5,24 +5,8 @@
 import type { Capabilities, Json, Level, ProfileField, Settings } from "./contract";
 import { NAME } from "../../brand/brand";
 import { LEVELS } from "../../lib/model";
-import { rowOf } from "../../lib/safetynets";
 import { said } from "../../lib/writes";
 import { AFFIX, BUILDER_WORDS, STARTS } from "../builder/fields";
-
-export type GroupId = "stocks" | "buys" | "sells" | "limits" | "nets";
-export interface Group { id: GroupId; title: string; step: string; keys: string[] }
-
-/** The seven groups of profiles_v1.md section 2 (the pot and the name are asked at Review; "Always on" is drawn apart).
- *  The same order in the wizard's steps and the dashboard's rail and accordions. */
-export const GROUPS: Group[] = [
-  { id: "stocks", title: "Which stocks", step: "Stocks", keys: ["universe"] },
-  { id: "buys", title: "How it buys", step: "Rule", keys: ["rule", "max_names", "enter_top_pct", "atr_risk_pct", "schedule", "market_filter"] },
-  { id: "sells", title: "When it sells", step: "When to sell", keys: ["exit_top_pct", "trend_exit", "run_end_pct"] },
-  { id: "limits", title: "Limits", step: "Limits",
-    keys: ["level", "max_exposure_pct", "max_name_pct", "max_sector_pct", "min_cash_pct", "max_gap_loss_pct", "daily_loss_pct", "pass_cap"] },
-  { id: "nets", title: "Safety nets", step: "Safety nets", keys: ["net_failsafe_stops", "net_watchdog", "net_deadman", "net_auto_halts", "preopen_review"] },
-];
-export const STEPS = [...GROUPS.map((g) => g.step), "Review"];
 
 export interface Words { label: string; sentence?: string; risk?: string; options?: Record<string, { label: string; sentence?: string }> }
 
@@ -190,41 +174,6 @@ export function universeWords(eff: Settings): string {
     case "picked": { const n = Array.isArray(eff.universe_symbols) ? eff.universe_symbols.length : 0; return `${n} picked stock${n === 1 ? "" : "s"}${minus}`; }
     default: return `S&P 500${minus}`;
   }
-}
-
-/** One phrase of "What this run does": its words, its hue (a COLOURS.md tone or sector) and whether it says a net is off. */
-export interface Phrase { t: string; hue?: string; bad?: boolean }
-
-/** "What this run does" (profiles_v1.md 3.5 step 6, 3.6 summary card; INTERACTIONS.md Review) as coloured phrases. */
-export function summaryParts(caps: Capabilities, eff: Settings): Phrase[] {
-  const f = fieldMap(caps);
-  const v = (k: string) => { const x = f.get(k); return x ? show(x, eff[k]) : ""; };
-  const uni = universeWords(eff).replace(/^S&P 500/, "the S&P 500").replace(/^Your list/, "your list");
-  const rule = f.get("rule") ? v("rule") : "Trend momentum";
-  const w = (t: string): Phrase => ({ t }), p = (t: string, hue: string): Phrase => ({ t, hue }), bad = (t: string): Phrase => ({ t, bad: true });
-  return [
-    w("Buys up to "), p(`${v("max_names")} stocks`, "violet"), w(" of "), p(uni, "blue"), w(" by "), p(rule, "violet"), w(", "),
-    p(eff.schedule === "monthly" ? "once a month" : "once a week", "gold"), w(", "),
-    eff.market_filter === false ? bad("whatever the market does") : p("while SPY is above its 200-day average", "orange"),
-    w("; sells a stock when it leaves "), p(`the top ${v("exit_top_pct")}`, "teal"), eff.trend_exit === false ? w("") : w(" or its trend breaks"), w("; "),
-    eff.run_end_pct == null ? bad("never sells everything on a fall (run end off)") : p(`sells everything at ${v("run_end_pct")} below peak`, "pink"), w("; "),
-    eff.max_name_pct == null ? bad("no limit on one stock") : p(`no stock above ${v("max_name_pct")}`, "blue"), w(", "),
-    eff.max_sector_pct == null ? bad("no limit on one sector") : p(`no sector above ${v("max_sector_pct")}`, "cyan"), w("."),
-  ].filter((x) => x.t);
-}
-
-/** The same sentence as plain words. */
-export const summary = (caps: Capabilities, eff: Settings) => summaryParts(caps, eff).map((x) => x.t).join("");
-
-/** Per group: "4 of 4 on" for groups with switches, and whether any of its nets is off (the count turns amber). */
-export function groupCount(caps: Capabilities, g: Group, eff: Settings): { text: string; warn: boolean } {
-  const f = fieldMap(caps), off = new Set(netsOff(caps, eff));
-  const fields = g.keys.map((k) => f.get(k)).filter((x): x is ProfileField => !!x);
-  const warn = fields.some((x) => off.has(x.key) || (x.key === "market_filter" && eff.market_filter === false));
-  if (g.id === "stocks") return { text: universeWords(eff), warn };
-  const sw = fields.filter((x) => x.off_ok && !rowOf(x.key)?.unused);
-  if (g.id === "buys" || !sw.length) return { text: `${fields.length} settings`, warn };
-  return { text: `${sw.filter((x) => !isOff(x, eff[x.key])).length} of ${sw.length} on`, warn };
 }
 
 /** A refusal in words (contract "Error codes"), and the setting it names when there is one. */
