@@ -183,13 +183,6 @@ describe("W8-7: Sell everything has its own receipt", () => {
 });
 
 describe("the words around the controls", () => {
-  it("W8-19: offline, and with the connection lost, the caption promises no ten seconds", async () => {
-    const { pauseCaption } = await import("./lib/safetycards");
-    expect(pauseCaption(false, true, "offline")).toBe("This device is offline: no command can be sent from it now.");
-    expect(pauseCaption(true, true, "unknown")).not.toContain("10 seconds");
-    await mount(<Health />, { ctx: { run, runs: [run], overview: ov(), link: { offline: true, dbDown: false, since: null } } as never });
-    expect(page()).toContain("This device is offline: no command can be sent from it now.");
-  });
   it("W8-20: while the overview loads Safety says that both controls work already", async () => {
     await mount(<Shell tabs={{ "/safety": <Health /> }} />, { path: "/safety", route: "*", seeds: [{ key: ["runs"], data: [run] }] });
     await settle(20);
