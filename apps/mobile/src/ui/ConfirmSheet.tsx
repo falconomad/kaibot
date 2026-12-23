@@ -34,6 +34,7 @@ export function TypedConfirm({ open, onClose, title, children, words, confirm, b
   /** the safe way out, in blue ("Keep the nets on") */ keep: string; onKeep?: () => void; busy?: boolean; error?: ReactNode; onConfirm: (typed: string) => void }) {
   const t = useTheme(), [typed, setTyped] = useState("");
   const m = typedSoFar(typed, words), ok = typed.trim().toLowerCase() === words, wrong = typed.trim().length > 0 && !ok && typed.toLowerCase().replace(/^\s+/, "").length > m;
+  if (!open && typed) setTyped(""); // saved or closed: the next question asks for its words again
   const leave = (f: () => void) => () => { setTyped(""); f(); };
   const count = words.split(" ").length, say = ["", "one word", "two words", "three words"][count] ?? "words";
   const left = ok ? "Unlocked. You can save." : wrong ? `Type the ${say} ${words}` : m ? `${words.length - m} to go` : "The lock opens letter by letter.";

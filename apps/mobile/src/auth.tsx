@@ -16,7 +16,9 @@ import { aalOf, cleanCode, codeError, needsCode } from "@kaibot/shared/mfa";
 import { BAD_EMAIL_CODE, EMAIL_NEEDED, NO_FACTOR, REFUSED, inviteData, inviteProblem, looksLikeEmail, noConnection } from "@kaibot/shared/signinwords";
 import { type Snapshot, clearSnapshot, keepSnapshot, readSnapshot } from "@kaibot/shared/snapshot";
 import { makeApi } from "../../web/src/lib/apiCore";
+import { again, noReply } from "./patient";
 import { stopRealtime } from "./webapi";
+import { codeDone, codeSent } from "./signin/step";
 import { getClient, type NativeClient } from "./supabase";
 
 export type AuthState =
@@ -42,7 +44,9 @@ const Ctx = createContext<AuthApi | null>(null);
 
 const NOT_SET_UP = "The app is not set up: see apps/mobile/README.md.";
 export const NO_NET = "This phone is offline. Nothing was sent; try again when the connection is back.";
-const words = (e: { message: string }) => (noConnection(e) ? NO_NET : e.message);
+/** A request that was waited for in full may have arrived all the same. */
+export const NO_REPLY = "No answer came within 15 seconds. If you asked for a code, look at your e-mail first; then try again.";
+const words = (e: { message: string }) => (noReply(e) ? NO_REPLY : noConnection(e) ? NO_NET : e.message);
 /** What a screen's call says when it throws instead of answering. */
 const said = async (f: () => Promise<string | null>): Promise<string | null> => {
   try { return await f(); } catch (x) { return words({ message: x instanceof Error && x.message ? x.message : "Something went wrong. Try again." }); }
@@ -83,11 +87,11 @@ export function AuthProvider({ children, client: given }: { children: ReactNode;
 
   const code = !!session && needsCode(aalOf(session)), uid = session && !code ? session.user.id : null;
   const snap = useMemo(() => readSnapshot(uid), [uid]);
-  const owner = useQuery({ queryKey: ["owner", uid ?? undefined], queryFn: () => api!.claimOwner(), enabled: !!uid && !!api, staleTime: Infinity, retry: 1,
+  const owner = useQuery({ queryKey: ["owner", uid ?? undefined], queryFn: () => api!.claimOwner(), enabled: !!uid && !!api, staleTime: Infinity, retry: again,
     placeholderData: snap ? true : undefined,
     // a dead spot: the phone says it is connected and nothing gets through, so nothing tells us when it does again
     refetchInterval: (q) => (q.state.status === "error" && noConnection(q.state.error) ? 10_000 : false) });
-  const me = useQuery({ queryKey: ["me", uid ?? undefined], queryFn: () => api!.meAtSignIn(), enabled: !!uid && !!api && owner.data === false, staleTime: Infinity, retry: 1 });
+  const me = useQuery({ queryKey: ["me", uid ?? undefined], queryFn: () => api!.meAtSignIn(), enabled: !!uid && !!api && owner.data === false, staleTime: Infinity, retry: again });
 
   const { refetch } = owner;
   const retry = useCallback(() => { void refetch(); }, [refetch]);
@@ -114,6 +118,7 @@ export function AuthProvider({ children, client: given }: { children: ReactNode;
     if (!turn.ok) return TOO_MANY(turn.waitMs, "phone");
     // never creates an account: a new one needs an invite
     const { error } = await client.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: false } });
+    if (!error) await codeSent(email);
     return !error ? null : isNoAccount(error) ? NO_ACCOUNT : words(error);
   }), [client]);
   const register = useCallback((invite: string, name: string, email: string) => said(async () => {
@@ -124,12 +129,14 @@ export function AuthProvider({ children, client: given }: { children: ReactNode;
     const problem = inviteProblem(await api.inviteCheck(invite, email.trim()));
     if (problem) return problem;
     const { error } = await client.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true, data: inviteData(name, invite) } });
+    if (!error) await codeSent(email);
     return !error ? null : isSignupRefused(error) ? REFUSED : words(error);
   }), [client, api]);
   const verifyCode = useCallback((email: string, typed: string) => said(async () => {
     if (!client) return NOT_SET_UP;
     const { error } = await client.auth.verifyOtp({ email: email.trim(), token: cleanEmailCode(typed), type: "email" });
-    return !error ? null : noConnection(error) ? NO_NET : BAD_EMAIL_CODE;
+    if (!error) await codeDone();
+    return !error ? null : noConnection(error) ? words(error) : BAD_EMAIL_CODE;
   }), [client]);
   const verifySecondFactor = useCallback((typed: string) => said(async () => {
     if (!client) return NOT_SET_UP;
@@ -138,7 +145,7 @@ export function AuthProvider({ children, client: given }: { children: ReactNode;
     const factor = data?.totp[0];
     if (!factor) return NO_FACTOR;
     const { error } = await client.auth.mfa.challengeAndVerify({ factorId: factor.id, code: cleanCode(typed) });
-    if (error) return noConnection(error) ? NO_NET : codeError(error);
+    if (error) return noConnection(error) ? words(error) : codeError(error);
     setSession((await client.auth.getSession()).data.session);
     return null;
   }), [client]);

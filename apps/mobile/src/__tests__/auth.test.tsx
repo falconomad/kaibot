@@ -11,6 +11,7 @@ import { AuthProvider, NO_NET, useAuth } from "../auth";
 import { CHUNK, secureStorage } from "../secureStorage";
 import { Register } from "../signin/Register";
 import { SignIn } from "../signin/SignIn";
+import { codeDone, codeSent, codeWaits } from "../signin/step";
 import { createNativeClient, type NativeClient } from "../supabase";
 import { fakeClient, sessionOf } from "../testkit/client";
 import { RUN, overview } from "../testkit/fixtures";
@@ -40,6 +41,7 @@ beforeEach(() => {
   for (const k of quiet) jest.spyOn(console, k).mockImplementation((...a: unknown[]) => { logged.push(a); });
 });
 afterEach(async () => {
+  await codeDone();
   await act(() => { onlineManager.setOnline(true); });
   qc?.clear();
   // no address, code or invite is ever written to the phone's log
@@ -50,6 +52,15 @@ afterEach(async () => {
 describe("the e-mail and its code", () => {
   const start = async (o = fakeClient({ rpc: { kb_claim_owner: true } })) => { await show(o.client); await screen.findByText(ABOUT); return o; };
 
+  test("the phone ended the app while she read the e-mail: the code is asked for at once, for the same address", async () => {
+    await codeSent("owner@example.com");
+    const o = fakeClient({ rpc: { kb_claim_owner: true } });
+    await show(o.client);
+    expect(await screen.findByText(/^We sent a sign-in code to owner@example\.com\./)).toBeTruthy();
+    expect(o.auth.signInWithOtp).not.toHaveBeenCalled();
+    await press("Use a different email");
+    expect(await codeWaits()).toBeNull();
+  });
   test("the code is asked for an account that exists, checked as an e-mail code, and opens the app", async () => {
     const o = await start();
     await type("Email", " owner@example.com ");

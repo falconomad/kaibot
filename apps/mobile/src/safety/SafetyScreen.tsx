@@ -69,7 +69,8 @@ const WAITING = ["Run started", "Next decision", "Last check-in"].map((label) =>
 /** The owner's page of 22 Dec 2026 (work/ios/cleanup.md 2): the status card, what needs a look, the two controls, the
  *  checks, this run. The words of the card and the rows: the web's lib/safetycards.ts. */
 export function SafetyScreen() {
-  const { run, overview, risk, red, link, stops = UNKNOWN_STOPS, overviewError, retryOverview } = useRunCtx(), t = useTheme();
+  const { run, overview: told, asOf, risk, red, link, stops = UNKNOWN_STOPS, overviewError, retryOverview } = useRunCtx(), t = useTheme();
+  const overview = asOf ? undefined : told; // the last visit's figures are never Safety's
   const q = useQuery({ queryKey: ["health"], queryFn: api.health, ...poll(15_000) });
   // W6-3 / B6-1: the last-resort stop's readiness from migration 0093 (null until it is applied)
   const dm = useQuery({ queryKey: ["deadman_state"], queryFn: () => api.deadmanState().then(readDeadmanState), retry: false, ...poll(60_000) });

@@ -9,7 +9,7 @@ import { api } from "../webapi";
 jest.mock("../webapi", () => { const never = jest.fn(() => new Promise(() => {})); return { api: { command: jest.fn(), book: jest.fn(async () => null), health: jest.fn(), deadmanState: never, runs: never, llmBudget: never, summarySpend: never, multidayPlan: never }, optionalRpc: jest.fn(async () => null) }; });
 const command = api.command as jest.Mock, health = api.health as jest.Mock;
 const H = { now: "2026-12-10T15:00:00Z", heartbeat: [], halts: [], events: [], pending_commands: [], deadman: { armed: false, jobs: [], runs: [] } };
-beforeEach(() => { command.mockReset(); command.mockResolvedValue({ queued: true }); health.mockReset(); });
+beforeEach(() => { localStorage.clear(); command.mockReset(); command.mockResolvedValue({ queued: true }); health.mockReset(); });
 const show = (o = overview() as ReturnType<typeof overview> | undefined, extra: object = {}) => { const frame = makeFrame(o); return draw(<SafetyScreen />, { frame: { ...frame, ctx: { ...frame.ctx, ...extra } } }); };
 
 test("the health answer lands while Sell everything is being sent: the question stays, a failure is said, a second press is the same command", async () => {

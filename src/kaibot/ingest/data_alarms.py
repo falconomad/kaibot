@@ -3,7 +3,8 @@
 Audit 4 asked for three outside checks of the daily store, and all three ended in a report file and a log line:
 
 - revisions (#1236, `daily_bars.write_revisions_report`, check/revisions.json): the vendor changed stored bars. Above
-  `daily_bars.REVISION_ALARM` changed values (verdict ALARM) the revised store was still marked complete and the
+  `daily_bars.REVISION_ALARM` changed values (verdict ALARM; since #2024 without the vendor's nightly settling of
+  recent volumes, `daily_bars.routine_revision`) the revised store was still marked complete and the
   engine decided on it that evening.
 - the second source (#1237, `price_crosscheck`, check/second_source.json): Massive's closes against ours.
 - the index holdings (#1238, `index_holdings`, universe/holdings_check.json): a fund's holdings against the committed
@@ -83,8 +84,11 @@ def hold_on_alarm(root: Path, report: Mapping, now: datetime) -> dict | None:
     history = list(before.get("history") or [])[-19:]
     if before and not before.get("unreadable"):
         history.append({k: before.get(k) for k in ("at", "values", "confirmed_at")})
-    keys = list(report.get("keys") or [])
-    doc = {"at": _iso(now), "report_at": report.get("at"), "values": int(report.get("values") or 0),
+    # #2024: what counted for the alarm; a report without that split: everything
+    split = "counted" in report
+    keys = list(report.get("counted_keys" if split else "keys") or [])
+    doc = {"at": _iso(now), "report_at": report.get("at"),
+           "values": int(report.get("counted" if split else "values") or 0), "routine": report.get("routine"),
            "keys": keys[:KEYS_SHOWN], "key_count": len(keys), "alarm_above": report.get("alarm_above"),
            "confirmed_at": None, "confirmed_note": None, "alarm_sent_at": None, "history": history}
     _write(p, doc)
@@ -120,9 +124,10 @@ def hold_line(hold: Mapping) -> str:
         return f"the revision hold file {HOLD} cannot be read: the store is held until it is confirmed"
     keys = hold.get("keys") or []
     more = (hold.get("key_count") or len(keys)) - len(keys[:10])
+    routine = f", besides {hold['routine']} routine volume change(s)" if hold.get("routine") else ""
     return (f"Alpaca revised {hold.get('values')} stored value(s) of past bars in {hold.get('key_count', len(keys))} "
-            f"key(s) ({', '.join(keys[:10])}{f' +{more}' if more > 0 else ''}) on {hold.get('at')}: the store is "
-            "HELD (no fetch-complete marker, no multi-day decision). Check revisions.csv, then "
+            f"key(s) ({', '.join(keys[:10])}{f' +{more}' if more > 0 else ''}) on {hold.get('at')}{routine}: the "
+            "store is HELD (no fetch-complete marker, no multi-day decision). Check revisions.csv, then "
             "./scripts/fetch_daily.sh --confirm-revisions")
 
 

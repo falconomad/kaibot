@@ -128,7 +128,7 @@ function DraftMenu({ r, open, onClose }: { r: StoredRule; open: boolean; onClose
   return (
     <Sheet open={open} onClose={() => { setAsk(false); onClose(); }} title={r.name} busy={del.isPending}>
       {!ask ? <>
-        <Button full label={dup.isPending ? "Duplicating…" : "Duplicate as a new draft"} disabled={dup.isPending} onPress={() => once((o) => dup.mutate(undefined, o))} />
+        <Button full label={dup.isPending ? "Duplicating…" : "Duplicate as a new draft"} disabled={dup.isPending} onPress={() => once(() => dup.mutateAsync())} />
         <Button full kind="danger" label="Delete draft…" onPress={() => setAsk(true)} />
       </> : <>
         <T>{DELETE_ASK(r.name)}</T>

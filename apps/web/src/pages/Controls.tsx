@@ -6,25 +6,26 @@ import { Sheet } from "../components/Sheet";
 import { IconChip, TILE_ICON } from "../components/Tiles";
 import type { Overview, Run } from "../lib/api";
 import { SELL_NOTE, pauseCaption } from "../lib/safetycards";
-import { CONTROL_WORDS, FLATTEN_MORE, FLATTEN_TEXT, endedText, useControls, type ControlsState } from "../lib/useControls";
+import { CONTROL_WORDS, FLATTEN_MORE, endedText, useControls, type ControlsState } from "../lib/useControls";
 
 export function Controls({ run, overview, caption = pauseCaption(false, true) }: { run: Run; overview: Overview; /** what holds under the button now */ caption?: string }) {
   const c = useControls(run, overview);
   return (
     <section className="ctl" aria-label="Controls">
       {c.ended ? <p>{endedText(run)}</p> : (<>
-        <button type="button" className="primary ctl-main" disabled={c.busy} aria-busy={c.toggling || undefined} aria-describedby="ctl-cap" onClick={c.togglePause}>
-          {!c.toggling && <svg className="lc-ic" width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d={TILE_ICON[c.pc.kind === "pause" ? "pause" : "play"]} /></svg>}{c.toggling ? CONTROL_WORDS.sending : c.pc.label}</button>
+        <button type="button" className="primary ctl-main" disabled={c.busy || c.main.off} aria-busy={c.toggling || undefined} aria-describedby="ctl-cap" onPointerDown={c.touchPause} onClick={c.togglePause}>
+          {!c.toggling && <svg className="lc-ic" width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d={TILE_ICON[c.main.kind === "pause" ? "pause" : "play"]} /></svg>}{c.toggling ? CONTROL_WORDS.sending : c.main.label}</button>
         <p id="ctl-cap" className="ctl-cap">{caption}</p>
       </>)}
       {c.line && <p className={`ctl-cap pause-line${c.line.tone === "warn" ? " warn-text" : ""}`} role="status">{c.line.text}</p>}
+      {c.takeBack && !c.ended && <button type="button" className="ctl-back" disabled={c.busy} onClick={c.takeBack.press}>{c.takeBack.label}</button>}
       {c.moved && <p className="ctl-cap warn-text" role="status">{c.moved}</p>}
       {c.error && !c.confirm && <p className="loss" role="alert">{c.error}</p>}
       {!c.ended && c.flat === "none" && <ListCard><ListRow danger icon="exit" tone="red" title={CONTROL_WORDS.sell} sub={SELL_NOTE} onPress={() => c.setConfirm(true)} /></ListCard>}
       <FlattenSheet c={c} />
       {c.flat !== "none" && !c.ended && (
         <p className={c.flat === "sent" ? "banner" : "banner warn"} role="status" style={{ marginBottom: 0 }}>
-          <b>{FLATTEN_TEXT[c.flat]}</b>{c.flat === "waiting" ? <> {FLATTEN_MORE}</> : null}</p>
+          <b>{c.flatText}</b>{c.flat === "waiting" ? <> {FLATTEN_MORE}</> : null}</p>
       )}
       {c.levelLine && <p className="ctl-cap">{c.levelLine}</p>}
       {c.waitingFor && <p className="ctl-cap">{c.waitingFor}</p>}

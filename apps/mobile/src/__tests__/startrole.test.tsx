@@ -40,7 +40,7 @@ describe.each(KINDS)("%s, no run in progress", (kind) => {
     expect(go()).toBeDisabled();
     expect(screen.getByText("Choose where it runs: Side run or Main run.")).toBeTruthy();
     await fireEvent.press(radio("Side run"));
-    await fireEvent.press(await screen.findByRole("button", { name: "Start as a side run" }));
+    await fireEvent.press(await screen.findByRole("button", { name: /^Start as a side run · \$/ }));
     await waitFor(() => expect(sent("kb_side_run_start")).toEqual([{ p_profile: 40, p_amount: 5000, p_idem: expect.any(String) }]));
     expect(sent("kb_new_run")).toHaveLength(0);
   });
@@ -50,7 +50,7 @@ describe.each(KINDS)("%s, no run in progress", (kind) => {
     await fireEvent.press(radio("Main run"));
     await waitFor(() => expect(go()).toBeEnabled());
     noWarning();
-    await fireEvent.press(screen.getByRole("button", { name: "Start as the main run" }));
+    await fireEvent.press(screen.getByRole("button", { name: /^Start as the main run · \$/ }));
     await waitFor(() => expect(sent("kb_new_run")).toHaveLength(1));
     expect(sent("kb_new_run")[0]).toMatchObject({ p_amount: 5000, p_profile: 40 });
     expect(sent("kb_side_run_start")).toHaveLength(0);
@@ -58,7 +58,7 @@ describe.each(KINDS)("%s, no run in progress", (kind) => {
   test("no side runs on this server: only a main run, and the button says so", async () => {
     answers.kb_profile_capabilities = { ...caps, side_runs: false };
     await open(kind);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Start as the main run" })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Start as the main run · \$/ })).toBeEnabled());
     expect(screen.queryByRole("radio", { name: "Side run" })).toBeNull();
     noWarning();
   });
@@ -74,6 +74,6 @@ test("the runs can't be read: no main run, said in words, with Try again; then t
   runs.mockResolvedValue([RUN]);
   await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByText(/ends that run for good/)).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Start as the main run" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Start as the main run · \$/ })).toBeNull();
   expect(sent("kb_new_run")).toHaveLength(0);
 });

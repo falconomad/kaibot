@@ -27,14 +27,17 @@ own_folder() {
   case "$HERE/" in */kaibot-runner/*) stop "this is the engine's folder. Use the copy for the phones: ~/Projects/kaibo-phone (README.md)." ;; esac
   [ -z "$main" ] || case "$HERE/" in "$main"/*) stop "this is the engine's folder. Use the copy for the phones: ~/Projects/kaibo-phone (README.md)." ;; esac
 }
-# A build takes the Mac for a while: never while the US market is open, nor in the hour before.
+# A build takes the Mac for up to 40 minutes: in New York's time, summer and winter, not from 08:00 (90 minutes before the open)
+# until 16:30, half an hour after the close.
 quiet_hours() {
   node -e '
     const src = require("fs").readFileSync("../web/src/lib/nyse.ts", "utf8"), off = src.slice(src.indexOf("HOLIDAYS"), src.indexOf("]);")).match(/\d{4}-\d\d-\d\d/g);
-    const now = process.env.PHONE_NOW ? new Date(process.env.PHONE_NOW) : new Date(), day = now.toISOString().slice(0, 10), min = now.getUTCHours() * 60 + now.getUTCMinutes();
-    if ([0, 6].includes(now.getUTCDay()) || off.includes(day) || min < 13 * 60 || min >= 21 * 60 + 30) process.exit(0);
-    const at = (h, m) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), h, m)).toTimeString().slice(0, 5);
-    console.error(`\nStopped: the US market is open or opens soon, and kaibo works on this Mac. Build before ${at(13, 0)} or after ${at(21, 30)} today, or at the weekend.`);
+    const now = process.env.PHONE_NOW ? new Date(process.env.PHONE_NOW) : new Date(), from = 8 * 60, to = 16 * 60 + 30;
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now).map((x) => [x.type, x.value]));
+    const min = Number(p.hour) * 60 + Number(p.minute);
+    if (["Sat", "Sun"].includes(p.weekday) || off.includes(`${p.year}-${p.month}-${p.day}`) || min < from || min >= to) process.exit(0);
+    const at = (m) => new Date(now.getTime() + (m - min) * 60000).toTimeString().slice(0, 5);
+    console.error(`\nStopped: the US market is open or opens soon, and kaibo works on this Mac. Build before ${at(from)} or after ${at(to)} today, or at the weekend.`);
     process.exit(1);'
 }
 # First build or not, some room must stay: the engine writes to the same disk.
@@ -72,7 +75,8 @@ node_ok() {
 parts() {
   if [ ! -d node_modules ] || [ ! node_modules -nt package-lock.json ]; then
     say "Getting the app's parts (a few minutes the first time) ..."
-    low npm ci --no-audit --no-fund; touch node_modules
+    low npm ci --no-audit --no-fund || stop "the parts did not all arrive. Check the internet connection and run this again. If it stops here again, send Claude the lines above."
+    touch node_modules
   fi
 }
 
@@ -93,6 +97,11 @@ settings() {
   url=$(sed -n 's/^EXPO_PUBLIC_SUPABASE_URL=//p' .env); key=$(sed -n 's/^EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=//p' .env)
   case "$url" in https://*) ;; *) stop "the address in apps/mobile/.env does not start with https://. Delete that file and run this again." ;; esac
   public "$key"
+  # a folder from an earlier version may lack it: without it there are no logos and no live prices
+  if ! grep -q '^EXPO_PUBLIC_WEB_URL=https://' .env; then
+    { grep -v '^EXPO_PUBLIC_WEB_URL=' .env || true; grep '^EXPO_PUBLIC_WEB_URL=' phone.defaults; } > .env.new; mv .env.new .env
+    ok "the web address was missing in the settings; added (logos and live prices need it)"
+  fi
   ok "settings of your own kaibo"
 }
 # The generated project (ios/ or android/, not in git) is made again only when what it is made from has changed. What was
@@ -105,11 +114,11 @@ project() {
     if [ "$1" = ios ] && [ -d ios ]; then (cd ios && find . -name xcuserdata -type d -not -path './Pods/*' -exec tar cf - {} + 2>/dev/null) > "$keep/xcode.tar" || true; fi
     if [ "$1" = android ] && [ -d android/.idea ]; then cp -R android/.idea "$keep/"; fi
     rm -rf "./$1"
-    npx expo prebuild --platform "$1" --no-install
+    npx expo prebuild --platform "$1" --no-install || stop "the $2 project could not be prepared. Send Claude the lines above."
     if [ "$1" = ios ]; then
       # Run in Xcode makes the finished app, which opens without the Mac, not the one that waits for a server on it
       node -e 'const fs = require("fs"), f = "ios/kaibo.xcodeproj/xcshareddata/xcschemes/kaibo.xcscheme"; if (fs.existsSync(f)) fs.writeFileSync(f, fs.readFileSync(f, "utf8").replace(/(<LaunchAction\s+buildConfiguration = )"Debug"/, "$1\"Release\""))'
-      (cd ios && low pod install)
+      (cd ios && low pod install) || stop "CocoaPods did not finish. Check the internet connection and run this again. If it stops here again, send Claude the last lines above."
       if [ -s "$keep/xcode.tar" ]; then (cd ios && tar xf "$keep/xcode.tar") || true; fi
     elif [ -d "$keep/.idea" ]; then cp -R "$keep/.idea" android/; fi
     echo "$sum" > "$OUT/$1.sum"
@@ -212,7 +221,7 @@ fresh_permission() {
 iphone_why() {
   local log; log=$(cat "$OUT/xcodebuild.log" 2>/dev/null || true)
   case "$log" in
-    *"is not installed"*) stop "Xcode has no iOS part yet. In Xcode: Settings > Components > iOS > Get. Wait until it is done, then run this again." ;;
+    *"iOS "[0-9]*" is not installed"*) stop "Xcode has no iOS part yet. In Xcode: Settings > Components > iOS > Get. Wait until it is done, then run this again." ;;
     *"maximum number of apps"*) stop "this iPhone already has 3 apps from a free Apple ID, the most Apple allows. Delete one of them from the iPhone, then run this again." ;;
     *"maximum App ID limit"*) stop "your Apple ID has made 10 app names in 7 days, the most Apple allows for free. Try again in a few days." ;;
     *"No Account for Team"*|*"No signing certificate"*|*"requires a development team"*|*"No Accounts"*) rm -f "$MINE/team"; stop "Xcode did not find your account for signing. In Xcode: Settings > Accounts > your Apple ID (sign in again if it asks). Then run ./scripts/phone.sh xcode, click kaibo at the top left > Signing & Capabilities > Team > your name (Personal Team), and run this again." ;;
@@ -312,7 +321,7 @@ android() {
   android_check; free_gb 20; settings; parts; project android Android; android_key; key_in
   adb="$ANDROID_HOME/platform-tools/adb"
   phones=$("$adb" devices 2>/dev/null | awk 'NR > 1 && $2 == "device" { print $1 }')
-  if [ -n "$phones" ]; then abi=$("$adb" -s "$(echo "$phones" | head -1)" shell getprop ro.product.cpu.abi 2>/dev/null | tr -d '\r'); fi
+  if [ -n "$phones" ]; then abi=$("$adb" -s "$(echo "$phones" | head -1)" shell getprop ro.product.cpu.abi 2>/dev/null | tr -d '\r') || true; fi
   say "Building the Android app. It takes 15 to 40 minutes."
   (cd android && low ./gradlew --no-daemon --max-workers=2 --console=plain -PreactNativeArchitectures="${abi:-arm64-v8a}" :app:assembleRelease) \
     || stop "the build did not finish. Send Claude the last 30 lines above."
@@ -323,7 +332,10 @@ android() {
   rm -rf android/build android/app/build android/app/.cxx android/.gradle; find node_modules -type d \( -path '*/android/build' -o -path '*/android/.cxx' \) -prune -exec rm -rf {} + 2>/dev/null || true
   mkdir -p "$HOME/Downloads"; cp "$apk" "$HOME/Downloads/kaibo.apk"
   if [ -n "$phones" ]; then
-    for p in $phones; do "$adb" -s "$p" install -r "$apk" && say "Done: kaibo is on the connected Android phone. It does not run out."; done
+    for p in $phones; do
+      "$adb" -s "$p" install -r "$apk" || stop "the app is built but did not get onto the Android phone. Unlock it, allow USB debugging if it asks, and run this again. If the lines above say UPDATE_INCOMPATIBLE: delete the kaibo that is on the phone first. The app file is also in Downloads: kaibo.apk."
+      say "Done: kaibo is on the connected Android phone. It does not run out."
+    done
   else
     say "Done: the app file is in Downloads: kaibo.apk. Send it to the Android phone (e-mail, Drive or a cable), tap it there, and allow the install when it asks. It does not run out."
   fi

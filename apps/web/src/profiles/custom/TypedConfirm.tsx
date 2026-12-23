@@ -13,6 +13,7 @@ export function TypedConfirm({ open, nets, busy, onConfirm, onKeep, onClose }: {
   onConfirm: (typed: string) => void; onKeep: () => void; onClose: () => void;
 }) {
   const [typed, setTyped] = useState("");
+  if (!open && typed) setTyped(""); // saved or closed: the next question asks for its words again
   const id = useId();
   const v = confirmView(typed, nets.length, busy);
   const { ok, m, wrong } = v;

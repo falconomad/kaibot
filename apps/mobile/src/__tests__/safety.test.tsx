@@ -14,7 +14,7 @@ jest.mock("../webapi", () => {
   return { api: { command: jest.fn(), book: jest.fn(async () => ({ session: "2026-12-10", positions: [], invested: 0 })), health: never, deadmanState: never, runs: never, llmBudget: never, summarySpend: never, multidayPlan: never }, optionalRpc: jest.fn(async () => null) };
 });
 const command = api.command as jest.Mock;
-beforeEach(() => { command.mockReset(); command.mockResolvedValue({ queued: true }); });
+beforeEach(() => { localStorage.clear(); command.mockReset(); command.mockResolvedValue({ queued: true }); });
 const press = async (name: string | RegExp) => { await fireEvent.press(screen.getByRole("button", { name })); };
 const show = () => draw(<Controls run={RUN} overview={overview()} />, { frame: makeFrame() });
 

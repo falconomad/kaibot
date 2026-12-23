@@ -245,7 +245,7 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
       {/* the four ways out of a step (clean-up, 22 Dec 2026); each closes this sheet before its own opens */}
       <Sheet open={more} onClose={() => setMore(false)} title="More">
         <Button full label="Start from an example…" onPress={() => { leave(() => setStarters(true)); }} /><Button full label="Describe an idea…" onPress={() => { leave(() => setDescribe(true)); }} />
-        {id.current && <><Button full label={dup.isPending ? "Copying…" : "Duplicate"} disabled={dup.isPending} onPress={() => { leave(() => once((o) => dup.mutate(undefined, o))); }} /><Button full kind="danger" label="Discard draft…" onPress={() => { leave(() => setDiscard(true)); }} /></>}
+        {id.current && <><Button full label={dup.isPending ? "Copying…" : "Duplicate"} disabled={dup.isPending} onPress={() => { leave(() => once(() => dup.mutateAsync())); }} /><Button full kind="danger" label="Discard draft…" onPress={() => { leave(() => setDiscard(true)); }} /></>}
       </Sheet>
       <Sheet open={aboutLock} onClose={() => setAboutLock(false)} title="What locking means">{LOCK_MEANS.map((x) => <T key={x}>{x}</T>)}</Sheet>
       <Sheet open={discard} onClose={() => setDiscard(false)} title="Discard this draft?" busy={drop.isPending}>

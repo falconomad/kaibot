@@ -16,6 +16,7 @@ import { Press } from "../ui/Press";
 import { Sheet } from "../ui/Sheet";
 import { T } from "../ui/Text";
 
+const NO_MAIL = "This phone has no mail app to open. Copy the link and send it another way.";
 export function PeopleCard() {
   const t = useTheme(), v = useInvites(), [copied, setCopied] = useState(""), [asking, setAsking] = useState<number | null>(null), [busy, setBusy] = useState(false), [open, setOpen] = useState(false), off = v.list.data === null;
   const link = v.made ? absoluteLink(v.made.link, WEB_URL) : "";
@@ -52,7 +53,7 @@ export function PeopleCard() {
           <T size="cap" tone="text2">Code</T><T weight="600" selectable style={{ letterSpacing: 1 }}>{v.made.code}</T>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: t.space[2] }}>
             <Button small label="Copy link" onPress={() => void copy("link", link)} /><Button small label="Copy code" onPress={() => void copy("code", v.made!.code)} />
-            <Button small label="Share by email" onPress={() => void Linking.openURL(mailto(v.made!, link))} />
+            <Button small label="Share by email" onPress={() => { Linking.openURL(mailto(v.made!, link)).catch(() => setCopied(NO_MAIL)); }} />
           </View>
           {copied ? <T size="sm" tone="text2" accessibilityLiveRegion="polite">{copied}</T> : null}
           <T size="cap" tone="text2">{INVITE_EMAIL_HELP}</T>
