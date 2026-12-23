@@ -128,8 +128,13 @@ a copy that cannot be written is a real failure and alarms.
      at night fails the job each night; leave it plugged in, or use iCloud Drive)
    - iCloud's free 5 GB holds about 30 copies of a large `data/reports`. Lower `KAIBOT_BACKUP_OFFBOX_KEEP_DAYS` if it fills.
 3. **Run it once by hand** in Terminal: `./scripts/backup_local.sh`. macOS may ask whether Terminal may use
-   iCloud Drive or the disk; allow it. If the nightly run then logs "Operation not permitted", give `/bin/bash` the same access
-   (System Settings > Privacy & Security > Files and Folders, or Full Disk Access).
+   iCloud Drive or the disk; allow it. **Terminal's permission does not count for the
+   nightly job**: a copy that works by hand can still fail every night ("Operation not permitted"; since #2042: "macOS
+   does not let this job write to ..."). Allow the nightly job once: System Settings > Privacy & Security > Full Disk
+   Access, press **+**, then Cmd+Shift+G, type `/bin/bash`, Open, and switch **bash** on. Test it as the job runs it,
+   not from Terminal: `launchctl kickstart gui/$(id -u)/com.kaibot.daily`, then read the end of
+   `~/Library/Logs/kaibot/daily.log` for `off-box copy: ...`. (It lets every bash script of your user read your files;
+   an external disk needs the same.)
 4. **Run the restore drill** on the encrypted copy (next section).
 
 The settings come from the environment, else from the `.env`. `KAIBOT_BACKUP_AGE_RECIPIENTS` and

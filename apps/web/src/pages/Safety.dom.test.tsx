@@ -46,6 +46,22 @@ describe("Safety's checks", () => {
     expect(stopsCheck({ ...byDesign, byDesign: [], resting: ["A", "B", "C", "D"] })).toEqual({ state: "ok", line: "4 of 4 stocks have one" });
     expect(stopsCheck({ ...byDesign, byDesign: [], resting: ["A", "B", "C"], missing: ["D"] })).toEqual({ state: "problem", line: "1 of 4 stocks should have one and has none" });
   });
+  it("says that the Mac's alarms are off and that its nightly job failed, with what to do (O8-4)", async () => {
+    await show({ mac: { alarms_off: ["engine", "daily", "release"], daily: { at: "2026-12-22T02:20:00Z", failed: ["backup", "fetch_daily"], why: ["offbox_permission"] } } });
+    const card = q('[aria-label="Needs a look"]')!;
+    expect(card.textContent).toContain("The Mac's alarms are off");
+    expect(card.textContent).toContain("The Mac's nightly job failed");
+    expect(card.textContent).toContain("the backup, the daily prices");
+    await activate(all<HTMLButtonElement>('[aria-label="Needs a look"] button').find((b) => b.textContent!.includes("nightly job"))!);
+    expect(q('[role="dialog"]')!.textContent).toContain("Full Disk Access");
+  });
+  it("says nothing about the Mac when all is well, the engine does not tell, or the block is odd", async () => {
+    for (const mac of [undefined, { alarms_off: [], daily: { at: "2026-12-22T02:20:00Z", failed: [], why: [] } }, "x", { alarms_off: 3, daily: { at: "never", failed: ["backup"] } }]) {
+      await show({ mac });
+      expect(document.body.textContent).not.toMatch(/Mac's/);
+      await unmount();
+    }
+  });
   it("the controls stand between the status and the checks, with the same two commands", async () => {
     await show();
     const c = q('section[aria-label="Controls"]')!;

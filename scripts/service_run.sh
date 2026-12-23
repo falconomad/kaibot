@@ -83,6 +83,27 @@ hc() {  # hc start|success|fail|log [message]: never blocks the caller for long,
   "$py" scripts/healthcheck.py --env-file "$ENV_FILE" "$@" 2>>"$LOG_DIR/healthcheck.log" || true
 }
 
+# Audit 8 O8-4 (#2042): what the dashboard's Safety page is told about this Mac, through the engine's heartbeat
+# (src/kaibot/engine/mac_report.py). Two files in data/live: whether each alarm has a ping address (true or false,
+# never the address), and how the last nightly job ended. Never fails the caller.
+mac_file() {  # mac_file NAME JSON: written whole or not at all
+  { printf '%s\n' "$2" > "data/live/$1.tmp" && mv -f "data/live/$1.tmp" "data/live/$1"; } 2>/dev/null || true
+}
+mac_alarms() {  # a job without a check of its own uses the engine's (healthcheck.py, check_url)
+  local e=false d=false r=false
+  python_for_alarms >/dev/null && {
+    [ -z "$(setting HEALTHCHECKS_PING_URL "")" ] || { e=true; d=true; r=true; }
+    [ -z "$(setting HEALTHCHECKS_DAILY_URL "")" ] || d=true
+    [ -z "$(setting HEALTHCHECKS_RELEASE_URL "")" ] || r=true
+  }
+  mac_file mac_alarms.json "{\"at\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\", \"engine\": $e, \"daily\": $d, \"release\": $r}"
+}
+json_words() {  # json_words WORD...: ["a", "b"]; only plain words, so nothing needs quoting
+  local w out=""
+  for w in "$@"; do case "$w" in ''|*[!a-z0-9_]*) ;; *) out="$out${out:+, }\"$w\"" ;; esac; done
+  printf '[%s]' "$out"
+}
+
 rotate() {  # copy-truncate (launchd keeps its log files open in append mode); keep $KEEP_LOGS gzipped copies
   local f="$1" max="${2:-0}" size i
   [ -s "$f" ] || return 0
@@ -482,6 +503,7 @@ run_engine() {
   # stop before the engine's start killed the service and left its lock. It is remembered, then acted on.
   stopping=0
   trap 'stopping=1' INT TERM HUP
+  mac_alarms
   echo $$ > "$lock"; rm -f "$NOTE" "$ENGINE_COMMIT"  # #682: run_engine.sh writes the commit of this start
   rotate "$LOG_DIR/engine.log" 10000000; rotate "$LOG_DIR/watchdog.log" 10000000
   rotate "$LOG_DIR/watchdog_keeper.log" 10000000
@@ -617,6 +639,7 @@ run_daily() {
   command -v caffeinate >/dev/null 2>&1 && caffeinate -i -s -w $$ &  # -s too: as the engine (keep_awake)
   local failed=() warned=() rc done_mark="data/live/daily_job.$(date +%F)"
   local bk_mark="data/live/backup_rc.$(date +%F)" bk_rc
+  local w why=() bk_why=data/live/backup_why  # O8-4: the reasons the backup gave (one word a line), for Safety
   mkdir -p logs
   if [ ! -f "$done_mark" ]; then  # the 07:45 catch-up run does only the refresh (and a backup that failed)
     say "daily job: rotate logs"
@@ -629,13 +652,15 @@ run_daily() {
   bk_rc="$(cat "$bk_mark" 2>/dev/null || true)"
   if [ ! -f "$done_mark" ] || { [ -n "$bk_rc" ] && [ "$bk_rc" != 0 ] && [ "$bk_rc" != 3 ]; }; then
     say "daily job: backup${bk_rc:+ (again: it failed with code $bk_rc earlier today)}"
-    rc=0; ./scripts/backup_local.sh || rc=$?
+    rm -f "$bk_why"
+    rc=0; KAIBOT_BACKUP_WHY_FILE="$bk_why" ./scripts/backup_local.sh || rc=$?
     rm -f data/live/backup_rc.*; echo "$rc" > "$bk_mark"; bk_rc="$rc"
   fi
   case "$bk_rc" in
     0|"") ;;  # "": a day's mark from before #1551 (the backup ran; its result was reported then)
     3) warned+=("backup without off-box copy or database dump (not set up: ./scripts/backup_local.sh --setup)") ;;
-    *) failed+=(backup) ;;
+    *) failed+=(backup)
+       while IFS= read -r w; do why+=("$w"); done < <(sort -u "$bk_why" 2>/dev/null) ;;
   esac
   if [ ! -f "$done_mark" ]; then
     # #1104 (#837 decision 2): the read-only journal copy for the runner's own user (group kaibot-trials, 640); only
@@ -647,8 +672,8 @@ run_daily() {
   if switch KAIBOT_DAILY_FETCH 1; then  # the service's environment or the .env; an explicit 0 or 1
     # #206: the multi-day rule decides on these bars (docs/ops/paper_start.md); resumable, skips what it has
     say "daily job: refresh the daily bar store (scripts/fetch_daily.sh; log logs/fetch_daily.log)"
-    { echo "== $(date '+%Y-%m-%d %H:%M:%S %Z')"; ./scripts/fetch_daily.sh </dev/null; } >>logs/fetch_daily.log 2>&1 ||
-      failed+=(fetch_daily)
+    { echo "== $(date '+%Y-%m-%d %H:%M:%S %Z')"; ./scripts/fetch_daily.sh </dev/null; } >>logs/fetch_daily.log 2>&1 || {
+      rc=$?; failed+=(fetch_daily); [ "$rc" != 4 ] || why+=(prices_held); }  # 4: a mass vendor revision (#1526)
     # #1015: the custom lists' history requests (kaibot.history_request, migration 0062), queued from the dashboard:
     # the same fetch as the index names, right after it and under the same lock. Exit 3: 0062 not applied yet
     if switch KAIBOT_CUSTOM_HISTORY 1; then
@@ -708,8 +733,9 @@ run_daily() {
     esac
   fi
   local warn=""
-  local w
   if [ "${#warned[@]}" -gt 0 ]; then for w in "${warned[@]}"; do warn="$warn; WARNING: $w"; done; fi
+  mac_alarms
+  mac_file daily_job.json "{\"at\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\", \"failed\": $(json_words ${failed[@]+"${failed[@]}"}), \"why\": $(json_words ${why[@]+"${why[@]}"})}"
   # Audit 6 O-10 (#1558) and O-3 (#1551): with a check of its own (HEALTHCHECKS_DAILY_URL, period 1 day), the nightly
   # job pings success only when nothing failed AND the backup wrote its verified off-box copy (exit 0); anything else
   # is /fail there, and stays red until the next good night, since nothing else pings that check. A night the job

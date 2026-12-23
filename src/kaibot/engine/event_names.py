@@ -204,7 +204,11 @@ HEALTH: tuple[Event, ...] = (
           "Shadow pre-open review failing several sessions in a row (observer only: no effect on orders)"),
 )
 
-PENDING: tuple[Event, ...] = ()
+PENDING: tuple[Event, ...] = (
+    # Audit 8 O8-4 (#2042, engine/mac_report.py): Safety shows both from the heartbeat until kb_health lists them
+    Event("mac_alarms_off", "warn", "The Mac's alarms are off: nobody is told when something fails there"),
+    Event("daily_job_failed", "warn", "The Mac's nightly job failed (backup, daily prices)"),
+)
 
 ROUTINE: tuple[Event, ...] = (
     Event("cash_merger_booked", "info", why="a cash merger booked (S78)"),
