@@ -32,7 +32,7 @@ import { ExtendedPot, useExtended } from "../components/Extended";
 import { SAME_AMOUNT_NOTE, homeLine, investedShare, potLive, vsSameText, vsSpyText } from "../lib/marks";
 import { FreshNote } from "../components/Fresh";
 import { ErrorBoundary } from "../components/ErrorBoundary";
-import { Reserve } from "../components/Reserve";
+import { Holding, Reserve } from "../components/Reserve";
 import { bookFreshness, holdingsFreshness, newsFreshness } from "../lib/freshness";
 import { nextAction } from "../lib/nextaction";
 import { DEST } from "../routes";
@@ -46,6 +46,9 @@ const low = () => import("../components/HomeLow");
 const Know = lazyPage(low, (m) => m.Know), Starting = lazyPage(low, (m) => m.Starting), Note = lazyPage(low, (m) => m.DailyNoteCard), LastTrades = lazyPage(low, (m) => m.TradeRows);
 export const loadLow = () => Promise.all([Know, Starting, Note, LastTrades].map((x) => x.preload()));
 const Lines = lazy(() => import("../components/Lines"));
+const News = lazy(() => import("../components/Lines").then((m) => ({ default: m.News })));
+/** The headline card's height with its count (components/headlines.css), held above the chart on a first visit. */
+const newsBasePx = (width: number) => (width < 1100 ? 106 : 90);
 /** What Home holds for the late lines on a first visit: the upcoming-earnings card with its title, its line and its
  *  source (components/UpcomingEarnings.tsx), measured: 139 px under 360 px (its line takes three lines), 117 px from 360
  *  to 430 px, 94 px wider. More than the card is a gap under it on that one visit; less would move the page. */
@@ -212,6 +215,10 @@ export function Live() {
       </div>
       </ErrorBoundary>
 
+      {/* owner, 23 Dec 2026: the news stands at the top, under the pot. A halt or a red limit is above it, in the shell's red
+          bar; the pot and today's change stay first (M-5). Its space is held, so the chart below does not move. */}
+      {run.kind === "paper" && !ended && <Reserve id="news" base={newsBasePx}><Suspense fallback={<Holding />}><News viewer="owner" fresh={newsFresh} /></Suspense></Reserve>}
+
       {/* #1332 e: from 1,100 px the chart and the day's movers sit side by side (app.css .home-cols); one column below */}
       <div className="home-cols">
       <ErrorBoundary name="Pot chart">
@@ -244,12 +251,12 @@ export function Live() {
           spyAt, spyPct, spyGap: end?.spyGap, vsSpy, vsSame, samePct, capPct: runRule?.capPct ?? null, endPct: endL?.pct ?? null }} />
       </Suspense></ErrorBoundary>
       {run.kind === "paper" && !ended && (
-        <Reserve id="since"><ErrorBoundary name="Since you last looked" compact><Suspense fallback={null}><SinceLastLook run={run} /></Suspense></ErrorBoundary></Reserve>
+        <Reserve id="since"><ErrorBoundary name="Since you last looked" compact><Suspense fallback={<Holding />}><SinceLastLook run={run} /></Suspense></ErrorBoundary></Reserve>
       )}
       <Suspense fallback={null}><Starting run={run} overview={overview} /></Suspense>
       {/* late blocks keep their space from the first paint (components/Reserve.tsx); on a first visit, the earnings card's
           own height when it will show (a paper run that is not over) */}
-      {run.kind === "paper" && <Reserve id="lines" base={0}><Suspense fallback={null}><Lines viewer="owner" headlines={!ended} fresh={newsFresh} held={book ? book.positions.map((p) => p.symbol) : undefined} /></Suspense></Reserve>}
+      {run.kind === "paper" && <Reserve id="lines" base={0}><Suspense fallback={<Holding />}><Lines viewer="owner" earnings={!ended} held={book ? book.positions.map((p) => p.symbol) : undefined} /></Suspense></Reserve>}
       </div>
 
       {note && <Suspense fallback={null}><Note note={note} /></Suspense>}
