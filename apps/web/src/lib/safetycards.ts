@@ -26,9 +26,12 @@ export interface Link { offline: boolean; dbDown: boolean; /** it failed with an
 const cap = (s: string) => (s.startsWith(NAME) ? s : s.replace(/^./, (c) => c.toUpperCase())), end = (s: string) => s.replace(/[.\s]+$/, "");
 const SELLS = `${NAME} still sells.`;
 
-/** The page cannot know what kaibo does now: no connection, and the last check-in it holds is no longer fresh. */
+/** Nothing new can be read, so an answer's age says nothing about kaibo. */
+export const cutOff = (link: Link | null | undefined): boolean => !!link && (link.offline || (link.dbDown && !link.off));
+/** The page cannot know what kaibo does now: no connection, and the last check-in it holds is no longer fresh, by the header's
+ *  own limit (Shell engineChip), so that the two never differ. */
 export function lostSight(link: Link | null | undefined, beat: Beat): boolean {
-  return !!link && (link.offline || (link.dbDown && !link.off)) && (!beat || ageS(beat.ts) > FRESH_S.watchdog);
+  return cutOff(link) && (!beat || ageS(beat.ts) > FRESH_S.engine);
 }
 
 /** The status card's word and sentence; the first case that holds wins. "Not running" stands before a halt: a halt says

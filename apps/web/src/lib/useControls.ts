@@ -9,13 +9,14 @@ import { type Kind } from "./commandstate";
 import { useCommands } from "./commandstore";
 import { flattenWords, pauseLine, runName } from "./controlwords";
 import { levelPlan } from "./derive";
+import { lastPauseCommand } from "./pausewords";
 import { commandText } from "./explain";
 import { day } from "./fmt";
 import { LEVELS } from "./model";
 import { serverNow } from "./serverclock";
 import { holding, tradedSince } from "./startover";
 import { tradingState } from "./tradingstate";
-import { said } from "./writes";
+import { refusedBy, said } from "./writes";
 
 export const FLATTEN_MORE = `${NAME} sends the sales while the market is open and tries again about every 10 seconds. With the market closed they go out at the next open. The run ends when everything is sold.`;
 
@@ -30,6 +31,10 @@ export const CONTROL_WORDS = {
 /** "Sell everything" was asked for a run that is no longer the one on the screen. */
 export const movedText = (run: Run) => `Another run is on the screen now (${runName(run)}), so the question was closed. Nothing was sent. Open it again if you mean this run.`;
 export const endedText = (run: Run) => `This run has ${run.status}${run.end_reason ? `: ${run.end_reason}` : ""}. Start a new paper run under Settings › Runs and profiles.`;
+
+/** W10-7: only an answer of the server says that a command was not taken; a lost connection says nothing about it. */
+export const commandFailed = (e: unknown) => { const why = String((e as { message?: unknown } | null)?.message ?? e).replace(/[.\s]+$/, "");
+  return refusedBy(e) ? `The command was refused: ${why}. Nothing was sent to the engine.` : `No answer to the command (${why}): it may have arrived. Try again; a second try of the same command is queued once.`; };
 
 /** What the controls work with before the overview has answered, or when it did not (#1974). */
 const blank = (run: Run): Overview => ({ run, daily: [], heartbeat: [], pending_commands: [], ledger: null, today: null });
@@ -95,6 +100,11 @@ export function useControls(run: Run, read: Overview | undefined, dbDown = false
   const line = ended ? null : pauseLine({ paused, pending: view.pending, sentAt: iso(view.sentAt), appliedAt: iso(c.changed) });
   const others = pending.filter((p) => p.kind !== "pause" && p.kind !== "resume");
   const unread = !held && !book.isPending;
+  // W10-6: a command whose answer was lost, and that the server's later answers show: it arrived, so its error is over
+  const lost = cmd.isError ? cmd.variables.kind : null, queued = lastPauseCommand(overview.pending_commands)?.kind;
+  const arrived = lost === "flatten_and_stop" ? overview.pending_commands.some((p) => p.kind === lost) : lost !== null && (queued ? queued === lost : (lost === "pause") === paused);
+  const { reset } = cmd;
+  useEffect(() => { if (arrived) reset(); }, [arrived, reset]);
   return {
     ended, paused, toggling, main: view.main, back: view.back,
     /** the finger on the two buttons: down, up, a key instead; and the tap */
@@ -118,7 +128,7 @@ export function useControls(run: Run, read: Overview | undefined, dbDown = false
       state: tradingState(run, overview, qc.getQueryData<Health>(["health"])?.events, serverNow(), globalThis.navigator?.onLine !== false, blind() ? NaN : null) }),
     sellEverything: () => send("flatten_and_stop"),
     levelLine: plan.next ? `${LEVELS[plan.current ?? "balanced"].name} today; ${LEVELS[plan.next.level].name} from ${day(plan.next.from_session)}.` : null,
-    error: cmd.isError ? said(cmd.error, `The command was not sent: ${cmd.error instanceof Error ? cmd.error.message : String(cmd.error)}. Try again; a second try of the same command is queued once.`) : null,
+    error: cmd.isError && !arrived ? said(cmd.error, commandFailed(cmd.error)) : null,
     waitingFor: others.length ? `Waiting for the engine: ${others.map((p) => commandText(p.kind)).join(", ")}` : null,
   };
 }

@@ -9,7 +9,7 @@ import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { NAME } from "../brand/brand";
 import { useCommands } from "../lib/commandstore";
-import { said } from "../lib/writes";
+import { refusedBy, said } from "../lib/writes";
 
 export const SAFETY_FALLBACK_TEXT = "The Safety page couldn't load.";
 /** lib/controlwords.ts CANT_TELL, word for word: that module is not in the first load. */
@@ -26,7 +26,7 @@ export function SafetyFallback({ retry, text = SAFETY_FALLBACK_TEXT, onHeld }: {
   const send = (kind: Kind) => {
     setFailed(null);
     c.send(kind, (key) => api.command(kind, {}, key)).then((sent) => { if (sent) setAsk(false); },
-      (e: unknown) => setFailed(said(e, `Couldn't send ${kind === "pause" ? "the pause" : "it"}. Check the connection and press again.`)));
+      (e: unknown) => setFailed(said(e, refusedBy(e) ? `The command was refused: ${(e as { message?: string }).message}.` : "No answer came: the command may have arrived. Check the connection and press again.")));
   };
   return (
     <section className="card">

@@ -171,7 +171,7 @@ export function sheetOf(r: Row): RowSheet {
   if (r.kind === "halt") return blank("Halt");
   if (r.kind === "ca") return { ...blank(caView(r.c).head), text: [{ t: r.c.detail }], notes: [{ t: when(r.ts) }] };
   if (r.kind === "unf") { const u = r.u; return { ...blank(unfilledText(u)), text: [{ t: unfilledDetail(u) },
-    { t: `${unfilledNext(u)} A near-close order that is not filled by 16:00 ET expires.`, muted: true }],
+    { t: `${unfilledNext(u)} A near-close order that is not filled by the close expires.`, muted: true }],
     notes: [{ t: `${ruleName(u.rule)}${u.session ? ` · close of ${day(u.session)}` : ""} · reported ${dateEt(u.ts)} ${clock(u.ts)}` }] }; }
   if (r.kind === "plan") {
     const p = r.p;
