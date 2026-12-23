@@ -1,5 +1,8 @@
 # Always-on engine on the Mac mini (issue #121)
 
+> **After the move** ([one_kaibo_folder.md](one_kaibo_folder.md), not before): `~/Projects/kaibot` below is
+> `~/Library/Kaibo/engine`, and `falconomad/kaibot` is `falconomad/kaibo`. Secrets and backups stay where they are.
+
 Until now someone had to type `./scripts/run_engine.sh` every trading day and leave the terminal open. Once
 positions are held overnight, "engine off" is a risk, not just a missed day. This page sets the Mac up to run the
 engine by itself, restart it after a crash, raise an alarm when something is wrong, and keep a nightly backup.

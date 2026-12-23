@@ -85,8 +85,12 @@ canon() {  # an absolute path without links (the folder need not exist yet; its 
   if [ -d "$p" ]; then (cd "$p" && pwd -P); else mkdir -p "$(dirname "$p")"; echo "$(cd "$(dirname "$p")" && pwd -P)/$(basename "$p")"; fi
 }
 ENGINE="${KAIBOT_ENGINE_CHECKOUT:-$(plist_value "$ENGINE_PLIST" WorkingDirectory)}"
+# after the move (docs/ops/one_kaibo_folder.md) both are in ~/Library/Kaibo; before it, in ~/Projects
+[ -n "$ENGINE" ] || [ ! -d "$OHOME/Library/Kaibo/engine" ] || ENGINE="$OHOME/Library/Kaibo/engine"
 ENGINE="$(canon "${ENGINE:-$OHOME/Projects/kaibot}")"
-RUNNER="$(canon "${KAIBOT_RUNNER_CHECKOUT:-$HOME/Projects/kaibot-runner}")"
+RUNNER="${KAIBOT_RUNNER_CHECKOUT:-}"
+[ -n "$RUNNER" ] || [ ! -d "$HOME/Library/Kaibo/runner" ] || RUNNER="$HOME/Library/Kaibo/runner"
+RUNNER="$(canon "${RUNNER:-$HOME/Projects/kaibot-runner}")"
 LOG="$RUNNER/data/runner/runner.log"
 say() {
   local line; line="$(date -u +%Y-%m-%dT%H:%M:%SZ) install_runner: $*"
@@ -492,7 +496,8 @@ daemon_install() {
   fi
   # 3
   agent="$OHOME/Library/LaunchAgents/$LABEL.plist"
-  old="$(plist_value "$agent" WorkingDirectory)"; old="${old:-$OHOME/Projects/kaibot-runner}"
+  old="$(plist_value "$agent" WorkingDirectory)"; [ -n "$old" ] || [ ! -d "$OHOME/Library/Kaibo/runner" ] || old="$OHOME/Library/Kaibo/runner"
+  old="${old:-$OHOME/Projects/kaibot-runner}"
   lock_free "$old/data/runner/runner.lock" || die "a runner tick is running in $old right now: try again once it ends"
   launchctl bootout "gui/$ouid/$LABEL" 2>/dev/null || true
   if [ -f "$agent" ]; then

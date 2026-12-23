@@ -1,5 +1,8 @@
 # Earnings dates, point-in-time, from SEC filings (story S85, #125)
 
+> **After the move** ([one_kaibo_folder.md](one_kaibo_folder.md), not before): `~/Projects/kaibot` below is
+> `~/Library/Kaibo/engine`, and `falconomad/kaibot` is `falconomad/kaibo`. Secrets and backups stay where they are.
+
 Research data only. The live engine does not read any of it. Audit finding E6: the only earnings protection is "any
 headline in 24 hours", and `replay/earnings.py` (#113) can only *estimate* the next report from headlines. Free
 calendars do not reach back ten years. EDGAR does: every company furnishes its earnings release on an 8-K with

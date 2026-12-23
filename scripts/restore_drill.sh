@@ -29,7 +29,8 @@ DEST="$(setting KAIBOT_BACKUP_DIR "$HOME/Projects/kaibot-backups")"
 OFFBOX="$(setting KAIBOT_BACKUP_OFFBOX_DIR "")"
 PASSFILE="$(setting KAIBOT_BACKUP_PASSFILE "$HOME/Projects/kaibot-secrets/backup.pass")"
 py=.venv/bin/python; [ -x "$py" ] || py=python3
-RUNNER="${KAIBOT_RUNNER_CHECKOUT:-$HOME/Projects/kaibot-runner}"
+RUNNER="${KAIBOT_RUNNER_CHECKOUT:-$HOME/Library/Kaibo/runner}"  # after the move (docs/ops/one_kaibo_folder.md)
+[ -n "${KAIBOT_RUNNER_CHECKOUT:-}" ] || [ -d "$RUNNER" ] || RUNNER="$HOME/Projects/kaibot-runner"
 args=(--backup-dir "$DEST" --passfile "$PASSFILE" --runner-checkout "$RUNNER")
 [ -n "$OFFBOX" ] && args+=(--offbox-dir "$OFFBOX")
 exec "$py" scripts/restore_drill.py "${args[@]}" "$@"

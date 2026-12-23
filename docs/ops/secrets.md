@@ -1,5 +1,8 @@
 # Secrets: which process reads which key (audit 2 7.2, #712)
 
+> **After the move** ([one_kaibo_folder.md](one_kaibo_folder.md), not before): `~/Projects/kaibot` below is
+> `~/Library/Kaibo/engine`, and `falconomad/kaibot` is `falconomad/kaibo`. Secrets and backups stay where they are.
+
 Every secret lives in a file under `~/Projects/kaibot-secrets/` on the Mac (never in the repository, GitHub or a
 chat), except the dead-man's copy in Supabase Vault. Each file is mode 600. This page lists every process and what
 it reads. Keep it in step when a process or a key changes.

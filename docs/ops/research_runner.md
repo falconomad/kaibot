@@ -1,5 +1,8 @@
 # Research runner (owner's Mac mini)
 
+> **After the move** ([one_kaibo_folder.md](one_kaibo_folder.md), not before): `~/Projects/kaibot` below is
+> `~/Library/Kaibo/engine`, and `falconomad/kaibot` is `falconomad/kaibo`. Secrets and backups stay where they are.
+
 Product works in the cloud, with no access to the Mac, its data or its secrets. The research runner lets Product
 queue **approved** research commands in the repo. The Mac runs them and the results come back to GitHub as issue
 comments, so the owner doesn't have to paste anything.

@@ -15,6 +15,8 @@ export const NAME = BRAND;
 /** The repo's folder on the Mac that runs the engine. A real folder, not the display name: it changes only if the repo
  *  is renamed. Show it inside <code>, as a path. */
 export const REPO_DIR = "kaibot";
+/** The repository's name on GitHub before and after its rename (docs/ops/one_kaibo_folder.md): code that asks GitHub tries both. */
+export const REPO_NAMES = [REPO_DIR, "kaibo"] as const;
 
 // The one place in apps/web that knows the earlier name. Text from outside writes the name with a capital, the earlier
 // one ("Kaibot only trades ...") or today's ("Kaibo default"): both become the lowercase name. Lowercase "kaibot" is a

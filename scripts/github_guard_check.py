@@ -41,7 +41,10 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-REPO = "falconomad/kaibot"
+sys.path.insert(0, str(ROOT / "scripts"))
+import github_repo  # noqa: E402
+
+REPO = github_repo.here()  # read-only calls: GitHub redirects the old name
 OWNER = "@falconomad"
 # the paths the owner must review (CODEOWNERS patterns, as written there)
 REQUIRED_PATHS = (
