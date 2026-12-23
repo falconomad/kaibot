@@ -4,13 +4,11 @@ import { useRef, useState } from "react";
 import { HueIcon } from "./HueIcon";
 import { Sheet } from "./Sheet";
 import { StockBadge } from "./StockBadge";
+import { swipeStep } from "../lib/builderPics";
 import { groupLook } from "../lib/hues";
 import { LIST_MIN } from "../lib/rules";
 import { sectorMeta, type ReadySector } from "../lib/sectorlists";
 import "./themepreview.css";
-
-/** A swipe that moves on: at least 44 px sideways, and more sideways than up or down. */
-export const swipeStep = (dx: number, dy: number): -1 | 0 | 1 => (Math.abs(dx) > 44 && Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : -1) : 0);
 
 export default function ThemePreview({ groups, at, move, picked, toggle, onClose }: { groups: ReadySector[]; at: number | null; move: (to: number) => void;
   picked: string[]; toggle: (key: string) => void; onClose: () => void }) {

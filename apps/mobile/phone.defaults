@@ -1,0 +1,6 @@
+# The owner's own settings for scripts/phone.sh, so that she has nothing to look up. All three are public: the web app
+# hands them to every visitor, and scripts/heartbeat_watch.py and apps/web/vercel.json hold them already. What a visitor
+# may read is decided by the sign-in and the database's owner checks. Never a secret key here.
+EXPO_PUBLIC_SUPABASE_URL=https://dosdkdlxejqynbgkjhup.supabase.co
+EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_njVLIcSSKlgIluj4tqfdvA_SHGEquED
+EXPO_PUBLIC_WEB_URL=https://kaibot-zeta.vercel.app

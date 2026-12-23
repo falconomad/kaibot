@@ -12,10 +12,9 @@ for $GITHUB_OUTPUT:
   web           true when apps/web/ changed, or .github/, a root file, or any file whose base name the web code or
                 its tests name (they read src/kaibot/engine/config.py, config/universe_seed.yaml, docs/design/...)
   image         true when anything outside docs/, apps/web/, apps/mobile/ and packages/shared/ changed
-  mobile        true when apps/mobile/ or packages/shared/ changed, or this workflow or this script, or off pull
-                requests (decision 29). Not a required check, and a web-only change never starts it: a web change
-                that the app reads (apps/web/src/lib, the token CSS) is checked by the next push to main and the next
-                app change, never by holding up a web pull request.
+  mobile        true when apps/mobile/ or packages/shared/ changed, or apps/web/src/ (the phone app runs the web's
+                own hooks, words and colours from there), or this workflow or this script, or off pull requests
+                (decision 29). Not a required check: it warns, it never holds up a web pull request.
 
 Over-running is the safe side: every rule errs towards running more. A push to main always runs everything, so a
 miss here is caught on main by the next push. Standard library only: it runs before any install.
@@ -31,6 +30,7 @@ ROOT = Path(__file__).resolve().parents[2]
 WEB = "apps/web/"
 DOCS = "docs/"
 MOBILE = ("apps/mobile/", "packages/shared/")  # decision 29: the native app and the code it shares
+MOBILE_READS = "apps/web/src/"
 MOBILE_CI = (".github/workflows/ci.yml", ".github/scripts/ci_changes.py")
 WEB_SOURCE_DIRS = ("apps/web/src", "apps/web/api", "apps/web/scripts")
 WEB_SOURCE_SUFFIXES = {".ts", ".tsx", ".js", ".mjs", ".cjs", ".json", ".html", ".css"}
@@ -67,7 +67,7 @@ def decide(event: str, changed: list[str], root: Path = ROOT) -> dict[str, str]:
     docs_files = [c for c in changed if _is_docs(c)]
     mobile_files = [c for c in changed if c.startswith(MOBILE) and not _is_docs(c)]
     other = [c for c in changed if c not in web_files and c not in docs_files and c not in mobile_files]
-    mobile = bool(mobile_files) or any(c in MOBILE_CI for c in changed)
+    mobile = bool(mobile_files) or any(c in MOBILE_CI or c.startswith(MOBILE_READS) for c in changed)
     if other:
         python, args = "full", ""
     else:

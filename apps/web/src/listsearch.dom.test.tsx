@@ -8,7 +8,7 @@ import { mount, reducedMotionOn, unmount } from "./a11y/dom";
 import { ctxFor, paperRun } from "./pages/testkit";
 import { StockLists } from "./pages/StockLists";
 import { searchCompanies } from "./lib/companies";
-import { fitShort, resolveTyped } from "./pages/MyLists";
+import { fitShort, resolveTyped } from "./lib/hooks/useLists";
 
 const THEMES = {
   chips: { label: "AI chips", symbols: ["NVDA", "AMD", "AVGO", "QCOM", "TXN", "INTC", "MU", "ARM", "BADX"] },

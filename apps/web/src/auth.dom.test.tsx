@@ -6,7 +6,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { all, doing, mount, q, reducedMotionOn, settle, unmount } from "./a11y/dom";
 import { SignIn } from "./pages/SignIn";
-import { NOT_OPEN, NOT_USABLE, REASON, REFUSED, Register, codeFromUrl } from "./pages/Register";
+import { NOT_OPEN, NOT_USABLE, REASON, REFUSED } from "./lib/signinwords";
+import { Register, codeFromUrl } from "./pages/Register";
 import { InviteCard } from "./components/InviteCard";
 import { NOT_APPLIED, REVOKE_NOT_APPLIED, mailto } from "./lib/useInvites";
 import { Member } from "./pages/Member";

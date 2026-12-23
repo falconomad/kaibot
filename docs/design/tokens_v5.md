@@ -93,7 +93,8 @@ About 22 different durations are written today (counted from `transition` and `a
 |---|---|---|
 | `--d-point` | 180ms | the chart point's pop (exists) |
 | `--d-wash` | 560ms | the number tick's colour wash fading out |
-| `--d-glow` | 600ms | the glow between tabs; 900 ms from sign-in to Home becomes `calc(var(--d-glow) * 1.5)` |
+| `--d-glow` | 600ms | the glow's sweep into the login screen |
+| `--d-drift` | 16000ms | the glow's slow round on the login screen (`light_beige.md`) |
 | `--d-draw`, `--d-grow` | 2500ms, 1650ms | the pot chart's draw, once per app start (#1772) (exist) |
 | `--d-breathe` | 1600ms | the skeleton loop (exists as a literal in `kb-breathe`) |
 | `--d-pulse` | 2000ms | the live dot's loop |
@@ -112,7 +113,7 @@ Seven z-index literals today, one meaning each. Named, in order:
 
 | Token | Value | Today |
 |---|---|---|
-| `--z-behind` | -1 | the glow (`body::before`), the tick's wash, the chip's ring |
+| `--z-behind` | -1 | the login screen's glow, the tick's wash, the chip's ring |
 | `--z-raised` | 5 | the rule builder's step bar (`rules.css`) |
 | `--z-haltbar` | 9 | the sticky halt bar |
 | `--z-header` | 10 | the sticky header |

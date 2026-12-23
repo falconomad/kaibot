@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { GateStrategy } from "./api";
 import src from "../pages/Gate.tsx?raw";
-import { REVIEW } from "./ruleEvidence";
 import { gateOverallText, gateRows, gateStatusText } from "./gateview";
+import { REVIEW } from "./ruleEvidence";
 
 const crit = (met: boolean | null, value: number | null = 1, limit: number | null = 0) => ({ value, limit, met });
 const st = (over: Partial<GateStrategy> = {}): GateStrategy => ({

@@ -2,23 +2,17 @@
    Class names are shared by every page, so restyling here restyles the whole app. */
 * { box-sizing: border-box; }
 body { font-size: var(--t-md); line-height: 1.5; }
-/* The page background on every screen (stakeholder, 16 Nov 2026): sign-in's blue glow from the bottom left. One layer
-   fixed to the viewport (a fixed background attachment would be ignored by iOS Safari), so it never scrolls, repeats or
-   stretches with a long page, and scrolling moves the content over it without repainting it. Its size is a share of
-   the viewport, so it reads the same at 390 px and at 1440 px. Cards, sheets and rows stay opaque on top of it. */
-/* The layer is three screens wide and tall with the glow at its centre; a translate puts the centre on the place's
-   anchor (lib/glow.ts), so the light can drift without repainting. A faint noise on top keeps the fade from banding. */
-body::before { content: ""; position: fixed; z-index: var(--z-behind); pointer-events: none; top: -100vh; left: -100vw; width: 300vw; height: 300vh;
-  background: var(--glow-noise), var(--glow); will-change: transform;
-  transform: translate(var(--glow-x, -50vw), var(--glow-y, 50vh)); transition: transform var(--d-glow) var(--ease); }
-body[data-glow-move="long"]::before { transition-duration: calc(var(--d-glow) * 1.5); }
-body[data-glow-move="none"]::before { transition: none; }
-/* Sign-in's entrance, the mirror of the sign-out drift (lib/glow.ts primeGlowArrival): sign-out moves the light
-   down-left into sign-in's corner in 600 ms on --ease (the transition above); on a first load of sign-in or /register
-   it sweeps up-right, from 40vw/40vh past that corner (sign-in's anchor is -50vw, 50vh) to rest, in the same 600 ms on
-   the same curve. Transform only; the layer stays three screens wide at every frame. Reduced motion: off (global rule). */
+/* Sign-in's blue glow, from the bottom left; every other page is plain (owner, 23 Dec 2026). One layer fixed to the viewport
+   (a fixed background attachment would be ignored by iOS Safari), three screens wide and tall with the glow at its centre;
+   a translate puts the centre in the corner, so the light moves without repainting. A faint noise keeps the fade from
+   banding. It sweeps in once, then makes a slow round on `translate` and `scale`, which add to the transform. Reduced
+   motion: off (global rule, and Settings' switch: lib/motion.ts watchStill). */
+body[data-glow="signin"]::before { content: ""; position: fixed; z-index: var(--z-behind); pointer-events: none; top: -100vh; left: -100vw; width: 300vw; height: 300vh;
+  background: var(--glow-noise), var(--glow); will-change: transform; transform: translate(-50vw, 50vh);
+  animation: kb-glow-arrive var(--d-glow) var(--ease) backwards, kb-glow-drift var(--d-drift) ease-in-out infinite; }
 @keyframes kb-glow-arrive { from { transform: translate(-90vw, 90vh); } to { transform: translate(-50vw, 50vh); } }
-body[data-glow-move="arrive"]::before { transition: none; animation: kb-glow-arrive var(--d-glow) var(--ease) both; }
+@keyframes kb-glow-drift { 0%, 100% { translate: 0 0; scale: 1; } 30% { translate: 44vw -14vh; scale: 1.2; } 65% { translate: 10vw -34vh; scale: 1.05; } }
+body[data-glow="signin"][data-still]::before { animation: none; }
 a { color: var(--sea-ink); text-decoration: none; }
 /* #1666: on hover a link moves further from the page in both themes (--link-hover: lighter on dark, darker on light) */
 @media (hover: hover) { a:hover { color: var(--link-hover); } }
@@ -562,7 +556,9 @@ button.more-row { width: 100%; border: 0; border-top: 1px solid var(--line); bor
 .home-meters { gap: var(--sp-3); }
 .home-meters .meter { flex: 1; width: 100%; max-width: none; box-sizing: border-box; padding: var(--sp-4) var(--sp-5); border-radius: var(--r-card); background: var(--surface); }
 .home-meters .meter .row { flex-direction: column; align-items: flex-start; padding: 0; min-height: 0; background: none; }
-@media (min-width: 1100px) { .home-band { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 380px); align-items: start; } }
+.home-side { display: contents; } .home-side > .reserve { flex: 1 1 100%; }
+@media (min-width: 1100px) { .home-band { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 380px); align-items: start; }
+  .home-side { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; } .home-side > .reserve { flex: none; } }
 .home-chart { padding: var(--sp-4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-list); }
 .home-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); margin: 0 var(--sp-hair); } .home-head h2 { margin: 0; font-size: var(--t-md); font-weight: 600; }
 .home-head a { display: inline-flex; align-items: center; min-height: var(--tap); color: var(--sea-text); font-size: var(--t-sm); font-weight: 500; text-decoration: none; }
@@ -582,7 +578,11 @@ button.more-row { width: 100%; border: 0; border-top: 1px solid var(--line); bor
 .fresh { margin: 0; font-size: var(--t-cap); color: var(--text-2); } .fresh.stale { color: var(--warn-text); }
 .home-next { display: flex; align-items: center; gap: var(--sp-3); margin: var(--sp-2) 0 0; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-row); font-size: var(--t-sm); text-decoration: none;
   background: var(--surface); border: 1px solid var(--line); color: var(--ink); }
-.home-next > span { flex: 1; } .home-next > svg { flex: none; color: var(--sea-ink); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.home-next > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .next-short { display: none; }
+@media (max-width: 760px) { .home-next { gap: var(--sp-2); padding: var(--sp-3); } .next-short { display: inline; } /* the whole sentence stays for screen readers */
+  .next-full { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@media (max-width: 420px) { .next-short { font-size: var(--t-cap); } }
+ .home-next > svg { flex: none; color: var(--sea-ink); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .home-next:active { transform: scale(.97); }
 .home-asof { margin: var(--sp-2) 0 0; font-size: var(--t-sm); }
 .day { color: var(--text-2); white-space: nowrap; }
@@ -802,7 +802,7 @@ header.top .ts-chip.red::before { border-color: var(--fail); }
 /* Home's late blocks (components/Reserve.tsx): a column with the page's own gap, holding its last height from the first
    paint; with no height to hold and nothing in it, it takes no room and adds no gap */
 .reserve, .reserve-in { display: flex; flex-direction: column; gap: inherit; min-width: 0; }
-.reserve:not([style]):has(> .reserve-in:empty) { display: none; }
+.reserve:not([data-held]):has(> .reserve-in:empty) { display: none; }
 .nobr { white-space: nowrap; }
 
 /* #1070: the extended-hours price, apart from the booked figures: muted, smaller, wraps at 320 px */

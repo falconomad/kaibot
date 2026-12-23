@@ -59,8 +59,9 @@ export function takeSnapshot(qc: QueryClient, runId: number | null): Snapshot | 
     book: qc.getQueryData<Book | null>(["book", runId]) ?? null, series: qc.getQueryData<SeriesPoint[] | null>(["equity_series", runId]) ?? null };
 }
 
-/** Keep the snapshot up to date from the cache's answers (at most every 15 s, and when the app is hidden). */
-export function keepSnapshot(qc: QueryClient, every = SNAP_EVERY_MS): () => void {
+/** Keep the snapshot up to date from the cache's answers (at most every 15 s, and when the app is hidden). `onHide`: how
+ *  the phone app says that it goes to the background; a browser says so itself. */
+export function keepSnapshot(qc: QueryClient, every = SNAP_EVERY_MS, onHide?: (flush: () => void) => () => void): () => void {
   let runId: number | null = null;
   let last = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -85,12 +86,13 @@ export function keepSnapshot(qc: QueryClient, every = SNAP_EVERY_MS): () => void
   const flush = () => { if (timer) { clearTimeout(timer); write(); } };
   const hidden = () => { if (document.visibilityState === "hidden") flush(); };
   if (typeof document !== "undefined") document.addEventListener("visibilitychange", hidden);
-  if (typeof window !== "undefined") window.addEventListener("pagehide", flush);
+  if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("pagehide", flush);
+  const unhide = onHide?.(flush);
   return () => {
-    unsub();
+    unsub(); unhide?.();
     if (timer) clearTimeout(timer);
     if (typeof document !== "undefined") document.removeEventListener("visibilitychange", hidden);
-    if (typeof window !== "undefined") window.removeEventListener("pagehide", flush);
+    if (typeof window !== "undefined" && window.removeEventListener) window.removeEventListener("pagehide", flush);
   };
 }
 

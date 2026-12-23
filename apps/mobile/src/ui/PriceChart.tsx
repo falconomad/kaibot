@@ -1,0 +1,70 @@
+// One stock's price in its sheet (the web's components/PriceChart.tsx): the price in ink, its 100-day average thin, the
+// buy or the sale as a point with its label. The line above reads the day under the finger, or the last close.
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { ScrollView, View } from "react-native";
+import { GestureDetector } from "react-native-gesture-handler";
+import Svg, { Circle, Line, Path } from "react-native-svg";
+import { day, px } from "@kaibot/shared/fmt";
+import { STALE } from "@kaibot/shared/poll";
+import { type PricePoint, parsePrices } from "@kaibot/shared/pricehistory";
+import { useTheme } from "../theme";
+import { api } from "../webapi";
+import { Button } from "./Button";
+import { Bar } from "./Skeleton";
+import { T } from "./Text";
+import { useScrub } from "./useScrub";
+
+export interface PriceMark { session: string; label: "Bought" | "Sold"; price: number }
+const dm = (s: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${s}T00:00:00Z`));
+
+export function PriceChartBlock({ symbol, mark }: { symbol: string; mark?: PriceMark | null }) {
+  const q = useQuery({ queryKey: ["price-history", symbol], queryFn: () => api.priceHistory(symbol, 90), staleTime: STALE.daily, retry: false });
+  if (q.isPending) return <View accessible accessibilityRole="progressbar" accessibilityLabel="Loading the price history"><Bar h={160} s="box" /></View>;
+  if (q.isError) return <View><T size="sm" tone="text2">Price history not loaded.</T><Button kind="link" label="Try again" onPress={() => { void q.refetch(); }} /></View>;
+  const pts = parsePrices(q.data);
+  if (q.data === null) return <T size="sm" tone="text2">Price history: not available yet.</T>;
+  if (pts.length < 2) return <T size="sm" tone="text2">Price history: not enough closes yet.</T>;
+  return <PriceChart pts={pts} mark={mark ?? null} />;
+}
+const H = 180, M = { t: 18, r: 12, b: 6, l: 58 };
+export function PriceChart({ pts, mark }: { pts: PricePoint[]; mark: PriceMark | null }) {
+  const t = useTheme(), [w, setW] = useState(0), [table, setTable] = useState(false), { index, gesture } = useScrub(pts.length, w, M.l, M.r);
+  const vals = pts.flatMap((p) => (p.avg !== null ? [p.close, p.avg] : [p.close])).concat(mark ? [mark.price] : []);
+  const rawLo = Math.min(...vals), rawHi = Math.max(...vals), pad = (rawHi - rawLo) * 0.08 || rawHi * 0.01, lo = rawLo - pad, hi = rawHi + pad;
+  const x = (i: number) => M.l + (i / (pts.length - 1)) * (w - M.l - M.r), y = (v: number) => M.t + (1 - (v - lo) / (hi - lo)) * (H - M.t - M.b);
+  const line = pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.close).toFixed(1)}`).join("");
+  const avg = pts.map((p, i) => (p.avg === null ? "" : `${i > 0 && pts[i - 1].avg !== null ? "L" : "M"}${x(i).toFixed(1)},${y(p.avg).toFixed(1)}`)).join("");
+  const last = pts[pts.length - 1], mi = mark ? pts.findIndex((p) => p.session >= mark.session) : -1, h = index !== null ? pts[index] : null, show = h ?? last;
+  return (
+    <View style={{ gap: t.space[2] }}>
+      <Button kind="link" label={table ? "Show chart" : "Show table"} onPress={() => setTable(!table)} style={{ marginVertical: -6 }} />
+      {table ? (
+        <ScrollView nestedScrollEnabled style={{ maxHeight: 220 }} accessibilityLabel="Price by session">
+          {[...pts].reverse().map((p) => <View key={p.session} accessible style={{ flexDirection: "row", gap: t.space[2], paddingVertical: t.space[2], borderTopWidth: 1, borderTopColor: t.c.line }}>
+            <T size="cap" style={{ flex: 1 }}>{day(p.session)}</T><T size="cap" style={{ flex: 1, textAlign: "right" }}>{px(p.close)}</T><T size="cap" tone="text2" style={{ flex: 1, textAlign: "right" }}>{`avg ${px(p.avg)}`}</T></View>)}
+        </ScrollView>
+      ) : (
+        <>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: t.space[5] }}>{h && <T size="sm" weight="600">{dm(h.session)}</T>}<T size="sm" tone="text2"><T size="sm" weight="600">{px(show.close)}</T>{h ? "" : " now"}</T>{show.avg !== null && <T size="sm" tone="text2">{`100-day avg ${px(show.avg)}`}</T>}</View>
+          <GestureDetector gesture={gesture}>
+            <View accessible accessibilityRole="image" accessibilityLabel={`Price ${px(last.close)} at the last close${last.avg !== null ? `, 100-day average ${px(last.avg)}` : ""}${mi >= 0 && mark ? `; ${mark.label.toLowerCase()} ${dm(pts[mi].session)} at ${px(mark.price)}` : ""}`}
+              onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ height: H }}>
+              {w > 0 && <>
+                <Svg width={w} height={H} style={{ position: "absolute" }}>
+                  {avg ? <Path d={avg} fill="none" stroke={t.c.control} strokeWidth={1} /> : null}
+                  <Path d={line} fill="none" stroke={t.c.ink} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+                  {mi >= 0 && mark && <Circle cx={x(mi)} cy={y(mark.price)} r={4} fill={t.c.ink} stroke={t.c.surface} strokeWidth={2} />}
+                  {h && index !== null && <><Line x1={x(index)} x2={x(index)} y1={M.t} y2={H - M.b} stroke={t.c.stale} strokeWidth={1} strokeDasharray="3 3" /><Circle cx={x(index)} cy={y(h.close)} r={4} fill={t.c.ink} stroke={t.c.surface} strokeWidth={2} /></>}
+                </Svg>
+                {[rawLo, rawHi].map((v) => <T key={v} size="cap" tone="text2" maxFontSizeMultiplier={1.1} style={{ position: "absolute", left: 0, width: M.l - 6, textAlign: "right", top: y(v) - 9 }}>{px(v)}</T>)}
+                {mi >= 0 && mark && <T size="cap" maxFontSizeMultiplier={1.1} style={[{ position: "absolute", top: Math.max(y(mark.price) - 26, 0) }, x(mi) > w - 170 ? { right: Math.max(0, w - x(mi) - 4) } : { left: x(mi) + 8 }]}>{`${mark.label} ${dm(pts[mi].session)} · ${px(mark.price)}`}</T>}
+              </>}
+            </View>
+          </GestureDetector>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", paddingLeft: M.l, paddingRight: M.r }}><T size="cap" tone="text2">{dm(pts[0].session)}</T><T size="cap" tone="text2">{dm(last.session)}</T></View>
+        </>
+      )}
+    </View>
+  );
+}
