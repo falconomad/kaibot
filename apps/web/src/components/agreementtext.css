@@ -3,3 +3,5 @@
 .ag-text :is(h2, h3) { margin: 0; font-size: var(--t-md); font-weight: 600; color: var(--ink); }
 .ag-text :is(p, li) { margin: 0; color: var(--slate); line-height: 1.5; text-wrap: pretty; overflow-wrap: anywhere; }
 .ag-text ul { display: grid; gap: var(--sp-2); margin: 0; padding-left: var(--sp-5); list-style: disc; }
+.ag-links { display: flex; flex-wrap: wrap; gap: 0 var(--sp-4); margin: 0; }
+.ag-links button { min-height: 44px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; font-size: var(--t-cap); font-weight: 600; color: var(--sea-ink); text-decoration: underline; }

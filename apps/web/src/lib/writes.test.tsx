@@ -19,7 +19,7 @@ const sources = import.meta.glob("../**/*.{ts,tsx}", { query: "?raw", import: "d
 /** Answers without changing anything of the owner's. The two that may write do so for the account itself at sign-in
  *  (claim the dashboard, make a missing profile), are asked by the page and not by the owner, and are asked again safely. */
 const READS = new Set(["kb_claim_owner", "kb_profile_repair", ...`agreement_for_invite attribution book book_closed chapters check_ticker command_result deadman deadman_state equity_series evidence gate_report get_config headlines health
-  history_status invite_check invite_list llm_budget market_notices me multiday_plan my_agreement notify_status overview price_history profile_capabilities profile_events profile_get profile_list profile_trials report
+  history_status invite_check invite_list legal llm_budget market_notices me multiday_plan my_agreement notify_status overview price_history profile_capabilities profile_events profile_get profile_list profile_trials report
   results_orders room room_ab rule_card rule_preview rule_result rules run_profile runs side_run_list side_run_results statement stock_summary summary_facts summary_reserve summary_settle summary_spend tape
   ticker_check_answer ticker_lists tracking trade trades upcoming_earnings`.split(/\s+/).map((x) => `kb_${x}`)]);
 
