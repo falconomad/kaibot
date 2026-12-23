@@ -8,8 +8,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { NAME } from "../brand/brand";
-import { newKey } from "../lib/intentkey";
-import { isFor, saleAnswered, saleKey, useSale } from "../lib/salereceipt";
+import { sendPause, sendSale, useStandInSent } from "../lib/salereceipt";
 import { said } from "../lib/writes";
 
 export const SAFETY_FALLBACK_TEXT = "The Safety page couldn't load.";
@@ -20,17 +19,16 @@ const SENT = { pause: "Pause is sent.", flatten_and_stop: "Sell everything is se
 
 export function SafetyFallback({ retry, text = SAFETY_FALLBACK_TEXT, onHeld }: { retry: () => void; text?: string; /** a question is open or a command is on its way: this must stay */ onHeld?: (on: boolean) => void }) {
   const [busy, setBusy] = useState<Kind | null>(null);
-  const [done, setSent] = useState<Kind[]>([]), sale = useSale();
-  const sent = isFor(sale, null) && sale.at !== null && !done.includes("flatten_and_stop") ? [...done, "flatten_and_stop" as const] : done;
+  // what was sent stands for two minutes; then both may be sent again (lib/salereceipt.ts)
+  const { pause, sale, before } = useStandInSent(null), sent: Kind[] = [...(pause ? ["pause" as const] : []), ...(sale ? ["flatten_and_stop" as const] : [])];
   const [failed, setFailed] = useState<string | null>(null);
   const [ask, setAsk] = useState(false);
-  const pauseKey = useRef(newKey()), out = useRef(false), held = ask || busy !== null;
+  const out = useRef(false), held = ask || busy !== null;
   useEffect(() => { onHeld?.(held); }, [held, onHeld]);
   const send = (kind: Kind) => {
     if (out.current || sent.includes(kind)) return;
     out.current = true; setBusy(kind); setFailed(null);
-    const key = kind === "pause" ? pauseKey.current : saleKey(null);
-    api.command(kind, {}, key).then(() => { if (kind !== "pause") saleAnswered(key); setSent((s) => [...s, kind]); setAsk(false); },
+    (kind === "pause" ? sendPause(null, kind, (key) => api.command(kind, {}, key)) : sendSale(null, (key) => api.command(kind, {}, key))).then(() => { setAsk(false); },
       (e: unknown) => setFailed(said(e, `Couldn't send ${kind === "pause" ? "the pause" : "it"}. Check the connection and press again.`)))
       .finally(() => { out.current = false; setBusy(null); });
   };
@@ -41,7 +39,7 @@ export function SafetyFallback({ retry, text = SAFETY_FALLBACK_TEXT, onHeld }: {
         <span className="muted">You can still pause buying or sell everything from here.</span>
         {ask ? (
           <span role="group" aria-label="Sell everything and end this run?">
-            <b>Sell everything and end this run?</b> It sells everything the run holds and ends it. {CANT_TELL} It cannot be resumed.{" "}
+            <b>Sell everything and end this run?</b> It sells everything the run holds and ends it. {CANT_TELL} It cannot be resumed.{before && ` ${before}`}{" "}
             <button type="button" className="primary" autoFocus disabled={!!busy} onClick={() => setAsk(false)}>Keep running</button>{" "}
             <button type="button" className="danger" disabled={!!busy} onClick={() => send("flatten_and_stop")}>{busy ? "Sending…" : "Sell everything and end the run"}</button>
           </span>
