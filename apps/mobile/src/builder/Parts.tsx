@@ -10,7 +10,7 @@ import type { ProfileField } from "@kaibot/shared/profiles/custom/contract";
 import { WORDS, fieldMap, label, optionLabel, sentence } from "@kaibot/shared/profiles/custom/model";
 import { SOON } from "@kaibot/shared/profiles/custom/rowstate";
 import { shortName } from "@kaibot/shared/companies";
-import { Choices, RiskBox, SettingRow, Switch } from "../custom/rows";
+import { Choices, RiskBox, SettingRow, WordToggle } from "../custom/rows";
 import { type Theme, useTheme } from "../theme";
 import { CompanyTile } from "../ui/CompanyTile";
 import { Icon } from "../ui/Icon";
@@ -108,7 +108,7 @@ export function Switched({ b, k, on, onChange, name, sub, risk, children }: { b:
   if (!f) return null;
   return (
     <View style={{ gap: t.space[3] }}>
-      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: t.space[3] }}><Words title={name ?? label(f)} sub={sub ?? sentence(f)} soon={!f.live} off={!f.live} /><Switch name={name ?? label(f)} on={on} disabled={!f.live || b.busy} onChange={onChange} /></View>
+      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: t.space[3] }}><Words title={name ?? label(f)} sub={sub ?? sentence(f)} soon={!f.live} off={!f.live} /><WordToggle name={name ?? label(f)} on={on} disabled={!f.live || b.busy} onChange={onChange} /></View>
       {on && children}
       {!on && risk ? <RiskBox>{risk}</RiskBox> : null}
     </View>

@@ -19,6 +19,7 @@ import { Missing, NetsConfirm, SaveLine } from "../custom/parts";
 import { toRules } from "../rules/nav";
 import { say } from "../rules/parts";
 import { useTheme } from "../theme";
+import { Back } from "../ui/Back";
 import { Button } from "../ui/Button";
 import { Card as Plain } from "../ui/Card";
 import { Field } from "../ui/Field";
@@ -105,6 +106,7 @@ function Builder({ caps, draftKey, saved: now }: { caps: Capabilities; draftKey:
           <Button small icon={<Icon d={ICONS.list} size={17} color={t.c.text} />} label={all ? "All steps" : `Step ${at + 1} of ${STEPS.length}`} hint={all ? "Goes back to the step" : "Shows all steps"} onPress={x.toggleAll} style={{ paddingHorizontal: t.space[4] }} /><NetWord off={x.off} /></View>
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flexDirection: "row", gap: 2 }}>{STEPS.map((y, i) => <View key={y.id} style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: i <= at ? t.c.pCustom : t.c.lineStrong }} />)}</View>
       </View>
+      {all && <Back label={RULES_BACK.label} onPress={toRules} />}
       <T size="xl" weight="600" accessibilityRole="header">{title}</T>
       {x.why && <T size="sm" tone="down" accessibilityRole="alert">{x.why}</T>}
       <HueOf key={where} value={stepHue(t, step.id)}>{body}{x.picks && !adding && <Would eff={c.eff} lists={b.lists} />}</HueOf>

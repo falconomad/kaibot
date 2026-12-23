@@ -34,7 +34,7 @@ export function Choices({ name, options, value, pick, disabled }: { name: string
   );
 }
 /** The switch with its state in a word before it. */
-export function Switch(p: { on: boolean; onChange: (on: boolean) => void; name: string; disabled?: boolean }) {
+export function WordToggle(p: { on: boolean; onChange: (on: boolean) => void; name: string; disabled?: boolean }) {
   const t = useTheme();
   return <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[2], marginTop: -t.space[1] }}><T size="cap" weight="600" tone={p.disabled ? "text3" : p.on ? "text" : "text2"} accessibilityElementsHidden importantForAccessibility="no">{p.on ? "On" : "Off"}</T><Toggle {...p} /></View>;
 }
@@ -63,13 +63,13 @@ export function ValueSlider({ f, name = label(f), value, disabled, put, bad: set
     <View style={{ gap: t.space[1] }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[2] }}>
         <StepButton by={-1} label={`${name}: less`} disabled={disabled || value <= lo} onPress={() => nudge(-1)} />
-        <View style={{ flex: 1, minWidth: 72 }}><Slider label={name} value={Math.round((value - lo) / st)} min={0} max={Math.round((hi - lo) / st)} say={words} onChange={(i) => move(lo + i * st)} disabled={disabled} colour={colour} /></View>
+        <View style={{ flex: 1, minWidth: 72, marginHorizontal: -t.space[2] }}><Slider label={name} value={Math.round((value - lo) / st)} min={0} max={Math.round((hi - lo) / st)} say={words} onChange={(i) => move(lo + i * st)} disabled={disabled} colour={colour} /></View>
         <StepButton by={1} label={`${name}: more`} disabled={disabled || value >= hi} onPress={() => nudge(1)} />
         <View style={{ justifyContent: "center" }}>
         <TextInput value={text} editable={!disabled} accessibilityLabel={`${name}, the number`} accessibilityHint={say ?? undefined} keyboardType="decimal-pad" returnKeyType="done" selectTextOnFocus maxFontSizeMultiplier={MAX_SCALE} keyboardAppearance={t.scheme} selectionColor={t.c.accent}
           onChangeText={(x) => { setText(x); const r = checkTyped(f, x.replace(",", ".")); if ("error" in r) { setBad(r.error); setInvalid(true); } else { setBad(null); setInvalid(false); put(r.value); } }}
-          style={[fontBox, { width: wide ? 112 : 80, minHeight: t.size.tap, paddingVertical: 0, paddingLeft: t.space[2], paddingRight: unit ? t.space[6] + t.space[1] : t.space[2], textAlign: "right", borderWidth: 1, borderRadius: t.radius.input, borderColor: say ? t.c.loss : t.c.control, backgroundColor: t.c.bg, color: t.c.text, fontSize: t.type.lg, fontFamily: face("700"), fontVariant: ["tabular-nums"] }]} />
-        {unit !== "" && <View pointerEvents="none" style={{ position: "absolute", right: t.space[2], width: t.space[5], alignItems: "center" }}><T tone="text2" maxFontSizeMultiplier={1} accessibilityElementsHidden importantForAccessibility="no">{unit}</T></View>}
+          style={[fontBox, { width: wide ? 112 : 80, minHeight: t.size.tap, paddingVertical: 0, paddingLeft: t.space[2], paddingRight: unit ? t.space[6] + t.space[1] : t.space[2], textAlign: "right", borderWidth: 1, borderRadius: t.radius.input, borderColor: say ? t.c.loss : t.c.control, backgroundColor: t.c.bg, color: disabled ? t.c.text3 : t.c.text, fontSize: t.type.lg, fontFamily: face("700"), fontVariant: ["tabular-nums"] }]} />
+        {unit !== "" && <View pointerEvents="none" style={{ position: "absolute", right: t.space[2], width: t.space[5], alignItems: "center" }}><T tone={disabled ? "text3" : "text2"} maxFontSizeMultiplier={1} accessibilityElementsHidden importantForAccessibility="no">{unit}</T></View>}
         </View>
       </View>
       {say && <T size="cap" tone="down" accessibilityRole="alert">{say}</T>}
@@ -90,7 +90,7 @@ export function SettingRow({ f, ctx, first = false, colour }: { f: ProfileField;
         <View style={{ flexDirection: "row", alignItems: "flex-start", gap: t.space[3] }}>
           {f.is_net && !unused && <NetChip on={!off} small />}
           <View style={{ flex: 1, gap: 2 }}><T weight="600" tone={live ? "text" : "text3"}>{label(f)}</T><T size="cap" tone={live ? "text2" : "text3"}>{sentence(f)}</T>{note && <T size="cap" weight="600" tone="text2">{note}</T>}</View>
-          {is(f, "bool") ? <Switch name={label(f)} on={v !== false} disabled={lock} onChange={set} /> : number && f.off_ok ? <Switch name={`${label(f)} on`} on={!off} disabled={lock} onChange={(on) => { ctx.invalid(f.key, false); set(on ? onValue(f, lv) : null); }} /> : null}
+          {is(f, "bool") ? <WordToggle name={label(f)} on={v !== false} disabled={lock} onChange={set} /> : number && f.off_ok ? <WordToggle name={`${label(f)} on`} on={!off} disabled={lock} onChange={(on) => { ctx.invalid(f.key, false); set(on ? onValue(f, lv) : null); }} /> : null}
         </View>
         {number ? (off ? null : <ValueSlider f={f} value={typeof v === "number" ? v : onValue(f, lv)} disabled={lock} error={err} colour={hue} put={set} bad={(b) => ctx.invalid(f.key, b)} />)
           : is(f, "enum") && f.key === "rule" ? <><RuleCards f={f} value={v} pick={set} disabled={lock} /><T size="cap" tone="text2">{RULE_NOTE}</T></>

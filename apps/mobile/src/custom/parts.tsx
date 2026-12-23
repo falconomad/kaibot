@@ -17,7 +17,7 @@ import { TypedConfirm } from "../ui/ConfirmSheet";
 import { Sheet } from "../ui/Sheet";
 import { T } from "../ui/Text";
 import { IconChip } from "../ui/Tile";
-import { RiskBox, Switch } from "./rows";
+import { RiskBox, WordToggle } from "./rows";
 
 type Custom = ReturnType<typeof useCustom>;
 export const Missing = () => <Card><T weight="600">{MISSING}</T></Card>;
@@ -33,7 +33,7 @@ export function PastTestSwitch({ on, onChange, busy }: { on: boolean; onChange: 
     <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[3] }}>
       <IconChip icon={ICON.trend} tinted />
       <View style={{ flex: 1, gap: 2 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><T weight="600">{TEST_SWITCH.name}</T><T size="cap" tone="text2">{TEST_SWITCH.text}</T></View>
-      <Switch on={on} name={`${TEST_SWITCH.name}. ${TEST_SWITCH.text}`} disabled={busy} onChange={onChange} />
+      <WordToggle on={on} name={`${TEST_SWITCH.name}. ${TEST_SWITCH.text}`} disabled={busy} onChange={onChange} />
     </View>
   );
 }

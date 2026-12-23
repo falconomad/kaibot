@@ -109,7 +109,7 @@ export function SizeStep({ b }: { b: B }) {
   return (
     <>
       <Card title="Your pot, at most"><Bars rows={potRows(eff)} /></Card>
-      <Card title="How much of each stock"><Rows b={b} keys={["max_names"]} /><Choice b={b} k="size_by" icons={{ same: ICONS.grid, swings: ICONS.calm, score: ICONS.trend }} />{(eff.size_by ?? "swings") === "swings" && <Rows b={b} keys={["atr_risk_pct"]} />}</Card>
+      <Card title="How much of each stock"><Rows b={b} keys={["max_names"]} /><Choice b={b} k="size_by" icons={{ same: ICONS.grid, swings: ICONS.calm, score: ICONS.trend }} />{(eff.size_by ?? "swings") === "swings" && <><Rule /><Rows b={b} keys={["atr_risk_pct"]} /></>}</Card>
       <Card title="As prices move"><Rows b={b} keys={["resize_off_pct"]} /></Card>
       <Card title="Upper limits"><Rows b={b} keys={["max_exposure_pct", "max_name_pct", "max_sector_pct", "min_cash_pct", "spare_in_spy"]} /></Card>
       <Card title="Risk of one buy"><Rows b={b} keys={["max_traded_pct", "max_gap_loss_pct"]} /></Card>

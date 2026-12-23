@@ -1,7 +1,7 @@
 // The start question on the phone, as on the web (StartRole.dom.test.tsx): side run or main run is her visible choice when
 // both are possible, the button names what is sent, and no main run starts while it is not known what it would sell.
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
-import { StartCustom } from "../custom/parts";
+import { StartSheet } from "../custom/parts";
 import { StartScreen } from "../profiles/StartScreen";
 import caps from "../../tools/shots/profile_caps.json";
 import { RUN } from "../testkit/fixtures";
@@ -22,7 +22,7 @@ const go = () => screen.getByTestId("start-run"), radio = (name: string) => scre
 const pot = async () => { await fireEvent.changeText(await screen.findByTestId("pot"), "5000"); };
 const KINDS = ["default", "guided", "flexible", "custom"] as const;
 async function open(kind: (typeof KINDS)[number]) {
-  if (kind === "custom") await draw(<StartCustom id={40} version={1} dirty={false} />);
+  if (kind === "custom") await draw(<StartSheet id={40} open onClose={() => {}} />);
   else {
     await draw(<StartScreen />);
     await fireEvent.press(await screen.findByTestId(`pick-${kind}`));

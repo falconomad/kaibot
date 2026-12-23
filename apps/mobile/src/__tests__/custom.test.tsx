@@ -1,50 +1,81 @@
-// The Custom wizard, the saved profile and the stock picker (#1409): every net starts on; saving with one off needs the
-// typed words and is never left half sent; what is sent is what the web sends; a refusal comes back to its setting.
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+// The one rule builder, the saved rule and New rule (the web's builder dom tests): every net starts on; saving with one off
+// needs the typed words and is never left half sent; what is sent is what the web sends; a refusal comes back to its step; what
+// the engine does not read yet is drawn and closed; a draft stays on the phone.
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { useEffect, useState } from "react";
 import { BackHandler } from "react-native";
-import { WizardScreen } from "../custom/WizardScreen";
-import { DashboardScreen } from "../custom/DashboardScreen";
-import caps from "../../tools/shots/profile_caps.json";
-import { makeTheme } from "../theme";
+import { SOON } from "@kaibot/shared/profiles/custom/rowstate";
+import { type Draft, drafts, forgetDrafts, keepDraft } from "@kaibot/shared/profiles/builder/drafts";
+import { EditBuilderScreen, NewBuilderScreen } from "../builder/BuilderScreen";
+import { NewRuleScreen } from "../builder/NewRuleScreen";
+import { SavedRuleScreen } from "../builder/SavedRuleScreen";
+import builderCaps from "../../tools/shots/builder_caps.json";
+import nowCaps from "../../tools/shots/profile_caps.json";
 import { RUN } from "../testkit/fixtures";
 import { draw, makeFrame } from "../testkit/render";
 import { api, optionalRpc } from "../webapi";
 
 const { router, __route } = jest.requireMock("expo-router");
-jest.mock("../webapi", () => ({ api: { runs: jest.fn(), book: jest.fn(async () => ({ session: "2026-12-10", positions: [], invested: 0, cash: 10000, equity: 10000 })), health: jest.fn(async () => ({ pending_commands: [] })), checkTicker: jest.fn(), runTickerCheck: jest.fn(async () => null), tickerLists: jest.fn(async () => null) }, optionalRpc: jest.fn() }));
-const rpc = optionalRpc as jest.Mock, check = api.checkTicker as jest.Mock;
-const saved = { id: 12, kind: "custom", name: "My tech mix", version: 3, settings: { level: "balanced", max_names: 12 }, effective: {}, nets_off: [], market_filter_off: false, active_run_id: null, created_at: "2026-12-01T20:00:00Z", updated_at: "2026-12-01T20:00:00Z", versions: [] };
-let answers: Record<string, unknown>;
+jest.mock("../webapi", () => ({ api: { runs: jest.fn(), book: jest.fn(async () => ({ session: "2026-12-10", positions: [], invested: 0, cash: 10000, equity: 10000 })), health: jest.fn(async () => ({ pending_commands: [] })), checkTicker: jest.fn(async (symbol: string) => ({ symbol, status: "accepted", in_catalogue: true })), runTickerCheck: jest.fn(async () => null), tickerLists: jest.fn(async () => null), saveTickerList: jest.fn(async () => ({ ok: true })) },
+  optionalRpc: jest.fn(), supa: { functions: { invoke: jest.fn(async () => ({ data: null, error: null })) } } }));
+const rpc = optionalRpc as jest.Mock;
+/** Every setting of the builder is live. */
+const allCaps = { ...builderCaps, fields: builderCaps.fields.map((f) => ({ ...f, live: true })) };
+const saved = { id: 12, kind: "custom", name: "My tech mix", version: 3, settings: { level: "balanced", max_names: 12 }, effective: {}, nets_off: [], market_filter_off: false, active_run_id: null, created_at: "2026-12-01T20:00:00Z", updated_at: "2026-12-01T20:00:00Z",
+  versions: [{ version: 3, created_at: "2026-12-01T20:00:00Z", settings: { level: "balanced", max_names: 12 }, nets_off: [] }, { version: 2, created_at: "2026-11-30T20:00:00Z", settings: { level: "balanced", max_names: 15 }, nets_off: [] }] };
+let answers: Record<string, unknown>, moved = () => {};
 beforeEach(() => {
-  router.push.mockClear(); router.replace.mockClear(); __route.params = { id: "12" }; (api.runs as jest.Mock).mockResolvedValue([RUN]);
-  answers = { kb_profile_capabilities: caps, kb_profile_get: saved, kb_profile_trials: [], kb_profile_save: { ...saved, version: 4, saved: true, level_change_queued: false } };
+  jest.clearAllMocks(); localStorage.clear(); forgetDrafts();
+  router.setParams.mockImplementation(step); __route.params = {}; (api.runs as jest.Mock).mockResolvedValue([RUN]);
+  answers = { kb_profile_capabilities: allCaps, kb_profile_get: saved, kb_profile_list: [saved], kb_side_run_list: [], kb_profile_trials: [], kb_profile_save: { ...saved, version: 4, saved: true, level_change_queued: false } };
   rpc.mockReset(); rpc.mockImplementation(async (fn: string) => { const v = answers[fn]; if (v instanceof Error) throw v; return v ?? null; });
 });
 const press = async (name: string | RegExp) => { await fireEvent.press(await screen.findByRole("button", { name })); };
 const sent = (fn: string) => rpc.mock.calls.filter((c) => c[0] === fn);
-const wizard = () => draw(<WizardScreen />, { frame: makeFrame() }), page = () => draw(<DashboardScreen />, { frame: makeFrame() });
+const step = (p: Record<string, string>) => { __route.params = Object.fromEntries(Object.entries({ ...__route.params, ...p }).filter(([, v]) => v !== undefined)); moved(); };
+/** The address bar of the router: a step the builder puts there is what it reads next. */
+function At({ of: Page }: { of: () => React.ReactNode }) {
+  const [, turn] = useState(0);
+  useEffect(() => { moved = () => turn((n) => n + 1); });
+  return <Page />;
+}
+const at = (of: () => React.ReactNode, params: Record<string, string>) => { __route.params = params; return draw(<At of={of} />, { frame: makeFrame() }); };
+const build = (s?: string, more = {}) => at(NewBuilderScreen, { d: "k1", ...(s ? { s } : {}), ...more });
+const edit = (s: string) => at(EditBuilderScreen, { id: "12", s }), page = (more = {}) => at(SavedRuleScreen, { id: "12", ...more });
+const draft = (over: Partial<Draft> = {}) => keepDraft({ key: "k1", id: null, base: null, name: "Calm risers", settings: {}, step: "stocks", seen: 1, ...over });
+const STEP_NAMES = ["Signals", "Checks", "Market", "Buying", "Size", "Stop loss", "Take profit", "Loss limits", "Safety nets", "Test", "Review"];
 
 test("without the profiles on the server the page says so and offers nothing", async () => {
   answers.kb_profile_capabilities = null;
-  await wizard();
-  expect(await screen.findByText(/^Custom arrives with the next kaibo release/)).toBeTruthy();
+  await build();
+  expect(await screen.findByText(/arrives with the next kaibo release/)).toBeTruthy();
   expect(screen.queryByTestId("save")).toBeNull();
 });
-test("Next is always allowed; every net on saves at once, with the settings only, and goes to the profile's page", async () => {
-  await wizard();
-  for (const next of ["Rule", "When to sell", "Limits", "Safety nets", "Review"]) await press(`Next: ${next}`);
-  expect(await screen.findByText("Every safety net is on.")).toBeTruthy();
+test("a new rule without a draft in the address gets one", async () => {
+  await at(NewBuilderScreen, {});
+  expect(router.replace).toHaveBeenCalledWith(expect.stringMatching(/^\/profiles\/custom\?d=/));
+});
+test("Next is always allowed through all twelve steps; Save sends the settings only and opens the rule's page", async () => {
+  await build();
+  for (let i = 0; i < STEP_NAMES.length; i++) {
+    expect(await screen.findByRole("button", { name: `Step ${i + 1} of 12` })).toBeTruthy();
+    const next = screen.getByRole("button", { name: /^Next: / });
+    expect(next).toBeEnabled();
+    await fireEvent.press(next);
+  }
+  expect(await screen.findByRole("button", { name: "Step 12 of 12" })).toBeTruthy();
+  expect(screen.getByText("All safety nets on")).toBeTruthy();
   await fireEvent.press(screen.getByTestId("save"));
   await waitFor(() => expect(sent("kb_profile_save")).toHaveLength(1));
-  expect(sent("kb_profile_save")[0][1]).toMatchObject({ p_id: null, p_kind: "custom", p_name: "Custom", p_base_version: null, p_confirm: null });
-  await waitFor(() => expect(router.replace).toHaveBeenCalledWith({ pathname: "/profiles/custom/[id]", params: { id: "12", saved: "4" } }));
+  expect(sent("kb_profile_save")[0][1]).toMatchObject({ p_id: null, p_kind: "custom", p_name: expect.any(String), p_base_version: null, p_confirm: null });
+  await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith({ pathname: "/profiles/custom/[id]", params: { id: "12", saved: "4" } }));
+  expect(drafts()).toHaveLength(0);
 });
 test("a net off: Save asks for the words; back leaves the question, nothing sent; typed, it is sent once and nothing closes it", async () => {
-  await wizard();
-  await fireEvent.press(await screen.findByRole("tab", { name: /Safety nets/ }));
+  await build("nets");
   await fireEvent.press(await screen.findByRole("switch", { name: "Backup guard" }));
-  expect(await screen.findByText(/^Net off\./)).toBeTruthy();
-  await fireEvent.press(screen.getByRole("link", { name: "Skip to review" }));
+  expect(await screen.findByText("1 safety net off")).toBeTruthy();
+  await act(async () => { router.setParams({ s: "review" }); });
   await fireEvent.press(await screen.findByTestId("save"));
   expect(await screen.findByText("Save with 1 safety net off?")).toBeTruthy();
   await press("Close"); // before anything is sent the question can be left
@@ -52,101 +83,164 @@ test("a net off: Save asks for the words; back leaves the question, nothing sent
   await fireEvent.press(await screen.findByTestId("save"));
   expect(await screen.findByText("Save with 1 safety net off?")).toBeTruthy();
   expect(sent("kb_profile_save")).toHaveLength(0);
-  const go = () => screen.getByRole("button", { name: "Save with 1 net off" });
-  expect(go()).toBeDisabled();
+  const send = () => screen.getByRole("button", { name: "Save with 1 net off" });
+  expect(send()).toBeDisabled();
   answers.kb_profile_save = new Promise(() => {});
   await fireEvent.changeText(screen.getByLabelText("Type turn off to confirm"), "turn off");
-  await fireEvent.press(go());
+  await fireEvent.press(send());
   await waitFor(() => expect(sent("kb_profile_save")).toHaveLength(1));
   expect(sent("kb_profile_save")[0][1]).toMatchObject({ p_confirm: "turn off", p_settings: { net_watchdog: false } });
   await waitFor(() => expect(screen.getByRole("button", { name: "Keep the nets on" })).toBeDisabled());
 });
-test("Android's back goes one step back, not out of the draft", async () => {
+test("Android's back goes one step back, and out of the first step to Rules; the draft stays on the phone", async () => {
   const add = jest.spyOn(BackHandler, "addEventListener");
-  await wizard();
-  await press("Next: Rule");
-  expect(await screen.findByText(/^Step 2 of 6/)).toBeTruthy();
-  const back = add.mock.calls.filter((c) => c[0] === "hardwareBackPress").at(-1)![1] as () => boolean;
-  await waitFor(() => { expect(back()).toBe(true); });
-  expect(await screen.findByText(/^Step 1 of 6/)).toBeTruthy();
+  const back = () => add.mock.calls.filter((c) => c[0] === "hardwareBackPress").at(-1)![1] as () => boolean;
+  await build("checks");
+  expect(await screen.findByRole("button", { name: "Step 3 of 12" })).toBeTruthy();
+  await act(async () => { expect(back()()).toBe(true); });
+  expect(await screen.findByRole("button", { name: "Step 2 of 12" })).toBeTruthy();
+  await press("Back");
+  expect(await screen.findByRole("button", { name: "Step 1 of 12" })).toBeTruthy();
+  await act(async () => { expect(back()()).toBe(true); });
+  expect(router.navigate).toHaveBeenCalledWith("/rule/rules");
+  expect(drafts()[0]).toMatchObject({ key: "k1", step: "stocks", id: null });
+});
+test("All steps: every step with what it says now; a tap opens one, the button goes back to the step it came from", async () => {
+  await build("size");
+  await press("Step 6 of 12");
+  expect(await screen.findByRole("header", { name: "All steps" })).toBeTruthy();
+  for (const part of STEP_NAMES) expect(screen.getByRole("button", { name: new RegExp(`^${part}\\. `) })).toBeTruthy();
+  await press("All steps");
+  expect(await screen.findByRole("button", { name: "Step 6 of 12" })).toBeTruthy();
+  await press("Step 6 of 12");
+  await fireEvent.press(await screen.findByRole("link", { name: "Back to Rules" }));
+  expect(router.navigate).toHaveBeenCalledWith("/rule/rules");
+  await press(/^Stop loss\. /);
+  expect(await screen.findByRole("button", { name: "Step 7 of 12" })).toBeTruthy();
+});
+test("an unfinished rule opens with its name and settings", async () => {
+  draft({ settings: { max_names: 7 }, step: "review", seen: 12 }); forgetDrafts();
+  await build("review");
+  expect(await screen.findByLabelText("Name")).toHaveProp("value", "Calm risers");
+  await fireEvent.press(screen.getByTestId("save"));
+  await waitFor(() => expect(sent("kb_profile_save")).toHaveLength(1));
+  expect(sent("kb_profile_save")[0][1]).toMatchObject({ p_name: "Calm risers", p_settings: { max_names: 7 } });
 });
 test("a number out of range says the range and is not taken", async () => {
-  await wizard();
-  await press("Next: Rule");
+  await build("size");
   await fireEvent.changeText(await screen.findByLabelText("How many stocks at most, the number"), "900");
   expect(await screen.findByRole("alert")).toHaveTextContent(/1.*50/);
-  await fireEvent.press(screen.getByRole("tab", { name: /Review/ }));
-  expect(await screen.findByText("30 stocks")).toBeTruthy();
+  await act(async () => { router.setParams({ s: "review" }); });
+  await fireEvent.press(await screen.findByTestId("save"));
+  await waitFor(() => expect(sent("kb_profile_save")).toHaveLength(1));
+  expect(sent("kb_profile_save")[0][1].p_settings).not.toHaveProperty("max_names");
 });
-test("only an accepted ticker can be added", async () => {
-  check.mockResolvedValueOnce({ symbol: "PLTR", status: "accepted" }).mockResolvedValueOnce({ symbol: "ZZZZ", status: "refused", reason: "not a listed stock" });
-  await wizard();
-  await press(/^Use a list, or pick one by one/);
-  await fireEvent.press(await screen.findByRole("tab", { name: "Pick stocks" }));
-  for (const s of ["pltr", "zzzz"]) { await fireEvent.changeText(screen.getByLabelText("Find a stock"), s); await press("Check"); }
-  await press("Add PLTR");
-  expect(await screen.findByRole("button", { name: "Remove PLTR" })).toBeTruthy();
-  expect(await screen.findByText(/not a listed stock/)).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Add ZZZZ" })).toBeNull();
-  await press("Done · 1 stock");
-  expect(await screen.findByText("1 stock")).toBeTruthy();
-  expect(screen.queryByText("497 stocks")).toBeNull();
+test("Add a signal: up to three, the fourth is refused; back at the step each has its share", async () => {
+  await build("signals");
+  await press("Add a signal");
+  const boxes = () => screen.getAllByRole("checkbox"), on = () => boxes().filter((b) => b.props.accessibilityState.checked).length;
+  expect(await screen.findByRole("header", { name: "Add a signal" })).toBeTruthy();
+  expect(on()).toBe(1);
+  for (let i = 0; i < 2; i++) await fireEvent.press(boxes().find((b) => !b.props.accessibilityState.checked)!);
+  expect(on()).toBe(3);
+  expect(screen.getByText("Three is the most. Take one out to add another.")).toBeTruthy();
+  for (const b of boxes().filter((x) => !x.props.accessibilityState.checked)) expect(b).toBeDisabled();
+  await press("Use 3 signals");
+  expect(await screen.findAllByRole("button", { name: /^Remove / })).toHaveLength(3);
 });
-test("the saved profile: a change is counted and saved as the next version; a refusal shows at its setting", async () => {
-  await page();
-  await press(/^How it buys/);
+test("stocks: a stock left out goes into the settings; a new list is found by a company's name", async () => {
+  await build("stocks");
+  await press("Add a stock never to buy");
+  await fireEvent.changeText(await screen.findByLabelText("Leave out a stock or company"), "apple");
+  await fireEvent.press((await screen.findAllByRole("button", { name: "Leave out AAPL" }))[0]); // the search's; the sector's logo below says the same
+  expect(await screen.findByRole("button", { name: "Put back AAPL" })).toBeTruthy();
+  expect(drafts()[0].settings).toMatchObject({ universe_exclude: ["AAPL"] });
+  await fireEvent.press(await screen.findByRole("radio", { name: /^Make a new list/ }));
+  await fireEvent.changeText(await screen.findByLabelText("Search a stock or company"), "nvidia");
+  await press("Add NVDA");
+  expect(await screen.findByRole("button", { name: /^Take out NVDA/ })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Save list and use it" })).toBeDisabled(); // five at least
+});
+test("what the engine does not read yet is drawn, closed, and says when it arrives", async () => {
+  answers.kb_profile_capabilities = nowCaps;
+  await build("stop");
+  expect((await screen.findAllByText(new RegExp(SOON))).length).toBeGreaterThan(0);
+  for (const s of screen.getAllByRole("radio")) if (!s.props.accessibilityState.checked) expect(s).toBeDisabled();
+  expect(SOON).toBe("arrives with the next kaibo release");
+  expect(screen.getByRole("button", { name: /^Next: / })).toBeEnabled();
+});
+test("a saved rule changed: the next version is sent; a refusal opens the step of its setting", async () => {
+  await edit("size");
   await press("How many stocks at most: more");
-  expect(await screen.findByLabelText("1 change · 0 nets off")).toBeTruthy();
-  answers.kb_profile_save = Object.assign(new Error("max_names is too high"), { code: "22023", hint: "max_names", message: "max_names is too high" });
-  await press("Review and save");
+  answers.kb_profile_save = Object.assign(new Error("max_names is too high"), { code: "22023", hint: "max_names" });
+  await act(async () => { router.setParams({ s: "review" }); });
   await fireEvent.press(await screen.findByTestId("save"));
   await waitFor(() => expect(sent("kb_profile_save")).toHaveLength(1));
   expect(sent("kb_profile_save")[0][1]).toMatchObject({ p_id: 12, p_base_version: 3, p_settings: { max_names: 13 } });
-  expect((await screen.findAllByRole("alert")).length).toBeGreaterThan(0);
-  await waitFor(() => expect(screen.queryByTestId("review-sheet")).toBeNull());
+  expect(await screen.findByRole("button", { name: "Step 6 of 12" })).toBeTruthy();
+  expect(screen.getAllByRole("alert").length).toBeGreaterThan(0);
+  expect(drafts()[0]).toMatchObject({ key: "rule-12", base: 3 });
 });
-test("a test on past prices that did not pass blocks nothing", async () => {
-  answers.kb_profile_trials = [{ version: 3, state: "failed", result: null }];
-  answers.kb_side_run_list = [];
-  await page();
-  expect(await screen.findByText("Did not beat the S&P 500 on past prices")).toBeTruthy();
-  await waitFor(() => expect(screen.getByTestId("start-run")).toBeEnabled());
-});
-
-test("a net off: the list keeps the plain surface; the amber is in the count, the badge and the words (owner, 22 Dec 2026)", async () => {
-  answers.kb_profile_get = { ...saved, settings: { ...saved.settings, net_watchdog: false }, nets_off: ["net_watchdog"] };
-  await page();
-  expect(await screen.findByText("! 2 of 3 on")).toBeTruthy();
-  expect(JSON.stringify(screen.getByLabelText("Safety nets").props.style)).toContain(makeTheme("dark").c.surface);
-  expect(screen.getByText(/^Switched off\. Acts if kaibo goes quiet/)).toBeTruthy();
-  expect(screen.getByText(/^Net off\./)).toBeTruthy();
-  expect(screen.getByRole("switch", { name: "Emergency stops" })).toBeDisabled();
-  await press(/^Last-resort stop\./);
-  expect(screen.getByText(/^If kaibo has not checked in for 3 minutes/)).toBeTruthy();
-  const names: string[] = []; const walk = (n: unknown) => { const x = n as { type?: string; children?: unknown[] } | null; if (x?.type) names.push(x.type); x?.children?.forEach(walk); };
-  walk(screen.toJSON());
-  expect(names.filter((n) => /LinearGradient/.test(n))).toHaveLength(0);
-  expect(screen.getByText("Safety nets off \u00b7 1")).toBeTruthy();
-});
-
-test("W10-2: a save whose answer was lost keeps its key; stored, the page finds it by itself, and the next save starts from there", async () => {
-  await page();
-  await press(/^How it buys/);
+test("W10-2: a save whose answer was lost keeps its key; stored, the next press goes on as after a normal save", async () => {
+  await edit("size");
   await press("How many stocks at most: more");
+  await act(async () => { router.setParams({ s: "review" }); });
   answers.kb_profile_save = Object.assign(new TypeError("Network request failed"), { code: "" });
-  await press("Review and save");
   await fireEvent.press(await screen.findByTestId("save"));
   expect(await screen.findByText(/^No answer came: the profile may already be saved\./)).toBeTruthy();
-  await press("Review and save");
-  await fireEvent.press(await screen.findByTestId("save"));
+  await fireEvent.press(screen.getByTestId("save"));
   await waitFor(() => expect(sent("kb_profile_save")).toHaveLength(2));
-  const keys = sent("kb_profile_save").map((c) => c[1].p_idem);
-  expect(keys[1]).toBe(keys[0]);
-  // it was stored: the server answers the third press with the profile as it is, saved: false (migration 0103)
-  answers.kb_profile_save = { ...saved, version: 4, settings: { ...saved.settings, max_names: 13 }, saved: false, level_change_queued: false };
-  answers.kb_profile_get = { ...saved, version: 4, settings: { ...saved.settings, max_names: 13 } };
-  await press("Review and save");
-  await fireEvent.press(await screen.findByTestId("save"));
-  expect(await screen.findByText(/^Version 4 saved/)).toBeTruthy();
-  expect(sent("kb_profile_save")[2][1].p_idem).toBe(keys[0]);
+  const stored = { ...saved, version: 4, settings: { ...saved.settings, max_names: 13 } };
+  answers.kb_profile_save = { ...stored, saved: false, level_change_queued: false }; answers.kb_profile_get = stored;
+  await waitFor(() => expect(screen.getByTestId("save")).toBeEnabled());
+  await fireEvent.press(screen.getByTestId("save"));
+  await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith({ pathname: "/profiles/custom/[id]", params: { id: "12", saved: "4" } }));
+  expect(new Set(sent("kb_profile_save").map((c) => c[1].p_idem)).size).toBe(1);
+});
+
+test("the saved rule: a test that did not pass blocks nothing; Start on paper opens the start question", async () => {
+  answers.kb_profile_trials = [{ version: 3, state: "failed", result: null }];
+  await page({ saved: "3" });
+  expect(await screen.findByText("Did not beat the S&P 500 on past prices")).toBeTruthy();
+  expect(screen.getByText(/^Version 3 saved/)).toBeTruthy();
+  await press("Start on paper");
+  await waitFor(() => expect(screen.getByTestId("pot")).toBeTruthy());
+  expect(sent("kb_side_run_start")).toHaveLength(0);
+});
+test("the saved rule: edit, copy, and Go back to an earlier version, which saves nothing by itself", async () => {
+  await page();
+  await press("Edit");
+  expect(router.push).toHaveBeenLastCalledWith("/profiles/custom/12/edit");
+  await press("Go back to version 2");
+  expect(router.push).toHaveBeenLastCalledWith("/profiles/custom/12/edit?s=review");
+  expect(drafts()[0]).toMatchObject({ key: "rule-12", id: 12, base: 3, settings: { max_names: 15 }, step: "review" });
+  await press("Copy");
+  expect(router.push).toHaveBeenLastCalledWith(expect.stringMatching(/^\/profiles\/custom\?d=.*&s=stocks$/));
+  expect(drafts()[0]).toMatchObject({ id: null, base: null, name: "My tech mix copy", settings: { max_names: 12 } });
+  expect(sent("kb_profile_save")).toHaveLength(0);
+});
+test("the saved rule: deleting asks first; a rule that runs cannot be deleted or started again", async () => {
+  answers.kb_profile_delete = { ok: true };
+  await page();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Delete rule" })).toBeEnabled());
+  await press("Delete rule");
+  expect(sent("kb_profile_delete")).toHaveLength(0);
+  await fireEvent.press((await screen.findAllByRole("button", { name: "Delete rule" })).at(-1)!);
+  await waitFor(() => expect(sent("kb_profile_delete")).toHaveLength(1));
+});
+test("the saved rule in use: no start, no delete, and why", async () => {
+  answers.kb_profile_get = { ...saved, active_run_id: 5 }; answers.kb_profile_list = [{ ...saved, active_run_id: 5 }];
+  await page();
+  expect(await screen.findByText(/^Your main run uses it\./)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Delete rule" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "Start on paper" })).toBeNull();
+});
+test("New rule: an idea with only figures needs no drafter; the stop is the one that was typed", async () => {
+  await at(NewRuleScreen, {});
+  expect(await screen.findByRole("button", { name: "Fill in the steps for me" })).toBeDisabled();
+  await fireEvent.changeText(screen.getByLabelText("Say your idea in a sentence"), "sell if one drops 8%");
+  await press("Fill in the steps for me");
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith(expect.stringMatching(/^\/profiles\/custom\?d=.*&s=stocks$/)));
+  expect(drafts()[0].settings).toEqual({ stop_loss_pct: 8 });
+  expect(sent("kb_profile_save")).toHaveLength(0);
 });
