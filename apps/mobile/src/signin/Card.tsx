@@ -5,15 +5,15 @@ import { KeyboardAvoidingView, ScrollView, TextInput, type TextInputProps, View 
 import { useTheme } from "../theme";
 import { Button, type ButtonProps } from "../ui/Button";
 import { Logo } from "../ui/Logo";
-import { PageGlow } from "../ui/PageGlow";
 import { MAX_SCALE, T } from "../ui/Text";
 import { face, flat, fontBox, keyboardBehavior, useEdges } from "../ui/platform";
+import { Glow } from "./Glow";
 
 export function InPage({ children, logo = true }: { children: ReactNode; logo?: boolean }) {
   const t = useTheme(), edge = useEdges();
   return (
     <View style={{ flex: 1 }}>
-      <PageGlow anchor="signin" />
+      <Glow />
       <KeyboardAvoidingView behavior={keyboardBehavior} style={{ flex: 1 }}>
         <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}
           contentContainerStyle={{ flexGrow: 1, justifyContent: "center", alignItems: "center", padding: t.space[6], paddingTop: edge.top + t.space[6], paddingBottom: edge.bottom + t.space[4] }}>

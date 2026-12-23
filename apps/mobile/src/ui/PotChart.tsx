@@ -112,7 +112,7 @@ export function PotChart({ data, start, peaks, endLine = null, same = false, bas
       )}
       {(views || controls || table) && <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: t.space[1] }}>
         {views && <Segmented dense label="Chart view" items={VIEWS.filter(([k]) => k !== "peak" || hasPeaks)} value={view} onChange={setView} />}{controls}
-        {table && <Press onPress={() => setTable(!asTable)} style={{ minHeight: t.size.tap, justifyContent: "center", paddingHorizontal: t.space[3], borderWidth: 1, borderColor: t.c.control, borderRadius: t.radius.pill, backgroundColor: t.c.surface2 }}><T size="sm" weight="600">{asTable ? "Show chart" : "Show table"}</T></Press>}
+        {table && <Press face="raised" onPress={() => setTable(!asTable)} style={{ minHeight: t.size.tap, justifyContent: "center", paddingHorizontal: t.space[3], borderRadius: t.radius.pill }}><T size="sm" weight="600">{asTable ? "Show chart" : "Show table"}</T></Press>}
       </View>}
     </View>
   );

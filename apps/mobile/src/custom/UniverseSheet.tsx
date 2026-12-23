@@ -34,10 +34,10 @@ function Picker({ c, caps, first, close }: { c: ReturnType<typeof useCustom>; ca
       {why && <T size="sm" tone="down" accessibilityRole="alert">{why}</T>}
       <Button full primary label={`Done · ${stocksWord(n)}`} disabled={!!why} onPress={() => { c.setMany(toSettings(u)); close(); }} /></>}>
       <T size="xl" accessibilityLiveRegion="polite">{stocksWord(n)}</T>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, marginHorizontal: -t.space[5] }} contentContainerStyle={{ gap: t.space[1], paddingHorizontal: t.space[5] }} accessibilityRole="tablist" accessibilityLabel="Which stocks">
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, marginHorizontal: -t.space[5], marginVertical: -t.space[3] }} contentContainerStyle={{ gap: t.space[1], paddingHorizontal: t.space[5], paddingVertical: t.space[3] /* room for the shadows */ }} accessibilityRole="tablist" accessibilityLabel="Which stocks">
         {TABS.map((k) => { const on = x.tab === k; return (
-          <Press key={k} accessibilityRole="tab" accessibilityLabel={k} accessibilityState={{ selected: on, disabled: x.shut[k] }} disabled={x.shut[k]} onPress={() => { if (!on) { buzz("tick"); x.go(k); } }}
-            style={{ minHeight: t.size.tap, paddingHorizontal: t.space[4], borderRadius: t.radius.pill, borderWidth: 1, borderColor: on ? t.c.ink : t.c.control, backgroundColor: on ? t.c.ink : t.c.surface2, justifyContent: "center" }}><T size="sm" weight="600" style={{ color: on ? t.c.paper : t.c.text }}>{k}</T></Press>); })}
+          <Press key={k} face={on ? "on" : "raised"} accessibilityRole="tab" accessibilityLabel={k} accessibilityState={{ selected: on, disabled: x.shut[k] }} disabled={x.shut[k]} onPress={() => { if (!on) { buzz("tick"); x.go(k); } }}
+            style={{ minHeight: t.size.tap, paddingHorizontal: t.space[4], borderRadius: t.radius.pill, justifyContent: "center" }}><T size="sm" weight="600" style={{ color: on ? t.c.paper : t.c.text }}>{k}</T></Press>); })}
       </ScrollView>
       {x.later.length > 0 && <T size="cap" tone="text2">{`${x.later.join(" and ")}: ${SOON}.`}</T>}
       {x.tab === "S&P 500" && <>

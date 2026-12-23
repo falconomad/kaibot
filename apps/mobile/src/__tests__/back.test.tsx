@@ -5,6 +5,7 @@ import { join } from "path";
 import { router } from "expo-router";
 import { StyleSheet } from "react-native";
 import { draw } from "../testkit/render";
+import { makeTheme } from "../theme";
 import { Back } from "../ui/Back";
 import { T } from "../ui/Text";
 
@@ -15,7 +16,7 @@ test("a 40 px disc in a 44 px target; the title stands beside it, not the page's
   await draw(<Back label="Rules" to="/rule/rules"><T accessibilityRole="header">New rule</T></Back>);
   const link = screen.getByRole("link", { name: "Back to Rules" }), size = StyleSheet.flatten(link.props.style);
   expect([size.minWidth, size.minHeight]).toEqual([44, 44]);
-  expect(StyleSheet.flatten(screen.getByTestId("back-disc").props.style)).toMatchObject({ width: 40, height: 40, borderWidth: 1 });
+  expect(StyleSheet.flatten(screen.getByTestId("back-disc").props.style)).toMatchObject({ width: 40, height: 40, backgroundColor: makeTheme("dark").c.raised, boxShadow: makeTheme("dark").shadow.lift });
   expect(screen.getByRole("header", { name: "New rule" })).toBeTruthy();
   expect(screen.queryByText("Rules")).toBeNull();
 });

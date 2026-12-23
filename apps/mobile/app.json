@@ -41,7 +41,7 @@
         {
           "image": "./assets/start-light.png",
           "imageWidth": 96,
-          "backgroundColor": "#F4F5F7",
+          "backgroundColor": "#F9F6F0",
           "dark": {
             "image": "./assets/start-dark.png",
             "backgroundColor": "#0A0B0D"

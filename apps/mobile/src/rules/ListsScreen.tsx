@@ -81,7 +81,7 @@ function MyLists({ ed, open }: { ed: ListEditor; open: (name: string) => void })
   const t = useTheme(), [filters, setFilters] = useState(false), missing = ed.lists.isError && isMissingFunction(ed.lists.error);
   return (
     <>
-      <Button full primary label="New list" icon={<Icon d="plus" size={18} color={t.c.onSea} />} onPress={() => open("")} />
+      <Button full primary label="New list" icon={<Icon d="plus" size={18} color={t.c.onMain} />} onPress={() => open("")} />
       <SectionHead count={ed.saved.length ? String(ed.saved.length) : undefined}>My lists</SectionHead>
       {ed.lists.isPending ? <ListLoading rows={2} label="Loading your lists" />
         : missing ? <StateCard title="Saved lists are not ready yet">{"Saved lists need a database update that isn't applied yet. You can still check tickers and use them."}</StateCard>
