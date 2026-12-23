@@ -26,7 +26,7 @@ function Files({ run, series, s }: { run: Run; series: SeriesPoint[] | undefined
   };
   return (
     <View style={{ gap: t.space[2] }}>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: t.space[2] }}>{statementFiles(run, series, s).map((f) => <Button key={f.key} small label={f.label} hint="Opens the share sheet" disabled={!f.body} busy={busy === f.key} onPress={() => void share(f)} style={{ backgroundColor: t.c.surface }} />)}</View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: t.space[2] }}>{statementFiles(run, series, s).map((f) => <Button key={f.key} small label={f.label} hint="Opens the share sheet" disabled={!f.body} busy={busy === f.key} onPress={() => void share(f)} />)}</View>
       {error && <T size="sm" tone="down" accessibilityRole="alert">{error}</T>}
     </View>
   );

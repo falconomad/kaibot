@@ -7,17 +7,16 @@ import { ABOUT, APP_LEAD, APP_NOTE, APP_SENT, MEMBER_WHY, MFA_LEAD, WELCOME, gat
 import { useAuth } from "../auth";
 import { useOnline } from "../net";
 import { T } from "../ui/Text";
-import { Act, Field, InPage, LineLink, Problem, Small, Title } from "./Card";
+import { Act, Field, InPage, LineLink, Problem, Small, Title, WayIn } from "./Card";
 import { CodeEntry } from "./CodeEntry";
 import { codeDone, codeWaits } from "./step";
 
 /** The page for whoever is not inside (app/sign-in.tsx). */
 export function SignIn() {
   const { state } = useAuth();
-  if (state.kind === "needsSecondFactor") return <SecondFactor email={state.session.user.email} />;
-  if (state.kind === "member") return <Member name={state.name} />;
-  if (state.kind === "notOwner") return <NotOwner {...state} />;
-  return <EmailForm set={state.kind !== "unconfigured"} />;
+  if (state.kind === "member") return <WayIn glow={false}><Member name={state.name} /></WayIn>;
+  if (state.kind === "notOwner") return <WayIn glow={false}><NotOwner {...state} /></WayIn>;
+  return <WayIn glow>{state.kind === "needsSecondFactor" ? <SecondFactor email={state.session.user.email} /> : <EmailForm set={state.kind !== "unconfigured"} />}</WayIn>;
 }
 
 function EmailForm({ set }: { set: boolean }) {

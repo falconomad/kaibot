@@ -83,7 +83,7 @@
   --raised: #30343C; --main-1: #3975E1; --main-2: #2762CB; --end-1: #D13C42; --end-2: #BB2C33; --on-main: #FFFFFF; --groove: #131519; --thumb: #3A3F49;
   --lift: inset 0 1px 0 rgba(255, 255, 255, .16), 0 1px 2px rgba(0, 0, 0, .55), 0 4px 10px rgba(0, 0, 0, .35);
   --lift-main: inset 0 1px 0 rgba(255, 255, 255, .3), 0 1px 2px rgba(0, 0, 0, .55), 0 4px 10px rgba(0, 0, 0, .35); --lift-end: var(--lift-main);
-  --press: inset 0 2px 4px rgba(0, 0, 0, .4), inset 0 0 0 99px rgba(0, 0, 0, .14);
+  --press: inset 0 2px 4px rgba(0, 0, 0, .4), inset 0 0 0 999px rgba(0, 0, 0, .14);
   --exp-bg: #1B1E23; --exp-line: #808692; --exp-hatch: #40454F; --exp-text: #F4F5F7;
   --s-grid: #262A31; --s-up: #10A66E; --s-down: #BC262F;
   --scrim: rgba(0, 0, 0, .6); --bar-bg: rgba(10, 11, 13, .86); --elev-sheet: 0 -12px 40px rgba(0, 0, 0, .55);
@@ -122,7 +122,7 @@
   --lift: 0 0 0 1px rgba(10, 11, 13, .1), 0 1px 2px rgba(10, 11, 13, .16), 0 4px 10px rgba(10, 11, 13, .08);
   --lift-main: inset 0 1px 0 rgba(255, 255, 255, .3), 0 1px 2px rgba(10, 11, 13, .25), 0 4px 12px rgba(47, 111, 222, .25);
   --lift-end: inset 0 1px 0 rgba(255, 255, 255, .3), 0 1px 2px rgba(10, 11, 13, .25), 0 4px 12px rgba(188, 38, 47, .22);
-  --press: 0 0 0 1px rgba(10, 11, 13, .1), inset 0 2px 4px rgba(0, 0, 0, .18), inset 0 0 0 99px rgba(0, 0, 0, .07);
+  --press: 0 0 0 1px rgba(10, 11, 13, .1), inset 0 2px 4px rgba(0, 0, 0, .18), inset 0 0 0 999px rgba(0, 0, 0, .07);
   --exp-bg: #EFE9DF; --exp-line: #615A4F; --exp-hatch: #C4BCAE; --exp-text: #0A0B0D;
   --s-grid: #E1DACE; --s-up: #039F68; --s-down: #A7021D;
   --scrim: rgba(10, 11, 13, .45); --bar-bg: rgba(249, 246, 240, .94); --elev-sheet: 0 -12px 40px rgba(10, 11, 13, .18);

@@ -9,21 +9,24 @@ import { MAX_SCALE, T } from "../ui/Text";
 import { face, flat, fontBox, keyboardBehavior, useEdges } from "../ui/platform";
 import { Glow } from "./Glow";
 
+/** What stands behind the card. The glow is for signing in and registering only: a member's page and "not your account" are
+ *  plain, as on the web. It is drawn once around the steps, so it does not sweep in again from one to the next. */
+export function WayIn({ glow, children }: { glow: boolean; children: ReactNode }) {
+  const t = useTheme();
+  return <View style={{ flex: 1, backgroundColor: t.c.bg }}>{glow && <Glow />}{children}</View>;
+}
 export function InPage({ children, logo = true }: { children: ReactNode; logo?: boolean }) {
   const t = useTheme(), edge = useEdges();
   return (
-    <View style={{ flex: 1 }}>
-      <Glow />
-      <KeyboardAvoidingView behavior={keyboardBehavior} style={{ flex: 1 }}>
-        <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ flexGrow: 1, justifyContent: "center", alignItems: "center", padding: t.space[6], paddingTop: edge.top + t.space[6], paddingBottom: edge.bottom + t.space[4] }}>
-          <View style={[flat, { width: "100%", maxWidth: 440, gap: t.space[4], padding: t.space[8], borderWidth: 1, borderColor: t.c.line, borderRadius: t.radius.card, backgroundColor: t.c.surface }]}>
-            {logo && <Brand />}
-            {children}
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </View>
+    <KeyboardAvoidingView behavior={keyboardBehavior} style={{ flex: 1 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ flexGrow: 1, justifyContent: "center", alignItems: "center", padding: t.space[6], paddingTop: edge.top + t.space[6], paddingBottom: edge.bottom + t.space[4] }}>
+        <View style={[flat, { width: "100%", maxWidth: 440, gap: t.space[4], padding: t.space[8], borderWidth: 1, borderColor: t.c.line, borderRadius: t.radius.card, backgroundColor: t.c.surface }]}>
+          {logo && <Brand />}
+          {children}
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 /** The logo at sign-in's size (the web's SIZE.large on a phone) and the PAPER tag on its top right. */

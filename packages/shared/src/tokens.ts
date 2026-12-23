@@ -488,7 +488,7 @@ export const groups = {
       lift: "inset 0 1px 0 rgba(255, 255, 255, .16), 0 1px 2px rgba(0, 0, 0, .55), 0 4px 10px rgba(0, 0, 0, .35)",
       liftMain: "inset 0 1px 0 rgba(255, 255, 255, .3), 0 1px 2px rgba(0, 0, 0, .55), 0 4px 10px rgba(0, 0, 0, .35)",
       liftEnd: "inset 0 1px 0 rgba(255, 255, 255, .3), 0 1px 2px rgba(0, 0, 0, .55), 0 4px 10px rgba(0, 0, 0, .35)",
-      press: "inset 0 2px 4px rgba(0, 0, 0, .4), inset 0 0 0 99px rgba(0, 0, 0, .14)"
+      press: "inset 0 2px 4px rgba(0, 0, 0, .4), inset 0 0 0 999px rgba(0, 0, 0, .14)"
     }
   },
   light: {
@@ -634,7 +634,7 @@ export const groups = {
       lift: "0 0 0 1px rgba(10, 11, 13, .1), 0 1px 2px rgba(10, 11, 13, .16), 0 4px 10px rgba(10, 11, 13, .08)",
       liftMain: "inset 0 1px 0 rgba(255, 255, 255, .3), 0 1px 2px rgba(10, 11, 13, .25), 0 4px 12px rgba(47, 111, 222, .25)",
       liftEnd: "inset 0 1px 0 rgba(255, 255, 255, .3), 0 1px 2px rgba(10, 11, 13, .25), 0 4px 12px rgba(188, 38, 47, .22)",
-      press: "0 0 0 1px rgba(10, 11, 13, .1), inset 0 2px 4px rgba(0, 0, 0, .18), inset 0 0 0 99px rgba(0, 0, 0, .07)"
+      press: "0 0 0 1px rgba(10, 11, 13, .1), inset 0 2px 4px rgba(0, 0, 0, .18), inset 0 0 0 999px rgba(0, 0, 0, .07)"
     }
   }
 } as const;

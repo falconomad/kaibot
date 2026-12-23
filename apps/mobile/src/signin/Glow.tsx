@@ -24,13 +24,14 @@ export function Glow() {
   const move = useAnimatedStyle(() => {
     const k = round.get(), at = k < 0.3 ? k / 0.3 : k < 0.65 ? 1 + (k - 0.3) / 0.35 : 2 + (k - 0.65) / 0.35; // the web's stops: 0, 30%, 65%, 100%
     const leg = Math.floor(at), p = leg + (1 - Math.cos((at - leg) * Math.PI)) / 2; // eased from stop to stop
-    return { transform: [{ translateX: ((AX - 40 * away.get() + interpolate(p, [0, 1, 2, 3], [0, 44, 10, 0])) * w) / 100 },
-      { translateY: ((AY + 40 * away.get() + interpolate(p, [0, 1, 2, 3], [0, -14, -34, 0])) * h) / 100 }, { scale: interpolate(p, [0, 1, 2, 3], [1, 1.2, 1.05, 1]) }] };
+    const s = interpolate(p, [0, 1, 2, 3], [1, 1.2, 1.05, 1]); // in CSS `scale` also stretches the way to the corner
+    return { transform: [{ translateX: ((s * (AX - 40 * away.get()) + interpolate(p, [0, 1, 2, 3], [0, 44, 10, 0])) * w) / 100 },
+      { translateY: ((s * (AY + 40 * away.get()) + interpolate(p, [0, 1, 2, 3], [0, -14, -34, 0])) * h) / 100 }, { scale: s }] };
   });
   // the ellipse: 110% of the screen's width and 70% of its height to each side of its centre
   const rx = w * 1.1, ry = h * 0.7;
   return (
-    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: t.c.bg, overflow: "hidden" }]}>
+    <View testID="glow" pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: t.c.bg, overflow: "hidden" }]}>
       <Animated.View style={[{ position: "absolute", left: w / 2 - rx, top: h / 2 - ry }, move]}>
         {/* drawn small and stretched: a soft light needs no more, and a phone would paint nine million points */}
         <View style={{ width: (rx * 2) / FINE, height: (ry * 2) / FINE, transformOrigin: "left top", transform: [{ scale: FINE }] }}>

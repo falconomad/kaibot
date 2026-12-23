@@ -18,6 +18,8 @@ const drawn = (role: string, name: string) => StyleSheet.flatten(screen.getByRol
 test.each(["dark", "light"] as const)("%s: a phone can read every shadow and gradient of the web's buttons", (scheme) => {
   const t = makeTheme(scheme);
   for (const [k, v] of Object.entries(t.shadow)) expect([k, processBoxShadow(v).length]).toEqual([k, v.split(/,(?![^(]*\))/).length]);
+  // Android empties the hole of an inner shadow by the button's width alone: the pressed shade must pass half of any button
+  expect(Number(/inset 0 0 0 (\d+)px/.exec(t.shadow.press)?.[1])).toBeGreaterThan(600);
   for (const f of FACES) {
     const up = face(t, f), down = face(t, f, true);
     expect(up.borderWidth).toBe(0);
