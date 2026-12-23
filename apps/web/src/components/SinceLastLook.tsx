@@ -7,6 +7,7 @@ import { Link } from "react-router-dom";
 import { api, type Run } from "../lib/api";
 import { timeBoth } from "../lib/fmt";
 import { digest, takeLook } from "../lib/sincelast";
+import { useHold } from "./Reserve";
 import "./since.css";
 
 export default function SinceLastLook({ run }: { run: Run }) {
@@ -16,6 +17,7 @@ export default function SinceLastLook({ run }: { run: Run }) {
   // the same cache as Engine's and Activity's health query; the tape's first page under its own key
   const health = useQuery({ queryKey: ["health"], queryFn: api.health, enabled: on, retry: false, staleTime: 60_000 });
   const tape = useQuery({ queryKey: ["tape-since", run.id], queryFn: () => api.tape(run.id, 100), enabled: on, retry: false, staleTime: 60_000 });
+  useHold(health.isLoading || tape.isLoading); // Home keeps the card's space until both answers are in
   if (since === null || (health.isPending && tape.isPending) || (health.isError && tape.isError)) return null;
   const d = digest(since, health.data?.events, tape.data, run.id);
   if (!d.lines.length) return null;
