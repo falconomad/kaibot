@@ -343,6 +343,22 @@ stock that is not held, nothing else is needed: the gate leaves it out every eve
 store is sold by the daily path ("not in the daily view"). If a held stock's bars cannot be repaired, decide with
 Product whether to close the position by hand. Until then that position is kept as it is and the rule decides the rest.
 
+## The two outside comparisons and their alarm (#1237, #1238, #1526, #2051)
+
+After every download the night job compares the last session's closes and volumes with Massive's, and the membership
+with the IVV fund's holdings. Both only report: no price, marker or decision changes. Each night's two verdicts are in
+`logs/fetch_daily.log`, after `== second source check` and `== index holdings check`.
+
+| Verdict | Message |
+|---|---|
+| WARN: a close differs by over 0.5 %, or over 10 % of the volumes by over 2 % | once that night |
+| WARN: a stock is in one list and not in the other for 2 sessions | once a night until `sp500/supplement.csv` is right |
+| UNAVAILABLE / UNREADABLE: the source did not answer | once per outage, on its third night in a row. It ends when the source answers, not when the Mac misses a night |
+
+Volumes from 0.5 % on are listed in `check/second_source.json` and do not count: Alpaca itself settles them for days
+(#2024). `tests/unit/test_quiet_nights_2051.py` plays eight ordinary nights around the index change of 21 Dec and
+Christmas. They are modelled on the measured figures, not recorded.
+
 ## Custom-list tickers (#1015)
 
 A ticker the owner adds to a custom list (Strategy -> Focus -> My lists) is not in the night's download. When a list

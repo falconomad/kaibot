@@ -3,8 +3,8 @@
 python scripts/fetch_alarms.py --data data --second-source "<its last line>" --holdings "<its last line>"
 
 Prints one line per alarm (an open revision hold once per hold, a second-source or holdings WARN, a source that has
-not answered on 3 nights in a row) and exits 1 when there is one, 0 when there is none; fetch_daily.sh then sends
-the lines as one Healthchecks /fail ping. Offline; reads and writes only <data>/daily/check/.
+not answered on 3 nights in a row, once per outage) and exits 1 when there is one, 0 when there is none;
+fetch_daily.sh then sends the lines as one Healthchecks /fail ping. Offline; reads and writes only <data>/daily/check/.
 """
 
 from __future__ import annotations

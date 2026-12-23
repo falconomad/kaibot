@@ -23,8 +23,9 @@ What happens now:
 - `night_alarms` (run by `scripts/fetch_alarms.py` at the end of the night job) turns the three verdicts into alarm
   lines, which fetch_daily.sh sends as one `/fail` ping: an open revision hold (once per hold), a second-source
   WARN, a holdings WARN, and either source UNAVAILABLE / UNREADABLE on `UNAVAILABLE_NIGHTS` nights in a row (a
-  check that never runs is no check), said again only every `REMIND_NIGHTS` nights (audit 8, D8-9: nightly, it would
-  hide the alarms that need someone the same day). A night is the session its prices are for (`night_of`), so the
+  check that never runs is no check), said once per outage (#2051, D8-9: nightly, it would hide the alarms that need
+  someone the same day). An outage ends when the source answers, not when the Mac misses a night.
+  A night is the session its prices are for (`night_of`), so the
   job's runs at 21:15 and 01:45 ET are one night (D9-3). The consecutive count is kept per night in
   <daily>/check/alarms_state.json, so a second run on the same night (the engine's own fetch) neither counts twice nor
   pings twice.
@@ -43,7 +44,6 @@ HOLD = Path("check") / "revisions_hold.json"  # under the daily store root
 STATE = Path("check") / "alarms_state.json"
 HOLD_EXIT = 4  # scripts/fetch_daily.py's exit code while a revision hold is open (1: failed, 3: integrity)
 UNAVAILABLE_NIGHTS = 3  # a source that has not answered this many nights in a row is an alarm
-REMIND_NIGHTS = 5  # and is said again after this many more nights (a week), while it lasts
 KEYS_SHOWN = 50
 HELD = "the daily prices are held for a person's check"  # D8-2: every text about an open hold begins with this
 
@@ -187,6 +187,8 @@ def night_alarms(root: Path, now: datetime, second_source: str, holdings: str,
                                      ("holdings", holdings, "WARN", "UNREADABLE")):
         v = verdict_of(line) or missing  # no line at all: the check did not run
         s = dict(state.get(name) or {})
+        # #2051: was this outage said? A state file of the older release does not tell, but it spoke from night 3 on
+        said = v == missing and bool(s.get("outage_said", int(s.get("missing_nights") or 0) >= UNAVAILABLE_NIGHTS))
         if before != night or not s:  # first run of this night: count it
             consecutive = before is not None and _next_night(before) >= night
             s["missing_nights"] = (int(s.get("missing_nights") or 0) + 1 if consecutive else 1) if v == missing \
@@ -199,13 +201,14 @@ def night_alarms(root: Path, now: datetime, second_source: str, holdings: str,
         alarm = None
         if v == bad:
             alarm = f"{name}: {line.strip()[:300]}"
-        elif v == missing and (n := int(s.get("missing_nights") or 0) - UNAVAILABLE_NIGHTS) >= 0 \
-                and n % REMIND_NIGHTS == 0:
+        elif v == missing and not said and int(s.get("missing_nights") or 0) >= UNAVAILABLE_NIGHTS:
             alarm = (f"{name}: {v} on {s['missing_nights']} nights in a row, the check is not running: "
                      f"{(line or 'no verdict printed').strip()[:200]}")
         if alarm and not s.get("alarmed"):
             out.append(alarm)
             s["alarmed"] = True
+            said = v == missing
+        s["outage_said"] = said
         state[name] = s
     state["at"] = _iso(now)
     _write(p, state)

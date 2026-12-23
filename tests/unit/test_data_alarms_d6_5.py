@@ -115,18 +115,44 @@ def test_d6_5_a_check_that_printed_nothing_counts_as_not_run(tmp_path):
     assert len(got) == 1 and got[0].startswith("holdings: UNREADABLE on 3 nights")
 
 
-def test_d8_9_a_source_that_stays_away_is_said_again_once_a_week(tmp_path):
-    """Audit 8: four weeks of nights without the second source: nights 3, 8, 13 and 18, not every night from the third.
-    A WARN in between is said the same night."""
+def _sessions(first: date, last: date) -> list[date]:
     from kaibot.ingest import nyse_sessions as ns
 
+    return ns.sessions(first, last)
+
+
+def test_d8_9_a_source_that_stays_away_is_said_once_per_outage(tmp_path):
+    """#2051: four weeks of nights without the second source: said on the third, and not again. An answer ends the
+    outage; the next one is said again on its third night."""
     root = tmp_path / "daily"
-    nights = ns.sessions(date(2026, 11, 23), date(2026, 12, 18))[:19]
+    nights = _sessions(date(2026, 11, 23), date(2026, 12, 18))
     said = [i for i, d in enumerate(nights, 1) if da.night_alarms(root, at(d), "UNAVAILABLE: HTTP 429", "OK: x")]
-    assert said == [3, 8, 13, 18]
-    d = date(2026, 12, 21)
-    got = da.night_alarms(root, at(d), "WARN: 2 close(s) differ", "OK: x")
+    assert said == [3]
+    got = da.night_alarms(root, at(date(2026, 12, 21)), "WARN: 2 close(s) differ", "OK: x")
     assert got == ["second_source: WARN: 2 close(s) differ"]
+    said = [d.day for d in _sessions(date(2026, 12, 22), date(2026, 12, 31))
+            if da.night_alarms(root, at(d), "UNAVAILABLE: HTTP 429", "OK: x")]
+    assert said == [24]
+
+
+def test_d8_9_nights_the_mac_was_off_do_not_make_it_a_new_outage(tmp_path):
+    """The source never answered in between, so nothing new is to be said."""
+    root = tmp_path / "daily"
+    said = []
+    for d in (*_sessions(date(2026, 12, 1), date(2026, 12, 4)), *_sessions(date(2026, 12, 14), date(2026, 12, 22))):
+        if da.night_alarms(root, at(d), "OK: x", "UNREADABLE: download failed"):
+            said.append(d.day)
+    assert said == [3]
+
+
+def test_d8_9_an_outage_the_older_release_has_said_is_not_said_again(tmp_path):
+    root = tmp_path / "daily"
+    p = root / da.STATE
+    p.parent.mkdir(parents=True)
+    old = {"night": "2026-12-21", "verdict": "UNAVAILABLE", "alarmed": False, "missing_nights": 4}
+    p.write_text(json.dumps({"at": at(date(2026, 12, 21)).isoformat(), "second_source": old}))
+    for d in _sessions(date(2026, 12, 22), date(2026, 12, 31)):
+        assert da.night_alarms(root, at(d), "UNAVAILABLE: HTTP 429", "OK: x") == []
 
 
 def night_runs(session: date) -> list[datetime]:
@@ -145,7 +171,7 @@ def test_d9_3_the_two_runs_of_a_night_are_one_night(tmp_path):
         for i, t in enumerate(night_runs(d)):
             if da.night_alarms(root, t, "UNAVAILABLE: HTTP 429", "OK: x"):
                 said.append((d.isoformat(), i))
-    assert said == [("2026-12-23", 0), ("2026-12-31", 0)]  # nights 3 and 8
+    assert said == [("2026-12-23", 0)]  # night 3
 
 
 def test_d9_3_a_warning_is_said_at_the_first_run_of_every_night(tmp_path):

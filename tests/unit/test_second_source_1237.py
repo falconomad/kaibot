@@ -64,6 +64,15 @@ def test_volume_differences_warn_only_when_many(tmp_path):
     assert [v["key"] for v in rep["volumes"]] == ["AAPL"] and rep["verdict"] == "WARN"  # 1 of 2 > 10%
 
 
+def test_2051_small_volume_differences_are_listed_and_never_warn(tmp_path):
+    root = store(tmp_path)
+    ours = pc.store_session(root, DAY)
+    near = pc.compare(ours, pc.parse_grouped(grouped({"AAPL": (200.0, 1.015e6), "BRK.B": (480.0, 0.985e6)})), DAY, NOW)
+    assert near["verdict"] == "OK" and len(near["volumes"]) == 2 and near["volumes_far"] == 0
+    far = pc.compare(ours, pc.parse_grouped(grouped({"AAPL": (200.0, 1.03e6), "BRK.B": (480.0, 1e6)})), DAY, NOW)
+    assert far["verdict"] == "WARN" and "1 volume(s) by over 0.5% (1 by over 2%)" in far["why"]
+
+
 def test_too_few_results_is_unavailable(tmp_path):
     root = store(tmp_path)
     rep = pc.compare(pc.store_session(root, DAY), pc.parse_grouped({"results": []}), DAY, NOW)

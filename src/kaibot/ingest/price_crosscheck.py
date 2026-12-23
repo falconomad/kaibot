@@ -9,7 +9,9 @@ same session for every key whose last bar is that session.
 A close that differs by more than CLOSE_TOL (0.5%) is listed; so is a volume that differs by more than VOLUME_TOL
 (0.5%). Both vendors count the extended-hours trades into the day's volume, but their cut-offs and late prints
 differ, so many small volume differences are expected: the verdict is WARN when any close differs, or when more
-than VOLUME_SHARE of the compared keys differ in volume; else OK; UNAVAILABLE when the second source has no bars of
+than VOLUME_SHARE of the compared keys differ in volume by more than VOLUME_WARN_TOL (2%); else OK. (#2051: that count
+was taken at 0.5%, and a night in which volumes settle as in the worst measured one, #2024, passed the 10%.)
+UNAVAILABLE when the second source has no bars of
 that session (its end-of-day data may not be out yet) or is refused. Nothing is changed or blocked: the report is
 <data>/daily/check/second_source.json, for the night job's log and, later, a data check.
 
@@ -32,7 +34,8 @@ SOURCE = "massive"
 URL = "https://api.massive.com/v2/aggs/grouped/locale/us/market/stocks/{day}"
 CLOSE_TOL = 0.005
 VOLUME_TOL = 0.005
-VOLUME_SHARE = 0.10  # more than this share of the compared keys with a volume difference makes a WARN
+VOLUME_WARN_TOL = 0.02  # #2051: a volume further off than this counts for the verdict (listed from VOLUME_TOL on)
+VOLUME_SHARE = 0.10  # more than this share of the compared keys with such a volume makes a WARN
 MIN_RESULTS = 1000  # a grouped answer with fewer stocks than this is not a full session
 REPORT = Path("check") / "second_source.json"
 
@@ -90,13 +93,16 @@ def compare(ours: Mapping[str, dict], theirs: Mapping[str, dict], day: date, now
             closes.append({"key": key, "ours": o["c"], "theirs": t["c"], "rel": round(rc, 6)})
         if rv > VOLUME_TOL:
             volumes.append({"key": key, "ours": o["v"], "theirs": t["v"], "rel": round(rv, 6)})
-    many_vol = compared and len(volumes) > VOLUME_SHARE * compared
+    far = sum(v["rel"] > VOLUME_WARN_TOL for v in volumes)
+    many_vol = compared and far > VOLUME_SHARE * compared
     verdict = "WARN" if closes or many_vol else "OK"
     why = (f"{compared} keys compared for {day}: {len(closes)} close(s) differ by over {CLOSE_TOL:.1%}"
            + (f" ({', '.join(c['key'] for c in closes[:10])})" if closes else "")
-           + f", {len(volumes)} volume(s) by over {VOLUME_TOL:.1%}, {len(absent)} not in the second source")
+           + f", {len(volumes)} volume(s) by over {VOLUME_TOL:.1%} ({far} by over "
+           f"{VOLUME_WARN_TOL:.0%}), {len(absent)} not in the second source")
     return {"at": at, "source": SOURCE, "session": day.isoformat(), "results": len(theirs), "compared": compared,
             "close_tolerance": CLOSE_TOL, "volume_tolerance": VOLUME_TOL, "closes": closes, "volumes": volumes,
+            "volume_warn_tolerance": VOLUME_WARN_TOL, "volumes_far": far,
             "absent": absent, "verdict": verdict, "why": why}
 
 
