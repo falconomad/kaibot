@@ -24,7 +24,8 @@ def test_0113_has_the_level_guard_and_drops_nothing():
 def test_the_menus_are_the_engines():
     f = {x["key"]: x for x in j("public.kb_profile_capabilities()")["fields"]}
     assert f["rule"]["options"] == list(RULES)
-    assert f["own_signal"]["options"] == list(SIGNALS) and f["own_signal_2"]["options"] == ["none", *SIGNALS]
+    assert f["own_signal"]["options"][:6] == list(SIGNALS)  # 0115 adds more after them
+    assert f["own_signal_2"]["options"][:7] == ["none", *SIGNALS]
     assert f["own_signal"]["kinds"] == ["custom"] and f["own_signal"]["live"] and not f["own_signal"]["is_net"]
     keys = psql("select string_agg(x->>'key', ',') from jsonb_array_elements(kaibot.rule_signals()) x;",
                 role=None).stdout.strip()

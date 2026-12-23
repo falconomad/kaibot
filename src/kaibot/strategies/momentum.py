@@ -87,6 +87,19 @@ def is_monthly_decision(prev: date, fill: date) -> bool:
     return (fill.year, fill.month) != (prev.year, prev.month)
 
 
+CADENCES = ("weekly", "two_weeks", "monthly", "quarterly")  # a Custom profile's choices (#1909, one builder)
+
+
+def is_cadence_decision(cadence: str, prev: date, fill: date, weekday: int = DECISION_WEEKDAY) -> bool:
+    """`two_weeks`: the weekly day in even weeks (the weeks the rules resize in). `quarterly`: the first session of
+    January, April, July and October. The weekday counts for the two weekly ones only."""
+    if cadence == "monthly":
+        return is_monthly_decision(prev, fill)
+    if cadence == "quarterly":
+        return is_monthly_decision(prev, fill) and fill.month % 3 == 1
+    return is_weekly_decision(prev, fill, weekday) and (cadence != "two_weeks" or week_number(fill) % 2 == 0)
+
+
 # ---------------------------------------------------------------- signals at one row (reads rows <= k)
 
 
@@ -179,11 +192,13 @@ class _Momentum:
     owner_filters: bool = False
     room: bool = False
     # M38 B5 (#1909): a Custom profile's own settings; the defaults are the registered rules, unchanged
-    cadence: str | None = None  # weekly | monthly: when it decides (None: the rule's own day)
+    cadence: str | None = None  # one of CADENCES: when it decides (None: the rule's own day)
     trend_exit: bool = True  # False: a held name is sold only when it leaves the top band (never bought broken)
     # the single rule builder (docs/prereg/price_exits.md), both off in every registered rule: shares of what was paid
     stop_loss: float | None = None  # sold after a close this far below the average price paid
     take_profit: float | None = None  # sold after a close this far above it
+    weekday: int = DECISION_WEEKDAY  # with a weekly cadence: the session its orders go out (Monday = 0)
+    new_names: int | None = None  # at most this many stocks it does not hold yet in one decision (None: no such cap)
 
     rule = ""  # trend_momentum | mom_12_1_band: the pre-registration this version belongs to
 
@@ -194,7 +209,7 @@ class _Momentum:
 
     def decision_day(self, prev: date, fill: date) -> bool:
         if self.cadence is not None:
-            return is_monthly_decision(prev, fill) if self.cadence == "monthly" else is_weekly_decision(prev, fill)
+            return is_cadence_decision(self.cadence, prev, fill, self.weekday)
         return self.own_day(prev, fill)
 
     def own_day(self, prev: date, fill: date) -> bool:  # pragma: no cover - each rule overrides
@@ -219,14 +234,19 @@ class _Momentum:
                 sell[sym] = reason
         keep = [s for s in ctx.held if s not in sell]
         buy: list[str] = []
+        # the owner's own checks (own_rule only): the buy band is the top of the stocks that pass; a holding is judged
+        # by its place among all of them, never sold because a check for buying no longer holds
+        fit = self.buyable(v)
+        best = order if fit is None else order[fit[order]]
         if not self.market_filter or market_on(v.close(SMA_MARKET)[:, v.spy]):
-            for j in order[:math.ceil(self.enter_top * n)].tolist():
+            for j in best[:math.ceil(self.enter_top * len(best))].tolist():
                 sym = v.symbols[j]
                 if sym in ctx.held or sell_if(j) is not None:
                     continue  # already held (a holding being sold is not bought back the same day), or not buyable
                 buy.append(sym)
+        buy = buy[:self.new_names]
         weights = {s: 1.0 for s in [*keep, *buy]}  # held names first, then the buys best first
-        not_buyable = self.not_buyable(v, order, ctx.held, sell_if)
+        not_buyable = self.not_buyable(v, best, ctx.held, sell_if)
         return TargetList(self.name, ctx.fill_session, weights, sizing="atr_risk",
                           resize=self.resize_week(ctx.fill_session),
                           reasons=tuple(f"sell {s}: {r}" for s, r in sell.items()),
@@ -234,7 +254,12 @@ class _Momentum:
                                     "max_names": self.max_names, "atr_risk": self.atr_risk,
                                     "resize": self.resize_week(ctx.fill_session),
                                     "sell_when": self.sell_when(v, order, ctx.held, str(ctx.session)),
-                                    "not_buyable": not_buyable})
+                                    "not_buyable": not_buyable,
+                                    **({} if fit is None else {"passed_checks": len(best)})})
+
+    def buyable(self, v) -> np.ndarray | None:
+        """A mask of the stocks that may be bought at all, or None: every ranked one (each registered rule)."""
+        return None
 
     def not_buyable(self, v, order: np.ndarray, held, sell_if) -> dict[str, dict]:
         """#1207, reporting only: the names of the entry band the rule may not buy at this decision, and why ("gap":

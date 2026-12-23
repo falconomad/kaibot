@@ -66,3 +66,11 @@ The owner, 23 Dec 2026, 12:15 Berlin: stop loss and take profit come with the on
 - **Section 1 gains two settings,** `stop_loss_pct` (1 to 50) and `take_profit_pct` (2 to 500), for each of the rules
   (`docs/prereg/price_exits.md`). Both are off unless the owner sets them, and off is exactly the run without them.
 - **Sections 2 and 3 and Amendments 1 and 2 hold unchanged.**
+
+## Amendment 4 (23 Dec 2026, before any run of it): the own rule's further settings, and decision days
+
+- **Section 1 gains** the settings of `docs/prereg/own_rule.md`, Amendment 1. Signals, shares and checks count only with
+  `own_rule`; the rhythm, the weekday and the cap on new stocks count for all three rules. "Weekly means the rule's
+  Wednesday" now holds unless the owner picks another day.
+- **Every default is exactly the run without it.** Sections 2 and 3 and Amendments 1 to 3 hold unchanged. The trial row
+  records the signals, shares, score and checks.

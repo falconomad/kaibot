@@ -157,9 +157,10 @@ def run_one(session, *, data: Path, trials_file: Path, root: Path = rt.ROOT, loa
         trial.update(level=level, rule=s.name)
         trial["params"]["rule"] = {k: getattr(s, k) for k in ("name", "max_names", "enter_top", "exit_top", "atr_risk",
                                                               "market_filter", "cadence", "trend_exit",
-                                                              "stop_loss", "take_profit")}
+                                                              "stop_loss", "take_profit", "weekday", "new_names")}
         if s.name == pr.OWN_RULE:
-            trial["params"]["rule"]["signals"] = list(s.signal_keys)
+            trial["params"]["rule"].update(signals=list(s.signal_keys), weights=list(s.weights), score=s.score,
+                                           checks=dict(s.checks), checks_needed=s.checks_needed)
         trials_mod.guard(s.name, root)  # the rule itself is pre-registered; the variant is the addendum's
         w0, w1 = rt.window(gate, hold)
         try:

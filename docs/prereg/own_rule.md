@@ -55,3 +55,26 @@ The engine's decision core with SimBroker, cost model v2, 15:50 fills where minu
 This rule has none and can never pass Gate B or C, whatever its result. Its runs log in family `custom`, variant
 `config_replay`, one trial per tested version. An owner who wants a verdict on one fixed choice freezes it as a rule card
 (decision 25), which has the full gate and the three-a-month budget. Never real money.
+
+## Amendment 1 (23 Dec 2026, before any run): more signals, shares, checks and decision days
+
+The owner, 23 Dec 2026, 12:41 Berlin: every setting other rule builders offer. Migration 0115; the code is
+`strategies/own_signals.py`. Every default is the rule above, unchanged. All values read rows up to the decision close.
+
+- **Up to three signals.** Four more, higher is better: `beats_market` (the 126-session return, less the stock's beta to
+  SPY over those sessions times SPY's return), `dip_in_trend` (the fall over the last 5 sessions, only above the
+  200-session average), `low_beta` (the smallest absolute beta to SPY over 252 sessions), `busy` (mean dollar volume of
+  the last 5 sessions over that of the 63 before).
+- **Shares** (`own_weight`, 1 to 100 each) are divided by their sum. **Score:** `place`, the weighted mean of the
+  percentile ranks; or `distance`, the weighted mean of each value's standard score among the eligible stocks, cut at 3.
+  A stock needs a value for every signal.
+- **Seven checks, for buying only,** each off by default: raw close at least 5 to 1,000 dollars; 20-day dollar volume at
+  least 50 to 5,000 million; no one-day move above 3 to 50% in 90 sessions; above the 50, 100 or 200-session average;
+  within 1 to 80% of the highest close of 252 sessions; Wilder's 14-day RSI at most 50 to 95; above the close of 126
+  sessions ago. All, all but one, or any 3 of those switched on must hold. A value that is missing does not pass.
+  The buy band is the top share of the stocks that pass. A holding is never sold because a check fails: it is judged
+  by its place among all eligible stocks.
+- **For every Custom rule:** also every two weeks (the even weeks, in which the rule resizes) and quarterly (the first
+  session of January, April, July and October); the weekday the orders go out, with the two weekly rhythms; and at most 1
+  to 50 stocks not yet held in one decision, best first.
+- **Neighbours, fill model and pass marks:** unchanged. No choice offered here has passed a test.

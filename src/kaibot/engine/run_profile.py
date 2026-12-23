@@ -35,7 +35,11 @@ KINDS = ("default", "guided", "flexible", "custom")
 # B5 (#1909): Custom's stocks, rule and daily loss cap (engine/profile_rules.py)
 RULE_KEYS: frozenset[str] = frozenset({"universe", "universe_sectors", "universe_exclude", "rule", "enter_top_pct",
                                        "exit_top_pct", "atr_risk_pct", "schedule", "trend_exit", "daily_loss_pct",
-                                       "own_signal", "own_signal_2", "stop_loss_pct", "take_profit_pct"})
+                                       "own_signal", "own_signal_2", "stop_loss_pct", "take_profit_pct",
+                                       "trade_day", "new_names_max", "own_signal_3", "own_weight", "own_weight_2",
+                                       "own_weight_3", "own_score", "check_price_min", "check_traded_min",
+                                       "check_jump_max", "check_average", "check_near_high", "check_rsi_max",
+                                       "check_rise_6m", "checks_needed"})
 # B4 (#1908): the per-run net switches the engine honours (Custom only).
 NET_SWITCHES: frozenset[str] = frozenset({"pass_cap", "net_auto_halts"})
 # B4 part 2: read by the backup guard (engine/watchdog.py, `main_run_net_off`) and by the database dead-man (0109)
