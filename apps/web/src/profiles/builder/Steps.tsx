@@ -1,22 +1,20 @@
 // The bodies of steps 2 to 11 (approved designs, 23 Dec 2026). Every value goes through the same rows, ranges and refusals as
 // before (custom/controls.tsx, model.ts); a setting the engine does not read yet is drawn and closed.
 import { RadioGroup } from "../../components/ConfigControls";
-import { money } from "../../lib/fmt";
 import type { ProfileField } from "../custom/contract";
 import { SOON } from "../custom/controls";
 import { Icon, ICON } from "../custom/icons";
 import { Slider } from "../custom/inputs";
 import { PastTestSwitch } from "../custom/PastTest";
 import { TEST_KEY, hasTest, testOn } from "../custom/usePastTest";
-import { label, onValue, levelOf, risk } from "../custom/model";
-import { count, fromSettings } from "../custom/universe";
-import { CHECKS, ICONS, MAX_SIGNALS, SIGNALS, checkOn, lines, ownRuleLive, picked, reshared, signalOf, toggled, withPicked, type Picked } from "./model";
+import { label, risk } from "../custom/model";
+import { ICONS, MAX_SIGNALS, SIGNALS, lines, ownRuleLive, picked, reshared, signalOf, toggled, withPicked, type Picked } from "./model";
 import { Card, Choice, Mark, Rows, Segment, Switched, Tick, field, isLive, type B } from "./Parts";
-import { Band, Bars, CurvePic, MarketPic, ProfitPic, StopPic, potRows } from "./Pics";
+import { Band, Bars, CurvePic, MarketPic, ProfitPic, StopPic } from "./Pics";
+import { STOP_KINDS, checkRows, lossRows, many, potRows, stopAs, waitOptions, type StopKind } from "./pictures";
+import { ALWAYS, DAILY, NEW_RUN, SWINGS } from "./words";
 
 const HUES = ["s1", "s2", "s3"];
-/** The stocks the rule may buy from; a list whose size is not known yet counts as the S&P 500's 500 in the examples. */
-const many = (b: B) => count(fromSettings(b.c.eff), b.lists) || 500;
 
 export function SignalsStep({ b, add }: { b: B; add: () => void }) {
   const xs = picked(b.c.eff), own = ownRuleLive(b.caps), w = field(b, "own_weight");
@@ -39,7 +37,7 @@ export function SignalsStep({ b, add }: { b: B; add: () => void }) {
         </Card>
         {!own && <Card><Rows b={b} keys={["rule"]} /></Card>}</div>
         <div><Card title="How scores are added up">{xs.length > 1 || !own ? <Choice b={b} k="own_score" icons={{ place: ICONS.list, distance: ICONS.size }} /> : <p className="muted">With one signal there is nothing to add up. Add a second one to choose.</p>}</Card>
-          {b.editing && own && <p className="muted bld-cap">A run that holds stocks keeps the signals that bought them. After a change here it buys nothing more: start a new run to use the new ones.</p>}</div>
+          {b.editing && own && <p className="muted bld-cap">{NEW_RUN}</p>}</div>
       </div>
     </>
   );
@@ -61,16 +59,13 @@ export function AddSignal({ b, done }: { b: B; done: () => void }) {
   );
 }
 
-/** A made-up share of stocks that pass each check, only for the example bars. */
-const PASS: Record<string, number> = { check_price_min: 0.98, check_traded_min: 0.94, check_jump_max: 0.96, check_average: 0.72, check_near_high: 0.86, check_rsi_max: 0.95, check_rise_6m: 0.68 };
 export function ChecksStep({ b }: { b: B }) {
-  const eff = b.c.eff, of = many(b), on = CHECKS.filter((k) => checkOn(eff, k)), one = on.reduce((p, k) => p * PASS[k], 1);
-  const pass = eff.checks_needed === "all" ? one : Math.min(1, one * (eff.checks_needed === "any_3" ? 1.6 : 1.25)), left = Math.round(of * pass), buy = Math.round((left * Number(eff.enter_top_pct ?? 20)) / 100);
+  const eff = b.c.eff;
   const avg = eff.check_average !== "none" && eff.check_average != null;
   return (
     <div className="bld-cols">
       <div>
-        <Card title="What is left"><Bars rows={[{ name: "In your stocks", value: String(of), share: 100, tone: "h" }, { name: "Pass the checks", value: String(left), share: (left / of) * 100, tone: "h" }, { name: "Good enough to buy", value: String(buy), share: (buy / of) * 100, tone: "h" }]} foot={<p className="muted bld-cap">Example numbers.</p>} /></Card>
+        <Card title="What is left"><Bars rows={checkRows(eff, many(eff, b.lists))} foot={<p className="muted bld-cap">Example numbers.</p>} /></Card>
         <Card title="How many must pass"><Segment b={b} k="checks_needed" />{!isLive(b, "checks_needed") && <p className="cp-soon">{SOON}</p>}</Card>
         <Card title="Basics"><Rows b={b} keys={["check_price_min", "check_traded_min", "check_jump_max"]} /></Card>
       </div>
@@ -83,7 +78,7 @@ export function ChecksStep({ b }: { b: B }) {
 }
 
 export function MarketStep({ b }: { b: B }) {
-  const eff = b.c.eff, on = eff.market_filter !== false, any = on || eff.market_fall_pct != null, l = lines(b.caps, eff, b.lists).market, wait = Number(eff.market_wait_days) || 1, mf = field(b, "market_filter");
+  const eff = b.c.eff, on = eff.market_filter !== false, any = on || eff.market_fall_pct != null, l = lines(b.caps, eff, b.lists).market, mf = field(b, "market_filter");
   const act = isLive(b, "market_action");
   return (
     <>
@@ -93,7 +88,7 @@ export function MarketStep({ b }: { b: B }) {
           <Switched b={b} k="market_filter" on={on} name="Below its average" sub="The S&P 500 fund (SPY) closes under its own average." risk={mf ? risk(mf) : undefined} onChange={(x) => b.c.set("market_filter", x)}><Segment b={b} k="market_avg_days" />{!isLive(b, "market_avg_days") && <p className="cp-soon">Other lengths: {SOON}.</p>}</Switched>
           <Rows b={b} keys={["market_fall_pct"]} />
           <div className={`cp-row${isLive(b, "market_wait_days") ? "" : " is-soon"}`}><span className="cp-row-name"><b>Wait to be sure</b><span className="muted cp-sent">It must stay weak this many days before anything happens.{!isLive(b, "market_wait_days") && <> <span className="cp-soon">{SOON}</span></>}</span></span>
-            <Segment b={b} k="market_wait_days" name="Days to wait" values={[...new Set([1, 3, 5, wait])].sort((x, y) => x - y).map((n) => ({ value: n, label: `${n} day${n === 1 ? "" : "s"}` }))} /></div>
+            <Segment b={b} k="market_wait_days" name="Days to wait" values={waitOptions(eff)} /></div>
         </Card></div>
         <div><Card title="Then do this">{any || !act ? <Choice b={b} k="market_action" icons={{ stop_buying: ICONS.minus, hold_half: ICONS.half, sell_all: ICONS.sell }} /> : <p className="muted">Nothing counts as weak now, so it always buys.</p>}</Card>
           <Card><Rows b={b} keys={["market_come_back"]} /></Card></div>
@@ -106,7 +101,7 @@ export function BuyingStep({ b }: { b: B }) {
   const s = b.c.eff.schedule, days = isLive(b, "trade_day");
   return (
     <div className="bld-cols">
-      <div><Card title="Every stock, best to worst"><Band eff={b.c.eff} of={many(b)} /><Rows b={b} keys={["enter_top_pct", "new_names_max"]} /></Card></div>
+      <div><Card title="Every stock, best to worst"><Band eff={b.c.eff} of={many(b.c.eff, b.lists)} /><Rows b={b} keys={["enter_top_pct", "new_names_max"]} /></Card></div>
       <div><Card title="When it decides"><Rows b={b} keys={["schedule"]} />{(!days || s === "weekly" || s === "two_weeks") && <Rows b={b} keys={["trade_day"]} />}</Card>
         <Card><Rows b={b} keys={["rebuy_wait_days"]} /></Card></div>
     </div>
@@ -128,20 +123,17 @@ export function SizeStep({ b }: { b: B }) {
   );
 }
 
-const DAILY = "Checked every trading day on the closing price, sold near the next close. After a sudden drop the loss can be bigger than the number you set.";
-const KINDS = [{ value: "fixed", label: "A fixed %" }, { value: "swings", label: "By its own swings" }];
 export function StopStep({ b }: { b: B }) {
-  const eff = b.c.eff, swings = eff.stop_swings != null, on = eff.stop_loss_pct != null || swings, lv = levelOf(eff);
-  const put = (kind: "fixed" | "swings" | null) => { const a = field(b, "stop_loss_pct")!, s = field(b, "stop_swings")!; b.c.setMany({ stop_loss_pct: kind === "fixed" ? (eff.stop_loss_pct ?? onValue(a, lv)) : null, stop_swings: kind === "swings" ? (eff.stop_swings ?? onValue(s, lv)) : null }); };
+  const eff = b.c.eff, swings = eff.stop_swings != null, on = eff.stop_loss_pct != null || swings, put = (kind: StopKind | null) => b.c.setMany(stopAs(b.caps, eff, kind));
   const cur = swings ? "swings" : "fixed", f = field(b, swings ? "stop_swings" : "stop_loss_pct");
   return (
     <>
       <Card title="How it protects each stock" sub="Made-up prices. The dot is where it is sold."><StopPic eff={eff} /></Card>
       <div className="bld-cols">
         <div><Card><Switched b={b} k="stop_loss_pct" on={on} onChange={(x) => put(x ? "fixed" : null)}>
-          <RadioGroup<string> label="Kind of stop" className="seg cp-seg" value={cur} onChange={(v) => put(v as "fixed" | "swings")} options={KINDS.map((k) => ({ ...k, disabled: b.busy || !isLive(b, "stop_swings") }))} />
+          <RadioGroup<string> label="Kind of stop" className="seg cp-seg" value={cur} onChange={(v) => put(v as StopKind)} options={STOP_KINDS.map((k) => ({ ...k, disabled: b.busy || !isLive(b, "stop_swings") }))} />
           {f && <><span className="sr-only" id="bld-stop-l">{label(f)}</span><Slider f={f} value={Number(eff[f.key])} disabled={b.busy} labelId="bld-stop-l" error={b.ctx.errors[f.key]} onBad={(x) => b.ctx.invalid(f.key, x)} onValue={(n) => b.c.set(f.key, n)} /></>}
-          <p className="muted bld-cap">{swings ? "In normal days' moves of that stock: a jumpy one gets more room, a calm one less." : "“By its own swings” gives a jumpy stock more room and a calm one less."}</p>
+          <p className="muted bld-cap">{swings ? SWINGS.on : SWINGS.off}</p>
         </Switched></Card>
         <Card><Rows b={b} keys={["break_even_pct"]} /></Card></div>
         <div><Card><Rows b={b} keys={["trailing_stop_pct"]} /></Card><Card><Rows b={b} keys={["stop_sell_part"]} /></Card>
@@ -166,20 +158,16 @@ export function ProfitStep({ b }: { b: B }) {
   );
 }
 
-const POT = 100_000;
 export function LossStep({ b }: { b: B }) {
-  const eff = b.c.eff, at = (k: string) => (typeof eff[k] === "number" ? money(POT * (1 - (eff[k] as number) / 100)) : null);
-  const rows = ([["Peak", money(POT), "gain"], ["No buys today", at("daily_loss_pct"), "warn"], ["No buys this week", at("week_loss_pct"), "warn"], ["No buys this month", at("month_loss_pct"), "warn"], ["Run ends", at("run_end_pct"), "loss"]] as const).filter((r) => r[1] !== null);
   return (
     <div className="bld-cols">
-      <div><Card title="With a $100,000 pot"><dl className="bld-pot">{rows.map(([t, v, tone]) => <div key={t}><i className={tone} aria-hidden="true" /><dt>{t}</dt><dd className="num">{v}</dd></div>)}</dl></Card>
+      <div><Card title="With a $100,000 pot"><dl className="bld-pot">{lossRows(b.c.eff).map((r) => <div key={r.name}><i className={r.tone} aria-hidden="true" /><dt>{r.name}</dt><dd className="num">{r.value}</dd></div>)}</dl></Card>
         <Card title="The whole pot loses"><Rows b={b} keys={["daily_loss_pct", "week_loss_pct", "month_loss_pct"]} /></Card></div>
       <div><Card><Rows b={b} keys={["run_end_pct"]} /></Card><Card><Rows b={b} keys={["losing_sales_max"]} /></Card><Card><Rows b={b} keys={["orders_max", "pass_cap"]} /></Card></div>
     </div>
   );
 }
 
-const ALWAYS = ["Paper money only", "One kaibo at a time", "No AI sets a price, a size, a stop or an exit", "No borrowing, no betting on falls", "Your Stop and sell button"];
 export function NetsStep({ b }: { b: B }) {
   return (
     <>

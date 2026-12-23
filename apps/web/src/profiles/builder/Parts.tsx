@@ -4,17 +4,14 @@ import { useId, type ReactNode } from "react";
 import { RadioGroup } from "../../components/ConfigControls";
 import { StockBadge } from "../../components/StockBadge";
 import { shortName } from "../../lib/companies";
-import type { Capabilities, ProfileField } from "../custom/contract";
-import { SOON, SettingRow, type RowCtx } from "../custom/controls";
+import type { ProfileField } from "../custom/contract";
+import { SOON, SettingRow } from "../custom/controls";
 import { Icon } from "../custom/icons";
 import { Toggle } from "../custom/inputs";
 import { fieldMap, label, optionLabel, sentence, WORDS } from "../custom/model";
-import type { ListRef } from "../custom/universe";
-import type { useCustom } from "../custom/useCustom";
 import { ICONS } from "./model";
-
-/** What every step gets. `wide`: two columns and the rail; `go`: open a step. */
-export interface B { caps: Capabilities; c: ReturnType<typeof useCustom>; ctx: RowCtx; busy: boolean; lists: ListRef[]; listsState: "loading" | "failed" | "ready"; wide: boolean; editing: boolean }
+import type { B } from "./useBuilder";
+export type { B } from "./useBuilder";
 
 export const Mark = ({ d, size = 40 }: { d: string; size?: number }) => <span className="bld-mark" style={{ width: size, height: size }}><Icon d={d} size={Math.round(size * 0.5)} /></span>;
 export const Tick = () => <span className="bld-tick" aria-hidden="true"><Icon d={ICONS.check} size={15} /></span>;

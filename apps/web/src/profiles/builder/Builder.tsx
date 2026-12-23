@@ -6,38 +6,28 @@
 import "../profiles.css";
 import "../custom/custom.css";
 import "./builder.css";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useId, useRef } from "react";
 import { Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Back } from "../../components/Back";
 import { Skeleton } from "../../components/Skeleton";
 import { ErrorState } from "../../components/States";
 import { newKey } from "../../lib/intentkey";
 import { useLayout } from "../../lib/useLayout";
-import { PK, profilesRpc as profiles } from "../rpc";
-import { freeName } from "../useStart";
-import type { Capabilities, ProfileDetail, SaveResult, Settings } from "../custom/contract";
-import type { RowCtx } from "../custom/controls";
-import { testOn, trialsKey } from "../custom/usePastTest";
-import { effective } from "../custom/model";
+import type { Capabilities, ProfileDetail } from "../custom/contract";
+import { Icon } from "../custom/icons";
 import { Missing, SaveLine } from "../custom/parts";
-import { profileKey, testedWords, useCaps } from "../custom/useCaps";
+import { profileKey, testedWords } from "../custom/useCaps";
 import { profilesRpc } from "../custom/profilesRpc";
 import { TypedConfirm } from "../custom/TypedConfirm";
-import { useLists } from "../custom/useUniverse";
-import { NO_ANSWER_SAVE, takeNewer, useCustom } from "../custom/useCustom";
-import { withBuilder } from "./fields";
-import { draftOf, dropDraft, editKey, keepDraft, type Draft } from "./drafts";
+import { editKey } from "./drafts";
 import { AllSteps, NetWord, Rail, StepBoard, StepRows, Would } from "./Frame";
-import { ICONS, STEPS, autoName, lines, stepIndex, stepOfKey } from "./model";
-import { Card, Rows, type B } from "./Parts";
-import { Icon } from "../custom/icons";
+import { ICONS, STEPS } from "./model";
+import { Card, Rows } from "./Parts";
+import { RULES_HOME, draftPath, savedPath } from "./paths";
 import { StocksStep } from "./Stocks";
 import { AddSignal, BuyingStep, ChecksStep, LossStep, MarketStep, NetsOffCard, NetsStep, ProfitStep, SignalsStep, SizeStep, StopStep, TestStep } from "./Steps";
-
-export const RULES_HOME = "/rule/rules";
-export const savedPath = (id: number) => `/profiles/custom/${id}`;
-export const draftPath = (key: string, s?: string) => `/profiles/custom?d=${encodeURIComponent(key)}${s ? `&s=${s}` : ""}`;
+import { useBuilder, useBuilderCapsQuery } from "./useBuilder";
 
 /** A new rule, or an unfinished one: its draft is named in the address. */
 export function NewBuilder() {
@@ -61,63 +51,20 @@ export function EditBuilder() {
 }
 type Ready = { wait: null; data: Capabilities } | { wait: React.JSX.Element; data: null };
 export function useBuilderCaps(): Ready {
-  const q = useCaps(), data = useMemo(() => (q.data ? withBuilder(q.data) : null), [q.data]);
-  if (q.isPending) return { wait: <Skeleton />, data: null };
-  if (q.isError && !q.data) return { wait: <ErrorState what="The rule settings" error={q.error} retry={() => void q.refetch()} />, data: null };
-  return data ? { wait: null, data } : { wait: <Missing />, data: null };
+  const q = useBuilderCapsQuery();
+  if (q.pending) return { wait: <Skeleton />, data: null };
+  if (q.error) return { wait: <ErrorState what="The rule settings" error={q.error} retry={q.refetch} />, data: null };
+  return q.data ? { wait: null, data: q.data } : { wait: <Missing />, data: null };
 }
 
 function Builder({ caps, draftKey, saved: now }: { caps: Capabilities; draftKey: string; saved: ProfileDetail | null }) {
-  // the version this page started from: a newer one read later is only taken over when nothing here is lost by it (W10-2)
-  const [saved, setSaved] = useState(now);
-  const nav = useNavigate(), qc = useQueryClient(), wide = useLayout() !== "phone", nameId = useId();
-  const [sp, setSp] = useSearchParams();
-  const [old] = useState<Draft | null>(() => { const d = draftOf(draftKey); return d && d.id === (saved?.id ?? null) && d.base === (saved?.version ?? null) ? d : null; });
-  const s = sp.get("s"), all = s === "all" && !wide, was = useRef(stepIndex(old?.step ?? null)), at = s && s !== "all" ? stepIndex(s) : was.current, adding = at === 1 && sp.get("add") === "1", step = STEPS[at], last = at === STEPS.length - 1;
-  was.current = at; // the list of steps goes back to the step it was opened from
-  const [seen, setSeen] = useState(Math.max(old?.seen ?? 0, saved ? STEPS.length : at + 1));
-  const [typed, setTyped] = useState<string | null>(old?.name ?? saved?.name ?? null);
-  const [touched, setTouched] = useState(old !== null);
-  const [stepOf, setStepOf] = useState<"fwd" | "back" | null>(null);
-  const gone = useRef(false), head = useRef<HTMLHeadingElement>(null), first = useRef(true);
-  const list = useQuery({ queryKey: PK.list, queryFn: profiles.list, retry: false, staleTime: 60_000 }), lists = useLists();
-  const start: Settings = old?.settings ?? saved?.settings ?? {};
-  const onSaved = (r: SaveResult) => {
-    gone.current = true; dropDraft(draftKey);
-    qc.setQueryData(profileKey(r.id), (o: ProfileDetail | undefined) => ({ ...(o ?? saved ?? {}), ...r, versions: o?.versions ?? saved?.versions ?? [] } as ProfileDetail));
-    void qc.invalidateQueries({ queryKey: profileKey(r.id) }); void qc.invalidateQueries({ queryKey: trialsKey(r.id) }); void qc.invalidateQueries({ queryKey: PK.list });
-    nav(savedPath(r.id), { replace: true, state: { saved: r.version } });
-  };
-  const auto = useRef("");
-  const name = typed ?? auto.current;
-  const c = useCustom(caps, start, { id: saved?.id ?? null, name, baseVersion: saved?.version ?? null, onSaved });
-  // a save without an answer: the rule is read again, and when it holds this save the page goes on as after a normal one
-  const newer = now && saved ? takeNewer(caps, now, saved, c) : null, lost = c.state.kind === "refused" && c.state.text === NO_ANSWER_SAVE;
-  if (newer) setSaved(now);
-  useEffect(() => { if (lost && saved) void qc.invalidateQueries({ queryKey: profileKey(saved.id) }); }, [lost]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (c.state.kind === "saved" && now && !gone.current) onSaved({ ...now, saved: true, level_change_queued: false } as SaveResult); }, [c.state]); // eslint-disable-line react-hooks/exhaustive-deps
-  auto.current = freeName(autoName(c.eff), list.data ?? []);
-  const shown = typed ?? auto.current, busy = c.state.kind === "saving";
-  const base = useMemo(() => (saved ? effective(caps, saved.settings) : null), [caps, saved]);
-  const ctx: RowCtx = { caps, eff: c.eff, base, busy, errors: c.errors, set: (k, v) => { setTouched(true); c.set(k, v); }, invalid: c.invalid };
-  const b: B = { caps, ctx, busy, wide, editing: !!saved, lists: lists.data ?? [], listsState: lists.isPending ? "loading" : lists.isError ? "failed" : "ready",
-    c: { ...c, set: ctx.set, setMany: (v) => { setTouched(true); c.setMany(v); } } };
-  const words = lines(caps, c.eff, b.lists);
-
-  const go = (i: number, more?: Record<string, string>) => {
-    const to = Math.max(0, Math.min(STEPS.length - 1, i));
-    setStepOf(to >= at ? "fwd" : "back"); setSeen((n) => Math.max(n, to + 1)); if (to !== at) setTouched(true);
-    setSp({ ...(saved ? {} : { d: draftKey }), s: STEPS[to].id, ...more });
-  };
-  // every change is kept on this device; nothing is written for a rule that was only opened
-  useEffect(() => { if (touched && !gone.current) keepDraft({ key: draftKey, id: saved?.id ?? null, base: saved?.version ?? null, name: typed, settings: c.draft, step: step.id, seen }); }, [touched, c.draft, typed, step.id, seen]); // eslint-disable-line react-hooks/exhaustive-deps
+  const nav = useNavigate(), wide = useLayout() !== "phone", nameId = useId(), [sp, setSp] = useSearchParams(), head = useRef<HTMLHeadingElement>(null), first = useRef(true);
+  const x = useBuilder({ caps, draftKey, now, s: sp.get("s"), add: sp.get("add"), wide, move: (to) => setSp(to), done: (r) => nav(savedPath(r.id), { replace: true, state: { saved: r.version } }) });
+  const { b, c, saved, at, all, adding, step, last, seen, stepOf, touched, go, words, off, busy, name: shown } = x;
   useEffect(() => { if (first.current) { first.current = false; return; } window.scrollTo?.(0, 0); head.current?.focus({ preventScroll: true }); }, [at, all, adding]);
-  // a setting the server refused opens on its own step
-  useEffect(() => { if (c.state.kind === "refused" && c.state.key && c.state.key !== "name") { const i = stepOfKey(c.state.key); if (i >= 0) go(i); } }, [c.state]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const off = c.offFields.length, tests = testOn(caps, c.eff), nameBad = c.state.kind === "refused" && c.state.key === "name";
   const review = () => {
-    const nameCard = <Card><label className="bld-lab" htmlFor={nameId}>Name</label><input id={nameId} type="text" value={shown} maxLength={40} disabled={busy} aria-invalid={nameBad || undefined} onChange={(e) => { setTouched(true); setTyped(e.currentTarget.value); }} /></Card>;
+    const nameCard = <Card><label className="bld-lab" htmlFor={nameId}>Name</label><input id={nameId} type="text" value={shown} maxLength={40} disabled={busy} aria-invalid={x.nameBad || undefined} onChange={(e) => x.rename(e.currentTarget.value)} /></Card>;
     const tell = <Card><Rows b={b} keys={["notify_trades"]} /></Card>, would = <Would eff={c.eff} lists={b.lists} wide={false} />;
     return (
       <>
@@ -125,40 +72,37 @@ function Builder({ caps, draftKey, saved: now }: { caps: Capabilities; draftKey:
         {off > 0 && <NetsOffCard b={b} />}
         {wide ? <StepBoard words={words} edit={go} /> : <Card><StepRows words={words} edit={go} /></Card>}
         {would}{!wide && tell}
-        <p className="muted bld-cap">{testedWords(tests)} You pick the pot and start it on the next page.</p>
+        <p className="muted bld-cap">{testedWords(x.tests)} You pick the pot and start it on the next page.</p>
         <SaveLine state={c.state} />
-        {c.blocked && <p className="cp-err" role="alert">Fix the values marked in red first. {Object.values(c.errors).join(" ")}</p>}
+        {x.fix && <p className="cp-err" role="alert">{x.fix}</p>}
       </>
     );
   };
   const body = all ? <AllSteps words={words} go={go} /> : adding ? <AddSignal b={b} done={() => go(1)} />
     : [<StocksStep key="0" b={b} />, <SignalsStep key="1" b={b} add={() => go(1, { add: "1" })} />, <ChecksStep key="2" b={b} />, <MarketStep key="3" b={b} />, <BuyingStep key="4" b={b} />, <SizeStep key="5" b={b} />,
       <StopStep key="6" b={b} />, <ProfitStep key="7" b={b} />, <LossStep key="8" b={b} />, <NetsStep key="9" b={b} />, <TestStep key="10" b={b} />][at] ?? review();
-  const title = all ? "All steps" : adding ? "Add a signal" : step.title;
-  const picks = !last && !all && (wide || at === 1 || at === 4);
-  const back = () => (adding ? go(1) : at ? go(at - 1) : nav(saved ? savedPath(saved.id) : RULES_HOME));
-  const why = c.state.kind === "refused" && !last ? c.state.text : null;
+  const back = () => { if (!x.back()) nav(saved ? savedPath(saved.id) : RULES_HOME); };
 
   return (
     <div className={`bld bld-h-${step.id}${wide ? " is-wide" : ""}`}>
       {!wide && <div className="bld-pin">
-        <div className="bld-line"><button type="button" aria-expanded={all} onClick={() => (all ? go(at) : setSp({ ...(saved ? {} : { d: draftKey }), s: "all" }))}><Icon d={ICONS.list} size={17} /> {all ? "All steps" : `Step ${at + 1} of ${STEPS.length}`}</button><NetWord off={off} /></div>
-        <div className="bld-seg12" aria-hidden="true">{STEPS.map((x, i) => <i key={x.id} className={i <= at ? "on" : undefined} />)}</div></div>}
+        <div className="bld-line"><button type="button" aria-expanded={all} onClick={x.toggleAll}><Icon d={ICONS.list} size={17} /> {all ? "All steps" : `Step ${at + 1} of ${STEPS.length}`}</button><NetWord off={off} /></div>
+        <div className="bld-seg12" aria-hidden="true">{STEPS.map((y, i) => <i key={y.id} className={i <= at ? "on" : undefined} />)}</div></div>}
       {wide && <Rail at={at} seen={seen} words={words} go={go} />}
       <div className="bld-main">
         {all && <Back to={RULES_HOME} label="Rules" />}
-        <h1 className="page-title" tabIndex={-1} ref={head}>{title}</h1>
-        {why && <p className="cp-err" role="alert">{why}</p>}
+        <h1 className="page-title" tabIndex={-1} ref={head}>{x.title}</h1>
+        {x.why && <p className="cp-err" role="alert">{x.why}</p>}
         <div className="bld-flex">
-          <div key={`${at}${adding}${all}`} className={`bld-body${stepOf ? ` cp-${stepOf}` : ""}`}>{body}{picks && !wide && !adding && <Would eff={c.eff} lists={b.lists} wide={false} />}</div>
-          {picks && wide && <aside className="bld-aside"><Would eff={c.eff} lists={b.lists} wide /></aside>}
+          <div key={`${at}${adding}${all}`} className={`bld-body${stepOf ? ` cp-${stepOf}` : ""}`}>{body}{x.picks && !wide && !adding && <Would eff={c.eff} lists={b.lists} wide={false} />}</div>
+          {x.picks && wide && <aside className="bld-aside"><Would eff={c.eff} lists={b.lists} wide /></aside>}
         </div>
       </div>
       {!all && <div className="bld-foot">
         {wide && <><b className="bld-foot-n">{shown}</b><span className="muted bld-cap">{touched ? "Saved as a draft on this device" : saved ? `Version ${saved.version}` : "Nothing saved yet"}</span><NetWord off={off} /><span className="bld-gap" /></>}
         <button type="button" disabled={busy} onClick={back}>Back</button>
         {wide && !last && <button type="button" onClick={() => go(STEPS.length - 1)}>Skip to review</button>}
-        {last ? <button type="button" className="primary" disabled={busy || c.blocked || !shown.trim()} onClick={c.save}>{busy ? "Saving…" : "Save rule"}</button>
+        {last ? <button type="button" className="primary" disabled={x.cannotSave} onClick={c.save}>{busy ? "Saving…" : "Save rule"}</button>
           : <button type="button" className="primary" onClick={() => go(at + 1)}>Next: {STEPS[at + 1].name}</button>}
       </div>}
       <TypedConfirm open={c.state.kind === "confirm" || (busy && c.off.length > 0)} nets={c.offFields} busy={busy} onConfirm={c.confirm} onKeep={c.keepOn} onClose={c.cancel} />
