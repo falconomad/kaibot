@@ -91,6 +91,13 @@ export function defaultRun<T extends Pick<Run, "kind" | "status" | "started_on">
   return runs.find((r) => r.kind === "paper" && r.status !== "scheduled" && !!r.started_on) ?? first;
 }
 
+/** The run in progress: the one a command acts on (kb_command carries no run), read as the engine reads it (store.py
+ *  active_run; migration 0110 current_run_id): the newest paper run that is scheduled, running or paused. Safety is always
+ *  about this one, whatever run the other pages show (W10-1). */
+export function liveRun<T extends Pick<Run, "id" | "kind" | "status">>(runs: readonly T[]): T | undefined {
+  return runs.reduce<T | undefined>((a, r) => (r.kind === "paper" && ["scheduled", "running", "paused"].includes(r.status) && (!a || r.id > a.id) ? r : a), undefined);
+}
+
 /** v4 (Product, 16 Nov 2026): a run that a limit ended is a red kind on the phone bar. A run you stopped, or one
  *  replaced by a new run, is not: nothing went wrong. The engine ends a run with status "ended" and the reason
  *  "drawdown N% from peak" (engine/core.py), or marks it "halted". */

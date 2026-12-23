@@ -33,7 +33,7 @@ describe("Sell everything confirmation", () => {
     const sheet = q('[role="dialog"]')!;
     expect(sheet.textContent).toContain("Sell everything and end this run?");
     expect(sheet.textContent).toContain("kaibo will sell all 4 stocks (about $3,052) at the market price.");
-    expect(sheet.textContent).toContain("This ends the run that started on Mon 16 Nov. It cannot be resumed.");
+    expect(sheet.textContent).toContain("This ends Paper 1, which started on Mon 16 Nov. It cannot be resumed.");
     expect(document.activeElement?.textContent).toBe("Keep running");
     expect(btn("Sell all 4 and end the run")!.className).toBe("danger");
     await press("Escape");

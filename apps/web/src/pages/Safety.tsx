@@ -1,6 +1,6 @@
 import "./safety.css";
 import { RunBadges } from "../profiles/RunBadges";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ListCard, ListLoading, ListRow, SectionHead, StatusCard } from "../components/Cards";
 import type { TileIcon, Tone } from "../components/Tiles";
 import { runFacts, useRunProfile } from "../profiles/runs";
@@ -39,6 +39,8 @@ import { type ShadowFailing } from "../lib/haltfeed";
 import { KIND_TONE, NEWS, NO_RECON, PROC, budgetView, eventDetail, eventText, failingLine, failingText, procView, profileLine, type safetyView, usd, versionView, type Kv } from "../lib/safetyview";
 export { SAFETY_NET_TEXT, WATCHDOG_TEXT, procState, shortHost } from "../lib/safetyview";
 import { Controls } from "./Controls";
+import { SafetyFallback } from "../components/SafetyFallback";
+import { MAYBE_LIVE_RUN, NO_LIVE_RUN, UNREAD_RUN, controlsFor } from "../lib/controlwords";
 
 function Proc({ h }: { h: Heartbeat }) {
   const p = procView(h);
@@ -135,11 +137,12 @@ export function Health() {
   const q = useQuery({ queryKey: ["health"], queryFn: api.health, ...poll(15_000) });
   // W6-3 / B6-1 (#1577, #1517): the last-resort stop's readiness from migration 0093 (null until it is applied)
   const dm = useQuery({ queryKey: ["deadman_state"], queryFn: () => api.deadmanState().then(readDeadmanState), retry: false, ...poll(60_000) });
-  const { run, overview, risk, red, link, stops = UNKNOWN_STOPS, overviewError, retryOverview } = useRunCtx();
+  const { run, viewed, runsUnread, overview, risk, red, link, stops = UNKNOWN_STOPS, overviewError, retryOverview } = useRunCtx();
   const paper = run.kind === "paper", rp = useRunProfile(run.id, paper), profile = runFacts(run, rp.data);
   useTick(5_000);
   // one sheet at a time, by its row; N3: a refused broker answer links to the books' one
   const [sheet, setSheet] = useState<string | null>(null), [tech, setTech] = useState(false);
+  const qc = useQueryClient(), [asking, setAsking] = useState(false); // a question is open in what stands in for the controls
   const eager = useContext(FoldsEager);
   const openBooks = (ev: { preventDefault(): void }) => { ev.preventDefault(); setSheet("books"); };
   const live = paper && ["scheduled", "running", "paused"].includes(run.status), loading = !q.data && !q.isError;
@@ -179,8 +182,10 @@ export function Health() {
         {lag && <FreshNote f={lag} what="Figures" />}
       </div>
       {/* the controls stand here in every state: Pause buying and Sell everything never wait for an answer (#1971, #1974) */}
-      <div className="safety-controls">{live && <>
-        <Controls run={run} overview={overview} dbDown={link?.dbDown} caption={pauseCaption(!!hero?.sells, !hero || !!chip?.live, seen, lost)} />
+      <div className="safety-controls">{asking || (!live && runsUnread) ? <SafetyFallback text={MAYBE_LIVE_RUN} retry={() => { void qc.invalidateQueries({ queryKey: ["runs"] }); }} onHeld={setAsking} />
+        : !live ? <p className="ctl-cap">{NO_LIVE_RUN}</p> : <>
+        <p className="ctl-cap">{controlsFor(run, viewed)}{runsUnread && <span className="warn-text"> {UNREAD_RUN}</span>}</p>
+        <Controls unread={runsUnread} run={run} overview={overview} dbDown={link?.dbDown} caption={pauseCaption(!!hero?.sells, !hero || !!chip?.live, seen, lost)} />
         {!overview && (overviewError ? <><ErrorState compact what="The run's figures" error={overviewError} retry={retryOverview} /><p className="muted" style={{ margin: 0 }}>{UNKNOWN_HOLDINGS}</p></>
           : <p className="ctl-cap" role="status">{LOADING_FIGURES}</p>)}</>}</div>
 

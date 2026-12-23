@@ -7,7 +7,7 @@ import { NAME } from "../brand/brand";
 import { api, type Health, type Overview, type Run } from "./api";
 import { type Kind } from "./commandstate";
 import { useCommands } from "./commandstore";
-import { flattenWords, pauseLine } from "./controlwords";
+import { flattenWords, pauseLine, runName } from "./controlwords";
 import { levelPlan } from "./derive";
 import { lastPauseCommand } from "./pausewords";
 import { commandText } from "./explain";
@@ -29,7 +29,7 @@ export const CONTROL_WORDS = {
   sending: "Sending…",
 } as const;
 /** "Sell everything" was asked for a run that is no longer the one on the screen. */
-export const movedText = (run: Run) => `Another run is on the screen now (${run.label ?? `Run ${run.id}`}), so the question was closed. Nothing was sent. Open it again if you mean this run.`;
+export const movedText = (run: Run) => `Another run is on the screen now (${runName(run)}), so the question was closed. Nothing was sent. Open it again if you mean this run.`;
 export const endedText = (run: Run) => `This run has ${run.status}${run.end_reason ? `: ${run.end_reason}` : ""}. Start a new paper run under Settings › Runs and profiles.`;
 
 /** W10-7: only an answer of the server says that a command was not taken; a lost connection says nothing about it. */
@@ -90,6 +90,13 @@ export function useControls(run: Run, read: Overview | undefined, dbDown = false
   // the confirmation is open only while the sale can still be asked for; once it closed it stays closed (#2097, 2)
   const open = confirm && (sale.on || c.sending !== null) && !ended;
   if (confirm && !open) setAsked(null);
+  // a command carries no run, so while the question is open the list is asked again: a run that starts meanwhile closes it (W10-1)
+  useEffect(() => {
+    if (!open) return;
+    const again = () => { void qc.invalidateQueries({ queryKey: ["runs"] }); }, id = setInterval(again, 5_000);
+    again();
+    return () => clearInterval(id);
+  }, [open, qc]);
   const line = ended ? null : pauseLine({ paused, pending: view.pending, sentAt: iso(view.sentAt), appliedAt: iso(c.changed) });
   const others = pending.filter((p) => p.kind !== "pause" && p.kind !== "resume");
   const unread = !held && !book.isPending;
@@ -116,7 +123,7 @@ export function useControls(run: Run, read: Overview | undefined, dbDown = false
     setConfirm: (open: boolean) => { if (open && cmd.isError) cmd.reset(); setConfirm(open); },
     /** "Loading what the run holds…": never a reason to hold the button back (#1971) */
     holdsLoading: (held?.stocks ?? null) === null && !unread,
-    words: () => flattenWords({ stocks: held?.stocks ?? null, value: held?.invested ?? null, unread, since: !!held && tradedSince(book.data?.session, new Date(serverNow())),
+    words: () => flattenWords({ name: runName(run), stocks: held?.stocks ?? null, value: held?.invested ?? null, unread, since: !!held && tradedSince(book.data?.session, new Date(serverNow())),
       started: run.started_on, newRun: overview.pending_commands.some((p) => p.kind === "new_run"), now: new Date(serverNow()), beat: overview.heartbeat.find((h) => h.process === "engine"),
       state: tradingState(run, overview, qc.getQueryData<Health>(["health"])?.events, serverNow(), globalThis.navigator?.onLine !== false, blind() ? NaN : null) }),
     sellEverything: () => send("flatten_and_stop"),
