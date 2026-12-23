@@ -55,6 +55,9 @@ begin
 end
 $kb_level$;
 
+set local lock_timeout = '5s';  -- audit 8 O8-9 (#2040): alter table kaibot.run and its index take a short ACCESS EXCLUSIVE lock.
+-- Behind a long reader every later read would queue: after 5 s the file fails, nothing changed; run it again
+
 -- ---------- 1) the kinds ----------
 create table if not exists kaibot.run_profile_kind (
   kind  text primary key check (kind in ('default', 'guided', 'flexible', 'custom')),
