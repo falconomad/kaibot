@@ -137,7 +137,7 @@ def blue_count(pg) -> int:
       const blue = getComputedStyle(probe).color; probe.remove();
       return [...document.querySelectorAll('main *')].filter((e) => {
         const s = getComputedStyle(e);
-        if (e.matches('.primary, .primary *, svg *, .rules-key, .rv-dots i')) return false;  // the chart's pot line is the chart colour; the tests left are figures
+        if (e.matches('.primary, .primary *, svg *, .bar i, .sw, .chart-point, .rules-key, .rv-dots i')) return false;  // chart colours: the pot's bar, line, key and end point; the tests left are figures
         return s.backgroundColor === blue || (s.borderTopColor === blue && s.borderTopWidth !== '0px' && s.borderTopStyle !== 'none');
       }).length; }""")
 
