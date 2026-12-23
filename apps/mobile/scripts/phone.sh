@@ -16,7 +16,11 @@ MINE="$HOME/.kaibo-phone"                                 # what this Mac rememb
 export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin" LANG="${LANG:-en_US.UTF-8}" EXPO_NO_TELEMETRY=1 EXPO_NO_GIT_STATUS=1
 say() { printf '\n%s\n' "$*"; }
 ok() { printf '  ok   %s\n' "$*"; }
-stop() { printf '\nStopped: %s\n' "$*" >&2; exit 1; }
+stop() { SAID=1; printf '\nStopped: %s\n' "$*" >&2; exit 1; }
+# Whatever ends this script without a sentence of its own still gets one (128 and more: she stopped it herself).
+SAID=""
+ending() { local c=$?; rm -f .expo-settings; [ $c = 0 ] || [ $c -ge 128 ] || [ -n "$SAID" ] || printf '\nStopped: something went wrong that this script does not know. Run it again; if it stops here again, send Claude the last 30 lines above.\n' >&2; }
+trap ending EXIT
 # at_least 26.4 26.2 -> no
 at_least() { [ "$(printf '%s\n%s\n' "$1" "$2" | sort -t. -k1,1n -k2,2n -k3,3n | head -1)" = "$1" ]; }
 # Behind everything else on this Mac: the engine runs here too.
@@ -38,7 +42,7 @@ quiet_hours() {
     if (["Sat", "Sun"].includes(p.weekday) || off.includes(`${p.year}-${p.month}-${p.day}`) || min < from || min >= to) process.exit(0);
     const at = (m) => new Date(now.getTime() + (m - min) * 60000).toTimeString().slice(0, 5);
     console.error(`\nStopped: the US market is open or opens soon, and kaibo works on this Mac. Build before ${at(from)} or after ${at(to)} today, or at the weekend.`);
-    process.exit(1);'
+    process.exit(1);' || { SAID=1; exit 1; }
 }
 # First build or not, some room must stay: the engine writes to the same disk.
 free_gb() {
@@ -317,10 +321,17 @@ key_in() {
   printf 'sdk.dir=%s\n' "$ANDROID_HOME" > android/local.properties
 }
 android() {
-  local tools adb phones abi=arm64-v8a apk="$OUT/kaibo.apk"
-  android_check; free_gb 20; settings; parts; project android Android; android_key; key_in
+  local tools adb seen phones abi=arm64-v8a apk="$OUT/kaibo.apk"
+  android_check
   adb="$ANDROID_HOME/platform-tools/adb"
-  phones=$("$adb" devices 2>/dev/null | awk 'NR > 1 && $2 == "device" { print $1 }')
+  seen=$("$adb" devices 2>/dev/null) || true
+  phones=$(awk 'NR > 1 && $2 == "device" { print $1 }' <<< "$seen")
+  # asked before the long build, not after it
+  if [ -z "$phones" ] && awk 'NR > 1 && $2 == "unauthorized" { f = 1 } END { exit !f }' <<< "$seen"; then
+    stop "the Android phone is connected but does not trust this Mac yet. Unlock it: it asks \"Allow USB debugging?\"; tick \"Always allow from this computer\" and tap Allow. If it does not ask, pull the cable out and put it in again. Then run this again. (Only want the app file? Run this without the phone.)"
+  fi
+  if [ -n "$phones" ]; then ok "Android phone connected"; else ok "no Android phone connected: you get the app as a file"; fi
+  free_gb 20; settings; parts; project android Android; android_key; key_in
   if [ -n "$phones" ]; then abi=$("$adb" -s "$(echo "$phones" | head -1)" shell getprop ro.product.cpu.abi 2>/dev/null | tr -d '\r') || true; fi
   say "Building the Android app. It takes 15 to 40 minutes."
   (cd android && low ./gradlew --no-daemon --max-workers=2 --console=plain -PreactNativeArchitectures="${abi:-arm64-v8a}" :app:assembleRelease) \
@@ -333,11 +344,11 @@ android() {
   mkdir -p "$HOME/Downloads"; cp "$apk" "$HOME/Downloads/kaibo.apk"
   if [ -n "$phones" ]; then
     for p in $phones; do
-      "$adb" -s "$p" install -r "$apk" || stop "the app is built but did not get onto the Android phone. Unlock it, allow USB debugging if it asks, and run this again. If the lines above say UPDATE_INCOMPATIBLE: delete the kaibo that is on the phone first. The app file is also in Downloads: kaibo.apk."
-      say "Done: kaibo is on the connected Android phone. It does not run out."
+      "$adb" -s "$p" install -r "$apk" || stop "the app is built but did not get onto the Android phone. Unlock it, allow the install if it asks, and run this again (it is quicker now). If the lines above say UPDATE_INCOMPATIBLE: delete the kaibo that is on the phone first. The app file is also in Downloads: kaibo.apk."
+      say "Done: kaibo is on the connected Android phone. Open it there. It does not run out."
     done
   else
-    say "Done: the app file is in Downloads: kaibo.apk. Send it to the Android phone (e-mail, Drive or a cable), tap it there, and allow the install when it asks. It does not run out."
+    say "Done: the app file is in Downloads: kaibo.apk. Put it into your Google Drive, open Drive on the Android phone, tap it there, and allow the install when it asks (Gmail does not send such a file). It does not run out."
   fi
 }
 
@@ -370,7 +381,7 @@ expo_publish() {
   [ -n "$(project_id)" ] || { say "Making the project 'kaibo' in your Expo account:"; $EAS init; }
   id=$(project_id); [ -n "$id" ] || stop "Expo gave no project. Send the lines above to Claude."
   link "$id"; echo "$id" > .expo-link
-  grep '^EXPO_PUBLIC_[A-Z_]*=.' .env > .expo-settings; trap 'rm -f .expo-settings' EXIT
+  grep '^EXPO_PUBLIC_[A-Z_]*=.' .env > .expo-settings   # removed at the end (ending)
   $EAS env:push preview --path .expo-settings --force
   $EAS update --channel phone --environment preview --message kaibo --non-interactive
   sdk=$(node -p 'require("expo/package.json").version.split(".")[0]')
@@ -405,5 +416,5 @@ case "${1:-}" in
     say "Open the camera (iPhone) or Expo Go (Android) and scan the square code below. Leave this window open."
     npx expo start ;;
   expo-publish) own_folder; node_ok; settings; parts; expo_publish ;;
-  *) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) SAID=1; sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

@@ -7,13 +7,14 @@ import { lookupDomain, ownLogoUrl, peekDomain } from "@kaibot/shared/logos";
 import { initials, logoSources, scaled, tintOf } from "@kaibot/shared/tile";
 import { WEB_URL } from "../env";
 import { useLogoFill } from "../logofill";
+import { patient } from "../patient";
 import { type Tone, useTheme } from "../theme";
 import { Icon } from "./Icon";
 import { T } from "./Text";
 import { face } from "./platform";
 
 const broken = new Set<string>();
-const fromOwn = (path: string, init?: RequestInit) => fetch(`${WEB_URL}${path}`, init);
+const own = patient((u, i) => fetch(u, i)), fromOwn = (path: string, init?: RequestInit) => own(`${WEB_URL}${path}`, init);
 
 export function CompanyTile({ symbol, size: base = 40, label = false, whole = false }: { symbol: string; size?: number; /** it stands alone: read its ticker aloud */ label?: boolean; whole?: boolean }) {
   const t = useTheme(), size = scaled(base);

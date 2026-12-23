@@ -3,8 +3,9 @@
 The same screens as the web app, as a real app, built on your own Mac for your own phones. Paper money only. No store, no
 new account, nothing to pay.
 
-**Not tried on a real phone yet.** It is built and checked on a computer without Xcode. The first real try is yours. If a
-step does not do what is written here, send Claude a photo of the screen.
+**The iPhone app is on a real phone since 23 December 2026. The Android app has never been on one:** it is checked on a
+computer without Android Studio, so your first try is the first real one. If a step does not do what is written here, send
+Claude a photo of the screen.
 
 ## For you
 
@@ -64,19 +65,63 @@ again. Before the day is best; afterwards works too. You stay signed in.
 
 ### Android
 
-1. Paste, with the phone connected or not:
+**When:** the same times as for the iPhone. The phone needs Android 7 or later, the Mac 20 GB of free space and Android
+Studio (opened once). Android Studio brings its own Java; you set nothing.
+
+**With the cable (the easiest for a first try):**
+
+1. On the phone, switch on the setting that lets the Mac install an app:
+   - **Settings > About phone**, and there tap **Build number** 7 times (Samsung: About phone > **Software information** >
+     Build number). It says that you are a developer now.
+   - Go to **Developer options** (Settings > System > Developer options; Samsung: at the very bottom of Settings) and switch
+     on **USB debugging**.
+   - **Samsung only**, if USB debugging is grey or the install is refused: Settings > Security and privacy > **Auto Blocker** >
+     off. Switch it on again when kaibo is on the phone.
+2. Connect the phone to the Mac with the cable and unlock it. It may ask "Allow USB debugging?" now or at step 3: tick
+   **Always allow from this computer** and tap **Allow**.
+3. On the Mac, open Terminal and paste (you have the code already from the iPhone; if not, do "Once" above first):
    ```
-   cd ~/Projects/kaibo-phone/apps/mobile && ./scripts/phone.sh android
+   cd ~/Projects/kaibo-phone/apps/mobile && ./scripts/phone.sh update && ./scripts/phone.sh android
    ```
-   The same times as for the iPhone. 15 to 40 minutes the first time.
-2. It ends with **"Done"**. The app is a file in **Downloads**: `kaibo.apk`. Send it to the phone (e-mail, Drive, cable), tap
-   it, and allow the install when Android asks. It does not run out.
-3. Installed by cable instead: on the phone turn on Developer options (Settings > About phone > tap "Build number" 7
-   times), then "USB debugging", connect it and tap **Allow**. The script then installs it by itself.
-4. Rather in Android Studio: `./scripts/phone.sh studio`, then Build > Select Build Variant > `release`, your phone at the
-   top, Run.
-5. The first time it makes a key in the folder **kaibo-android-key** in your home folder. Keep that folder and show it to
-   nobody. Without it a newer kaibo cannot replace the one on the phone.
+4. It checks everything first. Look for **"ok   Android phone connected"**. If it says "no Android phone connected", it goes on
+   and makes a file instead: stop it with Ctrl C, look at step 1 again, or use a cable that also carries data (some only
+   charge). If something is missing it stops and says what to click; then paste the same line again.
+5. It builds: 15 to 40 minutes the first time, and it fetches about 3 GB. Leave the phone connected. If the phone asks whether
+   to install the app, tap **Install**.
+6. It ends with **"Done: kaibo is on the connected Android phone"**. Open kaibo from the phone's list of apps. It does not run
+   out, and it needs neither the cable nor the Mac any more. You can switch USB debugging off again.
+
+**Without the cable:** paste the line of step 3 with no phone connected. It ends with "Done: the app file is in Downloads":
+`kaibo.apk`. Put it into your Google Drive, open Drive on the phone and tap the file. Android asks once whether Drive may
+install apps: **Settings > Allow from this source**, then back, **Install**. If Play Protect says that it does not know the
+app: **More details > Install anyway**. (Gmail does not send a file of this kind.)
+
+**Rather in Android Studio:** `./scripts/phone.sh studio`, then Build > Select Build Variant > `release`, your phone at the
+top, Run.
+
+**Sign in:** type your e-mail and tap **Email me a code**. Open the e-mail (on any device), come back to kaibo and type the
+code, not the link: the link opens the browser. Then your authenticator code, if you use one. You stay signed in, and the
+iPhone and the web stay signed in too.
+
+**What to look at the first time (10 minutes).** Send Claude a photo of anything that looks wrong:
+
+1. **It opens** without the cable: the logo, then the sign-in page, no grey or empty screen.
+2. **Home:** the pot, its change and the chart show the same numbers as the iPhone or the web app.
+3. **Top and bottom:** nothing lies under the clock or the camera hole, and the five tabs (Home, Portfolio, Rules, Safety,
+   More) are clear of the phone's own buttons or its line.
+4. **No yellow line about the dates or the clock** at the top. One that says "market hours or amounts can be wrong here" means
+   that this phone counts days differently: send a photo.
+5. **Portfolio:** tap a stock; a sheet comes up. The phone's **back** button or swipe closes the sheet, not the app.
+6. **Safety:** look only. Pause buying and Sell everything are real commands for your paper run, also from this phone.
+7. **Keyboard:** Rules > My lists > New list > type two letters under "Add stocks": the field stays visible above the
+   keyboard. Go back without saving.
+8. **Leave and come back:** go to another app for a minute and return; the page is still there and reads its figures again.
+9. **Without a connection:** flight mode on, then pull Home down: it says that you are offline and keeps the last figures.
+   Flight mode off again.
+10. **Dark and light:** More > Settings > Theme.
+
+**The key.** The first time, the script makes a key in the folder **kaibo-android-key** in your home folder. Keep that folder
+and show it to nobody. Without it a newer kaibo cannot replace the one on the phone.
 
 ### A newer version
 
@@ -113,7 +158,10 @@ Sources, read on 22 December 2026:
 [trusting a developer](https://support.apple.com/118254),
 [the Xcode it needs](https://docs.expo.dev/versions/v58.0.0/index.md),
 [no push with a free Apple ID](https://expo.dev/blog/apple-developer-program-explained-free-vs-paid.md),
-[Expo Go's next version](https://expo.dev/changelog/sdk-59-beta.md).
+[Expo Go's next version](https://expo.dev/changelog/sdk-59-beta.md),
+and on 23 December 2026: [where Android's developer options are](https://developer.android.com/studio/debug/dev-options),
+[Samsung's Auto Blocker](https://www.samsung.com/uk/support/mobile-devices/protect-your-galaxy-device-with-the-new-auto-blocker-feature/),
+[apps from outside the Play Store](https://developer.android.com/developer-verification/guides).
 
 ## For engineers
 

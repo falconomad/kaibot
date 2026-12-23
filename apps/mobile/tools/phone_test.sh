@@ -46,7 +46,7 @@ case "$*" in
 esac
 E2
 fake "$S/platform-tools/adb" <<'E2'
-case "$*" in devices) echo List; [ -z "$ADB" ] || printf '%s\tdevice\n' "$ADB";; *getprop*) [ -z "${ADB_MUTE:-}" ] || exit 1; echo arm64-v8a;; *install*) echo "adb $*" >> "$LOG"; [ -z "${ADB_NO:-}" ];; esac
+case "$*" in devices) [ -z "${ADB_DEAD:-}" ] || exit 1; echo List; [ -z "$ADB" ] || printf '%s\t%s\n' "$ADB" "${ADB_STATE:-device}";; *getprop*) [ -z "${ADB_MUTE:-}" ] || exit 1; echo arm64-v8a;; *install*) echo "adb $*" >> "$LOG"; [ -z "${ADB_NO:-}" ];; esac
 E2
 fake "$S/build-tools/37.0.0/apksigner" <<< 'echo "apksigner $*" >> "$LOG"; while [ $# -gt 0 ]; do [ "$1" != --out ] || : > "$2"; shift; done'
 fake "$T/jbr/bin/java" <<< 'echo "openjdk version \"${JV:-21}.0.4\"" >&2'
@@ -117,7 +117,7 @@ want "... and the next try has another" "Done:" X=1 iphone
 if [ "$(cat "$HOME/.kaibo-phone/iphone-name")" != "$NAME" ]; then good "... really another"; else bad "same app name again"; fi
 for t in 2026-12-22T13:00:00Z 2026-12-22T21:29:00Z 2026-07-01T12:00:00Z 2026-07-01T20:29:00Z; do want "market hours $t" "the US market is open or opens soon" PHONE_NOW=$t iphone; done
 for t in 2026-12-22T12:59:00Z 2026-12-22T21:30:00Z 2026-12-26T16:00:00Z 2026-12-25T16:00:00Z 2026-07-01T11:59:00Z 2026-07-01T20:30:00Z; do want "allowed $t" "Done:" PHONE_NOW=$t iphone; done
-want "Android: the file" "Done: the app file is in Downloads" X=1 android
+want "Android: the file" "Done: the app file is in Downloads: kaibo.apk. Put it into your Google Drive" X=1 android
 want "Android: release, one phone kind, two workers" "gradlew --no-daemon --max-workers=2 --console=plain -PreactNativeArchitectures=arm64-v8a :app:assembleRelease" X=1 android
 not "Android: the key is made once" keytool
 if [ "$(find "$HOME/kaibo-android-key" -type f -perm 600 | wc -l | tr -d ' ')" = 2 ]; then good "Android: the key and its password are readable by her alone"; else bad "key rights"; fi
@@ -125,8 +125,17 @@ if grep -q kaibo.jks "$A/android/app/build.gradle" && ! grep -q "debug.keystore"
 want "studio: the steps" "choose release" X=1 studio
 want "studio: open already" "Quit it (Cmd Q)" STUDIO_OPEN=1 studio
 want "Android: onto the phone" "adb -s PIX install -r" ADB=PIX android
+want "Android: the phone has not said yes to this Mac" "tap Allow" ADB=PIX ADB_STATE=unauthorized android
+not "... and nothing is built before it has" gradlew
+want "Android: the cable tool does not start: the file all the same" "Done: the app file is in Downloads" ADB_DEAD=1 android
 want "Android: the phone does not answer" "Done: kaibo is on the connected Android phone" ADB=PIX ADB_MUTE=1 android
 want "Android: the phone says no" "Stopped: the app is built but did not get onto the Android phone" ADB=PIX ADB_NO=1 android
+fake "$B/cp" <<< '[ -z "${CP_NO:-}" ] || exit 1; exec /bin/cp "$@"'
+want "something nobody thought of still ends with a sentence" "Stopped: something went wrong that this script does not know" CP_NO=1 android
+want "... and a stop with its own sentence has only that one" "Stopped: Xcode is 26.2" XC=26.2 iphone
+if [ "$(env XC=26.2 "$A/scripts/phone.sh" iphone 2>&1 | grep -c Stopped:)" = 1 ]; then good "... once"; else bad "two sentences"; fi
+if [ "$(env PHONE_NOW=2026-12-22T15:00:00Z "$A/scripts/phone.sh" iphone 2>&1 | grep -c Stopped:)" = 1 ]; then good "... also in market hours"; else bad "two sentences in market hours"; fi
+rm "$B/cp"
 rm -rf "$A/ios" "$A/.build/ios.sum"; want "CocoaPods fails" "Stopped: CocoaPods did not finish" POD_NO=1 iphone
 want "... and the next try makes the project again" "Done:" X=1 iphone
 sed -i.bak '/WEB_URL/d' "$A/.env"; want "old settings without the web address" "the web address was missing" X=1 iphone
