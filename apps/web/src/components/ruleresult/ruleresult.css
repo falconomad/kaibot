@@ -3,7 +3,7 @@
 
 /* the paper experiment's form */
 .rx-end { display: flex; align-items: center; gap: var(--sp-2); } .rx-end > span { flex: 1; min-width: 0; } .rx-end b { font-size: var(--t-lg); }
-.rx-end button { flex: none; width: 44px; min-height: 44px; padding: 0; border-radius: var(--r-input); font-size: var(--t-lg); }
+.rx-end button { flex: none; width: 44px; min-height: 44px; padding: 0; border-radius: var(--r-pill); font-size: var(--t-lg); }
 .rx-weeks { display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: var(--sp-1); margin: var(--sp-3) 0 var(--sp-1); }
 .rx-weeks i { box-sizing: border-box; height: 22px; display: grid; place-items: center; border-radius: var(--r-tag); border: 1px solid var(--rule-strong); font-style: normal; font-size: var(--t-cap); font-weight: 700; opacity: .5; transform: scale(.72); transition: transform var(--d-slow) var(--ease); }
 .rx-weeks .on { opacity: 1; transform: none; border-color: var(--h); background: var(--ht); } .rx-weeks .yes { background: var(--h); color: var(--paper); }

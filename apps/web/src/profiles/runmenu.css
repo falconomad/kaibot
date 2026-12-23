@@ -17,7 +17,7 @@
 .rm-fig { margin: 0; font-size: var(--t-hero); font-weight: 600; line-height: 1.15; letter-spacing: -.02em; }
 .rm-pills { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); font-size: var(--t-sm); }
 .rm-line { font-weight: 400; font-size: var(--t-cap); line-height: 1.45; color: var(--slate); }
-.rm-quiet { width: 100%; min-height: var(--btn); background: none; }
+.rm-quiet { width: 100%; min-height: var(--btn); }
 @media (min-width: 761px) { .rm-page > .rm-quiet { width: auto; align-self: flex-start; padding: 0 var(--sp-8); } }
 .kb-runmenu-actions { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-1); }
 .kb-runmenu-actions button { width: 100%; }

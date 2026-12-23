@@ -2,8 +2,8 @@
    chips, tag, Sheet, RadioGroup) and existing tokens; no .kb- rule (UI-12). Colour: blue only for the one primary
    action; a selected tile or choice is an ink ring (design system: chips and level options are never blue); green
    and red only for gains and losses (a refused ticker is the design system's red chip). */
-a.rules-btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; color: var(--ink); background: var(--surface-2); }
-a.rules-btn.primary { background: var(--sea); border-color: var(--sea); color: var(--on-sea); min-height: var(--btn); }
+a.rules-btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; color: var(--ink); }
+a.rules-btn.primary { color: var(--on-main); min-height: var(--btn); }
 button.rules-i { min-height: 44px; min-width: 44px; padding: 0; border-radius: var(--r-pill); font-size: var(--t-sm); font-style: italic; font-family: serif;
   background: transparent; display: inline-flex; align-items: center; justify-content: center; }
 .rules-banner { margin: 0 0 var(--sp-5); background: var(--surface); }
@@ -190,4 +190,4 @@ button.rules-rowmore { flex: none; min-width: 44px; padding: 0 var(--sp-2); bord
 
 /* the clean-up of 22 Dec 2026 (cleanup.md 4): the rows are components/Cards.tsx; what only the Rules pages have */
 .lc-row .kb-lstack { margin-top: var(--sp-2); overflow-wrap: normal; white-space: nowrap; }
-button.rules-more { align-self: flex-start; background: none; font-size: var(--t-sm); }
+button.rules-more { align-self: flex-start; font-size: var(--t-sm); }
