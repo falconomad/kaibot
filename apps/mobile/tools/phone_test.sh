@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # DEV ONLY: rehearses scripts/phone.sh with stand-ins for the Mac's tools; nothing is built. bash tools/phone_test.sh
 set -uo pipefail
+unset ANDROID_HOME ANDROID_SDK_ROOT EXPO_PUBLIC_WEB_URL   # GitHub's machines have a real Android SDK: never that one
 cd "$(dirname "$0")/.."
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 fails=0 B="$T/bin" S="$T/home/Library/Android/sdk" A="$T/home/Projects/kaibo-phone/apps/mobile"
