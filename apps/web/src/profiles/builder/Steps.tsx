@@ -1,6 +1,7 @@
 // The bodies of steps 2 to 11 (approved designs, 23 Dec 2026). Every value goes through the same rows, ranges and refusals as
 // before (custom/controls.tsx, model.ts); a setting the engine does not read yet is drawn and closed.
 import { RadioGroup } from "../../components/ConfigControls";
+import { NAME } from "../../brand/brand";
 import { money } from "../../lib/fmt";
 import type { ProfileField } from "../custom/contract";
 import { SOON } from "../custom/controls";
@@ -178,7 +179,7 @@ export function LossStep({ b }: { b: B }) {
   );
 }
 
-const ALWAYS = ["Paper money only", "One kaibo at a time", "No AI sets a price, a size, a stop or an exit", "No borrowing, no betting on falls", "Your Stop and sell button"];
+const ALWAYS = ["Paper money only", `One ${NAME} at a time`, "No AI sets a price, a size, a stop or an exit", "No borrowing, no betting on falls", "Your Stop and sell button"];
 export function NetsStep({ b }: { b: B }) {
   return (
     <>

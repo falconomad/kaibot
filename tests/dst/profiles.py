@@ -47,15 +47,16 @@ DEFAULTS = {
     "preopen_review": False, "test_on_past_prices": True,
     # the single rule builder (0113 to 0120): every default is the rule without it
     "own_signal": "trend_90", "own_signal_2": "none", "own_signal_3": "none", "own_weight": 50, "own_weight_2": 50,
-    "own_weight_3": 50, "own_score": "place", "check_price_min": None, "check_traded_min": None,
-    "check_jump_max": None, "check_average": "none", "check_near_high": None, "check_rsi_max": None, "check_rise_6m": False,
-    "checks_needed": "all", "trade_day": "wed", "new_names_max": None, "stop_loss_pct": None, "take_profit_pct": None,
-    "stop_swings": None, "break_even_pct": None, "trailing_stop_pct": None, "max_hold_days": None, "min_hold_days": None,
-    "trend_exit_days": "100", "market_avg_days": "200", "market_fall_pct": None, "market_wait_days": 1,
-    "market_action": "stop_buying", "market_come_back": False, "rebuy_wait_days": None, "stop_sell_part": "all",
-    "profit_sell_part": "all", "week_loss_pct": None, "month_loss_pct": None, "losing_sales_max": None,
-    "orders_max": 120, "size_by": "swings", "resize_off_pct": None, "max_traded_pct": None, "test_years": "all", "test_costs": "normal",
-    "test_pot": 100000, "test_nearby": False, "notify_trades": False}
+    "own_weight_3": 50, "own_score": "place", "check_price_min": None, "check_traded_min": None, "check_jump_max":
+    None, "check_average": "none", "check_near_high": None, "check_rsi_max": None, "check_rise_6m": False,
+    "checks_needed": "all", "trade_day": "wed", "new_names_max": None, "stop_loss_pct": None, "take_profit_pct":
+    None, "stop_swings": None, "break_even_pct": None, "trailing_stop_pct": None, "max_hold_days": None,
+    "min_hold_days": None, "trend_exit_days": "100", "market_avg_days": "200", "market_fall_pct": None,
+    "market_wait_days": 1, "market_action": "stop_buying", "market_come_back": False, "rebuy_wait_days": None,
+    "stop_sell_part": "all", "profit_sell_part": "all", "week_loss_pct": None, "month_loss_pct": None,
+    "losing_sales_max": None, "orders_max": 120, "size_by": "swings", "resize_off_pct": None, "max_traded_pct":
+    None, "test_years": "all", "test_costs": "normal", "test_pot": 100000, "test_nearby": False, "notify_trades":
+    False}
 IS_NET = frozenset({"trend_exit", "run_end_pct", "max_name_pct", "max_sector_pct", "min_cash_pct", "max_gap_loss_pct",
                     "daily_loss_pct", "pass_cap", "net_failsafe_stops", "net_watchdog", "net_deadman",
                     "net_auto_halts"})
