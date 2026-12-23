@@ -6,12 +6,11 @@ import { createContext, type ReactNode, useContext, useEffect, useMemo, useState
 import { usePathname } from "expo-router";
 import { AppState } from "react-native";
 import { defaultRun, liveRun } from "@kaibot/shared/derive";
-import { newestBeats, seenOff } from "@kaibot/shared/engineseen";
 import { dbUnreachable } from "@kaibot/shared/ownernotes";
 import { overviewPollMs, poll, STALE } from "@kaibot/shared/poll";
 import { noteRead, useLiveRun } from "@kaibot/shared/commandstore";
 import { serverNow } from "@kaibot/shared/serverclock";
-import { type PageLink, type RunCtx, shellFacts } from "@kaibot/shared/shellstate";
+import { type RunCtx, fromHealth, pageLink, shellFacts, toldBoth } from "@kaibot/shared/shellstate";
 import type { Snapshot } from "@kaibot/shared/snapshot";
 import { type TradingState, tradingState } from "@kaibot/shared/tradingstate";
 import type { Run } from "@kaibot/shared/types";
@@ -63,18 +62,19 @@ export function RunProvider({ children, on = true, snapshot = null }: { children
   // Stored figures: only Home gets them, with their time. The status, the halt bar and the meters are worked out from live
   // answers only, and every other page (Safety's Pause and Sell everything among them) waits: app/_layout.tsx.
   const stored = !!snapshot && (runs.isPlaceholderData || overview.isPlaceholderData);
+  const { data: healthRead, isError: healthFailed, error: healthError, dataUpdatedAt: healthAt } = health;
   const events = health.data?.events, healthData = health.data, { data: read, error, isError: failed, isPending: pending, dataUpdatedAt: readAt, refetch } = overview, booked = book.data;
-  // while the overview fails, the health answer may still bring a newer check-in (lib/engineseen.ts)
-  const data = useMemo(() => read && failed && healthData ? { ...read, heartbeat: newestBeats(read.heartbeat, healthData.heartbeat) } : read, [read, failed, healthData]);
+  const data = useMemo(() => toldBoth(read, failed, readAt, healthData, healthAt), [read, failed, readAt, healthData, healthAt]);
   const [list, run] = useLiveRun(all, shown, stored ? undefined : data, readAt);
   const { isError: noRuns, error: runsError, isPending: asking, refetch: askRuns } = runs;
   const runsLive = runs.data !== undefined && !runs.isPlaceholderData;
   const frame = useMemo<Frame | null>(() => {
     if (!run) return null;
     const o = stored ? undefined : data, dbDown = !!o && failed, answered = dbDown && !dbUnreachable(error);
-    const link: PageLink = { offline: !online, dbDown, answered, off: dbDown && seenOff(healthData, serverNow()), since: readAt || null };
-    const facts = shellFacts({ run, o, book: booked, events, link, stored, failed });
-    const ts = run.kind === "paper" && (o || !online) ? tradingState(run, o, events, serverNow(), online, dbDown && !link.off ? link.since ?? NaN : null, answered) : null;
+    const link = pageLink({ online, failed, error, since: readAt, read: !!o, health: { data: healthRead, isError: healthFailed, error: healthError, dataUpdatedAt: healthAt } });
+    const heard = !o && failed && healthRead ? fromHealth(healthRead, run) : undefined;
+    const facts = shellFacts({ run, o, heard, book: booked, events, link, stored, failed });
+    const ts = run.kind === "paper" && (facts.known || !online) ? tradingState(run, facts.known, events, serverNow(), online, link.dbDown && !link.off ? link.since ?? NaN : null, link.answered) : null;
     const ctx: RunCtx = { run, viewed: viewed?.id === run.id ? null : viewed, runsUnread: noRuns, runs: list, overview: data, overviewError: !data && failed ? error : undefined, retryOverview: () => { void refetch(); },
       link, meters: stored ? undefined : { dayPct: facts.dayPct, dd: facts.limits?.dd ?? facts.dd, replay: run.kind === "replay", limits: facts.limits },
       pickRun: (id) => { if (id === viewed?.id) return; setPicked(id); try { localStorage.setItem(RUN_KEY, String(id)); } catch { /* the pick lasts this visit */ } },
@@ -83,7 +83,7 @@ export function RunProvider({ children, on = true, snapshot = null }: { children
     return { ctx, facts, ts, readAt: stored && snapshot ? snapshot.at : readAt || null, dbDown, answered, online, pending, runsLive };
     // `minute`: the clock is part of the status, so it is read again every 15 s
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [run, viewed, noRuns, list, data, error, failed, pending, readAt, refetch, booked, events, healthData, online, stored, snapshot, minute, runsLive]);
+  }, [run, viewed, noRuns, list, data, error, failed, pending, readAt, refetch, booked, events, healthRead, healthFailed, healthError, healthAt, online, stored, snapshot, minute, runsLive]);
   const gate = useMemo<Gate | null>(() => (run ? null : noRuns ? { kind: "error", error: runsError, retry: () => { void askRuns(); } } : { kind: asking ? "loading" : "none" }), [run, noRuns, runsError, asking, askRuns]);
 
   if (!on) return children;

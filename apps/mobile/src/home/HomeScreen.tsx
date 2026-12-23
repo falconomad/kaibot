@@ -4,7 +4,7 @@
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useState } from "react";
-import { View } from "react-native";
+import { View, useWindowDimensions } from "react-native";
 import { NAME } from "@kaibot/shared/brand";
 import { RANGES, type RangeKey } from "@kaibot/shared/chartwords";
 import { NONE_TEXT, type ExtView, potLineText } from "@kaibot/shared/extended";
@@ -67,6 +67,7 @@ function Live({ online }: { online: boolean }) {
   const [range, setRange] = useState<RangeKey>("ALL");
   const v = homeView({ run, runs: runs ?? [], overview, book: book0, series: series.data ?? asOf?.series ?? undefined, marks: asOf ? null : mk.marks, events: health.data?.events, calendar: calendar.data?.sessions,
     link, stored: !!asOf, range, watching: mk.watching, pricesAt: mk.pricesAt });
+  const narrow = useWindowDimensions().width <= 360; // as on the web: the line's time needs the calendar's room
   const beat = overview.heartbeat.find((h) => h.process === "engine"), start = startWords(startState(run, overview)), quiet = paper && !v.ended && !asOf;
   return (
     <>
@@ -76,7 +77,7 @@ function Live({ online }: { online: boolean }) {
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: t.space[2], rowGap: t.space[1] }}>
           <Tick value={v.allTime} from={v.src}><Pill v={v.allTime}>{`${signedMoney(v.allTime)} all time`}</Pill></Tick>
           {v.rangeChange ? <Pill v={v.rangeChange.usd}>{`${signedMoney(v.rangeChange.usd)} ${v.rangeChange.words}`}</Pill>
-            : v.live && <Tick value={v.live.dayPnl} from={v.src}><Pill v={v.live.dayPnl}>{`${signedMoney(v.live.dayPnl)} ${v.live.dayLabel}`}</Pill></Tick>}
+            : v.live && v.live.dayPnl !== null && <Tick value={v.live.dayPnl} from={v.src}><Pill v={v.live.dayPnl}>{`${signedMoney(v.live.dayPnl)} ${v.live.dayLabel}`}</Pill></Tick>}
           {v.vsSame !== null && <T size="sm" weight="600" tone="text2" testID="vs">{vsSameText(v.vsSame, v.spyAt, true, v.end?.spyGap)}</T>}
         </View>
         <RunBadges run={run} />
@@ -86,7 +87,7 @@ function Live({ online }: { online: boolean }) {
         {paper && !v.ended && <FreshNote f={lagFreshness(beat?.detail)} what="Figures" />}
         {v.next && (
           <Card onPress={() => router.navigate(DEST.rule)} accessibilityLabel={v.next.text} style={{ flexDirection: "row", alignItems: "center", gap: t.space[3], borderRadius: t.radius.row, paddingVertical: t.space[3], marginTop: t.space[2] }}>
-            <Icon d="calendar" size={19} color={t.c.seaInk} /><T size="sm" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={{ flex: 1 }}>{v.next.short}</T><Icon d="chevron" size={18} color={t.c.seaInk} />
+            {!narrow && <Icon d="calendar" size={19} color={t.c.seaInk} />}<T size="sm" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={{ flex: 1 }}>{v.next.short}</T><Icon d="chevron" size={18} color={t.c.seaInk} />
           </Card>)}
       </View>
 
