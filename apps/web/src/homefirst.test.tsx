@@ -42,8 +42,8 @@ describe("S7-15: the chart before the notices on Home", () => {
     expect(full).toMatch(/<p class="chart-caption" data-note="spy-dividend">/);
   });
 
-  it("phones: SPY fully invested is not a third legend line on Home (it is in Details); the summary is a 32 px target", () => {
+  it("phones: SPY fully invested is not a third legend line on Home (it is in Details); the summary is a full target", () => {
     expect(chartSrc).toContain('{same && view !== "peak" && !phone &&');
-    expect(css).toMatch(/\.chart-notes > summary \{[^}]*min-height: 32px/);
+    expect(css).toMatch(/\.chart-notes > summary \{[^}]*min-height: var\(--tap\)/);
   });
 });
