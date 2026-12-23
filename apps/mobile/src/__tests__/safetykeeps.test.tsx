@@ -53,7 +53,8 @@ test("the controls card itself breaks: the stand-in pauses, and sells only after
   await fireEvent.press(screen.getByTestId("stand-in-confirm"));
   await waitFor(() => expect(command).toHaveBeenCalledTimes(3));
   expect(command.mock.calls[2]).toEqual(command.mock.calls[1]);
-  expect(await screen.findByText(/^Sell everything is sent/)).toBeTruthy();
+  // after a try without an answer the server may have done it long ago: sent, and no more is claimed (#2097, 5)
+  expect(await screen.findByText(/^Sell everything was sent at/)).toBeTruthy();
 });
 test("the overview could not be read: both controls work and the page says the holdings are not known", async () => {
   health.mockResolvedValue(H);

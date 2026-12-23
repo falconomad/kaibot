@@ -20,7 +20,7 @@ import { noteRead } from "../lib/commandstore";
 import type { Snapshot } from "../lib/snapshot";
 import { type Experiment, experimentTag, experimentsFrom, multiDayFrom } from "../lib/experiment";
 import { ExperimentSheetBody, engineDetail } from "./Experiment";
-import { ruleName } from "../lib/explain";
+import { ruleName } from "../lib/rulenames";
 import { type StopFacts, holdingsLine } from "../lib/stopfacts";
 import { Sheet } from "./SheetLater";
 import { NavMenu } from "./NavMenu";

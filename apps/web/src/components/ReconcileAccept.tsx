@@ -7,9 +7,9 @@
 import { useId } from "react";
 import { NAME } from "../brand/brand";
 import { RECON_WORDS, useReconcile } from "../lib/useReconcile";
-import { REASON_MAX, type ReconState } from "../lib/reconcile";
+import { REASON_MAX, type ReconState, unreadText } from "../lib/reconcile";
 
-export function ReconcileAccept({ state, engineLive, waiting }: { state: ReconState; engineLive: boolean; waiting: boolean }) {
+export function ReconcileAccept({ state, unread = [], engineLive, waiting }: { state: ReconState; /** stocks with an order not read yet (lib/reconcile unreadIn) */ unread?: string[]; engineLive: boolean; waiting: boolean }) {
   const rid = useId(), cid = useId();
   const r = useReconcile(state, engineLive, waiting);
   if (state.ok) {
@@ -34,6 +34,7 @@ export function ReconcileAccept({ state, engineLive, waiting }: { state: ReconSt
         </li>))}</ul>
       {r.more && <p className="muted">{r.more}</p>}
       <p className="muted" style={{ fontSize: "var(--t-sm)" }}>{r.seen}</p>
+      {unread.length > 0 && <p className="warn-text" role="note">{unreadText(unread)}</p>}
       {can && unbooked.length > 0 && (
         <form onSubmit={(e) => { e.preventDefault(); r.send(); }}>
           <h3 className="section-h" style={{ marginTop: "var(--sp-4)" }}>{r.head}</h3>

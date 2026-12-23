@@ -149,7 +149,7 @@ function Checks({ h, p }: PartProps) {
       <ListCard>{rows.map((x) => <ListRow key={x.key} icon={x.icon} tone={x.state.tone} title={x.name} sub={x.sub} state={x.state} chevron={false} onPress={() => { setSheet(x.key); setOpen(true); }} testID={`check-${x.key}`} />)}</ListCard>
       <Sheet open={open && !!r} onClose={() => setOpen(false)} title={r?.name ?? ""}>
         {r?.state.word === "Switched off" && <T tone="amber">{NET_OFF}</T>}
-        {r?.key === "books" ? v.recon ? <Reconcile state={v.recon} engineLive={chip.live} waiting={h.pending_commands.some((x) => x.kind === "accept_reconcile")} /> : <T>{NO_RECON}</T>
+        {r?.key === "books" ? v.recon ? <Reconcile state={v.recon} unread={v.unread} engineLive={chip.live} waiting={h.pending_commands.some((x) => x.kind === "accept_reconcile")} /> : <T>{NO_RECON}</T>
           : c && <>{c.text.map((x) => <T key={x.t} tone={x.muted ? "text2" : "text"}>{x.t}</T>)}{c.rows.length > 0 && <KvRows rows={c.rows} />}</>}
       </Sheet>
     </>
@@ -185,7 +185,7 @@ function ThisRun({ part, run, live, profile, failed, overview }: { part: PartPro
       </Sheet>}
       {tech && part && v && <Technical h={part.h} v={v} openBooks={() => setSheet("books")} />}
       {part && v && <Sheet open={sheet === "books"} onClose={close} title="Records and broker">
-        {v.recon ? <Reconcile state={v.recon} engineLive={part.p.chip.live} waiting={part.h.pending_commands.some((x) => x.kind === "accept_reconcile")} /> : <T>{NO_RECON}</T>}</Sheet>}
+        {v.recon ? <Reconcile state={v.recon} unread={v.unread} engineLive={part.p.chip.live} waiting={part.h.pending_commands.some((x) => x.kind === "accept_reconcile")} /> : <T>{NO_RECON}</T>}</Sheet>}
     </>
   );
 }

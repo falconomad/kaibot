@@ -189,7 +189,7 @@ export function Health() {
             <Fragment key={r.key}><ListRow icon={r.icon} tone={r.state.tone} title={r.name} sub={r.sub} state={r.state} chevron={false} testID={`check-${r.key}`} onPress={() => setSheet(r.key)} />
               <Sheet open={sheet === r.key} onClose={() => setSheet(null)} title={r.name}>
                 {r.state.word === "Switched off" && <p className="warn-text">{NET_OFF}</p>}
-                {r.key === "books" ? view!.recon ? <ReconcileAccept state={view!.recon} engineLive={!!chip?.live} waiting={h.pending_commands.some((x) => x.kind === "accept_reconcile")} /> : <p>{NO_RECON}</p>
+                {r.key === "books" ? view!.recon ? <ReconcileAccept state={view!.recon} unread={view!.unread} engineLive={!!chip?.live} waiting={h.pending_commands.some((x) => x.kind === "accept_reconcile")} /> : <p>{NO_RECON}</p>
                   : <>{c?.text.map((x) => <p key={x.t} className={x.muted ? "muted" : undefined}>{x.t}</p>)}{!!c?.rows.length && <div className="kv"><Rows rows={c.rows} /></div>}</>}
               </Sheet></Fragment>); })}</ListCard>}
 

@@ -1,7 +1,7 @@
 // Accepting a difference between the books and the broker (the web's components/ReconcileAccept.tsx): the same hook
 // (lib/useReconcile.ts) decides what may be sent and when; a reason and a tick for the numbers on screen come first.
 import { View } from "react-native";
-import { REASON_MAX, type ReconState } from "@kaibot/shared/reconcile";
+import { REASON_MAX, type ReconState, unreadText } from "@kaibot/shared/reconcile";
 import { RECON_WORDS, useReconcile } from "@kaibot/shared/useReconcile";
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
@@ -10,7 +10,7 @@ import { Field } from "../ui/Field";
 import { KV } from "../ui/KV";
 import { T } from "../ui/Text";
 
-export function Reconcile({ state, engineLive, waiting }: { state: ReconState; engineLive: boolean; waiting: boolean }) {
+export function Reconcile({ state, unread = [], engineLive, waiting }: { state: ReconState; /** stocks with an order not read yet (lib/reconcile unreadIn) */ unread?: string[]; engineLive: boolean; waiting: boolean }) {
   const t = useTheme(), r = useReconcile(state, engineLive, waiting);
   if (state.ok) return <><T>{RECON_WORDS.agree(state.ts)}</T><T tone="text2">{RECON_WORDS.how}</T></>;
   return (
@@ -26,6 +26,7 @@ export function Reconcile({ state, engineLive, waiting }: { state: ReconState; e
       ))}
       {r.more && <T tone="text2">{r.more}</T>}
       <T size="sm" tone="text2">{r.seen}</T>
+      {unread.length ? <T tone="amber">{unreadText(unread)}</T> : null}
       {r.can && (
         <View style={{ gap: t.space[3] }}>
           <T size="lg" weight="600" accessibilityRole="header">{r.head}</T>

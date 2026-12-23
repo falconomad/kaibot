@@ -27,7 +27,7 @@ export function StandIn({ run, retry, title = STAND_IN.title, onHeld }: { run: R
   useEffect(() => { onHeld?.(held); }, [held, onHeld]);
   const send = async (kind: Kind) => {
     setFailed(null);
-    try { await c.send(kind, (key) => api.command(kind, undefined, key)); setAsk(false); }
+    try { if (await c.send(kind, (key) => api.command(kind, undefined, key))) setAsk(false); }
     catch (e) { setFailed(`No answer to the command: ${e instanceof Error ? e.message : String(e)}. Try again; a second try of the same command is queued once.`); }
   };
   // nothing here has read whether kaibo runs, so the question promises no time (audit 8, W8-3)

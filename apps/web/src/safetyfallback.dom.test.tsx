@@ -61,6 +61,7 @@ describe("Safety fallback", () => {
     await act(async () => { button("Sell everything and end the run")!.click(); });
     expect(spy.mock.calls.map((c) => c[0])).toEqual(["flatten_and_stop", "flatten_and_stop"]);
     expect(spy.mock.calls[1][2]).toBe(spy.mock.calls[0][2]);
-    expect(body.textContent).toContain("Sell everything is sent.");
+    // with the key of a try that got no answer the server may have done it long ago (#2097, 5): sent, and no more is claimed
+    expect(body.textContent).toContain("Sell everything was sent at");
   });
 });

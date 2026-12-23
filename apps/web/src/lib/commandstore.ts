@@ -3,14 +3,14 @@
 // asked and sent, which a clock set back cannot change.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Overview, Run } from "./api";
-import { type Facts, type Hand, type Kind, type Mark, type Memory, NOTHING, NO_HAND, answered, ask, drawn, lift, look, noFinger, refused, settle, tap, touch } from "./commandstate";
+import { type Facts, type Hand, type Kind, type Mark, type Memory, NOTHING, NO_HAND, QUIET_MS, answered, ask, drawn, lift, look, noFinger, refused, settle, tap, touch } from "./commandstate";
 import { newKey } from "./intentkey";
 import { serverNow } from "./serverclock";
 import { flattenState } from "./startstate";
 import { NOT_SENT } from "./writes";
 
 const PAGE = newKey(), STORE = "kb.sent";
-let place = 0, flight: Kind | null = null;
+let place = 0, flight: Kind | null = null, /** the main button that went last, and when */ left = { label: "", at: -Infinity };
 const next = (): Mark => ({ page: PAGE, n: ++place });
 
 // --- when an overview was asked for: the query library only knows when it landed
@@ -48,15 +48,16 @@ const setFlight = (k: Kind | null) => { flight = k; heard.forEach((f) => f()); }
 
 /** The server said no, or the device is offline: the command surely did not arrive. */
 const surelyNot = (e: unknown) => { const x = e as { message?: unknown; code?: unknown } | null; return x?.message === NOT_SENT || (typeof x?.code === "string" && x.code !== ""); };
-/** One command at a time. `call` gets the key (rule f). */
-async function send<T>(kind: Kind, facts: Facts, call: (key: string) => Promise<T>): Promise<T | undefined> {
-  if (flight) return undefined;
+/** One command at a time. `call` gets the key (rule f). True: it was answered; false: another one is on its way, so nothing was
+ *  sent and nothing may close (#2097, 3). */
+async function send(kind: Kind, facts: Facts, call: (key: string) => Promise<unknown>): Promise<boolean> {
+  if (flight) return false;
   const was = read(), { memory, key } = ask(was, { ...facts, now: Date.now(), mark: next() }, kind, newKey());
   put(memory); setFlight(kind);
   try {
-    const answer = await call(key);
+    await call(key);
     put(answered(read(), key, Date.now(), next()));
-    return answer;
+    return true;
   } catch (e) { if (surelyNot(e)) put(refused(read(), was, key)); throw e; } finally { setFlight(null); }
 }
 
@@ -65,9 +66,16 @@ export function useCommands(run: Pick<Run, "id" | "status"> | null, overview: Pi
   const kept = useSyncExternalStore(listen, read, () => NOTHING), sending = useSyncExternalStore(listen, () => flight, () => null), [, again] = useState(0);
   const facts: Facts = { now: Date.now(), skew: serverNow() - Date.now(), mark: { page: PAGE, n: place }, run, sending, engine: overview ? flattenState(overview) : "none",
     overview: overview && { status: overview.run?.status ?? run?.status ?? "", pending: overview.pending_commands, landed, ...readOf(run?.id ?? 0, landed) } };
-  const memory = settle(kept, facts), view = look(memory, facts), hand = useRef<Hand>(NO_HAND);
+  const memory = settle(kept, facts), view = look(memory, facts), hand = useRef<Hand>(NO_HAND), says = useRef("");
   useEffect(() => { if (memory !== kept && read() === kept) put(memory); });
-  useEffect(() => { const h = drawn(hand.current, view, { ...facts, now: Date.now() }), moved = h.changed !== hand.current.changed; hand.current = h; if (moved) again((n) => n + 1); });
+  // the page takes the place of what stood in for it, or the other way round: a finger on its way to the old words must not land
+  // on other ones, so "Resume buying" gets its quiet second too. A pause that lands by mistake
+  // changes nothing that cannot be taken back, so those words wait for nobody (#2097, 8)
+  useEffect(() => {
+    if (view.main.kind === "resume" && Date.now() - left.at < QUIET_MS) hand.current = { ...NO_HAND, main: { label: left.label, since: -Infinity } };
+    return () => { left = { label: says.current, at: Date.now() }; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- the first words only
+  useEffect(() => { says.current = view.main.label; const h = drawn(hand.current, view, { ...facts, now: Date.now() }), moved = h.changed !== hand.current.changed; hand.current = h; if (moved) again((n) => n + 1); });
   // the two minutes pass also while nothing new is read
   const ticking = !view.main.on || !!view.back || memory.sales.length > 0 || view.sale.state !== null;
   useEffect(() => {
@@ -81,5 +89,5 @@ export function useCommands(run: Pick<Run, "id" | "status"> | null, overview: Pi
     /** a key press has no finger */ key: () => { hand.current = noFinger(hand.current); },
     /** what this tap sends; null: nothing */ tap: () => { const kind = tap(hand.current, view, button, Date.now()); hand.current = noFinger(hand.current); return kind; },
   });
-  return { view, changed: hand.current.changed, sending, main: finger("main"), back: finger("back"), send: <T,>(kind: Kind, call: (key: string) => Promise<T>) => send(kind, facts, call) };
+  return { view, changed: hand.current.changed, sending, main: finger("main"), back: finger("back"), send: (kind: Kind, call: (key: string) => Promise<unknown>) => send(kind, facts, call) };
 }

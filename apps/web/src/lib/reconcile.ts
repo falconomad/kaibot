@@ -52,6 +52,23 @@ export function reconcileFrom(detail: unknown): ReconState | null {
     refused: ref && str(ref.why) ? { ts: str(ref.ts), why: str(ref.why)! } : null };
 }
 
+type Ev = { type: string; run_id?: number | null; payload?: Record<string, unknown> | null };
+/** Audit 8, E9-1: the stocks of these differences with an order of an earlier day whose end the engine has not read yet. The
+ *  difference may be that order's fill. The engine says so in its alarm (`reconcile_blocked`, `unread_orders`), not in the
+ *  heartbeat; `events`: newest first or not. A stock without a share difference now is left out: its order was read since. */
+export function unreadIn(s: ReconState, events: (Ev & { ts: string })[] | undefined, runId: number): string[] {
+  const last = (events ?? []).filter((e) => e.type === "reconcile_blocked" && (e.run_id ?? runId) === runId && obj(e.payload)?.when !== "accept_refused")
+    .reduce<(Ev & { ts: string }) | null>((a, b) => (a && Date.parse(a.ts) >= Date.parse(b.ts) ? a : b), null);
+  const list = obj(last?.payload)?.unread_orders;
+  return s.ok || !Array.isArray(list) ? [] : [...new Set(list.map(str).filter((x): x is string => !!x && s.diffs.some((d) => d.kind === "quantity" && d.symbol === x)))];
+}
+/** What the sheet says of them: wait, and what accepting does all the same. */
+export function unreadText(stocks: readonly string[]): string | null {
+  if (!stocks.length) return null;
+  const names = stocks.length === 1 ? stocks[0] : `${stocks.slice(0, -1).join(", ")} and ${stocks[stocks.length - 1]}`;
+  return `Better wait: ${NAME} has not read yet how an order of an earlier day in ${names} ended, and the difference may be its fill. ${NAME} reads it again by itself. If you accept now, buys of ${names} still wait until the order is read.`;
+}
+
 /** Shares without a trailing ".000000": 8, 2.5, 0.333333. */
 export const shares = (v: number) => { const s = String(Number(v.toFixed(6))); return `${s} ${Math.abs(v) === 1 ? "share" : "shares"}`; };
 
