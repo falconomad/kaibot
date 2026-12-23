@@ -197,9 +197,9 @@ export function exitsFromWords(text: string): Settings {
 }
 const clauses = (text: string) => text.split(/[,;.]\s+|\s+and\s+(?=sell|take profit|stop|a trailing|trailing)/i);
 /** Words that make a figure mean something else than "sell this stock when it moved this far": then it is not read. */
-const OTHER = /\b(never|not|no|without|top|best|bottom|rank\w*|list|sector|rsi|average|less than|under|don['’]?t|won['’]?t|unless|half|third|quarter|part|some of|market|index|s&p|spy|pot|portfolio|everything|all of|day|days|week|weeks|month|months|year|years)\b/i;
+const OTHER = /\b(never|not|no|without|top|best|bottom|rank\w*|list|sector|rsi|average|less than|buy|volume|volatility|score|earnings|sales|under|don['’]?t|won['’]?t|unless|half|third|quarter|part|some of|market|index|s&p|spy|pot|portfolio|everything|all of|day|days|week|weeks|month|months|year|years)\b/i;
 function exitsOf(text: string): Settings {
-  if (OTHER.test(text)) return {};
+  if (OTHER.test(text) || (text.match(/%/g) ?? []).length > 1) return {};
   const N = String.raw`\s*(?:by|of|at|to|:|is)?\s*(?:more than|over|at least|about|around)?\s*(\d+(?:[.,]\d+)?)\s*%`;
   const n = (r: string) => { const m = new RegExp(r, "i").exec(text); const x = m ? Number(m[1].replace(",", ".")) : NaN; return Number.isFinite(x) ? x : null; };
   const trail = n(String.raw`\btrailing(?: stop)?(?: loss)?${N}`) ?? n(String.raw`(\d+(?:[.,]\d+)?)\s*%\s*(?:below|from|off)\s+(?:its|their|the|a)\s+(?:\w+\s+)?(?:high|highest|peak)\b`);

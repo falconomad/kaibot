@@ -99,6 +99,19 @@ it("... and that answer is lost too: the next press finds it stored", async () =
   await type(q('input[maxlength="40"]'), "Other"); db.losing = 2; await save(); expect(at).toContain("d=x"); await save();
   expect(db.rules).toHaveLength(1); expect(db.rules[0]).toMatchObject({ name: "Other", version: 2 }); expect(at).toBe("/profiles/custom/1");
 });
+it("... and the page is loaded again: the new name is still there, both lost saves are known as this device's own", async () => {
+  await open(NEW); db.lose = true; await save();
+  await type(q('input[maxlength="40"]'), "Other"); await click(button(/^Size|Size/)); await click(q('[data-key="max_names"] .cp-stp')); await click(button(/^Skip to review/)); db.losing = 2; await save(); await reload(NEW);
+  expect((q('input[maxlength="40"]') as HTMLInputElement).value).toBe("Other");
+  await click(button(/^Size|Size/)); await click(all('[data-key="level"] [role="radio"]')[0]); await click(button(/^Skip to review/)); await save();
+  expect(db.rules).toHaveLength(1); expect(db.rules[0]).toMatchObject({ name: "Other", version: 3, settings: { level: "conservative", max_names: 29 } });
+});
+it("answer lost, and another device went on with that rule: said, with where to go, nothing overwritten", async () => {
+  await open(NEW); db.lose = true; await save();
+  db.rules = [profileWith({ max_names: 7 }, { id: 1, name: "Steady risers", version: 2 })];
+  await type(q('input[maxlength="40"]'), "Other"); await save();
+  expect(text()).toContain("Open that rule under My rules"); expect(db.rules[0]).toMatchObject({ version: 2, settings: { max_names: 7 } }); expect(draftOf("x")).not.toBeNull();
+});
 const TAB = (over: object = {}) => ({ key: "x", id: null, base: null, name: null, settings: {}, step: "review" as const, seen: 12, ...over });
 it("the same unnamed draft in two tabs, saved in the other one without an answer: this tab stores no second rule", async () => {
   keepDraft(TAB()); await open(NEW);

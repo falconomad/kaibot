@@ -14,11 +14,14 @@ export type SaveState =
   | { kind: "refused"; text: string; key: string | null };
 
 /** A save on its way or without an answer: its key and what it held. Kept with a draft, so a reload sends the same save. */
-export interface Sent { key: string; what: string; name: string; settings: Settings; confirm: string | null }
+export interface Sent { key: string; what: string; name: string; settings: Settings; confirm: string | null; /** what later saves on top of it held whose answers were lost too */ also?: Settings[] }
 /** The answer to a save was lost: it may be stored. The next press is the same save, so it can never be a second version. */
 export const NO_ANSWER_SAVE = "No answer came: the profile may already be saved. Press Save again; the same save is never stored twice.";
 /** The retry was answered: this save is stored, and another device saved a newer version after it. */
 export const savedAfter = (version: number) => `Your save is stored, but version ${version} was saved after it on another device. Reload to see that one.`;
+/** The same for a new rule: its draft cannot go on top of what another device made of it. */
+export const wentOn = (version: number) => `Your first save is stored, but version ${version} was saved after it on another device. Open that rule under My rules and make this change there.`;
+export const DELETED_SINCE = "The rule was saved, and deleted since. Press Save again to save this as a new rule.";
 export const NOT_YET = "Saving a profile needs a database update that isn't applied yet. Nothing was saved.";
 
 export function useCustom(caps: Capabilities, start: Settings, opts: { id: number | null; /** a function when it follows from the settings */ name: string | ((eff: Settings) => string); /** a save from before a reload */ sent?: Sent | null; /** the save without an answer that is kept on the device now, maybe by another tab */ sentElsewhere?: () => Sent | null; onSent?: (s: Sent | null) => void; baseVersion: number | null; /** `mine` false: what came back is a newer version from another device */ onSaved: (r: SaveResult, mine: boolean) => void }) {
@@ -69,7 +72,7 @@ export function useCustom(caps: Capabilities, start: Settings, opts: { id: numbe
         if (!r) { setState({ kind: "refused", text: NOT_YET, key: null }); return; }
         if (alike(r.settings, settings) && r.name === name) { keep(null); unsure.current = []; setState({ kind: "saved", version: r.version, changed: true }); opts.onSaved(r, true); return; }
         // another device went on with it: that version is not put aside without a word
-        if (!r.saved && !alike(r.settings, first.settings) && !own(r.settings)) { setState({ kind: "refused", text: savedAfter(r.version), key: null }); return; }
+        if (!r.saved && ![first.settings, ...(first.also ?? [])].some((s) => alike(r.settings, s)) && !own(r.settings)) { setState({ kind: "refused", text: wentOn(r.version), key: null }); return; }
         id = r.id; base = r.version;
       } catch (e) {
         if (!refusedBy(e)) { setState({ kind: "refused", text: (e as { message?: string })?.message === NOT_SENT ? NOT_SENT : NO_ANSWER_SAVE, key: null }); return; }
@@ -91,12 +94,13 @@ export function useCustom(caps: Capabilities, start: Settings, opts: { id: numbe
     } catch (e) {
       if (!refusedBy(e)) {
         const offline = (e as { message?: string })?.message === NOT_SENT;
-        if (!offline) unsure.current.push(settings);
+        if (!offline) { unsure.current.push(settings); if (first) keep({ ...first, also: [...(first.also ?? []), settings] }); }
         setState({ kind: "refused", text: offline ? NOT_SENT : NO_ANSWER_SAVE, key: null });
         return;
       }
-      if (!first) keep(null);
-      const x = e as { code?: string };
+      const x = e as { code?: string }, gone = !!first && x?.code === "P0002";
+      if (!first || gone) keep(null);
+      if (gone) { setState({ kind: "refused", text: DELETED_SINCE, key: null }); return; }
       // the version in between may be this page's own save whose answer was lost: then this one goes on top of it
       if (x?.code === "KB409" && opts.id !== null && unsure.current.length) {
         const now = await profilesRpc.profile(opts.id).catch(() => null);

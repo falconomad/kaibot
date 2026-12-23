@@ -70,7 +70,7 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
   const c = useCustom(caps, start, { id: saved?.id ?? null, name: (eff) => typed ?? freeName(autoName(eff), list.data ?? []), baseVersion: saved?.version ?? null, onSaved,
     sent: sent.current, sentElsewhere: () => draftNow(draftKey)?.sent ?? null, onSent: (x) => {
       const was = sent.current; sent.current = x;
-      if (x) { froze.current ||= typed === null; setTouched(true); setTyped(x.name); }
+      if (x) { froze.current ||= typed === null; setTouched(true); if (typed === null) setTyped(x.name); }
       else if (froze.current) { froze.current = false; setTyped(null); void qc.invalidateQueries({ queryKey: PK.list }); }
       keep.current(x ? undefined : was?.key);
     } });
@@ -97,7 +97,7 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
     // a save that another tab is waiting for stays with the draft; only its own answer takes it away
     const out = sent.current ?? draftNow(draftKey)?.sent ?? null, wait = out && out.key !== answered ? out : null;
     if (saved && !wait && typed === saved.name && changed(caps, c.eff, effective(caps, saved.settings)).length === 0) { dropDraft(draftKey); return; }
-    keepDraft({ key: draftKey, id: saved?.id ?? null, base: saved?.version ?? null, name: wait?.name ?? typed, settings: c.draft, step: step.id, seen, from, sent: wait, missed });
+    keepDraft({ key: draftKey, id: saved?.id ?? null, base: saved?.version ?? null, name: typed ?? wait?.name ?? null, settings: c.draft, step: step.id, seen, from, sent: wait, missed });
   };
   useEffect(() => { if (touched) keep.current(); }, [touched, c.draft, typed, step.id, seen, from]); // eslint-disable-line react-hooks/exhaustive-deps
   // a setting the server refused opens on its own step
