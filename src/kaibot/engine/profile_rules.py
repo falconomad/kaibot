@@ -7,12 +7,13 @@ live path (`live_daily.for_engine`), the per-version replay (`evaluation/profile
   its own settings (`RULE_FIELDS`), on the level's live book with its own limits (`gate.CUSTOM_BOOK_KEYS`) and size
   per stock. The hard ceilings bind unless a number is past them; then `gate.CUSTOM_PAPER_CEILINGS`, only with
   `paper` exactly True.
-- `profile_view(profile, data)`: the same daily view with the stocks the run may hold: the point-in-time index, or
-  its members in the chosen sectors, less the never-hold list. It only ever takes stocks away. A stock already held
-  that is taken away is out of the ranking, so the rule sells it at its next decision, as an index leaver.
+- `profile_view(profile, data)`: the same daily view with the stocks the run may hold: the point-in-time index, its
+  members in the chosen sectors, or those of a stock list of the owner's (`picked_stocks`), less the never-hold list.
+  It only ever takes stocks away. A stock already held that is taken away is out of the ranking, so the rule sells it
+  at its next decision, as an index leaver.
 
-Values are refused (ValueError), never clamped: the server (0103) checks the same ranges at the save. "list" and
-"picked" stocks are not built; they are refused, never ignored. The rule may be the owner's own (`OWN_RULE`).
+Values are refused (ValueError), never clamped: the server (0103, 0119) checks the same ranges at the save. The rule may
+be the owner's own (`OWN_RULE`).
 
 What a replay or a side run does not simulate (`NOT_SIMULATED`): the switches that act on the live process."""
 
@@ -35,6 +36,7 @@ from kaibot.risk.gate import (
     relaxed_fields,
     validate_book,
 )
+from kaibot.risk.portfolio import SIZES
 from kaibot.strategies.momentum import CADENCES, MARKET_ACTIONS
 
 OWN_RULE = "own_rule"  # "Build your own": one or two signals of the rule builder (strategies/own_rule.py)
@@ -46,7 +48,8 @@ RULE_FIELDS = ("enter_top_pct", "exit_top_pct", "atr_risk_pct", "schedule", "tre
                "break_even_pct", "trailing_stop_pct", "max_hold_days", "min_hold_days", "trend_exit_days",
                "market_avg_days", "market_fall_pct", "market_wait_days", "market_action", "market_come_back",
                "rebuy_wait_days", "stop_sell_part", "profit_sell_part", "week_loss_pct", "month_loss_pct",
-               "losing_sales_max", "orders_max")
+               "losing_sales_max", "orders_max",
+               "size_by", "resize_off_pct", "max_traded_pct")
 SIGNALS_OF = ("own_signal", "own_signal_2", "own_signal_3")
 WEIGHTS_OF = ("own_weight", "own_weight_2", "own_weight_3")
 # setting -> (the check in strategies/own_signals.py, lowest, highest, what one unit of the rule is in the setting)
@@ -68,7 +71,8 @@ LIMITS = (("rebuy_wait_days", "rebuy_wait", 1, 250, 0), ("week_loss_pct", "week_
 PARTS = {"stop_sell_part": ("stop_part", ("all", "half")),
          "profit_sell_part": ("profit_part", ("all", "half", "third"))}
 ORDERS_NET = 120  # `orders_max` at its default is the send pass's own net (`pass_cap`), no limit of the rule's
-UNIVERSE_FIELDS = ("universe", "universe_sectors", "universe_exclude")
+UNIVERSE_FIELDS = ("universe", "universe_sectors", "universe_exclude", "universe_list_id", "universe_symbols")
+FEWEST_PICKED, MOST_PICKED = 5, 50  # stocks of a list or picked by hand, after the never-hold ones
 NOT_SIMULATED = frozenset({"daily_loss_pct", "pass_cap", "net_failsafe_stops", "net_watchdog", "net_deadman",
                            "net_auto_halts", "preopen_review", "run_end_pct"})
 
@@ -190,6 +194,12 @@ def _strategy(profile: RunProfile, name: str):
         if not isinstance(src["market_come_back"], bool):
             raise ValueError(f"market_come_back={src['market_come_back']!r} must be true or false")
         ch["market_steps"] = src["market_come_back"]
+    if "size_by" in src:
+        ch["size_by"] = _choice("size_by", src["size_by"], SIZES)
+    if src.get("resize_off_pct") is not None:
+        ch["resize_off"] = _number("resize_off_pct", src["resize_off_pct"], 1, 100) / 100
+    if src.get("max_traded_pct") is not None:
+        ch["max_traded"] = _number("max_traded_pct", src["max_traded_pct"], 0.1, 10)
     if name == OWN_RULE:
         ch.update(_own(src))
     if profile.filter_off():
@@ -249,8 +259,8 @@ def chosen_stocks(profile: RunProfile | None) -> tuple[frozenset[str] | None, fr
         return None, frozenset()
     s = profile.settings
     kind = s.get("universe", "sp500")
-    if kind not in ("sp500", "sectors"):
-        raise ValueError(f"universe={kind!r} is not available yet (sp500 or sectors)")
+    if kind not in ("sp500", "sectors", "list", "picked"):
+        raise ValueError(f"universe={kind!r} is not one of sp500, sectors, list, picked")
     ex = s.get("universe_exclude") or []
     if not isinstance(ex, list) or not all(isinstance(x, str) for x in ex):
         raise ValueError("universe_exclude must be a list of tickers")
@@ -260,7 +270,30 @@ def chosen_stocks(profile: RunProfile | None) -> tuple[frozenset[str] | None, fr
         if not isinstance(got, list) or not got or not set(got) <= SECTORS:
             raise ValueError(f"universe_sectors={got!r} must name one or more sectors")
         sectors = frozenset(got)
+    if kind in ("list", "picked"):
+        _picked(s, frozenset(ex))
     return sectors, frozenset(ex)
+
+
+def _picked(s: Mapping, never: frozenset[str]) -> frozenset[str]:
+    got = s.get("universe_symbols")
+    if not isinstance(got, list) or not all(isinstance(x, str) and x for x in got) or len(set(got)) != len(got):
+        raise ValueError(f"universe_symbols={got!r} must be the stocks of the list, each once")
+    left = frozenset(got) - never
+    if len(left) < FEWEST_PICKED or len(got) > MOST_PICKED:
+        raise ValueError(f"universe_symbols: at least {FEWEST_PICKED} stocks after the never-hold ones, at most "
+                         f"{MOST_PICKED}; got {len(left)} of {len(got)}")
+    return left
+
+
+def picked_stocks(profile: RunProfile | None) -> frozenset[str] | None:
+    """The stocks of the owner's list, or picked by hand; None: the run chooses from the index or its sectors. The
+    server (0119) writes a list's stocks into the version when it is saved, so what the list becomes later, also when it
+    is deleted, changes no run until the profile is saved again. `universe_list_id` only says which list it was."""
+    _, never = chosen_stocks(profile)
+    if profile is None or not profile.custom or profile.settings.get("universe") not in ("list", "picked"):
+        return None
+    return _picked(profile.settings, never)
 
 
 def profile_view(profile: RunProfile | None, data):
@@ -268,10 +301,16 @@ def profile_view(profile: RunProfile | None, data):
     otherwise a copy that shares every array but the universe filter. Raises when no stock is left at the last
     session: that is a reason to decide nothing, never to sell the whole book."""
     sectors, never = chosen_stocks(profile)
-    if sectors is None and not never:
+    only = picked_stocks(profile)
+    if sectors is None and not never and only is None:
         return data
+    # past prices are under store keys (`notes["key_of"]`, evaluation/profile_trials.py); live they are tickers
+    key_of = (getattr(data, "notes", None) or {}).get("key_of") or {}
+    never = {key_of.get(s, s) for s in never}
+    only = None if only is None else {key_of.get(s, s) for s in only}
     off = [j for j, sym in enumerate(data.symbols)
-           if sym in never or (sectors is not None and data.sector.get(sym) not in sectors)]
+           if sym in never or (only is not None and sym not in only)
+           or (sectors is not None and data.sector.get(sym) not in sectors)]
     out = copy.copy(data)
     out.ok = np.array(data.ok, copy=True)
     out.ok[:, off] = False

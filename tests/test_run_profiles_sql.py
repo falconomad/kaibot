@@ -43,7 +43,8 @@ CUSTOM_KEYS = ["level", "universe", "universe_sectors", "universe_list_id", "uni
         "stop_swings", "break_even_pct", "trailing_stop_pct", "max_hold_days", "min_hold_days", "trend_exit_days",
         "market_avg_days", "market_fall_pct", "market_wait_days", "market_action", "market_come_back",
         "rebuy_wait_days", "stop_sell_part", "profit_sell_part", "week_loss_pct", "month_loss_pct", "losing_sales_max",
-        "orders_max"]
+        "orders_max",
+        "size_by", "resize_off_pct", "max_traded_pct"]
 RPCS = {"kb_profile_capabilities": 0, "kb_profile_list": 0, "kb_profile_get": 1, "kb_profile_save": 7,
         "kb_profile_delete": 1, "kb_profile_events": 2, "kb_run_profile": 1}
 
@@ -227,8 +228,8 @@ def test_the_whitelist_per_kind(db, kind, settings, ok):
     ({"enter_top_pct": 30, "exit_top_pct": 20}, "exit_top_pct"),
     ({"universe": "sectors"}, "universe_sectors"),
     ({"universe": "sectors", "universe_sectors": ["XLK", "XXX"]}, "universe_sectors"),
-    ({"universe": "picked", "universe_symbols": ["AAPL"]}, "universe"),  # not built (0107): refused, never ignored
-    ({"universe": "list"}, "universe"),
+    ({"universe": "picked", "universe_symbols": ["AAPL"]}, "universe_symbols"),  # at least 5 (0119)
+    ({"universe": "list"}, "universe_list_id"),
     ({"universe_symbols": ["aapl"]}, "universe_symbols"),
     ({"universe_symbols": ["AAPL", "AAPL"]}, "universe_symbols"),
     ({"universe_list_id": 987654}, "universe_list_id"),

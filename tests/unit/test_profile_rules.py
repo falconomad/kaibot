@@ -80,7 +80,9 @@ def test_each_field_sets_its_own_setting_only():
                                    ("break_even_pct", 10, "break_even", 0.10),
                                    ("stop_swings", 2.5, "stop_swings", 2.5), ("max_hold_days", 60, "max_hold", 60),
                                    ("min_hold_days", 5, "min_hold", 5),
-                                   ("trend_exit_days", "200", "trend_days", 200)):
+                                   ("trend_exit_days", "200", "trend_days", 200),
+                                   ("size_by", "same", "size_by", "same"), ("resize_off_pct", 15, "resize_off", 0.15),
+                                   ("max_traded_pct", 0.5, "max_traded", 0.5)):
         s = one({key: value, **({"exit_top_pct": 35} if key == "enter_top_pct" else {})}).strategy
         assert getattr(s, attr) == pytest.approx(want) and s.name == base.name
         same = {f for f in base.__dataclass_fields__ if f not in (attr, "exit_top")}
@@ -99,7 +101,13 @@ def test_each_field_sets_its_own_setting_only():
                                  {"take_profit_pct": 1}, {"take_profit_pct": 501}, {"stop_loss_pct": True},
                                  {"stop_loss_pct": "8"}, {"take_profit_pct": float("nan")},
                                  {"daily_loss_pct": 0.1}, {"daily_loss_pct": 21}, {"universe": "picked"},
-                                 {"universe": "list"}, {"universe": "sectors"},
+                                 {"universe": "list"}, {"universe": "list", "universe_list_id": 3},
+                                 {"universe": "picked", "universe_symbols": list("ABCD")},
+                                 {"universe": "list", "universe_symbols": list("ABCDE"), "universe_exclude": ["A"]},
+                                 {"universe": "picked", "universe_symbols": list("ABCDEA")},
+                                 {"size_by": "atr"}, {"size_by": None}, {"resize_off_pct": 0.5},
+                                 {"resize_off_pct": 101}, {"resize_off_pct": True}, {"max_traded_pct": 0.05},
+                                 {"max_traded_pct": 11}, {"max_traded_pct": "1"}, {"universe": "sectors"},
                                  {"universe": "sectors", "universe_sectors": ["XXX"]}, {"universe_exclude": "A"}])
 def test_out_of_range_or_not_built_is_refused_never_clamped(bad):
     with pytest.raises(ValueError):
@@ -234,7 +242,7 @@ def test_the_session_runs_the_profiles_rule_and_never_calls_it_an_experiment(tmp
 def test_a_bad_setting_refuses_the_session(tmp_path, monkeypatch):
     a = _start(tmp_path, monkeypatch, {"universe": "picked", "universe_symbols": ["A"]})
     (h,) = _halts(a)
-    assert "picked" in h["reason"] and a.eng.day.profile_refused
+    assert "universe_symbols" in h["reason"] and a.eng.day.profile_refused
 
 
 def test_a_big_size_is_refused_off_paper(tmp_path, monkeypatch):

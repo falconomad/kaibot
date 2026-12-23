@@ -90,3 +90,13 @@ The owner, 23 Dec 2026, 12:15 Berlin: stop loss and take profit come with the on
 - **Section 1 gains** the seven settings of `docs/prereg/sell_parts_limits.md`, for each of the rules, with its ranges.
   Every default is exactly the run without it. The trial row records them. Sections 2 and 3 and Amendments 1 to 6 hold
   unchanged.
+
+## Amendment 8 (23 Dec 2026, before any run of it): sizes and stock lists
+
+- **Section 1 gains** the settings of `docs/prereg/position_sizes.md`, for each of the rules, with its ranges, and two more
+  choices of stocks: one of the owner's lists, or stocks picked one by one. The defaults are exactly the sizes and stocks as
+  before.
+- **A run on such a list is exploratory:** the stocks were chosen with today's knowledge. Its row and its result carry
+  `hand_picked` and `exploratory`. Sections 2 and 3 and the earlier amendments hold unchanged.
+- **Today's tickers find their past prices:** where the price store keeps a stock under another name (BNY under BK), the
+  replay now looks it up. This also makes a never-hold stock with such a name count in a replay, as it already did live.

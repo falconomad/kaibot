@@ -301,6 +301,22 @@ def momentum_limits(strategy, pol: RiskPolicy, exposure_pct: float) -> BookLimit
                    max_overnight_pct=float(exposure_pct), max_names=int(strategy.max_names), max_index_pct=0.0)
 
 
+def sized(builder: PortfolioBuilder, strategy) -> PortfolioBuilder:
+    """`builder` with the owner's sizes of `strategy` (docs/prereg/position_sizes.md); itself when none is set. Called
+    where a momentum builder is made, here and in engine/live_daily.live_builder, so research, side runs and the live
+    path size alike. Hold half (docs/prereg/market_weak.md) moves sizes by a sixth at least, so with it the buffer is
+    never wider than RESIZE_BUFFER."""
+    ch: dict = {}
+    if (by := getattr(strategy, "size_by", "swings")) != "swings":
+        ch["size_by"] = by
+    if (off := getattr(strategy, "resize_off", None)) is not None:
+        # the builder's buffer is below 1: 100% is a hair under it
+        ch["band"] = min(off, RESIZE_BUFFER if getattr(strategy, "market_action", "") == "hold_half" else 1 - 1e-9)
+    if (most := getattr(strategy, "max_traded", None)) is not None:
+        ch["max_adv_pct"] = most
+    return replace(builder, **ch) if ch else builder
+
+
 def momentum_builder(strategy, pol: RiskPolicy, exposure_pct: float) -> PortfolioBuilder:
     """The portfolio builder configured to size one momentum rule exactly as its pre-registration does: ranked fill
     (sells, resizes with reductions first, buys best first until the room runs out), k = the rule's `atr_risk`, a
@@ -308,7 +324,7 @@ def momentum_builder(strategy, pol: RiskPolicy, exposure_pct: float) -> Portfoli
     b = PortfolioBuilder(momentum_limits(strategy, pol, exposure_pct), k=float(strategy.atr_risk),
                          band=RESIZE_BUFFER, fill="ranked", cash_reserve=CASH_RESERVE)
     assert min(b.k, b.limits.atr_risk_pct / 100) == b.k  # the rule's k is used as it is, never clamped
-    return b
+    return sized(b, strategy)
 
 
 def builder_sizing(builder: PortfolioBuilder, tl: TargetList, held: Mapping[str, tuple[float, float]],
@@ -336,11 +352,13 @@ def builder_sizing(builder: PortfolioBuilder, tl: TargetList, held: Mapping[str,
             last = float(held[s][1])
             if math.isfinite(px) and px != last:
                 gaps.append(s)
-            market[s] = Instrument(last, atr if math.isfinite(px) and s not in still else math.nan, data.sector.get(s))
+            market[s] = Instrument(last, atr if math.isfinite(px) and s not in still else math.nan, data.sector.get(s),
+                                   adv20=float(data.adv[k, j]))
         else:  # the harness refuses an entry without the previous close or a 14-session ATR, after sizing it
             a14 = data.atr14[k, j]
             market[s] = Instrument(px, atr, data.sector.get(s),
-                                   can_open=bool(math.isfinite(data.raw_c[k, j]) and math.isfinite(a14) and a14 > 0))
+                                   can_open=bool(math.isfinite(data.raw_c[k, j]) and math.isfinite(a14) and a14 > 0),
+                                   adv20=float(data.adv[k, j]))
     p = builder.build([replace(tl, weights=weights)], {(name, s): q for s, (q, _) in held.items()}, market,
                       equity=eq, cash=cash)
     sell = {s: reasons.get(s, "rank") for (_, s) in p.sequence if p.targets[(name, s)] == 0}

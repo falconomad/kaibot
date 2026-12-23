@@ -42,6 +42,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from kaibot.risk.portfolio import SCORE_LOW, SCORE_TOP, score_weights
 from kaibot.strategies.base import Event, Holding, Mode, TargetList, When
 
 # ---- frozen settings (the pre-registrations, section 2) ----
@@ -234,6 +235,10 @@ class _Momentum:
     market_wait: int = 1  # weak only after this many weak closes in a row
     market_action: str = "stop_buying"  # one of MARKET_ACTIONS
     market_steps: bool = False  # after a weak spell the free places fill in three steps of five sessions
+    # the owner's sizes (docs/prereg/position_sizes.md), read by engine/daily.sized
+    size_by: str = "swings"  # one of risk/portfolio.SIZES
+    resize_off: float | None = None  # at every decision, a holding this share off its size is resized (None: as before)
+    max_traded: float | None = None  # one buy at most this percent of the stock's 20-day average traded value
     weekday: int = DECISION_WEEKDAY  # with a weekly cadence: the session its orders go out (Monday = 0)
     new_names: int | None = None  # at most this many stocks it does not hold yet in one decision (None: no such cap)
     # part sales and limits on new buys (docs/prereg/sell_parts_limits.md; read by engine/owner_limits.py)
@@ -301,9 +306,15 @@ class _Momentum:
         halves = self.market_action == "hold_half"
         size = 1.0 if not halves else 0.5 if weak else {1: 2 / 3, 2: 5 / 6, 3: 1.0}[step]
         weights = {**{s: size for s in keep}, **{s: 1.0 for s in buy}}  # held names first, then the buys best first
-        resize = self.resize_week(ctx.fill_session) or halves
+        if self.size_by == "score":  # the book it is about to have, best place first; weights below stay bounded
+            place = {v.symbols[int(j)]: n for n, j in enumerate(order)}
+            book = [*keep, *buy[:max(0, self.max_names - len(keep))]]
+            parts = score_weights(sorted(book, key=lambda s: place.get(s, len(place))))
+            weights = {s: w * parts.get(s, SCORE_LOW / SCORE_TOP) for s, w in weights.items()}
+        resize = self.resize_week(ctx.fill_session) or halves or self.resize_off is not None
         not_buyable = self.not_buyable(v, best, ctx.held, sell_if)
-        return TargetList(self.name, ctx.fill_session, weights, sizing="atr_risk",
+        return TargetList(self.name, ctx.fill_session, weights,
+                          sizing="atr_risk" if self.size_by == "swings" else self.size_by,
                           resize=resize,
                           reasons=tuple(f"sell {s}: {r}" for s, r in sell.items()),
                           features={"keep": keep, "buy": buy, "sell": sell, "ranked": n,
