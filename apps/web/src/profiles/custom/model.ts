@@ -7,6 +7,7 @@ import { NAME } from "../../brand/brand";
 import { LEVELS } from "../../lib/model";
 import { rowOf } from "../../lib/safetynets";
 import { said } from "../../lib/writes";
+import { AFFIX, BUILDER_WORDS, STARTS } from "../builder/fields";
 
 export type GroupId = "stocks" | "buys" | "sells" | "limits" | "nets";
 export interface Group { id: GroupId; title: string; step: string; keys: string[] }
@@ -30,11 +31,12 @@ export const WORDS: Record<string, Words> = {
   universe: { label: "Which stocks", sentence: "Pick the whole S&P 500, some sectors, one of your lists, or stocks one by one. Safety filters stay on: tradable, enough volume, $5 or more, enough history." },
   rule: { label: "The rule", options: {
     trend_momentum: { label: "Trend momentum", sentence: "Buys the stocks that have risen most steadily; holds them for weeks." },
-    mom_12_1_band: { label: "12-1 momentum band", sentence: "The best 12-month risers, skipping the last month." } } },
+    mom_12_1_band: { label: "12-1 momentum band", sentence: "The best 12-month risers, skipping the last month." },
+    own_rule: { label: "Your own signals", sentence: "Ranks the stocks by the signals you pick." } } },
   max_names: { label: "How many stocks at most", sentence: "It never holds more than this many." },
   enter_top_pct: { label: "Buy from the top", sentence: "Buys only stocks in this top share of the list." },
   atr_risk_pct: { label: "Risk per stock", sentence: "The most one ordinary day of a stock may move the pot. It is not the size of a holding." },
-  schedule: { label: "How often it decides", options: { weekly: { label: "Weekly" }, monthly: { label: "Monthly" } } },
+  schedule: { label: "How often it decides", options: { weekly: { label: "Weekly" }, two_weeks: { label: "2 weeks" }, monthly: { label: "Monthly" }, quarterly: { label: "Quarterly" } } },
   market_filter: { label: "Market filter", sentence: "Buys only while SPY is above its 200-day average.",
     risk: `Without it, ${NAME} keeps buying while SPY is below its 200-day average, as in the falls of 2008 and 2022.` },
   exit_top_pct: { label: "Leaves the top", sentence: "Sells a stock when it drops out of this top share of the list." },
@@ -61,6 +63,7 @@ export const WORDS: Record<string, Words> = {
     risk: `Without automatic halts, ${NAME} can buy on bad data, such as a price that missed a 10-for-1 split.` },
   test_on_past_prices: { label: "Test it on past prices", sentence: "Your Mac tries this setup once on past prices." },
   preopen_review: { label: "Show me first", sentence: "Before the open, you see the plan and can stop it." },
+  ...BUILDER_WORDS,
 };
 
 export const label = (f: ProfileField) => WORDS[f.key]?.label ?? f.label;
@@ -134,7 +137,7 @@ export function changed(caps: Capabilities, before: Settings, after: Settings): 
 export function onValue(f: ProfileField, level: Level): number {
   const d = defaultFor(f, level);
   if (typeof d === "number") return d;
-  return f.min ?? 0;
+  return STARTS[f.key] ?? f.min ?? 0;
 }
 
 const num = (n: number) => (Number.isInteger(n) ? String(n) : String(Number(n.toFixed(2))));
@@ -144,7 +147,8 @@ export function show(f: ProfileField, v: Json | undefined): string {
   if (isOff(f, v) || (f.off_ok && v == null)) return "off";
   if (typeof v === "number") {
     if (f.unit === "%") return f.key === "atr_risk_pct" ? `${v.toFixed(2)}%` : `${num(v)}%`;
-    return num(v);
+    const [a, b] = AFFIX[f.key] ?? ["", ""];
+    return `${a}${num(v)}${b}`;
   }
   if (typeof v === "string") return is(f, "enum") ? optionLabel(f, v) : v;
   if (Array.isArray(v)) return `${v.length}`;

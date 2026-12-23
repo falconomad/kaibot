@@ -7,6 +7,7 @@ import { useEffect, useId, useState } from "react";
 import type { ProfileField } from "./contract";
 import { checkTyped, label, show, stepOf } from "./model";
 import { Icon, ICON } from "./icons";
+import { AFFIX, NEW_KEYS } from "../builder/fields";
 
 export function Toggle({ on, onChange, name, describedBy, disabled }: { on: boolean; onChange: (v: boolean) => void; name: string; describedBy?: string; disabled?: boolean }) {
   return (
@@ -35,7 +36,7 @@ export function Slider({ f, value, disabled, onValue: put, onBad, labelId, error
     <div className="cp-slider" style={{ ["--p" as string]: `${(((value - lo) / (hi - lo || 1)) * 100).toFixed(1)}%` }}>
       <button type="button" className="cp-stp" aria-label={`${name}: less`} disabled={disabled || value <= lo} onClick={() => nudge(-1)}><Icon d={ICON.minus} /></button>
       <input type="range" className="cp-range" min={f.min ?? 0} max={f.max ?? 100} step={st} value={value} disabled={disabled} aria-labelledby={labelId}
-        aria-valuetext={f.unit === "%" ? `${show(f, value)} of the pot` : `${show(f, value)} ${f.unit ?? ""}`.trim()}
+        aria-valuetext={f.unit === "%" && !NEW_KEYS.has(f.key) ? `${show(f, value)} of the pot` : `${show(f, value)} ${f.unit ?? ""}`.trim()}
         onChange={(e) => { onBad(false); put(Number(e.currentTarget.value)); }} />
       <button type="button" className="cp-stp" aria-label={`${name}: more`} disabled={disabled || value >= hi} onClick={() => nudge(1)}><Icon d={ICON.plus} /></button>
       <input className="cp-numf num" inputMode="decimal" value={text} disabled={disabled} aria-labelledby={labelId}
@@ -46,7 +47,7 @@ export function Slider({ f, value, disabled, onValue: put, onBad, labelId, error
           const r = checkTyped(f, t);
           if ("error" in r) { setBad(r.error); onBad(true); } else { setBad(null); onBad(false); put(r.value); }
         }} />
-      {f.unit === "%" && <span className="cp-unit" aria-hidden="true">%</span>}
+      {(f.unit === "%" || AFFIX[f.key]?.[1]) && <span className="cp-unit" aria-hidden="true">{f.unit === "%" ? "%" : AFFIX[f.key][1].trim()}</span>}
       {say && <span id={errId} className="cp-err">{say}</span>}
     </div>
   );

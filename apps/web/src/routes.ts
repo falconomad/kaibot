@@ -17,8 +17,8 @@ export const ROUTE_LOADERS = {
   "/settings": () => import("./pages/Settings"),
   "/start": () => import("./pages/Onboarding"),
   "/how": () => import("./pages/HowItDecides"),
-  // M38 F3 (#1913): the Custom profile's wizard and dashboard, one chunk with its own stylesheet
-  "/profiles/custom": () => import("./profiles/custom/CustomPage"),
+  // The single rule builder (owner, 23 Dec 2026): New rule, the twelve steps, a saved rule; one chunk with its own stylesheet
+  "/profiles/custom": () => import("./profiles/builder"),
   // F5 (#1915): a side run (#1910), simulated each evening next to the main run
   "/side/:id": () => import("./profiles/SideRunPage"),
 } as const;
