@@ -51,6 +51,9 @@ begin
 end
 $kb_level$;
 
+set local lock_timeout = '5s';  -- audit 8 O8-9 (#2040): the triggers lock kaibot.command and kaibot.side_run.
+-- Behind a long reader every later read would queue: after 5 s the file fails, nothing changed; run it again
+
 do $kb_need$
 begin
   if to_regprocedure('kaibot.command_run_id(jsonb)') is null or to_regclass('kaibot.side_run') is null then
