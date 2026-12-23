@@ -4,9 +4,14 @@ no keys (the .env holds placeholders), nothing installed."""
 
 from __future__ import annotations
 
+import http.server
+import json
 import os
 import shutil
 import subprocess
+import sys
+import threading
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -215,3 +220,64 @@ def test_d6_5_a_second_source_or_holdings_warn_is_pinged_and_never_changes_the_e
     p = sh(repo, rc=3, alarms="ALARM: second_source: WARN: 300 closes differ")
     assert p.returncode == 3
     assert " fail daily data: ALARM: second_source: WARN" in (repo / "pinged.txt").read_text()
+
+
+@pytest.fixture
+def pings():
+    """A local stand-in for Healthchecks.io: `answers` are its next answers (then "OK"), `got` what arrived."""
+    got: list[str] = []
+    answers: list[tuple[int, bytes]] = []
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            got.append(self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode())
+            code, body = answers.pop(0) if answers else (200, b"OK")
+            self.send_response(code)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{srv.server_address[1]}/uuid", got, answers
+    srv.shutdown()
+
+
+@pytest.mark.parametrize("lost", ["no address", "refused", "unknown check"])
+def test_2051_an_outage_is_recorded_as_said_only_when_the_ping_arrived(repo, pings, monkeypatch, lost):
+    """QA on #2109, through the real fetch_alarms.py and healthcheck.py: the third night's ping is lost, so the
+    outage is still to be said; once a ping arrives it is recorded."""
+    url, got, answers = pings
+    for k in ("HEALTHCHECKS_PING_URL", "KAIBOT_ENV_FILE"):
+        monkeypatch.delenv(k, raising=False)
+    py = repo / ".venv" / "bin" / "python"
+    real = "".join(f"""  *{n}.py*) shift; exec {sys.executable} {ROOT}/scripts/{n}.py "$@" ;;\n"""
+                   for n in ("fetch_alarms", "healthcheck"))
+    py.write_text(STUB.replace('case "$*" in\n', 'case "$*" in\n' + real))
+    (repo / "scripts" / "healthcheck.py").write_text("# only looked for: the stub python runs the real one\n")
+    state = repo / "data" / "daily" / "check" / "alarms_state.json"
+    state.parent.mkdir(parents=True)
+
+    def third_night() -> dict:
+        doc = json.loads(state.read_text()) if state.exists() else {}
+        doc["at"] = datetime.now(UTC).isoformat()
+        doc["second_source"] = {**doc.get("second_source", {}), "missing_nights": 3, "alarmed": False}
+        state.write_text(json.dumps(doc))
+        p = sh(repo, second=1)
+        assert p.returncode == 0, p.stdout
+        assert "ALARM: second_source: UNAVAILABLE on 3 nights in a row" in p.stdout
+        return {"out": p.stdout, **json.loads(state.read_text())["second_source"]}
+
+    env = repo / ".env"
+    keys = env.read_text()
+    if lost != "no address":
+        env.write_text(keys + f"HEALTHCHECKS_PING_URL={url}\n")
+        answers.append((500, b"") if lost == "refused" else (200, b"OK (not found)"))
+    after = third_night()
+    assert "outage_said" not in after and "ping could not be sent" in after["out"]
+    env.write_text(keys + f"HEALTHCHECKS_PING_URL={url}\n")
+    after = third_night()
+    assert after["outage_said"] and "could not be sent" not in after["out"]
+    assert "second_source: UNAVAILABLE" in got[-1]

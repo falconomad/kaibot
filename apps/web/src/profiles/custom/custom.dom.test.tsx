@@ -264,7 +264,7 @@ describe("the Custom dashboard", () => {
     await settle(5);
     expect(db.saves[0]).toMatchObject({ p_id: 3, p_kind: "custom", p_name: "Custom test", p_base_version: 3, p_confirm: null,
       p_settings: { max_names: 20, max_name_pct: 12 } });
-    expect(text()).toContain("Version 4 saved. Your Mac tests it on its next run.");
+    expect(text()).toContain("Version 4 saved. Your Mac tests it on the next weekday.");
     expect(row("max_name_pct").textContent).not.toContain("was 15%");
   });
 
@@ -373,7 +373,7 @@ describe("the test on past prices (optional; it never blocks)", () => {
   });
 
   it.each([
-    ["waiting", null, "Your Mac tests it on its next run."],
+    ["waiting", null, "Your Mac tests saved versions once each weekday, up to 3 a day."],
     ["running", null, "Being tested on past prices now"],
     ["passed", { cagr_pct: 9.1, spy_same_amount_cagr_pct: 7 }, "Beat the S&P 500 on past prices"],
     ["did_not_pass", { cagr_pct: 2, spy_same_amount_cagr_pct: 7 }, "Did not beat the S&P 500 on past prices"],
@@ -389,10 +389,10 @@ describe("the test on past prices (optional; it never blocks)", () => {
     if (state === "did_not_pass" || state === "could_not_run") expect(res()!.textContent).toContain("You can still run it on paper.");
     await type(q<HTMLInputElement>("#pf-pot")!, "5000");
     expect(startBtn().disabled).toBe(false);
-    expect(byText("button", "Test it now")).toBeUndefined();
+    expect(byText("button", "Test it")).toBeUndefined();
   });
 
-  it("not tested: Test it now sends this version once", async () => {
+  it("not tested: Test it sends this version once", async () => {
     wide(true);
     db.trials = [trial("not_tested")];
     await dashboard(profileWith({ test_on_past_prices: false }));
@@ -400,7 +400,7 @@ describe("the test on past prices (optional; it never blocks)", () => {
     await type(q<HTMLInputElement>("#pf-pot")!, "5000");
     expect(startBtn().disabled).toBe(false);
     for (let i = 0; i < 50 && !res(); i++) await settle(10);
-    await click(byText("button", "Test it now"));
+    await click(byText("button", "Test it"));
     await settle(5);
     expect(db.testNow).toEqual([[3, 3]]);
   });
