@@ -802,7 +802,7 @@ header.top .ts-chip.red::before { border-color: var(--fail); }
 /* Home's late blocks (components/Reserve.tsx): a column with the page's own gap, holding its last height from the first
    paint; with no height to hold and nothing in it, it takes no room and adds no gap */
 .reserve, .reserve-in { display: flex; flex-direction: column; gap: inherit; min-width: 0; }
-.reserve:not([style]):has(> .reserve-in:empty) { display: none; }
+.reserve:not([data-held]):has(> .reserve-in:empty) { display: none; }
 .nobr { white-space: nowrap; }
 
 /* #1070: the extended-hours price, apart from the booked figures: muted, smaller, wraps at 320 px */

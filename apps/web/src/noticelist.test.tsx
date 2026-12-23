@@ -86,13 +86,13 @@ describe("a failed ask keeps the rows", () => {
 describe("owner only", () => {
   it("the market notices render for the owner and never for anyone else", () => {
     const qc = client(NOV19, Date.now(), false);
-    expect(text(show(qc, <Lines viewer="owner" headlines={false} />))).toContain("Anthropic (ANT)");
-    expect(show(client(NOV19, Date.now(), false), <Lines viewer="other" headlines={false} />)).toBe("");
+    expect(text(show(qc, <Lines viewer="owner" earnings={false} />))).toContain("Anthropic (ANT)");
+    expect(show(client(NOV19, Date.now(), false), <Lines viewer="other" earnings={false} />)).toBe("");
   });
 
   it("Home names its viewer, and Lines takes no default", () => {
-    expect(liveSrc).toMatch(/<Lines viewer="owner" headlines=\{!ended\} fresh=\{newsFresh\} held=\{[^}]+\} \/>/);
-    expect(linesSrc).toMatch(/\{ viewer: Viewer; headlines: boolean/);
+    expect(liveSrc).toMatch(/<Lines viewer="owner" earnings=\{!ended\} held=\{[^}]+\} \/>/);
+    expect(linesSrc).toMatch(/\{ viewer: Viewer; earnings: boolean/);
     expect(linesSrc).toMatch(/viewer === "owner" && <ErrorBoundary name="Market notices"><MarketNotices \/><\/ErrorBoundary>/);
     expect(linesSrc).toMatch(/<Headlines viewer=\{viewer\}/);
   });
