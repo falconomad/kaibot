@@ -72,7 +72,7 @@ def test_prices_that_come_later_are_played_once_and_cost_one_read(ev):
     assert out["awaits"] and out["failed"] == [] and "not in yet" in ev.srv.notes[1]
     ev.marker(0)
     out = ev.tick(ev.at(0, 9))
-    assert out["awaits"] is None and out["played"] == 1
+    assert "awaits" not in out and out["played"] == 1
     assert ev.tick(ev.at(0, 9, 20))["played"] == 0
     assert ev.played == [str(ev.day(0))] and ev.reads == 1
 
@@ -91,15 +91,15 @@ def test_a_held_store_waits_says_so_on_the_page_and_plays_after_the_confirmation
 def test_an_ordinary_night_does_not_wait(ev):
     ev.marker(0)
     out = ev.tick(ev.at(0, 0))
-    assert out["awaits"] is None and out["played"] == 1 and ev.srv.notes == {}
+    assert "awaits" not in out and out["played"] == 1 and ev.srv.notes == {}
     # started late in the day, before the next session's bars can exist: nothing to wait for
-    assert ev.tick(ev.at(0, 17, 30))["awaits"] is None
+    assert "awaits" not in ev.tick(ev.at(0, 17, 30))
 
 
 def test_nothing_to_wait_for_without_a_run_that_is_behind(ev):
     ev.marker(-1)
     ev.srv.runs.clear()
-    assert ev.tick(ev.at(0, 0))["awaits"] is None
+    assert "awaits" not in ev.tick(ev.at(0, 0))
 
 
 def test_a_used_up_opening_is_said_on_the_page_and_before_it_happens(tmp_path, fx, monkeypatch):

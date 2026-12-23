@@ -380,8 +380,9 @@ def evening(session, *, root: Path = ROOT, through: date | None = None, loader: 
             now: datetime | None = None, dry_run: bool = False, log: Callable = print,
             hold: Callable | None = None) -> dict:
     """Play every due session of every active side run, day by day, and record each. {"played", "waiting" (run ->
-    why it stopped), "failed" (runs that stopped on an error or missing prices, not on their profile), "awaits" (the
-    session whose prices are not in yet: nothing was played or read, start the job again)}."""
+    why it stopped), "failed" (runs that stopped on an error or missing prices, not on their profile)}
+    and, only while it waits, "awaits" (the session whose prices are not in yet: nothing was played or
+    read, start the job again)."""
     from kaibot.engine.live_daily import DataNotReady, StoreHeld
     from kaibot.evaluation import holdout
     from kaibot.evaluation.rule_preview import latest_session, prices_wait
@@ -390,7 +391,7 @@ def evening(session, *, root: Path = ROOT, through: date | None = None, loader: 
     now = now or datetime.now(UTC)
     got = session.rpc("kb_helper_side_runs", {}) or {}
     runs, trial = [dict(r) for r in got.get("runs") or []], got.get("nofilter_trial")
-    out: dict = {"played": 0, "waiting": {}, "failed": [], "awaits": None}
+    out: dict = {"played": 0, "waiting": {}, "failed": []}
     awaits = prices_wait(root / "data", now) if through is None else None
     through = through or latest_session(root / "data")
     todo = {r["id"]: due(r, through) for r in runs} if through is not None else {}
@@ -503,7 +504,7 @@ def main(argv: list[str] | None = None, helper_factory: Callable | None = None) 
             raise
         print(f"side runs: the database has no such function yet (migration 0108); the job waits: {e}")
         return TRY_AGAIN_RC
-    if out["awaits"]:
+    if out.get("awaits"):
         return TRY_AGAIN_RC
     print(f"side runs ({LABEL}): {out['played']} sessions played, {len(out['waiting'])} runs waiting")
     return 1 if out["failed"] else 0
