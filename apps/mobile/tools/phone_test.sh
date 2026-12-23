@@ -10,7 +10,7 @@ mkdir "$A/node_modules"; touch "$A/node_modules"
 fake() { { echo '#!/bin/bash'; cat; } > "$1"; chmod +x "$1"; }
 fake "$B/uname" <<< 'echo Darwin'
 fake "$B/xcode-select" <<< 'echo /Applications/Xcode.app/Contents/Developer'
-fake "$B/pod" <<< 'echo 1.16.2'
+fake "$B/pod" <<< '[ "$1" != install ] || [ -z "${POD_NO:-}" ] || exit 1; echo 1.16.2'
 fake "$B/sleep" <<< ':'
 fake "$B/plutil" <<< 'echo 2026-12-30T10:00:00Z'
 fake "$B/open" <<< 'echo "open $*" >> "$LOG"'
@@ -46,7 +46,7 @@ case "$*" in
 esac
 E2
 fake "$S/platform-tools/adb" <<'E2'
-case "$*" in devices) echo List; [ -z "$ADB" ] || printf '%s\tdevice\n' "$ADB";; *getprop*) echo arm64-v8a;; *install*) echo "adb $*" >> "$LOG";; esac
+case "$*" in devices) echo List; [ -z "$ADB" ] || printf '%s\tdevice\n' "$ADB";; *getprop*) [ -z "${ADB_MUTE:-}" ] || exit 1; echo arm64-v8a;; *install*) echo "adb $*" >> "$LOG"; [ -z "${ADB_NO:-}" ];; esac
 E2
 fake "$S/build-tools/37.0.0/apksigner" <<< 'echo "apksigner $*" >> "$LOG"; while [ $# -gt 0 ]; do [ "$1" != --out ] || : > "$2"; shift; done'
 fake "$T/jbr/bin/java" <<< 'echo "openjdk version \"${JV:-21}.0.4\"" >&2'
@@ -110,12 +110,13 @@ want "locked for good" "did not get onto My iPhone" LOCKED=99 iphone
 want "the first start" "Untrusted Developer" X=1 iphone
 want "three apps already" "Delete one of them" BUILD_SAYS="maximum number of apps for free development profiles" iphone
 want "no iOS part" "Settings > Components > iOS > Get" BUILD_SAYS="iOS 26.4 is not installed" iphone
+want "another tool that is missing is not Xcode's iOS part" "the build did not finish" BUILD_SAYS="swiftlint is not installed" iphone
 want "no team chosen" "Team > your name (Personal Team)" BUILD_SAYS="Signing for \"kaibo\" requires a development team" iphone
 want "the app name is taken" "a new one is made" BUILD_SAYS="cannot be registered to your development team" iphone
 want "... and the next try has another" "Done:" X=1 iphone
 if [ "$(cat "$HOME/.kaibo-phone/iphone-name")" != "$NAME" ]; then good "... really another"; else bad "same app name again"; fi
-for t in 2026-12-22T13:00:00Z 2026-12-22T21:29:00Z; do want "market hours $t" "the US market is open or opens soon" PHONE_NOW=$t iphone; done
-for t in 2026-12-22T12:59:00Z 2026-12-22T21:30:00Z 2026-12-26T16:00:00Z 2026-12-25T16:00:00Z; do want "allowed $t" "Done:" PHONE_NOW=$t iphone; done
+for t in 2026-12-22T13:00:00Z 2026-12-22T21:29:00Z 2026-07-01T12:00:00Z 2026-07-01T20:29:00Z; do want "market hours $t" "the US market is open or opens soon" PHONE_NOW=$t iphone; done
+for t in 2026-12-22T12:59:00Z 2026-12-22T21:30:00Z 2026-12-26T16:00:00Z 2026-12-25T16:00:00Z 2026-07-01T11:59:00Z 2026-07-01T20:30:00Z; do want "allowed $t" "Done:" PHONE_NOW=$t iphone; done
 want "Android: the file" "Done: the app file is in Downloads" X=1 android
 want "Android: release, one phone kind, two workers" "gradlew --no-daemon --max-workers=2 --console=plain -PreactNativeArchitectures=arm64-v8a :app:assembleRelease" X=1 android
 not "Android: the key is made once" keytool
@@ -124,6 +125,13 @@ if grep -q kaibo.jks "$A/android/app/build.gradle" && ! grep -q "debug.keystore"
 want "studio: the steps" "choose release" X=1 studio
 want "studio: open already" "Quit it (Cmd Q)" STUDIO_OPEN=1 studio
 want "Android: onto the phone" "adb -s PIX install -r" ADB=PIX android
+want "Android: the phone does not answer" "Done: kaibo is on the connected Android phone" ADB=PIX ADB_MUTE=1 android
+want "Android: the phone says no" "Stopped: the app is built but did not get onto the Android phone" ADB=PIX ADB_NO=1 android
+rm -rf "$A/ios" "$A/.build/ios.sum"; want "CocoaPods fails" "Stopped: CocoaPods did not finish" POD_NO=1 iphone
+want "... and the next try makes the project again" "Done:" X=1 iphone
+sed -i.bak '/WEB_URL/d' "$A/.env"; want "old settings without the web address" "the web address was missing" X=1 iphone
+if cmp -s <(sort "$A/.env") <(sort "$A/phone.defaults"); then good "... it is in now, once"; else bad "web address"; fi
+printf 'EXPO_PUBLIC_WEB_URL=\n' >> "$A/.env"; sed -i.bak '/WEB_URL=https/d' "$A/.env"; want "... and an empty one" "the web address was missing" X=1 iphone
 want "Android: old Java" "Java is 11" JV=11 android
 # Node: her own is too new; a fitting one is found, or named
 N="$T/kegs/node@24/bin"; REAL=$(command -v node); fake "$B/node" <<< "if [ \"\$1\" = -v ]; then echo v25.9.0; elif [ \"\$1\" = -e ] && [[ \"\$2\" == *'a === 22'* ]]; then exit 1; else exec $REAL \"\$@\"; fi"

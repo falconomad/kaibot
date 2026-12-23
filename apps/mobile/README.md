@@ -13,15 +13,17 @@ step does not do what is written here, send Claude a photo of the screen.
 Open **Terminal** on the Mac and paste this. It makes a folder of its own, so kaibo's own folder is never touched.
 
 ```
-git clone -b team/mobile/ios-all https://github.com/falconomad/kaibot.git ~/Projects/kaibo-phone
+git clone https://github.com/falconomad/kaibot.git ~/Projects/kaibo-phone
+cd ~/Projects/kaibo-phone && git checkout -q team/mobile/ios-all 2>/dev/null; cd apps/mobile && ./scripts/phone.sh update
 ```
 
-It ends with "done." and a new line. The two settings the app needs come with it; you look nothing up.
+It ends with "This is the newest kaibo for the phones now". The two settings the app needs come with it; you look nothing up.
 
 ### iPhone
 
-**When:** not while the US market is open. Kaibo works on this Mac, so the script says no from one hour before the open
-until 21:30 UTC (22:30 in Berlin in winter, 23:30 in summer). At the weekend any time.
+**When:** not while the US market is open. Kaibo works on this Mac, and a build takes up to 40 minutes, so the script
+says no from 90 minutes before the open until half an hour after the close: in Berlin from 14:00 to 22:30. At the weekend
+any time.
 
 1. Connect the iPhone to the Mac with the cable and unlock it. If it asks "Trust This Computer?", tap **Trust** and type
    its code.
