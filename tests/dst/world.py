@@ -48,6 +48,9 @@ cases"), in the form this engine gives them:
    14 "Flatten and stop" pressed at least five minutes before a session's close, with no outage from the press on and
       no venue fault that session: by that close plus 30 minutes the venue holds nothing of the run and the run has
       ended (audit 3 T-6, #822 class 2: a flatten a minute after the 15:50 send finished at 09:32 the next session)
+   17 in the store mode (audit 8 T8-1, `run_seed(..., store=True)`, tests/dst/nightstore.py): the view comes from a
+      real daily store the real night job fills, through the live loader, the entry checks and the corporate-action
+      guard; a decision is missing only after a drawn data fault, and never without a reported reason
    12 due and refused sales, fenced buys (12a-c) and due buys (12d, audit 3 T-5) reach the venue in their window
 
 A liveness mode (audit 3 T-5, `run_seed(..., liveness=True)`, `Scenario.keep`): two faults are not healed for the
@@ -81,6 +84,7 @@ from pathlib import Path
 from unittest import mock
 from zoneinfo import ZoneInfo
 
+import nightstore
 import numpy as np
 import pandas as pd
 import profiles
@@ -145,6 +149,7 @@ NETWORK_FOCUS_SHARE, NETWORK_FOCUS = 0.25, 15.0  # final tests audit, finding 5:
 # Nor the account activities: the books cannot equal the venue before they are read again, and with that read down
 # to after the last close the next session would be the first chance (the world has none to give: invariant 7)
 KEEP_ENDPOINTS = tuple(e for e in DOWN_ENDPOINTS if e not in ("open_orders", "activities"))
+NEVER = datetime(2100, 1, 1, tzinfo=UTC)
 BUYS_WITHOUT = ("order",)  # the one read a buy does not wait for: without the others the engine holds buys by design
 # (positions: `reducing_only`; open orders: the send's `open_unread`; account: no buying power; activities: unbooked)
 BAND_SHARE = 0.35  # audit 2, 5.20: the share of the new weeks' seeds whose book stop is in band mode
@@ -511,6 +516,10 @@ class Scenario:
     # itself at every open (tests/dst/profiles.py: `saved`, `SWITCHES`, `ALL_OFF`). () is a run without a profile
     switches: tuple = ()
     kind: str = "custom"  # that profile's kind: default (saved as {}) | guided | flexible | custom
+    # audit 8, T8-1: the store mode (tests/dst/nightstore.py): the daily view comes from a real store filled by the real
+    # night job, through the live loader, with the daily entry checks and the corporate-action guard: ((evening, kind,
+    # detail), ...), the drawn nights. `ready` is then what the nights make it. () is the world's own view, as before
+    store: tuple = ()
     # (orders, turnover) of one send pass, in place of config/profiles.yaml's generous backstop (#1194), so that a
     # small world reaches it; None: the configuration's
     pass_cap: tuple | None = None
@@ -528,7 +537,8 @@ class Scenario:
     @classmethod
     def from_seed(cls, seed: int, profile: FaultProfile = DEFAULT_FAULTS, week: Week | None = None,
                   book_loop: bool | None = None, liveness: bool = False, book: int = 0,
-                  wide: bool = False, rule: str | None = None, dividends: bool | None = None) -> Scenario:
+                  wide: bool = False, rule: str | None = None, dividends: bool | None = None,
+                  store: bool = False) -> Scenario:
         """The scenario of a seed. `week`: the calendar (None: the seed's own draw, `week_of`); `book_loop`: the
         engine (None: the live process's book loop, in every week since audit 3 T-9; False: the retired intraday
         build, for the regression lines that name it). `liveness` (audit 3, T-5): the same scenario with two
@@ -538,7 +548,9 @@ class Scenario:
         big book on the full index (`wide_universe`), in a week after the index's last change (the seed's own draw
         among them, `wide_week`), with the cash binding and invariants 15 and 16. `rule` (#862): who decides the big
         book (None: the real rule, except on the full index, whose plan stays scripted). `dividends` (#1215): the
-        seed's dividend draw at the venue (None: as the DIVIDEND_*_IN_SEEDS switches say; True: all of it)."""
+        seed's dividend draw at the venue (None: as the DIVIDEND_*_IN_SEEDS switches say; True: all of it). `store`
+        (audit 8, T8-1): the same scenario on a real daily store with drawn nights (`nightstore.draw`, its own
+        stream), without the venue's corporate actions (the store's record is the vendor's, not the venue's)."""
         # audit 6, T-3 (#1684): the drawn events only where the seed's own week is drawn too (the per-PR seeds, the
         # soak); a test or regression line that names its week replays the scenario it was written for
         own_week = week is None
@@ -689,8 +701,13 @@ class Scenario:
             extra, host, halt_feed = seed_events(seed, week, plan)
             forced = (*forced, *extra)
             drawn = bool(extra or host or halt_feed)
+        nights: tuple = ()
+        if store:
+            nights = nightstore.draw(seed, week)
+            profile = profile.without(*CA_FAULTS)
+            forced = tuple(f for f in forced if not f.fault.startswith("ca_"))
         return cls(seed, plan, ready, tuple(sorted(outages, key=lambda o: o.arm)), flatten,
-                   host=host, halt_feed=halt_feed,
+                   host=host, halt_feed=halt_feed, store=nights,
                    watchdog=watchdog, profile=profile, week=week, book_loop=book_loop, lease=lease,
                    book_stop=book_stop, keep=keep, book=book, forced=forced, wide=wide, rule=rule,
                    split_orders=split_orders, reverse_splits=reverse_splits, paper_split=paper_split,
@@ -1318,6 +1335,7 @@ class Result:
                  f"week {s.week.name}  engine {'book loop' if s.book_loop else 'intraday'}  book stop {s.book_stop}"
                  + (f"  kept for the last session {list(s.keep)}" if s.keep else ""),
                  f"run it again: PYTHONHASHSEED=0 PYTHONPATH=src python tests/dst/run_seed.py {s.seed}"
+                 + (" --store" if s.store else "")
                  + ("" if s.drawn else f" --week {s.week.name}")  # a named week draws no events (T-3, #1684)
                  + f" {'--book-loop' if s.book_loop else '--intraday'}" + (" --liveness" if s.keep else "")
                  + (" --wide" if s.wide else f" --book {s.book}" if s.book else "")
@@ -1326,7 +1344,7 @@ class Result:
                  f"regression line (tests/dst/regression_seeds.txt, #859): {s.seed} {s.week.name} "
                  f"{'book_loop' if s.book_loop else 'intraday'}" + (" liveness" if s.keep else "")
                  + ((" nets_off" if s.switches else " wide" if s.wide else " book" if s.rule == "real" else
-                     " scripted_book") if s.book else "")
+                     " scripted_book") if s.book else " store" if s.store else "")
                  + "  # why" + (" (its events are drawn: a regression line names the week and replays it "
                                 "without them; guard it with a test of run_seed(seed), as test_soak_*_drawn_*.py)"
                                 if s.drawn else ""),
@@ -1378,6 +1396,9 @@ class World:
         # #862: the real rule's big book trades on names with their own history (`history_shapes`)
         self._shapes = history_shapes(scenario.seed, self.stocks) if scenario.rule == "real" else None
         self.daily_all = daily_from(whole, week, self.stocks, self._shapes)
+        if scenario.store:  # audit 8, T8-1: a view is there when the night job has completed the store
+            self.s = scenario = replace(scenario, ready=dict.fromkeys(week.evenings, NEVER))
+        self.nights = None  # (made below, once the world can speak)
         self.wide = wide_universe(week) if scenario.wide else None  # #849: the store's keys, the venue's tickers
         if self.wide is not None:
             self.store_all = store_view(self.daily_all, self.wide)
@@ -1503,6 +1524,8 @@ class World:
         self._run_seen: datetime | None = None  # the first pass that saw the run (see _could_decide)
         self._first_due: dict[str, datetime] = {}
         self.killed_at_start: str | None = None  # the engine's kill switch as this pass's tick found it
+        if scenario.store:
+            self.nights = nightstore.Nights(self, self.daily_all)
         named = {}
         self.profile_check = None
         if self.s.switches:
@@ -1664,8 +1687,13 @@ class World:
                      "official_closes": DailyCloses(self.data)} if self.s.book_loop else {}
             # audit 4, T-7 (#1215): the venue's ex-date record as the ex-date source, as __main__.build wires
             # engine/dividends.ExDateDividends (the dividends are accrued at the ex-date, S78)
+            chain: dict = {}
+            load = self.load
+            if self.nights is not None:  # audit 8, T8-1: what __main__.daily_path gives the live engine
+                load = self.nights.loader()
+                chain = {"ca": self.nights.guard(), "entry_checks": self.nights.entry_checks()}
             eng = Engine(self.broker, market, store, load_profiles(), set(), now=self.host_clock,
-                         daily=lambda e: ld.for_engine(e, self.load, rules=None if self.s.switches else self.rules,
+                         daily=lambda e: ld.for_engine(e, load, **chain, rules=None if self.s.switches else self.rules,
                                                        halts=self.halt_feed() if self.s.halt_feed else None),
                          recent_actions=self.recent_actions, ex_dividends=self.faulty.ex_dividends, **extra)
             eng.market.candidates_at = lambda m: pd.DataFrame()  # no intraday candidates: the daily path only
@@ -1879,6 +1907,8 @@ class World:
                     eng.store.event("engine_error", {"error": status["error"]}, eng._rid())
             if status.get("state") != "error":
                 self._could_decide(now)
+                if self.nights is not None:
+                    self.nights.saw(now)
             if self.beat is not None:
                 self.beat(status)  # renews the lease, then the heartbeat row (engine/__main__.make_beat)
                 if self._stop.get("lease_lost"):
@@ -2046,6 +2076,8 @@ class World:
         self.owner()
         if self.mac_asleep is not None:
             return  # nothing runs on a sleeping Mac
+        if self.nights is not None:
+            self.nights.step(t)
         if run:
             if self._last_pass is not None and t - self._last_pass > timedelta(seconds=60):
                 # triage 4 (seed 2797260709): the world skipped minutes (09:25 to the session's first minute) in
@@ -2071,6 +2103,8 @@ class World:
         if t > self.clock():
             self.clock.set(t)
         self.slept += (t - o.arm).total_seconds()
+        if self.nights is not None:
+            self.nights.asleep.append((o.arm, t))
         self.say("the Mac wakes")
         self.watchdog(beat=False)  # launchd runs the watchdog's missed interval first, before the loop beats
         if o.restart and self.eng is not None:
@@ -2209,7 +2243,9 @@ class World:
             from kaibot.engine import core
 
             band = mock.patch.object(core, "BOOK_STOP_PATH", self.band_config())  # where the engine reads its config
+        index = self.nights.files.patched() if self.nights is not None else contextlib.nullcontext()
         try:
+            index.__enter__()
             band.__enter__()
             reg.__enter__()
             self.evening(self.week.days[0])
@@ -2222,6 +2258,8 @@ class World:
                     self.heal()
                 self.session(day, rng)
                 self.evening(day)
+                if self.nights is not None:
+                    self.nights.judge(day)
                 for h in self.week.holidays:  # (not after the last session: the run ends on its evening, #863)
                     if day < h < nxt and day != self.week.days[3]:
                         self.closed_day(h)
@@ -2231,6 +2269,7 @@ class World:
         finally:
             reg.__exit__(None, None, None)
             band.__exit__(None, None, None)
+            index.__exit__(None, None, None)
             unseam()
             if self.eng is not None:
                 with contextlib.suppress(Exception):
@@ -2249,6 +2288,8 @@ class World:
         if self.wide is not None:  # #849: what invariant 16 judged
             self.stats["wide"] = {"orders": self.check.wide_orders, "quote_requests": self.check.wide_quotes,
                                   "views": self.check.wide_views[-1:] and list(self.check.wide_views[-1])}
+        if self.nights is not None:
+            self.stats["nights"] = [kind for _, kind, _ in self.s.store]
         self.stats["book_stop"] = self.s.book_stop
         self.stats["kept"] = sorted({f"{f} {w.split(' ')[0]}" for _, f, w in self.broker.log if w.endswith(" kept")})
         self.stats["band_checks"] = self.check.band_checks
@@ -3820,13 +3861,13 @@ BOOK_NAMES = 80  # #862: the big book's size in the per-PR seeds, the soak and t
 def run_seed(seed: int, profile: FaultProfile = DEFAULT_FAULTS, root: Path | None = None, week: Week | None = None,
              book_loop: bool | None = None, liveness: bool = False, book: int = 0, wide: bool = False,
              rule: str | None = None, dividends: bool | None = None, custom: tuple = (),
-             switches: tuple = ()) -> Result:
+             switches: tuple = (), store: bool = False) -> Result:
     """The run of a seed: in its own week on its own engine (`Scenario.from_seed`), unless `week` / `book_loop`;
     `liveness`: in the liveness mode (audit 3, T-5); `wide`: the big book on the full index (#849); `rule` (#862):
     "scripted" for the big book on `big_plan` (default: the real rule); `dividends` (#1215): see from_seed;
     `custom` (M38 Q1, #1916): the run is a Custom profile's with these settings (`NETS_OFF`: every net off)."""
     s = Scenario.from_seed(seed, profile, week=week, book_loop=book_loop, liveness=liveness, book=book, wide=wide,
-                           rule=rule, dividends=dividends)
+                           rule=rule, dividends=dividends, store=store)
     if switches:  # M38 Q1 (#1916): the run of a Custom profile with these settings (profiles.saved), in a bad week
         s = profiles.bad_week(seed, replace(s, switches=tuple(switches)))
     return run_scenario(replace(s, custom=tuple(custom)) if custom else s, root)

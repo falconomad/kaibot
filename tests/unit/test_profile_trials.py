@@ -168,8 +168,26 @@ def test_nothing_starts_that_could_reach_the_quiet_time(now, start):
 def test_the_job_starts_nothing_in_the_quiet_time(monkeypatch, capsys):
     monkeypatch.setattr(pt, "next_start", lambda now: now + timedelta(hours=1))
     s = Session({})
-    assert pt.main([], lambda: s) == 0
+    assert pt.main([], lambda: s) == 75  # O8-7: it waits; 0 would mark the job done without a look at the queue
     assert s.req is not None and s.done == [] and "nothing starts" in capsys.readouterr().out
+
+
+def test_without_its_migration_the_job_waits_and_any_other_error_still_fails(monkeypatch, capsys):
+    """Audit 8 O8-7 (#2039)."""
+    from kaibot.common.helper_session import HelperError
+
+    monkeypatch.setattr(pt, "next_start", lambda now: now)
+
+    class Missing:
+        err = HelperError(404, "Could not find the function public.kb_helper_profile_trial_next in the schema cache")
+
+        def rpc(self, *a):
+            raise self.err
+
+    assert pt.main([], Missing) == 75 and "migration 0107" in capsys.readouterr().out
+    Missing.err = HelperError(503, "down")
+    with pytest.raises(HelperError):
+        pt.main([], Missing)
 
 
 @pytest.mark.parametrize("on", [True, False])

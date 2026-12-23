@@ -50,3 +50,19 @@ def test_r6_5_a_nan_book_equity_at_live_prices_is_measured_at_the_close_marks(tm
     line = a.eng.book_line
     assert math.isfinite(line["equity"]) and math.isfinite(line["drawdown_pct"])
     assert any("last close marks" in e["why"] for e in _events(a, "multi_day_book_unchecked"))
+
+
+def test_t8_9_a_nan_peak_in_an_old_journal_is_replaced_by_the_highest_finite_one(tmp_path, monkeypatch):
+    """Audit 8, T8-9: the third layer. A journal from before the fix can hold a NaN peak; every fall from it reads
+    "not ended". The line stands on the highest finite peak journalled for the run instead, and still fires."""
+    a, f = _held(tmp_path, monkeypatch)
+    rid, ts = a.rid, a.clock().isoformat()
+    top = max(float(b["peak"]) for b in _kinds(a.eng, "md_book_peak"))
+    for peak in (top + 500.0, top + 200.0, math.nan):
+        a.eng.journal.append("md_book_peak", {"run_id": rid, "peak": peak, "ts": ts})
+    assert math.isnan(a.eng._book_peak(rid)) and a.eng._book_peak_finite(rid) == top + 500.0
+    a.ticks(a.open1, 40, 41)
+    assert a.eng.book_line["peak"] == round(top + 500.0, 2) and math.isfinite(a.eng.book_line["drawdown_pct"])
+    f.bar = f.broker = 0.5
+    a.ticks(a.open1, 41, 43)
+    assert _kinds(a.eng, "md_book_end")

@@ -130,6 +130,12 @@ MAX_COMMIT_FILES, MAX_FILE_BYTES = 400, 2_000_000
 BRANCH_PREFIX = "runner/"
 FAILURES = "failures.json"       # #1966, in data/runner: per script, how often in a row it failed and why
 MIRROR_NAME = "the trial registry mirror (scripts/trial_registry.py mirror)"
+# Audit 8 O8-7 (#2039): a job that ends with this code could not start yet (its database function is not there: the
+# migration is not applied; or the time around the close). It is not done and not failed: no comment, no failure
+# counted, and the next tick runs it again. In FAILURES it is a wait; after WAIT_ALARM it becomes an alarm, so a
+# migration that never comes (or a misspelled function) is not silent.
+WAITS_RC = 75                    # kaibot.common.helper_session.TRY_AGAIN_RC
+WAIT_ALARM = timedelta(days=3)
 PAUSED = "paused.json"           # in data/runner: set while the checkout holds changes the runner will not commit
 GIT_USER = ("Kaibot research runner", "research-runner@users.noreply.github.com")  # never the owner's own email
 
@@ -1659,7 +1665,7 @@ def tick(*, root: Path = ROOT, state: Path = STATE, queue: Path = QUEUE, allowed
                     held = _execute(job, cfg, state, done, did, sha, python, run, popen, root)
             else:
                 held = _execute(job, cfg, state, done, did, sha, python, run, popen, root)
-            ran += 1
+            ran += did.get(job.id) != "deferred"  # O8-7: a job that only waits takes no other job's place
             if held:
                 log(state, f"paused after {job.id}: the checkout holds changes the runner will not commit")
                 break
@@ -1716,6 +1722,7 @@ def note_outcome(state: Path, name: str, ok: bool, res: dict, at: str) -> str | 
         return None
     key, said = failure_reason(res)
     was = book.get(name) if isinstance(book.get(name), dict) else {}
+    was = {} if was.get("waits") else was  # O8-7: a wait is no failure in the row
     same = int(was.get("same", 0)) + 1 if was.get("reason") == key else 1
     e = {"reason": key, "said": said, "same": same, "fails": int(was.get("fails", 0)) + 1,
          "since": was.get("since") or at}
@@ -1725,7 +1732,25 @@ def note_outcome(state: Path, name: str, ok: bool, res: dict, at: str) -> str | 
     return failing_text(name, e) if e["alarm"] and not was.get("alarm") else None
 
 
+def note_wait(state: Path, name: str, res: dict, at: str) -> None:
+    """One run of `name` that ended with WAITS_RC. A failure already counted stays, unless it was the same missing
+    database function (the runs before this rule: the wait takes its place and the alarm ends)."""
+    book = _load_json(state / FAILURES)
+    was = book.get(name) if isinstance(book.get(name), dict) else None
+    if was and not was.get("waits") and "could not find the function" not in str(was.get("said")).lower():
+        return
+    since = was["since"] if was and was.get("waits") and was.get("since") else at
+    try:
+        long = datetime.fromisoformat(at) - datetime.fromisoformat(since) >= WAIT_ALARM
+    except ValueError:
+        since, long = at, False
+    book[name] = {"waits": True, "since": since, "said": failure_reason(res)[1], "alarm": long}
+    _save_json(state / FAILURES, book)
+
+
 def failing_text(name: str, e: dict) -> str:
+    if e.get("waits"):
+        return f"{name} has waited since {e.get('since')} and could not start: {e.get('said')}"
     return f"{name} failed {e.get('fails')} times in a row since {e.get('since')}: {e.get('said')}"
 
 
@@ -1755,6 +1780,14 @@ def _execute(job, cfg, state, done, did, sha, python, run, popen, root) -> bool:
     except OSError as e:
         res = {"status": "failed", "rc": None, "minutes": 0.0, "finished": now(), "error": type(e).__name__}
     res["tail"] = tail(logfile, cfg.tail_lines) if logfile.exists() else ""
+    if res.get("rc") == WAITS_RC:  # not started: nothing read, written or logged, so nothing to settle, mirror or post
+        note_wait(state, job.spec.target, res, res["finished"])
+        done.pop(job.id, None)
+        save_done(state, done)
+        did[job.id] = "deferred"
+        log(state, f"{job.id}: deferred, it could not start yet and runs again at the next tick: "
+                   f"{failure_reason(res)[1]}")
+        return False
     mirror = mirror_registry(python, root, run)  # #1246: every job, whatever its status (a failed run may log rows)
     res["registry_mirror"] = mirror.get("status")
     settled = settle_checkout(job, res, sha, cfg, root, state, run, mirror=mirror)

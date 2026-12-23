@@ -80,16 +80,26 @@ def effective(settings: dict) -> dict:
     return {k: settings[k] if k in settings else d[lvl] if k in BY_LEVEL else d for k, d in DEFAULTS.items()}
 
 
+def net_off(k: str, v) -> bool:
+    """Off: false, null, or a limit at its widest number (audit 8, E8-5). Written out, not the engine's."""
+    if v is None or v is False:
+        return True
+    wide = {"min_cash_pct": 0, "daily_loss_pct": 20, "run_end_pct": 100, "max_name_pct": 100, "max_sector_pct": 100,
+            "max_gap_loss_pct": 100}.get(k)
+    return wide is not None and v is not True and (v <= wide if k == "min_cash_pct" else v >= wide)
+
+
 def nets_off(settings: dict) -> list[str]:
-    return sorted(k for k in IS_NET if effective(settings)[k] in (None, False))
+    return sorted(k for k in IS_NET if net_off(k, effective(settings)[k]))
 
 
 def answer(run: dict | None, versions: list[dict], as_of: datetime) -> dict | None:
-    """`public.kb_engine_run_profile(p_run, p_as_of)`: the version in force at `as_of` of the run's profile. `versions`:
+    """`public.kb_engine_run_profile(p_run, p_as_of)`: the version in force at `as_of` of the run's profile (never
+    an older one than the run was started from: audit 8, E8-1). `versions`:
     [{"version", "settings", "created_at", "kind"}]; None: no such run, a run without a profile, or none in force."""
     if run is None or run.get("profile_id") is None:
         return None
-    got = [v for v in versions if v["created_at"] <= as_of]
+    got = [v for v in versions if v["created_at"] <= as_of or v["version"] <= (run.get("profile_version") or 0)]
     if not got:
         return None
     v = max(got, key=lambda x: x["version"])

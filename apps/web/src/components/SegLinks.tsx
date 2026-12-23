@@ -3,14 +3,17 @@
 // Rules · Lists. The current segment is aria-current="page".
 import { Link } from "react-router-dom";
 import { PORTFOLIO } from "../lib/portfolioview";
+import { useTapped } from "./tapped";
 
 export interface Seg { key: string; to: string; label: string }
 
 export function SegLinks({ label, items, current }: { label: string; items: readonly Seg[]; current: string }) {
+  const tapped = useTapped();
+  const at = tapped.on ?? current;
   return (
     <nav aria-label={label} className="seg seg-links">
       {items.map((i) => (
-        <Link key={i.key} to={i.to} replace aria-current={i.key === current ? "page" : undefined}>{i.label}</Link>
+        <Link key={i.key} to={i.to} replace onClick={(e) => tapped.tap(e, i.key)} aria-current={i.key === at ? "page" : undefined}>{i.label}</Link>
       ))}
     </nav>
   );

@@ -38,6 +38,7 @@ import {
 import { Gate as OtherRulesReport } from "./Gate";
 import { NAME, REPO_DIR } from "../brand/brand";
 import "./rule.css";
+import "./ruleview.css";
 import { PK, profilesRpc } from "../profiles/rpc";
 import { profileErrorWords } from "../profiles/errors";
 import { levelChangeVia } from "../profiles/levelchange";

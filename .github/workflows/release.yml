@@ -62,12 +62,14 @@ jobs:
           set -euo pipefail
           echo "go=false" >> "$GITHUB_OUTPUT"
           no() { echo "No release: $*" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; }
-          # 1. the newest completed nightly soak on main (a schedule or dispatch run of dst.yml)
-          gh api "repos/$REPO/actions/workflows/dst.yml/runs?branch=main&status=completed&per_page=50" \
-            --jq '[.workflow_runs[] | select(.event == "schedule" or .event == "workflow_dispatch")]
-                  | sort_by(.created_at) | last // empty
-                  | "\(.id) \(.head_sha) \(.conclusion) \(.created_at)"' > soak_run.txt
-          read -r run sha conclusion created < soak_run.txt || no "no completed nightly soak on main yet"
+          # 1. the newest completed nightly soak on main (a schedule or dispatch run of dst.yml). Each kind is asked for
+          #    by name (audit 8, O8-6): dst.yml also runs on every push, and 50 pushes hid the soak from one list
+          for ev in schedule workflow_dispatch; do
+            gh api "repos/$REPO/actions/workflows/dst.yml/runs?branch=main&status=completed&event=$ev&per_page=10" \
+              --jq '.workflow_runs[] | "\(.created_at) \(.id) \(.head_sha) \(.conclusion)"' > "soaks_$ev.txt"
+          done
+          sort soaks_schedule.txt soaks_workflow_dispatch.txt | tail -n 1 > soak_run.txt
+          read -r created run sha conclusion < soak_run.txt || no "no completed nightly soak on main yet"
           case "$run" in ""|*[!0-9]*) no "could not read the newest soak run" ;; esac
           case "$sha" in *[!0-9a-f]*|"") no "could not read the soak's commit" ;; esac
           echo "newest nightly soak: run $run on $sha, $conclusion, started $created"

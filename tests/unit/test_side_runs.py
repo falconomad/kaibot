@@ -540,8 +540,27 @@ def test_nothing_starts_around_a_close(at, quiet):
 
 def test_a_job_started_around_the_close_asks_and_plays_nothing(monkeypatch, capsys):
     monkeypatch.setattr(sr, "around_close", lambda now: True)
-    assert sr.main([], helper_factory=lambda: pytest.fail("it signed in")) == 0
-    assert "next run" in capsys.readouterr().out
+    assert sr.main([], helper_factory=lambda: pytest.fail("it signed in")) == 75
+    assert "the job waits" in capsys.readouterr().out  # O8-7: 0 would mark the job done with nothing played
+
+
+def test_without_its_migration_the_job_waits_and_any_other_error_still_fails(monkeypatch, capsys):
+    """Audit 8 O8-7 (#2039): on 22 Dec this ended in a traceback, and the day's job was spent."""
+    from kaibot.common.helper_session import HelperError
+
+    class Missing:
+        err = HelperError(404, "Could not find the function public.kb_helper_side_runs without parameters")
+
+        def rpc(self, *a):
+            raise self.err
+
+    assert sr.main([], helper_factory=Missing) == 75
+    assert "migration 0108" in capsys.readouterr().out
+    for other in (HelperError(404, "no such replay"), HelperError(500, "Could not find the function"),
+                  HelperError(0, "URLError")):
+        Missing.err = other
+        with pytest.raises(HelperError):
+            sr.main([], helper_factory=Missing)
 
 
 def test_no_session_starts_once_the_window_is_reached(fx, monkeypatch):

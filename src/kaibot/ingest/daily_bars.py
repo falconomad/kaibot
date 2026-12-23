@@ -60,6 +60,9 @@ MAX_PAGES = 500  # ten years of one symbol are one page, all corporate actions a
 ASOF_WINDOW_DAYS = 10  # an as-of request must return a bar this close to its date, or it is the wrong company
 DEAD_AFTER_DAYS = 10  # a series whose last bar is older than this has ended (delisted, acquired)
 MAX_ASKS = 3  # #1235: asks for one session before a live key still lacking its bar is recorded (halted or late)
+# D8-4 (audit 8): the night job asks twice, 4.5 hours apart (21:15 and 01:45 ET). A key still without its bar then is
+# recorded at the second ask, before the 03:30 ET deadline; asks close together still need MAX_ASKS
+SPREAD_ASKS, ASK_SPREAD = 2, timedelta(hours=3)
 LAG_RECORD_SHARE = 0.01  # #1235: at most this share of the live keys (and at least LAG_RECORD_MIN) may be recorded
 LAG_RECORD_MIN = 5  # more lagging keys than that is a vendor late for the market, not halts: never recorded
 REVISION_FIELDS = ("o", "h", "l", "c", "v", "vw")  # #1236: the values of a stored bar a vendor may revise
@@ -237,8 +240,10 @@ def session_coverage(root: Path, keys: Iterable[str], through: date, asked: Iter
     key of a current index member (`members`, D6-9 #1589: a long-suspended member lags, it has not ended), else
     live; a live key whose last bar is before k lacks it. Each run that asked such a key (`asked`) counts one ask
     in lagging.json (reset when k changes). A lagging key is `recorded` (halted or late, with a reason) once asked
-    MAX_ASKS times for k, and only while the lagging keys are few (at most max(LAG_RECORD_MIN, LAG_RECORD_SHARE
-    of the live keys)): more is a vendor late for the market and is never recorded. `complete` is True when no
+    MAX_ASKS times for k, or SPREAD_ASKS times at least ASK_SPREAD apart, or once when the last marker recorded it with
+    the same last bar (D8-4: the same halt or the same ended company), and only while the lagging keys are few (at most
+    max(LAG_RECORD_MIN, LAG_RECORD_SHARE of the live keys)): more is a vendor late for the market and is never
+    recorded. `complete` is True when no
     lagging key is unrecorded. Keys without bars (holes) are not counted: holes.csv names them with their reason."""
     root, k = Path(root), last_session(through)
     asked, members = set(asked), set(members)
@@ -249,7 +254,9 @@ def session_coverage(root: Path, keys: Iterable[str], through: date, asked: Iter
             prev = json.loads(p.read_text())
         except (OSError, ValueError):
             prev = {}
-    counts = prev.get("asks", {}) if isinstance(prev, dict) and prev.get("session") == k.isoformat() else {}
+    same = isinstance(prev, dict) and prev.get("session") == k.isoformat()
+    counts, since = (prev.get("asks") or {}, prev.get("first") or {}) if same else ({}, {})
+    before = {m.get("key"): m.get("last") for m in (read_complete(root) or {}).get("missing") or []}
     live = ended = 0
     lag: list[tuple[str, str]] = []
     for key in dict.fromkeys(keys):
@@ -267,12 +274,21 @@ def session_coverage(root: Path, keys: Iterable[str], through: date, asked: Iter
         if last < k:
             lag.append((key, last.isoformat()))
     asks = {key: int(counts.get(key, 0)) + (key in asked) for key, _ in lag}
-    _write_json(p, {"session": k.isoformat(), "asks": asks,
-                    "updated_at": now.astimezone(UTC).isoformat(timespec="seconds")})
+    stamp = now.astimezone(UTC).isoformat(timespec="seconds")
+    first = {key: since.get(key, stamp) for key, n in asks.items() if n}
+    _write_json(p, {"session": k.isoformat(), "asks": asks, "first": first, "updated_at": stamp})
+
+    def why(key: str, last: str) -> str | None:
+        """The reason a lagging key is recorded with, or None: it is asked again first."""
+        n = asks[key]
+        if n and before.get(key) == last:
+            return f"no bar of {k}, none since {last} (halted or late, recorded for the session before too)"
+        apart = n >= SPREAD_ASKS and now - datetime.fromisoformat(first[key]) >= ASK_SPREAD
+        return f"no bar of {k} after {n} asks (halted or late)" if n >= MAX_ASKS or apart else None
+
     few = len(lag) <= max(LAG_RECORD_MIN, int(live * LAG_RECORD_SHARE))
-    missing = [{"key": key, "last": last, "asks": asks[key],
-                "reason": f"no bar of {k} after {asks[key]} asks (halted or late)"}
-               for key, last in lag if few and asks[key] >= MAX_ASKS]
+    missing = [{"key": key, "last": last, "asks": asks[key], "reason": reason}
+               for key, last in lag if few and (reason := why(key, last))]
     pending = [key for key, _ in lag if key not in {m["key"] for m in missing}]
     return {"session": k.isoformat(), "live": live, "holding": live - len(lag), "ended": ended, "missing": missing,
             "lagging": [key for key, _ in lag], "pending": pending, "asks": asks, "few": few,
@@ -605,6 +621,7 @@ def fetch_key(api, req: Request, root: Path, start: date, now: datetime, *, refe
         stored = pq.read_table(p)
         changes = bar_revisions(stored, table, req.key, now, after=lim)
         revised, routine = append_revisions(root, changes), routine_count(stored, changes)
+        add_pending(root, req.key, revised, routine)
     meta = {"schema": SCHEMA_VERSION, "key": req.key, "symbol": req.symbol,
             "asof": req.asof.isoformat() if req.asof else None, "start": start.isoformat(),
             "through": through.isoformat(), "first": first, "last": last, "rows": table.num_rows,
@@ -705,6 +722,7 @@ def _fetch_recent(api, req: Request, root: Path, start: date, now: datetime, thr
                        ref_path(root, req.key).exists(), why)
     changes = bar_revisions(old, new, req.key, now)
     revised, routine = append_revisions(root, changes), routine_count(old, changes)
+    add_pending(root, req.key, revised, routine)
     import pyarrow.compute as pc
 
     keep = old.select(BARS_SCHEMA.names).cast(BARS_SCHEMA).filter(
@@ -805,6 +823,38 @@ def read_revisions(root: Path) -> list[dict]:
         return []
     with p.open(newline="") as fh:
         return list(csv.DictReader(fh))
+
+
+def pending_path(root: Path) -> Path:
+    """#2029: the revisions no finished run has judged yet: {key: [values, of these routine]}."""
+    return Path(root) / "check" / "revisions_pending.json"
+
+
+def read_pending(root: Path) -> tuple[dict[str, int], dict[str, int]]:
+    """#2029: (values, routine values) by key since the last run that judged them. A file that cannot be read counts as
+    a mass revision: fail closed, a person looks at revisions.csv."""
+    p = pending_path(root)
+    if not p.exists():
+        return {}, {}
+    try:
+        doc = {str(k): (int(v), int(r)) for k, (v, r) in json.loads(p.read_text()).items()}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {f"unreadable {p.name}": REVISION_ALARM + 1}, {}
+    return {k: v for k, (v, _) in doc.items()}, {k: r for k, (_, r) in doc.items()}
+
+
+def add_pending(root: Path, key: str, revised: int, routine: int) -> None:
+    """#2029 (audit 8, D8-7): count a key's revisions on disk before its file is replaced. The next run compares with
+    the new values and sees nothing, so a run that stops (an HTTP error, a kill) must leave its count behind."""
+    if not revised:
+        return
+    values, settled = read_pending(root)
+    values[key], settled[key] = values.get(key, 0) + revised, settled.get(key, 0) + routine
+    _write_json(pending_path(root), {k: [v, settled.get(k, 0)] for k, v in values.items()})
+
+
+def clear_pending(root: Path) -> None:
+    pending_path(root).unlink(missing_ok=True)
 
 
 def write_revisions_report(root: Path, now: datetime, by_key: Mapping[str, int],

@@ -772,6 +772,30 @@ def test_a_restart_between_the_two_checks_does_not_drop_a_real_breach(tmp_path, 
     assert len([b for *_, b in eng.journal.entries(kinds=("md_book_breach",))]) == 2
 
 
+def test_two_checks_seconds_apart_never_end_the_book(tmp_path, monkeypatch):
+    """Audit 8, T8-8: the 60 seconds between the two checks (`BREACH_CONFIRM_S`). A restart inside a breach makes the
+    next check seconds after the first, on the same minute bar: the same bad print would confirm itself and retire
+    the rule for good. The breach stays journalled, and the check a minute after it confirms it."""
+    a = DailyAccount(tmp_path, monkeypatch, book_end=5.0)
+    _book_b(a)
+    bad = {"on": False}
+    _broker_falls_too(a, bad)
+    a.ticks(a.open1, 30, 40)
+    bad["on"] = True
+    _crash_bad(a.eng, type(a.eng)._md_price.__get__(a.eng), bad)
+    a.ticks(a.open1, 40, 41)
+    for s in (12, 24, 36):  # started again and again within the minute
+        eng = a.restart()
+        _crash_bad(eng, type(eng)._md_price.__get__(eng), bad)
+        a.clock.t += timedelta(seconds=12)
+        eng.tick()
+        assert eng.book_line["drawdown_pct"] > 5.0, "the check was made"
+        assert not eng.daily.account.book_ended() and eng.daily.retirement(MD) is None, f"confirmed after {s} s"
+    assert len([b for *_, b in eng.journal.entries(kinds=("md_book_breach",))]) == 1
+    a.ticks(a.open1, 41, 42)
+    assert eng.daily.account.book_ended()
+
+
 def test_a_breach_from_an_earlier_session_confirms_nothing(tmp_path, monkeypatch):
     """Backend-quant review of 6c93c89: both checks of a confirmation fall in one session. A breach journalled on
     DAY1 (never cleared: the engine stopped) does not confirm DAY2's first breach; DAY2 needs its own two checks."""
