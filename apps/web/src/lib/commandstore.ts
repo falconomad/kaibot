@@ -62,11 +62,22 @@ async function send(kind: Kind, facts: Facts, call: (key: string) => Promise<unk
   } catch (e) { if (surelyNot(e)) put(refused(read(), was, key)); throw e; } finally { setFlight(null); }
 }
 
+type RunNow = Pick<Run, "id" | "status"> | null;
+type Read = Pick<Overview, "heartbeat" | "pending_commands"> & { run?: { status: string } } | null;
+const factsOf = (run: RunNow, overview: Read, landed: number, sending: Kind | null): Facts => ({ now: Date.now(), skew: serverNow() - Date.now(), mark: { page: PAGE, n: place }, run, sending, engine: overview ? flattenState(overview) : "none",
+  overview: overview && { status: overview.run?.status ?? run?.status ?? "", pending: overview.pending_commands, landed, ...readOf(run?.id ?? 0, landed) } });
+
+/** The run is "paused" by the last read, and a resume may have changed that (lib/commandstate.ts, rule g): for what stands
+ *  beside the controls. The page draws itself again every few seconds. */
+export function usePauseUnsure(run: RunNow, overview: Read, landed = 0): boolean {
+  const kept = useSyncExternalStore(listen, read, () => NOTHING), f = factsOf(run, overview, landed, flight);
+  return look(settle(kept, f), f).unsure;
+}
+
 /** The two controls on this screen. `run` and `overview` null: neither could be read. `landed`: when the overview did. */
-export function useCommands(run: Pick<Run, "id" | "status"> | null, overview: Pick<Overview, "heartbeat" | "pending_commands"> & { run?: { status: string } } | null, landed = 0) {
+export function useCommands(run: RunNow, overview: Read, landed = 0) {
   const kept = useSyncExternalStore(listen, read, () => NOTHING), sending = useSyncExternalStore(listen, () => flight, () => null), [, again] = useState(0);
-  const facts: Facts = { now: Date.now(), skew: serverNow() - Date.now(), mark: { page: PAGE, n: place }, run, sending, engine: overview ? flattenState(overview) : "none",
-    overview: overview && { status: overview.run?.status ?? run?.status ?? "", pending: overview.pending_commands, landed, ...readOf(run?.id ?? 0, landed) } };
+  const facts = factsOf(run, overview, landed, sending);
   const memory = settle(kept, facts), view = look(memory, facts), hand = useRef<Hand>(NO_HAND), says = useRef("");
   useEffect(() => { if (memory !== kept && read() === kept) put(memory); });
   // the page takes the place of what stood in for it, or the other way round: a finger on its way to the old words must not land

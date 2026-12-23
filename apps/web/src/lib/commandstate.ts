@@ -10,9 +10,11 @@
 //  d  while it is not known what became of a sale, the question names it with its time, answered or not
 //  e  a sale is forgotten only when a later answer of the server no longer has it, or after a day
 //  f  a new wish has a new key; a retry of the same wish that got no answer keeps its key for a minute
+//  g  while a resume may still apply, and no overview asked for after it says what happened, a paused run is not called paused for
+//     certain, and it can be told to stay paused, however long the silence lasts (#2119)
 import { NAME } from "../brand/brand";
 import { clock } from "./fmt";
-import { SENT_LABEL, lastPauseCommand, pauseControl } from "./pausewords";
+import { SENT_LABEL, STAY_PAUSED, lastPauseCommand, pauseControl } from "./pausewords";
 
 export const HOLD_MS = 2 * 60_000, RETRY_MS = 60_000, QUIET_MS = 1_000, DAY_MS = 24 * 60 * 60_000;
 /** A sale without an answer may still arrive for this long (lib/writes ANSWER_MS, and some room). */
@@ -33,7 +35,11 @@ export interface Sale { run: number | null; first: number; answered: boolean; /*
 /** The last pause or resume. `status`: the run's state when it was asked; `done`: that state was seen to change, or a later
  *  answer of the server no longer has the command. */
 export interface Wish { run: number | null; kind: PauseKind; key: string; made: number; at: number | null; status: string | null; done: boolean; tries?: number; mark: Mark }
-export interface Memory { sales: Sale[]; pause: Wish | null }
+/** The last resume, until an overview asked for after it shows no command waiting: it outlives its two minutes, and the pause
+ *  that takes it back. `at`: when it was last sent or answered; `until`: without an answer it may still arrive up to then;
+ *  `older`: the same of another one before it. Without its run: a command carries none, so it acts on the run in progress. */
+export interface Open { key: string; at: number; until: number; older: number; mark: Mark }
+export interface Memory { sales: Sale[]; pause: Wish | null; resume?: Open | null }
 export const NOTHING: Memory = { sales: [], pause: null };
 
 export interface Command { kind: string; ts: string; payload: Record<string, unknown> }
@@ -77,6 +83,9 @@ const sellsIn = (list: readonly Command[]) => list.find((p) => p.kind === "flatt
  *  by the clock. */
 const later = (f: Facts, s: { at: number | null; made: number; mark: Mark }) => { const o = f.overview; return !!o && o.n > 0 && (s.mark.page === f.mark.page ? o.n > s.mark.n : o.from > (s.at ?? s.made) && o.from <= f.now); };
 
+/** An overview that was asked for after this resume could arrive: it says what became of it. */
+const tells = (f: Facts, r: Open) => later(f, { ...r, made: r.at }) && f.overview!.from > Math.max(r.until, r.older) && f.overview!.from <= f.now;
+
 /** What the server's later answers and the time settle. The same object when nothing changed. */
 export function settle(m: Memory, f: Facts): Memory {
   const o = f.overview, id = f.run?.id ?? null;
@@ -91,7 +100,14 @@ export function settle(m: Memory, f: Facts): Memory {
     if (moved || dropped || (pause.at ?? pause.made) > f.now) pause = { ...pause, done: true };
     else if (pause.status === null && f.run) pause = { ...pause, status: f.run.status };
   }
-  return same && sales.length === m.sales.length && pause === m.pause ? m : { sales, pause };
+  let resume = m.resume;
+  if (resume) {
+    const soon = f.now + ON_ITS_WAY_MS;
+    if (tells(f, resume) && o!.status === f.run?.status && !lastPauseCommand([...o!.pending])) resume = null;
+    // the clock was set back: its times must not lie ahead, or no overview would count for hours; those until now count no more
+    else if (resume.at > f.now || resume.until > soon || resume.older > soon) resume = { ...resume, at: Math.min(resume.at, f.now), until: Math.min(resume.until, soon), older: Math.min(resume.older, soon), mark: f.mark };
+  }
+  return same && sales.length === m.sales.length && pause === m.pause && resume === m.resume ? m : { ...m, sales, pause, resume };
 }
 
 export interface View {
@@ -100,6 +116,7 @@ export interface View {
   back: { kind: PauseKind; label: string; on: boolean } | null;
   /** the pauses and resumes the engine has not applied, the one just sent among them (for the line under the button) */
   pending: Command[]; sentAt: number | null;
+  /** the run was paused when it was last read, and a resume may have changed that since (rule g) */ unsure: boolean;
   sale: {
     /** it can be asked for */ on: boolean;
     /** the next one is another sale, not a retry */ again: boolean;
@@ -120,6 +137,10 @@ export function look(m: Memory, f: Facts): View {
   const pending = [...list, ...mine], pc = pauseControl({ paused, pending });
   const waiting = pc.kind === "resume" ? "pause" as const : "resume" as const;
   const main = pc.takesBack ? { kind: waiting, label: SENT_LABEL[waiting], on: false } : { kind: pc.kind, label: pc.label, on: free };
+  // rule g: a resume of this device, or one that the last overview listed before it grew old
+  const r = m.resume, told = f.overview?.pending ?? [];
+  const open = paused && !pc.takesBack && (r ? !(tells(f, r) && good(f) && f.overview!.status === f.run!.status) : !good(f) && told.some((p) => p.kind === "resume"));
+  const last = !open ? null : lastPauseCommand([...told, ...(w?.kind === "pause" ? [{ kind: w.kind, ts: iso((w.at ?? w.made) + f.skew), payload: {} }] : r ? [{ kind: "resume", ts: iso(r.at + f.skew), payload: {} }] : [])]);
   // --- the sale: what this device sent, and one that only the server's list has
   const listed = f.overview ? sellsIn(f.overview.pending) : undefined, fresh = !!sellsIn(list);
   const known = m.sales.filter((s) => meets(s.run, id));
@@ -133,8 +154,9 @@ export function look(m: Memory, f: Facts): View {
   const state = fresh && f.engine && f.engine !== "none" ? f.engine : !said.length ? null
     : took.some((s) => !s.spent && !twice(s) && s.at !== null && (within(f.now, s.at, JUST_SENT_MS) || (behind(f) && within(f.now, s.at, HOLD_MS)))) ? "sent" as const : "unknown" as const;
   return {
-    main, back: pc.takesBack && f.run ? { kind: pc.kind, label: pc.label, on: free } : null,
-    pending, sentAt: w && w.at !== null && within(f.now, w.at, DAY_MS) && (waits || (w.kind === "pause" && paused)) ? w.at : null,
+    main, back: pc.takesBack && f.run ? { kind: pc.kind, label: pc.label, on: free } : open ? { kind: "pause", label: STAY_PAUSED, on: free } : null,
+    pending: last ? [{ ...last, payload: { unsure: true } }] : pending, unsure: open || (paused && pc.takesBack),
+    sentAt: w && w.at !== null && within(f.now, w.at, DAY_MS) && (waits || (w.kind === "pause" && paused)) ? w.at : null,
     sale: {
       on: free && !held, again, state,
       text: state === "sent" ? (good(f) ? SALE_TEXT.sent : SALE_TEXT.sent_unread) : state === "waiting" ? SALE_TEXT.waiting : state === "engine_off" ? SALE_TEXT.engine_off : state === null ? null
@@ -183,13 +205,15 @@ export function tap(h: Hand, v: View, button: "main" | "back", now: number): Pau
 }
 
 // --- sending
+const opened = (m: Memory, f: Facts, key: string): Open => { const r = m.resume;
+  return { key, at: f.now, until: f.now + ON_ITS_WAY_MS, older: !r ? 0 : r.key === key ? r.older : Math.max(r.until, r.older), mark: f.mark }; };
 /** Before a command goes out: what to remember and its key (rule f). `fresh`: a key nobody has used. */
 export function ask(m: Memory, f: Facts, kind: Kind, fresh: string): { memory: Memory; key: string } {
   const run = f.run?.id ?? null;
   if (kind !== "flatten_and_stop") {
     const w = m.pause, status = f.run?.status ?? null;
-    if (w && w.kind === kind && w.at === null && !w.done && meets(w.run, run) && within(f.now, w.made, RETRY_MS) && (status === null || w.status === null || status === w.status)) return { memory: { ...m, pause: { ...w, tries: (w.tries ?? 1) + 1 } }, key: w.key };
-    return { memory: { ...m, pause: { run, kind, key: fresh, made: f.now, at: null, status, done: false, mark: f.mark } }, key: fresh };
+    if (w && w.kind === kind && w.at === null && !w.done && meets(w.run, run) && within(f.now, w.made, RETRY_MS) && (status === null || w.status === null || status === w.status)) return { memory: { ...m, pause: { ...w, tries: (w.tries ?? 1) + 1 }, resume: kind === "resume" ? opened(m, f, w.key) : m.resume }, key: w.key };
+    return { memory: { ...m, pause: { run, kind, key: fresh, made: f.now, at: null, status, done: false, mark: f.mark }, resume: kind === "resume" ? opened(m, f, fresh) : m.resume }, key: fresh };
   }
   const retry = m.sales.filter((s) => meets(s.run, run) && s.at === null && !s.spent && within(f.now, s.made, HOLD_MS)).at(-1);
   if (retry) return { memory: { ...m, sales: m.sales.map((s) => (s === retry ? { ...s, tried: f.now, tries: (s.tries ?? 1) + 1, mark: f.mark } : s)) }, key: retry.key };
@@ -201,6 +225,7 @@ export function ask(m: Memory, f: Facts, kind: Kind, fresh: string): { memory: M
 export const answered = (m: Memory, key: string, now: number, mark: Mark): Memory => ({
   sales: m.sales.map((s) => (s.key === key ? { ...s, at: now, answered: true, mark } : s)),
   pause: m.pause?.key === key ? { ...m.pause, at: now, mark } : m.pause,
+  resume: m.resume?.key === key ? { ...m.resume, at: now, until: 0, mark } : m.resume,
 });
 /** This try surely did not arrive (offline, or the server said no). With another try of the same key, from this page or another
  *  tab, what is known of that one stays (#2097, 6); else it is as before it was asked. */
@@ -210,10 +235,12 @@ export function refused(m: Memory, was: Memory, key: string): Memory {
     (old?.key === key && x.at === null && x.tries === (old.tries ?? 1) + 1 ? old : { ...x, tries: (x.tries ?? 1) - 1 });
   // the same sale's earlier try has another key; it was replaced by this one
   const before = was.sales.filter((s) => s.key !== key && !m.sales.some((x) => x.key === s.key));
-  const p = m.pause;
+  const p = m.pause, again = p?.key === key && twice(p);
   return {
+    // another tab's try with this key may have arrived; else the one before it is as open as it was
+    resume: m.resume?.key !== key || (again && less(p, was.pause) !== was.pause) ? m.resume : again ? was.resume : was.resume?.key !== key ? was.resume : m.resume.older ? { ...m.resume, until: 0 } : null,
     sales: [...m.sales.flatMap((s) => (s.key !== key ? [s] : twice(s) ? [less(s, was.sales.find((x) => x.key === key))] : s.first !== s.made && !before.length ? [s] : [])), ...(m.sales.some((s) => s.key === key && twice(s)) ? [] : before)],
     // the wish in between ends the one before it: an unanswered one is not taken up again with its old key
-    pause: p?.key !== key ? p : twice(p) ? less(p, was.pause) : was.pause && was.pause.key !== key && was.pause.at !== null ? was.pause : null,
+    pause: p?.key !== key ? p : again ? less(p, was.pause) : was.pause && was.pause.key !== key && was.pause.at !== null ? was.pause : null,
   };
 }

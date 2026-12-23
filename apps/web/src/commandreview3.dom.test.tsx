@@ -187,3 +187,28 @@ describe("W10-6: a lost answer is over once an overview asked for after it shows
     expect(page()).not.toContain(LOST);
   });
 });
+
+describe("#2119: a resume that may still apply: Safety is not certain that buying is paused", () => {
+  const paused = paperRun({ id: 1, status: "paused" } as never), CERTAIN = /Paused ·|Buying paused|paused by you|will not buy/;
+  const open = async () => { const o = { ...ov(), run: paused }; client.setQueryData(["overview", 1], o); await mount(<Health />, { ctx: { run: paused, runs: [paused], overview: o, risk: { severity: "warn", items: ["Buying paused"] } } as never }); await settle(20); };
+  const resume = async () => { await open(); later(5_000); await tap(main()); };
+  it("before it, the page says it plainly", async () => { await open(); expect(page()).toMatch(CERTAIN); expect(back()).toBeNull(); });
+  it("answered, then 130 s of silence, and a day: the whole page keeps its doubt, and Stay paused sends a pause", async () => {
+    await resume(); await unmount();
+    for (const ms of [130_000, 86_400_000]) {
+      later(ms); await open();
+      expect(page()).not.toMatch(CERTAIN); expect(page()).toContain("not known yet if buying is paused or on"); expect(back().textContent).toContain("Stay paused");
+      await unmount();
+    }
+    await open(); await tap(back()); expect(kinds()).toEqual(["resume", "pause"]);
+  });
+  it("its answer is lost: at once; and still when the answer to Stay paused is lost too", async () => {
+    net.command = async () => { throw new TypeError("Failed to fetch"); };
+    await resume(); expect(page()).not.toMatch(CERTAIN); expect(back().disabled).toBe(false);
+    await tap(back()); expect(kinds()).toEqual(["resume", "pause"]); expect(page()).not.toMatch(CERTAIN); expect(back().textContent).toContain("Stay paused");
+  });
+  it("refused: said as such, and paused is certain", async () => {
+    net.command = async () => { throw Object.assign(new Error("not authorised"), { code: "42501" }); };
+    await resume(); expect(page()).toContain("The command was refused"); expect(page()).toMatch(CERTAIN); expect(back()).toBeNull();
+  });
+});

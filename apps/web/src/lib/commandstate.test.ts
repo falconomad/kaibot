@@ -2,6 +2,7 @@
 // that end and start, storage that keeps nothing, fingers down, lifted and slid off, presses without a finger.
 import { describe, expect, it } from "vitest";
 import { type Command, type Facts, HOLD_MS, type Hand, type Kind, type Memory, NOTHING, NO_HAND, RETRY_MS, answered, ask, drawn, lift, look, noFinger, refused, settle, tap, touch } from "./commandstate";
+import { pauseLine } from "./controlwords";
 import { clock as slow } from "./fmt";
 const said = new Map<string, string>(), clock = (iso: string) => { const k = iso.slice(0, 16), v = said.get(k) ?? slow(iso); said.set(k, v); return v; };
 
@@ -11,6 +12,7 @@ const rng = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Ma
 const T0 = Date.parse("2026-12-23T10:00:00Z");
 interface Try { kind: Kind; key: string; at: number; answered: number | null; refused: boolean; wish: string; real: number }
 
+let doubts = 0;
 /** One day: a server with its queue and engine, one device with its memory and its finger. */
 function play(seed: number, steps: number) {
   const r = rng(seed), pick = <T,>(xs: readonly T[]) => xs[Math.floor(r() * xs.length)], chance = (p: number) => r() < p;
@@ -37,13 +39,17 @@ function play(seed: number, steps: number) {
   let offSince: number | null = null;
   /** the reference for rules d and e: sales whose outcome this device has not been told */
   let open: { run: number | null; first: number; last: number; at: number | null; keys: string[]; /** by a clock that is always right */ real: number }[] = [];
+  /** the reference for rule g: resumes that may still apply, and that no later read of the server has told of */
+  let loose: { key: string; real: number; answered: boolean }[] = [];
   const facts = (): Facts => ({ now: local(), mark: { page, n: order }, skew: real - local(), run: list, overview: at.o, engine: at.o?.pending.some((p) => p.kind === "flatten_and_stop") ? "waiting" : "none", sending });
   const fail = (rule: string, more: unknown) => { throw new Error(`rule ${rule} broken, seed ${seed}: ${JSON.stringify(more)}\n${log.slice(-14).join("\n")}\nmemory ${JSON.stringify(m)}\nfacts ${JSON.stringify(facts())}`); };
   let told: ({ began: number } & Snap) | null = null;
   const LIVE = ["running", "paused"];
   /** what the last read of the server says about the sales nobody has heard of */
+  const tells = (s: { real: number; answered: boolean }) => { const x = told as ({ began: number } & Snap) | null; return !!x && (s.answered ? x.began >= s.real : x.began - s.real > 60_000); };
   const hear = () => {
     const x = told as ({ began: number } & Snap) | null;
+    if (x && list && x.status === list.status && !x.pending.some((p) => p.kind !== "flatten_and_stop")) loose = loose.filter((s) => !tells(s));
     if (!x || (list && LIVE.includes(list.status) && !LIVE.includes(x.status)) || x.pending.some((p) => p.kind === "flatten_and_stop")) return;
     open = open.filter((s) => !(s.at !== null ? x.began >= s.real : x.began - s.real > 60_000));
   };
@@ -66,13 +72,15 @@ function play(seed: number, steps: number) {
       const same = open.find((s) => s.keys.includes(a.key)) ?? open.find((s) => s.run === (list?.id ?? null));
       if (same) { same.last = local(); same.at = null; same.real = real; same.keys.push(a.key); } else open.push({ run: list?.id ?? null, first: local(), last: local(), at: null, keys: [a.key], real });
     }
+    const wasLoose = loose.map((s) => ({ ...s }));
+    if (kind === "resume") { const s = loose.find((x) => x.key === a.key); if (s) s.real = real; else loose.push({ key: a.key, real, answered: false }); }
     m = a.memory; sending = kind; log.push(`  sends ${kind} ${a.key}`); draw();
     const t: Try = { kind, key: a.key, at: tries.find((x) => x.key === a.key)?.at ?? f.now, answered: null, refused: false, real, wish: `${version}/${!!list}/${off}` };
     tries.push(t);
     const how = pick(["answered", "answered", "lost", "arrived, no answer", "refused"] as const);
     if (how !== "lost" && how !== "refused") arrive(kind, a.key);
-    if (how === "answered") { real += Math.floor(r() * 2_000); t.answered = local(); t.real = real; m = answered(m, a.key, local(), mark()); for (const s of open) if (s.keys.includes(a.key)) { s.at = local(); s.last = local(); s.real = real; } }
-    else if (how === "refused") { t.refused = true; m = refused(m, was, a.key); open = open.filter((s) => { if (!s.keys.includes(a.key)) return true; const p = tries.filter((x) => s.keys.includes(x.key) && !x.refused).at(-1); if (!p) return false; s.at = p.answered; s.last = p.answered ?? p.at; s.real = p.real; return true; }); }
+    if (how === "answered") { real += Math.floor(r() * 2_000); t.answered = local(); t.real = real; m = answered(m, a.key, local(), mark()); for (const s of loose) if (s.key === a.key) { s.answered = true; s.real = real; } for (const s of open) if (s.keys.includes(a.key)) { s.at = local(); s.last = local(); s.real = real; } }
+    else if (how === "refused") { t.refused = true; m = refused(m, was, a.key); loose = wasLoose; open = open.filter((s) => { if (!s.keys.includes(a.key)) return true; const p = tries.filter((x) => s.keys.includes(x.key) && !x.refused).at(-1); if (!p) return false; s.at = p.answered; s.last = p.answered ?? p.at; s.real = p.real; return true; }); }
     else real += 20_000;
     sending = null; log.push(`  ${how}`); draw();
   };
@@ -127,6 +135,14 @@ function play(seed: number, steps: number) {
     for (const s of open) if (!m.sales.some((x) => s.keys.includes(x.key))) fail("e (forgotten too early)", { open });
     if (!turned && m.sales.length > open.length) fail("e (kept for nothing)", { open });
     for (const s of open) if (!names(v.sale.note, s.first)) fail("d", { open, note: v.sale.note });
+    // g: never "paused" for certain while a resume may still apply, and "Stay paused" is there; and no doubt without a reason
+    const fresh = !!o && f.now - o.landed >= 0 && f.now - o.landed < HOLD_MS, listedResume = !!o?.pending.some((p) => p.kind === "resume");
+    if (list?.status === "paused") {
+      const doubt = loose.some((s) => !(fresh && tells(s) && o!.status === list!.status)) || (!fresh && listedResume);
+      if (doubt && !(v.unsure && v.back?.on && v.back.kind === "pause")) fail("g", { loose, v });
+      if (!doubt && !turned && !listedResume && !loose.length && v.unsure) fail("g (doubt for nothing)", { v });
+    } else if (v.unsure) fail("g (not paused)", v);
+    doubts += v.unsure ? 1 : 0;
   }
   return tries;
 }
@@ -135,7 +151,7 @@ describe("the rules hold over random days", () => {
   it(`${DAYS} days of 60 events`, () => {
     let sent = 0, sales = 0, resumes = 0;
     for (let seed = FROM; seed < FROM + DAYS; seed++) { const t = play(seed, 60); sent += t.length; sales += t.filter((x) => x.kind === "flatten_and_stop").length; resumes += t.filter((x) => x.kind === "resume").length; }
-    expect(sent).toBeGreaterThan(DAYS * 3); expect(sales).toBeGreaterThan(DAYS); expect(resumes).toBeGreaterThan(DAYS / 10);
+    expect(sent).toBeGreaterThan(DAYS * 3); expect(sales).toBeGreaterThan(DAYS); expect(resumes).toBeGreaterThan(DAYS / 10); expect(doubts).toBeGreaterThan(DAYS / 10);
   }, 600_000);
 });
 
@@ -191,5 +207,52 @@ describe("one key sent twice (#2097)", () => {
       // both refused: nothing was sent, nothing is known
       expect(refused(refused(b.memory, NOTHING, "k"), a.memory, "k")).toEqual(NOTHING);
     }
+  });
+});
+
+describe("a resume that may still apply (#2119)", () => {
+  const P = (n: number) => ({ page: "p", n });
+  const read = (at: number, n: number, over: Partial<NonNullable<Facts["overview"]>> = {}) => ({ status: "paused", pending: [] as Command[], landed: at + 200, from: at, n, ...over });
+  const f = (now: number, n: number, over: Partial<Facts> = {}): Facts => ({ now, mark: P(n), skew: 0, run: { id: 1, status: "paused" }, overview: read(T0 - 1_000, 1), sending: null, ...over });
+  const see = (m: Memory, x: Facts) => look(settle(m, x), x);
+  const line = (m: Memory, x: Facts) => pauseLine({ paused: true, pending: see(m, x).pending, sentAt: null, appliedAt: null, zone: "Europe/Berlin" })!.text;
+  const STAY = { kind: "pause", label: "Stay paused (take back the resume)", on: true };
+  const sent = (n = 2) => ask(NOTHING, f(T0, n), "resume", "r").memory, taken = () => answered(sent(), "r", T0 + 500, P(3));
+
+  it("answered, then silence: from two minutes to three days later it is not called paused, and Stay paused is there", () => {
+    for (const ms of [130_000, 3_600_000, 3 * 86_400_000]) {
+      const x = f(T0 + ms, 3);
+      expect(see(taken(), x)).toMatchObject({ unsure: true, main: { label: "Resume buying", on: true }, back: STAY });
+      expect(line(taken(), x)).toBe("Resume asked for 11:00 (05:00 ET) · not known yet if buying is paused or on");
+    }
+  });
+  it("only listed by the server (another device sent it), then silence: the same", () => {
+    const x = f(T0 + 130_000, 1, { overview: read(T0, 1, { pending: [{ kind: "resume", ts: new Date(T0).toISOString(), payload: {} }] }) });
+    expect(see(NOTHING, x)).toMatchObject({ unsure: true, back: STAY }); expect(line(NOTHING, x)).toContain("not known yet");
+  });
+  it("its answer was lost: at once, and until an overview asked for after it could still arrive", () => {
+    const m = sent();
+    expect(see(m, f(T0 + 20_000, 2))).toMatchObject({ unsure: true, main: { label: "Resume buying", on: true }, back: STAY });
+    expect(see(m, f(T0 + 31_000, 4, { overview: read(T0 + 30_000, 4) })).unsure).toBe(true);
+    expect(see(m, f(T0 + 62_000, 4, { overview: read(T0 + 61_000, 4) }))).toMatchObject({ unsure: false, back: null });
+  });
+  it("a later read settles it for good; one asked for before it does not, whenever it lands", () => {
+    const x = f(T0 + 11_000, 4, { overview: read(T0 + 10_000, 4) }), m = settle(taken(), x);
+    expect(line(m, x)).toMatch(/^Paused/); expect(see(m, f(T0 + 3_600_000, 4)).unsure).toBe(false);
+    expect(see(taken(), f(T0 + 130_000, 4, { overview: read(T0 - 100, 1, { landed: T0 + 129_000 }) })).unsure).toBe(true);
+  });
+  it("refused: certain, as before it was asked; an earlier one without an answer stays open", () => {
+    const m = refused(sent(), NOTHING, "r"); expect(see(m, f(T0 + 1_000, 2))).toMatchObject({ unsure: false, back: null }); expect(line(m, f(T0 + 1_000, 2))).toMatch(/^Paused/);
+    const b = ask(sent(), f(T0 + 70_000, 3), "resume", "r2"); expect(b.key).toBe("r2");
+    expect(see(refused(b.memory, sent(), "r2"), f(T0 + 71_000, 3))).toMatchObject({ unsure: true, back: STAY });
+  });
+  it("Stay paused, and its answer is lost or it is refused: still not called paused, still within reach", () => {
+    const x = f(T0 + 10_000, 4), b = ask(taken(), x, "pause", "p"), later = f(T0 + 200_000, 4);
+    expect(see(b.memory, later)).toMatchObject({ unsure: true, back: STAY }); expect(line(b.memory, later)).toMatch(/^Pause asked for .* not known yet if buying is paused or on$/);
+    const no = refused(b.memory, taken(), "p"); expect(see(no, later)).toMatchObject({ unsure: true, back: STAY }); expect(line(no, later)).toMatch(/^Resume asked for/);
+  });
+  it("the clock is set back an hour: a read asked for after a minute still settles it", () => {
+    const back = T0 - 3_600_000, m = settle(sent(), f(back, 2)); expect(see(m, f(back, 2)).unsure).toBe(true);
+    expect(see(m, f(back + 62_000, 4, { overview: read(back + 61_000, 4) })).unsure).toBe(false);
   });
 });

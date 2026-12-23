@@ -36,7 +36,7 @@ export function lostSight(link: Link | null | undefined, beat: Beat): boolean {
 
 /** The status card's word and sentence; the first case that holds wins. "Not running" stands before a halt: a halt says
  *  "still sells", which is false while kaibo is off. */
-export function heroView(o: { run: Pick<Run, "kind" | "status">; chip: Chip; ts: TradingState | null; beat: Beat; lost: boolean; /** the database answered with an error */ answered?: boolean; red: string[]; warn: string[] }): Hero {
+export function heroView(o: { /** a resume may have ended the pause (lib/commandstate.ts, rule g) */ unsure?: boolean; run: Pick<Run, "kind" | "status">; chip: Chip; ts: TradingState | null; beat: Beat; lost: boolean; /** the database answered with an error */ answered?: boolean; red: string[]; warn: string[] }): Hero {
   const { run, chip, ts } = o, block = engineBlock(o.beat?.detail), sells = !o.lost && chip.live && block.state !== "halted";
   const say = (tone: HeroTone, title: string, line = "", icon?: Hero["icon"]): Hero => ({ tone, title, line, sells, icon: icon ?? (tone === "green" ? "shieldTick" : tone === "grey" ? "safety" : "warn") });
   if (run.kind === "replay") return say("grey", "Replay", "This is past data; nothing here sends orders.");
@@ -50,6 +50,7 @@ export function heroView(o: { run: Pick<Run, "kind" | "status">; chip: Chip; ts:
   if (chip.live && block.state === "halted") return say("red", "Halted", `${NAME} may send no order, not even a sale.`);
   if (chip.live && ts?.tone === "red") { const why = cap(end(ts.reason.replace(/^halt: /, ""))); return say("red", "Halted", `${why}${why.includes(":") ? ". No" : ": no"} new buys.${still}`); }
   if (o.red.length) return say("red", "Halted", `${end(o.red[0])}${o.red.length > 1 ? ` (and ${o.red.length - 1} more)` : ""}.`);
+  if (run.status === "paused" && o.unsure) return say("amber", "Not known yet", `${PAUSED_OR_ON}.${chip.live ? still : ` ${off}`}`);
   if (run.status === "paused") {
     const why = ts?.tone === "warn" ? `${cap(end(ts.reason.replace(/ · .*$/, "")))}.` : "";
     return say("amber", "Buying paused", chip.live ? `${why}${still}`.trim() : off, "pause");
@@ -64,11 +65,14 @@ export function heroView(o: { run: Pick<Run, "kind" | "status">; chip: Chip; ts:
   return say("green", "Running", "All good. New buys allowed.");
 }
 
+/** #2119: a resume was sent, and nothing read since says what became of it. */
+export const PAUSED_OR_ON = "A resume was asked for: buying may be paused or on";
+
 export interface HeroFact { label: string; value: string; icon: "cal" | "clock" | "motion"; tone: "violet" | "cyan" | HeroTone; valueTone?: "amber" }
 /** The three facts under it. A date is never guessed, an old check-in is amber (not while kaibo is off by design). */
-export function heroFacts(o: { run: Run; chip: Chip; beat: Beat; lost: boolean; tone: HeroTone; now?: number; tz?: string }): HeroFact[] {
+export function heroFacts(o: { unsure?: boolean; run: Run; chip: Chip; beat: Beat; lost: boolean; tone: HeroTone; now?: number; tz?: string }): HeroFact[] {
   const { run, chip, beat } = o, on = !o.lost && (chip.live || chip.asleep), age = beat ? ageS(beat.ts) : null;
-  const next = run.status === "paused" ? "Paused" : on ? nextDecisionShort(beat?.detail, o.now, o.tz) : null;
+  const next = run.status === "paused" ? (o.unsure ? null : "Paused") : on ? nextDecisionShort(beat?.detail, o.now, o.tz) : null;
   return [{ label: "Run started", value: run.started_on ? dateWord(run.started_on) : "Not known", icon: "cal", tone: "violet" },
     { label: "Next decision", value: next ?? "Not known", icon: "clock", tone: "cyan" },
     { label: "Last check-in", value: age === null ? "Never" : ageText(Math.max(0, age)), icon: "motion", tone: o.tone, ...(age !== null && age > FRESH_S.engine && !chip.asleep ? { valueTone: "amber" as const } : {}) }];
