@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
@@ -66,8 +66,8 @@ FORBIDDEN_KEY = re.compile(r"size|stop|exit|price|qty|quantity|shares|weight|amo
                            r"limit_px|take_profit|trail|target", re.I)
 _GBM = {"near_high": FEATURES.index("high252_gap"), "above_avg_100": FEATURES.index("sma100_gap"),
         "calm": FEATURES.index("vol63")}
-_NEEDS = {"trend_90": 90, "mom_12_1": 252 + 1, "mom_6_1": 126 + 1, "near_high": LOOKBACK, "above_avg_100": LOOKBACK,
-          "calm": LOOKBACK}
+NEEDS = {"trend_90": 90, "mom_12_1": 252 + 1, "mom_6_1": 126 + 1, "near_high": LOOKBACK, "above_avg_100": LOOKBACK,
+         "calm": LOOKBACK}
 
 
 class RuleCardError(ValueError):
@@ -148,6 +148,30 @@ def _pct_rank(x: np.ndarray, among: np.ndarray) -> np.ndarray:
     return out
 
 
+def raw_signal(key: str, v, ok: np.ndarray) -> np.ndarray:
+    """One signal on row k, higher = better (NaN where it cannot be computed)."""
+    if key == "trend_90":
+        return regression_score(v.close(90))
+    if key in ("mom_12_1", "mom_6_1"):
+        n = 252 if key == "mom_12_1" else 126
+        return momentum_score(v.close(n + 1), ok, (n,))
+    cols = np.flatnonzero(ok)
+    out = np.full(len(v.symbols), np.nan)
+    if cols.size:
+        adv = np.full((LOOKBACK, len(v.symbols)), np.nan)
+        adv[-1] = v.d.adv[v.k]  # row k only (features_at reads adv at its decision row)
+        f = features_at(v.close(LOOKBACK), adv, LOOKBACK - 1, cols)[:, _GBM[key]]
+        out[cols] = -f if key == "calm" else f  # calm: the smallest swings rank best
+    return out
+
+
+def signal_score(keys: Sequence[str], v, ok: np.ndarray) -> np.ndarray:
+    """The rank of one signal, or the mean of two signals' ranks (NaN unless both are known). The one definition for a
+    rule card (`UserRule`) and for Custom's own rule (`own_rule.OwnRule`)."""
+    ranks = [_pct_rank(raw_signal(s, v, ok), ok) for s in keys]
+    return ranks[0] if len(ranks) == 1 else (ranks[0] + ranks[1]) / 2.0
+
+
 @dataclass(frozen=True)
 class UserRule:
     """One compiled rule card. Stateless: the same object may run any number of times."""
@@ -179,7 +203,7 @@ class UserRule:
 
     @property
     def warmup(self) -> int:
-        need = max(_NEEDS[s] for s in self.signal_keys)
+        need = max(NEEDS[s] for s in self.signal_keys)
         return max(need, SMA_MARKET) if self.market_filter else need
 
     def decision_day(self, prev: date, fill: date) -> bool:
@@ -187,28 +211,13 @@ class UserRule:
             return is_monthly_decision(prev, fill)
         return is_weekly_decision(prev, fill, int(self.weekday))  # type: ignore[arg-type]
 
-    def _raw(self, key: str, v, ok: np.ndarray) -> np.ndarray:
-        """One signal on row k, higher = better (NaN where it cannot be computed)."""
-        if key == "trend_90":
-            return regression_score(v.close(90))
-        if key in ("mom_12_1", "mom_6_1"):
-            n = 252 if key == "mom_12_1" else 126
-            return momentum_score(v.close(n + 1), ok, (n,))
-        cols = np.flatnonzero(ok)
-        out = np.full(len(v.symbols), np.nan)
-        if cols.size:
-            adv = np.full((LOOKBACK, len(v.symbols)), np.nan)
-            adv[-1] = v.d.adv[v.k]  # row k only (features_at reads adv at its decision row)
-            f = features_at(v.close(LOOKBACK), adv, LOOKBACK - 1, cols)[:, _GBM[key]]
-            out[cols] = -f if key == "calm" else f  # calm: the smallest swings rank best
-        return out
+    def _raw(self, key: str, v, ok: np.ndarray) -> np.ndarray:  # evaluation/rule_preview.py reads one signal
+        return raw_signal(key, v, ok)
 
     def signals(self, v):
         """(score, the universe filter, sell_if) on row k, the shape `engine/daily.carry_targets` reads."""
         ok = np.asarray(v.ok(), dtype=bool)
-        ranks = [_pct_rank(self._raw(s, v, ok), ok) for s in self.signal_keys]
-        score = ranks[0] if len(ranks) == 1 else (ranks[0] + ranks[1]) / 2.0  # NaN unless both are known
-        return score, ok, lambda j: None
+        return signal_score(self.signal_keys, v, ok), ok, lambda j: None
 
     def on_event(self, ctx: DailyContext) -> TargetList | None:
         if ctx.event is not Event.AFTER_CLOSE or not self.decision_day(ctx.session, ctx.fill_session):

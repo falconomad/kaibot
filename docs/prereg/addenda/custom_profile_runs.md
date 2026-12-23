@@ -46,3 +46,15 @@ setup, and she may go ahead even if the test fails.
   `did_not_pass`. It is one comparison with no allowance for luck. It is not the gate's verdict, gives the rule no
   standing and starts no paper experiment; the label "Custom paper run: not tested" and family `custom` stay.
 - **Without SPY's dividends** there is no outcome (`could_not_run`).
+
+## Amendment 2 (23 Dec 2026, before any run of it): the owner's own rule
+
+The owner, 23 Dec 2026, 12:12 Berlin: the rule builder and Custom become one builder, in December.
+
+- **Section 1 gains a third rule,** `own_rule` (`docs/prereg/own_rule.md`): one or two of the rule cards' six signals
+  (`own_signal`, `own_signal_2`), with the same settings and ranges as the other two. As with `mom_12_1_band`, a setting
+  not chosen has the value the dashboard shows. The signal settings are read only with this rule.
+- **Sections 2 and 3 and Amendment 1 hold unchanged:** one trial row per tested version in family `custom`, the label
+  "Custom paper run: not tested", no verdict, and no start that waits for a test.
+- **A rule card copied into Custom is not that card's test.** The card's ranks become shares of the index and its weekday
+  becomes Wednesday, so a card's result says nothing about the Custom run, nor the other way round.

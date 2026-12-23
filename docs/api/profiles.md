@@ -168,7 +168,9 @@ Notes:
 | universe_list_id | stocks | list_id | one of the owner's ticker lists | null | custom | - |
 | universe_symbols | stocks | symbols | 1-50 tickers | [] | custom | - |
 | universe_exclude | stocks | symbols | 0-100 tickers | [] | custom | - |
-| rule | algorithm | enum | trend_momentum, mom_12_1_band | trend_momentum | custom | - |
+| rule | algorithm | enum | trend_momentum, mom_12_1_band, own_rule (0113) | trend_momentum | custom | - |
+| own_signal | algorithm | enum | trend_90, mom_12_1, mom_6_1, near_high, above_avg_100, calm (0113) | trend_90 | custom | - |
+| own_signal_2 | algorithm | enum | none, or one of the same six (0113) | none | custom | - |
 | max_names | algorithm | int | 1-50 | 30 | custom | - |
 | enter_top_pct | algorithm | number | 5-50 | 20 | custom | - |
 | exit_top_pct | algorithm | number | 5-100, >= enter_top_pct | 20 | custom | - |
@@ -208,6 +210,10 @@ long only, no leverage; every change logged; the owner's Stop and sell button.
   a net like the others (`nets_off`, typed confirmation), and then really off, on paper.
 - A run keeps its rule while it holds that rule's stocks: with another `rule` saved the next session buys nothing and
   says so (`halt` kind `config`, "start a new run to change the rule"). Say this next to the control.
+- The owner's own rule (0113, one builder): with `rule = own_rule` the stocks are ranked by `own_signal`, or by the mean
+  of the two ranks when `own_signal_2` is not `none`. With another rule both are kept and not used. The same signal
+  twice is `22023` (hint `own_signal_2`). It may start without a passed test, as everything in Custom: label it
+  "not tested" or "did not pass". Before 0113 the settings are not in the registry, so the screens hide them.
 - `kb_profile_trials(p_id: number)` -> `ProfileTrial[]`, newest version first; Custom only (others: `[]`).
 - `kb_profile_test_now(p_id: number, p_version: number)` -> `{version, state: "waiting"}`: "Test it now" for a version
   that is `not_tested`, once. `55000`: already sent to its test; `P0002`: no such Custom version.

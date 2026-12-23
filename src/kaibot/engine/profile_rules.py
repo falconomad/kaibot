@@ -12,7 +12,7 @@ live path (`live_daily.for_engine`), the per-version replay (`evaluation/profile
   that is taken away is out of the ranking, so the rule sells it at its next decision, as an index leaver.
 
 Values are refused (ValueError), never clamped: the server (0103) checks the same ranges at the save. "list" and
-"picked" stocks and rule cards are not built; they are refused, never ignored.
+"picked" stocks are not built; they are refused, never ignored. The rule may be the owner's own (`OWN_RULE`).
 
 What a replay or a side run does not simulate (`NOT_SIMULATED`): the switches that act on the live process."""
 
@@ -36,10 +36,12 @@ from kaibot.risk.gate import (
     validate_book,
 )
 
-RULES = ("trend_momentum", "mom_12_1_band")
+OWN_RULE = "own_rule"  # "Build your own": one or two signals of the rule builder (strategies/own_rule.py)
+RULES = ("trend_momentum", "mom_12_1_band", OWN_RULE)
 BOOK_RULE = "trend_momentum"  # the level's live book (config/profiles.yaml): the one the registry's defaults show
 SECTORS = frozenset({"XLB", "XLC", "XLE", "XLF", "XLI", "XLK", "XLP", "XLRE", "XLU", "XLV", "XLY"})
 RULE_FIELDS = ("enter_top_pct", "exit_top_pct", "atr_risk_pct", "schedule", "trend_exit", "max_names")
+SIGNAL_FIELDS = ("own_signal", "own_signal_2")  # read only with OWN_RULE; kept, unused, with another rule
 UNIVERSE_FIELDS = ("universe", "universe_sectors", "universe_exclude")
 NOT_SIMULATED = frozenset({"daily_loss_pct", "pass_cap", "net_failsafe_stops", "net_watchdog", "net_deadman",
                            "net_auto_halts", "preopen_review", "run_end_pct"})
@@ -99,6 +101,10 @@ def _strategy(profile: RunProfile, name: str):
         if not isinstance(src["trend_exit"], bool):
             raise ValueError(f"trend_exit={src['trend_exit']!r} must be true or false")
         ch["trend_exit"] = src["trend_exit"]
+    if name == OWN_RULE:
+        from kaibot.strategies.own_rule import signal_keys
+
+        ch["signal_keys"] = signal_keys(*(src.get(k) for k in SIGNAL_FIELDS))
     if profile.filter_off():
         ch["market_filter"] = False
     s = replace(base, **ch)

@@ -84,7 +84,7 @@ USED_UP = ("side runs stand still: all the evenings they were allowed to play ar
            "(Product); the missing days are then played")
 NOT_ALLOWED = "side runs stand still: reading the newest prices is not allowed for them right now"
 SIMULATED = frozenset({"level", "market_filter", "rule", "daily_loss_pct", *CUSTOM_BOOK_KEYS, *pr.RULE_FIELDS,
-                       *pr.UNIVERSE_FIELDS})
+                       *pr.UNIVERSE_FIELDS, *pr.SIGNAL_FIELDS})
 # settings about the venue, the Mac or a send pass: a simulation has none of them, so either value plays the same
 NO_VENUE = frozenset({"pass_cap", "net_auto_halts", "net_failsafe_stops", "net_watchdog", "net_deadman",
                       "preopen_review"})

@@ -22,7 +22,7 @@ PG = os.environ.get("KAIBOT_TEST_PG")
 LIVE = ["level", "universe", "universe_sectors", "universe_exclude", "rule", "max_names", "enter_top_pct",
         "exit_top_pct", "atr_risk_pct", "schedule", "market_filter", "trend_exit", "run_end_pct", "max_name_pct",
         "max_exposure_pct", "max_sector_pct", "min_cash_pct", "max_gap_loss_pct", "daily_loss_pct", "pass_cap",
-        "net_watchdog", "net_deadman", "net_auto_halts", "test_on_past_prices"]
+        "net_watchdog", "net_deadman", "net_auto_halts", "test_on_past_prices", "own_signal", "own_signal_2"]
 FLIPS = {"0104_run_profile_book_live.sql": {"max_name_pct", "max_exposure_pct", "max_sector_pct", "max_names",
                                             "min_cash_pct", "max_gap_loss_pct", "run_end_pct"},
          "0105_run_profile_market_filter_live.sql": {"market_filter"},
