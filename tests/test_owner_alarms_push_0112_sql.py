@@ -54,7 +54,7 @@ def test_late_prices_and_a_lost_decision():
                ["2026-12-30 21:01:00+00"], QUIET)
     assert [(m["title"], m["body"], m["category"], m["url"]) for m in msgs] == [
         ("No daily prices yet: kaibo cannot decide", "kaibo tries again by itself. Without them it makes no new decision.", "safety", "/safety"),
-        ("A decision was never taken", "Its orders for Wed 30 Dec were never sent. The daily prices did not come in time.", "safety", "/safety")]
+        ("A decision was never taken", "Its orders for Wed 30 Dec were never sent. It was not taken within 5 sessions.", "safety", "/safety")]
 
 
 def _whys() -> list[str]:
@@ -65,8 +65,8 @@ def _whys() -> list[str]:
     return [w.replace("{DECISION_LOOKBACK}", "5") for w in re.findall(r'f?"([^"]+)"', calls[0])]
 
 
-SAYS = {"a newer decision day replaced it": "kaibo decided for a newer day instead.",
-        "no daily prices within 5 sessions": "The daily prices did not come in time."}
+SAYS = {"a newer decision day replaced it": "A newer decision day has taken its place.",
+        "no daily prices within 5 sessions": "It was not taken within 5 sessions."}
 
 
 def test_every_reason_of_the_engine_has_its_sentence():
@@ -92,7 +92,7 @@ def test_a_lost_decision_says_its_own_reason_and_never_a_past_day_as_to_come(why
     ("not a date", "2026-12-24 18:01:00+00", ""), (None, "2026-12-24 18:01:00+00", "")])
 def test_a_lost_decisions_day_on_a_half_day_and_unread(fill, now, first):
     (m,) = run([_ev(now, "multi_day_decision_lost", {**LOST, "fill_session": fill})], [now])
-    assert m["body"] == f"{first} The daily prices did not come in time.".strip()
+    assert m["body"] == f"{first} It was not taken within 5 sessions.".strip()
 
 
 @needs_pg

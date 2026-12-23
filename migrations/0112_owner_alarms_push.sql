@@ -106,8 +106,11 @@ begin
              when p_now >= coalesce(kaibot.notify_close_at(fill), (fill + 1)::timestamp at time zone 'America/New_York')
                then 'Its orders for ' || kaibot.notify_day(fill) || ' were never sent.'
              else 'It sends no orders on ' || kaibot.notify_day(fill) || '.' end,
-        case when p->>'why' like 'no daily prices %' then 'The daily prices did not come in time.'
-             when p->>'why' = 'a newer decision day replaced it' then 'kaibo decided for a newer day instead.'
+        -- only what is known: the first text means "too many sessions back" (no price was looked at), the second that a
+        -- newer decision day exists (it may not be decided yet)
+        case when p->>'why' ~ '^no daily prices within \d+ sessions$'
+               then 'It was not taken within ' || substring(p->>'why' from '\d+') || ' sessions.'
+             when p->>'why' = 'a newer decision day replaced it' then 'A newer decision day has taken its place.'
              else 'Safety has the entry in its log.' end)
       when 'backup' then case when 'offbox_permission' = any (why)
                               then 'The copy to iCloud was not written: macOS does not allow it. Safety says how to fix it.'
