@@ -1,7 +1,8 @@
 // The day of the next decision, for the header's strip and Safety's card. Apart from lib/nextaction.ts, which is in the
 // first load: only pages loaded later say this.
+import { ruleName } from "./explain";
 import { date, dayText, etAt, etInstant, nextDecisionFill, obj, sessionsFrom, str, wd } from "./nextaction";
-import { addDays, closeMin } from "./nyse";
+import { CLOSE_MIN, addDays, closeMin, hm, sendFromMin } from "./nyse";
 
 /** The session after whose close the next decision is taken, from the orders that went out or are due. Null when the page
  *  cannot tell. */
@@ -33,4 +34,11 @@ export function nextDecisionShort(detail: unknown, now = Date.now(), tz?: string
   if (!sameWeek(d, today)) return dayText(d);
   const at = new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(etInstant(d, closeMin(d)));
   return `${d === today ? "Today" : dayText(d).split(" ")[0]} after ${at}`;
+}
+
+/** The weekly decision's sentence, with the order time of the next close: 12:50 ET on a day that closes at 13:00 (W9-8). */
+export function decisionText(rule: string, now: number): string {
+  const rhythm = rule === "trend_momentum" ? ", once a week" : rule === "mom_12_1_band" ? ", once a month" : "", { day: today, min } = etAt(now);
+  const on = sessionsFrom(today).find((d) => d > today || min < closeMin(d))!, short = closeMin(on) < CLOSE_MIN;
+  return `${ruleName(rule)} decides after a close${rhythm}, and its orders go out 10 minutes before the next close (${hm(sendFromMin(on))} ET${short ? `${on === today ? " today" : ` on ${dayText(on)}`}, a short day` : ""}).`;
 }

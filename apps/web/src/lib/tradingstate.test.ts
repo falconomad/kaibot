@@ -1,7 +1,8 @@
 // N1 / N2 (docs/design/ui_after_engine_v3.md): every state of the trading-state line, and "reason not reported".
 import { describe, expect, it } from "vitest";
 import type { Heartbeat, Overview, Run } from "./api";
-import { JOURNAL_REASON, LABEL_TINY, MARKET_SHORT, MARKET_TINY, NOTHING_BLOCKS, NOT_REPORTED, UNKNOWN, journalDamaged, marketSession, shortLine, tradingLine, tradingState, type HealthEvent } from "./tradingstate";
+import { JOURNAL_REASON, LABEL_TINY, MARKET_SHORT, MARKET_TINY, NOTHING_BLOCKS, NOT_REPORTED, UNKNOWN, journalDamaged, marketSession, shortLine, tradingLine, tradingState } from "./tradingstate";
+import type { HealthEvent } from "./journalstop";
 import { BLOCK_CODES } from "./entryblock";
 
 const run = (over: Partial<Run> = {}): Run => ({ id: 1, created_at: "2026-11-02T14:00:00Z", amount_usd: 10_000, status: "running",

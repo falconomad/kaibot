@@ -65,7 +65,7 @@ import { endedByRestart } from "./haltend";
 import { NAME } from "../brand/brand";
 import { type HealthEvent, JOURNAL_REASON, journalDamaged } from "./journalstop";
 
-export { type HealthEvent, JOURNAL_REASON, journalDamaged };
+export { JOURNAL_REASON, journalDamaged };
 
 export type TradingKind = "buying" | "running" | "holding" | "selling_only" | "stopped" | "not_running" | "heads_up" | "offline" | "unknown";
 export type TradingTone = "ok" | "calm" | "warn" | "red";

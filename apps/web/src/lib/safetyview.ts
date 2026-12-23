@@ -15,13 +15,13 @@ import { commandText, ruleName } from "./explain";
 import { clock, dateEt, day } from "./fmt";
 import { type RowState, type ShadowFailing, haltFeedFrom, haltFeedView, shadowFailing, shadowFailingText } from "./haltfeed";
 import { clearedAt, clearedFrom, clockSkewText, commandEventText, dataLateText, haltClearedText, refusedPayloadText } from "./healthwords";
-import { dayText, etAt, nextAction, sessionsFrom } from "./nextaction";
-import { CLOSE_MIN, closeMin, hm, sendFromMin } from "./nyse";
+import { nextAction } from "./nextaction";
 import { reconLine, reconcileFrom } from "./reconcile";
 import { budgetText } from "./roomview";
-import { serverNow } from "./serverclock";
 import { type CheckState, accountCheck, guardCheck, stopsCheck } from "./safetychecks";
 import { type StopFacts, endLine, holdingsLine } from "./stopfacts";
+import { decisionText } from "./nextdecision";
+import { serverNow } from "./serverclock";
 
 /** An age in words, for this page only (the dashboard shows no ages: stakeholder, 23 Nov 2026). Kept out of
  *  lib/derive.ts so it loads with this page, not with the first screen. */
@@ -101,13 +101,6 @@ export interface SafetyCheck { key: "engine" | "guard" | "deadman" | "account" |
 
 /** The engine chip's fields this page reads (the shell's engineChip). */
 interface Chip { live: boolean; asleep: boolean; text: string; sub: string }
-
-/** The weekly decision's sentence, with the order time of the next close: 12:50 ET on a day that closes at 13:00 (W9-8). */
-export function decisionText(rule: string, now: number): string {
-  const rhythm = rule === "trend_momentum" ? ", once a week" : rule === "mom_12_1_band" ? ", once a month" : "", { day: today, min } = etAt(now);
-  const on = sessionsFrom(today).find((d) => d > today || min < closeMin(d))!, short = closeMin(on) < CLOSE_MIN;
-  return `${ruleName(rule)} decides after a close${rhythm}, and its orders go out 10 minutes before the next close (${hm(sendFromMin(on))} ET${short ? `${on === today ? " today" : ` on ${dayText(on)}`}, a short day` : ""}).`;
-}
 
 export function safetyView(o: { h: Health; dm: DeadmanState | null | undefined; run: Run; stops: StopFacts; chip: Chip & Record<string, unknown>; /** the page cannot know what kaibo does now (W9-3) */ lost?: boolean }) {
   const { h, run, stops, chip } = o;

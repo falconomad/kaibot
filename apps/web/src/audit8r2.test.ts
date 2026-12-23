@@ -3,11 +3,11 @@
 import { describe, expect, it } from "vitest";
 import type { Heartbeat, Run } from "./lib/api";
 import { type NextInput, nextAction } from "./lib/nextaction";
-import { nextDecision, nextDecisionShort } from "./lib/nextdecision";
+import { decisionText, nextDecision, nextDecisionShort } from "./lib/nextdecision";
 import { ordersOf, points, weeks } from "./lib/results";
 import { GROUPS as NETS } from "./lib/safetynets";
 import { heroView } from "./lib/safetycards";
-import { SAFETY_NET_TEXT, WATCHDOG_TEXT, decisionText } from "./lib/safetyview";
+import { SAFETY_NET_TEXT, WATCHDOG_TEXT } from "./lib/safetyview";
 import { noDecisionFacts } from "./lib/statusrows";
 import { multiDayFrom } from "./lib/experiment";
 import { LABEL_TINY, tradingLine, tradingState } from "./lib/tradingstate";
