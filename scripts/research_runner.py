@@ -88,6 +88,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import github_repo  # scripts/github_repo.py (the same folder)
 import yaml
 from healthcheck import Pinger, disk_free, disk_problem  # scripts/healthcheck.py (stdlib only, the same folder)
 
@@ -144,6 +145,7 @@ GIT_USER = ("Kaibot research runner", "research-runner@users.noreply.github.com"
 ENGINE_CHECKOUT_ENV = "KAIBOT_ENGINE_CHECKOUT"
 RATELIMIT_DIR_ENV = "KAIBOT_RATELIMIT_DIR"
 DEFAULT_ENGINE_CHECKOUT = "~/Projects/kaibot"
+MOVED_ENGINE_CHECKOUT = "~/Library/Kaibo/engine"  # once scripts/move_to_kaibo.sh has run
 # Audit 2 7.1 (#711): the runner's own GitHub credential, a fine-grained token for falconomad/kaibot only, in a file
 # outside the repository (mode 600, the runner's user). gh and git get it as GH_TOKEN with an empty gh config folder
 # of the runner's own, so the owner's `gh auth login` is never used. No file, or a bad one: nothing is pushed or
@@ -521,11 +523,16 @@ def rejected_comment(jid: str, reason: str) -> str:
 # ---------------------------------------------------------------- the runner's own checkout
 
 
+def default_engine_checkout() -> str:
+    """Where the engine's checkout is when nothing says so: the place after the move once it is there."""
+    return MOVED_ENGINE_CHECKOUT if Path(MOVED_ENGINE_CHECKOUT).expanduser().is_dir() else DEFAULT_ENGINE_CHECKOUT
+
+
 def engine_checkouts(env: dict | None = None, plist: str | None = None) -> list[Path]:
     """The engine's checkout(s): KAIBOT_ENGINE_CHECKOUT (else ~/Projects/kaibot) and the WorkingDirectory of the
     engine service's launchd plist when there is one. Read only."""
     env = os.environ if env is None else env
-    found = [Path(env.get(ENGINE_CHECKOUT_ENV) or DEFAULT_ENGINE_CHECKOUT).expanduser()]
+    found = [Path(env.get(ENGINE_CHECKOUT_ENV) or default_engine_checkout()).expanduser()]
     with contextlib.suppress(OSError, ValueError, plistlib.InvalidFileException, AttributeError, TypeError):
         wd = plistlib.loads(Path(plist or ENGINE_SERVICE_PLIST).expanduser().read_bytes()).get("WorkingDirectory")
         if wd:
@@ -574,7 +581,7 @@ def link_engine_data(root: Path, engines: list[Path]) -> list[str]:
 def engine_journal(env: dict | None = None) -> Path:
     """The engine's journal: <KAIBOT_ENGINE_CHECKOUT, else ~/Projects/kaibot>/data/live/journal.sqlite."""
     env = os.environ if env is None else env
-    checkout = Path(env.get(ENGINE_CHECKOUT_ENV) or DEFAULT_ENGINE_CHECKOUT).expanduser()
+    checkout = Path(env.get(ENGINE_CHECKOUT_ENV) or default_engine_checkout()).expanduser()
     return checkout / "data" / "live" / "journal.sqlite"
 
 
@@ -942,6 +949,27 @@ def gh_post(endpoint: str, payload: dict, state: Path, run=subprocess.run, env: 
             os.unlink(tmp)
 
 
+_REPO_NOW: dict[str, str] = {}
+
+
+def post_repo(repo: str, state: Path, run=subprocess.run, env: dict | None = None) -> str | None:
+    """The name to POST and push to. The owner renames the repository (docs/ops/one_kaibo_folder.md) and GitHub does
+    not promise to pass a POST on from the old name: a name of this repository (`repo` in allowed.yaml) is turned into
+    the one GitHub gives for its number. GitHub silent: `repo` as it is, as before. Another repository answers under
+    both names: None, nothing is sent."""
+    if repo not in github_repo.NAMES or repo in _REPO_NOW:
+        return _REPO_NOW.get(repo, repo)
+    answers = [github_repo.ask(name, run, env) for name in (repo, *(n for n in github_repo.NAMES if n != repo))]
+    name = next((n for n in map(github_repo.confirmed, answers) if n), None)
+    if name:
+        _REPO_NOW[repo] = name
+        return name
+    if any(isinstance(a, dict) and a.get("id") for a in answers):
+        log(state, f"not sent to GitHub: {repo} is not this repository any more (its number differs)")
+        return None
+    return repo
+
+
 def post(repo: str, issue: int, body: str, state: Path, run=subprocess.run) -> bool:
     """POST the comment on the issue (REST), with the runner's token only (#711)."""
     mode, env, why = gh_credentials(state)
@@ -949,8 +977,9 @@ def post(repo: str, issue: int, body: str, state: Path, run=subprocess.run) -> b
         log(state, f"not posted to GitHub: {why}")
     if not gh_ready(run, env):
         return False
-    return gh_post(f"repos/{repo}/issues/{int(issue)}/comments", {"body": body[:60000]}, state, run,
-                   env) is not None
+    repo = post_repo(repo, state, run, env)
+    return repo is not None and gh_post(f"repos/{repo}/issues/{int(issue)}/comments", {"body": body[:60000]}, state,
+                                        run, env) is not None
 
 
 # ---------------------------------------------------------------- #837: only a commit whose checks passed
@@ -1264,9 +1293,10 @@ def settle_checkout(job: Job, res: dict, sha: str, cfg: Config, root: Path, stat
     mode, genv, why = gh_credentials(state)
     if mode == "refused":
         log(state, f"not pushed: {why}")
-    if gh and gh_ready(run, genv):
+    if gh and gh_ready(run, genv) and post_repo(cfg.repo, state, run, genv):
         helper = f"!{shlex.quote(gh)} auth git-credential"
-        dest = f"https://github.com/{cfg.repo}.git"
+        repo = post_repo(cfg.repo, state, run, genv)
+        dest = f"https://github.com/{repo}.git"
         refspec = f"refs/heads/{branch}:refs/heads/{branch}"
         if not branch.startswith(BRANCH_PREFIX) or not refspec.startswith(f"refs/heads/{BRANCH_PREFIX}"):
             raise RuntimeError("the runner never pushes to main")  # unreachable: ids cannot make "main"
@@ -1276,12 +1306,12 @@ def settle_checkout(job: Job, res: dict, sha: str, cfg: Config, root: Path, stat
                       "-c", f"credential.helper={helper}", "push", "--no-verify",
                       "--porcelain", dest, refspec, run=run, push_env=genv, timeout=180).returncode == 0
         if pushed:
-            out = gh_post(f"repos/{cfg.repo}/pulls", {"title": title, "head": branch, "base": "main", "body": body,
+            out = gh_post(f"repos/{repo}/pulls", {"title": title, "head": branch, "base": "main", "body": body,
                                                      **({"draft": True} if draft else {})},
                           state, run, genv)
             with contextlib.suppress(ValueError, TypeError, AttributeError):
                 u = json.loads(out or "")["html_url"]
-                url = u if re.fullmatch(rf"https://github\.com/{re.escape(cfg.repo)}/pull/[0-9]+", u) else None
+                url = u if re.fullmatch(rf"https://github\.com/{re.escape(str(repo))}/pull/[0-9]+", u) else None
 
     # back to clean main: the branch holds the files, and main == origin/main, so switching back changes only them
     _git(root, "checkout", "-q", "main", run=run)

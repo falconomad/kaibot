@@ -616,19 +616,28 @@ migration_record() {
 # Berlin, at least an hour later) dispatches the release gate (release.yml), which then finds that soak. The
 # schedules stay as the fallback. Uses the gh CLI's own login on this Mac when there is one (no key of its own; it
 # needs the Actions permission); without gh or a login it says so and does nothing. Never fails the daily job.
+github_repo() {  # the name to POST to: this repository (its number) under one of its two names (docs/ops/one_kaibo_folder.md)
+  local n got
+  for n in falconomad/kaibot falconomad/kaibo; do
+    got="$(gh api "repos/$n" --jq 'select(.id == 1452606242) | .full_name' </dev/null 2>/dev/null)" || got=""
+    case "$got" in falconomad/kaibot|falconomad/kaibo) echo "$got"; return 0 ;; esac
+  done
+  return 1
+}
 dispatch_ci() {
-  local day mark_soak mark_rel
+  local day mark_soak mark_rel repo=""
   day="$(date +%F)"; mark_soak="data/live/ci_soak.$day"; mark_rel="data/live/ci_release.$day"
   if ! command -v gh >/dev/null 2>&1 || ! gh auth status >/dev/null 2>&1; then
     say "daily job: CI dispatch skipped (no gh CLI login on this Mac; GitHub's own schedules start the soak and release)"
     return 0
   fi
+  [ -f "$mark_rel" ] || repo="$(github_repo)" || { say "daily job: WARNING GitHub did not answer for this repository: nothing dispatched"; return 1; }
   if [ ! -f "$mark_soak" ]; then
-    if gh workflow run dst.yml -R falconomad/kaibot --ref main </dev/null >/dev/null 2>&1; then
+    if gh workflow run dst.yml -R "$repo" --ref main </dev/null >/dev/null 2>&1; then
       : > "$mark_soak"; say "daily job: nightly soak dispatched on GitHub (dst.yml, main)"
     else say "daily job: WARNING the nightly soak could not be dispatched (gh workflow run dst.yml)"; return 1; fi
   elif [ ! -f "$mark_rel" ] && [ -n "$(find "$mark_soak" -mmin +60 2>/dev/null)" ]; then
-    if gh workflow run release.yml -R falconomad/kaibot --ref main </dev/null >/dev/null 2>&1; then
+    if gh workflow run release.yml -R "$repo" --ref main </dev/null >/dev/null 2>&1; then
       : > "$mark_rel"; say "daily job: release gate dispatched on GitHub (release.yml, main)"
     else say "daily job: WARNING the release gate could not be dispatched (gh workflow run release.yml)"; return 1; fi
   fi

@@ -1,4 +1,4 @@
-// The sign-in glow behind every page (stakeholder, 16 Nov 2026). A fixed layer, opaque cards on top, and text that
+// The blue glow behind sign-in, and no other page (owner, 23 Dec 2026). A fixed layer, opaque cards on top, and text that
 // stands directly on the glow keeps its contrast at the glow's brightest point.
 import { describe, expect, it } from "vitest";
 import css from "./app.css?raw";
@@ -10,12 +10,12 @@ const lum = (h: string) => { const [r, g, b] = hex(h).map((c) => (c <= 0.03928 ?
 const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
 const theme = (head: string) => Object.fromEntries([...tokens.slice(tokens.indexOf(head)).split("}")[0].matchAll(/(--[a-z0-9-]+):\s*(#[0-9A-Fa-f]{6})/g)].map((m) => [m[1], m[2]]));
 
-describe("the glow behind every page", () => {
-  it("one layer fixed to the viewport, not a scrolling or fixed-attachment background", () => {
-    expect(css).toMatch(/body::before \{ content: ""; position: fixed; z-index: var\(--z-behind\); pointer-events: none; top: -100vh; left: -100vw; width: 300vw; height: 300vh;/);
-    expect(css).toMatch(/background: var\(--glow-noise\), var\(--glow\); will-change: transform;\s*transform: translate\(var\(--glow-x, -50vw\), var\(--glow-y, 50vh\)\); transition: transform var\(--d-glow\) var\(--ease\);/);
+describe("the glow behind sign-in", () => {
+  it("one layer fixed to the viewport, on sign-in only", () => {
+    expect(css.match(/body[^\s,{]*::before/g)).toEqual(['body[data-glow="signin"]::before', 'body[data-glow="signin"][data-still]::before']);
+    expect(css).toMatch(/body\[data-glow="signin"\]::before \{ content: ""; position: fixed; z-index: var\(--z-behind\); pointer-events: none; top: -100vh; left: -100vw; width: 300vw; height: 300vh;/);
+    expect(css).toMatch(/background: var\(--glow-noise\), var\(--glow\); will-change: transform; transform: translate\(-50vw, 50vh\);\s*animation: kb-glow-arrive var\(--d-glow\) var\(--ease\) backwards, kb-glow-drift var\(--d-drift\) ease-in-out infinite;/);
     expect(css).not.toMatch(/background-attachment:\s*fixed/);
-    // sign-in now uses the same layer instead of its own
     expect(css).toMatch(/\.center \{[^}]*padding: var\(--sp-6\); \}/);
     expect(tokens).toContain("--glow: radial-gradient(36.667% 23.333% at 50% 50%, var(--sea-tint) 0%, var(--paper) 60%);");
     expect(tokens).toMatch(/:root\[data-theme="light"\] \{[^}]*--glow: radial-gradient\(36\.667% 23\.333% at 50% 50%, var\(--blue-100\) 0%, var\(--paper\) 60%\);/);
@@ -35,31 +35,22 @@ describe("the glow behind every page", () => {
   });
 });
 
-describe("the glow's place, and its drift", () => {
-  const doc = () => { const style = new Map<string, string>(); const body = { dataset: {} as Record<string, string>, style: { setProperty: (k: string, v: string) => style.set(k, v) } };
-    return { d: { body } as unknown as Document, body, style }; };
-  it("each place has its anchor: sign-in bottom-left, Home top-right, small offsets for the tabs", () => {
-    expect(ANCHORS.signin).toEqual([-50, 50]);
-    expect(ANCHORS.home).toEqual([50, -50]);
-    const tabs = ["/positions", "/activity", "/health", "/more"].map(anchorFor);
-    expect(tabs).toEqual(["positions", "activity", "engine", "more"]);
-    expect(new Set(tabs.map((a) => ANCHORS[a].join())).size).toBe(4);
-    for (const a of tabs) { const [x, y] = ANCHORS[a]; expect(Math.hypot(x - 50, y + 50)).toBeLessThanOrEqual(30); }
-    expect(anchorFor("/")).toBe("home");
-    expect(anchorFor("/positions/12")).toBe("positions");
-    expect(anchorFor("/report")).toBe("more");
+describe("the glow's place and its slow round", () => {
+  it("the round adds to the layer's own transform, starts and ends at rest, and is off with reduced motion", () => {
+    const round = /@keyframes kb-glow-drift \{(.*)\}\n/.exec(css)![1];
+    expect(round).toContain("0%, 100% { translate: 0 0; scale: 1; }"); // no jump where it starts again
+    expect(round).not.toContain("transform"); // the entrance owns that one
+    const far = [...round.matchAll(/(-?\d+)v[wh]/g)].map((m) => Math.abs(Number(m[1])));
+    expect(far).toHaveLength(4);
+    expect(Math.max(...far)).toBeLessThan(50); // the layer reaches a screen past every edge
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\*, \*::before, \*::after \{ animation: none !important;/);
+    expect(css).toContain('body[data-glow="signin"][data-still]::before { animation: none; }');
   });
-  it("the first place is set without motion; leaving sign-in is the long drift; a tab change the short one; the same place moves nothing", () => {
-    const { d, body, style } = doc();
-    setGlow("home", d);
-    expect([body.dataset.glowMove, style.get("--glow-x"), style.get("--glow-y")]).toEqual(["none", "50vw", "-50vh"]);
-    const s2 = doc(); setGlow("signin", s2.d); setGlow("home", s2.d);
-    expect(s2.body.dataset.glowMove).toBe("long");
-    setGlow("activity", s2.d);
-    expect(s2.body.dataset.glowMove).toBe("short");
-    s2.body.dataset.glowMove = "x"; setGlow("activity", s2.d);
-    expect(s2.body.dataset.glowMove).toBe("x");
-    expect(css).toMatch(/body\[data-glow-move="long"\]::before \{ transition-duration: calc\(var\(--d-glow\) \* 1\.5\); \}/);
-    expect(css).toMatch(/body\[data-glow-move="none"\]::before \{ transition: none; \}/);
+  it("only sign-in and /register are its place", () => {
+    for (const p of ["/", "/positions", "/activity", "/health", "/more", "/start", "/positions/12", "/report"]) expect(anchorFor(p)).not.toBe("signin");
+    const body = { dataset: {} as Record<string, string> }, d = { body } as unknown as Document;
+    setGlow("signin", d); expect(body.dataset.glow).toBe("signin");
+    setGlow("home", d); expect(body.dataset.glow).toBe("home");
+    expect(ANCHORS.signin).toEqual([-50, 50]);
   });
 });

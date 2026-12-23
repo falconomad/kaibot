@@ -1,5 +1,8 @@
 # Session replay (M12 ticket 3.4, #466)
 
+> **After the move** ([one_kaibo_folder.md](one_kaibo_folder.md), not before): `~/Projects/kaibot` below is
+> `~/Library/Kaibo/engine`, and `falconomad/kaibot` is `falconomad/kaibo`. Secrets and backups stay where they are.
+
 `scripts/replay_session.py` runs a recorded session again through the code of a commit and compares what the
 engine did: **decisions** (which evening decided for which session, late or not, which names), **sends** (each
 window's targets and shares, and a late send's `late_of`), **orders** (every order intent, its size and last state)

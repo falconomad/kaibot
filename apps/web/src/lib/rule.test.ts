@@ -42,6 +42,13 @@ describe("dates", () => {
   it("Wednesday after the send window: next week", () => {
     expect(nextWeekly(at("2026-12-16T21:30:00Z"), days("2026-12-16", 10))).toEqual({ decide: "2026-12-22", send: "2026-12-23" });
   });
+  it("W10-3: Thursday of a week whose Wednesday is over is not that week's order day, also when the list starts today", () => {
+    const next = { decide: "2026-12-29", send: "2026-12-30" };
+    expect(nextWeekly(at("2026-12-24T12:00:00Z"), days("2026-12-24", 10).filter((d) => d !== "2026-12-25"))).toEqual(next); // before the open of the short day
+    expect(nextWeekly(at("2026-12-23T22:00:00Z"), days("2026-12-24", 10).filter((d) => d !== "2026-12-25"))).toEqual(next); // Wednesday evening, by the next open
+    // a week whose Wednesday was a holiday: Thursday is the day
+    expect(nextWeekly(at("2027-01-01T12:00:00Z"), days("2027-01-04", 10))).toEqual({ decide: "2027-01-05", send: "2027-01-06" });
+  });
   it("a Wednesday without a session moves the orders to Thursday", () => {
     const s = days("2026-12-28", 10).filter((d) => d !== "2026-12-30");
     expect(nextWeekly(at("2026-12-28T15:00:00Z"), s)).toEqual({ decide: "2026-12-29", send: "2026-12-31" });

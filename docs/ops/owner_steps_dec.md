@@ -1,5 +1,8 @@
 # Owner steps, December 2026 (M21-M28): one checklist
 
+> **After the move** ([one_kaibo_folder.md](one_kaibo_folder.md), not before): `~/Projects/kaibot` below is
+> `~/Library/Kaibo/engine`, and `falconomad/kaibot` is `falconomad/kaibo`. Secrets and backups stay where they are.
+
 Every step on this page needs you: your Mac, your accounts or your repository settings. No pull request can do
 them. Each one is ready to copy. Steps marked **(Mac)** are typed in Terminal on the Mac mini, in
 `~/Projects/kaibot` unless the step says otherwise. Do the Mac steps outside 09:30-16:00 New York
@@ -47,9 +50,9 @@ chat or an issue.
 9. **The outside watcher's check.** On healthchecks.io, add a check named `kaibot heartbeat (external)`: period
    **1 day**, grace **1 day** (GitHub runs it about twice a day, not every 5 minutes: measured 5 Dec, #852), with your
    phone integration. Then, in any Terminal where `gh` is signed in
-   as you:
+   as you (the first line asks for a value: paste the ping URL):
    ```bash
-   gh secret set HEALTHCHECKS_HEARTBEAT_URL -R falconomad/kaibot          # paste the ping URL when asked
+   gh secret set HEALTHCHECKS_HEARTBEAT_URL -R falconomad/kaibot
    openssl rand -hex 32 | tr -d '\n' | gh secret set HEARTBEAT_MONITOR_KEY -R falconomad/kaibot
    ```
    Product then starts a run by hand (Actions > heartbeat-watch > Run workflow). It says "the monitor key is not
@@ -117,9 +120,12 @@ chat or an issue.
     never on the command line:
     ```bash
     touch ~/.pgpass && chmod 600 ~/.pgpass && open -e ~/.pgpass
-    # one line: db.dosdkdlxejqynbgkjhup.supabase.co:5432:postgres:postgres:<the database password>
+    ```
+    The file holds one line: `db.dosdkdlxejqynbgkjhup.supabase.co:5432:postgres:postgres:<the database password>`. Save
+    it, then (the second command ends with "0 differences"):
+    ```bash
     echo 'KAIBOT_MIGRATIONS_PGSERVICE=kaibot-prod' >> ~/Projects/kaibot-secrets/.env
-    python3 scripts/migration_record_check.py --service kaibot-prod      # ends with "0 differences"
+    python3 scripts/migration_record_check.py --service kaibot-prod
     ```
     The direct host answers over IPv6 only. On an IPv4-only network, use the session pooler from Supabase > Connect
     (user `postgres.dosdkdlxejqynbgkjhup`) in both files.
@@ -130,11 +136,11 @@ chat or an issue.
     ```bash
     ./scripts/backup_local.sh --setup
     ```
-    That is: an age key on a USB stick and in your password manager, and the folder line in `.env`. Then run one
+    That is: an age key in the Passwords app (`./scripts/backup_new_key.sh`), and the folder line in `.env`. Then run one
     backup by hand, and the drill with its record:
     ```bash
     ./scripts/backup_local.sh
-    ./scripts/restore_drill.sh --offbox --identity /Volumes/<usb>/kaibot-backup.agekey --record ~/restore-drill-dec.md
+    ./scripts/restore_drill.sh --offbox --ask-key --record ~/restore-drill-dec.md
     ```
     Send `~/restore-drill-dec.md` to Product. The drill now also loads the database dump into a scratch Postgres
     (step 20 installed `postgresql@17`) and prints its row counts.
@@ -145,9 +151,9 @@ chat or an issue.
     Supabase and `helper.env`), and `docs/ops/secrets.md`, "The data key" (a second, empty paper account and
     `data.env`). Check:
     ```bash
-    PYTHONPATH=src python3 scripts/data_key_check.py      # every line OK
+    PYTHONPATH=src python3 scripts/data_key_check.py
     ```
-    From then on the Alpha Vantage calendar is written through the helper, not the service key (#838).
+    Every line says OK. From then on the Alpha Vantage calendar is written through the helper, not the service key (#838).
 
 ## G. One research run by hand (#870)
 

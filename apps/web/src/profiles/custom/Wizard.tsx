@@ -14,26 +14,26 @@ import { AlwaysOnList, SOON, SettingRow, type RowCtx } from "./controls";
 import { Icon, ICON } from "./icons";
 import { GROUPS, STEPS, fieldMap, label, risk, summaryParts } from "./model";
 import { NetPin } from "./NetPin";
-import { PastTestSwitch, TEST_KEY, hasTest, testOn } from "./PastTest";
+import { PastTestSwitch } from "./PastTest";
+import { TEST_KEY, hasTest, testOn } from "./usePastTest";
 import { FallPic, NameDots, NetsPic, PotBar, RankBand, TrendPic } from "./Pictures";
 import { SectorBubbles } from "./Bubbles";
 import { StepPath } from "./StepPath";
 import { TypedConfirm } from "./TypedConfirm";
-import { Missing, SaveLine, testedWords, Universe, profileKey, universeLive, useCaps } from "./parts";
+import { STEP_TITLE, WIZ, leftOut, stocksLine } from "./wizardwords";
+import { Missing, SaveLine, Universe } from "./parts";
+import { testedWords, profileKey, universeLive, useCaps } from "./useCaps";
 import { useCustom } from "./useCustom";
-import { count, fromSettings, pickedSectors, tapSector, toSettings, universeSay, waysOpen } from "./universe";
-import type { UniTab } from "./UniversePicker";
-import { NAME } from "../../brand/brand";
+import { count, fromSettings, pickedSectors, tapSector, toSettings, waysOpen } from "./universe";
+import type { UniTab } from "./useUniverse";
 
 export function CustomWizard() {
   const caps = useCaps();
   if (caps.isPending) return <Skeleton />;
-  if (caps.isError) return <ErrorState what="The profile settings" error={caps.error} retry={() => void caps.refetch()} />;
+  if (caps.isError && !caps.data) return <ErrorState what="The profile settings" error={caps.error} retry={() => void caps.refetch()} />;
   if (!caps.data) return <Missing />;
   return <Wizard caps={caps.data} />;
 }
-
-const TITLE = ["Which stocks?", "The rule", "When to sell", "Limits", "Safety nets", "Review"];
 
 function Wizard({ caps }: { caps: Capabilities }) {
   const nav = useNavigate();
@@ -45,9 +45,9 @@ function Wizard({ caps }: { caps: Capabilities }) {
   const [last, setLast] = useState<string | null>(null);   // the limit touched last (outlined under the pot bar)
   const head = useRef<HTMLHeadingElement>(null);
   const nameId = useId();
-  const onSaved = (r: SaveResult) => {
+  const onSaved = (r: SaveResult, mine: boolean) => {
     qc.setQueryData(profileKey(r.id), { ...r, versions: [] } satisfies ProfileDetail);
-    nav(`/profiles/custom/${r.id}`, { replace: true, state: { saved: r.version } });
+    nav(`/profiles/custom/${r.id}`, { replace: true, state: mine ? { saved: r.version } : null });
   };
   const c = useCustom(caps, {}, { id: null, name, baseVersion: null, onSaved });
   const first = useRef(true);
@@ -68,24 +68,24 @@ function Wizard({ caps }: { caps: Capabilities }) {
 
   let body;
   if (step === 0) {
-    const say = universeSay(u);
+    const say = stocksLine(u, live);
     body = (
       <>
         <p className="cp-bigcount num" role="status"><b>{n}</b> {n === 1 ? "stock" : "stocks"}</p>
-        <p className="cp-sent-l"><b>{say.charAt(0).toUpperCase() + say.slice(1)}.</b>{" "}
-          <span className="muted">{!live ? `Which stocks ${SOON}: the run trades the S&P 500.` : u.mode === "sp500" ? "Tap a sector to take it out." : "Tap a sector to add it or take it out."}</span></p>
+        <p className="cp-sent-l"><b>{say[0]}</b>{" "}
+          <span className="muted">{say[1]}</span></p>
         <div className={live ? undefined : "cp-soonbox"} inert={!live || undefined}>
           <SectorBubbles picked={pickedSectors(u)} exclude={u.exclude} disabled={!live || !ways.sectors || busy}
             onTap={(code) => c.setMany(toSettings(tapSector(u, code)))} />
         </div>
-        {n === 0 && <p className="cp-risk" role="status"><b>0 stocks:</b> pick at least one.</p>}
+        {n === 0 && <p className="cp-risk" role="status"><b>{WIZ.none[0]}</b>{WIZ.none[1]}</p>}
         <div className="cp-g2">
-          <button type="button" className="cp-lc t-violet" disabled={!live || busy || !(ways.list || ways.picked)} onClick={() => setUni(ways.list ? "My lists" : "Pick stocks")}><Icon d={ICON.list} size={22} /><b>Use a list, or pick one by one</b>
+          <button type="button" className="cp-lc t-violet" disabled={!live || busy || !(ways.list || ways.picked)} onClick={() => setUni(ways.list ? "My lists" : "Pick stocks")}><Icon d={ICON.list} size={22} /><b>{WIZ.list}</b>
             {live && !(ways.list || ways.picked) && <span className="muted cp-sent">{SOON}</span>}</button>
-          <button type="button" className="cp-lc t-orange" disabled={!live || busy || !ways.exclude} onClick={() => setUni("Exclude")}><Icon d={ICON.x} size={22} /><b>Leave stocks out</b>
-            <span className="muted cp-sent">{u.exclude.length ? `Leaves out ${u.exclude.join(", ")}` : "Nothing left out"}</span></button>
+          <button type="button" className="cp-lc t-orange" disabled={!live || busy || !ways.exclude} onClick={() => setUni("Exclude")}><Icon d={ICON.x} size={22} /><b>{WIZ.out}</b>
+            <span className="muted cp-sent">{leftOut(u)}</span></button>
         </div>
-        <p className="muted cp-sent">Safety filters stay on: tradable, enough volume, $5 or more, enough history. Sector counts are from 16 Dec 2026.</p>
+        <p className="muted cp-sent">{WIZ.filters}</p>
       </>
     );
   } else if (step === 1) {
@@ -124,31 +124,31 @@ function Wizard({ caps }: { caps: Capabilities }) {
   } else if (step === 4) {
     body = (
       <>
-        <p className="muted">All start on. Each one is yours to switch off, on paper only. Switch one to see what it protects against.</p>
+        <p className="muted">{WIZ.nets}</p>
         <div className="cp-stick"><NetsPic eff={c.eff} /></div>
         <section className="cp-say-card">{rows(GROUPS[4].keys)}</section>
-        <section className="cp-alwayscard"><h2>Always on</h2><p className="muted">{`These keep ${NAME} honest. No profile can switch them off, Custom included.`}</p>
+        <section className="cp-alwayscard"><h2>{WIZ.always}</h2><p className="muted">{WIZ.alwaysText}</p>
           <AlwaysOnList items={caps.always_on} /></section>
       </>
     );
   } else {
     body = (
       <div className="cp-review">
-        <section className="cp-rc" aria-label="What this run does">
-          {summaryParts(caps, c.eff).map((p, i) => p.hue || p.bad ? <span key={i} className={`cp-pw ${p.bad ? "bad" : `h-${p.hue}`}`}>{p.t}</span> : <span key={i}>{p.t}</span>)}
+        <section className="cp-rc" aria-label={WIZ.does}>
+          {summaryParts(caps, c.eff).map((p, i) => p.hue || p.bad ? <span key={i} className={`cp-pw${p.bad ? " bad" : ""}`}>{p.t}</span> : <span key={i}>{p.t}</span>)}
         </section>
         {off ? (
           <section className="cp-panel t-amber">
             <b className="cp-warn-h">Safety nets off: {off}</b>
             {c.offFields.map((f) => <span key={f.key} className="cp-offrow"><Icon d={ICON.shieldoff} size={20} /><span><b>{label(f)}</b><br /><span className="muted cp-sent">{risk(f)}</span></span></span>)}
-            <button type="button" onClick={() => go(4)}>Look at the nets again</button>
+            <button type="button" onClick={() => go(4)}>{WIZ.look}</button>
           </section>
-        ) : <p className="cp-panel t-green"><Icon d={ICON.safety} size={22} /><b>Every safety net is on.</b></p>}
+        ) : <p className="cp-panel t-green"><Icon d={ICON.safety} size={22} /><b>{WIZ.allOn}</b></p>}
         <label className="cp-lab" htmlFor={nameId}>Name</label>
         <input id={nameId} type="text" value={name} maxLength={40} disabled={busy} aria-invalid={nameBad || undefined}
           onChange={(e) => setName(e.currentTarget.value)} />
         {hasTest(caps) && <PastTestSwitch on={tests} busy={busy} onChange={(v) => c.set(TEST_KEY, v)} />}
-        <p className="muted cp-sent">{testedWords(tests)} You pick the pot and start it on the next page.</p>
+        <p className="muted cp-sent">{testedWords(tests)} {WIZ.next}</p>
         <SaveLine state={c.state} />
       </div>
     );
@@ -158,14 +158,14 @@ function Wizard({ caps }: { caps: Capabilities }) {
     <div className="cp-page cp-wizard pf-k-custom">
       <section className="cp-pin" aria-label="This run so far">
         <div className="cp-top">
-          <span className="tag cp-tag"><Icon d={ICON.wrench} size={14} /> Custom · paper only</span>
-          {step < end && <button type="button" className="linkbtn" onClick={() => go(end)}>Skip to review</button>}
+          <span className="tag cp-tag"><Icon d={ICON.wrench} size={14} /> {WIZ.tag}</span>
+          {step < end && <button type="button" className="linkbtn" onClick={() => go(end)}>{WIZ.skip}</button>}
         </div>
         <StepPath step={step} go={go} />
         <NetPin caps={caps} eff={c.eff} />
       </section>
       <p className="cp-stepline muted num">Step {step + 1} of {STEPS.length} · {STEPS[step]}</p>
-      <h1 className="page-title" tabIndex={-1} ref={head}>{TITLE[step]}</h1>
+      <h1 className="page-title" tabIndex={-1} ref={head}>{STEP_TITLE[step]}</h1>
       <div key={step} className={`cp-stepbody${dir ? ` cp-${dir}` : ""}`}>{body}</div>
 
       <div className="cp-foot">

@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -29,7 +30,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 
-REPO = "falconomad/kaibot"
+REPO = os.environ.get("GITHUB_REPOSITORY") or "falconomad/kaibot"  # in the workflow: the name it has now
 TAG = re.compile(r"^rel-(\d{8})-(\d+)$")
 NO_RELEASE = re.compile(r"No release: (.+?)\s*$", re.M)
 MAX = 140  # a commit status's description holds 140 characters

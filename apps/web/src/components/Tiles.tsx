@@ -23,12 +23,11 @@ export function CardHead({ icon, children, id, right }: { icon: TileIcon; childr
   return <div className="ti-head"><IconChip icon={icon} /><h2 id={id}>{children}</h2>{right}</div>;
 }
 
-/** A picture's shapes (lib/tileicons.ts), each role in its class. In the light theme their white parts are grey
- *  (tiles.css): white on a white card would be gone. */
+/** A picture's shapes (lib/tileicons.ts, profiles/ill.ts): `cls` gives each role its class. */
+export const shapes = (list: Shape[], cls: (s: Shape) => string) => list.map((s, i) => { const p = { className: cls(s), opacity: s.o, strokeWidth: s.s };
+  return "d" in s ? <path key={i} d={s.d} {...p} /> : "r" in s ? <circle key={i} cx={s.cx} cy={s.cy} r={s.r} {...p} /> : <rect key={i} x={s.x} y={s.y} width={s.w} height={s.h} rx={s.rx} {...p} />; });
+
+/** More's pictures. In the light theme their white parts are grey (tiles.css): white on a white card would be gone. */
 export function Pic({ kind }: { kind: "bars" | "book" }) {
-  const shape = (s: Shape, i: number) => {
-    const p = { className: s.s ? `${s.c} l` : s.c, opacity: s.o, strokeWidth: s.s };
-    return "d" in s ? <path key={i} d={s.d} {...p} /> : "r" in s ? <circle key={i} cx={s.cx} cy={s.cy} r={s.r} {...p} /> : <rect key={i} x={s.x} y={s.y} width={s.w} height={s.h} rx={s.rx} {...p} />;
-  };
-  return <svg className={`ti-pic tn-${kind === "bars" ? "cyan" : "violet"}`} viewBox="0 0 96 96" aria-hidden="true">{PIC[kind].map(shape)}</svg>;
+  return <svg className={`ti-pic tn-${kind === "bars" ? "cyan" : "violet"}`} viewBox="0 0 96 96" aria-hidden="true">{shapes(PIC[kind], (s) => (s.s ? `${s.c} l` : s.c))}</svg>;
 }

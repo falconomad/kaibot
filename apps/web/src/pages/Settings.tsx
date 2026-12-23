@@ -1,4 +1,5 @@
 import "./settings.css";
+import { Back } from "../components/Back";
 import { ACCOUNT_LINE, DEVICE_ICON, LIVE, RUNS_WORDS, SECTIONS, type SectionId, levelsView, runSentence, runStateSentence, runTile } from "../lib/settingsview";
 import { Suspense, lazy, useEffect, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -37,8 +38,7 @@ export function Settings() {
   useEffect(() => { if (section) window.scrollTo?.(0, 0); }, [section]);
   if (!section) return (
     <>
-      <Link to="/more" className="back phone-only">‹ More</Link>
-      <h1 className="page-title">Settings</h1>
+      <Back to="/more" label="More" phone><h1 className="page-title">Settings</h1></Back>
       <div className="set-cols">
         <Group label="Appearance"><ListCard><ThemeCard /><MotionCard />
           <ListRow to="/settings?s=device" icon={DEVICE_ICON} tone="blue" title="Devices and notifications" sub="Install the app, notifications, speed" /></ListCard></Group>
@@ -53,8 +53,7 @@ export function Settings() {
   const label = SECTIONS.find((x) => x.id === section)!.label;
   return (
     <>
-      <p className="settings-back"><Link to="/settings">‹ Settings</Link></p>
-      <h1 className="page-title">{label}</h1>
+      <Back to="/settings" label="Settings"><h1 className="page-title">{label}</h1></Back>
       <SectionBody id={section} />
     </>
   );

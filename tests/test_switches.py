@@ -99,7 +99,8 @@ def _reads(path: Path) -> list[tuple[str, int]]:
 
 
 # Files whose `.get("KAIBOT_...")` is not an environment read (the scan cannot tell a dict from os.environ).
-NOT_ENV = {"scripts/go_live_paper.py": "reads the --check report's JSON (its multi_day.KAIBOT_MULTIDAY field)"}
+NOT_ENV = {"scripts/go_live_paper.py": "reads the --check report's JSON (its multi_day.KAIBOT_MULTIDAY field)",
+           "scripts/move_to_kaibo_help.py": "reads the EnvironmentVariables of the engine service's launchd plist"}
 SELF = "src/kaibot/common/switches.py"
 
 

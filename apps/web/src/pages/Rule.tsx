@@ -6,42 +6,40 @@
 // Go / no-go's content lives here now (UI-15): the ten-year verdict in Evidence, the other rules and the closed-trade
 // report under "Other rules tested". The retired day rules' pages (Strategy, Fine-tune, their My lists) were removed
 // (#1602, owner 17 Dec 2026).
-import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { skipToken, useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { Back } from "../components/Back";
 import { engineChip, livePot, useRunCtx } from "../components/Shell";
 import { engineDetail, experimentsOf, Whole } from "../components/Experiment";
 import { Sheet } from "../components/Sheet";
 import { useTracking } from "../components/AgainstTest";
 import { FactStrip, ListCard, ListRow, SectionHead } from "../components/Cards";
 import { CURRENT_FACTS, VIEW_ICON, currentRuleRows, tenYearRow } from "../lib/rulesview";
-import { tenYearVerdict, whyItRuns } from "../lib/ruleEvidence";
 import { bpPct, verdictText } from "../lib/tracking";
 import { Accordion } from "../components/Accordion";
 import { useBook } from "../components/useBook";
-import { api, type Level, type Overview, type Run } from "../lib/api";
+import { type Level, type Overview, type Run } from "../lib/api";
 import { levelPlan } from "../lib/derive";
 import { experimentView, findExperiment, multiDayFrom, type Experiment } from "../lib/experiment";
 import { bookLine } from "../lib/multiday";
 import { mtmCurve } from "../lib/book";
-import { dateWord, clock } from "../lib/fmt";
-import { intentKeys } from "../lib/intentkey";
+import { dateWord } from "../lib/fmt";
 import { nextAction, sessionsFrom, etAt } from "../lib/nextaction";
 import { serverNow } from "../lib/serverclock";
 import { commandText } from "../lib/explain";
+import { tenYearVerdict, whyItRuns } from "../lib/ruleEvidence";
 import { paperRecord } from "../lib/paperrecord";
 import { ideasTestedFrom, ideasTestedLine, ruleCard } from "../lib/rulecard";
 import {
   HOLDINGS_EFFECT, LEVEL_ORDER, endsRule, holdingsEffect, LOCKED_ROWS, LOCKED_WHY, NOT_YET, endLineNote, levelCardLines, levelFrom, levelName, levelOptionLines,
-  NOT_APPLIED_AFTER_MS, nextWeekly, pct1, receiptText, scheduledText, sendClock, type ReceiptStep,
+  nextWeekly, pct1, sendClock,
 } from "../lib/rule";
 import { Gate as OtherRulesReport } from "./Gate";
 import { NAME, REPO_DIR } from "../brand/brand";
 import "./rule.css";
 import "./ruleview.css";
-import { PK, profilesRpc } from "../profiles/rpc";
-import { profileErrorWords } from "../profiles/errors";
-import { levelChangeVia } from "../profiles/levelchange";
+import { levelErrWords, useLevelChange } from "../lib/useLevelChange";
 import { runEnd } from "../lib/endline";
 import { said } from "../lib/writes";
 
@@ -72,7 +70,7 @@ export function Rule() {
   return (
     <>
       {/* page map v6 (#1600): the current rule's page, under the Rules tab */}
-      <p className="rule-back"><Link to="/rule/rules">‹ Rules</Link></p>
+      <Back to="/rule/rules" label="Rules" />
       <div className="rule-cols">
         <div className="rule-col">
           <RuleCard exp={exp} sendDay={weekly?.send ?? null} ended={bookEnded ? line : null} runEnded={runEnded ? run : null} level={levelPlan(run, overview?.segments).current ?? run.level ?? null} halted={halted} />
@@ -152,63 +150,15 @@ function RuleCard({ exp, sendDay, ended, runEnded, level, halted }: { exp: Exper
 
 // ---------------------------------------------------------------- 2. what you can change, and the sheet (R2)
 
-type Sent = { level: Level; at: number; doneAt: number | null };
-
 function LevelCard({ run, overview, fall, endPct, halted, offline, nextOpen }: { run: Run; overview: Overview; fall: number | null;
   endPct: number | null; halted: string | null; offline: boolean; nextOpen: unknown }) {
-  const qc = useQueryClient();
-  const plan = levelPlan(run, overview.segments);
-  const current: Level = plan.current ?? run.level ?? "balanced";
   const book = useBook(run);
   const potRaw = livePot(run, overview, book.book.data, book.series.data).pot;
   const pot = Number.isFinite(potRaw) && potRaw > 0 ? potRaw : null;
   const [open, setOpen] = useState(false);
   const [undo, setUndo] = useState(false);
-  const [sent, setSent] = useState<Sent | null>(null);
-  const keys = useRef(intentKeys()).current;
-  // F2 (#1912): a run started from a profile changes its level by saving the profile (kb_profile_save, which queues the
-  // set_level for the run); a run from before profiles keeps the set_level command. kaibo default keeps Balanced.
-  const rp = useQuery({ queryKey: PK.run(run.id), queryFn: () => profilesRpc.runProfile(run.id), retry: false, staleTime: 60_000 });
-  const via = levelChangeVia(rp.data);
-  const cmd = useMutation({
-    mutationFn: async (level: Level) => {
-      // the run's profile may still be loading: ask before choosing the way, never send set_level past a profile
-      const way = levelChangeVia(rp.data !== undefined ? rp.data : await qc.fetchQuery({ queryKey: PK.run(run.id), queryFn: () => profilesRpc.runProfile(run.id), retry: false, networkMode: "always" }));
-      if (way.kind === "locked" || way.kind === "settings") throw new Error("this run's level is set by its profile");
-      if (way.kind === "profile") {
-        const p = way.profile;
-        const r = await profilesRpc.save({ id: p.id, kind: p.kind, name: p.name, settings: { ...p.current.settings, level },
-          idem: keys.key("set_level", { level, profile: p.id }), baseVersion: p.current_version })
-          .catch((e: unknown) => { throw new Error(profileErrorWords(e)); });
-        if (!r) throw new Error("the profiles are not in the database yet");
-        return r;
-      }
-      return api.command("set_level", { level }, keys.key("set_level", { level }));
-    },
-    onSuccess: (_r, level) => {
-      keys.done("set_level", { level }); if (rp.data?.profile) keys.done("set_level", { level, profile: rp.data.profile.id });
-      void qc.invalidateQueries({ queryKey: PK.run(run.id) });
-      setSent({ level, at: Date.now(), doneAt: null });
-      setOpen(false); setUndo(false);
-      void qc.invalidateQueries({ queryKey: ["overview"] });
-    },
-  });
-  const pending = overview.pending_commands.some((p) => p.kind === "set_level");
-  // the receipt: sent -> applied once the engine has taken the command off the queue
-  // applied: the engine took it off the queue and the run's segments show it (not merely "no answer yet" before the
-  // overview is read again)
-  const shows = sent !== null && (plan.next?.level ?? plan.current ?? run.level) === sent.level;
-  useEffect(() => {
-    if (sent && sent.doneAt === null && !pending && !cmd.isPending && shows) {
-      const t = setTimeout(() => setSent((s) => (s && s.doneAt === null ? { ...s, doneAt: Date.now() } : s)), 0);
-      return () => clearTimeout(t);
-    }
-  }, [sent, pending, cmd.isPending, shows]);
-  // W6-12 (#1598): the engine took the command off its queue and, a minute on, the run's levels still do not show it
-  const refused = !!sent && sent.doneAt === null && !pending && !cmd.isPending && !shows && Date.now() - sent.at > NOT_APPLIED_AFTER_MS;
-  const step: ReceiptStep | null = !sent ? null : sent.doneAt !== null ? "applied" : refused ? "not_applied" : offline ? "offline" : "sent";
+  const { plan, current, via, cmd, pending, sent, step, scheduled, receipt } = useLevelChange({ run, overview, offline, onSent: () => { setOpen(false); setUndo(false); } });
   const lines = levelCardLines(current, pot, endPct);
-  const scheduled = plan.next ? scheduledText(current, plan.next) : null;
   const end = endPct ?? null;
   const shownFall = fall ?? null;
   return (
@@ -222,7 +172,7 @@ function LevelCard({ run, overview, fall, endPct, halted, offline, nextOpen }: {
       {via.kind === "locked" && <p className="muted" style={{ fontSize: "var(--t-sm)" }}>{NAME} default keeps Balanced. To choose the level, start a Guided run.</p>}
       {halted && <p className="muted" style={{ fontSize: "var(--t-sm)" }}>Change level waits until the problem above is cleared.</p>}
       {step ? (
-        <p role="status" className={step === "not_applied" ? "rule-receipt warn-text" : "rule-receipt"}>{receiptText(step, clock(new Date(step === "applied" ? sent!.doneAt! : sent!.at)), scheduled)}
+        <p role="status" className={step === "not_applied" ? "rule-receipt warn-text" : "rule-receipt"}>{receipt}
           {step === "applied" && plan.next && <> <UndoButton onAsk={() => setUndo(true)} /></>}</p>
       ) : scheduled ? (
         <p role="status" className="rule-receipt">{scheduled}. <UndoButton onAsk={() => setUndo(true)} /></p>
@@ -236,7 +186,7 @@ function LevelCard({ run, overview, fall, endPct, halted, offline, nextOpen }: {
           </span>
         </p>
       )}
-      {cmd.isError && !open && <p className="loss" role="alert">{said(cmd.error, `Not sent: ${errWords(cmd.error)}. Try again.`)}</p>}
+      {cmd.isError && !open && <p className="loss" role="alert">{said(cmd.error, `Not sent: ${levelErrWords(cmd.error)}. Try again.`)}</p>}
       <p style={{ marginBottom: "var(--sp-1)" }}>{lines.invested}</p>
       <p className="muted" style={{ marginTop: 0 }}>{lines.caps}</p>
       <p style={{ marginBottom: "var(--sp-2)" }}>{lines.end}{shownFall !== null && end !== null ? ` Now: ${pct1(shownFall)} below.` : ""}</p>
@@ -252,13 +202,11 @@ function LevelCard({ run, overview, fall, endPct, halted, offline, nextOpen }: {
       {offline && !step && <p className="muted" style={{ fontSize: "var(--t-sm)" }}>{NAME} is not running now; a change is picked up when it is back.</p>}
       {pending && !sent && <p className="muted" style={{ fontSize: "var(--t-cap)" }}>Waiting for the engine: {commandText("set_level")}</p>}
       <LevelSheet open={open} onClose={() => setOpen(false)} current={plan.next?.level ?? current} pot={pot} fall={fall}
-        from={levelFrom(serverNow(), nextOpen)} sending={cmd.isPending} error={cmd.isError ? said(cmd.error, `Not sent: ${errWords(cmd.error)}. Try again.`) : null}
+        from={levelFrom(serverNow(), nextOpen)} sending={cmd.isPending} error={cmd.isError ? said(cmd.error, `Not sent: ${levelErrWords(cmd.error)}. Try again.`) : null}
         onConfirm={(lv) => { if (!cmd.isPending) cmd.mutate(lv); }} />
     </>
   );
 }
-
-const errWords = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 function UndoButton({ onAsk }: { onAsk: () => void }) {
   return <button type="button" className="linkbtn rule-undo-btn" onClick={onAsk}>Undo</button>;
@@ -315,7 +263,7 @@ function NextBlock({ run, overview, weekly, live, asleep, journal, lost, now, ca
   if (!overview) return <span className="sk sk-line" role="status" aria-label="Loading" />;
   if (!weekly) return <p className="muted" style={{ margin: 0 }}>The next decision day is {NOT_YET}.</p>;
   const beat = overview.heartbeat.find((h) => h.process === "engine");
-  const sentence = nextAction({ run, detail: beat?.detail, engine: { live, asleep, journal, lost }, now, calendar });
+  const sentence = nextAction({ run, detail: beat?.detail, engine: { live, asleep, journal, lost }, pending: overview.pending_commands, now, calendar });
   const off = !live && !asleep && !lost;
   // a hold or a block in force is said beside the two rows; the plain "weekly orders" sentence would repeat them
   const extra = sentence && !/^Next: weekly orders/.test(sentence) ? sentence.replace(/^Next: /, "") : null;

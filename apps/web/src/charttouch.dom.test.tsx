@@ -14,7 +14,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import css from "./app.css?raw";
 import { PotChart } from "./components/PotChart";
 import { PriceChart } from "./components/PriceChart";
-import { ResultChart, indexFrom, yearMarks, yearRows } from "./components/ResultChart";
+import { ResultChart } from "./components/ResultChart";
+import { indexFrom, yearMarks, yearRows } from "./lib/resultChart";
 import type { Curve } from "./lib/model";
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
@@ -67,6 +68,23 @@ describe("S7-3: the pot chart reads under a finger", () => {
     expect(el.querySelector("[data-readout]")).toBeNull();
     pointer(svg, "pointermove", 200, "mouse");
     expect(el.querySelector(".tip")).not.toBeNull();
+  });
+
+  it("the legend keeps the end values under a mouse and a finger, so nothing under it moves (owner, 23 Dec 2026)", () => {
+    width = 900;
+    act(() => root.render(<PotChart data={data} start={95_000} />));
+    const svg = el.querySelector("svg")!, keys = () => [...el.querySelectorAll(".chart-legend > span")].map((e) => e.textContent).join("|");
+    const rest = keys();
+    for (const x of [100, 300, 500, 700]) {
+      pointer(svg, "pointermove", x, "mouse");
+      expect(keys()).toBe(rest);
+      expect(el.querySelector(".chart-read")).toBeNull();
+    }
+    pointer(svg, "pointerdown", 100);
+    expect(keys()).toBe(rest);
+    expect(el.querySelector(".chart-legend.reading .chart-read")).not.toBeNull();
+    pointer(svg, "pointerup", 100);
+    expect(css).toMatch(/\.chart-read \{ position: absolute;/);
   });
 
   it("the page keeps its vertical scroll: touch-action pan-y on every chart", () => {

@@ -34,7 +34,8 @@
 //  6. `account_clean: false` -> Selling only, account holds positions or orders kaibo didn't place
 //  7. `reconcile.ok: false` -> Selling only, books and broker disagree
 //  8. the latest `clock_skew` event is not `ok` -> Selling only, clocks disagree
-//  9. run paused -> Selling only: paused by you, or by kaibo after three daily stops (a `three_stops` halt today)
+//  9. run paused -> Selling only: paused by you, or by kaibo after three daily stops (a `three_stops` halt today);
+//     Not known yet, amber, while a resume may have ended the pause (#2119, lib/commandstate.ts rule g)
 // 10. a pending "Flatten and stop" / new run -> Selling only, selling the book
 // Rules 5-8 (red, and the amber clock skew) come before the calm reasons 9-10: a pause or a pending flatten must
 // never hide a halt or a broker problem behind a calm line (#607 QA; false reassurance, ui_after_engine_v3 section 4).
@@ -51,20 +52,24 @@
 //     ui_after_engine_v3 N1, "outside the window, nothing blocks: calm"). An engine without the multi-day block keeps
 //     `state`'s meaning (its entry window is the truth there): `trading` -> Buying.
 //     Not reported (no `trading_state`, or no `entry_block` key) -> Holding, amber, the engine did not report it
+// Last: any calm state while the daily prices are late or held -> Heads up, amber (W9-2).
 import type { Halt, Overview, Run } from "./api";
 import { engineClock } from "./engineclock";
 import { AHEAD_S, serverNow } from "./serverclock";
 import { CLOSE_MIN, HOLIDAYS, OPEN_MIN, closeMin, isTradingDay, sendFromMin, sendUntilMin } from "./nyse";
 import { blockDetail, blockWords, engineBlock } from "./entryblock";
 import { atClock } from "./fmt";
+import { dataLate, decisionAhead } from "./nextaction";
+import { DB_ERROR } from "./ownernotes";
 import { haltText } from "./derive";
+import { MAYBE_PAUSED } from "./pausewords";
 import { endedByRestart } from "./haltend";
 import { NAME } from "../brand/brand";
 import { type HealthEvent, JOURNAL_REASON, journalDamaged } from "./journalstop";
 
-export { type HealthEvent, JOURNAL_REASON, journalDamaged };
+export { JOURNAL_REASON, journalDamaged };
 
-export type TradingKind = "buying" | "running" | "holding" | "selling_only" | "stopped" | "not_running" | "offline" | "unknown";
+export type TradingKind = "buying" | "running" | "holding" | "selling_only" | "stopped" | "not_running" | "heads_up" | "offline" | "unknown" | "unsure";
 export type TradingTone = "ok" | "calm" | "warn" | "red";
 
 export interface TradingState {
@@ -82,11 +87,13 @@ export interface TradingState {
   halt?: Halt;
   /** rule 12: a sentence or two more about the block, for the chip's tooltip and the Engine page */
   detail?: string;
+  /** "Heads up": what waits */
+  waits?: string;
 }
 
 export const LABEL: Record<TradingKind, string> = {
   buying: "Buying", running: "Running", holding: "Holding", selling_only: "Selling only", stopped: "Stopped", not_running: "Not running",
-  offline: "Offline", unknown: "State unknown",
+  heads_up: "Heads up", offline: "Offline", unknown: "State unknown", unsure: "Not known yet",
 };
 export const UNKNOWN = "reason not reported";
 export const NOTHING_BLOCKS = "nothing blocks new buys";
@@ -97,13 +104,29 @@ export const NOT_REPORTED = "the engine did not report whether buys are blocked"
 const FRESH_S = 90; // the engine chip's limit (Shell.engineChip, startstate.ENGINE_FRESH_S)
 const t = (iso: unknown) => (typeof iso === "string" ? Date.parse(iso) : NaN);
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null);
+/** A later `halt_cleared` of the halt's kind ended it (lib/healthwords.clearedAt says the same of a row there). */
+export const haltCleared = (h: Halt, events: HealthEvent[] | null | undefined) =>
+  (events ?? []).some((e) => e.type === "halt_cleared" && obj(e.payload)?.kind === h.kind && t(e.ts) > t(h.ts));
 const make = (kind: TradingKind, reason: string, tone: TradingTone, needsYou = false): TradingState =>
   ({ kind, label: LABEL[kind], reason, tone, needsYou });
 
+/** W9-2 (audit 8): the daily prices are late or held for the owner's check. Selling and buying go on, so it is no block;
+ *  but the next decision will not come, so a calm state is an amber "Heads up" and never "nothing blocks new buys". */
+export function tradingState(...a: Parameters<typeof stateNow>): TradingState {
+  const s = stateNow(...a), [run, o, events] = a;
+  if (run.status !== "running" || (s.tone !== "ok" && s.tone !== "calm") || !["buying", "running", "holding", "not_running"].includes(s.kind)) return s;
+  const md = obj((o?.heartbeat.find((h) => h.process === "engine")?.detail as Record<string, unknown> | null | undefined)?.multi_day);
+  if (!md || md.book === "ended" || !Object.values(obj(md.rules) ?? {}).some((r) => obj(r)?.retired !== true)) return s;
+  const late = dataLate(md, s.kind === "not_running" ? events : null)[0];
+  if (!late) return s;
+  const waits = !decisionAhead(md, a[3] ?? serverNow()) ? `the next decision waits for ${late.held ? "your check of " : ""}the daily prices` : late.held ? "the daily prices wait for your check" : "the daily prices are late";
+  return { ...make("heads_up", s.reason === NOTHING_BLOCKS || s.reason === "market closed" ? waits : `${s.reason}; ${waits}`, "warn"), waits };
+}
+
 /** `now`: the server's clock (lib/serverclock.ts, W-12), never the device's alone. `online`: the device has a
  *  connection (navigator.onLine); without one every figure on screen is the last answer, so the line says so first. */
-export function tradingState(run: Run, o: Pick<Overview, "heartbeat" | "pending_commands" | "halts_today"> | undefined,
-  events?: HealthEvent[], now = serverNow(), online = true, dbDownSince: number | null = null): TradingState {
+function stateNow(run: Run, o: Pick<Overview, "heartbeat" | "pending_commands" | "halts_today"> | undefined,
+  events?: HealthEvent[], now = serverNow(), online = true, dbDownSince: number | null = null, answered = false): TradingState {
   const beat = o?.heartbeat.find((h) => h.process === "engine") ?? null;
   const d = (beat?.detail ?? {}) as Record<string, unknown>;
   // rule 0 (W-12, #886): this device is offline. Nothing on screen updates, so no state of the engine is claimed.
@@ -113,9 +136,11 @@ export function tradingState(run: Run, o: Pick<Overview, "heartbeat" | "pending_
   }
   // rule 0b (M-2, #1279): the database did not answer this page. A heartbeat held past its limit is the page's last
   // answer ageing, not the engine stopping: say the connection is lost and since when, never "off" or "needs you".
+  // `answered` (W9-5): it answered with an error, of any code; as little is known then.
   // `dbDownSince`: the last good answer (ms; NaN when unknown), null while the database answers.
   if (dbDownSince !== null && (!beat || !((now - t(beat.ts)) / 1000 <= FRESH_S))) {
     const at = Number.isFinite(dbDownSince) ? ` since ${atClock(dbDownSince)}` : "";
+    if (answered) return make("unknown", `${DB_ERROR}${at} · whether the engine runs is not known here`, "warn");
     return make("offline", `connection lost: no answer from ${NAME}'s database${at} · the engine's state is unknown here, not off`, "warn");
   }
   if (journalDamaged(events, beat)) return { ...make("stopped", JOURNAL_REASON, "red", true), journal: true };
@@ -151,9 +176,8 @@ export function tradingState(run: Run, o: Pick<Overview, "heartbeat" | "pending_
   // a `halt_cleared` of the halt's kind after it ends it (lib/healthwords.clearedAt; not imported: it pulls in
   // lib/explain, which is not in the first load); a watchdog halt ends with a newer heartbeat (derive.haltResolved).
   // A `three_stops` halt is what paused the run: on a paused run rule 9 says it ("paused after three daily stops").
-  const cleared = (h: Halt) => (events ?? []).some((e) => e.type === "halt_cleared" && obj(e.payload)?.kind === h.kind && t(e.ts) > t(h.ts));
   // W4-04 (#1187): or the engine restarted after it and reports itself active with nothing blocking
-  const open = halts.filter((h) => !cleared(h) && !endedByRestart(h, events, beat) && !(h.kind === "watchdog" && t(beat.ts) > t(h.ts)) && !(paused && h.kind === "three_stops"));
+  const open = halts.filter((h) => !haltCleared(h, events) && !endedByRestart(h, events, beat) && !(h.kind === "watchdog" && t(beat.ts) > t(h.ts)) && !(paused && h.kind === "three_stops"));
   if (open.length) return { ...make("selling_only", `halt: ${haltText(open[0]).slice(0, 80)}`, "red", true), halt: open[0] };
   if (d.halted === true && !(paused && halts.some((h) => h.kind === "three_stops")))
     return make("selling_only", "halt: daily stop reached", "red", true);
@@ -162,6 +186,7 @@ export function tradingState(run: Run, o: Pick<Overview, "heartbeat" | "pending_
   const skew = [...(events ?? [])].filter((e) => e.type === "clock_skew").sort((a, b) => t(b.ts) - t(a.ts))[0];
   if (skew && obj(skew.payload)?.state !== "ok") return make("selling_only", "the engine's clock and the broker's disagree", "warn", true);
 
+  if (paused && run.unsure) return make("unsure", MAYBE_PAUSED, "warn");
   if (paused)
     return halts.some((h) => h.kind === "three_stops") ? make("selling_only", "paused after three daily stops · resume when ready", "warn", true)
       : make("selling_only", "paused by you", "calm");
@@ -258,7 +283,7 @@ export const MARKET_TINY: Record<MarketSession, string> = {
 /** Phones 420 px and under (app.css): the state in at most two short words, so the line fits beside the logo. */
 export const LABEL_TINY: Record<TradingKind, string> = {
   buying: "Buying", running: "Running", holding: "Holding", selling_only: "Sell only", stopped: "Stopped", not_running: "Off",
-  offline: "Offline", unknown: "Unknown",
+  heads_up: "Heads up", offline: "Offline", unknown: "Unknown", unsure: "Not known",
 };
 const PRE_MIN = 4 * 60;
 const AFTER_MIN = 4 * 60; // after hours run four hours past the close (20:00, or 17:00 on an early close)

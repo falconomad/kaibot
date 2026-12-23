@@ -2,8 +2,8 @@
    chips, tag, Sheet, RadioGroup) and existing tokens; no .kb- rule (UI-12). Colour: blue only for the one primary
    action; a selected tile or choice is an ink ring (design system: chips and level options are never blue); green
    and red only for gains and losses (a refused ticker is the design system's red chip). */
-a.rules-btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; color: var(--ink); background: var(--surface-2); }
-a.rules-btn.primary { background: var(--sea); border-color: var(--sea); color: var(--on-sea); min-height: var(--btn); }
+a.rules-btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; color: var(--ink); }
+a.rules-btn.primary { color: var(--on-main); min-height: var(--btn); }
 button.rules-i { min-height: 44px; min-width: 44px; padding: 0; border-radius: var(--r-pill); font-size: var(--t-sm); font-style: italic; font-family: serif;
   background: transparent; display: inline-flex; align-items: center; justify-content: center; }
 .rules-banner { margin: 0 0 var(--sp-5); background: var(--surface); }
@@ -67,11 +67,8 @@ button.rules-cta { min-height: var(--btn); width: 100%; font-size: var(--t-md); 
 
 /* B7-3 (#1620), phones: one header line, a tappable progress row, and a bar with the rule's sentence and Back / Next
    that sticks above the tab bar (48 px items + 14 px padding + its border), so "Next" is always in view */
-.rules-top { display: flex; align-items: center; gap: var(--sp-2); min-height: 44px; margin: calc(var(--sp-1) * -1) 0 0; }
-.rules-top-back { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin-left: calc(var(--sp-3) * -1);
-  font-size: var(--t-lg); color: var(--sea-text); text-decoration: none; }
-h1.rules-top-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: var(--t-lg); line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rules-savedot { flex: none; display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--t-cap); color: var(--slate); }
+h1.rules-top-title { flex: 1 1 auto; font-size: var(--t-lg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rules-savedot { flex: none; align-self: center; display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--t-cap); color: var(--slate); }
 .rules-savedot i { width: 8px; height: 8px; border-radius: var(--r-pill); background: var(--control); }
 .rules-savedot.saved i { background: var(--ink); }
 .rules-savedot.saving i { background: transparent; border: 1.5px solid var(--slate); }
@@ -143,7 +140,7 @@ h1.rules-top-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: var(--t
 button.idea-chip { min-height: 44px; height: auto; padding: var(--sp-2) var(--sp-3); font-size: var(--t-sm); font-weight: 500; text-align: left; line-height: 1.3; }
 .idea-chip { border-color: var(--hl); background: var(--ht); color: var(--ink); border-radius: var(--r-input); }
 .idea-chip[aria-pressed=true] { border-color: var(--h); box-shadow: inset 0 0 0 1px var(--h); background: var(--ht); color: var(--ink); }
-.idea-cannot { margin: var(--sp-2) 0 var(--sp-3); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--warn-line); border-radius: var(--r-input); background: var(--warn-tint); font-size: var(--t-sm); line-height: 1.45; }
+.idea-cannot { margin: var(--sp-2) 0 var(--sp-3); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--warn-line); border-radius: var(--r-input); font-size: var(--t-sm); line-height: 1.45; }
 .idea-turns { list-style: none; margin: 0 0 var(--sp-3); padding: 0; display: flex; flex-direction: column; gap: var(--sp-3); }
 .idea-turns li { display: flex; flex-direction: column; gap: var(--sp-2); }
 .idea-you, .idea-said { margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-input); font-size: var(--t-sm); line-height: 1.45; max-width: 88%; }
@@ -193,4 +190,4 @@ button.rules-rowmore { flex: none; min-width: 44px; padding: 0 var(--sp-2); bord
 
 /* the clean-up of 22 Dec 2026 (cleanup.md 4): the rows are components/Cards.tsx; what only the Rules pages have */
 .lc-row .kb-lstack { margin-top: var(--sp-2); overflow-wrap: normal; white-space: nowrap; }
-button.rules-more { align-self: flex-start; background: none; font-size: var(--t-sm); }
+button.rules-more { align-self: flex-start; font-size: var(--t-sm); }

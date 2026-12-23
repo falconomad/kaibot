@@ -11,7 +11,7 @@ const cmd = vi.hoisted(() => ({ fn: (() => Promise.resolve({ queued: true })) as
 vi.mock("./lib/api", () => ({ api: { command: (...a: unknown[]) => cmd.fn(...a) } }));
 
 let errors: ReturnType<typeof vi.spyOn>;
-beforeEach(() => { errors = vi.spyOn(console, "error").mockImplementation(() => {}); });
+beforeEach(() => { localStorage.clear(); errors = vi.spyOn(console, "error").mockImplementation(() => {}); });
 afterEach(async () => { await unmount(); errors.mockRestore(); vi.restoreAllMocks(); });
 
 function ChunkFailed(): never { throw new TypeError("Failed to fetch dynamically imported module"); }
@@ -40,7 +40,7 @@ describe("Safety fallback", () => {
     const spy = vi.fn((..._a: unknown[]) => Promise.resolve({})).mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ queued: true }); cmd.fn = spy;
     const body = await mount(page(), { path: "/safety", route: "/safety" });
     await act(async () => { button("Pause buying")!.click(); });
-    expect(body.textContent).toContain("Couldn't send the pause.");
+    expect(body.textContent).toContain("No answer came: the command may have arrived.");
     await act(async () => { button("Pause buying")!.click(); });
     expect(spy).toHaveBeenCalledTimes(2);
     expect(spy.mock.calls[1][2]).toBe(spy.mock.calls[0][2]);
@@ -57,10 +57,11 @@ describe("Safety fallback", () => {
     expect(spy).not.toHaveBeenCalled();
     await act(async () => { button("Sell everything…")!.click(); });
     await act(async () => { button("Sell everything and end the run")!.click(); });
-    expect(body.textContent).toContain("Couldn't send it.");
+    expect(body.textContent).toContain("No answer came: the command may have arrived.");
     await act(async () => { button("Sell everything and end the run")!.click(); });
     expect(spy.mock.calls.map((c) => c[0])).toEqual(["flatten_and_stop", "flatten_and_stop"]);
     expect(spy.mock.calls[1][2]).toBe(spy.mock.calls[0][2]);
-    expect(body.textContent).toContain("Sell everything is sent.");
+    // with the key of a try that got no answer the server may have done it long ago (#2097, 5): sent, and no more is claimed
+    expect(body.textContent).toContain("Sell everything was sent at");
   });
 });

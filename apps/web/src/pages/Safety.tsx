@@ -1,6 +1,6 @@
 import "./safety.css";
 import { RunBadges } from "../profiles/RunBadges";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ListCard, ListLoading, ListRow, SectionHead, StatusCard } from "../components/Cards";
 import type { TileIcon, Tone } from "../components/Tiles";
 import { runFacts, useRunProfile } from "../profiles/runs";
@@ -32,13 +32,17 @@ import { ReconcileAccept } from "../components/ReconcileAccept";
 import { readDeadmanState } from "../lib/deadman";
 import { UNKNOWN_STOPS, holdingsLine } from "../lib/stopfacts";
 import { LOADING_FIGURES, NET_OFF, UNKNOWN_HOLDINGS, UNREAD, checkTally, pauseCaption } from "../lib/safetycards";
-import { pageFacts } from "../lib/safetypage";
+import { newestBeats } from "../lib/engineseen";
+import { healthLink, pageFacts, unsureItems } from "../lib/safetypage";
+import { usePauseUnsure } from "../lib/commandstore";
 import { LEVELS } from "../lib/model";
 import { type ShadowFailing } from "../lib/haltfeed";
 import { macNotes } from "../lib/macreport";
 import { KIND_TONE, NEWS, NO_RECON, PROC, budgetView, eventDetail, eventText, failingLine, failingText, procView, profileLine, type safetyView, usd, versionView, type Kv } from "../lib/safetyview";
 export { SAFETY_NET_TEXT, WATCHDOG_TEXT, procState, shortHost } from "../lib/safetyview";
 import { Controls } from "./Controls";
+import { SafetyFallback } from "../components/SafetyFallback";
+import { MAYBE_LIVE_RUN, NO_LIVE_RUN, UNREAD_RUN, controlsFor } from "../lib/controlwords";
 
 function Proc({ h }: { h: Heartbeat }) {
   const p = procView(h);
@@ -135,16 +139,19 @@ export function Health() {
   const q = useQuery({ queryKey: ["health"], queryFn: api.health, ...poll(15_000) });
   // W6-3 / B6-1 (#1577, #1517): the last-resort stop's readiness from migration 0093 (null until it is applied)
   const dm = useQuery({ queryKey: ["deadman_state"], queryFn: () => api.deadmanState().then(readDeadmanState), retry: false, ...poll(60_000) });
-  const { run, overview, risk, red, link, stops = UNKNOWN_STOPS, overviewError, retryOverview } = useRunCtx();
+  const { run, viewed, runsUnread, overview, risk: found, red, link, stops = UNKNOWN_STOPS, overviewError, retryOverview } = useRunCtx();
   const paper = run.kind === "paper", rp = useRunProfile(run.id, paper), profile = runFacts(run, rp.data);
   useTick(5_000);
   // one sheet at a time, by its row; N3: a refused broker answer links to the books' one
   const [sheet, setSheet] = useState<string | null>(null), [tech, setTech] = useState(false);
+  const qc = useQueryClient(), unsure = usePauseUnsure(run, overview ?? null, qc.getQueryState(["overview", run.id])?.dataUpdatedAt ?? 0);
+  const risk = found && unsure ? { ...found, items: unsureItems(found.items) } : found, [asking, setAsking] = useState(false); // a question is open in what stands in for the controls
   const eager = useContext(FoldsEager);
   const openBooks = (ev: { preventDefault(): void }) => { ev.preventDefault(); setSheet("books"); };
   const live = paper && ["scheduled", "running", "paused"].includes(run.status), loading = !q.data && !q.isError;
-  const p = q.data ? pageFacts({ h: q.data, chipOf: () => engineChip({ ...(overview ?? {}), heartbeat: q.data.heartbeat } as never, run, q.data.events), run, overview, risk, red, link, stops, dm: dm.data, dmFailed: dm.isError, netsOff: !paper || rp.isSuccess ? profile.netsOff : null, netsFailed: rp.isError }) : null, h = p ? q.data : undefined;
-  const { hero, chip, view, ts, rows = [], lost } = p ?? {}, tally = checkTally(rows);
+  const seen = healthLink(link, q.isError, q.error, !!overview), h0 = q.data && { ...q.data, heartbeat: Array.isArray(q.data.heartbeat) ? newestBeats(q.data.heartbeat, overview?.heartbeat) : q.data.heartbeat };
+  const p = h0 ? pageFacts({ unsure, h: h0, chipOf: () => engineChip({ ...(overview ?? {}), heartbeat: h0.heartbeat } as never, run, h0.events), run, overview, risk, red, link: seen, stops, dm: dm.data, dmFailed: dm.isError, netsOff: !paper || rp.isSuccess ? profile.netsOff : null, netsFailed: rp.isError, unread: q.isError }) : null, h = p ? h0 : undefined;
+  const { hero, chip, view, ts, line, rows = [], lost } = p ?? {}, tally = checkTally(rows);
   const self = view?.checks.find((c) => c.key === "engine"), lag = view && lagFreshness(view.engine?.detail);
   const notes = !!risk && risk.severity !== "ok" && !allRed(risk), breach = risk?.severity === "breach" || !!risk?.red?.length;
   // what needs a look, as rows of one card between the status and the controls
@@ -166,7 +173,7 @@ export function Health() {
           : loading ? <StatusCard loading tone="grey" icon="safety" title="" label="Loading the status" facts={["Run started", "Next decision", "Last check-in"].map((label) => ({ label, value: "\u00a0" }))} />
           : <StatusCard tone="amber" icon="warn" title="Not known" line={UNREAD} />}
         {self && <Sheet open={sheet === "engine"} onClose={() => setSheet(null)} title={NAME}>
-          {ts && <p className="trading-state"><span className="sr-only">Trading: </span><TradingLine s={ts} /></p>}
+          {line && <p className="trading-state"><span className="sr-only">Trading: </span><TradingLine s={line} /></p>}
           {/* W-3: what the engine's own block means, in a sentence (lib/entryblock.ts); never its code */}
           {ts?.detail && <p className="muted trading-detail">{ts.detail}</p>}
           {self.text.map((x) => <p key={x.t}>{x.t}</p>)}<div className="kv"><Rows rows={self.rows} /></div>
@@ -181,8 +188,10 @@ export function Health() {
         {lag && <FreshNote f={lag} what="Figures" />}
       </div>
       {/* the controls stand here in every state: Pause buying and Sell everything never wait for an answer (#1971, #1974) */}
-      <div className="safety-controls">{live && <>
-        <Controls run={run} overview={overview} dbDown={link?.dbDown} caption={pauseCaption(!!hero?.sells, !hero || !!chip?.live, link, lost)} />
+      <div className="safety-controls">{asking || (!live && runsUnread) ? <SafetyFallback text={MAYBE_LIVE_RUN} retry={() => { void qc.invalidateQueries({ queryKey: ["runs"] }); }} onHeld={setAsking} />
+        : !live ? <p className="ctl-cap">{NO_LIVE_RUN}</p> : <>
+        <p className="ctl-cap">{controlsFor(run, viewed)}{runsUnread && <span className="warn-text"> {UNREAD_RUN}</span>}</p>
+        <Controls unread={runsUnread} run={run} overview={overview} dbDown={link?.dbDown} caption={pauseCaption(!!hero?.sells, !hero || !!chip?.live, seen, lost)} />
         {!overview && (overviewError ? <><ErrorState compact what="The run's figures" error={overviewError} retry={retryOverview} /><p className="muted" style={{ margin: 0 }}>{UNKNOWN_HOLDINGS}</p></>
           : <p className="ctl-cap" role="status">{LOADING_FIGURES}</p>)}</>}</div>
 
@@ -193,7 +202,7 @@ export function Health() {
             <Fragment key={r.key}><ListRow icon={r.icon} tone={r.state.tone} title={r.name} sub={r.sub} state={r.state} chevron={false} testID={`check-${r.key}`} onPress={() => setSheet(r.key)} />
               <Sheet open={sheet === r.key} onClose={() => setSheet(null)} title={r.name}>
                 {r.state.word === "Switched off" && <p className="warn-text">{NET_OFF}</p>}
-                {r.key === "books" ? view!.recon ? <ReconcileAccept state={view!.recon} engineLive={!!chip?.live} waiting={h.pending_commands.some((x) => x.kind === "accept_reconcile")} /> : <p>{NO_RECON}</p>
+                {r.key === "books" ? view!.recon ? <ReconcileAccept state={view!.recon} unread={view!.unread} engineLive={!!chip?.live} waiting={h.pending_commands.some((x) => x.kind === "accept_reconcile")} /> : <p>{NO_RECON}</p>
                   : <>{c?.text.map((x) => <p key={x.t} className={x.muted ? "muted" : undefined}>{x.t}</p>)}{!!c?.rows.length && <div className="kv"><Rows rows={c.rows} /></div>}</>}
               </Sheet></Fragment>); })}</ListCard>}
 

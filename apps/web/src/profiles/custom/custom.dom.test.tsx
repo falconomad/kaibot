@@ -264,7 +264,7 @@ describe("the Custom dashboard", () => {
     await settle(5);
     expect(db.saves[0]).toMatchObject({ p_id: 3, p_kind: "custom", p_name: "Custom test", p_base_version: 3, p_confirm: null,
       p_settings: { max_names: 20, max_name_pct: 12 } });
-    expect(text()).toContain("Version 4 saved. Your Mac tests it on its next run.");
+    expect(text()).toContain("Version 4 saved. Your Mac tests it on the next weekday.");
     expect(row("max_name_pct").textContent).not.toContain("was 15%");
   });
 
@@ -356,7 +356,7 @@ describe("the test on past prices (optional; it never blocks)", () => {
   const trial = (state: ProfileTrial["state"], result: Partial<NonNullable<ProfileTrial["result"]>> | null = null): ProfileTrial => ({ version: 3, state, queued_at: "2026-12-22T10:00:00Z",
     finished_at: null, trial_id: null, result: result && { label: "Custom paper run: not tested", tested_on: "2026-12-22", not_simulated: [], ...result } });
   const res = () => q(".cp-test-res");
-  const startBtn = () => byText("button", "Start as the main run") as HTMLButtonElement;
+  const startBtn = () => byText("button", /^Start as the main run · \$5,000$/) as HTMLButtonElement;
 
   it("is on in Review; off says so on the button, sends false and asks for no typed words", async () => {
     await wizard();
@@ -373,7 +373,7 @@ describe("the test on past prices (optional; it never blocks)", () => {
   });
 
   it.each([
-    ["waiting", null, "Your Mac tests it on its next run."],
+    ["waiting", null, "Your Mac tests saved versions once each weekday, up to 3 a day."],
     ["running", null, "Being tested on past prices now"],
     ["passed", { cagr_pct: 9.1, spy_same_amount_cagr_pct: 7 }, "Beat the S&P 500 on past prices"],
     ["did_not_pass", { cagr_pct: 2, spy_same_amount_cagr_pct: 7 }, "Did not beat the S&P 500 on past prices"],
@@ -389,10 +389,10 @@ describe("the test on past prices (optional; it never blocks)", () => {
     if (state === "did_not_pass" || state === "could_not_run") expect(res()!.textContent).toContain("You can still run it on paper.");
     await type(q<HTMLInputElement>("#pf-pot")!, "5000");
     expect(startBtn().disabled).toBe(false);
-    expect(byText("button", "Test it now")).toBeUndefined();
+    expect(byText("button", "Test it")).toBeUndefined();
   });
 
-  it("not tested: Test it now sends this version once", async () => {
+  it("not tested: Test it sends this version once", async () => {
     wide(true);
     db.trials = [trial("not_tested")];
     await dashboard(profileWith({ test_on_past_prices: false }));
@@ -400,7 +400,7 @@ describe("the test on past prices (optional; it never blocks)", () => {
     await type(q<HTMLInputElement>("#pf-pot")!, "5000");
     expect(startBtn().disabled).toBe(false);
     for (let i = 0; i < 50 && !res(); i++) await settle(10);
-    await click(byText("button", "Test it now"));
+    await click(byText("button", "Test it"));
     await settle(5);
     expect(db.testNow).toEqual([[3, 3]]);
   });
@@ -453,5 +453,17 @@ describe("the summary and the payload", () => {
     expect(payload(caps, { level: "aggressive", max_name_pct: 20, run_end_pct: 21 })).toEqual({ level: "aggressive", run_end_pct: 21 });
     expect(payload(caps, {})).toEqual({});
   });
-});
 
+  it.each([["at its setting", { code: "22023", message: "at most 25% with this rule", hint: "max_sector_pct" }, "One sector: at most 25% with this rule"],
+    ["with no setting named", { code: "KB409", message: "stale", hint: "5" }, "Someone saved version 5 in between"]])("on a phone a refusal closes the review sheet, so the reason %s is in sight", async (_n, refuse, says) => {
+    wide(false);
+    await dashboard();
+    await click(byText("button", "Review and save"));
+    expect(q('[role="dialog"]')).not.toBeNull();
+    db.refuse = refuse;
+    await click(byText("button", "Save as version 4 and test"));
+    await settle(400);
+    expect(q('[role="dialog"]')).toBeNull();
+    expect(text()).toContain(says);
+  });
+});

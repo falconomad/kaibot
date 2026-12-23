@@ -222,6 +222,8 @@ def write_complete(root: Path, through: date, now: datetime, keys: int, coverage
     doc = {"through": through.isoformat(), "keys": keys}
     if coverage is not None:
         doc |= {k: coverage[k] for k in ("session", "live", "holding", "ended", "missing")}
+        if coverage.get("kept"):  # D9-2: holds the session, but the vendor withdrew an older stored bar
+            doc["kept"] = coverage["kept"]
     if fingerprint is not None:
         doc["fingerprint"] = fingerprint
     _write_json(complete_path(root), doc | {"finished_at": now.astimezone(UTC).isoformat(timespec="seconds")})
@@ -233,7 +235,7 @@ def lagging_path(root: Path) -> Path:
 
 
 def session_coverage(root: Path, keys: Iterable[str], through: date, asked: Iterable[str], now: datetime,
-                     members: Iterable[str] = ()) -> dict:
+                     members: Iterable[str] = (), refused: Mapping[str, str] | None = None) -> dict:
     """#1235 (audit 4, D4-1): which requested keys hold session k = last_session(through).
 
     A key with bars is `ended` when its last bar is more than DEAD_AFTER_DAYS before `through` and it is not the
@@ -244,9 +246,14 @@ def session_coverage(root: Path, keys: Iterable[str], through: date, asked: Iter
     the same last bar (D8-4: the same halt or the same ended company), and only while the lagging keys are few (at most
     max(LAG_RECORD_MIN, LAG_RECORD_SHARE of the live keys)): more is a vendor late for the market and is never
     recorded. `complete` is True when no
-    lagging key is unrecorded. Keys without bars (holes) are not counted: holes.csv names them with their reason."""
+    lagging key is unrecorded. Keys without bars (holes) are not counted: holes.csv names them with their reason.
+    D9-2 (audit 8): `refused`, key -> why its answer was refused (status `shorter`: a stored bar the vendor withdrew).
+    Such a key keeps its stored bars, so it lacks k and is recorded like any lagging key, with that reason. One whose
+    file holds k already (a holiday night asks again) is only named (`kept`); both kinds count for `few`.
+    D10-1: so does a known one that got its new bars; it is not asked again for k, so its reason comes from the run
+    before."""
     root, k = Path(root), last_session(through)
-    asked, members = set(asked), set(members)
+    asked, members, refused = set(asked), set(members), dict(refused or {})
     prev = {}
     p = lagging_path(root)
     if p.exists():
@@ -256,9 +263,12 @@ def session_coverage(root: Path, keys: Iterable[str], through: date, asked: Iter
             prev = {}
     same = isinstance(prev, dict) and prev.get("session") == k.isoformat()
     counts, since = (prev.get("asks") or {}, prev.get("first") or {}) if same else ({}, {})
+    if same and isinstance(prev.get("refused"), dict):
+        refused = {key: why for key, why in prev["refused"].items() if key not in asked} | refused
     before = {m.get("key"): m.get("last") for m in (read_complete(root) or {}).get("missing") or []}
     live = ended = 0
     lag: list[tuple[str, str]] = []
+    kept: list[dict] = []
     for key in dict.fromkeys(keys):
         bp = bars_path(root, key)
         if not bp.exists():
@@ -273,26 +283,81 @@ def session_coverage(root: Path, keys: Iterable[str], through: date, asked: Iter
         live += 1
         if last < k:
             lag.append((key, last.isoformat()))
+        elif key in refused:
+            kept.append({"key": key, "last": last.isoformat(), "reason": refused[key]})
     asks = {key: int(counts.get(key, 0)) + (key in asked) for key, _ in lag}
     stamp = now.astimezone(UTC).isoformat(timespec="seconds")
     first = {key: since.get(key, stamp) for key, n in asks.items() if n}
-    _write_json(p, {"session": k.isoformat(), "asks": asks, "first": first, "updated_at": stamp})
+    few = len(lag) + len(kept) <= max(LAG_RECORD_MIN, int(live * LAG_RECORD_SHARE))
+    named = {key: refused[key] for key in [*(x for x, _ in lag), *(m["key"] for m in kept)] if key in refused}
 
     def why(key: str, last: str) -> str | None:
         """The reason a lagging key is recorded with, or None: it is asked again first."""
         n = asks[key]
-        if n and before.get(key) == last:
-            return f"no bar of {k}, none since {last} (halted or late, recorded for the session before too)"
         apart = n >= SPREAD_ASKS and now - datetime.fromisoformat(first[key]) >= ASK_SPREAD
+        again = bool(n) and before.get(key) == last
+        if key in refused:
+            return (f"{refused[key]}; the stored bars are kept, so it has no bar of {k} ({n} asks)"
+                    if again or apart or n >= MAX_ASKS else None)
+        if again:
+            return f"no bar of {k}, none since {last} (halted or late, recorded for the session before too)"
         return f"no bar of {k} after {n} asks (halted or late)" if n >= MAX_ASKS or apart else None
 
-    few = len(lag) <= max(LAG_RECORD_MIN, int(live * LAG_RECORD_SHARE))
-    missing = [{"key": key, "last": last, "asks": asks[key], "reason": reason}
+    missing = [{"key": key, "last": last, "asks": asks[key], "reason": reason,
+                **({"withdrawn": True} if key in refused else {})}
                for key, last in lag if few and (reason := why(key, last))]
     pending = [key for key, _ in lag if key not in {m["key"] for m in missing}]
+    # the withdrawn bars that keep the store from being complete: those not recorded yet, or, when there are too many
+    # keys, all of them, unless most keys only lack the new bar (a vendor that is late)
+    withdrawn = [key for key in named if key in pending] if few else (
+        list(named) if 2 * len(named) > len(lag) + len(kept) else [])
+    _write_json(p, {"session": k.isoformat(), "asks": asks, "first": first, "updated_at": stamp, "refused": named,
+                    "withdrawn": withdrawn, "few": few})
     return {"session": k.isoformat(), "live": live, "holding": live - len(lag), "ended": ended, "missing": missing,
-            "lagging": [key for key, _ in lag], "pending": pending, "asks": asks, "few": few,
-            "complete": not pending}
+            "lagging": [key for key, _ in lag], "pending": pending, "asks": asks, "few": few, "kept": kept,
+            "refused": named, "withdrawn": withdrawn, "complete": few and not pending}
+
+
+def known_withdrawn(root: Path) -> set[str]:
+    """D10-1 (audit 8, round 3): the keys the last marker names for a stored bar that Alpaca withdrew. Such a stock had
+    no new bar until its weekly full download, so a held one was judged on its old close for days. Known, it gets its
+    new bars each night beside the stored ones. The first two asks stay: an answer cut short heals by itself."""
+    done = read_complete(root) or {}
+    rows = [*(m for m in done.get("missing") or [] if m.get("withdrawn") is True), *(done.get("kept") or [])]
+    return {str(m["key"]) for m in rows if m.get("key")}
+
+
+def names(keys: Iterable[str], n: int = 3) -> str:
+    keys = list(keys)
+    return ", ".join(keys[:n]) + (f" +{len(keys) - n}" if len(keys) > n else "")
+
+
+def accept_command(keys: Iterable[str]) -> str:
+    """D9-2: the deliberate repair of refused keys: their files become the vendor's answer of now, without the withdrawn
+    bars. A SYMBOL@ASOF key goes by --key, a plain ticker by --symbols (one command each)."""
+    keys = list(keys)
+    plain, dated = [k for k in keys if "@" not in k], [k for k in keys if "@" in k]
+    how = ([f"--symbols {','.join(plain)}"] if plain else []) + (
+        [" ".join(f"--key {k}" for k in dated)] if dated else [])
+    return " && ".join(f".venv/bin/python scripts/fetch_daily.py --refresh --allow-shorter {h}" for h in how)
+
+
+def refused_reason(root: Path, k: date) -> str | None:
+    """D9-2: why session k is not complete when the last full run refused answers that lack a stored bar, and the
+    cure, in at most 200 characters (events and the heartbeat). None when that is not the reason. Never about SPY or
+    a sector fund: their stored bars stay and no answer of theirs is refused for it (`keep_stored`)."""
+    try:
+        doc = json.loads(lagging_path(root).read_text())
+        withdrawn = doc["withdrawn"] if doc["session"] == k.isoformat() else []
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    if not withdrawn:
+        return None
+    if doc.get("few"):
+        return (f"the daily fetch for {k} waits: Alpaca withdrew a stored bar of {names(withdrawn, 2)} (kept). "
+                "./scripts/fetch_daily.sh, 3 hours after the first try, goes on without them")
+    return (f"the daily fetch for {k} stopped: Alpaca's answers lack stored bars of {len(withdrawn)} stocks, too many "
+            "to pass over. Run ./scripts/fetch_daily.sh later; if it stays, tell the Data team")
 
 
 def read_complete(root: Path) -> dict | None:
@@ -531,6 +596,25 @@ class Outcome:
     reason: str = ""
     revised: int = 0  # #1236: stored values the new answer changed (each one is a row of revisions.csv)
     routine: int = 0  # #2024: of these, the vendor's settling of recent volumes (not counted for the alarm)
+    kept: list[date] = field(default_factory=list)  # D9-2: a reference's stored sessions the answer lacks
+
+
+def keep_stored(old: pa.Table, new: pa.Table, since: date) -> tuple[pa.Table, list[date]]:
+    """D9-2: `new` (the vendor's answer from `since` on) with the bars of `old` it lacks, each as it was stored, with
+    its own available_ts; and the sessions of those bars. For the references only: without SPY's bar of a day every
+    other bar of that day is "not a session" and the live view is refused."""
+    got = set(new.column("date").to_pylist())
+    keep = [d >= since and d not in got for d in old.column("date").to_pylist()]
+    if not any(keep):
+        return new, []
+    mine = old.select(BARS_SCHEMA.names).cast(BARS_SCHEMA).filter(pa.array(keep))
+    table = pa.concat_tables([mine, new.cast(BARS_SCHEMA)]).combine_chunks().sort_by("date")
+    return table, sorted(mine.column("date").to_pylist())
+
+
+def kept_note(kept: Sequence[date]) -> str:
+    return (f"Alpaca no longer serves the stored session(s) {names(map(str, kept))}: kept as stored, the new bars are "
+            "added; nothing to do") if kept else ""
 
 
 def _hole(root: Path, req: Request, reason: str, start: date, through: date, now: datetime, http: int = 0,
@@ -544,9 +628,16 @@ def _hole(root: Path, req: Request, reason: str, start: date, through: date, now
 
 def fetch_key(api, req: Request, root: Path, start: date, now: datetime, *, reference: bool = True,
               refresh: bool = False, retry_holes: bool = False, allow_shorter: bool = False,
-              incremental: bool = False, member: bool = False) -> Outcome:
+              incremental: bool = False, member: bool = False, pending: bool = True,
+              reference_key: bool = False, known: bool = False) -> Outcome:
     """Download one key (raw bars, then Alpaca's adjusted series for the check) unless the store already has it.
-    `member`: the key of a current index member (`is_fresh`, D6-9).
+    `member`: the key of a current index member (`is_fresh`, D6-9). `pending` False: a key the live path never reads (a
+    custom list's), whose revisions are recorded but not counted for the hold of the live store (D9-1).
+    `reference_key`: SPY or a sector fund, whose sessions the checks count by: a stored bar the answer lacks stays and
+    the new ones are added, whatever else is asked for (`keep_stored`, D9-2). `known`: a stock whose withdrawn bar the
+    last marker already names (`known_withdrawn`, D10-1): the same, but on an incremental night only, and only while
+    the answer still has one of the recent stored sessions. Its weekly full download and a repair by hand still follow
+    Alpaca's history.
 
     A ticker Alpaca does not know, a ticker without bars, and an as-of request whose bars do not cover its date
     (Alpaca fell back to another company with the same ticker) leave a `.empty` marker instead of a bar file.
@@ -565,7 +656,7 @@ def fetch_key(api, req: Request, root: Path, start: date, now: datetime, *, refe
             return Outcome(req.key, "fresh", meta.get("rows", 0), meta.get("first", ""), meta.get("last", ""),
                            reference=ref_path(root, req.key).exists())
     if incremental and not refresh and p.exists():  # #1269 D4-10: the last sessions only, a full download weekly
-        inc = _fetch_recent(api, req, root, start, now, through, end, allow_shorter)
+        inc = _fetch_recent(api, req, root, start, now, through, end, allow_shorter, pending, reference_key, known)
         if inc is not None:
             return inc
     def unusable(reason: str, http: int = 0, first: str = "", last: str = "") -> Outcome:
@@ -586,6 +677,10 @@ def fetch_key(api, req: Request, root: Path, start: date, now: datetime, *, refe
     days = table.column("date").to_pylist()
     if not days:
         return unusable("no_bars")
+    kept: list[date] = []
+    if reference_key and p.exists():
+        table, kept = keep_stored(pq.read_table(p), table, start)
+        days = table.column("date").to_pylist()
     first, last = days[0].isoformat(), days[-1].isoformat()
     if req.asof is not None and not any(abs((d - req.asof).days) <= ASOF_WINDOW_DAYS for d in days):
         return unusable("asof_not_covered", first=first, last=last)
@@ -609,19 +704,26 @@ def fetch_key(api, req: Request, root: Path, start: date, now: datetime, *, refe
         if old.get("joined"):  # #851: a joined file is measured by its own rows, the answer by its days after the join
             lim = date.fromisoformat(old["joined"]["until"])
             answered = sum(d > lim for d in days)
-        if own_rows(old) > answered:
+        # D10-1: the bars Alpaca is known to have withdrawn do not count: with new bars added beside them, three of
+        # them made the file longer than any full answer, and the weekly download was refused
+        withdrawn = set(old.get("withdrawn") or ()) - {d.isoformat() for d in days}
+        if own_rows(old) - len(withdrawn) > answered:
             return Outcome(req.key, "shorter", int(old.get("rows") or 0), old.get("first", ""), old.get("last", ""),
                            n_req, ref_path(root, req.key).exists(),
                            f"Alpaca answered {table.num_rows} sessions {first}..{last}, the stored file has "
                            f"{old.get('rows')} ({old.get('first')}..{old.get('last')})")
     revised = routine = 0
+    gone: list[date] = []  # D9-2: stored sessions this full answer no longer has (as long as the file: accepted)
     if p.exists():  # #1236 (audit 4, D4-2): a vendor revision of a stored bar is recorded before the file is replaced
         old = read_meta(p)
         lim = date.fromisoformat(old["joined"]["until"]) if old.get("joined") else None
         stored = pq.read_table(p)
         changes = bar_revisions(stored, table, req.key, now, after=lim)
+        have = set(days)
+        gone = [d for d in stored.column("date").to_pylist() if d not in have and (lim is None or d > lim)]
         revised, routine = append_revisions(root, changes), routine_count(stored, changes)
-        add_pending(root, req.key, revised, routine)
+        if pending:
+            add_pending(root, req.key, revised, routine)
     meta = {"schema": SCHEMA_VERSION, "key": req.key, "symbol": req.symbol,
             "asof": req.asof.isoformat() if req.asof else None, "start": start.isoformat(),
             "through": through.isoformat(), "first": first, "last": last, "rows": table.num_rows,
@@ -634,7 +736,8 @@ def fetch_key(api, req: Request, root: Path, start: date, now: datetime, *, refe
     write_table(table, p, {**meta, "adjustment": "raw"})  # last: a bar file means the key is complete
     marker.unlink(missing_ok=True)
     return Outcome(req.key, "fetched", table.num_rows, first, last, n_req, ref_state == "ok", revised=revised,
-                   routine=routine)
+                   routine=routine, reason=f"Alpaca withdrew the stored session(s) {names(map(str, gone))}; the file "
+                   "now follows its full answer" if gone else kept_note(kept), kept=kept)
 
 
 STALE_REF_TYPES = (*SHARE_TYPES, "spin_off")  # #1522 (D6-1): actions a stale reference must not miss
@@ -681,7 +784,8 @@ FULL_EVERY = timedelta(days=7)  # #1269 D4-10: a key not fully downloaded for th
 
 
 def _fetch_recent(api, req: Request, root: Path, start: date, now: datetime, through: date, end: datetime,
-                  allow_shorter: bool) -> Outcome | None:
+                  allow_shorter: bool, pending: bool = True, reference_key: bool = False,
+                  known: bool = False) -> Outcome | None:
     """#1269 (audit 4, D4-10): ask only from the RECENT_SESSIONS-th last stored session on, compare that overlap
     with the stored bars (#1236: a changed value goes to revisions.csv) and append what is new; the adjusted
     reference series is left as it is (its check compares steps, which a later fetch date does not move). None (the
@@ -714,6 +818,13 @@ def _fetch_recent(api, req: Request, root: Path, start: date, now: datetime, thr
     new = bars_table(rows, through)
     got = set(new.column("date").to_pylist())
     lost = [d for d in old_days[-RECENT_SESSIONS:] if d not in got]
+    kept: list[date] = []
+    # D10-1, QA on #2107: an answer without one stored session of the overlap is no continuation of a stock's file (a
+    # new listing under an old ticker): never joined to it. No entry check would stop it: the 15% one-day move filter is
+    # the trend rules' own (`momentum.big_move`), a user rule has none, and a smaller jump passes it.
+    if (reference_key or (known and len(lost) < RECENT_SESSIONS)) and new.num_rows:
+        new, kept = keep_stored(old, new, since)
+        lost = []
     if not new.num_rows or (lost and not allow_shorter):
         why = "no_bars" if not new.num_rows else (f"Alpaca's answer from {since} lacks {len(lost)} stored "
                                                    f"session(s) ({lost[0]}..{lost[-1]})")
@@ -722,7 +833,8 @@ def _fetch_recent(api, req: Request, root: Path, start: date, now: datetime, thr
                        ref_path(root, req.key).exists(), why)
     changes = bar_revisions(old, new, req.key, now)
     revised, routine = append_revisions(root, changes), routine_count(old, changes)
-    add_pending(root, req.key, revised, routine)
+    if pending:
+        add_pending(root, req.key, revised, routine)
     import pyarrow.compute as pc
 
     keep = old.select(BARS_SCHEMA.names).cast(BARS_SCHEMA).filter(
@@ -733,10 +845,12 @@ def _fetch_recent(api, req: Request, root: Path, start: date, now: datetime, thr
     write_table(table, p, {**meta, "adjustment": "raw", "through": through.isoformat(), "first": first,
                            "last": last, "rows": table.num_rows,
                            "fetched_at": now.astimezone(UTC).isoformat(timespec="seconds"), "incremental_from":
-                           since.isoformat()})
+                           since.isoformat(),
+                           "withdrawn": [d for d in meta.get("withdrawn") or () if d < since.isoformat()]
+                           + [d.isoformat() for d in kept]})  # D10-1: for the next full download's count
     p.with_suffix(".empty").unlink(missing_ok=True)
     return Outcome(req.key, "fetched", table.num_rows, first, last, 1, ref_path(root, req.key).exists(),
-                   revised=revised, routine=routine)
+                   revised=revised, routine=routine, reason=kept_note(kept), kept=kept)
 
 
 # ---------------------------------------------------------------- #1236 (D4-2): revisions and lineage
@@ -858,17 +972,21 @@ def clear_pending(root: Path) -> None:
 
 
 def write_revisions_report(root: Path, now: datetime, by_key: Mapping[str, int],
-                           routine: Mapping[str, int] | None = None) -> dict:
+                           routine: Mapping[str, int] | None = None, unread: Iterable[str] = ()) -> dict:
     """#1236: the run's revisions in one small file; verdict ALARM above REVISION_ALARM changed values that count.
     `values` and `keys` are all of them; `routine` (#2024, key -> how many of its values) are the vendor's settling of
-    recent volumes and do not count. Without it every value counts."""
+    recent volumes and do not count. Without it every value counts. D9-1: `unread`, keys the live path never reads
+    (custom lists), are left out of all of it and named under `hand_picked`."""
+    unread = set(unread)
+    hand = {k: v for k, v in by_key.items() if k in unread and v}
+    by_key = {k: v for k, v in by_key.items() if k not in unread}
     n = sum(by_key.values())
     counts = {k: v - (routine or {}).get(k, 0) for k, v in by_key.items()}
     counted = sum(counts.values())
     doc = {"at": now.astimezone(UTC).isoformat(timespec="seconds"), "values": n,
            "keys": sorted(k for k, v in by_key.items() if v), "alarm_above": REVISION_ALARM,
            "counted": counted, "counted_keys": sorted(k for k, v in counts.items() if v), "routine": n - counted,
-           "verdict": "ALARM" if counted > REVISION_ALARM else "OK"}
+           "hand_picked": hand, "verdict": "ALARM" if counted > REVISION_ALARM else "OK"}
     revisions_report_path(root).parent.mkdir(parents=True, exist_ok=True)
     _write_json(revisions_report_path(root), doc)
     return doc

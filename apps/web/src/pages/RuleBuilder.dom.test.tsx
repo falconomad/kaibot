@@ -232,7 +232,7 @@ describe("B7-3 (#1620): the phone builder", () => {
     phoneOn();
     await mount(<RuleScreen />, { ctx, path: "/rule/rules/5", route: "/rule/rules/:id" });
     await settle(); await settle();
-    expect(document.querySelector(".rules-top h1")?.textContent).toBe("Draft rule: Low-volatility leaders");
+    expect(document.querySelector(".rules-top-title")?.textContent).toBe("Draft rule: Low-volatility leaders");
     expect(document.querySelector("#rule-name")).toBeNull(); // the name moves to the last step
     const dots = [...document.querySelectorAll<HTMLButtonElement>(".rules-dots button")];
     expect(dots.map((d) => d.getAttribute("aria-label"))[1]).toBe("Step 2 of 6: Looks for");

@@ -18,8 +18,8 @@ costs against SPY. It does not day-trade, it handles no real money, and it promi
   15%. Holdings last days to weeks.
   Construction, frozen before the first run: [`docs/prereg/trend_momentum.md`](docs/prereg/trend_momentum.md).
 - **Orders near the close.** Decisions read data up to the previous close only (point-in-time). Orders are day
-  market orders sent between 15:50 and 15:57 ET through `BrokerAdapter` to Alpaca paper; each holding keeps a
-  protective stop at the broker.
+  market orders sent between 15:50 and 15:57 ET through `BrokerAdapter` to Alpaca paper. This rule has no
+  protective stop at the broker: it sells by its own list, near a close.
 - **Sizing and limits are not the rule's.** Position size, caps and the run's drawdown line come from the level
   (Steady / Balanced / Hunter) and the hard ceilings in `src/kaibot/risk/`; a user setting can only tighten them.
 - **No model trades.** No LLM sets a price, size, stop or exit. The intraday rules and the agent room of the first
@@ -42,9 +42,15 @@ From the inside out (details: [`docs/ops/failsafe.md`](docs/ops/failsafe.md)):
 - a **journal** written before every order, and a start that is refused, or runs "reducing only", when the engine
   cannot trust its state;
 - an **engine lease with a fencing token**, so two engines can never trade at once;
-- a **watchdog** process that cancels open buys and re-creates missing stops when the heartbeat stops;
+- a **watchdog** process that cancels open buys and raises the alarm when the heartbeat stops;
 - a **dead-man** in the database that does the same when the whole machine is off or offline;
-- **broker-held stops** that survive everything above, and alarms that reach the owner off the machine.
+- **alarms** that reach the owner off the machine.
+
+**While the engine is dead, nothing sells or stops the shares it holds.** The rule's sales and the line that ends the
+book run only inside the engine, and the watchdog and the dead-man place no stop for a rule without one. There is no
+new risk, but the held shares move with the market until the engine is back or the owner sells at Alpaca by hand. A
+rule that was pre-registered with a stop has it resting at the broker; the watchdog and the dead-man then put a missing
+one back.
 
 ## The dashboard
 `apps/web` (Vite, React, TypeScript, installable on a phone) shows the pot against SPY and cash, holdings and

@@ -560,6 +560,11 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
             aged = sorted(str(d.detail.get("coid")) for d in self.recon.last.diffs
                           if d.kind == "unbooked" and d.detail.get("aged"))
             action = "entries blocked until the book matches the broker or the owner accepts the difference"
+            unread = self._unread_in_diffs()
+            if unread:  # audit 8, E9-1: what differs may be yesterday's own fill: accepting it settles nothing
+                action = (f"entries blocked: an order of an earlier day in {', '.join(unread)} is still unread, and "
+                          "the difference may be its fill. It is read again by itself; do not accept the difference "
+                          "before that (accepted, the buys of the stock still wait for the order)")
             if aged:  # #529: an activity that has not come by the day after: the owner books it or accepts it
                 action += "; a fill no activity reported after its day: book it or accept it on the Engine page"
             unapplied = [{"symbol": d.symbol, "ratio": d.detail.get("ratio"), "ledger": d.detail.get("ledger"),
@@ -578,8 +583,20 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
                     return
             self.store.event("reconcile_blocked", {"when": when, **self.recon.last.summary(), "action": action,
                                                    **({"unbooked_aged": aged} if aged else {}),
+                                                   **({"unread_orders": unread} if unread else {}),
                                                    **({"split_not_applied_at_venue": unapplied} if unapplied else {})},
                              self._rid())
+
+    def _unread_in_diffs(self) -> list[str]:
+        """E9-1: the stocks of the last check's share differences that have an unread order of an earlier session.
+        Never raises: the alarm goes out whatever this finds."""
+        try:
+            ask = getattr(self.daily, "unread_symbols", None)
+            mine = ask() if ask is not None else set()
+            return sorted({str(d.symbol) for d in self.recon.last.diffs if d.symbol and d.offset is not None} & mine)
+        except Exception:
+            log.exception("the unread orders could not be listed for the reconciliation's alarm")
+            return []
 
     def _accept_reconcile(self, pl: dict) -> None:
         """#439 (M9 1.14): the owner's `accept_reconcile` command. The dashboard sends what its screen showed

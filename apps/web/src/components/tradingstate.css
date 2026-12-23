@@ -36,6 +36,16 @@
   header.top .ts-chip .trading-tl { display: inline; }
 }
 .trading-line .trading-mk { color: var(--slate); }
-/* on Safety and under the red notice the strip does not say the state a second time (cleanup.md 4): the market alone */
-@media (max-width: 1099px) { header.top .ts-chip.quiet :is(.trading-dot, .trading-short, .strip-next) { display: none; } header.top .ts-chip.quiet .trading-mk { display: inline; } }
+/* on Safety and under the red notice the strip does not say the state a second time (cleanup.md 4): the market alone.
+   The state's words stay for screen readers. From 761 px Home has no red notice, so there the strip goes on saying it. */
+@media (max-width: 760px) {
+  header.top .ts-chip.quiet :is(.trading-dot, .trading-short, .strip-next) { display: none; } header.top .ts-chip.quiet .trading-mk { display: inline; }
+  header.top .ts-chip.quiet .trading-line > b { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+@media (min-width: 761px) and (max-width: 1099px) {
+  .shell:has(.riskstrip.breach, .topnav a.active[href="/safety"]) header.top .ts-chip.quiet :is(.trading-dot, .trading-short, .strip-next) { display: none; }
+  .shell:has(.riskstrip.breach, .topnav a.active[href="/safety"]) header.top .ts-chip.quiet .trading-mk { display: inline; }
+}
+/* 320 to 360 px: "next Tue 29 Dec", the whole day; screen readers still hear "next decision" */
+@media (max-width: 360px) { header.top .ts-chip .strip-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 .trading-line .strip-next { color: var(--slate); white-space: pre; overflow: hidden; text-overflow: ellipsis; min-width: 0; }

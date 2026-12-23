@@ -412,7 +412,10 @@ def test_with_gh_the_redacted_tail_is_posted_on_the_issue_via_rest(tmp_path):
     assert path == "repos/falconomad/kaibot/issues/474/comments"
     assert "hunter2" not in body and "jane@example.com" not in body and "status **ok**" in body
     assert "````text" in body  # the fence is longer than any backtick run in the output
-    post = next(c for c in run.calls if c[:2] == ["gh", "api"])
+    api = [c for c in run.calls if c[:2] == ["gh", "api"]]
+    reads = [c for c in api if c[2:4] == ["--method", "GET"]]  # which of its two names the repository has now
+    assert all(c[4:] in (["repos/falconomad/kaibot"], ["repos/falconomad/kaibo"]) for c in reads)
+    (post,) = [c for c in api if c not in reads]
     assert post[2:4] == ["--method", "POST"] and "graphql" not in " ".join(post)
 
 

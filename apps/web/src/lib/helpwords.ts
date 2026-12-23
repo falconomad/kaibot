@@ -28,8 +28,8 @@ export function steps(f: StopFacts, news: NewsMode = "watches"): { h: string; /*
       "It never picks a stock, a price, a size, a stop or the moment to sell." ] }
     : { h: "4. A reviewer can only say no", s: "A language model reads the news. It may hold back a buy or halve it, nothing else.", p: [
       "Before the open a language model reads the news of the planned buys. It may hold back a buy or halve it, and nothing else. Its verdicts are recorded either way." ] },
-    { h: "5. Orders go out near the close", s: "What has not filled by 16:00 ET expires.", p: [
-      "The day's buys and sells are sent shortly before the market closes, so they trade near the closing price. An order the market does not fill by 16:00 ET expires, and the next session decides again." ] },
+    { h: "5. Orders go out near the close", s: "What has not filled by the close expires.", p: [
+      "The day's buys and sells are sent shortly before the market closes, so they trade near the closing price. An order the market does not fill by the close (16:00 ET, 13:00 ET on a short day) expires, and the next session decides again." ] },
     (() => {
       const s = stopSection(f);
       return { h: s.h, s: "Portfolio shows it for each stock.", p: [...s.p,

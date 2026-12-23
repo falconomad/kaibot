@@ -63,7 +63,7 @@ Legend: **locked** = shown with its value and a one-line explanation, not change
 | Limits | Most in one sector | `max_sector_pct` | 40 % | no | locked | locked | locked | 5-100 %, off ok |
 | Limits | Cash kept aside | `min_cash_pct` (+ 3% reserve) | 1 % (+3 %) | no | locked | locked | locked | 0-50 %, off ok |
 | Limits | Overnight gap test per stock | `max_gap_loss_pct` | 15 % | no | locked | locked | locked | off ok |
-| Limits | Daily loss cap | none on the live book today (`daily_stop: null`); `HARD_CEILINGS.max_daily_loss_pct` binds only the retired intraday path | none | no | locked (shown as "the run end is the loss line") | locked | locked | new: 0.5-20 %, off by default in Custom too, because Kaibo default has none |
+| Limits | Daily loss cap | 0.75 / 1.5 / 3 % by level (`max_daily_loss_pct`, never above `HARD_CEILINGS`): no more buys that day, nothing is sold; three such days in 14 pause the run | 0.75 / 1.5 / 3 % by level | via level (and `kb_save_config` risk, tighten-only) | locked | via level | via level | 0.5-20 %, off ok; starts at the level's number |
 | Limits | Orders per pass (backstop) | `pass_cap` 120 orders / 1.5x turnover | as configured | no | locked | locked | locked | off ok |
 | Safety nets | Emergency stops under held stocks (fail-safe stops) | `engine/failsafe.py` | on | no | locked | locked | locked | off ok |
 | Safety nets | Backup guard (watchdog) | watchdog process | on | no (whole account) | locked | locked | locked | off ok, main run only |

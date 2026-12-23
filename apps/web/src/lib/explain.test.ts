@@ -8,6 +8,9 @@ const base = {
   trade_id: null, counterfactual: null,
 };
 
+/** a rule and its verdict, as the pages say them together */
+const ruleLabel = (code: string) => { const t = ruleStatusText(code); return t ? `${ruleName(code)} (${t})` : ruleName(code); };
+
 describe("explainSignal", () => {
   it("explains a news veto in plain words", () => {
     const e = explainSignal({ ...base, veto: "company news in 24 h" }, { taken: false });
@@ -33,8 +36,8 @@ describe("explainSignal", () => {
   });
 });
 
-import { CHECK_TEXT, EXIT_TEXT, RETIRED_TEXT, TEST_PHASE, bindingText, causeText, checkText, commandText, exitText, ruleLabel,
-  V3_RULES, ruleName, ruleStatus, vetoText } from "./explain";
+import { CHECK_TEXT, EXIT_TEXT, RETIRED_TEXT, TEST_PHASE, bindingText, causeText, checkText, commandText, exitText,
+  V3_RULES, ruleName, ruleStatus, ruleStatusText, vetoText } from "./explain";
 
 describe("plain words for engine codes", () => {
   it("names the rules and marks the dip and SPY late-day rules as retired (decision 15)", () => {

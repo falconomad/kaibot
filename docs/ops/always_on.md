@@ -1,5 +1,8 @@
 # Always-on engine on the Mac mini (issue #121)
 
+> **After the move** ([one_kaibo_folder.md](one_kaibo_folder.md), not before): `~/Projects/kaibot` below is
+> `~/Library/Kaibo/engine`, and `falconomad/kaibot` is `falconomad/kaibo`. Secrets and backups stay where they are.
+
 Until now someone had to type `./scripts/run_engine.sh` every trading day and leave the terminal open. Once
 positions are held overnight, "engine off" is a risk, not just a missed day. This page sets the Mac up to run the
 engine by itself, restart it after a crash, raise an alarm when something is wrong, and keep a nightly backup.
@@ -222,6 +225,8 @@ Docker image instead of from a checkout, the pin above is not enough: a containe
   Between the two commands a restart is refused (exit 6), never run on the other build. The drill is
   `tests/unit/test_release_promotion.py::test_deploy_and_rollback_drill`; on the VM it is a step of the cloud move's
   runbook.
+- With migration 0103 applied, `release.sh` refuses a tag from before the run profiles: it cannot run on that schema.
+  `--force` pins it anyway; when the level cannot be read it warns and pins.
 
 **A release is a green simulation (#841, audit 3 T-2, O-22).** `release.sh` accepts a tag only when it is annotated,
 on main, and its message is the release workflow's record for its commit: `commit: <full commit>`, `soak-run: <run>`

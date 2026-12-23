@@ -1,7 +1,6 @@
 // S41: the go/no-go review. Read-only: the verdict is computed by the engine from stored trades against the
 // pre-registered bar (config/gate.yaml) and written to an append-only table. This page has no controls that change
 // anything, and there is no live-trading switch anywhere in Kaibot (paper only).
-import { REVIEW } from "../lib/ruleEvidence";
 import "./gate.css";
 import { RULE_WHAT } from "../lib/rulewhat";
 import { useQuery } from "@tanstack/react-query";
@@ -18,11 +17,7 @@ import { Accordion } from "../components/Accordion";
 import { BAR } from "../lib/model";
 import { STALE, poll } from "../lib/poll";
 import { NAME } from "../brand/brand";
-
-/** The review's overall word in the guide's words (content_guide.md 2.2). */
-const overallWord = (o: string) => o === "keep collecting" ? "Still collecting: not enough weeks to judge yet." : o === "kill" ? "Failed" : o === "discuss" ? "Passed: a written discussion" : o;
-
-const STATE_TEXT = { pass: "pass", fail: "fail", unknown: "unknown", provisional: "on track (provisional)", pending: "not yet" };
+import { REVIEW } from "../lib/ruleEvidence";
 
 /** Third audit, W-8 (#885), production's report of 4 Dec 2026: the rule that trades now (a daily-path rule, in the
  *  heartbeat's multi_day.rules, or an Engine v3 rule) books no closed trades, so its card said "900 more needed before
@@ -41,7 +36,7 @@ function StrategyCard({ name, st, exp, daily }: { name: string; st: GateStrategy
         <span className={`tag gate-${s.tone}`}>{s.label}</span>
       </div>
       {noTrades
-        ? <p className="muted" style={{ fontSize: "var(--t-sm)" }}>This rule holds stocks for weeks and books no closed trades in this report, so the trade count does not apply to it.</p>
+        ? <p className="muted" style={{ fontSize: "var(--t-sm)" }}>{REVIEW.bookless}</p>
         : <>
           <p className="muted" style={{ fontSize: "var(--t-sm)" }}>
             {st.n_trades.toLocaleString("en-US")} trades on the current code · {money(st.pnl_usd)} after costs
@@ -52,7 +47,7 @@ function StrategyCard({ name, st, exp, daily }: { name: string; st: GateStrategy
       {st.kills.length > 0 && <ul className="loss" style={{ fontSize: "var(--t-sm)" }}>{st.kills.map((k) => <li key={k}>Failed: {k}</li>)}</ul>}
       <ul className="check-list" aria-label="The pass mark, test by test">
         {gateRows(st).filter((r) => !(noTrades && r.key === "trades")).map((r) => (
-          <li key={r.key}><span className={`st ${r.state}`}>{STATE_TEXT[r.state]}</span>
+          <li key={r.key}><span className={`st ${r.state}`}>{REVIEW.state[r.state]}</span>
             <span><b style={{ fontWeight: 600 }}>{r.label}</b><br /><span className="muted num">now {r.value} · pass mark {r.limit}</span></span></li>
         ))}
       </ul>
@@ -128,7 +123,7 @@ export function Gate({ embedded = false }: { embedded?: boolean }) {
           <ul className="check-list">
             {q.data.history.slice(0, 20).map((h) => (
               <li key={h.id}><span className="st">{day(h.session)}</span>
-                <span>{overallWord(h.overall)}<br /><span className="muted">{Object.entries(h.n_trades ?? {}).map(([k, n]) => `${ruleName(k)}: ${n}`).join(" · ")}</span></span></li>
+                <span>{REVIEW.overall(h.overall)}<br /><span className="muted">{Object.entries(h.n_trades ?? {}).map(([k, n]) => `${ruleName(k)}: ${n}`).join(" · ")}</span></span></li>
             ))}
           </ul>
         </Accordion>

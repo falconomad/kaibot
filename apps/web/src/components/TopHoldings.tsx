@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { QueryClientContext } from "@tanstack/react-query";
 import { memo, useContext, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { Go } from "./Signs";
 import { openWhenReady, shareTile, useSharedName } from "../lib/sharedTile";
 import { money, px, signedMoney } from "../lib/fmt";
 import type { Freshness } from "../lib/freshness";
@@ -26,7 +27,7 @@ export function TopHoldings({ rows, max, top = 3, waiting = false, from, fresh, 
   return (
     <section aria-labelledby="hold-top-h" className="home-holdings">
       <div className="home-head"><h2 id="hold-top-h">{rows.length ? `Holding ${rows.length}${max ? ` of ${max}` : ""}` : none?.title ?? "Holdings"}</h2>
-        <Link to="/positions">{rows.length > top ? `See all ${rows.length} ›` : "Portfolio ›"}</Link></div>
+        <Link to="/positions">{rows.length > top ? `See all ${rows.length}` : "Portfolio"}<Go /></Link></div>
       {rows.length > 0 && <FreshNote f={fresh} what="Holdings" />}
       {rows.length > 0 && moved && <p className="muted hold-sub">Today&apos;s biggest moves</p>}
       {rows.length ? (

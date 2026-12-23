@@ -1,77 +1,102 @@
-// Sign-in, natively: the e-mail, then the code from the e-mail, then (if the account has one) the authenticator code.
-// The web's words (pages/SignIn.tsx) where the step is the same. Invite-only: registering stays on the web for now
-// (its own M33 issue).
-import { useState } from "react";
-import { KeyboardAvoidingView, Platform, TextInput, View } from "react-native";
-import { EMAIL_CODE_MAX } from "@kaibot/shared/emailcode";
-import { LOST_AUTHENTICATOR } from "@kaibot/shared/mfa";
-import { NAME } from "@kaibot/shared/brand";
+// Signed out, or signed in but not (yet) in: the web's pages/SignIn.tsx and Member.tsx, the same words from the same
+// module: a code to type, or the e-mail's button, which opens this app (app/open.tsx).
+import { router } from "expo-router";
+import { useEffect, useState } from "react";
+import { isCode, LOST_AUTHENTICATOR } from "@kaibot/shared/mfa";
+import { ABOUT, APP_LEAD, APP_SENT, MEMBER_WHY, MFA_LEAD, PHONE_NOTE, WELCOME, gateWords } from "@kaibot/shared/signinwords";
 import { useAuth } from "../auth";
-import { useTheme } from "../theme";
-import { Button } from "../ui/Button";
+import { useOnline } from "../net";
 import { T } from "../ui/Text";
+import { Act, Field, InPage, LineLink, Problem, Small, Title, WayIn } from "./Card";
+import { CodeEntry } from "./CodeEntry";
+import { codeDone, codeWaits } from "./step";
 
+/** The page for whoever is not inside (app/sign-in.tsx). */
 export function SignIn() {
-  const t = useTheme();
-  const { state, sendCode, verifyCode, verifySecondFactor } = useAuth();
-  const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
-  const [sent, setSent] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const run = async (f: () => Promise<string | null>, after?: () => void) => {
-    setBusy(true); setErr(null);
-    const e = await f().catch((x: unknown) => (x instanceof Error ? x.message : "Something went wrong."));
-    setBusy(false);
-    if (e) setErr(e); else after?.();
-  };
-  const input = { minHeight: t.size.btn, borderRadius: t.radius.input, borderWidth: 1, borderColor: t.c.lineStrong, color: t.c.text,
-    paddingHorizontal: t.space[4], fontSize: t.type.md, backgroundColor: t.c.surface };
+  const { state } = useAuth();
+  if (state.kind === "member") return <WayIn glow={false}><Member name={state.name} /></WayIn>;
+  if (state.kind === "notOwner") return <WayIn glow={false}><NotOwner {...state} /></WayIn>;
+  return <WayIn glow>{state.kind === "needsSecondFactor" ? <SecondFactor email={state.session.user.email} /> : <EmailForm set={state.kind !== "unconfigured"} />}</WayIn>;
+}
 
-  let body;
-  if (state.kind === "unconfigured")
-    body = <T tone="text2">This copy of the app has no project set. See apps/mobile/README.md, step 3: the two values go in apps/mobile/.env.</T>;
-  else if (state.kind === "needsSecondFactor")
-    body = (
-      <>
-        <T size="lg" weight="600" accessibilityRole="header">Enter your code</T>
-        <T tone="text2">Open your authenticator app and type the 6-digit code for {NAME}.</T>
-        <TextInput accessibilityLabel="6-digit code" value={code} onChangeText={setCode} keyboardType="number-pad" textContentType="oneTimeCode"
-          autoComplete="one-time-code" maxLength={7} style={input} />
-        <Button primary label={busy ? "Checking…" : "Continue"} disabled={busy} onPress={() => void run(() => verifySecondFactor(code), () => setCode(""))} />
-        <T size="cap" tone="text3">{LOST_AUTHENTICATOR}</T>
-      </>
-    );
-  else if (!sent)
-    body = (
-      <>
-        <T size="lg" weight="600" accessibilityRole="header">Sign in</T>
-        <T tone="text2">Private dashboard. We&apos;ll email you a one-time code to type here; no password.</T>
-        <TextInput accessibilityLabel="E-mail" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none"
-          autoComplete="email" textContentType="emailAddress" style={input} />
-        <Button primary label={busy ? "Sending…" : "Email me a code"} disabled={busy || !email.includes("@")}
-          onPress={() => void run(() => sendCode(email), () => setSent(true))} />
-        <T size="cap" tone="text3">Got an invite? Register on the web app first; registering in the app comes later.</T>
-      </>
-    );
-  else
-    body = (
-      <>
-        <T size="lg" weight="600" accessibilityRole="header">Enter the code from your email</T>
-        <T tone="text2">We sent a sign-in code to {email}. It works once and expires in an hour.</T>
-        <TextInput accessibilityLabel="Code from the e-mail" value={code} onChangeText={setCode} keyboardType="number-pad" textContentType="oneTimeCode"
-          autoComplete="one-time-code" maxLength={EMAIL_CODE_MAX + 3} style={input} />
-        <Button primary label={busy ? "Checking…" : "Sign in"} disabled={busy} onPress={() => void run(() => verifyCode(email, code), () => setCode(""))} />
-        <Button label="Use another e-mail" onPress={() => { setSent(false); setCode(""); setErr(null); }} />
-      </>
+function EmailForm({ set }: { set: boolean }) {
+  const { sendCode } = useAuth();
+  const [email, setEmail] = useState(""), [busy, setBusy] = useState(false), [sent, setSent] = useState(false), [err, setErr] = useState<string | null>(null);
+  useEffect(() => { let on = true; void codeWaits().then((e) => { if (on && e) { setEmail((now) => now || e); setSent(true); } }); return () => { on = false; }; }, []);
+  const send = async () => {
+    if (busy) return;
+    setBusy(true); setErr(null);
+    const e = await sendCode(email);
+    setBusy(false); setErr(e);
+    if (!e) setSent(true);
+  };
+  if (!set) return <InPage><Title>Sign in</Title><T tone="text2">This copy of the app does not know your kaibo yet: its two settings are missing. apps/mobile/README.md says where they go.</T></InPage>;
+  if (sent)
+    return (
+      <InPage>
+        <Title>Enter the code from your email</Title>
+        <T tone="text2">{APP_SENT(email.trim())}</T>
+        <Small>{PHONE_NOTE}</Small>
+        <CodeEntry email={email} />
+        <Act label="Use a different email" onPress={() => { setSent(false); void codeDone(); }} />
+      </InPage>
     );
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, backgroundColor: t.c.bg, justifyContent: "center" }}>
-      <View style={{ padding: t.space[6], gap: t.space[3] }}>
-        <T size="xl" accessibilityRole="header">{NAME} <T size="cap" tone="amber">PAPER</T></T>
-        {body}
-        {err && <T accessibilityRole="alert" tone="down">{err}</T>}
-      </View>
-    </KeyboardAvoidingView>
+    <InPage>
+      <Title>Sign in</Title>
+      <T>{ABOUT}</T>
+      <T tone="text2">{APP_LEAD}</T>
+      <Field label="Email" value={email} onChangeText={setEmail} onSubmitEditing={() => void send()} keyboardType="email-address" autoCapitalize="none" autoComplete="email" textContentType="emailAddress" returnKeyType="send" />
+      {err && <Problem>{err}</Problem>}
+      <Act primary label={busy ? "Sending…" : "Email me a code"} busy={busy} onPress={() => void send()} />
+      <LineLink before="Got an invite?" link="Register with your code" onPress={() => router.push("/register")} />
+    </InPage>
+  );
+}
+
+function SecondFactor({ email }: { email: string | undefined }) {
+  const { verifySecondFactor, signOut } = useAuth();
+  const [code, setCode] = useState(""), [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null);
+  const check = async () => {
+    if (busy || !isCode(code)) return;
+    setBusy(true);
+    const e = await verifySecondFactor(code);
+    setBusy(false); setErr(e);
+    if (e) setCode("");
+  };
+  return (
+    <InPage>
+      <Title>Enter your code</Title>
+      <T tone="text2">{MFA_LEAD(email)}</T>
+      <Field label="6-digit code" value={code} onChangeText={setCode} onSubmitEditing={() => void check()} keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="one-time-code" maxLength={7} />
+      {err && <Problem>{err}</Problem>}
+      <Act primary label={busy ? "Checking…" : "Continue"} busy={busy} disabled={!isCode(code)} onPress={() => void check()} />
+      <Act label="Sign out" onPress={() => void signOut()} />
+      <Small>{LOST_AUTHENTICATOR.replace(" here in Settings", " in Settings")}</Small>
+    </InPage>
+  );
+}
+
+function NotOwner({ failed, paused, error, retry }: { failed: boolean; paused: boolean; error: unknown; retry: () => void }) {
+  const { signOut } = useAuth(), online = useOnline();
+  const w = gateWords({ failed, online, paused, error });
+  return (
+    <InPage logo={false}>
+      <Title>{w.title}</Title>
+      <T tone="text2">{w.why}</T>
+      {failed && <Act label="Try again" onPress={retry} />}
+      {!w.offline && !w.unreachable && <Act label="Sign out" onPress={() => void signOut()} />}
+    </InPage>
+  );
+}
+
+function Member({ name }: { name: string | null }) {
+  const { signOut } = useAuth();
+  return (
+    <InPage logo={false}>
+      <Title>{WELCOME(name)}</Title>
+      <T tone="text2">{MEMBER_WHY}</T>
+      <Act label="Sign out" onPress={() => void signOut()} />
+    </InPage>
   );
 }
