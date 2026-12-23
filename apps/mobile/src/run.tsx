@@ -9,7 +9,7 @@ import { defaultRun, liveRun } from "@kaibot/shared/derive";
 import { newestBeats, seenOff } from "@kaibot/shared/engineseen";
 import { dbUnreachable } from "@kaibot/shared/ownernotes";
 import { overviewPollMs, poll, STALE } from "@kaibot/shared/poll";
-import { noteRead } from "@kaibot/shared/commandstore";
+import { noteRead, useLiveRun } from "@kaibot/shared/commandstore";
 import { serverNow } from "@kaibot/shared/serverclock";
 import { type PageLink, type RunCtx, shellFacts } from "@kaibot/shared/shellstate";
 import type { Snapshot } from "@kaibot/shared/snapshot";
@@ -50,13 +50,13 @@ export function RunProvider({ children, on = true, snapshot = null }: { children
   const online = useOnline(), path = usePathname();
   const [picked, setPicked] = useState<number | null>(savedRun);
   const runs = useQuery({ queryKey: ["runs"], queryFn: api.runs, enabled: on, placeholderData: snapshot?.runs, ...poll(60_000) });
-  const list = useMemo(() => runs.data ?? [], [runs.data]);
+  const all = useMemo(() => runs.data ?? [], [runs.data]);
   // W10-1: Safety is about the run in progress, the one its two controls act on, whatever run was picked for the other pages
-  const viewed: Run | undefined = list.find((r) => r.id === picked) ?? defaultRun(list), run = (path === "/safety" ? liveRun(list) : null) ?? viewed;
-  const paper = run?.kind === "paper";
-  const overview = useQuery({ queryKey: ["overview", run?.id], queryFn: () => noteRead(run!.id, () => api.overview(run!.id)), enabled: !!run, placeholderData: snapshot && run?.id === snapshot.runId ? snapshot.overview : undefined,
-    refetchInterval: (q) => overviewPollMs(run, q.state.data, undefined, path), refetchIntervalInBackground: false });
-  const book = useQuery({ queryKey: ["book", run?.id], queryFn: () => api.book(run!.id), enabled: paper, staleTime: STALE.daily, ...poll(300_000) });
+  const viewed: Run | undefined = all.find((r) => r.id === picked) ?? defaultRun(all), shown = (path === "/safety" ? liveRun(all) : null) ?? viewed;
+  const paper = shown?.kind === "paper";
+  const overview = useQuery({ queryKey: ["overview", shown?.id], queryFn: () => noteRead(shown!.id, () => api.overview(shown!.id)), enabled: !!shown, placeholderData: snapshot && shown?.id === snapshot.runId ? snapshot.overview : undefined,
+    refetchInterval: (q) => overviewPollMs(shown, q.state.data, undefined, path), refetchIntervalInBackground: false });
+  const book = useQuery({ queryKey: ["book", shown?.id], queryFn: () => api.book(shown!.id), enabled: paper, staleTime: STALE.daily, ...poll(300_000) });
   const health = useQuery({ queryKey: ["health"], queryFn: api.health, enabled: paper, retry: false, ...poll(60_000) });
   const minute = useTick(15_000);
 
@@ -66,6 +66,7 @@ export function RunProvider({ children, on = true, snapshot = null }: { children
   const events = health.data?.events, healthData = health.data, { data: read, error, isError: failed, isPending: pending, dataUpdatedAt: readAt, refetch } = overview, booked = book.data;
   // while the overview fails, the health answer may still bring a newer check-in (lib/engineseen.ts)
   const data = useMemo(() => read && failed && healthData ? { ...read, heartbeat: newestBeats(read.heartbeat, healthData.heartbeat) } : read, [read, failed, healthData]);
+  const [list, run] = useLiveRun(all, shown, stored ? undefined : data, readAt);
   const { isError: noRuns, error: runsError, isPending: asking, refetch: askRuns } = runs;
   const runsLive = runs.data !== undefined && !runs.isPlaceholderData;
   const frame = useMemo<Frame | null>(() => {

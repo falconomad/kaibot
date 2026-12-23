@@ -3,6 +3,7 @@ import type { Health, Overview, Run } from "./api";
 import type { DeadmanState } from "./deadman";
 import { haltFeedFrom } from "./haltfeed";
 import { dbUnreachable } from "./ownernotes";
+import { PAUSED_OR_ON } from "./pausewords";
 import { type Link, checkRows, cutOff, heroFacts, heroView, lostSight } from "./safetycards";
 import { safetyView } from "./safetyview";
 import { serverNow } from "./serverclock";
@@ -16,10 +17,12 @@ export const healthLink = (link: Link | null | undefined, failed: boolean, error
 
 /** The chip's fields that this page reads. */
 export interface EngineChip { live: boolean; asleep: boolean; text: string; sub: string; note: string; journal?: boolean; checking?: boolean; host?: string }
-type Input = { /** the engine's chip from the same answer (the shell's engineChip) */ chipOf: () => EngineChip; h: Health; run: Run; overview: Overview | undefined; risk?: { severity: string; items: string[] } | null; red?: string[]; link?: Link | null; stops: StopFacts;
+/** What needs a look, where it is not known whether the run is still paused (#2119). */
+export const unsureItems = (items: string[]) => items.map((t) => (t === "Buying paused" ? PAUSED_OR_ON : t));
+type Input = { /** lib/commandstore usePauseUnsure */ unsure?: boolean; /** the engine's chip from the same answer (the shell's engineChip) */ chipOf: () => EngineChip; h: Health; run: Run; overview: Overview | undefined; risk?: { severity: string; items: string[] } | null; red?: string[]; link?: Link | null; stops: StopFacts;
   dm: DeadmanState | null | undefined; dmFailed: boolean; netsOff: string[] | null; netsFailed: boolean; /** the health answer's last re-read failed */ unread?: boolean };
 function build(o: Input) {
-  const { h, run, overview, risk, red, stops, dm } = o;
+  const { h, overview, risk, red, stops, dm } = o, run = o.unsure ? { ...o.run, unsure: true } : o.run;
   const chip = o.chipOf();
   const engine = h.heartbeat.find((b) => b.process === "engine"), lost = lostSight(o.link, engine), view = safetyView({ h, dm, run, stops, chip: chip as never, lost });
   const answer = { pending_commands: [], halts_today: [], ...(overview ?? {}), heartbeat: h.heartbeat };
@@ -27,8 +30,8 @@ function build(o: Input) {
   // the sheet's line: an old check-in out of sight is not "Not running" (W9-5)
   const line = ts && lost ? tradingState(run, answer, h.events, serverNow(), !o.link?.offline, NaN, !!o.link?.answered) : ts;
   // a breach is a halt even where the shell's red list has not got it (the risk strip's items)
-  const hero = heroView({ run, chip, ts, beat: engine, lost, answered: !o.link?.offline && !!o.link?.answered, red: red?.length ? red : risk?.severity === "breach" ? risk.items : [], warn: risk?.severity === "warn" ? risk.items : [] });
-  return { chip, view, ts, line, lost, hero, facts: heroFacts({ run, chip, beat: engine, lost, tone: hero.tone }),
+  const hero = heroView({ unsure: o.unsure, run, chip, ts, beat: engine, lost, answered: !o.link?.offline && !!o.link?.answered, red: red?.length ? red : risk?.severity === "breach" ? risk.items : [], warn: risk?.severity === "warn" ? risk.items : [] });
+  return { chip, view, ts, line, lost, hero, facts: heroFacts({ unsure: o.unsure, run, chip, beat: engine, lost, tone: hero.tone }),
     rows: checkRows({ checks: view.checks, dead: view.dead, dm, dmFailed: o.dmFailed, engine, guard: h.heartbeat.find((b) => b.process === "watchdog"), recon: view.recon,
       lastRead: haltFeedFrom(engine?.detail)?.lastRead ?? null, chip, lost, unread: o.unread || cutOff(o.link), netsOff: o.netsOff, netsFailed: o.netsFailed }) };
 }

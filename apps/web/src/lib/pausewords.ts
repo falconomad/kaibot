@@ -15,6 +15,12 @@ export function lastPauseCommand(pending: Overview["pending_commands"]): Overvie
 /** What the main button says while its command waits for the engine. */
 export const SENT_LABEL = { pause: "Pause sent", resume: "Resume sent" } as const;
 
+/** #2119: a resume was sent, and nothing read since says what became of it. */
+export const MAYBE_PAUSED = "buying may be paused or on", PAUSED_OR_ON = `A resume was asked for: ${MAYBE_PAUSED}`;
+
+/** Takes back a resume, waiting or of unknown outcome. */
+export const STAY_PAUSED = "Stay paused (take back the resume)";
+
 export interface PauseControl {
   /** the command the button sends */ kind: "pause" | "resume";
   label: string;
@@ -30,5 +36,5 @@ export function pauseControl(o: { paused: boolean; pending: Overview["pending_co
   const headedPaused = last ? last.kind === "pause" : o.paused;
   const takesBack = !!last && headedPaused !== o.paused;
   if (headedPaused) return { kind: "resume", label: takesBack ? "Keep buying (take back the pause)" : "Resume buying", takesBack };
-  return { kind: "pause", label: takesBack ? "Stay paused (take back the resume)" : "Pause buying", takesBack };
+  return { kind: "pause", label: takesBack ? STAY_PAUSED : "Pause buying", takesBack };
 }

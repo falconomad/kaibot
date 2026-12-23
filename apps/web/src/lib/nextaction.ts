@@ -18,6 +18,7 @@
 import { NAME } from "../brand/brand";
 import { needsStop } from "./exits";
 import { blockWords, engineBlock } from "./entryblock";
+import { MAYBE_PAUSED } from "./pausewords";
 import { OPEN_MIN as OPEN, addDays, closeMin, hm, isTradingDay, sendFromMin, sendUntilMin } from "./nyse";
 import { dateWord } from "./fmt";
 
@@ -96,7 +97,7 @@ export const lateText = (l: Late, day: string | null = null) => !l.held ? `The p
 // ---------------------------------------------------------------- the next action
 
 export interface NextInput {
-  run: { kind: string; status: string };
+  run: { kind: string; status: string; unsure?: boolean };
   /** the engine heartbeat's `detail` */
   detail: unknown;
   /** the engine chip (Shell.engineChip) */
@@ -171,7 +172,7 @@ export function nextAction(x: NextInput): string | null {
   const eb = engineBlock(engine.live ? detail : null);
   if (eb.state === "halted") return HALTED;
   // W-2: nothing is said here about stop orders (whether a holding has one is the book's to say, lib/stopfacts.ts)
-  if (run.status === "paused") return "Next: no new buys while the run is paused; sales still go out";
+  if (run.status === "paused") return `Next: ${run.unsure ? MAYBE_PAUSED : "no new buys while the run is paused"}; sales still go out`;
   // W9-1 (audit 8): a hold stops new decisions only. What is decided goes out today, so it is said first, whatever waits.
   const late = dataLate(md, engine.live ? null : x.events)[0];
   const afterIt = (what: string) => (late ? `; ${what} waits for ${late.held ? "your check of " : ""}the prices for ${dayText(late.session)}` : "");
