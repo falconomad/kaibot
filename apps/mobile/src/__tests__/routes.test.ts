@@ -13,7 +13,7 @@ test("every tab page is declared in its layout, or it would be blank", () => {
   expect(names.sort()).toEqual([...TAB_PAGES].sort());
 });
 test("the pages that open over them, and the ones before there is a run or a session", () => {
-  for (const p of ["positions/[id]", "rule/rules/[id]", "rule/rules/[id]/experiment", "profiles/custom", "profiles/custom/[id]", "side/[id]", "start", "sign-in", "register", "open"]) expect([p, has(p)]).toEqual([p, true]);
+  for (const p of ["positions/[id]", "rule/rules/new", "rule/rules/[id]", "rule/rules/[id]/experiment", "profiles/custom", "profiles/custom/[id]", "profiles/custom/[id]/edit", "side/[id]", "start", "sign-in", "register", "open"]) expect([p, has(p)]).toEqual([p, true]);
 });
 test("no live broker URL, no secret key anywhere in the app", () => {
   const files = ["src/env.ts", "src/supabase.ts", "src/webapi.ts", ".env.example", "app.json"].map((f) => readFileSync(join(__dirname, "../..", f), "utf8")).join("\n");

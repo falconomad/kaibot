@@ -1,6 +1,6 @@
 // The small pieces of the Rules screens: the web's .banner, .rules-note, .rules-label, .gc cards, choices and <details>,
 // on the kit. A hue is a label, never a meaning: a word or a tick is always beside it.
-import { Children, type ComponentRef, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { Children, type ReactNode, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, type StyleProp, View, type ViewStyle, useWindowDimensions } from "react-native";
 import { HUE_ICONS, type IconName } from "@kaibot/shared/hueIcons";
 import { type HueColours, useTheme } from "../theme";
@@ -21,9 +21,6 @@ export const H2 = ({ children, ...p }: TProps) => <T weight="600" accessibilityR
 export const Alert = ({ children }: { children: ReactNode }) => <T size="sm" tone="down" accessibilityRole="alert" accessibilityLiveRegion="polite">{children}</T>;
 /** Says a change a sighted reader sees (the web's role="status"). */
 export const say = (words: string) => { if (words) AccessibilityInfo.announceForAccessibility(words); };
-/** Moves the screen reader to a heading or a message. */
-export type ViewRef = ComponentRef<typeof View>;
-export const focusOn = (r: RefObject<ViewRef | null>) => { if (r.current && "sendAccessibilityEvent" in AccessibilityInfo) AccessibilityInfo.sendAccessibilityEvent(r.current, "focus"); };
 /** `words` is said each time it changes, not when it first shows. */
 export function useSaid(words: string) {
   const was = useRef(words);
@@ -43,15 +40,6 @@ export function Banner({ children, tone, style, alert = false }: { children: Rea
 export function Group({ title, children }: { title: string; children: ReactNode }) {
   const t = useTheme();
   return <View style={{ gap: t.space[3], marginTop: t.space[2] }}><T size="cap" weight="700" caps tone="text3" accessibilityRole="header" accessibilityLabel={title}>{title}</T>{children}</View>;
-}
-/** The round "i" that opens an explanation. */
-export function InfoButton({ label, onPress }: { label: string; onPress: () => void }) {
-  const t = useTheme();
-  return (
-    <Press onPress={onPress} accessibilityLabel={label} style={{ width: t.size.tap, height: t.size.tap, alignItems: "center", justifyContent: "center" }}>
-      <View style={{ width: 30, height: 30, borderRadius: 15, borderWidth: 1, borderColor: t.c.control, alignItems: "center", justifyContent: "center" }}><T size="sm" weight="600" style={{ fontStyle: "italic" }}>i</T></View>
-    </Press>
-  );
 }
 /** The web's <details>: a line that opens what is under it. `open` changes when the facts change (a refused ticker). */
 export function Disclosure({ title, children, open: first = false, head, style, a11y }: { title?: ReactNode; /** drawn in place of a plain title */ head?: ReactNode; children: ReactNode; open?: boolean; style?: StyleProp<ViewStyle>; a11y?: string }) {
@@ -116,5 +104,4 @@ export function Lines({ rows }: { rows: { label: string; text: ReactNode }[] }) 
 }
 /** The web's ordinary button: 44 high with the body's text size. */
 export const Btn = (p: ButtonProps) => <Button small text="md" {...p} />;
-export const Actions = ({ children }: { children: ReactNode }) => <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, alignItems: "center" }}>{children}</View>;
 export const errText = (e: unknown) => String((e as Error)?.message ?? e ?? "");

@@ -3,7 +3,6 @@
 // step in words. The fourth stage says plainly that nothing runs paper experiments yet (W6-20, #1582).
 import { NAME } from "../brand/brand";
 import type { RuleState } from "./rules";
-import type { KeyValue } from "./rulesCore";
 
 export type StageMark = "done" | "now" | "next" | "closed";
 export interface Stage { title: string; note: string; mark: StageMark }
@@ -50,18 +49,6 @@ export function nextStep(s: RuleState): string {
     case "retired": return "Retired: it stays here with what it reached.";
   }
 }
-
-/** First visit to Rules (C7-4): the same road as three short cards, and why a test is "spent". Words only. */
-export const ROAD_CARDS = [
-  { title: "Draft", text: "Pick what it looks for, how many it holds and how often it changes. A draft is free; change it as often as you like." },
-  { title: "Frozen and tested", text: "Freezing locks the rule and runs its test. That uses 1 of 3 tests a month: every test makes a lucky result more likely, so tests are few." },
-  { title: "Result, then paper", text: "The result says in words whether, after costs, it beat the same amount in SPY by more than luck would explain. Only a rule that passed can go on as a paper experiment." },
-] as const;
-
-const ROAD_KEY = "kb.rules.road";
-/** Whether the three cards were put away, in the device's own store (each app gives its own). */
-export const roadSeen = (kv: KeyValue): boolean => kv.get(ROAD_KEY) === "1";
-export const setRoadSeen = (kv: KeyValue): void => kv.set(ROAD_KEY, "1");
 
 /** The four stages in full words, for the sheet that a rule's marks open. */
 export const ROAD_DETAIL = [

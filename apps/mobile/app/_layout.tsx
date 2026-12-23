@@ -3,6 +3,7 @@
 // header from that. `install` first: storage (modules shared with the web keep drafts, logos and choices in it) and what
 // makes a phone quick.
 import "@/install";
+import "@/drafts";
 import { Outfit_400Regular } from "@expo-google-fonts/outfit/400Regular";
 import { Outfit_500Medium } from "@expo-google-fonts/outfit/500Medium";
 import { Outfit_600SemiBold } from "@expo-google-fonts/outfit/600SemiBold";
@@ -79,7 +80,7 @@ const Pages = memo(function Pages({ inside }: { inside: boolean }) {
       <NavigationBar style={t.scheme === "dark" ? "light" : "dark"} />
       <Stack screenLayout={held} screenOptions={options}>
         <Stack.Protected guard={inside}>
-          {["(tabs)", "start", "positions/[id]", "rule/rules/[id]/index", "rule/rules/[id]/experiment", "profiles/custom/index", "profiles/custom/[id]", "side/[id]"].map((n) => <Stack.Screen key={n} name={n} />)}
+          {["(tabs)", "start", "positions/[id]", "rule/rules/new", "rule/rules/[id]/index", "rule/rules/[id]/experiment", "profiles/custom/index", "profiles/custom/[id]/index", "profiles/custom/[id]/edit", "side/[id]"].map((n) => <Stack.Screen key={n} name={n} />)}
         </Stack.Protected>
         <Stack.Protected guard={!inside}><Stack.Screen name="sign-in" options={{ animation: "fade" }} /><Stack.Screen name="register" /></Stack.Protected>
         {/* the e-mail's button (src/signin/OpenLink.tsx): it decides by itself where to go on, signed in or not */}

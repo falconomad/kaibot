@@ -6,14 +6,15 @@ import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { NAME } from "@kaibot/shared/brand";
 import { dateWord } from "@kaibot/shared/fmt";
-import { NOT_YET, type StoredRule, copyName, experimentLine, factsLine, mayExperiment, noteLine, readBack, verdict, whyNoExperiment } from "@kaibot/shared/rules";
-import { retire, saveDraft } from "@kaibot/shared/rulesApi";
+import { NOT_YET, type StoredRule, experimentLine, factsLine, mayExperiment, noteLine, readBack, verdict, whyNoExperiment } from "@kaibot/shared/rules";
+import { asNewRule } from "@kaibot/shared/profiles/builder/paths";
+import { retire } from "@kaibot/shared/rulesApi";
 import { rulesRpc } from "@kaibot/shared/rulesRpc";
 import { type MarkRow, markRows, markWord } from "@kaibot/shared/ruleMarks";
 import { figures, markView, pathOf, verdictView, VIEW_ICON } from "@kaibot/shared/rulesview";
 import { ROAD_DETAIL, nextStep, track } from "@kaibot/shared/ruletrack";
 import { waitedLine } from "@kaibot/shared/ruleWait";
-import { EXPERIMENT, LOCK } from "@kaibot/shared/ruleWords";
+import { EXPERIMENT } from "@kaibot/shared/ruleWords";
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
@@ -24,9 +25,8 @@ import { Screen } from "../ui/Screen";
 import { Sheet } from "../ui/Sheet";
 import { T } from "../ui/Text";
 import { ResultChart } from "./ResultChart";
-import { Alert, Banner, Disclosure, Grid, H2, Lines, Note, errText } from "./parts";
+import { Alert, Disclosure, Grid, H2, Lines, Note, errText } from "./parts";
 import { RULES, go, ruleHref } from "./nav";
-import { Steps } from "./RulesScreen";
 import { said } from "@kaibot/shared/writes";
 
 /** This minute's time, moving on while `on`. */
@@ -36,21 +36,19 @@ function useMinute(on: boolean): number {
   return now;
 }
 
-export function RuleResult({ rule: r, already = false, refresh }: { rule: StoredRule; already?: boolean; refresh?: () => unknown }) {
+export function RuleResult({ rule: r, refresh }: { rule: StoredRule; refresh?: () => unknown }) {
   const t = useTheme(), qc = useQueryClient(), v = verdictView(r), res = r.result, [ask, setAsk] = useState(false);
   const waits = r.state === "queued" || r.state === "testing", inTest = waits || r.state === "could_not_run";
   const hasResult = ["did_not_pass", "passed", "experiment", "retired"].includes(r.state) && !!res;
   const note = waits ? noteLine(r.resultNote) : null, waited = waitedLine(r, useMinute(waits)), tested = res?.testedOn ?? null, facts = factsLine(res);
   const again = () => { void qc.invalidateQueries({ queryKey: ["rules"] }); void qc.invalidateQueries({ queryKey: ["rule", r.id] }); };
   const retireIt = useMutation({ mutationFn: () => retire(r.id), onSuccess: () => { again(); setAsk(false); } });
-  const copy = useMutation({ mutationFn: () => saveDraft(null, copyName(r.name), r.fields, r.why), onSuccess: (s) => { void qc.invalidateQueries({ queryKey: ["rules"] }); go(ruleHref(s.id)); } });
   const head = [tested ? `Tested ${dateWord(tested)}` : r.frozenAt ? `Locked ${dateWord(r.frozenAt)}` : "Locked", tested ? "locked" : null, r.ideaNo ? `idea ${r.ideaNo} of yours` : null].filter(Boolean).join(" · ");
   const [sheet, setSheet] = useState<"bar" | "path" | "mark" | null>(null), [mark, setMark] = useState<MarkRow | null>(null), marks = hasResult ? markRows(r) : [];
-  const small = (words: string) => <T size="cap" tone="text2" style={{ lineHeight: 19 }}>{words}</T>, copyLabel = copy.isPending ? "Copying…" : "Copy into a draft";
+  const small = (words: string) => <T size="cap" tone="text2" style={{ lineHeight: 19 }}>{words}</T>, use = () => go(asNewRule(r.id)), USE = "Use in a new rule";
   return (
     <Screen back={{ label: "Rules", to: RULES }} title={r.name} onRefresh={refresh} testID="rule-result">
       <T tone="text2" style={{ marginTop: -t.space[3] }}>{head}</T>
-      {already && <Banner>{LOCK.already}</Banner>}
       <StatusCard icon={VIEW_ICON[v.icon]} tone={v.tone} title={v.title} line={v.line} share={v.share ?? undefined}>
         {waits && <ListRow icon={VIEW_ICON.info} title={small(verdict(r).body)} />}
         {waited && <ListRow icon={VIEW_ICON.clock} title={small(waited)} />}
@@ -62,7 +60,7 @@ export function RuleResult({ rule: r, already = false, refresh }: { rule: Stored
       <PathMarks marks={pathOf(r.state)} label="Where this rule stands" onPress={() => setSheet("path")} />
       {r.state !== "retired" && <View style={{ gap: t.space[2] }}>
         {mayExperiment(r) ? <Button full primary label="Run as a paper experiment…" onPress={() => router.push(`${ruleHref(r.id)}/experiment` as never)} />
-          : hasResult && <Button full primary label={copyLabel} disabled={copy.isPending} onPress={() => copy.mutate()} />}
+          : hasResult && <Button full primary label={USE} onPress={use} />}
         <T size="cap" tone="text2" style={{ textAlign: "center" }}>{nextStep(r.state)}</T>
       </View>}
       {marks.length > 0 && <><SectionHead count={`${marks.filter((m) => m.met).length} of ${marks.length} met`}>The five marks</SectionHead>
@@ -95,13 +93,13 @@ export function RuleResult({ rule: r, already = false, refresh }: { rule: Stored
       {r.state !== "retired" && <>
         <SectionHead>What you can do</SectionHead>
         <ListCard label="What you can do">
-          {(mayExperiment(r) || !hasResult) && <ListRow icon={VIEW_ICON.doc} tone="blue" title={copyLabel} sub="A new rule, and a new test" onPress={() => { if (!copy.isPending) copy.mutate(); }} />}
+          {(mayExperiment(r) || !hasResult) && <ListRow icon={VIEW_ICON.doc} tone="blue" title={USE} sub="Its settings, filled in to the 12 steps" onPress={use} />}
           {!inTest && r.state !== "experiment" && <ListRow icon={VIEW_ICON.box} tone="red" danger title="Retire…" sub="It stays in Retired with its result" onPress={() => setAsk(true)} />}
           {inTest && <ListRow icon={VIEW_ICON.info} title={small("A rule in its test can be retired once its result is in.")} />}
           {!mayExperiment(r) && r.state !== "experiment" && !(r.experiment && r.experiment.state !== "stopped") && <ListRow icon={VIEW_ICON.lock} title="On paper" sub={whyNoExperiment(r)} />}
         </ListCard>
         {retireIt.data === false && <Note>Retiring needs the rule storage, which is not ready yet.</Note>}
-        {(retireIt.isError || copy.isError) && <Alert>{said(retireIt.error ?? copy.error, `Not done: ${errText(retireIt.error ?? copy.error)}. Try again.`)}</Alert>}
+        {retireIt.isError && <Alert>{said(retireIt.error, `Not done: ${errText(retireIt.error)}. Try again.`)}</Alert>}
       </>}
       <Sheet open={sheet === "bar"} onClose={() => setSheet(null)} title="How high the bar is">
         <T>{`This is your idea number ${r.ideaNo}, and number ${res?.ideaProgramme} tested in ${NAME} so far${res?.passMark ? `. To count as more than luck, a result now has to clear ${res.passMark}` : ""}. The more ideas are tested, the higher that bar: with many tries, one of them looks good by chance.`}</T>
@@ -114,6 +112,12 @@ export function RuleResult({ rule: r, already = false, refresh }: { rule: Stored
       </Sheet>
     </Screen>
   );
+}
+
+/** A rule's way in full words, one step under the other. */
+function Steps({ rows }: { rows: readonly { title: string; text: string }[] }) {
+  const t = useTheme();
+  return <View style={{ gap: t.space[4] }}>{rows.map((r) => <View key={r.title} accessible><T weight="600">{r.title}</T><T size="sm" tone="text2">{r.text}</T></View>)}</View>;
 }
 
 /** The paper-experiment request, said as it is: recorded, nothing runs it yet; it can be cancelled while nothing ran. */
