@@ -39,7 +39,7 @@ export const loadLow = () => Promise.all([Know, Starting, Note, LastTrades].map(
 const Lines = lazy(() => import("../components/Lines"));
 const News = lazy(() => import("../components/Lines").then((m) => ({ default: m.News })));
 /** The headline card's height with its count (components/headlines.css), held above the chart on a first visit. */
-const newsBasePx = (width: number) => (width < 1100 ? 106 : 90);
+const NEWS_BASE_PX = 106;
 /** What Home holds for the late lines on a first visit: the upcoming-earnings card with its title, its line and its
  *  source (components/UpcomingEarnings.tsx), measured: 139 px under 360 px (its line takes three lines), 117 px from 360
  *  to 430 px, 94 px wider. More than the card is a gap under it on that one visit; less would move the page. */
@@ -127,19 +127,21 @@ export function Live() {
           {run.kind === "paper" && !ended && !asOf && <ExtendedPot v={ext} />}
           {/* N7 (#724): the engine's record is ahead of what the database gave this screen */}
           {run.kind === "paper" && !ended && <FreshNote f={lagFreshness(beat?.detail)} what="Figures" />}
-          {next && <Link to={DEST.rule} className="home-next"><svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6 H20 V20 H4 Z M4 10 H20 M8 3 V7 M16 3 V7" /></svg><span>{next}</span><Chevron /></Link>}
+          {next && <Link to={DEST.rule} className="home-next" title={next.text}><svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6 H20 V20 H4 Z M4 10 H20 M8 3 V7 M16 3 V7" /></svg><span><span className="next-full">{next.text}</span><span className="next-short" aria-hidden="true">{next.short}</span></span><Chevron /></Link>}
         </section>
+        {/* owner, 23 Dec 2026: the news at the top, beside the pot under its limit from 1,100 px, under the pot below that. A
+            halt or a red limit is above it, in the shell's red bar; the pot and today's change stay first (M-5). Its space is
+            held, so the chart below does not move. */}
+        <div className="home-side">
         {meters?.limits && run.kind === "paper" && (
           <div className="desk-only meters home-meters" aria-label="Limits">
             <LimitMeters meters={meters} />
           </div>
         )}
+        {run.kind === "paper" && !ended && <Reserve id="news" base={NEWS_BASE_PX}><Suspense fallback={<Holding />}><News viewer="owner" fresh={newsFresh} /></Suspense></Reserve>}
+        </div>
       </div>
       </ErrorBoundary>
-
-      {/* owner, 23 Dec 2026: the news stands at the top, under the pot. A halt or a red limit is above it, in the shell's red
-          bar; the pot and today's change stay first (M-5). Its space is held, so the chart below does not move. */}
-      {run.kind === "paper" && !ended && <Reserve id="news" base={newsBasePx}><Suspense fallback={<Holding />}><News viewer="owner" fresh={newsFresh} /></Suspense></Reserve>}
 
       {/* #1332 e: from 1,100 px the chart and the day's movers sit side by side (app.css .home-cols); one column below */}
       <div className="home-cols">

@@ -12,7 +12,7 @@ import { bookFreshness, holdingsFreshness, newsFreshness } from "./freshness";
 import { holdingRows } from "./holdrows";
 import { type Marks, homeLine, investedShare, potLive } from "./marks";
 import { curve, stats } from "./model";
-import { nextAction } from "./nextaction";
+import { homeNext } from "./nextaction";
 import { serverNow } from "./serverclock";
 import { type PageLink, engineChip } from "./shellstate";
 
@@ -84,7 +84,7 @@ export function homeView(x: HomeInput) {
   const rowsFresh = run.kind === "paper" && !ended && !stored ? holdingsFreshness(live, book?.session, x.watching, x.pricesAt) : null;
   const beat = overview.heartbeat.find((h) => h.process === "engine");
   const newsFresh = newsFreshness(beat?.detail, !chip.asleep);
-  const next = nextAction({ run, detail: beat?.detail, engine: chip, held: book?.positions.length ?? 0,
+  const next = homeNext({ run, detail: beat?.detail, engine: chip, held: book?.positions.length ?? 0,
     events: (events ?? []).filter((e) => e.run_id === null || e.run_id === run.id), calendar });
   const chartStart = range === "ALL" ? run.amount_usd : shown[0]?.pot ?? run.amount_usd;
   // S7-16: the chosen range's change, from the first point the chart shows to the pot now

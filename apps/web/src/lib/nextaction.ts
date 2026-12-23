@@ -134,6 +134,8 @@ export function localSuffix(d: string, min: number, tz?: string): string {
 /** "weekly" / "monthly" for the rules whose rhythm the page knows (nextDecisionFill), else null. */
 const RHYTHM: Record<string, string> = { trend_momentum: "weekly", mom_12_1_band: "monthly" };
 
+const OFF = "Next: nothing new until the engine runs again", HALTED = "Next: no order goes out while the engine is halted";
+
 const FILTER = /market filter (is )?off/i;
 
 /** The sentence, or null when there is nothing to say (no multi-day book, a replay, an ended run, or a state a status
@@ -142,7 +144,7 @@ export function nextAction(x: NextInput): string | null {
   const { run, detail, engine } = x;
   if (run.kind !== "paper" || !["scheduled", "running", "paused"].includes(run.status) || engine.journal) return null;
   if (engine.lost) return null; // W8-9 (audit 8): not known here is not "off"
-  if (!engine.live && !engine.asleep) return "Next: nothing new until the engine runs again";
+  if (!engine.live && !engine.asleep) return OFF;
   const md = obj(obj(detail)?.multi_day);
   if (!md || md.book === "ended") return null;
   const rules = Object.entries(obj(md.rules) ?? {}).map(([name, v]) => [name, obj(v) ?? {}] as const).filter(([, r]) => r.retired !== true);
@@ -167,7 +169,7 @@ export function nextAction(x: NextInput): string | null {
 
   // the engine's own report counts while it is live: a heartbeat from before its night says nothing about now
   const eb = engineBlock(engine.live ? detail : null);
-  if (eb.state === "halted") return "Next: no order goes out while the engine is halted";
+  if (eb.state === "halted") return HALTED;
   // W-2: nothing is said here about stop orders (whether a holding has one is the book's to say, lib/stopfacts.ts)
   if (run.status === "paused") return "Next: no new buys while the run is paused; sales still go out";
   // W9-1 (audit 8): a hold stops new decisions only. What is decided goes out today, so it is said first, whatever waits.
@@ -219,6 +221,22 @@ export function nextAction(x: NextInput): string | null {
   if (late && ahead) return `Next: decision ${ahead} after the close; ${pricesWait(late)}`;
   if (late) return `Next: decision once the prices for ${dayText(late.session)} ${late.held ? "are checked" : "arrive"}`;
   return (marketOpen ? null : stopsLine()) ?? (block ? `Next: no new buys for now, ${block}` : null);
+}
+
+/** The line for Home (owner, 23 Dec 2026: with nothing coming up the block is not shown, and it never takes two lines).
+ *  A stopped or halted engine has nothing coming up; the header, the red bar and What to know say why. `short`: what fits
+ *  one line of a phone, the time in the viewer's own zone when the sentence has it; screen readers hear the whole one. */
+export function homeNext(x: NextInput): { text: string; short: string } | null {
+  const text = nextAction(x);
+  return !text || text === OFF || text === HALTED ? null : { text, short: shortNext(text) };
+}
+export function shortNext(text: string): string {
+  return text.split("; ")[0]
+    .replace(/\d\d:\d\d ET \((\d\d:\d\d) your time\)/, "$1").replace(/ \([A-Z][a-z]{2} \d\d:\d\d your time\)/, "")
+    .replace(/ once the prices for .* are checked$/, " after your price check").replace(/ once the prices for .* arrive$/, " once prices arrive").replace("the daily prices", "prices")
+    .replace("no new buys while the run is paused", "sales only, run paused").replace(/this week's orders were due today at .*/, "today's orders not reported yet")
+    .replace(/^(Next: no new buys for now), .*/, "$1").replace("the next decision's orders", "orders").replace("late, on", "late,").replace("sent again", "again")
+    .replace("checked at the open,", "checked").replace(" after the close", ", after close").replace(/ on (?=[A-Z][a-z]{2} \d)/, " ").replace(" at ", ", ");
 }
 
 /** The session after whose close a rule takes its next decision, once the one that filled on `fill` is done. In the past:
