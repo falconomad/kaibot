@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import type { Item } from "../lib/tickers";
-import { ListEditorPage, type ListEditor } from "./MyLists";
+import { ListEditorPage } from "./MyLists";
+import type { ListEditor } from "../lib/hooks/useLists";
 import { StockLists } from "./StockLists";
 import { glitches, hasAlert, render, text, type Seed } from "./testkit";
 

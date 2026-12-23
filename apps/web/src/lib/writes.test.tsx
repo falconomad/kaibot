@@ -18,8 +18,8 @@ import { refusal } from "../profiles/custom/model";
 const sources = import.meta.glob("../**/*.{ts,tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 /** Answers without changing anything of the owner's. The two that may write do so for the account itself at sign-in
  *  (claim the dashboard, make a missing profile), are asked by the page and not by the owner, and are asked again safely. */
-const READS = new Set(["kb_claim_owner", "kb_profile_repair", ...`attribution book book_closed chapters check_ticker deadman deadman_state equity_series evidence gate_report get_config headlines health
-  history_status invite_check invite_list llm_budget market_notices me multiday_plan notify_status overview price_history profile_capabilities profile_events profile_get profile_list profile_trials report
+const READS = new Set(["kb_claim_owner", "kb_profile_repair", ...`agreement_for_invite attribution book book_closed chapters check_ticker deadman deadman_state equity_series evidence gate_report get_config headlines health
+  history_status invite_check invite_list llm_budget market_notices me multiday_plan my_agreement notify_status overview price_history profile_capabilities profile_events profile_get profile_list profile_trials report
   results_orders room room_ab rule_card rule_preview rule_result rules run_profile runs side_run_list side_run_results statement stock_summary summary_facts summary_reserve summary_settle summary_spend tape
   ticker_check_answer ticker_lists tracking trade trades upcoming_earnings`.split(/\s+/).map((x) => `kb_${x}`)]);
 
@@ -140,6 +140,26 @@ describe("the app's query client", () => {
     await act(async () => { await new Promise((r) => setTimeout(r, 5)); });
     expect(ask).toHaveBeenCalledTimes(1);
     await p.end();
+  });
+});
+describe("online by the browser, offline by the query library: it missed the event (the page started without a connection)", () => {
+  it.each(["pause", "flatten_and_stop"] as const)("%s is sent at once", async (kind) => {
+    net(false);
+    const qc = makeQueryClient(); // the library now says offline ...
+    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => true }); // ... and hears nothing of the return
+    expect(onlineManager.isOnline()).toBe(false);
+    const m = qc.getMutationCache().build(qc, { mutationFn: () => api.command(kind) });
+    await expect(m.execute(undefined)).resolves.toEqual({ queued: true, ok: true });
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc.mock.calls[0]).toEqual(["kb_command", expect.objectContaining({ p_kind: kind })]);
+  });
+  it("where nothing like navigator.onLine exists (the phones) the library's word counts", async () => {
+    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => undefined });
+    onlineManager.setOnline(false);
+    await expect(api.command("pause")).rejects.toThrow(NOT_SENT);
+    expect(rpc).not.toHaveBeenCalled();
+    onlineManager.setOnline(true);
+    await expect(api.command("pause")).resolves.toEqual({ queued: true, ok: true });
   });
 });
 it("a look-up inside a write fails without a connection: held back, the write behind it would go out later", () => {

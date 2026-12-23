@@ -17,7 +17,7 @@ import type { RealtimeClient } from "@supabase/realtime-js";
 import type { FunctionsClient, FunctionInvokeOptions, FunctionsResponse } from "@supabase/functions-js";
 
 export type { Session } from "@supabase/auth-js";
-export type { RealtimeChannel, RealtimeClient } from "@supabase/realtime-js";
+export type { RealtimeClient } from "@supabase/realtime-js";
 
 /** X7-2 (#1672): the invite page's own `?code=` (/register?code=<invite>) is not a sign-in return. auth-js counts any
  *  `?code=` as one when a sign-in secret (PKCE verifier) is stored, which it is right after "Register" sends the e-mail:

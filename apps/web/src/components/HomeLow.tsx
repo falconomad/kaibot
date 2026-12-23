@@ -3,20 +3,20 @@
 // figures (main.tsx, pages/Home.tsx loadLow), so on a phone it is there before the page is scrolled to it.
 import { Link, useNavigate } from "react-router-dom";
 import { NAME } from "../brand/brand";
-import type { Level, Overview, Run, Trade } from "../lib/api";
+import type { Overview, Run, Trade } from "../lib/api";
 import type { Book } from "../lib/book";
 import type { HealthEvent } from "../lib/journalstop";
 import { exitText, ruleName } from "../lib/explain";
-import { R, clock, dateEt, money, pct, px, shares, signedMoney, timeBoth, tone } from "../lib/fmt";
+import { R, clock, dateEt, money, pct, px, shares, signedMoney, tone } from "../lib/fmt";
 import { SAME_AMOUNT_NOTE, vsSameText, vsSpyText } from "../lib/marks";
-import { LEVELS } from "../lib/model";
 import { PRICE_SOURCE } from "../lib/ownernotes";
 import { SPY_PRICE_ONLY } from "../lib/spydividend";
-import { type StartState, startState } from "../lib/startstate";
+import { type StartState, startState, startWords } from "../lib/startstate";
 import { DEST } from "../routes";
 import { RuleExperiment } from "./Experiment";
 import { LimitMeters } from "./LimitMeters";
-import { type EngineChip, type RunCtx, useRunCtx } from "./Shell";
+import type { EngineChip } from "../lib/shellstate";
+import { type RunCtx, useRunCtx } from "./Shell";
 import { HomeStatus, NewRunRow, StatusChip } from "./StatusRows";
 import { StockCell } from "./StockBadge";
 
@@ -91,28 +91,13 @@ export const Starting = ({ run, overview }: { run: Run; overview: Overview }) =>
 
 /** A new run between "Start paper run" and its first session: the true state, never "waits for the engine" while the
  *  engine's heartbeat is fresh. */
-export function StartBanner({ state: s }: { state: StartState }) {
-  if (s.kind === "none") return null;
-  const what = s.kind !== "scheduled" && s.amount !== null
-    ? <><b className="num">{money(s.amount)}</b>{s.level && LEVELS[s.level as Level] ? <> at <b>{LEVELS[s.level as Level].name}</b></> : null}</> : null;
-  if (s.kind === "queued_waiting") return (
-    <div className="banner warn" role="status">A new run{what ? <> of {what}</> : null} is queued. It waits for the engine: its last heartbeat is more than
-      90 seconds old.</div>
-  );
-  if (s.kind === "queued_selling") return (
-    <div className="banner" role="status">A new run{what ? <> of {what}</> : null} is waiting: the old run's sale is not complete yet, buys are blocked.</div>
-  );
-  if (s.kind === "queued_online") return (
-    <div className="banner" role="status">A new run{what ? <> of {what}</> : null} is queued. The engine is online and picks it up within about 10 seconds.</div>
-  );
-  const when = s.marketOpen ? "the market is open, so it starts within a minute or two"
-    : s.nextOpen ? `starts at the next open, ${dateEt(s.nextOpen)}, ${timeBoth(s.nextOpen)}` : "starts at the next open";
-  return (
-    <div className="banner" role="status">
-      <b>The engine has accepted it.</b> {s.online ? <>Scheduled: {when}.</>
-        : <>Scheduled: it starts at the next open, if the engine is running then (its last heartbeat is more than 90 seconds old).</>}
-    </div>
-  );
+export function StartBanner({ state }: { state: StartState }) {
+  const w = startWords(state);
+  if (!w) return null;
+  // the amount and the level in bold, where the words have them
+  const parts = (w.bold ?? []).reduce<string[]>((x, b) => { const last = x[x.length - 1], i = last.indexOf(b); return i < 0 ? x : [...x.slice(0, -1), last.slice(0, i), b, last.slice(i + b.length)]; }, [w.text]);
+  return <div className={w.warn ? "banner warn" : "banner"} role="status">{w.lead && <><b>{w.lead}</b> </>}
+    {parts.map((p, i) => (i % 2 ? <b key={i} className={i === 1 ? "num" : undefined}>{p}</b> : p))}</div>;
 }
 
 export function TradeRows({ rows }: { rows: Trade[] }) {

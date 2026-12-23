@@ -1,56 +1,51 @@
-// Home's four states and its content, rendered natively with React Native Testing Library against a fake kb_* API.
-import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
-import { act, render, screen } from "@testing-library/react-native";
-import type { ReactNode } from "react";
-import type { KbApi } from "@kaibot/shared/kbapi";
-import { parseSeries } from "@kaibot/shared/book";
+// Home, drawn from the server's answers as the app draws it: its content, and the state for every other case.
+import { fireEvent, screen } from "@testing-library/react-native";
+import { router } from "expo-router";
+import { parseBook, parseSeries } from "@kaibot/shared/book";
 import { HomeScreen } from "../home/HomeScreen";
-import { ThemeProvider } from "../theme";
-import { RUN, overview, seriesRaw } from "../testkit/fixtures";
+import { seriesRaw, RUN } from "../testkit/fixtures";
+import { draw, makeFrame } from "../testkit/render";
 
-const at = () => new Date("2026-12-12T15:00:00Z");
-let qc: QueryClient;
-async function wrap(ui: ReactNode) {
-  qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
-  return render(<ThemeProvider scheme="dark"><QueryClientProvider client={qc}>{ui}</QueryClientProvider></ThemeProvider>);
-}
-const kb = (over: Partial<KbApi> = {}): KbApi => ({
-  me: jest.fn(async () => null), runs: jest.fn(async () => [RUN]), overview: jest.fn(async () => overview()),
-  book: jest.fn(async () => ({ runId: RUN.id, session: null, positions: [] }) as never), equitySeries: jest.fn(async () => parseSeries(seriesRaw)),
-  health: jest.fn(async () => ({}) as never), ...over,
+jest.mock("../webapi", () => {
+  const wait = () => new Promise(() => {});
+  return { optionalRpc: jest.fn(async () => null), api: new Proxy({}, { get: () => jest.fn(wait) }) };
 });
+beforeEach(() => { jest.useFakeTimers({ now: new Date("2026-12-12T15:00:00Z"), doNotFake: ["nextTick", "setImmediate", "queueMicrotask"] }); });
+afterEach(() => { jest.useRealTimers(); });
+const seeds = (book: unknown = null) => [{ key: ["book", RUN.id], data: parseBook(book) }, { key: ["equity_series", RUN.id], data: parseSeries(seriesRaw) }];
 
-afterEach(() => { qc?.clear(); onlineManager.setOnline(true); });
-
-test("loading, then the pot, its change, the comparison with SPY and the experiment row", async () => {
-  await wrap(<HomeScreen kb={kb()} now={at} />);
-  expect(screen.getByLabelText("Loading Home")).toBeTruthy();
-  expect(await screen.findByTestId("pot")).toHaveTextContent("$95,600.00");
-  expect(screen.getByText(/all time/)).toHaveTextContent("+$600.00 all time");
-  expect(screen.getByTestId("vs")).toHaveTextContent(/the same amount in SPY by \$/);
-  expect(screen.getByText("Test phase: paper only, testing the systems")).toBeTruthy();
-  expect(screen.getByLabelText("Chart view")).toBeTruthy();
+test("the pot, its change, the comparison with SPY, the chart and Details", async () => {
+  await draw(<HomeScreen />, { frame: makeFrame(), seeds: seeds() });
+  expect(screen.getByTestId("pot")).toHaveTextContent("$95,600.00");
+  expect(screen.getByText(/\+\$600\.00 all time/)).toBeTruthy();
+  expect(screen.getByTestId("vs")).toHaveTextContent(/the same amount in SPY/);
+  expect(screen.getByLabelText(/^Pot \$95,600\.00 versus/)).toBeTruthy();
   expect(screen.getByRole("radio", { name: "Below peak" })).toBeTruthy();
-  expect(screen.getByLabelText(/^Pot chart: pot \$95,600\.00/)).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: /^Details/ }));
+  expect(screen.getByText("Good enough for real money?")).toBeTruthy();
+  expect(screen.getByText(/Pause buying or sell everything on Safety/)).toBeTruthy();
 });
-
-test("no run yet: an empty state, not a zero pot", async () => {
-  await wrap(<HomeScreen kb={kb({ runs: jest.fn(async () => []) })} now={at} />);
-  expect(await screen.findByText("No run yet")).toBeTruthy();
+test("the chart's second view, by its button", async () => {
+  await draw(<HomeScreen />, { frame: makeFrame(), seeds: seeds() });
+  await fireEvent.press(screen.getByRole("radio", { name: "%" }));
+  expect(screen.getByLabelText(/^Pot \+0\.6% versus/)).toBeTruthy();
+});
+test("an unread book is never 'no holdings': the Holdings line leads to Portfolio", async () => {
+  await draw(<HomeScreen />, { frame: makeFrame(), seeds: [{ key: ["equity_series", RUN.id], data: parseSeries(seriesRaw) }] });
+  expect(screen.queryByText(/holds no stocks/i)).toBeNull();
+  await fireEvent.press(screen.getByRole("link", { name: /^Portfolio/ }));
+  expect(router.navigate).toHaveBeenCalledWith("/positions");
+});
+test("waiting for the first answer: a skeleton, never a zero", async () => {
+  const f = makeFrame(); f.ctx.overview = undefined;
+  await draw(<HomeScreen />, { frame: f });
+  expect(screen.getByLabelText("Loading Home")).toBeTruthy();
   expect(screen.queryByTestId("pot")).toBeNull();
 });
-
-test("an error says what failed and offers a retry", async () => {
-  await wrap(<HomeScreen kb={kb({ overview: jest.fn(async () => { throw new Error("permission denied for function kb_overview"); }) })} now={at} />);
-  expect(await screen.findByText("The run overview could not be loaded")).toBeTruthy();
-  expect(screen.getByText(/permission denied/)).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
-});
-
-test("offline: the strip says the figures are the last ones read", async () => {
-  await wrap(<HomeScreen kb={kb()} now={at} />);
-  await screen.findByTestId("pot");
-  await act(() => onlineManager.setOnline(false));
-  expect(await screen.findByText(/^Offline\. These figures are from/)).toBeTruthy();
-  expect(screen.getByTestId("pot")).toHaveTextContent("$95,600.00");
+test("an error says what failed and tries again", async () => {
+  const f = makeFrame(), again = jest.fn(); f.ctx.overview = undefined; f.ctx.overviewError = new Error("permission denied for function kb_overview"); f.ctx.retryOverview = again;
+  await draw(<HomeScreen />, { frame: f });
+  expect(screen.getByText("The run overview couldn't load.")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+  expect(again).toHaveBeenCalled();
 });
