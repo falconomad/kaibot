@@ -109,3 +109,28 @@ def test_a_good_copy_leaves_no_probe_file(mac, tmp_path):
     x = sh(["bash", "scripts/backup_local.sh"], r, {**env, "KAIBOT_BACKUP_OFFBOX_DIR": str(tmp_path / "disk")})
     assert x.returncode == 0, x.stdout + x.stderr
     assert [p.suffix for p in (tmp_path / "disk").iterdir()] == [".enc"]
+
+
+@pytest.mark.parametrize("clock, code, failed, why", [
+    ("0315", 1, [], []),  # a late price: the 07:45 run asks again
+    ("0315", 4, ["fetch_daily"], ["prices_held"]),  # a hold needs a person now
+    ("1010", 1, ["fetch_daily"], [])])  # the day's first run after a login: no second run comes
+def test_o9_2_the_first_night_run_with_a_late_price_is_no_failure(mac, tmp_path, clock, code, failed, why):
+    r, env, home = mac
+    b = tmp_path / "clock"
+    b.mkdir()
+    (b / "date").write_text(f'#!/bin/sh\n[ "$1" = +%H%M ] && {{ echo {clock}; exit 0; }}\nexec /bin/date "$@"\n')
+    (b / "date").chmod(0o755)
+    f = r / "scripts" / "fetch_daily.sh"
+    f.write_text(f"#!/bin/bash\nexit {code}\n")
+    f.chmod(0o755)
+    (home / "Projects" / "kaibot-secrets" / "backup.pass").write_text("pw\n")
+    env = {**env, "PATH": f"{b}:{env['PATH']}"}
+    more = {"KAIBOT_BACKUP_OFFBOX_DIR": str(tmp_path / "disk"), "KAIBOT_DAILY_FETCH": "1", "KAIBOT_CUSTOM_HISTORY": "0"}
+    x = daily(r, env, "", **more)
+    assert (x.returncode, _live(r, "daily_job.json")["failed"], _live(r, "daily_job.json")["why"]) == (
+        1 if failed else 0, failed, why), x.stdout + x.stderr
+    if clock == "0315" and code == 1:
+        assert "asked again at 07:45" in x.stdout and "FAILED" not in x.stdout
+        x = daily(r, env, "", **more)  # the second run of the night, and the price is still missing
+        assert x.returncode == 1 and _live(r, "daily_job.json")["failed"] == ["fetch_daily"], x.stdout

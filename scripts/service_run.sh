@@ -641,6 +641,7 @@ run_daily() {
   local bk_mark="data/live/backup_rc.$(date +%F)" bk_rc
   local w why=() bk_why=data/live/backup_why  # O8-4: the reasons the backup gave (one word a line), for Safety
   mkdir -p logs
+  local first=0 waits=0; [ -f "$done_mark" ] || first=1  # O9-2: the day's first run (03:15)
   if [ ! -f "$done_mark" ]; then  # the 07:45 catch-up run does only the refresh (and a backup that failed)
     say "daily job: rotate logs"
     for f in "$LOG_DIR"/*.log logs/*.log; do [ -f "$f" ] && rotate "$f" 1; done
@@ -673,7 +674,13 @@ run_daily() {
     # #206: the multi-day rule decides on these bars (docs/ops/paper_start.md); resumable, skips what it has
     say "daily job: refresh the daily bar store (scripts/fetch_daily.sh; log logs/fetch_daily.log)"
     { echo "== $(date '+%Y-%m-%d %H:%M:%S %Z')"; ./scripts/fetch_daily.sh </dev/null; } >>logs/fetch_daily.log 2>&1 || {
-      rc=$?; failed+=(fetch_daily); [ "$rc" != 4 ] || why+=(prices_held); }  # 4: a mass vendor revision (#1526)
+      rc=$?
+      # O9-2 (audit 8, round 2): the 03:15 run of a night with a late price ends with 1 by design, and the 07:45 run
+      # completes it. Before 07:45 that is a wait, not a failure: no alarm, no line on Safety. A hold (4: a mass vendor
+      # revision, #1526) needs a person at once. A first run later in the day (a login) has no second one: a failure.
+      if [ "$rc" != 4 ] && [ "$first" = 1 ] && [ "$(date +%H%M)" -lt 0730 ]; then
+        waits=1; warned+=("daily prices not complete yet (exit $rc): asked again at 07:45")
+      else failed+=(fetch_daily); [ "$rc" != 4 ] || why+=(prices_held); fi; }
     # #1015: the custom lists' history requests (kaibot.history_request, migration 0062), queued from the dashboard:
     # the same fetch as the index names, right after it and under the same lock. Exit 3: 0062 not applied yet
     if switch KAIBOT_CUSTOM_HISTORY 1; then
@@ -742,7 +749,9 @@ run_daily() {
   # does not run at all turns it red by itself. The engine's check then gets only a /log line: a /fail there was
   # turned green by the engine watcher's next success ping within 5 minutes. Without the setting: as before.
   if [ -n "$(setting HEALTHCHECKS_DAILY_URL "")" ]; then
-    if [ "${#failed[@]}" -eq 0 ] && [ "${bk_rc:-0}" = 0 ]; then
+    if [ "${#failed[@]}" -eq 0 ] && [ "$waits" = 1 ]; then  # neither good nor bad yet: the 07:45 run answers
+      say "daily job finished$warn"; hc --check daily log "kaibot daily job on $(hostname -s)$warn"
+    elif [ "${#failed[@]}" -eq 0 ] && [ "${bk_rc:-0}" = 0 ]; then
       say "daily job finished$warn"; hc --check daily success "kaibot daily job finished on $(hostname -s)$warn"
     else
       say "daily job FAILED: ${failed[*]:-backup not set up}$warn"

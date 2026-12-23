@@ -32,6 +32,7 @@ WRITE_ALLOWED = {("labeler.yml", "label"): {"pull-requests": "write"},
                  ("restore-drill-age.yml", "report"): {"issues": "write"},  # #1552: the restore drill is overdue
                  ("web-nightly.yml", "report"): {"issues": "write"},  # #2067: red browser checks
                  ("deployed-routes.yml", "report"): {"issues": "write"},  # #2076
+                 ("soak-ended.yml", "report"): {"issues": "write"},  # #2091: a soak that was broken off
                  ("alone.yml", "report"): {"issues": "write"},  # #2067
                  ("guard.yml", "report"): {"issues": "write"},  # #2067
                  # the logo tiles' colours, monthly: one JSON file on its own branch and the pull request, gh api only

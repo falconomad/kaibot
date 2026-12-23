@@ -53,9 +53,10 @@ def test_a_broken_route_counts_more_than_one_that_could_not_be_asked():
 
 
 def test_it_runs_for_a_finished_deployment_of_main_only():
-    cond = WF["jobs"]["ask"]["if"]
-    for part in ("context == 'Vercel'", "state == 'success'", "'Deployment has completed'", "branches.*.name, 'main'"):
-        assert part in cond
+    on = WF.get(True, WF.get("on"))
+    assert on["push"] == {"branches": ["main"], "paths": ["apps/web/**"]} and "status" not in on  # T9-5
+    wait, ask = WF["jobs"]["ask"]["steps"][1:]
+    assert "success Deployment has completed" in wait["run"] and "steps.vercel.outputs.ready == 'true'" in ask["if"]
     assert WF["jobs"]["report"]["needs"] == "ask"
     rewrites = json.loads((ROOT / "apps/web/vercel.json").read_text())["rewrites"]
     assert rewrites == [{"source": "/((?!api/).*)", "destination": "/index.html"}]  # a missing /api route is a 404

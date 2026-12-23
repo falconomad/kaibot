@@ -1,0 +1,63 @@
+# Audit 8, T9-3: a nightly soak that was broken off is said, as that. On 23 Dec 2026 GitHub's own error stopped every job
+# of a soak after three minutes: no report job ran and nobody was told. The same night a soak cancelled on purpose wrote
+# "found a seed that breaks an invariant" with 0 failed seeds. A run cannot report its own death, so this second
+# workflow looks twice a day at the newest ended soak of main (not `workflow_run`: this repository runs no command under
+# that trigger, tests/unit/test_ci_supply_chain.py):
+#   - green: nothing, and an open "did not finish" issue is closed;
+#   - a seed or a drill failed: nothing here, dst.yml's soak-report has said it;
+#   - anything else (cancelled, GitHub's error, a time limit, a shard missing): one issue, or a comment on the open one.
+# Runs no repository code: it reads the run's jobs and its soak.json over the REST API.
+name: soak-ended
+on:
+  schedule:
+    - cron: "11 6 * * *"  # after the Mac's dispatch of the soak (about 02:15 UTC); GitHub may start it hours late
+    - cron: "41 14 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: soak-ended
+  cancel-in-progress: false
+jobs:
+  report:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read  # the ended run's jobs
+      issues: write  # to open, comment on or close the one issue
+    steps:
+      - name: say that the soak did not finish, or that a later one did
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          for ev in schedule workflow_dispatch; do  # as release.yml: each kind by name (O8-6)
+            gh api "repos/$REPO/actions/workflows/dst.yml/runs?branch=main&status=completed&event=$ev&per_page=5" \
+              --jq '.workflow_runs[] | "\(.created_at) \(.id) \(.head_sha) \(.conclusion) \(.html_url)"'
+          done | sort | tail -n 1 > newest.txt
+          read -r _ RUN SHA CONCLUSION URL < newest.txt || { echo "no soak has ended yet"; exit 0; }
+          title="The nightly soak did not finish"
+          open=$(gh issue list --repo "$REPO" --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          if [ "$CONCLUSION" = success ]; then
+            [ -z "$open" ] || gh issue close "$open" --repo "$REPO" --comment "A later soak finished green on \`${SHA:0:8}\`: $URL"
+            exit 0
+          fi
+          gh api --paginate "repos/$REPO/actions/runs/$RUN/jobs?per_page=100" --jq '.jobs[] | "\(.name)\t\(.conclusion)"' > jobs.txt
+          if grep -qP '^soak-report\tsuccess$' jobs.txt; then echo "a finding: dst.yml has said it"; exit 0; fi
+          if [ -n "$open" ] && gh issue view "$open" --repo "$REPO" --json body,comments --jq '.body, .comments[].body' | grep -qF "$URL"
+          then echo "run $RUN is said already in #$open"; exit 0; fi
+          {
+            echo "A nightly soak on main was broken off before it ended (**$CONCLUSION**). It found nothing and proves nothing:"
+            echo "this is no failing seed. The release gate reads the newest soak, so it makes no release until another"
+            echo "one has finished green."
+            echo
+            echo "- commit: \`$SHA\`"
+            echo "- run: $URL"
+            echo "- its soak jobs: $(grep -E 'soak' jobs.txt | sed 's/\t/ /' | paste -sd ';' | sed 's/;/; /g' || true)"
+            echo
+            echo "Stopped on purpose, or GitHub's own error: start one again (Actions > dst > Run workflow, main)."
+          } > issue.md
+          if [ -n "$open" ]; then gh issue comment "$open" --repo "$REPO" --body-file issue.md
+          else gh issue create --repo "$REPO" --title "$title" --body-file issue.md --label bug --label team:qa-ops; fi

@@ -48,7 +48,7 @@ jobs:
   report:
     # audit 8 (#2067): a red run opens an issue (or comments on the open one). Runs no repository code
     needs: guard
-    if: always() && needs.guard.result == 'failure' && github.ref == 'refs/heads/main'
+    if: always() && (needs.guard.result == 'failure' || needs.guard.result == 'cancelled') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -59,14 +59,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           COMMIT: ${{ github.sha }}
+          RESULT: ${{ needs.guard.result }}  # a job past its time limit ends as `cancelled` (T9-4)
         run: |
           {
             echo "The weekly check of main's ruleset and CODEOWNERS is red. The summary of the run says what differs."
             echo
             echo "- commit: \`$COMMIT\`"
             echo "- run: $RUN_URL"
+            [ "$RESULT" != cancelled ] || echo "- cut off (its time limit, a newer run or a person): not a finding by itself"
           } > issue.md
-          title="Weekly GitHub guard is red"
+          title="Weekly GitHub guard is red or did not finish"
           open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
           if [ -n "$open" ]; then
             gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body-file issue.md
