@@ -5,6 +5,7 @@
 // one thing); the retired page's "My lists" address keeps working.
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
+import { Go } from "./Signs";
 import { RadioGroup } from "./ConfigControls";
 import { StockBadge } from "./StockBadge";
 import { GroupBody } from "./GroupCard";
@@ -25,7 +26,7 @@ export function ListPicker({ value, onChange }: { value: string | null; onChange
   if (lists.isPending) return <span className="sk rules-sk-tiles" role="status" aria-label="Loading your lists" />;
   if (lists.isError) return <p className="muted rules-note">{isMissingFunction(lists.error) ? "Saved lists need a database update that isn't applied yet." : `Couldn't load your lists: ${rpcErrorText(lists.error)}`}</p>;
   const saved = lists.data.lists;
-  if (!saved.length) return <p className="muted rules-note">You have no saved lists yet. Make one in <Link to={MY_LISTS}>My lists ›</Link>, or choose “A theme” to start from one.</p>;
+  if (!saved.length) return <p className="muted rules-note">You have no saved lists yet. Make one in <Link to={MY_LISTS}>My lists<Go /></Link>, or choose “A theme” to start from one.</p>;
   return (
     <RadioGroup label="My lists" className="gc-grid" optClass="gc" value={value} onChange={onChange}
       options={saved.map((l) => {
@@ -61,7 +62,7 @@ export function ListCheck({ items, info, retry, editLink = true, holds = null }:
         ))}
       </ul>
       <span className="sr-only" role="status">{said}</span>
-      {editLink && <p className="muted rules-note">To change this list, edit it in <Link to={listHref(info.name)}>My lists ›</Link></p>}
+      {editLink && <p className="muted rules-note">To change this list, edit it in <Link to={listHref(info.name)}>My lists<Go /></Link></p>}
     </div>
   );
 }

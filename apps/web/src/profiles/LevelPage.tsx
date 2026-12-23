@@ -3,6 +3,7 @@
 // else is kaibo default, locked, behind one row (open in a right column on desktop). Switching the filter off asks first in a
 // sheet; when off the row carries "Market filter off" and the start button says so. The switch is live only when the
 // server's capability list says the engine reads the market filter per run (#1906); otherwise it is greyed and on.
+import { Back } from "../components/Back";
 import { useState } from "react";
 import type React from "react";
 import type { Level } from "../lib/api";
@@ -97,8 +98,7 @@ export function LevelPage({ kind, s, back }: { kind: "guided" | "flexible"; s: P
   return (
     <div className={`pf-level pf-k-${kind}`}>
       <div className="pf-level-main">
-        <button type="button" className="linkbtn pf-back" onClick={back}>‹ Profiles</button>
-        <div className="pf-hdr"><h1 className="pf-h1" id="pf-level-h">How bold?</h1>
+        <div className="pf-hdr"><Back onClick={back} label="Profiles"><h1 className="pf-h1" id="pf-level-h">How bold?</h1></Back>
           <span className="pf-kind"><svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d={KIND_ICON[kind]} /></svg>{title}</span></div>
         <section className="lc pf-dialbox" aria-labelledby="pf-level-h">
           <LevelGauge level={level} onChange={setLevel} />

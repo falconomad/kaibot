@@ -3,6 +3,7 @@
 // run, start); Guided and Flexible open their page (F2, #1912); Custom opens its set-up (F3, #1913) once that page is in
 // this build. With no profiles on the server yet (migration 0103 not applied) the picker is read-only apart from
 // kaibo default, which starts as runs did before profiles.
+import { Back } from "../components/Back";
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Logo } from "../components/Logo";
@@ -65,8 +66,8 @@ export function Onboarding() {
           : s.caps.isError ? <ErrorState what="The profiles" error={s.caps.error} retry={() => { void s.caps.refetch(); }} />
           : kindPage ? kindPage(s, () => setPage(null))
           : <>
-            {!first && <button type="button" className="linkbtn pf-back" onClick={() => nav(-1)}>‹ Cancel</button>}
-            <h1 id="pf-h" className="pf-h1">{first ? PICKER_WORDS.first : PICKER_WORDS.more}</h1>
+            {first ? <h1 id="pf-h" className="pf-h1">{PICKER_WORDS.first}</h1>
+              : <Back onClick={() => nav(-1)} label="Cancel" name="Cancel"><h1 id="pf-h" className="pf-h1">{PICKER_WORDS.more}</h1></Back>}
             <p className="pf-lead">{first ? `${PICKER_WORDS.more} ` : ""}{PICKER_WORDS.lead}</p>
             {!s.profilesLive && <p className="pf-cap" role="note">{PICKER_WORDS.notLive}</p>}
             <ProfilePicker selected={kind} onSelect={setKind} unavailable={unavailable} labelledBy="pf-h" />

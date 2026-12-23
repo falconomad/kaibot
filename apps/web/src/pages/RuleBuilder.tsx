@@ -13,6 +13,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Cross, Go } from "../components/Signs";
+import { Back } from "../components/Back";
 import { useRunCtx } from "../components/Shell";
 import { Sheet } from "../components/Sheet";
 import { RadioGroup } from "../components/ConfigControls";
@@ -146,7 +148,7 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
         edit(() => setFields((f) => ({ ...f, universe: "list", list: nm, listId: lib.data?.lists.find((l) => l.name === nm)?.id ?? null })));
       }} />}
       {pick === "list" && <>
-        {fromTheme && fields.list === fromTheme && <p className="themes-done" role="status">Saved as your list “{fromTheme}”. <Link to={listHref(fromTheme)}>Edit it in My lists ›</Link></p>}
+        {fromTheme && fields.list === fromTheme && <p className="themes-done" role="status">Saved as your list “{fromTheme}”. <Link to={listHref(fromTheme)}>Edit it in My lists<Go /></Link></p>}
         <ListPicker value={fields.list} onChange={(v) => edit(() => setFields((f) => ({ ...f, list: v, listId: lib.data?.lists.find((l) => l.name === v)?.id ?? null })))} />
         {listNote && <p className="rules-note rules-fit" role="status">{listNote}{fittedNote}</p>}
         {check.info && <ListCheck items={check.items} info={check.info} retry={check.retry} holds={fields.enterN} />}
@@ -159,7 +161,7 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
           const id = fields.signals[i], s = id ? menu.find((x) => x.id === id) : null;
           return id ? (
             <button key={i} type="button" className="full" onClick={() => { setSigFull(false); edit(() => setFields((f) => ({ ...f, signals: toggleSignal(f.signals, id) }))); }}>
-              <i aria-hidden="true">{i + 1}</i><span><span className="sr-only">Remove </span>{s?.title ?? id}</span><span aria-hidden="true">×</span></button>
+              <i aria-hidden="true">{i + 1}</i><span><span className="sr-only">Remove </span>{s?.title ?? id}</span><Cross /></button>
           ) : <span key={i}><i aria-hidden="true">{i + 1}</i><span>{i === 0 ? "tap a card below" : "add one more, if you like"}</span></span>;
         })}
       </div>
@@ -301,14 +303,12 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
     <>
       {phone ? (
         // B7-3 (#1620): one line on a phone: back, the rule's name as the title, and the save state as a dot
-        <div className="rules-top">
-          <Link to={RULES} className="rules-top-back" aria-label="Back to Rules">‹</Link>
+        <Back to={RULES} label="Rules">
           <h1 className="page-title rules-top-title"><span className="sr-only">{title}: </span>{name.trim() || autoName(fields)}</h1>
           <SaveDot save={save} local={rule?.local === true} />
-        </div>
+        </Back>
       ) : <>
-        <p className="rules-back"><Link to={RULES}>‹ Rules</Link></p>
-        <h1 className="page-title">{title}</h1>
+        <Back to={RULES} label="Rules"><h1 className="page-title">{title}</h1></Back>
         {nameField}
       </>}
       {fresh ? (

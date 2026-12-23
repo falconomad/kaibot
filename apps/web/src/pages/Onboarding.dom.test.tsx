@@ -77,7 +77,7 @@ describe("the picker", () => {
     expect(cards[1].getAttribute("aria-label")).toMatch(/^Guided. Pick how bold. kaibo does the rest. You choose 1 thing: the level. All 12 safety nets on and locked./);
     expect(page()).toContain("Start your first paper run");
     expect(page()).toContain("Results are labelled Custom paper run: not tested.");
-    expect(button("‹ Cancel")).toBeUndefined(); // the first run: nowhere to go back to
+    expect(document.querySelector(".bk")).toBeNull(); // the first run: nowhere to go back to
   });
 
   it("arrow keys move and select, skipping a card that cannot be chosen; one tab stop", async () => {

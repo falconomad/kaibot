@@ -584,6 +584,7 @@ class StoreLoader:
 
     def _missing(self, k: date, now: datetime) -> str | None:
         """`available` without the hold: what the store itself lacks for session k."""
+        from kaibot.ingest.daily_bars import complete_path, read_complete, refused_reason
         from kaibot.ingest.daily_store import DailyStore
 
         store = DailyStore(self.root / "daily")
@@ -604,8 +605,6 @@ class StoreLoader:
         # "fetch complete" marker of scripts/fetch_daily.py, session k is ready only when the last complete run
         # reached it (a fetch still running at 98% coverage is not finished: its tail names and its corporate
         # actions are missing). A store without the marker (filled before #848) is read as before
-        from kaibot.ingest.daily_bars import complete_path, read_complete
-
         done = read_complete(self.root / "daily")
         if done is None and self.wide:  # #849: the full index only on a store whose last full fetch finished
             return (f"the full-index live universe (#849) needs the daily fetch's completion marker "
@@ -616,8 +615,9 @@ class StoreLoader:
             if not through:
                 return f"the daily store's fetch marker {complete_path(self.root / 'daily')} cannot be read"
             if str(through) < str(k):
-                return (f"the daily fetch for {k} has not finished (the last complete run reached {through}; "
-                        "run ./scripts/fetch_daily.sh)")
+                return refused_reason(self.root / "daily", k) or (  # D9-2: the true reason and cure
+                    f"the daily fetch for {k} has not finished (the last complete run reached {through}; "
+                    "run ./scripts/fetch_daily.sh)")
             # #1235 (data lane hand-off): the marker says how many live keys hold k; the loader reads that number
             # instead of assuming it (a marker without it, written before #1235, reads as before)
             live, holding = done.get("live"), done.get("holding")

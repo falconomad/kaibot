@@ -24,7 +24,8 @@ What happens now:
   lines, which fetch_daily.sh sends as one `/fail` ping: an open revision hold (once per hold), a second-source
   WARN, a holdings WARN, and either source UNAVAILABLE / UNREADABLE on `UNAVAILABLE_NIGHTS` nights in a row (a
   check that never runs is no check), said again only every `REMIND_NIGHTS` nights (audit 8, D8-9: nightly, it would
-  hide the alarms that need someone the same day). The consecutive count is kept per ET night in
+  hide the alarms that need someone the same day). A night is the session its prices are for (`night_of`), so the
+  job's runs at 21:15 and 01:45 ET are one night (D9-3). The consecutive count is kept per night in
   <daily>/check/alarms_state.json, so a second run on the same night (the engine's own fetch) neither counts twice nor
   pings twice.
 
@@ -37,9 +38,7 @@ import json
 from collections.abc import Mapping
 from datetime import UTC, date, datetime
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
-ET = ZoneInfo("America/New_York")
 HOLD = Path("check") / "revisions_hold.json"  # under the daily store root
 STATE = Path("check") / "alarms_state.json"
 HOLD_EXIT = 4  # scripts/fetch_daily.py's exit code while a revision hold is open (1: failed, 3: integrity)
@@ -154,16 +153,26 @@ def verdict_of(line: str) -> str:
     return head if head.isalpha() else ""
 
 
+def night_of(now: datetime) -> date:
+    """D9-3 (audit 8): the night a run belongs to: the last session complete at `now`. The job's 01:45 ET run and the
+    engine's morning repeats belong to the evening before, not to a new New York date."""
+    from kaibot.ingest import daily_bars as db
+
+    return db.last_session(db.complete_through(now))
+
+
 def night_alarms(root: Path, now: datetime, second_source: str, holdings: str,
                  revisions_only: bool = False) -> list[str]:
     """The alarm lines of tonight's checks (empty: nothing to send), updating <daily>/check/alarms_state.json.
     `second_source` and `holdings` are the last lines the two checks printed (their verdict first);
     `revisions_only`: the download stopped on a hold, the two checks did not run (nothing is counted for them)."""
-    night = now.astimezone(ET).date()
+    night = night_of(now)
     p = Path(root) / STATE
     state = _read(p) or {}
     if state.get("unreadable"):
         state = {}
+    # the night of the last run, from its time: a state file written before D9-3 names New York dates
+    before = night_of(datetime.fromisoformat(state["at"])) if state.get("at") else None
     out: list[str] = []
 
     hold = active_hold(root)
@@ -178,9 +187,8 @@ def night_alarms(root: Path, now: datetime, second_source: str, holdings: str,
                                      ("holdings", holdings, "WARN", "UNREADABLE")):
         v = verdict_of(line) or missing  # no line at all: the check did not run
         s = dict(state.get(name) or {})
-        if s.get("night") != night.isoformat():  # first run of this night: count it
-            prev = s.get("night")
-            consecutive = prev is not None and _next_night(date.fromisoformat(prev)) >= night
+        if before != night or not s:  # first run of this night: count it
+            consecutive = before is not None and _next_night(before) >= night
             s["missing_nights"] = (int(s.get("missing_nights") or 0) + 1 if consecutive else 1) if v == missing \
                 else 0
             s["night"], s["verdict"], s["alarmed"] = night.isoformat(), v, False

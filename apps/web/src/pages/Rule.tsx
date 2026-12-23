@@ -9,6 +9,7 @@
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { Back } from "../components/Back";
 import { engineChip, livePot, useRunCtx } from "../components/Shell";
 import { engineDetail, experimentsOf, Whole } from "../components/Experiment";
 import { Sheet } from "../components/Sheet";
@@ -69,7 +70,7 @@ export function Rule() {
   return (
     <>
       {/* page map v6 (#1600): the current rule's page, under the Rules tab */}
-      <p className="rule-back"><Link to="/rule/rules">‹ Rules</Link></p>
+      <Back to="/rule/rules" label="Rules" />
       <div className="rule-cols">
         <div className="rule-col">
           <RuleCard exp={exp} sendDay={weekly?.send ?? null} ended={bookEnded ? line : null} runEnded={runEnded ? run : null} level={levelPlan(run, overview?.segments).current ?? run.level ?? null} halted={halted} />

@@ -2,7 +2,9 @@
 // one copy in Rules › Lists (#1601, #1602: the retired Strategy page's copy is gone). The owner types or pastes any US
 // tickers; each one is checked by kb_check_ticker and shows accepted or refused with the server's reason. Only accepted
 // tickers are saved. Server text (reasons, names) is always rendered as plain text.
-import { useEffect, useRef, useState } from "react";
+import { Cross, Go } from "../components/Signs";
+import { Back } from "../components/Back";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useAnnounce } from "../lib/a11y";
 import { ListCard, ListLoading, ListRow, SectionHead, StateCard } from "../components/Cards";
 import { HueIcon } from "../components/HueIcon";
@@ -22,9 +24,6 @@ import { VIEW_ICON } from "../lib/rulesview";
 import { LIST_MIN as RULE_LIST_MIN, listFit } from "../lib/rules";
 import "./lists.css";
 
-const XIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M6 6 L18 18 M18 6 L6 18" strokeLinecap="round" /></svg>
-);
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 /** Rules › Lists: New list, then each saved list as a row that opens its editor (clean-up of 22 Dec 2026). */
@@ -73,13 +72,12 @@ export function ListEditorPage({ ed, name, onGone }: { ed: ListEditor; name: str
   const waiting = name !== null && ed.cur?.name !== name && ed.save.kind !== "saved";
   const had = useRef(false);
   useEffect(() => { if (ed.cur) had.current = true; else if (had.current && ed.isNew && name !== null) { had.current = false; onGone(); } }, [ed.cur, ed.isNew]); // eslint-disable-line react-hooks/exhaustive-deps
-  const back = <p className="rules-back"><Link to="/rule/lists">‹ My lists</Link></p>;
-  if (waiting && ed.lists.isPending) return <>{back}<ListLoading rows={4} label="Loading your lists" /></>;
-  if (waiting && !ed.saved.some((l) => l.name === name)) return <>{back}<h1 className="page-title">{name}</h1><StateCard title="This list is not saved here">It may have been renamed or deleted.</StateCard></>;
+  const back = (title?: ReactNode) => <Back to="/rule/lists" label="My lists">{title}</Back>;
+  if (waiting && ed.lists.isPending) return <>{back()}<ListLoading rows={4} label="Loading your lists" /></>;
+  if (waiting && !ed.saved.some((l) => l.name === name)) return <>{back(<h1 className="page-title">{name}</h1>)}<StateCard title="This list is not saved here">It may have been renamed or deleted.</StateCard></>;
   return (
     <section aria-labelledby="ml-h" className="kb-ml">
-      {back}
-      <h1 id="ml-h" className="page-title">{ed.isNew ? "New list" : ed.cur?.name ?? ed.name}</h1>
+      {back(<h1 id="ml-h" className="page-title">{ed.isNew ? "New list" : ed.cur?.name ?? ed.name}</h1>)}
       {listsMissing && <span className="muted" style={{ fontSize: "var(--t-sm)" }}>Saved lists need a database update that isn't applied yet. You can still check tickers and use them.</span>}
       {ed.lists.isError && !listsMissing && <span className="loss" role="alert" style={{ fontSize: "var(--t-sm)" }}>Couldn't load your saved lists: {rpcErrorText(ed.lists.error)}</span>}
 
@@ -156,7 +154,7 @@ export function ListEditorPage({ ed, name, onGone }: { ed: ListEditor; name: str
       </div>
       {/* B7-11: after a save, the next step: a rule from this list (the builder opens with it chosen) */}
       {ed.save.kind === "saved" && ed.cur && (savedSymbols(ed.cur).length >= RULE_LIST_MIN
-        ? <p className="kb-ml-next"><Link to={`/rule/rules/new?list=${encodeURIComponent(ed.cur.name)}`} className="btn rules-btn primary">Use in a new rule ›</Link></p>
+        ? <p className="kb-ml-next"><Link to={`/rule/rules/new?list=${encodeURIComponent(ed.cur.name)}`} className="btn rules-btn primary">Use in a new rule<Go /></Link></p>
         : <p className="kb-ml-next muted" role="status">Too small for a rule yet: add {RULE_LIST_MIN - savedSymbols(ed.cur).length} more.</p>)}
       {ed.cur && <ListHistory symbols={historySymbols(ed.cur)} asked={ed.asked ?? null} />}
       {ed.cur && ed.deleteMissing() && <span className="muted" style={{ fontSize: "var(--t-sm)" }}>Deleting a list needs a database update that isn't applied yet. The list stays saved.</span>}
@@ -177,7 +175,7 @@ export function ListEditorPage({ ed, name, onGone }: { ed: ListEditor; name: str
 
 function Chip({ item: i, onDrop, onRetry, onInfo, open = false }: { item: Item; onDrop: () => void; onRetry: () => void; onInfo?: () => void; open?: boolean }) {
   const remove = (
-    <button type="button" className="kb-chip-x" aria-label={`Remove ${i.symbol}`} onClick={onDrop}><XIcon /></button>
+    <button type="button" className="kb-chip-x" aria-label={`Remove ${i.symbol}`} onClick={onDrop}><Cross /></button>
   );
   if (i.state === "checking")
     return (

@@ -1,5 +1,6 @@
 // Pieces the Custom wizard and dashboard share (#1913, #1914): the capability query, the missing state, the save line,
 // the nets-off list and the Which stocks sheet (its own lazy chunk).
+import { Go } from "../../components/Signs";
 import { Suspense, lazy } from "react";
 import type { Capabilities } from "./contract";
 import { label } from "./model";
@@ -37,7 +38,7 @@ export function NetsOff({ c, onChange }: { c: ReturnType<typeof useCustom>; onCh
     <div className="cp-netsoff">
       <b>Safety nets off: {c.offFields.length}</b>
       <ul>{c.offFields.map((f) => <li key={f.key}>{label(f)}</li>)}</ul>
-      {onChange && <button type="button" className="linkbtn" onClick={onChange}>Change ›</button>}
+      {onChange && <button type="button" className="linkbtn" onClick={onChange}>Change<Go /></button>}
     </div>
   );
 }

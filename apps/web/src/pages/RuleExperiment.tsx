@@ -3,6 +3,8 @@
 // this week's orders" had no link to it and is removed until the engine side is scheduled (git history keeps it).
 // #1474 (decision 25, 14 Dec): only a rule that passed its own test gets R7's form, also when opened by its address;
 // the server refuses the rest too (0083, KB412) and every refusal is one sentence (lib/rules.experimentRefusal).
+import { Go } from "../components/Signs";
+import { Back } from "../components/Back";
 import { newKey } from "../lib/intentkey";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
@@ -50,10 +52,9 @@ export function RuleExperiment() {
   const allowed = !!r && mayExperiment(r);
   return (
     <>
-      <p className="rules-back"><Link to={r ? ruleHref(r.id) : RULES}>‹ {r ? r.name : "Rules"}</Link></p>
-      <h1 className="page-title">Start a paper experiment</h1>
+      <Back to={r ? ruleHref(r.id) : RULES} label={r ? r.name : "Rules"}><h1 className="page-title">Start a paper experiment</h1></Back>
       {!allowed && go.data == null && (r?.experiment
-        ? <p className="banner" role="status">{experimentLine(r.experiment)}. <Link to={ruleHref(r.id)}>See {r.experiment.state === "requested" ? "or cancel " : ""}the request on the rule's page ›</Link></p>
+        ? <p className="banner" role="status">{experimentLine(r.experiment)}. <Link to={ruleHref(r.id)}>See {r.experiment.state === "requested" ? "or cancel " : ""}the request on the rule's page<Go /></Link></p>
         : <p className="banner" role="status">{r ? whyNoExperiment(r) : "This rule is not saved here."}</p>)}
       {/* #1582 (W6-20): nothing in the engine runs a paper experiment yet (0087 runs_on_paper false): say so first */}
       {(allowed || go.data != null) && <p className="banner rules-banner" role="note">{EXPERIMENT.off}</p>}
@@ -78,7 +79,7 @@ export function RuleExperiment() {
         {go.data != null && <p role="status"><b>Requested.</b> Nothing runs it yet: it would run on paper from {dateWord(start)} until {dateWord(ends)} once paper experiments are switched on.{" "}
 </p>}
         {/* B7-19 (#1677): the next screen is one clear step away: the rule's page, with the request's card */}
-        {go.data != null && <p><Link to={ruleHref(id)} className="btn rules-btn primary">See or cancel the request on the rule's page ›</Link></p>}
+        {go.data != null && <p><Link to={ruleHref(id)} className="btn rules-btn primary">See or cancel the request on the rule's page<Go /></Link></p>}
         {go.data == null && <p className="muted" style={{ margin: "0 0 var(--sp-2)" }}>On paper from {dateWord(start)}.</p>}
         {go.data == null && <button type="button" className="primary rules-cta" disabled={!tick || go.isPending} onClick={() => go.mutate()}>
           {go.isPending ? "Requesting…" : "Request it"}</button>}
