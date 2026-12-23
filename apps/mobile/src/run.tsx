@@ -8,7 +8,7 @@ import { AppState } from "react-native";
 import { defaultRun } from "@kaibot/shared/derive";
 import { dbUnreachable } from "@kaibot/shared/ownernotes";
 import { overviewPollMs, poll, STALE } from "@kaibot/shared/poll";
-import { noteRead } from "@kaibot/shared/readfrom";
+import { noteRead } from "@kaibot/shared/commandstore";
 import { serverNow } from "@kaibot/shared/serverclock";
 import { type PageLink, type RunCtx, shellFacts } from "@kaibot/shared/shellstate";
 import type { Snapshot } from "@kaibot/shared/snapshot";

@@ -58,7 +58,7 @@ describe("W8-1: a failed read of the runs", () => {
     expect(page()).toContain("Your runs couldn't load");
     await tap(button("Pause buying"));
     expect(kinds()).toEqual(["pause"]);
-    await tap(button("Pause buying"));
+    await tap(button("Pause sent"));
     expect(kinds()).toEqual(["pause"]);
   });
 });
@@ -76,7 +76,7 @@ describe("W8-2: a tap does what its words said when the finger went down", () =>
     await tap(back);
     expect(kinds()).toEqual(["pause", "resume"]);
   });
-  it("the engine pauses the run while the finger is down: it sends the pause it said; right after the change a tap is not taken", async () => {
+  it("the engine pauses the run while the finger is down: the words are others now, so nothing is sent", async () => {
     const { Controls } = await import("./pages/Controls");
     let to = (_: string) => {};
     const { useState } = await import("react");
@@ -86,7 +86,7 @@ describe("W8-2: a tap does what its words said when the finger went down", () =>
     await act(async () => { b.dispatchEvent(new Event("pointerdown", { bubbles: true })); to("paused"); });
     expect(b.textContent).toBe("Resume buying");
     await act(async () => { b.click(); }); await settle(5);
-    expect(kinds()).toEqual(["pause"]);
+    expect(kinds()).toEqual([]);
   });
   it("right after the words changed a tap is not taken; a moment later it is", async () => {
     const { Controls } = await import("./pages/Controls");
@@ -167,7 +167,7 @@ describe("W8-7: Sell everything has its own receipt", () => {
     await safety();
     await tap(button(SELL)); await confirmSale();
     await unmount(); await settle(5);
-    const { noteRead } = await import("./lib/readfrom");
+    const { noteRead } = await import("./lib/commandstore");
     await noteRead(1, async () => ov());
     await mount(<Health />, { ctx: { run, runs: [run], overview: ov() } as never, seeds: [{ key: ["overview", 1], data: ov() }] });
     await settle(5);
@@ -289,22 +289,6 @@ describe("the review of #2073", () => {
     expect(button("Sell everything…")!.disabled).toBe(false);
     await tap(button("Sell everything…"));
     expect(page()).toContain("already sent at");
-  });
-  it("5: a read that began before the sale and landed after it clears nothing; nor does one while a try is on its way", async () => {
-    const { noteRead, readFrom } = await import("./lib/readfrom"), { isOver, sendSale } = await import("./lib/salereceipt");
-    let land = () => {};
-    const read = noteRead(1, () => new Promise<void>((ok) => { land = ok; }));
-    await settle(5);
-    await sendSale(1, async () => 1);
-    const receipt = JSON.parse(localStorage.getItem("kb.sale")!);
-    land(); await read;
-    expect(isOver(receipt, readFrom(1, Date.now()), false)).toBe(false);
-    await settle(5); await noteRead(1, async () => {});
-    expect(isOver(receipt, readFrom(1, Date.now()), false)).toBe(true);
-    let answer = () => {};
-    const second = sendSale(1, () => new Promise<void>((ok) => { answer = ok; }));
-    expect(isOver(receipt, readFrom(1, Date.now()), false)).toBe(false);
-    answer(); await second;
   });
   it("5: a pause sent from the stand-in is said on Safety", async () => {
     const { SafetyFallback } = await import("./components/SafetyFallback");

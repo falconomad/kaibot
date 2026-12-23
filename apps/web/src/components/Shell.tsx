@@ -15,7 +15,7 @@ import { mainNav } from "../lib/navDirection";
 import { useTabTapTop } from "./tabtop";
 import { ErrorState } from "./States";
 import { STALE, overviewPollMs, poll } from "../lib/poll";
-import { noteRead } from "../lib/readfrom";
+import { noteRead } from "../lib/commandstore";
 import type { Snapshot } from "../lib/snapshot";
 import { type Experiment, experimentTag, experimentsFrom, multiDayFrom } from "../lib/experiment";
 import { ExperimentSheetBody, engineDetail } from "./Experiment";

@@ -41,7 +41,7 @@ test("without stored figures the pages wait", async () => {
 
 function Controls() {
   const c = useControls(RUN, overview());
-  return <><T accessibilityRole="button" onPress={c.togglePause}>pause</T><T accessibilityRole="button" onPress={c.sellEverything}>sell</T><T testID="error">{c.error ?? ""}</T></>;
+  return <><T accessibilityRole="button" onPress={c.onMain.tap}>pause</T><T accessibilityRole="button" onPress={c.sellEverything}>sell</T><T testID="error">{c.error ?? ""}</T></>;
 }
 test("Pause buying and Sell everything pressed offline: refused at once in one sentence, nothing sent, nothing sent later", async () => {
   onlineManager.setOnline(false);

@@ -21,18 +21,18 @@ export function Controls({ run, overview, dbDown, caption = pauseCaption(false, 
     <View testID="controls" style={{ gap: t.space[2] }}>
       {c.ended ? <T>{endedText(run)}</T> : (
         <>
-          <Button full primary label={c.toggling ? CONTROL_WORDS.sending : c.main.label} busy={c.busy} disabled={c.main.off} onPressIn={c.touchPause} onPress={c.togglePause} testID="pause"
+          <Button full primary label={c.toggling ? CONTROL_WORDS.sending : c.main.label} busy={c.busy} disabled={!c.main.on} onPressIn={c.onMain.down} onPressOut={c.onMain.up} onPress={c.onMain.tap} testID="pause"
             icon={c.toggling ? undefined : <Icon d={TILE_ICON[c.main.kind === "pause" ? "pause" : "play"]} size={19} stroke={2.6} color={t.c.onSea} />} />
           <T size="cap" tone="text2" style={small}>{caption}</T>
         </>
       )}
       {c.line && <T size="cap" tone={c.line.tone === "warn" ? "amber" : "text2"} style={small} accessibilityLiveRegion="polite" testID="pause-line">{c.line.text}</T>}
-      {c.takeBack && !c.ended && <Button small label={c.takeBack.label} disabled={c.busy} onPress={c.takeBack.press} style={{ alignSelf: "center" }} testID="take-back" />}
+      {c.back && !c.ended && <Button small label={c.back.label} disabled={c.busy} onPressIn={c.onBack.down} onPressOut={c.onBack.up} onPress={c.onBack.tap} style={{ alignSelf: "center" }} testID="take-back" />}
       {c.moved && <T size="sm" tone="amber" accessibilityRole="alert">{c.moved}</T>}
       {c.error && <T size="sm" tone="down" accessibilityRole="alert">{c.error}</T>}
       {c.sellRow && <View style={{ marginTop: t.space[3] }}><ListCard><ListRow danger icon="exit" tone="red" title={c.sellRow} sub={SELL_NOTE} label={c.sellRow} hint={SELL_NOTE} onPress={() => c.setConfirm(true)} testID="sell-all" /></ListCard></View>}
       <FlattenSheet c={c} />
-      {c.flat !== "none" && !c.ended && (
+      {c.flatText && !c.ended && (
         <StatusRow tone={c.flat === "sent" ? "info" : "warn"}><T size="sm"><T size="sm" weight="600">{c.flatText}</T>{c.flat === "waiting" ? ` ${FLATTEN_MORE}` : ""}</T></StatusRow>
       )}
       {c.levelLine && <T size="cap" tone="text2" style={small}>{c.levelLine}</T>}
