@@ -23,15 +23,25 @@ export function said<T>(e: unknown, other: T): T | string {
   return m === NOT_SENT || m === NO_ANSWER ? m : other;
 }
 
+/** A read ends too, as on the phones: without an end a page would wait for ever and its polling would stop behind it (audit 8, W8-6). */
+const READ_MS = 15_000;
+const NO_REPLY = "Network request failed: no answer within 15 seconds";
+/** A failed read is tried once more, but not one that was waited for in full. */
+export const again = (failures: number, e: unknown) => failures < 1 && (e as { message?: unknown } | null)?.message !== NO_REPLY;
+
 type Answer = { data: unknown; error: { message: string; code?: string; hint?: string | null } | null };
 /** Send a write now or not at all. `call`: the request, which a postgrest builder lets us give up on. The 20 s are for all
  *  of it: a sign-in that has to be renewed first may never answer, and one that answers late must not send the write then
  *  (the clients look at the signal again before they send: lib/supa.ts, apps/mobile/src/supabase.ts). */
 export async function sendNow(call: () => PromiseLike<Answer>): Promise<Answer> {
   refuseOffline();
+  return within(call, ANSWER_MS, NO_ANSWER);
+}
+export const readInTime = (call: () => PromiseLike<Answer>) => within(call, READ_MS, NO_REPLY);
+async function within(call: () => PromiseLike<Answer>, ms: number, words: string): Promise<Answer> {
   const stop = new AbortController();
   let t: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_ok, no) => { t = setTimeout(() => { no(new Error(NO_ANSWER)); stop.abort(); }, ANSWER_MS); });
+  const late = new Promise<never>((_ok, no) => { t = setTimeout(() => { no(new Error(words)); stop.abort(); }, ms); });
   try {
     const q = call() as PromiseLike<Answer> & { abortSignal?: (s: AbortSignal) => PromiseLike<Answer> };
     return await Promise.race([q.abortSignal ? q.abortSignal(stop.signal) : q, late]);

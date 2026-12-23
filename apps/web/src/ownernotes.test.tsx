@@ -123,7 +123,9 @@ describe("N9: the database out of reach is its own state", () => {
     expect(t).not.toContain(DB_DOWN);
   });
   it("the shell shows a strip when the overview fails at the connection with older figures on screen", () => {
-    expect(shellSrc).toContain("{o && overview.isError && dbUnreachable(overview.error) && (");
+    // the overview at the connection, or (audit 8, W8-1) the list of runs that could not be read again
+    expect(shellSrc).toContain("const dbDown = !!o && overview.isError && dbUnreachable(overview.error);");
+    expect(shellSrc).toContain("const gone = dbDown ? overview.error : runs.isError ? runs.error : null;");
     expect(shellSrc).toContain('<div className="riskstrip warn db-down" role="status">');
   });
 });

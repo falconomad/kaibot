@@ -1,6 +1,7 @@
 """Audit 8 (review of #2082): an open revision hold stops NEW decisions only. A decision already in the journal is sent,
 sales and buys, also by an engine that restarted since. After a restart the send reads the evening's view again; the
-loader refused it while the store was held, so the plan of the session came out empty and the decided sale was lost."""
+loader refused it while the store was held, so the plan of the session came out empty and the decided
+sale waited for a later session."""
 
 from __future__ import annotations
 

@@ -22,7 +22,7 @@ vi.mock("../lib/api", async () => {
 
 const run = paperRun({ started_on: "2026-11-16" });
 const btn = (name: string) => all<HTMLButtonElement>("button").find((b) => (b.querySelector(".lc-words b") ?? b).textContent === name);
-beforeEach(() => { reducedMotionOn(); rec.command.mockClear(); rec.book = null; });
+beforeEach(() => { localStorage.clear(); reducedMotionOn(); rec.command.mockClear(); rec.book = null; });
 afterEach(async () => { await unmount(); });
 
 describe("Sell everything confirmation", () => {

@@ -1,0 +1,204 @@
+// What the two controls say, allow and send (audit 8, W8-2, W8-7; two reviews of #2073). One pure module: no React, no
+// clock, no storage. In goes what was sent and is remembered, what the server last said and when it was asked, where the
+// finger went down, and the time; out come the words, whether a button works, what a tap sends and with which key, and
+// what the question must say. Safety, what stands in for it and the phone app all draw from here.
+//
+// The rules it keeps whatever happens (commandstate.test.ts plays random days against them):
+//  a  a tap sends what the words said when the finger went down, and only if they still say it: else nothing
+//  b  a command that was sent holds its button back for two minutes at most; a time in the future counts as over
+//  c  Sell everything can be sent again after two minutes at the latest
+//  d  while it is not known what became of a sale, the question names it with its time, answered or not
+//  e  a sale is forgotten only when a later answer of the server no longer has it, or after a day
+//  f  a new wish has a new key; a retry of the same wish that got no answer keeps its key for a minute
+import { NAME } from "../brand/brand";
+import { SENT_LABEL, lastPauseCommand, pauseControl } from "./controlwords";
+import { clock } from "./fmt";
+
+export const HOLD_MS = 2 * 60_000, RETRY_MS = 60_000, QUIET_MS = 1_000, DAY_MS = 24 * 60 * 60_000;
+/** A sale without an answer may still arrive for this long (lib/writes ANSWER_MS, and some room). */
+const ON_ITS_WAY_MS = 60_000;
+/** A finger that was never reported lifted is forgotten after this; one that was lifted, after LIFTED_MS. */
+const FINGER_MS = 30_000, LIFTED_MS = 1_000;
+const JUST_SENT_MS = 15_000;
+
+export type PauseKind = "pause" | "resume";
+export type Kind = PauseKind | "flatten_and_stop";
+/** A place in the order of what one page did: a clock can be set back, this cannot. */
+export interface Mark { page: string; n: number }
+/** A sale whose outcome is not known. `first`: when it was first asked for; `answered`: the server took one of the tries. */
+export interface Sale { run: number | null; first: number; answered: boolean; /** the key, and since when */ key: string; made: number;
+  /** the last time it was sent, and when that was answered */ tried: number; at: number | null;
+  /** the clock was set back behind it: its two minutes are over for good */ spent?: boolean; mark: Mark }
+/** The last pause or resume. `status`: the run's state when it was asked; `done`: that state was seen to change, or a later
+ *  answer of the server no longer has the command. */
+export interface Wish { run: number | null; kind: PauseKind; key: string; made: number; at: number | null; status: string | null; done: boolean; mark: Mark }
+export interface Memory { sales: Sale[]; pause: Wish | null }
+export const NOTHING: Memory = { sales: [], pause: null };
+
+export interface Command { kind: string; ts: string; payload: Record<string, unknown> }
+export interface Facts {
+  now: number;
+  /** the next place in this page's order */ mark: Mark;
+  /** the server's clock minus this one's */ skew: number;
+  /** the run on the screen, by the list of runs; null: none could be read */ run: { id: number; status: string } | null;
+  /** the last overview; null: none. `landed` 0: when it came is not known. `from`, `n`: when it was asked for, by the clock and in
+   *  this page's order; 0: not known */
+  overview: { status: string; pending: readonly Command[]; landed: number; from: number; n: number } | null;
+  /** what the engine is doing with a sale the overview lists (lib/startstate flattenState) */
+  engine?: "none" | "sent" | "waiting" | "engine_off";
+  /** the command on its way from this page */ sending: Kind | null;
+}
+/** The finger and the words it saw. */
+export interface Hand {
+  down: { button: "main" | "back"; label: string; ok: boolean; at: number; lifted: number | null } | null;
+  main: { label: string; since: number }; back: { label: string; since: number };
+  /** the run, its state, and when that was seen to change */ run: number | null; status: string | null; changed: number | null;
+}
+export const NO_HAND: Hand = { down: null, main: { label: "", since: -Infinity }, back: { label: "", since: -Infinity }, run: null, status: null, changed: null };
+
+const LIVE = ["scheduled", "running", "paused"];
+const within = (now: number, at: number, ms: number) => now - at >= 0 && now - at < ms;
+const meets = (a: number | null, b: number | null) => a === null || b === null || a === b;
+const lastTry = (s: Sale) => s.at ?? s.made;
+
+/** The overview's list, while it was read within two minutes: an old one must not hold a control back. */
+const listOf = (f: Facts) => (f.overview && (!f.overview.landed || within(f.now, f.overview.landed, HOLD_MS)) ? f.overview.pending : []);
+/** The run is over by the overview, and the list of runs does not say so yet. */
+const behind = (f: Facts) => !!f.overview && !!f.run && LIVE.includes(f.run.status) && !LIVE.includes(f.overview.status);
+const sellsIn = (list: readonly Command[]) => list.find((p) => p.kind === "flatten_and_stop");
+
+/** Was the overview asked for after this? By the page's own order; for what another page (or this one before a reload) did,
+ *  by the clock. */
+const later = (f: Facts, s: { at: number | null; made: number; mark: Mark }) => { const o = f.overview; return !!o && o.n > 0 && (s.mark.page === f.mark.page ? o.n > s.mark.n : o.from > (s.at ?? s.made) && o.from <= f.now); };
+
+/** What the server's later answers and the time settle. The same object when nothing changed. */
+export function settle(m: Memory, f: Facts): Memory {
+  const o = f.overview, id = f.run?.id ?? null;
+  const gone = (s: Sale) => !!o && later(f, s) && (s.at !== null || o.from - s.tried > ON_ITS_WAY_MS) && !sellsIn(o.pending) && !behind(f) && f.sending !== "flatten_and_stop";
+  let same = true;
+  const sales = m.sales.filter((s) => Math.abs(f.now - (s.at ?? s.tried)) < DAY_MS && !gone(s))
+    .map((s) => { if (s.spent || lastTry(s) <= f.now) return s; same = false; return { ...s, spent: true }; });
+  let pause = m.pause;
+  if (pause && !pause.done && meets(pause.run, id)) {
+    const moved = !!f.run && pause.status !== null && pause.status !== f.run.status;
+    const dropped = pause.at !== null && !!o && later(f, pause) && o.status === f.run?.status && !lastPauseCommand([...o.pending]);
+    if (moved || dropped || (pause.at ?? pause.made) > f.now) pause = { ...pause, done: true };
+    else if (pause.status === null && f.run) pause = { ...pause, status: f.run.status };
+  }
+  return same && sales.length === m.sales.length && pause === m.pause ? m : { sales, pause };
+}
+
+export interface View {
+  main: { kind: PauseKind; label: string; on: boolean };
+  /** takes back a pause or resume that waits, from its own place */
+  back: { kind: PauseKind; label: string; on: boolean } | null;
+  /** the pauses and resumes the engine has not applied, the one just sent among them (for the line under the button) */
+  pending: Command[]; sentAt: number | null;
+  sale: {
+    /** it can be asked for */ on: boolean;
+    /** the next one is another sale, not a retry */ again: boolean;
+    /** null: none is known of */ state: "sent" | "waiting" | "engine_off" | "unknown" | null;
+    /** what is said about one that was sent */ text: string | null;
+    /** what the question says of those that were sent before */ note: string | null;
+  };
+}
+const iso = (ms: number) => new Date(ms).toISOString();
+const times = (list: Sale[]) => [...new Set(list.map((s) => clock(iso(s.first))))].join(" and ");
+
+export function look(m: Memory, f: Facts): View {
+  const id = f.run?.id ?? null, list = listOf(f), paused = f.run?.status === "paused", free = f.sending === null;
+  // --- pause and resume
+  const w = m.pause && meets(m.pause.run, id) ? m.pause : null;
+  const waits = !!w && w.at !== null && !w.done && within(f.now, w.at, HOLD_MS) && (w.kind === "pause") !== paused && (!!f.run || w.kind === "pause");
+  const mine: Command[] = waits && !lastPauseCommand([...list]) ? [{ kind: w.kind, ts: iso(w.at! + f.skew), payload: {} }] : [];
+  const pending = [...list, ...mine], pc = pauseControl({ paused, pending });
+  const waiting = pc.kind === "resume" ? "pause" as const : "resume" as const;
+  const main = pc.takesBack ? { kind: waiting, label: SENT_LABEL[waiting], on: false } : { kind: pc.kind, label: pc.label, on: free };
+  // --- the sale: what this device sent, and one that only the server's list has
+  const listed = f.overview ? sellsIn(f.overview.pending) : undefined, fresh = !!sellsIn(list);
+  const known = m.sales.filter((s) => meets(s.run, id));
+  if (listed && !known.length) { const at = Date.parse(listed.ts) - f.skew, t = at > f.now && at - f.now < 5_000 ? f.now : at; known.push({ run: id, first: t, answered: true, key: "", made: t, tried: t, at: t, mark: f.mark }); }
+  const flying = f.sending === "flatten_and_stop", held = known.some((s) => !s.spent && s.at !== null && within(f.now, s.at, HOLD_MS));
+  const newest = known.reduce<Sale | null>((a, s) => (!a || lastTry(s) >= lastTry(a) ? s : a), null);
+  const again = !!newest && (newest.spent || !within(f.now, lastTry(newest), HOLD_MS));
+  // the try that is on its way now is not "before"
+  const before = [...known, ...m.sales.filter((s) => !known.includes(s))].filter((s) => !(flying && s.first === s.made && s.at === null));
+  const said = before.filter((s) => meets(s.run, id)), took = said.filter((s) => s.answered);
+  const state = fresh && f.engine && f.engine !== "none" ? f.engine : !said.length ? null
+    : took.some((s) => !s.spent && s.at !== null && (within(f.now, s.at, JUST_SENT_MS) || (behind(f) && within(f.now, s.at, HOLD_MS)))) ? "sent" as const : "unknown" as const;
+  return {
+    main, back: pc.takesBack && f.run ? { kind: pc.kind, label: pc.label, on: free } : null,
+    pending, sentAt: w && w.at !== null && within(f.now, w.at, DAY_MS) && (waits || (w.kind === "pause" && paused)) ? w.at : null,
+    sale: {
+      on: free && !held, again, state,
+      text: state === "sent" ? (f.overview ? SALE_TEXT.sent : SALE_TEXT.sent_unread) : state === "waiting" ? SALE_TEXT.waiting : state === "engine_off" ? SALE_TEXT.engine_off : state === null ? null
+        : took.length ? `Sell everything was sent at ${times(took)}. What became of it could not be read yet.`
+        : `Sell everything was sent at ${times(said)}, but no answer came. It may have arrived.`,
+      note: !before.length ? null
+        : `Sell everything was already sent at ${times(before)}${before.some((s) => s.answered) ? ", and what became of it is not known" : ", but no answer came: it may have arrived"}. If a new run was started since, this ends that one.`,
+    },
+  };
+}
+/** "Flatten and stop" between the click and the run's end (M9 1.2, #525): the engine keeps the command unapplied
+ *  until every position is sold, so "waiting for the engine" would be wrong while the engine is online. */
+// #1323: "Sell everything and end the run" in the owner's words (docs/design/content_guide.md); the command is the same
+export const SALE_TEXT = {
+  sent: `Sell everything is sent. ${NAME} picks it up within about 10 seconds.`,
+  /** no overview read: nothing has shown that it runs (audit 8, W8-3) */ sent_unread: `Sell everything is sent. ${NAME} picks it up within about 10 seconds while it runs.`,
+  waiting: "Sell everything is waiting: the sale is not complete yet, buys are blocked.",
+  engine_off: `Sell everything waits for ${NAME}: it has not checked in for more than 90 seconds.`,
+} as const;
+
+// --- the finger
+/** What is drawn now: when words change, the quiet moment begins. The same object when nothing changed. */
+export function drawn(h: Hand, v: View, f: Facts): Hand {
+  const mark = (was: Hand["main"], label: string) => (was.label === label ? was : { label, since: was.label === "" && was.since === -Infinity ? -Infinity : f.now });
+  const main = mark(h.main, v.main.label), back = v.back ? mark(h.back, v.back.label) : h.back;
+  const run = f.run?.id ?? h.run, status = f.run?.status ?? h.status;
+  const changed = run !== h.run ? null : status !== h.status && (status === "paused" || h.status === "paused") ? f.now : h.changed;
+  return main === h.main && back === h.back && run === h.run && status === h.status && changed === h.changed ? h : { ...h, main, back, run, status, changed };
+}
+const at = (v: View, b: "main" | "back") => (b === "main" ? v.main : v.back);
+const quiet = (h: Hand, b: "main" | "back", label: string, now: number) => h[b].label !== label || within(now, h[b].since, QUIET_MS);
+export function touch(h: Hand, v: View, button: "main" | "back", now: number): Hand {
+  const b = at(v, button);
+  return { ...h, down: { button, label: b?.label ?? "", ok: !!b?.on && !quiet(h, button, b.label, now), at: now, lifted: null } };
+}
+/** Lifted, slid off or taken away: a tap that belongs to it follows at once, or never. */
+export const lift = (h: Hand, now: number): Hand => (h.down && h.down.lifted === null ? { ...h, down: { ...h.down, lifted: now } } : h);
+/** A key or a screen reader has no finger. */
+export const noFinger = (h: Hand): Hand => (h.down ? { ...h, down: null } : h);
+/** Rule a. What the tap sends, or null. */
+export function tap(h: Hand, v: View, button: "main" | "back", now: number): PauseKind | null {
+  const b = at(v, button), d = h.down;
+  if (!b?.on || quiet(h, button, b.label, now)) return null;
+  if (d && (d.lifted === null ? within(now, d.at, FINGER_MS) : within(now, d.lifted, LIFTED_MS))) return d.ok && d.button === button && d.label === b.label ? b.kind : null;
+  return b.kind;
+}
+
+// --- sending
+/** Before a command goes out: what to remember and its key (rule f). `fresh`: a key nobody has used. */
+export function ask(m: Memory, f: Facts, kind: Kind, fresh: string): { memory: Memory; key: string } {
+  const run = f.run?.id ?? null;
+  if (kind !== "flatten_and_stop") {
+    const w = m.pause, status = f.run?.status ?? null;
+    if (w && w.kind === kind && w.at === null && !w.done && meets(w.run, run) && within(f.now, w.made, RETRY_MS) && (status === null || w.status === null || status === w.status)) return { memory: m, key: w.key };
+    return { memory: { ...m, pause: { run, kind, key: fresh, made: f.now, at: null, status, done: false, mark: f.mark } }, key: fresh };
+  }
+  const retry = m.sales.filter((s) => meets(s.run, run) && s.at === null && !s.spent && within(f.now, s.made, HOLD_MS)).at(-1);
+  if (retry) return { memory: { ...m, sales: m.sales.map((s) => (s === retry ? { ...s, tried: f.now, mark: f.mark } : s)) }, key: retry.key };
+  // another try of the same sale keeps the time of the first, until it is known what became of it
+  const same = m.sales.find((s) => s.run === run);
+  const next: Sale = { run, first: same && same.first <= f.now ? same.first : f.now, answered: same?.answered ?? false, key: fresh, made: f.now, tried: f.now, at: null, mark: f.mark };
+  return { memory: { ...m, sales: [...m.sales.filter((s) => s !== same), next] }, key: fresh };
+}
+export const answered = (m: Memory, key: string, now: number, mark: Mark): Memory => ({
+  sales: m.sales.map((s) => (s.key === key ? { ...s, at: now, answered: true, mark } : s)),
+  pause: m.pause?.key === key ? { ...m.pause, at: now, mark } : m.pause,
+});
+/** The command surely did not arrive (offline, or the server said no): as before it was asked. */
+export const refused = (m: Memory, was: Memory, key: string): Memory => ({
+  sales: [...m.sales.filter((s) => s.key !== key), ...was.sales.filter((s) => !m.sales.some((x) => x.key !== key && x.key === s.key))],
+  // the wish in between ends the one before it: an unanswered one is not taken up again with its old key
+  pause: m.pause?.key !== key ? m.pause : was.pause && (was.pause.key === key || was.pause.at !== null) ? was.pause : null,
+});
