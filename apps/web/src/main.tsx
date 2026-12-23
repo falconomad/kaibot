@@ -260,8 +260,8 @@ function Gate() {
 // once the first screen has its data (or after 6 s), then when the browser is idle (pwa/install.ts).
 if (import.meta.env.PROD) afterFirstData(qc, () => { void import("./pwa/start"); });
 
-// Landing from the emailed sign-in link: the glow starts where sign-in had it (lib/glow.ts). Otherwise, a signed-out
-// first load (sign-in or /register) plays sign-in's entrance, the mirror of the sign-out drift.
+// A return from the emailed sign-in link drops its marker from the address. Otherwise, a signed-out first load (sign-in or
+// /register) has sign-in's light from the first frame (lib/glow.ts).
 if (!primeGlowFromUrl()) primeGlowArrival();
 
 // D7-1 (#1660): each navigation's direction from the history index (not the address depth), on <html data-nav>, before

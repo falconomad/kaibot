@@ -1,6 +1,7 @@
-# The light theme in beige, and a glow that moves (owner, 23 Dec 2026)
+# The light theme in beige, and the glow on sign-in only (owner, 23 Dec 2026)
 
-The owner asked for "a beige or something like that", a light background but not white, and for the blue glow to move.
+The owner asked for "a beige or something like that", a light background but not white. The blue glow stays, moving, on the
+login screen only (sign-in and /register); every other page is plain, in both themes.
 
 | Token | Was | Now | For |
 | --- | --- | --- | --- |
@@ -16,6 +17,6 @@ The owner asked for "a beige or something like that", a light background but not
   light-theme pairs in `docs/design/brand/contrast_v1.md` are the old grey ones.
 - The first version (`#F1EADD`) was "too much" for the owner; this is the lighter one.
 - The dark theme is unchanged. The light launch pictures and the browser bar have the new page colour.
-- The glow makes a slow round about its place in `--d-drift` (16 s), on `translate` and `scale` only (nothing is
-  repainted), on top of the drift between pages. It stands still when the device asks for reduced motion or
-  Settings' Reduce motion is on.
+- The glow sweeps into the login screen's corner once, then makes a slow round in `--d-drift` (16 s), on `translate` and
+  `scale` only (nothing is repainted). It stands still when the device asks for reduced motion or Settings' Reduce motion
+  is on.

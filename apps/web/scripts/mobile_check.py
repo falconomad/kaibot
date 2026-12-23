@@ -235,7 +235,7 @@ WRONG_NAME = r"""(brand) => {
 
 
 GLOW_LAYER = """() => { const st = getComputedStyle(document.body, '::before');
-  return { position: st.position, z: st.zIndex, image: st.backgroundImage.slice(0, 4), transform: st.transform }; }"""
+  return { signin: document.body.dataset.glow === 'signin', drawn: st.content !== 'none', position: st.position, z: st.zIndex, image: st.backgroundImage.slice(0, 4) }; }"""
 # axe-core (dev dependency) checks text contrast on every page at every width: WCAG 2 AA, the color-contrast rule.
 AXE = (WEB / "node_modules" / "axe-core" / "axe.min.js").read_text()
 AXE_RUN = """async () => {
@@ -250,8 +250,9 @@ def check(page, name: str, w: int, metrics: str, fails: list[str]) -> dict:
     unseen = page.evaluate("[...document.querySelectorAll('a, button')].filter((e) => !e.checkVisibility()).map((e) => { const r = e.getBoundingClientRect(); return `${Math.round(r.width)}x${Math.round(r.height)}`; })")
     m["tapSmall"] = [t for t in m["tapSmall"] if t["text"] or f"{t['w']}x{t['h']}" not in unseen]
     layer = page.evaluate(GLOW_LAYER)
-    if layer["position"] != "fixed" or not layer["image"].startswith("url(") or layer["z"] != "-1":
-        fails.append(f"{name}@{w}: the page glow layer is missing or not fixed: {layer}")
+    # the blue glow is sign-in's alone (owner, 23 Dec 2026): there one fixed layer behind the page, elsewhere none
+    if layer["drawn"] != layer["signin"] or (layer["signin"] and (layer["position"] != "fixed" or not layer["image"].startswith("url(") or layer["z"] != "-1")):
+        fails.append(f"{name}@{w}: the glow is not a fixed layer on sign-in only: {layer}")
     page.evaluate(AXE)
     low = page.evaluate(AXE_RUN)
     if low:
@@ -413,17 +414,10 @@ def interact(browser, dist: pathlib.Path, now: dt.datetime, session: str, fails:
     # The logo's motion: plays once as the header first shows, is over within a second and a half, and never again:
     # not on a tab change, and not when the header is drawn anew after New run.
     later = pg.evaluate(LOGO_MOTION)
-    home_at = pg.evaluate("getComputedStyle(document.body, '::before').transform")
     pg.click("nav.tabbar a[href='/positions']")
     pg.wait_for_timeout(120)
     on_tab = pg.evaluate(LOGO_MOTION)
-    drift = pg.evaluate("document.getAnimations().filter(a => a.transitionProperty === 'transform' && a.effect?.pseudoElement === '::before')"
-                        ".map(a => Math.round(a.effect.getComputedTiming().duration))")
     pg.wait_for_timeout(700)
-    tab_at = pg.evaluate("getComputedStyle(document.body, '::before').transform")
-    print("glow drift on a tab change:", drift, "ms | moved:", home_at != tab_at, "| move:", pg.evaluate("document.body.dataset.glowMove"))
-    if drift != [600] or home_at == tab_at:
-        fails.append(f"the glow did not drift once in 600 ms on a tab change: {drift}, moved={home_at != tab_at}")
     pg.evaluate("history.pushState({}, '', '/start'); dispatchEvent(new PopStateEvent('popstate'))")
     # F1 (#1911): the start page is the profile picker: four cards, kaibo default chosen; Next opens its sheet, which
     # (the mock has a run in progress) warns that a main run sells what the run holds.
@@ -452,20 +446,6 @@ def interact(browser, dist: pathlib.Path, now: dt.datetime, session: str, fails:
     if still:
         fails.append(f"the logo keeps {still} motion parts after it has finished")
     pg.wait_for_timeout(600)
-    # The page glow (stakeholder, 16 Nov 2026): one layer fixed to the viewport, so a scroll moves content over it.
-    # The sanity check: the layer is fixed and behind everything, and after a scroll the same pixel in the bottom-left
-    # corner still shows the glow at the same strength (it did not scroll away or get repainted elsewhere).
-    glow = pg.evaluate("""() => { const st = getComputedStyle(document.body, '::before');
-      return { position: st.position, z: st.zIndex, image: st.backgroundImage.includes('radial-gradient') ? 'radial-gradient' : st.backgroundImage.slice(0, 15), att: getComputedStyle(document.body).backgroundAttachment }; }""")
-    corner = lambda: pg.screenshot(clip={"x": 2, "y": 520, "width": 1, "height": 1})  # noqa: E731
-    before = corner()
-    pg.mouse.wheel(0, 600)
-    pg.wait_for_timeout(300)
-    scrolled = pg.evaluate("scrollY")
-    print("glow layer:", glow, "| scrolled", scrolled, "px, corner pixel unchanged:", corner() == before)
-    if glow["position"] != "fixed" or glow["z"] != "-1" or not glow["image"].startswith("radial-gradient") or glow["att"] == "fixed":
-        fails.append(f"the page glow is not one fixed layer behind the page: {glow}")
-    pg.mouse.wheel(0, -600)
     # The name is written once, in src/brand/brand.ts; the built app must show that name and no other.
     name = brand_name()
     brand = pg.evaluate(BRAND_JS)
@@ -531,23 +511,18 @@ def interact(browser, dist: pathlib.Path, now: dt.datetime, session: str, fails:
     else:
         fails.append("no experiment row on Home to open the sheet")
     ctx.close()
-    # Landing from the emailed sign-in link (/?from=signin, then signed in): the glow starts at sign-in's place and
-    # drifts once to Home's, in 900 ms, and the marker leaves the address bar.
+    # Landing from the emailed sign-in link (/?from=signin, then signed in): Home is plain and the marker leaves the address.
     ctx = context(browser, now, viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
     ctx.add_init_script(session)
     ctx.route("**/*", serve(mock_data.Mock("running", now), dist, now))
     pg = ctx.new_page()
     pg.goto(audit.APP + "/?from=signin", wait_until="load")
-    start_at = pg.evaluate("[document.body.dataset.glow, getComputedStyle(document.body, '::before').transform]")
     pg.wait_for_selector("nav.tabbar")
-    pg.wait_for_timeout(60)
-    landing = pg.evaluate("document.getAnimations().filter(a => a.transitionProperty === 'transform' && a.effect?.pseudoElement === '::before')"
-                          ".map(a => Math.round(a.effect.getComputedTiming().duration))")
-    pg.wait_for_timeout(1100)
-    end_at = pg.evaluate("[document.body.dataset.glow, getComputedStyle(document.body, '::before').transform, location.search]")
-    print("sign-in landing: start", start_at, "| drift", landing, "ms | end", end_at)
-    if start_at[0] != "signin" or landing != [900] or end_at[0] != "home" or end_at[1] == start_at[1] or "from=" in end_at[2]:
-        fails.append(f"the glow did not drift once from sign-in to Home on landing: start {start_at}, drift {landing}, end {end_at}")
+    pg.wait_for_timeout(300)
+    landed = pg.evaluate("[document.body.dataset.glow, getComputedStyle(document.body, '::before').content, location.search]")
+    print("sign-in landing:", landed)
+    if landed[0] != "home" or landed[1] != "none" or "from=" in landed[2]:
+        fails.append(f"Home after a sign-in still has the glow or the marker: {landed}")
     ctx.close()
     ctx, pg, early = page(reduced=True)
     running = pg.evaluate("document.getAnimations().filter(a => a.playState === 'running').length")

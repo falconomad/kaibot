@@ -73,6 +73,6 @@ export function levelsView(run: Run, overview: Overview | undefined, current: Le
   };
 }
 export const THEME_WORDS = { title: "Theme", text: "System follows your device. Kept on this device.", label: { system: "System", dark: "Dark", light: "Light" } } as const;
-export const MOTION_WORDS = { title: "Reduce motion", text: "Stops the moving logo and background light. Also follows your system's setting." } as const;
+export const MOTION_WORDS = { title: "Reduce motion", text: "Stops the logo's repeating motion. Also follows your system's setting." } as const;
 export const ACCOUNT_LINE = "Signed in as the owner · paper money only, never real money. Also turns off notifications on this device.";
 export const DEVICE_ICON = "M5 5 H19 V15 H5 Z M2.5 19 H21.5";
