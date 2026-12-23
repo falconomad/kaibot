@@ -7,6 +7,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Back } from "../components/Back";
 import { getRule, retire, saveDraft } from "../lib/rulesApi";
 import { rulesRpc } from "../lib/rulesRpc";
 import {
@@ -73,8 +74,7 @@ export function RuleScreen() {
 
 function NotFound() {
   return (<>
-    <p className="rules-back"><Link to={RULES}>‹ Rules</Link></p>
-    <h1 className="page-title">Rule not found</h1>
+    <Back to={RULES} label="Rules"><h1 className="page-title">Rule not found</h1></Back>
     <p className="muted">This rule is not saved here. Rules kept on another device before the rule storage was ready stay on that device.</p>
   </>);
 }
@@ -120,9 +120,8 @@ export function RuleResult({ rule: r, already = false }: { rule: StoredRule; alr
   const copyIt = { label: copy.isPending ? "Copying…" : "Copy into a draft", run: () => copy.mutate() };
   return (
     <>
-      <p className="rules-back"><Link to={RULES}>‹ Rules</Link></p>
       <div className="rules-reshead">
-        <h1 className="page-title">{r.name}</h1>
+        <Back to={RULES} label="Rules"><h1 className="page-title">{r.name}</h1></Back>
         <p className="muted num" style={{ margin: 0 }}>{head}</p>
       </div>
       {/* W6-25 (#1599): the first press locked it and its answer was lost; say what happened, not "nothing was used" */}

@@ -8,7 +8,8 @@
 import "./how.css";
 import { QueryClientContext } from "@tanstack/react-query";
 import { useContext, useState } from "react";
-import { Link, useOutletContext } from "react-router-dom";
+import { useOutletContext } from "react-router-dom";
+import { Back } from "../components/Back";
 import { ListCard, ListRow, SectionHead } from "../components/Cards";
 import { Sheet } from "../components/Sheet";
 import type { RunCtx } from "../components/Shell";
@@ -27,8 +28,7 @@ export function HowItDecides() {
     <>
       {/* N7-7 (#1606): the page is "Help" everywhere (More, the footer, the menu, the browser title); its first topic is
           how kaibo decides */}
-      <Link to="/more" className="back phone-only">‹ More</Link>
-      <h1 className="page-title">Help</h1>
+      <Back to="/more" label="More" phone><h1 className="page-title">Help</h1></Back>
       <p className="muted how-lead">{HELP_LEAD}</p>
       <ol className="lc how-path" aria-label={HELP_LEAD}>
         {all.map((s, i) => { const [tone, icon] = LOOK[i]; return (

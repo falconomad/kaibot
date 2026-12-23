@@ -67,11 +67,8 @@ button.rules-cta { min-height: var(--btn); width: 100%; font-size: var(--t-md); 
 
 /* B7-3 (#1620), phones: one header line, a tappable progress row, and a bar with the rule's sentence and Back / Next
    that sticks above the tab bar (48 px items + 14 px padding + its border), so "Next" is always in view */
-.rules-top { display: flex; align-items: center; gap: var(--sp-2); min-height: 44px; margin: calc(var(--sp-1) * -1) 0 0; }
-.rules-top-back { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin-left: calc(var(--sp-3) * -1);
-  font-size: var(--t-lg); color: var(--sea-text); text-decoration: none; }
-h1.rules-top-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: var(--t-lg); line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rules-savedot { flex: none; display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--t-cap); color: var(--slate); }
+h1.rules-top-title { flex: 1 1 auto; font-size: var(--t-lg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rules-savedot { flex: none; align-self: center; display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--t-cap); color: var(--slate); }
 .rules-savedot i { width: 8px; height: 8px; border-radius: var(--r-pill); background: var(--control); }
 .rules-savedot.saved i { background: var(--ink); }
 .rules-savedot.saving i { background: transparent; border: 1.5px solid var(--slate); }

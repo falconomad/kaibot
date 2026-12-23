@@ -3,6 +3,7 @@
 // the full "why", prices, the counterfactual, the agent room's transcript and the trade. Test-only (shadow) rows are
 // off by default; the "Test only" chip turns them on (Product, 16 Nov 2026). Today's halts are listed as alerts.
 import "./activity.css";
+import { Cross, Go } from "../components/Signs";
 import { CLOSED_NOTE, type Filter, ICON, type Row, type RowSheet, type Shown, cleanSymbol, emptyText, sheetOf, showParam } from "../lib/activityview";
 import { usePortfolio } from "../lib/usePortfolio";
 import { countWords } from "../lib/portfolioview";
@@ -67,7 +68,7 @@ export function Tape() {
             <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M10.5 17 A6.5 6.5 0 1 0 10.5 4 A6.5 6.5 0 1 0 10.5 17 Z M15.5 15.5 L20 20" /></svg>
             <input type="search" value={symbol ?? ""} onChange={(e) => setSymbol(e.target.value)} placeholder="Stock" aria-label="Find a stock"
               autoCapitalize="characters" autoCorrect="off" spellCheck={false} enterKeyHint="search" maxLength={12} />
-            {symbol && <button type="button" className="act-search-x" onClick={() => setSymbol(null)} aria-label={`Only ${symbol}: show every stock`}><span aria-hidden="true">×</span></button>}
+            {symbol && <button type="button" className="act-search-x" onClick={() => setSymbol(null)} aria-label={`Only ${symbol}: show every stock`}><Cross /></button>}
           </span>
           {(a.testOnlyN > 0 || testOnly) && <button type="button" className="chip-btn" aria-pressed={testOnly} onClick={() => setTestOnly(!testOnly)}
             title="Rules that are only measured, never traded">Test only{a.testOnlyN ? ` · ${a.testOnlyN}` : ""}</button>}
@@ -75,7 +76,7 @@ export function Tape() {
       </section>
       {a.lastPlan && <p className="muted last-plan" style={{ margin: "0 0 var(--sp-2)" }}>{a.lastPlan}</p>}
       {q.isPending ? <ListLoading rows={7} label="Loading the activity" /> : q.isError ? <ErrorState compact what="The activity" error={q.error} retry={() => q.refetch()} /> : !rows.length ? (
-        <Empty next={a.emptyNext} action={!a.any && run.kind === "paper" ? <Link to="/rule">What the rule does ›</Link> : undefined}>{emptyText({ replay: run.kind === "replay", symbol, any: a.any })}</Empty>
+        <Empty next={a.emptyNext} action={!a.any && run.kind === "paper" ? <Link to="/rule">What the rule does<Go /></Link> : undefined}>{emptyText({ replay: run.kind === "replay", symbol, any: a.any })}</Empty>
       ) : (
         <div role="region" aria-label={a.label} className="act-days">
           {days(a.shown).map((d) => (
