@@ -46,4 +46,6 @@
   .shell:has(.riskstrip.breach, .topnav a.active[href="/safety"]) header.top .ts-chip.quiet :is(.trading-dot, .trading-short, .strip-next) { display: none; }
   .shell:has(.riskstrip.breach, .topnav a.active[href="/safety"]) header.top .ts-chip.quiet .trading-mk { display: inline; }
 }
+/* 320 to 360 px: "next Tue 29 Dec", the whole day; screen readers still hear "next decision" */
+@media (max-width: 360px) { header.top .ts-chip .strip-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 .trading-line .strip-next { color: var(--slate); white-space: pre; overflow: hidden; text-overflow: ellipsis; min-width: 0; }

@@ -112,7 +112,7 @@ export function Live() {
                 that range's change, so the buttons show a result and not only another line */}
             <Tick value={allTime} from={src} className={tone(allTime)}>{signedMoney(allTime)} all time <span className="home-pct">({changePct(pot, run.amount_usd) || "0.0%"})</span></Tick>
             {rangeChange ? <span className={`home-range ${tone(rangeChange.usd)}`} role="status">{signedMoney(rangeChange.usd)} {rangeChange.words} <span className="home-pct">({rangeChange.pct})</span></span>
-              : live && <Tick value={live.dayPnl} from={src} className={tone(live.dayPnl)}>{signedMoney(live.dayPnl)} {live.dayLabel} <span className="home-pct">({pctPrecise(live.dayPct)})</span></Tick>}
+              : live && live.dayPnl !== null && <Tick value={live.dayPnl} from={src} className={tone(live.dayPnl)}>{signedMoney(live.dayPnl)} {live.dayLabel} <span className="home-pct">({pctPrecise(live.dayPct ?? 0)})</span></Tick>}
             {/* #1332 c: the first screen keeps the same amount in SPY; the raw S&P 500 lead (fully invested) is in Details.
                 Only a line without the invested share (before the ledger sent it) still says the S&P 500 lead here. */}
             {vsSame === null && <span className="muted desk-only">{vsSpyText(vsSpy, spyAt, true, end?.spyGap)}</span>}

@@ -245,6 +245,9 @@ describe("Home's line (owner, 23 Dec 2026)", () => {
   it.each([
     ["Next: weekly orders on Wed 2 Dec at 15:50 ET (21:50 your time)", "Next: weekly orders Wed 2 Dec, 21:50"],
     ["Next: weekly orders on Wed 2 Dec at 15:50 ET; buys are on hold now, daily prices failed a check", "Next: weekly orders Wed 2 Dec, 15:50 ET"],
+    ["Next: orders go out today at 15:50 ET (21:50 your time); buys on hold, daily prices failed a check", "Next: orders today, 21:50; buys on hold"],
+    ["Next: orders go out now, until 15:57 ET (21:57 your time); buys on hold, daily prices failed a check; the decision after that waits for the prices for Tue 24 Nov", "Next: orders now, until 21:57; buys on hold"],
+    ["Next: orders go out late, on Mon 28 Dec at 15:50 ET (21:50 your time); buys on hold, reason not known here", "Next: orders late, Mon 28 Dec; buys on hold"],
     ["Next: orders go out on Fri 27 Nov at 12:50 ET (Sat 04:50 your time)", "Next: orders go out Fri 27 Nov, 12:50 ET"],
     ["Next: orders go out late, on Mon 28 Dec at 15:50 ET (21:50 your time)", "Next: orders go out late, Mon 28 Dec, 21:50"],
     ["Next: orders go out now, until 15:57 ET (21:57 your time)", "Next: orders go out now, until 21:57"],

@@ -697,7 +697,9 @@ HONEST_JS = r"""() => { const t = document.querySelector('header.top'), c = t.qu
   return { rows: Math.round(t.getBoundingClientRect().height), headerWide: t.scrollWidth > t.clientWidth, chipWhole: c.scrollWidth <= c.clientWidth,
     chipRight: Math.round(c.getBoundingClientRect().right), tone: [...c.classList].filter((x) => ['ok', 'calm', 'warn', 'red'].includes(x))[0] || null,
     compact: shown, reason: d('.trading-reason'), name: (() => { const x = c.cloneNode(true); x.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove()); return x.textContent.replace(/\s+/g, ' ').trim(); })(), tip: c.getAttribute('title'),
-    caption: box('.chart-caption'), same: box('.home-same'), next: box('.home-next'), earnings: [...document.querySelectorAll('.er p.er-empty')].map((e) => e.innerText.trim()), erRows: [...document.querySelectorAll('.er .er-row')].map((e) => e.innerText.replace(/\s+/g, ' ').trim()),
+    caption: box('.chart-caption'), same: box('.home-same'), next: box('.home-next'), nextFull: (document.querySelector('.home-next .next-full')?.textContent || '').trim(),
+    nextShort: (() => { const e = document.querySelector('.home-next .next-short'); if (!e) return null; const r = e.getBoundingClientRect(), p = e.parentElement.getBoundingClientRect();
+      return { text: e.innerText.trim(), whole: r.width > 1 && r.left >= p.left - 1 && r.right <= p.right + 1, lines: e.getClientRects().length }; })(), earnings: [...document.querySelectorAll('.er p.er-empty')].map((e) => e.innerText.trim()), erRows: [...document.querySelectorAll('.er .er-row')].map((e) => e.innerText.replace(/\s+/g, ' ').trim()),
     erInside: (() => { const e = document.querySelector('.er'); if (!e) return null; const r = e.getBoundingClientRect(); return r.right <= innerWidth + 1 && e.scrollWidth <= e.clientWidth + 1; })(),
     overflow: document.documentElement.scrollWidth > innerWidth + 1, w: innerWidth }; }"""
 
@@ -727,7 +729,11 @@ def honest_texts(browser, dist: pathlib.Path, now: dt.datetime, session: str, fa
         if re.search(r"_|Buying|nothing blocks|no new entries", f"{m['name']} {m['tip']} {m['compact']} {(m['next'] or {}).get('text', '')}"):
             bad.append(f"an engine code or the old all-clear is on the page: {m['name']!r} / {m['tip']!r} / {m['next']}")
         nx = m["next"]
-        if not nx or nx["hidden"] or not nx["inside"] or not re.fullmatch(r"Next: orders go out today at 15:50 ET( \(\d\d:\d\d your time\))?; buys on hold, daily prices failed a check", nx["text"]):
+        # the whole sentence for a screen reader and, on the screen, one whole line that still says that buys are on hold (W11-3)
+        short = m["nextShort"]
+        if not short or not short["whole"] or short["lines"] != 1 or not re.fullmatch(r"Next: orders today, \d\d:\d\d( ET)?; buys on hold", short["text"]):
+            bad.append(f"the 'Next' line's short words: {short}")
+        if not nx or nx["hidden"] or not nx["inside"] or not re.fullmatch(r"Next: orders go out today at 15:50 ET( \(\d\d:\d\d your time\))?; buys on hold, daily prices failed a check", m["nextFull"]):
             bad.append(f"the 'Next' line: {nx}")
         # W-4: next to the comparison (the chart's legend), without opening Details, on one line
         # (#1331, web4: the dotted line is now the same amount in SPY, so the line no longer says SPY is fully invested)

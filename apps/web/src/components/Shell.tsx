@@ -1,4 +1,4 @@
-import { type EngineDot, type PageLink, type RunCtx, shellFacts } from "../lib/shellstate";
+import { type EngineDot, type RunCtx, fromHealth, pageLink, shellFacts } from "../lib/shellstate";
 import { useQuery } from "@tanstack/react-query";
 import { Suspense, ViewTransition, lazy, memo, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useOutletContext } from "react-router-dom";
@@ -37,7 +37,7 @@ import { CREDIT_URL } from "../lib/logos";
 import { useDrawOnView } from "../lib/motion";
 import { KeptPages, slotOf } from "./KeptPages";
 import { FreshNote } from "./Fresh";
-import { newestBeats, seenOff } from "../lib/engineseen";
+import { newestBeats } from "../lib/engineseen";
 import { DB_DOWN, DB_DOWN_WHY, DB_ERROR, dbUnreachable, lastSeenText } from "../lib/ownernotes";
 import { serverNow } from "../lib/serverclock";
 
@@ -373,10 +373,11 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   const dbDown = !!o && overview.isError, answered = dbDown && !dbUnreachable(overview.error);
   // W8-1: a list of runs that could not be read again is kept, and said to be old
   const gone = dbDown ? overview.error : runs.isError ? runs.error : null;
-  const link: PageLink = { offline: !online, dbDown, answered, off: dbDown && seenOff(healthQ.data, serverNow()), since: overview.dataUpdatedAt || null };
-  const { chip, dd, dayPct, limits, risk, md, stops, red, dot, engineBeat } = shellFacts({ run, o, book: bookQ.data, events, link, stored, failed: overview.isError });
+  const link = pageLink({ online, failed: overview.isError, error: overview.error, since: overview.dataUpdatedAt, read: !!o, health: healthQ });
+  const heard = !o && overview.isError && healthQ.data ? fromHealth(healthQ.data, run) : undefined;
+  const { known, chip, dd, dayPct, limits, risk, md, stops, red, dot, engineBeat } = shellFacts({ run, o, heard, book: bookQ.data, events, link, stored, failed: overview.isError });
   // #1326: until the first answer the trading line is not computed (it would read "Off"); the chip says "Checking…"
-  const ts = run.kind === "paper" && tsm && (o || !online) ? tsm.tradingState(run, o, events, serverNow(), online, dbDown && !link.off ? link.since ?? NaN : null, answered) : null;
+  const ts = run.kind === "paper" && tsm && (known || !online) ? tsm.tradingState(run, known, events, serverNow(), online, link.dbDown && !link.off ? link.since ?? NaN : null, link.answered) : null;
 
   return (
     <div className="shell">
@@ -397,7 +398,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
           // match (axe label-content-name-mismatch; the nightly check:a11y, #887)
           <Link to="/safety" className={`chip engine-chip ts-chip ${ts.tone}${ts.kind !== "offline" && (red.length || pathname === "/safety") ? " quiet" : ""}`} title={`${tsm.tradingLine(ts)}${ts.detail ? `. ${ts.detail}` : ""} · ${chip.text} · ${chip.sub}${chip.host ? ` · ${lastSeenText(chip.host)}` : ""}`}>
             <span className="sr-only">Trading: </span><tsm.TradingLine s={ts} market={tsm.marketSession(serverNow(), engineBeat)}
-              next={ts.tone === "ok" || ts.tone === "calm" ? tsm.nextDecision(engineDetail(o?.heartbeat), serverNow()) : null} />
+              next={(ts.tone === "ok" || ts.tone === "calm") && !tsm.noDecision(run, known?.pending_commands) ? tsm.nextDecision(engineDetail(known?.heartbeat), serverNow()) : null} />
             <FreshNote f={chip.fresh} what={NAME} inline className="hide-sm" />
             {chip.host && <span className="num hide-sm chip-host">· {lastSeenText(chip.host)}</span>}
             {!!overview.dataUpdatedAt && !stored && <span className="num strip-asof"><span className="sr-only"> · </span>as of {atClock(overview.dataUpdatedAt)}</span>}

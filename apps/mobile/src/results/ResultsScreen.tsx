@@ -31,12 +31,13 @@ const sign = (tone: string) => (tone === "gain" ? 1 : tone === "loss" ? -1 : 0);
 const Fig = ({ tone, children, size = "md" }: { tone: string; children: string; size?: Size }) => (sign(tone) ? <Figure v={sign(tone)} size={size}>{children}</Figure> : <T size={size} weight="600">{children}</T>);
 
 export function ResultsScreen() {
-  const { run, overview } = useRunCtx(), t = useTheme(), qc = useQueryClient(), asked = useLocalSearchParams<{ period?: string }>().period;
+  const { run, overview, overviewError, retryOverview } = useRunCtx(), t = useTheme(), qc = useQueryClient(), asked = useLocalSearchParams<{ period?: string }>().period;
   const pick: PeriodKey | null = asked === "week" || asked === "month" || asked === "run" ? asked : null;
   const [week, setWeek] = useState<Week | null>(null), r = useResults(run, overview, pick);
   const refresh = () => qc.refetchQueries({ type: "active" });
   const page = (body: ReactNode) => <Screen anchor="more" back={{ label: "More", to: "/more" }} tabs={false} title="Results" onRefresh={refresh} testID="results"><RunBadges run={run} />{body}</Screen>;
   if (r.state === "error") return page(<ErrorState what="The pot by day" error={r.series.error} retry={() => void r.series.refetch()} />);
+  if (overviewError) return page(<ErrorState what="The run overview" error={overviewError} retry={retryOverview} />); // W11-7: Home's card; without the overview the page would load for ever
   if (r.state === "loading") return page(<View accessible accessibilityRole="progressbar" accessibilityLabel="Loading results" style={{ gap: t.space[4] }}><Bar h={52} s="chip" /><Bar h={150} s="card" /><Bar h={220} s="card" />{[0, 1, 2].map((i) => <Bar key={i} h={64} s="box" />)}</View>);
   if (r.state === "empty") return page(<Card><T>{r.text}</T></Card>);
   const { fig, period, orderQ } = r;
