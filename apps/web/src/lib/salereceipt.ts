@@ -3,7 +3,7 @@
 // by Safety and by what stands in for it. While what became of a sale is not known, asking again sends the same command
 // (kb_command queues a key once); after AGAIN_MS it may be sent again with a new key, because an emergency must never wait
 // for a page that cannot read. By engine/commands.py a second sale finds nothing to do once the run has ended.
-import { useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { clock } from "./fmt";
 import { intentKeys, newKey } from "./intentkey";
 
@@ -40,8 +40,8 @@ function kept<T>(name: string, good: (x: T) => boolean) {
   };
   return { read, put };
 }
-const sale = kept<SaleReceipt>("kb.sale", (r) => typeof r.key === "string" && typeof r.made === "number");
-const pause = kept<PauseReceipt>("kb.pause", (r) => typeof r.at === "number" && (r.kind === "pause" || r.kind === "resume"));
+const sales = kept<SaleReceipt>("kb.sale", (r) => typeof r.key === "string" && typeof r.made === "number");
+const pauses = kept<PauseReceipt>("kb.pause", (r) => typeof r.at === "number" && (r.kind === "pause" || r.kind === "resume"));
 
 /** Is it about the run on the screen? One without a known run (there or here) stands for it for AGAIN_MS only, so a sale of
  *  an earlier run never holds this one's back. */
@@ -55,26 +55,26 @@ export const isStale = (r: SaleReceipt) => Date.now() - sinceSale(r) >= AGAIN_MS
 /** Said in the question when it may be the second sale. */
 export const saleAgain = (at: number) => `Sell everything was already sent at ${clock(new Date(at).toISOString())}, and what became of it is not known. If a new run was started since, this ends that one.`;
 /** The same where no run is known: any sale of the last day that nothing was heard of. */
-export const askedBefore = (r: SaleReceipt | null) => (r?.at && isStale(r) && Date.now() - r.at < 24 * 60 * 60_000 ? saleAgain(r.at) : null);
+const askedBefore = (r: SaleReceipt | null) => (r?.at && isStale(r) && Date.now() - r.at < 24 * 60 * 60_000 ? saleAgain(r.at) : null);
 
 /** Sales on their way now: their receipt is never cleared. */
 let flying = 0;
 /** Send a sale of this run with its key: the one it was asked with before, or a new one once that is too long ago. */
 export async function sendSale<T>(run: number | null, call: (key: string) => Promise<T>): Promise<T> {
-  const before = saleFor(sale.read(), run);
+  const before = saleFor(sales.read(), run);
   const r = before && !isStale(before) ? before : { run, key: newKey(), made: Date.now(), at: null };
-  if (r !== before) sale.put(r);
+  if (r !== before) sales.put(r);
   flying++;
   try {
     const answer = await call(r.key);
-    sale.put({ ...r, at: Date.now() });
+    sales.put({ ...r, at: Date.now() });
     return answer;
   } finally { flying--; }
 }
-export function saleOver() { if (!flying && sale.read()) sale.put(null); }
+export function saleOver() { if (!flying && sales.read()) sales.put(null); }
 /** Over: the server's own list, asked for after the sale was answered (or long enough after it was sent), no longer has it. */
 export const isOver = (r: SaleReceipt, readFrom: number, listed: boolean) => !flying && !listed && readFrom > (r.at ?? r.made + ON_ITS_WAY_MS);
-export const useSale = () => useSyncExternalStore(listen, sale.read, () => null);
+export const useSale = () => useSyncExternalStore(listen, sales.read, () => null);
 
 /** The keys of a pause and a resume. A retry of the same wish within a minute keeps its key; the opposite wish, an answer or
  *  a change of the run's state ends it, so a later pause is never taken for the repeat of an old one. */
@@ -84,8 +84,20 @@ export async function sendPause<T>(run: number | null, kind: "pause" | "resume",
   pauseKeys.done(kind === "pause" ? "resume" : "pause");
   const answer = await call(pauseKeys.key(kind));
   pauseKeys.done(kind);
-  pause.put({ run, kind, at: Date.now() });
+  pauses.put({ run, kind, at: Date.now() });
   return answer;
 }
-export const usePause = () => useSyncExternalStore(listen, pause.read, () => null);
+export const usePause = () => useSyncExternalStore(listen, pauses.read, () => null);
 export const pauseFor = (r: PauseReceipt | null, run: number | null) => (isFor(r, run, (x) => x.at) ? r : null);
+
+/** What stands in for Safety: what was sent in the last two minutes, and what to say in the question of an earlier sale. */
+export function useStandInSent(run: number | null): { pause: boolean; sale: boolean; before: string | null } {
+  const p = pauseFor(usePause(), run), last = useSale(), s = saleFor(last, run), [, again] = useState(0);
+  const pause = p?.kind === "pause" && Date.now() - p.at < AGAIN_MS, sale = !!s?.at && !isStale(s), any = pause || sale;
+  useEffect(() => {
+    if (!any) return;
+    const id = setInterval(() => again((n) => n + 1), 5_000);
+    return () => clearInterval(id);
+  }, [any]);
+  return { pause, sale, before: askedBefore(last) };
+}

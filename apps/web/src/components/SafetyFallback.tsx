@@ -7,7 +7,7 @@
 // Tests: safetyfallback.dom.test.tsx, commandsafety.dom.test.tsx.
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
-import { askedBefore, pauseFor, saleFor, sendPause, sendSale, usePause, useSale } from "../lib/salereceipt";
+import { sendPause, sendSale, useStandInSent } from "../lib/salereceipt";
 import { said } from "../lib/writes";
 
 export const SAFETY_FALLBACK_TEXT = "The Safety page couldn't load.";
@@ -16,10 +16,8 @@ const SENT = { pause: "Pause is sent.", flatten_and_stop: "Sell everything is se
 
 export function SafetyFallback({ retry, text = SAFETY_FALLBACK_TEXT, onHeld }: { retry: () => void; text?: string; /** a question is open or a command is on its way: this must stay */ onHeld?: (on: boolean) => void }) {
   const [busy, setBusy] = useState<Kind | null>(null);
-  const paused = pauseFor(usePause(), null), last = useSale(), sale = saleFor(last, null), before = askedBefore(last), [, again] = useState(0);
   // what was sent stands for two minutes; then both may be sent again (lib/salereceipt.ts)
-  const sent: Kind[] = [...(paused?.kind === "pause" ? ["pause" as const] : []), ...(sale?.at ? ["flatten_and_stop" as const] : [])], any = sent.length > 0;
-  useEffect(() => { if (!any) return; const id = setInterval(() => again((n) => n + 1), 5_000); return () => clearInterval(id); }, [any]);
+  const { pause, sale, before } = useStandInSent(null), sent: Kind[] = [...(pause ? ["pause" as const] : []), ...(sale ? ["flatten_and_stop" as const] : [])];
   const [failed, setFailed] = useState<string | null>(null);
   const [ask, setAsk] = useState(false);
   const out = useRef(false), held = ask || busy !== null;
