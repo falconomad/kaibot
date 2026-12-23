@@ -3,7 +3,8 @@
 // pending, after the run, and at a small phone's width. The phone app shares the words; its own tests are in
 // apps/mobile/src/__tests__/audit8r4.test.tsx.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mount, reducedMotionOn, settle, unmount } from "./a11y/dom";
+import { act } from "react";
+import { client, mount, reducedMotionOn, settle, unmount } from "./a11y/dom";
 import { Shell } from "./components/Shell";
 import "./components/TradingState";
 import type { Heartbeat, Overview, Run } from "./lib/api";
@@ -11,7 +12,7 @@ import { parseBook, potNow } from "./lib/book";
 import { nextAction } from "./lib/nextaction";
 import { runDay } from "./lib/runday";
 import { heroFacts } from "./lib/safetycards";
-import { fromHealth, pageLink, shellFacts } from "./lib/shellstate";
+import { fromHealth, pageLink, shellFacts, toldBoth } from "./lib/shellstate";
 import { Live } from "./pages/Home";
 import { Member } from "./pages/Member";
 import { OpenLink, browser } from "./pages/OpenLink";
@@ -120,6 +121,46 @@ describe("W11-7: the first read of the overview fails", () => {
     expect(pageLink({ ...x, health: h })).toMatchObject({ dbDown: false, since: 5 });
     expect(pageLink({ ...x, health: { ...h, isError: true, error: boom() } })).toMatchObject({ dbDown: true, answered: true });
     expect(pageLink({ ...x, read: true, since: 7, health: h })).toMatchObject({ dbDown: true, answered: true, since: 7 });
+  });
+});
+
+describe("the overview fails after a good read, or lags behind the health answer: a sale or halt is never missed", () => {
+  const card = () => document.querySelector(".safety-state")!.textContent!, all = () => document.body.textContent!;
+  const HALT = [{ kind: "daily_stop", reason: "x", ts: "2026-12-28T15:00:00Z", session: "2026-12-28", run_id: 1 }];
+  const again = async (o: unknown, h: unknown) => { net.overview = o; net.health = h; await act(async () => { await Promise.all([["overview", 1], ["health"]].map((queryKey) => client.refetchQueries({ queryKey }).catch(() => {}))); }); await settle(40); };
+  it.each([["a sale", { pending_commands: SALE }, /Selling everything, as you asked/], ["a halt", { halts: HALT }, /Halted/]] as const)("%s that only the health answer lists", async (_n, more, words) => {
+    await page("/safety", run, over(run), health());
+    expect(card()).toContain("All good. New buys allowed.");
+    await again(boom(), health(more));
+    expect(card()).toMatch(words);
+    expect(card()).not.toContain("All good");
+    expect(header()).toContain("Selling only");
+    expect(header()).not.toContain("next decision");
+    if ("pending_commands" in more) expect(nextFact()).toBe("None");
+  });
+  it.each([["the overview", SALE, []], ["the health answer", [], SALE]])("only %s lists the sale: the card and the weekly row agree", async (_n, o, h) => {
+    await page("/safety", run, over(run, { pending_commands: o as never }), health({ pending_commands: h }));
+    expect(nextFact()).toBe("None");
+    expect(all()).toContain("the sale of everything, as you asked");
+    expect(all()).not.toContain("weekly orders on");
+    expect(card()).not.toContain("New buys allowed");
+  });
+  it("a health answer that cannot be read again does not keep a sale waiting that the overview no longer lists", async () => {
+    await page("/safety", run, over(run), health({ pending_commands: SALE }));
+    expect(nextFact()).toBe("None");
+    await again(over(run), boom());
+    expect(nextFact()).toMatch(/^Tue after/);
+    expect(all()).not.toContain("the sale of everything");
+  });
+  it("what is taken over: nothing while the overview is read, no commands from an older health answer, nothing twice", () => {
+    const o = over(run), h = health({ pending_commands: SALE, halts: HALT }) as never;
+    expect(toldBoth(o, false, 5, h, 9)).toBe(o);
+    expect(toldBoth(o, true, 5, undefined, 0)).toBe(o);
+    const older = toldBoth(o, true, 9, h, 5)!;
+    expect([older.pending_commands, older.halts_today]).toEqual([o.pending_commands, o.halts_today]);
+    expect(toldBoth(o, true, 5, h, 9)).toMatchObject({ pending_commands: SALE, halts_today: HALT });
+    expect(toldBoth({ ...o, pending_commands: SALE as never, halts_today: HALT }, true, 5, h, 9)).toMatchObject({ pending_commands: SALE, halts_today: HALT });
+    expect(toldBoth({ ...o, pending_commands: SALE as never }, true, 5, health() as never, 9)!.pending_commands).toEqual(SALE);
   });
 });
 

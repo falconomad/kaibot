@@ -1,13 +1,16 @@
 // Audit 8, round 4, on the phones (web audit8r4.dom.test.tsx): the same words from the same code, and the sign-in link that
 // was opened without a connection.
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { BAD_LINK } from "@kaibot/shared/signinwords";
+import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { AuthApiError, AuthRetryableFetchError, AuthUnknownError } from "@supabase/auth-js";
+import { BAD_LINK, LINK_SPENT, LINK_UNANSWERED } from "@kaibot/shared/signinwords";
 import { AuthProvider, NO_NET, NO_REPLY } from "../auth";
 import { HomeScreen } from "../home/HomeScreen";
 import { ResultsScreen } from "../results/ResultsScreen";
 import { RunProvider, useFrame } from "../run";
 import { OpenLink } from "../signin/OpenLink";
+import { SafetyScreen } from "../safety/SafetyScreen";
+import { createNativeClient } from "../supabase";
 import { fakeClient } from "../testkit/client";
 import { RUN, overview } from "../testkit/fixtures";
 import { draw, makeFrame } from "../testkit/render";
@@ -53,6 +56,19 @@ test("the header without an overview: what the health answer tells, as on Safety
   await waitFor(() => expect(screen.getByRole("link").props.accessibilityLabel).toMatch(/^Trading: Running/));
 });
 
+test.each([["a sale", { pending_commands: SALE }], ["a halt", { halts: [{ kind: "daily_stop", reason: "x", ts: "2026-12-28T15:00:00Z", session: "2026-12-28", run_id: RUN.id }] }]])("the overview fails after a good read: %s that only the health answer lists is on the strip and on Safety", async (_n, more) => {
+  const health = (o: object = {}) => ({ now: new Date().toISOString(), heartbeat: beat(), halts: [], events: [], deadman: { armed: true, jobs: [], runs: [] }, pending_commands: [], ...o });
+  (api.runs as jest.Mock).mockResolvedValue([RUN]); (api.overview as jest.Mock).mockResolvedValue(overview({ heartbeat: beat() })); (api.health as jest.Mock).mockResolvedValue(health());
+  let ask: () => Promise<unknown> = async () => {};
+  const Page = () => { const f = useFrame(), qc = useQueryClient(); ask = () => Promise.all([["overview"], ["health"]].map((queryKey) => qc.refetchQueries({ queryKey }))); return f ? <><StatusStrip f={f} /><SafetyScreen /></> : null; };
+  await draw(<RunProvider><Page /></RunProvider>);
+  expect(await screen.findByText("All good. New buys allowed.")).toBeTruthy();
+  (api.overview as jest.Mock).mockRejectedValue(new Error("boom")); (api.health as jest.Mock).mockResolvedValue(health(more));
+  await act(async () => { await ask(); });
+  await waitFor(() => expect(screen.queryByText("All good. New buys allowed.")).toBeNull());
+  expect(screen.getAllByRole("link").map((l) => String(l.props.accessibilityLabel)).find((l) => l.startsWith("Trading:"))).toMatch(/Selling only(?!.*next decision)/);
+});
+
 describe("a sign-in link opened without a connection", () => {
   const show = (o: ReturnType<typeof fakeClient>) => render(<ThemeProvider scheme="dark"><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } })}><AuthProvider client={o.client}><OpenLink /></AuthProvider></QueryClientProvider></ThemeProvider>);
   const owner = { rpc: { kb_claim_owner: true } }, wait = () => new Promise((r) => setTimeout(r, 150));
@@ -89,5 +105,36 @@ describe("a sign-in link opened without a connection", () => {
     expect(await screen.findByText(BAD_LINK)).toBeTruthy();
     await wait();
     expect(a.auth.verifyOtp).toHaveBeenCalledTimes(1);
+  });
+  test.each([["503", new AuthRetryableFetchError("Service Unavailable", 503)], ["500", new AuthRetryableFetchError("Database error", 500)], ["another 5xx", new AuthApiError("odd", 507, undefined)], ["a page instead of an answer", new AuthUnknownError("Unexpected token <", null)]])("%s: the server failed, not the link: Try again sends it again", async (n, error) => {
+    __route.params = { token_hash: `pkce_server_${n.replace(/\W/g, "")}` };
+    const a = fakeClient(owner);
+    a.auth.verifyOtp.mockResolvedValueOnce({ error });
+    await show(a);
+    expect(await screen.findByText(LINK_UNANSWERED)).toBeTruthy();
+    await wait();
+    expect(a.auth.verifyOtp).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(a.auth.verifyOtp).toHaveBeenCalledTimes(2));
+  });
+  // with the real library: it deletes its verifier after any failure, so a second try would send nothing and blame the link
+  test.each([["no connection", async () => { throw new TypeError("Network request failed"); }], ["the server failed", async () => new Response("{}", { status: 503 })]])("a `code` link, %s: only a new e-mail is offered, in true words, and the link is not tried again", async (n, answer) => {
+    __route.params = { code: `code-lost-${n.length}` };
+    const kept = new Map([["sb-x-auth-token-code-verifier", JSON.stringify("v".repeat(56))]]), was = global.fetch, net = jest.fn(answer);
+    global.fetch = net as never;
+    try {
+      const client = createNativeClient("https://x.supabase.co", "k", { getItem: async (k) => kept.get(k) ?? null, setItem: async (k, v) => { kept.set(k, v); }, removeItem: async (k) => { kept.delete(k); } });
+      const o = { ...fakeClient(owner), client }, v = await show(o);
+      expect(await screen.findByText(LINK_SPENT)).toBeTruthy();
+      expect(net).toHaveBeenCalledTimes(1);
+      expect([...kept.keys()]).toEqual([]);
+      expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Go to sign-in" })).toBeTruthy();
+      await v.unmount();
+      await show(o);
+      expect(await screen.findByText(LINK_SPENT)).toBeTruthy();
+      expect(net).toHaveBeenCalledTimes(1);
+      client.auth.stopAutoRefresh();
+    } finally { global.fetch = was; }
   });
 });
