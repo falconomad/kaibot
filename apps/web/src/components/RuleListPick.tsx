@@ -17,6 +17,7 @@ import {
   type Item, type SavedList,
 } from "../lib/tickers";
 import { LIST_MIN, listFit, type ListInfo } from "../lib/rules";
+import "../pages/rules.css";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Stock lists in the Rule area (owner, 14 Dec 2026); `?list=<name>` opens that list. */

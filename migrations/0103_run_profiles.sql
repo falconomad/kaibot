@@ -24,8 +24,8 @@
 --    new run uses it), kb_profile_events, kb_run_profile, and kb_new_run(p_amount, p_level, p_idem, p_profile): the
 --    level comes from the profile; the command names the profile and its version. 0002's three-argument kb_new_run
 --    stays. A level change saved on a profile with an active run queues the existing set_level command.
--- 6) kb_engine_run_profile(p_run, p_as_of) for the service role only: the version in force at p_as_of
---    (point-in-time; the engine reads it at the session open, #1906 onwards).
+-- 6) kb_engine_run_profile(p_run, p_as_of) for the service role only: the version in force at p_as_of,
+--    never older than the one the run was started from (point-in-time; the engine reads it at the session open, #1906 onwards).
 -- Values are refused, never clamped (22023 with the setting's key as the hint). With any net off a save needs
 -- p_confirm = 'turn off' (KB428). Decision 31 section 4: Custom's relaxed values change nothing in the engine until
 -- #1907/#1908 make them live, and then on paper only.
@@ -659,7 +659,10 @@ begin
   select * into r from kaibot.run where id = p_run;
   if r.profile_id is null then return null; end if;
   select * into p from kaibot.run_profile where id = r.profile_id;
-  select * into v from kaibot.run_profile_version where profile_id = p.id and created_at <= p_as_of
+  -- audit 8, E8-1: the version the run was started from is in force from the run's first minute, also when it was saved
+  -- after that day's open; a version saved after the start waits for the next session's open
+  select * into v from kaibot.run_profile_version
+   where profile_id = p.id and (created_at <= p_as_of or version <= r.profile_version)
    order by version desc limit 1;
   if v.profile_id is null then return null; end if;
   eff := kaibot.run_profile_effective(p.kind, v.settings);

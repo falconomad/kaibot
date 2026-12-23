@@ -37,7 +37,6 @@ table.res-weektable { display: none; }
 .res-hhlist li { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); align-items: baseline; padding: var(--sp-2) 0; border-top: 1px solid var(--line); }
 .res-hhlist li:first-child { border-top: 0; }
 .res-hhlist li .res-hh-usd { margin-left: auto; }
-.linkish { background: none; border: 0; padding: 0; min-height: 44px; color: var(--text); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; font: inherit; }
 
 /* the week sheet */
 .res-orders, .res-days { list-style: none; margin: 0; padding: 0; }
@@ -50,9 +49,6 @@ table.res-weektable { display: none; }
 .res-first p { margin: 0; }
 
 /* #1363 / #1291 Against the test, #1290 Download (bff2) */
-.res-test-verdict { margin: 0 0 var(--sp-2); }
-.res-test-stale { padding: var(--sp-2) var(--sp-3); border: 1px solid var(--warn-line); border-radius: var(--r-row); background: var(--amber-tint); }
-.res-test { margin-bottom: var(--sp-5); } .res-test h2 { font-size: var(--t-md); font-weight: 600; margin: 0 0 var(--sp-3); }
 .res-dl-month { display: inline-flex; gap: var(--sp-2); align-items: center; margin: 0 0 var(--sp-2); font-size: var(--t-sm); color: var(--text-2); }
 .res-dl-month select { min-height: 44px; }
 .res-dl-figs { display: grid; grid-template-columns: 1fr auto; gap: var(--sp-1) var(--sp-4); margin: 0 0 var(--sp-2); }
