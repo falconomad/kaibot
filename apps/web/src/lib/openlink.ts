@@ -12,8 +12,6 @@
 // - `token_hash`: the e-mail template names this page itself (docs/ops/sign_in_email.md). Works anywhere, once.
 // - `error`: Supabase refused it (used, or older than an hour).
 
-/** Where a sign-in e-mail asked for in the phone app leads, on the website. */
-export const APP_LINK = "/open?app=1";
 export const APP_SCHEME = "kaibo";
 /** The Android app's name (apps/mobile/app.json): Android opens this app and no other that claims `kaibo:`. */
 export const ANDROID_APP = "dev.kaibo.personal";

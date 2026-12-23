@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import appJson from "../../mobile/app.json";
 import { doing, mount, q, settle, unmount } from "./a11y/dom";
-import { ANDROID_APP, APP_LINK, APP_SCHEME, appAddress, opensByItself, phoneOf, readLink, webAddress } from "./lib/openlink";
+import { ANDROID_APP, APP_SCHEME, appAddress, opensByItself, phoneOf, readLink, webAddress } from "./lib/openlink";
 import { detectsSignInReturn } from "./lib/supa";
 import { OpenLink, browser } from "./pages/OpenLink";
 
@@ -48,7 +48,7 @@ describe("the addresses", () => {
     expect(appAddress(odd, "android", "https://k.example")).toBe("intent://open#Intent;scheme=kaibo;package=dev.kaibo.personal;S.browser_fallback_url=https%3A%2F%2Fk.example%2F;end");
   });
   it("the e-mail template's `via` says that the app asked; it is never followed", () => {
-    const l = readLink(`?token_hash=${HASH}&type=email&via=${encodeURIComponent(`https://evil.example${APP_LINK}`)}`);
+    const l = readLink(`?token_hash=${HASH}&type=email&via=${encodeURIComponent("https://evil.example/open?app=1")}`);
     expect(l).toEqual({ code: null, tokenHash: HASH, failed: false, app: true });
     expect(webAddress(l) + appAddress(l, "iphone", "https://k.example")).not.toContain("evil");
   });
