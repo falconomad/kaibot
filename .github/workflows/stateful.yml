@@ -72,10 +72,10 @@ jobs:
         if: always()
         with: {name: stateful-log, path: stateful.log, if-no-files-found: ignore, retention-days: 30}
   weekly-report:
-    # the weekly search failed: opens an issue (or comments on the open one). Runs no repository code: it reads the
-    # search's log from its artifact and the seed from the job's output.
+    # the weekly search failed or the run was cut off: opens an issue (or comments on the open one). Runs no
+    # repository code: it reads the search's log from its artifact and the seed from the job's output.
     needs: weekly-random-seeds
-    if: always() && needs.weekly-random-seeds.outputs.outcome == 'failure'
+    if: always() && (needs.weekly-random-seeds.result == 'failure' || needs.weekly-random-seeds.result == 'cancelled')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -90,6 +90,8 @@ jobs:
           SEED: ${{ needs.weekly-random-seeds.outputs.seed }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           COMMIT: ${{ github.sha }}
+          RESULT: ${{ needs.weekly-random-seeds.result }}  # a job past its time limit ends as `cancelled` (T9-4)
+          OUTCOME: ${{ needs.weekly-random-seeds.outputs.outcome }}  # `failure`: the check itself said no
         run: |
           touch stateful.log
           {
@@ -117,10 +119,23 @@ jobs:
             echo "search missed a planted defect within its budget: a question about the search's reach, not the engine."
           } > issue.md
           title="Stateful weekly random-seed run failed"
+          seed_note=" (seed $SEED)"
+          # audit 8 T9-4: cut off (time limit, GitHub's error, a person) or broken before the check: no finding, but said
+          if [ "$OUTCOME" != failure ]; then
+            title="Weekly random-seed run did not finish"; seed_note=""
+            {
+              echo "The weekly random-seed run of the stateful test did not finish (**$RESULT**). This run proves nothing, and it is no finding."
+              echo
+              echo "- commit: \`$COMMIT\`"
+              echo "- run: $RUN_URL"
+              echo
+              echo "Stopped on purpose, its time limit, or a step before the check: the run says which. Start it again."
+            } > issue.md
+          fi
           open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
           if [ -n "$open" ]; then
             gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body-file issue.md
           else
-            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title (seed $SEED)" --body-file issue.md \
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title$seed_note" --body-file issue.md \
               --label bug --label team:qa-ops
           fi
