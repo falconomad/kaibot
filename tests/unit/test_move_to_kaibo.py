@@ -79,9 +79,9 @@ elif a[0] == "bootout":
     (jobs / name).unlink(missing_ok=True); note(f"bootout {name}")
 elif a[0] == "kill" and (F / "stuck").exists(): note("did not stop")
 elif a[0] == "kill" and (F / "slow").exists() and len(a) == 3:  # the engine needs 4 s; "running" until then
-    note("told to stop")
     subprocess.Popen([sys.executable, __file__, *a, str(engines.stat().st_mtime_ns)], start_new_session=True,
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    note("told to stop")
 elif a[0] == "kill" and len(a) == 4 and (time.sleep(4) or str(engines.stat().st_mtime_ns) != a[3]):
     note("stopped late: another engine by then")
 elif a[0] == "kill":

@@ -367,7 +367,7 @@ start_engine() {  # start_engine FOLDER: load it, then wait for a new heartbeat 
   log="$(help_py value "$ST/plists/$ENGINE_JOB.plist" EnvironmentVariables.KAIBOT_LOG_DIR)/engine.log"
   [ -z "$(engines)" ] || { say "an engine runs already"; return 1; }
   # until it is seen healthy, "running" proves nothing: a later --undo starts it again and waits for its heartbeat
-  echo 1 | help_py put "$ST/unproven" || return 1
+  echo 1 | help_py put "$ST/unproven" || say "note: cannot write $ST/unproven"  # never a reason to leave it stopped
   rm -f "${ST:?}/stop-asked"  # none runs, and the one that starts now was not told to stop
   off="$(wc -c < "$log" 2>/dev/null | tr -d ' ')"; since="$(date +%s)"
   load "$GUI" "$LA/$ENGINE_JOB.plist" || return 1
