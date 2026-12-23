@@ -178,6 +178,35 @@ def latest_session(root: Path) -> date | None:
         return None
 
 
+@dataclass(frozen=True)
+class Wait:
+    """Why the evening's jobs cannot read the last session yet. `late`: a person should know (the store is held for a
+    check, or the night's deadline of 03:30 ET is over); else it is the ordinary wait for the night's fetch."""
+
+    session: date
+    text: str
+    late: bool
+
+
+def prices_wait(data: Path, now: datetime) -> Wait | None:
+    """D8-5 (audit 8): the wait for the newest session whose bars can exist at `now` (from 20:15 ET), or None when the
+    store is complete through it and not held. Only the marker and the hold file are read, no price: a job that waits
+    spends no hold-out read and is tried again (`helper_session.TRY_AGAIN_RC`)."""
+    from kaibot.ingest import daily_bars as dbars
+    from kaibot.ingest import data_alarms
+    from kaibot.ingest.entry_checks import data_deadline
+
+    day = dbars.last_session(dbars.complete_through(now))
+    hold = data_alarms.active_hold(data / "daily")
+    if hold is not None:
+        return Wait(day, data_alarms.held_reason(hold), True)
+    through = latest_session(data)
+    if through is not None and through >= day:
+        return None
+    return Wait(day, f"the prices of {day} are not in yet (the last complete fetch reached {through or 'no session'}); "
+                     "tried again every 15 minutes", now >= data_deadline(day))
+
+
 def load_views(root: Path, day: date, list_symbols: Sequence[str], now: datetime | None = None,
                universe_file: Path | None = None):
     """(index view, lists' view or None, key -> ticker of the lists' view, tickers without history)."""
@@ -240,7 +269,8 @@ def publish(session, *, root: Path, day: date | None = None, views: Callable | N
 
 
 def main(argv: list[str] | None = None, helper_factory: Callable | None = None) -> int:
-    """`python -m kaibot.evaluation.rule_preview`: the research runner's job (no --data, no --env)."""
+    """`python -m kaibot.evaluation.rule_preview`: the research runner's job (no --data, no --env). Exit code 75: the
+    last session's prices are not in yet, the runner tries again at its next tick (D8-5)."""
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--dry-run", action="store_true", help="compute and summarise; send nothing")
     a = ap.parse_args(argv)
@@ -255,8 +285,12 @@ def main(argv: list[str] | None = None, helper_factory: Callable | None = None) 
         if env is None:
             raise SystemExit("no helper.env (docs/ops/helper_role.md): the rule preview signs in as the helper")
         session = HelperSession.from_env(env, DEFAULT_SUPABASE_URL)
+    from kaibot.common.helper_session import TRY_AGAIN_RC
     from kaibot.engine.live_daily import DataNotReady
 
+    if wait := prices_wait(ROOT / "data", datetime.now(UTC)):
+        print(f"rule preview: {wait.text}; the job waits")
+        return TRY_AGAIN_RC  # D8-5: 0 would spend the job, and the page would keep an older session
     try:
         publish(session, root=ROOT, dry_run=a.dry_run)
     except DataNotReady as e:
