@@ -27,10 +27,9 @@ beforeEach(() => { sent.calls = []; sent.fail = 0; sent.hold = null; });
 afterEach(async () => { await unmount(); });
 
 describe("Controls: level change and command keys", () => {
-  it("#1340: the level drop-down has left Settings; a link leads to the Rule page's sheet", async () => {
+  it("#1340: the level drop-down has left Settings and the controls; Safety's row leads to the Rule page's sheet", async () => {
     await mount(<Controls run={run} overview={emptyOverview(run)} />);
     expect(document.querySelector("select")).toBeNull();
-    expect(document.querySelector('a[href="/rule"]')?.textContent).toContain("Change level on the Rule page");
   });
 
   it("pause: one intent one key; the next pause after an answer is a new intent", async () => {

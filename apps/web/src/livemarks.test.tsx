@@ -14,13 +14,17 @@ import css from "./app.css?raw";
 import type { Overview } from "./lib/api";
 import { parseBook, parseSeries } from "./lib/book";
 import { type Marks, liveBook, markOf } from "./lib/marks";
-import { Live } from "./pages/Home";
+import { Live, loadLow } from "./pages/Home";
 import { BookSheet, Positions } from "./pages/Positions";
 import { type Seed, ctxFor, emptyOverview, glitches, paperRun, render, text } from "./pages/testkit";
 import liveSrc from "./pages/Home.tsx?raw";
-import marksSrc from "./components/Marks.tsx?raw";
+import dayChangeSrc from "./components/Marks.tsx?raw";
+import hookSrc from "./lib/useMarks.ts?raw";
 import freshSrc from "./components/Fresh.tsx?raw";
-import bookHookSrc from "./components/useBook.ts?raw";
+import bookHookSrc from "./lib/useBook.ts?raw";
+
+const marksSrc = dayChangeSrc + hookSrc; // the poll and the stream (lib/useMarks.ts), and how a change is drawn
+await loadLow(); // Home's second file, as on a page that has settled
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
 vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
@@ -102,7 +106,7 @@ describe("Home while the market is open and the account holds exactly the book",
     expect([...html.matchAll(/class="hold-row".*?<b>([A-Z]+)<\/b>/gs)].map((m) => m[1])).toEqual(["PFE", "BIIB", "APA"]);
     expect(rowOf(html, "PFE")).toBe("PFE Trend momentum · 0 d $1,626.34 −$29.80 −1.78% today");
     expect(rowOf(html, "BIIB")).toMatch(/\$2,712\.82 −\$53\.46 −1\.93% today$/);
-    expect(text(html)).toMatch(/Today's biggest moves .* See all \d+ ›/);
+    expect(text(html)).toMatch(/See all \d+ › Today's biggest moves /);
     // gains and losses keep their colours (and so their arrows, which the stylesheet adds to .gain and .loss in .num)
     expect(html).toMatch(/<span class="hold-end num">.*?<span class="tk loss">−\$29\.80<\/span><span class="day"><span class="tk loss">−1\.78%<\/span> today<\/span>/s);
   });
@@ -194,21 +198,21 @@ describe("Positions", () => {
   it("live: every open row at the price now, with today's change, and no line about the prices' age", () => {
     at(NOW);
     const html = positions(marks()), t = text(html);
-    expect(t).toMatch(/Portfolio 7 open · \$15,101\.5\d invested · 16% of the pot/);
+    expect(t).toMatch(/Portfolio 7 open · \$15,101\.5\d invested/);
     expect(t).not.toMatch(AGE);
-    expect(rowOf(html, "XOM", "row")).toBe("XOM Exxonmobil · 20 shares · 0 days $3,173.60 −$38.20 −1.21% today");
-    expect(rowOf(html, "ABBV", "row")).toMatch(/\$1,411\.85 −\$18\.95 −1\.24% today$/);
-    expect([...html.matchAll(/class="row".*?<b>([A-Z]+)<\/b>/gs)].map((m) => m[1])).toEqual(["XOM", "TMO", "BIIB", "BBY", "PFE", "ABBV", "APA"]);
+    expect(rowOf(html, "Exxonmobil", "lc-row")).toBe("Exxonmobil XOM · 20 shares $3,173.60 −$38.20 −1.21% today");
+    expect(rowOf(html, "AbbVie", "lc-row")).toMatch(/\$1,411\.85 −\$18\.95 −1\.24% today$/);
+    expect([...html.matchAll(/class="lc-row".*?<span class="sp-one">([A-Z]+) /gs)].map((m) => m[1])).toEqual(["XOM", "TMO", "BIIB", "BBY", "PFE", "ABBV", "APA"]);
     expect(glitches(html)).toEqual([]);
   });
   it("fallback: the rows at their close marks, with no line about it; prices over a minute old are 'a few minutes old'", () => {
     for (const m of [null, marks({}, NOW - 31_000), marks({ XOM: [19, 158.68, 160.58] })]) {
       at(NOW);
       const html = positions(m), t = text(html);
-      expect(t).toMatch(/Portfolio 7 open · \$15,325\.4\d invested · 16% of the pot/);
+      expect(t).toMatch(/Portfolio 7 open · \$15,325\.4\d invested/);
       expect(t).not.toMatch(AGE);
       expect(html).not.toMatch(/class="fresh/);
-      expect(rowOf(html, "XOM", "row")).toBe("XOM Exxonmobil · 20 shares · 0 days $3,212.40 +$0.60");
+      expect(rowOf(html, "Exxonmobil", "lc-row")).toBe("Exxonmobil XOM · 20 shares $3,212.40 +$0.60");
       expect(t).not.toMatch(/% today|3,173\.60/);
     }
     at(NOW);
@@ -234,7 +238,7 @@ describe("Positions", () => {
     const t = text(render(<BookSheet o={{ symbol: "XOM", p: xom }} b={BOOK} exp={null} exits={{ trend_momentum: "target_list" }} live={markOf(null, "XOM")} />,
       { seeds: [{ key: ["stockSummary", "XOM"], data: null }] }));
     expect(t).toContain("$3,212.40 +$0.60 · +0.0%");
-    expect(t).toContain("Price at the close $160.62");
+    expect(t).toContain("At the close $160.62");
     expect(t).toContain("Prices are at the last close.");
     expect(t).not.toMatch(/Price now|Today/);
   });

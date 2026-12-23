@@ -255,6 +255,17 @@ def test_the_daily_loss_cap_replaces_the_levels_stop_only_when_set(tmp_path, mon
     assert "0.5%" in h["reason"]
 
 
+@pytest.mark.parametrize("settings,says", [({"max_names": 9}, POL.max_daily_loss_pct), ({"daily_loss_pct": 0.5}, 0.5),
+                                           ({"daily_loss_pct": 10}, 10), ({"daily_loss_pct": None}, None)])
+def test_the_heartbeat_says_the_daily_stop_that_holds(tmp_path, monkeypatch, settings, says):
+    """Audit 8, E8-7 (#2071): it said "none" for every run, while buying stops for the day at the level's number."""
+    a = _account(tmp_path, monkeypatch)
+    off = tuple(k for k, v in settings.items() if v is None)
+    a.answer = {**_answer(a.rid, settings=settings, nets_off=off), "effective": {**DEFAULTS, **settings}}
+    a.ticks(a.open1, 0, 2)
+    assert a.eng.daily.limits_block()["daily_stop"] == says == a.eng.daily_loss_cap()
+
+
 def test_a_daily_loss_cap_looser_than_the_levels_needs_paper(tmp_path, monkeypatch):
     a = _start(tmp_path / "x", monkeypatch, {"daily_loss_pct": 10}, base="https://broker.example.invalid")
     assert a.eng.day.profile_refused and a.eng.daily_loss_cap() == POL.max_daily_loss_pct

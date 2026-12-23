@@ -205,6 +205,39 @@ synthetic, so use them for returns, betas and relative strength only). The check
 same fallback is one substitution: for sessions before XLC's first bar, pass SPY's bars as the sector series of
 those 18 stocks.
 
+## Revised bars and the hold (#1236, #1526, #2024)
+
+Every stored value a later answer changes is a row of `data/daily/revisions.csv`; the run's totals are in
+`data/daily/check/revisions.json`. More than 20 changed values that **count** hold the store: no fetch-complete marker, no
+multi-day decision, one Healthchecks `/fail` ping, until a person has looked at `revisions.csv` and runs
+`./scripts/fetch_daily.sh --confirm-revisions`. Nothing confirms a hold by itself.
+
+- **Counts:** every open, high, low or close, whatever the size; any value of a bar older than the 10 newest stored
+  sessions; a volume that changes by more than 20 % or a vwap by more than 0.1 %; a value that cannot be compared.
+- **A download that stops early** (an HTTP error, the engine's 45-minute limit) leaves its count in
+  `data/daily/check/revisions_pending.json`; the next run judges it with its own (#2029). Over the limit already: the
+  hold opens at the stop (exit 4). A finished run and a confirmation empty the count.
+- **Routine, does not count:** a smaller change of volume or vwap on one of the 10 newest stored sessions. Alpaca
+  settles these every night (15 to 22 Dec 2026: about 500 values a night, volume by up to 12.4 %, vwap by up to 0.022 %).
+  `revisions.json` has `values` (all), `routine`, `counted` and `counted_keys`.
+
+What a volume is used for: the multi-day rules buy only stocks whose 20-day average of price x volume is at least $50
+million. One day's change moves that average by a twentieth of it for an average day (12.4 %: about 0.6 %; 20 %: 1 %), so
+it can only decide for a stock already that close to $50 million. The daily vwap is stored and used by no rule.
+
+### While the store is held (audit 8, D8-2, D8-3)
+
+- **What you see:** Home and Safety say "The daily prices are held for your check" as soon as the hold is open; the
+  engine's note, `multi_day_waiting`, `multi_day_data_late` (with `held: true`, at 03:30 ET) and a side run's note name
+  the same reason and the confirmation. The prices are in: another `./scripts/fetch_daily.sh` ends with exit 4 again.
+- **What goes on:** only new decisions wait. A decision already taken is sent, sales and buys, also by an engine that
+  restarted since; the pre-send checks (a move over 10 % from the sizing close holds a buy back) apply as always.
+- **What to do:** look at the newest rows of `data/daily/revisions.csv` (key, date, field, old, new). Compare a few with
+  a second source. Right: `./scripts/fetch_daily.sh --confirm-revisions`. Wrong: do not confirm, tell the Data team.
+- **After it:** a running engine starts one fetch within a minute, that fetch writes the fetch-complete marker, and the
+  rule decides if the send window (15:50 ET) has not opened yet. Without a running engine run `./scripts/fetch_daily.sh`.
+- **The engine starts no fetch while the store is held**, so a hold uses none of its six tries for the session.
+
 ## The fetch-complete marker, the lock and shorter answers (#848, audit 3 D-7, D-14)
 
 - **The marker.** A full run of `scripts/fetch_daily.py` (the universe and the point-in-time members, with the
@@ -214,6 +247,12 @@ those 18 stocks.
   decides on session k only when the marker says k. Before that the decision waits ("the daily fetch for k has not
   finished"), and the engine's fetch is started again. A store without the marker (filled before #848) is read as
   before, and the next full run writes it.
+- **A live stock without the session's bar** (halted, or just delisted; #1235, audit 8 D8-4). The first run that lacks
+  it writes no marker (exit 1) and the next asks again. Still no bar at the second ask 3 hours later (the night job's
+  01:45 ET run), or at the third ask whenever: the marker is written and names it under `missing` with the reason. A
+  stock the last marker named with the same last bar is named at its first ask. More than 1 % of the live stocks (at
+  least 5) without a bar is a vendor that is late: never recorded, no marker. The log, the marker and each decision's
+  record (`fetch.missing`) name every stock left out; the daily-data checks block a buy of it.
 - **One lock for every writer.** `fetch_daily.sh` and the engine's fetch run under `data/fetch_daily.lock` and pass
   `--lock-held`. Any other run of `fetch_daily.py` (the documented repair, a runner job) takes the lock itself. While
   another fetch holds it, the run asks nothing and says "Another daily fetch is running". Temporary files carry the

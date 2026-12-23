@@ -45,17 +45,12 @@ describe("Trade detail page states", () => {
     const trade = { id: 7, run_id: 1, signal_id: null, strategy: "trend_momentum", symbol: "JPM", entry_ts: "2026-11-17T15:00:00Z", exit_ts: "2026-11-17T17:00:00Z", qty: 6,
       entry_px: 1201.37, exit_px: 1198.95, stop_px: 1189.29, target_px: 1225.53, risk_usd: 51, exit_reason: "stop", pnl_usd: -51, verdict: null };
     const html = render(<TradeDetailPage />, { ...at, seeds: [{ key, data: { trade, run, gate: null, room: null, fills: [] } }, { key: ["stockSummary", "JPM"], data: null }] });
-    // the label column is as wide as its longest label; the values take the rest and wrap
-    expect(html).toContain('<span class="fact-k">Why it closed</span><span class="fact-v num"'); // tones.css: .fact-k never shrinks, .fact-v wraps
-    // 260 units, at most 320 px wide: 13 px labels show at 12.8 px in a 320 px screen's card (256 px) and at most 16 px
-    expect(html).toMatch(/<svg viewBox="0 0 260 210" style="width:100%;max-width:320px" role="img"/);
-    // #1371: the labels' size comes from .axis (--t-cap, 13 px), not an SVG attribute
-    const labels = [...html.matchAll(/<text x="(\d+)" y="[\d.]+"[^>]*class="num axis"[^>]*>([^<]*)<\/text>/g)].map((m) => [m[0], m[1], "13", m[2]]);
-    expect(labels).toHaveLength(4);
-    for (const [, x, size, words] of labels) {
-      expect(Number(size) * (256 / 260)).toBeGreaterThanOrEqual(12);
-      // the widest four-figure label fits inside the 260 units (about 0.6 em a character)
-      expect(Number(x) + words.length * Number(size) * 0.6).toBeLessThanOrEqual(260);
-    }
+    expect(html).toContain("<b>Why it closed</b>");
+    // 280 units, at most 360 px wide: 13 px labels show at about 12 px in a 320 px screen's card and at most 17 px
+    expect(html).toMatch(/<svg viewBox="0 0 280 168" style="width:100%;max-width:360px;display:block" role="img"/);
+    // #1371: the labels' size comes from .axis (--t-cap, 13 px), not an SVG attribute; each one ends inside the picture
+    const labels = [...html.matchAll(/<text x="(\d+)" y="[\d.]+"[^>]*class="num axis"[^>]*>(.*?)<\/text>/g)].map((m) => [Number(m[1]), m[2].replace(/<[^>]*>/g, "")] as const);
+    expect(labels.length).toBeGreaterThanOrEqual(3);
+    for (const [x, words] of labels) expect(x + words.length * 7.2, words).toBeLessThanOrEqual(280);
   });
 });

@@ -43,7 +43,7 @@ describe("Activity", () => {
     const t = text(html);
     for (const h of caEvents(EVENTS).map((c) => c.head)) expect(t).toContain(h);
     expect(t).not.toContain("OTHER");
-    expect(html).toMatch(/<button type="button" class="row alert"[^>]*>.*?Couldn&#x27;t take in the GE spin-off/);
+    expect(html).toMatch(/<span class="sidemark t-amber" aria-hidden="true">(?:(?!<button).)*Couldn&#x27;t take in the GE spin-off/);
   });
   it("before 0021: kb_health doesn't send them, and nothing new shows", () => {
     expect(text(render(<Tape />, { ctx: ctxFor(paperRun()), seeds: [tape, health([])] }))).not.toMatch(/spin-off|Renamed|splits/);

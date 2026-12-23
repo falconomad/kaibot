@@ -29,13 +29,13 @@ describe("Engine health page states", () => {
   });
 
   it("empty: no process, halt or log entry yet, each said in words", () => {
-    const html = render(<Health />, { seeds: [{ key: ["health"], data: quiet }, { key: ["llm_budget"], data: budget }] });
+    const html = render(<Health />, { seeds: [{ key: ["health"], data: quiet }, { key: ["llm_budget"], data: budget }, { key: ["deadman_state"], data: null }] });
     const t = text(html);
     expect(t).toContain("No process has reported yet.");
     expect(t).toContain("No halts recorded.");
     expect(t).toContain("Nothing logged yet.");
     expect(t).not.toContain("Today's scan"); // #1334 b: the retired dip rule's scan is no Safety row
-    expect(t).toContain("Last-resort stop Not ready");
+    expect(t).toContain("Not ready");
     expect(t).toContain("Code version running now not reported");
     expect(hasStatus(html)).toBe(false);
     expect(glitches(html)).toEqual([]);
@@ -47,7 +47,7 @@ describe("Engine health page states", () => {
     expect(text(html)).toContain("The engine's health couldn't load.");
     expect(text(html)).toContain("Try again");
     // #1322: Safety keeps its controls while the engine's health is missing, so stopping never waits on it
-    expect(text(html)).toMatch(/^Safety Controls .*Pause buying/);
+    expect(text(html)).toMatch(/^Safety Not known Whether kaibo is running could not be read\. Pause buying/);
   });
 
   it("error: only the LLM budget failed; the rest of the page still shows", () => {

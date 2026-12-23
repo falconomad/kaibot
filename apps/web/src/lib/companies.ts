@@ -9,6 +9,17 @@ const META = meta as Record<string, SymbolMeta>;
 /** The company's name, else the ticker itself. */
 export const companyName = (s: string) => META[s]?.name ?? s;
 
+/** S7-19 (#1655): the company's name for a phone row's grey line, without its legal form ("NVIDIA", "Exxonmobil",
+ *  "JPMorgan Chase"), so "NVIDIA · 38 shares · 4 days" stays one line at 390 px. Null when the list has no name. */
+export function shortName(symbol: string): string | null {
+  const n = companyName(symbol);
+  if (!n || n === symbol) return null;
+  let s = n.replace(/\s*\(.*\)$/, "").replace(/^The /, "").replace(/\.com\b/, "");
+  for (let i = 0; i < 3; i++)
+    s = s.replace(/[,\s]+(Corporation|Corp\.?|Incorporated|Inc\.?|Holdings?|Company|Co\.?|& Co\.?|and Company|plc|PLC|Ltd\.?|Limited|N\.V\.|S\.A\.|Group|Platforms|Wholesale|Class [A-C])$/i, "").trim();
+  return s || n;
+}
+
 export interface CompanyHit { symbol: string; name: string }
 const ENDINGS = /[,.]?\s+(inc|incorporated|corp|corporation|co|company|plc|ltd|limited|holdings?|group|the)\.?$/i;
 /** B7-10 / C7-8 (#1627, #1616): companies whose ticker or name matches what the owner typed, best first: the exact

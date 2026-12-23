@@ -121,15 +121,16 @@ def run(browser, dist, fails: list[str]) -> None:
             pg.get_by_role("link", name="Edit it in My lists", exact=False).click()
             pg.wait_for_selector("#ml-name", timeout=30000)
             pg.wait_for_timeout(1200)
-            look(pg, f"lt_lists_open_{tag}", w, fails, must=("My lists", f"{n} of 40 tickers", "Delete list", "Safety filters always on"))
+            look(pg, f"lt_lists_open_{tag}", w, fails, must=("My lists", "Its stocks", f"{n} of 40 tickers", "Delete list", "Safety filters always on"))
             if pg.input_value("#ml-name") != NM:
                 fails.append(f"{at}: My lists did not open the theme list ({pg.input_value('#ml-name')!r})")
             targets(pg, at, fails)
 
             # --- the Themes tab: the sheet, its arrows, a sector over 40 stocks, add, save
-            pg.get_by_role("radio", name="Themes").click()
+            pg.locator(".rules-back a").click()
+            pg.get_by_role("link", name="Themes").click()
             pg.wait_for_timeout(500)
-            look(pg, f"lt_themes_{tag}", w, fails, must=("Themes", "Sectors of the S&P 500", "Pick a sector, or one or more themes"))
+            look(pg, f"lt_themes_{tag}", w, fails, must=("Themes", "Sectors of the S&P 500", "Tap one to see its stocks"))
             pick(pg, "#sl-th-sector-XLK")
             pg.wait_for_timeout(700)
             look(pg, f"lt_sheet_big_{tag}", w, fails, must=("more than a list holds (40)",), blue=False)

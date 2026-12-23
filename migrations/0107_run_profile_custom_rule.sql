@@ -50,6 +50,9 @@ begin
 end
 $kb_level$;
 
+set local lock_timeout = '5s';  -- audit 8 O8-9 (#2040): the foreign key and the trigger lock kaibot.run_profile_version.
+-- Behind a long reader every later read would queue: after 5 s the file fails, nothing changed; run it again
+
 do $kb_need$
 begin
   if to_regclass('kaibot.run_profile_field') is null or to_regclass('kaibot.trial_registry') is null

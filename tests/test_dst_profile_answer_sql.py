@@ -72,12 +72,18 @@ def test_the_stand_in_answers_as_the_database(clean, case):
     now = datetime.now(UTC)
     real = json.loads(psql(f"select public.kb_engine_run_profile({rid}, now());", "service_role"))
     versions = [{"version": 1, "settings": settings, "created_at": now - timedelta(days=2)}]
-    ours = answer({"id": rid, "profile_id": pid}, versions, now)
+    run = {"id": rid, "profile_id": pid, "profile_version": 1}
+    ours = answer(run, versions, now)
     assert sorted(real.pop("nets_off")) == ours.pop("nets_off")  # (the order of the list is not part of the contract)
     assert real == ours
-    # before the version was saved there is none in force, here and there
-    assert psql(f"select public.kb_engine_run_profile({rid}, now() - interval '3 days');", "service_role") == ""
-    assert answer({"id": rid, "profile_id": pid}, versions, now - timedelta(days=3)) is None
+    # audit 8, E8-1: before it was saved the run's own version is in force all the same, here and there
+    before = f"select public.kb_engine_run_profile({rid}, now() - interval '3 days');"
+    assert json.loads(psql(before, "service_role"))["version"] == 1
+    assert answer(run, versions, now - timedelta(days=3))["version"] == 1
+    # a run that does not say what it was started from: none in force
+    psql(f"set session_replication_role = replica; update kaibot.run set profile_version = null where id = {rid};")
+    assert psql(before, "service_role") == ""
+    assert answer({**run, "profile_version": None}, versions, now - timedelta(days=3)) is None
 
 
 def test_the_stand_in_knows_every_setting_and_every_net():

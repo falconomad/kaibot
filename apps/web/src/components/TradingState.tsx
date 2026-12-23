@@ -4,7 +4,7 @@ import "./tradingstate.css";
 import { engineWords } from "../lib/enginewords";
 import { NAME } from "../brand/brand";
 import { type StopFacts, UNKNOWN_STOPS, holdingsLine } from "../lib/stopfacts";
-import { LABEL_TINY, MARKET_SHORT, MARKET_TINY, type MarketSession, type TradingState } from "../lib/tradingstate";
+import { LABEL_TINY, MARKET_SHORT, MARKET_TINY, marketWords, type MarketSession, type TradingState } from "../lib/tradingstate";
 
 export { nextDecision } from "../lib/nextaction";
 export { marketSession, shortLine, tradingLine, tradingState } from "../lib/tradingstate";
@@ -23,6 +23,7 @@ export function TradingLine({ s, className = "", market, next }: { s: TradingSta
       <b>{s.label}</b>
       {market && <span className="trading-short trading-tl" aria-hidden="true">{LABEL_TINY[s.kind]}</span>}
       <span className="trading-reason"> — {engineWords(s.reason)}</span>
+      {market && <span className="trading-short trading-mk" aria-hidden="true">{marketWords(market)}</span>}
       {market && <>
         <span className="trading-short trading-ss" aria-hidden="true"> · {MARKET_SHORT[market]}</span>
         {MARKET_TINY[market] && <span className="trading-short trading-st" aria-hidden="true"> · {MARKET_TINY[market]}</span>}

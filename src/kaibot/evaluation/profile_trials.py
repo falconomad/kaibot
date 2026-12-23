@@ -218,6 +218,7 @@ def run_one(session, *, data: Path, trials_file: Path, root: Path = rt.ROOT, loa
 
 
 def main(argv: list[str] | None = None, helper_factory: Callable | None = None) -> int:
+    from kaibot.common.helper_session import TRY_AGAIN_RC, HelperError
     from kaibot.evaluation import trials as trials_mod
 
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
@@ -240,8 +241,16 @@ def main(argv: list[str] | None = None, helper_factory: Callable | None = None) 
         now = datetime.now(UTC)
         if (at := next_start(now)) > now:
             print(f"profile trials: nothing starts around the close; the next may start at {at:%H:%M} UTC")
+            if not out:
+                return TRY_AGAIN_RC  # audit 8 O8-7: 0 would spend the job without a look at the queue
             break
-        out.append(run_one(session, data=rt.ROOT / "data", trials_file=trials_mod.registry_file(rt.ROOT)))
+        try:
+            out.append(run_one(session, data=rt.ROOT / "data", trials_file=trials_mod.registry_file(rt.ROOT)))
+        except HelperError as e:
+            if out or not e.missing_function:
+                raise
+            print(f"profile trials: the database has no such function yet (migration 0107); the job waits: {e}")
+            return TRY_AGAIN_RC
         if out[-1]["status"] == "idle":
             break
     print(json.dumps(out, indent=1, default=str))

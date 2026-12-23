@@ -53,8 +53,8 @@ describe("Results page", () => {
     expect(t).toContain("Since 16 Nov · 19 sessions");
     expect(html).toMatch(/role="radiogroup" aria-label="Period"/);
     expect(html).toMatch(/aria-checked="true"[^>]*>Since 16 Nov</);
-    for (const l of ["Pot", "Same amount in SPY", "SPY", "Below peak", "fully invested"]) expect(t).toContain(l);
-    expect(t).toContain("ends at 21%"); // no heartbeat: the balanced level's line (lib/model BOOK_LEVELS, tested against profiles.yaml)
+    for (const l of ["Same amount in SPY", "SPY", "Below peak", "fully invested"]) expect(t).toContain(l);
+    expect(t).toContain("Run ends at 21%"); // no heartbeat: the balanced level's line (lib/model BOOK_LEVELS, tested against profiles.yaml)
     expect(t).toMatch(/\$[\d,]+ (ahead of|behind) the same amount in SPY\./);
     for (const w of ["7–11 Dec", "30 Nov–4 Dec", "23–27 Nov", "16–20 Nov"]) expect(t).toContain(w);
     expect(t).toContain("Sold BIIB ▲ +$446.69, PFE ▼ −$17.40.");
@@ -62,7 +62,7 @@ describe("Results page", () => {
     expect(t).toContain("No orders this week.");
     expect(html).toContain('aria-label="7–11 Dec: Week of 7 to 11 December, pot down');
     // phone rows: no aria-label (axe label-content-name-mismatch); the visible week words, then the spoken summary
-    { const row = html.slice(html.indexOf("class=\"row res-week "), html.indexOf("</button>", html.indexOf("class=\"row res-week ")));
+    { const row = html.slice(html.indexOf("class=\"lc-row res-week"), html.indexOf("</button>", html.indexOf("class=\"lc-row res-week")));
       expect(row).not.toContain("aria-label"); expect(row.replace(/<!-- -->/g, "")).toMatch(/<b>7–11 Dec[^<]*<\/b><span class="sr-only">: Week of 7 to 11 December, pot down/); }
     expect(t).not.toContain("Retired day-rule pages");
     // retired concepts stay below the fold: nothing of the day pages before Week by week

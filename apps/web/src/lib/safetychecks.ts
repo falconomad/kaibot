@@ -8,9 +8,6 @@ import type { StopFacts } from "./stopfacts";
 export type CheckState = "ok" | "problem" | "unknown" | "asleep";
 export interface Check { state: CheckState; line: string }
 
-/** The word a screen reader hears, per state. */
-export const CHECK_WORD: Record<CheckState, string> = { ok: "OK", problem: "Problem", unknown: "Not known", asleep: "Asleep" };
-
 /** A heartbeat older than this is not "now": the engine checks in every few seconds, the backup guard every few. */
 export const FRESH_S = { engine: 90, watchdog: 60 } as const;
 

@@ -3,3 +3,7 @@
 import { setYearClock } from "./lib/fmt";
 
 setYearClock(() => new Date("2026-12-12T12:00:00Z"));
+
+// The shell's sheet is fetched after the first screen (components/SheetLater.tsx): in the tests it is there already.
+import { loadSheet } from "./components/SheetLater";
+await loadSheet();

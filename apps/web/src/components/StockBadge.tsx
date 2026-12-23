@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode, type SyntheticEvent } from "react";
+import { useEffect, useState, type CSSProperties, type SyntheticEvent } from "react";
 import meta from "virtual:kb-logo-meta";
 import tiles from "virtual:kb-logo-tiles";
 import type { TileColours } from "../data/logodata";
@@ -47,16 +47,16 @@ function useLogoDomain(symbol: string) {
   return hit;
 }
 
-/** Sample a loaded tickerlogos image off the render path (when the browser is idle), then redraw the tile. */
-function scheduleSample(domain: string, img: HTMLImageElement, done: () => void) {
-  const run = () => { if (sampleAndStore(domain, img)) done(); };
+/** Sample a loaded logo off the render path (when the browser is idle), then redraw the tile. */
+function scheduleSample(key: string, img: HTMLImageElement, done: () => void) {
+  const run = () => { if (sampleAndStore(key, img)) done(); };
   const idle = (globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
   if (idle) idle(run, { timeout: 1000 }); else setTimeout(run, 0);
 }
 
-/** The tile's two colours, as the CSS variables app.css's `.badge.ini` reads: dark, and light for the light theme. A row
- *  about the stock takes them too (colour v6): its tile's tint fades into the card (app.css .hold-row, .tinted .row). */
-export function tint(s: string) {
+/** The tile's two colours, as the CSS variables app.css's `.badge.ini` reads: dark, and light for the light theme. The
+ *  row itself stays plain (owner, 22 Dec 2026). */
+function tint(s: string) {
   let h = 0;
   for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return { "--tint": TINTS[h % TINTS.length], "--tint-l": LIGHT_TINTS[h % TINTS.length] } as CSSProperties;
@@ -88,12 +88,13 @@ export function StockBadge({ symbol, size: base = 40, label = false, vt, whole =
   if (!found) return <Initials symbol={symbol} size={size} label={label} sr={sr} vt={vt} whole={whole} />;
   const domain = found.domain;
   const src = logoSources(symbol, domain).find((s) => !failed.includes(s) && !isBroken(s));
-  const cdn = !!src && !!domain && src.startsWith(TICKERLOGOS);
+  // the browser's samples are kept per tickerlogos domain, or per address for the other two sources
+  const key = src && domain && src.startsWith(TICKERLOGOS) ? domain : src;
   const t = TILES[symbol];
-  // A precomputed colour only for the image it was sampled from; the tickerlogos image otherwise takes the browser's
-  // sample for its domain once there is one; anything else (FMP, not sampled yet) sits on the soft white tile.
+  // A precomputed colour only for the image it was sampled from; otherwise the browser's own sample of the image once
+  // there is one (owner, 22 Dec 2026: from any source, all come from this site); until then the soft white tile.
   const own = src && t?.sampled && t.bg && t.from === src ? { bg: t.bg, pad: t.pad } : null;
-  const tile = own ?? (cdn ? cachedTile(domain) : undefined) ?? PENDING;
+  const tile = own ?? cachedTile(key) ?? PENDING;
   const kept = !!src && hasImage(src);   // loaded before on this page: drawn at once, no fade, no colour step
   if (src)
     return (
@@ -105,7 +106,7 @@ export function StockBadge({ symbol, size: base = 40, label = false, vt, whole =
             const img = e.currentTarget;
             keepImage(src, img);
             if (!kept) setLoaded(true);
-            if (cdn && !own && !cachedTile(domain) && firstSample(domain!)) scheduleSample(domain!, img, () => resampled((n) => n + 1));
+            if (key && !own && !cachedTile(key) && firstSample(key)) scheduleSample(key, img, () => resampled((n) => n + 1));
           }}
           onError={() => { markBroken(src); setLoaded(false); setFailed((f) => [...f, src]); }} />
       </span>
@@ -126,12 +127,6 @@ function Initials({ symbol, size, label, sr, vt, whole }: { symbol: string; size
       {label ? <span aria-hidden="true">{letters.slice(0, n)}</span> : letters.slice(0, n)}
     </span>
   );
-}
-
-/** The same tile for a row with no company (a halt, a note): a neutral squircle with a small icon, so rows line up. */
-export function SystemTile({ size: base = 36, tone, children }: { size?: number; tone?: string; children: ReactNode }) {
-  const size = scaled(base);
-  return <span className={`badge sys${tone ? ` ${tone}` : ""}`} style={{ width: size, height: size, flex: "none" }} aria-hidden="true">{children}</span>;
 }
 
 /** Logo + ticker + a line under it, for tables and lists. The company name is `sub={companyName(symbol)}`

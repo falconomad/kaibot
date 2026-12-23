@@ -271,7 +271,8 @@ export const radius = {
   input: 12,
   row: 16,
   card: 24,
-  pill: 999
+  pill: 999,
+  list: 20
 } as const;
 
 /** Touch and bar sizes, px */

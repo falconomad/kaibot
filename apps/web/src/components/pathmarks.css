@@ -1,0 +1,8 @@
+/* The marks of a rule's way (components/PathMarks.tsx). Tones: tiles.css .tn-…. */
+.pm-card { display: block; width: 100%; height: auto; padding: var(--sp-4) var(--sp-1) var(--sp-3); color: var(--ink); font-weight: 400; text-align: center; }
+button.pm-card:active:not(:disabled) { transform: none; background: var(--surface-2); }
+.pm { display: grid; } .pm-step { position: relative; display: flex; flex-direction: column; align-items: center; min-width: 0; font-size: var(--t-cap); line-height: 1.35; }
+.pm-step + .pm-step::before { content: ""; position: absolute; top: 17px; right: calc(50% + 24px); width: calc(100% - 48px); height: 2px; border-radius: var(--r-pill); background: var(--rule-strong); } /* token-exempt: the line between two 36 px marks */
+.pm-mark { display: grid; place-items: center; width: 36px; height: 36px; margin-bottom: var(--sp-2); border-radius: var(--r-pill); color: var(--tn); background: var(--tt); box-shadow: inset 0 0 0 1px var(--tl); }
+.pm-mark svg { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.pm-step b { font-weight: 600; } .pm-note { color: var(--slate); }

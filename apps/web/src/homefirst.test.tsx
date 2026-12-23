@@ -6,9 +6,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { Heartbeat, Overview } from "./lib/api";
 import { PotChart } from "./components/PotChart";
-import { Live } from "./pages/Home";
+import { Live, loadLow } from "./pages/Home";
 import { ctxFor, emptyOverview, paperRun, render } from "./pages/testkit";
 import css from "./app.css?raw";
+import chartSrc from "./components/PotChart.tsx?raw";
+await loadLow(); // Home's second file, as on a page that has settled
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
 
@@ -41,7 +43,7 @@ describe("S7-15: the chart before the notices on Home", () => {
   });
 
   it("phones: SPY fully invested is not a third legend line on Home (it is in Details); the summary is a 32 px target", () => {
-    expect(css).toMatch(/\.potchart\.compact \.spy-full \{ display: none; \}/);
+    expect(chartSrc).toContain('{same && view !== "peak" && !phone &&');
     expect(css).toMatch(/\.chart-notes > summary \{[^}]*min-height: 32px/);
   });
 });

@@ -76,12 +76,13 @@ export function refusedPayloadText(type: string, p: Payload): string | null {
 }
 
 /** #645 (M12 3.11): `multi_day_data_late` {session, deadline, strategy, why}: the daily prices of `session` missed their
- *  deadline (03:30 ET the night after it), so the multi-day rule makes no decision until they arrive. Null for every
- *  other event. */
+ *  deadline (03:30 ET the night after it), so the multi-day rule makes no decision until they arrive. `held` (audit 8,
+ *  D8-2): they are in and wait for a person. Null for every other event. */
 export function dataLateText(type: string, p: Payload): string | null {
   if (type !== "multi_day_data_late") return null;
   const s = str(p?.session, 10);
   const day = s && /^\d{4}-\d{2}-\d{2}$/.test(s)
     ? dateWord(s) : null;
+  if (p?.held === true) return `The daily prices${day ? ` for ${day}` : ""} are held for your check: no multi-day decision until you confirm them`;
   return `The daily prices${day ? ` for ${day}` : ""} missed their deadline: no multi-day decision until they arrive`;
 }

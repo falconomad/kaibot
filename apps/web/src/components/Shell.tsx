@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Suspense, ViewTransition, lazy, memo, useEffect, useRef, useState } from "react";
+import { Suspense, ViewTransition, lazy, memo, useEffect, useRef, useState, type ComponentProps } from "react";
 import { Link, Navigate, useLocation, useOutletContext } from "react-router-dom";
 import { RunSwitch } from "../profiles/RunSwitch";
 import { api, type Overview, type Run } from "../lib/api";
@@ -9,8 +9,10 @@ import { type Limits, defaultRun, riskStatus, runEndedRed } from "../lib/derive"
 import { meterLimits } from "../lib/endline";
 import { endedByRestart } from "../lib/haltend";
 import { PageSkeleton, skeletonFor } from "./PageSkeleton";
+import { pageHeading } from "../lib/pagetitle";
 import { mainNav } from "../lib/navDirection";
 import { useTabTapTop } from "./tabtop";
+import { useTapped } from "./tapped";
 import { ErrorState } from "./States";
 import { STALE, overviewPollMs, poll } from "../lib/poll";
 import { type Book, type SeriesPoint, bookChecks, potNow } from "../lib/book";
@@ -21,7 +23,7 @@ import { type Experiment, experimentTag, experimentsFrom, multiDayFrom } from ".
 import { ExperimentSheetBody, engineDetail } from "./Experiment";
 import { ruleName } from "../lib/explain";
 import { type StopFacts, holdingsLine, stopFacts } from "../lib/stopfacts";
-import { Sheet } from "./Sheet";
+import { Sheet } from "./SheetLater";
 import { NavMenu } from "./NavMenu";
 import { DEST, preloadRoute } from "../routes";
 import { anchorFor, useGlow } from "../lib/glow";
@@ -161,8 +163,10 @@ export function tabHref(tab: Tab, path: string): string {
   return lastIn.get(tab) ?? tab;
 }
 
-export function TabBar({ dot }: { dot: EngineDot }) {
+/** Memoised: the shell re-renders on every poll. The tapped tab lights up at once (components/tapped.ts). */
+export const TabBar = memo(function TabBar({ dot }: { dot: EngineDot }) {
   const { pathname, search } = useLocation();
+  const tapped = useTapped();
   useGlow(anchorFor(pathname));
   const here = tabOf(pathname);
   if (here !== "/") lastIn.set(here, pathname + search);
@@ -171,9 +175,10 @@ export function TabBar({ dot }: { dot: EngineDot }) {
       {TABS.map((to) => {
         const n = NAV.find((x) => x.to === to);
         const label = n?.label ?? "More";
-        const active = here === to;
+        const active = (tapped.on ?? here) === to;
         return (
-          <Link key={to} to={tabHref(to, pathname)} {...warm(to)} className={active ? "active" : undefined} aria-current={active ? "page" : undefined}
+          <Link key={to} to={tabHref(to, pathname)} {...warm(to)}
+            onClick={(e) => tapped.tap(e, to)} className={active ? "active" : undefined} aria-current={active ? "page" : undefined}
             aria-label={to === "/safety" && dot ? `${label}, ${dotName(dot)}` : undefined}>
             <span className="tab-ico">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={n?.icon ?? MORE_ICON} /></svg>
@@ -185,7 +190,7 @@ export function TabBar({ dot }: { dot: EngineDot }) {
       })}
     </nav>
   );
-}
+});
 
 const dotName = (dot: EngineDot) => (dot === "breach" ? "halted" : dot === "offline" ? "not running" : "");
 
@@ -343,8 +348,8 @@ function PhoneHaltBar({ items, stops }: { items: string[]; stops: StopFacts }) {
   return (
     <div className="haltbar-wrap" role="alert">
       <button type="button" className="haltbar" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        <span className="haltbar-in"><i aria-hidden="true" /><span className="haltbar-text">{items[0]}</span>
-          {items.length > 1 && <span className="haltbar-more">+{items.length - 1}</span>}</span>
+        <span className="haltbar-in"><svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 L21 20 H3 Z M12 10 V14.5 M12 17.2 H12.01" /></svg><span className="haltbar-text">{items[0]}</span>
+          {items.length > 1 && <span className="haltbar-more">+{items.length - 1}</span>}<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 L16 12 L9 19" /></svg></span>
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title="Limit or safety halt in force">
         <ul className="sheet-list">{items.map((t) => <li key={t}>{t}</li>)}</ul>
@@ -426,13 +431,28 @@ function PendingShell({ path, search }: { path: string; search: string }) {
         </span>
         <AccountMenu />
       </header>
-      <div className="body body-pending" aria-busy="true"><main id="main" tabIndex={-1}><PageSkeleton page={skeletonFor(path, search)} /></main></div>
+      <div className="body body-pending" aria-busy="true"><main id="main" tabIndex={-1}><PageSkeleton page={skeletonFor(path, search)} title={pageHeading(path)} delay={0} /></main></div>
       <TabBar dot={null} />
     </div>
   );
 }
 
-export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) {
+/** Which navigations the browser's page transition animates: only a push or a Back (a detail page). It takes a picture of
+ *  the page and holds the whole screen still until the next page is drawn, so a change of tab does without it: the new
+ *  page is there at once and rises by itself (components/KeptPages.tsx). Later updates of the same visit never use it. */
+function usePageTransition(visit: string): "kb-nav" | "none" {
+  const drawn = useRef(visit);
+  const [, again] = useState(0);
+  const d = typeof document === "undefined" ? undefined : document.documentElement.dataset.nav;
+  const vt = drawn.current !== visit && (d === "forward" || d === "back") ? "kb-nav" : "none";
+  useEffect(() => {
+    drawn.current = visit;
+    if (vt === "kb-nav") again((n) => n + 1); // switched off again, or the page's own refresh after a Back would slide twice
+  }, [visit]); // eslint-disable-line react-hooks/exhaustive-deps
+  return vt;
+}
+
+export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | null; tabs?: ComponentProps<typeof KeptPages>["tabs"]; ready?: boolean } = {}) {
   // P7-2 (#1633): the last visit's run list and overview stand in (placeholderData: never in the cache) until the live
   // answers land; see `stored` below for what may use them.
   const runs = useQuery({ queryKey: ["runs"], queryFn: api.runs, placeholderData: snapshot?.runs, ...poll(60_000) });
@@ -440,7 +460,8 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
   const list = runs.data ?? [];
   const run = list.find((r) => r.id === picked) ?? defaultRun(list);
   const pickRun = (id: number) => { setPicked(id); try { localStorage.setItem("kb.run", String(id)); } catch { /* storage blocked: the pick lasts this visit */ } };
-  const { pathname, search } = useLocation();
+  const { pathname, search, key: visit } = useLocation();
+  const vt = usePageTransition(visit);
   // 5 s only while the engine is live in a session, and only on Home and Safety (P7-12: 15 s on other pages); slower
   // when the market is closed or the engine is off (lib/poll.ts).
   const overview = useQuery({ queryKey: ["overview", run?.id], queryFn: () => api.overview(run!.id), enabled: !!run,
@@ -535,7 +556,7 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
           // The accessible name is the chip's own text: "Trading: " and the whole line (its reason kept for screen readers
           // on phones, app.css), never an aria-label, which the phones' compact words ("Sell only · Open") could not
           // match (axe label-content-name-mismatch; the nightly check:a11y, #887)
-          <Link to="/safety" className={`chip engine-chip ts-chip ${ts.tone}`} title={`${tsm.tradingLine(ts)}${ts.detail ? `. ${ts.detail}` : ""} · ${chip.text} · ${chip.sub}${chip.host ? ` · ${lastSeenText(chip.host)}` : ""}`}>
+          <Link to="/safety" className={`chip engine-chip ts-chip ${ts.tone}${ts.kind !== "offline" && (red.length || pathname === "/safety") ? " quiet" : ""}`} title={`${tsm.tradingLine(ts)}${ts.detail ? `. ${ts.detail}` : ""} · ${chip.text} · ${chip.sub}${chip.host ? ` · ${lastSeenText(chip.host)}` : ""}`}>
             <span className="sr-only">Trading: </span><tsm.TradingLine s={ts} market={tsm.marketSession(serverNow(), engineBeat)}
               next={ts.tone === "ok" || ts.tone === "calm" ? tsm.nextDecision(engineDetail(o?.heartbeat), serverNow()) : null} />
             <FreshNote f={chip.fresh} what={NAME} inline className="hide-sm" />
@@ -583,7 +604,7 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
         <div className="body body-pending" aria-busy="true"><main id="main" tabIndex={-1}>
           {stored && !online ? <div className="card" role="status"><b>Offline · as of {hm(snapshot.at)}</b>
             <span className="muted">This page needs a connection. <Link to="/">Home</Link> shows the figures from {hm(snapshot.at)}.</span></div>
-            : <PageSkeleton page={skeletonFor(pathname, search)} />}
+            : <PageSkeleton page={skeletonFor(pathname, search)} title={pageHeading(pathname)} delay={0} />}
         </main></div>
       ) : (
         <div className="body" key="ready">
@@ -594,9 +615,9 @@ export function Shell({ snapshot = null }: { snapshot?: Snapshot | null } = {}) 
             {/* D7-1 (#1660, motion_loading_v5.md section 1): the page area is the one part that moves on a navigation
                 (view-transition class kb-nav; the direction is <html data-nav>, lib/navDirection.ts). D7-10 (#1669): while
                 a page's chunk loads with nothing on screen yet, that page's own skeleton, after 300 ms. */}
-            <ViewTransition default="kb-nav">
-            <Suspense fallback={<PageSkeleton page={skeletonFor(pathname, search)} />}>
-              <KeptPages context={{ run, runs: list, overview: stored ? overview.data : o, overviewError: !overview.data && overview.isError ? overview.error : undefined,
+            <ViewTransition default={vt}>
+            <Suspense fallback={<PageSkeleton page={skeletonFor(pathname, search)} title={pageHeading(pathname)} />}>
+              <KeptPages tabs={tabs} ready={ready} context={{ run, runs: list, overview: stored ? overview.data : o, overviewError: !overview.data && overview.isError ? overview.error : undefined,
                 retryOverview: () => { void overview.refetch(); }, link, meters: stored ? undefined : { dayPct, dd: limits?.dd ?? dd, replay: run.kind === "replay", limits },
                 pickRun, risk, red, stops: stored ? undefined : stops,
                 asOf: stored ? { at: snapshot.at, book: snapshot.runId === run.id ? snapshot.book : null, series: snapshot.runId === run.id ? snapshot.series : null } : null } satisfies RunCtx} />

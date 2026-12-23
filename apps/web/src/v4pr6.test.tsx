@@ -9,10 +9,11 @@ import { ExperimentSheetBody } from "./components/Experiment";
 import { HomeStatus, NewRunRow, allRed } from "./components/StatusRows";
 import { PotChart } from "./components/PotChart";
 import { Settings } from "./pages/Settings";
-import { Live } from "./pages/Home";
+import { Live, loadLow } from "./pages/Home";
 import { experimentsFrom } from "./lib/experiment";
 import css from "./app.css?raw";
 import { ctxFor, emptyOverview, paperRun, render, text } from "./pages/testkit";
+await loadLow(); // Home's second file, as on a page that has settled
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
 vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
@@ -41,7 +42,7 @@ describe("the phone halt bar", () => {
     expect(shell(ov({ halts_today: [{ kind: "multi_day_retired", reason: "rule=trend_momentum; x", ts: now }] }), "/positions")).not.toContain("haltbar-wrap");
     expect(shell(ov(), "/")).not.toContain("haltbar-wrap");
     expect(css).toMatch(/\.haltbar \{[^}]*min-height: var\(--tap\)/);
-    expect(css).toMatch(/\.haltbar-in \{[^}]*height: 36px/);
+    expect(css).toMatch(/\.haltbar-in \{[^}]*height: var\(--tap\)/);
     expect(css).toMatch(/\.haltbar-text \{[^}]*text-overflow: ellipsis; white-space: nowrap;/);
   });
   it("a run that a limit ended is red; a run you stopped or replaced is not", () => {
@@ -75,14 +76,15 @@ describe("Run & settings: the pre-v4 page (stakeholder, 16 Nov 2026: the old des
     expect(html).not.toContain("level-card");
     expect(html).not.toContain("Flatten and stop"); // page map v5 (#1322): the controls are on Safety
     expect(html).not.toContain('role="dialog"');
-    expect(html).toMatch(/<select aria-label="Run shown"/);
+    expect(html).not.toContain("<select"); // a tap on a run shows it (owner, 22 Dec 2026)
+    expect(html.match(/aria-pressed="(true|false)"/g)).toEqual(['aria-pressed="true"', 'aria-pressed="false"']);
     const t = text(html);
-    for (const h of ["This run", "All runs"]) expect(t).toContain(h);
-    expect(t).toContain("Pick one under \"Run shown\" above to look at it.");
+    expect(t).toContain("This run started");
+    expect(t).toContain("Tap a run to look at it.");
   });
   it("one run: no picker, the run's name as before", () => {
     const html = render(<Settings />, { ctx: { ...ctxFor(run, { overview: ov() }), pickRun: () => {} }, path: "/settings?s=runs", route: "/settings" });
-    expect(html).not.toContain("<select aria-label=\"Run shown\"");
+    expect(html).not.toContain("aria-pressed");
   });
 });
 
@@ -100,9 +102,9 @@ describe("the stakeholder's iPhone fixes", () => {
     const next: Run = paperRun({ id: 4, status: "scheduled", amount_usd: 95000, level: "aggressive", created_at: "2026-11-16T20:00:00Z" });
     const o = { ...ov(), run: old, heartbeat: [{ process: "engine", ts: now, detail: { state: "market_closed", next_open: "2026-11-17T09:30:00-05:00" } }] };
     const row = text(renderToStaticMarkup(<MemoryRouter><NewRunRow next={next} overview={o} /></MemoryRouter>));
-    expect(row).toBe("New run: $95,000 · Hunter · starts at the open, 15:30 (09:30 ET)");
+    expect(row).toBe("New run $95,000 · Hunter · starts at the open, 15:30 (09:30 ET)");
     const html = render(<Live />, { ctx: { ...ctxFor(old, { runs: [next, old], overview: o }) }, seeds: [{ key: ["trades-all", 3], data: { total: 0, rows: [] } }] });
-    expect(text(html)).toContain("New run: $95,000 · Hunter · starts at the open");
+    expect(text(html)).toContain("New run $95,000 · Hunter · starts at the open");
     expect(text(html)).toContain("Last run (ended)");
     expect(text(html)).not.toContain("Paper pot");
   });
@@ -119,7 +121,7 @@ describe("the stakeholder's iPhone fixes", () => {
     const next: Run = paperRun({ id: 4, status: "running", amount_usd: 95000, level: "aggressive", created_at: "2026-11-16T20:00:00Z" });
     const o = { ...ov(), run: old };
     const html = render(<Live />, { ctx: { ...ctxFor(old, { runs: [next, old], overview: o }) }, seeds: [{ key: ["trades-all", 3], data: { total: 0, rows: [] } }] });
-    expect(text(html)).toContain("New run: $95,000 · Hunter · running now");
+    expect(text(html)).toContain("New run $95,000 · Hunter · running now");
     expect(text(html)).toContain("Paper pot · run ended");
     expect(text(html)).not.toContain("Last run (ended)");
   });
