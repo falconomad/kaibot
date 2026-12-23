@@ -16,7 +16,7 @@ import { useTabTapTop } from "./tabtop";
 import { useTapped } from "./tapped";
 import { ErrorState } from "./States";
 import { STALE, overviewPollMs, poll } from "../lib/poll";
-import { noteRead } from "../lib/readfrom";
+import { noteRead } from "../lib/commandstore";
 import { type Book, type SeriesPoint, bookChecks, potNow } from "../lib/book";
 import type { Snapshot } from "../lib/snapshot";
 import { engineClock } from "../lib/engineclock";

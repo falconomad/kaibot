@@ -14,7 +14,8 @@ vi.mock("../lib/api", async () => {
     command: (...a: unknown[]) => { net.sent.push(a); return new Promise((_, no) => { net.fail = no; }); } } };
 });
 beforeEach(() => { reducedMotionOn(); net.health = []; net.sent = []; net.fail = null; });
-afterEach(async () => { await unmount(); });
+// a command always ends (lib/writes.ts, 20 s): the next test starts with none on its way
+afterEach(async () => { await act(async () => { net.fail?.(new Error("the test is over")); }); await unmount(); localStorage.clear(); });
 
 const run = paperRun();
 const button = (t: string) => [...document.querySelectorAll("button")].find((b) => (b.querySelector(".lc-words b") ?? b).textContent === t)!;
