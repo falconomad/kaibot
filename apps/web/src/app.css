@@ -697,6 +697,7 @@ a.btn.sheet-cta { display: flex; align-items: center; justify-content: center; w
   .dup-phone { display: none; }
   .haltbar-more { flex: none; font-size: var(--t-cap); font-weight: 700; color: var(--text-2); }
 }
+@media (max-width: 359px) { .haltbar-in { gap: var(--sp-1); padding: 0 var(--sp-2); } } /* 320 px: the notice's words stay whole beside "+1" */
 @media (max-width: 760px) and (hover: hover) { .haltbar:hover:not(:disabled) { filter: none; } }
 
 .exp-pill { display: inline-block; white-space: normal; line-height: 1.35; font-size: var(--t-sm); padding: var(--sp-1) var(--sp-2); }
