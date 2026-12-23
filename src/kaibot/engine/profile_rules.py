@@ -44,7 +44,9 @@ SECTORS = frozenset({"XLB", "XLC", "XLE", "XLF", "XLI", "XLK", "XLP", "XLRE", "X
 RULE_FIELDS = ("enter_top_pct", "exit_top_pct", "atr_risk_pct", "schedule", "trend_exit", "max_names",
                "stop_loss_pct", "take_profit_pct", "trade_day", "new_names_max", "stop_swings",
                "break_even_pct", "trailing_stop_pct", "max_hold_days", "min_hold_days", "trend_exit_days",
-               "market_avg_days", "market_fall_pct", "market_wait_days", "market_action", "market_come_back")
+               "market_avg_days", "market_fall_pct", "market_wait_days", "market_action", "market_come_back",
+               "rebuy_wait_days", "stop_sell_part", "profit_sell_part", "week_loss_pct", "month_loss_pct",
+               "losing_sales_max", "orders_max")
 SIGNALS_OF = ("own_signal", "own_signal_2", "own_signal_3")
 WEIGHTS_OF = ("own_weight", "own_weight_2", "own_weight_3")
 # setting -> (the check in strategies/own_signals.py, lowest, highest, what one unit of the rule is in the setting)
@@ -60,6 +62,12 @@ PRICE_EXITS = (("stop_loss_pct", "stop_loss", 1, 50, 100), ("take_profit_pct", "
                ("stop_swings", "stop_swings", 0.5, 20, 1), ("break_even_pct", "break_even", 1, 200, 100),
                ("trailing_stop_pct", "trailing_stop", 1, 50, 100), ("max_hold_days", "max_hold", 2, 750, 0),
                ("min_hold_days", "min_hold", 2, 250, 0))
+# the wait before buying back and the limits on new buys (docs/prereg/sell_parts_limits.md), in the same shape
+LIMITS = (("rebuy_wait_days", "rebuy_wait", 1, 250, 0), ("week_loss_pct", "week_loss", 1, 40, 100),
+          ("month_loss_pct", "month_loss", 1, 60, 100), ("losing_sales_max", "losing_sales", 2, 20, 0))
+PARTS = {"stop_sell_part": ("stop_part", ("all", "half")),
+         "profit_sell_part": ("profit_part", ("all", "half", "third"))}
+ORDERS_NET = 120  # `orders_max` at its default is the send pass's own net (`pass_cap`), no limit of the rule's
 UNIVERSE_FIELDS = ("universe", "universe_sectors", "universe_exclude")
 NOT_SIMULATED = frozenset({"daily_loss_pct", "pass_cap", "net_failsafe_stops", "net_watchdog", "net_deadman",
                            "net_auto_halts", "preopen_review", "run_end_pct"})
@@ -160,9 +168,14 @@ def _strategy(profile: RunProfile, name: str):
         if not isinstance(src["trend_exit"], bool):
             raise ValueError(f"trend_exit={src['trend_exit']!r} must be true or false")
         ch["trend_exit"] = src["trend_exit"]
-    for key, attr, lo, hi, unit in PRICE_EXITS:
+    for key, attr, lo, hi, unit in (*PRICE_EXITS, *LIMITS):
         if src.get(key) is not None:  # null, the default: off
             ch[attr] = _number(key, src[key], lo, hi) / unit if unit else _whole(key, src[key], lo, hi)
+    for key, (attr, options) in PARTS.items():
+        if key in src:
+            ch[attr] = _choice(key, src[key], options)
+    if "orders_max" in src and (n := _whole("orders_max", src["orders_max"], 1, ORDERS_NET)) < ORDERS_NET:
+        ch["orders"] = n
     if "trend_exit_days" in src:
         ch["trend_days"] = int(_choice("trend_exit_days", src["trend_exit_days"], ("50", "100", "200")))
     if "market_avg_days" in src:

@@ -61,9 +61,19 @@ from kaibot.engine.clock import SimClock
 from kaibot.engine.execution import NEAR_CLOSE_MIN, REGULAR_CLOSE, ExecutionPolicy, minus
 from kaibot.engine.fence import unproved
 from kaibot.engine.journal import Journal, canon
+from kaibot.engine.ledger import PART_SALES, Ledger, price_key
 from kaibot.engine.ledger import Book as LedgerBook
-from kaibot.engine.ledger import Ledger, price_key
 from kaibot.engine.orders import OrderManager, St
+from kaibot.engine.owner_limits import (
+    Past,
+    at_most,
+    has_pause,
+    parts_of,
+    past_of,
+    paused,
+    split_exits,
+    with_parts,
+)
 from kaibot.engine.protect import ProtectiveStops
 from kaibot.engine.reconcile import Reconciler
 from kaibot.engine.targets import Target, budget_presend, reconcile_targets
@@ -310,6 +320,7 @@ def builder_sizing(builder: PortfolioBuilder, tl: TargetList, held: Mapping[str,
     of that close. `basis_gaps`: held names whose mark is not that close (a hole longer than the 5-session carry, or
     on a split day): there the harness sizes the per-name cap on the carried close and the builder on the mark."""
     k, name = i - 1, tl.strategy
+    still = set(tl.features.get("runs_on") or ())  # what a part sale left: no ATR, so the builder keeps it as it is
     reasons = {s: pending.get(s, r) for s, r in tl.features.get("sell", {}).items()}
     reasons.update({s: r for s, r in pending.items() if s in held and s not in reasons})
     weights = {s: w for s, w in tl.weights.items() if s not in pending}
@@ -325,7 +336,7 @@ def builder_sizing(builder: PortfolioBuilder, tl: TargetList, held: Mapping[str,
             last = float(held[s][1])
             if math.isfinite(px) and px != last:
                 gaps.append(s)
-            market[s] = Instrument(last, atr if math.isfinite(px) else math.nan, data.sector.get(s))
+            market[s] = Instrument(last, atr if math.isfinite(px) and s not in still else math.nan, data.sector.get(s))
         else:  # the harness refuses an entry without the previous close or a 14-session ATR, after sizing it
             a14 = data.atr14[k, j]
             market[s] = Instrument(px, atr, data.sector.get(s),
@@ -342,19 +353,31 @@ def builder_sizing(builder: PortfolioBuilder, tl: TargetList, held: Mapping[str,
 # ---------------------------------------------------------------- the decision core shared with the live path
 
 
-Lot = tuple[float, object]  # a holding's average price paid a share, and the session of its first buy (date or text)
+# a holding's average price paid a share, the session of its first buy (date or text) and, where something was sold for
+# the owner's exits, which part when (`Sleeve.parts`)
+Lot = tuple
 
 
 def decide_after_close(strategy, data: DailyData, k: int, fill_session: date,
-                       held: Mapping[str, float], lots: Mapping[str, Lot] | None = None) -> TargetList | None:
+                       held: Mapping[str, float], lots: Mapping[str, Lot] | None = None,
+                       past: Past | None = None) -> TargetList | None:
     """After the close of session k: the strategy reads the daily bars up to that close (`data.view(k)`, nothing
     after row k) and its own book (`held`: symbol -> shares; `lots`: what was paid and since when, for the owner's
-    shortest holding time) and returns its target list for `fill_session`, or None on a day it does not decide. The
-    research runner and the live daily path (engine/live_daily.py) both call exactly this (decision 15: one decision
-    core)."""
+    shortest holding time; `past`: the run's finished sales, for the wait before buying back) and returns its target
+    list for `fill_session`, or None on a day it does not decide. The research runner and the live daily path
+    (engine/live_daily.py) both call exactly this (decision 15: one decision core)."""
+    lots, wait = lots or {}, getattr(strategy, "rebuy_wait", None)
     ctx = DailyContext(Event.AFTER_CLOSE, data.day(k), fill_session, data.view(k), dict(held),
-                       {s: d for s, (_, d) in (lots or {}).items()})
-    return strategy.on_event(ctx)
+                       {s: lot[1] for s, lot in lots.items()},
+                       frozenset() if wait is None or past is None else frozenset(
+                           s for day, s, _ in past.sales if held_sessions(data, k, day) < wait))
+    tl = strategy.on_event(ctx)
+    if tl is None:
+        return None
+    # what a part sale left, or leaves at the next close, is neither added to nor trimmed
+    part = split_exits(strategy, price_exits(strategy, data, k, lots), lots)[1]
+    runs_on = [s for s, lot in lots.items() if s in part or parts_of(lot)]
+    return replace(tl, features={**tl.features, "runs_on": runs_on}) if runs_on else tl
 
 
 PRICE_EXITS = ("stop_loss", "stop_swings", "break_even", "trailing_stop", "take_profit", "max_hold")
@@ -373,13 +396,16 @@ def price_exits(strategy, data: DailyData, k: int, lots: Mapping[str, Lot]) -> d
     (docs/prereg/price_exits.md) -> which, the first of `PRICE_EXITS` that holds, or "weak_market" (the owner's
     "sell everything" while the market is weak, docs/prereg/market_weak.md). The price paid is in the shares of
     session k. They are sold at the next close, like a sale of the target list. No close that day, no column or no price
-    paid: no sale. Shared by the research runner, side runs and the live path (decision 15)."""
+    paid: no sale. Shared by the research runner, side runs and the live path (decision 15).
+    After a part sale (docs/prereg/sell_parts_limits.md; `owner_limits.split_exits`: how much each sells) take profit
+    does not fire again, and the stops start anew from the close of the session a stop's half was sold in."""
     out: dict[str, str] = {}
     if not has_price_exits(strategy):
         return out
     stop, swings, even, trail, take, longest = (getattr(strategy, f, None) for f in PRICE_EXITS)
     weak = bool(lots) and _sells_all(strategy) and market_weak(strategy, data.view(k))
-    for sym, (cost, opened) in lots.items():
+    for sym, lot in lots.items():
+        cost, opened, done = lot[0], lot[1], parts_of(lot)
         j = data._col.get(sym)
         px = float(data.raw_c[k, j]) if j is not None else math.nan
         if not (math.isfinite(px) and px > 0 and math.isfinite(cost) and cost > 0):
@@ -390,15 +416,21 @@ def price_exits(strategy, data: DailyData, k: int, lots: Mapping[str, Lot]) -> d
             or longest is not None else None  # sessions since the first buy, this one not counted
         peak = _peak(data, k, j, n, px) if n is not None and (even is not None or trail is not None) else None
         swing = _swing(data, k - n - 1, j) if n is not None and swings is not None else None
-        if stop is not None and low <= cost * (1 - stop):
+        base = cost  # what the stop loss and the stop by its own swings are measured from
+        if "stop" in done:
+            m = held_sessions(data, k, done["stop"])
+            now = float(data.sig_c[k, j])
+            base = float(data.sig_c[k - m, j]) * px / now if math.isfinite(now) and now > 0 else math.nan
+            peak = _peak(data, k, j, m, px)
+        if stop is not None and low <= base * (1 - stop):
             out[sym] = "stop_loss"
-        elif swing is not None and low <= cost * (1 - swings * swing):
+        elif swing is not None and low <= base * (1 - swings * swing):
             out[sym] = "stop_swings"
         elif even is not None and peak is not None and peak * (1 + 5e-7) >= cost * (1 + even) and low <= cost:
             out[sym] = "break_even"
         elif trail is not None and peak is not None and low <= peak * (1 - trail):
             out[sym] = "trailing_stop"
-        elif take is not None and high >= cost * (1 + take):
+        elif take is not None and "profit" not in done and high >= cost * (1 + take):
             out[sym] = "take_profit"
         elif longest is not None and n is not None and n + 1 >= longest:  # sold at the next close: n + 1 sessions
             out[sym] = "max_hold"
@@ -663,6 +695,8 @@ class DayPosition:
     risk: float
     equity: float
     dividends: float = 0.0
+    realized: float = 0.0  # the ledger's `Sleeve.realized` and `Sleeve.parts`
+    parts: Mapping[str, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -688,6 +722,8 @@ class DayState:
     target: TargetList | None = None
     pending: Mapping[str, str] = field(default_factory=dict)  # sales that found no bar yet -> why
     plan: DayPlan | None = None
+    part_sales: Mapping[str, Sequence[str]] = field(default_factory=dict)  # decided after the last close, as `target`
+    past: Past | None = None  # the run so far, for the owner's limits; None (a state from before them): starts here
 
 
 class RunLedger:
@@ -707,6 +743,7 @@ class RunLedger:
         self.journal = journal
         self.entries: list[tuple[str, dict]] = []
         self.ledger = Ledger()
+        self.before: Past | None = None  # what a resumed account had behind it
         self.equity = float(amount)  # venue equity at the last close
         self.stats: dict[str, _Stats] = {}
         self.book = Book(float(amount))
@@ -733,9 +770,13 @@ class RunLedger:
         """symbol -> (shares, last mark)."""
         return {sym: (s.qty, s.mark) for (st, sym), s in self.lb.sleeves.items() if st == self.strategy and s.qty > 0}
 
+    def past(self) -> Past:
+        return past_of(self.lb, self.strategy, self.before)
+
     def lots(self) -> dict[str, Lot]:
-        """symbol -> (the average price paid a share, fees included, in today's shares; the first buy's session)."""
-        return {sym: (s.avg_cost, s.opened) for (st, sym), s in self.lb.sleeves.items()
+        """symbol -> (the average price paid a share, fees included, in today's shares; the first buy's session; the
+        parts sold)."""
+        return {sym: (s.avg_cost, s.opened, s.parts) for (st, sym), s in self.lb.sleeves.items()
                 if st == self.strategy and s.qty > 0}
 
     def exposure(self) -> float:
@@ -775,9 +816,11 @@ class RunLedger:
         trade-row statistics, opened as `run` and `position` entries (no fill, no cost, no trade row)."""
         cost = sum(p.qty * (p.cost / p.qty) for p in state.positions)
         led = cls(strategy, rule, data, state.cash + cost, mult, journal, half=half)
+        led.before = state.past or Past(float(state.equity))
         for p in state.positions:
             led.apply("position", {"symbol": p.symbol, "qty": p.qty, "px": p.cost / p.qty, "mark": p.mark,
-                                   "session": str(p.entry)})
+                                   "session": str(p.entry), **({"realized": p.realized} if p.realized else {}),
+                                   **({"parts": dict(p.parts)} if p.parts else {})})
             led.stats[p.symbol] = _Stats(p.qty, data._row.get(p.entry, 0), p.fill, p.mid, p.half, p.imp, p.risk,
                                          p.equity, p.dividends)
         led.equity = led.book.equity = float(state.equity)
@@ -790,7 +833,7 @@ class RunLedger:
             if st == self.strategy and s.qty > 0:
                 t = self.stats[sym]
                 out.append(DayPosition(sym, float(s.qty), float(s.cost), float(s.mark), self.d.day(t.entry_i), t.fill,
-                                       t.mid, t.half, t.imp, t.risk, t.equity, t.dividends))
+                                       t.mid, t.half, t.imp, t.risk, t.equity, t.dividends, s.realized, s.parts))
         return tuple(out)
 
     def _fill(self, e: dict) -> None:
@@ -1045,11 +1088,12 @@ def run_daily(strategy, data: DailyData, pol: RiskPolicy, i0: int, i1: int, *, f
                                 "ledger_cash0": float(equity0), "broker_cash": broker.cash,
                                 "broker_cash0": float(equity0), "equity": led.equity}, om.journal)
     pending: dict[str, str] = {}
+    part_sales: dict[str, Sequence[str]] = {}  # tonight's, for the next session only: judged anew every evening
     # #363: the latest decision's fill session, its targets and the shares held when they were planned
     last_plan: tuple[int, list[tuple[str, int, str]], dict[str, float]] | None = None
     ended_before: dict[str, str] = {}  # #1910: how the plan's buys ended in sessions played before this call
     if resume is not None:
-        pending = dict(resume.pending)
+        pending, part_sales = dict(resume.pending), dict(resume.part_sales)
         if resume.plan is not None and resume.plan.session in data._row:
             last_plan = (data.index_of(resume.plan.session), list(resume.plan.targets), dict(resume.plan.base))
             ended_before = dict(resume.plan.ended)
@@ -1067,10 +1111,13 @@ def run_daily(strategy, data: DailyData, pol: RiskPolicy, i0: int, i1: int, *, f
         """After the close of session k: the strategy's target list for session k + 1."""
         clock.set(_at(data.day(k), AFTER_CLOSE))
         tl = decide_after_close(strategy, data, k, data.day(k + 1), {s: q for s, (q, _) in led.held().items()},
-                                led.lots())
+                                led.lots(), led.past() if getattr(strategy, "rebuy_wait", None) is not None else None)
         if tl is not None:
             run.targets[k + 1] = tl
-        pending.update(price_exits(strategy, data, k, led.lots()))  # the owner's own exits
+        whole, part = split_exits(strategy, price_exits(strategy, data, k, led.lots()), led.lots())
+        pending.update(whole)  # the owner's own exits
+        part_sales.clear()
+        part_sales.update(part)
 
     def send(i: int, targets: list[Target], pol_: ExecutionPolicy) -> None:
         """The target loop, in the plan's order (the venue fills a print in the order the orders arrived)."""
@@ -1146,14 +1193,19 @@ def run_daily(strategy, data: DailyData, pol: RiskPolicy, i0: int, i1: int, *, f
         targets: list[Target] = []
         if recon.check("startup" if i == i0 else "session_start").diffs:  # the ledger and the venue disagree:
             run.refused.append((i, recon.last.summary()["diffs"]))  # the target loop refuses buys, sales go out
+        now_held = {s: q for s, (q, _) in held.items()}
+        most = getattr(strategy, "orders", None)
         plan, planned = plan_session(builder, tl, name, held, pending, data, i, eq, led.cash, forced)
+        planned = with_parts(name, planned, part_sales, now_held, forced)
+        if plan is not None:  # what `orders` leaves out is dropped; what a pause stops stays due
+            planned = at_most(planned, now_held, most)
         targets += planned
         if plan is None and carry and last_plan is not None and last_plan[0] < i:
             sold = {t.symbol for t in planned}
-            now_held = {s: q for s, (q, _) in held.items()}
             ended = ended_since(str(data.dates[i]), now_held)
             more, _ = carry_targets(strategy, name, last_plan[1], now_held, data, last_plan[0], i - 1, ended)
-            more = [t for t in more if t.symbol not in sold and t.symbol not in forced]
+            more = [t for t in more if t.symbol not in sold and t.symbol not in forced and t.symbol not in part_sales]
+            more = at_most([*planned, *more], now_held, most)[len(planned):]
             targets += more
             run.carried += [(i, t.symbol, t.shares) for t in more]
         if plan is not None:
@@ -1166,6 +1218,8 @@ def run_daily(strategy, data: DailyData, pol: RiskPolicy, i0: int, i1: int, *, f
             run.orders += [(i, "sell", s, r) for s, r in plan.sell.items()]
             run.orders += [(i, "resize", s, t) for s, t in plan.resize] + [(i, "buy", s, t) for s, t in plan.buy]
             pending = {}
+        if has_pause(strategy) and paused(strategy, led.past(), d) is not None:
+            targets = [t for t in targets if t.shares <= now_held.get(t.symbol, 0.0)]
         if daily_loss_pct is not None and held:
             opened = led.cash + sum(q * (float(o) if math.isfinite(o := data.raw_o[i, data.col(s)]) else mark)
                                     for s, (q, mark) in held.items())
@@ -1209,7 +1263,7 @@ def run_daily(strategy, data: DailyData, pol: RiskPolicy, i0: int, i1: int, *, f
             reason = why if kind != "resize" else "resize"
             led.apply("fill", {"i": i, "session": str(d), "symbol": s, "side": f.side, "qty": qty, "px": px,
                                "mid": mid, "fees": f.fees, "reason": reason, "at": at, "equity": eq, "ref": ref,
-                               "coid": f.coid})
+                               "coid": f.coid, **({"purpose": kind} if kind in PART_SALES else {})})
             run.fills.append({"i": i, "symbol": s, "side": f.side, "qty": qty, "px": px, "fees": f.fees,
                               "reason": reason})
             filled.add(f.coid)
@@ -1249,7 +1303,8 @@ def run_daily(strategy, data: DailyData, pol: RiskPolicy, i0: int, i1: int, *, f
         now_held = {s: float(q) for s, (q, _) in led.held().items()}
         plan_ = None if last_plan is None else DayPlan(data.day(last_plan[0]), tuple(last_plan[1]), now_held,
                                                        ended_since(str(data.day(i1) + timedelta(days=1)), now_held))
-        run.state = DayState(led.equity, led.cash, led.positions(), None, dict(pending), plan_)
+        run.state = DayState(led.equity, led.cash, led.positions(), None, dict(pending), plan_,
+                             past=led.past().trimmed())
         run.booked = led.entries[seeded:]
         led.book.equity = led.equity
         return run

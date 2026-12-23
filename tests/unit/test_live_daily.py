@@ -29,6 +29,7 @@ from kaibot.engine.clock import SimClock
 from kaibot.engine.daily import DailyData, momentum_limits, run_daily
 from kaibot.engine.journal import Journal
 from kaibot.engine.ledger import LEDGER_KINDS, Ledger, price_key
+from kaibot.engine.owner_limits import past_of
 from kaibot.engine.reconcile import Reconciler
 from kaibot.engine.targets import Target
 from kaibot.risk.profiles import load_profiles, rule_book_limits
@@ -83,8 +84,11 @@ class SimAccount:
         return {s: (sl.qty, sl.mark) for (st, s), sl in self.book.sleeves.items() if st == strategy and sl.qty > 0}
 
     def lots(self, strategy):  # as EngineAccount.lots
-        return {s: (float(sl.avg_cost), sl.opened) for (st, s), sl in self.book.sleeves.items()
+        return {s: (float(sl.avg_cost), sl.opened, sl.parts) for (st, s), sl in self.book.sleeves.items()
                 if st == strategy and sl.qty > 1e-9}
+
+    def past(self, strategy):  # as EngineAccount.past
+        return past_of(self.book, strategy)
 
     def costs(self, strategy):  # #1782: as EngineAccount.costs (the book check at send values an unpriced holding)
         return {s: float(sl.avg_cost) for (st, s), sl in self.book.sleeves.items() if st == strategy and sl.qty > 1e-9}

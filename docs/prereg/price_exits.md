@@ -1,7 +1,8 @@
 # Pre-registration: price_exits (stop loss and take profit)
 
-- **Rule:** `price_exits`, two optional settings of a Custom profile's rule (`stop_loss_pct`, `take_profit_pct`), not a
-  rule of its own
+- **Rule:** `price_exits`
+- **What it is:** two optional settings of a Custom profile's rule (`stop_loss_pct`, `take_profit_pct`), not a rule of
+  its own
 - **Status:** pre-registered
 - **Date:** 2026-12-23
 - **Author:** Backend-quant

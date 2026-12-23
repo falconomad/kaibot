@@ -1,6 +1,7 @@
 # Pre-registration: market_weak (what a Custom rule does in a weak market)
 
-- **Rule:** `market_weak`, five optional settings of a Custom profile's rule, not a rule of its own
+- **Rule:** `market_weak`
+- **What it is:** five optional settings of a Custom profile's rule, not a rule of its own
 - **Status:** pre-registered
 - **Date:** 2026-12-23
 - **Author:** Backend-quant

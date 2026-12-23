@@ -64,6 +64,7 @@ class DailyContext:
     view: Any  # engine.daily.DailyView, rows <= view.k only
     held: dict[str, float] = field(default_factory=dict)
     opened: dict[str, object] = field(default_factory=dict)  # symbol -> the session of its first buy, where known
+    waiting: frozenset[str] = frozenset()  # sold too short a time ago to be bought again (`rebuy_wait`)
 
 
 def held_sessions(data, k: int, opened: object) -> int | None:
@@ -235,6 +236,14 @@ class _Momentum:
     market_steps: bool = False  # after a weak spell the free places fill in three steps of five sessions
     weekday: int = DECISION_WEEKDAY  # with a weekly cadence: the session its orders go out (Monday = 0)
     new_names: int | None = None  # at most this many stocks it does not hold yet in one decision (None: no such cap)
+    # part sales and limits on new buys (docs/prereg/sell_parts_limits.md; read by engine/owner_limits.py)
+    rebuy_wait: int | None = None  # a stock sold out is not bought for this many sessions
+    stop_part: str = "all"  # all | half: what the first stop of a holding sells
+    profit_part: str = "all"  # all | half | third: what take profit sells, once
+    week_loss: float | None = None  # no buys for the rest of the week once the pot lost this share in it
+    month_loss: float | None = None  # the same for the month
+    losing_sales: int | None = None  # no buys for five sessions after this many losing sales in a row
+    orders: int | None = None  # at most this many orders in one session's plan (sales always go out)
 
     rule = ""  # trend_momentum | mom_12_1_band: the pre-registration this version belongs to
 
@@ -283,7 +292,7 @@ class _Momentum:
         if not weak:
             for j in best[:math.ceil(self.enter_top * len(best))].tolist():
                 sym = v.symbols[j]
-                if sym in ctx.held or sell_if(j) is not None:
+                if sym in ctx.held or sym in ctx.waiting or sell_if(j) is not None:
                     continue  # already held (a holding being sold is not bought back the same day), or not buyable
                 buy.append(sym)
         buy = buy[:self.new_names]

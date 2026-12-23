@@ -28,7 +28,9 @@ LIVE = ["level", "universe", "universe_sectors", "universe_exclude", "rule", "ma
         "own_score", "check_price_min", "check_traded_min", "check_jump_max", "check_average",
         "check_near_high", "check_rsi_max", "check_rise_6m", "checks_needed",
         "stop_swings", "break_even_pct", "trailing_stop_pct", "max_hold_days", "min_hold_days", "trend_exit_days",
-        "market_avg_days", "market_fall_pct", "market_wait_days", "market_action", "market_come_back"]
+        "market_avg_days", "market_fall_pct", "market_wait_days", "market_action", "market_come_back",
+        "rebuy_wait_days", "stop_sell_part", "profit_sell_part", "week_loss_pct", "month_loss_pct", "losing_sales_max",
+        "orders_max"]
 FLIPS = {"0104_run_profile_book_live.sql": {"max_name_pct", "max_exposure_pct", "max_sector_pct", "max_names",
                                             "min_cash_pct", "max_gap_loss_pct", "run_end_pct"},
          "0105_run_profile_market_filter_live.sql": {"market_filter"},

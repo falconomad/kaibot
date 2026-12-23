@@ -203,6 +203,13 @@ Notes:
 | max_hold_days | sell | int | 2-750 (0116) | null | custom | null (not a net) |
 | min_hold_days | sell | int | 2-250, <= max_hold_days (0116) | null | custom | null (not a net) |
 | trend_exit_days | sell | enum | 50, 100, 200 as text (0116) | 100 | custom | - |
+| rebuy_wait_days | algorithm | int | 1-250 (0118) | null | custom | left out (not a net) |
+| stop_sell_part | sell | enum | all, half (0118) | all | custom | - |
+| profit_sell_part | sell | enum | all, half, third (0118) | all | custom | - |
+| week_loss_pct | limits | number | 1-40 (0118) | null | custom | null (not a net) |
+| month_loss_pct | limits | number | 1-60 (0118) | null | custom | null (not a net) |
+| losing_sales_max | limits | int | 2-20 (0118) | null | custom | left out (not a net) |
+| orders_max | limits | int | 1-120 (0118) | 120 | custom | - |
 | run_end_pct | sell | number (net) | 2-100 | by level 13/21/27 | custom | null |
 | max_name_pct | limits | number (net) | 1-100 | by level 10/15/20 | custom | null |
 | max_exposure_pct | limits | number | 0-100 | by level 30/60/100 | custom | - |
@@ -251,6 +258,11 @@ long only, no leverage; every change logged; the owner's Stop and sell button.
   `min_hold_days`).
 - A weak market (0117), for every rule. `market_avg_days` counts only while `market_filter` is on; `market_fall_pct` counts
   also with it off. `sell_all` is checked every evening, `hold_half` at the rule's own decision days: say so.
+- Part sales and limits on new buys (0118), for every rule. After a stop sold half, the stops start again from that day's
+  close and the next one sells the rest; take profit sells its part once. What a part sale left is not resized. The
+  three pauses (`week_loss_pct`, `month_loss_pct`, `losing_sales_max`) and `orders_max` hold back buys, never a sale;
+  `losing_sales_max` counts a holding once, when its last share is sold. An off `int` setting is left out of the save:
+  an explicit null is `22023` (also `new_names_max`, `max_hold_days`, `min_hold_days`).
 - `kb_profile_trials(p_id: number)` -> `ProfileTrial[]`, newest version first; Custom only (others: `[]`).
 - `kb_profile_test_now(p_id: number, p_version: number)` -> `{version, state: "waiting"}`: "Test it" for a version
   that is `not_tested`, once. It is queued, not started: the Mac takes the queue once each weekday, up to 3 a day. `55000`: already sent to its test; `P0002`: no such Custom version.

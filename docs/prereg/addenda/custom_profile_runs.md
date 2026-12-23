@@ -84,3 +84,9 @@ The owner, 23 Dec 2026, 12:15 Berlin: stop loss and take profit come with the on
 
 - **Section 1 gains** the five settings of `docs/prereg/market_weak.md`, for each of the rules, with its ranges. The
   defaults are exactly the market filter as registered. Sections 2 and 3 and Amendments 1 to 5 hold unchanged.
+
+## Amendment 7 (23 Dec 2026, before any run of it): part sales and limits on new buys
+
+- **Section 1 gains** the seven settings of `docs/prereg/sell_parts_limits.md`, for each of the rules, with its ranges.
+  Every default is exactly the run without it. The trial row records them. Sections 2 and 3 and Amendments 1 to 6 hold
+  unchanged.
