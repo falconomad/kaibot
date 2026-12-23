@@ -193,6 +193,9 @@ owner-approved Custom profile on paper (decision 31)." Everything else in that l
 - **Seventh part (0119):** one of the owner's stock lists or picked stocks, copied into the saved version; equal sizes or more
   of the best; when sizes are brought back in line; and a cap by what a stock trades (`docs/prereg/position_sizes.md`).
   Every default is as it was. Spare cash in SPY is not built (the reasons are in that document).
+- **Eighth part (0120):** how the test on past prices is run (years, costs, pot, and up to four slightly different
+  settings, each a trial of its own; Amendment 9 of the runs' addendum), and a message when a run trades. Neither changes
+  a trade.
 - **Product's reading:** section 4's ruling covers it, so a failed or missing test never blocks a start on paper.
 - **Unchanged:** the "always on" list of section 3; no LLM sets a price, size, stop or exit.
 

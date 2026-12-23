@@ -38,6 +38,17 @@ export function PastTestSwitch({ on, onChange, busy }: { on: boolean; onChange: 
 const pct = (n: number) => `${n < 0 ? "−" : "+"}${Math.abs(n).toFixed(1)}%`;
 const isNum = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
 
+/** How it was tested, the fall, and the slightly different settings: a range, never which one did best (Amendment 9). */
+function more(t: ProfileTrial): string[] {
+  const r = t.result, o = r?.options, n = r?.nearby, out: string[] = [];
+  if (o) out.push(`Tested with $${o.pot.toLocaleString("en-US")} and ${o.costs} trading costs.`);
+  if (isNum(r?.max_drawdown_pct)) out.push(`Largest fall ${pct(-r.max_drawdown_pct)}${isNum(r.spy_same_amount_max_drawdown_pct) ? `; the same amount in the S&P 500: ${pct(-r.spy_same_amount_max_drawdown_pct)}` : ""}.${isNum(r.trades) ? ` Bought a stock ${r.trades.toLocaleString("en-US")} times.` : ""}`);
+  if (n?.cagr_pct) out.push(`With slightly different numbers (${n.ran} tried): from ${pct(n.cagr_pct.lowest)} to ${pct(n.cagr_pct.highest)} a year; ${n.beat_spy} of ${n.ran} beat the S&P 500.`);
+  else if (n) out.push("The slightly different numbers could not be tried.");
+  if (isNum(t.looks) && t.looks > 1) out.push(`${t.looks} setups of this rule have been tried so far. The more you try, the more often one looks good by luck.`);
+  return out;
+}
+
 /** What to say about one version's test. */
 export function testWords(t: ProfileTrial): { head: string; lines: string[] } {
   const r = t.result;
@@ -50,7 +61,7 @@ export function testWords(t: ProfileTrial): { head: string; lines: string[] } {
     default: return { head: beat ? "Beat the S&P 500 on past prices" : "Did not beat the S&P 500 on past prices", lines: [
       ...(isNum(r?.cagr_pct) && isNum(r?.spy_same_amount_cagr_pct)
         ? [`${pct(r.cagr_pct)} a year after costs; the same amount in the S&P 500 with dividends: ${pct(r.spy_same_amount_cagr_pct)}${r.window ? ` (${r.window.from.slice(0, 4)} to ${r.window.to.slice(0, 4)})` : ""}.`] : []),
-      ...(beat ? [LUCK] : [LUCK, CAN_RUN])] };
+      ...more(t), ...(beat ? [LUCK] : [LUCK, CAN_RUN])] };
   }
 }
 

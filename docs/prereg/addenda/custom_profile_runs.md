@@ -100,3 +100,35 @@ The owner, 23 Dec 2026, 12:15 Berlin: stop loss and take profit come with the on
   `hand_picked` and `exploratory`. Sections 2 and 3 and the earlier amendments hold unchanged.
 - **Today's tickers find their past prices:** where the price store keeps a stock under another name (BNY under BK), the
   replay now looks it up. This also makes a never-hold stock with such a name count in a replay, as it already did live.
+
+## Amendment 9 (23 Dec 2026, before any run of it): how the test is run, and slightly different settings
+
+(Amendments 7 and 8 are kept for migrations 0118 and 0119.) Migration 0120. These settings change the test only: no
+session, order, stop or size of a paper run ever reads them.
+
+- **`test_years`** (`2`, `5` or `all`, the default): the last 2 or 5 years of gate v3's research window, or all of it. The
+  window still ends before the hold-out, so "2 years" are its last two (2023 and 2024 today), not the two just past.
+- **`test_costs`**: `normal` (the default) is cost model v2 as it is; `low` and `high` are half and twice its spread and
+  impact (`run_daily`'s own `cost`). Fees never change. v2 is the programme's model of the costs, not a measurement of
+  the owner's fills.
+- **`test_pot`** ($1,000 to $1,000,000 in steps of $1,000; $100,000 is the default): the money the replay starts with.
+  Shares are whole, so a small pot holds fewer stocks.
+- **Another option is another look.** The options are part of the saved version. Changing one makes a new version, its test
+  is a new trial row with `n_trials` 1, and no earlier row is replaced. The row and the result carry the options used, and
+  the result says how many looks the profile has had. A result with `low` costs or fewer years is no better evidence.
+- **`test_nearby`** (off by default): after the version's own replay, at most four more, each with exactly one setting moved:
+  1. a fifth fewer stocks (at least one fewer);
+  2. a quarter more stocks (at least one more);
+  3. a buy band a fifth smaller;
+  4. a buy band a quarter wider; "keep while in the top" moves up with it only when it would be below it.
+
+  A number outside its setting's range is left out, never moved to the edge. Same window, costs, pot and prices. Each is
+  a trial of its own: `custom_profile_<id>_v<n>_near<k>`, family `custom`, variant `config_replay`, `n_trials` 1 once it was
+  started. They share the replay's time limit: when it is reached the rest are left out, which is said, and the
+  version's own result stands.
+- **Neighbours are a check for luck, not a menu.** The result gives their range and how many beat SPY, never which one did
+  best. No outcome depends on them, and nothing offers to take one over.
+- **Defaults** are exactly the replay as it was. Sections 2 and 3 and Amendments 1 to 6 hold otherwise unchanged; section 2's
+  "one trial row per version" becomes one, plus one for each neighbour.
+- **The result also carries** each month's last value of the rule and of the same amount in SPY (Amendment 1), both from
+  100. It is a picture of the same run, not another one.

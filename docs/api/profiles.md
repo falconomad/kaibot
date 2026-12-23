@@ -197,6 +197,11 @@ Notes:
 | market_wait_days | market_filter | int | 1-20 (0117) | 1 | custom | - |
 | market_action | market_filter | enum | stop_buying, hold_half, sell_all (0117) | stop_buying | custom | - |
 | market_come_back | market_filter | bool | (0117) | false | custom | - |
+| test_years | algorithm | enum | 2, 5, all as text (0120) | all | custom | - |
+| test_costs | algorithm | enum | low, normal, high (0120) | normal | custom | - |
+| test_pot | algorithm | number | 1000-1000000, step 1000 (0120) | 100000 | custom | - |
+| test_nearby | algorithm | bool | (0120) | false | custom | - |
+| notify_trades | nets | bool | (0120); not a net | false | custom | - |
 | trend_exit | sell | bool (net) | | true | custom | false |
 | stop_loss_pct | sell | number | 1-50 (0114) | null | custom | null (not a net) |
 | take_profit_pct | sell | number | 2-500 (0114) | null | custom | null (not a net) |
@@ -262,9 +267,8 @@ long only, no leverage; every change logged; the owner's Stop and sell button.
   also with it off. `sell_all` is checked every evening, `hold_half` at the rule's own decision days: say so.
 - Part sales and limits on new buys (0118), for every rule. After a stop sold half, the stops start again from that day's
   close and the next one sells the rest; take profit sells its part once. What a part sale left is not resized. The
-  three pauses (`week_loss_pct`, `month_loss_pct`, `losing_sales_max`) and `orders_max` hold back buys, never a sale;
-  `losing_sales_max` counts a holding once, when its last share is sold. An off `int` setting is left out of the save:
-  an explicit null is `22023` (also `new_names_max`, `max_hold_days`, `min_hold_days`).
+  three pauses (`week_loss_pct`, `month_loss_pct`, `losing_sales_max`) and `orders_max` hold back buys, never a sale; `losing_sales_max` counts a
+  holding once, when its last share is sold.
 - The owner's stocks (0119): with `universe = 'list'` the save copies the list's stocks into `settings.universe_symbols`
   (whatever the client sent there), and the engine reads only that copy. A later change or deletion of the list changes no
   run; "Save again to take over the changes" is the truth to show. Saving when the list has changed makes a new version;
@@ -274,6 +278,12 @@ long only, no leverage; every change logged; the owner's Stop and sell button.
 - Sizes (0119), for every rule. `same`: what may be invested divided by `max_names`. `score`: 1.5 to 0.5 of that part, by
   place. With both, `atr_risk_pct` is not used: hide it or say so. Every limit still cuts. `resize_off_pct` null: the
   rule's own way (even weeks, 10%). `max_traded_pct` cuts no buy below $50,000 (0.1% of the $50m every stock trades).
+- How the test is run (0120): `test_*` change the test on past prices only, never a run. They are part of the version, so
+  another option is a new version and another look; each run and each nearby setting is one trial row. "2 years" are the
+  last two of the test's window (it ends with 2024), not the two just past.
+- `notify_trades` (0120): one push per session of a run that bought or sold something, naming the stocks (up to 20 a side);
+  side runs too, called simulated. The version in force at the session's open decides. For the main run it goes only to
+  phones with "Each order" switched off (the others get each order already). Without a subscribed phone nothing is sent.
 - `kb_profile_trials(p_id: number)` -> `ProfileTrial[]`, newest version first; Custom only (others: `[]`).
 - `kb_profile_test_now(p_id: number, p_version: number)` -> `{version, state: "waiting"}`: "Test it" for a version
   that is `not_tested`, once. It is queued, not started: the Mac takes the queue once each weekday, up to 3 a day. `55000`: already sent to its test; `P0002`: no such Custom version.
@@ -296,7 +306,17 @@ export interface ProfileTrial {
     spy_cagr_pct?: number | null; max_drawdown_pct?: number | null; daily_sharpe_ann?: number | null;
     exposure_pct?: number | null; trades?: number; stocks_without_a_sector_left_out?: number;
     hand_picked?: number; exploratory?: string; // a list or picked stocks: how many, and the sentence to show with it
+    // trades: purchases of a new stock. All below since 0120; an older result has none of them
+    options?: { years: "2" | "5" | "all"; costs: "low" | "normal" | "high"; pot: number };
+    spy_same_amount_max_drawdown_pct?: number | null; // like max_drawdown_pct: percent, 0 or above
+    curve?: { date: string; rule: number; spy_same_amount: number }[]; // both 100 at the first point, then month ends
+    nearby?: { // only with test_nearby. A range, never which setting did best: do not offer one
+      tried: { setting: "max_names" | "enter_top_pct"; value: number }[]; ran: number; beat_spy: number;
+      cagr_pct: { lowest: number; highest: number } | null; max_drawdown_pct: { lowest: number; highest: number } | null;
+      missing?: string; // why fewer ran than are named in `tried`
+    };
   };
+  looks?: number | null; // 0120: configurations of this profile tried when this test ended, nearby ones too; null before
 }
 ```
 

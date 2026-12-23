@@ -44,7 +44,8 @@ CUSTOM_KEYS = ["level", "universe", "universe_sectors", "universe_list_id", "uni
         "market_avg_days", "market_fall_pct", "market_wait_days", "market_action", "market_come_back",
         "rebuy_wait_days", "stop_sell_part", "profit_sell_part", "week_loss_pct", "month_loss_pct", "losing_sales_max",
         "orders_max",
-        "size_by", "resize_off_pct", "max_traded_pct"]
+        "size_by", "resize_off_pct", "max_traded_pct",
+        "test_years", "test_costs", "test_pot", "test_nearby", "notify_trades"]
 RPCS = {"kb_profile_capabilities": 0, "kb_profile_list": 0, "kb_profile_get": 1, "kb_profile_save": 7,
         "kb_profile_delete": 1, "kb_profile_events": 2, "kb_run_profile": 1}
 
