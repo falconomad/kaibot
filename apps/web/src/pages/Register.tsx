@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import CodeEntry from "../pwa/CodeEntry";
 import { api, supa, type InviteReason } from "../lib/api";
+import { type InviteAgreement, agreementForInvite } from "../lib/agreement";
+import { Skeleton } from "../components/Skeleton";
 import { Logo } from "../components/Logo";
 import { FROM_SIGNIN, useGlow } from "../lib/glow";
 import { TOO_MANY, isSignupRefused, takeAttempt } from "../lib/attempts";
@@ -12,6 +14,11 @@ import { TOO_MANY, isSignupRefused, takeAttempt } from "../lib/attempts";
 // gains nothing. After the click the invite is marked used and the profile is made. From 0048 (#721) the check says
 // only ok or not (no reason, and the email is not compared), and only the click of the account admitted with the code
 // redeems the invite, never after it expired.
+//
+// Once terms are published (migration 0121, docs/legal/) the page is pages/SignUp.tsx, which shows and records the
+// agreement. Until then, before the migration, or when that question gets no answer, it is the form below.
+
+const SignUp = lazy(() => import("./SignUp").then((m) => ({ default: m.SignUp })));
 
 export const REASON: Record<InviteReason, string> = {
   unknown: "That code isn't an invite. Check it, or ask for a new invite.",
@@ -52,6 +59,12 @@ export function Register({ search = typeof window === "undefined" ? "" : window.
   const [email, setEmail] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [err, setErr] = useState("");
+  const [gate, setGate] = useState<InviteAgreement | null | undefined>(undefined);
+  useEffect(() => {
+    let on = true;
+    agreementForInvite(codeFromUrl(search)).then((a) => { if (on) setGate(a); }, () => { if (on) setGate(null); });
+    return () => { on = false; };
+  }, [search]);
   useEffect(() => {
     const to = inviteAddress(search);
     if (to && typeof window !== "undefined" && window.location.pathname === "/register") window.history.replaceState(window.history.state, "", to);
@@ -63,6 +76,9 @@ export function Register({ search = typeof window === "undefined" ? "" : window.
     if (!turn.ok) { setErr(TOO_MANY(turn.waitMs)); setState("error"); return; }
     setState("sending");
     try {
+      // terms published while this form was open, or no answer when it opened: the account needs the agreement now
+      const now = await agreementForInvite(code);
+      if (now?.required) { setGate(now); setState("idle"); return; }
       const check = await api.inviteCheck(code, email);
       if (check === null) { setErr(NOT_OPEN); setState("error"); return; }
       // before 0048 the answer carries a reason; from 0048 on it does not, and one message stands for all
@@ -76,6 +92,13 @@ export function Register({ search = typeof window === "undefined" ? "" : window.
     }
   }
 
+  if (gate === undefined) {
+    return <div className="center"><div className="card" role="status" aria-busy="true" aria-label="Loading"><div className="brand-row"><Logo animate idle large /><span className="pill">PAPER</span></div>
+      <span className="sk sk-line" /><span className="sk sk-box" style={{ height: 180 }} /></div></div>;
+  }
+  if (gate?.required) {
+    return <Suspense fallback={<Skeleton variant="center" />}><SignUp code={code} docs={gate.ok ? gate.docs : null} typed={{ name, email }} words={{ notUsable: NOT_USABLE, refused: REFUSED }} /></Suspense>;
+  }
   return (
     <div className="center">
       <form className="card" onSubmit={submit}>

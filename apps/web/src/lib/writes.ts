@@ -7,7 +7,7 @@ import { offlineNow } from "./keptsession";
 
 /** The functions that change something for the owner. Every `kb_*` the app names is sorted by writes.test.ts: a new one
  *  fails it until it is here or listed there as a read. */
-export const WRITES = /^kb_(command|new_run|(save|apply|reset)_config|(save|delete)_ticker_list|request_history|invite_(create|revoke)|notify_(subscribe|unsubscribe|test)|profile_(save|delete|test_now)|rule_(save|freeze|retire|start_experiment|cancel_experiment|draft_link)|side_run_(start|stop|promote))$/;
+export const WRITES = /^kb_(command|new_run|(save|apply|reset)_config|(save|delete)_ticker_list|request_history|invite_(create|revoke)|notify_(subscribe|unsubscribe|test)|profile_(save|delete|test_now)|agreement_(accept|decline)|account_delete|rule_(save|freeze|retire|start_experiment|cancel_experiment|draft_link)|side_run_(start|stop|promote))$/;
 
 export const NOT_SENT = "Not sent: you are offline. Nothing was changed.";
 export const NO_ANSWER = "No answer came within 20 seconds. The command may still have arrived: look at Safety before you try again.";
