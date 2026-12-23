@@ -79,6 +79,9 @@ jobs:
       # sandbox tests run (KAIBOT_REQUIRE_SANDBOX=1 makes them fail, not skip, when the sandbox is missing).
       - if: needs.changes.outputs.python != 'none'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: age, so the backup key's tests run with the real program too (test_restore_drill_dec23.py)
+        if: needs.changes.outputs.python != 'none'
+        run: sudo apt-get install -y -q age || { sudo apt-get update -q && sudo apt-get install -y -q age; }
       - name: pytest
         if: needs.changes.outputs.python != 'none'
         # #1216: `subset` (a docs- or web-only change) runs only the test files that read docs/ or apps/ or name a
