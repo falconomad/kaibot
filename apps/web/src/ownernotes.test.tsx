@@ -216,7 +216,7 @@ describe("N10: since you last looked", () => {
     it("Home loads it lazily, in a boundary of its own, for a live paper run", async () => {
       const src = (await import("./pages/Home.tsx?raw")).default;
       expect(src).toContain('const SinceLastLook = lazy(() => import("../components/SinceLastLook"));');
-      expect(src).toContain('<ErrorBoundary name="Since you last looked" compact><Suspense fallback={null}><SinceLastLook run={run} /></Suspense></ErrorBoundary>');
+      expect(src).toContain('<ErrorBoundary name="Since you last looked" compact><Suspense fallback={<Holding />}><SinceLastLook run={run} /></Suspense></ErrorBoundary>');
       expect(sinceCss).toContain("min-height: 48px");
     });
   });
