@@ -127,3 +127,47 @@ def test_d8_9_a_source_that_stays_away_is_said_again_once_a_week(tmp_path):
     d = date(2026, 12, 21)
     got = da.night_alarms(root, at(d), "WARN: 2 close(s) differ", "OK: x")
     assert got == ["second_source: WARN: 2 close(s) differ"]
+
+
+def night_runs(session: date) -> list[datetime]:
+    """The night job's two runs of a session: 21:15 and, in the next New York day, 01:45 ET."""
+    first = datetime(session.year, session.month, session.day, 21, 15, tzinfo=ET)
+    return [first.astimezone(UTC), (first + timedelta(hours=4, minutes=30)).astimezone(UTC)]
+
+
+def test_d9_3_the_two_runs_of_a_night_are_one_night(tmp_path):
+    """Christmas weeks, the source away from Mon 21 Dec: said on the third evening (it was the second), once."""
+    from kaibot.ingest import nyse_sessions as ns
+
+    root = tmp_path / "daily"
+    said = []
+    for d in ns.sessions(date(2026, 12, 21), date(2027, 1, 5)):
+        for i, t in enumerate(night_runs(d)):
+            if da.night_alarms(root, t, "UNAVAILABLE: HTTP 429", "OK: x"):
+                said.append((d.isoformat(), i))
+    assert said == [("2026-12-23", 0), ("2026-12-31", 0)]  # nights 3 and 8
+
+
+def test_d9_3_a_warning_is_said_at_the_first_run_of_every_night(tmp_path):
+    root = tmp_path / "daily"
+    for d in (date(2026, 12, 21), date(2026, 12, 22), date(2026, 12, 23)):
+        got = [len(da.night_alarms(root, t, "WARN: 2 close(s) differ", "OK: x")) for t in night_runs(d)]
+        assert got == [1, 0]  # was [1, 1], then [0, 1]: 4.5 hours late
+
+
+def test_d9_3_the_holiday_night_is_not_a_new_night(tmp_path):
+    root = tmp_path / "daily"
+    said = [len(da.night_alarms(root, t, "WARN: 2 close(s) differ", "OK: x"))
+            for d in (date(2026, 12, 24), date(2026, 12, 25)) for t in night_runs(d)]
+    assert said == [1, 0, 0, 0]  # Fri 25 Dec asks for Thursday's session again
+
+
+def test_d9_3_a_state_file_of_the_older_release_hides_nothing(tmp_path):
+    """Written at 01:45 ET on 23 Dec under that New York date, with the alarm sent: the evening of the 23rd is new."""
+    root = tmp_path / "daily"
+    p = root / da.STATE
+    p.parent.mkdir(parents=True)
+    old = {"night": "2026-12-23", "verdict": "WARN", "alarmed": True, "missing_nights": 0}
+    p.write_text(json.dumps({"at": night_runs(date(2026, 12, 22))[1].isoformat(), "second_source": old}))
+    got = da.night_alarms(root, night_runs(date(2026, 12, 23))[0], "WARN: 2 close(s) differ", "OK: x")
+    assert got == ["second_source: WARN: 2 close(s) differ"]

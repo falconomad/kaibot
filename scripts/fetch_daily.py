@@ -497,11 +497,27 @@ def refresh_stale_references(api, reqs: list[db.Request], root: Path, start: dat
     return 0
 
 
-def judge_revisions(root: Path, now: datetime, finished: bool) -> bool:
+def unread_keys(a: argparse.Namespace, root: Path) -> set[str]:
+    """D9-1 (audit 8): the custom lists' hand-picked keys, which the live path never reads. None of them when the
+    universe file cannot be read: then every revision counts."""
+    from kaibot.ingest.history_requests import report_only_keys
+
+    try:
+        path = Path(getattr(a, "universe", None) or ROOT / "config" / "universe_history.yaml")
+        return report_only_keys(root, select_symbols(yaml.safe_load(path.read_text())))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError):
+        return set()
+
+
+def judge_revisions(root: Path, now: datetime, finished: bool, unread: set[str] | None = None) -> bool:
     """The revisions report of every key since the last judged run (#1236, #2029: also of runs that stopped early), and
     the hold a mass revision opens (#1526). True when it opened one. A run that stops early and is under the limit
-    leaves the count for the next run."""
-    rep = db.write_revisions_report(root, now, *db.read_pending(root))
+    leaves the count for the next run. `unread` (`unread_keys`): noted, never counted."""
+    rep = db.write_revisions_report(root, now, *db.read_pending(root), unread=unread or ())
+    if rep["hand_picked"]:
+        print(f"Custom lists: Alpaca changed {sum(rep['hand_picked'].values())} stored value(s) of "
+              f"{db.names(sorted(rep['hand_picked']), 10)}: recorded in {db.revisions_path(root)}; the live path does "
+              "not read them, so they do not count for the hold", flush=True)
     if rep["values"]:
         print(("WARNING: " if rep["verdict"] == "ALARM" else "")
               + f"Alpaca revised {rep['values']} stored value(s) of past bars in {len(rep['keys'])} key(s) "
@@ -517,9 +533,9 @@ def judge_revisions(root: Path, now: datetime, finished: bool) -> bool:
     return held
 
 
-def stopped(root: Path, now: datetime) -> int:
+def stopped(root: Path, now: datetime, unread: set[str]) -> int:
     """The exit code of a download that stops early: 1, or HOLD_EXIT when what it had stored by then opens the hold."""
-    return data_alarms.HOLD_EXIT if judge_revisions(root, now, finished=False) else 1
+    return data_alarms.HOLD_EXIT if judge_revisions(root, now, False, unread) else 1
 
 
 def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now: datetime) -> int:
@@ -532,7 +548,8 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
     print(f"Daily bars for {len(reqs)} keys ({n_asof} as of a date), {a.start} -> {through} (complete sessions "
           f"only), raw prices, into {root}. Finished keys are skipped.", flush=True)
     counts = {"fetched": 0, "fresh": 0, "kept": 0, "hole": 0, "hole_known": 0, "shorter": 0}
-    shorter: list[str] = []  # #848: keys whose answer had fewer sessions than their file (kept as stored)
+    unread = unread_keys(a, root)
+    shorter: dict[str, str] = {}  # #848: key -> why: its answer lacked stored sessions (the file is kept as stored)
     refused: list[str] = []  # keys Alpaca answered with 400 / 404 / 422 in this run
     asked: list[str] = []  # #1235: keys this run asked the vendor for (their lagging asks are counted)
     members = member_keys(root, now.astimezone(ET).date()) if any(r.asof for r in reqs) else set()
@@ -550,24 +567,25 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
             db.write_manifest(root, now)
             print(f"Alpaca request failed at {r.key}: HTTP {err.status}. Stopped; run the same command again to "
                   f"resume." + (f" {CERT_HINT}" if err.status == 0 else ""), flush=True)
-            return stopped(root, now)
+            return stopped(root, now, unread)
         except (ValueError, KeyError, TypeError) as err:  # an answer that is not daily bars in Alpaca's shape
             db.write_holes(root)
             db.write_manifest(root, now)
             print(f"Alpaca's answer for {r.key} could not be read ({type(err).__name__}: {err}). Stopped; nothing "
                   "was stored for it. Tell the Data team.", flush=True)
-            return stopped(root, now)
+            return stopped(root, now, unread)
         counts[out.status] += 1
         if out.status in ("fetched", "kept", "shorter"):
             asked.append(r.key)
         if out.status == "fetched":
             print(f"[{i}/{len(reqs)}] {r.key}: {out.rows} sessions {out.first}..{out.last}"
-                  + (" + adjusted reference" if out.reference else ""), flush=True)
+                  + (" + adjusted reference" if out.reference else "") + (f"; {out.reason}" if out.reason else ""),
+                  flush=True)
         elif out.status == "kept":
             print(f"[{i}/{len(reqs)}] {r.key}: Alpaca returned nothing usable now ({out.reason}); the stored bars "
                   f"{out.first}..{out.last} are kept", flush=True)
         elif out.status == "shorter":
-            shorter.append(r.key)
+            shorter[r.key] = out.reason
             print(f"[{i}/{len(reqs)}] {r.key}: REFUSED a shorter answer, the stored file is kept: {out.reason}",
                   flush=True)
         elif out.status == "hole":
@@ -585,9 +603,9 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
                 print(f"Alpaca refused the first {len(plain)} requests ({out.reason}). That is not a list of "
                       "unknown tickers: the request itself is not accepted. Stopped; nothing was marked as a hole. "
                       "Tell the Data team.", flush=True)
-                return stopped(root, now)
+                return stopped(root, now, unread)
     apply_joins(root)
-    judge_revisions(root, now, finished=True)
+    judge_revisions(root, now, True, unread)
     holes = db.write_holes(root)
     db.write_manifest(root, now)
     print(f"Bars: {counts['fetched']} downloaded, {counts['fresh']} already complete, {counts['kept']} kept as "
@@ -622,16 +640,28 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
     print_status(root, reqs)
     # #1235 (audit 4, D4-1): the store is complete through k only when every requested live key holds k's bar, or
     # is recorded (asked MAX_ASKS times for k, few of them) with a reason
-    cov = db.session_coverage(root, [r.key for r in reqs], through, asked, now, members)
+    cov = db.session_coverage(root, [r.key for r in reqs], through, asked, now, members, shorter)
     if cov["lagging"]:
         print(f"{len(cov['lagging'])} live key(s) lack session {cov['session']}: "
               + ", ".join(f"{k} (asked {cov['asks'][k]}x)" for k in cov["lagging"][:20])
               + (" ..." if len(cov["lagging"]) > 20 else ""), flush=True)
-    if shorter:
+    if shorter and not full_run(a):
         print(f"FAILED: {len(shorter)} key(s) answered with fewer sessions than their stored file, which was kept: "
-              f"{', '.join(shorter[:10])}. Not marked complete. Tell the Data team; a deliberate repair: "
-              "--refresh --allow-shorter --symbols KEY", flush=True)
+              f"{db.names(shorter, 10)}. Tell the Data team; a deliberate repair: {db.accept_command(shorter)}",
+              flush=True)
         return 1
+    # D9-2 (audit 8): one bar the vendor withdraws is not the store's end: recorded like a lagging key
+    withdrawn = cov["withdrawn"]
+    if withdrawn:
+        print(f"NOT COMPLETE through {through}: Alpaca's answers lack stored bars of {len(withdrawn)} key(s): "
+              + "; ".join(f"{k} ({cov['refused'][k]})" for k in withdrawn[:10])
+              + (" ..." if len(withdrawn) > 10 else "") + ". The stored bars are kept, the new ones refused. "
+              + ("Nothing to do: a run 3 hours after the first one (the night job's second) records it and marks the "
+                 f"store complete. To take Alpaca's history instead, after a check: {db.accept_command(withdrawn)}"
+                 if cov["few"] else "Too many to record: that is a fault at Alpaca, not a withdrawn bar. Run "
+                 "./scripts/fetch_daily.sh again later; if it stays, tell the Data team."), flush=True)
+        if not [k for k in cov["pending"] if k not in cov["refused"]]:
+            return 1
     if full_run(a) and not cov["complete"]:
         print(f"NOT COMPLETE through {through}: {len(cov['pending'])} live key(s) have no bar of {cov['session']} "
               f"yet ({', '.join(cov['pending'][:10])}). The marker is not written; run the same command again "
@@ -640,7 +670,7 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
               + ".", flush=True)
         return 1
     if db.pending_path(root).exists():  # #2029: a stale reference's full download came after the report
-        judge_revisions(root, now, finished=True)
+        judge_revisions(root, now, True, unread)
     hold = data_alarms.active_hold(root)
     if hold is not None:  # #1526 (D6-5): never mark a mass-revised store complete before a person has confirmed it
         print("NOT MARKED COMPLETE: " + data_alarms.hold_line(hold), flush=True)
@@ -649,7 +679,9 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
         db.write_complete(root, through, now, len(reqs), cov, db.store_fingerprint(root)["sha256"])
         print(f"Fetch complete through {through} ({db.complete_path(root)}): {cov['holding']} of {cov['live']} live "
               f"keys hold {cov['session']}" + ("; recorded without it: " + ", ".join(
-                  f"{m['key']} ({m['reason']})" for m in cov["missing"]) if cov["missing"] else "") + ".", flush=True)
+                  f"{m['key']} ({m['reason']})" for m in cov["missing"]) if cov["missing"] else "")
+              + ("; older bars withdrawn by Alpaca, kept as stored: " + ", ".join(
+                  f"{m['key']} ({m['reason']})" for m in cov["kept"]) if cov["kept"] else "") + ".", flush=True)
     return 0
 
 
