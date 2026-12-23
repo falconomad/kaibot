@@ -3,7 +3,7 @@
 import { useState, type KeyboardEvent, type MouseEvent } from "react";
 import { Sheet } from "./SheetLater";
 import type { Halt, Heartbeat } from "../lib/api";
-import { ruleName } from "../lib/explain";
+import { ruleName } from "../lib/rulenames";
 import { type Experiment, experimentView, haltTone, retirementUndone, findExperiment, multiDayFrom, noDecisionText, parseRetired, retiredText, experimentsOf } from "../lib/experiment";
 import { NAME } from "../brand/brand";
 

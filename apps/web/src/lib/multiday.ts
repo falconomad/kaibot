@@ -10,7 +10,9 @@
 // - kb_book_closed(p_run, p_limit): [{ rule, symbol, opened_session, closed_session, qty, avg_cost, exit_px, pnl_usd,
 //     dividends, days_held, reason }]
 import { NAME } from "../brand/brand";
+import type { BookLine } from "./bookline";
 import { dateWord, shares } from "./fmt";
+export * from "./bookline";
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null);
 const num = (v: unknown): number | null => {
   const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN;
@@ -20,14 +22,6 @@ const str = (v: unknown, max = 40) => (typeof v === "string" && v.trim() ? v.tri
 const arr = (v: unknown, max = 200) => (Array.isArray(v) ? v.slice(0, max) : []);
 
 // ---------------------------------------------------------------- 1. the stop line
-export interface BookLine { equity: number; peak: number; drawdownPct: number; endPct: number; ended: boolean; peakTs: string | null }
-export function bookLine(multiDay: unknown, runId: number): BookLine | null {
-  const b = obj(obj(multiDay)?.book_line);
-  const equity = num(b?.equity), peak = num(b?.peak), dd = num(b?.drawdown_pct), end = num(b?.end_pct);
-  if (!b || equity === null || peak === null || dd === null || end === null || end <= 0) return null;
-  if (num(b.run_id) !== null && num(b.run_id) !== runId) return null;
-  return { equity, peak, drawdownPct: Math.max(0, dd), endPct: end, ended: b.ended === true, peakTs: str(b.peak_ts) };
-}
 const pctText = (v: number) => `${Number(v.toFixed(1))}%`;
 /** #1333 d (content guide, "below peak"): "The pot is 2.2% below its peak. kaibo ends this rule if it falls 21% below
  *  its peak." (#229 item 1; was "Multi-day book: 2.2% below its peak · retires at 21%"). */

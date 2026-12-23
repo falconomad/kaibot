@@ -2,7 +2,7 @@
 // Error: role="alert", a plain sentence, the server's message as detail, and a Retry button when the query can retry.
 // Empty: a plain sentence with what to expect next. Loading: the shaped skeleton (role="status").
 import type { ReactNode } from "react";
-import { EXPERIMENT_LABEL, STATUS_TAG, RETIRED_TEXT, ruleName, ruleStatus, ruleStatusText } from "../lib/explain";
+import { EXPERIMENT_LABEL, STATUS_TAG, RETIRED_TEXT, ruleName, ruleStatus, ruleStatusText } from "../lib/rulenames";
 import { Skeleton } from "./Skeleton";
 import { experimentView, type Experiment } from "../lib/experiment";
 import { ExperimentBadge, Whole } from "./Experiment";

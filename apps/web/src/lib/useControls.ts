@@ -47,13 +47,13 @@ export function useControls(run: Run, read: Overview | undefined, dbDown = false
   const confirm = asked === run.id, moved = asked !== null && !confirm;
   const setConfirm = (open: boolean) => setAsked(open ? run.id : null);
   // which button works, what it says, what a tap sends and with which key: lib/commandstate.ts, for both controls
-  const c = useCommands(run, overview, qc.getQueryState(["overview", run.id])?.dataUpdatedAt ?? 0), { view } = c, sale = view.sale;
+  const c = useCommands(run, read ?? null, qc.getQueryState(["overview", run.id])?.dataUpdatedAt ?? 0), { view } = c, sale = view.sale;
   // the book's count and value for the confirmation (the shell's kb_book query, cached)
   const book = useQuery({ queryKey: ["book", run.id], queryFn: () => api.book(run.id), enabled: run.kind === "paper" && confirm, retry: false });
   const held = book.data ? holding(book.data) : null;
   const cmd = useMutation({
     mutationFn: ({ kind }: { kind: Kind }) => c.send(kind, (key) => api.command(kind, undefined, key)),
-    onSuccess: () => { setConfirm(false); void qc.invalidateQueries({ queryKey: ["overview"] }); void qc.invalidateQueries({ queryKey: ["runs"] }); },
+    onSuccess: (sent) => { if (!sent) return; setConfirm(false); void qc.invalidateQueries({ queryKey: ["overview"] }); void qc.invalidateQueries({ queryKey: ["runs"] }); },
   });
   const busy = cmd.isPending || c.sending !== null;
   // isPending is true only from the next draw on: a second tap in that moment must not send it again. Released with the
@@ -82,6 +82,9 @@ export function useControls(run: Run, read: Overview | undefined, dbDown = false
   // S7-25: from the tap until the answer the button says "Sending…"
   const toggling = c.sending === "pause" || c.sending === "resume", iso = (ms: number | null) => (ms === null ? null : new Date(ms + serverNow() - Date.now()).toISOString());
   const ended = !["scheduled", "running", "paused"].includes(run.status);
+  // the confirmation is open only while the sale can still be asked for; once it closed it stays closed (#2097, 2)
+  const open = confirm && (sale.on || c.sending !== null) && !ended;
+  if (confirm && !open) setAsked(null);
   const line = ended ? null : pauseLine({ paused, pending: view.pending, sentAt: iso(view.sentAt), appliedAt: iso(c.changed) });
   const others = pending.filter((p) => p.kind !== "pause" && p.kind !== "resume");
   const unread = !held && !book.isPending;
@@ -92,12 +95,11 @@ export function useControls(run: Run, read: Overview | undefined, dbDown = false
     /** what is said about a sale that was sent; null: none was */
     flat: sale.state, flatText: sale.text,
     /** the sale's row; null: one was sent within two minutes, or a command is on its way */
-    sellRow: !ended && (sale.on || confirm) ? (sale.again ? CONTROL_WORDS.again : CONTROL_WORDS.sell) : null,
+    sellRow: !ended && (sale.on || open) ? (sale.again ? CONTROL_WORDS.again : CONTROL_WORDS.sell) : null,
     /** in the question: what was sent before */
     againNote: sale.note,
     busy, line,
-    /** the confirmation: open only while the sale can still be asked for */
-    confirm: confirm && (sale.on || c.sending !== null) && !ended,
+    confirm: open,
     /** a new question starts without the last one's failure */
     /** the question closed because another run came on the screen */
     moved: moved && !cmd.isPending && !cmd.isError ? movedText(run) : null,

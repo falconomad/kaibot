@@ -10,9 +10,9 @@ import { NAME } from "../brand/brand";
 import { api } from "../lib/api";
 import { timeBoth } from "../lib/fmt";
 import { intentKeys } from "../lib/intentkey";
-import { REASON_MAX, REASON_MIN, type ReconState, type UnbookedAction, acceptable, diffView, queueErrorText, refusedText, shownOf, unbookedOf } from "../lib/reconcile";
+import { REASON_MAX, REASON_MIN, type ReconState, type UnbookedAction, acceptable, diffView, queueErrorText, refusedText, shownOf, unbookedOf, unreadText } from "../lib/reconcile";
 
-export function ReconcileAccept({ state, engineLive, waiting }: { state: ReconState; engineLive: boolean; waiting: boolean }) {
+export function ReconcileAccept({ state, unread = [], engineLive, waiting }: { state: ReconState; /** stocks with an order not read yet (lib/reconcile unreadIn) */ unread?: string[]; engineLive: boolean; waiting: boolean }) {
   const qc = useQueryClient();
   const [reason, setReason] = useState("");
   const [choice, setChoice] = useState<Record<string, UnbookedAction>>({});
@@ -64,6 +64,7 @@ export function ReconcileAccept({ state, engineLive, waiting }: { state: ReconSt
         </li>))}</ul>
       {state.more > 0 && <p className="muted">And {state.more} more that don't fit here, so the list can't be accepted from this page. It can be accepted on the computer that runs the engine (see docs/ops/ledger.md).</p>}
       <p className="muted" style={{ fontSize: "var(--t-sm)" }}>{state.ts ? `As the engine saw it at ${timeBoth(state.ts)}. ` : ""}A late booking often clears a difference by itself within the hour.</p>
+      {unread.length > 0 && <p className="warn-text" role="note">{unreadText(unread)}</p>}
       {can && unbooked.length > 0 && (
         <form onSubmit={(e) => { e.preventDefault(); if (ready) cmd.mutate({ reason: reason.trim(), shown: shownOf(state, choice) }); }}>
           <h3 className="section-h" style={{ marginTop: "var(--sp-4)" }}>Decide on the fill{unbooked.length === 1 ? "" : "s"} the broker never reported</h3>
