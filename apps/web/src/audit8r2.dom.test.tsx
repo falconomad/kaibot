@@ -38,7 +38,7 @@ afterEach(async () => { await unmount(); vi.useRealTimers(); vi.restoreAllMocks(
 
 describe("W9-5: every failed re-read is 'not known'", () => {
   it.each([["53300", "sorry, too many clients already"], ["PGRST301", "JWT expired"], ["", "429 Too Many Requests"], ["PGRST202", "Could not find the function in the schema cache"], ["42501", "permission denied"]])("%s %s", async (code, message) => {
-    await open(100);
+    await open(4); vi.setSystemTime(NOW.getTime() + 100_000); // the last good answers were fine, 100 s ago
     fail(code, message);
     await refetch();
     expect(page()).not.toMatch(/Not running|needs you|Not reporting|until the engine runs again|It cannot send orders/);
@@ -50,25 +50,47 @@ describe("W9-5: every failed re-read is 'not known'", () => {
     expect(document.querySelector('[role="dialog"]')!.textContent).not.toContain("Not running");
   });
   it("a lost connection keeps its own words", async () => {
-    await open(100);
+    await open(4); vi.setSystemTime(NOW.getTime() + 100_000); // the last good answers were fine, 100 s ago
     fail("", "TypeError: Failed to fetch");
     await refetch();
     expect(page()).toContain("Can't reach kaibo's database: the figures below may be behind.");
     expect(page()).toContain("Connection lost");
     expect(page()).not.toMatch(/Not running|answered with an error/);
   });
-  it("only kaibo's health fails: Safety's own rows are not known", async () => {
-    await open(100);
-    net.only = "health"; fail("53300", "sorry, too many clients already");
-    await act(async () => { await client.refetchQueries({ queryKey: ["health"] }).catch(() => {}); }); await settle(30);
-    expect(document.querySelector(".safety-cols")!.textContent).not.toMatch(/Not running|Not reporting|until the engine runs again/);
-    expect(document.querySelector(".safety-cols")!.textContent).toContain("Not known now");
+  // one read fails, the other answers: the header and Safety say the same (QA's second remark on #2102)
+  const header = () => document.querySelector(".engine-chip")!.textContent!, card = () => document.querySelector(".safety-state")!.textContent!;
+  const only = async (key: "overview" | "health", now: { overview?: number; health?: number }) => {
+    net.only = key; fail("53300", "sorry, too many clients already");
+    await act(async () => {
+      if (now.overview !== undefined) client.setQueryData(["overview", 1], { ...emptyOverview(run), heartbeat: beats(now.overview).slice(0, 1) });
+      if (now.health !== undefined) client.setQueryData(["health"], health(now.health));
+      await client.refetchQueries({ queryKey: key === "health" ? ["health"] : ["overview", 1] }).catch(() => {});
+    });
+    await settle(30);
+  };
+  it("only the overview fails, kaibo runs: both say Running", async () => {
+    await open(100); await only("overview", { health: 4 });
+    expect(header()).toContain("Running"); expect(card()).toContain("All good. New buys allowed.");
+    expect(page()).toContain("kaibo's database answered with an error"); // the figures may still be behind
   });
-  it("only the overview fails with an answer: health still answers, so a kaibo that is off is said to be off", async () => {
-    await open(400);
-    net.only = "overview"; fail("53300", "sorry, too many clients already");
-    await act(async () => { await client.refetchQueries({ queryKey: ["overview", 1] }).catch(() => {}); }); await settle(30);
-    expect(document.querySelector(".safety-state")!.textContent).toContain("Not running");
+  it("only the overview fails, kaibo is off: both say Not running", async () => {
+    await open(400); await only("overview", {});
+    expect(header()).toContain("Not running"); expect(card()).toContain("Not running");
+  });
+  it("only the overview fails and the health answer is old too: both say not known", async () => {
+    await open(100); vi.setSystemTime(NOW.getTime() + 100_000); await only("overview", {});
+    expect(header()).toContain("State unknown"); expect(card()).toContain("Not known");
+  });
+  it("only kaibo's health fails, kaibo runs: both say Running; the backup guard, which only health tells, is not known", async () => {
+    await open(100); await only("health", { overview: 4 });
+    expect(header()).toContain("Running"); expect(card()).toContain("All good. New buys allowed.");
+    expect(document.querySelector('[data-testid="check-guard"]')!.textContent).toContain("Not known now");
+    expect(document.querySelector('[data-testid="check-account"]')!.textContent).toContain("Clean");
+  });
+  it("only kaibo's health fails, kaibo is off: both say Not running", async () => {
+    await open(400); await only("health", { overview: 420 });
+    expect(header()).toContain("Not running"); expect(card()).toContain("Not running");
+    expect(document.querySelector('[data-testid="check-guard"]')!.textContent).toContain("Not known now");
   });
   it("a fresh check-in in hand still counts", async () => {
     await open(5);

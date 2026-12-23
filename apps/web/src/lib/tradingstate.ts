@@ -58,7 +58,7 @@ import { AHEAD_S, serverNow } from "./serverclock";
 import { CLOSE_MIN, HOLIDAYS, OPEN_MIN, closeMin, isTradingDay, sendFromMin, sendUntilMin } from "./nyse";
 import { blockDetail, blockWords, engineBlock } from "./entryblock";
 import { atClock } from "./fmt";
-import { dataLate } from "./nextaction";
+import { dataLate, decisionAhead } from "./nextaction";
 import { DB_ERROR } from "./ownernotes";
 import { haltText } from "./derive";
 import { endedByRestart } from "./haltend";
@@ -85,7 +85,7 @@ export interface TradingState {
   halt?: Halt;
   /** rule 12: a sentence or two more about the block, for the chip's tooltip and the Engine page */
   detail?: string;
-  /** "Heads up": what the next decision waits for */
+  /** "Heads up": what waits */
   waits?: string;
 }
 
@@ -114,7 +114,7 @@ export function tradingState(...a: Parameters<typeof stateNow>): TradingState {
   if (!md || md.book === "ended" || !Object.values(obj(md.rules) ?? {}).some((r) => obj(r)?.retired !== true)) return s;
   const late = dataLate(md, s.kind === "not_running" ? events : null)[0];
   if (!late) return s;
-  const waits = `the next decision waits for ${late.held ? "your check of " : ""}the daily prices`;
+  const waits = !decisionAhead(md, a[3] ?? serverNow()) ? `the next decision waits for ${late.held ? "your check of " : ""}the daily prices` : late.held ? "the daily prices wait for your check" : "the daily prices are late";
   return { ...make("heads_up", s.reason === NOTHING_BLOCKS || s.reason === "market closed" ? waits : `${s.reason}; ${waits}`, "warn"), waits };
 }
 

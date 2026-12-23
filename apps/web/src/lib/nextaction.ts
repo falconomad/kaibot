@@ -87,8 +87,11 @@ export function dataLate(md: unknown, events?: Ev[] | null): Late[] {
 }
 
 /** "The prices for Tue 24 Nov haven't arrived; kaibo is waiting" */
-/** `decided`: the rule has its decision for that session already, so only the next one waits. */
-export const lateText = (l: Late, decided = false) => l.held ? `The prices for ${dayText(l.session)} are in; ${NAME} ${decided ? "takes its next decision" : "decides"} once you have checked them` : `The prices for ${dayText(l.session)} haven't arrived; ${NAME} is waiting`;
+/** What is wrong with them, apart from what waits for it. */
+export const pricesWait = (l: Late) => `the prices for ${dayText(l.session)} ${l.held ? "wait for your check" : "haven't arrived"}`;
+/** `day`: the next decision's day when none waits for these prices now (decisionAhead). */
+export const lateText = (l: Late, day: string | null = null) => !l.held ? `The prices for ${dayText(l.session)} haven't arrived; ${NAME} is waiting`
+  : `The prices for ${dayText(l.session)} are in${day ? ` and wait for your check; the next decision is ${day}` : `; ${NAME} decides once you have checked them`}`;
 
 // ---------------------------------------------------------------- the next action
 
@@ -170,6 +173,7 @@ export function nextAction(x: NextInput): string | null {
   // W9-1 (audit 8): a hold stops new decisions only. What is decided goes out today, so it is said first, whatever waits.
   const late = dataLate(md, engine.live ? null : x.events)[0];
   const afterIt = (what: string) => (late ? `; ${what} waits for ${late.held ? "your check of " : ""}the prices for ${dayText(late.session)}` : "");
+  const ahead = late ? decisionAhead(md, now, sessions) : null;
   const stateOf = (r: Record<string, unknown>) => str(obj(r.standing)?.state, 20);
   if (late) rules.sort(([, a], [, b]) => Number(stateOf(b) === "due") - Number(stateOf(a) === "due"));
   // the engine's block in plain words; the market filter is not a block of every buy (it holds the carried buys only)
@@ -198,7 +202,7 @@ export function nextAction(x: NextInput): string | null {
         ? "market filter off" : null);
       if (hold && late) continue; // nothing of this rule goes out: what waits is said below
       if (hold) return `Next: carried buys on hold, ${hold}`;
-      if (sendDay) return `Next: ${short} short buy${short === 1 ? "" : "s"} sent again ${at(sendDay)}${afterIt("the next decision")}`;
+      if (sendDay) return `Next: ${short} short buy${short === 1 ? "" : "s"} sent again ${at(sendDay)}${late && ahead ? `; ${pricesWait(late)}` : afterIt("the next decision")}`;
       continue;
     }
     if (!late && (state === "sent" || state === "met") && fill) {
@@ -212,8 +216,33 @@ export function nextAction(x: NextInput): string | null {
       if (nextFill) return `Next: ${rhythm ? `${rhythm} orders` : "the next decision's orders"} ${at(nextFill)}${holdNow}`;
     }
   }
+  if (late && ahead) return `Next: decision ${ahead} after the close; ${pricesWait(late)}`;
   if (late) return `Next: decision once the prices for ${dayText(late.session)} ${late.held ? "are checked" : "arrive"}`;
   return (marketOpen ? null : stopsLine()) ?? (block ? `Next: no new buys for now, ${block}` : null);
+}
+
+/** The session after whose close a rule takes its next decision, once the one that filled on `fill` is done. In the past:
+ *  that decision was missed and still waits. Null when the page cannot tell. */
+export function decisionDay(rule: string, fill: string, today: string, sessions: string[]): string | null {
+  const all: string[] = [];
+  for (let d = fill < addDays(today, -60) ? addDays(today, -60) : fill; d <= today; d = addDays(d, 1)) if (isTradingDay(d) && !sessions.includes(d)) all.push(d);
+  all.push(...sessions);
+  const next = nextDecisionFill(rule, fill, all), i = next ? all.indexOf(next) : -1;
+  return i > 0 ? all[i - 1] : null;
+}
+/** An open hold is reported also when no decision waits for it (engine `_late_now`). Then this is the day of the next
+ *  decision, "today" or "on Tue 29 Dec"; null when one waits now, or when the page cannot tell. */
+export function decisionAhead(multiDay: unknown, now: number, sessions?: string[]): string | null {
+  const { day: today, min } = etAt(now), days: string[] = [];
+  for (const [name, v] of Object.entries(obj(obj(multiDay)?.rules) ?? {})) {
+    const r = obj(v), st = obj(r?.standing), fill = date(st?.fill_session);
+    if (!r || r.retired === true) continue;
+    const d = fill && !str(r.waiting) && str(st?.state) !== "undecided" ? decisionDay(name, fill, today, sessions ?? sessionsFrom(today)) : null;
+    if (!d || d < today || (d === today && min >= closeMin(d))) return null;
+    days.push(d);
+  }
+  const first = days.sort()[0];
+  return !first ? null : first === today ? "today" : `on ${dayText(first)}`;
 }
 
 /** The fill session of a rule's next decision after the one that filled on `fill`: trend_momentum decides weekly and

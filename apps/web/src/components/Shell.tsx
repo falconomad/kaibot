@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { Suspense, ViewTransition, lazy, memo, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { Suspense, ViewTransition, lazy, memo, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useOutletContext } from "react-router-dom";
 import { RunSwitch } from "../profiles/RunSwitch";
 import { api, type Overview, type Run } from "../lib/api";
 import { signOutHere } from "../lib/signout";
 import { LEVELS, curve } from "../lib/model";
-import { type Limits, defaultRun, riskStatus, runEndedRed } from "../lib/derive";
+import { type Limits, defaultRun, liveRun, riskStatus, runEndedRed } from "../lib/derive";
 import { meterLimits } from "../lib/endline";
 import { endedByRestart } from "../lib/haltend";
 import { PageSkeleton, skeletonFor } from "./PageSkeleton";
@@ -38,6 +38,7 @@ import { KeptPages, slotOf } from "./KeptPages";
 import { type HealthEvent, JOURNAL_REASON, journalDamaged } from "../lib/journalstop";
 import { EVERY, type Freshness, freshness } from "../lib/freshness";
 import { FreshNote } from "./Fresh";
+import { newestBeats, seenOff } from "../lib/engineseen";
 import { DB_DOWN, DB_DOWN_WHY, DB_ERROR, dbUnreachable, hostOf, lastSeenText } from "../lib/ownernotes";
 import { AHEAD_S, serverNow } from "../lib/serverclock";
 
@@ -69,6 +70,10 @@ function headerHeight(el: HTMLElement | null) {
 
 export interface RunCtx {
   run: Run; runs: Run[]; overview: Overview | undefined;
+  /** Safety only (W10-1): `run` is the run in progress there; this is the one the other pages show, when it is another. */
+  viewed?: Run | null;
+  /** The list of runs is from before: reading it again failed. */
+  runsUnread?: boolean;
   /** v4: the header's "Day vs stop" and "Run drawdown" meters, for pages that show them on phones (Home, More). */
   meters?: { dayPct: number; dd: number; replay: boolean; limits?: Limits | null };
   /** M-2 (#1279): the page's own connection, for engineChip on Home. */
@@ -258,8 +263,9 @@ const STATE_TEXT: Record<string, string> = {
 };
 
 /** M-2 (#1279): this page's own link: the device is offline, or the last read of the database failed.
- *  `answered`: it failed with an answer, an error of any code. `since`: the time of the last good answer (ms), or null. */
-export interface PageLink { offline: boolean; dbDown: boolean; answered?: boolean; since: number | null }
+ *  `answered`: it failed with an answer, an error of any code. `off`: kaibo's health still answers and saw no fresh
+ *  check-in: it is off, not unknown. `since`: the time of the last good answer (ms), or null. */
+export interface PageLink { offline: boolean; dbDown: boolean; answered?: boolean; off?: boolean; since: number | null }
 export interface EngineChip { dot: string; text: string; sub: string; live: boolean;
   /** M-2: the page lost its connection; the engine's state is unknown, not "off" */
   lost?: boolean;
@@ -286,7 +292,7 @@ export function engineChip(o: Overview | undefined, run: Run, events?: HealthEve
   if (run.kind === "replay") return { dot: "var(--ai)", text: "Replay", sub: "past data", live: false, asleep: false, note: "" };
   // M-2 (#1279): with no connection (the device's, or to the database) a heartbeat this page holds only ages: past its
   // limit it says nothing about the engine. "Connection lost", amber, never "off" or "needs you".
-  if (link && (link.offline || link.dbDown) && (!beat || (nowMs - new Date(beat.ts).getTime()) / 1000 > 90)) {
+  if (link && (link.offline || (link.dbDown && !link.off)) && (!beat || (nowMs - new Date(beat.ts).getTime()) / 1000 > 90)) {
     const since = link.since !== null ? ` since ${atClock(link.since)}` : "";
     const what = link.offline ? "this device is offline" : link.answered ? DB_ERROR : `no answer from ${NAME}'s database`, text = link.answered && !link.offline ? "State unknown" : "Connection lost";
     return { dot: "var(--stale)", text, sub: `${what}${since}`, live: false, asleep: false, lost: true,
@@ -471,9 +477,13 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   const runs = useQuery({ queryKey: ["runs"], queryFn: api.runs, placeholderData: snapshot?.runs, ...poll(60_000) });
   const [picked, setPicked] = useState<number | null>(() => { try { return Number(localStorage.getItem("kb.run")) || null; } catch { return null; } }); // W6-11: storage may be blocked
   const list = runs.data ?? [];
-  const run = list.find((r) => r.id === picked) ?? defaultRun(list);
-  const pickRun = (id: number) => { setPicked(id); try { localStorage.setItem("kb.run", String(id)); } catch { /* storage blocked: the pick lasts this visit */ } };
   const { pathname, search, key: visit } = useLocation();
+  // W10-1: Safety is about the run in progress, the one its two controls act on, whatever run was picked for the other pages
+  const viewed = list.find((r) => r.id === picked) ?? defaultRun(list), run = (pathname === "/safety" ? liveRun(list) : null) ?? viewed;
+  // the pages start anew with another run; on Safety only on the way out, so that a question the new run closed says so
+  const pagesOf = useRef(viewed?.id);
+  if (pathname !== "/safety" || pagesOf.current === undefined) pagesOf.current = viewed?.id;
+  const pickRun = (id: number) => { if (id === viewed?.id) return; setPicked(id); try { localStorage.setItem("kb.run", String(id)); } catch { /* storage blocked: the pick lasts this visit */ } };
   const vt = usePageTransition(visit);
   // 5 s only while the engine is live in a session, and only on Home and Safety (P7-12: 15 s on other pages); slower
   // when the market is closed or the engine is off (lib/poll.ts).
@@ -487,6 +497,8 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   // Engine and Activity use, so Home reads the same answer. #886 (W-12): asked for every paper run now, not only while
   // the engine is not live: its `now` is the database's clock that every heartbeat age is measured on.
   const healthQ = useQuery({ queryKey: ["health"], queryFn: api.health, enabled: !!run && run.kind === "paper", retry: false, ...poll(60_000) });
+  // while the overview fails, the health answer may still bring a newer check-in (lib/engineseen.ts)
+  const told = useMemo(() => overview.data && overview.isError && healthQ.data ? { ...overview.data, heartbeat: newestBeats(overview.data.heartbeat, healthQ.data.heartbeat) } : overview.data, [overview.data, overview.isError, healthQ.data]);
   const online = useOnline();
   useTick(15_000);
   useTabTapTop();
@@ -519,19 +531,19 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   // the risk strip and the meters are worked out from live answers only (they wait, as before the first answer); every
   // other page, Safety's Pause and Sell everything among them, waits for the live answers.
   const stored = !!snapshot && (runs.isPlaceholderData || overview.isPlaceholderData);
-  const o = stored ? undefined : overview.data;
+  const o = stored ? undefined : told;
   const events = healthQ.data?.events;
   // M-2 (#1279): the page's own connection, so a lost link never reads as the engine being off
   const dbDown = !!o && overview.isError, answered = dbDown && !dbUnreachable(overview.error);
   // W8-1: a list of runs that could not be read again is kept, and said to be old
   const gone = dbDown ? overview.error : runs.isError ? runs.error : null;
-  const link: PageLink = { offline: !online, dbDown, answered, since: overview.dataUpdatedAt || null };
+  const link: PageLink = { offline: !online, dbDown, answered, off: dbDown && seenOff(healthQ.data, serverNow()), since: overview.dataUpdatedAt || null };
   // #1326: no answer because the request failed is not "checking" either: the engine's state is unknown here
   const chip: EngineChip = !o && overview.isError && online
     ? { dot: "var(--stale)", text: "State unknown", sub: "the dashboard got no answer", live: false, asleep: true, note: "" }
     : engineChip(o, run, events, serverNow(), link);
   // #1326: until the first answer the trading line is not computed (it would read "Off"); the chip says "Checking…"
-  const ts = run.kind === "paper" && tsm && (o || !online) ? tsm.tradingState(run, o, events, serverNow(), online, dbDown ? link.since ?? NaN : null, answered) : null;
+  const ts = run.kind === "paper" && tsm && (o || !online) ? tsm.tradingState(run, o, events, serverNow(), online, dbDown && !link.off ? link.since ?? NaN : null, answered) : null;
   const last = o?.daily.at(-1);
   const c = o ? curve(run.amount_usd, o.daily) : [];
   const live = run.kind === "paper" ? livePot(run, o, bookQ.data) : null;
@@ -631,7 +643,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
         </main></div>
       ) : (
         <div className="body" key="ready">
-          <main key={run.id} id="main" ref={mainRef} tabIndex={-1} data-nav={mainNav(pathname, navKind)}>
+          <main key={pagesOf.current} id="main" ref={mainRef} tabIndex={-1} data-nav={mainNav(pathname, navKind)}>
             {/* P7-3 (#1634): one Suspense for the page area. A navigation is a transition, so while a page's chunk loads the
                 page on screen stays; the skeleton shows only when nothing is there yet. P7-4 (#1635): the tab pages stay
                 mounted (components/KeptPages.tsx), and a chart draws once per app start, not on every visit. */}
@@ -640,7 +652,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
                 a page's chunk loads with nothing on screen yet, that page's own skeleton, after 300 ms. */}
             <ViewTransition default={vt}>
             <Suspense fallback={<PageSkeleton page={skeletonFor(pathname, search)} title={pageHeading(pathname)} />}>
-              <KeptPages tabs={tabs} ready={ready} context={{ run, runs: list, overview: stored && pathname === "/" ? overview.data : o, overviewError: !overview.data && overview.isError ? overview.error : undefined,
+              <KeptPages tabs={tabs} ready={ready} context={{ run, viewed: viewed?.id === run.id ? null : viewed, runsUnread: runs.isError, runs: list, overview: stored && pathname === "/" ? overview.data : o, overviewError: !overview.data && overview.isError ? overview.error : undefined,
                 retryOverview: () => { void overview.refetch(); }, link, meters: stored ? undefined : { dayPct, dd: limits?.dd ?? dd, replay: run.kind === "replay", limits },
                 pickRun, risk, red, stops: stored ? undefined : stops,
                 asOf: stored ? { at: snapshot.at, book: snapshot.runId === run.id ? snapshot.book : null, series: snapshot.runId === run.id ? snapshot.series : null } : null } satisfies RunCtx} />
