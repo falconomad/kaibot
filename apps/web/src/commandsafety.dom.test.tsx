@@ -49,6 +49,7 @@ describe("W8-1: a failed read of the runs", () => {
     expect(client.getQueryState(["runs"])!.status).toBe("error");
     expect(page()).not.toContain("Your runs couldn't load");
     expect(q("header.top")).not.toBeNull();
+    expect(page()).toContain("Your runs couldn't be read again: the figures below may be behind.");
   });
   it("with no list at all Safety still has both controls, and says what is missing", async () => {
     net.runs = async () => { throw new Error("boom"); };
