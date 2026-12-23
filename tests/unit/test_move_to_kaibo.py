@@ -67,6 +67,8 @@ elif a[0] == "bootstrap":
     label = Path(a[2]).stem; name = f"{a[1]}/{label}".replace("/", "_")
     if (jobs / name).exists() or not Path(a[2]).exists() or label in (F / "refuse").read_text(): sys.exit(5)
     (jobs / name).write_text(f"loaded {a[2]}"); note(f"bootstrap {label}")
+    if (F / "drops").exists() and label == "com.kaibot.auto-release":  # another job is gone again, once
+        (jobs / (F / "drops").read_text()).unlink(); (F / "drops").unlink()
     if label == "com.kaibot.engine": start(name, a[2])
 elif a[0] == "bootout":
     if name.endswith("com.kaibot.engine"): engines.write_text("")
@@ -81,6 +83,9 @@ elif a[0] == "kickstart":
 FAKES = {
     "sudo": r'''#!/bin/bash
 echo "sudo $*" >> "$FAKE/calls"
+# the password's ticket ends with the window
+if [ -n "${TICKET_ENDS:-}" ] && grep -q STOPPED "$HOME/Library/Kaibo/.move/move.log" 2>/dev/null; then
+  echo "sudo: a terminal is required to read the password" >&2; exit 1; fi
 while [ $# -gt 0 ]; do case "$1" in -v) exit 0 ;; -n) shift ;; -u) shift 2 ;; *) break ;; esac; done
 if [ "$1" = install ]; then exec install -m 644 "${@: -2}"; fi
 exec "$@"
@@ -94,6 +99,13 @@ esac
 ''',
     "lsof": '#!/bin/bash\ncat "$FAKE/lsof"\n',
     "uname": "#!/bin/bash\necho Darwin\n",
+    # keeps the Mac awake, and lsof sees where it was started
+    "caffeinate": '#!/bin/bash\nprintf "p88\\nccaffeinate\\nn%s\\n" "$PWD" >> "$FAKE/lsof"\n',
+    # one of two copies of the script is slow at its first cp or mkdir
+    **{n: f"""#!/bin/bash
+if [ "${{SLOW:-}}" = {n} ]; then : > "$FAKE/waiting"; until [ -f "$FAKE/go-on" ]; do /bin/sleep 0.05; done; fi
+exec /bin/{n} "$@"
+""" for n in ("cp", "mkdir")},
     # the script's and service.sh's one-second waits, shorter
     "sleep": '#!/bin/bash\ncase "$1" in 50) exec /bin/sleep 5 ;; *) exec /bin/sleep 0.02 ;; esac\n',
     "docker": "#!/bin/bash\nexit 1\n",
@@ -428,6 +440,182 @@ def test_a_closed_window_puts_everything_back(mac):
     p.communicate()
     assert m.move("--undo").returncode == 0
     m.back()
+
+
+@pytest.mark.parametrize("cut", FORWARD)
+def test_a_window_closed_at_any_step_brings_the_engine_back_without_the_password(mac, cut):
+    """The sudo ticket is gone with the window: the engine is back all the same, and one --undo does the rest."""
+    m = mac()
+    r = m.move("--go", cut=f"{cut}:hup", TICKET_ENDS="1")
+    log = (m.state / "move.log").read_text()
+    assert r.returncode == 3 or cut == "plan" and r.returncode in (1, 3), r.stdout + r.stderr + log
+    assert "the window was closed" in log and "the window was closed" not in r.stdout
+    assert not (m.fake / "two").exists() and m.e0.exists() and m.f0.exists() and not m.e1.exists()
+    assert (m.fake / "engines").read_text().split()[1] == f"{m.e0}/.venv/bin/python"
+    gui = {f"gui_{os.getuid()}_{f.stem}" for f in m.la.glob("*.plist")}
+    assert gui <= m.jobs() and len(gui) > 2
+    if r.returncode == 3:
+        assert f"the engine runs from {m.e0} as before" in log and "--undo" in log.splitlines()[-1]
+        before = m.calls().count("engine stopped")
+        r = m.move("--undo")
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert m.calls().count("engine stopped") == before  # the engine was left alone
+    m.back()
+
+
+@pytest.mark.parametrize("what", ["empty folder", "folder with a file", "link", "phone", "venv", "plist", "setting"])
+def test_an_undo_that_cannot_work_is_refused_with_the_engine_still_running(mac, what):
+    m = mac()
+    assert m.move("--go").returncode == 0
+    kept = m.fake.parent / "kept"
+    if what in ("empty folder", "folder with a file"):
+        m.e0.mkdir()
+        if what != "empty folder":
+            (m.e0 / "note").write_text("x")
+    elif what == "link":
+        m.e0.symlink_to(m.fake)
+    elif what == "phone":
+        m.f0.mkdir()
+    elif what == "venv":
+        (m.state / "venv-old").rename(kept)
+    elif what == "plist":
+        (m.state / "plists/com.kaibot.daily.plist").rename(kept)
+    else:
+        kept.write_text(m.env_file.read_text())
+        with open(m.env_file, "a") as f:
+            f.write(f"KAIBOT_DAILY_DATA={m.e1}/data\n")
+    tree, jobs, calls = m.tree(), m.jobs(), m.calls()
+    r = m.move("--undo")
+    assert r.returncode == 2 and "Refused" in r.stdout, r.stdout + r.stderr
+    assert m.tree() == tree and m.jobs() == jobs and m.calls() == calls
+    assert (m.fake / "engines").read_text().split()[1] == f"{m.e1}/.venv/bin/python"
+    if what in ("empty folder", "folder with a file"):
+        shutil.rmtree(m.e0)
+    elif what == "link":
+        m.e0.unlink()
+    elif what == "phone":
+        m.f0.rmdir()
+    else:
+        kept.rename({"venv": m.state / "venv-old", "plist": m.state / "plists/com.kaibot.daily.plist",
+                     "setting": m.env_file}[what])
+    r = m.move("--undo")
+    assert r.returncode == 0, r.stdout + r.stderr
+    m.back()
+
+
+@pytest.mark.parametrize("cut", ["half-stopped", "engine", "started", "u-stopped"])
+def test_a_folder_put_in_the_way_while_it_was_cut_off_can_be_recovered_from(mac, cut):
+    m = mac()
+    if cut.startswith("u-"):
+        assert m.move("--go").returncode == 0
+    assert m.move("--undo" if cut.startswith("u-") else "--go", cut=cut).returncode == -9
+    way = m.e1 if cut == "half-stopped" else m.e0
+    way.mkdir()
+    (way / "note").write_text("x")
+    if way == m.e0:
+        r = m.move("--undo")
+        assert r.returncode in (2, 3) and f"{m.e0} is in the way" in r.stdout, r.stdout + r.stderr
+        shutil.rmtree(way)
+    r = m.move("--undo")
+    assert r.returncode == 0, r.stdout + r.stderr
+    if way == m.e1:  # not ours: it stays
+        shutil.rmtree(way)
+    m.back()
+
+
+@pytest.mark.parametrize("slow", ["cp", "mkdir"])
+def test_of_two_copies_at_the_same_time_one_moves(mac, slow):
+    m = mac()
+    first = {f.name: f.read_bytes() for f in m.la.glob("*.plist")}
+    p = subprocess.Popen(["bash", str(m.e0 / "scripts/move_to_kaibo.sh"), "--go"], cwd=m.home,
+                         env={**os.environ, **G, **m.env, "SLOW": slow}, stdout=subprocess.PIPE,
+                         stderr=subprocess.STDOUT, text=True)
+    try:
+        for _ in range(600):
+            if (m.fake / "waiting").exists():
+                break
+            time.sleep(0.05)
+        r = m.move("--go", where=m.e0 / "scripts")
+    finally:
+        (m.fake / "go-on").write_text("")
+        out = p.communicate(timeout=120)[0]
+    assert sorted([r.returncode, p.returncode]) == [0, 2], r.stdout + r.stderr + out
+    assert "already" in r.stdout + out or "just now" in r.stdout + out
+    m.moved()
+    assert {f.name: f.read_bytes() for f in (m.state / "plists").iterdir()} == first
+    assert m.move("--undo").returncode == 0
+    m.back()
+
+
+def test_a_job_that_is_gone_again_is_never_done(mac):
+    m = mac()
+    (m.fake / "drops").write_text(f"gui_{os.getuid()}_com.kaibot.daily")
+    r = m.move("--go")
+    assert r.returncode == 1 and "com.kaibot.daily is not loaded" in r.stdout and "Done" not in r.stdout, r.stdout
+    m.back()
+
+
+def test_started_inside_the_engines_folder_it_does_not_stop_itself(mac):
+    m = mac()
+    r = sh(["caffeinate"], m.e0, m.env)  # `caffeinate ./scripts/move_to_kaibo.sh` by hand: no file is open in it
+    r = sh(["bash", "scripts/move_to_kaibo.sh", "--go"], m.e0, m.env)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (m.fake / "lsof").read_text().endswith("ccaffeinate\nn/\n")
+    m.moved()
+
+
+@pytest.mark.parametrize("name,stray", [("Python", True), ("python3.1", True), ("xcodebuil", True), ("git", True),
+                                        ("caffeinat", False), ("bash", False), ("Terminal", False)])
+def test_names_that_lsof_shortens_are_still_known(mac, name, stray):
+    m = mac(False)
+    (m.fake / "lsof").write_text(f"p77\nc{name}\nn{m.e0}/data\n")
+    r = sh([sys.executable, str(SCRIPTS / "move_to_kaibo_help.py"), "strays", str(m.e0)], m.home, m.env)
+    assert (r.returncode == 1) is stray, r.stdout + r.stderr
+
+
+@pytest.mark.parametrize("how", ["path", "link", "capitals", "quoted"])
+def test_a_setting_that_is_a_path_into_a_folder_that_moves_is_a_reason_to_refuse(mac, how):
+    m = mac()
+    link = m.fake.parent / "store"
+    link.symlink_to(m.e0 / "data")
+    v = {"path": f"{m.e0}/data", "link": link, "capitals": f"{m.home}/projects/Kaibot/data",
+         "quoted": f'"{m.e0}/data"  # mine'}[how]
+    text = m.env_file.read_text()
+    m.env_file.write_text(text + f"# KAIBOT_TRIALS_FILE={m.e0}/x\nKAIBOT_DATA_DIR={m.p}/kaibot-secrets/x\n"
+                                 f"KAIBOT_DAILY_DATA={v}\n")
+    r = m.move("--go")
+    assert r.returncode == 2 and "the setting KAIBOT_DAILY_DATA" in r.stdout, r.stdout + r.stderr
+    assert "KAIBOT_TRIALS" not in r.stdout and "KAIBOT_DATA_DIR" not in r.stdout and SECRET not in r.stdout + r.stderr
+    assert m.tree() == {**m.before, str(m.env_file): m.env_file.read_bytes()} and not m.state.exists()
+
+
+def test_a_setting_that_turns_up_during_the_move_is_never_done(mac):
+    m = mac()
+    text = m.env_file.read_text()
+    assert m.move("--go", cut="healthy").returncode == -9
+    m.env_file.write_text(text + f"KAIBOT_DAILY_DATA={m.e0}/data\n")
+    r = m.move("--go")
+    assert r.returncode == 1 and "the setting KAIBOT_DAILY_DATA" in r.stdout and "Done" not in r.stdout, r.stdout
+    m.env_file.write_text(text)
+    m.back()
+
+
+@pytest.mark.parametrize("again", ["--go", "--undo"])
+@pytest.mark.parametrize("cut", ["plan", "half-stopped", "stopped", "engine", "half-venv", "started", "others",
+                                 "u-stopped", "u-venv", "u-folders", "u-plist"])
+def test_an_empty_note_after_a_power_cut_is_recovered_from(mac, cut, again):
+    m = mac()
+    if cut.startswith("u-"):
+        assert m.move("--go").returncode == 0
+    assert m.move("--undo" if cut.startswith("u-") else "--go", cut=cut).returncode == -9
+    (m.state / "phase").write_text("")
+    r = m.move(again)
+    if cut == "plan" and again == "--undo":  # nothing was touched yet
+        assert r.returncode == 2 and "Nothing to undo" in r.stdout
+        m.back()
+        return
+    assert r.returncode == 0, r.stdout + r.stderr
+    m.moved() if again == "--go" else m.back()
 
 
 def test_every_reason_to_refuse_is_said_and_nothing_changes(mac):

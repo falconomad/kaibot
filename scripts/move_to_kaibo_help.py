@@ -7,14 +7,18 @@
     move_to_kaibo_help.py plist IN OUT A=B ...      a launchd plist with those folders renamed
     move_to_kaibo_help.py value FILE KEY[.KEY]      one string of a plist
     move_to_kaibo_help.py strays FOLDER ...         programs still working in these folders
+    move_to_kaibo_help.py stale FOLDER ...          settings of the engine that are a path into one of these folders
+    move_to_kaibo_help.py put FILE                  stdin to FILE, on the disk before it returns: never half a file
     move_to_kaibo_help.py healthy ENGINE LOG OFFSET SINCE   0 healthy, 1 the start failed, 2 not yet
 
-Stdlib only, Python 3.11+. No secrets file is opened. Times, locks, the lease and the start lines are judged by the
+Stdlib only, Python 3.11+. The engine's settings file (.env) is read by `stale` only; it says
+names, never a value. Times, locks, the lease and the start lines are judged by the
 functions of auto_release.py (beside this file), so a move and a release install follow the same rules.
 """
 
 from __future__ import annotations
 
+import fcntl
 import os
 import plistlib
 import re
@@ -28,7 +32,8 @@ LABEL = "com.kaibot."
 ENGINE, RUNNER = "com.kaibot.engine", "com.kaibot.research-runner"
 MOVE_MIN = 90  # the whole move and an undo must fit before the window closes
 FREE_GB = 5
-WORKERS = re.compile(r"^(python[\d.]*|git|node|npm|pip[\d.]*|caffeinate|ruby|java|xcodebuild|clang)$", re.I)
+# lsof on macOS may cut a name after 9 letters. caffeinate is not here: it only keeps the Mac awake and opens no file.
+WORKERS = re.compile(r"^(python[\d.]*|git|node|npm|pip[\d.]*|ruby|java|xcodebuild?|clang)$", re.I)
 BUILDS = re.compile(r"phone\.sh|xcodebuild|gradlew|GradleDaemon|pod install|Xcode\.app/Contents/MacOS/Xcode|"
                     r"Android Studio\.app/Contents/MacOS/studio")
 
@@ -99,6 +104,40 @@ def agents(froms: list[Path]) -> list[Path]:
 
 
 # ---------------------------------------------------------------------------------------------- reasons to refuse
+def inside(path: str, folder: Path) -> bool:
+    """`path` is in `folder`, also through a link or with other capitals (a Mac's disk does not tell them apart)."""
+    for p in {os.path.normpath(path), os.path.realpath(path)}:
+        for q in [Path(p), *Path(p).parents]:
+            if str(q).lower() in (str(folder).lower(), os.path.realpath(folder).lower()):
+                return True
+            try:
+                if os.path.samefile(q, folder):
+                    return True
+            except OSError:
+                pass
+    return False
+
+
+def stale(folders: list[Path]) -> list[str]:
+    """Settings in the engine's .env that are a path into one of `folders`: after the rename the engine would still
+    start healthy and find no data there. Only the name of such a setting is said."""
+    eng = plist(home() / f"Library/LaunchAgents/{ENGINE}.plist").get("EnvironmentVariables") or {}
+    f = Path(eng.get("KAIBOT_ENV_FILE") or home() / "Projects/kaibot-secrets/.env")
+    try:
+        lines = f.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError as e:
+        return [f"the engine's settings file could not be read ({type(e).__name__})"]
+    out = []
+    for ln in lines:  # read as engine/config.py load_env_file and service_run.sh do
+        m = re.match(r"\s*(?:export\s+)?(\w+)\s*=(.*)", ln)
+        v = m.group(2).split(" #")[0].strip().strip("\"'") if m else ""
+        hit = next((d for d in folders if v.startswith("/") and inside(v, d)), None)
+        if m and hit:
+            out.append(f"the setting {m.group(1)} in the engine's .env is a path into {hit}: "
+                       "change or delete that line")
+    return out
+
+
 def window() -> list[str]:
     a = ar()
     fake = os.environ.get("KAIBO_MOVE_NOW")  # tests: an ISO time with its offset
@@ -225,6 +264,7 @@ def check() -> int:
         if ph.exists() and "Library/Kaibo" not in ph.read_text():
             no.append(f"the installed release's phone.sh would not refuse {engine_new} (docs/ops/one_kaibo_folder.md)")
         no += busy(engine, labels)
+        no += stale([v[0] for v in p.values()])
         will += [f"make {engine_new}/.venv anew (the old one is kept for --undo)",
                  f"stop, point at the new folders and start again: {', '.join(labels)}"]
         print(f"PLAN LABELS={' '.join(labels)}")
@@ -252,6 +292,23 @@ def rename(old: Path, new: Path) -> int:
     except OSError as e:
         print(f"cannot rename {old} to {new}: {e.strerror}")
         return 1
+    return 0
+
+
+def put(path: Path) -> int:
+    tmp = path.with_name(path.name + ".new")
+    with open(tmp, "w") as f:
+        f.write(sys.stdin.read())
+        f.flush()
+        os.fsync(f.fileno())
+        if hasattr(fcntl, "F_FULLFSYNC"):  # macOS: fsync alone leaves it in the disk's own memory
+            fcntl.fcntl(f.fileno(), fcntl.F_FULLFSYNC)
+    os.replace(tmp, path)
+    d = os.open(path.parent, os.O_RDONLY)
+    try:
+        os.fsync(d)
+    finally:
+        os.close(d)
     return 0
 
 
@@ -333,12 +390,15 @@ def main(argv: list[str]) -> int:
     pairs = [(a, b) for a, _, b in (r.partition("=") for r in rest) if b]
     if what == "check":
         return check()
-    if what in ("window", "busy"):
-        lines = window() if what == "window" else busy(Path(rest[0]), rest[1:])
+    if what in ("window", "busy", "stale"):
+        lines = window() if what == "window" else stale([Path(r) for r in rest]) if what == "stale" else \
+            busy(Path(rest[0]), rest[1:])
         print("\n".join(lines))
         return 1 if lines else 0
     if what == "rename":
         return rename(Path(rest[0]), Path(rest[1]))
+    if what == "put":
+        return put(Path(rest[0]))
     if what == "relink":
         return relink(Path(rest[0]), pairs)
     if what == "plist":

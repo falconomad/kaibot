@@ -56,12 +56,29 @@ Who: the owner, at the Mac. 15 to 40 minutes, most of it waiting. kaibo is stopp
    The Mac asks for its password once (the runner is a user of its own). It ends with **Done**, or with "Everything is
    back as it was". Seven steps: stop the jobs, rename the folders, the runner's links, a new `.venv`, start the engine
    and wait for a new heartbeat that holds for a minute, start the other jobs, put `~/Projects/kaibo` on main.
-4. Cut off (power, the window closed)? Closing the window puts everything back by itself. After a power cut nothing of
-   kaibo starts until this runs, by design:
+4. Cut off? **Keep the window open until it says Done.** What happens otherwise:
 
-   ```bash
-   bash ~/Library/Kaibo/.move/bin/move_to_kaibo.sh --go
-   ```
+   - **The window was closed.** The script goes back by itself, without a window, and the engine starts again from
+     `~/Projects/kaibot`. The password you typed may end with the window. Then the research runner's job stays off and
+     its links may still point at the new folder. Wait 15 minutes, then read how it ended:
+
+     ```bash
+     tail ~/Library/Kaibo/.move/move.log
+     ```
+
+     "Everything is back as it was": nothing to do. "LOOK NOW", or it stops in the middle: run this, market closed. It
+     asks for the password, and it leaves an engine that is back in its first place running:
+
+     ```bash
+     bash ~/Library/Kaibo/.move/bin/move_to_kaibo.sh --undo
+     ```
+
+   - **The power went.** Nothing of kaibo may start until this runs, by design. It goes on where it was, also when the
+     script's own note of how far it was is lost (`--undo` instead of `--go` goes back):
+
+     ```bash
+     bash ~/Library/Kaibo/.move/bin/move_to_kaibo.sh --go
+     ```
 
 5. **Only after Done**, rename the repository: github.com/falconomad/kaibot > Settings > General > Repository name >
    `kaibo` > Rename. Never make a new repository called `kaibot` afterwards: that would end GitHub's redirect.
@@ -100,6 +117,8 @@ replaced, `REPO_DIR` in `apps/web/src/brand/brand.ts` and the "open Terminal in 
   then there is no `--undo`.
 - The name: Settings > Repository name > `kaibot`. The code works under both. Folders and name do not depend on each
   other.
+- `--undo` looks at every folder before it stops anything. When something is in the way (for example a new
+  `~/Projects/kaibot`), it says what, and the engine goes on running where it is. Move that away and run it again.
 - "LOOK NOW": the engine's jobs may be stopped. Read the lines above it, then run the command it names. Stops that are
   at the broker stay there either way.
 
@@ -108,7 +127,7 @@ replaced, `REPO_DIR` in `apps/web/src/brand/brand.ts` and the "open Terminal in 
 Less than 90 minutes left of the window (weekdays 16:30-21:00 New York, weekends); no answer from GitHub or a wrong
 clock; an engine that is stopped, on hold, just started or without a confirmed lease; a release install, data fetch,
 research job, backup or phone build at work; work in a clone that is not on GitHub; a target that exists; different
-volumes; under 5 GB free; an engine in Docker mode; a job of someone else that uses the folders.
+volumes; under 5 GB free; a setting in `.env` that is a path into a folder that moves; a second copy of the script; an engine in Docker mode; a job of someone else that uses the folders.
 
 ## What the code accepts
 
@@ -117,8 +136,10 @@ it with that number and one of the two names; everything else it checks is as be
 the same question before they send anything. The engine's and the runner's places come from the launchd job files; the
 fallbacks look in `~/Library/Kaibo` first and then in `~/Projects`.
 
-If `.env` has a full path into `~/Projects/kaibot/` (for example `KAIBOT_DAILY_DATA`), change that line first. The script
-does not open the file; the engine would not start healthy and the move would undo itself.
+A full path into `~/Projects/kaibot/` in `.env` (for example `KAIBOT_DAILY_DATA`) would leave the engine healthy but
+without its data. The script reads `.env` for such lines only, says the setting's name and never a value, and refuses.
+It looks again before "Done", and before `--undo`. Delete the line when it is `~/Projects/kaibot/data`: that is the
+default, in every place.
 
 ## Not proven on Linux
 
