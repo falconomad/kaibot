@@ -1,0 +1,58 @@
+# Audit 8, T8-6 (#2076): after each production deployment, one bare GET to every server route of the dashboard. A route
+# that crashes (5xx), is missing or answers something else opens an issue. Vercel reports a deployment as the commit
+# status `Vercel`; this runs only for a finished deployment of main (a skipped build says "Canceled by Ignored Build
+# Step" and starts nothing). No secret and no session: every question is one the route refuses by itself.
+name: deployed-routes
+on:
+  status:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: deployed-routes-${{ github.event.context || 'manual' }}
+  cancel-in-progress: false
+jobs:
+  ask:
+    if: >-
+      github.event_name == 'workflow_dispatch' || (github.event.context == 'Vercel' && github.event.state == 'success'
+      && github.event.description == 'Deployment has completed' && contains(github.event.branches.*.name, 'main'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
+      - name: one bare GET per route
+        run: |
+          rc=0; python3 scripts/check_deployed_routes.py --report routes.md || rc=$?
+          cat routes.md >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" != 2 ] || { echo "::warning::the site did not let every route be asked: nothing proven"; exit 0; }
+          exit "$rc"
+  report:
+    # audit 8 (#2076): a red run opens an issue (or comments on the open one). Runs no repository code
+    needs: ask
+    if: always() && needs.ask.result == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write  # to open the issue: the only thing this job writes
+    steps:
+      - name: open an issue that names the red run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          {
+            echo "A server route of the deployed dashboard does not answer as it should. The summary of the run names it."
+            echo
+            echo "- commit: \`$COMMIT\`"
+            echo "- run: $RUN_URL"
+          } > issue.md
+          title="A server route of the deployed dashboard is broken"
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body-file issue.md
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file issue.md \
+              --label bug --label team:frontend
+          fi

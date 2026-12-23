@@ -181,6 +181,9 @@ jobs:
         run: npm audit --audit-level=high
       - if: needs.changes.outputs.web == 'true'
         run: npx vitest run
+      - name: the server code as it runs for real (Vercel routes and edge functions; audit 8 T8-6, #2076)
+        if: needs.changes.outputs.web == 'true'
+        run: node scripts/server_check.mjs
       # #1604 (audit 7 N7-5): new dead code (files, exports, types, dependencies) in what ships fails the build.
       # Config and the 22 Dec 2026 baseline in .github/knip/; knip pinned (>= 7 days old, as dependabot's cooldown).
       - name: knip --production (no new dead code)
