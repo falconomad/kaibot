@@ -44,7 +44,7 @@ const DEFAULT_PROFILE: Profile = { id: 3, kind: "default", name: "kaibo default"
   market_filter_off: false, active_run_id: null, created_at: "2026-12-22T08:00:00Z", updated_at: "2026-12-22T08:00:00Z" };
 
 const page = () => (document.body.textContent ?? "").replace(/\s+/g, " ").trim();
-const button = (label: string | RegExp) => all<HTMLButtonElement>("button").find((b) => (typeof label === "string" ? b.textContent === label : label.test(b.textContent ?? "")));
+const button = (label: string | RegExp) => all<HTMLButtonElement>("button").find((b) => (typeof label === "string" ? b.textContent === label || !!b.textContent?.startsWith(`${label} · $`) : label.test(b.textContent ?? "")));
 const click = async (label: string | RegExp) => {
   const b = button(label);
   if (!b) throw new Error(`no button "${label}" in: ${page().slice(0, 300)}`);

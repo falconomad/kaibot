@@ -23,7 +23,7 @@ export function PotField({ amount, setAmount }: { amount: number | null; setAmou
       <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[2] }}>
         <StepButton by={-1} label="Less" disabled={amount !== null && amount <= 1000} onPress={() => setAmount(clampPot((amount ?? 0) - 500))} />
         <View style={{ flex: 1 }}><Field hideLabel label={`Pot, ${POT_RANGE}`} value={potText(amount)} keyboardType="number-pad" returnKeyType="done" selectTextOnFocus testID="pot"
-          onChangeText={(x) => setAmount(typedPot(x))} onBlur={() => { if (amount !== null) setAmount(clampPot(amount)); }} style={{ textAlign: "center" }} /></View>
+          onChangeText={(x) => setAmount(typedPot(x))} style={{ textAlign: "center" }} /></View>
         <StepButton by={1} label="More" disabled={amount !== null && amount >= 100000} onPress={() => setAmount(clampPot((amount ?? 0) + 500))} />
       </View>
     </View>

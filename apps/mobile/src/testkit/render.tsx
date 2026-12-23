@@ -13,7 +13,7 @@ import { RUN, overview } from "./fixtures";
 
 export const makeFrame = (o: Overview | undefined = overview(), run: Run = RUN, over: Partial<Frame> = {}): Frame => {
   const link = { offline: false, dbDown: false, since: null }, facts = shellFacts({ run, o, book: null, link, stored: false, failed: false });
-  return { facts, ts: o ? tradingState(run, o, undefined, serverNow(), true, null) : null, readAt: null, dbDown: false, online: true, pending: !o,
+  return { facts, ts: o ? tradingState(run, o, undefined, serverNow(), true, null) : null, readAt: null, dbDown: false, online: true, pending: !o, runsLive: true,
     ctx: { run, runs: [run], overview: o, link, risk: facts.risk, red: facts.red, stops: facts.stops, pickRun: jest.fn(), meters: { dayPct: facts.dayPct, dd: facts.dd, replay: false, limits: facts.limits } }, ...over };
 };
 export async function draw(ui: ReactNode, { scheme = "dark", frame, seeds = [] }: { scheme?: "dark" | "light"; frame?: Frame | null; seeds?: { key: unknown[]; data: unknown }[] } = {}) {

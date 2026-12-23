@@ -8,7 +8,7 @@ const rpc = vi.hoisted(() => vi.fn());
 vi.mock("./supa", async (o) => ({ ...(await o<typeof import("./supa")>()), createClient: () => ({ auth: {}, rpc, functions: {} }) }));
 import { api, optionalRpc } from "./api";
 import { makeQueryClient } from "./queryclient";
-import { ANSWER_MS, NOT_SENT, NO_ANSWER, WRITES, said, sendNow } from "./writes";
+import { ANSWER_MS, NOT_SENT, NO_ANSWER, WRITES, again, said, sendNow } from "./writes";
 import { keptSession } from "./keptsession";
 import { queueErrorText } from "./reconcile";
 import { rpcErrorText } from "./tickers";
@@ -155,4 +155,21 @@ it("the session this device keeps: whose it is, or nothing when it is damaged", 
   localStorage.setItem("sb-abc-auth-token", JSON.stringify({ access_token: "a", user: { id: "u1" } }));
   expect(keptSession()?.user.id).toBe("u1");
   localStorage.clear();
+});
+
+describe("W8-6: a read ends", () => {
+  it("one that is never answered is given up after 15 s, reads as a lost connection, and is not waited for twice", async () => {
+    vi.useFakeTimers();
+    rpc.mockImplementation(() => new Promise(() => {}) as never);
+    const got = api.runs().then(() => null, (e: Error) => e);
+    await vi.advanceTimersByTimeAsync(15_000);
+    const e = await got;
+    expect(e?.message).toBe("Network request failed: no answer within 15 seconds");
+    const { dbUnreachable } = await import("./ownernotes");
+    expect(dbUnreachable(e)).toBe(true);
+    expect(again(0, e)).toBe(false);
+    expect(again(0, new Error("boom"))).toBe(true);
+    expect(again(1, new Error("boom"))).toBe(false);
+    vi.useRealTimers();
+  });
 });

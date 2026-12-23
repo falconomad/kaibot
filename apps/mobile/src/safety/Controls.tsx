@@ -2,7 +2,7 @@
 // hook (lib/useControls.ts): this file only draws it. The confirmation: a tap never sells; while the command is being
 // sent nothing closes the sheet, the phone's back button included (ui/Sheet `busy`), so it is never left half sent.
 import { View } from "react-native";
-import { FLATTEN_MORE, FLATTEN_TEXT, CONTROL_WORDS, type ControlsState, endedText, useControls } from "@kaibot/shared/useControls";
+import { FLATTEN_MORE, CONTROL_WORDS, type ControlsState, endedText, useControls } from "@kaibot/shared/useControls";
 import type { Overview, Run } from "@kaibot/shared/types";
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
@@ -21,18 +21,19 @@ export function Controls({ run, overview, caption = pauseCaption(false, true) }:
     <View testID="controls" style={{ gap: t.space[2] }}>
       {c.ended ? <T>{endedText(run)}</T> : (
         <>
-          <Button full primary label={c.toggling ? CONTROL_WORDS.sending : c.pc.label} busy={c.busy} onPress={c.togglePause} testID="pause"
-            icon={c.toggling ? undefined : <Icon d={TILE_ICON[c.pc.kind === "pause" ? "pause" : "play"]} size={19} stroke={2.6} color={t.c.onSea} />} />
+          <Button full primary label={c.toggling ? CONTROL_WORDS.sending : c.main.label} busy={c.busy} disabled={c.main.off} onPressIn={c.touchPause} onPress={c.togglePause} testID="pause"
+            icon={c.toggling ? undefined : <Icon d={TILE_ICON[c.main.kind === "pause" ? "pause" : "play"]} size={19} stroke={2.6} color={t.c.onSea} />} />
           <T size="cap" tone="text2" style={small}>{caption}</T>
         </>
       )}
       {c.line && <T size="cap" tone={c.line.tone === "warn" ? "amber" : "text2"} style={small} accessibilityLiveRegion="polite" testID="pause-line">{c.line.text}</T>}
+      {c.takeBack && !c.ended && <Button small label={c.takeBack.label} disabled={c.busy} onPress={c.takeBack.press} style={{ alignSelf: "center" }} testID="take-back" />}
       {c.moved && <T size="sm" tone="amber" accessibilityRole="alert">{c.moved}</T>}
       {c.error && <T size="sm" tone="down" accessibilityRole="alert">{c.error}</T>}
       {!c.ended && c.flat === "none" && <View style={{ marginTop: t.space[3] }}><ListCard><ListRow danger icon="exit" tone="red" title={CONTROL_WORDS.sell} sub={SELL_NOTE} label={CONTROL_WORDS.sell} hint={SELL_NOTE} onPress={() => c.setConfirm(true)} testID="sell-all" /></ListCard></View>}
       <FlattenSheet c={c} />
       {c.flat !== "none" && !c.ended && (
-        <StatusRow tone={c.flat === "sent" ? "info" : "warn"}><T size="sm"><T size="sm" weight="600">{FLATTEN_TEXT[c.flat]}</T>{c.flat === "waiting" ? ` ${FLATTEN_MORE}` : ""}</T></StatusRow>
+        <StatusRow tone={c.flat === "sent" ? "info" : "warn"}><T size="sm"><T size="sm" weight="600">{c.flatText}</T>{c.flat === "waiting" ? ` ${FLATTEN_MORE}` : ""}</T></StatusRow>
       )}
       {c.levelLine && <T size="cap" tone="text2" style={small}>{c.levelLine}</T>}
       {c.waitingFor && <T size="cap" tone="text2" style={small}>{c.waitingFor}</T>}

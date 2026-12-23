@@ -39,7 +39,10 @@ describe("Controls: level change and command keys", () => {
     // S7-25: while the pause waits for the engine the button takes it back (a resume); then a pause again
     await act(async () => { button("Keep buying (take back the pause)").click(); });
     await settle();
+    // W8-2: the words just changed: a tap is taken again after a moment
+    const at = Date.now(); vi.spyOn(Date, "now").mockReturnValue(at + 1_500);
     await act(async () => { button("Pause buying").click(); });
+    vi.restoreAllMocks();
     await settle();
     expect(sent.calls.map((c) => c.kind)).toEqual(["pause", "resume", "pause"]);
     expect(sent.calls[0].idem).not.toBe(sent.calls[2].idem);
@@ -60,7 +63,7 @@ describe("W6-1 (#1575): a queued resume can be taken back", () => {
 });
 
 describe("S7-25 (#1658): Pause buying shows the tap at once", () => {
-  it("Sending… until answered; then the receipt from the answer, and the button offers to take it back", async () => {
+  it("Sending… until answered; then the receipt from the answer, and a button of its own takes it back", async () => {
     let release = () => {};
     sent.hold = new Promise<void>((r) => { release = r; });
     await mount(<Controls run={run} overview={emptyOverview(run)} />);

@@ -9,7 +9,7 @@ import { Outfit_600SemiBold } from "@expo-google-fonts/outfit/600SemiBold";
 import { Outfit_700Bold } from "@expo-google-fonts/outfit/700Bold";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { useFonts } from "expo-font";
-import { Redirect, Stack, router, usePathname } from "expo-router";
+import { Stack, router, usePathname } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { NavigationBar } from "expo-navigation-bar";
 import { StatusBar } from "expo-status-bar";
@@ -18,19 +18,14 @@ import { View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { anchorFor } from "@kaibot/shared/glow";
-import { pageHeading } from "@kaibot/shared/pagetitle";
-import { hm } from "@kaibot/shared/shellstate";
+import { Held, PageWait } from "@/Held";
 import { AuthProvider, beforeSignOut, useAuth } from "@/auth";
 import { wireFocus, wireOnline } from "@/net";
 import { leave, onTap, recheck } from "@/notify";
 import { makeQueryClient } from "@/queries";
-import { RunProvider, useFrame, useGate } from "@/run";
+import { RunProvider } from "@/run";
 import { ThemeProvider, useTheme } from "@/theme";
-import { Button } from "@/ui/Button";
-import { Card } from "@/ui/Card";
 import { Screen } from "@/ui/Screen";
-import { ErrorState, Loading } from "@/ui/States";
-import { T } from "@/ui/Text";
 import { ToastProvider } from "@/ui/Toast";
 import { useStill } from "@/ui/motion";
 
@@ -72,11 +67,6 @@ function Frame() {
     <RunProvider on={inside} snapshot={snapshot}><Pages inside={inside} /></RunProvider>
   );
 }
-/** What stands on a page that waits: its name and its skeleton, never an empty page. */
-function PageWait({ path }: { path: string }) {
-  const name = pageHeading(path);
-  return <>{name && <T size="xl" accessibilityRole="header">{name}</T>}<Loading variant={path === "/" ? "dashboard" : "list"} titled={!!name} /></>;
-}
 const held = ({ children }: { children: ReactNode }) => <Held>{children}</Held>;
 /** The navigator. It is drawn again only when the theme or the session changes, never for an answer or a new address. */
 const Pages = memo(function Pages({ inside }: { inside: boolean }) {
@@ -96,19 +86,3 @@ const Pages = memo(function Pages({ inside }: { inside: boolean }) {
     </>
   );
 });
-/** A page waits here while there is no run behind it: its skeleton, an error with a retry, or the first screen ("Start
- *  your first paper run"), as on the web. The pages that start a run need none. */
-function Held({ children }: { children: ReactNode }) {
-  const gate = useGate(), path = usePathname(), t = useTheme(), frame = useFrame(), kept = frame?.ctx.asOf;
-  // the last visit's figures are Home's only: every other page waits for live answers, and offline says so
-  if (!gate && kept && path !== "/")
-    return (
-      <Screen anchor={anchorFor(path)} tabs>
-        {frame.online ? <PageWait path={path} /> : <Card><T weight="600">{`Offline · as of ${hm(kept.at)}`}</T><T tone="text2">{`This page needs a connection. Home shows the figures from ${hm(kept.at)}.`}</T>
-          <Button kind="link" label="Home" onPress={() => router.navigate("/")} style={{ marginTop: -t.space[2], minWidth: t.size.tap }} /></Card>}
-      </Screen>
-    );
-  if (!gate || path === "/start" || path.startsWith("/profiles/")) return children;
-  if (gate.kind === "none") return <Redirect href="/start" />;
-  return <Screen anchor={anchorFor(path)} header="plain" tabs>{gate.kind === "error" ? <ErrorState what="Your runs" error={gate.error} retry={gate.retry} /> : <PageWait path={path} />}</Screen>;
-}

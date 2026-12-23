@@ -356,7 +356,7 @@ describe("the test on past prices (optional; it never blocks)", () => {
   const trial = (state: ProfileTrial["state"], result: Partial<NonNullable<ProfileTrial["result"]>> | null = null): ProfileTrial => ({ version: 3, state, queued_at: "2026-12-22T10:00:00Z",
     finished_at: null, trial_id: null, result: result && { label: "Custom paper run: not tested", tested_on: "2026-12-22", not_simulated: [], ...result } });
   const res = () => q(".cp-test-res");
-  const startBtn = () => byText("button", "Start as the main run") as HTMLButtonElement;
+  const startBtn = () => byText("button", /^Start as the main run · \$5,000$/) as HTMLButtonElement;
 
   it("is on in Review; off says so on the button, sends false and asks for no typed words", async () => {
     await wizard();

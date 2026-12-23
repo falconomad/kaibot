@@ -73,6 +73,9 @@ export function lastPauseCommand(pending: Overview["pending_commands"]): Overvie
   return mine.reduce((a, b) => (Date.parse(b.ts) >= Date.parse(a.ts) ? b : a));
 }
 
+/** What the main button says while its command waits for the engine. */
+export const SENT_LABEL = { pause: "Pause sent", resume: "Resume sent" } as const;
+
 export interface PauseControl {
   /** the command the button sends */ kind: "pause" | "resume";
   label: string;

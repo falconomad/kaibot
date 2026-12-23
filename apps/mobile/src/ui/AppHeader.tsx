@@ -23,12 +23,13 @@ import { ExperimentSheet } from "./Experiment";
 import { Logo } from "./Logo";
 import { Press } from "./Press";
 import { Sheet } from "./Sheet";
+import { useOnline } from "../net";
 import { NoteStrip, OfflineNote } from "./States";
 import { T } from "./Text";
 import { face, useEdges } from "./platform";
 
 export function AppHeader({ run = true, odd = oddities() }: { /** what this phone's dates or numbers answer wrongly */ odd?: string[]; /** the run switcher and the status line; the start screens leave them out */ run?: boolean }) {
-  const t = useTheme(), edge = useEdges(), all = useFrame(), f = run ? all : null, path = usePathname();
+  const t = useTheme(), edge = useEdges(), all = useFrame(), f = run ? all : null, path = usePathname(), online = useOnline();
   return (
     <View style={{ zIndex: 2 }}>
       <View style={{ paddingTop: edge.top, backgroundColor: t.c.surface, borderBottomWidth: 1, borderBottomColor: t.c.surface2 }}>
@@ -43,7 +44,7 @@ export function AppHeader({ run = true, odd = oddities() }: { /** what this phon
       </View>
       {odd.length > 0 && <NoteStrip tone="warn" title="This phone writes dates or numbers in its own way:">{`the day, market hours or amounts can be wrong here. Read them on the web. Pause buying and Sell everything still work. Send Claude this line: ${odd.join("; ")}`}</NoteStrip>}
       {f && f.facts.red.length > 0 && <HaltBar items={f.facts.red} f={f} />}
-      {f && !f.online && <OfflineNote since={f.readAt} />}
+      {(run ? f && !f.online : !online) && <OfflineNote since={all?.readAt ?? null} />}
       {f && f.online && f.dbDown && <NoteStrip tone="warn" title={`${DB_DOWN}:`} action={<Button kind="link" label="Try again" onPress={f.ctx.retryOverview} />}>{`the figures below may be behind. ${DB_DOWN_WHY} ${holdingsLine(f.facts.stops, NAME)}`}</NoteStrip>}
       {f && f.facts.red.length === 0 && f.facts.risk.severity === "warn" && path !== "/" && path !== "/safety" && <NoteStrip tone="warn" title="Heads up:">{f.facts.risk.items.join(" · ")}</NoteStrip>}
     </View>
