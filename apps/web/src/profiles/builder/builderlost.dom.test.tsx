@@ -93,3 +93,34 @@ it("saved elsewhere with nothing touched here: the page builds on the newer vers
   await step("^Stop loss|Stop loss"); await change(); await save();
   expect(db.saves[0]).toMatchObject({ p_base_version: 4, p_settings: { max_names: 12 } });
 });
+it("never arrived: the retry saves it once, with the same key", async () => {
+  await open(); await change();
+  db.lose = "all";
+  await save(); await save();
+  expect(keys()).toBe(1); expect(db.profile!.version).toBe(4); expect(at).toBe("/profiles/custom/3");
+});
+const edit = async () => { await step("Stop loss"); await click(q('[data-key="stop_loss_pct"] [role="switch"], [role="switch"]')); await step("^Skip to review"); };
+it("own save stored, answer lost, then an edit: the next save has its own key and goes on top of it", async () => {
+  await open(); await change();
+  db.lose = "answer"; db.readFails = true;
+  await save(); await edit();
+  db.readFails = false;
+  await save();
+  expect(db.saves.map((s) => s.p_base_version)).toEqual([3, 3, 4]); expect(db.profile!.version).toBe(5); expect(at).toBe("/profiles/custom/3");
+});
+it("answer lost, an edit, and another device's version on the server: that one is still a conflict", async () => {
+  await open(); await change();
+  db.lose = "all"; db.readFails = true;
+  await save(); await edit();
+  db.readFails = false; db.profile = profileWith({ max_names: 12 }, { id: 3, version: 4 });
+  await save();
+  expect(text()).toContain("Someone saved version 4 in between"); expect(at).toBe("/profiles/custom/3/edit");
+});
+it("stored, answer lost, another device saved after it: that version is not called ours, and the draft stays", async () => {
+  await open(); await change();
+  db.lose = "answer"; db.readFails = true;
+  await save();
+  db.profile = profileWith({ max_names: 12 }, { id: 3, version: 5 });
+  await save();
+  expect(text()).toContain("Your save is stored, but version 5 was saved after it on another device."); expect(at).toBe("/profiles/custom/3/edit");
+});

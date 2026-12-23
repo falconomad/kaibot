@@ -96,7 +96,7 @@ export function useCustom(caps: Capabilities, start: Settings, opts: { id: numbe
     keepOn: () => { netsBackOn(); setState({ kind: "idle" }); },
     /** these stored settings are a save of this page whose answer was lost */ own,
     /** the save whose answer was lost is stored: the profile was read again and holds it */
-    arrived: (version: number) => setState({ kind: "saved", version, changed: true }),
+    arrived: (version: number) => { idem.current = null; unsure.current = []; setState({ kind: "saved", version, changed: true }); },
     reset: (s: Settings) => { setDraft(s); setBad({}); },
   };
 }

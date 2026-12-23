@@ -67,7 +67,7 @@ describe("the status card", () => {
   });
   it("without a connection nothing is claimed: grey card, grey rows, no green", () => {
     for (const link of [{ offline: true, dbDown: false }, { offline: false, dbDown: true }]) {
-      const p = page({ link, age: 70, guard: { age: 70 } });
+      const p = page({ link, age: 100, guard: { age: 100 } });
       expect(p.hero).toMatchObject({ tone: "grey", title: "Not known", sells: false });
       expect(p.rows.map((r) => r.state.tone)).toEqual(p.rows.map(() => "grey"));
       expect(checkTally(p.rows).text).toBe("5 not known now");
