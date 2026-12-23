@@ -8,7 +8,7 @@ import { RealtimeClient } from "@supabase/realtime-js";
 import { AppState } from "react-native";
 import { makeKbApi } from "@kaibot/shared/kbapi";
 import { SUPABASE_KEY, SUPABASE_URL } from "./env";
-import { patient } from "./patient";
+import { patient, steady } from "./patient";
 import { type KeyValue, secureStorage } from "./secureStorage";
 
 export function createNativeClient(url: string, key: string, storage: KeyValue = secureStorage) {
@@ -18,7 +18,7 @@ export function createNativeClient(url: string, key: string, storage: KeyValue =
     url: new URL("auth/v1", base).href,
     headers: { Authorization: `Bearer ${key}`, apikey: key },
     storageKey,
-    storage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false, flowType: "pkce", fetch: patient((i, o) => fetch(i, o)),
+    storage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false, flowType: "pkce", fetch: patient(steady((i, o) => fetch(i, o))),
   });
   const authed = patient(async (input, init) => {
     const { data, error } = await auth.getSession(), token = data.session?.access_token ?? null;
