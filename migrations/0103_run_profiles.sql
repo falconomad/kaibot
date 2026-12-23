@@ -260,6 +260,17 @@ begin
             from kaibot.run_profile_field f);
 end $$;
 
+-- audit 8, E8-5 (#2070): is this net off? false or null, or a limit at its widest number, which limits nothing: 100% in
+-- one stock is the same book as "no limit in one stock" (cash kept aside: 0). engine/run_profile.NET_WIDEST is the same
+create or replace function kaibot.run_profile_net_is_off(p_key text, p_value jsonb) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce(p_value in ('false'::jsonb, 'null'::jsonb), true)
+      or coalesce((select case when f.key = 'min_cash_pct' then (p_value #>> '{}')::numeric <= f.min
+                               else (p_value #>> '{}')::numeric >= f.max end
+                     from kaibot.run_profile_field f
+                    where f.key = p_key and f.is_net and f.type = 'number' and jsonb_typeof(p_value) = 'number'), false);
+$$;
+
 -- the nets (and off-able limits) that are off while Kaibo default, at the same level, has them on
 create or replace function kaibot.run_profile_nets_off(p_kind text, p_settings jsonb) returns text[]
 language plpgsql stable security definer set search_path = '' as $$
@@ -270,8 +281,8 @@ begin
   return coalesce((select array_agg(f.key order by f.key)
     from kaibot.run_profile_field f
    where f.is_net
-     and (eff->f.key = 'false'::jsonb or jsonb_typeof(eff->f.key) = 'null')
-     and not (base->f.key = 'false'::jsonb or jsonb_typeof(base->f.key) = 'null')), '{}');
+     and kaibot.run_profile_net_is_off(f.key, eff->f.key)
+     and not kaibot.run_profile_net_is_off(f.key, base->f.key)), '{}');
 end $$;
 
 -- refuses (22023, hint = the key) anything the kind does not expose or the registry does not allow; never clamps
@@ -405,7 +416,7 @@ begin
 end $$;
 
 revoke all on function kaibot.run_profile_bad(text, text), kaibot.run_profile_effective(text, jsonb),
-  kaibot.run_profile_nets_off(text, jsonb), kaibot.run_profile_check(text, jsonb, uuid),
+  kaibot.run_profile_net_is_off(text, jsonb), kaibot.run_profile_nets_off(text, jsonb), kaibot.run_profile_check(text, jsonb, uuid),
   kaibot.run_profile_latest(bigint), kaibot.run_profile_active_run(bigint), kaibot.run_profile_json(bigint),
   kaibot.run_profile_owned(bigint)
   from public, anon, authenticated, service_role;

@@ -139,6 +139,9 @@ Notes:
 - **Save** keeps every version (`version` +1 per settings change; a rename alone changes no version). `p_kind` must
   equal the stored kind on update. A setting a kind does not expose is refused (`22023`, hint = key), also on
   `default` (which accepts only `{}`). With any net off, `p_confirm` must be `"turn off"` (any case, trimmed).
+  A limit at its widest number is a net off too (audit 8, E8-5): `max_name_pct`, `max_sector_pct`, `max_gap_loss_pct` and
+  `run_end_pct` at 100, `daily_loss_pct` at 20, `min_cash_pct` at 0. In general: a net of type number at the registry's
+  `max` (`min_cash_pct`: at its `min`).
 - **Level for a run** always comes from the profile: `default` -> balanced; others -> `settings.level` or balanced.
   `p_level` may be null; if given it must equal the profile's level (`22023`, hint `level`). The 3-argument
   `kb_new_run(p_amount, p_level, p_idem)` stays for runs without a profile.
