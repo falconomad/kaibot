@@ -85,8 +85,8 @@ def test_only_custom_has_book_settings_and_only_read_nets_count():
 # ------------------------------------------------------------------ the engine at the session open
 
 
-def _account(tmp_path, monkeypatch, answer=None, base=PAPER_TRADING_URL, fail=None):
-    a = LiveAccount(tmp_path, monkeypatch)
+def _account(tmp_path, monkeypatch, answer=None, base=PAPER_TRADING_URL, fail=None, **kw):
+    a = LiveAccount(tmp_path, monkeypatch, **kw)
     a.broker.base = base
     # the drills' broker is a SimBroker (paper by definition): here it is judged by its base URL alone, as the
     # Alpaca adapter is

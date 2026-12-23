@@ -1365,6 +1365,18 @@ class LiveDaily:
         """The enabled rules that are not retired."""
         return [r for r in self.rules if self.retirement(r.name) is None]
 
+    def say_retired(self, session: date) -> None:
+        """Audit 8, E8-3: at a session's start, one `multi_day_no_decision` per retired rule of this run. `active` drops
+        such a rule, so a run started on it sat in cash without a word. Not in the run whose own book ended."""
+        if self.account.run_id() is None or self.account.book_ended():
+            return
+        for r in self.rules:
+            ret = self.retirement(r.name)
+            if ret is not None:
+                self.event("multi_day_no_decision", {
+                    "strategy": r.name, "session": str(session), "reenable": reenable_value(ret),
+                    "note": f"this run buys nothing: {retired_note(ret)}; a new run does not switch it on again"[:240]})
+
     def startup(self) -> None:
         """Before any decision: the manager recovers its orders from the venue (unconfirmed ones by client id), the
         fail-safe stops of the sleeves are adopted, the fills since the last start are booked. Retirements are read
