@@ -45,9 +45,9 @@ function Wizard({ caps }: { caps: Capabilities }) {
   const [last, setLast] = useState<string | null>(null);   // the limit touched last (outlined under the pot bar)
   const head = useRef<HTMLHeadingElement>(null);
   const nameId = useId();
-  const onSaved = (r: SaveResult) => {
+  const onSaved = (r: SaveResult, mine: boolean) => {
     qc.setQueryData(profileKey(r.id), { ...r, versions: [] } satisfies ProfileDetail);
-    nav(`/profiles/custom/${r.id}`, { replace: true, state: { saved: r.version } });
+    nav(`/profiles/custom/${r.id}`, { replace: true, state: mine ? { saved: r.version } : null });
   };
   const c = useCustom(caps, {}, { id: null, name, baseVersion: null, onSaved });
   const first = useRef(true);

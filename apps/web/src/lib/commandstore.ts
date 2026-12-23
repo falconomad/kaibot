@@ -10,7 +10,7 @@ import { flattenState } from "./startstate";
 import { NOT_SENT, refusedBy } from "./writes";
 
 const PAGE = newKey(), STORE = "kb.sent";
-let place = 0, flight: Kind | null = null, /** the main button that went last, and when */ left = { label: "", at: -Infinity };
+let place = 0, /** this page's place when it last sent something */ sentAt = 0, flight: Kind | null = null, /** the main button that went last, and when */ left = { label: "", at: -Infinity };
 const next = (): Mark => ({ page: PAGE, n: ++place });
 
 // --- when an overview was asked for: the query library only knows when it landed
@@ -53,6 +53,7 @@ const surelyNot = (e: unknown) => (e as { message?: unknown } | null)?.message =
 async function send(kind: Kind, facts: Facts, call: (key: string) => Promise<unknown>): Promise<boolean> {
   if (flight) return false;
   const was = read(), { memory, key } = ask(was, { ...facts, now: Date.now(), mark: next() }, kind, newKey());
+  sentAt = place;
   put(memory); setFlight(kind);
   try {
     await call(key);
@@ -89,5 +90,5 @@ export function useCommands(run: Pick<Run, "id" | "status"> | null, overview: Pi
     /** a key press has no finger */ key: () => { hand.current = noFinger(hand.current); },
     /** what this tap sends; null: nothing */ tap: () => { const kind = tap(hand.current, view, button, Date.now()); hand.current = noFinger(hand.current); return kind; },
   });
-  return { view, changed: hand.current.changed, sending, main: finger("main"), back: finger("back"), send: (kind: Kind, call: (key: string) => Promise<unknown>) => send(kind, facts, call) };
+  return { view, changed: hand.current.changed, sending, /** the overview was asked for after this page's last command went out */ reread: (facts.overview?.n ?? 0) > sentAt, main: finger("main"), back: finger("back"), send: (kind: Kind, call: (key: string) => Promise<unknown>) => send(kind, facts, call) };
 }
