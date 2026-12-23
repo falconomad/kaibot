@@ -174,7 +174,7 @@ describe("results (R6): words first, four tiles, nothing invented", () => {
   it("queued says when tests start; could not run says what is missing", () => {
     // B7-5 / W6-28: no fixed date; the next weekday after the lock (New York date); no promise of a notification
     const q = ruleFrom({ ...raw, state: "queued", frozen_at: "2026-12-17T21:30:00Z", result: null })!;
-    expect(verdict(q).head).toBe("Waiting for its test: expected by Fri 18 Dec.");
+    expect(verdict(q, Date.parse("2026-12-18T15:00:00Z")).head).toBe("Waiting for its test: expected by Fri 18 Dec.");
     expect(verdict(q).body).toContain("once each weekday, up to 3 a day");
     expect(verdict(q).body).not.toMatch(/tells you|will tell|16 Dec|switched on/);
     expect(subOf(q)).toBe("Waiting for its test, by Fri 18 Dec");

@@ -103,7 +103,7 @@ export function Rule() {
             <section className="card" aria-labelledby="nx-h">
               <h2 id="nx-h">What happens next</h2>
               <NextBlock run={run} overview={overview} weekly={weekly} live={chip?.live ?? false} asleep={chip?.asleep ?? false}
-                journal={chip?.journal === true} now={now} calendar={calendar.data?.sessions} />
+                journal={chip?.journal === true} lost={chip?.lost === true} now={now} calendar={calendar.data?.sessions} />
             </section>
           )}
           <section className="card" aria-labelledby="lk-h">
@@ -309,13 +309,13 @@ export function LevelSheet({ open, onClose, current, pot, fall, from, sending, e
 
 // ---------------------------------------------------------------- 4. what happens next
 
-function NextBlock({ run, overview, weekly, live, asleep, journal, now, calendar }: { run: Run; overview: Overview | undefined;
-  weekly: { decide: string; send: string } | null; live: boolean; asleep: boolean; journal: boolean; now: number; calendar?: string[] }) {
+function NextBlock({ run, overview, weekly, live, asleep, journal, lost, now, calendar }: { run: Run; overview: Overview | undefined;
+  weekly: { decide: string; send: string } | null; live: boolean; asleep: boolean; journal: boolean; lost: boolean; now: number; calendar?: string[] }) {
   if (!overview) return <span className="sk sk-line" role="status" aria-label="Loading" />;
   if (!weekly) return <p className="muted" style={{ margin: 0 }}>The next decision day is {NOT_YET}.</p>;
   const beat = overview.heartbeat.find((h) => h.process === "engine");
-  const sentence = nextAction({ run, detail: beat?.detail, engine: { live, asleep, journal }, now, calendar });
-  const off = !live && !asleep;
+  const sentence = nextAction({ run, detail: beat?.detail, engine: { live, asleep, journal, lost }, now, calendar });
+  const off = !live && !asleep && !lost;
   // a hold or a block in force is said beside the two rows; the plain "weekly orders" sentence would repeat them
   const extra = sentence && !/^Next: weekly orders/.test(sentence) ? sentence.replace(/^Next: /, "") : null;
   return (
