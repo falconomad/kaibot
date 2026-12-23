@@ -25,7 +25,8 @@ export function setGlow(anchor: Anchor, doc: Document | undefined = typeof docum
 }
 
 export function useGlow(anchor: Anchor) {
-  useEffect(() => { setGlow(anchor); }, [anchor]);
+  // gone with its page: a page that names no place (a member's, "not your account") is plain too
+  useEffect(() => { setGlow(anchor); return () => { delete document.body.dataset.glow; }; }, [anchor]);
 }
 
 /** The emailed sign-in link returns to `/?from=signin` (SignIn.tsx): the marker says that this load is a sign-in's return,

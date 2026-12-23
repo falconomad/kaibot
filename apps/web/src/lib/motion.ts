@@ -42,7 +42,7 @@ export const useAnimationsPaused = () => useSyncExternalStore(subscribe, pausedN
 /** True when the looping motion must not run: the switch is on, or the system asks for reduced motion. */
 export const useMotionStill = () => useSyncExternalStore(subscribe, still, still);
 
-/** The page's light (app.css, body::before) follows the same switch: it stands still while the logo does. Call once at start. */
+/** Sign-in's light (app.css) follows the same switch: it stands still while the logo does. Call once at start. */
 export function watchStill(body: HTMLElement = document.body): () => void {
   const set = () => { if (still()) body.dataset.still = "1"; else delete body.dataset.still; };
   set();

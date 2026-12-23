@@ -74,8 +74,8 @@ describe("sign-in's entrance plays once per page load", () => {
   it("/register gets the same light, also when it was not there from the first frame; a page after it takes it away", async () => {
     await mount(<Register search="" />);
     expect(body().glow).toBe("signin");
-    setGlow("home", document);
-    expect(body().glow).toBe("home");
+    await unmount(); // the emailed code typed on the page: no reload, and the next page may name no place
+    expect(body().glow).toBeUndefined();
   });
 });
 
