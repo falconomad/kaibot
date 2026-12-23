@@ -28,7 +28,7 @@ describe("polling (no refetch storms)", () => {
     expect(overviewPollMs(run(), ov("trading"), now, "/results")).toBe(15_000);
     expect(overviewPollMs(run(), ov("market_closed"), now, "/positions")).toBe(30_000);
     expect(overviewPollMs(run({ kind: "replay" }), ov("trading"), now, "/positions")).toBe(false);
-    expect(shellSrc).toMatch(/overviewPollMs\(run, q\.state\.data, undefined, pathname\)/);
+    expect(shellSrc).toMatch(/overviewPollMs\(shown, q\.state\.data, undefined, pathname\)/);
   });
   it("P7-12: an infinite list polls itself only while one page is loaded", () => {
     const f = stackPoll(15_000).refetchInterval;

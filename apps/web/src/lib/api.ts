@@ -18,6 +18,7 @@ export interface Run {
   id: number; created_at: string; amount_usd: number; status: string; end_reason: string | null;
   peak_equity: number | null; kind: "paper" | "replay"; label: string | null; level: Level | null;
   started_on: string | null; ended_on: string | null;
+  /** Only this device adds it (lib/commandstore useLiveRun): last read as paused, and a resume may have ended that. */ unsure?: boolean;
 }
 export interface Daily { session: string; pnl: number; pnl_venue: number; pnl_shadow: number; spy_ret: number | null; cash_ret?: number | null; trades: number }
 export interface GateCriterion { value: number | null; limit: number | null; met: boolean | null }

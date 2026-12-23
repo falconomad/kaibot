@@ -1,6 +1,7 @@
 // Pure helpers for the M2 screens. No React, no network: unit-tested in derive.test.ts.
 // Home and the shell load this module in the first chunk, so it stays small: the agent room (roomview.ts), the
 // go/no-go rows (gateview.ts) and the M5 estimator (estimator.ts) live in their own modules, loaded with their pages.
+import { PAUSED_OR_ON } from "./pausewords";
 import type { AttributionGroup, Evidence, Halt, Level, Overview, Report, Run, Scan } from "./api";
 import { serverNow } from "./serverclock"; // #886 (W-12): heartbeat ages on the database's clock
 import { BAR, LEVELS } from "./model";
@@ -56,7 +57,7 @@ export function riskStatus(run: Run, o: Overview | undefined, dayPct: number, dd
   const lv = run.level ? LEVELS[run.level] : null;
   const beat = o?.heartbeat.find((h) => h.process === "engine");
   const detail = (beat?.detail ?? {}) as { halted?: boolean; account_clean?: boolean; trading_state?: unknown };
-  if (run.status === "paused") add("Buying paused", "warn");
+  if (run.status === "paused") add(run.unsure ? PAUSED_OR_ON : "Buying paused", "warn");
   // W8-13 (audit 8): the engine's own word that no order may leave says more than "halted buying"
   if (detail.halted) add(detail.trading_state === "halted" ? `${NAME} can send no order now, not even a sale` : `${NAME} halted buying for today`, "breach");
   if (detail.account_clean === false) add(`Paper account has positions or orders ${NAME} didn't place`, "breach");

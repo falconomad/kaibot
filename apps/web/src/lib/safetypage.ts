@@ -3,7 +3,8 @@ import type { Health, Overview, Run } from "./api";
 import type { DeadmanState } from "./deadman";
 import { haltFeedFrom } from "./haltfeed";
 import { dbUnreachable } from "./ownernotes";
-import { type Link, PAUSED_OR_ON, checkRows, cutOff, heroFacts, heroView, lostSight } from "./safetycards";
+import { PAUSED_OR_ON } from "./pausewords";
+import { type Link, checkRows, cutOff, heroFacts, heroView, lostSight } from "./safetycards";
 import { safetyView } from "./safetyview";
 import { serverNow } from "./serverclock";
 import type { StopFacts } from "./stopfacts";
@@ -21,14 +22,13 @@ export const unsureItems = (items: string[]) => items.map((t) => (t === "Buying 
 type Input = { /** lib/commandstore usePauseUnsure */ unsure?: boolean; /** the engine's chip from the same answer (the shell's engineChip) */ chipOf: () => EngineChip; h: Health; run: Run; overview: Overview | undefined; risk?: { severity: string; items: string[] } | null; red?: string[]; link?: Link | null; stops: StopFacts;
   dm: DeadmanState | null | undefined; dmFailed: boolean; netsOff: string[] | null; netsFailed: boolean; /** the health answer's last re-read failed */ unread?: boolean };
 function build(o: Input) {
-  const { h, run, overview, risk, red, stops, dm } = o;
+  const { h, overview, risk, red, stops, dm } = o, run = o.unsure ? { ...o.run, unsure: true } : o.run;
   const chip = o.chipOf();
   const engine = h.heartbeat.find((b) => b.process === "engine"), lost = lostSight(o.link, engine), view = safetyView({ h, dm, run, stops, chip: chip as never, lost });
   const answer = { pending_commands: [], halts_today: [], ...(overview ?? {}), heartbeat: h.heartbeat };
   const ts = run.kind === "paper" ? tradingState(run, answer, h.events) : null;
   // the sheet's line: an old check-in out of sight is not "Not running" (W9-5)
-  const said = ts && lost ? tradingState(run, answer, h.events, serverNow(), !o.link?.offline, NaN, !!o.link?.answered) : ts;
-  const line = said && o.unsure && run.status === "paused" && said.kind === "selling_only" && said.reason.startsWith("paused") ? { ...said, kind: "unknown" as const, label: "Not known yet", reason: "buying may be paused or on" } : said;
+  const line = ts && lost ? tradingState(run, answer, h.events, serverNow(), !o.link?.offline, NaN, !!o.link?.answered) : ts;
   // a breach is a halt even where the shell's red list has not got it (the risk strip's items)
   const hero = heroView({ unsure: o.unsure, run, chip, ts, beat: engine, lost, answered: !o.link?.offline && !!o.link?.answered, red: red?.length ? red : risk?.severity === "breach" ? risk.items : [], warn: risk?.severity === "warn" ? risk.items : [] });
   return { chip, view, ts, line, lost, hero, facts: heroFacts({ unsure: o.unsure, run, chip, beat: engine, lost, tone: hero.tone }),

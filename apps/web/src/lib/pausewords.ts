@@ -15,6 +15,9 @@ export function lastPauseCommand(pending: Overview["pending_commands"]): Overvie
 /** What the main button says while its command waits for the engine. */
 export const SENT_LABEL = { pause: "Pause sent", resume: "Resume sent" } as const;
 
+/** #2119: a resume was sent, and nothing read since says what became of it. */
+export const MAYBE_PAUSED = "buying may be paused or on", PAUSED_OR_ON = `A resume was asked for: ${MAYBE_PAUSED}`;
+
 /** Takes back a resume, waiting or of unknown outcome. */
 export const STAY_PAUSED = "Stay paused (take back the resume)";
 

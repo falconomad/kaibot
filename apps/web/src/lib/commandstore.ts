@@ -1,9 +1,10 @@
 // Where the two controls keep what they sent (lib/commandstate.ts has every rule): in the browser's or the phone's storage, so
 // it outlives the page and a reload, and is shared by Safety and what stands in for it. And the page's own order of what it
 // asked and sent, which a clock set back cannot change.
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Overview, Run } from "./api";
 import { type Facts, type Hand, type Kind, type Mark, type Memory, NOTHING, NO_HAND, QUIET_MS, answered, ask, drawn, lift, look, noFinger, refused, settle, tap, touch } from "./commandstate";
+import { liveRun } from "./derive";
 import { newKey } from "./intentkey";
 import { serverNow } from "./serverclock";
 import { flattenState } from "./startstate";
@@ -70,8 +71,16 @@ const factsOf = (run: RunNow, overview: Read, landed: number, sending: Kind | nu
 /** The run is "paused" by the last read, and a resume may have changed that (lib/commandstate.ts, rule g): for what stands
  *  beside the controls. The page draws itself again every few seconds. */
 export function usePauseUnsure(run: RunNow, overview: Read, landed = 0): boolean {
-  const kept = useSyncExternalStore(listen, read, () => NOTHING), f = factsOf(run, overview, landed, flight);
-  return look(settle(kept, f), f).unsure;
+  const kept = useSyncExternalStore(listen, read, () => NOTHING), of = (o: Read) => { const f = factsOf(run, o, landed, flight); return look(settle(kept, f), f).unsure; };
+  // an overview of a shape nobody can read tells nothing: it must not take the frame of the page down
+  try { return of(overview); } catch { return of(null); }
+}
+
+/** The list of runs and the one on the screen, for the frame of every page: the run in progress carries `unsure`, so that whatever
+ *  is said of the pause (header, strip, Home, Settings) follows the controls. `overview`: of the run on the screen. */
+export function useLiveRun(runs: Run[], run: Run | undefined, overview: Read | undefined, landed: number): [Run[], Run | undefined] {
+  const live = liveRun(runs), unsure = usePauseUnsure(live ?? null, (live?.id === run?.id && overview) || null, landed);
+  return useMemo(() => { const mark = (r: Run) => (r.id === live?.id ? { ...r, unsure } : r); return unsure ? [runs.map(mark), run && mark(run)] : [runs, run]; }, [runs, run, live, unsure]);
 }
 
 /** The two controls on this screen. `run` and `overview` null: neither could be read. `landed`: when the overview did. */

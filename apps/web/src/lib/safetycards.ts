@@ -10,6 +10,7 @@ import { engineBlock } from "./entryblock";
 import { dateWord } from "./fmt";
 import { nextDecisionShort } from "./nextdecision";
 import { DB_ERROR } from "./ownernotes";
+import { PAUSED_OR_ON } from "./pausewords";
 import { type ReconState, reconLine } from "./reconcile";
 import { FRESH_S } from "./safetychecks";
 import { type SafetyCheck, ageText } from "./safetyview";
@@ -64,9 +65,6 @@ export function heroView(o: { /** a resume may have ended the pause (lib/command
   if (silent || block.code !== null) return say("grey", "Running", "Whether new buys are allowed is not reported.");
   return say("green", "Running", "All good. New buys allowed.");
 }
-
-/** #2119: a resume was sent, and nothing read since says what became of it. */
-export const PAUSED_OR_ON = "A resume was asked for: buying may be paused or on";
 
 export interface HeroFact { label: string; value: string; icon: "cal" | "clock" | "motion"; tone: "violet" | "cyan" | HeroTone; valueTone?: "amber" }
 /** The three facts under it. A date is never guessed, an old check-in is amber (not while kaibo is off by design). */
