@@ -96,11 +96,11 @@ def test_rights(db):
     assert "42501" in psql("select * from kaibot.run_profile_trial;", check=False).stderr
 
 
-def test_stocks_that_are_not_built_are_refused_at_the_save(db):
+def test_too_few_picked_stocks_are_refused_and_every_way_to_choose_is_live(db):
     assert "22023" in save_err("custom", "c", {"universe": "picked", "universe_symbols": ["AAPL"]})
     f = {x["key"]: x for x in j("public.kb_profile_capabilities()")["fields"]}
-    assert f["universe"]["options"] == ["sp500", "sectors"] and f["universe"]["live"] is True
-    assert not f["universe_symbols"]["live"] and not f["universe_list_id"]["live"]
+    assert f["universe"]["options"] == ["sp500", "sectors", "list", "picked"] and f["universe"]["live"] is True
+    assert f["universe_symbols"]["live"] and f["universe_list_id"]["live"]
 
 
 def test_the_daily_loss_cap_starts_on_at_the_levels_value_and_off_is_a_net(db):

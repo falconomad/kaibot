@@ -19,8 +19,9 @@ from kaibot.engine.run_profile import ENGINE_READS, NOT_TRADING
 ROOT = Path(__file__).resolve().parents[1]
 PG = os.environ.get("KAIBOT_TEST_PG")
 # in the registry's order (run_profile_field.ord)
-LIVE = ["level", "universe", "universe_sectors", "universe_exclude", "rule", "max_names", "enter_top_pct",
-        "exit_top_pct", "atr_risk_pct", "schedule", "market_filter", "trend_exit", "run_end_pct", "max_name_pct",
+LIVE = ["level", "universe", "universe_sectors", "universe_list_id", "universe_symbols", "universe_exclude", "rule",
+        "max_names", "enter_top_pct", "exit_top_pct", "atr_risk_pct", "schedule", "market_filter",
+        "trend_exit", "run_end_pct", "max_name_pct",
         "max_exposure_pct", "max_sector_pct", "min_cash_pct", "max_gap_loss_pct", "daily_loss_pct", "pass_cap",
         "net_watchdog", "net_deadman", "net_auto_halts", "test_on_past_prices", "own_signal", "own_signal_2",
         "stop_loss_pct", "take_profit_pct",
@@ -28,7 +29,8 @@ LIVE = ["level", "universe", "universe_sectors", "universe_exclude", "rule", "ma
         "own_score", "check_price_min", "check_traded_min", "check_jump_max", "check_average",
         "check_near_high", "check_rsi_max", "check_rise_6m", "checks_needed",
         "stop_swings", "break_even_pct", "trailing_stop_pct", "max_hold_days", "min_hold_days", "trend_exit_days",
-        "market_avg_days", "market_fall_pct", "market_wait_days", "market_action", "market_come_back"]
+        "market_avg_days", "market_fall_pct", "market_wait_days", "market_action", "market_come_back",
+        "size_by", "resize_off_pct", "max_traded_pct"]
 FLIPS = {"0104_run_profile_book_live.sql": {"max_name_pct", "max_exposure_pct", "max_sector_pct", "max_names",
                                             "min_cash_pct", "max_gap_loss_pct", "run_end_pct"},
          "0105_run_profile_market_filter_live.sql": {"market_filter"},

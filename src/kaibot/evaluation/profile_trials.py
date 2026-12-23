@@ -38,6 +38,7 @@ from kaibot.evaluation import rule_tests as rt
 
 LABEL = "Custom paper run: not tested"
 FAMILY = "custom"
+EXPLORATORY = "the stocks were picked by hand, knowing how they did: past prices cannot say whether that works again"
 LIMIT = timedelta(minutes=15)  # one replay, prices included; past it: could_not_run
 CLOSE_BEFORE, CLOSE_AFTER = timedelta(minutes=60), timedelta(minutes=30)
 QUIET_UTC = (time(20, 0), time(21, 30))  # Product, 22 Dec 2026, on trading days, summer and winter
@@ -49,6 +50,21 @@ def not_simulated(settings) -> list[str]:
     from kaibot.engine.profile_rules import NOT_SIMULATED
 
     return sorted(k for k in settings if k in NOT_SIMULATED)
+
+
+def keys_of(data, root: Path) -> dict[str, str]:
+    """Today's ticker of each index member -> the store key its prices are under in `data`, where the two differ (APP ->
+    APP@2026-11-05, BNY -> BK): the owner names stocks by today's ticker."""
+    from kaibot.ingest.sp500_pit import Membership
+
+    ms = Membership.load(universe=root / "config" / "universe_history.yaml")
+    last, out = data.dates[-1].astype(object), {}
+    for key in data.symbols:
+        c = ms.company_of_store_key(key, last)
+        t = ms.ticker_on(c, ms.today) if c else None
+        if t and t != key and t not in data._col:
+            out[t] = key
+    return out
 
 
 class TimeUp(Exception):
@@ -161,7 +177,8 @@ def run_one(session, *, data: Path, trials_file: Path, root: Path = rt.ROOT, loa
                                                               "stop_swings", "break_even", "trailing_stop", "max_hold",
                                                               "min_hold", "trend_days", "market_days",
                                                               "market_fall", "market_wait", "market_action",
-                                                              "market_steps")}
+                                                              "market_steps", "size_by", "resize_off",
+                                                              "max_traded")}
         if s.name == pr.OWN_RULE:
             trial["params"]["rule"].update(signals=list(s.signal_keys), weights=list(s.weights), score=s.score,
                                            checks=dict(s.checks), checks_needed=s.checks_needed)
@@ -180,10 +197,14 @@ def run_one(session, *, data: Path, trials_file: Path, root: Path = rt.ROOT, loa
         except SystemExit as e:
             raise rt.CouldNotRun(f"the prices could not be read: {e}") from None
         whole = DailyData.from_market(market)
+        whole.notes["key_of"] = keys_of(whole, root)
         try:
             dd = pr.profile_view(prof, whole)
         except ValueError as e:
             raise rt.CouldNotRun(str(e)) from None
+        if (picked := pr.picked_stocks(prof)) is not None:  # chosen today, played over years they are known to have
+            result["hand_picked"] = trial["hand_picked"] = len(picked)  # survived: exploratory, said with the result
+            result["exploratory"] = trial["exploratory"] = EXPLORATORY
         if pr.chosen_stocks(prof)[0] is not None:
             # the sectors are today's: a past member without one is left out, which is said, not guessed
             lost = int(sum(whole.ok[:, j].any() and not whole.sector.get(x) for j, x in enumerate(whole.symbols)))

@@ -82,7 +82,7 @@ def test_the_replay_is_the_rule_the_engine_runs(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize(("settings", "kw", "words"), [
-    ({"universe": "picked"}, {}, "not available"), ({}, {"attempt": 3}, "not taken again"),
+    ({"universe": "picked"}, {}, "universe_symbols"), ({}, {"attempt": 3}, "not taken again"),
     ({"universe": "sectors", "universe_sectors": ["XLU"]}, {}, "no stock")])
 def test_a_version_that_cannot_run_ends_and_says_why(tmp_path, monkeypatch, settings, kw, words):
     out, row, fin = _run(tmp_path, monkeypatch, settings, **kw)
@@ -217,3 +217,15 @@ def test_no_trading_code_ever_looks_at_the_test():
     assert hits - {"evaluation/side_runs.py"} <= said
     code = (src / "engine" / "run_profile.py").read_text().split("NOT_TRADING", 1)[1]
     assert code.count("NOT_TRADING") == 0  # declared for the pages and the side runs, used by nothing here
+
+
+def test_a_hand_picked_list_is_played_and_called_exploratory(tmp_path, monkeypatch):
+    m, _ = dr.load_fixture(dr.FIXTURE)
+    mine = [m.raw.symbols[int(j)] for j in m.stocks][:12]
+    out, row, fin = _run(tmp_path, monkeypatch, {"universe": "list", "universe_list_id": 3, "universe_symbols": mine,
+                                                 "enter_top_pct": 50, "exit_top_pct": 60, "size_by": "same"})
+    r = fin["p_result"]
+    assert out["status"] == "done" and row["metrics"]["trades"] > 0
+    assert r["hand_picked"] == row["hand_picked"] == 12 and r["exploratory"] == row["exploratory"] == pt.EXPLORATORY
+    assert r["label"] == "Custom paper run: not tested" and row["params"]["rule"]["size_by"] == "same"
+    assert "hand_picked" not in _run(tmp_path / "x", monkeypatch, {})[2]["p_result"]

@@ -162,6 +162,7 @@ from kaibot.engine.daily import (
     momentum_limits,
     plan_session,
     price_exits,
+    sized,
 )
 from kaibot.engine.execution import (
     NEAR_CLOSE_MIN,
@@ -397,7 +398,7 @@ def live_builder(strategy, limits: BookLimits, ceilings: BookLimits | None = Non
                          cash_reserve=CASH_RESERVE, ceilings=ceilings)
     if b.k > b.limits.atr_risk_pct / 100 + 1e-12:
         raise ValueError(f"{strategy.name}: the book's atr_risk_pct {limits.atr_risk_pct} is below the rule's k")
-    return b
+    return sized(b, strategy)
 
 
 # ---------------------------------------------------------------- the journal shapes

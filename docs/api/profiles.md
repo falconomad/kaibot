@@ -165,8 +165,8 @@ Notes:
 | level | level | enum | conservative, balanced, aggressive | balanced | guided, flexible, custom | - |
 | universe | stocks | enum | sp500, sectors, list, picked | sp500 | custom | - |
 | universe_sectors | stocks | sectors | 1-11 of XLB XLC XLE XLF XLI XLK XLP XLRE XLU XLV XLY | [] | custom | - |
-| universe_list_id | stocks | list_id | one of the owner's ticker lists | null | custom | - |
-| universe_symbols | stocks | symbols | 1-50 tickers | [] | custom | - |
+| universe_list_id | stocks | list_id | one of the owner's ticker lists, at least 5 S&P 500 stocks (0119) | null | custom | - |
+| universe_symbols | stocks | symbols | 5-50 S&P 500 tickers when `picked` (0119) | [] | custom | - |
 | universe_exclude | stocks | symbols | 0-100 tickers | [] | custom | - |
 | rule | algorithm | enum | trend_momentum, mom_12_1_band, own_rule (0113) | trend_momentum | custom | - |
 | own_signal | algorithm | enum | trend_90, mom_12_1, mom_6_1, near_high, above_avg_100, calm (0113); beats_market, dip_in_trend, low_beta, busy (0115) | trend_90 | custom | - |
@@ -187,6 +187,9 @@ Notes:
 | enter_top_pct | algorithm | number | 5-50 | 20 | custom | - |
 | exit_top_pct | algorithm | number | 5-100, >= enter_top_pct | 20 | custom | - |
 | atr_risk_pct | algorithm | number | 0.05-1 | 0.1 | custom | - |
+| size_by | limits | enum | same, swings, score (0119) | swings | custom | - |
+| resize_off_pct | limits | number | 1-100 % (0119) | null | custom | null (not a net) |
+| max_traded_pct | limits | number | 0.1-10 % (0119) | null | custom | null (not a net) |
 | schedule | algorithm | enum | weekly, monthly; two_weeks, quarterly (0115) | weekly | custom | - |
 | market_filter | market_filter | bool | | true | flexible, custom | false |
 | market_avg_days | market_filter | enum | 100, 150, 200 as text (0117) | 200 | custom | - |
@@ -228,8 +231,7 @@ long only, no leverage; every change logged; the owner's Stop and sell button.
 ## Custom's stocks, rule and replays (0107, #1909)
 
 - Live since 0107: `universe` (`sp500` or `sectors`), `universe_sectors`, `universe_exclude`, `rule`, `enter_top_pct`,
-  `exit_top_pct`, `atr_risk_pct`, `schedule`, `trend_exit`, `daily_loss_pct`. `universe` no longer offers `list` and
-  `picked`: a save with them is `22023` (hint `universe`). `universe_list_id` and `universe_symbols` are not live.
+  `exit_top_pct`, `atr_risk_pct`, `schedule`, `trend_exit`, `daily_loss_pct`. `list` and `picked` came with 0119.
 - `daily_loss_pct` (Product, 22 Dec): starts **on** at the level's own daily stop (0.75, 1.5 or 3 %), as every run has
   today. It stops new buys for the rest of the day and sells nothing; three such days in 14 pause the run. null is off,
   a net like the others (`nets_off`, typed confirmation), and then really off, on paper.
@@ -251,6 +253,15 @@ long only, no leverage; every change logged; the owner's Stop and sell button.
   `min_hold_days`).
 - A weak market (0117), for every rule. `market_avg_days` counts only while `market_filter` is on; `market_fall_pct` counts
   also with it off. `sell_all` is checked every evening, `hold_half` at the rule's own decision days: say so.
+- The owner's stocks (0119): with `universe = 'list'` the save copies the list's stocks into `settings.universe_symbols`
+  (whatever the client sent there), and the engine reads only that copy. A later change or deletion of the list changes no
+  run; "Save again to take over the changes" is the truth to show. Saving when the list has changed makes a new version;
+  when it has not, nothing changes. `22023` with a sentence to show as it is (hint `universe_list_id` or
+  `universe_symbols`): a stock outside the S&P 500 (Kaibo has no daily prices for it), or fewer than 5 after
+  `universe_exclude`. A list that was deleted must be chosen anew at the next save. The bands count within the list.
+- Sizes (0119), for every rule. `same`: what may be invested divided by `max_names`. `score`: 1.5 to 0.5 of that part, by
+  place. With both, `atr_risk_pct` is not used: hide it or say so. Every limit still cuts. `resize_off_pct` null: the
+  rule's own way (even weeks, 10%). `max_traded_pct` cuts no buy below $50,000 (0.1% of the $50m every stock trades).
 - `kb_profile_trials(p_id: number)` -> `ProfileTrial[]`, newest version first; Custom only (others: `[]`).
 - `kb_profile_test_now(p_id: number, p_version: number)` -> `{version, state: "waiting"}`: "Test it" for a version
   that is `not_tested`, once. It is queued, not started: the Mac takes the queue once each weekday, up to 3 a day. `55000`: already sent to its test; `P0002`: no such Custom version.
@@ -272,6 +283,7 @@ export interface ProfileTrial {
     window?: { from: string; to: string }; cagr_pct?: number | null; spy_same_amount_cagr_pct?: number | null;
     spy_cagr_pct?: number | null; max_drawdown_pct?: number | null; daily_sharpe_ann?: number | null;
     exposure_pct?: number | null; trades?: number; stocks_without_a_sector_left_out?: number;
+    hand_picked?: number; exploratory?: string; // a list or picked stocks: how many, and the sentence to show with it
   };
 }
 ```

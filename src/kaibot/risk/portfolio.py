@@ -55,6 +55,13 @@ and volatility sizing; the outer guards check it against `max_index_pct` instead
 of the index is sent right after the sales and before every purchase, so the sleeve's buy at the same print is
 funded by it (the swap); an increase is sent last.
 
+`size_by` (docs/prereg/position_sizes.md), ranked fill only; "swings", the default, is the volatility size above.
+"same": a full place (weight 1) is an equal part of what may be invested, i.e. the smallest of the gross and overnight
+caps, 100 less the cash floor and 100 less the cash reserve, divided by `max_names`. "score": a full place is
+SCORE_TOP times that part, and the list's weights bring each name to between SCORE_LOW and SCORE_TOP parts
+(`score_weights`). Only the size asked for changes: every cap, the cash and the guards then cut it as before, and a
+name without a usable ATR(20) is still not sized (the gap scenario needs it).
+
 Research ceiling for the index cap (#458 / #459, Amendment 4 of docs/prereg/index_core.md, Product 25 Nov 2026):
 the live hard ceiling `BOOK_HARD_CEILINGS.max_index_pct` is 27% and stays so. A builder in index mode may name
 `index_ceiling_pct` (27 < x <= RESEARCH_INDEX_CEILING_PCT, 97%: the 100% exposure ceiling less the 3% reserve) to
@@ -65,7 +72,7 @@ Only `risk/index_core.py` (research only, imported by no live module) sets it; t
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
 from kaibot.risk.gate import (
@@ -80,6 +87,8 @@ from kaibot.strategies.base import TargetList
 
 Key = tuple[str, str]  # (strategy, symbol)
 UNKNOWN_SECTOR = "unknown"
+SIZES = ("same", "swings", "score")
+SCORE_TOP, SCORE_LOW = 1.5, 0.5  # "score": the best name's part and the last one's, in equal parts
 RESEARCH_INDEX_CEILING_PCT = 97.0  # the most a research index cap may be (module docstring); never a live value
 
 
@@ -128,6 +137,15 @@ class Plan:
     exposure: Exposure | None = None  # of the whole book after the plan
     sequence: list[Key] = field(default_factory=list)  # the orders in the order to send them (sells first)
     guarded: dict[Key, str] = field(default_factory=dict)  # ranked fill: purchases an outer guard cut, and which
+
+
+def score_weights(names: Sequence[str]) -> dict[str, float]:
+    """`size_by="score"`: the names of the book, best first, to the weight of each: SCORE_TOP equal parts for the first
+    down to SCORE_LOW for the last in even steps (one name alone: one part), as a share of SCORE_TOP. They average one
+    part, so the whole asks for no more than `names` equal parts."""
+    m = len(names)
+    step = (SCORE_TOP - SCORE_LOW) / (m - 1) if m > 1 else 0.0
+    return {s: (SCORE_TOP - i * step if m > 1 else 1.0) / SCORE_TOP for i, s in enumerate(names)}
 
 
 def _sector(inst: Instrument) -> str:
@@ -196,6 +214,7 @@ class PortfolioBuilder:
     # builder before M38). Only gate.CUSTOM_PAPER_CEILINGS itself is accepted besides: the engine passes it only for
     # a Custom profile's run on a broker proven paper (engine/profile_limits.py).
     ceilings: BookLimits | None = None
+    size_by: str = "swings"  # one of SIZES (the module docstring)
 
     def __post_init__(self) -> None:
         if self.ceilings is not None and self.ceilings is not BOOK_HARD_CEILINGS \
@@ -216,6 +235,8 @@ class PortfolioBuilder:
             raise ValueError("k must be > 0 and band in [0, 1)")
         if self.fill not in ("pro_rata", "ranked"):
             raise ValueError("fill is pro_rata or ranked")
+        if self.size_by not in SIZES or (self.size_by != "swings" and self.fill != "ranked"):
+            raise ValueError(f"size_by is one of {', '.join(SIZES)}, for the ranked fill")
         if self.cash_reserve is not None and (self.fill != "ranked" or not 0 <= self.cash_reserve < 1):
             raise ValueError("cash_reserve is for the ranked fill, in [0, 1)")
         if self.index_symbol is not None and self.fill != "ranked":
@@ -231,6 +252,13 @@ class PortfolioBuilder:
                 raise ValueError(f"{name}={v!r} must be a number in (0, {top:g}]")
             if self.fill != "ranked":
                 raise ValueError(f"{name} is for the ranked fill")
+
+    def place_share(self) -> float:
+        """The share of equity a name of weight 1 asks for with `size_by` "same" or "score" (module docstring)."""
+        lim = self.limits
+        invest = max(min(lim.max_gross_pct, lim.max_overnight_pct, 100 - lim.min_cash_pct,
+                         100 - 100 * (self.cash_reserve or 0.0)), 0.0) / 100
+        return invest / max(lim.max_names, 1) * (SCORE_TOP if self.size_by == "score" else 1.0)
 
     def build(self, targets: Iterable[TargetList], current: Mapping[Key, float], market: Mapping[str, Instrument],
               *, equity: float, budgets: Mapping[str, float] | None = None, index_up: bool | None = None,
@@ -443,6 +471,7 @@ class PortfolioBuilder:
         resize_of = {t.strategy: bool(t.resize) for t in lists}
         sell = [k for k in cur if k[0] in active and k not in listed]  # in the book's order
 
+        place = eq * self.place_share()
         capped: set[Key] = set()  # S-9: sizes the per-name cap decided, not the volatility formula
 
         def size(key: Key) -> float | None:
@@ -457,7 +486,9 @@ class PortfolioBuilder:
             atr = inst.atr20
             if self.atr_floor_pct is not None:
                 atr = max(atr, inst.px * self.atr_floor_pct / 100)
-            vol, by_cap = math.floor(eq * k_eff * listed[key] / atr), math.floor(room / inst.px)
+            vol = math.floor(eq * k_eff * listed[key] / atr) if self.size_by == "swings" \
+                else math.floor(place * listed[key] / inst.px)
+            by_cap = math.floor(room / inst.px)
             if by_cap < vol:
                 capped.add(key)
             else:
@@ -568,8 +599,8 @@ class PortfolioBuilder:
                     binding[key] = "sector"
                     skipped.append(Skip(*key, "sector"))
                     continue
-                why = ("name_cap" if key in capped else "vol") if q == n else stop_reason(p) if q == room \
-                    else "sector"
+                full = "name_cap" if key in capped else "vol" if self.size_by == "swings" else self.size_by
+                why = full if q == n else stop_reason(p) if q == room else "sector"
                 exposure += q * p
                 if money is not None:
                     money -= q * p
