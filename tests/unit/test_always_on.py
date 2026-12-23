@@ -364,6 +364,18 @@ def test_cli_pings_the_right_endpoints(server):
     assert got[2][1] == "halt: drift"
 
 
+def test_2051_only_confirm_tells_whether_the_ping_arrived(server, tmp_path):
+    """The exit code of a plain ping stays 0 for its callers (service_run.sh, auto_release.py, fetch_daily.sh)."""
+    url, got = server
+    for addr, want in ((url, 0), ("", 3), ("http://127.0.0.1:1/uuid", 3)):
+        for extra, code in (([], 0), (["--confirm"], want)):
+            r = subprocess.run([sys.executable, str(SCRIPTS / "healthcheck.py"), "--env-file", str(tmp_path / "none"),
+                                *extra, "fail", "x"], env={**os.environ, "HEALTHCHECKS_PING_URL": addr},
+                               capture_output=True, text=True, timeout=60)
+            assert r.returncode == code, (addr, extra, r.stderr)
+    assert len(got) == 2
+
+
 def test_cli_without_url_logs_once_and_does_nothing(tmp_path):
     r = sh([sys.executable, str(SCRIPTS / "healthcheck.py"), "fail", "x", "--env-file", str(tmp_path / "none")],
            ROOT, check=True)

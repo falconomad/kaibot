@@ -25,7 +25,7 @@ import { PastTest, PastTestSwitch, TEST_KEY, hasTest, testOn, trialsKey } from "
 import { StartCustom } from "./StartCustom";
 import { TypedConfirm } from "./TypedConfirm";
 import { profilesRpc } from "./profilesRpc";
-import { useCustom, type SaveState } from "./useCustom";
+import { NO_ANSWER_SAVE, takeNewer, useCustom, type SaveState } from "./useCustom";
 export { CAPS_KEY } from "./parts";
 import { Missing, NetsOff, SaveLine, testedWords, Universe, profileKey, universeLive, useCaps } from "./parts";
 
@@ -52,8 +52,9 @@ export function CustomDashboard() {
   const prof = useQuery({ queryKey: profileKey(id), queryFn: () => profilesRpc.profile(id), enabled: Number.isInteger(id) && id > 0 });
   if (!Number.isInteger(id) || id <= 0) return <section className="card" role="alert">This profile does not exist.</section>;
   if (caps.isPending || prof.isPending) return <Skeleton />;
-  if (caps.isError) return <ErrorState what="The profile settings" error={caps.error} retry={() => void caps.refetch()} />;
-  if (prof.isError) return <ErrorState what="The profile" error={prof.error} retry={() => void prof.refetch()} />;
+  // a read that fails again keeps what is on the screen: an unsaved draft would go with it
+  if (caps.isError && !caps.data) return <ErrorState what="The profile settings" error={caps.error} retry={() => void caps.refetch()} />;
+  if (prof.isError && !prof.data) return <ErrorState what="The profile" error={prof.error} retry={() => void prof.refetch()} />;
   if (!caps.data || !prof.data) return <Missing />;
   if (prof.data.kind !== "custom") return <section className="card" role="status">{prof.data.name} is not a Custom profile: its settings are set on its own page.</section>;
   return <Dashboard key={`${prof.data.id}`} caps={caps.data} p={prof.data} />;
@@ -74,7 +75,7 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
   const [sel, setSel] = useState<string>("nets");
   const [sheet, setSheet] = useState(false);
   const onSaved = (r: SaveResult) => {
-    if (r.saved) setSaved({ settings: r.settings, version: r.version, at: r.updated_at });
+    if (r.saved || r.version > saved.version) setSaved({ settings: r.settings, version: r.version, at: r.updated_at });
     c.reset(r.settings);
     setSheet(false);
     qc.setQueryData(profileKey(r.id), (old: ProfileDetail | undefined) => ({ ...(old ?? p), ...r }));
@@ -82,6 +83,8 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
     void qc.invalidateQueries({ queryKey: trialsKey(r.id) });
   };
   const c = useCustom(caps, p.settings, { id: p.id, name: p.name, baseVersion: saved.version, onSaved });
+  const newer = takeNewer(caps, p, saved, c);
+  if (newer) setSaved(newer);
   const base = effective(caps, saved.settings);
   const busy = c.state.kind === "saving";
   const [uni, setUni] = useState(false);
@@ -94,6 +97,10 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
   const next = saved.version + 1;
   const justSaved = (loc.state as { saved?: number } | null)?.saved;
   const firstLine: SaveState = c.state.kind === "idle" && justSaved ? { kind: "saved", version: justSaved, changed: true } : c.state;
+
+  // no answer to a save: read the profile again, so the page knows whether it is stored
+  const lost = c.state.kind === "refused" && c.state.text === NO_ANSWER_SAVE;
+  useEffect(() => { if (lost) void qc.invalidateQueries({ queryKey: profileKey(p.id) }); }, [lost, qc, p.id]);
 
   // A refused setting scrolls into view (profiles_v1.md section 4: "Refused by the server").
   useEffect(() => {

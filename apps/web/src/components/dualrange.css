@@ -5,7 +5,7 @@
 .dual-num { flex: 1 1 136px; min-width: 0; }
 .dual-label { display: block; text-align: center; font-size: var(--t-cap); font-weight: 600; }
 .dual-ctl { display: flex; align-items: center; justify-content: space-between; }
-.dual-ctl button { flex: none; width: 44px; min-height: 44px; padding: 0; border-radius: var(--r-input); font-size: var(--t-lg); }
+.dual-ctl button { flex: none; width: 44px; min-height: 44px; padding: 0; border-radius: var(--r-pill); font-size: var(--t-lg); }
 .dual-ctl output { min-width: 40px; text-align: center; font-size: var(--t-lg); font-weight: 700; color: var(--h, var(--ink)); }
 .dual-lanes { position: relative; }
 .dual-lane { display: block; height: 44px; }
