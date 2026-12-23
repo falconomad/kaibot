@@ -11,6 +11,7 @@ import { type HistoryItem, NO_DB, QUESTION, WHEN, historyWords, toAsk, waiting }
 import { type ListEditor, checkWords, fitShort, historySymbols } from "@kaibot/shared/hooks/useLists";
 import { groupLook, hueOf } from "@kaibot/shared/hues";
 import { MIN, poll } from "@kaibot/shared/poll";
+import { listAsNewRule } from "@kaibot/shared/profiles/builder/paths";
 import { LIST_MIN, listFit } from "@kaibot/shared/rules";
 import { FILTERS_ON, LISTS_INTRO, LIST_EDIT_NOTE, THEMES_INTRO } from "@kaibot/shared/ruleWords";
 import { VIEW_ICON } from "@kaibot/shared/rulesview";
@@ -37,7 +38,7 @@ import { RulesHead } from "./RulesHead";
 import { StockSummary } from "./StockSummary";
 import { ThemeGrid, ThemeSave, usePick } from "./Themes";
 import { Btn, Alert, HueIcon, Label, Note, say } from "./parts";
-import { RULES, go } from "./nav";
+import { go } from "./nav";
 
 /** The lists and the themes; a list's editor is a step of its own (`at`: the saved list it edits, "" a new one), and Android's
  *  back returns from it to the lists. */
@@ -150,7 +151,7 @@ function Editor({ ed, name, onBack, onSave }: { ed: ListEditor; name: string; on
           <Note tone={ed.save.kind === "error" ? "down" : "text2"} accessibilityLiveRegion="polite" style={{ flexGrow: 1, flexShrink: 1, flexBasis: 160 }}>{saveNote}</Note>
         </View>
         {ed.cur && !ed.deleteMissing() && <Button kind="link" label="Delete list" onPress={ed.askDelete} />}
-        {ed.save.kind === "saved" && ed.cur && (savedSymbols(ed.cur).length >= LIST_MIN ? <Button primary go label="Use in a new rule" onPress={() => go(`${RULES}/new?list=${encodeURIComponent(ed.cur!.name)}`)} /> : <Note>{`Too small for a rule yet: add ${LIST_MIN - savedSymbols(ed.cur).length} more.`}</Note>)}
+        {ed.save.kind === "saved" && ed.cur && (savedSymbols(ed.cur).length >= LIST_MIN ? <Button primary go label="Use in a new rule" onPress={() => go(listAsNewRule(ed.cur!.name))} /> : <Note>{`Too small for a rule yet: add ${LIST_MIN - savedSymbols(ed.cur).length} more.`}</Note>)}
         {ed.cur && historySymbols(ed.cur).length > 0 && <History symbols={historySymbols(ed.cur)} asked={ed.asked} />}
         {ed.cur && ed.deleteMissing() && <Note>{"Deleting a list needs a database update that isn't applied yet. The list stays saved."}</Note>}
         {ed.del.kind === "error" && <Alert>{ed.del.text}</Alert>}
