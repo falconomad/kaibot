@@ -19,6 +19,7 @@ import { NAME } from "../brand/brand";
 import { RULES, ruleHref } from "./Rules";
 import "./rule.css";
 import "./rules.css";
+import "./ruleview.css";
 import "../components/hues.css";
 import "../components/ruleresult/ruleresult.css";
 import { said } from "../lib/writes";

@@ -8,6 +8,7 @@ import { STALE } from "../lib/poll";
 import { ageText, bandShape, gapText, hasTracking, parseTracking, trackingCurve, verdictText, type Tracking } from "../lib/tracking";
 import { PotChart } from "./PotChart";
 import { resultsRpc } from "../lib/resultsRpc";
+import "./againsttest.css";
 
 const LIVE_RUN = ["scheduled", "running", "paused"];
 const BENCH = { legend: "Same rule replayed", short: "Replay", table: "Same rule replayed (SimBroker)" };
