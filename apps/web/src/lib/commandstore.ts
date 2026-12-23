@@ -7,7 +7,7 @@ import { type Facts, type Hand, type Kind, type Mark, type Memory, NOTHING, NO_H
 import { newKey } from "./intentkey";
 import { serverNow } from "./serverclock";
 import { flattenState } from "./startstate";
-import { NOT_SENT } from "./writes";
+import { NOT_SENT, refusedBy } from "./writes";
 
 const PAGE = newKey(), STORE = "kb.sent";
 let place = 0, flight: Kind | null = null, /** the main button that went last, and when */ left = { label: "", at: -Infinity };
@@ -47,7 +47,7 @@ function put(m: Memory) {
 const setFlight = (k: Kind | null) => { flight = k; heard.forEach((f) => f()); };
 
 /** The server said no, or the device is offline: the command surely did not arrive. */
-const surelyNot = (e: unknown) => { const x = e as { message?: unknown; code?: unknown } | null; return x?.message === NOT_SENT || (typeof x?.code === "string" && x.code !== ""); };
+const surelyNot = (e: unknown) => (e as { message?: unknown } | null)?.message === NOT_SENT || refusedBy(e);
 /** One command at a time. `call` gets the key (rule f). True: it was answered; false: another one is on its way, so nothing was
  *  sent and nothing may close (#2097, 3). */
 async function send(kind: Kind, facts: Facts, call: (key: string) => Promise<unknown>): Promise<boolean> {

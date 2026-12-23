@@ -21,7 +21,6 @@ import { budgetText } from "./roomview";
 import { type CheckState, accountCheck, guardCheck, stopsCheck } from "./safetychecks";
 import { type StopFacts, endLine, holdingsLine } from "./stopfacts";
 import { decisionText } from "./nextdecision";
-import { serverNow } from "./serverclock";
 
 /** An age in words, for this page only (the dashboard shows no ages: stakeholder, 23 Nov 2026). Kept out of
  *  lib/derive.ts so it loads with this page, not with the first screen. */
@@ -148,7 +147,7 @@ export function safetyView(o: { h: Health; dm: DeadmanState | null | undefined; 
   const next = run.kind === "paper" ? nextAction({ run, detail: engine?.detail, engine: { live: chip.live, asleep: chip.asleep, journal: chip.journal === true, lost: o.lost === true }, events: h.events }) : null;
   const decision = rule ? {
     line: next ?? (rule.lastDecision ? `Last: after the close of ${day(rule.lastDecision)}` : "No decision yet"),
-    text: decisionText(rule.rule, serverNow()),
+    text: decisionText(rule.rule),
     rows: [{ k: "Last decision", v: rule.lastDecision ? `after the close of ${day(rule.lastDecision)}` : "none yet" }, ...(next ? [{ k: "Next", v: next.replace(/^Next: /, "") }] : [])] as Kv[],
   } : null;
   const recovered = h.events.filter((e) => e.type === "watchdog_recovered").map((e) => e.ts);

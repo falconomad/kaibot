@@ -3,7 +3,7 @@ import type { Health, Overview, Run } from "./api";
 import type { DeadmanState } from "./deadman";
 import { haltFeedFrom } from "./haltfeed";
 import { dbUnreachable } from "./ownernotes";
-import { type Link, checkRows, heroFacts, heroView, lostSight } from "./safetycards";
+import { type Link, checkRows, cutOff, heroFacts, heroView, lostSight } from "./safetycards";
 import { safetyView } from "./safetyview";
 import { serverNow } from "./serverclock";
 import type { StopFacts } from "./stopfacts";
@@ -30,7 +30,7 @@ function build(o: Input) {
   const hero = heroView({ run, chip, ts, beat: engine, lost, answered: !o.link?.offline && !!o.link?.answered, red: red?.length ? red : risk?.severity === "breach" ? risk.items : [], warn: risk?.severity === "warn" ? risk.items : [] });
   return { chip, view, ts, line, lost, hero, facts: heroFacts({ run, chip, beat: engine, lost, tone: hero.tone }),
     rows: checkRows({ checks: view.checks, dead: view.dead, dm, dmFailed: o.dmFailed, engine, guard: h.heartbeat.find((b) => b.process === "watchdog"), recon: view.recon,
-      lastRead: haltFeedFrom(engine?.detail)?.lastRead ?? null, chip, lost, unread: o.unread, netsOff: o.netsOff, netsFailed: o.netsFailed }) };
+      lastRead: haltFeedFrom(engine?.detail)?.lastRead ?? null, chip, lost, unread: o.unread || cutOff(o.link), netsOff: o.netsOff, netsFailed: o.netsFailed }) };
 }
 /** Null when the answer has a shape this page cannot read: it then says so, and the controls beside it stay (#1933). */
 export function pageFacts(o: Input): ReturnType<typeof build> | null {

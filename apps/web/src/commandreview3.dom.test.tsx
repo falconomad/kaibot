@@ -102,7 +102,7 @@ describe("wiring", () => {
   it("W10 the stand-in's second quick tap, then no answer: the failure is said and it can be sent again", async () => {
     let no = () => {}; net.command = () => new Promise((_ok, bad) => { no = () => bad(new Error("x")); });
     await standIn(); await standInSell(); const b = yes()!; await act(async () => { b.click(); b.click(); }); await act(async () => { no(); }); await settle(10);
-    expect(page()).toContain("Couldn't send it"); expect(page()).toContain("It may have arrived"); expect(yes()!.disabled).toBe(false); // the question stays, with its failure
+    expect(page()).toContain("No answer came: the command may have arrived"); expect(page()).toContain("It may have arrived"); expect(yes()!.disabled).toBe(false); // the question stays, with its failure
   });
 
   it("a sale that waits in the list: the question says so (#2097, 7)", async () => {
@@ -114,5 +114,37 @@ describe("wiring", () => {
     const paused = paperRun({ id: 1, status: "paused" }); await safety({ run: paused }, paused); expect(main().textContent).toBe("Resume buying");
     await tap(main()); expect(kinds()).toEqual(["pause"]);
     later(1_500); await tap(main()); expect(kinds()).toEqual(["pause", "resume"]);
+  });
+});
+
+describe("W10-6: an error is over once the server shows that the command arrived", () => {
+  const LOST = "No answer to the command";
+  const lose = () => { net.command = async () => { throw new TypeError("Failed to fetch"); }; };
+  it("a pause whose answer was lost: said while nothing is known, gone once the run is paused, and it does not come back", async () => {
+    await host(); lose();
+    await tap(main());
+    expect(page()).toContain(LOST);
+    await act(async () => to({ status: "paused" })); await settle(5);
+    expect(page()).not.toContain(LOST);
+    await act(async () => to({ status: "running" })); await settle(5);
+    expect(page()).not.toContain(LOST);
+  });
+  it("gone as well once the server lists it", async () => {
+    await host(); lose();
+    await tap(main());
+    await act(async () => to({ pending: [{ kind: "pause", ts: new Date().toISOString(), payload: {} }] })); await settle(5);
+    expect(page()).toContain("Pause sent");
+    expect(page()).not.toContain(LOST);
+  });
+  it("another command in the list is not this one: the error stays", async () => {
+    await host(); lose();
+    await tap(main());
+    await act(async () => to({ pending: [{ kind: "set_level", ts: new Date().toISOString(), payload: {} }] })); await settle(5);
+    expect(page()).toContain(LOST);
+  });
+  it("taking a pause back failed while the pause still waits: the error stays", async () => {
+    await host({ pending: [{ kind: "pause", ts: new Date().toISOString(), payload: {} }] }); lose();
+    await tap(back());
+    expect(page()).toContain(LOST);
   });
 });
