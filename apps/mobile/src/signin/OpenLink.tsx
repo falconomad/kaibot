@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { readLink } from "@kaibot/shared/openlink";
 import { useAuth } from "../auth";
 import { T } from "../ui/Text";
-import { Act, InPage, Problem, Title } from "./Card";
+import { Act, InPage, Problem, Title, WayIn } from "./Card";
 
 /** The page is drawn anew when the session changes; a link is sent once all the same, and its answer kept. */
 const asked = new Map<string, Promise<string | null>>();
@@ -28,10 +28,10 @@ export function OpenLink() {
   const to = state.kind === "signedIn" ? "/" : !out || bare || (answer && !answer.err) ? "/sign-in" : null;
   useEffect(() => { if (to) router.dismissTo(to); }, [to]);
   return (
-    <InPage>
+    <WayIn glow><InPage>
       <Title>{answer?.err ? "Sign in" : "Opening kaibo…"}</Title>
       {answer?.err ? <Problem>{answer.err}</Problem> : <T tone="text2">One moment.</T>}
       {answer?.err && <Act primary label="Go to sign-in" onPress={() => router.dismissTo("/sign-in")} />}
-    </InPage>
+    </InPage></WayIn>
   );
 }

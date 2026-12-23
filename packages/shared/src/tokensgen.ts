@@ -84,6 +84,8 @@ export function buildTokens(tokensCss: string, v4Css: string, huesCss = "", tone
 
   // the page glow's two ends (tokens.css --glow): the light runs from this colour into the page's
   const glow = (scope: Vars) => { const m = /%, var\(--([a-z0-9-]+)\) 0%/.exec(scope.glow ?? ""); return m ? resolve(`var(--${m[1]})`, [scope, base]) : ""; };
+  // the buttons' shadows (docs/design/buttons_soft.md): React Native's `boxShadow` reads the same words as CSS
+  const shadows = (scope: Vars) => Object.fromEntries(["lift", "lift-main", "lift-end", "press"].filter((k) => scope[k] ?? base[k]).map((k) => [camel(k), resolve(scope[k] ?? base[k], [scope, base])]));
   const ease: Record<string, number[]> = {};
   for (const [k, v] of [...Object.entries(base), ...Object.entries(roles)]) {
     const m = /^cubic-bezier\(([^)]+)\)$/.exec(v);
@@ -92,7 +94,7 @@ export function buildTokens(tokensCss: string, v4Css: string, huesCss = "", tone
   const groups = (scope: Vars, hueScope: Vars) => ({
     tones: classes(tonesCss.replace(/--t([nftl]):/g, (_, k: string) => `--${k === "n" ? "c" : k}:`), /\.tn-([a-z]+)\s*\{([^}]*)\}/g, [scope, roles, base]),
     hues: classes(huesCss + ringCss, /\.hue-([A-Za-z]+)\s*\{([^}]*)\}/g, [hueScope, scope, roles, base]),
-    glow: glow(scope),
+    glow: glow(scope), shadows: shadows(scope),
   });
   const hueDark = block(huesCss, ":root"), hueLight = block(huesCss, ':root[data-theme="light"]');
 
@@ -127,7 +129,7 @@ export const duration = ${lit(duration)} as const;
 export const ease = ${lit(ease)} as const;
 
 /** Colour groups per theme: a tone's text, tint, line and fill (components/tiles.css), a hue's text, tint and line
- *  (components/hues.css, potring.css), and the page glow's colour. */
+ *  (components/hues.css, potring.css), the page glow's colour and the buttons' shadows (boxShadow). */
 export const groups = ${lit({ dark: groups(dark, hueDark), light: groups({ ...base, ...light }, hueLight) })} as const;
 `;
 }

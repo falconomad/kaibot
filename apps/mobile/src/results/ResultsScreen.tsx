@@ -21,6 +21,7 @@ import { Screen } from "../ui/Screen";
 import { Sheet } from "../ui/Sheet";
 import { Bar } from "../ui/Skeleton";
 import { ErrorState } from "../ui/States";
+import { groove } from "../ui/soft";
 import { Figure, MAX_SCALE, type Size, T } from "../ui/Text";
 import { buzz, face } from "../ui/platform";
 import { DownloadCard } from "./Download";
@@ -72,11 +73,11 @@ export function ResultsScreen() {
 function Periods({ r, pick }: { r: ResultsReady; pick: (k: PeriodKey) => void }) {
   const t = useTheme();
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel="Period" style={{ flexDirection: "row", gap: t.space[1], backgroundColor: t.c.surface, borderWidth: 1, borderColor: t.c.line, borderRadius: t.radius.pill, padding: t.space[1] }}>
+    <View accessibilityRole="radiogroup" accessibilityLabel="Period" style={groove(t)}>
       {r.ps.map((p) => { const on = p.key === r.key; return (
-        <Press key={p.key} accessibilityRole="radio" accessibilityLabel={r.label[p.key]} accessibilityState={{ checked: on, selected: on, disabled: !p.enabled }} disabled={!p.enabled} onPress={() => { if (!on) { buzz("tick"); pick(p.key); } }}
-          style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: t.size.tap, paddingHorizontal: t.space[1], borderRadius: t.radius.pill, alignItems: "center", justifyContent: "center", backgroundColor: on ? t.c.text : "transparent", opacity: p.enabled ? 1 : 0.45 }}>
-          <T size="sm" weight="600" style={{ color: on ? t.c.bg : t.c.text2, textAlign: "center" }}>{r.label[p.key]}</T></Press>); })}
+        <Press key={p.key} face={on ? "thumb" : undefined} accessibilityRole="radio" accessibilityLabel={r.label[p.key]} accessibilityState={{ checked: on, selected: on, disabled: !p.enabled }} disabled={!p.enabled} onPress={() => { if (!on) { buzz("tick"); pick(p.key); } }}
+          style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: t.size.tap, paddingHorizontal: t.space[1], borderRadius: t.radius.pill, alignItems: "center", justifyContent: "center", opacity: p.enabled ? 1 : 0.45 }}>
+          <T size="sm" weight="600" style={{ color: on ? t.c.text : t.c.text2, textAlign: "center" }}>{r.label[p.key]}</T></Press>); })}
     </View>
   );
 }

@@ -2,8 +2,8 @@
 // (owner, 23 Dec 2026: "only on login screen"); until then each page had it, at an anchor of its own.
 import { useEffect } from "react";
 
-/** The glow's centre, as an offset from the middle of the screen in viewport units. The web draws sign-in's only; the phone
- *  app still reads the others until it follows. */
+/** The glow's centre, as an offset from the middle of the screen in viewport units. Sign-in's is the only light
+ *  drawn; the others name the place a page belongs to. */
 export const ANCHORS = {
   signin: [-50, 50],      // bottom-left, as sign-in always had it
   home: [50, -50],        // top-right

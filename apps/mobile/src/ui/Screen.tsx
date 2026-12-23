@@ -1,4 +1,4 @@
-// A page: the glow, the header, the scrolling column with the web's phone margins, and (on a page pushed over the tabs)
+// A page: the header, the scrolling column with the web's phone margins, and (on a page pushed over the tabs)
 // the tab bar. Pull to refresh when the page can.
 import { type ComponentProps, type ReactNode, useContext, useState } from "react";
 import { KeyboardAvoidingView, RefreshControl, ScrollView, View } from "react-native";
@@ -8,13 +8,12 @@ import { AppHeader } from "./AppHeader";
 import { Back } from "./Back";
 import { Credit } from "./Credit";
 import { ErrorBoundary } from "./ErrorBoundary";
-import { PageGlow } from "./PageGlow";
 import { TabBar } from "./TabBar";
 import { T } from "./Text";
 import { InTabs } from "./inTabs";
 import { keyboardBehavior, useEdges } from "./platform";
 
-export interface ScreenProps { children: ReactNode; anchor?: Anchor; /** the page's name, as an h1 */ title?: string; /** the page it came from: the round button before the title */ back?: string | { label: string; to?: string };
+export interface ScreenProps { children: ReactNode; /** the place it belongs to (its name when the page breaks) */ anchor?: Anchor; /** the page's name, as an h1 */ title?: string; /** the page it came from: the round button before the title */ back?: string | { label: string; to?: string };
   /** a page over the tabs draws the tab bar itself (default: when it has `back`) */ tabs?: boolean; header?: "app" | "plain" | "none"; onRefresh?: () => unknown; refreshing?: boolean;
   /** stays under the scrolling part: a page's one action */ footer?: ReactNode; scrollRef?: ComponentProps<typeof ScrollView>["ref"]; /** no scrolling of its own (a list that scrolls itself) */ fixed?: boolean; /** and no margins: the list has them */ flush?: boolean; /** stays at the top while the page scrolls under it, and what comes after it (the Custom wizard's picture over its controls) */ sticky?: ReactNode; after?: ReactNode; /** what stands in when the page itself breaks (Safety) */ fallback?: (retry: () => void) => ReactNode; testID?: string }
 
@@ -31,8 +30,7 @@ export function Screen({ children, anchor = "more", title, back, tabs = back !==
   const inside = <ErrorBoundary name={title ?? anchor} fallback={fallback}>{children}</ErrorBoundary>;
   const pad = { padding: t.space[4], gap: t.space[4] };
   return (
-    <View style={{ flex: 1 }} testID={testID}>
-      <PageGlow anchor={anchor} />
+    <View style={{ flex: 1, backgroundColor: t.c.bg }} testID={testID}>
       {header !== "none" && <AppHeader run={header === "app"} />}
       <KeyboardAvoidingView behavior={keyboardBehavior} style={{ flex: 1 }}>
         {fixed ? <View style={[{ flex: 1 }, !flush && pad, !footer && under > 0 && { paddingBottom: under }]}>{top}{inside}</View> : (

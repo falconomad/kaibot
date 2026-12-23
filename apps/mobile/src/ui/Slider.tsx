@@ -63,11 +63,11 @@ export function RangeSlider({ lo, hi, from, to, hue }: { lo: RangeEnd; hi: Range
     </View>
   );
 }
-/** A 44 square with a sign on it, as the web's stepper buttons. */
+/** A 44 round button with a sign on it, as the web's stepper buttons. */
 export function StepButton({ by, label, disabled, onPress }: { by: 1 | -1; label: string; disabled: boolean; onPress: () => void }) {
   const t = useTheme();
   return (
-    <Press onPress={() => { buzz("tick"); onPress(); }} disabled={disabled} accessibilityLabel={label} style={{ width: t.size.tap, height: t.size.tap, borderRadius: t.radius.input, borderWidth: 1, borderColor: t.c.control, backgroundColor: t.c.surface2, alignItems: "center", justifyContent: "center" }}>
+    <Press face="raised" onPress={() => { buzz("tick"); onPress(); }} disabled={disabled} accessibilityLabel={label} style={{ width: t.size.tap, height: t.size.tap, borderRadius: t.radius.pill, alignItems: "center", justifyContent: "center" }}>
       <T size="lg">{by < 0 ? "−" : "+"}</T></Press>
   );
 }

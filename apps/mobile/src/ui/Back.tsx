@@ -6,6 +6,7 @@ import { View } from "react-native";
 import { useTheme } from "../theme";
 import { Icon } from "./Icon";
 import { Press } from "./Press";
+import { face } from "./soft";
 import { T } from "./Text";
 
 /** `label`: the page it goes to; spoken ("Back to Rules"), and shown only when no title stands beside the button. Without
@@ -16,7 +17,7 @@ export function Back({ label, to, onPress, children }: { label: string; to?: str
   const button = (
     <Press accessibilityRole="link" accessibilityLabel={label === "Cancel" ? label : `Back to ${label}`} onPress={onPress ?? leave} onPressIn={() => setDown(true)} onPressOut={() => setDown(false)} onFocus={() => setFocus(true)} onBlur={() => setFocus(false)} scale={0.94}
       style={{ flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: t.space[2], minWidth: t.size.tap, minHeight: t.size.tap, paddingHorizontal: 2, marginLeft: -2 }}>
-      <View testID="back-disc" style={{ width: 40, height: 40, borderRadius: 20, borderWidth: focus ? 2 : 1, borderColor: focus ? t.c.focus : t.c.lineStrong, backgroundColor: down ? t.c.surface2 : t.c.surface, alignItems: "center", justifyContent: "center" }}>
+      <View testID="back-disc" style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", ...face(t, "raised", down), ...(focus && { borderWidth: 2, borderColor: t.c.focus }) }}>
         <Icon d="back" size={22} stroke={2.2} color={t.c.text} /></View>
       {!children && <T size="sm" weight="500" style={{ paddingRight: t.space[2] }}>{label}</T>}
     </Press>

@@ -343,7 +343,7 @@ export const ease = {
 } as const;
 
 /** Colour groups per theme: a tone's text, tint, line and fill (components/tiles.css), a hue's text, tint and line
- *  (components/hues.css, potring.css), and the page glow's colour. */
+ *  (components/hues.css, potring.css), the page glow's colour and the buttons' shadows (boxShadow). */
 export const groups = {
   dark: {
     tones: {
@@ -483,7 +483,13 @@ export const groups = {
         hl: "#115667"
       }
     },
-    glow: "#0F1F39"
+    glow: "#0F1F39",
+    shadows: {
+      lift: "inset 0 1px 0 rgba(255, 255, 255, .16), 0 1px 2px rgba(0, 0, 0, .55), 0 4px 10px rgba(0, 0, 0, .35)",
+      liftMain: "inset 0 1px 0 rgba(255, 255, 255, .3), 0 1px 2px rgba(0, 0, 0, .55), 0 4px 10px rgba(0, 0, 0, .35)",
+      liftEnd: "inset 0 1px 0 rgba(255, 255, 255, .3), 0 1px 2px rgba(0, 0, 0, .55), 0 4px 10px rgba(0, 0, 0, .35)",
+      press: "inset 0 2px 4px rgba(0, 0, 0, .4), inset 0 0 0 999px rgba(0, 0, 0, .14)"
+    }
   },
   light: {
     tones: {
@@ -623,6 +629,12 @@ export const groups = {
         hl: "#9FD4E6"
       }
     },
-    glow: "#D9E9FF"
+    glow: "#D9E9FF",
+    shadows: {
+      lift: "0 0 0 1px rgba(10, 11, 13, .1), 0 1px 2px rgba(10, 11, 13, .16), 0 4px 10px rgba(10, 11, 13, .08)",
+      liftMain: "inset 0 1px 0 rgba(255, 255, 255, .3), 0 1px 2px rgba(10, 11, 13, .25), 0 4px 12px rgba(47, 111, 222, .25)",
+      liftEnd: "inset 0 1px 0 rgba(255, 255, 255, .3), 0 1px 2px rgba(10, 11, 13, .25), 0 4px 12px rgba(188, 38, 47, .22)",
+      press: "0 0 0 1px rgba(10, 11, 13, .1), inset 0 2px 4px rgba(0, 0, 0, .18), inset 0 0 0 999px rgba(0, 0, 0, .07)"
+    }
   }
 } as const;

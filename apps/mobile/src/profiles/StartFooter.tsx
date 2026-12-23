@@ -11,6 +11,7 @@ import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { Press } from "../ui/Press";
 import { StepButton } from "../ui/Slider";
+import { groove } from "../ui/soft";
 import { T } from "../ui/Text";
 import { NoteBox } from "./NoteBox";
 import { buzz, useBackCloses } from "../ui/platform";
@@ -33,11 +34,11 @@ export function PotField({ amount, setAmount }: { amount: number | null; setAmou
 export function RolePick({ role, setRole, sideLive }: { role: RunRole | null; setRole: (r: RunRole) => void; sideLive: boolean }) {
   const t = useTheme();
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel="Where it runs" style={{ flexDirection: "row", gap: t.space[1], backgroundColor: t.c.surface, borderWidth: 1, borderColor: t.c.line, borderRadius: t.radius.pill, padding: t.space[1] }}>
+    <View accessibilityRole="radiogroup" accessibilityLabel="Where it runs" style={groove(t)}>
       {([["side", "Side run"], ["main", "Main run"]] as const).map(([k, text]) => { const on = role === k, off = k === "side" && !sideLive; return (
-        <Press key={k} accessibilityRole="radio" accessibilityLabel={text} disabled={off} accessibilityState={{ checked: on, selected: on, disabled: off }} onPress={() => { if (!on) { buzz("tick"); setRole(k); } }}
-          style={{ flex: 1, minHeight: t.size.tap, borderRadius: t.radius.pill, alignItems: "center", justifyContent: "center", backgroundColor: on ? t.c.text : "transparent" }}>
-          <T size="sm" weight="600" style={{ color: on ? t.c.bg : t.c.text2 }}>{text}</T></Press>); })}
+        <Press key={k} face={on ? "thumb" : undefined} accessibilityRole="radio" accessibilityLabel={text} disabled={off} accessibilityState={{ checked: on, selected: on, disabled: off }} onPress={() => { if (!on) { buzz("tick"); setRole(k); } }}
+          style={{ flex: 1, minHeight: t.size.tap, borderRadius: t.radius.pill, alignItems: "center", justifyContent: "center" }}>
+          <T size="sm" weight="600" style={{ color: on ? t.c.text : t.c.text2 }}>{text}</T></Press>); })}
     </View>
   );
 }

@@ -52,7 +52,7 @@ export function RulesScreen() {
           <Icon d={VIEW_ICON.doc} size={19} color={t.c.accentText} /><T size="sm" style={{ flex: 1 }}>Copy into a draft</T><Icon d="chevron" size={18} color={t.c.text3} /></Press>
       </ListCard>
 
-      <Button full primary label="New rule" icon={<Icon d="plus" size={18} color={t.c.onSea} />} onPress={() => go(`${RULES}/new`)} />
+      <Button full primary label="New rule" icon={<Icon d="plus" size={18} color={t.c.onMain} />} onPress={() => go(`${RULES}/new`)} />
       <ListCard label="Start a rule">
         <ListRow icon={VIEW_ICON.spark} tone="cyan" title="Describe an idea" sub={`Say it in a sentence; ${NAME} fills in the fields`} onPress={() => setSheet("describe")} />
         <ListRow icon={VIEW_ICON.flask} tone="blue" title={lib.isPending ? "Tests left this month: …" : tests.title} sub={lib.isPending ? undefined : tests.sub}
