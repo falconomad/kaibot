@@ -177,3 +177,17 @@ describe("the light theme (#720)", () => {
     for (const g of ["paper", "surface", "surface-2", "sea-tint", "loss-tint", "warn-tint"]) expect(l("focus", g), `--focus on --${g}`).toBeGreaterThanOrEqual(3);
   });
 });
+
+describe("W11-10: white words on a main or a final button, also under the pointer", () => {
+  it.each(["dark", "light"])("%s", (theme) => {
+    const part = theme === "dark" ? dark : tokens.slice(tokens.indexOf(':root[data-theme="light"]')), c = (n: string) => rgb(new RegExp(`--${n}:\\s*(#[0-9A-Fa-f]{6})`).exec(part)![1]);
+    const hover = /\.primary:hover:not\(:disabled\) \{ background-image: var\(--([a-z-]+)\), var\(--face-main\)/.exec(css)![1];
+    expect(css).toContain(`button.destructive:hover:not(:disabled) { background-image: var(--${hover}), var(--face-end)`);
+    const veil = new RegExp(`--${hover}: linear-gradient\\(rgb\\((\\d+) (\\d+) (\\d+) / ([.\\d]+)\\)`).exec(tokens)!, on = veil.slice(1, 4).map(Number) as Rgb;
+    for (const n of ["main-1", "main-2", "end-1", "end-2"]) {
+      expect(ratio(c("on-main"), over(on, c(n), Number(veil[4]))), `${n} hovered`).toBeGreaterThanOrEqual(4.5);
+    }
+    // at rest the words stand in the middle of the face's two colours
+    for (const n of ["main", "end"]) expect(ratio(c("on-main"), over(c(`${n}-1`), c(`${n}-2`), 0.5)), n).toBeGreaterThanOrEqual(4.5);
+  });
+});

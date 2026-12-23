@@ -20,18 +20,6 @@ const LOCAL = "local-";
 export const isLocal = (id: string) => id.startsWith(LOCAL);
 
 const obj = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {});
-
-/** The server's refusals of a freeze, in words (0073: KB409 changed since read, KB429 budget used up). */
-export function freezeError(e: unknown): string {
-  const x = e as { code?: string; message?: string };
-  if (x?.code === "KB409") return "The rule or its list changed since you read it. Read it again, then freeze";
-  if (x?.code === "KB429") return "No tests left this month";
-  if (x?.code === "55000") return "This rule is no longer a draft";
-  return x?.message ?? String(e);
-}
-
-/** Also what the web and the app call: `library`, `getRule`, `saveDraft`, `freeze`, `retire`. */
-export type RulesStore = ReturnType<typeof makeRulesStore>;
 export function makeRulesStore(rulesRpc: RulesRpc, kv: KeyValue) {
   function readLocal(): StoredRule[] {
     try {
@@ -45,7 +33,6 @@ export function makeRulesStore(rulesRpc: RulesRpc, kv: KeyValue) {
         created_at: r.createdAt, updated_at: r.updatedAt, local: true }))));
     } catch { /* private mode or full: the draft stays on screen only */ }
   }
-
 
   /** R3: every rule, the budget, the menu and the lists. Without the storage: the device's drafts, no budget. */
   async function library(): Promise<Library> {

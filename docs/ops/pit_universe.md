@@ -1,5 +1,8 @@
 # Point-in-time universe: S&P 500 membership by date (story S83, #123)
 
+> **After the move** ([one_kaibo_folder.md](one_kaibo_folder.md), not before): `~/Projects/kaibot` below is
+> `~/Library/Kaibo/engine`, and `falconomad/kaibot` is `falconomad/kaibo`. Secrets and backups stay where they are.
+
 **Live data, not research data only** (audit 3, D-18). The live engine reads this membership every evening: the multi-day
 decision ranks the index members of that day, and the daily-data check `universe_stale` blocks every buy when the
 change log has had no new row for 95 days. An edit of `src/kaibot/ingest/sp500/` is a live-trading change: it takes effect at

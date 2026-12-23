@@ -2,11 +2,12 @@
 // (risk, red), the Safety tab's dot and what a page gets of it all (RunCtx). The web's components/Shell.tsx and the
 // phone app's frame (apps/mobile/src/run.tsx) both call it, so the two can never disagree about a halt.
 import { atClock } from "./fmt";
-import type { Overview, Run } from "./api";
+import type { Health, Overview, Run } from "./api";
 import { curve } from "./model";
-import { type Limits, riskStatus, runEndedRed } from "./derive";
+import { type Limits, etToday, riskStatus, runEndedRed } from "./derive";
 import { meterLimits } from "./endline";
 import { endedByRestart } from "./haltend";
+import { haltCleared } from "./tradingstate";
 import { type Book, type SeriesPoint, bookChecks, potNow } from "./book";
 import { engineClock } from "./engineclock";
 import { exitKinds } from "./engineevents";
@@ -14,7 +15,8 @@ import { engineDetail, experimentsFrom, multiDayFrom } from "./experiment";
 import { type StopFacts, stopFacts } from "./stopfacts";
 import { type HealthEvent, JOURNAL_REASON, journalDamaged } from "./journalstop";
 import { EVERY, type Freshness, freshness } from "./freshness";
-import { DB_ERROR, hostOf, lastSeenText } from "./ownernotes";
+import { DB_ERROR, dbUnreachable, hostOf, lastSeenText } from "./ownernotes";
+import { newestBeats, seenOff } from "./engineseen";
 import { AHEAD_S, serverNow } from "./serverclock";
 import { NAME } from "../brand/brand";
 
@@ -135,41 +137,72 @@ export function livePot(run: Run, o: Overview | undefined, book?: Book | null, s
   return potNow(run, o, book, series);
 }
 
+/** What the page knows of kaibo itself: enough for the engine's chip, the trading state and the halts. */
+export type Known = Pick<Overview, "heartbeat" | "pending_commands" | "halts_today">;
+/** The same from kaibo's health answer alone, for when the overview could not be read (audit 8, W11-7): the header and Safety
+ *  both build their state on it, so that one never says "State unknown" while the other says "Running". */
+export function fromHealth(h: Health, run: Pick<Run, "id">): Known {
+  const list = <T,>(x: T[] | undefined) => (Array.isArray(x) ? x : []), today = etToday();
+  return { heartbeat: list(h.heartbeat), pending_commands: list(h.pending_commands) as Overview["pending_commands"],
+    halts_today: list(h.halts).filter((x) => x.session === today && (x.run_id == null || x.run_id === run.id)) };
+}
+/** `o` with what only the health answer lists: a sale or a halt that either of them names is there. Nothing is taken away, since
+ *  a command that is gone from the newer list may have changed the run, which `o` does not know yet. */
+export function withHealth<T extends Known>(o: T, h: Health, run: Pick<Run, "id">): T {
+  const told = fromHealth(h, run), at = (x: { kind: string; ts: string }) => `${x.kind} ${Date.parse(x.ts)}`;
+  const both = <X extends { kind: string; ts: string }>(a: X[] | undefined, b: X[]) => { const mine = Array.isArray(a) ? a : [], has = new Set(mine.map(at)), more = b.filter((x) => !has.has(at(x))); return more.length ? [...mine, ...more] : mine; };
+  return { ...o, pending_commands: both(o.pending_commands, told.pending_commands), halts_today: both(o.halts_today, told.halts_today ?? []) };
+}
+/** The overview the pages get. While reading it fails, the health answer may bring a newer check-in (lib/engineseen.ts), and a
+ *  sale, a pause or a halt that came after it. An older health answer adds nothing: its commands may be done. */
+export function toldBoth(o: Overview | undefined, failed: boolean, readAt: number, h: Health | undefined, healthAt: number): Overview | undefined {
+  if (!o || !failed || !h) return o;
+  const beats = { ...o, heartbeat: newestBeats(o.heartbeat, h.heartbeat) };
+  return healthAt >= readAt ? withHealth(beats, h, o.run) : beats;
+}
+/** What this page's own connection is worth. Without an overview the health answer stands in: only when that fails too is
+ *  nothing new read. */
+export function pageLink(x: { online: boolean; failed: boolean; error: unknown; since: number; read: boolean; health: { data?: Health; isError: boolean; error: unknown; dataUpdatedAt: number } }): PageLink {
+  const h = x.health, dbDown = x.failed && (x.read || h.isError), error = x.read ? x.error : h.error;
+  return { offline: !x.online, dbDown, answered: dbDown && !dbUnreachable(error), off: dbDown && seenOff(h.data, serverNow()), since: (x.read ? x.since : h.dataUpdatedAt) || null };
+}
+
 /** Everything the frame shows about `run`. `o`: the live overview (undefined while only stored figures are on screen).
- *  `failed`: the overview's last read failed. */
-export function shellFacts({ run, o, book, events, link, stored, failed }: { run: Run; o: Overview | undefined; book: Book | null | undefined;
+ *  `failed`: the overview's last read failed. `heard`: what the health answer tells while there is no overview (fromHealth). */
+export function shellFacts({ run, o, heard, book, events, link, stored, failed }: { heard?: Known; run: Run; o: Overview | undefined; book: Book | null | undefined;
   events?: HealthEvent[]; link: PageLink; stored: boolean; failed: boolean }) {
   // #1326: no answer because the request failed is not "checking" either: the engine's state is unknown here
-  const chip: EngineChip = !o && failed && !link.offline
+  const known = o ?? heard;
+  const chip: EngineChip = !known && failed && !link.offline
     ? { dot: "var(--stale)", text: "State unknown", sub: "the dashboard got no answer", live: false, asleep: true, note: "" }
-    : engineChip(o, run, events, serverNow(), link);
+    : engineChip(known as Overview | undefined, run, events, serverNow(), link);
   const last = o?.daily.at(-1);
   const c = o ? curve(run.amount_usd, o.daily) : [];
   const live = run.kind === "paper" ? livePot(run, o, book) : null;
   const nowPot = live?.pot ?? c.at(-1)?.pot ?? run.amount_usd;
   const peak = Math.max(run.amount_usd, run.peak_equity ?? 0, ...c.map((p) => p.pot));
   const dd = ((peak - nowPot) / peak) * 100;
-  const dayPct = live ? (live.today ? live.dayPct : 0) : last ? (last.pnl / (nowPot - last.pnl)) * 100 : 0;
+  const dayPct = live ? (live.today ? live.dayPct ?? 0 : 0) : last ? (last.pnl / (nowPot - last.pnl)) * 100 : 0;
   const active = !stored && run.kind === "paper" && ["scheduled", "running", "paused"].includes(run.status);
   // W4-04 (#1187): a halt the restarted engine no longer holds is not "in force" on the strip or the phone bar either
-  const engineBeat = o?.heartbeat.find((h) => h.process === "engine") ?? null;
-  const oRisk = o && { ...o, halts_today: (o.halts_today ?? []).filter((h) => !endedByRestart(h, events, engineBeat)) };
-  const md = multiDayFrom(engineDetail(o?.heartbeat));
+  const engineBeat = known?.heartbeat.find((h) => h.process === "engine") ?? null;
+  const oRisk = known && { ...known, halts_today: (known.halts_today ?? []).filter((h) => !haltCleared(h, events) && !endedByRestart(h, events, engineBeat)) };
+  const md = multiDayFrom(engineDetail(known?.heartbeat));
   // W4-02 (#1185): the multi-day book is measured by the engine's book line (as Positions shows it), not by the
   // realised-only curve against the retired day profile's limits
   // S7-10 (#1650): without the engine's book line the meter measures against the same end line as the chart, Results
   // and Rule (lib/endline), never the retired day rules' run drawdown
   const limits = meterLimits(o, run, dd);
-  const risk = active ? riskStatus(run, oRisk, dayPct, dd, serverNow(), limits) : { severity: "ok" as const, items: [] as string[], red: [] as string[] };
+  const risk = active ? riskStatus(run, oRisk as Overview | undefined, dayPct, dd, serverNow(), limits) : { severity: "ok" as const, items: [] as string[], red: [] as string[] };
   const kinds = exitKinds(md);
   const checks = book?.session ? bookChecks(book, kinds) : null;
   // W-2: every sentence about stop orders is built from the book's own stop state, never written as a fixed fact
   const stops = stopFacts(run.kind === "paper" ? book : null, kinds, (md?.rules ?? []).filter((r) => !r.retired).map((r) => r.rule),
-    experimentsFrom(engineDetail(o?.heartbeat)).find((e) => e.retirePct !== null)?.retirePct ?? null);
+    experimentsFrom(engineDetail(known?.heartbeat)).find((e) => e.retirePct !== null)?.retirePct ?? null);
   const red = stored ? [] : [...risk.red, ...(run.kind === "paper" ? runEndedRed(run) : []),
     ...(checks?.missing.length ? [`${checks.missing.length} stock${checks.missing.length === 1 ? " has" : "s have"} no safety stop (${checks.missing.join(", ")})`] : []),
     ...(checks?.reconciled && !checks.reconciled.ok ? [`${NAME}'s books and the broker disagree`] : []),
     ...(chip.journal ? [chip.note] : [])];
   const dot: EngineDot = risk.severity === "breach" ? "breach" : active && !chip.live && !chip.asleep && !chip.lost ? "offline" : null;
-  return { chip, dd, dayPct, limits, risk, md, stops, red, dot, engineBeat };
+  return { known, chip, dd, dayPct, limits, risk, md, stops, red, dot, engineBeat };
 }

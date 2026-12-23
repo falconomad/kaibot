@@ -3,10 +3,10 @@
 // (src/run.tsx); before there is a run it shows the logo and PAPER alone.
 import { router, usePathname } from "expo-router";
 import { useState } from "react";
-import { View } from "react-native";
+import { View, useWindowDimensions } from "react-native";
 import { NAME } from "@kaibot/shared/brand";
 import { engineDetail, experimentTag, experimentsFrom } from "@kaibot/shared/experiment";
-import { marketSession, nextDecision } from "@kaibot/shared/nextdecision";
+import { marketSession, nextDecision, noDecision } from "@kaibot/shared/nextdecision";
 import { DB_DOWN, DB_DOWN_WHY, DB_ERROR } from "@kaibot/shared/ownernotes";
 import { serverNow } from "@kaibot/shared/serverclock";
 import { hm } from "@kaibot/shared/shellstate";
@@ -71,9 +71,10 @@ export function StatusStrip({ f }: { f: Frame }) {
   // Safety's card and the red notice say the state: the strip then says the market alone, never the same thing twice
   const quiet = !!ts && ts.kind !== "offline" && (facts.red.length > 0 || path === "/safety");
   const dot = !ts ? (facts.chip.live ? t.c.live : wrong ? t.c.warn : t.c.text3) : ts.kind === "running" || ts.tone === "ok" ? t.c.live : { calm: t.c.text3, warn: t.c.warn, red: t.c.fail, ok: t.c.live }[ts.tone];
-  const beat = facts.engineBeat, next = ts && !wrong ? nextDecision(engineDetail(f.ctx.overview?.heartbeat), serverNow()) : null;
+  const beat = facts.engineBeat, next = ts && !wrong && !noDecision(f.ctx.run, facts.known?.pending_commands) ? nextDecision(engineDetail(facts.known?.heartbeat), serverNow()) : null;
+  const narrow = useWindowDimensions().width <= 360; // as on the web: the whole day, without the word "decision"
   const words = ts ? LABEL_TINY[ts.kind] : facts.chip.text;
-  const rest = ts ? ` · ${MARKET_SHORT[marketSession(serverNow(), beat)]}${next ? ` · next decision ${next}` : ""}` : facts.chip.sub ? ` · ${facts.chip.sub}` : "";
+  const rest = ts ? ` · ${MARKET_SHORT[marketSession(serverNow(), beat)]}${next ? ` · next ${narrow ? "" : "decision "}${next}` : ""}` : facts.chip.sub ? ` · ${facts.chip.sub}` : "";
   const asOf = readAt && !f.ctx.asOf ? `as of ${hm(readAt)}` : "";
   return (
     <Press scale={0.99} onPress={() => router.navigate("/safety")} accessibilityRole="link" accessibilityHint="Opens Safety"

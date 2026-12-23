@@ -7,7 +7,7 @@ import { markRows, markWord } from "./ruleMarks";
 import { NOT_YET } from "./rule";
 import { stageOf, track, type StageMark } from "./ruletrack";
 import type { Template } from "./ruleTemplates";
-import { expectedBy, experimentLine, tiles, verdict, waitsLate, type Budget, type RuleState, type StoredRule } from "./rules";
+import { expectedBy, experimentLine, tiles, verdict, waitsLate, type RuleState, type StoredRule } from "./rules";
 
 export type ViewTone = "green" | "red" | "amber" | "blue" | "cyan" | "violet" | "grey";
 export type ViewIcon = "trend" | "cal" | "shield" | "up" | "target" | "clock" | "cross" | "check" | "warn" | "pen" | "flask" | "box" | "lock" | "minus" | "globe" | "sell" | "pause" | "doc" | "info" | "eye" | "spark";
@@ -50,17 +50,7 @@ export function ruleRow(r: StoredRule, now = Date.now()): ViewRow {
   }
 }
 
-/** "2 of 3 tests left", when the count starts again, and one dot per test. Without an answer no number is shown. */
-export function testsLeft(b: Budget | null): { title: string; sub: string; dots: boolean[] } {
-  if (!b) return { title: "Tests left this month", sub: `${NOT_YET[0].toUpperCase()}${NOT_YET.slice(1)}`, dots: [] };
-  return { title: `${b.left} of ${b.limit} tests left`, sub: `New count on ${b.resetsOn ? dateWord(b.resetsOn) : "the 1st"}`, dots: Array.from({ length: b.limit }, (_, i) => i < b.left) };
-}
-
 export interface PathMark { icon: ViewIcon; tone: ViewTone; title: string; note?: string; /** for a screen reader */ said?: string }
-/** A rule's way in three marks (first visit). */
-export const PATH: PathMark[] = [
-  { icon: "pen", tone: "blue", title: "Draft", note: "Free to change" }, { icon: "lock", tone: "amber", title: "Locked, tested", note: "Uses 1 test" }, { icon: "check", tone: "green", title: "On paper", note: "If it passed" },
-];
 
 // ---------------------------------------------------------------- one rule
 

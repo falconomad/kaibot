@@ -18,7 +18,7 @@ export const SECTOR_SYMBOLS: Record<string, string[]> = Object.fromEntries(SECTO
 export const SP500: string[] = Object.values(SECTOR_SYMBOLS).flat();
 
 /** The contract's limits (0103): sectors 1-11, picked 1-50, exclude 0-100. */
-export const MAX_PICKED = 50, MAX_EXCLUDE = 100;
+export const MAX_EXCLUDE = 100;
 export const TICKER = /^[A-Z]{1,5}([.][A-Z])?$/;
 
 const arr = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
@@ -52,15 +52,6 @@ export function count(u: Universe, lists: ListRef[]): number {
   return l ? Math.max(0, l.size - u.exclude.length) : 0;
 }
 
-/** Why Done is disabled, in words, or null. */
-export function blocker(u: Universe, lists: ListRef[]): string | null {
-  if (u.mode === "list" && !lists.some((l) => l.id === u.listId)) return "Pick one of your lists.";
-  if (count(u, lists) === 0) return "0 stocks: pick at least one";
-  if (u.mode === "picked" && u.picked.length > MAX_PICKED) return `At most ${MAX_PICKED} picked stocks.`;
-  if (u.exclude.length > MAX_EXCLUDE) return `At most ${MAX_EXCLUDE} excluded stocks.`;
-  return null;
-}
-
 export const sectorName = (code: string) => SECTOR_WORDS.find(([c]) => c === code)?.[1] ?? code;
 
 /** "S&P 500 minus 3", "2 sectors", "Your list", "12 picked stocks" with the count: "497 stocks". */
@@ -79,14 +70,6 @@ export function tapSector(u: Universe, code: string): Universe {
 
 /** A sector's stocks after the exclude list ("Energy shows 18" with XOM, CVX and OXY left out). */
 export const sectorCount = (code: string, exclude: string[]) => { const ex = new Set(exclude); return (SECTOR_SYMBOLS[code] ?? []).filter((s) => !ex.has(s)).length; };
-
-/** "the S&P 500 minus 3", "Energy", "2 of 11 sectors", "your list", "stocks picked one by one" */
-export function universeSay(u: Universe, lists: ListRef[] = []): string {
-  if (u.mode === "sp500") return `the S&P\u00a0500${u.exclude.length ? ` minus ${u.exclude.length}` : ""}`;
-  if (u.mode === "sectors") return u.sectors.length === 1 ? sectorName(u.sectors[0]) : `${u.sectors.length} of 11 sectors`;
-  if (u.mode === "list") { const l = lists.find((x) => x.id === u.listId); return l ? `my list “${l.name}”` : "my list"; }
-  return "stocks picked one by one";
-}
 
 export interface Ways { sectors: boolean; list: boolean; picked: boolean; exclude: boolean }
 /** The ways to choose that the engine reads now: the mode is one of the server's options for `universe` and its own

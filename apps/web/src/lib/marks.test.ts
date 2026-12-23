@@ -54,7 +54,7 @@ describe("the live pot", () => {
     expect(p).toMatchObject({ dayLabel: "today", today: true, source: "book", positions: {}, fresh: { kind: "live", at: AT } });
     expect(p.live).not.toBeNull();
     // never the engine's minute figure mixed in: the ledger says 94,796.94 and none of it is in the live pot
-    expect(p.pot - p.dayPnl).toBeCloseTo(94997.26, 6);
+    expect(p.pot - p.dayPnl!).toBeCloseTo(94997.26, 6);
   });
 
   it("a stock held by two rules is one holding at the broker: the shares are added before they are compared", () => {

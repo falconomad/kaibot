@@ -73,7 +73,7 @@ export function useActivity(o: { run: Run; overview: Overview | undefined; filte
   const exps = experimentsFrom(overview?.heartbeat.find((h) => h.process === "engine")?.detail ?? null);
   // S7-13 (#1679): an empty Activity says when the first orders go out (lib/nextaction.ts)
   const emptyNext = paper && overview && !all.length ? nextAction({ run, detail: overview.heartbeat.find((h) => h.process === "engine")?.detail,
-    engine: o.engine(health.data?.events) as never, held: book.data?.positions.length ?? 0, events: (health.data?.events ?? []).filter((e) => e.run_id === null || e.run_id === run.id) }) : null;
+    engine: o.engine(health.data?.events) as never, held: book.data?.positions.length ?? 0, pending: overview.pending_commands, events: (health.data?.events ?? []).filter((e) => e.run_id === null || e.run_id === run.id) }) : null;
   const expShown = exps.find((e) => e.experiment && rows.some((r) => (r.kind === "item" && findExperiment(r.it.strategy, [e]))
     || (r.kind === "order" && findExperiment(r.o.strategy, [e])))) ?? null;
   return { q, health, rows, shown: shownRows(rows, daySummaries, symbol), any: all.length > 0, filters: shownFilters, exps, emptyNext,

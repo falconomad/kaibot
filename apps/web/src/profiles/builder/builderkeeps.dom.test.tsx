@@ -1,0 +1,205 @@
+// @vitest-environment jsdom
+// The second look at the builder (23 Dec 2026): a save is stored once whatever happens in between, nothing the owner asked for
+// is dropped without a word, and a number nobody can see never holds up Save. The list of rules here holds what was stored.
+import { Outlet, Route, useLocation } from "react-router-dom";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { all, client, doing, mount, q, reducedMotionOn, settle, unmount } from "../../a11y/dom";
+import type { Capabilities, ProfileDetail, SaveArgs } from "../custom/contract";
+import { capsWith, profileWith } from "../custom/testkit-custom";
+import { PK } from "../rpc";
+import { draftOf, drafts, editKey, forgetDrafts, keepDraft } from "./drafts";
+import { withBuilder } from "./fields";
+import { startDraft } from "./idea";
+import { builderCaps } from "./testkit-builder";
+
+const db = vi.hoisted(() => ({ caps: null as unknown as Capabilities, rules: [] as ProfileDetail[], keys: new Map<string, number>(), saves: [] as SaveArgs[], lose: false, losing: 0 }));
+vi.mock("../custom/profilesRpc", () => ({ profilesRpc: {
+  capabilities: async () => db.caps, trials: async () => [], testNow: async () => null,
+  profile: async (id: number) => db.rules.find((r) => r.id === id) ?? null,
+  save: async (a: SaveArgs) => {
+    db.saves.push(a);
+    const lost = db.lose || (db.losing > 0 && --db.losing === 0); db.lose = false;
+    if (!a.p_name.trim()) throw Object.assign(new Error("a name"), { code: "22023", hint: "name" });
+    let id = db.keys.get(a.p_idem), saved = false;
+    if (id === undefined) {
+      const old = db.rules.find((r) => r.id === a.p_id);
+      if (old && a.p_base_version !== old.version) throw Object.assign(new Error("stale"), { code: "KB409", hint: String(old.version) });
+      if (!old && db.rules.some((r) => r.name === a.p_name)) throw Object.assign(new Error("another profile has this name"), { code: "23505", hint: "name" });
+      id = old?.id ?? db.rules.length + 1; saved = true; db.keys.set(a.p_idem, id);
+      db.rules = [...db.rules.filter((r) => r.id !== id), profileWith(a.p_settings, { id, name: a.p_name, version: (old?.version ?? 0) + 1 })];
+    }
+    if (lost) throw Object.assign(new TypeError("Failed to fetch"), { code: "" });
+    return { ...db.rules.find((r) => r.id === id)!, saved, level_change_queued: false };
+  },
+} }));
+vi.mock("../rpc", async (orig) => ({ ...(await orig<object>()), profilesRpc: { list: async () => db.rules, capabilities: async () => db.caps, sides: async () => [] } }));
+vi.mock("../../lib/api", async () => import("../../pages/testkit-api"));
+vi.mock("../../lib/rulesRpc", () => ({ rulesRpc: { rules: async () => ({ budget: { limit: 3, used: 0, left: 3 }, rules: [], lists: [] }), rule: async () => null } }));
+const { EditBuilder, NewBuilder, SavedRule } = await import("./index");
+
+let at = "";
+function Where() { const l = useLocation(); at = l.pathname + l.search; return null; }
+const text = () => (document.body.textContent ?? "").replace(/\s+/g, " ");
+const click = async (e?: Element | null) => { await doing(() => { if (!e) throw new Error("no such element"); (e as HTMLElement).click(); }); await settle(10); };
+const button = (r: RegExp) => all("button").find((b) => r.test(b.getAttribute("aria-label") ?? b.textContent ?? ""));
+const save = () => click(button(/^Save rule/));
+const type = async (e: Element | null, v: string) => { await doing(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(e, v); e!.dispatchEvent(new Event("input", { bubbles: true })); }); await settle(10); };
+const open = async (path: string) => {
+  await mount(<Outlet />, { path, route: "/", seeds: [{ key: ["runs"], data: [] }],
+    children: <><Route path="/profiles/custom" element={<><Where /><NewBuilder /></>} /><Route path="/profiles/custom/:id" element={<><Where /><SavedRule /></>} /><Route path="/profiles/custom/:id/edit" element={<><Where /><EditBuilder /></>} /></> });
+  await settle(10);
+};
+/** The page is loaded again: only what is on the device is left. */
+const reload = async (path: string) => { await unmount(); forgetDrafts(); await open(path); };
+const keys = () => new Set(db.saves.map((s) => s.p_idem)).size;
+const NEW = "/profiles/custom?d=x&s=review";
+
+beforeEach(() => {
+  reducedMotionOn(); forgetDrafts(); localStorage.clear();
+  window.matchMedia = ((query: string) => ({ matches: /prefers-reduced-motion|min-width: 761px/.test(query), media: query, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false })) as typeof window.matchMedia;
+  Object.assign(db, { caps: builderCaps(), rules: [], keys: new Map(), saves: [], lose: false, losing: 0 });
+});
+afterEach(async () => { await unmount(); });
+
+it("an unnamed rule, answer lost, then the list is read again: the same name and key, one rule", async () => {
+  await open(NEW); db.lose = true;
+  await save();
+  await doing(() => { void client.refetchQueries({ queryKey: PK.list }); }); await settle(20);
+  expect(client.getQueryData(PK.list)).toHaveLength(1);
+  await save();
+  expect(db.rules.map((r) => r.name)).toEqual(["Steady risers"]); expect(keys()).toBe(1); expect(at).toBe("/profiles/custom/1");
+});
+it("an unnamed rule, answer lost, then the page is loaded again: still one rule", async () => {
+  await open(NEW); db.lose = true;
+  await save(); await reload(NEW); await save();
+  expect(db.rules).toHaveLength(1); expect(keys()).toBe(1); expect(at).toBe("/profiles/custom/1"); expect(drafts()).toEqual([]);
+});
+it("the first press sends the name on the screen, also straight after opening", async () => {
+  db.rules = [profileWith({}, { id: 1, name: "Steady risers", version: 1 })];
+  await open(NEW); await doing(() => { client.setQueryData(PK.list, db.rules); }); await settle(10);
+  const shown = (q('input[maxlength="40"]') as HTMLInputElement).value;
+  await save();
+  expect(shown).toBe("Steady risers 2"); expect(db.saves[0].p_name).toBe(shown);
+});
+it("the name was taken on another device meanwhile: the next free name, and it can be saved", async () => {
+  await open(NEW); db.rules = [profileWith({}, { id: 1, name: "Steady risers", version: 1 })]; // made on another device meanwhile
+  await save(); await doing(() => { void client.refetchQueries({ queryKey: PK.list }); }); await settle(20);
+  expect((q('input[maxlength="40"]') as HTMLInputElement).value).toBe("Steady risers 2");
+  await save();
+  expect(db.rules.map((r) => r.name)).toEqual(["Steady risers", "Steady risers 2"]);
+});
+it("answer lost, then an edit and a new name: the edit is the next version of that one rule", async () => {
+  await open(NEW); db.lose = true; await save();
+  await click(button(/^Size|Size/)); await click(all('[data-key="level"] [role="radio"]')[0]); await click(button(/^Skip to review/));
+  await type(q('input[maxlength="40"]'), "Other"); await save();
+  expect(db.rules).toHaveLength(1); expect(db.rules[0]).toMatchObject({ name: "Other", version: 2, settings: { level: "conservative" } }); expect(at).toBe("/profiles/custom/1");
+});
+it("... and that answer is lost too: the next press finds it stored", async () => {
+  await open(NEW); db.lose = true; await save();
+  await type(q('input[maxlength="40"]'), "Other"); db.losing = 2; await save(); expect(at).toContain("d=x"); await save();
+  expect(db.rules).toHaveLength(1); expect(db.rules[0]).toMatchObject({ name: "Other", version: 2 }); expect(at).toBe("/profiles/custom/1");
+});
+it("... and the page is loaded again: the new name is still there, both lost saves are known as this device's own", async () => {
+  await open(NEW); db.lose = true; await save();
+  await type(q('input[maxlength="40"]'), "Other"); await click(button(/^Size|Size/)); await click(q('[data-key="max_names"] .cp-stp')); await click(button(/^Skip to review/)); db.losing = 2; await save(); await reload(NEW);
+  expect((q('input[maxlength="40"]') as HTMLInputElement).value).toBe("Other");
+  await click(button(/^Size|Size/)); await click(all('[data-key="level"] [role="radio"]')[0]); await click(button(/^Skip to review/)); await save();
+  expect(db.rules).toHaveLength(1); expect(db.rules[0]).toMatchObject({ name: "Other", version: 3, settings: { level: "conservative", max_names: 29 } });
+});
+it("answer lost, and another device went on with that rule: said, with where to go, nothing overwritten", async () => {
+  await open(NEW); db.lose = true; await save();
+  db.rules = [profileWith({ max_names: 7 }, { id: 1, name: "Steady risers", version: 2 })];
+  await type(q('input[maxlength="40"]'), "Other"); await save();
+  expect(text()).toContain("Open that rule under My rules"); expect(db.rules[0]).toMatchObject({ version: 2, settings: { max_names: 7 } }); expect(draftOf("x")).not.toBeNull();
+});
+const TAB = (over: object = {}) => ({ key: "x", id: null, base: null, name: null, settings: {}, step: "review" as const, seen: 12, ...over });
+it("the same unnamed draft in two tabs, saved in the other one without an answer: this tab stores no second rule", async () => {
+  keepDraft(TAB()); await open(NEW);
+  // the other tab's save: stored, its answer lost, its key kept with the draft
+  db.keys.set("other", 1); db.rules = [profileWith({}, { id: 1, name: "Steady risers", version: 1 })];
+  await doing(() => { localStorage.setItem("kb.builder.drafts.v1", JSON.stringify([{ ...TAB({ name: "Steady risers", sent: { key: "other", what: "", name: "Steady risers", settings: {}, confirm: null } }), at: "x" }])); window.dispatchEvent(new StorageEvent("storage", { key: "kb.builder.drafts.v1" })); }); await settle(10);
+  await click(button(/^Size|Size/)); expect(draftOf("x")?.sent?.key).toBe("other"); // a change here leaves the other tab's key alone
+  await click(button(/^Skip to review/)); await save(); await save().catch(() => {});
+  expect(db.rules).toHaveLength(1); expect(at).toBe("/profiles/custom/1");
+});
+it("a save that asks for the typed words and is given up: the name still follows the settings", async () => {
+  await open("/profiles/custom?d=x&s=nets"); await click(q('[data-key="net_watchdog"] [role="switch"]')); await click(button(/^Skip to review/)); await save();
+  expect(db.saves).toHaveLength(0); expect(draftOf("x")?.name).toBeNull();
+});
+it("a number typed key by key and out of range at the end: the one from before stays, not a piece of it", async () => {
+  await open("/profiles/custom?d=x&s=size");
+  const box = () => q('[data-key="max_names"] .cp-numf') as HTMLInputElement;
+  for (const v of ["9", "90", "900"]) await type(box(), v);
+  expect(box().value).toBe("900"); expect(box().getAttribute("aria-invalid")).toBe("true"); expect(draftOf("x")?.settings.max_names).toBe(30);
+  await type(box(), "12"); expect(draftOf("x")?.settings.max_names).toBe(12);
+  await click(button(/^Skip to review/)); await save(); expect(db.saves[0].p_settings).toEqual({ max_names: 12 });
+});
+it("today's server: a stop and signals it cannot take are named on the first step and at Review, and the name goes", async () => {
+  db.caps = capsWith("all"); // without 0113 to 0120
+  const caps = withBuilder(db.caps), to = startDraft(caps, { rule: "own_rule", own_signal: "calm", own_weight: 100, stop_loss_pct: 8, max_names: 12 }, "Calm leaders");
+  await open(to);
+  expect(text()).toContain('Not in this rule yet: signal "Calmest", stop loss 8%.'); expect(text()).not.toContain("Calm leaders");
+  await click(button(/^Skip to review/));
+  expect(text()).toContain('Not in this rule yet: signal "Calmest"');
+  expect(drafts()[0].settings).toEqual({ max_names: 12 });
+});
+it("a server that takes everything: nothing is said and the name stays", async () => {
+  await open(startDraft(builderCaps(), { rule: "own_rule", own_signal: "calm", own_weight: 100, stop_loss_pct: 8 }, "Calm leaders"));
+  expect(text()).not.toContain("Not in this rule yet"); expect(text()).toContain("Calm leaders");
+});
+it("how bold it is can be changed on Size, and Review says it", async () => {
+  db.rules = [profileWith({ level: "aggressive" }, { id: 1, name: "Mine", version: 1 })];
+  await open("/profiles/custom/1/edit?s=size");
+  expect(q('[data-key="level"] [aria-checked="true"]')?.textContent).toContain("Hunter");
+  await click(all('[data-key="level"] [role="radio"]')[0]); await click(button(/^Skip to review/));
+  expect(text()).toContain("Steady: up to 30 stocks");
+  await save();
+  expect(db.saves[0].p_settings).toEqual({ level: "conservative" });
+});
+it("a number out of range goes with its step: Save is not held up by something nobody sees", async () => {
+  await open("/profiles/custom?d=x&s=size");
+  await type(q('[data-key="max_names"] .cp-numf'), "900");
+  expect(q('[data-key="max_names"] .cp-numf')?.getAttribute("aria-invalid")).toBe("true");
+  await click(button(/^Skip to review/));
+  expect(text()).not.toContain("marked in red"); await save();
+  expect(db.saves[0].p_settings).toEqual({});
+});
+it("changes made to an older version stay after a reload, and the page says so", async () => {
+  db.rules = [profileWith({ max_names: 12 }, { id: 1, name: "Mine", version: 4 })];
+  keepDraft({ key: editKey(1), id: 1, base: 3, name: "Mine", settings: { max_names: 8 }, step: "review", seen: 12 });
+  await open("/profiles/custom/1/edit?s=review");
+  expect(text()).toContain("These changes were made to version 3. Version 4 was saved after that"); expect(text()).toContain("up to 8 stocks");
+  await reload("/profiles/custom/1/edit?s=review");
+  expect(text()).toContain("These changes were made to version 3.");
+  await click(button(/^Use version 4 instead/));
+  expect(text()).toContain("up to 12 stocks"); expect(text()).not.toContain("These changes were made"); expect(draftOf(editKey(1))).toBeNull();
+});
+it("a change that was stored, answer lost, page loaded again: the finished draft is gone", async () => {
+  db.rules = [profileWith({ max_names: 8 }, { id: 1, name: "Mine", version: 4 })];
+  keepDraft({ key: editKey(1), id: 1, base: 3, name: "Mine", settings: { max_names: 8 }, step: "review", seen: 12 });
+  await open("/profiles/custom/1/edit?s=review");
+  expect(text()).not.toContain("These changes were made"); expect(text()).toContain("Version 4"); expect(draftOf(editKey(1))).toBeNull();
+});
+it("going back to an earlier version asks first while changes are not saved", async () => {
+  const v = (version: number, settings: object) => ({ version, settings, created_at: "2026-12-20T20:00:00Z" });
+  db.rules = [profileWith({ max_names: 12 }, { id: 1, name: "Mine", version: 2, versions: [v(2, { max_names: 12 }), v(1, {})] as never })];
+  keepDraft({ key: editKey(1), id: 1, base: 2, name: "Mine", settings: { max_names: 8 }, step: "size", seen: 12 });
+  await open("/profiles/custom/1");
+  await click(button(/^Go back to version 1/));
+  expect(at).toBe("/profiles/custom/1"); expect(draftOf(editKey(1))?.settings).toEqual({ max_names: 8 });
+  await click(button(/^Drop them and go back/));
+  expect(at).toContain("/profiles/custom/1/edit"); expect(draftOf(editKey(1))?.settings).toEqual({});
+});
+it("two tabs: neither puts its old list of drafts over the other's", async () => {
+  const d = { id: null, base: null, name: null, settings: {}, step: "stocks" as const, seen: 1 };
+  keepDraft({ ...d, key: "a" });
+  localStorage.setItem("kb.builder.drafts.v1", JSON.stringify([{ ...d, key: "b", at: "x" }, ...drafts()])); // the other tab
+  keepDraft({ ...d, key: "a", seen: 2 });
+  expect(drafts().map((x) => x.key)).toEqual(["a", "b"]);
+});
+it("a draft saved in another tab: this one says so and does not bring it back", async () => {
+  await open("/profiles/custom?d=x&s=size"); await click(button(/^Skip to review/));
+  expect(draftOf("x")).not.toBeNull();
+  await doing(() => { localStorage.setItem("kb.builder.drafts.v1", "[]"); window.dispatchEvent(new StorageEvent("storage", { key: "kb.builder.drafts.v1" })); }); await settle(10);
+  expect(text()).toContain("saved or deleted in another tab"); expect(drafts()).toEqual([]);
+});

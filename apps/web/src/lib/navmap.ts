@@ -25,7 +25,7 @@ export type Tab = (typeof TABS)[number];
  *  (Results, Settings, Help and the old addresses that redirect there). */
 export const UNDER: Record<Exclude<Tab, "/" | "/more">, string[]> = {
   "/positions": ["/positions", "/activity", "/portfolio", "/trades", "/tape", "/holdings"],
-  [DEST.rules]: ["/rule", "/rules", "/strategy", "/gate"],
+  [DEST.rules]: ["/rule", "/rules", "/strategy", "/gate", "/profiles"],
   "/safety": ["/safety", "/health"],
 };
 export const under = (path: string, p: string) => path === p || path.startsWith(p + "/");

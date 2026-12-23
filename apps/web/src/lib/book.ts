@@ -205,7 +205,9 @@ const etDay = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America
 const sessionDay = (s: string) => dateWord(s); // #1328
 
 export interface PotNow {
-  pot: number; dayPnl: number; dayPct: number;
+  pot: number;
+  /** The day's change; null until the book has been read: without its last close the whole run's gain would pass for today's. */
+  dayPnl: number | null; dayPct: number | null;
   /** "today", or "on Wed, Nov 18" when the change shown is the last session's (before the next session starts). */
   dayLabel: string; today: boolean;
   /** The intraday ledger's positions (today's only). */
@@ -223,7 +225,8 @@ export interface PotNow {
  *  close, the live mark is today's minute ledger (kb_overview `ledger`: the whole run, the book included, at the latest
  *  prices), and today is it less the last close. The minute ledger is not used once the session's close is booked: its
  *  last row is from before the near-close fills (18 Nov: 95,000 in cash at 15:59 ET, the 7 buys filled at the close).
- *  Without a ledger_day row: the realised figures (closed P&L, the minute ledger), as before. */
+ *  Without a ledger_day row: the realised figures (closed P&L, the minute ledger), as before. A book that has not been read
+ *  (still loading, or its answer failed) may have one, so then there is no change of the day (audit 8, W11-1). */
 export function potNow(run: Pick<Run, "amount_usd">, o: Pick<Overview, "daily" | "ledger"> | undefined, book?: Book | null,
   series?: SeriesPoint[] | null, now = new Date()): PotNow {
   const today = etDay(now);
@@ -237,8 +240,8 @@ export function potNow(run: Pick<Run, "amount_usd">, o: Pick<Overview, "daily" |
   const close = book?.session ? book.equityReported ?? book.equity : null;
   if (close === null || close === undefined || !book?.session) {
     const dayStart = fresh ? before : ledgerPot;
-    const d = ledgerPot - dayStart;
-    return { pot: ledgerPot, dayPnl: d, dayPct: dayStart ? (d / dayStart) * 100 : 0, dayLabel: "today", today: true, positions, source: "realised",
+    const d = book ? ledgerPot - dayStart : null;
+    return { pot: ledgerPot, dayPnl: d, dayPct: d === null ? null : dayStart ? (d / dayStart) * 100 : 0, dayLabel: "today", today: true, positions, source: "realised",
       from: fresh ? { kind: "engine", ts: l!.ts } : null };
   }
   if (book.session < today && fresh) {

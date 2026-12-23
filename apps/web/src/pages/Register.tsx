@@ -78,14 +78,14 @@ export function Register({ search = typeof window === "undefined" ? "" : window.
   }
 
   if (gate === undefined) {
-    return <div className="center"><div className="card" role="status" aria-busy="true" aria-label="Loading"><div className="brand-row"><Logo animate idle large /><span className="pill">PAPER</span></div>
+    return <div className="center" role="main"><div className="card" role="status" aria-busy="true" aria-label="Loading"><div className="brand-row"><Logo animate idle large /><span className="pill">PAPER</span></div>
       <span className="sk sk-line" /><span className="sk sk-box" style={{ height: 180 }} /></div></div>;
   }
   if (gate?.required) {
     return <Suspense fallback={<Skeleton variant="center" />}><SignUp code={code} docs={gate.ok ? gate.docs : null} typed={{ name, email }} words={{ notUsable: NOT_USABLE, refused: REFUSED }} /></Suspense>;
   }
   return (
-    <div className="center">
+    <div className="center" role="main">
       <form className="card" onSubmit={submit}>
         <div className="brand-row"><Logo animate idle large />
           <span className="pill">PAPER</span></div>

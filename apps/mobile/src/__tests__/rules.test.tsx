@@ -1,16 +1,15 @@
-// The Rules screens, as an iPhone and as an Android phone: what each state says, and that a lock, a level change and an
+// The Rules screens, as an iPhone and as an Android phone: what each state says, and that a level change and an
 // experiment go out once, with the server's own functions, only after their confirmation.
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { router } from "expo-router";
 import * as router_ from "expo-router";
 import { BackHandler } from "react-native";
-import { HOLD_MS, LOCK } from "@kaibot/shared/ruleWords";
+import { drafts, forgetDrafts, keepDraft } from "@kaibot/shared/profiles/builder/drafts";
 import { CurrentRuleScreen } from "../rules/CurrentRuleScreen";
 import { ExperimentScreen } from "../rules/ExperimentScreen";
 import { ListsScreen } from "../rules/ListsScreen";
 import { RuleScreen } from "../rules/RuleScreen";
 import { RulesScreen } from "../rules/RulesScreen";
-import { hand } from "../rules/nav";
 import { overview } from "../testkit/fixtures";
 import { draw, makeFrame } from "../testkit/render";
 import { valueAt } from "../ui/Slider";
@@ -48,116 +47,55 @@ function serve(rules: ReturnType<typeof rule>[]) {
 }
 const open = (id: string, ui = <RuleScreen />) => { route.params = { id }; return draw(ui, { frame: makeFrame() }); };
 
-beforeEach(() => { for (const k of Object.keys(server.__answers)) delete server.__answers[k]; server.__calls.length = 0; route.params = {}; localStorage.clear(); jest.clearAllMocks(); });
+beforeEach(() => { for (const k of Object.keys(server.__answers)) delete server.__answers[k]; server.__calls.length = 0; route.params = {}; localStorage.clear(); forgetDrafts(); jest.clearAllMocks(); });
 afterEach(() => { jest.useRealTimers(); });
 
-test("the library: tests left, the current rule, the owner's rules by group; a draft can be deleted only after a question", async () => {
+const mine = (over = {}) => ({ id: 12, kind: "custom", name: "My tech mix", version: 3, settings: {}, effective: {}, nets_off: [], market_filter_off: false, active_run_id: null, created_at: "2026-12-01T20:00:00Z", updated_at: "2026-12-01T20:00:00Z", ...over });
+test("the Rules page: what runs, New rule, unfinished rules first, saved rules, old cards with Use, stock lists", async () => {
   serve([rule(5, "Low swings", "draft"), rule(1, "12-month trend", "frozen")]);
-  server.__answers.kb_rule_retire = (a: { p_id: number }) => rule(a.p_id, "Low swings", "retired");
+  server.__answers.kb_profile_list = [mine()]; server.__answers.kb_side_run_list = [];
+  keepDraft({ key: "half", id: null, base: null, name: "Half-built idea", settings: {}, step: "market", seen: 4 });
   await draw(<RulesScreen />, { frame: makeFrame() });
-  expect(await screen.findByText("2 of 3 tests left")).toBeTruthy();
+  expect(await screen.findByText("My tech mix")).toBeTruthy();
   expect(screen.getByText("Trend momentum")).toBeTruthy();
-  expect(screen.getByRole("button", { name: /^12-month trend\. Waiting for its test/ })).toBeTruthy();
-  await fireEvent.press(screen.getByRole("button", { name: "More for “Low swings”" }));
-  await fireEvent.press(screen.getByRole("button", { name: "Delete draft…" }));
-  expect(screen.getByText(/It was never tested, so no test is given back or used/)).toBeTruthy();
-  expect(sent("kb_rule_retire")).toHaveLength(0);
-  await fireEvent.press(screen.getByRole("button", { name: "Delete the draft" }));
-  await waitFor(() => expect(sent("kb_rule_retire")).toHaveLength(1));
+  expect(screen.getByText("Not finished: 4 of 12 steps")).toBeTruthy();
+  expect(screen.getByText("Saved, not started · version 3")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "New rule" }));
+  expect(router.push).toHaveBeenLastCalledWith("/rule/rules/new");
+  await fireEvent.press(await screen.findByRole("button", { name: "Use Low swings for a new rule" }));
+  expect(router.push).toHaveBeenLastCalledWith("/rule/rules/new?card=5");
+  await fireEvent.press(screen.getByRole("button", { name: "More for Half-built idea" }));
+  expect(await screen.findByText("Delete Half-built idea?")).toBeTruthy();
+  expect(drafts()).toHaveLength(1); // nothing before the answer
+  await fireEvent.press(screen.getByRole("button", { name: "Delete it" }));
+  await waitFor(() => expect(drafts()).toHaveLength(0));
+  expect(await screen.findByText("Chips")).toBeTruthy();
 });
-test("no storage yet: it says so, and names no budget it does not know", async () => {
+test("nothing yet: it says what New rule does, and offers a list", async () => {
+  serve([]);
+  server.__answers.kb_ticker_lists = { max_tickers: 40, max_lists: 20, min_only: 5, lists: [] };
+  server.__answers.kb_rules = { rules: [], budget: BUDGET, menu: null, lists: [], max_rules: 50 };
+  server.__answers.kb_profile_list = [];
   await draw(<RulesScreen />, { frame: makeFrame() });
-  expect(await screen.findByText(/Rule storage is not ready yet\. Drafts are kept on this device only/)).toBeTruthy();
+  expect(await screen.findByText(/^None yet\. New rule takes you through it in 12 short steps/)).toBeTruthy();
+  expect(await screen.findByText("Make a list")).toBeTruthy();
+  expect(screen.queryByText("My old rule cards")).toBeNull();
 });
-test("the library does not load: the words and a way to try again", async () => {
+test("the old cards do not load: the words and a way to try again", async () => {
   server.__answers.kb_rules = () => { throw { message: "permission denied", code: "42501" }; };
   await draw(<RulesScreen />, { frame: makeFrame() });
-  expect(await screen.findByText("Couldn't load your rules")).toBeTruthy();
-  serve([]);
-  await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
-  expect(await screen.findByText(/No drafts yet/)).toBeTruthy();
-});
-
-test("the builder: six steps, a choice changes the sentence, Android's back goes one step back and keeps the draft", async () => {
-  const backs: (() => boolean)[] = [];
-  jest.spyOn(BackHandler, "addEventListener").mockImplementation((_e, f) => { backs.push(f as () => boolean); return { remove: () => { backs.splice(backs.indexOf(f as () => boolean), 1); } }; });
+  expect(await screen.findByText("Couldn't load your old rule cards")).toBeTruthy();
   serve([rule(5, "Low swings", "draft")]);
-  server.__answers.kb_rule_save = (a: { p_rule: object }) => ({ ...rule(5, "Low swings", "draft"), fields: { ...FIELDS, ...a.p_rule }, plan_text: "The plan" });
+  await fireEvent.press(screen.getAllByRole("button", { name: "Try again" }).at(-1)!);
+  expect(await screen.findByRole("button", { name: "Use Low swings for a new rule" })).toBeTruthy();
+});
+test("an old card that was never tested opens as a new rule; a tested one keeps its page and can be used", async () => {
+  serve([rule(5, "Low swings", "draft"), rule(2, "Quality dip", "tested", { test: { state: "done", idea_no: 2 }, result: RESULT })]);
   await open("5");
-  expect(await screen.findByRole("header", { name: "Step 1 of 6: Picks from" })).toBeTruthy();
-  expect(backs).toHaveLength(0); // on the first step back is the page's own
-  await fireEvent.press(screen.getByRole("button", { name: "Next: Looks for" }));
-  await fireEvent.press(screen.getByRole("button", { name: "Next: Holds" }));
-  await fireEvent.press(screen.getByRole("button", { name: "Next: Decides" }));
-  await fireEvent.press(screen.getByRole("radio", { name: "Monthly" }));
-  expect(screen.getByLabelText(/^Your rule so far: Each month/)).toBeTruthy();
-  await act(async () => { expect(backs.at(-1)!()).toBe(true); });
-  expect(screen.getByRole("header", { name: "Step 3 of 6: Holds" })).toBeTruthy();
-  expect(screen.getByLabelText(/^Your rule so far: Each month/)).toBeTruthy();
-  await waitFor(() => expect(sent("kb_rule_save").length).toBeGreaterThan(0));
-  expect(router.replace).not.toHaveBeenCalled();
-});
-test("two signals at most: the third is refused with words, not swapped in", async () => {
-  serve([rule(5, "Low swings", "draft")]);
-  await open("5");
-  await fireEvent.press(await screen.findByRole("tab", { name: "Step 2 of 6: Looks for" }));
-  const cards = () => screen.getAllByRole("checkbox");
-  await fireEvent.press(cards()[0]);
-  await fireEvent.press(cards()[5]);
-  expect(screen.getAllByRole("checkbox", { checked: true })).toHaveLength(2);
-  expect(screen.getByText("Two at most: remove one first to choose another.")).toBeTruthy();
-});
-
-async function lockSheet() {
-  serve([rule(5, "Low swings", "draft")]);
-  await open("5");
-  await fireEvent.press(await screen.findByRole("tab", { name: /^Step 6 of 6/ }));
-  await waitFor(() => expect(screen.getByRole("button", { name: "Lock and test…" })).toBeEnabled());
-  await fireEvent.press(screen.getByRole("button", { name: "Lock and test…" }));
-  expect(screen.getByRole("button", { name: LOCK.without })).toBeDisabled();
-  for (const box of screen.getAllByRole("checkbox")) await fireEvent.press(box);
-}
-test("the lock: nothing before both ticks; letting go early sends nothing; held to the end it is sent once and sealed", async () => {
-  await lockSheet();
-  jest.useFakeTimers();
-  const hold = () => screen.getByRole("button", { name: LOCK.holdLabel });
-  await fireEvent(hold(), "pressIn");
-  await act(async () => { jest.advanceTimersByTime(HOLD_MS - 100); });
-  await fireEvent(hold(), "pressOut");
-  await act(async () => { jest.advanceTimersByTime(HOLD_MS); });
-  expect(sent("kb_rule_freeze")).toHaveLength(0);
-  await fireEvent(hold(), "pressIn");
-  await act(async () => { await jest.advanceTimersByTimeAsync(HOLD_MS + 200); });
-  expect(screen.getByText(LOCK.done)).toBeTruthy();
-  jest.useRealTimers();
-  expect(sent("kb_rule_freeze")).toHaveLength(1);
-  expect(sent("kb_rule_freeze")[0][1]).toMatchObject({ p_plan_sha256: "a".repeat(64) });
-  await fireEvent.press(screen.getByRole("button", { name: LOCK.follow }));
-  expect(router.replace).toHaveBeenCalledWith("/rule/rules/5");
-});
-test("Lock without holding is the same lock, sent once; a refusal says nothing was used", async () => {
-  await lockSheet();
-  server.__answers.kb_rule_freeze = () => { throw { message: "the budget is used up", code: "KB409" }; };
-  const b = screen.getByRole("button", { name: LOCK.without });
-  await act(async () => { fireEvent.press(b); fireEvent.press(b); });
-  expect(await screen.findByText(/^Not locked: .*Nothing was used\.$/)).toBeTruthy();
-  expect(sent("kb_rule_freeze")).toHaveLength(1);
-});
-test("a lock whose answer was lost opens the locked rule and says so", async () => {
-  serve([rule(1, "12-month trend", "frozen")]);
-  hand({ alreadyLocked: true });
-  await open("1");
-  expect(await screen.findByText(LOCK.already)).toBeTruthy();
-  expect(screen.getByText(/^Waiting for its test/)).toBeTruthy();
-});
-test("an example opens the builder filled in, each field marked suggested", async () => {
-  serve([]);
-  server.__answers.kb_rule_save = () => ({ ...rule(9, "x", "draft"), plan_text: "The plan" });
-  hand({ template: "leaders_12m" });
-  await open("new");
-  const { TEMPLATES } = jest.requireActual("@kaibot/shared/ruleTemplates");
-  expect(TEMPLATES.length).toBeGreaterThan(2);
-  expect(await screen.findByRole("header", { name: /^Step 1 of 6: Picks from/ })).toBeTruthy();
+  await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/rule/rules/new?card=5"));
+  await open("2");
+  await fireEvent.press(await screen.findByRole("button", { name: /^Use in a new rule/ }));
+  expect(router.push).toHaveBeenLastCalledWith("/rule/rules/new?card=2");
 });
 
 const RESULT = { verdict: "did_not_pass", marks: { s1_after_costs: true, s2_doubled_costs: true, s3_chance: null, s4_luck: false, s5_point_in_time: false }, after_costs_vs_spy: 1.1, doubled_costs_vs_spy: 0.2, luck_range: [-2, 4.1], exposure_pct: 82, window: { from: "2016-01-01", to: "2025-06-30" },
@@ -277,26 +215,6 @@ test("My lists: a row opens its editor; Android's back and the link return to th
   await fireEvent.press(screen.getByRole("link", { name: "Back to My lists" }));
   expect(await row()).toBeTruthy();
 });
-test("an example opens in full, then starts a rule; the first visit's way goes with Got it", async () => {
-  serve([]);
-  await draw(<RulesScreen />, { frame: makeFrame() });
-  await fireEvent.press(await screen.findByRole("button", { name: /12-month leaders, monthly/ }));
-  expect(screen.getByText(/no example has been tested for you/)).toBeTruthy();
-  await fireEvent.press(screen.getByRole("button", { name: "Start from this" }));
-  expect(router.push).toHaveBeenCalledWith("/rule/rules/new");
-  expect(screen.getByLabelText(/^How a rule goes: Draft/)).toBeTruthy();
-  await fireEvent.press(screen.getByRole("button", { name: "Got it" }));
-  expect(screen.queryByLabelText(/^How a rule goes: Draft/)).toBeNull();
-});
-test("the builder's four ways out are one More sheet", async () => {
-  serve([rule(5, "Low swings", "draft")]);
-  await open("5");
-  await fireEvent.press(await screen.findByRole("button", { name: "More" }));
-  for (const name of ["Start from an example…", "Describe an idea…", "Duplicate"]) expect(screen.getByRole("button", { name })).toBeTruthy();
-  await fireEvent.press(screen.getByRole("button", { name: "Discard draft…" }));
-  expect(await screen.findByText(/^“Low swings” /, {}, { timeout: 2000 })).toBeTruthy();
-  expect(sent("kb_rule_retire")).toHaveLength(0);
-});
 test("Themes: a tap opens the stocks, the arrows go to the next group, a pick shows the save", async () => {
   serve([]);
   server.__answers.kb_check_ticker = (a: { p_symbol: string }) => ({ symbol: a.p_symbol, status: "accepted", reason: null, etf: null, in_catalogue: true, name: null });
@@ -309,29 +227,8 @@ test("Themes: a tap opens the stocks, the arrows go to the next group, a pick sh
   await fireEvent.press(screen.getByRole("button", { name: "Add to my pick" }));
   expect(await screen.findByText(/^Saves 6 checked stocks as/)).toBeTruthy();
 });
-test("Describe an idea: a refusal stays in the sheet with what was asked", async () => {
-  serve([]);
-  server.__answers["rule-draft"] = { refused: "a price target" };
-  await draw(<RulesScreen />, { frame: makeFrame() });
-  await fireEvent.press(await screen.findByRole("button", { name: /Describe an idea/ }));
-  await fireEvent.changeText(screen.getByLabelText("Your idea"), "Buy at 10");
-  await fireEvent.press(screen.getByRole("button", { name: "Draft the rule" }));
-  expect(await screen.findByLabelText("You: Buy at 10")).toBeTruthy();
-  expect(within(screen.getByLabelText("This conversation")).getAllByLabelText(/^kaibo: /)).toHaveLength(1);
-});
 test("a slider's value under the finger stays inside its own range", () => {
   expect(valueAt(16, 332, 1, 100, 5, 30)).toBe(5);
   expect(valueAt(316, 332, 1, 100, 5, 30)).toBe(30);
   expect(valueAt(166, 332, 0, 100, 0, 100)).toBe(50);
-});
-
-test("Duplicate pressed twice in one moment makes one copy", async () => {
-  serve([rule(1, "My draft", "draft")]);
-  server.__answers.kb_rule_save = () => new Promise(() => {});
-  await draw(<RulesScreen />, { frame: makeFrame() });
-  await fireEvent.press(await screen.findByRole("button", { name: "More for “My draft”" }));
-  const b = await screen.findByRole("button", { name: "Duplicate as a new draft" });
-  await Promise.all([fireEvent.press(b), fireEvent.press(b)]);
-  await waitFor(() => expect(sent("kb_rule_save").length).toBeGreaterThan(0));
-  expect(sent("kb_rule_save")).toHaveLength(1);
 });

@@ -30,6 +30,9 @@
 /scripts/service_run.sh         @falconomad
 /scripts/install_service.sh     @falconomad
 /scripts/build_image.sh         @falconomad
+/scripts/github_repo.py         @falconomad
+/scripts/move_to_kaibo.sh       @falconomad
+/scripts/move_to_kaibo_help.py  @falconomad
 /compose.yaml                   @falconomad
 /CLAUDE.md                      @falconomad
 /.claude/                       @falconomad

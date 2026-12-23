@@ -1,5 +1,5 @@
-import { WizardScreen } from "@/custom/WizardScreen";
+import { NewBuilderScreen } from "@/builder/BuilderScreen";
 
 export default function Page() {
-  return <WizardScreen />;
+  return <NewBuilderScreen />;
 }

@@ -38,6 +38,7 @@
 :root {
   /* D7-16 (#1680): a hover's veil over a control's own colour, in place of filter: brightness (both themes) */
   --hover-veil: linear-gradient(rgb(255 255 255 / .1), rgb(255 255 255 / .1));
+  --hover-shade: linear-gradient(rgb(0 0 0 / .1), rgb(0 0 0 / .1)); /* under white words a light veil takes their contrast below 4.5 */
   /* Buttons, "Soft" (owner's pick, 23 Dec 2026): the main and the final-sale face, a touch lighter at the top */
   --face-main: linear-gradient(var(--main-1), var(--main-2)); --face-end: linear-gradient(var(--end-1), var(--end-2));
 }

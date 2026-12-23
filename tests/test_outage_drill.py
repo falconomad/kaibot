@@ -423,6 +423,17 @@ def test_e_guard_sees_docker_compose_and_python_engines(tmp_path):
                                      "python 4242"]
 
 
+@pytest.mark.parametrize("py", [
+    "/Library/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python",
+    "/opt/homebrew/Cellar/python@3.13/3.13.1/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/"
+    "MacOS/Python"])
+def test_e_guard_sees_the_framework_python_of_a_mac(tmp_path, py):
+    """A .venv made with python.org's or Homebrew's Python shows in ps as Python.app, with a capital P."""
+    r = _guard(tmp_path, None, f"  4242 {py} -m kaibot.engine\n  4200 {py} -m kaibot.engine.watchdog\n"
+                               f"  4100 {py} -m kaibot.engine --check\n", "--list")
+    assert r.returncode == 1 and r.stdout.splitlines() == ["python 4242"]
+
+
 def test_e_guard_ignores_the_watchdog_and_check_runs(tmp_path):
     procs = ("  10 /x/.venv/bin/python -m kaibot.engine.watchdog\n  11 /x/.venv/bin/python -m kaibot.engine --check\n"
              "  12 docker run --rm --name kaibot-engine kaibot-engine python -m kaibot.engine --check\n")

@@ -6,8 +6,9 @@
 //   GET /repos/falconomad/kaibot/tags?per_page=10               -> the newest release tag ("rel-YYYYMMDD-n").
 // Both answers are kept for 30 minutes in localStorage per running sha, so a page that is opened often asks GitHub at
 // most twice in half an hour (its free limit is 60 requests an hour per address). Anything that fails says "not known".
-import { REPO_DIR } from "../brand/brand";
-export const REPO_API = `https://api.github.com/repos/falconomad/${REPO_DIR}`;
+// The repository is renamed from the first name to the second (docs/ops/one_kaibo_folder.md): the other is asked when one gives nothing.
+import { REPO_NAMES } from "../brand/brand";
+export const REPO_APIS = REPO_NAMES.map((n) => `https://api.github.com/repos/falconomad/${n}`);
 export const KEEP_MS = 30 * 60_000;
 const KEY = "kb-release-behind";
 
@@ -43,9 +44,14 @@ export async function releaseBehind(ref: string, now = Date.now(), f: typeof fet
     if (c && c.ref === ref && now - c.at < KEEP_MS && now >= c.at) return { behind: c.behind, newest: c.newest, at: c.at };
   } catch { /* a broken cache is asked again */ }
   const get = async (path: string) => {
-    const r = await f(`${REPO_API}${path}`, { headers: { Accept: "application/vnd.github+json" }, credentials: "omit", referrerPolicy: "no-referrer" });
-    if (!r.ok) throw new Error(`GitHub answered ${r.status}`);
-    return r.json() as Promise<unknown>;
+    let status = 0;
+    for (const api of REPO_APIS) {
+      const r = await f(`${api}${path}`, { headers: { Accept: "application/vnd.github+json" }, credentials: "omit", referrerPolicy: "no-referrer" }).catch(() => null);
+      if (r?.ok) return r.json() as Promise<unknown>;
+      status = r?.status ?? 0;
+      if (status === 403 || status === 429) break; // the hourly limit: a second question costs one more
+    }
+    throw new Error(`GitHub answered ${status}`);
   };
   const [cmp, tags] = await Promise.allSettled([get(`/compare/main...${encodeURIComponent(ref)}?per_page=1`), get("/tags?per_page=10")]);
   const n = cmp.status === "fulfilled" ? (cmp.value as { behind_by?: unknown })?.behind_by : null;

@@ -3,39 +3,17 @@
 // then the checker on Vercel, at most five at once; lib/tickers.ts): only an accepted ticker counts, and a list with a
 // refused or unchecked ticker blocks freezing. Lists are edited in Stock lists (/rule/lists), not here (one place for
 // one thing); the retired page's "My lists" address keeps working.
-import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Go } from "./Signs";
-import { RadioGroup } from "./ConfigControls";
 import { StockBadge } from "./StockBadge";
-import { GroupBody } from "./GroupCard";
-import { hueOf } from "../lib/hues";
-import { api } from "../lib/api";
 import { useAnnounce } from "../lib/a11y";
-import { isMissingFunction, rpcErrorText, savedSymbols, type Item } from "../lib/tickers";
-import { LIST_MIN, listFit, type ListInfo } from "../lib/rules";
+import { type Item } from "../lib/tickers";
+import { LIST_MIN, type ListInfo } from "../lib/rules";
 import "../pages/rules.css";
 
 /** Stock lists in the Rule area (owner, 14 Dec 2026); `?list=<name>` opens that list. */
 export const MY_LISTS = "/rule/lists";
 export const listHref = (name?: string | null) => (name ? `${MY_LISTS}?list=${encodeURIComponent(name)}` : MY_LISTS);
-
-/** The saved lists as cards (a radio group). */
-export function ListPicker({ value, onChange }: { value: string | null; onChange: (name: string) => void }) {
-  const lists = useQuery({ queryKey: ["tickerLists"], queryFn: api.tickerLists, staleTime: 60_000, retry: (n, e) => !isMissingFunction(e) && n < 1 });
-  if (lists.isPending) return <span className="sk rules-sk-tiles" role="status" aria-label="Loading your lists" />;
-  if (lists.isError) return <p className="muted rules-note">{isMissingFunction(lists.error) ? "Saved lists need a database update that isn't applied yet." : `Couldn't load your lists: ${rpcErrorText(lists.error)}`}</p>;
-  const saved = lists.data.lists;
-  if (!saved.length) return <p className="muted rules-note">You have no saved lists yet. Make one in <Link to={MY_LISTS}>My lists<Go /></Link>, or choose “A theme” to start from one.</p>;
-  return (
-    <RadioGroup label="My lists" className="gc-grid" optClass="gc" value={value} onChange={onChange}
-      options={saved.map((l) => {
-        const syms = savedSymbols(l), on = l.name === value;
-        return { value: l.name, label: `${l.name}: ${syms.length} tickers`, description: syms.slice(0, 8).join(", "), className: hueOf(syms),
-          content: <GroupBody name={l.name} symbols={syms} on={on} open={on} meta={`${syms.length} ticker${syms.length === 1 ? "" : "s"} · ${listFit(syms.length)}`} /> };
-      })} />
-  );
-}
 
 /** The check of the chosen list: a tally, then the refused and still-checking tickers with their reason, then the rest. */
 export function ListCheck({ items, info, retry, editLink = true, holds = null }: { items: Item[]; info: ListInfo; retry: (s: string) => void; editLink?: boolean;

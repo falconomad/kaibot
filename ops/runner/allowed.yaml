@@ -23,7 +23,7 @@
 #
 # Changing this file widens what Product can run on the owner's Mac: it needs the QA-Ops key and the owner.
 
-repo: falconomad/kaibot          # where results are posted (issue comments)
+repo: falconomad/kaibot          # where results are posted (issue comments); after the rename, falconomad/kaibo: post_repo()
 max_jobs_per_run: 6              # at most this many new jobs per 15-minute tick (#1966: Monday has six weekly jobs)
 tail_lines: 150                  # lines of output posted per job
 # Other processes on the Mac that call SEC EDGAR in bulk. A sec job is deferred to the next tick while one of these
