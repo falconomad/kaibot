@@ -63,10 +63,6 @@ log = logging.getLogger(__name__)
 LEDGER_KINDS = ("run", "position", "fill", "dividend", "split", "spinoff", "symbol_change", "stock_merger", "mark",
                 "fee", "official_close", "split_credit")
 
-# The purposes of the owner's part sales (docs/prereg/sell_parts_limits.md) -> (what sold, the share of the holding).
-# They ride in the order's id and its `fill` entry, so the fold knows what a holding was already sold in part for
-PART_SALES = {"half_stop": ("stop", 1 / 2), "half_profit": ("profit", 1 / 2), "third_profit": ("profit", 1 / 3)}
-
 
 @dataclass
 class Sleeve:
@@ -78,8 +74,6 @@ class Sleeve:
     mark: float | None = None  # last close mark; None until the sleeve has been held over a close
     dividends: float = 0.0
     origin: str | None = None  # #266: "spin_off:<parent>" for shares a spin-off credited (sold at the next close)
-    realized: float = 0.0  # what its sales so far brought against their cost (fees in, dividends out)
-    parts: dict[str, str] | None = None  # "stop" | "profit" -> the session a part was sold for it (`PART_SALES`)
 
     @property
     def avg_cost(self) -> float:
@@ -148,8 +142,6 @@ class Book:
     # P&L (`strategy_pnl`: its realised P&L and dividends since the run began). 0.0 for every book the ledger made
     carried: float = 0.0
     book_carried: float = 0.0
-    # each holding sold out: (strategy, symbol, session, the whole holding's result), in booked order
-    sold: list[tuple[str, str, str, float]] = field(default_factory=list)
 
     def split_exact(self, s: Sleeve, on: str, ratio: float) -> float:
         """#1446: the exact shares of sleeve `s` after a split of `ratio` with ex-date `on`: the shares it held over
@@ -250,8 +242,6 @@ class Ledger:
         b.cash -= qty * px
         if e.get("mark") is not None:
             s.mark = float(e["mark"])
-        s.realized += float(e.get("realized") or 0.0)
-        s.parts = e.get("parts") or s.parts
         if e.get("dividends"):
             s.dividends += float(e["dividends"])
 
@@ -309,16 +299,11 @@ class Ledger:
             return
         s.cost -= basis
         s.qty -= qty
-        s.realized += qty * px - fees - basis
-        day = str(e.get("session") or fill_trade_day(e))[:10]
-        if e.get("purpose") in PART_SALES:
-            s.parts = {**(s.parts or {}), PART_SALES[e["purpose"]][0]: day}
         b.traded.setdefault(key, []).append((fill_trade_day(e), -qty))
         self._retrue_split_fraction(b, e, -qty)
         if s.qty <= 1e-9:
             b.sleeves.pop(key, None)
             b.traded.pop(key, None)
-            b.sold.append((*key, day, s.realized))
 
     @staticmethod
     def _retrue_split_fraction(b: Book, e: dict, signed: float) -> None:
@@ -577,7 +562,6 @@ class Ledger:
                 have.qty += s.qty
                 have.cost += s.cost
                 have.dividends += s.dividends
-                have.realized += s.realized
 
     def _stock_merger(self, b: Book, e: dict) -> None:
         """#856: the acquired company's sleeves become the acquirer's, in the venue's whole shares."""
@@ -610,7 +594,6 @@ class Ledger:
                 have.qty += qty * w
                 have.cost += s.cost
                 have.dividends += s.dividends
-                have.realized += s.realized
 
     def _mark(self, b: Book, e: dict) -> None:
         prices = {_key(k): float(v) for k, v in (e.get("prices") or {}).items() if v is not None}

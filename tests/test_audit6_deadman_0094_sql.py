@@ -108,8 +108,7 @@ def test_e36_2_no_emergency_stop_for_a_rule_without_stops_but_one_for_a_rule_wit
 
 def test_the_sql_lists_match_the_python_ones():
     sql = M87.read_text()
-    newest = (ROOT / "migrations" / "0113_run_profile_own_rule.sql").read_text()  # its last definition
-    listed = set(re.findall(r"'([a-z0-9_]+)'", re.search(r"not in \(([^)]*)\)", newest).group(1)))
+    listed = set(re.findall(r"'([a-z0-9_]+)'", re.search(r"not in \(([^)]*)\)", sql).group(1)))
     assert listed == {k for k, v in failsafe.PREREG_STOP_ATR.items() if v is None}
     # deadman_intraday_on() is false: config/profiles.yaml must say the same (turning the intraday path on needs a
     # migration that makes the dead-man's switch true)

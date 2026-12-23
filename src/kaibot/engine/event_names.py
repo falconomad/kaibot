@@ -225,7 +225,6 @@ ROUTINE: tuple[Event, ...] = (
     Event("multi_day_fill", "info", why="a daily-path fill"),
     Event("multi_day_orders", "info", why="the send's orders"),
     Event("multi_day_plan", "info", why="the send's plan"),
-    Event("multi_day_price_exit", "info", why="the owner's stop loss or take profit: a sale at the next close"),
     Event("multi_day_review_applied", "info", why="the pre-open review applied"),
     Event("multi_day_sold", "info", why="a daily-path sale"),
     Event("multi_day_stops_cancelled", "info", why="stops cancelled for a sale"),

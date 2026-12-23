@@ -101,10 +101,10 @@ def test_filter_off_buys_while_spy_is_below_its_200_day_average_and_on_does_not(
     on = registry.get("trend_momentum")
     (r_off,) = ld.rules_for(("trend_momentum",), POL, "balanced", market_filter=False)
     k = next(k for k in range(i0, i1) if on.decision_day(data.day(k), data.day(k + 1)))
-    monkeypatch.setattr(mom, "market_on", lambda spy, n=200: False)  # SPY below its 200-day average
+    monkeypatch.setattr(mom, "market_on", lambda spy: False)  # SPY below its 200-day average
     assert _decide(on, data, k).features["buy"] == []
     assert _decide(r_off.strategy, data, k).features["buy"]
-    monkeypatch.setattr(mom, "market_on", lambda spy, n=200: True)  # above: the two decide the same
+    monkeypatch.setattr(mom, "market_on", lambda spy: True)  # above: the two decide the same
     a, b = _decide(on, data, k), _decide(r_off.strategy, data, k)
     assert a.weights == b.weights and a.features["buy"] == b.features["buy"]
 

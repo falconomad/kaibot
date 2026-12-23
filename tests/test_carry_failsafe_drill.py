@@ -47,7 +47,7 @@ def _to_d2(tmp_path, monkeypatch, calm: bool = True) -> Drill:
     """D0 and D1 as in the module's text; the market filter reads "on" (the drill has no 200 sessions of SPY).
     `calm`: without the outage drill's price moves (there C gaps down 15% at D2's open, which is a daily stop)."""
     monkeypatch.setattr(drill, "Keeps", DecidesOnce)
-    monkeypatch.setattr(daily, "market_weak", lambda rule, view: False)
+    monkeypatch.setattr(daily, "market_on", lambda spy: True)
     if calm:
         monkeypatch.setattr(drill, "LEVEL", {})
     d = Drill(tmp_path, monkeypatch, laptop=True)

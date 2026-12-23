@@ -42,7 +42,6 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from kaibot.risk.portfolio import SCORE_LOW, SCORE_TOP, score_weights
 from kaibot.strategies.base import Event, Holding, Mode, TargetList, When
 
 # ---- frozen settings (the pre-registrations, section 2) ----
@@ -64,15 +63,6 @@ class DailyContext:
     fill_session: date  # the session its orders fill on (T + 1)
     view: Any  # engine.daily.DailyView, rows <= view.k only
     held: dict[str, float] = field(default_factory=dict)
-    opened: dict[str, object] = field(default_factory=dict)  # symbol -> the session of its first buy, where known
-    waiting: frozenset[str] = frozenset()  # sold too short a time ago to be bought again (`rebuy_wait`)
-
-
-def held_sessions(data, k: int, opened: object) -> int | None:
-    """Sessions between the first buy and row k of the daily data (0: bought at that close); None when unknown."""
-    if opened is None:
-        return None
-    return max(0, k - int(np.searchsorted(data.dates, np.datetime64(str(opened)[:10]))))
 
 
 # ---------------------------------------------------------------- calendar
@@ -95,19 +85,6 @@ def is_weekly_decision(prev: date, fill: date, weekday: int = DECISION_WEEKDAY) 
 def is_monthly_decision(prev: date, fill: date) -> bool:
     """`fill` is the first session of its month."""
     return (fill.year, fill.month) != (prev.year, prev.month)
-
-
-CADENCES = ("weekly", "two_weeks", "monthly", "quarterly")  # a Custom profile's choices (#1909, one builder)
-
-
-def is_cadence_decision(cadence: str, prev: date, fill: date, weekday: int = DECISION_WEEKDAY) -> bool:
-    """`two_weeks`: the weekly day in even weeks (the weeks the rules resize in). `quarterly`: the first session of
-    January, April, July and October. The weekday counts for the two weekly ones only."""
-    if cadence == "monthly":
-        return is_monthly_decision(prev, fill)
-    if cadence == "quarterly":
-        return is_monthly_decision(prev, fill) and fill.month % 3 == 1
-    return is_weekly_decision(prev, fill, weekday) and (cadence != "two_weeks" or week_number(fill) % 2 == 0)
 
 
 # ---------------------------------------------------------------- signals at one row (reads rows <= k)
@@ -141,11 +118,10 @@ def momentum_score(c: np.ndarray, ok: np.ndarray, lookbacks: tuple[int, ...]) ->
     return np.mean(ranks, axis=0)
 
 
-def below_average(c: np.ndarray, n: int = SMA_STOCK) -> np.ndarray:
-    """The last close is below its n-session simple average, 100 in every registered rule (True also when there are
-    not n closes)."""
-    w = c[-n:]
-    avg = w.mean(axis=0) if w.shape[0] == n else np.full(c.shape[1], np.nan)
+def below_average(c: np.ndarray) -> np.ndarray:
+    """The last close is below its 100-session simple average (True also when there are not 100 closes)."""
+    w = c[-SMA_STOCK:]
+    avg = w.mean(axis=0) if w.shape[0] == SMA_STOCK else np.full(c.shape[1], np.nan)
     with np.errstate(invalid="ignore"):
         return ~(c[-1] >= avg)
 
@@ -169,27 +145,12 @@ def clears_in(c: np.ndarray) -> np.ndarray:
     return np.where(last >= 0, last + 1 + (MOVE_WINDOW - n), 0).astype(int)
 
 
-def market_on(spy: np.ndarray, n: int = SMA_MARKET) -> bool:
-    """SPY's last close above its n-session simple average, 200 in every registered rule; a missing average is "off"
-    (choice 12 / 10)."""
-    w = spy[-n:]
-    if w.shape[0] < n or not np.isfinite(w).all():
+def market_on(spy: np.ndarray) -> bool:
+    """SPY's last close above its 200-session simple average; a missing average is "off" (choice 12 / 10)."""
+    w = spy[-SMA_MARKET:]
+    if w.shape[0] < SMA_MARKET or not np.isfinite(w).all():
         return False
     return bool(spy[-1] > w.mean())
-
-
-MARKET_ACTIONS = ("stop_buying", "hold_half", "sell_all")
-YEAR = 252  # the high the market's fall is measured from
-STEP = 5  # "come back slowly": three steps of this many sessions
-
-
-def market_weak(strategy, v) -> bool:
-    """No new buys at row k: the one test of the decision, the carry-over and "sell everything". A rule without the
-    owner's market settings: its market filter alone (SPY not above its 200-day average)."""
-    test = getattr(strategy, "market_weak", None)
-    if test is not None:
-        return test(v)
-    return bool(getattr(strategy, "market_filter", False)) and not market_on(v.close(SMA_MARKET)[:, v.spy])
 
 
 def ranking(score: np.ndarray, ok: np.ndarray) -> np.ndarray:
@@ -218,37 +179,8 @@ class _Momentum:
     owner_filters: bool = False
     room: bool = False
     # M38 B5 (#1909): a Custom profile's own settings; the defaults are the registered rules, unchanged
-    cadence: str | None = None  # one of CADENCES: when it decides (None: the rule's own day)
+    cadence: str | None = None  # weekly | monthly: when it decides (None: the rule's own day)
     trend_exit: bool = True  # False: a held name is sold only when it leaves the top band (never bought broken)
-    # the single rule builder (docs/prereg/price_exits.md), all off in every registered rule; read on each close
-    stop_loss: float | None = None  # sold after a close this share below the average price paid
-    stop_swings: float | None = None  # sold after a close this many normal days' ranges below it
-    break_even: float | None = None  # once a close was this share above it: sold after a close at or below it
-    trailing_stop: float | None = None  # sold after a close this share below the highest close since the buy
-    take_profit: float | None = None  # sold after a close this share above the average price paid
-    max_hold: int | None = None  # sold at the close of the session this many after the first buy
-    min_hold: int | None = None  # its rank does not sell it before this many sessions; every other exit still does
-    trend_days: int = SMA_STOCK  # the average of the trend exit
-    # the owner's market settings (docs/prereg/market_weak.md); the defaults are the market filter above
-    market_days: int = SMA_MARKET  # the market filter's average
-    market_fall: float | None = None  # also weak: SPY this share below its highest close of 252 sessions
-    market_wait: int = 1  # weak only after this many weak closes in a row
-    market_action: str = "stop_buying"  # one of MARKET_ACTIONS
-    market_steps: bool = False  # after a weak spell the free places fill in three steps of five sessions
-    # the owner's sizes (docs/prereg/position_sizes.md), read by engine/daily.sized
-    size_by: str = "swings"  # one of risk/portfolio.SIZES
-    resize_off: float | None = None  # at every decision, a holding this share off its size is resized (None: as before)
-    max_traded: float | None = None  # one buy at most this percent of the stock's 20-day average traded value
-    weekday: int = DECISION_WEEKDAY  # with a weekly cadence: the session its orders go out (Monday = 0)
-    new_names: int | None = None  # at most this many stocks it does not hold yet in one decision (None: no such cap)
-    # part sales and limits on new buys (docs/prereg/sell_parts_limits.md; read by engine/owner_limits.py)
-    rebuy_wait: int | None = None  # a stock sold out is not bought for this many sessions
-    stop_part: str = "all"  # all | half: what the first stop of a holding sells
-    profit_part: str = "all"  # all | half | third: what take profit sells, once
-    week_loss: float | None = None  # no buys for the rest of the week once the pot lost this share in it
-    month_loss: float | None = None  # the same for the month
-    losing_sales: int | None = None  # no buys for five sessions after this many losing sales in a row
-    orders: int | None = None  # at most this many orders in one session's plan (sales always go out)
 
     rule = ""  # trend_momentum | mom_12_1_band: the pre-registration this version belongs to
 
@@ -259,7 +191,7 @@ class _Momentum:
 
     def decision_day(self, prev: date, fill: date) -> bool:
         if self.cadence is not None:
-            return is_cadence_decision(self.cadence, prev, fill, self.weekday)
+            return is_monthly_decision(prev, fill) if self.cadence == "monthly" else is_weekly_decision(prev, fill)
         return self.own_day(prev, fill)
 
     def own_day(self, prev: date, fill: date) -> bool:  # pragma: no cover - each rule overrides
@@ -275,84 +207,31 @@ class _Momentum:
         keep_top = set(order[:math.ceil(self.exit_top * n)].tolist())
         col = v.col
         sell: dict[str, str] = {}
-        ranked = set(order.tolist()) if self.min_hold is not None else set()
         for sym in ctx.held:
             j = col(sym)
             reason = sell_if(j) if self.trend_exit else None
             if reason is None and j not in keep_top:
-                # out of the top band, or no longer in the ranked universe (choice 6 / 4)
-                n_held = held_sessions(v.d, v.k, ctx.opened.get(sym)) if j in ranked else None
-                young = n_held is not None and n_held + 1 < self.min_hold  # its sale would fill one session later
-                reason = None if young else "rank"
+                reason = "rank"  # out of the top band, or no longer in the ranked universe (choice 6 / 4)
             if reason is not None:
                 sell[sym] = reason
         keep = [s for s in ctx.held if s not in sell]
         buy: list[str] = []
-        # the owner's own checks (own_rule only): the buy band is the top of the stocks that pass; a holding is judged
-        # by its place among all of them, never sold because a check for buying no longer holds
-        fit = self.buyable(v)
-        best = order if fit is None else order[fit[order]]
-        weak = self.market_weak(v)
-        step = self.market_step(v) if self.market_steps and not weak else 3
-        if not weak:
-            for j in best[:math.ceil(self.enter_top * len(best))].tolist():
+        if not self.market_filter or market_on(v.close(SMA_MARKET)[:, v.spy]):
+            for j in order[:math.ceil(self.enter_top * n)].tolist():
                 sym = v.symbols[j]
-                if sym in ctx.held or sym in ctx.waiting or sell_if(j) is not None:
+                if sym in ctx.held or sell_if(j) is not None:
                     continue  # already held (a holding being sold is not bought back the same day), or not buyable
                 buy.append(sym)
-        buy = buy[:self.new_names]
-        if step < 3:  # a third of the free places, then half of what is left, then all
-            buy = buy[:math.ceil(max(0, self.max_names - len(keep)) / (4 - step))]
-        halves = self.market_action == "hold_half"
-        size = 1.0 if not halves else 0.5 if weak else {1: 2 / 3, 2: 5 / 6, 3: 1.0}[step]
-        weights = {**{s: size for s in keep}, **{s: 1.0 for s in buy}}  # held names first, then the buys best first
-        if self.size_by == "score":  # the book it is about to have, best place first; weights below stay bounded
-            place = {v.symbols[int(j)]: n for n, j in enumerate(order)}
-            book = [*keep, *buy[:max(0, self.max_names - len(keep))]]
-            parts = score_weights(sorted(book, key=lambda s: place.get(s, len(place))))
-            weights = {s: w * parts.get(s, SCORE_LOW / SCORE_TOP) for s, w in weights.items()}
-        resize = self.resize_week(ctx.fill_session) or halves or self.resize_off is not None
-        not_buyable = self.not_buyable(v, best, ctx.held, sell_if)
-        return TargetList(self.name, ctx.fill_session, weights,
-                          sizing="atr_risk" if self.size_by == "swings" else self.size_by,
-                          resize=resize,
+        weights = {s: 1.0 for s in [*keep, *buy]}  # held names first, then the buys best first
+        not_buyable = self.not_buyable(v, order, ctx.held, sell_if)
+        return TargetList(self.name, ctx.fill_session, weights, sizing="atr_risk",
+                          resize=self.resize_week(ctx.fill_session),
                           reasons=tuple(f"sell {s}: {r}" for s, r in sell.items()),
                           features={"keep": keep, "buy": buy, "sell": sell, "ranked": n,
                                     "max_names": self.max_names, "atr_risk": self.atr_risk,
-                                    "resize": resize,
+                                    "resize": self.resize_week(ctx.fill_session),
                                     "sell_when": self.sell_when(v, order, ctx.held, str(ctx.session)),
-                                    "not_buyable": not_buyable,
-                                    **({} if fit is None else {"passed_checks": len(best)}),
-                                    **({"market_weak": True, "market_action": self.market_action}
-                                       if weak and self.market_action != "stop_buying" else {}),
-                                    **({"market_step": step} if step < 3 else {})})
-
-    def market_weak(self, v) -> bool:
-        return self._weak_at(v.close(max(self.market_days, YEAR) + self.market_wait)[:, v.spy], 0)
-
-    def _weak_at(self, spy: np.ndarray, back: int) -> bool:
-        """Weak at the close `back` sessions before the last of `spy`: every one of the `market_wait` closes up to it
-        is below the average (with the market filter on) or fallen from the year's high (with that on). A missing
-        value is weak, as in the market filter."""
-        for i in range(back, back + self.market_wait):
-            c = spy[:len(spy) - i]
-            low = self.market_filter and not market_on(c, self.market_days)
-            if not low and self.market_fall is not None:
-                w = c[-YEAR:]
-                low = not (np.isfinite(w).all() and len(w) and w[-1] > w.max() * (1 - self.market_fall))
-            if not low:
-                return False
-        return True
-
-    def market_step(self, v) -> int:
-        """1, 2 or 3: within 5, within 10, or more than 10 sessions after the last weak close."""
-        spy = v.close(max(self.market_days, YEAR) + self.market_wait + 2 * STEP)[:, v.spy]
-        back = next((i for i in range(1, 2 * STEP + 1) if self._weak_at(spy, i)), None)
-        return 3 if back is None else 1 if back <= STEP else 2
-
-    def buyable(self, v) -> np.ndarray | None:
-        """A mask of the stocks that may be bought at all, or None: every ranked one (each registered rule)."""
-        return None
+                                    "not_buyable": not_buyable})
 
     def not_buyable(self, v, order: np.ndarray, held, sell_if) -> dict[str, dict]:
         """#1207, reporting only: the names of the entry band the rule may not buy at this decision, and why ("gap":
@@ -421,7 +300,7 @@ class TrendMomentum(_Momentum):
 
     @property
     def warmup(self) -> int:
-        return max(self.reg_window, self.trend_days, MOVE_WINDOW + 1, SMA_MARKET)
+        return max(self.reg_window, SMA_STOCK, MOVE_WINDOW + 1, SMA_MARKET)
 
     def own_day(self, prev: date, fill: date) -> bool:
         return is_weekly_decision(prev, fill)
@@ -430,9 +309,9 @@ class TrendMomentum(_Momentum):
         return self.resize and week_number(fill) % 2 == 0
 
     def signals(self, v):
-        c = v.close(max(self.reg_window, self.trend_days, MOVE_WINDOW + 1))
+        c = v.close(max(self.reg_window, SMA_STOCK, MOVE_WINDOW + 1))
         score = regression_score(c[-self.reg_window:])
-        below, gap = below_average(c, self.trend_days), big_move(c[-(MOVE_WINDOW + 1):])
+        below, gap = below_average(c), big_move(c[-(MOVE_WINDOW + 1):])
         ok = v.ok()
 
         def sell_if(j: int) -> str | None:
@@ -441,18 +320,18 @@ class TrendMomentum(_Momentum):
         return score, ok, sell_if
 
     def readings(self, v, j: int, as_of: str) -> list[dict]:
-        c = v.close(max(self.trend_days, MOVE_WINDOW + 1))[:, j]
-        w = c[-self.trend_days:]
-        avg = float(w.mean()) if w.shape[0] == self.trend_days else math.nan
+        c = v.close(max(SMA_STOCK, MOVE_WINDOW + 1))[:, j]
+        w = c[-SMA_STOCK:]
+        avg = float(w.mean()) if w.shape[0] == SMA_STOCK else math.nan
         trend = (float(c[-1]) / avg - 1) * 100 if math.isfinite(avg) and avg > 0 else None
         with np.errstate(invalid="ignore", divide="ignore"):
             r = np.abs(c[1:] / c[:-1] - 1)[-MOVE_WINDOW:]
         r = r[np.isfinite(r)]
         move = float(r.max()) * 100 if len(r) else None
-        below = bool(below_average(c[:, None], self.trend_days)[0])
+        below = bool(below_average(c[:, None])[0])
         gap = bool(big_move(c[-(MOVE_WINDOW + 1):, None])[0])
         return [{"code": "trend", "reading_pct": None if trend is None else round(trend, 2), "threshold_pct": 0.0,
-                 "window_days": self.trend_days, "met": below, "as_of": as_of},
+                 "window_days": SMA_STOCK, "met": below, "as_of": as_of},
                 {"code": "gap", "reading_pct": None if move is None else round(move, 2),
                  "threshold_pct": round(MOVE_MAX * 100, 6), "window_days": MOVE_WINDOW, "met": gap, "as_of": as_of,
                  # #1207: how long the stock stays not buyable after the move (0 when there is none)

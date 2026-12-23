@@ -253,7 +253,7 @@ def test_a_buy_the_watchdog_cancelled_is_carried_at_the_next_session(tmp_path, m
     from kaibot.engine import daily
 
     monkeypatch.setattr(drill, "Keeps", DecidesOnce)
-    monkeypatch.setattr(daily, "market_weak", lambda rule, view: False)
+    monkeypatch.setattr(daily, "market_on", lambda spy: True)
     monkeypatch.setattr(drill, "LEVEL", {})
     d = Drill(tmp_path, monkeypatch, laptop=True)
     d.d0()
@@ -286,7 +286,7 @@ def test_a_buy_cancelled_without_the_watchdogs_record_is_still_not_carried(tmp_p
     from kaibot.engine import daily
 
     monkeypatch.setattr(drill, "Keeps", DecidesOnce)
-    monkeypatch.setattr(daily, "market_weak", lambda rule, view: False)
+    monkeypatch.setattr(daily, "market_on", lambda spy: True)
     monkeypatch.setattr(drill, "LEVEL", {})
     d = Drill(tmp_path, monkeypatch, laptop=True)
     d.d0()

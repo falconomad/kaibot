@@ -70,17 +70,7 @@ import numpy as np
 
 from kaibot.engine import profile_rules as pr
 from kaibot.engine import run_profile as rp
-from kaibot.engine.daily import (
-    FILL_SESSIONS,
-    DailyData,
-    DayPlan,
-    DayPosition,
-    DayState,
-    decide_after_close,
-    price_exits,
-    run_daily,
-)
-from kaibot.engine.owner_limits import Past, split_exits
+from kaibot.engine.daily import FILL_SESSIONS, DailyData, DayPlan, DayPosition, DayState, decide_after_close, run_daily
 from kaibot.engine.profile_limits import nets_refusal, relaxed_refusal
 from kaibot.risk.gate import CUSTOM_BOOK_KEYS, book_run_ended
 
@@ -94,11 +84,11 @@ USED_UP = ("side runs stand still: all the evenings they were allowed to play ar
            "(Product); the missing days are then played")
 NOT_ALLOWED = "side runs stand still: reading the newest prices is not allowed for them right now"
 SIMULATED = frozenset({"level", "market_filter", "rule", "daily_loss_pct", *CUSTOM_BOOK_KEYS, *pr.RULE_FIELDS,
-                       *pr.UNIVERSE_FIELDS, *pr.SIGNAL_FIELDS})
+                       *pr.UNIVERSE_FIELDS})
 # settings about the venue, the Mac or a send pass: a simulation has none of them, so either value plays the same
 NO_VENUE = frozenset({"pass_cap", "net_auto_halts", "net_failsafe_stops", "net_watchdog", "net_deadman",
                       "preopen_review"})
-NOT_TRADING = rp.NOT_TRADING  # Custom: whether and how a saved version is tested, and the messages; no trade changes
+NOT_TRADING = frozenset({"test_on_past_prices"})  # Custom: whether a saved version is tested; it changes no trade
 MAX_SESSIONS = 10  # catch-up a job plays at most (about a minute each); the next evening goes on
 CLOSE_BEFORE, CLOSE_AFTER = timedelta(minutes=60), timedelta(minutes=30)  # winter: 20:00 to 21:30 UTC
 STATE_VERSION = 1
@@ -167,8 +157,6 @@ def state_json(st: DayState, *, rule: str, peak: float, ending: bool, keys: Mapp
                 "session": str(st.plan.session), "targets": [list(t) for t in st.plan.targets],
                 "base": [[s, q] for s, q in st.plan.base.items()],
                 "ended": [[s, w] for s, w in st.plan.ended.items()]},
-            "part_sales": [[s, list(x)] for s, x in st.part_sales.items()],
-            "past": None if st.past is None else asdict(st.past),
             "peak": peak, "ending": ending, "keys": dict(keys), "idle": dict(idle)}
 
 
@@ -177,16 +165,13 @@ def state_from(d: Mapping) -> DayState:
 
     if d.get("v") != STATE_VERSION:
         raise Refused(f"the recorded book has version {d.get('v')!r}, this job reads {STATE_VERSION}")
-    pl, past = d.get("plan"), d.get("past")
+    pl = d.get("plan")
     return DayState(float(d["equity"]), float(d["cash"]),
                     tuple(DayPosition(**{**p, "entry": date.fromisoformat(p["entry"])}) for p in d["positions"]),
                     target_from_json(d.get("target")), dict(d.get("pending") or []),
                     None if pl is None else DayPlan(date.fromisoformat(pl["session"]),
                                                     tuple((s, int(q), p) for s, q, p in pl["targets"]),
-                                                    dict(pl["base"]), dict(pl["ended"])),
-                    part_sales=dict(d.get("part_sales") or []),
-                    past=past and Past(past["amount"], tuple((s, v) for s, v in past["closes"]),
-                                       tuple((s, sym, v) for s, sym, v in past["sales"])))
+                                                    dict(pl["base"]), dict(pl["ended"])))
 
 
 def renamed(st: DayState, names: Mapping[str, str]) -> DayState:
@@ -202,7 +187,7 @@ def renamed(st: DayState, names: Mapping[str, str]) -> DayState:
         pl = replace(pl, targets=tuple((names.get(s, s), q, p) for s, q, p in pl.targets), base=m(pl.base),
                      ended=m(pl.ended))
     return replace(st, positions=tuple(replace(p, symbol=names.get(p.symbol, p.symbol)) for p in st.positions),
-                   target=tl, pending=m(st.pending), plan=pl, part_sales=m(st.part_sales))
+                   target=tl, pending=m(st.pending), plan=pl)
 
 
 def with_columns(data: DailyData, symbols: Sequence[str]) -> DailyData:
@@ -287,8 +272,7 @@ def play(run: Mapping, day: date, nxt: date, data: DailyData, nofilter_trial: ob
     if st is not None and old.get("rule", RULE) != rule.name:  # each rule manages its own stocks (#1909)
         if st.positions:
             raise Refused(f"still holds {old.get('rule', RULE)}'s stocks: start a new side run to change the rule")
-        st = replace(st, target=None, plan=None, pending={},  # nothing the old rule decided is bought
-                     part_sales={}, past=st.past and replace(st.past, sales=()))
+        st = replace(st, target=None, plan=None, pending={})  # nothing the old rule decided is bought
     keys, idle = dict(old.get("keys") or {}), dict(old.get("idle") or {})
     ticker_key = data.notes.get("ticker_key") or {}
     moved: list[dict] = []
@@ -330,8 +314,7 @@ def play(run: Mapping, day: date, nxt: date, data: DailyData, nofilter_trial: ob
                        "fees": 0.0, "amount_usd": _num(p.qty * p.mark), "pnl_usd": _num((p.mark - p.fill) * p.qty),
                        "reason": "delisted"})
         st = replace(st, cash=st.cash + p.qty * p.mark, positions=tuple(held.values()),
-                     pending={k: w for k, w in st.pending.items() if k != s},
-                     past=replace(st.past, sales=(*st.past.sales, (str(day), s, p.realized + p.qty * p.mark - p.cost))))
+                     pending={k: w for k, w in st.pending.items() if k != s})
     peak = max(float(old.get("peak") or amount), st.equity)
     ending = bool(old.get("ending"))
     end = None
@@ -347,11 +330,8 @@ def play(run: Mapping, day: date, nxt: date, data: DailyData, nofilter_trial: ob
         kept = {s: data.dropped[s] for s in held if s in data.dropped}
         outside = {s: NOT_IN_VIEW for s in held if s not in known and s not in kept}
         mine = {s: p.qty for s, p in held.items() if s not in kept and s not in outside}
-        lots = {s: (held[s].cost / held[s].qty, held[s].entry, held[s].parts) for s in mine if held[s].qty > 0}
-        tl = decide_after_close(rule.strategy, view, i, nxt, mine, lots, st.past)
-        exits, part = split_exits(rule.strategy, price_exits(rule.strategy, view, i, lots), lots)
-        st = replace(st, target=kept_held(sold_outside(tl, outside), kept), pending={**st.pending, **exits},
-                     part_sales=part)
+        tl = decide_after_close(rule.strategy, view, i, nxt, mine)
+        st = replace(st, target=kept_held(sold_outside(tl, outside), kept))
     invested = sum(p.qty * p.mark for p in held.values())
     return {
         "day": {"session": str(day), "profile_version": int(version["version"]), "start_equity": _num(row["start"]),
