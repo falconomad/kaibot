@@ -90,7 +90,7 @@ export function StocksStep({ b }: { b: B }) {
     </>
   );
   const listCard = (
-    <Card title="My lists" sub="Changing a list changes it for every rule that uses it.">
+    <Card title="My lists" sub="A rule keeps the stocks its list had when it was saved. Save the rule again to take over changes.">
       {b.lists.length ? <ul className="bld-lists">{b.lists.map((l) => { const on = u.mode === "list" && u.listId === l.id; return (
         <li key={l.id}><button type="button" className="bld-listpick" aria-pressed={on} disabled={b.busy} onClick={() => put({ ...u, mode: "list", listId: l.id })}>{on ? <Tick2 /> : <span className="bld-ring" aria-hidden="true" />}<span className="bld-words"><b>{l.name}</b><span className="muted num">{stocksWord(l.size)}</span></span></button>
           <button type="button" aria-label={`Edit ${l.name}`} disabled={b.busy} onClick={() => setEdit(l.name)}>Edit</button></li>); })}</ul>
@@ -129,14 +129,14 @@ function NewList({ name, onSaved }: { name: string | null; onSaved: (name: strin
   const ideas = have.length ? goesWith(have) : near;
   const bad = ed.items.filter((i) => i.state === "refused" || i.state === "error");
   const mine = (
-    <Card title={name === null ? "Your new list" : "Change this list"} sub={name === null ? undefined : "It changes for every rule that uses it."}>
+    <Card title={name === null ? "Your new list" : "Change this list"} sub={name === null ? undefined : "A saved rule takes the change over when you save it again."}>
       <label htmlFor={id} className="bld-lab">List name</label>
       <input id={id} type="text" value={ed.name} maxLength={MAX_NAME} placeholder="Steady growers" autoComplete="off" disabled={name !== null} onChange={(e) => ed.setName(e.currentTarget.value)} />
       <b className="num" role="status">{stocksWord(ed.t.accepted.length)}{ed.t.checking.length ? `, checking ${ed.t.checking.length}` : ""}</b>
       {have.length > 0 && <Tiles name="In this list" symbols={have} remove={ed.drop} note={(s) => { const i = ed.items.find((x) => x.symbol === s); return i?.state === "checking" || i?.state === "slow" ? "being checked" : i?.state === "accepted" ? null : "not accepted"; }} />}
       {bad.map((i) => <p key={i.symbol} className="cp-err">{i.symbol}: {i.reason ?? "not found"}</p>)}
       {ed.msg && <p className="muted bld-cap">{ed.msg}</p>}
-      <p className="muted bld-cap">At least 5 are needed, at most {MAX_TICKERS}. Tap a logo to take it out.</p>
+      <p className="muted bld-cap">At least 5 S&P 500 stocks are needed, at most {MAX_TICKERS} in all. Tap a logo to take it out.</p>
       <button type="button" className="primary" disabled={!!why || busy || !loaded} aria-describedby={why ? `${id}-w` : undefined} onClick={() => void ed.saveList()}>{busy ? "Saving…" : "Save list and use it"}</button>
       {why && have.length > 0 && <p id={`${id}-w`} className="muted bld-cap">{why}</p>}
       {ed.save.kind === "error" && <p className="cp-err" role="alert">{ed.save.text}</p>}
