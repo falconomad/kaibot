@@ -80,9 +80,11 @@ there, once the web lanes settle (issue in M33, with the list of which modules a
 ## 4. Sign-in
 
 - **E-mail one-time code** (Supabase Auth's e-mail OTP): the app asks for the e-mail, Supabase sends the code, the
-  owner types it. The web's browser tab uses the e-mail link (PKCE); a link would need a domain that opens the app
-  (universal links, app links), which is a paid-Apple-account feature and a hosting change. The code needs neither, and
-  the web's installed app already signs in this way.
+  owner types it. The code needs no link domain, and the web's installed app already signs in this way.
+- **The e-mail's button opens the app on a phone** (owner, 23 Dec 2026). It leads to the website's `/open`
+  (`apps/web/src/lib/openlink.ts`): a phone is handed on to `kaibo://open`, a computer to the website. A link that opens
+  the app without a page in between (universal links) stays out: Apple gives it only to a paid developer account.
+  `docs/ops/sign_in_email.md` has the flow and the e-mail's text.
 - **Invite-only stays the server's:** the code is sent only to an account that exists (`shouldCreateUser: false`);
   `kb_me` and the `kb_*` owner checks decide what an account reads. Registering from an invite stays on the web until
   its issue.

@@ -99,8 +99,8 @@ app: **More details > Install anyway**. (Gmail does not send a file of this kind
 **Rather in Android Studio:** `./scripts/phone.sh studio`, then Build > Select Build Variant > `release`, your phone at the
 top, Run.
 
-**Sign in:** type your e-mail and tap **Email me a code**. Open the e-mail (on any device), come back to kaibo and type the
-code, not the link: the link opens the browser. Then your authenticator code, if you use one. You stay signed in, and the
+**Sign in:** type your e-mail and tap **Email me a code**. Open the e-mail on this phone and tap **Sign in**: your browser asks
+to open kaibo, and you are in. Or type the code from the e-mail in kaibo, from any device. Then your authenticator code, if you use one. You stay signed in, and the
 iPhone and the web stay signed in too.
 
 **What to look at the first time (10 minutes).** Send Claude a photo of anything that looks wrong:

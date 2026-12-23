@@ -82,6 +82,8 @@ const Pages = memo(function Pages({ inside }: { inside: boolean }) {
           {["(tabs)", "start", "positions/[id]", "rule/rules/[id]/index", "rule/rules/[id]/experiment", "profiles/custom/index", "profiles/custom/[id]", "side/[id]"].map((n) => <Stack.Screen key={n} name={n} />)}
         </Stack.Protected>
         <Stack.Protected guard={!inside}><Stack.Screen name="sign-in" options={{ animation: "fade" }} /><Stack.Screen name="register" /></Stack.Protected>
+        {/* the e-mail's button (src/signin/OpenLink.tsx): it decides by itself where to go on, signed in or not */}
+        <Stack.Screen name="open" options={{ animation: "none" }} />
       </Stack>
     </>
   );

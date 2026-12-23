@@ -1,12 +1,16 @@
 # ruff: noqa: E501
 """Opened without a connection, the app shows the last visit's figures with their time (P7-2, #1633), also when the session
-is an hour old and cannot be renewed; Safety says it needs a connection; when it is back the live figures come."""
+is an hour old and cannot be renewed; when it is back the live figures come. Safety has no figure and no state from before; it
+says that the device is offline, keeps Pause buying and Sell everything (#2073, W8-6), and a press says at once that it was not
+sent."""
 from __future__ import annotations
 
 import json
 
 import mobile_check as mc
 from mobile_check import audit, mock_data
+
+from states.offline_commands import SAYS
 
 NAME = "offline: the start shows the last figures"
 AWAY = "Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => window.__on === true });"
@@ -53,7 +57,18 @@ def run(browser, dist, fails: list[str]) -> None:
                     if "offline · as of" in pg.locator("body").inner_text():
                         fails.append(f"{what}: the live figures did not come when the connection was back")
                 cut[0] = True
-            elif "This page needs a connection" not in text or "Pause buying" in text:
-                fails.append(f"{what}: Safety without a connection: {text[:200]!r}")
+            else:
+                if "offline" not in text.lower():
+                    fails.append(f"{what}: Safety without a connection does not say so: {text[:200]!r}")
+                if "$" in text or pg.locator("main .lc-status:visible").count():
+                    fails.append(f"{what}: Safety without a connection shows figures or a state: {text[:200]!r}")
+                ready = [pg.locator("main").get_by_role("button", name=n) for n in ("Pause buying", "Sell everything…")]
+                if not all(b.count() == 1 and b.is_enabled() for b in ready):
+                    fails.append(f"{what}: Safety without a connection lacks its two controls: {text[:200]!r}")
+                else:
+                    ready[0].click()
+                    pg.wait_for_timeout(500)
+                    if SAYS not in pg.locator("main").inner_text():
+                        fails.append(f"{what}: Safety, Pause buying without a connection does not say {SAYS!r}")
             pg.close()
         ctx.close()

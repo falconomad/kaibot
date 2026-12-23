@@ -1,6 +1,6 @@
 // The app's Supabase client: sign-in (auth-js) and the kb_* RPCs (postgrest-js), as the web's lib/supa.ts builds
 // them, with three differences for a phone: the session lives in SecureStore (secureStorage.ts), no session is read
-// from a URL (the app signs in with the emailed code, decision 29), and the token refresh runs only while the app is in
+// from a URL by the library (src/signin/OpenLink.tsx hands it the link), and the token refresh runs only while the app is in
 // the foreground (Supabase's advice for React Native). Same storage key name as the web, per device.
 import { AuthClient, isAuthRetryableFetchError, type Session } from "@supabase/auth-js";
 import { PostgrestClient } from "@supabase/postgrest-js";
