@@ -1,9 +1,9 @@
 """M38 (decision 31): the run's profile as the engine reads it, once, at the session open.
 
-`read(store, run, as_of)` asks `public.kb_engine_run_profile(p_run, p_as_of)` (migration 0103, service role only)
-for the profile version in force at the session's open (point-in-time: a version saved later applies from the next
-session). A run started before profiles (`run.profile_id` is null) is not asked at all and has no profile: the
-engine runs exactly as before (Kaibo default at the run's level).
+`read(store, run, as_of)` asks `public.kb_engine_run_profile(p_run, p_as_of)` (migration 0103, service role only) for
+the profile version in force at the session's open (point-in-time: a version saved after the run started applies from
+the next session). A run started before profiles (`run.profile_id` is null) is not asked at all and has no profile:
+the engine runs exactly as before (Kaibo default at the run's level).
 
 What the engine does with it is kept here in one place, so the session start, the book's rules and the tests agree:
 - `ENGINE_READS`: the settings the running engine honours today. A saved setting outside it is kept by the server
