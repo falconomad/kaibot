@@ -106,7 +106,7 @@ describe("Home while the market is open and the account holds exactly the book",
     expect([...html.matchAll(/class="hold-row".*?<b>([A-Z]+)<\/b>/gs)].map((m) => m[1])).toEqual(["PFE", "BIIB", "APA"]);
     expect(rowOf(html, "PFE")).toBe("PFE Trend momentum · 0 d $1,626.34 −$29.80 −1.78% today");
     expect(rowOf(html, "BIIB")).toMatch(/\$2,712\.82 −\$53\.46 −1\.93% today$/);
-    expect(text(html)).toMatch(/See all \d+ › Today's biggest moves /);
+    expect(text(html)).toMatch(/See all \d+ Today's biggest moves /);
     // gains and losses keep their colours (and so their arrows, which the stylesheet adds to .gain and .loss in .num)
     expect(html).toMatch(/<span class="hold-end num">.*?<span class="tk loss">−\$29\.80<\/span><span class="day"><span class="tk loss">−1\.78%<\/span> today<\/span>/s);
   });
