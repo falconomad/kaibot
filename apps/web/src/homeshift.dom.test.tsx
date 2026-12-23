@@ -7,7 +7,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import css from "./app.css?raw";
-import { Reserve, reservedHeight } from "./components/Reserve";
+import { Holding, Reserve, reservedHeight, useHold } from "./components/Reserve";
 import { Whole } from "./components/Experiment";
 import { earningsBasePx } from "./pages/Home";
 
@@ -61,6 +61,27 @@ describe("Home's late blocks hold their space from the first paint", () => {
     await act(async () => resize?.());
     expect(localStorage.getItem("kb.reserve.since.390")).toBe("0");
   });
+  it("gives the space back once every part inside has its answer, however little it shows (23 Dec 2026: ~300 px empty)", async () => {
+    localStorage.setItem("kb.reserve.since.390", "340");
+    const Part = ({ waiting }: { waiting: boolean }) => { useHold(waiting); return waiting ? null : <p>one line</p>; };
+    const at = (ui: React.ReactElement) => act(async () => root!.render(<Reserve id="since">{ui}</Reserve>));
+    await mount(<Reserve id="since"><Holding /></Reserve>); // the file is loading
+    expect(box().style.minHeight).toBe("340px");
+    await at(<><Part key="a" waiting /><Part key="b" waiting /></>); // loaded, both answers on their way
+    expect(box().style.minHeight).toBe("340px");
+    await at(<><Part key="a" waiting={false} /><Part key="b" waiting /></>);
+    expect(box().style.minHeight).toBe("340px");
+    await at(<><Part key="a" waiting={false} /><Part key="b" waiting={false} /></>);
+    expect(box().style.minHeight).toBe("");
+    expect(box().hasAttribute("data-held")).toBe(false); // app.css: an empty block that holds nothing is not drawn
+  });
+  it("a block that turns out empty takes no room, and so does one whose file never loads", async () => {
+    localStorage.setItem("kb.reserve.since.390", "340");
+    await mount(<Reserve id="since"><Holding /></Reserve>);
+    await act(async () => root!.render(<Reserve id="since">{null}</Reserve>));
+    expect(box().style.minHeight).toBe("");
+    expect(box().hasAttribute("data-held")).toBe(false);
+  });
   it("reads storage defensively: nothing, junk or a refusing store mean `base`", () => {
     expect(reservedHeight("x", 390, { getItem: () => null })).toBeUndefined();
     expect(reservedHeight("x", 390, { getItem: () => "abc" })).toBeUndefined();
@@ -74,7 +95,7 @@ describe("Home's late blocks hold their space from the first paint", () => {
   });
   it("the wrapper keeps the page's gap, and takes no room (and no gap) with nothing to hold and nothing in it", () => {
     expect(css).toMatch(/\.reserve, \.reserve-in \{ display: flex; flex-direction: column; gap: inherit; min-width: 0; \}/);
-    expect(css).toMatch(/\.reserve:not\(\[style\]\):has\(> \.reserve-in:empty\) \{ display: none; \}/);
+    expect(css).toMatch(/\.reserve:not\(\[data-held\]\):has\(> \.reserve-in:empty\) \{ display: none; \}/);
   });
 });
 
