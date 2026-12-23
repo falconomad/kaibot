@@ -32,7 +32,7 @@ import { ReconcileAccept } from "../components/ReconcileAccept";
 import { readDeadmanState } from "../lib/deadman";
 import { UNKNOWN_STOPS, holdingsLine } from "../lib/stopfacts";
 import { LOADING_FIGURES, NET_OFF, UNKNOWN_HOLDINGS, UNREAD, checkTally, pauseCaption } from "../lib/safetycards";
-import { pageFacts } from "../lib/safetypage";
+import { healthLink, pageFacts } from "../lib/safetypage";
 import { LEVELS } from "../lib/model";
 import { type ShadowFailing } from "../lib/haltfeed";
 import { KIND_TONE, NEWS, NO_RECON, PROC, budgetView, eventDetail, eventText, failingLine, failingText, procView, profileLine, type safetyView, usd, versionView, type Kv } from "../lib/safetyview";
@@ -142,8 +142,9 @@ export function Health() {
   const eager = useContext(FoldsEager);
   const openBooks = (ev: { preventDefault(): void }) => { ev.preventDefault(); setSheet("books"); };
   const live = paper && ["scheduled", "running", "paused"].includes(run.status), loading = !q.data && !q.isError;
-  const p = q.data ? pageFacts({ h: q.data, chipOf: () => engineChip({ ...(overview ?? {}), heartbeat: q.data.heartbeat } as never, run, q.data.events), run, overview, risk, red, link, stops, dm: dm.data, dmFailed: dm.isError, netsOff: !paper || rp.isSuccess ? profile.netsOff : null, netsFailed: rp.isError }) : null, h = p ? q.data : undefined;
-  const { hero, chip, view, ts, rows = [], lost } = p ?? {}, tally = checkTally(rows);
+  const seen = healthLink(link, q.isError, q.error);
+  const p = q.data ? pageFacts({ h: q.data, chipOf: () => engineChip({ ...(overview ?? {}), heartbeat: q.data.heartbeat } as never, run, q.data.events), run, overview, risk, red, link: seen, stops, dm: dm.data, dmFailed: dm.isError, netsOff: !paper || rp.isSuccess ? profile.netsOff : null, netsFailed: rp.isError }) : null, h = p ? q.data : undefined;
+  const { hero, chip, view, ts, line, rows = [], lost } = p ?? {}, tally = checkTally(rows);
   const self = view?.checks.find((c) => c.key === "engine"), lag = view && lagFreshness(view.engine?.detail);
   const notes = !!risk && risk.severity !== "ok" && !allRed(risk), breach = risk?.severity === "breach" || !!risk?.red?.length;
   // what needs a look, as rows of one card between the status and the controls
@@ -162,7 +163,7 @@ export function Health() {
           : loading ? <StatusCard loading tone="grey" icon="safety" title="" label="Loading the status" facts={["Run started", "Next decision", "Last check-in"].map((label) => ({ label, value: "\u00a0" }))} />
           : <StatusCard tone="amber" icon="warn" title="Not known" line={UNREAD} />}
         {self && <Sheet open={sheet === "engine"} onClose={() => setSheet(null)} title={NAME}>
-          {ts && <p className="trading-state"><span className="sr-only">Trading: </span><TradingLine s={ts} /></p>}
+          {line && <p className="trading-state"><span className="sr-only">Trading: </span><TradingLine s={line} /></p>}
           {/* W-3: what the engine's own block means, in a sentence (lib/entryblock.ts); never its code */}
           {ts?.detail && <p className="muted trading-detail">{ts.detail}</p>}
           {self.text.map((x) => <p key={x.t}>{x.t}</p>)}<div className="kv"><Rows rows={self.rows} /></div>
@@ -178,7 +179,7 @@ export function Health() {
       </div>
       {/* the controls stand here in every state: Pause buying and Sell everything never wait for an answer (#1971, #1974) */}
       <div className="safety-controls">{live && <>
-        <Controls run={run} overview={overview} dbDown={link?.dbDown} caption={pauseCaption(!!hero?.sells, !hero || !!chip?.live, link, lost)} />
+        <Controls run={run} overview={overview} dbDown={link?.dbDown} caption={pauseCaption(!!hero?.sells, !hero || !!chip?.live, seen, lost)} />
         {!overview && (overviewError ? <><ErrorState compact what="The run's figures" error={overviewError} retry={retryOverview} /><p className="muted" style={{ margin: 0 }}>{UNKNOWN_HOLDINGS}</p></>
           : <p className="ctl-cap" role="status">{LOADING_FIGURES}</p>)}</>}</div>
 
@@ -189,7 +190,7 @@ export function Health() {
             <Fragment key={r.key}><ListRow icon={r.icon} tone={r.state.tone} title={r.name} sub={r.sub} state={r.state} chevron={false} testID={`check-${r.key}`} onPress={() => setSheet(r.key)} />
               <Sheet open={sheet === r.key} onClose={() => setSheet(null)} title={r.name}>
                 {r.state.word === "Switched off" && <p className="warn-text">{NET_OFF}</p>}
-                {r.key === "books" ? view!.recon ? <ReconcileAccept state={view!.recon} engineLive={!!chip?.live} waiting={h.pending_commands.some((x) => x.kind === "accept_reconcile")} /> : <p>{NO_RECON}</p>
+                {r.key === "books" ? view!.recon ? <ReconcileAccept state={view!.recon} unread={view!.unread} engineLive={!!chip?.live} waiting={h.pending_commands.some((x) => x.kind === "accept_reconcile")} /> : <p>{NO_RECON}</p>
                   : <>{c?.text.map((x) => <p key={x.t} className={x.muted ? "muted" : undefined}>{x.t}</p>)}{!!c?.rows.length && <div className="kv"><Rows rows={c.rows} /></div>}</>}
               </Sheet></Fragment>); })}</ListCard>}
 

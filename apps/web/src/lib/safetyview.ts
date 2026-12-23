@@ -16,10 +16,12 @@ import { clock, dateEt, day } from "./fmt";
 import { type RowState, type ShadowFailing, haltFeedFrom, haltFeedView, shadowFailing, shadowFailingText } from "./haltfeed";
 import { clearedAt, clearedFrom, clockSkewText, commandEventText, dataLateText, haltClearedText, refusedPayloadText } from "./healthwords";
 import { nextAction } from "./nextaction";
-import { reconLine, reconcileFrom } from "./reconcile";
+import { reconLine, reconcileFrom, unreadIn } from "./reconcile";
 import { budgetText } from "./roomview";
 import { type CheckState, accountCheck, guardCheck, stopsCheck } from "./safetychecks";
 import { type StopFacts, endLine, holdingsLine } from "./stopfacts";
+import { decisionText } from "./nextdecision";
+import { serverNow } from "./serverclock";
 
 /** An age in words, for this page only (the dashboard shows no ages: stakeholder, 23 Nov 2026). Kept out of
  *  lib/derive.ts so it loads with this page, not with the first screen. */
@@ -46,10 +48,10 @@ export const procState = (v: unknown) => (typeof v !== "string" || !v ? "—"
  *  would do, not an order that exists now: whether a holding has a stop order is the book's to say (lib/stopfacts.ts). */
 export const WATCHDOG_TEXT = `A separate process on the same Mac. If ${NAME} goes quiet while the market is open, it cancels buys that have not filled `
   + "and puts an emergency stop order, 10% below the last price, only under stocks whose rule was tested with stop orders (Trend momentum was not: it sells by its list). "
-  + "At 15:55 ET it sells day-trade shares only. It does not sell the multi-day stocks.";
+  + "5 minutes before the close it sells day-trade shares only. It does not sell the multi-day stocks.";
 export const SAFETY_NET_TEXT = `If ${NAME} has not checked in for more than 3 minutes while the market is open, the database does the backup guard's job by itself, even if your Mac is off: `
   + "it cancels buys that have not filled and puts an emergency stop order only under stocks whose rule was tested with stop orders. "
-  + "At 15:56 ET it sells day-trade shares only. It does not sell the multi-day stocks.";
+  + "4 minutes before the close it sells day-trade shares only. It does not sell the multi-day stocks.";
 
 // M10 1.22 (#447): generated from src/kaibot/engine/event_names.py (one registry of event names)
 const EV: Record<string, string> = EVENT_LABELS;
@@ -100,7 +102,7 @@ export interface SafetyCheck { key: "engine" | "guard" | "deadman" | "account" |
 /** The engine chip's fields this page reads (the shell's engineChip). */
 interface Chip { live: boolean; asleep: boolean; text: string; sub: string }
 
-export function safetyView(o: { h: Health; dm: DeadmanState | null | undefined; run: Run; stops: StopFacts; chip: Chip & Record<string, unknown> }) {
+export function safetyView(o: { h: Health; dm: DeadmanState | null | undefined; run: Run; stops: StopFacts; chip: Chip & Record<string, unknown>; /** the page cannot know what kaibo does now (W9-3) */ lost?: boolean }) {
   const { h, run, stops, chip } = o;
   const engine = h.heartbeat.find((b) => b.process === "engine");
   const watchdog = h.heartbeat.find((b) => b.process === "watchdog");
@@ -143,17 +145,16 @@ export function safetyView(o: { h: Health; dm: DeadmanState | null | undefined; 
   ];
   // #1334 b: the live (not retired) multi-day rule's last decision and the next step (lib/nextaction.ts, the Home line)
   const rule = md?.rules.find((r) => !r.retired) ?? null;
-  const next = run.kind === "paper" ? nextAction({ run, detail: engine?.detail, engine: chip as never, events: h.events }) : null;
-  const rhythm = rule?.rule === "trend_momentum" ? "once a week" : rule?.rule === "mom_12_1_band" ? "once a month" : null;
+  const next = run.kind === "paper" ? nextAction({ run, detail: engine?.detail, engine: { live: chip.live, asleep: chip.asleep, journal: chip.journal === true, lost: o.lost === true }, events: h.events }) : null;
   const decision = rule ? {
     line: next ?? (rule.lastDecision ? `Last: after the close of ${day(rule.lastDecision)}` : "No decision yet"),
-    text: `${ruleName(rule.rule)} decides after a close${rhythm ? `, ${rhythm}` : ""}, and its orders go out near the next close (15:50 ET).`,
+    text: decisionText(rule.rule, serverNow()),
     rows: [{ k: "Last decision", v: rule.lastDecision ? `after the close of ${day(rule.lastDecision)}` : "none yet" }, ...(next ? [{ k: "Next", v: next.replace(/^Next: /, "") }] : [])] as Kv[],
   } : null;
   const recovered = h.events.filter((e) => e.type === "watchdog_recovered").map((e) => e.ts);
   const cleared = clearedFrom(h.events); // #483: a halt row stays on record after its halt was cleared
   return {
-    engine, beatTs, md, checks, decision, recon, dead,
+    engine, beatTs, md, checks, decision, recon, /** stocks with an order not read yet (lib/reconcile unreadText) */ unread: recon ? unreadIn(recon, h.events, run.id) : [], dead,
     shadow: shadowReviews(md, mine) as ShadowReview[], failing: shadowFailing(mine) as ShadowFailing[],
     pending: h.pending_commands.length ? `Waiting for ${NAME}: ${h.pending_commands.map((c) => commandText(c.kind)).join(", ")}` : null,
     halts: h.halts.slice(0, 12).map((x: Halt) => ({ x, at: `${dateEt(x.ts)} ${clock(x.ts)}`, why: x.reason ? engineWords(x.reason) : null,

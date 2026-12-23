@@ -50,7 +50,10 @@ export function dbUnreachable(e: unknown): boolean {
   return /failed to fetch|load failed|fetch failed|networkerror|network request failed|timed? ?out|timeout|\b50[234]\b|bad gateway|service unavailable|gateway time/i.test(msg);
 }
 export const DB_DOWN = `Can't reach ${NAME}'s database`;
-export const DB_DOWN_WHY = "This is the connection to the database, not the engine. The engine runs on its own.";
+/** W9-5 (audit 8): it answered, but with an error (too many clients, an expired sign-in, a function not found): as little
+ *  is known of the engine as with no answer at all. */
+export const DB_ERROR = `${NAME}'s database answered with an error`;
+export const DB_DOWN_WHY = "This is the database, not the engine. The engine runs on its own.";
 
 /** N12: one line in the position sheet and Home's details. */
 export const PRICE_SOURCE = "Live prices are from one exchange (IEX). The stop line and P&L use confirmed closing marks.";

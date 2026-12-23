@@ -8,7 +8,8 @@ import { DEADMAN_RUN_MAX_AGE_S, type DeadmanCheck, type DeadmanState } from "./d
 import { ageS } from "./derive";
 import { engineBlock } from "./entryblock";
 import { dateWord } from "./fmt";
-import { nextDecisionShort } from "./nextaction";
+import { nextDecisionShort } from "./nextdecision";
+import { DB_ERROR } from "./ownernotes";
 import { type ReconState, reconLine } from "./reconcile";
 import { FRESH_S } from "./safetychecks";
 import { type SafetyCheck, ageText } from "./safetyview";
@@ -19,7 +20,7 @@ export type HeroTone = "green" | "amber" | "red" | "grey";
 export interface Hero { tone: HeroTone; icon: "shieldTick" | "safety" | "pause" | "warn"; title: string; line: string;
   /** kaibo runs and may send orders: only then may the page say that it still sells */ sells: boolean }
 interface Chip { live: boolean; asleep: boolean; journal?: boolean; checking?: boolean; sub: string }
-export interface Link { offline: boolean; dbDown: boolean }
+export interface Link { offline: boolean; dbDown: boolean; /** it failed with an error answer, not at the connection */ answered?: boolean }
 
 /** A sentence's first letter; the app's name stays as it is written. */
 const cap = (s: string) => (s.startsWith(NAME) ? s : s.replace(/^./, (c) => c.toUpperCase())), end = (s: string) => s.replace(/[.\s]+$/, "");
@@ -32,12 +33,12 @@ export function lostSight(link: Link | null | undefined, beat: Beat): boolean {
 
 /** The status card's word and sentence; the first case that holds wins. "Not running" stands before a halt: a halt says
  *  "still sells", which is false while kaibo is off. */
-export function heroView(o: { run: Pick<Run, "kind" | "status">; chip: Chip; ts: TradingState | null; beat: Beat; lost: boolean; red: string[]; warn: string[] }): Hero {
+export function heroView(o: { run: Pick<Run, "kind" | "status">; chip: Chip; ts: TradingState | null; beat: Beat; lost: boolean; /** the database answered with an error */ answered?: boolean; red: string[]; warn: string[] }): Hero {
   const { run, chip, ts } = o, block = engineBlock(o.beat?.detail), sells = !o.lost && chip.live && block.state !== "halted";
   const say = (tone: HeroTone, title: string, line = "", icon?: Hero["icon"]): Hero => ({ tone, title, line, sells, icon: icon ?? (tone === "green" ? "shieldTick" : tone === "grey" ? "safety" : "warn") });
   if (run.kind === "replay") return say("grey", "Replay", "This is past data; nothing here sends orders.");
   if (!["scheduled", "running", "paused"].includes(run.status)) return say("grey", "Run ended", `${NAME} sends no orders for it. Start a new paper run in Settings › Runs and profiles.`);
-  if (o.lost) return say("grey", "Not known", `Connection lost. ${NAME} does not depend on this device.`);
+  if (o.lost) return say("grey", "Not known", o.answered ? `${DB_ERROR}. ${NAME} runs on its own.` : `Connection lost. ${NAME} does not depend on this device.`);
   if (chip.journal) return say("red", "Stopped", "Its journal is damaged. Needs you at the Mac.");
   if (chip.checking) return say("grey", "Checking");
   if (ts?.kind === "unknown") return say("amber", "Not known", `${cap(end(ts.reason))}.`);
@@ -51,6 +52,7 @@ export function heroView(o: { run: Pick<Run, "kind" | "status">; chip: Chip; ts:
     return say("amber", "Buying paused", chip.live ? `${why}${still}`.trim() : off, "pause");
   }
   if (chip.live && ts?.kind === "selling_only") return say("amber", "No new buys", `${cap(end(ts.reason))}.${ts.tone === "warn" ? still : ""}`);
+  if (ts?.waits) return say("amber", "Heads up", `${cap(ts.waits)}.`);
   if (o.warn.length) return say("amber", "Heads up", `${end(o.warn[0])}.`);
   if (chip.asleep) return say("green", "All good", off);
   const silent = !block.reported || block.state === null;

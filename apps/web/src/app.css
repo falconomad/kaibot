@@ -25,6 +25,8 @@ a { color: var(--sea-ink); text-decoration: none; }
 .serif { font-family: var(--font-ai); }
 .muted { color: var(--slate); }
 .gain { color: var(--gain); } .loss { color: var(--loss); } .flat { color: var(--slate); }
+/* what the page warns of (Safety's controls, Custom, the receipts): above the grey of the line it stands in */
+:is(p, span).warn-text { color: var(--warn-text); }
 .cap { font-size: var(--t-cap); letter-spacing: 0.08em; text-transform: uppercase; color: var(--stale); font-weight: 600; }
 .shell { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
 code { background: var(--paper); border: 1px solid var(--rule); border-radius: var(--r-tag); padding: var(--sp-hair) var(--sp-2); }
@@ -168,8 +170,8 @@ main { width: 100%; max-width: 1320px; margin: 0 auto; padding: var(--sp-8) max(
   transition: border-color var(--d-move) var(--ease), transform var(--d-move) var(--ease); }
 .card h2 { margin: 0 0 var(--sp-3); font-size: var(--t-md); font-weight: 600; letter-spacing: -0.01em; }
 .grid { display: grid; gap: var(--sp-5); grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
-.banner { border: 1px solid var(--rule); background: var(--ai-tint); padding: var(--sp-4) var(--sp-5); border-radius: var(--r-row); font-size: var(--t-sm); line-height: 1.5; }
-.banner.warn { background: var(--warn-tint); border-color: var(--warn-line); }
+.banner { border: 1px solid var(--rule); background: var(--surface); padding: var(--sp-4) var(--sp-5); border-radius: var(--r-row); font-size: var(--t-sm); line-height: 1.5; }
+.banner.warn { border-color: var(--warn-line); }
 .hero { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--t-hero); font-weight: 700; letter-spacing: -0.035em; line-height: 1.02; }
 .kv { display: grid; grid-template-columns: auto 1fr auto; gap: var(--sp-3) var(--sp-4); align-items: center; font-size: var(--t-sm); }
 .kv .v { font-variant-numeric: tabular-nums; text-align: right; font-weight: 500; }
@@ -274,7 +276,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--sea); }
 .center .card { width: min(440px, 100%); display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-8); animation: kb-in var(--d-base) var(--ease) both; }
 /* #1319 (UI-01): step 0 of Start over, and the warning on its last step, in the destructive style */
 .startover { border-color: var(--loss-line); }
-.startover-warn { border: 1px solid var(--loss-line); background: var(--loss-tint); border-radius: var(--r-row); padding: var(--sp-3) var(--sp-4); margin: var(--sp-2) 0; }
+.startover-warn { border: 1px solid var(--loss-line); border-radius: var(--r-row); padding: var(--sp-3) var(--sp-4); margin: var(--sp-2) 0; }
 .startover-actions { display: flex; flex-wrap: wrap; gap: var(--sp-3); margin-top: var(--sp-4); }
 .steps { display: flex; gap: var(--sp-2); flex-wrap: wrap; font-size: var(--t-sm); }
 .steps span { padding: var(--sp-2) var(--sp-3); border-radius: var(--r-pill); background: var(--surface); color: var(--stale); transition: color var(--d-slow) var(--ease), background-color var(--d-slow) var(--ease); }
@@ -383,7 +385,7 @@ tr.click:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; 
 .exp-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-tag); }
 .exp-limits { font-size: var(--t-cap); font-weight: 400; }
 .exp-rule + .exp-rule { border-top: 1px solid var(--rule); margin-top: var(--sp-3); padding-top: var(--sp-3); }
-.exp-ended { margin: var(--sp-3) 0 0; padding: var(--sp-3) var(--sp-3); border-radius: var(--r-input); font-size: var(--t-sm); background: var(--warn-tint); border: 1px solid var(--warn-line); }
+.exp-ended { margin: var(--sp-3) 0 0; padding: var(--sp-3) var(--sp-3); border-radius: var(--r-input); font-size: var(--t-sm); border: 1px solid var(--warn-line); }
 .exp-note { margin: var(--sp-3) 0 0; padding: var(--sp-3) var(--sp-3); border-radius: var(--r-input); font-size: var(--t-sm); background: var(--surface-2); }
 
 /* #130: the multi-day book's check strip (its page layout went with the v4 pages; 25 Nov: unused rules removed). */

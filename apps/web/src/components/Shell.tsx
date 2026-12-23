@@ -24,7 +24,7 @@ import { engineClock } from "../lib/engineclock";
 import { exitKinds } from "../lib/engineevents";
 import { type Experiment, experimentTag, experimentsFrom, multiDayFrom } from "../lib/experiment";
 import { ExperimentSheetBody, engineDetail } from "./Experiment";
-import { ruleName } from "../lib/explain";
+import { ruleName } from "../lib/rulenames";
 import { type StopFacts, holdingsLine, stopFacts } from "../lib/stopfacts";
 import { Sheet } from "./SheetLater";
 import { NavMenu } from "./NavMenu";
@@ -38,7 +38,7 @@ import { KeptPages, slotOf } from "./KeptPages";
 import { type HealthEvent, JOURNAL_REASON, journalDamaged } from "../lib/journalstop";
 import { EVERY, type Freshness, freshness } from "../lib/freshness";
 import { FreshNote } from "./Fresh";
-import { DB_DOWN, DB_DOWN_WHY, dbUnreachable, hostOf, lastSeenText } from "../lib/ownernotes";
+import { DB_DOWN, DB_DOWN_WHY, DB_ERROR, dbUnreachable, hostOf, lastSeenText } from "../lib/ownernotes";
 import { AHEAD_S, serverNow } from "../lib/serverclock";
 
 /** Required attribution for the company logos (AllInvestView's free ticker-logo CDN, stakeholder 18 Nov 2026): one
@@ -257,9 +257,9 @@ const STATE_TEXT: Record<string, string> = {
   starting: "Starting", error: "Error, retrying", preparing: "Loading price history",
 };
 
-/** M-2 (#1279): this page's own link: the device is offline, or the last read of the database failed at the
- *  connection. `since`: the time of the last good answer (ms), or null. */
-export interface PageLink { offline: boolean; dbDown: boolean; since: number | null }
+/** M-2 (#1279): this page's own link: the device is offline, or the last read of the database failed.
+ *  `answered`: it failed with an answer, an error of any code. `since`: the time of the last good answer (ms), or null. */
+export interface PageLink { offline: boolean; dbDown: boolean; answered?: boolean; since: number | null }
 export interface EngineChip { dot: string; text: string; sub: string; live: boolean;
   /** M-2: the page lost its connection; the engine's state is unknown, not "off" */
   lost?: boolean;
@@ -288,9 +288,9 @@ export function engineChip(o: Overview | undefined, run: Run, events?: HealthEve
   // limit it says nothing about the engine. "Connection lost", amber, never "off" or "needs you".
   if (link && (link.offline || link.dbDown) && (!beat || (nowMs - new Date(beat.ts).getTime()) / 1000 > 90)) {
     const since = link.since !== null ? ` since ${atClock(link.since)}` : "";
-    const what = link.offline ? "this device is offline" : `no answer from ${NAME}'s database`;
-    return { dot: "var(--stale)", text: "Connection lost", sub: `${what}${since}`, live: false, asleep: false, lost: true,
-      note: `Connection lost: ${what}${since}. Whether ${NAME} is running is unknown here, not off; it does not depend on this device.` };
+    const what = link.offline ? "this device is offline" : link.answered ? DB_ERROR : `no answer from ${NAME}'s database`, text = link.answered && !link.offline ? "State unknown" : "Connection lost";
+    return { dot: "var(--stale)", text, sub: `${what}${since}`, live: false, asleep: false, lost: true,
+      note: `${text}: ${what}${since}. Whether ${NAME} is running is unknown here, not off; it does not depend on this device.` };
   }
   if (journalDamaged(events, beat))
     return { dot: "var(--fail)", text: "Stopped — journal damaged", sub: "needs you at the Mac", live: false, asleep: false,
@@ -522,16 +522,16 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   const o = stored ? undefined : overview.data;
   const events = healthQ.data?.events;
   // M-2 (#1279): the page's own connection, so a lost link never reads as the engine being off
-  const dbDown = !!o && overview.isError && dbUnreachable(overview.error);
+  const dbDown = !!o && overview.isError, answered = dbDown && !dbUnreachable(overview.error);
   // W8-1: a list of runs that could not be read again is kept, and said to be old
   const gone = dbDown ? overview.error : runs.isError ? runs.error : null;
-  const link: PageLink = { offline: !online, dbDown, since: overview.dataUpdatedAt || null };
+  const link: PageLink = { offline: !online, dbDown, answered, since: overview.dataUpdatedAt || null };
   // #1326: no answer because the request failed is not "checking" either: the engine's state is unknown here
   const chip: EngineChip = !o && overview.isError && online
     ? { dot: "var(--stale)", text: "State unknown", sub: "the dashboard got no answer", live: false, asleep: true, note: "" }
     : engineChip(o, run, events, serverNow(), link);
   // #1326: until the first answer the trading line is not computed (it would read "Off"); the chip says "Checking…"
-  const ts = run.kind === "paper" && tsm && (o || !online) ? tsm.tradingState(run, o, events, serverNow(), online, dbDown ? link.since ?? NaN : null) : null;
+  const ts = run.kind === "paper" && tsm && (o || !online) ? tsm.tradingState(run, o, events, serverNow(), online, dbDown ? link.since ?? NaN : null, answered) : null;
   const last = o?.daily.at(-1);
   const c = o ? curve(run.amount_usd, o.daily) : [];
   const live = run.kind === "paper" ? livePot(run, o, bookQ.data) : null;
@@ -609,7 +609,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
       {/* N9 (#724): the overview failed at the connection while older figures stay on screen: the database, not the engine */}
       {gone && (
         <div className="riskstrip warn db-down" role="status">
-          <b>{dbUnreachable(gone) ? DB_DOWN : "Your runs couldn't be read again"}:</b> the figures below may be behind. {dbUnreachable(gone) ? DB_DOWN_WHY : null} {holdingsLine(stops, NAME)}
+          <b>{answered ? DB_ERROR : dbUnreachable(gone) ? DB_DOWN : "Your runs couldn't be read again"}:</b> the figures below may be behind. {answered || dbUnreachable(gone) ? DB_DOWN_WHY : null} {holdingsLine(stops, NAME)}
           {" "}<button type="button" className="link-btn" onClick={() => { void overview.refetch(); if (runs.isError) void runs.refetch(); }}>Try again</button>
         </div>
       )}

@@ -2,10 +2,12 @@
 // sheet that names the count, the value and the real time the sales go out; "Pause buying" leaves a receipt. Labels
 // only: the commands sent are the same (`flatten_and_stop`, `pause`, `resume`). Pure: unit-tested in controlwords.test.ts.
 import type { Heartbeat, Overview } from "./api";
+import { lastPauseCommand } from "./pausewords";
 import { addDays, closeMin, isTradingDay, OPEN_MIN } from "./nyse";
 import { clock, dateWord } from "./fmt";
 import { NAME } from "../brand/brand";
 import type { TradingState } from "./tradingstate";
+export * from "./pausewords";
 
 /** Where the engine's state is not known; components/SafetyFallback.tsx says the same in its own copy (it is in the first load). */
 export const CANT_TELL = `This page can't tell whether ${NAME} is running. The orders go out once it runs and the market is open.`;
@@ -73,36 +75,6 @@ export function flattenWords(o: { newRun?: boolean; stocks: number | null; value
 }
 
 export type PauseLine = { text: string; tone: "calm" | "warn" } | null;
-
-/** The newest pause or resume that the engine has not applied yet (null: none). The engine applies the queue in the
- *  order it was sent (engine/commands.py, `order=id.asc`), one after the other in one pass, so the newest of the pair
- *  is the state the run ends up in. */
-export function lastPauseCommand(pending: Overview["pending_commands"]): Overview["pending_commands"][number] | null {
-  const mine = pending.filter((p) => p.kind === "pause" || p.kind === "resume");
-  if (!mine.length) return null;
-  return mine.reduce((a, b) => (Date.parse(b.ts) >= Date.parse(a.ts) ? b : a));
-}
-
-/** What the main button says while its command waits for the engine. */
-export const SENT_LABEL = { pause: "Pause sent", resume: "Resume sent" } as const;
-
-export interface PauseControl {
-  /** the command the button sends */ kind: "pause" | "resume";
-  label: string;
-  /** true: the button takes back a pause or resume that is still waiting for the engine */ takesBack: boolean;
-}
-
-/** W6-1 (#1575): the pause button follows the state the run is headed for, not only the state it is in. While a
- *  resume waits for the engine, the button sends a pause ("Stay paused"): there is no cancel for a queued command
- *  (kb_command), but the engine applies both in order in one pass, so the run stays paused and buys nothing between
- *  them. The same for a waiting pause ("Keep buying"). */
-export function pauseControl(o: { paused: boolean; pending: Overview["pending_commands"] }): PauseControl {
-  const last = lastPauseCommand(o.pending);
-  const headedPaused = last ? last.kind === "pause" : o.paused;
-  const takesBack = !!last && headedPaused !== o.paused;
-  if (headedPaused) return { kind: "resume", label: takesBack ? "Keep buying (take back the pause)" : "Resume buying", takesBack };
-  return { kind: "pause", label: takesBack ? "Stay paused (take back the resume)" : "Pause buying", takesBack };
-}
 
 /** The line under "Pause buying" / "Resume buying": sent, then applied (with the time the engine applied it when the
  *  page saw the change happen), and what pausing means for the weekly rule. */

@@ -1,6 +1,6 @@
 // Home's holding rows as data: which stocks, their value, their gain and today's change, and which three to show.
 import { type Book, holdingView } from "./book";
-import { ruleName } from "./explain";
+import { ruleName } from "./rulenames";
 import { type PricedBook, markOf } from "./marks";
 
 export interface HoldingRowData { key: string; symbol: string; value: number; gain: number | null; to: string;

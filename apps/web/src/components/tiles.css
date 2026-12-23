@@ -27,15 +27,11 @@
 :root[data-theme="light"] .lc-row .pf-ill-k { fill: #40454f; } /* token-exempt: as above */
 
 /* a card with its icon in a tone (Controls, Settings' short pages): the card itself is plain */
-.card.ti-card .muted, .ti-panel .muted { color: var(--slate); }
+.card.ti-card .muted { color: var(--slate); }
 .ti-head { display: flex; align-items: center; gap: var(--sp-3); margin: 0 0 var(--sp-3); }
 .ti-head h2 { flex: 1; min-width: 0; margin: 0; }
 .card.ti-card button:not(.primary, .destructive, .kb-tog, [role=radio]), .card.ti-card a.btn:not(.primary) { background: var(--surface); }
 .card.ti-card :is(p, li, span) > a:not(.btn) { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
-
-/* the page's one status sentence as a banner */
-.ti-panel { display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--tl); border-radius: var(--r-row); color: var(--ink);
-  background: linear-gradient(135deg, var(--tf), var(--tt)), var(--tf); }
 
 @media (prefers-reduced-motion: reduce) { .ti-tick { animation: none; } }
 

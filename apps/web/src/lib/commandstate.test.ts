@@ -164,3 +164,32 @@ describe("the words of a sale just sent", () => {
     expect(look(m, { ...f, now, overview: read }).sale.text).toMatch(/within about 10 seconds\.$/);
   });
 });
+
+describe("one key sent twice (#2097)", () => {
+  const f = (now: number, over: Partial<Facts> = {}): Facts => ({ now, mark: { page: "p", n: 1 }, skew: 0, run: { id: 1, status: "running" }, overview: null, sending: null, ...over });
+  const M = { page: "p", n: 2 };
+  it("5: an answer to a retry says only that it was sent; the button is back two minutes after the first try, with a new key", () => {
+    let m = ask(NOTHING, f(T0), "flatten_and_stop", "k").memory;
+    const again = ask(m, f(T0 + 100_000), "flatten_and_stop", "k2"); expect(again.key).toBe("k");
+    m = answered(again.memory, "k", T0 + 101_000, M);
+    const v = look(m, f(T0 + 102_000)).sale;
+    expect(v).toMatchObject({ on: false, state: "unknown" }); expect(v.text).toMatch(/^Sell everything was sent at .* What became of it could not be read yet\.$/);
+    expect(look(m, f(T0 + HOLD_MS)).sale).toMatchObject({ on: true, again: true });
+    expect(ask(m, f(T0 + HOLD_MS), "flatten_and_stop", "k3").key).toBe("k3");
+    // the same for a pause
+    let w = ask(NOTHING, f(T0), "pause", "p").memory; w = answered(ask(w, f(T0 + 50_000), "pause", "p2").memory, "p", T0 + 51_000, M);
+    expect(look(w, f(T0 + 60_000)).main).toMatchObject({ label: "Pause sent", on: false }); expect(look(w, f(T0 + HOLD_MS)).main).toMatchObject({ label: "Pause buying", on: true });
+  });
+  it("6: two tabs send the same sale; one is refused, in either order: what the other sent is still known", () => {
+    for (const kind of ["flatten_and_stop", "pause"] as const) {
+      const a = ask(NOTHING, f(T0), kind, "k"), b = ask(a.memory, f(T0 + 50), kind, "k2"), knows = (m: Memory) => (kind === "pause" ? m.pause?.key : m.sales[0]?.key);
+      expect(b.key).toBe("k");
+      // the first tab is refused, then the second is answered
+      const one = refused(b.memory, NOTHING, "k"); expect(knows(one)).toBe("k"); expect(knows(answered(one, "k", T0 + 900, M))).toBe("k");
+      // the first is answered, then the second is refused
+      const two = refused(answered(b.memory, "k", T0 + 900, M), a.memory, "k"); expect(knows(two)).toBe("k"); expect(kind === "pause" ? two.pause!.at : two.sales[0].at).toBe(T0 + 900);
+      // both refused: nothing was sent, nothing is known
+      expect(refused(refused(b.memory, NOTHING, "k"), a.memory, "k")).toEqual(NOTHING);
+    }
+  });
+});

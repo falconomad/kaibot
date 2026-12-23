@@ -1,7 +1,8 @@
 // N1 / N2 (docs/design/ui_after_engine_v3.md): every state of the trading-state line, and "reason not reported".
 import { describe, expect, it } from "vitest";
 import type { Heartbeat, Overview, Run } from "./api";
-import { JOURNAL_REASON, LABEL_TINY, MARKET_SHORT, MARKET_TINY, NOTHING_BLOCKS, NOT_REPORTED, UNKNOWN, journalDamaged, marketSession, shortLine, tradingLine, tradingState, type HealthEvent } from "./tradingstate";
+import { JOURNAL_REASON, LABEL_TINY, MARKET_SHORT, MARKET_TINY, NOTHING_BLOCKS, NOT_REPORTED, UNKNOWN, journalDamaged, marketSession, shortLine, tradingLine, tradingState } from "./tradingstate";
+import type { HealthEvent } from "./journalstop";
 import { BLOCK_CODES } from "./entryblock";
 
 const run = (over: Partial<Run> = {}): Run => ({ id: 1, created_at: "2026-11-02T14:00:00Z", amount_usd: 10_000, status: "running",
@@ -382,7 +383,7 @@ describe("the market's session, for the phones' compact line (27 Nov 2026)", () 
     expect(shortLine(sell, "after_hours", "tinier")).toBe("Sell only · After");
     expect(shortLine(h, "closed", "tinier")).toBe("Running"); // #1336 a: no bare "Closed" at 380 px and under
     expect(MARKET_TINY).toEqual({ pre_market: "Pre", open: "Open", early_close: "Early", after_hours: "After", closed: "", holiday: "Holiday" });
-    expect(LABEL_TINY).toEqual({ buying: "Buying", running: "Running", holding: "Holding", selling_only: "Sell only", stopped: "Stopped", not_running: "Off",
+    expect(LABEL_TINY).toEqual({ buying: "Buying", running: "Running", holding: "Holding", selling_only: "Sell only", stopped: "Stopped", not_running: "Off", heads_up: "Heads up",
       offline: "Offline", unknown: "Unknown" });
   });
 });
