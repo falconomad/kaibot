@@ -113,6 +113,26 @@ describe("the sign-up", () => {
     }
   });
 
+  it("new statements are shown from the start: the record never names one that was not on screen", async () => {
+    await open(); await toAgreement(); await tick(0); await tick(1);
+    rec.rpc.mockResolvedValue({ required: true, ok: true, docs: { ...DOCS, statements: { ...DOCS.statements, sha256: "s2" } } });
+    await tap("Agree and create account");
+    expect(rec.otp).not.toHaveBeenCalled();
+    expect(text(q("h1"))).toBe("There is no real money here.");
+    expect(text(q('[role="alert"]'))).toBe(W.updated);
+    for (let i = 0; i < 4; i++) await tap("Next");
+    await tap("Set up my account"); await tap("Read the agreement"); await tick(0); await tick(1); await tap("Agree and create account");
+    expect(rec.otp.mock.calls[0][0].options.data.agreement.statements).toBe("s2");
+  });
+
+  it("an invite withdrawn on the way leads back to a field for another code", async () => {
+    await open(); await toAgreement(); await tick(0); await tick(1);
+    rec.rpc.mockResolvedValue({ required: true, ok: false, docs: null });
+    await tap("Agree and create account");
+    expect(q("#code")).not.toBeNull();
+    expect(text(q('[role="alert"]'))).toContain("That code can't be used");
+  });
+
   it("a wrong email is refused in words, and the way back keeps what was typed", async () => {
     rec.otp.mockResolvedValue({ error: { code: "unexpected_failure", message: "Database error saving new user" } });
     await open(); await toAgreement(); await tick(0); await tick(1);
@@ -156,7 +176,7 @@ describe("a member's page", () => {
     await tap("Download");
     const [name, body, kind] = rec.save.mock.calls[0];
     expect([name, kind]).toEqual(["kaibo-agreement-1.0.txt", "text/plain"]);
-    for (const w of ["14. Law", "Privacy notice, version 1.0", "Fingerprint (SHA-256): t1", "2026-12-28T15:42:00Z"]) expect(body).toContain(w);
+    for (const w of [DOCS.terms.body.trimEnd(), DOCS.privacy.body.trimEnd(), "Privacy notice, version 1.0", "Fingerprint (SHA-256): t1", "2026-12-28T15:42:00Z"]) expect(body).toContain(w);
   });
   it("new terms come before anything else, say what changed, and a no keeps the old version", async () => {
     await page(mine({ ask: true, docs: NEW }));
@@ -166,6 +186,7 @@ describe("a member's page", () => {
     await tap("I don't agree");
     expect(rec.rpc).toHaveBeenLastCalledWith("kb_agreement_decline", { p_sha256: "t2", p_app: "web" });
     expect(text()).toContain("You kept version 1.0");
+    expect(document.activeElement).toBe(q("#mem-h"));
     rec.rpc.mockResolvedValue(mine({ agreed: { ...NEW.terms, at: "2027-01-02T10:00:00Z" }, docs: NEW }));
     await tap("See version 1.1"); await tap("I agree to version 1.1");
     expect(rec.rpc).toHaveBeenLastCalledWith("kb_agreement_accept", { p_sha256: "t2", p_adult: null, p_app: "web" });
@@ -178,6 +199,29 @@ describe("a member's page", () => {
     expect(text(q('[role="alert"]'))).toBe(W.both);
     await tick(0); await tick(1); await tap("Agree");
     expect(rec.rpc).toHaveBeenLastCalledWith("kb_agreement_accept", { p_sha256: "t1", p_adult: true, p_app: "web" });
+  });
+  it("says which version each change came with when one was skipped, and offers a new privacy notice", async () => {
+    const two = { ...NEW, terms: { ...NEW.terms, version: "1.2", changes: [{ title: "A", before: "1", after: "2", version: "1.1" }, { title: "B", before: "3", after: "4", version: "1.2" }] } };
+    await page(mine({ ask: true, docs: two }));
+    expect(text()).toContain("Since version 1.1"); expect(text()).toContain("Since version 1.2");
+    await page(mine({ docs: { ...DOCS, privacy: { ...DOCS.privacy, version: "1.1", sha256: "p2" } } }));
+    expect(text()).toContain("The privacy notice is now version 1.1.");
+  });
+  it("an answer whose reply was lost is read back, not called unsaved", async () => {
+    await page(mine({ ask: true, docs: NEW }));
+    rec.rpc.mockImplementation(async (fn) => { if (fn === "kb_my_agreement") return mine({ docs: NEW }); throw new Error("no answer"); });
+    await tap("I don't agree");
+    expect(text()).toContain("Welcome, Sam");
+  });
+  it("a delete whose reply was lost signs out only when the server says the account is gone", async () => {
+    for (const member of [true, false]) {
+      rec.rpc.mockReset(); rec.signOut.mockClear();
+      await page(mine()); await tap("Delete my account");
+      rec.rpc.mockImplementation(async (fn) => { if (fn === "kb_me") return { member }; throw new Error("not authorised"); });
+      await doing(() => { q<HTMLButtonElement>("button.destructive")!.click(); }); await settle();
+      expect(rec.signOut).toHaveBeenCalledTimes(member ? 0 : 1);
+      if (member) expect(text(q('[role="alert"]'))).toContain("couldn't confirm");
+    }
   });
   it("deletes the account only after a second, plain question", async () => {
     await page(mine());

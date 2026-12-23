@@ -1,7 +1,7 @@
 /* An invited member's page (pages/Member.tsx): the agreement and the answers to a new one */
 .mem { display: grid; gap: var(--sp-4); width: min(560px, 100%); }
 .mem .card { width: 100%; box-sizing: border-box; }
-.mem-h1 { margin: 0; font-size: var(--t-xl); line-height: 1.15; font-weight: 600; letter-spacing: -0.02em; text-wrap: balance; }
+.mem-h1 { margin: 0; font-size: var(--t-xl); line-height: 1.15; font-weight: 600; letter-spacing: -0.02em; text-wrap: balance; outline: none; }
 .mem-h2 { margin: 0; font-size: var(--t-lg); font-weight: 600; }
 .mem-rows { margin: 0; }
 .mem-rows > div { display: flex; justify-content: space-between; gap: var(--sp-4); padding: var(--sp-3) 0; border-top: 1px solid var(--rule); }

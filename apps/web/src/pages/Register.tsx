@@ -97,7 +97,7 @@ export function Register({ search = typeof window === "undefined" ? "" : window.
       <span className="sk sk-line" /><span className="sk sk-box" style={{ height: 180 }} /></div></div>;
   }
   if (gate?.required) {
-    return <Suspense fallback={<Skeleton variant="center" />}><SignUp code={code} docs={gate.ok ? gate.docs : null} words={{ notUsable: NOT_USABLE, refused: REFUSED }} /></Suspense>;
+    return <Suspense fallback={<Skeleton variant="center" />}><SignUp code={code} docs={gate.ok ? gate.docs : null} typed={{ name, email }} words={{ notUsable: NOT_USABLE, refused: REFUSED }} /></Suspense>;
   }
   return (
     <div className="center">

@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supa } from "../lib/api";
 import { NAME } from "../brand/brand";
-import { AGREE_WORDS as W, type MyAgreement, acceptAgreement, agreementFile, dayTime, declineAgreement, deleteAccount, longDay, myAgreement } from "../lib/agreement";
-import { said } from "../lib/writes";
+import { AGREE_WORDS as W, type MyAgreement, acceptAgreement, accountGone, agreementFile, dayTime, declineAgreement, deleteAccount, longDay, myAgreement } from "../lib/agreement";
 import { download } from "../lib/statement";
 import { AgreementText } from "../components/AgreementText";
 import { InviteCard } from "../components/InviteCard";
@@ -26,13 +25,17 @@ export function Member({ name, canInvite }: { name: string | null; canInvite: bo
   const [failed, setFailed] = useState(false);
   const load = useCallback(() => { setFailed(false); myAgreement().then(setMine, () => { setMine(null); setFailed(true); }); }, []);
   useEffect(load, [load]);
+  // an answer replaces the page: a screen reader hears where it is now
+  const page = useRef<HTMLHeadingElement>(null), asked = useRef(false);
+  const ask = mine?.ask === true;
+  useEffect(() => { if (asked.current && !ask) page.current?.focus(); asked.current = ask; }, [ask]);
   if (mine === undefined) return <Skeleton variant="center" />;
   if (mine?.ask && mine.docs) return <Ask mine={mine} done={setMine} />;
   return (
     <div className="center">
       <div className="mem">
         <section className="card" aria-labelledby="mem-h">
-          <h1 id="mem-h" className="mem-h1">{name ? `Welcome, ${name}` : "Welcome"}</h1>
+          <h1 id="mem-h" ref={page} tabIndex={-1} className="mem-h1">{name ? `Welcome, ${name}` : "Welcome"}</h1>
           <p className="muted">You're registered. {NAME}'s dashboard is the owner's private paper run, and it isn't shared
             with other accounts yet. When it is, it'll appear here; you don't need to do anything.</p>
           {failed && <p className="muted" role="status">Your agreement couldn't load. <button type="button" onClick={load}>Try again</button></p>}
@@ -48,12 +51,12 @@ export function Member({ name, canInvite }: { name: string | null; canInvite: bo
 
 /** The copy we keep, theirs to read and save; and, after a no, the newer version they can still agree to. */
 function Copy({ mine, done }: { mine: MyAgreement; done: (m: MyAgreement | null) => void }) {
-  const [open, setOpen] = useState(false), [again, setAgain] = useState(false);
+  const [open, setOpen] = useState(false), [again, setAgain] = useState(false), [notice, setNotice] = useState(false);
   const { agreed, privacy, docs } = mine;
   if (!agreed) return null;
   const file = agreementFile(mine);
   const newer = docs && docs.terms.sha256 !== agreed.sha256 ? docs.terms : null;
-  if (again && newer) return <Sheet open onClose={() => setAgain(false)} title={`Version ${newer.version}`}><AskBody mine={mine} done={done} later /></Sheet>;
+  const notes = docs && privacy && docs.privacy.sha256 !== privacy.sha256 ? docs.privacy : null;
   return (
     <section className="card" aria-labelledby="mem-ag">
       <h2 id="mem-ag" className="mem-h2">What we agreed</h2>
@@ -67,6 +70,9 @@ function Copy({ mine, done }: { mine: MyAgreement; done: (m: MyAgreement | null)
         <button type="button" onClick={() => { if (file) download(file.name, file.body, "text/plain"); }}>Download</button>
       </div>
       {newer && <p className="muted mem-note">You kept version {agreed.version}. <button type="button" onClick={() => setAgain(true)}>See version {newer.version}</button></p>}
+      {notes && <p className="muted mem-note">The privacy notice is now version {notes.version}. <button type="button" onClick={() => setNotice(true)}>Read it</button></p>}
+      {newer && <Sheet open={again} onClose={() => setAgain(false)} title={`Version ${newer.version}`}><AskBody mine={mine} done={done} later /></Sheet>}
+      {notes && <Sheet open={notice} onClose={() => setNotice(false)} title="Privacy notice"><p className="muted">Version {notes.version}, {longDay(notes.published_at)}</p><AgreementText doc={notes} level={3} /></Sheet>}
       <Sheet open={open} onClose={() => setOpen(false)} title="What we agreed">
         <h3 className="mem-h2">Terms of use</h3><p className="muted">Version {agreed.version}, {longDay(agreed.published_at)}</p><AgreementText doc={agreed} level={3} />
         {privacy && <><h3 className="mem-h2">Privacy notice</h3><p className="muted">Version {privacy.version}, {longDay(privacy.published_at)}</p><AgreementText doc={privacy} level={3} /></>}
@@ -105,21 +111,20 @@ function AskBody({ mine, done, later = false }: { mine: MyAgreement; done: (m: M
     try {
       done(yes ? await acceptAgreement(terms.sha256, old ? null : adult) : await declineAgreement(terms.sha256));
       return;
-    } catch (e) {
-      // newer terms came while this was open: show those, with empty boxes
-      if (/read them again/.test(String((e as Error).message))) {
-        const now = await myAgreement().catch(() => null);
-        if (now) { setAgree(false); setAdult(false); setErr(W.updated); setBusy(false); done(now); return; }
-      }
-      setErr(said(e, "Your answer wasn't saved. Check your connection and try again."));
+    } catch {
+      // the answer may have arrived although its reply did not, or newer terms came while this was open: look again
+      const now = await myAgreement().catch(() => null);
+      if (now && (!now.ask && !later || now.agreed?.sha256 === terms.sha256)) { done(now); return; }
+      if (now?.docs && now.docs.terms.sha256 !== terms.sha256) { setAgree(false); setAdult(false); setErr(W.updated); setBusy(false); done(now); return; }
+      setErr("Your answer wasn't saved. Check your connection and try again.");
     }
     setBusy(false);
   }
   return (
     <div className="mem-ask">
       {changes.map((c, i) => (
-        <section key={i} className="mem-change"><h2 className="mem-h2">{c.title}</h2>
-          {c.before && <p><b>Until now</b>{c.before}</p>}{c.after && <p data-new><b>New</b>{c.after}</p>}</section>
+        <section key={i} className="mem-change"><h2 className="mem-h2">{c.title}</h2>{c.version && new Set(changes.map((x) => x.version)).size > 1 && <p>Since version {c.version}</p>}
+          {c.before && <p><b>Before</b>{c.before}</p>}{c.after && <p data-new><b>New</b>{c.after}</p>}</section>
       ))}
       {all ? <AgreementText doc={terms} /> : <button type="button" onClick={() => setAll(true)}>Read all of version {terms.version}</button>}
       {!old && <>
@@ -140,9 +145,10 @@ function Leave() {
   async function leave() {
     setBusy(true); setErr("");
     try {
-      if (await deleteAccount()) { await supa.auth.signOut({ scope: "local" }); return; }
-      setErr("Your account wasn't deleted. Try again.");
-    } catch (e) { setErr(said(e, "Your account wasn't deleted. Check your connection and try again.")); }
+      // a delete whose reply was lost has still happened: ask who we are before saying that it has not
+      if (await deleteAccount().catch(() => null) || await accountGone()) { await supa.auth.signOut({ scope: "local" }); return; }
+    } catch { /* below */ }
+    setErr("We couldn't confirm that your account was deleted. Check your connection and try again.");
     setBusy(false);
   }
   return (

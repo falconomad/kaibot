@@ -20,12 +20,12 @@ export interface SignUpWords { notUsable: string; refused: string }
 
 const Brand = () => <div className="brand-row"><Logo animate idle large /><span className="pill">PAPER</span></div>;
 
-export function SignUp({ code: first, docs: given, words }: { code: string; docs: AgreementDocs | null; words: SignUpWords }) {
+export function SignUp({ code: first, docs: given, words, typed }: { code: string; docs: AgreementDocs | null; words: SignUpWords; typed?: { name: string; email: string } }) {
   const [code, setCode] = useState(first);
   const [docs, setDocs] = useState(given);
   const [step, setStep] = useState<Step>("invite");
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const [name, setName] = useState(typed?.name ?? "");
+  const [email, setEmail] = useState(typed?.email ?? "");
   const [agree, setAgree] = useState(false);
   const [adult, setAdult] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -58,9 +58,11 @@ export function SignUp({ code: first, docs: given, words }: { code: string; docs
   /** The texts as they are now. True when they are still the ones on screen; otherwise the page says what happened. */
   async function stillCurrent(was: AgreementDocs): Promise<boolean> {
     const now = await agreementForInvite(code);
-    if (!now?.ok || !now.docs) { setErr(words.notUsable); return false; }
+    if (!now?.ok || !now.docs) { setDocs(null); setStep("invite"); setErr(words.notUsable); return false; } // the first page asks for another code
     if (sameTexts(was, now.docs)) return true;
     setDocs(now.docs); setAgree(false); setAdult(false); setErr(W.updated);
+    // the record says which statements were shown: new ones are shown first, from the start
+    if (was.statements.sha256 !== now.docs.statements.sha256 && sections(now.docs.statements.body).length) setStep(0);
     window.scrollTo?.(0, 0);
     return false;
   }
@@ -107,6 +109,7 @@ export function SignUp({ code: first, docs: given, words }: { code: string; docs
       <Page key={step} onSubmit={(e) => { e.preventDefault(); go(step + 1 < said.length ? step + 1 : "details"); }}
         top={<><div className="su-wide"><Brand /></div><div className="su-bars" role="img" aria-label={`Statement ${step + 1} of ${said.length}`}>{said.map((_, i) => <span key={i} data-on={i <= step || undefined} />)}</div></>}
         foot={<div className="su-two">{back(step ? step - 1 : "invite")}<button className="primary">{step + 1 < said.length ? "Next" : "Set up my account"}</button></div>}>
+        {alert}
         <div className="su-say"><StatementArt index={step} />
           <div className="su-say-words">{head(s.title)}{s.blocks.map((b, i) => <p className="su-lead" key={i}>{b.kind === "p" ? b.text : b.items.join(" ")}</p>)}</div></div>
       </Page>

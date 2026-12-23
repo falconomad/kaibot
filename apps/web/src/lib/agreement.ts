@@ -5,7 +5,7 @@
 import { optionalRpc } from "./api";
 import { NAME } from "../brand/brand";
 
-export interface TextChange { title: string; before: string; after: string }
+export interface TextChange { title: string; before: string; after: string; version?: string }
 export interface AgreementDoc { version: string; published_at: string; body: string; sha256: string; changes: TextChange[] }
 export interface AgreementDocs { terms: AgreementDoc; privacy: AgreementDoc; statements: AgreementDoc }
 /** What sign-up needs for this invite code. `docs` only for an open invite, once terms are published. */
@@ -19,6 +19,8 @@ export const acceptAgreement = (sha256: string, adult: boolean | null, app: "web
   optionalRpc("kb_agreement_accept", { p_sha256: sha256, p_adult: adult, p_app: app }) as Promise<MyAgreement | null>;
 export const declineAgreement = (sha256: string, app: "web" | "ios" | "android" = "web") =>
   optionalRpc("kb_agreement_decline", { p_sha256: sha256, p_app: app }) as Promise<MyAgreement | null>;
+/** After a delete without a clear answer: true only when the server says that this account is no member any more. */
+export const accountGone = async () => { const me = await (optionalRpc("kb_me") as Promise<{ member?: boolean } | null>).catch(() => null); return me !== null && me.member === false; };
 export const deleteAccount = () => optionalRpc("kb_account_delete") as Promise<boolean | null>;
 
 /** What the sign-up sends along: the texts that were on screen, by fingerprint. The database refuses any other. */
@@ -50,11 +52,11 @@ export function sections(body: string): Section[] {
 export const longDay = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 export const dayTime = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
-/** The copy a member keeps: a plain text file with both texts, the time and the fingerprints. */
+/** The copy a member keeps: both texts letter for letter, so each still matches its fingerprint, and the time. */
 export function agreementFile(m: MyAgreement): { name: string; body: string } | null {
   if (!m.agreed) return null;
   const doc = (title: string, d: AgreementDoc) => [`${title}, version ${d.version}, published ${longDay(d.published_at)}`,
-    `Fingerprint (SHA-256): ${d.sha256}`, "", d.body.replace(/^## /gm, "").trim(), ""];
+    `Fingerprint (SHA-256): ${d.sha256}`, "----- text -----", d.body.replace(/\n$/, ""), "----- end -----", ""];
   return { name: `${NAME}-agreement-${m.agreed.version}.txt`, body: [`What we agreed`, `You agreed to the terms of use on ${dayTime(m.agreed.at)} (${m.agreed.at}).`,
     "", ...doc("Terms of use", m.agreed), ...(m.privacy ? ["", ...doc("Privacy notice", m.privacy)] : [])].join("\n") };
 }
