@@ -20,7 +20,9 @@ export const STAND_IN = { title: "Part of the Safety page couldn't load.", text:
 export function StandIn({ run, retry, title = STAND_IN.title, onHeld }: { run: Run | null; retry: () => void; title?: string; /** a question is open or a command is on its way: this must stay */ onHeld?: (on: boolean) => void }) {
   const [failed, setFailed] = useState<string | null>(null), [ask, setAsk] = useState(false);
   // what may be sent, with which key, and what is said of it: lib/commandstate.ts, as on the page itself
-  const c = useCommands(run, null), { main, sale } = c.view, busy = c.sending;
+  // The overview is not read here, so a run that is paused by the list gets no "Resume buying": this stands in for the
+  // controls that only stop things, as on the web, and a pause that is not needed changes nothing (#2097, 1)
+  const c = useCommands(run && { id: run.id, status: "running" }, null), { main, sale } = c.view, busy = c.sending;
   const live = !run || (run.kind === "paper" && ["scheduled", "running", "paused"].includes(run.status)), held = ask || busy !== null;
   useEffect(() => { onHeld?.(held); }, [held, onHeld]);
   const send = async (kind: Kind) => {

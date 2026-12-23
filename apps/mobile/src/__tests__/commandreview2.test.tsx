@@ -48,3 +48,9 @@ test("T2 slid off Resume, later a screen reader press on Pause buying", async ()
   await act(async () => { set2({ status: "running" }); }); later(60000); await screen.findByText("Pause buying"); await fireEvent.press(screen.getByTestId("pause")); await act(async () => {});
   expect(kinds()).toEqual(["pause"]);
 });
+// the third review (#2097, 1): "Resume buying" stood there and a press did nothing
+test("a paused run in the stand-in: the button says Pause buying, and that is what it sends", async () => {
+  await draw(<StandIn run={{ ...RUN, status: "paused" } as typeof RUN} retry={jest.fn()} />);
+  expect(screen.queryByText("Resume buying")).toBeNull(); expect(screen.getByText("Pause buying")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("stand-in-pause")); await screen.findByText(/^Pause is sent/); expect(kinds()).toEqual(["pause"]);
+});
