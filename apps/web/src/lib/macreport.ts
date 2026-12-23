@@ -18,7 +18,7 @@ const WHY: Record<string, [string, string?]> = {
   offbox: ["The backup is on the Mac only: the copy to iCloud Drive or the external disk was not written.",
     "Check that the Mac is signed in to iCloud Drive with free space, or that the disk is plugged in."],
   runner: ["The research files are missing from the backup: the Mac does not let the nightly job read them.",
-    "In Terminal on the Mac, in the kaibot folder: sudo ./scripts/install_runner.sh --fix-perms --user followed by the research runner's user name. The full line is in the nightly log, daily.log."],
+    "In Terminal on the Mac, in the project's folder: sudo ./scripts/install_runner.sh --fix-perms --user followed by the research runner's user name. The full line is in the nightly log, daily.log."],
   database: ["The copy of the database was not made."],
   prices_held: [`The data vendor changed many past prices at once, so ${NAME} waits for a person to look before it uses them.`],
 };
@@ -32,8 +32,8 @@ export function macNotes(detail: unknown): MacNote[] {
     text: [all ? `If ${NAME} cannot start, the disk fills up or the nightly job fails, no message reaches you. Only this page shows it.` : "If the nightly job or an update fails, no message reaches you. Only this page shows it.",
       "Trading and its limits do not depend on these alarms."],
     steps: ["Make a free account at healthchecks.io, add one check and copy its ping address.",
-      "On the Mac, open the file .env in Projects, kaibot-secrets and add a line: HEALTHCHECKS_PING_URL= followed by the address.",
-      "Outside market hours, restart: ./scripts/service.sh restart in the kaibot folder."] });
+      "On the Mac, open the file .env in the secrets folder (under Projects in your home folder) and add a line: HEALTHCHECKS_PING_URL= followed by the address.",
+      "Outside market hours, restart: ./scripts/service.sh restart in Terminal, in the project's folder."] });
   const d = obj(m.daily), failed = words(d?.failed), at = typeof d?.at === "string" && Number.isFinite(Date.parse(d.at)) ? d.at : null;
   if (at && failed.length) {
     const why = words(d?.why).flatMap((w) => (Object.hasOwn(WHY, w) ? [WHY[w]] : []));
