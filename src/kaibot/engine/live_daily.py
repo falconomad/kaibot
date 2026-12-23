@@ -180,7 +180,15 @@ from kaibot.engine.orders import UNCONFIRMED, Fill, OrderBlocked, OrderManager, 
 from kaibot.engine.protect import ProtectiveStops
 from kaibot.engine.reconcile import NEVER_BLOCKED, accepted_foreign
 from kaibot.engine.standing import Standing
-from kaibot.engine.targets import CAP_REACHED, WINDOW_OVER, PassCap, Target, budget_presend, reconcile_targets
+from kaibot.engine.targets import (
+    CAP_REACHED,
+    WINDOW_OVER,
+    PassCap,
+    Target,
+    budget_presend,
+    ended_with_session,
+    reconcile_targets,
+)
 from kaibot.risk import profiles
 from kaibot.risk.gate import (
     BOOK_FLOORS,
@@ -975,6 +983,8 @@ class _Gate:
         self.restricted: str | None = None  # #1146: set by LiveDaily: the account is not ACTIVE or is blocked
         # M12 3.11 (#473): symbol -> why the daily-data checks block a buy of it (LiveDaily.data_block); None: off
         self.data_block: Callable[[str], str | None] | None = None
+        # audit 8, T8-2 (#1853): symbol -> why its buys wait this pass (`LiveDaily._check_unread`)
+        self.unread: dict[str, str] = {}
 
     def allows(self, symbol: str, side: str, purpose: str = "target", qty: float | None = None) -> str | None:
         other = {"buy": "sell", "sell": "buy"}[side]
@@ -993,6 +1003,8 @@ class _Gate:
             why = self.data_block(symbol) if self.data_block is not None else None
             if why:
                 return f"entries blocked: {why}"
+            if symbol in self.unread:
+                return self.unread[symbol]
         return self.account.allows(symbol, side, purpose, qty)
 
 
@@ -1075,6 +1087,7 @@ class LiveDaily:
         self.auto_halts_off: Callable[[], bool] = lambda: False
         self._skips_said: set[tuple] = set()
         self.profile_view: Callable[[DailyData], DailyData] = lambda data: data  # M38 B5 (#1909), `for_engine`
+        self.daily_stop_pct: Callable[[], float | None] = lambda: None  # E8-7: the engine's daily loss cap
         self.view_key: Callable[[], object] = lambda: None  # E8-2: whose view it is (the profile and its version)
         self._ca_unread: dict[str, tuple[str, str]] = {}  # rule -> (session, why the read failed): no buys then
         self._ca_evening: date | None = None  # the decision evening whose held names the heartbeat notes cover
@@ -1101,6 +1114,7 @@ class LiveDaily:
         # Engine.on_progress), called from inside the send loop at most every SEND_BEAT_S; None: no beat (research)
         self.progress: Callable[[dict], None] | None = None
         self._beat_at: float | None = None
+        self._recheck_open = False  # audit 8, T8-2: the last check before a send failed or differed: made again
         self._unsent_said: date | None = None  # E-11 (#1195): the session whose unsent sales were last checked
         self._withheld: set[tuple] | None = None  # (rule, session, symbol, side) already journalled (md_withheld)
 
@@ -1365,6 +1379,18 @@ class LiveDaily:
         """The enabled rules that are not retired."""
         return [r for r in self.rules if self.retirement(r.name) is None]
 
+    def say_retired(self, session: date) -> None:
+        """Audit 8, E8-3: at a session's start, one `multi_day_no_decision` per retired rule of this run. `active` drops
+        such a rule, so a run started on it sat in cash without a word. Not in the run whose own book ended."""
+        if self.account.run_id() is None or self.account.book_ended():
+            return
+        for r in self.rules:
+            ret = self.retirement(r.name)
+            if ret is not None:
+                self.event("multi_day_no_decision", {
+                    "strategy": r.name, "session": str(session), "reenable": reenable_value(ret),
+                    "note": f"this run buys nothing: {retired_note(ret)}; a new run does not switch it on again"[:240]})
+
     def startup(self) -> None:
         """Before any decision: the manager recovers its orders from the venue (unconfirmed ones by client id), the
         fail-safe stops of the sleeves are adopted, the fills since the last start are booked. Retirements are read
@@ -1458,6 +1484,10 @@ class LiveDaily:
             self._unsent_sales(self.now().astimezone(NY).date())
         except Exception:
             log.exception("E-11: the unsent-sales check failed")
+        try:  # audit 8, T8-2: likewise the buys that waited for a clean reconciliation to the window's end
+            self._unchecked_buys(self.now().astimezone(NY).date())
+        except Exception:
+            log.exception("T8-2: the check for buys that waited failed")
         # #311: the day's plain-words report, from 16:10 ET, after this tick's fills are booked (also after the early
         # returns). Not after a failed sync: its facts could miss fills, and a note is written once (never read back
         # by this path; never raises). A sync that keeps failing leaves the note to the engine's stop (note_final).
@@ -2394,6 +2424,15 @@ class LiveDaily:
                        and x.state is St.REJECTED and not str(x.reason or "").startswith("lost")
                        and not unproved(x.reason)}
             targets = [t for t in targets if t.symbol not in refused and t.symbol not in stuck]
+            try:  # audit 8, T8-2: before `held_now`: it can book a fill
+                self._check_unread(om, r.name, session, targets)
+            except JournalCorrupt:
+                raise
+            except Exception as e:  # only the buys wait for it: the sales below go out
+                log.exception("T8-2: the check before the send failed: the buys wait, the sales go out")
+                why = f"the check before the send failed ({type(e).__name__}): waiting"
+                self.gate.unread, self._recheck_open = {t.symbol: why for t in targets}, True
+                self._note_wait(r.name, session, self.gate.unread)
             held_now ={(r.name, s): q for s, (q, _) in self.account.held(r.name).items()}
             try:
                 mine = {i for x in om.live.values() if x.purpose != "stop" for i in x.ids}  # a stop counts
@@ -2585,6 +2624,61 @@ class LiveDaily:
             "action": "these sales were due and not sent in the window (the engine was down or slow, or the "
                       "window ended under the send): they are sent at the next session's window. Check the "
                       "engine's heartbeat and the send's events of today"})
+
+    def _check_unread(self, om: OrderManager, rule: str, session: date, targets: Sequence[Target]) -> None:
+        """Audit 8, T8-2 (#1853): right before a send, a planned buy of a stock with an order of an EARLIER session
+        whose end the manager never read (`targets.ended_with_session`: it counts as no working order today, so its
+        shares would be bought again). Whether the venue filled it is known only from the reconciliation, and the
+        session start's can be six hours old: it is made again now (`Account.fresh_reconcile`). While it fails or
+        differs the buys wait, and the next pass asks again. An unread buy AND an unread sale of one stock (two rules)
+        can cancel out in its shares and its cash, which no reconciliation can see: the stock's buys then wait until
+        one of them is read. Buys only: a sale, a stop or a cancel never waits for this. What waited is journalled
+        when it changes (`md_buys_wait`), for `_unchecked_buys`. An account without the check (research, tests)
+        changes nothing."""
+        held = {s: q for s, (q, _) in self.account.held(rule).items()}
+        due = {t.symbol for t in targets if t.shares > float(held.get(t.symbol, 0.0)) + 1e-9}
+        old: dict[str, set[str]] = {}
+        for x in om.working():
+            if x.purpose != "stop" and x.symbol in due and ended_with_session(x, str(session)):
+                old.setdefault(x.symbol, set()).add(x.side)
+        self.gate.unread = {s: f"an unread buy and an unread sale of {s} from an earlier session: waiting until one "
+                               "is read" for s, sides in old.items() if len(sides) == 2}
+        wait = dict(self.gate.unread)
+        fresh = getattr(self.account, "fresh_reconcile", None)
+        if fresh is not None and due and (old or self._recheck_open):
+            got = fresh(sorted(due))
+            self._recheck_open = bool(got)
+            wait = {**got, **wait}
+        self._note_wait(rule, session, wait)
+
+    def _note_wait(self, rule: str, session: date, wait: Mapping[str, str]) -> None:
+        """Audit 8, T8-2: journal which buys wait for a clean check, and why, when that changed (empty: none)."""
+        last = self._send_entry(rule, session, "md_buys_wait")
+        if wait != ((last or {}).get("wait") or {}):
+            self.journal.append("md_buys_wait", {"run_id": self.account.run_id(), "strategy": rule,
+                                                 "session": str(session), "wait": dict(wait)})
+
+    def _unchecked_buys(self, session: date) -> None:
+        """Audit 8, T8-2: the send window of `session` ended while buys still waited for a clean check
+        (`_check_unread`): one critical `multi_day_error` (step `buys_not_checked`) per rule and session, across
+        restarts (the journal says it was said). Reads the journal only."""
+        now = self.now()
+        if now.astimezone(NY) < datetime.combine(session, UNSENT_FROM, tzinfo=NY):
+            return
+        for r in self.active():
+            last = self._send_entry(r.name, session, "md_buys_wait")
+            if not last or not last.get("wait") or last.get("said") or self._window_left(now) > 0 \
+                    or self._send_entry(r.name, session, "md_sent") is not None:
+                continue
+            self.journal.append("md_buys_wait", {**last, "said": True})
+            syms = sorted(last["wait"])
+            log.error("T8-2: %s, session %s: buys waited to the end of the window: %s", r.name, session, last["wait"])
+            self.event("multi_day_error", {
+                "step": "buys_not_checked", "strategy": r.name, "session": str(session),
+                "symbols": syms[:NOT_TRADABLE_SHOWN], "count": len(syms), "error": last["wait"][syms[0]][:200],
+                "action": "these buys were not sent today: an order of an earlier day could not be read, and the "
+                          "books could not be matched with the broker's before the send window ended. Sales went "
+                          "out. The buys are tried again at the next session once the books match"})
 
     def _refuse_non_tickers(self, rule: str, session: date, planned: dict) -> dict:
         """Audit 3, E-1, the guard before the send: a BUY (a target above the shares held) whose symbol is not a
@@ -3849,7 +3943,9 @@ class LiveDaily:
           leverage          false: never (all_levels.allow_leverage; the pre-send cash budget enforces it)
           gap_scenario      {"cap_pct", "shock_pct"}: the per-name gap scenario's cap (% of equity) and the shock
                             each name is assumed to gap (it treats names alone: audit 4, S-4)
-          daily_stop        null: the live book has no daily stop (its exits: `exits`, beside this block)
+          daily_stop        the day's loss, in %, at which buying stops for the rest of the day
+                            (`Engine.daily_loss_cap`: the level's, or a Custom profile's own; it sells nothing, and
+                            three such days in 14 pause the run); null: switched off (E8-7)
         Never raises (a heartbeat must not fail on it): None on any error."""
         try:
             r = next((x for x in self.rules if self.retirement(x.name) is None), None)
@@ -3863,7 +3959,7 @@ class LiveDaily:
                     "cash_reserve_pct": round(float(getattr(r.builder, "cash_reserve", CASH_RESERVE)) * 100, 4),
                     "book_line_pct": float(lim.run_drawdown_end_pct), "leverage": False,
                     "gap_scenario": {"cap_pct": float(lim.max_gap_loss_pct), "shock_pct": float(GAP_SCENARIO_PCT)},
-                    "daily_stop": None}
+                    "daily_stop": self.daily_stop_pct()}
         except Exception:
             log.exception("the live limits are unreadable (heartbeat)")
             return None
@@ -4116,6 +4212,10 @@ class EngineAccount:
                     return why
         return self.e.recon.allows(symbol, side, purpose, qty)
 
+    def fresh_reconcile(self, symbols: Sequence[str]) -> dict[str, str]:
+        """Audit 8, T8-2: the ledger against the venue now; symbol -> why its buy waits (empty: none does)."""
+        return self.e.fresh_reconcile(symbols)
+
     def book_ended(self) -> bool:
         rid = self.run_id()
         return rid is not None and any(b.get("run_id") == rid for _, _, _, b in
@@ -4224,6 +4324,8 @@ def for_engine(engine, load: Callable[[date, datetime], DailyData],
                      halts=halts)
     if hasattr(engine, "profile_nets_off"):  # M38 B4 (#1908)
         ld.auto_halts_off = lambda: "net_auto_halts" in engine.profile_nets_off()
+    if hasattr(engine, "daily_loss_cap"):
+        ld.daily_stop_pct = engine.daily_loss_cap
     if hasattr(engine, "session_profile"):  # M38 B5 (#1909): the stocks the run may choose from
         from kaibot.engine import profile_rules
 

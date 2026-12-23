@@ -51,6 +51,8 @@ def main(argv: list[str] | None = None) -> int:
                     help="the seeded two-host mode (#1215, tests/dst/hosts.py: the Mac and the VM on one lease)")
     ap.add_argument("--switches-off", default="", metavar="NAME",
                     help="a Custom profile's run with this safety switch off, or `all` (M38 Q1 #1916)")
+    ap.add_argument("--store", action="store_true",
+                    help="on a real daily store filled by the night job (audit 8, T8-1; tests/dst/nightstore.py)")
     a = ap.parse_args(argv)
     week = next((w for w in WEEKS if w.name == a.week), None)
     logging.basicConfig(level=logging.INFO if a.log else logging.CRITICAL)
@@ -70,7 +72,7 @@ def main(argv: list[str] | None = None) -> int:
             continue
         sc = Scenario.from_seed(seed, profile, week=week, book_loop=a.book_loop, liveness=a.liveness, book=a.book,
                                 wide=a.wide, rule="scripted" if a.scripted else None,
-                                dividends=True if a.dividends else None)
+                                dividends=True if a.dividends else None, store=a.store)
         if a.switches_off:
             sc = profiles.bad_week(seed, replace(sc, switches=profiles.saved(profiles.by_name(a.switches_off))))
         res = run_scenario(sc)

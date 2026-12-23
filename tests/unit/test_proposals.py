@@ -60,17 +60,19 @@ def test_a_formula_reads_only_closes_at_or_before_its_row():
 def test_machine_proposals_are_capped_at_three_a_week_and_duplicates_count(tmp_path):
     led = tmp_path / "p.jsonl"
     d = date(2026, 11, 23)  # a Monday
+    wk = {"on": d, "today": d}  # audit 8, T8-10: the cap's week is `today`'s: never the machine's (a run over midnight
+    # on Sunday put the three proposals into two weeks)
     for f in ("ret(252, 21)", "vol(63)", "ret(21, 0) + vol(20)"):
-        pr.intake(led, f, proposer="model:x-2026-11", family="cross_sectional_momentum", on=d)
+        pr.intake(led, f, proposer="model:x-2026-11", family="cross_sectional_momentum", **wk)
     with pytest.raises(pr.FormulaError, match="3 machine proposals already"):
-        pr.intake(led, "sma_gap(50)", proposer="model:x-2026-11", family="cross_sectional_momentum", on=d)
-    human = pr.intake(led, "ret(21,0)+vol(20)", proposer="human:quant", family="cross_sectional_momentum", on=d)
+        pr.intake(led, "sma_gap(50)", proposer="model:x-2026-11", family="cross_sectional_momentum", **wk)
+    human = pr.intake(led, "ret(21,0)+vol(20)", proposer="human:quant", family="cross_sectional_momentum", **wk)
     assert human["duplicate_of"] == "p0003"  # the same formula, reordered: a duplicate, accepted and counted
     nxt = pr.intake(led, "vol(63)", proposer="model:x-2026-11", family="cross_sectional_momentum",
-                    on=date(2026, 11, 30), today=date.today() + timedelta(days=7))  # S6-35: the clock's next week
+                    on=date(2026, 11, 30), today=d + timedelta(days=7))  # S6-35: the clock's next week
     assert nxt["duplicate_of"] == "p0002" and pr.counted(pr.read_proposals(led)) == 5
     with pytest.raises(pr.FormulaError):
-        pr.intake(led, "exp(ret(5))", proposer="human:quant", family="cross_sectional_momentum", on=d)
+        pr.intake(led, "exp(ret(5))", proposer="human:quant", family="cross_sectional_momentum", **wk)
     assert len(pr.read_proposals(led)) == 5  # a refused formula writes nothing
 
 

@@ -311,6 +311,12 @@ describe("the Custom dashboard", () => {
     await click(confirmBtn());
     await settle(5);
     expect(db.saves[0]).toMatchObject({ p_id: 3, p_settings: { net_deadman: false }, p_confirm: "turn off", p_base_version: 3 });
+    // audit 8 (PH8-7): the next save with another net off asks for the words again
+    await click(sw("net_watchdog"));
+    await click(byText("button", /^Save as version 5/));
+    expect(text()).toContain("Save with 2 safety nets off?");
+    expect(confirmField().value).toBe("");
+    expect(confirmBtn().disabled).toBe(true);
   });
 
   it("a refused save shows the server's reason at the setting it names", async () => {

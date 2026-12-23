@@ -13,6 +13,7 @@ import { SafetyFallback } from "./SafetyFallback";
 import { pageHeading } from "../lib/pagetitle";
 import { mainNav } from "../lib/navDirection";
 import { useTabTapTop } from "./tabtop";
+import { useTapped } from "./tapped";
 import { ErrorState } from "./States";
 import { STALE, overviewPollMs, poll } from "../lib/poll";
 import { noteRead } from "../lib/readfrom";
@@ -164,12 +165,10 @@ export function tabHref(tab: Tab, path: string): string {
   return lastIn.get(tab) ?? tab;
 }
 
-/** The tapped tab lights up in the tap's own frame: the page behind it is drawn as a transition, which may take a few
- *  frames (and waits for a page file still on its way), and until then nothing on the screen answered the finger. The
- *  mark is dropped as soon as the address changes. Memoised: the shell re-renders on every poll. */
+/** Memoised: the shell re-renders on every poll. The tapped tab lights up at once (components/tapped.ts). */
 export const TabBar = memo(function TabBar({ dot }: { dot: EngineDot }) {
-  const { pathname, search, key } = useLocation();
-  const [tapped, setTapped] = useState<{ tab: Tab; key: string } | null>(null);
+  const { pathname, search } = useLocation();
+  const tapped = useTapped();
   useGlow(anchorFor(pathname));
   const here = tabOf(pathname);
   if (here !== "/") lastIn.set(here, pathname + search);
@@ -178,10 +177,10 @@ export const TabBar = memo(function TabBar({ dot }: { dot: EngineDot }) {
       {TABS.map((to) => {
         const n = NAV.find((x) => x.to === to);
         const label = n?.label ?? "More";
-        const active = (tapped?.key === key ? tapped.tab : here) === to;
+        const active = (tapped.on ?? here) === to;
         return (
           <Link key={to} to={tabHref(to, pathname)} {...warm(to)}
-            onClick={(e) => { if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) setTapped({ tab: to, key }); }} className={active ? "active" : undefined} aria-current={active ? "page" : undefined}
+            onClick={(e) => tapped.tap(e, to)} className={active ? "active" : undefined} aria-current={active ? "page" : undefined}
             aria-label={to === "/safety" && dot ? `${label}, ${dotName(dot)}` : undefined}>
             <span className="tab-ico">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={n?.icon ?? MORE_ICON} /></svg>
