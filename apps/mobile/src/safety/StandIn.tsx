@@ -34,7 +34,8 @@ export function StandIn({ run, retry, title = STAND_IN.title, onHeld }: { run: R
     catch (e) { setFailed(`No answer to the command: ${e instanceof Error ? e.message : String(e)}. Try again; a second try of the same command is queued once.`); }
     finally { out.current = false; setBusy(null); }
   };
-  const w = flattenWords({ stocks: null, value: null, unread: true, started: run?.started_on ?? null, now: new Date() }), error = failed ? <T size="sm" tone="down" accessibilityRole="alert">{failed}</T> : null;
+  // nothing here has read whether kaibo runs, so the question promises no time (audit 8, W8-3)
+  const w = flattenWords({ stocks: null, value: null, unread: true, state: { kind: "unknown", tone: "warn" }, started: run?.started_on ?? null, now: new Date() }), error = failed ? <T size="sm" tone="down" accessibilityRole="alert">{failed}</T> : null;
   return (
     <Card testID="stand-in">
       <T weight="600" accessibilityRole="alert">{title}</T>

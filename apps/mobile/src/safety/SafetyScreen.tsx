@@ -24,7 +24,7 @@ import { engineChip } from "@kaibot/shared/shellstate";
 import { UNKNOWN_STOPS, holdingsLine } from "@kaibot/shared/stopfacts";
 import { NAME } from "@kaibot/shared/brand";
 import { lagFreshness } from "@kaibot/shared/ownernotes";
-import type { Health, Overview, Run } from "@kaibot/shared/types";
+import type { Health, Run } from "@kaibot/shared/types";
 import { useRunCtx } from "../run";
 import { useTheme } from "../theme";
 import { api } from "../webapi";
@@ -57,8 +57,6 @@ export function KvRows({ rows }: { rows: { k: string; v: string; tone?: string; 
       </View>))}</View>
   );
 }
-/** What the page is asked for before the overview has answered, or when it did not: the controls work without it. */
-const blank = (run: Run): Overview => ({ run, daily: [], heartbeat: [], pending_commands: [], ledger: null, today: null });
 /** The ages on this page move on while no answer comes, so an old check-in never keeps its green. */
 function useTick(ms: number) {
   const [, tick] = useState(0);
@@ -90,7 +88,7 @@ export function SafetyScreen() {
       </ErrorBoundary></View>
       <View style={{ gap: t.space[4] }}>
         {live && <ErrorBoundary name="Safety controls" fallback={(retry) => <StandIn run={run} retry={retry} />}>
-          <Controls run={run} overview={overview ?? blank(run)} caption={pauseCaption(!!p?.hero.sells, !p || p.lost || p.chip.live, !!p?.lost)} />
+          <Controls run={run} overview={overview} dbDown={link?.dbDown} caption={pauseCaption(!!p?.hero.sells, !p || p.chip.live, link, p?.lost)} />
           {!overview && (overviewError ? <ErrorState compact what="The run's figures" error={overviewError} retry={retryOverview} /> : <T size="cap" tone="text2" style={{ textAlign: "center" }}>{LOADING_FIGURES}</T>)}
           {!overview && overviewError ? <T size="sm" tone="text2">{UNKNOWN_HOLDINGS}</T> : null}
         </ErrorBoundary>}

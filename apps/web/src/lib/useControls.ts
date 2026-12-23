@@ -47,8 +47,17 @@ export const CONTROL_WORDS = {
 export const movedText = (run: Run) => `Another run is on the screen now (${run.label ?? `Run ${run.id}`}), so the question was closed. Nothing was sent. Open it again if you mean this run.`;
 export const endedText = (run: Run) => `This run has ${run.status}${run.end_reason ? `: ${run.end_reason}` : ""}. Start a new paper run under Settings › Runs and profiles.`;
 
-export function useControls(run: Run, overview: Overview) {
-  const qc = useQueryClient();
+/** What the controls work with before the overview has answered, or when it did not (#1974). */
+const blank = (run: Run): Overview => ({ run, daily: [], heartbeat: [], pending_commands: [], ledger: null, today: null });
+/** How long an overview can say that kaibo is not running: as long as a check-in is fresh (lib/tradingstate FRESH_S). */
+const GOOD_MS = 90_000;
+
+/** `read`: undefined while there is no overview. `dbDown`: the page knows that the database does not answer. */
+export function useControls(run: Run, read: Overview | undefined, dbDown = false) {
+  const qc = useQueryClient(), overview = read ?? blank(run);
+  // the engine's state is not known: no overview, or one that is no longer good (its last read failed, or it is old). A
+  // check-in in it that is still fresh counts all the same (lib/tradingstate, rule 0b)
+  const blind = () => { const s = qc.getQueryState(["overview", run.id]); return !read || dbDown || s?.status === "error" || (!!s?.dataUpdatedAt && Date.now() - s.dataUpdatedAt > GOOD_MS); };
   // the run the question was asked for: with another run on the screen it closes, and the page says so
   const [asked, setAsked] = useState<number | null>(null);
   const confirm = asked === run.id, moved = asked !== null && !confirm;
@@ -150,7 +159,7 @@ export function useControls(run: Run, overview: Overview) {
     holdsLoading: (held?.stocks ?? null) === null && !unread,
     words: () => flattenWords({ stocks: held?.stocks ?? null, value: held?.invested ?? null, unread, since: !!held && tradedSince(book.data?.session, new Date(serverNow())),
       started: run.started_on, newRun: overview.pending_commands.some((p) => p.kind === "new_run"), now: new Date(serverNow()), beat: overview.heartbeat.find((h) => h.process === "engine"),
-      state: tradingState(run, overview, qc.getQueryData<Health>(["health"])?.events, serverNow(), globalThis.navigator?.onLine !== false) }),
+      state: tradingState(run, overview, qc.getQueryData<Health>(["health"])?.events, serverNow(), globalThis.navigator?.onLine !== false, blind() ? NaN : null) }),
     /** the finger went down on the main button */
     touchPause: () => { down.current = main.off ? null : { kind: main.kind, ok: calm() }; },
     togglePause: () => { const d = down.current; down.current = null; if (!main.off && (d ? d.ok : calm())) send(d?.kind ?? main.kind); },

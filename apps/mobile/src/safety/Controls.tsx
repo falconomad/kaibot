@@ -15,8 +15,8 @@ import { IconChip } from "../ui/Tile";
 import { SELL_NOTE, pauseCaption } from "@kaibot/shared/safetycards";
 import { TILE_ICON } from "@kaibot/shared/tileicons";
 
-export function Controls({ run, overview, caption = pauseCaption(false, true) }: { run: Run; overview: Overview; /** what holds under the button now (lib/safetycards.ts) */ caption?: string }) {
-  const t = useTheme(), c = useControls(run, overview), small = { textAlign: "center" as const, paddingHorizontal: t.space[5] };
+export function Controls({ run, overview, dbDown, caption = pauseCaption(false, true) }: { run: Run; /** undefined: not read */ overview: Overview | undefined; dbDown?: boolean; /** what holds under the button now (lib/safetycards.ts) */ caption?: string }) {
+  const t = useTheme(), c = useControls(run, overview, dbDown), small = { textAlign: "center" as const, paddingHorizontal: t.space[5] };
   return (
     <View testID="controls" style={{ gap: t.space[2] }}>
       {c.ended ? <T>{endedText(run)}</T> : (
