@@ -382,7 +382,7 @@ describe("the market's session, for the phones' compact line (27 Nov 2026)", () 
     expect(shortLine(sell, "after_hours", "tinier")).toBe("Sell only · After");
     expect(shortLine(h, "closed", "tinier")).toBe("Running"); // #1336 a: no bare "Closed" at 380 px and under
     expect(MARKET_TINY).toEqual({ pre_market: "Pre", open: "Open", early_close: "Early", after_hours: "After", closed: "", holiday: "Holiday" });
-    expect(LABEL_TINY).toEqual({ buying: "Buying", running: "Running", holding: "Holding", selling_only: "Sell only", stopped: "Stopped", not_running: "Off",
+    expect(LABEL_TINY).toEqual({ buying: "Buying", running: "Running", holding: "Holding", selling_only: "Sell only", stopped: "Stopped", not_running: "Off", heads_up: "Heads up",
       offline: "Offline", unknown: "Unknown" });
   });
 });

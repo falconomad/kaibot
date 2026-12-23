@@ -99,7 +99,7 @@ const OLD = [
   "kaibo applies its limits by itself. Open trades keep their stop at the broker.",
   "Stocks already held stay held. Stops already at the broker stay there.",
   "Stops already at the broker stay there, and the watchdog keeps watching meanwhile.",
-  "This is the connection to the database, not the engine. The engine runs on its own, and stops stay at the broker.",
+  "This is the database, not the engine. The engine runs on its own, and stops stay at the broker.",
   "Next: no new buys while the run is paused; stops stay at the broker",
   "This session's decision was skipped, so it bought and sold nothing new; its stocks keep their safety stops.",
   "It keeps the stocks it already holds, with their safety stops.",
@@ -320,9 +320,9 @@ describe("each text the audit named, with the book as it is", () => {
     expect(t).toContain(WATCHDOG_TEXT);
     expect(t).toContain(SAFETY_NET_TEXT);
     expect(WATCHDOG_TEXT).toBe("A separate process on the same Mac. If kaibo goes quiet while the market is open, it cancels buys that have not filled "
-      + "and puts an emergency stop order, 10% below the last price, only under stocks whose rule was tested with stop orders (Trend momentum was not: it sells by its list). At 15:55 ET it sells day-trade shares only. It does not sell the multi-day stocks.");
+      + "and puts an emergency stop order, 10% below the last price, only under stocks whose rule was tested with stop orders (Trend momentum was not: it sells by its list). 5 minutes before the close it sells day-trade shares only. It does not sell the multi-day stocks.");
     expect(SAFETY_NET_TEXT).toBe("If kaibo has not checked in for more than 3 minutes while the market is open, the database does the backup guard's job by itself, even if your Mac is off: "
-      + "it cancels buys that have not filled and puts an emergency stop order only under stocks whose rule was tested with stop orders. At 15:56 ET it sells day-trade shares only. It does not sell the multi-day stocks.");
+      + "it cancels buys that have not filled and puts an emergency stop order only under stocks whose rule was tested with stop orders. 4 minutes before the close it sells day-trade shares only. It does not sell the multi-day stocks.");
     expect(claims(t)).toEqual([]);
   });
 
@@ -338,7 +338,7 @@ describe("each text the audit named, with the book as it is", () => {
 
   it("the database out of reach, and a paused run's 'Next' line, claim nothing", () => {
     const db = text(renderToStaticMarkup(<ErrorState what="The run overview" error={new TypeError("Failed to fetch")} />));
-    expect(db).toContain("This is the connection to the database, not the engine. The engine runs on its own.");
+    expect(db).toContain("This is the database, not the engine. The engine runs on its own.");
     const next = nextAction({ run: { kind: "paper", status: "paused" }, detail: beat().detail, engine: { live: true, asleep: false }, held: 6 })!;
     expect(next).toBe("Next: no new buys while the run is paused; sales still go out");
     expect(claims(`${db} ${next}`)).toEqual([]);

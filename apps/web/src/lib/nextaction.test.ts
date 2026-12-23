@@ -44,7 +44,7 @@ describe("early closes (audit): orders at the close minus 10 minutes", () => {
   });
   it("on Fri 27 Nov the window is 12:50-12:57 ET; after 12:57 it is the next session's 15:50", () => {
     expect(next(due("2026-11-27"), { calendar: null, now: FRI("17:00") })).toBe("Next: orders go out today at 12:50 ET");   // 12:00 ET
-    expect(next(due("2026-11-27"), { calendar: null, now: FRI("17:56") })).toBe("Next: orders go out today at 12:50 ET");   // 12:56 ET
+    expect(next(due("2026-11-27"), { calendar: null, now: FRI("17:56") })).toBe("Next: orders go out now, until 12:57 ET");   // 12:56 ET
     expect(next(due("2026-11-27"), { calendar: null, now: FRI("17:58") })).toBe("Next: orders go out late, on Mon 30 Nov at 15:50 ET");
   });
   it("the market closes at 13:00 on 27 Nov: from then the stops line, as after any close", () => {
@@ -155,9 +155,9 @@ describe("what comes first, and when there is nothing to say", () => {
     expect(next(detail(due, block("lease_unverified", "lease unverified", "halted")))).toBe("Next: no order goes out while the engine is halted");
     expect(next(detail(due, { trading_state: { state: "halted", why: "daily stop" } }))).toBe("Next: no order goes out while the engine is halted");
   });
-  it("late daily prices come before the standing targets", () => {
+  it("late daily prices are said after orders that are due (W9-1), and alone when none are", () => {
     expect(next(detail(due, {}, { data_late: [{ session: "2026-11-24", deadline: "2026-11-25T03:30:00-05:00", rules: ["trend_momentum"] }] })))
-      .toBe("Next: decision once the prices for Tue 24 Nov arrive");
+      .toBe("Next: orders go out today at 15:50 ET; the decision after that waits for the prices for Tue 24 Nov");
   });
   it("an engine that should run and does not; a paused run", () => {
     expect(next(detail(due), { engine: { live: false, asleep: false } })).toBe("Next: nothing new until the engine runs again");

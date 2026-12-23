@@ -71,7 +71,7 @@ button.rb-node { position: relative; min-height: 48px; min-width: 44px; padding:
 /* --- 2 Looks for */
 .rb-slots { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); margin-bottom: var(--sp-3); }
 .rb-slots > * { display: flex; align-items: center; gap: var(--sp-2); min-height: 52px; padding: var(--sp-1) var(--sp-2); border: 2px dashed var(--control); border-radius: var(--r-input); background: none; color: var(--slate); font-size: var(--t-cap); font-weight: 500; line-height: 1.25; text-align: left; }
-.rb-slots > .full { border: 2px solid var(--h); background: var(--ht); color: var(--ink); font-weight: 600; }
+.rb-slots > .full { border: 2px solid var(--h); color: var(--ink); font-weight: 600; }
 .rb-slots i { flex: none; width: 24px; height: 24px; border-radius: var(--r-tag); display: grid; place-items: center; background: var(--h); color: var(--paper); font-style: normal; font-weight: 700; }
 .rb-slots > * > span:nth-of-type(1) { flex: 1; min-width: 0; }
 .rules-tiles.two { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); }
@@ -133,7 +133,7 @@ button.rules-day { position: relative; min-width: 44px; height: 88px; margin: 0 
 .rb-scene { margin-top: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--rule); border-radius: var(--r-row); background: var(--surface); }
 .rb-scene > p:first-child { margin: 0 0 var(--sp-2); min-height: 44px; }
 .rb-low { color: var(--warn-text); }
-.rb-scenebox { position: relative; height: 110px; margin: 0 var(--sp-4); border-radius: var(--r-input); background: var(--sec-materials-tint); overflow: hidden; }
+.rb-scenebox { position: relative; height: 110px; margin: 0 var(--sp-4); border-radius: var(--r-input); background: var(--surface-2); overflow: hidden; }
 .rb-scenebox svg { display: block; width: 100%; height: 100%; }
 .rb-bad { fill: var(--paper); opacity: 0; transition: opacity var(--d-base) var(--ease); } .rb-bad.on { opacity: .75; }
 .rb-px, .rb-avg { vector-effect: non-scaling-stroke; stroke-linejoin: round; } .rb-px { stroke: var(--sec-materials); stroke-width: 3; } .rb-avg { stroke: var(--slate); stroke-width: 2; stroke-dasharray: 5 4; }

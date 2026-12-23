@@ -54,7 +54,7 @@ export const WORDS: Record<string, Words> = {
   net_failsafe_stops: { label: "Emergency stops", sentence: "Only for rules tested with stop orders. Trend momentum and 12-1 momentum band were not: they sell by their list, so this net does nothing for them.",
     risk: `A rule with stop orders would have nothing under its stocks while ${NAME} is quiet.` },
   net_watchdog: { label: "Backup guard", sentence: `A separate process watches ${NAME} and acts if it goes quiet. Main run only.`,
-    risk: `Without the backup guard, nobody acts if ${NAME} freezes during the day until the last-resort stop at 15:56 ET.` },
+    risk: `Without the backup guard, nobody acts if ${NAME} freezes during the day until the last-resort stop, 4 minutes before the close.` },
   net_deadman: { label: "Last-resort stop", sentence: `If ${NAME} has not checked in for 3 minutes, the database acts, even with the Mac off. Main run only.`,
     risk: "Without it, a Mac that sleeps through the close leaves the run unwatched overnight." },
   net_auto_halts: { label: "Automatic halts", sentence: `${NAME} stops buying when a check fails: bad data, a stock split, a broken limit.`,

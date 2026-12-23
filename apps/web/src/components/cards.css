@@ -8,7 +8,7 @@
   font-weight: 400; text-align: left; text-decoration: none; white-space: normal; }
 .lc-row { min-height: 60px; padding: var(--row-pad); font-size: var(--t-sm); line-height: 1.35; }
 .lc > li:not(:first-child), .lc > .lc-row:not(:first-child) { border-top: 1px solid var(--rule); }
-.lc-row.on { background: var(--sea-tint); }
+.lc-row.on { background: var(--surface-2); }
 :is(a, button).lc-row, button.lc-top { transition: background var(--d-fast) var(--ease); }
 :is(a, button).lc-row:active:not(:disabled), button.lc-top:active:not(:disabled) { transform: none; background: var(--surface-2); }
 :is(a, button).lc-row:focus-visible, button.lc-top:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
