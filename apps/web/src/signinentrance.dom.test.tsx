@@ -92,7 +92,7 @@ describe("sign-in's entrance plays once per page load", () => {
 describe("the motion mirrors sign-out's", () => {
   it("same 600 ms and --ease as the sign-out drift; ends in sign-in's corner; travels up-right, against sign-out's down-left", () => {
     expect(rule("body::before")).toContain("transition: transform var(--d-glow) var(--ease)"); // --d-glow: 600ms (v4tokens.css)
-    expect(rule('body[data-glow-move="arrive"]::before')).toBe(" transition: none; animation: kb-glow-arrive var(--d-glow) var(--ease) both, kb-glow-drift-in var(--d-drift) ease-in-out infinite; ");
+    expect(rule('body[data-glow-move="arrive"]::before')).toBe(" transition: none; animation: kb-glow-drift var(--d-drift) ease-in-out infinite, kb-glow-arrive var(--d-glow) var(--ease) backwards; ");
     const [fx, fy] = translate("from"); const [tx, ty] = translate("to");
     expect([tx, ty]).toEqual([...ANCHORS.signin]);
     const out = [ANCHORS.signin[0] - ANCHORS.home[0], ANCHORS.signin[1] - ANCHORS.home[1]]; // sign-out: (-100, +100) vw/vh

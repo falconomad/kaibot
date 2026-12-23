@@ -94,10 +94,10 @@
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --paper: #F1EADD;
-  --surface: #FBF7EF;
-  --surface-2: #E8DFCF;
-  --rule: #D9CFBD;
+  --paper: #F9F6F0;
+  --surface: #FFFDFA;
+  --surface-2: #EFE9DF;
+  --rule: #E1DACE;
   --rule-strong: #857C6D;
   --ink: #0A0B0D;
   --slate: #46413A;
@@ -131,15 +131,15 @@
   --on-warn: #0A0B0D;
   --paper-edge: #A87507;
   --ai-line: #C0B7DF;
-  --exp-bg: #E8DFCF;
+  --exp-bg: #EFE9DF;
   --exp-line: #615A4F;
-  --exp-hatch: #BFB5A3;
+  --exp-hatch: #C4BCAE;
   --exp-text: #0A0B0D;
-  --s-grid: #D9CFBD;
+  --s-grid: #E1DACE;
   --s-up: #039F68;
   --s-down: #A7021D;
   --scrim: rgba(10, 11, 13, .45);
-  --bar-bg: rgba(241, 234, 221, .94);
+  --bar-bg: rgba(249, 246, 240, .94);
   --elev-sheet: 0 -12px 40px rgba(10, 11, 13, .18);
 }
 

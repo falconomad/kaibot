@@ -37,13 +37,15 @@ describe("the glow behind every page", () => {
 
 describe("the glow's place, and its drift", () => {
   it("is never quite still (owner, 23 Dec 2026): a slow round beside the place's own transform, off with reduced motion", () => {
-    const rounds = [...css.matchAll(/@keyframes kb-glow-drift(?:-in)? \{(.*)\}\n/g)].map((m) => m[1]);
-    expect(rounds).toHaveLength(2);
-    for (const r of rounds) {
-      expect(r).toContain("0%, 100% { translate: 0 0; scale: 1; }"); // it starts and ends at the anchor: no jump
-      expect(r).not.toContain("transform"); // the drift between pages owns that one
-      expect(Math.max(...[...r.matchAll(/(-?\d+)v[wh]/g)].map((m) => Math.abs(Number(m[1]))))).toBeLessThan(50); // the layer reaches a screen past every edge
-    }
+    const round = /@keyframes kb-glow-drift \{([\s\S]*?\})\s*\}/.exec(css)![1];
+    expect(round).toContain("0%, 100% { translate: 0 0; scale: 1; }"); // it starts and ends at the anchor: no jump
+    expect(round).not.toContain("transform"); // the drift between pages owns that one
+    const far = [...round.matchAll(/(-?\d+)v[wh]/g)].map((m) => Math.abs(Number(m[1])));
+    expect(far).toHaveLength(4);
+    expect(Math.max(...far)).toBeLessThan(50); // the layer reaches a screen past every edge
+    // one round for every place: a second keyframes name would start it again, with a jump, at sign-in and sign-out
+    expect(css).toMatch(/@property --glow-way \{ syntax: "<number>"; inherits: true; initial-value: 1; \}/);
+    expect(css.match(/animation(?:-name)?:[^;]*kb-glow-drift[^;]*/g)!.every((a) => /kb-glow-drift var\(--d-drift\) ease-in-out infinite/.test(a))).toBe(true);
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\*, \*::before, \*::after \{ animation: none !important;/);
   });
   const doc = () => { const style = new Map<string, string>(); const body = { dataset: {} as Record<string, string>, style: { setProperty: (k: string, v: string) => style.set(k, v) } };
