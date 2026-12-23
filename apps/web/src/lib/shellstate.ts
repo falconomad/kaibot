@@ -20,6 +20,10 @@ import { NAME } from "../brand/brand";
 
 export interface RunCtx {
   run: Run; runs: Run[]; overview: Overview | undefined;
+  /** Safety only (W10-1): `run` is the run in progress there; this is the one the other pages show, when it is another. */
+  viewed?: Run | null;
+  /** The list of runs is from before: reading it again failed. */
+  runsUnread?: boolean;
   /** v4: the header's "Day vs stop" and "Run drawdown" meters, for pages that show them on phones (Home, More). */
   meters?: { dayPct: number; dd: number; replay: boolean; limits?: Limits | null };
   /** M-2 (#1279): the page's own connection, for engineChip on Home. */

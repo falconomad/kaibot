@@ -35,6 +35,17 @@ export function nextOpen(now: Date, beat?: Heartbeat | null): { iso: string | nu
 }
 const nyDay = (d: Date) => { const p = nyParts(d); return `${p.year}-${p.month}-${p.day}`; };
 
+/** Which run the two controls act on, in front of them on Safety: always said, by its name (W10-1). `viewed`: the run the other
+ *  pages show, when it is another one. `unread`: the list of runs could not be read again, so a newer run may be in its place. */
+type Named = { id: number; label?: string | null };
+export const runName = (r: Named) => r.label ?? `Run ${r.id}`;
+export const UNREAD_RUN = "Your runs couldn't be read again. If a new run has started since, they act on that one.";
+export const controlsFor = (run: Named & { status: string }, viewed?: Named | null) =>
+  `For ${runName(run)}, ${run.status === "scheduled" ? "the run that starts next" : "the run in progress"}.${viewed && viewed.id !== run.id ? ` The other pages show ${runName(viewed)}.` : ""}`;
+/** In place of the controls. */
+export const NO_LIVE_RUN = "No run is in progress now. Pause buying and Sell everything are here again with the next one.";
+export const MAYBE_LIVE_RUN = "Your runs couldn't be read again: a new run may be in progress.";
+
 export interface FlattenWords { title: string; what: string; when: string; ends: string; confirm: string;
   /** a new run waits for its start: what the sale then does */ behind: string | null }
 
@@ -44,7 +55,7 @@ export interface FlattenWords { title: string; what: string; when: string; ends:
  *  after the close the count is from (lib/startover tradedSince), so no exact count is promised; `started` the run's first
  *  session; `state`: whether kaibo can send an order at all now (lib/tradingstate; audit 8, W8-3), so "now" is promised
  *  only then: a halt of new buys and a pause still sell; `zone` for tests. */
-export function flattenWords(o: { newRun?: boolean; stocks: number | null; value: number | null; unread?: boolean; since?: boolean; started: string | null; now: Date; beat?: Heartbeat | null; state?: Pick<TradingState, "kind" | "tone"> | null; zone?: string }): FlattenWords {
+export function flattenWords(o: { newRun?: boolean; /** the run's name */ name?: string; stocks: number | null; value: number | null; unread?: boolean; since?: boolean; started: string | null; now: Date; beat?: Heartbeat | null; state?: Pick<TradingState, "kind" | "tone"> | null; zone?: string }): FlattenWords {
   const { stocks, value } = o;
   const money = (v: number) => `$${Math.round(v).toLocaleString("en-US")}`;
   const what = stocks === null && o.unread ? `${NAME} can't read the holdings right now. It will still sell everything it holds.`
@@ -69,7 +80,7 @@ export function flattenWords(o: { newRun?: boolean; stocks: number | null; value
     title: "Sell everything and end this run?",
     what, when,
     behind: o.newRun ? `A new run is waiting to start: ${NAME} sells this run's stocks for it first. Sell everything waits behind it, so it then ends the new run too.` : null,
-    ends: `This ends the run${o.started ? ` that started on ${dateWord(o.started)}` : ""}. It cannot be resumed.`,
+    ends: `This ends ${o.name ?? "the run"}${o.started ? `${o.name ? ", which" : " that"} started on ${dateWord(o.started)}` : ""}. It cannot be resumed.`,
     confirm: stocks && !o.since ? `Sell all ${stocks} and end the run` : stocks === null || o.since ? "Sell everything and end the run" : "End the run",
   };
 }

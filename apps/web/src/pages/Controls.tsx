@@ -5,13 +5,14 @@ import { ListCard, ListRow } from "../components/Cards";
 import { Sheet } from "../components/Sheet";
 import { IconChip, TILE_ICON } from "../components/Tiles";
 import type { Overview, Run } from "../lib/api";
+import { UNREAD_RUN } from "../lib/controlwords";
 import { SELL_NOTE, pauseCaption } from "../lib/safetycards";
 import { CONTROL_WORDS, FLATTEN_MORE, endedText, useControls, type ControlsState } from "../lib/useControls";
 
 /** The finger tells its button what the words were when it went down (lib/commandstate.ts, rule a). */
 const fingers = (b: ControlsState["onMain"]) => ({ onPointerDown: b.down, onPointerUp: b.up, onPointerCancel: b.up, onPointerLeave: b.up, onKeyDown: b.key, onClick: b.tap });
 
-export function Controls({ run, overview, dbDown, caption = pauseCaption(false, true) }: { run: Run; /** undefined: not read */ overview: Overview | undefined; dbDown?: boolean; /** what holds under the button now */ caption?: string }) {
+export function Controls({ run, overview, dbDown, unread, caption = pauseCaption(false, true) }: { run: Run; /** undefined: not read */ overview: Overview | undefined; dbDown?: boolean; /** the list of runs could not be read again */ unread?: boolean; /** what holds under the button now */ caption?: string }) {
   const c = useControls(run, overview, dbDown);
   return (
     <section className="ctl" aria-label="Controls">
@@ -25,7 +26,7 @@ export function Controls({ run, overview, dbDown, caption = pauseCaption(false, 
       {c.moved && <p className="ctl-cap warn-text" role="status">{c.moved}</p>}
       {c.error && !c.confirm && <p className="loss" role="alert">{c.error}</p>}
       {c.sellRow && <ListCard><ListRow danger icon="exit" tone="red" title={c.sellRow} sub={SELL_NOTE} onPress={() => c.setConfirm(true)} /></ListCard>}
-      <FlattenSheet c={c} />
+      <FlattenSheet c={c} unread={unread} />
       {c.flatText && !c.ended && (
         <p className={c.flat === "sent" ? "banner" : "banner warn"} role="status" style={{ marginBottom: 0 }}>
           <b>{c.flatText}</b>{c.flat === "waiting" ? <> {FLATTEN_MORE}</> : null}</p>
@@ -39,7 +40,7 @@ export function Controls({ run, overview, dbDown, caption = pauseCaption(false, 
 /** #1323 (UI-05): the confirmation as a sheet: the count and value from the book, the real time the sales go out, that
  *  the run cannot be resumed. The button never waits for the book (#1971): it is the
  *  emergency sale, and the engine sells from its own books. Focus starts on "Keep running"; Escape and the scrim close it (components/Sheet). */
-function FlattenSheet({ c }: { c: ControlsState }) {
+function FlattenSheet({ c, unread }: { c: ControlsState; unread?: boolean }) {
   const w = c.words();
   return (
     <Sheet open={c.confirm} onClose={() => c.setConfirm(false)} title={<span className="ti-head mt-0" style={{ marginBottom: 0 }}><IconChip icon="warn" tone="red" size="l" /><span>{w.title}</span></span>}>
@@ -48,6 +49,7 @@ function FlattenSheet({ c }: { c: ControlsState }) {
       {c.againNote && <p className="warn-text">{c.againNote}</p>}
       {w.behind && <p className="warn-text">{w.behind}</p>}
       <p><b>{w.ends}</b></p>
+      {unread && <p className="warn-text">{UNREAD_RUN}</p>}
       {c.error && <p className="loss" role="alert">{c.error}</p>}
       <div className="sheet-actions">
         <button type="button" className="primary" data-autofocus onClick={() => c.setConfirm(false)}>{CONTROL_WORDS.keep}</button>
