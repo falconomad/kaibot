@@ -443,6 +443,13 @@ export const api = {
     if (!r.ok || !(r.headers.get("content-type") ?? "").includes("application/json")) return null;
     return parseExtended(await r.json().catch(() => null));
   },
+  /** The main stock news (api/news.ts), unread: lib/headlines.ts parses it. Null when the function cannot answer here. */
+  marketNews: async (): Promise<unknown> => {
+    const token = (await supa.auth.getSession()).data.session?.access_token;
+    if (!token) return null;
+    const r = await fetch("/api/news", { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(8000) });
+    return r.ok && (r.headers.get("content-type") ?? "").includes("application/json") ? r.json() : null;
+  },
   /** Streamed prices (lib/stream.ts, scripts/price_stream.py): joins the private Realtime channel that only the owner
    *  may read (migration 0032) and calls `on` with each message the relay broadcasts, at most one a second. Returns the
    *  function that stops `on`. Every page shares ONE channel (supabase-js hands out one channel per topic, so a page
