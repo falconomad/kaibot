@@ -136,6 +136,23 @@ ci_record() {  # ci_record TAG COMMIT: 0 when TAG's message is the release workf
   fi
 }
 
+PROFILES=src/kaibot/engine/run_profile.py  # a release without it cannot run on migration 0103 (audit 8, O10-3)
+
+schema_ok() {  # schema_ok TAG: 1 (why on stdout) when TAG is from before the run profiles and production has 0103. Asks
+  # production's level only for such a tag; an unreadable level warns and goes on (a roll-back while Supabase is down)
+  local py level
+  git cat-file -e "refs/tags/$1^{commit}:$PROFILES" 2>/dev/null && return 0
+  git cat-file -e "$(main_ref):$PROFILES" 2>/dev/null || return 0
+  if ! py="$(verifier_py)" || ! level="$("$py" scripts/auto_release.py --repo "$PWD" --schema-level 2>/dev/null)"; then
+    echo "WARNING: could not read production's schema level. '$1' cannot run once migration 0103 is applied." >&2
+    return 0
+  fi
+  [ "$level" -lt 103 ] && return 0
+  echo "'$1' is from before the run profiles and production has migration 0103 (level $level): it cannot run on it." \
+       "Pin a newer release (add --force only if you know why)"
+  return 1
+}
+
 latest_local() {  # the newest rel-YYYYMMDD-N tag that passes check_tag (what is on disk only), "" when none
   local t
   for t in $(git tag --list 'rel-[0-9]*' --sort=-v:refname 2>/dev/null); do
@@ -344,6 +361,7 @@ if [ "$REL" != main ]; then
   git rev-parse -q --verify "refs/tags/$REL^{commit}" >/dev/null || {
     echo "No tag '$REL'. Existing tags (newest first):"; git tag --sort=-creatordate | head -n5; exit 1; }
   WHY="$(check_tag "$REL")" || { echo "Refused: $WHY. Nothing was changed."; exit 1; }
+  if [ "$FORCE" = 0 ]; then WHY="$(schema_ok "$REL")" || { echo "Refused: $WHY. Nothing was changed."; exit 1; }; fi
 else
   echo "Note: 'main' is not a release: every start follows main (only while KAIBOT_FOLLOW_MAIN=1; with 0 it refuses)."
 fi

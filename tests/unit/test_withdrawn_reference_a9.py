@@ -103,6 +103,20 @@ def test_a_repair_by_hand_does_not_take_it_either(tmp_path):
     assert p.bars("SPY")[MON] == stored and p.view(now) is not None
 
 
+def test_a_wrong_bar_that_alpaca_corrects_is_corrected_here_too(tmp_path):
+    """D10-2 (round 3): kept is only what Alpaca no longer serves. A corrected bar replaces the stored one, at the next
+    night's run and with the documented command (docs/ops/daily_bars.md)."""
+    p = Play(tmp_path)
+    wrong = p.bars("SPY")[MON][0]
+    now = berlin(MORNINGS[0], 7, 45)
+    assert p.job(now)[0] == 0 and p.bars("SPY")[MON][0] == wrong
+    for f in ("o", "h", "l", "c", "vw"):
+        p.vendor.rows["SPY"][f][p.days.index(MON)] *= 1.01
+    assert p.job(now, "--refresh", "--symbols", "SPY")[0] == 0
+    assert p.bars("SPY")[MON][0] == pytest.approx(wrong * 1.01)
+    assert any(r["key"] == "SPY" and r["date"] == str(MON) and r["field"] == "c" for r in db.read_revisions(p.store))
+
+
 def test_a_reference_that_only_lacks_the_new_bar_still_waits(tmp_path):
     """Kept is not made up: a session Alpaca never served stays missing and SPY's day is not decided."""
     p = Play(tmp_path)
