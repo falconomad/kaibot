@@ -217,3 +217,196 @@ def test_no_trading_code_ever_looks_at_the_test():
     assert hits - {"evaluation/side_runs.py"} <= said
     code = (src / "engine" / "run_profile.py").read_text().split("NOT_TRADING", 1)[1]
     assert code.count("NOT_TRADING") == 0  # declared for the pages and the side runs, used by nothing here
+
+
+# ------------------------------------------------------------------ how the test is run (0120, Amendment 9)
+
+FULL = {"test_years": "all", "test_costs": "normal", "test_pot": 100_000, "test_nearby": False}
+
+
+def _runs(tmp_path, monkeypatch, settings, **kw):
+    """(the result, every trial row of the file, what the server got)."""
+    m, info = dr.load_fixture(dr.FIXTURE)
+    monkeypatch.setattr(rt, "window", lambda gate, hold: tuple(str(x) for x in info["window"]))
+    monkeypatch.setattr("kaibot.evaluation.holdout.check", lambda *a, **k: None)
+    s = Session(settings)
+    tmp_path.mkdir(exist_ok=True)
+    pt.run_one(s, data=tmp_path, trials_file=tmp_path / "t.jsonl", loader=lambda *a: (m, info),
+               minutes=lambda dd, end: (None, None, {}), log=lambda *a: None, **kw)
+    rows = [json.loads(x) for x in (tmp_path / "t.jsonl").read_text().splitlines()]
+    return s.done[0]["p_result"], rows, s.done[0]
+
+
+def _profile(settings):
+    from kaibot.engine import run_profile as rp
+
+    return rp.parse({"run_id": 1, "profile_id": 7, "kind": "custom", "version": 1, "settings": settings,
+                     "effective": {**DEFAULTS, **FULL, **settings}, "nets_off": []}, 1)
+
+
+def test_the_defaults_are_the_test_as_it_was(tmp_path, monkeypatch):
+    a, rows_a, _ = _runs(tmp_path / "a", monkeypatch, {})
+    b, rows_b, _ = _runs(tmp_path / "b", monkeypatch, FULL)
+    assert len(rows_a) == len(rows_b) == 1 and rows_a[0]["metrics"] == rows_b[0]["metrics"]
+    assert a == b and a["options"] == {"years": "all", "costs": "normal", "pot": 100_000} and "nearby" not in a
+
+
+def test_the_options_change_the_test_and_are_in_the_row_and_the_result(tmp_path, monkeypatch):
+    got = {c: _runs(tmp_path / c, monkeypatch, {"test_costs": c}) for c in ("low", "normal", "high")}
+    assert got["low"][0]["cagr_pct"] > got["normal"][0]["cagr_pct"] > got["high"][0]["cagr_pct"]
+    for c, (r, (row,), _) in got.items():
+        assert r["options"]["costs"] == row["params"]["options"]["costs"] == c and row["n_trials"] == 1
+    r, (row,), _ = _runs(tmp_path / "pot", monkeypatch, {"test_pot": 5000})
+    assert r["options"]["pot"] == row["params"]["options"]["pot"] == 5000
+    assert row["metrics"] != got["normal"][1][0]["metrics"]
+
+
+def test_half_costs_charge_half_the_spread_and_impact():
+    from kaibot.engine.daily import DailyData, run_daily, sessions_window
+    from kaibot.engine.live_daily import rules_for
+    from kaibot.risk.profiles import load_profiles
+
+    m, info = dr.load_fixture(dr.FIXTURE)
+    d, pol = DailyData.from_market(m), load_profiles()["balanced"]
+    (r,) = rules_for(("trend_momentum",), pol, "balanced")
+    i0, i1 = sessions_window(d, *(str(x) for x in info["window"]))
+    i0 = max(i0, r.strategy.warmup, 1)
+
+    def first(c):
+        run = run_daily(r.strategy, d, pol, i0, i1, builder=r.builder, cost_model="v2", cost=pt.COSTS[c])
+        assert run.refused == []  # the venue and the ledger price alike
+        return next(row for row in run.book.daily if row["cost"] > 0)["cost"]
+
+    assert first("low") / first("normal") == pytest.approx(0.5, abs=0.01)
+    assert first("high") / first("normal") == pytest.approx(2, abs=0.02)
+
+
+@pytest.mark.parametrize(("years", "start"), [("all", "2017-05-01"), ("5", "2020-01-01"), ("2", "2023-01-01")])
+def test_how_far_back_moves_the_start_only(years, start):
+    assert pt.start_of("2017-05-01", "2024-12-31", years) == start
+    assert pt.start_of("2024-03-01", "2024-12-31", years) == "2024-03-01"  # never before the window
+
+
+def test_fewer_years_ask_for_fewer_prices(tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr("kaibot.evaluation.holdout.check", lambda *a, **k: None)
+
+    def loader(rule, a, b):
+        seen.append((a, b))
+        raise SystemExit("none")
+
+    for y in ("all", "2"):
+        pt.run_one(Session({"test_years": y}), data=tmp_path, trials_file=tmp_path / "t.jsonl", loader=loader,
+                   log=lambda *a: None)
+    (a0, a1), (b0, b1) = seen
+    assert a1 == b1 and b0 > a0 and int(b0[:4]) == int(b1[:4]) + 1 - 2 - rt.HISTORY_YEARS
+
+
+@pytest.mark.parametrize("bad", [{"test_years": "3"}, {"test_years": 2}, {"test_costs": "none"}, {"test_pot": 500},
+                                 {"test_pot": 2_000_000}, {"test_pot": True}, {"test_nearby": 1}])
+def test_a_wrong_option_is_refused_never_clamped(tmp_path, monkeypatch, bad):
+    r, (row,), fin = _runs(tmp_path, monkeypatch, bad)
+    assert fin["p_state"] == "could_not_run" and next(iter(bad)) in r["missing"] and row["n_trials"] == 0
+
+
+def test_nearby_logs_a_row_each_and_gives_the_range_not_the_best(tmp_path, monkeypatch):
+    r, rows, fin = _runs(tmp_path, monkeypatch, {"test_nearby": True, "max_names": 10})
+    tid = "custom_profile_7_v3"
+    assert [x["trial_id"] for x in rows] == [tid, *(f"{tid}_near{k}" for k in (1, 2, 3, 4))]
+    assert {(x["strategy"], x["family"], x["variant"], x["n_trials"]) for x in rows} == {
+        ("custom_profile_7", "custom", "config_replay", 1)}
+    assert [x["params"]["nearby"] for x in rows[1:]] == [
+        {"setting": "max_names", "value": 8}, {"setting": "max_names", "value": 12},
+        {"setting": "enter_top_pct", "value": 16}, {"setting": "enter_top_pct", "value": 25}]
+    assert [x["params"]["rule"]["max_names"] for x in rows] == [10, 8, 12, 10, 10]
+    assert [(x["params"]["rule"]["enter_top"], x["params"]["rule"]["exit_top"]) for x in rows[3:]] == [
+        (0.16, 0.2), (0.25, 0.25)]
+    assert [x["trial_id"] for x in fin["p_trial"]["more"]] == [x["trial_id"] for x in rows[1:]]
+    n = r["nearby"]
+    cagr = [x["metrics"]["cagr_pct"] for x in rows[1:]]
+    assert n["ran"] == 4 and n["cagr_pct"] == {"lowest": min(cagr), "highest": max(cagr)} and len(set(cagr)) > 1
+    assert n["beat_spy"] == sum(x["outcome"] == "passed" for x in rows[1:])
+    assert set(n) == {"tried", "ran", "beat_spy", "cagr_pct", "max_drawdown_pct"}
+    assert all(set(x) == {"setting", "value"} for x in n["tried"])  # no number of its own next to a setting
+    alone, (row,), _ = _runs(tmp_path / "alone", monkeypatch, {"max_names": 10})
+    assert row["metrics"] == rows[0]["metrics"] and {**r, "nearby": 0} == {**alone, "nearby": 0}
+
+
+def test_nearby_leaves_out_what_is_outside_its_range():
+    from kaibot.engine import profile_rules as pr
+    from kaibot.risk.profiles import load_profiles
+
+    pol = load_profiles()["balanced"]
+
+    def tried(settings):
+        p = _profile(settings)
+        (rule,) = pr.profile_rules(p, (pr.BOOK_RULE,), pol, "balanced", paper=True)
+        got = pt.nearby(p, rule)
+        for _, _, q in got:
+            assert pr.profile_rules(q, (pr.BOOK_RULE,), pol, "balanced", paper=True)  # each of them can run
+        return [(k, v) for k, v, _ in got]
+
+    assert tried({"max_names": 1, "enter_top_pct": 5}) == [("max_names", 2), ("enter_top_pct", 6.25)]
+    assert tried({"max_names": 50, "enter_top_pct": 50, "exit_top_pct": 60}) == [
+        ("max_names", 40), ("enter_top_pct", 40)]
+    assert tried({"rule": "own_rule", "own_signal": "trend_90"}) == [
+        ("max_names", 24), ("max_names", 38), ("enter_top_pct", 16), ("enter_top_pct", 25)]
+    assert tried({"rule": "mom_12_1_band", "max_names": 2})[:2] == [("max_names", 1), ("max_names", 3)]
+
+
+def test_a_nearby_run_that_fails_or_is_late_never_costs_the_result(tmp_path, monkeypatch):
+    import time
+
+    from kaibot.engine import daily
+
+    real, calls = daily.run_daily, []
+
+    def flaky(*a, **k):
+        calls.append(1)
+        if len(calls) == 2:
+            raise RuntimeError("boom")
+        if len(calls) == 3:
+            time.sleep(30)
+        return real(*a, **k)
+
+    monkeypatch.setattr(daily, "run_daily", flaky)
+    r, rows, fin = _runs(tmp_path, monkeypatch, {"test_nearby": True}, limit=timedelta(seconds=12))
+    assert fin["p_state"] == "done" and r["outcome"] == rows[0]["outcome"]
+    assert [x["outcome"] for x in rows[1:]] == ["could_not_run", "could_not_run"] and "boom" in rows[1]["missing"]
+    assert r["nearby"]["ran"] == 0 and r["nearby"]["cagr_pct"] is None and "time" in r["nearby"]["missing"]
+    assert len(r["nearby"]["tried"]) == 4 and [x["n_trials"] for x in rows] == [1, 1, 1]
+
+
+def test_the_result_carries_a_monthly_curve_the_fall_and_the_trades(tmp_path, monkeypatch):
+    r, (row,), _ = _runs(tmp_path, monkeypatch, {})
+    c = r["curve"]
+    assert (c[0]["rule"], c[0]["spy_same_amount"]) == (100, 100) and c[-1]["date"] == r["window"]["to"]
+    months = [x["date"][:7] for x in c[1:]]
+    assert months == sorted(set(months)) and all(set(x) == {"date", "rule", "spy_same_amount"} for x in c)
+    assert (c[-1]["rule"] > c[-1]["spy_same_amount"]) == (r["outcome"] == "passed")
+    assert r["max_drawdown_pct"] >= 0 and r["spy_same_amount_max_drawdown_pct"] >= 0 and r["trades"] > 0
+    assert "curve" not in row and "curve" not in row["metrics"]
+    assert len(json.dumps(r)) < 65536 / 4  # the server takes 64 kB; the real window has about 92 months
+
+
+@pytest.mark.parametrize("on", [{"test_years": "2", "test_costs": "high", "test_pot": 5000, "test_nearby": True},
+                                {"notify_trades": True}])
+def test_the_new_settings_change_nothing_in_trading(on):
+    from kaibot.engine import profile_rules as pr
+    from kaibot.evaluation import side_runs as sr
+    from kaibot.risk.profiles import load_profiles
+
+    pol = load_profiles()["balanced"]
+    for base in ({}, {"max_names": 9}):
+        p, q = _profile(base), _profile({**base, **on})
+        assert pr.profile_rules(q, (pr.BOOK_RULE,), pol, "balanced", paper=True) == pr.profile_rules(
+            p, (pr.BOOK_RULE,), pol, "balanced", paper=True)
+        assert q.nets_in_force() == () and q.not_read() == ()
+    assert set(on) <= sr.NOT_TRADING
+
+
+def test_no_other_code_reads_the_new_settings():
+    src = rt.ROOT / "src" / "kaibot"
+    names = ("test_years", "test_costs", "test_pot", "test_nearby", "notify_trades")
+    hits = {str(f.relative_to(src)) for f in src.rglob("*.py") if any(f'"{n}"' in f.read_text() for n in names)}
+    assert hits == {"evaluation/profile_trials.py", "engine/run_profile.py"}

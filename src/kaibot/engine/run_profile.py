@@ -27,8 +27,10 @@ from kaibot.risk.gate import CUSTOM_BOOK_KEYS
 
 log = logging.getLogger(__name__)
 # settings that are honoured but never read by the engine: they change nothing in trading (#1909: whether a saved Custom
-# version is tested on past prices; no start, session or decision ever looks at that test)
-NOT_TRADING: frozenset[str] = frozenset({"test_on_past_prices"})
+# version is tested on past prices; no start, session or decision ever looks at that test. 0120: how that test is run,
+# and whether the database's notifier names the day's trades on the owner's phone)
+NOT_TRADING: frozenset[str] = frozenset({"test_on_past_prices", "test_years", "test_costs", "test_pot", "test_nearby",
+                                         "notify_trades"})
 KINDS = ("default", "guided", "flexible", "custom")
 # M38 B3 (#1907): Custom's book numbers (gate.CUSTOM_BOOK_KEYS); B2 (#1906): the market filter (Flexible, Custom).
 # Later stories add their keys here.

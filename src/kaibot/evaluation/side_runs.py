@@ -97,7 +97,7 @@ SIMULATED = frozenset({"level", "market_filter", "rule", "daily_loss_pct", *CUST
 # settings about the venue, the Mac or a send pass: a simulation has none of them, so either value plays the same
 NO_VENUE = frozenset({"pass_cap", "net_auto_halts", "net_failsafe_stops", "net_watchdog", "net_deadman",
                       "preopen_review"})
-NOT_TRADING = frozenset({"test_on_past_prices"})  # Custom: whether a saved version is tested; it changes no trade
+NOT_TRADING = rp.NOT_TRADING  # Custom: whether and how a saved version is tested, and the messages; no trade changes
 MAX_SESSIONS = 10  # catch-up a job plays at most (about a minute each); the next evening goes on
 CLOSE_BEFORE, CLOSE_AFTER = timedelta(minutes=60), timedelta(minutes=30)  # winter: 20:00 to 21:30 UTC
 STATE_VERSION = 1

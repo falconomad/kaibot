@@ -187,6 +187,9 @@ owner-approved Custom profile on paper (decision 31)." Everything else in that l
   shortest time held, and the trend exit's average (`docs/prereg/price_exits.md`, Amendment 1). All off by default.
 - **Fifth part (0117):** what the rule does in a weak market: stop buying, hold half or sell everything, after a wait, and
   a slow way back (`docs/prereg/market_weak.md`). The default is the market filter as it was.
+- **Eighth part (0120):** how the test on past prices is run (years, costs, pot, and up to four slightly different
+  settings, each a trial of its own; Amendment 9 of the runs' addendum), and a message when a run trades. Neither changes
+  a trade.
 - **Product's reading:** section 4's ruling covers it, so a failed or missing test never blocks a start on paper.
 - **Unchanged:** the "always on" list of section 3; no LLM sets a price, size, stop or exit.
 
