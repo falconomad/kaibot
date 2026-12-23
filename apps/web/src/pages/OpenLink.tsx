@@ -36,7 +36,7 @@ export function OpenLink() {
   });
   if (!phone || leaving) return <Skeleton variant="center" />;
   return (
-    <div className="center">
+    <div className="center" role="main">
       <div className="card">
         <div className="brand-row"><Logo large /><span className="pill">PAPER</span></div>
         <h1 style={{ margin: 0, fontSize: "var(--t-lg)" }}>Open {NAME}</h1>

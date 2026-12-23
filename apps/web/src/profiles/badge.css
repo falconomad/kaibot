@@ -21,11 +21,11 @@ button.kb-badge { min-height: var(--tap); cursor: pointer; }
 /* the header's run switcher: the name, the profile chip in its hue */
 .kb-runsw { position: relative; display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--tap); height: auto; max-width: 260px; padding: 0 var(--sp-2) 0 var(--sp-3);
   border: 1px solid var(--pf-line); border-radius: var(--r-pill); background: var(--pf-tint); color: var(--ink); font-size: var(--t-sm); }
-.kb-runsw-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 14ch; }
+.kb-runsw-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; } /* cut only where the bar has no room for it */
 .kb-runsw-chip, .kb-pchip { font-size: var(--t-cap); font-weight: 600; white-space: nowrap; padding: var(--sp-hair) var(--sp-2); border-radius: var(--r-pill);
   color: var(--pf-hue); background: var(--pf-tint); }
 .kb-runsw svg { fill: none; stroke: var(--slate); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-@media (max-width: 420px) { .kb-runsw-name { max-width: 12ch; } }
+@media (min-width: 1400px) { .kb-runsw { max-width: 440px; } } /* below that the engine's words beside it need the room */
 /* below 1,100 px the run pill closes the top bar and the engine chip is the strip under it (app.css); the name shortens
    with an ellipsis (and under 360 px only the profile shows); the button keeps the run's name in its accessible name */
 .kb-runsw-chip { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -34,3 +34,4 @@ button.kb-badge { min-height: var(--tap); cursor: pointer; }
 .kb-runsw-dot { display: none; flex: none; width: 8px; height: 8px; border-radius: var(--r-pill); background: var(--pf-hue); }
 @media (max-width: 1099px) { .kb-runsw .kb-runsw-chip { position: absolute; width: 1px; height: 1px; padding: 0; clip-path: inset(50%); } .kb-runsw-dot { display: block; } }
 @media (max-width: 1099px) { .kb-runsw { gap: var(--sp-1); padding: 0 var(--sp-1) 0 var(--sp-2); } }
+@media (max-width: 359px) { .kb-runsw { padding-left: var(--sp-1); } }
