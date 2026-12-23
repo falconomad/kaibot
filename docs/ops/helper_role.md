@@ -1,5 +1,8 @@
 # A narrow key for the helpers (M10 ticket 1.26, issue #451)
 
+> **After the move** ([one_kaibo_folder.md](one_kaibo_folder.md), not before): `~/Projects/kaibot` below is
+> `~/Library/Kaibo/engine`, and `falconomad/kaibot` is `falconomad/kaibo`. Secrets and backups stay where they are.
+
 **Why.** The engine's Supabase service key can do anything in the database: insert a command, take the engine
 lease, write a fresh engine heartbeat (so the dead-man never fires), replace the owner. Until now the price relay,
 the market-notice job and some research scripts used that same key. After this setup they sign in as a separate

@@ -1,5 +1,8 @@
 # Owner steps, December 2026 (M21-M28): one checklist
 
+> **After the move** ([one_kaibo_folder.md](one_kaibo_folder.md), not before): `~/Projects/kaibot` below is
+> `~/Library/Kaibo/engine`, and `falconomad/kaibot` is `falconomad/kaibo`. Secrets and backups stay where they are.
+
 Every step on this page needs you: your Mac, your accounts or your repository settings. No pull request can do
 them. Each one is ready to copy. Steps marked **(Mac)** are typed in Terminal on the Mac mini, in
 `~/Projects/kaibot` unless the step says otherwise. Do the Mac steps outside 09:30-16:00 New York

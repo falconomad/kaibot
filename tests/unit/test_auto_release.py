@@ -201,7 +201,10 @@ def ci_message(name: str, sha: str, run: int | None = None, seeds: int = 1302) -
 
 class GitHubApi(http.server.BaseHTTPRequestHandler):
     def do_GET(self):  # noqa: N802
-        body = RUNS.get(self.path.split("/repos/falconomad/kaibot/", 1)[-1])
+        if self.path == "/repos/falconomad/kaibot":  # the repository itself: its number and its name
+            body = {"id": ar.GITHUB_REPO_ID, "full_name": "falconomad/kaibot"}
+        else:
+            body = RUNS.get(self.path.split("/repos/falconomad/kaibot/", 1)[-1])
         self.send_response(200 if body is not None else 404)
         self.end_headers()
         self.wfile.write(json.dumps(body if body is not None else {"message": "Not Found"}).encode())

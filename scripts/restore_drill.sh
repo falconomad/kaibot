@@ -43,7 +43,8 @@ if [ -z "$ENGINE" ]; then
   done
 fi
 py=.venv/bin/python; [ -x "$py" ] || py="$ENGINE/.venv/bin/python"; [ -x "$py" ] || py=python3
-RUNNER="${KAIBOT_RUNNER_CHECKOUT:-$HOME/Projects/kaibot-runner}"
+RUNNER="${KAIBOT_RUNNER_CHECKOUT:-$HOME/Library/Kaibo/runner}"  # after the move (docs/ops/one_kaibo_folder.md)
+[ -n "${KAIBOT_RUNNER_CHECKOUT:-}" ] || [ -d "$RUNNER" ] || RUNNER="$HOME/Projects/kaibot-runner"
 # #837: the runner's checkout is the daemon's once it is a user of its own, exactly as backup_local.sh finds it. Without
 # this the drill of 23 Dec 2026 compared the archive with the old copy in the owner's home, and failed.
 RUNNER_DAEMON="${KAIBOT_RUNNER_DAEMON_PLIST:-/Library/LaunchDaemons/com.kaibot.research-runner.plist}"

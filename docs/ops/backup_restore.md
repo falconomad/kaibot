@@ -1,5 +1,8 @@
 # Backups, the off-box copy and the restore drill (audit 2 ticket 7.5, #715; audit 3 O-20, #890)
 
+> **After the move** ([one_kaibo_folder.md](one_kaibo_folder.md), not before): `~/Projects/kaibot` below is
+> `~/Library/Kaibo/engine`, and `falconomad/kaibot` is `falconomad/kaibo`. Secrets and backups stay where they are.
+
 The second engine audit found three gaps. The backups sat on the same disk as what they protect. They left out the
 research stores and the runner's `done.json`. And nobody had ever restored one. This page covers what is backed up, the
 encrypted copy that leaves the Mac, the drill that proves a backup restores, and the secrets, which are never in a

@@ -225,9 +225,11 @@ def inside(a: Path, b: Path) -> bool:
 
 def separation(repo: Path) -> str | None:
     """None when `repo` is the engine's checkout and apart from the research runner's; else why not."""
-    runner = Path(os.environ.get("KAIBOT_RUNNER_CHECKOUT") or Path.home() / "Projects/kaibot-runner").expanduser()
-    if inside(repo, runner) or inside(runner, repo):
-        return f"{repo} and the research runner's checkout {runner} overlap: they must stay separate folders"
+    given = os.environ.get("KAIBOT_RUNNER_CHECKOUT")  # else both places it may have: after the move, and before
+    for runner in [Path(given).expanduser()] if given else [Path.home() / "Library/Kaibo/runner",
+                                                            Path.home() / "Projects/kaibot-runner"]:
+        if inside(repo, runner) or inside(runner, repo):
+            return f"{repo} and the research runner's checkout {runner} overlap: they must stay separate folders"
     if (repo / "data").is_symlink():
         return f"{repo}/data is a link (a runner checkout's layout), not the engine's own data folder"
     plist = Path(os.environ.get("KAIBOT_ENGINE_PLIST") or Path.home() / "Library/LaunchAgents/com.kaibot.engine.plist")
@@ -351,10 +353,28 @@ def soak_text(message: str) -> str:
 # The 1,000-seed floor, the fuzz condition and "one a day" are judged by release.yml itself; a green `tag` job of a
 # release.yml run on main is what says they held. GitHub unreachable or a run unreadable: the tag is skipped this
 # time (fail closed, not refused for good). A hand-made tag fails here and in `release.sh --verify-origin`.
-GITHUB_REPO = "falconomad/kaibot"
+# The owner renames the repository from the first name to the second (docs/ops/one_kaibo_folder.md). Its number stays.
+# A name is used only while GitHub answers for it with this number and one of these two names: a repository made later
+# under a freed name is refused, and so is this one under a third name (scripts/github_repo.py holds the same values).
+GITHUB_REPO_ID = 1452606242
+GITHUB_REPOS = ("falconomad/kaibot", "falconomad/kaibo")
 MIN_SOAK_SEEDS = 1000  # .github/workflows/release.yml MIN_SEEDS (#1154)
 ACTIONS_BOT = "41898282+github-actions[bot]@users.noreply.github.com"
 LOOP_EVENTS = ("schedule", "workflow_dispatch")
+
+
+_REPO_NOW: dict[str, str] = {}  # per API address: the confirmed name, asked once a run
+
+
+def github_repo() -> str | None:
+    """The name this repository has now, or None: unreachable, or not this repository (fail closed)."""
+    base = (os.environ.get("GITHUB_API_URL") or "https://api.github.com").rstrip("/")
+    for name in () if base in _REPO_NOW else GITHUB_REPOS:
+        got = _github_get(f"{base}/repos/{name}")
+        if isinstance(got, dict) and got.get("id") == GITHUB_REPO_ID and got.get("full_name") in GITHUB_REPOS:
+            _REPO_NOW[base] = got["full_name"]
+            break
+    return _REPO_NOW.get(base)
 
 
 def github_json(path: str) -> dict | list | None:
@@ -362,7 +382,12 @@ def github_json(path: str) -> dict | list | None:
     cannot be read. GITHUB_API_URL (GitHub's own name for it in Actions) points the tests at a local stand-in;
     nothing secret is sent."""
     base = (os.environ.get("GITHUB_API_URL") or "https://api.github.com").rstrip("/")
-    req = urllib.request.Request(f"{base}/repos/{GITHUB_REPO}/{path}",
+    repo = github_repo()
+    return _github_get(f"{base}/repos/{repo}/{path}") if repo else None
+
+
+def _github_get(url: str) -> dict | list | None:
+    req = urllib.request.Request(url,
                                  headers={"Accept": "application/vnd.github+json", "User-Agent": "kaibot-auto-release"})
     try:
         with urllib.request.urlopen(req, timeout=20) as r:
@@ -1194,7 +1219,7 @@ class Job:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--repo", type=Path, required=True, help="the engine's checkout (~/Projects/kaibot)")
+    ap.add_argument("--repo", type=Path, required=True, help="the engine's checkout (com.kaibot.engine's folder)")
     ap.add_argument("--dry-run", action="store_true", help="print the plan; change nothing")
     ap.add_argument("--refresh-install", action="store_true",
                     help="only update the installed job from the release the engine runs steadily (the daily job)")

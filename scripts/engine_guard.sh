@@ -21,11 +21,12 @@ if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
 fi
 
 # The interpreter itself must be the first word (skips the caffeinate wrapper and the docker CLI) and the
-# command must end in "-m kaibot.engine" (skips the watchdog and --check).
+# command must end in "-m kaibot.engine" (skips the watchdog and --check). A capital P too: a .venv made with
+# python.org's or Homebrew's Python shows on a Mac as .../Python.app/Contents/MacOS/Python.
 while read -r pid; do
   [ -n "$pid" ] && found+=("python $pid")
 done < <(ps -axo pid=,command= 2>/dev/null |
-           awk '$2 ~ /(^|\/)python[0-9.]*$/ && $0 ~ / -m kaibot\.engine[[:space:]]*$/ {print $1}')
+           awk '$2 ~ /(^|\/)[Pp]ython[0-9.]*$/ && $0 ~ / -m kaibot\.engine[[:space:]]*$/ {print $1}')
 
 if [ "${#found[@]}" -eq 0 ]; then exit 0; fi
 if [ "$LIST" = 1 ]; then printf '%s\n' "${found[@]}"

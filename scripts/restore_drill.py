@@ -70,6 +70,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 HOME = Path.home()
 SECRETS = HOME / "Projects" / "kaibot-secrets"
+MOVED_RUNNER = HOME / "Library" / "Kaibo" / "runner"  # docs/ops/one_kaibo_folder.md
 
 
 class Drill:
@@ -602,7 +603,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--into", type=Path, help="restore here (an empty or new folder) instead of a temporary one")
     ap.add_argument("--keep", action="store_true", help="keep the restored folder")
     ap.add_argument("--no-code", action="store_true", help="skip the clone of the engine's code")
-    ap.add_argument("--runner-checkout", type=Path, default=HOME / "Projects" / "kaibot-runner",
+    ap.add_argument("--runner-checkout", type=Path,
+                    default=MOVED_RUNNER if MOVED_RUNNER.is_dir() else HOME / "Projects" / "kaibot-runner",
                     help="the runner's checkout whose live trials.jsonl the archived one is compared with (read only)")
     ap.add_argument("--engine-checkout", type=Path, default=ROOT,
                     help="the engine's checkout whose live trials.jsonl the archived one is compared with (read only)")

@@ -49,7 +49,9 @@ class Api(http.server.BaseHTTPRequestHandler):
     runs: dict = {}
 
     def do_GET(self):  # noqa: N802
-        body = Api.runs.get(self.path.split("/repos/falconomad/kaibot/", 1)[-1].split("?")[0])
+        repo = {"id": 1452606242, "full_name": "falconomad/kaibot"}  # the repository itself, by its number
+        body = repo if self.path == "/repos/falconomad/kaibot" else \
+            Api.runs.get(self.path.split("/repos/falconomad/kaibot/", 1)[-1].split("?")[0])
         self.send_response(200 if body is not None else 404)
         self.end_headers()
         self.wfile.write(json.dumps(body if body is not None else {"message": "Not Found"}).encode())

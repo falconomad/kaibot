@@ -63,7 +63,8 @@ set -euo pipefail
 cd "${KAIBOT_ENGINE_CHECKOUT:-$(dirname "$0")/..}"  # named: another copy of the scripts backs up the engine's checkout
 REPO="$(pwd -P)"
 ENV_FILE="${KAIBOT_ENV_FILE:-$HOME/Projects/kaibot-secrets/.env}"
-RUNNER="${KAIBOT_RUNNER_CHECKOUT:-$HOME/Projects/kaibot-runner}"
+RUNNER="${KAIBOT_RUNNER_CHECKOUT:-$HOME/Library/Kaibo/runner}"  # after the move (docs/ops/one_kaibo_folder.md)
+[ -n "${KAIBOT_RUNNER_CHECKOUT:-}" ] || [ -d "$RUNNER" ] || RUNNER="$HOME/Projects/kaibot-runner"
 # #837: once the runner is a daemon of its own user (install_runner.sh --daemon), its checkout is the daemon's
 RUNNER_DAEMON="${KAIBOT_RUNNER_DAEMON_PLIST:-/Library/LaunchDaemons/com.kaibot.research-runner.plist}"
 if [ -z "${KAIBOT_RUNNER_CHECKOUT:-}" ] && [ -f "$RUNNER_DAEMON" ] && command -v plutil >/dev/null 2>&1; then

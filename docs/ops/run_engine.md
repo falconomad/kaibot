@@ -1,5 +1,8 @@
 # Running the Kaibot engine
 
+> **After the move** ([one_kaibo_folder.md](one_kaibo_folder.md), not before): `~/Projects/kaibot` below is
+> `~/Library/Kaibo/engine`, and `falconomad/kaibot` is `falconomad/kaibo`. Secrets and backups stay where they are.
+
 The engine is one Python process (or one Docker container). It only makes **outgoing** connections:
 Alpaca paper (orders), Alpaca market data, FRED (VIX) and Supabase (results, heartbeat, commands).
 Nothing connects in, so it needs no open ports, domain or web server, and it runs the same on a laptop or any cloud VM.

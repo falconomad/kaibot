@@ -10,7 +10,7 @@
 # never your `gh auth login`. KAIBOT_RUNNER_GH_TOKEN_FILE names another file. The token is never printed.
 set -euo pipefail
 FILE="${KAIBOT_RUNNER_GH_TOKEN_FILE:-$HOME/Projects/kaibot-secrets/runner_gh_token}"
-REPO=falconomad/kaibot
+REPO=falconomad/kaibot  # or falconomad/kaibo, the name after the rename: check() uses the one GitHub answers with
 PAT_RE='^github_pat_[A-Za-z0-9_]{20,250}$'
 
 kind_of() {  # what a token string is, in words
@@ -47,7 +47,12 @@ check() {
     echo "  FAILED: GitHub refuses it (expired, revoked or mistyped)"; return 1
   fi
   echo "  signs in as: $login"
-  if ghx api "repos/$REPO" --jq .full_name >/dev/null 2>&1; then echo "  reaches $REPO: ok"
+  local name got=""
+  for name in falconomad/kaibot falconomad/kaibo; do
+    got="$(ghx api "repos/$name" --jq .full_name 2>/dev/null)" || got=""
+    case "$got" in falconomad/kaibot|falconomad/kaibo) REPO="$got"; break ;; *) got="" ;; esac
+  done
+  if [ -n "$got" ]; then echo "  reaches $REPO: ok"
   else echo "  FAILED: it cannot reach $REPO (Repository access: Only select repositories > $REPO)"; rc=1; fi
   exp="$(ghx api -i "repos/$REPO" 2>/dev/null | tr -d '\r' \
            | sed -n 's/^[Gg]ithub-[Aa]uthentication-[Tt]oken-[Ee]xpiration: //p' | head -n 1)"
