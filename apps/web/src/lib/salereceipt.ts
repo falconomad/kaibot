@@ -1,55 +1,91 @@
-// "Sell everything" has a receipt of its own (audit 8, W8-7): which run it was for, the one key it is sent with, and when
-// the server answered. It outlives the page and a reload, so while what became of a sale is not known, asking again sends
-// the same command (kb_command queues a key once), never a second sale.
+// What was sent from the two controls, kept beside the page (audit 8, W8-7): "Sell everything" has a receipt with its run,
+// its key and when the server answered; a pause or resume has one too. Both outlive the page and a reload, and are shared
+// by Safety and by what stands in for it. While what became of a sale is not known, asking again sends the same command
+// (kb_command queues a key once); after AGAIN_MS it may be sent again with a new key, because an emergency must never wait
+// for a page that cannot read. By engine/commands.py a second sale finds nothing to do once the run has ended.
 import { useSyncExternalStore } from "react";
-import { newKey } from "./intentkey";
+import { clock } from "./fmt";
+import { intentKeys, newKey } from "./intentkey";
 
 export interface SaleReceipt {
   /** the run on the screen when it was asked; null: no run could be read */ run: number | null;
   key: string; made: number;
   /** when the server answered (ms); null: no answer yet, or none came */ at: number | null;
 }
-const STORE = "kb.sale";
-/** A sale asked without a known run stands for the run that is there now for this long only. */
-const NO_RUN_MS = 60 * 60_000;
+export interface PauseReceipt { run: number | null; kind: "pause" | "resume"; at: number }
+/** So long a command that was sent stands for an answer the page does not have. */
+export const AGAIN_MS = 2 * 60_000;
 /** A sale nobody answered may still be on its way for this long (lib/writes ANSWER_MS, and some room). */
-export const ON_ITS_WAY_MS = 60_000;
+const ON_ITS_WAY_MS = 60_000;
 
-let raw: string | null = null, now: SaleReceipt | null = null;
 const heard = new Set<() => void>();
-/** The stored receipt, the same object until it changes. Read from the storage each time: another tab may have asked. */
-function read(): SaleReceipt | null {
-  try {
-    const text = localStorage.getItem(STORE);
-    if (text === raw) return now;
-    raw = text;
-    const r = JSON.parse(text ?? "null") as SaleReceipt | null;
-    now = r && typeof r.key === "string" && typeof r.made === "number" ? r : null;
-  } catch { /* storage blocked: what this page knows */ }
-  return now;
-}
-function put(r: SaleReceipt | null) {
-  now = r; raw = r && JSON.stringify(r);
-  try { if (raw) localStorage.setItem(STORE, raw); else localStorage.removeItem(STORE); } catch { raw = null; /* storage blocked: it lasts this visit */ }
-  heard.forEach((f) => f());
-}
-/** Is this receipt about the run on the screen? */
-export const isFor = (r: SaleReceipt | null, run: number | null, ms = Date.now()): r is SaleReceipt =>
-  !!r && (r.run === run || (r.run === null || run === null) && ms - r.made < NO_RUN_MS);
-
-/** The key a sale of this run is sent with: the one it was asked with before, until that one is known to be over. */
-export function saleKey(run: number | null): string {
-  const r = read();
-  if (isFor(r, run)) return r.key;
-  const fresh = { run, key: newKey(), made: Date.now(), at: null };
-  put(fresh);
-  return fresh.key;
-}
-export function saleAnswered(key: string) { const r = read(); if (r?.key === key) put({ ...r, at: Date.now() }); }
-export function saleOver() { if (read()) put(null); }
-/** Over: the server's own list, read after the sale was answered (or long enough after it was sent), no longer has it. */
-export const isOver = (r: SaleReceipt, readAt: number, listed: boolean) => !listed && readAt > (r.at ?? r.made + ON_ITS_WAY_MS);
-
 const listen = (f: () => void) => { heard.add(f); return () => { heard.delete(f); }; };
-export const useSale = () => useSyncExternalStore(listen, read, () => null);
-/** Tests: as after a reload. */
+/** One stored value: the same object until it changes. Read from the storage each time, another tab may have written it. */
+function kept<T>(name: string, good: (x: T) => boolean) {
+  let raw: string | null = null, now: T | null = null;
+  const read = (): T | null => {
+    try {
+      const text = localStorage.getItem(name);
+      if (text === raw) return now;
+      raw = text;
+      const x = JSON.parse(text ?? "null") as T | null;
+      now = x && good(x) ? x : null;
+    } catch { /* storage blocked: what this page knows */ }
+    return now;
+  };
+  const put = (x: T | null) => {
+    now = x; raw = x && JSON.stringify(x);
+    try { if (raw) localStorage.setItem(name, raw); else localStorage.removeItem(name); } catch { raw = null; /* storage blocked: it lasts this visit */ }
+    heard.forEach((f) => f());
+  };
+  return { read, put };
+}
+const sale = kept<SaleReceipt>("kb.sale", (r) => typeof r.key === "string" && typeof r.made === "number");
+const pause = kept<PauseReceipt>("kb.pause", (r) => typeof r.at === "number" && (r.kind === "pause" || r.kind === "resume"));
+
+/** Is it about the run on the screen? One without a known run (there or here) stands for it for AGAIN_MS only, so a sale of
+ *  an earlier run never holds this one's back. */
+export const isFor = <R extends { run: number | null }>(r: R | null, run: number | null, since: (r: R) => number): r is R =>
+  !!r && (r.run !== null && run !== null ? r.run === run : Date.now() - since(r) < AGAIN_MS);
+const sinceSale = (r: SaleReceipt) => r.at ?? r.made;
+export const saleFor = (r: SaleReceipt | null, run: number | null) => (isFor(r, run, sinceSale) ? r : null);
+/** Sent, and nothing known of it for so long that it may be sent again. */
+export const isStale = (r: SaleReceipt) => Date.now() - sinceSale(r) >= AGAIN_MS;
+
+/** Said in the question when it may be the second sale. */
+export const saleAgain = (at: number) => `Sell everything was already sent at ${clock(new Date(at).toISOString())}, and what became of it is not known. If a new run was started since, this ends that one.`;
+/** The same where no run is known: any sale of the last day that nothing was heard of. */
+export const askedBefore = (r: SaleReceipt | null) => (r?.at && isStale(r) && Date.now() - r.at < 24 * 60 * 60_000 ? saleAgain(r.at) : null);
+
+/** Sales on their way now: their receipt is never cleared. */
+let flying = 0;
+/** Send a sale of this run with its key: the one it was asked with before, or a new one once that is too long ago. */
+export async function sendSale<T>(run: number | null, call: (key: string) => Promise<T>): Promise<T> {
+  const before = saleFor(sale.read(), run);
+  const r = before && !isStale(before) ? before : { run, key: newKey(), made: Date.now(), at: null };
+  if (r !== before) sale.put(r);
+  flying++;
+  try {
+    const answer = await call(r.key);
+    sale.put({ ...r, at: Date.now() });
+    return answer;
+  } finally { flying--; }
+}
+export function saleOver() { if (!flying && sale.read()) sale.put(null); }
+/** Over: the server's own list, asked for after the sale was answered (or long enough after it was sent), no longer has it. */
+export const isOver = (r: SaleReceipt, readFrom: number, listed: boolean) => !flying && !listed && readFrom > (r.at ?? r.made + ON_ITS_WAY_MS);
+export const useSale = () => useSyncExternalStore(listen, sale.read, () => null);
+
+/** The keys of a pause and a resume. A retry of the same wish within a minute keeps its key; the opposite wish, an answer or
+ *  a change of the run's state ends it, so a later pause is never taken for the repeat of an old one. */
+const pauseKeys = intentKeys(newKey, 60_000);
+export const newWish = () => { pauseKeys.done("pause"); pauseKeys.done("resume"); };
+export async function sendPause<T>(run: number | null, kind: "pause" | "resume", call: (key: string) => Promise<T>): Promise<T> {
+  pauseKeys.done(kind === "pause" ? "resume" : "pause");
+  const answer = await call(pauseKeys.key(kind));
+  pauseKeys.done(kind);
+  pause.put({ run, kind, at: Date.now() });
+  return answer;
+}
+export const usePause = () => useSyncExternalStore(listen, pause.read, () => null);
+export const pauseFor = (r: PauseReceipt | null, run: number | null) => (isFor(r, run, (x) => x.at) ? r : null);
