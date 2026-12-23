@@ -30,7 +30,7 @@
 .card.ti-card .muted { color: var(--slate); }
 .ti-head { display: flex; align-items: center; gap: var(--sp-3); margin: 0 0 var(--sp-3); }
 .ti-head h2 { flex: 1; min-width: 0; margin: 0; }
-.card.ti-card button:not(.primary, .destructive, .kb-tog, [role=radio]), .card.ti-card a.btn:not(.primary) { background: var(--surface); }
+.card.ti-card button[class]:not(.primary, .danger, .destructive, .chart-table-btn, .kb-tog, [role=radio]) { background: var(--surface); }
 .card.ti-card :is(p, li, span) > a:not(.btn) { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) { .ti-tick { animation: none; } }
