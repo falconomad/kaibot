@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Suspense, ViewTransition, lazy, memo, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { Suspense, ViewTransition, lazy, memo, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useOutletContext } from "react-router-dom";
 import { RunSwitch } from "../profiles/RunSwitch";
 import { api, type Overview, type Run } from "../lib/api";
@@ -38,6 +38,7 @@ import { KeptPages, slotOf } from "./KeptPages";
 import { type HealthEvent, JOURNAL_REASON, journalDamaged } from "../lib/journalstop";
 import { EVERY, type Freshness, freshness } from "../lib/freshness";
 import { FreshNote } from "./Fresh";
+import { newestBeats, seenOff } from "../lib/engineseen";
 import { DB_DOWN, DB_DOWN_WHY, DB_ERROR, dbUnreachable, hostOf, lastSeenText } from "../lib/ownernotes";
 import { AHEAD_S, serverNow } from "../lib/serverclock";
 
@@ -258,8 +259,9 @@ const STATE_TEXT: Record<string, string> = {
 };
 
 /** M-2 (#1279): this page's own link: the device is offline, or the last read of the database failed.
- *  `answered`: it failed with an answer, an error of any code. `since`: the time of the last good answer (ms), or null. */
-export interface PageLink { offline: boolean; dbDown: boolean; answered?: boolean; since: number | null }
+ *  `answered`: it failed with an answer, an error of any code. `off`: kaibo's health still answers and saw no fresh
+ *  check-in: it is off, not unknown. `since`: the time of the last good answer (ms), or null. */
+export interface PageLink { offline: boolean; dbDown: boolean; answered?: boolean; off?: boolean; since: number | null }
 export interface EngineChip { dot: string; text: string; sub: string; live: boolean;
   /** M-2: the page lost its connection; the engine's state is unknown, not "off" */
   lost?: boolean;
@@ -286,7 +288,7 @@ export function engineChip(o: Overview | undefined, run: Run, events?: HealthEve
   if (run.kind === "replay") return { dot: "var(--ai)", text: "Replay", sub: "past data", live: false, asleep: false, note: "" };
   // M-2 (#1279): with no connection (the device's, or to the database) a heartbeat this page holds only ages: past its
   // limit it says nothing about the engine. "Connection lost", amber, never "off" or "needs you".
-  if (link && (link.offline || link.dbDown) && (!beat || (nowMs - new Date(beat.ts).getTime()) / 1000 > 90)) {
+  if (link && (link.offline || (link.dbDown && !link.off)) && (!beat || (nowMs - new Date(beat.ts).getTime()) / 1000 > 90)) {
     const since = link.since !== null ? ` since ${atClock(link.since)}` : "";
     const what = link.offline ? "this device is offline" : link.answered ? DB_ERROR : `no answer from ${NAME}'s database`, text = link.answered && !link.offline ? "State unknown" : "Connection lost";
     return { dot: "var(--stale)", text, sub: `${what}${since}`, live: false, asleep: false, lost: true,
@@ -487,6 +489,8 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   // Engine and Activity use, so Home reads the same answer. #886 (W-12): asked for every paper run now, not only while
   // the engine is not live: its `now` is the database's clock that every heartbeat age is measured on.
   const healthQ = useQuery({ queryKey: ["health"], queryFn: api.health, enabled: !!run && run.kind === "paper", retry: false, ...poll(60_000) });
+  // while the overview fails, the health answer may still bring a newer check-in (lib/engineseen.ts)
+  const told = useMemo(() => overview.data && overview.isError && healthQ.data ? { ...overview.data, heartbeat: newestBeats(overview.data.heartbeat, healthQ.data.heartbeat) } : overview.data, [overview.data, overview.isError, healthQ.data]);
   const online = useOnline();
   useTick(15_000);
   useTabTapTop();
@@ -519,19 +523,19 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   // the risk strip and the meters are worked out from live answers only (they wait, as before the first answer); every
   // other page, Safety's Pause and Sell everything among them, waits for the live answers.
   const stored = !!snapshot && (runs.isPlaceholderData || overview.isPlaceholderData);
-  const o = stored ? undefined : overview.data;
+  const o = stored ? undefined : told;
   const events = healthQ.data?.events;
   // M-2 (#1279): the page's own connection, so a lost link never reads as the engine being off
   const dbDown = !!o && overview.isError, answered = dbDown && !dbUnreachable(overview.error);
   // W8-1: a list of runs that could not be read again is kept, and said to be old
   const gone = dbDown ? overview.error : runs.isError ? runs.error : null;
-  const link: PageLink = { offline: !online, dbDown, answered, since: overview.dataUpdatedAt || null };
+  const link: PageLink = { offline: !online, dbDown, answered, off: dbDown && seenOff(healthQ.data, serverNow()), since: overview.dataUpdatedAt || null };
   // #1326: no answer because the request failed is not "checking" either: the engine's state is unknown here
   const chip: EngineChip = !o && overview.isError && online
     ? { dot: "var(--stale)", text: "State unknown", sub: "the dashboard got no answer", live: false, asleep: true, note: "" }
     : engineChip(o, run, events, serverNow(), link);
   // #1326: until the first answer the trading line is not computed (it would read "Off"); the chip says "Checking…"
-  const ts = run.kind === "paper" && tsm && (o || !online) ? tsm.tradingState(run, o, events, serverNow(), online, dbDown ? link.since ?? NaN : null, answered) : null;
+  const ts = run.kind === "paper" && tsm && (o || !online) ? tsm.tradingState(run, o, events, serverNow(), online, dbDown && !link.off ? link.since ?? NaN : null, answered) : null;
   const last = o?.daily.at(-1);
   const c = o ? curve(run.amount_usd, o.daily) : [];
   const live = run.kind === "paper" ? livePot(run, o, bookQ.data) : null;

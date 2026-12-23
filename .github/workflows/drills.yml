@@ -50,10 +50,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 90
   report:
-    # a drill failed: opens an issue (or comments on the open one). Runs no repository code: it reads the drills'
-    # record from its artifact.
+    # a drill failed or the run was cut off: opens an issue (or comments on the open one). Runs no repository code:
+    # it reads the drills' record from its artifact.
     needs: drills
-    if: always() && needs.drills.outputs.outcome == 'failure'
+    if: always() && (needs.drills.result == 'failure' || needs.drills.result == 'cancelled')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -67,6 +67,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           COMMIT: ${{ github.sha }}
+          RESULT: ${{ needs.drills.result }}  # a job past its time limit ends as `cancelled` (T9-4)
+          OUTCOME: ${{ needs.drills.outputs.outcome }}  # `failure`: the check itself said no
         run: |
           {
             echo "The weekly fail-safe drills (\`tests/drills/\`, docs/ops/drills.md) have a failing drill."
@@ -81,6 +83,18 @@ jobs:
             echo "\`tests/drills/drills.py\`). A changed promise: change the drill and its quoted sentence."
           } > issue.md
           title="Weekly fail-safe drills: a drill failed"
+          # audit 8 T9-4: cut off (time limit, GitHub's error, a person) or broken before the check: no finding, but said
+          if [ "$OUTCOME" != failure ]; then
+            title="Weekly fail-safe drills did not finish"
+            {
+              echo "The weekly fail-safe drills did not finish (**$RESULT**). This run proves nothing, and it is no finding."
+              echo
+              echo "- commit: \`$COMMIT\`"
+              echo "- run: $RUN_URL"
+              echo
+              echo "Stopped on purpose, its time limit, or a step before the check: the run says which. Start it again."
+            } > issue.md
+          fi
           open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
           if [ -n "$open" ]; then
             gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body-file issue.md
