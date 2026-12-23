@@ -2,6 +2,7 @@
 // the nets-off list and the Which stocks sheet (its own lazy chunk).
 import { useQuery } from "@tanstack/react-query";
 import { Suspense, lazy } from "react";
+import { Go } from "../../components/Signs";
 import { NAME } from "../../brand/brand";
 import type { Capabilities } from "./contract";
 import { label, withDailyStop } from "./model";
@@ -51,7 +52,7 @@ export function NetsOff({ c, onChange }: { c: ReturnType<typeof useCustom>; onCh
     <div className="cp-netsoff">
       <b>Safety nets off: {c.offFields.length}</b>
       <ul>{c.offFields.map((f) => <li key={f.key}>{label(f)}</li>)}</ul>
-      {onChange && <button type="button" className="linkbtn" onClick={onChange}>Change ›</button>}
+      {onChange && <button type="button" className="linkbtn" onClick={onChange}>Change<Go /></button>}
     </div>
   );
 }

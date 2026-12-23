@@ -3,6 +3,7 @@
 // choices, choice cards for the rule. A setting the engine does not read yet (`live: false`) is greyed and inert with
 // "arrives with the next kaibo release"; it is never hidden and never active.
 import { useId, type ReactNode } from "react";
+import { Go } from "../../components/Signs";
 import { RadioGroup } from "../../components/ConfigControls";
 import { Slider, Toggle } from "./inputs";
 import { Chip } from "../Picker";
@@ -84,7 +85,7 @@ export function SettingRow({ f, ctx }: { f: ProfileField; ctx: RowCtx }) {
   } else if (is(f, "enum") && f.key === "universe") {
     control = (
       <button type="button" className="cp-unirow" disabled={lock || !ctx.openUniverse} onClick={() => ctx.openUniverse?.()} aria-describedby={labelId}>
-        <span><b>{universeWords(ctx.eff)}</b><span className="muted num">{uniCount(ctx.eff)}</span></span><span aria-hidden="true">›</span>
+        <span><b>{universeWords(ctx.eff)}</b><span className="muted num">{uniCount(ctx.eff)}</span></span><Go />
       </button>
     );
   } else if (is(f, "enum")) {

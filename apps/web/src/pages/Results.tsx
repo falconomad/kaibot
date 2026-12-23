@@ -3,6 +3,7 @@
 // Data: lib/results.ts (pure). Until kb_results (#1349) is applied, the weeks and the stocks come from kb_equity_series,
 // kb_results_orders (0100; kb_tape, paged, while it is missing), kb_book_closed and kb_book; nothing is invented when one
 // of them is missing.
+import { Back } from "../components/Back";
 import { RunBadges } from "../profiles/RunBadges";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -31,7 +32,7 @@ export function Results() {
   const [week, setWeek] = useState<Week | null>(null);
 
   const r = useResults(run, overview, pick);
-  const title = <><Link to="/more" className="back phone-only">‹ More</Link><h1 className="page-title">Results</h1><RunBadges run={run} /></>;
+  const title = <><Back to="/more" label="More" phone><h1 className="page-title">Results</h1></Back><RunBadges run={run} /></>;
   // Never back to the skeleton by itself after an error: only Try again asks once more.
   if (r.state === "error") return <>{title}<ErrorState what="The pot by day" error={r.series.error} retry={() => void r.series.refetch()} /></>;
   if (r.state === "loading") return <>{title}<ResultsSkeleton /></>;
