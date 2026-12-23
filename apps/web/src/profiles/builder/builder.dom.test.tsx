@@ -149,6 +149,7 @@ describe("a tested rule", () => {
     await unmount(); reducedMotionOn(); wide(false);
     db.trials = [{ ...t, result: { ...t.result, curve } } as ProfileTrial];
     await open("/profiles/custom/3");
+    await vi.waitFor(async () => { await settle(5); expect(q(".result-chart svg")).not.toBeNull(); }, 3000);
     expect(q(".result-chart svg")!.getAttribute("aria-label")).toContain("the rule ends at 115, the same amount in SPY at 106");
   });
 });
