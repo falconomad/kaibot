@@ -43,6 +43,7 @@ STATE = Path("check") / "alarms_state.json"
 HOLD_EXIT = 4  # scripts/fetch_daily.py's exit code while a revision hold is open (1: failed, 3: integrity)
 UNAVAILABLE_NIGHTS = 3  # a source that has not answered this many nights in a row is an alarm
 KEYS_SHOWN = 50
+HELD = "the daily prices are held for a person's check"  # D8-2: every text about an open hold begins with this
 
 
 def _iso(t: datetime) -> str:
@@ -117,6 +118,16 @@ def confirm_hold(root: Path, now: datetime, note: str = "") -> dict | None:
     doc = {**doc, "confirmed_at": _iso(now), "confirmed_note": note[:200] or None}
     _write(p, doc)
     return doc
+
+
+def held_reason(hold: Mapping) -> str:
+    """D8-2 (audit 8): why nothing is decided while the store is held, and the cure, short enough for an event and the
+    heartbeat (200 characters). The prices are in: another fetch changes nothing."""
+    n = hold.get("values")
+    what = "the record of the check cannot be read" if hold.get("unreadable") else (
+        f"Alpaca changed {n} past values" if n is not None else "Alpaca changed past values")
+    return (f"{HELD}: {what} (data/daily/revisions.csv). "
+            "Then run ./scripts/fetch_daily.sh --confirm-revisions")
 
 
 def hold_line(hold: Mapping) -> str:
