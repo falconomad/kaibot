@@ -7,11 +7,13 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import timedelta
 
 import pandas as pd
 import pytest
 from test_deadman_key_probe_sql import ROOT, _tick_body
 from test_deadman_key_probe_sql import db as probe_db  # noqa: F401  (the fixture: 0051 .. 0093 applied)
+from test_notify_path_alarm_sql import M65, M102, NOTIFY_TABLES
 from test_run_profiles_sql import OWNER, PG, do_save, psql
 
 R = 7  # the harness's run
@@ -43,6 +45,9 @@ def db(probe_db):  # noqa: F811
       create table prof (j jsonb);
       create function public.kb_engine_run_profile(p_run bigint, p_as_of timestamptz) returns jsonb language sql stable
         as $$ select j || jsonb_build_object('asked', p_as_of) from public.prof $$;""")
+    d.sql(NOTIFY_TABLES)
+    d.file(M65)
+    d.file(M102)
     d.file(M109)
     return d
 
@@ -63,12 +68,38 @@ def test_the_functions_are_todays_with_one_added_block_each():
     a = new.index("  -- 0109 (#1908)")
     b = new.index("  end if;\n", a) + len("  end if;\n")
     assert new[:a] + new[b:] == old
-    old, new = _body(ROOT / "migrations/0093_deadman_key_probe.sql", "deadman_tick"), _body(M109, "deadman_tick")
+    old, new = _body(M102, "deadman_tick"), _body(M109, "deadman_tick")
     a = new.index("  elsif said = 'net off'")
     assert new[:a] + new[new.index("  elsif unanswered then", a):] == old
     text = re.sub(r"--.*", "", M109.read_text()).lower()
     assert not re.search(r"\b(drop|delete from|truncate|alter table|cron\.schedule)\b", text)
     assert _tick_body(M109)
+
+
+def test_a_lost_push_still_turns_the_check_red_in_trading_hours(db):
+    """Audit 8 O8-1 (#2038): 0109 was built from 0093's tick and took 0102's push-notification alarm out."""
+    assert db.one("select prosrc like '%notify_path_state%' from pg_proc where oid = "
+                  "'kaibot.deadman_tick(timestamptz)'::regprocedure") == "t"
+    _profile(db, nets=())
+    t = at("11:00")
+    db.alive(t)
+    db.tick(t)
+    db.answer_account(200)
+    db.pings()
+    db.sql(f"insert into kaibot.notify_delivery (message_id, device_id, status, not_before) values (1, 1, 'pending', "
+           f"'{(t - timedelta(minutes=16)).isoformat()}')")
+    db.alive(at("11:01"))
+    assert db.tick(at("11:01")) == "engine alive; notifications"
+    ((path, msg),) = db.pings()
+    assert path == "/fail" and "1 notification delivery pending for more than 15 min" in msg
+
+
+def test_the_guard_refuses_over_a_tick_without_0102s_alarm(db):
+    db.file(ROOT / "migrations/0093_deadman_key_probe.sql")
+    with pytest.raises(RuntimeError, match="deadman_tick is not 0102"):
+        db.file(M109)
+    assert db.one("select prosrc like '%net off%' from pg_proc where oid = "
+                  "'kaibot.deadman_tick(timestamptz)'::regprocedure") == "f"
 
 
 def test_switched_off_the_dead_man_touches_nothing_and_says_the_engine_is_silent(db):
