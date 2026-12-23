@@ -8,8 +8,8 @@ import type { Overview, Run } from "../lib/api";
 import { SELL_NOTE, pauseCaption } from "../lib/safetycards";
 import { CONTROL_WORDS, FLATTEN_MORE, FLATTEN_TEXT, endedText, useControls, type ControlsState } from "../lib/useControls";
 
-export function Controls({ run, overview, caption = pauseCaption(false, true) }: { run: Run; overview: Overview; /** what holds under the button now */ caption?: string }) {
-  const c = useControls(run, overview);
+export function Controls({ run, overview, dbDown, caption = pauseCaption(false, true) }: { run: Run; /** undefined: not read */ overview: Overview | undefined; dbDown?: boolean; /** what holds under the button now */ caption?: string }) {
+  const c = useControls(run, overview, dbDown);
   return (
     <section className="ctl" aria-label="Controls">
       {c.ended ? <p>{endedText(run)}</p> : (<>

@@ -5,10 +5,13 @@
 // Tests: safetyfallback.dom.test.tsx.
 import { useRef, useState } from "react";
 import { api } from "../lib/api";
+import { NAME } from "../brand/brand";
 import { newKey } from "../lib/intentkey";
 import { said } from "../lib/writes";
 
 export const SAFETY_FALLBACK_TEXT = "The Safety page couldn't load.";
+/** lib/controlwords.ts CANT_TELL, word for word: that module is not in the first load. */
+const CANT_TELL = `This page can't tell whether ${NAME} is running. The orders go out once it runs and the market is open.`;
 type Kind = "pause" | "flatten_and_stop";
 const SENT = { pause: "Pause is sent.", flatten_and_stop: "Sell everything is sent." };
 
@@ -32,7 +35,7 @@ export function SafetyFallback({ retry }: { retry: () => void }) {
         <span className="muted">You can still pause buying or sell everything from here.</span>
         {ask ? (
           <span role="group" aria-label="Sell everything and end this run?">
-            <b>Sell everything and end this run?</b> It sells everything the run holds and ends it. It cannot be resumed.{" "}
+            <b>Sell everything and end this run?</b> It sells everything the run holds and ends it. {CANT_TELL} It cannot be resumed.{" "}
             <button type="button" className="primary" autoFocus disabled={!!busy} onClick={() => setAsk(false)}>Keep running</button>{" "}
             <button type="button" className="danger" disabled={!!busy} onClick={() => send("flatten_and_stop")}>{busy ? "Sending…" : "Sell everything and end the run"}</button>
           </span>

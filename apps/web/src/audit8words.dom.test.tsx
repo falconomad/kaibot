@@ -56,7 +56,7 @@ describe("W8-9: this device's connection is lost", () => {
     expect(nextAction({ run: r, detail, engine: { live: false, asleep: false } })).toBe("Next: nothing new until the engine runs again");
   });
   it("W8-19: the caption promises no 10 seconds", () => {
-    expect(pauseCaption(false, true, true)).toBe("The connection is lost: a command cannot be sent from here until it is back.");
+    expect(pauseCaption(false, true, { offline: true, dbDown: false })).toBe("The connection is lost: a command cannot be sent from here until it is back.");
     expect(pauseCaption(true, true)).toContain("within about 10 seconds");
   });
 });

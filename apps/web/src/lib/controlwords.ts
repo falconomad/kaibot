@@ -7,6 +7,9 @@ import { clock, dateWord } from "./fmt";
 import { NAME } from "../brand/brand";
 import type { TradingState } from "./tradingstate";
 
+/** Where the engine's state is not known; components/SafetyFallback.tsx says the same in its own copy (it is in the first load). */
+export const CANT_TELL = `This page can't tell whether ${NAME} is running. The orders go out once it runs and the market is open.`;
+
 const nyParts = (d: Date) => Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit",
   day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d).map((p) => [p.type, p.value]));
 
@@ -53,7 +56,7 @@ export function flattenWords(o: { newRun?: boolean; stocks: number | null; value
     if (k === "stopped") when = `${NAME} is stopped and can send no order now, not even a sale. The orders wait until it can trade again and the market is open.`;
     // asleep while the market is closed is its normal night: it is back before the open
     else if (k === "not_running" && (open || o.state?.tone !== "calm")) when = `${NAME} is not running now. The orders wait, and go out once it runs and the market is open.`;
-    else if (k === "offline" || k === "unknown") when = `This page can't tell whether ${NAME} is running. The orders go out once it runs and the market is open.`;
+    else if (k === "offline" || k === "unknown") when = CANT_TELL;
     else if (open) when = "The market is open: the orders go out now, within about 10 seconds.";
     else {
       const n = nextOpen(o.now, o.beat);
