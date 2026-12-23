@@ -368,7 +368,7 @@ def evening(session, *, root: Path = ROOT, through: date | None = None, loader: 
             hold: Callable | None = None) -> dict:
     """Play every due session of every active side run, day by day, and record each. {"played", "waiting" (run ->
     why it stopped), "failed" (runs that stopped on an error or missing prices, not on their profile)}."""
-    from kaibot.engine.live_daily import DataNotReady
+    from kaibot.engine.live_daily import DataNotReady, StoreHeld
     from kaibot.evaluation import holdout
     from kaibot.evaluation.rule_preview import latest_session
     from kaibot.ingest.nyse_sessions import first_session_opening_after, open_utc
@@ -406,7 +406,7 @@ def evening(session, *, root: Path = ROOT, through: date | None = None, loader: 
             data = load(day, now)
         except DataNotReady as e:  # in order: no later session before this one
             for r in now_playing:
-                wait(r["id"], f"the prices of {day} are not ready: {e}")
+                wait(r["id"], str(e) if isinstance(e, StoreHeld) else f"the prices of {day} are not ready: {e}")
             break
         nxt = first_session_opening_after(open_utc(day))
         for r in now_playing:

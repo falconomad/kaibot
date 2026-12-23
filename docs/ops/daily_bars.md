@@ -225,6 +225,17 @@ What a volume is used for: the multi-day rules buy only stocks whose 20-day aver
 million. One day's change moves that average by a twentieth of it for an average day (12.4 %: about 0.6 %; 20 %: 1 %), so
 it can only decide for a stock already that close to $50 million. The daily vwap is stored and used by no rule.
 
+### While the store is held (audit 8, D8-2, D8-3)
+
+- **What you see:** Home and Safety say "The daily prices are held for your check" as soon as the hold is open; the
+  engine's note, `multi_day_waiting`, `multi_day_data_late` (with `held: true`, at 03:30 ET) and a side run's note name
+  the same reason and the confirmation. The prices are in: another `./scripts/fetch_daily.sh` ends with exit 4 again.
+- **What to do:** look at the newest rows of `data/daily/revisions.csv` (key, date, field, old, new). Compare a few with
+  a second source. Right: `./scripts/fetch_daily.sh --confirm-revisions`. Wrong: do not confirm, tell the Data team.
+- **After it:** a running engine starts one fetch within a minute, that fetch writes the fetch-complete marker, and the
+  rule decides if the send window (15:50 ET) has not opened yet. Without a running engine run `./scripts/fetch_daily.sh`.
+- **The engine starts no fetch while the store is held**, so a hold uses none of its six tries for the session.
+
 ## The fetch-complete marker, the lock and shorter answers (#848, audit 3 D-7, D-14)
 
 - **The marker.** A full run of `scripts/fetch_daily.py` (the universe and the point-in-time members, with the

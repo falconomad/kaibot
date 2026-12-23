@@ -310,6 +310,11 @@ class DataNotReady(RuntimeError):
     """The daily store does not hold the decision's session yet (or not as available at this time)."""
 
 
+class StoreHeld(DataNotReady):
+    """D8-2 (audit 8): the prices are in the store, and the store waits for a person (`ingest/data_alarms`, the revision
+    hold). A fetch does not cure it. The message is the reason and the cure."""
+
+
 class StoreFailedCheck(DataNotReady):
     """The daily store holds the session, but a bar inside the decision's look-back fails a hard integrity check
     (kaibot.ingest.daily_integrity): no decision on those prices. The message is the check's plain reason."""
@@ -550,10 +555,20 @@ class StoreLoader:
         self.ticker_key: dict[str, str] = {}  # #849: ticker -> store key of the last view (`widen`)
         self._gate = None  # kaibot.ingest.daily_integrity.StoreGate, made at the first decision
 
+    def held(self) -> str | None:
+        """D8-2 (audit 8): why the store waits for a person, or None (`data_alarms.active_hold`)."""
+        from kaibot.ingest import data_alarms
+
+        hold = data_alarms.active_hold(self.root / "daily")
+        return None if hold is None else data_alarms.held_reason(hold)
+
     def available(self, k: date, now: datetime) -> str | None:
-        """None when session k's bars are in the store and were available at `now`; else why not."""
+        """None when session k's bars are in the store and were available at `now`; else why not. An open revision hold
+        comes first: whatever else is missing, no fetch marks the store complete until a person has confirmed it."""
         from kaibot.ingest.daily_store import DailyStore
 
+        if held := self.held():
+            return held
         store = DailyStore(self.root / "daily")
         try:
             b = store.bars(self.market, start=k, end=k)
@@ -596,6 +611,8 @@ class StoreLoader:
         return None
 
     def __call__(self, k: date, now: datetime) -> DailyData:
+        if held := self.held():
+            raise StoreHeld(held)
         why = self.available(k, now)
         if why:
             raise DataNotReady(why)
@@ -1861,7 +1878,7 @@ class LiveDaily:
                 if self._waiting.get(r.name) != str(e):
                     self._waiting[r.name] = str(e)
                     self.event("multi_day_waiting", {"strategy": r.name, "session": str(closed), "why": str(e)[:200]})
-                self._late_check(closed, r.name, str(e))
+                self._late_check(closed, r.name, str(e), held=isinstance(e, StoreHeld))
                 continue
             held = all_held = {s: q for s, (q, _) in self.account.held(r.name).items()}
             # #1523 (audit 6, D6-2): a held stock that failed the check tonight is kept exactly as it is (never through
@@ -1973,36 +1990,43 @@ class LiveDaily:
                                        **({"symbol": sym} if sym else {})})
 
     # ---------------------------------------------------------------- late daily prices (M12 3.11, #473)
-    def _late_check(self, closed: date, rule: str, why: str) -> None:
+    def _late_check(self, closed: date, rule: str, why: str, held: bool = False) -> None:
         """The wait for session `closed`'s daily prices has a deadline (entry_checks.data_deadline: 03:30 ET the
         night after it, after the nightly refresh and its catch-up). Past it, one ERROR log line and one
         `multi_day_data_late` event per session (per process), and the heartbeat says so (`data_late`) until the
-        rule decides or a newer session takes over. An alert only: what is sent does not change."""
+        rule decides or a newer session takes over. An alert only: what is sent does not change.
+        D8-2 (audit 8): prices held for a person's check (`held`) are in the heartbeat at once, with `held`: waiting
+        for the deadline helps nobody. The event still comes at the deadline, and carries `held` too."""
         from kaibot.ingest.entry_checks import data_deadline
 
         due = data_deadline(closed)
-        if self.now() < due:
-            return
         k = str(closed)
+        if self.now() < due and not held:
+            self._late.pop(k, None)  # held a moment ago, confirmed now: an ordinary wait again
+            return
         late = self._late.setdefault(k, {"session": k, "deadline": due.isoformat(), "rules": []})
         late["why"] = why[:200]
+        late.pop("held", None)
+        if held:
+            late["held"] = True
         if rule not in late["rules"]:
             late["rules"].append(rule)
-        if k in self._late_said:
+        if k in self._late_said or self.now() < due:
             return
         self._late_said.add(k)
         log.error("daily prices for %s are not usable after their deadline %s ET: no multi-day decision until they "
-                  "are (%s). Run ./scripts/fetch_daily.sh and see logs/fetch_daily.log", k, f"{due:%Y-%m-%d %H:%M}",
-                  why[:200])
+                  "are (%s). %s", k, f"{due:%Y-%m-%d %H:%M}", why[:200],
+                  "Another fetch does not help" if held else
+                  "Run ./scripts/fetch_daily.sh and see logs/fetch_daily.log")
         self.event("multi_day_data_late", {"session": k, "deadline": due.isoformat(), "strategy": rule,
-                                           "why": why[:200]})
+                                           "why": why[:200], **({"held": True} if held else {})})
 
     def _late_done(self, closed: date, rule: str) -> None:
         late = self._late.get(str(closed))
         if late is None or rule not in late["rules"]:
             return
         late["rules"].remove(rule)
-        log.warning("daily prices for %s arrived after their deadline: %s decides now", closed, rule)
+        log.warning("daily prices for %s are usable now, after an alert: %s decides", closed, rule)
         if not late["rules"]:
             self._late.pop(str(closed))
 
@@ -3774,6 +3798,8 @@ class LiveDaily:
 
     def _no_decision(self, rule: str, session: date, prev: date) -> None:
         """No decision for this session: say why, plainly (heartbeat `multi_day.note`, event)."""
+        from kaibot.ingest.data_alarms import HELD
+
         why = self._waiting.get(rule)
         avail = getattr(self.load, "available", None)
         if why is None and avail is not None:
@@ -3786,6 +3812,8 @@ class LiveDaily:
         error = self._decision_error.get(rule)  # audit 3, E-2: the decision step itself raised after that close
         if error is not None and error[0] == str(prev) and error[2] == self.account.run_id():
             note, why = f"no decision today: {error[1]}", None
+        elif why is not None and why.startswith(HELD):  # D8-2: the prices are in and wait for a person
+            note, why = f"no decision today: {why}", None
         else:
             note = ("no decision today: daily prices failed the check" if failed else
                     "no decision today: daily store not refreshed (see logs/fetch_daily.log)" if why else
@@ -3963,7 +3991,8 @@ class LiveDaily:
         if self._late:  # M12 3.11 (#473): the daily prices missed their deadline
             out["data_late"] = [dict(v) for _, v in sorted(self._late.items())]
             if not notes:  # a rule's own note ("no decision today: daily store not refreshed") already says it
-                notes += [f"daily prices for {v['session']} not in by their deadline: no decision until they are "
+                notes += [v["why"] if v.get("held") else
+                          f"daily prices for {v['session']} not in by their deadline: no decision until they are "
                           "(run ./scripts/fetch_daily.sh)" for v in out["data_late"]]
         if self.entry_checks is not None:  # M12 3.11 (#473): absent while KAIBOT_DAILY_CHECKS_BLOCK is off
             try:

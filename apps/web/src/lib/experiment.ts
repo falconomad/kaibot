@@ -140,6 +140,8 @@ export function noDecisionText(note: string): string {
   const n = note.toLowerCase();
   if (n.startsWith("no decision today: daily store not refreshed"))
     return "No decision today: the daily prices weren't refreshed after the last close, so the rule made no new choice.";
+  if (n.startsWith("no decision today: the daily prices are held"))
+    return "No decision today: the daily prices were held for your check, so the rule made no new choice.";
   if (n.startsWith("no decision yet")) return "No decision yet: the rule makes its first choice after a market close.";
   if (n.startsWith("no decision today: none was taken"))
     return "No decision today: none was made after the last close (was the engine off then?).";
