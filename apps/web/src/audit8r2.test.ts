@@ -169,7 +169,11 @@ describe("a decision missed because of the hold (standing still 16 Dec)", () => 
     expect(nextDecisionShort(detail(MET, over), now, "Europe/Berlin")).toBeNull();
     expect(nextDecision(detail(MET, over), now)).toBeNull();
   });
-  it("on the evening of the decision day the card still says today", () => {
-    expect(nextDecisionShort(detail(MET), ny("2026-12-22", "18:00"), "Europe/Berlin")).toBe("Today after 22:00");
+  it("on the evening of the decision day: what it waits for, never a time that is past (W11-6)", () => {
+    expect(nextDecisionShort(detail(MET), ny("2026-12-22", "15:59"), "Europe/Berlin")).toBe("Today after 22:00");
+    for (const hm of ["16:00", "18:00", "23:59"]) {
+      expect(nextDecisionShort(detail(MET), ny("2026-12-22", hm), "Europe/Berlin")).toBe("Once prices are in");
+      expect(nextDecision(detail(MET), ny("2026-12-22", hm))).toBeNull();
+    }
   });
 });

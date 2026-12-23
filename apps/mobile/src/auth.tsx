@@ -51,6 +51,8 @@ export const NO_NET = "This phone is offline. Nothing was sent; try again when t
 /** A request that was waited for in full may have arrived all the same. */
 export const NO_REPLY = "No answer came within 15 seconds. If you asked for a code, look at your e-mail first; then try again.";
 const words = (e: { message: string }) => (noReply(e) ? NO_REPLY : noConnection(e) ? NO_NET : e.message);
+/** The answer to a request that did not get through, or whose reply did not: the same thing may be asked again. */
+export const notReached = (said: string | null) => said === NO_NET || said === NO_REPLY;
 /** What a screen's call says when it throws instead of answering. */
 const said = async (f: () => Promise<string | null>): Promise<string | null> => {
   try { return await f(); } catch (x) { return words({ message: x instanceof Error && x.message ? x.message : "Something went wrong. Try again." }); }

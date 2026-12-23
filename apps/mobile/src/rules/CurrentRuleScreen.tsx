@@ -162,7 +162,7 @@ function NextBlock({ run, overview, weekly, live, asleep, journal, lost, now, ca
   const t = useTheme();
   if (!overview) return <Bar w="60%" h={16} />;
   if (!weekly) return <T tone="text2">{`The next decision day is ${NOT_YET}.`}</T>;
-  const beat = overview.heartbeat.find((h) => h.process === "engine"), sentence = nextAction({ run, detail: beat?.detail, engine: { live, asleep, journal, lost }, now, calendar });
+  const beat = overview.heartbeat.find((h) => h.process === "engine"), sentence = nextAction({ run, detail: beat?.detail, engine: { live, asleep, journal, lost }, pending: overview.pending_commands, now, calendar });
   const extra = sentence && !/^Next: weekly orders/.test(sentence) ? sentence.replace(/^Next: /, "") : null;
   const row = (when: string, what: string) => <View accessible style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: t.space[4] }}><T>{when}</T><T tone="text2">{what}</T></View>;
   return <>

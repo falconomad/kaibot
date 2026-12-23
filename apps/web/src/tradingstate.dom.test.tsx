@@ -25,7 +25,7 @@ const SHORT = /<span class="trading-short [^"]*"[^>]*>[^<]*<\/span>/g;
 const pieces = (chip: string) => Object.fromEntries([...chip.matchAll(/<span class="trading-short (trading-\w+)" aria-hidden="true">([^<]*)<\/span>/g)].map((m) => [m[1], m[2]]));
 /** The chip as a wide screen shows it (the phones' compact form left out; its own tests are below). */
 /** the strip's "as of 14:32" (phones and tablets) follows the state; its own test is below */
-const ASOF = /<span class="num strip-asof">.*?as of [^<]*<\/span>|<span class="strip-next">[^<]*<\/span>/g;
+const ASOF = /<span class="num strip-asof">.*?as of [^<]*<\/span>|<span class="strip-next">[^<]*<span[^>]*>[^<]*<\/span>[^<]*<\/span>/g;
 const topChip = (html: string) => chipHtml(html).replace(SHORT, "").replace(ASOF, "");
 const shell = (run: Run, beat: Heartbeat, health?: Partial<HealthResp>, over: Partial<Overview> = {}) => render(<Shell />, { seeds: [
   { key: ["runs"], data: [run] },

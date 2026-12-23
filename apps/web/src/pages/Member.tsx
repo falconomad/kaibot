@@ -33,7 +33,7 @@ export function Member({ name, canInvite }: { name: string | null; canInvite: bo
   if (mine === undefined) return <Skeleton variant="center" />;
   if (mine?.ask && mine.docs) return <Ask mine={mine} done={setMine} />;
   return (
-    <div className="center">
+    <div className="center" role="main">
       <div className="mem">
         <section className="card" aria-labelledby="mem-h">
           <h1 id="mem-h" ref={page} tabIndex={-1} className="mem-h1">{WELCOME(name)}</h1>
@@ -84,7 +84,7 @@ function Copy({ mine, done }: { mine: MyAgreement; done: (m: MyAgreement | null)
 function Ask({ mine, done }: { mine: MyAgreement; done: (m: MyAgreement | null) => void }) {
   const old = mine.agreed;
   return (
-    <div className="center">
+    <div className="center" role="main">
       <div className="mem">
         <section className="card">
           <h1 className="mem-h1">{old ? "The terms changed" : "The agreement"}</h1>

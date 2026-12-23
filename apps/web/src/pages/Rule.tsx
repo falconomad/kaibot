@@ -263,7 +263,7 @@ function NextBlock({ run, overview, weekly, live, asleep, journal, lost, now, ca
   if (!overview) return <span className="sk sk-line" role="status" aria-label="Loading" />;
   if (!weekly) return <p className="muted" style={{ margin: 0 }}>The next decision day is {NOT_YET}.</p>;
   const beat = overview.heartbeat.find((h) => h.process === "engine");
-  const sentence = nextAction({ run, detail: beat?.detail, engine: { live, asleep, journal, lost }, now, calendar });
+  const sentence = nextAction({ run, detail: beat?.detail, engine: { live, asleep, journal, lost }, pending: overview.pending_commands, now, calendar });
   const off = !live && !asleep && !lost;
   // a hold or a block in force is said beside the two rows; the plain "weekly orders" sentence would repeat them
   const extra = sentence && !/^Next: weekly orders/.test(sentence) ? sentence.replace(/^Next: /, "") : null;

@@ -9,5 +9,5 @@ export interface RunDay { usd: number; /** "today", or "on Mon 21 Dec" */ label:
 export function runDay(run: Run, o: Overview | undefined, book: Book | null | undefined, series?: SeriesPoint[] | null, marks?: Marks | null, now = new Date()): RunDay | null {
   if (run.kind !== "paper" || !o || book === undefined) return null;
   const p = potLive(run, o, book, series, marks, now);
-  return p.source === "realised" && !p.fresh ? null : { usd: p.dayPnl, label: p.dayLabel };
+  return p.dayPnl === null || (p.source === "realised" && !p.fresh) ? null : { usd: p.dayPnl, label: p.dayLabel };
 }

@@ -7,7 +7,7 @@ import { JOURNAL_STEPS } from "../lib/journalwords";
 import { type StopFacts, UNKNOWN_STOPS, holdingsLine } from "../lib/stopfacts";
 import { LABEL_TINY, MARKET_SHORT, marketWords, MARKET_TINY, type MarketSession, type TradingState } from "../lib/tradingstate";
 
-export { nextDecision } from "../lib/nextdecision";
+export { nextDecision, noDecision } from "../lib/nextdecision";
 export { marketSession, shortLine, tradingLine, tradingState } from "../lib/tradingstate";
 
 const TONE_DOT: Record<TradingState["tone"], string> = { ok: "var(--live)", calm: "var(--text-3)", warn: "var(--warn)", red: "var(--fail)" };
@@ -29,7 +29,7 @@ export function TradingLine({ s, className = "", market, next }: { s: TradingSta
         <span className="trading-short trading-ss" aria-hidden="true"> · {MARKET_SHORT[market]}</span>
         {MARKET_TINY[market] && <span className="trading-short trading-st" aria-hidden="true"> · {MARKET_TINY[market]}</span>}
       </>}
-      {next && <span className="strip-next"> · next decision {next}</span>}
+      {next && <span className="strip-next"> · next <span className="strip-word">decision </span>{next}</span>}
       {s.needsYou && <span className="sr-only"> (needs you)</span>}
     </span>
   );
