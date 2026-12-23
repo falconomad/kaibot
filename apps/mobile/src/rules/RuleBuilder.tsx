@@ -19,6 +19,8 @@ import { retire, saveDraft } from "@kaibot/shared/rulesApi";
 import { DISCARD_NOTE, FIELD_HINTS, FILTER_CHOICES, HAND_PICKED, IDEA_FIRST, LOCK_MEANS, MONTH_LOCKED, ORDERS_LOCKED, PICK_CHOICES, STEPS, TEMPLATES_NOTE, draftedNote, fromExample, holdsNote, neverSells, signalsLeft } from "@kaibot/shared/ruleWords";
 import { serverNow } from "@kaibot/shared/serverclock";
 import { useRuleDraft } from "@kaibot/shared/webRuleDraft";
+import { Back } from "../ui/Back";
+import { Icon } from "../ui/Icon";
 import { useRunCtx } from "../run";
 import { useOnce } from "../once";
 import { useTheme } from "../theme";
@@ -93,7 +95,7 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
       {pick === "sp500" && <StockWall />}
       {pick === "theme" && <ThemeGrid pick={themes} />}
       {pick === "list" && <>
-        {fromTheme && fields.list === fromTheme && <View><Note>{`Saved as your list “${fromTheme}”.`}</Note><Button kind="link" label="Edit it in My lists ›" onPress={() => router.push(listHref(fromTheme) as never)} /></View>}
+        {fromTheme && fields.list === fromTheme && <View><Note>{`Saved as your list “${fromTheme}”.`}</Note><Button kind="link" go label="Edit it in My lists" onPress={() => router.push(listHref(fromTheme) as never)} /></View>}
         <ListPicker value={fields.list} onChange={(v) => edit(() => setFields((f) => ({ ...f, list: v, listId: idOf(v) })))} />
         {fits}
         {check.info && <ListCheck items={check.items} info={check.info} retry={check.retry} holds={fields.enterN} />}
@@ -105,7 +107,7 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
         {Array.from({ length: SIGNALS_MAX }, (_, i) => {
           const key = fields.signals[i], title = key ? menu.find((x) => x.id === key)?.title ?? key : null;
           const inside = <><View style={{ width: 24, height: 24, borderRadius: t.radius.tag, backgroundColor: hue.h, alignItems: "center", justifyContent: "center" }}><T size="cap" weight="700" maxFontSizeMultiplier={1} style={{ color: t.c.bg }}>{i + 1}</T></View>
-            <T size="cap" weight={title ? "600" : "500"} tone={title ? "text" : "text2"} style={{ flex: 1 }}>{title ?? (i === 0 ? "tap a card below" : "add one more, if you like")}</T>{title && <T weight="600">×</T>}</>;
+            <T size="cap" weight={title ? "600" : "500"} tone={title ? "text" : "text2"} style={{ flex: 1 }}>{title ?? (i === 0 ? "tap a card below" : "add one more, if you like")}</T>{title && <Icon d="close" size={18} color={t.c.text} />}</>;
           const box = { flexDirection: "row" as const, alignItems: "center" as const, gap: t.space[2], minHeight: 52, flexGrow: 1, paddingHorizontal: t.space[2], paddingVertical: t.space[1], borderWidth: 2, borderRadius: t.radius.input, borderStyle: title ? "solid" as const : "dashed" as const, borderColor: title ? hue.h : t.c.control, backgroundColor: title ? hue.ht : "transparent" };
           return key ? <Press key={i} onPress={() => signal(key)} accessibilityLabel={`Remove ${title}`} style={box}>{inside}</Press> : <View key={i} style={box}>{inside}</View>;
         })}
@@ -206,11 +208,10 @@ export function RuleBuilder({ rule, draft = null, template = null, startList = n
       <Stack.Screen options={{ gestureEnabled: step === 0 }} />
       <GestureDetector gesture={edge}><View style={{ flex: 1, margin: -t.space[4] }} collapsable={false}>
         <View style={{ paddingHorizontal: t.space[4], paddingTop: t.space[2] }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[2], minHeight: t.size.tap }}>
-            <Press onPress={() => toRules()} accessibilityRole="link" accessibilityLabel="Back to Rules" style={{ width: t.size.tap, height: t.size.tap, marginLeft: -t.space[3], alignItems: "center", justifyContent: "center" }}><T size="lg" tone="accent">‹</T></Press>
+          <Back label="Rules" onPress={() => toRules()}><View style={{ flexDirection: "row", alignItems: "center", gap: t.space[2] }}>
             <T size="lg" weight="600" numberOfLines={1} accessibilityRole="header" accessibilityLabel={`${rule ? "Draft rule" : "New rule"}: ${shown}`} style={{ flex: 1 }}>{shown}</T>
             <SaveDot save={save} local={rule?.local === true} />
-          </View>
+          </View></Back>
           {!short && !fresh && step < LAST && pin}
         </View>
         <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ padding: t.space[4], gap: t.space[3], paddingBottom: t.space[8] }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}>

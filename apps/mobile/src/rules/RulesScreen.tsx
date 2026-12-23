@@ -104,7 +104,7 @@ export function TemplateCards({ onPick }: { onPick: (x: Template) => void }) {
       {TEMPLATES.map((x) => (
         <Press key={x.id} scale={0.98} onPress={() => onPick(x)} style={{ minHeight: t.size.row, padding: t.space[4], paddingVertical: t.space[3], gap: t.space[2], borderRadius: t.radius.row, borderWidth: 1, borderColor: t.c.line, backgroundColor: t.c.bg }}>
           <T weight="600">{x.title}</T><T size="cap" tone="text2">{x.idea}</T><T size="sm">{templateLine(x)}</T>
-          {x.note && <T size="cap" tone="text2">{x.note}</T>}<T size="sm" weight="600" tone="accent">Start from this ›</T>
+          {x.note && <T size="cap" tone="text2">{x.note}</T>}<View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}><T size="sm" weight="600" tone="accent">Start from this</T><Icon d="chevron" size={16} stroke={2.2} color={t.c.accentText} /></View>
         </Press>
       ))}
     </View>
@@ -114,7 +114,7 @@ export function TemplateCards({ onPick }: { onPick: (x: Template) => void }) {
 function RuleRow({ r }: { r: StoredRule }) {
   const [menu, setMenu] = useState(false), v = ruleRow(r);
   return <ListRow onPress={() => go(ruleHref(r.id))} icon={VIEW_ICON[v.icon]} tone={v.tone} title={v.title} sub={v.sub} label={`${v.title}. ${v.sub}`} extra={r.state === "draft" ? <>
-    <Press onPress={() => setMenu(true)} accessibilityLabel={`More for “${r.name}”`} style={{ width: 48, alignItems: "center", justifyContent: "center" }}><Icon d="M5 12 H5.01 M12 12 H12.01 M19 12 H19.01" size={20} stroke={3} /></Press>
+    <Press onPress={() => setMenu(true)} accessibilityLabel={`More for “${r.name}”`} style={{ width: 48, alignItems: "center", justifyContent: "center" }}><Icon d="M5 11 a1 1 0 1 0 .01 0 Z M12 11 a1 1 0 1 0 .01 0 Z M19 11 a1 1 0 1 0 .01 0 Z" size={20} stroke={3} /></Press>
     <DraftMenu r={r} open={menu} onClose={() => setMenu(false)} /></> : undefined} />;
 }
 

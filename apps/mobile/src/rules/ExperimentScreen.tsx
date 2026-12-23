@@ -42,7 +42,7 @@ export function ExperimentScreen() {
   return (
     <Screen back={r ? { label: r.name, to: ruleHref(r.id) } : { label: "Rules", to: RULES }} title="Start a paper experiment">
       {!allowed && !sent && <Banner><T size="sm">{r?.experiment ? `${experimentLine(r.experiment)}.` : r ? whyNoExperiment(r) : "This rule is not saved here."}</T>
-        {r?.experiment && <Button kind="link" label={`See ${r.experiment.state === "requested" ? "or cancel " : ""}the request on the rule's page ›`} onPress={page} />}</Banner>}
+        {r?.experiment && <Button kind="link" go label={`See ${r.experiment.state === "requested" ? "or cancel " : ""}the request on the rule's page`} onPress={page} />}</Banner>}
       {(allowed || sent) && <>
         <Banner>{EXPERIMENT.off}</Banner>
         <Card style={{ gap: t.space[3] }}>
@@ -64,7 +64,7 @@ export function ExperimentScreen() {
           {go.data === null && <Alert>{"Paper experiments need a database update that isn't applied yet. Nothing was started."}</Alert>}
           {go.isError && <Alert>{said(go.error, experimentRefusal(go.error))}</Alert>}
           {sent ? <><T accessibilityLiveRegion="polite"><T weight="600">Requested.</T>{` Nothing runs it yet: it would run on paper from ${dateWord(start)} until ${dateWord(ends)} once paper experiments are switched on.`}</T>
-            <Button full primary label="See or cancel the request on the rule's page ›" onPress={page} /></>
+            <Button full primary go label="See or cancel the request on the rule's page" onPress={page} /></>
             : <><T tone="text2">{`On paper from ${dateWord(start)}.`}</T><Button full primary label={go.isPending ? "Requesting…" : "Request it"} disabled={!tick || go.isPending} onPress={() => { if (!go.isPending) go.mutate(); }} />
               {!tick && <Note>Tick the confirmation to request it.</Note>}</>}
         </Card>

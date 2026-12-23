@@ -17,7 +17,7 @@ export const NAV: { to: string; label: string; icon: string }[] = [
   { to: "/safety", label: "Safety", icon: "M12 3 L20 6 V12 C20 16.5 16.5 20 12 21 C7.5 20 4 16.5 4 12 V6 Z" },
   { to: DEST.results, label: "Results", icon: "M5 20 V12 M12 20 V5 M19 20 V9" },
 ];
-export const MORE_ICON = "M5 12 H5.01 M12 12 H12.01 M19 12 H19.01";
+export const MORE_ICON = "M5 11 a1 1 0 1 0 .01 0 Z M12 11 a1 1 0 1 0 .01 0 Z M19 11 a1 1 0 1 0 .01 0 Z";
 /** The phone's tabs, by the address each one opens first. */
 export const TABS = ["/", "/positions", DEST.rules, "/safety", "/more"] as const;
 export type Tab = (typeof TABS)[number];

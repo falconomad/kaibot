@@ -103,7 +103,7 @@ function Quiet({ label, onPress, start, spoken }: { label: string; onPress: () =
   const t = useTheme();
   return (
     <Press scale={0.98} onPress={onPress} accessibilityLabel={spoken ?? label} style={{ flexDirection: "row", alignItems: "center", gap: t.space[3], minHeight: 48, paddingVertical: t.space[2], paddingHorizontal: t.space[3], borderRadius: t.radius.row, borderWidth: 1, borderColor: t.c.line, backgroundColor: t.c.surface }}>
-      {start}<T size="sm" weight="500" style={{ flex: 1 }}>{label}</T><Icon d="chevron" size={16} color={t.c.stale} />
+      {start}<T size="sm" weight="500" style={{ flex: 1 }}>{label}</T><Icon d="chevron" size={18} color={t.c.stale} />
     </Press>
   );
 }

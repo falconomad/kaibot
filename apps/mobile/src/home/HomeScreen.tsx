@@ -86,7 +86,7 @@ function Live({ online }: { online: boolean }) {
         {paper && !v.ended && <FreshNote f={lagFreshness(beat?.detail)} what="Figures" />}
         {v.next && (
           <Card onPress={() => router.navigate(DEST.rule)} accessibilityLabel={v.next} style={{ flexDirection: "row", alignItems: "center", gap: t.space[3], borderRadius: t.radius.row, paddingVertical: t.space[3], marginTop: t.space[2] }}>
-            <Icon d="calendar" size={19} color={t.c.seaInk} /><T size="sm" style={{ flex: 1 }}>{v.next}</T><Icon d="chevron" size={16} color={t.c.seaInk} />
+            <Icon d="calendar" size={19} color={t.c.seaInk} /><T size="sm" style={{ flex: 1 }}>{v.next}</T><Icon d="chevron" size={18} color={t.c.seaInk} />
           </Card>)}
       </View>
 
@@ -129,7 +129,7 @@ function TopHoldings({ rows, max, none, fresh, from }: { rows: HoldingRowData[];
   const t = useTheme(), moved = movers(rows);
   return (
     <View style={{ gap: t.space[3] }}>
-      <SectionHead action={{ label: rows.length > 3 ? `See all ${rows.length} ›` : "Portfolio ›", to: "/positions" }}>{rows.length ? `Holding ${rows.length}${max ? ` of ${max}` : ""}` : none?.title ?? "Holdings"}</SectionHead>
+      <SectionHead action={{ label: rows.length > 3 ? `See all ${rows.length}` : "Portfolio", to: "/positions", go: true }}>{rows.length ? `Holding ${rows.length}${max ? ` of ${max}` : ""}` : none?.title ?? "Holdings"}</SectionHead>
       {rows.length > 0 && <FreshNote f={fresh} what="Holdings" />}
       {rows.length > 0 && moved && <T size="sm" tone="text2">{"Today's biggest moves"}</T>}
       {rows.length > 0 ? <ListCard label="Holdings">{(moved ?? rows.slice(0, 3)).map((r) => <HoldRow key={r.key} r={r} from={from} />)}</ListCard> : none?.line ? <T size="sm" tone="text2">{none.line}</T> : null}

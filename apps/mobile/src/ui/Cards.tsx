@@ -68,13 +68,13 @@ export function ListRow({ icon, tone = "grey", lead, title, sub, state, end, to,
 }
 
 /** A group's heading, with a count or one small way on at its right. */
-export function SectionHead({ children, count, countTone, action }: { children: string; count?: string; countTone?: Tone; action?: { label: string; /** its name for a screen reader, when the words alone do not say it */ spoken?: string; to?: string; onPress?: () => void } }) {
+export function SectionHead({ children, count, countTone, action }: { children: string; count?: string; countTone?: Tone; action?: { label: string; /** its name for a screen reader, when the words alone do not say it */ spoken?: string; to?: string; onPress?: () => void; /** it opens another page: an arrow after the words */ go?: boolean } }) {
   const t = useTheme(), router = useRouter();
   return (
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: t.space[3], marginTop: t.space[2], marginBottom: -6, marginHorizontal: 2 }}>
       <T weight="600" accessibilityRole="header" style={count ? { flexShrink: 0, maxWidth: "62%" } : { flexShrink: 1 }}>{children}</T>
       {count ? <T size="cap" weight="500" tone="text2" style={[{ flexShrink: 1, textAlign: "right" }, countTone && { color: t.tone(countTone).c }]}>{count}</T> : null}
-      {action && <Press accessibilityRole={action.to ? "link" : "button"} accessibilityLabel={action.spoken ?? action.label} onPress={action.to ? () => router.navigate(action.to as never) : action.onPress} style={{ minHeight: t.size.tap, minWidth: t.size.tap, marginVertical: -t.space[3], justifyContent: "center", alignItems: "flex-end" }}><T size="sm" weight="500" tone="accent">{action.label}</T></Press>}
+      {action && <Press accessibilityRole={action.to ? "link" : "button"} accessibilityLabel={action.spoken ?? action.label} onPress={action.to ? () => router.navigate(action.to as never) : action.onPress} style={{ minHeight: t.size.tap, minWidth: t.size.tap, marginVertical: -t.space[3], flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 2 }}><T size="sm" weight="500" tone="accent">{action.label}</T>{action.go && <Icon d="chevron" size={16} stroke={2.2} color={t.c.accentText} />}</Press>}
     </View>
   );
 }

@@ -10,10 +10,10 @@ import type { ProfileKind } from "@kaibot/shared/profiles/types";
 import { type ProfileStart, useProfileStart } from "@kaibot/shared/profiles/useStart";
 import { LEVELS } from "@kaibot/shared/model";
 import type { Level } from "@kaibot/shared/types";
+import { Back } from "../ui/Back";
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { CardChip, FactStrip, ListRow } from "../ui/Cards";
-import { Icon } from "../ui/Icon";
 import { LevelGauge } from "../ui/LevelGauge";
 import { Press } from "../ui/Press";
 import { Screen } from "../ui/Screen";
@@ -42,8 +42,7 @@ export function StartScreen() {
   if (page) return <LevelScreen key={page} kind={page} s={s} back={() => { if (!s.start.isPending) setPage(null); }} />;
   return (
     <Screen anchor="start" header="plain" testID="picker" footer={<Button full primary label={kind === "custom" ? "Next: set it up" : "Next"} disabled={!!unavailable[kind]} onPress={next} />}>
-      {!first && <Back label="Cancel" onPress={() => { if (router.canGoBack()) router.back(); else router.replace("/"); }} />}
-      <T size="xl" weight="600" accessibilityRole="header">{first ? PICKER_WORDS.first : PICKER_WORDS.more}</T>
+      {first ? <T size="xl" weight="600" accessibilityRole="header">{PICKER_WORDS.first}</T> : <Back label="Cancel"><T size="xl" weight="600" accessibilityRole="header">{PICKER_WORDS.more}</T></Back>}
       <T tone="text2">{`${first ? `${PICKER_WORDS.more} ` : ""}${PICKER_WORDS.lead}`}</T>
       {!s.profilesLive && <T size="cap" tone="text3">{PICKER_WORDS.notLive}</T>}
       <ProfilePicker selected={kind} onSelect={setKind} unavailable={unavailable} label={PICKER_WORDS.more} />
@@ -51,8 +50,6 @@ export function StartScreen() {
     </Screen>
   );
 }
-const Back = ({ label, onPress }: { label: string; onPress: () => void }) => { const t = useTheme(); return (
-  <Press accessibilityRole="link" accessibilityLabel={label === "Cancel" ? label : `Back to ${label}`} onPress={onPress} style={{ flexDirection: "row", alignItems: "center", alignSelf: "flex-start", minHeight: t.size.tap, gap: 2 }}><Icon d="back" size={16} color={t.c.accentText} /><T size="sm" tone="accent">{label}</T></Press>); };
 
 /** "kaibo does it all.": every setting and net, then the start. Without `s` it only explains. */
 export function DefaultSheet({ open, onClose, s }: { open: boolean; onClose: () => void; s?: ProfileStart }) {
@@ -71,9 +68,8 @@ function LevelScreen({ kind, s, back }: { kind: "guided" | "flexible"; s: Profil
   const live = filterLive(s.caps.data);
   return (
     <Screen anchor="start" header="plain" testID={`level-${kind}`}>
-      <Back label="Profiles" onPress={back} />
-      <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[3] }}><T size="xl" weight="600" accessibilityRole="header" style={{ flex: 1 }}>How bold?</T>
-        <ProfileChip kind={kind} label={levelTitle(kind)} /></View>
+      <Back label="Profiles" onPress={back}><View style={{ flexDirection: "row", alignItems: "center", gap: t.space[3] }}><T size="xl" weight="600" accessibilityRole="header" style={{ flex: 1 }}>How bold?</T>
+        <ProfileChip kind={kind} label={levelTitle(kind)} /></View></Back>
       <View style={{ gap: t.space[3], paddingVertical: t.space[4], paddingHorizontal: t.space[3], borderWidth: 1, borderColor: t.c.line, borderRadius: 20, backgroundColor: t.c.surface }}>
         <LevelGauge level={level} onChange={setLevel} hue={k.hue} />
         <LevelDial level={level} onChange={setLevel} />

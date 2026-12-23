@@ -16,6 +16,7 @@ import { FILTERS_ON, LISTS_INTRO, LIST_EDIT_NOTE, THEMES_INTRO } from "@kaibot/s
 import { VIEW_ICON } from "@kaibot/shared/rulesview";
 import { type Item, MAX_NAME, MAX_TICKERS, isMissingFunction, listWords, rpcErrorText, saveBlocker, savedSymbols } from "@kaibot/shared/tickers";
 import { useListEditor } from "@kaibot/shared/webLists";
+import { Back } from "../ui/Back";
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { ListCard, ListLoading, ListRow, SectionHead, StateCard } from "../ui/Cards";
@@ -110,13 +111,12 @@ function Editor({ ed, name, onBack, onSave }: { ed: ListEditor; name: string; on
   useEffect(() => { if (states === heard.current) return; const old = new Set(heard.current.split(",")); heard.current = states; say(checkWords(ed.items.filter((i) => !old.has(`${i.symbol}:${i.state}`)))); }, [states, ed.items]);
   const hue = t.hue(n.total ? hueOf([...have]) : "from"), tint = n.total ? hue : { h: t.c.text, ht: t.c.surface, hl: t.c.line }, busy = ed.del.kind === "busy";
   const usedBy = ed.cur ? ed.usedBy(ed.cur.name) : null, bad = ed.items.filter((i) => i.state !== "accepted"), good = ed.items.filter((i) => i.state === "accepted");
-  const back = <Press accessibilityRole="link" accessibilityLabel="Back to My lists" onPress={onBack} style={{ flexDirection: "row", alignItems: "center", alignSelf: "flex-start", minHeight: t.size.tap, marginVertical: -8, gap: 2 }}><Icon d="back" size={16} color={t.c.accentText} /><T size="sm" tone="accent">My lists</T></Press>;
-  const wait = !!name && ed.cur?.name !== name && ed.save.kind !== "saved", title = (words: string) => <T size="xl" accessibilityRole="header">{words}</T>;
-  if (wait && ed.lists.isPending) return <>{back}<ListLoading rows={4} label="Loading your lists" /></>;
-  if (wait && !ed.saved.some((l) => l.name === name)) return <>{back}{title(name)}<StateCard title="This list is not saved here">It may have been renamed or deleted.</StateCard></>;
+  const wait = !!name && ed.cur?.name !== name && ed.save.kind !== "saved", back = (words?: string) => <Back label="My lists" onPress={onBack}>{words && <T size="xl" accessibilityRole="header">{words}</T>}</Back>;
+  if (wait && ed.lists.isPending) return <>{back()}<ListLoading rows={4} label="Loading your lists" /></>;
+  if (wait && !ed.saved.some((l) => l.name === name)) return <>{back(name)}<StateCard title="This list is not saved here">It may have been renamed or deleted.</StateCard></>;
   return (
     <View style={{ gap: t.space[4] }}>
-      {back}{title(ed.isNew ? "New list" : ed.cur?.name ?? ed.name)}
+      {back(ed.isNew ? "New list" : ed.cur?.name ?? ed.name)}
       {missing && <Note>{"Saved lists need a database update that isn't applied yet. You can still check tickers and use them."}</Note>}
       {ed.lists.isError && !missing && <Alert>{`Couldn't load your saved lists: ${rpcErrorText(ed.lists.error)}`}</Alert>}
       <View style={{ gap: t.space[4], padding: t.space[4], borderRadius: 20, borderWidth: 1, borderColor: tint.hl, backgroundColor: t.c.surface }}>
@@ -150,7 +150,7 @@ function Editor({ ed, name, onBack, onSave }: { ed: ListEditor; name: string; on
           <Note tone={ed.save.kind === "error" ? "down" : "text2"} accessibilityLiveRegion="polite" style={{ flexGrow: 1, flexShrink: 1, flexBasis: 160 }}>{saveNote}</Note>
         </View>
         {ed.cur && !ed.deleteMissing() && <Button kind="link" label="Delete list" onPress={ed.askDelete} />}
-        {ed.save.kind === "saved" && ed.cur && (savedSymbols(ed.cur).length >= LIST_MIN ? <Button primary label="Use in a new rule ›" onPress={() => go(`${RULES}/new?list=${encodeURIComponent(ed.cur!.name)}`)} /> : <Note>{`Too small for a rule yet: add ${LIST_MIN - savedSymbols(ed.cur).length} more.`}</Note>)}
+        {ed.save.kind === "saved" && ed.cur && (savedSymbols(ed.cur).length >= LIST_MIN ? <Button primary go label="Use in a new rule" onPress={() => go(`${RULES}/new?list=${encodeURIComponent(ed.cur!.name)}`)} /> : <Note>{`Too small for a rule yet: add ${LIST_MIN - savedSymbols(ed.cur).length} more.`}</Note>)}
         {ed.cur && historySymbols(ed.cur).length > 0 && <History symbols={historySymbols(ed.cur)} asked={ed.asked} />}
         {ed.cur && ed.deleteMissing() && <Note>{"Deleting a list needs a database update that isn't applied yet. The list stays saved."}</Note>}
         {ed.del.kind === "error" && <Alert>{ed.del.text}</Alert>}
@@ -167,7 +167,7 @@ function Editor({ ed, name, onBack, onSave }: { ed: ListEditor; name: string; on
 }
 function Remove({ i, ed, colour }: { i: Item; ed: ListEditor; colour?: string }) {
   const t = useTheme();
-  return <Press onPress={() => { buzz("tick"); ed.drop(i.symbol); }} accessibilityLabel={`Remove ${i.symbol}`} style={{ width: t.size.tap, height: t.size.tap, alignItems: "center", justifyContent: "center" }}><Icon d="close" size={14} stroke={2.4} color={colour ?? t.c.text2} /></Press>;
+  return <Press onPress={() => { buzz("tick"); ed.drop(i.symbol); }} accessibilityLabel={`Remove ${i.symbol}`} style={{ width: t.size.tap, height: t.size.tap, alignItems: "center", justifyContent: "center" }}><Icon d="close" size={18} color={colour ?? t.c.text2} /></Press>;
 }
 /** A ticker that is being checked, waits for the checker, or was refused: a row, so its reason is read whole. */
 function WaitRow({ i, ed }: { i: Item; ed: ListEditor }) {

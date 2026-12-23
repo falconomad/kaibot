@@ -66,7 +66,7 @@ export function ActivityScreen() {
     </View>
   );
   const empty = q.isPending ? <ListLoading rows={7} label="Loading the activity" /> : q.isError ? <ErrorState compact what="The activity" error={q.error} retry={() => void q.refetch()} />
-    : <EmptyState next={a.emptyNext} action={!a.any && run.kind === "paper" ? <Button kind="link" style={{ alignSelf: "center" }} label="What the rule does ›" onPress={() => router.navigate("/rule")} /> : undefined}>{emptyText({ replay: run.kind === "replay", symbol, any: a.any })}</EmptyState>;
+    : <EmptyState next={a.emptyNext} action={!a.any && run.kind === "paper" ? <Button kind="link" style={{ alignSelf: "center" }} go label="What the rule does" onPress={() => router.navigate("/rule")} /> : undefined}>{emptyText({ replay: run.kind === "replay", symbol, any: a.any })}</EmptyState>;
   const shown = q.isPending || (q.isError && !q.data) ? [] : a.shown;
   return (
     <Screen anchor="activity" fixed flush testID="activity">
@@ -86,7 +86,7 @@ function Find({ value, set }: { value: string | null; set: (v: string | null) =>
       <Icon d={FIND} size={14} stroke={2.4} color={t.c.text2} />
       <TextInput value={value ?? ""} onChangeText={set} placeholder="Stock" placeholderTextColor={t.c.text2} accessibilityLabel="Find a stock" autoCapitalize="characters" autoCorrect={false} spellCheck={false} returnKeyType="search" maxLength={12} maxFontSizeMultiplier={MAX_SCALE} keyboardAppearance={t.scheme}
         style={[fontBox, { flex: 1, minWidth: 0, minHeight: t.size.tap, paddingVertical: 0, paddingHorizontal: t.space[2], color: t.c.text, fontSize: t.type.sm, fontFamily: face("400") }]} />
-      {value && <Press onPress={() => set(null)} accessibilityLabel={`Only ${value}: show every stock`} style={{ width: t.size.tap, height: t.size.tap, alignItems: "center", justifyContent: "center" }}><Icon d="close" size={16} color={t.c.text2} /></Press>}
+      {value && <Press onPress={() => set(null)} accessibilityLabel={`Only ${value}: show every stock`} style={{ width: t.size.tap, height: t.size.tap, alignItems: "center", justifyContent: "center" }}><Icon d="close" size={18} color={t.c.text2} /></Press>}
     </View>
   );
 }

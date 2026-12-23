@@ -61,7 +61,7 @@ export function Disclosure({ title, children, open: first = false, head, style, 
     <View style={style}>
       <Press scale={0.99} onPress={() => setOpen(!open)} accessibilityState={{ expanded: open }} accessibilityLabel={a11y ?? (typeof title === "string" ? title : undefined)} style={{ flexDirection: "row", alignItems: "center", gap: t.space[3], minHeight: t.size.tap }}>
         <View style={{ flex: 1 }}>{head ?? <T size="sm" weight="600">{title}</T>}</View>
-        <View style={{ transform: [{ rotate: open ? "180deg" : "0deg" }] }}><Icon d="chevronDown" size={16} /></View>
+        <View style={{ transform: [{ rotate: open ? "180deg" : "0deg" }] }}><Icon d="chevronDown" size={18} /></View>
       </Press>
       {open && <View style={{ paddingBottom: t.space[3], gap: t.space[2] }}>{children}</View>}
     </View>

@@ -20,7 +20,7 @@ export function ListPicker({ value, onChange }: { value: string | null; onChange
   if (lists.isPending) return <View accessible accessibilityRole="progressbar" accessibilityLabel="Loading your lists"><Bar h={96} s="box" /></View>;
   if (lists.isError) return <Note>{isMissingFunction(lists.error) ? "Saved lists need a database update that isn't applied yet." : `Couldn't load your lists: ${rpcErrorText(lists.error)}`}</Note>;
   const saved = lists.data.lists;
-  if (!saved.length) return <View><Note>You have no saved lists yet.</Note><Button kind="link" label="Make one in My lists ›" onPress={() => router.push(LISTS as never)} /></View>;
+  if (!saved.length) return <View><Note>You have no saved lists yet.</Note><Button kind="link" go label="Make one in My lists" onPress={() => router.push(LISTS as never)} /></View>;
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel="My lists"><Grid cols={1} gap={t.space[3]}>
       {saved.map((l) => {
@@ -55,7 +55,7 @@ export function ListCheck({ items, info, retry, editLink = true, holds = null }:
           );
         })}
       </View>
-      {editLink && <View><Note>To change this list, edit it in My lists.</Note><Button kind="link" label="My lists ›" onPress={() => router.push(listHref(info.name) as never)} /></View>}
+      {editLink && <View><Note>To change this list, edit it in My lists.</Note><Button kind="link" go label="My lists" onPress={() => router.push(listHref(info.name) as never)} /></View>}
     </View>
   );
 }

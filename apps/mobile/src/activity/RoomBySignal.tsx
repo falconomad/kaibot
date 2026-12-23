@@ -16,7 +16,7 @@ export function RoomBySignal({ signalId, close }: { signalId: number; close: () 
   if (!d) return <T tone="text2">No room session for this setup.</T>;
   return (
     <View>
-      {d.trade && <Button kind="link" label="Open the trade →" onPress={() => { close(); router.push(`/positions/${d.trade!.id}`); }} />}
+      {d.trade && <Button kind="link" go label="Open the trade" onPress={() => { close(); router.push(`/positions/${d.trade!.id}`); }} />}
       <Transcript s={d.session} trade={d.trade} />
     </View>
   );
