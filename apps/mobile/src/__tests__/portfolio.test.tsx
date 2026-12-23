@@ -35,8 +35,7 @@ test("the holdings with their figures, biggest first; the sort puts the best res
   await fireEvent.press(screen.getByRole("button", { name: "Sort by, Value" }));
   await fireEvent.press(screen.getByRole("button", { name: "Since bought" }));
   expect(rows()).toEqual(["NVIDIA", "Exxonmobil"]);
-  expect(screen.getByLabelText("Books: Match the broker")).toBeTruthy();
-  expect(screen.getByLabelText(/^Safety stops: None by design/)).toBeTruthy();
+  expect(screen.queryByTestId("book-checks")).toBeNull(); // all is well: Safety says so, Portfolio does not repeat it
 });
 test("the ring: one sentence for the picture; a chip shows one sector, its share and its companies; again shows all", async () => {
   await draw(<PortfolioScreen />, { frame: makeFrame(), seeds: at(book(HELD)) });
@@ -72,7 +71,7 @@ test("a row opens the stock's sheet; next goes on; its orders are on Activity", 
 });
 test("a stop that is missing is in the sheet's first facts, never folded away", async () => {
   await draw(<PortfolioScreen />, { frame: makeFrame(), seeds: at(book([pos("NVDA", 20, 150, 180, { exit: "broker_stop" })])) });
-  expect(screen.getByLabelText(/^Safety stops: Problem: .*NVDA missing/)).toBeTruthy();
+  expect(screen.getByLabelText(/^Safety stops: Problem: .*NVDA missing/)).toBeTruthy(); expect(screen.queryByLabelText(/^Books:/)).toBeNull();
   await fireEvent.press(screen.getByRole("button", { name: /^NVIDIA,/ }));
   expect(within(screen.getByTestId("stock-sheet")).getByText(/places it again$/)).toBeTruthy();
 });

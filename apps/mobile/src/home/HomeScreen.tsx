@@ -86,9 +86,12 @@ function Live({ online }: { online: boolean }) {
         {paper && !v.ended && <FreshNote f={lagFreshness(beat?.detail)} what="Figures" />}
         {v.next && (
           <Card onPress={() => router.navigate(DEST.rule)} accessibilityLabel={v.next.text} style={{ flexDirection: "row", alignItems: "center", gap: t.space[3], borderRadius: t.radius.row, paddingVertical: t.space[3], marginTop: t.space[2] }}>
-            <Icon d="calendar" size={19} color={t.c.seaInk} /><T size="sm" style={{ flex: 1 }}>{v.next.short}</T><Icon d="chevron" size={18} color={t.c.seaInk} />
+            <Icon d="calendar" size={19} color={t.c.seaInk} /><T size="sm" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={{ flex: 1 }}>{v.next.short}</T><Icon d="chevron" size={18} color={t.c.seaInk} />
           </Card>)}
       </View>
+
+      {/* the news at the top, under the pot, as on the web (owner, 23 Dec 2026); alerts stay above it, in the shell */}
+      {paper && !v.ended && <ErrorBoundary name="Headlines"><Headlines fresh={v.newsFresh} /></ErrorBoundary>}
 
       <ErrorBoundary name="Pot chart"><Card style={{ borderRadius: 20, padding: 14 }}><PotChart data={v.shown} start={v.chartStart} peaks={v.shownBelow} endLine={v.endL?.pct ?? null} same={v.sameAll} caption={paper ? v.caption ?? "" : null}
         base={v.range === "ALL" || !v.shown.length ? { pot: run.amount_usd, spy: run.amount_usd, same: run.amount_usd } : { pot: v.shown[0].pot, spy: v.shown[0].spy, ...(v.shown[0].spyMatched !== undefined ? { same: v.shown[0].spyMatched } : {}) }}
@@ -108,7 +111,7 @@ function Live({ online }: { online: boolean }) {
       {quiet && <ErrorBoundary name="SinceLastLook"><SinceLastLook run={run} /></ErrorBoundary>}
       {start && <Banner warn={start.warn} lead={start.lead}>{start.text}</Banner>}
       {paper && <ErrorBoundary name="MarketNotices"><MarketNotices /></ErrorBoundary>}
-      {paper && !v.ended && <><ErrorBoundary name="Headlines"><Headlines fresh={v.newsFresh} /></ErrorBoundary><ErrorBoundary name="UpcomingEarnings"><UpcomingEarnings held={v.book?.positions.map((p) => p.symbol)} /></ErrorBoundary></>}
+      {paper && !v.ended && <ErrorBoundary name="UpcomingEarnings"><UpcomingEarnings held={v.book?.positions.map((p) => p.symbol)} /></ErrorBoundary>}
       {v.note && <ErrorBoundary name="DailyNoteCard"><DailyNoteCard note={v.note} /></ErrorBoundary>}
       {run.kind === "replay" && (trades.isError ? <ErrorState what="Trades" error={trades.error} retry={() => { void trades.refetch(); }} /> : trades.isPending ? <Loading what="Trades" />
         : <LastDay rows={trades.data.rows} daily={overview.daily} />)}

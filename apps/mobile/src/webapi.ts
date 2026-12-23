@@ -55,6 +55,8 @@ export const api = {
     return a.r.ok && a.json ? parseMarks(a.json, a.at, a.r.headers.get("date")) : null;
   },
   extended: async (): Promise<ExtAnswer | null> => { const a = await web("/api/extended", 8000); return a?.r.ok && a.json ? parseExtended(a.json) : null; },
+  /** The main stock news (the web's api/news.ts), unread: lib/headlines.ts parses it. */
+  marketNews: async (): Promise<unknown> => { const a = await web("/api/news", 8000); return a?.r.ok ? a.json : null; },
   runTickerCheck: async (symbol: string): Promise<TickerCheck | null> => {
     const a = await web("/api/check-ticker", 25_000, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ symbol }) });
     return a ? checkerAnswer(a.r.status, a.r.headers.get("content-type"), a.json) : null;

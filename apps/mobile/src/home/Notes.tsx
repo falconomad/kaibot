@@ -4,7 +4,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { Linking, View } from "react-native";
+import { Linking, View, useWindowDimensions } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
 import { NAME, brandText } from "@kaibot/shared/brand";
 import { HELD_UNKNOWN_TEXT, NOTHING_HELD_TEXT, NOT_LOADED_TEXT, TIME_LABEL, clearText, coverage, dateText, estimateText, fetchUpcoming, missingText, rowSourceText, sourceText, staleText, untilText } from "@kaibot/shared/earnings";
@@ -31,7 +31,7 @@ import { Icon } from "../ui/Icon";
 import { KV } from "../ui/KV";
 import { Press } from "../ui/Press";
 import { Sheet } from "../ui/Sheet";
-import { T } from "../ui/Text";
+import { MAX_SCALE, T } from "../ui/Text";
 import { useStill } from "../ui/motion";
 import { useVisible } from "../visible";
 import { api } from "../webapi";
@@ -161,11 +161,19 @@ function NoticeList({ data, except, title }: { data: Notices; except?: Notice; t
 
 /** One headline at a time, about 6 s each; a tap holds it. With less motion asked for: a short still list. */
 export function Headlines({ fresh }: { fresh: Freshness | null }) {
-  const q = useQuery({ queryKey: ["headlines", "owner"], queryFn: () => fetchHeadlines("owner"), staleTime: MIN, retry: 1, ...poll(2 * MIN) });
+  const q = useQuery({ queryKey: ["headlines", "owner"], queryFn: () => fetchHeadlines("owner", api.marketNews), staleTime: MIN, retry: 1, ...poll(2 * MIN) });
+  const t = useTheme(), body = useHeadlineHeight(), { fontScale } = useWindowDimensions();
+  // it stands above the chart: its room (the card, its edge, the count) is kept while the first answer is on its way
+  if (q.isLoading) return <View testID="news-room" style={{ height: body + 2 + t.space[2] + 18 * Math.min(fontScale, MAX_SCALE) }} />;
   return q.data?.length ? <HeadlineCard items={q.data} fresh={fresh} /> : null;
 }
+/** Every headline takes the room of the tallest (a tag and two lines), so the page below does not move when it changes. */
+function useHeadlineHeight(): number {
+  const t = useTheme(), { fontScale } = useWindowDimensions();
+  return Math.ceil((18 + 2 * 22) * Math.min(fontScale, MAX_SCALE)) + 4 + 2 * t.space[2];
+}
 export function HeadlineCard({ items, fresh }: { items: Headline[]; fresh: Freshness | null }) {
-  const t = useTheme(), still = useStill(), seen = useVisible(), [i, setI] = useState(0), [held, setHeld] = useState(false), o = useSharedValue(1), n = items.length;
+  const t = useTheme(), body = useHeadlineHeight(), still = useStill(), seen = useVisible(), [i, setI] = useState(0), [held, setHeld] = useState(false), o = useSharedValue(1), n = items.length;
   useEffect(() => {
     if (still || held || n < 2 || !seen) return;
     const id = setInterval(() => { o.set(withSequence(withTiming(0, { duration: 300 }), withTiming(1, { duration: 300 }))); setTimeout(() => setI((x) => nextIndex(x, n)), 300); }, DWELL_MS);
@@ -174,11 +182,11 @@ export function HeadlineCard({ items, fresh }: { items: Headline[]; fresh: Fresh
   const fade = useAnimatedStyle(() => ({ opacity: o.get() }));
   const card = (h: Headline, onPress?: () => void) => (
     <View key={`${h.source}-${h.id}`} style={{ flexDirection: "row", borderRadius: t.radius.row, borderWidth: 1, borderColor: t.c.line, backgroundColor: t.c.surface }}>
-      <Press scale={0.99} disabled={!onPress} onPress={onPress} accessibilityState={onPress ? { selected: held } : undefined} accessibilityHint={onPress ? (held ? "Paused. Press to go on." : "Press to pause the headlines.") : undefined} style={{ flex: 1, minHeight: 64, justifyContent: "center", paddingVertical: t.space[2], paddingHorizontal: t.space[3], ...(onPress ? {} : { opacity: 1 }) }}>
+      <Press scale={0.99} disabled={!onPress} onPress={onPress} accessibilityState={onPress ? { selected: held } : undefined} accessibilityHint={onPress ? (held ? "Paused. Press to go on." : "Press to pause the headlines.") : undefined} style={{ flex: 1, minHeight: onPress ? body : 64, justifyContent: "center", paddingVertical: t.space[2], paddingHorizontal: t.space[3], ...(onPress ? {} : { opacity: 1 }) }}>
         <Animated.View style={[{ gap: 2 }, onPress ? fade : undefined]}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[2] }}><T size="cap" weight="600">{h.symbols[0]}</T>
             {h.tags[0] && <View style={{ borderWidth: 1, borderColor: t.c.lineStrong, borderRadius: t.radius.pill, paddingHorizontal: t.space[2] }}><T size="cap" tone="text2">{TAGS[h.tags[0]]}</T></View>}
-            <T size="cap" tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>{`${SOURCE_LABEL[h.source]} · ${age(h.created_at, serverNow())}`}</T></View>
+            <T size="cap" tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>{`${h.from ?? SOURCE_LABEL[h.source]} · ${age(h.created_at, serverNow())}`}</T></View>
           <T size="sm" weight="500" numberOfLines={2}>{h.headline}</T>
         </Animated.View>
       </Press>
