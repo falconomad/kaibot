@@ -64,3 +64,32 @@ jobs:
       - name: check:csp (vercel.json's enforced policy in Chromium; every outside host answered locally, O-11 #1271)
         if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: PATH=/tmp/pw/bin:$PATH npm run check:csp
+  report:
+    # audit 8 (#2067): a red run opens an issue (or comments on the open one). Runs no repository code
+    needs: browser-checks
+    if: always() && needs.browser-checks.result == 'failure' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write  # to open the issue: the only thing this job writes
+    steps:
+      - name: open an issue that names the red run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          {
+            echo "The nightly browser checks of the web app are red. The red steps of the run name the check."
+            echo
+            echo "- commit: \`$COMMIT\`"
+            echo "- run: $RUN_URL"
+          } > issue.md
+          title="Nightly browser checks are red"
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body-file issue.md
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file issue.md \
+              --label bug --label team:frontend
+          fi
