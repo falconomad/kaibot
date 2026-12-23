@@ -34,7 +34,7 @@ it.each(["lands", "fails"])("the health answer %s while the sale is being sent",
   expect(q('[role="dialog"]')).not.toBeNull();
   await act(async () => { net.fail!(new Error("boom")); });
   await settle(20);
-  expect(document.body.textContent).toContain("The command was not sent: boom.");
+  expect(document.body.textContent).toContain("No answer to the command (boom): it may have arrived.");
   await activate(sell());
   expect(net.sent[1]).toEqual(net.sent[0]);
 });

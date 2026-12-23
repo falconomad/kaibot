@@ -28,7 +28,7 @@ import { NAME } from "../../brand/brand";
 export function CustomWizard() {
   const caps = useCaps();
   if (caps.isPending) return <Skeleton />;
-  if (caps.isError) return <ErrorState what="The profile settings" error={caps.error} retry={() => void caps.refetch()} />;
+  if (caps.isError && !caps.data) return <ErrorState what="The profile settings" error={caps.error} retry={() => void caps.refetch()} />;
   if (!caps.data) return <Missing />;
   return <Wizard caps={caps.data} />;
 }
@@ -45,9 +45,9 @@ function Wizard({ caps }: { caps: Capabilities }) {
   const [last, setLast] = useState<string | null>(null);   // the limit touched last (outlined under the pot bar)
   const head = useRef<HTMLHeadingElement>(null);
   const nameId = useId();
-  const onSaved = (r: SaveResult) => {
+  const onSaved = (r: SaveResult, mine: boolean) => {
     qc.setQueryData(profileKey(r.id), { ...r, versions: [] } satisfies ProfileDetail);
-    nav(`/profiles/custom/${r.id}`, { replace: true, state: { saved: r.version } });
+    nav(`/profiles/custom/${r.id}`, { replace: true, state: mine ? { saved: r.version } : null });
   };
   const c = useCustom(caps, {}, { id: null, name, baseVersion: null, onSaved });
   const first = useRef(true);

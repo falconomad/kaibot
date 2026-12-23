@@ -2,7 +2,7 @@
 // first load: only pages loaded later say this.
 import { ruleName } from "./explain";
 import { dataLate, date, dayText, etAt, etInstant, decisionDay, obj, sessionsFrom, str, wd } from "./nextaction";
-import { CLOSE_MIN, addDays, closeMin, hm, sendFromMin } from "./nyse";
+import { CLOSE_MIN, SHORT_CLOSE_MIN, addDays, closeMin, hm } from "./nyse";
 
 /** The session after whose close the next decision is taken, from the orders that went out or are due; a past one was
  *  missed. Null when the page cannot tell. */
@@ -37,9 +37,9 @@ export function nextDecisionShort(detail: unknown, now = Date.now(), tz?: string
   return `${d === today ? "Today" : dayText(d).split(" ")[0]} after ${at}`;
 }
 
-/** The weekly decision's sentence, with the order time of the next close: 12:50 ET on a day that closes at 13:00 (W9-8). */
-export function decisionText(rule: string, now: number): string {
-  const rhythm = rule === "trend_momentum" ? ", once a week" : rule === "mom_12_1_band" ? ", once a month" : "", { day: today, min } = etAt(now);
-  const on = sessionsFrom(today).find((d) => d > today || min < closeMin(d))!, short = closeMin(on) < CLOSE_MIN;
-  return `${ruleName(rule)} decides after a close${rhythm}, and its orders go out 10 minutes before the next close (${hm(sendFromMin(on))} ET${short ? `${on === today ? " today" : ` on ${dayText(on)}`}, a short day` : ""}).`;
+/** The weekly decision's sentence. It gives the order time of both kinds of day and names no day: which one the next orders
+ *  go out on is the "Next" row's to say, under it in the same sheet (W9-8, W10-4). */
+export function decisionText(rule: string): string {
+  const rhythm = rule === "trend_momentum" ? ", once a week" : rule === "mom_12_1_band" ? ", once a month" : "";
+  return `${ruleName(rule)} decides after a close${rhythm}, and its orders go out 10 minutes before the next close: ${hm(CLOSE_MIN - 10)} ET, or ${hm(SHORT_CLOSE_MIN - 10)} ET on a short day.`;
 }
