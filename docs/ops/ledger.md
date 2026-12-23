@@ -343,6 +343,9 @@ with the broker (`engine/reconcile.py`):
     activity has not arrived yet). It clears at the next check after the activity is booked.
   - Both stop buys **in their own stock only** (QA-Ops review of #522): the rest of the rebalance goes out. A
     share or cash difference, or a failed read, still stops every buy.
+  - **A share difference in a stock whose order of an earlier day is still unread** (audit 8, E9-1): it may be that order's
+    own fill. `reconcile_blocked` names the stock in `unread_orders` and says not to accept. If the difference is accepted
+    all the same, the stock's buys wait until the order is read; before, its shares were bought a second time.
   - `unbooked` heals at the next check once the fill's activity is read (every 15 minutes while a difference is
     open). On the order's own New York day it cannot be accepted: the activity is on its way. **From the next day
     on** (#529; the difference carries `aged: true`, and `reconcile_blocked` names it in `unbooked_aged`) the owner
