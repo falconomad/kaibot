@@ -565,10 +565,12 @@ class StoreLoader:
     def available(self, k: date, now: datetime) -> str | None:
         """None when session k's bars are in the store and were available at `now`; else why not. An open revision hold
         comes first: whatever else is missing, no fetch marks the store complete until a person has confirmed it."""
+        return self.held() or self._missing(k, now)
+
+    def _missing(self, k: date, now: datetime) -> str | None:
+        """`available` without the hold: what the store itself lacks for session k."""
         from kaibot.ingest.daily_store import DailyStore
 
-        if held := self.held():
-            return held
         store = DailyStore(self.root / "daily")
         try:
             b = store.bars(self.market, start=k, end=k)
@@ -613,7 +615,12 @@ class StoreLoader:
     def __call__(self, k: date, now: datetime) -> DailyData:
         if held := self.held():
             raise StoreHeld(held)
-        why = self.available(k, now)
+        return self.stored(k, now)
+
+    def stored(self, k: date, now: datetime) -> DailyData:
+        """The view of session k whether or not the store is held: for the send of a decision already journalled, which
+        a hold never stops (audit 8). A new decision asks the loader itself."""
+        why = self._missing(k, now)
         if why:
             raise DataNotReady(why)
         from kaibot.engine import daily_report as dr
@@ -1871,7 +1878,7 @@ class LiveDaily:
                 done.append(r.name)
                 continue
             try:
-                data = self._view(closed, now)
+                data = self._view(closed, now, decide=True)
             except DataNotReady as e:
                 if isinstance(e, StoreFailedCheck):
                     self._failed_check.add(r.name)
@@ -2225,9 +2232,16 @@ class LiveDaily:
         except Exception:
             log.exception("filing flag observer failed (no effect on the plan or the orders)")
 
-    def _view(self, k: date, now: datetime) -> DailyData:
+    def _view(self, k: date, now: datetime, decide: bool = False) -> DailyData:
+        """The evening's view of session k. While the store is held for a person's check a new decision (`decide`) gets
+        none (StoreHeld), also when the prices were read before; the send of a decision already journalled does: a hold
+        stops new decisions only, never a decided sale or buy, before or after a restart (audit 8)."""
+        held = getattr(self.load, "held", None) if decide else None
+        if held is not None and (why := held()):
+            raise StoreHeld(why)
         if k not in self._data:
-            self._data = {k: self.load(k, now)}  # one evening's prices at a time
+            read = self.load if decide else getattr(self.load, "stored", self.load)
+            self._data = {k: read(k, now)}  # one evening's prices at a time
         # audit 8, E8-2: narrowed for the run that asks. Kept with the prices it was the first run's of the evening, and
         # a run started after it decided on the other run's stocks
         data, key = self._data[k], self.view_key()

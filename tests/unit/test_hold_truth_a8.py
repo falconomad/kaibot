@@ -51,6 +51,18 @@ def test_the_loader_says_the_hold_and_its_cure(held_store, tmp_path):
     assert loader.available(day, late) is None and loader(day, late) is not None
 
 
+def test_what_is_already_decided_is_sent_on_the_stored_prices_of_a_complete_store_only(held_store, tmp_path):
+    """The engine's send (tests/test_hold_stops_new_decisions_only.py): the hold does not count, the marker does."""
+    loader, day, late = held_store
+    with pytest.raises(ld.DataNotReady, match="has not finished") as e:
+        loader.stored(day, late)
+    assert not isinstance(e.value, ld.StoreHeld)
+    db.write_complete(tmp_path / "daily", day, late, 10)  # the hold opened after the store was complete
+    assert loader.stored(day, late).index_of(day) > 0
+    with pytest.raises(ld.StoreHeld):
+        loader(day, late)
+
+
 def test_a_hold_file_that_cannot_be_read_says_the_cure_too(held_store, tmp_path):
     loader, day, late = held_store
     da.hold_path(tmp_path / "daily").write_text("{half")

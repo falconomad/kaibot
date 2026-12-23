@@ -230,6 +230,8 @@ it can only decide for a stock already that close to $50 million. The daily vwap
 - **What you see:** Home and Safety say "The daily prices are held for your check" as soon as the hold is open; the
   engine's note, `multi_day_waiting`, `multi_day_data_late` (with `held: true`, at 03:30 ET) and a side run's note name
   the same reason and the confirmation. The prices are in: another `./scripts/fetch_daily.sh` ends with exit 4 again.
+- **What goes on:** only new decisions wait. A decision already taken is sent, sales and buys, also by an engine that
+  restarted since; the pre-send checks (a move over 10 % from the sizing close holds a buy back) apply as always.
 - **What to do:** look at the newest rows of `data/daily/revisions.csv` (key, date, field, old, new). Compare a few with
   a second source. Right: `./scripts/fetch_daily.sh --confirm-revisions`. Wrong: do not confirm, tell the Data team.
 - **After it:** a running engine starts one fetch within a minute, that fetch writes the fetch-complete marker, and the
