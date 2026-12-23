@@ -1,6 +1,6 @@
 // #604 "Next action" (ui_after_engine_v3 N5) and #645's late daily prices (lib/nextaction.ts).
 import { describe, expect, it } from "vitest";
-import { dataLate, dayText, etInstant, lateText, localSuffix, nextAction, nextDecisionFill, sessionsFrom, type NextInput } from "./nextaction";
+import { dataLate, dayText, etInstant, lateText, localSuffix, nextAction, nextDecisionFill, sessionsFrom, type NextInput, homeNext, shortNext } from "./nextaction";
 import { BLOCK_CODES } from "./entryblock";
 
 const at = (iso: string) => Date.parse(iso);
@@ -233,4 +233,30 @@ describe("#887: the 'Next' line", () => {
     expect(late).toBe("Next: this week's orders were due today at 15:50 ET; the engine has not reported them yet");
     expect(late).not.toMatch(/orders today at/);
   });
+});
+
+describe("Home's line (owner, 23 Dec 2026)", () => {
+  it("nothing coming up, no block: the engine is off or halted", () => {
+    const d = detail({ standing: { state: "due", fill_session: "2026-11-25" } }), base = { run, calendar: CAL, held: 7, now: NOON, tz: "Europe/Berlin" };
+    expect(homeNext({ ...base, detail: d, engine: { live: false, asleep: false } })).toBeNull();
+    expect(homeNext({ ...base, detail: { ...d, trading_state: "halted" }, engine: LIVE })).toBeNull();
+    expect(homeNext({ ...base, detail: d, engine: LIVE })).toEqual({ text: "Next: orders go out today at 15:50 ET (21:50 your time)", short: "Next: orders go out today, 21:50" });
+  });
+  it.each([
+    ["Next: weekly orders on Wed 2 Dec at 15:50 ET (21:50 your time)", "Next: weekly orders Wed 2 Dec, 21:50"],
+    ["Next: weekly orders on Wed 2 Dec at 15:50 ET; buys are on hold now, daily prices failed a check", "Next: weekly orders Wed 2 Dec, 15:50 ET"],
+    ["Next: orders go out on Fri 27 Nov at 12:50 ET (Sat 04:50 your time)", "Next: orders go out Fri 27 Nov, 12:50 ET"],
+    ["Next: orders go out late, on Mon 28 Dec at 15:50 ET (21:50 your time)", "Next: orders go out late, Mon 28 Dec, 21:50"],
+    ["Next: orders go out now, until 15:57 ET (21:57 your time)", "Next: orders go out now, until 21:57"],
+    ["Next: decision once the daily prices are in", "Next: decision once prices are in"],
+    ["Next: decision once the prices for Tue 22 Dec are checked", "Next: decision after your price check"],
+    ["Next: decision once the prices for Tue 22 Dec arrive", "Next: decision once prices arrive"],
+    ["Next: decision on Tue 29 Dec after the close; the prices for Wed 23 Dec wait for your check", "Next: decision Tue 29 Dec, after close"],
+    ["Next: carried buys on hold, market filter off", "Next: carried buys on hold, market filter off"],
+    ["Next: 2 short buys sent again today at 15:50 ET (21:50 your time)", "Next: 2 short buys again today, 21:50"],
+    ["Next: stops checked at the open, Mon 30 Nov 09:30 ET", "Next: stops checked Mon 30 Nov 09:30 ET"],
+    ["Next: this week's orders were due today at 15:50 ET; the engine has not reported them yet", "Next: today's orders not reported yet"],
+    ["Next: no new buys while the run is paused; sales still go out", "Next: sales only, run paused"],
+    ["Next: no new buys for now, strategy settings refused", "Next: no new buys for now"],
+  ])("one phone line: %s", (whole, short) => expect(shortNext(whole)).toBe(short));
 });

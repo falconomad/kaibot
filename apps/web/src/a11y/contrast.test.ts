@@ -40,6 +40,9 @@ describe("the two grey text colours (#294) meet 4.5:1 wherever text is set in th
   // Every background a muted line sits on in the new screens: the page, a card, a raised card or sheet row, a picked
   // theme or list, and the refused, waiting and accepted chips.
   const grounds = ["paper", "surface", "surface-2", "sea-tint", "loss-tint", "warn-tint", "gain-tint"];
+  it("gains, losses and warnings in words: 4.5:1 on the page, a card and a pressed row", () => {
+    for (const c of ["gain", "loss", "warn-text"]) for (const g of ["paper", "surface", "surface-2"]) expect(l(c, g), `--${c} on --${g}`).toBeGreaterThanOrEqual(4.5);
+  });
   for (const grey of ["slate", "stale"]) it(`--${grey}`, () => {
     for (const g of grounds) expect(r(grey, g), `--${grey} on --${g}`).toBeGreaterThanOrEqual(4.5);
   });
@@ -137,9 +140,12 @@ const alpha = (decl: string) => { const m = /rgba\((\d+), (\d+), (\d+), ([.\d]+)
 describe("the light theme (#720)", () => {
   it("reads its own block", () => {
     expect(Object.keys(L).length).toBeGreaterThan(30);
-    expect([L.paper, L.ink]).toEqual([rgb("#F4F5F7"), rgb("#0A0B0D")]);
+    expect([L.paper, L.ink]).toEqual([rgb("#F9F6F0"), rgb("#0A0B0D")]);
   });
   const grounds = ["paper", "surface", "surface-2", "sea-tint", "loss-tint", "warn-tint", "gain-tint"];
+  it("gains, losses and warnings in words: 4.5:1 on the page, a card and a pressed row", () => {
+    for (const c of ["gain", "loss", "warn-text"]) for (const g of ["paper", "surface", "surface-2"]) expect(l(c, g), `--${c} on --${g}`).toBeGreaterThanOrEqual(4.5);
+  });
   for (const grey of ["ink", "slate", "stale"]) it(`--${grey} text: 4.5:1 on every ground`, () => {
     for (const g of grounds) expect(l(grey, g), `--${grey} on --${g}`).toBeGreaterThanOrEqual(4.5);
   });

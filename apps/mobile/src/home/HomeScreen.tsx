@@ -85,8 +85,8 @@ function Live({ online }: { online: boolean }) {
         {quiet && <ExtendedPot v={ext} />}
         {paper && !v.ended && <FreshNote f={lagFreshness(beat?.detail)} what="Figures" />}
         {v.next && (
-          <Card onPress={() => router.navigate(DEST.rule)} accessibilityLabel={v.next} style={{ flexDirection: "row", alignItems: "center", gap: t.space[3], borderRadius: t.radius.row, paddingVertical: t.space[3], marginTop: t.space[2] }}>
-            <Icon d="calendar" size={19} color={t.c.seaInk} /><T size="sm" style={{ flex: 1 }}>{v.next}</T><Icon d="chevron" size={18} color={t.c.seaInk} />
+          <Card onPress={() => router.navigate(DEST.rule)} accessibilityLabel={v.next.text} style={{ flexDirection: "row", alignItems: "center", gap: t.space[3], borderRadius: t.radius.row, paddingVertical: t.space[3], marginTop: t.space[2] }}>
+            <Icon d="calendar" size={19} color={t.c.seaInk} /><T size="sm" style={{ flex: 1 }}>{v.next.short}</T><Icon d="chevron" size={18} color={t.c.seaInk} />
           </Card>)}
       </View>
 

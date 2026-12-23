@@ -1,5 +1,5 @@
 // The headline line on Home (migration 0043; docs in lib/headlines.ts). A cycling card: one headline, about 6 s, a
-// short fade, the next. Held and decided stocks come first. Tapping the card pauses it (tap again to go on); a person
+// short fade, the next. The main stock news (api/news.ts), newest first. Tapping the card pauses it (tap again to go on); a person
 // who asked for less motion gets a short static list and nothing moves. The card also holds still while a keyboard or
 // screen reader has focus on it, or a mouse is over it, so nobody is read or shown a moving target (#606 QA). Its name
 // is its visible text (WCAG 2.5.3, label in name); whether it is paused is `aria-pressed`, the hint a description. Lazy (pages/Home.tsx, through components/Lines.tsx): this file,
@@ -10,6 +10,7 @@
 // become something else anyway. A card holds still while it is read, fits two lines, and its fade is the only motion.
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
+import { api } from "../lib/api";
 import { MIN, poll } from "../lib/poll";
 import { DWELL_MS, type Headline, SOURCE_LABEL, STATIC_ROWS, TAGS, type Viewer, age, fetchHeadlines, nextIndex } from "../lib/headlines";
 import { useHold } from "./Reserve";
@@ -35,7 +36,7 @@ function useReducedMotion(): boolean {
  *  (the line is extra, never a reason for an error row). Polls every 2 minutes, only while the tab is visible. */
 /** `fresh` (#604): the news feed's freshness; the card says it when the feed is not live. */
 export default function Headlines({ viewer = "owner", fresh }: { viewer?: Viewer; fresh?: Freshness | null }) {
-  const q = useQuery({ queryKey: ["headlines", viewer], queryFn: () => fetchHeadlines(viewer), staleTime: MIN, retry: 1, ...poll(2 * MIN) });
+  const q = useQuery({ queryKey: ["headlines", viewer], queryFn: () => fetchHeadlines(viewer, api.marketNews), staleTime: MIN, retry: 1, ...poll(2 * MIN) });
   useHold(q.isLoading);
   if (!q.data?.length) return null;
   return <HeadlineCard items={q.data} fresh={fresh} />;
@@ -48,7 +49,7 @@ function Line({ h, now }: { h: Headline; now: number }) {
       <span className="hl-meta">
         <span className="hl-sym num">{h.symbols[0]}</span>
         {tag && <span className="hl-chip">{TAGS[tag]}</span>}
-        <span className="hl-when">{SOURCE_LABEL[h.source]} · {age(h.created_at, now)}</span>
+        <span className="hl-when">{h.from ?? SOURCE_LABEL[h.source]} · {age(h.created_at, now)}</span>
       </span>
       {/* text node only: a headline is never HTML */}
       <span className="hl-text">{h.headline}</span>
