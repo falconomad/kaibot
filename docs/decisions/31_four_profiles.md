@@ -179,6 +179,8 @@ owner-approved Custom profile on paper (decision 31)." Everything else in that l
 - **First part (0113):** Custom's `rule` offers `own_rule`: one or two of the rule cards' six signals, computed by the
   rule cards' own code (`strategies/user_rule.py`), inside the shape and limits Custom already has. One decision core:
   the paper run, side runs and the replay use the same strategy object. Pre-registration: `docs/prereg/own_rule.md`.
+- **Second part (0114):** a stop loss and a take profit for every Custom rule, off by default, judged on each day's close
+  and sold near the next close (`docs/prereg/price_exits.md`). No order rests at the broker for them.
 - **Product's reading:** section 4's ruling covers it, so a failed or missing test never blocks a start on paper.
 - **Unchanged:** the "always on" list of section 3; no LLM sets a price, size, stop or exit.
 

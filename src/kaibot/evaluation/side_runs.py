@@ -70,7 +70,16 @@ import numpy as np
 
 from kaibot.engine import profile_rules as pr
 from kaibot.engine import run_profile as rp
-from kaibot.engine.daily import FILL_SESSIONS, DailyData, DayPlan, DayPosition, DayState, decide_after_close, run_daily
+from kaibot.engine.daily import (
+    FILL_SESSIONS,
+    DailyData,
+    DayPlan,
+    DayPosition,
+    DayState,
+    decide_after_close,
+    price_exits,
+    run_daily,
+)
 from kaibot.engine.profile_limits import nets_refusal, relaxed_refusal
 from kaibot.risk.gate import CUSTOM_BOOK_KEYS, book_run_ended
 
@@ -331,7 +340,8 @@ def play(run: Mapping, day: date, nxt: date, data: DailyData, nofilter_trial: ob
         outside = {s: NOT_IN_VIEW for s in held if s not in known and s not in kept}
         mine = {s: p.qty for s, p in held.items() if s not in kept and s not in outside}
         tl = decide_after_close(rule.strategy, view, i, nxt, mine)
-        st = replace(st, target=kept_held(sold_outside(tl, outside), kept))
+        exits = price_exits(rule.strategy, view, i, {s: held[s].cost / held[s].qty for s in mine if held[s].qty > 0})
+        st = replace(st, target=kept_held(sold_outside(tl, outside), kept), pending={**st.pending, **exits})
     invested = sum(p.qty * p.mark for p in held.values())
     return {
         "day": {"session": str(day), "profile_version": int(version["version"]), "start_equity": _num(row["start"]),

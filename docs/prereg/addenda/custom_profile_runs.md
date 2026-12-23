@@ -58,3 +58,11 @@ The owner, 23 Dec 2026, 12:12 Berlin: the rule builder and Custom become one bui
   "Custom paper run: not tested", no verdict, and no start that waits for a test.
 - **A rule card copied into Custom is not that card's test.** The card's ranks become shares of the index and its weekday
   becomes Wednesday, so a card's result says nothing about the Custom run, nor the other way round.
+
+## Amendment 3 (23 Dec 2026, before any run of it): stop loss and take profit
+
+The owner, 23 Dec 2026, 12:15 Berlin: stop loss and take profit come with the one builder, in December.
+
+- **Section 1 gains two settings,** `stop_loss_pct` (1 to 50) and `take_profit_pct` (2 to 500), for each of the rules
+  (`docs/prereg/price_exits.md`). Both are off unless the owner sets them, and off is exactly the run without them.
+- **Sections 2 and 3 and Amendments 1 and 2 hold unchanged.**

@@ -181,6 +181,9 @@ class _Momentum:
     # M38 B5 (#1909): a Custom profile's own settings; the defaults are the registered rules, unchanged
     cadence: str | None = None  # weekly | monthly: when it decides (None: the rule's own day)
     trend_exit: bool = True  # False: a held name is sold only when it leaves the top band (never bought broken)
+    # the single rule builder (docs/prereg/price_exits.md), both off in every registered rule: shares of what was paid
+    stop_loss: float | None = None  # sold after a close this far below the average price paid
+    take_profit: float | None = None  # sold after a close this far above it
 
     rule = ""  # trend_momentum | mom_12_1_band: the pre-registration this version belongs to
 

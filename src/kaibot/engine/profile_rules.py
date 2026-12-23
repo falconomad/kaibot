@@ -40,8 +40,11 @@ OWN_RULE = "own_rule"  # "Build your own": one or two signals of the rule builde
 RULES = ("trend_momentum", "mom_12_1_band", OWN_RULE)
 BOOK_RULE = "trend_momentum"  # the level's live book (config/profiles.yaml): the one the registry's defaults show
 SECTORS = frozenset({"XLB", "XLC", "XLE", "XLF", "XLI", "XLK", "XLP", "XLRE", "XLU", "XLV", "XLY"})
-RULE_FIELDS = ("enter_top_pct", "exit_top_pct", "atr_risk_pct", "schedule", "trend_exit", "max_names")
+RULE_FIELDS = ("enter_top_pct", "exit_top_pct", "atr_risk_pct", "schedule", "trend_exit", "max_names",
+               "stop_loss_pct", "take_profit_pct")
 SIGNAL_FIELDS = ("own_signal", "own_signal_2")  # read only with OWN_RULE; kept, unused, with another rule
+# the owner's stop loss and take profit (docs/prereg/price_exits.md): setting, the strategy's field, lowest, highest %
+PRICE_EXITS = (("stop_loss_pct", "stop_loss", 1, 50), ("take_profit_pct", "take_profit", 2, 500))
 UNIVERSE_FIELDS = ("universe", "universe_sectors", "universe_exclude")
 NOT_SIMULATED = frozenset({"daily_loss_pct", "pass_cap", "net_failsafe_stops", "net_watchdog", "net_deadman",
                            "net_auto_halts", "preopen_review", "run_end_pct"})
@@ -101,6 +104,9 @@ def _strategy(profile: RunProfile, name: str):
         if not isinstance(src["trend_exit"], bool):
             raise ValueError(f"trend_exit={src['trend_exit']!r} must be true or false")
         ch["trend_exit"] = src["trend_exit"]
+    for key, attr, lo, hi in PRICE_EXITS:
+        if src.get(key) is not None:  # null, the default: off
+            ch[attr] = _number(key, src[key], lo, hi) / 100
     if name == OWN_RULE:
         from kaibot.strategies.own_rule import signal_keys
 

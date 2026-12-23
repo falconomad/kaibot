@@ -291,6 +291,7 @@ export const EVENT_SEVERITY: Record<string, EventSeverity> = {
   multi_day_fill: "info",
   multi_day_orders: "info",
   multi_day_plan: "info",
+  multi_day_price_exit: "info",
   multi_day_review_applied: "info",
   multi_day_sold: "info",
   multi_day_stops_cancelled: "info",

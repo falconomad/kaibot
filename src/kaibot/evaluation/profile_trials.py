@@ -156,7 +156,8 @@ def run_one(session, *, data: Path, trials_file: Path, root: Path = rt.ROOT, loa
         s = rule.strategy
         trial.update(level=level, rule=s.name)
         trial["params"]["rule"] = {k: getattr(s, k) for k in ("name", "max_names", "enter_top", "exit_top", "atr_risk",
-                                                              "market_filter", "cadence", "trend_exit")}
+                                                              "market_filter", "cadence", "trend_exit",
+                                                              "stop_loss", "take_profit")}
         if s.name == pr.OWN_RULE:
             trial["params"]["rule"]["signals"] = list(s.signal_keys)
         trials_mod.guard(s.name, root)  # the rule itself is pre-registered; the variant is the addendum's

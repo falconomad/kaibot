@@ -352,6 +352,35 @@ def decide_after_close(strategy, data: DailyData, k: int, fill_session: date,
     return strategy.on_event(ctx)
 
 
+STOP_LOSS, TAKE_PROFIT = "stop_loss", "take_profit"
+
+
+def has_price_exits(strategy) -> bool:
+    return getattr(strategy, "stop_loss", None) is not None or getattr(strategy, "take_profit", None) is not None
+
+
+def price_exits(strategy, data: DailyData, k: int, paid: Mapping[str, float]) -> dict[str, str]:
+    """After the close of session k, decision day or not: the held names whose close reached the owner's stop loss or
+    take profit (docs/prereg/price_exits.md) -> which. `paid`: symbol -> the average price paid, in the shares of
+    session k. They are sold at the next close, like a sale of the target list. No close that day, no column or no
+    price paid: no sale. Shared by the research runner, side runs and the live path (decision 15)."""
+    stop, take = getattr(strategy, "stop_loss", None), getattr(strategy, "take_profit", None)
+    out: dict[str, str] = {}
+    if stop is None and take is None:
+        return out
+    for sym, cost in paid.items():
+        j = data._col.get(sym)
+        px = float(data.raw_c[k, j]) if j is not None else math.nan
+        if not (math.isfinite(px) and px > 0 and math.isfinite(cost) and cost > 0):
+            continue
+        # a half-millionth of slack: a close exactly at the level counts, whatever the last binary digit says
+        if stop is not None and px <= cost * (1 - stop) * (1 + 5e-7):
+            out[sym] = STOP_LOSS
+        elif take is not None and px >= cost * (1 + take) * (1 - 5e-7):
+            out[sym] = TAKE_PROFIT
+    return out
+
+
 def plan_session(builder: PortfolioBuilder, tl: TargetList | None, name: str,
                  held: Mapping[str, tuple[float, float]], pending: Mapping[str, str], data: DailyData, i: int,
                  eq: float, cash: float,
@@ -659,6 +688,10 @@ class RunLedger:
     def held(self) -> dict[str, tuple[float, float]]:
         """symbol -> (shares, last mark)."""
         return {sym: (s.qty, s.mark) for (st, sym), s in self.lb.sleeves.items() if st == self.strategy and s.qty > 0}
+
+    def costs(self) -> dict[str, float]:
+        """symbol -> the average price paid a share, fees included, in today's shares (`price_exits`)."""
+        return {sym: s.avg_cost for (st, sym), s in self.lb.sleeves.items() if st == self.strategy and s.qty > 0}
 
     def exposure(self) -> float:
         return sum(s.qty * s.mark for s in self.lb.sleeves.values() if s.mark is not None)
@@ -991,6 +1024,7 @@ def run_daily(strategy, data: DailyData, pol: RiskPolicy, i0: int, i1: int, *, f
         tl = decide_after_close(strategy, data, k, data.day(k + 1), {s: q for s, (q, _) in led.held().items()})
         if tl is not None:
             run.targets[k + 1] = tl
+        pending.update(price_exits(strategy, data, k, led.costs()))  # the owner's stop loss and take profit
 
     def send(i: int, targets: list[Target], pol_: ExecutionPolicy) -> None:
         """The target loop, in the plan's order (the venue fills a print in the order the orders arrived)."""

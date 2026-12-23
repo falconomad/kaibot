@@ -158,8 +158,10 @@ from kaibot.engine.daily import (
     carry_targets,
     decide_after_close,
     ended_buys,
+    has_price_exits,
     momentum_limits,
     plan_session,
+    price_exits,
 )
 from kaibot.engine.execution import (
     NEAR_CLOSE_MIN,
@@ -1907,7 +1909,8 @@ class LiveDaily:
             now = self.now()
             fill = self.next_session(closed)
             day = getattr(r.strategy, "decision_day", None)
-            if day is not None and not day(closed, fill):  # not its decision day: no target list, no data needed
+            rests = day is not None and not day(closed, fill)
+            if rests and not has_price_exits(r.strategy):  # not its decision day: no target list, no data needed
                 self.journal.append("md_decision", {"run_id": rid, "strategy": r.name, "session": str(closed),
                                                     "fill_session": str(fill), "decided_at": now.isoformat(),
                                                     "target": None, "note": "not a decision day", **mark})
@@ -1968,10 +1971,17 @@ class LiveDaily:
             tl = decide_after_close(r.strategy, data, data.index_of(closed), fill, held)
             tl = sold_outside(tl, outside)
             tl = kept_held(tl, kept_as_is)
+            # the owner's stop loss and take profit, every evening (docs/prereg/price_exits.md): sent as sales at the
+            # next session (`_plan`), also when the list of a decision day would keep the stock
+            exits = {}
+            if has_price_exits(r.strategy) and held:
+                paid = self.account.costs(r.name)
+                exits = price_exits(r.strategy, data, data.index_of(closed), {s: paid[s] for s in held if s in paid})
             body = {"run_id": rid, "strategy": r.name, "session": str(closed), "fill_session": str(fill),
                     "decided_at": now.isoformat(), "held": holdings, "target": target_to_json(tl),
                     "universe": decision_universe(data),  # #874 (audit 3 D-19): the view this decision ranked
                     **({"fetch": rec} if (rec := fetch_record(data)) else {}),  # #1236: the fetch it was taken on
+                    **({"exits": exits} if exits else {}), **({"note": "not a decision day"} if rests else {}),
                     **({"outside_view": outside} if outside else {}), **mark}
             self.journal.append("md_decision", body)
             self._decision_error.pop(r.name, None)
@@ -1979,6 +1989,14 @@ class LiveDaily:
                 log.warning("%s holds %s, which the daily prices of %s do not have: %s", r.name,
                             ", ".join(f"{s} ({w})" for s, w in outside.items()), closed,
                             f"sold at the close of {fill}" if tl is not None else "the rule gave no target list")
+            if exits:
+                log.warning("%s: sold at the close of %s: %s", r.name, fill,
+                            ", ".join(f"{s} ({w})" for s, w in exits.items()))
+                self.event("multi_day_price_exit", {"strategy": r.name, "session": str(closed),
+                                                    "fill_session": str(fill), "sell": exits})
+            if rests:  # no decision to show: the last one stays the dashboard's plan
+                done.append(r.name)
+                continue
             buy = list(tl.features.get("buy") or []) if tl else []
             self._ca_prewarm(closed, fill, set(holdings) | set((tl.weights if tl else {}) or {}))
             self.event("multi_day_decision", {"strategy": r.name, "session": str(closed), "fill_session": str(fill),
@@ -3533,6 +3551,7 @@ class LiveDaily:
             dec = self._decision_for(r.name, session)
         held = self.account.held(r.name)
         pending = {**self._pending(r.name, session, held),
+                   **{s: str(w) for s, w in ((dec or {}).get("exits") or {}).items() if s in held},
                    **{s: w for s, w in self._adopted(r.name).items() if s in held}}
         tl = target_from_json(dec["target"]) if dec is not None else None
         late = self._unsent(r.name, session, rid) if dec is not None and tl is None else None

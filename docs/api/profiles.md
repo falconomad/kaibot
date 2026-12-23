@@ -178,6 +178,8 @@ Notes:
 | schedule | algorithm | enum | weekly, monthly | weekly | custom | - |
 | market_filter | market_filter | bool | | true | flexible, custom | false |
 | trend_exit | sell | bool (net) | | true | custom | false |
+| stop_loss_pct | sell | number | 1-50 (0114) | null | custom | null (not a net) |
+| take_profit_pct | sell | number | 2-500 (0114) | null | custom | null (not a net) |
 | run_end_pct | sell | number (net) | 2-100 | by level 13/21/27 | custom | null |
 | max_name_pct | limits | number (net) | 1-100 | by level 10/15/20 | custom | null |
 | max_exposure_pct | limits | number | 0-100 | by level 30/60/100 | custom | - |
@@ -214,6 +216,9 @@ long only, no leverage; every change logged; the owner's Stop and sell button.
   of the two ranks when `own_signal_2` is not `none`. With another rule both are kept and not used. The same signal
   twice is `22023` (hint `own_signal_2`). It may start without a passed test, as everything in Custom: label it
   "not tested" or "did not pass". Before 0113 the settings are not in the registry, so the screens hide them.
+- Stop loss and take profit (0114): off (null) by default, for every rule. Checked on each day's close against the average
+  price paid; the whole holding is sold near the next close, so the loss can be larger than the level: say so next to
+  the control. Not nets: off needs no typed confirmation. Before 0114 they are not in the registry.
 - `kb_profile_trials(p_id: number)` -> `ProfileTrial[]`, newest version first; Custom only (others: `[]`).
 - `kb_profile_test_now(p_id: number, p_version: number)` -> `{version, state: "waiting"}`: "Test it now" for a version
   that is `not_tested`, once. `55000`: already sent to its test; `P0002`: no such Custom version.
