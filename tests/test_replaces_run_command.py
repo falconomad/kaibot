@@ -176,9 +176,8 @@ def test_the_profile_save_is_0103s_apart_from_the_level_changes_run():
         return s[s.index("create or replace function public.kb_profile_save("):].split("end $$;")[0]
 
     new, old = fn(M111), fn(M103)
-    for a, b in (("  waiting text;\n  named jsonb := '{}'::jsonb;\n", ""),
-                 (new[new.index("    select c.payload->>'profile_id'"):new.index("    insert into kaibot.command")],
-                  ""),
+    for a, b in (("  named jsonb := '{}'::jsonb;\n", ""),
+                 (new[new.index("  if run_id is not null and waiting is"):new.index("  if for_run and")], ""),
                  ("jsonb_build_object('level', eff->>'level') || named)",
                   "jsonb_build_object('level', eff->>'level'))"),
                  ("\n    || case when queued then jsonb_build_object('level_command', 'profile:' || p_idem) "
