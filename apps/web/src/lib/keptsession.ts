@@ -11,5 +11,7 @@ export function keptSession(): Session | null {
     return s?.access_token && s.user?.id ? s : null;
   } catch { return null; }
 }
-/** The browser says so itself; the phone app through the query library (apps/mobile/src/net.ts). */
-export const offlineNow = () => (typeof navigator !== "undefined" && navigator.onLine === false) || !onlineManager.isOnline();
+/** The browser says so itself, and its word is final: the query library can miss the connection's return and stay "offline",
+ *  and a sale must never be refused for that. Only where there is no `navigator.onLine`, as in the phone app, the library is
+ *  asked (apps/mobile/src/net.ts tells it). */
+export const offlineNow = () => typeof navigator !== "undefined" && typeof navigator.onLine === "boolean" ? !navigator.onLine : !onlineManager.isOnline();
