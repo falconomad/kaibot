@@ -25,7 +25,7 @@ import { PastTest, PastTestSwitch, TEST_KEY, hasTest, testOn, trialsKey } from "
 import { StartCustom } from "./StartCustom";
 import { TypedConfirm } from "./TypedConfirm";
 import { profilesRpc } from "./profilesRpc";
-import { NO_ANSWER_SAVE, useCustom, type SaveState } from "./useCustom";
+import { NO_ANSWER_SAVE, takeNewer, useCustom, type SaveState } from "./useCustom";
 export { CAPS_KEY } from "./parts";
 import { Missing, NetsOff, SaveLine, testedWords, Universe, profileKey, universeLive, useCaps } from "./parts";
 
@@ -83,14 +83,8 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
     void qc.invalidateQueries({ queryKey: trialsKey(r.id) });
   };
   const c = useCustom(caps, p.settings, { id: p.id, name: p.name, baseVersion: saved.version, onSaved });
-  // W10-2: the profile was read again and is newer than this page's: a save whose answer was lost, or one made elsewhere. It is
-  // taken over when nothing here is lost by it: the draft is what was stored, or was not touched. Else the server's KB409 says so.
-  if (p.version > saved.version && c.state.kind !== "saving") {
-    const same = (a: Settings, b: Settings) => changed(caps, effective(caps, a), effective(caps, b)).length === 0;
-    const stored = same(c.draft, p.settings);
-    if (stored && c.state.kind === "refused") c.arrived(p.version);
-    if (stored || same(c.draft, saved.settings)) { setSaved({ settings: p.settings, version: p.version, at: p.updated_at }); c.reset(p.settings); }
-  }
+  const newer = takeNewer(caps, p, saved, c);
+  if (newer) setSaved(newer);
   const base = effective(caps, saved.settings);
   const busy = c.state.kind === "saving";
   const [uni, setUni] = useState(false);

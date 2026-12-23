@@ -4,8 +4,8 @@
 import { useMemo, useRef, useState } from "react";
 import { newKey } from "../../lib/intentkey";
 import { NOT_SENT, refusedBy } from "../../lib/writes";
-import type { Capabilities, Json, ProfileField, SaveResult, Settings } from "./contract";
-import { crossErrors, customKeys, defaultFor, effective, fieldMap, levelOf, netsOff, payload, refusal } from "./model";
+import type { Capabilities, Json, ProfileDetail, ProfileField, SaveResult, Settings } from "./contract";
+import { changed, crossErrors, customKeys, defaultFor, effective, fieldMap, levelOf, netsOff, payload, refusal } from "./model";
 import { profilesRpc } from "./profilesRpc";
 
 export type SaveState =
@@ -80,4 +80,17 @@ export function useCustom(caps: Capabilities, start: Settings, opts: { id: numbe
     arrived: (version: number) => setState({ kind: "saved", version, changed: true }),
     reset: (s: Settings) => { setDraft(s); setBad({}); },
   };
+}
+
+/** W10-2: the profile was read again and is newer than what the page has as saved: a save whose answer was lost, or one made
+ *  elsewhere. What to take over, or null. Only when nothing here is lost by it: the draft is what was stored, or was not
+ *  touched. Else the page keeps its version, and the server refuses the next save (KB409) instead of putting older values
+ *  back without a word. Called while drawing. */
+export function takeNewer(caps: Capabilities, p: ProfileDetail, saved: { settings: Settings; version: number }, c: ReturnType<typeof useCustom>) {
+  if (p.version <= saved.version || c.state.kind === "saving") return null;
+  const same = (a: Settings) => changed(caps, effective(caps, c.draft), effective(caps, a)).length === 0, stored = same(p.settings);
+  if (!stored && !same(saved.settings)) return null;
+  if (stored && c.state.kind === "refused") c.arrived(p.version);
+  c.reset(p.settings);
+  return { settings: p.settings, version: p.version, at: p.updated_at };
 }
