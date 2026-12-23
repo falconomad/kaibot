@@ -46,7 +46,7 @@ RULE_KEYS: frozenset[str] = frozenset({"universe", "universe_sectors", "universe
                                        "market_avg_days", "market_fall_pct", "market_wait_days", "market_action",
                                        "market_come_back", "rebuy_wait_days", "stop_sell_part", "profit_sell_part",
                                        "week_loss_pct", "month_loss_pct", "losing_sales_max", "orders_max",
-                                       "market_come_back", "universe_list_id", "universe_symbols", "size_by",
+                                       "universe_list_id", "universe_symbols", "size_by",
                                        "resize_off_pct", "max_traded_pct"})
 # B4 (#1908): the per-run net switches the engine honours (Custom only).
 NET_SWITCHES: frozenset[str] = frozenset({"pass_cap", "net_auto_halts"})

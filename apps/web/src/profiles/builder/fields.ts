@@ -122,7 +122,7 @@ export const BUILDER_WORDS: Record<string, { label: string; sentence?: string; o
   losing_sales_max: { label: "Losing sales in a row", sentence: "Pauses buying for a week after this many." },
   orders_max: { label: "Orders at a time", sentence: "At most this many orders in one decision." },
   test_years: { label: "How far back", sentence: "Longer shows more good and bad times.", options: { 2: { label: "2 years" }, 5: { label: "5 years" }, all: { label: "All" } } },
-  test_costs: { label: "Trading costs in the test", options: { low: { label: "Low", sentence: "Half of normal, the best case" }, normal: { label: "Normal", sentence: "What paper runs have shown so far" }, high: { label: "High", sentence: "Twice normal, a hard test" } } },
+  test_costs: { label: "Trading costs in the test", options: { low: { label: "Low", sentence: "Half of normal, the best case" }, normal: { label: "Normal", sentence: "Our usual cost estimate" }, high: { label: "High", sentence: "Twice normal, a hard test" } } },
   test_pot: { label: "Pot to start with", sentence: "Pretend money for the test." },
   test_nearby: { label: "Also test nearby numbers", sentence: "Tries slightly different settings, to see if the result was luck." },
   notify_trades: { label: "Tell me when it trades", sentence: "A message on your phone for each buy and sale." },

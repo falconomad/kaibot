@@ -228,7 +228,9 @@ def test_a_hand_picked_list_is_played_and_called_exploratory(tmp_path, monkeypat
     assert out["status"] == "done" and row["metrics"]["trades"] > 0
     assert r["hand_picked"] == row["hand_picked"] == 12 and r["exploratory"] == row["exploratory"] == pt.EXPLORATORY
     assert r["label"] == "Custom paper run: not tested" and row["params"]["rule"]["size_by"] == "same"
-    assert "hand_picked" not in _run(tmp_path / "x", monkeypatch, {})[2]["p_result",
+    assert "hand_picked" not in _run(tmp_path / "x", monkeypatch, {})[2]["p_result"]
+
+
 # ------------------------------------------------------------------ how the test is run (0120, Amendment 9)
 
 FULL = {"test_years": "all", "test_costs": "normal", "test_pot": 100_000, "test_nearby": False}
