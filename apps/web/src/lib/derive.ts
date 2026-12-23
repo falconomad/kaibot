@@ -102,7 +102,8 @@ export function runEndedRed(run: Pick<Run, "status" | "end_reason">): string[] {
 }
 
 export const HALT_TEXT: Record<string, string> = {
-  daily_stop: "Daily stop: everything sold and halted for today",
+  // engine/core.py _risk_halts: buys are blocked and waiting buys cancelled; only trades of the retired day rule are sold
+  daily_stop: "Daily stop: buying halted for today; the stop itself sells nothing",
   run_drawdown: "The pot fell to its end line below its peak: run ended",
   drift: "Positions differ from the broker: buying halted",
   engine_errors: `Repeated errors in ${NAME}: buying halted`,
