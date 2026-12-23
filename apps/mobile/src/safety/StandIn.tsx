@@ -15,7 +15,7 @@ import { api } from "../webapi";
 
 type Kind = "pause" | "flatten_and_stop";
 export const STAND_IN = { title: "Part of the Safety page couldn't load.", text: "The two controls still work from here.",
-  pause: "Pause is sent. The engine picks it up within about 10 seconds.", sell: `Sell everything is sent. ${NAME} picks it up within about 10 seconds.` } as const;
+  pause: "Pause is sent. The engine picks it up within about 10 seconds while it runs.", sell: `Sell everything is sent. ${NAME} picks it up within about 10 seconds while it runs.` } as const;
 
 export function StandIn({ run, retry }: { run: Run; retry: () => void }) {
   const [busy, setBusy] = useState<Kind | null>(null), [sent, setSent] = useState<Kind[]>([]), [failed, setFailed] = useState<string | null>(null), [ask, setAsk] = useState(false);

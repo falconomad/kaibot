@@ -48,6 +48,16 @@ describe("Sell everything confirmation", () => {
     await doing(() => { btn("Sell all 4 and end the run")!.click(); });
     expect((rec.command.mock.calls[0] as unknown[])[0]).toBe("flatten_and_stop");
   });
+  it("audit 8, W8-3: while kaibo can send no order the question promises no 'now', and the sale can still be asked for", async () => {
+    const o = emptyOverview(run), now = new Date().toISOString();
+    await mount(<Controls run={run} overview={{ ...o, heartbeat: [{ process: "engine", ts: now, detail: { state: "trading", lease: "held", trading_state: "halted" } as never }] }} />, { seeds: [{ key: ["book", 1], data: parseBook(RAW_BOOK, 1) }] });
+    await activate(btn("Sell everything and end the run…")!);
+    await settle();
+    const t = q('[role="dialog"]')!.textContent!;
+    expect(t).toContain("kaibo is stopped and can send no order now, not even a sale.");
+    expect(t).not.toMatch(/go out now|within about 10 seconds/);
+    expect(btn("Sell all 4 and end the run")!.disabled).toBe(false);
+  });
   const alerts = () => all('[role="alert"]').map((x) => x.textContent);
   it.each([NOT_SENT, NO_ANSWER])("Pause and Sell everything: only %j, never 'not sent' beside 'may have arrived'", async (words) => {
     rec.command.mockImplementation(async () => { throw new Error(words); });

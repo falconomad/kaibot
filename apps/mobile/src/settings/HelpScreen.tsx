@@ -1,9 +1,11 @@
 // Help (the web's pages/HowItDecides.tsx): how kaibo decides as seven marks on one path, in the web's own words
 // (lib/helpwords.ts); a tap opens the full text. What it says about stop orders is read from the book, never a fixed fact.
-import { useState } from "react";
+import { QueryClientContext } from "@tanstack/react-query";
+import { useContext, useState } from "react";
 import { View } from "react-native";
 import { NAME } from "@kaibot/shared/brand";
-import { HELP_FOOT, HELP_LEAD, LOOK, WORDS, steps } from "@kaibot/shared/helpwords";
+import { HELP_FOOT, HELP_LEAD, LOOK, WORDS, newsMode, steps } from "@kaibot/shared/helpwords";
+import type { Health } from "@kaibot/shared/types";
 import { UNKNOWN_STOPS } from "@kaibot/shared/stopfacts";
 import { TILE_ICON } from "@kaibot/shared/tileicons";
 import { useRunCtx } from "../run";
@@ -18,7 +20,7 @@ import { flat } from "../ui/platform";
 
 const MARK = 44;
 export function HelpScreen() {
-  const t = useTheme(), { stops = UNKNOWN_STOPS } = useRunCtx(), all = steps(stops), [open, setOpen] = useState<number | "words" | null>(null), [last, setLast] = useState(open);
+  const t = useTheme(), { stops = UNKNOWN_STOPS } = useRunCtx(), news = newsMode(useContext(QueryClientContext)?.getQueryData<Health>(["health"])?.events), all = steps(stops, news), [open, setOpen] = useState<number | "words" | null>(null), [last, setLast] = useState(open);
   if (open !== null && open !== last) setLast(open); // the words stay while the sheet leaves
   const step = typeof last === "number" ? all[last] : null;
   return (

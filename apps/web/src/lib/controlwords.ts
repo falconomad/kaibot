@@ -5,6 +5,7 @@ import type { Heartbeat, Overview } from "./api";
 import { addDays, closeMin, isTradingDay, OPEN_MIN } from "./nyse";
 import { clock, dateWord } from "./fmt";
 import { NAME } from "../brand/brand";
+import type { TradingState } from "./tradingstate";
 
 const nyParts = (d: Date) => Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit",
   day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d).map((p) => [p.type, p.value]));
@@ -36,8 +37,9 @@ export interface FlattenWords { title: string; what: string; when: string; ends:
  *  loads or, with `unread`, because it can't be read: the engine sells from its own books, so the sale never waits for
  *  the page's list, #1971); `since`: stocks may have been bought
  *  after the close the count is from (lib/startover tradedSince), so no exact count is promised; `started` the run's first
- *  session; `zone` for tests. */
-export function flattenWords(o: { newRun?: boolean; stocks: number | null; value: number | null; unread?: boolean; since?: boolean; started: string | null; now: Date; beat?: Heartbeat | null; zone?: string }): FlattenWords {
+ *  session; `state`: whether kaibo can send an order at all now (lib/tradingstate; audit 8, W8-3), so "now" is promised
+ *  only then: a halt of new buys and a pause still sell; `zone` for tests. */
+export function flattenWords(o: { newRun?: boolean; stocks: number | null; value: number | null; unread?: boolean; since?: boolean; started: string | null; now: Date; beat?: Heartbeat | null; state?: Pick<TradingState, "kind" | "tone"> | null; zone?: string }): FlattenWords {
   const { stocks, value } = o;
   const money = (v: number) => `$${Math.round(v).toLocaleString("en-US")}`;
   const what = stocks === null && o.unread ? `${NAME} can't read the holdings right now. It will still sell everything it holds.`
@@ -47,7 +49,12 @@ export function flattenWords(o: { newRun?: boolean; stocks: number | null; value
     : `${NAME} will sell all ${stocks === 1 ? "1 stock" : `${stocks} stocks`}${value !== null ? ` (about ${money(value)})` : ""} at the market price.`;
   let when = "";
   if (stocks !== 0 || o.since) {
-    if (marketOpen(o.now)) when = "The market is open: the orders go out now, within about 10 seconds.";
+    const k = o.state?.kind, told = o.beat?.detail, open = marketOpen(o.now) && !(told?.state === "market_closed" && Date.parse(told.next_open ?? "") > o.now.getTime());
+    if (k === "stopped") when = `${NAME} is stopped and can send no order now, not even a sale. The orders wait until it can trade again and the market is open.`;
+    // asleep while the market is closed is its normal night: it is back before the open
+    else if (k === "not_running" && (open || o.state?.tone !== "calm")) when = `${NAME} is not running now. The orders wait, and go out once it runs and the market is open.`;
+    else if (k === "offline" || k === "unknown") when = `This page can't tell whether ${NAME} is running. The orders go out once it runs and the market is open.`;
+    else if (open) when = "The market is open: the orders go out now, within about 10 seconds.";
     else {
       const n = nextOpen(o.now, o.beat);
       when = `The market is closed, so the orders go out at the next open: ${dateWord(n.day)}, ${n.iso ? clock(n.iso, o.zone) : "09:30 ET"}.`;

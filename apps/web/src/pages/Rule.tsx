@@ -23,11 +23,12 @@ import { levelPlan } from "../lib/derive";
 import { experimentView, findExperiment, multiDayFrom, type Experiment } from "../lib/experiment";
 import { bookLine } from "../lib/multiday";
 import { mtmCurve } from "../lib/book";
-import { dateWord, pct } from "../lib/fmt";
+import { dateWord } from "../lib/fmt";
 import { nextAction, sessionsFrom, etAt } from "../lib/nextaction";
 import { serverNow } from "../lib/serverclock";
 import { commandText } from "../lib/explain";
 import { tenYearVerdict, whyItRuns } from "../lib/ruleEvidence";
+import { paperRecord } from "../lib/paperrecord";
 import { ideasTestedFrom, ideasTestedLine, ruleCard } from "../lib/rulecard";
 import {
   HOLDINGS_EFFECT, LEVEL_ORDER, endsRule, holdingsEffect, LOCKED_ROWS, LOCKED_WHY, NOT_YET, endLineNote, levelCardLines, levelFrom, levelName, levelOptionLines,
@@ -286,10 +287,10 @@ function Evidence({ run, overview, exp }: { run: Run; overview: Overview | undef
   // kb_rule_card (0071): the programme's count of ideas tested, from the trial registry's copy (0068)
   const ideas = useQuery({ queryKey: ["rule-card"], queryFn: async () => ideasTestedFrom(await ruleCard()), staleTime: 10 * 60_000, retry: false });
   const [open, setOpen] = useState<"test" | "why" | null>(null);
-  const test = tenYearRow(exp), change = (v: number) => pct(((v - run.amount_usd) / run.amount_usd) * 100, 1);
+  const test = tenYearRow(exp);
   const track = useTracking(run);
   const record = !paper ? "A replay on past data: no paper record." : series.isError ? `The record couldn't load. ${NAME} keeps trading.`
-    : !last ? (series.isPending ? "Loading…" : "No closed session yet.") : `${pts.length} session${pts.length === 1 ? "" : "s"} · pot ${change(last.pot)} · same amount in SPY ${change(last.spy)}`;
+    : !last ? (series.isPending ? "Loading…" : "No closed session yet.") : paperRecord(pts, run.amount_usd);
   return (
     <>
       <ListCard label="Evidence">

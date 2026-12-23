@@ -12,11 +12,12 @@ import { runEnd } from "@kaibot/shared/endline";
 import { type Experiment, engineDetail, experimentView, experimentsFrom, findExperiment, multiDayFrom } from "@kaibot/shared/experiment";
 import { levelPlan } from "@kaibot/shared/derive";
 import { commandText } from "@kaibot/shared/explain";
-import { dateWord, pct } from "@kaibot/shared/fmt";
+import { dateWord } from "@kaibot/shared/fmt";
 import { etAt, nextAction, sessionsFrom } from "@kaibot/shared/nextaction";
 import { STALE, poll } from "@kaibot/shared/poll";
 import { resultsRpc } from "@kaibot/shared/resultsRpc";
 import { HOLDINGS_EFFECT, LEVEL_ORDER, LOCKED_ROWS, LOCKED_WHY, NOT_YET, endLineNote, endsRule, holdingsEffect, levelCardLines, levelFrom, levelName, levelOptionLines, nextWeekly, pct1, sendClock } from "@kaibot/shared/rule";
+import { paperRecord } from "@kaibot/shared/paperrecord";
 import { ideasTestedFrom, ideasTestedLine, ruleCard } from "@kaibot/shared/rulecard";
 import { tenYearVerdict, whyItRuns } from "@kaibot/shared/ruleEvidence";
 import { CURRENT_FACTS, VIEW_ICON, currentRuleRows, tenYearRow } from "@kaibot/shared/rulesview";
@@ -175,9 +176,9 @@ function Evidence({ run, overview, exp }: { run: Run; overview: Overview | undef
   const paper = run.kind === "paper", series = useSeries(run), pts = paper && series.data && overview ? mtmCurve(run.amount_usd, series.data, overview.daily) : [], last = pts.at(-1);
   const ideas = useQuery({ queryKey: ["rule-card"], queryFn: async () => ideasTestedFrom(await ruleCard()), staleTime: 10 * 60_000, retry: false });
   const on = paper && ACTIVE.includes(run.status), tq = useQuery({ queryKey: ["tracking", run.id], queryFn: () => resultsRpc.tracking(run.id), enabled: on, staleTime: STALE.daily, retry: false });
-  const tr = on ? parseTracking(tq.data) : null, change = (v: number) => pct(((v - run.amount_usd) / run.amount_usd) * 100, 1);
+  const tr = on ? parseTracking(tq.data) : null;
   const [open, setOpen] = useState<"test" | "why" | null>(null), test = tenYearRow(exp), tested = ideasTestedLine(ideas.data ?? null);
-  const record = !paper ? "A replay on past data: no paper record." : series.isError ? `The record couldn't load. ${NAME} keeps trading.` : !last ? (series.isPending ? "Loading…" : "No closed session yet.") : `${pts.length} session${pts.length === 1 ? "" : "s"} · pot ${change(last.pot)} · same amount in SPY ${change(last.spy)}`;
+  const record = !paper ? "A replay on past data: no paper record." : series.isError ? `The record couldn't load. ${NAME} keeps trading.` : !last ? (series.isPending ? "Loading…" : "No closed session yet.") : paperRecord(pts, run.amount_usd);
   return <>
     <ListCard label="Evidence">
       <ListRow icon={VIEW_ICON[test.icon]} tone={test.tone} title={test.title} sub={test.sub} onPress={() => setOpen("test")} />

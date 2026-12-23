@@ -240,7 +240,7 @@ describe("How kaibo decides", () => {
     const t = text(renderToStaticMarkup(<MemoryRouter><HowItDecides /></MemoryRouter>));
     expect(t).toContain("How kaibo decides");
     const full = [t, ...steps(UNKNOWN_STOPS).flatMap((x) => x.p)].join(" "); // the full text is a tap away
-    for (const s of ["A language model never picks a stock, a price, a size, a stop or the moment to sell.", "It may hold back a buy or halve it, and nothing else.",
+    for (const s of ["A language model never picks a stock, a price, a size, a stop or the moment to sell.", "For now it only watches: the plan and the orders are the same with it or without it.",
       "Paper trading only"]) expect(full).toContain(s);
     // W-2 (third audit): no stop order is stated as a fixed fact. Without the book (as here) the page says it does not
     // know; what it says with a book is in stopfacts.test.tsx.
