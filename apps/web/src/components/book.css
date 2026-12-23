@@ -1,7 +1,6 @@
 /* The book strip (components/Book.tsx): moved out of app.css on 18 Dec 2026 (first-load CSS budget). */
 /* #130: the multi-day book's check strip (its page layout went with the v4 pages; 25 Nov: unused rules removed). */
-.book-strip { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-6); margin: var(--sp-3) 0 0; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-row); background: var(--surface-2); font-size: var(--t-sm); }
-.book-strip.bad { background: var(--loss-tint); border: 1px solid var(--fail); }
+.book-strip { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-6); margin: var(--sp-3) 0 0; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-row); border: 1px solid var(--fail); background: var(--surface-2); font-size: var(--t-sm); }
 .book-check { display: inline-flex; gap: var(--sp-2); align-items: flex-start; min-width: 0; }
 .book-check > span { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 /* a selected filter is ink, not blue: blue is the one action on the screen */

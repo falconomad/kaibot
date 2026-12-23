@@ -1,6 +1,6 @@
 // Audit 4, W4-12 (#1226): the SPY line is price only (no data the dashboard reads has SPY's dividends). It says so, and
 // SPY's ex-dividend day in view (18 Dec 2026 next) carries a footnote, so its drop is not read as the pot pulling ahead.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PotChart } from "./components/PotChart";
 import { SPY_PRICE_ONLY, isSpyExDividend, lastSpyExDividend, spyExDividend } from "./lib/spydividend";
@@ -34,6 +34,16 @@ describe("the chart says the SPY line is price only", () => {
     expect(html).toContain(`title="${SPY_PRICE_ONLY.replace(/'/g, "&#x27;")}"`);
     expect(strip(html)).toContain(", price only");
     expect(html).not.toContain('data-note="spy-dividend"');
+  });
+  it("on a phone's Home too, where the legend is one short line (#2011 had dropped it there)", async () => {
+    vi.resetModules();
+    vi.doMock("./components/useChartWidth", async (orig) => ({ ...(await orig<typeof import("./components/useChartWidth")>()), useChartWidth: () => [() => undefined, 320] }));
+    try {
+      const { PotChart: Phone } = await import("./components/PotChart");
+      const html = renderToStaticMarkup(<Phone compact data={series(["2026-12-09", "2026-12-10", "2026-12-11"])} start={100000} />);
+      expect(strip(html)).toContain("SPY, same start \u22120.08% , price only");
+      expect(html).toContain(`title="${SPY_PRICE_ONLY.replace(/'/g, "&#x27;")}"`);
+    } finally { vi.doUnmock("./components/useChartWidth"); vi.resetModules(); }
   });
   it("with 18 Dec in view, a footnote says that day's drop is the dividend", () => {
     const html = renderToStaticMarkup(<PotChart data={series(["2026-12-16", "2026-12-17", "2026-12-18", "2026-12-21"])} start={100000} />);

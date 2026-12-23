@@ -40,11 +40,11 @@ describe("Positions (v4, Holdings folded in)", () => {
     expect(t).toContain("NVIDIA NVDA · 10 shares · in at $200.00 $2,070.00 +$70.00");
     // S7-19 (#1655): the company's name leads; how long it is held is in its sheet
     expect(t).toContain("Apple AAPL · Trend momentum · 4 shares");
-    // S7-19 / S7-21: the rows and the table come before the book's checks; the limits are said once, under the ring
-    expect(html.indexOf('aria-label="Open now"')).toBeLessThan(html.indexOf("Safety stops"));
+    // S7-21: the limits are said once, under the ring
     expect(t).toMatch(/Largest sector: .+% of 40% allowed · Largest stock: \w+ [\d.]+% of \d+% allowed/);
     expect(t).not.toContain("is an experiment"); // S7-8 (#1648): said once, on Home and Rule; the header pill opens it here
-    expect(t).toContain("2 of 3 in place · COST being placed again · 1 sold by the rule's list instead"); // the strip: ZZZQ (trend_momentum) has no stop by design
+    // owner, 23 Dec 2026: Safety says that stops and books are well; here they show only when something is wrong
+    expect(html).not.toMatch(/book-strip|Safety stops|Match the broker/);
     // #1324: the rows stay for phones; from 761 px the same holdings are a table (CSS shows one of the two)
     expect(html).toContain('<ul class="lc" aria-label="Open now">');
     expect(html).toContain('<table class="list pos-table" aria-label="Open positions">');

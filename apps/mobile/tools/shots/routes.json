@@ -1,0 +1,16 @@
+[
+  { "name": "home", "web": "/", "app": "/" },
+  { "name": "portfolio", "web": "/positions", "app": "/positions" },
+  { "name": "holding", "web": "/positions", "app": "/positions", "mock": "../web/scripts/mobile_check.py:HonestMock", "steps": [{ "press": "BIIB" }, { "wait": 900 }] },
+  { "name": "book", "web": "/positions", "app": "/positions", "mock": "../web/scripts/mobile_check.py:HonestMock" },
+  { "name": "ring", "web": "/positions", "app": "/positions", "mock": "tools/shots/mocks/ring_book.py:Owner" },
+  { "name": "ring-picked", "web": "/positions", "app": "/positions", "mock": "tools/shots/mocks/ring_book.py:Owner", "steps": [{ "press": "Health care" }, { "wait": 1500 }] },
+  { "name": "closed", "web": "/positions?show=closed", "app": "/positions?show=closed" },
+  { "name": "trade", "web": "/positions/138", "app": "/positions/138" },
+  { "name": "trade-checks", "web": "/positions/138?tab=gate", "app": "/positions/138?tab=gate" },
+  { "name": "trade-room", "web": "/positions/138?tab=room", "app": "/positions/138?tab=room", "mock": "tools/shots/mocks/trade_room.py:RoomMock" },
+  { "name": "safety", "web": "/safety", "app": "/safety" },
+  { "name": "more", "web": "/more", "app": "/more" },
+  { "name": "signin", "web": "/", "app": "/", "signed": false},
+  { "name": "register", "web": "/register", "app": "/register", "signed": false}
+]

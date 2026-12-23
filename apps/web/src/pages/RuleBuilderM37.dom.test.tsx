@@ -11,7 +11,7 @@ import { Rules } from "./Rules";
 import { RuleScreen } from "./RuleScreen";
 import { RuleBuilder } from "./RuleBuilder";
 import { SIGNALS } from "../lib/rules";
-import { SIGNAL_PICS } from "../components/SignalPic";
+import { SIGNAL_PATHS } from "../lib/signalPics";
 import { rulePollMs } from "./RuleScreen";
 import { ruleFrom } from "../lib/rules";
 
@@ -70,7 +70,7 @@ const phoneOn = () => {
 
 describe("B7-6 (#1623): every 'Looks for' tile has its picture", () => {
   it("has a picture for each menu id, and draws one on each tile", async () => {
-    for (const s of SIGNALS) expect(SIGNAL_PICS[s.id], s.id).toBeDefined();
+    for (const s of SIGNALS) expect(SIGNAL_PATHS[s.id], s.id).toBeDefined();
     await mount(<RuleScreen />, { ctx, path: "/rule/rules/5", route: "/rule/rules/:id" });
     await settle(); await settle();
     const tiles = [...document.querySelectorAll(".rules-tile")];
@@ -218,11 +218,13 @@ describe("B7-5 (#1622): a waiting test is read again every minute", () => {
     expect(rulePollMs(undefined)).toBe(false);
   });
   it("shows the queue's own line on a waiting rule", async () => {
+    vi.setSystemTime(new Date("2026-12-18T15:00:00Z")); // the day it is expected by; later it says "later than expected"
     db.rules = [{ ...draft, id: "2", name: "Quality dip", state: "frozen", frozen_at: "2026-12-17T21:30:00Z", test: { state: "queued", idea_no: 4 } }];
     await mount(<RuleScreen />, { ctx, path: "/rule/rules/2", route: "/rule/rules/:id" });
     await settle(); await settle();
     expect(page()).toMatch(/Waiting for its test ?Expected by Fri 18 Dec\./);
     expect(page()).toContain("kaibo's queue says: Not run yet: the request waits in the queue for the test runner's next run.");
+    vi.useRealTimers();
   });
 });
 

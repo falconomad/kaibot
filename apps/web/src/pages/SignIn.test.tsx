@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { SignIn, looksLikeEmail } from "./SignIn";
+import { looksLikeEmail } from "../lib/signinwords";
+import { SignIn } from "./SignIn";
 import { glitches, hasAlert, render, text } from "./testkit";
 
 vi.mock("../lib/api", () => import("./testkit-api"));

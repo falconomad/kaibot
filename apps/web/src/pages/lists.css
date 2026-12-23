@@ -31,7 +31,7 @@
 .kb-chip.no .kb-chip-x { color: var(--loss); }
 .kb-chip .linkbtn { min-width: 44px; }
 .kb-ml-empty { font-size: var(--t-sm); line-height: 1.5; padding: var(--sp-4); border-radius: var(--r-row); border: 1px dashed var(--rule-strong); }
-.kb-ml-warn { display: flex; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-row); background: var(--warn-tint); border: 1px solid var(--warn-line); color: var(--warn-text);
+.kb-ml-warn { display: flex; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-row); border: 1px solid var(--warn-line); color: var(--warn-text);
   font-size: var(--t-sm); line-height: 1.5; }
 .kb-ml-lock { display: flex; gap: var(--sp-3); padding-top: var(--sp-4); border-top: 1px solid var(--rule); font-size: var(--t-sm); color: var(--slate); line-height: 1.5; }
 @media (max-width: 760px) {

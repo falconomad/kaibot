@@ -21,13 +21,15 @@ import { NetList } from "./NetList";
 import { changesWord, netsWord } from "./netlist";
 import { AlwaysOnList, Chip, Count, GroupRows, NetChip, type RowCtx } from "./controls";
 import { GROUPS, changed, effective, summary, type GroupId } from "./model";
-import { PastTest, PastTestSwitch, TEST_KEY, hasTest, testOn, trialsKey } from "./PastTest";
+import { PastTest, PastTestSwitch } from "./PastTest";
+import { TEST_KEY, hasTest, testOn, trialsKey } from "./usePastTest";
 import { StartCustom } from "./StartCustom";
 import { TypedConfirm } from "./TypedConfirm";
+import { WIZ, saveLabel, tally } from "./wizardwords";
 import { profilesRpc } from "./profilesRpc";
-import { useCustom, type SaveState } from "./useCustom";
-export { CAPS_KEY } from "./parts";
-import { Missing, NetsOff, SaveLine, testedWords, Universe, profileKey, universeLive, useCaps } from "./parts";
+import { NO_ANSWER_SAVE, takeNewer, useCustom, type SaveState } from "./useCustom";
+import { Missing, NetsOff, SaveLine, Universe } from "./parts";
+import { testedWords, profileKey, universeLive, useCaps } from "./useCaps";
 
 const LOCK = "M6 11 H18 V20 H6 Z M8.5 11 V8 A3.5 3.5 0 0 1 15.5 8 V11";
 const LIST = "M9 6 H20 M9 12 H20 M9 18 H20 M4.5 6 H5 M4.5 12 H5 M4.5 18 H5";
@@ -52,8 +54,9 @@ export function CustomDashboard() {
   const prof = useQuery({ queryKey: profileKey(id), queryFn: () => profilesRpc.profile(id), enabled: Number.isInteger(id) && id > 0 });
   if (!Number.isInteger(id) || id <= 0) return <section className="card" role="alert">This profile does not exist.</section>;
   if (caps.isPending || prof.isPending) return <Skeleton />;
-  if (caps.isError) return <ErrorState what="The profile settings" error={caps.error} retry={() => void caps.refetch()} />;
-  if (prof.isError) return <ErrorState what="The profile" error={prof.error} retry={() => void prof.refetch()} />;
+  // a read that fails again keeps what is on the screen: an unsaved draft would go with it
+  if (caps.isError && !caps.data) return <ErrorState what="The profile settings" error={caps.error} retry={() => void caps.refetch()} />;
+  if (prof.isError && !prof.data) return <ErrorState what="The profile" error={prof.error} retry={() => void prof.refetch()} />;
   if (!caps.data || !prof.data) return <Missing />;
   if (prof.data.kind !== "custom") return <section className="card" role="status">{prof.data.name} is not a Custom profile: its settings are set on its own page.</section>;
   return <Dashboard key={`${prof.data.id}`} caps={caps.data} p={prof.data} />;
@@ -74,7 +77,7 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
   const [sel, setSel] = useState<string>("nets");
   const [sheet, setSheet] = useState(false);
   const onSaved = (r: SaveResult) => {
-    if (r.saved) setSaved({ settings: r.settings, version: r.version, at: r.updated_at });
+    if (r.saved || r.version > saved.version) setSaved({ settings: r.settings, version: r.version, at: r.updated_at });
     c.reset(r.settings);
     setSheet(false);
     qc.setQueryData(profileKey(r.id), (old: ProfileDetail | undefined) => ({ ...(old ?? p), ...r }));
@@ -82,6 +85,8 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
     void qc.invalidateQueries({ queryKey: trialsKey(r.id) });
   };
   const c = useCustom(caps, p.settings, { id: p.id, name: p.name, baseVersion: saved.version, onSaved });
+  const newer = takeNewer(caps, p, saved, c);
+  if (newer) setSaved(newer);
   const base = effective(caps, saved.settings);
   const busy = c.state.kind === "saving";
   const [uni, setUni] = useState(false);
@@ -90,14 +95,20 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
   const nChanged = changed(caps, base, c.eff).length;
   const nOff = c.off.length;
   const tests = testOn(caps, c.eff);
-  const tally = `${nChanged} change${nChanged === 1 ? "" : "s"} · ${netsWord(nOff)}`;
+  const count = tally(nChanged, nOff);
   const next = saved.version + 1;
   const justSaved = (loc.state as { saved?: number } | null)?.saved;
   const firstLine: SaveState = c.state.kind === "idle" && justSaved ? { kind: "saved", version: justSaved, changed: true } : c.state;
 
-  // A refused setting scrolls into view (profiles_v1.md section 4: "Refused by the server").
+  // no answer to a save: read the profile again, so the page knows whether it is stored
+  const lost = c.state.kind === "refused" && c.state.text === NO_ANSWER_SAVE;
+  useEffect(() => { if (lost) void qc.invalidateQueries({ queryKey: profileKey(p.id) }); }, [lost, qc, p.id]);
+
+  // A refused setting (or, with none named, the reason) scrolls into view (profiles_v1.md section 4: "Refused by the server").
   useEffect(() => {
-    if (c.state.kind !== "refused" || !c.state.key) return;
+    if (c.state.kind !== "refused") return;
+    setSheet(false); // the phone's review sheet would cover the reason
+    if (!c.state.key) { requestAnimationFrame(() => document.querySelector(".cp-dash > .cp-err")?.scrollIntoView?.({ block: "center" })); return; }
     const g = GROUPS.find((x) => x.keys.includes((c.state as { key: string }).key));
     if (g) { setOpen((o) => ({ ...o, [g.id]: true })); setSel(g.id); }
     requestAnimationFrame(() => document.querySelector(`[data-key="${(c.state as { key: string }).key}"]`)?.scrollIntoView?.({ block: "center" }));
@@ -105,7 +116,7 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
 
   const saveBtn = (
     <button type="button" className="primary cp-save" disabled={busy || c.blocked} onClick={c.save}>
-      {busy ? "Saving…" : `Save as version ${next}${tests ? " and test" : ""}`}
+      {saveLabel(next, tests, busy)}
     </button>
   );
   // just saved, the start comes first (the wizard's last step); on a later visit it stands after the settings
@@ -113,14 +124,14 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
   const start = p.active_run_id === null ? <StartCustom id={p.id} version={saved.version} dirty={nChanged > 0} /> : null;
   const summaryCard = (
     <>
-      <h2 className="cp-hdr"><Chip d={LIST} />What this run does</h2>
+      <h2 className="cp-hdr"><Chip d={LIST} />{WIZ.does}</h2>
       <p className="muted">{summary(caps, c.eff)}</p>
       <NetsOff c={c} />
-      <span className={`cp-tally num${nOff ? " warn" : ""}`}>{tally}</span>
+      <span className={`cp-tally num${nOff ? " warn" : ""}`}>{count}</span>
       <span className="muted cp-sent num">Version {saved.version} · saved {fmtDay(saved.at)}</span>
       {hasTest(caps) && <PastTestSwitch on={tests} busy={busy} onChange={(v) => c.set(TEST_KEY, v)} />}
       {saveBtn}
-      {c.blocked && <p className="cp-err" role="alert">Fix the values marked in red first.</p>}
+      {c.blocked && <p className="cp-err" role="alert">{WIZ.fix}.</p>}
       <p className="muted cp-sent">{testedWords(tests)}</p>
     </>
   );
@@ -172,9 +183,9 @@ function Dashboard({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
           </ul>
           <div className="cp-bar">
             <span className="cp-bar-t num"><b>{changesWord(nChanged)}</b><span className={nOff ? "warn-text" : undefined}>{netsWord(nOff)}</span></span>
-            <button type="button" className="primary" onClick={() => setSheet(true)}>Review and save</button>
+            <button type="button" className="primary" onClick={() => setSheet(true)}>{WIZ.review}</button>
           </div>
-          <Sheet open={sheet && c.state.kind !== "confirm"} onClose={() => setSheet(false)} title="Review and save">
+          <Sheet open={sheet && c.state.kind !== "confirm"} onClose={() => setSheet(false)} title={WIZ.review}>
             <div className="cp-sheetsum">{summaryCard}</div>
           </Sheet>
         </>

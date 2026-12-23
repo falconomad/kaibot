@@ -11,6 +11,7 @@
 import { useId, useRef, useState } from "react";
 import { supa } from "../lib/api";
 import { cleanEmailCode, isEmailCode } from "../lib/emailcode";
+import { BAD_EMAIL_CODE } from "../lib/signinwords";
 
 /** `action`: the button's words ("Sign in"; "Finish registering" on the invite page, X7-2 #1672). */
 export default function CodeEntry({ email, action = "Sign in" }: { email: string; action?: string }) {
@@ -36,7 +37,7 @@ export default function CodeEntry({ email, action = "Sign in" }: { email: string
         onChange={(e) => take(e.target.value)}
         onInput={(e) => take((e.target as HTMLInputElement).value)}
         onKeyDown={(e) => { if (e.key === "Enter") void check(e); }} />
-      {state === "error" && <p className="loss" style={{ margin: 0 }} role="alert">That code didn't work. Check the digits, or ask for a new email: a code works once and expires in an hour.</p>}
+      {state === "error" && <p className="loss" style={{ margin: 0 }} role="alert">{BAD_EMAIL_CODE}</p>}
       <button type="button" className="primary" disabled={!isEmailCode(code) || state === "checking"} onClick={(e) => void check(e)}>
         {state === "checking" ? "Checking…" : action}</button>
     </div>

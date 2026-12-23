@@ -11,6 +11,7 @@
 // Every field is untrusted jsonb: read through the parsers below, rendered as plain text.
 import type { Heartbeat } from "./api";
 import type { Halt } from "./api";
+import { EXPERIMENT_LABEL, RETIRED_TEXT, ruleStatus, ruleStatusText } from "./explain";
 import { dateWord } from "./fmt";
 
 export interface Experiment {
@@ -208,3 +209,11 @@ export function retirementUndone(h: Halt, all: Halt[]): boolean {
 export const engineDetail = (beats: Heartbeat[] | undefined) => beats?.find((b) => b.process === "engine")?.detail ?? null;
 
 export const experimentsOf = (beats: Heartbeat[] | undefined) => experimentsFrom(engineDetail(beats));
+
+/** What stands after a rule's name: its experiment, or its status. An experiment keeps its badge without the heartbeat's
+ *  label row (market closed, older engine), only without limits. */
+export function ruleBadge(code: string, exp?: Experiment | null): { st: ReturnType<typeof ruleStatus>; text: string | null; exp: Experiment | null } {
+  const st = ruleStatus(code);
+  return { st, text: st === "retired" ? RETIRED_TEXT : ruleStatusText(code), exp: exp ?? (st === "experiment" ? { strategy: code, label: EXPERIMENT_LABEL, evidence: "failed_gate_b", experiment: true,
+    realMoney: false, level: null, capPct: null, retirePct: null } : null) };
+}

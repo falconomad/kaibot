@@ -175,8 +175,8 @@ rule would have sold is kept until the next week's decision.
   until 3 minutes before the close (12:50-12:57).
 - No buys while Alpaca says shorting is on for the paper account (step 3). The engine says so
   (`multi_day_shorting_on` event).
-- An emergency stop that the watchdog placed while the engine was stuck is taken over and cancelled before the
-  rule's next orders go out. The rule has no stop of its own.
+- The rule has no stop of its own, and since #1867 (21 Dec 2026) no fail-safe gives it one. An emergency stop left
+  from before that is taken over and cancelled before the rule's next orders go out.
 
 ## 7. Check, then start
 
@@ -213,9 +213,10 @@ Start at least 30 minutes before the open.
   orders sent from 15:50 to 15:57 ET). Its positions show on the Live page under `trend_momentum`.
 - **No stop while the engine runs.** The rule as registered has no stop ("No fixed stop" in
   `docs/prereg/trend_momentum.md`), so the engine places none and the position rows say the stop is `none_by_design`
-  (`missing` before migration 0028). That is expected. If the engine goes quiet, the watchdog (on the Mac) and, once 0019 is applied, the off-box dead-man put an
-  emergency stop 10% below the last price on each multi-day position (and cancel any of its buy orders not yet
-  filled). Before 0019 the dead-man sells everything at 15:56 instead (step 3).
+  (`missing` before migration 0028). That is expected.
+  If the engine goes quiet, the watchdog (on the Mac) and the off-box dead-man cancel the rule's buy orders that have not filled, and raise the
+  alarm. **Nothing sells or stops the held shares until the engine is back** (since #1867; the interim state of #2089,
+  the owner's choice is open).
 
 ## 9. Stopping the experiment
 
@@ -252,10 +253,10 @@ Start at least 30 minutes before the open.
   the engine. With the flag off the engine refuses to load the rule.
 - **Pause new buys only:** dashboard, **Pause entries**. Held positions are kept; the rule's sales still go out. A buy
   order already sent that day is not cancelled by a pause and still fills (normally within minutes of 15:50).
-- **Engine off for a while:** `./scripts/service.sh hold` (or Ctrl-C). With 0019 applied, the watchdog and the
-  dead-man keep the multi-day positions (with an emergency stop each), and they sell only the intraday ones at the
-  close. When the engine starts again it picks up where it left off: a decision already taken is not taken again, and
-  an order already sent is not sent twice.
+- **Engine off for a while:** `./scripts/service.sh hold` (or Ctrl-C). The watchdog and the dead-man keep the
+  multi-day positions and place no stop for them: they move with the market. Both cancel open buys at once,
+  and at the close they sell only intraday shares. When the engine starts again it picks up where it left off: a decision already taken
+  is not taken again, and an order already sent is not sent twice.
 
 Real money is never switched on from this rule. If a rule passes Gate B one day, real money is a separate decision
 (Gate D), and it stays yours.

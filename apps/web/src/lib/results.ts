@@ -261,12 +261,12 @@ const said = (v: number) => `${v >= 0 ? "up" : "down"} ${Math.abs(Number(v.toFix
 export function weeks(all: Point[], start: number, orders: Order[]): Week[] {
   const groups = new Map<string, Point[]>();
   for (const p of all) groups.set(mondayOf(p.session), [...(groups.get(mondayOf(p.session)) ?? []), p]);
-  const out: Week[] = [];
+  const out: Week[] = [], last = all.at(-1)?.session ?? "";
   for (const [monday, days] of groups) {
     const i = all.indexOf(days[0]);
     const prev = i > 0 ? all[i - 1] : null;
     const fig = figures(days, prev, start)!;
-    const os = orders.filter((o) => mondayOf(o.session) === monday);
+    const os = orders.filter((o) => mondayOf(o.session) === monday && o.session <= last); // W9-6: the row and the fact "Orders" count to the same close
     const sold = os.filter((o) => o.side === "sell").length, bought = os.filter((o) => o.side === "buy").length;
     const soFar = monday === mondayOf(all[all.length - 1].session) && fig.to < weekEnd(fig.to); // W6-30: a short week ends early
     const sellNames = [...new Set(os.filter((o) => o.side === "sell").map((o) => o.symbol))];

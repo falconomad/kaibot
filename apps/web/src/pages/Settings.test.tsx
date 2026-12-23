@@ -22,7 +22,7 @@ describe("Settings: one page of groups, and each group at its own address (S7-26
   });
   it("a section has a way back, its own title and only its cards", () => {
     const html = at("runs");
-    expect(html).toMatch(/<a href="\/settings"[^>]*>‹ Settings<\/a>/);
+    expect(html).toMatch(/<a class="bk" aria-label="Back to Settings" href="\/settings"/);
     expect(html).toContain('<h1 class="page-title">Runs and profiles</h1>');
     expect(text(html)).toContain("This run");
     expect(text(html)).not.toContain("The levels");

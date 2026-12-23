@@ -31,7 +31,7 @@ const caps = (side: boolean): Capabilities => ({ version: 1, kinds: [], always_o
 const seeds = (side: boolean, runs: unknown[] | null = []) => [...(runs ? [{ key: ["runs"], data: runs }] : []), { key: ["profileCaps"], data: caps(side) },
   { key: ["profiles"], data: [] }, { key: ["health"], data: { heartbeat: [], pending_commands: [] } }];
 const page = () => (document.body.textContent ?? "").replace(/\s+/g, " ").trim();
-const button = (t: string) => all<HTMLButtonElement>("button").find((b) => b.textContent === t);
+const button = (t: string) => all<HTMLButtonElement>("button").find((b) => b.textContent === t || !!b.textContent?.startsWith(`${t} · $`));
 const click = async (t: string | HTMLElement) => {
   const b = typeof t === "string" ? button(t) : t;
   if (!b) throw new Error(`no button "${t}" in ${page().slice(0, 300)}`);
@@ -101,7 +101,7 @@ describe("what is known late", () => {
   it("side runs become possible while the page is open: the main run is no longer chosen for her", async () => {
     await mount(custom, { seeds: seeds(false) });
     await type("#pf-pot", "5000");
-    expect(last().textContent).toBe("Start as the main run");
+    expect(last().textContent).toBe("Start as the main run · $5,000");
     await doing(() => { client.setQueryData(["profileCaps"], caps(true)); });
     await settle();
     expect(chosen()).toEqual([]);
@@ -152,7 +152,27 @@ it("Flexible with the filter off says so on both buttons", async () => {
   await settle(300);
   await type("#pf-pot", "5000");
   await click("Side run");
-  expect(last().textContent).toBe("Start as a side run · filter off");
+  expect(last().textContent).toBe("Start as a side run · $5,000 · filter off");
   await click("Main run");
-  expect(last().textContent).toBe("Start as the main run · filter off");
+  expect(last().textContent).toBe("Start as the main run · $5,000 · filter off");
+});
+
+describe("W8-8: the pot is sent as it was typed", () => {
+  it("$12,345 stays $12,345 when the field is left; the button names it and that is sent", async () => {
+    await open("Guided", false);
+    await type("#pf-pot", "12345");
+    await doing(() => { q<HTMLInputElement>("#pf-pot")!.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); });
+    expect(q<HTMLInputElement>("#pf-pot")!.value).toBe("$12,345");
+    expect(last().textContent).toBe("Start as the main run · $12,345");
+    await doing(() => { last().click(); }); await settle();
+    expect(rec.main.mock.calls[0][0]).toBe(12345);
+  });
+  it.each(["50", "999", "100001", "12345.67"])("%s is refused in words, never changed for her", async (typed) => {
+    await open("Guided", false);
+    await type("#pf-pot", typed);
+    await doing(() => { q<HTMLInputElement>("#pf-pot")!.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); });
+    expect(page()).toContain("The pot must be $1,000 to $100,000.");
+    expect(last().disabled).toBe(true);
+    expect(q<HTMLInputElement>("#pf-pot")!.value.replace(/\D/g, "")).toBe(typed.replace(/\D/g, ""));
+  });
 });

@@ -6,7 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Logo } from "./components/Logo";
 import { MotionCard } from "./components/MotionCard";
-import { PAUSE_KEY, animationsPaused, resetMotionMemo, setAnimationsPaused } from "./lib/motion";
+import { PAUSE_KEY, animationsPaused, resetMotionMemo, setAnimationsPaused, watchStill } from "./lib/motion";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root | null = null;
@@ -44,6 +44,15 @@ describe("Pause animations", () => {
     await act(async () => sw.click());
     expect(hops()).toBe(true);
     expect(localStorage.getItem(PAUSE_KEY)).toBeNull();
+  });
+  it("the light behind the page stands still with the logo", () => {
+    const stop = watchStill();
+    expect(document.body.dataset.still).toBeUndefined();
+    setAnimationsPaused(true);
+    expect(document.body.dataset.still).toBe("1");
+    setAnimationsPaused(false);
+    expect(document.body.dataset.still).toBeUndefined();
+    stop();
   });
   it("a saved choice holds on the next visit", async () => {
     localStorage.setItem(PAUSE_KEY, "1");

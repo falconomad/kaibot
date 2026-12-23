@@ -7,9 +7,65 @@
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#0A0B0D",
-    "ios": { "bundleIdentifier": "dev.kaibo.personal", "supportsTablet": true },
-    "android": { "package": "dev.kaibo.personal" },
-    "plugins": ["expo-router", "expo-secure-store"],
-    "experiments": { "typedRoutes": false, "tsconfigPaths": true }
+    "ios": {
+      "bundleIdentifier": "dev.kaibo.personal",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "dev.kaibo.personal",
+      "softwareKeyboardLayoutMode": "resize",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon-android.png",
+        "backgroundColor": "#14171C"
+      },
+      "allowBackup": false,
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
+    },
+    "plugins": [
+      ["expo-router", { "asyncRoutes": false }],
+      "expo-secure-store",
+      "expo-sqlite",
+      "expo-font",
+      [
+        "expo-navigation-bar",
+        {
+          "enforceContrast": false
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/start-light.png",
+          "imageWidth": 96,
+          "backgroundColor": "#F9F6F0",
+          "dark": {
+            "image": "./assets/start-dark.png",
+            "backgroundColor": "#0A0B0D"
+          }
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "enableRemoteNotifications": false
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": false,
+      "tsconfigPaths": false
+    },
+    "web": {
+      "output": "single",
+      "bundler": "metro"
+    },
+    "runtimeVersion": {
+      "policy": "sdkVersion"
+    },
+    "icon": "./assets/icon.png"
   }
 }

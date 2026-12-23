@@ -52,7 +52,7 @@ describe("Home holdings and page", () => {
     expect(n).toMatchObject({ value: 2070, gain: 70, to: "/positions/7", bar: { stop: 190, now: 207, target: 220 } });
     expect(rows.find((r) => r.symbol === "AAPL")!.to).toBe("/positions");
     const html = inRouter(<TopHoldings rows={rows} max={null} />);
-    expect(text(html)).toMatch(/^Holding 5 See all 5 › NVDA/);
+    expect(text(html)).toMatch(/^Holding 5 See all 5 NVDA/);
     expect(html.match(/class="hold-row"/g)).toHaveLength(3);
     expect(html).toContain('role="img" aria-label="Price $207.00 between stop $190.00 and target $220.00"');
   });

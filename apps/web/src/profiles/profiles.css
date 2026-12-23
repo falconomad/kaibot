@@ -5,7 +5,6 @@
 .pf-lead { margin: 0; color: var(--text-2); }
 .pf-cap { margin: 0; color: var(--text-3); font-size: var(--t-cap); }
 .pf-lab { font-size: var(--t-cap); font-weight: 600; color: var(--text-2); }
-.pf-back { align-self: flex-start; min-height: var(--tap); font-size: var(--t-sm); text-decoration: none; }
 
 /* One class per profile (.pf-k-default, -guided, -flexible, -custom, defined in badge.css): every profile colour reads
    --pf-hue, --pf-tint and --pf-line, so a new hue per profile is a change there only (COLOURS.md, owner-approved 22 Dec). */

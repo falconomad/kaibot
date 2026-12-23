@@ -2,9 +2,15 @@
 // sheet that names the count, the value and the real time the sales go out; "Pause buying" leaves a receipt. Labels
 // only: the commands sent are the same (`flatten_and_stop`, `pause`, `resume`). Pure: unit-tested in controlwords.test.ts.
 import type { Heartbeat, Overview } from "./api";
+import { lastPauseCommand } from "./pausewords";
 import { addDays, closeMin, isTradingDay, OPEN_MIN } from "./nyse";
 import { clock, dateWord } from "./fmt";
 import { NAME } from "../brand/brand";
+import type { TradingState } from "./tradingstate";
+export * from "./pausewords";
+
+/** Where the engine's state is not known; components/SafetyFallback.tsx says the same in its own copy (it is in the first load). */
+export const CANT_TELL = `This page can't tell whether ${NAME} is running. The orders go out once it runs and the market is open.`;
 
 const nyParts = (d: Date) => Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit",
   day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d).map((p) => [p.type, p.value]));
@@ -29,6 +35,17 @@ export function nextOpen(now: Date, beat?: Heartbeat | null): { iso: string | nu
 }
 const nyDay = (d: Date) => { const p = nyParts(d); return `${p.year}-${p.month}-${p.day}`; };
 
+/** Which run the two controls act on, in front of them on Safety: always said, by its name (W10-1). `viewed`: the run the other
+ *  pages show, when it is another one. `unread`: the list of runs could not be read again, so a newer run may be in its place. */
+type Named = { id: number; label?: string | null };
+export const runName = (r: Named) => r.label ?? `Run ${r.id}`;
+export const UNREAD_RUN = "Your runs couldn't be read again. If a new run has started since, they act on that one.";
+export const controlsFor = (run: Named & { status: string }, viewed?: Named | null) =>
+  `For ${runName(run)}, ${run.status === "scheduled" ? "the run that starts next" : "the run in progress"}.${viewed && viewed.id !== run.id ? ` The other pages show ${runName(viewed)}.` : ""}`;
+/** In place of the controls. */
+export const NO_LIVE_RUN = "No run is in progress now. Pause buying and Sell everything are here again with the next one.";
+export const MAYBE_LIVE_RUN = "Your runs couldn't be read again: a new run may be in progress.";
+
 export interface FlattenWords { title: string; what: string; when: string; ends: string; confirm: string;
   /** a new run waits for its start: what the sale then does */ behind: string | null }
 
@@ -36,8 +53,9 @@ export interface FlattenWords { title: string; what: string; when: string; ends:
  *  loads or, with `unread`, because it can't be read: the engine sells from its own books, so the sale never waits for
  *  the page's list, #1971); `since`: stocks may have been bought
  *  after the close the count is from (lib/startover tradedSince), so no exact count is promised; `started` the run's first
- *  session; `zone` for tests. */
-export function flattenWords(o: { newRun?: boolean; stocks: number | null; value: number | null; unread?: boolean; since?: boolean; started: string | null; now: Date; beat?: Heartbeat | null; zone?: string }): FlattenWords {
+ *  session; `state`: whether kaibo can send an order at all now (lib/tradingstate; audit 8, W8-3), so "now" is promised
+ *  only then: a halt of new buys and a pause still sell; `zone` for tests. */
+export function flattenWords(o: { newRun?: boolean; /** the run's name */ name?: string; stocks: number | null; value: number | null; unread?: boolean; since?: boolean; started: string | null; now: Date; beat?: Heartbeat | null; state?: Pick<TradingState, "kind" | "tone"> | null; zone?: string }): FlattenWords {
   const { stocks, value } = o;
   const money = (v: number) => `$${Math.round(v).toLocaleString("en-US")}`;
   const what = stocks === null && o.unread ? `${NAME} can't read the holdings right now. It will still sell everything it holds.`
@@ -47,7 +65,12 @@ export function flattenWords(o: { newRun?: boolean; stocks: number | null; value
     : `${NAME} will sell all ${stocks === 1 ? "1 stock" : `${stocks} stocks`}${value !== null ? ` (about ${money(value)})` : ""} at the market price.`;
   let when = "";
   if (stocks !== 0 || o.since) {
-    if (marketOpen(o.now)) when = "The market is open: the orders go out now, within about 10 seconds.";
+    const k = o.state?.kind, told = o.beat?.detail, open = marketOpen(o.now) && !(told?.state === "market_closed" && Date.parse(told.next_open ?? "") > o.now.getTime());
+    if (k === "stopped") when = `${NAME} is stopped and can send no order now, not even a sale. The orders wait until it can trade again and the market is open.`;
+    // asleep while the market is closed is its normal night: it is back before the open
+    else if (k === "not_running" && (open || o.state?.tone !== "calm")) when = `${NAME} is not running now. The orders wait, and go out once it runs and the market is open.`;
+    else if (k === "offline" || k === "unknown") when = CANT_TELL;
+    else if (open) when = "The market is open: the orders go out now, within about 10 seconds.";
     else {
       const n = nextOpen(o.now, o.beat);
       when = `The market is closed, so the orders go out at the next open: ${dateWord(n.day)}, ${n.iso ? clock(n.iso, o.zone) : "09:30 ET"}.`;
@@ -57,39 +80,12 @@ export function flattenWords(o: { newRun?: boolean; stocks: number | null; value
     title: "Sell everything and end this run?",
     what, when,
     behind: o.newRun ? `A new run is waiting to start: ${NAME} sells this run's stocks for it first. Sell everything waits behind it, so it then ends the new run too.` : null,
-    ends: `This ends the run${o.started ? ` that started on ${dateWord(o.started)}` : ""}. It cannot be resumed.`,
+    ends: `This ends ${o.name ?? "the run"}${o.started ? `${o.name ? ", which" : " that"} started on ${dateWord(o.started)}` : ""}. It cannot be resumed.`,
     confirm: stocks && !o.since ? `Sell all ${stocks} and end the run` : stocks === null || o.since ? "Sell everything and end the run" : "End the run",
   };
 }
 
 export type PauseLine = { text: string; tone: "calm" | "warn" } | null;
-
-/** The newest pause or resume that the engine has not applied yet (null: none). The engine applies the queue in the
- *  order it was sent (engine/commands.py, `order=id.asc`), one after the other in one pass, so the newest of the pair
- *  is the state the run ends up in. */
-export function lastPauseCommand(pending: Overview["pending_commands"]): Overview["pending_commands"][number] | null {
-  const mine = pending.filter((p) => p.kind === "pause" || p.kind === "resume");
-  if (!mine.length) return null;
-  return mine.reduce((a, b) => (Date.parse(b.ts) >= Date.parse(a.ts) ? b : a));
-}
-
-export interface PauseControl {
-  /** the command the button sends */ kind: "pause" | "resume";
-  label: string;
-  /** true: the button takes back a pause or resume that is still waiting for the engine */ takesBack: boolean;
-}
-
-/** W6-1 (#1575): the pause button follows the state the run is headed for, not only the state it is in. While a
- *  resume waits for the engine, the button sends a pause ("Stay paused"): there is no cancel for a queued command
- *  (kb_command), but the engine applies both in order in one pass, so the run stays paused and buys nothing between
- *  them. The same for a waiting pause ("Keep buying"). */
-export function pauseControl(o: { paused: boolean; pending: Overview["pending_commands"] }): PauseControl {
-  const last = lastPauseCommand(o.pending);
-  const headedPaused = last ? last.kind === "pause" : o.paused;
-  const takesBack = !!last && headedPaused !== o.paused;
-  if (headedPaused) return { kind: "resume", label: takesBack ? "Keep buying (take back the pause)" : "Resume buying", takesBack };
-  return { kind: "pause", label: takesBack ? "Stay paused (take back the resume)" : "Pause buying", takesBack };
-}
 
 /** The line under "Pause buying" / "Resume buying": sent, then applied (with the time the engine applied it when the
  *  page saw the change happen), and what pausing means for the weekly rule. */
@@ -97,6 +93,8 @@ export function pauseLine(o: { paused: boolean; pending: Overview["pending_comma
   const cmd = lastPauseCommand(o.pending);
   if (cmd) {
     const what = cmd.kind === "resume" ? "Resume" : "Pause";
+    // #2119: nothing read since says what became of a resume (lib/commandstate.ts, rule g). True with or without an answer
+    if (cmd.payload?.unsure) return { text: `${what} asked for ${clock(cmd.ts, o.zone)} · not known yet if buying is paused or on`, tone: "warn" };
     const back = (cmd.kind === "pause") === o.paused ? ""
       : cmd.kind === "resume" ? " · until then you can take it back: the run then stays paused"
       : " · until then you can take it back: buying then goes on";

@@ -3,7 +3,7 @@
 // lib/nextaction.test.ts and lib/freshness.test.ts.
 import { noDecisionFacts } from "./lib/statusrows";
 import { multiDayFrom } from "./lib/experiment";
-import { nextDecision } from "./lib/nextaction";
+import { nextDecision } from "./lib/nextdecision";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Health as HealthResp, Heartbeat, LlmBudget, Overview } from "./lib/api";
@@ -49,7 +49,7 @@ describe("Home: one 'Next' line under the pot", () => {
     vi.useFakeTimers({ now: new Date(EVENING), toFake: ["Date"] });
     const html = home(beat("2026-11-25T21:59:50Z", { rules: met }), [{ key: ["market-notices"], data: CAL }]);
     // #887 (W-14): the viewer's own time follows outside New York ("(21:50 your time)" in Berlin)
-    expect(html).toMatch(/<a class="home-next"[^>]*href="\/rule"[^>]*>.*?<span>Next: weekly orders on Wed 2 Dec at 15:50 ET( \(\d\d:\d\d your time\))?<\/span>/);
+    expect(html).toMatch(/<a class="home-next"[^>]*href="\/rule"[^>]*>.*?<span><span class="next-full">Next: weekly orders on Wed 2 Dec at 15:50 ET( \(\d\d:\d\d your time\))?<\/span>/);
     // under the pot, in the hero
     expect(html.indexOf("home-next")).toBeGreaterThan(html.indexOf('class="hero num"'));
     expect(html.indexOf("home-next")).toBeLessThan(html.indexOf("home-chart"));
@@ -73,7 +73,7 @@ describe("the status strip's next decision", () => {
   const md = (standing: object) => ({ multi_day: { rules: { trend_momentum: { standing } } } });
   const TUE = Date.parse("2026-12-15T15:00:00Z"), THU = Date.parse("2026-12-17T15:00:00Z");
   it("the session before the next weekly orders; today when it is today; nothing while orders are due or unknown", () => {
-    expect(nextDecision(md({ state: "sent", fill_session: "2026-12-16" }), THU)).toBe("Tue"); // orders Wed 23 Dec
+    expect(nextDecision(md({ state: "sent", fill_session: "2026-12-16" }), THU)).toBe("Tue 22 Dec"); // orders Wed 23 Dec, another week (W9-9)
     expect(nextDecision(md({ state: "sent", fill_session: "2026-12-09" }), TUE)).toBe("today");
     expect(nextDecision(md({ state: "due", fill_session: "2026-12-16" }), TUE)).toBeNull();
     expect(nextDecision({ multi_day: { book: "ended", rules: {} } }, TUE)).toBeNull();

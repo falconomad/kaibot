@@ -1,5 +1,6 @@
 """W4-11 (#1225): Home's experiment row shows the engine's ten-year verdict; no date in the web turns it into "being
-re-run" (the mock's heartbeat carries a verdict dated 13 Nov, before the 27 Nov date the web used to apply)."""
+re-run" (the mock's heartbeat carries a verdict dated 13 Nov, before the 27 Nov date the web used to apply).
+Since #2011 the row is a name and its line."""
 from __future__ import annotations
 
 import mobile_check as mc
@@ -22,6 +23,6 @@ def run(browser, dist, fails: list[str]) -> None:
         got = None
     body = pg.evaluate("document.body.innerText")
     print(f"  experiment row: {got!r}")
-    if got != "Experiment: failed the ten-year test" or "being re-run" in body:
+    if got != "Experiment\nFailed the ten-year test · paper only" or "being re-run" in body:
         fails.append(f"W4-11: Home's experiment row reads {got!r} (re-run on the page: {'being re-run' in body})")
     ctx.close()

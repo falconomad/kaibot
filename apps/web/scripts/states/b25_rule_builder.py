@@ -120,12 +120,14 @@ def serve(mock, dist, now):
 
 def blue_count(pg) -> int:
     """Elements filled or bordered with the primary blue that are not the primary action (design system: blue only for
-    the one primary action, links and focus)."""
+    the one primary action, links and focus). A tab page built ahead and kept out of sight (#1998, components/KeptPages.tsx)
+    is in the document but not on the screen: only what is drawn counts."""
     return pg.evaluate("""() => {
       const sea = getComputedStyle(document.documentElement).getPropertyValue('--sea').trim();
       const probe = document.createElement('i'); probe.style.color = sea; document.body.appendChild(probe);
       const blue = getComputedStyle(probe).color; probe.remove();
       return [...document.querySelectorAll('main *')].filter((e) => {
+        if (!e.checkVisibility()) return false;
         const s = getComputedStyle(e);
         if (e.matches('.primary, .primary *, svg *, .rules-key, .rv-dots i')) return false;  // the chart's pot line is the chart colour; the tests left are figures
         return s.backgroundColor === blue || (s.borderTopColor === blue && s.borderTopWidth !== '0px' && s.borderTopStyle !== 'none');

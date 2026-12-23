@@ -1,5 +1,6 @@
-// The headline line on Home (kb_headlines, migration 0043): the stock headlines the engine reads anyway, one or two
-// lines each, held and decided stocks first. They inform only: no order, no setting, never a warning colour.
+// The headline line on Home. Since 23 Dec 2026 (owner) it shows the main stock news, the biggest companies' (api/news.ts),
+// not the held stocks'. Where that cannot answer: kb_headlines (migration 0043), the stock headlines the engine reads
+// anyway, held and decided stocks first. They inform only: no order, no setting, never a warning colour.
 //
 // Licence (Product, 23 Nov 2026). Two sources, each row carries its licence:
 //   alpaca_benzinga -> owner_only  Alpaca/Benzinga via our Trading API key: the single owner may see them, nobody else
@@ -18,6 +19,8 @@ export type Tag = "analyst_up" | "analyst_down" | "management_change" | "listing
 export interface Headline {
   id: number; symbols: string[]; headline: string; source: "alpaca_benzinga" | "sec_edgar"; licence: Licence;
   url: string | null; tags: Tag[]; focus: boolean; created_at: string;
+  /** The provider's own name for where the story is from, when the row carries it. */
+  from?: string;
 }
 
 export const TAGS: Record<Tag, string> = {
@@ -80,8 +83,23 @@ export function parseHeadlines(data: unknown, viewer: Viewer): Headline[] {
   return ordered(visibleTo(items, viewer));
 }
 
-/** kb_headlines; null while migration 0043 is not applied (the function does not exist yet). */
-export async function fetchHeadlines(viewer: Viewer): Promise<Headline[] | null> {
+/** api/news.ts's answer as headlines: owner only, as every Alpaca story. */
+export function parseMarketNews(data: unknown, viewer: Viewer): Headline[] {
+  const raw = data && typeof data === "object" ? (data as { items?: unknown }).items : null;
+  const items = (Array.isArray(raw) ? raw : []).flatMap((x) => {
+    const h = parseHeadline({ ...x, source: "alpaca_benzinga", licence: "owner_only" });
+    return h ? [{ ...h, from: plain((x as { from?: unknown }).from) || undefined }] : [];
+  });
+  return ordered(visibleTo(items, viewer));
+}
+
+/** The main stock news for the owner (`market`: the caller's read of api/news.ts), else kb_headlines; null while
+ *  migration 0043 is not applied (the function does not exist yet). */
+export async function fetchHeadlines(viewer: Viewer, market?: () => Promise<unknown>): Promise<Headline[] | null> {
+  if (viewer === "owner" && market) {
+    const main = parseMarketNews(await market().catch(() => null), viewer);
+    if (main.length) return main;
+  }
   const { data, error } = await supa.rpc("kb_headlines", { p_limit: 20 });
   if (error) {
     if (error.code === "PGRST202" || error.code === "42883" || /could not find the function|does not exist/i.test(error.message ?? "")) return null;

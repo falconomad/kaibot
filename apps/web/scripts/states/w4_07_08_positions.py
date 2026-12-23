@@ -1,6 +1,7 @@
 # ruff: noqa: E501  (the browser scripts here are JavaScript inside strings, as in mobile_check.py)
 """W4-07 (#1221): Positions > Closed with closed positions and no day-trade row shows no "No trades in this run yet"
-and no "0 total" pager under them. W4-08 (#1223): a holding's sheet dates its "Sells when" readings."""
+and no "0 total" pager under them. W4-08 (#1223): a holding's sheet dates its "Sells when" readings
+(since #2023 the stocks are rows of a card, and the readings fold open in the sheet)."""
 from __future__ import annotations
 
 import mobile_check as mc
@@ -8,6 +9,7 @@ import stress_mock
 from mobile_check import audit
 
 NAME = "W4-07/W4-08 Positions"
+STOCK = "main .pos-list button.lc-row:visible"
 
 
 class NoDayTrades(stress_mock.StressMock):
@@ -27,10 +29,11 @@ def run(browser, dist, fails: list[str]) -> None:
         pg = ctx.new_page()
         pg.goto(audit.APP + "/positions", wait_until="load")
         try:
-            pg.wait_for_selector("main .row", timeout=10000)
+            pg.wait_for_selector(STOCK, timeout=10000)
             pg.wait_for_timeout(800)
-            pg.locator("main .row").first.click()
-            pg.wait_for_selector("[role=dialog] [data-note=readings-as-of]", timeout=6000)
+            pg.locator(STOCK).first.click()
+            pg.locator("[role=dialog] details", has_text="Sells when").locator("summary").click(timeout=6000)
+            pg.wait_for_selector("[role=dialog] [data-note=readings-as-of]", timeout=6000)  # on the screen, not only in the fold
             asof = pg.evaluate("document.querySelector('[role=dialog] [data-note=readings-as-of]').innerText")
             pg.keyboard.press("Escape")
             pg.wait_for_timeout(500)

@@ -26,7 +26,8 @@ describe("S7-15: the chart before the notices on Home", () => {
   it("pot, then the chart, then the movers, then the status rows; Details last", () => {
     const html = render(<Live />, { ctx: ctxFor(run, { overview }), seeds: [{ key: ["trades-all", 7], data: { total: 0, rows: [] } }] });
     const at = (s: string) => { const i = html.indexOf(s); expect(i, s).toBeGreaterThan(-1); return i; };
-    expect(at('id="pot-h"')).toBeLessThan(at('class="home-chart"'));
+    expect(at('id="pot-h"')).toBeLessThan(at('data-reserve="news"')); // owner, 23 Dec 2026: the news at the top, under the pot
+    expect(at('data-reserve="news"')).toBeLessThan(at('class="home-chart"'));
     expect(at('class="home-chart"')).toBeLessThan(at('class="home-notices"'));
     expect(at('class="home-cols"')).toBeLessThan(at('class="status-rows"'));
     expect(at('class="status-rows"')).toBeLessThan(at('class="home-details"'));
@@ -42,8 +43,8 @@ describe("S7-15: the chart before the notices on Home", () => {
     expect(full).toMatch(/<p class="chart-caption" data-note="spy-dividend">/);
   });
 
-  it("phones: SPY fully invested is not a third legend line on Home (it is in Details); the summary is a 32 px target", () => {
+  it("phones: SPY fully invested is not a third legend line on Home (it is in Details); the summary is a full target", () => {
     expect(chartSrc).toContain('{same && view !== "peak" && !phone &&');
-    expect(css).toMatch(/\.chart-notes > summary \{[^}]*min-height: 32px/);
+    expect(css).toMatch(/\.chart-notes > summary \{[^}]*min-height: var\(--tap\)/);
   });
 });

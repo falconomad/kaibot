@@ -1,3 +1,4 @@
+import { Back } from "../components/Back";
 import { type CheckState, LADDER, type LadderKey, NO_ROOM, TRADE_NOT_FOUND, TRADE_TABS, type TradeTab, fillRows, gateRows, ladder, noFills, notRecorded, nyTimes, partLine, sentence, tradeFacts, tradeWhen, whyRows } from "../lib/tradeview";
 import { RULE_WHAT } from "../lib/rulewhat";
 import { NAME } from "../brand/brand";
@@ -118,7 +119,7 @@ export function TradeDetailPage() {
   const exp = findExperiment(t.strategy, experimentsOf(beats));
   return (
     <>
-      <Link to="/positions" className="back">‹ Portfolio</Link>
+      <Back to="/positions" label="Portfolio" />
       <section className="lc" aria-label="This trade">
         <div className="lc-top td-head"><StockBadge symbol={t.symbol} size={44} vt={tileVt} />
           <span className="lc-words"><h1>{stockName(t.symbol)}</h1><span className="lc-line"><span style={symVt}>{t.symbol}</span> · {ruleName(t.strategy)} · {t.exit_ts ? "closed" : "open"}</span><span className="lc-sub num">{tradeWhen(d)}</span></span>

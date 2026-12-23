@@ -14,7 +14,8 @@ vi.mock("../lib/api", async () => {
     command: (...a: unknown[]) => { net.sent.push(a); return new Promise((_, no) => { net.fail = no; }); } } };
 });
 beforeEach(() => { reducedMotionOn(); net.health = []; net.sent = []; net.fail = null; });
-afterEach(async () => { await unmount(); });
+// a command always ends (lib/writes.ts, 20 s): the next test starts with none on its way
+afterEach(async () => { await act(async () => { net.fail?.(new Error("the test is over")); }); await unmount(); localStorage.clear(); });
 
 const run = paperRun();
 const button = (t: string) => [...document.querySelectorAll("button")].find((b) => (b.querySelector(".lc-words b") ?? b).textContent === t)!;
@@ -33,7 +34,7 @@ it.each(["lands", "fails"])("the health answer %s while the sale is being sent",
   expect(q('[role="dialog"]')).not.toBeNull();
   await act(async () => { net.fail!(new Error("boom")); });
   await settle(20);
-  expect(document.body.textContent).toContain("The command was not sent: boom.");
+  expect(document.body.textContent).toContain("No answer to the command (boom): it may have arrived.");
   await activate(sell());
   expect(net.sent[1]).toEqual(net.sent[0]);
 });

@@ -35,4 +35,5 @@ table.pos-table tfoot td.r { text-align: right; }
 .pos-list, .pos-days, .pos-day { display: flex; flex-direction: column; gap: var(--sp-3); } .pos-days { gap: var(--sp-4); }
 .pos-sort { position: relative; display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--sea-text); }
 .pos-sort select { appearance: none; min-height: var(--tap); margin: calc(var(--sp-3) * -1) 0; padding: 0 var(--sp-5) 0 var(--sp-3); border: 0; background: none; color: inherit; font: inherit; font-size: var(--t-sm); font-weight: 500; text-align-last: right; }
+@media (pointer: coarse) { .pos-sort select { font-size: var(--t-md); } } /* M-10: under 16 px iOS zooms the page; this file comes after app.css's rule */
 .pos-sort svg { position: absolute; right: 0; pointer-events: none; }
