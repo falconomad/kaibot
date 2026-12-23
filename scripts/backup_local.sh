@@ -2,6 +2,7 @@
 # Nightly backup of what exists only on this Mac (issue #121; audit 2 ticket 7.5, #715). Run by the daily launchd
 # job; safe by hand.
 #   ./scripts/backup_local.sh          one archive now, its encrypted off-box copy if one is set up, then prune
+#   KAIBOT_ENGINE_CHECKOUT=~/Projects/kaibot ./scripts/backup_local.sh   the same, run from another copy of the repository
 #   ./scripts/backup_local.sh --setup  print the one-time commands for the encrypted off-box copy (changes nothing)
 # What (docs/ops/backup_restore.md):
 # - the engine: data/live (holder id, trial log, running release; any *.sqlite journal copied consistently with
@@ -12,6 +13,10 @@
 #   alarm/ and trials.jsonl in the runner's checkout only, so those come from <runner checkout>/data/ into
 #   runner/data/ (both trial registries are kept while two exist, O-8); and its state, data/runner/done.json (lost,
 #   every queued job runs again);
+# - the registry the runner left behind when it moved to a user of its own (#837): install_runner.sh --daemon copied
+#   its state and outputs, not trials.jsonl, so ~/Projects/kaibot-runner/data/trials.jsonl in this user's home may hold
+#   trial rows that are nowhere else (restore drill of 23 Dec 2026: 893 rows, the live registry has 537). A plain file
+#   there that is not the live registry goes into runner-old/data/trials.jsonl;
 # - the logs (logs/ and ~/Library/Logs/kaibot);
 # - the database (audit 3 O-15, #889; Supabase's free plan keeps no backup): a logical dump of the schemas kaibot and
 #   public and of the migration history (supabase_migrations.schema_migrations), data and schema, no owners, no
@@ -51,7 +56,7 @@
 #      every copy on this Mac's disk only, and the copy would still look written).
 # The newest 3 off-box copies are never pruned, whatever their age (O-3: copies that stopped syncing).
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "${KAIBOT_ENGINE_CHECKOUT:-$(dirname "$0")/..}"  # named: another copy of the scripts backs up the engine's checkout
 REPO="$(pwd -P)"
 ENV_FILE="${KAIBOT_ENV_FILE:-$HOME/Projects/kaibot-secrets/.env}"
 RUNNER="${KAIBOT_RUNNER_CHECKOUT:-$HOME/Projects/kaibot-runner}"
@@ -108,12 +113,9 @@ One-time setup of the encrypted off-box copy (docs/ops/backup_restore.md). Nothi
 
 1. A key pair with age (recommended: only the PUBLIC key stays on this Mac):
      brew install age
-     mkdir -p ~/Projects/kaibot-secrets && chmod 700 ~/Projects/kaibot-secrets
-     age-keygen -o /tmp/kaibot-backup.agekey        # prints "Public key: age1..."
-     age-keygen -y /tmp/kaibot-backup.agekey > ~/Projects/kaibot-secrets/backup_age_recipients.txt
-   Put the whole of /tmp/kaibot-backup.agekey (the line AGE-SECRET-KEY-1...) in your password manager AND on a USB
-   stick kept away from the Mac, then delete it here:
-     rm -P /tmp/kaibot-backup.agekey
+     ./scripts/backup_new_key.sh
+   It puts the private key on the clipboard for the Passwords app, asks for it back to prove it is saved, and only
+   then writes the public key to ~/Projects/kaibot-secrets/backup_age_recipients.txt. No file holds the private key.
    Without age: an openssl passphrase (then the key does stay on the Mac; keep a second copy off it too):
      openssl rand -base64 48 > ~/Projects/kaibot-secrets/backup.pass && chmod 600 ~/Projects/kaibot-secrets/backup.pass
 2. Choose the folder and add it to $ENV_FILE (one line; quotes because of the spaces). Without the line, iCloud
@@ -125,8 +127,8 @@ One-time setup of the encrypted off-box copy (docs/ops/backup_restore.md). Nothi
    Optional: KAIBOT_BACKUP_OFFBOX_KEEP_DAYS=14 (iCloud's free 5 GB fills up at about 30 copies of a large data/).
 3. Once by hand in Terminal (macOS may ask to allow access to iCloud Drive or the disk; allow it):
      ./scripts/backup_local.sh
-4. The restore drill, with the key from the USB stick (the encrypted copy, into a temporary folder):
-     ./scripts/restore_drill.sh --offbox --identity /Volumes/<usb>/kaibot-backup.agekey
+4. The restore drill (the encrypted copy, into a temporary folder); it asks for the key, unseen:
+     ./scripts/restore_drill.sh --offbox --ask-key
 5. A second copy of the secrets off the Mac (they are never in a backup): docs/ops/backup_restore.md, "Secrets".
 6. The database dump (Supabase's free plan keeps no backup): pg_dump (brew install libpq) and a libpq service with
    its password in ~/.pgpass. The migration record check's service (KAIBOT_MIGRATIONS_PGSERVICE, #888) is used when
@@ -203,6 +205,14 @@ if [ -d "$RUNNER/data" ]; then
   [ ! -e "$RUNNER/data/trials.jsonl" ] || runner_cp trials.jsonl
 else
   echo "backup: WARNING no runner checkout at $RUNNER (KAIBOT_RUNNER_CHECKOUT): its research stores are not in this archive"
+fi
+
+# the registry left behind in this user's home by the runner's move (#837; above): kept until someone merges it
+OLD_REG="$HOME/Projects/kaibot-runner/data/trials.jsonl"
+if [ -f "$OLD_REG" ] && [ ! -L "$OLD_REG" ] && ! [ "$HOME/Projects/kaibot-runner" -ef "$RUNNER" ] &&
+   ! cmp -s "$OLD_REG" data/trials.jsonl; then
+  mkdir -p "$B/runner-old/data"; cp -p "$OLD_REG" "$B/runner-old/data/trials.jsonl"
+  echo "backup: note: the runner's old registry $OLD_REG ($(wc -l < "$OLD_REG" | tr -d ' ') rows) is not the live one: kept as runner-old/"
 fi
 
 # the research runner's state

@@ -130,11 +130,11 @@ chat or an issue.
     ```bash
     ./scripts/backup_local.sh --setup
     ```
-    That is: an age key on a USB stick and in your password manager, and the folder line in `.env`. Then run one
+    That is: an age key in the Passwords app (`./scripts/backup_new_key.sh`), and the folder line in `.env`. Then run one
     backup by hand, and the drill with its record:
     ```bash
     ./scripts/backup_local.sh
-    ./scripts/restore_drill.sh --offbox --identity /Volumes/<usb>/kaibot-backup.agekey --record ~/restore-drill-dec.md
+    ./scripts/restore_drill.sh --offbox --ask-key --record ~/restore-drill-dec.md
     ```
     Send `~/restore-drill-dec.md` to Product. The drill now also loads the database dump into a scratch Postgres
     (step 20 installed `postgresql@17`) and prints its row counts.

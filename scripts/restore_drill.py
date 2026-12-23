@@ -3,8 +3,12 @@ temporary folder, and check them. Read-only towards the live install: it never w
 never starts an engine, a watchdog or the runner, and never talks to the broker or Supabase.
 
     ./scripts/restore_drill.sh                         # the newest local archive (~/Projects/kaibot-backups)
-    ./scripts/restore_drill.sh --offbox --identity /Volumes/USB/kaibot-backup.agekey   # the newest off-box copy
-    ./scripts/restore_drill.sh --archive <file> [--identity F | --passfile F] [--keep] [--into DIR] [--no-code]
+    ./scripts/restore_drill.sh --offbox --ask-key      # the newest off-box copy; asks for the age key, unseen
+    ./scripts/restore_drill.sh --archive <file> [--ask-key | --identity F | --passfile F] [--keep]
+                               [--into DIR] [--no-code]
+
+The age key comes from --ask-key (a hidden prompt; it stays in memory and reaches age through a pipe, never a file, an
+argument or the record) or from a key file, --identity. "--identity" below means either.
 
 Steps (docs/ops/backup_restore.md, "Restore drill"):
 1. Decrypt (an off-box `.age` copy with the age identity, an `.enc` copy with the openssl passphrase file) into the
@@ -39,6 +43,7 @@ folder is deleted unless --keep. The drill result is printed as one block to pas
 from __future__ import annotations
 
 import argparse
+import getpass
 import glob
 import gzip
 import hashlib
@@ -51,6 +56,7 @@ import sys
 import tarfile
 import tempfile
 import time
+import warnings
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -81,11 +87,52 @@ def newest(folder: Path, patterns: tuple[str, ...]) -> Path | None:
     return max(found, key=lambda p: (p.stat().st_mtime, p.name)) if found else None
 
 
-def decrypt(src: Path, out: Path, identity: Path | None, passfile: Path | None) -> None:
+class TypedKey:
+    """The age private key as given at --ask-key's prompt: in memory only, and never in a repr or a message."""
+
+    LINE = re.compile(r"AGE-SECRET-KEY-(?:PQ-)?1[0-9A-Z]+")
+
+    def __init__(self, text: str) -> None:
+        self.text = "".join(text.split())
+        if not self.LINE.fullmatch(self.text):  # said without the text: it may be a secret of another kind
+            raise ValueError("that is not an age private key (one line, AGE-SECRET-KEY-1...)")
+
+    def __repr__(self) -> str:
+        return "TypedKey(hidden)"
+
+
+Identity = Path | TypedKey | None
+
+
+def ask_key() -> TypedKey:
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", getpass.GetPassWarning)  # never a prompt that shows what is typed
+        return TypedKey(getpass.getpass("The backup key (copy it from Passwords, paste it here, press Return; "
+                                        "you will see nothing): "))
+
+
+def age_decrypt(src: Path, identity: Path | TypedKey, out: Path | None = None) -> bytes:
+    """age -d into `out`, or returned when no file is given. Raises RuntimeError with age's own words."""
+    typed = isinstance(identity, TypedKey)
+    cmd = ["age", "-d", "-i", "-" if typed else str(identity), "-o", str(out) if out else "-", str(src)]
+    r = subprocess.run(cmd, capture_output=True, input=(identity.text + "\n").encode() if typed else None)
+    if r.returncode != 0:
+        err = " ".join(r.stderr.decode(errors="replace").split("age: report unexpected")[0].split())
+        if "no identity matched" in err:
+            err += " (this backup was made for another key: an older one?)"
+        raise RuntimeError(TypedKey.LINE.sub("(key)", err)[-300:])
+    return r.stdout
+
+
+def decrypt(src: Path, out: Path, identity: Identity, passfile: Path | None) -> None:
     if src.name.endswith(".age"):
         if identity is None:
-            raise SystemExit(f"{src.name} is age-encrypted: give --identity <the age key file>")
-        cmd = ["age", "-d", "-i", str(identity), "-o", str(out), str(src)]
+            raise SystemExit(f"{src.name} is age-encrypted: give --ask-key, or --identity <the age key file>")
+        try:
+            age_decrypt(src, identity, out)
+        except RuntimeError as e:
+            raise RuntimeError(f"could not decrypt {src.name}: {e}") from None
+        return
     elif src.name.endswith(".enc"):
         pf = passfile or SECRETS / "backup.pass"
         cmd = ["openssl", "enc", "-d", "-aes-256-cbc", "-pbkdf2", "-iter", "200000", "-md", "sha256",
@@ -221,6 +268,13 @@ def compare_registry(restored: Path, live: Path, who: str, d: Drill) -> None:
     if not restored.is_file():
         return  # check_research has failed it already
     have = restored.read_bytes()
+    try:
+        live.stat()
+    except PermissionError:  # the runner's own user (#837)
+        d.fail(f"{who}trials.jsonl: {live} cannot be read by this user (sudo ./scripts/install_runner.sh --fix-perms)")
+        return
+    except OSError:
+        pass  # absent: said below
     rows = have.count(b"\n")
     sha = hashlib.sha256(have).hexdigest()[:16]
     if not live.is_file():
@@ -235,6 +289,28 @@ def compare_registry(restored: Path, live: Path, who: str, d: Drill) -> None:
     else:
         d.fail(f"{who}trials.jsonl: {rows} rows, sha256 {sha}, is not the start of {live} "
                f"({now.count(b'\n')} rows): the archive holds another registry than the one in use")
+
+
+def check_old_registry(top: Path, d: Drill, live: Path) -> None:
+    """The registry the runner left in the owner's home when it moved to its own user (#837). Its trials must be in the
+    archive: beside the live registry's (runner-old/, backup_local.sh), or in it because the two were merged."""
+    from kaibot.evaluation import trials
+
+    kept = top / "runner-old" / "data" / "trials.jsonl"
+    if kept.is_file():
+        rows, bad = trials.read_jsonl(kept)
+        (d.fail if bad else d.ok)(f"runner's old registry: {len(rows)} rows kept"
+                                  + (f", {bad} unreadable" if bad else ""))
+        return
+    if not live.is_file() or live.is_symlink():
+        return
+    ids = {r["trial_id"] for r in trials.merge(trials.read_jsonl(live)[0])}
+    for f in (top / "data" / "trials.jsonl", top / "runner" / "data" / "trials.jsonl"):
+        if f.is_file():
+            ids -= {r["trial_id"] for r in trials.merge(trials.read_jsonl(f)[0])}
+    if ids:
+        d.fail(f"runner's old registry: {len(ids)} trials of {live} are in no part of this archive: that file is their "
+               "only copy (a backup made by this version keeps it)")
 
 
 AUTH_LINK = re.compile(r'foreign key constraint .*(owner|profile|helper|invite).*|not present in table "users"')
@@ -284,7 +360,7 @@ def pg_bindir() -> Path | None:
     return None
 
 
-def read_part(folder: Path, name: str, work: Path, identity: Path | None, d: Drill) -> str | None:
+def read_part(folder: Path, name: str, identity: Identity, d: Drill) -> str | None:
     """supabase/<name>.sql.gz or .sql.gz.age (O-4, #1552) as text; None when absent or not readable (noted)."""
     plain, enc = folder / f"{name}.sql.gz", folder / f"{name}.sql.gz.age"
     if not plain.is_file() and not enc.is_file():
@@ -293,19 +369,15 @@ def read_part(folder: Path, name: str, work: Path, identity: Path | None, d: Dri
         return None
     if not plain.is_file():
         if identity is None:
-            d.note(f"database: the {name} part is age-encrypted; give --identity to load it")
+            d.note(f"database: the {name} part is age-encrypted; give --identity or --ask-key to load it")
             return None
-        plain = work / f"{name}.sql.gz"
-        r = subprocess.run(["age", "-d", "-i", str(identity), "-o", str(plain), str(enc)], capture_output=True,
-                           text=True)
-        if r.returncode != 0:
-            d.fail(f"database: could not decrypt the {name} part: {r.stderr.strip()[-200:]}")
+        try:
+            return gzip.decompress(age_decrypt(enc, identity)).decode("utf-8")  # a secret part never touches the disk
+        except RuntimeError as e:
+            d.fail(f"database: could not decrypt the {name} part: {e}")
             return None
     with gzip.open(plain, "rt", encoding="utf-8") as f:
-        text = f.read()
-    if plain.parent == work:
-        plain.unlink()  # a decrypted secret part never stays in the work folder longer than needed
-    return text
+        return f.read()
 
 
 def auth_standin(sql: str) -> str:
@@ -319,7 +391,7 @@ def auth_standin(sql: str) -> str:
     return "\n".join(dict.fromkeys(out))
 
 
-def check_database(top: Path, work: Path, identity: Path | None, d: Drill) -> None:
+def check_database(top: Path, work: Path, identity: Identity, d: Drill) -> None:
     folder = top / "supabase"
     dump = folder / "kaibot.sql.gz"
     enc = folder / "kaibot.sql.gz.age"
@@ -328,13 +400,13 @@ def check_database(top: Path, work: Path, identity: Path | None, d: Drill) -> No
         return
     if not dump.is_file():
         if identity is None:
-            d.note("database: the dump is age-encrypted in the archive; give --identity to load it")
+            d.note("database: the dump is age-encrypted in the archive; give --identity or --ask-key to load it")
             return
         plain = work / "kaibot.sql.gz"
-        r = subprocess.run(["age", "-d", "-i", str(identity), "-o", str(plain), str(enc)], capture_output=True,
-                           text=True)
-        if r.returncode != 0:
-            d.fail(f"database: could not decrypt the dump: {r.stderr.strip()[-200:]}")
+        try:
+            age_decrypt(enc, identity, plain)
+        except RuntimeError as e:
+            d.fail(f"database: could not decrypt the dump: {e}")
             return
         dump = plain
     bindir = pg_bindir()
@@ -362,7 +434,7 @@ def check_database(top: Path, work: Path, identity: Path | None, d: Drill) -> No
         subprocess.run([psql, *conn, "-v", "ON_ERROR_STOP=1"], input=STANDINS, check=True, capture_output=True,
                        text=True)
         # O-4 (#1552): auth first, so the kaibot rows that point at an account load with their links
-        parts = {n: read_part(folder, n, work, identity, d) for n in ("auth", "vault", "cron")}
+        parts = {n: read_part(folder, n, identity, d) for n in ("auth", "vault", "cron")}
         part_errors: list[str] = []
         if parts["auth"] is not None:
             subprocess.run([psql, *conn, "-v", "ON_ERROR_STOP=1"], input=auth_standin(parts["auth"]), check=True,
@@ -464,6 +536,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--backup-dir", type=Path, help="the local archives (default ~/Projects/kaibot-backups)")
     ap.add_argument("--offbox-dir", type=Path, default=None, help="the off-box folder")
     ap.add_argument("--identity", type=Path, help="the age identity (key) file, for an .age copy")
+    ap.add_argument("--ask-key", action="store_true",
+                    help="ask for the age key at a hidden prompt; never written to disk")
     ap.add_argument("--passfile", type=Path, help="the openssl passphrase file, for an .enc copy")
     ap.add_argument("--into", type=Path, help="restore here (an empty or new folder) instead of a temporary one")
     ap.add_argument("--keep", action="store_true", help="keep the restored folder")
@@ -476,6 +550,10 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     if a.record is not None and a.record.exists():
         print(f"--record {a.record} exists already: give a new file", file=sys.stderr)
+        return 2
+
+    if a.ask_key and a.identity is not None:
+        print("--ask-key or --identity, not both", file=sys.stderr)
         return 2
 
     src = a.archive
@@ -500,6 +578,14 @@ def main(argv: list[str] | None = None) -> int:
         print(f"--into {a.into} is not empty", file=sys.stderr)
         return 2
 
+    identity: Identity = a.identity
+    if a.ask_key:
+        try:
+            identity = ask_key()
+        except (ValueError, EOFError, getpass.GetPassWarning) as e:
+            print(f"--ask-key: {e or 'nothing was given'}", file=sys.stderr)
+            return 2
+
     work = a.into or Path(tempfile.mkdtemp(prefix="kaibot-restore-"))
     work.mkdir(parents=True, exist_ok=True)
     d = Drill()
@@ -509,7 +595,7 @@ def main(argv: list[str] | None = None) -> int:
         d.fail(f"the newest backup is {age_h:.0f} hours old (the daily job writes one every night)")
     try:
         plain = work / "backup.tar.gz"
-        decrypt(src, plain, a.identity, a.passfile)
+        decrypt(src, plain, identity, a.passfile)
         if src.name.endswith((".age", ".enc")):
             d.ok(f"decrypted {src.suffix} copy")
         top = unpack(plain, work / "unpacked")
@@ -520,7 +606,10 @@ def main(argv: list[str] | None = None) -> int:
         check_research(data, d)
         compare_registry(data / "trials.jsonl", a.engine_checkout / "data" / "trials.jsonl", "engine: ", d)
         check_runner(top, work, d, a.runner_checkout)
-        check_database(top, work, a.identity, d)
+        old = HOME / "Projects" / "kaibot-runner"
+        if old.is_dir() and not (a.runner_checkout.is_dir() and old.samefile(a.runner_checkout)):
+            check_old_registry(top, d, old / "data" / "trials.jsonl")
+        check_database(top, work, identity, d)
     except (RuntimeError, tarfile.TarError, OSError) as e:
         d.fail(str(e))
     finally:
