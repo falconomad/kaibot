@@ -15,7 +15,8 @@
 # - the logs (logs/ and ~/Library/Logs/kaibot);
 # - the database (audit 3 O-15, #889; Supabase's free plan keeps no backup): a logical dump of the schemas kaibot and
 #   public and of the migration history (supabase_migrations.schema_migrations), data and schema, no owners, no
-#   grants, as supabase/kaibot.sql.gz; and (audit 6 O-4, #1552) the kaibot pg_cron jobs (supabase/cron.sql.gz),
+#   grants, as supabase/kaibot.sql.gz; the grants and default rights of both schemas (supabase/rights.sql.gz, audit 8
+#   O8-3, #2041); and (audit 6 O-4, #1552) the kaibot pg_cron jobs (supabase/cron.sql.gz),
 #   and, only age-encrypted, auth's users and identities and the Vault secrets (supabase/auth.sql.gz.age,
 #   supabase/vault.sql.gz.age; never in plain, not even for a moment on disk). With an age recipients file the dump is encrypted
 #   in the archive too (supabase/kaibot.sql.gz.age), so the local archive holds no plain database rows. pg_dump runs
@@ -258,6 +259,8 @@ dump_db() {
   dump_extra
 }
 # Audit 6 O-4 (#1552): what a restore needs beyond kaibot and public, each as SQL that loads into a new project:
+#   supabase/rights.sql.gz[.age] who may do what (audit 8 O8-3, #2041; scripts/backup_rights.sql): the dump holds no
+#                                grant, and without them the engine cannot write and anon may call every function;
 #   supabase/cron.sql.gz[.age]   the kaibot* pg_cron jobs (cron.schedule lines; the dead-man runs on them);
 #   supabase/auth.sql.gz.age     auth.users and auth.identities rows (e-mails, password hashes): ONLY age-encrypted;
 #   supabase/vault.sql.gz.age    every Vault secret as vault.create_secret(...): ONLY age-encrypted.
@@ -286,7 +289,13 @@ extra_part() {  # extra_part NAME SECRET QUERY...: supabase/NAME.sql.gz (.age wh
   echo "backup: database dump supabase/$(basename "$out")"
 }
 dump_extra() {
-  command -v psql >/dev/null 2>&1 || { echo "backup: note: no psql: the cron, auth and Vault parts are not in the dump"; return 0; }
+  command -v psql >/dev/null 2>&1 || { echo "backup: note: no psql: the cron, auth and Vault parts are not in the dump"
+    DB_FAIL="no psql, so no rights part: a database restored from this dump has no grants (brew install libpq)"; return 0; }
+  # O8-3: any role can read the catalogs, so a rights part that is not there is a fault, not a missing permission
+  local rights; rights="$(cat "$REPO/scripts/backup_rights.sql" 2>/dev/null || true)"
+  [ -z "$rights" ] || extra_part rights 0 "$rights"
+  [ -n "$(find "$B/supabase" -name 'rights.sql.gz*' -size +0 2>/dev/null)" ] ||
+    DB_FAIL="the rights part could not be written: a database restored from this dump has no grants (scripts/backup_rights.sql)"
   extra_part cron 0 "select format('select cron.schedule(%L, %L, %L);', jobname, schedule, command)
       || case when coalesce((to_jsonb(j)->>'active')::boolean, true) then ''
               else format(E'\nupdate cron.job set active = false where jobname = %L;', jobname) end
