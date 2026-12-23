@@ -218,7 +218,7 @@ describe("the logo: Design's Rising k, drawn from the delivered files", () => {
     const sources = import.meta.glob("./**/*.tsx", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
     const draws = Object.keys(sources).filter((f) => !/\.test\.tsx$/.test(f) && /brand\/logo\/|<Logo\b/.test(sources[f])).sort();
     expect(draws).toEqual(["./components/Logo.tsx", "./components/Shell.tsx", "./pages/Onboarding.tsx", "./pages/OpenLink.tsx", "./pages/Register.tsx",
-      "./pages/SignIn.tsx"]);
+      "./pages/SignIn.tsx", "./pages/SignUp.tsx"]);
   });
 
   it("the size comes from the stylesheet: 20 px on phones (the approved prototype, 22 Dec 2026), 40 px above, in a 72 px and an 80 px header", () => {
@@ -284,7 +284,7 @@ describe("the logo: Design's Rising k, drawn from the delivered files", () => {
     expect(render(<SignIn />)).toMatch(/<div class="brand-row">(<span class="logo-box">)?<svg class="logo logo-word logo-lg[^]*?<span class="pill">PAPER<\/span><\/div>/);
     const sources = import.meta.glob("./**/*.tsx", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
     const shown = Object.keys(sources).filter((f) => !/\.test\.tsx$/.test(f) && /className="pill"/.test(sources[f])).sort();
-    expect(shown).toEqual(["./components/Shell.tsx", "./pages/Onboarding.tsx", "./pages/OpenLink.tsx", "./pages/Register.tsx", "./pages/SignIn.tsx"]);
+    expect(shown).toEqual(["./components/Shell.tsx", "./pages/Onboarding.tsx", "./pages/OpenLink.tsx", "./pages/Register.tsx", "./pages/SignIn.tsx", "./pages/SignUp.tsx"]);
   });
 
   it("from 761 px no page title is set larger than the header's logo (25 Nov 2026; on phones the approved prototype's 20 px logo is smaller)", () => {
@@ -405,7 +405,7 @@ describe("the logo's idle motion: the point's hop and the arm's redraw in turn, 
 
   it("the same everywhere: sign-in, /register, the app's header and New run", () => {
     const sources = import.meta.glob("./**/*.tsx", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
-    for (const f of ["./pages/SignIn.tsx", "./pages/Register.tsx"]) expect(sources[f], f).toContain("<Logo animate idle large />");
+    for (const f of ["./pages/SignIn.tsx", "./pages/Register.tsx", "./pages/SignUp.tsx"]) expect(sources[f], f).toContain("<Logo animate idle large />");
     for (const f of ["./components/Shell.tsx", "./pages/Onboarding.tsx"]) expect(sources[f], f).toContain("<Logo animate idle />");
     expect(Object.values(sources).join("\n")).not.toMatch(/idle="/);
     const html = still(<Logo idle />);
