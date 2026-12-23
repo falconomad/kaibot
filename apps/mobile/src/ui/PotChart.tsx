@@ -49,7 +49,7 @@ export function PotChart({ data, start, peaks, endLine = null, same = false, bas
       </View>
     );
   const days = new Map(orderDays.map((o) => [o.session, o])), marks = data.some((d) => days.has(d.session));
-  const last = data[data.length - 1], h = index !== null ? data[index] : null, at = h ?? last, i = index ?? data.length - 1;
+  const last = data[data.length - 1], h = index !== null ? data[index] : null, i = index ?? data.length - 1;
   const spy = (d: Curve) => (same && d.spyMatched !== undefined ? d.spyMatched : d.spy);
   const from = { pot: base?.pot ?? start, spy: same ? base?.same ?? base?.pot ?? start : base?.spy ?? start };
   const bench = benchLabel ?? (same ? { legend: "Same amount in SPY", short: "Same in SPY" } : { legend: "SPY, same start", short: "SPY" });
@@ -64,12 +64,19 @@ export function PotChart({ data, start, peaks, endLine = null, same = false, bas
   const yAt = (k: number) => { if (!g) return 0; const v = view === "peak" ? -(peaks?.[k] ?? 0) : view === "pct" ? (data[k].pot / from.pot - 1) * 100 : data[k].pot; return PAD.t + (1 - (v - g.lo) / (g.hi - g.lo)) * (height - PAD.t - PAD.b); };
   return (
     <View style={{ gap: t.space[2] }}>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: t.space[brief ? 4 : 5], rowGap: t.space[1] }}>
-        {h && <T size="sm" weight="600">{day(h.session)}{changed ? <T size="sm" weight="600" tone="ai">{` · ${changed}`}</T> : null}</T>}
-        <Key colour={line}>{view === "peak" ? <T size="sm" tone="text2">{NAME} <T size="sm" weight="600">{belowText(below)}</T>{endLine ? ` · ends the rule at ${Number(endLine.toFixed(1))}%` : ""}</T>
-          : brief ? <T size="sm" tone="text2">{NAME} <T size="sm" weight="600">{h ? whole(at.pot) : changePct(at.pot, from.pot)}</T></T>
-          : <T size="sm" tone="text2">{NAME} <T size="sm" weight="600">{whole(at.pot)}</T> {changePct(at.pot, from.pot)}</T>}</Key>
-        {view !== "peak" && <Key colour={t.c.sSpy} dotted>{brief ? <T size="sm" style={{ color: t.c.sSpyInk }}>{h || tight ? bench.short : bench.legend} <T size="sm" weight="600">{h ? whole(spy(at)) : changePct(spy(at), from.spy)}</T></T> : <T size="sm" style={{ color: t.c.sSpyInk }}>{bench.legend}{!h && last.spyClose ? " (last close)" : ""} <T size="sm" weight="600">{whole(spy(at))}</T> {changePct(spy(at), from.spy)}</T>}</Key>}
+      {/* the legend always holds the end values, so nothing under it moves; a finger's day lies over it, and over the caption when it takes two lines */}
+      <View style={{ zIndex: 1 }}>
+        <View testID="chart-legend" accessibilityElementsHidden={!!h} importantForAccessibility={h ? "no-hide-descendants" : "auto"} style={{ flexDirection: "row", flexWrap: "wrap", columnGap: t.space[brief ? 4 : 5], rowGap: t.space[1], opacity: h ? 0 : 1 }}>
+          <Key colour={line}>{view === "peak" ? <T size="sm" tone="text2">{NAME} <T size="sm" weight="600">{belowText(peaks?.at(-1) ?? 0)}</T>{endLine ? ` · ends the rule at ${Number(endLine.toFixed(1))}%` : ""}</T>
+            : brief ? <T size="sm" tone="text2">{NAME} <T size="sm" weight="600">{changePct(last.pot, from.pot)}</T></T>
+            : <T size="sm" tone="text2">{NAME} <T size="sm" weight="600">{whole(last.pot)}</T> {changePct(last.pot, from.pot)}</T>}</Key>
+          {view !== "peak" && <Key colour={t.c.sSpy} dotted>{brief ? <T size="sm" style={{ color: t.c.sSpyInk }}>{tight ? bench.short : bench.legend} <T size="sm" weight="600">{changePct(spy(last), from.spy)}</T></T> : <T size="sm" style={{ color: t.c.sSpyInk }}>{bench.legend}{last.spyClose ? " (last close)" : ""} <T size="sm" weight="600">{whole(spy(last))}</T> {changePct(spy(last), from.spy)}</T>}</Key>}
+        </View>
+        {h && <View testID="chart-read" style={{ position: "absolute", top: 0, left: 0, right: 0, minHeight: "100%", flexDirection: "row", flexWrap: "wrap", columnGap: t.space[4], rowGap: t.space[1], backgroundColor: t.c.surface }}>
+          <T size="sm" weight="600">{day(h.session)}{changed && w >= 300 ? <T size="sm" weight="600" tone="ai">{` · ${changed}`}</T> : null}</T>
+          <Key colour={line}><T size="sm" tone="text2">{NAME} <T size="sm" weight="600">{view === "peak" ? belowText(below) : whole(h.pot)}</T></T></Key>
+          {view !== "peak" && <Key colour={t.c.sSpy} dotted><T size="sm" style={{ color: t.c.sSpyInk }}>{bench.short} <T size="sm" weight="600">{whole(spy(h))}</T></T></Key>}
+        </View>}
       </View>
       {marks && <T size="sm" tone="text2">{`▲ ${h && days.has(h.session) ? `Orders · ${ordersText(days.get(h.session)!)}` : "Weekly orders"}`}</T>}
       {caption !== null && caption !== undefined && <T size="cap" tone="text2">{caption || "\u00a0"}</T>}
