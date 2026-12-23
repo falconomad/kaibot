@@ -20,7 +20,7 @@ export type HeroTone = "green" | "amber" | "red" | "grey";
 export interface Hero { tone: HeroTone; icon: "shieldTick" | "safety" | "pause" | "warn"; title: string; line: string;
   /** kaibo runs and may send orders: only then may the page say that it still sells */ sells: boolean }
 interface Chip { live: boolean; asleep: boolean; journal?: boolean; checking?: boolean; sub: string }
-export interface Link { offline: boolean; dbDown: boolean; /** it failed with an error answer, not at the connection */ answered?: boolean }
+export interface Link { offline: boolean; dbDown: boolean; /** it failed with an error answer, not at the connection */ answered?: boolean; /** another read still answers and found it off */ off?: boolean }
 
 /** A sentence's first letter; the app's name stays as it is written. */
 const cap = (s: string) => (s.startsWith(NAME) ? s : s.replace(/^./, (c) => c.toUpperCase())), end = (s: string) => s.replace(/[.\s]+$/, "");
@@ -28,7 +28,7 @@ const SELLS = `${NAME} still sells.`;
 
 /** The page cannot know what kaibo does now: no connection, and the last check-in it holds is no longer fresh. */
 export function lostSight(link: Link | null | undefined, beat: Beat): boolean {
-  return !!link && (link.offline || link.dbDown) && (!beat || ageS(beat.ts) > FRESH_S.watchdog);
+  return !!link && (link.offline || (link.dbDown && !link.off)) && (!beat || ageS(beat.ts) > FRESH_S.watchdog);
 }
 
 /** The status card's word and sentence; the first case that holds wins. "Not running" stands before a halt: a halt says
@@ -87,7 +87,7 @@ const TONE = { ok: "green", problem: "red", unknown: "amber", asleep: "grey" } a
 const hhmm = (iso: string | null | undefined, tz?: string) => { const d = iso ? new Date(iso) : null; return d && !Number.isNaN(d.getTime()) ? ageS(iso!) > 20 * 3600 ? dateWord(iso!) : new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d) : null; };
 
 export interface RowsInput { checks: SafetyCheck[]; dead: DeadmanCheck; /** kb_deadman_state: still loading, or its answer failed */ dm: DeadmanState | null | undefined; dmFailed: boolean;
-  engine: Beat; guard: Beat; recon: ReconState | null; lastRead: string | null; chip: Chip; lost: boolean;
+  engine: Beat; guard: Beat; recon: ReconState | null; lastRead: string | null; chip: Chip; lost: boolean; /** the health answer could not be read again: what only it tells (the guard) ages */ unread?: boolean;
   /** the run's safety nets that its Custom profile switched off; null while that is not known */ netsOff: string[] | null; netsFailed: boolean; tz?: string }
 /** The list, in the page's order. */
 export function checkRows(o: RowsInput): CheckRow[] {
@@ -105,7 +105,7 @@ export function checkRows(o: RowsInput): CheckRow[] {
   const out: CheckRow[] = [
     net("guard", "net_watchdog", () => {
       const c = by.get("guard")!;
-      if (o.lost) return gone("guard", hhmm(o.guard?.ts, o.tz));
+      if (o.lost || (o.unread && (!o.guard || ageS(o.guard.ts) > FRESH_S.watchdog))) return gone("guard", hhmm(o.guard?.ts, o.tz));
       if (c.state === "ok") return row("guard", { tone: "green", word: "Watching", time: guardAt });
       if (c.state === "asleep") return row("guard", { tone: "grey", word: "Asleep", time: guardAt }, `Sleeps with ${NAME} on the Mac`);
       const quiet = !o.guard || ageS(o.guard.ts) > FRESH_S.watchdog;
