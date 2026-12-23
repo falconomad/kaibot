@@ -593,8 +593,7 @@ class StoreLoader:
         except (FileNotFoundError, OSError) as e:
             return f"no daily store at {self.root / 'daily'} ({type(e).__name__})"
         if not len(b):
-            return refused_reason(self.root / "daily", k, self.market) or \
-                f"the daily store has no {self.market} bar for {k} (run ./scripts/fetch_daily.sh after 20:15 ET)"
+            return f"the daily store has no {self.market} bar for {k} (run ./scripts/fetch_daily.sh after 20:15 ET)"
         ts = b["available_ts"].iloc[-1] if "available_ts" in b else None
         if ts is None or pd.isna(ts):
             return f"{self.market} {k}: the bar has no available time (not written by scripts/fetch_daily.py)"

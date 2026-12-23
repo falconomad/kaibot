@@ -271,7 +271,10 @@ it can only decide for a stock already that close to $50 million. The daily vwap
   - **To take Alpaca's history at once**, after a check against a second source, run the command the log names:
     `fetch_daily.py --refresh --allow-shorter --symbols TICKER`, or `--key SYMBOL@DATE` for a dated key. Then
     `./scripts/fetch_daily.sh`, if the store has no marker yet.
-  - **SPY** cannot be left out: without its bar nothing is decided, and the engine's reason names that command.
+  - **SPY and the sector funds never lose a stored bar.** SPY's bars are the sessions every check counts by: without its
+    bar of a day all other bars of that day fail the hard check and no price can be used. So when Alpaca withdraws one,
+    it stays as stored and the new bars are added, at every night's run, at the weekly full download and with
+    `--allow-shorter`. The marker is written, the log and the marker's `kept` name the bar. Nothing to do.
   - A run by hand for single keys still ends with 1 on a shorter answer.
 
 ## The checks (`./scripts/fetch_daily.sh --check`, offline)

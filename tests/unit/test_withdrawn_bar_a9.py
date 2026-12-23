@@ -141,17 +141,6 @@ def test_a_key_that_holds_the_session_already_blocks_nothing(nights):
     assert not many["complete"] and len(many["withdrawn"]) == 10
 
 
-def test_without_spy_nothing_is_decided_and_the_cure_named_works(nights):
-    root, api, go = nights
-    api.dropped = {("SPY", NIGHTS[0])}
-    assert go(NIGHTS[1]) == [1, 0]
-    text = why(root, NIGHTS[1])
-    assert "withdrew a stored SPY bar" in text and text.endswith("--refresh --allow-shorter --symbols SPY")
-    assert len(text) <= 200
-    assert go(NIGHTS[1], (1,), refresh=True, allow_shorter=True, symbols="SPY", pit_universe=False) == [0]
-    assert why(root, NIGHTS[1]) is None
-
-
 def test_the_command_fits_the_kind_of_key():
     cmd = db.accept_command(["AAA", "BBB@2026-11-05", "CCC"])
     assert "--symbols AAA,CCC && " in cmd and cmd.endswith("--allow-shorter --key BBB@2026-11-05")

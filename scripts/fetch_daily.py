@@ -472,7 +472,8 @@ def write_manifest(root: Path, now: datetime) -> int:
     return 0
 
 
-def refresh_stale_references(api, reqs: list[db.Request], root: Path, start: date, now: datetime) -> int:
+def refresh_stale_references(api, reqs: list[db.Request], root: Path, start: date, now: datetime,
+                             refs: set[str] | None = None) -> int:
     """#1522 (audit 6, D6-1): after the corporate actions are synced, a key whose adjusted reference ends before
     a split (or other share action, or spin-off) that its raw bars already show is downloaded again in full (raw
     bars and reference), so the check and the live signals never compare a new split with an old reference.
@@ -485,7 +486,8 @@ def refresh_stale_references(api, reqs: list[db.Request], root: Path, start: dat
     for key, ex in sorted(stale.items()):
         req = by_key.get(key) or db.parse_key(key)
         try:
-            out = db.fetch_key(api, req, root, start, now, reference=True, refresh=True)
+            out = db.fetch_key(api, req, root, start, now, reference=True, refresh=True,
+                               reference_key=key in (refs or {"SPY"}))
         except HttpError as err:
             print(f"WARNING: {key} has a share action on {ex} after its adjusted reference ends, and the full "
                   f"download failed (HTTP {err.status}). The check compares only up to the reference's end; run "
@@ -495,6 +497,17 @@ def refresh_stale_references(api, reqs: list[db.Request], root: Path, start: dat
               f"({out.status}, {out.rows} sessions{', + adjusted reference' if out.reference else ''}) (#1522)",
               flush=True)
     return 0
+
+
+def reference_keys(a: argparse.Namespace) -> set[str]:
+    """D9-2 (audit 8): SPY and the sector funds, which never lose a stored session (`daily_bars.keep_stored`). SPY alone
+    when the universe file cannot be read."""
+    try:
+        path = Path(getattr(a, "universe", None) or ROOT / "config" / "universe_history.yaml")
+        cfg = yaml.safe_load(path.read_text())
+        return {"SPY", cfg["market"], *cfg["sectors"]}
+    except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError):
+        return {"SPY"}
 
 
 def unread_keys(a: argparse.Namespace, root: Path) -> set[str]:
@@ -548,7 +561,8 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
     print(f"Daily bars for {len(reqs)} keys ({n_asof} as of a date), {a.start} -> {through} (complete sessions "
           f"only), raw prices, into {root}. Finished keys are skipped.", flush=True)
     counts = {"fetched": 0, "fresh": 0, "kept": 0, "hole": 0, "hole_known": 0, "shorter": 0}
-    unread = unread_keys(a, root)
+    unread, refs = unread_keys(a, root), reference_keys(a)
+    kept: list[dict] = []  # D9-2: references whose stored bars Alpaca no longer serves
     shorter: dict[str, str] = {}  # #848: key -> why: its answer lacked stored sessions (the file is kept as stored)
     refused: list[str] = []  # keys Alpaca answered with 400 / 404 / 422 in this run
     asked: list[str] = []  # #1235: keys this run asked the vendor for (their lagging asks are counted)
@@ -561,7 +575,8 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
         try:
             out = db.fetch_key(api, r, root, start, now, reference=not a.no_reference, refresh=a.refresh,
                                retry_holes=a.retry_holes, allow_shorter=a.allow_shorter,
-                               incremental=getattr(a, "incremental", False), member=r.key in members)
+                               incremental=getattr(a, "incremental", False), member=r.key in members,
+                               reference_key=r.key in refs)
         except HttpError as err:
             db.write_holes(root)
             db.write_manifest(root, now)
@@ -577,6 +592,8 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
         counts[out.status] += 1
         if out.status in ("fetched", "kept", "shorter"):
             asked.append(r.key)
+        if out.kept:
+            kept.append({"key": r.key, "last": out.last, "reason": out.reason})
         if out.status == "fetched":
             print(f"[{i}/{len(reqs)}] {r.key}: {out.rows} sessions {out.first}..{out.last}"
                   + (" + adjusted reference" if out.reference else "") + (f"; {out.reason}" if out.reason else ""),
@@ -635,12 +652,13 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
             print(f"corporate actions: {info['unusable_rows']} rows had no usable symbol, date or rate and were "
                   "left out", flush=True)
         write_end_outcomes(root, now)
-        if not a.no_reference and refresh_stale_references(api, reqs, root, start, now):
+        if not a.no_reference and refresh_stale_references(api, reqs, root, start, now, refs):
             return 1
     print_status(root, reqs)
     # #1235 (audit 4, D4-1): the store is complete through k only when every requested live key holds k's bar, or
     # is recorded (asked MAX_ASKS times for k, few of them) with a reason
     cov = db.session_coverage(root, [r.key for r in reqs], through, asked, now, members, shorter)
+    cov["kept"] += kept
     if cov["lagging"]:
         print(f"{len(cov['lagging'])} live key(s) lack session {cov['session']}: "
               + ", ".join(f"{k} (asked {cov['asks'][k]}x)" for k in cov["lagging"][:20])

@@ -328,18 +328,15 @@ def accept_command(keys: Iterable[str]) -> str:
     return " && ".join(f".venv/bin/python scripts/fetch_daily.py --refresh --allow-shorter {h}" for h in how)
 
 
-def refused_reason(root: Path, k: date, key: str | None = None) -> str | None:
+def refused_reason(root: Path, k: date) -> str | None:
     """D9-2: why session k is not complete when the last full run refused answers that lack a stored bar, and the
-    cure, in at most 200 characters (events and the heartbeat). None when that is not the reason. `key`: only that
-    key counts, one the view cannot do without (SPY), so recording it is no cure."""
+    cure, in at most 200 characters (events and the heartbeat). None when that is not the reason. Never about SPY or
+    a sector fund: their stored bars stay and no answer of theirs is refused for it (`keep_stored`)."""
     try:
         doc = json.loads(lagging_path(root).read_text())
-        refused, withdrawn = (doc["refused"], doc["withdrawn"]) if doc["session"] == k.isoformat() else ({}, [])
+        withdrawn = doc["withdrawn"] if doc["session"] == k.isoformat() else []
     except (OSError, ValueError, KeyError, TypeError):
         return None
-    if key is not None:
-        return (f"Alpaca withdrew a stored {key} bar; the new ones were refused. Check, then: {accept_command([key])}"
-                if key in refused else None)
     if not withdrawn:
         return None
     if doc.get("few"):
@@ -585,6 +582,25 @@ class Outcome:
     reason: str = ""
     revised: int = 0  # #1236: stored values the new answer changed (each one is a row of revisions.csv)
     routine: int = 0  # #2024: of these, the vendor's settling of recent volumes (not counted for the alarm)
+    kept: list[date] = field(default_factory=list)  # D9-2: a reference's stored sessions the answer lacks
+
+
+def keep_stored(old: pa.Table, new: pa.Table, since: date) -> tuple[pa.Table, list[date]]:
+    """D9-2: `new` (the vendor's answer from `since` on) with the bars of `old` it lacks, each as it was stored, with
+    its own available_ts; and the sessions of those bars. For the references only: without SPY's bar of a day every
+    other bar of that day is "not a session" and the live view is refused."""
+    got = set(new.column("date").to_pylist())
+    keep = [d >= since and d not in got for d in old.column("date").to_pylist()]
+    if not any(keep):
+        return new, []
+    mine = old.select(BARS_SCHEMA.names).cast(BARS_SCHEMA).filter(pa.array(keep))
+    table = pa.concat_tables([mine, new.cast(BARS_SCHEMA)]).combine_chunks().sort_by("date")
+    return table, sorted(mine.column("date").to_pylist())
+
+
+def kept_note(kept: Sequence[date]) -> str:
+    return (f"Alpaca no longer serves the stored session(s) {names(map(str, kept))}: kept as stored, the new bars are "
+            "added; nothing to do") if kept else ""
 
 
 def _hole(root: Path, req: Request, reason: str, start: date, through: date, now: datetime, http: int = 0,
@@ -598,10 +614,13 @@ def _hole(root: Path, req: Request, reason: str, start: date, through: date, now
 
 def fetch_key(api, req: Request, root: Path, start: date, now: datetime, *, reference: bool = True,
               refresh: bool = False, retry_holes: bool = False, allow_shorter: bool = False,
-              incremental: bool = False, member: bool = False, pending: bool = True) -> Outcome:
+              incremental: bool = False, member: bool = False, pending: bool = True,
+              reference_key: bool = False) -> Outcome:
     """Download one key (raw bars, then Alpaca's adjusted series for the check) unless the store already has it.
     `member`: the key of a current index member (`is_fresh`, D6-9). `pending` False: a key the live path never reads (a
     custom list's), whose revisions are recorded but not counted for the hold of the live store (D9-1).
+    `reference_key`: SPY or a sector fund, whose sessions the checks count by: a stored bar the answer lacks stays and
+    the new ones are added, whatever else is asked for (`keep_stored`, D9-2).
 
     A ticker Alpaca does not know, a ticker without bars, and an as-of request whose bars do not cover its date
     (Alpaca fell back to another company with the same ticker) leave a `.empty` marker instead of a bar file.
@@ -620,7 +639,7 @@ def fetch_key(api, req: Request, root: Path, start: date, now: datetime, *, refe
             return Outcome(req.key, "fresh", meta.get("rows", 0), meta.get("first", ""), meta.get("last", ""),
                            reference=ref_path(root, req.key).exists())
     if incremental and not refresh and p.exists():  # #1269 D4-10: the last sessions only, a full download weekly
-        inc = _fetch_recent(api, req, root, start, now, through, end, allow_shorter, pending)
+        inc = _fetch_recent(api, req, root, start, now, through, end, allow_shorter, pending, reference_key)
         if inc is not None:
             return inc
     def unusable(reason: str, http: int = 0, first: str = "", last: str = "") -> Outcome:
@@ -641,6 +660,10 @@ def fetch_key(api, req: Request, root: Path, start: date, now: datetime, *, refe
     days = table.column("date").to_pylist()
     if not days:
         return unusable("no_bars")
+    kept: list[date] = []
+    if reference_key and p.exists():
+        table, kept = keep_stored(pq.read_table(p), table, start)
+        days = table.column("date").to_pylist()
     first, last = days[0].isoformat(), days[-1].isoformat()
     if req.asof is not None and not any(abs((d - req.asof).days) <= ASOF_WINDOW_DAYS for d in days):
         return unusable("asof_not_covered", first=first, last=last)
@@ -694,7 +717,7 @@ def fetch_key(api, req: Request, root: Path, start: date, now: datetime, *, refe
     marker.unlink(missing_ok=True)
     return Outcome(req.key, "fetched", table.num_rows, first, last, n_req, ref_state == "ok", revised=revised,
                    routine=routine, reason=f"Alpaca withdrew the stored session(s) {names(map(str, gone))}; the file "
-                   "now follows its full answer" if gone else "")
+                   "now follows its full answer" if gone else kept_note(kept), kept=kept)
 
 
 STALE_REF_TYPES = (*SHARE_TYPES, "spin_off")  # #1522 (D6-1): actions a stale reference must not miss
@@ -741,7 +764,7 @@ FULL_EVERY = timedelta(days=7)  # #1269 D4-10: a key not fully downloaded for th
 
 
 def _fetch_recent(api, req: Request, root: Path, start: date, now: datetime, through: date, end: datetime,
-                  allow_shorter: bool, pending: bool = True) -> Outcome | None:
+                  allow_shorter: bool, pending: bool = True, reference_key: bool = False) -> Outcome | None:
     """#1269 (audit 4, D4-10): ask only from the RECENT_SESSIONS-th last stored session on, compare that overlap
     with the stored bars (#1236: a changed value goes to revisions.csv) and append what is new; the adjusted
     reference series is left as it is (its check compares steps, which a later fetch date does not move). None (the
@@ -774,6 +797,10 @@ def _fetch_recent(api, req: Request, root: Path, start: date, now: datetime, thr
     new = bars_table(rows, through)
     got = set(new.column("date").to_pylist())
     lost = [d for d in old_days[-RECENT_SESSIONS:] if d not in got]
+    kept: list[date] = []
+    if reference_key and new.num_rows:
+        new, kept = keep_stored(old, new, since)
+        lost = []
     if not new.num_rows or (lost and not allow_shorter):
         why = "no_bars" if not new.num_rows else (f"Alpaca's answer from {since} lacks {len(lost)} stored "
                                                    f"session(s) ({lost[0]}..{lost[-1]})")
@@ -797,7 +824,7 @@ def _fetch_recent(api, req: Request, root: Path, start: date, now: datetime, thr
                            since.isoformat()})
     p.with_suffix(".empty").unlink(missing_ok=True)
     return Outcome(req.key, "fetched", table.num_rows, first, last, 1, ref_path(root, req.key).exists(),
-                   revised=revised, routine=routine)
+                   revised=revised, routine=routine, reason=kept_note(kept), kept=kept)
 
 
 # ---------------------------------------------------------------- #1236 (D4-2): revisions and lineage
