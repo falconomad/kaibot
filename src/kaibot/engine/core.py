@@ -2051,6 +2051,8 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         if self.day.profile is not None:  # M38 (#1907, decision 31 guardrail 5): the profile and every net off
             start.update(self._profile_start(self.day))
         self.store.event("session_start", start, self._rid())
+        if hasattr(self.daily, "say_retired"):
+            self._daily_step("retired", lambda: self.daily.say_retired(today))
         self._log_market_alarm(today)
 
     def _log_market_alarm(self, today: date) -> None:

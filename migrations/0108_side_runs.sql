@@ -163,14 +163,10 @@ language sql stable security definer set search_path = '' as $$
   select exists (select 1 from kaibot.side_run_runner r where r.last_seen > now() - interval '7 days');
 $$;
 
--- the trial the no-filter addendum asks for: the rule's own neighbour, engine + SimBroker, point-in-time universe,
--- the base fill (the row that counts), run on or after the addendum's day
+-- the trial the no-filter addendum asks for: 0103's one check, for main and side runs alike (audit 8, E8-4)
 create or replace function kaibot.side_run_nofilter_trial() returns boolean
 language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from kaibot.trial_registry t
-    where t.strategy = 'trend_momentum' and t.n_trials >= 1 and t.ts >= timestamptz '2026-12-22 00:00:00+00'
-      and t."row"->'params'->>'spec' = 'trend_momentum~nofilter'
-      and t."row"->>'variant' = 'engine_simbroker' and t."row"->>'universe_mode' = 'pit');
+  select kaibot.run_profile_nofilter_trial();
 $$;
 
 create or replace function kaibot.side_run_filter_off(p_kind text, p_settings jsonb) returns boolean

@@ -1087,6 +1087,7 @@ class LiveDaily:
         self.auto_halts_off: Callable[[], bool] = lambda: False
         self._skips_said: set[tuple] = set()
         self.profile_view: Callable[[DailyData], DailyData] = lambda data: data  # M38 B5 (#1909), `for_engine`
+        self.daily_stop_pct: Callable[[], float | None] = lambda: None  # E8-7: the engine's daily loss cap
         self.view_key: Callable[[], object] = lambda: None  # E8-2: whose view it is (the profile and its version)
         self._ca_unread: dict[str, tuple[str, str]] = {}  # rule -> (session, why the read failed): no buys then
         self._ca_evening: date | None = None  # the decision evening whose held names the heartbeat notes cover
@@ -1377,6 +1378,18 @@ class LiveDaily:
     def active(self) -> list[Rule]:
         """The enabled rules that are not retired."""
         return [r for r in self.rules if self.retirement(r.name) is None]
+
+    def say_retired(self, session: date) -> None:
+        """Audit 8, E8-3: at a session's start, one `multi_day_no_decision` per retired rule of this run. `active` drops
+        such a rule, so a run started on it sat in cash without a word. Not in the run whose own book ended."""
+        if self.account.run_id() is None or self.account.book_ended():
+            return
+        for r in self.rules:
+            ret = self.retirement(r.name)
+            if ret is not None:
+                self.event("multi_day_no_decision", {
+                    "strategy": r.name, "session": str(session), "reenable": reenable_value(ret),
+                    "note": f"this run buys nothing: {retired_note(ret)}; a new run does not switch it on again"[:240]})
 
     def startup(self) -> None:
         """Before any decision: the manager recovers its orders from the venue (unconfirmed ones by client id), the
@@ -3930,7 +3943,9 @@ class LiveDaily:
           leverage          false: never (all_levels.allow_leverage; the pre-send cash budget enforces it)
           gap_scenario      {"cap_pct", "shock_pct"}: the per-name gap scenario's cap (% of equity) and the shock
                             each name is assumed to gap (it treats names alone: audit 4, S-4)
-          daily_stop        null: the live book has no daily stop (its exits: `exits`, beside this block)
+          daily_stop        the day's loss, in %, at which buying stops for the rest of the day
+                            (`Engine.daily_loss_cap`: the level's, or a Custom profile's own; it sells nothing, and
+                            three such days in 14 pause the run); null: switched off (E8-7)
         Never raises (a heartbeat must not fail on it): None on any error."""
         try:
             r = next((x for x in self.rules if self.retirement(x.name) is None), None)
@@ -3944,7 +3959,7 @@ class LiveDaily:
                     "cash_reserve_pct": round(float(getattr(r.builder, "cash_reserve", CASH_RESERVE)) * 100, 4),
                     "book_line_pct": float(lim.run_drawdown_end_pct), "leverage": False,
                     "gap_scenario": {"cap_pct": float(lim.max_gap_loss_pct), "shock_pct": float(GAP_SCENARIO_PCT)},
-                    "daily_stop": None}
+                    "daily_stop": self.daily_stop_pct()}
         except Exception:
             log.exception("the live limits are unreadable (heartbeat)")
             return None
@@ -4309,6 +4324,8 @@ def for_engine(engine, load: Callable[[date, datetime], DailyData],
                      halts=halts)
     if hasattr(engine, "profile_nets_off"):  # M38 B4 (#1908)
         ld.auto_halts_off = lambda: "net_auto_halts" in engine.profile_nets_off()
+    if hasattr(engine, "daily_loss_cap"):
+        ld.daily_stop_pct = engine.daily_loss_cap
     if hasattr(engine, "session_profile"):  # M38 B5 (#1909): the stocks the run may choose from
         from kaibot.engine import profile_rules
 

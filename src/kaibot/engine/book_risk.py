@@ -433,6 +433,11 @@ class BookRisk:
         except (KeyError, ValueError):
             return None
 
+    def _own_run_end(self) -> bool:
+        """Audit 8, E8-3: the book's end line of this session is the Custom profile's own setting, not Kaibo's."""
+        p, _ = self.session_profile()
+        return p is not None and "run_end_pct" in (p.book_settings() or {})
+
     def _book_end(self, rid: int, peak: float, equity: float, end: float, rules: list[str],
                   stop: bstop.StopVerdict | None = None) -> None:
         """The multi-day book reached its run end. Exactly this, in this order:
@@ -443,7 +448,10 @@ class BookRisk:
            each tick until none is left.
         The intraday rules, their run end (4/8/12%) and the run itself go on; nothing intraday is sold or blocked.
         5. each rule of the book is RETIRED (`LiveDaily.retire`: journal `md_retired` and a `multi_day_retired` halt
-           row): it trades in no later run either, until the stakeholder re-enables it (KAIBOT_REENABLE)."""
+           row): it trades in no later run either, until the stakeholder re-enables it (KAIBOT_REENABLE).
+           Not when the line was the run's own (audit 8, E8-3: a Custom profile's `run_end_pct`, any number or off):
+           that says how much this run may lose, not that the rule failed. It ends this run only."""
+        own = stop is None and self._own_run_end()
         dd = drawdown_pct(peak, equity)
         # #1207 (audit 4 S-3): the end line is a trigger, not a bound on the loss. `past_line_pct` says how far the
         # fall went past it before the sale starts (a gap, or a fall between two checks); the sale comes on top.
@@ -452,16 +460,21 @@ class BookRisk:
                 "drawdown_pct": round(dd, 3), "end_pct": end, "past_line_pct": past, "ts": self.now().isoformat()}
         if stop is not None:  # #461: the band ended it (decision 17 section 4); mode fixed: the body is unchanged
             body.update({"why": "band_99", "horizon": stop.horizon, "line_pct": round(stop.line * 100, 3)})
+        if own:
+            body["own_line"] = True
         self.journal.append("md_book_end", body)
         over = f", {past:.1f} points past the line (a gap or a fall between checks)" if past >= 0.05 else ""
         reason = (f"multi-day book drawdown {dd:.1f}% reached its end of {end:g}%{over} (peak {peak:,.2f}, now "
                   f"{equity:,.2f}): no new multi-day trades in this run, the book is sold at market; the line is "
                   f"when the sale starts, not the most the book can lose")
+        if own:
+            reason += "; it is this run's own line: the rule is not retired, a new run may trade it"
         log.error("%s", reason)
         self.store.insert("halt", {"run_id": rid, "kind": "book_drawdown", "reason": reason,
                                    "session": str(self.day.day) if self.day else None}, returning=False)
         self.store.event("multi_day_book_ended", {**body, "action": reason}, rid)
-        for name in rules:  # Product call on #207: retired across runs and restarts until re-enabled explicitly
+        # Product call on #207: retired across runs and restarts until re-enabled explicitly
+        for name in rules if not own else ():
             self.daily.retire(name, run_id=rid, session=str(self.day.day) if self.day else None, drawdown_pct=dd,
                               end_pct=end, peak=peak, equity=equity)
         try:

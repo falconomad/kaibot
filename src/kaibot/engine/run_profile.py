@@ -47,6 +47,21 @@ FILTER_KINDS = ("flexible", "custom")  # the kinds that may switch the market fi
 NETS = ("trend_exit", "run_end_pct", "max_name_pct", "max_sector_pct", "min_cash_pct", "max_gap_loss_pct",
         "daily_loss_pct", "pass_cap", "net_failsafe_stops", "net_watchdog", "net_deadman", "net_auto_halts")
 
+# audit 8, E8-5: a limit at its widest number limits nothing, so it is that net switched off
+# (kaibot.run_profile_net_is_off, migration 0103: the widest number of the registry; for the cash floor the smallest)
+NET_WIDEST = {"run_end_pct": 100, "max_name_pct": 100, "max_sector_pct": 100, "min_cash_pct": 0,
+              "max_gap_loss_pct": 100, "daily_loss_pct": 20}
+
+
+def net_is_off(key: str, v: object) -> bool:
+    """Is the net `key` off with the value `v`? false or null, or its widest number. 0 is a number, not false (E8-9)."""
+    if v is None or v is False:
+        return True
+    widest = NET_WIDEST.get(key)
+    if widest is None or isinstance(v, bool) or not isinstance(v, int | float):
+        return False
+    return v <= widest if key == "min_cash_pct" else v >= widest
+
 
 class ProfileUnreadable(RuntimeError):
     """The run names a profile but its version in force could not be read: the session start fails and is tried
@@ -91,7 +106,7 @@ class RunProfile:
         """The nets the engine may run without: the server's list, and for Custom every net its settings switch off
         (they are what the engine acts on: the loss cap, the trend exit, the limits). What `_judge_profile` asks the
         paper broker for and session_start names, so a list that misses one hides nothing (QA-Ops on #1961)."""
-        own = [k for k in NETS if k in self.settings and self.settings[k] in (None, False)] if self.custom else []
+        own = [k for k in NETS if k in self.settings and net_is_off(k, self.settings[k])] if self.custom else []
         return tuple(k for k in dict.fromkeys((*self.nets_off, *own)) if k in ENGINE_READS)
 
     def not_read(self) -> tuple[str, ...]:
