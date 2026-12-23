@@ -94,7 +94,7 @@ export function pauseLine(o: { paused: boolean; pending: Overview["pending_comma
   if (cmd) {
     const what = cmd.kind === "resume" ? "Resume" : "Pause";
     // #2119: nothing read since says what became of a resume (lib/commandstate.ts, rule g). True with or without an answer
-    if (cmd.payload.unsure) return { text: `${what} asked for ${clock(cmd.ts, o.zone)} · not known yet if buying is paused or on`, tone: "warn" };
+    if (cmd.payload?.unsure) return { text: `${what} asked for ${clock(cmd.ts, o.zone)} · not known yet if buying is paused or on`, tone: "warn" };
     const back = (cmd.kind === "pause") === o.paused ? ""
       : cmd.kind === "resume" ? " · until then you can take it back: the run then stays paused"
       : " · until then you can take it back: buying then goes on";
