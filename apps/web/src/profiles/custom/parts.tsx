@@ -40,7 +40,7 @@ export function Missing() {
 }
 
 export function SaveLine({ state, tests }: { state: SaveState; /** the saved version goes to its test on past prices; undefined: this server has none */ tests?: boolean }) {
-  if (state.kind === "saved") return <p className="cp-status" role="status">{state.changed ? `Version ${state.version} saved${tests === undefined ? "." : tests ? ". Your Mac tests it on its next run." : ", not tested on past prices."}` : "Nothing changed, so nothing was saved."}</p>;
+  if (state.kind === "saved") return <p className="cp-status" role="status">{state.changed ? `Version ${state.version} saved${tests === undefined ? "." : tests ? ". Your Mac tests it on the next weekday." : ", not tested on past prices."}` : "Nothing changed, so nothing was saved."}</p>;
   if (state.kind === "refused") return <p className="cp-err" role="alert">{state.text}</p>;
   return <p className="sr-only" role="status" />;
 }

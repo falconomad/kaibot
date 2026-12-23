@@ -38,6 +38,8 @@
 :root {
   /* D7-16 (#1680): a hover's veil over a control's own colour, in place of filter: brightness (both themes) */
   --hover-veil: linear-gradient(rgb(255 255 255 / .1), rgb(255 255 255 / .1));
+  /* Buttons, "Soft" (owner's pick, 23 Dec 2026): the main and the final-sale face, a touch lighter at the top */
+  --face-main: linear-gradient(var(--main-1), var(--main-2)); --face-end: linear-gradient(var(--end-1), var(--end-2));
 }
 :root {
   /* brand system v1 (docs/design/brand/tokens_v1.css, #265): every colour derives from the Rising k logo */
@@ -77,6 +79,11 @@
   --g-limits: #B4E373; --g-limits-tint: #172408; --g-limits-line: #4E6F24; --s-spy-ink: #CB95CE;
   /* Safety's passed check tiles (owner 09:53): a dim green-black; text --ink on both sides */
   --check-tile: #0F1A14; --check-tile-2: #0C1210; --check-tile-line: #1C3327;
+  /* "Soft" buttons: the raised face, the two solid faces (white words, 4.5:1), a picker's groove and thumb; a light top edge, a shadow */
+  --raised: #30343C; --main-1: #3975E1; --main-2: #2762CB; --end-1: #D13C42; --end-2: #BB2C33; --on-main: #FFFFFF; --groove: #131519; --thumb: #3A3F49;
+  --lift: inset 0 1px 0 rgba(255, 255, 255, .16), 0 1px 2px rgba(0, 0, 0, .55), 0 4px 10px rgba(0, 0, 0, .35);
+  --lift-main: inset 0 1px 0 rgba(255, 255, 255, .3), 0 1px 2px rgba(0, 0, 0, .55), 0 4px 10px rgba(0, 0, 0, .35); --lift-end: var(--lift-main);
+  --press: inset 0 2px 4px rgba(0, 0, 0, .4), inset 0 0 0 99px rgba(0, 0, 0, .14);
   --exp-bg: #1B1E23; --exp-line: #808692; --exp-hatch: #40454F; --exp-text: #F4F5F7;
   --s-grid: #262A31; --s-up: #10A66E; --s-down: #BC262F;
   --scrim: rgba(0, 0, 0, .6); --bar-bg: rgba(10, 11, 13, .86); --elev-sheet: 0 -12px 40px rgba(0, 0, 0, .55);
@@ -110,6 +117,11 @@
   --fill-spy: #F9E6F9; --fill-spy-2: #EEC4F0;
   --g-limits: #406113; --g-limits-tint: #E2F1D5; --g-limits-line: #ABCA8C; --s-spy-ink: #78377C;
   --check-tile: #EEF6F1; --check-tile-2: #F7FBF8; --check-tile-line: #B9DCC7;
+  --raised: #FFFFFF; --main-1: #3975E1; --main-2: #2762CB; --end-1: #C8303A; --end-2: #AE1F28; --on-main: #FFFFFF; --groove: #DDE0E6; --thumb: #FFFFFF;
+  --lift: 0 0 0 1px rgba(10, 11, 13, .1), 0 1px 2px rgba(10, 11, 13, .16), 0 4px 10px rgba(10, 11, 13, .08);
+  --lift-main: inset 0 1px 0 rgba(255, 255, 255, .3), 0 1px 2px rgba(10, 11, 13, .25), 0 4px 12px rgba(47, 111, 222, .25);
+  --lift-end: inset 0 1px 0 rgba(255, 255, 255, .3), 0 1px 2px rgba(10, 11, 13, .25), 0 4px 12px rgba(188, 38, 47, .22);
+  --press: 0 0 0 1px rgba(10, 11, 13, .1), inset 0 2px 4px rgba(0, 0, 0, .18), inset 0 0 0 99px rgba(0, 0, 0, .07);
   --exp-bg: #E4E6EA; --exp-line: #5D646F; --exp-hatch: #B2B8C1; --exp-text: #0A0B0D;
   --s-grid: #CDD1D9; --s-up: #039F68; --s-down: #A7021D;
   --scrim: rgba(10, 11, 13, .45); --bar-bg: rgba(244, 245, 247, .94); --elev-sheet: 0 -12px 40px rgba(10, 11, 13, .18);

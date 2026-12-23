@@ -22,6 +22,8 @@ export const EARLY_CLOSES: Readonly<Record<string, number>> = { "2026-11-27": 78
 
 export const OPEN_MIN = 9 * 60 + 30;
 export const CLOSE_MIN = 16 * 60;
+/** The close of a short day. */
+export const SHORT_CLOSE_MIN = 13 * 60;
 
 const noon = (d: string) => new Date(`${d}T12:00:00Z`);
 export const addDays = (d: string, n: number) => new Date(noon(d).getTime() + n * 86_400_000).toISOString().slice(0, 10);
