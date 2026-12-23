@@ -12,6 +12,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { MIN, poll } from "../lib/poll";
 import { DWELL_MS, type Headline, SOURCE_LABEL, STATIC_ROWS, TAGS, type Viewer, age, fetchHeadlines, nextIndex } from "../lib/headlines";
+import { useHold } from "./Reserve";
 import "./headlines.css";
 import type { Freshness } from "../lib/freshness";
 import { FreshNote } from "./Fresh";
@@ -35,6 +36,7 @@ function useReducedMotion(): boolean {
 /** `fresh` (#604): the news feed's freshness; the card says it when the feed is not live. */
 export default function Headlines({ viewer = "owner", fresh }: { viewer?: Viewer; fresh?: Freshness | null }) {
   const q = useQuery({ queryKey: ["headlines", viewer], queryFn: () => fetchHeadlines(viewer), staleTime: MIN, retry: 1, ...poll(2 * MIN) });
+  useHold(q.isLoading);
   if (!q.data?.length) return null;
   return <HeadlineCard items={q.data} fresh={fresh} />;
 }

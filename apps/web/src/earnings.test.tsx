@@ -87,7 +87,7 @@ describe("the card", () => {
     expect(html).toContain("Last updated Thu 19 Nov");
   });
   it("is in the lazy Lines chunk, for the owner only, behind its own error boundary, with the holdings Home has loaded", () => {
-    expect(linesSrc).toContain('viewer === "owner" && headlines && <ErrorBoundary name="Upcoming earnings"><UpcomingEarnings held={held} />');
+    expect(linesSrc).toContain('viewer === "owner" && earnings && <ErrorBoundary name="Upcoming earnings"><UpcomingEarnings held={held} />');
     expect(liveSrc).toContain("held={book ? book.positions.map((p) => p.symbol) : undefined}");
   });
 });
