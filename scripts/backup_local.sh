@@ -16,7 +16,9 @@
 # - the registry the runner left behind when it moved to a user of its own (#837): install_runner.sh --daemon copied
 #   its state and outputs, not trials.jsonl, so ~/Projects/kaibot-runner/data/trials.jsonl in this user's home may hold
 #   trial rows that are nowhere else (restore drill of 23 Dec 2026: 893 rows, the live registry has 537). A plain file
-#   there that is not the live registry goes into runner-old/data/trials.jsonl;
+#   there that is not the live registry goes into runner-old/data/trials.jsonl; also from ~/Library/Kaibo/runner, where
+#   the move to one folder (#2114) takes that copy. Once it was kept ($KAIBOT_BACKUP_DIR/.runner-old-kept), an archive
+#   without it is a WARNING (exit 3) every night;
 # - the logs (logs/ and ~/Library/Logs/kaibot);
 # - the database (audit 3 O-15, #889; Supabase's free plan keeps no backup): a logical dump of the schemas kaibot and
 #   public and of the migration history (supabase_migrations.schema_migrations), data and schema, no owners, no
@@ -54,6 +56,8 @@
 #      archive is kept either way. Also (O-3, #1551): the copy read back is not the size written; or the off-box
 #      folder is iCloud Drive and `brctl quota` says less than twice the copy's size is left (a full iCloud keeps
 #      every copy on this Mac's disk only, and the copy would still look written).
+#      Also: started in a copy of the repository that is not the engine's (no journal here, one in the engine's place):
+#      refused, nothing is written. Its archive would be the newest one and hold no journal.
 # The newest 3 off-box copies are never pruned, whatever their age (O-3: copies that stopped syncing).
 set -euo pipefail
 cd "${KAIBOT_ENGINE_CHECKOUT:-$(dirname "$0")/..}"  # named: another copy of the scripts backs up the engine's checkout
@@ -151,6 +155,18 @@ inside() {  # inside PATH DIR: PATH is DIR or below it (both made absolute; a mi
   return 1
 }
 
+# From another copy of the repository the engine's checkout has to be named: that archive would have no journal, and be
+# the newest, which the drill and a restore take first
+if [ ! -f data/live/journal.sqlite ]; then
+  for e in Projects/kaibot Library/Kaibo/engine; do
+    [ -f "$HOME/$e/data/live/journal.sqlite" ] || continue
+    echo "backup REFUSED: $REPO is not the engine's folder (it has no data/live/journal.sqlite). Nothing was written." \
+         "Use this command:" >&2
+    echo "KAIBOT_ENGINE_CHECKOUT=~/$e ./scripts/backup_local.sh" >&2
+    exit 1
+  done
+fi
+
 STAMP="$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$DEST"
 STAGE="$(mktemp -d)"; trap 'rm -rf "$STAGE"' EXIT
@@ -207,12 +223,24 @@ else
   echo "backup: WARNING no runner checkout at $RUNNER (KAIBOT_RUNNER_CHECKOUT): its research stores are not in this archive"
 fi
 
-# the registry left behind in this user's home by the runner's move (#837; above): kept until someone merges it
-OLD_REG="$HOME/Projects/kaibot-runner/data/trials.jsonl"
-if [ -f "$OLD_REG" ] && [ ! -L "$OLD_REG" ] && ! [ "$HOME/Projects/kaibot-runner" -ef "$RUNNER" ] &&
-   ! cmp -s "$OLD_REG" data/trials.jsonl; then
-  mkdir -p "$B/runner-old/data"; cp -p "$OLD_REG" "$B/runner-old/data/trials.jsonl"
-  echo "backup: note: the runner's old registry $OLD_REG ($(wc -l < "$OLD_REG" | tr -d ' ') rows) is not the live one: kept as runner-old/"
+# the registry left behind in this user's home by the runner's move (#837; above): kept until someone merges it. Its
+# folder is ~/Projects/kaibot-runner, and ~/Library/Kaibo/runner after the move to one folder (#2114)
+OLD_KEPT="" OLD_MARK="$DEST/.runner-old-kept" OLD_RC=0  # the mark: the day, the rows and the file of the last one kept
+for o in "$HOME/Projects/kaibot-runner" "$HOME/Library/Kaibo/runner"; do
+  f="$o/data/trials.jsonl"
+  if [ -f "$f" ] && [ ! -L "$f" ] && ! [ "$o" -ef "$RUNNER" ] && ! cmp -s "$f" data/trials.jsonl; then
+    to="runner-old/data/trials.jsonl"
+    [ -z "$OLD_KEPT" ] || to="runner-old/data/trials-2.jsonl"  # both places: neither is dropped
+    mkdir -p "$B/runner-old/data"; cp -p "$f" "$B/$to"
+    OLD_KEPT="$(date +%F) $(wc -l < "$f" | tr -d ' ') $f"
+    echo "backup: note: the runner's old registry $f ($(wc -l < "$f" | tr -d ' ') rows) is not the live one: kept as $to"
+  fi
+done
+if [ -z "$OLD_KEPT" ] && [ -s "$OLD_MARK" ]; then
+  OLD_RC=3
+  echo "backup: WARNING the runner's old registry is GONE and not in this archive: $(cut -d ' ' -f 3- "$OLD_MARK")" \
+       "($(cut -d ' ' -f 2 "$OLD_MARK") rows). The archives until $(cut -d ' ' -f 1 "$OLD_MARK") have it as runner-old/;" \
+       "they are deleted after $KEEP days, so put it back from one now. If it was merged on purpose, delete $OLD_MARK"
 fi
 
 # the research runner's state
@@ -332,6 +360,7 @@ mv "$STAGE/MANIFEST.sha256" "$B/MANIFEST.sha256"
 ARCHIVE="$DEST/kaibot-$STAMP.tar.gz"
 # COPYFILE_DISABLE: macOS tar would add ._* files for extended attributes, which the manifest does not list
 COPYFILE_DISABLE=1 tar -czf "$ARCHIVE.part" -C "$STAGE" kaibot && mv "$ARCHIVE.part" "$ARCHIVE"
+[ -z "$OLD_KEPT" ] || printf '%s\n' "$OLD_KEPT" > "$OLD_MARK"
 find "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz' -type f -mtime +"$KEEP" -print -delete | sed 's/^/deleted old backup: /'
 echo "backup: $ARCHIVE ($(du -h "$ARCHIVE" | cut -f1), $(($(wc -l < "$B/MANIFEST.sha256"))) files);" \
      "$(find "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz' | wc -l | tr -d ' ') kept"
@@ -341,6 +370,7 @@ DB_RC=0
 if [ -n "$DB_FAIL" ]; then echo "database dump FAILED: $DB_FAIL" >&2; DB_RC=1; fi
 if [ -n "$DB_WARN" ]; then echo "backup: WARNING $DB_WARN"; DB_RC=3; fi
 [ "$DB_RC" != 0 ] || DB_RC="$RUNNER_RC"  # #837: a runner store this user cannot read is a warning, not a failure
+[ "$DB_RC" != 0 ] || DB_RC="$OLD_RC"
 [ "$RUNNER_RC" != 1 ] || DB_RC=1  # O-12: ... until its third day in a row (above)
 offbox_fail() { echo "off-box copy FAILED: $*" >&2; exit 1; }
 OK_MARK="$DEST/.offbox-ok"  # O-3 (#1551): an off-box copy has been written before (the day and the folder)

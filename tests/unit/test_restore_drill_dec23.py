@@ -18,6 +18,7 @@ import pty
 import re
 import select
 import shutil
+import signal
 import subprocess
 import sys
 import tarfile
@@ -127,6 +128,103 @@ def test_another_copy_of_the_repository_backs_up_and_drills_the_engines_checkout
     assert sorted(p for p in r.rglob("*")) == before
 
 
+@pytest.fixture
+def clone(moved, tmp_path):
+    tools = tmp_path / "tools"
+    (tools / "scripts").mkdir(parents=True)
+    for n in ("backup_local.sh", "restore_drill.sh"):
+        shutil.copy(SCRIPTS / n, tools / "scripts")
+    (tools / "scripts" / "restore_drill.py").symlink_to(SCRIPTS / "restore_drill.py")
+    return tools
+
+
+@pytest.mark.parametrize("place", ["Projects/kaibot", "Library/Kaibo/engine"])
+def test_a_backup_from_a_clone_that_does_not_name_the_engine_is_refused_with_the_command(moved, clone, place):
+    r, env, home, old, new = moved
+    if place != "Projects/kaibot":
+        (home / "Library/Kaibo").mkdir(parents=True)
+        r.rename(home / place)
+    (clone / "data" / "live").mkdir(parents=True)  # a data folder alone does not make it the engine's
+    x = sh(["bash", "scripts/backup_local.sh"], clone, env)
+    assert x.returncode == 1 and "REFUSED" in x.stderr, x.stdout + x.stderr
+    assert not (home / "Projects" / "kaibot-backups").exists()
+    command = x.stderr.splitlines()[-1]
+    assert command == f"KAIBOT_ENGINE_CHECKOUT=~/{place} ./scripts/backup_local.sh"
+    x = sh(["bash", "-c", command.replace("./scripts", "bash ./scripts")], clone, env)
+    assert x.returncode == 3 and "kaibot/data/live/journal.sqlite" in names(archive(home)), x.stdout + x.stderr
+
+
+def test_an_offbox_drill_looks_where_the_backup_wrote_when_no_folder_is_named(moved):
+    r, env, home, old, new = moved
+    x = sh(["bash", "scripts/restore_drill.sh", "--no-code", "--offbox"], r, env)
+    assert x.returncode == 2 and "no iCloud Drive" in x.stderr
+    (home / "Library/Mobile Documents/com~apple~CloudDocs").mkdir(parents=True)
+    (home / "Projects/kaibot-secrets/backup.pass").write_text("a passphrase\n")
+    x = sh(["bash", "scripts/backup_local.sh"], r, env, check=True)
+    assert "iCloud Drive (the default)" in x.stdout
+    y = sh(["bash", "scripts/restore_drill.sh", "--no-code", "--offbox"], r, env)
+    assert y.returncode == 0 and "ok    decrypted .enc copy" in y.stdout, y.stdout + y.stderr
+
+
+def test_the_old_registry_is_found_after_the_move_to_one_folder_too(moved):
+    r, env, home, old, new = moved
+    backup(r, env)
+    archive(home).unlink()
+    (home / "Library/Kaibo").mkdir(parents=True)
+    old.rename(home / "Library/Kaibo/runner")
+    x = backup(r, env)
+    assert "kept as runner-old/data/trials.jsonl" in x.stdout and "GONE" not in x.stdout
+    assert "kaibot/runner-old/data/trials.jsonl" in names(archive(home))
+    y = sh(["bash", "scripts/restore_drill.sh", "--no-code"], r, env)
+    assert y.returncode == 0 and "ok    runner's old registry: 4 rows kept" in y.stdout, y.stdout
+    # and an archive without it fails while the file is there
+    f = home / "Library/Kaibo/runner/data/trials.jsonl"
+    f.rename(f.with_name("aside"))
+    archive(home).unlink()
+    backup(r, env)
+    f.with_name("aside").rename(f)
+    y = sh(["bash", "scripts/restore_drill.sh", "--no-code"], r, env)
+    assert y.returncode == 1 and "FAIL  runner's old registry: 3 trials of" in y.stdout, y.stdout
+
+
+def test_two_old_registries_are_both_kept(moved):
+    r, env, home, old, new = moved
+    (home / "Library/Kaibo/runner/data").mkdir(parents=True)
+    (home / "Library/Kaibo/runner/data/trials.jsonl").write_text('{"id": "another"}\n')
+    backup(r, env)
+    assert {f"kaibot/runner-old/data/{n}" for n in ("trials.jsonl", "trials-2.jsonl")} <= set(names(archive(home)))
+    y = sh(["bash", "scripts/restore_drill.sh", "--no-code"], r, env)
+    assert y.returncode == 0 and "4 rows kept" in y.stdout and "1 rows kept" in y.stdout, y.stdout
+
+
+def test_an_old_registry_that_was_kept_and_is_gone_is_said_every_night(moved):
+    r, env, home, old, new = moved
+    (home / "Library/Mobile Documents/com~apple~CloudDocs").mkdir(parents=True)
+    (home / "Projects/kaibot-secrets/backup.pass").write_text("a passphrase\n")
+    assert sh(["bash", "scripts/backup_local.sh"], r, env).returncode == 0
+    archive(home).unlink()
+    (old / "data" / "trials.jsonl").unlink()
+    for _ in range(2):
+        for a in (home / "Projects" / "kaibot-backups").glob("*.tar.gz"):
+            a.unlink()
+        x = sh(["bash", "scripts/backup_local.sh"], r, env)
+        assert x.returncode == 3 and "WARNING the runner's old registry is GONE" in x.stdout, x.stdout + x.stderr
+        assert f"{old}/data/trials.jsonl (4 rows)" in x.stdout and "off-box copy: " in x.stdout
+    y = sh(["bash", "scripts/restore_drill.sh", "--no-code"], r, env)
+    assert y.returncode == 1 and "FAIL  runner's old registry: earlier archives had it" in y.stdout, y.stdout
+    (home / "Projects/kaibot-backups/.runner-old-kept").unlink()  # merged on purpose
+    assert sh(["bash", "scripts/backup_local.sh"], r, env).returncode == 0
+
+
+@pytest.mark.parametrize("page", ["backup_restore.md", "owner_steps_dec.md"])
+def test_no_command_to_copy_has_a_comment(page):
+    """zsh, the Mac's shell, takes `# ...` typed at its prompt as arguments."""
+    text = (SCRIPTS.parent / "docs" / "ops" / page).read_text()
+    blocks = re.findall(r"^ *```bash\n(.*?)^ *```", text, re.S | re.M)
+    assert len(blocks) > 5
+    assert [ln for b in blocks for ln in b.splitlines() if re.search(r"(^|\s)#", ln)] == []
+
+
 # ---------------------------------------------------------------- B: a terminal, as the owner has one
 
 
@@ -164,6 +262,14 @@ class Term:
             assert time.time() < end, "the terminal shows what is typed: " + self.out
             time.sleep(0.02)
         os.write(self.master, text.encode())
+
+    def ctrl_c(self) -> None:
+        """Until it ends: bash lets one pass that comes just as a program it waited for ends well."""
+        end = time.time() + 20
+        while self.p.poll() is None:
+            assert time.time() < end, "Ctrl-C does nothing: " + self.out
+            self.send("\x03")
+            time.sleep(1.5)
 
     def end(self) -> int:
         rc = self.p.wait(60)
@@ -203,6 +309,7 @@ def desk(request, tmp_path):
     clip = tmp_path / "clipboard"
     clip.write_text("")
     (bin_ / "pbcopy").write_text(f'#!/bin/bash\ncat > "{clip}.n"; mv "{clip}.n" "{clip}"\n')
+    (bin_ / "pbpaste").write_text(f'#!/bin/bash\ncat "{clip}"\n')
     if request.param == "stand-in":
         (bin_ / "age").write_text(AGE)
         (bin_ / "age-keygen").write_text(KEYGEN)
@@ -260,7 +367,7 @@ def test_a_key_that_did_not_come_back_changes_nothing(desk, how):
     t.expect("press Return.")
     key = clip.read_text()
     if how == "ctrl-c while saving":
-        t.send("\x03")
+        t.ctrl_c()
     else:
         t.send("\n")
         t.expect("Step 2 of 2")
@@ -269,11 +376,59 @@ def test_a_key_that_did_not_come_back_changes_nothing(desk, how):
             time.sleep(0.3)
         if how == "ctrl-c at the proof":
             clip.write_text(key)
-            t.send("\x03")
+            t.ctrl_c()
     assert t.end() != 0
     assert_no_key_anywhere(key, t, clip, home, tmp)
     assert [p.name for p in rcpt.parent.iterdir()] == [rcpt.name] and rcpt.read_text() == "age1theoldpublickey\n"
     assert not list(tmp.iterdir()) and not t.hidden()
+
+
+@pytest.mark.parametrize("how", ["pbcopy fails", "pbcopy does nothing"])
+def test_a_clipboard_that_cannot_be_emptied_stops_it_before_the_proof(desk, how):
+    """The key was never saved, and it could be pasted back from the clipboard that was said to be empty."""
+    env, home, rcpt, clip, tmp = desk
+    pbcopy = Path(env["PATH"].split(os.pathsep)[0]) / "pbcopy"
+    t = new_key(env, home)
+    t.expect("press Return.")
+    key = clip.read_text()
+    pbcopy.write_text(f"#!/bin/bash\ncat >/dev/null\nexit {int(how == 'pbcopy fails')}\n")
+    t.send("\n")
+    os.write(t.master, (key + "\n").encode())  # what the owner would paste at step 2
+    assert t.end() == 1, t.out
+    assert "The clipboard could not be emptied" in t.out and "is empty" not in t.out and "Step 2" not in t.out
+    assert "may hold the key: copy any other text now" in t.out and key not in t.out
+    assert [p.name for p in rcpt.parent.iterdir()] == [rcpt.name] and rcpt.read_text() == "age1theoldpublickey\n"
+
+
+def test_a_key_pasted_before_the_clipboard_was_empty_is_no_proof(desk):
+    env, home, rcpt, clip, tmp = desk
+    t = new_key(env, home)
+    t.expect("press Return.")
+    key = clip.read_text()
+    t.send(f"{key}\n{key}\n")  # not saved, pasted here twice
+    t.expect("Step 2 of 2")
+    time.sleep(0.5)
+    t.ctrl_c()
+    assert t.end() != 0 and "Done" not in t.out and rcpt.read_text() == "age1theoldpublickey\n"
+    assert key not in t.out
+
+
+@pytest.mark.parametrize("ending", ["\n", ""])
+def test_a_key_pasted_twice_does_not_reach_the_shell(desk, ending):
+    """The script runs inside a shell here, as in Terminal: what it leaves unread, that shell would run and show."""
+    env, home, rcpt, clip, tmp = desk
+    t = Term(["bash", "-c", f'bash "{SCRIPTS / "backup_new_key.sh"}"; echo BACK IN THE SHELL; '
+              'while IFS= read -r -t 3 line; do echo "the shell got: $line"; done; echo OVER'], home, env)
+    t.expect("press Return.")
+    key = clip.read_text()
+    t.send("\n")
+    t.expect("Step 2 of 2")
+    t.send(f"{key}\n{key}{ending}")
+    t.expect("BACK IN THE SHELL")
+    os.write(t.master, b"\n")
+    t.expect("OVER")
+    assert t.end() == 0 and "Done. The saved key works" in t.out
+    assert "the shell got: \r\n" in t.out and key not in t.out and not t.hidden()
 
 
 def test_no_terminal_or_bash_x_makes_no_key(desk):
@@ -325,6 +480,16 @@ def encrypted(mac, tmp_path):
     return args, r, env, home, key, tmp_path
 
 
+def stand_in(env, name: str, body: str) -> None:
+    """`name` on the PATH runs `body`; $REAL is the program itself."""
+    f = Path(env["PATH"].split(os.pathsep)[0]) / name
+    real = shutil.which(name, path=env["PATH"])
+    if real == str(f):
+        real = str(f.rename(f.with_name(name + "-real")))
+    f.write_text(f'#!/bin/bash\nREAL="{real}"\n{body}\n')
+    f.chmod(0o755)
+
+
 def test_the_drill_takes_the_key_from_a_hidden_prompt_and_writes_it_nowhere(encrypted):
     args, r, env, home, key, tmp = encrypted
     into, rec = tmp / "restored", tmp / "record.md"
@@ -337,6 +502,45 @@ def test_the_drill_takes_the_key_from_a_hidden_prompt_and_writes_it_nowhere(encr
     for p in tmp.rglob("*"):
         if p.is_file() and not p.is_symlink():
             assert key.encode() not in p.read_bytes(), p
+
+
+def test_a_key_pasted_twice_at_the_drill_is_not_shown_and_does_not_reach_the_shell(encrypted):
+    args, r, env, home, key, tmp = encrypted
+    stand_in(env, "age", 'sleep 1.5; exec "$REAL" "$@"')  # a drill takes minutes
+    t = Term(["bash", "-c", '"$@"; echo BACK IN THE SHELL; '
+              'while IFS= read -r -t 3 line; do echo "the shell got: $line"; done; echo OVER', "x", *args], r, env)
+    t.expect("you will see nothing")
+    t.send(key + "\n")
+    time.sleep(0.3)  # nothing is seen, so it is pasted once more while the drill works
+    os.write(t.master, (key + "\n").encode())
+    t.expect("BACK IN THE SHELL")
+    os.write(t.master, b"\n")
+    t.expect("OVER")
+    assert t.end() == 0 and "PASSED" in t.out
+    assert "the shell got: \r\n" in t.out and key not in t.out and not t.hidden()
+
+
+@pytest.mark.parametrize("sig", ["HUP", "INT", "TERM"])
+@pytest.mark.parametrize("where", ["age", "git"])
+def test_a_drill_that_is_stopped_leaves_nothing_decrypted(encrypted, sig, where):
+    """A closed window is a HUP. age: while it decrypts; git: later, with everything unpacked."""
+    args, r, env, home, key, tmp = encrypted
+    temp = tmp / "temp"
+    temp.mkdir()
+    stand_in(env, where, f'"$REAL" "$@"; : > "{tmp}/waiting"; exec sleep 30')
+    args = [a for a in args if a != "--no-code"]  # the clone uses git
+    t = Term(args, r, {**env, "TMPDIR": str(temp)})
+    t.expect("you will see nothing")
+    t.send(key + "\n")
+    end = time.time() + 30
+    while not (tmp / "waiting").exists():
+        assert time.time() < end, t.out
+        time.sleep(0.05)
+    assert [p for p in temp.rglob("*") if p.is_file()], "nothing was decrypted yet"
+    t.p.send_signal(getattr(signal, f"SIG{sig}"))
+    rc = t.end()
+    assert not list(temp.iterdir()), rc
+    assert rc == 128 + getattr(signal, f"SIG{sig}") and "nothing decrypted is left" in t.out and not t.hidden()
 
 
 def test_a_wrong_answer_at_the_prompt_is_never_repeated(encrypted):
@@ -358,7 +562,8 @@ def test_another_key_is_named_as_such(encrypted):
 
 
 def test_every_database_part_is_opened_with_the_typed_key(encrypted, monkeypatch):
-    """The four parts inside the archive go through the same call; auth and Vault come back in memory, not in a file."""
+    """The four parts inside the archive go through the same call; auth and Vault come back in memory; only
+    loading them into the scratch Postgres writes them."""
     import gzip
     import importlib.util
 

@@ -9,7 +9,8 @@
 # The private key is only ever in this process's memory, in pipes and on the clipboard: never in a file, an argument,
 # the screen, a log or the shell's history. So no here-document and no here-string may carry it (bash writes those to
 # a temporary file), and only builtins (printf) and pipes do. The clipboard is emptied before the paste-back (a saved
-# key has to come from the Passwords app, not from the clipboard) and at every end.
+# key has to come from the Passwords app, not from the clipboard; when it cannot be emptied, it stops there) and at
+# every end. Nothing typed or pasted is shown, and what was pasted too often is thrown away: it never reaches the shell.
 # It needs no checkout, no .venv and no engine: it works from any copy of the repository. bash 3.2, BSD tools.
 # Exit 0: the new key is in use; 1: nothing was changed.
 set -euo pipefail
@@ -31,17 +32,32 @@ case "$RCPT" in "~/"*) RCPT="$HOME/${RCPT#\~/}" ;; esac
 die() { echo "backup_new_key: $*. Nothing was changed." >&2; exit 1; }
 { [ -t 0 ] && [ -t 1 ]; } || die "run it yourself, in Terminal"
 for c in age age-keygen; do command -v "$c" >/dev/null 2>&1 || die "$c is not installed (brew install age)"; done
-command -v pbcopy >/dev/null 2>&1 || die "no pbcopy: this is for the Mac"
+for c in pbcopy pbpaste; do command -v "$c" >/dev/null 2>&1 || die "no $c: this is for the Mac"; done
 
 TMP="" NEW="" USED_CLIP="" TTY="$(stty -g)"
-clear_clip() { printf '' | pbcopy 2>/dev/null || echo "backup_new_key: could not empty the clipboard: copy any other text now" >&2; }
+clear_clip() {  # emptied, and seen to be: 1 when the key may still be on it
+  printf '' | pbcopy 2>/dev/null || return 1
+  [ -z "$KEY" ] || case "$(pbpaste 2>/dev/null || true)" in *"$KEY"*) return 1 ;; esac
+}
+drain() {  # throw away what was typed or pasted and not read, until a second has passed without any (whole lines or not)
+  stty -icanon -echo min 0 time 10 2>/dev/null || return 0
+  cat >/dev/null 2>&1 || true
+  stty "$TTY" 2>/dev/null && stty -echo 2>/dev/null || true
+}
 finish() {  # every end, Ctrl-C and a closed window too
+  trap '' HUP INT TERM
+  set +e  # with the window gone every message fails: the rest is cleaned up all the same
+  [ -z "$USED_CLIP" ] || clear_clip ||
+    echo "backup_new_key: the clipboard could not be emptied and may hold the key: copy any other text now" >&2
+  KEY="" BACK=""
+  drain
   stty "$TTY" 2>/dev/null || true
-  [ -z "$USED_CLIP" ] || clear_clip
   [ -z "$NEW" ] || rm -f "$NEW"
   [ -z "$TMP" ] || rm -rf "$TMP"
 }
+KEY="" BACK=""
 trap finish EXIT
+stty -echo  # until the end, so also between the questions
 
 DIR="$(dirname "$RCPT")"
 [ -d "$DIR" ] || mkdir -p "$DIR" || die "cannot make $DIR"
@@ -71,7 +87,8 @@ Come back here when it is saved, and press Return.
 EOT
 IFS= read -r -s BACK || die "stopped"
 BACK=""
-clear_clip
+clear_clip || die "The clipboard could not be emptied, so pasting the key back would not prove that it is saved"
+drain  # a key pasted before the clipboard was empty proves nothing either
 cat <<'EOT'
 
 Step 2 of 2: PROVE it is saved. The clipboard is empty again.
@@ -88,7 +105,7 @@ while [ "$n" -lt 3 ]; do
   BACK=""
   [ "$n" -ge 3 ] || echo "That is not the key. Copy the password of \"kaibot backup key\" again, paste it here, press Return."
 done
-KEY="" BACK=""
+BACK=""
 [ -n "$OK" ] || die "The key did not come back, so it is not used. Delete \"kaibot backup key\" in Passwords and run this again"
 
 OLD=""
@@ -103,6 +120,6 @@ cat <<EOT
 Done. The saved key works, and every backup from now on uses it.
   public key: $RCPT
   ${OLD:+the old public key is kept: $OLD}
-The clipboard is empty and no file holds the private key.
+No file holds the private key, and the clipboard is emptied now.
 Now make a backup and run the restore drill (docs/ops/backup_restore.md, "The backup key").
 EOT

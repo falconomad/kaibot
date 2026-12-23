@@ -8,7 +8,10 @@ never starts an engine, a watchdog or the runner, and never talks to the broker 
                                [--into DIR] [--no-code]
 
 The age key comes from --ask-key (a hidden prompt; it stays in memory and reaches age through a pipe, never a file, an
-argument or the record) or from a key file, --identity. "--identity" below means either.
+argument or the record) or from a key file, --identity. "--identity" below means either. What the key opens is on
+this disk, decrypted, for the length of the drill: the archive, the dump, and the auth and Vault rows once they are
+loaded into the scratch Postgres (its data folder). All of it is in the temporary folder, which is deleted at the end,
+also after Ctrl-C, a closed window (HUP) or TERM. After a power cut kaibot-restore-* has to be deleted by hand.
 
 Steps (docs/ops/backup_restore.md, "Restore drill"):
 1. Decrypt (an off-box `.age` copy with the age identity, an `.enc` copy with the openssl passphrase file) into the
@@ -51,12 +54,15 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tarfile
 import tempfile
+import termios
 import time
 import warnings
+from contextlib import contextmanager, suppress
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -109,6 +115,56 @@ def ask_key() -> TypedKey:
         warnings.simplefilter("error", getpass.GetPassWarning)  # never a prompt that shows what is typed
         return TypedKey(getpass.getpass("The backup key (copy it from Passwords, paste it here, press Return; "
                                         "you will see nothing): "))
+
+
+@contextmanager
+def unseen_input(on: bool):
+    """Until the end of the drill what is typed is not shown, and is then thrown away: a key pasted twice would else be
+    on the screen, and go to the shell and its history."""
+    if not (on and sys.stdin.isatty()):
+        yield
+        return
+    fd = sys.stdin.fileno()
+    old = termios.tcgetattr(fd)
+    new = [*old[:3], old[3] & ~termios.ECHO, *old[4:]]
+    try:
+        termios.tcsetattr(fd, termios.TCSANOW, new)
+        yield
+    finally:
+        with suppress(termios.error):  # the window is gone
+            termios.tcsetattr(fd, termios.TCSAFLUSH, old)
+
+
+class Stopped(BaseException):
+    """Ctrl-C, a closed window or TERM: raised where the drill is, so every `finally` runs."""
+
+
+STOPS = (signal.SIGHUP, signal.SIGINT, signal.SIGTERM)
+
+
+def deaf() -> None:
+    """From here nothing cuts the cleaning up short."""
+    for s in STOPS:
+        signal.signal(s, signal.SIG_IGN)
+
+
+@contextmanager
+def stoppable():
+    """HUP and TERM would end Python on the spot and leave the decrypted data in the temporary folder."""
+    before = {s: signal.getsignal(s) for s in STOPS}
+
+    def stop(signum, _frame):
+        deaf()
+        raise Stopped(signum)
+
+    for s, was in before.items():
+        if was is not signal.SIG_IGN:  # nohup
+            signal.signal(s, stop)
+    try:
+        yield
+    finally:
+        for s, was in before.items():
+            signal.signal(s, was)
 
 
 def age_decrypt(src: Path, identity: Path | TypedKey, out: Path | None = None) -> bytes:
@@ -291,26 +347,29 @@ def compare_registry(restored: Path, live: Path, who: str, d: Drill) -> None:
                f"({now.count(b'\n')} rows): the archive holds another registry than the one in use")
 
 
-def check_old_registry(top: Path, d: Drill, live: Path) -> None:
+def check_old_registry(top: Path, d: Drill, lives: list[Path], mark: Path | None = None) -> None:
     """The registry the runner left in the owner's home when it moved to its own user (#837). Its trials must be in the
-    archive: beside the live registry's (runner-old/, backup_local.sh), or in it because the two were merged."""
+    archive: beside the live registry's (runner-old/, backup_local.sh), or in it because the two were merged. `lives`:
+    the places it may be in; `mark`: backup_local.sh's note that an earlier archive had it."""
     from kaibot.evaluation import trials
 
-    kept = top / "runner-old" / "data" / "trials.jsonl"
-    if kept.is_file():
-        rows, bad = trials.read_jsonl(kept)
+    kept = sorted((top / "runner-old" / "data").glob("trials*.jsonl"))
+    for f in kept:
+        rows, bad = trials.read_jsonl(f)
         (d.fail if bad else d.ok)(f"runner's old registry: {len(rows)} rows kept"
                                   + (f", {bad} unreadable" if bad else ""))
-        return
-    if not live.is_file() or live.is_symlink():
-        return
-    ids = {r["trial_id"] for r in trials.merge(trials.read_jsonl(live)[0])}
-    for f in (top / "data" / "trials.jsonl", top / "runner" / "data" / "trials.jsonl"):
-        if f.is_file():
-            ids -= {r["trial_id"] for r in trials.merge(trials.read_jsonl(f)[0])}
-    if ids:
-        d.fail(f"runner's old registry: {len(ids)} trials of {live} are in no part of this archive: that file is their "
-               "only copy (a backup made by this version keeps it)")
+    lives = [p for p in lives if p.is_file() and not p.is_symlink()]
+    for live in lives:
+        ids = {r["trial_id"] for r in trials.merge(trials.read_jsonl(live)[0])}
+        for f in (*kept, top / "data" / "trials.jsonl", top / "runner" / "data" / "trials.jsonl"):
+            if f.is_file():
+                ids -= {r["trial_id"] for r in trials.merge(trials.read_jsonl(f)[0])}
+        if ids:
+            d.fail(f"runner's old registry: {len(ids)} trials of {live} are in no part of this archive: that file is "
+                   "their only copy (a backup made by this version keeps it)")
+    if not kept and not lives and mark is not None and mark.is_file():
+        d.fail(f"runner's old registry: earlier archives had it ({mark.read_text().strip()}); it is neither in this "
+               f"archive nor on this Mac. Merged on purpose? Then delete {mark}")
 
 
 AUTH_LINK = re.compile(r'foreign key constraint .*(owner|profile|helper|invite).*|not present in table "users"')
@@ -372,7 +431,7 @@ def read_part(folder: Path, name: str, identity: Identity, d: Drill) -> str | No
             d.note(f"database: the {name} part is age-encrypted; give --identity or --ask-key to load it")
             return None
         try:
-            return gzip.decompress(age_decrypt(enc, identity)).decode("utf-8")  # a secret part never touches the disk
+            return gzip.decompress(age_decrypt(enc, identity)).decode("utf-8")
         except RuntimeError as e:
             d.fail(f"database: could not decrypt the {name} part: {e}")
             return None
@@ -415,22 +474,20 @@ def check_database(top: Path, work: Path, identity: Identity, d: Drill) -> None:
         return
     pgdir = work / "pg"
     pgdir.mkdir()
-    os.chmod(work, 0o755)
-    os.chmod(pgdir, 0o755)
     as_pg: list[str] = []
-    if os.geteuid() == 0:  # initdb refuses root: the scratch server runs as the postgres user
+    if os.geteuid() == 0:  # initdb refuses root: the scratch server runs as the postgres user, which must get there
+        os.chmod(work, 0o755)
+        os.chmod(pgdir, 0o755)
         shutil.chown(pgdir, "postgres")
         as_pg = ["runuser", "-u", "postgres", "--"]
     psql = str(bindir / "psql") if (bindir / "psql").exists() else (shutil.which("psql") or "psql")
     conn = ["-h", str(pgdir), "-p", "5439", "-U", "postgres", "-d", "postgres", "-X", "-q"]
-    started = False
     try:
         subprocess.run([*as_pg, str(bindir / "initdb"), "-D", str(pgdir / "data"), "-A", "trust", "-U", "postgres",
                         "-E", "UTF8"], check=True, capture_output=True, text=True)
         subprocess.run([*as_pg, str(bindir / "pg_ctl"), "-D", str(pgdir / "data"), "-w", "-l", str(pgdir / "log"),
                         "-o", f"-k {pgdir} -p 5439 -c listen_addresses=''", "start"], check=True,
                        capture_output=True, text=True)
-        started = True
         subprocess.run([psql, *conn, "-v", "ON_ERROR_STOP=1"], input=STANDINS, check=True, capture_output=True,
                        text=True)
         # O-4 (#1552): auth first, so the kaibot rows that point at an account load with their links
@@ -472,9 +529,12 @@ def check_database(top: Path, work: Path, identity: Identity, d: Drill) -> None:
         d.fail(f"database: the scratch Postgres or the dump failed: {str(msg).strip()[-200:]}")
         return
     finally:
-        if started:
+        if (pgdir / "data" / "postmaster.pid").exists():  # also when the drill was stopped while it started
             subprocess.run([*as_pg, str(bindir / "pg_ctl"), "-D", str(pgdir / "data"), "-m", "immediate", "stop"],
                            capture_output=True)
+        shutil.rmtree(pgdir, ignore_errors=True)  # it holds the accounts and the Vault secrets in plain
+        if dump.parent == work:
+            dump.unlink(missing_ok=True)
     for e in part_errors:
         d.fail(f"database: a restored part did not load: {e[:200]}")
     if parts["auth"] is not None:
@@ -548,6 +608,21 @@ def main(argv: list[str] | None = None) -> int:
                     help="the engine's checkout whose live trials.jsonl the archived one is compared with (read only)")
     ap.add_argument("--record", type=Path, help="also write the result block to this new file (the drill record)")
     a = ap.parse_args(argv)
+    if a.offbox and a.offbox_dir is None and a.archive is None:
+        print("--offbox: no KAIBOT_BACKUP_OFFBOX_DIR and no iCloud Drive (restore_drill.sh passes the folder as "
+              "--offbox-dir)", file=sys.stderr)
+        return 2
+    with unseen_input(a.ask_key):
+        try:
+            with stoppable():
+                return drill(a, argv)
+        except Stopped as e:
+            with suppress(OSError):  # the window is gone
+                print("stopped" + ("" if a.keep else ": nothing decrypted is left"), file=sys.stderr)
+            return 128 + e.args[0]
+
+
+def drill(a: argparse.Namespace, argv: list[str] | None) -> int:
     if a.record is not None and a.record.exists():
         print(f"--record {a.record} exists already: give a new file", file=sys.stderr)
         return 2
@@ -560,10 +635,6 @@ def main(argv: list[str] | None = None) -> int:
     if src is None:
         if a.offbox:
             folder = a.offbox_dir
-            if folder is None:
-                print("--offbox needs --offbox-dir (restore_drill.sh passes KAIBOT_BACKUP_OFFBOX_DIR)",
-                      file=sys.stderr)
-                return 2
             src = newest(folder, ("kaibot-*.tar.gz.age", "kaibot-*.tar.gz.enc"))
         else:
             folder = a.backup_dir or HOME / "Projects" / "kaibot-backups"
@@ -606,14 +677,21 @@ def main(argv: list[str] | None = None) -> int:
         check_research(data, d)
         compare_registry(data / "trials.jsonl", a.engine_checkout / "data" / "trials.jsonl", "engine: ", d)
         check_runner(top, work, d, a.runner_checkout)
-        old = HOME / "Projects" / "kaibot-runner"
-        if old.is_dir() and not (a.runner_checkout.is_dir() and old.samefile(a.runner_checkout)):
-            check_old_registry(top, d, old / "data" / "trials.jsonl")
+        # where the runner lived before #837, and where the move to one folder (#2114) takes that copy
+        olds = [o for o in (HOME / "Projects" / "kaibot-runner", HOME / "Library" / "Kaibo" / "runner")
+                if o.is_dir() and not (a.runner_checkout.is_dir() and o.samefile(a.runner_checkout))]
+        check_old_registry(top, d, [o / "data" / "trials.jsonl" for o in olds],
+                           a.backup_dir / ".runner-old-kept" if a.backup_dir else None)
         check_database(top, work, identity, d)
     except (RuntimeError, tarfile.TarError, OSError) as e:
         d.fail(str(e))
+    except Stopped:
+        if a.keep:
+            print(f"what was restored so far is in {work} (--keep)", file=sys.stderr)
+        raise
     finally:
         if not a.keep:
+            deaf()
             shutil.rmtree(work, ignore_errors=True)
     verdict = "PASSED" if not d.failures else f"FAILED ({len(d.failures)})"
     block = "\n".join([f"restore drill {time.strftime('%Y-%m-%d %H:%M %Z')}: {verdict}", *d.lines])

@@ -9,7 +9,8 @@
 #   ./scripts/restore_drill.sh --archive <file> [--passfile F] [--keep] [--into DIR] [--no-code] [--record FILE]
 # The folders come from KAIBOT_BACKUP_DIR and KAIBOT_BACKUP_OFFBOX_DIR (the environment, else the .env), as
 # backup_local.sh reads them. It also works from another copy of the repository (a newer main beside the engine's pinned
-# release): the live files and the .venv are then the engine's, $KAIBOT_ENGINE_CHECKOUT or ~/Projects/kaibot. Exit 0: every check passed; 1: one failed; 2: usage.
+# release): the live files and the .venv are then the engine's, $KAIBOT_ENGINE_CHECKOUT, ~/Projects/kaibot or
+# ~/Library/Kaibo/engine. Exit 0: every check passed; 1: one failed; 2: usage.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ENV_FILE="${KAIBOT_ENV_FILE:-$HOME/Projects/kaibot-secrets/.env}"
@@ -30,11 +31,16 @@ setting() {  # as backup_local.sh: the environment, else the .env, else the defa
 }
 DEST="$(setting KAIBOT_BACKUP_DIR "$HOME/Projects/kaibot-backups")"
 OFFBOX="$(setting KAIBOT_BACKUP_OFFBOX_DIR "")"
+# backup_local.sh's default (#890): iCloud Drive's kaibot-backups when no folder is named and iCloud Drive is there
+ICLOUD="$HOME/Library/Mobile Documents/com~apple~CloudDocs"
+if [ -z "$OFFBOX" ] && [ -d "$ICLOUD" ]; then OFFBOX="$ICLOUD/kaibot-backups"; fi
 PASSFILE="$(setting KAIBOT_BACKUP_PASSFILE "$HOME/Projects/kaibot-secrets/backup.pass")"
 ENGINE="${KAIBOT_ENGINE_CHECKOUT:-}"
 if [ -z "$ENGINE" ]; then
   ENGINE="$PWD"
-  if [ ! -d data/live ] && [ -d "$HOME/Projects/kaibot/data/live" ]; then ENGINE="$HOME/Projects/kaibot"; fi
+  for e in "$HOME/Projects/kaibot" "$HOME/Library/Kaibo/engine"; do  # the second: after the move of #2114
+    if [ ! -d "$ENGINE/data/live" ] && [ -d "$e/data/live" ]; then ENGINE="$e"; fi
+  done
 fi
 py=.venv/bin/python; [ -x "$py" ] || py="$ENGINE/.venv/bin/python"; [ -x "$py" ] || py=python3
 RUNNER="${KAIBOT_RUNNER_CHECKOUT:-$HOME/Projects/kaibot-runner}"

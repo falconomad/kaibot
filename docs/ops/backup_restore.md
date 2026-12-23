@@ -20,13 +20,13 @@ writes one archive, `~/Projects/kaibot-backups/kaibot-<date>-<time>.tar.gz`, and
 | `data/listings/`, `data/reports/`, `data/alarm/` | the engine's checkout | listings and first bars, the reports of hand runs, the market alarm's `top10.csv` (the live alarm reads this one) |
 | `data/trials.jsonl` | the engine's checkout | the registry that hand runs in `~/Projects/kaibot` append to (two registries exist until O-8 is fixed; both are kept) |
 | `runner/data/trials.jsonl` | `~/Projects/kaibot-runner` (`KAIBOT_RUNNER_CHECKOUT`) | **the live registry**: every runner job's trial rows since #733 (25 Nov 2026); the gate re-scores read it; it exists only on the Mac |
-| `runner-old/data/trials.jsonl` | `~/Projects/kaibot-runner` in the owner's home, when the runner lives elsewhere and that file is not the live registry | the registry the runner left behind when it moved to its own user (#837). The drill of 23 Dec 2026 found 893 rows there; the live registry has 537. Whether they are the rows of 9 Dec that decision 18 section 13 calls lost is a question for Product: see [below](#the-893-rows) |
+| `runner-old/data/trials.jsonl` | `~/Projects/kaibot-runner` in the owner's home (`~/Library/Kaibo/runner` after the move to one folder), when the runner lives elsewhere and that file is not the live registry | the registry the runner left behind when it moved to its own user (#837). The drill of 23 Dec 2026 found 893 rows there; the live registry has 537. Whether they are the rows of 9 Dec that decision 18 section 13 calls lost is a question for Product: see [below](#the-893-rows). Kept once and then gone from both places: every backup ends with a WARNING (exit 3) until it is back, or until `~/Projects/kaibot-backups/.runner-old-kept` is deleted on purpose |
 | `runner/data/reports/`, `runner/data/alarm/`, `runner/data/fundamentals/` without `raw/` | the runner's checkout | what the runner's jobs write: every results report since #733, its alarm files, its SEC store |
 | `runner/data/runner/done.json` | the runner's checkout | if it is lost, every queued job runs again |
 | `logs/`, `service-logs/` | the checkout, `~/Library/Logs/kaibot` | what happened |
 | `supabase/kaibot.sql.gz` (`.gz.age` when an age key is set up) | Supabase, `pg_dump` through a libpq service (#889) | **the database's only backup**: Supabase's free plan keeps none (audit 3 O-15). Schemas `kaibot` and `public` and the migration history (`supabase_migrations.schema_migrations`), data and schema, no owners or grants |
 | `supabase/cron.sql.gz` (`.gz.age` with an age key) | `cron.job`, through the same service (audit 6 O-4, #1552) | the `kaibot*` pg_cron jobs as `cron.schedule(...)` lines (the dead-man runs on them); no secret |
-| `supabase/auth.sql.gz.age`, `supabase/vault.sql.gz.age` | `auth.users` and `auth.identities`; `vault.decrypted_secrets` (#1552) | the accounts (e-mails, password hashes) and every Vault secret (the dead-man's paper pair, its Healthchecks URL), as SQL that loads into a new project. **Only age-encrypted**: psql writes straight into gzip and age, so no secret touches the disk in plain. Without an age recipients file they are left out, with a `backup: note:` line |
+| `supabase/auth.sql.gz.age`, `supabase/vault.sql.gz.age` | `auth.users` and `auth.identities`; `vault.decrypted_secrets` (#1552) | the accounts (e-mails, password hashes) and every Vault secret (the dead-man's paper pair, its Healthchecks URL), as SQL that loads into a new project. **Only age-encrypted**: when they are backed up, psql writes straight into gzip and age, so no secret touches the disk in plain (the drill is different: [below](#restore-drill)). Without an age recipients file they are left out, with a `backup: note:` line |
 | `MANIFEST.sha256` | written last | the restore drill checks every file against it |
 
 Before #890 the archive took the research stores from the engine's checkout only, where they stopped changing when
@@ -137,10 +137,11 @@ opens them, and only the owner has it.
 
 **`./scripts/backup_new_key.sh`** makes a new one, in Terminal, at any time (about 3 minutes; it touches no engine, data
 or backup). It puts the private key on the clipboard and says where to save it in the Passwords app, empties the
-clipboard, and asks for the key back from Passwords, unseen. Only a key that comes back and opens a test file is
+clipboard, and asks for the key back from Passwords, unseen. If the clipboard cannot be emptied it stops there, because
+a paste would then prove nothing. Only a key that comes back and opens a test file is
 used: the public key then replaces `backup_age_recipients.txt`, and the old one is kept beside it
 (`backup_age_recipients.txt.until-<date>-<time>`). Stopped at any earlier point, it changes nothing. The private key
-is never in a file, an argument, the screen or the shell's history.
+is never in a file, an argument, the screen or the shell's history; a key pasted twice is thrown away.
 
 - Passwords syncs through iCloud Keychain, which is end-to-end encrypted and not iCloud Drive. Look once on the
   iPhone that the entry is there: with the Mac lost, that is where the key comes from. Another password manager is as good.
@@ -159,7 +160,8 @@ The database itself is not touched: the next backup holds all of it again. What 
 
 **From another copy of the repository.** The engine's checkout is pinned to its release and is never changed by hand.
 To use newer scripts before that release is installed, clone the repository beside it. The new-key script needs
-nothing else; the other two find the engine's data and `.venv`:
+nothing else. The backup has to be told where the engine is; without it, it refuses and prints the command. The drill
+finds the engine's data and `.venv` by itself. Copy one line at a time:
 
 ```bash
 git clone "$(git -C ~/Projects/kaibot remote get-url origin)" ~/Projects/kaibot-tools
@@ -179,9 +181,11 @@ key from its next run by itself. Delete the folder when the release has the scri
 on 9 Dec and that the ones missing since cannot be recovered. Read only, on the Mac:
 
 ```bash
-shasum -a 256 ~/Projects/kaibot-runner/data/trials.jsonl     # 736ca47e...: the complete registry of 9 Dec
-wc -c < ~/Projects/kaibot-runner/data/trials.jsonl           # 976723 bytes
+shasum -a 256 ~/Projects/kaibot-runner/data/trials.jsonl
+wc -c < ~/Projects/kaibot-runner/data/trials.jsonl
 ```
+
+The complete registry of 9 Dec has a sha256 that starts with `736ca47e` and 976723 bytes.
 
 Do not delete that folder. If the numbers match (`src/kaibot/evaluation/registry_floor.json`), Product decides on the
 merge (`scripts/trial_registry.py compare`, then `union`): it changes what every later gate counts.
@@ -203,10 +207,32 @@ yet. An external disk needs a permission too. Without any, the copy can be made 
 them. It starts no engine, watchdog or runner and writes nothing in the live `data/`. It talks to neither the broker
 nor Supabase.
 
+The newest local archive:
+
 ```bash
-./scripts/restore_drill.sh                                                   # the newest local archive
-./scripts/restore_drill.sh --offbox --ask-key                                # the newest off-box copy; asks for the key
-./scripts/restore_drill.sh --archive <file> --keep --into ~/kaibot-restore   # one file, and keep the result
+./scripts/restore_drill.sh
+```
+
+The newest off-box copy; it asks for the key. The folder is the one the backup uses: `KAIBOT_BACKUP_OFFBOX_DIR`, else
+iCloud Drive's `kaibot-backups`:
+
+```bash
+./scripts/restore_drill.sh --offbox --ask-key
+```
+
+One file, and keep the result:
+
+```bash
+./scripts/restore_drill.sh --archive <file> --keep --into ~/kaibot-restore
+```
+
+**What is on the disk while it runs.** The key itself never is. What it opens is, decrypted, in the temporary folder:
+the archive, the database dump, and the accounts and Vault secrets once they are loaded into the scratch Postgres (in
+its data folder, which only this user can read). That Postgres is deleted once it is checked, also with `--keep`, and
+the whole folder at the end, also after Ctrl-C or when the window is closed. After a power cut it stays: this lists what is left, to delete by hand.
+
+```bash
+ls -d "$TMPDIR"kaibot-restore-*
 ```
 
 What it does and checks (exit 0 when every check passes, 1 when one fails):
@@ -293,10 +319,12 @@ the backup prints `no auth part in the dump: it could not be read` and the drill
 **The drill (about 5 minutes, any time; it never touches Supabase, the broker or the live `data/`).**
 ```bash
 cd ~/Projects/kaibot
-./scripts/backup_local.sh                      # tonight's backup now; look for the three lines
-                                               #   backup: database dump supabase/{cron,auth,vault}.sql.gz.age
+./scripts/backup_local.sh
 ./scripts/restore_drill.sh --offbox --ask-key --record ~/Desktop/$(date +%F)-restore.md
 ```
+The backup must print three lines `backup: database dump supabase/...`: `cron.sql.gz.age`, `auth.sql.gz.age` and
+`vault.sql.gz.age`.
+
 **PASSED** needs these lines: `decrypted .age copy`; the manifest; the engine journal; both registries "the same as"
 (or rows appended since); `database: dump loaded ...`; `auth part loaded: N accounts` (N is the number of people
 who sign in); `Vault part loaded: N secrets`; `cron part loaded: ... (kaibot_deadman, kaibot_deadman_watch active)`.
@@ -310,7 +338,7 @@ Send the file to Product for `docs/ops/drill_records/`. A FAILED record is sent 
    `read -rs K; printf '%s\n' "$K" | age -d -i - auth.sql.gz.age | gunzip | psql -v ON_ERROR_STOP=1` (paste the key at
    the empty line, Return; `unset K` at the end), then the kaibot dump
    (`gunzip -c kaibot.sql.gz | psql`, or its `.age` the same way), then `vault.sql.gz.age`, then `cron.sql.gz`.
-   Nothing is written to disk decrypted.
+   These commands write nothing decrypted to a file.
 3. Check: `select kb_schema_level();` the level of the dump; `select count(*) from auth.users;`;
    `select name from vault.secrets;` (names only); `select jobname, active from cron.job;` both dead-man jobs.
 4. Point the engine's `.env`, the dashboard (Vercel) and the Edge Functions at the new project (its URL and keys:

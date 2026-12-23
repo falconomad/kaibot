@@ -47,9 +47,9 @@ chat or an issue.
 9. **The outside watcher's check.** On healthchecks.io, add a check named `kaibot heartbeat (external)`: period
    **1 day**, grace **1 day** (GitHub runs it about twice a day, not every 5 minutes: measured 5 Dec, #852), with your
    phone integration. Then, in any Terminal where `gh` is signed in
-   as you:
+   as you (the first line asks for a value: paste the ping URL):
    ```bash
-   gh secret set HEALTHCHECKS_HEARTBEAT_URL -R falconomad/kaibot          # paste the ping URL when asked
+   gh secret set HEALTHCHECKS_HEARTBEAT_URL -R falconomad/kaibot
    openssl rand -hex 32 | tr -d '\n' | gh secret set HEARTBEAT_MONITOR_KEY -R falconomad/kaibot
    ```
    Product then starts a run by hand (Actions > heartbeat-watch > Run workflow). It says "the monitor key is not
@@ -117,9 +117,12 @@ chat or an issue.
     never on the command line:
     ```bash
     touch ~/.pgpass && chmod 600 ~/.pgpass && open -e ~/.pgpass
-    # one line: db.dosdkdlxejqynbgkjhup.supabase.co:5432:postgres:postgres:<the database password>
+    ```
+    The file holds one line: `db.dosdkdlxejqynbgkjhup.supabase.co:5432:postgres:postgres:<the database password>`. Save
+    it, then (the second command ends with "0 differences"):
+    ```bash
     echo 'KAIBOT_MIGRATIONS_PGSERVICE=kaibot-prod' >> ~/Projects/kaibot-secrets/.env
-    python3 scripts/migration_record_check.py --service kaibot-prod      # ends with "0 differences"
+    python3 scripts/migration_record_check.py --service kaibot-prod
     ```
     The direct host answers over IPv6 only. On an IPv4-only network, use the session pooler from Supabase > Connect
     (user `postgres.dosdkdlxejqynbgkjhup`) in both files.
@@ -145,9 +148,9 @@ chat or an issue.
     Supabase and `helper.env`), and `docs/ops/secrets.md`, "The data key" (a second, empty paper account and
     `data.env`). Check:
     ```bash
-    PYTHONPATH=src python3 scripts/data_key_check.py      # every line OK
+    PYTHONPATH=src python3 scripts/data_key_check.py
     ```
-    From then on the Alpha Vantage calendar is written through the helper, not the service key (#838).
+    Every line says OK. From then on the Alpha Vantage calendar is written through the helper, not the service key (#838).
 
 ## G. One research run by hand (#870)
 
