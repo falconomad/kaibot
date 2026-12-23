@@ -43,12 +43,12 @@ const blank = (run: Run): Overview => ({ run, daily: [], heartbeat: [], pending_
 /** How long an overview can say that kaibo is not running: as long as a check-in is fresh (lib/tradingstate FRESH_S). */
 const GOOD_MS = 90_000;
 
-/** `told`: undefined while there is no overview. `dbDown`: the page knows that the database does not answer. */
-export function useControls(run: Run, told: Overview | undefined, dbDown = false) {
-  const qc = useQueryClient(), overview = told ?? blank(run);
+/** `read`: undefined while there is no overview. `dbDown`: the page knows that the database does not answer. */
+export function useControls(run: Run, read: Overview | undefined, dbDown = false) {
+  const qc = useQueryClient(), overview = read ?? blank(run);
   // the engine's state is not known: no overview, or one that is no longer good (its last read failed, or it is old). A
   // check-in in it that is still fresh counts all the same (lib/tradingstate, rule 0b)
-  const blind = () => { const s = qc.getQueryState(["overview", run.id]); return !told || dbDown || s?.status === "error" || (!!s?.dataUpdatedAt && Date.now() - s.dataUpdatedAt > GOOD_MS); };
+  const blind = () => { const s = qc.getQueryState(["overview", run.id]); return !read || dbDown || s?.status === "error" || (!!s?.dataUpdatedAt && Date.now() - s.dataUpdatedAt > GOOD_MS); };
   // the run the question was asked for: with another run on the screen it closes, and the page says so
   const [asked, setAsked] = useState<number | null>(null);
   const confirm = asked === run.id, moved = asked !== null && !confirm;
