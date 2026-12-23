@@ -5,7 +5,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { useEffect, useState } from "react";
 import { BackHandler } from "react-native";
 import { SOON } from "@kaibot/shared/profiles/custom/rowstate";
-import { type Draft, drafts, forgetDrafts, keepDraft } from "@kaibot/shared/profiles/builder/drafts";
+import { draftOf, type Draft, drafts, forgetDrafts, keepDraft } from "@kaibot/shared/profiles/builder/drafts";
 import { EditBuilderScreen, NewBuilderScreen } from "../builder/BuilderScreen";
 import { NewRuleScreen } from "../builder/NewRuleScreen";
 import { SavedRuleScreen } from "../builder/SavedRuleScreen";
@@ -126,6 +126,15 @@ test("an unfinished rule opens with its name and settings", async () => {
   await waitFor(() => expect(sent("kb_profile_save")).toHaveLength(1));
   expect(sent("kb_profile_save")[0][1]).toMatchObject({ p_name: "Calm risers", p_settings: { max_names: 7 } });
 });
+it("a number typed key by key and out of range at the end: the one from before stays, not a piece of it", async () => {
+  await build("size");
+  const box = "How many stocks at most, the number";
+  await screen.findByLabelText(box);
+  for (const v of ["9", "90", "900"]) await fireEvent.changeText(screen.getByLabelText(box), v);
+  expect(screen.getByLabelText(box).props.value).toBe("900"); expect(draftOf("k1")?.settings.max_names).toBe(30);
+  await fireEvent.changeText(screen.getByLabelText(box), "12"); expect(draftOf("k1")?.settings.max_names).toBe(12);
+});
+it("how bold it is stands on Size", async () => { await build("size"); expect(await screen.findByText("How bold")).toBeTruthy(); });
 test("a number out of range says the range and is not taken", async () => {
   await build("size");
   await fireEvent.changeText(await screen.findByLabelText("How many stocks at most, the number"), "900");

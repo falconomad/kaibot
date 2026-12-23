@@ -8,8 +8,9 @@ import { DEFAULT_FIELDS, normalise } from "../../lib/rules";
 import { rulesRpc } from "../../lib/rulesRpc";
 import { said } from "../../lib/writes";
 import type { Capabilities, ProfileDetail, Settings } from "../custom/contract";
+import { changed, effective } from "../custom/model";
 import { waysOpen } from "../custom/universe";
-import { editKey, keepDraft } from "./drafts";
+import { draftOf, editKey, keepDraft, type Draft } from "./drafts";
 import { LIST_WORD, STEPS, dropped, exitsFromWords, fromCard, readable, withoutExits, type StepId } from "./model";
 import { draftPath, editPath } from "./paths";
 
@@ -38,9 +39,14 @@ export const ideaError = (e: unknown) => said(e, `The steps could not be filled 
 export function startDraft(caps: Capabilities, settings: Settings, name: string | null): string {
   const key = newKey(), s = readable(caps, settings), missed = dropped(caps, settings);
   if (s.universe === "list" && !waysOpen(caps).list) { delete s.universe; delete s.universe_list_id; missed.push(LIST_WORD); }
-  // a name that promises signals the rule does not have is not kept: it gets one from what it does
-  keepDraft({ key, id: null, base: null, name: settings.rule === "own_rule" && s.rule !== "own_rule" && missed.length ? null : name, settings: s, step: "stocks", seen: 1, missed: [...new Set(missed)] });
+  // a name that promises signals or a list the rule does not have is not kept: it gets one from what it does
+  keepDraft({ key, id: null, base: null, name: (settings.rule === "own_rule" && s.rule !== "own_rule" && missed.length) || missed.includes(LIST_WORD) ? null : name, settings: s, step: "stocks", seen: 1, missed: [...new Set(missed)] });
   return draftPath(key, "stocks");
+}
+/** The change to a saved rule that is not saved yet: a draft that says what is stored anyway is none. */
+export function unfinished(caps: Capabilities, p: ProfileDetail): Draft | null {
+  const d = draftOf(editKey(p.id));
+  return d && ((d.name ?? p.name) !== p.name || changed(caps, effective(caps, d.settings), effective(caps, p.settings)).length > 0) ? d : null;
 }
 /** A saved rule's settings (or an earlier version's) opened for a change, or as a copy; returns the address. Saving makes the
  *  next version, so nothing is ever overwritten. */

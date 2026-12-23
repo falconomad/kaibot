@@ -68,8 +68,10 @@ describe("where a rule comes from", () => {
     expect(exitsFromWords("calm stocks near their high")).toEqual({});
     expect(exitsFromWords("sell if it falls 10% below its high")).toEqual({ trailing_stop_pct: 10 });
     expect(exitsFromWords("trailing stop 12% and take profit at 25%")).toEqual({ trailing_stop_pct: 12, take_profit_pct: 25 });
+    for (const x of ["stop loss 8%", "stop loss at 8%", "sell if one drops more than 8%", "sell when a stock falls by 8%", "sell if it is down 8%"]) expect(exitsFromWords(x), x).toEqual({ stop_loss_pct: 8 });
     // words that make the figure mean something else: not read, never guessed
-    for (const x of ["sell everything if the market falls 10%", "never sell because it drops 8%", "don't sell if one drops 8%", "sell half if one gains 20%", "sell if it drops 5% in a day", "sell if the pot loses 10%"]) expect(exitsFromWords(x), x).toEqual({});
+    for (const x of ["sell everything if the market falls 10%", "never sell because it drops 8%", "don't sell if one drops 8%", "sell half if one gains 20%", "sell if it drops 5% in a day", "sell if the pot loses 10%", "sell when it falls out of the top 20%", "sell when it drops below the top 30%",
+      "sell stocks that fall in the bottom 20%", "without a stop loss of 8%", "sell if the sector drops 10%", "sell when RSI rises above 70%", "sell if it rises less than 5%"]) expect(exitsFromWords(x), x).toEqual({});
     expect(withoutExits("calm stocks near their high, sell if one drops 8%")).not.toMatch(/8/);
   });
 });

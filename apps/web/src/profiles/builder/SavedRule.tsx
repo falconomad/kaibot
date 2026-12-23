@@ -29,9 +29,9 @@ import { StartCustom } from "../custom/StartCustom";
 import { useLists } from "../custom/useUniverse";
 import { useLayout } from "../../lib/useLayout";
 import { useBuilderCaps } from "./Builder";
-import { draftOf, editKey, useDrafts } from "./drafts";
+import { useDrafts } from "./drafts";
 import { NetWord, StepRows, Would } from "./Frame";
-import { openSettings } from "./idea";
+import { openSettings, unfinished } from "./idea";
 import { ICONS, lines } from "./model";
 import { Card, Mark } from "./Parts";
 import { RULES_HOME, editPath, savedPath } from "./paths";
@@ -61,7 +61,7 @@ function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
   useDrafts();
   const eff = effective(caps, p.settings), words = lines(caps, eff, lists), off = netsOff(caps, eff).length;
   const mine = l.list.find((x) => x.id === p.id), side = l.sides.some((s) => s.status === "active" && s.profile.id === p.id), main = p.active_run_id !== null;
-  const earlier = [...p.versions].sort((a, b) => b.version - a.version), draft = draftOf(editKey(p.id));
+  const earlier = [...p.versions].sort((a, b) => b.version - a.version), draft = unfinished(caps, p);
   const open = (settings: ProfileDetail["settings"], step: "stocks" | "review", copy: boolean) => nav(openSettings(p, settings, step, copy));
   const versions = (
     <Card title="Earlier versions">

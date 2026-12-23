@@ -13,7 +13,7 @@ import { NO_ANSWER_SAVE, takeNewer, useCustom, type Sent } from "../custom/useCu
 import { useLists } from "../custom/useUniverse";
 import { PK, profilesRpc as profiles } from "../rpc";
 import { freeName } from "../useStart";
-import { draftOf, dropDraft, keepDraft, useDrafts, type Draft } from "./drafts";
+import { draftNow, draftOf, dropDraft, keepDraft, useDrafts, type Draft } from "./drafts";
 import { withBuilder } from "./fields";
 import { STEPS, autoName, lines, stepIndex, stepOfKey } from "./model";
 
@@ -35,12 +35,12 @@ export interface BuilderIn {
 }
 /** The unfinished rule this page goes on with. Its changes may have been made to an older version (`from`): they stay, and the
  *  page says so; nothing is dropped without a word. A draft that is what was stored since is done. */
-function goOn(caps: Capabilities, key: string, now: ProfileDetail | null): { old: Draft | null; from: number | null } {
+function goOn(caps: Capabilities, key: string, now: ProfileDetail | null): { old: Draft | null; from: number | null; done?: boolean } {
   const d = draftOf(key);
   if (!d || d.id !== (now?.id ?? null)) return { old: null, from: null };
   if (!now || d.base === now.version) return { old: d, from: d.from ?? null };
   const stored = (a: Settings) => changed(caps, effective(caps, a), effective(caps, now.settings)).length === 0;
-  if (stored(d.settings) && (d.name ?? now.name) === now.name) return { old: null, from: null };
+  if (stored(d.settings) && (d.name ?? now.name) === now.name) return { old: null, from: null, done: true };
   return { old: d, from: d.from ?? (d.sent && stored(d.sent.settings) ? null : d.base) };
 }
 export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: BuilderIn) {
@@ -49,6 +49,7 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
   const [first] = useState(() => goOn(caps, draftKey, now)), old = first.old, [from, setFrom] = useState(first.from);
   const all = s === "all" && !wide, was = useRef(stepIndex(old?.step ?? null)), at = s && s !== "all" ? stepIndex(s) : was.current, adding = at === 1 && add === "1", step = STEPS[at], last = at === STEPS.length - 1;
   was.current = at; // the list of steps goes back to the step it was opened from
+  useEffect(() => { if (first.done) dropDraft(draftKey); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [seen, setSeen] = useState(Math.max(old?.seen ?? 0, saved ? STEPS.length : at + 1));
   const [typed, setTyped] = useState<string | null>(old?.name ?? saved?.name ?? null);
   const [touched, setTouched] = useState(old !== null);
@@ -62,10 +63,17 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
     void qc.invalidateQueries({ queryKey: profileKey(r.id) }); void qc.invalidateQueries({ queryKey: trialsKey(r.id) }); void qc.invalidateQueries({ queryKey: PK.list });
     done(r, mine);
   };
-  const sent = useRef<Sent | null>(old?.sent ?? null), keep = useRef(() => {}), missed = old?.missed ?? [];
-  // the save is kept with the draft before it leaves: after a reload, or in another tab, Save sends that same save again
+  const sent = useRef<Sent | null>(old?.sent ?? null), keep = useRef((_answered?: string) => {}), missed = old?.missed ?? [];
+  // the save is kept with the draft before it leaves: after a reload, or in another tab, Save sends that same save again. The
+  // name that leaves is the rule's name from then on (a list read again must not make it another save), until it is refused
+  const froze = useRef(false);
   const c = useCustom(caps, start, { id: saved?.id ?? null, name: (eff) => typed ?? freeName(autoName(eff), list.data ?? []), baseVersion: saved?.version ?? null, onSaved,
-    sent: sent.current, onSent: (x) => { sent.current = x; keep.current(); } });
+    sent: sent.current, sentElsewhere: () => draftNow(draftKey)?.sent ?? null, onSent: (x) => {
+      const was = sent.current; sent.current = x;
+      if (x) { froze.current ||= typed === null; setTouched(true); setTyped(x.name); }
+      else if (froze.current) { froze.current = false; setTyped(null); void qc.invalidateQueries({ queryKey: PK.list }); }
+      keep.current(x ? undefined : was?.key);
+    } });
   // a save without an answer: the rule is read again, and when it holds this save the page goes on as after a normal one
   const newer = now && saved ? takeNewer(caps, now, saved, c) : null, lost = c.state.kind === "refused" && c.state.text === NO_ANSWER_SAVE;
   if (newer) setSaved(now);
@@ -76,10 +84,6 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
   const ctx: RowCtx = { caps, eff: c.eff, base, busy, errors: c.errors, set: (k, v) => { setTouched(true); c.set(k, v); }, invalid: c.invalid };
   const b: B = { caps, ctx, busy, wide, editing: !!saved, lists: lists.data ?? [], listsState: lists.isPending ? "loading" : lists.isError ? "failed" : "ready",
     c: { ...c, set: ctx.set, setMany: (v) => { setTouched(true); c.setMany(v); } } };
-  // the name of the first save is its name from then on: a list read again must not make it another save
-  const froze = useRef(false), save = () => { setTouched(true); froze.current ||= typed === null; setTyped(shown); c.save(); };
-  // ... unless the server has that name already, and not from a save of this page without an answer: then it gets the next free one
-  useEffect(() => { if (lost) froze.current = false; else if (c.state.kind === "refused" && c.state.key === "name" && froze.current) { froze.current = false; setTyped(null); void qc.invalidateQueries({ queryKey: PK.list }); } }, [c.state]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const put = (to: Record<string, string>) => move({ ...(saved ? {} : { d: draftKey }), ...to });
   const go = (i: number, more?: Record<string, string>) => {
@@ -88,7 +92,13 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
     put({ s: STEPS[to].id, ...more });
   };
   // every change is kept on this device; nothing is written for a rule that was only opened
-  keep.current = () => { if (!gone.current) keepDraft({ key: draftKey, id: saved?.id ?? null, base: saved?.version ?? null, name: sent.current ? shown : typed, settings: c.draft, step: step.id, seen, from, sent: sent.current, missed }); };
+  keep.current = (answered) => {
+    if (gone.current) return;
+    // a save that another tab is waiting for stays with the draft; only its own answer takes it away
+    const out = sent.current ?? draftNow(draftKey)?.sent ?? null, wait = out && out.key !== answered ? out : null;
+    if (saved && !wait && typed === saved.name && changed(caps, c.eff, effective(caps, saved.settings)).length === 0) { dropDraft(draftKey); return; }
+    keepDraft({ key: draftKey, id: saved?.id ?? null, base: saved?.version ?? null, name: wait?.name ?? typed, settings: c.draft, step: step.id, seen, from, sent: wait, missed });
+  };
   useEffect(() => { if (touched) keep.current(); }, [touched, c.draft, typed, step.id, seen, from]); // eslint-disable-line react-hooks/exhaustive-deps
   // a setting the server refused opens on its own step
   useEffect(() => { if (c.state.kind === "refused" && c.state.key && c.state.key !== "name") { const i = stepOfKey(c.state.key); if (i >= 0) go(i); } }, [c.state]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -101,10 +111,10 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
   ];
 
   return {
-    b, c, saved, save, /** what the page says above the step */ notes,
+    b, c, saved, /** what the page says above the step */ notes,
     /** the changes were made to an older version than the saved one: said, with the way to drop them */
     older: from !== null && saved ? { text: `These changes were made to version ${from}. Version ${saved.version} was saved after that: saving here puts what you see in its place.`, label: `Use version ${saved.version} instead`,
-      drop: () => { sent.current = null; dropDraft(draftKey); had.current = false; c.reset(saved.settings); setTyped(saved.name); setFrom(null); setTouched(false); } } : null,
+      drop: () => { sent.current = null; c.forget(); dropDraft(draftKey); had.current = false; c.reset(saved.settings); setTyped(saved.name); setFrom(null); setTouched(false); } } : null,
     busy, at, all, adding, step, last, seen, stepOf, touched, go, words: lines(caps, c.eff, b.lists), off: c.offFields.length, tests: testOn(caps, c.eff),
     title: all ? "All steps" : adding ? "Add a signal" : step.title,
     /** the phone's list of the twelve steps, and back from it */ toggleAll: () => (all ? go(at) : put({ s: "all" })),

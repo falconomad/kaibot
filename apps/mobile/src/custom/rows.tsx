@@ -1,7 +1,7 @@
 // One row per setting of a Custom profile (the web's profiles/custom/controls.tsx, inputs.tsx; the row as data: rowstate.ts):
 // a switch for a net or a limit that can be off, a slider with its buttons and its number, choices. A setting the engine
 // does not read yet is greyed with its reason, never hidden and never live.
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { TextInput, View } from "react-native";
 import type { Json, ProfileField } from "@kaibot/shared/profiles/custom/contract";
 import { AFFIX, NEW_KEYS } from "@kaibot/shared/profiles/builder/fields";
@@ -56,6 +56,8 @@ function RuleCards({ f, value, pick, disabled }: { f: ProfileField; value: Json;
 export function ValueSlider({ f, name = label(f), value, disabled, put, bad: setInvalid, error, colour }: { f: ProfileField; /** when it is not the setting's own */ name?: string; value: number; disabled: boolean; put: (n: number) => void; bad: (b: boolean) => void; error?: string; colour: string }) {
   const t = useTheme(), [text, setText] = useState(String(value)), [seen, setSeen] = useState(value), [bad, setBad] = useState<string | null>(null);
   if (seen !== value) { setSeen(value); setText(String(value)); setBad(null); }
+  /** the value before typing began: 9 on the way to 900 is not what was meant, so a number out of range puts it back */
+  const before = useRef<number | null>(null);
   // a typed number out of range goes with its field: Save must never wait for a value nobody can see
   useEffect(() => () => setInvalid(false), []); // eslint-disable-line react-hooks/exhaustive-deps
   const lo = f.min ?? 0, hi = f.max ?? 100, st = stepOf(f), round = (n: number) => Math.round(Math.min(hi, Math.max(lo, n)) * 100) / 100, say = bad ?? error ?? null;
@@ -69,7 +71,8 @@ export function ValueSlider({ f, name = label(f), value, disabled, put, bad: set
         <StepButton by={1} label={`${name}: more`} disabled={disabled || value >= hi} onPress={() => nudge(1)} />
         <View style={{ justifyContent: "center" }}>
         <TextInput value={text} editable={!disabled} accessibilityLabel={`${name}, the number`} accessibilityHint={say ?? undefined} keyboardType="decimal-pad" returnKeyType="done" selectTextOnFocus maxFontSizeMultiplier={MAX_SCALE} keyboardAppearance={t.scheme} selectionColor={t.c.accent}
-          onChangeText={(x) => { setText(x); const r = checkTyped(f, x.replace(",", ".")); if ("error" in r) { setBad(r.error); setInvalid(true); } else { setBad(null); setInvalid(false); put(r.value); } }}
+          onBlur={() => { before.current = null; }}
+          onChangeText={(x) => { setText(x); const from = before.current ??= value; const r = checkTyped(f, x.replace(",", ".")); if ("error" in r) { setBad(r.error); setInvalid(true); if (value !== from) { setSeen(from); put(from); } } else { setBad(null); setInvalid(false); put(r.value); } }}
           style={[fontBox, { width: wide ? 112 : 80, minHeight: t.size.tap, paddingVertical: 0, paddingLeft: t.space[2], paddingRight: unit ? t.space[6] + t.space[1] : t.space[2], textAlign: "right", borderWidth: 1, borderRadius: t.radius.input, borderColor: say ? t.c.loss : t.c.control, backgroundColor: t.c.bg, color: disabled ? t.c.text3 : t.c.text, fontSize: t.type.lg, fontFamily: face("700"), fontVariant: ["tabular-nums"] }]} />
         {unit !== "" && <View pointerEvents="none" style={{ position: "absolute", right: t.space[2], width: t.space[5], alignItems: "center" }}><T tone={disabled ? "text3" : "text2"} maxFontSizeMultiplier={1} accessibilityElementsHidden importantForAccessibility="no">{unit}</T></View>}
         </View>

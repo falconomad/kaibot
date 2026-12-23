@@ -36,6 +36,8 @@ function write(next: Draft[]) {
 export const draftOf = (key: string) => drafts().find((d) => d.key === key) ?? null;
 export const keepDraft = (d: Omit<Draft, "at">, now = new Date()) => write([{ ...d, at: now.toISOString() }, ...fresh().filter((x) => x.key !== d.key)]);
 export const dropDraft = (key: string) => { if (fresh().some((d) => d.key === key)) write(drafts().filter((d) => d.key !== key)); };
+/** The draft as it is on the device now, also after a change in another tab. */
+export const draftNow = (key: string) => fresh().find((d) => d.key === key) ?? null;
 /** Tests: read the device again. @internal */
 export const forgetDrafts = () => { cache = null; unkept = false; };
 /** The draft that changes a saved rule. */

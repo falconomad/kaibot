@@ -104,7 +104,7 @@ function Builder({ caps, draftKey, saved: now }: { caps: Capabilities; draftKey:
         {wide && <><b className="bld-foot-n">{shown}</b><span className="muted bld-cap">{touched ? "Saved as a draft on this device" : saved ? `Version ${saved.version}` : "Nothing saved yet"}</span><NetWord off={off} /><span className="bld-gap" /></>}
         <button type="button" disabled={busy} onClick={back}>Back</button>
         {wide && !last && <button type="button" onClick={() => go(STEPS.length - 1)}>Skip to review</button>}
-        {last ? <button type="button" className="primary" disabled={x.cannotSave} onClick={x.save}>{busy ? "Saving…" : "Save rule"}</button>
+        {last ? <button type="button" className="primary" disabled={x.cannotSave} onClick={c.save}>{busy ? "Saving…" : "Save rule"}</button>
           : <button type="button" className="primary" onClick={() => go(at + 1)}>Next: {STEPS[at + 1].name}</button>}
       </div>}
       <TypedConfirm open={c.state.kind === "confirm" || (busy && c.off.length > 0)} nets={c.offFields} busy={busy} onConfirm={c.confirm} onKeep={c.keepOn} onClose={c.cancel} />

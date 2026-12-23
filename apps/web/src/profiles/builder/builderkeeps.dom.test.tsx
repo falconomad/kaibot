@@ -12,13 +12,13 @@ import { withBuilder } from "./fields";
 import { startDraft } from "./idea";
 import { builderCaps } from "./testkit-builder";
 
-const db = vi.hoisted(() => ({ caps: null as unknown as Capabilities, rules: [] as ProfileDetail[], keys: new Map<string, number>(), saves: [] as SaveArgs[], lose: false }));
+const db = vi.hoisted(() => ({ caps: null as unknown as Capabilities, rules: [] as ProfileDetail[], keys: new Map<string, number>(), saves: [] as SaveArgs[], lose: false, losing: 0 }));
 vi.mock("../custom/profilesRpc", () => ({ profilesRpc: {
   capabilities: async () => db.caps, trials: async () => [], testNow: async () => null,
   profile: async (id: number) => db.rules.find((r) => r.id === id) ?? null,
   save: async (a: SaveArgs) => {
     db.saves.push(a);
-    const lost = db.lose; db.lose = false;
+    const lost = db.lose || (db.losing > 0 && --db.losing === 0); db.lose = false;
     if (!a.p_name.trim()) throw Object.assign(new Error("a name"), { code: "22023", hint: "name" });
     let id = db.keys.get(a.p_idem), saved = false;
     if (id === undefined) {
@@ -57,7 +57,7 @@ const NEW = "/profiles/custom?d=x&s=review";
 beforeEach(() => {
   reducedMotionOn(); forgetDrafts(); localStorage.clear();
   window.matchMedia = ((query: string) => ({ matches: /prefers-reduced-motion|min-width: 761px/.test(query), media: query, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false })) as typeof window.matchMedia;
-  Object.assign(db, { caps: builderCaps(), rules: [], keys: new Map(), saves: [], lose: false });
+  Object.assign(db, { caps: builderCaps(), rules: [], keys: new Map(), saves: [], lose: false, losing: 0 });
 });
 afterEach(async () => { await unmount(); });
 
@@ -88,10 +88,38 @@ it("the name was taken on another device meanwhile: the next free name, and it c
   await save();
   expect(db.rules.map((r) => r.name)).toEqual(["Steady risers", "Steady risers 2"]);
 });
-it("answer lost, then an edit: the first save's own name is taken, and no second rule follows by itself", async () => {
+it("answer lost, then an edit and a new name: the edit is the next version of that one rule", async () => {
   await open(NEW); db.lose = true; await save();
-  await click(button(/^Size|Size/)); await click(all('[data-key="level"] [role="radio"]')[0]); await click(button(/^Skip to review/)); await save(); await save();
-  expect(db.rules).toHaveLength(1); expect(text()).toContain("Another profile already has this name.");
+  await click(button(/^Size|Size/)); await click(all('[data-key="level"] [role="radio"]')[0]); await click(button(/^Skip to review/));
+  await type(q('input[maxlength="40"]'), "Other"); await save();
+  expect(db.rules).toHaveLength(1); expect(db.rules[0]).toMatchObject({ name: "Other", version: 2, settings: { level: "conservative" } }); expect(at).toBe("/profiles/custom/1");
+});
+it("... and that answer is lost too: the next press finds it stored", async () => {
+  await open(NEW); db.lose = true; await save();
+  await type(q('input[maxlength="40"]'), "Other"); db.losing = 2; await save(); expect(at).toContain("d=x"); await save();
+  expect(db.rules).toHaveLength(1); expect(db.rules[0]).toMatchObject({ name: "Other", version: 2 }); expect(at).toBe("/profiles/custom/1");
+});
+const TAB = (over: object = {}) => ({ key: "x", id: null, base: null, name: null, settings: {}, step: "review" as const, seen: 12, ...over });
+it("the same unnamed draft in two tabs, saved in the other one without an answer: this tab stores no second rule", async () => {
+  keepDraft(TAB()); await open(NEW);
+  // the other tab's save: stored, its answer lost, its key kept with the draft
+  db.keys.set("other", 1); db.rules = [profileWith({}, { id: 1, name: "Steady risers", version: 1 })];
+  await doing(() => { localStorage.setItem("kb.builder.drafts.v1", JSON.stringify([{ ...TAB({ name: "Steady risers", sent: { key: "other", what: "", name: "Steady risers", settings: {}, confirm: null } }), at: "x" }])); window.dispatchEvent(new StorageEvent("storage", { key: "kb.builder.drafts.v1" })); }); await settle(10);
+  await click(button(/^Size|Size/)); expect(draftOf("x")?.sent?.key).toBe("other"); // a change here leaves the other tab's key alone
+  await click(button(/^Skip to review/)); await save(); await save().catch(() => {});
+  expect(db.rules).toHaveLength(1); expect(at).toBe("/profiles/custom/1");
+});
+it("a save that asks for the typed words and is given up: the name still follows the settings", async () => {
+  await open("/profiles/custom?d=x&s=nets"); await click(q('[data-key="net_watchdog"] [role="switch"]')); await click(button(/^Skip to review/)); await save();
+  expect(db.saves).toHaveLength(0); expect(draftOf("x")?.name).toBeNull();
+});
+it("a number typed key by key and out of range at the end: the one from before stays, not a piece of it", async () => {
+  await open("/profiles/custom?d=x&s=size");
+  const box = () => q('[data-key="max_names"] .cp-numf') as HTMLInputElement;
+  for (const v of ["9", "90", "900"]) await type(box(), v);
+  expect(box().value).toBe("900"); expect(box().getAttribute("aria-invalid")).toBe("true"); expect(draftOf("x")?.settings.max_names).toBe(30);
+  await type(box(), "12"); expect(draftOf("x")?.settings.max_names).toBe(12);
+  await click(button(/^Skip to review/)); await save(); expect(db.saves[0].p_settings).toEqual({ max_names: 12 });
 });
 it("today's server: a stop and signals it cannot take are named on the first step and at Review, and the name goes", async () => {
   db.caps = capsWith("all"); // without 0113 to 0120
@@ -137,7 +165,7 @@ it("a change that was stored, answer lost, page loaded again: the finished draft
   db.rules = [profileWith({ max_names: 8 }, { id: 1, name: "Mine", version: 4 })];
   keepDraft({ key: editKey(1), id: 1, base: 3, name: "Mine", settings: { max_names: 8 }, step: "review", seen: 12 });
   await open("/profiles/custom/1/edit?s=review");
-  expect(text()).not.toContain("These changes were made"); expect(text()).toContain("Version 4");
+  expect(text()).not.toContain("These changes were made"); expect(text()).toContain("Version 4"); expect(draftOf(editKey(1))).toBeNull();
 });
 it("going back to an earlier version asks first while changes are not saved", async () => {
   const v = (version: number, settings: object) => ({ version, settings, created_at: "2026-12-20T20:00:00Z" });

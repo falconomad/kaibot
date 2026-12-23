@@ -197,14 +197,14 @@ export function exitsFromWords(text: string): Settings {
 }
 const clauses = (text: string) => text.split(/[,;.]\s+|\s+and\s+(?=sell|take profit|stop|a trailing|trailing)/i);
 /** Words that make a figure mean something else than "sell this stock when it moved this far": then it is not read. */
-const OTHER = /\b(never|not|don['’]?t|won['’]?t|unless|half|third|quarter|part|some of|market|index|s&p|spy|pot|portfolio|everything|all of|day|days|week|weeks|month|months|year|years)\b/i;
+const OTHER = /\b(never|not|no|without|top|best|bottom|rank\w*|list|sector|rsi|average|less than|under|don['’]?t|won['’]?t|unless|half|third|quarter|part|some of|market|index|s&p|spy|pot|portfolio|everything|all of|day|days|week|weeks|month|months|year|years)\b/i;
 function exitsOf(text: string): Settings {
   if (OTHER.test(text)) return {};
-  const high = /(\d+(?:[.,]\d+)?)\s*%\s*(?:below|under|from|off)\s+(?:its|their|the|a)\s+(?:\w+\s+)?(?:high|highest|peak|top)\b/i;
-  const n = (r: RegExp) => { const m = r.exec(text); const x = m ? Number(m[1].replace(",", ".")) : NaN; return Number.isFinite(x) ? x : null; };
-  const trail = n(/trailing(?: stop)?[^0-9.]{0,20}(\d+(?:[.,]\d+)?)\s*%/i) ?? n(high);
-  const stop = n(/(?:stop loss|sell[^.]{0,40}?(?:drop|fall|los)\w*)[^0-9.]{0,16}(\d+(?:[.,]\d+)?)\s*%/i);
-  const gain = n(/(?:take profit|sell[^.]{0,40}?(?:rise|gain|up)\w*)[^0-9.]{0,16}(\d+(?:[.,]\d+)?)\s*%/i);
+  const N = String.raw`\s*(?:by|of|at|to|:|is)?\s*(?:more than|over|at least|about|around)?\s*(\d+(?:[.,]\d+)?)\s*%`;
+  const n = (r: string) => { const m = new RegExp(r, "i").exec(text); const x = m ? Number(m[1].replace(",", ".")) : NaN; return Number.isFinite(x) ? x : null; };
+  const trail = n(String.raw`\btrailing(?: stop)?(?: loss)?${N}`) ?? n(String.raw`(\d+(?:[.,]\d+)?)\s*%\s*(?:below|from|off)\s+(?:its|their|the|a)\s+(?:\w+\s+)?(?:high|highest|peak)\b`);
+  const stop = n(String.raw`\b(?:stop loss|stop|sell\b[^.]{0,40}?\b(?:drop|fall|lose)s?(?: down)?|sell\b[^.]{0,40}?\bdown)${N}`);
+  const gain = n(String.raw`\b(?:take profit|sell\b[^.]{0,40}?\b(?:rise|gain|climb)s?|sell\b[^.]{0,40}?\bup)${N}`);
   return { ...(trail !== null && trail >= 1 && trail <= 50 ? { trailing_stop_pct: trail } : {}), ...(stop !== null && stop >= 1 && stop <= 50 && stop !== trail ? { stop_loss_pct: stop } : {}),
     ...(gain !== null && gain >= 2 && gain <= 500 ? { take_profit_pct: gain } : {}) };
 }

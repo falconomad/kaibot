@@ -24,7 +24,9 @@ export function Slider({ f, value, disabled, onValue: put, onBad, labelId, error
 }) {
   const [text, setText] = useState(String(value));
   const [bad, setBad] = useState<string | null>(null);
-  useEffect(() => { setText(String(value)); setBad(null); }, [value]);
+  /** the value before typing began: 9 on the way to 900 is not what was meant, so a number out of range puts it back */
+  const before = useRef<number | null>(null), back = useRef(false);
+  useEffect(() => { if (back.current) { back.current = false; return; } setText(String(value)); setBad(null); }, [value]);
   // a typed number out of range goes with its field: Save must never wait for a value nobody can see
   const free = useRef(onBad); free.current = onBad;
   useEffect(() => () => free.current(false), []);
@@ -42,13 +44,13 @@ export function Slider({ f, value, disabled, onValue: put, onBad, labelId, error
         aria-valuetext={f.unit === "%" && !NEW_KEYS.has(f.key) ? `${show(f, value)} of the pot` : `${show(f, value)} ${f.unit ?? ""}`.trim()}
         onChange={(e) => { onBad(false); put(Number(e.currentTarget.value)); }} />
       <button type="button" className="cp-stp" aria-label={`${name}: more`} disabled={disabled || value >= hi} onClick={() => nudge(1)}><Icon d={ICON.plus} /></button>
-      <input className="cp-numf num" inputMode="decimal" value={text} disabled={disabled} aria-labelledby={labelId}
+      <input className="cp-numf num" inputMode="decimal" value={text} disabled={disabled} aria-labelledby={labelId} onBlur={() => { before.current = null; }}
         aria-invalid={say ? true : undefined} aria-describedby={say ? errId : undefined}
         onChange={(e) => {
           const t = e.currentTarget.value;
-          setText(t);
+          setText(t); before.current ??= value;
           const r = checkTyped(f, t);
-          if ("error" in r) { setBad(r.error); onBad(true); } else { setBad(null); onBad(false); put(r.value); }
+          if ("error" in r) { setBad(r.error); onBad(true); if (value !== before.current) { back.current = true; put(before.current); } } else { setBad(null); onBad(false); put(r.value); }
         }} />
       {(f.unit === "%" || AFFIX[f.key]?.[1]) && <span className="cp-unit" aria-hidden="true">{f.unit === "%" ? "%" : AFFIX[f.key][1].trim()}</span>}
       {say && <span id={errId} className="cp-err">{say}</span>}

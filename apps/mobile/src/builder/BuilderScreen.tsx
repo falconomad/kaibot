@@ -95,7 +95,7 @@ function Builder({ caps, draftKey, saved: now }: { caps: Capabilities; draftKey:
   const foot = all ? undefined : (
     <View style={{ flexDirection: "row", gap: t.space[3] }}>
       <Button label="Back" disabled={busy} onPress={back} style={{ flex: 1, paddingHorizontal: t.space[2] }} />
-      {last ? <Button primary label={busy ? "Saving…" : "Save rule"} busy={busy} disabled={x.cannotSave} onPress={x.save} testID="save" style={{ flex: 2, paddingHorizontal: t.space[2] }} />
+      {last ? <Button primary label={busy ? "Saving…" : "Save rule"} busy={busy} disabled={x.cannotSave} onPress={c.save} testID="save" style={{ flex: 2, paddingHorizontal: t.space[2] }} />
         : <Button primary label={`Next: ${STEPS[at + 1].name}`} onPress={() => go(at + 1)} style={{ flex: 2, paddingHorizontal: t.space[2] }} />}
     </View>
   );

@@ -14,14 +14,14 @@ export type SaveState =
   | { kind: "refused"; text: string; key: string | null };
 
 /** A save on its way or without an answer: its key and what it held. Kept with a draft, so a reload sends the same save. */
-export interface Sent { key: string; what: string; settings: Settings }
+export interface Sent { key: string; what: string; name: string; settings: Settings; confirm: string | null }
 /** The answer to a save was lost: it may be stored. The next press is the same save, so it can never be a second version. */
 export const NO_ANSWER_SAVE = "No answer came: the profile may already be saved. Press Save again; the same save is never stored twice.";
 /** The retry was answered: this save is stored, and another device saved a newer version after it. */
 export const savedAfter = (version: number) => `Your save is stored, but version ${version} was saved after it on another device. Reload to see that one.`;
 export const NOT_YET = "Saving a profile needs a database update that isn't applied yet. Nothing was saved.";
 
-export function useCustom(caps: Capabilities, start: Settings, opts: { id: number | null; /** a function when it follows from the settings */ name: string | ((eff: Settings) => string); /** a save from before a reload */ sent?: Sent | null; onSent?: (s: Sent | null) => void; baseVersion: number | null; /** `mine` false: what came back is a newer version from another device */ onSaved: (r: SaveResult, mine: boolean) => void }) {
+export function useCustom(caps: Capabilities, start: Settings, opts: { id: number | null; /** a function when it follows from the settings */ name: string | ((eff: Settings) => string); /** a save from before a reload */ sent?: Sent | null; /** the save without an answer that is kept on the device now, maybe by another tab */ sentElsewhere?: () => Sent | null; onSent?: (s: Sent | null) => void; baseVersion: number | null; /** `mine` false: what came back is a newer version from another device */ onSaved: (r: SaveResult, mine: boolean) => void }) {
   const [draft, setDraft] = useState<Settings>(start);
   const [bad, setBad] = useState<Record<string, boolean>>({});
   const [state, setState] = useState<SaveState>({ kind: "idle" });
@@ -58,12 +58,29 @@ export function useCustom(caps: Capabilities, start: Settings, opts: { id: numbe
 
   async function submit(confirm: string | null, base = opts.baseVersion) {
     setState({ kind: "saving" });
-    const settings = payload(caps, draft, customKeys(caps)), name = title.trim(), what = JSON.stringify([opts.id, name, settings]);
+    const settings = payload(caps, draft, customKeys(caps)), name = title.trim(), what = JSON.stringify([opts.id, name, settings, base]);
+    let id = opts.id, first = opts.id === null ? idem.current ?? opts.sentElsewhere?.() ?? null : null;
+    if (first && first.what === what) { keep(first); first = null; }
+    // a new rule whose first save got no answer, and it was changed since: that save goes again with its own key, and this one
+    // on top of it as its next version, so one rule is never stored as two
+    if (first) {
+      try {
+        const r = await profilesRpc.save({ p_id: null, p_kind: "custom", p_name: first.name, p_settings: first.settings, p_idem: first.key, p_base_version: null, p_confirm: first.confirm });
+        if (!r) { setState({ kind: "refused", text: NOT_YET, key: null }); return; }
+        if (alike(r.settings, settings) && r.name === name) { keep(null); unsure.current = []; setState({ kind: "saved", version: r.version, changed: true }); opts.onSaved(r, true); return; }
+        // another device went on with it: that version is not put aside without a word
+        if (!r.saved && !alike(r.settings, first.settings) && !own(r.settings)) { setState({ kind: "refused", text: savedAfter(r.version), key: null }); return; }
+        id = r.id; base = r.version;
+      } catch (e) {
+        if (!refusedBy(e)) { setState({ kind: "refused", text: (e as { message?: string })?.message === NOT_SENT ? NOT_SENT : NO_ANSWER_SAVE, key: null }); return; }
+        first = null; idem.current = null; // refused: it was never stored
+      }
+    }
     // one key per save: a retry after a lost answer is not a second version
-    const sent = idem.current?.what === what ? idem.current : { key: newKey(), what, settings };
-    keep(sent);
+    const sent = !first && idem.current?.what === what ? idem.current : { key: newKey(), what, name, settings, confirm };
+    if (first) idem.current = first; else keep(sent); // until this one is answered, the first save is what a retry starts from
     try {
-      const r = await profilesRpc.save({ p_id: opts.id, p_kind: "custom", p_name: name, p_settings: settings,
+      const r = await profilesRpc.save({ p_id: id, p_kind: "custom", p_name: name, p_settings: settings,
         p_idem: sent.key, p_base_version: base, p_confirm: confirm });
       keep(null); unsure.current = [];
       if (!r) { setState({ kind: "refused", text: NOT_YET, key: null }); return; }
@@ -78,7 +95,7 @@ export function useCustom(caps: Capabilities, start: Settings, opts: { id: numbe
         setState({ kind: "refused", text: offline ? NOT_SENT : NO_ANSWER_SAVE, key: null });
         return;
       }
-      keep(null);
+      if (!first) keep(null);
       const x = e as { code?: string };
       // the version in between may be this page's own save whose answer was lost: then this one goes on top of it
       if (x?.code === "KB409" && opts.id !== null && unsure.current.length) {
@@ -101,6 +118,7 @@ export function useCustom(caps: Capabilities, start: Settings, opts: { id: numbe
     /** these stored settings are a save of this page whose answer was lost */ own,
     /** the save whose answer was lost is stored: the profile was read again and holds it */
     arrived: (version: number) => { idem.current = null; unsure.current = []; setState({ kind: "saved", version, changed: true }); },
+    /** the draft is given up: no save of it is waiting any more */ forget: () => { idem.current = null; unsure.current = []; },
     /** a save with these settings is stored: its key is used up, or saving them again later would only get the old answer */
     stored: (s: Settings) => { if (idem.current && alike(idem.current.settings, s)) idem.current = null; },
     reset: (s: Settings) => { setDraft(s); setBad({}); },
