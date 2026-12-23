@@ -271,6 +271,30 @@ language sql stable security definer set search_path = '' as $$
                     where f.key = p_key and f.is_net and f.type = 'number' and jsonb_typeof(p_value) = 'number'), false);
 $$;
 
+-- audit 8, E8-4 (#2069): the trial the no-filter addendum asks for before the first paper run with the market filter off
+-- (docs/prereg/addenda/trend_momentum_nofilter_profile.md section 3): the rule's own neighbour, engine + SimBroker,
+-- point-in-time universe, the base fill (the row that counts), run on or after the addendum's day
+create or replace function kaibot.run_profile_nofilter_trial() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from kaibot.trial_registry t
+    where t.strategy = 'trend_momentum' and t.n_trials >= 1 and t.ts >= timestamptz '2026-12-22 00:00:00+00'
+      and t."row"->'params'->>'spec' = 'trend_momentum~nofilter'
+      and t."row"->>'variant' = 'engine_simbroker' and t."row"->>'universe_mode' = 'pit');
+$$;
+
+-- refuses (55000, hint market_filter) a main run without the filter before that row. A Custom profile never waits for a
+-- test (the addendum's Amendment 1; the owner, 22 Dec 2026)
+create or replace function kaibot.run_profile_filter_gate(p_kind text, p_settings jsonb) returns void
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if coalesce(p_kind, '') <> 'custom'
+     and kaibot.run_profile_effective(p_kind, p_settings)->'market_filter' = 'false'::jsonb
+     and not kaibot.run_profile_nofilter_trial() then
+    raise exception 'a run without the market filter waits for its test (trend_momentum~nofilter)'
+      using errcode = '55000', hint = 'market_filter';
+  end if;
+end $$;
+
 -- the nets (and off-able limits) that are off while Kaibo default, at the same level, has them on
 create or replace function kaibot.run_profile_nets_off(p_kind text, p_settings jsonb) returns text[]
 language plpgsql stable security definer set search_path = '' as $$
@@ -416,6 +440,7 @@ begin
 end $$;
 
 revoke all on function kaibot.run_profile_bad(text, text), kaibot.run_profile_effective(text, jsonb),
+  kaibot.run_profile_nofilter_trial(), kaibot.run_profile_filter_gate(text, jsonb),
   kaibot.run_profile_net_is_off(text, jsonb), kaibot.run_profile_nets_off(text, jsonb), kaibot.run_profile_check(text, jsonb, uuid),
   kaibot.run_profile_latest(bigint), kaibot.run_profile_active_run(bigint), kaibot.run_profile_json(bigint),
   kaibot.run_profile_owned(bigint)
@@ -535,6 +560,11 @@ begin
     end if;
     prev_eff := kaibot.run_profile_effective(p.kind, prev.settings);
     ver := prev.version + 1;
+    -- audit 8, E8-4: nor is the filter switched off under a run of this profile (or one waiting to start) before it
+    if kaibot.run_profile_active_run(p.id) is not null or exists (select 1 from kaibot.command c
+         where c.kind = 'new_run' and c.applied_at is null and c.payload->>'profile_id' = p.id::text) then
+      perform kaibot.run_profile_filter_gate(p.kind, s);
+    end if;
     changed := prev.settings <> s;
     if p.name <> nm then
       update kaibot.run_profile set name = nm, updated_at = now() where id = p.id returning * into p;
@@ -623,6 +653,7 @@ begin
   if p_level is not null and p_level <> lvl then
     raise exception 'the level is the profile''s (%)', lvl using errcode = '22023', hint = 'level';
   end if;
+  perform kaibot.run_profile_filter_gate(p.kind, v.settings);
   insert into kaibot.command (idempotency_key, kind, payload)
     values (p_idem, 'new_run', jsonb_build_object('amount_usd', p_amount, 'level', lvl, 'profile_id', p.id,
                                                   'profile_version', v.version))
