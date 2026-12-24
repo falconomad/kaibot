@@ -85,8 +85,8 @@ describe("weekly orders and week ticks", () => {
     show();
     const ticks = el.querySelectorAll(".chart-ordertick");
     expect(ticks).toHaveLength(2);
-    expect(ticks[0].querySelector("title")!.textContent).toBe("Weekly orders Fri 4 Dec · 1 sold · 22 bought");
-    expect(el.textContent).toContain("▲ Weekly orders");
+    expect(ticks[0].querySelector("title")!.textContent).toBe("Orders Fri 4 Dec · 1 sold · 22 bought");
+    expect(el.textContent).toContain("▲ Orders");
     act(() => [...el.querySelectorAll("button")].find((b) => b.textContent === "Show table")!.click());
     const t = el.querySelector("table")!.textContent!;
     expect(t).toContain("Orders");

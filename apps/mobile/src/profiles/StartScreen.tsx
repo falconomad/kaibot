@@ -22,7 +22,7 @@ import { ErrorState, Loading } from "../ui/States";
 import { groove } from "../ui/soft";
 import { T } from "../ui/Text";
 import { Toggle } from "../ui/Toggle";
-import { buzz, useBackCloses } from "../ui/platform";
+import { buzz, useBackCloses, useWhenShown } from "../ui/platform";
 import { NetRows } from "./NetRows";
 import { ProfilePicker } from "./Picker";
 import { RunBadge } from "./RunBadges";
@@ -31,7 +31,7 @@ import { StartFooter } from "./StartFooter";
 
 const SHIELD = "M12 3 L20 6 V12 C20 16.5 16.5 20 12 21 C7.5 20 4 16.5 4 12 V6 Z";
 export function StartScreen() {
-  const router = useRouter(), s = useProfileStart(() => router.replace("/"));
+  const router = useRouter(), s = useProfileStart(useWhenShown(() => router.replace("/")));
   const [kind, setKind] = useState<ProfileKind>("default"), [sheet, setSheet] = useState(false), [page, setPage] = useState<"guided" | "flexible" | null>(null);
   const first = s.runs.data !== undefined && s.runs.data.length === 0, unavailable: Partial<Record<ProfileKind, string>> = {};
   if (!s.profilesLive) for (const k of ["guided", "flexible", "custom"] as const) unavailable[k] = PICKER_WORDS.soon;

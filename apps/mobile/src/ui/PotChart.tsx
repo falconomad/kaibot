@@ -78,7 +78,7 @@ export function PotChart({ data, start, peaks, endLine = null, same = false, bas
           {view !== "peak" && <Key colour={t.c.sSpy} dotted><T size="sm" style={{ color: t.c.sSpyInk }}>{bench.short} <T size="sm" weight="600">{whole(spy(h))}</T></T></Key>}
         </View>}
       </View>
-      {(marks || !orderDays) && <T size="sm" tone="text2">{`▲ ${h && days.has(h.session) ? `Orders · ${ordersText(days.get(h.session)!)}` : "Weekly orders"}`}</T>}
+      {(marks || !orderDays) && <T size="sm" tone="text2">{`▲ ${h && days.has(h.session) ? `Orders · ${ordersText(days.get(h.session)!)}` : "Orders"}`}</T>}
       {caption !== null && caption !== undefined && <T size="cap" tone="text2">{caption || "\u00a0"}</T>}
       {exDiv && (note ? <T size="cap" tone="text2">{spyDividendNote(exDiv, day)}</T>
         : <Press onPress={() => setNote(true)} accessibilityLabel="SPY paid a dividend in this view. Show the note" hitSlop={8} style={{ flexDirection: "row", alignItems: "center", gap: t.space[2], minHeight: 28, alignSelf: "flex-start" }}>

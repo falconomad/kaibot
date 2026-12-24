@@ -5,9 +5,11 @@ import { parseBook } from "./lib/book";
 import { reasonText } from "./lib/multiday";
 import { homeNext, nextAction, shortNext, type NextInput } from "./lib/nextaction";
 import { decisionHead, decisionText, nextDecision } from "./lib/nextdecision";
-import { bookCheckWords, stopWords } from "./lib/portfolioview";
+import { bookCaps, bookCheckWords, limitsLine, stopWords } from "./lib/portfolioview";
 import { levelCardLines, levelOptionLines, nextOrders, ownLimits } from "./lib/rule";
-import { stopFacts, stopSection } from "./lib/stopfacts";
+import { UNKNOWN_STOPS, stopFacts, stopSection } from "./lib/stopfacts";
+import { steps } from "./lib/helpwords";
+import { WATCHDOG_TEXT } from "./lib/safetyview";
 import { RAW_BOOK } from "./pages/testkit-book";
 
 const CAL = ["2026-12-23", "2026-12-24", "2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-04", "2027-01-05"];
@@ -86,4 +88,25 @@ it("a Custom run's own limits stand at every level; one that is off is said", ()
   const own = ownLimits({ max_name_pct: 15, run_end_pct: null });
   expect(levelOptionLines("aggressive", null, own)[1]).toBe("No stock above 15%. No fall from its peak ends this rule: that limit is off.");
   expect(levelCardLines("aggressive", null, null, own).caps).toBe("No stock above 15% · no sector above 40%");
+});
+
+describe("the run's own limits and words", () => {
+  const book = parseBook(RAW_BOOK, 1)!;
+  const own = (settings: Record<string, unknown>, kind = "custom") => ({ kind, current: { settings } }) as never;
+  it("Portfolio's line names the run's own caps, says which is off, and names none while they are not known", () => {
+    expect(limitsLine(book, bookCaps("balanced"))!.text).toMatch(/of 40% allowed.* · .*of 15% allowed/);
+    expect(limitsLine(book, bookCaps("balanced", own({ level: "balanced" }, "flexible")))!.text).toMatch(/of 15% allowed/);
+    expect(limitsLine(book, bookCaps("balanced", own({ max_name_pct: 25 })))!.text).toMatch(/of 40% allowed.* · .*of 25% allowed/);
+    const off = limitsLine(book, bookCaps("balanced", own({ max_name_pct: false, max_sector_pct: false })))!;
+    expect(off.text).toMatch(/^Largest sector: .+%, its limit is off · Largest stock: .+%, its limit is off$/);
+    expect(off.near).toBe(false);
+    expect(limitsLine(book, null)!.text).toMatch(/^Largest sector: [^·]+% · Largest stock: \w+ [\d.]+%$/);
+    expect(limitsLine(book, null)!.text).not.toMatch(/allowed|limit/);
+  });
+  it("shared texts never say that the standard rule is the one that runs", () => {
+    const help = JSON.stringify(steps(UNKNOWN_STOPS));
+    expect(help).toContain("The standard rule is Trend momentum");
+    expect(help).not.toMatch(/rule running on paper is|fixed day of the week/);
+    expect(WATCHDOG_TEXT).not.toContain("Trend momentum");
+  });
 });

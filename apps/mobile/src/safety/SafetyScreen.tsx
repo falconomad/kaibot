@@ -183,7 +183,7 @@ function ThisRun({ loading, part, run, live, profile, failed, overview }: { load
         {news && <ListRow icon="eye" tone="violet" title="News check" onPress={() => setSheet("news")}
           sub={<><T size="cap" tone="text2">{v.failing[0] ? failingLine(v.failing[0]) : v.shadow[0] ? `${shadowLine(v.shadow[0])}${v.shadow.length > 1 ? ` · ${ruleName(v.shadow[0].rule)}` : ""}` : ""}</T><T size="cap" tone="text2" weight="600">{NEWS.tag}</T></>} />}
         {run.kind === "paper" && <ListRow icon="sliders" lead={hue && <IconChip icon="sliders" colors={{ c: hue.hue, l: hue.line, t: hue.tint }} tinted />} title={profile ? `Profile: ${profile.chip}` : "Profile"} sub={profile ? profileLine(profile) : failed ? "It could not be read" : "Loading"} to="/settings?s=runs" />}
-        <ListRow icon="trend" tone="violet" title="Rule" sub="Ten-year test and real-money mark" to="/rule" />
+        <ListRow icon="trend" tone="violet" title="Rule" sub="What it does and its record" to="/rule" />
         {part && <ListRow icon="list" title="Technical details" sub="Version, processes, AI cost, halts, log" expanded={tech} onPress={() => setTech(!tech)} testID="technical" />}
       </ListCard>}
       {v?.pending && !overview ? <T size="sm" tone="text2">{v.pending}</T> : null}

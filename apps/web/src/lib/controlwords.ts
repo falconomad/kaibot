@@ -88,7 +88,7 @@ export function flattenWords(o: { newRun?: boolean; /** the run's name */ name?:
 export type PauseLine = { text: string; tone: "calm" | "warn" } | null;
 
 /** The line under "Pause buying" / "Resume buying": sent, then applied (with the time the engine applied it when the
- *  page saw the change happen), and what pausing means for the weekly rule. */
+ *  page saw the change happen), and what pausing means for the rule. */
 export function pauseLine(o: { paused: boolean; pending: Overview["pending_commands"]; sentAt: string | null; appliedAt: string | null; zone?: string }): PauseLine {
   const cmd = lastPauseCommand(o.pending);
   if (cmd) {
@@ -102,7 +102,7 @@ export function pauseLine(o: { paused: boolean; pending: Overview["pending_comma
   }
   if (o.paused) {
     const when = [o.sentAt ? `sent ${clock(o.sentAt, o.zone)}` : null, o.appliedAt ? `applied by the engine ${clock(o.appliedAt, o.zone)}` : null].filter(Boolean).join(" · ");
-    return { text: `Paused${when ? ` (${when})` : ""} · ${NAME} will not buy at the next weekly orders · sales still happen`, tone: "calm" };
+    return { text: `Paused${when ? ` (${when})` : ""} · ${NAME} will not buy at the next decision · sales still happen`, tone: "calm" };
   }
   if (o.appliedAt) return { text: `Buying again (applied by the engine ${clock(o.appliedAt, o.zone)})`, tone: "calm" };
   return null;

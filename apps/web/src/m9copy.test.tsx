@@ -151,7 +151,7 @@ describe("a decision sent late (#518): from the multi_day_carry event's late_of"
     expect(n.skipped.map((x) => x.symbol)).toEqual(["NVDA", "APA"]);
     expect(n.skipped[1].text).toContain("it had no price at the last close");
     expect(planNotes(plans, carriesFrom([lateCarry()], 7), "2026-11-25")[0].text).toContain("They went out once");
-    expect(skipText("no bar at the last close", "trend_momentum", MON).again).toBe(true);
+    expect(skipText("no bar at the last close").again).toBe(true);
   });
 
   it("on the page: the plan panel says it, above the orders", () => {

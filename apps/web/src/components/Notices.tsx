@@ -114,7 +114,7 @@ export function NoticeSheetBody({ n, data, tz }: { n: Notice; data: Notices; tz?
           <span>First day of trading</span><span className="v">{dayName(n.session)}{when(n, data) === "next" || when(n, data) === "later" ? " (expected)" : ""}</span>
           {eligibleRows(n).map(([k, v]) => <Fragment key={k}><span>{k}</span><span className="v">{v}</span></Fragment>)}
         </div>
-        <p className="muted">The earliest dates, not a forecast. Trend momentum looks only at S&amp;P 500 companies, and a new company can join the index after
+        <p className="muted">The earliest dates, not a forecast. The standard rule looks only at S&amp;P 500 companies, and a new company can join the index after
           12 months of trading at the earliest.</p>
         {n.alsoBigDay && <p className="muted">{NAME} is also recording how the rest of the market moves {when(n, data) === "today" ? "today" : "on its first day"}.</p>}
       </>) : (<>

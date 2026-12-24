@@ -13,11 +13,12 @@ import { type Plan, type Sold, bookLine, parsePlan, parseSold } from "./multiday
 import { planNotes } from "./planlate";
 import { carriedToday, carryHold, currentPlans, sessionDate } from "./plantoday";
 import { poll } from "./poll";
-import { type NextOrder, type Open, SOLD_PAGE, TRADES_PAGE } from "./portfolioview";
+import { type NextOrder, type Open, SOLD_PAGE, TRADES_PAGE, bookCaps, limitsLine } from "./portfolioview";
 import { holding, noHoldings } from "./startover";
 import { useBook } from "./useBook";
 import { useExtended } from "./useExtended";
 import { useMarks } from "./useMarks";
+import { useRunProfile } from "../profiles/runs";
 
 /** `tab`: the segment on screen; `page`: the page of closed trades. */
 export function usePortfolio(run: Run, overview: Overview | undefined, tab: "open" | "closed", page: number) {
@@ -94,7 +95,10 @@ export function usePortfolio(run: Run, overview: Overview | undefined, tab: "ope
 
   const orders: NextOrder[] = withCarry.map((o) => ({ ...o, unfilled: matchU(o.rule, o.symbol, o.fillsAt) }));
   const fresh = paper && ["running", "paused"].includes(run.status) ? holdingsFreshness(live, b?.session, mk.watching, mk.pricesAt) : null;
+  // a Custom run sets its own limits: until the profile is read no limit is named
+  const rp = useRunProfile(run.id, paper).data, caps = paper && rp === undefined ? null : bookCaps(run.level, rp?.profile);
+  const sectorLimit = caps?.sectorPct !== undefined && caps.sectorPct < 100 ? caps.sectorPct : null, limits = b?.session ? limitsLine(b, caps) : null;
   const markNow = (symbol: string) => markOf(live?.live ?? live?.engine, symbol);
   return { paper, book, b, mk, ext, closed, exps, current, soldQ, sold, soldLimit, moreSold: () => setSoldLimit((n) => n + SOLD_PAGE), line, today, unmatched, hold, notes, orders, exits, live, open, from,
-    invested, pot, multiRule, expHeld, closedRows, showClosed, countKnown, none, fresh, markNow };
+    invested, pot, multiRule, expHeld, closedRows, showClosed, countKnown, none, fresh, markNow, sectorLimit, limits };
 }

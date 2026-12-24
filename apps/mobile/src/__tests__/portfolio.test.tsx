@@ -37,6 +37,15 @@ test("the holdings with their figures, biggest first; the sort puts the best res
   expect(rows()).toEqual(["NVIDIA", "Exxonmobil"]);
   expect(screen.queryByTestId("book-checks")).toBeNull(); // all is well: Safety says so, Portfolio does not repeat it
 });
+test("under the ring: a Custom run's own limits; none is named before its profile is read", async () => {
+  const profile = { id: 4, kind: "custom", name: "Mine", current: { settings: { max_name_pct: 25, max_sector_pct: false }, effective: {}, nets_off: [], market_filter_off: false } };
+  (jest.requireMock("../webapi").optionalRpc as jest.Mock).mockImplementationOnce(() => new Promise(() => {}));
+  const first = await draw(<PortfolioScreen />, { frame: makeFrame(), seeds: at(book(HELD)) });
+  expect(screen.getByText(/^Largest sector: /)).toHaveTextContent(/^Largest sector: [^·]+% · Largest stock: NVDA [\d.]+%$/);
+  await first.unmount();
+  await draw(<PortfolioScreen />, { frame: makeFrame(), seeds: [...at(book(HELD)), { key: ["runProfile", RUN.id], data: { run_id: RUN.id, profile } }] });
+  expect(screen.getByText(/^Largest sector: /)).toHaveTextContent(/%, its limit is off · Largest stock: NVDA [\d.]+% of 25% allowed$/);
+});
 test("the ring: one sentence for the picture; a chip shows one sector, its share and its companies; again shows all", async () => {
   await draw(<PortfolioScreen />, { frame: makeFrame(), seeds: at(book(HELD)) });
   const picture = screen.getByTestId("ring-picture").props.accessibilityLabel as string;
