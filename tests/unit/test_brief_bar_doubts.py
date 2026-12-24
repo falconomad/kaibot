@@ -3,6 +3,8 @@ that stock's buys (never a sale) until they clear. Before, each was a warning or
 
 from __future__ import annotations
 
+import json
+import math
 import os
 from datetime import timedelta
 
@@ -93,6 +95,27 @@ def test_a_disputed_close_holds_the_buy_until_it_is_corrected():
     assert _codes(b, _report([("AAA", old, old * 1.02)], session=d30)) == []
 
 
+@pytest.mark.parametrize("theirs", [None, "x", math.nan, 0.0, -1.0, [1.0]])
+def test_a_malformed_row_holds_its_own_stock_only(theirs):
+    b = _bars(_walk(seed=2))
+    rep = _report([("AAA", 1.0, theirs)])
+    assert _codes(b, rep) == ["second_source_disagrees"]
+    assert bd.doubts("BBB", b, SPY, None, rep) == []
+    rep["closes"] = [{"key": "AAA"}]
+    assert _codes(b, rep) == ["second_source_disagrees"] and bd.doubts("BBB", b, SPY, None, rep) == []
+
+
+@pytest.mark.parametrize("row", [None, "AAA", {}, {"key": None, "theirs": 1.0}, {"key": ["AAA"], "theirs": 1.0}])
+def test_a_row_that_names_no_stock_is_reported_and_holds_nobody(row):
+    b, c = _bars(_walk(seed=2)), float(_bars(_walk(seed=2))["c"].iloc[-1])
+    rep = _report([("AAA", c, c * 1.02)])
+    rep["closes"].insert(0, row)
+    rep["absent"] = [row]
+    assert _codes(b, rep) == ["second_source_disagrees"] and bd.doubts("BBB", b, SPY, None, rep) == []
+    assert bd.nameless(rep) == 1
+    assert _codes(_jumped(1.4), _report() | {"closes": [row]}) == ["last_close_unconfirmed"]  # it may be this one
+
+
 # ---------------------------------------------------------------- on the store, and in the live path
 
 
@@ -119,6 +142,8 @@ def test_the_store_checks_read_the_report_and_clear_with_it(store):
     os.utime(store / pc.REPORT, (later, later))
     assert (codes("AAA"), codes("BBB"), codes("CCC")) == ([], ["bars_frozen"], ["second_source_disagrees"])
     assert codes("NONE") == ["daily_bar_stale"]
+    (store / pc.REPORT).write_text(json.dumps(_report() | {"closes": ["?"]}))
+    assert codes("CCC") == [] and chk.status()["report_rows_unreadable"] == 1
     (store / pc.REPORT).write_text("[]")
     with pytest.raises(ValueError):  # the caller fails closed: `checks_failed` (LiveDaily.data_block)
         chk.stock_blocks("AAA")

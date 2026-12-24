@@ -20,12 +20,15 @@ No threshold is new. Buys of that one stock only: sales, exits and stops never a
 replaced. The words of the block name the reason, as every data check's do (`LiveDaily.data_block`); these codes are
 the engine's own and are not switchable one by one: they hold whenever the daily-data checks run
 (KAIBOT_DAILY_CHECKS_BLOCK not off). A report that cannot be read holds buys (the caller fails closed:
-`checks_failed`).
+`checks_failed`); one row of it that cannot be read holds that stock only, or, when it names none, is reported
+(`report_rows_unreadable` in the heartbeat's block).
 """
 
 from __future__ import annotations
 
 import json
+import logging
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
@@ -37,6 +40,8 @@ import pandas as pd
 from kaibot.ingest import daily_integrity, price_crosscheck
 from kaibot.ingest.daily_bars import actions_path, bars_path
 from kaibot.ingest.entry_checks import PREFIX, DailyEntryChecks, _fingerprint, sigma_jumps
+
+log = logging.getLogger(__name__)
 
 ATR_SESSIONS = 20  # the window of the ATR(20) the size is made from
 WORDS = {
@@ -73,6 +78,25 @@ def frozen(symbol: str, bars: pd.DataFrame) -> Doubt | None:
                                 "too small", symbol)
 
 
+def _number(x) -> float | None:
+    """`x` as a price (finite, above zero), else None."""
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        return None
+    return v if math.isfinite(v) and v > 0 else None
+
+
+def _rows(report: Mapping | None) -> list[Mapping]:
+    """The report's `closes` rows that name a stock. One that names none holds nobody: it is counted (`nameless`)."""
+    return [r for r in (report or {}).get("closes") or [] if isinstance(r, Mapping) and isinstance(r.get("key"), str)]
+
+
+def nameless(report: Mapping | None) -> int:
+    """How many `closes` rows name no stock. While there is one, no close counts as confirmed (`doubts`)."""
+    return len((report or {}).get("closes") or []) - len(_rows(report))
+
+
 def _compared(report: Mapping | None, day: date) -> bool:
     return bool(report) and report.get("verdict") != "UNAVAILABLE" and report.get("session") == day.isoformat() \
         and bool(report.get("compared"))
@@ -80,12 +104,14 @@ def _compared(report: Mapping | None, day: date) -> bool:
 
 def disagreement(symbol: str, bars: pd.DataFrame, report: Mapping | None) -> Doubt | None:
     """The report's close for `symbol` against the close stored now, while that session is in the ATR window."""
-    for row in (report or {}).get("closes") or []:
+    for row in _rows(report):
         if row["key"] != symbol:
             continue
+        theirs = _number(row.get("theirs"))
+        if theirs is None or not report.get("session"):
+            return Doubt("second_source_disagrees", "the second source's row for the stock cannot be read", symbol)
         b = bars.sort_values("date").tail(ATR_SESSIONS)
         ours = [float(c) for d, c in zip(b["date"], b["c"], strict=True) if str(d)[:10] == report["session"]]
-        theirs = float(row["theirs"])
         if ours and not abs(ours[0] - theirs) <= price_crosscheck.CLOSE_TOL * theirs:
             return Doubt("second_source_disagrees",
                          f"close of {report['session']} is {ours[0]:g} here and {theirs:g} at "
@@ -113,8 +139,8 @@ def doubts(symbol: str, bars: pd.DataFrame | None, spy: pd.DataFrame | None, act
     if bars is None or not len(bars):
         return []  # `daily_bar_stale` has it
     day = pd.Timestamp(max(bars["date"])).date()
-    off = {r["key"] for r in (report or {}).get("closes") or []} | set((report or {}).get("absent") or [])
-    ok = unchanged and _compared(report, day) and symbol not in off
+    off = [r["key"] for r in _rows(report)] + list((report or {}).get("absent") or [])
+    ok = unchanged and _compared(report, day) and symbol not in off and not nameless(report)
     got = (disagreement(symbol, bars, report), last_close(symbol, bars, spy, actions, ok), frozen(symbol, bars))
     return [d for d in got if d is not None]
 
@@ -131,6 +157,10 @@ class BuyChecks(DailyEntryChecks):
         rep = json.loads(raw)
         if not isinstance(rep, dict):
             raise ValueError(f"{p.name} is not a report")
+        n = nameless(rep)
+        if n and n != self.__dict__.get("_nameless"):
+            log.warning("%s: %d row(s) name no stock: left out, and no close counts as confirmed by it", p.name, n)
+        self.__dict__["_nameless"] = n
         return rep, at
 
     def stock_doubts(self, symbol: str) -> list[Doubt]:
@@ -154,4 +184,6 @@ class BuyChecks(DailyEntryChecks):
         if seen:  # absent otherwise: the heartbeat is unchanged
             out["doubts"] = [d.as_dict() for d in seen[:10]]
             out["blocked"] += len(seen)
+        if self.__dict__.get("_nameless"):
+            out["report_rows_unreadable"] = self.__dict__["_nameless"]
         return out
