@@ -14,7 +14,7 @@ export function arrivals(changes: readonly MutationRecord[]): Set<HTMLElement> {
   for (const c of changes) {
     const to = c.target as HTMLElement;
     // a part whose turn it is (components/Reserve.tsx InOrder): it was there, hidden
-    if (c.type === "attributes") { if (!to.hidden && to.matches(".in-order")) for (const n of to.children) out.add(n as HTMLElement); continue; }
+    if (c.attributeName) { if (!to.hidden && to.matches(".in-order")) for (const n of to.children) out.add(n as HTMLElement); continue; }
     if (left.has(to) || to.matches(".reserve-in")) for (const n of c.addedNodes) out.add(isEl(n) ? n : to);
   }
   // not what is gone again, and not one skeleton after another
