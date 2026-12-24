@@ -164,3 +164,26 @@ def test_one_that_was_begun_before_a_crash_is_finished_not_refused(tmp_path):
     a.eng._cmd_started(c, "new_run")
     a.eng.apply_commands()
     assert len(a.store.tables["run"]) == 2 and "refused" not in _row(a, "k")["payload"]
+
+
+@pytest.mark.parametrize("answers", [True, False])
+def test_the_brokers_clock_is_read_once_a_pass_a_failure_included(tmp_path, monkeypatch, answers):
+    """Four old commands with a broker that hangs would hold the loop for four time-outs."""
+    a = Account(tmp_path)
+    a.eng._set_run_status("paused")
+    for i in range(4):
+        send(a, "accept_reconcile", f"k{i}", OLD)
+    n, real = [], a.broker.clock
+
+    def clock():
+        n.append(1)
+        if not answers:
+            raise RuntimeError("no answer")
+        return real()
+    monkeypatch.setattr(a.broker, "clock", clock)
+    a.eng.apply_commands()
+    assert len(n) == 1
+    assert [bool(c["applied_at"]) for c in a.store.tables["command"]][-4:] == [answers] * 4
+    if not answers:
+        a.eng.apply_commands()  # asked again on the next pass
+        assert len(n) == 2

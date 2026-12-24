@@ -109,6 +109,7 @@ class Commands:
         seen: set[str] = set()
         held = False  # audit 6, E26-1: an older flatten command still waits in this pass
         unproved: list[dict] = []  # look too old, but the broker's clock could not confirm it in this pass
+        self._venue_now = None  # the broker's clock, read once in this pass (`_too_old`)
         for c in self.store.pending_commands():
             self._journal_intact()
             seen.add(str(c.get("id")))
@@ -711,12 +712,14 @@ class Commands:
             return False
         if self._cmd_began(c):
             return False
-        try:
-            venue = _clock_ts(self.broker.clock().get("timestamp"))
-        except Exception as e:
-            self._journal_intact(cause=e)
-            log.warning("command %s: the broker's clock could not be read (%s)", kind, str(e)[:160])
-            venue = None
+        if self._venue_now is None:  # once a pass, a failure included: many old commands never add up time-outs
+            self._venue_now = (None,)
+            try:
+                self._venue_now = (_clock_ts(self.broker.clock().get("timestamp")),)
+            except Exception as e:
+                self._journal_intact(cause=e)
+                log.warning("command %s: the broker's clock could not be read (%s)", kind, str(e)[:160])
+        venue, = self._venue_now
         if venue is None:
             note = "it looks more than 24 hours old, and the broker's clock cannot confirm it: tried again"
             if self._cmd_note.get(cid) != note:  # once per change, not every 10 s
