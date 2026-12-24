@@ -205,7 +205,7 @@ function Gate() {
   // A member whose profile was not made at confirmation gets it made here first (0046's kb_profile_repair, #635).
   const me = useQuery({ queryKey: ["me", session?.user.id], queryFn: api.meAtSignIn, enabled: !!session && owner.data === false,
     staleTime: Infinity, retry: 1 });
-  const answered = owner.isError || owner.fetchStatus === "paused" || (owner.data === false ? !me.isPending : !owner.isPending);
+  const answered = owner.isError || owner.fetchStatus === "paused" || (owner.data === false ? !me.isPending || me.fetchStatus === "paused" : !owner.isPending);
   useEffect(() => {
     if (entering && answered) through("in", () => setHere((h) => ({ ...h, entering: false })));
   }, [entering, answered]);
@@ -240,13 +240,15 @@ function Gate() {
   if (code || entering === "code") return signing(<MfaCode session={session} />);
   // M-4 (#1231): offline at a cold start the ownership check is paused (react-query waits for a connection), not
   // failed: say so instead of a skeleton that never ends; it runs by itself when the connection is back.
-  if (owner.isPending && owner.fetchStatus === "paused") return signing(<NotOwner failed paused retry={() => { void owner.refetch(); }} />);
+  // "Not the owner" is only half an answer: who it is then can fail or wait in the same way.
+  const who = owner.data === false ? me : owner, retry = () => { void who.refetch(); };
+  if (who.isPending && who.fetchStatus === "paused") return signing(<NotOwner failed paused retry={retry} />);
   if (owner.isPending) return <BootFrame />;
   if (owner.data === false && me.isPending) return <Skeleton variant="center" />;
   if (owner.data === false && me.data?.member) {
     return <Suspense fallback={<Skeleton variant="center" />}><Member name={me.data.name} canInvite={me.data.can_invite === true} /></Suspense>;
   }
-  if (owner.isError || owner.data === false) return signing(<NotOwner failed={owner.isError} error={owner.error} retry={() => { void owner.refetch(); }} />);
+  if (owner.isError || owner.data === false) return signing(<NotOwner failed={who.isError} error={who.error} retry={retry} />);
   return (
     <Suspense fallback={<Skeleton variant="center" />}>
     <Routes>

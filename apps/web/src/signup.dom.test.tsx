@@ -227,6 +227,18 @@ describe("a member's page", () => {
     await tap("I don't agree");
     expect(text()).toContain("Welcome, Sam");
   });
+  it.each([["nobody can say", "Failed to fetch", null, "We couldn't confirm that your answer was saved. Check"], ["the server still asks", "Failed to fetch", "asks", "Your answer wasn't saved. Check"]])("an answer whose reply was lost, %s", async (_n, message, still, words) => {
+    await page(mine({ ask: true, docs: NEW }));
+    rec.rpc.mockImplementation(async (fn) => { if (fn === "kb_my_agreement" && still) return mine({ ask: true, docs: NEW }); throw new Error(message); });
+    await tap("I don't agree");
+    expect(text(q('[role="alert"]'))).toContain(words);
+  });
+  it("an answer the server refused wasn't saved, also when the second read fails", async () => {
+    await page(mine({ ask: true, docs: NEW }));
+    rec.rpc.mockImplementation(async (fn) => { throw fn === "kb_my_agreement" ? new Error("Failed to fetch") : Object.assign(new Error("no"), { code: "42501" }); });
+    await tap("I don't agree");
+    expect(text(q('[role="alert"]'))).toContain("Your answer wasn't saved.");
+  });
   it("a delete whose reply was lost signs out only when the server says the account is gone", async () => {
     for (const member of [true, false]) {
       rec.rpc.mockReset(); rec.signOut.mockClear();

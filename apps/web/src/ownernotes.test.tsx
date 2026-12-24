@@ -101,7 +101,7 @@ describe("N9: the database out of reach is its own state", () => {
   const net = new TypeError("Failed to fetch");
   it("connection errors are; answers from the database are not", () => {
     for (const e of [net, new Error("TypeError: Load failed"), { message: "fetch failed" }, { message: "", code: "PGRST002" },
-      { message: "x", code: "08006" }, { message: "x", code: "57P01" }, new Error("HTTP 503"), new Error("Bad Gateway"), new Error("canceling statement due to statement timeout")])
+      { message: "x", code: "08006" }, { message: "x", code: "57P01" }, { message: "x", code: "PGRST001" }, new Error("HTTP 503"), new Error("Bad Gateway"), new Error("canceling statement due to statement timeout")])
       expect(dbUnreachable(e), JSON.stringify(e) + String(e)).toBe(true);
     for (const e of [Object.assign(new Error("permission denied for function"), { code: "42501" }), { message: "x", code: "PGRST202" },
       new Error("not authorised"), null, undefined, 42])

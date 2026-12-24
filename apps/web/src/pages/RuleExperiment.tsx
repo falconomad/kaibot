@@ -25,7 +25,7 @@ import "./rules.css";
 import "./ruleview.css";
 import "../components/hues.css";
 import "../components/ruleresult/ruleresult.css";
-import { said } from "../lib/writes";
+import { mayHaveArrived, writeFailed } from "../lib/errorwords";
 
 const { weeksMin: WEEKS_MIN, weeksMax: WEEKS_MAX } = EXPERIMENT;
 
@@ -43,8 +43,9 @@ export function RuleExperiment() {
   // answers the same request again instead of starting a second experiment
   const idem = useRef(newKey());
   const qc = useQueryClient();
+  const reread = () => { void qc.invalidateQueries({ queryKey: ["rule", id] }); void qc.invalidateQueries({ queryKey: ["rules"] }); };
   const go = useMutation({ mutationFn: () => rulesRpc.startRuleExperiment(id, ends, idem.current, CONFIRM_FIRST),
-    onSuccess: (r) => { if (r !== null) { void qc.invalidateQueries({ queryKey: ["rule", id] }); void qc.invalidateQueries({ queryKey: ["rules"] }); } } });
+    onSuccess: (r) => { if (r !== null) reread(); }, onError: (e) => { if (mayHaveArrived(e)) reread(); } }); // it may be requested already: show what is true now
   const level = run.level ?? "balanced";
   const lim = levelLimits(level);
   if (q.isPending) return <span className="sk sk-card" role="status" aria-label="Loading the rule" />;
@@ -75,7 +76,7 @@ export function RuleExperiment() {
         <label className="rules-tickline"><input type="checkbox" checked={tick} onChange={(e) => setTick(e.target.checked)} />
           <span>{EXPERIMENT.confirm(CONFIRM_FIRST)}</span></label>
         {go.data === null && <p className="loss" role="alert">Paper experiments need a database update that isn't applied yet. Nothing was started.</p>}
-        {go.isError && <p className="loss" role="alert">{said(go.error, experimentRefusal(go.error))}</p>}
+        {go.isError && <p className="loss" role="alert">{writeFailed(go.error, experimentRefusal(go.error))}</p>}
         {go.data != null && <p role="status"><b>Requested.</b> Nothing runs it yet: it would run on paper from {dateWord(start)} until {dateWord(ends)} once paper experiments are switched on.{" "}
 </p>}
         {/* B7-19 (#1677): the next screen is one clear step away: the rule's page, with the request's card */}

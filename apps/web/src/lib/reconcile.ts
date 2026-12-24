@@ -3,6 +3,7 @@
 // before accepting; what the screen showed goes back with the command (`shown`), and the engine accepts only if it
 // still finds exactly that at the broker.
 import { brandText, NAME } from "../brand/brand";
+import { couldNot, writeFailed } from "./errorwords";
 import { money } from "./fmt";
 import { said } from "./writes";
 
@@ -150,5 +151,5 @@ export function queueErrorText(e: unknown): string {
   if (/unknown command|command_kind_check/i.test(m)) return "This needs a database update that hasn't been applied yet (migration 0037). Nothing was sent.";
   if (/can be accepted/i.test(m)) return "This needs a database update that hasn't been applied yet (migration 0040). Nothing was sent.";
   if (/not authorised/i.test(m)) return "Only the owner can accept a difference. Nothing was sent.";
-  return said(e, `The acceptance couldn't be sent, so nothing changed. ${m}`);
+  return said(e, writeFailed(e, couldNot("Nothing was accepted", e)));
 }
