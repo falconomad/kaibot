@@ -106,6 +106,13 @@ describe("the sign-up", () => {
     expect(rec.otp).not.toHaveBeenCalled();
   });
 
+  it("no connection at the send: plain words, not the browser's", async () => {
+    rec.otp.mockResolvedValue({ error: { message: "Failed to fetch" } });
+    await open(); await toAgreement(); await tick(0); await tick(1);
+    await tap("Agree and create account");
+    expect(text(q('[role="alert"]'))).toBe("This device is offline. Nothing was sent; try again when the connection is back.");
+  });
+
   it("a text that changed meanwhile is shown again with empty boxes, before or after the send", async () => {
     for (const late of [false, true]) {
       rec.otp.mockClear(); rec.rpc.mockReset(); rec.rpc.mockResolvedValue({ required: true, ok: true, docs: DOCS });

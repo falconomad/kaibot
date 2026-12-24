@@ -9,6 +9,7 @@ import { supa } from "../lib/api";
 import { AGREE_WORDS as W, type AgreementDocs, agreementForInvite, agreementMeta, longDay, sameTexts, sections } from "../lib/agreement";
 import { TOO_MANY, isSignupRefused, takeAttempt } from "../lib/attempts";
 import { FROM_SIGNIN } from "../lib/glow";
+import { plainError } from "../lib/signinwords";
 import { AgreementText } from "../components/AgreementText";
 import { Logo } from "../components/Logo";
 import { Sheet } from "../components/Sheet";
@@ -81,7 +82,7 @@ export function SignUp({ code: first, docs: given, words, typed }: { code: strin
           emailRedirectTo: `${window.location.origin}/?${FROM_SIGNIN}` } });
         if (!error) go("sent");
         // a text published between the check and the sign-up is refused too: show it instead of blaming the email
-        else if (!isSignupRefused(error)) setErr(error.message);
+        else if (!isSignupRefused(error)) setErr(plainError(error));
         else if (await stillCurrent(docs)) setErr(words.refused);
       }
     } catch { setErr(W.notNow); }

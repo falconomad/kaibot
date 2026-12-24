@@ -11,7 +11,7 @@ import { HELD_UNKNOWN_TEXT, NOTHING_HELD_TEXT, NOT_LOADED_TEXT, TIME_LABEL, clea
 import { type DailyNote, isToday, noteLabel } from "@kaibot/shared/engineevents";
 import { dateWord, timeBoth } from "@kaibot/shared/fmt";
 import type { Freshness } from "@kaibot/shared/freshness";
-import { DWELL_MS, type Headline, SOURCE_LABEL, STATIC_ROWS, TAGS, age, fetchHeadlines, nextIndex } from "@kaibot/shared/headlines";
+import { DWELL_MS, type Headline, SOURCE_LABEL, STATIC_ROWS, TAGS, age, fetchHeadlines, newsNote, nextIndex } from "@kaibot/shared/headlines";
 import { BIG_DAY_WHY, HOW_OFTEN, KIND_LABEL, LISTING_WHY, NOTICES_EVERY, type Notice, type Notices, ONLY_INFORMS, clock, dayName, eligibleRows, fetchNotices, homeNotices, merged, noticeLine, noticesFreshness, untilText as noticeUntil, when } from "@kaibot/shared/notices";
 import { noteWords } from "@kaibot/shared/notewords";
 import { MIN, poll } from "@kaibot/shared/poll";
@@ -169,7 +169,7 @@ export function Headlines({ fresh }: { fresh: Freshness | null }) {
   const t = useTheme(), body = useHeadlineHeight(), { fontScale } = useWindowDimensions();
   // it stands above the chart: its room (the card, its edge, the count) is kept while the first answer is on its way
   if (q.isLoading) return <View testID="news-room" style={{ height: body + 2 + t.space[2] + 18 * Math.min(fontScale, MAX_SCALE) }}><Bar h={body + 2} s="box" /></View>;
-  return q.data?.length ? <HeadlineCard items={q.data} fresh={fresh} /> : null;
+  return q.data?.items.length ? <HeadlineCard items={q.data.items} fresh={newsNote(q.data, fresh, serverNow())} /> : null;
 }
 /** Every headline takes the room of the tallest (a tag and two lines), so the page below does not move when it changes. */
 function useHeadlineHeight(): number {

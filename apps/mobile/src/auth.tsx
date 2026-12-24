@@ -14,7 +14,7 @@ import { NO_ACCOUNT, TOO_MANY, isNoAccount, isSignupRefused, takeAttempt } from 
 import { cleanEmailCode } from "@kaibot/shared/emailcode";
 import { aalOf, cleanCode, codeError, needsCode } from "@kaibot/shared/mfa";
 import { APP_LINK, type OpenLink } from "@kaibot/shared/openlink";
-import { BAD_EMAIL_CODE, BAD_LINK, EMAIL_NEEDED, NO_FACTOR, REFUSED, inviteData, inviteProblem, looksLikeEmail, noConnection } from "@kaibot/shared/signinwords";
+import { BAD_EMAIL_CODE, BAD_LINK, EMAIL_NEEDED, NO_FACTOR, REFUSED, inviteData, inviteProblem, looksLikeEmail, noConnection, noNet } from "@kaibot/shared/signinwords";
 import { type Snapshot, clearSnapshot, keepSnapshot, readSnapshot } from "@kaibot/shared/snapshot";
 import { makeApi } from "../../web/src/lib/apiCore";
 import { again, noReply } from "./patient";
@@ -49,7 +49,7 @@ interface AuthApi {
 const Ctx = createContext<AuthApi | null>(null);
 
 const NOT_SET_UP = "The app is not set up: see apps/mobile/README.md.";
-export const NO_NET = "This phone is offline. Nothing was sent; try again when the connection is back.";
+export const NO_NET = noNet("phone");
 /** A request that was waited for in full may have arrived all the same. */
 export const NO_REPLY = "No answer came within 15 seconds. If you asked for a code, look at your e-mail first; then try again.";
 /** The request with the link did not get through, or the server failed on it. A `token_hash` link may be sent again; a `code`

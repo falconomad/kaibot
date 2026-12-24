@@ -1,8 +1,10 @@
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export const money = (v: number | null | undefined) => (v === null || v === undefined ? "—" : usd.format(v));
+/** 1, -1 or 0: the sign of an amount as it is written. Less than half a cent is $0.00, which has none. */
+export const moneySign = (v: number): -1 | 0 | 1 => (usd.format(Math.abs(v)) === "$0.00" ? 0 : v > 0 ? 1 : -1);
 export const signedMoney = (v: number | null | undefined) =>
-  v === null || v === undefined ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "") + usd.format(Math.abs(v));
+  v === null || v === undefined ? "—" : ["−", "", "+"][moneySign(v) + 1] + usd.format(Math.abs(v));
 export const pct = (v: number, digits = 2) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(digits) + "%";
 export const px = (v: number | null | undefined) => (v === null || v === undefined ? "—" : "$" + v.toFixed(2));
 export const tone = (v: number | null | undefined) => (!v ? "flat" : v > 0 ? "gain" : "loss");

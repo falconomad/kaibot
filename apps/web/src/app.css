@@ -919,6 +919,16 @@ svg text.axis, svg text.ct { font-size: var(--t-cap); }
    @media (hover: hover) everywhere, so a phone never keeps a hover look after a tap. With the pressed state in place
    the browser's own grey tap flash is switched off. */
 html { -webkit-tap-highlight-color: transparent; }
+/* A control reached with the keyboard stops clear of what stays on the screen: the header (its measured height, none on the
+   pages without one), and on a phone the halt bar under it and the tab bar. The rule builder adds its own bar (builder.css). */
+html { scroll-padding: calc(var(--hdr, 0px) + var(--sp-2)) 0 var(--sp-2); }
+/* what stands in that kept room itself counts as below it: else a focus on a header link would scroll the page to its top */
+:is(header.top :is(a, button, select), .haltbar) { scroll-margin: calc((var(--hdr, 0px) + var(--tap) + var(--sp-4)) * -1) 0 calc(var(--hdr, 0px) + var(--tap) + var(--sp-4)); }
+@media (max-width: 760px) {
+  html { scroll-padding-bottom: calc(var(--tab-item) + var(--sp-6) + env(safe-area-inset-bottom)); }
+  html:has(.haltbar-wrap) { scroll-padding-top: calc(var(--hdr, 0px) + var(--tap) + var(--sp-4)); }
+}
+@media (max-height: 500px) and (pointer: coarse) { html { scroll-padding-top: var(--sp-2); } header.top :is(a, button, select) { scroll-margin: 0; } }
 :is(.hold-row, .row, .more-row, .navmenu-btn, .navmenu-pop [role=menuitem]) {
   transition: background-color var(--press-out) var(--ease), color var(--press-out) var(--ease); }
 :is(.hold-row, .row, .more-row, .navmenu-btn, .navmenu-pop [role=menuitem]):active:not(:disabled) {
