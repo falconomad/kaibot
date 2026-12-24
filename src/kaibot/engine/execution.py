@@ -199,10 +199,13 @@ def name_ceiling_cut(qty: float, price: float | None, room: float | None,
     """Audit 6, R6-1 (the value cap): the book's limits at send time. `room`: the $ the name may still take
     (`gate.book_room` at `gate.send_limits`, less what every rule holds and has working, at `price`).
     None: the buy fits (or there is nothing to judge: no price, which the cash budget withholds, or no room
-    known, which the caller withholds); a `CashCut` to the whole shares that fit; else a withheld reason. Pure.
+    known, which the caller withholds); a room that is no finite number is no room (audit A3, D6);
+    a `CashCut` to the whole shares that fit; else a withheld reason. Pure.
     `what`: the limit that binds (#1559: name, gross, overnight or sector, `gate.book_room`), for the text."""
-    if room is None or not (price is not None and math.isfinite(price) and price > 0) or not math.isfinite(room):
+    if room is None or not (price is not None and math.isfinite(price) and price > 0):
         return None
+    if not math.isfinite(room):
+        return f"{WITHHELD}{what} ceiling: the room left in the book is not a number"
     if float(qty) * float(price) <= room + 1e-6:
         return None
     fit = min(int(math.floor(max(room, 0.0) / float(price) + 1e-9)), int(qty) - 1)

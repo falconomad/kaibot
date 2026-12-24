@@ -162,6 +162,17 @@ def _ok(x) -> bool:
     return isinstance(x, int | float) and not isinstance(x, bool) and math.isfinite(x) and x > 0
 
 
+# Engine audit A3, D6: an ATR(20) below this % of the price (1 basis point) is no volatility but a fault in the bars
+# (frozen or denormal numbers): shares = equity x k / ATR then has no meaning, and at 5e-324 it stopped the whole
+# build, sales included. No listed stock trades that quietly for 20 sessions. It drops that one name only.
+MIN_ATR_PCT = 0.01
+
+
+def _sizable(inst: Instrument | None) -> bool:
+    """A price and an ATR(20) the sizing can use."""
+    return inst is not None and _ok(inst.px) and _ok(inst.atr20) and inst.atr20 >= inst.px * MIN_ATR_PCT / 100
+
+
 def _qty(q) -> int:
     q = getattr(q, "qty", q)  # a number, or a ledger Sleeve
     return max(int(math.floor(float(q) + 1e-9)), 0)
@@ -299,7 +310,7 @@ class PortfolioBuilder:
                 w = t.weights[sym]
                 w = min(max(float(w), 0.0), 1.0) if isinstance(w, int | float) and math.isfinite(w) else 0.0
                 inst = market.get(sym)
-                if w > 0 and (inst is None or not _ok(inst.px) or not _ok(inst.atr20)):
+                if w > 0 and not _sizable(inst):
                     skip(key, "no_data", "price or ATR(20) missing")
                     if cur.get(key, 0) > 0:
                         fixed[key] = cur[key]  # keep it, and count it against the caps
@@ -477,7 +488,7 @@ class PortfolioBuilder:
         def size(key: Key) -> float | None:
             """shares = equity x k x weight / ATR(20), whole, under the per-name cap; None without a price or ATR."""
             inst = market.get(key[1])
-            if inst is None or not _ok(inst.px) or not _ok(inst.atr20):
+            if not _sizable(inst):
                 return None
             room = eq * lim.max_name_pct / 100
             other = sum(q * px[k[1]] for k, q in cur.items() if k[1] == key[1] and k != key)  # other sleeves
