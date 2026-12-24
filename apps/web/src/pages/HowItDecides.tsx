@@ -10,7 +10,7 @@ import { QueryClientContext } from "@tanstack/react-query";
 import { useContext, useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import { Back } from "../components/Back";
-import { ListCard, ListRow, SectionHead } from "../components/Cards";
+import { ListCard, ListLoading, ListRow, SectionHead } from "../components/Cards";
 import { Sheet } from "../components/Sheet";
 import type { RunCtx } from "../components/Shell";
 import { TILE_ICON } from "../components/Tiles";
@@ -21,7 +21,7 @@ import { NAME } from "../brand/brand";
 import { DEST } from "../routes";
 
 export function HowItDecides() {
-  const stops = useOutletContext<RunCtx | undefined>()?.stops ?? UNKNOWN_STOPS, news = newsMode(useContext(QueryClientContext)?.getQueryData<Health>(["health"])?.events), all = steps(stops, news);
+  const ctx = useOutletContext<RunCtx | undefined>(), stops = ctx?.stops ?? UNKNOWN_STOPS, news = newsMode(useContext(QueryClientContext)?.getQueryData<Health>(["health"])?.events), all = steps(stops, news), filling = !!ctx?.filling;
   const [open, setOpen] = useState<number | "words" | null>(null);
   const step = typeof open === "number" ? all[open] : null;
   return (
@@ -30,7 +30,7 @@ export function HowItDecides() {
           how kaibo decides */}
       <Back to="/more" label="More" phone><h1 className="page-title">Help</h1></Back>
       <p className="muted how-lead">{HELP_LEAD}</p>
-      <ol className="lc how-path" aria-label={HELP_LEAD}>
+      {filling ? <ListLoading rows={7} label={`Loading: ${HELP_LEAD}`} /> : <><ol className="lc how-path" aria-label={HELP_LEAD}>
         {all.map((s, i) => { const [tone, icon] = LOOK[i]; return (
           <li key={s.h} className={`tn-${tone}`}><button type="button" aria-haspopup="dialog" onClick={() => setOpen(i)}>
             <span className="how-mark" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24"><path d={TILE_ICON[icon]} /></svg></span>
@@ -43,7 +43,7 @@ export function HowItDecides() {
         <ListRow icon="clock" tone="cyan" title="What it did today" sub="Activity" to="/activity" />
         <ListRow icon="safety" tone="green" title="Whether it is running and safe" sub="Safety" to="/safety" />
       </ListCard>
-      <p className="lc-note">{HELP_FOOT}</p>
+      <p className="lc-note">{HELP_FOOT}</p></>}
       <Sheet open={open !== null} onClose={() => setOpen(null)} title={open === "words" ? "The words" : step?.h ?? ""}>
         {step?.p.map((t) => <p key={t}>{t}</p>)}
         {open === "words" && <dl className="how-words">{WORDS.map(([w, t]) => <div key={w}><dt>{w}</dt><dd>{t}</dd></div>)}</dl>}

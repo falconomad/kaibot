@@ -15,10 +15,11 @@ import { Tick } from "./Tick";
 
 export type { HoldingRowData } from "../lib/holdrows";
 
-export function TopHoldings({ rows, max, top = 3, waiting = false, from, fresh, none }: { rows: HoldingRowData[]; max: number | null; top?: number;
+export function TopHoldings({ rows, max, top = 3, waiting = false, loading = false, from, fresh, none }: { rows: HoldingRowData[]; max: number | null; top?: number;
   /** what stands in place of an empty list (lib/startover noHoldings, #1971) */ none?: { title: string; line: string };
   /** #604: how fresh the rows' figures are (lib/freshness.ts bookFreshness); nothing shows while they are live */ fresh?: Freshness | null;
   /** The first live prices are on their way: keep the place of each book row's "today" line. */ waiting?: boolean;
+  /** The book is on its way: three rows at their height, never a line that three rows then push away. */ loading?: boolean;
   /** Where the book rows' figures come from ("live" or "close"), for Tick: a change of source does not tint. */ from?: string }) {
   const moved = movers(rows, top);
   // the company names are a list of their own (lib/companies.ts), never in the first load; the line keeps its height
@@ -29,14 +30,15 @@ export function TopHoldings({ rows, max, top = 3, waiting = false, from, fresh, 
       <div className="home-head"><h2 id="hold-top-h">{rows.length ? `Holding ${rows.length}${max ? ` of ${max}` : ""}` : none?.title ?? "Holdings"}</h2>
         <Link to="/positions">{rows.length > top ? `See all ${rows.length}` : "Portfolio"}<Go /></Link></div>
       {rows.length > 0 && <FreshNote f={fresh} what="Holdings" />}
-      {rows.length > 0 && moved && <p className="muted hold-sub">Today&apos;s biggest moves</p>}
+      {rows.length > 0 && (moved || waiting) && <p className="muted hold-sub">{moved ? "Today's biggest moves" : "\u00a0"}</p>}
       {rows.length ? (
         <ul className="hold-rows">
-          {(moved ?? rows.slice(0, top)).map((r) => (
-            <HoldRow key={r.key} r={r} name={names?.(r.symbol) ?? null} waiting={waiting && !!r.book} from={from} />
+          {(moved ?? rows.slice(0, top)).map((r, i) => (
+            /* by place: another order puts new words in a row, it does not move the rows */
+            <HoldRow key={i} r={r} name={names?.(r.symbol) ?? null} waiting={waiting && !!r.book} from={from} />
           ))}
         </ul>
-      ) : none?.line ? <p className="muted" style={{ margin: 0, fontSize: "var(--t-sm)" }}>{none.line}</p> : null}
+      ) : loading ? <span className="sk hold-wait" role="status" aria-label={none?.line} /> : none?.line ? <p className="muted" style={{ margin: 0, fontSize: "var(--t-sm)" }}>{none.line}</p> : null}
     </section>
   );
 }

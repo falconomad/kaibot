@@ -3,6 +3,7 @@
 #   check:a11y    keyboard, focus, axe, at 390 and again at 360
 #   check:pwa     installable, the worker holds only the app shell, opens offline, at 390 and again at 360
 #   check:states  the audit 4 states (scripts/states/*.py: sign-in link, offline start, pot first, ...), each at its own size
+#   check:shift   nothing on a page moves while it loads: every page, slow answers in several orders, phone and desktop
 #   check:csp     the enforced Content-Security-Policy of vercel.json: every route, the worker's logo fetch, the price stream (O-11)
 # Every check runs even when one before it failed (22 Dec 2026: a failing check:mobile hid a11y, pwa and csp for days);
 # one failing check still fails the job. They are skipped only when the setup itself failed.
@@ -61,6 +62,9 @@ jobs:
       - name: check:states (the audit 4 states, one module each in scripts/states/)
         if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: PATH=/tmp/pw/bin:$PATH npm run check:states
+      - name: check:shift (no page moves while it loads, 24 Dec 2026)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: PATH=/tmp/pw/bin:$PATH npm run check:shift
       - name: check:csp (vercel.json's enforced policy in Chromium; every outside host answered locally, O-11 #1271)
         if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: PATH=/tmp/pw/bin:$PATH npm run check:csp

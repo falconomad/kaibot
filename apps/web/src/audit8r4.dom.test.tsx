@@ -65,7 +65,9 @@ describe("W11-1: no change of the day until the book is read", () => {
       expect(html).toContain("+$16,617.35 all time");
       expect(html).not.toMatch(/\$[\d,.]+ today/);
     }
-    expect(home({ seeds: [{ key: ["book", 1], data: BOOK }] })).toContain("+$210.00 today");
+    // while the live prices are on their way, the change of the day has its place and no figure
+    expect(home({ seeds: [{ key: ["book", 1], data: BOOK }] })).toContain('class="sk home-day"');
+    expect(home({ seeds: [{ key: ["book", 1], data: BOOK }, { key: ["marks"], data: null }] })).toContain("+$210.00 today");
   });
   it("a new run without a close yet has its own change", () => {
     expect(potNow(run, o, parseBook({ run_id: 1, session: null, positions: [] }, 1)).dayPnl).toBeCloseTo(16_617.35, 2);

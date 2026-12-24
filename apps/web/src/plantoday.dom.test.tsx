@@ -37,7 +37,8 @@ const CARRY_TODAY = { type: "multi_day_carry", ts: "2026-11-24T20:50:07Z", run_i
   of: "2026-11-18", carried: [["APA", 10, 0], ["XOM", 10, 0]], skipped: {}, risk_off: false } };
 const withCarry = { ...health, events: [...health.events, CARRY_TODAY] };
 const seeds = (fills: string, h: HealthResp = health) => [{ key: ["runs"], data: [run] }, { key: ["overview", 7], data: { ...overview, daily: [], segments: [], halts_today: [] } },
-  { key: ["health"], data: h }, { key: ["md-plan", 7], data: PLAN(fills) }, { key: ["trades-all", 7], data: { total: 0, rows: [] } }];
+  { key: ["health"], data: h }, { key: ["md-plan", 7], data: PLAN(fills) }, { key: ["trades-all", 7], data: { total: 0, rows: [] } },
+  { key: ["book", 7], data: null }, { key: ["equity_series", 7], data: [] }];
 
 describe("24 Nov: the 18 Nov plan is over", () => {
   it("Home: no plan, and 'market filter off' once (the trading-state line)", () => {
