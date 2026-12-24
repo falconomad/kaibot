@@ -159,6 +159,22 @@ def test_the_two_records_need_not_be_exactly_the_same(on, ratio, row):
     assert judge(b, Prices([*raw, 20.0], {row: 2.0} if row else {}), **ANY) == {"A": "stop_loss"}
 
 
+@pytest.mark.parametrize("ratio,jump", [(1.25, 1.17), (1.5, 1.4), (2.0, 1.7), (0.5, 0.62)])
+@pytest.mark.parametrize("listed", [True, False])
+def test_a_step_hidden_by_the_days_own_move_keeps_the_stop_off_for_ten_days_at_most(ratio, jump, listed):
+    b = fold(buy(1), split(2, ratio))
+    px = 100 / ratio * jump
+    raw, splits = [100.0, 100.0, *[px] * 25], {2: ratio} if listed else {}
+    first = Prices(raw[:4], splits)
+    assert judge(b, first, stop_loss=0.25) == {} and split_notes(first, 3, b.lots(R))["A"][0] is False
+    late = Prices(raw, splits)
+    assert split_notes(late, len(raw) - 1, b.lots(R)) == {}
+    fell = {"A": "trailing_stop"} if jump < 0.7 else {}  # the reverse split's day hid a real fall of 38%
+    assert judge(b, late, trailing_stop=0.3) == fell and judge(b, late, take_profit=1.0) == {}
+    fallen = Prices([*raw, 30 / ratio], splits)
+    assert judge(b, fallen, stop_loss=0.45) == {"A": "stop_loss"} == judge(b, fallen, stop_loss=0.45, take_profit=1.0)
+
+
 def test_a_list_a_day_early_and_a_halt_on_the_ex_date():
     one = fold(buy(1))
     early = [100, 100, 100, 50, 50]

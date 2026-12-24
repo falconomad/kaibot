@@ -97,7 +97,9 @@ Found by the audit of 24 Dec 2026. No level or default changes. The part sales o
   - **Booked, and the price made the step:** the price paid is right and everything is judged on it. The highest close
     and the close a stop sold half at are divided by the ratio where the price list lacks the split. The list's ratio may be
     5% and its date 10 days off.
-  - **Booked, and the price plainly did not make it** (it is still in the old shares): nothing that compares prices is judged.
+  - **Booked, and the price plainly did not make it** (it is still in the old shares, or the stock's own move that day hid
+    the step): nothing that compares prices is judged for 10 days. After that no price is in the old shares any more, and
+    it is judged on the price the ledger has.
   - **Listed, not booked yet, and the price made the step:** the price paid is divided by the ratio, only for the shares
     bought before that session. The evening's record names the stock (`splits_differ`). The stop stays on however long it lasts.
   - **Listed, not booked, and the price plainly did not make it:** there was no split; it is judged on the old shares.

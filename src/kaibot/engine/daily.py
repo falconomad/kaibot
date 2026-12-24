@@ -507,7 +507,8 @@ def split_basis(data: DailyData, k: int, j: int, basis: Basis) -> SameShares:
     """Brings the cost and the closes into the shares of session k's price. Which splits that price is after is read
     from the prices themselves (`_split_step`), not from their list of splits:
     - booked by the ledger and the price made the step: the cost is right, whether the list has the split or not;
-    - booked and the price plainly did not: it is in the old shares, nothing is judged on it;
+    - booked and the price plainly did not: it is in the old shares, nothing is judged on it, for SPLIT_NEAR_DAYS at
+      most: after that the ledger is right and that day's own move hid the step;
     - listed, not booked, and the price made the step: the cost is divided, for the shares bought before it;
     - listed, not booked, and the price plainly did not: no split, the list is wrong;
     - listed, not booked, and a step that fits neither: nothing is judged.
@@ -531,6 +532,9 @@ def split_basis(data: DailyData, k: int, j: int, basis: Basis) -> SameShares:
     lost, said = False, []
     for on, ratio, row, booked in sorted(known, key=lambda x: x[0]):
         at, sure = _split_step(data, k, j, first, on, ratio)
+        if booked and at is None and (today - on).days > SPLIT_NEAR_DAYS:
+            # by now no price is in the old shares: that day's own move hid the step
+            at = row if row is not None else next((t for t in range(first, k + 1) if data.day(t) >= on), None)
         if at != row:  # the closes go by the list: moved to the session of the step
             fixes += [(row, ratio)] if row is not None else []
             fixes += [(at, 1 / ratio)] if at is not None else []
