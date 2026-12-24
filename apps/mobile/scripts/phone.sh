@@ -392,12 +392,11 @@ expo_publish() {
   echo "https://qr.expo.dev/eas-update?slug=exp&projectId=$id&runtimeVersion=exposdk:$sdk.0.0&channel=phone"
 }
 
-# The newest code. While the phone app has a branch of its own it comes from there, afterwards from main. What the scripts
-# wrote into this copy is thrown away; .env, the keys and the app's name are kept.
+# The newest code, always from main. What the scripts wrote into this copy is thrown away; .env, the keys and the app's
+# name are kept.
 update() {
-  local b=team/mobile/ios-all top; top=$(git rev-parse --show-toplevel)
+  local b=main top; top=$(git rev-parse --show-toplevel)
   git -C "$top" fetch -q --prune origin || stop "GitHub did not answer. Check the internet connection and run this again."
-  git -C "$top" rev-parse -q --verify "refs/remotes/origin/$b" >/dev/null || b=main
   git -C "$top" checkout -q -f -B "$b" "origin/$b"
   say "This is the newest kaibo for the phones now ($(git -C "$top" log -1 --format='%h, %cd' --date=format:'%d %b %H:%M'), from $b)."
   exit 0
