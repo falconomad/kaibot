@@ -15,7 +15,8 @@
 --    for its members only. A new member needs a row here (docs/ops/pit_universe.md, with its sector).
 -- 3) `kaibot.run_profile_stocks` (new), called at the end of `kaibot.run_profile_check` (0103's body, one line changed): a
 --    version with `universe = list` is saved with the list's stocks in `universe_symbols`. A later change or deletion of
---    the list changes no saved version and no run; the next save takes the list as it is then. Refused in words (22023):
+--    the list changes no saved version and no run. A save without the stocks takes the list as it is then (the rule
+--    builder); one that sends the stored stocks along keeps them (a change of the level alone). Refused in words (22023):
 --    fewer than 5 stocks after the never-hold ones, or a stock that is not in `kaibot.profile_stock`.
 -- No saved profile changes: none can have `list` or `picked` before this file. No delete, drop or truncate.
 --
@@ -135,7 +136,8 @@ declare
   bad text[];
 begin
   if p_kind <> 'custom' or coalesce(how, '') not in ('list', 'picked') then return p_settings; end if;
-  if how = 'list' then  -- run_profile_check has found it among the owner's own
+  if how = 'list' and jsonb_array_length(coalesce(nullif(p_settings->'universe_symbols', 'null'), '[]')) = 0 then
+    -- run_profile_check has found it among the owner's own
     select l.symbols into got from kaibot.ticker_list l where l.id = (p_settings->>'universe_list_id')::numeric;  -- 3.0 is 3, as in run_profile_check
   else
     select array_agg(x.s order by x.i) into got

@@ -121,11 +121,12 @@ export function netsOff(caps: Capabilities, eff: Settings): string[] {
 }
 
 /** What the save sends: only the settings that differ from Kaibo default at the chosen level (absent = default). What
- *  the engine does not use is default in `effective`, so it is never sent. */
+ *  the engine does not use is default in `effective`, so it is never sent. A list goes without its stocks: the server then
+ *  copies them as they are now (0119); sent along, the stored copy stays (a level change). */
 export function payload(caps: Capabilities, draft: Settings, keys: Set<string> = customKeys(caps)): Settings {
   const eff = effective(caps, draft), lv = levelOf(eff), out: Settings = {};
   for (const f of caps.fields) {
-    if (!keys.has(f.key)) continue;
+    if (!keys.has(f.key) || (f.key === "universe_symbols" && eff.universe === "list")) continue;
     if (!same(eff[f.key], defaultFor(f, lv))) out[f.key] = eff[f.key];
   }
   return out;

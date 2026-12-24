@@ -32,7 +32,8 @@ export function useCustom(caps: Capabilities, start: Settings, opts: { id: numbe
   const idem = useRef<Sent | null>(opts.sent ?? null), keep = (s: Sent | null) => { idem.current = s; opts.onSent?.(s); };
   /** what the saves without an answer held, until one is answered: a stored version with these settings is this page's own */
   const unsure = useRef<Settings[]>(opts.sent ? [opts.sent.settings] : []);
-  const alike = (a: Settings, b: Settings) => changed(caps, effective(caps, a), effective(caps, b)).length === 0;
+  // the stocks of a list are the server's copy, never what was sent: they do not tell two saves apart
+  const alike = (a: Settings, b: Settings) => changed(caps, effective(caps, payload(caps, a)), effective(caps, payload(caps, b))).length === 0;
   const own = (stored: Settings) => unsure.current.some((s) => alike(s, stored));
   const eff = useMemo(() => effective(caps, draft), [caps, draft]);
   const title = typeof opts.name === "function" ? opts.name(eff) : opts.name;

@@ -80,8 +80,12 @@ def test_a_list_is_copied_into_the_version_and_later_changes_wait_for_the_next_s
 
     make_list("mine 0119", [*FIVE[:4], "CVX", "KO"])  # the owner edits the list: the running version stays
     assert engine()["settings"]["universe_symbols"] == FIVE
-    q = do_save("custom", "list 0119 b", {**want, "universe_symbols": FIVE}, pid=p["id"])  # what the client read back
-    assert q["version"] == 2 and q["settings"]["universe_symbols"] == [*FIVE[:4], "CVX", "KO"]
+    q = do_save("custom", "list 0119 b", {**want, "universe_symbols": FIVE, "level": "conservative"}, pid=p["id"])
+    assert q["version"] == 2 and q["settings"]["universe_symbols"] == FIVE  # a level change sends the stored copy: kept
+    e = save_err("custom", "list 0119 b", {**want, "universe_symbols": [*FIVE, "ZZZZZ"]}, pid=p["id"])
+    assert "no daily prices for ZZZZZ" in e
+    q = do_save("custom", "list 0119 b", want, pid=p["id"])  # the builder's save
+    assert q["version"] == 3 and q["settings"]["universe_symbols"] == [*FIVE[:4], "CVX", "KO"]
 
     psql(f"delete from kaibot.ticker_list where id = {n};", role=None)
     assert engine()["settings"]["universe_symbols"] == [*FIVE[:4], "CVX", "KO"]

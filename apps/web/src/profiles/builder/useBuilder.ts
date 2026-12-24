@@ -16,7 +16,7 @@ import { freeName } from "../useStart";
 import { draftNow, draftOf, dropDraft, keepDraft, useDrafts, type Draft, type ListDraft } from "./drafts";
 import { withBuilder } from "./fields";
 import { STEPS, autoName, lines, ownRuleLive, stepIndex, stepOfKey } from "./model";
-import { notUsed } from "./words";
+import { notUsed, wholeIndex } from "./words";
 
 /** What every step gets. `wide`: two columns and the rail (a computer). */
 export interface B { caps: Capabilities; c: ReturnType<typeof useCustom>; ctx: RowCtx; busy: boolean; lists: ListRef[]; listsState: "loading" | "failed" | "ready"; wide: boolean; editing: boolean; /** the stock list that is not saved yet */ list: ListDraft | null; keepList: (l: ListDraft | null) => void }
@@ -110,7 +110,7 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
   const unused = at === 0 || last ? notUsed(caps, c.draft, true) : null;
   const notes = [
     ...(unused ? [unused] : []),
-    ...(missed.length && (at === 0 || last) ? [`Not in this rule yet: ${missed.join(", ")}. ${missed.length > 1 ? "They arrive" : "It arrives"} with the next ${NAME} release.`] : []),
+    ...(missed.length && (at === 0 || last) ? [`Not in this rule yet: ${missed.join(", ")}. ${missed.length > 1 ? "They arrive" : "It arrives"} with the next ${NAME} release.${wholeIndex(missed)}`] : []),
     ...(left.length && (at === 0 || last) ? [`Not taken from your words: ${left.join(", ")}. Set ${left.length > 1 ? "them" : "it"} on the steps, or leave the safe values.`] : []),
     ...(list1?.open && last ? [`Your stock list${list1.name.trim() ? ` “${list1.name.trim()}”` : ""} is not used yet: go to Stocks and press “Save list and use it”.`] : []),
     ...(!saved && touched && had.current && !here && !gone.current ? ["This draft was saved or deleted in another tab. Saving it here makes another rule."] : []),

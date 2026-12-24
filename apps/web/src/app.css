@@ -221,7 +221,7 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
    bare icon has its own look and no shadow. The :where() keeps this as weak as `button`, so a page's own rule wins; .btn stands bare, or the base rule above would
    keep its outline. */
 button:where(.primary, .danger:not(.lc-row), .destructive, .btn, .chip-btn, .chart-table-btn, .full, .full-sm, .ctl-back, .rm-quiet, .rules-more,
-  :not([class], [role], .seg *, .range *, .tabs *, .levels *, .lc-head > *, .cp-path *, .cp-rail *, .rb-wall *, .rb-play > *, .how-path *)), .btn {
+  :not([class], [role], .seg *, .range *, .tabs *, .levels *, .lc-head > *, .cp-path *, .cp-rail *, .how-path *)), .btn {
   border: 0; background-color: var(--raised); box-shadow: var(--lift); }
 :is(button, a.btn).primary { background-color: var(--main-2); background-image: var(--face-main); box-shadow: var(--lift-main); color: var(--on-main); }
 button.primary:has(> .lc-ic) { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); }
@@ -231,7 +231,7 @@ button.destructive { background-color: var(--end-2); background-image: var(--fac
 @media (hover: hover) { :is(button, a.btn).primary:hover:not(:disabled) { background-image: var(--hover-shade), var(--face-main); }
   button.destructive:hover:not(:disabled) { background-image: var(--hover-shade), var(--face-end); } }
 button:where(.primary, .danger:not(.lc-row), .destructive, .btn, .chip-btn, .chart-table-btn, .full, .full-sm, .ctl-back, .rm-quiet, .rules-more,
-  :not([class], [role], .seg *, .range *, .tabs *, .levels *, .lc-head > *, .cp-path *, .cp-rail *, .rb-wall *, .rb-play > *, .how-path *)):active:not(:disabled), a.btn:active {
+  :not([class], [role], .seg *, .range *, .tabs *, .levels *, .lc-head > *, .cp-path *, .cp-rail *, .how-path *)):active:not(:disabled), a.btn:active {
   box-shadow: var(--press); transition-duration: 0s; }
 @media (forced-colors: active), (prefers-contrast: more) { button:where(.primary, .danger:not(.lc-row), .destructive, .btn, :not([class], [role])), :is(button, a).btn { border: 1px solid; } }
 button:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
@@ -341,7 +341,6 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--sea); }
   /* a date or an amount is one piece: "Nov 4, 2026" never breaks after the comma (Settings' runs) */
   table.list td.num { white-space: nowrap; }
   /* a run's name ("Paper 1") is one piece too */
-  table.list td.run-name, table.list td.run-status { white-space: nowrap; }
   .tabbar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-tabbar);
     padding: var(--sp-2) var(--sp-1) calc(var(--sp-2) + env(safe-area-inset-bottom)); background: var(--paper); border-top: 1px solid var(--surface-2); }
   .tabbar a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-1); min-height: var(--tab-item);
@@ -391,7 +390,6 @@ tr.click:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; 
 .exp { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); vertical-align: middle; }
 .exp-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-tag); }
 .exp-limits { font-size: var(--t-cap); font-weight: 400; }
-.exp-rule + .exp-rule { border-top: 1px solid var(--rule); margin-top: var(--sp-3); padding-top: var(--sp-3); }
 .exp-ended { margin: var(--sp-3) 0 0; padding: var(--sp-3) var(--sp-3); border-radius: var(--r-input); font-size: var(--t-sm); border: 1px solid var(--warn-line); }
 .exp-note { margin: var(--sp-3) 0 0; padding: var(--sp-3) var(--sp-3); border-radius: var(--r-input); font-size: var(--t-sm); background: var(--surface-2); }
 
@@ -441,15 +439,12 @@ main > * { min-width: 0; max-width: 100%; }
 /* mobile audit (4 Dec 2026): a meter's figure ("−0.62% / −1.50%") is one piece. Where it does not fit beside its label
    (320 px) it moves under the label whole, instead of breaking after the slash */
 .meter .row { flex-wrap: wrap; } .meter .row .num { white-space: nowrap; }
-.more-list { display: flex; flex-direction: column; padding: var(--sp-1) 0; }
 /* S7-26 (#1659): Settings' sections; the runs and the levels as stacked rows (no table to cut at 390 px) */
-.set-row-main { display: flex; flex-direction: column; min-width: 0; gap: var(--sp-hair); } .set-row-main .muted { font-size: var(--t-sm); }
 .more-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: var(--row); padding: var(--sp-2) var(--sp-5); color: var(--text);
   border-top: 1px solid var(--line); transition: background-color var(--d-fast) var(--ease); }
 button.more-row { width: 100%; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; text-align: left; font: inherit; } /* S7-23: a row that opens a sheet */
 .more-row:first-child { border-top: 0; } @media (hover: hover) { .more-row:hover { background: var(--surface-2); color: var(--text); } }
 .more-row > span { display: flex; flex-direction: column; min-width: 0; } .more-row .muted { font-size: var(--t-sm); }
-.more-signout { align-self: flex-start; }
 
 /* bottom sheet: transform and opacity only; height never animates */
 /* v4 PR 7, #1662: the sheet arrives on a real spring (--ease-spring, v4tokens.css: about 2.8% overshoot, settled in

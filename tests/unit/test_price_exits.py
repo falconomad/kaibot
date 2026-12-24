@@ -5,12 +5,12 @@ from __future__ import annotations
 
 import math
 from dataclasses import replace
-from datetime import date
+from datetime import UTC, date, datetime, time, timedelta
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from test_live_daily import I0, I1, POL, Harness, reference, venue_fills, venue_orders
+from test_live_daily import I0, I1, NY, POL, Harness, _stamped_store, reference, venue_fills, venue_orders
 from test_live_daily import data as _data
 from test_side_runs import Server, custom, evening
 from test_side_runs import fx as _fx
@@ -321,3 +321,45 @@ def test_a_side_run_sells_what_the_replay_sells(fx, monkeypatch):
     fills = [(x["symbol"], x["side"], x["qty"]) for day in srv.days[1] for x in day["ledger"] if x["kind"] == "fill"]
     assert any(f["side"] == "sell" for f in ref.fills)
     assert fills == [(f["symbol"], f["side"], f["qty"]) for f in ref.fills]
+
+
+def test_a_side_run_asks_for_a_view_back_to_its_oldest_buy(fx, monkeypatch):
+    d, i0 = fx
+    monkeypatch.setattr(ld.StoreLoader, "LOOKBACK_DAYS", 5)
+
+    class Load:
+        view_from = "unset"
+
+        def __call__(self, day, now):
+            asked.append(self.view_from)
+            return ld.as_of(d, d.index_of(day))
+
+    for kw, wants in (({"stop_loss_pct": 40}, True), ({}, False)):
+        asked: list = []
+        srv = Server(custom(d, i0, **kw))
+        evening(srv, d, i0 + 6, loader=Load())  # buys on the way
+        first = min(p["entry"] for p in srv.runs[1]["state"]["positions"])
+        asked.clear()
+        evening(srv, d, i0 + 7, loader=Load())
+        assert asked == [date.fromisoformat(first) - timedelta(days=60) if wants else None]
+
+
+def test_a_longer_view_is_judged_over_the_usual_days_only(tmp_path, monkeypatch, caplog):
+    """One old bad bar of SPY or of a held stock must not stop every decision, nor take that stock's stops away."""
+    monkeypatch.setattr(ld.StoreLoader, "LOOKBACK_DAYS", 300)
+
+    def edit(sym, df):
+        if sym in ("SPY", "P24"):
+            df.loc[20, "h"] = df.loc[20, "l"] / 2  # impossible: the high below the low
+        return df
+
+    uni, d = _stamped_store(tmp_path, edit=edit)
+    k = d.day(len(d.dates) - 1)
+    now = datetime.combine(k, time(20, 30), NY).astimezone(UTC)
+    load = ld.StoreLoader(tmp_path, uni, mode="today")
+    usual = load(k, now)
+    assert "read for a stock held that long" not in caplog.text
+    load.view_from = d.day(2)
+    longer = load(k, now)
+    assert longer.dates[0] == d.dates[2] < usual.dates[0] and "P24" in longer._col and not longer.dropped
+    assert "read for a stock held that long" in caplog.text and "SPY" in caplog.text
