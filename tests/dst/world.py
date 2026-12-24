@@ -3738,6 +3738,9 @@ class Checker:
         # read a buy waits for: the book must hold nothing the decision dropped, and may lack what it would buy
         no_buys = no_buys or (bool(self.lost_waits.get(w.s.heal_day))
                               and any(f == "endpoint_down" and what == "order kept" for _, f, what in w.broker.log))
+        # soak of 24 Dec 2026 (seed 16091797): the evening before the last session is held until the owner's word, which
+        # comes after the last send: a buy that session would carry waits by design (fail closed), as above
+        no_buys = no_buys or (w.nights is not None and w.nights.unread_through(w.week.sessions[-1]))
         # audit 2, 5.20: a cash merger took a name off the market: no decision can hold it any more; audit 3, E-2:
         # nor a ticker the company no longer uses (the venue refuses its buy; the daily store still has its column)
         wanted = tuple(s for s in w.s.wanted(w.decidable) if s not in w.broker.merged and s not in w.broker.renamed

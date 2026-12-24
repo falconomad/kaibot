@@ -59,6 +59,8 @@ describe("a command that waits or was refused (#427, #440)", () => {
     expect(say("new_run", "shares_due")).toBe("The new run is waiting: everything it could sell is sold, but Alpaca has not delivered the shares from a merger or ticker change yet. It starts after one full trading day at the latest");
     expect(say("flatten_and_stop", "booking_failed")).toContain("a merger or spin-off could not be booked yet");
     expect(say("flatten_and_stop", "constructor")).toContain("a last check is not done yet");
+    expect(say("flatten_and_stop", "failed")).toBe("Sell everything did not go through yet: the engine tries again every few seconds, buys are blocked");
+    expect(say("pause", "failed")).toBe("Pause did not go through yet: the engine tries again every few seconds, buys are blocked");
     expect(say("flatten_and_stop", 5)).toBe("Sell everything is waiting: the sale is not complete yet, buys are blocked");
   });
   it("refused: a known kind is named, an unknown one is never echoed", () => {

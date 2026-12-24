@@ -48,6 +48,8 @@ export function commandEventText(type: string, p: Payload): string | null {
   if (type === "command_waiting") {
     // #2148: `state` says that nothing is left to sell and what the run's end waits for (engine/commands.py)
     const state = str(p?.state);
+    if (state === "failed")  // the soak of 24 Dec: an error on the way; the command stays and is carried out again
+      return `${kind === "pause" ? "Pause" : "Sell everything"} did not go through yet: the engine tries again every few seconds, buys are blocked`;
     if (state) {
       const what = kind === "new_run" ? "The new run is waiting" : "Sell everything is waiting";
       const why = state === "record_unread" ? "Alpaca's record of mergers and spin-offs can't be read yet"
