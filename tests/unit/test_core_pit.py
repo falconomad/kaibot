@@ -345,7 +345,9 @@ def test_the_control_copies_the_rules_positions_and_matches_its_exposure(today, 
     assert seen == list(range(1, 13)) and c["kind"] == "exposure_matched" and c["runs"] == 12
     assert r["simulated_strategy_sharpe"] == pytest.approx(r["strategy_sharpe"], abs=1e-9)  # the replay is the rule
     assert c["committed_exposure_gap_pts"]["max"] <= 2.0 and c["matched"]  # the same money at work, within 2 points
-    assert c["sharpe_percentile"] == min(c["sharpe_percentile_rule_run"], c["sharpe_percentile_replayed_names"])
+    copied = min(c["sharpe_percentile_rule_run"], c["sharpe_percentile_replayed_names"])
+    assert c["sharpe_percentile_copied_weights"] == copied
+    assert c["sharpe_percentile"] == min(copied, c["own_volatility"]["sharpe_percentile"])  # decision 33
     again = mc.exposure_matched_control(m, POL, spec, book, rule, I0, i1, runs=12, seed=3)
     assert again["sharpe"] == c["sharpe"] and len(set(c["sharpe"])) > 1  # seeded, and the names do differ
     # one random portfolio, opened up: same entry and exit sessions as the rule, names from the eligible pool

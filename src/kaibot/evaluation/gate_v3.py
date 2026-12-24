@@ -46,6 +46,12 @@ D, decision 24 section 8.3) B2 also needs the book's maximum drawdown no deeper 
 times SPY's over the same sessions; the loader refuses a missing ceiling or one above 1.1 (it may only be tightened).
 The chance test of gate v3.1 still has to hold as well.
 
+S3's second control (decision 33, 24 Dec 2026, engine audit A1-D2): a random portfolio that copies a
+volatility-sized rule's weights onto other names is wilder than the rule for a reason that is not stock picking, so
+each one is also played with its names sized by their own ATR. Both percentiles are printed and the LOWER is judged.
+A run made on or after `sleeve.s3_control.own_volatility_from` without the second control has S3 unknown; an older
+run is read as before. It only adds a hurdle, so no verdict turns from fail to pass.
+
 Every series is cut to the research window first. Sessions in the hold-out are dropped before any number is
 computed and are counted in the report (`sessions_in_holdout_dropped`).
 """
@@ -57,7 +63,7 @@ import math
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -100,6 +106,7 @@ SENSITIVITY_BLOCKS = (60, 120)
 # sleeve fills intraday by design and is not held to it
 FILL_KEY = "fill"
 EVIDENCE_BUDGET_MAX_PCT = 10.0  # decision 16 s.14: all evidence-based sleeves of a book; config may only lower it
+OWN_VOLATILITY_FROM = date(2026, 12, 24)  # decision 33: from this day a run needs S3's second control
 SCORABLE_CONTROLS = ("candidate_pool", "random_timing")
 
 
@@ -227,6 +234,12 @@ class GateV3:
         if isinstance(share, bool) or not isinstance(share, int | float) or not 0.0 <= float(share) <= 0.005:
             raise ValueError("config/gate_v3.yaml: s3_control.unfilled_slots_max_share must be in [0, 0.005] "
                              "(decision 18 section 8; it may only be lowered)")
+        if s3c.get("judged_control") != "lower_of_copied_weights_and_own_volatility" \
+                or type(s3c.get("own_volatility_from")) is not date \
+                or s3c["own_volatility_from"] > OWN_VOLATILITY_FROM:
+            raise ValueError("config/gate_v3.yaml: s3_control needs judged_control: lower_of_copied_weights_and_"
+                             "own_volatility and own_volatility_from: a date, 2026-12-24 or earlier (decision 33; "
+                             "it may only be tightened)")
         if (s3c.get("holm_inputs") or "final_requires") != "final_requires":
             raise ValueError("config/gate_v3.yaml: s3_control.holm_inputs must be final_requires (decision 18 s.8)")
         needs = cfg["holdout_check"].get("clean_needs", ["first_run_after_freeze", "design_saw_holdout_false"])
@@ -389,6 +402,15 @@ def control_numbers(control: Any) -> dict | None:
     elif pct is not None and runs and (p is None or "sharpe_percentile" in c):
         # only a percentile rounded to 0.1 is stored: the count can be off by one at 2,000 runs
         p = p_from_percentile(float(pct), runs)  # the percentile used (the lower of the two) decides
+    # A1-D2 (decision 33): the same draws sized by their own volatility; the harder of the two is judged
+    ov = c.get("own_volatility") if isinstance(c.get("own_volatility"), Mapping) else {}
+    copied = {"percentile": c.get("sharpe_percentile_copied_weights", pct)}
+    ov_pct = ov.get("sharpe_percentile", c.get("own_volatility_percentile", inner.get("own_volatility_percentile")))
+    ov_p = ov.get("p_value", c.get("own_volatility_p_value", inner.get("own_volatility_p_value")))
+    if ov_pct is not None and pct is not None:
+        pct = min(float(pct), float(ov_pct))
+    if ov_p is not None and p is not None:
+        p = max(float(p), float(ov_p))
     gap = c.get("committed_exposure_gap_pts") if isinstance(c.get("committed_exposure_gap_pts"), Mapping) else {}
     unfilled = inner.get("unfilled", c.get("unfilled"))
     return {"percentile": None if pct is None else float(pct), "runs": runs, "matched": bool(c.get("matched")),
@@ -396,6 +418,8 @@ def control_numbers(control: Any) -> dict | None:
             "slots": c.get("slots", inner.get("slots")), "unfilled": None if unfilled is None else int(unfilled),
             "exposure_gap_max_pts": gap.get("max"), "exposure_tolerance_pts": c.get("exposure_tolerance_pts"),
             "p_value": None if p is None else float(p), "kind": c.get("kind"),
+            "percentile_copied_weights": None if copied["percentile"] is None else float(copied["percentile"]),
+            "percentile_own_volatility": None if ov_pct is None else float(ov_pct),
             "pool": c.get("pool", inner.get("pool")),
             "drawdown_percentile": c.get("drawdown_percentile", inner.get("drawdown_percentile"))}
 
@@ -845,8 +869,11 @@ def s2(gate: GateV3, active: pd.Series, costs: pd.Series | None) -> dict:
 
 
 def s3(gate: GateV3, rule: str, control: Any, other_family_p: Mapping[str, float | None] | None = None,
-       control_source: str | None = None) -> dict:
+       control_source: str | None = None, run_at: datetime | None = None) -> dict:
     """Skill against chance: the control's p-value, Bonferroni inside the family, Holm across the families.
+
+    run_at: when the run was made. From `own_volatility_from` on, a selection rule's control must hold the second,
+    own-volatility control (decision 33); without it S3 is unknown.
 
     control_source: what the control drew from, when the control itself does not say (reports written before
     decision 16): one of the `existing_control` values of config/gate_v3.yaml."""
@@ -870,6 +897,12 @@ def s3(gate: GateV3, rule: str, control: Any, other_family_p: Mapping[str, float
     if kind == "timing" and (n.get("kind") or "").startswith("random_timing"):
         drew = "random_timing"
     n["drew_from"] = drew
+    since = c["own_volatility_from"]
+    limit.update(judged_control=c["judged_control"], own_volatility_from=since.isoformat())
+    if kind != "timing" and n["percentile_own_volatility"] is None and run_at is not None \
+            and _utc(run_at).date() >= since:
+        return _mark(None, n, limit, "the control has no random portfolios sized by their own volatility, which a "
+                                     f"run made on or after {since} needs (decision 33)")
     if n["runs"] < limit["runs_min"]:
         return _mark(None, n, limit, f"{n['runs']} runs, {limit['runs_min']} needed")
     ok, how = control_matched(gate, n)  # #704: within the pre-registered tolerance
@@ -1006,10 +1039,11 @@ def active_sharpe_ann(gate: GateV3, rule: str, account: Account, tbill: pd.Serie
 
 
 def _marks_s1_to_s4(gate: GateV3, rule: str, kind: str, acc: Account, tbill, registry, other_family_p,
-                    control_source, primary: Mapping[str, Any] | None = None) -> tuple[dict, dict]:
+                    control_source, primary: Mapping[str, Any] | None = None,
+                    run_at: datetime | None = None) -> tuple[dict, dict]:
     a = active_return(gate, kind, acc, tbill)
     marks = {"s1": s1(gate, a["active"]), "s2": s2(gate, a["active"], a["costs"]),
-             "s3": s3(gate, rule, acc.control, other_family_p, control_source),
+             "s3": s3(gate, rule, acc.control, other_family_p, control_source, run_at),
              "s4": s4(gate, rule, a["active"], registry, primary)}
     if kind == "timing" and acc.intraday_fills and acc.intraday_exposure is None:
         # #876 (S-7): the benchmark would hold T-bills for a rule that was in SPY during the day
@@ -1051,7 +1085,9 @@ def evaluate_sleeve(gate: GateV3, *, rule: str, account: Account, pit_account: A
     control_source = control_source or (entry or {}).get("existing_control")
     first_logged = [t for t in (first_run_at and _utc(first_run_at), _first_logged(registry, [rule])) if t]
     primary = primary_status(gate, rule, prereg, min(first_logged) if first_logged else None, primaries)
-    marks, a = _marks_s1_to_s4(gate, rule, kind, account, tbill, registry, other_family_p, control_source, primary)
+    made = _parse_time((source or {}).get("run_at")) or first_run_at  # when this run was made (S3's second control)
+    marks, a = _marks_s1_to_s4(gate, rule, kind, account, tbill, registry, other_family_p, control_source, primary,
+                               made)
     tier = gate.tier(rule)
     required = list(gate.evidence.get("marks_required") or ("s1", "s2", "s5", "s6")) \
         if tier == "evidence_based" else ["s1", "s2", "s3", "s4", "s5", "s6"]
@@ -1060,7 +1096,7 @@ def evaluate_sleeve(gate: GateV3, *, rule: str, account: Account, pit_account: A
         got, where = {k: v["met"] for k, v in marks.items()}, "this run is on the point-in-time universe"
     elif pit_account is not None and pit_account.universe == want:
         got = {k: v["met"] for k, v in _marks_s1_to_s4(gate, rule, kind, pit_account, tbill, registry,
-                                                        other_family_p, control_source, primary)[0].items()}
+                                                        other_family_p, control_source, primary, made)[0].items()}
         where = "a second run on the point-in-time universe"
     else:
         got, where = None, ""
@@ -1688,6 +1724,9 @@ def render_sleeve(rep: dict) -> str:
     if n3.get("p_value") is not None:
         line = (f"- Control: percentile {n3['percentile']:.1f} of {n3['runs']} runs, p {n3['p_value']:.4f}, drew "
                 f"from {n3.get('drew_from') or 'an unstated pool'}")
+        if n3.get("percentile_own_volatility") is not None:
+            line += (f" (the lower of two: weights copied from the rule {n3['percentile_copied_weights']:.1f}, names "
+                     f"sized by their own volatility {n3['percentile_own_volatility']:.1f})")
         if n3.get("holm_adjusted") is not None:
             line += (f"; family p {n3['family_p']:.4f} ({n3['family_members']} rules in the family), Holm-adjusted "
                      f"{n3['holm_adjusted']:.4f} over {m['s3']['limit']['families']} families; "

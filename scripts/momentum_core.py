@@ -508,7 +508,8 @@ def run_version(a: argparse.Namespace) -> None:
             safe = label.replace("|", "_")
             (out / tag / f"control_{safe}.json").write_text(json.dumps(c["control_result"], indent=1, default=str))
         by_label[label]["control"] = {k: c.get(k) for k in ("kind", "runs", "sharpe_percentile", "cagr_percentile",
-                                                            "median", "matched", "committed_exposure_gap_pts")}
+                                                            "median", "matched", "committed_exposure_gap_pts",
+                                                            "sharpe_percentile_copied_weights", "own_volatility")}
     for exposure in mc.EXPOSURES if a.entries_control_runs > 0 else ():
         label = run_label(spec.name, "base", 1.0, exposure, "hold")
         book, rule = books[label]

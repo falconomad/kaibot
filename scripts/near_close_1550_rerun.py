@@ -68,7 +68,8 @@ SET = "near_close_1550"
 CONTROL_SEED = 127  # daily_report.report's seed
 EQUITY0 = 100_000.0  # run_daily's default pot, the control's too
 CONTROL_KEYS = ("kind", "runs", "sharpe_percentile", "cagr_percentile", "median", "matched",
-                "committed_exposure_gap_pts", "cost_model", "sharpe_p_value")  # as daily_report.report stores it (S6-4)
+                "committed_exposure_gap_pts", "cost_model", "sharpe_p_value",
+                "sharpe_percentile_copied_weights", "own_volatility")  # as daily_report.report stores it (S6-4)
 NOT_VENUE = ("cash_in_lieu", "delisted", "end_of_data", "protective_stop")  # ledger entries and stops, not orders
 
 

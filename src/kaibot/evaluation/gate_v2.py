@@ -179,7 +179,7 @@ def mark_3(gate: GateV2, random: Any) -> dict:
     r = random.to_dict() if hasattr(random, "to_dict") else dict(random)
     numbers = {k: r.get(k) for k in ("percentile", "percentile_simulated", "runs", "strategy_sharpe",
                                      "simulated_strategy_sharpe", "random_median", "random_p90", "matched",
-                                     "unfilled")}
+                                     "unfilled", "own_volatility_percentile")}
     if int(r.get("runs") or 0) < m["random_runs_min"]:
         return _mark(None, numbers, limit, f"{r.get('runs')} runs, {m['random_runs_min']} needed")
     if not r.get("matched", False):
@@ -187,6 +187,8 @@ def mark_3(gate: GateV2, random: Any) -> dict:
     used = float(r["percentile"])
     if r.get("percentile_simulated") is not None:  # the rule's own names through the control's simulator
         used = min(used, float(r["percentile_simulated"]))
+    if r.get("own_volatility_percentile") is not None:  # A1-D2 (decision 33): the lower control counts
+        used = min(used, float(r["own_volatility_percentile"]))
     numbers["percentile_used"] = used
     met = used >= m["random_percentile_min"]
     return _mark(met, numbers, limit, "" if met else "below the required percentile")

@@ -348,7 +348,9 @@ def report(version: str, market, info: dict, *, universe: str, level: str = "bal
         control = control_for(runs[base_label][0], market, version, pol, control_runs, control_seed, equity0, tick)
         base["control"] = {k: control.get(k) for k in ("kind", "runs", "sharpe_percentile", "cagr_percentile",
                                                        "median", "matched", "committed_exposure_gap_pts", "cost_model",
-                                                       "sharpe_p_value")}  # S6-4 (#1568): the exact p-value
+                                                       "sharpe_p_value",
+                                                       "sharpe_percentile_copied_weights",
+                                                       "own_volatility")}  # S6-4: the exact p-value
     hand = info.get("hand_picked") if universe == "list" else None
     mode = "point_in_time" if universe == "pit" else HAND_PICKED if universe == "list" else "today"
     gate = mc.gate_b(base, by.get(label(version, "base", 2.0, 100.0)), by.get(label(version, "base", 3.0, 100.0)),

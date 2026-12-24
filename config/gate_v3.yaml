@@ -13,7 +13,8 @@
 version: "3.1"                     # 3.1: decision 18 (M17, second audit Stage 6); this file's sha256 is in the record
 applies_to: multi_day
 decision: docs/decisions/16_gate_v3.md
-amended_by: [docs/decisions/18_gate_v3_1.md, docs/decisions/24_b2_beat_spy.md]
+amended_by: [docs/decisions/18_gate_v3_1.md, docs/decisions/24_b2_beat_spy.md,
+             docs/decisions/33_second_random_control.md]
 
 # ---------------------------------------------------------------- the window
 # Marks are judged on the research window only. Sessions from 2025-01-01 on are the hold-out (config/holdout.yaml,
@@ -62,6 +63,10 @@ sleeve:
     statistic: sharpe_p_value      # (1 + random Sharpes at or above the rule's) / (runs + 1)
     within_family: bonferroni      # the family's p-value = its smallest member p-value x the number of members
     across_families: holm          # Holm (1979) step-down over every family in `families`; untested families = 1
+    judged_control: lower_of_copied_weights_and_own_volatility   # 24 Dec 2026 (decision 33, audit A1-D2): each
+    own_volatility_from: 2026-12-24       # random portfolio is played twice, with the rule's weights and with its
+                                          # names sized by their own ATR; both printed, the LOWER percentile judged.
+                                          # A run made from this day on without the second one: S3 unknown
     reported: [benjamini_hochberg, drawdown_percentile, alpha_t]
   s4_deflated_sharpe:              # the active return's Sharpe against the best of the family's own configurations
     series: active_return

@@ -332,7 +332,9 @@ def run_daily_rule(a: argparse.Namespace, rule: str) -> None:
             if control.get("control_result"):
                 (out / tag / f"control_{vname}.json").write_text(json.dumps(control["control_result"], default=str))
             base_row["control"] = {k: control.get(k) for k in ("kind", "runs", "sharpe_percentile",
-                                                               "cagr_percentile", "median", "matched")}
+                                                               "cagr_percentile", "median", "matched",
+                                                               "sharpe_percentile_copied_weights",
+                                                               "own_volatility")}
         nb: dict[str, dict] = {}
         nb_dist: dict[str, dict] = {}
         if is_base:
