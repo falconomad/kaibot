@@ -1,8 +1,9 @@
 # Strategy tests of 24 December 2026 (engine audit, stage C)
 
-Eight ideas from the engine audit, each written down in `docs/prereg/` before its run, checked by a second reader on
-made-up data, corrected by dated amendments, and then run once on real prices. **None beats the market. Nothing here
-starts a rule, and no setting may be picked from these tables.**
+Eight ideas from the engine audit, each written down in `docs/prereg/` before its run and checked by a second reader on
+made-up data. The engine tests were then corrected by dated amendments; the screen needed none. Each ran once on real
+prices. **None of the five rules run as their own account beat the same amount of SPY. The two screened ideas did not
+get that far. Nothing here starts a rule, and no setting may be picked from these tables.**
 
 - Window: 1 May 2017 to 31 December 2024 (1,931 sessions). The hold-out from January 2025 on was not read.
 - The one engine core with `SimBroker`, cost model v2, orders filled at the 15:50 price, S&P 500 members of each day,
@@ -30,31 +31,38 @@ starts a rule, and no setting may be picked from these tables.**
 1. **The volatility cap does what it says and no more.** The worst days are milder, and slightly milder than by simply
    holding 90% of the book (3.2% lower, interval 0.04% to 6.7%, so barely). It earned 5.4% a year against 7.2%. It stays
    a candidate for the question "how much fall do you want", never for "how to earn more".
-2. **Six settings of one idea span 4.8% to 9.1% a year.** The averaged look-back's `long` neighbour is the best row of
-   all runs. That is what the best of many tries looks like by chance; choosing it would be the error the gate exists for.
-3. **The band's design defeats itself.** With 8 stocks a part, the list always fills from the first 8 to 48 ranks, so
+2. **Twelve settings of two close relatives span 4.8% to 9.1% a year** (the parent 4.8% to 7.3%, the averaged look-back
+   6.0% to 9.1%). The `long` neighbour is the best row of all runs. The best of many tries can look like that by chance; choosing it would be the error the gate exists for.
+3. **The band's design defeats itself.** With 8 stocks a part, the list filled from the top 10% (about 48 names) at every decision, so
    the wider entry line of the neighbour `noband` never matters: its run is identical to the rule's, trade for trade.
    That neighbour tested nothing. The book was only 26% invested.
 4. **Low beta failed on return, not on being different.** It moved independently of momentum as hoped. Gate v3's S3 is
-   "unknown" there because the random portfolios could not match its exposure (up to 8.4 points off, 2 allowed).
+   "unknown" there because the random portfolios could not match its exposure (up to 8.4 points off, 2 allowed). For
+   what it is worth, it ended below 99% of them. Its return rises and falls without order from no costs to triple costs
+   (3.2% to 4.2%): with so few trades, small differences in the path matter more than the costs do.
 
 ## Why the parent's figures moved
 
-Earlier pages show `trend_momentum` at 7.7% to 8.4% a year with a largest fall of 17% to 20%. On the store of 24 December
+Earlier pages show `trend_momentum` at 7.7% to 8.4% a year with a largest fall of 17% to 22%. On the store of 24 December
 the engine code the 22 December run used (`954aac65`), today's `main` (`56f27e22`) and the audit branch give the same
 figures wherever two of them were run alike:
 
 | Store and code | Fill | Return a year | Largest fall |
 |---|---|---|---|
 | 25 November, 489 stocks | close / 15:50 | 8.19% / 7.74% | 17.69% / 20.20% |
+| 26 November re-run, which replaced it | 15:50 | 8.01% | 20.15% |
 | 22 December, code `954aac65`, cost model v1 | close | 8.35% | 18.37% |
 | 24 December, 718 stocks, code `954aac65` and audit branch, cost model v1 | close | 8.08% | 20.89% |
 | 24 December, `main` | close / 15:50 | 7.83% / 7.21% | 20.72% / 24.05% |
 | 24 December, audit branch | 15:50 | 7.21% | 24.05% |
 
-So the code is not the cause; the stored history is. In November it held 489 stocks, now 718: former index members were
-added, and leaving them out flatters a test. What changed between 22 and 24 December was not traced to one record: taking
-out the three new keys (LNG, MOS, ROIV) or setting the membership date back did not bring the old figure back.
+So the code is not the cause; the stored history is. In November it first held 489 stocks, now 718: former index members
+were added, and leaving them out flatters a test. That does not explain the last step. The store already held 716 stocks
+on 9 December (8.31%, largest fall 18.37%, cost model v1), and the 22 December run gave 8.35%. **The change between 22
+and 24 December is unexplained.** Taking out the three new keys (LNG, MOS, ROIV) or setting the membership date back did
+not bring the old figure back, and no stored price of an index member inside the window was revised in those days. It
+must be found before the review of `trend_momentum` on 25 to 31 January. The three rows for 24 December come from
+direct checks without a report file; the 15:50 figures are also in every report here.
 
 ## Limits
 
@@ -62,7 +70,7 @@ out the three new keys (LNG, MOS, ROIV) or setting the membership date back did 
   9 points a year could not be told from luck.
 - Sector labels are today's, and 435 of 718 stocks (mostly former members) have none and count as their own sector, so the
   40% sector limit binds less in these tests than in the running engine.
-- About 1% to 2% of fills had no real 15:50 price and used the closing print.
+- 0.5% to 2.2% of the fills had no real 15:50 price and used the closing print (`volcap` and `riskshare` print no share).
 - The first start of `band` and `ensemble` was stopped by the machine for lack of memory before anything was printed or
   logged; both were started again from the beginning, alone.
 - The filter's best-case run, with the exact report dates known in advance, earned less (5.6% a year) than the filter with
