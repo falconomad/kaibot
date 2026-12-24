@@ -114,6 +114,10 @@ class Commands:
             self._journal_intact()
             seen.add(str(c.get("id")))
             kind, pl = c["kind"], c.get("payload") or {}
+            refused = self._refusals_unsaved().get(str(c.get("id")))
+            if refused is not None:  # refused before, Supabase did not take it: only the mark is tried again
+                self._reject_command(c, *refused)
+                continue
             try:
                 why = self._command_refusal(kind, pl)
             except Exception as e:  # QA-Ops (#513): a row the check itself cannot read is refused, never applied,
@@ -782,6 +786,15 @@ class Commands:
             return None
         return bool(rows) and rows[0].get("status") in ("ended", "stopped")
 
+    def _refusals_unsaved(self) -> dict[str, tuple[str, str]]:
+        """id -> (why, code) of the refused commands whose mark could not be written. Such a row is still pending; what
+        refused it may look different on the next pass, and by then a later command (a pause) was carried out: a refused
+        command is never applied. From the journal once a process, so that a restart keeps it."""
+        if "_cmd_refused" not in self.__dict__:
+            self._cmd_refused = {str(b.get("id")): (str(b.get("why")), str(b.get("code"))) for _s, _t, _k, b
+                                 in self.journal.entries(kinds=("command_refused",))}
+        return self._cmd_refused
+
     def _reject_command(self, c: dict, why: str, code: str = "other") -> None:
         """A refused command: marked applied with the reason (it is never looked at again) and one
         `command_rejected` event. The event's type never carries the row's own kind. `code` (#1984): the reason's
@@ -790,8 +803,16 @@ class Commands:
         log.error("command %r (id %s) rejected: %s", kind, c.get("id"), why)
         try:
             run = {} if code == "other" else {"current_run": self._rid()}
-            self.store.mark_applied(c["id"], {**(pl if isinstance(pl, Mapping) else {}), "error": why[:200],
-                                              "refused": code, **run})
+            try:
+                self.store.mark_applied(c["id"], {**(pl if isinstance(pl, Mapping) else {}), "error": why[:200],
+                                                  "refused": code, **run})
+            except Exception:
+                unsaved, cid = self._refusals_unsaved(), str(c.get("id"))
+                if cid not in unsaved:
+                    unsaved[cid] = (why, code)  # first: a disk that fails now does not lift it
+                    self.journal.append("command_refused", {"id": cid, "kind": str(kind)[:40], "why": why[:200],
+                                                            "code": code, "ts": self.now().isoformat()})
+                raise
             self._cmd_done(str(c.get("id")))
             self.store.event("command_rejected", {
                 "command_id": c.get("id"), "kind": str(kind)[:40], "reason": why, "payload": _brief(pl),

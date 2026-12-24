@@ -187,3 +187,30 @@ def test_the_brokers_clock_is_read_once_a_pass_a_failure_included(tmp_path, monk
     if not answers:
         a.eng.apply_commands()  # asked again on the next pass
         assert len(n) == 2
+
+
+@pytest.mark.parametrize("restart", [False, True])
+def test_a_refusal_that_could_not_be_saved_stays_a_refusal(tmp_path, monkeypatch, restart):
+    """This machine's clock is days ahead and the broker's cannot be read: the resume is refused for the later pause.
+    Supabase does not take the refusal, then the broker's clock says the resume was fresh: the pause must stay."""
+    a = Account(tmp_path)
+    a.eng.now = lambda: a.clock() + timedelta(days=3)
+    c = send(a, "resume", "r", timedelta(seconds=20))
+    send(a, "pause", "p", timedelta(seconds=10))
+    real = a.store.mark_applied
+
+    def mark(cid, payload=None):
+        if cid == c["id"]:
+            raise OSError("supabase down")
+        return real(cid, payload)
+    with monkeypatch.context() as m:
+        dead_clock(a, m)
+        m.setattr(a.store, "mark_applied", mark)
+        a.eng.apply_commands()
+        assert a.eng.run["status"] == "paused" and _row(a, "r")["applied_at"] is None
+    if restart:
+        a.eng.__dict__.pop("_cmd_refused", None)  # a new process knows only its journal
+    a.eng.apply_commands()
+    assert a.eng.run["status"] == "paused" and _events(a, "command_resume") == []
+    assert _row(a, "r")["applied_at"] and _row(a, "r")["payload"]["refused"] == "too_old"
+    assert len(_events(a, "command_rejected")) == 1
