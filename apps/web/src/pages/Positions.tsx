@@ -94,7 +94,7 @@ export function Positions() {
             {shownOpen.length > 0 && <ListCard label={!multiRule && expHeld ? `Open now · ${ruleName(expHeld.strategy)}: ${experimentTag(expHeld)}` : "Open now"}>
               {shownOpen.map((o) => {
                 const key = openKey(o);
-                const w = openRowWords(o, { b, multiRule, exps, current, ext });
+                const w = openRowWords(o, { b, multiRule, exps, current, ext, today });
                 return <OpenRow key={key} rowKey={key} symbol={o.symbol} sub={w.sub} exp={w.exp} tag={w.tag} value={o.value} gain={o.gain} ext={w.ext}
                   day={o.kind === "book" ? o.day : undefined} note={o.kind === "book" ? o.note : null} book={o.kind === "book"} waiting={mk.waiting} from={from} onOpen={openSheet} />;
               })}

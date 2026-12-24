@@ -114,6 +114,18 @@ export function KeptPages({ context, tabs = NO_TABS, ready = false }: { context:
     if (!first) window.scrollTo?.(0, key !== null ? scrolls.current.get(key) ?? 0 : 0);
     if (!first && document.documentElement.dataset.nav === "tab" && !reducedMotion()) shownEl.current?.animate?.(RISE, { duration: RISE_MS, easing: RISE_EASE });
   }, [here]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A link to a part of a page (/rule#evidence) goes there, also when the page has yet to load (audit 8, round 13)
+  useEffect(() => {
+    const id = location.hash.slice(1);
+    if (!id) return;
+    let left = 30, t: ReturnType<typeof setTimeout> | undefined;
+    const look = () => {
+      const el = document.getElementById(id);
+      if (el && shownEl.current?.contains(el)) el.scrollIntoView?.(); else if (left--) t = setTimeout(look, 100);
+    };
+    look();
+    return () => clearTimeout(t);
+  }, [location.key, location.hash]);
 
   const now = Date.now();
   return (
