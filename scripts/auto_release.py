@@ -1003,16 +1003,30 @@ class Job:
         """One line in auto_release.log (not in a dry run)."""
         if self.dry:
             return
-        self.log_dir.mkdir(parents=True, exist_ok=True)
-        with open(self.log_dir / "auto_release.log", "a", encoding="utf-8") as f:
-            f.write(f"{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} auto-release {text}\n")
+        self._append(self.log_dir / "auto_release.log",
+                     f"{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} auto-release {text}\n")
 
-    def action(self, text: str) -> None:
-        """An action: one line in data/release_history.log and in auto_release.log."""
-        print(text, flush=True)
+    def action(self, text: str) -> bool:
+        """An action: one line in data/release_history.log and in auto_release.log; False: not in the history."""
+        with contextlib.suppress(OSError):  # launchd's output is a file on the same disk
+            print(text, flush=True)
         self.log(text)
-        with open(self.repo / HISTORY, "a", encoding="utf-8") as f:
-            f.write(f"{datetime.now(UTC).strftime('%Y-%m-%dT%H:%M:%SZ')} auto-release: {text}\n")
+        return self._append(self.repo / HISTORY,
+                            f"{datetime.now(UTC).strftime('%Y-%m-%dT%H:%M:%SZ')} auto-release: {text}\n")
+
+    @staticmethod
+    def _append(path: Path, line: str) -> bool:
+        """`line` at the end of `path`; False when it cannot be written (a full disk): a log line never stops a
+        roll-back half way."""
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(line)
+        except OSError as e:
+            with contextlib.suppress(OSError):
+                print(f"{path.name} could not be written: {e}", file=sys.stderr, flush=True)
+            return False
+        return True
 
     def note(self, text: str) -> None:
         """A reason for doing nothing: logged once, again only when it changes."""
@@ -1221,7 +1235,10 @@ class Job:
 
     def promote(self, choice: Verdict, previous: str) -> int:
         prev_commit = out(git(self.repo, "rev-parse", f"refs/tags/{previous}^{{commit}}"))
-        self.action(f"promoting {choice.tag} ({choice.commit[:7]}), from {previous} ({prev_commit[:7]})")
+        if not self.action(f"promoting {choice.tag} ({choice.commit[:7]}), from {previous} ({prev_commit[:7]})"):
+            self.alarm(f"{choice.tag} was not installed: {HISTORY} cannot be written (is the disk full?); nothing was "
+                       f"changed, the engine stays on {previous}")
+            return 1
         try:
             ok, why, restarted = self.switch_to(choice.tag, choice.commit)
         except CannotAsk as e:  # not the release's fault: no `refused` line, the next run asks again

@@ -493,6 +493,38 @@ def test_a_damaged_count_is_never_in_the_way(mac, monkeypatch):
     assert j.promote(choice, pin) == 1 and went[2:] == [choice.tag, pin] and "could NOT be saved" in said[-1]
 
 
+def test_a_full_disk_stops_an_install_before_it_starts_but_never_a_roll_back(mac, monkeypatch):
+    eng, said, ran, full = mac["eng"], [], [], []
+    for k, v in mac["env"].items():
+        monkeypatch.setenv(k, v)
+    j = ar.Job(eng, False, mac["env"]["KAIBOT_ENV_FILE"], mac["logs"],
+               datetime.fromisoformat(mac["env"]["KAIBOT_AUTO_RELEASE_NOW"]))
+    _, choice, pin = j.plan()
+
+    def no_space(path, mode="r", *a, **k):
+        if full and ("a" in mode or "w" in mode):
+            raise OSError(28, "No space left on device", str(path))
+        return open(path, mode, *a, **k)
+
+    def fake(cmd, *a, **k):  # the real `switch_to`, over a pin and a restart that work
+        ran.append(cmd[1:])
+        full.append(1)  # the disk fills up during the first pin
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(ar, "open", no_space, raising=False)
+    monkeypatch.setattr(ar.Job, "alarm", lambda self, text: said.append(text))
+    monkeypatch.setattr(ar.Job, "wait_healthy", lambda self, tag, commit, offset: (tag == pin, "why"))
+    real = ar.run
+    monkeypatch.setattr(ar, "run", lambda cmd, *a, **k: fake(cmd) if cmd[0] == "bash" else real(cmd, *a, **k))
+    assert j.promote(choice, pin) == 1
+    pins = [c[1] for c in ran if c[0] == "scripts/release.sh"]
+    assert pins == [choice.tag, pin] and len(ran) == 4  # each a pin and a restart
+    assert len(said) == 1 and "rolled back" in said[0] and "could NOT be saved" in said[0]
+    ran.clear()
+    assert j.promote(choice, pin) == 1 and ran == []  # full from the start: nothing is touched, and it is told
+    assert len(said) == 2 and "nothing was changed" in said[1]
+
+
 def test_a_timeout_after_some_output_is_still_text(tmp_path):
     p = ar.run(["sh", "-c", "echo said; sleep 5"], tmp_path, 0.5)
     assert p.returncode == 124 and p.stdout == "said\n"
