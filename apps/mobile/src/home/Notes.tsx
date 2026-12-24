@@ -28,9 +28,11 @@ import { ListRow } from "../ui/Cards";
 import { ExperimentBody } from "../ui/Experiment";
 import { FreshNote } from "../ui/FreshNote";
 import { Icon } from "../ui/Icon";
+import { useHold } from "../ui/InOrder";
 import { KV } from "../ui/KV";
 import { Press } from "../ui/Press";
 import { Sheet } from "../ui/Sheet";
+import { Bar } from "../ui/Skeleton";
 import { MAX_SCALE, T } from "../ui/Text";
 import { useStill } from "../ui/motion";
 import { useVisible } from "../visible";
@@ -85,6 +87,7 @@ export function SinceLastLook({ run }: { run: Run }) {
   const t = useTheme(), [since] = useState(() => takeLook(run.id)), on = since !== null;
   const health = useQuery({ queryKey: ["health"], queryFn: api.health, enabled: on, retry: false, staleTime: 60_000 });
   const tape = useQuery({ queryKey: ["tape-since", run.id], queryFn: () => api.tape(run.id, 100), enabled: on, retry: false, staleTime: 60_000 });
+  useHold(health.isLoading || tape.isLoading);
   if (since === null || (health.isPending && tape.isPending) || (health.isError && tape.isError)) return null;
   const d = digest(since, health.data?.events, tape.data, run.id);
   if (!d.lines.length) return null;
@@ -111,6 +114,7 @@ function Quiet({ label, onPress, start, spoken }: { label: string; onPress: () =
 /** "New on the market" and "Big day": they inform only. */
 export function MarketNotices() {
   const t = useTheme(), q = useQuery({ queryKey: ["market-notices"], queryFn: fetchNotices, staleTime: 10 * MIN, ...poll(NOTICES_EVERY) }), [all, setAll] = useState(false);
+  useHold(q.isLoading);
   if (!q.data) return q.isError ? <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[2] }}><T size="cap" tone="text2">Market notices could not load.</T><Button kind="link" label="Try again" onPress={() => { void q.refetch(); }} /></View> : null;
   const rows = homeNotices(q.data), rest = rows.length - 2;
   if (!rows.length) return null;
@@ -164,7 +168,7 @@ export function Headlines({ fresh }: { fresh: Freshness | null }) {
   const q = useQuery({ queryKey: ["headlines", "owner"], queryFn: () => fetchHeadlines("owner", api.marketNews), staleTime: MIN, retry: 1, ...poll(2 * MIN) });
   const t = useTheme(), body = useHeadlineHeight(), { fontScale } = useWindowDimensions();
   // it stands above the chart: its room (the card, its edge, the count) is kept while the first answer is on its way
-  if (q.isLoading) return <View testID="news-room" style={{ height: body + 2 + t.space[2] + 18 * Math.min(fontScale, MAX_SCALE) }} />;
+  if (q.isLoading) return <View testID="news-room" style={{ height: body + 2 + t.space[2] + 18 * Math.min(fontScale, MAX_SCALE) }}><Bar h={body + 2} s="box" /></View>;
   return q.data?.length ? <HeadlineCard items={q.data} fresh={fresh} /> : null;
 }
 /** Every headline takes the room of the tallest (a tag and two lines), so the page below does not move when it changes. */
@@ -205,6 +209,7 @@ export function HeadlineCard({ items, fresh }: { items: Headline[]; fresh: Fresh
 /** The held stocks' next reports; only when there is a date to say. */
 export function UpcomingEarnings({ held }: { held: readonly string[] | undefined }) {
   const t = useTheme(), q = useQuery({ queryKey: ["upcoming-earnings"], queryFn: fetchUpcoming, staleTime: 10 * MIN, retry: 1, ...poll(30 * MIN) }), data = q.data;
+  useHold(q.isLoading);
   if (!data || data.fetchedAt === null) return null;
   const c = coverage(data, held);
   if (!c.soon.length) return null;
