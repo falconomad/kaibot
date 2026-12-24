@@ -306,6 +306,9 @@ LATE_EVERY = timedelta(minutes=5)
 # Audit 2, 5.11: how many sessions back `catch_up` looks for a decision day without a decision record (its daily
 # prices came only after its fill session); older, or replaced by a newer decision day, it is journalled as lost
 DECISION_LOOKBACK = 5
+# Audit 8, round 6: after a longer gap (the engine off for weeks), how many sessions back its missed decision days are
+# journalled as lost: five weekly decisions, one monthly. Each session costs at most one read of the broker's calendar
+LOST_LOOKBACK = 25
 # Audit 3, E-2: why a held name the evening's daily view has no column for is sold (a ticker change the ledger
 # adopted, a key that left the store): the decision's reason for it (`LiveDaily._outside_view`) and the send's
 NOT_IN_VIEW = "not_in_daily_view"
@@ -409,6 +412,20 @@ def target_to_json(tl: TargetList | None) -> dict | None:
                                                                             tl.weights.items()],
             "sizing": tl.sizing, "reasons": list(tl.reasons), "index_filter": bool(tl.index_filter),
             "resize": bool(tl.resize), "features": f, "sell": [[s, r] for s, r in sell.items()]}
+
+
+def last_evening(decisions: Sequence[Mapping], reenabled: Sequence[Mapping], rule: str, rid: int,
+                 before: date) -> date | None:
+    """Audit 8, round 6: the last close before `before` after which `rule` was deciding in run `rid`, however long ago:
+    the start of a gap in which the engine was off. None: no such close (a new run, a new journal), or the rule itself
+    was off since (re-enabled after that close, or another rule of the run has an on-time record this one lacks)."""
+    run = [b for b in decisions if b.get("run_id") == rid]
+    mine = {str(b["session"]) for b in run if b.get("strategy") == rule}
+    last = max((s for s in mine if s < str(before)), default=None)
+    if last is None or any(b.get("rule") == rule and str(b.get("ts"))[:10] > last for b in reenabled) or any(
+            str(b["session"]) > last and str(b["session"]) not in mine and not b.get("late") for b in run):
+        return None
+    return date.fromisoformat(last)
 
 
 def sold_outside(tl: TargetList | None, outside: Mapping[str, str]) -> TargetList | None:
@@ -2232,10 +2249,11 @@ class LiveDaily:
         """Audit 2, 5.11: the decision days before the previous session (that one is `catch_up`'s own step) that
         have no decision record: the latest per rule within DECISION_LOOKBACK sessions, as close -> the rules to
         decide for it. Only after a close where the rule was deciding in this run (a decision record of this run
-        within the look-back, older than the gap): a new run, a new journal or a rule switched on since has nothing
-        to make up. A missed decision day that a newer decision day replaced, or that is now beyond the bound, will
-        never be taken: journalled once (`md_decision_lost`), with an event. In normal operation every decision day
-        has its record and this returns nothing and writes nothing."""
+        older than the gap, however long the gap is: `last_evening`): a new run, a new journal or a rule switched on
+        since has nothing to make up. A missed decision day that a newer decision day replaced, or that is now beyond
+        the bound, will never be taken: journalled once (`md_decision_lost`), with an event, at most LOST_LOOKBACK
+        sessions back. In normal operation every decision day has its record and this returns nothing and writes
+        nothing."""
         rid = self.account.run_id()
         if rid is None or self.account.book_ended():
             return {}
@@ -2248,11 +2266,23 @@ class LiveDaily:
             day = getattr(r.strategy, "decision_day", None)
             recs = {c: self.decision(r.name, c) for c in closes}
             ran = [c for c in closes if recs[c] is not None and recs[c].get("run_id") == rid]
-            if not ran:
+            # the rule was deciding in this run at that close
+            since = min(ran, default=None)
+            days = closes
+            if recs[closes[-1]] is None:  # the gap may reach further back than these closes
+                old = last_evening(self._entries("md_decision"), self._entries("md_reenabled"), r.name, rid, closes[-1])
+                if old is not None:
+                    since, days = old, list(closes)
+                    while days[-1] > old and len(days) < LOST_LOOKBACK:
+                        days.append(self.prev_session(days[-1]))
+                        recs[days[-1]] = self.decision(r.name, days[-1])
+                    if days[-1] > old:
+                        log.error("%s: no decision was taken since the close of %s: missed decision days before %s are "
+                                  "not listed", r.name, old, days[-1])
+            if since is None:
                 continue
-            since = min(ran)  # the rule was deciding in this run at that close
             newer = False  # a newer decision day exists (with its record, or the previous session's own step)
-            for i, c in enumerate(closes):
+            for i, c in enumerate(days):
                 if c <= since:
                     break
                 if day is not None and not day(c, self.next_session(c)):
@@ -3632,6 +3662,9 @@ class LiveDaily:
         late = self._unsent(r.name, session, rid) if dec is not None and tl is None else None
         if late is not None:  # M9 1.4: the latest decision was never sent: it is still due, at this session's prices
             tl = target_from_json(late["target"])
+            if (newer := self._replaced_by(r, late, prev)) is not None:  # audit 8, round 6: only its sales still go out
+                pending = {**self._old_sales(r.name, session, late, tl, newer, held), **pending}
+                tl = late = None
         if dec is None:
             self._no_decision(r.name, session, prev)
         if tl is None:  # audit 2, 5.13 (#529): a buy booked after the decision in force, which does not want it
@@ -3775,9 +3808,35 @@ class LiveDaily:
     def _unsent(self, rule: str, session: date, rid: int) -> dict | None:
         """M9 1.4 (audit M2): the latest decision of this run, when its plan was never sent (the engine was down
         in its fill session's 15:50-15:57 ET window). None when it was sent, on its fill session or late: a late
-        send is built once. An older decision is never returned: the newer one replaced it."""
+        send is built once. An older decision is never returned: the newer one replaced it. One that a missed decision
+        day replaced is returned, and `_plan` sends its sales only (`_replaced_by`)."""
         st = self.standing(rule, session, rid)
         return dict(st.decision) if st is not None and st.state() == standing.DUE else None
+
+    def _replaced_by(self, r: Rule, dec: Mapping, prev: date) -> date | None:
+        """Audit 8, round 6: the newest decision day after the unsent decision `dec`, up to the close of `prev`, that
+        has no decision record: the engine was off then. The rule would have decided anew, so `dec` is no longer what
+        it wants. None: `dec` is still the rule's latest word. A rule without `decision_day` decides every session."""
+        day = getattr(r.strategy, "decision_day", None)
+        c = prev
+        while str(c) > str(dec["session"]):
+            if (day is None or day(c, self.next_session(c))) and self.decision(r.name, c) is None:
+                return c
+            c = self.prev_session(c)
+        return None
+
+    def _old_sales(self, rule: str, session: date, dec: Mapping, tl: TargetList, newer: date,
+                   held: Mapping[str, object]) -> dict[str, str]:
+        """Audit 8, round 6: what still goes out of an unsent decision that the missed decision day `newer` replaced:
+        its sales of names still held (it holds the rule's exits, and an exit is never held back), at every session
+        until they fill or the rule decides again. No buy and no resize; the buys left out are said."""
+        left = {s: "a newer decision day replaced it" for s in tl.weights if s not in held}
+        log.warning("%s: the decision of %s was never sent and the decision day %s has replaced it: only its sales go "
+                    "out on %s", rule, dec["session"], newer, session)
+        if left:
+            self.event("multi_day_carry", {"strategy": rule, "session": str(session), "of": dec["fill_session"],
+                                           "carried": [], "skipped": left, "risk_off": False})
+        return decided_sales(tl, held)
 
     def _late_cut(self, r: Rule, session: date, prev: date, dec: dict, targets: list[Target],
                   held: Mapping[str, tuple[float, float | None]], data: DailyData) -> tuple[list[Target], dict]:
