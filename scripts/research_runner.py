@@ -477,12 +477,20 @@ _REDACTIONS: list[tuple[re.Pattern, str]] = [
     (re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s/@:]*:[^\s@]*@\S*", re.I), "[REDACTED url]"),           # user:pass@
     (re.compile(r"(?i)\b(bearer|token|basic)\s+[A-Za-z0-9._~+/=-]{8,}"), r"\1 [REDACTED]"),
     (re.compile(r"(?i)\b([A-Z0-9_.-]*(?:key|token|secret|passw(?:or)?d|pwd|auth|cookie|dsn|credentials?|"
-                r"user_agent|database_url))(\"?\s*[:=]\s*\"?)[^\s\"',]+"), r"\1\2[REDACTED]"),
+                r"user_agent|database_url))([\"']?\s*[:=]\s*[\"']?)[^\s\"',]+"), r"\1\2[REDACTED]"),
     (re.compile(r"\b(?:sk-ant-|sk-|ghp_|gho_|ghu_|ghs_|ghr_|github_pat_|xox[abprs]-|AKIA|ASIA|AIza|"
-                r"sbp_|pk_live_|sk_live_|rk_live_)[A-Za-z0-9_\-]{8,}"), "[REDACTED token]"),
+                r"sbp_|sb_secret_|vcp_|pk_live_|sk_live_|rk_live_)[A-Za-z0-9_\-]{8,}"), "[REDACTED token]"),
+    (re.compile(r"AGE-SECRET-KEY-[A-Z0-9-]{8,}", re.I), "[REDACTED age key]"),  # the backup's private key (also -PQ-)
+    # an address that is itself the key: whoever has it can report for the engine
+    (re.compile(r"\bhc-ping\.com/[A-Za-z0-9_-]{8,}\S*", re.I), "hc-ping.com/[REDACTED]"),
+    (re.compile(r"\bdb-[A-Za-z0-9]{20,}\b"), "[REDACTED token]"),  # Databento
+    (re.compile(r"\bExpo(?:nent)?PushToken\[[^\]\s]+\]?"), "[REDACTED push token]"),
     (re.compile(r"\b[PA]K[A-Z0-9]{16,}\b"), "[REDACTED key id]"),                                     # Alpaca
     (re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"), "[REDACTED jwt]"),
     (re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"), "[REDACTED email]"),
+    # a key without a prefix (32 letters and digits, mixed case, as the market-data services give)
+    (re.compile(r"\b(?=[A-Za-z0-9]*[A-Z])(?=[A-Za-z0-9]*[a-z])(?=[A-Za-z0-9]*[0-9])[A-Za-z0-9]{32,}\b"),
+     "[REDACTED]"),
     # long high-entropy runs (mixed case and digits); plain hex such as git shas is kept
     (re.compile(r"(?<![A-Za-z0-9+/-])(?=[A-Za-z0-9+-]*[A-Z])(?=[A-Za-z0-9+-]*[a-z])(?=[A-Za-z0-9+-]*[0-9])"
                 r"[A-Za-z0-9+-]{36,}={0,2}"), "[REDACTED]"),
