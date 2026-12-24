@@ -122,7 +122,7 @@ class Bookkeeping:
         here = booked[0] == today and symbol in booked[1]
         rows = [x for x in rows if str(x["on"]) == today] or (list(rows[-1:]) if here else [])
         ratios = [float(x["ratio"]) for x in rows]
-        if any(abs(move) > abs(math.log(r)) / 2 for r in ratios if r > 0):
+        if any(move * math.log(r) > math.log(r) ** 2 / 2 for r in ratios if r > 0):  # the unadjusted one is at base * r
             return "booked"
         near = math.log(1 + MD_SPLIT_TOL_PCT / 100)
         return "like" if any(abs(abs(move) - math.log(r)) <= near for r in SPLIT_RATIOS) else None

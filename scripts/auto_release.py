@@ -969,6 +969,7 @@ def refresh_install(repo: Path, home: Path, min_age_s: float | None = None) -> t
 # ---------------------------------------------------------------------------------------------- the job
 PIN_TIMEOUT_S = 180
 PIN_NOT_ASKED = 3  # release.sh's exit code for "GitHub could not be read": nothing changed, no verdict on the tag
+NOT_ASKED_ALARM = 3  # runs in a row that could not ask, before the one alarm
 
 
 class CannotAsk(Exception):
@@ -1199,6 +1200,17 @@ class Job:
             return False, f"service.sh restart failed: {last_line(r.stdout + r.stderr)}", True
         return (*self.wait_healthy(tag, commit, offset), True)
 
+    def not_asked(self, tag: str, why: str) -> None:
+        """Count the runs in a row that could not pin `tag` for a reason outside it; one alarm at NOT_ASKED_ALARM."""
+        f = self.repo / STATE / "not_asked"
+        last, _, n = (f.read_text(encoding="utf-8") if f.exists() else "").strip().rpartition(" ")
+        n = int(n) + 1 if last == tag and n.isdigit() else 1
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(f"{tag} {n}\n", encoding="utf-8")
+        if n == NOT_ASKED_ALARM:
+            self.alarm(f"{tag} could not be pinned in {n} runs in a row ({why}): nothing was changed, the job keeps "
+                       "trying; look at release_history.log")
+
     def promote(self, choice: Verdict, previous: str) -> int:
         prev_commit = out(git(self.repo, "rev-parse", f"refs/tags/{previous}^{{commit}}"))
         self.action(f"promoting {choice.tag} ({choice.commit[:7]}), from {previous} ({prev_commit[:7]})")
@@ -1207,7 +1219,9 @@ class Job:
         except CannotAsk as e:  # not the release's fault: no `refused` line, the next run asks again
             self.action(f"{choice.tag} was not pinned: {e}; nothing was changed, the engine stays on {previous}; "
                         "the next run tries again")
+            self.not_asked(choice.tag, str(e))
             return 0
+        (self.repo / STATE / "not_asked").unlink(missing_ok=True)
         if ok:
             self.action(f"{choice.tag} is healthy: {why}")
             self.ping("log", f"now on {choice.tag}")

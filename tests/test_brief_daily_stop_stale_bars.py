@@ -74,6 +74,9 @@ def test_a_broker_price_not_yet_adjusted_for_todays_booked_split_is_not_used():
     assert _split(10.0, 100.0, 0.1, bar=97.0) == (97.0, "minute_bar", False)  # an old bar still counts when lower
     assert _split(98.0, 100.0, 0.1) == (98.0, "broker", True)  # adjusted: the broker's price is used again
     assert _split(80.0, 100.0, 0.1) == (80.0, "broker", True)  # a real fall on that day is seen
+    # a fall is never the unadjusted price of a forward split: the stop must see it
+    falls = ((25.0, 50.0, 2.0), (34.0, 50.0, 2.0), (60.0, 100.0, 1.05))
+    assert [_split(b, m, r)[0] for b, m, r in falls] == [25.0, 34.0, 60.0]
     assert _split(10.0, 100.0, 0.1, booked=False, on="2026-12-01")[0] == 10.0  # an old split explains nothing
 
 

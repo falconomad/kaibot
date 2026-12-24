@@ -446,6 +446,24 @@ def test_a_github_failure_between_the_plan_and_the_pin_waits_for_the_next_run(ma
     assert r.returncode == 0 and (eng / "data/RELEASE").read_text().strip() == "rel-20261202-1", r.stdout + r.stderr
 
 
+def test_a_release_that_cannot_be_asked_about_alarms_once_and_never_refuses_it(mac, monkeypatch):
+    eng = mac["eng"]
+    for k, v in mac["env"].items():
+        monkeypatch.setenv(k, v)
+    j = ar.Job(eng, False, mac["env"]["KAIBOT_ENV_FILE"], mac["logs"],
+               datetime.fromisoformat(mac["env"]["KAIBOT_AUTO_RELEASE_NOW"]))
+    _, choice, pin = j.plan()
+    said = []
+    monkeypatch.setattr(ar.Job, "alarm", lambda self, text: said.append(text))
+    with monkeypatch.context() as m:
+        m.setenv("GITHUB_API_URL", "http://127.0.0.1:9")
+        assert [j.promote(choice, pin) for _ in range(4)] == [0] * 4
+    assert len(said) == 1 and "3 runs in a row" in said[0]
+    assert not (eng / "data/auto_release/refused").exists()
+    r = job(mac)
+    assert r.returncode == 0 and not (eng / "data/auto_release/not_asked").exists(), r.stdout + r.stderr
+
+
 def test_a_timeout_after_some_output_is_still_text(tmp_path):
     p = ar.run(["sh", "-c", "echo said; sleep 5"], tmp_path, 0.5)
     assert p.returncode == 124 and p.stdout == "said\n"
