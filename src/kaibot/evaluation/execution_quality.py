@@ -10,8 +10,8 @@ What each number is, and which entry it comes from:
 - fills: the `fill` entries (the venue's own times and prices);
 - expected price: for a buy the ask the pre-send check read (`om_intent.meta.presend`, `expected_from` "quote"). A
   sale never waits for a quote, so its bid is the one the same pass read for its buys, usually a few seconds AFTER
-  the sale (`md_sale_quotes`, "quote_after"); one stamped more than `QUOTE_AFTER_MAX_S` after the send is not used.
-  With neither, the price it was sized at ("close"): that is a day's move, not execution, so it has no
+  the sale (`md_sale_quotes`, "quote_after"); one stamped more than `QUOTE_AFTER_MAX_S` after the send, or 300 s
+  before it, is not used. With neither, the price it was sized at ("close"): that is a day's move, not execution, so it has no
   `shortfall_bps`, only `close_bps`.
 
 Basis points are against the order: positive means the fill cost more than expected. `mid_bps` is the same against the
@@ -105,7 +105,7 @@ def order_records(intents: Iterable[Mapping], states: Iterable[Mapping], fills: 
         quote = _map(_map(_map(_map(o.get("meta")).get("presend")).get("checks")).get("quote"))
         bid, ask, basis = _pos(quote.get("bid")), _pos(quote.get("ask")), "quote"
         if side == "sell" and bid is None and ask is None and (q := after.get((session, sym))) \
-                and (late := _secs(sent, q[2])) is not None and late <= QUOTE_AFTER_MAX_S:
+                and (late := _secs(sent, q[2])) is not None and -300 <= late <= QUOTE_AFTER_MAX_S:
             bid, ask, basis = _pos(q[0]), _pos(q[1]), "quote_after"
         close = _pos(_map(send.get(session, {}).get("px")).get(sym)) or _pos(quote.get("close"))
         touch = ask if side == "buy" else bid

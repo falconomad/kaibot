@@ -61,6 +61,7 @@ or a step failed; 2 a setup error (the checkout).
 from __future__ import annotations
 
 import argparse
+import contextlib
 import fcntl
 import json
 import math
@@ -1203,10 +1204,17 @@ class Job:
     def not_asked(self, tag: str, why: str) -> None:
         """Count the runs in a row that could not pin `tag` for a reason outside it; one alarm at NOT_ASKED_ALARM."""
         f = self.repo / STATE / "not_asked"
-        last, _, n = (f.read_text(encoding="utf-8") if f.exists() else "").strip().rpartition(" ")
-        n = int(n) + 1 if last == tag and n.isdigit() else 1
-        f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text(f"{tag} {n}\n", encoding="utf-8")
+        try:
+            last, _, k = (f.read_text(encoding="utf-8") if f.exists() else "").strip().rpartition(" ")
+            n = int(k) + 1 if last == tag else 1
+        except (OSError, ValueError):  # damaged: counted anew
+            n = 1
+        try:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(f"{tag} {n}\n", encoding="utf-8")
+        except OSError as e:  # no count, so no third run to wait for
+            self.alarm(f"{tag} could not be pinned ({why}), and the runs cannot be counted ({e}): nothing was changed")
+            return
         if n == NOT_ASKED_ALARM:
             self.alarm(f"{tag} could not be pinned in {n} runs in a row ({why}): nothing was changed, the job keeps "
                        "trying; look at release_history.log")
@@ -1221,7 +1229,8 @@ class Job:
                         "the next run tries again")
             self.not_asked(choice.tag, str(e))
             return 0
-        (self.repo / STATE / "not_asked").unlink(missing_ok=True)
+        with contextlib.suppress(OSError):  # only a counter: never in the way of the roll-back below
+            (self.repo / STATE / "not_asked").unlink(missing_ok=True)
         if ok:
             self.action(f"{choice.tag} is healthy: {why}")
             self.ping("log", f"now on {choice.tag}")

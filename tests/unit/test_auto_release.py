@@ -464,6 +464,31 @@ def test_a_release_that_cannot_be_asked_about_alarms_once_and_never_refuses_it(m
     assert r.returncode == 0 and not (eng / "data/auto_release/not_asked").exists(), r.stdout + r.stderr
 
 
+def test_a_damaged_count_is_never_in_the_way(mac, monkeypatch):
+    eng, said = mac["eng"], []
+    for k, v in mac["env"].items():
+        monkeypatch.setenv(k, v)
+    j = ar.Job(eng, False, mac["env"]["KAIBOT_ENV_FILE"], mac["logs"],
+               datetime.fromisoformat(mac["env"]["KAIBOT_AUTO_RELEASE_NOW"]))
+    _, choice, pin = j.plan()
+    monkeypatch.setattr(ar.Job, "alarm", lambda self, text: said.append(text))
+    f = eng / "data/auto_release/not_asked"
+    f.parent.mkdir(parents=True, exist_ok=True)
+
+    def cannot(self, tag, commit):
+        raise ar.CannotAsk("GitHub could not be read")
+
+    monkeypatch.setattr(ar.Job, "switch_to", cannot)
+    f.write_bytes(b"\xff")
+    assert j.promote(choice, pin) == 0 and said == [] and f.read_text() == f"{choice.tag} 1\n"
+    f.unlink()
+    f.mkdir()  # it can be neither read nor written: told at once
+    assert j.promote(choice, pin) == 0 and len(said) == 1
+    went = []
+    monkeypatch.setattr(ar.Job, "switch_to", lambda self, tag, commit: went.append(tag) or (tag == pin, "why", True))
+    assert j.promote(choice, pin) == 1 and went == [choice.tag, pin]  # an unhealthy start still rolls back
+
+
 def test_a_timeout_after_some_output_is_still_text(tmp_path):
     p = ar.run(["sh", "-c", "echo said; sleep 5"], tmp_path, 0.5)
     assert p.returncode == 124 and p.stdout == "said\n"
