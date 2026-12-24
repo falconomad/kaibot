@@ -42,6 +42,7 @@ export function isNoAccount(error: { code?: string; message?: string } | null | 
 /** The answer when the database's trigger (migration 0045) refused the new account. */
 export function isSignupRefused(error: { code?: string; message?: string } | null | undefined): boolean {
   if (!error) return false;
+  if (/^error sending/i.test(error.message ?? "")) return false; // the same code: the mail failed, not the invite
   return error.code === "unexpected_failure" || /database error saving new user|invite only|account limit/i.test(error.message ?? "");
 }
 

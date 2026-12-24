@@ -3,6 +3,7 @@ import { Sheet } from "./Sheet";
 import { useState } from "react";
 import { supa } from "../lib/api";
 import { NAME } from "../brand/brand";
+import { couldNot } from "../lib/errorwords";
 import { LOST_AUTHENTICATOR, isCode } from "../lib/mfa";
 import { MFA_WORDS, added, factorName, removeFactor, useMfa, type Factor } from "../lib/useMfa";
 
@@ -50,7 +51,7 @@ export function MfaCard() {
 
       {verified.length > 0 && <p className="muted" style={{ fontSize: "var(--t-cap)", marginTop: 0 }}>{LOST_AUTHENTICATOR}</p>}
 
-      {list.isError && <p className="loss" role="alert">Couldn't load your authenticator apps: {(list.error as Error).message}{" "}
+      {list.isError && <p className="loss" role="alert">{couldNot("Couldn't load your authenticator apps", list.error)}{" "}
         <button type="button" onClick={() => { void list.refetch(); }}>Try again</button></p>}
 
       {factors.length > 0 && (

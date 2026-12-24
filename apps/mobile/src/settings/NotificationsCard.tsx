@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Linking, TextInput, View } from "react-native";
 import { NAME } from "@kaibot/shared/brand";
+import { couldNot } from "@kaibot/shared/errorwords";
 import { clock, dateWord } from "@kaibot/shared/fmt";
 import { CATEGORIES, DEFAULT_CATEGORIES, MANY_ORDERS, PUSH_DRY_RUN, PUSH_NOTE, PUSH_NOT_SET_UP, QUIET_NOTE, SENT_WORDS, pushService } from "@kaibot/shared/pushkinds";
 import { type Prefs, type Where, save, saved, turnOff, turnOn, where } from "../notify";
@@ -39,7 +40,7 @@ export function NotificationsCard() {
   const run = async (what: string, f: () => Promise<{ text: string; ok: boolean }>) => {
     if (busy) return;
     setBusy(true); setMsg(null);
-    try { setMsg(await f()); } catch (e) { setMsg({ text: `Couldn't ${what}: ${e instanceof Error ? e.message : String(e)}`, ok: false }); }
+    try { setMsg(await f()); } catch (e) { setMsg({ text: couldNot(`Couldn't ${what}`, e, "phone"), ok: false }); }
     setMine(saved()); setBusy(false);
     void qc.invalidateQueries({ queryKey: ["notify-status"] });
   };
@@ -47,7 +48,7 @@ export function NotificationsCard() {
   const start = () => run("turn notifications on", async () => {
     const r = await turnOn(prefs());
     return r.ok ? { text: "Notifications are on for this device. Send a test to see one arrive.", ok: true }
-      : { text: r.why === "denied" ? DENIED : r.why === "not-set-up" ? PUSH_NOT_SET_UP : `Couldn't turn notifications on: ${r.message ?? "the phone gave no address"}`, ok: false };
+      : { text: r.why === "denied" ? DENIED : r.why === "not-set-up" ? PUSH_NOT_SET_UP : couldNot("Couldn't turn notifications on", r.message ?? "the phone gave no address", "phone"), ok: false };
   });
   const remove = (endpoint: string) => run("remove it", async () => {
     if (endpoint === mine?.endpoint) { await turnOff(); return { text: "Notifications are off for this device.", ok: true }; }
@@ -57,7 +58,7 @@ export function NotificationsCard() {
 
   let body;
   if (status.isPending) body = <T tone="text2">Checking…</T>;
-  else if (status.isError) body = <T tone="down" accessibilityRole="alert">{`Couldn't read the notification settings: ${status.error.message}`}</T>;
+  else if (status.isError) body = <T tone="down" accessibilityRole="alert">{couldNot("Couldn't read the notification settings", status.error, "phone")}</T>;
   else if (!status.data) body = <T tone="text2">{PUSH_NOT_SET_UP}</T>;
   else body = (
     <>

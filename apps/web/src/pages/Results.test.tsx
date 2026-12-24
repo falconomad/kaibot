@@ -91,6 +91,16 @@ describe("Results page", () => {
     expect(hasAlert(html)).toBe(true);
     expect(text(html)).toContain("The orders of each week couldn't load.");
     expect(text(html)).toContain("Same amount in SPY");
+    // audit 8, round 7: orders that were not read are not "no orders", in words, for a screen reader or in the chart
+    expect(text(html)).toContain("Orders not loaded.");
+    expect(html).toMatch(/aria-label="7–11 Dec: Week of [^"]*, orders not loaded"/);
+    expect(html).not.toMatch(/no orders/i);
+    expect(html).toContain("What each stock added couldn&#x27;t load."); // not a skeleton for ever
+  });
+  it("the weeks' orders still on their way: not \"no orders\"", () => {
+    const html = render(<Results />, { ctx, seeds: seeds.slice(0, 3) });
+    expect(html).toMatch(/aria-label="7–11 Dec: Week of [^"]*, orders loading"/);
+    expect(html).not.toMatch(/no orders/i);
   });
 
   it("the end line comes from the engine's experiment row", () => {

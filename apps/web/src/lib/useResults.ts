@@ -61,7 +61,7 @@ export function useResults(run: Run, overview: Overview | undefined, pick: Perio
   const fig = figures(period.pts, period.prev, run.amount_usd)!;
   const sold = parseSold(soldQ.data);
   const orders = orderQ.data ? ordersOf(orderQ.data.rows, sold) : null;
-  const ws = weeks(all, run.amount_usd, orders ?? []);
+  const ws = weeks(all, run.amount_usd, orders, orderQ.isError || !runStart);
   const shownWeeks = ws.filter((w) => w.fig.to >= period.pts[0].session);
   const cmp = comparison(fig.potUsd, fig.sameUsd);
   // W6-6 (#1580): sessions of the period with no SPY return count as unchanged; say so beside the comparison
@@ -90,14 +90,14 @@ export function useResults(run: Run, overview: Overview | undefined, pick: Perio
     chart: { data: period.pts.map((p) => ({ session: p.session, pot: p.pot, spy: p.spy, ...(p.same !== null ? { spyMatched: p.same } : {}), ...(p.spyMissing ? { spyMissing: true } : {}) })),
       start: period.prev?.pot ?? run.amount_usd,
       base: period.prev ? { pot: period.prev.pot, spy: period.prev.spy, ...(period.prev.same !== null ? { same: period.prev.same } : {}) } : { pot: run.amount_usd, spy: run.amount_usd, same: run.amount_usd },
-      peaks: period.pts.map((p) => p.belowPct), orderDays: orderQ.isLoading ? null : [...ordered].map(([session, n]) => ({ session, ...n })) } };
+      peaks: period.pts.map((p) => p.belowPct), orderDays: orders === null ? null : [...ordered].map(([session, n]) => ({ session, ...n })) } };
 }
 export type ResultsReady = Extract<ReturnType<typeof useResults>, { state: "ready" }>;
 
 export const RESULT_WORDS = {
   short: "Month and since the start: after the first week.", replay: "Replay: these numbers come from past data, not paper trading.",
   oneClose: "The chart starts after the second close.", partial: "Only the newest orders are counted: the run has more than this page reads at once.",
-  helped: "Since bought, or until sold, in this period.", noHold: "Nothing bought or held in this period.", noOrders: "No orders this week.",
+  helped: "Since bought, or until sold, in this period.", noHold: "Nothing bought or held in this period.",
 } as const;
 /** A week's name in the list: its days, and "so far" or its sessions when it is not a whole week. */
 export const weekName = (w: Week, name: string) => `${name}${w.soFar ? " · so far" : w.fig.sessions < 5 ? ` · ${w.fig.sessions} session${w.fig.sessions === 1 ? "" : "s"}` : ""}`;
@@ -105,11 +105,11 @@ export const weekName = (w: Week, name: string) => `${name}${w.soFar ? " · so f
 /** What helped, what hurt: what each stock added in the period (lib/results.contributions). For a week or a month the
  *  book at the close before it is read too (kb_book with p_session). A check before anything is shown: the stocks must
  *  add up to the pot's change, give or take cash and costs; when they do not, no stock figure is shown rather than a wrong one. */
-export function useHelpedHurt(runId: number, r: { period: Period; orders: Order[] | null; book: ReturnType<typeof useResults>["book"]; fig: { potUsd: number } }) {
-  const { period, orders, book: endBook, fig: { potUsd } } = r;
+export function useHelpedHurt(runId: number, r: { period: Period; orders: Order[] | null; book: ReturnType<typeof useResults>["book"]; orderQ: ReturnType<typeof useResults>["orderQ"]; fig: { potUsd: number } }) {
+  const { period, orders, book: endBook, orderQ, fig: { potUsd } } = r;
   const at = period.prev?.session ?? null;
   const start = useQuery({ queryKey: ["book", runId, at], queryFn: () => api.bookAt(runId, at!), enabled: !!at, staleTime: STALE.immutable });
-  const failed = endBook.isError ? endBook : start.isError ? start : null;
+  const failed = endBook.isError ? endBook : start.isError ? start : !orders && orderQ.isError ? orderQ : null;
   if (failed) return { state: "error" as const, failed };
   if (!endBook.data || !orders || (at && !start.data)) return { state: "loading" as const };
   const cs: Contribution[] = contributions(at ? start.data! : null, endBook.data, orders.filter((o) => o.session >= period.pts[0].session));

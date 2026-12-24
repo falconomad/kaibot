@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Linking, View } from "react-native";
 import { SvgXml } from "react-native-svg";
 import { NAME } from "@kaibot/shared/brand";
+import { couldNot } from "@kaibot/shared/errorwords";
 import { LOST_AUTHENTICATOR, isCode } from "@kaibot/shared/mfa";
 import { type Factor, MFA_WORDS, type MfaAuth, added, factorName, removeFactor, useMfa } from "@kaibot/shared/useMfa";
 import { useAuth } from "../auth";
@@ -30,7 +31,7 @@ function TwoFactor({ auth }: { auth: MfaAuth }) {
     <Sheet open={open} onClose={() => setOpen(false)} title="Two-factor sign-in">
       <T size="sm" tone="text2">{m.lead}</T>
       {m.verified.length > 0 && <T size="cap" tone="text2">{LOST_AUTHENTICATOR}</T>}
-      {m.list.isError && <><T tone="down" accessibilityRole="alert">{`Couldn't load your authenticator apps: ${(m.list.error as Error).message}`}</T><Button small label="Try again" onPress={() => void m.list.refetch()} /></>}
+      {m.list.isError && <><T tone="down" accessibilityRole="alert">{couldNot("Couldn't load your authenticator apps", m.list.error, "phone")}</T><Button small label="Try again" onPress={() => void m.list.refetch()} /></>}
       {m.factors.map((f) => <One key={f.id} f={f} auth={auth} last={m.verified.length === 1} onDone={m.afterRemove} />)}
       {m.note && <T tone={m.note.ok ? "up" : "down"} accessibilityRole={m.note.ok ? undefined : "alert"} accessibilityLiveRegion="polite">{m.note.msg}</T>}
       {m.enrolling ? (

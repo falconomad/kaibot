@@ -3,6 +3,7 @@ import { Sheet } from "./Sheet";
 import { INVITE_STATUS, INVITE_WORDS, NOT_APPLIED, absoluteLink, mailto, revokeInvite, useInvites } from "../lib/useInvites";
 import { useState } from "react";
 import { type InviteRow } from "../lib/api";
+import { couldNot } from "../lib/errorwords";
 import { INVITE_EMAIL_HELP } from "../lib/invites";
 import { dateWord } from "../lib/fmt";
 import "../pages/settings.css";
@@ -56,7 +57,7 @@ export function InviteCard() {
             sub={`${INVITE_STATUS[i.status] ?? i.status}${i.status === "open" ? ` · expires ${dateWord(i.expires_at)}` : ""}`} end={<RevokeCell invite={i} onDone={afterRevoke} />} />))}
         {list.isLoading && <><RowWait /><RowWait /></>}
       </ListCard>
-      {list.isError && <p className="loss" role="alert">Couldn't load your invites: {(list.error as Error).message}</p>}
+      {list.isError && <p className="loss" role="alert">{couldNot("Couldn't load your invites", list.error)}</p>}
       {revoked && <p className={revoked.ok ? "lc-note" : "loss"} role={revoked.ok ? "status" : "alert"}>{revoked.msg}</p>}
       <Sheet open={open} onClose={() => setOpen(false)} title="Invite someone">
       <p className="muted" style={{ fontSize: "var(--t-cap)" }}>{v.lead}</p>

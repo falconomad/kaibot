@@ -4,6 +4,7 @@ import * as Clipboard from "expo-clipboard";
 import { useState } from "react";
 import { Linking, View } from "react-native";
 import { STATE_MARK } from "@kaibot/shared/cardicons";
+import { couldNot } from "@kaibot/shared/errorwords";
 import { INVITE_EMAIL_HELP } from "@kaibot/shared/invites";
 import { INVITE_STATUS, INVITE_WORDS, NOT_APPLIED, absoluteLink, mailto, revokeInvite, useInvites } from "@kaibot/shared/useInvites";
 import { dateWord } from "@kaibot/shared/fmt";
@@ -39,7 +40,7 @@ export function PeopleCard() {
                 </View>)}
             </View>); })}
       </ListCard>
-      {v.list.isError && <T tone="down" accessibilityRole="alert">{`Couldn't load your invites: ${(v.list.error as Error).message}`}</T>}
+      {v.list.isError && <T tone="down" accessibilityRole="alert">{couldNot("Couldn't load your invites", v.list.error, "phone")}</T>}
       {v.revoked && <T size="sm" tone={v.revoked.ok ? "text2" : "down"} accessibilityRole={v.revoked.ok ? undefined : "alert"} accessibilityLiveRegion="polite">{v.revoked.msg}</T>}
       <Sheet open={open} onClose={() => setOpen(false)} title="Invite someone">
       <T size="cap" tone="text2">{v.lead}</T>

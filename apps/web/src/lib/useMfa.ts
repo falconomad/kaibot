@@ -2,8 +2,9 @@
 // app passes its own signed-in auth client. Nothing here makes it compulsory for anyone.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { codeError, plainError } from "./errorwords";
 import { dateWord } from "./fmt";
-import { cleanCode, codeError, isCode } from "./mfa";
+import { cleanCode, isCode } from "./mfa";
 
 /** What of Supabase's auth client this uses. */
 export interface MfaAuth { refreshSession: () => Promise<unknown>; mfa: {
@@ -32,7 +33,7 @@ export const factorName = (f: Factor) => f.friendly_name || "Authenticator app";
 /** Remove one app; the words for how it went. */
 export async function removeFactor(auth: MfaAuth, f: Factor, last: boolean): Promise<{ msg: string; ok: boolean }> {
   const { error } = await auth.mfa.unenroll({ factorId: f.id });
-  if (error) return { msg: error.message, ok: false };
+  if (error) return { msg: plainError(error), ok: false };
   // The session still says aal2 until its token is renewed; renew it so it matches the account (best effort).
   await auth.refreshSession().catch(() => {});
   return { ok: true, msg: last && f.status === "verified" ? `${factorName(f)} removed. Sign-in no longer asks for a code.` : `${factorName(f)} removed.` };
@@ -55,7 +56,7 @@ export function useMfa(auth: MfaAuth) {
     // Supabase wants a name unique per account; the time keeps a second app (or a retry) from clashing.
     const { data, error } = await auth.mfa.enroll({ factorType: "totp",
       friendlyName: `Authenticator app ${new Date().toISOString().slice(0, 16).replace("T", " ")}` });
-    if (error || !data) { setErr(error?.message ?? "Supabase didn't answer."); setState("error"); return; }
+    if (error || !data) { setErr(plainError(error)); setState("error"); return; }
     setEnrolling({ id: data.id, qr: data.totp.qr_code, secret: data.totp.secret, uri: data.totp.uri });
     setCode(""); setState("idle");
   }

@@ -110,7 +110,7 @@ describe("the sign-up", () => {
     rec.otp.mockResolvedValue({ error: { message: "Failed to fetch" } });
     await open(); await toAgreement(); await tick(0); await tick(1);
     await tap("Agree and create account");
-    expect(text(q('[role="alert"]'))).toBe("This device is offline. Nothing was sent; try again when the connection is back.");
+    expect(text(q('[role="alert"]'))).toBe("No answer came. This device may be offline: check the connection, then try again.");
   });
 
   it("a text that changed meanwhile is shown again with empty boxes, before or after the send", async () => {

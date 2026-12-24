@@ -29,7 +29,7 @@ export function Results() {
   const asked = params.get("period");
   const pick: PeriodKey | null = asked === "week" || asked === "month" || asked === "run" ? asked : null;
   const setPick = (k: PeriodKey) => setParams((p) => { const q = new URLSearchParams(p); q.set("period", k); return q; }, { replace: true, preventScrollReset: true });
-  const [week, setWeek] = useState<Week | null>(null);
+  const [open, setOpen] = useState<string | null>(null); // the week's Monday: its orders may come while the sheet is open
 
   const r = useResults(run, overview, pick);
   const title = <><Back to="/more" label="More" phone><h1 className="page-title">Results</h1></Back><RunBadges run={run} /></>;
@@ -38,7 +38,7 @@ export function Results() {
   if (overviewError) return <>{title}<ErrorState what="The run overview" error={overviewError} retry={retryOverview} /></>; // W11-7: Home's card; without the overview the page would load for ever
   if (r.state === "loading") return <>{title}<ResultsSkeleton /></>;
   if (r.state === "empty") return <>{title}<section className="card res-first" aria-label="Results"><p>{r.text}</p></section></>;
-  const { paper, series, orderQ, runStart, ps, key, period, fig, shownWeeks, line } = r;
+  const { paper, series, orderQ, runStart, ps, key, period, fig, shownWeeks, line } = r, week = shownWeeks.find((w) => w.monday === open) ?? null;
 
   return (
     <>
@@ -66,7 +66,7 @@ export function Results() {
         <SectionHead id="wk-h">Week by week</SectionHead>
         {orderQ.isError && <ErrorState compact what="The orders of each week" error={orderQ.error} retry={() => orderQ.refetch()} />}
         {orderQ.data && !orderQ.data.complete && <p className="lc-note">{RESULT_WORDS.partial}</p>}
-        <WeekTable rows={shownWeeks} loading={orderQ.isPending && !!runStart} onOpen={setWeek} />
+        <WeekTable rows={shownWeeks} loading={orderQ.isPending && !!runStart} onOpen={(w) => setOpen(w.monday)} />
       </section>
 
       {paper && <HelpedHurt runId={run.id} r={r} />}
@@ -75,7 +75,7 @@ export function Results() {
           statement of any month, each in a sheet */}
       <DownloadCard run={run} series={series.data} />
 
-      <Sheet open={!!week} onClose={() => setWeek(null)} title={week ? span(week.fig.from, week.fig.to) : ""}>
+      <Sheet open={!!week} onClose={() => setOpen(null)} title={week ? span(week.fig.from, week.fig.to) : ""}>
         {week && <WeekDetail w={week} />}
       </Sheet>
     </>
@@ -128,7 +128,7 @@ function WeekTable({ rows, loading, onOpen }: { rows: Week[]; loading: boolean; 
               <span className="lc-words">
                 <b>{weekName(w, span(w.fig.from, w.fig.to))}</b>
                 <span className="sr-only">: {w.said}</span>
-                <span aria-hidden="true" className="lc-sub">{loading ? "Orders loading…" : w.sentence}</span>
+                <span aria-hidden="true" className="lc-sub">{w.sentence}</span>
               </span>
               <span className="res-bars" aria-hidden="true"><i className={tp(w.fig.potPct)} style={{ transform: `scaleX(${bars.get(w.monday)!.pot})` }} /><i style={{ transform: `scaleX(${bars.get(w.monday)!.spy})` }} /></span>
               <span className="res-end num" aria-hidden="true">
@@ -149,7 +149,7 @@ function WeekTable({ rows, loading, onOpen }: { rows: Week[]; loading: boolean; 
             <td className={`r num ${tp(w.fig.spyPct)}`}>{sp(w.fig.spyPct)}</td>
             <td className={`r num ${tp(w.fig.samePct)}`}>{w.fig.samePct === null ? "—" : sp(w.fig.samePct)}</td>
             <td className="r num">{pct1(w.fig.maxBelow)}</td>
-            <td className={!w.orders.length && !loading ? "res-noorders" : "muted"}>{loading ? "…" : !w.orders.length ? RESULT_WORDS.noOrders
+            <td className={!w.orders.length && !loading ? "res-noorders" : "muted"}>{loading ? "…" : !w.orders.length ? w.sentence
               : [w.sold ? `${w.sold} sold` : "", w.bought ? `${w.bought} bought` : ""].filter(Boolean).join(" · ")}</td>
           </tr>))}</tbody>
       </table>
@@ -177,7 +177,7 @@ function WeekDetail({ w }: { w: Week }) {
       <p className="num">Pot {arrowPct(w.fig.potPct)} · SPY {arrowPct(w.fig.spyPct)}{w.fig.samePct !== null ? ` · Same in SPY ${arrowPct(w.fig.samePct)}` : ""}</p>
       {days.length > 0 && <p className="muted">Orders filled {days.map(wdm).join(", ")}</p>}
       {w.orders.length ? <ul className="res-orders" aria-label="Orders this week">{w.orders.map(orderRow)}</ul>
-        : <p className="res-noorders">{RESULT_WORDS.noOrders}</p>}
+        : <p className="res-noorders">{w.sentence}</p>}
       <h3>Day by day</h3>
       <ul className="res-days">
         {w.days.map((d, i) => {

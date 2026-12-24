@@ -8,6 +8,7 @@ import { profileErrorWords } from "../profiles/errors";
 import { levelChangeVia } from "../profiles/levelchange";
 import { api, type Level, type Overview, type Run } from "./api";
 import { levelPlan } from "./derive";
+import { why } from "./errorwords";
 import { clock } from "./fmt";
 import { intentKeys } from "./intentkey";
 import { NOT_APPLIED_AFTER_MS, receiptText, scheduledText, type ReceiptStep } from "./rule";
@@ -65,4 +66,4 @@ export function useLevelChange({ run, overview, offline, onSent }: { run: Run; o
   const receipt = step ? receiptText(step, clock(new Date(step === "applied" ? sent!.doneAt! : sent!.at)), scheduled) : null;
   return { plan, current, via, cmd, pending, sent, step, scheduled, receipt };
 }
-export const levelErrWords = (e: unknown) => (e instanceof Error ? e.message : String(e));
+export const levelErrWords = (e: unknown) => why(e);

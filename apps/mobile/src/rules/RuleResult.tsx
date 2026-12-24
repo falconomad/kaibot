@@ -5,6 +5,7 @@ import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { NAME } from "@kaibot/shared/brand";
+import { why } from "@kaibot/shared/errorwords";
 import { dateWord } from "@kaibot/shared/fmt";
 import { NOT_YET, type StoredRule, experimentLine, factsLine, mayExperiment, noteLine, readBack, verdict, whyNoExperiment } from "@kaibot/shared/rules";
 import { asNewRule } from "@kaibot/shared/profiles/builder/paths";
@@ -25,7 +26,7 @@ import { Screen } from "../ui/Screen";
 import { Sheet } from "../ui/Sheet";
 import { T } from "../ui/Text";
 import { ResultChart } from "./ResultChart";
-import { Alert, Disclosure, Grid, H2, Lines, Note, errText } from "./parts";
+import { Alert, Disclosure, Grid, H2, Lines, Note } from "./parts";
 import { RULES, go, ruleHref } from "./nav";
 import { said } from "@kaibot/shared/writes";
 
@@ -99,7 +100,7 @@ export function RuleResult({ rule: r, refresh }: { rule: StoredRule; refresh?: (
           {!mayExperiment(r) && r.state !== "experiment" && !(r.experiment && r.experiment.state !== "stopped") && <ListRow icon={VIEW_ICON.lock} title="On paper" sub={whyNoExperiment(r)} />}
         </ListCard>
         {retireIt.data === false && <Note>Retiring needs the rule storage, which is not ready yet.</Note>}
-        {retireIt.isError && <Alert>{said(retireIt.error, `Not done: ${errText(retireIt.error)}. Try again.`)}</Alert>}
+        {retireIt.isError && <Alert>{said(retireIt.error, `Not done: ${why(retireIt.error)}. Try again.`)}</Alert>}
       </>}
       <Sheet open={sheet === "bar"} onClose={() => setSheet(null)} title="How high the bar is">
         <T>{`This is your idea number ${r.ideaNo}, and number ${res?.ideaProgramme} tested in ${NAME} so far${res?.passMark ? `. To count as more than luck, a result now has to clear ${res.passMark}` : ""}. The more ideas are tested, the higher that bar: with many tries, one of them looks good by chance.`}</T>
