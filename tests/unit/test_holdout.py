@@ -4,6 +4,7 @@ way in and every read under one is logged."""
 from __future__ import annotations
 
 import ast
+import importlib
 import json
 import sys
 from datetime import UTC, date, datetime
@@ -415,6 +416,19 @@ def test_the_index_core_run_refuses_the_hold_out(tmp_path: Path, monkeypatch):
     with pytest.raises(SystemExit) as e:
         index_core.main(["--data", str(tmp_path), "--end", "2025-06-30"])
     assert str(e.value.code).startswith("hold-out: index_core.py would read to 2025-06-30, inside the hold-out")
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("name, more", [("low_beta_sleeve", []),
+                                        ("earnings_surprise_drift", ["--variant", "no_buy_before_report"])])
+def test_the_december_research_runs_refuse_the_hold_out(tmp_path: Path, monkeypatch, name, more):
+    """Audit candidates 6 and 8: neither December 2026 script ever reads 2025 on."""
+    monkeypatch.delenv(ho.ENV_OPENING, raising=False)
+    sys.path.insert(0, str(SCRIPTS))
+    mod = importlib.import_module(name)
+    with pytest.raises(SystemExit) as e:
+        mod.main(["--data", str(tmp_path), "--end", "2025-06-30", *more])
+    assert str(e.value.code).startswith(f"hold-out: {name}.py would read to 2025-06-30, inside the hold-out")
     assert list(tmp_path.iterdir()) == []
 
 

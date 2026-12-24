@@ -9,7 +9,7 @@ from kaibot.engine.config import ROOT
 from kaibot.evaluation import results, snapshot
 
 SCRIPTS = ("index_core_book", "trend_momentum_gbm", "screen_batch", "near_close_1550_rerun", "index_core",
-           "trend_momentum_band")
+           "trend_momentum_band", "low_beta_sleeve", "earnings_surprise_drift")
 
 
 def store(tmp, files):
