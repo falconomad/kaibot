@@ -30,7 +30,7 @@ code { background: var(--paper); border: 1px solid var(--rule); border-radius: v
 @keyframes kb-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes kb-growX { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes kb-pulse { 0% { transform: scale(1); opacity: .55; } 70%, 100% { transform: scale(2.4); opacity: 0; } }
-@keyframes kb-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+@keyframes kb-wave { to { transform: translateX(100%); } }
 /* v4 motion: a page's content fades in with a 4 px rise in 200 ms, no stagger (was 550 ms plus up to 300 ms). */
 @keyframes kb-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 main > * { animation: kb-in var(--d-base) var(--ease) both; }
@@ -40,8 +40,11 @@ main > * { animation: kb-in var(--d-base) var(--ease) both; }
 /* the live dot pulses with transform and opacity on a pseudo-element, not box-shadow (no repaint every frame) */
 .live-dot { position: relative; display: inline-block; width: 8px; height: 8px; border-radius: var(--r-pill); }
 .live-dot::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: inherit; animation: kb-pulse var(--d-pulse) var(--ease) infinite; }
-/* skeletons breathe with opacity (the shimmer animated background-position, which repaints every frame) */
-.sk { display: block; flex: 1 1 auto; min-width: 0; max-width: 100%; background: var(--surface-2); animation: kb-breathe var(--d-breathe) ease-in-out infinite; }
+/* whatever is on its way: a grey block with a soft band of light passing over it (owner, 24 Dec 2026). The band is a layer
+   that moves by transform, never a moving background, which repaints every frame. Still with reduced motion. */
+.sk { display: block; flex: 1 1 auto; min-width: 0; max-width: 100%; }
+:is(.sk, .badge.wait, .reserve[data-held] > .reserve-in:empty) { position: relative; overflow: hidden; background: var(--surface-2); }
+:is(.sk, .badge.wait, .reserve[data-held] > .reserve-in:empty)::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--rule), transparent); transform: translateX(-100%); animation: kb-wave var(--d-breathe) ease-in-out infinite; }
 .sk-stack { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
 .sk-row { display: flex; flex-wrap: wrap; gap: var(--sp-4); }
 .sk-row > * { flex: 1 1 260px; }
@@ -77,7 +80,6 @@ main[data-nav="none"] > * { animation: none; }
 @supports (view-transition-name: none) { :root[data-nav] main > * { animation: none; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
-  .sk { background: var(--surface-2); }
 }
 
 /* ---------- top bar + nav ---------- */
@@ -196,7 +198,7 @@ table.list td.r, table.list th.r { text-align: right; }
 .badge { position: relative; display: inline-flex; align-items: center; justify-content: center; border-radius: 22% /* token-exempt: the company tile's squircle, signed off as built (#307) */; color: var(--ink);
   font-weight: 700; letter-spacing: -0.01em; overflow: hidden; -webkit-mask: var(--squircle) center / 100% 100% no-repeat; mask: var(--squircle) center / 100% 100% no-repeat; }
 .badge::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--squircle-line) center / 100% 100% no-repeat; }
-.badge.logo { background: var(--tile-bg, var(--grey-50)); }
+.badge.logo { background: var(--tile-bg, var(--grey-50)); transition: background-color var(--d-base) var(--ease); }
 /* the light theme: a dark hairline, so a logo on its own pure white keeps its tile on a white card */
 :root[data-theme="light"] .badge.logo::after { filter: invert(1); }
 /* initials: a dark tint, or its light twin in the light theme (#720), with --ink letters (StockBadge TINTS, LIGHT_TINTS) */
@@ -795,7 +797,7 @@ header.top .ts-chip.red::before { border-color: var(--fail); }
 .reserve:not([data-held]):has(> .reserve-in:empty) { display: none; }
 /* what is on its way stands as a grey block where it will be (owner, 24 Dec 2026) */
 .in-order:not([hidden]) { display: contents; } .home-top { display: flex; align-items: baseline; gap: var(--sp-2); }
-.reserve[data-held] > .reserve-in:empty { flex: 1; border-radius: var(--r-row); background: var(--surface-2); animation: kb-breathe var(--d-breathe) ease-in-out infinite; }
+.reserve[data-held] > .reserve-in:empty { flex: 1; border-radius: var(--r-row); }
 .sk-more, .hold-wait, .meters-wait { flex: none; height: 93px; border-radius: var(--r-list); } .hold-wait { height: 279px; } .sk-more { height: 160px; } .home-day { flex: none; align-self: stretch; width: 195px; border-radius: var(--r-pill); }
 @media (max-width: 760px) { .home-day { width: 120px; } }
 span.kb-runsw.sk { width: 104px; border-color: transparent; }
@@ -806,12 +808,12 @@ span.kb-runsw.sk { width: 104px; border-color: transparent; }
 
 /* #1070: the extended-hours price, apart from the booked figures: muted, smaller, wraps at 320 px */
 .ext-pot { margin: var(--sp-2) 0 0; font-size: var(--t-sm); overflow-wrap: anywhere; }
-.ext-pot p { margin: 0; display: grid; }
-.ext-pot p > span, .ext-pot p::before { grid-area: 1 / 1; justify-self: start; } .ext-pot p::before { content: attr(data-ghost); visibility: hidden; }
-.ext-pot.wait p::before, .sk-t { color: transparent; border-radius: var(--r-tag); } .ext-pot.wait p::before { visibility: visible; background: var(--surface-2); }
-.sk-t { width: fit-content; user-select: none; }
-/* a tile whose logo is on its way: grey, never a colour or letters that the logo then replaces */
-.badge.wait { background: var(--surface-2); animation: kb-breathe var(--d-breathe) ease-in-out infinite; }
+.ext-pot p { margin: 0; } p[data-ghost] { display: grid; justify-content: start; }
+p[data-ghost] > span, p[data-ghost]::before { grid-area: 1 / 1; } p[data-ghost]::before { content: attr(data-ghost); visibility: hidden; }
+/* words on their way: one bar per line, .72 of the text's height in the middle of its line, so two lines never touch */
+.sk-lines { display: flex; flex-direction: column; height: 0; min-height: 100%; overflow: hidden; }
+.sk-lines .sk { flex: none; height: .72em; margin: calc((1lh - .72em) / 2) 0; border-radius: var(--r-tag); }
+.sk-t { width: fit-content; color: transparent; user-select: none; clip-path: inset(calc((1lh - .72em) / 2) 0 round var(--r-tag)); }
 .ext-pot .ext-hint { font-size: var(--t-cap); }
 
 /* #1324 (UI-06): Positions as a table from 761 px; phones keep the rows */

@@ -182,8 +182,8 @@ All from the logo's stem (15 units wide, 88 tall), its round ends and its point 
 - **No data motion loops** (decided in #307; this replaces "nothing loops"). Anything that shows data plays once:
   a chart draws once, a point pops once, a number ticks once. Two signals may loop, because they say "loading" or
   "live" and carry no data:
-  - **Skeletons breathe.** The bar's opacity goes from 1 to 0.55 and back every 1.6 s (`kb-breathe`, ease-in-out).
-    No shimmer: a shimmer animates `background-position`, which repaints every frame.
+  - **A wave passes over skeletons** (owner, 24 Dec 2026), a soft band from left to right every 1.6 s (`kb-wave`, ease-in-out).
+    It moves by `transform`: a moving `background-position` repaints every frame.
   - **The live dot pulses.** A ring grows from the dot and fades every 2 s (`kb-pulse`, `transform` and `opacity` on
     a pseudo-element), only while the engine is live.
 
@@ -208,7 +208,7 @@ See [`proof/components-dark-light.png`](proof/components-dark-light.png).
 | Status rows | Halt: red tint, red edge, red dot. Caution: amber tint, amber edge, shield. Experiment: lab note (section 1). Order: halt, caution, experiment. |
 | Sheet | `--surface`, 24 px top corners, grab handle, `--rule-strong` top edge. One primary button at the bottom. |
 | Meter | 8 px track `--surface-2`, blue fill, round ends. The stop-to-target track ends in loss and gain colours with the point for "now". Amber then red fill when a limit is near or hit, with words. |
-| Skeleton | `--surface-2` bars with an opacity breathe (1 to 0.55 and back, 1.6 s, `kb-breathe`), row-shaped, 8 px radius. No blue. Still with reduce motion. See section 4. |
+| Skeleton | `--surface-2` bars with a soft wave passing over them (1.6 s, `kb-wave`), row-shaped, 8 px radius. No blue. Still with reduce motion. See section 4. |
 | Company tile | Signed off as built (#307; the stakeholder saw it live). A squircle (superellipse, n = 5) with a hairline, white at 8%, on the same curve. The company's logo stands on a tile colour sampled from the logo; grey 50 (`#F4F5F7`) when no colour was sampled or until it is. Every size is drawn 8% larger than it is given (#293): 32, 36 and 40 px call sites draw at 35, 39 and 43; 52 draws at 56. The tile is laid out first, then the logo fades in over 200 ms. No logo, or the logo failed: the ticker's initials (three or four letters, bold, never under 12 px) on one of ten dark tints picked by the ticker. A row with no company (a halt): a neutral tile with a red icon. Built in `apps/web/src/components/StockBadge.tsx`. |
 | Tables that remain | 13 px / 600 `--slate` headers (the caption step), `--rule` row lines, right-aligned tabular figures, no zebra. |
 | Forms | 48 px, 12 px radius, `--control` border, page-colour fill. Error: `--loss` border and a message in words. |

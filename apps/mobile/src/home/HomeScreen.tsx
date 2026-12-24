@@ -41,6 +41,8 @@ import { PotChart } from "../ui/PotChart";
 import { Row, Rows } from "../ui/Row";
 import { Screen } from "../ui/Screen";
 import { Bar, Ghost, Kept } from "../ui/Skeleton";
+import { Arrive } from "../ui/arrive";
+import { PageShape } from "../ui/PageShape";
 import { Segmented } from "../ui/Segmented";
 import { EmptyState, ErrorState, Loading } from "../ui/States";
 import { Figure, T } from "../ui/Text";
@@ -56,7 +58,7 @@ export function HomeScreen() {
   const refresh = () => Promise.all([qc.refetchQueries({ queryKey: ["runs"] }), qc.refetchQueries({ queryKey: ["overview", run.id] }), qc.refetchQueries({ queryKey: ["book", run.id] }), qc.refetchQueries({ queryKey: ["equity_series", run.id] })]);
   return (
     <Screen anchor="home" onRefresh={refresh} testID="home">
-      {ctx.overviewError ? <ErrorState what="The run overview" error={ctx.overviewError} retry={ctx.retryOverview} /> : overview ? <Live online={f?.online ?? true} /> : <Loading what="Home" variant="dashboard" />}
+      {ctx.overviewError ? <ErrorState what="The run overview" error={ctx.overviewError} retry={ctx.retryOverview} /> : overview ? <Live online={f?.online ?? true} /> : <PageShape path="/" />}
     </Screen>
   );
 }
@@ -81,10 +83,10 @@ function Live({ online }: { online: boolean }) {
   const narrow = useWindowDimensions().width <= 360; // as on the web: the line's time needs the calendar's room
   const beat = overview.heartbeat.find((h) => h.process === "engine"), start = startWords(startState(run, overview)), quiet = paper && !v.ended && !asOf;
   // asked for at the same moment, so drawn once, whole; what is later than FIRST_MS comes in on its own
-  if (first && !asOf && filling !== undefined && (filling || lines)) return <Loading what="Home" variant="dashboard" />;
+  if (first && !asOf && filling !== undefined && (filling || lines)) return <PageShape path="/" />;
   return (
     <>
-      <View style={{ gap: t.space[1] }}>
+      <Arrive gap={t.space[1]}>
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: t.space[2] }}><T weight="500" tone="text2" accessibilityRole="header">{run.kind === "replay" ? "Pot at the end of the replay" : v.newer?.status === "scheduled" ? "Last run (ended)" : v.ended ? "Paper pot · run ended" : "Paper pot"}</T>
           {asOf && <T size="sm" tone="text2">{asOfLine(asOf.at, online)}</T>}</View>
         <Tick value={v.pot} from={v.src}><T size="hero" testID="pot" adjustsFontSizeToFit numberOfLines={1} style={{ paddingRight: 4 }}>{money(v.pot)}</T></Tick>
@@ -102,7 +104,7 @@ function Live({ online }: { online: boolean }) {
           <Card onPress={() => router.navigate(DEST.rule)} accessibilityLabel={v.next.text} style={{ flexDirection: "row", alignItems: "center", gap: t.space[3], borderRadius: t.radius.row, paddingVertical: t.space[3], marginTop: t.space[2] }}>
             {!narrow && <Icon d="calendar" size={19} color={t.c.seaInk} />}<T size="sm" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={{ flex: 1 }}>{v.next.short}</T><Icon d="chevron" size={18} color={t.c.seaInk} />
           </Card>)}
-      </View>
+      </Arrive>
 
       {/* the news at the top, under the pot, as on the web (owner, 23 Dec 2026); alerts stay above it, in the shell */}
       {paper && !v.ended && <ErrorBoundary name="Headlines"><Headlines fresh={v.newsFresh} /></ErrorBoundary>}

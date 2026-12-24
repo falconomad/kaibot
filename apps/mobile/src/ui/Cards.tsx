@@ -9,6 +9,7 @@ import Svg, { Circle } from "react-native-svg";
 import { CARD_ICON, type CardIcon, STATE_MARK, type StateTone } from "@kaibot/shared/cardicons";
 import { TILE_ICON, type TileIcon } from "@kaibot/shared/tileicons";
 import { type Tone, useTheme } from "../theme";
+import { useArrival } from "./arrive";
 import { Icon } from "./Icon";
 import { Press } from "./Press";
 import { Bar } from "./Skeleton";
@@ -28,7 +29,7 @@ const useCard = () => { const t = useTheme(); return { backgroundColor: t.c.surf
 const flat = (n: ReactNode): ReactNode[] => Children.toArray(n).flatMap((c) => (isValidElement<{ children?: ReactNode }>(c) && c.type === Fragment ? flat(c.props.children) : [c]));
 export function ListCard({ children, label, testID }: { children: ReactNode; label?: string; testID?: string }) {
   const t = useTheme(), card = useCard();
-  return <View style={card} accessibilityLabel={label} testID={testID}>{flat(children).map((c, i) => <View key={isValidElement(c) && c.key !== null ? c.key : i} style={i ? { borderTopWidth: 1, borderTopColor: t.c.line } : undefined}>{c}</View>)}</View>;
+  return <Animated.View entering={useArrival()} style={card} accessibilityLabel={label} testID={testID}>{flat(children).map((c, i) => <View key={isValidElement(c) && c.key !== null ? c.key : i} style={i ? { borderTopWidth: 1, borderTopColor: t.c.line } : undefined}>{c}</View>)}</Animated.View>;
 }
 
 export interface RowState { tone: StateTone; word: string; /** when it was so */ time?: string | null; /** another mark than the tone's own */ mark?: StateTone }
@@ -71,11 +72,11 @@ export function ListRow({ icon, tone = "grey", lead, title, sub, state, end, to,
 export function SectionHead({ children, count, countTone, action }: { children: string; count?: string; countTone?: Tone; action?: { label: string; /** its name for a screen reader, when the words alone do not say it */ spoken?: string; to?: string; onPress?: () => void; /** it opens another page: an arrow after the words */ go?: boolean } }) {
   const t = useTheme(), router = useRouter();
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: t.space[3], marginTop: t.space[2], marginBottom: -6, marginHorizontal: 2 }}>
+    <Animated.View entering={useArrival()} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: t.space[3], marginTop: t.space[2], marginBottom: -6, marginHorizontal: 2 }}>
       <T weight="600" accessibilityRole="header" style={count ? { flexShrink: 0, maxWidth: "62%" } : { flexShrink: 1 }}>{children}</T>
       {count ? <T size="cap" weight="500" tone="text2" style={[{ flexShrink: 1, textAlign: "right" }, countTone && { color: t.tone(countTone).c }]}>{count}</T> : null}
       {action && <Press accessibilityRole={action.to ? "link" : "button"} accessibilityLabel={action.spoken ?? action.label} onPress={action.to ? () => router.navigate(action.to as never) : action.onPress} style={{ minHeight: t.size.tap, minWidth: t.size.tap, marginVertical: -t.space[3], flexDirection: "row", justifyContent: "flex-end", alignItems: "center", gap: 2 }}><T size="sm" weight="500" tone="accent">{action.label}</T>{action.go && <Icon d="chevron" size={16} stroke={2.2} color={t.c.accentText} />}</Press>}
-    </View>
+    </Animated.View>
   );
 }
 
