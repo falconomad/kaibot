@@ -24,8 +24,9 @@ const rpc = rpcOn(call);
 /** One RPC that may not be in the database yet (null until it is). */
 export const optionalRpc = (fn: string, args?: Record<string, unknown>) => optional(() => rpc<unknown>(fn, args));
 
-/** The Edge Functions (the rule drafter), asked with the session's token as the web's client does. */
-export const supa = { functions: { invoke: async (fn: string, opts: { body: Record<string, unknown> }) => {
+/** What the web's own modules ask its client for: the RPCs behind the notices, the earnings and the engine's headlines, and
+ *  the Edge Functions (the rule drafter), asked with the session's token as the web's client does. */
+export const supa = { rpc: call, functions: { invoke: async (fn: string, opts: { body: Record<string, unknown> }) => {
   const token = (await client().auth.getSession()).data.session?.access_token ?? SUPABASE_KEY;
   return new FunctionsClient(`${SUPABASE_URL.replace(/\/+$/, "")}/functions/v1`, { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${token}` }, customFetch: patient((i, o) => fetch(i, o), 60_000) }).invoke(fn, opts);
 } } };
