@@ -11,6 +11,8 @@ const words = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is s
 
 const STEP: Record<string, string> = { backup: "the backup", fetch_daily: "the daily prices", custom_history: "prices for your own lists",
   av_earnings: "the earnings dates", migration_record: "the database check" };
+/** The Mac's three alarms (engine/mac_report.py CHECKS), in the words of the push (migration 0112). */
+const CHECK: Record<string, string> = { engine: `${NAME} itself`, daily: "the nightly job", release: `updates of ${NAME}` };
 /** What each reason means and what to do about it; the first three are the owner's to mend. */
 const WHY: Record<string, [string, string?]> = {
   offbox_permission: ["The backup is on the Mac only: macOS does not let the nightly job write to iCloud Drive. If the Mac is lost, the copy is lost with it.",
@@ -26,14 +28,14 @@ const WHY: Record<string, [string, string?]> = {
 export function macNotes(detail: unknown): MacNote[] {
   const m = obj(obj(detail)?.mac), out: MacNote[] = [];
   if (!m) return out;
-  const off = words(m.alarms_off), all = off.includes("engine");
-  if (off.length) out.push({ key: "mac-alarms", title: all ? "The Mac's alarms are off" : "Some of the Mac's alarms are off", sub: "You are not told when something fails there",
+  const off = words(m.alarms_off), names = Object.keys(CHECK).filter((k) => off.includes(k)).map((k) => CHECK[k]), all = names.length === 3;
+  if (names.length) out.push({ key: "mac-alarms", title: all ? "The Mac's alarms are off" : "Some of the Mac's alarms are off", sub: all ? "You are not told when something fails there" : `Not covered: ${names.join(", ")}`,
     head: "Alarms from the Mac",
-    text: [all ? `If ${NAME} cannot start, the disk fills up or the nightly job fails, no message reaches you. Only this page shows it.` : "If the nightly job or an update fails, no message reaches you. Only this page shows it.",
+    text: [all ? `If ${NAME} cannot start, the disk fills up or the nightly job fails, no message reaches you. Only this page shows it.` : `No message reaches you when these fail: ${names.join(", ")}. Only this page shows it.`,
       "Trading and its limits do not depend on these alarms."],
     steps: ["Make a free account at healthchecks.io, add one check and copy its ping address.",
       "On the Mac, open the file .env in the secrets folder (under Projects in your home folder) and add a line: HEALTHCHECKS_PING_URL= followed by the address.",
-      "Outside market hours, restart: ./scripts/service.sh restart in Terminal, in the project's folder."] });
+      "Outside market hours, restart: ./scripts/service.sh restart in Terminal on the Mac, in the project's folder."] });
   const d = obj(m.daily), failed = words(d?.failed), at = typeof d?.at === "string" && Number.isFinite(Date.parse(d.at)) ? d.at : null;
   if (at && failed.length) {
     const why = words(d?.why).flatMap((w) => (Object.hasOwn(WHY, w) ? [WHY[w]] : []));

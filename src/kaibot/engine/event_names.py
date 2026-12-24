@@ -203,7 +203,7 @@ HEALTH: tuple[Event, ...] = (
     Event("preopen_shadow_failing", "warn",
           "Shadow pre-open review failing several sessions in a row (observer only: no effect on orders)"),
     # 0112 (#2090): Audit 8 O8-4 (#2042, engine/mac_report.py): also on Safety, from the heartbeat
-    Event("mac_alarms_off", "warn", "The Mac's alarms are off: nobody is told when something fails there"),
+    Event("mac_alarms_off", "warn", "Alarms of the Mac are off: a failure there may reach nobody"),
     Event("daily_job_failed", "warn", "The Mac's nightly job failed (backup, daily prices)"),
 )
 

@@ -65,6 +65,7 @@ declare
   failed text[] := '{}';
   why text[] := '{}';
   causes text[] := '{}';
+  off text[] := '{}';  -- which of the Mac's alarms are off, in plain words (engine/mac_report.py, CHECKS)
   c text;
   title text;
   body text;
@@ -89,13 +90,20 @@ begin
       else 'prices' end];
   end if;
 
+  if p_type = 'mac_alarms_off' and jsonb_typeof(p->'checks') = 'array' then
+    off := array(select w.word from (values (1, 'engine', 'kaibo itself'), (2, 'daily', 'the nightly job'),
+                                            (3, 'release', 'updates of kaibo')) w(o, name, word)
+                 where p->'checks' ? w.name order by w.o);
+  end if;
+
   foreach c in array causes loop
     title := case c
       when 'held' then 'Daily prices are on hold: a person has to look'
       when 'lost' then 'A decision was never taken'
       when 'backup' then 'Last night''s backup failed'
       when 'job' then 'A nightly job on the Mac failed'
-      when 'alarms' then 'The Mac''s alarms are off'
+      when 'alarms' then case when cardinality(off) in (1, 2) then 'Some of the Mac''s alarms are off'
+                              else 'The Mac''s alarms are off' end
       else case when p_type = 'multi_day_data_late' then 'No daily prices yet: kaibo cannot decide'
                 else 'Fetching the daily prices failed' end end;
     body := case c
@@ -116,7 +124,10 @@ begin
                               then 'The copy to iCloud was not written: macOS does not allow it. Safety says how to fix it.'
                               else 'Safety says what is missing and what to do.' end
       when 'job' then 'Safety says which one.'
-      when 'alarms' then 'If something fails there, no alarm of its own goes out. Safety says how to switch them on.'
+      when 'alarms' then case cardinality(off)
+        when 3 then 'If something fails there, no alarm of its own goes out. Safety says how to switch them on.'
+        when 0 then 'Safety says which ones and how to switch them on.'  -- a payload nobody can read: nothing is guessed
+        else 'No alarm goes out when these fail: ' || array_to_string(off, ', ') || '. Safety says how to switch them on.' end
       else 'kaibo tries again by itself. Without them it makes no new decision.' end;
     mid := kaibot.notify_emit('alarm:' || c || ':' || day, 'safety', title, body, '/safety', 'alarm-' || c || '-' || day,
                               p_event, p_now + interval '1 day', p_now);
