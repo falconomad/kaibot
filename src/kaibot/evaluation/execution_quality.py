@@ -11,8 +11,8 @@ What each number is, and which entry it comes from:
 - expected price: for a buy the ask the pre-send check read (`om_intent.meta.presend`, `expected_from` "quote"). A
   sale never waits for a quote, so its bid is the one the same pass read for its buys, usually a few seconds AFTER
   the sale (`md_sale_quotes`, "quote_after"); one stamped more than `QUOTE_AFTER_MAX_S` after the send, or 300 s
-  before it, is not used. With neither, the price it was sized at ("close"): that is a day's move, not execution, so it has no
-  `shortfall_bps`, only `close_bps`.
+  before it, is not used. With neither, the price it was sized at ("close"): that is a day's move, not execution,
+  so it has no `shortfall_bps`, only `close_bps`.
 
 Basis points are against the order: positive means the fill cost more than expected. `mid_bps` is the same against the
 middle of that quote. An order filled for more than it asked (a split between the two) gets no basis points: its price
