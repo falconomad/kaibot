@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { supa } from "../lib/api";
 import { Logo } from "../components/Logo";
 import { FROM_SIGNIN, useGlow } from "../lib/glow";
@@ -7,11 +7,13 @@ import { LOST_AUTHENTICATOR, cleanCode, codeError, isCode } from "../lib/mfa";
 import type { Session } from "../lib/supa";
 import { isStandalone } from "../pwa/standalone";
 import { LINK_PROBLEM_TEXT, linkProblem, withoutLinkParams } from "../lib/signinlink";
+import { lazyPage } from "../components/lazyPage";
+import { through } from "../lib/door";
 import { useOnline } from "../components/Shell";
 import { ABOUT, APP_LEAD, APP_NOTE, APP_SENT, EMAIL_NEEDED, MFA_LEAD, NO_FACTOR, gateWords, looksLikeEmail } from "../lib/signinwords";
 
 // #481: the installed app signs in with the code from the email; since M-3 (#1230) a browser tab offers it too. On demand.
-const CodeEntry = lazy(() => import("../pwa/CodeEntry"));
+const CodeEntry = lazyPage(() => import("../pwa/CodeEntry"), (m) => m.default);
 /** M-3 (#1230): the link signs in only in the browser that asked for it (PKCE); a mail app may open it elsewhere. */
 const TAB_NOTE = "Open the link in this same browser, or type the code from the email here. A link opened in another browser or in your mail app can't sign you in.";
 
@@ -34,11 +36,14 @@ export function SignIn() {
     const turn = takeAttempt();
     if (!turn.ok) { setErr(TOO_MANY(turn.waitMs)); setState("error"); return; }
     setState("sending");
+    const field = CodeEntry.preload(); // the next card is drawn whole
     // Sign-in never creates an account (stakeholder, 24 Nov 2026): a new account needs an invite (/register). For an
     // email without an account Supabase sends nothing and answers otp_disabled.
     const { error } = await supa.auth.signInWithOtp({ email,
       options: { shouldCreateUser: false, emailRedirectTo: `${window.location.origin}/?${FROM_SIGNIN}` } });
-    if (error) { setErr(isNoAccount(error) ? NO_ACCOUNT : error.message); setState("error"); } else setState("sent");
+    if (error) { setErr(isNoAccount(error) ? NO_ACCOUNT : error.message); setState("error"); return; }
+    await field;
+    through("step", () => setState("sent"));
   }
 
   return (
@@ -62,7 +67,7 @@ export function SignIn() {
               </>
             )}
             <Suspense><CodeEntry email={email} /></Suspense>
-            <button type="button" onClick={() => setState("idle")}>Use a different email</button>
+            <button type="button" onClick={() => through("step", () => setState("idle"))}>Use a different email</button>
           </>
         ) : (
           <>
@@ -128,7 +133,8 @@ export function MfaCode({ session }: { session: Session }) {
     if (!factorId || !isCode(code)) return;
     setState("checking");
     const { error } = await supa.auth.mfa.challengeAndVerify({ factorId, code: cleanCode(code) });
-    if (error) { setErr(codeError(error)); setState("error"); setCode(""); } else setState("idle");
+    if (error) { setErr(codeError(error)); setState("error"); setCode(""); }
+    // right: the button keeps "Checking…" until the gate takes this card away
   }
 
   return (
