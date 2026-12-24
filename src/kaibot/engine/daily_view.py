@@ -2,8 +2,8 @@
 (`StoreLoader`), the index's tradable names in it (`widen`, `tickers_only`), and the counts and the fetch note that a
 decision journals. A loader returns `daily.DailyData` for a session or raises DataNotReady, or one of its two kinds,
 StoreHeld and StoreFailedCheck. Moved out of engine/live_daily.py unchanged, which imports and re-exports the names;
-this module never imports live_daily. In the live engine only this module and `StoreActions` (engine/live_daily.py) read
-the daily store, and only with KAIBOT_MULTIDAY=on (#124, tests/unit/test_daily_store.py)."""
+this module never imports live_daily. In the live engine only this module and `StoreActions` (engine/daily_engine.py)
+read the daily store, and only with KAIBOT_MULTIDAY=on (#124, tests/unit/test_daily_store.py)."""
 
 from __future__ import annotations
 

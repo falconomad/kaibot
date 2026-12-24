@@ -203,5 +203,5 @@ owner-approved Custom profile on paper (decision 31)." Everything else in that l
 
 Decisions 12 (owner config), 15 (engine v3, one decision core), 22 and 30 (owner decisions), 25 (rule cards and the
 test budget), 27 (multi-user; invited people only watch, decision 30 #4); `config/profiles.yaml`; `risk/gate.py`
-(`HARD_CEILINGS`, `BOOK_HARD_CEILINGS`); `risk/profiles.py`; `engine/live_daily.py` (`rules_for`, `live_limits`);
+(`HARD_CEILINGS`, `BOOK_HARD_CEILINGS`); `risk/profiles.py`; `engine/daily_engine.py` (`rules_for`, `live_limits`);
 `engine/userconfig.py`; migration 0011 (`config_check`); `docs/design/research_m5_config_ui.md`.
