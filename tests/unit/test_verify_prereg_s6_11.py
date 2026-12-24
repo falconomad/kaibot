@@ -10,7 +10,8 @@ from kaibot.engine.config import ROOT
 from kaibot.evaluation import prereg
 from kaibot.evaluation import trials as trials_mod
 
-SCRIPTS = ("trend_momentum_gbm", "trend_momentum_band", "index_core", "index_core_book", "near_close_1550_rerun")
+SCRIPTS = ("trend_momentum_gbm", "trend_momentum_band", "index_core", "index_core_book", "near_close_1550_rerun",
+           "trend_momentum_overlay")
 
 
 def test_s6_11_a_made_up_hash_is_refused_and_the_committed_one_is_written(tmp_path):
