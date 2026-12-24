@@ -237,6 +237,10 @@ families:
                               Novy-Marx and Velikov (buy-hold spread); Alpha Architect and Concretum (tranches)"}
       mom_12_1_band_nofilter: {kind: selection, v3_declared: false, existing_control: candidate_pool}
       rel_strength: {kind: selection, v3_declared: false, existing_control: none}
+      # docs/prereg/trend_momentum_volcap.md, trend_momentum_riskshare.md (engine audit A1 section 8, candidates 2
+      # and 3): trend_momentum with a reduce-only size on top, a 15% book volatility cap or a cut of risk hogs
+      trend_momentum_volcap: {kind: selection, v3_declared: true, existing_control: candidate_pool}
+      trend_momentum_riskshare: {kind: selection, v3_declared: true, existing_control: candidate_pool}
       # docs/prereg/trend_momentum_sleeve.md (#459): trend_momentum, frozen, declared for gate v3 as an
       # evidence-based sleeve (decision 16 s.14); the family now has seven rules (its prereg, Amendment 1)
       trend_momentum_sleeve: {kind: selection, v3_declared: true, existing_control: candidate_pool,

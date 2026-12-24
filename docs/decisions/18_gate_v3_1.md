@@ -305,4 +305,8 @@ than 1.1 x SPY's over the same sessions. The hash before that edit was
 `own_volatility_from`: the lower of two percentiles is judged. The hash before that edit was
 `10775f80c53ce7c9f5c2d358ce9f65486fd46986c833dc655dbe43b75399694e`.
 
-config/gate_v3.yaml sha256: `42bcf8f9f60b468cb41b774645d0614505c51c5a689741363525cb85aa4a68d8`
+24 Dec 2026: two pre-registered rules joined the family `cross_sectional_momentum`, `trend_momentum_volcap` and
+`trend_momentum_riskshare` (docs/prereg/, engine audit A1 section 8). No mark or level changed; the family's correction
+grows by two. The hash before that edit was `42bcf8f9f60b468cb41b774645d0614505c51c5a689741363525cb85aa4a68d8`.
+
+config/gate_v3.yaml sha256: `467f59c57c201028b09dd3e2928660c0cd3c0bbf5bf0f4931b08d4525b825e9f`
