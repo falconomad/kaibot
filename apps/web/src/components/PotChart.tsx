@@ -171,7 +171,7 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
           : <span title="after costs"><i className="sw pot" aria-hidden="true" />{NAME} <b className="num">{whole(last.pot)}</b> <span className="num">{changePct(last.pot, from.pot)}</span></span>}
         {view !== "peak" && !phone && <span title={benchLabel ? undefined : SPY_PRICE_ONLY}><i className="sw spy" aria-hidden="true" />{bench.legend}{last.spyClose ? " (last close)" : ""} <b className="num">{whole(last.spy)}</b> <span className="num">{changePct(last.spy, from.spy)}</span>{!benchLabel && <span className="sr-only">, price only</span>}</span>}
         {same && view !== "peak" && !phone && <span className="muted spy-full" title={SPY_PRICE_ONLY}>SPY fully invested <b className="num">{whole(last.full)}</b> <span className="num">{changePct(last.full, from.full)}</span></span>}
-        {orderDays !== undefined && <span><span className="chart-ordermark" aria-hidden="true">▲</span> Orders{orderDays && !marks ? ": none" : ""}</span>}
+        {orderDays !== undefined && <span><span className="chart-ordermark" aria-hidden="true">▲</span> Orders</span>}
         {reading && h && hover !== null && <div className="chart-read">
           <b className="chart-at num" data-readout>{day(h.session)}{hoverMark && <span className="chart-changed"> · {hoverMark}</span>}</b>
           <span><i className={view === "peak" ? "sw down" : "sw pot"} aria-hidden="true" />{NAME} <b className="num">{view === "peak" ? belowText(-pts[hover].a) : whole(h.pot)}</b></span>
