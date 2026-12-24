@@ -45,6 +45,7 @@ REL_TOL = 0.25  # ... and so is one below a quarter of the action's own size (la
 NOISE_K = 6.0
 NOISY = 0.005  # rounding noise that hides steps of 0.5%: the key cannot be verified
 SPLIT_TOL = 0.01
+FRESH_SESSIONS = 5  # Alpaca still corrects the volume of the newest sessions, and not in both of its series at once
 VERDICT_COLUMNS = ["key", "verdict", "sessions", "steps", "worst_step_pct", "split_basis_days", "noise_pct",
                    "first_step"]
 STEP_COLUMNS = ["key", "date", "class", "alpaca_factor", "table_factor"]
@@ -190,7 +191,12 @@ def check_adjustment(store: DailyStore, keys: Sequence[str] | None = None) -> tu
                           "table_factor": round(float(np.exp(-np.diff(table)[n])), 6)})
         with np.errstate(divide="ignore", invalid="ignore"):
             sr = np.where((rv > 0) & (v > 0), v / rv / t_split[:, 0], np.nan)
-        split_off = int((np.abs(sr - 1.0) > SPLIT_TOL).sum())
+        off = np.abs(sr - 1.0) > SPLIT_TOL
+        # a late correction of the newest volumes is no split: a split also moves the price or stands in the table
+        fresh = max(int(idx[-1]) + 1 - FRESH_SESSIONS, 0)
+        if not (split[fresh:] != 1.0).any() and not (idx[big + 1] >= fresh).any():
+            off[fresh:] = False
+        split_off = int(off.sum())
         verdict = ("mismatch" if len(big) or split_off else "noisy" if float(np.median(tol)) > NOISY else "ok")
         verdicts.append({"key": key, "verdict": verdict, "sessions": int(both.sum()), "steps": int(len(big)),
                          "worst_step_pct": round(float(np.abs(d[big]).max() * 100), 3) if len(big) else 0.0,

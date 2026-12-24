@@ -200,6 +200,33 @@ def test_every_kind_of_disagreement_is_found_dated_and_named(tmp_path, alpaca):
         DAYS[10])
 
 
+def test_a_late_volume_correction_of_the_newest_session_is_no_split(tmp_path, alpaca):
+    """24 Dec 2026: Alpaca had corrected the volume of 22 December in one of its two series only (NFLX 1.2%, AMT 5.7%).
+    The check called that a split dispute, and the stock could not be bought in any session, past ones included."""
+    raw = flat()
+
+    def corrected(day, by=1.057):
+        bars = [dict(b) for b in raw]
+        bars[day]["v"] = bars[day]["v"] * by
+        return bars
+
+    alpaca.add("LATE", raw, corrected(-1))
+    alpaca.add("LASTF", raw, corrected(-5, 0.9))
+    alpaca.add("OLDER", raw, corrected(-6))  # older than the newest five: still reported
+    # a real split on the newest session, known to Alpaca only, and one known to the table only
+    cut = [dict(b) for b in raw]
+    cut[-1].update({k: cut[-1][k] / 2 for k in ("o", "h", "l", "c", "vw")}, v=cut[-1]["v"] * 2)
+    alpaca.add("REAL", cut, adjusted(cut, splits={DAYS[len(raw) - 1]: 2.0}))
+    alpaca.add("TABLE", raw, raw)
+    alpaca.act("forward_split", symbol="TABLE", old_rate=1, new_rate=2, ex_date=DAYS[len(raw) - 1].isoformat(),
+               process_date=DAYS[len(raw) - 1].isoformat())
+    v = dc.check_adjustment(stored(tmp_path, "LATE,LASTF,OLDER,REAL,TABLE"))[0].set_index("key")
+    assert v["verdict"].to_dict() == {"LATE": "ok", "LASTF": "ok", "OLDER": "mismatch", "REAL": "mismatch",
+                                      "TABLE": "mismatch", "SPY": "ok"}
+    assert v["split_basis_days"].to_dict() == {"LATE": 0, "LASTF": 0, "OLDER": 1, "REAL": len(raw) - 1,
+                                               "TABLE": len(raw) - 1, "SPY": 0}
+
+
 def test_coarsely_rounded_adjusted_prices_are_not_reported_as_missing_actions(tmp_path, alpaca):
     cheap = flat(3.0)
     alpaca.add("PENNY", cheap, adjusted(cheap, cash={DAYS[5]: 0.03, DAYS[20]: 0.03}, decimals=2))
