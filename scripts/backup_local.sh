@@ -305,7 +305,7 @@ dump_db() {
          PGSERVICE="$PGSVC" PGCONNECT_TIMEOUT=20 PGOPTIONS='-c default_transaction_read_only=on' \
            pg_dump "${opts[@]}" --table=supabase_migrations.schema_migrations </dev/null
        } 2>"$STAGE/pg_dump.err" | gzip -9 > "$out"; then
-    rm -f "$out"; DB_FAIL="pg_dump failed: $(grep -m1 -i error "$STAGE/pg_dump.err" | cut -c1-200)"; return
+    rm -f "$out"; DB_FAIL="pg_dump failed: $(grep -m1 -i error "$STAGE/pg_dump.err" | cut -c1-200 || true)"; return
   fi
   if [ -f "$AGE_RCPT" ]; then  # encrypted in the archive too: no plain rows on this Mac
     command -v age >/dev/null 2>&1 || { rm -f "$out"; DB_FAIL="$AGE_RCPT is set up but age is not installed"; return; }
@@ -399,7 +399,7 @@ fi
 # A lost database setting must not count as "never set up": the copies with a dump would age out behind a warning
 DB_MARK="$DEST/.db-ok"  # the last archive with a database dump (the day)
 if [ -n "$DB_WARN" ] && [ -s "$DB_MARK" ]; then
-  DB_FAIL="$DB_WARN; it worked until $(cat "$DB_MARK"). If it was given up on purpose, set KAIBOT_BACKUP_DB=0"; DB_WARN=""
+  DB_FAIL="$DB_WARN; it worked until $(cat "$DB_MARK" 2>/dev/null || echo "an unknown day"). If it was given up on purpose, set KAIBOT_BACKUP_DB=0"; DB_WARN=""
 fi
 [ -n "$DB_FAIL$DB_WARN" ] || [ ! -d "$B/supabase" ] || date +%F > "$DB_MARK" || echo "backup: note: cannot write $DB_MARK"
 [ -z "$OLD_KEPT" ] || printf '%s\n' "$OLD_KEPT" > "$OLD_MARK" || echo "backup: note: cannot write $OLD_MARK"

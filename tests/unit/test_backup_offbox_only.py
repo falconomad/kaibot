@@ -195,3 +195,15 @@ def test_a_mark_that_cannot_be_written_does_not_stop_the_offbox_copy(cloud, tmp_
     (local / ".db-ok").mkdir(parents=True)
     x = sh(BACKUP, r, {**env, "KAIBOT_BACKUP_DB": "1", "KAIBOT_BACKUP_PGSERVICE": "kaibot"})
     assert "cannot write" in x.stdout and list(icloud.glob("kaibot-*.age")), x.stdout + x.stderr
+
+
+def test_a_dump_that_dies_without_a_word_or_an_unreadable_mark_does_not_stop_the_offbox_copy(cloud, tmp_path):
+    r, env, icloud, local = cloud
+    dead = fake(fake(env, tmp_path, "pg_dump", "exit 1\n"), tmp_path, "psql", 'echo "select 1;"\n')
+    x = sh(BACKUP, r, {**dead, "KAIBOT_BACKUP_DB": "1", "KAIBOT_BACKUP_PGSERVICE": "kaibot"})
+    assert x.returncode == 1 and "pg_dump failed" in x.stderr and list(icloud.glob("kaibot-*.age")), x.stdout + x.stderr
+    for p in icloud.glob("kaibot-*.age"):
+        p.unlink()
+    (local / ".db-ok" / "x").mkdir(parents=True)  # not empty, and not readable as a file
+    x = sh(BACKUP, r, {**env, "KAIBOT_BACKUP_DB": "1"})
+    assert "an unknown day" in x.stderr and list(icloud.glob("kaibot-*.age")), x.stdout + x.stderr
