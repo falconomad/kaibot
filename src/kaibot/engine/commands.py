@@ -410,7 +410,7 @@ class Commands:
             "action": f"nothing is left to sell; tried again every {self.LATE_RETRY_MIN} minutes, and the run ends "
                       "after one full session at the latest"}, rid)
 
-    def _say_ended_unchecked(self, cid: str | None, kind: str, state: str, why: str) -> None:
+    def _say_ended_unchecked(self, cid: str, kind: str, state: str, why: str) -> None:
         """The critical alarm of a run that ends without its corporate actions looked at or booked. Never raises: it
         must not keep the run from ending."""
         try:
@@ -420,7 +420,7 @@ class Commands:
                 "why": why, "action": "the run's books may differ from the broker: compare the shares and the cash in "
                                       "the Alpaca paper account with the run, and sell there what is left of it",
                 "state": state, "kind": kind, "ledger_shares": left,
-                **({"command_id": cid} if cid is not None else {})}, self._rid())
+                "command_id": cid}, self._rid())
         except Exception:
             log.exception("run end (%s): the alarm run_ended_unchecked could not be written (%s)", kind, why)
 

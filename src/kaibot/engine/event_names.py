@@ -208,8 +208,8 @@ HEALTH: tuple[Event, ...] = (
 )
 
 PENDING: tuple[Event, ...] = (
-    # #2148: a run ended after one full session of waiting for Alpaca's record of corporate actions (or at its
-    # drawdown end, which waits for nothing): what a merger or a spin-off did may not be in its books
+    # #2148: a run ended after one full session of waiting for Alpaca's record of corporate actions: what a merger or a
+    # spin-off did may not be in its books
     Event("run_ended_unchecked", "critical",
           "The run ended before a merger or spin-off could be checked: its books may differ from the broker"),
 )

@@ -613,26 +613,6 @@ class CorporateActions:
         self._adopt_end_wait = None if wait is None else (b.run_id, now, wait)
         return wait
 
-    def _adopt_at_forced_end(self, reason: str) -> None:
-        """#2148: the run's drawdown end does not wait for anything. Its sales are out and its halt is written; what a
-        corporate action did is adopted once, if it can be, and shares that brings into the books are sold with the
-        rest. What could not be looked at is the `run_ended_unchecked` alarm. Never raises, never holds the end back."""
-        try:
-            b = self.ledger.book(self._rid())
-            held = set(b.qty_by_symbol()) if b is not None else set()
-            self._adopt_end_wait = None
-            try:
-                wait = self._adopt_before_end()
-            except Exception as e:
-                log.exception("run end (%s): the corporate actions could not be booked", reason)
-                wait = ("booking_failed", f"a corporate action could not be booked: {type(e).__name__}: {e}"[:200])
-            if wait is not None:
-                self._say_ended_unchecked(None, reason, *wait)
-            if b is not None and set(b.qty_by_symbol()) - held:
-                self.flatten_all(reason)
-        except Exception:
-            log.exception("run end (%s): the check of corporate actions failed: the run ends anyway", reason)
-
     def _say_not_adopted(self, today: date, kind: str, symbol: str, new_symbol: str, ref: str, why: str) -> None:
         """`corporate_action_not_adopted`, once a session per (ref, why) (#285: the late retry runs again)."""
         said = getattr(self, "_not_adopted_said", set())

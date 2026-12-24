@@ -2242,7 +2242,6 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
                 },
                 returning=False,
             )
-            self._adopt_at_forced_end("run_drawdown")  # #2148: best effort, after the sales and the halt
             self._end_run("ended", f"drawdown {pol.run_drawdown_end_pct}% from peak")
 
     def _may_enter(self, m: int) -> bool:
