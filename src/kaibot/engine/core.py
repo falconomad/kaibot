@@ -283,6 +283,8 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         self.clean_ticks = 0  # M9 1.7: ticks in a row that did not raise while the `engine_errors` kill is set
         self._drift_seen: dict = {}
         self._positions_unread: str | None = None  # audit 2 5.10: why the drift check's last read failed
+        self._md_blind: str | None = None  # audit A3 D2: holdings without a fresh price hold new buys (why)
+        self._md_blind_said: tuple | None = None
         self.run: dict | None = None
         self.day: Day | None = None
         self.pos = Positions()
@@ -1066,8 +1068,9 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
                     return "data_check", why
             return None
 
-        def positions():  # audit 2 5.10: the drift check could not read the broker's positions
-            why = getattr(self, "_positions_unread", None)
+        def positions():  # audit 2 5.10: the drift check could not read the broker's positions; audit A3 D2: or no
+            # fresh price for a real part of the book (`_md_blind_check`): the daily loss stop does not see it
+            why = getattr(self, "_positions_unread", None) or getattr(self, "_md_blind", None)
             return ("positions_unread", why) if why else None
 
         checks = {"run": run, "command": command, "account": account, "reconcile": reconcile, HALT: halt,
@@ -2233,7 +2236,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
                 unreal += (last - base) * p.qty
         for (_, sym), sl in self._md_sleeves().items():  # S80: multi-day sleeves, from the last close mark (the gap
             base = sl.mark if sl.mark is not None else sl.avg_cost  # since that close counts: audit B1 item 4)
-            last = self._md_price(sym) or base
+            last = self._md_live(sym, base)[0]  # A3 D2: a bar over 15 minutes old gives way to the broker's price
             unreal += (last - base) * sl.qty
         # audit 6, E46-1: the multi-day sales since the last close, against its marks, from the ledger (not the Day)
         rid = self._rid() or d.run_id
@@ -2246,6 +2249,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
             # engine only manages them. Nothing to halt any more: a second pass wrote the halt again and raised.
             return
         d, pol = self.day, self.policy()
+        self._md_blind_check(eq)  # A3 D2: holdings nobody can price now hold new buys
         cap = self.daily_loss_cap()  # the level's, or a Custom profile's own (#1909)
         if cap is not None and not d.halted and eq <= d.start_equity * (1 - cap / 100):
             # S80 (#120): the day's change in mark-to-market equity, overnight gaps included. Entries are blocked;
