@@ -12,8 +12,8 @@ objectives, audit 4 O-8): [recovery.md](recovery.md).
 ## What is backed up
 
 `scripts/backup_local.sh` runs every night from the daily job (`service_run.sh daily`) and is safe to run by hand. It
-writes one archive, `~/Projects/kaibot-backups/kaibot-<date>-<time>.tar.gz`, and keeps 30 days of them,
-always at least the newest 3 (`KAIBOT_BACKUP_DIR`, `KAIBOT_BACKUP_KEEP_DAYS`). When the archive cannot be written (a full
+writes one archive, `~/Projects/kaibot-backups/kaibot-<date>-<time>.tar.gz`, and keeps 30 days of them
+(`KAIBOT_BACKUP_DIR`, `KAIBOT_BACKUP_KEEP_DAYS`). When the archive cannot be written (a full
 disk) the backup fails and deletes no older one.
 
 | In the archive | From | Why it matters |

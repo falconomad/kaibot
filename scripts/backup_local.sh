@@ -383,11 +383,7 @@ if ! COPYFILE_DISABLE=1 tar -czf "$ARCHIVE.part" -C "$STAGE" kaibot || ! mv "$AR
   exit 1
 fi
 [ -z "$OLD_KEPT" ] || printf '%s\n' "$OLD_KEPT" > "$OLD_MARK"
-# prune by age, never the newest 3 (as the off-box copies)
-LAST3="$(cd "$DEST" && ls -1t -- kaibot-*.tar.gz | head -n 3)"
-find "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz' -type f -mtime +"$KEEP" | while IFS= read -r f; do
-  printf '%s\n' "$LAST3" | grep -qxF -- "$(basename "$f")" || { rm -f -- "$f" && echo "deleted old backup: $f"; }
-done
+find "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz' -type f -mtime +"$KEEP" -print -delete | sed 's/^/deleted old backup: /'
 echo "backup: $ARCHIVE ($(du -h "$ARCHIVE" | cut -f1), $(($(wc -l < "$B/MANIFEST.sha256"))) files);" \
      "$(find "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz' | wc -l | tr -d ' ') kept"
 
