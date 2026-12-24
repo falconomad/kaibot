@@ -276,9 +276,11 @@ RUNNER_DAYS_MAX=3
 if [ -s "$RUNNER_SKIP" ]; then
   RUNNER_RC=3
   mkdir -p "$DEST"
-  today="$(date +%F)"
-  [ "$(tail -n 1 "$RUNNER_DAYS_FILE" 2>/dev/null)" = "$today" ] || echo "$today" >> "$RUNNER_DAYS_FILE"
-  runner_days="$(grep -c . "$RUNNER_DAYS_FILE" 2>/dev/null || echo 1)"
+  today="$(date +%F)" unsaved=0
+  [ "$(tail -n 1 "$RUNNER_DAYS_FILE" 2>/dev/null)" = "$today" ] || echo "$today" >> "$RUNNER_DAYS_FILE" ||
+    { unsaved=1; echo "backup: note: cannot write $RUNNER_DAYS_FILE"; }
+  runner_days="$(grep -c . "$RUNNER_DAYS_FILE" 2>/dev/null || true)"
+  runner_days=$((${runner_days:-0} + unsaved))  # today counts also when it could not be written down
   echo "backup: WARNING $(wc -l < "$RUNNER_SKIP" | tr -d ' ') path(s) of the runner's checkout $RUNNER cannot be" \
        "read by $(id -un) and are NOT in this archive: $(head -n 5 "$RUNNER_SKIP" | tr '\n' ' ')" \
        "$([ "$(wc -l < "$RUNNER_SKIP")" -le 5 ] || echo '... ')- fix (once, as the owner, outside market hours):" \
@@ -290,13 +292,18 @@ if [ -s "$RUNNER_SKIP" ]; then
          "$(head -n 1 "$RUNNER_DAYS_FILE")): its research stores are missing from every archive since; make the fix above" >&2
   fi
 elif [ -d "$RUNNER" ]; then
-  rm -f "$RUNNER_DAYS_FILE"
+  rm -f "$RUNNER_DAYS_FILE" || echo "backup: note: cannot delete $RUNNER_DAYS_FILE"
 fi
 
 [ -d logs ] && cp -pR logs "$B/logs"
 
 # the database (audit 3 O-15, #889): one logical dump, read-only, through a libpq service (password in ~/.pgpass)
 DB_WARN="" DB_FAIL=""
+dump_err() {  # the first error line of the dump's own words, else its last line; never nothing
+  local t
+  t="$(grep -m1 -i error "$STAGE/pg_dump.err" 2>/dev/null || tail -n 1 "$STAGE/pg_dump.err" 2>/dev/null || true)"
+  printf '%s' "${t:-no error text}" | cut -c"1-$1"
+}
 dump_db() {
   local out="$B/supabase/kaibot.sql.gz" opts=(--no-owner --no-privileges --quote-all-identifiers)
   mkdir -p "$B/supabase"
@@ -306,7 +313,7 @@ dump_db() {
          PGSERVICE="$PGSVC" PGCONNECT_TIMEOUT=20 PGOPTIONS='-c default_transaction_read_only=on' \
            pg_dump "${opts[@]}" --table=supabase_migrations.schema_migrations </dev/null
        } 2>"$STAGE/pg_dump.err" | gzip -9 > "$out"; then
-    rm -f "$out"; DB_FAIL="pg_dump failed: $(grep -m1 -i error "$STAGE/pg_dump.err" | cut -c1-200 || true)"; return
+    rm -f "$out"; DB_FAIL="pg_dump failed: $(dump_err 200)"; return
   fi
   if [ -f "$AGE_RCPT" ]; then  # encrypted in the archive too: no plain rows on this Mac
     command -v age >/dev/null 2>&1 || { rm -f "$out"; DB_FAIL="$AGE_RCPT is set up but age is not installed"; return; }
@@ -338,11 +345,11 @@ extra_part() {  # extra_part NAME SECRET QUERY...: supabase/NAME.sql.gz (.age wh
   fi
   if [ -f "$AGE_RCPT" ] && command -v age >/dev/null 2>&1; then
     if ! { for q in "$@"; do extra_q "$q" || exit 1; done; } | gzip -9 | age -R "$AGE_RCPT" -o "$out.age"; then
-      rm -f "$out.age"; echo "backup: note: no $name part in the dump: it could not be read ($(grep -m1 -i error "$STAGE/pg_dump.err" | cut -c1-160))"; return 0
+      rm -f "$out.age"; echo "backup: note: no $name part in the dump: it could not be read ($(dump_err 160))"; return 0
     fi
     out="$out.age"
   elif ! { for q in "$@"; do extra_q "$q" || exit 1; done; } | gzip -9 > "$out"; then
-    rm -f "$out"; echo "backup: note: no $name part in the dump: it could not be read ($(grep -m1 -i error "$STAGE/pg_dump.err" | cut -c1-160))"; return 0
+    rm -f "$out"; echo "backup: note: no $name part in the dump: it could not be read ($(dump_err 160))"; return 0
   fi
   echo "backup: database dump supabase/$(basename "$out")"
 }
