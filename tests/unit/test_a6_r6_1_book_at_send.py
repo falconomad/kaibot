@@ -203,7 +203,8 @@ class _OM:
 def _fake(held, costs, closes):
     import types
     return types.SimpleNamespace(rules=[types.SimpleNamespace(name="trend_momentum")], account=_Acct(held, costs),
-                                 om=_OM(), _book_closes=lambda state, syms: {s: closes[s] for s in syms
+                                 om=_OM(), _unbooked=lambda: [],
+                                 _book_closes=lambda state, syms: {s: closes[s] for s in syms
                                                                               if s in closes})
 
 

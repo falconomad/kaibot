@@ -414,11 +414,39 @@ def size_position(p: Proposal, s: Snapshot, pol: RiskPolicy,
     return max(cands[binding], 0), binding, cands
 
 
+# Engine audit A3, D1: how far prices may carry a planned buy past the run's own cap at the send, in points of equity.
+# A plan is sized at the previous close to the cap itself, so an ordinary day would trim it by a hair. One point is
+# what a 60% book moves its own share by on a day of about 4%. Not tuned on results; never past the hard ceiling.
+SEND_DRIFT_PCT = 1.0
+SEND_CAPS = ("max_name_pct", "max_gross_pct", "max_overnight_pct", "max_sector_pct")
+
+
+def send_limits(level: BookLimits, ceil: BookLimits = BOOK_HARD_CEILINGS) -> BookLimits:
+    """Engine audit A3, D1: the limits `book_room` holds a buy to at the send: the run's own (`level`: the level's or
+    the Custom profile's, what the builder sized with) plus SEND_DRIFT_PCT points for the price move since the sizing
+    close, and never looser than `ceil`. The cash floor gives way by the same points (it lowers the gross cap), never
+    below the ceiling set's floor. A cap of 0 stays 0 (nothing may be held). Every other field: the tighter one.
+    Before, only `ceil` was asked at the send, so while the plan's sales did not fill, its buys went out on top of the
+    old names, past the level's exposure cap. Pure; a field that is no usable number is refused (ValueError)."""
+    vals: dict[str, float | int] = {}
+    for f in fields(BookLimits):
+        a, c = getattr(level, f.name), getattr(ceil, f.name)
+        if not _finite(a, 0.0) or not _finite(c, 0.0):
+            raise ValueError(f"book limit {f.name}={a!r} (ceiling {c!r}) must be a number >= 0")
+        if f.name in BOOK_FLOORS:
+            vals[f.name] = max(a - SEND_DRIFT_PCT, c)
+        elif f.name in SEND_CAPS and a > 0:
+            vals[f.name] = min(a + SEND_DRIFT_PCT, c)
+        else:
+            vals[f.name] = min(a, c)
+    return BookLimits(**vals)
+
+
 def book_room(symbol: str, equity: float, book: Mapping[str, float], sectors: Mapping[str, str | None],
               lim: BookLimits = BOOK_HARD_CEILINGS) -> tuple[float, str]:
     """Audit 6, R6-1 (#1559): the $ a multi-day BUY of `symbol` may still add at send time without taking the
-    finished book past the book caps of `lim` (the live caller passes BOOK_HARD_CEILINGS: a backstop to the
-    builder, which sizes at the level's tighter caps): per name (`max_name_pct`), gross with the cash floor
+    finished book past the book caps of `lim` (the live caller passes `send_limits`: the run's own caps with a
+    small allowance for the day's move, inside its ceilings): per name (`max_name_pct`), gross with the cash floor
     (min(`max_gross_pct`, 100 - `min_cash_pct`)), overnight (`max_overnight_pct`) and sector (`max_sector_pct`;
     a stock without a sector is its own sector, as the ranked fill counts it). Returns (room $ >= 0, the binding
     check). Pure; fail closed: a non-finite or negative holding, or an equity that is not a positive finite
