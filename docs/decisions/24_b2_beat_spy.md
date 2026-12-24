@@ -84,7 +84,7 @@ re-score job: `gate-v3-rescore-b2-drawdown-1247-2026-12-15`
 
 Decision 33 (24 Dec 2026, S3's second random control) names this record's hash, `10775f80…`, as its previous one.
 
-config/gate_v3.yaml sha256: `42bcf8f9f60b468cb41b774645d0614505c51c5a689741363525cb85aa4a68d8`
+config/gate_v3.yaml sha256: `73fd05e1ac48f175514b9a151e445f04aa2e7209f1287c898709c374ff41239d`
 
 ## 7. The owner's other answers of 8 Dec 2026 (recorded on their issues)
 

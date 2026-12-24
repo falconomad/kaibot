@@ -243,6 +243,8 @@ families:
                               tier: evidence_based,
                               evidence: "Jegadeesh and Titman (1993, 2001); Asness, Moskowitz and Pedersen (2013);
                                 Fama and French (2012)"}
+      # docs/prereg/trend_momentum_ensemble.md: trend_momentum ranked by the mean of three lookbacks (60, 90, 125)
+      trend_momentum_ensemble: {kind: selection, v3_declared: true, existing_control: candidate_pool}
   new_highs_breakout:
     idea: a stock at a new high keeps trending
     rules:

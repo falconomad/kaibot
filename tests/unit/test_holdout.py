@@ -379,6 +379,18 @@ def test_the_momentum_band_run_refuses_the_hold_out(tmp_path: Path, monkeypatch)
     assert str(e.value.code).startswith("hold-out: trend_momentum_band.py would read to 2025-02-28")
 
 
+def test_the_ensemble_run_refuses_the_hold_out(tmp_path: Path, monkeypatch):
+    """scripts/trend_momentum_ensemble.py never reads 2025 on."""
+    monkeypatch.delenv(ho.ENV_OPENING, raising=False)
+    sys.path.insert(0, str(SCRIPTS))
+    import trend_momentum_ensemble
+
+    with pytest.raises(SystemExit) as e:
+        trend_momentum_ensemble.main(["--data", str(tmp_path), "--end", "2025-01-01"])
+    assert str(e.value.code).startswith("hold-out: trend_momentum_ensemble.py would read to 2025-01-01")
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_the_screen_refuses_the_hold_out(tmp_path: Path, monkeypatch):
     """#462: scripts/screen_batch.py never reads 2025 on."""
     import yaml

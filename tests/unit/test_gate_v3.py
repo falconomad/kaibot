@@ -212,7 +212,7 @@ def test_the_momentum_family_only_grows():
     """QA-Ops (#556): the family size is read from the config, so a rule taken out of the list would quietly shrink
     the Bonferroni factor of every verdict in it. The list is append-only: every rule it has named stays."""
     named = {"trend_momentum", "mom_12_1_band", "mom_12_1_band_nofilter", "rel_strength", "trend_momentum_band",
-             "trend_momentum_gbm", "trend_momentum_sleeve"}
+             "trend_momentum_gbm", "trend_momentum_sleeve", "trend_momentum_ensemble"}
     assert named <= set(GATE.families["cross_sectional_momentum"]["rules"]) and len(named) <= MOMENTUM
 
 

@@ -305,4 +305,9 @@ than 1.1 x SPY's over the same sessions. The hash before that edit was
 `own_volatility_from`: the lower of two percentiles is judged. The hash before that edit was
 `10775f80c53ce7c9f5c2d358ce9f65486fd46986c833dc655dbe43b75399694e`.
 
-config/gate_v3.yaml sha256: `42bcf8f9f60b468cb41b774645d0614505c51c5a689741363525cb85aa4a68d8`
+24 Dec 2026, later: `trend_momentum_ensemble` (docs/prereg/trend_momentum_ensemble.md) joins the family
+`cross_sectional_momentum`, which now lists eight rules, so S3's correction inside that family is 8 instead of 7 for
+later verdicts: harder, never easier. No mark, level or window changes. The hash before that edit was
+`42bcf8f9f60b468cb41b774645d0614505c51c5a689741363525cb85aa4a68d8`.
+
+config/gate_v3.yaml sha256: `73fd05e1ac48f175514b9a151e445f04aa2e7209f1287c898709c374ff41239d`
