@@ -79,8 +79,9 @@ whether the `made-by` run is a green `release.yml` run on main whose `tag` job s
 the `soak-run` is a green nightly soak of exactly the tag's commit that started before it, that the soak ran at
 least 1,000 seeds, and that GitHub Actions' bot is the tagger (`provenance()`). GitHub unreachable: the tag waits for
 the next run. A pin by hand (`./scripts/release.sh <tag>`) needs the same answer and is refused without it. Two
-exceptions, each said on the screen: a tag this Mac pinned before on the same commit (so that going back works while
-GitHub is down), and `--force`, for an emergency (the history then says `not confirmed by GitHub`). `--verify-origin
+exceptions, each said on the screen: a tag this Mac pinned before on the same commit (the history is looked at first
+and GitHub is then not asked, so going back never waits for it; a tag that only `--force` ever pinned passes this way
+only while GitHub cannot be read, and needs `--force` again when GitHub says no), and `--force`, for an emergency (the history then says `not confirmed by GitHub`). `--verify-origin
 <tag>` only asks. Since audit 6
 O6-5 (#1553) `./scripts/release.sh --latest`, an unpinned engine start (`release.sh --apply` pins the newest
 release) and `./scripts/build_image.sh` (`--latest` or a tag) ask the same, and refuse when GitHub cannot be read

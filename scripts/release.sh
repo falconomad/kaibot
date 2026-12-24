@@ -204,20 +204,31 @@ latest_tag() {  # the newest rel-YYYYMMDD-N tag that is a release (check_tag) AN
   return 0
 }
 
+pinned_before() {  # pinned_before TAG COMMIT [forced]: does the history say this Mac pinned TAG on COMMIT before?
+  # Without `forced`, a pin that only --force allowed (not confirmed by GitHub) does not count
+  [ -f "$HISTORY" ] && awk -v t="$1" -v c="$2" -v all="${3:-}" \
+    '$2 == t && length($3) >= 7 && index(c, $3) == 1 && (all != "" || !/\(not confirmed by GitHub\)/) { f = 1 }
+     END { exit !f }' "$HISTORY"
+}
+
 confirmed() {  # confirmed TAG FORCE: may TAG, named by hand, be pinned? As --latest, GitHub must confirm that the
-  # release workflow made it. 0: yes; 1: refused (said); 2: pinned with --force only; 3: GitHub could not be read
-  # (said; the reason is the last line, the auto-release job repeats it). Accepted without GitHub's word:
-  # the listed hand release, and a tag this Mac pinned before on the same commit (the auto-release job's way back from
-  # a bad release must work while GitHub is down)
+  # release workflow made it. 0: yes; 1: refused (said); 2: pinned without GitHub's word; 3: GitHub could not be read
+  # (said; the reason is the last line, the auto-release job repeats it). Accepted without asking: the listed hand
+  # release, and a tag this Mac pinned before on the same commit (the auto-release job's way back from a bad release
+  # must not wait for GitHub). One that only --force ever pinned counts as that only while GitHub cannot be read:
+  # when GitHub answers no, it needs --force again
   local rel="$1" why target rc=0
   target="$(git rev-parse "refs/tags/$rel^{commit}")"
   case " $HAND_RELEASES " in *" $rel:$target "*) return 0 ;; esac
+  if pinned_before "$rel" "$target"; then
+    echo "$rel was pinned here before, on the same commit: GitHub is not asked again." >&2
+    return 0
+  fi
   why="$(origin_ok "$rel")" || rc=$?
   [ "$rc" != 0 ] || return 0
-  if [ -f "$HISTORY" ] && awk -v t="$rel" -v c="$target" \
-       '$2 == t && length($3) >= 7 && index(c, $3) == 1 { f = 1 } END { exit !f }' "$HISTORY"; then
-    echo "WARNING: GitHub does not confirm $rel now ($why); it was pinned here before, on the same commit: going on." >&2
-    return 0
+  if [ "$rc" = 3 ] && pinned_before "$rel" "$target" forced; then
+    echo "WARNING: NOT CONFIRMED: GitHub could not be read ($why). $rel was pinned here before, with --force: going on." >&2
+    return 2
   fi
   if [ "$2" = 1 ]; then
     echo "WARNING: NOT CONFIRMED: GitHub does not say that the release workflow made $rel: $why" >&2

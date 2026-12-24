@@ -47,8 +47,10 @@ def github(sha):
 
 class Api(http.server.BaseHTTPRequestHandler):
     runs: dict = {}
+    asked: list = []
 
     def do_GET(self):  # noqa: N802
+        Api.asked.append(self.path)
         repo = {"id": 1452606242, "full_name": "falconomad/kaibot"}  # the repository itself, by its number
         body = repo if self.path == "/repos/falconomad/kaibot" else \
             Api.runs.get(self.path.split("/repos/falconomad/kaibot/", 1)[-1].split("?")[0])
@@ -221,3 +223,28 @@ def test_only_the_history_says_that_a_tag_was_pinned_before(repo):
     (r / "data").mkdir(exist_ok=True)
     (r / "data/RELEASE").write_text(HAND + "\n")
     assert run("bash", "scripts/release.sh", HAND).returncode == 1
+
+
+def test_going_back_does_not_ask_github_at_all(repo):
+    """The roll-back of a bad release must not wait for GitHub's time-outs."""
+    r, run = repo
+    assert run("bash", "scripts/release.sh", MADE).returncode == 0
+    n = len(Api.asked)
+    x = run("bash", "scripts/release.sh", MADE)
+    assert x.returncode == 0 and len(Api.asked) == n and "pinned here before" in x.stderr
+
+
+def test_a_forced_tag_counts_as_pinned_before_only_while_github_cannot_be_read(repo):
+    r, run = repo
+    down = f"http://127.0.0.1:{closed_port()}"
+    # names the real release run, on another day: only GitHub can say no
+    fake = "rel-20991230-1"
+    run("git", "tag", "-a", fake, "-m", msg(run("git", "rev-parse", "HEAD").stdout.strip()), **BOT)
+    assert run("bash", "scripts/release.sh", fake, "--force").returncode == 0
+    (r / "data/RELEASE").write_text("something-newer\n")
+    x = run("bash", "scripts/release.sh", fake)  # GitHub answers: no
+    assert x.returncode == 1 and pinned(r) == "something-newer"
+    x = run("bash", "scripts/release.sh", fake, GITHUB_API_URL=down)
+    assert x.returncode == 0 and pinned(r) == fake and "--force" in x.stderr
+    assert (r / "data/release_history.log").read_text().count("(not confirmed by GitHub)") == 2
+    assert run("bash", "scripts/release.sh", fake).returncode == 1  # that pin did not make it a confirmed one
