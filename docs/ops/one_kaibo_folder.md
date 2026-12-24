@@ -31,8 +31,8 @@ move. `--undo` takes the right back.
    case "$HERE/" in */kaibot-runner/*|"$HOME/Library/Kaibo/"*) stop "this is the engine's folder. Use ~/Projects/kaibo (README.md)." ;; esac
    ```
 
-   Also: `phone.sh update` prefers `team/mobile/ios-all` for as long as that branch is on GitHub. Delete the branch once
-   it is merged, and change `~/Projects/kaibo-phone` in the messages and the README.
+   `phone.sh update` takes main since 24 Dec 2026, also while the merged branch `team/mobile/ios-all` is still on GitHub.
+   Still to do: change `~/Projects/kaibo-phone` in the messages and the README.
 3. The owner runs the look-only command below once, any evening. It changes nothing and lists every reason to wait
    (an uncommitted file, a stash, a linked worktree), so that Saturday brings no surprise.
 
