@@ -40,6 +40,9 @@ const NAMES: Record<SkeletonPage, string> = {
 export const loadShapes = () => import("./PageShapes");
 const Shape = lazy(() => loadShapes().then((m) => ({ default: m.Shape })));
 
+/** The start's own bars (boot/frame.ts) until the page's shape is here: never an empty page between the two. */
+const BARS = <div className="boot-sk">{[0, 1, 2, 3, 4, 5].map((i) => <span key={i} className="sk" />)}</div>;
+
 /** The page's skeleton, shown only once SKELETON_DELAY_MS have passed (`delay={0}` to draw it at once, e.g. in a test). */
 export function PageSkeleton({ page, delay = SKELETON_DELAY_MS, title = null }: { page: SkeletonPage; delay?: number; /** the page's name, when its address says it */ title?: string | null }) {
   const [shown, setShown] = useState(delay <= 0);
@@ -52,7 +55,7 @@ export function PageSkeleton({ page, delay = SKELETON_DELAY_MS, title = null }: 
   return (
     <div className="psk" role="status" aria-busy="true" aria-label={`Loading ${NAMES[page]}`} data-page={page}>
       {title && <div className="page-title" aria-hidden="true">{title}</div>}
-      {shown && <div className={title ? "psk-titled" : undefined} aria-hidden="true"><Suspense fallback={null}><Shape page={page} /></Suspense></div>}
+      {shown && <div className={title ? "psk-titled" : undefined} aria-hidden="true"><Suspense fallback={BARS}><Shape page={page} /></Suspense></div>}
     </div>
   );
 }

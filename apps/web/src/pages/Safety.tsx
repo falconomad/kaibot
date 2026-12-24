@@ -1,7 +1,7 @@
 import "./safety.css";
 import { RunBadges } from "../profiles/RunBadges";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ListCard, ListLoading, ListRow, SectionHead, StatusCard } from "../components/Cards";
+import { ListCard, ListLoading, ListRow, RowWait, SectionHead, StatusCard } from "../components/Cards";
 import type { TileIcon, Tone } from "../components/Tiles";
 import { runFacts, useRunProfile } from "../profiles/runs";
 import { SkLines } from "../components/PageShapes";
@@ -16,7 +16,8 @@ import { JournalSteps, TradingLine } from "../components/TradingState";
 import { api, type Heartbeat } from "../lib/api";
 import { KEEP_MS, WHY_BEHIND, behindText, parseRunning, releaseBehind } from "../lib/release";
 import { ruleName } from "../lib/explain";
-import { Empty, ErrorState, RuleName } from "../components/States";
+import { Empty, ErrorState } from "../components/States";
+import { RuleName } from "../components/RuleName";
 import { EVENT_LABELS } from "../lib/eventNames";
 import { poll } from "../lib/poll";
 import { clock, dateEt, day, timeBoth } from "../lib/fmt";
@@ -25,6 +26,7 @@ import { findExperiment } from "../lib/experiment";
 import { NAME } from "../brand/brand";
 import { type ShadowReview, shadowLine } from "../lib/engineevents";
 import { refusedPayloadText } from "../lib/healthwords";
+import { Reserve } from "../components/Reserve";
 import { FreshNote } from "../components/Fresh";
 import { HaltChip, HaltSheetBody } from "../components/HaltChip";
 import { lagFreshness } from "../lib/ownernotes";
@@ -139,7 +141,7 @@ export function Health() {
   const q = useQuery({ queryKey: ["health"], queryFn: api.health, ...poll(15_000) });
   // W6-3 / B6-1 (#1577, #1517): the last-resort stop's readiness from migration 0093 (null until it is applied)
   const dm = useQuery({ queryKey: ["deadman_state"], queryFn: () => api.deadmanState().then(readDeadmanState), retry: false, ...poll(60_000) });
-  const { run, viewed, runsUnread, overview, risk: found, red, link, stops = UNKNOWN_STOPS, overviewError, retryOverview } = useRunCtx();
+  const { run, viewed, runsUnread, overview, risk: found, red, link, stops = UNKNOWN_STOPS, filling, overviewError, retryOverview } = useRunCtx();
   const paper = run.kind === "paper", rp = useRunProfile(run.id, paper), profile = runFacts(run, rp.data);
   useTick(5_000);
   // one sheet at a time, by its row; N3: a refused broker answer links to the books' one
@@ -181,9 +183,9 @@ export function Health() {
           {chip && !chip.live && chip.host && <p className="muted last-seen">Last seen on <span className="num">{chip.host}</span>{view?.beatTs ? `, ${timeBoth(view.beatTs)}` : ""}</p>}
         </Sheet>}
         <RunBadges run={run} />
-        {list.length > 0 && <ListCard label="Needs a look">{list.map((n) => (
+        <Reserve id="safety-notes" waiting={loading || !!filling}>{list.length > 0 && <ListCard label="Needs a look">{list.map((n) => (
           <Fragment key={n.key}><ListRow icon="warn" tone={n.tone} title={n.title} sub={n.sub} onPress={() => setSheet(`note-${n.key}`)} />
-            <Sheet open={sheet === `note-${n.key}`} onClose={() => setSheet(null)} title={n.head}>{n.body}</Sheet></Fragment>))}</ListCard>}
+            <Sheet open={sheet === `note-${n.key}`} onClose={() => setSheet(null)} title={n.head}>{n.body}</Sheet></Fragment>))}</ListCard>}</Reserve>
         {/* N7 (#724): a record the dashboard has not caught up with */}
         {lag && <FreshNote f={lag} what="Figures" />}
       </div>
@@ -193,21 +195,24 @@ export function Health() {
         <p className="ctl-cap">{controlsFor(run, viewed)}{runsUnread && <span className="warn-text"> {UNREAD_RUN}</span>}</p>
         <Controls unread={runsUnread} run={run} overview={overview} dbDown={link?.dbDown} caption={pauseCaption(!!hero?.sells, !hero || !!chip?.live, seen, lost)} />
         {!overview && (overviewError ? <><ErrorState compact what="The run's figures" error={overviewError} retry={retryOverview} /><p className="muted" style={{ margin: 0 }}>{UNKNOWN_HOLDINGS}</p></>
-          : <p className="ctl-cap" role="status">{LOADING_FIGURES}</p>)}</>}</div>
+          : <p className="sr-only" role="status">{LOADING_FIGURES}</p>)}</>}</div>
 
       <div className="safety-checks">
         <SectionHead count={rows.length ? tally.text : undefined} countTone={tally.tone}>Safety checks</SectionHead>
-        {!h ? loading ? <ListLoading rows={5} label="Loading the safety checks" /> : <ErrorState what="The engine's health" error={q.error ?? "an answer of another shape"} retry={() => q.refetch()} />
+        {!h ? loading ? <ListLoading rows={6} label="Loading the safety checks" /> : <ErrorState what="The engine's health" error={q.error ?? "an answer of another shape"} retry={() => q.refetch()} />
           : <ListCard>{rows.map((r) => { const c = view!.checks.find((x) => x.key === r.key); return (
             <Fragment key={r.key}><ListRow icon={r.icon} tone={r.state.tone} title={r.name} sub={r.sub} state={r.state} chevron={false} testID={`check-${r.key}`} onPress={() => setSheet(r.key)} />
               <Sheet open={sheet === r.key} onClose={() => setSheet(null)} title={r.name}>
                 {r.state.word === "Switched off" && <p className="warn-text">{NET_OFF}</p>}
                 {r.key === "books" ? view!.recon ? <ReconcileAccept state={view!.recon} unread={view!.unread} engineLive={!!chip?.live} waiting={h.pending_commands.some((x) => x.kind === "accept_reconcile")} /> : <p>{NO_RECON}</p>
                   : <>{c?.text.map((x) => <p key={x.t} className={x.muted ? "muted" : undefined}>{x.t}</p>)}{!!c?.rows.length && <div className="kv"><Rows rows={c.rows} /></div>}</>}
-              </Sheet></Fragment>); })}</ListCard>}
+              </Sheet></Fragment>); })}
+            {/* the stop orders' row comes with the book, after the others: its place is kept (owner, 24 Dec 2026) */}
+            {filling && !rows.some((r) => r.key === "stops") && <RowWait />}</ListCard>}
 
         <SectionHead>This run</SectionHead>
-        <ListCard>
+        {/* three of its rows come with the engine's answer, in the middle: shown whole (owner, 24 Dec 2026) */}
+        {loading ? <ListLoading rows={4} label="Loading this run" /> : <ListCard>
           {/* #1340: the level is changed on the Rule page, in a sheet with a confirmation and a receipt */}
           {live && run.level && <ListRow icon="gauge" tone="blue" title={`Level: ${LEVELS[run.level].name}`} sub="Changed on the Rule page" to="/rule" />}
           {/* #1334 b: the weekly rule's decision (its last one and what comes next) */}
@@ -217,7 +222,7 @@ export function Health() {
           {paper && <ListRow to="/settings?s=runs" icon="sliders" tone={KIND_TONE[profile.kind]} title={rp.isSuccess ? `Profile: ${profile.chip}` : "Profile"} sub={rp.isSuccess ? profileLine(profile) : rp.isError ? "It could not be read" : "Loading"} />}
           <ListRow to="/rule#evidence" icon="trend" tone="violet" title="Rule" sub="Ten-year test and real-money mark" />
           {h && <ListRow icon="list" title="Technical details" sub="Version, processes, AI cost, halts, log" expanded={tech} onPress={() => setTech(!tech)} />}
-        </ListCard>
+        </ListCard>}
         {h && !overview && view?.pending && <p className="muted" style={{ fontSize: "var(--t-sm)", margin: 0 }}>{view.pending}</p>}
         {h && (tech || eager) && <Technical h={h} view={view!} openBooks={openBooks} />}
       </div></div>

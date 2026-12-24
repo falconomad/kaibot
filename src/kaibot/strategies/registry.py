@@ -21,6 +21,7 @@ from dataclasses import dataclass
 
 from kaibot.strategies.base import Holding, Mode, Strategy
 from kaibot.strategies.momentum import VERSIONS as _MOMENTUM
+from kaibot.strategies.own_rule import OwnRule
 
 # M10 1.19 (#444): the registered rules are all intraday ones (flat by the close), and their modules are imported
 # on first use, not with this file: the live engine, which runs none of them (`intraday.enabled: false` in
@@ -80,7 +81,9 @@ RETIRED: frozenset[str] = frozenset({"spy_late_momentum"})
 # They are NOT in STRATEGIES (so not in the SQL registry, no level, no owner toggle), and the live engine refuses
 # them by name unless KAIBOT_MULTIDAY=on (S80, #120): the fail-safes for overnight positions are in place, so the
 # first paper start of a multi-day rule (#133, after Gate B) is one explicit switch, off by default.
-MULTI_DAY: tuple = tuple(_MOMENTUM.values())
+# `own_rule` (Custom's "Build your own"): only a Custom profile names it, with its signals; as registered it has none
+# and decides nothing.
+MULTI_DAY: tuple = (*_MOMENTUM.values(), OwnRule())
 RESEARCH_ONLY: dict = {s.name: s for s in MULTI_DAY}
 assert not set(RESEARCH_ONLY) & set(INTRADAY), "a multi-day rule must not share a name with a registered one"
 
@@ -90,9 +93,10 @@ class Evidence:
     """What the evidence gate said about a multi-day rule (decision 15 sections 7 and 11). The engine journal
     (`session_start`) and the heartbeat (`detail.experiments`) carry it so the dashboard can label the rule.
 
-    `status`: `failed_gate_b` | `passed_gate_b`. `experiment`: the stakeholder lets the rule trade on paper although
-    it failed Gate B (section 11); such a run is NOT Gate C of a passed rule. `real_money` is False for every rule
-    here: no rule below may ever trade real money (Gate D is the stakeholder's, and only for a rule that passed)."""
+    `status`: `failed_gate_b` | `passed_gate_b` | `not_tested` (Custom's own rule). `experiment`: the stakeholder
+    lets the rule trade on paper although it failed Gate B (section 11); such a run is NOT Gate C of a passed rule.
+    `real_money` is False for every rule here: no rule below may ever trade real money (Gate D is the
+    stakeholder's, and only for a rule that passed)."""
 
     status: str
     experiment: bool
@@ -102,12 +106,14 @@ class Evidence:
     real_money: bool = False
 
 
-FAILED_GATE_B, PASSED_GATE_B = "failed_gate_b", "passed_gate_b"
+FAILED_GATE_B, PASSED_GATE_B, NOT_TESTED = "failed_gate_b", "passed_gate_b", "not_tested"
 _CORE_PIT = "docs/decisions/15_engine_v3.md section 11 (core_pit, 13 Nov 2026, code 7c0123e)"
 EVIDENCE: dict[str, Evidence] = {
     "trend_momentum": Evidence(FAILED_GATE_B, True, "Experiment: failed the ten-year test", "2026-11-13",
                                _CORE_PIT),
     "mom_12_1_band": Evidence(FAILED_GATE_B, False, "Failed the ten-year test", "2026-11-13", _CORE_PIT),
+    "own_rule": Evidence(NOT_TESTED, False, "Not tested", "2026-12-23",
+                         "docs/decisions/31_four_profiles.md, one builder (23 Dec 2026)"),
 }
 assert set(EVIDENCE) <= set(RESEARCH_ONLY), "evidence is recorded for multi-day rules only"
 assert not any(e.real_money for e in EVIDENCE.values()), "no rule that failed Gate B may trade real money"

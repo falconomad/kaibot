@@ -37,6 +37,7 @@ const PAGES: Record<string, ReactElement> = { "/": <Home />, "/activity": <Activ
 const open = async (at: string, runs = [paused, old]) => {
   const path = at.split("?")[0], now = new Date().toISOString();
   await mount(<Shell tabs={{ [path]: PAGES[path] }} />, { path: at, route: "*", seeds: [{ key: ["runs"], data: runs }, { key: ["overview", 1], data: ov(paused) }, { key: ["overview", 9], data: emptyOverview(old) },
+    { key: ["book", 1], data: null }, { key: ["equity_series", 1], data: [] },
     { key: ["health"], data: { now, heartbeat: [beat()], halts: [], events: [], pending_commands: [], deadman: { armed: true, jobs: [], runs: [] } } }] });
   await settle(40);
 };

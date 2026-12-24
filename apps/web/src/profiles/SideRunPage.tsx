@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Back } from "../components/Back";
-import { ListCard, ListRow, SectionHead } from "../components/Cards";
+import { ListCard, ListLoading, ListRow, SectionHead } from "../components/Cards";
 import { Sheet } from "../components/Sheet";
 import { ErrorState } from "../components/States";
 import { StockBadge } from "../components/StockBadge";
@@ -29,7 +29,7 @@ export function SideRunPage() {
   const { res, words, typed, setTyped, ok, stop, promote } = x;
   const [about, setAbout] = useState(false);
 
-  if (res.isPending) return <><Back to="/" label="Home"><h1 className="page-title">Side run</h1></Back><p className="skeleton" role="status">Loading the side run…</p></>;
+  if (res.isPending) return <><Back to="/" label="Home"><h1 className="page-title">Side run</h1></Back><ListLoading rows={5} label="Loading the side run" /></>;
   if (res.isError || !res.data) return <><Back to="/" label="Home"><h1 className="page-title">Side run</h1></Back>
     <ErrorState what="The side run" error={res.error ?? new Error("side runs are not in the database yet")} retry={() => { void res.refetch(); }} /></>;
   const { run: r, days, positions } = res.data;

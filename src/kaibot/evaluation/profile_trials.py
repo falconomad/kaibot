@@ -18,7 +18,11 @@ the owner to read; nothing waits for it and nothing refuses because of it (the o
 When it may run: never from 20:00 to 21:30 UTC on a trading day, nor from an hour before a session's close to half an
 hour after (the engine sends its orders then). A replay starts only when its whole time limit (LIMIT) fits before that
 time. On the Mac a replay of this window took 27 to 42 seconds plus about 20 to read the prices (9 Dec 2026), so LIMIT
-is a stop for a fault. docs/prereg/addenda/custom_profile_runs.md."""
+is a stop for a fault. docs/prereg/addenda/custom_profile_runs.md.
+
+How the test is run is part of the version (0120; Amendment 9 there): `test_years`, `test_costs`, `test_pot`, and
+`test_nearby`, which plays at most four slightly different settings after it. Each of those is a trial row of its own;
+the result gives their range, never which one did best. No other module reads these settings."""
 
 from __future__ import annotations
 
@@ -28,20 +32,83 @@ import signal
 import sys
 import threading
 from collections.abc import Callable
-from datetime import UTC, datetime, time, timedelta
+from dataclasses import dataclass, replace
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
+from time import monotonic
 from types import SimpleNamespace
 
 import numpy as np
+import pandas as pd
 
 from kaibot.evaluation import rule_tests as rt
 
 LABEL = "Custom paper run: not tested"
 FAMILY = "custom"
+EXPLORATORY = "the stocks were picked by hand, knowing how they did: past prices cannot say whether that works again"
 LIMIT = timedelta(minutes=15)  # one replay, prices included; past it: could_not_run
 CLOSE_BEFORE, CLOSE_AFTER = timedelta(minutes=60), timedelta(minutes=30)
 QUIET_UTC = (time(20, 0), time(21, 30))  # Product, 22 Dec 2026, on trading days, summer and winter
 SCRIPT = "profile_trials.py"
+YEARS = {"2": 2, "5": 5, "all": None}
+COSTS = {"low": 0.5, "normal": 1.0, "high": 2.0}  # times cost model v2's spread and impact; fees never change
+POT = (1_000, 1_000_000)  # lowest, highest; the steps of 1,000 are the page's, the server saves any number between
+
+
+@dataclass(frozen=True)
+class Options:
+    """How a version is tested (Amendment 9). The defaults are the replay as it was before 0120."""
+    years: str = "all"
+    costs: str = "normal"
+    pot: float = 100_000.0
+    nearby: bool = False
+
+    def said(self) -> dict:
+        return {"years": self.years, "costs": self.costs, "pot": self.pot}
+
+
+def options(profile) -> Options:
+    """The version's test settings; a server from before 0120 has none. Refused (ValueError), never clamped."""
+    src = {**profile.effective, **profile.settings}
+    d = Options()
+    years, costs = src.get("test_years", d.years), src.get("test_costs", d.costs)
+    pot, near = src.get("test_pot", d.pot), src.get("test_nearby", d.nearby)
+    if not isinstance(years, str) or years not in YEARS:
+        raise ValueError(f"test_years={years!r} must be one of {', '.join(YEARS)}")
+    if not isinstance(costs, str) or costs not in COSTS:
+        raise ValueError(f"test_costs={costs!r} must be one of {', '.join(COSTS)}")
+    if isinstance(pot, bool) or not isinstance(pot, int | float) or not POT[0] <= pot <= POT[1]:
+        raise ValueError(f"test_pot={pot!r} must be from {POT[0]} to {POT[1]}")
+    if not isinstance(near, bool):
+        raise ValueError(f"test_nearby={near!r} must be true or false")
+    return Options(years, costs, float(pot), near)
+
+
+def start_of(w0: str, w1: str, years: str) -> str:
+    """The window's first day for "how far back": the last n years of w0..w1, never before w0. The end stays."""
+    n = YEARS[years]
+    if n is None:
+        return w0
+    after = date.fromisoformat(w1) + timedelta(days=1)
+    back = after.replace(year=after.year - n, day=min(after.day, 28) if after.month == 2 else after.day)
+    return max(w0, back.isoformat())
+
+
+def nearby(profile, rule) -> list[tuple[str, float, object]]:
+    """The slightly different settings, at most four and in this order (Amendment 9): (setting, its number, the
+    profile with it). One setting moves at a time; a number outside its setting's range is left out."""
+    names = int(rule.builder.limits.max_names)
+    top, keep = rule.strategy.enter_top * 100, rule.strategy.exit_top * 100
+    want = [("max_names", min(names - 1, round(names * 0.8)), 1, 50),
+            ("max_names", max(names + 1, round(names * 1.25)), 1, 50),
+            ("enter_top_pct", round(top * 0.8, 2), 5, 50), ("enter_top_pct", round(top * 1.25, 2), 5, 50)]
+    out = []
+    for key, v, lo, hi in want:
+        if lo <= v <= hi:
+            ch = {key: v} if key != "enter_top_pct" or v <= keep else {key: v, "exit_top_pct": v}
+            out.append((key, v, replace(profile, settings={**profile.settings, **ch},
+                                        effective={**profile.effective, **ch})))
+    return out
 
 
 def not_simulated(settings) -> list[str]:
@@ -49,6 +116,21 @@ def not_simulated(settings) -> list[str]:
     from kaibot.engine.profile_rules import NOT_SIMULATED
 
     return sorted(k for k in settings if k in NOT_SIMULATED)
+
+
+def keys_of(data, root: Path) -> dict[str, str]:
+    """Today's ticker of each index member -> the store key its prices are under in `data`, where the two differ (APP ->
+    APP@2026-11-05, BNY -> BK): the owner names stocks by today's ticker."""
+    from kaibot.ingest.sp500_pit import Membership
+
+    ms = Membership.load(universe=root / "config" / "universe_history.yaml")
+    last, out = data.dates[-1].astype(object), {}
+    for key in data.symbols:
+        c = ms.company_of_store_key(key, last)
+        t = ms.ticker_on(c, ms.today) if c else None
+        if t and t != key and t not in data._col:
+            out[t] = key
+    return out
 
 
 class TimeUp(Exception):
@@ -91,16 +173,27 @@ class Limit:
             signal.signal(signal.SIGALRM, self.was)
 
 
-def _evaluate(run, data, i0: int, i1: int) -> dict:
+def _both(run, data, i0: int, i1: int) -> tuple[pd.Series, pd.Series, np.ndarray, bool, dict]:
+    """(the rule's returns, the same amount's in SPY, SPY's own, whether with dividends, the run's series)."""
     s = rt._series(run)
-    net = s["net"]
-    years = max(len(net) / 252, 1e-9)
     spy = data.sig_unfilled_c[:, data.spy]
     tr = None if data.spy_tr is None else np.asarray(data.spy_tr[i0:i1 + 1], dtype=float)
     have_tr = tr is not None and bool(np.isfinite(tr).all())
     bench = tr if have_tr else spy[i0:i1 + 1] / spy[i0 - 1:i1] - 1
     # what the same amount held in SPY earned: each session at the share invested at the close before it, cash at 0%
-    same = np.asarray(s["exposure"].shift(1, fill_value=0.0), dtype=float) * bench
+    return s["net"], s["exposure"].shift(1, fill_value=0.0).astype(float) * bench, bench, have_tr, s
+
+
+def curve(run, data, i0: int, i1: int) -> list[dict]:
+    """The rule and the same amount in SPY, both from 100, at each month's last session (for the page to draw)."""
+    net, same, *_ = _both(run, data, i0, i1)
+    return [{"date": p["date"], "rule": p["rule"], "spy_same_amount": p["spy_same_exposure"]}
+            for p in rt._chart(net, same)]
+
+
+def _evaluate(run, data, i0: int, i1: int) -> dict:
+    net, same, bench, have_tr, s = _both(run, data, i0, i1)
+    years = max(len(net) / 252, 1e-9)
 
     def cagr(r) -> float | None:
         total = float((1 + r).prod())
@@ -110,8 +203,48 @@ def _evaluate(run, data, i0: int, i1: int) -> dict:
     return {"spy_same_amount_cagr_pct": cagr(same), "beat_spy": bool((1 + net).prod() > (1 + same).prod()),
             "spy_with_dividends": have_tr,
             "cagr_pct": cagr(net), "spy_cagr_pct": cagr(bench), "max_drawdown_pct": rt._f(rt._drawdown_pct(net)),
+            "spy_same_amount_max_drawdown_pct": rt._f(rt._drawdown_pct(same)),
             "daily_sharpe_ann": rt._f(float(net.mean()) / sd * 252 ** 0.5) if sd > 0 else None,
             "exposure_pct": rt._f(float(s["exposure"].mean()) * 100), "trades": len(run.opened)}
+
+
+def _run_nearby(prof, rule, plan: Callable, trial: dict, trials_file: Path, seconds: float, log: Callable
+                ) -> tuple[dict, list[dict]]:
+    """The slightly different settings after the version's own replay: (what the result says of them, their rows).
+    Each is logged as soon as it ends; one that fails or the time limit never touches the version's own result."""
+    from kaibot.evaluation import trials as trials_mod
+
+    todo, rows, got = nearby(prof, rule), [], []
+    out: dict = {"tried": [{"setting": k, "value": v} for k, v, _ in todo]}
+    end, late = monotonic() + seconds, False
+    for k, (key, value, p) in enumerate(todo, 1):
+        row = {**trial, "ts": datetime.now(UTC).isoformat(timespec="seconds"), "n_trials": 1,
+               "trial_id": f"{trial['trial_id']}_near{k}", "params": {**trial["params"], "settings": dict(p.settings),
+                                         "nearby": {"setting": key, "value": value}}}
+        row.pop("metrics", None)
+        timer = Limit(max(end - monotonic(), 0.01))
+        try:
+            timer.start()
+            s, row["metrics"] = plan(p)
+            timer.stop()
+            row["params"]["rule"] = {a: getattr(s, a, v) for a, v in trial["params"]["rule"].items()}
+            row["outcome"] = "passed" if row["metrics"]["beat_spy"] else "did_not_pass"
+            got.append(row["metrics"])
+        except Exception as e:  # noqa: BLE001 - a neighbour never costs the version its own result
+            timer.stop()
+            late = isinstance(e, TimeUp)
+            row.update(outcome="could_not_run", missing=f"{type(e).__name__}: {e}"[:400])
+            log(f"profile trials: {row['trial_id']}: {row['missing']}")
+        rows.append(trials_mod.append(trials_file, row))
+        if late:
+            break
+    out.update(ran=len(got), beat_spy=sum(m["beat_spy"] for m in got))
+    for name in ("cagr_pct", "max_drawdown_pct"):
+        v = [m[name] for m in got if m[name] is not None]
+        out[name] = {"lowest": min(v), "highest": max(v)} if v else None
+    if late:
+        out["missing"] = "the time for the test was used up"
+    return out, rows
 
 
 def run_one(session, *, data: Path, trials_file: Path, root: Path = rt.ROOT, loader: Callable | None = None,
@@ -121,7 +254,7 @@ def run_one(session, *, data: Path, trials_file: Path, root: Path = rt.ROOT, loa
     from kaibot.engine import profile_rules as pr
     from kaibot.engine import run_profile as rp
     from kaibot.evaluation import gate_v3 as g3
-    from kaibot.evaluation import holdout
+    from kaibot.evaluation import holdout, prereg
     from kaibot.evaluation import trials as trials_mod
 
     req = session.rpc("kb_helper_profile_trial_next", {})
@@ -147,6 +280,11 @@ def run_one(session, *, data: Path, trials_file: Path, root: Path = rt.ROOT, loa
         from kaibot.risk.profiles import load_profiles
 
         prof = rp.parse({**req, "run_id": 0}, 0)
+        try:
+            opt = options(prof)
+        except ValueError as e:
+            raise rt.CouldNotRun(f"the test's settings are refused: {e}") from None
+        result["options"] = trial["params"]["options"] = opt.said()
         level = str(prof.effective.get("level") or rt.LEVEL)
         pol = load_profiles()[level]
         try:
@@ -156,14 +294,32 @@ def run_one(session, *, data: Path, trials_file: Path, root: Path = rt.ROOT, loa
         s = rule.strategy
         trial.update(level=level, rule=s.name)
         trial["params"]["rule"] = {k: getattr(s, k) for k in ("name", "max_names", "enter_top", "exit_top", "atr_risk",
-                                                              "market_filter", "cadence", "trend_exit")}
-        trials_mod.guard(s.name, root)  # the rule itself is pre-registered; the variant is the addendum's
+                                                              "market_filter", "cadence", "trend_exit",
+                                                              "stop_loss", "take_profit", "weekday", "new_names",
+                                                              "stop_swings", "break_even", "trailing_stop", "max_hold",
+                                                              "min_hold", "trend_days", "market_days",
+                                                              "market_fall", "market_wait", "market_action",
+                                                              "market_steps", "rebuy_wait", "stop_part", "profit_part",
+                                                              "week_loss", "month_loss", "losing_sales", "orders",
+                                                              "size_by", "resize_off",
+                                                              "max_traded")}
+        if s.name == pr.OWN_RULE:
+            trial["params"]["rule"].update(signals=list(s.signal_keys), weights=list(s.weights), score=s.score,
+                                           checks=dict(s.checks), checks_needed=s.checks_needed)
+        try:  # the rule itself is pre-registered, the variant is the addendum's; own_rule is all addendum
+            if s.name == pr.OWN_RULE:
+                trial["params"]["addendum_sha256"] = prereg.require_addendum(pr.OWN_RULE, root)
+            else:
+                trials_mod.guard(s.name, root)
+        except (prereg.PreregError, SystemExit) as e:
+            raise rt.CouldNotRun(f"the rule is not registered: {e}") from None
         w0, w1 = rt.window(gate, hold)
         try:
             if holdout.check(w1, script=SCRIPT, rule=name, data=data, root=root, holdout=hold) is not None:
                 raise holdout.HoldoutError("a Custom replay never reads the hold-out")
         except holdout.HoldoutError as e:
             raise rt.CouldNotRun(f"the window reaches the hold-out: {e}") from None
+        w0 = start_of(w0, w1, opt.years)
         load = loader or rt.default_loader(data, root / "config" / "universe_history.yaml")
         read = True
         try:
@@ -172,10 +328,14 @@ def run_one(session, *, data: Path, trials_file: Path, root: Path = rt.ROOT, loa
         except SystemExit as e:
             raise rt.CouldNotRun(f"the prices could not be read: {e}") from None
         whole = DailyData.from_market(market)
+        whole.notes["key_of"] = keys_of(whole, root)
         try:
             dd = pr.profile_view(prof, whole)
         except ValueError as e:
             raise rt.CouldNotRun(str(e)) from None
+        if (picked := pr.picked_stocks(prof)) is not None:  # chosen today, played over years they are known to have
+            result["hand_picked"] = trial["hand_picked"] = len(picked)  # survived: exploratory, said with the result
+            result["exploratory"] = trial["exploratory"] = EXPLORATORY
         if pr.chosen_stocks(prof)[0] is not None:
             # the sectors are today's: a past member without one is left out, which is said, not guessed
             lost = int(sum(whole.ok[:, j].any() and not whole.sector.get(x) for j, x in enumerate(whole.symbols)))
@@ -192,7 +352,16 @@ def run_one(session, *, data: Path, trials_file: Path, root: Path = rt.ROOT, loa
         except (OSError, ValueError) as e:
             log(f"profile trials: no 15:50 prices ({type(e).__name__}: {e})")
         seen = True
-        run = run_daily(s, dd, pol, i0, i1, builder=rule.builder, cost_model=rt.COST_MODEL, execution=execution)
+
+        def play(r):
+            return run_daily(r.strategy, dd, pol, i0, i1, builder=r.builder, cost_model=rt.COST_MODEL,
+                             execution=execution, cost=COSTS[opt.costs], equity0=opt.pot)
+
+        def plan(p) -> tuple[object, dict]:
+            (r,) = pr.profile_rules(p, (pr.BOOK_RULE,), pol, level, paper=True)
+            return r.strategy, _evaluate(play(r), dd, i0, i1)
+
+        run = play(rule)
         got = _evaluate(run, dd, i0, i1)
         if not got["spy_with_dividends"]:
             raise rt.CouldNotRun("SPY's prices with dividends are missing, so there is nothing fair to compare with")
@@ -201,8 +370,9 @@ def run_one(session, *, data: Path, trials_file: Path, root: Path = rt.ROOT, loa
         result.update(got, window={"from": window[0], "to": window[1]}, fill=execution)
         trial.update(n_trials=1, outcome=result["outcome"], window=window, fill=execution, metrics=got,
                      universe_mode="point_in_time", not_simulated=result["not_simulated"])
+        result["curve"] = curve(run, dd, i0, i1)
         state = "done"
-    except Exception as e:  # noqa: BLE001 - any error ends the replay, never a request left running
+    except (Exception, SystemExit) as e:  # noqa: BLE001 - any error ends the replay, never a request left running
         why = e.missing if isinstance(e, rt.CouldNotRun) else f"an error stopped the replay ({type(e).__name__}: {e})"
         log(f"profile trials: {tid}: {why}")
         state = "could_not_run"
@@ -211,8 +381,13 @@ def run_one(session, *, data: Path, trials_file: Path, root: Path = rt.ROOT, loa
     finally:
         timer.stop()
     written = trials_mod.append(trials_file, trial)
+    sent = trials_mod.db_row(written)
+    if state == "done" and opt.nearby:
+        left = limit.total_seconds() - (datetime.now(UTC) - today).total_seconds()
+        result["nearby"], rows = _run_nearby(prof, rule, plan, trial, trials_file, left, log)
+        sent["more"] = [trials_mod.db_row(r) for r in rows]
     session.rpc("kb_helper_profile_trial_finish", {"p_id": req["id"], "p_state": state, "p_result": result,
-                                                   "p_trial": trials_mod.db_row(written)})
+                                                   "p_trial": sent})
     log(f"profile trials: {tid} {state}")
     return {"status": state, "id": req["id"], "trial_id": tid}
 

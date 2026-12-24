@@ -30,7 +30,7 @@ let drawnOnce = false;
 
 export interface PotChartProps { data: Curve[]; start: number; /** below the running peak, per point: offers the Below peak view */ peaks?: number[]; endLine?: number | null; /** the dotted line is the same amount in SPY */ same?: boolean;
   /** where each line's change is measured from */ base?: { pot: number; spy: number; same?: number }; markers?: { session: string; label: string }[]; caption?: string | null; /** beside the view switch: the ranges */ controls?: ReactNode; height?: number;
-  /** another benchmark than SPY: its legend and short name */ benchLabel?: { legend: string; short: string }; /** the sessions with orders: a mark under the plot, and a column in the table */ orderDays?: { session: string; sold: number; bought: number }[]; views?: boolean; /** offers "Show table" (Results; Home has no room for it) */ table?: boolean }
+  /** another benchmark than SPY: its legend and short name */ benchLabel?: { legend: string; short: string }; /** the sessions with orders: a mark under the plot, and a column in the table */ orderDays?: { session: string; sold: number; bought: number }[] | null; views?: boolean; /** offers "Show table" (Results; Home has no room for it) */ table?: boolean }
 
 export function PotChart({ data, start, peaks, endLine = null, same = false, base, markers = [], caption, controls, height = 170, benchLabel, views = true, table = false, orderDays = [] }: PotChartProps) {
   const t = useTheme(), still = useStill(), [w, setW] = useState(0), [pick, setView] = useState<ChartView>("usd"), [asTable, setTable] = useState(false), [note, setNote] = useState(false);
@@ -48,7 +48,7 @@ export function PotChart({ data, start, peaks, endLine = null, same = false, bas
         <T size="sm" weight="600">No history yet</T><T size="sm" tone="text2">{"The line starts at the first close and runs next to the S&P 500 from the same start."}</T>
       </View>
     );
-  const days = new Map(orderDays.map((o) => [o.session, o])), marks = data.some((d) => days.has(d.session));
+  const days = new Map((orderDays ?? []).map((o) => [o.session, o])), marks = data.some((d) => days.has(d.session));
   const last = data[data.length - 1], h = index !== null ? data[index] : null, i = index ?? data.length - 1;
   const spy = (d: Curve) => (same && d.spyMatched !== undefined ? d.spyMatched : d.spy);
   const from = { pot: base?.pot ?? start, spy: same ? base?.same ?? base?.pot ?? start : base?.spy ?? start };
@@ -78,7 +78,7 @@ export function PotChart({ data, start, peaks, endLine = null, same = false, bas
           {view !== "peak" && <Key colour={t.c.sSpy} dotted><T size="sm" style={{ color: t.c.sSpyInk }}>{bench.short} <T size="sm" weight="600">{whole(spy(h))}</T></T></Key>}
         </View>}
       </View>
-      {marks && <T size="sm" tone="text2">{`▲ ${h && days.has(h.session) ? `Orders · ${ordersText(days.get(h.session)!)}` : "Weekly orders"}`}</T>}
+      {(marks || !orderDays) && <T size="sm" tone="text2">{`▲ ${h && days.has(h.session) ? `Orders · ${ordersText(days.get(h.session)!)}` : "Weekly orders"}`}</T>}
       {caption !== null && caption !== undefined && <T size="cap" tone="text2">{caption || "\u00a0"}</T>}
       {exDiv && (note ? <T size="cap" tone="text2">{spyDividendNote(exDiv, day)}</T>
         : <Press onPress={() => setNote(true)} accessibilityLabel="SPY paid a dividend in this view. Show the note" hitSlop={8} style={{ flexDirection: "row", alignItems: "center", gap: t.space[2], minHeight: 28, alignSelf: "flex-start" }}>

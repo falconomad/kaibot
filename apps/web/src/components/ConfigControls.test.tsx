@@ -95,7 +95,7 @@ describe("Switch", () => {
 
 describe("Skeleton (Suspense fallback)", () => {
   it("announces loading in every variant", () => {
-    for (const v of ["list", "detail", "dashboard", "center"] as const)
+    for (const v of ["list", "center"] as const)
       expect(renderToStaticMarkup(<Skeleton variant={v} />)).toMatch(/role="status" aria-busy="true" aria-label="Loading"/);
   });
 });

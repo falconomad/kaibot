@@ -36,7 +36,7 @@ describe("#1332 a: the earnings card only with a date", () => {
     expect(hasDates({ ...data, fetchedAt: null }, ["MSFT"])).toBe(false);
   });
   it("Home reserves no space for it on a first visit", () => {
-    expect(liveSrc).toContain('<Reserve id="lines" base={0}>');
+    expect(liveSrc).not.toMatch(/<Reserve id="lines"|earningsBase/); // the notices come in order (components/Reserve InOrder)
   });
 });
 

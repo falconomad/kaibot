@@ -87,7 +87,9 @@ export const StateCard = ({ icon = "empty", tone = "grey", title, children, acti
 );
 
 /** A list card at its final height while its rows load. */
+const Wait = () => <div className="lc-row"><span className="sk sk-box" /><span className="lc-words"><span className="sk sk-line" /><span className="sk sk-line" /></span></div>;
 export const ListLoading = ({ rows = 4, label = "Loading" }: { rows?: number; label?: string }) => (
-  <div className="lc" role="status" aria-busy="true" aria-label={label}>{Array.from({ length: rows }, (_, i) => (
-    <div key={i} className="lc-row"><span className="sk sk-box" /><span className="lc-words"><span className="sk sk-line" /><span className="sk sk-line" /></span></div>))}</div>
+  <div className="lc" role="status" aria-busy="true" aria-label={label}>{Array.from({ length: rows }, (_, i) => <Wait key={i} />)}</div>
 );
+/** The place of a row that is still on its way, in a list whose other rows are here. */
+export const RowWait = () => <li aria-hidden="true"><Wait /></li>;

@@ -94,7 +94,7 @@ def is_failsafe_sale(coid: str | None, symbol: str | None) -> bool:
 # Moved here from engine/live_daily.py (which imports it, the same dict) for audit 6, E36-2 (#1539): the fail-safes
 # place a stop only on a sleeve whose rule has one.
 PREREG_STOP_ATR: dict[str, float | None] = {"trend_momentum": None, "mom_12_1_band": None,
-                                            "mom_12_1_band_nofilter": None}
+                                            "mom_12_1_band_nofilter": None, "own_rule": None}
 
 
 def exit_kind(rule: str) -> str:

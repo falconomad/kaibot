@@ -24,6 +24,8 @@ export interface ProfileField {
   by_level: boolean;
   kinds: ProfileKind[];
   live: boolean;
+  /** the engine reads it although this page keeps its row closed (model.ts withDailyStop): what is stored is said and saved */
+  read?: boolean;
   main_run_only: boolean;
 }
 

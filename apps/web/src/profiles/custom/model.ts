@@ -77,10 +77,20 @@ export function defaultFor(f: ProfileField, level: Level): Json {
   return f.default;
 }
 
-/** Every setting's value: the saved (sparse) one, else Kaibo default's for the profile's level. */
+/** What a choice needs beside itself: the engine must read that setting too. */
+const NEEDS: Record<string, Record<string, string>> = { universe: { sectors: "universe_sectors", list: "universe_list_id", picked: "universe_symbols" }, rule: { own_rule: "own_signal" } };
+/** Does the engine use this stored value? A setting that is not live changes nothing in a run (engine/run_profile.py
+ *  ENGINE_READS), so it is never said as a fact and never sent; builder/model.ts `dropped` names it. */
+export function inUse(m: Map<string, ProfileField>, key: string, v: Json | undefined): boolean {
+  const f = m.get(key), need = typeof v === "string" ? NEEDS[key]?.[v] : undefined;
+  return !!f && (f.live || f.read === true) && (!need || (!!f.options?.includes(v as string) && !!m.get(need)?.live));
+}
+
+/** Every setting's value as a run has it: the saved (sparse) one when the engine uses it, else Kaibo default's for the
+ *  profile's level. */
 export function effective(caps: Capabilities, s: Settings): Settings {
-  const lv = levelOf(s), out: Settings = {};
-  for (const f of caps.fields) out[f.key] = Object.prototype.hasOwnProperty.call(s, f.key) ? s[f.key] : defaultFor(f, lv);
+  const lv = levelOf(s), m = fieldMap(caps), out: Settings = {};
+  for (const f of caps.fields) out[f.key] = Object.prototype.hasOwnProperty.call(s, f.key) && inUse(m, f.key, s[f.key]) ? s[f.key] : defaultFor(f, lv);
   return out;
 }
 
@@ -110,7 +120,8 @@ export function netsOff(caps: Capabilities, eff: Settings): string[] {
   return caps.fields.filter((f) => f.is_net && netIsOff(f, eff[f.key]) && !netIsOff(f, defaultFor(f, lv))).map((f) => f.key);
 }
 
-/** What the save sends: only the settings that differ from Kaibo default at the chosen level (absent = default). */
+/** What the save sends: only the settings that differ from Kaibo default at the chosen level (absent = default). What
+ *  the engine does not use is default in `effective`, so it is never sent. */
 export function payload(caps: Capabilities, draft: Settings, keys: Set<string> = customKeys(caps)): Settings {
   const eff = effective(caps, draft), lv = levelOf(eff), out: Settings = {};
   for (const f of caps.fields) {
@@ -217,6 +228,6 @@ export function stepOf(f: ProfileField): number {
  *  server sends it, because "off" there would not switch it off. */
 export function withDailyStop(caps: Capabilities): Capabilities {
   return { ...caps, fields: caps.fields.map((f) => (f.key === "daily_loss_pct" && f.default === null
-    ? { ...f, by_level: true, live: false, default: { conservative: LEVELS.conservative.stop, balanced: LEVELS.balanced.stop, aggressive: LEVELS.aggressive.stop } }
+    ? { ...f, by_level: true, live: false, read: f.live, default: { conservative: LEVELS.conservative.stop, balanced: LEVELS.balanced.stop, aggressive: LEVELS.aggressive.stop } }
     : f)) };
 }

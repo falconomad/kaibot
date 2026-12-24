@@ -123,7 +123,7 @@ describe("tab pages stay mounted (P7-4)", () => {
   it("the kept pages are the tab and segment pages, and the shell renders them under one Suspense", () => {
     expect(KEPT).toEqual(expect.arrayContaining(["/", "/positions", "/activity", "/rule/rules", "/rule/lists", "/rule", "/safety", "/more", "/results"]));
     expect(KEPT).not.toContain("/positions/:id");
-    expect(shellSrc).toMatch(/<Suspense fallback=\{<PageSkeleton page=\{skeletonFor\(pathname, search\)\} title=\{pageHeading\(pathname\)\} \/>\}>\s*<KeptPages tabs=\{tabs\} ready=\{ready\} context=/); // D7-10
+    expect(shellSrc).toMatch(/<Suspense fallback=\{<PageSkeleton page=\{skeletonFor\(pathname, search\)\} title=\{pageHeading\(pathname\)\} delay=\{0\} \/>\}>\s*<KeptPages tabs=\{tabs\} ready=\{ready\} context=/); // D7-10
     expect(shellSrc).not.toMatch(/RouteVisit|VisitContext\.Provider/); // a chart draws once per app start, not per visit
   });
 });

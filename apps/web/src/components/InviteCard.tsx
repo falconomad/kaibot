@@ -1,4 +1,4 @@
-import { ListCard, ListRow } from "./Cards";
+import { ListCard, RowWait, ListRow } from "./Cards";
 import { Sheet } from "./Sheet";
 import { INVITE_STATUS, INVITE_WORDS, NOT_APPLIED, absoluteLink, mailto, revokeInvite, useInvites } from "../lib/useInvites";
 import { useState } from "react";
@@ -54,6 +54,7 @@ export function InviteCard() {
         {list.data?.invites.map((i) => (
           <ListRow key={i.id} icon={i.status === "used" ? "M5 12.5 L10 17.5 L19 7" : "user"} tone={i.status === "used" ? "green" : "grey"} title={i.email}
             sub={`${INVITE_STATUS[i.status] ?? i.status}${i.status === "open" ? ` · expires ${dateWord(i.expires_at)}` : ""}`} end={<RevokeCell invite={i} onDone={afterRevoke} />} />))}
+        {list.isLoading && <><RowWait /><RowWait /></>}
       </ListCard>
       {list.isError && <p className="loss" role="alert">Couldn't load your invites: {(list.error as Error).message}</p>}
       {revoked && <p className={revoked.ok ? "lc-note" : "loss"} role={revoked.ok ? "status" : "alert"}>{revoked.msg}</p>}

@@ -6,7 +6,7 @@ import type { Heartbeat, Overview, Run } from "./lib/api";
 import { clockOffset, noteServerTime, resetServerClock, serverNow } from "./lib/serverclock";
 import { lateSince } from "./lib/engineclock";
 import { tradingLine, tradingState } from "./lib/tradingstate";
-import { engineOnline } from "./lib/startstate";
+import { engineOnline } from "./lib/enginebeat";
 import { overviewPollMs } from "./lib/poll";
 import { Shell, engineChip, loadTradingState } from "./components/Shell";
 import { paperRun, render, text } from "./pages/testkit";

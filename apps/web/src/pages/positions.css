@@ -16,6 +16,8 @@
 table.pos-table { width: 100%; }
 table.pos-table th, table.pos-table td { white-space: nowrap; padding-top: var(--sp-1); padding-bottom: var(--sp-1); }
 table.pos-table td:last-child { white-space: normal; min-width: 180px; }
+/* the place of "+12.3%", before the live prices are here */
+table.pos-table td:nth-child(5) { min-width: 92px; }
 table.pos-table .th-sort { min-height: 44px; padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: inherit; border-radius: 0; }
 table.pos-table .pos-cell { display: flex; align-items: center; gap: var(--sp-2); min-height: 44px; padding: 0; border: 0; background: none; border-radius: 0;
   font: inherit; font-weight: 400; color: inherit; text-align: left; }

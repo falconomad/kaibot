@@ -124,6 +124,8 @@
 
 /* a control reached with the keyboard stops above the bar, not under it */
 html:has(.bld-foot) { scroll-padding-bottom: calc(var(--btn) + var(--sp-8)); }
+/* the bar's own buttons stand in that room: a focus on them moves nothing (app.css does the same for the header) */
+.bld-foot button { scroll-margin: calc(var(--btn) + var(--tab-item) + var(--sp-12)) 0 calc((var(--btn) + var(--tab-item) + var(--sp-12)) * -1); }
 
 @media (max-width: 760px) {
   html:has(.bld-foot) { scroll-padding-bottom: calc(var(--btn) + var(--tab-item) + var(--sp-12) + env(safe-area-inset-bottom)); }

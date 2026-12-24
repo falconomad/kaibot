@@ -1,8 +1,8 @@
 // The builder's own sentences, for both apps.
 import { NAME } from "../../brand/brand";
 import type { Capabilities, ProfileDetail } from "../custom/contract";
-import { changed, effective, fieldMap, label, show } from "../custom/model";
-import { STEPS } from "./model";
+import { changed, effective, fieldMap, label, same, show } from "../custom/model";
+import { STEPS, dropped } from "./model";
 
 export const DAILY = "Checked every trading day on the closing price, sold near the next close. After a sudden drop the loss can be bigger than the number you set.";
 export const SWINGS = { on: "In normal days' moves of that stock: a jumpy one gets more room, a calm one less.", off: "“By its own swings” gives a jumpy stock more room and a calm one less." } as const;
@@ -17,7 +17,12 @@ export function versionWords(caps: Capabilities, now: ProfileDetail["settings"],
   if (!before) return "first save";
   const a = effective(caps, before), b = effective(caps, now), m = fieldMap(caps), keys = changed(caps, a, b);
   const say = keys.slice(0, 2).map((k) => { const f = m.get(k)!; return `${label(f)} ${show(f, a[k])} to ${show(f, b[k])}`; });
-  return keys.length ? `${say.join(", ")}${keys.length > 2 ? ` and ${keys.length - 2} more` : ""}` : "the same settings";
+  return keys.length ? `${say.join(", ")}${keys.length > 2 ? ` and ${keys.length - 2} more` : ""}` : same(before, now) ? "the same settings" : `no setting ${NAME} uses`;
+}
+/** Stored settings the engine does not use yet, named: on the rule's page, and in the builder, where a save leaves them out. */
+export function notUsed(caps: Capabilities, s: ProfileDetail["settings"], saving = false): string | null {
+  const x = dropped(caps, s), it = x.length > 1 ? "them" : "it";
+  return !x.length ? null : saving ? `Saving leaves out ${x.join(", ")}: ${NAME} does not use ${it} yet. Set ${it} again once ${NAME} does.` : `Stored with this rule, but ${NAME} does not use ${it} yet: ${x.join(", ")}.`;
 }
 /** "Go back" to an earlier version while a change to the rule is unfinished: asked first, it would be replaced. */
 export const GO_BACK = { title: (v: number) => `Go back to version ${v}?`, text: "You have changes to this rule that are not saved yet. Going back drops them.", go: "Drop them and go back", keep: "Keep my changes" } as const;
