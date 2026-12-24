@@ -3,7 +3,7 @@
 // web's Home draws too; this file only lays them out.
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { View, useWindowDimensions } from "react-native";
 import { NAME } from "@kaibot/shared/brand";
 import { RANGES, type RangeKey } from "@kaibot/shared/chartwords";
@@ -27,11 +27,12 @@ import { useMarks } from "@kaibot/shared/useMarks";
 import { RunBadges } from "../profiles/RunBadges";
 import { useFrame, useRunCtx } from "../run";
 import { useTheme } from "../theme";
-import { ListCard, ListRow, SectionHead } from "../ui/Cards";
+import { ListCard, ListLoading, ListRow, SectionHead } from "../ui/Cards";
 import { CompanyTile } from "../ui/CompanyTile";
 import { ErrorBoundary } from "../ui/ErrorBoundary";
 import { FreshNote } from "../ui/FreshNote";
 import { Icon } from "../ui/Icon";
+import { InOrder } from "../ui/InOrder";
 import { KV } from "../ui/KV";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
@@ -39,6 +40,7 @@ import { Pill } from "../ui/Pill";
 import { PotChart } from "../ui/PotChart";
 import { Row, Rows } from "../ui/Row";
 import { Screen } from "../ui/Screen";
+import { Bar } from "../ui/Skeleton";
 import { Segmented } from "../ui/Segmented";
 import { EmptyState, ErrorState, Loading } from "../ui/States";
 import { Figure, T } from "../ui/Text";
@@ -47,6 +49,8 @@ import { api } from "../webapi";
 import { Banner, DailyNoteCard, FactRow, Headlines, MarketNotices, SinceLastLook, UpcomingEarnings } from "./Notes";
 
 type HomeView = ReturnType<typeof homeView>;
+/** The longest the first figures wait for the book, the line and the engine's record beside them (as on the web). */
+const FIRST_MS = 2_500;
 export function HomeScreen() {
   const f = useFrame(), ctx = useRunCtx(), { run, overview } = ctx, qc = useQueryClient();
   const refresh = () => Promise.all([qc.refetchQueries({ queryKey: ["runs"] }), qc.refetchQueries({ queryKey: ["overview", run.id] }), qc.refetchQueries({ queryKey: ["book", run.id] }), qc.refetchQueries({ queryKey: ["equity_series", run.id] })]);
@@ -58,10 +62,17 @@ export function HomeScreen() {
 }
 
 function Live({ online }: { online: boolean }) {
-  const t = useTheme(), { run, runs, overview: maybe, meters, risk, pickRun, link, asOf } = useRunCtx(), overview = maybe!, paper = run.kind === "paper";
+  const t = useTheme(), { run, runs, overview: maybe, meters, risk, pickRun, link, asOf: stored, filling } = useRunCtx(), overview = maybe!, paper = run.kind === "paper";
   const trades = useQuery({ queryKey: ["trades-all", run.id], queryFn: () => api.trades(run.id, 500, 0), enabled: run.kind === "replay" });
   const chapters = useQuery({ queryKey: ["chapters", run.id], queryFn: () => api.chapters(run.id), enabled: paper, staleTime: STALE.daily, retry: false });
-  const { series, book: bookQ } = useBook(run), mk = useMarks(run, overview), book0 = bookQ.data ?? asOf?.book ?? undefined, ext = useExtended(run, book0);
+  const { series, book: bookQ } = useBook(run), mk = useMarks(run, overview), lines = bookQ.isLoading || series.isLoading;
+  // the last visit's book and line stay, under their time, until the new ones are here too (owner, 24 Dec 2026)
+  const [last, setLast] = useState(stored);
+  if (stored && stored !== last) setLast(stored);
+  const asOf = stored ?? (lines ? last : null), soon = mk.waiting || (!!asOf && !!mk.marks);
+  const [first, setFirst] = useState(true);
+  useEffect(() => { const id = setTimeout(() => setFirst(false), FIRST_MS); return () => clearTimeout(id); }, []);
+  const book0 = bookQ.data ?? asOf?.book ?? undefined, ext = useExtended(run, book0);
   const health = useQuery<Awaited<ReturnType<typeof api.health>>>({ queryKey: ["health"], queryFn: skipToken });
   const calendar = useQuery<{ sessions?: string[] } | null>({ queryKey: ["market-notices"], queryFn: skipToken });
   const [range, setRange] = useState<RangeKey>("ALL");
@@ -69,20 +80,22 @@ function Live({ online }: { online: boolean }) {
     link, stored: !!asOf, range, watching: mk.watching, pricesAt: mk.pricesAt });
   const narrow = useWindowDimensions().width <= 360; // as on the web: the line's time needs the calendar's room
   const beat = overview.heartbeat.find((h) => h.process === "engine"), start = startWords(startState(run, overview)), quiet = paper && !v.ended && !asOf;
+  // asked for at the same moment, so drawn once, whole; what is later than FIRST_MS comes in on its own
+  if (first && !asOf && filling !== undefined && (filling || lines)) return <Loading what="Home" variant="dashboard" />;
   return (
     <>
       <View style={{ gap: t.space[1] }}>
-        <T weight="500" tone="text2" accessibilityRole="header">{run.kind === "replay" ? "Pot at the end of the replay" : v.newer?.status === "scheduled" ? "Last run (ended)" : v.ended ? "Paper pot · run ended" : "Paper pot"}</T>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: t.space[2] }}><T weight="500" tone="text2" accessibilityRole="header">{run.kind === "replay" ? "Pot at the end of the replay" : v.newer?.status === "scheduled" ? "Last run (ended)" : v.ended ? "Paper pot · run ended" : "Paper pot"}</T>
+          {asOf && <T size="sm" tone="text2">{asOfLine(asOf.at, online)}</T>}</View>
         <Tick value={v.pot} from={v.src}><T size="hero" testID="pot" adjustsFontSizeToFit numberOfLines={1} style={{ paddingRight: 4 }}>{money(v.pot)}</T></Tick>
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: t.space[2], rowGap: t.space[1] }}>
           <Tick value={v.allTime} from={v.src}><Pill v={v.allTime}>{`${signedMoney(v.allTime)} all time`}</Pill></Tick>
           {v.rangeChange ? <Pill v={v.rangeChange.usd}>{`${signedMoney(v.rangeChange.usd)} ${v.rangeChange.words}`}</Pill>
-            : v.live && v.live.dayPnl !== null && <Tick value={v.live.dayPnl} from={v.src}><Pill v={v.live.dayPnl}>{`${signedMoney(v.live.dayPnl)} ${v.live.dayLabel}`}</Pill></Tick>}
+            : soon ? <Bar w={120} h={24} s="chip" /> : v.live && v.live.dayPnl !== null && <Tick value={v.live.dayPnl} from={v.src}><Pill v={v.live.dayPnl}>{`${signedMoney(v.live.dayPnl)} ${v.live.dayLabel}`}</Pill></Tick>}
           {v.vsSame !== null && <T size="sm" weight="600" tone="text2" testID="vs">{vsSameText(v.vsSame, v.spyAt, true, v.end?.spyGap)}</T>}
         </View>
         <RunBadges run={run} />
         <FreshNote f={v.potFresh} what="Pot" />
-        {asOf && <T size="sm" tone="text2">{asOfLine(asOf.at, online)}</T>}
         {quiet && <ExtendedPot v={ext} />}
         {paper && !v.ended && <FreshNote f={lagFreshness(beat?.detail)} what="Figures" />}
         {v.next && (
@@ -101,7 +114,7 @@ function Live({ online }: { online: boolean }) {
           <Segmented dense label="Chart range" items={RANGES.filter(([k]) => v.ranges.includes(k)).map(([k, , label]) => [k, label] as const)} value={v.range} onChange={setRange} />
           {v.rangeChange && <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><Figure v={v.rangeChange.usd} size="sm">{`${signedMoney(v.rangeChange.usd)} (${v.rangeChange.pct})`}</Figure></View>}</View> : null} /></Card></ErrorBoundary>
 
-      {paper && <ErrorBoundary name="Holdings"><TopHoldings rows={v.rows} max={v.book?.positions.length ? null : run.level ? LEVELS[run.level].maxPositions : null} none={noHoldings(v.book, bookQ.isError, !v.ended)} fresh={v.rowsFresh} from={v.live?.live ? "live" : v.live?.engine ? "engine" : "close"} /></ErrorBoundary>}
+      {paper && <ErrorBoundary name="Holdings"><TopHoldings waiting={soon} loading={!v.book && !bookQ.isError} rows={v.rows} max={v.book?.positions.length ? null : run.level ? LEVELS[run.level].maxPositions : null} none={noHoldings(v.book, bookQ.isError, !v.ended)} fresh={v.rowsFresh} from={v.live?.live ? "live" : v.live?.engine ? "engine" : "close"} /></ErrorBoundary>}
 
       <SectionHead>What to know</SectionHead>
       <ListCard label="What to know">
@@ -109,11 +122,13 @@ function Live({ online }: { online: boolean }) {
         {homeFacts({ run, overview, risk, engineLive: v.chip.live, engine: v.chip, book: v.book, events: health.data?.events }).filter((x) => !x.dup).map((x) => <FactRow key={x.key} f={x} />)}
         <Details v={v} meters={meters} />
       </ListCard>
-      {quiet && <ErrorBoundary name="SinceLastLook"><SinceLastLook run={run} /></ErrorBoundary>}
-      {start && <Banner warn={start.warn} lead={start.lead}>{start.text}</Banner>}
-      {paper && <ErrorBoundary name="MarketNotices"><MarketNotices /></ErrorBoundary>}
-      {paper && !v.ended && <ErrorBoundary name="UpcomingEarnings"><UpcomingEarnings held={v.book?.positions.map((p) => p.symbol)} /></ErrorBoundary>}
-      {v.note && <ErrorBoundary name="DailyNoteCard"><DailyNoteCard note={v.note} /></ErrorBoundary>}
+      <InOrder gap={t.space[4]} parts={[
+      quiet && <ErrorBoundary key="since" name="SinceLastLook"><SinceLastLook run={run} /></ErrorBoundary>,
+      start && <Banner key="start" warn={start.warn} lead={start.lead}>{start.text}</Banner>,
+      paper && <ErrorBoundary key="notices" name="MarketNotices"><MarketNotices /></ErrorBoundary>,
+      paper && !v.ended && <ErrorBoundary key="earnings" name="UpcomingEarnings"><UpcomingEarnings held={v.book?.positions.map((p) => p.symbol)} /></ErrorBoundary>,
+      v.note && <ErrorBoundary key="note" name="DailyNoteCard"><DailyNoteCard note={v.note} /></ErrorBoundary>,
+      ]} />
       {run.kind === "replay" && (trades.isError ? <ErrorState what="Trades" error={trades.error} retry={() => { void trades.refetch(); }} /> : trades.isPending ? <Loading what="Trades" />
         : <LastDay rows={trades.data.rows} daily={overview.daily} />)}
     </>
@@ -129,18 +144,18 @@ export function ExtendedPot({ v }: { v: ExtView }) {
   );
 }
 
-function TopHoldings({ rows, max, none, fresh, from }: { rows: HoldingRowData[]; max: number | null; none?: { title: string; line: string }; fresh: HomeView["rowsFresh"]; from: string }) {
+function TopHoldings({ waiting, loading, rows, max, none, fresh, from }: { /** live prices are on their way: the "today" lines keep their place */ waiting: boolean; loading: boolean; rows: HoldingRowData[]; max: number | null; none?: { title: string; line: string }; fresh: HomeView["rowsFresh"]; from: string }) {
   const t = useTheme(), moved = movers(rows);
   return (
     <View style={{ gap: t.space[3] }}>
       <SectionHead action={{ label: rows.length > 3 ? `See all ${rows.length}` : "Portfolio", to: "/positions", go: true }}>{rows.length ? `Holding ${rows.length}${max ? ` of ${max}` : ""}` : none?.title ?? "Holdings"}</SectionHead>
       {rows.length > 0 && <FreshNote f={fresh} what="Holdings" />}
-      {rows.length > 0 && moved && <T size="sm" tone="text2">{"Today's biggest moves"}</T>}
-      {rows.length > 0 ? <ListCard label="Holdings">{(moved ?? rows.slice(0, 3)).map((r) => <HoldRow key={r.key} r={r} from={from} />)}</ListCard> : none?.line ? <T size="sm" tone="text2">{none.line}</T> : null}
+      {rows.length > 0 && (moved || waiting) && <T size="sm" tone="text2">{moved ? "Today's biggest moves" : " "}</T>}
+      {rows.length > 0 ? <ListCard label="Holdings">{(moved ?? rows.slice(0, 3)).map((r, i) => <HoldRow key={i} r={r} from={from} waiting={waiting && !!r.book} />)}</ListCard> : loading ? <ListLoading rows={3} label={none?.line ?? "Loading the holdings"} /> : none?.line ? <T size="sm" tone="text2">{none.line}</T> : null}
     </View>
   );
 }
-function HoldRow({ r, from }: { r: HoldingRowData; from: string }) {
+function HoldRow({ r, from, waiting }: { r: HoldingRowData; from: string; waiting: boolean }) {
   const t = useTheme(), p = r.day === null || r.day === undefined ? null : Math.round(r.day * 100) / 100, line = holdLine(r, shortName(r.symbol));
   return (
     <ListRow lead={<CompanyTile symbol={r.symbol} size={40} />} title={r.symbol} chevron={false} onPress={() => router.navigate(r.to as never)}
@@ -148,7 +163,7 @@ function HoldRow({ r, from }: { r: HoldingRowData; from: string }) {
       sub={<View>{line ? <T size="cap" tone="text2" numberOfLines={1}>{line}</T> : null}{r.bar && <PriceBar {...r.bar} />}</View>}
       end={<View style={{ alignItems: "flex-end", gap: 2, marginLeft: t.space[1] }}><Tick end value={r.value} from={from}><T size="sm" weight="600">{money(r.value)}</T></Tick>
         {r.gain !== null && <Pill v={r.gain}>{signedMoney(r.gain)}</Pill>}
-        {p !== null ? <T size="cap" tone="text2"><Figure v={p} size="cap" weight="500">{pct(p)}</Figure>{` today${r.note ? ` · ${r.note}` : ""}`}</T> : r.note ? <T size="cap" tone="text2">{r.note}</T> : null}</View>} />
+        {p !== null ? <T size="cap" tone="text2"><Figure v={p} size="cap" weight="500">{pct(p)}</Figure>{` today${r.note ? ` · ${r.note}` : ""}`}</T> : r.note || waiting ? <T size="cap" tone="text2">{r.note || " "}</T> : null}</View>} />
   );
 }
 /** Where the price is between the stop and the target; the piece from the price paid to it in the result's colour. */
