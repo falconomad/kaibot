@@ -2,7 +2,7 @@
 // no longer shows "Against the test" (Rule › Evidence has it), and the downloads are a row that opens a sheet.
 import { describe, expect, it, vi } from "vitest";
 import type { Overview } from "../lib/api";
-import type { SeriesPoint } from "../lib/book";
+import { type SeriesPoint, parseBook } from "../lib/book";
 import { Results } from "./Results";
 import { AgainstTest, AgainstTestCard } from "../components/AgainstTest";
 import { DownloadBlock } from "../components/Download";
@@ -62,7 +62,11 @@ describe("Against the test (#1363, #1291)", () => {
 const dl = (seeds: { key: unknown[]; data: unknown }[]) => render(<DownloadBlock run={run} series={series} />, { ctx, seeds });
 describe("Download (#1290)", () => {
   it("Results ends with the statement and the newest month's files, each in a sheet (S7-23; clean-up, 22 Dec 2026)", () => {
-    const html = render(<Results />, { ctx, seeds: [...base, { key: ["statement", run.id, null], data: STATEMENT }] });
+    const month = { key: ["statement", run.id, null], data: STATEMENT };
+    // the files come in once what stands above them has its height: nothing moves (owner, 24 Dec 2026)
+    expect(text(render(<Results />, { ctx, seeds: [...base, month] }))).not.toContain("CSV files");
+    const html = render(<Results />, { ctx, seeds: [...base, month, { key: ["results-orders", run.id, "2026-12-01"], data: { rows: [], complete: true } },
+      { key: ["book", run.id], data: parseBook({ session: "2026-12-04", mtm: { equity: 100_150 }, positions: [] }, 1) }] });
     for (const b of ["Download December 2026 so far", "See the statement Any month", "CSV files Statement, fills, pot by day"]) expect(text(html)).toContain(b);
     expect(html.match(/<button type="button" class="lc-row" aria-haspopup="dialog"/g)).toHaveLength(2);
     expect(text(html)).not.toContain("Adds up to the ledger");

@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { View, useWindowDimensions } from "react-native";
 import { NAME } from "@kaibot/shared/brand";
 import { RANGES, type RangeKey } from "@kaibot/shared/chartwords";
-import { NONE_TEXT, type ExtView, potLineText } from "@kaibot/shared/extended";
+import { EXT_GHOST, type ExtView, extLines } from "@kaibot/shared/extended";
 import { dateEt, day, money, pct, R, signedMoney } from "@kaibot/shared/fmt";
 import { homeView } from "@kaibot/shared/homeview";
 import { type HoldingRowData, holdLine, movers } from "@kaibot/shared/holdrows";
@@ -40,7 +40,7 @@ import { Pill } from "../ui/Pill";
 import { PotChart } from "../ui/PotChart";
 import { Row, Rows } from "../ui/Row";
 import { Screen } from "../ui/Screen";
-import { Bar } from "../ui/Skeleton";
+import { Bar, Ghost, Kept } from "../ui/Skeleton";
 import { Segmented } from "../ui/Segmented";
 import { EmptyState, ErrorState, Loading } from "../ui/States";
 import { Figure, T } from "../ui/Text";
@@ -96,7 +96,7 @@ function Live({ online }: { online: boolean }) {
         </View>
         <RunBadges run={run} />
         <FreshNote f={v.potFresh} what="Pot" />
-        {quiet && <ExtendedPot v={ext} />}
+        {paper && !v.ended && <ExtendedPot v={ext} waiting={!!asOf} />}
         {paper && !v.ended && <FreshNote f={lagFreshness(beat?.detail)} what="Figures" />}
         {v.next && (
           <Card onPress={() => router.navigate(DEST.rule)} accessibilityLabel={v.next.text} style={{ flexDirection: "row", alignItems: "center", gap: t.space[3], borderRadius: t.radius.row, paddingVertical: t.space[3], marginTop: t.space[2] }}>
@@ -135,15 +135,14 @@ function Live({ online }: { online: boolean }) {
   );
 }
 
-/** The latest extended-hours estimate, on its own muted line: it never replaces the pot. */
-export function ExtendedPot({ v }: { v: ExtView }) {
-  if (v.state === "hidden") return null;
-  return (
-    <View><T size="sm" tone="text2">{v.state === "none" ? NONE_TEXT : `${potLineText(v)}${v.traded < v.held ? ` · ${v.traded} of ${v.held} stocks traded` : ""}`}</T>
-      <T size="cap" tone="text2">{`Thin trading, estimate only${v.delayed ? " · 15 min delayed" : ""}. The pot stays at the last close.`}</T></View>
-  );
+/** The latest extended-hours estimate, on its own muted lines: it never replaces the pot. As on the web, its place is there,
+ *  in grey, from the first moment (`waiting`: the page knows the answer is on its way), as high as the longest answer. */
+export function ExtendedPot({ v, waiting = false }: { v: ExtView; waiting?: boolean }) {
+  const hidden = v.state === "hidden", wait = hidden ? !!v.waiting : waiting;
+  if (hidden && !wait) return null;
+  if (hidden || wait) return <View testID="ext-wait"><Ghost size="sm">{EXT_GHOST[0]}</Ghost><Ghost size="cap">{EXT_GHOST[1]}</Ghost></View>;
+  return <View testID="ext-pot">{extLines(v).map((x, i) => <Kept key={i} size={i ? "cap" : "sm"} room={EXT_GHOST[i]}>{x}</Kept>)}</View>;
 }
-
 function TopHoldings({ waiting, loading, rows, max, none, fresh, from }: { /** live prices are on their way: the "today" lines keep their place */ waiting: boolean; loading: boolean; rows: HoldingRowData[]; max: number | null; none?: { title: string; line: string }; fresh: HomeView["rowsFresh"]; from: string }) {
   const t = useTheme(), moved = movers(rows);
   return (

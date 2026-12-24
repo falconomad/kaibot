@@ -50,11 +50,11 @@ export function SectionHead({ children, id, count, countTone, action }: { childr
   );
 }
 
-export interface CardFact { label: string; value: ReactNode; icon?: IconD; tone?: Tone; /** the value's own colour: an old check-in */ valueTone?: Tone }
+export interface CardFact { label: string; value: ReactNode; /** on its way: the value is drawn as a grey bar of its length */ wait?: boolean; icon?: IconD; tone?: Tone; /** the value's own colour: an old check-in */ valueTone?: Tone }
 /** Three facts under a card's head. */
 export const FactStrip = ({ facts }: { facts: CardFact[] }) => (
   <dl className="lc-facts">{facts.map((f) => (
-    <div key={f.label}><dt>{f.icon && <span className={`tn-${f.tone ?? "grey"}`}><Ic d={f.icon} size={14} /></span>}{f.label}</dt><dd className={f.valueTone ? `tn-${f.valueTone}` : undefined}>{f.value}</dd></div>))}</dl>
+    <div key={f.label}><dt>{f.icon && <span className={`tn-${f.tone ?? "grey"}`}><Ic d={f.icon} size={14} /></span>}{f.label}</dt><dd className={f.valueTone ? `tn-${f.valueTone}` : undefined}>{f.wait ? <span className="sk sk-t">{f.value}</span> : f.value}</dd></div>))}</dl>
 );
 
 /** A page's one state: the ring with its icon, the word, one sentence, the facts. `loading` keeps its height. */

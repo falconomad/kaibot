@@ -112,10 +112,19 @@ The e-mail's link starts a new page load in the browser, so it has the start's o
 5. **A line that comes and goes** ("updating", "loading") sits beside something, never on a line of its own above content.
 6. **The footer** is not drawn while anything above it is still grey.
 7. `content-visibility` with a guessed height is for rows far below the first screen only.
+8. **A line of words that is on its way** (the extended-hours estimate, a stock's name): the same lines in grey, as long as
+   the longest answer (`.ext-pot`, `.sk-t`; phone: `Ghost`, `Kept`). It keeps its height with and without an answer.
+9. **A company logo**: a grey tile until the picture is drawn (`.badge.wait`; phone: `CompanyTile`). The ticker's letters are
+   only for a stock with no logo, never a stand-in that a logo then replaces.
+10. **A page of several lists** (Rules): drawn once, whole. Until then the same groups in grey, each as long as the last time on
+    this device (`lib/rulesshape.ts`, 4 s at most).
 
-Safety's two controls and the red halt bar never wait. On a device's very first visit during a halt the bar therefore still
-comes in above Safety; later visits keep its place. `npm run check:shift` (every night) opens every page with slow answers in
-several orders and fails above a layout shift of 0.01.
+Safety's two controls and the red halt bar never wait. On a device's very first visit during a halt the bar and the reason
+therefore still come in above them; later visits keep their place. `npm run check:shift` (every night) opens every page with
+slow answers in several orders, on four days: a calm one, one with a halt, one before the market opens and one after it closed
+(the extended-hours lines are only there then). It fails above a layout shift of 0.01, and when anything moves up or down by
+more than 12 px in one step, except the chart's own scale. A new address the pages ask must be answered in the check's mock: what
+it does not answer, it cannot see arriving late.
 
 ### How a skeleton is drawn
 

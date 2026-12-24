@@ -16,12 +16,13 @@ jest.mock("../webapi", () => ({ stopRealtime: jest.fn(), optionalRpc: jest.fn(as
 const SLOW = Object.assign(new Error("canceling statement due to statement timeout"), { code: "57014" });
 const series = seriesRaw.map((s) => ({ session: s.session, closeEquity: s.close_equity, marked: s.marked, gross: s.gross }));
 
-test.each([["failed", "Orders not loaded.", /orders not loaded$/], ["on their way", "Orders loading…", /orders loading$/]])("Results: orders %s are never \"no orders\"", async (n, words, spoken) => {
+test.each([["failed", "Orders not loaded.", /orders not loaded$/], ["on their way", null, /* a grey bar, not a word that changes (owner, 24 Dec 2026) */ /orders loading$/]])("Results: orders %s are never \"no orders\"", async (n, words, spoken) => {
   (api.equitySeries as jest.Mock).mockResolvedValue(series);
   (optionalRpc as jest.Mock).mockImplementation(() => (n === "failed" ? Promise.reject(SLOW) : new Promise(() => {})));
   await draw(<ResultsScreen />, { frame: makeFrame(overview()) });
-  expect((await screen.findAllByText(words)).length).toBeGreaterThan(0);
-  const row = screen.getByRole("button", { name: /^8–10 Dec/ });
+  const row = await screen.findByRole("button", { name: /^8–10 Dec/ });
+  if (words) expect(screen.getAllByText(words).length).toBeGreaterThan(0);
+  else expect(screen.queryByText(/loading…/i)).toBeNull();
   expect(row.props.accessibilityLabel).toMatch(spoken);
   await fireEvent.press(row);
   expect(await screen.findByText("Day by day")).toBeTruthy();

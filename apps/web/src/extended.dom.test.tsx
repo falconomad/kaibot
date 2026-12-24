@@ -88,7 +88,7 @@ describe("it never changes the booked value", () => {
     asked.extended.mockImplementation(answer(161.2, "2026-12-07T23:42:10Z"));
     await start("2026-12-07T23:45:00Z", <Positions />);
     const row = document.querySelector(".pos-list li")?.textContent?.replace(/\s+/g, " ") ?? "";
-    expect(row).toContain("After hours · 18:42 ET: $161.20 (+0.36%)");
+    expect(row).toContain("After hours $161.20 (+0.36%)");
     expect(row).toContain("$3,212.40"); // 20 x 160.62, the close
     expect(row).not.toContain("$3,224.00");
     expect(document.querySelector(".sp-more")?.closest(".lc-sub")).toBeTruthy();
@@ -124,10 +124,23 @@ describe("hidden, or no data", () => {
     expect(document.querySelector(".ext-row")).toBeNull();
   });
 
-  it("the function unavailable (a preview, no keys): nothing shows", async () => {
+  it("on its way: two grey lines of the longest answer, not read aloud; the answer comes in the same box", async () => {
+    const box = () => document.querySelector<HTMLElement>("[data-testid=ext-pot]")!;
+    let land: (v: unknown) => void = () => {};
+    asked.extended.mockImplementation(() => new Promise((r) => { land = r; }));
+    await start("2026-12-08T08:12:00Z");
+    expect([box().className, box().getAttribute("aria-hidden"), box().textContent]).toEqual(["ext-pot muted wait", "true", ""]);
+    const room = [...box().querySelectorAll("p")].map((p) => p.getAttribute("data-ghost"));
+    expect(room[0]).toMatch(/pot ≈ .* of 20 stocks traded$/);
+    await act(async () => { land(await answer(161.2, "2026-12-08T08:11:00Z")()); await vi.advanceTimersByTimeAsync(10); });
+    expect([box().className, box().getAttribute("aria-hidden")]).toEqual(["ext-pot muted", null]);
+    expect([...box().querySelectorAll("p")].map((p) => p.getAttribute("data-ghost"))).toEqual(room);
+    expect(box().textContent).toContain("stocks traded");
+  });
+  it("the function unavailable (a preview, no keys): the line keeps its place and says so", async () => {
     asked.extended.mockImplementation(async () => null);
     await start("2026-12-08T08:12:00Z");
     expect(asked.extended).toHaveBeenCalled();
-    expect(ext()).toBeNull();
+    expect(ext()).toContain("Extended-hours prices are not available right now");
   });
 });

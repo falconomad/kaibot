@@ -135,7 +135,7 @@ export function Live() {
           <Reserve id="pot" waiting={!!asOf || soon || healthCache.isLoading || (ext.state === "hidden" && !!ext.waiting)}>
           <RunBadges run={run} />
           <FreshNote f={potFresh} what="Pot" />
-          {run.kind === "paper" && !ended && !asOf && <ExtendedPot v={ext} />}
+          {run.kind === "paper" && !ended && <ExtendedPot v={ext} waiting={!!asOf} />}
           {/* N7 (#724): the engine's record is ahead of what the database gave this screen */}
           {run.kind === "paper" && !ended && <FreshNote f={lagFreshness(beat?.detail)} what="Figures" />}
           {next && <Link to={DEST.rule} className="home-next" title={next.text}><svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6 H20 V20 H4 Z M4 10 H20 M8 3 V7 M16 3 V7" /></svg><span><span className="next-full">{next.text}</span><span className="next-short" aria-hidden="true">{next.short}</span></span><Chevron /></Link>}

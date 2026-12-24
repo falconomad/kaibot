@@ -5,7 +5,7 @@
 // of them is missing.
 import { Back } from "../components/Back";
 import { RunBadges } from "../profiles/RunBadges";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { SAME_NOTE, arrowPct, span, wdm, type Contribution, type Order, type Period, type PeriodKey, type Week } from "../lib/results";
 import "./results.css";
@@ -69,11 +69,9 @@ export function Results() {
         <WeekTable rows={shownWeeks} loading={orderQ.isPending && !!runStart} onOpen={(w) => setOpen(w.monday)} />
       </section>
 
-      {paper && <HelpedHurt runId={run.id} r={r} />}
-
       {/* S7-23 (#1679): "Against the test" is on Rule › Evidence; here the files of the newest month (#1290) and the
-          statement of any month, each in a sheet */}
-      <DownloadCard run={run} series={series.data} />
+          statement of any month, each in a sheet. They come after what stands above them */}
+      {paper ? <HelpedHurt runId={run.id} r={r}><DownloadCard run={run} series={series.data} /></HelpedHurt> : <DownloadCard run={run} series={series.data} />}
 
       <Sheet open={!!week} onClose={() => setOpen(null)} title={week ? span(week.fig.from, week.fig.to) : ""}>
         {week && <WeekDetail w={week} />}
@@ -85,10 +83,9 @@ export function Results() {
 function ResultsSkeleton() {
   return (
     <div role="status" aria-busy="true" aria-label="Loading results" className="res-sk">
-      <span className="sk" style={{ height: 52, borderRadius: "var(--r-pill)" }} />
-      <span className="sk" style={{ height: 150 }} />
-      <span className="sk" style={{ height: 220 }} />
-      <span className="sk" style={{ height: 64 }} /><span className="sk" style={{ height: 64 }} /><span className="sk" style={{ height: 64 }} />
+      <span className="sk" style={{ height: 54, borderRadius: "var(--r-pill)" }} />
+      {/* the chart's card, the three facts, the weeks */}
+      <span className="sk" style={{ height: 484 }} /><span className="sk" style={{ height: 146 }} /><span className="sk" style={{ height: 236 }} />
     </div>
   );
 }
@@ -128,7 +125,7 @@ function WeekTable({ rows, loading, onOpen }: { rows: Week[]; loading: boolean; 
               <span className="lc-words">
                 <b>{weekName(w, span(w.fig.from, w.fig.to))}</b>
                 <span className="sr-only">: {w.said}</span>
-                <span aria-hidden="true" className="lc-sub">{w.sentence}</span>
+                <span aria-hidden="true" className="lc-sub">{loading ? <span className="sk sk-t">2 sold · 2 bought</span> : w.sentence}</span>
               </span>
               <span className="res-bars" aria-hidden="true"><i className={tp(w.fig.potPct)} style={{ transform: `scaleX(${bars.get(w.monday)!.pot})` }} /><i style={{ transform: `scaleX(${bars.get(w.monday)!.spy})` }} /></span>
               <span className="res-end num" aria-hidden="true">
@@ -149,7 +146,7 @@ function WeekTable({ rows, loading, onOpen }: { rows: Week[]; loading: boolean; 
             <td className={`r num ${tp(w.fig.spyPct)}`}>{sp(w.fig.spyPct)}</td>
             <td className={`r num ${tp(w.fig.samePct)}`}>{w.fig.samePct === null ? "—" : sp(w.fig.samePct)}</td>
             <td className="r num">{pct1(w.fig.maxBelow)}</td>
-            <td className={!w.orders.length && !loading ? "res-noorders" : "muted"}>{loading ? "…" : !w.orders.length ? w.sentence
+            <td className={!w.orders.length && !loading ? "res-noorders" : "muted"}>{loading ? <span className="sk sk-t" aria-hidden="true">2 sold · 2 bought</span> : !w.orders.length ? w.sentence
               : [w.sold ? `${w.sold} sold` : "", w.bought ? `${w.bought} bought` : ""].filter(Boolean).join(" · ")}</td>
           </tr>))}</tbody>
       </table>
@@ -192,7 +189,7 @@ function WeekDetail({ w }: { w: Week }) {
 }
 
 /** What helped, what hurt (lib/useResults.useHelpedHurt). */
-function HelpedHurt({ runId, r }: { runId: number; r: ResultsReady }) {
+function HelpedHurt({ runId, r, children }: { runId: number; r: ResultsReady; /** what stands under it: shown with it */ children: ReactNode }) {
   const h = useHelpedHurt(runId, r);
   const [all, setAll] = useState(false);
   const body = h.state === "error" ? <ErrorState compact what="What each stock added" error={h.failed.error} retry={() => h.failed.refetch()} />
@@ -211,10 +208,13 @@ function HelpedHurt({ runId, r }: { runId: number; r: ResultsReady }) {
       </div>
     );
   return (
-    <section className="res-helped" aria-labelledby="hh-h">
-      <SectionHead id="hh-h">What helped, what hurt</SectionHead>
-      {body}
-    </section>
+    <>
+      <section className="res-helped" aria-labelledby="hh-h">
+        <SectionHead id="hh-h">What helped, what hurt</SectionHead>
+        {body}
+      </section>
+      {h.shown && children}
+    </>
   );
 }
 
