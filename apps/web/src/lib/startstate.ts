@@ -8,8 +8,6 @@ import { LEVELS } from "./model";
 import { serverNow } from "./serverclock";
 import { commandSeen, engineOnline } from "./enginebeat";
 
-export { engineOnline, commandSeen, flattenState, SEEN_AFTER_S } from "./enginebeat";
-
 export type StartState =
   | { kind: "none" }
   | { kind: "queued_waiting"; amount: number | null; level: string | null }   // command not applied, engine stale
