@@ -178,7 +178,9 @@ release with a fail ping if the new one does not start healthy: [auto_release.md
 ```
 
 Or a named tag: `./scripts/release.sh rel-20261126-1`. `release.sh` refuses a tag that is lightweight (not
-annotated or signed) or whose commit is not on `main` (`origin/main`), at the pin and again at every start.
+annotated or signed) or whose commit is not on `main` (`origin/main`), at the pin and again at every start. At the pin
+GitHub must also confirm that the release workflow made it ([auto_release.md](auto_release.md)); a tag pinned here
+before on the same commit goes through without GitHub, any other only with `--force`.
 
 - The pin is stored in `data/RELEASE` (not in git); `data/release_history.log` lists every promotion.
 - At every start (never at a `--check`, #832) `run_engine.sh` checks out the pinned tag and records it: `Release: rel-20261126-1@abc1234` in the

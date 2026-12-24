@@ -148,3 +148,70 @@ def test_show_and_status_still_ask_nothing(repo):
     down = f"http://127.0.0.1:{closed_port()}"
     x = run("bash", "scripts/release.sh", "--show", GITHUB_API_URL=down)
     assert x.returncode == 0 and "newest rel:  rel-20991231-1 (on disk" in x.stdout
+
+
+# ---------------------------------------------------------------- a tag named by hand (owner's audit, Dec 2026)
+HAND, MADE = "rel-20991231-1", "rel-20261213-1"
+
+
+def pinned(r):
+    f = r / "data/RELEASE"
+    return f.read_text().strip() if f.exists() else ""
+
+
+def test_a_named_tag_is_pinned_only_when_github_confirms_it(repo):
+    r, run = repo
+    x = run("bash", "scripts/release.sh", HAND)
+    assert x.returncode == 1 and pinned(r) == "" and not (r / "data/promotion/promoted").exists(), x.stdout
+    assert "Refused" in x.stdout and "Nothing was changed" in x.stdout
+    x = run("bash", "scripts/release.sh", MADE)
+    assert x.returncode == 0 and pinned(r) == MADE and "WARNING" not in x.stdout + x.stderr
+
+
+def test_a_named_tag_is_refused_when_github_cannot_be_asked(repo):
+    r, run = repo
+    x = run("bash", "scripts/release.sh", MADE, GITHUB_API_URL=f"http://127.0.0.1:{closed_port()}")
+    assert x.returncode == 1 and pinned(r) == "" and "Nothing was changed" in x.stdout and "--force" in x.stdout
+
+
+def test_force_still_pins_it_and_says_so_loudly(repo):
+    r, run = repo
+    x = run("bash", "scripts/release.sh", HAND, "--force")
+    assert x.returncode == 0 and pinned(r) == HAND
+    assert x.stderr.count("WARNING: NOT CONFIRMED") >= 2
+    assert "(forced) (not confirmed by GitHub)" in (r / "data/release_history.log").read_text()
+
+
+def test_force_does_not_pin_a_tag_off_main(repo):
+    r, run = repo
+    run("git", "checkout", "-q", "-b", "side")
+    run("git", "commit", "-q", "--allow-empty", "-m", "side")
+    sha = run("git", "rev-parse", "HEAD").stdout.strip()
+    run("git", "tag", "-a", "rel-20991230-1", "-m", msg(sha))
+    run("git", "checkout", "-q", "main")
+    x = run("bash", "scripts/release.sh", "rel-20991230-1", "--force")
+    assert x.returncode == 1 and "not on main" in x.stdout and pinned(r) == ""
+
+
+def test_going_back_to_a_release_pinned_here_before_works_without_github(repo):
+    """The auto-release job goes back to the previous release by its name: GitHub being down must not keep a bad one."""
+    r, run = repo
+    down = f"http://127.0.0.1:{closed_port()}"
+    assert run("bash", "scripts/release.sh", MADE).returncode == 0
+    (r / "data/RELEASE").write_text("something-newer\n")
+    x = run("bash", "scripts/release.sh", MADE, GITHUB_API_URL=down)
+    assert x.returncode == 0 and pinned(r) == MADE and "pinned here before" in x.stderr
+    # the same name on another commit is not the release that was pinned here
+    run("git", "commit", "-q", "--allow-empty", "-m", "c1")
+    sha = run("git", "rev-parse", "HEAD").stdout.strip()
+    run("git", "tag", "-f", "-a", MADE, "-m", msg(sha))
+    x = run("bash", "scripts/release.sh", MADE, GITHUB_API_URL=down)
+    assert x.returncode == 1 and "Refused" in x.stdout
+
+
+def test_only_the_history_says_that_a_tag_was_pinned_before(repo):
+    """data/RELEASE edited by hand is no proof."""
+    r, run = repo
+    (r / "data").mkdir(exist_ok=True)
+    (r / "data/RELEASE").write_text(HAND + "\n")
+    assert run("bash", "scripts/release.sh", HAND).returncode == 1

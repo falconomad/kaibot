@@ -78,7 +78,10 @@ take a tag's message on trust: before it pins a tag, `auto_release.py` asks GitH
 whether the `made-by` run is a green `release.yml` run on main whose `tag` job succeeded on the tag's date, whether
 the `soak-run` is a green nightly soak of exactly the tag's commit that started before it, that the soak ran at
 least 1,000 seeds, and that GitHub Actions' bot is the tagger (`provenance()`). GitHub unreachable: the tag waits for
-the next run. A pin by hand checks the same with `./scripts/release.sh --verify-origin <tag>`; since audit 6
+the next run. A pin by hand (`./scripts/release.sh <tag>`) needs the same answer and is refused without it. Two
+exceptions, each said on the screen: a tag this Mac pinned before on the same commit (so that going back works while
+GitHub is down), and `--force`, for an emergency (the history then says `not confirmed by GitHub`). `--verify-origin
+<tag>` only asks. Since audit 6
 O6-5 (#1553) `./scripts/release.sh --latest`, an unpinned engine start (`release.sh --apply` pins the newest
 release) and `./scripts/build_image.sh` (`--latest` or a tag) ask the same, and refuse when GitHub cannot be read
 (fail closed: they never fall back to an older tag then); `--show` and `--status` still read only the disk. The audit's
