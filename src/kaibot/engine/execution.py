@@ -23,8 +23,9 @@ before a near-close market BUY goes out. The share count was sized at the previo
 stock's latest quote and WITHHOLDS the buy when the stock is halted, when its quote is not fresh (no update for
 `max_age_s`: halted or not trading), when both sides of the quote are further than `collar` from the sizing close,
 or when the buy is worth more than the caller's cap. A buy without a quote, or whose quote has no
-usable bid and ask, is WITHHELD too (the owner's choice of 24 Dec 2026; Amendment 35 of trend_momentum; before, it was
-checked at the prior close and went out). The gate never changes a quantity or a price.
+ask, is WITHHELD too (the owner's choice of 24 Dec 2026; Amendment 35 of trend_momentum; before, it was checked at the
+prior close and went out). An ask without a bid (IEX near the close) is enough: the buy is judged on it.
+The gate never changes a quantity or a price.
 A SALE IS NEVER WITHHELD (QA-Ops on #490; decision 15, section 12:
 "Sales go out even when entries are blocked"; the audit: the book cannot be locked in): a sale only takes risk
 off, its quantity is never above the shares held, and a stock whose IEX quote is stale or far from the close day
@@ -138,7 +139,12 @@ class Quote:
 
     @property
     def usable(self) -> bool:
-        """Both a bid and an ask (24 Dec 2026): a buy is judged on nothing less."""
+        """An ask, the price a buy pays (24 Dec 2026): a buy without one is held. A missing bid holds nothing."""
+        return self.ask is not None and math.isfinite(self.ask) and self.ask > 0
+
+    @property
+    def two_sided(self) -> bool:
+        """Both a bid and an ask: what a holding's new price needs before it makes room (`LiveDaily._held_prices`)."""
         return len(self.sides()) == 2
 
 
@@ -178,7 +184,7 @@ class PreSendGate:
             return f"{WITHHELD}the stock is halted"
         close = float(close) if close is not None and math.isfinite(close) and close > 0 else None
         if quote is None or not quote.usable:  # the owner's choice of 24 Dec 2026 (before: the prior close)
-            return f"{WITHHELD}no price quote: the feed has no usable bid and ask for the stock"
+            return f"{WITHHELD}no price quote: the feed has no ask for the stock"
         sides = quote.sides()
         age = (now - quote.ts).total_seconds()
         if age > self.max_age_s:

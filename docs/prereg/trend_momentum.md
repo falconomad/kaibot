@@ -1041,20 +1041,27 @@ Live-only implementation note; no trial replay (rule unchanged); written on 24 D
 it. The stakeholder chose item 1 on 24 Dec 2026. It can only hold a buy back; it adds no order, changes no share count,
 rank or target, and never holds a sale. The same text is Amendment 31 of mom_12_1_band.
 
-1. **Amendment 14, item 3, changed.** A buy whose stock has no quote, or a quote without both a bid and an ask, is held
+1. **Amendment 14, item 3, changed.** A buy whose stock has no quote, or a quote without an ask, is held
    like a buy with a stale quote. Before, it was checked at the sizing close and went out. It is asked again at every
    tick of the window, goes out the minute the feed has a quote, and is carried to the next session by the existing
    carry-over (Amendment 11) when the window ends first. The reason is in `md_withheld` and in the session's
    `multi_day_orders` event. Code: `engine/execution.PreSendGate.check`.
 2. **The feed down for every stock: no buy that session.** One `multi_day_error` event (step `presend_quotes`) says so,
    not one per stock. The sales go out. The buys follow item 1. One stock the feed simply has no quote for raises no
-   alarm; its reason is recorded as in item 1.
+   alarm; its reason is recorded as in item 1. The alarm needs three buys or more without a quote, or a read that
+   failed.
 3. **Old quotes are read again.** The quotes were read once at the start of a pass, and the last orders of a long pass
    could leave minutes later. A quote read more than 30 seconds ago is now read again before its buy is judged: at most
    20 stocks a request, at most 15 seconds a pass, and never while a sale of the plan is still to come. When that read
-   fails, the quote read before stays, under the 300-second limit of Amendment 14. Code: `LiveDaily._refresh_quotes`.
+   fails, or answers without a usable quote for a stock, the quote read before stays, under the 300-second limit of
+   Amendment 14. Code: `LiveDaily._refresh_quotes`.
 4. **What this can cost.** A market-data outage now can delay a rebalance's buys by a session or more: the opposite
-   choice was made on 21 Nov 2026. IEX is one exchange: a stock with one empty side there is held although it trades.
+   choice was made on 21 Nov 2026. IEX is one exchange: a stock with no ask there is held although it trades.
 5. **Research and Gate B unchanged.** The research venue has no quotes and no such check. No trial row, report or Gate B
    mark changes, and `n_trials` is unchanged. A held buy is a deviation of operations, counted by Gate C as in
    Amendment 14. Paper only.
+6. **Correction, 24 Dec 2026 (the same day, before it ran anywhere).** Items 1 to 4 first held a buy whose quote had an
+   ask but no bid as well. The stakeholder's choice was to hold a buy whose price quote is missing, and a buy pays the
+   ask; IEX often shows no bid near the close. A fresh quote with an ask is enough, and the limits of Amendment 14 are
+   checked on the side or sides it has, as before. A quote with a bid and no ask counts as missing. What makes room in
+   the book (the new price of a stock already held) still needs both sides.

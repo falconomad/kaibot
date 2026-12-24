@@ -7,7 +7,7 @@ fail on main @ 453bb87 (no `PreSendGate`, no `presend` in the target loop, no `q
 The gate (engine/execution.PreSendGate, pure): a BUY of a halted stock, with a quote that is not fresh, with a move
 since the sizing close outside the collar, or worth more than the cap is WITHHELD; a missing quote falls back to
 the prior close (the order goes out, checked at that price; changed on 24 Dec 2026, the owner's choice: a buy
-without a usable bid and ask is WITHHELD like one with a stale quote). A withheld buy is not dropped: the live daily
+without an ask is WITHHELD like one with a stale quote). A withheld buy is not dropped: the live daily
 path sends it again at the next session through the carry-over of Amendments 11 to 13.
 
 QA-Ops on #490: a SALE is never withheld (decision 15, section 12: "Sales go out even when entries are blocked";
@@ -107,15 +107,27 @@ def test_a_buy_above_the_value_cap_is_withheld_and_a_sale_never_is():
     assert GATE.check("sell", 100, close=100.0, quote=q(100.0, 100.1), now=NOW, max_value=9_000.0) is None
 
 
-@pytest.mark.parametrize("quote", [None, q(0.0, 0.0), q(100.0, 0.0), q(0.0, 100.0), q(float("nan"), 100.0),
-                                   q(100.0, float("inf")), q(-1.0, 100.0)])
-def test_a_buy_without_a_usable_bid_and_ask_is_held_and_a_sale_is_not(quote):
+@pytest.mark.parametrize("quote", [None, q(0.0, 0.0), q(100.0, 0.0), q(100.0, float("nan")),
+                                   q(100.0, float("inf")), q(100.0, -1.0)])
+def test_a_buy_without_an_ask_is_held_and_a_sale_is_not(quote):
     """The owner's choice of 24 Dec 2026 (before: the buy went out, checked at the prior close)."""
     why = GATE.check("buy", 10, close=100.0, quote=quote, now=NOW, max_value=5_000.0)
     assert why and why.startswith("withheld: no price quote")
     for close in (100.0, None):
         assert GATE.check("sell", 10, close=close, quote=quote, now=NOW) is None
     assert GATE.check("buy", 10, close=None, quote=q(100.0, 100.1), now=NOW, max_value=5_000.0) is None
+
+
+@pytest.mark.parametrize("bid", [0.0, -1.0, float("nan")])
+def test_an_ask_without_a_bid_is_enough_and_is_judged_like_any_quote(bid):
+    """IEX often shows no bid near the close. The owner's words: hold a buy whose price quote is MISSING; a buy pays
+    the ask, so it is not missing. Before the correction such a buy was held."""
+    def check(ask, age_s=1.0, close=100.0, cap=5_000.0):
+        return GATE.check("buy", 10, close=close, quote=q(bid, ask, age_s), now=NOW, max_value=cap)
+
+    assert check(100.5) is None and check(100.5, close=None) is None
+    assert "sizing close" in check(120.0) and "cap" in check(100.5, cap=900.0)
+    assert "fresh" in check(100.5, age_s=GATE.max_age_s + 1) and "in the future" in check(100.5, age_s=-61.0)
 
 
 def test_alpacas_quote_is_read_with_its_nanosecond_timestamp():
@@ -455,12 +467,69 @@ def test_a_sale_later_in_the_plan_never_waits_for_a_refresh(data, tmp_path):
     assert buy(ts[1]) is None and len(h.asked) == 1
 
 
-def test_a_stock_the_feed_has_no_quote_for_any_more_is_held(data, tmp_path):
+@pytest.mark.parametrize("answer", [lambda s, t: {}, lambda s, t: {x: None for x in s},
+                                    lambda s, t: {x: {"bp": 9.0, "ap": 0.0, "t": t} for x in s}])
+def test_a_refresh_without_a_usable_quote_keeps_the_old_one_until_it_is_too_old(data, tmp_path, answer):
     h, ts, buy, wait = _pass(data, tmp_path)
     assert buy(ts[0]) is None
     wait(31)
+    h.live.quotes = lambda symbols: answer(symbols, h.clock().isoformat())
+    assert buy(ts[1]) is None
+    assert ts[1].meta["presend"]["checks"]["quote"]["age_s"] == pytest.approx(32, abs=1)  # the old one, at its own age
+    wait(280)
+    why = buy(ts[2])
+    assert "no price quote" in why or "no fresh quote" in why
+
+
+def _alarms(h):
+    return [b for k, b in h.events if k == "multi_day_error"]
+
+
+@pytest.mark.parametrize(("n", "alarms"), [(1, 0), (2, 0), (3, 1)])
+def test_no_quotes_for_any_stock_is_an_alarm_from_three_buys(data, tmp_path, n, alarms):
+    h, ts, buy, _ = _pass(data, tmp_path, n=n)
     h.live.quotes = lambda symbols: {}
-    assert "no price quote" in buy(ts[1])
+    assert "no price quote" in buy(ts[0])
+    assert len(_alarms(h)) == alarms
+
+
+def test_a_failed_read_is_an_alarm_also_for_one_buy(data, tmp_path):
+    h, ts, buy, _ = _pass(data, tmp_path, n=1)
+    h.down = True
+    assert "no price quote" in buy(ts[0]) and len(_alarms(h)) == 1
+
+
+def test_only_the_buys_still_to_make_are_counted(data, tmp_path):
+    """Three stocks without a quote of which one is a sale: two buys, no alarm; and three buys without one while
+    another stock of the plan has its quote: the feed is not down."""
+    h, ts, buy, _ = _pass(data, tmp_path, n=3, sale_last=True)
+    h.live.quotes = lambda symbols: {}
+    assert "no price quote" in buy(ts[0]) and not _alarms(h)
+    (tmp_path / "b").mkdir()
+    h, ts, buy, _ = _pass(data, tmp_path / "b", n=4)
+    real = h.quotes
+    h.live.account.held = lambda name: {ts[3].symbol: (1.0, 10.0)}  # bought already
+    h.live.quotes = lambda symbols: real([ts[3].symbol])
+    assert "no price quote" in buy(ts[0]) and not _alarms(h)
+
+
+def test_a_buy_held_for_the_same_reason_three_sessions_in_a_row_is_one_warning(data, tmp_path, caplog):
+    (tmp_path / "dry").mkdir()
+    s, day, buys, _ = _first_plan(data, tmp_path)
+    sym, i0 = buys[0], data.index_of(day)
+
+    class Never(Quoted):
+        def quotes(self, symbols):
+            return {k: v for k, v in super().quotes(symbols).items() if k != sym}
+
+    h = Never(data, s, ld.live_builder(s, momentum_limits(s, POL, 100.0)), tmp_path)
+    h.run()
+    held = [data.index_of(datetime.fromisoformat(b["session"]).date())
+            for *_, b in h.journal.entries(kinds=("md_withheld",)) if b["symbol"] == sym]
+    streaks = sum(i - 3 not in held and {i - 1, i - 2} <= set(held) for i in held)
+    said = [r for r in caplog.records if "sessions in a row" in r.getMessage()]
+    assert i0 in held and streaks and len(said) == streaks and all(r.levelname == "WARNING" for r in said)
+    assert not _alarms(h)
 
 
 def test_with_fresh_quotes_at_the_close_the_gate_changes_no_order(data, tmp_path):

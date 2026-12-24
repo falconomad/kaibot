@@ -65,7 +65,7 @@ not trading), a move outside the collar, or a value above the book's per-name ca
 again on every tick of the window. A buy still withheld when the window ends is carried to the next session by the
 carry-over above (it has no order, so `ended_buys` has nothing against it). A sale (to zero or a reduction) is
 never withheld: it goes out whatever its quote says (QA-Ops on #490; decision 15: sales go out, the book is never
-locked in). Without a quote (the read failed or timed out, or the feed has no bid and ask for the stock) the buy is
+locked in). Without a quote (the read failed or timed out, or the feed has no ask for the stock) the buy is
 withheld too (the owner's choice of 24 Dec 2026; Amendment 35 of trend_momentum, 31 of mom_12_1_band). A quote read
 more than 30 s ago is read again before its buy is judged (`_refresh_quotes`).
 
@@ -1212,7 +1212,8 @@ class LiveDaily:
         self._unfilled: set[str] | None = None  # client ids already reported as expired remainders (md_unfilled)
         # (rule, session) -> the planned buys the fail-safes were given (#1590 E16-7: a larger plan writes again)
         self._presend: dict[tuple[str, str], dict[str, int]] = {}
-        self._first_quotes: tuple[tuple[str, str] | None, dict] = (None, {})  # audit A2 E2 (`_keep_quotes`)
+        # audit A2 E2: (rule, session) -> (the pass's quotes, the sold names already written) (`_keep_quotes`)
+        self._pass_quotes: dict[tuple[str, str], tuple[dict, set[str]]] = {}
         self.gate = _Gate(account)
         # M12 3.11 (#473): kaibot.ingest.entry_checks.DailyEntryChecks, or None (KAIBOT_DAILY_CHECKS_BLOCK off: then
         # nothing is read and nothing is blocked). Buys only: sales, stops and cancels never ask
@@ -1279,7 +1280,7 @@ class LiveDaily:
         self._beat_at: float | None = None
         self._recheck_open = False  # audit 8, T8-2: the last check before a send failed or differed: made again
         self._unsent_said: date | None = None  # E-11 (#1195): the session whose unsent sales were last checked
-        self._withheld: set[tuple] | None = None  # (rule, session, symbol, side) already journalled (md_withheld)
+        self._withheld: dict[tuple, str] | None = None  # (rule, session, symbol, side) -> why, journalled (md_withheld)
 
     # ---------------------------------------------------------------- state
     @property
@@ -2709,6 +2710,7 @@ class LiveDaily:
                                     clock=self.now, until=self._window_end(session), cap=cap,  # E-2, E-9
                                     progress=self._send_beat(r.name, session, len(targets)))  # E-1
             self._note_pass_end(r.name, session, res, cap)
+            self._note_sale_quotes(r.name, session, rid)
             withheld = self._note_withheld(r.name, session, rid, res.withheld)
             sent = [{"coid": x.coid, "symbol": x.symbol, "side": x.side, "qty": x.qty, "state": str(x.state),
                      "reason": x.reason} for x in res.sent]
@@ -2747,8 +2749,7 @@ class LiveDaily:
                                                                      "'unbooked' difference"})
             if not retry:
                 self.journal.append("md_sent", {"run_id": rid, "strategy": r.name, "session": str(session),
-                                                "sent": [x["coid"] for x in sent], "skipped": skipped,
-                                                **self._sale_quotes(r.name, session)})
+                                                "sent": [x["coid"] for x in sent], "skipped": skipped})
                 done.append(r.name)
         return done
 
@@ -2768,30 +2769,32 @@ class LiveDaily:
             return planned
 
     def _keep_quotes(self, rule: str, session: date, quotes: Mapping) -> None:
-        """The first quote of each stock the pre-send gate reads in a session: the read is made for the buys, after the
-        sales went out, and covers the sold names too (`_sale_quotes`). No read of its own. Never raises."""
+        """The quotes the pre-send gate read in this pass: the read is made for the buys, after the pass's sales went
+        out, and covers the sold names too (`_note_sale_quotes`). No read of its own. Never raises."""
         try:
             key = (rule, str(session))
-            if self._first_quotes[0] != key:
-                self._first_quotes = (key, {})
-            for s, row in quotes.items():
-                q = quote_from_alpaca(row)
-                if q is not None:
-                    self._first_quotes[1].setdefault(s, [q.bid, q.ask, q.ts.isoformat()])
+            self._pass_quotes = {k: v for k, v in self._pass_quotes.items() if k[1] == key[1]}
+            got = {s: q for s, row in quotes.items() if (q := quote_from_alpaca(row)) is not None}
+            _, said = self._pass_quotes.get(key, ({}, set()))
+            self._pass_quotes[key] = ({s: [q.bid, q.ask, q.ts.isoformat()] for s, q in got.items()}, said)
         except Exception:
             log.exception("the pass's quotes could not be kept for the record")
 
-    def _sale_quotes(self, rule: str, session: date) -> dict:
-        """`sale_quotes` of `md_sent`: sold symbol -> [bid, ask, the quote's time] (`_keep_quotes`)."""
+    def _note_sale_quotes(self, rule: str, session: date, rid: int) -> None:
+        """`md_sale_quotes`: sold symbol -> [bid, ask, the quote's time], each name once a session, written when the
+        pass's orders are out (a day whose send never completes has no `md_sent`). For the record. Never raises."""
         try:
-            key, seen = self._first_quotes
-            out = {x.symbol: seen[x.symbol] for x in self.orders_of(session)
-                   if x.strategy == rule and x.side == "sell" and x.symbol in seen} if key == (rule, str(session)) \
-                else {}
-            return {"sale_quotes": out} if out else {}
+            quotes, said = self._pass_quotes.get((rule, str(session)), ({}, set()))
+            if not quotes:
+                return
+            out = {x.symbol: quotes[x.symbol] for x in self.orders_of(session)
+                   if x.strategy == rule and x.side == "sell" and x.symbol in quotes and x.symbol not in said}
+            self._pass_quotes[(rule, str(session))] = ({}, said | set(out))
+            if out:
+                self.journal.append("md_sale_quotes", {"run_id": rid, "strategy": rule, "session": str(session),
+                                                       "sale_quotes": out})
         except Exception:
-            log.exception("the sold names' quotes could not be read for the record")
-            return {}
+            log.exception("the sold names' quotes could not be written for the record")
 
     def _window_end(self, session: date) -> datetime:
         """E-2 (fourth audit, #1193): the instant the send window of `session` ends (`send_until`: 15:57 ET, or an
@@ -3347,27 +3350,30 @@ class LiveDaily:
     def _note_no_quotes(self, rule: str, session: date, targets: Sequence[Target], quotes: Mapping[str, dict],
                         unread: Mapping[str, str], why: str | None) -> None:
         """24 Dec 2026: one `multi_day_error` event (a critical alarm; step `presend_quotes`) per session when the read
-        failed for some stocks, or the feed gave no usable quote for any stock of the plan: their buys are held. One
-        more only when it was some stocks and is now all. One stock the feed simply has no quote for is no failure of
-        the feed: its held buy and the reason are in `md_withheld` and the `multi_day_orders` event."""
-        names = {t.symbol for t in targets}
-        got = {x: quote_from_alpaca(quotes.get(x)) for x in names if x not in unread}
-        none = dict(unread) | {x: "the feed has no usable bid and ask" for x, q in got.items()
-                               if q is None or not q.usable}
-        every = len(none) == len(names)
-        if not every or (len(names) == 1 and not unread):
-            none = dict(unread)
+        failed for a buy, or the feed gave no usable quote for any stock of the plan and `NO_QUOTES_BUYS` buys or more
+        wait for one. One more only when it was some stocks and is now all. Only the buys still to make are counted and
+        named (a sale needs no quote). Fewer stocks the feed simply has no quote for are no failure of the feed: each
+        held buy and its reason are in `md_withheld` and the `multi_day_orders` event."""
+        held = self.account.held(rule)
+        buys = {t.symbol for t in targets if t.shares > held.get(t.symbol, (0.0, None))[0] + 1e-9}
+        got = {t.symbol: quote_from_alpaca(quotes.get(t.symbol)) for t in targets if t.symbol not in unread}
+        ok = {x for x, q in got.items() if q is not None and q.usable}
+        failed = {x: w for x, w in unread.items() if x in buys}
+        none = failed | {x: "the feed has no ask" for x in buys & got.keys() - ok}
+        every = not ok and bool(failed or len(none) >= NO_QUOTES_BUYS)
+        if not every:
+            none = failed
         if not none or self._said.get(f"{rule}:quotes_all") == str(session) \
                 or (not every and self._said.get(f"{rule}:quotes") == str(session)):
             return
         self._said[f"{rule}:quotes_all" if every else f"{rule}:quotes"] = str(session)
         self.event("multi_day_error", {
             "step": "presend_quotes", "strategy": rule, "session": str(session),
-            "error": why or f"no usable bid and ask for {len(none)} of {len(names)} stocks",
+            "error": why or f"no ask for {len(none)} of {len(buys)} buys",
             "no_quote": {x: w[:120] for x, w in sorted(none.items())[:NOT_TRADABLE_SHOWN]},
             "action": ("no buy is sent while the feed has no price quote for any stock" if every else
-                       f"a buy of the {len(none)} of {len(names)} stocks without a price quote (named in no_quote) is "
-                       "held; the others are checked at their live quotes")
+                       f"{len(none)} of {len(buys)} buys without a price quote (named in no_quote) are held; the "
+                       "others are checked at their live quotes")
             + "; sales still go; asked again at every tick, carried to the next session if the window ends first"})
 
     def _refresh_quotes(self, t: Target, targets: Sequence[Target], state: dict) -> None:
@@ -3375,8 +3381,9 @@ class LiveDaily:
         of `t` is judged, a quote read more than `PRESEND_REFRESH_S` ago is read again, with those of the next stocks of
         the plan (one request, at most `PRESEND_REFRESH_BATCH` stocks). Bounded: a pass spends at most
         `PRESEND_REFRESH_TOTAL_S` on it, and a read that failed is not tried again for `PRESEND_REFRESH_S`: the
-        quote it had stays, under the gate's own age limit. A stock a good answer has no quote for loses the old one
-        (no quote: held). Never before a sale still to come in the plan: that sale would wait for it."""
+        quote it had stays, under the gate's own age limit. An answer without a usable quote for a stock leaves it the
+        old one too, while that is under the limit (`_kept_quote`). Never before a sale still to come in the plan:
+        that sale would wait for it."""
         now, read_at = self.now(), state["read_at"]
         old = {x for x, at in read_at.items() if (now - at).total_seconds() > PRESEND_REFRESH_S}
         if t.symbol not in old or now < state.get("refresh_from", now) \
@@ -3396,8 +3403,17 @@ class LiveDaily:
         else:
             for x in batch:
                 read_at[x] = now
-                state["quotes"][x] = got.get(x)
+                state["quotes"][x] = self._kept_quote(state["quotes"].get(x), got.get(x))
         state["refresh_s"] = state.get("refresh_s", 0.0) + max((self.now() - now).total_seconds(), 0.0)
+
+    def _kept_quote(self, old, new):
+        """The row a refreshed stock goes on with: the new one, unless it has no ask and the old one has and is still
+        inside the pre-send gate's age limit (an empty answer is no news about the price)."""
+        q, was = quote_from_alpaca(new), quote_from_alpaca(old)
+        if (q is None or not q.usable) and was is not None and was.usable \
+                and (self.now() - was.ts).total_seconds() <= self.presend_gate.max_age_s:
+            return old
+        return new
 
     def _send_sectors(self, session: date) -> dict[str, str | None] | None:
         """#1559: symbol -> sector of the evening's daily view the plan was sized on (Amendment 4's map; a stock
@@ -3500,7 +3516,7 @@ class LiveDaily:
         if px is None or base is None:
             return px, px
         q = quote_from_alpaca((state.get("quotes") or {}).get(sym))
-        if q is not None and q.usable and q.bid <= q.ask \
+        if q is not None and q.two_sided and q.bid <= q.ask \
                 and self.presend_gate.check("buy", 0.0, close=base, quote=q, now=self.now()) is None:
             return min(max(base, float(q.bid)), float(q.ask)), px
         return min(px, base), max(px, base)
@@ -3626,7 +3642,7 @@ class LiveDaily:
         if not out:
             return out
         if self._withheld is None:
-            self._withheld = {(b.get("strategy"), b.get("session"), b.get("symbol"), b.get("side"))
+            self._withheld = {(b.get("strategy"), b.get("session"), b.get("symbol"), b.get("side")): str(b.get("why"))
                               for b in self._entries("md_withheld")}
         plan = self._send_entry(rule, session) or {}
         for (_, sym), side, why in withheld:
@@ -3635,11 +3651,34 @@ class LiveDaily:
             key = (rule, str(session), sym, side)
             if key in self._withheld:
                 continue
-            self._withheld.add(key)
+            self._withheld[key] = why
             self.journal.append("md_withheld", {"run_id": rid, "strategy": rule, "session": str(session),
                                                 "symbol": sym, "side": side, "target": target, "held": held,
                                                 "why": why[:160]})
+            self._note_held_again(rule, session, sym, side, why)
         return out
+
+    def _note_held_again(self, rule: str, session: date, sym: str, side: str, why: str) -> None:
+        """One log warning (no alarm; no registered event says this) when a buy is held for the same quote reason in
+        `HELD_AGAIN` sessions in a row and was not sent in the ones before: the feed may never quote the stock. Said at
+        the third session, not again at the fourth. For the record. Never raises."""
+        try:
+            reason = next((x for x in QUOTE_REASONS if why.startswith(WITHHELD + x)), None)
+            if reason is None:
+                return
+
+            def held(day: date) -> bool:
+                return (self._withheld or {}).get((rule, str(day), sym, side), "").startswith(WITHHELD + reason) \
+                    and not any(x.strategy == rule and x.symbol == sym and x.side == side for x in self.orders_of(day))
+
+            days = [session]
+            for _ in range(HELD_AGAIN):
+                days.append(self.prev_session(days[-1]))
+            if all(held(d) for d in days[1:-1]) and not held(days[-1]):
+                log.warning("%s: the buy of %s is held for the same reason (%s) in %d sessions in a row, since %s",
+                            rule, sym, reason, HELD_AGAIN, days[-2])
+        except Exception:
+            log.exception("the sessions a buy was held before could not be read (its hold stands)")
 
     # ---------------------------------------------------------------- the pre-open review (#131, off by default)
     def _window_left(self, now: datetime) -> float:
@@ -5045,6 +5084,9 @@ PRESEND_QUOTES_EACH_S = 15.0
 PRESEND_REFRESH_S = 30.0
 PRESEND_REFRESH_BATCH = 20
 PRESEND_REFRESH_TOTAL_S = 15.0
+NO_QUOTES_BUYS = 3  # `LiveDaily._note_no_quotes`: this many buys without a quote before "no quote at all" is an alarm
+HELD_AGAIN = 3  # `LiveDaily._note_held_again`: a stock held for the same quote reason this many sessions in a row
+QUOTE_REASONS = ("no price quote", "no fresh quote")
 # the answers that mean "this request is wrong" (Alpaca: 400 "invalid symbol" for the whole request when it does not
 # know one name; 404, 422 likewise). Not 401/403 (the keys), 429 (the budget) or no answer: reading again one by one
 # would fail the same way and only cost time
