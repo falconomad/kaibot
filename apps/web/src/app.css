@@ -440,12 +440,6 @@ main > * { min-width: 0; max-width: 100%; }
    (320 px) it moves under the label whole, instead of breaking after the slash */
 .meter .row { flex-wrap: wrap; } .meter .row .num { white-space: nowrap; }
 /* S7-26 (#1659): Settings' sections; the runs and the levels as stacked rows (no table to cut at 390 px) */
-.set-levels { list-style: none; margin: 0 0 var(--sp-2); padding: 0; }
-.set-levels li.on { background: var(--paper); margin: 0 calc(var(--sp-3) * -1); padding-left: var(--sp-3); padding-right: var(--sp-3); border-radius: var(--r-tag); }
-.set-levels li { padding: var(--sp-3) 0; border-top: 1px solid var(--line); } .set-levels li:first-child { border-top: 0; }
-.set-levels dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-1) var(--sp-4); margin: var(--sp-2) 0 0; font-size: var(--t-sm); }
-.set-levels dl div { display: flex; justify-content: space-between; gap: var(--sp-2); } .set-levels dl div:last-child { grid-column: 1 / -1; }
-.set-levels dt { color: var(--text-2); white-space: nowrap; } .set-levels dd { margin: 0; font-weight: 600; white-space: nowrap; }
 .more-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: var(--row); padding: var(--sp-2) var(--sp-5); color: var(--text);
   border-top: 1px solid var(--line); transition: background-color var(--d-fast) var(--ease); }
 button.more-row { width: 100%; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; text-align: left; font: inherit; } /* S7-23: a row that opens a sheet */

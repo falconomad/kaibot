@@ -6,6 +6,7 @@ import { ILL } from "@kaibot/shared/profiles/ill";
 import { DELETE_WORDS, profileFacts, profileSub, useProfileList } from "@kaibot/shared/profiles/useProfileList";
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
+import { useHold } from "../ui/InOrder";
 import { ListCard, ListRow, SectionHead } from "../ui/Cards";
 import { Press } from "../ui/Press";
 import { Sheet } from "../ui/Sheet";
@@ -14,6 +15,7 @@ import { Picture } from "../ui/Tile";
 
 export function ProfileList() {
   const t = useTheme(), router = useRouter(), l = useProfileList(), { p, why, asking } = l;
+  useHold(l.q.isLoading);
   if (l.q.isError) return <View style={{ gap: t.space[2] }}><T tone="text2">{DELETE_WORDS.failed}</T><Button small label="Try again" onPress={() => void l.q.refetch()} /></View>;
   if (!l.list.length && !l.done) return null;
   return (

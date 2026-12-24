@@ -144,12 +144,16 @@ export function StateCard({ icon = "empty", tone = "grey", title, children, acti
   );
 }
 
+/** The place of a row that is still on its way. */
+export function RowWait({ line = true }: { line?: boolean }) {
+  const t = useTheme();
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[3], minHeight: 60, paddingHorizontal: 14, borderTopWidth: line ? 1 : 0, borderTopColor: t.c.line }}>
+      <Bar w={36} h={36} s="box" /><View style={{ flex: 1, gap: t.space[2] }}><Bar w="40%" h={12} /><Bar w="65%" h={10} /></View></View>
+  );
+}
 /** A list card at its final height while its rows load. */
 export function ListLoading({ rows = 4, label = "Loading" }: { rows?: number; label?: string }) {
-  const t = useTheme(), card = useCard();
-  return (
-    <View accessible accessibilityRole="progressbar" accessibilityLabel={label} style={card}>{Array.from({ length: rows }, (_, i) => (
-      <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: t.space[3], minHeight: 60, paddingHorizontal: 14, borderTopWidth: i ? 1 : 0, borderTopColor: t.c.line }}>
-        <Bar w={36} h={36} s="box" /><View style={{ flex: 1, gap: t.space[2] }}><Bar w="40%" h={12} /><Bar w="65%" h={10} /></View></View>))}</View>
-  );
+  const card = useCard();
+  return <View accessible accessibilityRole="progressbar" accessibilityLabel={label} style={card}>{Array.from({ length: rows }, (_, i) => <RowWait key={i} line={i > 0} />)}</View>;
 }

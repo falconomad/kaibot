@@ -10,7 +10,7 @@ import { UNKNOWN_STOPS } from "@kaibot/shared/stopfacts";
 import { TILE_ICON } from "@kaibot/shared/tileicons";
 import { useRunCtx } from "../run";
 import { useTheme } from "../theme";
-import { ListCard, ListRow, Note, SectionHead } from "../ui/Cards";
+import { ListCard, ListLoading, ListRow, Note, SectionHead } from "../ui/Cards";
 import { Icon } from "../ui/Icon";
 import { Press } from "../ui/Press";
 import { Screen } from "../ui/Screen";
@@ -20,13 +20,13 @@ import { flat } from "../ui/platform";
 
 const MARK = 44;
 export function HelpScreen() {
-  const t = useTheme(), { stops = UNKNOWN_STOPS } = useRunCtx(), news = newsMode(useContext(QueryClientContext)?.getQueryData<Health>(["health"])?.events), all = steps(stops, news), [open, setOpen] = useState<number | "words" | null>(null), [last, setLast] = useState(open);
+  const t = useTheme(), { stops = UNKNOWN_STOPS, filling } = useRunCtx(), news = newsMode(useContext(QueryClientContext)?.getQueryData<Health>(["health"])?.events), all = steps(stops, news), [open, setOpen] = useState<number | "words" | null>(null), [last, setLast] = useState(open);
   if (open !== null && open !== last) setLast(open); // the words stay while the sheet leaves
   const step = typeof last === "number" ? all[last] : null;
   return (
     <Screen anchor="more" title="Help" back={{ label: "More", to: "/more" }} tabs={false} testID="help">
       <T tone="text2" style={{ marginTop: -t.space[2] }}>{HELP_LEAD}</T>
-      <View accessibilityRole="list" accessibilityLabel={HELP_LEAD} style={[flat, { backgroundColor: t.c.surface, borderWidth: 1, borderColor: t.c.line, borderRadius: 20, overflow: "hidden", paddingVertical: t.space[2] }]}>
+      {filling ? <ListLoading rows={7} label={`Loading: ${HELP_LEAD}`} /> : <View accessibilityRole="list" accessibilityLabel={HELP_LEAD} style={[flat, { backgroundColor: t.c.surface, borderWidth: 1, borderColor: t.c.line, borderRadius: 20, overflow: "hidden", paddingVertical: t.space[2] }]}>
         {all.map((s, i) => { const [tone, icon] = LOOK[i], k = t.tone(tone); return (
           <Press key={s.h} scale={0.985} onPress={() => setOpen(i)} accessibilityLabel={`${s.h}. ${s.s}`} accessibilityHint="Opens the full text" style={{ flexDirection: "row", gap: t.space[3], paddingHorizontal: t.space[4] }}>
             <View style={{ width: MARK, alignItems: "center" }}>
@@ -35,7 +35,7 @@ export function HelpScreen() {
             </View>
             <View style={{ flex: 1, minWidth: 0, minHeight: MARK, justifyContent: "center", paddingVertical: t.space[2] }}><T size="sm" weight="600">{s.h}</T><T size="cap" tone="text2">{s.s}</T></View>
           </Press>); })}
-      </View>
+      </View>}
       <SectionHead>More</SectionHead>
       <ListCard>
         <ListRow icon="book" tone="blue" title="The words" sub={`What ${NAME}'s terms mean`} onPress={() => setOpen("words")} />
