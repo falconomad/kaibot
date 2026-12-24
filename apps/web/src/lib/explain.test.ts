@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { explainSignal } from "./explain";
+import { CHECK_TEXT, bindingText, checkText, explainSignal, vetoText } from "./explaintrade";
 
 const base = {
   kind: "signal" as const, ts: "2026-11-12T14:45:26Z", mode: "live" as const, strategy: "dip_reversal", symbol: "ABBV",
@@ -36,8 +36,8 @@ describe("explainSignal", () => {
   });
 });
 
-import { CHECK_TEXT, EXIT_TEXT, RETIRED_TEXT, TEST_PHASE, bindingText, causeText, checkText, commandText, exitText,
-  V3_RULES, ruleName, ruleStatus, ruleStatusText, vetoText } from "./explain";
+import { EXIT_TEXT, RETIRED_TEXT, TEST_PHASE, causeText, commandText, exitText,
+  V3_RULES, ruleName, ruleStatus, ruleStatusText } from "./explain";
 
 describe("plain words for engine codes", () => {
   it("names the rules and marks the dip and SPY late-day rules as retired (decision 15)", () => {

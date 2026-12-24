@@ -2,9 +2,9 @@
 // Everything comes from the engine heartbeat; with no `experiments` / `multi_day` fields nothing renders.
 import { useState, type KeyboardEvent, type MouseEvent } from "react";
 import { Sheet } from "./SheetLater";
-import type { Halt, Heartbeat } from "../lib/api";
+import type { Heartbeat } from "../lib/api";
 import { ruleName } from "../lib/rulenames";
-import { type Experiment, experimentView, haltTone, retirementUndone, findExperiment, multiDayFrom, noDecisionText, parseRetired, retiredText, experimentsOf } from "../lib/experiment";
+import { type Experiment, experimentView, findExperiment, multiDayFrom, noDecisionText, parseRetired, retiredText, experimentsOf } from "../lib/experiment";
 import { NAME } from "../brand/brand";
 
 export { engineDetail, experimentsOf } from "../lib/experiment";
@@ -57,14 +57,4 @@ export function ExperimentSheetBody({ e, md }: { e: Experiment; md?: ReturnType<
 export function RuleExperiment({ code, beats, limits }: { code: string; beats: Heartbeat[] | undefined; limits?: boolean }) {
   const e = findExperiment(code, experimentsOf(beats));
   return e ? <> <ExperimentBadge e={e} limits={limits} /></> : null;
-}
-
-/** A halt row's tag (Engine, Report). Red stays for genuine breaches; the experiment's planned end (book stop line,
- *  retirement) is amber; switching a rule back on is info. Watchdog and dead-man notes keep no tag. */
-export function HaltTag({ x, all }: { x: Halt; all: Halt[] }) {
-  const t = haltTone(x.kind);
-  if (t === "ended") return <> <span className="tag downgrade">{retirementUndone(x, all) ? "experiment ended · switched back on later" : "experiment ended"}</span></>;
-  if (t === "info") return <> <span className="tag info">info</span></>;
-  if (t === "breach") return <> <span className="tag veto">halt</span></>;
-  return null;
 }
