@@ -66,8 +66,7 @@ on conflict (key) do nothing;
 
 create or replace function kaibot.run_profile_own_rule() returns trigger
 language plpgsql security definer set search_path = '' as $$
-declare
-  eff jsonb;
+declare eff jsonb;
   k text;
 begin
   if (new.settings->>'min_hold_days')::numeric > (new.settings->>'max_hold_days')::numeric then

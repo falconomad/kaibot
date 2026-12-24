@@ -113,8 +113,7 @@ on conflict (key) do nothing;
 -- ---------- 2) different signals, and no check without effect ----------
 create or replace function kaibot.run_profile_own_rule() returns trigger
 language plpgsql security definer set search_path = '' as $$
-declare
-  eff jsonb;
+declare eff jsonb;
   k text;
 begin
   if new.settings->>'rule' = 'own_rule' then
