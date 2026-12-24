@@ -31,11 +31,12 @@ export function StockLists() {
   const opened = useRef<string | null>(null);
   useEffect(() => {
     const at = fresh ? "" : want;
-    if (at === null || opened.current === at) return;
+    if (at === null) { if (ed.landed !== null) { if (ed.save.kind === "saved") opened.current = null; ed.left(); } return; } // saved under a name while away
+    if (opened.current === at) return;
     if (fresh) { opened.current = ""; ed.pick(null); return; }
     const l = ed.saved.find((x) => x.name === want);
     if (l) { opened.current = want; if (ed.sel !== want) ed.pick(l); }
-  }, [want, fresh, ed.saved]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [want, fresh, ed.saved, ed.landed]); // eslint-disable-line react-hooks/exhaustive-deps
   // a save gives the list its name, a delete takes it away: the address follows
   const sel = ed.isNew ? null : ed.sel;
   useEffect(() => {

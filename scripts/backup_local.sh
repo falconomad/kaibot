@@ -372,10 +372,22 @@ if command -v shasum >/dev/null 2>&1; then SHA=(shasum -a 256); else SHA=(sha256
 mv "$STAGE/MANIFEST.sha256" "$B/MANIFEST.sha256"
 
 ARCHIVE="$DEST/kaibot-$STAMP.tar.gz"
+find "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz.part' -type f -mmin +720 -delete  # cut short on an earlier night
 # COPYFILE_DISABLE: macOS tar would add ._* files for extended attributes, which the manifest does not list
-COPYFILE_DISABLE=1 tar -czf "$ARCHIVE.part" -C "$STAGE" kaibot && mv "$ARCHIVE.part" "$ARCHIVE"
+# Not `tar && mv`: `set -e` does not stop there, so a full disk went on to delete old archives (audit 8, round 11)
+if ! COPYFILE_DISABLE=1 tar -czf "$ARCHIVE.part" -C "$STAGE" kaibot || ! mv "$ARCHIVE.part" "$ARCHIVE"; then
+  rm -f "$ARCHIVE.part"
+  echo "backup FAILED: the archive could not be written in $DEST ($(df -h "$DEST" | awk 'END {print $4}') free);" \
+       "no old backup was deleted" >&2
+  why archive
+  exit 1
+fi
 [ -z "$OLD_KEPT" ] || printf '%s\n' "$OLD_KEPT" > "$OLD_MARK"
-find "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz' -type f -mtime +"$KEEP" -print -delete | sed 's/^/deleted old backup: /'
+# prune by age, never the newest 3 (as the off-box copies)
+LAST3="$(cd "$DEST" && ls -1t -- kaibot-*.tar.gz | head -n 3)"
+find "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz' -type f -mtime +"$KEEP" | while IFS= read -r f; do
+  printf '%s\n' "$LAST3" | grep -qxF -- "$(basename "$f")" || { rm -f -- "$f" && echo "deleted old backup: $f"; }
+done
 echo "backup: $ARCHIVE ($(du -h "$ARCHIVE" | cut -f1), $(($(wc -l < "$B/MANIFEST.sha256"))) files);" \
      "$(find "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz' | wc -l | tr -d ' ') kept"
 

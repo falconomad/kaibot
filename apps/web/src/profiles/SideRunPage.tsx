@@ -66,12 +66,13 @@ export function SideRunPage() {
         <p>{SIDE_WORDS.how(r)}</p><p>{SIDE_CAP_GAP}</p>
         <p className="muted">{words}.{r.not_tested ? ` ${SIDE_WORDS.notTested}` : ""}</p>
       </Sheet>
+      {/* the pressed button stays reachable while it sends (aria-disabled): `disabled` would drop the focus out of the dialog */}
       <Sheet open={x.asksStop} onClose={x.keepRunning} title={SIDE_WORDS.stopTitle}>
         <p>{SIDE_WORDS.stopAsk}</p>
         {x.stopError && <p className="loss" role="alert">{x.stopError}</p>}
         <div className="kb-runmenu-actions">
-          <button type="button" className="primary" data-autofocus disabled={stop.isPending} onClick={x.keepRunning}>{SIDE_WORDS.stopKeep}</button>
-          <button type="button" className="danger" disabled={stop.isPending} onClick={x.stopNow}>{stop.isPending ? SIDE_WORDS.stopping : SIDE_WORDS.stopGo}</button>
+          <button type="button" className="primary" data-autofocus aria-disabled={stop.isPending || undefined} onClick={x.keepRunning}>{SIDE_WORDS.stopKeep}</button>
+          <button type="button" className="danger" aria-disabled={stop.isPending || undefined} onClick={x.stopNow}>{stop.isPending ? SIDE_WORDS.stopping : SIDE_WORDS.stopGo}</button>
         </div>
       </Sheet>
       <Sheet open={x.asking} onClose={x.keep} title={SIDE_WORDS.title}>
@@ -83,7 +84,7 @@ export function SideRunPage() {
         {x.promoteError && <p className="loss" role="alert">{x.promoteError}</p>}
         <div className="kb-runmenu-actions">
           <button type="button" className="primary" disabled={promote.isPending} onClick={x.keep}>{SIDE_WORDS.keep}</button>
-          <button type="button" className="destructive" disabled={!ok || promote.isPending} onClick={() => promote.mutate()}>{promote.isPending ? SIDE_WORDS.sending : SIDE_WORDS.go}</button>
+          <button type="button" className="destructive" disabled={!ok} aria-disabled={promote.isPending || undefined} onClick={() => { if (!promote.isPending) promote.mutate(); }}>{promote.isPending ? SIDE_WORDS.sending : SIDE_WORDS.go}</button>
         </div>
       </Sheet>
     </div>

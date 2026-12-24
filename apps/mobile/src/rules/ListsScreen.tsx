@@ -49,12 +49,16 @@ export function ListsScreen() {
   if (p.list !== asked) { setAsked(p.list); if (p.list) { setAt(p.list); setTab("lists"); } }
   // the list is picked once the saved lists have it, and once only: what is typed in it stays while the owner looks elsewhere
   useEffect(() => {
-    if (at === null) { if (opened.current && ed.isNew) opened.current = null; return; } // it was deleted: its name can be opened again
+    if (at === null) { // deleted, or saved under another name meanwhile: the name can be opened again
+      if ((opened.current && ed.isNew) || (ed.landed !== null && ed.save.kind === "saved")) opened.current = null;
+      if (ed.landed !== null) ed.left();
+      return;
+    }
     if (at === opened.current) return;
     if (at === "") { opened.current = ""; ed.pick(null); return; }
     const l = ed.saved.find((x) => x.name === at);
     if (l) { opened.current = at; if (ed.sel !== at) ed.pick(l); }
-  }, [at, ed.saved]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [at, ed.saved, ed.landed]); // eslint-disable-line react-hooks/exhaustive-deps
   // back on the lists the address names no list any more, so the same one can be asked for again
   useEffect(() => { if (at === null && (p.list || p.new)) router.setParams({ list: undefined, new: undefined }); }, [at, p.list, p.new]);
   const close = () => setAt(null), [had, setHad] = useState(false), [saving, setSaving] = useState<string | null>(null);
@@ -112,7 +116,7 @@ function Editor({ ed, name, onBack, onSave }: { ed: ListEditor; name: string; on
   useEffect(() => { if (states === heard.current) return; const old = new Set(heard.current.split(",")); heard.current = states; say(checkWords(ed.items.filter((i) => !old.has(`${i.symbol}:${i.state}`)))); }, [states, ed.items]);
   const hue = t.hue(n.total ? hueOf([...have]) : "from"), tint = n.total ? hue : { h: t.c.text, ht: t.c.surface, hl: t.c.line }, busy = ed.del.kind === "busy";
   const usedBy = ed.cur ? ed.usedBy(ed.cur.name) : null, bad = ed.items.filter((i) => i.state !== "accepted"), good = ed.items.filter((i) => i.state === "accepted");
-  const wait = !!name && ed.cur?.name !== name && ed.save.kind !== "saved", back = (words?: string) => <Back label="My lists" onPress={onBack}>{words && <T size="xl" accessibilityRole="header">{words}</T>}</Back>;
+  const wait = !!name && ed.cur?.name !== name && ed.landed === null, back = (words?: string) => <Back label="My lists" onPress={onBack}>{words && <T size="xl" accessibilityRole="header">{words}</T>}</Back>;
   if (wait && ed.lists.isPending) return <>{back()}<ListLoading rows={4} label="Loading your lists" /></>;
   if (wait && !ed.saved.some((l) => l.name === name)) return <>{back(name)}<StateCard title="This list is not saved here">It may have been renamed or deleted.</StateCard></>;
   return (

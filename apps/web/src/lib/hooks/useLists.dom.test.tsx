@@ -9,9 +9,9 @@ import type { SavedList, TickerCheck } from "../tickers";
 import { makeListHooks, nameTaken, type ListEditor, type ListsApi } from "./useLists";
 
 const row = (name: string, s: string[]) => ({ name, updated_at: name + s.join(), symbols: s.map((symbol) => ({ symbol, status: "accepted", in_catalogue: true })) }) as unknown as SavedList;
-const db = { lists: [] as SavedList[], saves: [] as [string, string[]][], slow: false, lose: false, go: () => {} };
+const db = { lists: [] as SavedList[], saves: [] as [string, string[]][], slow: false, lose: false, unread: false, go: () => {} };
 const api: ListsApi = {
-  tickerLists: async () => ({ lists: db.lists }),
+  tickerLists: async () => { if (db.unread) throw new Error("canceling statement"); return { lists: db.lists }; },
   saveTickerList: async (n, s) => {
     db.saves.push([n, s]);
     if (db.slow) await new Promise<void>((r) => { db.go = r; });
@@ -19,11 +19,11 @@ const api: ListsApi = {
     if (db.lose) { db.lose = false; throw new TypeError("Failed to fetch"); }
     return { ok: true };
   },
-  deleteTickerList: async () => ({}),
+  deleteTickerList: async (n) => { if (db.slow) await new Promise<void>((r) => { db.go = r; }); db.lists = db.lists.filter((l) => l.name !== n); return {}; },
   checkTicker: async (symbol) => ({ symbol, status: "accepted", reason: null, in_catalogue: true }) as unknown as TickerCheck,
   runTickerCheck: async () => null,
 };
-const { useListEditor } = makeListHooks(api, async () => ({ rules: [] }) as never);
+const hooks = makeListHooks(api, async () => ({ rules: [] }) as never), { useListEditor } = hooks;
 let ed: ListEditor, root: Root;
 const Editor = () => { ed = useListEditor(); return null; };
 const doing = async (fn: () => unknown) => { await act(async () => { await fn(); }); await act(async () => { await new Promise((r) => setTimeout(r, 15)); }); };
@@ -31,7 +31,7 @@ const held = (n: string) => (db.lists.find((l) => l.name === n)?.symbols ?? []).
 const shown = () => ed.items.map((i) => i.symbol).join();
 beforeEach(async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  Object.assign(db, { lists: [row("A", ["AAPL", "MSFT"]), row("B", ["JPM", "BAC"])], saves: [], slow: false, lose: false });
+  Object.assign(db, { lists: [row("A", ["AAPL", "MSFT"]), row("B", ["JPM", "BAC"])], saves: [], slow: false, lose: false, unread: false });
   root = createRoot(document.body.appendChild(document.createElement("div")));
   await doing(() => root.render(<QueryClientProvider client={new QueryClient()}><Editor /></QueryClientProvider>));
 });
@@ -82,4 +82,39 @@ it("another list opened before the answer keeps its own name and stocks", async 
   await doing(() => go());
   expect([ed.sel, ed.name, shown(), ed.save.kind]).toEqual(["B", "B", "JPM,BAC", "idle"]);
   expect(held("A")).toBe("AAPL,MSFT,KO"); expect(held("B")).toBe("JPM,BAC");
+});
+it("the lists can't be read: a new name is not saved at all, the open list still is", async () => {
+  await doing(() => ed.pick(null)); await doing(() => { ed.setName("B"); ed.addSymbol("KO"); });
+  db.unread = true;
+  await doing(() => ed.saveList());
+  expect(db.saves).toEqual([]); expect(ed.save.kind).toBe("error");
+  db.unread = false; await doing(() => ed.pick(ed.saved[0])); await doing(() => ed.addSymbol("KO"));
+  db.unread = true;
+  await doing(() => ed.saveList());
+  expect(held("A")).toBe("AAPL,MSFT,KO");
+});
+it("saved, renamed and renamed back: the first list is another one by now", async () => {
+  await doing(() => ed.pick(null)); await doing(() => { ed.setName("X"); ed.addSymbol("KO"); }); await doing(() => ed.saveList());
+  await doing(() => { ed.setName("Y"); ed.addSymbol("PEP"); }); await doing(() => ed.saveList());
+  await doing(() => { ed.setName("X"); ed.addSymbol("MCD"); }); await doing(() => ed.saveList());
+  expect(held("X")).toBe("KO"); expect(ed.save).toEqual({ kind: "error", text: nameTaken("X") });
+});
+it("the answer to a delete leaves the list opened meanwhile alone", async () => {
+  await doing(() => ed.pick(ed.saved[0]));
+  db.slow = true;
+  await doing(() => { void ed.deleteList(); });
+  await doing(() => ed.pick(ed.saved.find((l) => l.name === "B")!)); await doing(() => ed.addSymbol("KO"));
+  await doing(() => db.go());
+  expect([ed.sel, shown(), ed.del.kind]).toEqual(["B", "JPM,BAC,KO", "idle"]);
+});
+it("themes are not saved while the names in use can't be read", async () => {
+  let pick!: ReturnType<typeof hooks.useThemePick>;
+  const Pick = () => { pick = hooks.useThemePick({ t: { label: "Drinks", symbols: ["KO", "PEP"] } } as never, () => {}); return null; };
+  await doing(() => root.render(<QueryClientProvider client={new QueryClient()}><Pick /></QueryClientProvider>));
+  await doing(() => pick.toggle("t"));
+  db.unread = true;
+  await doing(() => pick.saveIt());
+  expect(db.saves).toEqual([]); expect(pick.save.kind).toBe("error");
+  db.unread = false; await doing(() => pick.saveIt());
+  expect(db.saves).toHaveLength(1);
 });

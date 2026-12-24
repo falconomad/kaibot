@@ -10,10 +10,12 @@ import { profileRefusal } from "./errors";
 import { PK, profilesRpc } from "./rpc";
 import { pctWords, sideWords } from "./side";
 import type { SideRun } from "./types";
+import { useWhileOpen } from "./useStart";
 
 export const PROMOTE_WORDS = "replace main run";
 
-export function useSideRun(id: number, onPromoted: () => void) {
+export function useSideRun(id: number, whenPromoted: () => void) {
+  const onPromoted = useWhileOpen(whenPromoted);
   const qc = useQueryClient();
   const res = useQuery({ queryKey: PK.side(id), queryFn: () => profilesRpc.sideResults(id), enabled: Number.isFinite(id), retry: false });
   const keys = useRef(intentKeys()).current;

@@ -151,6 +151,20 @@ describe("stopping a side run asks first", () => {
     expect(rec.stop).toHaveBeenCalledTimes(1);
     expect(rec.stop).toHaveBeenCalledWith(5);
   });
+  it("while it is sent and after a refusal the pressed button keeps the focus", async () => {
+    let refuse = (_e: unknown) => {};
+    rec.stop.mockImplementationOnce(() => new Promise<never>((_ok, no) => { refuse = no; }));
+    const res = { label: "x", run: side(), days: [], positions: [], ledger: [] } as unknown as SideRunResults;
+    await mount(<SideRunPage />, { path: "/runs/side/5", route: "/runs/side/:id", seeds: [{ key: ["sideRun", 5], data: res }] as never });
+    const find = (name: string) => all<HTMLButtonElement>("button").find((b) => b.textContent?.startsWith(name))!;
+    await doing(() => find("Stop this side run").click()); await settle();
+    const go = find("Stop the side run");
+    await doing(() => { go.focus(); go.click(); }); await settle();
+    expect([go.textContent, go.disabled, go.getAttribute("aria-disabled")]).toEqual(["Stopping…", false, "true"]);
+    await doing(() => go.click()); expect(rec.stop).toHaveBeenCalledTimes(1);
+    await doing(() => refuse(Object.assign(new Error("this side run is over"), { code: "55000" }))); await settle(50);
+    expect(document.activeElement).toBe(go);
+  });
 });
 
 describe("a side run whose answer was lost", () => {
