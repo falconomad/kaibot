@@ -132,3 +132,13 @@ Found by the audit of 24 Dec 2026. No level or default changes. The part sales o
 - **A spin-off** (unchanged): part of the price paid moves to the new shares once they are booked, so the stop loss goes by what
   is left. The highest close is on one share basis for splits only: the parent's fall on that day counts, as a dividend's
   does, and can reach the trailing stop.
+
+## Amendment 4 (24 Dec 2026, before any run): a part sale the broker never took
+
+Found by the audit of 24 Dec 2026. No level or default changes. The part sales of `sell_parts_limits.md` follow it.
+
+- **A part sale that was planned but never taken by the broker** (refused or rate limited at every try, or the engine
+  stopped before its first order) goes out in the next session, as a missed window does under Amendment 2: once, of the
+  shares held then, and again the session after while it is refused. A whole sale of the stock wins, and of two parts the
+  larger. It is judged anew that evening instead when the broker took any order of it, filled or not (an order without a
+  clear answer counts as taken), or when a split of the stock was booked since.
