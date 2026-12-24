@@ -1,5 +1,6 @@
 // A company's tile (the web's StockBadge): its logo on its own colour, or its ticker on a tint. Logos come from the
 // dashboard's own address (/api/logo), never from an outside host; without that address (.env) the ticker shows.
+// While the logo is on its way the tile is grey, as on the web: the ticker is only for a stock with no logo (owner, 24 Dec 2026).
 import { Image } from "expo-image";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
@@ -10,10 +11,16 @@ import { useLogoFill } from "../logofill";
 import { patient } from "../patient";
 import { type Tone, useTheme } from "../theme";
 import { Icon } from "./Icon";
+import { Bar } from "./Skeleton";
 import { T } from "./Text";
 import { face } from "./platform";
 
-const broken = new Set<string>();
+const broken = new Set<string>(), drawn = new Set<string>();   // images that failed, and those that were on screen once: drawn again without the grey
+/** Over the whole tile until its logo is here. */
+function Grey() {
+  const t = useTheme();
+  return <View testID="tile-wait" style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0, backgroundColor: t.c.surface }}><Bar h="100%" /></View>;
+}
 const own = patient((u, i) => fetch(u, i)), fromOwn = (path: string, init?: RequestInit) => own(`${WEB_URL}${path}`, init);
 
 export function CompanyTile({ symbol, size: base = 40, label = false, whole = false }: { symbol: string; size?: number; /** it stands alone: read its ticker aloud */ label?: boolean; whole?: boolean }) {
@@ -31,6 +38,7 @@ export function CompanyTile({ symbol, size: base = 40, label = false, whole = fa
   const a11y = label ? { accessible: true, accessibilityRole: "image" as const, accessibilityLabel: symbol } : { accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" as const };
   const f = initials(symbol, size, whole);
   const box = { width: src ? size : f.width, height: size, borderRadius: size * 0.22, overflow: "hidden" as const, alignItems: "center" as const, justifyContent: "center" as const, borderWidth: 1, borderColor: src ? t.pick(["#FFFFFF14", "#00000014"]) : "#FFFFFF14" };
+  if (WEB_URL && !found) return <View {...a11y} style={[box, { width: size, borderColor: t.c.line }]}><Grey /></View>;
   if (!src)
     return (
       <View {...a11y} style={[box, { backgroundColor: t.pick(tintOf(symbol)) }]}>
@@ -40,7 +48,8 @@ export function CompanyTile({ symbol, size: base = 40, label = false, whole = fa
   return (
     <View {...a11y} style={[box, { backgroundColor: k.bg }]}>
       <Image source={{ uri: `${WEB_URL}${ownLogoUrl(src)}` }} contentFit="contain" cachePolicy="disk" transition={t.duration.base} style={{ width: size * (1 - k.pad / 50), height: size * (1 - k.pad / 50) }}
-        onError={() => { broken.add(src); again((n) => n + 1); }} />
+        onLoad={() => { if (!drawn.has(src)) { drawn.add(src); again((n) => n + 1); } }} onError={() => { broken.add(src); again((n) => n + 1); }} />
+      {!drawn.has(src) && <Grey />}
     </View>
   );
 }

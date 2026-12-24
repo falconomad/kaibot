@@ -19,7 +19,7 @@ import { PotChart } from "../ui/PotChart";
 import { Press } from "../ui/Press";
 import { Screen } from "../ui/Screen";
 import { Sheet } from "../ui/Sheet";
-import { Bar } from "../ui/Skeleton";
+import { Bar, Ghost, Kept } from "../ui/Skeleton";
 import { ErrorState } from "../ui/States";
 import { groove } from "../ui/soft";
 import { Figure, MAX_SCALE, type Size, T } from "../ui/Text";
@@ -38,7 +38,7 @@ export function ResultsScreen() {
   const page = (body: ReactNode) => <Screen anchor="more" back={{ label: "More", to: "/more" }} tabs={false} title="Results" onRefresh={refresh} testID="results"><RunBadges run={run} />{body}</Screen>;
   if (r.state === "error") return page(<ErrorState what="The pot by day" error={r.series.error} retry={() => void r.series.refetch()} />);
   if (overviewError) return page(<ErrorState what="The run overview" error={overviewError} retry={retryOverview} />); // W11-7: Home's card; without the overview the page would load for ever
-  if (r.state === "loading") return page(<View accessible accessibilityRole="progressbar" accessibilityLabel="Loading results" style={{ gap: t.space[4] }}><Bar h={52} s="chip" /><Bar h={150} s="card" /><Bar h={220} s="card" />{[0, 1, 2].map((i) => <Bar key={i} h={64} s="box" />)}</View>);
+  if (r.state === "loading") return page(<View accessible accessibilityRole="progressbar" accessibilityLabel="Loading results" style={{ gap: t.space[4] }}><Bar h={52} s="chip" /><Bar h={440} s="card" /><Bar h={132} s="card" /><Bar h={200} s="card" /></View>);
   if (r.state === "empty") return page(<Card><T>{r.text}</T></Card>);
   const { fig, period, orderQ } = r, week = r.shownWeeks.find((w) => w.monday === monday) ?? null; // its orders may come while the sheet is open
   return page(
@@ -63,10 +63,10 @@ export function ResultsScreen() {
         <SectionHead>Week by week</SectionHead>
         {orderQ.isError && <ErrorState compact what="The orders of each week" error={orderQ.error} retry={() => void orderQ.refetch()} />}
         {orderQ.data && !orderQ.data.complete && <Note>{RESULT_WORDS.partial}</Note>}
-        <Weeks rows={r.shownWeeks} open={(w) => setMonday(w.monday)} />
+        <Weeks rows={r.shownWeeks} loading={r.facts.some((f) => f.wait)} open={(w) => setMonday(w.monday)} />
       </View>
-      {r.paper && <HelpedHurt runId={run.id} r={r} />}
-      <DownloadCard run={run} series={r.series.data} />
+      {/* the files come after what stands above them, as on the web */}
+      {r.paper ? <HelpedHurt runId={run.id} r={r}><DownloadCard run={run} series={r.series.data} /></HelpedHurt> : <DownloadCard run={run} series={r.series.data} />}
       <WeekSheet week={week} close={() => setMonday(null)} />
     </>,
   );
@@ -89,13 +89,13 @@ export function ResultPill({ tone, children }: { tone: string; children: string 
 }
 const colour = (t: ReturnType<typeof useTheme>, tone: string) => (tone === "gain" ? t.c.gain : tone === "loss" ? t.c.loss : t.c.text);
 /** Each week with two bars, the pot and SPY, on one scale for the whole list. */
-function Weeks({ rows, open }: { rows: Week[]; open: (w: Week) => void }) {
+function Weeks({ rows, loading, open }: { rows: Week[]; /** the orders are on their way */ loading: boolean; open: (w: Week) => void }) {
   const t = useTheme(), bars = weekBars(rows);
   const bar = (share: number, c: string) => <View style={{ width: `${share * 100}%`, height: 5, borderRadius: 3, backgroundColor: c }} />;
   return (
     <ListCard label="Weeks, newest first">
       {rows.map((w) => { const name = weekName(w, span(w.fig.from, w.fig.to)), b = bars.get(w.monday)!; return (
-        <ListRow key={w.monday} chevron={false} onPress={() => open(w)} label={`${name}: ${w.said}`} title={name} sub={w.sentence}
+        <ListRow key={w.monday} chevron={false} onPress={() => open(w)} label={`${name}: ${w.said}`} title={name} sub={loading ? <View><Ghost size="cap">{"2 sold · 2 bought"}</Ghost><T size="cap">{" "}</T></View> : <Kept size="cap" room={"\u00a0\n\u00a0"}>{w.sentence}</Kept>}
           end={<View style={{ flexDirection: "row", alignItems: "center", gap: t.space[3] }}><View style={{ width: 44, gap: t.space[1] }}>{bar(b.pot, colour(t, tp(w.fig.potPct)))}{bar(b.spy, t.c.sSpy)}</View>
             <View style={{ minWidth: 74, alignItems: "flex-end" }}><Fig size="sm" tone={tp(w.fig.potPct)}>{sp(w.fig.potPct)}</Fig><T size="cap" tone="text2">{`SPY ${arrowPct(w.fig.spyPct)}`}</T></View></View>} />); })}
     </ListCard>
@@ -130,10 +130,10 @@ function WeekSheet({ week, close }: { week: Week | null; close: () => void }) {
     </Sheet>
   );
 }
-function HelpedHurt({ runId, r }: { runId: number; r: ResultsReady }) {
+function HelpedHurt({ runId, r, children }: { runId: number; r: ResultsReady; children: ReactNode }) {
   const t = useTheme(), h = useHelpedHurt(runId, r), [all, setAll] = useState(false);
   return (
-    <View style={{ gap: t.space[3] }}>
+    <><View style={{ gap: t.space[3] }}>
       <SectionHead>What helped, what hurt</SectionHead>
       {h.state === "error" ? <ErrorState compact what="What each stock added" error={h.failed.error} retry={() => void h.failed.refetch()} />
         : h.state === "loading" ? <View accessible accessibilityRole="progressbar" accessibilityLabel="Loading"><Bar h={120} s="box" /></View>
@@ -142,7 +142,7 @@ function HelpedHurt({ runId, r }: { runId: number; r: ResultsReady }) {
           {h.hh.all.length > h.hh.helped.length + h.hh.hurt.length && <Button kind="link" label={all ? "Hide the list" : `See all ${h.hh.all.length} stocks`} onPress={() => setAll(!all)} />}
           {all && <View style={{ flexDirection: "row" }}><List title="Every stock" rows={h.hh.all} none="" /></View>}
           <T size="cap" tone="text2">{`${RESULT_WORDS.helped}${h.rest ? ` ${h.rest}` : ""}`}</T></Card>}
-    </View>
+    </View>{h.shown && children}</>
   );
 }
 function List({ title, rows, none }: { title: string; rows: Contribution[]; none: string }) {

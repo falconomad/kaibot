@@ -805,7 +805,12 @@ span.kb-runsw.sk { width: 104px; border-color: transparent; }
 
 /* #1070: the extended-hours price, apart from the booked figures: muted, smaller, wraps at 320 px */
 .ext-pot { margin: var(--sp-2) 0 0; font-size: var(--t-sm); overflow-wrap: anywhere; }
-.ext-pot p { margin: 0; }
+.ext-pot p { margin: 0; display: grid; }
+.ext-pot p > span, .ext-pot p::before { grid-area: 1 / 1; justify-self: start; } .ext-pot p::before { content: attr(data-ghost); visibility: hidden; }
+.ext-pot.wait p::before, .sk-t { color: transparent; border-radius: var(--r-tag); } .ext-pot.wait p::before { visibility: visible; background: var(--surface-2); }
+.sk-t { width: fit-content; user-select: none; }
+/* a tile whose logo is on its way: grey, never a colour or letters that the logo then replaces */
+.badge.wait { background: var(--surface-2); animation: kb-breathe var(--d-breathe) ease-in-out infinite; }
 .ext-pot .ext-hint { font-size: var(--t-cap); }
 
 /* #1324 (UI-06): Positions as a table from 761 px; phones keep the rows */

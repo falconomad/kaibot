@@ -30,7 +30,7 @@ export interface ChartMarker { session: string; label: string }
  *  an HTML scale (top and bottom value, first and last day) stands in. The legend shows at every width.
  *  `base`: where each line's change is measured from (the run's start for All, the range's first point otherwise). */
 export function PotChart({ data: raw, start, markers = [], compact = false, base, caption = null, quiet = false, benchmark = "spy",
-  peaks, endLine = null, orderDays = [], views = false, benchLabel, band, controls }: { /** more controls for the row under the chart (Home's ranges) */ controls?: ReactNode; data: Curve[]; start: number; markers?: ChartMarker[];
+  peaks, endLine = null, orderDays, views = false, benchLabel, band, controls }: { /** more controls for the row under the chart (Home's ranges) */ controls?: ReactNode; data: Curve[]; start: number; markers?: ChartMarker[];
   /** #1291: the dotted line is something else than SPY (the same rule replayed): its legend, short and table names */
   benchLabel?: { legend: string; short: string; table: string };
   /** #1291: a shaded area drawn in the $ view only (the tolerance around the replay): the values it spans, and its
@@ -40,7 +40,7 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
   /** #1331: how far each point is under the run's running peak, in per cent (from the run's start, not the range's);
    *  with it the "Below peak" view is offered */ peaks?: number[];
   /** #1331: the rule's end line (retire_drawdown_pct), drawn in the Below peak view; null: not known, not drawn */ endLine?: number | null;
-  /** #1331 section 2.2: the sessions with weekly orders, marked under the plot */ orderDays?: OrderDay[] | null;
+  /** #1331 section 2.2: the sessions with weekly orders, marked under the plot (null: on their way). Their line and room stand there with and without them, so nothing moves */ orderDays?: OrderDay[] | null;
   /** #1331 section 2.1: show the view switch ($ · % · Below peak) */ views?: boolean;
   /** #1331 (charts_v1 choice 1A): which SPY the dotted line is. "same": the same amount in SPY (each point's
    *  `spyMatched`, SPY at the pot's own invested share), when every point carries it; SPY fully invested (`spy`) then
@@ -76,7 +76,7 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
   const ref = useRef<SVGSVGElement>(null);
   const days = useMemo(() => new Map(orderDays?.map((o) => [o.session, o])), [orderDays]);
   const marks = !compact && days.size > 0 && data.some((d) => days.has(d.session));
-  const M = { ...M0, b: marks ? 36 : M0.b, r: phone ? 18 : narrow ? 56 : same || compact ? 132 : M0.r, l: phone ? 6 : narrow ? 8 : M0.l };
+  const M = { ...M0, b: !compact && orderDays !== undefined ? 36 : M0.b, r: phone ? 18 : narrow ? 56 : same || compact ? 132 : M0.r, l: phone ? 6 : narrow ? 8 : M0.l };
   // what each view plots: `a` is the pot (or how far below its peak), `b` the dotted benchmark (none below peak)
   const pts = useMemo(() => {
     const b0 = { pot: base?.pot ?? start, spy: same ? base?.same ?? base?.pot ?? start : base?.spy ?? start };
@@ -171,7 +171,7 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
           : <span title="after costs"><i className="sw pot" aria-hidden="true" />{NAME} <b className="num">{whole(last.pot)}</b> <span className="num">{changePct(last.pot, from.pot)}</span></span>}
         {view !== "peak" && !phone && <span title={benchLabel ? undefined : SPY_PRICE_ONLY}><i className="sw spy" aria-hidden="true" />{bench.legend}{last.spyClose ? " (last close)" : ""} <b className="num">{whole(last.spy)}</b> <span className="num">{changePct(last.spy, from.spy)}</span>{!benchLabel && <span className="sr-only">, price only</span>}</span>}
         {same && view !== "peak" && !phone && <span className="muted spy-full" title={SPY_PRICE_ONLY}>SPY fully invested <b className="num">{whole(last.full)}</b> <span className="num">{changePct(last.full, from.full)}</span></span>}
-        {(marks || !orderDays) && <span><span className="chart-ordermark" aria-hidden="true">▲</span> Weekly orders</span>}
+        {orderDays !== undefined && <span><span className="chart-ordermark" aria-hidden="true">▲</span> Weekly orders{orderDays && !marks ? ": none" : ""}</span>}
         {reading && h && hover !== null && <div className="chart-read">
           <b className="chart-at num" data-readout>{day(h.session)}{hoverMark && <span className="chart-changed"> · {hoverMark}</span>}</b>
           <span><i className={view === "peak" ? "sw down" : "sw pot"} aria-hidden="true" />{NAME} <b className="num">{view === "peak" ? belowText(-pts[hover].a) : whole(h.pot)}</b></span>

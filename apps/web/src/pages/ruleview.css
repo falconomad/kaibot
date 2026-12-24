@@ -7,6 +7,7 @@ h1.rv-name { margin: 0; letter-spacing: -.01em; } .rv-exp { color: var(--ai); }
 .rv-dots { display: flex; gap: var(--sp-1); } .rv-dots i { box-sizing: border-box; width: 12px; height: 12px; border-radius: var(--r-pill); border: 1.5px solid var(--control); } .rv-dots .on { border-color: var(--sea); background: var(--sea); }
 button.rv-info { flex: none; width: 48px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--slate); display: grid; place-items: center; }
 .rv-group { display: flex; flex-direction: column; gap: var(--sp-4); }
+.rv-shape { display: contents; }
 .rv-road { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-4); } .rv-road b { display: block; } .rv-road span { font-size: var(--t-sm); line-height: 1.45; }
 .rv-line { font-weight: 400; font-size: var(--t-cap); color: var(--slate); line-height: 1.45; } .rv-fact { color: var(--ink); font-size: var(--t-sm); }
 .lc-chip.rv-round { width: 30px; height: 30px; border-radius: var(--r-pill); } .rv-round svg { stroke-width: 3; }

@@ -1,7 +1,7 @@
 /* the clean-up's stock rows and sheets (components/StockParts.tsx) on the plain cards of cards.css */
 .sp-one { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sp-one.two { white-space: normal; }
-.lc-sub .sp-more { display: block; }
+.lc-sub .sp-more { display: block; white-space: nowrap; }
 .sp-end { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-hair); max-width: 46%; text-align: right; }
 .sp-end > b { font-size: var(--t-sm); } .sp-end > small, .sp-end .day, .sp-end .day span { font-size: var(--t-cap); font-weight: 400; color: var(--slate); } .sp-end .day .gain { color: var(--gain); } .sp-end .day .loss { color: var(--loss); }
 .sp-chg { display: inline-flex; align-items: center; padding: var(--sp-hair) var(--sp-2); border-radius: var(--r-pill); font-size: var(--t-cap); font-weight: 600; background: var(--surface-2); }

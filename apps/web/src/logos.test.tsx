@@ -77,7 +77,7 @@ describe("source order", () => {
   it("no image asks for CORS (all come from this site); our Finnhub logo goes through /api/logo too", () => {
     const html = renderToStaticMarkup(<StockBadge symbol="DIS" />);  // no domain known yet: still looking it up
     expect(html).not.toContain("<img");
-    expect(html).toMatch(/class="badge ini"[^>]*--tint:/);   // S7-14: the tinted initials while it looks, never a white tile
+    expect(html).toMatch(/^<span class="badge wait" style="width:\d+px;height:\d+px;flex:none" aria-hidden="true"><\/span>$/);   // a grey tile of its size while it looks: no letters that a logo then replaces
     // the lookup answered "none": our Finnhub logo, on its precomputed colour, without crossorigin
     localStorage.setItem("kb.logo-domains.v1", JSON.stringify({ DIS: [null, Date.now()] }));
     _resetLogoCaches({ keepStorage: true });
