@@ -296,8 +296,8 @@ def test_a_refused_version_keeps_the_stops_of_the_one_before_it(tmp_path, monkey
     start = _ev(a, "session_start")[-1]
     assert start["profile"]["version"] == 2 and start["profile_refused"] is True and start["profile_kept"] == 1
     assert start["nets_off"] == ["trend_exit"] and start["market_filter"] == "off"
-    assert start["custom"] == {k: x for k, x in one.items() if k != "market_filter"}  # what the run does, not what was refused
-    assert a.eng.trading_block()["profile"]["market_filter"] == "off"
+    assert start["custom"] == {k: x for k, x in one.items() if k != "market_filter"}
+    assert a.eng.trading_detail()["profile"]["market_filter"] == "off"
     rows = [e for e in a.store.tables["event"] if e["type"] == "session_start"]
     assert len(rows) == 2 and a.eng._last_in_force()[0].version == 1  # the refused day is not the last in force
     d, a.eng.day = a.eng.day, None  # a restart after the close
