@@ -155,9 +155,13 @@ class PreSendGate:
     `max_age_s` 300 s (a limit-up/limit-down pause lasts five minutes; a liquid stock's quote changes every few
     seconds), `collar` 10% from the sizing close (the rule's sizing assumed that close), and for a buy the caller's
     value cap (the live path: the book's per-name cap with the collar's head-room, so a price inside the collar
-    never trips it and a wrong quantity does)."""
+    never trips it and a wrong quantity does).
+    `max_ahead_s` (engine audit A3, D5): a quote stamped this far in the future is no fresh quote either: its age is
+    unknown (a bad vendor stamp could hide any staleness). 60 s, well above the 5 s two honest clocks may differ by
+    (core_common.CLOCK_SKEW_MAX_S, beyond which no order goes out at all)."""
 
     max_age_s: float = 300.0
+    max_ahead_s: float = 60.0
     collar: float = 0.10
 
     def check(self, side: str, qty: float, *, close: float | None, quote: Quote | None, now: datetime,
@@ -173,6 +177,9 @@ class PreSendGate:
             if age > self.max_age_s:
                 return (f"{WITHHELD}no fresh quote ({age:.0f} s old, limit {self.max_age_s:.0f} s): halted or not "
                         "trading")
+            if not age >= -self.max_ahead_s:
+                return (f"{WITHHELD}no fresh quote (stamped {-age:.0f} s in the future, limit {self.max_ahead_s:.0f} "
+                        "s): its age is unknown")
             # the side nearest the sizing close: one exchange's book can show one far side (IEX), a gap moves both
             ref = min(sides, key=lambda x: abs(x - close)) if close is not None else sum(sides) / len(sides)
             if close is not None and abs(ref / close - 1) > self.collar + 1e-12:
@@ -189,17 +196,20 @@ class PreSendGate:
 
 def name_ceiling_cut(qty: float, price: float | None, room: float | None,
                      what: str = "name") -> str | CashCut | None:
-    """Audit 6, R6-1 (the value cap): the hard per-name ceiling at send time. `room`: the $ the name may still take
-    (BOOK_HARD_CEILINGS.max_name_pct of equity, less what every rule holds and has working in it, at `price`).
+    """Audit 6, R6-1 (the value cap): the book's limits at send time. `room`: the $ the name may still take
+    (`gate.book_room` at `gate.send_limits`, less what every rule holds and has working, at `price`).
     None: the buy fits (or there is nothing to judge: no price, which the cash budget withholds, or no room
-    known, which the caller withholds); a `CashCut` to the whole shares that fit; else a withheld reason. Pure.
-    `what`: the hard ceiling that binds (#1559: name, gross, overnight or sector, `gate.book_room`), for the text."""
-    if room is None or not (price is not None and math.isfinite(price) and price > 0) or not math.isfinite(room):
+    known, which the caller withholds); a room that is no finite number is no room (audit A3, D6);
+    a `CashCut` to the whole shares that fit; else a withheld reason. Pure.
+    `what`: the limit that binds (#1559: name, gross, overnight or sector, `gate.book_room`), for the text."""
+    if room is None or not (price is not None and math.isfinite(price) and price > 0):
         return None
+    if not math.isfinite(room):
+        return f"{WITHHELD}{what} ceiling: the room left in the book is not a number"
     if float(qty) * float(price) <= room + 1e-6:
         return None
     fit = min(int(math.floor(max(room, 0.0) / float(price) + 1e-9)), int(qty) - 1)
-    said = (f"{what} ceiling: {float(qty):g} shares at {float(price):.2f} would take the {what} past the hard ceiling "
+    said = (f"{what} ceiling: {float(qty):g} shares at {float(price):.2f} would take the {what} past the book's limit "
             f"(room ${max(room, 0.0):,.0f})")
     if fit >= 1:
         return CashCut(fit, f"{WITHHELD}reduced to {fit} of {float(qty):g} shares; {said}")

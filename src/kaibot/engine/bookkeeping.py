@@ -22,6 +22,9 @@ from kaibot.engine.config import ROOT
 from kaibot.engine.core_common import (
     CASH_TOLERANCE_PCT,
     CASH_TOLERANCE_USD,
+    MD_BAR_DEAD_MIN,
+    MD_BLIND_HOLD_PCT,
+    MD_BROKER_MAX_AGE_S,
     Day,
     Pos,
     _close_ts,
@@ -68,6 +71,63 @@ class Bookkeeping:
         if px is not None:
             return px
         return _price((self._bpos.get(symbol) or {}).get("current_price"))
+
+    def _md_live(self, symbol: str, base: float) -> tuple[float, str, datetime | None, bool]:
+        """Engine audit A3, D2: the price a multi-day holding counts at in this minute's equity (the daily loss stop,
+        the book's P&L beside it, the minute row): (price, source, when it is from, fresh). `base`: its last close
+        mark, else its cost.
+
+        A minute bar that ended at most MD_BAR_DEAD_MIN minutes ago is used, as always. An older one is no price any
+        more (the market data is down, or the stock is silent on IEX): the broker's own price, read at most
+        MD_BROKER_MAX_AGE_S ago, is used instead, as the book's run-end check does. With neither, the holding is
+        not priced now (`fresh` False) and counts at the LOWEST of the old bar, the old broker price and `base`: a
+        doubtful price can show a loss, never hide one behind a gain nobody can confirm."""
+        now, end = self.now(), getattr(self.market, "last_bar_end", None)
+        bar = _price(self.market.last_close(symbol))
+        t = end(symbol) if bar is not None and end is not None else None
+        if bar is not None and t is not None and (now - t).total_seconds() <= MD_BAR_DEAD_MIN * 60:
+            return bar, "minute_bar", t, True
+        cp = _price((self._bpos.get(symbol) or {}).get("current_price"))
+        if cp is not None and self._bpos_ts is not None \
+                and abs((now - self._bpos_ts).total_seconds()) <= MD_BROKER_MAX_AGE_S:
+            return cp, "broker", self._bpos_ts, True
+        old = [(float(base), "base", None)]
+        old += [(bar, "minute_bar", t)] if bar is not None else []
+        old += [(cp, "broker", self._bpos_ts)] if cp is not None else []
+        return (*min(old, key=lambda x: x[0]), False)
+
+    def _md_blind_check(self, eq: float) -> None:
+        """Engine audit A3, D2: when holdings worth MD_BLIND_HOLD_PCT % of equity or more have no fresh price (no bar
+        that counts, no broker price of this tick), the daily loss stop cannot see their loss: new buys are held
+        (`_md_blind`, the `positions` hold of `entry_reason`) until the next risk step that can price them. Sales
+        and stops go on. One `multi_day_book_unchecked` event per run and day. An equity that is no number holds
+        too. Read at every risk step (`_risk_halts`)."""
+        blind: dict[str, float] = {}
+        for (_, sym), sl in self._md_sleeves().items():
+            px, _, _, fresh = self._md_live(sym, sl.mark if sl.mark is not None else sl.avg_cost)
+            if not fresh:
+                blind[sym] = blind.get(sym, 0.0) + px * sl.qty
+        worth = sum(blind.values())
+        if not blind or (math.isfinite(eq) and eq > 0 and worth < eq * MD_BLIND_HOLD_PCT / 100):
+            if self._md_blind is not None:
+                log.warning("daily stop: the holdings have a fresh price again: buys allowed")
+            self._md_blind = None
+            return
+        names = sorted(blind)
+        shown = ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
+        self._md_blind = f"no fresh price for {shown}: the daily loss stop cannot see them, no new buys"
+        rid, now = self._rid(), self.now()
+        key = (rid, str(now.astimezone(_et()).date()))
+        if self._md_blind_said == key:
+            return
+        self._md_blind_said = key
+        log.error("daily stop: %s (sales go on)", self._md_blind)
+        self.store.event("multi_day_book_unchecked", {
+            "run_id": rid, "why": self._md_blind, "symbols": names, "ts": now.isoformat(),
+            "value": round(worth, 2), "equity": round(eq, 2) if math.isfinite(eq) else None,
+            "action": f"no minute bar of the last {MD_BAR_DEAD_MIN:g} minutes and no price from the broker: these "
+                      "holdings count at the lowest price known. New buys wait until a fresh price is read; sales "
+                      "go on"}, rid)
 
     def _md_day(self, b) -> tuple[list[str], float, float]:
         """Audit 6, E46-1: the multi-day rules with a realised result since the last close in the ledger (`Book.day_by`:
@@ -280,18 +340,13 @@ class Bookkeeping:
     def _md_mark(self, symbol: str, sl, b) -> tuple[float, str | None, str]:
         """#384: the price a multi-day sleeve is counted at in this minute's equity (`equity_now`: the same order),
         when that price is from, and where it comes from."""
-        px = self.market.last_close(symbol)
-        if px:
-            end = getattr(self.market, "last_bar_end", None)
-            t = end(symbol) if end is not None else None
-            return float(px), _iso(t), "minute_bar"
-        cp = (self._bpos.get(symbol) or {}).get("current_price")
-        if cp and float(cp):
-            return float(cp), _iso(self._bpos_ts), "broker"
+        px, src, t, _ = self._md_live(symbol, sl.mark if sl.mark is not None else sl.avg_cost)
+        if src != "base":
+            return px, _iso(t), src
         if sl.mark is not None:
             last = b.closes[-1].session if b.closes else None
-            return float(sl.mark), _close_ts(last), "last_close"
-        return float(sl.avg_cost), None, "cost"
+            return px, _close_ts(last), "last_close"
+        return px, None, "cost"
 
     def _md_minute(self) -> dict | None:
         """#384: the minute row's `multi_day` block: the ledger's cash and every multi-day sleeve with its shares and

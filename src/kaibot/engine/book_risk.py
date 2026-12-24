@@ -45,11 +45,9 @@ class BookRisk:
         names = set(multi_day_names())
         prices = {}
         if live:
-            for k in b.sleeves:
-                if k[0] in names:
-                    px = self._md_price(k[1])  # audit 6, R6-5: finite and above zero, or None
-                    if px is not None:
-                        prices[k] = px
+            for k, sl in b.sleeves.items():
+                if k[0] in names and sl.qty > 1e-9:  # A3 D2: the price `equity_now` counts it at
+                    prices[k] = self._md_live(k[1], sl.mark if sl.mark is not None else sl.avg_cost)[0]
         return b.strategy_pnl(names, prices)
 
     def _book_pnl_checked(self, at_mark: Sequence[str] = ()) -> tuple[float, list[str]]:

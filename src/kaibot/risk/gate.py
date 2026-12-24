@@ -1,7 +1,14 @@
-"""Deterministic risk gate. Pure functions: snapshot in, verdict out.
+"""Deterministic risk gate. Pure functions: numbers in, verdict or room out.
 
-No LLM output can bypass or alter a verdict. Sizing is computed here, never by an agent.
+No LLM output can bypass or alter a verdict, and no agent sizes anything.
 Policy numbers come from the aggressiveness profile (config/profiles.yaml).
+
+Who guards what (engine audit A3, D6). `evaluate` judges one per-trade proposal: the retired intraday path, its shadow
+rules and the replays call it; the LIVE multi-day book does not. That book is held by the portfolio builder
+(risk/portfolio.py: sizes and caps at the previous close), the carried buys' check (engine/daily.carry_room), the
+send step (engine/live_daily `_gate_check`: the pre-send gate, the cash budget and `book_room` below at the run's own
+caps, `send_limits`) and the engine's holds (`Engine.entry_reason`, engine/order_path.py). From this module the live
+book uses the ceilings and their validation, `send_limits`, `book_room`, `held_value` and the run-end arithmetic.
 
 Book-level checks (issue #119, decision 15 sections 3 and 6): a `Snapshot` may carry the book's gross, overnight and
 sector exposure and its gap-scenario loss, checked against `BookLimits` (their own hard ceilings,
@@ -393,6 +400,11 @@ def _atr_known(atr: float | None) -> bool:
     return isinstance(atr, int | float) and not isinstance(atr, bool) and math.isfinite(atr) and atr > 0
 
 
+def _whole(x: float) -> int:
+    """Whole shares; a count too large to be a number (a price or a stop distance near zero) is none (A3, D6)."""
+    return math.floor(x) if math.isfinite(x) else 0
+
+
 def size_position(p: Proposal, s: Snapshot, pol: RiskPolicy,
                   book: BookLimits | None = None) -> tuple[int, str, dict[str, int]]:
     """Return (qty, binding_constraint, candidates). Long-only unless policy allows shorts."""
@@ -400,25 +412,53 @@ def size_position(p: Proposal, s: Snapshot, pol: RiskPolicy,
     if per_share_risk <= 0 or p.entry <= 0:
         return 0, "invalid_stop", {}
     cands = {
-        "risk_per_trade": math.floor(s.equity * pol.risk_per_trade_pct / 100 / per_share_risk),
-        "position_cap": math.floor(max(s.equity * pol.max_position_pct / 100 - s.symbol_exposure, 0) / p.entry),
-        "open_risk_headroom": math.floor(max(open_risk_budget(s, pol) - s.open_risk, 0) / per_share_risk),
+        "risk_per_trade": _whole(s.equity * pol.risk_per_trade_pct / 100 / per_share_risk),
+        "position_cap": _whole(max(s.equity * pol.max_position_pct / 100 - s.symbol_exposure, 0) / p.entry),
+        "open_risk_headroom": _whole(max(open_risk_budget(s, pol) - s.open_risk, 0) / per_share_risk),
     }
     if s.buying_power is not None:
-        cands["buying_power"] = math.floor(max(s.buying_power, 0) / p.entry)
+        cands["buying_power"] = _whole(max(s.buying_power, 0) / p.entry)
     if p.side is Side.SELL and not pol.allow_short:  # #1595 R6-8: a long-only sale sells at most what is held
-        cands["shares_held"] = math.floor(max(s.symbol_exposure, 0) / p.entry + 1e-9)
+        cands["shares_held"] = _whole(max(s.symbol_exposure, 0) / p.entry + 1e-9)
     for _, cand, cur, per_share, lim in _book_caps(p, s, book):
-        cands[cand] = math.floor(max(s.equity * lim / 100 - cur, 0) / per_share) if per_share > 0 else 0
+        cands[cand] = _whole(max(s.equity * lim / 100 - cur, 0) / per_share) if per_share > 0 else 0
     binding = min(cands, key=cands.get)
     return max(cands[binding], 0), binding, cands
+
+
+# Engine audit A3, D1: how far prices may carry a planned buy past the run's own cap at the send, in points of equity.
+# A plan is sized at the previous close to the cap itself, so an ordinary day would trim it by a hair. One point is
+# what a 60% book moves its own share by on a day of about 4%. Not tuned on results; never past the hard ceiling.
+SEND_DRIFT_PCT = 1.0
+SEND_CAPS = ("max_name_pct", "max_gross_pct", "max_overnight_pct", "max_sector_pct")
+
+
+def send_limits(level: BookLimits, ceil: BookLimits = BOOK_HARD_CEILINGS) -> BookLimits:
+    """Engine audit A3, D1: the limits `book_room` holds a buy to at the send: the run's own (`level`: the level's or
+    the Custom profile's, what the builder sized with) plus SEND_DRIFT_PCT points for the price move since the sizing
+    close, and never looser than `ceil`. The cash floor gives way by the same points (it lowers the gross cap), never
+    below the ceiling set's floor. A cap of 0 stays 0 (nothing may be held). Every other field: the tighter one.
+    Before, only `ceil` was asked at the send, so while the plan's sales did not fill, its buys went out on top of the
+    old names, past the level's exposure cap. Pure; a field that is no usable number is refused (ValueError)."""
+    vals: dict[str, float | int] = {}
+    for f in fields(BookLimits):
+        a, c = getattr(level, f.name), getattr(ceil, f.name)
+        if not _finite(a, 0.0) or not _finite(c, 0.0):
+            raise ValueError(f"book limit {f.name}={a!r} (ceiling {c!r}) must be a number >= 0")
+        if f.name in BOOK_FLOORS:
+            vals[f.name] = max(a - SEND_DRIFT_PCT, c)
+        elif f.name in SEND_CAPS and a > 0:
+            vals[f.name] = min(a + SEND_DRIFT_PCT, c)
+        else:
+            vals[f.name] = min(a, c)
+    return BookLimits(**vals)
 
 
 def book_room(symbol: str, equity: float, book: Mapping[str, float], sectors: Mapping[str, str | None],
               lim: BookLimits = BOOK_HARD_CEILINGS) -> tuple[float, str]:
     """Audit 6, R6-1 (#1559): the $ a multi-day BUY of `symbol` may still add at send time without taking the
-    finished book past the book caps of `lim` (the live caller passes BOOK_HARD_CEILINGS: a backstop to the
-    builder, which sizes at the level's tighter caps): per name (`max_name_pct`), gross with the cash floor
+    finished book past the book caps of `lim` (the live caller passes `send_limits`: the run's own caps with a
+    small allowance for the day's move, inside its ceilings): per name (`max_name_pct`), gross with the cash floor
     (min(`max_gross_pct`, 100 - `min_cash_pct`)), overnight (`max_overnight_pct`) and sector (`max_sector_pct`;
     a stock without a sector is its own sector, as the ranked fill counts it). Returns (room $ >= 0, the binding
     check). Pure; fail closed: a non-finite or negative holding, or an equity that is not a positive finite
@@ -471,10 +511,16 @@ def _finite(x, low: float | None = None, strict: bool = False) -> bool:
     return low is None or (x > low if strict else x >= low)
 
 
+SNAPSHOT_FLAGS = ("kill_switch", "reconciled", "market_open", "data_ok", "in_entry_window", "event_blackout",
+                  "pump_risk", "symbol_halted", "has_open_position_in_symbol", "overnight")
+
+
 def bad_inputs(p: Proposal, s: Snapshot) -> list[str]:
     """Audit 6, T6-9 (#1688): the names of the numbers of `p` and `s` that are not finite, or are negative (or zero)
-    where they cannot be. Empty: every number is usable. Pure. `Proposal.atr` is judged by its own check
-    (`atr_known`, multi-day buys only; the intraday path does not read it)."""
+    where they cannot be, and (engine audit A3, D6) of the flags of `s` that are not exactly True or False: a NaN or
+    a "5" read as true (`reconciled`), a None as off (`kill_switch`). Empty: every input is usable. Pure.
+    `Proposal.atr` is judged by its own check (`atr_known`, multi-day buys only; the intraday path does not read
+    it)."""
     bad = [n for n, x in (("equity", s.equity), ("day_start_equity", s.day_start_equity),
                           ("entry", p.entry), ("stop", p.stop)) if not _finite(x, 0.0, strict=True)]
     bad += [n for n, x in (("open_positions", s.open_positions), ("entries_today", s.entries_today),
@@ -490,7 +536,7 @@ def bad_inputs(p: Proposal, s: Snapshot) -> list[str]:
             bad.append(n)
     if p.target is not None and not _finite(p.target, 0.0, strict=True):
         bad.append("target")
-    return bad
+    return bad + [n for n in SNAPSHOT_FLAGS if not isinstance(getattr(s, n), bool)]
 
 
 def evaluate(p: Proposal, s: Snapshot, pol: RiskPolicy, book: BookLimits | None = None) -> Verdict:

@@ -216,6 +216,7 @@ from kaibot.risk.gate import (
     RiskPolicy,
     book_room,
     held_value,
+    send_limits,
     validate_book,
 )
 from kaibot.risk.portfolio import PortfolioBuilder
@@ -3165,6 +3166,7 @@ class LiveDaily:
             state["closes"] = self._sizing_closes(r.name, session, symbols)
             state["cap"], state["floor"], state["quotes"] = None, 0.0, {}
             state["ceiling"], state["unread"], state["equity"] = None, None, None
+            state["limits"] = None
             state["not_paper"] = self._relaxed_not_paper(r, session)
             state["sectors"] = self._send_sectors(session)
             state["session"], state["book_closes"] = session, {}
@@ -3176,8 +3178,10 @@ class LiveDaily:
                 state["floor"] = eq * float(lim.min_cash_pct) / 100
                 # M38 B3 (#1907): the run's ceiling set (a Custom run on paper: CUSTOM_PAPER_CEILINGS)
                 state["ceil"] = getattr(r.builder, "ceilings", None) or BOOK_HARD_CEILINGS
-                state["ceiling"] = eq * float(state["ceil"].max_name_pct) / 100  # audit 6, R6-1
-                state["equity"] = eq  # #1559: the book's hard ceilings at send (gate.book_room)
+                # audit A3, D1: the run's own caps (level or Custom) with the day's allowance, inside those ceilings
+                state["limits"] = send_limits(lim, state["ceil"])
+                state["ceiling"] = eq * float(state["limits"].max_name_pct) / 100  # audit 6, R6-1
+                state["equity"] = eq  # #1559: the book's limits at the send (gate.book_room)
             except Exception as e:
                 # audit 6, R6-4: no cap and no floor is no check: every BUY of this pass is withheld (sales go on)
                 log.exception("pre-send gate: the book's limits or equity are unreadable: no buy this pass")
@@ -3272,11 +3276,18 @@ class LiveDaily:
                                        gate=gate)
             why = check(t, side, qty)
             if why is None or isinstance(why, CashCut):
-                # audit 6, R6-1 (#1559): the book's hard ceilings (name, gross with the cash floor, overnight,
-                # sector) on the finished book at send-time prices, through the risk gate (gate.book_room)
+                # audit 6, R6-1 (#1559): the book's limits (name, gross with the cash floor, overnight, sector) on
+                # the finished book at send-time prices, through the risk gate (gate.book_room)
                 n = why.shares if isinstance(why, CashCut) else qty
                 room, what = self._book_room(t.symbol, state, price)
                 over = name_ceiling_cut(n, price(t.symbol, "buy"), room, what)
+                if over is not None:
+                    # audit A3, D1: like the cash (R6-2), a sale still working makes no room until it fills; a buy
+                    # that fits once it has waits whole for the next tick instead of being cut now
+                    later, _ = self._book_room(t.symbol, state, price, sold=True)
+                    if name_ceiling_cut(n, price(t.symbol, "buy"), later, what) is None:
+                        over = (f"{WITHHELD}{what} limit: no room for {float(n):g} shares until the working sales "
+                                f"fill (room ${max(room or 0.0, 0.0):,.0f} now)")
                 why = over if over is not None else why
             t.meta["presend"] = self._verdict(t.symbol, qty, why, state, check.budget.last)
             if self.halts is not None:
@@ -3294,10 +3305,27 @@ class LiveDaily:
             log.warning("pre-send gate: no daily view for the sector map (%s): no buy this pass", str(e)[:200])
             return None
 
-    def _book_room(self, sym: str, state: dict, price) -> tuple[float | None, str]:
-        """Audit 6, R6-1 (#1559): (the $ `sym` may still take, the binding ceiling) under the book's hard ceilings
-        (risk/gate.book_room at BOOK_HARD_CEILINGS: per name, gross with the cash floor, overnight, sector) of the
-        equity the gate read. The book: every rule's shares and every working buy, priced as the buy is (the quote,
+    def _unbooked(self) -> list[tuple[str, str, float, float]]:
+        """Audit A3, D1: (symbol, side, shares filled at the venue the ledger has not booked, shares still to fill) of
+        each order of this manager that counts at the send: working or finished with fills on their way (stops: what
+        they filled). An order that ended with an earlier session has nothing left to fill. As `budget_presend`."""
+        out, seen = [], set()
+        for o in [*self.om.working(), *getattr(self.om, "settling", {}).values()]:
+            if o.coid in seen:
+                continue
+            seen.add(o.coid)
+            done = max(float(o.cum) - max(float(o.booked), float(o.waived)), 0.0)
+            ended = not o.open or o.purpose == "stop" or ended_with_session(o, str(self.now().astimezone(NY).date()))
+            out.append((o.symbol, o.side, done, 0.0 if ended else max(float(o.left) - done, 0.0)))
+        return out
+
+    def _book_room(self, sym: str, state: dict, price, sold: bool = False) -> tuple[float | None, str]:
+        """Audit 6, R6-1 (#1559): (the $ `sym` may still take, the binding limit) under the book's limits at the send
+        (risk/gate.book_room at `state["limits"]`, gate.send_limits: the run's own caps plus the day's allowance,
+        inside the hard ceilings; audit A3, D1: before, the hard ceilings alone) of the equity the gate read.
+        `sold`: with the working sales counted as filled (for the question "does it fit once they are"); shares a
+        sale has filled and the ledger has not booked are gone either way, and a buy's are held.
+        The book: every rule's shares and every working buy, priced as the buy is (the quote,
         else the sizing close) or else at the ledger's mark. #1782 (seed 162): a stock with none of these (held, not
         in this pass's plan, its mark bad) counts at the higher of its last close in the daily view and its cost
         (gate.held_value), so it does not stop the other buys. (None, ...) when the buy itself cannot be valued (the
@@ -3322,9 +3350,11 @@ class LiveDaily:
                             costs[s] = max(costs.get(s, 0.0), float(c))
                 except Exception:
                     log.exception("pre-send gate: the ledger's costs are unreadable")
-        for o in self.om.working():
-            if o.side == "buy" and o.purpose != "stop":
-                shares[o.symbol] = shares.get(o.symbol, 0.0) + float(o.left)
+        for s, side, done, left in self._unbooked():
+            if side == "buy":
+                shares[s] = shares.get(s, 0.0) + done + left
+            elif s in shares:
+                shares[s] = max(shares[s] - done - (left if sold else 0.0), 0.0)
         book: dict[str, float] = {}
         unpriced: list[str] = []
         for s, q in shares.items():
@@ -3344,7 +3374,7 @@ class LiveDaily:
                 book[s] = v
         if state.get("sectors") is None:
             return 0.0, "sector (no sector map)"
-        room, rule = book_room(sym, float(eq), book, state["sectors"], state.get("ceil") or BOOK_HARD_CEILINGS)
+        room, rule = book_room(sym, float(eq), book, state["sectors"], state.get("limits") or BOOK_HARD_CEILINGS)
         return room, rule.removesuffix("_pct")
 
     def _relaxed_not_paper(self, r: Rule, session: date) -> bool:

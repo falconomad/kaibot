@@ -359,11 +359,11 @@ def daily_entry_checks(root, env=None):
         return None
     from pathlib import Path
 
-    from kaibot.ingest.entry_checks import DailyEntryChecks
+    from kaibot.engine.bar_doubts import BuyChecks  # the checks plus audit A3's D3 and D4 (frozen, disputed bars)
 
     log.warning("daily-data checks that block buys: ON (%s; daily store %s). Sales and stops are never blocked",
                 ", ".join(codes), Path(root) / "daily")
-    return DailyEntryChecks(Path(root) / "daily", frozenset(codes))
+    return BuyChecks(Path(root) / "daily", frozenset(codes))
 
 
 def filing_flags_from_env(env):
