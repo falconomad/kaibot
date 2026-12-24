@@ -67,6 +67,14 @@ describe("results: line, periods and figures", () => {
 });
 
 describe("results: orders and weeks", () => {
+  it("weeks before the oldest order read are not loaded, never \"no orders\"", () => {
+    const all = points(100_000, series, daily), some = ordersOf(groupFills([fill({ side: "buy", symbol: "PG", qty: 10, venue_px: 150, ts: "2026-12-02T20:59:00Z" })]));
+    const ws = weeks(all, 100_000, some, false, some[0].session), at = (m: string) => ws.find((w) => w.monday === m)!;
+    expect(at("2026-11-23").sentence).toBe("Orders not loaded.");
+    expect(at("2026-11-23").said).toMatch(/orders not loaded$/);
+    expect(at("2026-11-30").sentence).toBe("Bought PG.");
+    expect(at("2026-12-07").sentence).toBe("No orders this week.");
+  });
   const sold = [{ rule: "trend_momentum", symbol: "BIIB", opened: "2026-11-18", closed: "2026-12-09", qty: 8, avgCost: 245.3, exitPx: 301.11,
     pnl: 446.69, days: 21, reason: "gap" }];
   const tape = [

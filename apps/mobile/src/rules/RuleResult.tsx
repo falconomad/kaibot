@@ -5,7 +5,7 @@ import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { NAME } from "@kaibot/shared/brand";
-import { why } from "@kaibot/shared/errorwords";
+import { couldNot, mayHaveArrived, writeFailed } from "@kaibot/shared/errorwords";
 import { dateWord } from "@kaibot/shared/fmt";
 import { NOT_YET, type StoredRule, experimentLine, factsLine, mayExperiment, noteLine, readBack, verdict, whyNoExperiment } from "@kaibot/shared/rules";
 import { asNewRule } from "@kaibot/shared/profiles/builder/paths";
@@ -28,7 +28,6 @@ import { T } from "../ui/Text";
 import { ResultChart } from "./ResultChart";
 import { Alert, Disclosure, Grid, H2, Lines, Note } from "./parts";
 import { RULES, go, ruleHref } from "./nav";
-import { said } from "@kaibot/shared/writes";
 
 /** This minute's time, moving on while `on`. */
 function useMinute(on: boolean): number {
@@ -43,7 +42,7 @@ export function RuleResult({ rule: r, refresh }: { rule: StoredRule; refresh?: (
   const hasResult = ["did_not_pass", "passed", "experiment", "retired"].includes(r.state) && !!res;
   const note = waits ? noteLine(r.resultNote) : null, waited = waitedLine(r, useMinute(waits)), tested = res?.testedOn ?? null, facts = factsLine(res);
   const again = () => { void qc.invalidateQueries({ queryKey: ["rules"] }); void qc.invalidateQueries({ queryKey: ["rule", r.id] }); };
-  const retireIt = useMutation({ mutationFn: () => retire(r.id), onSuccess: () => { again(); setAsk(false); } });
+  const retireIt = useMutation({ mutationFn: () => retire(r.id), onSuccess: () => { again(); setAsk(false); }, onError: (e) => { if (mayHaveArrived(e)) again(); } });
   const head = [tested ? `Tested ${dateWord(tested)}` : r.frozenAt ? `Locked ${dateWord(r.frozenAt)}` : "Locked", tested ? "locked" : null, r.ideaNo ? `idea ${r.ideaNo} of yours` : null].filter(Boolean).join(" · ");
   const [sheet, setSheet] = useState<"bar" | "path" | "mark" | null>(null), [mark, setMark] = useState<MarkRow | null>(null), marks = hasResult ? markRows(r) : [];
   const small = (words: string) => <T size="cap" tone="text2" style={{ lineHeight: 19 }}>{words}</T>, use = () => go(asNewRule(r.id)), USE = "Use in a new rule";
@@ -100,7 +99,7 @@ export function RuleResult({ rule: r, refresh }: { rule: StoredRule; refresh?: (
           {!mayExperiment(r) && r.state !== "experiment" && !(r.experiment && r.experiment.state !== "stopped") && <ListRow icon={VIEW_ICON.lock} title="On paper" sub={whyNoExperiment(r)} />}
         </ListCard>
         {retireIt.data === false && <Note>Retiring needs the rule storage, which is not ready yet.</Note>}
-        {retireIt.isError && <Alert>{said(retireIt.error, `Not done: ${why(retireIt.error)}. Try again.`)}</Alert>}
+        {retireIt.isError && <Alert>{writeFailed(retireIt.error, couldNot("Not done", retireIt.error))}</Alert>}
       </>}
       <Sheet open={sheet === "bar"} onClose={() => setSheet(null)} title="How high the bar is">
         <T>{`This is your idea number ${r.ideaNo}, and number ${res?.ideaProgramme} tested in ${NAME} so far${res?.passMark ? `. To count as more than luck, a result now has to clear ${res.passMark}` : ""}. The more ideas are tested, the higher that bar: with many tries, one of them looks good by chance.`}</T>
@@ -124,9 +123,10 @@ function Steps({ rows }: { rows: readonly { title: string; text: string }[] }) {
 /** The paper-experiment request, said as it is: recorded, nothing runs it yet; it can be cancelled while nothing ran. */
 function ExperimentCard({ r }: { r: StoredRule }) {
   const qc = useQueryClient(), [ask, setAsk] = useState(false), e = r.experiment!;
-  const cancel = useMutation({ mutationFn: () => rulesRpc.cancelRuleExperiment(r.id), onSuccess: (x) => { if (x === null) return; setAsk(false); void qc.invalidateQueries({ queryKey: ["rule", r.id] }); void qc.invalidateQueries({ queryKey: ["rules"] }); } });
+  const again = () => { void qc.invalidateQueries({ queryKey: ["rule", r.id] }); void qc.invalidateQueries({ queryKey: ["rules"] }); };
+  const cancel = useMutation({ mutationFn: () => rulesRpc.cancelRuleExperiment(r.id), onSuccess: (x) => { if (x === null) return; setAsk(false); again(); }, onError: (x) => { if (mayHaveArrived(x)) again(); } });
   const code = String((cancel.error as { code?: unknown } | null)?.code ?? "");
-  const why = code === "55000" ? "a running experiment is stopped from its own page." : code === "P0002" ? "this rule has no paper-experiment request." : "check your connection and try again.";
+  const why = code === "55000" ? "a running experiment is stopped from its own page." : code === "P0002" ? "this rule has no paper-experiment request." : "try again in a moment.";
   return (
     <Card>
       <H2>{e.state === "requested" ? "Paper experiment requested: nothing runs it yet" : experimentLine(e)}</H2>
@@ -138,7 +138,7 @@ function ExperimentCard({ r }: { r: StoredRule }) {
       {cancel.data === null && <Note>{"Cancelling needs a database update that isn't applied yet. Nothing runs the request meanwhile."}</Note>}
       <Sheet open={ask} onClose={() => setAsk(false)} title="Cancel the request" busy={cancel.isPending}>
         <T>{`Cancel the request for “${r.name}”? Nothing has run. A rule has one request only, so to try again you copy it as a new rule.`}</T>
-        {cancel.isError && <Alert>{said(cancel.error, `Not cancelled: ${why}`)}</Alert>}
+        {cancel.isError && <Alert>{writeFailed(cancel.error, `Not cancelled: ${why}`)}</Alert>}
         <Button full label="Keep the request" onPress={() => setAsk(false)} /><Button full kind="danger" label={cancel.isPending ? "Cancelling…" : "Cancel the request"} disabled={cancel.isPending} onPress={() => cancel.mutate()} />
       </Sheet>
     </Card>

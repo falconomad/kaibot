@@ -7,10 +7,11 @@ import { mount, reducedMotionOn, unmount } from "../a11y/dom";
 import { ctxFor, paperRun } from "./testkit";
 import { RuleScreen } from "./RuleScreen";
 
-const db = vi.hoisted(() => ({ experiment: null as Record<string, unknown> | null, cancels: [] as string[], list: false }));
+const db = vi.hoisted(() => ({ experiment: null as Record<string, unknown> | null, cancels: [] as string[], list: false, retire: null as unknown, state: "tested", reads: 0 }));
 vi.mock("../lib/api", async () => ({ ...(await import("./testkit-api")) }));
 vi.mock("../lib/rulesRpc", () => ({ rulesRpc: {
-  rule: async (id: string) => ({ rule: { id, name: "Calm leaders", state: "tested",
+  retireRule: async () => { throw db.retire; },
+  rule: async (id: string) => (db.reads++, { rule: { id, name: "Calm leaders", state: db.state,
     fields: { universe: db.list ? { kind: "list", list_id: 3, list_name: "AI" } : { kind: "sp500" }, signals: ["calm"], holds: { top: 20, keep_until_rank: 40 },
       cadence: { every: "month" }, filter: "none", why: "Calm leaders keep leading." },
     test: { state: "done", verdict: db.list ? "did_not_pass" : "passed", exploratory_only: db.list, may_experiment: !db.list && !db.experiment },
@@ -30,7 +31,7 @@ const button = (t: string) => [...document.querySelectorAll("button")].find((b) 
 const settle = (ms = 0) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
 const open = async () => { await mount(<RuleScreen />, { ctx, path: "/rule/rules/3", route: "/rule/rules/:id" }); await settle(); await settle(); };
 
-beforeEach(() => { db.experiment = null; db.cancels = []; db.list = false; reducedMotionOn(); });
+beforeEach(() => { db.experiment = null; db.cancels = []; db.list = false; db.reads = 0; reducedMotionOn(); });
 afterEach(async () => { await unmount(); });
 
 describe("#1582: the experiment request", () => {
@@ -51,6 +52,24 @@ describe("#1582: the experiment request", () => {
   it("a passed rule with no request still offers the start", async () => {
     await open();
     expect(page()).toContain("Run as a paper experiment…");
+  });
+});
+
+describe("Retire", () => {
+  const retire = async (e: unknown) => {
+    db.retire = e; await open();
+    await act(async () => { [...document.querySelectorAll<HTMLElement>("button")].find((b) => /^Retire…/.test(b.textContent ?? ""))!.click(); });
+    await act(async () => { button("Retire the rule")!.click(); }); await settle(); await settle();
+  };
+  it("a lost answer: it may have arrived, and the rule is read again", async () => {
+    await retire(new TypeError("Failed to fetch"));
+    expect(page()).toContain("No answer came, and it may have arrived: check what is shown here before you try again.");
+    expect(page()).not.toMatch(/Not done|Failed to fetch/);
+    expect(db.reads).toBe(2);
+  });
+  it("a refusal says so, without \"Error:\"", async () => {
+    await retire(Object.assign(new Error("a retired rule stays retired"), { code: "55000" }));
+    expect(page()).toContain("Not done: a retired rule stays retired.");
   });
 });
 

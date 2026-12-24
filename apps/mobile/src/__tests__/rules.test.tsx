@@ -159,6 +159,24 @@ test("change level: choosing sends nothing; the button names the change and send
   await waitFor(() => expect(sent("kb_command")).toHaveLength(1));
   expect(sent("kb_command")[0][1]).toMatchObject({ p_kind: "set_level", p_idem: expect.any(String) });
 });
+const LOST = { message: "TypeError: Network request failed", code: "" }, MAYBE = "No answer came, and it may have arrived: check what is shown here before you try again.";
+test.each([["lost", LOST, MAYBE], ["refused", { message: "this run has ended", code: "55000" }, "Not sent: this run has ended."]])("change level, %s: \"not sent\" only when the server refused", async (_n, e, words) => {
+  server.__answers.kb_command = () => { throw e; };
+  await draw(<CurrentRuleScreen />, { frame: makeFrame(overview({ segments: [] } as never)) });
+  await fireEvent.press(screen.getByRole("button", { name: "Change level" }));
+  await fireEvent.press(screen.getAllByRole("radio").find((r) => !/Current/.test(r.props.accessibilityLabel))!);
+  await fireEvent.press(screen.getByRole("button", { name: /^(Change to|End the rule)/ }));
+  expect(await screen.findByText(words)).toBeTruthy();
+});
+test.each([["lost", LOST, MAYBE, 2], ["refused", { message: "a retired rule stays retired", code: "55000" }, "Not done: a retired rule stays retired.", 1]])("retiring, %s", async (_n, e, words, reads) => {
+  serve([rule(2, "Quality dip", "tested", { test: { state: "done", idea_no: 2 }, result: RESULT })]);
+  server.__answers.kb_rule_retire = () => { throw e; };
+  await open("2");
+  await fireEvent.press(await screen.findByRole("button", { name: /^Retire…/ }));
+  await fireEvent.press(screen.getByRole("button", { name: "Retire the rule" }));
+  expect(await screen.findByText(words)).toBeTruthy();
+  await waitFor(() => expect(sent("kb_rule_result")).toHaveLength(reads));
+});
 test("halted: the level cannot be changed, and it says why", async () => {
   const f = makeFrame(overview({ segments: [] } as never));
   await draw(<CurrentRuleScreen />, { frame: { ...f, ctx: { ...f.ctx, red: ["Daily loss limit"] } } });

@@ -258,13 +258,14 @@ export interface Week {
 const said = (v: number) => `${v >= 0 ? "up" : "down"} ${Math.abs(Number(v.toFixed(1)))} per cent`;
 
 /** One row per Mon–Fri week with a close, newest first. `soFar`: the latest week before its Friday. `orders` null: not read (yet, or it
- *  `failed`), and a week says so instead of "no orders". */
-export function weeks(all: Point[], start: number, orders: Order[] | null, failed = false): Week[] {
+ *  `failed`), and a week says so instead of "no orders"; so do the weeks before `since`, the oldest order read when not all were. */
+export function weeks(all: Point[], start: number, orders: Order[] | null, failed = false, since = ""): Week[] {
   const groups = new Map<string, Point[]>();
   for (const p of all) groups.set(mondayOf(p.session), [...(groups.get(mondayOf(p.session)) ?? []), p]);
-  const unread = orders ? null : failed ? "Orders not loaded" : "Orders loading";
   const out: Week[] = [], last = all.at(-1)?.session ?? "";
   for (const [monday, days] of groups) {
+    const missing = !!orders && !!since && monday < mondayOf(since), notRead = failed || missing;
+    const unread = orders && !missing ? null : notRead ? "Orders not loaded" : "Orders loading";
     const i = all.indexOf(days[0]);
     const prev = i > 0 ? all[i - 1] : null;
     const fig = figures(days, prev, start)!;
@@ -274,7 +275,7 @@ export function weeks(all: Point[], start: number, orders: Order[] | null, faile
     const sellNames = [...new Set(os.filter((o) => o.side === "sell").map((o) => o.symbol))];
     const orderSaid = unread ? unread.toLowerCase() : !os.length ? "no orders" : [sold ? `sold ${sellNames.length <= 3 ? sellNames.join(" and ") : `${sold} stocks`}` : "",
       bought ? `bought ${bought} stock${bought === 1 ? "" : "s"}` : ""].filter(Boolean).join(", ");
-    out.push({ monday, fig, days, prev, orders: os, sold, bought, sentence: unread ? `${unread}${failed ? "." : "…"}` : weekSentence(os), soFar,
+    out.push({ monday, fig, days, prev, orders: os, sold, bought, sentence: unread ? `${unread}${notRead ? "." : "…"}` : weekSentence(os), soFar,
       said: `Week of ${spanSaid(fig.from, fig.to)}${soFar ? " so far" : ""}, pot ${said(fig.potPct)}, SPY ${said(fig.spyPct)}, ${orderSaid}` });
   }
   return out.reverse();

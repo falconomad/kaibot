@@ -97,6 +97,13 @@ describe("Results page", () => {
     expect(html).not.toMatch(/no orders/i);
     expect(html).toContain("What each stock added couldn&#x27;t load."); // not a skeleton for ever
   });
+  it("orders read only in part: older weeks are not loaded, not \"no orders\"", () => {
+    const part = { rows: tape.rows.filter((r) => r.session > "2026-12-01"), complete: false };
+    const html = render(<Results />, { ctx, seeds: [...seeds.slice(0, 3), { key: ["results-orders", run.id, "2026-11-16"], data: part }] });
+    expect(html).toMatch(/aria-label="7–11 Dec: Week of [^"]*, sold /);
+    expect(html).toMatch(/aria-label="16–20 Nov[^"]*, orders not loaded"/);
+    expect(html).not.toMatch(/no orders/i);
+  });
   it("the weeks' orders still on their way: not \"no orders\"", () => {
     const html = render(<Results />, { ctx, seeds: seeds.slice(0, 3) });
     expect(html).toMatch(/aria-label="7–11 Dec: Week of [^"]*, orders loading"/);

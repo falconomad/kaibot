@@ -5,11 +5,11 @@ import { useRef, useState } from "react";
 import { NAME } from "../brand/brand";
 import { dateWord, money } from "../lib/fmt";
 import { intentKeys } from "../lib/intentkey";
-import { profileErrorWords } from "./errors";
+import { couldNot, mayHaveArrived, refusal, writeFailed } from "../lib/errorwords";
+import { profileRefusal } from "./errors";
 import { PK, profilesRpc } from "./rpc";
 import { pctWords, sideWords } from "./side";
 import type { SideRun } from "./types";
-import { said } from "../lib/writes";
 
 export const PROMOTE_WORDS = "replace main run";
 
@@ -22,19 +22,21 @@ export function useSideRun(id: number, onPromoted: () => void) {
   const [typed, setTyped] = useState("");
   const refresh = () => { void qc.invalidateQueries({ queryKey: PK.sides }); void qc.invalidateQueries({ queryKey: PK.side(id) }); };
   const stop = useMutation({
-    mutationFn: async () => { const r = await profilesRpc.sideStop(id).catch((e: unknown) => { throw new Error(profileErrorWords(e)); }); if (!r) throw new Error("side runs are not in the database yet"); return r; },
+    mutationFn: async () => { const r = await profilesRpc.sideStop(id).catch((e: unknown) => { throw profileRefusal(e); }); if (!r) throw refusal("side runs are not in the database yet"); return r; },
     onSuccess: () => { setStopping(false); refresh(); },
+    onError: (e) => { if (mayHaveArrived(e)) refresh(); }, // it may be stopped already: show what is true now
   });
   const stopOut = useRef(false);
   const promote = useMutation({
     /** the typed words: what the web's field holds, or what the phone's confirmation passes along */
     mutationFn: async (said: string | void) => {
       const r = await profilesRpc.sidePromote(id, keys.key("side_promote", { id }), (said || typed).trim().toLowerCase())
-        .catch((e: unknown) => { throw new Error(profileErrorWords(e)); });
-      if (!r) throw new Error("side runs are not in the database yet");
+        .catch((e: unknown) => { throw profileRefusal(e); });
+      if (!r) throw refusal("side runs are not in the database yet");
       return r;
     },
     onSuccess: () => { keys.done("side_promote", { id }); void qc.invalidateQueries(); setAsking(false); onPromoted(); },
+    onError: (e) => { if (mayHaveArrived(e)) refresh(); },
   });
 
   const data = res.data ?? null;
@@ -44,8 +46,8 @@ export function useSideRun(id: number, onPromoted: () => void) {
     asksStop: stopping, askStop: () => { stop.reset(); setStopping(true); }, keepRunning: () => { if (!stop.isPending) setStopping(false); },
     /** one command per press: the mutation is busy only from its next draw on */
     stopNow: () => { if (stopOut.current) return; stopOut.current = true; stop.mutate(undefined, { onSettled: () => { stopOut.current = false; } }); },
-    stopError: stop.isError ? said(stop.error, `Not stopped: ${stop.error instanceof Error ? stop.error.message : String(stop.error)}.`) : null,
-    promoteError: promote.isError ? said(promote.error, `Not done: ${promote.error instanceof Error ? promote.error.message : String(promote.error)}.`) : null };
+    stopError: stop.isError ? writeFailed(stop.error, couldNot("Not stopped", stop.error)) : null,
+    promoteError: promote.isError ? writeFailed(promote.error, couldNot("Not done", promote.error)) : null };
 }
 
 /** The pot card's lines. */

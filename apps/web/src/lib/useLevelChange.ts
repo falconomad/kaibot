@@ -4,11 +4,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { PK, profilesRpc } from "../profiles/rpc";
-import { profileErrorWords } from "../profiles/errors";
+import { profileRefusal } from "../profiles/errors";
 import { levelChangeVia } from "../profiles/levelchange";
 import { api, type Level, type Overview, type Run } from "./api";
 import { levelPlan } from "./derive";
-import { why } from "./errorwords";
+import { couldNot, mayHaveArrived, refusal, writeFailed } from "./errorwords";
 import { clock } from "./fmt";
 import { intentKeys } from "./intentkey";
 import { NOT_APPLIED_AFTER_MS, receiptText, scheduledText, type ReceiptStep } from "./rule";
@@ -29,13 +29,13 @@ export function useLevelChange({ run, overview, offline, onSent }: { run: Run; o
     mutationFn: async (level: Level) => {
       // the run's profile may still be loading: ask before choosing the way, never send set_level past a profile
       const way = levelChangeVia(rp.data !== undefined ? rp.data : await qc.fetchQuery({ queryKey: PK.run(run.id), queryFn: () => profilesRpc.runProfile(run.id), retry: false, networkMode: "always" }));
-      if (way.kind === "locked" || way.kind === "settings") throw new Error("this run's level is set by its profile");
+      if (way.kind === "locked" || way.kind === "settings") throw refusal("this run's level is set by its profile");
       if (way.kind === "profile") {
         const p = way.profile;
         const r = await profilesRpc.save({ id: p.id, kind: p.kind, name: p.name, settings: { ...p.current.settings, level },
           idem: keys.key("set_level", { level, profile: p.id }), baseVersion: p.current_version })
-          .catch((e: unknown) => { throw new Error(profileErrorWords(e)); });
-        if (!r) throw new Error("the profiles are not in the database yet");
+          .catch((e: unknown) => { throw profileRefusal(e); });
+        if (!r) throw refusal("the profiles are not in the database yet");
         return r;
       }
       return api.command("set_level", { level }, keys.key("set_level", { level }));
@@ -47,6 +47,8 @@ export function useLevelChange({ run, overview, offline, onSent }: { run: Run; o
       onSent();
       void qc.invalidateQueries({ queryKey: ["overview"] });
     },
+    // it may be on its way all the same: read the level again
+    onError: (e) => { if (mayHaveArrived(e)) { void qc.invalidateQueries({ queryKey: PK.run(run.id) }); void qc.invalidateQueries({ queryKey: ["overview"] }); } },
   });
   const pending = overview.pending_commands.some((p) => p.kind === "set_level");
   // the receipt: sent -> applied once the engine has taken the command off the queue
@@ -64,6 +66,6 @@ export function useLevelChange({ run, overview, offline, onSent }: { run: Run; o
   const step: ReceiptStep | null = !sent ? null : sent.doneAt !== null ? "applied" : refused ? "not_applied" : offline ? "offline" : "sent";
   const scheduled = plan.next ? scheduledText(current, plan.next) : null;
   const receipt = step ? receiptText(step, clock(new Date(step === "applied" ? sent!.doneAt! : sent!.at)), scheduled) : null;
-  return { plan, current, via, cmd, pending, sent, step, scheduled, receipt };
+  return { plan, current, via, cmd, pending, sent, step, scheduled, receipt,
+    failed: cmd.isError ? writeFailed(cmd.error, couldNot("Not sent", cmd.error)) : null };
 }
-export const levelErrWords = (e: unknown) => why(e);

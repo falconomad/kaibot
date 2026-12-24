@@ -61,7 +61,7 @@ export function useResults(run: Run, overview: Overview | undefined, pick: Perio
   const fig = figures(period.pts, period.prev, run.amount_usd)!;
   const sold = parseSold(soldQ.data);
   const orders = orderQ.data ? ordersOf(orderQ.data.rows, sold) : null;
-  const ws = weeks(all, run.amount_usd, orders, orderQ.isError || !runStart);
+  const ws = weeks(all, run.amount_usd, orders, orderQ.isError || !runStart, orderQ.data?.complete === false ? orders?.[0]?.session : "");
   const shownWeeks = ws.filter((w) => w.fig.to >= period.pts[0].session);
   const cmp = comparison(fig.potUsd, fig.sameUsd);
   // W6-6 (#1580): sessions of the period with no SPY return count as unchanged; say so beside the comparison

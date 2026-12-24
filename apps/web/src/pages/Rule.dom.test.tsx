@@ -134,7 +134,8 @@ describe("R2: the Change level sheet", () => {
     const confirm = () => button(/^Change to Steady/);
     await act(async () => { confirm().click(); });
     await settle();
-    expect(page()).toContain("Not sent: network down. Try again.");
+    expect(page()).toContain("No answer came, and it may have arrived: check what is shown here before you try again.");
+    expect(page()).not.toContain("Not sent");
     expect(radio("conservative").checked).toBe(true); // the sheet stays open with the choice kept
     await act(async () => { confirm().click(); confirm().click(); }); // a retry, pressed twice
     await settle();
