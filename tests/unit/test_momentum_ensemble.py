@@ -172,7 +172,8 @@ def test_the_script_on_the_fixture(tmp_path):
     assert len(rows) == 15 and len(counted) == 11 and "parent|1x" not in counted
     assert sum(s == "trend_momentum" for s in counted.values()) == 5
     assert {r["cost_model"] for r in rows} == {"v2"} and out["source"]["fill"] == "at_1550"
-    assert all(r["metrics"]["daily_active_sharpe_ann"] is not None for r in rows)
+    # Amendment 1, item 2: only configurations that count enter S4's spread
+    assert all(("daily_active_sharpe_ann" in r["metrics"]) == bool(r["n_trials"]) for r in rows)
     rep = out["gate_v3_sleeve"]
     assert rep["tier"] != "evidence_based" and rep["marks"]["s6"]["met"] is not None
     assert rep["family"] == "cross_sectional_momentum" and "20 runs, 2000 needed" in rep["marks"]["s3"]["why"]
