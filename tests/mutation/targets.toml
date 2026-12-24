@@ -135,15 +135,23 @@ shards = 2
 [live_send]
 # audit 6 T6-4 (#1685), second half: live_daily.py (4,100 lines, ~9,800 mutants) by function: the send, the gate
 # before it (_gate_check, _Gate), the window, the send's entry, beat and pre-send step, and the store's
-# availability check (StoreLoader.available), where every real survivor of audit 6 was. About 1,220 mutants (all
-# lines; mutmut runs only the covered ones). With the fast unit files only; the whole-session tests stay out.
+# availability check (StoreLoader.available: since the split in engine/daily_view.py, `live_view` below), where every
+# real survivor of audit 6 was. About 1,220 mutants (all lines; mutmut runs only the covered ones). With the fast
+# unit files only; the whole-session tests stay out.
 source = "src/kaibot/engine/live_daily.py"
 functions = ["xǁLiveDailyǁsend", "xǁLiveDailyǁ_gate_check", "xǁ_Gateǁ*", "xǁLiveDailyǁin_window",
              "xǁLiveDailyǁ_window_end", "xǁLiveDailyǁ_window_left", "xǁLiveDailyǁsend_from",
-             "xǁLiveDailyǁsend_until", "xǁStoreLoaderǁavailable", "xǁLiveDailyǁ_before_send",
-             "xǁLiveDailyǁ_send_entry", "xǁLiveDailyǁ_send_beat"]
+             "xǁLiveDailyǁsend_until", "xǁLiveDailyǁ_before_send", "xǁLiveDailyǁ_send_entry",
+             "xǁLiveDailyǁ_send_beat"]
 tests = ["tests/unit/test_live_daily.py", "tests/unit/test_presend_gate.py", "tests/test_preopen_send_window.py",
          "tests/unit/test_send_caps_t6_2.py", "tests/unit/test_engine_safety_wiring_t6_1.py",
          "tests/unit/test_audit6_e16_7_planned_buys.py", "tests/unit/test_daily_integrity.py",
          "tests/unit/test_trade_halts_1201.py"]
 shards = 6
+
+[live_view]
+# the store's availability check of `live_send` above, where it lives since engine/live_daily.py was split:
+# `available` asks the revision hold, then `_missing` (what the store itself lacks for the session)
+source = "src/kaibot/engine/daily_view.py"
+functions = ["xǁStoreLoaderǁavailable", "xǁStoreLoaderǁ_missing"]
+tests = ["tests/unit/test_live_daily.py", "tests/unit/test_daily_integrity.py"]
