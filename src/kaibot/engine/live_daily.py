@@ -51,9 +51,10 @@ target. Left out, each with its reason in `md_send.carry.skipped` and the `multi
 filter is off, a stock outside the rule's ranked universe or that it could not buy now, one without a bar on the fill
 day, one whose last order the venue cancelled or refused, one that lost shares since the decision (by any path), one
 with a fill not booked yet, a split, an announced corporate action, the overnight cap, and whatever does not fit the
-cash less the reserve or the book's caps at the previous close (`_carry_room`: the paper account lends, so the engine
-checks). A failure in the carry-over carries nothing and never holds back the session's sales. No decision record for
-the session, no send of the decision, or no daily view of the previous close: nothing is carried that session.
+cash less the reserve or the book's caps at the previous close (`daily.carry_room`: the paper account lends, so the
+engine checks). A failure in the carry-over carries nothing and never holds back the session's sales. No decision
+record for the session, no send of the decision, or no daily view of the previous close: nothing is carried that
+session.
 
 Pre-send gate (M9 ticket 1.16, #441; Amendments 14-15 of trend_momentum, 12-13 of mom_12_1_band). With a quote source
 (`quotes`: the engine's IEX latest quotes; None on the research path and in replays: no gate, nothing read), each
@@ -157,6 +158,7 @@ from kaibot.engine.daily import (
     CASH_RESERVE,
     PRICE_EXITS,
     DailyData,
+    carry_room,
     carry_targets,
     decide_after_close,
     ended_buys,
@@ -4249,65 +4251,13 @@ class LiveDaily:
     def _carry_room(self, r: Rule, prev: date, carry: Sequence[Target],
                     held: Mapping[str, tuple[float, float | None]],
                     selling: Collection[str] = ()) -> dict[str, str]:
-        """QA-Ops on #366: a carried buy keeps the plan's share count, which was sized at the decision's prices and
-        against that day's cash. Nothing downstream sizes it again, and the paper account is a margin account (the
-        venue lends, it does not refuse). So before a carried buy goes out it must still fit at the previous close,
-        as a decision-day buy must in the builder: the per-name cap, its sector's cap, the cash less the builder's
-        reserve, and the book's gross and overnight cap with the cash floor. Best-ranked first (the plan's order);
-        as in the ranked fill, a name over its own or its sector's cap is skipped and the next may fit, and once
-        the cash or the book's cap is reached buying stops. Returns symbol -> why it is not sent this session (it
-        is tried again at the next). Only ever removes a buy; a book that cannot be valued carries nothing.
-        #1510: a holding this send sells in full (`selling`) leaves the book before the carried buys: it is not
-        valued (a merger's new ticker has no column in the daily view and may have no mark yet), and its proceeds
-        are not counted as cash either (the cash is read before the sale fills)."""
+        """`engine/daily.carry_room` (the replay's check too) on the live book at the previous close: symbol -> why it
+        is not sent this session."""
         if not carry:
             return {}
-        lim = r.builder.limits
-        eq, cash = float(self.account.equity()), float(self.account.cash())
-        if not (math.isfinite(eq) and eq > 0 and math.isfinite(cash)):
-            return {t.symbol: "the book's equity or cash cannot be read" for t in carry}
         data = self._view(prev, self.now())
-        k, tol = data.index_of(prev), 1e-9 * eq
-
-        def close(sym: str) -> float:
-            j = data._col.get(sym)
-            return float(data.px[k, j]) if j is not None else math.nan
-
-        def bucket(sym: str) -> str:
-            return data.sector.get(sym) or f"own:{sym}"  # a stock without a sector is its own (Amendment 4)
-
-        exposure, used = 0.0, {}
-        for sym, (q, mark) in held.items():
-            if sym in selling:
-                continue
-            px = float(mark) if mark is not None and math.isfinite(float(mark)) and float(mark) > 0 else close(sym)
-            if not (math.isfinite(px) and px > 0):
-                return {t.symbol: f"the book cannot be valued (no price for {sym})" for t in carry}
-            exposure += float(q) * px
-            used[bucket(sym)] = used.get(bucket(sym), 0.0) + float(q) * px
-        money = cash - float(r.builder.cash_reserve or 0.0) * eq
-        cap = eq * min(lim.max_gross_pct, lim.max_overnight_pct, 100 - lim.min_cash_pct) / 100
-        out: dict[str, str] = {}
-        stopped: str | None = None
-        for t in carry:
-            px, have = close(t.symbol), float(held.get(t.symbol, (0.0, None))[0])
-            add = (t.shares - have) * px
-            if stopped is not None:
-                out[t.symbol] = stopped
-            elif not (math.isfinite(px) and px > 0):
-                out[t.symbol] = "no price at the last close"
-            elif t.shares * px > eq * lim.max_name_pct / 100 + tol:
-                out[t.symbol] = "above the per-name cap at the last close"
-            elif used.get(bucket(t.symbol), 0.0) + add > eq * lim.max_sector_pct / 100 + tol:
-                out[t.symbol] = "its sector is at the sector cap at the last close"
-            elif add > money + tol:
-                out[t.symbol] = stopped = "no cash room at the last close (the cash reserve is kept)"
-            elif exposure + add > cap + tol:
-                out[t.symbol] = stopped = "the book is at its exposure cap at the last close"
-            else:
-                money, exposure = money - add, exposure + add
-                used[bucket(t.symbol)] = used.get(bucket(t.symbol), 0.0) + add
-        return out
+        return carry_room(r.builder, carry, held, float(self.account.equity()), float(self.account.cash()), data,
+                          data.index_of(prev), selling)
 
     def _adopted(self, rule: str) -> dict[str, str]:
         f = getattr(self.account, "adopted", None)  # an Account without corporate actions adopts nothing
