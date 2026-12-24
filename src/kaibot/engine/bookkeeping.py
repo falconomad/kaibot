@@ -25,6 +25,7 @@ from kaibot.engine.core_common import (
     MD_BAR_DEAD_MIN,
     MD_BLIND_HOLD_PCT,
     MD_BROKER_MAX_AGE_S,
+    MD_SPLIT_TOL_PCT,
     Day,
     Pos,
     _close_ts,
@@ -36,6 +37,7 @@ from kaibot.engine.core_common import (
 )
 from kaibot.engine.dividends import receivable
 from kaibot.engine.execution import flatten_at_close
+from kaibot.engine.failsafe import SPLIT_RATIOS
 from kaibot.engine.journal import canon
 from kaibot.engine.ledger import price_key
 from kaibot.evaluation import gate_report
@@ -84,6 +86,9 @@ class Bookkeeping:
         not priced now (`fresh` False) and counts at the LOWEST of the old bar, the old broker price and `base`: a
         doubtful price can show a loss, never hide one behind a gain nobody can confirm.
 
+        A broker price that a split explains is not fresh (`_split_doubt`): with the split booked today it is not used
+        at all; without one it can only show a loss.
+
         `now`: the tick's one time, so that the equity, the book's P&L and the minute row judge the same bar and
         broker price alike (a bar crossed the 15 minutes between two of them). None: this moment."""
         now, end = now or self.now(), getattr(self.market, "last_bar_end", None)
@@ -92,13 +97,35 @@ class Bookkeeping:
         if bar is not None and t is not None and (now - t).total_seconds() <= MD_BAR_DEAD_MIN * 60:
             return bar, "minute_bar", t, True
         cp = _price((self._bpos.get(symbol) or {}).get("current_price"))
-        if cp is not None and self._bpos_ts is not None \
+        off = Bookkeeping._split_doubt(self, symbol, float(base), cp, now) if cp is not None else None
+        if off == "booked":
+            cp = None  # the price of the old shares: neither a loss nor a gain
+        if cp is not None and off is None and self._bpos_ts is not None \
                 and abs((now - self._bpos_ts).total_seconds()) <= MD_BROKER_MAX_AGE_S:
             return cp, "broker", self._bpos_ts, True
         old = [(float(base), "base", None)]
         old += [(bar, "minute_bar", t)] if bar is not None else []
         old += [(cp, "broker", self._bpos_ts)] if cp is not None else []
         return (*min(old, key=lambda x: x[0]), False)
+
+    def _split_doubt(self, symbol: str, base: float, cp: float, now: datetime) -> str | None:
+        """Is the broker's price `cp` of a holding the price before (or after) a split, against `base`, the ledger's?
+        "booked": a split of it was booked today (`_splits_booked`; after a restart, the ledger's split of today) and
+        `cp` is nearer to the other side of it than to `base`: the broker has not adjusted its price yet. "like": none
+        is booked, but the two are a split's factor apart (failsafe.SPLIT_RATIOS or the inverse, within
+        MD_SPLIT_TOL_PCT %). None: neither."""
+        move = math.log(cp / base) if base > 0 else 0.0
+        today = str(now.astimezone(_et()).date())
+        ledger, booked = getattr(self, "ledger", None), getattr(self, "_splits_booked", ("", ()))
+        b = ledger.book(self._rid()) if ledger is not None else None
+        rows = b.splits.get(symbol, ()) if b is not None else ()
+        here = booked[0] == today and symbol in booked[1]
+        rows = [x for x in rows if str(x["on"]) == today] or (list(rows[-1:]) if here else [])
+        ratios = [float(x["ratio"]) for x in rows]
+        if any(abs(move) > abs(math.log(r)) / 2 for r in ratios if r > 0):
+            return "booked"
+        near = math.log(1 + MD_SPLIT_TOL_PCT / 100)
+        return "like" if any(abs(abs(move) - math.log(r)) <= near for r in SPLIT_RATIOS) else None
 
     def _md_blind_check(self, eq: float, now: datetime | None = None) -> None:
         """Engine audit A3, D2: when holdings worth MD_BLIND_HOLD_PCT % of equity or more have no fresh price (no bar

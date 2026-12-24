@@ -55,6 +55,35 @@ def test_a_doubtful_price_never_loosens_the_stop(bar, broker, read_s, want):
     assert _live(bar, 60, broker, read_s) == want
 
 
+def _split(broker, base, ratio=None, bar=None, booked=True, on="2026-12-16"):
+    """No fresh bar; the ledger's mark is `base`; a split of `ratio` was booked today (`booked`: in this process)."""
+    e = NS(now=lambda: NOW, _bpos={"A": {"current_price": broker}}, _bpos_ts=NOW, _rid=lambda: 1,
+           market=NS(last_close=lambda s: bar, last_bar_end=lambda s: NOW - timedelta(minutes=60)),
+           _splits_booked=("2026-12-16", {"A"} if booked and ratio else set()),
+           ledger=NS(book=lambda rid: NS(splits={"A": [{"on": on, "ratio": ratio}]} if ratio else {})))
+    px, src, _, fresh = Engine._md_live(e, "A", base)
+    return px, src, fresh
+
+
+def test_a_broker_price_not_yet_adjusted_for_todays_booked_split_is_not_used():
+    """A reverse split 1-for-10 is booked (mark 10 -> 100) and the broker still shows 10: read as a 90% loss, it fired
+    the daily stop. The other way round (2-for-1, broker still at 100) it was a gain that hid losses."""
+    assert _split(10.0, 100.0, 0.1) == (100.0, "base", False)
+    assert _split(10.0, 100.0, 0.1, booked=False) == (100.0, "base", False)  # booked before a restart: the ledger's
+    assert _split(100.0, 50.0, 2.0) == (50.0, "base", False)
+    assert _split(10.0, 100.0, 0.1, bar=97.0) == (97.0, "minute_bar", False)  # an old bar still counts when lower
+    assert _split(98.0, 100.0, 0.1) == (98.0, "broker", True)  # adjusted: the broker's price is used again
+    assert _split(80.0, 100.0, 0.1) == (80.0, "broker", True)  # a real fall on that day is seen
+    assert _split(10.0, 100.0, 0.1, booked=False, on="2026-12-01")[0] == 10.0  # an old split explains nothing
+
+
+@pytest.mark.parametrize(("broker", "want"), [(50.0, 50.0), (10.1, 10.1), (66.0, 66.0), (200.0, 100.0), (980.0, 100.0)])
+def test_a_split_like_price_with_no_split_booked_is_not_fresh_and_still_shows_a_loss(broker, want):
+    px, _, fresh = _split(broker, 100.0)
+    assert (px, fresh) == (want, False)
+    assert _split(75.0, 100.0) == (75.0, "broker", True)
+
+
 def _big(tmp_path, monkeypatch):
     """200 shares of B: well over 10% of the equity."""
     a = DailyAccount(tmp_path, monkeypatch)
