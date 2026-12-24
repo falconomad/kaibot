@@ -49,8 +49,9 @@ The chance test of gate v3.1 still has to hold as well.
 S3's second control (decision 33, 24 Dec 2026, engine audit A1-D2): a random portfolio that copies a
 volatility-sized rule's weights onto other names is wilder than the rule for a reason that is not stock picking, so
 each one is also played with its names sized by their own ATR. Both percentiles are printed and the LOWER is judged.
-A run made on or after `sleeve.s3_control.own_volatility_from` without the second control has S3 unknown; an older
-run is read as before. It only adds a hurdle, so no verdict turns from fail to pass.
+A run made on or after `sleeve.s3_control.own_volatility_from` without the second control, or one whose date is not
+known, has S3 unknown and stays out of Holm; an older run is read as before. It only adds a hurdle, so no verdict
+turns from fail to pass.
 
 Every series is cut to the research window first. Sessions in the hold-out are dropped before any number is
 computed and are counted in the report (`sessions_in_holdout_dropped`).
@@ -451,13 +452,26 @@ def control_matched(gate: GateV3, n: Mapping) -> tuple[bool, str]:
                    f"of {allowed} ({float(share):.1%})")
 
 
+def second_control_missing(gate: GateV3, kind: str, n: Mapping, run_at: datetime | None) -> str:
+    """Decision 33: why the control `n` (`control_numbers`) of a rule of `kind` cannot be judged without the second
+    random control ("": it can). Needed by a run made on or after `own_volatility_from`, and by one whose date is
+    not known. A timing rule holds one name: not concerned."""
+    since = gate.cfg["sleeve"]["s3_control"]["own_volatility_from"]
+    if kind == "timing" or n["percentile_own_volatility"] is not None \
+            or (run_at is not None and _utc(run_at).date() < since):
+        return ""
+    return ("the control has no random portfolios sized by their own volatility, which a run made on or after "
+            f"{since}{', or whose date is not known,' if run_at is None else ''} needs (decision 33)")
+
+
 def holm_input(gate: GateV3, rule: str, control: Any, source: Mapping | None, holdout_sessions: int,
                control_source: str | None = None) -> tuple[float | None, list[str]]:
     """#704 (decision 18 s.8): (the rule's control p-value, the reasons it may NOT enter Holm). Only a p-value from
     a run that meets `sleeve.final_requires` (the engine with SimBroker, cost model v2, data repairs, SPY total
     return), with enough control runs for its family, a matched control (within the tolerance) drawn from the
-    rule's own pool or random times, and a window that stays on the research window enters the correction. Any
-    other p-value is shown greyed out and counts as 1 in Holm."""
+    rule's own pool or random times, the second random control where decision 33 asks for it, and a window that
+    stays on the research window enters the correction. Any other p-value is shown greyed out and counts as 1 in
+    Holm."""
     n = control_numbers(control)
     if n is None or n["p_value"] is None:
         return None, ["no control p-value"]
@@ -476,6 +490,10 @@ def holm_input(gate: GateV3, rule: str, control: Any, source: Mapping | None, ho
     drew = n["pool"] if n["pool"] not in (None, "universe") else (control_source or entry.get("existing_control"))
     if not timing and drew not in SCORABLE_CONTROLS:
         why.append(f"the control drew from {drew or 'an unstated pool'}, not the rule's own candidate pool")
+    made = _parse_time((source or {}).get("run_at"))
+    lacks = second_control_missing(gate, entry.get("kind") or "selection", n, made)
+    if lacks:
+        why.append(lacks)
     if holdout_sessions:
         why.append(f"its window ran {holdout_sessions} sessions into the hold-out")
     return n["p_value"], why
@@ -877,8 +895,8 @@ def s3(gate: GateV3, rule: str, control: Any, other_family_p: Mapping[str, float
        control_source: str | None = None, run_at: datetime | None = None) -> dict:
     """Skill against chance: the control's p-value, Bonferroni inside the family, Holm across the families.
 
-    run_at: when the run was made. From `own_volatility_from` on, a selection rule's control must hold the second,
-    own-volatility control (decision 33); without it S3 is unknown.
+    run_at: when the run was made. From `own_volatility_from` on, or when that is not known, a selection rule's
+    control must hold the second, own-volatility control (decision 33); without it S3 is unknown.
 
     control_source: what the control drew from, when the control itself does not say (reports written before
     decision 16): one of the `existing_control` values of config/gate_v3.yaml."""
@@ -904,10 +922,9 @@ def s3(gate: GateV3, rule: str, control: Any, other_family_p: Mapping[str, float
     n["drew_from"] = drew
     since = c["own_volatility_from"]
     limit.update(judged_control=c["judged_control"], own_volatility_from=since.isoformat())
-    if kind != "timing" and n["percentile_own_volatility"] is None and run_at is not None \
-            and _utc(run_at).date() >= since:
-        return _mark(None, n, limit, "the control has no random portfolios sized by their own volatility, which a "
-                                     f"run made on or after {since} needs (decision 33)")
+    lacks = second_control_missing(gate, kind, n, run_at)
+    if lacks:
+        return _mark(None, n, limit, lacks)
     if n["runs"] < limit["runs_min"]:
         return _mark(None, n, limit, f"{n['runs']} runs, {limit['runs_min']} needed")
     ok, how = control_matched(gate, n)  # #704: within the pre-registered tolerance
@@ -1114,7 +1131,7 @@ def evaluate_sleeve(gate: GateV3, *, rule: str, account: Account, pit_account: A
     control_source = control_source or (entry or {}).get("existing_control")
     first_logged = [t for t in (first_run_at and _utc(first_run_at), _first_logged(registry, [rule])) if t]
     primary = primary_status(gate, rule, prereg, min(first_logged) if first_logged else None, primaries)
-    made = _parse_time((source or {}).get("run_at")) or first_run_at  # when this run was made (S3's second control)
+    made = _parse_time((source or {}).get("run_at"))  # when THIS run was made (S3's second control); None: not known
     marks, a = _marks_s1_to_s4(gate, rule, kind, account, tbill, registry, other_family_p, control_source, primary,
                                made)
     tier = gate.tier(rule)

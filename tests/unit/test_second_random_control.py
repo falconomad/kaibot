@@ -9,6 +9,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import pytest
 import yaml
 
@@ -143,6 +144,9 @@ def test_the_replayed_engine_control_reports_both_and_judges_the_lower():
 # ---------------------------------------------------------------- the gate
 
 
+OLD = datetime(2026, 12, 9, tzinfo=UTC)  # a run made before the second control
+
+
 def control(copied=99.95, own=None) -> dict:
     c = {"kind": "exposure_matched", "runs": RUNS, "matched": True, "pool": "candidate_pool",
          "sharpe_percentile": copied, "sharpe_p_value": rc.p_from_percentile(copied, RUNS)}
@@ -158,7 +162,7 @@ def test_s3_judges_the_lower_percentile_and_never_the_higher():
     assert n["p_value"] == pytest.approx(rc.p_from_percentile(90.0, RUNS))
     for a in (50.0, 90.0, 99.9, 100.0):
         for b in (40.0, 95.0, 100.0):
-            with_, without = g3.s3(GATE, RULE, control(a, b)), g3.s3(GATE, RULE, control(a))
+            with_, without = (g3.s3(GATE, RULE, c, run_at=OLD) for c in (control(a, b), control(a)))
             assert with_["numbers"]["p_value"] >= without["numbers"]["p_value"]
             assert not (with_["met"] and not without["met"])
 
@@ -169,7 +173,34 @@ def test_a_later_run_without_the_second_control_is_unknown_and_an_older_one_is_r
     assert m["met"] is None and "decision 33" in m["why"]
     assert g3.s3(GATE, RULE, control(100.0, 100.0), run_at=day)["met"] is not None
     old = g3.s3(GATE, RULE, control(), run_at=datetime(2026, 12, 9, tzinfo=UTC))
-    assert old["met"] == g3.s3(GATE, RULE, control())["met"] is not None
+    assert old["met"] is not None and old["numbers"]["percentile"] == 99.95
+
+
+def test_a_run_without_a_date_needs_the_second_control():
+    m = g3.s3(GATE, RULE, control())
+    assert m["met"] is None and "not known" in m["why"] and "decision 33" in m["why"]
+    assert g3.s3(GATE, RULE, control(100.0, 100.0))["met"] is not None
+
+
+@pytest.mark.parametrize(("run_at", "asks"), [("2026-12-09T20:00:00Z", False), ("2026-12-24T00:00:00Z", True),
+                                              (None, True), ("last week", True)])
+def test_holm_asks_for_the_second_control_too(run_at, asks):
+    src = dict(g3.final_requires(GATE, "sleeve")) | {"run_at": run_at}
+    p, why = g3.holm_input(GATE, RULE, control(), src, 0)
+    assert p is not None and any("decision 33" in w for w in why) is asks and len(why) == int(asks)
+    assert g3.holm_input(GATE, RULE, control(99.9, 99.9), src, 0)[1] == []
+
+
+def test_the_rules_first_run_is_not_this_runs_date(monkeypatch):
+    """A run whose own date is not stated was read with the date of the rule's first logged run: an old one."""
+    seen = []
+    real = g3.s3
+    monkeypatch.setattr(g3, "s3", lambda *a: seen.append(a[-1]) or real(*a))
+    idx = pd.bdate_range("2018-01-01", periods=300)
+    r = pd.Series(np.linspace(-0.01, 0.011, 300), index=idx)
+    acc = g3.Account(r, r * 0.5, exposure=r * 0 + 0.5, costs=r * 0, control=control())
+    g3.evaluate_sleeve(GATE, rule=RULE, account=acc, first_run_at=datetime(2026, 11, 1, tzinfo=UTC), source={})
+    assert seen == [None]
 
 
 def test_gate_v2_mark_3_reads_the_lower_one_too():

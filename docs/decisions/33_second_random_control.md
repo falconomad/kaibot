@@ -29,7 +29,7 @@ Both results are shown. **The lower one counts.**
 - The bar itself does not move: same 1-in-10 level for the whole programme, same correction for the number of ideas.
 - No old verdict becomes a pass. Runs made before 24 Dec 2026 have only the first comparison and are read as before
   (none of them passed). A run made on or after that day without the second comparison is "not known", which is not a
-  pass.
+  pass. So is a run whose date is not known, and neither counts in the correction for the number of ideas.
 - The settings file refuses a later start date or another way of judging.
 
 ## What the audit measured (made-up prices only)
