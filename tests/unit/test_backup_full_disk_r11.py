@@ -34,4 +34,4 @@ def test_an_archive_that_cannot_be_written_is_a_failure_and_deletes_nothing(mac,
     os.utime(stale, (time.time() - 86400,) * 2)
     assert sh(["bash", "scripts/backup_local.sh"], r, env).returncode in (0, 3)
     left = sorted(dest.glob("kaibot-2*"))
-    assert len(left) == 1 and left[0] not in olds and not stale.exists()  # a new one is written: now the old ones may go
+    assert len(left) == 1 and left[0] not in olds and not stale.exists()  # a new one is written first
