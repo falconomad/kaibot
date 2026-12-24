@@ -24,7 +24,7 @@ def test_every_check_runs_even_when_an_earlier_one_failed():
     steps = yaml.safe_load(WF.read_text())["jobs"]["browser-checks"]["steps"]
     assert [s for s in steps if s.get("id") == "browser" and "playwright install" in s["run"]]
     checks = [s for s in steps if "npm run check:" in s.get("run", "")]
-    assert len(checks) == 7
+    assert len(checks) == 8
     for step in checks:
         assert step.get("if") == "${{ !cancelled() && steps.browser.outcome == 'success' }}", step["name"]
         assert "continue-on-error" not in step, step["name"]
