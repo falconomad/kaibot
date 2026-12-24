@@ -70,7 +70,7 @@ export function SideRunPage() {
         <p>{SIDE_WORDS.stopAsk}</p>
         {x.stopError && <p className="loss" role="alert">{x.stopError}</p>}
         <div className="kb-runmenu-actions">
-          <button type="button" className="primary" data-autofocus onClick={x.keepRunning}>{SIDE_WORDS.stopKeep}</button>
+          <button type="button" className="primary" data-autofocus disabled={stop.isPending} onClick={x.keepRunning}>{SIDE_WORDS.stopKeep}</button>
           <button type="button" className="danger" disabled={stop.isPending} onClick={x.stopNow}>{stop.isPending ? SIDE_WORDS.stopping : SIDE_WORDS.stopGo}</button>
         </div>
       </Sheet>
@@ -82,7 +82,7 @@ export function SideRunPage() {
         {typed.length > 0 && !ok && <span id="side-promote-err" className="loss" style={{ fontSize: "var(--t-cap)" }}>{SIDE_WORDS.wrong}</span>}
         {x.promoteError && <p className="loss" role="alert">{x.promoteError}</p>}
         <div className="kb-runmenu-actions">
-          <button type="button" className="primary" onClick={x.keep}>{SIDE_WORDS.keep}</button>
+          <button type="button" className="primary" disabled={promote.isPending} onClick={x.keep}>{SIDE_WORDS.keep}</button>
           <button type="button" className="destructive" disabled={!ok || promote.isPending} onClick={() => promote.mutate()}>{promote.isPending ? SIDE_WORDS.sending : SIDE_WORDS.go}</button>
         </div>
       </Sheet>

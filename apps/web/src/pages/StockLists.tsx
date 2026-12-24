@@ -39,8 +39,8 @@ export function StockLists() {
   // a save gives the list its name, a delete takes it away: the address follows
   const sel = ed.isNew ? null : ed.sel;
   useEffect(() => {
-    if (ed.save.kind === "saved" && sel && sel !== want && (want !== null || fresh)) { opened.current = sel; nav(`/rule/lists?list=${encodeURIComponent(sel)}`, { replace: true }); }
-  }, [ed.save.kind, sel]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (ed.landed === sel && sel && sel !== want && (want !== null || fresh)) { opened.current = sel; nav(`/rule/lists?list=${encodeURIComponent(sel)}`, { replace: true }); }
+  }, [ed.landed, sel]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (want !== null || fresh) return <ListEditorPage ed={ed} name={want} onGone={() => { opened.current = null; nav("/rule/lists", { replace: true }); }} />;
   return (

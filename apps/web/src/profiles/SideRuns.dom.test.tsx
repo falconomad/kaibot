@@ -112,6 +112,25 @@ describe("the side-run page", () => {
     expect(rec.promote.mock.calls[0][0]).toBe(5);
     expect(rec.promote.mock.calls[0][2]).toBe("replace main run");
   });
+
+  it("while it is being sent it can't be kept or closed, and a refusal is shown (round 10)", async () => {
+    let refuse = (_e: unknown) => {};
+    rec.promote.mockImplementationOnce(() => new Promise<never>((_ok, no) => { refuse = no; }));
+    await open(results());
+    const press = (name: string) => doing(() => { all<HTMLButtonElement>("button").find((b) => b.textContent?.startsWith(name))!.click(); });
+    await press("Make it the main run"); await settle(50);
+    await doing(() => {
+      const input = q<HTMLInputElement>("#side-promote")!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "replace main run");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await press("Replace the main run"); await settle();
+    expect(all<HTMLButtonElement>("button").find((b) => b.textContent === "Keep my main run")!.disabled).toBe(true);
+    await doing(() => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); }); await settle(50);
+    expect(q('[role="dialog"]')).not.toBeNull();
+    await doing(() => refuse(Object.assign(new Error("this side run is over"), { code: "55000" }))); await settle(50);
+    expect(q('[role="dialog"] [role="alert"]')?.textContent).toMatch(/^Not done/);
+  });
 });
 
 describe("stopping a side run asks first", () => {

@@ -1,0 +1,85 @@
+// @vitest-environment jsdom
+// Audit 8, round 10: the list editor saves by name, so a save must never land on another list, nor swallow what was typed while
+// its answer was on the way.
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it } from "vitest";
+import type { SavedList, TickerCheck } from "../tickers";
+import { makeListHooks, nameTaken, type ListEditor, type ListsApi } from "./useLists";
+
+const row = (name: string, s: string[]) => ({ name, updated_at: name + s.join(), symbols: s.map((symbol) => ({ symbol, status: "accepted", in_catalogue: true })) }) as unknown as SavedList;
+const db = { lists: [] as SavedList[], saves: [] as [string, string[]][], slow: false, lose: false, go: () => {} };
+const api: ListsApi = {
+  tickerLists: async () => ({ lists: db.lists }),
+  saveTickerList: async (n, s) => {
+    db.saves.push([n, s]);
+    if (db.slow) await new Promise<void>((r) => { db.go = r; });
+    db.lists = [...db.lists.filter((l) => l.name !== n), row(n, s)];
+    if (db.lose) { db.lose = false; throw new TypeError("Failed to fetch"); }
+    return { ok: true };
+  },
+  deleteTickerList: async () => ({}),
+  checkTicker: async (symbol) => ({ symbol, status: "accepted", reason: null, in_catalogue: true }) as unknown as TickerCheck,
+  runTickerCheck: async () => null,
+};
+const { useListEditor } = makeListHooks(api, async () => ({ rules: [] }) as never);
+let ed: ListEditor, root: Root;
+const Editor = () => { ed = useListEditor(); return null; };
+const doing = async (fn: () => unknown) => { await act(async () => { await fn(); }); await act(async () => { await new Promise((r) => setTimeout(r, 15)); }); };
+const held = (n: string) => (db.lists.find((l) => l.name === n)?.symbols ?? []).map((s) => (typeof s === "string" ? s : s.symbol)).join();
+const shown = () => ed.items.map((i) => i.symbol).join();
+beforeEach(async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  Object.assign(db, { lists: [row("A", ["AAPL", "MSFT"]), row("B", ["JPM", "BAC"])], saves: [], slow: false, lose: false });
+  root = createRoot(document.body.appendChild(document.createElement("div")));
+  await doing(() => root.render(<QueryClientProvider client={new QueryClient()}><Editor /></QueryClientProvider>));
+});
+afterEach(() => { act(() => root.unmount()); });
+
+it("a new or a renamed list never replaces another one of that name", async () => {
+  await doing(() => ed.pick(null)); await doing(() => { ed.setName("A"); ed.addSymbol("KO"); });
+  await doing(() => ed.saveList());
+  expect(db.saves).toEqual([]); expect(held("A")).toBe("AAPL,MSFT"); expect(ed.save).toEqual({ kind: "error", text: nameTaken("A") });
+  await doing(() => ed.setName("C")); await doing(() => ed.saveList());
+  expect(held("C")).toBe("KO"); expect(ed.save.kind).toBe("saved");
+  await doing(() => ed.setName("B")); await doing(() => ed.saveList());
+  expect(held("B")).toBe("JPM,BAC"); expect(ed.save.kind).toBe("error");
+});
+it("a list made on another device since the page opened counts too", async () => {
+  await doing(() => ed.pick(null)); await doing(() => { ed.setName("New"); ed.addSymbol("KO"); });
+  db.lists = [...db.lists, row("New", ["XOM"])];
+  await doing(() => ed.saveList());
+  expect(held("New")).toBe("XOM");
+});
+it("the answer to a first save was lost: pressing again saves it, it is no other list", async () => {
+  await doing(() => ed.pick(null)); await doing(() => { ed.setName("New"); ed.addSymbol("KO"); });
+  db.lose = true;
+  await doing(() => ed.saveList());
+  expect(ed.save.kind).toBe("error");
+  await doing(() => ed.addSymbol("PEP")); await doing(() => ed.saveList());
+  expect(held("New")).toBe("KO,PEP"); expect(ed.save.kind).toBe("saved");
+});
+it("a ticker added while the save is on its way stays, and is not called saved", async () => {
+  await doing(() => ed.pick(ed.saved[0])); await doing(() => ed.addSymbol("KO"));
+  db.slow = true;
+  await doing(() => { void ed.saveList(); });
+  await doing(() => ed.addSymbol("PEP"));
+  expect(ed.save.kind).toBe("saving");
+  await doing(() => ed.saveList()); // a second press meanwhile sends nothing
+  await doing(() => db.go());
+  expect(db.saves).toHaveLength(1); expect(shown()).toBe("AAPL,MSFT,KO,PEP"); expect(ed.save.kind).toBe("idle"); expect(ed.same).toBe(false);
+  db.slow = false;
+  await doing(() => ed.saveList());
+  expect(held("A")).toBe("AAPL,MSFT,KO,PEP"); expect(ed.save.kind).toBe("saved"); expect(ed.same).toBe(true);
+});
+it("another list opened before the answer keeps its own name and stocks", async () => {
+  await doing(() => ed.pick(ed.saved[0])); await doing(() => ed.addSymbol("KO"));
+  db.slow = true;
+  await doing(() => { void ed.saveList(); });
+  const go = db.go;
+  await doing(() => ed.pick(ed.saved.find((l) => l.name === "B")!));
+  await doing(() => go());
+  expect([ed.sel, ed.name, shown(), ed.save.kind]).toEqual(["B", "B", "JPM,BAC", "idle"]);
+  expect(held("A")).toBe("AAPL,MSFT,KO"); expect(held("B")).toBe("JPM,BAC");
+});

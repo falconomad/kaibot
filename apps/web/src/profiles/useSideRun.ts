@@ -41,7 +41,7 @@ export function useSideRun(id: number, onPromoted: () => void) {
 
   const data = res.data ?? null;
   return { res, data, words: data ? sideWords({ label: data.label || data.run.label }) : "", asking, typed, setTyped, ok: typed.trim().toLowerCase() === PROMOTE_WORDS, stop, promote,
-    ask: () => { promote.reset(); setTyped(""); setAsking(true); }, keep: () => setAsking(false),
+    ask: () => { promote.reset(); setTyped(""); setAsking(true); }, keep: () => { if (!promote.isPending) setAsking(false); }, // sent: it cannot be kept any more, and its answer is shown here
     /** stopping asks first: it cannot be undone (Product, 22 Dec 2026) */
     asksStop: stopping, askStop: () => { stop.reset(); setStopping(true); }, keepRunning: () => { if (!stop.isPending) setStopping(false); },
     /** one command per press: the mutation is busy only from its next draw on */

@@ -60,7 +60,7 @@ export function ListsScreen() {
   const close = () => setAt(null), [had, setHad] = useState(false), [saving, setSaving] = useState<string | null>(null);
   useBackCloses(at !== null, close);
   // a save gives a new list its name; a deleted one leaves its editor
-  if (saving !== null && (ed.save.kind === "error" || (ed.save.kind === "saved" && ed.sel === saving))) { setSaving(null); if (at !== null && ed.save.kind === "saved") setAt(saving); }
+  if (saving !== null && (ed.save.kind === "error" || (ed.save.kind !== "saving" && ed.sel === saving))) { setSaving(null); if (at !== null && ed.save.kind !== "error") setAt(saving); }
   if (ed.cur && !had) setHad(true);
   if (!ed.cur && had && ed.isNew) { setHad(false); if (at) setAt(null); }
   const pick = usePick((nm) => { setAt(nm); setTab("lists"); });
