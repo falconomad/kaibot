@@ -26,8 +26,8 @@ export function said<T>(e: unknown, other: T): T | string {
 }
 
 /** The server itself said no: it has a code. Without one (a lost connection, a gateway), or when the database lost its own
- *  connection on the way (08…, 57P…), the write may have arrived. */
-export const refusedBy = (e: unknown): boolean => { const c = (e as { code?: unknown } | null)?.code; return typeof c === "string" && /^(?!08|57P)./.test(c); };
+ *  connection on the way (08…, 57P…, PGRST00…), the write may have arrived. */
+export const refusedBy = (e: unknown): boolean => { const c = (e as { code?: unknown } | null)?.code; return typeof c === "string" && /^(?!08|57P|PGRST00)./.test(c); };
 
 /** A read ends too, as on the phones: without an end a page would wait for ever and its polling would stop behind it (audit 8, W8-6). */
 const READ_MS = 15_000;
