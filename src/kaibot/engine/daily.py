@@ -285,6 +285,29 @@ class Plan:
     skipped: int = 0  # buys left out because one share costs more than the position size
     guarded: dict[str, str] = field(default_factory=dict)  # purchases an outer guard cut (none in the prereg)
     basis_gaps: list[str] = field(default_factory=list)  # held names whose mark is not the sizing close
+    # engine audit A6 D4, for the record only (nothing decides on them): symbol -> the builder's reason
+    left_out: dict[str, str] = field(default_factory=dict)  # listed or held, and given no size
+    cut: dict[str, str] = field(default_factory=dict)  # given less than its size (or not enlarged)
+    px: dict[str, float] = field(default_factory=dict)  # the price each name was sized at
+
+
+REASON_NAMES = 60  # names a plan's journalled reasons hold at most (the rest is counted in `more`)
+
+
+def sizing_reasons(plan: Plan) -> dict:
+    """D4: {"left_out": {reason: [symbols]}, "cut": {reason: [symbols]}} of a plan, in the builder's order, at most
+    REASON_NAMES names each and then `more`; empty when every listed name got its full size."""
+    out: dict = {}
+    more = 0
+    for kind in ("left_out", "cut"):
+        whys = getattr(plan, kind)
+        by: dict[str, list[str]] = {}
+        for s, why in list(whys.items())[:REASON_NAMES]:
+            by.setdefault(str(why)[:40], []).append(s)
+        more += max(len(whys) - REASON_NAMES, 0)
+        if by:
+            out[kind] = by
+    return {**out, "more": more} if more else out
 
 
 def momentum_limits(strategy, pol: RiskPolicy, exposure_pct: float) -> BookLimits:
@@ -365,7 +388,11 @@ def builder_sizing(builder: PortfolioBuilder, tl: TargetList, held: Mapping[str,
     resize = [(s, float(p.targets[(name, s)])) for (_, s) in p.sequence if s in held and p.targets[(name, s)] > 0]
     buy = [(s, float(p.targets[(name, s)])) for (_, s) in p.sequence if s not in held]
     skipped = sum(1 for x in p.skipped if x.reason == "unaffordable" and x.symbol not in held)
-    return Plan(sell, resize, buy, skipped, {s: why for (_, s), why in p.guarded.items()}, gaps)
+    left_out = {x.symbol: x.reason for x in p.skipped}
+    full = {"vol", builder.size_by, "hold", "band", "resize", "exit"}  # got its size, or is kept or sold by the rule
+    cut = {s: why for (_, s), why in p.binding.items() if why not in full and s not in left_out}
+    return Plan(sell, resize, buy, skipped, {s: why for (_, s), why in p.guarded.items()}, gaps, left_out, cut,
+                {s: float(m.px) for s, m in market.items()})
 
 
 # ---------------------------------------------------------------- the decision core shared with the live path

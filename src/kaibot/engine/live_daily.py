@@ -168,6 +168,7 @@ from kaibot.engine.daily import (
     plan_session,
     price_exits,
     sized,
+    sizing_reasons,
     split_notes,
 )
 from kaibot.engine.execution import (
@@ -335,6 +336,11 @@ NOT_IN_VIEW = "not_in_daily_view"
 # The protective stop each rule's pre-registration declares and how a rule's positions leave: engine/failsafe.py
 # (audit 6, E36-2: the fail-safes ask the same table). The same dict and function, re-exported here.
 PREREG_STOP_ATR, exit_kind = failsafe.PREREG_STOP_ATR, failsafe.exit_kind
+
+
+def seconds_between(a: datetime, b: datetime) -> float:
+    """Seconds from `a` to `b` on the engine's clock, to the millisecond (0 when the clock was set back)."""
+    return round(max((b - a).total_seconds(), 0.0), 3)
 
 
 class DataNotReady(RuntimeError):
@@ -1206,6 +1212,7 @@ class LiveDaily:
         self._unfilled: set[str] | None = None  # client ids already reported as expired remainders (md_unfilled)
         # (rule, session) -> the planned buys the fail-safes were given (#1590 E16-7: a larger plan writes again)
         self._presend: dict[tuple[str, str], dict[str, int]] = {}
+        self._first_quotes: tuple[tuple[str, str] | None, dict] = (None, {})  # audit A2 E2 (`_keep_quotes`)
         self.gate = _Gate(account)
         # M12 3.11 (#473): kaibot.ingest.entry_checks.DailyEntryChecks, or None (KAIBOT_DAILY_CHECKS_BLOCK off: then
         # nothing is read and nothing is blocked). Buys only: sales, stops and cancels never ask
@@ -2105,7 +2112,8 @@ class LiveDaily:
             unseen = dict.fromkeys(outside, "not in the evening's prices") if tl is None else {}
             blind = self._not_judged(r, rid, closed, data, lots, {**kept_as_is, **unseen}, odd)
             body = {"run_id": rid, "strategy": r.name, "session": str(closed), "fill_session": str(fill),
-                    "decided_at": now.isoformat(), "held": holdings, "target": target_to_json(tl),
+                    "decided_at": now.isoformat(), "took_s": seconds_between(now, self.now()),
+                    "held": holdings, "target": target_to_json(tl),
                     "universe": decision_universe(data),  # #874 (audit 3 D-19): the view this decision ranked
                     **({"fetch": rec} if (rec := fetch_record(data)) else {}),  # #1236: the fetch it was taken on
                     **({"exits": exits} if exits else {}), **({"part_exits": part} if part else {}),
@@ -2622,9 +2630,11 @@ class LiveDaily:
                     if self._window_left(self.now()) > REVIEW_WAIT_UNTIL_S:
                         continue  # #131: the pre-open review is still running (it has its own hard deadline)
                     self._review_cut(r.name, session, rid)  # too close to the window's end: sales must go out
+                t0 = self.now()
                 planned = self._plan(r, session, rid)
                 if planned is None:
                     continue
+                planned = self._measured(r.name, planned, t0)  # audit A6 D4, A2 E2: for the record only
                 planned = self._refuse_non_tickers(r.name, session, planned)  # audit 3, E-1: before it is journalled
                 if self.review is not None:
                     planned = self._reviewed(r, session, rid, planned)
@@ -2638,6 +2648,7 @@ class LiveDaily:
                 self.event("multi_day_plan", {"strategy": r.name, "session": str(session),
                                               "decided": planned.get("decided"), "note": planned.get("note"),
                                               "skipped": planned.get("skipped"),
+                                              **({"sizing": planned["sizing"]} if planned.get("sizing") else {}),
                                               **({"late_of": planned["late_of"]} if planned.get("late_of") else {}),
                                               **({"paused": planned["paused"]["why"]} if planned.get("paused") else {}),
                                               **({"not_sent": planned["not_sent"]} if planned.get("not_sent")
@@ -2736,9 +2747,51 @@ class LiveDaily:
                                                                      "'unbooked' difference"})
             if not retry:
                 self.journal.append("md_sent", {"run_id": rid, "strategy": r.name, "session": str(session),
-                                                "sent": [x["coid"] for x in sent], "skipped": skipped})
+                                                "sent": [x["coid"] for x in sent], "skipped": skipped,
+                                                **self._sale_quotes(r.name, session)})
                 done.append(r.name)
         return done
+
+    # ---------------------------------------------------------------- audit A2 E2: measurements, for the record only
+    def _measured(self, rule: str, planned: dict, t0: datetime) -> dict:
+        """The plan with when it was made, how long that took and each target's price then: the builder's, else (a
+        sale outside a plan) the ledger's mark. Never raises, reads nothing outside this process."""
+        try:
+            now, px = self.now(), dict(planned.get("px") or {})
+            names = [t[0] for t in planned["targets"]]
+            if any(s not in px for s in names):
+                px = {**{s: m for s, (_, m) in self.account.held(rule).items() if m is not None}, **px}
+            return {**planned, "planned_at": now.isoformat(), "took_s": seconds_between(t0, now),
+                    "px": {s: round(float(px[s]), 4) for s in names if s in px and math.isfinite(px[s])}}
+        except Exception:
+            log.exception("the plan's measurements could not be made (the plan goes out without them)")
+            return planned
+
+    def _keep_quotes(self, rule: str, session: date, quotes: Mapping) -> None:
+        """The first quote of each stock the pre-send gate reads in a session: the read is made for the buys, after the
+        sales went out, and covers the sold names too (`_sale_quotes`). No read of its own. Never raises."""
+        try:
+            key = (rule, str(session))
+            if self._first_quotes[0] != key:
+                self._first_quotes = (key, {})
+            for s, row in quotes.items():
+                q = quote_from_alpaca(row)
+                if q is not None:
+                    self._first_quotes[1].setdefault(s, [q.bid, q.ask, q.ts.isoformat()])
+        except Exception:
+            log.exception("the pass's quotes could not be kept for the record")
+
+    def _sale_quotes(self, rule: str, session: date) -> dict:
+        """`sale_quotes` of `md_sent`: sold symbol -> [bid, ask, the quote's time] (`_keep_quotes`)."""
+        try:
+            key, seen = self._first_quotes
+            out = {x.symbol: seen[x.symbol] for x in self.orders_of(session)
+                   if x.strategy == rule and x.side == "sell" and x.symbol in seen} if key == (rule, str(session)) \
+                else {}
+            return {"sale_quotes": out} if out else {}
+        except Exception:
+            log.exception("the sold names' quotes could not be read for the record")
+            return {}
 
     def _window_end(self, session: date) -> datetime:
         """E-2 (fourth audit, #1193): the instant the send window of `session` ends (`send_until`: 15:57 ET, or an
@@ -3203,6 +3256,7 @@ class LiveDaily:
             state["quotes"], unread, why = read_quotes(self.quotes, symbols)
             state["read_at"] = {x: asked for x in symbols if x not in unread}  # E3: `_refresh_quotes`
             self._note_no_quotes(r.name, session, targets, state["quotes"], unread, why)
+            self._keep_quotes(r.name, session, state["quotes"])
 
         def gate(t: Target, side: str, qty: float) -> str | None:
             if side != "buy":
@@ -4681,7 +4735,9 @@ class LiveDaily:
                 "targets": [[t.symbol, int(t.shares), t.purpose, t.meta.get("why")] for t in targets]}
         if plan is not None:
             body.update(equity=eq, cash=cash, skipped=plan.skipped, guarded=dict(plan.guarded),
-                        basis_gaps=list(plan.basis_gaps))
+                        basis_gaps=list(plan.basis_gaps), px=dict(plan.px))
+            if why := sizing_reasons(plan):  # audit A6, D4: why a listed name got no size or less
+                body["sizing"] = why
         return body
 
     def _unconfirmed(self, rule: str, session: date) -> list[str]:
