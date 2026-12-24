@@ -113,9 +113,9 @@ export function Shape({ page }: { page: SkeletonPage }) {
     case "results":
       return (
         <div className="psk-col">
-          <Title w={86} /><Seg w="100%" /><L w={165} h={11} />
-          <Card h={248} className="psk-grid2">{[0, 1, 2, 3].map((i) => <div key={i} className="psk-col"><L w={80} h={11} /><L w={110} h={20} /></div>)}</Card>
-          <Card h={401}><div className="psk-line2 psk-between"><div className="psk-col"><L w={160} /><L w={200} /></div><B w={88} h={44} s="chip" /></div><B h={260} /></Card>
+          <Title w={86} /><Seg w="100%" />
+          <Card h={484}><L w={130} h={11} /><L w={190} h={32} />{[178, 280, 224, 114].map((w) => <L key={w} w={w} />)}<B h={190} /><div className="psk-line2 psk-between"><B w={196} h={44} s="chip" /><B w={90} h={44} s="chip" /></div></Card>
+          <Card h={146}><div className="psk-line2 psk-between">{[80, 70, 60].map((w) => <div key={w} className="psk-col"><L w={w} h={11} /><L w={w} h={13} /></div>)}</div><L w="90%" h={11} /></Card>
         </div>
       );
     case "settings":

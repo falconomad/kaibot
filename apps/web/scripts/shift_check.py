@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import base64
 import datetime as dt
 import json
 import mimetypes
@@ -32,11 +33,17 @@ from states.b25_rule_builder import RulesMock  # noqa: E402
 
 #: the sum of a load's layout shifts (0.1 is "good" by the web's own measure); 0.01 is a line of text moving a few px
 LIMIT = 0.01
+#: a company logo: one blue pixel
+LOGO = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPj/HwADBwIAMCbHYQAAAABJRU5ErkJggg==")
 #: a move shorter than this is a rounding of a font or a half pixel, not something a person sees
 MIN_PX = 3
+#: nothing moves further up or down than this in one step, however small the thing (the score of a row far down is next to nothing);
+#: sideways a price that changes its length moves its neighbours a few px, which the score covers. The chart's own scale (.chart-scale) moves with its prices
+MAX_PX = 12
 #: the one move that is wanted: Safety is drawn before the figures are here, because its two controls never wait for them, and
-#: on a device's first visit nothing tells that a halt is in force. The red bar then comes in above. Later visits keep its place.
-WANTED = ("/safety halt 390", "first", 0.04)
+#: on a device's first visit nothing tells that a halt is in force (every day here has one: three losses, and on "halt" the red
+#: bar too). What says so then comes in above. Later visits keep its place.
+WANTED = ("/safety ", "first", 0.07)
 SIZES = [(390, 1400), (1440, 1400)]
 PAGES = ["/", "/positions", "/positions?show=closed", "/positions/140", "/activity", "/rule/rules", "/rule/lists", "/rule", "/safety", "/more",
          "/results", "/settings", "/how", "/start", "/profiles/custom"]
@@ -49,7 +56,7 @@ new PerformanceObserver((l) => { for (const e of l.getEntries()) { if (e.hadRece
     const own = (y) => y.tagName.toLowerCase() + (y.id ? '#' + y.id : '') + (typeof y.className === 'string' && y.className ? '.' + y.className.trim().split(/\\s+/).slice(0, 2).join('.') : '');
     const up = x.parentElement; return (up ? own(up) + ' > ' : '') + own(x) + ' "' + (x.textContent || '').trim().slice(0, 28) + '"'; };
   window.__moves.push({ t: Math.round(e.startTime), v: e.value, s: e.sources.map((s) => ({ n: name(s.node),
-    dy: Math.round(s.currentRect.y - s.previousRect.y), dx: Math.round(s.currentRect.x - s.previousRect.x), dh: Math.round(s.currentRect.height - s.previousRect.height), y: Math.round(s.previousRect.y) })) }); } })
+    dy: Math.round(s.currentRect.y - s.previousRect.y), dx: Math.round(s.currentRect.x - s.previousRect.x), dh: Math.round(s.currentRect.height - s.previousRect.height), y: Math.round(s.previousRect.y), was: s.previousRect.height })) }); } })
   .observe({ type: 'layout-shift', buffered: true });"""
 
 
@@ -90,7 +97,16 @@ class HaltMock(LoadMock):
         return {**super().overview(run_id), "halts_today": self.halts()}
 
 
-MOCKS = {"calm": LoadMock, "halt": HaltMock}
+#: the days: the mock and the moment. "early" is before the market opens and "evening" after it closed: the extended-hours lines
+#: are only there then (the owner's recording of 24 Dec 2026, 04:34 in New York, showed what the check at 12:40 could not see)
+MOCKS = {"calm": (LoadMock, mc.OPEN), "halt": (HaltMock, mc.OPEN), "early": (LoadMock, mc.OPEN.replace(hour=9, minute=34)), "evening": (LoadMock, mc.CLOSED)}
+
+
+def extended(mock) -> dict:
+    """/api/extended: a price for some of the stocks held, not for all, as early in the morning."""
+    at = mock_data.iso(mock.now - dt.timedelta(minutes=16))
+    return {"available": True, "as_of": mock_data.iso(mock.now), "window": "pre" if mock.now < mc.OPEN else "after", "feed": "delayed_sip",
+            "prints": [{"symbol": s, "price": round(m * 1.01, 2), "at": at} for s, _, _, m in mock.HELD[:2]]}
 
 
 def lateness(order: int):
@@ -103,11 +119,11 @@ def lateness(order: int):
 async def open_page(browser, dist, mock, path: str, w: int, h: int, order: int, first: set[str], kept: str | None, film: str | None = None) -> tuple[list[dict], str]:
     phone = w <= 760
     ctx = await browser.new_context(viewport={"width": w, "height": h}, is_mobile=phone, has_touch=phone, color_scheme="dark", service_workers="block")
-    await ctx.clock.set_fixed_time(mc.OPEN)
-    at = int((mc.OPEN - dt.timedelta(hours=8)).timestamp() * 1000)
+    await ctx.clock.set_fixed_time(mock.now)
+    at = int((mock.now - dt.timedelta(hours=8)).timestamp() * 1000)
     if kept:
         await ctx.add_init_script(f"if (!sessionStorage.kbseed) {{ sessionStorage.kbseed = 1; const k = {kept}; for (const n in k) localStorage.setItem(n, k[n]); localStorage.setItem('kb.lastLook.1', JSON.stringify({{ at: {at} }})); }}")
-    await ctx.add_init_script(mc.signed_in(mc.OPEN))
+    await ctx.add_init_script(mc.signed_in(mock.now))
     await ctx.add_init_script(WATCH)
     late = lateness(order)
     waits = {"n": 0, "last": 0.0}  # answers on their way, and when the last one landed
@@ -128,7 +144,7 @@ async def open_page(browser, dist, mock, path: str, w: int, h: int, order: int, 
                     await after(late(fn, 1.6))
                     body = json.dumps(mock.rpc(fn, args))
                 else:
-                    body = json.dumps(mock_data.session_blob(mc.OPEN))
+                    body = json.dumps(mock_data.session_blob(mock.now))
                 return await route.fulfill(status=200, content_type="application/json", body=body)
             if not url.startswith(audit.APP):
                 return await route.abort()
@@ -136,6 +152,16 @@ async def open_page(browser, dist, mock, path: str, w: int, h: int, order: int, 
             if p == "/api/marks":
                 await after(late(p, 1.6))
                 return await route.fulfill(status=200, content_type="application/json", body=json.dumps(mock.marks()))
+            if p == "/api/extended":
+                await after(late(p, 1.6))
+                return await route.fulfill(status=200, content_type="application/json", body=json.dumps(extended(mock)))
+            if p == "/api/logo-domain":  # some stocks have none
+                sym = url.split("symbol=")[-1]
+                await after(late(url, 1.2))
+                return await route.fulfill(status=200, content_type="application/json", body=json.dumps({"domain": f"{sym.lower()}.example"})) if sym < "S" else await route.fulfill(status=404, body="")
+            if p == "/api/logo":  # one source in four has no picture: the next one is asked
+                await after(late(url, 1.2))
+                return await route.fulfill(status=200, content_type="image/png", body=LOGO) if random.Random(url).random() > 0.25 else await route.fulfill(status=404, body="")
             f = dist / p.lstrip("/")
             if p == "/" or not f.is_file():
                 f = dist / "index.html"
@@ -165,8 +191,8 @@ async def open_page(browser, dist, mock, path: str, w: int, h: int, order: int, 
 
 
 def seen(moves: list[dict]) -> list[dict]:
-    """The moves a person sees: something that was there is now MIN_PX or more away."""
-    out = [{**m, "s": [s for s in m["s"] if abs(s["dy"]) >= MIN_PX or abs(s["dx"]) >= MIN_PX]} for m in moves]
+    """The moves a person sees: something that was there (a row the browser had not drawn yet was nowhere) is now MIN_PX or more away."""
+    out = [{**m, "s": [s for s in m["s"] if s["was"] and (abs(s["dy"]) >= MIN_PX or abs(s["dx"]) >= MIN_PX)]} for m in moves]
     return [m for m in out if m["s"]]
 
 
@@ -185,7 +211,7 @@ async def main(a) -> int:
             async with gate:
                 rows, kept = [], None
                 for visit in ("first", "again"):
-                    moves, kept = await open_page(browser, dist, MOCKS[day]("running", mc.OPEN), path, *size, order, first, kept,
+                    moves, kept = await open_page(browser, dist, MOCKS[day][0]("running", MOCKS[day][1]), path, *size, order, first, kept,
                                                   f"{a.film}/{path.strip('/').replace('/', '-').replace('?', '-') or 'home'}-{day}-{size[0]}-{order}-{visit}" if a.film else None)
                     moves = seen(moves)
                     total = sum(m["v"] for m in moves)
@@ -195,13 +221,15 @@ async def main(a) -> int:
         jobs = [one(p, d, s, o) for p in pages for d in (a.days.split(",") if a.days else MOCKS) for s in sizes for o in range(a.orders)]
         for rows in await asyncio.gather(*jobs):
             for name, total, moves in rows:
-                bad = total > (WANTED[2] if name.startswith(WANTED[0]) and name.endswith(WANTED[1]) else LIMIT)
-                print(f"{'FAIL' if bad else 'ok  '} {total:.3f} {name}")
+                far = max((abs(s["dy"]) for m in moves for s in m["s"] if "chart-scale" not in s["n"]), default=0)
+                wanted = name.startswith(WANTED[0]) and name.endswith(WANTED[1])
+                bad = (far > MAX_PX and not wanted) or total > (WANTED[2] if wanted else LIMIT)
+                print(f"{'FAIL' if bad else 'ok  '} {total:.3f} {far:>3} px {name}")
                 if bad:
                     fails.append(name)
                 if a.verbose:
                     for m in moves:
-                        print(f"        {m['t']:>5} ms {m['v']:.3f} " + " | ".join(f"{s['n']} y{s['y']} dy{s['dy']:+} dx{s['dx']:+}" for s in m["s"][:3]))
+                        print(f"        {m['t']:>5} ms {m['v']:.3f} " + " | ".join(f"{s['n']} y{s['y']} dy{s['dy']:+} dx{s['dx']:+}" for s in sorted(m["s"], key=lambda s: -abs(s["dy"]))[:3]))
         await browser.close()
     print(f"FAIL: {len(fails)} load(s) moved" if fails else "PASS: nothing moved while loading")
     return 1 if fails else 0
@@ -211,7 +239,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--dist", required=True)
     ap.add_argument("--only", help="comma-separated addresses")
-    ap.add_argument("--days", help="comma-separated: calm, halt")
+    ap.add_argument("--days", help="comma-separated: calm, halt, early, evening")
     ap.add_argument("--width", type=int)
     ap.add_argument("--orders", type=int, default=3, help="how many orders the answers come in")
     ap.add_argument("--jobs", type=int, default=8)

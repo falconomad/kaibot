@@ -95,7 +95,7 @@ export function Positions() {
               {shownOpen.map((o) => {
                 const key = openKey(o);
                 const w = openRowWords(o, { b, multiRule, exps, current, ext, today });
-                return <OpenRow key={key} rowKey={key} symbol={o.symbol} sub={w.sub} exp={w.exp} tag={w.tag} value={o.value} gain={o.gain} ext={w.ext}
+                return <OpenRow key={key} rowKey={key} symbol={o.symbol} sub={w.sub} exp={w.exp} tag={w.tag} value={o.value} gain={o.gain} ext={w.ext ?? (o.kind === "book" && (ext.state !== "hidden" || ext.waiting) ? "\u00a0" : null)}
                   day={o.kind === "book" ? o.day : undefined} note={o.kind === "book" ? o.note : null} book={o.kind === "book"} waiting={mk.waiting} from={from} onOpen={openSheet} />;
               })}
             </ListCard>}</div>}
@@ -114,7 +114,7 @@ export function Positions() {
         <PortfolioSeg at={showClosed ? "closed" : "open"} />
         <RunBadges run={run} />
         {open.some((o) => o.kind === "book") && <FreshNote f={fresh} what="Holdings" />}
-        {open.some((o) => o.kind === "book") && <ExtendedPot v={ext} />}
+        {!showClosed && open.some((o) => o.kind === "book") && <ExtendedPot v={ext} />}
         {line && <p className={`muted num ${line.ended ? "loss" : ""}`} style={{ margin: 0 }} title={`peak ${money(line.peak)}, now ${money(line.equity)}`}>{lineText(line)}</p>}
         {layout !== "wide" && ring}
       </section>

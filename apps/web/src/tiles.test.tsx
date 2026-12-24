@@ -45,8 +45,9 @@ describe("the tile", () => {
     TILES.TESTA = { bg: "#C8102E", pad: 0, sampled: true, from: "https://example.com/a.png" };
     META.TESTA = { logo: "https://example.com/a.png" };
     const html = renderToStaticMarkup(<StockBadge symbol="TESTA" size={36} />);
-    expect(html).toMatch(/^<span class="badge logo" style="width:39px;height:39px;flex:none;--tile-bg:#C8102E;--tile-pad:0%" aria-hidden="true"><img src="https:\/\/example.com\/a.png" alt="" width="39" height="39"/);
+    expect(html).toMatch(/^<span class="badge logo wait" style="width:39px;height:39px;flex:none;--tile-bg:#C8102E;--tile-pad:0%" aria-hidden="true"><img src="https:\/\/example.com\/a.png" alt="" width="39" height="39"/);
     expect(html).not.toContain('class="loaded"');
+    expect(css).toMatch(/\.badge\.wait \{/);
     expect(css).toMatch(/\.badge\.logo img \{[^}]*opacity: 0; transition: opacity/);
     expect(css).toMatch(/\.badge\.logo img \{ flex: none; width: calc\(100% - 2 \* var\(--tile-pad, 12%\)\)[^}]*max-width: none/);   // below 0: larger than the tile
     delete TILES.TESTA; delete META.TESTA;
@@ -75,8 +76,8 @@ describe("Activity", () => {
     const html = render(<Tape />, { ctx: ctxFor(run, { overview: ov as never }), seeds: [{ key: ["tape", 1], data: [fill], infinite: true }] });
     const rows = html.split('<button type="button" class="lc-row').slice(1);
     expect(rows).toHaveLength(2);
-    for (const r of rows) expect(r).toMatch(/^[^>]*>(?:<span class="sidetile">)?(<span class="(?:badge(?: logo)?|lc-chip[^"]*)")/);
-    expect(html).toContain('class="badge logo"');
+    for (const r of rows) expect(r).toMatch(/^[^>]*>(?:<span class="sidetile">)?(<span class="(?:badge(?: logo)?(?: wait)?|lc-chip[^"]*)")/);
+    expect(html).toContain('class="badge logo wait"');
     expect(html).toContain('class="lc-chip tn-amber"');
   });
 });

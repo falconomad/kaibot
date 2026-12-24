@@ -79,7 +79,7 @@ export function SectionHead({ children, count, countTone, action }: { children: 
   );
 }
 
-export interface CardFact { label: string; value: string; icon?: IconD; tone?: Tone; /** the value's own colour: an old check-in */ valueTone?: Tone }
+export interface CardFact { label: string; value: string; /** on its way: a grey bar in its place */ wait?: boolean; icon?: IconD; tone?: Tone; /** the value's own colour: an old check-in */ valueTone?: Tone }
 /** Three facts under a card's head. `widths`: the outer two fixed, as on the status card. */
 export function FactStrip({ facts, fixed = false }: { facts: CardFact[]; fixed?: boolean }) {
   const t = useTheme(), w = useWindowDimensions(), big = w.fontScale > 1.1, icons = w.width > 360 && !big;
@@ -89,7 +89,7 @@ export function FactStrip({ facts, fixed = false }: { facts: CardFact[]; fixed?:
         <View key={f.label} accessible accessibilityLabel={`${f.label}: ${f.value}`} style={[{ paddingTop: big ? t.space[2] : 11, paddingBottom: big ? t.space[2] : t.space[3], paddingLeft: i && !big ? 9 : 14, paddingRight: t.space[1], borderColor: t.c.line },
           i > 0 && (big ? { borderTopWidth: 1 } : { borderLeftWidth: 1 }), big ? { flexDirection: "row", justifyContent: "space-between", gap: t.space[3], paddingRight: 14 } : fixed && i !== 1 ? { width: i ? 112 : 106 } : { flex: 1, minWidth: 0 }]}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[1] }}>{f.icon && icons ? <Icon d={path(f.icon)} size={14} color={t.tone(f.tone ?? "grey").c} /> : null}<T size="cap" tone="text2" style={{ letterSpacing: -0.13 }}>{f.label}</T></View>
-          <T size="sm" weight="600" style={[{ fontSize: 14.5, lineHeight: 20, flexShrink: 1 }, f.valueTone && { color: t.tone(f.valueTone).c }]}>{f.value}</T>
+          {f.wait ? <View style={{ height: 20 * Math.min(w.fontScale, MAX_SCALE), justifyContent: "center" }}><Bar w={72} /></View> : <T size="sm" weight="600" style={[{ fontSize: 14.5, lineHeight: 20, flexShrink: 1 }, f.valueTone && { color: t.tone(f.valueTone).c }]}>{f.value}</T>}
         </View>))}
     </View>
   );

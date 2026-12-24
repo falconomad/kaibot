@@ -9,6 +9,7 @@ import { NEW_RULE, asNewRule, goOn, savedPath } from "@kaibot/shared/profiles/bu
 import { MAIN_RUN, notFinished } from "@kaibot/shared/profiles/builder/words";
 import { useProfileList } from "@kaibot/shared/profiles/useProfileList";
 import { discarded } from "@kaibot/shared/rules";
+import { useRulesShape } from "@kaibot/shared/rulesshape";
 import { VIEW_ICON, ruleRow } from "@kaibot/shared/rulesview";
 import { useRunCtx } from "../run";
 import { useTheme } from "../theme";
@@ -18,12 +19,14 @@ import { ConfirmSheet } from "../ui/ConfirmSheet";
 import { Icon } from "../ui/Icon";
 import { Press } from "../ui/Press";
 import { Screen } from "../ui/Screen";
+import { Ghost } from "../ui/Skeleton";
 import { T } from "../ui/Text";
 import { Btn, Note } from "./parts";
 import { RulesHead } from "./RulesHead";
 import { LISTS, go, listHref, ruleHref } from "./nav";
 import { useRulesLibrary } from "./useRulesLibrary";
 
+const NO_RULES = "None yet. New rule takes you through it in 12 short steps, each already filled in.";
 const MORE = "M5 11 a1 1 0 1 0 .01 0 Z M12 11 a1 1 0 1 0 .01 0 Z M19 11 a1 1 0 1 0 .01 0 Z";
 
 export function RulesScreen() {
@@ -34,20 +37,28 @@ export function RulesScreen() {
   const { refetch } = q;
   const mine = list.filter((p) => p.kind === "custom"), live = mine.find((p) => p.active_run_id !== null), fresh = kept.filter((d) => d.id === null);
   const cards = (lib.data?.rules ?? []).filter((r) => !discarded(r)), lists = lib.data?.lists ?? [], count = mine.length + fresh.length;
+  const shape = useRulesShape(q.isPending || lib.isPending ? null : [count, cards.length, lists.length || 1]);
   return (
     <Screen onRefresh={() => Promise.all([lib.refetch(), refetch()])} testID="rules">
       <RulesHead at="rules" />
 
       <ListCard label="Current rule">
         <ListRow to={live ? savedPath(live.id) : "/rule"} lead={<CardChip big icon={VIEW_ICON.trend} tone="violet" />} sub={live ? `Version ${live.version}` : exp ? experimentView(exp).text : "Paper only"}
-          title={<><T size="cap" tone="text2">Running on paper</T><T size="lg" weight="600">{live?.name ?? (q.isPending || (q.isError && !q.data) ? MAIN_RUN : "Trend momentum")}</T></>} />
+          title={<><T size="cap" tone="text2">Running on paper</T>{q.isPending ? <Ghost size="lg" weight="600">{MAIN_RUN}</Ghost> : <T size="lg" weight="600">{live?.name ?? (q.isError && !q.data ? MAIN_RUN : "Trend momentum")}</T>}</>} />
       </ListCard>
       <Button full primary label="New rule" icon={<Icon d="plus" size={18} color={t.c.onMain} />} onPress={() => go(NEW_RULE)} />
 
+      {/* drawn once, whole; until then the same groups in grey, as long as the last time (lib/rulesshape.ts) */}
+      {shape ? <>
+        <SectionHead>My rules</SectionHead>
+        {shape[0] ? <ListLoading rows={shape[0]} label="Loading your rules" /> : <Ghost size="cap">{NO_RULES}</Ghost>}
+        {shape[1] > 0 && <><SectionHead>My old rule cards</SectionHead><ListLoading rows={shape[1]} label="Loading your old rule cards" /></>}
+        <SectionHead>My stock lists</SectionHead><ListLoading rows={shape[2]} label="Loading your lists" />
+      </> : <>
       <SectionHead count={count ? String(count) : undefined}>My rules</SectionHead>
       {q.isPending ? <ListLoading rows={2} label="Loading your rules" />
         : q.isError && !fresh.length ? <StateCard icon="warn" tone="amber" title="Couldn't load your rules" action={<Btn label="Try again" onPress={() => { void refetch(); }} />}>{`${NAME} keeps trading.`}</StateCard>
-        : !count ? <Note>None yet. New rule takes you through it in 12 short steps, each already filled in.</Note>
+        : !count ? <Note>{NO_RULES}</Note>
         : <ListCard label="My rules">
           {fresh.map((d) => <ListRow key={d.key} icon={VIEW_ICON.pen} tone="blue" title={d.name ?? "Unnamed rule"} sub={notFinished(d.seen)} to={goOn(d)} end={<T size="sm" weight="600" tone="accent">Go on</T>}
             extra={<Press onPress={() => { setDrop(d); setAsk(true); }} accessibilityLabel={`More for ${d.name ?? "the unnamed rule"}`} style={{ width: 48, alignItems: "center", justifyContent: "center" }}><Icon d={MORE} size={20} stroke={3} /></Press>} />)}
@@ -56,7 +67,7 @@ export function RulesScreen() {
               sub={`${p.active_run_id !== null ? "Running on paper" : side ? "On paper beside the main run" : "Saved, not started"} · version ${p.version}${edit ? " · changes not saved" : ""}`} />); })}
         </ListCard>}
 
-      {/* each group waits for the ones above it (owner, 24 Dec 2026: nothing moves while a page loads) */}
+      {/* after useRulesShape's wait each group still comes after the ones above it (owner, 24 Dec 2026) */}
       {q.isPending ? null : lib.isPending ? <ListLoading rows={2} label="Loading your old rule cards" />
         : lib.isError && !lib.data ? <StateCard icon="warn" tone="amber" title="Couldn't load your old rule cards" action={<Btn label="Try again" onPress={() => { void lib.refetch(); }} />}>{`${NAME} keeps trading.`}</StateCard>
         : cards.length > 0 && <><SectionHead count={String(cards.length)}>My old rule cards</SectionHead>
@@ -69,6 +80,7 @@ export function RulesScreen() {
         {lists.map((l) => <ListRow key={l.id} to={listHref(l.name)} title={l.name} sub={`${l.size} stock${l.size === 1 ? "" : "s"}`} />)}
         {!lists.length && <ListRow to={`${LISTS}?new=1`} title="Make a list" sub="Your own stocks, for any rule" />}
       </ListCard></>}
+      </>}
 
       <ConfirmSheet open={ask} onClose={() => setAsk(false)} title={`Delete ${drop?.name ?? "this unfinished rule"}?`} kind="danger" confirm="Delete it" cancel="Keep it" onConfirm={() => { if (drop) dropDraft(drop.key); setAsk(false); }}>
         <T>It was never saved, so it cannot be brought back.</T>

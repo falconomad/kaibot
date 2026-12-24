@@ -4,6 +4,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { View, useWindowDimensions } from "react-native";
 import { NAME } from "@kaibot/shared/brand";
+import { wasRefused } from "@kaibot/shared/errorwords";
 import { PICKER_WORDS } from "@kaibot/shared/profiles/cards";
 import { FILTER_ASK, LEVEL_ORDER, REST, endLine, filterLive, filterText, levelFacts, levelSettings, levelTitle, netsLocked } from "@kaibot/shared/profiles/levels";
 import type { ProfileKind } from "@kaibot/shared/profiles/types";
@@ -86,7 +87,7 @@ function LevelScreen({ kind, s, back }: { kind: "guided" | "flexible"; s: Profil
         <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[3], paddingVertical: 11, paddingHorizontal: 14, borderWidth: 1, borderColor: t.c.line, borderRadius: 20, backgroundColor: t.c.surface }}>
           <CardChip icon={`${SHIELD} ${filterOn ? "M8.5 12 L11 14.5 L15.5 9.5" : "M4 4 L20 20"}`} tone={filterOn ? "green" : "amber"} />
           <View style={{ flex: 1, gap: t.space[1] }}><View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><T size="sm" weight="600">Market filter</T><T size="cap" tone="text2">{filterText(live, filterOn)}</T></View>{!filterOn && <RunBadge kind="filter" />}</View>
-          <Toggle on={filterOn} name={`Market filter. ${filterText(live, filterOn)}`} disabled={!live} onChange={(on) => { if (on) { setFilterOn(true); if (s.start.isError) s.start.reset(); } else setAsking(true); }} />
+          <Toggle on={filterOn} name={`Market filter. ${filterText(live, filterOn)}`} disabled={!live} onChange={(on) => { if (on) { setFilterOn(true); if (wasRefused(s.start.error)) s.start.reset(); } else setAsking(true); }} />
         </View>
       )}
       <StartFooter s={s} intent={{ kind, settings: levelSettings(kind, level, filterOn) }} />

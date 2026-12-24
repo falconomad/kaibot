@@ -6,6 +6,7 @@
 import { Back } from "../components/Back";
 import { useState } from "react";
 import type React from "react";
+import { wasRefused } from "../lib/errorwords";
 import type { Level } from "../lib/api";
 import { BOOK_LEVELS, LEVELS } from "../lib/model";
 import { FactStrip, ListRow } from "../components/Cards";
@@ -119,7 +120,7 @@ export function LevelPage({ kind, s, back }: { kind: "guided" | "flexible"; s: P
                 <span id="pf-mf-d" className="lc-sub">{filterText(live, filterOn)}</span>
                 {off && <RunBadge kind="filter" />}</span>
               <button type="button" role="switch" className="kb-tog" aria-checked={filterOn} aria-labelledby="pf-mf-h" aria-describedby="pf-mf-d"
-                disabled={!live} onClick={() => { if (filterOn) setAsking(true); else { setFilterOn(true); if (s.start.isError) s.start.reset(); } }}>
+                disabled={!live} onClick={() => { if (filterOn) setAsking(true); else { setFilterOn(true); if (wasRefused(s.start.error)) s.start.reset(); } }}>
                 <span aria-hidden="true" />
               </button>
             </div>

@@ -68,7 +68,7 @@ function Portfolio() {
         <PortfolioSeg at={v.showClosed ? "closed" : "open"} />
         <RunBadges run={run} />
         {held && <FreshNote f={v.fresh} what="Holdings" />}
-        {held && <ExtendedPot v={v.ext} />}
+        {held && !v.showClosed && <ExtendedPot v={v.ext} />}
         {v.line && <T tone={v.line.ended ? "down" : "text2"}>{lineText(v.line)}</T>}
         {/* only of a pot and a book that were read: all cash is a ring too, before the first booked close there is none */}
         {!v.showClosed && v.countKnown && pot !== null && pot > 0 && <ErrorBoundary name="Pot ring"><PotRing stocks={open.map((o) => ({ symbol: o.symbol, value: o.value, sector: secOf(o) }))} cash={Math.max(0, pot - invested)} pot={pot} limit={v.sectorLimit} note={v.limits} only={only} onOnly={setOnly} /></ErrorBoundary>}
@@ -82,7 +82,7 @@ function Portfolio() {
               <SectionHead action={open.length > 1 ? { label: `${PHONE_SORTS.find(([k]) => k === order)![1]} \u2304`, spoken: `Sort by, ${PHONE_SORTS.find(([k]) => k === order)![1]}`, onPress: () => setSorting(true) } : undefined}>Stocks</SectionHead>
               {rows.length > 0 && <ListCard label={!v.multiRule && v.expHeld ? `Open now · ${ruleName(v.expHeld.strategy)}: ${experimentTag(v.expHeld)}` : "Open now"}>
                 {rows.map((o) => <OpenRow key={openKey(o)} rowKey={openKey(o)} symbol={o.symbol} value={o.value} gain={o.gain} day={o.kind === "book" ? o.day : null} note={o.kind === "book" ? o.note ?? null : null} from={from} onOpen={onOpen}
-                  {...openRowWords(o, { b, multiRule: v.multiRule, exps, current: v.current, ext: v.ext, today: v.today })} />)}
+                  {...openRowWords(o, { b, multiRule: v.multiRule, exps, current: v.current, ext: v.ext, today: v.today })} keep={o.kind === "book" && (v.ext.state !== "hidden" || !!v.ext.waiting)} />)}
               </ListCard>}
               <Sheet open={sorting} onClose={() => setSorting(false)} title="Sort by" testID="sort-sheet"><ListCard>{PHONE_SORTS.map(([k, l]) => <ListRow key={k} title={l} selected={order === k} chevron={false} end={order === k ? <Icon d="check" size={18} color={t.c.accentText} /> : null} label={l} onPress={() => { buzz("tick"); setOrder(k); setSorting(false); }} />)}</ListCard></Sheet>
             </>
@@ -102,13 +102,13 @@ function Portfolio() {
   );
 }
 /** One open row, memoised on its figures and words: a new price redraws only the rows whose figures moved. */
-const OpenRow = memo(function OpenRow({ rowKey, symbol, sub, ext, exp, tag, value, gain, day, note, from, onOpen }: { rowKey: string; symbol: string; sub: string; ext: string | null; exp: string | null; tag: string | null;
+const OpenRow = memo(function OpenRow({ rowKey, symbol, sub, ext, exp, tag, keep, value, gain, day, note, from, onOpen }: { /** an extended-hours window: the line keeps its place while its price is on its way or there is none */ keep: boolean; rowKey: string; symbol: string; sub: string; ext: string | null; exp: string | null; tag: string | null;
   value: number; gain: number | null; day: number | null; note: string | null; from: string; onOpen: (key: string) => void }) {
   const p = day === null ? null : Math.round(day * 100) / 100, name = stockName(symbol);
   return (
     <StockRow symbol={symbol} name={name} sub={sub} flask={!!exp} onPress={() => onOpen(rowKey)}
       label={`${name}, ${money(value)}${gain !== null ? `, ${signedMoney(gain)}` : ""}${p !== null ? `, ${pct(p)} today` : ""}${note ? `, ${note}` : ""}, ${sub}${ext ? `, ${ext}` : ""}${exp ? `, ${exp}` : ""}${tag ? `, ${tag}` : ""}`}
-      more={<>{ext && <T size="cap" tone="text2">{ext}</T>}{tag && <PlanTag>{tag}</PlanTag>}</>}
+      more={<>{ext || keep ? <T size="cap" tone="text2">{ext ?? "\u00a0"}</T> : null}{tag && <PlanTag>{tag}</PlanTag>}</>}
       end={<><Tick end value={value} from={from}><T size="sm" weight="600">{money(value)}</T></Tick>{gain !== null && <Change v={gain} from={from}>{signedMoney(gain)}</Change>}
         {p !== null ? <Tick end value={p} from={from}><T size="cap" tone="text2"><Figure v={p} size="cap" weight="500">{pct(p)}</Figure>{` today${note ? ` · ${note}` : ""}`}</T></Tick> : note ? <T size="cap" tone="text2">{note}</T> : null}</>} />
   );

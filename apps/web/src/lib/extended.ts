@@ -70,16 +70,18 @@ export function printSession(at: number): ExtSession | null {
 export interface ExtRow { price: number; at: number; session: ExtSession; pct: number }
 export type ExtView =
   | { state: "hidden"; /** the first answer is on its way */ waiting?: boolean }
-  | { state: "none"; delayed: boolean }
+  | { state: "none"; delayed: boolean; /** no answer, or an old one: the line keeps its place and says so */ off?: boolean }
   | { state: "ok"; pot: number; delta: number; pct: number; at: number; session: ExtSession; delayed: boolean; traded: number; held: number;
       by: Record<string, Omit<ExtRow, "pct">> };
 
 /** What Home and Positions show (see the top of this file). `book` is only read. */
 export function extendedView(book: Book | null | undefined, ans: ExtAnswer | null | undefined, now = Date.now()): ExtView {
   const HIDDEN = { state: "hidden" } as const;
-  if (!ans || ans.window === null || extNow(now) === null || now - ans.at > EXT_STALE_MS) return HIDDEN;
+  if (extNow(now) === null) return HIDDEN;
   const base = book?.session ? book.equityReported ?? book.equity : null;
   if (!book?.session || base === null || !book.positions.length) return HIDDEN;
+  // the line's place was kept for the answer: it does not close again when there is none (owner, 24 Dec 2026: nothing jumps)
+  if (!ans || ans.window === null || now - ans.at > EXT_STALE_MS) return { state: "none", delayed: false, off: true };
   const after = closeAt(book.session);
   const by: Record<string, Omit<ExtRow, "pct">> = {};
   for (const sym of new Set(book.positions.map((p) => p.symbol))) {
@@ -108,8 +110,16 @@ export const sessionAt = (s: ExtSession, at: number) => `${SESSION_LABEL[s]} · 
 export const potLineText = (v: Extract<ExtView, { state: "ok" }>) =>
   `${sessionAt(v.session, v.at)}: pot ≈ ${money(v.pot)} (${pct(v.pct)} vs last close)`;
 
-/** A Positions row's line: "After hours · 18:42 ET: $161.20 (+0.36%)". */
-export const rowLineText = (r: ExtRow) => `${sessionAt(r.session, r.at)}: ${px(r.price)} (${pct(r.pct)})`;
+/** A Positions row's line, short enough for one line on a phone (its place is kept while it is on its way): "After hours
+ *  $161.20 (+0.36%)". The time stands once, in the pot's line above the list. */
+export const rowLineText = (r: ExtRow) => `${SESSION_LABEL[r.session]} ${px(r.price)} (${pct(r.pct)})`;
 
 export const THIN_NOTE = "Thin trading: few shares change hands outside the regular session, so these prices can jump. The pot stays at the last close.";
 export const NONE_TEXT = "No extended-hours trades yet";
+export const OFF_TEXT = "Extended-hours prices are not available right now";
+/** The two lines of the estimate, the same on the web and the phones. */
+export const extLines = (v: Exclude<ExtView, { state: "hidden" }>): [string, string] => [
+  v.state === "none" ? (v.off ? OFF_TEXT : NONE_TEXT) : `${potLineText(v)} · ${v.traded} of ${v.held} stocks traded`,
+  `Thin trading, estimate only${v.delayed ? " · 15 min delayed" : ""}. The pot stays at the last close.`];
+/** As long as the longest answer, so the place kept while it is on its way breaks into as many lines. */
+export const EXT_GHOST: [string, string] = extLines({ state: "ok", pot: 95_840.12, delta: 0, pct: 0.3, at: 0, session: "pre", delayed: true, traded: 20, held: 20, by: {} });

@@ -66,6 +66,8 @@ export const mayHaveArrived = (e: unknown) => read(e).message !== NOT_SENT && !r
 export const writeFailed = (e: unknown, refused: string): string => (mayHaveArrived(e) ? MAY_HAVE_ARRIVED : read(e).message === NOT_SENT ? NOT_SENT : refused);
 /** A no in plain words from the app itself, before anything was sent, or a server's no already put in words. */
 export const refusal = (words: string) => Object.assign(new Error(words), { code: "refused" });
+/** Such a no: nothing was done. An error without it may have arrived. */
+export const wasRefused = (e: unknown) => read(e).code === "refused";
 /** The words for a wrong or expired code, whatever Supabase's message (it says "Invalid TOTP code entered"). */
 export const WRONG_CODE = "That code didn't work. Codes change every 30 seconds: type the one your app shows now.";
 export function codeError(e: { code?: string; message: string }, where: Where = "device"): string {
