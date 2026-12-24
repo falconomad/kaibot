@@ -1,5 +1,6 @@
 // Results' answers and figures (kb_equity_series, kb_results_orders, kb_book, kb_book_closed): the state behind
 // pages/Results.tsx and the phone app's ResultsScreen. No DOM. The maths is lib/results.ts.
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { type Overview, type Run, api, optionalRpc } from "./api";
 import type { SeriesPoint } from "./book";
@@ -85,7 +86,7 @@ export function useResults(run: Run, overview: Overview | undefined, pick: Perio
     ended: !ended ? null : `This run ended on ${run.ended_on ? wdm(run.ended_on) : wdm(all[all.length - 1].session)}${line !== null && fig.maxBelow >= line - 0.05 ? `: the pot fell ${pct1(line)} below its peak.` : "."}`,
     /** the three facts under the chart */
     facts: [{ label: "Below peak", value: fig.maxBelow < 0.05 ? "At its peak" : `${pct1(fig.maxBelow)} at most` }, { label: "Run ends at", value: line === null ? "Not known yet" : pct1(line) },
-      { label: "Orders", value: nOrders === null ? (orderQ.isError ? "Not loaded" : "Loading…") : nOrders.bought + nOrders.sold ? `${nOrders.bought} in, ${nOrders.sold} out` : "None" }],
+      { label: "Orders", wait: nOrders === null && !orderQ.isError, value: nOrders === null ? (orderQ.isError ? "Not loaded" : "Loading…") : nOrders.bought + nOrders.sold ? `${nOrders.bought} in, ${nOrders.sold} out` : "None" }],
     same: fig.samePct === null ? "Same amount in SPY: not known for this run." : `Same amount in SPY: ${arrowPct(fig.samePct)}${fig.sameUsd === null ? "" : ` (${arrowMoney(fig.sameUsd)})`}.`,
     chart: { data: period.pts.map((p) => ({ session: p.session, pot: p.pot, spy: p.spy, ...(p.same !== null ? { spyMatched: p.same } : {}), ...(p.spyMissing ? { spyMissing: true } : {}) })),
       start: period.prev?.pot ?? run.amount_usd,
@@ -105,7 +106,12 @@ export const weekName = (w: Week, name: string) => `${name}${w.soFar ? " · so f
 /** What helped, what hurt: what each stock added in the period (lib/results.contributions). For a week or a month the
  *  book at the close before it is read too (kb_book with p_session). A check before anything is shown: the stocks must
  *  add up to the pot's change, give or take cash and costs; when they do not, no stock figure is shown rather than a wrong one. */
-export function useHelpedHurt(runId: number, r: { period: Period; orders: Order[] | null; book: ReturnType<typeof useResults>["book"]; orderQ: ReturnType<typeof useResults>["orderQ"]; fig: { potUsd: number } }) {
+export function useHelpedHurt(...of: Parameters<typeof helpedHurtOf>) {
+  const h = helpedHurtOf(...of), [late, setLate] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setLate(true), 4_000); return () => clearTimeout(t); }, []);
+  return { ...h, /** what stands under it may be drawn: this part has its height, or takes too long */ shown: late || h.state !== "loading" };
+}
+function helpedHurtOf(runId: number, r: { period: Period; orders: Order[] | null; book: ReturnType<typeof useResults>["book"]; orderQ: ReturnType<typeof useResults>["orderQ"]; fig: { potUsd: number } }) {
   const { period, orders, book: endBook, orderQ, fig: { potUsd } } = r;
   const at = period.prev?.session ?? null;
   const start = useQuery({ queryKey: ["book", runId, at], queryFn: () => api.bookAt(runId, at!), enabled: !!at, staleTime: STALE.immutable });

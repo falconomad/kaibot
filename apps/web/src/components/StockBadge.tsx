@@ -20,11 +20,11 @@ function useLogoDomain(symbol: string) {
   return hit;
 }
 
-/** Sample a loaded logo off the render path (when the browser is idle), then redraw the tile. */
+/** Sample a loaded logo off the render path (when the browser is idle), then draw the tile, with or without a sample. */
 function scheduleSample(key: string, img: HTMLImageElement, done: () => void) {
-  const run = () => { if (sampleAndStore(key, img)) done(); };
+  const run = () => { sampleAndStore(key, img); done(); };
   const idle = (globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
-  if (idle) idle(run, { timeout: 1000 }); else setTimeout(run, 0);
+  if (idle) idle(run, { timeout: 300 }); else setTimeout(run, 0);
 }
 
 /** The tile's two colours, as the CSS variables app.css's `.badge.ini` reads: dark, and light for the light theme. The
@@ -48,11 +48,11 @@ export function StockBadge({ symbol, size: base = 40, label = false, vt, whole =
   const found = useLogoDomain(symbol);
   const [failed, setFailed] = useState<string[]>([]);  // sources that did not load, so the next one is tried
   const [loaded, setLoaded] = useState(false);
-  const [, resampled] = useState(0);
   const box = { width: size, height: size, flex: "none" as const };
-  // Still looking the domain up: S7-14 (#1679) the stock's tinted initials, laid out at its size, never a blank white tile,
-  // and no image yet (no flash of another logo).
-  if (!found) return <Initials symbol={symbol} size={size} label={label} sr={sr} vt={vt} whole={whole} />;
+  // Still looking the domain up: a grey placeholder at the tile's size, and no image yet (no flash of another logo). The
+  // initials are only for a stock with no logo: letters that a logo then replaced read as a page still jumping (owner,
+  // 24 Dec 2026; it replaces S7-14's initials here).
+  if (!found) return <span className="badge wait" style={{ ...box, ...vt }} {...sr} />;
   const domain = found.domain;
   const src = logoSources(symbol, domain).find((s) => !failed.includes(s) && !isBroken(s));
   // the browser's samples are kept per tickerlogos domain, or per address for the other two sources
@@ -65,15 +65,15 @@ export function StockBadge({ symbol, size: base = 40, label = false, vt, whole =
   const kept = !!src && hasImage(src);   // loaded before on this page: drawn at once, no fade, no colour step
   if (src)
     return (
-      <span className="badge logo" style={{ ...box, "--tile-bg": tile.bg, "--tile-pad": `${tile.pad}%`, ...vt } as CSSProperties} {...sr}>
+      <span className={loaded || kept ? "badge logo" : "badge logo wait"} style={{ ...box, "--tile-bg": tile.bg, "--tile-pad": `${tile.pad}%`, ...vt } as CSSProperties} {...sr}>
         {/* P7-9 / X7-6: loaded from kaibo's own address (lib/logos.ts ownLogoUrl), so no CORS is needed for the colour */}
         <img key={src} src={ownLogoUrl(src)} alt="" width={size} height={size} loading={kept ? "eager" : "lazy"} decoding={kept ? "sync" : "async"}
           referrerPolicy="no-referrer" className={loaded || kept ? "loaded" : undefined}
           onLoad={(e: SyntheticEvent<HTMLImageElement>) => {
-            const img = e.currentTarget;
+            const img = e.currentTarget, show = () => setLoaded(true);
             keepImage(src, img);
-            if (!kept) setLoaded(true);
-            if (key && !own && !cachedTile(key) && firstSample(key)) scheduleSample(key, img, () => resampled((n) => n + 1));
+            // its colour first, then the picture: a logo that came in small on white and then grew was one more jump
+            if (key && !own && !cachedTile(key) && firstSample(key)) scheduleSample(key, img, show); else show();
           }}
           onError={() => { markBroken(src); setLoaded(false); setFailed((f) => [...f, src]); }} />
       </span>
