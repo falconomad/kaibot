@@ -39,7 +39,7 @@ export function HelpScreen() {
       <SectionHead>More</SectionHead>
       <ListCard>
         <ListRow icon="book" tone="blue" title="The words" sub={`What ${NAME}'s terms mean`} onPress={() => setOpen("words")} />
-        <ListRow icon="sliders" tone="violet" title="The rule it runs" sub="Trend momentum" to="/rule" />
+        <ListRow icon="sliders" tone="violet" title="The rule it runs" sub="What it buys and when it sells" to="/rule" />
         <ListRow icon="clock" tone="cyan" title="What it did today" sub="Activity" to="/activity" />
         <ListRow icon="safety" tone="green" title="Whether it is running and safe" sub="Safety" to="/safety" />
       </ListCard>

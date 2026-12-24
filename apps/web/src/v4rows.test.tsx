@@ -34,7 +34,7 @@ const book = (raw: unknown) => ({ key: ["book", 1], data: parseBook(raw, 1) });
 describe("Positions (v4, Holdings folded in)", () => {
   it("open: the day's positions and the multi-day book as rows, biggest first, with invested and share of the pot", () => {
     // the pot is the marked book's close_equity (equity_reported), here set to the run's 10,070
-    const html = render(<Positions />, { ctx: ctxFor(run, { overview: ov() }), seeds: [book({ ...RAW_BOOK, mtm: { ...RAW_BOOK.mtm, equity_reported: 10070 } })] });
+    const html = render(<Positions />, { ctx: ctxFor(run, { overview: ov() }), seeds: [book({ ...RAW_BOOK, mtm: { ...RAW_BOOK.mtm, equity_reported: 10070 } }), { key: ["runProfile", 1], data: null }] });
     const t = text(html);
     expect(t).toContain("Portfolio 5 open · $5,121.70 invested");
     expect(t).toContain("NVIDIA NVDA · 10 shares · in at $200.00 $2,070.00 +$70.00");
@@ -42,6 +42,12 @@ describe("Positions (v4, Holdings folded in)", () => {
     expect(t).toContain("Apple AAPL · Trend momentum · 4 shares");
     // S7-21: the limits are said once, under the ring
     expect(t).toMatch(/Largest sector: .+% of 40% allowed · Largest stock: \w+ [\d.]+% of \d+% allowed/);
+    // a Custom run's own caps; while the profile is not read, no limit is named
+    const line = (seeds: Parameters<typeof render>[1]) => /Largest sector: [^·]+ · Largest stock: \w+ [\d.]+%( of \d+% allowed)?(, its limit is off)?/.exec(text(render(<Positions />, seeds)))![0];
+    const at = (...more: { key: unknown[]; data: unknown }[]) => ({ ctx: ctxFor(run, { overview: ov() }), seeds: [book(RAW_BOOK), ...more] }) as never;
+    expect(line(at())).not.toMatch(/allowed|limit/);
+    expect(line(at({ key: ["runProfile", 1], data: { run_id: 1, profile: { id: 4, kind: "custom", name: "Mine", current: { settings: { max_name_pct: 25, max_sector_pct: false }, effective: {}, nets_off: [], market_filter_off: false } } } })))
+      .toMatch(/^Largest sector: .+%, its limit is off · Largest stock: \w+ [\d.]+% of 25% allowed$/);
     expect(t).not.toContain("is an experiment"); // S7-8 (#1648): said once, on Home and Rule; the header pill opens it here
     // owner, 23 Dec 2026: Safety says that stops and books are well; here they show only when something is wrong
     expect(html).not.toMatch(/book-strip|Safety stops|Match the broker/);

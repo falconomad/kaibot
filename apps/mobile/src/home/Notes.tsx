@@ -139,7 +139,7 @@ function NoticeRow({ n, data }: { n: Notice; data: Notices }) {
           <T>{LISTING_WHY}</T>
           {n.first_eligible && <T>{`Its rules could first look at ${n.symbol} ${noticeUntil(n.session, n.first_eligible)}.`}</T>}
           <View><KV k="First day of trading" first>{`${dayName(n.session)}${w === "next" || w === "later" ? " (expected)" : ""}`}</KV>{eligibleRows(n).map(([k, v]) => <KV key={k} k={k}>{v}</KV>)}</View>
-          <T tone="text2">{"The earliest dates, not a forecast. Trend momentum looks only at S&P 500 companies, and a new company can join the index after 12 months of trading at the earliest."}</T>
+          <T tone="text2">{"The earliest dates, not a forecast. The standard rule looks only at S&P 500 companies, and a new company can join the index after 12 months of trading at the earliest."}</T>
           {n.alsoBigDay && <T tone="text2">{`${NAME} is also recording how the rest of the market moves ${w === "today" ? "today" : "on its first day"}.`}</T>}
         </> : <>
           <T>{BIG_DAY_WHY}</T>

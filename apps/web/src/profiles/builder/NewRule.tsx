@@ -1,4 +1,4 @@
-// New rule (approved designs, 23 Dec 2026): say the idea in a sentence, or start from an empty rule, the rule that runs today,
+// New rule (approved designs, 23 Dec 2026): say the idea in a sentence, or start from an empty rule, the standard rule,
 // an old rule card or an example. Every way makes a draft on this device; nothing is saved or started here.
 import "../profiles.css";
 import "../custom/custom.css";
@@ -57,7 +57,7 @@ export function NewRule() {
         </Card></div>
         <div className="bld-part"><h2>{from ? `Start with your list ${from.name}` : "Or start from"}</h2><div className="bld-picks">
           {way(ICONS.plus, "An empty rule", "Go through the 12 steps yourself", () => go.start(from ? { universe: "list", universe_list_id: from.id } : {}, null))}
-          {way(ICONS.trend, "Trend momentum", "The rule that runs today, yours to change", () => go.start({}, "My trend momentum"))}
+          {way(ICONS.trend, "Trend momentum", "The standard rule, yours to change", () => go.start({}, "My trend momentum"))}
           {old.length > 0 && way(ICONS.doc, "One of my old rule cards", `${old.length} saved`, () => setOpen(open === "card" ? null : "card"), open === "card")}
           {open === "card" && <div className="bld-picks bld-in">{old.map((r) => way(ICONS.doc, r.name, `${r.fields.signals.length} signal${r.fields.signals.length === 1 ? "" : "s"}, ${r.fields.cadence}`, () => go.start(fromCard(r.fields), r.name), undefined, r.id))}</div>}
           {way(ICONS.calm, "A ready example", "Calm stocks, strong year, steady rise and more", () => setOpen(open === "example" ? null : "example"), open === "example")}

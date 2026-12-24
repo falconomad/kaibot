@@ -38,7 +38,7 @@ export const WORDS: Record<string, Words> = {
   daily_loss_pct: { label: "Daily loss cap", sentence: `After a day this bad, ${NAME} stops buying until the next day. It does not sell.`,
     risk: `Without it, ${NAME} keeps buying on a very bad day. Only the run end still stops it, if that is on.` },
   pass_cap: { label: "Orders per pass", sentence: "A backstop: at most 120 orders in one decision." },
-  net_failsafe_stops: { label: "Emergency stops", sentence: "Only for rules tested with stop orders. Trend momentum and 12-1 momentum band were not: they sell by their list, so this net does nothing for them.",
+  net_failsafe_stops: { label: "Emergency stops", sentence: "Only for rules tested with stop orders. The rules here were not: they sell by their list, so this net does nothing for them.",
     risk: `A rule with stop orders would have nothing under its stocks while ${NAME} is quiet.` },
   net_watchdog: { label: "Backup guard", sentence: `A separate process watches ${NAME} and acts if it goes quiet. Main run only.`,
     risk: `Without the backup guard, nobody acts if ${NAME} freezes during the day until the last-resort stop, 4 minutes before the close.` },

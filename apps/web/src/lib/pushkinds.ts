@@ -19,8 +19,8 @@ export const PUSH_DRY_RUN = "Trial mode: notifications are written down but not 
 export const QUIET_NOTE = "Your time. What comes in quiet hours waits until they end; a reminder that would be late is dropped.";
 export type Category = (typeof CATEGORIES)[number]["id"];
 export const DEFAULT_CATEGORIES: Category[] = CATEGORIES.map((c) => c.id);
-/** The settings screen says it plainly: a large send means many notifications (up to 54 orders on a Wednesday). */
-export const MANY_ORDERS = "A large send means many notifications: up to one per order, so as many as 54 on a Wednesday. Turn off \"Each order\" and keep the summary if that is too many.";
+/** The settings screen says it plainly: a large send means many notifications (up to 54 orders in one day). */
+export const MANY_ORDERS = "A large send means many notifications: up to one per order, so as many as 54 in one day. Turn off \"Each order\" and keep the summary if that is too many.";
 
 /** The phone's own time zone, for its quiet hours. */
 export function deviceZone(): string {

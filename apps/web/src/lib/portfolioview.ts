@@ -12,6 +12,8 @@ import { exitText, ruleName } from "./explain";
 import { type ExtView, extRow, rowLineText } from "./extended";
 import { dateEt, day, money, px, shares } from "./fmt";
 import { BOOK_LEVELS } from "./model";
+import { type OwnLimits, ownLimits } from "./rule";
+import type { RunProfile } from "../profiles/types";
 import { type Plan, type PlanOrder, type Sold, STATE_TEXT, buyText, reasonText, rowTag, sectorText, soldQtyText } from "./multiday";
 import { carriedText } from "./plantoday";
 import { RULE_WHAT } from "./rulewhat";
@@ -105,15 +107,20 @@ const fmtQty = (v: number | null) => (v === null ? "none" : shares(v));
 
 // ---------------------------------------------------------------- the level's limits, under the ring
 
-/** The two limits of a book in one line: the largest sector and the largest stock, each against its limit (lib/model
- *  BOOK_LEVELS). `near`: one stands at 90% of its limit or above it, said in words too. Null without holdings to weigh. */
-export function limitsLine(book: Book, level: Level | null): { text: string; near: boolean } | null {
+/** The run's own two limits, in percent (100: off): the level's (lib/model BOOK_LEVELS), a Custom run's own in their place. */
+export type BookCaps = Pick<OwnLimits, "namePct" | "sectorPct">;
+export const bookCaps = (level: Level | null, profile?: RunProfile["profile"]): BookCaps =>
+  ({ ...(level ? BOOK_LEVELS[level] : {}), ...(profile?.kind === "custom" ? ownLimits(profile.current.settings) : {}) });
+/** The two limits of a book in one line: the largest sector and the largest stock, each against its limit. `caps` null: not
+ *  known (yet), so nothing is said of a limit. `near`: one stands at 90% of its limit or above it, said in words too. Null
+ *  without holdings to weigh. */
+export function limitsLine(book: Book, caps: BookCaps | null): { text: string; near: boolean } | null {
   const w = sectorWeights(book), top = w?.sectors[0], big = w?.largest;
   if (!top || !big) return null;
-  const lim = level ? BOOK_LEVELS[level] : null;
-  const part = (name: string, pct: number, cap: number | undefined) => cap === undefined ? `${name} ${pct.toFixed(1)}%` : `${name} ${pct.toFixed(1)}% of ${cap}% allowed${pct > cap ? ", above the limit" : nearCap(pct, cap) ? ", near the limit" : ""}`;
-  return { text: `Largest sector: ${part(top.name, top.pct, lim?.sectorPct)} · Largest stock: ${part(big.symbol, big.pct, lim?.namePct)}`,
-    near: !!lim && (nearCap(top.pct, lim.sectorPct) || nearCap(big.pct, lim.namePct)) };
+  const near = (pct: number, cap?: number) => cap !== undefined && cap < 100 && nearCap(pct, cap);
+  const part = (name: string, pct: number, cap?: number) => cap === undefined ? `${name} ${pct.toFixed(1)}%` : cap >= 100 ? `${name} ${pct.toFixed(1)}%, its limit is off` : `${name} ${pct.toFixed(1)}% of ${cap}% allowed${pct > cap ? ", above the limit" : nearCap(pct, cap) ? ", near the limit" : ""}`;
+  return { text: `Largest sector: ${part(top.name, top.pct, caps?.sectorPct)} · Largest stock: ${part(big.symbol, big.pct, caps?.namePct)}`,
+    near: near(top.pct, caps?.sectorPct) || near(big.pct, caps?.namePct) };
 }
 
 // ---------------------------------------------------------------- a holding's sheet

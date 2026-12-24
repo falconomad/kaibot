@@ -16,12 +16,12 @@ export function steps(f: StopFacts, news: NewsMode = "watches"): { h: string; /*
     { h: "1. It looks at yesterday's closing prices", s: "Until they are in, it makes no new decision. Sales go on. Never a later price.", p: [
       `After each close ${NAME} fetches the day's closing prices for the stocks it follows. Until they are in, it makes no new decision. ${salesLine(f)}`,
       "It uses only prices that were known at the time of the decision, never a later one." ] },
-    { h: "2. One rule picks the stocks", s: "Trend momentum holds the strongest steady uptrends. A language model never picks a stock, a price, a size, a stop or the moment to sell.", p: [
-      "The rule running on paper is Trend momentum: it holds the stocks with the strongest steady uptrends and replaces them as the list changes. It decides on a fixed day of the week, not every day.",
+    { h: "2. One rule picks the stocks", s: "The standard rule, Trend momentum, holds the strongest steady uptrends. A language model never picks a stock, a price, a size, a stop or the moment to sell.", p: [
+      "The standard rule is Trend momentum: it holds the stocks with the strongest steady uptrends and replaces them as the list changes. A run with a rule of your own follows that one instead. A rule decides on its set days, not every day.",
       "The rule is a written formula. A language model never picks a stock, a price, a size, a stop or the moment to sell." ] },
     { h: "3. Fixed limits decide how much", s: "If a check fails, the order is made smaller or not sent. The engine can only tighten the limits.", p: [
       // #1334 g: the live rule's limits (W4-05), not the retired day rules' daily stop
-      "Every order passes a set of checks before it can go out: how much one stock may take of the pot, how much one sector and the whole book may hold, and how far the book may fall from its peak before the rule ends. Your level sets these.",
+      "Every order passes a set of checks before it can go out: how much one stock may take of the pot, how much one sector and the whole book may hold, and how far the book may fall from its peak before the rule ends. Your level sets these, or your own rule where it has its own.",
       "If a check fails, the order is made smaller or not sent. The limits can only be tightened, never loosened by the engine." ] },
     news === "watches" ? { h: "4. A language model reads the news", s: "It only watches for now: its opinion is recorded and changes no order.", p: [
       "Before the open a language model reads the news of the planned buys and says which it would hold back or halve. For now it only watches: the plan and the orders are the same with it or without it. Its opinions are recorded, to judge them later.",

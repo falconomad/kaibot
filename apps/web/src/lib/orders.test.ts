@@ -49,9 +49,9 @@ describe("#1325 orders from fills", () => {
     const o = groupOrders(DEC9, SOLD);
     const plan = parsePlan({ rules: [{ rule: "trend_momentum", fills_at_close_of: "2026-12-09", orders: [
       { symbol: "BIIB", action: "sell", shares_now: 9, shares_target: 0, state: "filled" }, { symbol: "PFE", action: "sell", shares_now: 140, shares_target: 0, state: "filled" }] }] });
-    expect(summaryText(daySummary(o, plan))).toBe("Weekly orders · 2 sold, 0 bought · all filled");
+    expect(summaryText(daySummary(o, plan))).toBe("Planned orders · 2 sold, 0 bought · all filled");
     expect(summaryText(daySummary(o, []))).toBe("2 sold, 0 bought"); // no plan for that day: not called weekly
-    expect(summaryText(daySummary(o, plan, 1))).toBe("Weekly orders · 2 sold, 0 bought · 1 not filled at the close");
+    expect(summaryText(daySummary(o, plan, 1))).toBe("Planned orders · 2 sold, 0 bought · 1 not filled at the close");
   });
   it("helpers", () => {
     expect(sharesText(1)).toBe("1 share");

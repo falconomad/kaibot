@@ -216,12 +216,12 @@ export function Health() {
         {loading ? <ListLoading rows={4} label="Loading this run" /> : <ListCard>
           {/* #1340: the level is changed on the Rule page, in a sheet with a confirmation and a receipt */}
           {live && run.level && <ListRow icon="gauge" tone="blue" title={`Level: ${LEVELS[run.level].name}`} sub="Changed on the Rule page" to="/rule" />}
-          {/* #1334 b: the weekly rule's decision (its last one and what comes next) */}
+          {/* #1334 b: the rule's decision (its last one and what comes next) */}
           {view?.decision && <SheetRow head={view.decision.head} line={view.decision.line} icon="cal" tone="cyan">
             <p>{view.decision.text}</p><div className="kv"><Rows rows={view.decision.rows} /></div></SheetRow>}
           {!!view && (view.shadow.length > 0 || view.failing.length > 0) && <ShadowRow reviews={view.shadow} failing={view.failing} />}
           {paper && <ListRow to="/settings?s=runs" icon="sliders" tone={KIND_TONE[profile.kind]} title={rp.isSuccess ? `Profile: ${profile.chip}` : "Profile"} sub={rp.isSuccess ? profileLine(profile) : rp.isError ? "It could not be read" : "Loading"} />}
-          <ListRow to="/rule#evidence" icon="trend" tone="violet" title="Rule" sub="Ten-year test and real-money mark" />
+          <ListRow to="/rule#evidence" icon="trend" tone="violet" title="Rule" sub="What it does and its record" />
           {h && <ListRow icon="list" title="Technical details" sub="Version, processes, AI cost, halts, log" expanded={tech} onPress={() => setTech(!tech)} />}
         </ListCard>}
         {h && !overview && view?.pending && <p className="muted" style={{ fontSize: "var(--t-sm)", margin: 0 }}>{view.pending}</p>}

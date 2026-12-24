@@ -1,5 +1,5 @@
 // New rule (the web's profiles/builder/NewRule.tsx; an idea made settings, a start made a draft: idea.ts): say the idea in a
-// sentence, or start from an empty rule, the rule that runs today, an old rule card or an example. Every way makes a draft on
+// sentence, or start from an empty rule, the standard rule, an old rule card or an example. Every way makes a draft on
 // this phone; nothing is saved or started here.
 import { useMutation } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
@@ -48,7 +48,7 @@ export function NewRuleScreen() {
       </Card>
       <Part name={from ? `Start with your list ${from.name}` : "Or start from"}><View style={{ gap: t.space[2] }}>
         <PickCard role="button" icon={ICONS.plus} title="An empty rule" sub="Go through the 12 steps yourself" end={chevron()} onPress={() => start(from ? { universe: "list", universe_list_id: from.id } : {}, null)} />
-        <PickCard role="button" icon={ICONS.trend} title="Trend momentum" sub="The rule that runs today, yours to change" end={chevron()} onPress={() => start({}, "My trend momentum")} />
+        <PickCard role="button" icon={ICONS.trend} title="Trend momentum" sub="The standard rule, yours to change" end={chevron()} onPress={() => start({}, "My trend momentum")} />
         {old.length > 0 && <PickCard role="button" icon={ICONS.doc} title="One of my old rule cards" sub={`${old.length} saved`} end={chevron(open === "card")} onPress={() => setOpen(open === "card" ? null : "card")} />}
         {open === "card" && <View style={inside}>{old.map((r) => <PickCard key={r.id} role="button" icon={ICONS.doc} title={r.name} sub={`${r.fields.signals.length} signal${r.fields.signals.length === 1 ? "" : "s"}, ${r.fields.cadence}`} end={chevron()} onPress={() => start(fromCard(r.fields), r.name)} />)}</View>}
         <PickCard role="button" icon={ICONS.calm} title="A ready example" sub="Calm stocks, strong year, steady rise and more" end={chevron(open === "example")} onPress={() => setOpen(open === "example" ? null : "example")} />
