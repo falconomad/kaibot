@@ -310,24 +310,32 @@ def test_the_tail_test_against_a_known_answer():
     assert half["es_change"] == pytest.approx(-0.5) and half["es_interval"] == pytest.approx([-0.5, -0.5])
     none = ot.paired_tail(p, p, rows)
     assert none["es_change"] == 0 and none["dd_change"] == 0
-    assert ot.volcap_marks(none, {"active_change": 0.0})["outcome"] == "rejected"
-    assert ot.volcap_marks(half, {"active_change": -0.005})["outcome"] == "not rejected"
-    assert ot.volcap_marks(half, {"active_change": -0.011})["marks"]["active_return_over_a_point_worse"]
+    assert ot.volcap_marks(none, {"active_change": 0.0}, {"no_better": False})["outcome"] == "rejected"
+    assert ot.volcap_marks(half, {"active_change": -0.005}, {"no_better": False})["outcome"] == "not rejected"
+    worse = ot.volcap_marks(half, {"active_change": -0.011}, {"no_better": False})
+    assert worse["marks"]["active_return_over_a_point_worse"]
     wide = {**half, "es_interval": [-0.3, 0.01]}
-    assert ot.volcap_marks(wide, {"active_change": 0.0})["marks"]["interval_not_below_zero"]
+    assert ot.volcap_marks(wide, {"active_change": 0.0}, {"no_better": False})["marks"]["interval_not_below_zero"]
+    # Amendment 1: holding less, without any timing, does the same: rejected
+    got = ot.volcap_marks(half, {"active_change": 0.0}, {"no_better": True})
+    assert got["outcome"] == "rejected" and got["marks"]["no_better_than_holding_less"]
     got = ot.paired_active(p + 0.0001, p, rows)
     assert got["active_change"] == pytest.approx(0.0252) and got["active_interval"] == pytest.approx([0.0252] * 2)
 
 
 def test_the_forecast_test_by_hand():
-    got = ot.forecast_test([0.10, 0.20], {"shrunk": [0.12, 0.20], "atr_sum": [0.14, 0.24]})
-    assert got["error"] == pytest.approx({"shrunk": 0.01, "atr_sum": 0.04})
+    got = ot.forecast_test([0.10, 0.20], {"shrunk": [0.12, 0.20], "atr_sum": [0.14, 0.24],
+                                         "past_60_days": [0.13, 0.20]})
+    assert got["error"] == pytest.approx({"shrunk": 0.01, "atr_sum": 0.04, "past_60_days": 0.015})
     assert got["bias"]["atr_sum"] == pytest.approx(0.04) and got["improvement"] == pytest.approx(0.75)
     assert ot.riskshare_marks(got, 1.2, 0.05)["outcome"] == "not rejected"
     assert ot.riskshare_marks(got, 1.21, 0.5)["outcome"] == "rejected"
     assert ot.riskshare_marks(got, 1.0, 0.049)["outcome"] == "no effect"
-    assert ot.riskshare_marks({"improvement": 0.09}, 1.0, 0.5)["outcome"] == "rejected"
-    assert ot.riskshare_marks({"improvement": None}, 1.0, 0.5)["outcome"] == "rejected"
+    assert ot.riskshare_marks({**got, "improvement": 0.09}, 1.0, 0.5)["outcome"] == "rejected"
+    assert ot.riskshare_marks({"improvement": None, "error": {}}, 1.0, 0.5)["outcome"] == "rejected"
+    # Amendment 1: no better than the book's own past 60 days (here: exactly as good) is rejected
+    same = {**got, "error": {**got["error"], "past_60_days": got["error"]["shrunk"]}}
+    assert ot.riskshare_marks(same, 1.0, 0.5)["marks"]["no_better_than_the_past_60_days"]
     net = [0.5] + [0.01, -0.01] * 10
     assert ot.realised(net, 0) == pytest.approx(np.std(net[1:], ddof=1) * math.sqrt(252))
     assert ot.realised(net, 1) is None  # not all twenty sessions are there
@@ -359,7 +367,7 @@ def test_the_script_logs_four_trials_first_and_writes_both_reports(script, tmp_p
     assert logged and all(logged), "the rows are in the registry before a mark is computed"
     assert len(rows) == 9 and sum(r["n_trials"] for r in rows) == 4
     assert {r["strategy"] for r in rows if r["n_trials"]} == {rule} and all(r["cost_model"] == "v2" for r in rows)
-    assert all("daily_active_sharpe_ann" in r["metrics"] for r in rows)
+    assert all(("daily_active_sharpe_ann" in r["metrics"]) == bool(r["n_trials"]) for r in rows)
     assert out["judgement"]["outcome"] in ("rejected", "no effect", "not rejected") and out["provisional"]
     s6 = out["gate_v3_sleeve"]["marks"]["s6"]["numbers"]
     assert len(s6["declared"]) == 3 and not s6["undeclared"] and None not in s6["results"].values()

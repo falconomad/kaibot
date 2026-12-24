@@ -158,8 +158,8 @@ def main(argv: list[str] | None = None) -> dict:
                            "priced_at": "open" if fill == "stress" else a.fill, **st,
                            "turnover": rr.turnover(r.book.daily), "cost_bp_per_side": near.cost_bp(r),
                            "runtime_s": round(time.time() - t, 1)})
-        print(f"  {label}: CAGR {st['cagr_pct']}%, max drawdown {st['max_drawdown_pct']}%, "
-              f"{runs[label][1]['runtime_s']}s", flush=True)
+        # no result on screen before the rows are in the registry (Amendment 1, item 1)
+        print(f"  {label}: done, {runs[label][1]['runtime_s']}s", flush=True)
 
     rule, parent = TrendMomentumEnsemble(), mom.VERSIONS[PARENT]
     one("rule|1x", rule, n_trials=1)
@@ -208,7 +208,8 @@ def main(argv: list[str] | None = None) -> dict:
                                                         "priced_at": row["priced_at"], "cost_multiple": row["cost"]},
                 "window": window,
                 "metrics": {"cagr_pct": row["cagr_pct"], "daily_sharpe_ann": row["sharpe"],
-                            trials_mod.ACTIVE_SHARPE: g3.active_sharpe_ann(gate, of, account(label), bills),
+                            **({trials_mod.ACTIVE_SHARPE: g3.active_sharpe_ann(gate, of, account(label), bills)}
+                               if row["n_trials"] else {}),
                             "max_drawdown_pct": row["max_drawdown_pct"], "turnover": row["turnover"]}})
     reg = trials_mod.load(trials_file=trials_path) if trials_path is not None else None
     rep = g3.evaluate_sleeve(gate, rule=RULE, account=account("rule|1x", control=control),

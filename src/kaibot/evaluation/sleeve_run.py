@@ -140,7 +140,8 @@ def log_trials(s: Setup, path: Path, tag: str, run_at, rule_of: Callable[[str], 
             "universe_mode": s.universe, "code_sha": code_sha(), "prereg_sha256": shas[rule], "gate_sha": s.gate.sha,
             "n_trials": row["n_trials"], "params": {**params, "cost_multiple": row["cost"]}, "window": s.window,
             "metrics": {"cagr_pct": row["cagr_pct"], "daily_sharpe_ann": row["sharpe"],
-                        trials_mod.ACTIVE_SHARPE: g3.active_sharpe_ann(s.gate, rule, account(s, label), bills),
+                        **({trials_mod.ACTIVE_SHARPE: g3.active_sharpe_ann(s.gate, rule, account(s, label), bills)}
+                           if row["n_trials"] else {}),
                         "max_drawdown_pct": row["max_drawdown_pct"], "turnover": row.get("turnover")}})
 
 

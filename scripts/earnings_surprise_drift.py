@@ -141,7 +141,10 @@ def run_filter(s: sr.Setup, reports: pd.DataFrame, column: dict[str, str]) -> tu
         sr.play(s, f"book|start{o}", book, late=o)
         sr.play(s, f"filter|start{o}", filtered(), late=o)
     sr.play(s, "bound|exact_dates", filtered(exact_from(events, days), f"{BOOK}~exact_report_dates"))
-    return {"taken_off_the_list": len(main_rule.stopped), "stocks_with_reports": len(events),
+    bought = {(s.data.dates[f["i"]].astype(object), f["symbol"]) for f in s.runs["book|1x"][0].fills
+              if f["side"] == "buy"}
+    return {"taken_off_the_list": len(main_rule.stopped),
+            "buys_stopped": sum(x in bought for x in main_rule.stopped), "stocks_with_reports": len(events),
             "reports": int(sum(len(v) for v in events.values()))}, "filter|1x"
 
 
@@ -230,12 +233,14 @@ def main(argv: list[str] | None = None) -> dict:
     if a.variant == FILTER:
         marks = filter_marks(s, g3.control_offsets(s.gate))
         diff = paired_difference(s.gate, sr.account(s, "filter|1x").net, sr.account(s, "book|1x").net)
-        ok = all(m["met"] for m in marks.values()) and coverage["taken_off_the_list"] > 0  # nothing taken off: no test
+        ok = all(m["met"] for m in marks.values()) and coverage["buys_stopped"] > 0  # else no test
         out |= {"filter_marks": marks, "paired_difference": diff, "passes_as_a_filter": ok}
         lines = [f"| {k} | {m['filter']:.4f} | {m['book']:.4f} | {'holds' if m['met'] else 'FAILS'} |"
                  for k, m in marks.items()]
-        text = (f"# {RULE}: {FILTER}\n\n**{'Passes' if ok else 'Does not pass'} as a filter.** It took "
-                f"{coverage['taken_off_the_list']} candidates off the buy list. Fill: {source['fill']}"
+        head = "Not worse in this sample, unproven" if ok else "Does not pass as a filter"
+        text = (f"# {RULE}: {FILTER}\n\n**{head}.** "
+                f"It stopped {coverage['buys_stopped']} buys the book alone made that session (and took "
+                f"{coverage['taken_off_the_list']} candidates off the list in all). Fill: {source['fill']}"
                 f"{'' if source['fill'] == 'at_1550' else ' (provisional: gate v3 asks for the 15:50 price)'}.\n\n"
                 "| Mark | With the filter | The book alone | |\n|---|---|---|---|\n" + "\n".join(lines) +
                 f"\n\nYearly difference {diff['per_year']:.2%}, 90% interval {diff['interval_90'][0]:.2%} to "

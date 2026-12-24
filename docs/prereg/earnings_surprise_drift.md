@@ -203,3 +203,16 @@ A refused run logs no trial. When the data exists, section 3 below applies as wr
 A true information ratio of 0.3 passes S4 at most 33% of the time in 7.7 years, and less with this family's count. For
 the filter, a yearly difference below about 1 point cannot be told from zero. Seen before this amendment: the recorded
 results of `trend_momentum` and of `post_earnings_week` (an active return of -1.37% a year), and the count tables above.
+
+## Amendment 2 (24 Dec 2026, backend-quant, before any run on real prices): after the independent check
+
+An independent validator read the file and the code on made-up data. No run of this rule on real prices exists. The filter and its three marks stay.
+
+1. **The number of buys it stopped** is the number of names taken off the list that the book without the filter bought in
+   that same session. Until now the code counted every candidate taken off, most of which would never have been bought.
+   With no such buy stopped the filter was not tested and does not pass. Both numbers are printed.
+2. **The words.** In a toy simulation a useless filter met the return and drawdown marks at 1x about 30% of the time.
+   Meeting all marks is therefore reported as "not worse in this sample, unproven", never as "passes".
+3. **S4's spread.** Runs that count 0 configurations (costs, fills, reference) no longer log an active-return Sharpe, so
+   the spread S4 measures comes from counted configurations only. Near copies of one run would have made that spread
+   smaller and S4 easier. The filter's one counted row is the only one of this run that enters it.

@@ -133,3 +133,11 @@ No run of this rule or of any low-beta portfolio is on record here, and none was
 the recorded results of `trend_momentum`, that large growth stocks led the index in most of the window, and the
 literature above. That knowledge speaks against the rule, and the rule was not bent to it: no filter, tilt or
 risk-adjusted mark was added to help it.
+
+## Amendment 1 (24 Dec 2026, backend-quant, before any run on real prices): after the independent check
+
+An independent validator read the file and the code on made-up data. No run of this rule on real prices exists. The rule, its neighbours and every mark stay.
+
+1. **S4's spread.** Runs that count 0 configurations (costs, fills, reference) no longer log an active-return Sharpe, so
+   the spread S4 measures comes from counted configurations only. Near copies of one run would have made that spread
+   smaller and S4 easier.

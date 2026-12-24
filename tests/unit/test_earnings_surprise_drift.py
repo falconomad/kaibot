@@ -307,7 +307,9 @@ def test_the_filter_run_logs_one_trial_and_acts(tmp_path, monkeypatch):
     rows = [json.loads(x) for x in (tmp_path / "t.jsonl").read_text().splitlines()]
     assert len(rows) == 17 and [r["label"] for r in rows if r["n_trials"]] == ["engine filter|1x"]
     assert {r["strategy"] for r in rows if "book" in r["label"]} == {"trend_momentum"}
-    assert out["coverage"]["taken_off_the_list"] > 0
+    c = out["coverage"]
+    assert c["taken_off_the_list"] > 0 and 0 <= c["buys_stopped"] <= c["taken_off_the_list"]
+    assert [r["label"] for r in rows if "daily_active_sharpe_ann" in r["metrics"]] == ["engine filter|1x"]
     m = out["filter_marks"]
     assert set(m) == {"b2_1x", "b2_2x", "drawdown_1x", "drawdown_2x", "b7"} and m["b7"]["offsets"] == [0, 5, 10, 15, 20]
     assert m["b2_1x"]["met"] is (m["b2_1x"]["filter"] >= m["b2_1x"]["book"])

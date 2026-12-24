@@ -137,3 +137,17 @@ cannot be shown at all: any yearly difference below about 1 point is noise.
 Known to the author: the parent's research-window results as listed in the volcap file, and A1 section 6, which
 showed on **synthetic** stocks that 30 equal-risk names carry about 3 independent bets and that book volatility doubles
 from correlation 0.3 to 0.8. Not known: any risk share, covariance or forecast error of the real book.
+
+## Amendment 1 (24 Dec 2026, backend-quant, before any run on real prices): after the independent check
+
+An independent validator read the file and the code on made-up data. No run of this rule on real prices exists. The rule and its neighbours stay. One mark is added; none is loosened.
+
+1. **A third rejection mark.** On made-up stocks even a constant forecast of 15% beat the ATR sum by 34% to 85%, so mark
+   1 can hardly fail. The rule is therefore also rejected when the mean error of the shrunk matrix is not below that of
+   the book's own past 60 days (forecast (a) above, until now only printed).
+2. **"No effect", counted strictly.** The 5% is the share of **all** weekly decisions (also those without holdings) at
+   which at least one stock was bought or held in fewer whole shares than the parent's book asks for. A cut that rounds
+   to no share is no effect.
+3. **S4's spread.** Runs that count 0 configurations (costs, fills, reference) no longer log an active-return Sharpe, so
+   the spread S4 measures comes from counted configurations only. Near copies of one run would have made that spread
+   smaller and S4 easier.

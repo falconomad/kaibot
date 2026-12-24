@@ -102,8 +102,11 @@ def overlay_summary(log: list[dict]) -> dict:
             for r in rows]
     # a cut is what the rule asked for (a scale below 1, a stock above its share), not a rounding to whole shares
     cut = [bool(r.get("cut")) or r.get("scale", 1.0) < 1.0 for r in rows]
+    fewer = [any(r["target"].get(s, 0) < q for s, q in r["parent"].items()) for r in rows]
     return {"decisions": len(log), "with_holdings": len(rows), "decisions_cut": int(sum(cut)),
-            "cut_share": float(np.mean(cut)) if cut else 0.0, "mean_kept": float(np.mean(held)) if held else None,
+            "cut_share": float(np.mean(cut)) if cut else 0.0,
+            "decisions_fewer_shares": int(sum(fewer)), "fewer_shares_share": sum(fewer) / max(len(log), 1),
+            "mean_kept": float(np.mean(held)) if held else None,
             "least_kept": float(np.min(held)) if held else None,
             "no_forecast": sum(1 for r in rows if r.get("forecast", 0) is None or r.get("shrinkage", 0) is None),
             "filled_cells_share": float(np.mean([r.get("filled", 0.0) for r in rows])) if rows else None}
@@ -140,7 +143,7 @@ def render(out: dict) -> str:
              f"{pct(act['rule|2x'] - act['parent|2x'])} | |",
              f"| Turnover a year | {out['turnover']['rule']:.2f} | {out['turnover']['parent']:.2f} | x "
              f"{out['turnover']['ratio']:.2f} | |", "",
-             f"Against the parent simply held at {c['share']:.0%} (the same average exposure, no timing; not judged): "
+             f"Against the parent simply held at {c['share']:.0%} (the same average exposure, no timing): "
              f"worst-5% loss {pct(c['es_change'], 1)}, interval {span(c['es_interval'])}. "
              + ("The size on top is **no better than simply holding less**." if c["no_better"] else
                 "The timing adds something beyond holding less."), "",
@@ -154,7 +157,7 @@ def render(out: dict) -> str:
                     for k in f["error"]], "",
                   f"Improvement of the shrunk matrix over the ATR sum: {pct(f['improvement'], 1)}, interval "
                   f"{span(f['interval'])}, {f['decisions']} decisions (left out: {f['left_out']}). The ATR sum assumes "
-                  "that every stock moves as one, so this mark is easy. "
+                  "that every stock moves as one, so that mark is easy; the past 60 days are the harder one. "
                   + ("The matrix **adds nothing over the book's own past 60 days**." if f["error"] and
                      f["error"]["shrunk"] >= f["error"]["past_60_days"] else
                      "The matrix also beats the book's own past 60 days.")]
@@ -275,8 +278,8 @@ def main(argv: list[str] | None = None) -> dict:
                 "params": {"size": row["size"], "fill": fill, "cost_multiple": row["cost"], "exposure_pct": CAP},
                 "window": window,
                 "metrics": {"cagr_pct": row["cagr_pct"], "daily_sharpe_ann": row["sharpe"],
-                            trials_mod.ACTIVE_SHARPE: g3.active_sharpe_ann(gate, rule if mine else PARENT,
-                                                                           account(label), bills),
+                            **({trials_mod.ACTIVE_SHARPE: g3.active_sharpe_ann(gate, rule, account(label), bills)}
+                               if row["n_trials"] else {}),
                             "max_drawdown_pct": row["max_drawdown_pct"], "turnover": row["turnover"]}})
         print(f"  {len(runs)} rows in {trials_path}", flush=True)
 
@@ -299,9 +302,9 @@ def main(argv: list[str] | None = None) -> dict:
     if rule == "trend_momentum_riskshare":
         actual, guess, left = forecasts(data, log, net.to_numpy(), i0, shape().window)
         forecast = {**ot.forecast_test(actual, guess), "left_out": left}
-        judgement = ot.riskshare_marks(forecast, turn["ratio"], cuts["cut_share"])
+        judgement = ot.riskshare_marks(forecast, turn["ratio"], cuts["fewer_shares_share"])
     else:
-        judgement = ot.volcap_marks(tail, paired_active)
+        judgement = ot.volcap_marks(tail, paired_active, flat)
 
     source = {"engine": "simbroker", "cost_model": COST_MODEL, "data_repairs": universe == "pit",
               "benchmark": "spy_total_return" if have_tr else "spy_price_only", "fill": fill,

@@ -116,3 +116,15 @@ clear even an uncorrected one-sided 10%. S1 is a point estimate that a rule with
 spread is weak too: the gap between two neighbours has an error of about 1.5 to 3 points a year, as large as the 1.2
 points this mark asks for, so the mark can be met or missed by luck. Averaging also makes the ensemble's lookback
 neighbours more alike by construction. The interval is printed so that nobody reads a narrow spread as proof.
+
+## Amendment 1 (24 Dec 2026, backend-quant, before any run on real prices): after the independent check
+
+An independent validator read the file and the code on made-up data. No run of this rule on real prices exists. The rule, its neighbours and every mark stay.
+
+1. **Nothing is shown early.** The script prints no return or drawdown before the trial rows are in the registry.
+2. **S4's spread.** Runs that count 0 configurations (costs, fills, reference) no longer log an active-return Sharpe, so
+   the spread S4 measures comes from counted configurations only. Near copies of one run would have made that spread
+   smaller and S4 easier.
+3. **How easily luck meets the primary metric.** In a toy simulation without any true difference in spread, the mark was
+   met by luck about 20% of the time, and 41% to 55% when the ensemble's runs are merely less noisy, which averaging
+   three scores makes likely. "Not rejected" is therefore weak evidence, and the report on the result must say so.

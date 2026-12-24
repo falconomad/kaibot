@@ -143,3 +143,15 @@ above) at every decision, but divide the dollars differently:
 Then at most 15% of equity a stock and 40% a sector (a sector above it is cut in proportion), whole shares, at least
 one; what a cap frees stays in cash. Re-divided at every weekly decision. They are not candidates: n_trials 0, no mark,
 and no one may choose either from this table. To propose one needs its own pre-registration that counts it as seen.
+
+## Amendment 1 (24 Dec 2026, backend-quant, before any run on real prices): after the independent check
+
+An independent validator read the file and the code on made-up data. No run of this rule on real prices exists. The rule and its neighbours stay. One mark is added; none is loosened.
+
+1. **A fourth rejection mark.** The validator showed on made-up returns that simply holding 85% of the parent, with no
+   timing at all, meets marks 1 to 3. The comparison "the same cut without timing" is therefore **judged**: the rule is
+   also rejected when the 90% interval of the change of expected shortfall against the parent held at the rule's own
+   average exposure is not wholly below zero.
+2. **S4's spread.** Runs that count 0 configurations (costs, fills, reference) no longer log an active-return Sharpe, so
+   the spread S4 measures comes from counted configurations only. Near copies of one run would have made that spread
+   smaller and S4 easier.

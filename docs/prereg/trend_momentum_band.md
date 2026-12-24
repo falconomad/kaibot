@@ -181,3 +181,14 @@ exit line, the tranches, the sizing formula and the five neighbours do not chang
     uncorrected one-sided 10%. S1 above zero is met about half the time by a rule without skill. Turnover is measured
     almost without error, so that is the question this run can answer.
 12. **Also in the report, judged by nothing:** `evaluation/diagnostics.py` for every run, and a table by calendar year.
+
+## Amendment 3 (24 Dec 2026, backend-quant, before any run on real prices): after the independent check
+
+An independent validator read the file and the code on made-up data. No run of this rule on real prices exists. The rule, its neighbours and every mark stay.
+
+1. **Nothing is shown early.** The script prints no return, drawdown or turnover before the trial rows are in the
+   registry, so a crash cannot leave a result seen but not counted.
+2. **The verdict of Amendment 2 item 9 is computed by the script** and stands first in the report, with its reasons.
+3. **S4's spread.** Runs that count 0 configurations (costs, fills, reference) no longer log an active-return Sharpe, so
+   the spread S4 measures comes from counted configurations only. Near copies of one run would have made that spread
+   smaller and S4 easier.

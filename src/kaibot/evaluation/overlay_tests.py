@@ -60,12 +60,14 @@ def paired_active(rule, parent, rows: np.ndarray, periods: int = mtm.PERIODS) ->
     return {"active_change": float(d.mean() * periods), "active_interval": _ends(d[rows].mean(axis=1) * periods)}
 
 
-def volcap_marks(tail: Mapping, active: Mapping) -> dict:
-    """The three rejection marks of docs/prereg/trend_momentum_volcap.md: True = the mark rejects."""
+def volcap_marks(tail: Mapping, active: Mapping, flat: Mapping) -> dict:
+    """The rejection marks of docs/prereg/trend_momentum_volcap.md: True = the mark rejects. `flat`: the comparison with
+    the parent simply held at the same average exposure (Amendment 1)."""
     change, ends = tail["es_change"], tail["es_interval"]
     marks = {"shortfall_not_a_tenth_lower": change is None or not change <= ES_CUT,
              "interval_not_below_zero": ends is None or not ends[1] < 0,
-             "active_return_over_a_point_worse": not active["active_change"] >= ACTIVE_WORSE}
+             "active_return_over_a_point_worse": not active["active_change"] >= ACTIVE_WORSE,
+             "no_better_than_holding_less": bool(flat["no_better"])}
     return {"marks": marks, "outcome": "rejected" if any(marks.values()) else "not rejected"}
 
 
@@ -98,7 +100,9 @@ def forecast_test(actual: Sequence[float], forecasts: Mapping[str, Sequence[floa
 def riskshare_marks(forecast: Mapping, turnover_ratio: float, cut_share: float) -> dict:
     """The marks of docs/prereg/trend_momentum_riskshare.md: True = the mark rejects."""
     better = forecast["improvement"]
+    e = forecast["error"]
     marks = {"forecast_not_a_tenth_better": better is None or not better >= ERROR_BETTER,
+             "no_better_than_the_past_60_days": not e or not e["shrunk"] < e["past_60_days"],
              "turnover_over_a_fifth_more": not turnover_ratio <= TURNOVER_MORE}
     outcome = "rejected" if any(marks.values()) else "no effect" if cut_share < CUTS_MIN else "not rejected"
     return {"marks": marks, "cut_share": cut_share, "outcome": outcome}

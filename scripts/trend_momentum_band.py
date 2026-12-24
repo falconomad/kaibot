@@ -67,6 +67,18 @@ def turnover_mark(mine: dict, ref: dict) -> dict:
     return out
 
 
+def rejected_because(turn: dict, rep: dict) -> list[str]:
+    """Amendment 2, item 9: what rejects the rule. Empty = not rejected."""
+    return [] + ([] if turn["met"] else ["turnover mark"]) + \
+        [m.upper() for m in ("s1", "s2", "s6") if not rep["marks"][m]["met"]]
+
+
+def verdict_line(because: list[str]) -> str:
+    if because:
+        return f"**Rejected: {', '.join(because)} not met** (Amendment 2, item 9).\n\n"
+    return "**Not rejected** (Amendment 2, item 9): at best evidence-based, not proven here.\n\n"
+
+
 def render(out: dict) -> str:
     t, f = out["turnover_mark"], out["at_1550"]
     lines = [f"Costs {out['source']['cost_model']}, near-close orders filled at: {out['source']['fill']}. "
@@ -147,8 +159,8 @@ def main(argv: list[str] | None = None) -> dict:
                            "turnover": rr.turnover(r.book.daily),
                            "turnover_invested": rr.turnover_invested(r.book.daily),
                            "cost_bp_per_side": near.cost_bp(r), "runtime_s": round(time.time() - t, 1)})
-        print(f"  {label}: CAGR {st['cagr_pct']}%, max drawdown {st['max_drawdown_pct']}%, turnover "
-              f"{runs[label][1]['turnover']:.2f} a year, {runs[label][1]['runtime_s']}s", flush=True)
+        # no result on screen before the rows are in the registry (Amendment 3, item 1)
+        print(f"  {label}: done, {runs[label][1]['runtime_s']}s", flush=True)
         return r
 
     base = TrendMomentumBand()
@@ -198,10 +210,9 @@ def main(argv: list[str] | None = None) -> dict:
                                                         "priced_at": row["priced_at"], "cost_multiple": row["cost"]},
                 "window": window,
                 "metrics": {"cagr_pct": row["cagr_pct"], "daily_sharpe_ann": row["sharpe"],
-                            # #702: the active-return Sharpe S4 takes its variance from
-                            trials_mod.ACTIVE_SHARPE: g3.active_sharpe_ann(
-                                gate, "trend_momentum" if label.startswith("reference") else RULE, account(label),
-                                bills),
+                            # #702: the active-return Sharpe S4 takes its variance from, for configurations that count
+                            **({trials_mod.ACTIVE_SHARPE: g3.active_sharpe_ann(gate, RULE, account(label), bills)}
+                               if row["n_trials"] else {}),
                             "max_drawdown_pct": row["max_drawdown_pct"], "turnover": row["turnover"],
                             "turnover_invested": row["turnover_invested"]}})
     reg = trials_mod.load(trials_file=trials_path) if trials_path is not None else None
@@ -210,6 +221,7 @@ def main(argv: list[str] | None = None) -> dict:
                              prereg=pre, source=source, registry=reg, first_run_at=run_at,
                              tbill=bills, as_of=run_at)
     turn = turnover_mark(runs["rule|1x"][1], runs["reference|trend_momentum"][1])
+    because = rejected_because(turn, rep)
     years = {k: rr.by_year(x["net"], x["exposure"], spy) for k in runs for x in [rr.series(runs[k][0])]}
     fills_1550 = near.fill_stats(rule_run, data) if a.fill == "at_1550" else None
     out = {"run_at": run_at.isoformat(timespec="seconds"), "code_sha": code_sha, "rule": RULE,
@@ -219,14 +231,16 @@ def main(argv: list[str] | None = None) -> dict:
            "data": info, "window": window, "control_runs": runs_ctl,
            "source": source, "rows": [row for _, row in runs.values()], "control": control,
            "minutes": minutes, "at_1550": fills_1550, "by_year": years,
+           "rejected": bool(because), "rejected_because": because,
            "turnover_mark": turn, "gate_v3_sleeve": rep, "runtime_s": round(time.time() - t0, 1)}
     out_dir = Path(a.out or data_dir / "reports")
     (out_dir / tag).mkdir(parents=True, exist_ok=True)
     for label, (r, _) in runs.items():
         pd.DataFrame(r.book.daily).to_csv(out_dir / tag / f"daily_{label.replace('|', '_')}.csv", index=False)
     (out_dir / f"{tag}.json").write_text(json.dumps(out, indent=1, default=str))
-    (out_dir / f"{tag}.md").write_text(g3.render_sleeve(rep) + "\n" + render(out))
-    print(f"sleeve: {rep['verdict']}; turnover mark {'holds' if turn['met'] else 'missed'}; report "
+    (out_dir / f"{tag}.md").write_text(verdict_line(because) + g3.render_sleeve(rep) + "\n" + render(out))
+    print(f"{'rejected' if because else 'not rejected'}; sleeve: {rep['verdict']}; "
+          f"turnover mark {'holds' if turn['met'] else 'missed'}; report "
           f"{out_dir / tag}.json ({out['runtime_s']}s)")
     out["file"] = str(out_dir / f"{tag}.json")
     return out
