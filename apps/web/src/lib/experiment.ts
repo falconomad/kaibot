@@ -11,7 +11,7 @@
 // Every field is untrusted jsonb: read through the parsers below, rendered as plain text.
 import type { Heartbeat } from "./api";
 import type { Halt } from "./api";
-import { EXPERIMENT_LABEL, RETIRED_TEXT, ruleStatus, ruleStatusText } from "./explain";
+import { EXPERIMENT_LABEL, RETIRED_TEXT, ruleStatus, ruleStatusText } from "./rulenames";
 import { dateWord } from "./fmt";
 
 export interface Experiment {

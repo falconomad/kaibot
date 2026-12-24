@@ -16,3 +16,10 @@ button.more-row.set-del:disabled { color: var(--text-3); cursor: not-allowed; }
 .set-del-why { margin: 0; font-size: var(--t-sm); }
 .set-del-actions { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-4); }
 .set-del-actions button { width: 100%; }
+/* what each level allows; here and not in app.css, so the first load does not carry it */
+.set-levels { list-style: none; margin: 0 0 var(--sp-2); padding: 0; }
+.set-levels li.on { background: var(--paper); margin: 0 calc(var(--sp-3) * -1); padding-left: var(--sp-3); padding-right: var(--sp-3); border-radius: var(--r-tag); }
+.set-levels li { padding: var(--sp-3) 0; border-top: 1px solid var(--line); } .set-levels li:first-child { border-top: 0; }
+.set-levels dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-1) var(--sp-4); margin: var(--sp-2) 0 0; font-size: var(--t-sm); }
+.set-levels dl div { display: flex; justify-content: space-between; gap: var(--sp-2); } .set-levels dl div:last-child { grid-column: 1 / -1; }
+.set-levels dt { color: var(--text-2); white-space: nowrap; } .set-levels dd { margin: 0; font-weight: 600; white-space: nowrap; }
