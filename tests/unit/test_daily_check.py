@@ -220,11 +220,24 @@ def test_a_late_volume_correction_of_the_newest_session_is_no_split(tmp_path, al
     alpaca.add("TABLE", raw, raw)
     alpaca.act("forward_split", symbol="TABLE", old_rate=1, new_rate=2, ex_date=DAYS[len(raw) - 1].isoformat(),
                process_date=DAYS[len(raw) - 1].isoformat())
-    v = dc.check_adjustment(stored(tmp_path, "LATE,LASTF,OLDER,REAL,TABLE"))[0].set_index("key")
+    # an old spin-off: this key's prices are adjusted by Alpaca's volume factor, so the corrected volume does harm
+    spun = adjusted(raw, other={DAYS[9]: 0.8})
+    spun[-1]["v"] = spun[-1]["v"] * 1.057
+    alpaca.add("SPUN", raw, spun)
+    v = dc.check_adjustment(stored(tmp_path, "LATE,LASTF,OLDER,REAL,TABLE,SPUN"))[0].set_index("key")
     assert v["verdict"].to_dict() == {"LATE": "ok", "LASTF": "ok", "OLDER": "mismatch", "REAL": "mismatch",
-                                      "TABLE": "mismatch", "SPY": "ok"}
+                                      "TABLE": "mismatch", "SPUN": "mismatch", "SPY": "ok"}
     assert v["split_basis_days"].to_dict() == {"LATE": 0, "LASTF": 0, "OLDER": 1, "REAL": len(raw) - 1,
-                                               "TABLE": len(raw) - 1, "SPY": 0}
+                                               "TABLE": len(raw) - 1, "SPUN": 1, "SPY": 0}
+
+
+def test_a_history_of_only_a_few_new_bars_keeps_its_volume_difference(tmp_path, alpaca):
+    raw = flat()[-4:]
+    late = [dict(b) for b in raw]
+    late[0]["v"] = late[0]["v"] * 1.05
+    alpaca.add("YOUNG", raw, late)
+    v = dc.check_adjustment(stored(tmp_path, "YOUNG"))[0].set_index("key")
+    assert v.loc["YOUNG", "split_basis_days"] == 1
 
 
 def test_coarsely_rounded_adjusted_prices_are_not_reported_as_missing_actions(tmp_path, alpaca):

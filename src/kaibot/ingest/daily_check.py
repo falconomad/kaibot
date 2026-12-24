@@ -192,9 +192,11 @@ def check_adjustment(store: DailyStore, keys: Sequence[str] | None = None) -> tu
         with np.errstate(divide="ignore", invalid="ignore"):
             sr = np.where((rv > 0) & (v > 0), v / rv / t_split[:, 0], np.nan)
         off = np.abs(sr - 1.0) > SPLIT_TOL
-        # a late correction of the newest volumes is no split: a split also moves the price or stands in the table
-        fresh = max(int(idx[-1]) + 1 - FRESH_SESSIONS, 0)
-        if not (split[fresh:] != 1.0).any() and not (idx[big + 1] >= fresh).any():
+        # A late correction of the newest volumes is no split: a split also moves the price or stands in the table.
+        # Only for a key without any price step: one with a step is adjusted by Alpaca's volume factor
+        # (`DailyPanel.adjusted`), which the corrected volume makes wrong. Not on a history of the newest bars only.
+        fresh = int(idx[-1]) + 1 - FRESH_SESSIONS
+        if fresh > int(idx[0]) and not len(big) and not (split[fresh:] != 1.0).any():
             off[fresh:] = False
         split_off = int(off.sum())
         verdict = ("mismatch" if len(big) or split_off else "noisy" if float(np.median(tol)) > NOISY else "ok")
