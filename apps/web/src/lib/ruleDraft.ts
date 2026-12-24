@@ -34,7 +34,7 @@ export type DraftAnswer =
   | { kind: "refused"; text: string }
   | { kind: "invalid" };
 export const NEEDS_PREFIX = `That needs something ${NAME} does not have`;
-export const DRAFTER_OFF = "The drafter is not switched on yet. You can fill in the five fields yourself.";
+export const DRAFTER_OFF = "The drafter is not switched on yet. You can fill in the steps yourself.";
 
 const obj = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null);
 const only = (o: Record<string, unknown>, keys: string[]) => Object.keys(o).every((k) => keys.includes(k));
@@ -125,7 +125,7 @@ export function draftError(e: unknown): string {
     const what = x.message ? `${x.message.charAt(0).toUpperCase()}${x.message.slice(1).replace(/[.\s]+$/, "")}. ` : "The drafter has used its allowance for now. ";
     const h = (x.hint ?? "").trim().replace(/[.\s]+$/, "");
     const when = !h ? "Try again later" : /^again\b/i.test(h) ? `Try ${h}` : `${h.charAt(0).toUpperCase()}${h.slice(1)}`;
-    return `${what}${when}, or fill in the five fields yourself`;
+    return `${what}${when}, or fill in the steps yourself`;
   }
   if (x?.code === "KB503") return "the drafter could not answer just now";
   if (x?.code === "42501") return "Only the owner can use the drafter";

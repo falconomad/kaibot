@@ -65,10 +65,10 @@ describe("draftFrom", () => {
 describe("draftError (the Edge Function's {code, message, hint})", () => {
   it("KB429 names the cap and shows its hint", () => {
     expect(draftError({ code: "KB429", message: "the drafter's 20 drafts for today are used", hint: "again tomorrow (New York time)" }))
-      .toBe("The drafter's 20 drafts for today are used. Try again tomorrow (New York time), or fill in the five fields yourself");
+      .toBe("The drafter's 20 drafts for today are used. Try again tomorrow (New York time), or fill in the steps yourself");
     expect(draftError({ code: "KB429", message: "the $150 AI allowance is used", hint: "it does not reset; the owner decides on more credit" }))
-      .toBe("The $150 AI allowance is used. It does not reset; the owner decides on more credit, or fill in the five fields yourself");
-    expect(draftError({ code: "KB429" })).toBe("The drafter has used its allowance for now. Try again later, or fill in the five fields yourself");
+      .toBe("The $150 AI allowance is used. It does not reset; the owner decides on more credit, or fill in the steps yourself");
+    expect(draftError({ code: "KB429" })).toBe("The drafter has used its allowance for now. Try again later, or fill in the steps yourself");
   });
   it("KB503, 42501 and 22023 in words", () => {
     expect(draftError({ code: "KB503", message: "anything" })).toBe("the drafter could not answer just now");

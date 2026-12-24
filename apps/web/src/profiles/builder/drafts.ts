@@ -7,8 +7,10 @@ import type { StepId } from "./model";
 
 /** `id` and `base`: the saved rule it changes and the version it started from; null for a new rule. `seen`: how many of the
  *  steps were opened. `from`: the older version its changes were made to. `sent`: its save, while the answer is out.
- *  `missed`: what the start asked for and this server cannot do yet, in words. */
-export interface Draft { key: string; id: number | null; base: number | null; name: string | null; settings: Settings; step: StepId; seen: number; at: string; from?: number | null; sent?: Sent | null; missed?: string[] }
+ *  `missed`: what the start asked for and this server cannot do yet, in words. `left`: figures of an idea that were not taken
+ *  over. `list`: the stock list being made or changed on step 1, until it is saved. */
+export interface ListDraft { /** the saved list it changes; null for a new one */ edit: string | null; name: string; symbols: string[]; /** its editor is open */ open: boolean }
+export interface Draft { key: string; id: number | null; base: number | null; name: string | null; settings: Settings; step: StepId; seen: number; at: string; from?: number | null; sent?: Sent | null; missed?: string[]; left?: string[]; list?: ListDraft | null }
 
 const KEY = "kb.builder.drafts.v1", MAX = 20;
 /** Where the drafts are kept: the browser's own storage; the phone app gives its own (`setDraftStore`). */

@@ -28,11 +28,11 @@ export function NewRuleScreen() {
   const t = useTheme(), p = useLocalSearchParams<{ list?: string; card?: string }>(), caps = useBuilderCaps(), [text, setText] = useState(""), [open, setOpen] = useState<"card" | "example" | null>(null), once = useOnce();
   const lib = useRulesLibrary(), old = (lib.data?.rules ?? []).filter((r) => !discarded(r)), lists = lib.data?.lists ?? [], from = lists.find((l) => l.name === p.list), card = old.find((r) => r.id === p.card);
   // the builder takes this page's place: its back goes to Rules
-  const start = (settings: Settings, name: string | null) => { if (caps.data) router.replace(startDraft(caps.data, settings, name) as never); };
+  const start = (settings: Settings, name: string | null, left?: string[]) => { if (caps.data) router.replace(startDraft(caps.data, settings, name, left) as never); };
   // "Use" on an old rule card (the Rules page): the card is turned into steps at once
   const used = useRef(false), ready = !!caps.data;
   useEffect(() => { if (card && ready && !used.current) { used.current = true; start(fromCard(card.fields), card.name); } }, [card, ready]); // eslint-disable-line react-hooks/exhaustive-deps
-  const ask = useMutation({ mutationFn: (x: string) => ideaToStart(x, lists), onSuccess: (r) => { if (typeof r !== "string") start(r.settings, r.name); } });
+  const ask = useMutation({ mutationFn: (x: string) => ideaToStart(x, lists), onSuccess: (r) => { if (typeof r !== "string") start(r.settings, r.name, r.left); } });
   if (caps.wait) return <Screen back={RULES_BACK} title="New rule">{caps.wait}</Screen>;
   const idea = text.trim(), answer = typeof ask.data === "string" ? ask.data : ask.isError ? ideaError(ask.error) : null, chevron = (down = false) => <View style={down ? { transform: [{ rotate: "90deg" }] } : undefined}><Icon d={ICONS.go} size={18} color={t.c.text3} /></View>;
   const inside = { gap: t.space[2], paddingLeft: t.space[5] };

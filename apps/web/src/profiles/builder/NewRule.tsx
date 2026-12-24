@@ -22,8 +22,8 @@ import { Card, Mark } from "./Parts";
 
 export function useStartRule() {
   const nav = useNavigate(), caps = useBuilderCaps();
-  return { wait: caps.wait, caps: caps.data, start: (settings: Settings, name: string | null, replace = false) => {
-    if (caps.data) nav(startDraft(caps.data, settings, name), { replace });
+  return { wait: caps.wait, caps: caps.data, start: (settings: Settings, name: string | null, replace = false, left?: string[]) => {
+    if (caps.data) nav(startDraft(caps.data, settings, name, left), { replace });
   } };
 }
 
@@ -36,7 +36,7 @@ export function NewRule() {
   useEffect(() => { if (card && go.caps && !used.current) { used.current = true; go.start(fromCard(card.fields), card.name, true); } }, [card, go.caps]); // eslint-disable-line react-hooks/exhaustive-deps
   const ask = useMutation({
     mutationFn: (t: string) => ideaToStart(t, lists),
-    onSuccess: (r) => { if (typeof r !== "string") go.start(r.settings, r.name); },
+    onSuccess: (r) => { if (typeof r !== "string") go.start(r.settings, r.name, false, r.left); },
   });
   if (go.wait) return <><Back to={RULES_HOME} label="Rules"><h1 className="page-title">New rule</h1></Back>{go.wait}</>;
   const t = text.trim(), answer = typeof ask.data === "string" ? ask.data : ask.isError ? ideaError(ask.error) : null;

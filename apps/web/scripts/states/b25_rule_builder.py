@@ -210,6 +210,26 @@ def targets(pg, what, fails):
         fails.append(f"{what}: targets under 44 px: {small[:4]}")
 
 
+UNDER = """() => { const e = document.activeElement, f = document.querySelector('.bld-foot');
+  if (!e || !f || f.contains(e) || !e.closest('.bld')) return null;
+  const r = e.getBoundingClientRect(), b = f.getBoundingClientRect();
+  return r.top < b.bottom && r.bottom > b.top + 1 && r.height < b.top ? (e.getAttribute('aria-label') || e.textContent).slice(0, 30) + ' ' + Math.round(r.bottom - b.top) + 'px' : null; }"""
+
+
+def keyboard(browser, dist, m, w, h, fails):
+    """Tab through the longest steps: the control in focus is never under the bar with Back and Next."""
+    for step in ("stocks", "size"):
+        ctx, pg = page(browser, dist, m, w, h, f"/profiles/custom?d=k&s={step}")
+        for _ in range(70):
+            pg.keyboard.press("Tab")
+            pg.wait_for_timeout(20)
+            hidden = pg.evaluate(UNDER)
+            if hidden:
+                fails.append(f"keyboard, {step} @{w}: the control in focus is under the bar ({hidden})")
+                break
+        ctx.close()
+
+
 def steps(browser, dist, m, w, h, fails):
     """The twelve steps by Next: each has its title, its targets and Back and Next in view; then the typed words."""
     ctx, pg = page(browser, dist, m, w, h, "/profiles/custom")
@@ -252,6 +272,7 @@ def run(browser, dist, fails: list[str]) -> None:
         ctx, pg = page(browser, dist, m, w, h, "/rule/rules")
         look(pg, "r3", w, fails, must=("My old rule cards", "Quality dip, weekly", "My stock lists", "AI infrastructure"))
         ctx.close()
+        keyboard(browser, dist, m, w, h, fails)
         ctx, pg = page(browser, dist, m, w, h, "/rule/rules/new")
         look(pg, "b_new", w, fails, must=("Say your idea in a sentence", "An empty rule"))
         targets(pg, f"b_new @{w}", fails)

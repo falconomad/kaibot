@@ -1,7 +1,7 @@
 // Step 1's state (which stocks) and the list made in it, without the DOM, for both apps. The list editor is the one of Stock
 // lists (lib/hooks/useLists.ts), so every ticker goes through the same check and a list is the same list everywhere.
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { searchCompanies } from "../../lib/companies";
 import { saveBlocker } from "../../lib/tickers";
 import { useListEditor } from "../../lib/webLists";
@@ -23,10 +23,10 @@ export const NOTHING_FOUND = "Nothing found. Type a US ticker, for example PLTR.
 
 export function useStocks(b: B, first: number) {
   const u = fromSettings(b.c.eff), ways = waysOpen(b.caps), qc = useQueryClient();
-  const [way, setWay] = useState<Way>(u.mode === "list" ? "list" : u.mode === "picked" ? "picked" : "sectors");
+  const [way, setWay] = useState<Way>(b.list?.open && b.list.edit === null ? "new" : u.mode === "list" ? "list" : u.mode === "picked" ? "picked" : "sectors");
   const [sector, setSector] = useState("XLK");
   const [all, setAll] = useState(false);
-  const [edit, setEdit] = useState<string | null>(null);
+  const [edit, setEdit] = useState<string | null>(b.list?.open ? b.list.edit : null);
   const put = (x: Universe) => b.c.setMany(toSettings(x));
   const n = count(u, b.lists), known = u.mode !== "list" || b.lists.some((l) => l.id === u.listId);
   const inSector = (SECTOR_SYMBOLS[sector] ?? []).filter((s) => !u.exclude.includes(s)), shown = all ? inSector : inSector.slice(0, first);
@@ -35,6 +35,7 @@ export function useStocks(b: B, first: number) {
     u, ways, way, n, known, sector, edit, editing: way === "new" || edit !== null, shown, more: inSector.length - shown.length,
     pick: (w: Way) => {
       setWay(w); setEdit(null);
+      if (b.list) b.keepList({ ...b.list, open: w === "new" && b.list.edit === null });
       if (w === "sectors" && (u.mode === "list" || u.mode === "picked")) put({ ...u, mode: "sp500", sectors: [] });
       if (w === "list" && u.mode !== "list" && b.lists.length) put({ ...u, mode: "list", listId: b.lists[0].id });
     },
@@ -43,7 +44,7 @@ export function useStocks(b: B, first: number) {
       await qc.invalidateQueries({ queryKey: LISTS_KEY });
       const mine = (qc.getQueryData(LISTS_KEY) as ListRef[] | undefined)?.find((l) => l.name === name);
       if (mine && ways.list) put({ ...u, mode: "list", listId: mine.id });
-      setWay("list"); setEdit(null);
+      b.keepList(null); setWay("list"); setEdit(null);
     },
     change: setEdit, use: (id: number) => put({ ...u, mode: "list", listId: id }),
     look: (c: string) => { setSector(c); setAll(false); }, showAll: () => setAll(true),
@@ -61,13 +62,25 @@ export function useStocks(b: B, first: number) {
   };
 }
 
-/** A new list, or one of the owner's opened for a change; saved, it is handed to `onSaved` by its name. */
-export function useNewList(name: string | null, onSaved: (name: string) => void) {
+/** A new list, or one of the owner's opened for a change; saved, it is handed to `onSaved` by its name. Until then it is kept
+ *  with the rule's draft, so that going to another step and back does not lose it. */
+export function useNewList(b: B, name: string | null, onSaved: (name: string) => void) {
   const ed = useListEditor();
   const loaded = name === null || ed.cur?.name === name, old = name === null ? null : ed.saved.find((l) => l.name === name) ?? null;
   useEffect(() => { if (old && !loaded) ed.pick(old); }, [old, loaded]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (ed.save.kind === "saved") onSaved(ed.name.trim()); }, [ed.save.kind]); // eslint-disable-line react-hooks/exhaustive-deps
-  const have = ed.items.map((i) => i.symbol), why = saveBlocker(ed.name, ed.items), busy = ed.save.kind === "saving";
+  const have = ed.items.map((i) => i.symbol), put = useRef(false), done = ed.save.kind === "saved";
+  useEffect(() => {
+    if (!loaded || done) return;
+    const d = b.list?.edit === name ? b.list : null;
+    if (!put.current) {
+      put.current = true;
+      if (d) { if (name === null) ed.setName(d.name); have.filter((s) => !d.symbols.includes(s)).forEach(ed.drop); ed.addSymbol(d.symbols.join(" ")); return; }
+    }
+    const was = old?.symbols.map((s) => s.symbol) ?? [], alike = ed.name === (name ?? "") && have.length === was.length && have.every((s) => was.includes(s));
+    if (!alike) b.keepList({ edit: name, name: ed.name, symbols: have, open: true }); else if (d) b.keepList(null);
+  }, [loaded, done, ed.name, have.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  const why = saveBlocker(ed.name, ed.items), busy = ed.save.kind === "saving";
   const [near] = useState(() => goesWith([]));
   return {
     ed, have, why, busy, cannotSave: !!why || busy || !loaded, ideas: have.length ? goesWith(have) : near,

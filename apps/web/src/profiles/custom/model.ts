@@ -96,10 +96,18 @@ export function isOff(f: ProfileField, v: Json | undefined): boolean {
 /** A row with an on/off switch: off-able settings, and plain switches (Show me first). */
 export const hasSwitch = (f: ProfileField) => f.off_ok || is(f, "bool");
 
+/** Is this net off with this value, by the server's own count (0103 run_profile_net_is_off, the engine's net_is_off)? Empty or
+ *  false, or a number so wide that it holds nothing back: 100% in one stock, 0% cash aside. Its row still shows the number. */
+export function netIsOff(f: ProfileField, v: Json | undefined): boolean {
+  if (v === null || v === undefined || v === false) return true;
+  if (typeof v !== "number" || !f.is_net || !is(f, "number")) return false;
+  return f.key === "min_cash_pct" ? f.min != null && v <= f.min : f.max != null && v >= f.max;
+}
+
 /** The nets that are off while Kaibo default has them on (the server's `nets_off`, worked out on the device). */
 export function netsOff(caps: Capabilities, eff: Settings): string[] {
   const lv = levelOf(eff);
-  return caps.fields.filter((f) => f.is_net && isOff(f, eff[f.key]) && !isOff(f, defaultFor(f, lv))).map((f) => f.key);
+  return caps.fields.filter((f) => f.is_net && netIsOff(f, eff[f.key]) && !netIsOff(f, defaultFor(f, lv))).map((f) => f.key);
 }
 
 /** What the save sends: only the settings that differ from Kaibo default at the chosen level (absent = default). */
@@ -161,6 +169,9 @@ export function crossErrors(eff: Settings): Record<string, string> {
   const enter = eff.enter_top_pct, exit = eff.exit_top_pct;
   if (typeof enter === "number" && typeof exit === "number" && exit < enter)
     out.exit_top_pct = `Leaves the top must be at least Buy from the top (${num(enter)}%).`;
+  const none = (k: string) => { const x = eff[k]; return !Array.isArray(x) || !x.length; };
+  if (eff.universe === "sectors" && none("universe_sectors")) out.universe_sectors = "Which stocks: pick at least one sector.";
+  if (eff.universe === "picked" && none("universe_symbols")) out.universe_symbols = "Which stocks: pick at least one stock.";
   return out;
 }
 

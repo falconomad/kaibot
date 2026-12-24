@@ -154,7 +154,8 @@ export function lines(caps: Capabilities, eff: Settings, lists: ListRef[] = []):
   const sells = [eff.take_profit_pct != null && `${part}at ${v("take_profit_pct")} up`, `when it leaves the best ${v("exit_top_pct")}`, eff.trend_exit !== false && `when it falls below its ${eff.trend_exit_days}-day average`,
     eff.max_hold_days != null && `after ${plural(Number(eff.max_hold_days), "trading day")}`].filter((x): x is string => !!x);
   const pauses = [eff.daily_loss_pct != null && `${v("daily_loss_pct")} lost in a day`, eff.week_loss_pct != null && `${v("week_loss_pct")} in a week`, eff.month_loss_pct != null && `${v("month_loss_pct")} in a month`].filter((x): x is string => !!x);
-  const off = netsOff(caps, eff).filter((k) => STEPS[9].keys.includes(k)).length;
+  const gone = netsOff(caps, eff), off = gone.filter((k) => STEPS[9].keys.includes(k)).length, far = gone.filter((k) => !STEPS[9].keys.includes(k)).map((k) => { const f = m.get(k); return f ? label(f) : k; });
+  const nets = [off && `${off} switched off`, far.length && `${far.length} off on other steps`].filter(Boolean).join(", ");
   const years = eff.test_years === "2" ? "2 years" : eff.test_years === "5" ? "5 years" : "all years", tests = eff.test_on_past_prices !== false;
   const lf = m.get("level"), level = lf ? show(lf, eff.level) : "";
   const or = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} or ${xs.at(-1)}`);
@@ -169,7 +170,7 @@ export function lines(caps: Capabilities, eff: Settings, lists: ListRef[] = []):
     profit: { short: eff.take_profit_pct != null ? `${cut(`${part}at`)} ${v("take_profit_pct")} up` : "By the ranking", long: cut(or(sells)) },
     loss: { short: [eff.daily_loss_pct != null && `${v("daily_loss_pct")} a day`, eff.run_end_pct != null && `${v("run_end_pct")} in all`].filter(Boolean).join(", ") || "Off",
       long: `${pauses.length ? `No buys after ${or(pauses)}. ` : ""}${eff.run_end_pct != null ? `Run ends at ${v("run_end_pct")}` : "The run never ends by itself"}` },
-    nets: { short: off ? `${off} switched off` : "All on", long: off ? `${off} switched off` : "All on" },
+    nets: { short: nets || "All on", long: nets ? `${nets}${far.length ? `: ${far.join(", ")}` : ""}` : "All on" },
     test: { short: !tests ? "No test" : live("test_years") ? `${years}, ${eff.test_costs} costs` : "On past prices", long: !tests ? "Not tested on past prices" : live("test_years") ? `On ${years} of past prices, ${eff.test_costs} costs` : "On past prices, after you save" },
     review: { short: "Name and save", long: "" },
   };
@@ -193,23 +194,43 @@ export function fromCard(f: RuleFields): Settings {
 /** "Sell if one drops 8%", "trailing stop 12%", "take profit at 25%": the owner's own figures, read from their own words
  *  by this pattern and by nothing else (no language model sets a stop or an exit). */
 export function exitsFromWords(text: string): Settings {
-  return Object.assign({}, ...clauses(text).map(exitsOf)) as Settings;
+  return Object.assign({}, ...clauses(text).map((x) => exitsOf(x).set)) as Settings;
 }
 const clauses = (text: string) => text.split(/[,;.]\s+|\s+and\s+(?=sell|take profit|stop|a trailing|trailing)/i);
 /** Words that make a figure mean something else than "sell this stock when it moved this far": then it is not read. */
 const OTHER = /\b(never|not|no|without|top|best|bottom|rank\w*|list|sector|rsi|average|less than|buy|volume|volatility|score|earnings|sales|under|don['’]?t|won['’]?t|unless|half|third|quarter|part|some of|market|index|s&p|spy|pot|portfolio|everything|all of|day|days|week|weeks|month|months|year|years)\b/i;
-function exitsOf(text: string): Settings {
-  if (OTHER.test(text) || (text.match(/%/g) ?? []).length > 1) return {};
+/** `rest`: the clause without the words that were read. */
+function exitsOf(text: string): { set: Settings; rest: string } {
+  if (OTHER.test(text) || (text.match(/%/g) ?? []).length > 1) return { set: {}, rest: text };
   const N = String.raw`\s*(?:by|of|at|to|:|is)?\s*(?:more than|over|at least|about|around)?\s*(\d+(?:[.,]\d+)?)\s*%`;
-  const n = (r: string) => { const m = new RegExp(r, "i").exec(text); const x = m ? Number(m[1].replace(",", ".")) : NaN; return Number.isFinite(x) ? x : null; };
+  let from = text.length, to = 0; // one figure a clause: every pattern that matches stands around it
+  const n = (r: string) => { const m = new RegExp(r, "i").exec(text); if (m) { from = Math.min(from, m.index); to = Math.max(to, m.index + m[0].length); } const x = m ? Number(m[1].replace(",", ".")) : NaN; return Number.isFinite(x) ? x : null; };
   const trail = n(String.raw`\btrailing(?: stop)?(?: loss)?${N}`) ?? n(String.raw`(\d+(?:[.,]\d+)?)\s*%\s*(?:below|from|off)\s+(?:its|their|the|a)\s+(?:\w+\s+)?(?:high|highest|peak)\b`);
   const stop = n(String.raw`\b(?:stop loss|stop|sell\b[^.]{0,40}?\b(?:drop|fall|lose)s?(?: down)?|sell\b[^.]{0,40}?\bdown)${N}`);
   const gain = n(String.raw`\b(?:take profit|sell\b[^.]{0,40}?\b(?:rise|gain|climb)s?|sell\b[^.]{0,40}?\bup)${N}`);
-  return { ...(trail !== null && trail >= 1 && trail <= 50 ? { trailing_stop_pct: trail } : {}), ...(stop !== null && stop >= 1 && stop <= 50 && stop !== trail ? { stop_loss_pct: stop } : {}),
+  const set: Settings = { ...(trail !== null && trail >= 1 && trail <= 50 ? { trailing_stop_pct: trail } : {}), ...(stop !== null && stop >= 1 && stop <= 50 && stop !== trail ? { stop_loss_pct: stop } : {}),
     ...(gain !== null && gain >= 2 && gain <= 500 ? { take_profit_pct: gain } : {}) };
+  return { set, rest: Object.keys(set).length ? around(text, from, to) : text };
+}
+/** A clause without the exit found in it: "sell when it is" in front of it, "below what I paid" behind it and the joining words
+ *  go too, everything else stays for the drafter. */
+function around(text: string, from: number, to: number): string {
+  const JOIN = String.raw`(?:with|and|but|then|plus|using|or|if|when|once|a|an|the|my|set|put|use|it|one|please)`;
+  const front = text.slice(0, from).replace(/\bsell\b[^,;.]*$/i, "").replace(new RegExp(String.raw`(?:(?:^|\s+)${JOIN})+\s*$`, "i"), "");
+  const back = text.slice(to).replace(/^\s*(?:(?:below|above|from|off)\s+(?:(?:its|their|the|a|what|my|i|you|highest|buying|entry|purchase)\s+)*(?:high|highest|peak|paid|price|cost|entry)\b|(?:down|up|gain|profit|loss)\b)/i, "").replace(new RegExp(String.raw`^(?:\s+${JOIN}(?=\s|$))+`, "i"), "");
+  return `${front} ${back}`.replace(/\s+/g, " ").trim();
 }
 /** The idea without the owner's own stops and gains: the drafter knows no such field and would refuse the whole sentence. */
-export const withoutExits = (text: string): string => clauses(text).filter((p) => !Object.keys(exitsFromWords(p)).length).join(", ").replace(/[\s,.;]+$/, "").trim();
+export const withoutExits = (text: string): string => clauses(text).map((x) => exitsOf(x).rest).filter((x) => /[a-z0-9]/i.test(x)).join(", ").replace(/[\s,.;]+$/, "").trim();
+/** The owner's figures that an idea does not set: how many stocks, and a share that was not read as a stop or a gain. A size is
+ *  never taken from a sentence, so the page says which figure is still to be set by hand. `card`: the drafter's
+ *  count, for a number written as a word. */
+export function figuresLeft(rest: string, card?: number): string[] {
+  const said = /\b(?:one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty|forty|fifty)\b/i.test(rest);
+  const count = /\b(?:top|best|hold|holds|keep|own|buy|up to|at most)\s+(?:only\s+)?(?:the\s+)?(?:top\s+|best\s+)?(\d{1,3})\b(?!\s*%|[.,]\d|[- ]*(?:day|week|month|year|percent))/i.exec(rest)?.[1]
+    ?? /\b(\d{1,3})\s+(?:[a-z-]+\s+){0,3}?(?:stocks|names|companies|shares|holdings|positions)\b/i.exec(rest)?.[1] ?? (said ? card : undefined);
+  return [...(count !== undefined ? [`how many stocks (${count})`] : []), ...(rest.match(/\d+(?:[.,]\d+)?\s*%/g) ?? []).map((x) => x.replace(/\s/g, ""))];
+}
 /** Only what this server's engine reads: a start never carries a setting that a save would drop in silence. */
 export function readable(caps: Capabilities, s: Settings): Settings {
   const m = fieldMap(caps), own = ownRuleLive(caps);

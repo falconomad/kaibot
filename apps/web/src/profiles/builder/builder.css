@@ -122,7 +122,11 @@
 .bld-page { gap: var(--sp-4); } .bld-state { font-size: var(--t-sm); flex-wrap: wrap; }
 .bld-acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); } .bld-acts > * { flex: 1 1 110px; } .bld-acts > .primary { flex-basis: 180px; }
 
+/* a control reached with the keyboard stops above the bar, not under it */
+html:has(.bld-foot) { scroll-padding-bottom: calc(var(--btn) + var(--sp-8)); }
+
 @media (max-width: 760px) {
+  html:has(.bld-foot) { scroll-padding-bottom: calc(var(--btn) + var(--tab-item) + var(--sp-12) + env(safe-area-inset-bottom)); }
   .bld-foot { bottom: calc(var(--tab-item) + var(--sp-5) + env(safe-area-inset-bottom)); }
   .bld-pic text { font-size: var(--t-xl); }
   .bld .cp-bubbles { width: calc(100% + var(--sp-5)); margin: 0 calc(var(--sp-5) / -2); }
@@ -133,7 +137,7 @@
   .bld.is-wide { display: grid; grid-template-columns: 224px minmax(0, 1fr); column-gap: var(--sp-6); }
   .bld.is-wide .bld-foot { grid-column: 1 / -1; } .bld-foot button { flex: none; min-width: 120px; } .bld-foot button.primary { flex: none; min-width: 200px; } .bld-gap { flex: 1; }
   .bld-foot-n { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .bld-rail { position: sticky; top: calc(var(--hdr, var(--topbar)) + var(--sp-3)); align-self: start; display: flex; flex-direction: column; gap: var(--sp-3); padding-right: var(--sp-4); border-right: 1px solid var(--line); max-height: calc(100vh - var(--hdr, var(--topbar)) - 96px); overflow-y: auto; }
+  .bld-rail { position: sticky; top: calc(var(--hdr, var(--topbar)) + var(--sp-3)); align-self: start; display: flex; flex-direction: column; gap: var(--sp-3); padding-right: var(--sp-4); border-right: 1px solid var(--line); max-height: calc(100vh - var(--hdr, var(--topbar)) - 120px); overflow-y: auto; }
   .bld-rail > div { display: flex; flex-direction: column; gap: var(--sp-hair); }
   .bld-rail-h { padding: 0 var(--sp-2) var(--sp-1); font-size: var(--t-cap); font-weight: 600; color: var(--text-2); }
   .bld .bld-rail button { display: flex; align-items: center; justify-content: flex-start; gap: var(--sp-3); height: auto; min-height: 44px; padding: 0 var(--sp-2); border: 1px solid transparent; border-radius: var(--r-input); background: none; box-shadow: none; color: var(--text); font-weight: 400; font-size: var(--t-sm); }

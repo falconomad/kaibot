@@ -2,7 +2,7 @@
 import { NAME } from "../../brand/brand";
 import { rowOf } from "../../lib/safetynets";
 import type { Capabilities, Json, Level, ProfileField, Settings } from "./contract";
-import { WORDS, isOff, levelOf, risk, show } from "./model";
+import { WORDS, isOff, levelOf, netIsOff, risk, show } from "./model";
 import { count, fromSettings, stocksWord } from "./universe";
 
 export const SOON = `arrives with the next ${NAME} release`;
@@ -29,7 +29,7 @@ export function rowState(f: ProfileField, ctx: RowCtx) {
   const lv: Level = levelOf(ctx.eff);
   const was = ctx.base && JSON.stringify(ctx.base[f.key] ?? null) !== JSON.stringify(v ?? null) ? show(f, ctx.base[f.key]) : null;
   const off = isOff(f, v);
-  const warnOff = off && (f.is_net || f.key === "market_filter") && !!risk(f);
+  const warnOff = (f.is_net ? netIsOff(f, v) : off && f.key === "market_filter") && !!risk(f);
   return { v, unused, live, lock, lv, was, off, warnOff };
 }
 /** What follows the risk while the change is only a draft. */

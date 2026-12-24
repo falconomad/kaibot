@@ -47,7 +47,7 @@ export function StocksStep({ b }: { b: B }) {
         {never && <StockSearch label="Leave out a stock or company" have={u.exclude} add={st.leave} word="Leave out" done="Left out" />}
         {u.exclude.length > 0 ? <Tiles name="Never bought" verb="Put back" symbols={u.exclude} disabled={b.busy} remove={st.putBack} /> : !never && <Cap>Nothing left out.</Cap>}
       </Card>}
-      {editing ? <NewList key={st.edit ?? "new"} name={st.edit} onSaved={(x) => { void st.saved(x); }} />
+      {editing ? <NewList key={st.edit ?? "new"} b={b} name={st.edit} onSaved={(x) => { void st.saved(x); }} />
         : way === "list" ? <Card title="My lists" sub="A rule keeps the stocks its list had when it was saved. Save the rule again to take over changes.">
           {b.lists.length ? <Lined>{b.lists.map((l) => { const on = u.mode === "list" && u.listId === l.id; return (
             <View key={l.id} style={{ flexDirection: "row", alignItems: "center", gap: t.space[3], minHeight: 56 }}>
@@ -77,8 +77,8 @@ export function StocksStep({ b }: { b: B }) {
   );
 }
 
-function NewList({ name, onSaved }: { name: string | null; onSaved: (name: string) => void }) {
-  const t = useTheme(), l = useNewList(name, onSaved), { ed, have, why, busy } = l, [more, setMore] = useState<"sector" | "paste" | null>(null), [text, setText] = useState("");
+function NewList({ b, name, onSaved }: { b: B; name: string | null; onSaved: (name: string) => void }) {
+  const t = useTheme(), l = useNewList(b, name, onSaved), { ed, have, why, busy } = l, [more, setMore] = useState<"sector" | "paste" | null>(null), [text, setText] = useState("");
   const wrap = { flexDirection: "row", flexWrap: "wrap", gap: t.space[2] } as const;
   return (
     <>
