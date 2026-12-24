@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useState } from "react";
 import CodeEntry from "../pwa/CodeEntry";
 import { api, supa } from "../lib/api";
+import { through } from "../lib/door";
 import { type InviteAgreement, agreementForInvite } from "../lib/agreement";
 import { Skeleton } from "../components/Skeleton";
 import { Logo } from "../components/Logo";
@@ -71,7 +72,7 @@ export function Register({ search = typeof window === "undefined" ? "" : window.
       const { error } = await supa.auth.signInWithOtp({ email, options: { shouldCreateUser: true,
         data: inviteData(name, code), emailRedirectTo: `${window.location.origin}/?${FROM_SIGNIN}` } });
       if (error) { setErr(isSignupRefused(error) ? REFUSED : error.message); setState("error"); return; }
-      setState("sent");
+      through("step", () => setState("sent"));
     } catch (x) {
       setErr((x as Error).message || "Something went wrong. Try again."); setState("error");
     }

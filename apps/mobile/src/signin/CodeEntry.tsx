@@ -5,10 +5,11 @@ import { useAuth } from "../auth";
 import { Act, Field, Problem } from "./Card";
 
 export function CodeEntry({ email, action = "Sign in" }: { email: string; action?: string }) {
-  const { verifyCode } = useAuth();
+  const { verifyCode, entering } = useAuth();
   const [code, setCode] = useState(""), [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null);
+  const wait = busy || entering; // the button says "Checking…" until this card is taken away, or the session ends after all
   const check = async () => {
-    if (busy || !isEmailCode(code)) return;
+    if (wait || !isEmailCode(code)) return;
     setBusy(true); setErr(null);
     // signed in: the session's listener takes over and asks for the authenticator code next, if the account has one
     setErr(await verifyCode(email, code));
@@ -18,7 +19,7 @@ export function CodeEntry({ email, action = "Sign in" }: { email: string; action
     <>
       <Field label="Code from the email" value={code} onChangeText={(v) => { setCode(v); setErr(null); }} onSubmitEditing={() => void check()} keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="one-time-code" autoCapitalize="none" />
       {err && <Problem>{err}</Problem>}
-      <Act primary label={busy ? "Checking…" : action} busy={busy} disabled={!isEmailCode(code)} onPress={() => void check()} />
+      <Act primary label={wait ? "Checking…" : action} busy={wait} disabled={!isEmailCode(code)} onPress={() => void check()} />
     </>
   );
 }

@@ -2,10 +2,12 @@
 // PAPER at its top right, and the web's field. The card scrolls above the keyboard, so its button is never covered.
 import type { ReactNode } from "react";
 import { KeyboardAvoidingView, ScrollView, TextInput, type TextInputProps, View } from "react-native";
+import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { useTheme } from "../theme";
 import { Button, type ButtonProps } from "../ui/Button";
 import { Logo } from "../ui/Logo";
 import { MAX_SCALE, T } from "../ui/Text";
+import { useStill } from "../ui/motion";
 import { face, flat, fontBox, keyboardBehavior, useEdges } from "../ui/platform";
 import { Glow } from "./Glow";
 
@@ -15,16 +17,17 @@ export function WayIn({ glow, children }: { glow: boolean; children: ReactNode }
   const t = useTheme();
   return <View style={{ flex: 1, backgroundColor: t.c.bg }}>{glow && <Glow />}{children}</View>;
 }
-export function InPage({ children, logo = true }: { children: ReactNode; logo?: boolean }) {
-  const t = useTheme(), edge = useEdges();
+/** The card rises as its page comes; from one `step` to the next it stays, and only its words change. */
+export function InPage({ children, logo = true, step = "first" }: { children: ReactNode; logo?: boolean; step?: string }) {
+  const t = useTheme(), edge = useEdges(), still = useStill();
   return (
     <KeyboardAvoidingView behavior={keyboardBehavior} style={{ flex: 1 }}>
       <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}
         contentContainerStyle={{ flexGrow: 1, justifyContent: "center", alignItems: "center", padding: t.space[6], paddingTop: edge.top + t.space[6], paddingBottom: edge.bottom + t.space[4] }}>
-        <View style={[flat, { width: "100%", maxWidth: 440, gap: t.space[4], padding: t.space[8], borderWidth: 1, borderColor: t.c.line, borderRadius: t.radius.card, backgroundColor: t.c.surface }]}>
+        <Animated.View entering={still ? undefined : FadeInDown.duration(t.duration.slow)} style={[flat, { width: "100%", maxWidth: 440, gap: t.space[4], padding: t.space[8], borderWidth: 1, borderColor: t.c.line, borderRadius: t.radius.card, backgroundColor: t.c.surface }]}>
           {logo && <Brand />}
-          {children}
-        </View>
+          <Animated.View key={step} entering={still || step === "first" ? undefined : FadeIn.duration(t.duration.move)} style={{ gap: t.space[4] }}>{children}</Animated.View>
+        </Animated.View>
       </ScrollView>
     </KeyboardAvoidingView>
   );

@@ -1,9 +1,9 @@
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import type { Session } from "./lib/supa";
-import { Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { lazyPage } from "./components/lazyPage";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import "./tokens.css";
 import "./v4tokens.css";
 import "./app.css";
@@ -60,12 +60,16 @@ const SideRunPage = lazyPage(() => load["/side/:id"](), (m) => m.SideRunPage);
 // Invites (migration 0045): the registration page and an invited user's page, neither in the first load.
 // P7-13 (#1678): the sign-in screens are their own chunk, not in the first load of an owner who is signed in already.
 // With no session kept on this device the chunk is asked for at once, beside the first load.
+// lazyPages, so a sign-out draws the form at once (preloadDoor: also at an idle moment while signed in).
 const signInChunk = () => import("./pages/SignIn");
-const SignIn = lazy(() => signInChunk().then((m) => ({ default: m.SignIn })));
-const MfaCode = lazy(() => signInChunk().then((m) => ({ default: m.MfaCode })));
-const NotOwner = lazy(() => signInChunk().then((m) => ({ default: m.NotOwner })));
+const SignIn = lazyPage(signInChunk, (m) => m.SignIn);
+const MfaCode = lazyPage(signInChunk, (m) => m.MfaCode);
+const NotOwner = lazyPage(signInChunk, (m) => m.NotOwner);
+// signing in and out as one movement: with that chunk, not in the first load. Until it is here the pages change at once.
+let through: typeof import("./lib/door").through = (_way, change) => change();
+const preloadDoor = async () => { void import("./lib/door").then((m) => { through = m.through; }, () => null); await Promise.all([SignIn, MfaCode, NotOwner].map((p) => p.preload())); };
 const kept = (() => { try { return window.localStorage; } catch { return undefined; } })(); // blocked storage: undefined
-if (!hasStoredSession(kept)) void signInChunk().catch(() => null);
+if (!hasStoredSession(kept)) void preloadDoor();
 /** The sign-in screens behind the first-load skeleton while their chunk arrives. */
 const signing = (el: ReactNode) => <Suspense fallback={<Skeleton variant="center" />}>{el}</Suspense>;
 const Register = lazy(() => import("./pages/Register").then((m) => ({ default: m.Register })));
@@ -106,6 +110,8 @@ function preloadTabsWhenIdle(ready: () => void) {
     await calm();
     ready();
     await load(TAB_PAGES.slice(4));
+    await calm();
+    await preloadDoor();
   };
   setTimeout(() => { void go(); }, 300);
 }
@@ -127,10 +133,13 @@ watchUser(supa.auth, () => resetUserData(qc, stopRealtime));
 rememberSeen(qc);
 // P7-2 (#1633): the owner's last figures are kept, dated, for the next start (lib/snapshot.ts)
 keepSnapshot(qc);
+const askFirst = () => {
+  prefetchStart(qc);
+  if (window.location.pathname === "/") void loadLow(); // Home's second file: what stands under its chart
+};
 void supa.auth.getSession().then(({ data }) => {
   if (data.session && !needsCode(aalOf(data.session))) {
-    prefetchStart(qc);
-    if (window.location.pathname === "/") void loadLow(); // Home's second file: what stands under its chart
+    askFirst();
     preloadPath(window.location.pathname); // P7-6 (#1637): a deep link's page code, beside the data
   }
 }).catch(() => { /* the gate asks again and shows its own state */ });
@@ -149,18 +158,42 @@ function OldTrade() {
   return <Navigate to={`/positions/${id}${search}`} replace />;
 }
 
+const asksCode = (s: Session | null | undefined) => !!s && needsCode(aalOf(s));
+/** Who is here, and `entering`: the card that let them in stays (its button says "Checking…") until the server has answered
+ *  whose dashboard this is, so the way in is one movement and not three screens (lib/door.ts). */
+type Here = { session: Session | null | undefined; entering: false | "form" | "code" };
+
 function Gate() {
-  const [session, setSession] = useState<Session | null | undefined>(() => (offlineNow() && keptSession()) || undefined);
+  const [{ session, entering }, setHere] = useState<Here>(() => ({ session: (offlineNow() && keptSession()) || undefined, entering: false }));
+  const latest = useRef(session), navigate = useRef(useNavigate());
   useEffect(() => {
+    const go = (s: Session | null) => {
+      const was = latest.current;
+      latest.current = s;
+      // a start, or the same person with a fresh token: nothing moves
+      if (was === undefined || (!!was === !!s && asksCode(was) === asksCode(s))) { setHere((h) => ({ ...h, session: s })); return; }
+      if (s && !asksCode(s)) {
+        askFirst(); // beside the ownership check, as at a start with a kept session
+        setHere({ session: s, entering: was ? "code" : "form" });
+        return;
+      }
+      // `latest`: whatever became true in the frame between
+      through(s || asksCode(was) ? "step" : "out", () => {
+        const root = document.documentElement.dataset;
+        if (root.leaving) navigate.current("/", { replace: true }); // Sign out was tapped: the next sign-in opens Home, as the e-mail's link does
+        delete root.leaving;
+        setHere({ session: latest.current, entering: false });
+      });
+    };
     // no connection: the library answers "none" for a session it could not renew; the one kept here still stands
-    supa.auth.getSession().then(({ data, error }) => setSession(data.session ?? (error?.name === "AuthRetryableFetchError" ? keptSession() : null)));
-    const { data } = supa.auth.onAuthStateChange((e, s) => { if (s || e !== "INITIAL_SESSION") setSession(s); });
+    supa.auth.getSession().then(({ data, error }) => go(data.session ?? (error?.name === "AuthRetryableFetchError" ? keptSession() : null)));
+    const { data } = supa.auth.onAuthStateChange((e, s) => { if (s || e !== "INITIAL_SESSION") go(s); });
     return () => data.subscription.unsubscribe();
   }, []);
   // Two-factor sign-in (#892; lib/mfa.ts): an account with a verified authenticator app gives its code before anything
   // of the dashboard is fetched. Decided from the session in this render (no flash); an account without one is let
   // through as before, so turning MFA on can't lock the owner out.
-  const code = !!session && needsCode(aalOf(session));
+  const code = asksCode(session);
   // Server decides ownership: the first account to sign in claims the dashboard; everyone else is refused.
   // P7-2 (#1633): this account's last figures, at most 24 h old (lib/snapshot.ts). Written only for the owner, so while the
   // check is on its way it lets the shell open on them, labelled with their time; the server's answer still decides.
@@ -172,6 +205,10 @@ function Gate() {
   // A member whose profile was not made at confirmation gets it made here first (0046's kb_profile_repair, #635).
   const me = useQuery({ queryKey: ["me", session?.user.id], queryFn: api.meAtSignIn, enabled: !!session && owner.data === false,
     staleTime: Infinity, retry: 1 });
+  const answered = owner.isError || owner.fetchStatus === "paused" || (owner.data === false ? !me.isPending : !owner.isPending);
+  useEffect(() => {
+    if (entering && answered) through("in", () => setHere((h) => ({ ...h, entering: false })));
+  }, [entering, answered]);
   const { pathname, search } = useLocation();
   // #1443: once the owner's dashboard is on the screen, warm the Safety page's chunk at the next idle moment
   const isOwner = !!session && !code && owner.data === true;
@@ -198,9 +235,9 @@ function Gate() {
   // the page behind a sign-in e-mail's button: on to the phone app or the website, signed in here or not (lib/openlink.ts)
   if (pathname === "/open") return signing(<OpenLink />);
   if (session === undefined) return <BootFrame />;
-  if (!session) return pathname === "/register"
+  if (!session || entering === "form") return pathname === "/register"
     ? <Suspense fallback={<Skeleton variant="center" />}><Register search={search} /></Suspense> : signing(<SignIn />);
-  if (code) return signing(<MfaCode session={session} />);
+  if (code || entering === "code") return signing(<MfaCode session={session} />);
   // M-4 (#1231): offline at a cold start the ownership check is paused (react-query waits for a connection), not
   // failed: say so instead of a skeleton that never ends; it runs by itself when the connection is back.
   if (owner.isPending && owner.fetchStatus === "paused") return signing(<NotOwner failed paused retry={() => { void owner.refetch(); }} />);

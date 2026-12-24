@@ -27,5 +27,5 @@ export function MoreScreen() {
 }
 export function SignOutRow({ sub }: { sub: string }) {
   const { signOut } = useAuth(), [busy, setBusy] = useState(false);
-  return <ListRow icon="out" title={busy ? "Signing out…" : "Sign out"} sub={sub} onAct={() => { if (busy) return; setBusy(true); void signOut().finally(() => setBusy(false)); }} testID="sign-out" />;
+  return <ListRow icon="out" title={busy ? "Signing out…" : "Sign out"} sub={sub} onAct={() => { if (busy) return; setBusy(true); void signOut().catch(() => setBusy(false)); }} testID="sign-out" />;
 }

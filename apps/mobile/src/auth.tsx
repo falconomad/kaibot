@@ -33,6 +33,8 @@ export type AuthState =
 
 interface AuthApi {
   state: AuthState; client: NativeClient | null;
+  /** signed in a moment ago: the card that let them in stays (`state` is still its own) until the server has said whose dashboard it is */
+  entering: boolean;
   /** the owner's figures of the last visit, for the first screen (null: none, or the server said this is not the owner) */
   snapshot: Snapshot | null;
   /** each answers what went wrong, in words, or null */
@@ -110,7 +112,7 @@ export function AuthProvider({ children, client: given }: { children: ReactNode;
   const { refetch } = owner;
   const retry = useCallback(() => { void refetch(); }, [refetch]);
   const paused = owner.fetchStatus === "paused";
-  const state = useMemo<AuthState>(() => {
+  const answer = useMemo<AuthState>(() => {
     if (!client) return { kind: "unconfigured" };
     if (session === undefined) return { kind: "loading" };
     if (!session) return { kind: "signedOut" };
@@ -124,6 +126,13 @@ export function AuthProvider({ children, client: given }: { children: ReactNode;
     if (owner.isError || paused) return { kind: "notOwner", failed: true, paused, error: owner.error, retry };
     return { kind: "loading" };
   }, [client, session, code, owner.data, owner.isError, owner.error, paused, me.isPending, me.data, retry]);
+
+  // The way in is one movement, not a card, a loading page and the dashboard (the web's Gate does the same): while that
+  // question is open after a sign-in, the page it was asked from stays. At a start there is no such page.
+  const [door, setDoor] = useState<AuthState | null>(null), wait = answer.kind === "loading";
+  const next = answer.kind === "signedOut" || answer.kind === "needsSecondFactor" ? answer : wait ? door : null;
+  if (next !== door) setDoor(next);
+  const entering = wait && !!door, state = entering ? door : answer;
 
   const sendCode = useCallback((email: string) => said(async () => {
     if (!client) return NOT_SET_UP;
@@ -179,8 +188,8 @@ export function AuthProvider({ children, client: given }: { children: ReactNode;
     setSession(null);
   }, [client]);
 
-  const value = useMemo(() => ({ state, client, snapshot: owner.data === false ? null : snap, sendCode, register, verifyCode, verifyLink, verifySecondFactor, signOut }),
-    [state, client, owner.data, snap, sendCode, register, verifyCode, verifyLink, verifySecondFactor, signOut]);
+  const value = useMemo(() => ({ state, entering, client, snapshot: owner.data === false ? null : snap, sendCode, register, verifyCode, verifyLink, verifySecondFactor, signOut }),
+    [state, entering, client, owner.data, snap, sendCode, register, verifyCode, verifyLink, verifySecondFactor, signOut]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 export function useAuth(): AuthApi {

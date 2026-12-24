@@ -1,10 +1,11 @@
 // The button of the sign-in e-mail, on the phone: the website's /open hands the link over as kaibo://open?...
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { APP_LINK } from "@kaibot/shared/openlink";
 import { BAD_LINK } from "@kaibot/shared/signinwords";
 import { AuthProvider, useAuth } from "../auth";
 import { OpenLink } from "../signin/OpenLink";
+import { Register } from "../signin/Register";
 import { fakeClient, sessionOf } from "../testkit/client";
 import { ThemeProvider } from "../theme";
 import { T } from "../ui/Text";
@@ -74,5 +75,14 @@ test("signed in already: the link stays unused; no link at all: the sign-in page
   await v.unmount();
   mockParams = {};
   await show(fakeClient(owner));
+  await waitFor(() => expect(mockTo).toHaveBeenLastCalledWith("/sign-in"));
+});
+test("a member who has just registered goes on to their own page, not a card that says Checking…", async () => {
+  mockParams = {};
+  const o = fakeClient({ rpc: { kb_claim_owner: false, kb_me: { member: true, name: "Sam", can_invite: false } } });
+  await show(o, <Register />);
+  await screen.findByText("Register with an invite");
+  expect(mockTo).not.toHaveBeenCalled();
+  await act(async () => { o.emit("SIGNED_IN", sessionOf()); });
   await waitFor(() => expect(mockTo).toHaveBeenLastCalledWith("/sign-in"));
 });
