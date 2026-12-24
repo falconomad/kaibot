@@ -20,6 +20,7 @@ import { Press } from "../ui/Press";
 import { Screen } from "../ui/Screen";
 import { Segmented } from "../ui/Segmented";
 import { T } from "../ui/Text";
+import { InOrder } from "../ui/InOrder";
 import { ListCard, ListRow, Note, SectionHead } from "../ui/Cards";
 import { CardHead, Picture } from "../ui/Tile";
 import { Toggle } from "../ui/Toggle";
@@ -41,9 +42,11 @@ export function SettingsScreen() {
   return (
     <Screen anchor="more" title="Settings" back={{ label: "More", to: "/more" }} tabs={false} testID="settings">
       {Group("Appearance", <ListCard><ThemeRow /><MotionRow /><ListRow to="/settings?s=device" icon={DEVICE_ICON} tone="blue" title="Devices and notifications" sub="This app, notifications" /></ListCard>)}
-      {Group("Runs and profiles", <Runs levels />, `${runs.length} run${runs.length === 1 ? "" : "s"}`)}
-      {Group("People", <PeopleCard />)}
-      {Group("Account", <ListCard><TwoFactorCard /><SignOutRow sub={ACCOUNT_LINE} /></ListCard>)}
+      <InOrder gap={t.space[4]} parts={[
+        Group("Runs and profiles", <Runs levels />, `${runs.length} run${runs.length === 1 ? "" : "s"}`),
+        Group("People", <PeopleCard />),
+        Group("Account", <ListCard><TwoFactorCard /><SignOutRow sub={ACCOUNT_LINE} /></ListCard>),
+      ]} />
     </Screen>
   );
 }

@@ -44,7 +44,7 @@ import { Screen } from "../ui/Screen";
 import { Sheet } from "../ui/Sheet";
 import { ErrorState, Loading } from "../ui/States";
 import { T } from "../ui/Text";
-import { ListCard, ListLoading, ListRow, SectionHead, StatusCard } from "../ui/Cards";
+import { ListCard, ListLoading, RowWait, ListRow, SectionHead, StatusCard } from "../ui/Cards";
 import { Controls } from "./Controls";
 import { HaltBody, HaltChip } from "./HaltSheet";
 import { Reconcile } from "./Reconcile";
@@ -104,9 +104,9 @@ export function SafetyScreen() {
         </ErrorBoundary>}
       </View>
       <View style={{ gap: t.space[4] }}><ErrorBoundary name="Safety checks">
-        {part ? <Checks {...part} /> : <><SectionHead>Safety checks</SectionHead>{loading ? <ListLoading rows={5} label="Loading the safety checks" /> : <ErrorState what="The engine's health" error={q.error ?? "an answer of another shape"} retry={() => void q.refetch()} />}</>}
+        {part ? <Checks {...part} /> : <><SectionHead>Safety checks</SectionHead>{loading ? <ListLoading rows={6} label="Loading the safety checks" /> : <ErrorState what="The engine's health" error={q.error ?? "an answer of another shape"} retry={() => void q.refetch()} />}</>}
       </ErrorBoundary>
-        <ErrorBoundary name="This run"><ThisRun part={part} run={run} live={live} profile={rp.isSuccess ? profile : null} failed={rp.isError} overview={!!overview} /></ErrorBoundary></View>
+        <ErrorBoundary name="This run"><ThisRun loading={loading} part={part} run={run} live={live} profile={rp.isSuccess ? profile : null} failed={rp.isError} overview={!!overview} /></ErrorBoundary></View>
     </Screen>
   );
 }
@@ -154,12 +154,14 @@ function Notes({ h, p, risk, stops }: PartProps) {
   );
 }
 function Checks({ h, p }: PartProps) {
-  const { view: v, rows, chip } = p, [open, setOpen] = useState(false), [sheet, setSheet] = useState(""), tally = checkTally(rows);
+  const { filling } = useRunCtx(), { view: v, rows, chip } = p, [open, setOpen] = useState(false), [sheet, setSheet] = useState(""), tally = checkTally(rows);
   const r = rows.find((x) => x.key === sheet), c = v.checks.find((x) => x.key === sheet);
   return (
     <>
       <SectionHead count={tally.text} countTone={tally.tone}>Safety checks</SectionHead>
-      <ListCard>{rows.map((x) => <ListRow key={x.key} icon={x.icon} tone={x.state.tone} title={x.name} sub={x.sub} state={x.state} chevron={false} onPress={() => { setSheet(x.key); setOpen(true); }} testID={`check-${x.key}`} />)}</ListCard>
+      <ListCard>{rows.map((x) => <ListRow key={x.key} icon={x.icon} tone={x.state.tone} title={x.name} sub={x.sub} state={x.state} chevron={false} onPress={() => { setSheet(x.key); setOpen(true); }} testID={`check-${x.key}`} />)}
+        {/* the stop orders' row comes with the book, after the others: its place is kept */}
+        {filling && !rows.some((x) => x.key === "stops") && <RowWait />}</ListCard>
       <Sheet open={open && !!r} onClose={() => setOpen(false)} title={r?.name ?? ""}>
         {r?.state.word === "Switched off" && <T tone="amber">{NET_OFF}</T>}
         {r?.key === "books" ? v.recon ? <Reconcile state={v.recon} unread={v.unread} engineLive={chip.live} waiting={h.pending_commands.some((x) => x.kind === "accept_reconcile")} /> : <T>{NO_RECON}</T>
@@ -168,14 +170,14 @@ function Checks({ h, p }: PartProps) {
     </>
   );
 }
-function ThisRun({ part, run, live, profile, failed, overview }: { part: PartProps | null; run: Run; live: boolean; profile: RunFacts | null; failed: boolean; overview: boolean }) {
+function ThisRun({ loading, part, run, live, profile, failed, overview }: { loading: boolean; part: PartProps | null; run: Run; live: boolean; profile: RunFacts | null; failed: boolean; overview: boolean }) {
   const [sheet, setSheet] = useState<"decision" | "news" | "books" | null>(null), [tech, setTech] = useState(false), v = part?.p.view, close = () => setSheet(null);
   const t = useTheme(), hue = profile && t.profile(profile.kind);
   const news = !!v && (v.shadow.length > 0 || v.failing.length > 0);
   return (
     <>
       <SectionHead>This run</SectionHead>
-      <ListCard>
+      {loading ? <ListLoading rows={4} label="Loading this run" /> : <ListCard>
         {live && run.level && <ListRow icon="gauge" tone="blue" title={`Level: ${LEVELS[run.level].name}`} sub="Changed on the Rule page" to="/rule" />}
         {v?.decision && <ListRow icon="cal" tone="cyan" title="Weekly decision" sub={v.decision.line} onPress={() => setSheet("decision")} />}
         {news && <ListRow icon="eye" tone="violet" title="News check" onPress={() => setSheet("news")}
@@ -183,7 +185,7 @@ function ThisRun({ part, run, live, profile, failed, overview }: { part: PartPro
         {run.kind === "paper" && <ListRow icon="sliders" lead={hue && <IconChip icon="sliders" colors={{ c: hue.hue, l: hue.line, t: hue.tint }} tinted />} title={profile ? `Profile: ${profile.chip}` : "Profile"} sub={profile ? profileLine(profile) : failed ? "It could not be read" : "Loading"} to="/settings?s=runs" />}
         <ListRow icon="trend" tone="violet" title="Rule" sub="Ten-year test and real-money mark" to="/rule" />
         {part && <ListRow icon="list" title="Technical details" sub="Version, processes, AI cost, halts, log" expanded={tech} onPress={() => setTech(!tech)} testID="technical" />}
-      </ListCard>
+      </ListCard>}
       {v?.pending && !overview ? <T size="sm" tone="text2">{v.pending}</T> : null}
       {v?.decision && <Sheet open={sheet === "decision"} onClose={close} title="Weekly decision"><T>{v.decision.text}</T><KvRows rows={v.decision.rows} /></Sheet>}
       {news && <Sheet open={sheet === "news"} onClose={close} title={NEWS.title}>

@@ -10,6 +10,7 @@ import { dateWord } from "@kaibot/shared/fmt";
 import { WEB_URL } from "../env";
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
+import { useHold } from "../ui/InOrder";
 import { ListCard, ListRow } from "../ui/Cards";
 import { Field } from "../ui/Field";
 import { Press } from "../ui/Press";
@@ -19,6 +20,7 @@ import { T } from "../ui/Text";
 const NO_MAIL = "This phone has no mail app to open. Copy the link and send it another way.";
 export function PeopleCard() {
   const t = useTheme(), v = useInvites(), [copied, setCopied] = useState(""), [asking, setAsking] = useState<number | null>(null), [busy, setBusy] = useState(false), [open, setOpen] = useState(false), off = v.list.data === null;
+  useHold(v.list.isLoading);
   const link = v.made ? absoluteLink(v.made.link, WEB_URL) : "";
   const copy = async (what: "link" | "code", x: string) => { setCopied(await Clipboard.setStringAsync(x).then((ok) => (ok ? INVITE_WORDS.copied[what] : INVITE_WORDS.noCopy), () => INVITE_WORDS.noCopy)); };
   return (

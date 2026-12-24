@@ -443,16 +443,7 @@ main > * { min-width: 0; max-width: 100%; }
 .meter .row { flex-wrap: wrap; } .meter .row .num { white-space: nowrap; }
 .more-list { display: flex; flex-direction: column; padding: var(--sp-1) 0; }
 /* S7-26 (#1659): Settings' sections; the runs and the levels as stacked rows (no table to cut at 390 px) */
-.set-rows, .set-levels { list-style: none; margin: 0 0 var(--sp-2); padding: 0; }
-.set-rows li { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-3) 0; border-top: 1px solid var(--line); }
-.set-rows li:first-child { border-top: 0; }
-.set-rows li.on, .set-levels li.on { background: var(--paper); margin: 0 calc(var(--sp-3) * -1); padding-left: var(--sp-3); padding-right: var(--sp-3); border-radius: var(--r-tag); }
 .set-row-main { display: flex; flex-direction: column; min-width: 0; gap: var(--sp-hair); } .set-row-main .muted { font-size: var(--t-sm); }
-.set-row-end { flex: none; font-weight: 600; }
-.set-levels li { padding: var(--sp-3) 0; border-top: 1px solid var(--line); } .set-levels li:first-child { border-top: 0; }
-.set-levels dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-1) var(--sp-4); margin: var(--sp-2) 0 0; font-size: var(--t-sm); }
-.set-levels dl div { display: flex; justify-content: space-between; gap: var(--sp-2); } .set-levels dl div:last-child { grid-column: 1 / -1; }
-.set-levels dt { color: var(--text-2); white-space: nowrap; } .set-levels dd { margin: 0; font-weight: 600; white-space: nowrap; }
 .more-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: var(--row); padding: var(--sp-2) var(--sp-5); color: var(--text);
   border-top: 1px solid var(--line); transition: background-color var(--d-fast) var(--ease); }
 button.more-row { width: 100%; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; text-align: left; font: inherit; } /* S7-23: a row that opens a sheet */
@@ -635,7 +626,7 @@ button.more-row { width: 100%; border: 0; border-top: 1px solid var(--line); bor
    sooner); a row keeps its last height, so the page's length and scroll place hold. Focus rings sit inside the row. Never
    a row of the first screen: it stood at the guessed height for a moment, and what is under it jumped (24 Dec 2026). */
 :is(.rows, .lc) > :nth-child(n+21) { content-visibility: auto; contain-intrinsic-block-size: auto 61px; }
-.rows > li + li > .row, .rows > li + li > .day-head { border-top: 1px solid var(--line); }
+.rows > li + li > .row { border-top: 1px solid var(--line); }
 .row { display: flex; align-items: center; gap: var(--sp-4); width: 100%; min-height: var(--row); height: auto; padding: var(--sp-3) var(--sp-4); border: 0; border-radius: 0;
   background: transparent; color: var(--text); font-weight: 400; text-align: left; }
 @media (hover: hover) { .row:hover:not(:disabled) { background: var(--surface-2); filter: none; } }
@@ -657,7 +648,6 @@ li > a.row { text-decoration: none; } @media (hover: hover) { li > a.row:hover {
 /* and every row on the narrowest phones, where a six-figure value and its gain take the end column */
 @media (max-width: 360px) { .row { padding: var(--sp-3); gap: var(--sp-2); } }
 /* S7-19 (#1655): the phone rows' sort, above them */
-.day-head { margin: 0; padding: var(--sp-4) var(--sp-4) var(--sp-2); font-size: var(--t-cap); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
 /* S7-22 (#1657): a sale's result under its value, smaller; the stock search beside the chips */
 .sheet-bar { margin: 0 0 var(--sp-4); } .pbar.wide { max-width: none; height: 6px; }
 a.btn.sheet-cta { display: flex; align-items: center; justify-content: center; width: 100%; min-height: var(--btn); margin-top: var(--sp-3); color: var(--text);

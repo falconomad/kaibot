@@ -45,7 +45,9 @@ const SCREENS: [string, string, () => ReactElement, RegExp[]][] = [
   ["Safety", "/safety", () => <SafetyScreen />, [/Weekly decision.*Next: buying may be paused or on; sales still go out/, /Not known yet.*A resume was asked for: buying may be paused or on/]],
 ];
 test.each(SCREENS)("%s: paused for certain before it, not known after it, also three minutes on", async (name, path, ui, said) => {
-  const ready = async () => { if (name === "Safety") await screen.findByTestId("status"); };
+  const ready = async () => { if (name === "Safety") await screen.findByTestId("status");
+    // Home draws its first figures together, and the book never answers here: it waits its 2.5 s, no longer
+    if (name === "Home") await waitFor(() => expect(words()).not.toContain("Loading Home"), { timeout: 4_000 }); };
   const before = await open(path, ui()); await ready();
   expect(words()).toMatch(/Trading: Selling only — paused by you/); await before.unmount();
   await resume();
@@ -57,7 +59,7 @@ test.each(SCREENS)("%s: paused for certain before it, not known after it, also t
     for (const x of said) expect(words()).toMatch(x);
     await p.unmount();
   }
-});
+}, 20_000);
 test("Safety with a frame that says paused: the flag of its own controls goes into the status card, the notes and the weekly decision", async () => {
   await resume(); jest.setSystemTime(Date.now() + 180_000);
   const { makeFrame } = jest.requireActual("../testkit/render"); __route.path = "/safety";

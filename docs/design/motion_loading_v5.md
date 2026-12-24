@@ -165,6 +165,10 @@ Every proof is from the mock with its own sample data; row counts above are the 
 - Check: a Chromium test that renders each page's skeleton and the loaded page at 390 px and fails when the first card's
   top differs by more than 8 px (the measurement script here shows how to read the boxes).
 
+Phone app (`apps/mobile`): the same rules with `ui/InOrder.tsx`. A late card calls `useHold(query.isLoading)`; `InOrder` shows it once it and every
+card above it have an answer (four seconds at most), with one grey block for the rest. Home draws its first figures together (2.5 s at most), and
+rows that come later keep their place (`RowWait`, `ListLoading`).
+
 ## Open for the stakeholder (through Product)
 
 1. Approve the four transitions and their timings (tab 200, forward 240, back 200, shared tile 320 ms).
