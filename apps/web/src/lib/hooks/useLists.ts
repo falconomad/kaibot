@@ -254,6 +254,7 @@ export function makeListHooks(api: ListsApi, library: () => Promise<Library>) {
         change(() => setItems((xs) => (xs.some((x) => x.symbol === item.symbol) ? xs : [...xs.slice(0, at), item, ...xs.slice(at)])));
       },
       retry: (symbol: string) => change(() => setItems((xs) => xs.map((x) => (x.symbol === symbol ? { symbol, state: "checking" } : x)))),
+      // (a page kept behind another takes its answers too: it is right when it is shown again)
       async saveList() {
         if (saving.current === opened.current || saveBlocker(name, items)) return;
         const nm = name.trim(), page = opened.current, at = version.current;
@@ -266,13 +267,13 @@ export function makeListHooks(api: ListsApi, library: () => Promise<Library>) {
           if (nm !== sel && !tried.current.has(nm)) {
             const now = await qc.fetchQuery({ queryKey: ["tickerLists"], queryFn: api.tickerLists, staleTime: 0, networkMode: "always" });
             if (now.lists.some((l) => l.name === nm)) {
-              if (alive.current && page === opened.current) setSave({ kind: "error", text: nameTaken(nm) });
+              if (page === opened.current) setSave({ kind: "error", text: nameTaken(nm) });
               return;
             }
           }
           if (page === opened.current) tried.current.add(nm);
           await api.saveTickerList(nm, okSyms);
-          if (alive.current && page === opened.current) {
+          if (page === opened.current) {
             touched.current = true;
             setSel(nm); setLanded(nm); tried.current.clear();
             // what was changed while the answer was on its way stays on the page, and is not called saved
@@ -281,13 +282,13 @@ export function makeListHooks(api: ListsApi, library: () => Promise<Library>) {
             setAsked({ at: Date.now(), symbols: t.accepted.filter((i) => !i.inCatalogue).map((i) => i.symbol) });
           }
           await qc.invalidateQueries({ queryKey: ["tickerLists"] });
-        } catch (e) { if (alive.current && page === opened.current) setSave({ kind: "error", text: rpcErrorText(e) }); } finally { if (saving.current === page) saving.current = -1; }
+        } catch (e) { if (page === opened.current) setSave({ kind: "error", text: rpcErrorText(e) }); } finally { if (saving.current === page) saving.current = -1; }
       },
       askDelete: () => setDel({ kind: "confirm" }),
       cancelDelete: () => setDel({ kind: "idle" }),
       async deleteList() {
         if (!cur) return;
-        const page = opened.current, mine = () => alive.current && page === opened.current; // another list may be open by then
+        const page = opened.current, mine = () => page === opened.current; // another list may be open by then
         setDel({ kind: "busy" });
         try {
           await api.deleteTickerList(cur.name);

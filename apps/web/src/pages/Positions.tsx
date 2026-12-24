@@ -49,7 +49,7 @@ import { usePortfolio } from "../lib/usePortfolio";
 
 const tone = (v: number | null | undefined) => (!v ? "flat" : v > 0 ? "gain" : "loss");
 export function Positions() {
-  const { run, overview } = useRunCtx();
+  const { run, overview, stops } = useRunCtx();
   const layout = useLayout();
   // page map v6 (#1600): Open and Closed are segments of Portfolio with their own address (/positions?show=closed)
   const [params] = useSearchParams();
@@ -169,7 +169,7 @@ export function Positions() {
       <Sheet side open={sheet !== null} onClose={() => setSheet(null)} title={sheet ? <span className="sheet-stock"><StockBadge symbol={sheet.symbol} size={44} /><span>{stockName(sheet.symbol)}<small>{sheet.symbol} · {"id" in sheet ? ruleName(sheet.strategy) : sheet.kind === "book" ? ruleName(sheet.p.rule) : shares(sheet.p.qty)}</small></span></span> : ""} nav={sheetNav}>
         {sheet && ("id" in sheet ? <ClosedSheet t={sheet} exp={findExperiment(sheet.strategy, exps)} />
           : sheet.kind === "day" ? <DaySheet o={sheet} exps={exps} />
-          : <BookSheet o={sheet} b={b!} exp={findExperiment(sheet.p.rule, exps)} exits={exits} live={markNow(sheet.symbol)} />)}
+          : <BookSheet o={sheet} b={b!} exp={findExperiment(sheet.p.rule, exps)} exits={exits} prices={stops?.prices} live={markNow(sheet.symbol)} />)}
       </Sheet>
     </>
   );
@@ -281,11 +281,11 @@ function DaySheet({ o, exps }: { o: Extract<Open, { kind: "day" }>; exps: Experi
 
 /** A multi-day holding (the former Holdings page's detail). With `live` (the paper account's price now, lib/marks.ts)
  *  every figure is at that price and the day's change is shown; without it, at the close mark. */
-export function BookSheet({ o, b, exp, exits, live }: { o: Pick<Extract<Open, { kind: "book" }>, "symbol" | "p">; b: Book; exp: Experiment | null;
-  exits?: Record<string, string>; live?: LiveMark | null }) {
+export function BookSheet({ o, b, exp, exits, prices, live }: { o: Pick<Extract<Open, { kind: "book" }>, "symbol" | "p">; b: Book; exp: Experiment | null;
+  exits?: Record<string, string>; /** the rule also sells at a price of its own */ prices?: boolean; live?: LiveMark | null }) {
   const { p } = o;
   const v = holdingView(p, b, live);
-  const stop = stopWords(p, v.stopBelowPct, exits), more = holdingFacts(p, v);
+  const stop = stopWords(p, v.stopBelowPct, exits, prices), more = holdingFacts(p, v);
   const rs = sellWhen(p.sellWhen), near = nearestSell(p.sellWhen);
   return (
     <div className="sp-stack">

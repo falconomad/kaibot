@@ -5,7 +5,7 @@ import { useMutation } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
-import { IDEA, ideaError, ideaToStart, startDraft } from "@kaibot/shared/profiles/builder/idea";
+import { IDEA, ideaError, ideaToStart, startDraft, type Start } from "@kaibot/shared/profiles/builder/idea";
 import { ICONS, fromCard } from "@kaibot/shared/profiles/builder/model";
 import type { Settings } from "@kaibot/shared/profiles/custom/contract";
 import { IDEA_MAX } from "@kaibot/shared/ruleDraft";
@@ -20,6 +20,7 @@ import { Field } from "../ui/Field";
 import { Icon } from "../ui/Icon";
 import { Screen } from "../ui/Screen";
 import { T } from "../ui/Text";
+import { useWhenShown } from "../ui/platform";
 import { RULES_BACK, useBuilderCaps } from "./BuilderScreen";
 import { Part } from "./Frame";
 import { Cap, Card, PickCard } from "./Parts";
@@ -32,7 +33,8 @@ export function NewRuleScreen() {
   // "Use" on an old rule card (the Rules page): the card is turned into steps at once
   const used = useRef(false), ready = !!caps.data;
   useEffect(() => { if (card && ready && !used.current) { used.current = true; start(fromCard(card.fields), card.name); } }, [card, ready]); // eslint-disable-line react-hooks/exhaustive-deps
-  const ask = useMutation({ mutationFn: (x: string) => ideaToStart(x, lists), onSuccess: (r) => { if (typeof r !== "string") start(r.settings, r.name, r.left); } });
+  const filled = useWhenShown((r: Start) => start(r.settings, r.name, r.left));
+  const ask = useMutation({ mutationFn: (x: string) => ideaToStart(x, lists), onSuccess: (r) => { if (typeof r !== "string") filled(r); } });
   if (caps.wait) return <Screen back={RULES_BACK} title="New rule">{caps.wait}</Screen>;
   const idea = text.trim(), answer = typeof ask.data === "string" ? ask.data : ask.isError ? ideaError(ask.error) : null, chevron = (down = false) => <View style={down ? { transform: [{ rotate: "90deg" }] } : undefined}><Icon d={ICONS.go} size={18} color={t.c.text3} /></View>;
   const inside = { gap: t.space[2], paddingLeft: t.space[5] };

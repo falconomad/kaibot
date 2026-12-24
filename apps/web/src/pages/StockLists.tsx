@@ -31,7 +31,7 @@ export function StockLists() {
   const opened = useRef<string | null>(null);
   useEffect(() => {
     const at = fresh ? "" : want;
-    if (at === null) { if (ed.landed !== null) { if (ed.save.kind === "saved") opened.current = null; ed.left(); } return; } // saved under a name while away
+    if (at === null) { if (ed.landed !== null) { opened.current = ed.save.kind === "saved" ? null : ed.sel; ed.left(); } return; } // saved under a name while away; changed since: its editor holds the list of that name
     if (opened.current === at) return;
     if (fresh) { opened.current = ""; ed.pick(null); return; }
     const l = ed.saved.find((x) => x.name === want);

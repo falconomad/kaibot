@@ -52,7 +52,7 @@ describe("#1332 c d e: Home's first screen and Details", () => {
 describe("#1334 b: Safety's Today row is the weekly decision", () => {
   it("no 'Today's scan' row; the scan card sits in Technical details", () => {
     expect(healthSrc).not.toContain('<SheetRow head="Today\'s scan"');
-    expect(healthSrc).toContain('<SheetRow head="Weekly decision"');
+    expect(healthSrc).toContain('<SheetRow head={view.decision.head}');
   });
 });
 

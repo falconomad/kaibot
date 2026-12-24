@@ -12,7 +12,7 @@ import { profileKey, useCaps } from "../custom/useCaps";
 import { NO_ANSWER_SAVE, takeNewer, useCustom, type Sent } from "../custom/useCustom";
 import { useLists } from "../custom/useUniverse";
 import { PK, profilesRpc as profiles } from "../rpc";
-import { freeName } from "../useStart";
+import { freeName, useWhileOpen } from "../useStart";
 import { draftNow, draftOf, dropDraft, keepDraft, useDrafts, type Draft, type ListDraft } from "./drafts";
 import { withBuilder } from "./fields";
 import { STEPS, autoName, lines, ownRuleLive, stepIndex, stepOfKey, withRule } from "./model";
@@ -58,11 +58,12 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
   const gone = useRef(false);
   const list = useQuery({ queryKey: PK.list, queryFn: profiles.list, retry: false, staleTime: 60_000 }), lists = useLists();
   const start: Settings = old?.settings ?? saved?.settings ?? {};
+  const leave = useWhileOpen(done); // left meanwhile: saved all the same, and the owner stays where they are
   const onSaved = (r: SaveResult, mine: boolean) => {
     gone.current = true; dropDraft(draftKey);
     qc.setQueryData(profileKey(r.id), (o: ProfileDetail | undefined) => ({ ...(o ?? saved ?? {}), ...r, versions: o?.versions ?? saved?.versions ?? [] } as ProfileDetail));
     void qc.invalidateQueries({ queryKey: profileKey(r.id) }); void qc.invalidateQueries({ queryKey: trialsKey(r.id) }); void qc.invalidateQueries({ queryKey: PK.list });
-    done(r, mine);
+    leave(r, mine);
   };
   const sent = useRef<Sent | null>(old?.sent ?? null), keep = useRef((_answered?: string) => {}), missed = old?.missed ?? [], left = old?.left ?? [];
   const [list1, setList1] = useState<ListDraft | null>(old?.list ?? null);

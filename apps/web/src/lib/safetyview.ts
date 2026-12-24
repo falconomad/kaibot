@@ -15,12 +15,12 @@ import { commandText, ruleName } from "./explain";
 import { clock, dateEt, day } from "./fmt";
 import { type RowState, type ShadowFailing, haltFeedFrom, haltFeedView, shadowFailing, shadowFailingText } from "./haltfeed";
 import { clearedAt, clearedFrom, clockSkewText, commandEventText, dataLateText, haltClearedText, refusedPayloadText } from "./healthwords";
-import { nextAction } from "./nextaction";
+import { nextAction, obj, rhythmOf } from "./nextaction";
 import { reconLine, reconcileFrom, unreadIn } from "./reconcile";
 import { budgetText } from "./roomview";
 import { type CheckState, accountCheck, guardCheck, stopsCheck } from "./safetychecks";
 import { type StopFacts, endLine, holdingsLine } from "./stopfacts";
-import { decisionText } from "./nextdecision";
+import { decisionHead, decisionText } from "./nextdecision";
 
 /** An age in words, for this page only (the dashboard shows no ages: stakeholder, 23 Nov 2026). Kept out of
  *  lib/derive.ts so it loads with this page, not with the first screen. */
@@ -100,7 +100,7 @@ export function eventDetail(p: Record<string, unknown>) {
 /** One row of a check's details: a name, its value, and whether the value is a figure or in a gain or loss tone. */
 export interface Kv { k: string; v: string; tone?: "gain" | "loss" | "warn"; num?: boolean }
 export interface SafetyCheck { key: "engine" | "guard" | "deadman" | "account" | "stops" | "feed" | "books"; state: CheckState; name: string; line: string;
-  /** another word for the state than the state's own */ word?: string;
+  /** another word for the state than the state's own */ word?: string; /** the row's second line in the list, where its usual one is not true */ sub?: string;
   /** the sheet: its sentences, then its rows; "books" has its own form (ReconcileAccept) */ text: { t: string; muted?: boolean }[]; rows: Kv[] }
 
 /** The engine chip's fields this page reads (the shell's engineChip). */
@@ -143,7 +143,7 @@ export function safetyView(o: { h: Health; dm: DeadmanState | null | undefined; 
       text: [{ t: account.state === "problem" ? `The paper account holds positions or orders ${NAME} didn't place. Buying stays off until it is clean.`
         : account.state === "ok" ? `The paper account holds only what ${NAME} placed.`
         : `${NAME} checks this at every check-in. The page cannot tell what the account holds right now.` }] },
-    ...(stop ? [{ key: "stops" as const, state: stop.state, word: stop.word, name: "Stop orders", line: stop.line, rows: [],
+    ...(stop ? [{ key: "stops" as const, state: stop.state, word: stop.word, name: "Stop orders", line: stop.line, ...(stop.sub ? { sub: stop.sub } : {}), rows: [],
       text: [{ t: holdingsLine(stops, NAME) }, ...(stops.byDesign.length ? [{ t: endLine(stops) }] : [])] }] : []),
     ...(feedView ? [{ key: "feed" as const, state: feedView.state, word: FEED_WORD[feedView.state], name: "Trade-halt list", line: feedView.line, rows: [], text: feedView.body.map((t) => ({ t })) }] : []),
     ...(recon ? [{ key: "books" as const, state: (recon.ok ? "ok" : "problem") as CheckState, name: "Records and broker", line: reconLine(recon), rows: [], text: [] }] : []),
@@ -151,9 +151,11 @@ export function safetyView(o: { h: Health; dm: DeadmanState | null | undefined; 
   // #1334 b: the live (not retired) multi-day rule's last decision and the next step (lib/nextaction.ts, the Home line)
   const rule = md?.rules.find((r) => !r.retired) ?? null;
   const next = run.kind === "paper" ? nextAction({ run, detail: engine?.detail, engine: { live: chip.live, asleep: chip.asleep, journal: chip.journal === true, lost: o.lost === true }, events: h.events, pending }) : null;
+  const rhythm = rule ? rhythmOf(rule.rule, obj(obj(md!.raw.rules)?.[rule.rule])) : null;
   const decision = rule ? {
+    head: decisionHead(rhythm),
     line: next ?? (rule.lastDecision ? `Last: after the close of ${day(rule.lastDecision)}` : "No decision yet"),
-    text: decisionText(rule.rule),
+    text: decisionText(rule.rule, rhythm),
     rows: [{ k: "Last decision", v: rule.lastDecision ? `after the close of ${day(rule.lastDecision)}` : "none yet" }, ...(next ? [{ k: "Next", v: next.replace(/^Next: /, "") }] : [])] as Kv[],
   } : null;
   const recovered = h.events.filter((e) => e.type === "watchdog_recovered").map((e) => e.ts);

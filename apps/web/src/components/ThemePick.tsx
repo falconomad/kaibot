@@ -17,6 +17,7 @@ import { dateWord } from "../lib/fmt";
 import { MAX_TICKERS } from "../lib/tickers";
 import { SECTORS, SECTORS_AS_OF, themesOf } from "../lib/hooks/useLists";
 import { useThemePick } from "../lib/webLists";
+import { useWhileOpen } from "../profiles/useStart";
 import { isSectorKey, pickHint, sectorMeta, type ReadySector } from "../lib/sectorlists";
 
 const ThemePreview = lazy(() => import("./ThemePreview"));
@@ -39,7 +40,7 @@ export function ThemeLists({ onSaved, idPrefix = "th", picked, preview = false }
   onSaved: (name: string) => void; idPrefix?: string; preview?: boolean; picked?: [string[], Dispatch<SetStateAction<string[]>>];
 }) {
   const plain = useThemes();
-  const { keys, groups, toggle, symbols, name, check, blocker, save, saveIt, refused } = useThemePick(plain, onSaved, picked);
+  const { keys, groups, toggle, symbols, name, check, blocker, save, saveIt, refused } = useThemePick(plain, useWhileOpen(onSaved), picked);
   const [at, setAt] = useState<number | null>(null);
   const [seen, setSeen] = useState(false); // the sheet's chunk is asked for at the first tap, then kept
   const card = (g: ReadySector) => {

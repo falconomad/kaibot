@@ -12,6 +12,7 @@ import { type ListEditor, checkWords, fitShort, historySymbols } from "@kaibot/s
 import { groupLook, hueOf } from "@kaibot/shared/hues";
 import { MIN, poll } from "@kaibot/shared/poll";
 import { listAsNewRule } from "@kaibot/shared/profiles/builder/paths";
+import { useWhileOpen } from "@kaibot/shared/profiles/useStart";
 import { LIST_MIN, listFit } from "@kaibot/shared/rules";
 import { FILTERS_ON, LISTS_INTRO, LIST_EDIT_NOTE, THEMES_INTRO } from "@kaibot/shared/ruleWords";
 import { VIEW_ICON } from "@kaibot/shared/rulesview";
@@ -51,6 +52,7 @@ export function ListsScreen() {
   useEffect(() => {
     if (at === null) { // deleted, or saved under another name meanwhile: the name can be opened again
       if ((opened.current && ed.isNew) || (ed.landed !== null && ed.save.kind === "saved")) opened.current = null;
+      else if (ed.landed !== null) opened.current = ed.sel; // changed since the save: the editor holds the list of that name
       if (ed.landed !== null) ed.left();
       return;
     }
@@ -67,7 +69,8 @@ export function ListsScreen() {
   if (saving !== null && (ed.save.kind === "error" || (ed.save.kind !== "saving" && ed.sel === saving))) { setSaving(null); if (at !== null && ed.save.kind !== "error") setAt(saving); }
   if (ed.cur && !had) setHad(true);
   if (!ed.cur && had && ed.isNew) { setHad(false); if (at) setAt(null); }
-  const pick = usePick((nm) => { setAt(nm); setTab("lists"); });
+  // a late answer opens the list only when the owner still looks at the themes
+  const pick = usePick(useWhileOpen((nm: string) => { if (at === null && tab === "themes") { setAt(nm); setTab("lists"); } }));
   const refresh = () => qc.invalidateQueries({ queryKey: ["tickerLists"] });
   if (at !== null) return <Screen key="edit" testID="list-edit" onRefresh={refresh}><Editor ed={ed} name={at} onBack={close} onSave={() => { setSaving(ed.name.trim()); void ed.saveList(); }} /></Screen>;
   return (

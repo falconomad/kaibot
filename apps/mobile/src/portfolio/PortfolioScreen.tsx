@@ -44,7 +44,7 @@ export function PortfolioScreen() {
 }
 
 function Portfolio() {
-  const t = useTheme(), { run, overview } = useRunCtx(), { show } = useLocalSearchParams<{ show?: string }>(), tab = show === "closed" ? "closed" : "open";
+  const t = useTheme(), { run, overview, stops } = useRunCtx(), { show } = useLocalSearchParams<{ show?: string }>(), tab = show === "closed" ? "closed" : "open";
   const [page, setPage] = useState(0), [order, setOrder] = useState<PhoneSort>("value"), [only, setOnly] = useState<string | null>(null);
   // the sheet keeps what it shows while it slides away
   const [sheet, setSheet] = useState<Open | Trade | null>(null), [up, setUp] = useState(false), [sorting, setSorting] = useState(false);
@@ -97,7 +97,7 @@ function Portfolio() {
       <Sheet open={up && sheet !== null} onClose={close} label={sheet ? stockName(sheet.symbol) : ""} title={sheet ? <View accessible accessibilityRole="header"><T size="lg" weight="600">{stockName(sheet.symbol)}</T><T size="cap" tone="text2">{`${sheet.symbol} · ${"id" in sheet ? ruleName(sheet.strategy) : sheet.kind === "book" ? ruleName(sheet.p.rule) : shares(sheet.p.qty)}`}</T></View> : ""} start={sheet ? <CompanyTile symbol={sheet.symbol} size={44} /> : null} nav={nav} testID="stock-sheet">
         {!sheet ? null : "id" in sheet ? <ClosedSheet key={sheet.id} t={sheet} exp={findExperiment(sheet.strategy, exps)} go={go} />
           : sheet.kind === "day" ? <DaySheet key={sheet.symbol} o={sheet} exps={exps} go={go} />
-          : b ? <BookSheet key={sheet.symbol} o={sheet} b={b} exp={findExperiment(sheet.p.rule, exps)} exits={v.exits} live={v.markNow(sheet.symbol)} go={go} /> : null}
+          : b ? <BookSheet key={sheet.symbol} o={sheet} b={b} exp={findExperiment(sheet.p.rule, exps)} exits={v.exits} prices={stops?.prices} live={v.markNow(sheet.symbol)} go={go} /> : null}
       </Sheet>
     </>
   );

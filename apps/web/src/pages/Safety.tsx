@@ -217,7 +217,7 @@ export function Health() {
           {/* #1340: the level is changed on the Rule page, in a sheet with a confirmation and a receipt */}
           {live && run.level && <ListRow icon="gauge" tone="blue" title={`Level: ${LEVELS[run.level].name}`} sub="Changed on the Rule page" to="/rule" />}
           {/* #1334 b: the weekly rule's decision (its last one and what comes next) */}
-          {view?.decision && <SheetRow head="Weekly decision" line={view.decision.line} icon="cal" tone="cyan">
+          {view?.decision && <SheetRow head={view.decision.head} line={view.decision.line} icon="cal" tone="cyan">
             <p>{view.decision.text}</p><div className="kv"><Rows rows={view.decision.rows} /></div></SheetRow>}
           {!!view && (view.shadow.length > 0 || view.failing.length > 0) && <ShadowRow reviews={view.shadow} failing={view.failing} />}
           {paper && <ListRow to="/settings?s=runs" icon="sliders" tone={KIND_TONE[profile.kind]} title={rp.isSuccess ? `Profile: ${profile.chip}` : "Profile"} sub={rp.isSuccess ? profileLine(profile) : rp.isError ? "It could not be read" : "Loading"} />}

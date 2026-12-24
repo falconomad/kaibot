@@ -31,8 +31,8 @@ Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
 // address is what the test puts in `__route`.
 jest.mock("expo-router", () => {
   const { createElement, useEffect } = jest.requireActual("react");
-  const route = { path: "/", params: {} as Record<string, string>, focused: true }, page = { isFocused: () => route.focused };
+  const shown = new Set<() => void>(), route = { path: "/", params: {} as Record<string, string>, focused: true, /** back on the page */ focus: () => { route.focused = true; shown.forEach((f) => f()); } }, page = { isFocused: () => route.focused };
   const router = { navigate: jest.fn(), push: jest.fn(), replace: jest.fn(), dismissTo: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true), setParams: jest.fn(), prefetch: jest.fn() };
-  return { router, Stack: Object.assign(() => null, { Screen: () => null }), useRouter: () => router, useNavigation: () => page, usePathname: () => route.path, useLocalSearchParams: () => route.params, useGlobalSearchParams: () => route.params, useFocusEffect: (f: () => void) => useEffect(f, [f]),
+  return { router, Stack: Object.assign(() => null, { Screen: () => null }), useRouter: () => router, useNavigation: () => page, usePathname: () => route.path, useLocalSearchParams: () => route.params, useGlobalSearchParams: () => route.params, useFocusEffect: (f: () => void) => useEffect(() => { const left = f(); shown.add(f); return () => { shown.delete(f); (left as unknown as (() => void) | undefined)?.(); }; }, [f]),
     Redirect: ({ href }: { href: string }) => { router.replace(href); return null; }, Link: ({ children }: { children?: unknown }) => createElement("Link", null, children), __route: route };
 });

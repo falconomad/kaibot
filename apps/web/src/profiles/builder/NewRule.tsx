@@ -15,8 +15,9 @@ import { exampleRow } from "../../lib/rulesview";
 import type { Settings } from "../custom/contract";
 import { Icon } from "../custom/icons";
 import { useBuilderCaps } from "./Builder";
-import { IDEA, ideaError, ideaToStart, startDraft } from "./idea";
+import { IDEA, ideaError, ideaToStart, startDraft, type Start } from "./idea";
 import { ICONS, fromCard } from "./model";
+import { useWhileOpen } from "../useStart";
 import { RULES_HOME } from "./paths";
 import { Card, Mark } from "./Parts";
 
@@ -34,9 +35,10 @@ export function NewRule() {
   // "Use" on an old rule card (the Rules page): the card is turned into steps at once
   const used = useRef(false);
   useEffect(() => { if (card && go.caps && !used.current) { used.current = true; go.start(fromCard(card.fields), card.name, true); } }, [card, go.caps]); // eslint-disable-line react-hooks/exhaustive-deps
+  const filled = useWhileOpen((r: Start) => go.start(r.settings, r.name, false, r.left));
   const ask = useMutation({
     mutationFn: (t: string) => ideaToStart(t, lists),
-    onSuccess: (r) => { if (typeof r !== "string") go.start(r.settings, r.name, false, r.left); },
+    onSuccess: (r) => { if (typeof r !== "string") filled(r); },
   });
   if (go.wait) return <><Back to={RULES_HOME} label="Rules"><h1 className="page-title">New rule</h1></Back>{go.wait}</>;
   const t = text.trim(), answer = typeof ask.data === "string" ? ask.data : ask.isError ? ideaError(ask.error) : null;
