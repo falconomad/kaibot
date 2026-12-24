@@ -50,7 +50,7 @@ export function RunMenu({ open, onClose, run, runs, pickRun, overview }: { open:
       {!live && <p className="muted kb-side-soon">{active.length ? "The evening simulation has not run for a week. These side runs keep their last figures until it runs again."
         : "Side runs, simulated each evening next to your main run: coming soon."}</p>}
       <div className="kb-runmenu-actions">
-        <button type="button" className="primary" onClick={() => go("/start")}>+ Add a profile</button>
+        <button type="button" className="primary" onClick={() => go("/start")}><svg className="lc-ic" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5 V19 M5 12 H19" /></svg>Add a profile</button>
         {cur?.kind === "custom" && cur.profileId && isLazyRoute("/profiles/custom") && <button type="button" onClick={() => go(`/profiles/custom/${cur.profileId}`)}>Edit settings of {run.label ?? `Run ${run.id}`}</button>}
       </div>
       </div>
