@@ -232,13 +232,28 @@ def active_sharpe_of(book, rule: str, spy) -> float | None:
     return got if got is not None and np.isfinite(got) else None
 
 
+_GATE_V3 = None
+
+
+def research_end() -> pd.Timestamp:
+    """The last session before the hold-out (config/gate_v3.yaml `window.research_to`), read once."""
+    global _GATE_V3
+    from kaibot.evaluation import gate_v3
+
+    if _GATE_V3 is None:
+        _GATE_V3 = gate_v3.GateV3.load(ROOT)
+    return _GATE_V3.window[1]
+
+
 def run_stats(run: DailyRun) -> dict:
+    from kaibot.evaluation.diagnostics import diagnostics
     from kaibot.replay import multiday_core as mc
 
     st = mc.account_stats(run.book)
     net = pd.Series(mc.daily_returns(run.book),
                     index=pd.DatetimeIndex(pd.to_datetime([str(r["date"]) for r in run.book.daily])))
     st["mark_1_gate_v2"] = mark_1_pre_declared(net)
+    st["diagnostics"] = diagnostics(net, run.book.trades, last=research_end())  # information: no mark reads them
     od = run.ledger.overdrafts
     eq = {str(r["date"]): r["end"] for r in run.book.daily}
     st.update({"new_entries": len(run.opened), "skipped_under_one_share": run.skipped,
@@ -426,6 +441,8 @@ def report(version: str, market, info: dict, *, universe: str, level: str = "bal
 
 def summary(rep: dict) -> str:
     """The report as a short markdown table."""
+    from kaibot.evaluation.diagnostics import table
+
     b = rep["benchmarks"]
     lines = [f"## {rep['version']} through the engine ({rep['universe']}), {rep['oos_window'][0]} to "
              f"{rep['oos_window'][1]}", "",
@@ -440,6 +457,10 @@ def summary(rep: dict) -> str:
     for k, s in b.items():
         lines.append(f"| {k} | {s['return_pct']} | {s['cagr_pct']} | {s['sharpe']} | {s['max_drawdown_pct']} | "
                      f"{s['positive_years']} of {s['n_years']} | | |")
+    shown = [(r["label"], r["diagnostics"]) for r in [*rep["rows"], *rep["neighbours"].values()]
+             if r.get("diagnostics")]  # a report written before they existed has none
+    if shown:
+        lines += ["", *table(shown)]
     lines += ["", "| Gate B mark | Verdict | Detail |", "|---|---|---|"]
     lines += [f"| {m['mark']} | {m['verdict']} | {m['detail']} |" for m in rep["gate_b"]]
     lines += ["", f"All marks pass: {'yes' if rep['all_marks_pass'] else 'no'}. Runtime {rep['runtime_s']}s."]
