@@ -999,11 +999,11 @@ class Job:
         if self.dry:
             print(text, flush=True)
 
-    def log(self, text: str) -> None:
-        """One line in auto_release.log (not in a dry run)."""
+    def log(self, text: str) -> bool:
+        """One line in auto_release.log (not in a dry run); False: it could not be written."""
         if self.dry:
-            return
-        self._append(self.log_dir / "auto_release.log",
+            return True
+        return self._append(self.log_dir / "auto_release.log",
                      f"{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} auto-release {text}\n")
 
     def action(self, text: str) -> bool:
@@ -1034,8 +1034,7 @@ class Job:
             return
         state = self.repo / STATE
         state.mkdir(parents=True, exist_ok=True)
-        if read(state / "note") != text:
-            self.log(text)
+        if read(state / "note") != text and self.log(text):
             (state / "note").write_text(text + "\n")
 
     def ping(self, kind: str, text: str) -> None:
@@ -1203,7 +1202,7 @@ class Job:
         p = run(["bash", "scripts/release.sh", tag], self.repo, PIN_TIMEOUT_S)
         if p.returncode in (PIN_NOT_ASKED, 124) and pinned(self.repo) != tag:  # 124: it may have pinned just in time
             raise CannotAsk(last_line(p.stderr if p.returncode == 124 else p.stdout) or "GitHub could not be read")
-        if p.returncode not in (0, 124):
+        if p.returncode not in (0, 124) and pinned(self.repo) != tag:  # pinned all the same: go on, it must be watched
             return False, f"release.sh {tag} refused: {last_line(p.stdout + p.stderr)}", False
         self.action(f"pinned {tag} ({commit[:7]})")
         log = self.log_dir / "engine.log"

@@ -243,10 +243,21 @@ confirmed() {  # confirmed TAG FORCE: may TAG, named by hand, be pinned? As --la
   return 1
 }
 
-write_promoted() {  # write_promoted TAG: the host's promotion record, outside the engine's volume (#841)
-  mkdir -p "${PROMOTED%/*}"
-  echo "$1 $(git rev-parse "refs/tags/$1^{commit}")" > "$PROMOTED.tmp" && mv "$PROMOTED.tmp" "$PROMOTED"
+# write_pin REL: the pin and, for a release, the host's promotion record, outside the engine's volume (#841). Both are
+# written beside their files first and then moved, so a full disk changes neither (1) instead of emptying the pin.
+write_pin() {
+  mkdir -p "${PIN_FILE%/*}" "${PROMOTED%/*}" || return 1
+  if ! { echo "$1" > "$PIN_FILE.tmp"; } \
+     || { [ "$1" != main ] && ! { echo "$1 $(git rev-parse "refs/tags/$1^{commit}")" > "$PROMOTED.tmp"; }; }; then
+    rm -f "$PIN_FILE.tmp" "$PROMOTED.tmp"; return 1
+  fi
+  mv "$PIN_FILE.tmp" "$PIN_FILE" || return 1
+  if [ "$1" = main ]; then rm -f "$PROMOTED"; else mv "$PROMOTED.tmp" "$PROMOTED" || return 1; fi
   rm -f "$OLD_PROMOTED"
+}
+
+history_line() {  # history_line LINE: the pin is already made, so a line that cannot be written is told and stops nothing
+  { echo "$(date -u +%FT%TZ) $1" >> "$HISTORY"; } || echo "Note: $HISTORY could not be written (is the disk full?)." >&2
 }
 
 auto_pin() {  # #841: nothing pinned and KAIBOT_FOLLOW_MAIN=0 (the default): pin the newest verified release now
@@ -254,11 +265,8 @@ auto_pin() {  # #841: nothing pinned and KAIBOT_FOLLOW_MAIN=0 (the default): pin
   git fetch -q --tags 2>/dev/null || echo "(could not fetch tags; using the tags already here)" >&2
   rel="$(latest_tag)"
   [ -n "$rel" ] || return 1
-  mkdir -p data
-  echo "$rel" > "$PIN_FILE"
-  write_promoted "$rel"
-  echo "$(date -u +%FT%TZ) $rel $(git rev-parse --short "$rel^{commit}") pinned at an unpinned start (default, #841)" \
-    >> "$HISTORY"
+  write_pin "$rel" || { echo "The pin could not be written (is the disk full?)." >&2; return 1; }
+  history_line "$rel $(git rev-parse --short "$rel^{commit}") pinned at an unpinned start (default, #841)"
   echo "Nothing was pinned: pinned the newest verified release $rel (KAIBOT_FOLLOW_MAIN=0, the default since #841)." >&2
   echo "$rel"
 }
@@ -413,10 +421,8 @@ else
   echo "Note: 'main' is not a release: every start follows main (only while KAIBOT_FOLLOW_MAIN=1; with 0 it refuses)."
 fi
 mkdir -p data/live
-echo "$REL" > "$PIN_FILE"
 SHA="$([ "$REL" = main ] && echo main || git rev-parse --short "$REL^{commit}")"
-if [ "$REL" = main ]; then rm -f "$PROMOTED" "$OLD_PROMOTED"
-else write_promoted "$REL"; fi
-echo "$(date -u +%FT%TZ) $REL $SHA by $(id -un)$([ "$FORCE" = 1 ] && echo ' (forced)')$UNSURE" >> "$HISTORY"
+write_pin "$REL" || { echo "Refused: the pin could not be written (is the disk full?). Still pinned: $(pin)"; exit 1; }
+history_line "$REL $SHA by $(id -un)$([ "$FORCE" = 1 ] && echo ' (forced)')$UNSURE"
 echo "Pinned $REL ($SHA). The engine switches to it at its next start."
 echo "To switch now (outside market hours): ./scripts/service.sh restart  (or Ctrl-C and ./scripts/run_engine.sh)"

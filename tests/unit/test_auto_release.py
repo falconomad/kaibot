@@ -525,6 +525,52 @@ def test_a_full_disk_stops_an_install_before_it_starts_but_never_a_roll_back(mac
     assert len(said) == 2 and "nothing was changed" in said[1]
 
 
+@pytest.mark.parametrize("when", ["at the first pin", "at the first restart"])
+def test_a_history_that_cannot_be_written_never_leaves_a_release_unwatched(mac, monkeypatch, when):
+    """The real release.sh: it wrote the pin, then stopped at its history line, so a new release looked not pinned and
+    an old one was pinned back without a restart."""
+    eng, said, restarts = mac["eng"], [], []
+    for k, v in mac["env"].items():
+        monkeypatch.setenv(k, v)
+    j = ar.Job(eng, False, mac["env"]["KAIBOT_ENV_FILE"], mac["logs"],
+               datetime.fromisoformat(mac["env"]["KAIBOT_AUTO_RELEASE_NOW"]))
+    _, choice, pin = j.plan()
+    real, history = ar.run, eng / ar.HISTORY
+
+    def lose():
+        if history.is_file():
+            history.unlink()
+            history.mkdir()  # stands in for a full disk
+
+    def run(cmd, *a, **k):
+        if cmd[1] == "scripts/service.sh":
+            restarts.append(ar.pinned(eng))
+            lose()
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        if cmd[1:] == ["scripts/release.sh", choice.tag] and when == "at the first pin":
+            lose()
+        return real(cmd, *a, **k)
+
+    monkeypatch.setattr(ar, "run", run)
+    monkeypatch.setattr(ar.Job, "alarm", lambda self, text: said.append(text))
+    monkeypatch.setattr(ar.Job, "wait_healthy", lambda self, tag, commit, offset: (tag == pin, "why"))
+    assert j.promote(choice, pin) == 1
+    assert restarts == [choice.tag, pin] and ar.pinned(eng) == pin
+    assert len(said) == 1 and said[0].endswith(f"rolled back to {pin}: healthy")
+
+
+def test_a_pin_that_cannot_be_written_keeps_the_old_one(mac, monkeypatch):
+    eng = mac["eng"]
+    for k, v in mac["env"].items():
+        monkeypatch.setenv(k, v)
+    j = ar.Job(eng, False, mac["env"]["KAIBOT_ENV_FILE"], mac["logs"],
+               datetime.fromisoformat(mac["env"]["KAIBOT_AUTO_RELEASE_NOW"]))
+    _, choice, pin = j.plan()
+    (eng / "data/RELEASE.tmp").mkdir()  # stands in for a full disk
+    p = ar.run(["bash", "scripts/release.sh", choice.tag], eng, 60)
+    assert p.returncode == 1 and f"Still pinned: {pin}" in p.stdout and ar.pinned(eng) == pin, p.stdout + p.stderr
+
+
 def test_a_timeout_after_some_output_is_still_text(tmp_path):
     p = ar.run(["sh", "-c", "echo said; sleep 5"], tmp_path, 0.5)
     assert p.returncode == 124 and p.stdout == "said\n"
