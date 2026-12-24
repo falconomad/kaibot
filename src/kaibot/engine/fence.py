@@ -132,15 +132,19 @@ class FencedBroker(BrokerBase):
         # go on in a Supabase outage (QA-Ops on #584). The side is read from the venue, and only then; a buy, or an
         # order whose side cannot be read, is fenced like an entry.
         qty = kw.get("qty")
+        side = None  # read once per call: a repeat asks the lease again, and an order's side never changes
 
         def reduces() -> bool:
+            nonlocal side
             if qty is None:
                 return True
-            try:
-                o = self.inner.order(order_id)
-            except Exception:  # noqa: BLE001 - unknown side: not provably reducing
-                return False
-            return isinstance(o, dict) and o.get("side") == "sell"
+            if side is None:
+                try:
+                    o = self.inner.order(order_id)
+                except Exception:  # noqa: BLE001 - unknown side: not provably reducing
+                    return False
+                side = o.get("side") if isinstance(o, dict) else None
+            return side == "sell"
 
         with self._writing(f"replace {order_id}", reduces):
             return self.inner.replace(order_id, stop_price=stop_price, limit_price=limit_price, **kw)

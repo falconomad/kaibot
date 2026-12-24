@@ -8,6 +8,7 @@ and the database go on."""
 from __future__ import annotations
 
 import io
+import itertools
 import json
 import urllib.error
 from datetime import UTC, datetime, timedelta
@@ -273,22 +274,57 @@ def test_a_sale_goes_out_and_is_repeated_when_the_fence_read_fails_a_buy_is_not(
     assert e.value.status == 0 and len(writes(log)) == 1
 
 
-def test_one_call_stays_inside_the_heartbeat_window_when_everything_hangs(w):
-    from kaibot.engine.watchdog import STALE_S
-
+def test_a_sale_that_timed_out_is_still_repeated_when_the_fence_read_hangs(w):
+    """As above with a first try that took its whole 6 s: what is left is enough for the repeat."""
     a = w.lease("mac")
     a.acquire()
 
     def hangs(*x, **k):
-        w.run(21)
+        w.run(FENCE_HANG_S)
         raise OSError("supabase down")
 
-    w.store.lease_renew = hangs
-    b, _ = paper(w, [lambda: (w.run(6), TimeoutError())[1]] * 5)
-    m0 = w.m
-    with pytest.raises(alpaca.AlpacaError):
-        FencedBroker(b, a).submit(SELL)
-    assert w.m - m0 < STALE_S
+    b, log = paper(w, [lambda: (w.run(6), setattr(w.store, "lease_renew", hangs), TimeoutError())[2], OK])
+    assert FencedBroker(b, a).submit(SELL)["id"] == "o1" and len(writes(log)) == 2
+
+
+FENCE_HANG_S = 21  # engine/store.py `_lease_rpc`: two tries of 10 s, a second apart
+
+
+def test_one_call_stays_well_inside_the_heartbeat_window_however_slow_both_sides_are(w):
+    """The beat before the call may be SEND_BEAT_S old. Every mix of venue failures (at once, slow, a time-out) and
+    fence reads (quick, slow, hanging): the call ends with a margin before the watchdog acts."""
+    from kaibot.engine.live_daily import SEND_BEAT_S
+    from kaibot.engine.watchdog import STALE_S
+
+    worst = 0.0
+    for venue in itertools.product((0, 3, 6), repeat=2):
+        for asks in itertools.product((0, 6, 11.5, FENCE_HANG_S), repeat=4):
+            v = World()
+            a = v.lease("mac")
+            a.acquire()
+            took, left = iter(asks), iter((*venue, 6, 6, 6))
+
+            def slow(*x, _v=v, _t=took, **k):
+                _v.run(next(_t, FENCE_HANG_S))
+                raise OSError("supabase down")
+
+            v.store.lease_renew = slow
+            b, _ = paper(v, [lambda _v=v, _l=left: (_v.run(next(_l)), TimeoutError())[1]] * 5)
+            m0 = v.m
+            with pytest.raises(alpaca.AlpacaError):
+                FencedBroker(b, a).submit(SELL)
+            worst = max(worst, v.m - m0)
+    assert SEND_BEAT_S + worst <= STALE_S - 15
+
+
+def test_a_resized_stop_reads_its_side_once_per_call(w):
+    """Supabase down: the side read is up to 20 s more, never once per repeat."""
+    a = w.lease("mac")
+    a.acquire()
+    w.store.lease_fail = True
+    b, log = paper(w, [{"id": "s1", "side": "sell"}, reset(), http_error(503), OK])
+    assert FencedBroker(b, a).replace("s1", qty=5) == OK
+    assert [x[0] for x in log] == ["GET", "PATCH", "PATCH", "PATCH"]
 
 
 # ---------------------------------------------------------------- D2: the lease's own answer
