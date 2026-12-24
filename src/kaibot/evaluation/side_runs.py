@@ -30,7 +30,9 @@ run would. A cap passed only later in the day is not acted on (the close is not 
 and each says so in the ledger (`MAYBE_STOPPED`).
 
 Refused, never guessed: a profile that saves a setting this module does not simulate; another rule while the book still
-holds the old rule's stocks (as the live engine: start a new run); a Flexible session without the market filter before
+holds the old rule's stocks (as the live engine: start a new run). A run that holds stocks is still played then: the
+last version that was in force keeps its stops, exits and limits, and nothing is bought. Also refused: a Flexible
+session without the market filter before
 the registry holds the `trend_momentum~nofilter` trial row (0108 checks it too). A Custom run never waits for a test on
 past prices, missing, skipped or failed (the owner, 22 Dec 2026).
 
@@ -162,11 +164,11 @@ def loss_cap(profile: rp.RunProfile, pol) -> float | None:
 # (lists of pairs where the order matters: Postgres does not keep an object's key order)
 
 
-def state_json(st: DayState, *, rule: str, peak: float, ending: bool, keys: Mapping[str, str],
+def state_json(st: DayState, *, rule: str, version: int, peak: float, ending: bool, keys: Mapping[str, str],
                idle: Mapping[str, int]) -> dict:
     from kaibot.engine.live_daily import target_to_json
 
-    return {"v": STATE_VERSION, "rule": rule, "equity": st.equity, "cash": st.cash,
+    return {"v": STATE_VERSION, "rule": rule, "version": version, "equity": st.equity, "cash": st.cash,
             "positions": [{**asdict(p), "entry": str(p.entry)} for p in st.positions],
             "target": target_to_json(st.target), "pending": [[s, w] for s, w in st.pending.items()],
             "plan": None if st.plan is None else {
@@ -279,6 +281,30 @@ def ledger_rows(booked: Sequence[tuple[str, dict]], trades, shares: Mapping[str,
     return out
 
 
+def _last_version(run: Mapping, old: Mapping) -> Mapping | None:
+    """The version the recorded book was last played with (a book from before it was recorded: the version in force at
+    the last recorded session)."""
+    from kaibot.ingest.nyse_sessions import open_utc
+
+    if old.get("version") is not None:
+        return next((v for v in run["versions"] if int(v["version"]) == int(old["version"])), None)
+    return version_at(run, open_utc(date.fromisoformat(str(run["last_session"])))) if run.get("last_session") else None
+
+
+def _in_force(run: Mapping, version: Mapping, nofilter_trial: object, data: DailyData, old: Mapping,
+              st: DayState | None):
+    """`rule_for` and the view of the stocks the version may hold, or Refused: also another rule than the one whose
+    stocks the run still holds (each rule manages its own, #1909)."""
+    rule, pol, profile = rule_for(run, version, nofilter_trial)
+    try:
+        data = pr.profile_view(profile, data)
+    except ValueError as e:
+        raise Refused(f"the profile's stocks are refused: {e}") from None
+    if st is not None and st.positions and old.get("rule", RULE) != rule.name:
+        raise Refused(f"still holds {old.get('rule', RULE)}'s stocks: start a new side run to change the rule")
+    return rule, pol, profile, data
+
+
 def play(run: Mapping, day: date, nxt: date, data: DailyData, nofilter_trial: object) -> dict:
     """Session `day` of one side run: {"day", "ledger", "state", "end", "note"}, the first four as
     `kb_helper_side_run_record` takes them.
@@ -292,17 +318,22 @@ def play(run: Mapping, day: date, nxt: date, data: DailyData, nofilter_trial: ob
     if open_utc(day) <= datetime.fromisoformat(str(run["created_at"])):  # the opening's condition: forward only
         raise ValueError(f"{day} opened before this side run was started: an earlier session is never played")
     version = version_at(run, open_utc(day))
-    rule, pol, profile = rule_for(run, version, nofilter_trial)
-    try:
-        data = pr.profile_view(profile, data)  # the stocks the run may hold
-    except ValueError as e:
-        raise Refused(f"the profile's stocks are refused: {e}") from None
     amount = float(run["amount_usd"])
     old = run.get("state") or {}
     st = state_from(old) if old else None
-    if st is not None and old.get("rule", RULE) != rule.name:  # each rule manages its own stocks (#1909)
-        if st.positions:
-            raise Refused(f"still holds {old.get('rule', RULE)}'s stocks: start a new side run to change the rule")
+    refused, now = None, int(version["version"])
+    try:
+        rule, pol, profile, data = _in_force(run, version, nofilter_trial, data, old, st)
+    except Refused as e:  # as the live engine (`Engine._last_in_force`): the held stocks keep their stops and exits
+        # Custom only: no other kind has stops of its own, and 0108 records no filter-off version without its trial
+        was = _last_version(run, old) if run["kind"] == "custom" and st is not None and st.positions else None
+        if was is None or int(was["version"]) == int(version["version"]):
+            raise
+        refused = (f"version {version['version']} is not used: {e}. Until then nothing is bought, and version "
+                   f"{was['version']}'s stops, exits and limits hold")
+        version = was
+        rule, pol, profile, data = _in_force(run, version, nofilter_trial, data, old, st)
+    if st is not None and old.get("rule", RULE) != rule.name:
         st = replace(st, target=None, plan=None, pending={},  # nothing the old rule decided is bought
                      part_sales={}, past=st.past and replace(st.past, sales=()))
     keys, idle = dict(old.get("keys") or {}), dict(old.get("idle") or {})
@@ -326,7 +357,7 @@ def play(run: Mapping, day: date, nxt: date, data: DailyData, nofilter_trial: ob
     before = {} if st is None else {p.symbol: p.qty for p in st.positions}
     cap = loss_cap(profile, pol)
     r = run_daily(rule.strategy, view, pol, i, i, equity0=amount, builder=rule.builder, resume=st, keep_open=True,
-                  daily_loss_pct=cap)
+                  daily_loss_pct=cap, buys=refused is None)
     why = relaxed_refusal(rule.builder.limits, r.broker) or nets_refusal(rule.nets_off, r.broker)
     if why:  # never: run_daily's venue is SimBroker
         raise Refused(why)
@@ -336,6 +367,7 @@ def play(run: Mapping, day: date, nxt: date, data: DailyData, nofilter_trial: ob
     passed = cap is not None and st.equity <= float(row["start"]) * (1 - cap / 100)
     ledger = moved + ledger_rows(r.booked, r.book.trades, before, MAYBE_STOPPED if passed else "buy")
     note = f"no buys on {day}: the book opened past its daily loss cap ({cap:g}%)" if r.loss_stops else None
+    note = refused or note
     # a company whose bars stopped: after FILL_SESSIONS sessions without one it is closed at its last mark (its venue
     # would have paid it out); a name only dropped by tonight's price check waits
     held = {p.symbol: p for p in st.positions}
@@ -373,13 +405,14 @@ def play(run: Mapping, day: date, nxt: date, data: DailyData, nofilter_trial: ob
                      part_sales=part)
     invested = sum(p.qty * p.mark for p in held.values())
     return {
-        "day": {"session": str(day), "profile_version": int(version["version"]), "start_equity": _num(row["start"]),
+        # the version in force at the open, as 0108 asks; the one whose exits hold is in the state and the note
+        "day": {"session": str(day), "profile_version": now, "start_equity": _num(row["start"]),
                 "close_equity": _num(st.equity), "cash": _num(st.cash),
                 "exposure": _num(invested / st.equity if st.equity > 0 else 0.0), "costs": _num(row["cost"]),
                 "positions": [{"symbol": s, "qty": _num(p.qty), "avg_cost": _num(p.cost / p.qty), "mark": _num(p.mark),
                                "value": _num(p.qty * p.mark), "since": str(p.entry)} for s, p in held.items()]},
         "ledger": ledger, "end": end, "note": note,
-        "state": state_json(st, rule=rule.name, peak=peak, ending=ending, idle=idle,
+        "state": state_json(st, rule=rule.name, version=int(version["version"]), peak=peak, ending=ending, idle=idle,
                             keys={s: ticker_key.get(s, keys.get(s, s)) for s in held})}
 
 
@@ -497,7 +530,11 @@ def evening(session, *, root: Path = ROOT, through: date | None = None, loader: 
                     "p_state": res["state"], "p_end": res["end"]}
             json.dumps(body, allow_nan=False)
             if not dry_run:
-                ans = session.rpc("kb_helper_side_run_record", body) or {}
+                try:
+                    ans = session.rpc("kb_helper_side_run_record", body) or {}
+                except Exception as e:  # one run's refusal never stops the others; tried again next evening
+                    wait(r["id"], f"{day} could not be recorded ({type(e).__name__}: {e})")
+                    continue
                 if ans.get("recorded") is not True:  # stopped meanwhile, or another job recorded it: not ours
                     log(f"side run {r['id']} {day}: not recorded ({json.dumps(ans)})")
                     out["waiting"][r["id"]] = "not recorded"

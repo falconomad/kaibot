@@ -67,6 +67,7 @@ on conflict (key) do nothing;
 create or replace function kaibot.run_profile_own_rule() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare eff jsonb;
+  k text;
 begin
   if (new.settings->>'min_hold_days')::numeric > (new.settings->>'max_hold_days')::numeric then
     perform kaibot.run_profile_bad('min_hold_days', 'the shortest time held must not be longer than the longest');
@@ -78,6 +79,15 @@ begin
     end if;
     if eff->>'own_signal_3' in (eff->>'own_signal', nullif(eff->>'own_signal_2', 'none')) then
       perform kaibot.run_profile_bad('own_signal_3', 'choose a third signal that differs from the others');
+    end if;
+  else
+    select c into k
+      from unnest(array['check_price_min', 'check_traded_min', 'check_jump_max', 'check_average', 'check_near_high',
+                        'check_rsi_max', 'check_rise_6m']) with ordinality x(c, i)
+     where coalesce(new.settings->>c, 'none') not in ('none', 'false')  -- null, none and false: off
+     order by i limit 1;
+    if k is not null then
+      perform kaibot.run_profile_bad(k, 'counts only with your own signals (rule = own_rule)');
     end if;
   end if;
   return new;

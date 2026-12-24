@@ -22,7 +22,7 @@ def test_the_file_has_the_level_guard_and_drops_nothing():
     assert "if lvl > 119 then" in b and b.strip().startswith("begin;") and b.strip().endswith("commit;")
     for bad in ("drop ", "delete ", "truncate ", "grant execute", " to anon", " to authenticated"):
         assert bad not in b, bad
-    assert b.count("security definer set search_path = ''") == 2
+    assert b.count("security definer set search_path = ''") == 3
 
 
 def test_run_profile_check_is_0103s_with_two_lines_changed():
@@ -86,6 +86,15 @@ def test_a_list_is_copied_into_the_version_and_later_changes_wait_for_the_next_s
     assert "no daily prices for ZZZZZ" in e
     q = do_save("custom", "list 0119 b", want, pid=p["id"])  # the builder's save
     assert q["version"] == 3 and q["settings"]["universe_symbols"] == [*FIVE[:4], "CVX", "KO"]
+
+    other = make_list("other 0119", ["ABBV", "CAT", "GE", "HD", "V"])  # another list: never the old one's stocks
+    q = do_save("custom", "list 0119 d", {"universe": "list", "universe_list_id": n, "universe_symbols": FIVE})
+    assert q["settings"]["universe_symbols"] == [*FIVE[:4], "CVX", "KO"]  # a new profile: the list as it is
+    q = do_save("custom", "list 0119 d", {**q["settings"], "universe_list_id": other}, pid=q["id"])
+    assert q["settings"]["universe_symbols"] == q["effective"]["universe_symbols"] == ["ABBV", "CAT", "GE", "HD", "V"]
+    stale = {**q["settings"], "universe_symbols": FIVE, "level": "conservative"}  # an old app sends them once more
+    assert do_save("custom", "list 0119 d", stale, pid=q["id"])["settings"]["universe_symbols"] == [
+        "ABBV", "CAT", "GE", "HD", "V"]
 
     psql(f"delete from kaibot.ticker_list where id = {n};", role=None)
     assert engine()["settings"]["universe_symbols"] == [*FIVE[:4], "CVX", "KO"]

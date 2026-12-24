@@ -5,6 +5,7 @@
 import type { Capabilities, Json, Level, ProfileField, Settings } from "./contract";
 import { NAME } from "../../brand/brand";
 import { LEVELS } from "../../lib/model";
+import { couldNot, writeFailed } from "../../lib/errorwords";
 import { said } from "../../lib/writes";
 import { AFFIX, BUILDER_WORDS, STARTS } from "../builder/fields";
 
@@ -35,7 +36,7 @@ export const WORDS: Record<string, Words> = {
   min_cash_pct: { label: "Cash aside", sentence: "Always kept in cash, plus a 3% reserve for costs." },
   max_gap_loss_pct: { label: "Overnight gap test", sentence: "Skips a stock if a gap this size overnight would hurt the pot too much." },
   daily_loss_pct: { label: "Daily loss cap", sentence: `After a day this bad, ${NAME} stops buying until the next day. It does not sell.`,
-    risk: `Without it, ${NAME} keeps buying on a very bad day; only the run end stops it.` },
+    risk: `Without it, ${NAME} keeps buying on a very bad day. Only the run end still stops it, if that is on.` },
   pass_cap: { label: "Orders per pass", sentence: "A backstop: at most 120 orders in one decision." },
   net_failsafe_stops: { label: "Emergency stops", sentence: "Only for rules tested with stop orders. Trend momentum and 12-1 momentum band were not: they sell by their list, so this net does nothing for them.",
     risk: `A rule with stop orders would have nothing under its stocks while ${NAME} is quiet.` },
@@ -204,14 +205,15 @@ export function refusal(e: unknown, caps: Capabilities | null): { text: string; 
   const x = (e ?? {}) as { code?: string; message?: string; hint?: string };
   const f = caps && x.hint ? caps.fields.find((y) => y.key === x.hint) ?? null : null;
   switch (x.code) {
-    case "22023": return { text: f ? `${label(f)}: ${x.message ?? "refused"}` : `Refused: ${x.message ?? "a setting is not allowed"}`, key: f?.key ?? (x.hint === "name" ? "name" : null) };
+    case "22023": if (x.hint === "universe_list_id" && /not one of your lists/.test(x.message ?? "")) return { text: "Which stocks: the list this rule used was deleted. Pick another one.", key: "universe_list_id" };
+      return { text: f ? `${label(f)}: ${x.message ?? "refused"}` : `Refused: ${x.message ?? "a setting is not allowed"}`, key: f?.key ?? (x.hint === "name" ? "name" : null) };
     case "KB428": return { text: "Saving with a safety net off needs the typed turn off.", key: null };
     case "KB409": return { text: `Someone saved version ${x.hint ?? "a newer version"} in between. Reload to see it; nothing was saved.`, key: null };
     case "23505": return { text: "Another profile already has this name.", key: "name" };
     case "54000": return { text: "You have 20 profiles, the most there can be. Delete one in Settings, under Runs and profiles, then save again.", key: null };
     case "42501": return { text: "Only the owner can save a profile.", key: null };
     case "P0002": return { text: "This profile no longer exists.", key: null };
-    default: return { text: said(e, `The profile could not be saved: ${x.message ?? String(e)}`), key: null };
+    default: return { text: said(e, writeFailed(e, couldNot("The profile could not be saved", e))), key: null };
   }
 }
 

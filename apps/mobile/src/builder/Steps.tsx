@@ -1,10 +1,10 @@
 // The bodies of steps 2 to 11 (the web's profiles/builder/Steps.tsx). Every value goes through the same rows, ranges and
 // refusals; a setting the engine does not read yet is drawn and closed.
 import { View } from "react-native";
-import { ICONS, MAX_SIGNALS, type Picked, SIGNALS, lines, ownRuleLive, picked, reshared, signalOf, toggled, withPicked } from "@kaibot/shared/profiles/builder/model";
+import { ICONS, MAX_SIGNALS, type Picked, SIGNALS, isBand, lines, ownRuleLive, picked, reshared, signalOf, toggled, withPicked } from "@kaibot/shared/profiles/builder/model";
 import { STOP_KINDS, type StopKind, checkRows, many, potRows, stopAs, waitOptions } from "@kaibot/shared/profiles/builder/pictures";
 import type { B } from "@kaibot/shared/profiles/builder/useBuilder";
-import { ALWAYS, DAILY, NEW_RUN, SWINGS } from "@kaibot/shared/profiles/builder/words";
+import { ALWAYS, BAND_CHECKS, DAILY, SWINGS, jumpNote, resizeNote, trendExitWords } from "@kaibot/shared/profiles/builder/words";
 import type { ProfileField } from "@kaibot/shared/profiles/custom/contract";
 import { ICON } from "@kaibot/shared/profiles/custom/iconpaths";
 import { label, risk } from "@kaibot/shared/profiles/custom/model";
@@ -44,7 +44,6 @@ export function SignalsStep({ b, add }: { b: B; add: () => void }) {
       </Card>
       {!own && <Card><Rows b={b} keys={["rule"]} /></Card>}
       <Card title="How scores are added up">{xs.length > 1 || !own ? <Choice b={b} k="own_score" icons={{ place: ICONS.list, distance: ICONS.size }} /> : <T tone="text2">With one signal there is nothing to add up. Add a second one to choose.</T>}</Card>
-      {b.editing && own && <Cap>{NEW_RUN}</Cap>}
     </>
   );
 }
@@ -64,11 +63,12 @@ export function AddSignal({ b, done }: { b: B; done: () => void }) {
 
 export function ChecksStep({ b }: { b: B }) {
   const eff = b.c.eff, avg = eff.check_average !== "none" && eff.check_average != null;
+  if (isBand(eff)) return <Card title="No checks with this ranking"><T tone="text2">{BAND_CHECKS}</T></Card>;
   return (
     <>
       <Card title="What is left"><Bars rows={checkRows(eff, many(eff, b.lists))} foot={<Cap>Example numbers.</Cap>} /></Card>
       <Card title="How many must pass"><Segment b={b} k="checks_needed" />{!isLive(b, "checks_needed") && <Soon />}</Card>
-      <Card title="Basics"><Rows b={b} keys={["check_price_min", "check_traded_min", "check_jump_max"]} /></Card>
+      <Card title="Basics"><Rows b={b} keys={["check_price_min", "check_traded_min", "check_jump_max"]} />{jumpNote(eff) && <Cap>{jumpNote(eff)!}</Cap>}</Card>
       <Card title="Trend">
         <Switched b={b} k="check_average" on={avg} onChange={(x) => b.c.set("check_average", x ? "200" : "none")}><Segment b={b} k="check_average" name="Average length" /></Switched><Rule />
         <Rows b={b} keys={["check_near_high", "check_rsi_max", "check_rise_6m"]} />
@@ -111,7 +111,7 @@ export function SizeStep({ b }: { b: B }) {
       <Card title="Your pot, at most"><Bars rows={potRows(eff)} /></Card>
       <Card><Rows b={b} keys={["level"]} /></Card>
       <Card title="How much of each stock"><Rows b={b} keys={["max_names"]} /><Choice b={b} k="size_by" icons={{ same: ICONS.grid, swings: ICONS.calm, score: ICONS.trend }} />{(eff.size_by ?? "swings") === "swings" && <><Rule /><Rows b={b} keys={["atr_risk_pct"]} /></>}</Card>
-      <Card title="As prices move"><Rows b={b} keys={["resize_off_pct"]} /></Card>
+      <Card title="As prices move"><Rows b={b} keys={["resize_off_pct"]} />{resizeNote(eff) && <Cap>{resizeNote(eff)!}</Cap>}</Card>
       <Card title="Upper limits"><Rows b={b} keys={["max_exposure_pct", "max_name_pct", "max_sector_pct", "min_cash_pct"]} /></Card>
       <Card title="Risk of one buy"><Rows b={b} keys={["max_traded_pct", "max_gap_loss_pct"]} /></Card>
     </>
@@ -144,7 +144,7 @@ export function ProfitStep({ b }: { b: B }) {
       <Card><Rows b={b} keys={["take_profit_pct", ...(eff.take_profit_pct != null || !isLive(b, "profit_sell_part") ? ["profit_sell_part"] : [])]} /></Card>
       <Card title="By time"><Rows b={b} keys={["min_hold_days", "max_hold_days"]} /></Card>
       <Card title="When the rule no longer likes it"><Rows b={b} keys={["exit_top_pct"]} /><Rule />
-        <Switched b={b} k="trend_exit" on={eff.trend_exit !== false} sub="Sells a stock that falls below its average price." risk={tf ? risk(tf) : undefined} onChange={(x) => b.c.set("trend_exit", x)}><Segment b={b} k="trend_exit_days" />{!isLive(b, "trend_exit_days") && <Soon>{`Other lengths: ${SOON}.`}</Soon>}</Switched></Card>
+        <Switched b={b} k="trend_exit" on={eff.trend_exit !== false} sub={trendExitWords(eff)} risk={tf ? risk(tf) : undefined} onChange={(x) => b.c.set("trend_exit", x)}><Segment b={b} k="trend_exit_days" />{!isLive(b, "trend_exit_days") && <Soon>{`Other lengths: ${SOON}.`}</Soon>}</Switched></Card>
     </>
   );
 }

@@ -290,15 +290,29 @@ def test_no_stock_left_is_refused_and_plays_nothing(fx):
 
 
 def test_the_rule_never_changes_while_stocks_are_held(fx):
+    """Audit 8, round 7: a refused version stops the buys only. The book plays on with the version before it: its stop
+    still sells, nothing is bought, and the page says so."""
     data, i0 = fx
-    srv, i = Server(custom(data, i0)), i0
-    while not (srv.runs[1]["state"] or {}).get("positions"):
+    srv, i = Server(custom(data, i0, stop_loss_pct=1)), i0
+    while len((srv.runs[1]["state"] or {}).get("positions") or []) < 3:
         evening(srv, data, i)
         i += 1
-    before = json.dumps(srv.runs[1]["state"])
+    first = {p["symbol"]: p["qty"] for p in srv.runs[1]["state"]["positions"]}
+    srv.runs[1]["state"].pop("version")  # a book recorded before the version stood in it
     srv.runs[1]["versions"].append(version(2, at=before_open(data, i), rule="mom_12_1_band"))
+    n = len(srv.days[1])
     out, _ = evening(srv, data, i)
-    assert out["played"] == 0 and "start a new side run" in srv.notes[1] and json.dumps(srv.runs[1]["state"]) == before
+    assert out["played"] == 1 and "start a new side run" in srv.notes[1] and "nothing is bought" in srv.notes[1]
+    assert srv.runs[1]["state"]["rule"] == "trend_momentum" and srv.runs[1]["state"]["version"] == 1
+    assert srv.days[1][-1]["day"]["profile_version"] == 2  # 0108 takes only the version in force at the open
+    while srv.runs[1]["state"]["positions"] and i < i0 + 80:
+        i += 1
+        evening(srv, data, i)
+    fills = [x for d in srv.days[1][n:] for x in d["ledger"] if x["kind"] == "fill"]
+    assert fills and {x["side"] for x in fills} == {"sell"} and {x["symbol"] for x in fills} <= set(first)
+    assert "stop_loss" in {x["reason"] for x in fills}
+    evening(srv, data, i + 1)  # sold out: the new rule takes over
+    assert srv.runs[1]["state"]["positions"] or srv.runs[1]["state"]["rule"] == "mom_12_1_band"
 
 
 def test_with_an_empty_book_the_rule_changes_and_the_old_rules_targets_are_not_bought(fx):

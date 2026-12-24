@@ -34,6 +34,16 @@ export function toSettings(u: Universe): Settings {
     universe_symbols: u.mode === "picked" ? u.picked : [], universe_exclude: u.exclude };
 }
 
+/** The lists as a saved rule trades them: its own list with the stocks copied at the save (0119), under a name that says when
+ *  the list is another one now or is gone. `known`: the lists were read. */
+export function asSaved(eff: Settings, lists: ListRef[], known: boolean): ListRef[] {
+  const u = fromSettings(eff);
+  if (u.mode !== "list" || u.listId === null || !u.picked.length) return lists;
+  const l = lists.find((x) => x.id === u.listId), changed = !!l?.symbols && [...l.symbols].sort().join() !== [...u.picked].sort().join();
+  const name = l ? `${l.name}${changed ? ", as it was when you saved" : ""}` : known ? "a list you deleted since" : "your list";
+  return [...lists.filter((x) => x !== l), { id: u.listId, name, size: u.picked.length, symbols: u.picked }];
+}
+
 /** The stocks before the exclude list, when the device knows them (a list's members may not be known: null). */
 export function base(u: Universe, lists: ListRef[]): string[] | null {
   switch (u.mode) {

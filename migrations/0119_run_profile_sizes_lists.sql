@@ -18,6 +18,9 @@
 --    the list changes no saved version and no run. A save without the stocks takes the list as it is then (the rule
 --    builder); one that sends the stored stocks along keeps them (a change of the level alone). Refused in words (22023):
 --    fewer than 5 stocks after the never-hold ones, or a stock that is not in `kaibot.profile_stock`.
+-- 4) Trigger `run_profile_version_list_copy` (new): a version keeps the stocks that came along only when they are the
+--    copy the version before it has of the same list. Every other one, also a first version, takes the list as it is (an
+--    older app that chooses another list sends the old list's stocks, on every save).
 -- No saved profile changes: none can have `list` or `picked` before this file. No delete, drop or truncate.
 --
 -- Check after applying (read-only):
@@ -248,5 +251,24 @@ begin
   return kaibot.run_profile_stocks(p_kind, p_settings);  -- 0119: the stocks of a list, as they are now
 end $$;
 revoke all on function kaibot.run_profile_check(text, jsonb, uuid) from public, anon, authenticated, service_role;
+
+-- ---------- 4) another list: its own stocks ----------
+create or replace function kaibot.run_profile_list_copy() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare was jsonb;
+begin
+  select v.settings into was from kaibot.run_profile_version v
+   where v.profile_id = new.profile_id and v.version < new.version order by v.version desc limit 1;
+  -- the stocks that came along stay only when they are the version before's own copy of this same list
+  if was->>'universe' is distinct from 'list'
+     or (was->>'universe_list_id')::numeric is distinct from (new.settings->>'universe_list_id')::numeric
+     or was->'universe_symbols' is distinct from new.settings->'universe_symbols' then
+    new.settings := kaibot.run_profile_stocks('custom', new.settings - 'universe_symbols');
+  end if;
+  return new;
+end $$;
+revoke all on function kaibot.run_profile_list_copy() from public, anon, authenticated, service_role;
+create or replace trigger run_profile_version_list_copy before insert on kaibot.run_profile_version
+  for each row when (new.settings->>'universe' = 'list') execute function kaibot.run_profile_list_copy();
 
 commit;

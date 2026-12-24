@@ -69,3 +69,19 @@ def test_a_full_own_rule_is_saved_and_the_engine_takes_what_the_server_answers()
 def test_a_bad_value_is_refused_at_the_save(bad, hint):
     e = save_err("custom", "own bad 0115", {"rule": "own_rule", **bad})
     assert "22023" in e and f"HINT:  {hint}" in e, e
+
+
+@needs_pg
+@pytest.mark.usefixtures("db")
+def test_a_check_beside_a_built_in_rule_is_refused_because_the_engine_never_reads_it():
+    from kaibot.strategies.own_signals import CHECK_NEEDS
+
+    on = {"check_price_min": 10, "check_traded_min": 100, "check_jump_max": 15, "check_average": "200",
+          "check_near_high": 25, "check_rsi_max": 80, "check_rise_6m": True}
+    assert len(on) == len(CHECK_NEEDS)  # a new check needs its key in the trigger function too
+    for rule in ({}, {"rule": "trend_momentum"}, {"rule": "mom_12_1_band"}):
+        for key, value in on.items():
+            e = save_err("custom", "check 0115", {**rule, key: value})
+            assert "22023" in e and f"HINT:  {key}" in e and "own_rule" in e, e
+    off = {**dict.fromkeys(on), "check_average": "none", "check_rise_6m": False, "checks_needed": "any_3"}
+    assert do_save("custom", "check 0115 off", off)["version"] == 1

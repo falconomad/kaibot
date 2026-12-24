@@ -15,6 +15,7 @@ import type { Capabilities, ProfileDetail, Settings } from "@kaibot/shared/profi
 import { effective, netsOff } from "@kaibot/shared/profiles/custom/model";
 import { CURVE_TITLE, hasTest, testOn, useTestCurve } from "@kaibot/shared/profiles/custom/usePastTest";
 import { useLists } from "@kaibot/shared/profiles/custom/useUniverse";
+import { asSaved } from "@kaibot/shared/profiles/custom/universe";
 import { DELETE_WORDS, useProfileList } from "@kaibot/shared/profiles/useProfileList";
 import { PastTest, SaveLine, StartSheet } from "../custom/parts";
 import { ResultChart } from "../rules/ResultChart";
@@ -35,9 +36,9 @@ export function SavedRuleScreen() {
 }
 
 function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
-  const t = useTheme(), lists = useLists().data ?? [], l = useProfileList(), just = Number(useLocalSearchParams<{ saved?: string }>().saved), [start, setStart] = useState(false), [ask, setAsk] = useState<ProfileDetail["versions"][number] | null>(null), curve = useTestCurve(caps, p.id, p.version);
+  const t = useTheme(), all = useLists().data, l = useProfileList(), just = Number(useLocalSearchParams<{ saved?: string }>().saved), [start, setStart] = useState(false), [ask, setAsk] = useState<ProfileDetail["versions"][number] | null>(null), curve = useTestCurve(caps, p.id, p.version);
   useDrafts(); // "Go on editing" while a change to it is unfinished
-  const eff = effective(caps, p.settings), words = lines(caps, eff, lists), draft = unfinished(caps, p), unused = notUsed(caps, p.settings);
+  const eff = effective(caps, p.settings), lists = asSaved(eff, all ?? [], !!all), words = lines(caps, eff, lists), draft = unfinished(caps, p), unused = notUsed(caps, p.settings);
   const mine = l.list.find((x) => x.id === p.id), side = l.sides.some((s) => s.status === "active" && s.profile.id === p.id), main = p.active_run_id !== null;
   const earlier = [...p.versions].sort((a, b) => b.version - a.version), open = (settings: Settings, step: "stocks" | "review", copy: boolean) => router.push(openSettings(p, settings, step, copy) as never);
   if (l.done) return <Screen back={RULES_BACK} title={p.name}><T accessibilityLiveRegion="polite">{l.done}</T></Screen>;

@@ -251,6 +251,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         # S103 (#377): (session, now) -> the alarm's flags, written as a `market_alarm` event at session start. A
         # notice only: nothing in the engine reads it back, so it cannot change an order (None = not written).
         self.market_alarm = market_alarm
+        self._off_kept: tuple | None = None  # `_last_in_force` for a refused `_off_profile`
         self._off_profile: tuple | None = None  # M38 (#1907): (key, profile, relaxed, refused), `_profile_off_session`
         self._halts_skipped: set[tuple[str, str]] = set()  # M38 B4 (#1908): (session, kind) said as `halt_skipped`
         self.policies, self.fomc, self.process, self.now = policies, fomc, process, now
@@ -1158,8 +1159,9 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         except Exception:
             log.exception("trading state unreadable (heartbeat)")
         p = Engine._profile_state(self)[0]
-        if p is not None:  # M38 (#1906): the run's profile in force, and its market filter
-            out["profile"] = {**p.head(), "market_filter": "off" if p.filter_off() else "on"}
+        if p is not None:  # M38 (#1906): the run's profile in force, and the market filter that holds
+            ruling = Engine._profile_ruling(self)[0]
+            out["profile"] = {**p.head(), "market_filter": "off" if ruling and ruling.filter_off() else "on"}
         return out
 
 
@@ -1249,15 +1251,40 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         again every minute with buys held (never a guess). A Custom book past the hard ceilings is checked here:
         on a broker not provably paper (`profile_limits.broker_is_paper`) the session is refused (entries off, the
         level's own book manages what is held); invalid numbers are refused likewise, and so is any safety net
-        switched off on such a broker (B4, #1908)."""
+        switched off on such a broker (B4, #1908). A refused version stops buying only: the stops, exits, stocks and
+        limits stay those of the last version that was in force (`_last_in_force`)."""
         from kaibot.engine import run_profile
 
-        d.profile, d.profile_relaxed, d.profile_refused = None, (), False
+        d.profile, d.profile_relaxed, d.profile_refused, d.profile_kept = None, (), False, None
         p = run_profile.read(self.store, self.run, d.open_utc)
         relaxed, why = self._judge_profile(p)
+        kept = self._last_in_force() if why is not None else None
         d.profile, d.profile_relaxed, d.profile_refused, d.profile_read = p, relaxed, why is not None, True
+        d.profile_kept = kept
         if why is not None:
-            self._refuse_session(f"profile {p.profile_id} v{p.version}{why}")
+            self._refuse_session(f"profile {p.profile_id} v{p.version}{why}" + (
+                f"; no buys, and version {kept[0].version}'s stops, exits and limits hold" if kept else ""))
+
+    def _last_in_force(self) -> tuple | None:
+        """(the last version this run really ran with, its relaxed fields), read again as of that session's open, for
+        a run whose newer version is refused (audit 8, round 7): a held stock never loses the stop it was bought
+        with. None: no session of this run ran with a profile yet, or that version may not run here either (the
+        level's own rules then). Raises when it cannot be read, as the profile itself: tried again, never a guess."""
+        from kaibot.engine import run_profile
+
+        rows = self.store.select("event", {"run_id": f"eq.{self._rid()}", "type": "eq.session_start",
+                                           "order": "id.desc", "limit": "1000"})
+        for r in sorted(rows, key=lambda r: int(r.get("id") or 0), reverse=True):
+            b = r.get("payload") or {}
+            n = (b.get("profile") or {}).get("version")
+            if n is None or b.get("profile_refused", False) is not False:
+                continue
+            p = run_profile.read(self.store, self.run, self._session_hours(date.fromisoformat(b["day"]), "profile")[0])
+            if p is None or p.version != n:
+                raise run_profile.ProfileUnreadable(f"version {n} ran on {b['day']}, the answer is another one")
+            relaxed, why = self._judge_profile(p)
+            return (p, relaxed) if why is None else None
+        return None
 
     def _judge_profile(self, p) -> tuple[tuple, str | None]:
         """(the book fields the profile relaxes past the hard ceilings, why it may not run on this broker or None)."""
@@ -1297,21 +1324,25 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
 
     def session_profile(self) -> tuple:
         """M38 B5 (#1909): (the run's profile in force or None, the broker is proven paper), for
-        `profile_rules.profile_rules` and `profile_view`. A refused profile is None: the level's own rules."""
+        `profile_rules.profile_rules` and `profile_view`. A refused profile: the version in force before it, else
+        None (the level's own rules)."""
         from kaibot.engine.profile_limits import broker_is_paper
 
-        p, _, refused = self._profile_state()
-        return (None, False) if p is None or refused else (p, broker_is_paper(self.broker))
+        p = self._profile_ruling()[0]
+        return (None, False) if p is None else (p, broker_is_paper(self.broker))
 
     def session_rule_names(self, names: Sequence[str]) -> tuple[str, ...]:
         """M38 B5 (#1909): the session's multi-day rules: the level's `names`, or the one a Custom profile names.
-        When the profile was refused, the rule whose stocks the run holds: it still sells them."""
+        When the profile was refused, the rule of the version before it, else the rule whose stocks the run holds: it
+        still sells them."""
         from kaibot.engine import profile_rules
 
         p, _, refused = self._profile_state()
         if p is None or not names:
             return tuple(names)
         if refused:
+            if (kept := self._profile_ruling()[0]) is not None:
+                return profile_rules.rule_names(kept, names)
             held = sorted(self._held_rules() & set(profile_rules.RULES)) if p.custom else []
             return tuple(held) or tuple(names)
         return profile_rules.rule_names(p, names)
@@ -1351,8 +1382,9 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         p = run_profile.read(self.store, run, as_of)
         relaxed, why = self._judge_profile(p)
         if why is not None:
-            log.error("profile %s v%s%s: the level's own rules decide", p.profile_id, p.version, why)
-        self._off_profile = (key, p, relaxed, why is not None)
+            log.error("profile %s v%s%s: no buys", p.profile_id, p.version, why)
+        kept = self._last_in_force() if why is not None else None
+        self._off_profile, self._off_kept = (key, p, relaxed, why is not None), kept
 
     def _profile_state(self) -> tuple:
         """(profile, relaxed fields, refused) in force for this run: today's session's, else `_profile_off_session`'s;
@@ -1367,14 +1399,25 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
             return off[1:]
         return None, (), False
 
+    def _profile_ruling(self) -> tuple:
+        """(the version whose stops, exits, stocks and limits hold, its relaxed fields): the one in force, or while it
+        is refused the last one that was (`_last_in_force`). (None, ()): the level's own rules."""
+        p, relaxed, refused = self._profile_state()
+        if p is None or not refused:
+            return p, relaxed
+        d = getattr(self, "day", None)
+        ours = d is not None and getattr(d, "profile", None) is p
+        return (getattr(d, "profile_kept", None) if ours else getattr(self, "_off_kept", None)) or (None, ())
+
     def profile_book(self) -> tuple[tuple | None, dict | None, bool]:
         """M38 (#1907): (cache key, Custom's book settings, use the paper ceilings) for `live_daily.rules_for`.
-        No profile, not Custom, nothing set, or the profile refused: (None, None, False), today's book exactly."""
+        No profile, not Custom, nothing set, or the profile refused and none before it: (None, None, False), today's
+        book exactly."""
         from kaibot.engine.profile_limits import broker_is_paper
 
-        p, relaxed, refused = self._profile_state()
+        p, relaxed = self._profile_ruling()
         book = p.book_settings() if p is not None else None
-        if not book or refused:
+        if not book:
             return None, None, False
         paper = bool(relaxed) and broker_is_paper(self.broker)
         return (p.profile_id, p.version, paper), book, paper
@@ -1393,9 +1436,9 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
 
     def profile_market_filter(self) -> bool | None:
         """M38 B2 (#1906): False when the run's profile (Flexible or Custom) has the market filter off; None: the
-        rule's own setting (no profile, another kind, a refused one, or the filter on). Read at the open only."""
-        p, _, refused = self._profile_state()
-        return False if p is not None and not refused and p.filter_off() else None
+        rule's own setting (no profile, another kind, or the filter on). Read at the open only."""
+        p = self._profile_ruling()[0]
+        return False if p is not None and p.filter_off() else None
 
     def _profile_prev_nets(self) -> set[str]:
         """The nets the run's previous session_start named off (none before its first profiled session)."""
@@ -1411,20 +1454,28 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         relaxed past the hard ceilings, every net the engine runs without (`nets_off`), and against the run's
         previous session the nets newly off (`nets_off_new`) and on again (`nets_on_again`). The save itself is
         logged by the server (`kaibot.run_profile_event`: profile_saved, safety_net_off, safety_net_on); this says
-        when the engine applied it. Nets saved off that the engine does not read yet: `nets_off_not_read`."""
+        when the engine applied it. Nets saved off that the engine does not read yet: `nets_off_not_read`. While the
+        version is refused (`profile_refused`) the settings are those of the version whose exits hold
+        (`profile_kept`)."""
         from kaibot.engine import run_profile
 
         p, prev = d.profile, self._profile_prev_nets()
-        off = [] if d.profile_refused else list(p.nets_in_force())  # refused: the engine runs with every net
-        out = {"profile": p.head(), "market_filter": "off" if p.filter_off() else "on",
-               "relaxed": list(d.profile_relaxed), "nets_off": off,
+        # refused: the engine runs with every switch on; what the version before it has off besides (the trend exit, a
+        # limit) stays off with its other settings
+        ruling = d.profile_kept[0] if d.profile_kept else None if d.profile_refused else p
+        switches_ = run_profile.NET_SWITCHES | run_profile.MAIN_RUN_NETS if d.profile_refused else ()
+        off = [k for k in (ruling.nets_in_force() if ruling else ()) if k not in switches_]
+        out = {"profile": p.head(), "market_filter": "off" if ruling and ruling.filter_off() else "on",
+               "relaxed": list(d.profile_kept[1] if d.profile_kept else d.profile_relaxed), "nets_off": off,
                "nets_off_new": sorted(set(off) - prev), "nets_on_again": sorted(prev - set(off))}
-        if p.custom:
-            out["custom"] = {k: v for k, v in p.settings.items() if k in run_profile.RULE_KEYS or k == "max_names"}
+        if ruling and ruling.custom:
+            out["custom"] = {k: v for k, v in ruling.settings.items() if k in run_profile.RULE_KEYS or k == "max_names"}
         if p.not_read():
             out["nets_off_not_read"] = list(p.not_read())
         if d.profile_refused:
             out["profile_refused"] = True
+            if d.profile_kept:
+                out["profile_kept"] = d.profile_kept[0].version
         return out
 
     def _apply_rules(self, d: Day, c: dict | None, late: bool = False) -> None:

@@ -358,6 +358,9 @@ def test_what_is_still_due_after_missed_windows():
            ("stock_merger", {"symbol": "B", "new_symbol": "BB"})]
     assert due([mon, tue, *new], ["AA", "BB", "C"]) == ({"AA": "stop_loss"}, {"BB": half, "C": third})
     assert due([mon, *new], "AB")[0] == {"A": "stop_loss"}  # still held under the name it was decided for
+    late = dec(5, part_exits={"BB": third})  # decided again under the new ticker: still the larger one
+    assert due([mon, late, *new], ["AA", "BB"])[1] == {"BB": half}
+    assert due([dec(4, part_exits={"B": third}), dec(5, part_exits={"BB": half}), *new], ["BB"])[1] == {"BB": half}
 
 
 def test_the_alarm_names_a_stop_whose_window_was_missed(data, tmp_path):
@@ -374,6 +377,12 @@ def test_the_alarm_names_a_stop_whose_window_was_missed(data, tmp_path):
     live._unsent_sales(day)
     (said,) = [e for k, e in h.events if k == "multi_day_error"]
     assert {(x[1], x[3]) for x in said["sales"]} == {(a, 0), (b, held[b] // 2)}
+    lots = live._lots(live.rules[0], held)  # the part's sale is booked meanwhile: no longer named
+    live._lots = lambda *x: {**lots, b: (*lots[b][:2], {"stop": str(day)})}
+    live._unsent_said = None
+    h.events.clear()
+    live._unsent_sales(day)
+    assert [x[1] for k, e in h.events if k == "multi_day_error" for x in e["sales"]] == [a]
 
 
 SIDE = {"stop_loss_pct": 4, "trailing_stop_pct": 6, "take_profit_pct": 6, "stop_sell_part": "half",

@@ -10,7 +10,8 @@
 -- 1) `run_profile_field`: `own_signal` and `own_signal_2` offer four more signals; `schedule` also offers `two_weeks`
 --    and `quarterly`; fifteen new settings for Custom. `trade_day` and `new_names_max` count for every rule,
 --    the others only with rule = own_rule. Every default is the rule as it was, so no saved profile changes. None is a safety net.
--- 2) `kaibot.run_profile_own_rule` (0113's trigger function): refuses the same signal twice among three.
+-- 2) `kaibot.run_profile_own_rule` (0113's trigger function): refuses the same signal twice among three, and a check that
+--    is on with another rule than own_rule: the engine reads the checks with that rule only, so it would do nothing.
 -- The rule cards keep their six signals (`kaibot.rule_signals()` is not touched). No delete, drop or truncate.
 --
 -- Check after applying (read-only):
@@ -109,10 +110,11 @@ insert into kaibot.run_profile_field (key, ord, grp, label, help, warning, type,
    'enum', array['all', 'all_but_one', 'any_3'], null, null, null, null, false, false, '"all"', false, array['custom'], true, false)
 on conflict (key) do nothing;
 
--- ---------- 2) different signals ----------
+-- ---------- 2) different signals, and no check without effect ----------
 create or replace function kaibot.run_profile_own_rule() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare eff jsonb;
+  k text;
 begin
   if new.settings->>'rule' = 'own_rule' then
     eff := kaibot.run_profile_effective('custom', new.settings);
@@ -121,6 +123,15 @@ begin
     end if;
     if eff->>'own_signal_3' in (eff->>'own_signal', nullif(eff->>'own_signal_2', 'none')) then
       perform kaibot.run_profile_bad('own_signal_3', 'choose a third signal that differs from the others');
+    end if;
+  else
+    select c into k
+      from unnest(array['check_price_min', 'check_traded_min', 'check_jump_max', 'check_average', 'check_near_high',
+                        'check_rsi_max', 'check_rise_6m']) with ordinality x(c, i)
+     where coalesce(new.settings->>c, 'none') not in ('none', 'false')  -- null, none and false: off
+     order by i limit 1;
+    if k is not null then
+      perform kaibot.run_profile_bad(k, 'counts only with your own signals (rule = own_rule)');
     end if;
   end if;
   return new;

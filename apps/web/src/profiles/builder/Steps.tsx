@@ -8,11 +8,11 @@ import { Slider } from "../custom/inputs";
 import { PastTestSwitch } from "../custom/PastTest";
 import { TEST_KEY, hasTest, testOn } from "../custom/usePastTest";
 import { label, risk } from "../custom/model";
-import { ICONS, MAX_SIGNALS, SIGNALS, lines, ownRuleLive, picked, reshared, signalOf, toggled, withPicked, type Picked } from "./model";
+import { ICONS, MAX_SIGNALS, SIGNALS, isBand, lines, ownRuleLive, picked, reshared, signalOf, toggled, withPicked, type Picked } from "./model";
 import { Card, Choice, Mark, Rows, Segment, Switched, Tick, field, isLive, type B } from "./Parts";
 import { Band, Bars, CurvePic, MarketPic, ProfitPic, StopPic } from "./Pics";
 import { STOP_KINDS, checkRows, lossRows, many, potRows, stopAs, waitOptions, type StopKind } from "./pictures";
-import { ALWAYS, DAILY, NEW_RUN, SWINGS } from "./words";
+import { ALWAYS, BAND_CHECKS, DAILY, SWINGS, jumpNote, resizeNote, trendExitWords } from "./words";
 
 const HUES = ["s1", "s2", "s3"];
 
@@ -36,8 +36,7 @@ export function SignalsStep({ b, add }: { b: B; add: () => void }) {
           {!own && <p className="cp-soon">More signals: {SOON}.</p>}
         </Card>
         {!own && <Card><Rows b={b} keys={["rule"]} /></Card>}</div>
-        <div><Card title="How scores are added up">{xs.length > 1 || !own ? <Choice b={b} k="own_score" icons={{ place: ICONS.list, distance: ICONS.size }} /> : <p className="muted">With one signal there is nothing to add up. Add a second one to choose.</p>}</Card>
-          {b.editing && own && <p className="muted bld-cap">{NEW_RUN}</p>}</div>
+        <div><Card title="How scores are added up">{xs.length > 1 || !own ? <Choice b={b} k="own_score" icons={{ place: ICONS.list, distance: ICONS.size }} /> : <p className="muted">With one signal there is nothing to add up. Add a second one to choose.</p>}</Card></div>
       </div>
     </>
   );
@@ -62,12 +61,13 @@ export function AddSignal({ b, done }: { b: B; done: () => void }) {
 export function ChecksStep({ b }: { b: B }) {
   const eff = b.c.eff;
   const avg = eff.check_average !== "none" && eff.check_average != null;
+  if (isBand(eff)) return <Card title="No checks with this ranking"><p className="muted">{BAND_CHECKS}</p></Card>;
   return (
     <div className="bld-cols">
       <div>
         <Card title="What is left"><Bars rows={checkRows(eff, many(eff, b.lists))} foot={<p className="muted bld-cap">Example numbers.</p>} /></Card>
         <Card title="How many must pass"><Segment b={b} k="checks_needed" />{!isLive(b, "checks_needed") && <p className="cp-soon">{SOON}</p>}</Card>
-        <Card title="Basics"><Rows b={b} keys={["check_price_min", "check_traded_min", "check_jump_max"]} /></Card>
+        <Card title="Basics"><Rows b={b} keys={["check_price_min", "check_traded_min", "check_jump_max"]} />{jumpNote(eff) && <p className="muted bld-cap">{jumpNote(eff)}</p>}</Card>
       </div>
       <div><Card title="Trend">
         <Switched b={b} k="check_average" on={avg} onChange={(x) => b.c.set("check_average", x ? "200" : "none")}><Segment b={b} k="check_average" name="Average length" /></Switched>
@@ -116,7 +116,7 @@ export function SizeStep({ b }: { b: B }) {
       <div className="bld-cols">
         <div><Card><Rows b={b} keys={["level"]} /></Card>
           <Card title="How much of each stock"><Rows b={b} keys={["max_names"]} /><Choice b={b} k="size_by" icons={{ same: ICONS.grid, swings: ICONS.calm, score: ICONS.trend }} />{(eff.size_by ?? "swings") === "swings" && <Rows b={b} keys={["atr_risk_pct"]} />}</Card>
-          <Card title="As prices move"><Rows b={b} keys={["resize_off_pct"]} /></Card></div>
+          <Card title="As prices move"><Rows b={b} keys={["resize_off_pct"]} />{resizeNote(eff) && <p className="muted bld-cap">{resizeNote(eff)}</p>}</Card></div>
         <div><Card title="Upper limits"><Rows b={b} keys={["max_exposure_pct", "max_name_pct", "max_sector_pct", "min_cash_pct"]} /></Card>
           <Card title="Risk of one buy"><Rows b={b} keys={["max_traded_pct", "max_gap_loss_pct"]} /></Card></div>
       </div>
@@ -153,7 +153,7 @@ export function ProfitStep({ b }: { b: B }) {
         <div><Card><Rows b={b} keys={["take_profit_pct"]} />{(eff.take_profit_pct != null || !isLive(b, "profit_sell_part")) && <Rows b={b} keys={["profit_sell_part"]} />}</Card>
           <Card title="By time"><Rows b={b} keys={["min_hold_days", "max_hold_days"]} /></Card></div>
         <div><Card title="When the rule no longer likes it"><Rows b={b} keys={["exit_top_pct"]} />
-          <Switched b={b} k="trend_exit" on={eff.trend_exit !== false} sub="Sells a stock that falls below its average price." risk={tf ? risk(tf) : undefined} onChange={(x) => b.c.set("trend_exit", x)}><Segment b={b} k="trend_exit_days" />{!isLive(b, "trend_exit_days") && <p className="cp-soon">Other lengths: {SOON}.</p>}</Switched></Card></div>
+          <Switched b={b} k="trend_exit" on={eff.trend_exit !== false} sub={trendExitWords(eff)} risk={tf ? risk(tf) : undefined} onChange={(x) => b.c.set("trend_exit", x)}><Segment b={b} k="trend_exit_days" />{!isLive(b, "trend_exit_days") && <p className="cp-soon">Other lengths: {SOON}.</p>}</Switched></Card></div>
       </div>
     </>
   );
