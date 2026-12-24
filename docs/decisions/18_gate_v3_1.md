@@ -314,4 +314,9 @@ later verdicts: harder, never easier. No mark, level or window changes. The hash
 `trend_momentum_riskshare` (docs/prereg/, engine audit A1 section 8). No mark or level changed; the family's correction
 grows by two. The hash before that edit was `42bcf8f9f60b468cb41b774645d0614505c51c5a689741363525cb85aa4a68d8`.
 
-config/gate_v3.yaml sha256: `18baf4ac3b2a8b47fbae70fdf28ba6218731e96548eca1a002f3d81e4d2c6af4`
+24 Dec 2026, later the same day: two registrations before any run, no mark changed (decision 16 section 17). The new
+family `low_beta` makes thirteen, so Holm asks more of every later rule; `earnings_surprise_drift` declares its
+candidate pool. The hash before that edit was
+`42bcf8f9f60b468cb41b774645d0614505c51c5a689741363525cb85aa4a68d8`.
+
+config/gate_v3.yaml sha256: `9f7c46c8c2a2606e0eb819d40adc96a807f25cc36a623c57679453af03148978`
