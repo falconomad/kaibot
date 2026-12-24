@@ -422,6 +422,35 @@ def test_a_failed_start_is_rolled_back_and_alarmed(mac):
     assert (eng / "data/RELEASE").read_text().strip() == "rel-20261201-1"
 
 
+@pytest.mark.parametrize("how", ["down", "slow"])
+def test_a_github_failure_between_the_plan_and_the_pin_waits_for_the_next_run(mac, monkeypatch, how):
+    """The plan read GitHub; release.sh, seconds later, cannot (or takes too long): the release is not refused."""
+    eng = mac["eng"]
+    for k, v in mac["env"].items():
+        monkeypatch.setenv(k, v)
+    j = ar.Job(eng, False, mac["env"]["KAIBOT_ENV_FILE"], mac["logs"],
+               datetime.fromisoformat(mac["env"]["KAIBOT_AUTO_RELEASE_NOW"]))
+    kind, choice, pin = j.plan()
+    assert (kind, choice.tag) == ("pin", "rel-20261202-1")
+    with monkeypatch.context() as m:
+        if how == "down":
+            m.setenv("GITHUB_API_URL", "http://127.0.0.1:9")
+        else:
+            m.setattr(ar, "PIN_TIMEOUT_S", 0.05)
+        assert j.promote(choice, pin) == 0
+    assert (eng / "data/RELEASE").read_text().strip() == pin and not (mac["fake"] / "calls").exists()
+    assert not (eng / "data/auto_release/refused").exists() and mac["got"] == []
+    last = history(mac).splitlines()[-1]
+    assert "the next run tries again" in last and ("could not" if how == "down" else "timed out") in last
+    r = job(mac)  # GitHub answers again
+    assert r.returncode == 0 and (eng / "data/RELEASE").read_text().strip() == "rel-20261202-1", r.stdout + r.stderr
+
+
+def test_a_timeout_after_some_output_is_still_text(tmp_path):
+    p = ar.run(["sh", "-c", "echo said; sleep 5"], tmp_path, 0.5)
+    assert p.returncode == 124 and p.stdout == "said\n"
+
+
 def test_a_healthy_promotion_updates_the_installed_job(mac):
     """QA-Ops (5 Dec 2026): the job replaces its own installed copy from the release it just saw start healthy, so
     the owner never re-runs install_auto_release.sh for a new job."""

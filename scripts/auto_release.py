@@ -165,7 +165,9 @@ def run(args: list[str], cwd: Path, timeout: float = 120, env: dict | None = Non
         return subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout,
                               env={**os.environ, **(env or {})})
     except subprocess.TimeoutExpired as e:
-        return subprocess.CompletedProcess(args, 124, e.stdout or "", f"timed out after {timeout:.0f} s")
+        got = e.stdout or ""  # bytes here, also with text=True
+        got = got.decode(errors="replace") if isinstance(got, bytes) else got
+        return subprocess.CompletedProcess(args, 124, got, f"timed out after {timeout:.0f} s")
     except OSError as e:
         return subprocess.CompletedProcess(args, 127, "", str(e))
 
@@ -965,6 +967,14 @@ def refresh_install(repo: Path, home: Path, min_age_s: float | None = None) -> t
 
 
 # ---------------------------------------------------------------------------------------------- the job
+PIN_TIMEOUT_S = 180
+PIN_NOT_ASKED = 3  # release.sh's exit code for "GitHub could not be read": nothing changed, no verdict on the tag
+
+
+class CannotAsk(Exception):
+    """A pin that was not made for a reason outside the release: try again at the next run."""
+
+
 @dataclass
 class Job:
     repo: Path
@@ -1172,9 +1182,12 @@ class Job:
             time.sleep(self.poll_s)
 
     def switch_to(self, tag: str, commit: str) -> tuple[bool, str, bool]:
-        """(healthy, why, restarted): pin `tag`, restart, wait for its healthy start."""
-        p = run(["bash", "scripts/release.sh", tag], self.repo, 180)
-        if p.returncode != 0:
+        """(healthy, why, restarted): pin `tag`, restart, wait for its healthy start. `CannotAsk`: not pinned, and
+        that says nothing about `tag` (GitHub could not be read, or release.sh took too long)."""
+        p = run(["bash", "scripts/release.sh", tag], self.repo, PIN_TIMEOUT_S)
+        if p.returncode in (PIN_NOT_ASKED, 124) and pinned(self.repo) != tag:  # 124: it may have pinned just in time
+            raise CannotAsk(last_line(p.stderr if p.returncode == 124 else p.stdout) or "GitHub could not be read")
+        if p.returncode not in (0, 124):
             return False, f"release.sh {tag} refused: {last_line(p.stdout + p.stderr)}", False
         self.action(f"pinned {tag} ({commit[:7]})")
         log = self.log_dir / "engine.log"
@@ -1189,7 +1202,12 @@ class Job:
     def promote(self, choice: Verdict, previous: str) -> int:
         prev_commit = out(git(self.repo, "rev-parse", f"refs/tags/{previous}^{{commit}}"))
         self.action(f"promoting {choice.tag} ({choice.commit[:7]}), from {previous} ({prev_commit[:7]})")
-        ok, why, restarted = self.switch_to(choice.tag, choice.commit)
+        try:
+            ok, why, restarted = self.switch_to(choice.tag, choice.commit)
+        except CannotAsk as e:  # not the release's fault: no `refused` line, the next run asks again
+            self.action(f"{choice.tag} was not pinned: {e}; nothing was changed, the engine stays on {previous}; "
+                        "the next run tries again")
+            return 0
         if ok:
             self.action(f"{choice.tag} is healthy: {why}")
             self.ping("log", f"now on {choice.tag}")
@@ -1210,7 +1228,10 @@ class Job:
             self.alarm(f"{choice.tag} was not pinned ({why}); the engine stays on {previous}")
             return 1
         self.action(f"{choice.tag} FAILED: {why}; {then}; rolling back to {previous}")
-        back, bwhy, _ = self.switch_to(previous, prev_commit)
+        try:
+            back, bwhy, _ = self.switch_to(previous, prev_commit)
+        except CannotAsk as e:
+            back, bwhy = False, f"{previous} was not pinned: {e}"
         self.action(f"rollback to {previous}: " + ("healthy" if back else f"ALSO FAILED: {bwhy}"))
         self.alarm(f"{choice.tag} did not start healthy ({why}; {then}); rolled back to {previous}: "
                    + ("healthy" if back else f"ALSO FAILED ({bwhy}): look now, ./scripts/service.sh status"))

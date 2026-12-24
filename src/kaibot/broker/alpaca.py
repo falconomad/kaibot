@@ -47,9 +47,11 @@ class AlpacaNotSent(AlpacaError, NotSent):
 ORDER_TIMEOUT_S, ORDER_DEADLINE_S = 6.0, 20.0
 MIN_ATTEMPT_S = 1.0  # no attempt is started with less than this left
 # Engine audit A6 (D1): asking the lease's fence again before a write takes time of its own (Supabase unreachable: two
-# tries of 10 s). Up to this much of it is not taken from the call's deadline, so one failed read never costs a sale
-# its repeat. With the fence's question before the call the worst case stays under the 90 s heartbeat window.
-AUTHORITY_EXTRA_S = 25.0
+# tries of 10 s, 21 s). Up to this much of it is not taken from the call's deadline, so one hanging read never costs a
+# sale its repeat: after a first try that timed out (6 s) at least 3 s are left for it. A repeat's question is not begun
+# after the call's own deadline (the extra not counted). Worst case: a beat 10 s old, 21 s of the fence before the call,
+# 19 s, 21 s of a last question: 71 s of the watchdog's 90 (tests/test_stale_authority_in_call.py).
+AUTHORITY_EXTRA_S = 12.0
 
 
 class _Http:
@@ -111,7 +113,7 @@ class _Http:
         write = method != "GET"
         end = None if self.deadline_s is None else self.budget.clock.monotonic() + self.deadline_s
         wall_end = None if end is None or not write else self._wall() + self.deadline_s
-        extra = AUTHORITY_EXTRA_S
+        ask_end, extra = end, AUTHORITY_EXTRA_S
         # soak of 30 Nov 2026 (audit 3, T-5): while every attempt was answered 429, the venue's rate limit refused the
         # call before processing it, so giving up says 429 (an order then never reached the venue: the engine sends
         # a new attempt). One attempt without an answer or with a 5xx makes it ambiguous: 0, as before
@@ -119,6 +121,8 @@ class _Http:
         sent = False  # #1561 (R6-3): did any attempt leave this process?
         for attempt in range(5 if retry else 1):
             if self._left(end, wall_end) < MIN_ATTEMPT_S or not self._acquire(end):
+                break
+            if write and sent and self._left(ask_end) < MIN_ATTEMPT_S:
                 break
             if write:
                 t0 = self.budget.clock.monotonic()

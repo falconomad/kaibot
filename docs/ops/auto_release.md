@@ -79,8 +79,9 @@ whether the `made-by` run is a green `release.yml` run on main whose `tag` job s
 the `soak-run` is a green nightly soak of exactly the tag's commit that started before it, that the soak ran at
 least 1,000 seeds, and that GitHub Actions' bot is the tagger (`provenance()`). GitHub unreachable: the tag waits for
 the next run. A pin by hand (`./scripts/release.sh <tag>`) needs the same answer and is refused without it. Two
-exceptions, each said on the screen: a tag this Mac pinned before on the same commit (so that going back works while
-GitHub is down), and `--force`, for an emergency (the history then says `not confirmed by GitHub`). `--verify-origin
+exceptions, each said on the screen: a tag this Mac pinned before on the same commit (the history is looked at first
+and GitHub is then not asked, so going back never waits for it; a tag that only `--force` ever pinned passes this way
+only while GitHub cannot be read, and needs `--force` again when GitHub says no), and `--force`, for an emergency (the history then says `not confirmed by GitHub`). `--verify-origin
 <tag>` only asks. Since audit 6
 O6-5 (#1553) `./scripts/release.sh --latest`, an unpinned engine start (`release.sh --apply` pins the newest
 release) and `./scripts/build_image.sh` (`--latest` or a tag) ask the same, and refuse when GitHub cannot be read
@@ -167,6 +168,10 @@ refuses it for good. `cause=code` (a traceback, any other exit code, a crash loo
 said nothing) and every line written before this change (no `cause=`) are refused for good, as before: delete the
 tag's lines to allow it. The roll-back is unchanged. An older installed copy reads only the first word of each line,
 so it keeps refusing every listed tag until the job updates itself.
+
+**GitHub gone between the check and the pin.** `release.sh <tag>` asks GitHub again and ends with exit code 3 when it
+could not read the answer (1: refused). The job takes that, and a pin that needs more than 3 minutes, as no verdict:
+no line in `refused`, no alarm, one line in the history, and the next run tries again.
 
 **Pre-check: the running engine's lease.** No promotion starts unless the running engine's own lease is confirmed
 now: the last lease line of `engine.log` (or, when the daily job has emptied it, of its rotated copies

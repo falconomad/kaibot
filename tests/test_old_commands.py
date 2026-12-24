@@ -164,3 +164,53 @@ def test_one_that_was_begun_before_a_crash_is_finished_not_refused(tmp_path):
     a.eng._cmd_started(c, "new_run")
     a.eng.apply_commands()
     assert len(a.store.tables["run"]) == 2 and "refused" not in _row(a, "k")["payload"]
+
+
+@pytest.mark.parametrize("answers", [True, False])
+def test_the_brokers_clock_is_read_once_a_pass_a_failure_included(tmp_path, monkeypatch, answers):
+    """Four old commands with a broker that hangs would hold the loop for four time-outs."""
+    a = Account(tmp_path)
+    a.eng._set_run_status("paused")
+    for i in range(4):
+        send(a, "accept_reconcile", f"k{i}", OLD)
+    n, real = [], a.broker.clock
+
+    def clock():
+        n.append(1)
+        if not answers:
+            raise RuntimeError("no answer")
+        return real()
+    monkeypatch.setattr(a.broker, "clock", clock)
+    a.eng.apply_commands()
+    assert len(n) == 1
+    assert [bool(c["applied_at"]) for c in a.store.tables["command"]][-4:] == [answers] * 4
+    if not answers:
+        a.eng.apply_commands()  # asked again on the next pass
+        assert len(n) == 2
+
+
+@pytest.mark.parametrize("restart", [False, True])
+def test_a_refusal_that_could_not_be_saved_stays_a_refusal(tmp_path, monkeypatch, restart):
+    """This machine's clock is days ahead and the broker's cannot be read: the resume is refused for the later pause.
+    Supabase does not take the refusal, then the broker's clock says the resume was fresh: the pause must stay."""
+    a = Account(tmp_path)
+    a.eng.now = lambda: a.clock() + timedelta(days=3)
+    c = send(a, "resume", "r", timedelta(seconds=20))
+    send(a, "pause", "p", timedelta(seconds=10))
+    real = a.store.mark_applied
+
+    def mark(cid, payload=None):
+        if cid == c["id"]:
+            raise OSError("supabase down")
+        return real(cid, payload)
+    with monkeypatch.context() as m:
+        dead_clock(a, m)
+        m.setattr(a.store, "mark_applied", mark)
+        a.eng.apply_commands()
+        assert a.eng.run["status"] == "paused" and _row(a, "r")["applied_at"] is None
+    if restart:
+        a.eng.__dict__.pop("_cmd_refused", None)  # a new process knows only its journal
+    a.eng.apply_commands()
+    assert a.eng.run["status"] == "paused" and _events(a, "command_resume") == []
+    assert _row(a, "r")["applied_at"] and _row(a, "r")["payload"]["refused"] == "too_old"
+    assert len(_events(a, "command_rejected")) == 1
