@@ -10,6 +10,7 @@ import { STEPS, exitsFromWords, fromCard, lines, picked, reshared, stepOfKey, to
 import { jumpNote, resizeNote, trendExitWords } from "./words";
 import { builderCaps } from "./testkit-builder";
 import { potRows, stopStory } from "./pictures";
+import { MAY_HAVE_ARRIVED } from "../../lib/errorwords";
 import { DEFAULT_FIELDS, normalise } from "../../lib/rules";
 
 const CAPS = builderCaps();
@@ -157,5 +158,9 @@ describe("the words say what the engine does (audit 8, round 7)", () => {
   });
   it("a deleted list is said in words", () => {
     expect(refusal({ code: "22023", message: "universe_list_id is not one of your lists", hint: "universe_list_id" }, CAPS)).toEqual({ text: "Which stocks: the list this rule used was deleted. Pick another one.", key: "universe_list_id" });
+  });
+  it("a save without the server's no may have arrived; a no keeps no programmer's text", () => {
+    expect(refusal(new TypeError("Failed to fetch"), CAPS).text).toBe(MAY_HAVE_ARRIVED);
+    expect(refusal({ code: "57014", message: "canceling statement due to statement timeout" }, CAPS).text).toBe("The profile could not be saved: the database took too long to answer. Try again in a moment.");
   });
 });

@@ -5,6 +5,7 @@
 import type { Capabilities, Json, Level, ProfileField, Settings } from "./contract";
 import { NAME } from "../../brand/brand";
 import { LEVELS } from "../../lib/model";
+import { couldNot, writeFailed } from "../../lib/errorwords";
 import { said } from "../../lib/writes";
 import { AFFIX, BUILDER_WORDS, STARTS } from "../builder/fields";
 
@@ -212,7 +213,7 @@ export function refusal(e: unknown, caps: Capabilities | null): { text: string; 
     case "54000": return { text: "You have 20 profiles, the most there can be. Delete one in Settings, under Runs and profiles, then save again.", key: null };
     case "42501": return { text: "Only the owner can save a profile.", key: null };
     case "P0002": return { text: "This profile no longer exists.", key: null };
-    default: return { text: said(e, `The profile could not be saved: ${x.message ?? String(e)}`), key: null };
+    default: return { text: said(e, writeFailed(e, couldNot("The profile could not be saved", e))), key: null };
   }
 }
 
