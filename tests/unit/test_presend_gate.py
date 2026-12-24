@@ -152,8 +152,9 @@ def test_the_target_loop_withholds_what_the_gate_refuses_and_sends_the_rest():
 
 
 class Quoted(Harness):
-    """The harness with a quote source: every stock quotes at today's close a second ago, except what a test edits
-    (`stale`: symbols without a fresh quote today, `gap`: symbol -> move since the prior close)."""
+    """The harness with a quote source: every stock quotes at the PRIOR session's close (the sizing close) a second
+    ago, moved by what a test sets (`gap`: (day, symbol) -> move since that close; `stale`: (day, symbol) of an hour-old
+    quote). A subclass that needs the day's own prices overrides `quoted`."""
 
     stale: dict = {}
     gap: dict = {}
@@ -164,6 +165,9 @@ class Quoted(Harness):
         super().build()
         self.asked = getattr(self, "asked", [])
         self.live.quotes = self.quotes
+
+    def quoted(self, i, s) -> float:
+        return float(self.d.raw_c[i - 1, self.d.col(s)])
 
     def quotes(self, symbols):
         self.asked.append(list(symbols))
@@ -176,7 +180,7 @@ class Quoted(Harness):
         for s in symbols:
             if s not in d.symbols:  # the feed has no row for it (it does not fail the others)
                 continue
-            px = float(d.raw_c[i - 1, d.col(s)]) * (1 + self.gap.get((str(day), s), 0.0))
+            px = self.quoted(i, s) * (1 + self.gap.get((str(day), s), 0.0))
             if not np.isfinite(px):
                 continue
             age = timedelta(hours=1) if (str(day), s) in self.stale else timedelta(seconds=1)
