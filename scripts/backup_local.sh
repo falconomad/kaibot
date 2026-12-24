@@ -384,6 +384,7 @@ if command -v shasum >/dev/null 2>&1; then SHA=(shasum -a 256); else SHA=(sha256
 mv "$STAGE/MANIFEST.sha256" "$B/MANIFEST.sha256"
 
 ARCHIVE="$DEST/kaibot-$STAMP.tar.gz"
+find "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz.part' -type f -mmin +720 -delete  # cut short on an earlier night
 # COPYFILE_DISABLE: macOS tar would add ._* files for extended attributes, which the manifest does not list
 # Not `tar && mv`: `set -e` does not stop there, so a full disk went on to delete old archives (audit 8, round 11)
 if ! COPYFILE_DISABLE=1 tar -czf "$ARCHIVE.part" -C "$STAGE" kaibot || ! mv "$ARCHIVE.part" "$ARCHIVE"; then
