@@ -7,6 +7,7 @@ import { PostgrestClient } from "@supabase/postgrest-js";
 import { RealtimeClient } from "@supabase/realtime-js";
 import { AppState } from "react-native";
 import { makeKbApi } from "@kaibot/shared/kbapi";
+import { givenUp } from "@kaibot/shared/writes";
 import { SUPABASE_KEY, SUPABASE_URL } from "./env";
 import { patient, steady } from "./patient";
 import { type KeyValue, secureStorage } from "./secureStorage";
@@ -25,7 +26,7 @@ export function createNativeClient(url: string, key: string, storage: KeyValue =
     // the sign-in could not be renewed for want of a connection: asked without it, the database would say "not yours"
     if (!token && error && isAuthRetryableFetchError(error)) throw new Error("Network request failed: the sign-in could not be renewed");
     // given up while the sign-in was renewed (lib/writes.ts): nothing goes out afterwards
-    if (init?.signal?.aborted) throw Object.assign(new Error("given up while the sign-in was renewed"), { name: "AbortError" });
+    if (givenUp(init?.signal)) throw Object.assign(new Error("given up while the sign-in was renewed"), { name: "AbortError" });
     const headers = new Headers(init?.headers);
     if (!headers.has("apikey")) headers.set("apikey", key);
     if (!headers.has("Authorization")) headers.set("Authorization", `Bearer ${token ?? key}`);

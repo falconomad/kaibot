@@ -63,9 +63,10 @@ EXPECTED_RUN = "expected_run"
 # (0111) a new_run names the run it replaces, or NO_RUN: started from a page that showed no main run
 RUN_COMMANDS = ("pause", "resume", "flatten_and_stop", "set_level", "new_run")
 NO_RUN = "none"
-# soak of 24 Dec 2026 (seed 16091833): the commands that protect the book. An error on the way (a disk that fails for
-# one write) never closes them: they stay pending and are carried out again, which is safe: both can be repeated.
-NEVER_GIVEN_UP = ("flatten_and_stop", "pause")
+# soak of 24 Dec 2026 (seed 16091833): an error on the way (a disk that fails for one write) never closes "Flatten and
+# stop": it stays pending and is carried out again on every pass (its sales are asked for once: `_nothing_to_sell`). Any
+# other command that fails is closed and said; the owner sends it again, and it must never hold a flatten.
+NEVER_GIVEN_UP = ("flatten_and_stop",)
 
 
 def run_id_of(v) -> int | None:
@@ -218,7 +219,7 @@ class Commands:
                 log.warning("flatten and stop (id %s): the sale without its command failed (%s): tried again", cid, e)
 
     def _cmd_again(self, cid: str, kind: str, e: Exception) -> None:
-        """An error while a protective command was carried out: it is tried again on the next pass, no position is
+        """An error while "Flatten and stop" was carried out: it is tried again on the next pass, no position is
         opened until then, and the Health page says so once per error. Never raises."""
         if cid not in self._cmd_waiting:
             self._cmd_waiting[cid] = f"{kind.replace('_', ' ')} failed and is tried again"

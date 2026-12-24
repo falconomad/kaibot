@@ -2057,7 +2057,10 @@ class LiveDaily:
             # as sales at the next session (`_plan`), also when the list of a decision day would keep the stock
             exits, part = split_exits(r.strategy, price_exits(r.strategy, data, data.index_of(closed), lots), lots)
             odd = split_notes(data, data.index_of(closed), lots) if has_price_exits(r.strategy) else {}
-            blind = self._not_judged(r, rid, closed, data, lots, kept_as_is, odd)
+            # audit 8 r9: a stock outside the evening's prices (a new ticker, the company it merged into) is sold by a
+            # decision; on any other evening nothing can judge its stop, and that is said
+            unseen = dict.fromkeys(outside, "not in the evening's prices") if tl is None else {}
+            blind = self._not_judged(r, rid, closed, data, lots, {**kept_as_is, **unseen}, odd)
             body = {"run_id": rid, "strategy": r.name, "session": str(closed), "fill_session": str(fill),
                     "decided_at": now.isoformat(), "held": holdings, "target": target_to_json(tl),
                     "universe": decision_universe(data),  # #874 (audit 3 D-19): the view this decision ranked

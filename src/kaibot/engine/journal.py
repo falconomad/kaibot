@@ -930,8 +930,8 @@ class JournalStore:
         vals: dict = {"applied_at": datetime.now(UTC)}
         if payload_update is not None:
             vals["payload"] = payload_update
-        self.applied.add(str(cmd_id))
         self._write({"op": "update", "table": "command", "match": {"id": cmd_id}, "values": vals})
+        self.applied.add(str(cmd_id))  # after the write: one that failed leaves the command pending
 
     def active_run(self) -> dict | None:
         rows = [r for r in self.tables.get("run", []) if r.get("kind", "paper") == "paper"

@@ -9,6 +9,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type ScrollViewInstance, View } from "react-native";
 import { newKey } from "@kaibot/shared/intentkey";
 import { editKey } from "@kaibot/shared/profiles/builder/drafts";
+import { RULE_GONE, ruleGone } from "@kaibot/shared/profiles/errors";
 import { ICONS, STEPS } from "@kaibot/shared/profiles/builder/model";
 import { RULES_HOME, draftPath, savedPath } from "@kaibot/shared/profiles/builder/paths";
 import { useBuilder, useBuilderCapsQuery } from "@kaibot/shared/profiles/builder/useBuilder";
@@ -49,6 +50,7 @@ export function useSavedRule(): { id: number; wait: ReactNode; p: null } | { id:
   const none = (wait: ReactNode) => ({ id, wait, p: null });
   if (!ok) return none(<Plain><T accessibilityRole="alert">This rule does not exist.</T></Plain>);
   if (q.isPending) return none(<Skeleton variant="detail" what="the rule" />);
+  if (ruleGone(q.error) && !q.data) return none(<Plain><T accessibilityRole="alert">{RULE_GONE}</T></Plain>);
   if (q.isError && !q.data) return none(<ErrorState what="The rule" error={q.error} retry={() => { void q.refetch(); }} />);
   if (!q.data) return none(<Missing />);
   if (q.data.kind !== "custom") return none(<Plain><T>{`${q.data.name} is not a rule of your own: its settings are set on its own page.`}</T></Plain>);

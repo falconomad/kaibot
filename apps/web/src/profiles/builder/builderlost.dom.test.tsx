@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // W10-2 (audit 8, round 3): the answer to a save is lost. The server here is migration 0103's kb_profile_save: a key it has
 // seen answers with the profile and `saved: false`; another base version than the newest is refused (KB409).
-import { Outlet, Route, useLocation } from "react-router-dom";
+import { Navigate, Outlet, Route, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { all, client, doing, mount, q, reducedMotionOn, settle, unmount } from "../../a11y/dom";
 import type { ProfileDetail, SaveArgs } from "../custom/contract";
@@ -10,10 +10,10 @@ import { profileWith } from "../custom/testkit-custom";
 import { forgetDrafts } from "./drafts";
 import { builderCaps } from "./testkit-builder";
 
-const db = vi.hoisted(() => ({ profile: null as ProfileDetail | null, keys: [] as string[], saves: [] as SaveArgs[], lose: "" as "" | "answer" | "all", readFails: false, listNow: ["AAPL", "KO", "MSFT", "NVDA", "XOM"] }));
+const db = vi.hoisted(() => ({ profile: null as ProfileDetail | null, keys: [] as string[], saves: [] as SaveArgs[], lose: "" as "" | "answer" | "all", readFails: false, gone: false, listNow: ["AAPL", "KO", "MSFT", "NVDA", "XOM"] }));
 vi.mock("../custom/profilesRpc", () => ({ profilesRpc: {
   capabilities: async () => builderCaps(), trials: async () => [], testNow: async () => null,
-  profile: async () => { if (db.readFails) throw new Error("Failed to fetch"); return db.profile; },
+  profile: async () => { if (db.gone) throw Object.assign(new Error("no such profile"), { code: "P0002" }); if (db.readFails) throw new Error("Failed to fetch"); return db.profile; },
   save: async (a: SaveArgs) => {
     db.saves.push(a);
     const how = db.lose; db.lose = "";
@@ -32,7 +32,7 @@ vi.mock("../custom/profilesRpc", () => ({ profilesRpc: {
 vi.mock("../rpc", async (orig) => ({ ...(await orig<object>()), profilesRpc: { list: async () => [], capabilities: async () => builderCaps(), sides: async () => [] } }));
 vi.mock("../../lib/api", async () => import("../../pages/testkit-api"));
 vi.mock("../../lib/rulesRpc", () => ({ rulesRpc: { rules: async () => ({ budget: { limit: 3, used: 0, left: 3 }, rules: [], lists: [] }), rule: async () => null } }));
-const { EditBuilder, NewBuilder } = await import("./index");
+const { EditBuilder, NewBuilder, SavedRule } = await import("./index");
 
 let at = "", state: unknown = null;
 function Where() { const l = useLocation(); at = l.pathname; state = l.state; return null; }
@@ -46,6 +46,11 @@ const open = async (path = "/profiles/custom/3/edit?s=stop") => {
     children: <><Route path="/profiles/custom" element={<><Where /><NewBuilder /></>} /><Route path="/profiles/custom/:id" element={<Where />} /><Route path="/profiles/custom/:id/edit" element={<><Where /><EditBuilder /></>} /></> });
   await settle(10);
 };
+const openSaved = async (st: unknown) => {
+  await mount(<Outlet />, { path: "/go", route: "/", seeds: [{ key: ["runs"], data: [] }],
+    children: <><Route path="/go" element={<Navigate replace to="/profiles/custom/3" state={st} />} /><Route path="/profiles/custom/:id" element={<SavedRule />} /></> });
+  await settle(20);
+};
 /** the stop switched on, then the last step */
 const change = async () => { await click(q('[data-key="stop_loss_pct"] [role="switch"], [role="switch"]')); await step("^Skip to review"); };
 const keys = () => new Set(db.saves.map((s) => s.p_idem)).size;
@@ -53,10 +58,25 @@ const keys = () => new Set(db.saves.map((s) => s.p_idem)).size;
 beforeEach(() => {
   reducedMotionOn(); forgetDrafts(); localStorage.clear();
   window.matchMedia = ((query: string) => ({ matches: /prefers-reduced-motion|min-width: 761px/.test(query), media: query, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false })) as typeof window.matchMedia;
-  Object.assign(db, { profile: profileWith({}, { id: 3, name: "Calm risers", version: 3 }), keys: [], saves: [], lose: "", readFails: false });
+  Object.assign(db, { profile: profileWith({}, { id: 3, name: "Calm risers", version: 3 }), keys: [], saves: [], lose: "", readFails: false, gone: false });
 });
 afterEach(async () => { await unmount(); });
 
+it("the address of a deleted rule says so, on its page and in the builder", async () => {
+  db.gone = true;
+  await open("/profiles/custom/3/edit");
+  expect(text()).toContain("This rule no longer exists."); expect(text()).not.toContain("couldn't load");
+  await unmount();
+  await openSaved(null);
+  expect(text()).toContain("This rule no longer exists."); expect(text()).not.toContain("couldn't load");
+});
+it("\"Version 3 saved\" stands only beside version 3", async () => {
+  await openSaved({ saved: 3 });
+  expect(text()).toContain("Version 3 saved");
+  await unmount();
+  await openSaved({ saved: 2 }); // Back, to the page of an earlier save
+  expect(text()).not.toContain("Version 2 saved");
+});
 it("stored, answer lost, the rule can be read: the page finds it saved by itself and goes on", async () => {
   await open(); await change();
   db.lose = "answer";
