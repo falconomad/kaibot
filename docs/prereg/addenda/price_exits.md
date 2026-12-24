@@ -124,6 +124,7 @@ Found by the audit of 24 Dec 2026. No level or default changes. The part sales o
 - **Known limits.** A split that neither the ledger nor the price list knows looks like a fall. If the ledger books it before
   the send, that sale is not sent; the record of corporate actions the send has loaded starts with the send's own day, so it
   cannot say more. Shares sold between the ex-date and the booking leave the ledger's price paid too low once it is booked.
+  A split the ledger books that never happened is believed after the 10 days, and can then sell wrongly.
 - **A new ticker** changes nothing.
 - **A spin-off** (unchanged): part of the price paid moves to the new shares once they are booked, so the stop loss goes by what
   is left. The highest close is on one share basis for splits only: the parent's fall on that day counts, as a dividend's
