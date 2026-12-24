@@ -284,10 +284,10 @@ def test_the_view_reaches_back_to_the_buy(monkeypatch):
     asked = []
 
     class Load:
-        since = None
+        view_from = None
 
         def __call__(self, day, now):
-            asked.append(self.since)
+            asked.append(self.view_from)
             return SimpleNamespace(stocks=[])
 
     lots = {"A": (100.0, "2028-11-01", None)}

@@ -467,8 +467,8 @@ def evening(session, *, root: Path = ROOT, through: date | None = None, loader: 
         now_playing = [r for r in runs if day in todo[r["id"]] and r["id"] not in out["waiting"]]
         if not now_playing:
             continue
-        if hasattr(load, "since"):
-            load.since = view_since(day, [p["entry"] for r in now_playing if own_exits(r)
+        if hasattr(load, "view_from"):
+            load.view_from = view_since(day, [p["entry"] for r in now_playing if own_exits(r)
                                           for p in (r.get("state") or {}).get("positions") or []])
         try:
             data = load(day, now)

@@ -594,7 +594,7 @@ class StoreLoader:
         self._sectors = None if sectors is None else {str(k).upper(): str(v) for k, v in sectors.items()}
         self.ticker_key: dict[str, str] = {}  # #849: ticker -> store key of the last view (`widen`)
         self._gate = None  # kaibot.ingest.daily_integrity.StoreGate, made at the first decision
-        self.since: date | None = None  # a longer view, from here (`view_since`); None: LOOKBACK_DAYS
+        self.view_from: date | None = None  # a longer view, from here (`view_since`); None: LOOKBACK_DAYS
 
     def held(self) -> str | None:
         """D8-2 (audit 8): why the store waits for a person, or None (`data_alarms.active_hold`)."""
@@ -666,7 +666,7 @@ class StoreLoader:
             raise DataNotReady(why)
         from kaibot.engine import daily_report as dr
 
-        start = min(k - timedelta(days=self.LOOKBACK_DAYS), self.since or k)
+        start = min(k - timedelta(days=self.LOOKBACK_DAYS), self.view_from or k)
         if self._gate is None:
             from kaibot.ingest.daily_integrity import StoreGate
 
@@ -2347,8 +2347,8 @@ class LiveDaily:
                                for lot in self.account.lots(r.name).values()])
         if k not in self._data or (since is not None and (self._since is None or since < self._since)):
             read = self.load if decide else getattr(self.load, "stored", self.load)
-            if hasattr(self.load, "since"):
-                self.load.since = since
+            if hasattr(self.load, "view_from"):
+                self.load.view_from = since
             self._data, self._since = {k: read(k, now)}, since  # one evening's prices at a time
         # audit 8, E8-2: narrowed for the run that asks. Kept with the prices it was the first run's of the evening, and
         # a run started after it decided on the other run's stocks
