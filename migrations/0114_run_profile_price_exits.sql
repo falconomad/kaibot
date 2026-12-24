@@ -2,8 +2,9 @@
 -- docs/prereg/addenda/price_exits.md).
 --
 -- Status (applied or pending): docs/ops/migrations_pending.md.
--- After 0113 (refused without it). **Engine release first**, then this file: an engine without these settings refuses a
--- session of a profile that sets one.
+-- After 0113 (refused without it). **Engine release first**, then this file: an older
+-- engine does not refuse these settings, it trades without them and says nothing (docs/ops/migrations_pending.md, "The
+-- rule builder's files").
 --
 -- What it changes: `run_profile_field` gets two settings for Custom, `stop_loss_pct` (1 to 50) and `take_profit_pct`
 -- (2 to 500). Both are off (null) unless the owner sets them, so no saved profile changes. They are not safety nets:

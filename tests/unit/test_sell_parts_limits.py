@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 from test_live_daily import I0, I1, Harness, reference, venue_fills, venue_orders
 from test_live_daily import data as _data
-from test_price_exits import builder, path
+from test_price_exits import Down, builder, path
 from test_profile_rules import one
 from test_side_runs import Server, custom, evening
 from test_side_runs import fx as _fx
@@ -311,11 +311,29 @@ def test_a_part_whose_sale_was_booked_late_is_not_sold_twice(data, tmp_path):
     sym, kind = next((sym, next(iter(lot[2]))) for sym, lot in h.account.lots(s.name).items() if lot[2])
     day = data.day(I1)
     dec = {"part_exits": {sym: [f"half_{kind}", "why"]}}
-    h.live._decision_for = lambda *a: dec
+    h.live._due_exits = lambda *a: ({}, dec["part_exits"])
     h.live._plan_base = lambda *a: {"targets": []}
     assert h.live._plan(h.live.rules[0], day, 1)["targets"] == []
     dec["part_exits"] = {sym: [f"half_{({'stop', 'profit'} - {kind}).pop()}", "why"]}
     assert [t[0] for t in h.live._plan(h.live.rules[0], day, 1)["targets"]] == [sym]  # the other kind still is
+
+
+def test_a_missed_window_never_cancels_a_part_sale(data, tmp_path):
+    s = EVERY["parts"]
+    for d in "ab":
+        (tmp_path / d).mkdir()
+    _, whole = live(data, s, tmp_path / "a")
+    dec = [b for *_, b in whole.journal.entries(kinds=("md_decision",)) if b.get("part_exits")]
+    i = next(i for b in dec if I0 < (i := data.index_of(date.fromisoformat(b["fill_session"]))) < I1)
+    h = Down(data, s, builder(s), tmp_path / "b")
+    h.days = frozenset({i})
+    h.run()
+    got = {b["fill_session"]: b for *_, b in h.journal.entries(kinds=("md_decision",))}[str(data.day(i))]["part_exits"]
+    fills = [b for *_, b in h.journal.entries(kinds=("fill",)) if b["session"] == str(data.day(i + 1))]
+    assert got and set(got) <= {b["symbol"] for b in fills if b["side"] == "sell"}
+    for sym in got:
+        assert len([b for *_, b in h.journal.entries(kinds=("fill",)) if b["symbol"] == sym
+                    and b.get("purpose") == got[sym][0] and b["session"] <= str(data.day(i + 3))]) <= 1
 
 
 SIDE = {"stop_loss_pct": 4, "trailing_stop_pct": 6, "take_profit_pct": 6, "stop_sell_part": "half",

@@ -194,6 +194,19 @@ def test_a_check_stops_a_buy_and_never_sells(fx):
     assert out in _decide(strict, data, k, [out]).weights  # held: judged by its place alone
 
 
+def test_a_carried_buy_must_still_pass_the_checks(fx):
+    from kaibot.engine.daily import carry_targets
+
+    data, i0, i1 = fx
+    strict = own({**WIDE, "check_near_high": 1}).strategy
+    k = _day(strict, *fx, nth=2)
+    fit, (_, ok, _) = strict.buyable(data.view(k)), strict.signals(data.view(k))
+    has = ok & np.isfinite(data.raw_c[k - 1])
+    good, bad = (data.symbols[int(np.flatnonzero(has & m)[0])] for m in (fit, ~fit))
+    out, note = carry_targets(strict, strict.name, [(good, 5, "buy"), (bad, 5, "buy")], {}, data, k - 1, k, {})
+    assert good in {t.symbol for t in out} and note["skipped"] == {bad: "not buyable: checks"}
+
+
 def test_the_buy_band_is_the_top_of_those_that_pass(fx):
     data, *_ = fx
     s = own({**WIDE, "enter_top_pct": 20, "check_average": "100"}).strategy

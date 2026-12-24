@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import replace
+from datetime import date
 from types import SimpleNamespace
 
 import numpy as np
@@ -135,6 +136,20 @@ def test_min_hold_stops_the_ranking_only(data):
     assert broken is None or sells(broken, 2, replace(s, trend_exit=True)) in ("trend", "gap")
 
 
+def test_min_hold_keeps_a_stock_without_a_score_today(data, monkeypatch):
+    """Still in the universe, but its signal gives none (own_rule's "dip in a rising trend" without a dip)."""
+    s = replace(TREND, trend_exit=False, min_hold=10, market_filter=False)
+    k = next(k for k in range(I0, I1) if s.decision_day(data.day(k), data.day(k + 1)))
+    score, ok, sell_if = s.signals(data.view(k))
+    j = int(mom.ranking(score, ok)[0])
+    score = np.where(np.arange(len(score)) == j, np.nan, score)
+    monkeypatch.setattr(type(s), "signals", lambda self, v: (score, ok, sell_if))
+    for n, want in ((9, None), (10, "rank")):
+        lot = {data.symbols[j]: (100.0, str(data.day(k + 1 - n)))}
+        tl = decide_after_close(s, data, k, data.day(k + 1), {data.symbols[j]: 1.0}, lot)
+        assert tl.features["sell"].get(data.symbols[j]) == want
+
+
 @pytest.mark.parametrize("n", [50, 200])
 def test_the_trend_exit_uses_the_chosen_average(data, n):
     s = replace(TREND, trend_days=n)
@@ -223,6 +238,71 @@ def test_a_restart_sells_once(data, tmp_path, where):
     h.run()
     assert h.restarts == len(days)
     assert venue_orders(h.broker) == venue_orders(ref.broker) and venue_fills(h.broker) == venue_fills(ref.broker)
+
+
+class Down(Harness):
+    """The engine is down in the sending window of these sessions."""
+    days: frozenset = frozenset()
+
+    def build(self):
+        super().build()
+        send = self.live.send
+        self.live.send = lambda day: None if self.d.index_of(day) in self.days else send(day)
+
+
+def test_a_missed_window_never_cancels_a_stop(data, tmp_path):
+    decided = [b for b in _decisions(data, BOTH, tmp_path / "a", frozenset()) if b.get("exits")]
+    fills = [data.index_of(np.datetime64(b["fill_session"]).astype(object)) for b in decided]
+    days = frozenset(i for i in fills if i < I1)
+    assert len(days) > 5
+    recovered = 0
+    for i in sorted(days)[:6]:
+        (tmp_path / f"m{i}").mkdir()
+        h = Down(data, BOTH, builder(BOTH), tmp_path / f"m{i}")
+        h.days = frozenset({i})
+        h.run()
+        dec = {b["fill_session"]: b for *_, b in h.journal.entries(kinds=("md_decision",))}
+        due = dec[str(data.day(i))]["exits"]
+        recovered += sum(s not in (dec[str(data.day(i + 1))].get("exits") or {}) for s in due)
+        sold = {f[1] for f in venue_fills(h.broker) if f[0] == str(data.day(i + 1)) and f[2] == "sell"}
+        assert due and set(due) <= sold
+    assert recovered  # the case of the review: the next close is back above the level
+
+
+def _decisions(data, s, path, days):
+    path.mkdir()
+    h = Down(data, s, builder(s), path)
+    h.days = days
+    h.run()
+    return [b for *_, b in h.journal.entries(kinds=("md_decision",))]
+
+
+def test_the_view_reaches_back_to_the_buy(monkeypatch):
+    k = date(2028, 12, 1)
+    assert ld.view_since(k, []) is None and ld.view_since(k, [None, "2027-12-01"]) is None
+    assert ld.view_since(k, ["2028-01-03", "2026-12-30"]) == date(2026, 10, 31)
+    asked = []
+
+    class Load:
+        since = None
+
+        def __call__(self, day, now):
+            asked.append(self.since)
+            return SimpleNamespace(stocks=[])
+
+    lots = {"A": (100.0, "2028-11-01", None)}
+    live = object.__new__(ld.LiveDaily)
+    live.load, live._data, live._since, live._narrowed = Load(), {}, None, (None, None, None)
+    live.account = SimpleNamespace(lots=lambda name: lots)
+    live.view_key, live.profile_view = (lambda: 1), (lambda d: d)
+    live.active = lambda: [SimpleNamespace(name="x", strategy=TREND)]
+    live._view(k, None)
+    lots["A"] = (100.0, "2026-12-30", None)
+    live._view(k, None)  # no exit of the owner's own: the view as it was
+    live.active = lambda: [SimpleNamespace(name="x", strategy=BOTH)]
+    live._view(k, None)
+    live._view(k, None)
+    assert asked == [None, date(2026, 10, 31)]
 
 
 def test_a_side_run_sells_what_the_replay_sells(fx, monkeypatch):

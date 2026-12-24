@@ -3,8 +3,9 @@
 -- decision 31's amendment of that day, docs/prereg/addenda/position_sizes.md).
 --
 -- Status (applied or pending): docs/ops/migrations_pending.md.
--- After 0117 and 0014 (refused without them; 0118 is before it in number only). **Engine release first**, then this file:
--- an engine without these settings refuses a session of a profile that sets one.
+-- After 0117 and 0014 (refused without them; 0118 is before it in number only). **Engine release first**, then this file: an older
+-- engine does not refuse these settings, it trades without them and says nothing (docs/ops/migrations_pending.md, "The
+-- rule builder's files").
 --
 -- What it changes.
 -- 1) `run_profile_field`: `universe` also offers `list` and `picked`, and `universe_list_id` and `universe_symbols` are
@@ -135,7 +136,7 @@ declare
 begin
   if p_kind <> 'custom' or coalesce(how, '') not in ('list', 'picked') then return p_settings; end if;
   if how = 'list' then  -- run_profile_check has found it among the owner's own
-    select l.symbols into got from kaibot.ticker_list l where l.id = (p_settings->>'universe_list_id')::bigint;
+    select l.symbols into got from kaibot.ticker_list l where l.id = (p_settings->>'universe_list_id')::numeric;  -- 3.0 is 3, as in run_profile_check
   else
     select array_agg(x.s order by x.i) into got
       from jsonb_array_elements_text(p_settings->'universe_symbols') with ordinality x(s, i);

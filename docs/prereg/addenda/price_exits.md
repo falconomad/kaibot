@@ -74,3 +74,14 @@ judged and sold exactly as the two above. "Since the buy" is since the session o
 - **When several hold,** the reason recorded is the first of: stop loss, own swings, no loss after a gain, trailing stop, take
   profit, longest time. The sale is the same.
 - **Neighbours, fill model and pass marks:** unchanged.
+
+## Amendment 2 (24 Dec 2026, before any run): three cases made exact
+
+Found by the review of the pull request. No level or default changes.
+
+- **A session whose sending window was missed** (the engine was down from 15:50 to 15:57 New York) does not cancel a sale
+  decided for it, whole or part: it goes out in the next window, also when a later close is back above the level.
+- **A stock held longer than the live view's usual 600 days:** the evening reads prices from before its first buy, so
+  that the longest time held, the trailing stop, no loss after a gain and the stop by its own swings give what the replay gives.
+- **Shortest time held** also keeps a stock that is in the index but has no score today (a signal such as "dip in a rising
+  trend" gives none while there is no dip).

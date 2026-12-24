@@ -2,8 +2,9 @@
 -- owner, 23 Dec 2026; decision 31's amendment of that day, docs/prereg/addenda/own_rule.md Amendment 1).
 --
 -- Status (applied or pending): docs/ops/migrations_pending.md.
--- After 0114 (refused without it). **Engine release first**, then this file: an engine without these settings refuses a
--- session of a profile that sets one.
+-- After 0114 (refused without it). **Engine release first**, then this file: an older
+-- engine does not refuse these settings, it trades without them and says nothing (docs/ops/migrations_pending.md, "The
+-- rule builder's files").
 --
 -- What it changes.
 -- 1) `run_profile_field`: `own_signal` and `own_signal_2` offer four more signals; `schedule` also offers `two_weeks`
@@ -39,6 +40,9 @@ begin
   if to_regprocedure('kaibot.run_profile_own_rule()') is null
      or not exists (select 1 from kaibot.run_profile_field where key = 'take_profit_pct') then
     raise exception '0115 needs 0113 and 0114: apply them first';
+  end if;
+  if exists (select 1 from kaibot.run_profile_field where key = 'trend_exit_days') then  -- also without a history row
+    raise exception '0115 is older than this database (0116 is in): an applied migration is never run again (#1519)';
   end if;
 end
 $kb_need$;

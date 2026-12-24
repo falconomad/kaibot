@@ -3,8 +3,9 @@
 -- day, docs/prereg/addenda/market_weak.md).
 --
 -- Status (applied or pending): docs/ops/migrations_pending.md.
--- After 0116 (refused without it). **Engine release first**, then this file: an engine without these settings refuses a
--- session of a profile that sets one.
+-- After 0116 (refused without it). **Engine release first**, then this file: an older
+-- engine does not refuse these settings, it trades without them and says nothing (docs/ops/migrations_pending.md, "The
+-- rule builder's files").
 --
 -- What it changes: `run_profile_field` gets five new settings for Custom, for every rule. The defaults are the market
 -- filter as it was, so no saved profile changes. None is a safety net (`market_filter` stays one setting of its own). No

@@ -56,6 +56,8 @@ def test_the_same_for_each_is_an_equal_part_of_what_may_be_invested():
     got, p = plan(ranked(size_by="same"), dict.fromkeys(m, 1.0), m)
     assert set(got.values()) == {970}  # (100% - the 3% reserve) / 10 names of $100,000 at $10, whatever its swings
     assert not p.guarded
+    got, _ = plan(ranked(replace(WIDE, min_cash_pct=20), size_by="same"), dict.fromkeys(m, 1.0), m)
+    assert set(got.values()) == {800}  # the owner's 20% in cash comes first
     lim = replace(WIDE, max_gross_pct=60, max_overnight_pct=60)
     got, _ = plan(ranked(lim, size_by="same"), dict.fromkeys(m, 1.0), m)
     assert set(got.values()) == {600}

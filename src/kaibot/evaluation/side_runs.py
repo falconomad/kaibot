@@ -145,6 +145,12 @@ def rule_for(run: Mapping, version: Mapping, nofilter_trial: object):
     return rule, pols[level], p
 
 
+def own_exits(run: Mapping) -> bool:
+    """Whether a version of the run has an exit of the owner's own that looks back to the buy."""
+    keys = [k for k, *_ in pr.PRICE_EXITS if k != "min_hold_days"]
+    return any((v.get("settings") or {}).get(k) is not None for v in run["versions"] for k in keys)
+
+
 def loss_cap(profile: rp.RunProfile, pol) -> float | None:
     """The day's loss, in percent, at which the run stops buying (None: Custom switched it off): `Engine.daily_loss_cap`
     without the owner config, which is the main run's."""
@@ -409,7 +415,7 @@ def evening(session, *, root: Path = ROOT, through: date | None = None, loader: 
     why it stopped), "failed" (runs that stopped on an error or missing prices, not on their profile)}
     and, only while it waits, "awaits" (the session whose prices are not in yet: nothing was played or
     read, start the job again)."""
-    from kaibot.engine.live_daily import DataNotReady, StoreHeld
+    from kaibot.engine.live_daily import DataNotReady, StoreHeld, view_since
     from kaibot.evaluation import holdout
     from kaibot.evaluation.rule_preview import latest_session, prices_wait
     from kaibot.ingest.nyse_sessions import first_session_opening_after, open_utc
@@ -461,6 +467,9 @@ def evening(session, *, root: Path = ROOT, through: date | None = None, loader: 
         now_playing = [r for r in runs if day in todo[r["id"]] and r["id"] not in out["waiting"]]
         if not now_playing:
             continue
+        if hasattr(load, "since"):
+            load.since = view_since(day, [p["entry"] for r in now_playing if own_exits(r)
+                                          for p in (r.get("state") or {}).get("positions") or []])
         try:
             data = load(day, now)
         except DataNotReady as e:  # in order: no later session before this one

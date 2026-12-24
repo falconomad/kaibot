@@ -61,6 +61,36 @@ def test_a_saved_version_logs_one_trial_in_family_custom_and_no_verdict(tmp_path
     assert fin["p_trial"]["trial_id"] == "custom_profile_7_v3" and fin["p_trial"]["row"]["family"] == "custom"
 
 
+def test_an_own_rule_is_tested_on_its_addendum(tmp_path, monkeypatch):
+    """There is no docs/prereg/own_rule.md (it has no gate family): the committed addendum registers it."""
+    out, row, fin = _run(tmp_path, monkeypatch, {"rule": "own_rule", "own_signal": "calm", "own_signal_2": "mom_6_1"})
+    assert out["status"] == "done", fin["p_result"]
+    assert row["rule"] == "own_rule" and len(row["params"]["addendum_sha256"]) == 64
+    assert row["params"]["rule"]["signals"] == ["calm", "mom_6_1"]
+
+
+@pytest.mark.parametrize("rule,where", [("own_rule", "kaibot.evaluation.prereg.require_addendum"),
+                                        ("trend_momentum", "kaibot.evaluation.prereg.require")])
+def test_an_unregistered_rule_ends_the_request_never_leaves_it_running(tmp_path, monkeypatch, rule, where):
+    from kaibot.evaluation import prereg
+
+    def no(*a, **k):
+        raise prereg.PreregError("not committed")
+
+    monkeypatch.setattr(where, no)
+    out, row, fin = _run(tmp_path, monkeypatch, {"rule": rule, "own_signal": "calm"})
+    assert out["status"] == "could_not_run" and "not committed" in fin["p_result"]["missing"]
+
+
+def test_an_exit_from_anywhere_ends_the_request(tmp_path, monkeypatch):
+    def stop(*a, **k):
+        raise SystemExit("no minutes")
+
+    monkeypatch.setattr("kaibot.engine.daily.run_daily", stop)
+    out, _, fin = _run(tmp_path, monkeypatch, {})
+    assert out["status"] == "could_not_run" and "no minutes" in fin["p_result"]["missing"]
+
+
 def test_the_family_is_none_of_the_programmes():
     gate = g3.GateV3.load(rt.ROOT)
     assert pt.FAMILY not in gate.families and gate.family_of("custom_profile_7") is None

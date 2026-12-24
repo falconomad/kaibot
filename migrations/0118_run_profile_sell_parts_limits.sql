@@ -3,8 +3,9 @@
 -- amendment of that day, docs/prereg/addenda/sell_parts_limits.md).
 --
 -- Status (applied or pending): docs/ops/migrations_pending.md.
--- After 0117 (refused without it). **Engine release first**, then this file: an engine without these settings refuses a
--- session of a profile that sets one.
+-- After 0117 (refused without it). **Engine release first**, then this file: an older
+-- engine does not refuse these settings, it trades without them and says nothing (docs/ops/migrations_pending.md, "The
+-- rule builder's files").
 --
 -- What it changes: `run_profile_field` gets seven new settings for Custom, for every rule. The defaults are the runs as
 -- they are, so no saved profile changes. None is a safety net. No delete, drop or truncate; no table or function change.

@@ -254,7 +254,7 @@ def run_one(session, *, data: Path, trials_file: Path, root: Path = rt.ROOT, loa
     from kaibot.engine import profile_rules as pr
     from kaibot.engine import run_profile as rp
     from kaibot.evaluation import gate_v3 as g3
-    from kaibot.evaluation import holdout
+    from kaibot.evaluation import holdout, prereg
     from kaibot.evaluation import trials as trials_mod
 
     req = session.rpc("kb_helper_profile_trial_next", {})
@@ -306,7 +306,13 @@ def run_one(session, *, data: Path, trials_file: Path, root: Path = rt.ROOT, loa
         if s.name == pr.OWN_RULE:
             trial["params"]["rule"].update(signals=list(s.signal_keys), weights=list(s.weights), score=s.score,
                                            checks=dict(s.checks), checks_needed=s.checks_needed)
-        trials_mod.guard(s.name, root)  # the rule itself is pre-registered; the variant is the addendum's
+        try:  # the rule itself is pre-registered, the variant is the addendum's; own_rule is all addendum
+            if s.name == pr.OWN_RULE:
+                trial["params"]["addendum_sha256"] = prereg.require_addendum(pr.OWN_RULE, root)
+            else:
+                trials_mod.guard(s.name, root)
+        except (prereg.PreregError, SystemExit) as e:
+            raise rt.CouldNotRun(f"the rule is not registered: {e}") from None
         w0, w1 = rt.window(gate, hold)
         try:
             if holdout.check(w1, script=SCRIPT, rule=name, data=data, root=root, holdout=hold) is not None:
@@ -366,7 +372,7 @@ def run_one(session, *, data: Path, trials_file: Path, root: Path = rt.ROOT, loa
                      universe_mode="point_in_time", not_simulated=result["not_simulated"])
         result["curve"] = curve(run, dd, i0, i1)
         state = "done"
-    except Exception as e:  # noqa: BLE001 - any error ends the replay, never a request left running
+    except (Exception, SystemExit) as e:  # noqa: BLE001 - any error ends the replay, never a request left running
         why = e.missing if isinstance(e, rt.CouldNotRun) else f"an error stopped the replay ({type(e).__name__}: {e})"
         log(f"profile trials: {tid}: {why}")
         state = "could_not_run"

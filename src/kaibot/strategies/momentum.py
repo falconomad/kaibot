@@ -275,13 +275,13 @@ class _Momentum:
         keep_top = set(order[:math.ceil(self.exit_top * n)].tolist())
         col = v.col
         sell: dict[str, str] = {}
-        ranked = set(order.tolist()) if self.min_hold is not None else set()
         for sym in ctx.held:
             j = col(sym)
             reason = sell_if(j) if self.trend_exit else None
             if reason is None and j not in keep_top:
-                # out of the top band, or no longer in the ranked universe (choice 6 / 4)
-                n_held = held_sessions(v.d, v.k, ctx.opened.get(sym)) if j in ranked else None
+                # out of the top band, or no longer in the ranked universe (choice 6 / 4). The shortest holding time
+                # also keeps a stock its signal has no score for today; one that left the universe is sold
+                n_held = held_sessions(v.d, v.k, ctx.opened.get(sym)) if self.min_hold is not None and ok[j] else None
                 young = n_held is not None and n_held + 1 < self.min_hold  # its sale would fill one session later
                 reason = None if young else "rank"
             if reason is not None:

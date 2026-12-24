@@ -2,7 +2,7 @@
 -- 23 Dec 2026; decision 31's amendment of that day, docs/prereg/addenda/own_rule.md).
 --
 -- Status (applied or pending): docs/ops/migrations_pending.md.
--- After 0107, 0094 and 0019 (refused without them). **Engine release first**, then this file: an engine without
+-- After 0112, 0107, 0094 and 0019 (refused without them). **Engine release first**, then this file: an engine without
 -- `own_rule` refuses a session of a profile that names it. Outside 09:30-16:00 ET (it adds a name to the dead-man's lists).
 --
 -- What it changes.
@@ -44,6 +44,12 @@ begin
   if to_regclass('kaibot.run_profile_trial') is null or to_regclass('kaibot.strategy_holding') is null
      or to_regprocedure('kaibot.deadman_wants_stop(text)') is null or to_regprocedure('kaibot.rule_signals()') is null then
     raise exception '0113 needs 0019, 0073, 0094 and 0107: apply them first';
+  end if;
+  if to_regprocedure('kaibot.notify_owner_alarm(bigint, text, jsonb, timestamptz, text)') is null then
+    raise exception '0113 comes after 0112: apply 0110, 0111 and 0112 first';
+  end if;
+  if exists (select 1 from kaibot.run_profile_field where key = 'checks_needed') then  -- also without a history row
+    raise exception '0113 is older than this database (0115 is in): an applied migration is never run again (#1519)';
   end if;
 end
 $kb_need$;

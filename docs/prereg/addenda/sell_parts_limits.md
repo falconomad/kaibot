@@ -97,3 +97,8 @@ The engine's decision core with SimBroker, cost model v2, 15:50 fills where minu
 
 None. The settings are part of a Custom configuration: its runs log in family `custom`, variant `config_replay`, one trial
 per tested version, and can never pass Gate B or C. Never real money.
+
+## Note (24 Dec 2026, before any run)
+
+The wait before buying back goes by the ticker the stock was sold under. When the company changes its ticker during the
+wait, the new ticker is not held back.

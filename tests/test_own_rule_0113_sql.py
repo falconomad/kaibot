@@ -65,3 +65,28 @@ def test_the_dead_man_holds_its_stocks_overnight_and_puts_no_stop_under_them():
     q = ("select kaibot.deadman_wants_stop('own_rule')::text || kaibot.deadman_wants_stop('x')::text || "
          "(select holding from kaibot.strategy_holding where name = 'own_rule');")
     assert psql(q, role=None).stdout.strip() == "falsetruemulti_day"
+
+
+@needs_pg
+@pytest.mark.usefixtures("db")
+@pytest.mark.parametrize("name", ["0113_run_profile_own_rule", "0115_run_profile_own_signals"])
+def test_an_older_file_never_puts_back_an_older_function(name):
+    """Also when the history row that `kb_schema_level` reads is missing (applied in the SQL editor)."""
+    body = "select md5(prosrc) from pg_proc where oid = 'kaibot.run_profile_own_rule()'::regprocedure;"
+    was = psql(body, role=None).stdout
+    text = (ROOT / "migrations" / f"{name}.sql").read_text().replace("if lvl > 11", "if lvl > 911")
+    r = psql(text, role=None, check=False)
+    assert r.returncode and "never run again" in r.stderr, r.stderr
+    assert psql(body, role=None).stdout == was
+
+
+@needs_pg
+@pytest.mark.usefixtures("db")
+@pytest.mark.parametrize("name,gone,words", [
+    ("0113_run_profile_own_rule",
+     "drop function kaibot.notify_owner_alarm(bigint, text, jsonb, timestamptz, text) cascade", "after 0112"),
+    ("0120_run_profile_test_options", "delete from kaibot.run_profile_field where key = 'size_by'", "0119")])
+def test_a_file_is_refused_without_the_one_before_it(name, gone, words):
+    text = (ROOT / "migrations" / f"{name}.sql").read_text().replace("begin;", f"begin; {gone};", 1)
+    r = psql(text, role=None, check=False)  # one transaction: refused, so nothing of it stays
+    assert r.returncode and words in r.stderr, r.stderr

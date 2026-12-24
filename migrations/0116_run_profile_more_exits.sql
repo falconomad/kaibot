@@ -3,8 +3,9 @@
 -- that day, docs/prereg/addenda/price_exits.md Amendment 1).
 --
 -- Status (applied or pending): docs/ops/migrations_pending.md.
--- After 0115 (refused without it). **Engine release first**, then this file: an engine without these settings refuses a
--- session of a profile that sets one.
+-- After 0115 (refused without it). **Engine release first**, then this file: an older
+-- engine does not refuse these settings, it trades without them and says nothing (docs/ops/migrations_pending.md, "The
+-- rule builder's files").
 --
 -- What it changes.
 -- 1) `run_profile_field`: six new settings for Custom, for every rule. Every default is the rule as it was, so no

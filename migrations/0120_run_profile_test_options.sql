@@ -2,8 +2,7 @@
 -- 23 Dec 2026; decision 31's amendment of that day; docs/prereg/addenda/custom_profile_runs.md, Amendment 9).
 --
 -- Status (applied or pending): docs/ops/migrations_pending.md.
--- After 0117 and 0108 (refused without them), and after 0118 and 0119 in number: a lower number is refused once this one
--- is recorded. **Release first**, then this file: the side runs of older code refuse a profile that sets one of these.
+-- After 0108, 0118 and 0119 (refused without them). **Release first**, then this file: the side runs of older code refuse a profile that sets one of these.
 --
 -- What it changes.
 -- 1) `run_profile_field`: five settings for Custom. test_years, test_costs, test_pot and test_nearby are read by the test
@@ -46,9 +45,10 @@ set local lock_timeout = '5s';
 
 do $kb_need$
 begin
-  if not exists (select 1 from kaibot.run_profile_field where key = 'market_come_back')
+  if not exists (select 1 from kaibot.run_profile_field where key = 'size_by')
+     or not exists (select 1 from kaibot.run_profile_field where key = 'orders_max')
      or to_regclass('kaibot.side_run_ledger') is null or to_regclass('kaibot.notify_order') is null then
-    raise exception '0120 needs 0074, 0108 and 0117: apply them first';
+    raise exception '0120 needs 0074, 0108, 0118 and 0119: apply them first';
   end if;
 end
 $kb_need$;

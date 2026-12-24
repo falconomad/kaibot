@@ -75,6 +75,9 @@ def test_a_list_is_copied_into_the_version_and_later_changes_wait_for_the_next_s
     assert engine()["settings"]["universe_symbols"] == FIVE
     assert do_save("custom", "list 0119 b", want, pid=p["id"])["version"] == 1  # a rename alone: no new version
 
+    assert do_save("custom", "list 0119 c", {**want, "universe_list_id": float(n)})["settings"][
+        "universe_symbols"] == FIVE  # 3.0 is 3
+
     make_list("mine 0119", [*FIVE[:4], "CVX", "KO"])  # the owner edits the list: the running version stays
     assert engine()["settings"]["universe_symbols"] == FIVE
     q = do_save("custom", "list 0119 b", {**want, "universe_symbols": FIVE}, pid=p["id"])  # what the client read back
@@ -115,6 +118,11 @@ def test_another_owners_list_is_not_yours():
     e = save_err("custom", "theirs 0119", {"universe": "list", "universe_list_id": n})
     assert "22023" in e and "HINT:  universe_list_id" in e
     assert "42501" in err("(select count(*) from kaibot.profile_stock)")
+    got = psql("""select (select relrowsecurity from pg_class where oid = 'kaibot.profile_stock'::regclass),
+      bool_or(has_function_privilege(r, 'kaibot.run_profile_stocks(text, jsonb)', 'execute')),
+      bool_or(has_table_privilege(r, 'kaibot.profile_stock', 'insert, update, delete, truncate'))
+      from unnest(array['anon', 'authenticated', 'service_role']) r;""", role=None).stdout.strip()
+    assert got == "t|f|f"
 
 
 @needs_pg
