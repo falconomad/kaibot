@@ -12,12 +12,15 @@ const LINE: Record<Size, number> = { hero: 1.05, xl: 1.2, lg: 1.3, md: 1.45, sm:
 /** Text grows with the phone's own text size up to 1.3 times; layouts are checked at that size. */
 export const MAX_SCALE = 1.3;
 
+/** The height of one line of text of size `px`. */
+export const lineOf = (size: Size, px: number) => Math.round(px * LINE[size]);
+
 export interface TProps extends TextProps { size?: Size; tone?: TextTone; weight?: Weight; caps?: boolean }
 export function T({ size = "md", tone = "text", weight, caps = false, style, ...rest }: TProps) {
   const t = useTheme();
   const c = { text: t.c.text, text2: t.c.text2, text3: t.c.text3, up: t.c.up, down: t.c.down, accent: t.c.accentText, amber: t.c.warnText, fail: t.c.fail, ai: t.c.ai }[tone];
   const px = t.type[size];
-  const base: TextStyle = { ...fontBox, color: c, fontSize: px, lineHeight: Math.round(px * LINE[size]), fontVariant: ["tabular-nums"],
+  const base: TextStyle = { ...fontBox, color: c, fontSize: px, lineHeight: lineOf(size, px), fontVariant: ["tabular-nums"],
     letterSpacing: caps ? px * 0.08 : px * TRACK[size], fontFamily: face(weight ?? (caps ? "600" : size === "hero" || size === "xl" ? "700" : "400")) };
   return <Text maxFontSizeMultiplier={MAX_SCALE} {...rest} style={[base, caps && { textTransform: "uppercase" }, style]} />;
 }

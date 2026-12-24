@@ -13,13 +13,14 @@ import { useTheme } from "./theme";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { Screen } from "./ui/Screen";
-import { ErrorState, Loading } from "./ui/States";
+import { PageShape } from "./ui/PageShape";
+import { ErrorState } from "./ui/States";
 import { T } from "./ui/Text";
 
 /** What stands on a page that waits: its name and its skeleton, never an empty page. */
 export function PageWait({ path }: { path: string }) {
   const name = pageHeading(path);
-  return <>{name && <T size="xl" accessibilityRole="header">{name}</T>}<Loading variant={path === "/" ? "dashboard" : "list"} titled={!!name} /></>;
+  return <>{name && <T size="xl" accessibilityRole="header">{name}</T>}<PageShape path={path} /></>;
 }
 /** True once `on` has lasted `ms`. */
 function useLasting(on: boolean, ms: number): boolean {

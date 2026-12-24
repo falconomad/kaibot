@@ -1,7 +1,9 @@
 // The web's cards: a surface with a hairline and a 24 px corner; a filled one runs from its tone's fill into its tint.
 import type { ReactNode } from "react";
 import { type StyleProp, View, type ViewStyle } from "react-native";
+import Animated from "react-native-reanimated";
 import { type Tone, useTheme } from "../theme";
+import { useArrival } from "./arrive";
 import { Icon } from "./Icon";
 import { Press } from "./Press";
 import { T } from "./Text";
@@ -9,9 +11,9 @@ import { flat } from "./platform";
 
 interface CardProps { children?: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void; accessibilityLabel?: string; accessibilityHint?: string; testID?: string }
 export function Card({ children, style, onPress, ...a11y }: CardProps) {
-  const t = useTheme();
+  const t = useTheme(), arrival = useArrival();
   const box: StyleProp<ViewStyle> = [flat, { backgroundColor: t.c.surface, borderWidth: 1, borderColor: t.c.line, borderRadius: t.radius.card, padding: t.space[4], gap: t.space[2] }, style];
-  return onPress ? <Press onPress={onPress} style={box} {...a11y}>{children}</Press> : <View style={box} {...a11y}>{children}</View>;
+  return onPress ? <Press onPress={onPress} style={box} {...a11y}>{children}</Press> : <Animated.View entering={arrival} style={box} {...a11y}>{children}</Animated.View>;
 }
 /** A small tinted square with an icon, on a fill. */
 export function TChip({ d, tone = "blue", size = 28 }: { d: string; tone?: Tone; size?: number }) {

@@ -8,6 +8,7 @@ import { ExtendedPot } from "../home/HomeScreen";
 import { draw } from "../testkit/render";
 import { FactStrip } from "../ui/Cards";
 import { CompanyTile } from "../ui/CompanyTile";
+import { Ghost } from "../ui/Skeleton";
 
 jest.mock("../env", () => ({ ...jest.requireActual<object>("../env"), WEB_URL: "https://kaibo.example" }));
 jest.mock("expo-image", () => { const { View } = jest.requireActual<typeof import("react-native")>("react-native"); return { Image: (p: object) => <View testID="logo" {...p} /> }; });
@@ -54,4 +55,13 @@ test("a stock with no logo: its letters, once that is known", async () => {
 test("a figure on its way is a grey bar, never a word that changes", async () => {
   await draw(<FactStrip facts={[{ label: "Orders", value: "Loading…", wait: true }]} />);
   expect([!!screen.getByText("Orders"), screen.queryByText("Loading…")]).toEqual([true, null]);
+});
+
+test("two lines of words on their way are two bars, each lower than its line, and what replaces a grey block fades in", async () => {
+  await draw(<Ghost size="sm">{"one long line of words that wraps"}</Ghost>);
+  expect(screen.getAllByTestId("ghost-line", { includeHiddenElements: true })).toHaveLength(1); // before the phone has said where its lines are
+  await fireEvent(screen.getByText(/one long line/, { includeHiddenElements: true }), "textLayout", { nativeEvent: { lines: [{ y: 0, width: 200, height: 22 }, { y: 22, width: 90, height: 22 }] } });
+  const bars = screen.getAllByTestId("ghost-line", { includeHiddenElements: true });
+  expect(bars.map((b) => [b.props.style.top, b.props.style.width])).toEqual([[0, 200], [22, 90]]);
+  expect(screen.getAllByTestId("wave", { includeHiddenElements: true })).toHaveLength(2);
 });

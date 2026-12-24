@@ -113,7 +113,8 @@ The e-mail's link starts a new page load in the browser, so it has the start's o
 6. **The footer** is not drawn while anything above it is still grey.
 7. `content-visibility` with a guessed height is for rows far below the first screen only.
 8. **A line of words that is on its way** (the extended-hours estimate, a stock's name): the same lines in grey, as long as
-   the longest answer (`.ext-pot`, `.sk-t`; phone: `Ghost`, `Kept`). It keeps its height with and without an answer.
+   the longest answer (`.ext-pot`, `.sk-t`; phone: `Ghost`, `Kept`), each a bar of its own: 0.72 x the text's size in the middle
+   of its line, so two lines never read as one block. It keeps its height with and without an answer.
 9. **A company logo**: a grey tile until the picture is drawn (`.badge.wait`; phone: `CompanyTile`). The ticker's letters are
    only for a stock with no logo, never a stand-in that a logo then replaces.
 10. **A page of several lists** (Rules): drawn once, whole. Until then the same groups in grey, each as long as the last time on
@@ -128,8 +129,16 @@ it does not answer, it cannot see arriving late.
 
 ### How a skeleton is drawn
 
-Unchanged from the design system: `--surface-2` bars, 8 px corners, the opacity breathe (`kb-breathe`, 1.6 s), still
-under reduced motion. Added rules:
+`--surface-2` bars, 8 px corners. **A wave** (owner, 24 Dec 2026: "a smooth waving animation"; it replaces the breathe): a soft
+band in `--rule` passes from left to right in 1.6 s (`kb-wave`), over every grey block, logos too. It is a layer moved by
+`transform`; a moving `background-position` repaints every frame. Phone: `Bar`. Still under reduced motion.
+
+**What takes a skeleton's place fades in**, 320 ms, opacity only (owner, 24 Dec 2026: "right now it's a sudden shift"). One place
+does it for every page: `lib/arrive.ts`; phone: `ui/arrive.tsx`. A page or card with its answers already here does not fade.
+
+The shapes below were measured in v5 and are out of date; the ones in use were measured on 24 Dec 2026 and stand in
+`components/PageShapes.tsx` (phone: `ui/PageShape.tsx`). A change to a page's first screen changes its shape there too.
+ Added rules:
 
 - **A text line** is a bar 0.72 × the text's font size high, vertically centred in the line, as wide as typical text
   (measured widths below). A **title** is one bar, 20 px high on phones (the 28 px title).

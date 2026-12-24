@@ -51,17 +51,18 @@ describe("PageSkeleton", () => {
     for (const b of document.querySelectorAll(".sk")) expect(b.closest("[aria-hidden=true]")).not.toBeNull();
   });
 
-  it("Safety draws its two control bars (where Pause buying and Sell everything will be), each 52 px, pills", async () => {
+  it("Safety draws Pause buying as its 52 px pill, and the row of Sell everything under it", async () => {
     await render(<PageSkeleton page="safety" delay={0} />);
     const bars = [...document.querySelectorAll<HTMLElement>(".psk-controls > .psk-b")];
-    expect(bars).toHaveLength(2);
+    expect(bars).toHaveLength(1);
+    expect(document.querySelectorAll(".psk-controls .psk-row")).toHaveLength(1);
     for (const b of bars) { expect(b.style.height).toBe("52px"); expect(b.classList.contains("sk-chip")).toBe(true); }
   });
 
-  it("Home: three holding rows of 74 px; no notice is guessed", async () => {
+  it("Home: three holding rows as high as the page's; no notice is guessed", async () => {
     await render(<PageSkeleton page="home" delay={0} />);
     const rows = [...document.querySelectorAll<HTMLElement>(".psk-home-hold .psk-row")];
-    expect(rows.map((r) => r.style.minHeight)).toEqual(["74px", "74px", "74px"]);
+    expect(rows.map((r) => r.style.getPropertyValue("--p"))).toEqual(["70px", "71px", "71px"]);
     expect(document.querySelector(".notice, .banner, .halt-chip")).toBeNull();
   });
 

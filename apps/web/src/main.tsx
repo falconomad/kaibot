@@ -21,6 +21,7 @@ import { ROUTE_LOADERS as load } from "./routes";
 import { makeQueryClient } from "./lib/queryclient";
 import { hasStoredSession, primeGlowArrival, primeGlowFromUrl } from "./lib/glow";
 import { startTheme } from "./lib/theme";
+import { watchArrivals } from "./lib/arrive";
 import { watchStill } from "./lib/motion";
 import { calm, importWithRetry, prefetchSafetyWhenIdle } from "./lib/prefetch";
 import { SafetyFallback } from "./components/SafetyFallback";
@@ -122,7 +123,7 @@ const qc = makeQueryClient();
 
 // The theme (#720): index.html's inline script set it before the first paint; from here it follows Settings, the device
 // (System) and other tabs.
-startTheme(); watchStill();
+startTheme(); watchStill(); watchArrivals();
 
 // Sign-out, or another account in this tab: drop every cached answer and the realtime channels (lib/session.ts). Wired
 // before Gate subscribes, so the cache is empty before the next screen renders.
