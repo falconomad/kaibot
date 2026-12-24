@@ -220,6 +220,7 @@ def main(argv: list[str] | None = None) -> dict:
     ap.add_argument("--end", default="2024-12-31")
     ap.add_argument("--universe-file", default=str(ROOT / "config" / "universe_history.yaml"))
     ap.add_argument("--fixture", action="store_true")
+    ap.add_argument("--control-runs", type=int, default=0, help="ignored: the screen has no random control")
     ap.add_argument("--out", default=None)
     ap.add_argument("--trials", default=None)
     ap.add_argument("--committed", default="yes", choices=("yes", "no"), help=argparse.SUPPRESS)  # tests only

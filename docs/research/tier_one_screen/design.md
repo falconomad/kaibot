@@ -43,6 +43,12 @@ Correction, 24 Dec 2026 (engine audit A1-D4), before any batch has run: a stock 
 is no longer left out. It counts at its last price times one plus the terminal return the engine books for it (known
 takeover terms, -100% for the bank failures, -30% otherwise).
 
+Addition, 24 Dec 2026, before any batch has run: a candidate may use sectors or SEC company facts
+(`evaluation/screen_signals.py`), and its batch file may make it harder to keep. `paired: true`: its p-value is the larger
+of its own and that of the monthly difference from its comparison score. `min_coverage`: below that share of rankable
+stocks its p-value is 1 and its rank correlations are not computed. First used by batch `2026_12_residual_quality`
+(`docs/prereg/addenda/screen_2026_12_residual_quality.md`).
+
 Why this statistic: it uses every stock every month, so it has more power than a top-20 portfolio. It needs no
 sizing, so the screen cannot tune any. And it is cheap: one panel pass for a whole batch. A candidate that ranks
 stocks the wrong way gets a negative coefficient and does not survive.
