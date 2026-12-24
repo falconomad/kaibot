@@ -118,7 +118,8 @@ describe("a sign-in link opened without a connection", () => {
     await waitFor(() => expect(a.auth.verifyOtp).toHaveBeenCalledTimes(2));
   });
   // with the real library: it deletes its verifier after any failure, so a second try would send nothing and blame the link
-  test.each([["no connection", async () => { throw new TypeError("Network request failed"); }], ["the server failed", async () => new Response("{}", { status: 503 })]])("a `code` link, %s: only a new e-mail is offered, in true words, and the link is not tried again", async (n, answer) => {
+  // (a request that gets no answer goes out four times before the library hears of it: patient.ts, steady)
+  test.each([["no connection", async () => { throw new TypeError("Network request failed"); }, 4], ["the server failed", async () => new Response("{}", { status: 503 }), 1]])("a `code` link, %s: only a new e-mail is offered, in true words, and the link is not tried again", async (n, answer, times) => {
     __route.params = { code: `code-lost-${n.length}` };
     const kept = new Map([["sb-x-auth-token-code-verifier", JSON.stringify("v".repeat(56))]]), was = global.fetch, net = jest.fn(answer);
     global.fetch = net as never;
@@ -126,14 +127,14 @@ describe("a sign-in link opened without a connection", () => {
       const client = createNativeClient("https://x.supabase.co", "k", { getItem: async (k) => kept.get(k) ?? null, setItem: async (k, v) => { kept.set(k, v); }, removeItem: async (k) => { kept.delete(k); } });
       const o = { ...fakeClient(owner), client }, v = await show(o);
       expect(await screen.findByText(LINK_SPENT)).toBeTruthy();
-      expect(net).toHaveBeenCalledTimes(1);
+      expect(net).toHaveBeenCalledTimes(times);
       expect([...kept.keys()]).toEqual([]);
       expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
       expect(screen.getByRole("button", { name: "Go to sign-in" })).toBeTruthy();
       await v.unmount();
       await show(o);
       expect(await screen.findByText(LINK_SPENT)).toBeTruthy();
-      expect(net).toHaveBeenCalledTimes(1);
+      expect(net).toHaveBeenCalledTimes(times);
       client.auth.stopAutoRefresh();
     } finally { global.fetch = was; }
   });
