@@ -101,7 +101,7 @@ def load_store(data: Path, universe_file: Path, mode: str, start: str, end: str,
     bought (`Market.from_panel(exclude=...)`, as a disputed key's never-bought window)."""
     import yaml
 
-    from kaibot.ingest.daily_store import DailyStore
+    from kaibot.ingest.daily_store import DailyStore, read_once
     from kaibot.ingest.sp500_pit import Membership, read_outcomes, store_last_bar, terminal_return, view_end
     from kaibot.replay import multiday_core as mc
 
@@ -142,8 +142,10 @@ def load_store(data: Path, universe_file: Path, mode: str, start: str, end: str,
     else:
         names = [s for s in stocks if s in have]
     symbols = [*names, *[e for e in etfs if e in have], spy]
-    exclude = list(screen(symbols, names)) if screen is not None else []
-    panel = store.panel(symbols, start, end)
+    with read_once():  # the gate behind `screen`, the panel and the spin-offs share one read of each file
+        exclude = list(screen(symbols, names)) if screen is not None else []
+        panel = store.panel(symbols, start, end)
+        actions = store.actions()
     if mode == "pit":
         member = ms.mask(panel.dates, panel.symbols)
     rep = store.adjustment_report()
@@ -154,7 +156,7 @@ def load_store(data: Path, universe_file: Path, mode: str, start: str, end: str,
     sectors = mc.universe_sectors(cfg)
     # #266 (amendment 6 of both momentum pre-registrations, a data correction): spin-offs are value kept in the
     # signals and credited at their ex-date in research; the records are the store's table, as of this view
-    spins = mc.spin_off_records(store.actions())
+    spins = mc.spin_off_records(actions)
     m = mc.Market.from_panel(panel, names, spy, member=member, terminal_returns=tr, disputed=bad, sectors=sectors,
                              exclude=exclude, spin_offs=spins)
     m.notes["sectors"] = {"from_universe_file": sum(s in sectors for s in names),
