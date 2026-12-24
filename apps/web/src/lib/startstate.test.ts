@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Heartbeat, Overview, Run } from "./api";
-import { engineOnline, startState } from "./startstate";
+import { engineOnline } from "./enginebeat";
+import { startState } from "./startstate";
 
 const NOW = Date.parse("2026-11-16T20:00:00Z");
 const run = (over: Partial<Run> = {}): Run => ({ id: 3, created_at: "2026-11-16T19:59:00Z", amount_usd: 5000, status: "scheduled", end_reason: null,

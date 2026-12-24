@@ -14,7 +14,8 @@
     "check:pwa": "VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_PUBLISHABLE_KEY=mock vite build --outDir /tmp/kb-dist-pwa --emptyOutDir && python3 scripts/pwa_browser_check.py --dist /tmp/kb-dist-pwa",
     "check:speed": "VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_PUBLISHABLE_KEY=mock vite build --outDir /tmp/kb-dist-speed --emptyOutDir && python3 scripts/perf_check.py --dist /tmp/kb-dist-speed",
     "check:csp": "python3 scripts/csp_check.py --build",
-    "check:states": "VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_PUBLISHABLE_KEY=mock vite build --outDir /tmp/kb-dist-states --emptyOutDir && python3 scripts/states_check.py --dist /tmp/kb-dist-states"
+    "check:states": "VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_PUBLISHABLE_KEY=mock vite build --outDir /tmp/kb-dist-states --emptyOutDir && python3 scripts/states_check.py --dist /tmp/kb-dist-states",
+    "check:shift": "VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_PUBLISHABLE_KEY=mock vite build --outDir /tmp/kb-dist-shift --emptyOutDir && python3 scripts/shift_check.py --dist /tmp/kb-dist-shift"
   },
   "dependencies": {
     "@supabase/auth-js": "2.120.0",

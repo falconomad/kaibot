@@ -90,7 +90,7 @@ export function useResults(run: Run, overview: Overview | undefined, pick: Perio
     chart: { data: period.pts.map((p) => ({ session: p.session, pot: p.pot, spy: p.spy, ...(p.same !== null ? { spyMatched: p.same } : {}), ...(p.spyMissing ? { spyMissing: true } : {}) })),
       start: period.prev?.pot ?? run.amount_usd,
       base: period.prev ? { pot: period.prev.pot, spy: period.prev.spy, ...(period.prev.same !== null ? { same: period.prev.same } : {}) } : { pot: run.amount_usd, spy: run.amount_usd, same: run.amount_usd },
-      peaks: period.pts.map((p) => p.belowPct), orderDays: [...ordered].map(([session, n]) => ({ session, ...n })) } };
+      peaks: period.pts.map((p) => p.belowPct), orderDays: orderQ.isLoading ? null : [...ordered].map(([session, n]) => ({ session, ...n })) } };
 }
 export type ResultsReady = Extract<ReturnType<typeof useResults>, { state: "ready" }>;
 

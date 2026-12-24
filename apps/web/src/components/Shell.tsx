@@ -249,6 +249,10 @@ function PaperPill({ title, exp, md }: { title: string; exp: Experiment | null; 
   );
 }
 
+/** Whether the red bar stood on the page last time, on this device. */
+let redBefore = (() => { try { return !!localStorage.getItem("kb.red"); } catch { return false; } })();
+function keepRed(on: boolean) { redBefore = on; try { localStorage.setItem("kb.red", on ? "1" : ""); } catch { /* storage blocked: this visit */ } }
+
 /** S7-7: pull to refresh is a chunk of its own, loaded only on a touch screen (not in the first load). */
 const PullToRefresh = lazy(() => import("./PullRefresh").then((m) => ({ default: m.PullToRefresh })));
 const coarse = typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
@@ -268,7 +272,9 @@ function PendingShell({ path, search, children }: { path: string; search: string
         </div>
         <TopNav dot={null} />
         <div className="spacer" />
-        <span className="chip engine-chip" role="status">
+        {/* the run switcher's place: on a phone the status then stands under the bar from the start */}
+        <span className="kb-runsw sk" aria-hidden="true" />
+        <span className="chip engine-chip checking" role="status">
           <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: "var(--r-pill)", display: "inline-block", background: "var(--text-3)", flex: "none" }} />
           <b>Checking…</b>
         </span>
@@ -374,6 +380,9 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   const link = pageLink({ online, failed: overview.isError, error: overview.error, since: overview.dataUpdatedAt, read: !!o, health: healthQ });
   const heard = !o && overview.isError && healthQ.data ? fromHealth(healthQ.data, run) : undefined;
   const { known, chip, dd, dayPct, limits, risk, md, stops, red, dot, engineBeat } = shellFacts({ run, o, heard, book: bookQ.data, events, link, stored, failed: overview.isError });
+  // a halt bar that stood here on the last visit keeps its place until the answers say whether it still does
+  const redKnown = overview.isError || (!!o && !bookQ.isLoading);
+  if (redKnown && !overview.isError && redBefore !== red.length > 0) keepRed(red.length > 0);
   // #1326: until the first answer the trading line is not computed (it would read "Off"); the chip says "Checking…"
   const ts = run.kind === "paper" && tsm && (known || !online) ? tsm.tradingState(run, known, events, serverNow(), online, link.dbDown && !link.off ? link.since ?? NaN : null, link.answered) : null;
 
@@ -394,7 +403,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
           // The accessible name is the chip's own text: "Trading: " and the whole line (its reason kept for screen readers
           // on phones, app.css), never an aria-label, which the phones' compact words ("Sell only · Open") could not
           // match (axe label-content-name-mismatch; the nightly check:a11y, #887)
-          <Link to="/safety" className={`chip engine-chip ts-chip ${ts.tone}${ts.kind !== "offline" && (red.length || pathname === "/safety") ? " quiet" : ""}`} title={`${tsm.tradingLine(ts)}${ts.detail ? `. ${ts.detail}` : ""} · ${chip.text} · ${chip.sub}${chip.host ? ` · ${lastSeenText(chip.host)}` : ""}`}>
+          <Link key="ts" to="/safety" className={`chip engine-chip ts-chip ${ts.tone}${ts.kind !== "offline" && (red.length || pathname === "/safety") ? " quiet" : ""}`} title={`${tsm.tradingLine(ts)}${ts.detail ? `. ${ts.detail}` : ""} · ${chip.text} · ${chip.sub}${chip.host ? ` · ${lastSeenText(chip.host)}` : ""}`}>
             <span className="sr-only">Trading: </span><tsm.TradingLine s={ts} market={tsm.marketSession(serverNow(), engineBeat)}
               next={(ts.tone === "ok" || ts.tone === "calm") && !tsm.noDecision(run, known?.pending_commands) ? tsm.nextDecision(engineDetail(known?.heartbeat), serverNow()) : null} />
             <FreshNote f={chip.fresh} what={NAME} inline className="hide-sm" />
@@ -402,7 +411,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
             {!!overview.dataUpdatedAt && !stored && <span className="num strip-asof"><span className="sr-only"> · </span>as of {atClock(overview.dataUpdatedAt)}</span>}
           </Link>
         ) : (
-          <Link to="/safety" className="chip engine-chip" title={chip.sub}>
+          <Link to="/safety" className={`chip engine-chip${run.kind === "paper" && online && !overview.isError ? " checking" : ""}`} title={chip.sub}>
             <span className="sr-only">{NAME}: </span>
             <span className={chip.live ? "live-dot" : undefined} aria-hidden="true"
               style={{ width: 8, height: 8, borderRadius: "var(--r-pill)", display: "inline-block", background: chip.dot, flex: "none" }} />
@@ -414,7 +423,8 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
       </header>
       {/* S7-7 (#1647): pull to refresh where the figures change during the day */}
       {coarse && PULL_PAGES.includes(pathname) && <Suspense fallback={null}><PullToRefresh on /></Suspense>}
-      {red.length > 0 && <PhoneHaltBar items={red} stops={stops} />}
+      {red.length > 0 ? <PhoneHaltBar items={red} stops={stops} />
+        : redBefore && !redKnown && <div className="haltbar-wrap" aria-hidden="true"><div className="haltbar"><span className="haltbar-in sk" /></div></div>}
       {/* #886 (W-12): the device has no connection. The figures stay, dated; nothing below is live until it is back. */}
       {!online && (
         <div className="riskstrip warn offline-strip" role="status">
@@ -453,12 +463,12 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
                 mounted (components/KeptPages.tsx), and a chart draws once per app start, not on every visit. */}
             {/* D7-1 (#1660, motion_loading_v5.md section 1): the page area is the one part that moves on a navigation
                 (view-transition class kb-nav; the direction is <html data-nav>, lib/navDirection.ts). D7-10 (#1669): while
-                a page's chunk loads with nothing on screen yet, that page's own skeleton, after 300 ms. */}
+                a page's chunk loads with nothing on screen yet, that page's own skeleton, at once: it stood there while the shell waited. */}
             <ViewTransition default={vt}>
-            <Suspense fallback={<PageSkeleton page={skeletonFor(pathname, search)} title={pageHeading(pathname)} />}>
+            <Suspense fallback={<PageSkeleton page={skeletonFor(pathname, search)} title={pageHeading(pathname)} delay={0} />}>
               <KeptPages tabs={tabs} ready={ready} context={{ run, viewed: viewed?.id === run.id ? null : viewed, runsUnread: runs.isError, runs: list, overview: stored && pathname === "/" ? overview.data : o, overviewError: !overview.data && overview.isError ? overview.error : undefined,
                 retryOverview: () => { void overview.refetch(); }, link, meters: stored ? undefined : { dayPct, dd: limits?.dd ?? dd, replay: run.kind === "replay", limits },
-                pickRun, risk, red, stops: stored ? undefined : stops,
+                pickRun, risk, red, stops: stored ? undefined : stops, filling: stored || (overview.isLoading || bookQ.isLoading || healthQ.isLoading),
                 asOf: stored ? { at: snapshot.at, book: snapshot.runId === run.id ? snapshot.book : null, series: snapshot.runId === run.id ? snapshot.series : null } : null } satisfies RunCtx} />
             </Suspense>
             </ViewTransition>

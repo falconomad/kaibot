@@ -69,7 +69,7 @@ export function printSession(at: number): ExtSession | null {
 
 export interface ExtRow { price: number; at: number; session: ExtSession; pct: number }
 export type ExtView =
-  | { state: "hidden" }
+  | { state: "hidden"; /** the first answer is on its way */ waiting?: boolean }
   | { state: "none"; delayed: boolean }
   | { state: "ok"; pot: number; delta: number; pct: number; at: number; session: ExtSession; delayed: boolean; traded: number; held: number;
       by: Record<string, Omit<ExtRow, "pct">> };

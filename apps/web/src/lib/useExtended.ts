@@ -19,5 +19,5 @@ export function useExtended(run: Pick<Run, "kind" | "status">, book: Book | null
   const now = serverNow();
   const on = run.kind === "paper" && ["running", "paused"].includes(run.status) && !!book?.positions.length && extNow(now) !== null;
   const q = useQuery({ queryKey: ["extended"], queryFn: () => api.extended(), enabled: on, retry: false, staleTime: EXT_POLL_MS / 2, ...poll(on ? EXT_POLL_MS : false) });
-  return on ? extendedView(book, q.data ?? null, now) : { state: "hidden" };
+  return !on ? { state: "hidden" } : q.isPending ? { state: "hidden", waiting: true } : extendedView(book, q.data ?? null, now);
 }

@@ -98,6 +98,25 @@ The e-mail's link starts a new page load in the browser, so it has the start's o
    button state in `design_system_v1.md`).
 6. An empty result is never a skeleton left running: the page's `<Empty>` sentence takes its place.
 
+### Nothing moves while a page loads (owner, 24 Dec 2026)
+
+"There shouldn't be any layout shifts while loading." Every part of a page has its place before its answer is here:
+
+1. **One known part**: a grey block of its own height (`.sk`), in the place where it will be.
+2. **A part that may or may not come** (Home's lines, a note on Safety): `Reserve` keeps the height it had the last time on
+   this device, only while its answer is on its way. An answer with nothing in it gives the space back at once.
+3. **Several such parts one under the other**: `InOrder`. Each shows once it and all above it are complete; one grey block
+   stands for the rest; no part holds the others for more than 4 s. In a list of groups, a group waits for the ones above.
+4. **A page's first figures** (Home): asked for together, drawn together, after 2.5 s at the latest. The last visit's figures
+   stay, under their time, until all the new ones are here.
+5. **A line that comes and goes** ("updating", "loading") sits beside something, never on a line of its own above content.
+6. **The footer** is not drawn while anything above it is still grey.
+7. `content-visibility` with a guessed height is for rows far below the first screen only.
+
+Safety's two controls and the red halt bar never wait. On a device's very first visit during a halt the bar therefore still
+comes in above Safety; later visits keep its place. `npm run check:shift` (every night) opens every page with slow answers in
+several orders and fails above a layout shift of 0.01.
+
 ### How a skeleton is drawn
 
 Unchanged from the design system: `--surface-2` bars, 8 px corners, the opacity breathe (`kb-breathe`, 1.6 s), still
