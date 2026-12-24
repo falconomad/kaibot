@@ -873,3 +873,37 @@ before any session that uses it. The same text is Amendment 33 of trend_momentum
 4. **Research and Gate B unchanged.** The research runner misses no evening. No trial row, report or Gate B mark changes,
    and `n_trials` is unchanged. A session that goes this way is a deviation of operations, counted by Gate C as in
    Amendment 18, item 6. Paper only.
+
+## Amendment 30 (24 Dec 2026, backend-quant, engine audit A3, before its first live paper session): doubtful numbers hold buys, and the run's own caps hold at the send
+
+Live-only implementation note; no trial replay (rule unchanged); written on 24 Dec 2026, before any session that uses
+it. It can only withhold or shrink a buy, or stop new buys for the day earlier; it adds no order and never holds a
+sale. The same text is Amendment 34 of trend_momentum.
+
+1. **The daily loss stop reads a fresh price.** A holding's minute bar more than 15 minutes old is no price for the
+   day's loss any more: the broker's own price of that tick is used, as Amendment 19 does for the run end. With
+   neither, the holding counts at the lowest price known, and when such holdings are worth 10% of equity or more, new
+   buys wait until a fresh price is read (one event a day, `multi_day_book_unchecked`). Before, an old bar counted all
+   day, so a fall that only the broker showed did not stop the buys. Code: `engine/bookkeeping._md_live`,
+   `_md_blind_check`.
+2. **The run's own caps at the send.** The last check before a buy goes out measured the finished book against the hard
+   ceilings only (99% invested). While the plan's sales did not fill, the buys of a level with a lower cap went out on
+   top of the old names (93% invested at a 30% cap, with every sale refused). It now measures the run's own caps: name,
+   exposure, overnight and sector, of the level or the Custom profile, plus 1 point of equity for the price move since
+   the sizing close, never past the hard ceilings. A sale still working makes no room until it fills, as in the cash
+   check: a buy that fits only then waits whole for the next tick, and is carried (Amendment 9) when the window
+   ends first. Code: `risk/gate.send_limits`, `LiveDaily._book_room`.
+3. **Doubtful daily bars hold that stock's buys**, until they clear: 5 or more flat, unchanged bars inside the ATR(20)
+   window; a last close beyond 8 standard deviations and 10% against SPY, with no corporate action and not confirmed by
+   the nightly second source; a close more than 0.5% away from the second source's. The numbers are those the existing
+   checks already had. A reason in the plan's `skipped`, like every data check. Code: `engine/bar_doubts.py`.
+4. **A quote from the future is not fresh.** Amendment 12 refuses a quote older than 300 seconds; one stamped more than
+   60 seconds ahead is refused too. What happens without any quote is unchanged (Amendment 12, item 3).
+5. **An unusable ATR.** An ATR(20) below 0.01% of the price is treated as missing: that stock is not bought (or stays
+   as it is, when held) and the rest of the plan is built. This is in the shared builder, so research has it too; the
+   plans of the repo's fixtures do not change.
+6. **Research and Gate B unchanged.** Items 1 to 4 run in the live engine only. In research the sales and buys of a
+   plan fill at the same closing print, so item 2 has nothing to hold there. On the repo's fixture, with the sales
+   filled at once as on the paper account, the live path sends the same orders as before at every level. No trial row,
+   report or Gate B mark changes, and `n_trials` is unchanged. A buy these checks hold is a deviation of operations,
+   counted by Gate C as in Amendment 12. Paper only.
