@@ -8,7 +8,7 @@ import type { Level } from "./api";
 import { BOOK_LEVELS, LEVELS } from "./model";
 import { addDays, isTradingDay, OPEN_MIN, sendFromMin, sendUntilMin } from "./nyse";
 import { clock, dateWord } from "./fmt";
-import { etAt, etInstant } from "./nextaction";
+import { date, etAt, etInstant, obj, sessionBefore, str } from "./nextaction";
 
 export const NOT_YET = "not available yet";
 
@@ -34,46 +34,53 @@ export const aboutText = (pot: number, pct: number) => `about ${usd0.format(abou
 export const pct1 = (v: number) => `${Number(v.toFixed(1))}%`;
 
 export interface LevelLimits { capPct: number; namePct: number; sectorPct: number; endPct: number }
-/** A level's limits: lib/model.ts BOOK_LEVELS (mirrors config/profiles.yaml, tested there), the engine's own end line
- *  for the current level where the heartbeat sends it. */
-export function levelLimits(level: Level, endPct?: number | null): LevelLimits {
-  const b = BOOK_LEVELS[level];
-  return { capPct: b.capPct, namePct: b.namePct, sectorPct: b.sectorPct, endPct: endPct ?? b.endPct };
+/** The limits a Custom run sets itself: they stand at every level (risk/gate.py custom_book_limits). Off is 100. */
+export type OwnLimits = Partial<LevelLimits>;
+const OWN: [keyof LevelLimits, string][] = [["capPct", "max_exposure_pct"], ["namePct", "max_name_pct"], ["sectorPct", "max_sector_pct"], ["endPct", "run_end_pct"]];
+export const ownLimits = (saved: Record<string, unknown>): OwnLimits =>
+  Object.fromEntries(OWN.flatMap(([k, key]) => (saved[key] === undefined ? [] : [[k, typeof saved[key] === "number" ? saved[key] : 100]])));
+/** A level's limits: lib/model.ts BOOK_LEVELS (mirrors config/profiles.yaml, tested there), the run's own in their place,
+ *  the engine's own end line for the current level where the heartbeat sends it. */
+export function levelLimits(level: Level, endPct?: number | null, own?: OwnLimits): LevelLimits {
+  const b = BOOK_LEVELS[level], l = { capPct: b.capPct, namePct: b.namePct, sectorPct: b.sectorPct, endPct: b.endPct, ...own };
+  return endPct == null ? l : { ...l, endPct };
 }
+const NO_END = "No fall from its peak ends this rule: that limit is off.";
+const noStock = (pct: number) => (pct >= 100 ? "No limit for one stock" : `No stock above ${pct}%`);
 
 /** The level card's lines (spec 2.3, "What you can change"). */
-export function levelCardLines(level: Level, pot: number | null, endPct?: number | null) {
-  const l = levelLimits(level, endPct);
+export function levelCardLines(level: Level, pot: number | null, endPct?: number | null, own?: OwnLimits) {
+  const l = levelLimits(level, endPct, own);
   const money = pot !== null && Number.isFinite(pot) && pot > 0 ? ` (${aboutText(pot, l.capPct)})` : "";
   return {
     invested: `Up to ${l.capPct}% of the pot in stocks${money}`,
-    caps: `No stock above ${l.namePct}% · no sector above ${l.sectorPct}%`,
-    end: `${NAME} ends this rule if the pot falls ${pct1(l.endPct)} below its peak.`,
+    caps: `${noStock(l.namePct)} · ${l.sectorPct >= 100 ? "no limit for a sector" : `no sector above ${l.sectorPct}%`}`,
+    end: l.endPct >= 100 ? NO_END : `${NAME} ends this rule if the pot falls ${pct1(l.endPct)} below its peak.`,
   };
 }
 
 /** A level's two lines in the Change level sheet (spec 3). */
-export function levelOptionLines(level: Level, pot: number | null): [string, string] {
-  const l = levelLimits(level);
+export function levelOptionLines(level: Level, pot: number | null, own?: OwnLimits): [string, string] {
+  const l = levelLimits(level, null, own);
   const money = pot !== null && Number.isFinite(pot) && pot > 0 ? ` (${aboutText(pot, l.capPct)})` : "";
-  return [`Up to ${l.capPct}% of the pot in stocks${money}.`, `No stock above ${l.namePct}%. Ends the rule at ${l.endPct}% below the peak.`];
+  return [`Up to ${l.capPct}% of the pot in stocks${money}.`, `${noStock(l.namePct)}. ${l.endPct >= 100 ? NO_END : `Ends the rule at ${l.endPct}% below the peak.`}`];
 }
 export const levelName = (l: Level) => LEVELS[l].name;
 
 /** Spec 3: "The pot is 3.2% below its peak. At Steady the rule would end at 13%." Only when the new level's line is
  *  closer than twice the current fall. When the pot is already past the new line, the engine ends the rule in the
  *  next session and sells every stock (#1353 section 1, engine/book_risk.py _book_end): the sheet says so in red. */
-export function endLineNote(fallPct: number | null, level: Level): string | null {
+export function endLineNote(fallPct: number | null, level: Level, own?: OwnLimits): string | null {
   if (fallPct === null || !(fallPct > 0)) return null;
-  const end = BOOK_LEVELS[level].endPct;
-  if (endsRule(fallPct, level)) return `The pot is ${pct1(fallPct)} below its peak: at ${levelName(level)} ${NAME} ends this rule in the next session and sells every stock.`;
-  if (end >= 2 * fallPct) return null;
+  const end = levelLimits(level, null, own).endPct;
+  if (endsRule(fallPct, level, own)) return `The pot is ${pct1(fallPct)} below its peak: at ${levelName(level)} ${NAME} ends this rule in the next session and sells every stock.`;
+  if (end >= 2 * fallPct || end >= 100) return null;
   return `The pot is ${pct1(fallPct)} below its peak. At ${levelName(level)} the rule would end at ${end}%.`;
 }
 
 /** The new level's end line is already passed: choosing it ends the rule (the sheet's confirm turns destructive). */
-export const endsRule = (fallPct: number | null, level: Level): boolean =>
-  fallPct !== null && fallPct > 0 && fallPct >= BOOK_LEVELS[level].endPct;
+export const endsRule = (fallPct: number | null, level: Level, own?: OwnLimits): boolean =>
+  fallPct !== null && fallPct > 0 && fallPct >= levelLimits(level, null, own).endPct;
 
 /** What a level change does to the stocks already held, from Backend's answer on #1353 (engine code at 9dcb0eb:
  *  risk/portfolio.py, strategies/momentum.py resize weeks). Lowering never forces a sale by itself. */
@@ -84,6 +91,8 @@ export function holdingsEffect(from: Level, to: Level): string {
     ? `${NAME} keeps the stocks it holds and sells them only as the rule says. It buys nothing new while the stocks are above the new limit for money in stocks. A stock above the new per-stock limit is cut to it at the next resize week (every second Wednesday).`
     : `${NAME} keeps the stocks it holds. It has more room for buys from the next weekly orders; a held stock is sized up only at a resize week (every second Wednesday).`;
 }
+/** The same for a Custom rule, which has its own days and limits. */
+export const OWN_EFFECT = `${NAME} keeps the stocks it holds and sells them only as the rule says. The level changes only the limits that this rule does not set itself.`;
 /** The sheet's line before a level is chosen. */
 export const HOLDINGS_EFFECT = `${NAME} keeps the stocks it holds and sells them only as the rule says. A lower level buys nothing new while the stocks are above its limit for money in stocks, and cuts a stock above its per-stock limit at the next resize week (every second Wednesday).`;
 
@@ -120,12 +129,20 @@ export function nextWeekly(now: number, sessions: string[]): { decide: string; s
   const fills = (d: string) => { for (let x = addDays(monday(d), 2); x < d; x = addDays(x, 1)) if (!closed(x)) return false; return wd(d) >= 3; };
   for (const d of sessions) {
     if (!open(d) || !fills(d)) continue;
-    let before = addDays(d, -1);
-    for (let i = 0; i < 14 && closed(before); i++) before = addDays(before, -1);
-    return { decide: before, send: d };
+    return { decide: sessionBefore(d, sessions), send: d };
   }
   return null;
 }
+/** The same from the engine's own report where it names the day (`next_fill`; what is decided and still to be sent comes
+ *  first). `standard`: the rule is the one `nextWeekly` describes, so an older engine's silence leaves the date known.
+ *  A day that is past (an old report) is no next one. */
+export function nextOrders(now: number, sessions: string[], multiDay: unknown, standard: boolean): { decide: string; send: string } | null {
+  const row = Object.values(obj(obj(multiDay)?.rules) ?? {}).map(obj).find((r) => r && r.retired !== true), told = date(row?.next_fill), st = obj(row?.standing), due = str(st?.state) === "due" ? date(st?.fill_session) : null;
+  const et = etAt(now), send = told && [due, told].find((d) => d && (d > et.day || (d === et.day && et.min < sendUntilMin(d))));
+  return send ? { decide: sessionBefore(send, sessions), send } : standard ? nextWeekly(now, sessions) : null;
+}
+/** The "Next" sentence that only repeats those two days. */
+export const SAYS_DAY = /^Next: (weekly orders|monthly orders|quarterly orders|orders every two weeks)/;
 
 /** "21:50 (15:50 ET)" for the send window's start on day `d`. */
 export const sendClock = (d: string, zone?: string) => clock(new Date(etInstant(d, sendFromMin(d))), zone);

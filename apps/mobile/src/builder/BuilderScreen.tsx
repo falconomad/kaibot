@@ -29,7 +29,7 @@ import { Screen } from "../ui/Screen";
 import { Skeleton } from "../ui/Skeleton";
 import { ErrorState } from "../ui/States";
 import { T } from "../ui/Text";
-import { useBackCloses } from "../ui/platform";
+import { useBackCloses, useWhenShown } from "../ui/platform";
 import { AllSteps, NetWord, StepRows, Would } from "./Frame";
 import { Cap, Card, HueOf, Rows, stepHue } from "./Parts";
 import { AddSignal, BuyingStep, ChecksStep, LossStep, MarketStep, NetsOffCard, NetsStep, ProfitStep, SignalsStep, SizeStep, StopStep, TestStep } from "./Steps";
@@ -75,7 +75,7 @@ function Builder({ caps, draftKey, saved: now }: { caps: Capabilities; draftKey:
   const t = useTheme(), p = useLocalSearchParams<{ s?: string; add?: string }>(), top = useRef<ScrollViewInstance>(null);
   const x = useBuilder({ caps, draftKey, now, s: p.s ?? null, add: p.add ?? null, wide: false, move: (to) => router.setParams({ s: undefined, add: undefined, ...to }),
     // the pages it was opened from (New rule, the rule's own page) are left behind: back goes to Rules
-    done: (r, mine) => router.dismissTo({ pathname: "/profiles/custom/[id]", params: { id: String(r.id), ...(mine ? { saved: String(r.version) } : {}) } }) });
+    done: useWhenShown((r: { id: number; version: number }, mine: boolean) => router.dismissTo({ pathname: "/profiles/custom/[id]", params: { id: String(r.id), ...(mine ? { saved: String(r.version) } : {}) } })) });
   const { b, c, at, all, adding, step, last, go, busy } = x;
   const where = `${at}${adding}${all}`, was = useRef(where), title = x.title;
   useEffect(() => { if (was.current === where) return; was.current = where; top.current?.scrollTo({ y: 0, animated: false }); say(all || adding ? title : `Step ${at + 1} of ${STEPS.length}: ${title}`); }, [where, all, adding, at, title]);

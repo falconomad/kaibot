@@ -54,11 +54,13 @@ export function freeName(base: string, list: readonly Profile[]): string {
 /** Whether side runs exist on this server (#1910 sets `side_runs: true`). */
 export const sideRunsLive = (caps: Capabilities | null | undefined) => caps?.side_runs === true;
 
-/** `go`, but only while the page is still open: a late answer never takes the owner away from where they went meanwhile. */
-export function useWhileOpen(go: () => void) {
-  const open = useRef(true);
+/** `go`, but only while the page is still open: a late answer never takes the owner away from where they went meanwhile. It
+ *  is the page's latest `go`, not the one of the press. */
+export function useWhileOpen<A extends unknown[]>(go: (...a: A) => void) {
+  const open = useRef(true), now = useRef(go);
+  now.current = go;
   useEffect(() => { open.current = true; return () => { open.current = false; }; }, []);
-  return () => { if (open.current) go(); };
+  return (...a: A) => { if (open.current) now.current(...a); };
 }
 
 export function useProfileStart(whenDone: () => void) {

@@ -200,7 +200,7 @@ export function shellFacts({ run, o, heard, book, events, link, stored, failed }
   const checks = book?.session ? bookChecks(book, kinds) : null;
   // W-2: every sentence about stop orders is built from the book's own stop state, never written as a fixed fact
   const stops = stopFacts(run.kind === "paper" ? book : null, kinds, (md?.rules ?? []).filter((r) => !r.retired).map((r) => r.rule),
-    experimentsFrom(engineDetail(known?.heartbeat)).find((e) => e.retirePct !== null)?.retirePct ?? null);
+    experimentsFrom(engineDetail(known?.heartbeat)).find((e) => e.retirePct !== null)?.retirePct ?? null, md?.raw);
   const red = stored ? [] : [...risk.red, ...(run.kind === "paper" ? runEndedRed(run) : []),
     ...(checks?.missing.length ? [`${checks.missing.length} stock${checks.missing.length === 1 ? " has" : "s have"} no safety stop (${checks.missing.join(", ")})`] : []),
     ...(checks?.reconciled && !checks.reconciled.ok ? [`${NAME}'s books and the broker disagree`] : []),

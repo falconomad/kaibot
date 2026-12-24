@@ -44,8 +44,8 @@ function Worth({ value, gain, base, from, label }: { value: number; gain: number
 }
 
 /** A multi-day holding. With `live` every figure is at the account's price now; without it, at the close mark. */
-export function BookSheet({ o, b, exp, exits, live, go }: { o: Extract<Open, { kind: "book" }>; b: Book; exp: Experiment | null; exits?: Record<string, string>; live: LiveMark | null; go: Go }) {
-  const { p } = o, v = holdingView(p, b, live), stop = stopWords(p, v.stopBelowPct, exits), more = holdingFacts(p, v), sells = sellWhen(p.sellWhen), asOf = readingsAsOf(sells), near = nearestSell(p.sellWhen), small = (x: string) => <T size="sm" tone="text2">{x}</T>;
+export function BookSheet({ o, b, exp, exits, prices, live, go }: { o: Extract<Open, { kind: "book" }>; b: Book; exp: Experiment | null; exits?: Record<string, string>; prices?: boolean; live: LiveMark | null; go: Go }) {
+  const { p } = o, v = holdingView(p, b, live), stop = stopWords(p, v.stopBelowPct, exits, prices), more = holdingFacts(p, v), sells = sellWhen(p.sellWhen), asOf = readingsAsOf(sells), near = nearestSell(p.sellWhen), small = (x: string) => <T size="sm" tone="text2">{x}</T>;
   return (
     <>
       <Worth value={v.value} gain={v.gain} base={p.qty * p.avgCost} from={live ? "live" : "close"} label={worthWords(!!live, v.note)} />

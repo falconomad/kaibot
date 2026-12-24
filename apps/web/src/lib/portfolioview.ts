@@ -81,13 +81,16 @@ export function openRowWords(o: Open, x: { b: Book | null | undefined; multiRule
 
 // ---------------------------------------------------------------- the book's checks (components/Book.tsx)
 
-/** `exits`: the heartbeat's rule -> exit kind (lib/engineevents.exitKinds), when the engine sends it. */
-export function bookCheckWords(b: Book, exits?: Record<string, string>) {
+/** How a rule without stop orders sells; [1]: one with a stop loss, a trailing stop or a take profit of its own. */
+const BY_LIST = ["the rule sells by its list at a close", "the rule checks its list and its own prices after each close"];
+/** `exits`: the heartbeat's rule -> exit kind (lib/engineevents.exitKinds), when the engine sends it. `prices`: the rule
+ *  also sells at a price of its own (lib/stopfacts.ts). */
+export function bookCheckWords(b: Book, exits?: Record<string, string>, prices = false) {
   const c = bookChecks(b, exits);
   // Stakeholder, 18 Nov 2026: a rule that sells by its target list has no per-stock stop by design (lib/exits.exitOf).
   const design = c.byDesign.length ? ` · ${c.byDesign.length} sold by the rule's list instead` : "";
   const stops = c.n === 0 ? { ok: true, text: "None needed yet" }
-    : c.needed === 0 ? { ok: true, text: "None by design: the rule sells by its list at a close; the book has its stop line" }
+    : c.needed === 0 ? { ok: true, text: `None by design: ${BY_LIST[prices ? 1 : 0]}; the book has its stop line` }
     : c.missing.length ? { ok: false, text: `${c.resting} of ${c.needed} in place · ${c.missing.join(", ")} missing${design}` }
     : c.rearming.length ? { ok: true, text: `${c.resting} of ${c.needed} in place · ${c.rearming.join(", ")} being placed again${design}` }
     : { ok: true, text: `${c.resting} of ${c.needed} in place${design}` };
@@ -118,11 +121,11 @@ export function limitsLine(book: Book, level: Level | null): { text: string; nea
 /** The holding's safety stop in words. #359: a rule that sells by its target list has no stop by design (lib/exits.exitOf,
  *  as the book strip says), so a missing stop there is not a problem and nothing is placed again. `folded`: in place (or
  *  none by design), so it may stand under "More about the holding"; a stop that is not in place is never folded away. */
-export function stopWords(p: BookPosition, stopBelowPct: number | null, exits?: Record<string, string>) {
+export function stopWords(p: BookPosition, stopBelowPct: number | null, exits?: Record<string, string>, prices = false) {
   const byList = !p.stop && exitOf(p, exits) === "target_list";
   return { bad: !p.stop && !byList, folded: p.stop?.state === "resting" || byList,
     text: p.stop ? `${px(p.stop.price)} · ${p.stop.state === "resting" ? "in place" : p.stop.state === "re-arming" ? "being placed again" : "missing"}${stopBelowPct !== null ? ` · ${stopBelowPct.toFixed(1)}% below` : ""}`
-      : byList ? "none by design: the rule sells by its list at a close" : `none: ${NAME} places it again` };
+      : byList ? `none by design: ${BY_LIST[prices ? 1 : 0]}` : `none: ${NAME} places it again` };
 }
 /** The rows under "More about the holding" besides the stop. */
 export function holdingFacts(p: BookPosition, v: { days: number | null; share: number | null }) {

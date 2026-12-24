@@ -9,6 +9,8 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount, reducedMotionOn, unmount } from "./a11y/dom";
 import { ctxFor, paperRun } from "./pages/testkit";
+import { useLocation, useNavigate } from "react-router-dom";
+import { ThemeLists } from "./components/ThemePick";
 import { StockLists } from "./pages/StockLists";
 import { freeName, themeBlocker, themeListName, themeUnion } from "./lib/themelists";
 
@@ -20,7 +22,7 @@ const THEMES = {
 
 const db = vi.hoisted(() => ({
   lists: [] as { id: number; name: string; symbols: { symbol: string; status: string; in_catalogue?: boolean }[]; updated_at: string }[],
-  saves: [] as { name: string; symbols: string[] }[], rules: [] as Record<string, unknown>[], ruleSaves: [] as Record<string, unknown>[],
+  hold: null as Promise<void> | null, saves: [] as { name: string; symbols: string[] }[], rules: [] as Record<string, unknown>[], ruleSaves: [] as Record<string, unknown>[],
 }));
 vi.mock("./lib/api", async () => {
   const kit = await import("./pages/testkit-api");
@@ -33,7 +35,7 @@ vi.mock("./lib/api", async () => {
       : { symbol, status: "accepted", reason: null, in_catalogue: true }),
     runTickerCheck: async () => null,
     saveTickerList: async (name: string, symbols: string[]) => {
-      db.saves.push({ name, symbols });
+      db.saves.push({ name, symbols }); if (db.hold) await db.hold;
       const old = db.lists.find((l) => l.name === name);
       const row = { id: old?.id ?? 100 + db.lists.length, name, updated_at: `t${db.saves.length}`,
         symbols: symbols.map((s) => ({ symbol: s, status: "accepted", in_catalogue: true })) };
@@ -124,6 +126,52 @@ describe("a theme in Stock lists", () => {
     expect(db.lists.find((l) => l.name === "Theme: Banks")?.symbols.map((s) => s.symbol)).toEqual(["WFC"]);
     // back on My lists with the new list open
     expect((document.getElementById("ml-name") as HTMLInputElement).value).toBe("Theme: Banks (2)");
+  });
+});
+
+describe("audit 8 round 12: an answer that comes late", () => {
+  const goTo = async (to: string) => { await act(async () => { nav(to); }); await settle(20); };
+  let nav: (to: string) => void = () => {};
+  const At = () => { nav = useNavigate(); const l = useLocation(); return <><p id="at">{l.pathname + l.search}</p><StockLists /></>; };
+  const at = () => decodeURIComponent(document.getElementById("at")!.textContent!);
+  const put = (id: string, v: string) => act(async () => { const e = document.getElementById(id) as HTMLInputElement; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(e, v); e.dispatchEvent(new Event("input", { bubbles: true })); });
+  const nameNow = () => (document.getElementById("ml-name") as HTMLInputElement).value;
+  const mine = (name: string, s: string) => ({ id: s.length, name, updated_at: "x", symbols: [{ symbol: s, status: "accepted", in_catalogue: true }] });
+  beforeEach(() => { db.lists = [mine("One", "KO"), mine("Two", "PEP")]; });
+  afterEach(() => { db.hold = null; });
+  const holdSave = () => { let go = () => {}; db.hold = new Promise<void>((r) => { go = r; }); return () => act(async () => { go(); await new Promise((r) => setTimeout(r, 20)); }); };
+
+  it("a list renamed, left, and changed again before its save landed: its row opens it, with what was typed", async () => {
+    await mount(<At />, { ctx, path: "/rule/lists?list=One", route: "/rule/lists" }); await settle(20);
+    await put("ml-name", "Uno"); const answer = holdSave();
+    await click(button(/^Save/)); await put("ml-name", "Uno b");
+    await goTo("/rule/lists"); await answer();
+    expect(at()).toBe("/rule/lists"); // the late answer opens nothing
+    await goTo("/rule/lists?list=Uno");
+    expect(nameNow()).toBe("Uno b");
+    await goTo("/rule/lists"); await goTo("/rule/lists?list=One");
+    expect(nameNow()).toBe("One");
+  });
+  it("changed before the save landed, and the list of the old name is opened first", async () => {
+    await mount(<At />, { ctx, path: "/rule/lists?list=One", route: "/rule/lists" }); await settle(20);
+    await put("ml-name", "Uno"); const answer = holdSave();
+    await click(button(/^Save/)); await put("ml-name", "Uno b"); await goTo("/rule/lists"); await answer();
+    await goTo("/rule/lists?list=One");
+    expect([at(), nameNow()]).toEqual(["/rule/lists?list=One", "One"]);
+  });
+  it("saved while away: the next opening of a list is the owner's, not the last save's", async () => {
+    await mount(<At />, { ctx, path: "/rule/lists?list=One", route: "/rule/lists" }); await settle(20);
+    await put("ml-name", "Uno"); const answer = holdSave();
+    await click(button(/^Save/)); await goTo("/rule/lists"); await answer();
+    await goTo("/rule/lists?list=One"); // the list it was before, still there
+    expect([at(), nameNow()]).toEqual(["/rule/lists?list=One", "One"]);
+  });
+  it("a theme saved after the owner went on opens nothing", async () => {
+    const saved = vi.fn();
+    await mount(<ThemeLists onSaved={saved} picked={[["banks"], () => {}]} />, { ctx }); await settle(20);
+    const answer = holdSave();
+    await click(button("Save as a list")); await unmount(); await answer();
+    expect(db.saves).toHaveLength(1); expect(saved).not.toHaveBeenCalled();
   });
 });
 

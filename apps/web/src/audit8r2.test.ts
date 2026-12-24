@@ -98,7 +98,7 @@ describe("W9-7: in the send window nothing is 'next … at 15:50'", () => {
 describe("W9-8: times follow the day's real close", () => {
   it("the weekly decision's sheet: the next session's own order time", () => {
     // W10-4: no day is named, so the sentence never gives another time than the "Next" row under it
-    expect(decisionText("trend_momentum")).toBe("Trend momentum decides after a close, once a week, and its orders go out 10 minutes before the next close: 15:50 ET, or 12:50 ET on a short day.");
+    expect(decisionText("trend_momentum", "weekly")).toBe("Trend momentum decides after a close, once a week, and its orders go out 10 minutes before the next close: 15:50 ET, or 12:50 ET on a short day.");
   });
   it("the two safety nets act before the close, whenever that is", () => {
     for (const t of [WATCHDOG_TEXT, SAFETY_NET_TEXT, JSON.stringify(NETS)]) expect(t).not.toMatch(/15:5[56]/);

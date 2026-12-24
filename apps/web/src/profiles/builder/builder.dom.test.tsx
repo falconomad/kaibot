@@ -2,19 +2,19 @@
 // The single rule builder on screen: a new rule through its steps, the draft on this device, saving (with the typed words when
 // a safety net is off), a refusal at its setting, a saved rule with its versions, and New rule. The server is mocked.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Outlet, Route, useLocation } from "react-router-dom";
+import { Outlet, Route, useLocation, useNavigate } from "react-router-dom";
 import { all, doing, mount, q, reducedMotionOn, settle, unmount } from "../../a11y/dom";
 import type { Capabilities, ProfileDetail, ProfileTrial, SaveArgs } from "../custom/contract";
 import { capsWith, profileWith } from "../custom/testkit-custom";
-import { forgetDrafts } from "./drafts";
+import { drafts, forgetDrafts } from "./drafts";
 import { builderCaps } from "./testkit-builder";
 
 const db = vi.hoisted(() => ({ caps: null as Capabilities | null, profile: null as ProfileDetail | null, saves: [] as SaveArgs[], trials: [] as ProfileTrial[] | null,
-  refuse: null as null | { code: string; message: string; hint?: string }, drafted: [] as string[], rules: [] as Record<string, unknown>[] }));
+  refuse: null as null | { code: string; message: string; hint?: string }, hold: null as Promise<void> | null, drafted: [] as string[], rules: [] as Record<string, unknown>[] }));
 vi.mock("../custom/profilesRpc", () => ({ profilesRpc: {
   capabilities: async () => db.caps, profile: async () => db.profile, trials: async () => db.trials, testNow: async () => null,
   save: async (a: SaveArgs) => {
-    db.saves.push(a);
+    db.saves.push(a); if (db.hold) await db.hold;
     if (db.refuse) { const r = db.refuse; db.refuse = null; throw Object.assign(new Error(r.message), r); }
     return { ...profileWith(a.p_settings, { id: a.p_id ?? 7, name: a.p_name, version: (a.p_base_version ?? 0) + 1 }), saved: true, level_change_queued: false };
   },
@@ -22,12 +22,13 @@ vi.mock("../custom/profilesRpc", () => ({ profilesRpc: {
 vi.mock("../rpc", async (orig) => ({ ...(await orig<object>()), profilesRpc: { list: async () => [], capabilities: async () => db.caps, sides: async () => [] } }));
 vi.mock("../../lib/api", async () => import("../../pages/testkit-api"));
 vi.mock("../../lib/rulesRpc", () => ({ rulesRpc: { rules: async () => ({ budget: { limit: 3, used: 0, left: 3 }, rules: db.rules, lists: [] }), rule: async () => null,
-  draftRule: async (t: string) => { db.drafted.push(t); return null; } } }));
+  draftRule: async (t: string) => { db.drafted.push(t); if (db.hold) await db.hold; return null; } } }));
 
 const { EditBuilder, NewBuilder, NewRule, SavedRule } = await import("./index");
 
 let at = { path: "", search: "" };
-function Where() { const l = useLocation(); at = { path: l.pathname, search: l.search }; return null; }
+let nav: (to: string) => void = () => {};
+function Where() { const l = useLocation(); nav = useNavigate(); at = { path: l.pathname, search: l.search }; return null; }
 function wide(on: boolean) {
   window.matchMedia = ((query: string) => ({ matches: /prefers-reduced-motion/.test(query) || (on ? /min-width: 761px/.test(query) : /max-width: 760px/.test(query)), media: query, onchange: null,
     addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false })) as typeof window.matchMedia;
@@ -44,8 +45,24 @@ const open = async (path: string) => {
 };
 const title = () => q("h1")?.textContent;
 
-beforeEach(() => { reducedMotionOn(); wide(false); forgetDrafts(); localStorage.clear(); db.caps = builderCaps(); db.profile = null; db.saves = []; db.trials = []; db.refuse = null; db.drafted = []; db.rules = []; });
+beforeEach(() => { reducedMotionOn(); wide(false); forgetDrafts(); localStorage.clear(); db.caps = builderCaps(); db.profile = null; db.saves = []; db.trials = []; db.refuse = null; db.drafted = []; db.rules = []; db.hold = null; });
 afterEach(async () => { await unmount(); });
+
+describe("audit 8 round 12: the owner went on before the answer came", () => {
+  const later = () => { let go = () => {}; db.hold = new Promise<void>((r) => { go = r; }); return async () => { await doing(() => go()); await settle(20); }; };
+  it("the steps filled in late open nothing and leave no draft", async () => {
+    await open("/rule/rules/new"); const answer = later();
+    await type(q<HTMLTextAreaElement>("textarea")!, "Steady risers, sell if one drops 8%"); await click(button(/Fill in the steps/));
+    await doing(() => nav("/rule/rules")); await answer();
+    expect(at.path).toBe("/rule/rules"); expect(drafts()).toEqual([]);
+  });
+  it("a rule saved late: stored, its draft is gone, and the page stays where the owner is", async () => {
+    await open("/profiles/custom"); for (let i = 0; i < 11; i++) await click(button(/^Next: /));
+    expect(drafts()).toHaveLength(1); const answer = later();
+    await click(button("Save rule")); await doing(() => nav("/rule/rules")); await answer();
+    expect(at.path).toBe("/rule/rules"); expect(db.saves).toHaveLength(1); expect(drafts()).toEqual([]);
+  });
+});
 
 describe("a new rule", () => {
   it("goes through twelve steps on a phone, and Next is never blocked", async () => {

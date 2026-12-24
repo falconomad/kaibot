@@ -134,8 +134,16 @@ export function localSuffix(d: string, min: number, tz?: string): string {
   return ` (${`${p.year}-${p.month}-${p.day}` === d ? "" : `${p.weekday} `}${p.hour}:${p.minute} your time)`;
 }
 
-/** "weekly" / "monthly" for the rules whose rhythm the page knows (nextDecisionFill), else null. */
-const RHYTHM: Record<string, string> = { trend_momentum: "weekly", mom_12_1_band: "monthly" };
+/** How often a rule decides: what the engine reports (`rhythm`: a Custom run has its own), else what its name says
+ *  (strategies/momentum.py is_weekly_decision; mom_12_1_band on a month's first session), else null. */
+export type Rhythm = "weekly" | "two_weeks" | "monthly" | "quarterly";
+const RHYTHM: Record<string, Rhythm> = { trend_momentum: "weekly", mom_12_1_band: "monthly", mom_12_1_band_nofilter: "monthly" };
+/** The rhythm's orders, and those of the period that is on now. */
+const ORDERS: Record<Rhythm, [string, string]> = { weekly: ["weekly orders", "this week's"], two_weeks: ["orders every two weeks,", "these two weeks'"], monthly: ["monthly orders", "this month's"], quarterly: ["quarterly orders", "this quarter's"] };
+export function rhythmOf(rule: string, row?: Record<string, unknown> | null): Rhythm | null {
+  const v = str(row?.rhythm);
+  return v && Object.hasOwn(ORDERS, v) ? v as Rhythm : RHYTHM[rule.split("~", 1)[0].trim()] ?? null;
+}
 
 const OFF = "Next: nothing new until the engine runs again", HALTED = "Next: no order goes out while the engine is halted";
 
@@ -196,16 +204,18 @@ export function nextAction(x: NextInput): string | null {
 
   for (const [name, r] of rules) {
     const st = obj(r.standing);
-    const state = str(st?.state, 20), fill = date(st?.fill_session);
+    const state = str(st?.state, 20), fill = date(st?.fill_session), told = date(r.next_fill);
     if (!late && (str(r.waiting, 200) || state === "undecided")) return "Next: decision once the daily prices are in";
-    if (!st || !state) continue;
+    // `told`: the engine's own word for the next orders' day; an older engine sends none, and the rule's name decides
+    const nextFill = told ?? (fill ? nextDecisionFill(name, fill, sessions) : null), rhythm = rhythmOf(name, r);
+    if (!state && !(told && !late)) continue;
     if (state === "due" && fill) {
       const day = open(fill) ? fill : sendDay;
       if (!day) continue;
       const head = `Next: orders go out ${fill === day ? "" : "late, "}${at(day)}`;
       return `${head}${block ? `; buys on hold, ${block}` : ""}${afterIt("the decision after that")}`;
     }
-    const short = Array.isArray(st.short) ? st.short.length : 0;
+    const short = Array.isArray(st?.short) ? st.short.length : 0;
     if (state === "sent" && short > 0) {
       const carry = [...(x.events ?? [])].filter((e) => e.type === "multi_day_carry" && str(e.payload?.strategy, 80) === name
         && (!fill || (date(e.payload?.session) ?? "") > fill)).sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts))[0];
@@ -216,15 +226,14 @@ export function nextAction(x: NextInput): string | null {
       if (sendDay) return `Next: ${short} short buy${short === 1 ? "" : "s"} sent again ${at(sendDay)}${late && ahead ? `; ${pricesWait(late)}` : afterIt("the next decision")}`;
       continue;
     }
-    if (!late && (state === "sent" || state === "met") && fill) {
+    if (!late && (!state || ((state === "sent" || state === "met") && fill))) {
       if (!marketOpen) { const s = stopsLine(); if (s) return s; }
-      const nextFill = nextDecisionFill(name, fill, sessions);
-      // W-14 (#887): today's window is over and the standing decision is still last week's: never a time already past
-      if (nextFill === today && !open(today))
-        return `Next: this week's orders were due today at ${hm(sendFromMin(today))} ET; the engine has not reported them yet`;
+      // W-14 (#887): today's window is over and the standing decision is still last week's: never a time already past, nor
+      // (an old report) a day already past
+      if (nextFill && !open(nextFill))
+        return `Next: ${nextFill === today ? `${rhythm ? ORDERS[rhythm][1] : "the"} orders were due today` : `orders were due on ${dayText(nextFill)}`} at ${hm(sendFromMin(nextFill))} ET; the engine has not reported them yet`;
       // W-14: one event, said with the rule's rhythm ("weekly orders"), not "next decision, orders" (two events merged)
-      const rhythm = RHYTHM[name.split("~", 1)[0]];
-      if (nextFill) return `Next: ${rhythm ? `${rhythm} orders` : "the next decision's orders"} ${at(nextFill)}${holdNow}`;
+      if (nextFill) return `Next: ${rhythm ? ORDERS[rhythm][0] : "the next decision's orders"} ${at(nextFill)}${holdNow}`;
     }
   }
   if (late && ahead) return `Next: decision ${ahead} after the close; ${pricesWait(late)}`;
@@ -250,14 +259,23 @@ function words(head: string): string {
   return head
     .replace(/\d\d:\d\d ET \((\d\d:\d\d) your time\)/, "$1").replace(/ \([A-Z][a-z]{2} \d\d:\d\d your time\)/, "")
     .replace(/ once the prices for .* are checked$/, " after your price check").replace(/ once the prices for .* arrive$/, " once prices arrive").replace("the daily prices", "prices")
-    .replace("no new buys while the run is paused", "sales only, run paused").replace(/this week's orders were due today at .*/, "today's orders not reported yet")
+    .replace("no new buys while the run is paused", "sales only, run paused").replace(/th[ei][^:]* orders were due today at .*/, "today's orders not reported yet")
+    .replace(/orders were due on (.*) at .*/, "orders of $1 not reported yet").replace("every two weeks, ", "")
     .replace(/^(Next: no new buys for now), .*/, "$1").replace("the next decision's orders", "orders").replace("late, on", "late,").replace("sent again", "again")
     .replace("checked at the open,", "checked").replace(" after the close", ", after close").replace(/ on (?=[A-Z][a-z]{2} \d)/, " ").replace(" at ", ", ");
 }
 
+/** The trading day before `d`: a day that the calendar covers counts only if it lists it, any other is an NYSE day. */
+export function sessionBefore(d: string, sessions: string[]): string {
+  do d = addDays(d, -1); while (!isTradingDay(d) || (d >= sessions[0] && d <= sessions.at(-1)! && !sessions.includes(d)));
+  return d;
+}
 /** The session after whose close a rule takes its next decision, once the one that filled on `fill` is done. In the past:
  *  that decision was missed and still waits. Null when the page cannot tell. */
-export function decisionDay(rule: string, fill: string, today: string, sessions: string[]): string | null {
+export function decisionDay(rule: string, row: Record<string, unknown>, today: string, sessions: string[]): string | null {
+  const told = date(row.next_fill), fill = date(obj(row.standing)?.fill_session);
+  if (told) return sessionBefore(told, sessions);
+  if (!fill) return null;
   const all: string[] = [];
   for (let d = fill < addDays(today, -60) ? addDays(today, -60) : fill; d <= today; d = addDays(d, 1)) if (isTradingDay(d) && !sessions.includes(d)) all.push(d);
   all.push(...sessions);
@@ -269,9 +287,9 @@ export function decisionDay(rule: string, fill: string, today: string, sessions:
 export function decisionAhead(multiDay: unknown, now: number, sessions?: string[]): string | null {
   const { day: today, min } = etAt(now), days: string[] = [];
   for (const [name, v] of Object.entries(obj(obj(multiDay)?.rules) ?? {})) {
-    const r = obj(v), st = obj(r?.standing), fill = date(st?.fill_session);
+    const r = obj(v);
     if (!r || r.retired === true) continue;
-    const d = fill && !str(r.waiting) && str(st?.state) !== "undecided" ? decisionDay(name, fill, today, sessions ?? sessionsFrom(today)) : null;
+    const d = !str(r.waiting) && str(obj(r.standing)?.state) !== "undecided" ? decisionDay(name, r, today, sessions ?? sessionsFrom(today)) : null;
     if (!d || d < today || (d === today && min >= closeMin(d))) return null;
     days.push(d);
   }
