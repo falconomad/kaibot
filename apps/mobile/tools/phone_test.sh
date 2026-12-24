@@ -152,14 +152,15 @@ if grep -q "NODE_BINARY=\"$N/node\"" "$A/ios/.xcode.env.local"; then good "... a
 rm "$B/node"
 rm "$S/licenses/android-sdk-license"; want "Android: licence" "tick API level 37" X=1 android
 sed 's/=sb_publishable_.*/=sb_secret_x/' phone.defaults > "$A/.env"; want "a secret key" "SECRET key" X=1 iphone
-# update: from the phone app's branch while it is there, then from main
-G="$T/origin"; git init -q -b main "$G"; git -C "$G" -c user.name=t -c user.email=t@t.t commit -q --allow-empty -m main1
-git -C "$G" checkout -q -b team/mobile/ios-all; mkdir -p "$G/apps/mobile/scripts" "$G/apps/web/src/lib"; cp scripts/phone.sh "$G/apps/mobile/scripts/"; cp phone.defaults "$G/apps/mobile/"
-git -C "$G" add -A; git -C "$G" -c user.name=t -c user.email=t@t.t commit -q -m branch1
+# update: always from main, also for a copy that sits on the phone app's old branch while GitHub still has it
+G="$T/origin"; git init -q -b main "$G"; mkdir -p "$G/apps/mobile/scripts" "$G/apps/web/src/lib"; cp scripts/phone.sh "$G/apps/mobile/scripts/"; cp phone.defaults "$G/apps/mobile/"
+git -C "$G" add -A; git -C "$G" -c user.name=t -c user.email=t@t.t commit -q -m main1; git -C "$G" branch team/mobile/ios-all
+git -C "$G" -c user.name=t -c user.email=t@t.t commit -q --allow-empty -m main2
 git clone -q -b team/mobile/ios-all "$G" "$T/copy"; A="$T/copy/apps/mobile"; echo keep > "$A/.env"; echo changed >> "$A/phone.defaults"
-want "update: the branch" "from team/mobile/ios-all" X=1 update
-git -C "$G" checkout -q main; git -C "$G" -c user.name=t -c user.email=t@t.t merge -q --no-edit team/mobile/ios-all; git -C "$G" branch -q -D team/mobile/ios-all
-want "update: main when the branch is gone" "from main" X=1 update
+want "update: main, while the old branch is there" "from main" X=1 update
+if [ "$(git -C "$T/copy" rev-parse HEAD)" = "$(git -C "$G" rev-parse main)" ]; then good "... and it is main's newest"; else bad "update: not main's newest"; fi
+git -C "$G" branch -q -D team/mobile/ios-all
+want "update: main, when the old branch is gone" "from main" X=1 update
 if [ "$(cat "$A/.env")" = keep ] && [ -z "$(git -C "$T/copy" status --short --untracked-files=no)" ]; then good "update: her settings stay, the rest is clean"; else bad "update: files"; fi
 mkdir -p "$HOME/Projects/kaibot/apps/mobile"; cp -r "$T/home/Projects/kaibo-phone/apps/mobile/scripts" "$HOME/Projects/kaibot/apps/mobile/"; A="$HOME/Projects/kaibot/apps/mobile"
 want "the engine's folder" "this is the engine's folder" X=1 iphone

@@ -15,7 +15,7 @@ Open **Terminal** on the Mac and paste this. It makes a folder of its own, so ka
 
 ```
 git clone https://github.com/falconomad/kaibot.git ~/Projects/kaibo-phone
-cd ~/Projects/kaibo-phone && git checkout -q team/mobile/ios-all 2>/dev/null; cd apps/mobile && ./scripts/phone.sh update
+cd ~/Projects/kaibo-phone && git fetch -q origin && git checkout -q -f -B main origin/main && cd apps/mobile && ./scripts/phone.sh update
 ```
 
 It ends with "This is the newest kaibo for the phones now". The two settings the app needs come with it; you look nothing up.
