@@ -14,7 +14,7 @@ export function ProfileList() {
   const { q, list, sides, done, p, why, asking } = l;
   const keep = useRef<HTMLButtonElement>(null), row = useRef<HTMLButtonElement>(null), asked = useRef(false);
   useEffect(() => { if (asking) keep.current?.focus(); else if (asked.current && p) row.current?.focus(); asked.current = asking; }, [asking]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (q.isError) return <p className="muted" role="status">{DELETE_WORDS.failed} <button type="button" className="linkish" onClick={() => void q.refetch()}>Try again</button></p>;
+  if (q.isError && !q.data) return <p className="muted" role="status">{DELETE_WORDS.failed} <button type="button" className="linkish" onClick={() => void q.refetch()}>Try again</button></p>;
   if (q.isLoading) return <span className="sk sk-card" aria-hidden="true" />;
   if (!list.length && !done) return null;
   return (

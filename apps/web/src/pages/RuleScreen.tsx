@@ -32,7 +32,7 @@ import "./rules.css";
 import "./ruleview.css";
 import "../components/hues.css";
 import "../components/ruleresult/ruleresult.css";
-import { said } from "../lib/writes";
+import { couldNot, mayHaveArrived, writeFailed } from "../lib/errorwords";
 
 /** B7-5 (#1622): a rule waiting for or in its test is read again every minute while the page is open (never in the
  *  background); any other state is read once. */
@@ -56,7 +56,7 @@ export function RuleScreen() {
     was.current = st8;
   }, [st8, qcs]);
   if (q.isPending) return <span className="sk sk-card" role="status" aria-label="Loading the rule" />;
-  if (q.isError) return <p className="banner" role="alert">Couldn't load this rule. {NAME} keeps trading.{" "}
+  if (q.isError && q.data === undefined) return <p className="banner" role="alert">Couldn't load this rule. {NAME} keeps trading.{" "}
     <button type="button" className="linkbtn" onClick={() => { void q.refetch(); }}>Try again</button></p>;
   if (!q.data) return <NotFound />;
   return editable(q.data) ? <Navigate to={asNewRule(q.data.id)} replace /> : <RuleResult rule={q.data} already={st?.alreadyLocked === true} />;
@@ -94,8 +94,9 @@ export function RuleResult({ rule: r, already = false }: { rule: StoredRule; alr
   // again every minute: rulePollMs)
   const now = useMinute(r.state === "queued" || r.state === "testing");
   const waited = waitedLine(r, now);
-  const retireIt = useMutation({ mutationFn: () => retire(r.id), onSuccess: () => {
-    void qc.invalidateQueries({ queryKey: ["rules"] }); void qc.invalidateQueries({ queryKey: ["rule", r.id] }); setAsk(false); } });
+  const again = () => { void qc.invalidateQueries({ queryKey: ["rules"] }); void qc.invalidateQueries({ queryKey: ["rule", r.id] }); };
+  const retireIt = useMutation({ mutationFn: () => retire(r.id), onSuccess: () => { again(); setAsk(false); },
+    onError: (e) => { if (mayHaveArrived(e)) again(); } }); // it may be retired already: show what is true now
   const tested = r.result?.testedOn ?? null;
   const head = [tested ? `Tested ${dateWord(tested)}` : r.frozenAt ? `Locked ${dateWord(r.frozenAt)}` : "Locked",
     tested ? "locked" : null, r.ideaNo ? `idea ${r.ideaNo} of yours` : null].filter(Boolean).join(" · ");
@@ -192,7 +193,7 @@ export function RuleResult({ rule: r, already = false }: { rule: StoredRule; alr
             </div>
           </Sheet>
           {retireIt.data === false && <p className="muted" role="status">Retiring needs the rule storage, which is not ready yet.</p>}
-          {retireIt.isError && <p className="loss" role="alert">{said(retireIt.error, `Not done: ${String(retireIt.error as Error)}. Try again.`)}</p>}
+          {retireIt.isError && <p className="loss" role="alert">{writeFailed(retireIt.error, couldNot("Not done", retireIt.error))}</p>}
         </section>
       )}
 
@@ -217,9 +218,10 @@ export function ExperimentCard({ r }: { r: StoredRule }) {
   const qc = useQueryClient();
   const [ask, setAsk] = useState(false);
   const e = r.experiment!;
+  const again = () => { void qc.invalidateQueries({ queryKey: ["rule", r.id] }); void qc.invalidateQueries({ queryKey: ["rules"] }); };
   const cancel = useMutation({ mutationFn: () => rulesRpc.cancelRuleExperiment(r.id), onSuccess: (x) => {
     if (x === null) return;
-    setAsk(false); void qc.invalidateQueries({ queryKey: ["rule", r.id] }); void qc.invalidateQueries({ queryKey: ["rules"] }); } });
+    setAsk(false); again(); }, onError: (x) => { if (mayHaveArrived(x)) again(); } });
   return (
     <section className="card rules-xp" aria-labelledby="xp-req-h">
       <h2 id="xp-req-h">{e.state === "requested" ? "Paper experiment requested: nothing runs it yet" : experimentLine(e)}</h2>
@@ -242,7 +244,7 @@ export function ExperimentCard({ r }: { r: StoredRule }) {
         </div>
       )}
       {cancel.data === null && <p className="muted" role="status">Cancelling needs a database update that isn't applied yet. Nothing runs the request meanwhile.</p>}
-      {cancel.isError && <p className="loss" role="alert">{said(cancel.error, `Not cancelled: ${cancelError(cancel.error)}`)}</p>}
+      {cancel.isError && <p className="loss" role="alert">{writeFailed(cancel.error, `Not cancelled: ${cancelError(cancel.error)}`)}</p>}
     </section>
   );
 }
@@ -250,5 +252,5 @@ function cancelError(e: unknown): string {
   const code = String((e as { code?: unknown })?.code ?? "");
   if (code === "55000") return "a running experiment is stopped from its own page.";
   if (code === "P0002") return "this rule has no paper-experiment request.";
-  return "check your connection and try again.";
+  return "try again in a moment.";
 }

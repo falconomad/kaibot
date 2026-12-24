@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { NAME } from "../brand/brand";
 import { type InviteMade, type InviteRow, api } from "./api";
+import { plainError } from "./errorwords";
 import { fixInviteList, inviteErrorText } from "./invites";
 
 export const REVOKE_NOT_APPLIED = "Revoking needs the database update for revoking invites (migration 0046), which isn't applied yet.";
@@ -35,7 +36,7 @@ export async function revokeInvite(i: InviteRow): Promise<{ msg: string; ok: boo
   try {
     const r = await api.inviteRevoke(i.id);
     return r === null ? { msg: REVOKE_NOT_APPLIED, ok: false } : { msg: `Invite for ${i.email} revoked. Its link and code no longer work.`, ok: true };
-  } catch (x) { return { msg: (x as Error).message, ok: false }; }
+  } catch (x) { return { msg: plainError(x), ok: false }; }
 }
 
 export function useInvites() {

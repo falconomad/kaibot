@@ -16,7 +16,7 @@ import { Picture } from "../ui/Tile";
 export function ProfileList() {
   const t = useTheme(), router = useRouter(), l = useProfileList(), { p, why, asking } = l;
   useHold(l.q.isLoading);
-  if (l.q.isError) return <View style={{ gap: t.space[2] }}><T tone="text2">{DELETE_WORDS.failed}</T><Button small label="Try again" onPress={() => void l.q.refetch()} /></View>;
+  if (l.q.isError && !l.q.data) return <View style={{ gap: t.space[2] }}><T tone="text2">{DELETE_WORDS.failed}</T><Button small label="Try again" onPress={() => void l.q.refetch()} /></View>;
   if (!l.list.length && !l.done) return null;
   return (
     <View style={{ gap: t.space[3] }}>

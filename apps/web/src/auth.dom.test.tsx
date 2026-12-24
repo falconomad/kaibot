@@ -78,12 +78,12 @@ describe("sign-in: registered users only", () => {
     expect(text(document.body)).toContain("We sent a sign-in link and code to owner@example.com.");
   });
 
-  it("other errors are shown as Supabase words them", async () => {
+  it("too many e-mails asked for is said in plain words", async () => {
     rec.otp.mockResolvedValue({ error: { code: "over_email_send_rate_limit", message: "Email rate limit exceeded" } });
     await mount(<SignIn />);
     await type("#email", "owner@example.com");
     await submit();
-    expect(alert()).toBe("Email rate limit exceeded");
+    expect(alert()).toBe("The server was asked too often. Wait a while, then try again.");
   });
 
   it(`after ${ATTEMPT_LIMIT} tries in 15 minutes the browser stops asking`, async () => {

@@ -55,6 +55,14 @@ describe("Settings: your profiles", () => {
     expect(button(/^Delete profile$/).disabled).toBe(true);
     expect(page()).toContain("A side run uses it. Stop that side run first.");
   });
+  it("a lost answer never says \"not deleted\", and the list is read again", async () => {
+    db.del.mockImplementation(() => { db.list = db.list.slice(0, 1); throw { message: "TypeError: Failed to fetch", code: "" }; });
+    await start(); await open("Spare");
+    await activate(button(/^Delete profile$/)); await activate(button(/^Delete profile$/)); await settle(40);
+    expect(page()).toContain("No answer came, and it may have arrived: check what is shown here before you try again.");
+    expect(page()).not.toContain("Not deleted");
+    expect(page()).toContain("Your profiles1");
+  });
   it("a refusal is said and the profile stays", async () => {
     db.del.mockRejectedValue({ code: "55000", message: "a run uses this profile: stop it first" });
     await start(); await open("Spare");

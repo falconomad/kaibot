@@ -5,7 +5,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthClient } from "@supabase/auth-js";
 import { doing, mount, q, reducedMotionOn, settle, unmount } from "./a11y/dom";
-import { LOST_AUTHENTICATOR, WRONG_CODE, aalOf, cleanCode, codeError, isCode, needsCode, tokenAal } from "./lib/mfa";
+import { LOST_AUTHENTICATOR, aalOf, cleanCode, isCode, needsCode, tokenAal } from "./lib/mfa";
+import { WRONG_CODE, codeError } from "./lib/errorwords";
 import { MfaCode } from "./pages/SignIn";
 import { MfaCard } from "./components/MfaCard";
 import type { Session } from "./lib/supa";

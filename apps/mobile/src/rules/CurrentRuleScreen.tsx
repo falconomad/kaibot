@@ -25,7 +25,7 @@ import { serverNow } from "@kaibot/shared/serverclock";
 import { engineChip, livePot } from "@kaibot/shared/shellstate";
 import { bpPct, hasTracking, parseTracking, verdictText } from "@kaibot/shared/tracking";
 import type { Level, Overview, Run } from "@kaibot/shared/types";
-import { levelErrWords, useLevelChange } from "@kaibot/shared/useLevelChange";
+import { useLevelChange } from "@kaibot/shared/useLevelChange";
 import { useRunCtx } from "../run";
 import { useTheme } from "../theme";
 import { Accordion } from "../ui/Accordion";
@@ -43,7 +43,6 @@ import { api } from "../webapi";
 import { OtherRules } from "./OtherRules";
 import { Btn, Alert, H2, HueIcon, Label, Note, useSaid } from "./parts";
 import { RULES } from "./nav";
-import { said } from "@kaibot/shared/writes";
 
 const PREREG_URL = `https://github.com/falconomad/${REPO_DIR}/blob/main/docs/prereg/trend_momentum.md`;
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null);
@@ -93,7 +92,7 @@ function RuleCard({ exp, sendDay, ended, runEnded, level, halted }: { exp: Exper
 
 function LevelCard({ run, overview, fall, endPct, halted, offline, nextOpen }: { run: Run; overview: Overview; fall: number | null; endPct: number | null; halted: string | null; offline: boolean; nextOpen: unknown }) {
   const t = useTheme(), [open, setOpen] = useState(false), [undo, setUndo] = useState(false);
-  const { plan, current, via, cmd, pending, sent, step, scheduled, receipt } = useLevelChange({ run, overview, offline, onSent: () => { buzz("toggle"); setOpen(false); setUndo(false); } });
+  const { plan, current, via, cmd, pending, sent, step, scheduled, receipt, failed } = useLevelChange({ run, overview, offline, onSent: () => { buzz("toggle"); setOpen(false); setUndo(false); } });
   const book = useQuery({ queryKey: ["book", run.id], queryFn: () => api.book(run.id), enabled: run.kind === "paper", staleTime: STALE.daily, ...poll(run.kind === "paper" ? 300_000 : false) }), series = useSeries(run);
   const raw = livePot(run, overview, book.data, series.data).pot, pot = Number.isFinite(raw) && raw > 0 ? raw : null, lines = levelCardLines(current, pot, endPct);
   useSaid(receipt ?? "");
@@ -108,7 +107,7 @@ function LevelCard({ run, overview, fall, endPct, halted, offline, nextOpen }: {
       {halted && <Note>Change level waits until the problem above is cleared.</Note>}
       {receipt ? <T size="sm" tone={step === "not_applied" ? "amber" : "text"}>{receipt}</T> : scheduled ? <T size="sm">{`${scheduled}.`}</T> : null}
       {plan.next && (step ? step === "applied" : !!scheduled) && <Button kind="link" label="Undo" onPress={() => setUndo(true)} />}
-      {cmd.isError && !open && !undo && <Alert>{said(cmd.error, `Not sent: ${levelErrWords(cmd.error)}. Try again.`)}</Alert>}
+      {failed && !open && !undo && <Alert>{failed}</Alert>}
       <T>{lines.invested}</T><T tone="text2">{lines.caps}</T>
       <T>{`${lines.end}${fall !== null && endPct !== null ? ` Now: ${pct1(fall)} below.` : ""}`}</T>
       {fall !== null && endPct !== null && (
@@ -118,10 +117,10 @@ function LevelCard({ run, overview, fall, endPct, halted, offline, nextOpen }: {
       )}
       {offline && !step && <Note>{`${NAME} is not running now; a change is picked up when it is back.`}</Note>}
       {pending && !sent && <T size="cap" tone="text2">{`Waiting for the engine: ${commandText("set_level")}`}</T>}
-      <LevelSheet open={open} onClose={() => setOpen(false)} current={plan.next?.level ?? current} pot={pot} fall={fall} from={levelFrom(serverNow(), nextOpen)} sending={cmd.isPending} error={cmd.isError ? said(cmd.error, `Not sent: ${levelErrWords(cmd.error)}. Try again.`) : null} onConfirm={(lv) => { if (!cmd.isPending) cmd.mutate(lv); }} />
+      <LevelSheet open={open} onClose={() => setOpen(false)} current={plan.next?.level ?? current} pot={pot} fall={fall} from={levelFrom(serverNow(), nextOpen)} sending={cmd.isPending} error={failed} onConfirm={(lv) => { if (!cmd.isPending) cmd.mutate(lv); }} />
       {plan.next && <Sheet open={undo} onClose={() => setUndo(false)} title="Undo the level change" busy={cmd.isPending}>
         <T>{`Keep ${levelName(current)} after all? The change to ${levelName(plan.next.level)} is not made.`}</T>
-        {cmd.isError && <Alert>{said(cmd.error, `Not sent: ${levelErrWords(cmd.error)}. Try again.`)}</Alert>}
+        {failed && <Alert>{failed}</Alert>}
         <Button full label="No, keep the change" onPress={() => setUndo(false)} /><Button full primary label={`Yes, keep ${levelName(current)}`} disabled={cmd.isPending} onPress={() => { if (!cmd.isPending) cmd.mutate(current); }} />
       </Sheet>}
     </>

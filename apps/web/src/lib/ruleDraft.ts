@@ -9,6 +9,7 @@
 // The server checks the same against migration 0073's rules; this check is the second key, not the first.
 import { ENTER_MAX, ENTER_MIN, NAME_MAX, SIGNALS, STAY_MAX, WHY_MAX, currentMenu, type RuleFields, type Weekday } from "./rules";
 import { NAME } from "../brand/brand";
+import { why } from "./errorwords";
 
 /** The longest description the box takes (the server takes the same). */
 export const IDEA_MAX = 500;
@@ -130,7 +131,7 @@ export function draftError(e: unknown): string {
   if (x?.code === "KB503") return "the drafter could not answer just now";
   if (x?.code === "42501") return "Only the owner can use the drafter";
   if (x?.code === "22023") return x.message ? `The description was not taken: ${x.message}` : "The description was not taken";
-  return x?.message ?? String(e);
+  return why(e);
 }
 
 /** The refusal as one sentence that always names what is missing as "something kaibo does not have". */

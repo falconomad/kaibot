@@ -63,7 +63,7 @@ describe("sign-in's entrance plays once per page load", () => {
     rec.otp.mockResolvedValue({ error: { message: "Email rate limit exceeded" } });
     await type("#email", "owner@example.com");
     await doing(() => { q<HTMLButtonElement>("button.primary")!.click(); }); await settle();
-    expect(q('[role="alert"]')?.textContent).toContain("Email rate limit exceeded");
+    expect(q('[role="alert"]')?.textContent).toContain("The server was asked too often. Wait a while, then try again.");
     rec.otp.mockResolvedValue({ error: { message: "Another message" } });
     await doing(() => { q<HTMLButtonElement>("button.primary")!.click(); }); await settle();
     expect(q('[role="alert"]')?.textContent).toContain("Another message");

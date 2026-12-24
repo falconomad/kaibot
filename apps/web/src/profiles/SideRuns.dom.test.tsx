@@ -133,3 +133,21 @@ describe("stopping a side run asks first", () => {
     expect(rec.stop).toHaveBeenCalledWith(5);
   });
 });
+
+describe("a side run whose answer was lost", () => {
+  const res = { label: "x", run: side(), days: [], positions: [], ledger: [] } as unknown as SideRunResults;
+  const stopIt = async () => {
+    await mount(<SideRunPage />, { path: "/runs/side/5", route: "/runs/side/:id", seeds: [{ key: ["sideRun", 5], data: res }] as never });
+    await settle();
+    for (const name of ["Stop this side run…", "Stop the side run"]) { await doing(() => { all<HTMLButtonElement>("button").find((b) => b.textContent?.startsWith(name.replace("…", "")))!.click(); }); await settle(50); }
+  };
+  it("may be stopped already; a refusal is still \"not stopped\"", async () => {
+    rec.stop.mockRejectedValueOnce({ message: "TypeError: Failed to fetch", code: "" });
+    await stopIt();
+    expect(page()).toContain("No answer came, and it may have arrived"); expect(page()).not.toContain("Not stopped");
+    await unmount();
+    rec.stop.mockRejectedValueOnce({ message: "this side run is over", code: "55000" });
+    await stopIt();
+    expect(page()).toContain("Not stopped: this side run is over.");
+  });
+});

@@ -39,13 +39,6 @@ export const needsCode = (a: Aal): boolean => a.nextLevel === "aal2" && a.curren
 export const cleanCode = (s: string): string => s.replace(/\s+/g, "");
 export const isCode = (s: string): boolean => /^\d{6}$/.test(cleanCode(s));
 
-/** The words for a wrong or expired code, whatever Supabase's message (it says "Invalid TOTP code entered"). */
-export const WRONG_CODE = "That code didn't work. Codes change every 30 seconds: type the one your app shows now.";
-
-export function codeError(e: { code?: string; message: string }): string {
-  return e.code === "mfa_verification_failed" || /invalid totp/i.test(e.message) ? WRONG_CODE : e.message;
-}
-
 /** Audit 4, W4-13 (#1227): the way back in without the authenticator app (docs/ops/mfa.md, "Lost the phone?"). */
 export const LOST_AUTHENTICATOR = "Lost the phone with your authenticator app? In the Supabase dashboard open Authentication, "
   + "Users, this account, and delete its MFA factor. The next sign-in asks for the email only; then add a new app here in Settings.";
