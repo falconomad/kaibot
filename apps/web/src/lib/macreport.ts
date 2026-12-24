@@ -33,7 +33,7 @@ export function macNotes(detail: unknown): MacNote[] {
       "Trading and its limits do not depend on these alarms."],
     steps: ["Make a free account at healthchecks.io, add one check and copy its ping address.",
       "On the Mac, open the file .env in the secrets folder (under Projects in your home folder) and add a line: HEALTHCHECKS_PING_URL= followed by the address.",
-      "Outside market hours, restart: ./scripts/service.sh restart in Terminal, in the project's folder."] });
+      "Outside market hours, restart: ./scripts/service.sh restart in Terminal on the Mac, in the project's folder."] });
   const d = obj(m.daily), failed = words(d?.failed), at = typeof d?.at === "string" && Number.isFinite(Date.parse(d.at)) ? d.at : null;
   if (at && failed.length) {
     const why = words(d?.why).flatMap((w) => (Object.hasOwn(WHY, w) ? [WHY[w]] : []));
