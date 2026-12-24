@@ -891,8 +891,8 @@ class OrderManager:
                                        "position qty")
                 late = sum((x.cum - x.booked) * (1 if x.side == "buy" else -1) for x in self.orders.values()
                            if x.symbol == r.symbol and x is not r and x.cum > x.booked + 1e-9)
-                # this order's own fills the ledger has not booked yet
-                late += max(filled - r.booked, 0.0) * (1 if r.side == "buy" else -1)
+                # this order's own fills the ledger has not booked yet, by the activities or by its last view (`cum`)
+                late += max(max(filled, r.cum) - r.booked, 0.0) * (1 if r.side == "buy" else -1)
                 off = have - float(want) - late  # soak 24 Dec (seed 74969467): a buy's fill can be late as well
                 if off < -1e-9 if r.side == "sell" else off > 1e-9:
                     log.warning("%s: not among the open orders, but the venue holds %g %s and the ledger %g: its "
