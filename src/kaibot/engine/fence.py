@@ -15,16 +15,30 @@ Audit 2, 5.8: a refusal because the renewal FAILED (`lease.NOT_PROVED`; not a lo
 the order never left this process, like one called lost. `unproved` tells such a record apart, so the daily path
 sends that buy again at its next tick of the same window (engine/live_daily.py `send`) under a new attempt. A
 refusal for a lost lease ("no longer ours") stays a refusal: the engine stops on it.
+
+Engine audit A6 (D1, D5): one call can be several writes, and the machine can sleep inside it. So the check goes with
+the call down to where a request leaves (broker/authority.py, asked by broker/alpaca.py): it is made again before every
+write after the first (a repeat, each cancel and the sale of a closed position), and before the first when it is older
+than `FENCE_FRESH_S`. An order whose call began more than `CALL_MAX_S` ago is `NotSent`: the next pass decides anew.
 """
 
 from __future__ import annotations
 
 import logging
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 
-from kaibot.broker.protocol import BrokerBase, BrokerError, OrderRequest
-from kaibot.engine.lease import NOT_PROVED, LeaseLost
+from kaibot.broker import authority
+from kaibot.broker.protocol import BrokerBase, BrokerError, NotSent, OrderRequest
+from kaibot.engine.lease import NOT_PROVED, TTL_S, LeaseLost
 
 log = logging.getLogger("kaibot.engine")
+
+FENCE_FRESH_S = 5.0  # the first write of a call rests on the check before the call while that is no older than this
+# An order (a submit, the sale of a close) whose call began longer ago than this does not leave any more: a waking
+# machine never sends an order of hours ago into a closed market. Above the slowest healthy call; not below the lease.
+CALL_MAX_S = float(TTL_S)
 
 
 def unproved(reason: str | None) -> bool:
@@ -77,10 +91,39 @@ class FencedBroker(BrokerBase):
             log.error("order not sent (%s): %s", what, why)
             raise Fenced(why)
 
+    @contextmanager
+    def _writing(self, what: str, reducing, order: bool = False) -> Iterator[None]:
+        """The fence before the call, and again where its writes leave. `order`: the call places an order, so it is
+        also bound to `CALL_MAX_S`."""
+        lease = self.lease
+        if lease is None:
+            yield
+            return
+        mono, wall = getattr(lease, "mono", time.monotonic), getattr(lease, "wall", time.time)
+
+        def since(t: tuple[float, float]) -> float:  # as EngineLease.age_s: the larger of the two clocks
+            return max(mono() - t[0], wall() - t[1])
+
+        began = mono(), wall()
+        self._fence(what, reducing)
+        checked: tuple[float, float] | None = (mono(), wall())  # None: used by the call's first write
+
+        def before_write() -> None:
+            nonlocal checked
+            fresh, checked = checked is not None and since(checked) <= FENCE_FRESH_S, None
+            if not fresh:
+                self._fence(what, reducing)
+            if order and since(began) > CALL_MAX_S:
+                log.error("order not sent (%s): its call began %.0f s ago", what, since(began))
+                raise NotSent(0, f"not sent: {what}: the call began {since(began):.0f} s ago")
+
+        with authority.guarded(before_write):
+            yield
+
     # ---------------------------------------------------------------- writes
     def submit(self, order: OrderRequest) -> dict:
-        self._fence(f"{order.side} {order.symbol} {order.client_order_id}", reducing=order.side == "sell")
-        return self.inner.submit(order)
+        with self._writing(f"{order.side} {order.symbol} {order.client_order_id}", order.side == "sell", order=True):
+            return self.inner.submit(order)
 
     def replace(self, order_id: str, *, stop_price: float | None = None, limit_price: float | None = None,
                 **kw) -> dict:
@@ -99,13 +142,13 @@ class FencedBroker(BrokerBase):
                 return False
             return isinstance(o, dict) and o.get("side") == "sell"
 
-        self._fence(f"replace {order_id}", reducing=reduces)
-        return self.inner.replace(order_id, stop_price=stop_price, limit_price=limit_price, **kw)
+        with self._writing(f"replace {order_id}", reduces):
+            return self.inner.replace(order_id, stop_price=stop_price, limit_price=limit_price, **kw)
 
     def cancel(self, order_id: str) -> None:
-        self._fence(f"cancel {order_id}", reducing=True)
-        return self.inner.cancel(order_id)
+        with self._writing(f"cancel {order_id}", True):
+            return self.inner.cancel(order_id)
 
     def close_position(self, symbol: str):
-        self._fence(f"close {symbol}", reducing=True)
-        return self.inner.close_position(symbol)
+        with self._writing(f"close {symbol}", True, order=True):
+            return self.inner.close_position(symbol)

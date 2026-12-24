@@ -8,12 +8,13 @@ from __future__ import annotations
 
 import http.client
 import json
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import UTC, datetime
 
-from kaibot.broker import keepalive, payloads
+from kaibot.broker import authority, keepalive, payloads
 from kaibot.broker.protocol import (  # noqa: F401 (ALPACA_ACTIVITY_TYPES: re-exported)
     ALPACA_ACTIVITY_TYPES,
     BrokerBase,
@@ -45,16 +46,27 @@ class AlpacaNotSent(AlpacaError, NotSent):
 # The market-data client keeps the long retries (30 s a try, 5 tries) and no deadline: it is not on the order path.
 ORDER_TIMEOUT_S, ORDER_DEADLINE_S = 6.0, 20.0
 MIN_ATTEMPT_S = 1.0  # no attempt is started with less than this left
+# Engine audit A6 (D1): asking the lease's fence again before a write takes time of its own (Supabase unreachable: two
+# tries of 10 s). Up to this much of it is not taken from the call's deadline, so one failed read never costs a sale
+# its repeat. With the fence's question before the call the worst case stays under the 90 s heartbeat window.
+AUTHORITY_EXTRA_S = 25.0
 
 
 class _Http:
     """Paced by the process-wide budget of `source` (config/sources.yaml), shared by every client of that source.
     A 429 holds the whole source for the backoff; 5xx and network errors back off this caller only.
     With `deadline_s` the whole call, budget waits, attempts and back-off included, ends by then: an attempt's
-    timeout is cut to what is left, and no wait is started that would end past it (AlpacaError 0, "deadline")."""
+    timeout is cut to what is left, and no wait is started that would end past it (AlpacaError 0, "deadline").
+
+    Engine audit A6 (D1): the monotonic clock stops while the machine sleeps, so for a WRITE (every method but GET) the
+    deadline counts the larger of the monotonic and the wall-clock time (`wall`; one stepping back changes nothing),
+    and before every write the caller's authority is asked (broker/authority.py: the lease's fence, the send window). A
+    first write that may not leave raises that refusal; a repeat that may not is not made and the call ends as any
+    write without an answer does (status 0: looked up, never assumed unsent). Reads are retried as before."""
 
     def __init__(self, key: str, secret: str, source: str = "alpaca", budget: Budget | None = None,
-                 opener=None, sleep=None, timeout_s: float = 30.0, deadline_s: float | None = None):
+                 opener=None, sleep=None, timeout_s: float = 30.0, deadline_s: float | None = None,
+                 wall=time.time):
         self.h = {
             "APCA-API-KEY-ID": key,
             "APCA-API-SECRET-KEY": secret,
@@ -64,10 +76,11 @@ class _Http:
         self.budget = budget or get_budget(source)
         self._open = opener or keepalive.open_url  # E-7 (#1196): one kept-alive HTTPS connection per host and thread
         self._sleep = sleep or self.budget.clock.sleep
-        self.timeout_s, self.deadline_s = timeout_s, deadline_s
+        self.timeout_s, self.deadline_s, self._wall = timeout_s, deadline_s, wall
 
-    def _left(self, end: float | None) -> float:
-        return float("inf") if end is None else end - self.budget.clock.monotonic()
+    def _left(self, end: float | None, wall_end: float | None = None) -> float:
+        left = float("inf") if end is None else end - self.budget.clock.monotonic()
+        return left if wall_end is None else min(left, wall_end - self._wall())
 
     def _acquire(self, end: float | None) -> bool:
         """The budget's slot; with a deadline, False instead of waiting for a slot that comes too late. That slot
@@ -95,20 +108,38 @@ class _Http:
             url = f"{url}?{urllib.parse.urlencode(params)}"
         refuse_if_no_network(url)  # T6-11 (#1688): a test process never reaches the paper account
         data = json.dumps(body).encode() if body is not None else None
+        write = method != "GET"
         end = None if self.deadline_s is None else self.budget.clock.monotonic() + self.deadline_s
+        wall_end = None if end is None or not write else self._wall() + self.deadline_s
+        extra = AUTHORITY_EXTRA_S
         # soak of 30 Nov 2026 (audit 3, T-5): while every attempt was answered 429, the venue's rate limit refused the
         # call before processing it, so giving up says 429 (an order then never reached the venue: the engine sends
         # a new attempt). One attempt without an answer or with a 5xx makes it ambiguous: 0, as before
         only_429 = False
         sent = False  # #1561 (R6-3): did any attempt leave this process?
         for attempt in range(5 if retry else 1):
-            if self._left(end) < MIN_ATTEMPT_S or not self._acquire(end):
+            if self._left(end, wall_end) < MIN_ATTEMPT_S or not self._acquire(end):
                 break
+            if write:
+                t0 = self.budget.clock.monotonic()
+                try:
+                    authority.before_write()
+                except BrokerError as e:
+                    if not sent:
+                        raise
+                    # an attempt went out and got no answer: its order may exist, whatever the refusal says
+                    raise AlpacaError(429 if only_429 else 0, f"giving up on {method} {url}: not repeated, the write "
+                                                              f"may not leave any more ({type(e).__name__})") from None
+                if end is not None:
+                    took = min(self.budget.clock.monotonic() - t0, extra)
+                    extra, end, wall_end = extra - took, end + took, wall_end + took
+                    if self._left(end, wall_end) <= 0:  # the machine slept in the budget wait or in the question
+                        break
             delay = min(2**attempt, 20)
             try:
                 req = urllib.request.Request(url, data=data, headers=self.h, method=method)
                 sent = True
-                with self._open(req, timeout=min(self.timeout_s, self._left(end))) as r:
+                with self._open(req, timeout=min(self.timeout_s, self._left(end, wall_end))) as r:
                     raw = r.read()
                     return json.loads(raw) if raw else None
             except urllib.error.HTTPError as e:
@@ -118,7 +149,7 @@ class _Http:
                     # order exists: raised with its body at once, never retried into "giving up ... 429" (not taken)
                     raise AlpacaError(e.code, text) from None
                 only_429 = e.code == 429 and (attempt == 0 or only_429)
-                if self._left(end) - delay < MIN_ATTEMPT_S:
+                if self._left(end, wall_end) - delay < MIN_ATTEMPT_S:
                     break
                 if e.code == 429:
                     self.budget.backoff(delay)
@@ -126,14 +157,14 @@ class _Http:
                     self._sleep(delay)
             except (OSError, ValueError, http.client.HTTPException):  # URLError, timeouts, resets, bad bodies
                 only_429 = False
-                if self._left(end) - delay < MIN_ATTEMPT_S:
+                if self._left(end, wall_end) - delay < MIN_ATTEMPT_S:
                     break
                 self._sleep(delay)
         else:
             raise AlpacaError(429 if only_429 else 0, f"giving up on {method} {url}")
         if not sent:  # #1561 (audit 6, R6-3): no slot of the local budget before the deadline: nothing went out
             raise AlpacaNotSent(0, f"not sent: {method} {url}: no request slot of the local rate budget before the "
-                                   f"{self.deadline_s:g} s deadline")
+                                   f"{self.deadline_s:g} s deadline, or the machine slept")
         raise AlpacaError(429 if only_429 else 0, f"giving up on {method} {url}: deadline {self.deadline_s:g} s")
 
 
@@ -269,7 +300,9 @@ class AlpacaPaper(BrokerBase):
         still are, the position is NOT deleted: AlpacaError(409) is raised, a refusal that Engine.flatten_all
         reports and the next loop pass retries. An order already `pending_cancel` (asked on an earlier attempt)
         is only waited for, not asked again. With nothing to cancel the calls are the same two as before
-        (S74, #114, audit D7). The extra arguments are optional: the `Broker` protocol call is close_position(s)."""
+        (S74, #114, audit D7). Each cancel and the close asks the caller's authority again where it leaves
+        (`_Http.call`; engine audit A6, D5). The extra arguments are optional: the `Broker` protocol call is
+        close_position(s)."""
         asked: set[str] = set()
         for left in range(polls, -1, -1):
             mine = [o for o in self.open_orders() if o["symbol"] == symbol]
