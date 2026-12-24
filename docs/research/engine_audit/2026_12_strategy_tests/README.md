@@ -29,12 +29,13 @@ get that far. Nothing here starts a rule, and no setting may be picked from thes
 
 ## What the results mean
 
-1. **The volatility cap is rejected by the repeat.** The worst days are milder in both runs, but in the second the gain over
+1. **The volatility cap fails gate v3 in the first run, and the repeat adds a rejection mark.** The worst days are milder in both runs, but in the second the gain over
    simply holding 90% of the book can no longer be told from zero (2.8% lower, interval -6.67% to +0.75%), which is its fourth
    mark. In the first run the same interval missed zero by 0.04 points. It earned 5.4% and 5.9% a year against 7.2% and 7.5%.
    Who wants a smaller fall can hold less.
-2. **Twelve settings of two close relatives span 4.8% to 9.1% a year** (the parent 4.8% to 7.3%, the averaged look-back
-   6.0% to 9.1%). The `long` neighbour is the best row of all runs. The best of many tries can look like that by chance; choosing it would be the error the gate exists for.
+2. **In the first run, twelve settings of two close relatives span 4.8% to 9.1% a year** (the parent 4.8% to 7.3%, the averaged look-back
+   6.0% to 9.1%). The `long` neighbour is the best row of all runs. In the repeat the range is 4.5% to 8.4% and another setting is best (the
+   parent's `exit30`). The best of many tries can look like that by chance; choosing it would be the error the gate exists for.
 3. **The band's design defeats itself.** With 8 stocks a part, the list filled from the top 10% (about 48 names) at every decision, so
    the wider entry line of the neighbour `noband` never matters: its run is identical to the rule's, trade for trade.
    That neighbour tested nothing. The book was only 26% invested.
@@ -57,15 +58,14 @@ figures wherever two of them were run alike:
 | 24 December, 718 stocks, code `954aac65` and audit branch, cost model v1 | close | 8.08% | 20.89% |
 | 24 December, `main` | close / 15:50 | 7.83% / 7.21% | 20.72% / 24.05% |
 | 24 December, audit branch | 15:50 | 7.21% | 24.05% |
-
-| 24 December, corrected split check, code `954aac65`, cost model v1 | close | 8.35% | 18.37% |
+| 24 December, corrected split check (direct check, no report file), code `954aac65`, cost model v1 | close | 8.35% | 18.37% |
 | 24 December, corrected split check, research branch, cost model v2 | 15:50 | 7.49% | 23.21% |
 
 So the code is not the cause; the stored data is. In November it first held 489 stocks, now 718: former index members were
 added, and leaving them out flatters a test. The last step, from 22 to 24 December, was a **fault in the store's split
 check**. Alpaca corrected the volume of 22 December in one of its two series only. The check read the difference as a
 split dispute for NFLX, AMT, XLU and the former keys of AKAM and BRK.B, and a disputed stock without a price step is never
-bought, in any year. Without these five marks the old code gives the 22 December figure exactly. Repair: pull request
+bought, in any year. Without these five marks the old code gives the 22 December figures to both decimals (a direct check). Repair: pull request
 #2168. The same marks reach the running engine, which reads the same store: until the repair is installed it cannot buy these stocks
 either.
 
@@ -81,15 +81,15 @@ was known. The store is the same copy with the split check of #2168 (its first c
 | `trend_momentum_volcap` | not rejected, fails gate v3 | **rejected** | no better than holding less; active return -2.26% a year | [repeat](repeat/trend_momentum_volcap.md) |
 | `trend_momentum_riskshare` | rejected | rejected | forecast error 4.66 points; the book's own past 60 days: 3.74 | [repeat](repeat/trend_momentum_riskshare.md) |
 | `trend_momentum_band` | rejected | rejected | turnover ratio 0.85; active return -0.56% a year | [repeat](repeat/trend_momentum_band.md) |
-| `trend_momentum_ensemble` | rejected | rejected | fails S1; the spread mark holds this time (0.44 against 1.25), so that mark is mostly noise | [repeat](repeat/trend_momentum_ensemble.md) |
+| `trend_momentum_ensemble` | rejected | rejected | fails S1; the spread mark holds this time (0.44 against 1.25; 90% interval 0.36 to 1.67), so it is unstable | [repeat](repeat/trend_momentum_ensemble.md) |
 | `low_beta_sleeve` | rejected | rejected | 3.2% a year, 33% fall, active return -8.97% | [repeat](repeat/low_beta_sleeve.md) |
-| `no_buy_before_report` | does not pass | does not pass (worse: -0.71% a year, 90% interval -1.65% to 0.15%) | [repeat](repeat/earnings_filter.md) |
+| `no_buy_before_report` | does not pass | does not pass | worse than the book alone: -0.71% a year, 90% interval -1.65% to 0.15% | [repeat](repeat/earnings_filter.md) |
 
 `trend_momentum` itself on the corrected store: 7.49% a year, largest fall 23.21%, active return -1.71% a year.
 
-Five wrongly missing stocks out of 718 moved the yearly return of single runs by up to 1.4 points, and one spread ratio from 1.25 to 0.44. **Differences of that
-size between settings mean nothing on this history.** The first
-screen also ran without these five stocks and was not repeated: its p of 0.23 is ten times the 0.0225 it needed, over
+Four wrongly missing stocks and one sector fund, out of 718 keys, moved the yearly return of single runs by up to 1.4 points, and one spread ratio from 1.25 to 0.44. **Differences of that
+size between settings cannot be told from data noise.** The first
+screen also ran without these five and was not repeated: its p of 0.23 is ten times the 0.0225 it needed, over
 about 500 stocks a day, and the quality idea failed on missing company data, which this does not touch.
 
 ## Limits
