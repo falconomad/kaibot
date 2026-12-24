@@ -56,7 +56,7 @@ import numpy as np
 import pandas as pd
 
 from kaibot.broker.shadow_costs import half_spread
-from kaibot.broker.sim import NY, AuctionCostsV2, AuctionImpactCosts, SimBroker
+from kaibot.broker.sim import NY, AuctionCostsV2, AuctionImpactCosts, FillModel, SimBroker
 from kaibot.engine.clock import SimClock
 from kaibot.engine.execution import NEAR_CLOSE_MIN, REGULAR_CLOSE, ExecutionPolicy, minus
 from kaibot.engine.fence import unproved
@@ -1167,6 +1167,7 @@ class DailyRun:
     state: DayState | None = None  # #1910: the open book after i1 (`keep_open=True` only)
     booked: list[tuple[str, dict]] = field(default_factory=list)  # #1910: the ledger entries of i0..i1 (keep_open)
     loss_stops: list[int] = field(default_factory=list)  # #1910: sessions whose buys `daily_loss_pct` stopped
+    fill_model: FillModel | None = None  # E1: the research fill model of the run; None: every order fills
 
     @property
     def entries(self) -> dict[int, int]:
@@ -1207,7 +1208,8 @@ def run_daily(strategy, data: DailyData, pol: RiskPolicy, i0: int, i1: int, *, f
               on_session: Callable[[int], None] | None = None, protect_atr: float | None = None,
               builder: PortfolioBuilder | None = None, execution: str = "near_close",
               carry: bool = True, cost_model: str = "v1", resume: DayState | None = None,
-              keep_open: bool = False, daily_loss_pct: float | None = None, buys: bool = True) -> DailyRun:
+              keep_open: bool = False, daily_loss_pct: float | None = None, buys: bool = True,
+              fill_model: FillModel | None = None) -> DailyRun:
     """One continuous account of one multi-day strategy over sessions i0..i1, starting flat: the strategy decides
     after each close, the portfolio builder sizes (`momentum_builder`: the pre-registered sizing at the rule's own
     limits), the target loop (engine/targets.py) sends
@@ -1246,7 +1248,12 @@ def run_daily(strategy, data: DailyData, pol: RiskPolicy, i0: int, i1: int, *, f
     session; sales go out, and the buys are carried to the next session as on the live path. A loss reached after the
     open is not seen: the close is not known when the orders go out.
     `buys` (default on: every earlier run unchanged): False sends no buy and no increase in these sessions, sales go
-    out (a side run whose new version is refused, as the live engine's refused session)."""
+    out (a side run whose new version is refused, as the live engine's refused session).
+    `fill_model` (engine audit E1; research only; None or the neutral model, the default: off, every earlier run
+    unchanged to the bit): `broker.sim.FillModel`, orders that fill in part or not at all and a price moved against the
+    order, for every `execution`, the judged "at_1550" included. What did not fill expires; its buys are carried as on
+    the live path and its sales are due again. Another value is a parameter change: it needs a pre-registration
+    amendment and logs a trial. The run keeps it (`DailyRun.fill_model`) so a report can say it."""
     if daily_loss_pct is not None and not (math.isfinite(daily_loss_pct) and daily_loss_pct > 0):
         raise ValueError(f"daily_loss_pct={daily_loss_pct!r} must be a number above 0, or None")
     if protect_atr and (resume is not None or keep_open):
@@ -1293,13 +1300,14 @@ def run_daily(strategy, data: DailyData, pol: RiskPolicy, i0: int, i1: int, *, f
     seeded = len(led.entries)
     broker = SimBroker(data.bar_history(at_1550=at1550), clock, costs=costs, cash=equity0,
                        calendar=data.calendar(), cash_at="fill",
-                       near_close=NEAR_CLOSE if near and not at1550 else None)  # at_1550: the 15:50 bar fills
+                       near_close=NEAR_CLOSE if near and not at1550 else None,  # at_1550: the 15:50 bar fills
+                       fill_model=fill_model)
     broker.pos.update({s: {"qty": int(q) if float(q).is_integer() else q, "avg_entry_price": m}
                        for s, (q, m) in led.held().items()})  # empty unless resumed
     om = OrderManager(broker, journal, clock)
     builder = builder or momentum_builder(strategy, pol, exposure_pct)
     run = DailyRun(strategy.name, led.book, led, [], [], {}, [], 0, [], [], broker, i0, i1, om=om,
-                   cost_model=cost_model)
+                   cost_model=cost_model, fill_model=broker.fill_model)
     if daily_loss_pct is not None and not near:
         raise ValueError("daily_loss_pct reads the open: only for near-close orders")
     policy = ExecutionPolicy("near_close" if near else "close" if tif == "cls" else "open",
