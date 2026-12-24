@@ -7,7 +7,7 @@ import { LIST_WORD, STEPS, TREND_JUMP, checkOn, dropped, isBand } from "./model"
 export const DAILY = "Checked every trading day on the closing price, sold near the next close. After a sudden drop the loss can be bigger than the number you set.";
 export const SWINGS = { on: "In normal days' moves of that stock: a jumpy one gets more room, a calm one less.", off: "“By its own swings” gives a jumpy stock more room and a calm one less." } as const;
 export const ALWAYS = ["Paper money only", `One ${NAME} at a time`, "No AI sets a price, a size, a stop or an exit", "No borrowing, no betting on falls", "Your Stop and sell button"];
-export const NEW_RUN = "If you change the signals or the checks, a run that holds stocks keeps its stops and exits but buys nothing more. Start a new run to use the change.";
+export const NEW_RUN = "If you change the signals or the checks, a run that owns stocks still sells by the rule it has, stop loss included, but buys nothing more. Start a new run to use the change.";
 /** The checks step while the 12-month band is chosen: the engine has no checks for it. */
 export const BAND_CHECKS = "Checks do not work with this ranking. It uses three trends at once. Choose another signal on the step Signals, then set your checks here.";
 export const netWord = (off: number) => (off ? `${off} safety net${off === 1 ? "" : "s"} off` : "All safety nets on");
