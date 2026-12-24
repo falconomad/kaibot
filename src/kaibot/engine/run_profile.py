@@ -27,14 +27,27 @@ from kaibot.risk.gate import CUSTOM_BOOK_KEYS
 
 log = logging.getLogger(__name__)
 # settings that are honoured but never read by the engine: they change nothing in trading (#1909: whether a saved Custom
-# version is tested on past prices; no start, session or decision ever looks at that test)
-NOT_TRADING: frozenset[str] = frozenset({"test_on_past_prices"})
+# version is tested on past prices; no start, session or decision ever looks at that test. 0120: how that test is run,
+# and whether the database's notifier names the day's trades on the owner's phone)
+NOT_TRADING: frozenset[str] = frozenset({"test_on_past_prices", "test_years", "test_costs", "test_pot", "test_nearby",
+                                         "notify_trades"})
 KINDS = ("default", "guided", "flexible", "custom")
 # M38 B3 (#1907): Custom's book numbers (gate.CUSTOM_BOOK_KEYS); B2 (#1906): the market filter (Flexible, Custom).
 # Later stories add their keys here.
 # B5 (#1909): Custom's stocks, rule and daily loss cap (engine/profile_rules.py)
 RULE_KEYS: frozenset[str] = frozenset({"universe", "universe_sectors", "universe_exclude", "rule", "enter_top_pct",
-                                       "exit_top_pct", "atr_risk_pct", "schedule", "trend_exit", "daily_loss_pct"})
+                                       "exit_top_pct", "atr_risk_pct", "schedule", "trend_exit", "daily_loss_pct",
+                                       "own_signal", "own_signal_2", "stop_loss_pct", "take_profit_pct",
+                                       "trade_day", "new_names_max", "own_signal_3", "own_weight", "own_weight_2",
+                                       "own_weight_3", "own_score", "check_price_min", "check_traded_min",
+                                       "check_jump_max", "check_average", "check_near_high", "check_rsi_max",
+                                       "check_rise_6m", "checks_needed", "stop_swings", "break_even_pct",
+                                       "trailing_stop_pct", "max_hold_days", "min_hold_days", "trend_exit_days",
+                                       "market_avg_days", "market_fall_pct", "market_wait_days", "market_action",
+                                       "market_come_back", "rebuy_wait_days", "stop_sell_part", "profit_sell_part",
+                                       "week_loss_pct", "month_loss_pct", "losing_sales_max", "orders_max",
+                                       "universe_list_id", "universe_symbols", "size_by",
+                                       "resize_off_pct", "max_traded_pct"})
 # B4 (#1908): the per-run net switches the engine honours (Custom only).
 NET_SWITCHES: frozenset[str] = frozenset({"pass_cap", "net_auto_halts"})
 # B4 part 2: read by the backup guard (engine/watchdog.py, `main_run_net_off`) and by the database dead-man (0109)

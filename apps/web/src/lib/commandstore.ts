@@ -7,7 +7,7 @@ import { type Facts, type Hand, type Kind, type Mark, type Memory, NOTHING, NO_H
 import { liveRun } from "./derive";
 import { newKey } from "./intentkey";
 import { serverNow } from "./serverclock";
-import { flattenState } from "./startstate";
+import { flattenState } from "./enginebeat";
 import { NOT_SENT, refusedBy } from "./writes";
 
 const PAGE = newKey(), STORE = "kb.sent";

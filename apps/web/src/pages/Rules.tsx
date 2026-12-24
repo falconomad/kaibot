@@ -62,7 +62,8 @@ export function Rules() {
           </ListCard>}
       </section>
 
-      {lib.isPending ? <ListLoading rows={2} label="Loading your old rule cards" />
+      {/* each group waits for the ones above it: a group that grew pushed the next ones down (owner, 24 Dec 2026) */}
+      {q.isPending ? null : lib.isPending ? <ListLoading rows={2} label="Loading your old rule cards" />
         : lib.isError && !lib.data ? <StateCard icon="warn" tone="amber" title="Couldn't load your old rule cards" action={<button type="button" onClick={() => { void lib.refetch(); }}>Try again</button>}>{NAME} keeps trading.</StateCard>
         : cards.length > 0 && <section aria-labelledby="g-old" className="rv-group">
           <SectionHead id="g-old" count={cards.length}>My old rule cards</SectionHead>
@@ -71,13 +72,13 @@ export function Rules() {
               extra={<button type="button" className="btn rh-use" aria-label={`Use ${r.name} for a new rule`} onClick={() => nav(asNewRule(r.id))}>Use</button>} />); })}</ListCard>
         </section>}
 
-      <section aria-labelledby="g-lists" className="rv-group">
+      {!q.isPending && !lib.isPending && <section aria-labelledby="g-lists" className="rv-group">
         <SectionHead id="g-lists" count={lists.length || undefined}>My stock lists</SectionHead>
         <ListCard label="My stock lists">
           {lists.map((l) => <ListRow key={l.id} to={`/rule/lists?list=${encodeURIComponent(l.name)}`} title={l.name} sub={`${l.size} stock${l.size === 1 ? "" : "s"}`} />)}
           {!lists.length && <ListRow to="/rule/lists?new=1" title="Make a list" sub="Your own stocks, for any rule" />}
         </ListCard>
-      </section>
+      </section>}
 
       <Sheet open={drop !== null} onClose={() => setDrop(null)} title={`Delete ${drop?.name ?? "this unfinished rule"}?`}>
         <p style={{ marginTop: 0 }}>It was never saved, so it cannot be brought back.</p>

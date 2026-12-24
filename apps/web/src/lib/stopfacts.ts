@@ -14,6 +14,8 @@ import { type Book, bookChecks } from "./book";
 export interface StopFacts {
   /** false: the page has not read the book, so it says nothing about stops */
   known: boolean;
+  /** the book was read, but this run's first close is not booked yet: its empty list is not "nothing held" */
+  unbooked?: boolean;
   /** stocks held at the last booked close */
   n: number;
   /** symbols whose stop order rests at the broker / is being placed again / should be there and is not */
@@ -42,14 +44,18 @@ const same = <T,>(xs: T[]): T | null => (xs.length && xs.every((x) => x === xs[0
 export function stopFacts(book: Book | null | undefined, kinds: Record<string, string> = {}, rules: string[] = [],
   endPct: number | null = null): StopFacts {
   if (!book) return UNKNOWN_STOPS;
+  const exits = rules.map((r) => kinds[r] ?? kinds[base(r)]).map((k) => (k === "target_list" ? "target_list" : k ? "broker_stop" : null));
+  const end = endPct !== null && Number.isFinite(endPct) && endPct > 0 ? endPct : null;
+  // kb_book has no session until the run's first close (lib/startover holding): what it holds is not known, never "nothing"
+  if (book.session === null)
+    return { ...UNKNOWN_STOPS, unbooked: true, cadence: same(rules.map((r) => CADENCE[base(r)] ?? null)), ruleExit: same(exits), endPct: end };
   const c = bookChecks(book, kinds);
   const off = new Set([...c.missing, ...c.rearming, ...c.byDesign]);
   const resting = book.positions.filter((p) => !off.has(p.symbol)).map((p) => p.symbol);
   const listRules = c.n ? book.positions.filter((p) => c.byDesign.includes(p.symbol)).map((p) => base(p.rule)) : rules.map(base);
-  const exits = rules.map((r) => kinds[r] ?? kinds[base(r)]).map((k) => (k === "target_list" ? "target_list" : k ? "broker_stop" : null));
   return { known: true, n: c.n, resting, rearming: c.rearming, missing: c.missing, byDesign: c.byDesign,
     cadence: same(listRules.map((r) => CADENCE[r] ?? null)), ruleExit: same(exits),
-    endPct: endPct !== null && Number.isFinite(endPct) && endPct > 0 ? endPct : null };
+    endPct: end };
 }
 
 const stocks = (n: number) => `${n} stock${n === 1 ? "" : "s"}`;
@@ -99,13 +105,13 @@ export function endLine(f: StopFacts): string {
 /** "How kaibo decides", step 6: the heading and its paragraphs, for the holdings as they are. */
 export function stopSection(f: StopFacts): { h: string; p: string[] } {
   const where = "Positions shows it for each stock.";
-  if (!f.known)
+  if (!f.known && !f.unbooked)
     return { h: "6. A stop order at the broker depends on the rule", p: [
       `This page could not read the holdings just now, so it does not say whether stop orders are at the broker. ${where}`] };
-  if (f.n === 0) {
+  if (f.unbooked || f.n === 0) {
     const rule = f.ruleExit === "target_list" ? ` The rule running now keeps no stop order at the broker: it sells a stock by its list, ${atDecision(f)}.`
       : f.ruleExit === "broker_stop" ? " The rule running now keeps a stop order at the broker for each stock it buys." : ` ${where}`;
-    return { h: "6. A stop order at the broker depends on the rule", p: [`${NAME} held no stocks at the last close.${rule}`,
+    return { h: "6. A stop order at the broker depends on the rule", p: [`${f.unbooked ? "This run's first close is not booked yet, so this page does not say which stocks it holds." : `${NAME} held no stocks at the last close.`}${rule}`,
       ...(f.ruleExit === "target_list" ? [endLine(f)] : [])] };
   }
   if (allByDesign(f))

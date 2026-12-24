@@ -39,6 +39,8 @@ export interface RunCtx {
   /** W-2: what the holdings have at the broker, from the book's own stop state (lib/stopfacts.ts). Absent or not
    *  `known`: the book has not been read, and no page says anything about stop orders. */
   stops?: StopFacts;
+  /** The run's first answers (figures, book, engine) are on their way: what stands on them is still a placeholder. */
+  filling?: boolean;
   /** P7-2 (#1633): the figures are the last visit's (lib/snapshot.ts), read at this time (ms); Home shows them with their
    *  time and an updating mark. Only Home is ever given such figures, and never the safety state (risk, red, meters). */
   asOf?: { at: number; book?: Book | null; series?: SeriesPoint[] | null } | null;

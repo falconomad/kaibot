@@ -15,6 +15,7 @@ import { type StartState, startState, startWords } from "../lib/startstate";
 import { DEST } from "../routes";
 import { RuleExperiment } from "./Experiment";
 import { LimitMeters } from "./LimitMeters";
+import { useHold } from "./Reserve";
 import type { EngineChip } from "../lib/shellstate";
 import { type RunCtx, useRunCtx } from "./Shell";
 import { HomeStatus, NewRunRow, StatusChip } from "./StatusRows";
@@ -27,10 +28,11 @@ const Chevron = () => (
 );
 
 /** "What to know": the facts of the day as rows, then Details. The figures are Home's own (pages/Home.tsx). */
-export function Know({ run, overview, risk, meters, chip, book, events, newer, onShow, spyAt, spyPct, spyGap, vsSpy, vsSame, samePct, capPct, endPct }: {
-  run: Run; overview: Overview; risk: RunCtx["risk"]; meters: RunCtx["meters"]; chip: EngineChip; book: Book | undefined; events: HealthEvent[] | undefined;
+export function Know({ waiting, run, overview, risk, meters, chip, book, events, newer, onShow, spyAt, spyPct, spyGap, vsSpy, vsSame, samePct, capPct, endPct }: {
+  /** a halt or an event may still add a row */ waiting: boolean; run: Run; overview: Overview; risk: RunCtx["risk"]; meters: RunCtx["meters"]; chip: EngineChip; book: Book | undefined; events: HealthEvent[] | undefined;
   newer: Run | null; onShow?: () => void; spyAt: Parameters<typeof vsSpyText>[1]; spyPct: number; spyGap: Parameters<typeof vsSpyText>[3];
   vsSpy: number; vsSame: number | null; samePct: number | null; capPct: number | null; endPct: number | null }) {
+  useHold(waiting);
   return (
     <section className="home-know" aria-labelledby="know-h">
       <div className="home-head"><h2 id="know-h">What to know</h2></div>

@@ -1,7 +1,7 @@
 // The single rule builder's steps, its signals, and every step in one line (the rail, the review, a saved rule). Pure:
 // web and phones. A rule is a Custom profile's settings (custom/model.ts); nothing here is a second set of numbers.
 import type { Capabilities, Settings } from "../custom/contract";
-import { effective, fieldMap, label, netsOff, show } from "../custom/model";
+import { effective, fieldMap, inUse, label, netsOff, same, show } from "../custom/model";
 import { count, fromSettings, sectorName, SECTOR_WORDS, stocksWord, type ListRef } from "../custom/universe";
 import type { RuleFields } from "../../lib/rules";
 import { SIGNAL_IDS, type SignalKey } from "./fields";
@@ -233,8 +233,8 @@ export function figuresLeft(rest: string, card?: number): string[] {
 }
 /** Only what this server's engine reads: a start never carries a setting that a save would drop in silence. */
 export function readable(caps: Capabilities, s: Settings): Settings {
-  const m = fieldMap(caps), own = ownRuleLive(caps);
-  return Object.fromEntries(Object.entries(s).filter(([k, v]) => !!m.get(k)?.live && (k !== "rule" || own || v !== "own_rule")));
+  const m = fieldMap(caps);
+  return Object.fromEntries(Object.entries(s).filter(([k, v]) => inUse(m, k, v)));
 }
 
 export const LIST_WORD = "your stock list";
@@ -242,9 +242,9 @@ export const LIST_WORD = "your stock list";
 export function dropped(caps: Capabilities, s: Settings): string[] {
   const m = fieldMap(caps), kept = readable(caps, s), now = effective(caps, kept), before = new Set(picked(now).map((x) => x.id)), out: string[] = [];
   const own = s.rule === "own_rule" && kept.rule !== "own_rule";
-  if (own) for (const x of picked(s)) if (!before.has(x.id)) out.push(`signal "${signalOf(x.id).title}"`);
+  if (s.rule === "own_rule") for (const x of picked(s)) if (!before.has(x.id)) out.push(`signal "${signalOf(x.id).title}"`);
   for (const [k, v] of Object.entries(s)) {
-    if (k in kept || /^(rule|own_)/.test(k) || v === null || v === now[k]) continue;
+    if (k in kept || (own && k === "rule") || (k.startsWith("own_") && (k !== "own_score" || kept.rule !== "own_rule")) || same(v, now[k])) continue;
     const f = m.get(k);
     out.push(k.startsWith("universe") ? LIST_WORD : f ? `${label(f).toLowerCase()} ${show(f, v)}` : k.replace(/_/g, " "));
   }

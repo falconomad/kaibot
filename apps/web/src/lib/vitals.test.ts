@@ -27,7 +27,7 @@ describe("P7-19 (#1678): the app's speed on this device", () => {
   });
   it("starts after the first screen and sends nothing", async () => {
     expect(mainSrc).toContain('void import("./lib/vitals").then((m) => m.startVitals(), () => null);');
-    expect(liveSrc).toContain("if (overview && !asOf) markPot();");
+    expect(liveSrc).toContain("if (!wait && !asOf) markPot();");
     const src = (await import("./vitals.ts?raw")).default;
     expect(src).not.toMatch(/fetch\(|sendBeacon|XMLHttpRequest|supa|rpc\(/);
   });

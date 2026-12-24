@@ -1,5 +1,5 @@
 import { skipToken, useQuery } from "@tanstack/react-query";
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { markPot } from "../lib/potmark";
 import { Link } from "react-router-dom";
 import { useOnline, useRunCtx } from "../components/Shell";
@@ -26,7 +26,7 @@ import { ExtendedPot, useExtended } from "../components/Extended";
 import { SAME_AMOUNT_NOTE, vsSameText, vsSpyText } from "../lib/marks";
 import { FreshNote } from "../components/Fresh";
 import { ErrorBoundary } from "../components/ErrorBoundary";
-import { Holding, Reserve } from "../components/Reserve";
+import { Holding, InOrder, Reserve } from "../components/Reserve";
 import { DEST } from "../routes";
 import { lagFreshness } from "../lib/ownernotes";
 
@@ -40,12 +40,6 @@ const Lines = lazy(() => import("../components/Lines"));
 const News = lazy(() => import("../components/Lines").then((m) => ({ default: m.News })));
 /** The headline card's height with its count (components/headlines.css), held above the chart on a first visit. */
 const NEWS_BASE_PX = 106;
-/** What Home holds for the late lines on a first visit: the upcoming-earnings card with its title, its line and its
- *  source (components/UpcomingEarnings.tsx), measured: 139 px under 360 px (its line takes three lines), 117 px from 360
- *  to 430 px, 94 px wider. More than the card is a gap under it on that one visit; less would move the page. */
-export const earningsBasePx = (width: number) => (width < 360 ? 139 : 117);
-// #1332 a: Home no longer holds that space on a first visit: the card shows only when it has a date (most days it has
-// none), so a held block was a blank 140 px above the pot. Reserve keeps the late lines' height from the last visit.
 // N10 (#724): "Since you last looked" is its own chunk with its CSS; nothing shows until it loads
 const SinceLastLook = lazy(() => import("../components/SinceLastLook"));
 
@@ -53,8 +47,11 @@ const Chevron = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M9 6 L15 12 L9 18" /></svg>
 );
 
+/** The longest the first figures wait for the book, the line and the engine's record beside them. */
+const FIRST_MS = 2_500;
+
 export function Live() {
-  const { run, runs, overview, overviewError, retryOverview, meters, risk, pickRun, link, asOf } = useRunCtx();
+  const { run, runs, overview, overviewError, retryOverview, meters, risk, pickRun, link, asOf: stored, filling } = useRunCtx();
   const online = useOnline();
   // P7-1 / S7-5 (#1632, #1645): the pot, the chart and the holdings come from the overview, the book and the pot line;
   // the 500 trade rows are only for a replay's "Trades on <last day>" card, so a paper run never asks for them and
@@ -66,12 +63,20 @@ export function Live() {
   const { series, book: bookQ } = useBook(run);
   // P7-2 (#1633): while the shell shows the last visit's figures, the book and the line are the stored ones (with their
   // time on screen) until the live answers land; never mixed with live prices.
+  // The overview may land before the book: the stored book and line stay, under their time, until theirs are here too
+  // (owner, 24 Dec 2026: the holdings went away and came back).
+  const last = useRef(stored);
+  if (stored) last.current = stored;
+  const lines = bookQ.isLoading || series.isLoading;
+  const asOf = stored ?? (lines ? last.current : null);
   const useBookData = bookQ.data ?? asOf?.book ?? undefined;
   const seriesData = series.data ?? asOf?.series ?? undefined;
   // Stakeholder, 19 Nov 2026: between two closes the book is marked at the paper account's prices (lib/marks.ts),
   // asked for every 10 s while the market is open. The book itself keeps its 5-minute cache.
   const mk = useMarks(run, overview);
   const marksNow = asOf ? null : mk.marks;
+  /** Live prices are about to replace the figures: the places that only they fill are kept. */
+  const soon = mk.waiting || (!!asOf && !!mk.marks);
   // #1070: outside the regular session, the latest extended-hours prices, on their own line (never the pot itself)
   const ext = useExtended(run, useBookData);
   const lv = run.level ? LEVELS[run.level] : null;
@@ -82,11 +87,15 @@ export function Live() {
   // #604: the market calendar for the "Next" line, from the market notices' answer when that chunk has fetched it
   // (kb_market_notices `sessions`); never asked for here.
   const calendar = useQuery<{ sessions?: string[] } | null>({ queryKey: ["market-notices"], queryFn: skipToken });
+  const [first, setFirst] = useState(true);
+  useEffect(() => { const t = setTimeout(() => setFirst(false), FIRST_MS); return () => clearTimeout(t); }, []);
   // P7-19 (#1678): when the pot is on the screen with the server's figures (lib/vitals keeps it on this device)
-  useEffect(() => { if (overview && !asOf) markPot(); }, [overview, asOf]);
+  const wait = !overview || (first && !asOf && filling !== undefined && (filling || lines));
+  useEffect(() => { if (!wait && !asOf) markPot(); }, [wait, asOf]);
   if (overviewError) return <ErrorState what="The run overview" error={overviewError} retry={retryOverview} />;
   // The book and the pot line are asked for beside the overview (lib/startup.ts), so they normally land with it.
-  if (!overview) return <PageSkeleton page="home" />; // D7-10 (#1669)
+  // Asked at the same moment, so the page is drawn once, whole; what is later than FIRST_MS comes in on its own.
+  if (wait) return <PageSkeleton page="home" delay={0} />; // D7-10 (#1669)
 
   const v = homeView({ run, runs: runs ?? [], overview, book: useBookData, series: seriesData, marks: marksNow, events: healthCache.data?.events, calendar: calendar.data?.sessions,
     link, stored: !!asOf, range: rangePick, watching: mk.watching, pricesAt: mk.pricesAt });
@@ -103,8 +112,11 @@ export function Live() {
       <ErrorBoundary name="Pot">
       <div className="home-band">
         <section aria-labelledby="pot-h" className="home-hero">
-          <h1 id="pot-h" className="home-label">{run.kind === "replay" ? "Pot at the end of the replay" : newer?.status === "scheduled" ? "Last run (ended)"
+          <div className="home-top"><h1 id="pot-h" className="home-label">{run.kind === "replay" ? "Pot at the end of the replay" : newer?.status === "scheduled" ? "Last run (ended)"
             : ended ? "Paper pot · run ended" : "Paper pot"}</h1>
+            {/* P7-2 (#1633): stored figures always carry their time, and say they are being replaced: beside the name, so
+                nothing moves when the line goes */}
+            {asOf && <span className="muted num home-asof" role="status">{asOfLine(asOf.at, online)}</span>}</div>
           {/* `from`: a change of source (live prices, the engine's row, a close) is not a move of the market: no tint */}
           <div className="hero num"><Tick value={pot} from={src}>{money(pot)}</Tick></div>
           <div className="num home-change">
@@ -112,7 +124,7 @@ export function Live() {
                 that range's change, so the buttons show a result and not only another line */}
             <Tick value={allTime} from={src} className={tone(allTime)}>{signedMoney(allTime)} all time <span className="home-pct">({changePct(pot, run.amount_usd) || "0.0%"})</span></Tick>
             {rangeChange ? <span className={`home-range ${tone(rangeChange.usd)}`} role="status">{signedMoney(rangeChange.usd)} {rangeChange.words} <span className="home-pct">({rangeChange.pct})</span></span>
-              : live && live.dayPnl !== null && <Tick value={live.dayPnl} from={src} className={tone(live.dayPnl)}>{signedMoney(live.dayPnl)} {live.dayLabel} <span className="home-pct">({pctPrecise(live.dayPct ?? 0)})</span></Tick>}
+              : soon ? <span className="sk home-day" aria-hidden="true" /> : live && live.dayPnl !== null && <Tick value={live.dayPnl} from={src} className={tone(live.dayPnl)}>{signedMoney(live.dayPnl)} {live.dayLabel} <span className="home-pct">({pctPrecise(live.dayPct ?? 0)})</span></Tick>}
             {/* #1332 c: the first screen keeps the same amount in SPY; the raw S&P 500 lead (fully invested) is in Details.
                 Only a line without the invested share (before the ledger sent it) still says the S&P 500 lead here. */}
             {vsSame === null && <span className="muted desk-only">{vsSpyText(vsSpy, spyAt, true, end?.spyGap)}</span>}
@@ -120,14 +132,14 @@ export function Live() {
                 one above stays desktop only (the chart's legend has it, with the invested and cash line under it) */}
             {vsSame !== null && <span className="muted home-same" title={SAME_AMOUNT_NOTE}>{vsSameText(vsSame, spyAt, true, end?.spyGap)}</span>}
           </div>
+          <Reserve id="pot" waiting={!!asOf || soon || healthCache.isLoading || (ext.state === "hidden" && !!ext.waiting)}>
           <RunBadges run={run} />
           <FreshNote f={potFresh} what="Pot" />
-          {/* P7-2 (#1633): stored figures always carry their time, and say they are being replaced */}
-          {asOf && <p className="muted num home-asof" role="status">{asOfLine(asOf.at, online)}</p>}
           {run.kind === "paper" && !ended && !asOf && <ExtendedPot v={ext} />}
           {/* N7 (#724): the engine's record is ahead of what the database gave this screen */}
           {run.kind === "paper" && !ended && <FreshNote f={lagFreshness(beat?.detail)} what="Figures" />}
           {next && <Link to={DEST.rule} className="home-next" title={next.text}><svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6 H20 V20 H4 Z M4 10 H20 M8 3 V7 M16 3 V7" /></svg><span><span className="next-full">{next.text}</span><span className="next-short" aria-hidden="true">{next.short}</span></span><Chevron /></Link>}
+          </Reserve>
         </section>
         {/* owner, 23 Dec 2026: the news at the top, beside the pot under its limit from 1,100 px, under the pot below that. A
             halt or a red limit is above it, in the shell's red bar; the pot and today's change stay first (M-5). Its space is
@@ -138,6 +150,7 @@ export function Live() {
             <LimitMeters meters={meters} />
           </div>
         )}
+        {!meters && run.kind === "paper" && <span className="desk-only sk meters-wait" aria-hidden="true" />}
         {run.kind === "paper" && !ended && <Reserve id="news" base={NEWS_BASE_PX}><Suspense fallback={<Holding />}><News viewer="owner" fresh={newsFresh} /></Suspense></Reserve>}
         </div>
       </div>
@@ -160,7 +173,7 @@ export function Live() {
       </section>
       </ErrorBoundary>
 
-      {run.kind === "paper" && <ErrorBoundary name="Holdings"><TopHoldings none={noHoldings(book, bookQ.isError, !ended)} fresh={rowsFresh} from={live?.live ? "live" : live?.engine ? "engine" : "close"} rows={rows} max={book?.positions.length ? null : lv?.maxPositions ?? null} waiting={mk.waiting} /></ErrorBoundary>}
+      {run.kind === "paper" && <ErrorBoundary name="Holdings"><TopHoldings none={noHoldings(book, bookQ.isError, !ended)} fresh={rowsFresh} from={live?.live ? "live" : live?.engine ? "engine" : "close"} rows={rows} max={book?.positions.length ? null : lv?.maxPositions ?? null} waiting={soon} loading={!book && !bookQ.isError} /></ErrorBoundary>}
       </div>
       {/* S7-15 (#1652, audit 7): on the first phone screen the pot, its change and the chart; the notices come after the
           chart and the day's movers, where a late card (S7-17: the earnings card, layout shift 0.13) moves nothing in view.
@@ -170,20 +183,20 @@ export function Live() {
           halt, "No decision today", the experiment and the earnings card the pot had moved under the tab bar. */}
       <div className="home-notices">
       {/* the rows, the details and the note are in Home's second file (components/HomeLow): they stand under the chart */}
-      <ErrorBoundary name="What to know"><Suspense fallback={red ? <p className="banner warn" role="alert">{red} <Link to="/safety">Safety</Link></p> : null}>
-        <Know {...{ run, overview, risk, meters, chip, book, events: healthCache.data?.events, newer, onShow: newer && pickRun ? () => pickRun(newer.id) : undefined,
+      <InOrder parts={[
+      <ErrorBoundary name="What to know"><Suspense fallback={red ? <p className="banner warn" role="alert">{red} <Link to="/safety">Safety</Link></p> : <Holding />}>
+        <Know waiting={!!asOf || (healthCache.isLoading && !red)} {...{ run, overview, risk, meters, chip, book, events: healthCache.data?.events, newer, onShow: newer && pickRun ? () => pickRun(newer.id) : undefined,
           spyAt, spyPct, spyGap: end?.spyGap, vsSpy, vsSame, samePct, capPct: runRule?.capPct ?? null, endPct: endL?.pct ?? null }} />
-      </Suspense></ErrorBoundary>
-      {run.kind === "paper" && !ended && (
-        <Reserve id="since"><ErrorBoundary name="Since you last looked" compact><Suspense fallback={<Holding />}><SinceLastLook run={run} /></Suspense></ErrorBoundary></Reserve>
-      )}
-      <Suspense fallback={null}><Starting run={run} overview={overview} /></Suspense>
-      {/* late blocks keep their space from the first paint (components/Reserve.tsx); on a first visit, the earnings card's
-          own height when it will show (a paper run that is not over) */}
-      {run.kind === "paper" && <Reserve id="lines" base={0}><Suspense fallback={<Holding />}><Lines viewer="owner" earnings={!ended} held={book ? book.positions.map((p) => p.symbol) : undefined} /></Suspense></Reserve>}
+      </Suspense></ErrorBoundary>,
+      run.kind === "paper" && !ended && (
+        <ErrorBoundary name="Since you last looked" compact><Suspense fallback={<Holding />}><SinceLastLook run={run} /></Suspense></ErrorBoundary>
+      ),
+      <Suspense fallback={<Holding />}><Starting run={run} overview={overview} /></Suspense>,
+      run.kind === "paper" && <Suspense fallback={<Holding />}><Lines viewer="owner" earnings={!ended} held={book ? book.positions.map((p) => p.symbol) : undefined} /></Suspense>,
+      note && <Suspense fallback={<Holding />}><Note note={note} /></Suspense>,
+      ]} />
       </div>
 
-      {note && <Suspense fallback={null}><Note note={note} /></Suspense>}
       {run.kind === "replay" && (
         <section className="card" aria-labelledby="last-h">
           <h2 id="last-h">{lastDay ? `Trades on ${day(lastDay.session)}, the last trading day` : "Trades"}</h2>

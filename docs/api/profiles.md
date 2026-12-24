@@ -167,17 +167,59 @@ Notes:
 | level | level | enum | conservative, balanced, aggressive | balanced | guided, flexible, custom | - |
 | universe | stocks | enum | sp500, sectors, list, picked | sp500 | custom | - |
 | universe_sectors | stocks | sectors | 1-11 of XLB XLC XLE XLF XLI XLK XLP XLRE XLU XLV XLY | [] | custom | - |
-| universe_list_id | stocks | list_id | one of the owner's ticker lists | null | custom | - |
-| universe_symbols | stocks | symbols | 1-50 tickers | [] | custom | - |
+| universe_list_id | stocks | list_id | one of the owner's ticker lists, at least 5 S&P 500 stocks (0119) | null | custom | - |
+| universe_symbols | stocks | symbols | 5-50 S&P 500 tickers when `picked` (0119) | [] | custom | - |
 | universe_exclude | stocks | symbols | 0-100 tickers | [] | custom | - |
-| rule | algorithm | enum | trend_momentum, mom_12_1_band | trend_momentum | custom | - |
+| rule | algorithm | enum | trend_momentum, mom_12_1_band, own_rule (0113) | trend_momentum | custom | - |
+| own_signal | algorithm | enum | trend_90, mom_12_1, mom_6_1, near_high, above_avg_100, calm (0113); beats_market, dip_in_trend, low_beta, busy (0115) | trend_90 | custom | - |
+| own_signal_2, own_signal_3 | algorithm | enum | none, or one of the same (0113; the third 0115) | none | custom | - |
+| own_weight, own_weight_2, own_weight_3 | algorithm | number | 1-100 (0115) | 50 | custom | - |
+| own_score | algorithm | enum | place, distance (0115) | place | custom | - |
+| check_price_min | algorithm | number | 5-1000 $ (0115) | null | custom | null (not a net) |
+| check_traded_min | algorithm | number | 50-5000 $m a day (0115) | null | custom | null (not a net) |
+| check_jump_max | algorithm | number | 3-50 % (0115) | null | custom | null (not a net) |
+| check_average | algorithm | enum | none, 50, 100, 200 as text (0115) | none | custom | - |
+| check_near_high | algorithm | number | 1-80 % (0115) | null | custom | null (not a net) |
+| check_rsi_max | algorithm | number | 50-95 (0115) | null | custom | null (not a net) |
+| check_rise_6m | algorithm | bool | (0115) | false | custom | - |
+| checks_needed | algorithm | enum | all, all_but_one, any_3 (0115) | all | custom | - |
+| trade_day | algorithm | enum | mon, tue, wed, thu, fri (0115) | wed | custom | - |
+| new_names_max | algorithm | int | 1-50 (0115) | null | custom | null (not a net) |
 | max_names | algorithm | int | 1-50 | 30 | custom | - |
 | enter_top_pct | algorithm | number | 5-50 | 20 | custom | - |
 | exit_top_pct | algorithm | number | 5-100, >= enter_top_pct | 20 | custom | - |
 | atr_risk_pct | algorithm | number | 0.05-1 | 0.1 | custom | - |
-| schedule | algorithm | enum | weekly, monthly | weekly | custom | - |
+| size_by | limits | enum | same, swings, score (0119) | swings | custom | - |
+| resize_off_pct | limits | number | 1-100 % (0119) | null | custom | null (not a net) |
+| max_traded_pct | limits | number | 0.1-10 % (0119) | null | custom | null (not a net) |
+| schedule | algorithm | enum | weekly, monthly; two_weeks, quarterly (0115) | weekly | custom | - |
 | market_filter | market_filter | bool | | true | flexible, custom | false |
+| market_avg_days | market_filter | enum | 100, 150, 200 as text (0117) | 200 | custom | - |
+| market_fall_pct | market_filter | number | 3-50 (0117) | null | custom | null (not a net) |
+| market_wait_days | market_filter | int | 1-20 (0117) | 1 | custom | - |
+| market_action | market_filter | enum | stop_buying, hold_half, sell_all (0117) | stop_buying | custom | - |
+| market_come_back | market_filter | bool | (0117) | false | custom | - |
+| test_years | algorithm | enum | 2, 5, all as text (0120) | all | custom | - |
+| test_costs | algorithm | enum | low, normal, high (0120) | normal | custom | - |
+| test_pot | algorithm | number | 1000-1000000, step 1000 (0120) | 100000 | custom | - |
+| test_nearby | algorithm | bool | (0120) | false | custom | - |
+| notify_trades | nets | bool | (0120); not a net | false | custom | - |
 | trend_exit | sell | bool (net) | | true | custom | false |
+| stop_loss_pct | sell | number | 1-50 (0114) | null | custom | null (not a net) |
+| take_profit_pct | sell | number | 2-500 (0114) | null | custom | null (not a net) |
+| stop_swings | sell | number | 0.5-20 normal days' moves (0116) | null | custom | null (not a net) |
+| break_even_pct | sell | number | 1-200 (0116) | null | custom | null (not a net) |
+| trailing_stop_pct | sell | number | 1-50 (0116) | null | custom | null (not a net) |
+| max_hold_days | sell | int | 2-750 (0116) | null | custom | null (not a net) |
+| min_hold_days | sell | int | 2-250, <= max_hold_days (0116) | null | custom | null (not a net) |
+| trend_exit_days | sell | enum | 50, 100, 200 as text (0116) | 100 | custom | - |
+| rebuy_wait_days | algorithm | int | 1-250 (0118) | null | custom | left out (not a net) |
+| stop_sell_part | sell | enum | all, half (0118) | all | custom | - |
+| profit_sell_part | sell | enum | all, half, third (0118) | all | custom | - |
+| week_loss_pct | limits | number | 1-40 (0118) | null | custom | null (not a net) |
+| month_loss_pct | limits | number | 1-60 (0118) | null | custom | null (not a net) |
+| losing_sales_max | limits | int | 2-20 (0118) | null | custom | left out (not a net) |
+| orders_max | limits | int | 1-120 (0118) | 120 | custom | - |
 | run_end_pct | sell | number (net) | 2-100 | by level 13/21/27 | custom | null |
 | max_name_pct | limits | number (net) | 1-100 | by level 10/15/20 | custom | null |
 | max_exposure_pct | limits | number | 0-100 | by level 30/60/100 | custom | - |
@@ -203,13 +245,47 @@ long only, no leverage; every change logged; the owner's Stop and sell button.
 ## Custom's stocks, rule and replays (0107, #1909)
 
 - Live since 0107: `universe` (`sp500` or `sectors`), `universe_sectors`, `universe_exclude`, `rule`, `enter_top_pct`,
-  `exit_top_pct`, `atr_risk_pct`, `schedule`, `trend_exit`, `daily_loss_pct`. `universe` no longer offers `list` and
-  `picked`: a save with them is `22023` (hint `universe`). `universe_list_id` and `universe_symbols` are not live.
+  `exit_top_pct`, `atr_risk_pct`, `schedule`, `trend_exit`, `daily_loss_pct`. `list` and `picked` came with 0119.
 - `daily_loss_pct` (Product, 22 Dec): starts **on** at the level's own daily stop (0.75, 1.5 or 3 %), as every run has
   today. It stops new buys for the rest of the day and sells nothing; three such days in 14 pause the run. null is off,
   a net like the others (`nets_off`, typed confirmation), and then really off, on paper.
 - A run keeps its rule while it holds that rule's stocks: with another `rule` saved the next session buys nothing and
   says so (`halt` kind `config`, "start a new run to change the rule"). Say this next to the control.
+- The owner's own rule (0113, one builder): with `rule = own_rule` the stocks are ranked by `own_signal`, or by the mean
+  of the two ranks when `own_signal_2` is not `none`. With another rule both are kept and not used. The same signal
+  twice is `22023` (hint `own_signal_2`). It may start without a passed test, as everything in Custom: label it
+  "not tested" or "did not pass". Before 0113 the settings are not in the registry, so the screens hide them.
+- Stop loss and take profit (0114): off (null) by default, for every rule. Checked on each day's close against the average
+  price paid; the whole holding is sold near the next close, so the loss can be larger than the level: say so next to
+  the control. Not nets: off needs no typed confirmation. Before 0114 they are not in the registry.
+- The own rule's further settings (0115): the shares are divided by their sum, so show them as shares of 100. The checks
+  stop buys only; a stock already held is never sold for one. Signals, shares and checks are read only with
+  `rule = own_rule`; `schedule`, `trade_day` and `new_names_max` count for every rule. `trade_day` is the day the orders go
+  out and counts only with `weekly` and `two_weeks`. The same signal twice is `22023` (hint `own_signal_2` or `_3`).
+- More exits (0116), for every rule, judged like the stop loss. `min_hold_days` holds back the ranking only: every stop
+  still sells. `trend_exit_days` has no effect with `mom_12_1_band`. A shortest time above the longest is `22023` (hint
+  `min_hold_days`).
+- A weak market (0117), for every rule. `market_avg_days` counts only while `market_filter` is on; `market_fall_pct` counts
+  also with it off. `sell_all` is checked every evening, `hold_half` at the rule's own decision days: say so.
+- Part sales and limits on new buys (0118), for every rule. After a stop sold half, the stops start again from that day's
+  close and the next one sells the rest; take profit sells its part once. What a part sale left is not resized. The
+  three pauses (`week_loss_pct`, `month_loss_pct`, `losing_sales_max`) and `orders_max` hold back buys, never a sale; `losing_sales_max` counts a
+  holding once, when its last share is sold.
+- The owner's stocks (0119): with `universe = 'list'` the save copies the list's stocks into `settings.universe_symbols`
+  (whatever the client sent there), and the engine reads only that copy. A later change or deletion of the list changes no
+  run; "Save again to take over the changes" is the truth to show. Saving when the list has changed makes a new version;
+  when it has not, nothing changes. `22023` with a sentence to show as it is (hint `universe_list_id` or
+  `universe_symbols`): a stock outside the S&P 500 (Kaibo has no daily prices for it), or fewer than 5 after
+  `universe_exclude`. A list that was deleted must be chosen anew at the next save. The bands count within the list.
+- Sizes (0119), for every rule. `same`: what may be invested divided by `max_names`. `score`: 1.5 to 0.5 of that part, by
+  place. With both, `atr_risk_pct` is not used: hide it or say so. Every limit still cuts. `resize_off_pct` null: the
+  rule's own way (even weeks, 10%). `max_traded_pct` cuts no buy below $50,000 (0.1% of the $50m every stock trades).
+- How the test is run (0120): `test_*` change the test on past prices only, never a run. They are part of the version, so
+  another option is a new version and another look; each run and each nearby setting is one trial row. "2 years" are the
+  last two of the test's window (it ends with 2024), not the two just past.
+- `notify_trades` (0120): one push per session of a run that bought or sold something, naming the stocks (up to 20 a side);
+  side runs too, called simulated. The version in force at the session's open decides. For the main run it goes only to
+  phones with "Each order" switched off (the others get each order already). Without a subscribed phone nothing is sent.
 - `kb_profile_trials(p_id: number)` -> `ProfileTrial[]`, newest version first; Custom only (others: `[]`).
 - `kb_profile_test_now(p_id: number, p_version: number)` -> `{version, state: "waiting"}`: "Test it" for a version
   that is `not_tested`, once. It is queued, not started: the Mac takes the queue once each weekday, up to 3 a day. `55000`: already sent to its test; `P0002`: no such Custom version.
@@ -231,7 +307,18 @@ export interface ProfileTrial {
     window?: { from: string; to: string }; cagr_pct?: number | null; spy_same_amount_cagr_pct?: number | null;
     spy_cagr_pct?: number | null; max_drawdown_pct?: number | null; daily_sharpe_ann?: number | null;
     exposure_pct?: number | null; trades?: number; stocks_without_a_sector_left_out?: number;
+    hand_picked?: number; exploratory?: string; // a list or picked stocks: how many, and the sentence to show with it
+    // trades: purchases of a new stock. All below since 0120; an older result has none of them
+    options?: { years: "2" | "5" | "all"; costs: "low" | "normal" | "high"; pot: number };
+    spy_same_amount_max_drawdown_pct?: number | null; // like max_drawdown_pct: percent, 0 or above
+    curve?: { date: string; rule: number; spy_same_amount: number }[]; // both 100 at the first point, then month ends
+    nearby?: { // only with test_nearby. A range, never which setting did best: do not offer one
+      tried: { setting: "max_names" | "enter_top_pct"; value: number }[]; ran: number; beat_spy: number;
+      cagr_pct: { lowest: number; highest: number } | null; max_drawdown_pct: { lowest: number; highest: number } | null;
+      missing?: string; // why fewer ran than are named in `tried`
+    };
   };
+  looks?: number | null; // 0120: configurations of this profile tried when this test ended, nearby ones too; null before
 }
 ```
 

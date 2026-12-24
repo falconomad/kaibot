@@ -46,6 +46,10 @@ describe("the last visit's figures at start", () => {
       client.setQueryData(["overview", 7], { ...emptyOverview(run), daily });
     });
     await settle(20);
+    // the book and the line are still the stored ones: they stay, under their time, until the live ones are here
+    expect(page()).toContain("updating");
+    await act(async () => { client.setQueryData(["book", 7], null); client.setQueryData(["equity_series", 7], []); });
+    await settle(20);
     expect(page()).not.toContain("updating");
     expect(page()).toContain("Run ended by a limit");
   });

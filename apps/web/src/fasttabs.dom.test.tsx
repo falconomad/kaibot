@@ -116,7 +116,7 @@ describe("a change of tab", () => {
   });
 
   it("leaves a long list's rows below the first screen to the browser until they are near", () => {
-    expect(css).toContain(":is(.rows, .lc) > :nth-child(n+6) { content-visibility: auto; contain-intrinsic-block-size: auto 88px; }");
+    expect(css).toContain(":is(.rows, .lc) > :nth-child(n+21) { content-visibility: auto; contain-intrinsic-block-size: auto 61px; }");
   });
 
   it("only a push or a Back uses the browser's page transition", () => {

@@ -131,7 +131,7 @@ describe("the tick never moves the layout", () => {
 describe("rows are memoised", () => {
   it("Home's holding rows and Positions' open rows are memo components fed with primitives", () => {
     expect(homeSrc).toMatch(/const HoldRow = memo\(function HoldRow/);
-    expect(homeSrc).toMatch(/<HoldRow key=\{r\.key\} r=\{r\}/);
+    expect(homeSrc).toMatch(/<HoldRow key=\{i\} r=\{r\}/);
     expect(homeSrc).toMatch(/\}, \(a, b\) => JSON\.stringify\(a\) === JSON\.stringify\(b\)\);/);
     expect(posSrc).toMatch(/const OpenRow = memo\(function OpenRow/);
     expect(posSrc).toMatch(/const openSheet = useCallback\(/);

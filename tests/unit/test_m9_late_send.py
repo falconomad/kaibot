@@ -128,10 +128,10 @@ def test_a_late_send_buys_nothing_while_the_market_filter_is_off_and_the_buys_st
     carry-over sends them on the first session the filter is on again, checked against cash and caps as any carry."""
     h = Days(data, tmp_path, no_window={fill})
     to_the_window(h, fill + 1)
-    real = daily.market_on
-    monkeypatch.setattr(daily, "market_on", lambda spy: False)
+    real = daily.market_weak
+    monkeypatch.setattr(daily, "market_weak", lambda rule, view: True)
     window(h, fill + 1)
-    monkeypatch.setattr(daily, "market_on", real)
+    monkeypatch.setattr(daily, "market_weak", real)
     (late,) = late_sends(h)
     assert late["late"]["risk_off"] is True and not [t for t in late["targets"] if t[2] in ("buy", "resize")]
     assert late["late"]["due"] and set(late["late"]["skipped"].values()) == {"market filter off"}
