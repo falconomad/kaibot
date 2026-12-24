@@ -23,7 +23,7 @@ export function profileErrorWords(e: unknown): string {
     case "KB428": return hint === "replace main run" ? "type replace main run to confirm" : "a safety net is off: confirm with the two words turn off";
     case "KB409": return `the profile was saved somewhere else in the meantime (now version ${hint || "newer"}); look again and retry`;
     case "55000": return hint === "side_runs" ? `side runs start once ${NAME}'s evening simulation is running`
-      : hint === "market_filter" ? "a run without the market filter waits until that idea has been tested"
+      : hint === "market_filter" ? "a run without the market filter waits until that idea has been tested. Switch the filter on to start now"
       : hint === "profile" ? "this profile already has a side run"
       : said; // several refusals share this code without a hint (a side run that is over, a profile in use): the server's own words
     case "23505": return hint === "name" ? "another profile already has this name" : said;

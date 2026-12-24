@@ -91,7 +91,7 @@ export function LevelPage({ kind, s, back }: { kind: "guided" | "flexible"; s: P
   const [asking, setAsking] = useState(false);
   // desktop: everything else stands open in its right column; on a phone it is a row that opens it
   const wide = useLayout() === "wide", [rest, setRest] = useState(false);
-  const nets = <NetRows level={level} kind={kind} yours={kind === "flexible" ? ["market_filter"] : []} />;
+  const nets = <NetRows level={level} kind={kind} yours={kind === "flexible" ? ["market_filter"] : []} off={kind === "flexible" && !filterOn ? ["market_filter"] : []} />;
   const live = filterLive(s.caps.data);
   const off = kind === "flexible" && !filterOn;
   const settings = levelSettings(kind, level, filterOn);
@@ -119,7 +119,7 @@ export function LevelPage({ kind, s, back }: { kind: "guided" | "flexible"; s: P
                 <span id="pf-mf-d" className="lc-sub">{filterText(live, filterOn)}</span>
                 {off && <RunBadge kind="filter" />}</span>
               <button type="button" role="switch" className="kb-tog" aria-checked={filterOn} aria-labelledby="pf-mf-h" aria-describedby="pf-mf-d"
-                disabled={!live} onClick={() => { if (filterOn) setAsking(true); else setFilterOn(true); }}>
+                disabled={!live} onClick={() => { if (filterOn) setAsking(true); else { setFilterOn(true); if (s.start.isError) s.start.reset(); } }}>
                 <span aria-hidden="true" />
               </button>
             </div>

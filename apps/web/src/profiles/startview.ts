@@ -56,7 +56,7 @@ export function startView(s: ProfileStart, role: RunRole | null, disabled = fals
     /** [the bold part, the rest] */
     warn: replacing ? [what, held || s.unread ? " Its record stays readable; it cannot be resumed." : ""] as const : null,
     waiting: s.waiting ? [`A new run is already waiting for ${NAME}`, ` (sent ${timeBoth(s.waiting.ts)}). It starts when ${NAME} picks it up; a second one is not sent.`] as const : null,
-    error: s.start.isError ? said(e, `The new run was not confirmed: ${e instanceof Error ? e.message : String(e)}. Press again to retry; the same request is queued only once.`) : null,
+    error: s.start.isError ? (e as { code?: unknown } | null)?.code === "refused" ? `The run was not started: ${(e as unknown as Error).message}.` : said(e, `The new run was not confirmed: ${e instanceof Error ? e.message : String(e)}. Press again to retry; the same request is queued only once.`) : null,
     needPot: s.amount !== null && !inRange(s.amount) ? "The pot must be $1,000 to $100,000." : s.amount === null && !(s.current && s.book.isPending) ? "Type the pot to start with: $1,000 to $100,000." : null,
     when: s.current || role !== "main" || unsure ? null : `${NAME} starts it at the next open. If the market is open now, it starts within a few minutes.`,
   };

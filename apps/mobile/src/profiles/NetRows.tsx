@@ -31,7 +31,7 @@ export function NetTag({ g, lock = false, grey = false, children }: { g: GroupId
     </View>
   );
 }
-export function NetRows({ level, yours = [] }: { level: Level; yours?: string[] }) {
+export function NetRows({ level, yours = [], off = [] }: { level: Level; yours?: string[]; off?: string[] }) {
   const t = useTheme();
   return (
     <View style={{ gap: t.space[3] }}>
@@ -39,8 +39,8 @@ export function NetRows({ level, yours = [] }: { level: Level; yours?: string[] 
         <GroupCard key={g.id} g={g.id} icon={GROUP_ICON[g.id]} title={g.title}>
           <View>{g.rows.map((r) => (
             <View key={r.key} accessible style={{ borderTopWidth: 1, borderTopColor: t.c.line, paddingVertical: t.space[3], gap: 2 }}>
-              <View style={{ flexDirection: "row", justifyContent: "space-between", gap: t.space[3] }}><T size="sm" weight="600" style={{ flex: 1 }}>{r.name}</T><T size="sm" weight="600" style={{ textAlign: "right", flexShrink: 1, maxWidth: "55%" }}>{yours.includes(r.key) ? "yours" : r.value(level)}</T></View>
-              <T size="cap" tone="text2">{r.sentence}</T>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", gap: t.space[3] }}><T size="sm" weight="600" style={{ flex: 1 }}>{r.name}</T><T size="sm" weight="600" style={{ textAlign: "right", flexShrink: 1, maxWidth: "55%" }}>{off.includes(r.key) ? "off" : r.value(level)}</T></View>
+              <T size="cap" tone="text2">{off.includes(r.key) ? r.offSentence ?? r.sentence : r.sentence}</T>
               {yours.includes(r.key) ? <NetTag g={g.id}>yours to set</NetTag> : r.unused ? <NetTag g={g.id} grey>{r.unused}</NetTag> : g.id === "nets" ? <NetTag g="nets" lock>On · locked</NetTag> : null}
             </View>
           ))}</View>

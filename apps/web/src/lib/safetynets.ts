@@ -23,6 +23,8 @@ export interface NetRow {
   unused?: string;
   /** acts for the main run only (Backup guard, Last-resort stop) */
   mainOnly?: boolean;
+  /** what a row the owner can set says while it is off */
+  offSentence?: string;
 }
 
 export interface NetGroup { id: GroupId; title: string; rows: NetRow[] }
@@ -40,6 +42,7 @@ export const GROUPS: NetGroup[] = [
     { key: "atr_risk_pct", name: "Risk per stock", sentence: "The most one ordinary day of a stock may move the pot.", value: fixed("0.1% of the pot"), shield: false },
     { key: "schedule", name: "How often it decides", sentence: "Once a week, after the close.", value: fixed("weekly"), shield: false },
     { key: "market_filter", name: "Market filter", sentence: "Buys only while SPY is above its 200-day average.", value: fixed("on"), shield: true,
+      offSentence: `Off: ${NAME} keeps buying while SPY is below its 200-day average.`,
       risk: `Without it, ${NAME} keeps buying while SPY is below its 200-day average, as in the falls of 2008 and 2022.` },
   ] },
   { id: "sells", title: "When it sells", rows: [

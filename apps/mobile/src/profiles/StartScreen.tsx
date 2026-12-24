@@ -86,11 +86,11 @@ function LevelScreen({ kind, s, back }: { kind: "guided" | "flexible"; s: Profil
         <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[3], paddingVertical: 11, paddingHorizontal: 14, borderWidth: 1, borderColor: t.c.line, borderRadius: 20, backgroundColor: t.c.surface }}>
           <CardChip icon={`${SHIELD} ${filterOn ? "M8.5 12 L11 14.5 L15.5 9.5" : "M4 4 L20 20"}`} tone={filterOn ? "green" : "amber"} />
           <View style={{ flex: 1, gap: t.space[1] }}><View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><T size="sm" weight="600">Market filter</T><T size="cap" tone="text2">{filterText(live, filterOn)}</T></View>{!filterOn && <RunBadge kind="filter" />}</View>
-          <Toggle on={filterOn} name={`Market filter. ${filterText(live, filterOn)}`} disabled={!live} onChange={(on) => { if (on) setFilterOn(true); else setAsking(true); }} />
+          <Toggle on={filterOn} name={`Market filter. ${filterText(live, filterOn)}`} disabled={!live} onChange={(on) => { if (on) { setFilterOn(true); if (s.start.isError) s.start.reset(); } else setAsking(true); }} />
         </View>
       )}
       <StartFooter s={s} intent={{ kind, settings: levelSettings(kind, level, filterOn) }} />
-      <Sheet open={rest} onClose={() => setRest(false)} title={netsLocked(kind)}><T tone="text2">{`${REST}.`}</T><NetRows level={level} yours={kind === "flexible" ? ["market_filter"] : []} /></Sheet>
+      <Sheet open={rest} onClose={() => setRest(false)} title={netsLocked(kind)}><T tone="text2">{`${REST}.`}</T><NetRows level={level} yours={kind === "flexible" ? ["market_filter"] : []} off={kind === "flexible" && !filterOn ? ["market_filter"] : []} /></Sheet>
       <Sheet open={asking} onClose={() => setAsking(false)} title={FILTER_ASK.title} footer={<><Button full primary label={FILTER_ASK.keep} onPress={() => setAsking(false)} /><Button full label={FILTER_ASK.off} onPress={() => { setFilterOn(false); setAsking(false); }} /></>}>
         <T>{FILTER_ASK.text(level)}</T>
       </Sheet>
