@@ -128,3 +128,16 @@ An independent validator read the file and the code on made-up data. No run of t
 3. **How easily luck meets the primary metric.** In a toy simulation without any true difference in spread, the mark was
    met by luck about 20% of the time, and 41% to 55% when the ensemble's runs are merely less noisy, which averaging
    three scores makes likely. "Not rejected" is therefore weak evidence, and the report on the result must say so.
+
+## Amendment 2 (24 Dec 2026, backend-quant, after the first run, before the repeat): one repeat on a corrected store
+
+Written with the first run's result known (`docs/research/engine_audit/2026_12_strategy_tests/`).
+
+1. **Why.** The store's split check had read a late volume correction of 22 December 2026 as a split dispute. Five keys
+   (NFLX, AMT, XLU, AKAM@2026-11-05, BRK.B@2026-11-05) were therefore never bought in any year of the first run. The
+   fault is in the data check, not in the rule. The corrected check is commit 19fad526; it changes `split_basis_days`
+   of these five to 0 and removes the newest sessions from three older disputes, and nothing else in the store.
+2. **What is repeated.** The same command, code, window (to 2024-12-31), costs, neighbours and marks, once.
+3. **How it counts.** Every run is logged again in the same trial registry.
+4. **It cannot rescue the rule.** The rule goes on only if it passes in **both** runs. A rejection or a failed gate in the
+   first run stands, whatever the repeat shows. Both results are reported.

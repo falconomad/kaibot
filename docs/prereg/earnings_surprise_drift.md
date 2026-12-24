@@ -216,3 +216,16 @@ An independent validator read the file and the code on made-up data. No run of t
 3. **S4's spread.** Runs that count 0 configurations (costs, fills, reference) no longer log an active-return Sharpe, so
    the spread S4 measures comes from counted configurations only. Near copies of one run would have made that spread
    smaller and S4 easier. The filter's one counted row is the only one of this run that enters it.
+
+## Amendment 3 (24 Dec 2026, backend-quant, after the first run, before the repeat): one repeat on a corrected store
+
+Written with the first run's result known (`docs/research/engine_audit/2026_12_strategy_tests/`).
+
+1. **Why.** The store's split check had read a late volume correction of 22 December 2026 as a split dispute. Five keys
+   (NFLX, AMT, XLU, AKAM@2026-11-05, BRK.B@2026-11-05) were therefore never bought in any year of the first run. The
+   fault is in the data check, not in the rule. The corrected check is commit 19fad526; it changes `split_basis_days`
+   of these five to 0 and removes the newest sessions from three older disputes, and nothing else in the store.
+2. **What is repeated.** The same command, code, window (to 2024-12-31), costs, neighbours and marks, once.
+3. **How it counts.** Every run is logged again in the same trial registry.
+4. **It cannot rescue the rule.** The rule goes on only if it passes in **both** runs. A rejection or a failed gate in the
+   first run stands, whatever the repeat shows. Both results are reported.
