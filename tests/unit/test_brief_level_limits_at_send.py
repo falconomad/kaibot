@@ -14,6 +14,7 @@ from datetime import timedelta
 
 import pytest
 from test_a6_r6_1_book_at_send import _fake
+from test_live_daily import sales_fill_at_once
 from test_presend_gate import NOW, POL, Quoted, data  # noqa: F401  (the module's fixture)
 
 import kaibot.strategies.momentum as mom
@@ -132,17 +133,7 @@ def _run(data, level, path, refuse=None, prompt=False, move=None):  # noqa: F811
 
         h.broker.submit = submit
     if prompt:
-        sent = h.broker.submit
-
-        def filled(req):
-            got = sent(req)
-            if req.side == "sell":
-                o, now = h.broker.orders[got["id"]], h.clock()
-                px = h.quoted(data.index_of(now.astimezone(NY).date()), req.symbol)
-                h.broker._fill(o, o, float(o["qty"]), px, now)
-            return got
-
-        h.broker.submit = filled
+        sales_fill_at_once(h, h.quoted)
     peak, mark = [], h.mark
 
     def seen(i):
