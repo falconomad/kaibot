@@ -14,7 +14,7 @@ import { Act, InPage, Problem, Title, WayIn } from "./Card";
 const asked = new Map<string, Promise<string | null>>();
 
 export function OpenLink() {
-  const { state, verifyLink } = useAuth();
+  const { state, entering, verifyLink } = useAuth();
   const q = useLocalSearchParams<Record<string, string>>();
   const search = new URLSearchParams(Object.entries(q).filter(([, v]) => typeof v === "string")).toString();
   const [turn, setTurn] = useState(0), [answer, setAnswer] = useState<{ err: string | null } | null>(null);
@@ -28,7 +28,7 @@ export function OpenLink() {
     return () => { on = false; };
   }, [out, bare, search, verifyLink, turn]);
   // back to the page that was open, or on to the first one
-  const to = state.kind === "signedIn" ? "/" : !out || bare || (answer && !answer.err) ? "/sign-in" : null;
+  const to = state.kind === "signedIn" ? "/" : !out || bare || (answer && !answer.err && !entering) ? "/sign-in" : null;
   useEffect(() => { if (to) router.dismissTo(to); }, [to]);
   return (
     <WayIn glow><InPage>

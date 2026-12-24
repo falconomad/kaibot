@@ -65,6 +65,20 @@ everything off. This spec adds direction, an exit, one shared element, and a ske
   Chromium check that the header and tab bar have no running animation during a navigation, that a tap on Pause
   buying 50 ms after a navigation reaches the button, and that with reduced motion `document.getAnimations()` is empty.
 
+### Signing in and out (owner, 24 Dec 2026)
+
+Built in `apps/web/src/lib/door.ts` and `navtransitions.css`; the phone app fades its pages the same way.
+
+| Moment | What the user sees | Time |
+|---|---|---|
+| **Sign out**, at the tap | the page dims at once; after 320 ms "Signing out…" shows under it, or why it did not work | until the session has ended |
+| **Sign out**, then | the dashboard steps back and fades, sign-in's light sweeps in, the card rises | 240 ms, then 440 ms |
+| **Email to code to authenticator code** | the card stays where it is, its words cross-fade and its height follows | 240 ms |
+| **Sign in** | the card stays, "Checking…", until the server has answered; then it lifts away, its light fades, and the dashboard is there. No loading page between | 440 ms |
+
+A tapped Sign out also resets the address, so the next sign-in opens Home. Reduced motion: the same pages, without the motion.
+The e-mail's link starts a new page load in the browser, so it has the start's own frame, not this movement.
+
 ## 2. Skeletons per page (D7-10)
 
 ### When a skeleton shows

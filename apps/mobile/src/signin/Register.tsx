@@ -2,7 +2,7 @@
 // with the one-time code makes the account. The database refuses the account anyway without an open invite for that
 // address, so this page decides nothing.
 import { router, useLocalSearchParams } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { REGISTER_LEAD } from "@kaibot/shared/signinwords";
 import { useAuth } from "../auth";
 import { Button } from "../ui/Button";
@@ -15,7 +15,10 @@ const LEAD = REGISTER_LEAD.replace("a link to finish", "a code to finish");
 const toSignIn = () => { if (router.canGoBack()) router.back(); else router.replace("/sign-in"); };
 
 export function Register() {
-  const { register } = useAuth();
+  const { register, state } = useAuth();
+  // registered, and not the owner: the member's page, the second factor and "not your account" are all the sign-in page's
+  const on = state.kind === "member" || state.kind === "notOwner" || state.kind === "needsSecondFactor";
+  useEffect(() => { if (on) router.dismissTo("/sign-in"); }, [on]);
   const q = useLocalSearchParams<{ invite?: string; code?: string }>();
   const [code, setCode] = useState(() => String(q.invite ?? q.code ?? "").trim().slice(0, 40)), [name, setName] = useState(""), [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false), [sent, setSent] = useState(false), [err, setErr] = useState<string | null>(null);
@@ -29,7 +32,7 @@ export function Register() {
   };
   if (sent)
     return (
-      <WayIn glow><InPage>
+      <WayIn glow><InPage step="code">
         <Title>Check your email</Title>
         <T tone="text2">{`We sent a code to ${email.trim()}. Type it here to finish registering. After that, sign in any time with your email on the sign-in page.`}</T>
         <CodeEntry email={email} action="Finish registering" />

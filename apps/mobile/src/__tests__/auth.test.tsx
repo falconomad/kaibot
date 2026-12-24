@@ -63,6 +63,41 @@ describe("the e-mail and its code", () => {
     await press("Use a different email");
     expect(await codeWaits()).toBeNull();
   });
+  test("the session ends before the server has answered: the card is not left busy", async () => {
+    const o = fakeClient({ rpc: { kb_claim_owner: true } }), answer = o.client.rpc;
+    let say = () => {};
+    const asked = new Promise<void>((r) => { say = r; });
+    (o.client as { rpc: unknown }).rpc = async (...a: Parameters<typeof answer>) => { await asked; return answer(...a); };
+    await start(o);
+    await type("Email", "owner@example.com");
+    await press("Email me a code");
+    await type("Code from the email", "123456");
+    await press("Sign in");
+    await waitFor(() => expect(o.auth.verifyOtp).toHaveBeenCalled());
+    expect(screen.queryByText("one moment")).toBeNull();
+    expect(screen.getByRole("button", { name: "Checking…" })).toBeTruthy();
+    expect(lit()).toBe(true);
+    await act(async () => { o.emit("SIGNED_OUT", null); });
+    expect(screen.queryByRole("button", { name: "Checking…" })).toBeNull();
+    say();
+  });
+  test("the way in is one movement: the card stays, busy, until the server has said whose dashboard it is", async () => {
+    const o = fakeClient({ rpc: { kb_claim_owner: true } }), answer = o.client.rpc;
+    let say = () => {};
+    const asked = new Promise<void>((r) => { say = r; });
+    (o.client as { rpc: unknown }).rpc = async (...a: Parameters<typeof answer>) => { await asked; return answer(...a); };
+    await start(o);
+    await type("Email", "owner@example.com");
+    await press("Email me a code");
+    await type("Code from the email", "123456");
+    await press("Sign in");
+    await waitFor(() => expect(o.auth.verifyOtp).toHaveBeenCalled());
+    expect(screen.queryByText("one moment")).toBeNull();
+    expect(screen.getByRole("button", { name: "Checking…" })).toBeTruthy();
+    expect(lit()).toBe(true);
+    await act(async () => { say(); });
+    expect(await screen.findByText("inside")).toBeTruthy();
+  });
   test("the code is asked for an account that exists, checked as an e-mail code, and opens the app", async () => {
     const o = await start();
     await type("Email", " owner@example.com ");

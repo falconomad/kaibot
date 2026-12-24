@@ -24,3 +24,25 @@
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
+
+/* ---------- signing in and out (lib/door.ts, <html data-door>) ----------
+   The whole screen takes part, and the sign-in card is a layer of its own. One page is gone before the next is read: no words over words. Transform and opacity only. The arriving page
+   is live in its layer: sign-in's light makes its sweep while the dashboard steps back. */
+:root[data-door] .center > .card { view-transition-name: kb-door; }
+@keyframes kb-door-back { to { opacity: 0; transform: scale(.97); } }
+@keyframes kb-door-rise { from { opacity: 0; transform: translateY(24px) scale(.98); } }
+@keyframes kb-door-lift { to { opacity: 0; transform: translateY(-16px) scale(1.02); } }
+:root[data-door=out]::view-transition-old(root) { animation: kb-door-back var(--d-move) var(--ease-out) both; z-index: var(--z-raised); }
+:root[data-door=out]::view-transition-new(kb-door) { animation: kb-door-rise var(--d-spring) var(--ease) var(--d-base) both; }
+:root[data-door=in]::view-transition-old(root) { animation: kb-vt-out var(--d-slow) var(--ease) var(--d-fast) both; z-index: var(--z-raised); }
+:root[data-door=in]::view-transition-old(kb-door) { animation: kb-door-lift var(--d-base) var(--ease-out) both; }
+:root[data-door=step]::view-transition-group(kb-door) { animation-duration: var(--d-move); animation-timing-function: var(--ease); }
+:root[data-door=step]::view-transition-old(kb-door) { animation-duration: var(--d-move); }
+:root[data-door=step]::view-transition-new(kb-door) { animation-duration: var(--d-move); }
+
+/* Sign out was tapped: the page steps back at once, and a line says why if it takes longer (lib/leaving.ts) */
+.shell { transition: opacity var(--d-base) var(--ease); }
+:root[data-leaving] .shell { opacity: .5; }
+.leaving { position: fixed; z-index: var(--z-toast); inset: auto 0 calc(var(--sp-8) * 3 + env(safe-area-inset-bottom)); display: flex; justify-content: center; padding: 0 var(--sp-4); pointer-events: none; }
+.leaving > span { padding: var(--sp-3) var(--sp-5); border: 1px solid var(--rule); border-radius: var(--r-pill); background: var(--surface); animation: kb-fade var(--d-base) var(--ease) var(--d-slow) both; }
+:root:not([data-leaving]) .leaving:not([data-failed]) { display: none; }
