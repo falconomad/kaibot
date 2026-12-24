@@ -52,7 +52,7 @@ export function RunMenu({ open, onClose, run, runs, pickRun, overview }: RunMenu
         <ListCard label="Side runs">{active.map((r) => <SideRow key={r.id} r={r} open={() => go(`/side/${r.id}`)} />)}</ListCard></>}
       {!live && <T size="sm" tone="text2">{active.length ? "The evening simulation has not run for a week. These side runs keep their last figures until it runs again." : "Side runs, simulated each evening next to your main run: coming soon."}</T>}
       <View style={{ gap: t.space[2] }}>
-        <Button full primary label="+ Add a profile" onPress={() => go("/start")} />
+        <Button full primary label="Add a profile" icon={<Icon d="plus" size={18} color={t.c.onMain} />} onPress={() => go("/start")} />
         {cur.kind === "custom" && cur.profileId ? <Button full label={`Edit settings of ${run.label ?? `Run ${run.id}`}`} onPress={() => go(`/profiles/custom/${cur.profileId}`)} /> : null}
       </View>
     </Sheet>

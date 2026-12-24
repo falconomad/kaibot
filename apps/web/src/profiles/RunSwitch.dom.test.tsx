@@ -95,7 +95,7 @@ describe("the switcher", () => {
     expect(rows[1].textContent).toContain("Safety nets off · 1");
     expect(rows[0].querySelector(".kb-badge")).toBeNull();
     expect(rows[0].textContent).toMatch(/[+−]\$[\d,.]+ (today|on \w{3} \d+ \w{3})/);
-    expect(all<HTMLButtonElement>("button").some((b) => b.textContent === "+ Add a profile")).toBe(true);
+    expect(all<HTMLButtonElement>("button").some((b) => b.textContent === "Add a profile")).toBe(true);
   });
 
   it("while the Custom wizard is open the pill reads Custom · new in the Custom hue", async () => {
