@@ -27,7 +27,7 @@ export function SafetyFallback({ retry, text = SAFETY_FALLBACK_TEXT, onHeld }: {
   const send = (kind: Kind) => {
     setFailed(null);
     c.send(kind, (key) => api.command(kind, {}, key)).then((sent) => { if (sent) setAsk(false); },
-      (e: unknown) => setFailed(said(e, refusedBy(e) ? `The command was refused: ${(e as { message?: string }).message}.` : "No answer came: the command may have arrived. Check the connection and press again.")));
+      (e: unknown) => setFailed(said(e, refusedBy(e) ? "The command was refused: nothing was sent to the engine. Try again; if it is refused again, sign out and in." : "No answer came: the command may have arrived. Check the connection and press again.")));
   };
   return (
     <section className="card">

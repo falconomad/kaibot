@@ -147,6 +147,16 @@ test("the paper experiment: off is said first, the tick comes before the request
   expect(a).toBe(b);
 });
 
+test("the paper experiment, a lost answer: it may have arrived, and the rule is read again", async () => {
+  serve([rule(3, "Calm leaders", "tested", { test: { state: "done", idea_no: 3 }, result: { ...RESULT, verdict: "passed" } })]);
+  server.__answers.kb_rule_start_experiment = () => { throw LOST; };
+  await open("3", <ExperimentScreen />);
+  await fireEvent.press(await screen.findByRole("checkbox"));
+  const reads = sent("kb_rule_result").length;
+  await fireEvent.press(screen.getByRole("button", { name: "Request it" }));
+  expect(await screen.findByText(MAYBE)).toBeTruthy();
+  await waitFor(() => expect(sent("kb_rule_result")).toHaveLength(reads + 1));
+});
 test("change level: choosing sends nothing; the button names the change and sends one set_level with one key", async () => {
   server.__answers.kb_command = { queued: true };
   await draw(<CurrentRuleScreen />, { frame: makeFrame(overview({ segments: [] } as never)) });

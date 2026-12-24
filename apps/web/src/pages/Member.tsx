@@ -3,6 +3,7 @@ import { supa } from "../lib/api";
 import { NAME } from "../brand/brand";
 import { MEMBER_WHY, WELCOME } from "../lib/signinwords";
 import { AGREE_WORDS as W, type MyAgreement, acceptAgreement, accountGone, agreementFile, dayTime, declineAgreement, deleteAccount, longDay, myAgreement } from "../lib/agreement";
+import { mayHaveArrived } from "../lib/errorwords";
 import { download } from "../lib/statement";
 import { AgreementText } from "../components/AgreementText";
 import { InviteCard } from "../components/InviteCard";
@@ -111,12 +112,12 @@ function AskBody({ mine, done, later = false }: { mine: MyAgreement; done: (m: M
     try {
       done(yes ? await acceptAgreement(terms.sha256, old ? null : adult) : await declineAgreement(terms.sha256));
       return;
-    } catch {
+    } catch (e) {
       // the answer may have arrived although its reply did not, or newer terms came while this was open: look again
       const now = await myAgreement().catch(() => null);
       if (now && (!now.ask && !later || now.agreed?.sha256 === terms.sha256)) { done(now); return; }
       if (now?.docs && now.docs.terms.sha256 !== terms.sha256) { setAgree(false); setAdult(false); setErr(W.updated); setBusy(false); done(now); return; }
-      setErr("Your answer wasn't saved. Check your connection and try again.");
+      setErr(`${now || !mayHaveArrived(e) ? "Your answer wasn't saved." : "We couldn't confirm that your answer was saved."} Check your connection and try again.`);
     }
     setBusy(false);
   }

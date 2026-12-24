@@ -209,6 +209,17 @@ describe("whose dashboard it is", () => {
     expect(await screen.findByText("Welcome, Sam")).toBeTruthy();
     expect(lit()).toBe(false);
   });
+  test("a member, and only the question who they are fails: said, not \"not yours\"; Try again opens their page", async () => {
+    let up = false;
+    const o = fakeClient({ session, rpc: { kb_claim_owner: false, kb_me: () => (up ? { owner: false, member: true, helper: false, name: "Sam", can_invite: false } : Object.assign(new Error("boom"), { code: "XX000" })) } });
+    await show(o.client);
+    expect(await screen.findByText("Couldn't check who owns this dashboard", {}, { timeout: 8000 })).toBeTruthy();
+    expect(screen.queryByText("Not your dashboard")).toBeNull();
+    up = true;
+    await press("Try again");
+    expect(await screen.findByText("Welcome, Sam")).toBeTruthy();
+    expect(o.calls.filter((c) => c.fn === "kb_claim_owner")).toHaveLength(1);
+  });
   test("the check fails: said, not taken for a no; Try again asks again", async () => {
     let up = false;
     const o = fakeClient({ session, rpc: { kb_claim_owner: () => (up ? true : Object.assign(new Error("boom"), { code: "XX000" })) } });

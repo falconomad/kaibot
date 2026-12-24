@@ -66,6 +66,8 @@ const said = async (f: () => Promise<string | null>): Promise<string | null> => 
 };
 /** Where the e-mail's button leads: the website's page that opens this app on a phone. Without its address: Supabase's default. */
 const linkTo = () => (WEB_URL ? { emailRedirectTo: `${WEB_URL}${APP_LINK}` } : {});
+/** A dead spot: the phone says it is connected and nothing gets through, so nothing tells us when it does again. */
+const deadSpot = (q: { state: { status: string; error: unknown } }) => (q.state.status === "error" && noConnection(q.state.error) ? 10_000 : false);
 const store = () => (typeof localStorage === "undefined" ? null : localStorage);
 /** Run at sign-out before the session goes (the phone's notifications: src/notify). */
 const leaving = new Set<() => Promise<unknown>>();
@@ -104,27 +106,22 @@ export function AuthProvider({ children, client: given }: { children: ReactNode;
   const snap = useMemo(() => readSnapshot(uid), [uid]);
   const owner = useQuery({ queryKey: ["owner", uid ?? undefined], queryFn: () => api!.claimOwner(), enabled: !!uid && !!api, staleTime: Infinity, retry: again,
     placeholderData: snap ? true : undefined,
-    // a dead spot: the phone says it is connected and nothing gets through, so nothing tells us when it does again
-    refetchInterval: (q) => (q.state.status === "error" && noConnection(q.state.error) ? 10_000 : false) });
-  const me = useQuery({ queryKey: ["me", uid ?? undefined], queryFn: () => api!.meAtSignIn(), enabled: !!uid && !!api && owner.data === false, staleTime: Infinity, retry: again });
+    refetchInterval: deadSpot });
+  const me = useQuery({ queryKey: ["me", uid ?? undefined], queryFn: () => api!.meAtSignIn(), enabled: !!uid && !!api && owner.data === false, staleTime: Infinity, retry: again, refetchInterval: deadSpot });
 
-  const { refetch } = owner;
+  // "not the owner" is only half an answer: who it is then can fail or wait in the same way
+  const who = owner.data === false ? me : owner, { refetch, isPending, isError, error } = who, paused = who.fetchStatus === "paused";
   const retry = useCallback(() => { void refetch(); }, [refetch]);
-  const paused = owner.fetchStatus === "paused";
   const answer = useMemo<AuthState>(() => {
     if (!client) return { kind: "unconfigured" };
     if (session === undefined) return { kind: "loading" };
     if (!session) return { kind: "signedOut" };
     if (code) return { kind: "needsSecondFactor", session };
     if (owner.data === true) return { kind: "signedIn", session };
-    if (owner.data === false) {
-      if (me.isPending) return { kind: "loading" };
-      return me.data?.member ? { kind: "member", name: me.data.name, canInvite: me.data.can_invite === true }
-        : { kind: "notOwner", failed: false, paused: false, error: null, retry };
-    }
-    if (owner.isError || paused) return { kind: "notOwner", failed: true, paused, error: owner.error, retry };
-    return { kind: "loading" };
-  }, [client, session, code, owner.data, owner.isError, owner.error, paused, me.isPending, me.data, retry]);
+    if (owner.data === false && me.data?.member) return { kind: "member", name: me.data.name, canInvite: me.data.can_invite === true };
+    if (isError || (paused && isPending)) return { kind: "notOwner", failed: true, paused, error, retry };
+    return isPending ? { kind: "loading" } : { kind: "notOwner", failed: false, paused: false, error: null, retry };
+  }, [client, session, code, owner.data, isPending, isError, error, paused, me.data, retry]);
 
   // The way in is one movement, not a card, a loading page and the dashboard (the web's Gate does the same): while that
   // question is open after a sign-in, the page it was asked from stays. At a start there is no such page.

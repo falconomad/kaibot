@@ -74,11 +74,19 @@ describe("R7 for a passed rule", () => {
     expect(page()).toContain("Paper experiments are not switched on yet.");
     expect(page()).not.toContain("Started.");
   });
-  it("a retry after a refusal sends the same key", async () => {
+  it("a lost answer: it may have arrived, and the rule is read again; the request that did arrive is shown", async () => {
+    db.answers = [new Error("Failed to fetch")];
+    await open();
+    db.experiment = { id: 1, rule_id: 7, state: "requested", ends_on: "2027-04-05", confirm_first: 4, requested_at: "2026-12-17T20:00:00Z", runs_on_paper: false };
+    await tickAndStart(); await settle(20);
+    expect(page()).toContain("Paper experiment requested");
+    expect(page()).not.toContain("Nothing was started");
+  });
+  it("a retry after a lost answer sends the same key", async () => {
     db.answers = [new Error("Failed to fetch")];
     await open();
     await tickAndStart();
-    expect(page()).toContain("Nothing was started. Check your connection and try again.");
+    expect(page()).toContain("No answer came, and it may have arrived: check what is shown here before you try again.");
     await tickAndStart();
     expect(db.calls).toHaveLength(2);
     expect(db.calls[1].idem).toBe(db.calls[0].idem);

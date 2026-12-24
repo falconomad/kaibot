@@ -506,7 +506,8 @@ export const CONFIRM_FIRST = 4;
 
 /** R7 (#1474, migration 0083): kb_rule_start_experiment's refusals as one plain sentence each, so no raw error ever
  *  reaches the owner. KB412 carries the reason in its hint (rule_passed_refusal); 22023 names the argument in its
- *  message. Anything unknown (a lost connection, a server fault) is the same calm sentence. */
+ *  message. Anything else the server refused is one calm sentence; a
+ *  request without an answer may have arrived, which the page says instead (errorwords.writeFailed). */
 const NOT_PASSED: Record<string, string> = {
   draft: "This rule is still a draft. Lock it and let its test run first.",
   queued: "This rule's test hasn't run yet, so it can't run as a paper experiment.",
@@ -532,7 +533,7 @@ export function experimentRefusal(e: unknown): string {
     case "55000": return "This rule already has a paper experiment.";
     case "P0002": return "This rule isn't saved under your account, so nothing was started.";
     case "42501": return "Only the owner can start a paper experiment. Sign in again and retry.";
-    default: return "Nothing was started. Check your connection and try again.";
+    default: return "Nothing was started. Try again in a moment.";
   }
 }
 

@@ -12,7 +12,7 @@
 .sell-when li.met { color: var(--warn-text); }
 /* #1324 (UI-06): Positions as a table from 761 px; phones keep the rows */
 .pos-table-wrap { display: none; }
-@media (min-width: 761px) { .pos-table-wrap { display: block; overflow-x: auto; } }
+@media (min-width: 761px) { .pos-table-wrap { display: block; } }
 table.pos-table { width: 100%; }
 table.pos-table th, table.pos-table td { white-space: nowrap; padding-top: var(--sp-1); padding-bottom: var(--sp-1); }
 table.pos-table td:last-child { white-space: normal; min-width: 180px; }
@@ -26,11 +26,19 @@ table.pos-table tfoot td.r { text-align: right; }
 
 /* colour v6 (#1947): the table in a card, its results are pills */
 @media (min-width: 761px) {
-  .pos-table-wrap { border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); overflow: hidden auto; }
+  .pos-table-wrap { border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); overflow: auto hidden; }
   table.pos-table th:first-child, table.pos-table td:first-child { padding-left: var(--sp-4); }
   table.pos-table thead th { padding-top: var(--sp-2); padding-bottom: var(--sp-2); }
   table.pos-table td :is(b, span):is(.gain, .loss) { display: inline-flex; align-items: center; padding: var(--sp-hair) var(--sp-2); border-radius: var(--r-pill); }
   table.pos-table td .gain { background: var(--gain-tint); } table.pos-table td .loss { background: var(--loss-tint); }
+}
+/* audit 8, round 8: on a tablet the name, the result and "sells when" take a second line, so every column is on the screen;
+   what still does not fit is reached sideways */
+@media (min-width: 761px) and (max-width: 1280px) {
+  table.pos-table :is(th, td) { padding-left: var(--sp-1); padding-right: var(--sp-1); }
+  table.pos-table :is(th, td):last-child { padding-left: var(--sp-3); padding-right: var(--sp-3); min-width: 116px; white-space: normal; }
+  table.pos-table .pos-cell > span, table.pos-table td:nth-child(4), table.pos-table th:nth-child(4) .th-sort { white-space: normal; }
+  table.pos-table th:nth-child(4) .th-sort { text-align: right; }
 }
 .sheet-stock { display: inline-flex; align-items: center; gap: var(--sp-3); } .sheet-stock small { display: block; font-size: var(--t-cap); font-weight: 400; letter-spacing: 0; color: var(--slate); }
 /* the clean-up: a card per day, the list's heading with its one sort menu */

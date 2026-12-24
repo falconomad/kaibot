@@ -6,6 +6,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { NAME } from "@kaibot/shared/brand";
+import { mayHaveArrived, writeFailed } from "@kaibot/shared/errorwords";
 import { dateWord } from "@kaibot/shared/fmt";
 import { newKey } from "@kaibot/shared/intentkey";
 import { addDays } from "@kaibot/shared/nyse";
@@ -26,7 +27,6 @@ import { Slider, StepButton } from "../ui/Slider";
 import { T } from "../ui/Text";
 import { Btn, Alert, Banner, H2, Label, Note } from "./parts";
 import { RULES, ruleHref } from "./nav";
-import { said } from "@kaibot/shared/writes";
 
 const { weeksMin: MIN, weeksMax: MAX } = EXPERIMENT;
 export function ExperimentScreen() {
@@ -34,7 +34,8 @@ export function ExperimentScreen() {
   const q = useQuery({ queryKey: ["rule", id], queryFn: () => getRule(id), staleTime: 30_000 });
   const start = nextMonday(new Date(serverNow())), max = addMonths(start, EXPERIMENT_MAX_MONTHS);
   const [weeks, setWeeks] = useState<number>(EXPERIMENT.weeksStart), last = addDays(start, weeks * 7), ends = last > max ? max : last, [tick, setTick] = useState(false), [idem] = useState(newKey);
-  const go = useMutation({ mutationFn: () => rulesRpc.startRuleExperiment(id, ends, idem, CONFIRM_FIRST), onSuccess: (r) => { if (r !== null) { void qc.invalidateQueries({ queryKey: ["rule", id] }); void qc.invalidateQueries({ queryKey: ["rules"] }); } } });
+  const reread = () => { void qc.invalidateQueries({ queryKey: ["rule", id] }); void qc.invalidateQueries({ queryKey: ["rules"] }); };
+  const go = useMutation({ mutationFn: () => rulesRpc.startRuleExperiment(id, ends, idem, CONFIRM_FIRST), onSuccess: (r) => { if (r !== null) reread(); }, onError: (e) => { if (mayHaveArrived(e)) reread(); } });
   if (q.isPending) return <Screen back={{ label: "Rules", to: RULES }}><Skeleton variant="detail" what="the rule" /></Screen>;
   if (q.data === undefined) return <Screen back={{ label: "Rules", to: RULES }}><Banner alert><T size="sm">{`Couldn't load this rule. ${NAME} keeps trading.`}</T><Btn label="Try again" onPress={() => { void q.refetch(); }} /></Banner></Screen>;
   const r = q.data, allowed = !!r && mayExperiment(r), level = run.level ?? "balanced", sent = go.data != null;
@@ -62,7 +63,7 @@ export function ExperimentScreen() {
           <T>{`${NAME} ends the experiment if its pot falls ${pct1(levelLimits(level).endPct)} below its peak (from your level, ${levelName(level)}).`}</T>
           <TickLine on={tick} onChange={setTick} disabled={sent}>{EXPERIMENT.confirm(CONFIRM_FIRST)}</TickLine>
           {go.data === null && <Alert>{"Paper experiments need a database update that isn't applied yet. Nothing was started."}</Alert>}
-          {go.isError && <Alert>{said(go.error, experimentRefusal(go.error))}</Alert>}
+          {go.isError && <Alert>{writeFailed(go.error, experimentRefusal(go.error))}</Alert>}
           {sent ? <><T accessibilityLiveRegion="polite"><T weight="600">Requested.</T>{` Nothing runs it yet: it would run on paper from ${dateWord(start)} until ${dateWord(ends)} once paper experiments are switched on.`}</T>
             <Button full primary go label="See or cancel the request on the rule's page" onPress={page} /></>
             : <><T tone="text2">{`On paper from ${dateWord(start)}.`}</T><Button full primary label={go.isPending ? "Requesting…" : "Request it"} disabled={!tick || go.isPending} onPress={() => { if (!go.isPending) go.mutate(); }} />
