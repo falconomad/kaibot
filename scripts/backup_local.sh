@@ -179,11 +179,12 @@ fi
 
 STAMP="$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$DEST"
-find "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz.part' -type f -mmin +720 -delete  # cut short on an earlier night
+find -H "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz.part' -type f -mmin +720 -delete  # cut short on an earlier night
 case "$MIN_FREE_GB" in ""|*[!0-9]*) MIN_FREE_GB=5 ;; esac
 FREE_KB="$(df -Pk "$DEST" | awk 'END {print $4}')"
-if [ "${FREE_KB:-0}" -lt $((MIN_FREE_GB * 1048576)) ]; then  # 24 Dec 2026: a full disk cut the off-box copy short
-  echo "backup FAILED: $((${FREE_KB:-0} / 1048576)) GB free on this disk, $MIN_FREE_GB are needed; nothing was written or deleted" >&2
+if [ "${FREE_KB:-0}" -lt $((10#$MIN_FREE_GB * 1048576)) ]; then  # 24 Dec 2026: a full disk cut the off-box copy short
+  echo "backup FAILED: $((${FREE_KB:-0} / 1048576)) GB free on this disk, $MIN_FREE_GB are needed; nothing was written or deleted." \
+       "Local archives take $(du -sh "$DEST" 2>/dev/null | cut -f1) in $DEST" >&2
   why archive
   exit 1
 fi
@@ -384,7 +385,7 @@ if command -v shasum >/dev/null 2>&1; then SHA=(shasum -a 256); else SHA=(sha256
 mv "$STAGE/MANIFEST.sha256" "$B/MANIFEST.sha256"
 
 ARCHIVE="$DEST/kaibot-$STAMP.tar.gz"
-find "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz.part' -type f -mmin +720 -delete  # cut short on an earlier night
+find -H "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz.part' -type f -mmin +720 -delete  # cut short on an earlier night
 # COPYFILE_DISABLE: macOS tar would add ._* files for extended attributes, which the manifest does not list
 # Not `tar && mv`: `set -e` does not stop there, so a full disk went on to delete old archives (audit 8, round 11)
 if ! COPYFILE_DISABLE=1 tar -czf "$ARCHIVE.part" -C "$STAGE" kaibot || ! mv "$ARCHIVE.part" "$ARCHIVE"; then
@@ -394,12 +395,17 @@ if ! COPYFILE_DISABLE=1 tar -czf "$ARCHIVE.part" -C "$STAGE" kaibot || ! mv "$AR
   why archive
   exit 1
 fi
+# A lost database setting must not count as "never set up": the copies with a dump would age out behind a warning
+DB_MARK="$DEST/.db-ok"  # the last archive with a database dump (the day)
+if [ -n "$DB_WARN" ] && [ -s "$DB_MARK" ]; then
+  DB_FAIL="$DB_WARN; it worked until $(cat "$DB_MARK"). If it was given up on purpose, delete $DB_MARK"; DB_WARN=""
+fi
 [ -z "$OLD_KEPT" ] || printf '%s\n' "$OLD_KEPT" > "$OLD_MARK"
 # not without a database dump: an old archive here may hold the newest one (audit 8, round 13)
 [ -n "$DB_FAIL" ] ||
-  find "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz' -type f -mtime +"${KEEP:-5}" -print -delete | sed 's/^/deleted old backup: /'
+  find -H "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz' -type f -mtime +"${KEEP:-5}" -print -delete | sed 's/^/deleted old backup: /'
 echo "backup: $ARCHIVE ($(du -h "$ARCHIVE" | cut -f1), $(($(wc -l < "$B/MANIFEST.sha256"))) files);" \
-     "$(find "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz' | wc -l | tr -d ' ') kept"
+     "$(find -H "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz' | wc -l | tr -d ' ') kept"
 
 # the encrypted off-box copy
 DB_RC=0
@@ -451,7 +457,7 @@ if ! err="$( { : > "$PROBE"; } 2>&1)"; then
     *) offbox_fail "cannot write in $OFFBOX: ${err##*: }" ;;
   esac
 fi
-rm -f "$PROBE"
+rm -f "$PROBE" || true
 if [ -f "$AGE_RCPT" ]; then
   command -v age >/dev/null 2>&1 || offbox_fail "$AGE_RCPT is set up but age is not installed (brew install age)"
   OUT="$OFFBOX/kaibot-$STAMP.tar.gz.age"
@@ -464,6 +470,7 @@ else
   offbox_fail "no key: neither $AGE_RCPT nor $PASSFILE exists (./scripts/backup_local.sh --setup); nothing is copied in plain"
 fi
 WROTE="$(wc -c < "$OUT.part" | tr -d ' ')"
+SIZE="$(wc -c < "$ARCHIVE" 2>/dev/null | tr -d ' ')" || offbox_fail "$ARCHIVE went away while it was copied (a second backup at the same time?)"
 # macOS refused this rename in iCloud Drive on 9 nights ("Operation not permitted") although the file had just been
 # written there: tried again, then copied. A copy without its name is never found by the drill, nor pruned
 for try in 1 2 3; do
@@ -479,22 +486,23 @@ for try in 1 2 3; do
   echo "backup: note: $(basename "$OUT") could not be renamed in $OFFBOX, so it was copied"
 done
 # O-3 (#1551): the copy is read back (its size). An encrypted file is always larger than what is in it
-[ "$(wc -c < "$OUT" 2>/dev/null | tr -d ' ')" = "$WROTE" ] && [ "$WROTE" -gt "$(wc -c < "$ARCHIVE" | tr -d ' ')" ] ||
-  offbox_fail "$OUT reads back as $(wc -c < "$OUT" 2>/dev/null | tr -d ' ' || echo 0) bytes, $WROTE were written for an archive of $(wc -c < "$ARCHIVE" | tr -d ' ')"
+[ "$(wc -c < "$OUT" 2>/dev/null | tr -d ' ')" = "$WROTE" ] && [ "$WROTE" -gt "$SIZE" ] ||
+  offbox_fail "$OUT reads back as $(wc -c < "$OUT" 2>/dev/null | tr -d ' ' || echo 0) bytes, $WROTE were written for an archive of $SIZE"
 # prune by age, never the newest 3 (O-3: copies that stopped syncing must not all age out)
 NL='
 '
 NEWEST="$(cd "$OFFBOX" && ls -1t -- kaibot-*.tar.gz.age kaibot-*.tar.gz.enc 2>/dev/null | head -n 3 || true)"
-find "$OFFBOX" -maxdepth 1 -type f \( -name 'kaibot-*.tar.gz.age' -o -name 'kaibot-*.tar.gz.enc' \) \
+find -H "$OFFBOX" -maxdepth 1 -type f \( -name 'kaibot-*.tar.gz.age' -o -name 'kaibot-*.tar.gz.enc' \) \
   -mtime +"$OFFBOX_KEEP" -print | while IFS= read -r f; do
     [ -z "$DB_FAIL" ] || continue  # this archive has no database: every copy that may have one stays
     case "$NL$NEWEST$NL" in *"$NL$(basename "$f")$NL"*) continue ;; esac
     if rm -f "$f"; then echo "deleted old off-box copy: $f"; else echo "backup: note: cannot delete $f"; fi
-  done
+  done || echo "backup: note: the clean-up of $OFFBOX is not complete"
 # a copy that never got its name (a refused rename, a run cut short): a newer whole copy is there now
-find "$OFFBOX" -maxdepth 1 -type f -name 'kaibot-*.part' -mmin +720 -print | while IFS= read -r f; do
+find -H "$OFFBOX" -maxdepth 1 -type f -name 'kaibot-*.part' -mmin +720 -print | while IFS= read -r f; do
+  [ -z "$DB_FAIL" ] || continue
   if rm -f "$f"; then echo "deleted unfinished off-box copy: $f"; else echo "backup: note: cannot delete $f"; fi
-done
+done || echo "backup: note: the clean-up of $OFFBOX is not complete"
 # after the clean-up, so that a nearly full iCloud frees itself
 case "$OFFBOX" in
   *"com~apple~CloudDocs"*)
@@ -512,6 +520,7 @@ case "$OFFBOX" in
     ;;
 esac
 mkdir -p "$DEST" && printf '%s %s\n' "$(date +%F)" "$OFFBOX" > "$OK_MARK"
+[ -n "$DB_FAIL$DB_WARN" ] || [ ! -d "$B/supabase" ] || date +%F > "$DB_MARK"
 # in iCloud Drive the earlier copies need not stay on this disk too (macOS refuses one that is not uploaded yet)
 if [ -n "$OFFBOX_DEFAULT" ] || [[ "$OFFBOX" == *"com~apple~CloudDocs"* ]]; then
   if command -v brctl >/dev/null 2>&1; then
@@ -525,7 +534,7 @@ if [ -z "$KEEP" ]; then
     rm -f "$ARCHIVE"
     echo "local archive deleted: the backup is $OUT; earlier ones here stay, they may hold the newest database dump"
   else
-    find "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz' -type f ! -newer "$ARCHIVE" -delete  # not a later run's
+    find -H "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz' -type f ! -newer "$ARCHIVE" -delete  # not a later run's
     echo "local archives deleted: the backup is $OUT"
   fi
 fi

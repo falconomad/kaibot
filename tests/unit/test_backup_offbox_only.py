@@ -116,6 +116,31 @@ def test_without_a_database_dump_an_earlier_local_archive_stays(cloud):
     assert sorted(local.glob("kaibot-*.tar.gz")) == sorted(old)
 
 
+def test_a_lost_database_setting_is_a_failure_once_a_dump_has_worked(cloud, tmp_path):
+    """Not "never set up": behind a nightly warning the copies that hold a dump would age out."""
+    r, env, icloud, local = cloud
+    env = fake(fake(env, tmp_path, "pg_dump", 'echo "-- dump"\n'), tmp_path, "psql", 'echo "select 1;"\n')
+    x = sh(BACKUP, r, {**env, "KAIBOT_BACKUP_DB": "1", "KAIBOT_BACKUP_PGSERVICE": "kaibot"})
+    assert x.returncode == 0 and (local / ".db-ok").exists(), x.stdout + x.stderr
+    old = [aged(icloud / f"kaibot-202612{i:02d}-031500.tar.gz.age", 24 - i) for i in range(1, 9)]
+    part = aged(icloud / "kaibot-20261209-031500.tar.gz.age.part", 15)
+    here = aged(local / "kaibot-20261223-031500.tar.gz", 1)
+    x = sh(BACKUP, r, {**env, "KAIBOT_BACKUP_DB": "1"})
+    assert x.returncode == 1 and "it worked until" in x.stderr
+    assert all(p.exists() for p in [*old, part, here])
+
+
+def test_a_linked_backup_folder_is_cleaned_too(cloud, tmp_path):
+    r, env, icloud, local = cloud
+    real = tmp_path / "real"
+    local.rename(real) if local.exists() else real.mkdir()
+    local.parent.mkdir(parents=True, exist_ok=True)
+    local.symlink_to(real)
+    old = aged(real / "kaibot-20261101-031500.tar.gz", 50)
+    x = sh(BACKUP, r, env)
+    assert x.returncode == 0 and not old.exists() and not list(real.glob("kaibot-*.tar.gz")), x.stdout + x.stderr
+
+
 def test_a_short_copy_is_no_copy(cloud, tmp_path):
     r, env, icloud, local = cloud
     x = sh(BACKUP, r, fake(env, tmp_path, "age", 'echo age1 > "$4"\n'))

@@ -14,7 +14,9 @@ objectives, audit 4 O-8): [recovery.md](recovery.md).
 `scripts/backup_local.sh` runs every night from the daily job (`service_run.sh daily`) and is safe to run by hand. It
 writes one archive, `~/Projects/kaibot-backups/kaibot-<date>-<time>.tar.gz`, copies it encrypted off the Mac (below)
 and then deletes the local archive and every older one: nothing stays on this Mac (the owner, 24 Dec 2026). Only without
-an off-box copy does the local archive stay, for 5 days. `KAIBOT_BACKUP_KEEP_DAYS` keeps local archives anyway. It does
+an off-box copy does the local archive stay, for 5 days. `KAIBOT_BACKUP_KEEP_DAYS` keeps local archives anyway. A night without
+a database dump deletes no earlier copy, here or in iCloud. Once a dump has worked (`.db-ok` in the backup folder), a
+missing database setting fails the backup instead of only warning. It does
 not start with less than 5 GB free (`KAIBOT_BACKUP_MIN_FREE_GB`). When the archive cannot be written (a full
 disk) the backup fails and deletes no older one.
 
