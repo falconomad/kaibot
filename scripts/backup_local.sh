@@ -61,6 +61,7 @@
 #      refused, nothing is written. Its archive would be the newest one and hold no journal.
 # The newest 3 off-box copies are never pruned, whatever their age (O-3: copies that stopped syncing).
 set -euo pipefail
+umask 077  # the archives hold the database and the journal: only this user may read them
 SELF="$(cd "$(dirname "$0")" && pwd -P)"  # this script's own folder: its helper files come from here
 cd "${KAIBOT_ENGINE_CHECKOUT:-$(dirname "$0")/..}"  # named: another copy of the scripts backs up the engine's checkout
 REPO="$(pwd -P)"
