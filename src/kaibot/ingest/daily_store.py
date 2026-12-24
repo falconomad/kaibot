@@ -397,7 +397,7 @@ class DailyStore:
 
     def __init__(self, root: str | Path) -> None:
         self.root = Path(root)
-        self._events_cache: tuple[int, dict[str, list[tuple]]] | None = None
+        self._events_cache: tuple[tuple, dict[str, list[tuple]]] | None = None
 
     def keys(self) -> list[str]:
         return store_keys(self.root)
@@ -541,7 +541,7 @@ class DailyStore:
         if not p.exists():
             raise FileNotFoundError(f"{p}: no corporate-actions table, so prices cannot be adjusted "
                                     "(run scripts/fetch_daily.sh)")
-        stamp = p.stat().st_mtime_ns
+        stamp = _stamp(p)
         if self._events_cache is None or self._events_cache[0] != stamp:
             a = _shared(p, ["key", "type", "ex_date", "ratio", "cash", "dup"])
             by_key: dict[str, list[tuple]] = {}

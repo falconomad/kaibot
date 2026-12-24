@@ -13,9 +13,11 @@ import pytest
 import test_live_daily as T
 from test_entry_checks import _bars, _walk, _write_actions, _write_bars
 
+from kaibot.engine import bar_doubts as bd
 from kaibot.engine import live_daily as ld
 from kaibot.ingest import daily_store as ds
-from kaibot.ingest.daily_bars import bars_path
+from kaibot.ingest import entry_checks as ec
+from kaibot.ingest.daily_bars import actions_path, bars_path
 
 
 @pytest.fixture
@@ -129,3 +131,58 @@ def test_a_view_that_fails_leaves_nothing_behind(root, monkeypatch):
         ds.DailyStore(root).bars("AAA")
         ds.DailyStore(root).panel(["AAA"])
     assert ds._ONCE.get() is None
+
+
+# ---------------------------------------------------------------- one store in the entry checks
+
+
+@pytest.fixture
+def stores(monkeypatch):
+    """Every `DailyStore` made."""
+    made, real = [], ds.DailyStore.__init__
+
+    def init(self, root):
+        made.append(root)
+        real(self, root)
+
+    monkeypatch.setattr(ds.DailyStore, "__init__", init)
+    return made
+
+
+def _answers(chk, names=("AAA", "BBB")):
+    return [(chk.stock_findings(s), chk.stock_blocks(s)) for s in names]
+
+
+@pytest.mark.parametrize("cls", [ec.DailyEntryChecks, bd.BuyChecks])
+def test_the_entry_checks_keep_one_store_with_the_answers_of_fresh_ones(root, stores, cls):
+    on = frozenset({"daily_bar_stale", "split_not_applied"})
+    shared = cls(root, on)
+    first = _answers(shared)
+    assert len(stores) == 1
+    assert first == [a for s in ("AAA", "BBB") for a in _answers(cls(root, on), (s,))]
+    assert "_store" not in repr(shared) and cls(root, on) == cls(root, on)
+
+
+def test_the_kept_store_reads_a_changed_bars_or_actions_file_again(root):
+    c = _walk(seed=2)
+    c[-20:] *= 0.5
+    chk = ec.DailyEntryChecks(root, frozenset({"split_not_applied"}))
+    codes = lambda: [b.code for b in chk.stock_blocks("AAA")]  # noqa: E731
+    assert codes() == []
+    _write_bars(root, "AAA", _bars(c))
+    assert codes() == ["split_not_applied"]
+    _write_actions(root, [["AAA", "forward_split", _bars(c)["date"].iloc[-20]]])
+    assert codes() == []
+    actions_path(root).unlink()
+    assert codes() == ["split_not_applied"]
+
+
+def test_the_kept_store_never_uses_an_old_actions_table_even_with_the_old_modification_time(root):
+    """The split decides what is a volume jump (`_volume_flag`), through the store's own cache of the table."""
+    b = _bars(_walk(seed=2))
+    b.loc[len(b) - 1, "v"] = 1e6 * 60  # above the bound, unless a 2-for-1 split that day doubled the shares
+    _write_bars(root, "AAA", b)
+    chk = bd.BuyChecks(root, frozenset())
+    assert np.isnan(chk._bars("AAA")["v"].iloc[-1])
+    _same_stamp(actions_path(root), lambda: _write_actions(root, [["AAA", "forward_split", b["date"].iloc[-1]]]))
+    assert chk._bars("AAA")["v"].iloc[-1] == 6e7
