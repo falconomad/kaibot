@@ -22,7 +22,7 @@
     "@supabase/functions-js": "2.120.0",
     "@supabase/postgrest-js": "2.120.0",
     "@supabase/realtime-js": "2.120.0",
-    "@tanstack/react-query": "^5.108.6",
+    "@tanstack/react-query": "^5.108.7",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-router-dom": "^7.18.7"
