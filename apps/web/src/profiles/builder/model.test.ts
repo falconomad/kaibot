@@ -2,9 +2,9 @@
 // in words may set, and the pictures' stories.
 import { describe, expect, it } from "vitest";
 import { capsWith } from "../custom/testkit-custom";
-import { effective } from "../custom/model";
+import { crossErrors, effective, fieldMap, netsOff, show } from "../custom/model";
 import { NEW_KEYS, STARTS, withBuilder } from "./fields";
-import { STEPS, exitsFromWords, fromCard, lines, picked, reshared, stepOfKey, toggled, withPicked, withoutExits, readable, autoName } from "./model";
+import { STEPS, exitsFromWords, fromCard, lines, picked, reshared, stepOfKey, toggled, withPicked, withoutExits, figuresLeft, readable, autoName } from "./model";
 import { builderCaps } from "./testkit-builder";
 import { potRows, stopStory } from "./pictures";
 import { DEFAULT_FIELDS, normalise } from "../../lib/rules";
@@ -74,6 +74,31 @@ describe("where a rule comes from", () => {
       "sell stocks that fall in the bottom 20%", "without a stop loss of 8%", "sell if the sector drops 10%", "sell when RSI rises above 70%", "sell if it rises less than 5%",
       "sell the losers and buy stocks up 10%", "sell 50% when up 20%", "sell if volume drops 20%", "sell if volatility rises over 30%"]) expect(exitsFromWords(x), x).toEqual({});
     expect(withoutExits("calm stocks near their high, sell if one drops 8%")).not.toMatch(/8/);
+  });
+  it("only the words of the stop or gain are taken out of an idea; the rest goes to the drafter", () => {
+    for (const [idea, rest] of [["Calm stocks with a stop loss of 8%", "Calm stocks"], ["calm stocks near their high, sell if one drops 8%", "calm stocks near their high"],
+      ["Steady risers with a trailing stop of 12% and take profit at 25%", "Steady risers"], ["sell if it falls 10% below its high", ""], ["stop loss 8% below what I paid", ""],
+      ["a stop loss of 8% on calm stocks", "on calm stocks"], ["never sell because it drops 8%", "never sell because it drops 8%"], ["take profit at 25%, calm stocks", "calm stocks"]])
+      expect(withoutExits(idea), idea).toBe(rest);
+  });
+  it("a figure of an idea that is not set is named: how many stocks, a share", () => {
+    expect(figuresLeft("Hold the 10 calmest stocks")).toEqual(["how many stocks (10)"]);
+    expect(figuresLeft("the top 20 by momentum")).toEqual(["how many stocks (20)"]);
+    expect(figuresLeft("the ten calmest stocks", 10)).toEqual(["how many stocks (10)"]);
+    expect(figuresLeft("calm stocks, never more than 5% in one")).toEqual(["5%"]);
+    for (const x of ["calm stocks near their 52-week high", "stocks of the S&P 500 above their 200-day average", "best 12 month risers"]) expect(figuresLeft(x, 30), x).toEqual([]);
+  });
+  it("a net at its widest is off, as the server and the engine count it; its number stays on the row", () => {
+    const WIDE = { max_name_pct: 100, max_sector_pct: 100, max_gap_loss_pct: 100, run_end_pct: 100, min_cash_pct: 0, daily_loss_pct: 20 };
+    expect(netsOff(CAPS, eff(WIDE)).sort()).toEqual(Object.keys(WIDE).sort());
+    expect(netsOff(CAPS, eff({ max_name_pct: 99, min_cash_pct: 1, run_end_pct: 99, max_exposure_pct: 100 }))).toEqual([]);
+    expect(show(fieldMap(CAPS).get("max_name_pct")!, 100)).toBe("100%");
+    expect(lines(CAPS, eff({ trend_exit: false }), []).nets).toEqual({ short: "1 off on other steps", long: "1 off on other steps: Trend breaks" });
+    expect(lines(CAPS, eff({}), []).nets.short).toBe("All on");
+  });
+  it("no sector left is said before the server refuses it", () => {
+    expect(crossErrors(eff({ universe: "sectors", universe_sectors: [] }))).toHaveProperty("universe_sectors");
+    expect(crossErrors(eff({ universe: "sectors", universe_sectors: ["XLK"] }))).toEqual({});
   });
 });
 

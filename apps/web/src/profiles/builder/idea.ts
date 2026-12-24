@@ -11,7 +11,7 @@ import type { Capabilities, ProfileDetail, Settings } from "../custom/contract";
 import { changed, effective } from "../custom/model";
 import { waysOpen } from "../custom/universe";
 import { draftOf, editKey, keepDraft, type Draft } from "./drafts";
-import { LIST_WORD, STEPS, dropped, exitsFromWords, fromCard, readable, withoutExits, type StepId } from "./model";
+import { LIST_WORD, STEPS, dropped, exitsFromWords, figuresLeft, fromCard, readable, withoutExits, type StepId } from "./model";
 import { draftPath, editPath } from "./paths";
 
 /** What an idea in words may set: never a count, a size, a stop or an exit from the drafter. */
@@ -20,27 +20,27 @@ export const IDEA = { label: "Say your idea in a sentence", hint: "Calm stocks n
   note: `You check and change every step before anything is saved. ${NAME} takes a stop or a gain only from the numbers you type.`,
   start: "Every step starts filled in with safe numbers. Change what you like, skip the rest." } as const;
 
-export interface Start { settings: Settings; name: string | null }
+export interface Start { settings: Settings; name: string | null; /** what the idea asked for and this did not set, in words */ left?: string[] }
 /** The settings of an idea, or why there are none. */
 export async function ideaToStart(text: string, lists: Parameters<typeof draftFrom>[2]): Promise<Start | string> {
   const exits = exitsFromWords(text), rest = withoutExits(text);
   if (!rest) return { settings: exits, name: null };
   const raw = await rulesRpc.draftRule(rest);
-  if (raw === null) return Object.keys(exits).length ? { settings: exits, name: null } : DRAFTER_OFF.replace("the five fields", "the steps");
+  if (raw === null) return Object.keys(exits).length ? { settings: exits, name: null, left: [`“${rest}”`] } : DRAFTER_OFF;
   const a = draftFrom(raw, rest, lists);
   if (a.kind !== "draft") return a.kind === "refused" ? refusalWords(a.text) : "That could not be turned into steps. Try other words, or start from an empty rule.";
   const card = fromCard(normalise({ ...DEFAULT_FIELDS, filter: "index_trend", ...a.draft.fields }));
   const some = Object.fromEntries(Object.entries(card).filter(([k]) => FROM_WORDS.includes(k)));
-  return { settings: { ...some, ...exits }, name: a.draft.name };
+  return { settings: { ...some, ...exits }, name: a.draft.name, left: figuresLeft(rest, a.draft.fields.enterN) };
 }
 export const ideaError = (e: unknown) => said(e, `The steps could not be filled in: ${draftError(e)}. Nothing was saved.`);
 
 /** A draft on this device from a start; returns its address. Nothing is saved or started. */
-export function startDraft(caps: Capabilities, settings: Settings, name: string | null): string {
+export function startDraft(caps: Capabilities, settings: Settings, name: string | null, left: string[] = []): string {
   const key = newKey(), s = readable(caps, settings), missed = dropped(caps, settings);
   if (s.universe === "list" && !waysOpen(caps).list) { delete s.universe; delete s.universe_list_id; missed.push(LIST_WORD); }
   // a name that promises signals or a list the rule does not have is not kept: it gets one from what it does
-  keepDraft({ key, id: null, base: null, name: (settings.rule === "own_rule" && s.rule !== "own_rule" && missed.length) || missed.includes(LIST_WORD) ? null : name, settings: s, step: "stocks", seen: 1, missed: [...new Set(missed)] });
+  keepDraft({ key, id: null, base: null, name: (settings.rule === "own_rule" && s.rule !== "own_rule" && missed.length) || missed.includes(LIST_WORD) ? null : name, settings: s, step: "stocks", seen: 1, missed: [...new Set(missed)], left });
   return draftPath(key, "stocks");
 }
 /** The change to a saved rule that is not saved yet: a draft that says what is stored anyway is none. */

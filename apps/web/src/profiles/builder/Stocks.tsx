@@ -69,14 +69,14 @@ export function StocksStep({ b }: { b: B }) {
   return (
     <>
       {!editing && <p className="bld-big num" role="status">{st.known ? <><b>{n}</b> {n === 1 ? "stock" : "stocks"}</> : <b>Pick a list</b>}</p>}
-      <div className="bld-cols"><div>{wayCard}{!editing && neverCard}</div><div>{editing ? <NewList key={st.edit ?? "new"} name={st.edit} onSaved={(x) => void st.saved(x)} /> : way === "list" ? listCard : way === "picked" ? pickedCard : sectorCards}</div></div>
+      <div className="bld-cols"><div>{wayCard}{!editing && neverCard}</div><div>{editing ? <NewList key={st.edit ?? "new"} b={b} name={st.edit} onSaved={(x) => void st.saved(x)} /> : way === "list" ? listCard : way === "picked" ? pickedCard : sectorCards}</div></div>
     </>
   );
 }
 const Tick2 = () => <span className="bld-tick" aria-hidden="true"><Icon d={ICONS.check} size={15} /></span>;
 
-function NewList({ name, onSaved }: { name: string | null; onSaved: (name: string) => void }) {
-  const l = useNewList(name, onSaved), { ed, have, why, busy } = l, id = useId();
+function NewList({ b, name, onSaved }: { b: B; name: string | null; onSaved: (name: string) => void }) {
+  const l = useNewList(b, name, onSaved), { ed, have, why, busy } = l, id = useId();
   const [more, setMore] = useState<"sector" | "paste" | null>(null);
   const [text, setText] = useState("");
   const mine = (

@@ -203,3 +203,32 @@ it("a draft saved in another tab: this one says so and does not bring it back", 
   await doing(() => { localStorage.setItem("kb.builder.drafts.v1", "[]"); window.dispatchEvent(new StorageEvent("storage", { key: "kb.builder.drafts.v1" })); }); await settle(10);
   expect(text()).toContain("saved or deleted in another tab"); expect(drafts()).toEqual([]);
 });
+
+it("a net at its widest number asks for the typed words, and Keep the nets on puts it back", async () => {
+  keepDraft({ key: "x", id: null, base: null, name: "Wide", settings: { max_name_pct: 100, min_cash_pct: 0 }, step: "review", seen: 12 });
+  await open(NEW);
+  expect(text()).toContain("Safety nets off: 2");
+  await save();
+  expect(db.saves).toEqual([]);
+  await click(button(/^Keep the nets on$/)); await save();
+  expect(db.saves[0]).toMatchObject({ p_settings: {}, p_confirm: null });
+});
+it("figures of an idea that were not taken over are named", async () => {
+  await open(startDraft(builderCaps(), {}, null, ["how many stocks (10)"]));
+  expect(text()).toContain("Not taken from your words: how many stocks (10). Set it on the steps");
+});
+it("a new stock list that is not saved is still there after Next and Back, and after a reload; Review says so", async () => {
+  await open("/profiles/custom?d=x&s=stocks");
+  await click(all("[role=radio], button, input").find((b) => /Make a new list/.test(b.textContent ?? b.getAttribute("aria-label") ?? "")));
+  await type(q('input[placeholder="Steady growers"]'), "Mine");
+  await click(button(/^Add [A-Z.]+$/));
+  const had = draftOf("x")!.list!;
+  expect(had).toMatchObject({ edit: null, name: "Mine", open: true }); expect(had.symbols).toHaveLength(1);
+  await click(button(/^Next/)); await click(button(/^Back$/));
+  expect((q('input[placeholder="Steady growers"]') as HTMLInputElement).value).toBe("Mine");
+  await reload(NEW);
+  expect(text()).toContain("Your stock list “Mine” is not used yet");
+  await reload("/profiles/custom?d=x&s=stocks");
+  expect((q('input[placeholder="Steady growers"]') as HTMLInputElement).value).toBe("Mine");
+  expect(draftOf("x")!.list).toEqual(had);
+});
