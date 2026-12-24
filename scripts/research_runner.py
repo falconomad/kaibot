@@ -133,10 +133,12 @@ FAILURES = "failures.json"       # #1966, in data/runner: per script, how often 
 MIRROR_NAME = "the trial registry mirror (scripts/trial_registry.py mirror)"
 # Audit 8 O8-7 (#2039): a job that ends with this code could not start yet (its database function is not there: the
 # migration is not applied; or the time around the close). It is not done and not failed: no comment, no failure
-# counted, and the next tick runs it again. In FAILURES it is a wait; after WAIT_ALARM it becomes an alarm, so a
+# counted, and the next tick runs it again. In FAILURES it is a wait; after WAIT_ALARM, and waits on
+# WAIT_ALARM_DAYS different days (a Mac that was off counts no day), it becomes an alarm, so a
 # migration that never comes (or a misspelled function) is not silent.
 WAITS_RC = 75                    # kaibot.common.helper_session.TRY_AGAIN_RC
 WAIT_ALARM = timedelta(days=3)
+WAIT_ALARM_DAYS = 3
 PAUSED = "paused.json"           # in data/runner: set while the checkout holds changes the runner will not commit
 GIT_USER = ("Kaibot research runner", "research-runner@users.noreply.github.com")  # never the owner's own email
 
@@ -1770,11 +1772,13 @@ def note_wait(state: Path, name: str, res: dict, at: str) -> None:
     if was and not was.get("waits") and "could not find the function" not in str(was.get("said")).lower():
         return
     since = was["since"] if was and was.get("waits") and was.get("since") else at
+    seen = was.get("days") if was and was.get("waits") else None
+    days = sorted({*(seen if isinstance(seen, list) else [since[:10]]), at[:10]})[-WAIT_ALARM_DAYS:]  # UTC days
     try:
-        long = datetime.fromisoformat(at) - datetime.fromisoformat(since) >= WAIT_ALARM
+        long = datetime.fromisoformat(at) - datetime.fromisoformat(since) >= WAIT_ALARM and len(days) >= WAIT_ALARM_DAYS
     except ValueError:
         since, long = at, False
-    book[name] = {"waits": True, "since": since, "said": failure_reason(res)[1], "alarm": long}
+    book[name] = {"waits": True, "since": since, "days": days, "said": failure_reason(res)[1], "alarm": long}
     _save_json(state / FAILURES, book)
 
 

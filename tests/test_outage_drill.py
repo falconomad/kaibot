@@ -461,7 +461,8 @@ def test_drill_script_is_valid_bash_and_paper_only():
 SECRET = "sb_secret_DO_NOT_PRINT_123"
 
 
-def _drill(tmp_path, *args, hm="1000", dow="3", base="https://paper-api.alpaca.markets", engine=True):
+def _drill(tmp_path, *args, hm="1000", dow="3", base="https://paper-api.alpaca.markets", engine=True,
+           day="2026-12-23", script=ROOT / "scripts" / "outage_drill.sh"):
     bin_ = tmp_path / "dbin"
     bin_.mkdir(exist_ok=True)
     env_file = tmp_path / "drill.env"
@@ -469,7 +470,8 @@ def _drill(tmp_path, *args, hm="1000", dow="3", base="https://paper-api.alpaca.m
                         f"SUPABASE_SERVICE_KEY={SECRET}\n")
     _stub(bin_, "date", f"""\
         case "$*" in
-          +%u) echo {dow};; +%H%M) echo {hm};; +%H:%M) echo {hm[:2]}:{hm[2:]};; *) exec /bin/date "$@";;
+          +%F) echo {day};; +%u) echo {dow};;
+          +%H%M) echo {hm};; +%H:%M) echo {hm[:2]}:{hm[2:]};; *) exec /bin/date "$@";;
         esac
         """)
     _stub(bin_, "ps", "echo '  4242 /x/.venv/bin/python -m kaibot.engine'\n" if engine else "true\n")
@@ -481,7 +483,7 @@ def _drill(tmp_path, *args, hm="1000", dow="3", base="https://paper-api.alpaca.m
         """)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("ALPACA_", "SUPABASE_", "KAIBOT_"))}
     env.update(PATH=f"{bin_}:/usr/bin:/bin", KAIBOT_ENV_FILE=str(env_file))
-    r = subprocess.run(["bash", str(ROOT / "scripts" / "outage_drill.sh"), *args], env=env, capture_output=True,
+    r = subprocess.run(["bash", str(script), *args], env=env, capture_output=True,
                        text=True, timeout=60)
     assert SECRET not in r.stdout + r.stderr
     return r
@@ -503,6 +505,33 @@ def test_drill_during_session_warns_loudly(tmp_path):
     r = _drill(tmp_path, "--dry-run", "--during-session", hm="1000")
     assert r.returncode == 0 and "DRILL DURING THE SESSION" in r.stdout and "watchdog" in r.stdout
     assert _drill(tmp_path, "--dry-run", "--during-session", hm="1552").returncode == 2  # too close to 15:55
+
+
+@pytest.mark.parametrize("day, hm, rc", [
+    ("2026-12-23", "1549", 0), ("2026-12-23", "1550", 2),
+    ("2026-12-24", "1249", 0), ("2026-12-24", "1250", 2), ("2026-12-24", "1430", 2),  # closes at 13:00
+    ("2026-11-27", "1250", 2),
+    ("2026-12-25", "1000", 2)])  # a holiday: no session to drill in
+def test_drill_during_session_stops_ten_minutes_before_the_days_own_close(tmp_path, day, hm, rc):
+    r = _drill(tmp_path, "--dry-run", "--during-session", hm=hm, day=day)
+    assert r.returncode == rc, r.stdout + r.stderr
+    if rc == 0:
+        assert ("12:50 ET" if day == "2026-12-24" else "15:50 ET") in r.stdout
+    else:
+        assert "REFUSED" in r.stderr
+
+
+def test_drill_during_session_refuses_when_the_calendar_cannot_be_read(tmp_path):
+    copy = tmp_path / "repo" / "scripts" / "outage_drill.sh"
+    copy.parent.mkdir(parents=True)
+    copy.write_text((ROOT / "scripts" / "outage_drill.sh").read_text())
+    broken = tmp_path / "repo" / "src" / "kaibot" / "ingest"
+    broken.mkdir(parents=True)
+    for f in (broken.parent / "__init__.py", broken / "__init__.py"):
+        f.write_text("")
+    (broken / "nyse_sessions.py").write_text("raise ImportError('broken')\n")
+    r = _drill(tmp_path, "--dry-run", "--during-session", hm="1000", script=copy)
+    assert r.returncode == 2 and "calendar" in r.stderr
 
 
 def test_drill_dry_run_prints_the_plan_and_stops_nothing(tmp_path):

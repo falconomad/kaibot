@@ -68,6 +68,24 @@ def test_a_wait_of_three_days_is_an_alarm(tmp_path, monkeypatch):
     assert kind == "success" and book(tmp_path)[SCRIPT]["fails"] == 1
 
 
+def test_a_mac_that_was_off_for_a_long_weekend_is_no_alarm_yet(tmp_path, monkeypatch):
+    """#2039's three days were calendar time: two tries, Wednesday and Monday, rang."""
+    for at, want in (("23T12", "success"), ("23T13", "success"), ("28T07", "success"), ("28T08", "success"),
+                     ("29T07", "fail")):
+        monkeypatch.setattr(rr, "now", lambda a=at: f"2026-12-{a}:00:00Z")
+        (kind, body), _ = step(tmp_path, "side-1", WAITS, rr.WAITS_RC)
+        assert kind == want, (at, body)
+    assert "since 2026-12-23T12:00:00Z" in body
+
+
+def test_a_wait_noted_before_the_days_were_kept_counts_its_first_day(tmp_path):
+    old = {"waits": True, "since": "2026-12-20T12:00:00Z", "alarm": True}
+    (tmp_path / rr.FAILURES).write_text(json.dumps({"x": old}))
+    for day, alarm in ((24, False), (25, True)):
+        rr.note_wait(tmp_path, "x", {"rc": rr.WAITS_RC, "tail": WAITS}, f"2026-12-{day}T12:00:00Z")
+        assert json.loads((tmp_path / rr.FAILURES).read_text())["x"]["alarm"] is alarm
+
+
 def test_a_waiting_job_takes_no_other_jobs_place(tmp_path):
     n = rr.load_allowed().max_jobs
     res, _, popen = tick(tmp_path, [job(f"w{i}") for i in range(n + 2)], popen=FakePopen(WAITS, rr.WAITS_RC))

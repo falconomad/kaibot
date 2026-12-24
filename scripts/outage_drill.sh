@@ -57,15 +57,30 @@ if [ "$DOW" -le 5 ] && [ $((10#$HM)) -ge 930 ] && [ $((10#$HM)) -lt 1600 ]; then
   IN_SESSION=1
   [ "$DURING" = 1 ] || refuse "it is $(TZ=America/New_York date +%H:%M) ET on a weekday (09:30-16:00 is the session). \
 Run the drill after the close, or pass --during-session if you really mean it."
-  cat <<'EOF'
+  # The day's own close from the repository's calendar (13:00 ET on a half day), less ten minutes. Not read: refused.
+  PY=.venv/bin/python; [ -x "$PY" ] || PY=python3
+  LAST="$(PYTHONPATH=src "$PY" -c '
+import sys
+from datetime import date, timedelta
+from kaibot.ingest import nyse_sessions as nyse
+d = date.fromisoformat(sys.argv[1])
+print(f"{(nyse.close_utc(d) - timedelta(minutes=10)).astimezone(nyse.ET):%H%M}" if nyse.is_session(d) else "closed")
+' "$(TZ=America/New_York date +%F)" 2>/dev/null)" || LAST=""
+  case "$LAST" in
+    closed) refuse "the exchange is closed today: there is no session to drill in. Run it after 16:00 ET.";;
+    [0-2][0-9][0-5][0-9]) ;;
+    *) refuse "today's close could not be read from the calendar (src/kaibot/ingest/nyse_sessions.py).";;
+  esac
+  cat <<EOF
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 !!  DRILL DURING THE SESSION (paper account). The engine will be killed while the  !!
 !!  market is open: the watchdog will CANCEL unfilled entry orders, open positions   !!
 !!  keep only their broker-held stops/targets, and no new entries happen until the  !!
-!!  restart. Do not do this after 15:50 ET (15:55 flatten, 15:56 dead-man).        !!
+!!  restart. Do not do this after ${LAST:0:2}:${LAST:2} ET (the flatten, then the dead-man).     !!
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 EOF
-  [ "$((10#$HM))" -lt 1550 ] || refuse "too close to the 15:55 flatten / 15:56 dead-man."
+  [ "$((10#$HM))" -lt "$((10#$LAST))" ] || refuse "too close to today's close, or after it: the last start is ${LAST:0:2}:${LAST:2} ET \
+(the flatten and the dead-man follow)."
   if [ "$DRY" = 0 ]; then say "starting in 10 s: Ctrl-C to abort"; sleep 10; fi
 else
   IN_SESSION=0
