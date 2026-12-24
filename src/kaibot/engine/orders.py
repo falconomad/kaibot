@@ -833,7 +833,8 @@ class OrderManager:
           (an activity is the venue's record; booking stays with `read_fills`). Filled when they cover its shares,
           else canceled (after a partial fill: `cum` is what was filled);
         - the venue's position against the ledger: a sale's shares the ledger still has but the venue no longer
-          does may be a fill whose activity is late, so a sale's order is not called canceled then.
+          does may be a fill whose activity is late, so a sale's order is not called canceled then. The same for a
+          buy when the venue holds more than the ledger.
         Any of these reads failing (or an answer that cannot be used) keeps the order `pending_cancel`, as before:
         never confirmed on a guess. True when the order was confirmed (its state is terminal now)."""
         ids, cids = {i for i in (r.order_id, *r.ids) if i}, {r.coid, *r.client_ids}
@@ -865,14 +866,16 @@ class OrderManager:
                 self._refused(f"order:{r.coid}", f"order {r.coid}: its fills add up to {filled:g}, {why}"[:200],
                               "fill activities")
                 return False
-            want = self.position(r.symbol) if self.position is not None and r.side == "sell" else None
+            want = self.position(r.symbol) if self.position is not None else None
             if want is not None:  # #1345: a position the venue gave as "nan" compared False and confirmed the cancel
                 have = payloads.number((self.broker.positions().get(r.symbol) or {}).get("qty") or 0.0,
                                        "position qty")
                 late = sum((x.cum - x.booked) * (1 if x.side == "buy" else -1) for x in self.orders.values()
                            if x.symbol == r.symbol and x is not r and x.cum > x.booked + 1e-9)
-                late -= max(filled - r.booked, 0.0)  # this order's own fills the ledger has not booked yet
-                if have < float(want) + late - 1e-9:
+                # this order's own fills the ledger has not booked yet
+                late += max(filled - r.booked, 0.0) * (1 if r.side == "buy" else -1)
+                off = have - float(want) - late  # soak 24 Dec (seed 74969467): a buy's fill can be late as well
+                if off < -1e-9 if r.side == "sell" else off > 1e-9:
                     log.warning("%s: not among the open orders, but the venue holds %g %s and the ledger %g: its "
                                 "cancel waits for the order's own view", r.coid, have, r.symbol, float(want) + late)
                     return False

@@ -66,6 +66,30 @@ def test_a_sales_shares_missing_at_the_venue_keep_the_cancel_unconfirmed(monkeyp
     assert r2.state is St.PENDING_CANCEL
 
 
+def test_a_buys_extra_shares_at_the_venue_keep_the_cancel_unconfirmed(monkeypatch):
+    """Soak 24 Dec (seed 74969467): the buy had filled, its activity came 45 minutes late and the order read was down.
+    It was called canceled with nothing filled: its shares stayed held and unbooked after "Flatten and stop"."""
+    b, om, r = adopted_stop(monkeypatch)
+    om.position = lambda symbol: r.booked  # the ledger has what was booked
+    r.side = "buy"
+    monkeypatch.setattr(b, "open_orders", lambda: [])
+    fills: list[dict] = []
+    monkeypatch.setattr(b, "activities", lambda after=None, types=("FILL",): fills)
+    om.cancel(r.coid)  # the venue holds 30, the ledger nothing
+    assert r.state is St.PENDING_CANCEL
+    fills.append({"id": "a1", "order_id": r.order_id, "symbol": "A", "side": "buy", "qty": "30", "price": "90",
+                  "transaction_time": "2026-09-15T15:00:00Z", "activity_type": "FILL"})
+    om.sync()  # its fill is there and explains them
+    assert r.state is St.FILLED and r.cum == 30
+
+
+def test_a_buys_cancel_is_confirmed_when_the_venue_holds_what_the_ledger_does(monkeypatch):
+    b, om, r = adopted_stop(monkeypatch)
+    r.side = "buy"
+    om.cancel(r.coid)
+    assert r.state is St.CANCELED and r.cum == 0
+
+
 def test_a_stop_whose_activities_cover_its_shares_is_filled(monkeypatch):
     b, om, r = adopted_stop(monkeypatch, ledger=0.0)
     oid = r.order_id
