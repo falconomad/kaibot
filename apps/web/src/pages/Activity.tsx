@@ -36,11 +36,17 @@ export function Tape() {
     if (k === "all") q.delete("show"); else q.set("show", k);
     return q;
   }, { replace: true, preventScrollReset: true });
-  const [at, setAt] = useState(() => params.get("at"));
+  const askAt = params.get("at"), askSym = params.get("symbol");
+  const [at, setAt] = useState(askAt), [askedAt, setAskedAt] = useState(askAt);
   // #1333 e: ?symbol=PG (the stock sheet's "Orders for PG") shows that stock's rows only, until cleared
   // S7-22 (#1657): and a search field beside the chips: the rows of the stocks whose ticker starts with what is typed
-  const [symbol, setSymbolRaw] = useState(() => params.get("symbol")?.trim().toUpperCase().slice(0, 12) || null);
-  const setSymbol = (v: string | null) => setSymbolRaw(cleanSymbol(v));
+  const [symbol, setSymbolRaw] = useState(() => cleanSymbol(askSym)), [askedSym, setAskedSym] = useState(askSym);
+  // audit 8, round 13: the page is kept (and built ahead), so a link that comes later counts too. What it asked is taken
+  // out of the address once done (the row opened, the field changed): the same link works a second time
+  if (askAt !== askedAt) { setAskedAt(askAt); if (askAt) { setAt(askAt); setSymbolRaw(cleanSymbol(askSym)); } } // the row it names may be of another stock
+  if (askSym !== askedSym) { setAskedSym(askSym); if (askSym) setSymbolRaw(cleanSymbol(askSym)); }
+  const done = (k: "at" | "symbol") => { if (params.has(k)) setParams((p) => { const q = new URLSearchParams(p); q.delete(k); return q; }, { replace: true, preventScrollReset: true }); };
+  const setSymbol = (v: string | null) => { setSymbolRaw(cleanSymbol(v)); done("symbol"); };
   const [testOnly, setTestOnly] = useState(false);
   const [open, setOpen] = useState<Row | null>(null);
   const a = useActivity({ run, overview, filter, symbol, testOnly, engine: (events) => engineChip(overview, run, events) });
@@ -50,6 +56,7 @@ export function Tape() {
     const r = rows.find((x) => x.ts === at || Date.parse(x.ts) === Date.parse(at) || (x.kind === "item" && Date.parse(x.it.ts) === Date.parse(at)));
     if (r) setOpen(r);
     setAt(null);
+    done("at");
   }, [at, loading]); // eslint-disable-line react-hooks/exhaustive-deps
   const sheet = open ? sheetOf(open) : null;
   return (
@@ -75,7 +82,7 @@ export function Tape() {
         </div>
       </section>
       {a.lastPlan && <p className="muted last-plan" style={{ margin: "0 0 var(--sp-2)" }}>{a.lastPlan}</p>}
-      {q.isPending ? <ListLoading rows={7} label="Loading the activity" /> : q.isError ? <ErrorState compact what="The activity" error={q.error} retry={() => q.refetch()} /> : !rows.length ? (
+      {q.isPending ? <ListLoading rows={7} label="Loading the activity" /> : q.isError && !q.data ? <ErrorState compact what="The activity" error={q.error} retry={() => q.refetch()} /> : !rows.length ? (
         <Empty next={a.emptyNext} action={!a.any && run.kind === "paper" ? <Link to="/rule">What the rule does<Go /></Link> : undefined}>{emptyText({ replay: run.kind === "replay", symbol, any: a.any })}</Empty>
       ) : (
         <div role="region" aria-label={a.label} className="act-days">
@@ -86,6 +93,7 @@ export function Tape() {
                 <ListRow key={`${r.kind}-${r.ts}-${i}`} onPress={() => setOpen(r)} chevron={false} title={v.head} sub={<span className="sp-one">{line}</span>}
                   lead={sym ? <SideTile symbol={sym} side={side} size={40} /> : undefined} icon={sym ? undefined : ICON[v.icon]} tone={t ?? "grey"}
                   end={<span className="sp-end num">{v.value && (v.result ? <span><span className="sr-only">result </span><span className={`sp-chg ${v.valueTone}`}>{v.value}</span></span> : <b className={v.valueTone || undefined}>{v.value}</b>)}{" "}<small>{time}</small></span>} />))}</ListCard></section>))}
+          {q.isError && <p className="muted" role="status">The activity can't be read again right now. These are the rows read before. <button type="button" onClick={() => void q.refetch()}>Try again</button></p>}
           <p className="muted act-times">Times are yours. Tap a row for New York time.</p>
         </div>
       )}
@@ -121,7 +129,7 @@ function RowSheetBody({ s, exp }: { s: RowSheet; exp: Experiment | null }) {
         {s.list.title && <h3 style={{ fontSize: "var(--t-sm)", margin: "var(--sp-4) 0 var(--sp-1)" }}>{s.list.title}</h3>}
         <ul className="order-fills num">{s.list.items.map(([b, t, m], i) => <li key={i}>{b && <><b>{b}</b>{" "}</>}{t} <span className="muted">· {m}</span></li>)}</ul>
       </>}
-      {s.closed && <p className="muted" style={small}>{CLOSED_NOTE[0]}<Link to="/positions">{CLOSED_NOTE[1]}</Link>{CLOSED_NOTE[2]}</p>}
+      {s.closed && <p className="muted" style={small}>{CLOSED_NOTE[0]}<Link to="/positions?show=closed">{CLOSED_NOTE[1]}</Link>{CLOSED_NOTE[2]}</p>}
       {s.notes.map((n) => <p key={n.t} className="muted" style={small} title={n.code ? "engine codes" : undefined}>{n.t}</p>)}
       {s.roomSignal !== null && <RoomBySignal signalId={s.roomSignal} />}
       {s.tradeId && <Link to={`/positions/${s.tradeId}`} className="btn sheet-cta">Full trade details</Link>}

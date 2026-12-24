@@ -97,6 +97,13 @@ describe("the notes", () => {
     expect(exitText("daily_stop")).toBe("daily loss stop: the day trades sold");
   });
   it("a run without the market filter waits, the main run as well as a side run", () => {
-    expect(profileErrorWords({ code: "55000", hint: "market_filter" })).toBe("a run without the market filter waits until that idea has been tested");
+    expect(profileErrorWords({ code: "55000", hint: "market_filter" })).toBe("a run without the market filter waits until that idea has been tested. Switch the filter on to start now");
   });
+});
+
+it("the final test of 24 Dec: the list of what a run does says the market filter is off while it is", async () => {
+  const { NetRows } = await import("./profiles/NetRows");
+  await mount(<NetRows level="balanced" kind="flexible" yours={["market_filter"]} off={["market_filter"]} />);
+  const row = all(".pf-row").find((r) => r.textContent!.startsWith("Market filter"))!.textContent;
+  expect(row).toBe("Market filteroffOff: kaibo keeps buying while SPY is below its 200-day average.yours to set");
 });

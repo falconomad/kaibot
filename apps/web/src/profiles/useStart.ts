@@ -3,6 +3,8 @@
 // (kb_profile_capabilities missing) only kaibo default can start, through the 3-argument kb_new_run at Balanced, as
 // before profiles: that is exactly what kaibo default is. One idempotency key per intent (W6-2, #1576).
 import { NAME } from "../brand/brand";
+import { mayHaveArrived, refusal } from "../lib/errorwords";
+import { refusedBy } from "../lib/writes";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { api, type Level } from "../lib/api";
@@ -63,6 +65,9 @@ export function useWhileOpen<A extends unknown[]>(go: (...a: A) => void) {
   return (...a: A) => { if (open.current) now.current(...a); };
 }
 
+/** The starts whose answer never came. Outside the page, like `lastingKeys`: leaving the page does not settle them. */
+const unanswered = new Set<string>();
+
 export function useProfileStart(whenDone: () => void) {
   const onDone = useWhileOpen(whenDone);
   const qc = useQueryClient();
@@ -119,10 +124,16 @@ export function useProfileStart(whenDone: () => void) {
           : await profilesRpc.newRun(v.amount, null, keys.key("new_run", intent), id);
         if (!r) throw new Error(v.role === "side" ? "side runs are not in the database yet" : "starting a run with a profile is not in the database yet");
         return r;
-      } catch (e) { throw new Error(profileErrorWords(e)); }
+      } catch (e) {
+        // a press without an answer may have started the run: a later no for the same start does not say that it was not
+        const no = refusedBy(e), k = JSON.stringify([v.role, intent]);
+        if (mayHaveArrived(e)) unanswered.add(k);
+        throw no && !unanswered.has(k) ? refusal(profileErrorWords(e)) : new Error(profileErrorWords(e));
+      }
     },
     onSuccess: (_r, v) => {
       const intent = { kind: v.kind, settings: onlyAllowed(v.kind, v.settings), amount: v.amount, profile: v.profileId ?? null } as Record<string, unknown>;
+      unanswered.delete(JSON.stringify([v.role, intent]));
       keys.done("new_run", intent); keys.done("profile_save", { ...intent, role: v.role }); keys.done("side_start", intent);
       void qc.invalidateQueries();
       onDone();

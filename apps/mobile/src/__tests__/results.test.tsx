@@ -67,3 +67,13 @@ test("Activity: a link's stock and time are taken, and the stock can be cleared"
   await fireEvent.press(screen.getByRole("button", { name: "Only NVDA: show every stock" }));
   expect(await screen.findByRole("button", { name: /Sold AMZN/ })).toBeTruthy();
 });
+test("Activity: a link to one row clears another stock's filter and opens the row", async () => {
+  tape.mockResolvedValue([fill({}), fill({ symbol: "AMZN", trade_id: 6, coid: "x2", ts: "2026-12-10T20:58:00Z" })]);
+  __route.params = { symbol: "nvda" };
+  const { again } = await show(<ActivityScreen />);
+  expect(await screen.findByRole("button", { name: /Sold NVDA/ })).toBeTruthy();
+  __route.params = { show: "orders", at: "2026-12-10T20:58:00Z" };
+  await again(<ActivityScreen />);
+  expect(await screen.findByRole("button", { name: "Full trade details" })).toBeTruthy();
+  expect(router.setParams).toHaveBeenCalledWith({ at: undefined });
+});

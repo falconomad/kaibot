@@ -82,7 +82,7 @@ function Portfolio() {
               <SectionHead action={open.length > 1 ? { label: `${PHONE_SORTS.find(([k]) => k === order)![1]} \u2304`, spoken: `Sort by, ${PHONE_SORTS.find(([k]) => k === order)![1]}`, onPress: () => setSorting(true) } : undefined}>Stocks</SectionHead>
               {rows.length > 0 && <ListCard label={!v.multiRule && v.expHeld ? `Open now · ${ruleName(v.expHeld.strategy)}: ${experimentTag(v.expHeld)}` : "Open now"}>
                 {rows.map((o) => <OpenRow key={openKey(o)} rowKey={openKey(o)} symbol={o.symbol} value={o.value} gain={o.gain} day={o.kind === "book" ? o.day : null} note={o.kind === "book" ? o.note ?? null : null} from={from} onOpen={onOpen}
-                  {...openRowWords(o, { b, multiRule: v.multiRule, exps, current: v.current, ext: v.ext })} keep={o.kind === "book" && (v.ext.state !== "hidden" || !!v.ext.waiting)} />)}
+                  {...openRowWords(o, { b, multiRule: v.multiRule, exps, current: v.current, ext: v.ext, today: v.today })} keep={o.kind === "book" && (v.ext.state !== "hidden" || !!v.ext.waiting)} />)}
               </ListCard>}
               <Sheet open={sorting} onClose={() => setSorting(false)} title="Sort by" testID="sort-sheet"><ListCard>{PHONE_SORTS.map(([k, l]) => <ListRow key={k} title={l} selected={order === k} chevron={false} end={order === k ? <Icon d="check" size={18} color={t.c.accentText} /> : null} label={l} onPress={() => { buzz("tick"); setOrder(k); setSorting(false); }} />)}</ListCard></Sheet>
             </>

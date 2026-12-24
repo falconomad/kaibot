@@ -70,8 +70,12 @@ export function planView(p: Plan): View {
   const sells = p.orders.filter((o) => o.action === "sell" || o.sharesTarget < o.sharesNow).map((o) => o.symbol);
   const buys = p.orders.filter((o) => o.action === "buy" || (o.action === "resize" && o.sharesTarget > o.sharesNow)).map((o) => o.symbol);
   const list = (xs: string[]) => (xs.length ? (xs.length > 6 ? `${xs.slice(0, 6).join(", ")} +${xs.length - 6}` : xs.join(", ")) : "none");
+  const at = p.fillsAt ? ` · orders at the close of ${day(p.fillsAt)}` : "";
+  // audit 8, round 13: before the sizing (09:00 ET on the send day) there are no orders yet, only the names to sell
+  if (!p.orders.length) return { icon: "took", head: `Decided: ${ruleName(p.rule)}`,
+    line: `sell ${list(p.sellSoon)} · buys are sized on the morning of the send day${at}`, value: "", valueTone: "" };
   return { icon: "took", head: `Decided: ${ruleName(p.rule)}`,
-    line: `sell ${list(sells)} · buy ${list(buys)}${p.fillsAt ? ` · orders at the close of ${day(p.fillsAt)}` : ""}`, value: "", valueTone: "" };
+    line: `sell ${list(sells)} · buy ${list(buys)}${at}`, value: "", valueTone: "" };
 }
 
 /** What one row says: the word for what happened, the stock, one plain sentence, one number. */
