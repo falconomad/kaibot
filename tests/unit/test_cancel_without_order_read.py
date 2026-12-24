@@ -69,9 +69,8 @@ def test_a_sales_shares_missing_at_the_venue_keep_the_cancel_unconfirmed(monkeyp
 def test_a_buys_extra_shares_at_the_venue_keep_the_cancel_unconfirmed(monkeypatch):
     """Soak 24 Dec (seed 74969467): the buy had filled, its activity came 45 minutes late and the order read was down.
     It was called canceled with nothing filled: its shares stayed held and unbooked after "Flatten and stop"."""
-    held = {"shares": 0.0}
     b, om, r = adopted_stop(monkeypatch)
-    om.position = lambda symbol: held["shares"]
+    om.position = lambda symbol: r.booked  # the ledger has what was booked
     r.side = "buy"
     monkeypatch.setattr(b, "open_orders", lambda: [])
     fills: list[dict] = []
