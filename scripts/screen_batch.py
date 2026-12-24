@@ -141,7 +141,7 @@ def main(argv: list[str] | None = None) -> dict:
     i0, i1 = sessions_window(data, w0, min(pd.Timestamp(a.end), gate.window[1]).date())
     rows = decision_rows(data, i0, i1, int(st["horizon_sessions"]))
     c, ok = data.sig_c, data.ok
-    fwd = sc.forward_excess(c, c[:, data.spy], rows, int(st["horizon_sessions"]))
+    fwd = sc.forward_excess(c, c[:, data.spy], rows, int(st["horizon_sessions"]), terminal=data.terminal)
     results = {}
     for cand in batch["candidates"]:
         score = sc.candidate_scores(c, ok, rows, cand["signal"], cand.get("params") or {})
