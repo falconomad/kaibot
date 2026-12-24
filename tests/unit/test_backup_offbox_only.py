@@ -130,6 +130,20 @@ def test_a_lost_database_setting_is_a_failure_once_a_dump_has_worked(cloud, tmp_
     assert all(p.exists() for p in [*old, part, here])
 
 
+def test_a_dump_that_never_reached_the_offbox_folder_is_kept_too(cloud, tmp_path):
+    r, env, icloud, local = cloud
+    env = {**env, "KAIBOT_BACKUP_DB": "1"}
+    good = fake(fake(env, tmp_path, "pg_dump", 'echo "-- dump"\n'), tmp_path, "psql", 'echo "select 1;"\n')
+    bad = tmp_path / "gone" / "x"
+    bad.parent.write_text("a file, no folder")
+    x = sh(BACKUP, r, {**good, "KAIBOT_BACKUP_PGSERVICE": "kaibot", "KAIBOT_BACKUP_OFFBOX_DIR": str(bad)})
+    (dump,) = local.glob("kaibot-*.tar.gz")
+    assert x.returncode == 1 and (local / ".db-ok").exists()
+    aged(dump, 1)
+    x = sh(BACKUP, r, env)
+    assert x.returncode == 1 and dump.exists() and list(icloud.glob("kaibot-*.age")), x.stdout + x.stderr
+
+
 def test_a_linked_backup_folder_is_cleaned_too(cloud, tmp_path):
     r, env, icloud, local = cloud
     real = tmp_path / "real"

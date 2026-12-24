@@ -83,7 +83,8 @@ def test_an_unreadable_runner_file_is_a_warning_with_the_fix_not_an_abort(mac, t
     passfile = home / "Projects" / "kaibot-secrets" / "backup.pass"
     passfile.write_text("pass\n")
     offbox = tmp_path / "offbox"
-    x = sh(["bash", "scripts/backup_local.sh"], r, {**env, "KAIBOT_BACKUP_OFFBOX_DIR": str(offbox)})
+    x = sh(["bash", "scripts/backup_local.sh"], r, {**env, "KAIBOT_BACKUP_OFFBOX_DIR": str(offbox),
+                                                      "KAIBOT_BACKUP_KEEP_DAYS": "30"})
     out = x.stdout + x.stderr
     assert x.returncode == 3, out  # a Healthchecks /log, not /fail
     assert "Permission denied" not in x.stderr.replace("find:", ""), out  # no cp error, no abort

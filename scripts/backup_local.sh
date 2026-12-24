@@ -47,7 +47,8 @@
 #   3  the off-box copy or the database dump is NOT SET UP (no KAIBOT_BACKUP_OFFBOX_DIR, and no iCloud Drive or no
 #      key for it; no libpq service for the dump): the local archive is written, a WARNING line says so and the
 #      daily job pings Healthchecks /log, not /fail (#890 follow-up: an owner who has not set something up yet gets
-#      a nightly note, not a nightly alarm). KAIBOT_BACKUP_DB=0 turns the dump off on purpose (no warning). Also
+#      a nightly note, not a nightly alarm). KAIBOT_BACKUP_DB=0 turns the dump off on purpose (no warning). Once a
+#      dump has worked, a missing service is a failure (1). Also
 #      (#837) when a file of the runner's checkout cannot be read by this user: it is left out, the WARNING names
 #      it and the fix (sudo ./scripts/install_runner.sh --fix-perms --user <runner user>), up to the third day in a
 #      row, which is exit 1 (audit 4 O-12, #1271);
@@ -184,7 +185,7 @@ case "$MIN_FREE_GB" in ""|*[!0-9]*) MIN_FREE_GB=5 ;; esac
 FREE_KB="$(df -Pk "$DEST" | awk 'END {print $4}')"
 if [ "${FREE_KB:-0}" -lt $((10#$MIN_FREE_GB * 1048576)) ]; then  # 24 Dec 2026: a full disk cut the off-box copy short
   echo "backup FAILED: $((${FREE_KB:-0} / 1048576)) GB free on this disk, $MIN_FREE_GB are needed; nothing was written or deleted." \
-       "Local archives take $(du -sh "$DEST" 2>/dev/null | cut -f1) in $DEST" >&2
+       "Local archives take $(du -sh "$DEST/" 2>/dev/null | cut -f1) in $DEST" >&2
   why archive
   exit 1
 fi
@@ -398,12 +399,14 @@ fi
 # A lost database setting must not count as "never set up": the copies with a dump would age out behind a warning
 DB_MARK="$DEST/.db-ok"  # the last archive with a database dump (the day)
 if [ -n "$DB_WARN" ] && [ -s "$DB_MARK" ]; then
-  DB_FAIL="$DB_WARN; it worked until $(cat "$DB_MARK"). If it was given up on purpose, delete $DB_MARK"; DB_WARN=""
+  DB_FAIL="$DB_WARN; it worked until $(cat "$DB_MARK"). If it was given up on purpose, set KAIBOT_BACKUP_DB=0"; DB_WARN=""
 fi
+[ -n "$DB_FAIL$DB_WARN" ] || [ ! -d "$B/supabase" ] || date +%F > "$DB_MARK"
 [ -z "$OLD_KEPT" ] || printf '%s\n' "$OLD_KEPT" > "$OLD_MARK"
 # not without a database dump: an old archive here may hold the newest one (audit 8, round 13)
 [ -n "$DB_FAIL" ] ||
-  find -H "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz' -type f -mtime +"${KEEP:-5}" -print -delete | sed 's/^/deleted old backup: /'
+  find -H "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz' -type f -mtime +"${KEEP:-5}" -print -delete | sed 's/^/deleted old backup: /' ||
+  echo "backup: note: the clean-up of $DEST is not complete"
 echo "backup: $ARCHIVE ($(du -h "$ARCHIVE" | cut -f1), $(($(wc -l < "$B/MANIFEST.sha256"))) files);" \
      "$(find -H "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz' | wc -l | tr -d ' ') kept"
 
@@ -520,7 +523,6 @@ case "$OFFBOX" in
     ;;
 esac
 mkdir -p "$DEST" && printf '%s %s\n' "$(date +%F)" "$OFFBOX" > "$OK_MARK"
-[ -n "$DB_FAIL$DB_WARN" ] || [ ! -d "$B/supabase" ] || date +%F > "$DB_MARK"
 # in iCloud Drive the earlier copies need not stay on this disk too (macOS refuses one that is not uploaded yet)
 if [ -n "$OFFBOX_DEFAULT" ] || [[ "$OFFBOX" == *"com~apple~CloudDocs"* ]]; then
   if command -v brctl >/dev/null 2>&1; then
@@ -534,7 +536,8 @@ if [ -z "$KEEP" ]; then
     rm -f "$ARCHIVE"
     echo "local archive deleted: the backup is $OUT; earlier ones here stay, they may hold the newest database dump"
   else
-    find -H "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz' -type f ! -newer "$ARCHIVE" -delete  # not a later run's
+    find -H "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz' -type f ! -newer "$ARCHIVE" -delete ||  # not a later run's
+      echo "backup: note: the clean-up of $DEST is not complete"
     echo "local archives deleted: the backup is $OUT"
   fi
 fi
