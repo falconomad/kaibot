@@ -26,6 +26,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 
 QUOTE_AFTER_MAX_S = 60.0  # a sold name's quote stamped later than this after the sale's send says nothing about it
+QUOTE_BEFORE_MAX_S = 300.0  # nor one from longer before it
 SLOWEST_UNDER = 20  # with fewer measured values than this the 95th percentile is only the largest, and is called that
 
 
@@ -105,7 +106,7 @@ def order_records(intents: Iterable[Mapping], states: Iterable[Mapping], fills: 
         quote = _map(_map(_map(_map(o.get("meta")).get("presend")).get("checks")).get("quote"))
         bid, ask, basis = _pos(quote.get("bid")), _pos(quote.get("ask")), "quote"
         if side == "sell" and bid is None and ask is None and (q := after.get((session, sym))) \
-                and (late := _secs(sent, q[2])) is not None and -300 <= late <= QUOTE_AFTER_MAX_S:
+                and (late := _secs(sent, q[2])) is not None and -QUOTE_BEFORE_MAX_S <= late <= QUOTE_AFTER_MAX_S:
             bid, ask, basis = _pos(q[0]), _pos(q[1]), "quote_after"
         close = _pos(_map(send.get(session, {}).get("px")).get(sym)) or _pos(quote.get("close"))
         touch = ask if side == "buy" else bid

@@ -487,6 +487,10 @@ def test_a_damaged_count_is_never_in_the_way(mac, monkeypatch):
     went = []
     monkeypatch.setattr(ar.Job, "switch_to", lambda self, tag, commit: went.append(tag) or (tag == pin, "why", True))
     assert j.promote(choice, pin) == 1 and went == [choice.tag, pin]  # an unhealthy start still rolls back
+    refused = f.with_name("refused")
+    refused.unlink()
+    refused.mkdir()  # the refusal cannot be written: rolled back all the same, and the alarm says so
+    assert j.promote(choice, pin) == 1 and went[2:] == [choice.tag, pin] and "could NOT be saved" in said[-1]
 
 
 def test_a_timeout_after_some_output_is_still_text(tmp_path):

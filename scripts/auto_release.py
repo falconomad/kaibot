@@ -1239,13 +1239,17 @@ class Job:
             return 0
         cause = failure_cause(why, self.start_text, choice.tag, choice.commit) if restarted else "code"
         tries = len(refusals(self.repo).get(choice.tag, (False, []))[1]) + 1
-        (self.repo / STATE).mkdir(parents=True, exist_ok=True)
-        with open(self.repo / STATE / "refused", "a", encoding="utf-8") as f:
-            f.write(f"{choice.tag} {self.now.astimezone(UTC).strftime('%Y-%m-%dT%H:%M:%SZ')} cause={cause} "
-                    f"{why[:160]}\n")
+        unsaved = ""
+        try:
+            (self.repo / STATE).mkdir(parents=True, exist_ok=True)
+            with open(self.repo / STATE / "refused", "a", encoding="utf-8") as f:
+                f.write(f"{choice.tag} {self.now.astimezone(UTC).strftime('%Y-%m-%dT%H:%M:%SZ')} cause={cause} "
+                        f"{why[:160]}\n")
+        except OSError as e:  # the roll-back below comes first; the next run would try this release again
+            unsaved = f"; the refusal could NOT be saved ({e}), so the next run tries it again"
         then = ("an outside cause (not the new code): " + (f"tried again at the next window (try {tries + 1} of "
                 f"{MAX_TRIES})" if tries < MAX_TRIES else f"refused for good after {tries} tries")
-                if cause == "outside" else "refused for good")
+                if cause == "outside" else "refused for good") + unsaved
         if not restarted:  # the pin was refused: nothing changed, the engine runs on
             self.action(f"{choice.tag} FAILED: {why}; nothing was changed, the engine stays on {previous}")
             self.alarm(f"{choice.tag} was not pinned ({why}); the engine stays on {previous}")

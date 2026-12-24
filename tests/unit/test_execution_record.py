@@ -37,6 +37,17 @@ def test_the_reasons_are_grouped_and_bounded():
     assert len(json.dumps(big)) < 2000
 
 
+def test_a_record_that_cannot_be_made_costs_no_plan():
+    from types import SimpleNamespace as NS
+
+    from kaibot.engine.daily import _plan_record
+
+    p = NS(skipped=[NS(symbol="A", reason="cash")], binding={("r", "B"): "sector", ("r", "C"): "vol"})
+    assert _plan_record(NS(size_by="swings"), p, {"B": NS(px=2)}) == ({"A": "cash"}, {"B": "sector"}, {"B": 2.0})
+    assert _plan_record(NS(), p, {}) == ({}, {}, {})  # no `size_by`
+    assert _plan_record(NS(size_by="swings"), NS(skipped=[]), {}) == ({}, {}, {})  # no `binding`
+
+
 @pytest.fixture(scope="module")
 def live(data, tmp_path_factory):  # noqa: F811
     s = mom.VERSIONS["trend_momentum"]
@@ -285,8 +296,9 @@ def test_an_order_filled_for_more_than_it_asked_has_no_price_figures():
     assert eq.summarise([r])["shortfall_bps"]["buy"] is None and eq.summarise([r])["fill_rate"] == 1
 
 
-@pytest.mark.parametrize(("ts", "used"), [("19:50:59", True), ("19:51:00", True), ("19:51:01", False), ("x", False)])
-def test_a_sales_quote_from_over_a_minute_after_it_is_not_used(ts, used):
+@pytest.mark.parametrize(("ts", "used"), [("19:50:59", True), ("19:51:00", True), ("19:51:01", False), ("x", False),
+                                         ("19:45:00", True), ("19:44:59", False)])
+def test_a_sales_quote_from_too_long_after_or_before_it_is_not_used(ts, used):
     after = [{"session": DAY, "sale_quotes": {"A": [50.0, 50.2, f"{DAY}T{ts}+00:00"]}},
              {"session": DAY, "sale_quotes": {"A": [70.0, 70.2, f"{DAY}T19:50:02+00:00"]}}]  # the first one counts
     (r,) = eq.order_records([intent("a", "sell")], [state("a")], [fill("a", 10, 49.5, 1)], sale_quotes=after)

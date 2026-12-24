@@ -47,6 +47,7 @@ they are sent first, so a rotation funds its purchases. The venue's cash and the
 
 from __future__ import annotations
 
+import logging
 import math
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -82,6 +83,8 @@ from kaibot.risk.gate import BOOK_HARD_CEILINGS, BookLimits, RiskPolicy
 from kaibot.risk.portfolio import Instrument, PortfolioBuilder
 from kaibot.strategies.base import Event, TargetList
 from kaibot.strategies.momentum import RESIZE_BUFFER, DailyContext, held_sessions, market_weak
+
+log = logging.getLogger(__name__)
 
 FILL_SESSIONS = 5  # a missing close carries the last one for at most 5 sessions (both pre-registrations)
 MIN_PRICE, MIN_ADV = 5.0, 50e6  # the universe filter: price >= $5, 20-day average dollar volume >= $50M
@@ -310,6 +313,20 @@ def sizing_reasons(plan: Plan) -> dict:
     return {**out, "more": more} if more else out
 
 
+def _plan_record(builder, p, market: Mapping) -> tuple[dict, dict, dict]:
+    """D4: (`left_out`, `cut`, `px`) of the builder's plan `p`. A record only, so an error in here is logged and
+    leaves it empty: it never costs a plan."""
+    try:
+        left_out = {x.symbol: x.reason for x in p.skipped}
+        # got its size, or is kept or sold by the rule
+        full = {"vol", builder.size_by, "hold", "band", "resize", "exit"}
+        cut = {s: why for (_, s), why in p.binding.items() if why not in full and s not in left_out}
+        return left_out, cut, {s: float(m.px) for s, m in market.items()}
+    except Exception:
+        log.exception("the reasons of a plan could not be kept for the record")
+        return {}, {}, {}
+
+
 def momentum_limits(strategy, pol: RiskPolicy, exposure_pct: float) -> BookLimits:
     """The book limits a momentum rule trades under: its own limits within the hard ceilings, not a level's
     (Amendment 4 of both pre-registrations; the stakeholder confirms level limits separately, #132). The
@@ -388,11 +405,8 @@ def builder_sizing(builder: PortfolioBuilder, tl: TargetList, held: Mapping[str,
     resize = [(s, float(p.targets[(name, s)])) for (_, s) in p.sequence if s in held and p.targets[(name, s)] > 0]
     buy = [(s, float(p.targets[(name, s)])) for (_, s) in p.sequence if s not in held]
     skipped = sum(1 for x in p.skipped if x.reason == "unaffordable" and x.symbol not in held)
-    left_out = {x.symbol: x.reason for x in p.skipped}
-    full = {"vol", builder.size_by, "hold", "band", "resize", "exit"}  # got its size, or is kept or sold by the rule
-    cut = {s: why for (_, s), why in p.binding.items() if why not in full and s not in left_out}
-    return Plan(sell, resize, buy, skipped, {s: why for (_, s), why in p.guarded.items()}, gaps, left_out, cut,
-                {s: float(m.px) for s, m in market.items()})
+    return Plan(sell, resize, buy, skipped, {s: why for (_, s), why in p.guarded.items()}, gaps,
+                *_plan_record(builder, p, market))
 
 
 # ---------------------------------------------------------------- the decision core shared with the live path
