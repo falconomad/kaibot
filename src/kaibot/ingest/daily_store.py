@@ -51,7 +51,9 @@ from __future__ import annotations
 
 import csv
 import logging
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -112,6 +114,54 @@ def _columns(path: Path, columns: Sequence[str] | None = None) -> dict[str, np.n
         a = col.to_numpy(zero_copy_only=False)
         out[name] = a.astype("datetime64[D]") if pa.types.is_date32(col.type) else a
     return out
+
+
+_ONCE: ContextVar[dict | None] = ContextVar("daily_store_read_once", default=None)
+
+
+def _stamp(p: Path) -> tuple[int, int, int]:
+    """One version of a file: written again or replaced, even within the clock's step, it is another one."""
+    st = p.stat()
+    return st.st_mtime_ns, st.st_size, st.st_ino
+
+
+@contextmanager
+def read_once() -> Iterator[None]:
+    """Within the block, a bars or actions file is read from disk once and its columns are shared by every
+    `DailyStore` (engine audit A4: the integrity gate, the split holds and the panel each read the same files again).
+    For ONE load of a view: nothing is kept after the block, and inside it a file that changed is read again
+    (`_stamp`, taken before the read). The shared arrays are read-only; each reader makes its own frame."""
+    if _ONCE.get() is not None:  # inside another load: share its reads
+        yield
+        return
+    token = _ONCE.set({})
+    try:
+        yield
+    finally:
+        _ONCE.reset(token)
+
+
+def _shared(path: Path, columns: Sequence[str] | None = None) -> dict[str, np.ndarray]:
+    """`_columns`, from this load's earlier read of the same file when there is one (`read_once`)."""
+    memo = _ONCE.get()
+    if memo is None:
+        return _columns(path, columns)
+    try:
+        stamp = _stamp(path)
+    except OSError:  # missing: the reader's own error
+        return _columns(path, columns)
+    hit = memo.get(path)
+    if hit is not None and hit[0] == stamp:
+        _, whole, got = hit
+        if columns is None and whole:
+            return dict(got)
+        if columns is not None and all(c in got for c in columns):
+            return {c: got[c] for c in columns}
+    got = _columns(path, columns)
+    for a in got.values():
+        a.setflags(write=False)
+    memo[path] = (stamp, columns is None, got)
+    return dict(got)
 
 
 def _day(d) -> np.datetime64:
@@ -359,7 +409,7 @@ class DailyStore:
         """Raw daily bars of one key: date, o, h, l, c, v, n, vw, available_ts. #851, D6-3 (#1524): a bar above the
         volume bound is kept, its volume read as NaN, with a warning (`volume_outliers`; `bound=False`: the stored
         volume, for the integrity checks)."""
-        df = pd.DataFrame(_columns(bars_path(self.root, key)))
+        df = pd.DataFrame(_shared(bars_path(self.root, key)))
         keep = np.ones(len(df), dtype=bool)
         if bound and len(df):
             flagged = self._volume_flag(key, df["date"].to_numpy(), df["v"].to_numpy())
@@ -381,7 +431,7 @@ class DailyStore:
         p = actions_path(self.root)
         if not p.exists():
             raise FileNotFoundError(f"{p}: no corporate-actions table (run scripts/fetch_daily.sh)")
-        df = pd.DataFrame(_columns(p))
+        df = pd.DataFrame(_shared(p))
         keep = np.ones(len(df), dtype=bool)
         if key is not None:
             keep &= (df["key"] == key).to_numpy()
@@ -421,7 +471,7 @@ class DailyStore:
         Without minute data `c1555` stays NaN (the official close must never stand in for a 15:55 price), and
         `v_first` / `v_last` are `minute_share` of the day's volume (None: NaN)."""
         keys = list(keys) if keys is not None else self.keys()
-        loaded = {j: _columns(bars_path(self.root, k), ["date", "o", "h", "l", "c", "v"])
+        loaded = {j: _shared(bars_path(self.root, k), ["date", "o", "h", "l", "c", "v"])
                   for j, k in enumerate(keys) if bars_path(self.root, k).exists()}
         if not loaded:
             raise ValueError(f"no daily bars for any of {len(keys)} keys in {self.root} (run scripts/fetch_daily.sh)")
@@ -493,7 +543,7 @@ class DailyStore:
                                     "(run scripts/fetch_daily.sh)")
         stamp = p.stat().st_mtime_ns
         if self._events_cache is None or self._events_cache[0] != stamp:
-            a = _columns(p, ["key", "type", "ex_date", "ratio", "cash", "dup"])
+            a = _shared(p, ["key", "type", "ex_date", "ratio", "cash", "dup"])
             by_key: dict[str, list[tuple]] = {}
             for key, kind, ex, ratio, cash, dup in zip(a["key"], a["type"], a["ex_date"], a["ratio"], a["cash"],
                                                        a["dup"], strict=True):
