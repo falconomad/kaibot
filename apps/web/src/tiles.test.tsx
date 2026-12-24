@@ -47,7 +47,7 @@ describe("the tile", () => {
     const html = renderToStaticMarkup(<StockBadge symbol="TESTA" size={36} />);
     expect(html).toMatch(/^<span class="badge logo wait" style="width:39px;height:39px;flex:none;--tile-bg:#C8102E;--tile-pad:0%" aria-hidden="true"><img src="https:\/\/example.com\/a.png" alt="" width="39" height="39"/);
     expect(html).not.toContain('class="loaded"');
-    expect(css).toMatch(/\.badge\.wait \{/);
+    expect(css).toMatch(/:is\(\.sk, \.badge\.wait, [^{]*\) \{[^}]*background: var\(--surface-2\)/);
     expect(css).toMatch(/\.badge\.logo img \{[^}]*opacity: 0; transition: opacity/);
     expect(css).toMatch(/\.badge\.logo img \{ flex: none; width: calc\(100% - 2 \* var\(--tile-pad, 12%\)\)[^}]*max-width: none/);   // below 0: larger than the tile
     delete TILES.TESTA; delete META.TESTA;

@@ -1,32 +1,55 @@
-/* D7-10 (#1669, motion_loading_v5.md section 2): the per-page skeletons (PageSkeleton.tsx). Cards are drawn as themselves
-   (surface, hairline, corner); a text line is a bar 0.72 x its size, centred in the line (--h, set per bar). */
+/* D7-10 (#1669, motion_loading_v5.md section 2): the per-page skeletons (PageShapes.tsx). Cards are drawn as themselves
+   (surface, hairline, corner); a text line is a bar 0.72 x its size, centred in the line (--h, set per bar). The heights are
+   the pages' own, measured at 390 and 1440 px on 24 Dec 2026 (--p a phone's, --d a desktop's). */
 .psk { min-width: 0; }
-.psk-col { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
-/* the name is drawn over the bars: the shape leaves its own bar for it out */
-.psk-titled { margin-top: var(--sp-3); } .psk-titled .psk-title { display: none; }
-.psk-line2 { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
-.psk-wrap { flex-wrap: wrap; } .psk-between { justify-content: space-between; } .psk-grow { flex: 1; } .psk-end { align-items: flex-end; }
-.psk-pair > * { flex: 1 1 0; }
+.psk-page { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
+.psk-col { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; } .psk-lines { gap: var(--sp-3); }
+/* the name is drawn over the bars: the shape leaves its own bar for it out. The gap is the shape's: on the wrapper it would
+   push the start's bars down when this file arrives */
+.psk-titled > .psk-page { margin-top: var(--sp-4); } .psk-titled .psk-title { display: none; }
+.psk-tall { min-height: var(--p); }
+.psk-line { display: flex; align-items: center; min-width: 0; }
+.psk-line2 { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.psk-between { justify-content: space-between; } .psk-grow { flex: 1; } .psk-end { align-items: flex-end; }
 .sk.psk-l { flex: none; height: var(--h); margin-block: calc(var(--h) * .19); max-width: 100%; }
 .sk.psk-b { flex: none; max-width: 100%; }
 .sk.psk-tile { border-radius: var(--r-input); }
-.psk-card { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; padding: var(--sp-4); background: var(--surface);
-  border: 1px solid var(--line); border-radius: var(--r-card); }
+.psk-card { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; padding: var(--sp-4); background: var(--surface);
+  border: 1px solid var(--line); border-radius: var(--r-list); }
 .psk-card.psk-rows { gap: 0; padding: 0; overflow: hidden; }
-.psk-cap { padding: var(--sp-3) var(--sp-4) 0; }
-.psk-row { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); }
+.psk-row { display: flex; align-items: center; gap: var(--sp-3); padding: 0 var(--sp-4); }
 .psk-row + .psk-row { border-top: 1px solid var(--line); }
-.psk-row .psk-col, .psk-pairs { gap: var(--sp-1); }
-.psk-seg { display: inline-flex; align-self: flex-start; max-width: 100%; height: 54px; padding: var(--sp-1); gap: var(--sp-1);
-  border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); }
+.psk-facts { min-height: 66px; } .psk-facts > * { flex: 1; }
+.psk-head { padding-top: var(--sp-2); height: 39px; }
+.psk-seg { display: flex; height: 50px; padding: var(--sp-1); gap: var(--sp-1); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface); }
 .psk-segpart { flex: 1 1 0; height: 100%; }
-.psk-controls > .psk-b { width: 100%; }
-.psk-state { gap: var(--sp-1); }
-.psk-home { display: flex; flex-direction: column; gap: var(--sp-4); }
-.psk-peak { display: none; }
-/* desktop: the chart left (about two thirds), the holdings card right, the below-peak card top right */
+.psk-top { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: calc(var(--sp-2) * -1); }
+.psk-ring { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); } .psk-ring > .psk-b { margin: var(--sp-3); } .psk-ring > div { align-self: flex-start; }
+.psk-set { display: grid; gap: var(--sp-5); align-items: start; }
+.psk-chips { overflow: hidden; }
+.psk-now, .psk-controls, .psk-top2, .psk-side { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
+.psk-controls { gap: var(--sp-2); } .psk-controls > :first-child { margin-bottom: var(--sp-2); } .psk-controls > :last-child { margin-top: var(--sp-3); } .psk-top2 { gap: var(--sp-4); }
+.psk-band { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
+.psk-hero { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
+.psk-changes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); }
+.psk-pot { display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; } .psk-potlines { flex: 1; padding-top: var(--sp-2); }
+.psk-potlines > .psk-l { margin-block: 5px; } /* token-exempt: an 11 px bar in a 21 px line */
+.psk-side > .psk-peak, .psk-desk { display: none; }
+.psk-rule { display: grid; gap: var(--sp-5); align-items: start; }
+@media (min-width: 761px) {
+  .psk-page { gap: var(--sp-5); } .psk-titled > .psk-page { margin-top: var(--sp-5); } .psk-top { margin-top: calc(var(--sp-3) * -1); } .psk-tall { min-height: var(--d, var(--p)); }
+  .psk-seg { align-self: flex-start; width: var(--w); max-width: 100%; height: 54px; }
+  .psk-ring { flex-direction: row; gap: var(--sp-6); margin-top: var(--sp-3); } .psk-ring > div { align-self: center; }
+  .psk-stocks { margin-top: var(--sp-3); } .psk-stocks .psk-head { display: none; } /* a table there, with no heading over it */
+  .psk-changes > .psk-l { max-width: 45%; margin-right: 50%; }
+  .psk-now { display: grid; grid-template-columns: 2fr 1fr; align-items: center; } .psk-wide { width: 151px; }
+}
+/* desktop: the chart left (about two thirds), the holdings card right, the below-peak card and the news top right */
 @media (min-width: 1100px) {
-  .psk-home { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 380px); column-gap: var(--sp-6); row-gap: var(--sp-5); }
-  .psk-home-top { grid-column: 1; } .psk-peak { display: flex; grid-column: 2; justify-self: end; width: min(332px, 100%); }
-  .psk-home-chart { grid-column: 1; } .psk-home-hold { grid-column: 2; align-self: start; }
+  .psk-side > .psk-peak, .psk-desk { display: flex; } .psk-rule { grid-template-columns: 7fr 5fr; }
+  .psk-home { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 380px); column-gap: var(--sp-6); }
+  .psk-band { display: grid; grid-template-columns: subgrid; } .psk-band, .psk-home-know { grid-column: 1 / -1; } .psk-home-hold { align-self: start; }
+  .psk-safety { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: var(--sp-8); row-gap: var(--sp-4); }
+  .psk-controls { grid-area: 1 / 2 / span 2; } .psk-checks { grid-column: 1; }
+  .psk-set { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

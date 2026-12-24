@@ -96,7 +96,7 @@ About 22 different durations are written today (counted from `transition` and `a
 | `--d-glow` | 600ms | the glow's sweep into the login screen |
 | `--d-drift` | 16000ms | the glow's slow round on the login screen (`light_beige.md`) |
 | `--d-draw`, `--d-grow` | 2500ms, 1650ms | the pot chart's draw, once per app start (#1772) (exist) |
-| `--d-breathe` | 1600ms | the skeleton loop (exists as a literal in `kb-breathe`) |
+| `--d-breathe` | 1600ms | the skeleton loop (the wave, `kb-wave`) |
 | `--d-pulse` | 2000ms | the live dot's loop |
 | `--d-logo` | 4000ms | the logo's idle hop (its loop is an open owner question, D7-17 in #1680) |
 

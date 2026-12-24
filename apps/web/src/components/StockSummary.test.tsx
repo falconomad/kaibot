@@ -1,5 +1,5 @@
 // Stock summaries on the stock sheets, the trade page and a My lists chip: every state renders, the credit line is
-// there, server text stays text, and nothing loops but the skeleton's breathe.
+// there, server text stays text, and nothing loops but the skeleton's wave.
 import { describe, expect, it, vi } from "vitest";
 import css from "./stocksummary.css?raw";
 import { StockSummary } from "./StockSummary";

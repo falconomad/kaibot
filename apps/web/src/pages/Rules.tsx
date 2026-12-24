@@ -1,6 +1,7 @@
 // The Rules page (owner-approved designs of 23 Dec 2026, the single rule builder): what runs today, New rule, the owner's own
 // rules with the unfinished ones first, the old rule cards (decision 25), which open as before and can be used as the start
 // of a new rule, and the stock lists. The builder itself is its own chunk (profiles/builder).
+import { BARS } from "../components/Extended";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -95,7 +96,7 @@ export function Rules() {
 const NO_RULES = "None yet. New rule takes you through it in 12 short steps, each already filled in.";
 /** The page's groups in grey, as long as the last time (lib/rulesshape.ts). */
 const Shape = ({ rows: [mine, cards, lists] }: { rows: RulesShape }) => <div className="rv-shape" role="status" aria-busy="true" aria-label="Loading your rules">
-  <div className="rv-group"><SectionHead>My rules</SectionHead>{mine ? <ListLoading rows={mine} label="" /> : <p className="muted rules-empty"><span className="sk sk-t">{NO_RULES}</span></p>}</div>
+  <div className="rv-group"><SectionHead>My rules</SectionHead>{mine ? <ListLoading rows={mine} label="" /> : <p className="muted rules-empty" data-ghost={NO_RULES}>{BARS}</p>}</div>
   {cards > 0 && <div className="rv-group"><SectionHead>My old rule cards</SectionHead><ListLoading rows={cards} label="" /></div>}
   <div className="rv-group"><SectionHead>My stock lists</SectionHead><ListLoading rows={lists} label="" /></div>
 </div>;
