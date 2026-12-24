@@ -1006,6 +1006,7 @@ def s4(gate: GateV3, rule: str, active: pd.Series, registry: Registry | None,
     used = var if floor is None else max(var or 0.0, floor)
     d = mtm.deflated_sharpe(active, n, used, periods=gate.stats_kw["periods"])
     met = bool(d.dsr >= lim)
+    view = family_view(rule, active, rows, family_n, used, gate.stats_kw["periods"]) if n != family_n else {}
     if floor is not None:
         limit["variance_floor"] = "1/(T-1)"
     se = math.sqrt(gate.stats_kw["periods"] / (t - 1)) if t > 1 else None
@@ -1015,7 +1016,7 @@ def s4(gate: GateV3, rule: str, active: pd.Series, registry: Registry | None,
                        "power_grid": mtm.dsr_power_grid(d.hurdle, se, lim) if t > 1 else None,  # #1270
                        "family": fam, "configurations": n, "family_configurations": family_n,
                        "primary_hypothesis": bool(primary and primary.get("primary")),
-                       "primary_why": (primary or {}).get("why"), "trial_sharpes_used": len(sharpes) if var
+                       "primary_why": (primary or {}).get("why"), **view, "trial_sharpes_used": len(sharpes) if var
                        else 0, "trial_sharpe_series": "active_return",
                        "trial_sharpes_absolute_only_flagged": flagged,
                        "whole_registry_configurations": registry.counted_configurations, "sessions_judged": t,
@@ -1023,6 +1024,29 @@ def s4(gate: GateV3, rule: str, active: pd.Series, registry: Registry | None,
                        "variance_of_trial_sharpes": var, "variance_floor": floor,
                        "variance_floor_binds": bool(floor is not None and (var is None or var < floor))},
                  limit, "" if met else f"deflated Sharpe {d.dsr:.3f} is below {lim:g}")
+
+
+def family_view(rule: str, active: pd.Series, rows: Sequence[Mapping], family_n: int, variance: float | None,
+                periods: int) -> dict:
+    """Engine audit A1-D3, information only: what a "primary" rule judged at N = 1 would show against ALL of its
+    family's configurations, and how many configurations of its relatives were logged before its own first row. A new
+    name in an explored family is judged at N = 1 by decision 23; the reader sees both numbers."""
+    d = mtm.deflated_sharpe(active, family_n, variance, periods=periods)
+    mine = [t for r in rows if r.get("strategy") == rule and (t := _parse_time(r.get("ts"))) is not None]
+    first = min(mine) if mine else None
+    before = [r for r in rows if r.get("strategy") != rule and
+              (first is None or (t := _parse_time(r.get("ts"))) is None or t < first)]  # no time known: counted
+    return {"family_dsr": d.dsr, "family_hurdle": d.hurdle,
+            "relatives_configurations_before": count_configurations(before)}
+
+
+def family_view_line(numbers: Mapping) -> str | None:
+    if numbers.get("family_dsr") is None:
+        return None
+    k = int(numbers["relatives_configurations_before"])
+    return (f"- For information, not judged: against all {numbers['family_configurations']:,} configurations of its "
+            f"family the deflated Sharpe is {numbers['family_dsr']:.3f} (hurdle {numbers['family_hurdle']:.2f} a "
+            f"year). {k:,} configuration{'s' if k != 1 else ''} of related rules came before this rule's first run.")
 
 
 def active_sharpe_ann(gate: GateV3, rule: str, account: Account, tbill: pd.Series | None = None,
@@ -1741,6 +1765,8 @@ def render_sleeve(rep: dict) -> str:
     if n4.get("dsr") is not None:
         out.append(f"- Deflated Sharpe {n4['dsr']:.3f} against {n4['configurations']:,} configurations of the "
                    f"family (the whole registry holds {n4['whole_registry_configurations']:,}).")
+    if (fl := family_view_line(n4)) is not None:
+        out.append(fl)
     out.append("- " + power_line(n4, "information ratio"))
     if (rl := registry_line(n4)) is not None:
         out.append(rl)
