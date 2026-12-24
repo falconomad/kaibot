@@ -2,6 +2,7 @@
 // page), in one pure place: the web's pages and the phone app (apps/mobile/src/signin) both show these.
 import { NAME } from "../brand/brand";
 import type { InviteCheck, InviteReason } from "./api";
+import { type Where, noConnection, plainError, serverFailed } from "./errorwords";
 import { DB_DOWN, DB_DOWN_WHY, dbUnreachable } from "./ownernotes";
 
 /** #1335 e: what kaibo is, in one line, on the sign-in card (was only "Private dashboard."). */
@@ -44,13 +45,8 @@ export const MFA_LEAD = (email: string | undefined) =>
   `Two-factor sign-in is on for ${email ?? "this account"}. Open your authenticator app and type the 6-digit code for ${NAME}.`;
 export const NO_FACTOR = "No authenticator app was found for this account. Sign out and in again.";
 
-/** A request that never reached a server (the browser's own words for a failed fetch). */
-export const noConnection = (e: unknown) => /failed to fetch|load failed|fetch failed|networkerror|network request failed/i
-  .test(e instanceof Error ? e.message : typeof (e as { message?: unknown })?.message === "string" ? (e as { message: string }).message : "");
-/** The same in words. The phone app says "phone" (apps/mobile/src/auth.tsx). */
-export const noNet = (where: "device" | "phone" = "device") => `This ${where} is offline. Nothing was sent; try again when the connection is back.`;
-/** What went wrong, for the screen: never the browser's "Failed to fetch". */
-export const plainError = (e: { message: string }) => (noConnection(e) ? noNet() : e.message);
+/** The code from the e-mail was not taken: about the code only when the server looked at it. */
+export const emailCodeError = (e: unknown, where?: Where) => (noConnection(e) || serverFailed(e) ? plainError(e, where) : BAD_EMAIL_CODE);
 /** The page of someone signed in whose dashboard this is not, or not known to be. Offline: the device says so, the check
  *  is waiting for a connection, or it never reached a server (a dead spot often leaves the device "online"). A server
  *  that answered 502-504 is the database out of reach. */

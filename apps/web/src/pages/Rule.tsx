@@ -39,9 +39,8 @@ import { Gate as OtherRulesReport } from "./Gate";
 import { NAME, REPO_DIR } from "../brand/brand";
 import "./rule.css";
 import "./ruleview.css";
-import { levelErrWords, useLevelChange } from "../lib/useLevelChange";
+import { useLevelChange } from "../lib/useLevelChange";
 import { runEnd } from "../lib/endline";
-import { said } from "../lib/writes";
 
 const RULE = "trend_momentum";
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
@@ -157,7 +156,7 @@ function LevelCard({ run, overview, fall, endPct, halted, offline, nextOpen }: {
   const pot = Number.isFinite(potRaw) && potRaw > 0 ? potRaw : null;
   const [open, setOpen] = useState(false);
   const [undo, setUndo] = useState(false);
-  const { plan, current, via, cmd, pending, sent, step, scheduled, receipt } = useLevelChange({ run, overview, offline, onSent: () => { setOpen(false); setUndo(false); } });
+  const { plan, current, via, cmd, pending, sent, step, scheduled, receipt, failed } = useLevelChange({ run, overview, offline, onSent: () => { setOpen(false); setUndo(false); } });
   const lines = levelCardLines(current, pot, endPct);
   const end = endPct ?? null;
   const shownFall = fall ?? null;
@@ -186,7 +185,7 @@ function LevelCard({ run, overview, fall, endPct, halted, offline, nextOpen }: {
           </span>
         </p>
       )}
-      {cmd.isError && !open && <p className="loss" role="alert">{said(cmd.error, `Not sent: ${levelErrWords(cmd.error)}. Try again.`)}</p>}
+      {failed && !open && <p className="loss" role="alert">{failed}</p>}
       <p style={{ marginBottom: "var(--sp-1)" }}>{lines.invested}</p>
       <p className="muted" style={{ marginTop: 0 }}>{lines.caps}</p>
       <p style={{ marginBottom: "var(--sp-2)" }}>{lines.end}{shownFall !== null && end !== null ? ` Now: ${pct1(shownFall)} below.` : ""}</p>
@@ -202,7 +201,7 @@ function LevelCard({ run, overview, fall, endPct, halted, offline, nextOpen }: {
       {offline && !step && <p className="muted" style={{ fontSize: "var(--t-sm)" }}>{NAME} is not running now; a change is picked up when it is back.</p>}
       {pending && !sent && <p className="muted" style={{ fontSize: "var(--t-cap)" }}>Waiting for the engine: {commandText("set_level")}</p>}
       <LevelSheet open={open} onClose={() => setOpen(false)} current={plan.next?.level ?? current} pot={pot} fall={fall}
-        from={levelFrom(serverNow(), nextOpen)} sending={cmd.isPending} error={cmd.isError ? said(cmd.error, `Not sent: ${levelErrWords(cmd.error)}. Try again.`) : null}
+        from={levelFrom(serverNow(), nextOpen)} sending={cmd.isPending} error={failed}
         onConfirm={(lv) => { if (!cmd.isPending) cmd.mutate(lv); }} />
     </>
   );

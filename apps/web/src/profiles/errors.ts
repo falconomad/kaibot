@@ -1,11 +1,16 @@
 // The profiles API's refusals in words (contract "Error codes"): the server refuses, never clamps.
 import { NAME } from "../brand/brand";
+import { mayHaveArrived, refusal, why } from "../lib/errorwords";
 import { rowOf } from "../lib/safetynets";
+import { NOT_SENT } from "../lib/writes";
+
+/** A refused write, in words; one without an answer stays what it is (errorwords.writeFailed says so). */
+export const profileRefusal = (e: unknown): unknown => (mayHaveArrived(e) ? e : e instanceof Error && e.message === NOT_SENT ? e : refusal(profileErrorWords(e)));
 
 export function profileErrorWords(e: unknown): string {
   const x = e as { code?: string; hint?: string; message?: string };
   const hint = x?.hint ? String(x.hint) : "";
-  const said = x?.message ? String(x.message) : `${NAME} did not answer`;
+  const said = x?.message ? why(e) : `${NAME} did not answer`;
   switch (x?.code) {
     case "42501": return "only the owner can change profiles";
     case "P0002": return "this profile or run no longer exists";

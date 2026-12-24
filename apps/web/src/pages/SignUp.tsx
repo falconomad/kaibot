@@ -9,7 +9,7 @@ import { supa } from "../lib/api";
 import { AGREE_WORDS as W, type AgreementDocs, agreementForInvite, agreementMeta, longDay, sameTexts, sections } from "../lib/agreement";
 import { TOO_MANY, isSignupRefused, takeAttempt } from "../lib/attempts";
 import { FROM_SIGNIN } from "../lib/glow";
-import { plainError } from "../lib/signinwords";
+import { plainError } from "../lib/errorwords";
 import { AgreementText } from "../components/AgreementText";
 import { Logo } from "../components/Logo";
 import { Sheet } from "../components/Sheet";

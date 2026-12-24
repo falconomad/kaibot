@@ -12,7 +12,7 @@ import { type Book, parseBook } from "./lib/book";
 import { signedMoney } from "./lib/fmt";
 import { parseMarketNews } from "./lib/headlines";
 import { arrowMoney } from "./lib/results";
-import { noNet } from "./lib/signinwords";
+import { plainError } from "./lib/errorwords";
 import { holdingsLine, stopFacts, stopSection } from "./lib/stopfacts";
 import { Register } from "./pages/Register";
 import { MfaCode, SignIn } from "./pages/SignIn";
@@ -86,14 +86,14 @@ describe("the headlines' age", () => {
 // the sign-up with the agreement: signup.dom.test.tsx
 describe("no connection on the way in: plain words", () => {
   const alert = () => q('[role="alert"]')?.textContent;
-  it("sign-in", async () => { await mount(<SignIn />); await type("#email", "a@example.com"); await go(); expect(alert()).toBe(noNet()); });
-  it("the code from the email", async () => { await mount(<CodeEntry email="a@example.com" />); await type("input", "123456"); await go(); expect(alert()).toBe(noNet()); });
-  it("the second factor", async () => { await mount(<MfaCode session={{ user: { email: "a@example.com", factors: [] } } as never} />); await settle(10); await type("#mfa-code", "123456"); await go(); expect(alert()).toBe(noNet()); });
+  it("sign-in", async () => { await mount(<SignIn />); await type("#email", "a@example.com"); await go(); expect(alert()).toBe(plainError(LOST)); });
+  it("the code from the email", async () => { await mount(<CodeEntry email="a@example.com" />); await type("input", "123456"); await go(); expect(alert()).toBe(plainError(LOST)); });
+  it("the second factor", async () => { await mount(<MfaCode session={{ user: { email: "a@example.com", factors: [] } } as never} />); await settle(10); await type("#mfa-code", "123456"); await go(); expect(alert()).toBe(plainError(LOST)); });
   it.each([["the check of the invite", new TypeError("Failed to fetch")], ["the email", null]])("register: %s", async (_n, check) => {
     net.check = check;
     await mount(<Register search="?invite=ABCD" />); await settle(20);
     await type("#name", "Sam"); await type("#email", "a@example.com"); await go();
-    expect(alert()).toBe(noNet());
+    expect(alert()).toBe(plainError(LOST));
   });
 });
 

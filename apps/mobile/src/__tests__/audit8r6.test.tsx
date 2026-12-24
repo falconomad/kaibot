@@ -3,7 +3,6 @@ import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { parseBook } from "@kaibot/shared/book";
 import { signedMoney } from "@kaibot/shared/fmt";
 import { forgetDrafts } from "@kaibot/shared/profiles/builder/drafts";
-import { noNet } from "@kaibot/shared/signinwords";
 import { stopFacts } from "@kaibot/shared/stopfacts";
 import { NO_NET } from "../auth";
 import { EditBuilderScreen } from "../builder/BuilderScreen";
@@ -45,7 +44,7 @@ test("the phone's client answers the RPCs that the web's shared modules ask for"
   expect(typeof jest.requireActual<{ supa: { rpc: unknown } }>("../webapi").supa.rpc).toBe("function");
 });
 test("no connection and an amount under half a cent: the web's words", () => {
-  expect(NO_NET).toBe(noNet("phone")); expect(NO_NET).toBe("This phone is offline. Nothing was sent; try again when the connection is back.");
+  expect(NO_NET).toBe("No answer came. This phone may be offline: check the connection, then try again.");
   expect(signedMoney(-0.004)).toBe("$0.00");
 });
 test("a stored setting the engine does not use: named on the rule's page and at Review, and not sent", async () => {

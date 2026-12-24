@@ -104,4 +104,3 @@ export function Lines({ rows }: { rows: { label: string; text: ReactNode }[] }) 
 }
 /** The web's ordinary button: 44 high with the body's text size. */
 export const Btn = (p: ButtonProps) => <Button small text="md" {...p} />;
-export const errText = (e: unknown) => String((e as Error)?.message ?? e ?? "");

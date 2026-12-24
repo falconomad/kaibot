@@ -12,9 +12,10 @@ import { AppState } from "react-native";
 import { dropAccountKeys, watchUser } from "@kaibot/shared/accountkeys";
 import { NO_ACCOUNT, TOO_MANY, isNoAccount, isSignupRefused, takeAttempt } from "@kaibot/shared/attempts";
 import { cleanEmailCode } from "@kaibot/shared/emailcode";
-import { aalOf, cleanCode, codeError, needsCode } from "@kaibot/shared/mfa";
+import { aalOf, cleanCode, needsCode } from "@kaibot/shared/mfa";
 import { APP_LINK, type OpenLink } from "@kaibot/shared/openlink";
-import { BAD_EMAIL_CODE, BAD_LINK, EMAIL_NEEDED, NO_FACTOR, REFUSED, inviteData, inviteProblem, looksLikeEmail, noConnection, noNet } from "@kaibot/shared/signinwords";
+import { codeError, noConnection, plainError, serverFailed } from "@kaibot/shared/errorwords";
+import { BAD_LINK, EMAIL_NEEDED, NO_FACTOR, REFUSED, emailCodeError, inviteData, inviteProblem, looksLikeEmail } from "@kaibot/shared/signinwords";
 import { type Snapshot, clearSnapshot, keepSnapshot, readSnapshot } from "@kaibot/shared/snapshot";
 import { makeApi } from "../../web/src/lib/apiCore";
 import { again, noReply } from "./patient";
@@ -49,21 +50,19 @@ interface AuthApi {
 const Ctx = createContext<AuthApi | null>(null);
 
 const NOT_SET_UP = "The app is not set up: see apps/mobile/README.md.";
-export const NO_NET = noNet("phone");
+export const NO_NET = plainError(new Error("Network request failed"), "phone");
 /** A request that was waited for in full may have arrived all the same. */
 export const NO_REPLY = "No answer came within 15 seconds. If you asked for a code, look at your e-mail first; then try again.";
 /** The request with the link did not get through, or the server failed on it. A `token_hash` link may be sent again; a `code`
  *  link may not: the library throws its half of the secret away with the first try (auth-js _exchangeCodeForSession). */
 export const LINK_UNANSWERED = "The server had a problem, so it is not known whether this link works. Try again in a moment.";
 export const LINK_SPENT = "The connection or the server failed while this link was being checked, and a link like this can't be tried twice. Go to sign-in and ask for a new email.";
-const words = (e: { message: string }) => (noReply(e) ? NO_REPLY : noConnection(e) ? NO_NET : e.message);
+const words = (e: unknown) => (noReply(e) ? NO_REPLY : plainError(e, "phone"));
 /** The answer to a request that did not get through, or whose reply did not: the same thing may be asked again. */
 export const notReached = (said: string | null) => said === NO_NET || said === NO_REPLY || said === LINK_UNANSWERED;
-/** The server failed (5xx, or a page instead of an answer) or was asked too often (429): that says nothing about the link itself. */
-const serverFailed = (e: { name?: string; status?: number }) => isAuthRetryableFetchError(e) || e.name === "AuthUnknownError" || e.status === 429 || (e.status ?? 0) >= 500;
 /** What a screen's call says when it throws instead of answering. */
 const said = async (f: () => Promise<string | null>): Promise<string | null> => {
-  try { return await f(); } catch (x) { return words({ message: x instanceof Error && x.message ? x.message : "Something went wrong. Try again." }); }
+  try { return await f(); } catch (x) { return words(x); }
 };
 /** Where the e-mail's button leads: the website's page that opens this app on a phone. Without its address: Supabase's default. */
 const linkTo = () => (WEB_URL ? { emailRedirectTo: `${WEB_URL}${APP_LINK}` } : {});
@@ -159,7 +158,7 @@ export function AuthProvider({ children, client: given }: { children: ReactNode;
     if (!client) return NOT_SET_UP;
     const { error } = await client.auth.verifyOtp({ email: email.trim(), token: cleanEmailCode(typed), type: "email" });
     if (!error) await codeDone();
-    return !error ? null : noConnection(error) ? words(error) : BAD_EMAIL_CODE;
+    return !error ? null : noReply(error) ? NO_REPLY : emailCodeError(error, "phone");
   }), [client]);
   const verifyLink = useCallback((l: OpenLink) => said(async () => {
     if (!client) return NOT_SET_UP;
@@ -177,7 +176,7 @@ export function AuthProvider({ children, client: given }: { children: ReactNode;
     const factor = data?.totp[0];
     if (!factor) return NO_FACTOR;
     const { error } = await client.auth.mfa.challengeAndVerify({ factorId: factor.id, code: cleanCode(typed) });
-    if (error) return noConnection(error) ? words(error) : codeError(error);
+    if (error) return noReply(error) ? NO_REPLY : codeError(error, "phone");
     setSession((await client.auth.getSession()).data.session);
     return null;
   }), [client]);

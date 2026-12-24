@@ -978,3 +978,25 @@ The same text is Amendment 28 of mom_12_1_band.
    - A working sale counts as funding at the send, as choice 11 says. If that sale fails to fill (a halted stock,
      Amendment 15) while the buys it funds fill, the run's cash can still fall below the floor.
    Both are deviations of the venue, counted by Gate C as such. Paper only, as Amendment 10.
+
+## Amendment 33 (24 Dec 2026, backend-quant, audit 8 round 6, #2146, before its first live paper session): after a long absence a replaced decision sends only its sales
+
+Live-only implementation note; no trial replay (rule unchanged); written on 24 Dec 2026, after audit 8 (round 6) and
+before any session that uses it. The same text is Amendment 29 of mom_12_1_band.
+
+1. **The gap.** Amendment 20 sends a decision whose window was missed, whole, until "a newer decision" replaces it, and
+   only a decision that was taken counted. After a long absence (seven or more evenings without a decision record) the
+   engine did not look for the decision days it had missed, wrote nothing about them, and could send a plan that one or
+   more missed decision days had already replaced.
+2. **The look-back.** It starts from the last close after which the rule was deciding in the running run, however long
+   ago. What may still be made up is unchanged: the latest missed decision day, at most 5 sessions back. Every older or
+   replaced one is written down once as lost (`md_decision_lost`), at most 25 sessions back. A new run, or a rule that
+   was off since, has nothing to make up. Code: `engine/live_daily.last_evening` and `LiveDaily._lookback`.
+3. **Amendment 20, item 1, changed.** An unsent decision is also replaced by a missed decision day after it, whether or
+   not that day's decision can still be made up. Then only its sales go out (held names that its target list leaves out), until they are
+   filled or a newer decision is taken; its buys and its changes of size are never sent. This can sell a stock that the
+   missed decision would have kept. That side is chosen because a sale only lowers risk, and holding on could miss an
+   exit (Amendment 20, item 2). Code: `LiveDaily._replaced_by` and `_old_sales`.
+4. **Research and Gate B unchanged.** The research runner misses no evening. No trial row, report or Gate B mark changes,
+   and `n_trials` is unchanged. A session that goes this way is a deviation of operations, counted by Gate C as in
+   Amendment 20, item 6. Paper only.

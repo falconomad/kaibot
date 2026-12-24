@@ -207,7 +207,12 @@ HEALTH: tuple[Event, ...] = (
     Event("daily_job_failed", "warn", "The Mac's nightly job failed (backup, daily prices)"),
 )
 
-PENDING: tuple[Event, ...] = ()
+PENDING: tuple[Event, ...] = (
+    # #2148: a run ended after one full session of waiting for Alpaca's record of corporate actions: what a merger or a
+    # spin-off did may not be in its books
+    Event("run_ended_unchecked", "critical",
+          "The run ended before a merger or spin-off could be checked: its books may differ from the broker"),
+)
 
 ROUTINE: tuple[Event, ...] = (
     Event("cash_merger_booked", "info", why="a cash merger booked (S78)"),

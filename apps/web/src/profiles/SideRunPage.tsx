@@ -30,7 +30,7 @@ export function SideRunPage() {
   const [about, setAbout] = useState(false);
 
   if (res.isPending) return <><Back to="/" label="Home"><h1 className="page-title">Side run</h1></Back><ListLoading rows={5} label="Loading the side run" /></>;
-  if (res.isError || !res.data) return <><Back to="/" label="Home"><h1 className="page-title">Side run</h1></Back>
+  if (!res.data) return <><Back to="/" label="Home"><h1 className="page-title">Side run</h1></Back>
     <ErrorState what="The side run" error={res.error ?? new Error("side runs are not in the database yet")} retry={() => { void res.refetch(); }} /></>;
   const { run: r, days, positions } = res.data;
   const p = sidePot(r), ask = SIDE_WORDS.ask(r), over = SIDE_WORDS.over(r);

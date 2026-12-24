@@ -1,6 +1,6 @@
 // kb_invite_list's answer, made safe to read (pure: no Supabase client, so the page tests import it as it is).
 import type { InviteList, InviteRow } from "./api";
-import { said } from "./writes";
+import { couldNot, noConnection } from "./errorwords";
 
 /** A count the answer may leave out: null unless it is a finite number. */
 const count = (v: unknown) => { const n = v === null || v === undefined || v === "" ? NaN : Number(v); return Number.isFinite(n) ? n : null; };
@@ -26,7 +26,7 @@ export const INVITE_SESSION = "The database didn't accept this session for invit
   + "authenticator code if two-factor sign-in is on), then try again.";
 export const INVITE_FULL = (cap: number | null) => `All ${cap ?? "the"} places are taken (accounts and open invites count). `
   + "Revoke an open invite below to free one.";
-export const INVITE_OFFLINE = "Couldn't reach the database. Nothing was created; try again in a moment.";
+export const INVITE_OFFLINE = "No answer came, so the invite may exist already. Try again: an open invite for the same email is used again.";
 export const INVITE_EMAIL_HELP = "Their email didn't arrive? It is sent when they register, from the sign-in service, and "
   + "can take a few minutes: ask them to check spam, then register again with the same link or code (it works until it is used).";
 
@@ -39,6 +39,6 @@ export function inviteErrorText(e: unknown): string {
   if (full || /invite limit reached/i.test(msg)) return INVITE_FULL(full ? Number(full[1]) : null);
   if (/not an email address/i.test(msg)) return INVITE_NOT_EMAIL;
   if (code === "42501" || /not authori[sz]ed|permission denied/i.test(msg)) return INVITE_SESSION;
-  if (/failed to fetch|load failed|fetch failed|networkerror|network request failed/i.test(msg)) return INVITE_OFFLINE;
-  return msg ? said(e, `Couldn't create the invite: ${msg}`) : "Couldn't create the invite. Try again in a moment.";
+  if (noConnection(e)) return INVITE_OFFLINE;
+  return couldNot("Couldn't create the invite", e);
 }

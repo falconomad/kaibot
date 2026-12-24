@@ -11,12 +11,12 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { supa } from "../lib/api";
 import { cleanEmailCode, isEmailCode } from "../lib/emailcode";
-import { BAD_EMAIL_CODE, noConnection, noNet } from "../lib/signinwords";
+import { emailCodeError } from "../lib/signinwords";
 
 /** `action`: the button's words ("Sign in"; "Finish registering" on the invite page, X7-2 #1672). */
 export default function CodeEntry({ email, action = "Sign in" }: { email: string; action?: string }) {
   const [code, setCode] = useState("");
-  const [state, setState] = useState<"idle" | "checking" | "error" | "offline">("idle");
+  const [state, setState] = useState<"idle" | "checking" | "error">("idle"), [err, setErr] = useState("");
   const id = useId();
   const field = useRef<HTMLInputElement>(null);
   // the session ended before the dashboard was there (another tab signed out): this card is still here, and works again
@@ -33,7 +33,7 @@ export default function CodeEntry({ email, action = "Sign in" }: { email: string
     const { error } = await supa.auth.verifyOtp({ email, token: cleanEmailCode(raw), type: "email" });
     // Signed in: the app's session listener takes over, and asks for the authenticator code next if the account has one (#997).
     // The button keeps "Checking…" until then.
-    if (error) setState(noConnection(error) ? "offline" : "error");
+    if (error) { setErr(emailCodeError(error)); setState("error"); }
   }
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--sp-4)" }}>
@@ -43,7 +43,7 @@ export default function CodeEntry({ email, action = "Sign in" }: { email: string
         onChange={(e) => take(e.target.value)}
         onInput={(e) => take((e.target as HTMLInputElement).value)}
         onKeyDown={(e) => { if (e.key === "Enter") void check(e); }} />
-      {(state === "error" || state === "offline") && <p className="loss" style={{ margin: 0 }} role="alert">{state === "error" ? BAD_EMAIL_CODE : noNet()}</p>}
+      {state === "error" && <p className="loss" style={{ margin: 0 }} role="alert">{err}</p>}
       <button type="button" className="primary" disabled={!isEmailCode(code) || state === "checking"} onClick={(e) => void check(e)}>
         {state === "checking" ? "Checking…" : action}</button>
     </div>

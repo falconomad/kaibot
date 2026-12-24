@@ -33,14 +33,14 @@ const Fig = ({ tone, children, size = "md" }: { tone: string; children: string; 
 export function ResultsScreen() {
   const { run, overview, overviewError, retryOverview } = useRunCtx(), t = useTheme(), qc = useQueryClient(), asked = useLocalSearchParams<{ period?: string }>().period;
   const pick: PeriodKey | null = asked === "week" || asked === "month" || asked === "run" ? asked : null;
-  const [week, setWeek] = useState<Week | null>(null), r = useResults(run, overview, pick);
+  const [monday, setMonday] = useState<string | null>(null), r = useResults(run, overview, pick);
   const refresh = () => qc.refetchQueries({ type: "active" });
   const page = (body: ReactNode) => <Screen anchor="more" back={{ label: "More", to: "/more" }} tabs={false} title="Results" onRefresh={refresh} testID="results"><RunBadges run={run} />{body}</Screen>;
   if (r.state === "error") return page(<ErrorState what="The pot by day" error={r.series.error} retry={() => void r.series.refetch()} />);
   if (overviewError) return page(<ErrorState what="The run overview" error={overviewError} retry={retryOverview} />); // W11-7: Home's card; without the overview the page would load for ever
   if (r.state === "loading") return page(<View accessible accessibilityRole="progressbar" accessibilityLabel="Loading results" style={{ gap: t.space[4] }}><Bar h={52} s="chip" /><Bar h={150} s="card" /><Bar h={220} s="card" />{[0, 1, 2].map((i) => <Bar key={i} h={64} s="box" />)}</View>);
   if (r.state === "empty") return page(<Card><T>{r.text}</T></Card>);
-  const { fig, period, orderQ } = r;
+  const { fig, period, orderQ } = r, week = r.shownWeeks.find((w) => w.monday === monday) ?? null; // its orders may come while the sheet is open
   return page(
     <>
       {r.ended && <Card><T>{r.ended}</T></Card>}
@@ -63,11 +63,11 @@ export function ResultsScreen() {
         <SectionHead>Week by week</SectionHead>
         {orderQ.isError && <ErrorState compact what="The orders of each week" error={orderQ.error} retry={() => void orderQ.refetch()} />}
         {orderQ.data && !orderQ.data.complete && <Note>{RESULT_WORDS.partial}</Note>}
-        <Weeks rows={r.shownWeeks} loading={orderQ.isPending && !!r.runStart} open={setWeek} />
+        <Weeks rows={r.shownWeeks} open={(w) => setMonday(w.monday)} />
       </View>
       {r.paper && <HelpedHurt runId={run.id} r={r} />}
       <DownloadCard run={run} series={r.series.data} />
-      <WeekSheet week={week} close={() => setWeek(null)} />
+      <WeekSheet week={week} close={() => setMonday(null)} />
     </>,
   );
 }
@@ -89,13 +89,13 @@ export function ResultPill({ tone, children }: { tone: string; children: string 
 }
 const colour = (t: ReturnType<typeof useTheme>, tone: string) => (tone === "gain" ? t.c.gain : tone === "loss" ? t.c.loss : t.c.text);
 /** Each week with two bars, the pot and SPY, on one scale for the whole list. */
-function Weeks({ rows, loading, open }: { rows: Week[]; loading: boolean; open: (w: Week) => void }) {
+function Weeks({ rows, open }: { rows: Week[]; open: (w: Week) => void }) {
   const t = useTheme(), bars = weekBars(rows);
   const bar = (share: number, c: string) => <View style={{ width: `${share * 100}%`, height: 5, borderRadius: 3, backgroundColor: c }} />;
   return (
     <ListCard label="Weeks, newest first">
       {rows.map((w) => { const name = weekName(w, span(w.fig.from, w.fig.to)), b = bars.get(w.monday)!; return (
-        <ListRow key={w.monday} chevron={false} onPress={() => open(w)} label={`${name}: ${w.said}`} title={name} sub={loading ? "Orders loading…" : w.sentence}
+        <ListRow key={w.monday} chevron={false} onPress={() => open(w)} label={`${name}: ${w.said}`} title={name} sub={w.sentence}
           end={<View style={{ flexDirection: "row", alignItems: "center", gap: t.space[3] }}><View style={{ width: 44, gap: t.space[1] }}>{bar(b.pot, colour(t, tp(w.fig.potPct)))}{bar(b.spy, t.c.sSpy)}</View>
             <View style={{ minWidth: 74, alignItems: "flex-end" }}><Fig size="sm" tone={tp(w.fig.potPct)}>{sp(w.fig.potPct)}</Fig><T size="cap" tone="text2">{`SPY ${arrowPct(w.fig.spyPct)}`}</T></View></View>} />); })}
     </ListCard>
@@ -121,7 +121,7 @@ function WeekSheet({ week, close }: { week: Week | null; close: () => void }) {
       {w && <>
         <T>{`Pot ${arrowPct(w.fig.potPct)} · SPY ${arrowPct(w.fig.spyPct)}${w.fig.samePct !== null ? ` · Same in SPY ${arrowPct(w.fig.samePct)}` : ""}`}</T>
         {days.length > 0 && <T tone="text2">{`Orders filled ${days.map(wdm).join(", ")}`}</T>}
-        {w.orders.length ? <View accessibilityLabel="Orders this week">{w.orders.map((o, i) => <OrderLine key={o.key} o={o} first={!i} />)}</View> : <T tone="text3">{RESULT_WORDS.noOrders}</T>}
+        {w.orders.length ? <View accessibilityLabel="Orders this week">{w.orders.map((o, i) => <OrderLine key={o.key} o={o} first={!i} />)}</View> : <T tone="text3">{w.sentence}</T>}
         <T size="sm" weight="600" accessibilityRole="header">Day by day</T>
         <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: t.space[4], rowGap: t.space[2] }}>{w.days.map((d, i) => { const before = i ? w.days[i - 1].pot : w.prev?.pot ?? null, ch = before ? (d.pot / before - 1) * 100 : null; return (
           <View key={d.session} accessible style={{ flexDirection: "row", gap: t.space[1] }}><T>{wdm(d.session)}</T><Fig tone={tp(ch)}>{sp(ch)}</Fig></View>); })}</View>

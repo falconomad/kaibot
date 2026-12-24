@@ -3,14 +3,15 @@ import { supa } from "../lib/api";
 import { Logo } from "../components/Logo";
 import { FROM_SIGNIN, useGlow } from "../lib/glow";
 import { NO_ACCOUNT, TOO_MANY, isNoAccount, takeAttempt } from "../lib/attempts";
-import { LOST_AUTHENTICATOR, cleanCode, codeError, isCode } from "../lib/mfa";
+import { LOST_AUTHENTICATOR, cleanCode, isCode } from "../lib/mfa";
 import type { Session } from "../lib/supa";
 import { isStandalone } from "../pwa/standalone";
 import { LINK_PROBLEM_TEXT, linkProblem, withoutLinkParams } from "../lib/signinlink";
 import { lazyPage } from "../components/lazyPage";
 import { through } from "../lib/door";
 import { useOnline } from "../components/Shell";
-import { ABOUT, APP_LEAD, APP_NOTE, APP_SENT, EMAIL_NEEDED, MFA_LEAD, NO_FACTOR, gateWords, looksLikeEmail, noConnection, plainError } from "../lib/signinwords";
+import { ABOUT, APP_LEAD, APP_NOTE, APP_SENT, EMAIL_NEEDED, MFA_LEAD, NO_FACTOR, gateWords, looksLikeEmail } from "../lib/signinwords";
+import { codeError, plainError } from "../lib/errorwords";
 
 // #481: the installed app signs in with the code from the email; since M-3 (#1230) a browser tab offers it too. On demand.
 const CodeEntry = lazyPage(() => import("../pwa/CodeEntry"), (m) => m.default);
@@ -133,7 +134,7 @@ export function MfaCode({ session }: { session: Session }) {
     if (!factorId || !isCode(code)) return;
     setState("checking");
     const { error } = await supa.auth.mfa.challengeAndVerify({ factorId, code: cleanCode(code) });
-    if (error) { setErr(noConnection(error) ? plainError(error) : codeError(error)); setState("error"); setCode(""); }
+    if (error) { setErr(codeError(error)); setState("error"); setCode(""); }
     // right: the button keeps "Checking…" until the gate takes this card away
   }
 

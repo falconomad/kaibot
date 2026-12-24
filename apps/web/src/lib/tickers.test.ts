@@ -210,7 +210,7 @@ describe("RPC errors", () => {
   it("shows server rule messages as they are, and plain words otherwise", () => {
     expect(rpcErrorText({ code: "22023", message: "You can keep at most 20 lists. Delete one first." })).toBe("You can keep at most 20 lists. Delete one first.");
     expect(rpcErrorText({ code: "PGRST202", message: "Could not find the function" })).toBe(DB_UPDATE);
-    expect(rpcErrorText(new Error("Failed to fetch"))).toBe("Couldn't reach the server: Failed to fetch");
+    expect(rpcErrorText(new Error("Failed to fetch"))).toBe("No answer came. This device may be offline: check the connection, then try again.");
   });
   it("names lists of tickers in plain words", () => {
     expect(listWords(["NBIS"])).toBe("NBIS");

@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { AuthRetryableFetchError } from "@supabase/auth-js";
 import { NO_ACCOUNT } from "@kaibot/shared/attempts";
-import { WRONG_CODE } from "@kaibot/shared/mfa";
+import { WRONG_CODE } from "@kaibot/shared/errorwords";
 import { ABOUT, BAD_EMAIL_CODE, EMAIL_NEEDED, NOT_OPEN, NOT_USABLE, REFUSED } from "@kaibot/shared/signinwords";
 import { SNAP_KEY } from "@kaibot/shared/snapshot";
 import { AuthProvider, NO_NET, useAuth } from "../auth";
