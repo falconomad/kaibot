@@ -30,7 +30,7 @@ COPIED = {
              "public.kb_health()": ("0088", "b9986dcd99a5")},
     "0113": {"kaibot.deadman_wants_stop(text)": ("0094", "675f1423546d")},
     "0115": {"kaibot.run_profile_own_rule()": ("0113", "1b135d3e44fa")},
-    "0116": {"kaibot.run_profile_own_rule()": ("0115", "18f630476ee0")},
+    "0116": {"kaibot.run_profile_own_rule()": ("0115", "56682a317509")},
     "0119": {"kaibot.run_profile_check(text, jsonb, uuid)": ("0103", "7ad34631cb73")},
     "0120": {"kaibot.notify_tick(timestamptz)": ("0074", "2594c395a0e2"),
              "public.kb_helper_profile_trial_finish(bigint, text, jsonb, jsonb)": ("0107", "12b679185b06"),

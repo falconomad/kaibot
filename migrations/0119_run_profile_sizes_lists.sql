@@ -18,6 +18,8 @@
 --    the list changes no saved version and no run. A save without the stocks takes the list as it is then (the rule
 --    builder); one that sends the stored stocks along keeps them (a change of the level alone). Refused in words (22023):
 --    fewer than 5 stocks after the never-hold ones, or a stock that is not in `kaibot.profile_stock`.
+-- 4) Trigger `run_profile_version_list_copy` (new): a profile's first version, and one that names another list than the
+--    version before it, takes that list as it is, whatever stocks came along (an older app sends the old list's).
 -- No saved profile changes: none can have `list` or `picked` before this file. No delete, drop or truncate.
 --
 -- Check after applying (read-only):
@@ -248,5 +250,22 @@ begin
   return kaibot.run_profile_stocks(p_kind, p_settings);  -- 0119: the stocks of a list, as they are now
 end $$;
 revoke all on function kaibot.run_profile_check(text, jsonb, uuid) from public, anon, authenticated, service_role;
+
+-- ---------- 4) another list: its own stocks ----------
+create or replace function kaibot.run_profile_list_copy() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare was jsonb;
+begin
+  select v.settings into was from kaibot.run_profile_version v
+   where v.profile_id = new.profile_id and v.version < new.version order by v.version desc limit 1;
+  if was->>'universe' is distinct from 'list'
+     or (was->>'universe_list_id')::numeric is distinct from (new.settings->>'universe_list_id')::numeric then
+    new.settings := kaibot.run_profile_stocks('custom', new.settings - 'universe_symbols');
+  end if;
+  return new;
+end $$;
+revoke all on function kaibot.run_profile_list_copy() from public, anon, authenticated, service_role;
+create or replace trigger run_profile_version_list_copy before insert on kaibot.run_profile_version
+  for each row when (new.settings->>'universe' = 'list') execute function kaibot.run_profile_list_copy();
 
 commit;

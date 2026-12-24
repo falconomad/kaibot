@@ -261,7 +261,8 @@ long only, no leverage; every change logged; the owner's Stop and sell button.
 - The own rule's further settings (0115): the shares are divided by their sum, so show them as shares of 100. The checks
   stop buys only; a stock already held is never sold for one. Signals, shares and checks are read only with
   `rule = own_rule`; `schedule`, `trade_day` and `new_names_max` count for every rule. `trade_day` is the day the orders go
-  out and counts only with `weekly` and `two_weeks`. The same signal twice is `22023` (hint `own_signal_2` or `_3`).
+  out and counts only with `weekly` and `two_weeks`. A check that is on with another rule is `22023`
+  (hint: that check), because it would do nothing. The same signal twice is `22023` (hint `own_signal_2` or `_3`).
 - More exits (0116), for every rule, judged like the stop loss. `min_hold_days` holds back the ranking only: every stop
   still sells. `trend_exit_days` has no effect with `mom_12_1_band`. A shortest time above the longest is `22023` (hint
   `min_hold_days`).
@@ -272,7 +273,8 @@ long only, no leverage; every change logged; the owner's Stop and sell button.
   three pauses (`week_loss_pct`, `month_loss_pct`, `losing_sales_max`) and `orders_max` hold back buys, never a sale; `losing_sales_max` counts a
   holding once, when its last share is sold.
 - The owner's stocks (0119): with `universe = 'list'` the save copies the list's stocks into `settings.universe_symbols`
-  (whatever the client sent there), and the engine reads only that copy. A later change or deletion of the list changes no
+  when none are sent, for a first version, and when it names another list than the version before; stocks sent along
+  with the same list stay (a level change). The engine reads only that copy. A later change or deletion of the list changes no
   run; "Save again to take over the changes" is the truth to show. Saving when the list has changed makes a new version;
   when it has not, nothing changes. `22023` with a sentence to show as it is (hint `universe_list_id` or
   `universe_symbols`): a stock outside the S&P 500 (Kaibo has no daily prices for it), or fewer than 5 after

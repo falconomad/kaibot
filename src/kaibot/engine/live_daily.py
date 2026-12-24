@@ -2790,6 +2790,7 @@ class LiveDaily:
                 else:
                     dec = self._decision_for(r.name, session)
                     out_now, part = self._due_exits(r.name, session, self.account.run_id(), held)
+                    part = self._parts_left(r, part, held)
                     if (dec is None or not dec.get("target")) and not out_now and not part:
                         continue
                     want = {str(s) for s, _ in ((dec or {}).get("target") or {}).get("weights") or []}
@@ -3698,10 +3699,19 @@ class LiveDaily:
                         part[s] = p
         moved = self._moved(rid) if any(s not in held for s in (*whole, *part)) else {}
 
-        def now(d: dict) -> dict:
-            return {s if s in held else _names(s, moved)[-1]: w for s, w in d.items()}
+        def now(s: str) -> str:
+            return s if s in held else _names(s, moved)[-1]
 
-        return now(whole), now(part)
+        due: dict[str, list[str]] = {}  # decided under the old ticker and again under the new one: the larger here too
+        for s, p in part.items():
+            if (n := now(s)) not in due or _part_rank(p) >= _part_rank(due[n]):
+                due[n] = p
+        return {now(s): w for s, w in whole.items()}, due
+
+    def _parts_left(self, r: Rule, part: Mapping[str, list[str]], held: Mapping[str, float]) -> dict[str, list[str]]:
+        """`part` without those whose sale the ledger has booked since the decision (a fill reported a day late)."""
+        lots = self._lots(r, held) if part else {}
+        return {s: p for s, p in part.items() if PART_SALES[p[0]][0] not in parts_of(lots.get(s))}
 
     def _booked_late(self, rule: str, session: date, rid: int,
                      held: Mapping[str, tuple[float, float | None]]) -> dict[str, str]:
@@ -3779,9 +3789,7 @@ class LiveDaily:
         most = getattr(r.strategy, "orders", None)
         if body is None or not (part or most is not None or has_pause(r.strategy)):
             return body
-        lots = self._lots(r, held) if part else {}
-        # a part whose sale the ledger has booked since the decision (a fill reported a day late) is not sold twice
-        part = {s: p for s, p in part.items() if PART_SALES[p[0]][0] not in parts_of(lots.get(s))}
+        part = self._parts_left(r, part, held)  # none is sold twice
         before = [Target(r.name, s, int(q), p, {"why": w}) for s, q, p, w in body["targets"]]
         targets = at_most(with_parts(r.name, before, part, held), held, most)
         why = self._paused(r, session)
