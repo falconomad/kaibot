@@ -107,6 +107,15 @@ def test_without_a_database_dump_no_earlier_copy_goes(cloud):
     assert x.returncode == 1 and "database dump FAILED" in x.stderr and all(p.exists() for p in old)
 
 
+def test_without_a_database_dump_an_earlier_local_archive_stays(cloud):
+    """It may hold the newest dump: the night before, the dump worked and the copy to iCloud did not."""
+    r, env, icloud, local = cloud
+    old = [aged(local / f"kaibot-202612{d}-031500.tar.gz", n) for d, n in ((23, 1), (16, 8))]
+    x = sh(BACKUP, r, {**env, "KAIBOT_BACKUP_DB": "1", "KAIBOT_BACKUP_PGSERVICE": "none", "PGCONNECT_TIMEOUT": "1"})
+    assert x.returncode == 1 and len(list(icloud.glob("kaibot-*.age"))) == 1
+    assert sorted(local.glob("kaibot-*.tar.gz")) == sorted(old)
+
+
 def test_a_short_copy_is_no_copy(cloud, tmp_path):
     r, env, icloud, local = cloud
     x = sh(BACKUP, r, fake(env, tmp_path, "age", 'echo age1 > "$4"\n'))

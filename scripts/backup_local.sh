@@ -394,7 +394,9 @@ if ! COPYFILE_DISABLE=1 tar -czf "$ARCHIVE.part" -C "$STAGE" kaibot || ! mv "$AR
   exit 1
 fi
 [ -z "$OLD_KEPT" ] || printf '%s\n' "$OLD_KEPT" > "$OLD_MARK"
-find "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz' -type f -mtime +"${KEEP:-5}" -print -delete | sed 's/^/deleted old backup: /'
+# not without a database dump: an old archive here may hold the newest one (audit 8, round 13)
+[ -n "$DB_FAIL" ] ||
+  find "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz' -type f -mtime +"${KEEP:-5}" -print -delete | sed 's/^/deleted old backup: /'
 echo "backup: $ARCHIVE ($(du -h "$ARCHIVE" | cut -f1), $(($(wc -l < "$B/MANIFEST.sha256"))) files);" \
      "$(find "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz' | wc -l | tr -d ' ') kept"
 
@@ -518,8 +520,13 @@ if [ -n "$OFFBOX_DEFAULT" ] || [[ "$OFFBOX" == *"com~apple~CloudDocs"* ]]; then
   fi
 fi
 if [ -z "$KEEP" ]; then
-  find "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz' -type f ! -newer "$ARCHIVE" -delete  # not a later run's
-  echo "local archives deleted: the backup is $OUT"
+  if [ -n "$DB_FAIL" ]; then
+    rm -f "$ARCHIVE"
+    echo "local archive deleted: the backup is $OUT; earlier ones here stay, they may hold the newest database dump"
+  else
+    find "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz' -type f ! -newer "$ARCHIVE" -delete  # not a later run's
+    echo "local archives deleted: the backup is $OUT"
+  fi
 fi
 echo "off-box copy: $OUT ($(du -h "$OUT" | cut -f1))"
 exit "$DB_RC"
