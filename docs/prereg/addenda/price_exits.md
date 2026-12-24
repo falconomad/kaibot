@@ -85,3 +85,25 @@ Found by the review of the pull request. No level or default changes.
   that the longest time held, the trailing stop, no loss after a gain and the stop by its own swings give what the replay gives.
 - **Shortest time held** also keeps a stock that is in the index but has no score today (a signal such as "dip in a rising
   trend" gives none while there is no dip).
+
+## Amendment 3 (24 Dec 2026, before any run): splits booked late and stock mergers
+
+Found by the audit of 24 Dec 2026. No level or default changes. The part sales of `sell_parts_limits.md` follow it too.
+
+- **A split the paper account has not booked yet.** The price paid is divided by the split's ratio, so that both are in the
+  shares of that evening's prices, and the exit is judged as it will be once the split is booked. This holds for as long as
+  it stays unbooked: a holding never loses its stop over it. The evening's record names the stock (`splits_differ`).
+- **When the prices and the ledger contradict each other** (a split only the ledger has, or a listed split that the price does
+  not show), nothing that compares prices is judged that evening, whole or part. A warning names the stock, every evening
+  until they agree. The longest time held, a weak market, the rule's own sales, halts and fail-safes are not held back.
+- **An exit judged before a split was booked** that was already in that evening's price is not sent. It is judged again the
+  next evening.
+- **After a stock merger** the closes and the normal swing are the new stock's from the day of the merger on. The old stock's
+  highest close since the buy still counts, divided by the merger's ratio; so does, after a stop sold half, the close it
+  was sold at. Where the old closes are not known (an engine that took over an empty journal) the count starts that day.
+  The price paid, the longest and shortest time held and the waits go on from the first buy. Only the paper run can
+  hold a stock through a merger: in a replay and in a side run the old stock's holding ends with its last price.
+- **A new ticker** changes nothing.
+- **A spin-off** (unchanged): part of the price paid moves to the new shares once they are booked, so the stop loss goes by what
+  is left. The highest close is on one share basis for splits only: the parent's fall on that day counts, as a dividend's
+  does, and can reach the trailing stop.

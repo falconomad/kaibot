@@ -61,7 +61,7 @@ from kaibot.engine.clock import SimClock
 from kaibot.engine.execution import NEAR_CLOSE_MIN, REGULAR_CLOSE, ExecutionPolicy, minus
 from kaibot.engine.fence import unproved
 from kaibot.engine.journal import Journal, canon
-from kaibot.engine.ledger import PART_SALES, Ledger, price_key
+from kaibot.engine.ledger import PART_SALES, SPLIT_MATCH_DAYS, Basis, Ledger, price_key
 from kaibot.engine.ledger import Book as LedgerBook
 from kaibot.engine.orders import OrderManager, St
 from kaibot.engine.owner_limits import (
@@ -372,7 +372,9 @@ def builder_sizing(builder: PortfolioBuilder, tl: TargetList, held: Mapping[str,
 
 
 # a holding's average price paid a share, the session of its first buy (date or text) and, where something was sold for
-# the owner's exits, which part when (`Sleeve.parts`)
+# the owner's exits, which part when (`Sleeve.parts`); live also `ledger.Basis`:
+# only there can a split be booked late or a stock merger make a holding another stock (this runner books the splits of
+# its own prices, and a merger ends a holding)
 Lot = tuple
 
 
@@ -415,6 +417,9 @@ def price_exits(strategy, data: DailyData, k: int, lots: Mapping[str, Lot]) -> d
     "sell everything" while the market is weak, docs/prereg/addenda/market_weak.md). The price paid is in the shares of
     session k. They are sold at the next close, like a sale of the target list. No close that day, no column or no price
     paid: no sale. Shared by the research runner, side runs and the live path (decision 15).
+    A split that the prices and the ledger do not agree on: `split_basis`; the longest time and a weak market go by no
+    price, so they still sell. A holding that a stock merger made (`ledger.Sleeve.moved`) is judged on this stock's
+    prices from that day on and on what its old stock did before.
     After a part sale (addenda/sell_parts_limits.md; `owner_limits.split_exits`: how much each sells) take profit
     does not fire again, and the stops start anew from the close of the session a stop's half was sold in."""
     out: dict[str, str] = {}
@@ -428,18 +433,32 @@ def price_exits(strategy, data: DailyData, k: int, lots: Mapping[str, Lot]) -> d
         px = float(data.raw_c[k, j]) if j is not None else math.nan
         if not (math.isfinite(px) and px > 0 and math.isfinite(cost) and cost > 0):
             continue
+        basis = lot[3] if len(lot) > 3 else None
+        rate = split_basis(data, k, j, basis)[0] if basis is not None else 1.0
+        cost, moved = cost * rate, (basis.moved if basis is not None else None) or {}
+        n_moved = held_sessions(data, k, moved["on"]) if moved else None
         # a half-millionth of slack: a close exactly at the level counts, whatever the last binary digit says
         low, high = px * (1 - 5e-7), px * (1 + 5e-7)
         n = held_sessions(data, k, opened) if swings is not None or even is not None or trail is not None \
             or longest is not None else None  # sessions since the first buy, this one not counted
-        peak = _peak(data, k, j, n, px) if n is not None and (even is not None or trail is not None) else None
-        swing = _swing(data, k - n - 1, j) if n is not None and swings is not None else None
+        old = "stop" in done and moved and done["stop"] < moved["on"]  # a part sold while it was the old stock
+        fresh = moved if moved and ("stop" not in done or old) else None  # the peak reaches back over the merger
+        peak = _peak(data, k, j, n if n_moved is None else min(n, n_moved), px) \
+            if n is not None and (even is not None or trail is not None) else None
+        swing = _swing(data, k - (n if n_moved is None else n_moved) - 1, j) if n is not None and swings is not None \
+            else None
         base = cost  # what the stop loss and the stop by its own swings are measured from
         if "stop" in done:
-            m = held_sessions(data, k, done["stop"])
+            m = n_moved if old else held_sessions(data, k, done["stop"])
             now = float(data.sig_c[k, j])
             base = float(data.sig_c[k - m, j]) * px / now if math.isfinite(now) and now > 0 else math.nan
+            if old and moved["base"] is not None:
+                base = moved["base"] * rate
             peak = _peak(data, k, j, m, px)
+        if peak is not None and fresh and fresh["peak"] is not None:
+            peak = max(peak, fresh["peak"] * rate)
+        if not math.isfinite(rate):
+            base, peak = math.nan, None
         if stop is not None and low <= base * (1 - stop):
             out[sym] = "stop_loss"
         elif swing is not None and low <= base * (1 - swings * swing):
@@ -454,6 +473,51 @@ def price_exits(strategy, data: DailyData, k: int, lots: Mapping[str, Lot]) -> d
             out[sym] = "max_hold"
         elif weak:
             out[sym] = "weak_market"
+    return out
+
+
+def split_basis(data: DailyData, k: int, j: int, basis: Basis) -> tuple[float, str | None]:
+    """(what the ledger's cost of a holding is multiplied with to be in the shares of session k's prices, what to say).
+    1.0 when both know the same splits. A split the ledger books after session k (a decision taken late): its ratio.
+    A split the prices have and the ledger has not booked yet: one over its ratio, when the price fell or rose with
+    it that day; the sale is then judged as it will be once it is booked. NaN: they contradict each other (a split only
+    the ledger has, or one the price does not show), so which shares the price is in is not known and nothing is
+    judged on it."""
+    if basis.known is None:
+        return 1.0, None
+    first = int(np.searchsorted(data.dates, np.datetime64(basis.known), side="right"))
+    shown = [(t, r) for t in range(first, k + 1) if (r := data.split_at(t, j)) != 1.0]
+    rate, said = 1.0, []
+    for on, ratio in basis.splits:
+        day = date.fromisoformat(on)
+        hit = next((x for x in shown if abs((data.day(x[0]) - day).days) <= SPLIT_MATCH_DAYS
+                    and abs(x[1] / ratio - 1) < 0.01), None)
+        if hit is not None:
+            shown.remove(hit)
+        elif day > data.day(k):
+            rate *= ratio
+        else:
+            return math.nan, f"stop not judged: the daily prices lack the split of {on} ({ratio:g} for 1)"
+    for t, r in shown:
+        step = float(data.raw_c[t, j] / data.px[t - 1, j]) if t > 0 else math.nan
+        if not (step > 0 and abs(math.log(step * r)) < abs(math.log(step))):
+            return math.nan, (f"stop not judged: the daily prices list a split on {data.day(t)} ({r:g} for 1) that "
+                              "neither the price nor the ledger shows")
+        rate /= r
+        said.append(f"the split of {data.day(t)} ({r:g} for 1) is not booked yet: judged on the price paid a new share")
+    return rate, "; ".join(said) or None
+
+
+def split_notes(data: DailyData, k: int, lots: Mapping[str, Lot]) -> dict[str, tuple[bool, str]]:
+    """The holdings with a split the ledger and the prices of session k do not agree on: (judged all the same, what to
+    say)."""
+    out = {}
+    for sym, lot in lots.items():
+        j = data._col.get(sym)
+        if j is not None and len(lot) > 3 and lot[3] is not None:
+            rate, why = split_basis(data, k, j, lot[3])
+            if why is not None:
+                out[sym] = (math.isfinite(rate), why)
     return out
 
 

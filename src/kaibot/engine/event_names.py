@@ -239,7 +239,8 @@ ROUTINE: tuple[Event, ...] = (
     Event("multi_day_stops_cancelled", "info", why="stops cancelled for a sale"),
     Event("multi_day_view_dropped", "info", why="the daily view dropped stocks"),
     Event("multi_day_held_kept", "warn",
-          why="#1523: held stocks whose daily prices failed the check, kept as is; the rule decides the rest"),
+          why="#1523: held stocks whose daily prices failed the check, kept as is; the rule decides the rest. Also a "
+              "stop not judged, or not sent, for a split the ledger and the prices did not agree on"),
     Event("official_close", "info",
           why="third audit W-1/W-5: a session's close marked again at its official closes (old and new figures)"),
     Event("positions_rewritten", "info", why="positions folded again"),
