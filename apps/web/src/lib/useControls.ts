@@ -10,6 +10,7 @@ import { useCommands } from "./commandstore";
 import { flattenWords, pauseLine, runName } from "./controlwords";
 import { levelPlan } from "./derive";
 import { lastPauseCommand } from "./pausewords";
+import { couldNot } from "./errorwords";
 import { commandText } from "./explain";
 import { day } from "./fmt";
 import { LEVELS } from "./model";
@@ -33,8 +34,8 @@ export const movedText = (run: Run) => `Another run is on the screen now (${runN
 export const endedText = (run: Run) => `This run has ${run.status}${run.end_reason ? `: ${run.end_reason}` : ""}. Start a new paper run under Settings › Runs and profiles.`;
 
 /** W10-7: only an answer of the server says that a command was not taken; a lost connection says nothing about it. */
-export const commandFailed = (e: unknown) => { const why = String((e as { message?: unknown } | null)?.message ?? e).replace(/[.\s]+$/, "");
-  return refusedBy(e) ? `The command was refused: ${why}. Nothing was sent to the engine.` : `No answer to the command (${why}): it may have arrived. Try again; a second try of the same command is queued once.`; };
+export const commandFailed = (e: unknown) => (refusedBy(e) ? `${couldNot("The command was refused", e)} Nothing was sent to the engine.`
+  : "No answer to the command: it may have arrived. Check the state shown here. You can try again: a second try of the same command is queued once.");
 
 /** What the controls work with before the overview has answered, or when it did not (#1974). */
 const blank = (run: Run): Overview => ({ run, daily: [], heartbeat: [], pending_commands: [], ledger: null, today: null });

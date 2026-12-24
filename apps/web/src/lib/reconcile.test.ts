@@ -77,7 +77,7 @@ describe("the heartbeat's reconcile block", () => {
     expect(refusedText("Kaibot said no")).toBe("Nothing was accepted: kaibo said no");
     expect(queueErrorText(new Error("unknown command"))).toMatch(/database update that hasn't been applied yet \(migration 0037\)/);
     expect(queueErrorText(new Error("not authorised"))).toMatch(/Only the owner/);
-    expect(queueErrorText(new Error("fetch failed"))).toMatch(/couldn't be sent, so nothing changed\. fetch failed/);
+    expect(queueErrorText(new Error("fetch failed"))).toMatch(/^No answer came, and it may have arrived/);
   });
 
   it("#529: an unbooked fill a day old can be booked or accepted, and then only it goes back with the command", () => {

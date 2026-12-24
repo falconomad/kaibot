@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { NAME } from "../brand/brand";
 import { api } from "./api";
+import { mayHaveArrived } from "./errorwords";
 import { timeBoth } from "./fmt";
 import { intentKeys } from "./intentkey";
 import { REASON_MIN, type ReconState, type UnbookedAction, acceptable, diffView, queueErrorText, refusedText, shownOf, unbookedOf } from "./reconcile";
@@ -27,6 +28,7 @@ export function useReconcile(state: ReconState, engineLive: boolean, waiting: bo
       return api.command("accept_reconcile", payload, keys.key("accept_reconcile", payload));
     },
     onSuccess: (_r, payload) => { keys.done("accept_reconcile", payload); setTickedFor(null); void qc.invalidateQueries({ queryKey: ["health"] }); },
+    onError: (e) => { if (mayHaveArrived(e)) void qc.invalidateQueries({ queryKey: ["health"] }); }, // it may be waiting already: show what is true now
   });
   const can = acceptable(state);
   const unbooked = unbookedOf(state);

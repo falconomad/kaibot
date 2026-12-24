@@ -64,7 +64,7 @@ test("while it is being sent, back closes nothing and a second tap sends nothing
   expect(screen.getByText("Sell everything and end this run?")).toBeTruthy();
   expect(command).toHaveBeenCalledTimes(1);
   fail(new Error("network down"));
-  expect((await screen.findAllByText(/No answer to the command \(network down\): it may have arrived/)).length).toBeGreaterThan(0);
+  expect((await screen.findAllByText(/No answer to the command: it may have arrived/)).length).toBeGreaterThan(0);
   await fireEvent.press(screen.getByTestId("sell-confirm"));
   await waitFor(() => expect(command).toHaveBeenCalledTimes(2));
   expect(command.mock.calls[1][2]).toBe(command.mock.calls[0][2]);

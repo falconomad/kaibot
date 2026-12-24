@@ -75,7 +75,7 @@ describe("wiring", () => {
   });
   it("W4 server says no (code): as before it was asked", async () => {
     net.command = async () => { throw Object.assign(new Error("not authorised"), { code: "42501" }); }; await safety(); await tap(button(SELL)); await confirmSale();
-    expect(page()).toContain("not authorised"); expect(page()).not.toMatch(/may have arrived/); net.command = async () => ({}); await confirmSale(); expect(kinds().length).toBe(2);
+    expect(page()).toContain("this sign-in isn't allowed"); expect(page()).not.toMatch(/may have arrived/); net.command = async () => ({}); await confirmSale(); expect(kinds().length).toBe(2);
   });
   it("W5 the sale is on its way in the stand-in, Safety is drawn beside it: no second one", async () => {
     let go = () => {}; net.command = () => new Promise((ok) => { go = () => ok({}); });
@@ -174,9 +174,9 @@ describe("W10-6: a lost answer is over once an overview asked for after it shows
   it("Resume answered, then Stay paused is refused: the refusal stays, whatever is read later", async () => {
     await resumed(); net.command = async () => { throw Object.assign(new Error("not authorised"), { code: "42501" }); };
     await tap(back());
-    expect(page()).toContain("The command was refused: not authorised");
+    expect(page()).toContain("The command was refused: this sign-in isn't allowed");
     await reads({ status: "paused" });
-    expect(page()).toContain("The command was refused: not authorised");
+    expect(page()).toContain("The command was refused: this sign-in isn't allowed");
   });
   it("a sale: listed before it was sent again proves nothing, listed after it does", async () => {
     const old = { ...cmd("flatten_and_stop"), ts: new Date(Date.now() - 180_000).toISOString() };

@@ -30,8 +30,8 @@ describe("W10-5: a short day closes at 13:00 in New York", () => {
 
 describe("W10-7: only the server's own answer says that a command was not taken", () => {
   it("a lost connection says that it may have arrived; a refusal says that nothing was sent", () => {
-    expect(commandFailed(Object.assign(new TypeError("Failed to fetch"), { code: "" }))).toBe("No answer to the command (Failed to fetch): it may have arrived. Try again; a second try of the same command is queued once.");
-    expect(commandFailed({ code: "42501", message: "not authorised" })).toBe("The command was refused: not authorised. Nothing was sent to the engine.");
+    expect(commandFailed(Object.assign(new TypeError("Failed to fetch"), { code: "" }))).toBe("No answer to the command: it may have arrived. Check the state shown here. You can try again: a second try of the same command is queued once.");
+    expect(commandFailed({ code: "42501", message: "not authorised" })).toBe("The command was refused: this sign-in isn't allowed to do that. Sign out and in again, then try once more. Nothing was sent to the engine.");
     expect(refusedBy(new Error("boom"))).toBe(false);
     expect(refusedBy(null)).toBe(false);
   });

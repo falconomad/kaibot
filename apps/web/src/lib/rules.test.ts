@@ -193,7 +193,7 @@ describe("R7 refusals (#1474): every server error is one plain sentence", () => 
   it("anything else never shows the raw error", () => {
     for (const e of [new Error("TypeError: Failed to fetch"), err("XX000", "internal: boom"), "weird", null, undefined]) {
       const s = experimentRefusal(e);
-      expect(s).toBe("Nothing was started. Check your connection and try again.");
+      expect(s).toBe("Nothing was started. Try again in a moment.");
     }
   });
 });

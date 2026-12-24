@@ -61,7 +61,7 @@ export function couldNot(what: string, e: unknown, where: Where = "device"): str
 }
 /** A write that failed without the server's own no: it may have been done all the same. */
 export const MAY_HAVE_ARRIVED = "No answer came, and it may have arrived: check what is shown here before you try again.";
-export const mayHaveArrived = (e: unknown) => read(e).message !== NOT_SENT && (!refusedBy(e) || /^(08|57P)/.test(read(e).code));
+export const mayHaveArrived = (e: unknown) => read(e).message !== NOT_SENT && !refusedBy(e);
 /** What a page says about a failed write: "not done" (the page's own sentence) only when the server refused it. */
 export const writeFailed = (e: unknown, refused: string): string => (mayHaveArrived(e) ? MAY_HAVE_ARRIVED : read(e).message === NOT_SENT ? NOT_SENT : refused);
 /** A no in plain words from the app itself, before anything was sent, or a server's no already put in words. */
