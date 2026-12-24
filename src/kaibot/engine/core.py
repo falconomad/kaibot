@@ -1159,8 +1159,9 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         except Exception:
             log.exception("trading state unreadable (heartbeat)")
         p = Engine._profile_state(self)[0]
-        if p is not None:  # M38 (#1906): the run's profile in force, and its market filter
-            out["profile"] = {**p.head(), "market_filter": "off" if p.filter_off() else "on"}
+        if p is not None:  # M38 (#1906): the run's profile in force, and the market filter that holds
+            ruling = Engine._profile_ruling(self)[0]
+            out["profile"] = {**p.head(), "market_filter": "off" if ruling and ruling.filter_off() else "on"}
         return out
 
 
@@ -1453,7 +1454,9 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         relaxed past the hard ceilings, every net the engine runs without (`nets_off`), and against the run's
         previous session the nets newly off (`nets_off_new`) and on again (`nets_on_again`). The save itself is
         logged by the server (`kaibot.run_profile_event`: profile_saved, safety_net_off, safety_net_on); this says
-        when the engine applied it. Nets saved off that the engine does not read yet: `nets_off_not_read`."""
+        when the engine applied it. Nets saved off that the engine does not read yet: `nets_off_not_read`. While the
+        version is refused (`profile_refused`) the settings are those of the version whose exits hold
+        (`profile_kept`)."""
         from kaibot.engine import run_profile
 
         p, prev = d.profile, self._profile_prev_nets()
@@ -1462,11 +1465,11 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         ruling = d.profile_kept[0] if d.profile_kept else None if d.profile_refused else p
         switches_ = run_profile.NET_SWITCHES | run_profile.MAIN_RUN_NETS if d.profile_refused else ()
         off = [k for k in (ruling.nets_in_force() if ruling else ()) if k not in switches_]
-        out = {"profile": p.head(), "market_filter": "off" if p.filter_off() else "on",
+        out = {"profile": p.head(), "market_filter": "off" if ruling and ruling.filter_off() else "on",
                "relaxed": list(d.profile_kept[1] if d.profile_kept else d.profile_relaxed), "nets_off": off,
                "nets_off_new": sorted(set(off) - prev), "nets_on_again": sorted(prev - set(off))}
-        if p.custom:
-            out["custom"] = {k: v for k, v in p.settings.items() if k in run_profile.RULE_KEYS or k == "max_names"}
+        if ruling and ruling.custom:
+            out["custom"] = {k: v for k, v in ruling.settings.items() if k in run_profile.RULE_KEYS or k == "max_names"}
         if p.not_read():
             out["nets_off_not_read"] = list(p.not_read())
         if d.profile_refused:

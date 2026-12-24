@@ -268,7 +268,8 @@ def test_a_refused_version_keeps_the_stops_of_the_one_before_it(tmp_path, monkey
     evening and on every later refused day; a version that is accepted again takes over."""
     a = _account(tmp_path, monkeypatch)
     a.eng.strategies = {"balanced": ["trend_momentum"]}
-    one = {"stop_loss_pct": 8, "max_names": 9, "universe_exclude": ["ZZZ"], "daily_loss_pct": 1.5, "trend_exit": False}
+    one = {"stop_loss_pct": 8, "max_names": 9, "universe_exclude": ["ZZZ"], "daily_loss_pct": 1.5, "trend_exit": False,
+           "market_filter": False}
     two = {"rule": "own_rule", "own_signal": "trend_90", "check_price_min": 20}
     v = {1: {**_answer(a.rid, settings=one, nets_off=("trend_exit",)), "effective": {**DEFAULTS, **one}},
          2: {**_answer(a.rid, version=2, settings=two), "effective": {**DEFAULTS, **two}},
@@ -294,7 +295,9 @@ def test_a_refused_version_keeps_the_stops_of_the_one_before_it(tmp_path, monkey
     held()
     start = _ev(a, "session_start")[-1]
     assert start["profile"]["version"] == 2 and start["profile_refused"] is True and start["profile_kept"] == 1
-    assert start["nets_off"] == ["trend_exit"]
+    assert start["nets_off"] == ["trend_exit"] and start["market_filter"] == "off"
+    assert start["custom"] == {k: x for k, x in one.items() if k != "market_filter"}  # what the run does, not what was refused
+    assert a.eng.trading_block()["profile"]["market_filter"] == "off"
     rows = [e for e in a.store.tables["event"] if e["type"] == "session_start"]
     assert len(rows) == 2 and a.eng._last_in_force()[0].version == 1  # the refused day is not the last in force
     d, a.eng.day = a.eng.day, None  # a restart after the close

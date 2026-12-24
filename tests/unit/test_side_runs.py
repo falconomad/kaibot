@@ -304,6 +304,7 @@ def test_the_rule_never_changes_while_stocks_are_held(fx):
     out, _ = evening(srv, data, i)
     assert out["played"] == 1 and "start a new side run" in srv.notes[1] and "nothing is bought" in srv.notes[1]
     assert srv.runs[1]["state"]["rule"] == "trend_momentum" and srv.runs[1]["state"]["version"] == 1
+    assert srv.days[1][-1]["day"]["profile_version"] == 2  # 0108 takes only the version in force at the open
     while srv.runs[1]["state"]["positions"] and i < i0 + 80:
         i += 1
         evening(srv, data, i)

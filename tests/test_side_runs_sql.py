@@ -337,50 +337,100 @@ def test_the_job_says_why_a_run_waits(db):
     assert j("public.kb_side_run_list()")[0]["note"] == "prices not ready"
 
 
-@needs_pg
-def test_the_evening_job_against_the_real_functions(db, monkeypatch):
-    """`side_runs.evening` on the committed fixture's prices, dated to the last sessions, through 0108's functions."""
+def _fixture_data():
+    """The committed fixture's prices, dated to the last sessions."""
     import dataclasses
 
     import numpy as np
 
     from kaibot.engine import daily_report as dr
-    from kaibot.engine import live_daily as ld
     from kaibot.engine.daily import DailyData
-    from kaibot.evaluation import side_runs as sr
 
-    monkeypatch.setattr(sr, "around_close", lambda now: False)  # whatever the time of day the suite runs
-    m, info = dr.load_fixture(dr.FIXTURE)
+    m, _ = dr.load_fixture(dr.FIXTURE)
     d0 = DailyData.from_market(m)
     end = finished_session(datetime.now(UTC))
     alld = sessions(end - timedelta(days=900), end)[-len(d0.dates):]
     names = {f.name for f in dataclasses.fields(DailyData)}
-    data = DailyData(**{k: v for k, v in vars(d0).items() if k in names and k != "dates"},
+    return DailyData(**{k: v for k, v in vars(d0).items() if k in names and k != "dates"},
                      dates=np.array(alld, dtype="datetime64[D]"))
+
+
+class Session:
+    """The helper's sign-in, on 0108's real functions."""
+
+    def rpc(self, name, a):
+        if name == "kb_helper_side_runs":
+            return live()
+        if name == "kb_helper_side_run_note":
+            return helper(f"public.kb_helper_side_run_note({a['p_id']}, {lit(a['p_note']).replace('::jsonb', '')})")
+        prev = f"'{a['p_prev']}'::date" if a["p_prev"] else "null::date"
+        e = f"'{a['p_end']}'" if a["p_end"] else "null"
+        return helper(f"public.kb_helper_side_run_record({a['p_id']}, {prev}, {lit(a['p_day'])}, "
+                      f"{lit(a['p_ledger'])}, {lit(a['p_state'])}, {e})")
+
+
+def evening_on(data, through):
+    from kaibot.engine import live_daily as ld
+    from kaibot.evaluation import side_runs as sr
+
+    return sr.evening(Session(), through=through, loader=lambda d, now: ld.as_of(data, data.index_of(d)),
+                      log=lambda s: None)
+
+
+@needs_pg
+def test_the_evening_job_against_the_real_functions(db, monkeypatch):
+    """`side_runs.evening` through 0108's functions."""
+    from kaibot.evaluation import side_runs as sr
+
+    monkeypatch.setattr(sr, "around_close", lambda now: False)  # whatever the time of day the suite runs
+    data = _fixture_data()
     p = do_save("guided", "Bold", {"level": "aggressive"})
     live()
     r = j(start(p["id"]))
     days = past(r["id"], 8)
-
-    class Session:
-        def rpc(self, name, a):
-            if name == "kb_helper_side_runs":
-                return live()
-            if name == "kb_helper_side_run_note":
-                return helper(f"public.kb_helper_side_run_note({a['p_id']}, 'x')")
-            prev = f"'{a['p_prev']}'::date" if a["p_prev"] else "null::date"
-            e = f"'{a['p_end']}'" if a["p_end"] else "null"
-            return helper(f"public.kb_helper_side_run_record({a['p_id']}, {prev}, {lit(a['p_day'])}, "
-                          f"{lit(a['p_ledger'])}, {lit(a['p_state'])}, {e})")
-
-    kw = {"loader": lambda d, now: ld.as_of(data, data.index_of(d)), "log": lambda s: None}
-    assert sr.evening(Session(), through=days[2], **kw)["played"] == 3
-    out = sr.evening(Session(), through=days[-1], **kw)  # the book read back from the database
+    assert evening_on(data, days[2])["played"] == 3
+    out = evening_on(data, days[-1])  # the book read back from the database
     assert out == {"played": 5, "waiting": {}, "failed": []}
     got = j(f"public.kb_side_run_results({r['id']})")
     assert [x["session"] for x in got["days"]] == [str(x) for x in days] and got["ledger"] and got["positions"]
     cash = 25000 + sum(x["amount_usd"] or 0 for x in got["ledger"])
     assert cash == pytest.approx(got["days"][-1]["cash"], abs=0.01)
+
+
+@needs_pg
+def test_a_refused_version_is_recorded_and_no_run_stops_the_others(db, monkeypatch):
+    """Audit 8, round 7: a run whose new version is refused plays on with the version before it, under the number that
+    0108 asks for, and the page says so. A run the database refuses to record waits alone."""
+    from kaibot.evaluation import side_runs as sr
+
+    monkeypatch.setattr(sr, "around_close", lambda now: False)
+    data = _fixture_data()
+    a, b = do_save("custom", "Mine", {"stop_loss_pct": 8}), do_save("guided", "Bold", {"level": "aggressive"})
+    live()
+    ra, rb = j(start(a["id"]))["id"], j(start(b["id"], idem="side-start-2"))["id"]
+    days = past(ra, 8)
+    past(rb, 8)
+    assert evening_on(data, days[4])["failed"] == []
+    held = j(f"public.kb_side_run_results({ra})")
+    assert held["positions"]
+    do_save("custom", "Mine", {"stop_loss_pct": 8, "rule": "mom_12_1_band"}, pid=a["id"], base=1)
+    psql(f"set session_replication_role = replica; update kaibot.run_profile_version set created_at = "
+         f"'{open_utc(days[5]) - timedelta(hours=1)}' where version = 2;", role=None)
+    assert evening_on(data, days[6]) == {"played": 4, "waiting": {}, "failed": []}
+    got = j(f"public.kb_side_run_results({ra})")
+    n = len(held["days"])
+    assert len(got["days"]) == n + 2 and [d["profile_version"] for d in got["days"][n:]] == [2, 2]
+    assert {x["side"] for x in got["ledger"][len(held["ledger"]):] if x["kind"] == "fill"} <= {"sell"}
+    notes = {x["id"]: x["note"] for x in j("public.kb_side_run_list()")}
+    assert "version 1's stops, exits and limits hold" in notes[ra] and notes[rb] is None
+
+    real = sr.play
+    monkeypatch.setattr(sr, "play", lambda run, *x: (lambda res: {**res, "day": {**res["day"], "profile_version": 1}}
+                                                     if run["id"] == ra else res)(real(run, *x)))
+    out = evening_on(data, days[7])  # what the database refuses: that run waits, the other plays
+    assert out["played"] == 1 and out["failed"] == [ra]
+    notes = {x["id"]: x["note"] for x in j("public.kb_side_run_list()")}
+    assert "could not be recorded" in notes[ra] and notes[rb] is None
 
 
 @needs_pg

@@ -321,11 +321,12 @@ def play(run: Mapping, day: date, nxt: date, data: DailyData, nofilter_trial: ob
     amount = float(run["amount_usd"])
     old = run.get("state") or {}
     st = state_from(old) if old else None
-    refused = None
+    refused, now = None, int(version["version"])
     try:
         rule, pol, profile, data = _in_force(run, version, nofilter_trial, data, old, st)
     except Refused as e:  # as the live engine (`Engine._last_in_force`): the held stocks keep their stops and exits
-        was = _last_version(run, old) if st is not None and st.positions else None
+        # Custom only: no other kind has stops of its own, and 0108 records no filter-off version without its trial
+        was = _last_version(run, old) if run["kind"] == "custom" and st is not None and st.positions else None
         if was is None or int(was["version"]) == int(version["version"]):
             raise
         refused = (f"version {version['version']} is not used: {e}. Until then nothing is bought, and version "
@@ -404,7 +405,8 @@ def play(run: Mapping, day: date, nxt: date, data: DailyData, nofilter_trial: ob
                      part_sales=part)
     invested = sum(p.qty * p.mark for p in held.values())
     return {
-        "day": {"session": str(day), "profile_version": int(version["version"]), "start_equity": _num(row["start"]),
+        # the version in force at the open, as 0108 asks; the one whose exits hold is in the state and the note
+        "day": {"session": str(day), "profile_version": now, "start_equity": _num(row["start"]),
                 "close_equity": _num(st.equity), "cash": _num(st.cash),
                 "exposure": _num(invested / st.equity if st.equity > 0 else 0.0), "costs": _num(row["cost"]),
                 "positions": [{"symbol": s, "qty": _num(p.qty), "avg_cost": _num(p.cost / p.qty), "mark": _num(p.mark),
@@ -528,7 +530,11 @@ def evening(session, *, root: Path = ROOT, through: date | None = None, loader: 
                     "p_state": res["state"], "p_end": res["end"]}
             json.dumps(body, allow_nan=False)
             if not dry_run:
-                ans = session.rpc("kb_helper_side_run_record", body) or {}
+                try:
+                    ans = session.rpc("kb_helper_side_run_record", body) or {}
+                except Exception as e:  # one run's refusal never stops the others; tried again next evening
+                    wait(r["id"], f"{day} could not be recorded ({type(e).__name__}: {e})")
+                    continue
                 if ans.get("recorded") is not True:  # stopped meanwhile, or another job recorded it: not ours
                     log(f"side run {r['id']} {day}: not recorded ({json.dumps(ans)})")
                     out["waiting"][r["id"]] = "not recorded"

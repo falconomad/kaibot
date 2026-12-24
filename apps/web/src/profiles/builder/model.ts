@@ -129,7 +129,7 @@ export function withRule(caps: Capabilities, eff: Settings, vals: Settings, was:
   if (after.rule !== "own_rule") return checksOn(after) ? { ...withPicked(eff, picked(eff)), ...vals } : vals;
   const one = picked(after), rest = CHECKS.filter((k) => checkOn(after, k) && !(after.trend_exit === false && after[k] === OWN_TWO[k]));
   if (was !== "trend_momentum" || one.length > 1 || one[0].id !== "trend_90" || rest.length) return vals;
-  if (after.trend_exit === false && checksOn(after) < 2) return vals; // one of the two filters switched off: not the built-in rule
+  if (after.trend_exit === false && checksOn(after) === 1) return vals; // one of the two filters switched off: not the built-in rule
   const d = effective(caps, {});
   return { ...vals, ...Object.fromEntries(["own_signal", "own_signal_2", "own_signal_3", "own_weight", "own_weight_2", "own_weight_3", ...CHECKS].map((k) => [k, d[k]])), rule: "trend_momentum" };
 }

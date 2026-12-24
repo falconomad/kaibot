@@ -161,6 +161,8 @@ describe("the words say what the engine does (audit 8, round 7)", () => {
       expect({ ...two, ...withRule(CAPS, two, withPicked(two, toggled(picked(two), "calm"))) }).toEqual(eff(start));
       expect(withRule(CAPS, on, { check_price_min: null }, "own_rule")).toEqual({ check_price_min: null });
     }
+    const on = { ...eff({}), ...withRule(CAPS, eff({}), { check_price_min: 20 }), trend_exit: false }; // the trend exit off in between
+    expect({ ...on, ...withRule(CAPS, on, { check_price_min: null }) }).toEqual(eff({ trend_exit: false }));
     const more = { ...eff({}), ...withRule(CAPS, eff({}), { check_price_min: 20, check_rise_6m: true }) };
     expect(withRule(CAPS, more, { check_price_min: null })).toEqual({ check_price_min: null });
   });
