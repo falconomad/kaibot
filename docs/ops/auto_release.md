@@ -168,6 +168,10 @@ said nothing) and every line written before this change (no `cause=`) are refuse
 tag's lines to allow it. The roll-back is unchanged. An older installed copy reads only the first word of each line,
 so it keeps refusing every listed tag until the job updates itself.
 
+**GitHub gone between the check and the pin.** `release.sh <tag>` asks GitHub again and ends with exit code 3 when it
+could not read the answer (1: refused). The job takes that, and a pin that needs more than 3 minutes, as no verdict:
+no line in `refused`, no alarm, one line in the history, and the next run tries again.
+
 **Pre-check: the running engine's lease.** No promotion starts unless the running engine's own lease is confirmed
 now: the last lease line of `engine.log` (or, when the daily job has emptied it, of its rotated copies
 `engine.log.N.gz`, newest first) must be `engine lease confirmed and journal verified`, `engine lease taken (host`

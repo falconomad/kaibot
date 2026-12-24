@@ -171,7 +171,13 @@ def test_a_named_tag_is_pinned_only_when_github_confirms_it(repo):
 def test_a_named_tag_is_refused_when_github_cannot_be_asked(repo):
     r, run = repo
     x = run("bash", "scripts/release.sh", MADE, GITHUB_API_URL=f"http://127.0.0.1:{closed_port()}")
-    assert x.returncode == 1 and pinned(r) == "" and "Nothing was changed" in x.stdout and "--force" in x.stdout
+    assert x.returncode == 3 and pinned(r) == "" and "Nothing was changed" in x.stdout and "--force" in x.stdout
+    assert "could not" in x.stdout.splitlines()[-1]  # the reason last: the auto-release job repeats that line
+
+
+def test_a_refusal_ends_with_its_reason(repo):
+    x = repo[1]("bash", "scripts/release.sh", HAND)
+    assert x.returncode == 1 and x.stdout.splitlines()[-1].startswith("Refused: GitHub does not confirm")
 
 
 def test_force_still_pins_it_and_says_so_loudly(repo):

@@ -17,6 +17,8 @@
 #   ./scripts/release.sh --verify-origin <tag>  the same, and GitHub confirms the release workflow made it from a green
 #                                             soak of its commit (#1252, audit 4 O-1; needs the network: a pin by hand
 #                                             should use it; the Mac's auto-release job checks the same before it pins)
+# Exit codes of a pin: 0 pinned; 1 refused, nothing changed; 3 GitHub could not be read, so a tag named by hand was not
+#   judged and nothing changed (try again later; the auto-release job waits for its next run).
 # --show, --status and --verify only read what is on disk (#832): they fetch, check out and write nothing.
 # The pin lives in data/RELEASE (not tracked by git); KAIBOT_RELEASE=<tag|main> overrides it for one start.
 # A tag is accepted only when it is annotated (or signed), its commit is on main (origin/main when there is one), and
@@ -203,13 +205,15 @@ latest_tag() {  # the newest rel-YYYYMMDD-N tag that is a release (check_tag) AN
 }
 
 confirmed() {  # confirmed TAG FORCE: may TAG, named by hand, be pinned? As --latest, GitHub must confirm that the
-  # release workflow made it. 0: yes; 1: refused (said); 2: pinned with --force only. Accepted without GitHub's word:
+  # release workflow made it. 0: yes; 1: refused (said); 2: pinned with --force only; 3: GitHub could not be read
+  # (said; the reason is the last line, the auto-release job repeats it). Accepted without GitHub's word:
   # the listed hand release, and a tag this Mac pinned before on the same commit (the auto-release job's way back from
   # a bad release must work while GitHub is down)
-  local rel="$1" why target
+  local rel="$1" why target rc=0
   target="$(git rev-parse "refs/tags/$rel^{commit}")"
   case " $HAND_RELEASES " in *" $rel:$target "*) return 0 ;; esac
-  why="$(origin_ok "$rel")" && return 0
+  why="$(origin_ok "$rel")" || rc=$?
+  [ "$rc" != 0 ] || return 0
   if [ -f "$HISTORY" ] && awk -v t="$rel" -v c="$target" \
        '$2 == t && length($3) >= 7 && index(c, $3) == 1 { f = 1 } END { exit !f }' "$HISTORY"; then
     echo "WARNING: GitHub does not confirm $rel now ($why); it was pinned here before, on the same commit: going on." >&2
@@ -220,8 +224,11 @@ confirmed() {  # confirmed TAG FORCE: may TAG, named by hand, be pinned? As --la
     echo "WARNING: NOT CONFIRMED: pinned only because of --force. Go back soon: ./scripts/release.sh --latest" >&2
     return 2
   fi
-  echo "Refused: GitHub does not confirm that the release workflow made $rel: $why. Nothing was changed."
   echo "(In an emergency only, and only if you know this tag: add --force.)"
+  if [ "$rc" = 3 ]; then
+    echo "Not pinned: GitHub could not be asked about $rel, try again later: $why. Nothing was changed."; return 3
+  fi
+  echo "Refused: GitHub does not confirm that the release workflow made $rel: $why. Nothing was changed."
   return 1
 }
 
@@ -364,7 +371,7 @@ case "${1:-}" in
     rm -f "$PIN_FILE" "$PROMOTED" "$OLD_PROMOTED"; mkdir -p data
     echo "$(date -u +%FT%TZ) cleared by $(id -un)" >> "$HISTORY"
     echo "Pin removed: the next start pins the newest verified release (or follows main, only while KAIBOT_FOLLOW_MAIN=1)."; exit 0 ;;
-  ""|-h|--help) sed -n '2,24p' "$0"; exit 2 ;;
+  ""|-h|--help) sed -n '2,26p' "$0"; exit 2 ;;
 esac
 
 REL="$1"; FORCE=0; ASKED=0; UNSURE=""
@@ -389,7 +396,7 @@ if [ "$REL" != main ]; then
   if [ "$FORCE" = 0 ]; then WHY="$(schema_ok "$REL")" || { echo "Refused: $WHY. Nothing was changed."; exit 1; }; fi
   if [ "$ASKED" = 0 ]; then
     RC=0; confirmed "$REL" "$FORCE" || RC=$?
-    case "$RC" in 0) ;; 2) UNSURE=" (not confirmed by GitHub)" ;; *) exit 1 ;; esac
+    case "$RC" in 0) ;; 2) UNSURE=" (not confirmed by GitHub)" ;; *) exit "$RC" ;; esac
   fi
 else
   echo "Note: 'main' is not a release: every start follows main (only while KAIBOT_FOLLOW_MAIN=1; with 0 it refuses)."
