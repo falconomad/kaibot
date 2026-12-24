@@ -101,6 +101,11 @@ first run; every run is a trial; settings only tighten; one engine for test and 
 8. **One code path.** A saved rule compiles to the same `Strategy` interface (`src/kaibot/strategies/base.py`)
    that the engine and `SimBroker` already run. No second simulator, no builder-only backtester.
 
+> **Amended 23 Dec 2026 (the owner: one single builder).** Rule cards and the Custom profile become one builder, and a
+> rule built in Custom follows decision 31, not point 6: on paper it may start and keep running untested or after a
+> failed test, labelled so. No test is skipped silently and nothing here touches real money. Point 6 still holds for a
+> rule card run outside Custom. Details: decision 31's Amendment "one builder" and `docs/prereg/addenda/own_rule.md`.
+
 ## 3. What is ruled out
 
 Free code (decision 26 row 6), a drag-and-drop canvas without a grammar, unlimited or uncounted backtests,

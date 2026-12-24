@@ -370,13 +370,13 @@ def never_resizes(mp) -> None:
 
 def stock_filters_ignored(mp) -> None:
     """The trend and gap filters lost: a name below its 100-day average or after a >15% day is kept and bought."""
-    mp.setattr(mom, "below_average", lambda c: np.zeros(c.shape[1], dtype=bool))
-    mp.setattr(mom, "big_move", lambda c: np.zeros(c.shape[1], dtype=bool))
+    mp.setattr(mom, "below_average", lambda c, *_: np.zeros(c.shape[1], dtype=bool))
+    mp.setattr(mom, "big_move", lambda c, *_: np.zeros(c.shape[1], dtype=bool))
 
 
 def market_filter_ignored(mp) -> None:
     """The market filter lost: new names are bought while SPY is below its 200-day average."""
-    mp.setattr(mom, "market_on", lambda spy: True)
+    mp.setattr(mom, "market_on", lambda spy, n=200: True)
 
 
 def carry_top_up_doubled(mp) -> None:
