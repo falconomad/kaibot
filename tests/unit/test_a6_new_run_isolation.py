@@ -272,6 +272,7 @@ def _cmd_engine(records, venue=None, run=True):
     e._cmd_note = {}
     e._nothing_to_sell = lambda: core.Engine._nothing_to_sell(e)
     e._flatten_step = lambda cid, kind: core.Engine._flatten_step(e, cid, kind)  # E26-3 (#1746) split it out
+    e._adopt_before_end = lambda: True  # DST seed 611082: nothing taken from the venue by a corporate action
     return e
 
 

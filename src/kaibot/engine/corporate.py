@@ -453,7 +453,7 @@ class CorporateActions:
         self._late_closed_at = (d.day, now)
         self._late_actions(int((now - d.open_utc).total_seconds() // 60))
 
-    def _adopt_actions(self, b, today: date) -> None:
+    def _adopt_actions(self, b, today: date) -> bool:
         """#266: what Alpaca did before the open to a held multi-day position, adopted from the venue's positions and
         a sourced record (Alpaca's corporate actions of the last days), never guessed:
         - a spin-off: the new symbol is at the broker, not in the ledger, and the record names a held parent. Its
@@ -467,12 +467,13 @@ class CorporateActions:
           cash in lieu of a fraction (its MA cash row) as a sale of the fraction (`stock_merger`). The acquirer is
           then a holding like any other: the rule's next decision keeps or sells it, as decided (trend_momentum.md
           Amendment 6, item 3: no sale because of the announcement).
-        Anything else is left as it is (the account guard and the reconciliation keep entries blocked) and said."""
+        Anything else is left as it is (the account guard and the reconciliation keep entries blocked) and said.
+        False when the venue's positions or the record could not be read (nothing was looked at: read again later)."""
         try:
             bpos = self.broker.positions()
         except Exception:
             log.exception("corporate actions: positions unreadable")
-            return
+            return False
         mine = b.qty_by_symbol()
         intraday = {p.symbol for p in self.pos.values()}
         foreign = {s: p for s, p in bpos.items() if s not in mine and s not in intraday}
@@ -484,7 +485,7 @@ class CorporateActions:
             for s in self._adopt_spin_offs_of_sold_parents(b, today, foreign):
                 foreign.pop(s, None)
         if not foreign and not gone:
-            return
+            return True
         try:
             links = self.recent_actions(today, sorted(mine))
         except Exception as e:
@@ -492,7 +493,7 @@ class CorporateActions:
             self.store.event("corporate_actions_error", {"day": str(today), "error": str(e)[:200],
                                                          "action": "nothing adopted; entries stay blocked"},
                              self._rid())
-            return
+            return False
         for x in [y for y in links if y.kind == "cash_merger" and y.symbol in gone]:
             self._book_cash_merger(b, x, today)
             gone.discard(x.symbol)
@@ -549,6 +550,33 @@ class CorporateActions:
                     continue
             if why:
                 self._say_not_adopted(today, x.kind, x.symbol, x.new_symbol, x.ref, why)
+        return True
+
+    def _adopt_before_end(self) -> bool:
+        """DST seed 611082: a "Flatten and stop" (or a new run) finds a sleeve the venue holds nothing of. The run used
+        to end at once; when a merger or a ticker change had removed the shares and no session start had booked it
+        yet, no later step ever did (they all need a run): the ended ledger kept the shares and missed the cash, and
+        the acquirer's or renamed shares stayed at the venue unsold. So the venue's actions are adopted here, before
+        the run may end, by the session start's own rules and refs (`_adopt_actions`, booked once).
+
+        True: looked at (or no record is wired, or no sleeve is gone). False: the positions or Alpaca's record could
+        not be read; the command waits and it is read again every `LATE_RETRY_MIN` minutes. A sleeve the record names
+        no action for is said (`corporate_action_not_adopted`) and does not keep the run, as before."""
+        if self.daily is None or self.corporate_actions is not None or self.recent_actions is None or not self.run:
+            return True
+        b = self.ledger.book(self._rid())
+        held = b.qty_by_symbol() if b is not None else {}
+        if not any(q > 1e-9 for q in held.values()):
+            return True
+        now, last = self.now(), getattr(self, "_adopt_end_failed", None)
+        if last is not None and timedelta(0) <= now - last < timedelta(minutes=self.LATE_RETRY_MIN):
+            return False
+        today = now.astimezone(_et()).date()
+        read = self._adopt_actions(b, today)
+        self._adopt_end_failed = None if read else now
+        if b.qty_by_symbol() != held:
+            self._write_positions(b, today, why="corporate action before the run's end")
+        return read
 
     def _say_not_adopted(self, today: date, kind: str, symbol: str, new_symbol: str, ref: str, why: str) -> None:
         """`corporate_action_not_adopted`, once a session per (ref, why) (#285: the late retry runs again)."""

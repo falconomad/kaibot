@@ -319,6 +319,12 @@ class Commands:
         # weaker test (positions and sleeves only) ended the old run with orders working, never cancelled them,
         # and their fills were then booked into the new run.
         flat = self._nothing_to_sell()
+        if flat and self.run:  # DST seed 611082: shares a merger took from the venue are booked before the run ends
+            if not self._adopt_before_end():
+                self._cmd_wait(cid, kind, "Alpaca's record of corporate actions could not be read: the run ends once "
+                                          "it is")
+                return False
+            flat = self._nothing_to_sell()  # the acquirer's or the renamed shares are the run's now: sold first
         if flat and (self.run or not new):  # nothing to sell: the flatten still cancels the daily path's working
             try:  # orders (#207: protective stops too), once, at any hour (it sends no sale), before the run is ended
                 self.flatten_all("manual")
