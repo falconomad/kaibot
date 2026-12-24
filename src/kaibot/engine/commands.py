@@ -63,6 +63,10 @@ EXPECTED_RUN = "expected_run"
 # (0111) a new_run names the run it replaces, or NO_RUN: started from a page that showed no main run
 RUN_COMMANDS = ("pause", "resume", "flatten_and_stop", "set_level", "new_run")
 NO_RUN = "none"
+# soak of 24 Dec 2026 (seed 16091833): an error on the way (a disk that fails for one write) never closes "Flatten and
+# stop": it stays pending and is carried out again on every pass (its sales are asked for once: `_nothing_to_sell`). Any
+# other command that fails is closed and said; the owner sends it again, and it must never hold a flatten.
+NEVER_GIVEN_UP = ("flatten_and_stop",)
 
 
 def run_id_of(v) -> int | None:
@@ -106,6 +110,7 @@ class Commands:
                 self._reject_command(c, wrong[1], wrong[0])
                 continue
             rid = self._rid()  # the run it is carried out on (a flatten ends it)
+            applied = False
             if held and kind != ACCEPT_COMMAND:
                 # audit 6, E26-7 (#1591): the commands are applied in the owner's order. Behind one that waits (a
                 # new run waiting for the old book to be sold, a flatten still selling), a later pause, resume,
@@ -173,11 +178,16 @@ class Commands:
                     self.store.mark_applied(c["id"], pl)
                 else:
                     self.store.mark_applied(c["id"])
+                applied = True
                 self._cmd_done(str(c["id"]))
                 self.store.event(f"command_{kind}", pl, self._rid())
             except Exception as e:  # a bad command must never stop the engine (a damaged journal does)
                 self._journal_intact(cause=e)
                 log.exception("command %s failed", kind)
+                if kind in NEVER_GIVEN_UP and not applied:
+                    held = True
+                    self._cmd_again(str(c.get("id")), kind, e)
+                    continue
                 self._cmd_done(str(c.get("id")))
                 self.store.mark_applied(c["id"], {**pl, "error": str(e)[:200]})
                 self._command_failed(c, e)
@@ -207,6 +217,25 @@ class Commands:
             except Exception as e:
                 self._journal_intact(cause=e)
                 log.warning("flatten and stop (id %s): the sale without its command failed (%s): tried again", cid, e)
+
+    def _cmd_again(self, cid: str, kind: str, e: Exception) -> None:
+        """An error while "Flatten and stop" was carried out: it is tried again on the next pass, no position is
+        opened until then, and the Health page says so once per error. Never raises."""
+        if cid not in self._cmd_waiting:
+            self._cmd_waiting[cid] = f"{kind.replace('_', ' ')} failed and is tried again"
+            self._cmd_kind[cid] = kind
+            self._cmd_unsaved.add(cid)  # `_cmd_wait` still has to journal it
+        note = f"{type(e).__name__}: {e}"[:200]
+        if self._cmd_note.get(cid) == note:
+            return
+        try:
+            self.store.event("command_waiting", {"command_id": cid, "kind": kind, "state": "failed",
+                                                 "why": f"it failed ({note})",
+                                                 "action": "tried again on every pass; no position is opened until "
+                                                           "it is carried out"}, self._rid())
+            self._cmd_note[cid] = note  # after the write: the disk may be what failed
+        except Exception:
+            log.exception("command %r: its failure could not be recorded", kind)
 
     def _command_failed(self, c: dict, e: Exception) -> None:
         """Audit 6, E26-5 (#1537): a command closed with an error is said on the Health page, not only in a log
@@ -263,7 +292,11 @@ class Commands:
         (and raised as one `command_waiting` event), so that a restart keeps it. Without it, an engine that came
         back while Supabase was unreachable (`pending_commands` answers none) would open positions in a book the
         owner had told it to sell."""
-        if cid not in self._cmd_waiting:
+        new = cid not in self._cmd_waiting or cid in self._cmd_unsaved
+        self._cmd_waiting[cid] = why  # first: a disk that fails now does not lift the block
+        self._cmd_kind[cid] = kind
+        if new:
+            self._cmd_unsaved.add(cid)
             rid = self._rid()
             self.journal.append("command_waiting", {"id": cid, "kind": kind, "why": why, "run_id": rid,
                                                     "ts": self.now().isoformat()})
@@ -271,11 +304,11 @@ class Commands:
                                                  "action": "no position is opened until the book is flat; the "
                                                            "sales are sent while the market is open and tried "
                                                            "again on every pass"}, rid)
-        self._cmd_waiting[cid] = why
-        self._cmd_kind[cid] = kind
+            self._cmd_unsaved.discard(cid)
 
     def _cmd_done(self, cid: str) -> None:
         self._cmd_note.pop(cid, None)
+        self._cmd_unsaved.discard(cid)
         self._cmd_aged.pop(cid, None)
         self._cmd_kind.pop(cid, None)
         self.__dict__.get("_cmd_record", {}).pop(cid, None)

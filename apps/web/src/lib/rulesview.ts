@@ -93,22 +93,27 @@ export function figures(r: StoredRule): FigureView[] {
 
 // ---------------------------------------------------------------- the current rule
 
+/** What the page of the running rule says of it. */
+export interface RuleFacts { name: string; holds: string; decides: string; rows: (Omit<ViewRow, "icon"> & { /** a drawn path */ icon: string })[] }
 /** Trend momentum in five rows: the facts of its pre-registration (docs/prereg/trend_momentum.md). `orderClock`: when orders go out,
- *  on the owner's clock and New York's. */
-export function currentRuleRows(orderClock: string): ViewRow[] {
+ *  on the owner's clock and New York's. `filterOff`: a Flexible run without the market filter. */
+export function currentRuleRows(orderClock: string, filterOff = false): ViewRow[] {
   return [
     { icon: "globe", tone: "blue", title: "Picks from", sub: "S&P 500 stocks of $5 or more that trade at least $50 million a day on average" },
     { icon: "trend", tone: "violet", title: "Looks for", sub: "The strongest, steadiest rises over the last 90 trading days; it buys from the top fifth" },
     { icon: "sell", tone: "amber", title: "Sells when", sub: "A stock leaves the top fifth, closes below its 100-day average, or has moved more than 15% in one day within those 90 days" },
     { icon: "cal", tone: "cyan", title: "Decides", sub: `After Tuesday's close; orders go out on Wednesday near the close: ${orderClock}` },
-    { icon: "pause", tone: "red", title: "Stays out when", sub: "SPY is below its 200-day average: buys nothing new, keeps what it holds" },
+    filterOff ? { icon: "pause", tone: "amber", title: "Market filter", sub: "Off in this run: it buys whatever the market does" } : { icon: "pause", tone: "red", title: "Stays out when", sub: "SPY is below its 200-day average: buys nothing new, keeps what it holds" },
   ];
 }
 /** The three facts under its name; the level comes from the run. */
 export const CURRENT_FACTS = { holds: "Up to 30", decides: "Weekly" } as const;
+export const standardRule = (orderClock: string, filterOff: boolean): RuleFacts => ({ name: "Trend momentum", ...CURRENT_FACTS, rows: currentRuleRows(orderClock, filterOff).map((r) => ({ ...r, icon: VIEW_ICON[r.icon] })) });
+/** A Custom run's rule: what stands in place of the standard rule's label and evidence. */
+export const OWN_RULE = { tag: "Your own rule · paper only", page: "Its own page", pageSub: "Its test on past prices, its versions, and editing it", note: "These are its newest saved settings. A change you save applies from the next session." } as const;
 /** The ten-year test as a row; the whole verdict is in the sheet it opens. Nothing known is never green. */
-export function tenYearRow(exp: Experiment | null): ViewRow {
-  const row = (icon: ViewIcon, tone: ViewTone, title: string, sub: string): ViewRow => ({ icon, tone, title, sub });
+export function tenYearRow(exp: Experiment | null, filterOff = false): ViewRow {
+  const row = (icon: ViewIcon, tone: ViewTone, title: string, sub: string): ViewRow => ({ icon, tone, title, sub: filterOff && exp ? `${sub}. Tested with the market filter on; this run has it off` : sub });
   if (!exp) return row("info", "grey", `Ten-year test: ${NOT_YET}`, "The engine sends it while it runs");
   if (exp.evidence !== "failed_gate_b") return row("info", "grey", "Ten-year test", experimentView(exp).text);
   return retesting(exp) ? row("clock", "amber", "Ten-year test: being re-run", "Until a new result is in, it counts as not passed")

@@ -265,3 +265,27 @@ test("the saved rule: the test's own months are drawn beside the same amount in 
   await page();
   expect(await screen.findByText("The test, month by month")).toBeTruthy();
 });
+describe("the owner is on another tab when the answer comes: nothing pulls them back, and the page goes on when they return", () => {
+  const later = (fn: string, value: unknown) => { let go = () => {}; answers[fn] = new Promise((r) => { go = () => r(value); }); return () => act(async () => { go(); await new Promise((r) => setTimeout(r, 20)); }); };
+  afterEach(() => { __route.focused = true; });
+  test("Save rule: stored and its draft is gone at once; the rule's page opens on the return", async () => {
+    draft(); await build("review");
+    const answer = later("kb_profile_save", { ...saved, version: 4, saved: true, level_change_queued: false });
+    await fireEvent.press(await screen.findByTestId("save"));
+    __route.focused = false; await answer();
+    expect(sent("kb_profile_save")).toHaveLength(1); expect(drafts()).toHaveLength(0); expect(router.dismissTo).not.toHaveBeenCalled();
+    await act(async () => { __route.focus(); });
+    expect(router.dismissTo).toHaveBeenCalledTimes(1);
+  });
+  test("Fill in the steps for me", async () => {
+    const invoke = jest.requireMock("../webapi").supa.functions.invoke as jest.Mock; let go = () => {};
+    invoke.mockImplementationOnce(() => new Promise((r) => { go = () => r({ data: null, error: null }); }));
+    await at(NewRuleScreen, {});
+    await fireEvent.changeText(await screen.findByLabelText("Say your idea in a sentence"), "Steady risers, sell if one drops 8%");
+    await press("Fill in the steps for me");
+    __route.focused = false; await act(async () => { go(); await new Promise((r) => setTimeout(r, 20)); });
+    expect(router.replace).not.toHaveBeenCalled(); expect(drafts()).toHaveLength(0);
+    await act(async () => { __route.focus(); });
+    expect(router.replace).toHaveBeenCalledWith(expect.stringMatching(/^\/profiles\/custom\?d=/));
+  });
+});

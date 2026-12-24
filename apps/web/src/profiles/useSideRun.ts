@@ -10,10 +10,12 @@ import { profileRefusal } from "./errors";
 import { PK, profilesRpc } from "./rpc";
 import { pctWords, sideWords } from "./side";
 import type { SideRun } from "./types";
+import { useWhileOpen } from "./useStart";
 
 export const PROMOTE_WORDS = "replace main run";
 
-export function useSideRun(id: number, onPromoted: () => void) {
+export function useSideRun(id: number, whenPromoted: () => void) {
+  const onPromoted = useWhileOpen(whenPromoted);
   const qc = useQueryClient();
   const res = useQuery({ queryKey: PK.side(id), queryFn: () => profilesRpc.sideResults(id), enabled: Number.isFinite(id), retry: false });
   const keys = useRef(intentKeys()).current;
@@ -41,7 +43,7 @@ export function useSideRun(id: number, onPromoted: () => void) {
 
   const data = res.data ?? null;
   return { res, data, words: data ? sideWords({ label: data.label || data.run.label }) : "", asking, typed, setTyped, ok: typed.trim().toLowerCase() === PROMOTE_WORDS, stop, promote,
-    ask: () => { promote.reset(); setTyped(""); setAsking(true); }, keep: () => setAsking(false),
+    ask: () => { promote.reset(); setTyped(""); setAsking(true); }, keep: () => { if (!promote.isPending) setAsking(false); }, // sent: it cannot be kept any more, and its answer is shown here
     /** stopping asks first: it cannot be undone (Product, 22 Dec 2026) */
     asksStop: stopping, askStop: () => { stop.reset(); setStopping(true); }, keepRunning: () => { if (!stop.isPending) setStopping(false); },
     /** one command per press: the mutation is busy only from its next draw on */

@@ -102,3 +102,6 @@ per tested version, and can never pass Gate B or C. Never real money.
 
 The wait before buying back goes by the ticker the stock was sold under. When the company changes its ticker during the
 wait, the new ticker is not held back.
+
+Clarification: a buy that goes out after a pause must still fit the book's limits at the last close; the paper run, side
+runs and the replay use the same check (`engine/daily.carry_room`).

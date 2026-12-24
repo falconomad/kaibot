@@ -35,6 +35,11 @@ const NO_REPLY = "Network request failed: no answer within 15 seconds";
 /** A failed read is tried once more, but not one that was waited for in full. */
 export const again = (failures: number, e: unknown) => failures < 1 && (e as { message?: unknown } | null)?.message !== NO_REPLY;
 
+/** Whether a request given a limit by `within` may still go out. The device can stop every timer (a phone in the pocket, a tab
+ *  asleep), so the clock is asked as well: a command pressed long ago is never sent when the app wakes up. */
+const until = new WeakMap<AbortSignal, number>();
+export const givenUp = (s: AbortSignal | null | undefined): boolean => !!s && (s.aborted || Date.now() > (until.get(s) ?? Infinity));
+
 type Answer = { data: unknown; error: { message: string; code?: string; hint?: string | null } | null };
 /** Send a write now or not at all. `call`: the request, which a postgrest builder lets us give up on. The 20 s are for all
  *  of it: a sign-in that has to be renewed first may never answer, and one that answers late must not send the write then
@@ -46,6 +51,7 @@ export async function sendNow(call: () => PromiseLike<Answer>): Promise<Answer> 
 export const readInTime = (call: () => PromiseLike<Answer>) => within(call, READ_MS, NO_REPLY);
 async function within(call: () => PromiseLike<Answer>, ms: number, words: string): Promise<Answer> {
   const stop = new AbortController();
+  until.set(stop.signal, Date.now() + ms);
   let t: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_ok, no) => { t = setTimeout(() => { no(new Error(words)); stop.abort(); }, ms); });
   try {

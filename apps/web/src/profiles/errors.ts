@@ -7,6 +7,10 @@ import { NOT_SENT } from "../lib/writes";
 /** A refused write, in words; one without an answer stays what it is (errorwords.writeFailed says so). */
 export const profileRefusal = (e: unknown): unknown => (mayHaveArrived(e) ? e : e instanceof Error && e.message === NOT_SENT ? e : refusal(profileErrorWords(e)));
 
+/** The profile or rule no longer exists (deleted here or on another device). */
+export const ruleGone = (e: unknown): boolean => (e as { code?: unknown } | null)?.code === "P0002";
+export const RULE_GONE = "This rule no longer exists.";
+
 export function profileErrorWords(e: unknown): string {
   const x = e as { code?: string; hint?: string; message?: string };
   const hint = x?.hint ? String(x.hint) : "";

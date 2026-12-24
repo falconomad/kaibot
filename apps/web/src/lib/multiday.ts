@@ -122,6 +122,10 @@ export const soldQtyText = (qty: number) => (qty > 0 ? shares(qty) : "shares not
 const REASON: Record<string, string> = { rank: "fell out of the top ranks", rank_below_cutoff: "fell out of the top ranks", trend: "fell below its average",
   below_average: "fell below its average", gap: "a big daily move", stop: "safety stop", book_drawdown: "the pot reached its stop line",
   run_drawdown: "the run reached its stop line", flatten_and_stop: "you sold everything and ended the run", flatten: "sold everything",
+  // a Custom rule's own exits (engine/daily.py PRICE_EXITS, engine/ledger.py PART_SALES), by the builder's names
+  stop_loss: "stop loss", stop_swings: "stop by its own swings", break_even: "no loss after a gain: back at what you paid", trailing_stop: "trailing stop",
+  take_profit: "take profit", max_hold: "longest time held", weak_market: "sell everything when the market is weak",
+  half_stop: "stop loss: half sold", half_profit: "take profit: half sold", third_profit: "take profit: a third sold",
   // #884 (W-7): the two sales a fail-safe makes while the engine is down (lib/tapesales.ts)
   watchdog_close: `closed by the backup guard while ${NAME} was down`, failsafe_stop: `last-resort stop filled while ${NAME} was down` };
 export const reasonText = (code: string | null) => (code ? REASON[code] ?? code.replace(/_/g, " ") : "sold");

@@ -16,6 +16,8 @@ import { parseBook } from "../lib/book";
 import { about } from "../lib/rule";
 import type { Overview } from "../lib/api";
 import { Rule } from "./Rule";
+import { builderCaps } from "../profiles/builder/testkit-builder";
+import { withBuilder } from "../profiles/builder/fields";
 
 const sent = vi.hoisted(() => ({ calls: [] as { kind: string; payload: unknown; idem: string }[], fail: 0 }));
 vi.mock("../lib/api", async () => {
@@ -32,6 +34,7 @@ const POT = 93_210;
 const book = parseBook({ ...RAW_BOOK, mtm: { ...RAW_BOOK.mtm, equity: POT, equity_reported: POT } }, 1);
 const seeds: Seed[] = [{ key: ["book", 1], data: book }, { key: ["equity_series", 1], data: [] },
   { key: ["gate", 1], data: { latest: null, history: [], random_days: 0 } }];
+const STANDARD: Seed = { key: ["runProfile", 1], data: { run_id: 1, profile: null } };
 const overview = (over: Partial<Overview> = {}): Overview => ({
   ...emptyOverview(run),
   heartbeat: [{ process: "engine", ts: new Date().toISOString(), detail: { state: "trading",
@@ -46,12 +49,52 @@ const page = () => (document.body.textContent ?? "").replace(/\s+/g, " ");
 const button = (name: string | RegExp) => [...document.querySelectorAll("button")].find((b) => (typeof name === "string" ? b.textContent === name : name.test(b.textContent ?? "")))!;
 const radio = (v: string) => document.querySelector<HTMLInputElement>(`input[type=radio][value=${v}]`)!;
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
-const open = async (o = overview(), red?: string[]) => {
-  await mount(<Rule />, { seeds, ctx: ctxFor(run, { overview: o, red }), path: "/rule", route: "/rule" });
+const open = async (o = overview(), red?: string[], profile: Seed[] = [STANDARD]) => {
+  await mount(<Rule />, { seeds: [...seeds, ...profile], ctx: ctxFor(run, { overview: o, red }), path: "/rule", route: "/rule" });
 };
 
 beforeEach(() => { sent.calls = []; sent.fail = 0; reducedMotionOn(); });
 afterEach(async () => { await unmount(); });
+
+/** The run's profile, and a heartbeat of a Custom rule with its own rhythm. */
+const profile = (kind: string, settings: Record<string, unknown>, off = false): Seed => ({ key: ["runProfile", 1], data: { run_id: 1, profile: { id: 8, kind, name: "Calm risers", archived: false, started_version: 1, current_version: 2, pending: true,
+  current: { settings, effective: settings, nets_off: [], market_filter_off: off } } } });
+const CAPS: Seed = { key: ["profiles", "capabilities"], data: withBuilder(builderCaps()) };
+const ownOverview = (rule: Record<string, unknown>, line = {}) => overview({ heartbeat: [{ process: "engine", ts: new Date().toISOString(), detail: { state: "trading",
+  multi_day: { book: "open", rules: { own_rule: { retired: false, exit: "target_list", ...rule } }, ...line } } }] } as never);
+describe("audit 8 round 12: whose rule the page describes", () => {
+  it("until that is known, a skeleton and nothing of the standard rule", async () => {
+    await open(overview(), undefined, []);
+    expect(document.querySelector('[aria-label="Loading the rule"]')).not.toBeNull();
+    for (const s of ["Trend momentum", "Up to 30", "Ten-year test", "What kaibo decides, not you", "No stock above"]) expect(page()).not.toContain(s);
+  });
+  it("a Custom run: its own name, steps and limits, its own page, and no evidence of another rule", async () => {
+    await open(ownOverview({ rhythm: "monthly", next_fill: "2099-01-07", price_exits: true }), undefined,
+      [profile("custom", { rule: "own_rule", schedule: "monthly", max_names: 12, max_name_pct: 15, run_end_pct: 30 }), CAPS]);
+    for (let i = 0; i < 40 && !document.querySelector("h1.rv-name"); i++) await act(async () => { await new Promise((r) => setTimeout(r, 25)); });
+    const t = page();
+    expect(document.querySelector("h1.rv-name")?.textContent).toBe("Calm risers");
+    for (const s of ["Your own rule · paper only", "HoldsUp to 12", "DecidesMonthly", "Stop loss", "Safety nets", "Its own page", "No stock above 15% · no sector above 40%", "ends this rule if the pot falls 30% below its peak", "Wed 7 Jan 2099"]) expect(t).toContain(s);
+    for (const s of ["Trend momentum", "Ten-year test", "Ideas tested", "200-day average: buys nothing new", "every week", "What kaibo decides, not you", "Weekly"]) expect(t).not.toContain(s);
+    expect(document.querySelector('a[href="/profiles/custom/8"]')).not.toBeNull();
+    await act(async () => { button("Change level").click(); });
+    expect(page()).toContain("The level changes only the limits that this rule does not set itself.");
+    expect(page()).toContain("No stock above 15%. Ends the rule at 30% below the peak.");
+    expect(page()).not.toMatch(/No stock above (10|20)%/);
+  });
+  it("a Custom run on an older engine names no day; an end line that is off is said", async () => {
+    await open(ownOverview({}), undefined, [profile("custom", { rule: "own_rule", run_end_pct: null }), CAPS]);
+    await settle();
+    expect(page()).toContain("The next decision day is not available yet.");
+    expect(page()).not.toContain("orders go out");
+    expect(page()).toContain("No fall from its peak ends this rule: that limit is off.");
+  });
+  it("Flexible with the market filter off claims no filter", async () => {
+    await open(overview(), undefined, [profile("flexible", { market_filter: false }, true)]);
+    expect(document.querySelector("h1")?.textContent).toBe("Trend momentum");
+    expect(page()).toContain("Off in this run"); expect(page()).not.toContain("SPY is below its 200-day average: buys nothing new");
+  });
+});
 
 describe("R1: the Rule page", () => {
   it("the rule card follows the pre-registration, and the level card says Hunter's limits and the fall", async () => {

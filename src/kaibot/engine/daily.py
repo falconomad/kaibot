@@ -777,6 +777,69 @@ def carry_targets(strategy, name: str, plan: Sequence[tuple[str, int, str]], hel
     return out, note
 
 
+def carry_room(builder: PortfolioBuilder, carry: Sequence[Target], held: Mapping[str, tuple[float, float | None]],
+               eq: float, cash: float, data: DailyData, k: int, selling: Collection[str] = ()) -> dict[str, str]:
+    """Shared by the research runner and the live daily path, like `carry_targets`. QA-Ops on #366: a carried buy
+    keeps the plan's share count, which was sized at the decision's prices and against that day's cash. Nothing
+    downstream sizes it again, and the paper account is a margin account (the venue lends, it does not refuse). So
+    before a carried buy goes out it must still fit at the previous close `k`, as a decision-day buy must in the
+    builder: the per-name cap, its sector's cap, the cash less the builder's reserve, and the book's gross and
+    overnight cap with the cash floor. Best-ranked first (the plan's order); as in the ranked fill, a name over its
+    own or its sector's cap is skipped and the next may fit, and once the cash or the book's cap is reached buying
+    stops. `held`: symbol -> (shares, last mark); `eq`, `cash`: the book's. Returns symbol -> why it is not sent
+    this session (it is tried again at the next). Only ever removes a buy; a book that cannot be valued carries
+    nothing.
+    #1510: a holding this send sells in full (`selling`) leaves the book before the carried buys: it is not
+    valued (a merger's new ticker has no column in the daily view and may have no mark yet), and its proceeds
+    are not counted as cash either (the cash is read before the sale fills)."""
+    if not carry:
+        return {}
+    lim = builder.limits
+    if not (math.isfinite(eq) and eq > 0 and math.isfinite(cash)):
+        return {t.symbol: "the book's equity or cash cannot be read" for t in carry}
+    tol = 1e-9 * eq
+
+    def close(sym: str) -> float:
+        j = data._col.get(sym)
+        return float(data.px[k, j]) if j is not None else math.nan
+
+    def bucket(sym: str) -> str:
+        return data.sector.get(sym) or f"own:{sym}"  # a stock without a sector is its own (Amendment 4)
+
+    exposure, used = 0.0, {}
+    for sym, (q, mark) in held.items():
+        if sym in selling:
+            continue
+        px = float(mark) if mark is not None and math.isfinite(float(mark)) and float(mark) > 0 else close(sym)
+        if not (math.isfinite(px) and px > 0):
+            return {t.symbol: f"the book cannot be valued (no price for {sym})" for t in carry}
+        exposure += float(q) * px
+        used[bucket(sym)] = used.get(bucket(sym), 0.0) + float(q) * px
+    money = cash - float(builder.cash_reserve or 0.0) * eq
+    cap = eq * min(lim.max_gross_pct, lim.max_overnight_pct, 100 - lim.min_cash_pct) / 100
+    out: dict[str, str] = {}
+    stopped: str | None = None
+    for t in carry:
+        px, have = close(t.symbol), float(held.get(t.symbol, (0.0, None))[0])
+        add = (t.shares - have) * px
+        if stopped is not None:
+            out[t.symbol] = stopped
+        elif not (math.isfinite(px) and px > 0):
+            out[t.symbol] = "no price at the last close"
+        elif t.shares * px > eq * lim.max_name_pct / 100 + tol:
+            out[t.symbol] = "above the per-name cap at the last close"
+        elif used.get(bucket(t.symbol), 0.0) + add > eq * lim.max_sector_pct / 100 + tol:
+            out[t.symbol] = "its sector is at the sector cap at the last close"
+        elif add > money + tol:
+            out[t.symbol] = stopped = "no cash room at the last close (the cash reserve is kept)"
+        elif exposure + add > cap + tol:
+            out[t.symbol] = stopped = "the book is at its exposure cap at the last close"
+        else:
+            money, exposure = money - add, exposure + add
+            used[bucket(t.symbol)] = used.get(bucket(t.symbol), 0.0) + add
+    return out
+
+
 # ---------------------------------------------------------------- the ledger (#117) and the trade rows
 
 
@@ -1166,8 +1229,9 @@ def run_daily(strategy, data: DailyData, pol: RiskPolicy, i0: int, i1: int, *, f
     `DailyData.with_1550` (the closing print where a session has none) at cost model v2's continuous venue, as a
     15:50 market order trades on a real exchange (decision 15 section 12, question 1). Base fill only.
     `carry` (#363, default on, as the live path): between decisions, the latest decision's buys the venue left
-    unfilled are sent again (`carry_targets`). On this venue it never fires (see the function); False is for the
-    test that shows it.
+    unfilled are sent again (`carry_targets`) if they still fit at the last close (`carry_room`). This venue leaves
+    no buy to carry (see `carry_targets`), so it fires only for buys that were held back: by a pause of buying
+    (`owner_limits.paused`), `daily_loss_pct` or `buys`. False is for the test that shows it.
     `cost_model` (#559): "v1" (default, `AuctionImpactCosts`: every earlier run and every parity test, unchanged
     to the bit) or "v2" (`AuctionCostsV2`, cost model v2: ADV buckets, the venue of each print, capped impact,
     2026 fees; Product, 22 Nov 2026: gate v3's final verdicts use it). The orders are the same code either way;
@@ -1364,6 +1428,9 @@ def run_daily(strategy, data: DailyData, pol: RiskPolicy, i0: int, i1: int, *, f
             ended = ended_since(str(data.dates[i]), now_held)
             more, _ = carry_targets(strategy, name, last_plan[1], now_held, data, last_plan[0], i - 1, ended)
             more = [t for t in more if t.symbol not in sold and t.symbol not in forced and t.symbol not in part_sales]
+            out = {t.symbol for t in planned if t.shares == 0} | forced
+            full = carry_room(builder, more, held, eq, led.cash, data, i - 1, out)  # as the live path (audit 8 F2)
+            more = [t for t in more if t.symbol not in full]
             more = at_most([*planned, *more], now_held, most)[len(planned):]
             targets += more
             run.carried += [(i, t.symbol, t.shares) for t in more]

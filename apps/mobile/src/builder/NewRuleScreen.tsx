@@ -1,11 +1,11 @@
 // New rule (the web's profiles/builder/NewRule.tsx; an idea made settings, a start made a draft: idea.ts): say the idea in a
-// sentence, or start from an empty rule, the rule that runs today, an old rule card or an example. Every way makes a draft on
+// sentence, or start from an empty rule, the standard rule, an old rule card or an example. Every way makes a draft on
 // this phone; nothing is saved or started here.
 import { useMutation } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
-import { IDEA, ideaError, ideaToStart, startDraft } from "@kaibot/shared/profiles/builder/idea";
+import { IDEA, ideaError, ideaToStart, startDraft, type Start } from "@kaibot/shared/profiles/builder/idea";
 import { ICONS, fromCard } from "@kaibot/shared/profiles/builder/model";
 import type { Settings } from "@kaibot/shared/profiles/custom/contract";
 import { IDEA_MAX } from "@kaibot/shared/ruleDraft";
@@ -20,6 +20,7 @@ import { Field } from "../ui/Field";
 import { Icon } from "../ui/Icon";
 import { Screen } from "../ui/Screen";
 import { T } from "../ui/Text";
+import { useWhenShown } from "../ui/platform";
 import { RULES_BACK, useBuilderCaps } from "./BuilderScreen";
 import { Part } from "./Frame";
 import { Cap, Card, PickCard } from "./Parts";
@@ -32,7 +33,8 @@ export function NewRuleScreen() {
   // "Use" on an old rule card (the Rules page): the card is turned into steps at once
   const used = useRef(false), ready = !!caps.data;
   useEffect(() => { if (card && ready && !used.current) { used.current = true; start(fromCard(card.fields), card.name); } }, [card, ready]); // eslint-disable-line react-hooks/exhaustive-deps
-  const ask = useMutation({ mutationFn: (x: string) => ideaToStart(x, lists), onSuccess: (r) => { if (typeof r !== "string") start(r.settings, r.name, r.left); } });
+  const filled = useWhenShown((r: Start) => start(r.settings, r.name, r.left));
+  const ask = useMutation({ mutationFn: (x: string) => ideaToStart(x, lists), onSuccess: (r) => { if (typeof r !== "string") filled(r); } });
   if (caps.wait) return <Screen back={RULES_BACK} title="New rule">{caps.wait}</Screen>;
   const idea = text.trim(), answer = typeof ask.data === "string" ? ask.data : ask.isError ? ideaError(ask.error) : null, chevron = (down = false) => <View style={down ? { transform: [{ rotate: "90deg" }] } : undefined}><Icon d={ICONS.go} size={18} color={t.c.text3} /></View>;
   const inside = { gap: t.space[2], paddingLeft: t.space[5] };
@@ -46,7 +48,7 @@ export function NewRuleScreen() {
       </Card>
       <Part name={from ? `Start with your list ${from.name}` : "Or start from"}><View style={{ gap: t.space[2] }}>
         <PickCard role="button" icon={ICONS.plus} title="An empty rule" sub="Go through the 12 steps yourself" end={chevron()} onPress={() => start(from ? { universe: "list", universe_list_id: from.id } : {}, null)} />
-        <PickCard role="button" icon={ICONS.trend} title="Trend momentum" sub="The rule that runs today, yours to change" end={chevron()} onPress={() => start({}, "My trend momentum")} />
+        <PickCard role="button" icon={ICONS.trend} title="Trend momentum" sub="The standard rule, yours to change" end={chevron()} onPress={() => start({}, "My trend momentum")} />
         {old.length > 0 && <PickCard role="button" icon={ICONS.doc} title="One of my old rule cards" sub={`${old.length} saved`} end={chevron(open === "card")} onPress={() => setOpen(open === "card" ? null : "card")} />}
         {open === "card" && <View style={inside}>{old.map((r) => <PickCard key={r.id} role="button" icon={ICONS.doc} title={r.name} sub={`${r.fields.signals.length} signal${r.fields.signals.length === 1 ? "" : "s"}, ${r.fields.cadence}`} end={chevron()} onPress={() => start(fromCard(r.fields), r.name)} />)}</View>}
         <PickCard role="button" icon={ICONS.calm} title="A ready example" sub="Calm stocks, strong year, steady rise and more" end={chevron(open === "example")} onPress={() => setOpen(open === "example" ? null : "example")} />

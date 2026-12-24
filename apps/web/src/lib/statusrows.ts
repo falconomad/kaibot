@@ -45,7 +45,7 @@ export function homeFacts({ run, overview, risk, engineLive, engine, book, event
   const checks = book && book.session ? bookChecks(book, exitKinds(md)) : null;
   // W-2 (third audit): what the holdings have at the broker, from the book's own stop state; never a fixed sentence
   const stops = stopFacts(run.kind === "paper" ? book : null, exitKinds(md), (md?.rules ?? []).filter((r) => !r.retired).map((r) => r.rule),
-    exps.find((e) => e.retirePct !== null)?.retirePct ?? null);
+    exps.find((e) => e.retirePct !== null)?.retirePct ?? null, md?.raw);
   const unprotected = checks ? checks.missing : [];
   const offBooks = checks?.reconciled && !checks.reconciled.ok;
   const safety: Say = { to: "/safety", label: "Safety" };
@@ -61,7 +61,7 @@ export function homeFacts({ run, overview, risk, engineLive, engine, book, event
   else if (active && !engineLive && engine?.asleep)
     rows.push({ key: "off", tone: "neutral", icon: "moon", title: "The engine is asleep", text: engine.note, body: [
       { p: "The market is closed, so nothing would trade now anyway. The Mac that runs the engine is off on purpose at night: it shuts down at 22:20 CET and starts again on weekdays at 13:45 CET, before the US market opens (15:30 CET; 14:30 in the weeks when the US and Europe change their clocks on different dates)." },
-      { p: "The stocks held overnight stay as they are. The multi-day rule sells only at a close, by its own list.", muted: true }] });
+      { p: `The stocks held overnight stay as they are. The multi-day rule sells only at a close${stops.prices ? "" : ", by its own list"}.`, muted: true }] });
   else if (active && !engineLive)
     rows.push({ key: "off", tone: "warn", title: engine?.late ? `${NAME} hasn't started` : `${NAME} is not running`, text: engine?.note || `${NAME} is not running · no new trades until it is back`, body: [
       { p: `${engine?.late ? "The Mac should have started the engine by now, and it has not checked in. The market is not open yet: start it before the open."

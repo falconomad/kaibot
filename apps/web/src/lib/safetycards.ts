@@ -139,7 +139,7 @@ export function checkRows(o: RowsInput): CheckRow[] {
     : feed.state === "asleep" ? row("feed", { tone: "grey", word: o.chip.live ? "Not in use" : "Not known now", time: read }, o.chip.live ? "It is read around the trading day" : `Read while ${NAME} runs`)
     : row("feed", { tone: TONE[feed.state], word: "Not known", time: read }, feed.line));
   const stop = by.get("stops");
-  if (stop) out.push(o.lost ? gone("stops", null) : stop.state === "asleep" ? row("stops", { tone: "grey", word: "Not in use" })
+  if (stop) out.push(o.lost ? gone("stops", null) : stop.state === "asleep" ? row("stops", { tone: "grey", word: "Not in use" }, stop.sub)
     : stop.state === "ok" ? row("stops", { tone: "green", word: /^\d+ of \d+/.exec(stop.line)?.[0] ?? "In place" }, "Each stock that should have one has it")
     : row("stops", { tone: TONE[stop.state], word: stop.state === "problem" ? "Missing" : stop.word ?? "Not known" }, stop.line));
   return out;

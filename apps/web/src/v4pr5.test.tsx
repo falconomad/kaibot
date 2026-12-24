@@ -37,7 +37,7 @@ describe("Engine: status first", () => {
     expect(t).toContain("Backup guard Cancels buys if kaibo goes quiet"); // S7-11: the host name is in the sheet, not on the row
     expect(t).toContain("Last-resort stop Same, even with the Mac off Ready");
     expect(t).toContain("Paper account Holds only what kaibo placed Clean");
-    expect(t).toContain("Rule Ten-year test and real-money mark"); // #1334 b: no day-scan row; S7-8 (#1648): no experiment row
+    expect(t).toContain("Rule What it does and its record"); // #1334 b: no day-scan row; S7-8 (#1648): no experiment row
     expect(html).toMatch(/<button type="button" class="lc-row" aria-expanded="false">.*Technical details/);
   });
 });

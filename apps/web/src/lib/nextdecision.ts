@@ -1,7 +1,7 @@
 // The day of the next decision, for the header's strip and Safety's card. Apart from lib/nextaction.ts, which is in the
 // first load: only pages loaded later say this.
 import { ruleName } from "./explain";
-import { type NextInput, dataLate, date, dayText, etAt, etInstant, decisionDay, obj, saleAsked, sessionsFrom, str, wd } from "./nextaction";
+import { type NextInput, type Rhythm, dataLate, date, dayText, etAt, etInstant, decisionDay, obj, saleAsked, sessionsFrom, str, wd } from "./nextaction";
 import { CLOSE_MIN, SHORT_CLOSE_MIN, addDays, closeMin, hm } from "./nyse";
 
 /** No decision comes any more, whatever the engine's report still names: the run is over, or its sale of everything is asked
@@ -15,9 +15,9 @@ function decisionSession(detail: unknown, now: number, states: readonly string[]
   if (!md || md.book === "ended") return null;
   const sessions = sessionsFrom(today, null, obj(detail)?.next_open);
   for (const [name, v] of Object.entries(obj(md.rules) ?? {})) {
-    const r = obj(v), st = obj(r?.standing), fill = date(st?.fill_session), state = str(st?.state, 20);
-    if (r?.retired === true || !fill || !state || !states.includes(state)) continue;
-    const d = decisionDay(name, fill, today, sessions);
+    const r = obj(v), st = obj(r?.standing), state = str(st?.state, 20);
+    if (!r || r.retired === true || (state ? !states.includes(state) || !date(st?.fill_session) : !!str(r.waiting) || !date(r.next_fill))) continue;
+    const d = decisionDay(name, r, today, sessions);
     if (d) return d;
   }
   return null;
@@ -43,9 +43,11 @@ export function nextDecisionShort(detail: unknown, now = Date.now(), tz?: string
   return `${d === today ? "Today" : dayText(d).split(" ")[0]} after ${at}`;
 }
 
-/** The weekly decision's sentence. It gives the order time of both kinds of day and names no day: which one the next orders
+const OFTEN: Record<Rhythm, [string, string]> = { weekly: [", once a week", "Weekly decision"], two_weeks: [", once every two weeks", "Decision every two weeks"], monthly: [", once a month", "Monthly decision"], quarterly: [", once a quarter", "Quarterly decision"] };
+/** Its name on Safety. */
+export const decisionHead = (rhythm: Rhythm | null) => (rhythm ? OFTEN[rhythm][1] : "Decision");
+/** The decision's sentence. It gives the order time of both kinds of day and names no day: which one the next orders
  *  go out on is the "Next" row's to say, under it in the same sheet (W9-8, W10-4). */
-export function decisionText(rule: string): string {
-  const rhythm = rule === "trend_momentum" ? ", once a week" : rule === "mom_12_1_band" ? ", once a month" : "";
-  return `${ruleName(rule)} decides after a close${rhythm}, and its orders go out 10 minutes before the next close: ${hm(CLOSE_MIN - 10)} ET, or ${hm(SHORT_CLOSE_MIN - 10)} ET on a short day.`;
+export function decisionText(rule: string, rhythm: Rhythm | null): string {
+  return `${rule === "own_rule" ? "Your own rule" : ruleName(rule)} decides after a close${rhythm ? OFTEN[rhythm][0] : ""}, and its orders go out 10 minutes before the next close: ${hm(CLOSE_MIN - 10)} ET, or ${hm(SHORT_CLOSE_MIN - 10)} ET on a short day.`;
 }

@@ -75,8 +75,8 @@ describe("#1323 pause receipt", () => {
     expect(pauseLine({ paused: false, pending: [{ id: 1, kind: "pause", ts: "2026-12-12T14:41:00Z", payload: {} } as never], sentAt: null, appliedAt: null, zone: z }))
       .toEqual({ text: "Pause sent 15:41 (09:41 ET) · waiting for the engine to apply it · until then you can take it back: buying then goes on", tone: "warn" });
     expect(pauseLine({ paused: true, pending: [], sentAt: "2026-12-12T14:41:00Z", appliedAt: "2026-12-12T14:41:09Z", zone: z })?.text)
-      .toBe("Paused (sent 15:41 (09:41 ET) · applied by the engine 15:41 (09:41 ET)) · kaibo will not buy at the next weekly orders · sales still happen");
-    expect(pauseLine({ paused: true, pending: [], sentAt: null, appliedAt: null, zone: z })?.text).toBe("Paused · kaibo will not buy at the next weekly orders · sales still happen");
+      .toBe("Paused (sent 15:41 (09:41 ET) · applied by the engine 15:41 (09:41 ET)) · kaibo will not buy at the next decision · sales still happen");
+    expect(pauseLine({ paused: true, pending: [], sentAt: null, appliedAt: null, zone: z })?.text).toBe("Paused · kaibo will not buy at the next decision · sales still happen");
     expect(pauseLine({ paused: false, pending: [], sentAt: null, appliedAt: null })).toBeNull();
   });
 });

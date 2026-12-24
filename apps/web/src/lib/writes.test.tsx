@@ -8,7 +8,7 @@ const rpc = vi.hoisted(() => vi.fn());
 vi.mock("./supa", async (o) => ({ ...(await o<typeof import("./supa")>()), createClient: () => ({ auth: {}, rpc, functions: {} }) }));
 import { api, optionalRpc } from "./api";
 import { makeQueryClient } from "./queryclient";
-import { ANSWER_MS, NOT_SENT, NO_ANSWER, WRITES, again, said, sendNow } from "./writes";
+import { ANSWER_MS, NOT_SENT, NO_ANSWER, WRITES, again, givenUp, said, sendNow } from "./writes";
 import { keptSession } from "./keptsession";
 import { queueErrorText } from "./reconcile";
 import { rpcErrorText } from "./tickers";
@@ -192,4 +192,17 @@ describe("W8-6: a read ends", () => {
     expect(again(1, new Error("boom"))).toBe(false);
     vi.useRealTimers();
   });
+});
+
+it("a device that stopped its timers never sends a command it was given long ago: the clock counts too (round 9)", async () => {
+  vi.useFakeTimers();
+  let signal: AbortSignal | undefined;
+  const q = Object.assign(new Promise<never>(() => {}), { abortSignal: (s: AbortSignal) => { signal = s; return new Promise<never>(() => {}); } });
+  void sendNow(() => q).catch(() => {});
+  expect(givenUp(signal)).toBe(false);
+  vi.setSystemTime(Date.now() + ANSWER_MS - 1);
+  expect(givenUp(signal)).toBe(false);
+  vi.setSystemTime(Date.now() + 2); // three hours in a pocket: no timer ran
+  expect(signal!.aborted).toBe(false); expect(givenUp(signal)).toBe(true);
+  expect(givenUp(undefined)).toBe(false); expect(givenUp(new AbortController().signal)).toBe(false);
 });

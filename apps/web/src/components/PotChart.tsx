@@ -40,7 +40,7 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
   /** #1331: how far each point is under the run's running peak, in per cent (from the run's start, not the range's);
    *  with it the "Below peak" view is offered */ peaks?: number[];
   /** #1331: the rule's end line (retire_drawdown_pct), drawn in the Below peak view; null: not known, not drawn */ endLine?: number | null;
-  /** #1331 section 2.2: the sessions with weekly orders, marked under the plot (null: on their way). Their line and room stand there with and without them, so nothing moves */ orderDays?: OrderDay[] | null;
+  /** #1331 section 2.2: the sessions with orders, marked under the plot (null: on their way). Their line and room stand there with and without them, so nothing moves */ orderDays?: OrderDay[] | null;
   /** #1331 section 2.1: show the view switch ($ · % · Below peak) */ views?: boolean;
   /** #1331 (charts_v1 choice 1A): which SPY the dotted line is. "same": the same amount in SPY (each point's
    *  `spyMatched`, SPY at the pot's own invested share), when every point carries it; SPY fully invested (`spy`) then
@@ -171,7 +171,7 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
           : <span title="after costs"><i className="sw pot" aria-hidden="true" />{NAME} <b className="num">{whole(last.pot)}</b> <span className="num">{changePct(last.pot, from.pot)}</span></span>}
         {view !== "peak" && !phone && <span title={benchLabel ? undefined : SPY_PRICE_ONLY}><i className="sw spy" aria-hidden="true" />{bench.legend}{last.spyClose ? " (last close)" : ""} <b className="num">{whole(last.spy)}</b> <span className="num">{changePct(last.spy, from.spy)}</span>{!benchLabel && <span className="sr-only">, price only</span>}</span>}
         {same && view !== "peak" && !phone && <span className="muted spy-full" title={SPY_PRICE_ONLY}>SPY fully invested <b className="num">{whole(last.full)}</b> <span className="num">{changePct(last.full, from.full)}</span></span>}
-        {orderDays !== undefined && <span><span className="chart-ordermark" aria-hidden="true">▲</span> Weekly orders{orderDays && !marks ? ": none" : ""}</span>}
+        {orderDays !== undefined && <span><span className="chart-ordermark" aria-hidden="true">▲</span> Orders{orderDays && !marks ? ": none" : ""}</span>}
         {reading && h && hover !== null && <div className="chart-read">
           <b className="chart-at num" data-readout>{day(h.session)}{hoverMark && <span className="chart-changed"> · {hoverMark}</span>}</b>
           <span><i className={view === "peak" ? "sw down" : "sw pot"} aria-hidden="true" />{NAME} <b className="num">{view === "peak" ? belowText(-pts[hover].a) : whole(h.pot)}</b></span>
@@ -233,7 +233,7 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
             })}
             {marks && data.map((d, i) => days.has(d.session) ? (
               <path key={`o${d.session}`} className="chart-ordertick" d={`M${g.x(i).toFixed(1)},${H - M.b + 4} l4,7 h-8 z`} fill="var(--slate)">
-                <title>{`Weekly orders ${day(d.session)} · ${ordersText(days.get(d.session)!)}`}</title></path>) : null)}
+                <title>{`Orders ${day(d.session)} · ${ordersText(days.get(d.session)!)}`}</title></path>) : null)}
             <defs>
               <linearGradient id="kb-potfill" gradientUnits="userSpaceOnUse" x1="0" y1={g.fillTop.toFixed(1)} x2="0" y2={(H - M.b).toFixed(1)}>
                 <stop offset="0" stopColor="var(--s-pot)" stopOpacity="0.34" /><stop offset="1" stopColor="var(--s-pot)" stopOpacity="0.02" />
@@ -297,7 +297,7 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
               <div className="num muted">{bench.short} {money(h.spy)} {changePct(h.spy, from.spy)}</div>
               {roomy && <div className="num muted">SPY fully invested {money(h.full)} {changePct(h.full, from.full)}</div>}
               </>)}
-              {days.has(h.session) && <div className="muted">Weekly orders · {ordersText(days.get(h.session)!)}</div>}
+              {days.has(h.session) && <div className="muted">Orders · {ordersText(days.get(h.session)!)}</div>}
             </div>
           )}
         </div>

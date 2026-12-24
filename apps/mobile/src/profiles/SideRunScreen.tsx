@@ -21,13 +21,14 @@ import { Screen } from "../ui/Screen";
 import { Sheet } from "../ui/Sheet";
 import { ErrorState, Loading } from "../ui/States";
 import { T } from "../ui/Text";
+import { useWhenShown } from "../ui/platform";
 import { RunBadge } from "./RunBadges";
 import { ProfileChip } from "./RunMenu";
 
 const Small = ({ children }: { children: string }) => <T size="cap" tone="text2" style={{ lineHeight: 19 }}>{children}</T>;
 const Line = ({ children }: { children: ReactNode }) => <View style={{ borderTopWidth: 1, borderTopColor: useTheme().c.line }}>{children}</View>;
 export function SideRunScreen() {
-  const [about, setAbout] = useState(false), t = useTheme(), router = useRouter(), once = useOnce(), id = Number(useLocalSearchParams<{ id: string }>().id), x = useSideRun(id, () => router.replace("/"));
+  const [about, setAbout] = useState(false), t = useTheme(), router = useRouter(), once = useOnce(), id = Number(useLocalSearchParams<{ id: string }>().id), x = useSideRun(id, useWhenShown(() => router.replace("/")));
   const back = { label: "Home", to: "/" };
   if (x.res.isPending) return <Screen back={back} title="Side run"><Loading what="the side run" variant="detail" /></Screen>;
   if (!x.data) return <Screen back={back} title="Side run"><ErrorState what="The side run" error={x.res.error ?? new Error("side runs are not in the database yet")} retry={() => void x.res.refetch()} /></Screen>;

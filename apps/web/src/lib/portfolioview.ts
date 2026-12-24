@@ -12,6 +12,8 @@ import { exitText, ruleName } from "./explain";
 import { type ExtView, extRow, rowLineText } from "./extended";
 import { dateEt, day, money, px, shares } from "./fmt";
 import { BOOK_LEVELS } from "./model";
+import { type OwnLimits, ownLimits } from "./rule";
+import type { RunProfile } from "../profiles/types";
 import { type Plan, type PlanOrder, type Sold, STATE_TEXT, buyText, reasonText, rowTag, sectorText, soldQtyText } from "./multiday";
 import { carriedText } from "./plantoday";
 import { RULE_WHAT } from "./rulewhat";
@@ -81,13 +83,16 @@ export function openRowWords(o: Open, x: { b: Book | null | undefined; multiRule
 
 // ---------------------------------------------------------------- the book's checks (components/Book.tsx)
 
-/** `exits`: the heartbeat's rule -> exit kind (lib/engineevents.exitKinds), when the engine sends it. */
-export function bookCheckWords(b: Book, exits?: Record<string, string>) {
+/** How a rule without stop orders sells; [1]: one with a stop loss, a trailing stop or a take profit of its own. */
+const BY_LIST = ["the rule sells by its list at a close", "the rule checks its list and its own prices after each close"];
+/** `exits`: the heartbeat's rule -> exit kind (lib/engineevents.exitKinds), when the engine sends it. `prices`: the rule
+ *  also sells at a price of its own (lib/stopfacts.ts). */
+export function bookCheckWords(b: Book, exits?: Record<string, string>, prices = false) {
   const c = bookChecks(b, exits);
   // Stakeholder, 18 Nov 2026: a rule that sells by its target list has no per-stock stop by design (lib/exits.exitOf).
   const design = c.byDesign.length ? ` · ${c.byDesign.length} sold by the rule's list instead` : "";
   const stops = c.n === 0 ? { ok: true, text: "None needed yet" }
-    : c.needed === 0 ? { ok: true, text: "None by design: the rule sells by its list at a close; the book has its stop line" }
+    : c.needed === 0 ? { ok: true, text: `None by design: ${BY_LIST[prices ? 1 : 0]}; the book has its stop line` }
     : c.missing.length ? { ok: false, text: `${c.resting} of ${c.needed} in place · ${c.missing.join(", ")} missing${design}` }
     : c.rearming.length ? { ok: true, text: `${c.resting} of ${c.needed} in place · ${c.rearming.join(", ")} being placed again${design}` }
     : { ok: true, text: `${c.resting} of ${c.needed} in place${design}` };
@@ -102,15 +107,20 @@ const fmtQty = (v: number | null) => (v === null ? "none" : shares(v));
 
 // ---------------------------------------------------------------- the level's limits, under the ring
 
-/** The two limits of a book in one line: the largest sector and the largest stock, each against its limit (lib/model
- *  BOOK_LEVELS). `near`: one stands at 90% of its limit or above it, said in words too. Null without holdings to weigh. */
-export function limitsLine(book: Book, level: Level | null): { text: string; near: boolean } | null {
+/** The run's own two limits, in percent (100: off): the level's (lib/model BOOK_LEVELS), a Custom run's own in their place. */
+export type BookCaps = Pick<OwnLimits, "namePct" | "sectorPct">;
+export const bookCaps = (level: Level | null, profile?: RunProfile["profile"]): BookCaps =>
+  ({ ...(level ? BOOK_LEVELS[level] : {}), ...(profile?.kind === "custom" ? ownLimits(profile.current.settings) : {}) });
+/** The two limits of a book in one line: the largest sector and the largest stock, each against its limit. `caps` null: not
+ *  known (yet), so nothing is said of a limit. `near`: one stands at 90% of its limit or above it, said in words too. Null
+ *  without holdings to weigh. */
+export function limitsLine(book: Book, caps: BookCaps | null): { text: string; near: boolean } | null {
   const w = sectorWeights(book), top = w?.sectors[0], big = w?.largest;
   if (!top || !big) return null;
-  const lim = level ? BOOK_LEVELS[level] : null;
-  const part = (name: string, pct: number, cap: number | undefined) => cap === undefined ? `${name} ${pct.toFixed(1)}%` : `${name} ${pct.toFixed(1)}% of ${cap}% allowed${pct > cap ? ", above the limit" : nearCap(pct, cap) ? ", near the limit" : ""}`;
-  return { text: `Largest sector: ${part(top.name, top.pct, lim?.sectorPct)} · Largest stock: ${part(big.symbol, big.pct, lim?.namePct)}`,
-    near: !!lim && (nearCap(top.pct, lim.sectorPct) || nearCap(big.pct, lim.namePct)) };
+  const near = (pct: number, cap?: number) => cap !== undefined && cap < 100 && nearCap(pct, cap);
+  const part = (name: string, pct: number, cap?: number) => cap === undefined ? `${name} ${pct.toFixed(1)}%` : cap >= 100 ? `${name} ${pct.toFixed(1)}%, its limit is off` : `${name} ${pct.toFixed(1)}% of ${cap}% allowed${pct > cap ? ", above the limit" : nearCap(pct, cap) ? ", near the limit" : ""}`;
+  return { text: `Largest sector: ${part(top.name, top.pct, caps?.sectorPct)} · Largest stock: ${part(big.symbol, big.pct, caps?.namePct)}`,
+    near: near(top.pct, caps?.sectorPct) || near(big.pct, caps?.namePct) };
 }
 
 // ---------------------------------------------------------------- a holding's sheet
@@ -118,11 +128,11 @@ export function limitsLine(book: Book, level: Level | null): { text: string; nea
 /** The holding's safety stop in words. #359: a rule that sells by its target list has no stop by design (lib/exits.exitOf,
  *  as the book strip says), so a missing stop there is not a problem and nothing is placed again. `folded`: in place (or
  *  none by design), so it may stand under "More about the holding"; a stop that is not in place is never folded away. */
-export function stopWords(p: BookPosition, stopBelowPct: number | null, exits?: Record<string, string>) {
+export function stopWords(p: BookPosition, stopBelowPct: number | null, exits?: Record<string, string>, prices = false) {
   const byList = !p.stop && exitOf(p, exits) === "target_list";
   return { bad: !p.stop && !byList, folded: p.stop?.state === "resting" || byList,
     text: p.stop ? `${px(p.stop.price)} · ${p.stop.state === "resting" ? "in place" : p.stop.state === "re-arming" ? "being placed again" : "missing"}${stopBelowPct !== null ? ` · ${stopBelowPct.toFixed(1)}% below` : ""}`
-      : byList ? "none by design: the rule sells by its list at a close" : `none: ${NAME} places it again` };
+      : byList ? `none by design: ${BY_LIST[prices ? 1 : 0]}` : `none: ${NAME} places it again` };
 }
 /** The rows under "More about the holding" besides the stop. */
 export function holdingFacts(p: BookPosition, v: { days: number | null; share: number | null }) {

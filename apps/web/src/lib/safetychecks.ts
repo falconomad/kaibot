@@ -46,11 +46,12 @@ export function guardCheck(o: { beat: { ts: string; detail?: Record<string, unkn
 /** "Stop orders": what the stocks held have at the broker now, from the book's own stop state. Null when the book is not
  *  read or nothing is held. A rule tested without stop orders keeps none, and no emergency stop is placed for it either
  *  (engine/failsafe.wants_stop): that is "Not in use", never "4 of 4 have one". */
-export function stopsCheck(f: StopFacts): (Check & { word?: string }) | null {
+export function stopsCheck(f: StopFacts): (Check & { word?: string; sub?: string }) | null {
   if (!f.known || f.n === 0) return null;
   const n = f.n - f.byDesign.length;
   if (f.missing.length) return { state: "problem", line: `${f.missing.length} of ${n} stock${n === 1 ? "" : "s"} should have one and ${f.missing.length === 1 ? "has" : "have"} none` };
   if (f.rearming.length) return { state: "unknown", line: `${f.rearming.length} being placed again`, word: "Being placed" };
-  if (n === 0) return { state: "asleep", line: "This rule uses no stops: it sells by its list", word: "Not in use" };
+  if (n === 0) return { state: "asleep", word: "Not in use", ...(f.prices ? { line: "This rule uses no stop orders: it checks its own prices after each close", sub: "This rule checks its prices after each close" }
+    : { line: "This rule uses no stops: it sells by its list" }) };
   return { state: "ok", line: `${f.resting.length} of ${n} stock${n === 1 ? "" : "s"} have one${f.byDesign.length ? "; the others' rule uses none" : ""}` };
 }

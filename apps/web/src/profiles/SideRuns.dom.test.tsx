@@ -7,6 +7,7 @@ import { all, doing, mount, q, reducedMotionOn, settle, unmount } from "../a11y/
 import { paperRun } from "../pages/testkit";
 import { RunSwitch } from "./RunSwitch";
 import { SideRunPage } from "./SideRunPage";
+import { useSideRun } from "./useSideRun";
 import type { Capabilities, SideRun, SideRunResults } from "./types";
 
 const rec = vi.hoisted(() => ({ stop: vi.fn(async (..._a: unknown[]) => ({ id: 5, status: "stopped" })), promote: vi.fn(async (..._a: unknown[]) => ({ new_run: { queued: true }, side_run: {} })) }));
@@ -112,6 +113,43 @@ describe("the side-run page", () => {
     expect(rec.promote.mock.calls[0][0]).toBe(5);
     expect(rec.promote.mock.calls[0][2]).toBe("replace main run");
   });
+
+  it("while it is being sent it can't be kept or closed, and a refusal is shown (round 10)", async () => {
+    let refuse = (_e: unknown) => {};
+    rec.promote.mockImplementationOnce(() => new Promise<never>((_ok, no) => { refuse = no; }));
+    await open(results());
+    const press = (name: string) => doing(() => { all<HTMLButtonElement>("button").find((b) => b.textContent?.startsWith(name))!.click(); });
+    await press("Make it the main run"); await settle(50);
+    await doing(() => {
+      const input = q<HTMLInputElement>("#side-promote")!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "replace main run");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await press("Replace the main run"); await settle();
+    expect(all<HTMLButtonElement>("button").find((b) => b.textContent === "Keep my main run")!.disabled).toBe(true);
+    // the pressed button keeps the focus (aria-disabled, never disabled), and a second press sends nothing
+    const sending = all<HTMLButtonElement>("button").find((b) => b.getAttribute("aria-disabled") === "true")!;
+    expect([sending.disabled, sending.className]).toEqual([false, "destructive"]);
+    await doing(() => { sending.click(); }); expect(rec.promote).toHaveBeenCalledTimes(1);
+    await doing(() => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); }); await settle(50);
+    expect(q('[role="dialog"]')).not.toBeNull();
+    await doing(() => refuse(Object.assign(new Error("this side run is over"), { code: "55000" }))); await settle(50);
+    expect(q('[role="dialog"] [role="alert"]')?.textContent).toMatch(/^Not done/);
+  });
+});
+
+describe("the side run made the main one, and the owner is elsewhere by then", () => {
+  it.each([[true, 0], [false, 1]])("page left: %s", async (left, times) => {
+    let done = () => {}; const promoted = vi.fn();
+    rec.promote.mockImplementationOnce(() => new Promise((ok) => { done = () => ok({ new_run: { queued: true }, side_run: {} }); }));
+    let x!: ReturnType<typeof useSideRun>;
+    const Use = () => { x = useSideRun(5, promoted); return null; };
+    await mount(<Use />, { seeds: [{ key: ["sideRun", 5], data: { label: "x", run: side(), days: [], positions: [], ledger: [] } }] as never });
+    await doing(() => { x.promote.mutate(); }); await settle();
+    if (left) await unmount();
+    await doing(() => done()); await settle(20);
+    expect(promoted).toHaveBeenCalledTimes(times);
+  });
 });
 
 describe("stopping a side run asks first", () => {
@@ -131,6 +169,20 @@ describe("stopping a side run asks first", () => {
     await settle();
     expect(rec.stop).toHaveBeenCalledTimes(1);
     expect(rec.stop).toHaveBeenCalledWith(5);
+  });
+  it("while it is sent and after a refusal the pressed button keeps the focus", async () => {
+    let refuse = (_e: unknown) => {};
+    rec.stop.mockImplementationOnce(() => new Promise<never>((_ok, no) => { refuse = no; }));
+    const res = { label: "x", run: side(), days: [], positions: [], ledger: [] } as unknown as SideRunResults;
+    await mount(<SideRunPage />, { path: "/runs/side/5", route: "/runs/side/:id", seeds: [{ key: ["sideRun", 5], data: res }] as never });
+    const find = (name: string) => all<HTMLButtonElement>("button").find((b) => b.textContent?.startsWith(name))!;
+    await doing(() => find("Stop this side run").click()); await settle();
+    const go = find("Stop the side run");
+    await doing(() => { go.focus(); go.click(); }); await settle();
+    expect([go.textContent, go.disabled, go.getAttribute("aria-disabled")]).toEqual(["Stopping…", false, "true"]);
+    await doing(() => go.click()); expect(rec.stop).toHaveBeenCalledTimes(1);
+    await doing(() => refuse(Object.assign(new Error("this side run is over"), { code: "55000" }))); await settle(50);
+    expect(document.activeElement).toBe(go);
   });
 });
 

@@ -31,16 +31,17 @@ export function StockLists() {
   const opened = useRef<string | null>(null);
   useEffect(() => {
     const at = fresh ? "" : want;
-    if (at === null || opened.current === at) return;
+    if (at === null) { if (ed.landed !== null) { opened.current = ed.save.kind === "saved" ? null : ed.sel; ed.left(); } return; } // saved under a name while away; changed since: its editor holds the list of that name
+    if (opened.current === at) return;
     if (fresh) { opened.current = ""; ed.pick(null); return; }
     const l = ed.saved.find((x) => x.name === want);
     if (l) { opened.current = want; if (ed.sel !== want) ed.pick(l); }
-  }, [want, fresh, ed.saved]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [want, fresh, ed.saved, ed.landed]); // eslint-disable-line react-hooks/exhaustive-deps
   // a save gives the list its name, a delete takes it away: the address follows
   const sel = ed.isNew ? null : ed.sel;
   useEffect(() => {
-    if (ed.save.kind === "saved" && sel && sel !== want && (want !== null || fresh)) { opened.current = sel; nav(`/rule/lists?list=${encodeURIComponent(sel)}`, { replace: true }); }
-  }, [ed.save.kind, sel]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (ed.landed === sel && sel && sel !== want && (want !== null || fresh)) { opened.current = sel; nav(`/rule/lists?list=${encodeURIComponent(sel)}`, { replace: true }); }
+  }, [ed.landed, sel]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (want !== null || fresh) return <ListEditorPage ed={ed} name={want} onGone={() => { opened.current = null; nav("/rule/lists", { replace: true }); }} />;
   return (

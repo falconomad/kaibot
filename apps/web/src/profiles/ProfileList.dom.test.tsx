@@ -63,6 +63,15 @@ describe("Settings: your profiles", () => {
     expect(page()).not.toContain("Not deleted");
     expect(page()).toContain("Your profiles1");
   });
+  it("the answer to a delete was lost and it is pressed again: it is deleted, not refused", async () => {
+    db.del.mockImplementationOnce(() => { db.list = db.list.slice(0, 2); throw new TypeError("Failed to fetch"); });
+    db.del.mockImplementation(() => { throw Object.assign(new Error("no such profile"), { code: "P0002" }); });
+    await start(); await open("Beside");
+    await activate(button(/^Delete profile$/)); await activate(button(/^Delete profile$/)); await settle(40);
+    await activate(button(/^Delete profile$/)); await settle(40);
+    expect(db.del).toHaveBeenCalledTimes(2);
+    expect(page()).toContain('"Beside" is deleted.'); expect(page()).not.toContain("Not deleted");
+  });
   it("a refusal is said and the profile stays", async () => {
     db.del.mockRejectedValue({ code: "55000", message: "a run uses this profile: stop it first" });
     await start(); await open("Spare");
