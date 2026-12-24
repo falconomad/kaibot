@@ -331,8 +331,8 @@ weekday, outside 09:30-16:00 ET.
 1. Dashboard: **Pause** (no new entries) or **Flatten and stop**.
 2. `./scripts/service.sh hold`: the engine stops cleanly and is not started again.
 3. Alpaca paper dashboard: cancel all orders and close all positions by hand.
-Broker-held stops protect open positions whenever the engine is off; the watchdog and the 15:56 ET database
-dead-man cover a dead engine during the session (`docs/ops/failsafe.md`).
+Today's rule has no stop, so nothing sells its shares while the engine is off; the watchdog and the database's dead-man
+cancel open buys and raise the alarm when the engine dies during a session (`docs/ops/failsafe.md`).
 
 ## Recovery
 
