@@ -31,11 +31,11 @@ class Scripted:
     name, rule, atr_risk, max_names, market_filter = "scr", "scr-rule", 0.002, 10, False
 
     def __init__(self, plan, resize=True, buyable=()):
-        self.plan, self.resize, self.seen, self.buyable = plan, resize, [], set(buyable)
+        self.plan, self.resize, self.seen, self.may_buy = plan, resize, [], set(buyable)
 
     def signals(self, v):
         """What the carry reads (#363): every stock scored, in the universe only if `buyable`."""
-        ok = np.array([s in self.buyable for s in v.symbols])
+        ok = np.array([s in self.may_buy for s in v.symbols])
         return np.ones(len(v.symbols)), ok, lambda j: None
 
     def on_event(self, ctx):

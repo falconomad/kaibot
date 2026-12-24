@@ -15,6 +15,8 @@ FIRST = "0103"
 GONE = {  # (migration, function): (code lines of the newest earlier body that it changes or drops, why)
     ("0112", "public.kb_health"): (1, "the event list goes on after its last name (#2090)"),
     ("0112", "kaibot.notify_safety_text"): (1, "the watchdog's words say what it sold (#2090)"),
+    ("0113", "kaibot.deadman_wants_stop"): (1, "the rules without an own stop, with the owner's own rule added"),
+    ("0119", "kaibot.run_profile_check"): (2, "whole numbers may be off too; the list is copied in"),
     ("0111", "public.kb_profile_save"): (2, "the level change names its run (#1999)"),
 }
 

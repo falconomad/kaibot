@@ -442,6 +442,17 @@ USER_RULE = re.compile(r"user_rule_[1-9][0-9]{0,17}")
 _FROZEN_HEADINGS = ("## The rule", "## Hypothesis", "## How it is judged")
 
 
+def require_addendum(name: str, root: Path | str | None = None) -> str:
+    """The sha256 of the committed `docs/prereg/addenda/<name>.md`, or PreregError: what registers a Custom profile's
+    own settings, which have no gate family and so no file of a rule's own (decision 31)."""
+    base = Path(root) if root is not None else ROOT
+    path = base / PREREG_DIR / "addenda" / f"{name}.md"
+    if not path.is_file():
+        raise PreregError(f"{path.relative_to(base).as_posix()} is missing: no run before it is committed")
+    _check_committed(path, base)
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
 def require_frozen(rule: str, text: str | None, sha256: str | None) -> str:
     """The database variant of `require` for a user's rule card (decision 25 section 2 point 2): the frozen
     `prereg_text` of `kaibot.user_rule` IS the pre-registration, keyed by its `prereg_sha256`.
