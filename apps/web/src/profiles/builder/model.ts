@@ -77,11 +77,13 @@ export function picked(eff: Settings): Picked[] {
   const shares = toHundred(raw.map((x) => x.w));
   return raw.map((x, i) => ({ id: x.id, share: shares[i] }));
 }
-/** The settings of a list of signals. Trend momentum's own two filters come along when it becomes the owner's rule, so
- *  adding a signal changes the ranking and nothing else (docs/prereg/trend_momentum.md: a jump above 15%, the 100-day average). */
+/** Trend momentum's own two filters (docs/prereg/trend_momentum.md: a jump above 15%, the 100-day average), as checks. */
+const OWN_TWO: Settings = { check_jump_max: 15, check_average: "100" };
+/** The settings of a list of signals. When trend momentum becomes the owner's rule its trend exit goes on filtering the buys;
+ *  with that one off its two filters come along as checks, so adding a signal changes the ranking and nothing else. */
 export function withPicked(eff: Settings, xs: Picked[]): Settings {
   const list = xs.slice(0, MAX_SIGNALS), at = (i: number) => list[i];
-  const kept: Settings = eff.rule === "own_rule" ? {} : { ...(eff.check_jump_max == null ? { check_jump_max: 15 } : {}), ...(eff.check_average === "none" ? { check_average: "100" } : {}) };
+  const kept: Settings = eff.rule !== "trend_momentum" || eff.trend_exit !== false ? {} : Object.fromEntries(Object.entries(OWN_TWO).filter(([k]) => !checkOn(eff, k)));
   return { ...kept, rule: "own_rule", own_signal: at(0)?.id ?? "trend_90", own_signal_2: at(1)?.id ?? "none", own_signal_3: at(2)?.id ?? "none",
     own_weight: at(0)?.share ?? 50, own_weight_2: at(1)?.share ?? 50, own_weight_3: at(2)?.share ?? 50 };
 }
@@ -117,10 +119,20 @@ export const checksOn = (eff: Settings): number => CHECKS.filter((k) => checkOn(
 /** How many of `on` checks must pass, as the engine counts (strategies/own_signals.passes): "all but one" of one is that one,
  *  "any 3" of fewer is all of them. */
 export const checksNeeded = (eff: Settings, on = checksOn(eff)): number => (eff.checks_needed === "all_but_one" ? Math.max(1, on - 1) : eff.checks_needed === "any_3" ? Math.min(3, on) : on);
-/** The engine reads the checks only with the owner's own rule: the first one set makes a built-in rule that rule, with the
- *  same signal, or it would do nothing. */
-export const withChecks = (caps: Capabilities, eff: Settings, vals: Settings): Settings =>
-  (eff.rule !== "own_rule" && ownRuleLive(caps) && Object.keys(vals).some((k) => CHECKS.includes(k) || k === "checks_needed") ? { ...withPicked(eff, picked(eff)), ...vals } : vals);
+/** One change, with the rule it belongs to. The engine reads the checks only with the owner's own rule: the first one set makes
+ *  trend momentum that rule, with the same signal, and without checks and other signals it is trend momentum again, unless
+ *  the owner's own rule is what is saved (`was`). The 12-1 band ranks by three trends that no signal holds: no check there. */
+export function withRule(caps: Capabilities, eff: Settings, vals: Settings, was: unknown = "trend_momentum"): Settings {
+  const keys = Object.keys(vals), after: Settings = { ...eff, ...vals };
+  if (!ownRuleLive(caps) || !keys.some((k) => CHECKS.includes(k) || k === "rule")) return vals;
+  if (isBand(after)) return Object.fromEntries(Object.entries(vals).filter(([k]) => !CHECKS.includes(k)));
+  if (after.rule !== "own_rule") return checksOn(after) ? { ...withPicked(eff, picked(eff)), ...vals } : vals;
+  const one = picked(after), rest = CHECKS.filter((k) => checkOn(after, k) && !(after.trend_exit === false && after[k] === OWN_TWO[k]));
+  if (was !== "trend_momentum" || one.length > 1 || one[0].id !== "trend_90" || rest.length) return vals;
+  if (after.trend_exit === false && checksOn(after) < 2) return vals; // one of the two filters switched off: not the built-in rule
+  const d = effective(caps, {});
+  return { ...vals, ...Object.fromEntries(["own_signal", "own_signal_2", "own_signal_3", "own_weight", "own_weight_2", "own_weight_3", ...CHECKS].map((k) => [k, d[k]])), rule: "trend_momentum" };
+}
 /** The 12-1 band rule sells by its place only and sizes a stock once; the other rules have a trend exit and even out sizes. */
 export const isBand = (eff: Settings): boolean => eff.rule === "mom_12_1_band";
 export const TREND_JUMP = 15; // strategies/momentum.MOVE_MAX, over 90 sessions

@@ -164,6 +164,13 @@ describe("a saved rule", () => {
     await click(button(/^Save/));
     expect(db.saves[0]).toMatchObject({ p_id: 3, p_base_version: 2, p_settings: { stop_loss_pct: 10 } });
   });
+  it("a change of signals or checks needs a new run: said on those steps and before the save, not for a saved own rule", async () => {
+    const says = async (settings: ProfileDetail["settings"], step: string) => { db.profile = { ...P(), settings } as ProfileDetail; await open(`/profiles/custom/3/edit?s=${step}`); const t = text(); await unmount(); reducedMotionOn(); wide(false); return t; };
+    for (const s of ["signals", "checks", "review"]) expect(await says({ stop_loss_pct: 8 }, s)).toContain("keeps its stops and exits but buys nothing more");
+    expect(await says({ stop_loss_pct: 8 }, "stop")).not.toContain("buys nothing more");
+    expect(await says({ rule: "own_rule", own_signal: "calm" }, "checks")).not.toContain("buys nothing more");
+    expect(await says({ rule: "mom_12_1_band" }, "checks")).toContain("Checks do not work with this ranking");
+  });
 });
 
 describe("a tested rule", () => {

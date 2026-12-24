@@ -15,11 +15,11 @@ import { PK, profilesRpc as profiles } from "../rpc";
 import { freeName } from "../useStart";
 import { draftNow, draftOf, dropDraft, keepDraft, useDrafts, type Draft, type ListDraft } from "./drafts";
 import { withBuilder } from "./fields";
-import { STEPS, autoName, lines, ownRuleLive, stepIndex, stepOfKey, withChecks } from "./model";
-import { notUsed, wholeIndex } from "./words";
+import { STEPS, autoName, lines, ownRuleLive, stepIndex, stepOfKey, withRule } from "./model";
+import { NEW_RUN, notUsed, wholeIndex } from "./words";
 
 /** What every step gets. `wide`: two columns and the rail (a computer). */
-export interface B { caps: Capabilities; c: ReturnType<typeof useCustom>; ctx: RowCtx; busy: boolean; lists: ListRef[]; listsState: "loading" | "failed" | "ready"; wide: boolean; editing: boolean; /** the stock list that is not saved yet */ list: ListDraft | null; keepList: (l: ListDraft | null) => void }
+export interface B { caps: Capabilities; c: ReturnType<typeof useCustom>; ctx: RowCtx; busy: boolean; lists: ListRef[]; listsState: "loading" | "failed" | "ready"; wide: boolean; /** the stock list that is not saved yet */ list: ListDraft | null; keepList: (l: ListDraft | null) => void }
 
 /** The server's settings with the builder's own. `data` null while they are read, when they failed (`error`), or when the
  *  server has none (`missing`). */
@@ -83,9 +83,9 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
   useEffect(() => { if (c.state.kind === "saved" && now && !gone.current) onSaved({ ...now, saved: true, level_change_queued: false } as SaveResult, true); }, [c.state]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = c.title, busy = c.state.kind === "saving";
   const base = useMemo(() => (saved ? effective(caps, saved.settings) : null), [caps, saved]);
-  const change = (vals: Settings) => { setTouched(true); c.setMany(withChecks(caps, c.eff, vals)); };
+  const change = (vals: Settings) => { setTouched(true); c.setMany(withRule(caps, c.eff, vals, base?.rule)); };
   const ctx: RowCtx = { caps, eff: c.eff, base, busy, errors: c.errors, set: (k, v) => change({ [k]: v }), invalid: c.invalid };
-  const b: B = { caps, ctx, busy, wide, editing: !!saved, list: list1, keepList: (l) => { if (l) setTouched(true); setList1(l); }, lists: lists.data ?? [], listsState: lists.isPending ? "loading" : lists.isError ? "failed" : "ready",
+  const b: B = { caps, ctx, busy, wide, list: list1, keepList: (l) => { if (l) setTouched(true); setList1(l); }, lists: lists.data ?? [], listsState: lists.isPending ? "loading" : lists.isError ? "failed" : "ready",
     c: { ...c, set: ctx.set, setMany: change } };
 
   const put = (to: Record<string, string>) => move({ ...(saved ? {} : { d: draftKey }), ...to });
@@ -108,9 +108,11 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
 
   const here = useDrafts().some((d) => d.key === draftKey), had = useRef(false);
   if (here) had.current = true;
+  const builtIn = !!base && base.rule !== "own_rule" && ownRuleLive(caps); // its run needs a new start for other signals or checks
   const unused = at === 0 || last ? notUsed(caps, c.draft, true) : null;
   const notes = [
     ...(unused ? [unused] : []),
+    ...(builtIn && (at === 1 || at === 2 || last) && !adding ? [NEW_RUN] : []),
     ...(missed.length && (at === 0 || last) ? [`Not in this rule yet: ${missed.join(", ")}. ${missed.length > 1 ? "They arrive" : "It arrives"} with the next ${NAME} release.${wholeIndex(missed)}`] : []),
     ...(left.length && (at === 0 || last) ? [`Not taken from your words: ${left.join(", ")}. Set ${left.length > 1 ? "them" : "it"} on the steps, or leave the safe values.`] : []),
     ...(list1?.open && last ? [`Your stock list${list1.name.trim() ? ` “${list1.name.trim()}”` : ""} is not used yet: go to Stocks and press “Save list and use it”.`] : []),

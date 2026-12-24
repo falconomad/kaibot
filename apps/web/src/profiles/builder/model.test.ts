@@ -6,7 +6,7 @@ import { crossErrors, effective, fieldMap, netsOff, refusal, show } from "../cus
 import type { Settings } from "../custom/contract";
 import { asSaved, type ListRef } from "../custom/universe";
 import { NEW_KEYS, STARTS, withBuilder } from "./fields";
-import { STEPS, exitsFromWords, fromCard, lines, picked, reshared, stepOfKey, toggled, withPicked, withoutExits, figuresLeft, readable, autoName, withChecks } from "./model";
+import { STEPS, exitsFromWords, fromCard, lines, picked, reshared, stepOfKey, toggled, withPicked, withoutExits, figuresLeft, readable, autoName, withRule } from "./model";
 import { jumpNote, resizeNote, trendExitWords } from "./words";
 import { builderCaps } from "./testkit-builder";
 import { potRows, stopStory } from "./pictures";
@@ -127,7 +127,7 @@ describe("the words say what the engine does (audit 8, round 7)", () => {
     for (const s of [{}, { check_jump_max: 10 }, { check_jump_max: 25, trend_exit: false }]) expect(jumpNote(eff(s))).toBeNull();
   });
   it("sizes back in line, off: what still happens", () => {
-    expect(resizeNote(eff({}))).toContain("every second week"); expect(resizeNote(eff({ rule: "mom_12_1_band" }))).toContain("once, when it buys"); expect(resizeNote(eff({ resize_off_pct: 5 }))).toBeNull();
+    expect(resizeNote(eff({}))).toContain("every second week"); expect(resizeNote(eff({ schedule: "monthly" }))).toContain("every second decision"); expect(resizeNote(eff({ market_action: "hold_half" }))).toContain("at every decision"); expect(resizeNote(eff({ rule: "mom_12_1_band" }))).toContain("once, when it buys"); expect(resizeNote(eff({ resize_off_pct: 5 }))).toBeNull();
   });
   it("half a stop is said in the review and on the picture", () => {
     const s = { stop_loss_pct: 8, stop_sell_part: "half" };
@@ -145,10 +145,27 @@ describe("the words say what the engine does (audit 8, round 7)", () => {
     expect(L({ ...two, checks_needed: "any_3" }).checks.long).toBe("2 checks on, all must pass"); expect(L({ check_price_min: 10, checks_needed: "all_but_one" }).checks).toEqual({ short: "1 on", long: "1 check on, it must pass" });
     expect(L({ ...four, checks_needed: "any_3" }).checks.short).toBe("4 on, any 3 must pass"); expect(L({ ...two, checks_needed: "all_but_one" }).checks.short).toBe("2 on, all but one must pass");
   });
-  it("the first check makes a built-in rule the owner's own, with the same signal: the engine reads checks with no other", () => {
-    expect(withChecks(CAPS, eff({}), { check_price_min: 20 })).toMatchObject({ rule: "own_rule", own_signal: "trend_90", check_price_min: 20 });
-    expect(withChecks(CAPS, eff({ rule: "own_rule", own_signal: "calm" }), { check_price_min: 20 })).toEqual({ check_price_min: 20 });
-    expect(withChecks(CAPS, eff({}), { stop_loss_pct: 8 })).toEqual({ stop_loss_pct: 8 });
+  it("the first check makes trend momentum the owner's own rule with the same signal, and nothing else changes", () => {
+    const first = withRule(CAPS, eff({}), { check_price_min: 20 });
+    expect(first).toMatchObject({ rule: "own_rule", own_signal: "trend_90", check_price_min: 20 });
+    expect(first).not.toHaveProperty("check_jump_max"); expect(first).not.toHaveProperty("check_average"); // its trend exit filters the buys already
+    expect(withRule(CAPS, eff({ trend_exit: false }), { check_price_min: 20 })).toMatchObject({ check_jump_max: 15, check_average: "100" });
+    expect(withRule(CAPS, eff({ rule: "own_rule", own_signal: "calm" }), { check_price_min: 20 })).toEqual({ check_price_min: 20 });
+    expect(withRule(CAPS, eff({}), { stop_loss_pct: 8 })).toEqual({ stop_loss_pct: 8 }); expect(withRule(CAPS, eff({}), { checks_needed: "any_3" })).toEqual({ checks_needed: "any_3" });
+  });
+  it("the last check off, or the added signal gone: trend momentum again, unless the own rule is what is saved", () => {
+    for (const start of [{}, { trend_exit: false }] as Settings[]) {
+      const on = { ...eff(start), ...withRule(CAPS, eff(start), { check_price_min: 20 }) }, off = { ...on, ...withRule(CAPS, on, { check_price_min: null }) };
+      expect(on.rule).toBe("own_rule"); expect(off).toEqual(eff(start));
+      const two = { ...eff(start), ...withRule(CAPS, eff(start), withPicked(eff(start), toggled(picked(eff(start)), "calm"))) };
+      expect({ ...two, ...withRule(CAPS, two, withPicked(two, toggled(picked(two), "calm"))) }).toEqual(eff(start));
+      expect(withRule(CAPS, on, { check_price_min: null }, "own_rule")).toEqual({ check_price_min: null });
+    }
+    const more = { ...eff({}), ...withRule(CAPS, eff({}), { check_price_min: 20, check_rise_6m: true }) };
+    expect(withRule(CAPS, more, { check_price_min: null })).toEqual({ check_price_min: null });
+  });
+  it("the 12-month band takes no check: the engine has none for it", () => {
+    expect(withRule(CAPS, eff({ rule: "mom_12_1_band" }), { check_price_min: 20, stop_loss_pct: 8 })).toEqual({ stop_loss_pct: 8 });
   });
   it("a saved rule shows the stocks it trades, not today's list", () => {
     const e = eff({ universe: "list", universe_list_id: 4, universe_symbols: ["AAPL", "KO", "MSFT", "NVDA", "XOM"] }), now = { id: 4, name: "Mine", size: 1, symbols: ["AAPL"] };

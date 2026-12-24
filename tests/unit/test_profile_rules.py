@@ -262,6 +262,57 @@ def test_the_rule_is_not_changed_while_the_other_rules_stocks_are_held(tmp_path,
     assert r.name == "mom_12_1_band"  # the held rule still manages (sells) its stocks
 
 
+def test_a_refused_version_keeps_the_stops_of_the_one_before_it(tmp_path, monkeypatch):
+    """Audit 8, round 7: the owner adds a check to a rule that holds stocks. The run buys nothing more, and the stop,
+    the exits, the stocks and the limits stay those of the version that bought them, also after a restart in the
+    evening and on every later refused day; a version that is accepted again takes over."""
+    a = _account(tmp_path, monkeypatch)
+    a.eng.strategies = {"balanced": ["trend_momentum"]}
+    one = {"stop_loss_pct": 8, "max_names": 9, "universe_exclude": ["ZZZ"], "daily_loss_pct": 1.5, "trend_exit": False}
+    two = {"rule": "own_rule", "own_signal": "trend_90", "check_price_min": 20}
+    v = {1: {**_answer(a.rid, settings=one, nets_off=("trend_exit",)), "effective": {**DEFAULTS, **one}},
+         2: {**_answer(a.rid, version=2, settings=two), "effective": {**DEFAULTS, **two}},
+         3: {**_answer(a.rid, version=3, settings={"stop_loss_pct": 5}), "effective": {**DEFAULTS, "stop_loss_pct": 5}}}
+    day1 = a.eng._session_hours(a.open1.date(), "t")[0].isoformat()
+    now = [2]
+    a.answer = lambda args: v[1] if args["p_as_of"] == day1 else v[now[0]]
+    a.ticks(a.open1, 0, 2)
+    a.after_close(a.open1)
+    assert not _halts(a)
+    a.eng._held_rules = lambda: {"trend_momentum"}
+    a.ticks(a.open2, 0, 2)
+    (h,) = _halts(a)
+    assert "start a new run" in h["reason"] and "version 1's stops, exits and limits hold" in h["reason"]
+    assert a.eng.day.refused and a.eng.entry_reason() is not None  # no buys
+
+    def held():
+        (r,) = ld.for_engine(a.eng, a.load).rules
+        assert (r.name, r.strategy.stop_loss, r.strategy.trend_exit) == ("trend_momentum", 0.08, False)
+        assert r.builder.limits.max_names == 9 and a.eng.daily_loss_cap() == 1.5
+        assert a.eng.session_profile()[0].version == 1 and a.eng.profile_nets_off() == frozenset()
+
+    held()
+    start = _ev(a, "session_start")[-1]
+    assert start["profile"]["version"] == 2 and start["profile_refused"] is True and start["profile_kept"] == 1
+    assert start["nets_off"] == ["trend_exit"]
+    rows = [e for e in a.store.tables["event"] if e["type"] == "session_start"]
+    assert len(rows) == 2 and a.eng._last_in_force()[0].version == 1  # the refused day is not the last in force
+    d, a.eng.day = a.eng.day, None  # a restart after the close
+    a.eng._closed_cache = (None, a.open2.date())
+    a.eng.run["started_on"] = str(a.open1.date())
+    a.eng._profile_off_session(a.eng.now())
+    held()
+    a.eng.day, now[0] = d, 3
+    a.eng._load_profile(d)
+    assert not d.profile_refused and d.profile_kept is None and a.eng.session_profile()[0].version == 3
+
+
+def test_a_refused_version_with_none_before_it_runs_on_the_levels_own_rules(tmp_path, monkeypatch):
+    a = _start(tmp_path, monkeypatch, {"universe": "picked", "universe_symbols": ["A"]})
+    assert a.eng.day.profile_refused and a.eng.day.profile_kept is None and a.eng.session_profile() == (None, False)
+    assert "profile_kept" not in _ev(a, "session_start")[0]
+
+
 def test_the_daily_loss_cap_replaces_the_levels_stop_only_when_set(tmp_path, monkeypatch):
     lvl = POL.max_daily_loss_pct
     a = _start(tmp_path, monkeypatch, {"max_names": 9})

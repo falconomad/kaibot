@@ -1,10 +1,10 @@
 // The bodies of steps 2 to 11 (the web's profiles/builder/Steps.tsx). Every value goes through the same rows, ranges and
 // refusals; a setting the engine does not read yet is drawn and closed.
 import { View } from "react-native";
-import { ICONS, MAX_SIGNALS, type Picked, SIGNALS, lines, ownRuleLive, picked, reshared, signalOf, toggled, withPicked } from "@kaibot/shared/profiles/builder/model";
+import { ICONS, MAX_SIGNALS, type Picked, SIGNALS, isBand, lines, ownRuleLive, picked, reshared, signalOf, toggled, withPicked } from "@kaibot/shared/profiles/builder/model";
 import { STOP_KINDS, type StopKind, checkRows, many, potRows, stopAs, waitOptions } from "@kaibot/shared/profiles/builder/pictures";
 import type { B } from "@kaibot/shared/profiles/builder/useBuilder";
-import { ALWAYS, DAILY, NEW_RUN, SWINGS, jumpNote, resizeNote, trendExitWords } from "@kaibot/shared/profiles/builder/words";
+import { ALWAYS, BAND_CHECKS, DAILY, SWINGS, jumpNote, resizeNote, trendExitWords } from "@kaibot/shared/profiles/builder/words";
 import type { ProfileField } from "@kaibot/shared/profiles/custom/contract";
 import { ICON } from "@kaibot/shared/profiles/custom/iconpaths";
 import { label, risk } from "@kaibot/shared/profiles/custom/model";
@@ -44,7 +44,6 @@ export function SignalsStep({ b, add }: { b: B; add: () => void }) {
       </Card>
       {!own && <Card><Rows b={b} keys={["rule"]} /></Card>}
       <Card title="How scores are added up">{xs.length > 1 || !own ? <Choice b={b} k="own_score" icons={{ place: ICONS.list, distance: ICONS.size }} /> : <T tone="text2">With one signal there is nothing to add up. Add a second one to choose.</T>}</Card>
-      {b.editing && own && <Cap>{NEW_RUN}</Cap>}
     </>
   );
 }
@@ -64,6 +63,7 @@ export function AddSignal({ b, done }: { b: B; done: () => void }) {
 
 export function ChecksStep({ b }: { b: B }) {
   const eff = b.c.eff, avg = eff.check_average !== "none" && eff.check_average != null;
+  if (isBand(eff)) return <Card title="No checks with this ranking"><T tone="text2">{BAND_CHECKS}</T></Card>;
   return (
     <>
       <Card title="What is left"><Bars rows={checkRows(eff, many(eff, b.lists))} foot={<Cap>Example numbers.</Cap>} /></Card>

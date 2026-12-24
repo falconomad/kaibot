@@ -92,6 +92,9 @@ def test_a_list_is_copied_into_the_version_and_later_changes_wait_for_the_next_s
     assert q["settings"]["universe_symbols"] == [*FIVE[:4], "CVX", "KO"]  # a new profile: the list as it is
     q = do_save("custom", "list 0119 d", {**q["settings"], "universe_list_id": other}, pid=q["id"])
     assert q["settings"]["universe_symbols"] == q["effective"]["universe_symbols"] == ["ABBV", "CAT", "GE", "HD", "V"]
+    stale = {**q["settings"], "universe_symbols": FIVE, "level": "conservative"}  # an old app sends them once more
+    assert do_save("custom", "list 0119 d", stale, pid=q["id"])["settings"]["universe_symbols"] == [
+        "ABBV", "CAT", "GE", "HD", "V"]
 
     psql(f"delete from kaibot.ticker_list where id = {n};", role=None)
     assert engine()["settings"]["universe_symbols"] == [*FIVE[:4], "CVX", "KO"]

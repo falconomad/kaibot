@@ -250,7 +250,9 @@ long only, no leverage; every change logged; the owner's Stop and sell button.
   today. It stops new buys for the rest of the day and sells nothing; three such days in 14 pause the run. null is off,
   a net like the others (`nets_off`, typed confirmation), and then really off, on paper.
 - A run keeps its rule while it holds that rule's stocks: with another `rule` saved the next session buys nothing and
-  says so (`halt` kind `config`, "start a new run to change the rule"). Say this next to the control.
+  says so (`halt` kind `config`, "start a new run to change the rule"). Say this next to the control. The stops, exits,
+  stocks and limits of the last version that was in force go on, for the main run and a side run (`session_start`:
+  `profile_kept`, its version); only the buys stop.
 - The owner's own rule (0113, one builder): with `rule = own_rule` the stocks are ranked by `own_signal`, or by the mean
   of the two ranks when `own_signal_2` is not `none`. With another rule both are kept and not used. The same signal
   twice is `22023` (hint `own_signal_2`). It may start without a passed test, as everything in Custom: label it
@@ -273,8 +275,8 @@ long only, no leverage; every change logged; the owner's Stop and sell button.
   three pauses (`week_loss_pct`, `month_loss_pct`, `losing_sales_max`) and `orders_max` hold back buys, never a sale; `losing_sales_max` counts a
   holding once, when its last share is sold.
 - The owner's stocks (0119): with `universe = 'list'` the save copies the list's stocks into `settings.universe_symbols`
-  when none are sent, for a first version, and when it names another list than the version before; stocks sent along
-  with the same list stay (a level change). The engine reads only that copy. A later change or deletion of the list changes no
+  as it is then; stocks sent along stay only when they are the copy the version before has of the same list (a level
+  change). The engine reads only that copy. A later change or deletion of the list changes no
   run; "Save again to take over the changes" is the truth to show. Saving when the list has changed makes a new version;
   when it has not, nothing changes. `22023` with a sentence to show as it is (hint `universe_list_id` or
   `universe_symbols`): a stock outside the S&P 500 (Kaibo has no daily prices for it), or fewer than 5 after

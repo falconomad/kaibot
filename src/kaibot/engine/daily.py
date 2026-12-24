@@ -1005,7 +1005,7 @@ def run_daily(strategy, data: DailyData, pol: RiskPolicy, i0: int, i1: int, *, f
               on_session: Callable[[int], None] | None = None, protect_atr: float | None = None,
               builder: PortfolioBuilder | None = None, execution: str = "near_close",
               carry: bool = True, cost_model: str = "v1", resume: DayState | None = None,
-              keep_open: bool = False, daily_loss_pct: float | None = None) -> DailyRun:
+              keep_open: bool = False, daily_loss_pct: float | None = None, buys: bool = True) -> DailyRun:
     """One continuous account of one multi-day strategy over sessions i0..i1, starting flat: the strategy decides
     after each close, the portfolio builder sizes (`momentum_builder`: the pre-registered sizing at the rule's own
     limits), the target loop (engine/targets.py) sends
@@ -1041,7 +1041,9 @@ def run_daily(strategy, data: DailyData, pol: RiskPolicy, i0: int, i1: int, *, f
     `daily_loss_pct` (#1910; None, the default: off, every earlier run unchanged; near-close orders only): the engine's
     daily stop as far as daily bars can show it. A book that opens this much below the previous close sends no buy that
     session; sales go out, and the buys are carried to the next session as on the live path. A loss reached after the
-    open is not seen: the close is not known when the orders go out."""
+    open is not seen: the close is not known when the orders go out.
+    `buys` (default on: every earlier run unchanged): False sends no buy and no increase in these sessions, sales go
+    out (a side run whose new version is refused, as the live engine's refused session)."""
     if daily_loss_pct is not None and not (math.isfinite(daily_loss_pct) and daily_loss_pct > 0):
         raise ValueError(f"daily_loss_pct={daily_loss_pct!r} must be a number above 0, or None")
     if protect_atr and (resume is not None or keep_open):
@@ -1237,6 +1239,8 @@ def run_daily(strategy, data: DailyData, pol: RiskPolicy, i0: int, i1: int, *, f
             run.orders += [(i, "resize", s, t) for s, t in plan.resize] + [(i, "buy", s, t) for s, t in plan.buy]
             pending = {}
         if has_pause(strategy) and paused(strategy, led.past(), d) is not None:
+            targets = [t for t in targets if t.shares <= now_held.get(t.symbol, 0.0)]
+        if not buys:
             targets = [t for t in targets if t.shares <= now_held.get(t.symbol, 0.0)]
         if daily_loss_pct is not None and held:
             opened = led.cash + sum(q * (float(o) if math.isfinite(o := data.raw_o[i, data.col(s)]) else mark)

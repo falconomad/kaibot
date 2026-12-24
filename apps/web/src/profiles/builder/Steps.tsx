@@ -8,11 +8,11 @@ import { Slider } from "../custom/inputs";
 import { PastTestSwitch } from "../custom/PastTest";
 import { TEST_KEY, hasTest, testOn } from "../custom/usePastTest";
 import { label, risk } from "../custom/model";
-import { ICONS, MAX_SIGNALS, SIGNALS, lines, ownRuleLive, picked, reshared, signalOf, toggled, withPicked, type Picked } from "./model";
+import { ICONS, MAX_SIGNALS, SIGNALS, isBand, lines, ownRuleLive, picked, reshared, signalOf, toggled, withPicked, type Picked } from "./model";
 import { Card, Choice, Mark, Rows, Segment, Switched, Tick, field, isLive, type B } from "./Parts";
 import { Band, Bars, CurvePic, MarketPic, ProfitPic, StopPic } from "./Pics";
 import { STOP_KINDS, checkRows, lossRows, many, potRows, stopAs, waitOptions, type StopKind } from "./pictures";
-import { ALWAYS, DAILY, NEW_RUN, SWINGS, jumpNote, resizeNote, trendExitWords } from "./words";
+import { ALWAYS, BAND_CHECKS, DAILY, SWINGS, jumpNote, resizeNote, trendExitWords } from "./words";
 
 const HUES = ["s1", "s2", "s3"];
 
@@ -36,8 +36,7 @@ export function SignalsStep({ b, add }: { b: B; add: () => void }) {
           {!own && <p className="cp-soon">More signals: {SOON}.</p>}
         </Card>
         {!own && <Card><Rows b={b} keys={["rule"]} /></Card>}</div>
-        <div><Card title="How scores are added up">{xs.length > 1 || !own ? <Choice b={b} k="own_score" icons={{ place: ICONS.list, distance: ICONS.size }} /> : <p className="muted">With one signal there is nothing to add up. Add a second one to choose.</p>}</Card>
-          {b.editing && own && <p className="muted bld-cap">{NEW_RUN}</p>}</div>
+        <div><Card title="How scores are added up">{xs.length > 1 || !own ? <Choice b={b} k="own_score" icons={{ place: ICONS.list, distance: ICONS.size }} /> : <p className="muted">With one signal there is nothing to add up. Add a second one to choose.</p>}</Card></div>
       </div>
     </>
   );
@@ -62,6 +61,7 @@ export function AddSignal({ b, done }: { b: B; done: () => void }) {
 export function ChecksStep({ b }: { b: B }) {
   const eff = b.c.eff;
   const avg = eff.check_average !== "none" && eff.check_average != null;
+  if (isBand(eff)) return <Card title="No checks with this ranking"><p className="muted">{BAND_CHECKS}</p></Card>;
   return (
     <div className="bld-cols">
       <div>
