@@ -84,6 +84,35 @@ def test_a_refused_rename_is_tried_again_then_copied(cloud, tmp_path, refusals, 
     assert not list(local.glob("kaibot-*"))
 
 
+def test_a_refused_delete_is_a_note_not_the_end(cloud, tmp_path):
+    r, env, icloud, local = cloud
+    part = aged(icloud / "kaibot-20261213-031500.tar.gz.age.part", 2)
+    env = fake(env, tmp_path, "rm", 'case "$*" in *20261213*) exit 1 ;; esac\nexec /bin/rm "$@"\n')
+    x = sh(BACKUP, r, env, check=True)
+    assert part.exists() and "note: cannot delete" in x.stdout and not list(local.glob("kaibot-*"))
+
+
+def test_a_nearly_full_icloud_is_cleaned_before_it_is_said(cloud, tmp_path):
+    r, env, icloud, local = cloud
+    old = [aged(icloud / f"kaibot-202612{i}-031500.tar.gz.age", 24 - i) for i in range(1, 9)]
+    x = sh(BACKUP, r, fake(env, tmp_path, "brctl", '[ "$1" != quota ] || echo "9 bytes of quota remaining"\n'))
+    assert x.returncode == 1 and "iCloud Drive has 0 MB left" in x.stderr and list(local.glob("kaibot-*.tar.gz"))
+    assert sum(p.exists() for p in old) == 2  # with the new one: the newest three
+
+
+def test_without_a_database_dump_no_earlier_copy_goes(cloud):
+    r, env, icloud, _ = cloud
+    old = [aged(icloud / f"kaibot-202612{i}-031500.tar.gz.age", 24 - i) for i in range(1, 9)]
+    x = sh(BACKUP, r, {**env, "KAIBOT_BACKUP_DB": "1", "KAIBOT_BACKUP_PGSERVICE": "none", "PGCONNECT_TIMEOUT": "1"})
+    assert x.returncode == 1 and "database dump FAILED" in x.stderr and all(p.exists() for p in old)
+
+
+def test_a_short_copy_is_no_copy(cloud, tmp_path):
+    r, env, icloud, local = cloud
+    x = sh(BACKUP, r, fake(env, tmp_path, "age", 'echo age1 > "$4"\n'))
+    assert x.returncode == 1 and "reads back as" in x.stderr and len(list(local.glob("kaibot-*.tar.gz"))) == 1
+
+
 def test_a_nearly_full_disk_is_said_before_anything_is_written(cloud, tmp_path):
     r, env, icloud, local = cloud
     old = aged(local / "kaibot-20261101-031500.tar.gz", 50)

@@ -126,7 +126,8 @@ a copy that cannot be written is a real failure and alarms.
    - iCloud Drive: `KAIBOT_BACKUP_OFFBOX_DIR="~/Library/Mobile Documents/com~apple~CloudDocs/kaibot-backups"`
    - an external disk: `KAIBOT_BACKUP_OFFBOX_DIR="/Volumes/<disk name>/kaibot-backups"` (a disk that is unplugged
      at night fails the job each night; leave it plugged in, or use iCloud Drive)
-   - iCloud's free 5 GB holds about 12 copies of 400 MB. Lower `KAIBOT_BACKUP_OFFBOX_KEEP_DAYS` if it fills.
+   - iCloud's free 5 GB holds about 10 copies of 400 MB, and up to 12 are there at once: too few for 10 days. Then lower
+     `KAIBOT_BACKUP_OFFBOX_KEEP_DAYS`.
 3. **Run it once by hand** in Terminal: `./scripts/backup_local.sh`. macOS may ask whether Terminal may use
    iCloud Drive or the disk; allow it. **Terminal's permission does not count for the
    nightly job**: a copy that works by hand can still fail every night ("Operation not permitted"; since #2042: "macOS
