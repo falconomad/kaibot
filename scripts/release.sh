@@ -3,8 +3,10 @@
 #   ./scripts/release.sh --latest             pin the newest rel-YYYYMMDD-N tag (made by CI, .github/workflows/release.yml)
 #                                             that GitHub confirms (--verify-origin; audit 6 O6-5, #1553: fails closed)
 #   ./scripts/release.sh --newest             print that tag only (build_image.sh --latest); pins nothing
-#   ./scripts/release.sh rel-20261126-1       pin this tag; the engine switches to it at its next start
-#   ./scripts/release.sh rel-20261126-1 --force  same, even during 09:30-16:00 ET (normally refused)
+#   ./scripts/release.sh rel-20261126-1       pin this tag, when GitHub confirms it (as --latest) or this Mac pinned
+#                                             it before (a roll-back); the engine switches to it at its next start
+#   ./scripts/release.sh rel-20261126-1 --force  same, even during 09:30-16:00 ET (normally refused) or without
+#                                             GitHub's word (an emergency: said loudly and written in the history)
 #   ./scripts/release.sh main                 follow main again (git pull at every start; needs KAIBOT_FOLLOW_MAIN)
 #   ./scripts/release.sh --clear              remove the pin: follow main (same as main)
 #   ./scripts/release.sh --show               print the pin, what is checked out and the history
@@ -200,6 +202,29 @@ latest_tag() {  # the newest rel-YYYYMMDD-N tag that is a release (check_tag) AN
   return 0
 }
 
+confirmed() {  # confirmed TAG FORCE: may TAG, named by hand, be pinned? As --latest, GitHub must confirm that the
+  # release workflow made it. 0: yes; 1: refused (said); 2: pinned with --force only. Accepted without GitHub's word:
+  # the listed hand release, and a tag this Mac pinned before on the same commit (the auto-release job's way back from
+  # a bad release must work while GitHub is down)
+  local rel="$1" why target
+  target="$(git rev-parse "refs/tags/$rel^{commit}")"
+  case " $HAND_RELEASES " in *" $rel:$target "*) return 0 ;; esac
+  why="$(origin_ok "$rel")" && return 0
+  if [ -f "$HISTORY" ] && awk -v t="$rel" -v c="$target" \
+       '$2 == t && length($3) >= 7 && index(c, $3) == 1 { f = 1 } END { exit !f }' "$HISTORY"; then
+    echo "WARNING: GitHub does not confirm $rel now ($why); it was pinned here before, on the same commit: going on." >&2
+    return 0
+  fi
+  if [ "$2" = 1 ]; then
+    echo "WARNING: NOT CONFIRMED: GitHub does not say that the release workflow made $rel: $why" >&2
+    echo "WARNING: NOT CONFIRMED: pinned only because of --force. Go back soon: ./scripts/release.sh --latest" >&2
+    return 2
+  fi
+  echo "Refused: GitHub does not confirm that the release workflow made $rel: $why. Nothing was changed."
+  echo "(In an emergency only, and only if you know this tag: add --force.)"
+  return 1
+}
+
 write_promoted() {  # write_promoted TAG: the host's promotion record, outside the engine's volume (#841)
   mkdir -p "${PROMOTED%/*}"
   echo "$1 $(git rev-parse "refs/tags/$1^{commit}")" > "$PROMOTED.tmp" && mv "$PROMOTED.tmp" "$PROMOTED"
@@ -339,10 +364,10 @@ case "${1:-}" in
     rm -f "$PIN_FILE" "$PROMOTED" "$OLD_PROMOTED"; mkdir -p data
     echo "$(date -u +%FT%TZ) cleared by $(id -un)" >> "$HISTORY"
     echo "Pin removed: the next start pins the newest verified release (or follows main, only while KAIBOT_FOLLOW_MAIN=1)."; exit 0 ;;
-  ""|-h|--help) sed -n '2,22p' "$0"; exit 2 ;;
+  ""|-h|--help) sed -n '2,24p' "$0"; exit 2 ;;
 esac
 
-REL="$1"; FORCE=0
+REL="$1"; FORCE=0; ASKED=0; UNSURE=""
 [ "${2:-}" = --force ] && FORCE=1
 if [ "$REL" = --latest ]; then
   git fetch -q --tags 2>/dev/null || echo "(could not fetch tags; using the tags already here)"
@@ -350,7 +375,7 @@ if [ "$REL" = --latest ]; then
   [ -n "$REL" ] || { echo "No verified rel-* tag yet that GitHub confirms the release workflow made (or GitHub could not be asked:"
                      echo "see the lines above). Nothing was changed. Run the release workflow first (GitHub > Actions >"
                      echo "release > Run workflow), or try again when GitHub answers."; exit 1; }
-  echo "Newest release: $REL"
+  echo "Newest release: $REL"; ASKED=1  # latest_tag asked GitHub
 fi
 if in_market_hours && [ "$FORCE" = 0 ]; then
   echo "Refused: it is 09:30-16:00 in New York. Promote releases outside market hours, or add --force"
@@ -362,6 +387,10 @@ if [ "$REL" != main ]; then
     echo "No tag '$REL'. Existing tags (newest first):"; git tag --sort=-creatordate | head -n5; exit 1; }
   WHY="$(check_tag "$REL")" || { echo "Refused: $WHY. Nothing was changed."; exit 1; }
   if [ "$FORCE" = 0 ]; then WHY="$(schema_ok "$REL")" || { echo "Refused: $WHY. Nothing was changed."; exit 1; }; fi
+  if [ "$ASKED" = 0 ]; then
+    RC=0; confirmed "$REL" "$FORCE" || RC=$?
+    case "$RC" in 0) ;; 2) UNSURE=" (not confirmed by GitHub)" ;; *) exit 1 ;; esac
+  fi
 else
   echo "Note: 'main' is not a release: every start follows main (only while KAIBOT_FOLLOW_MAIN=1; with 0 it refuses)."
 fi
@@ -370,6 +399,6 @@ echo "$REL" > "$PIN_FILE"
 SHA="$([ "$REL" = main ] && echo main || git rev-parse --short "$REL^{commit}")"
 if [ "$REL" = main ]; then rm -f "$PROMOTED" "$OLD_PROMOTED"
 else write_promoted "$REL"; fi
-echo "$(date -u +%FT%TZ) $REL $SHA by $(id -un)$([ "$FORCE" = 1 ] && echo ' (forced)')" >> "$HISTORY"
+echo "$(date -u +%FT%TZ) $REL $SHA by $(id -un)$([ "$FORCE" = 1 ] && echo ' (forced)')$UNSURE" >> "$HISTORY"
 echo "Pinned $REL ($SHA). The engine switches to it at its next start."
 echo "To switch now (outside market hours): ./scripts/service.sh restart  (or Ctrl-C and ./scripts/run_engine.sh)"
