@@ -109,6 +109,17 @@ def copy_journal(sources: list[Path], dst: Path) -> tuple[Path | None, list[str]
     return None, why
 
 
+def execution_summary(j, rule: str) -> dict:
+    """Engine audit A2 E2: the rule's orders measured (`evaluation.execution_quality`), from the open journal copy."""
+    from kaibot.evaluation import execution_quality as eq
+
+    intents, sends, decisions = (j.find(k, strategy=rule) for k in ("om_intent", "md_send", "md_decision"))
+    mine = {str(b.get("coid")) for b in intents}
+    states = [b for *_, b in j.entries(kinds=("om_state",)) if str(b.get("coid")) in mine]
+    return eq.summarise(eq.order_records(intents, states, j.find("fill", strategy=rule), sends, decisions,
+                                         j.find("md_sent", strategy=rule)), sends, decisions)
+
+
 def journal_record(journal: Path, rule: str, run_id: int | None = None) -> dict:
     """The paper record and the decisions, from ONE read-only copy of the engine journal (#1104):
     {"source", "run", "days", "decisions", "problem"}. `problem` is None when the record can be tracked, else why it
@@ -150,6 +161,7 @@ def journal_record(journal: Path, rule: str, run_id: int | None = None) -> dict:
             mine = {str(o["coid"]) for o in out["orders"]}
             out["fills"] = [{k: b.get(k) for k in ("coid", "qty", "px", "ts")}
                             for b in j.find("fill", strategy=rule) if str(b.get("coid")) in mine]
+            out["execution"] = execution_summary(j, rule)
         finally:
             j.db.close()
     if not days:
@@ -407,7 +419,7 @@ def report(run: dict, live: pd.Series, rep: pd.Series, live_targets: dict, rep_t
            decisions: dict | None = None, unfilled: list[str] | None = None,
            written: str | None = None, gaps: list[dict] | None = None, fills: list[dict] | None = None,
            spy: pd.Series | None = None, slippage: dict | None = None, send_minute: dict | None = None,
-           at: datetime | None = None) -> dict:
+           at: datetime | None = None, execution: dict | None = None) -> dict:
     """`checked_targets` (#874): the replay's decisions on the journal's holdings (`decide_on_live_holdings`), the
     acceptance check; the free-running replay's lists (`rep_targets`) are shown beside it. Without it (the fixture)
     the free-running lists are the check."""
@@ -440,12 +452,13 @@ def report(run: dict, live: pd.Series, rep: pd.Series, live_targets: dict, rep_t
                        "session_causes": causes},
             "breaks": [b.date().isoformat() for b in breaks],
             "segments": parts, "targets": targets, "ledger_gaps": gaps or [],
-            "fill_quality": fills, "fill_slippage": slippage, "send_minute": send_minute, "active_vs_spy": active,
+            "fill_quality": fills, "execution": execution, "fill_slippage": slippage,
+            "send_minute": send_minute, "active_vs_spy": active,
             "targets_free_run": free if checked_targets is not None else [], "notes": notes,
             "page": tracking.render(RULE, run, parts, targets, as_of, notes,
                                     free_run=free if checked_targets is not None else (), decided=decided,
                                     pooled=pooled, gaps=gaps or (), fills=fills, active=active,
-                                    slippage=slippage, send_minute=send_minute)}
+                                    slippage=slippage, send_minute=send_minute, execution=execution)}
 
 
 def utc_now() -> datetime:
@@ -465,6 +478,7 @@ def main(argv: list[str] | None = None) -> dict:
     a = ap.parse_args(argv)
     data_dir = Path(a.data)
     notes: list[str] = []
+    execution = None
     if a.fixture:
         market, _ = dr.load_fixture()
         data = DailyData.from_market(market)
@@ -486,6 +500,7 @@ def main(argv: list[str] | None = None) -> dict:
         if rec["problem"]:
             sys.exit(f"the paper record cannot be read: {rec['problem']}. No hold-out read was spent; no page "
                      "was written")
+        execution = rec.get("execution")
         run, days, decisions, unfilled = rec["run"], rec["days"], rec["decisions"], rec.get("unfilled") or []
         live = tracking.live_returns(days)  # #1250: a session after a missing ledger row is NaN, never differenced
         gaps = tracking.ledger_gaps(days)
@@ -535,7 +550,7 @@ def main(argv: list[str] | None = None) -> dict:
     res = report(run, live, rep, live_targets, rep_targets, breaks, universe_of, as_of, notes, checked_targets=checked,
                  decided={s: decided_note(b) for s, b in decisions.items()}, decisions=decisions,
                  unfilled=unfilled, gaps=gaps, fills=fills, spy=spy_returns(data), slippage=slippage,
-                 send_minute=send_minute)
+                 send_minute=send_minute, execution=execution)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{RULE}.md").write_text(res["page"])
