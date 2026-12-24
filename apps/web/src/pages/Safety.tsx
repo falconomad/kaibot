@@ -37,6 +37,7 @@ import { healthLink, pageFacts, unsureItems } from "../lib/safetypage";
 import { usePauseUnsure } from "../lib/commandstore";
 import { LEVELS } from "../lib/model";
 import { type ShadowFailing } from "../lib/haltfeed";
+import { macNotes } from "../lib/macreport";
 import { KIND_TONE, NEWS, NO_RECON, PROC, budgetView, eventDetail, eventText, failingLine, failingText, procView, profileLine, type safetyView, usd, versionView, type Kv } from "../lib/safetyview";
 export { SAFETY_NET_TEXT, WATCHDOG_TEXT, procState, shortHost } from "../lib/safetyview";
 import { Controls } from "./Controls";
@@ -160,6 +161,9 @@ export function Health() {
     ...(notes ? [{ key: "risk", tone: breach ? "red" as const : "amber" as const, title: risk.items[0], sub: risk.items.length > 1 ? `${risk.items.length - 1} more` : undefined, head: breach ? "Limit or safety halt in force" : "Heads up",
       body: <><ul className="sheet-list">{risk.items.map((t) => <li key={t}>{t}</li>)}</ul><p className="muted">{NAME} applies its limits by itself. {holdingsLine(stops)}</p></> }] : []),
     ...(view && chip ? noDecisionFacts(view.md, chip.live ? null : h!.events, stops).map((f) => ({ key: f.key, tone: f.tone === "breach" ? "red" as const : f.tone === "warn" ? "amber" as const : "blue" as const, title: f.head ?? f.title, sub: [f.text, f.more ?? f.review].filter(Boolean).join(" · "), head: f.title, body: <FactBody f={f} /> })) : []),
+    // O8-4 (#2042): the Mac's alarms are off, or its nightly job failed
+    ...macNotes(view?.engine?.detail).map((n) => ({ key: n.key, tone: "amber" as const, title: n.title, sub: n.sub, head: n.head,
+      body: <>{n.text.map((t) => <p key={t}>{t}</p>)}{n.steps.length > 0 && <><p><b>What to do</b></p><ol className="sheet-list">{n.steps.map((t) => <li key={t}>{t}</li>)}</ol></>}</> })),
   ];
   return (
     <>

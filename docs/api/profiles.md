@@ -100,6 +100,7 @@ export interface ProfileDetail extends Profile {
 export interface SaveResult extends Profile {
   saved: boolean;            // false: nothing changed (same settings and name) or the same p_idem was seen
   level_change_queued: boolean; // the profile's active or waiting run gets a set_level command (applies next session)
+  level_command?: string;    // 0111, only when a level change was queued: ask kb_command_result(level_command)
 }
 
 export interface RunProfile {
@@ -145,7 +146,8 @@ Notes:
   no badge (Product, 23 Dec 2026); the engine still lists a value past the hard ceiling as relaxed.
 - **Level for a run** always comes from the profile: `default` -> balanced; others -> `settings.level` or balanced.
   `p_level` may be null; if given it must equal the profile's level (`22023`, hint `level`). The 3-argument
-  `kb_new_run(p_amount, p_level, p_idem)` stays for runs without a profile.
+  `kb_new_run(p_amount, p_level, p_idem)` stays for runs without a profile. Since 0111 `kb_new_run` and
+  `kb_side_run_promote` also take `p_replaces`, the main run on the page: `docs/api/commands.md`.
 - **Flexible without the market filter waits for its test** (audit 8, E8-4): until the trial `trend_momentum~nofilter` is
   in the registry, `kb_new_run` and `kb_side_run_promote` answer `55000` with hint `market_filter`, and so does
   `kb_profile_save` when it would switch the filter off under a run of that profile, or one waiting to start. Saving it
@@ -272,7 +274,7 @@ export interface SideRunResults {
 | `kb_side_run_stop` | `p_id: number` | `SideRun` |
 | `kb_side_run_list` | - | `SideRun[]`, oldest first |
 | `kb_side_run_results` | `p_id: number`, `p_days?: number` (1-1000, default 400) | `SideRunResults` |
-| `kb_side_run_promote` | `p_id: number`, `p_idem: string`, `p_confirm: string` = `"replace main run"` (else `KB428`) | `{ new_run: <kb_new_run's answer>, side_run: SideRun }`: `kb_new_run` from its profile with its pot (sells the main book, as today); the side run stops |
+| `kb_side_run_promote` | `p_id: number`, `p_idem: string`, `p_confirm: string` = `"replace main run"` (else `KB428`) | `{ new_run: <kb_new_run's answer>, side_run: SideRun }`: `kb_new_run` from its profile with its pot (sells the main book, as today); the side run stops. With `p_replaces` (0111) it comes back when the engine refuses the promotion: `docs/api/commands.md` |
 
 Every side run's figures, whatever its profile, are shown as **"simulated, not tested"** next to `label`: they are never
 evidence that a rule passed (the condition of the hold-out opening `side_runs.forward`).

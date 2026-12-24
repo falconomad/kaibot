@@ -22,7 +22,8 @@
 # - the logs (logs/ and ~/Library/Logs/kaibot);
 # - the database (audit 3 O-15, #889; Supabase's free plan keeps no backup): a logical dump of the schemas kaibot and
 #   public and of the migration history (supabase_migrations.schema_migrations), data and schema, no owners, no
-#   grants, as supabase/kaibot.sql.gz; and (audit 6 O-4, #1552) the kaibot pg_cron jobs (supabase/cron.sql.gz),
+#   grants, as supabase/kaibot.sql.gz; the grants and default rights of both schemas (supabase/rights.sql.gz, audit 8
+#   O8-3, #2041); and (audit 6 O-4, #1552) the kaibot pg_cron jobs (supabase/cron.sql.gz),
 #   and, only age-encrypted, auth's users and identities and the Vault secrets (supabase/auth.sql.gz.age,
 #   supabase/vault.sql.gz.age; never in plain, not even for a moment on disk). With an age recipients file the dump is encrypted
 #   in the archive too (supabase/kaibot.sql.gz.age), so the local archive holds no plain database rows. pg_dump runs
@@ -60,6 +61,7 @@
 #      refused, nothing is written. Its archive would be the newest one and hold no journal.
 # The newest 3 off-box copies are never pruned, whatever their age (O-3: copies that stopped syncing).
 set -euo pipefail
+SELF="$(cd "$(dirname "$0")" && pwd -P)"  # this script's own folder: its helper files come from here
 cd "${KAIBOT_ENGINE_CHECKOUT:-$(dirname "$0")/..}"  # named: another copy of the scripts backs up the engine's checkout
 REPO="$(pwd -P)"
 ENV_FILE="${KAIBOT_ENV_FILE:-$HOME/Projects/kaibot-secrets/.env}"
@@ -146,6 +148,9 @@ database dump $( [ -n "$PGSVC" ] && echo "through libpq service $PGSVC" || echo 
 EOF
   exit 0
 fi
+
+# O8-4 (#2042): each reason for exit 1 as one word, for the nightly job's result on the dashboard
+why() { [ -z "${KAIBOT_BACKUP_WHY_FILE:-}" ] || echo "$1" >> "$KAIBOT_BACKUP_WHY_FILE" 2>/dev/null || true; }
 
 inside() {  # inside PATH DIR: PATH is DIR or below it (both made absolute; a missing PATH uses its folder)
   local p="$1" d="$2" pd
@@ -265,7 +270,7 @@ if [ -s "$RUNNER_SKIP" ]; then
        "sudo ./scripts/install_runner.sh --fix-perms --user $(ls -ld "$RUNNER" | awk '{print $3}')" \
        "(or sudo ./scripts/install_runner.sh --daemon --user <runner user> again); the rest of the archive is kept"
   if [ "$runner_days" -ge "$RUNNER_DAYS_MAX" ]; then
-    RUNNER_RC=1
+    RUNNER_RC=1; why runner
     echo "backup FAILED: the runner's checkout has had unreadable paths on $runner_days days in a row (since" \
          "$(head -n 1 "$RUNNER_DAYS_FILE")): its research stores are missing from every archive since; make the fix above" >&2
   fi
@@ -297,6 +302,8 @@ dump_db() {
   dump_extra
 }
 # Audit 6 O-4 (#1552): what a restore needs beyond kaibot and public, each as SQL that loads into a new project:
+#   supabase/rights.sql.gz[.age] who may do what (audit 8 O8-3, #2041; scripts/backup_rights.sql): the dump holds no
+#                                grant, and without them the engine cannot write and anon may call every function;
 #   supabase/cron.sql.gz[.age]   the kaibot* pg_cron jobs (cron.schedule lines; the dead-man runs on them);
 #   supabase/auth.sql.gz.age     auth.users and auth.identities rows (e-mails, password hashes): ONLY age-encrypted;
 #   supabase/vault.sql.gz.age    every Vault secret as vault.create_secret(...): ONLY age-encrypted.
@@ -325,7 +332,13 @@ extra_part() {  # extra_part NAME SECRET QUERY...: supabase/NAME.sql.gz (.age wh
   echo "backup: database dump supabase/$(basename "$out")"
 }
 dump_extra() {
-  command -v psql >/dev/null 2>&1 || { echo "backup: note: no psql: the cron, auth and Vault parts are not in the dump"; return 0; }
+  command -v psql >/dev/null 2>&1 || { echo "backup: note: no psql: the cron, auth and Vault parts are not in the dump"
+    DB_FAIL="no psql, so no rights part: a database restored from this dump has no grants (brew install libpq)"; return 0; }
+  # O8-3: any role can read the catalogs, so a rights part that is not there is a fault, not a missing permission
+  local rights; rights="$(cat "$SELF/backup_rights.sql" 2>/dev/null || true)"
+  [ -z "$rights" ] || extra_part rights 0 "$rights"
+  [ -n "$(find "$B/supabase" -name 'rights.sql.gz*' -size +0 2>/dev/null)" ] ||
+    DB_FAIL="the rights part could not be written: a database restored from this dump has no grants (scripts/backup_rights.sql)"
   extra_part cron 0 "select format('select cron.schedule(%L, %L, %L);', jobname, schedule, command)
       || case when coalesce((to_jsonb(j)->>'active')::boolean, true) then ''
               else format(E'\nupdate cron.job set active = false where jobname = %L;', jobname) end
@@ -368,18 +381,27 @@ echo "backup: $ARCHIVE ($(du -h "$ARCHIVE" | cut -f1), $(($(wc -l < "$B/MANIFEST
 
 # the encrypted off-box copy
 DB_RC=0
-if [ -n "$DB_FAIL" ]; then echo "database dump FAILED: $DB_FAIL" >&2; DB_RC=1; fi
+if [ -n "$DB_FAIL" ]; then echo "database dump FAILED: $DB_FAIL" >&2; DB_RC=1; why database; fi
 if [ -n "$DB_WARN" ]; then echo "backup: WARNING $DB_WARN"; DB_RC=3; fi
 [ "$DB_RC" != 0 ] || DB_RC="$RUNNER_RC"  # #837: a runner store this user cannot read is a warning, not a failure
 [ "$DB_RC" != 0 ] || DB_RC="$OLD_RC"
 [ "$RUNNER_RC" != 1 ] || DB_RC=1  # O-12: ... until its third day in a row (above)
-offbox_fail() { echo "off-box copy FAILED: $*" >&2; exit 1; }
+offbox_fail() { echo "off-box copy FAILED: $*" >&2; why "${OFFBOX_WHY:-offbox}"; exit 1; }
+# O8-4 (#2042): macOS lets a job of launchd into iCloud Drive or onto a disk only when /bin/bash may; Terminal's own
+# permission does not count, so the copy works by hand and fails every night with "Operation not permitted"
+offbox_denied() {
+  OFFBOX_WHY=offbox_permission offbox_fail "macOS does not let this job write to $OFFBOX ($1). The archive is on this" \
+    "Mac only. To allow it, once: System Settings > Privacy & Security > Full Disk Access, press +, then Cmd+Shift+G," \
+    "type /bin/bash, Open, and switch bash on. Then test it as the nightly job runs it, not from Terminal:" \
+    "launchctl kickstart gui/$(id -u)/com.kaibot.daily, and read the last lines of $SVC_LOGS/daily.log"
+}
 OK_MARK="$DEST/.offbox-ok"  # O-3 (#1551): an off-box copy has been written before (the day and the folder)
 if [ -n "$NOT_SET_UP" ]; then  # #890 follow-up: a warning, not a failure, until the owner sets it up
   if [ -s "$OK_MARK" ]; then  # O-3: it worked before; losing it is a failure, never a nightly note
     echo "off-box copy FAILED: it was written until $(cut -d ' ' -f 1 "$OK_MARK") (to $(cut -d ' ' -f 2- "$OK_MARK"))" \
          "and is not set up any more: $NOT_SET_UP; the archive above stays on this Mac only. Sign in to iCloud" \
          "Drive again or put the key back (docs/ops/backup_restore.md); if it was given up on purpose, delete $OK_MARK" >&2
+    why offbox
     exit 1
   fi
   echo "backup: WARNING no off-box copy, not set up: $NOT_SET_UP; the archive above stays on this Mac only" \
@@ -396,7 +418,18 @@ done
 for c in "$REPO" "$RUNNER"; do
   if inside "$OFFBOX/x" "$c"; then offbox_fail "the off-box folder $OFFBOX is inside the checkout $c"; fi
 done
-mkdir -p "$OFFBOX" 2>/dev/null || offbox_fail "cannot make $OFFBOX (disk not mounted, or no access: docs/ops/backup_restore.md)"
+if ! err="$(mkdir -p "$OFFBOX" 2>&1)"; then
+  case "$err" in *"not permitted"*) offbox_denied "Operation not permitted" ;; esac
+  offbox_fail "cannot make $OFFBOX (disk not mounted, or no access: docs/ops/backup_restore.md)"
+fi
+PROBE="$OFFBOX/.kaibot-write-test.part"
+if ! err="$( { : > "$PROBE"; } 2>&1)"; then
+  case "$err" in
+    *"not permitted"*) offbox_denied "Operation not permitted" ;;
+    *) offbox_fail "cannot write in $OFFBOX: ${err##*: }" ;;
+  esac
+fi
+rm -f "$PROBE"
 if [ -f "$AGE_RCPT" ]; then
   command -v age >/dev/null 2>&1 || offbox_fail "$AGE_RCPT is set up but age is not installed (brew install age)"
   OUT="$OFFBOX/kaibot-$STAMP.tar.gz.age"

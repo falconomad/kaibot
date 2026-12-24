@@ -57,7 +57,7 @@ def mac(tmp_path):
     home = tmp_path / "home"
     r = home / "Projects" / "kaibot"
     (r / "scripts").mkdir(parents=True)
-    for n in ("backup_local.sh", "restore_drill.sh"):
+    for n in ("backup_local.sh", "restore_drill.sh", "backup_rights.sql"):
         shutil.copy(SCRIPTS / n, r / "scripts")
     live = r / "data" / "live"
     (live / "history").mkdir(parents=True)

@@ -54,3 +54,20 @@ def test_the_store_reads_the_level_from_the_public_schema(monkeypatch):
 
     monkeypatch.setattr(Store, "_call", missing)
     assert s.schema_level() is None
+
+
+def test_the_number_covers_every_database_function_the_engine_calls():
+    """Audit 8 O8-8 (#2045): 0103's function was called while the number said 66: the release gate was inert."""
+    first: dict[str, int] = {}
+    for f in sorted((ROOT / "migrations").glob("[0-9]*.sql")):
+        for name in re.findall(r"create (?:or replace )?function\s+public\.(kb_\w+)", f.read_text(), re.I):
+            first.setdefault(name, int(f.name[:4]))
+    calls: dict[str, str] = {}
+    for folder in ("engine", "risk", "broker"):
+        for f in sorted((ROOT / "src/kaibot" / folder).rglob("*.py")):
+            for name in re.findall(r"""["'](kb_\w+)["']""", f.read_text()):
+                calls.setdefault(name, f.name)
+    need = {n: first[n] for n in calls if n in first}
+    assert need.get("kb_engine_run_profile") == 103  # the scan sees the calls
+    late = {n: (m, calls[n]) for n, m in need.items() if m > schema.REQUIRED_MIGRATION}
+    assert not late, f"raise REQUIRED_MIGRATION (src/kaibot/engine/schema.py): {late}"

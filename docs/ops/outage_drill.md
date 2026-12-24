@@ -77,6 +77,12 @@ How it is enforced today:
 
 ## Three sessions down with multi-day positions
 
+> **This does not describe today's rule.** Since #1867 (21 Dec 2026) no fail-safe places a stop for a rule that was
+> registered without one, and `trend_momentum` is such a rule. The CI drill below switches a stop on for it, to keep
+> that machinery working. Today, for three sessions down: open buys are cancelled, **nothing is sold or stopped**, C
+> stays in the book after its 15% fall, and somebody is told each session ([failsafe.md](failsafe.md),
+> [decision 32](../decisions/32_engine_dead_held_shares.md)).
+
 What happens when the engine is off for three whole trading sessions while `trend_momentum` holds positions overnight.
 It is drilled in CI by `tests/test_outage_drill_multiday.py` on the simulated venue (SimBroker with cost model v1 and
 a cash book). The test runs the real engine with `KAIBOT_MULTIDAY=on`, the real watchdog, and the dead-man's SQL

@@ -165,7 +165,7 @@ HEALTH: tuple[Event, ...] = (
           "The broker refused a sale all through the send window: it is tried again next session"),
     # Audit 2, 5.11: a multi-day decision day whose daily prices never came in time (or that a newer one replaced)
     Event("multi_day_decision_lost", "warn",
-          "A multi-day decision was never taken: its daily prices did not come in time"),
+          "A multi-day decision was never taken"),  # the payload says why: no prices, or a newer day
     # #780: a decision's buy the daily data has no prices for (no column in the view): not bought; once per name
     Event("multi_day_no_daily_bar", "warn", "A planned buy has no daily prices: it was not bought"),
     # #746: the broker's calendar unreadable: the session's days and hours from the engine's local NYSE calendar
@@ -202,6 +202,9 @@ HEALTH: tuple[Event, ...] = (
     # 0088: A6-4 (#1704) the shadow pre-open review failed 3+ sessions in a row (live_daily._shadow_collect)
     Event("preopen_shadow_failing", "warn",
           "Shadow pre-open review failing several sessions in a row (observer only: no effect on orders)"),
+    # 0112 (#2090): Audit 8 O8-4 (#2042, engine/mac_report.py): also on Safety, from the heartbeat
+    Event("mac_alarms_off", "warn", "The Mac's alarms are off: nobody is told when something fails there"),
+    Event("daily_job_failed", "warn", "The Mac's nightly job failed (backup, daily prices)"),
 )
 
 PENDING: tuple[Event, ...] = ()

@@ -31,8 +31,8 @@ def test_d6_4_0088_is_0084s_kb_health_with_only_the_new_types_added():
 
 
 def test_d6_4_0088_lists_exactly_the_registry():
-    assert _types(_kb_health(M88)) == list(en.HEALTH_NAMES)
-    assert en.PENDING == ()
+    assert _types(_kb_health(M88)) == list(en.HEALTH_NAMES)[:-2]  # 0112 added the Mac's two at the end
+    assert not set(NEW) & {e.name for e in en.PENDING}  # later events wait there for the next kb_health migration
     assert en.severity("halt_feed_unknown") == "warn" and en.severity("halt_feed_ok") == "info"
 
 

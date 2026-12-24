@@ -362,7 +362,7 @@ def test_a_level_change_on_a_running_profile_queues_set_level(db):
     assert s["level_change_queued"] is True and s["active_run_id"] == rid
     row = psql("select kind, payload from kaibot.command where idempotency_key = 'profile:lvl-click-1';",
                role=None).stdout.strip()
-    assert row == 'set_level|{"level": "aggressive"}'
+    assert row == f'set_level|{{"level": "aggressive", "expected_run": {rid}}}'  # #1999: named since 0111
 
 
 @needs_pg
@@ -384,14 +384,16 @@ def test_a_level_change_while_a_new_run_waits_is_for_that_run(db):
     assert queued("lvl-wait-b1") == '{"level": "conservative"}'
     order = psql("select kind from kaibot.command where applied_at is null order by id desc limit 2;", role=None)
     assert order.stdout.split() == ["set_level", "new_run"]
-    # a's run is about to end: its change must not reach b's
-    assert level("wait-a", a["id"], "conservative", "lvl-wait-a1") is False
-    assert queued("lvl-wait-a1") == ""
+    # a's run is about to end: its change must not reach b's, so it names a's run and the engine refuses it on another
+    # (0111; without the name, 0103 queues nothing)
+    assert level("wait-a", a["id"], "conservative", "lvl-wait-a1") is True
+    assert queued("lvl-wait-a1") == f'{{"level": "conservative", "expected_run": {rid}}}'
     # a waiting new run without a profile is another run too
     psql("update kaibot.command set applied_at = now() where applied_at is null;", role=None)
     psql("insert into kaibot.command (idempotency_key, kind, payload) values ('newrun-wait-0', 'new_run', '{}');",
          role=None)
-    assert level("wait-a", a["id"], "aggressive", "lvl-wait-a2") is False
+    assert level("wait-a", a["id"], "aggressive", "lvl-wait-a2") is True
+    assert queued("lvl-wait-a2") == f'{{"level": "aggressive", "expected_run": {rid}}}'
     # nothing waits any more: the active run changes, as before
     psql("update kaibot.command set applied_at = now() where applied_at is null;", role=None)
     assert level("wait-a", a["id"], "conservative", "lvl-wait-a3") is True

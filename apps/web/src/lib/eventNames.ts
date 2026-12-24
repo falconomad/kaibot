@@ -70,7 +70,7 @@ export const EVENT_LABELS: Record<string, string> = {
   engine_gap: "The engine was not running for over an hour (the Mac asleep or off?)",
   multi_day_close_unknown: "Session close unknown: multi-day orders sent only in the early-close window (12:50-12:57 ET)",
   multi_day_sale_refused: "The broker refused a sale all through the send window: it is tried again next session",
-  multi_day_decision_lost: "A multi-day decision was never taken: its daily prices did not come in time",
+  multi_day_decision_lost: "A multi-day decision was never taken",
   multi_day_no_daily_bar: "A planned buy has no daily prices: it was not bought",
   calendar_local: "Broker calendar unreadable: the session's days and hours come from the engine's local NYSE calendar",
   watchdog_close_booked: "A sale the watchdog made while the engine was down was booked to the books",
@@ -83,6 +83,8 @@ export const EVENT_LABELS: Record<string, string> = {
   halt_feed_unknown: "Trade-halt feed unknown for 10+ minutes: the halt check before buys and sales is off",
   halt_feed_ok: "Trade-halt feed back",
   preopen_shadow_failing: "Shadow pre-open review failing several sessions in a row (observer only: no effect on orders)",
+  mac_alarms_off: "The Mac's alarms are off: nobody is told when something fails there",
+  daily_job_failed: "The Mac's nightly job failed (backup, daily prices)",
 };
 
 /** The event types kb_health() returns, in its order. */
@@ -177,6 +179,8 @@ export const HEALTH_EVENTS: readonly string[] = [
   "halt_feed_unknown",
   "halt_feed_ok",
   "preopen_shadow_failing",
+  "mac_alarms_off",
+  "daily_job_failed",
 ];
 
 /** info: routine, nothing to do. warn: degraded, skipped or waiting; the engine carries on safely.
@@ -275,6 +279,8 @@ export const EVENT_SEVERITY: Record<string, EventSeverity> = {
   halt_feed_unknown: "warn",
   halt_feed_ok: "info",
   preopen_shadow_failing: "warn",
+  mac_alarms_off: "warn",
+  daily_job_failed: "warn",
   cash_merger_booked: "info",
   config_applied: "info",
   custom_tickers: "info",

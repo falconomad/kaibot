@@ -70,6 +70,7 @@ from kaibot.engine.m3glue import (
     make_preopen_shadow,
     make_rules_extra,
 )
+from kaibot.engine.mac_report import MacReport
 from kaibot.engine.official_close import DailyCloses
 from kaibot.engine.store import Store
 from kaibot.ingest import news_poll
@@ -1007,6 +1008,7 @@ def main() -> None:
 
     if mode == "active":
         go_active()
+    mac = MacReport(settings.data_dir, lambda kind, d: eng.store.event(kind, d, eng._rid()))  # audit 8 O8-4
     status: dict = {"state": "starting"}
     last_minute = None
     upkeep: dict = {}
@@ -1068,6 +1070,9 @@ def main() -> None:
             status = {**status, "news": news.status()}
         if not lease.degraded:  # #1525: the halt feed's health; nothing is written while reducing only (M10 1.25)
             status = halt_feed_step(eng, status)
+            with contextlib.suppress(Exception):  # O8-4 (#2042): a report only, never able to stop a pass
+                if isinstance(status, dict) and (told := mac.step()):
+                    status = {**status, "mac": told}
         beat(status)
         for _ in range(10):
             if stop["now"]:

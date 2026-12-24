@@ -55,7 +55,7 @@ async function sendWeb(d: Delivery, v: Vapid): Promise<Result> {
   try {
     const { url, init } = await pushRequest({ endpoint: d.endpoint, p256dh: d.p256dh ?? "", auth: d.auth ?? "" },
       { title: d.title, body: d.body, url: d.url, tag: d.tag }, v, { ttl: d.ttl, urgency: d.urgency, topic: d.tag ?? undefined });
-    const r = await fetch(url, { ...init, redirect: "error", signal: AbortSignal.timeout(15000) });
+    const r = await fetch(url, { ...init, body: init.body as BodyInit, redirect: "error", signal: AbortSignal.timeout(15000) });
     const text = r.ok ? "" : (await r.text()).slice(0, 200);
     return { id: d.id, ok: r.ok, gone: r.status === 404 || r.status === 410, status: r.status,
              error: r.ok ? undefined : `HTTP ${r.status} ${text}` };

@@ -191,6 +191,7 @@ jobs:
       contents: read
     outputs:
       outcome: ${{ steps.soak.outcome }}
+      found: ${{ steps.soak.outputs.found }}  # "true": a seed or a drill failed; "false": the night is only incomplete
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with: {pattern: "dst-soak-shard-*", path: shards, merge-multiple: true}
@@ -219,6 +220,8 @@ jobs:
             for f in shards/soak-*.md; do echo; cat "$f"; done; } > soak.md
           cat shards/soak-*.log > soak.log 2>/dev/null || touch soak.log
           cat soak.json
+          # audit 8 T9-3: a shard that GitHub or a person stopped is no finding: soak-ended.yml says that one
+          echo "found=$(jq '.failed > 0 or (.drills | any(.[]; startswith("PASS") | not))' soak.json)" >> "${GITHUB_OUTPUT:-/dev/null}"
           [ "$(jq -r .green soak.json)" = true ] || { echo "::error::the nightly soak is not green (soak.json)"; exit 1; }
       - name: summary
         if: always()
@@ -237,9 +240,9 @@ jobs:
           retention-days: 30
   soak-report:
     # the soak found a failing seed: opens an issue (or comments on the open one). Runs no repository code: it reads
-    # the soak's report and log from their artifact.
+    # the soak's report and log from their artifact. A night that was broken off is soak-ended.yml's to say (T9-3).
     needs: nightly-soak
-    if: always() && needs.nightly-soak.outputs.outcome == 'failure'
+    if: always() && needs.nightly-soak.outputs.outcome == 'failure' && needs.nightly-soak.outputs.found == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

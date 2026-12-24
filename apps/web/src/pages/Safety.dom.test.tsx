@@ -6,6 +6,7 @@ import { activate, all, mount, q, reducedMotionOn, unmount } from "../a11y/dom";
 import { stopsCheck } from "../lib/safetychecks";
 import { UNKNOWN_STOPS, type StopFacts } from "../lib/stopfacts";
 import { Health } from "./Safety";
+import { eventText } from "../lib/safetyview";
 import { ctxFor, emptyOverview, paperRun } from "./testkit";
 
 vi.mock("../lib/api", () => import("./testkit-api"));
@@ -45,6 +46,28 @@ describe("Safety's checks", () => {
     expect(stopsCheck(UNKNOWN_STOPS)).toBeNull();
     expect(stopsCheck({ ...byDesign, byDesign: [], resting: ["A", "B", "C", "D"] })).toEqual({ state: "ok", line: "4 of 4 stocks have one" });
     expect(stopsCheck({ ...byDesign, byDesign: [], resting: ["A", "B", "C"], missing: ["D"] })).toEqual({ state: "problem", line: "1 of 4 stocks should have one and has none" });
+  });
+  it("the backup guard's word at a silent close: it says sold only when something was sold (T9-1)", () => {
+    const at = (payload: Record<string, unknown>) => eventText({ type: "watchdog_flatten", ts: "2026-12-22T20:55:00Z", run_id: 1, payload } as never);
+    expect(at({ closed: [], kept: { AAPL: 5 } })).toBe("kaibo was silent at the close: the backup guard sold nothing");
+    expect(at({ closed: ["AAPL"] })).toBe("Backup guard sold AAPL");
+    expect(at({})).toBe("Watchdog flattened"); // an old row that does not say what it sold
+  });
+  it("says that the Mac's alarms are off and that its nightly job failed, with what to do (O8-4)", async () => {
+    await show({ mac: { alarms_off: ["engine", "daily", "release"], daily: { at: "2026-12-22T02:20:00Z", failed: ["backup", "fetch_daily"], why: ["offbox_permission"] } } });
+    const card = q('[aria-label="Needs a look"]')!;
+    expect(card.textContent).toContain("The Mac's alarms are off");
+    expect(card.textContent).toContain("The Mac's nightly job failed");
+    expect(card.textContent).toContain("the backup, the daily prices");
+    await activate(all<HTMLButtonElement>('[aria-label="Needs a look"] button').find((b) => b.textContent!.includes("nightly job"))!);
+    expect(q('[role="dialog"]')!.textContent).toContain("Full Disk Access");
+  });
+  it("says nothing about the Mac when all is well, the engine does not tell, or the block is odd", async () => {
+    for (const mac of [undefined, { alarms_off: [], daily: { at: "2026-12-22T02:20:00Z", failed: [], why: [] } }, "x", { alarms_off: 3, daily: { at: "never", failed: ["backup"] } }]) {
+      await show({ mac });
+      expect(document.body.textContent).not.toMatch(/Mac's/);
+      await unmount();
+    }
   });
   it("the controls stand between the status and the checks, with the same two commands", async () => {
     await show();

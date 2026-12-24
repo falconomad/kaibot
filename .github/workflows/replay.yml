@@ -49,7 +49,12 @@ jobs:
       - name: summary
         if: always()
         run: |
-          { echo '### Session replay'; cat replay.md 2>/dev/null || echo 'no report (the replay did not run)'; } \
+          shopt -s nullglob
+          real=(tests/replay/sessions/*.jsonl); made=(tests/replay/fixtures/*.jsonl)
+          # audit 8 T8-7 (#1686): green says no more than what was replayed
+          { echo '### Session replay'
+            echo "Replayed: ${#made[@]} made-up sessions of our simulator, ${#real[@]} recorded from the paper account (docs/ops/replay.md)."
+            echo; cat replay.md 2>/dev/null || echo 'no report (the replay did not run)'; } \
             >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         if: always()

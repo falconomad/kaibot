@@ -125,8 +125,13 @@ a copy that cannot be written is a real failure and alarms.
      at night fails the job each night; leave it plugged in, or use iCloud Drive)
    - iCloud's free 5 GB holds about 30 copies of a large `data/reports`. Lower `KAIBOT_BACKUP_OFFBOX_KEEP_DAYS` if it fills.
 3. **Run it once by hand** in Terminal: `./scripts/backup_local.sh`. macOS may ask whether Terminal may use
-   iCloud Drive or the disk; allow it. If the nightly run then logs "Operation not permitted", give `/bin/bash` the same access
-   (System Settings > Privacy & Security > Files and Folders, or Full Disk Access).
+   iCloud Drive or the disk; allow it. **Terminal's permission does not count for the
+   nightly job**: a copy that works by hand can still fail every night ("Operation not permitted"; since #2042: "macOS
+   does not let this job write to ..."). Allow the nightly job once: System Settings > Privacy & Security > Full Disk
+   Access, press **+**, then Cmd+Shift+G, type `/bin/bash`, Open, and switch **bash** on. Test it as the job runs it,
+   not from Terminal: `launchctl kickstart gui/$(id -u)/com.kaibot.daily`, then read the end of
+   `~/Library/Logs/kaibot/daily.log` for `off-box copy: ...`. (It lets every bash script of your user read your files;
+   an external disk needs the same.)
 4. **Run the restore drill** on the encrypted copy (next section).
 
 The settings come from the environment, else from the `.env`. `KAIBOT_BACKUP_AGE_RECIPIENTS` and
@@ -325,11 +330,12 @@ cd ~/Projects/kaibot
 ./scripts/backup_local.sh
 ./scripts/restore_drill.sh --offbox --ask-key --record ~/Desktop/$(date +%F)-restore.md
 ```
-The backup must print three lines `backup: database dump supabase/...`: `cron.sql.gz.age`, `auth.sql.gz.age` and
-`vault.sql.gz.age`.
+The backup must print four lines `backup: database dump supabase/...`: `rights.sql.gz.age`, `cron.sql.gz.age`,
+`auth.sql.gz.age` and `vault.sql.gz.age`.
 
 **PASSED** needs these lines: `decrypted .age copy`; the manifest; the engine journal; both registries "the same as"
-(or rows appended since); `database: dump loaded ...`; `auth part loaded: N accounts` (N is the number of people
+(or rows appended since); `database: dump loaded ...`; `rights part loaded: service_role writes ...` (an archive from
+before #2041 has no such part and FAILS: make a new backup first); `auth part loaded: N accounts` (N is the number of people
 who sign in); `Vault part loaded: N secrets`; `cron part loaded: ... (kaibot_deadman, kaibot_deadman_watch active)`.
 Send the file to Product for `docs/ops/drill_records/`. A FAILED record is sent too: it is the finding.
 
@@ -340,9 +346,15 @@ Send the file to Product for `docs/ops/drill_records/`. A FAILED record is sent 
 2. In this order, with psql through a libpq service of the NEW project (never a connection string):
    `read -rs K; printf '%s\n' "$K" | age -d -i - auth.sql.gz.age | gunzip | psql -v ON_ERROR_STOP=1` (paste the key at
    the empty line, Return; `unset K` at the end), then the kaibot dump
-   (`gunzip -c kaibot.sql.gz | psql`, or its `.age` the same way), then `vault.sql.gz.age`, then `cron.sql.gz`.
-   These commands write nothing decrypted to a file.
+   (`gunzip -c kaibot.sql.gz | psql`, or its `.age` the same way), then **at once the rights**
+   (`rights.sql.gz`, or its `.age`: `gunzip -c rights.sql.gz | psql -v ON_ERROR_STOP=1`), then `vault.sql.gz.age`, then
+   `cron.sql.gz`. These commands write nothing decrypted to a file. The rights are not optional (audit 8 O8-3, #2041):
+   the dump holds no grant, so until they are loaded the engine cannot write, and a new Supabase project lets anyone with
+   the public key call every function of `public`. Load them as the project's `postgres` role. A line `-- not restored`
+   names a role of the old project that you set up again by hand (the backup's own reader, for example).
 3. Check: `select kb_schema_level();` the level of the dump; `select count(*) from auth.users;`;
+   `select has_function_privilege('anon', 'public.kb_notify_claim(integer)', 'execute');` **false**;
+   `select has_table_privilege('service_role', 'kaibot.event', 'insert');` **true**;
    `select name from vault.secrets;` (names only); `select jobname, active from cron.job;` both dead-man jobs.
 4. Point the engine's `.env`, the dashboard (Vercel) and the Edge Functions at the new project (its URL and keys:
    [secrets.md](secrets.md)), then start the engine. The lease and journal identity checks decide whether it may run.

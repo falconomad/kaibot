@@ -17,6 +17,7 @@ are shown on the lock screen (decision 28 proposed none); the VAPID key pair sta
 | Summary | when every order of the send is final (or the close + 25 min) | **Orders done: 2 sold, 3 bought, all filled** | Activity |
 | Rule test (`rule_test`, migration 0101, #1622) | when the runner finishes the test, or the final check, of a rule the owner made, or could not run it | **Your rule's test is in** · “Calm momentum” did not pass its test. Open it to see why. | the rule's page |
 | Safety (on by default, also in quiet hours) | a halt; a critical engine event (books differ, sale refused all window, due sale not sent, watchdog sold, account restricted, ...); a last-resort stop's sale; kaibo not running in market hours | **Halted: kaibo stopped new buys** · **Last-resort stop sold 4 TSLA at $361.00 · ▼ −$204.62** · **kaibo is not running** | Safety |
+| Safety, since 0112 (#2090): once per cause and day | the daily prices held for a person or past their deadline; a decision never taken; and, held back until the quiet hours end: a failed fetch, a failed nightly job on the Mac (backup and others), the Mac's alarms being off | **Daily prices are on hold: a person has to look** · **A decision was never taken** · **Last night's backup failed** | Safety |
 
 - Buys in the plan: the decision journals the ranked buy candidates (up to 60), not the buys. The plan names only as
   many as there are free places (`kaibot.notify_config.max_names`, 30 as in `config/profiles.yaml`, less the stocks

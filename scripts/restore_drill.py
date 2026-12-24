@@ -38,6 +38,10 @@ Steps (docs/ops/backup_restore.md, "Restore drill"):
    and identities, age only) before the kaibot dump, then Vault (secrets, age only; only their NAMES are checked
    and printed: the paper key pair must be there) and the kaibot pg_cron jobs (kaibot_deadman and
    kaibot_deadman_watch must be there and active). A part that is absent or encrypted without --identity is noted.
+   Audit 8 O8-3 (#2041): the rights part (grants and default rights) is loaded straight after the dump, into a server
+   that opens new objects to the API roles as a new Supabase project does; then service_role must be able to write
+   kaibot.event, and anon and authenticated must not reach the service-only functions, a kaibot table or a function
+   made afterwards. An archive without the part fails.
 --record FILE writes the printed block, dated, to FILE (a new file) for docs/ops/drill_records/.
 Exit 0 when every check passed, 1 when one failed (each failure is printed), 2 for a usage error. The temporary
 folder is deleted unless --keep. The drill result is printed as one block to paste into the drill record.
@@ -389,6 +393,11 @@ create table if not exists auth.users (id uuid primary key, email text, raw_user
   email_confirmed_at timestamptz);
 create schema if not exists extensions;
 create schema if not exists supabase_migrations;
+-- audit 8 O8-3 (#2041): what a new Supabase project gives its API roles by itself, on every object made in public
+grant usage on schema public to anon, authenticated, service_role;
+alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
 -- audit 6 O-4 (#1552): Vault's and pg_cron's interfaces, as far as the restored parts call them
 create schema if not exists vault;
 create table if not exists vault.secrets (id uuid primary key default gen_random_uuid(), name text unique,
@@ -406,6 +415,23 @@ create or replace function cron.schedule(n text, s text, c text) returns bigint 
 # off-box protection
 CRON_NEEDED = ("kaibot_deadman", "kaibot_deadman_watch")
 VAULT_NEEDED = ("kaibot_alpaca_paper_key_id", "kaibot_alpaca_paper_secret")
+# audit 8 O8-3 (#2041): functions that check no caller and rely on their grant alone; no browser role may call them
+SERVICE_ONLY = ("kb_planned_stop", "kb_notify_claim", "kb_notify_report", "kb_notify_sender_key",
+                "kb_engine_run_profile")
+RIGHTS_Q = f"""
+begin;
+create function public.kb_drill_new() returns int language sql as $f$ select 1 $f$;
+select 'open|' || p.proname from pg_proc p where p.pronamespace = 'public'::regnamespace
+   and p.proname in ({", ".join(f"'{n}'" for n in (*SERVICE_ONLY, "kb_drill_new"))})
+   and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute'));
+select 'kept|' || count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace
+   and p.proname in ({", ".join(f"'{n}'" for n in SERVICE_ONLY)});
+select 'write|' || (has_schema_privilege('service_role', 'kaibot', 'usage')
+   and has_table_privilege('service_role', 'kaibot.event', 'insert'));
+select 'tables|' || count(*) from pg_class c where c.relnamespace = 'kaibot'::regnamespace and c.relkind in ('r', 'p')
+   and (has_table_privilege('anon', c.oid, 'select, insert, update, delete')
+        or has_table_privilege('authenticated', c.oid, 'select, insert, update, delete'));
+rollback;"""
 AUTH_COLS = re.compile(r"^insert into auth\.(users|identities) \(([^)]*)\)", re.M)
 
 
@@ -451,6 +477,29 @@ def auth_standin(sql: str) -> str:
     return "\n".join(dict.fromkeys(out))
 
 
+def check_rights(folder: Path, part: str | None, answer: str, d: Drill) -> None:
+    """O8-3 (#2041): the restored database lets the engine write and keeps the browser's roles out."""
+    if part is None:
+        if not (folder / "rights.sql.gz.age").is_file():  # encrypted without a key is noted by read_part
+            d.fail("database: no rights part (a backup from before #2041, or it could not be read: see the backup's "
+                   "log): a database restored from this archive has no grants; run backup_local.sh again")
+        return
+    got = [ln.split("|", 1) for ln in answer.splitlines() if "|" in ln]
+    one, bad = dict(got), []
+    if opened := [v for k, v in got if k == "open"]:
+        bad.append("anon or authenticated may call " + ", ".join(sorted(set(opened))).replace(
+            "kb_drill_new", "every function a later migration creates"))
+    if one.get("write") != "true":
+        bad.append("service_role cannot write kaibot.event: the engine cannot start")
+    if one.get("tables") != "0":
+        bad.append(f"anon or authenticated has a right on {one.get('tables', '?')} kaibot tables")
+    if bad:
+        d.fail("database: rights part loaded, but " + "; ".join(bad))
+    else:
+        d.ok(f"database: rights part loaded: service_role writes, anon and authenticated kept out of "
+             f"{one.get('kept', '?')} service-only functions, every kaibot table and new functions")
+
+
 def check_database(top: Path, work: Path, identity: Identity, d: Drill) -> None:
     folder = top / "supabase"
     dump = folder / "kaibot.sql.gz"
@@ -492,7 +541,7 @@ def check_database(top: Path, work: Path, identity: Identity, d: Drill) -> None:
         subprocess.run([psql, *conn, "-v", "ON_ERROR_STOP=1"], input=STANDINS, check=True, capture_output=True,
                        text=True)
         # O-4 (#1552): auth first, so the kaibot rows that point at an account load with their links
-        parts = {n: read_part(folder, n, identity, d) for n in ("auth", "vault", "cron")}
+        parts = {n: read_part(folder, n, identity, d) for n in ("auth", "vault", "cron", "rights")}
         part_errors: list[str] = []
         if parts["auth"] is not None:
             subprocess.run([psql, *conn, "-v", "ON_ERROR_STOP=1"], input=auth_standin(parts["auth"]), check=True,
@@ -503,7 +552,7 @@ def check_database(top: Path, work: Path, identity: Identity, d: Drill) -> None:
         with gzip.open(dump, "rt", encoding="utf-8") as f:
             sql = f.read()
         r = subprocess.run([psql, *conn, "-v", "ON_ERROR_STOP=0"], input=sql, capture_output=True, text=True)
-        for n in ("vault", "cron"):
+        for n in ("rights", "vault", "cron"):  # the rights straight after the dump: nothing stays open meanwhile
             if parts[n] is not None:
                 rp = subprocess.run([psql, *conn, "-v", "ON_ERROR_STOP=0"], input=parts[n], capture_output=True,
                                     text=True)
@@ -519,6 +568,7 @@ def check_database(top: Path, work: Path, identity: Identity, d: Drill) -> None:
 
         counts = {t: one(f"select count(*) from kaibot.{t}") for t in ("run", "ledger", "trade")}
         tables = one("select count(*) from pg_tables where schemaname = 'kaibot'")
+        rights = one(RIGHTS_Q) if parts["rights"] is not None else ""
         history = one("select count(*) from supabase_migrations.schema_migrations")
         ver = one("show server_version")
         users = one("select count(*) from auth.users")
@@ -540,6 +590,7 @@ def check_database(top: Path, work: Path, identity: Identity, d: Drill) -> None:
         d.fail(f"database: a restored part did not load: {e[:200]}")
     if parts["auth"] is not None:
         d.ok(f"database: auth part loaded: {users} accounts")
+    check_rights(folder, parts["rights"], rights, d)
     if parts["vault"] is not None:
         missing = [n for n in VAULT_NEEDED if n not in names]
         (d.fail if missing else d.ok)(f"database: Vault part loaded: {len(names - {''})} secrets (names only checked)"
