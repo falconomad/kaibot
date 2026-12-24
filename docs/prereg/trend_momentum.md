@@ -431,7 +431,7 @@ mom_12_1_band.
    - a buy's value at that price is above the book's per-name cap plus 10% (a wrong quantity; a sale is exempt: it
      only reduces exposure and can never be larger than the shares held).
    The constants are fixed here and are not tuned on results.
-3. **No quote: the prior close.** When the quote cannot be read, or the feed has none for the stock, the order is
+3. **No quote: the prior close.** (Changed on 24 Dec 2026 by Amendment 35: the buy is held.) When the quote cannot be read, or the feed has none for the stock, the order is
    checked at the sizing close and goes out. A market-data outage must not become one more way to miss a rebalance;
    the read failure is one `multi_day_error` event (step `presend_quotes`) per session.
 4. **Withheld, not dropped.** The check is asked again on every tick of the send window, so an order goes out the
@@ -1034,3 +1034,27 @@ sale. The same text is Amendment 30 of mom_12_1_band.
    filled at once as on the paper account, the live path sends the same orders as before at every level. No trial row,
    report or Gate B mark changes, and `n_trials` is unchanged. A buy these checks hold is a deviation of operations,
    counted by Gate C as in Amendment 14. Paper only.
+
+## Amendment 35 (24 Dec 2026, backend-quant, engine audit A3 and A2, before its first live paper session): a buy without a price quote is held
+
+Live-only implementation note; no trial replay (rule unchanged); written on 24 Dec 2026, before any session that uses
+it. The stakeholder chose item 1 on 24 Dec 2026. It can only hold a buy back; it adds no order, changes no share count,
+rank or target, and never holds a sale. The same text is Amendment 31 of mom_12_1_band.
+
+1. **Amendment 14, item 3, changed.** A buy whose stock has no quote, or a quote without both a bid and an ask, is held
+   like a buy with a stale quote. Before, it was checked at the sizing close and went out. It is asked again at every
+   tick of the window, goes out the minute the feed has a quote, and is carried to the next session by the existing
+   carry-over (Amendment 11) when the window ends first. The reason is in `md_withheld` and in the session's
+   `multi_day_orders` event. Code: `engine/execution.PreSendGate.check`.
+2. **The feed down for every stock: no buy that session.** One `multi_day_error` event (step `presend_quotes`) says so,
+   not one per stock. The sales go out. The buys follow item 1. One stock the feed simply has no quote for raises no
+   alarm; its reason is recorded as in item 1.
+3. **Old quotes are read again.** The quotes were read once at the start of a pass, and the last orders of a long pass
+   could leave minutes later. A quote read more than 30 seconds ago is now read again before its buy is judged: at most
+   20 stocks a request, at most 15 seconds a pass, and never while a sale of the plan is still to come. When that read
+   fails, the quote read before stays, under the 300-second limit of Amendment 14. Code: `LiveDaily._refresh_quotes`.
+4. **What this can cost.** A market-data outage now can delay a rebalance's buys by a session or more: the opposite
+   choice was made on 21 Nov 2026. IEX is one exchange: a stock with one empty side there is held although it trades.
+5. **Research and Gate B unchanged.** The research venue has no quotes and no such check. No trial row, report or Gate B
+   mark changes, and `n_trials` is unchanged. A held buy is a deviation of operations, counted by Gate C as in
+   Amendment 14. Paper only.
