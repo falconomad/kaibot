@@ -267,7 +267,7 @@ Dark first: the app has one theme and v4 keeps it. Names are roles, not colours,
 
 - **No data motion loops** (decided in #307, 18 Nov 2026; the same rule as `brand/brand_system_v1.md` section 4).
   Chart draws, point pops and number ticks play once. Two loading and status signals may loop, and both stop with
-  reduced motion: skeletons breathe with opacity (`kb-breathe`, 1.6 s) and the live dot pulses (`kb-pulse`, 2 s).
+  reduced motion: a wave over skeletons (`kb-wave`, 1.6 s) and the live dot pulses (`kb-pulse`, 2 s).
   Nothing else loops.
 - **Tab change:** content cross-fades in 200 ms with a 4 px rise. No stagger. Top bar and tab bar do not move. (Today:
   550 ms plus up to 300 ms stagger.)
@@ -290,8 +290,8 @@ Dark first: the app has one theme and v4 keeps it. Names are roles, not colours,
   60 s or the price stream dropped.
 - **Chart range:** the line morphs to the new range in 300 ms (keep one chart instance; stop re-creating it per range).
 - **Skeletons:** keep the shaped skeletons. Each skeleton has the height of the content it stands for, so nothing jumps.
-  They breathe with opacity (1 to 0.55 and back, 1.6 s, `kb-breathe`). No shimmer: it animates `background-position`,
-  which repaints every frame.
+  A soft wave passes over them (1.6 s, `kb-wave`; owner, 24 Dec 2026), moved by `transform`: a moving
+  `background-position` repaints every frame.
   Space for the halt row is reserved while the overview loads (fixes audit #9).
 - **Accordions:** content fades in 200 ms; the row's chevron turns 90°. Use `grid-template-rows: 0fr → 1fr` for height.
 - **Only `transform` and `opacity` animate** (one exception: the colour of a number tick's changed characters, above).

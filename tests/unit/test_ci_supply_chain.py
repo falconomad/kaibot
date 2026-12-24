@@ -30,6 +30,13 @@ WRITE_ALLOWED = {("labeler.yml", "label"): {"pull-requests": "write"},
                  ("drills.yml", "report"): {"issues": "write"},  # the same, for a failing fail-safe drill
                  ("review-dates.yml", "report"): {"issues": "write"},  # #1266: switches past their review date
                  ("restore-drill-age.yml", "report"): {"issues": "write"},  # #1552: the restore drill is overdue
+                 ("web-nightly.yml", "report"): {"issues": "write"},  # #2067: red browser checks
+                 ("deployed-routes.yml", "report"): {"issues": "write"},  # #2076
+                 ("soak-ended.yml", "report"): {"issues": "write"},  # #2091: a soak that was broken off
+                 ("alone.yml", "report"): {"issues": "write"},  # #2067
+                 ("guard.yml", "report"): {"issues": "write"},  # #2067
+                 # the logo tiles' colours, monthly: one JSON file on its own branch and the pull request, gh api only
+                 ("logo-colors.yml", "propose"): {"contents": "write", "pull-requests": "write"},
                  ("release.yml", "tag"): {"contents": "write"},  # #682: the rel-YYYYMMDD-N tag, gh api only
                  ("release-why.yml", "post"): {"statuses": "write"}}  # #1255: the release/why status, gh api only
 # the only secrets any workflow may read: workflow file -> (job, the secrets it reads)
@@ -49,6 +56,24 @@ def _steps(doc: dict):
     for job, spec in doc["jobs"].items():
         for step in spec.get("steps") or []:
             yield job, step
+
+
+# scheduled workflows whose red run is told in another way than by an issue
+TOLD_ELSEWHERE = {"heartbeat-watch.yml": "its own Healthchecks check", "release.yml": "release-why.yml's status",
+                  "release-why.yml": "the Safety page shows no reason", "supply-chain.yml": "on every pull request",
+                  "logo-colors.yml": "tile colours, monthly: the old ones stay"}
+
+
+def test_a_scheduled_run_that_fails_opens_an_issue():
+    """Audit 8 (#2067): web-nightly was red for eleven nights and nobody was told."""
+    silent = []
+    for path in WORKFLOWS:
+        doc = _load(path)
+        if "schedule" not in (doc["on"] if isinstance(doc["on"], dict) else {}):
+            continue
+        if not any((j.get("permissions") or {}).get("issues") == "write" for j in doc["jobs"].values()):
+            silent.append(path.name)
+    assert sorted(silent) == sorted(TOLD_ELSEWHERE)
 
 
 def test_there_are_workflows_to_check():

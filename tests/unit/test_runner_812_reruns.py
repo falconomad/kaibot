@@ -5,6 +5,7 @@ the runner in the comment and the results PR), the research window, and the re-s
 from __future__ import annotations
 
 import sys
+from datetime import UTC, datetime
 
 import pytest
 from test_research_runner import RESULTS, FakeRun, export_job, job, tick_in
@@ -15,6 +16,13 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import research_runner as rr  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def _outside_the_quiet_window(monkeypatch):
+    """#2015: every job waits from 20:00 to 21:30 UTC on a trading day, so no test here reads the real clock. A Saturday
+    noon, as in test_research_runner.py (whose own fixture does not reach this file)."""
+    monkeypatch.setattr(rr, "wall_now", lambda: datetime(2026, 11, 28, 12, 0, tzinfo=UTC))
+
+
 def test_a_jobs_note_labels_its_comment_and_its_results_pr(tmp_path):
     """#812: `note` in queue.yaml is printed with the results: the comment and the results PR (body and commit)."""
     run = FakeRun(gh_ok=True, job_changes={RESULTS + "a.md": "??"})
@@ -23,6 +31,17 @@ def test_a_jobs_note_labels_its_comment_and_its_results_pr(tmp_path):
     assert "**Label:** re-run after #812 (726-key universe)" in run.posted[0][1]
     assert "Label: re-run after #812 (726-key universe)." in run.prs[0]["body"]
     assert "Label: re-run after #812 (726-key universe)." in run.commits[0]["message"]
+
+
+def test_the_noted_job_waits_inside_the_quiet_window_and_posts_after_it(tmp_path, monkeypatch):
+    """#2015: the same job at 20:30 UTC on a trading day (nothing runs, nothing is posted) and at 21:30."""
+    run = FakeRun(gh_ok=True, job_changes={RESULTS + "a.md": "??"})
+    j = {**export_job(), "note": "re-run after #812 (726-key universe)"}
+    for name, at, status, posts in (("inside", (20, 30), "deferred", 0), ("outside", (21, 30), "ok", 1)):
+        monkeypatch.setattr(rr, "wall_now", lambda at=at: datetime(2026, 12, 22, *at, tzinfo=UTC))
+        (tmp_path / name).mkdir()
+        res, _, popen = tick_in(tmp_path / name, [j], run, files={RESULTS + "a.md": "x\n"})
+        assert res == {j["id"]: status} and len(popen.cmds) == len(run.posted) == len(run.prs) == posts, name
 
 
 @pytest.mark.parametrize("note", [7, "two\nlines", "`code`", "x" * 201, "<b>", "[link](http://x)"])

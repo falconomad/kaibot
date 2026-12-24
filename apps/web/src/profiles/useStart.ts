@@ -1,19 +1,25 @@
 // Starting a paper run from a profile (F1 #1911, F2 #1912): find or save the profile of that kind
-// (kb_profile_save), then queue the run with it (kb_new_run with p_profile). On an older server without profiles
+// (kb_profile_save, always a new profile: see profileFor), then queue the run with it (kb_new_run with p_profile). On an older server without profiles
 // (kb_profile_capabilities missing) only kaibo default can start, through the 3-argument kb_new_run at Balanced, as
 // before profiles: that is exactly what kaibo default is. One idempotency key per intent (W6-2, #1576).
 import { NAME } from "../brand/brand";
+import { mayHaveArrived, refusal } from "../lib/errorwords";
+import { refusedBy } from "../lib/writes";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { api, type Level } from "../lib/api";
-import { intentKeys } from "../lib/intentkey";
+import { lastingKeys } from "../lib/intentkey";
 import { holding, pendingNewRun, runInProgress } from "../lib/startover";
 import { PK, profilesRpc } from "./rpc";
-import type { Capabilities, Profile, ProfileKind, Settings } from "./types";
-import { CARD } from "./Picker";
+import type { Capabilities, Profile, ProfileKind, Settings, SideRun } from "./types";
+import { CARD } from "./cards";
+import { profileErrorWords } from "./errors";
+import { sideKnown } from "./side";
 
 export type RunRole = "main" | "side";
-export interface StartIntent { kind: ProfileKind; settings: Settings; amount: number; role: RunRole }
+export interface StartIntent { kind: ProfileKind; settings: Settings; amount: number; role: RunRole;
+  /** a profile already saved (the Custom wizard's Review, its dashboard): start it as it is, nothing is saved again */
+  profileId?: number }
 
 /** The settings a kind may send: exactly the keys it exposes (contract: default sends {}). */
 export const ALLOWED: Record<ProfileKind, string[] | null> = { default: [], guided: ["level"], flexible: ["level", "market_filter"], custom: null };
@@ -30,62 +36,114 @@ const same = (a: Settings, b: Settings) => {
   return ka.length === kb.length && ka.every((k, i) => k === kb[i] && JSON.stringify(a[k]) === JSON.stringify(b[k]));
 };
 
-/** The profile a start of this kind reuses: the oldest one of that kind (kb_profile_list is oldest first). */
-export const profileFor = (list: readonly Profile[] | null | undefined, kind: ProfileKind) => (list ?? []).find((p) => p.kind === kind) ?? null;
+/** The saved profile a start may use as it is, or null (then a new one is saved). A start NEVER saves settings onto an
+ *  existing profile: a run plays its profile's newest version, and kb_profile_save queues a level change for the run
+ *  that uses it (0103), so trying Guided at Hunter as a side run would have changed the main run's level. Only a profile
+ *  with exactly these settings is reused, and never one that another run is playing. */
+export function profileFor(list: readonly Profile[], kind: ProfileKind, settings: Settings, role: RunRole, sides: readonly SideRun[] = []): Profile | null {
+  const onSide = new Set(sides.filter((s) => s.status === "active").map((s) => s.profile.id));
+  return list.find((p) => p.kind === kind && same(p.settings, settings) && !onSide.has(p.id) && (role === "main" || p.active_run_id === null)) ?? null;
+}
+
+/** A name no saved profile has yet: "Guided", then "Guided 2" (names are unique, case ignored: 23505). */
+export function freeName(base: string, list: readonly Profile[]): string {
+  const taken = new Set(list.map((p) => p.name.trim().toLowerCase()));
+  let name = base;
+  for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} ${n}`;
+  return name;
+}
 
 /** Whether side runs exist on this server (#1910 sets `side_runs: true`). */
 export const sideRunsLive = (caps: Capabilities | null | undefined) => caps?.side_runs === true;
 
-export function useProfileStart(onDone: () => void) {
+/** `go`, but only while the page is still open: a late answer never takes the owner away from where they went meanwhile. It
+ *  is the page's latest `go`, not the one of the press. */
+export function useWhileOpen<A extends unknown[]>(go: (...a: A) => void) {
+  const open = useRef(true), now = useRef(go);
+  now.current = go;
+  useEffect(() => { open.current = true; return () => { open.current = false; }; }, []);
+  return (...a: A) => { if (open.current) now.current(...a); };
+}
+
+/** The starts whose answer never came. Outside the page, like `lastingKeys`: leaving the page does not settle them. */
+const unanswered = new Set<string>();
+
+export function useProfileStart(whenDone: () => void) {
+  const onDone = useWhileOpen(whenDone);
   const qc = useQueryClient();
   const caps = useQuery({ queryKey: PK.caps, queryFn: profilesRpc.capabilities, retry: false, staleTime: 300_000 });
-  const list = useQuery({ queryKey: PK.list, queryFn: profilesRpc.list, retry: false, enabled: !!caps.data });
   const runs = useQuery({ queryKey: ["runs"], queryFn: api.runs, retry: false });
   const current = runInProgress(runs.data);
+  /** the list answered: only then "no run in progress" is true, and a main run sells nothing */
+  const runsKnown = !!runs.data && !runs.isError;
   const book = useQuery({ queryKey: ["book", current?.id], queryFn: () => api.book(current!.id), enabled: !!current, retry: false });
   const held = book.data ? holding(book.data) : null;
   const health = useQuery({ queryKey: ["health"], queryFn: api.health, retry: false, staleTime: 60_000 });
   const waiting = pendingNewRun(health.data?.pending_commands);
-  const keys = useRef(intentKeys()).current;
+  const keys = lastingKeys; // the same start keeps its key when the page was left before an answer came
 
-  // #1335 g: starting over, the pot starts from the current pot (rounded to $500), not $5,000
-  const [amount, setAmount] = useState(5000);
-  const [fromPot, setFromPot] = useState(false);
+  /** the run in progress holds something this page can't read (a failed read, or no close booked yet) */
+  const unread = !!current && !held && !book.isPending;
+
+  // #1335 g: starting over, the pot starts from the current pot (rounded to $500). #1971: when that can't be read, from
+  // the amount the run started with; with no run in progress the field is empty (null). Never an amount nobody chose,
+  // and never over one that was typed.
+  const [amount, setPot] = useState<number | null>(null);
+  const [set, setSet] = useState(false);
+  const setAmount = (v: number | null) => { setSet(true); setPot(v); };
+  const from = held?.pot ? Math.round(held.pot / 500) * 500 : current && !book.isPending ? current.amount_usd : null;
   useEffect(() => {
-    if (fromPot || !held?.pot) return;
-    setFromPot(true);
-    setAmount(Math.min(100000, Math.max(1000, Math.round(held.pot / 500) * 500)));
-  }, [held?.pot, fromPot]);
+    if (set || !from) return;
+    setSet(true);
+    setPot(Math.min(100000, Math.max(1000, from)));
+  }, [from, set]);
 
   const start = useMutation({
     mutationFn: async (v: StartIntent) => {
       const settings = onlyAllowed(v.kind, v.settings);
-      const intent = { kind: v.kind, settings, amount: v.amount } as Record<string, unknown>;
-      if (v.role === "side") throw new Error("side runs are not available yet");
+      const intent = { kind: v.kind, settings, amount: v.amount, profile: v.profileId ?? null } as Record<string, unknown>;
+      if (v.role === "side" && !sideRunsLive(caps.data)) throw new Error("side runs are not available yet");
       if (!caps.data) {
         if (v.kind !== "default") throw new Error(`this profile arrives with the next ${NAME} release`);
         return api.newRun(v.amount, "balanced", keys.key("new_run", intent));
       }
-      let p = profileFor(list.data, v.kind);
-      if (!p || !same(p.settings, settings)) {
-        const saved = await profilesRpc.save({ id: p?.id ?? null, kind: v.kind, name: p?.name ?? CARD[v.kind].title, settings,
-          idem: keys.key("profile_save", intent), baseVersion: p?.version ?? null });
-        if (!saved) throw new Error("the profiles are not in the database yet");
-        p = saved;
+      try {
+        let id = v.profileId ?? null;
+        if (id === null) {
+          // read now, not from the cache: a stale or missing list would pick a profile in use, or a name already taken
+          const all = await qc.fetchQuery({ queryKey: PK.list, queryFn: profilesRpc.list, retry: false, staleTime: 0, networkMode: "always" });
+          if (!all) throw new Error("the profiles are not in the database yet");
+          const sides = sideKnown(caps.data) ? await qc.fetchQuery({ queryKey: PK.sides, queryFn: profilesRpc.sideList, retry: false, staleTime: 0, networkMode: "always" }) : [];
+          const found = profileFor(all, v.kind, settings, v.role, sides ?? []);
+          const p = found ?? await profilesRpc.save({ id: null, kind: v.kind, name: freeName(CARD[v.kind].title, all), settings, idem: keys.key("profile_save", { ...intent, role: v.role }) });
+          if (!p) throw new Error("the profiles are not in the database yet");
+          id = p.id;
+        }
+        // a side run is simulated each evening next to the main run, never sent to Alpaca; the main run stays as it is
+        const r = v.role === "side" ? await profilesRpc.sideStart(id, v.amount, keys.key("side_start", intent))
+          : await profilesRpc.newRun(v.amount, null, keys.key("new_run", intent), id);
+        if (!r) throw new Error(v.role === "side" ? "side runs are not in the database yet" : "starting a run with a profile is not in the database yet");
+        return r;
+      } catch (e) {
+        // a press without an answer may have started the run: a later no for the same start does not say that it was not
+        const no = refusedBy(e), k = JSON.stringify([v.role, intent]);
+        if (mayHaveArrived(e)) unanswered.add(k);
+        throw no && !unanswered.has(k) ? refusal(profileErrorWords(e)) : new Error(profileErrorWords(e));
       }
-      const r = await profilesRpc.newRun(v.amount, null, keys.key("new_run", intent), p.id);
-      if (!r) throw new Error("starting a run with a profile is not in the database yet");
-      return r;
     },
     onSuccess: (_r, v) => {
-      const intent = { kind: v.kind, settings: onlyAllowed(v.kind, v.settings), amount: v.amount } as Record<string, unknown>;
-      keys.done("new_run", intent); keys.done("profile_save", intent);
+      const intent = { kind: v.kind, settings: onlyAllowed(v.kind, v.settings), amount: v.amount, profile: v.profileId ?? null } as Record<string, unknown>;
+      unanswered.delete(JSON.stringify([v.role, intent]));
+      keys.done("new_run", intent); keys.done("profile_save", { ...intent, role: v.role }); keys.done("side_start", intent);
       void qc.invalidateQueries();
       onDone();
     },
   });
 
-  return { caps, list, runs, current, book, held, waiting, amount, setAmount, start,
+  /** Start a saved profile (main: kb_new_run with p_profile; side: kb_side_run_start). Save it, nets off confirmed with
+   *  "turn off", through kb_profile_save first: kb_new_run takes no confirmation. */
+  const startSaved = (profileId: number, kind: ProfileKind, role: RunRole) => { if (amount !== null) start.mutate({ kind, settings: {}, amount, role, profileId }); };
+  return { startSaved, caps, runs, runsKnown, current, book, held, unread, waiting, amount, setAmount, start,
     /** the profiles API answered: every kind may be chosen */
     profilesLive: !!caps.data, sideLive: sideRunsLive(caps.data) };
 }

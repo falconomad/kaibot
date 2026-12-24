@@ -37,13 +37,13 @@ Since S40 the heartbeat carries `account_clean` outside the session too (`market
 ```
 ./scripts/outage_drill.sh --dry-run          # checks + plan, stops nothing (read-only heartbeat select)
 ./scripts/outage_drill.sh                    # the drill (refused 09:30-16:00 ET on weekdays)
-./scripts/outage_drill.sh --during-session   # in session, loud warning, refused after 15:50 ET
+./scripts/outage_drill.sh --during-session   # in session, loud warning, refused from 10 min before the close (15:50 ET; 12:50 on a half day)
 ```
 Options: `--graceful` (SIGTERM instead of a crash), `--no-wait` (restart at once), `--timeout S` (default 600).
 
 What it does:
 1. Refuses unless `ALPACA_BASE_URL` (environment, then `.env`, default paper) is `https://paper-api.alpaca.markets`.
-2. Refuses during the session unless `--during-session` is given.
+2. Refuses during the session unless `--during-session` is given. With it, refuses from ten minutes before the day's own close (`kaibot.ingest.nyse_sessions`: 13:00 ET on a half day), on a holiday, and when that calendar cannot be read.
 3. Finds the one running engine with `scripts/engine_guard.sh` (Docker `kaibot-engine`, a compose `engine` service, or a Python `-m kaibot.engine`). It refuses if there are none or more than one, and refuses if the heartbeat is not already healthy.
 4. **T0**: stops it (`docker kill`, `docker compose kill engine` or `kill -KILL <pid>`) and waits until no engine is left.
 5. In session, waits for the watchdog's `engine heartbeat … s old` log line (about 105 s). Outside the session the watchdog idles, so it waits for the heartbeat to be older than 90 s instead (the dashboard then shows "Engine offline").
@@ -76,6 +76,12 @@ How it is enforced today:
 - **Different machines** (Mac and a cloud VM): the **engine lease** (issue #81, migration 0013). One row in Supabase is taken at start-up, renewed with every heartbeat and released on a clean stop. A second engine is refused while the lease is live and can take over 90 s after the holder dies. A restart on the same machine gets its own lease back at once, so the drill above is not slowed down. Messages and how to release a stuck lease: [run_engine.md](run_engine.md#engine-lease-one-engine-whatever-the-machine).
 
 ## Three sessions down with multi-day positions
+
+> **This does not describe today's rule.** Since #1867 (21 Dec 2026) no fail-safe places a stop for a rule that was
+> registered without one, and `trend_momentum` is such a rule. The CI drill below switches a stop on for it, to keep
+> that machinery working. Today, for three sessions down: open buys are cancelled, **nothing is sold or stopped**, C
+> stays in the book after its 15% fall, and somebody is told each session ([failsafe.md](failsafe.md),
+> [decision 32](../decisions/32_engine_dead_held_shares.md)).
 
 What happens when the engine is off for three whole trading sessions while `trend_momentum` holds positions overnight.
 It is drilled in CI by `tests/test_outage_drill_multiday.py` on the simulated venue (SimBroker with cost model v1 and

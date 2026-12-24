@@ -1,5 +1,6 @@
-// The headline line on Home (kb_headlines, migration 0043): the stock headlines the engine reads anyway, one or two
-// lines each, held and decided stocks first. They inform only: no order, no setting, never a warning colour.
+// The headline line on Home. Since 23 Dec 2026 (owner) it shows the main stock news, the biggest companies' (api/news.ts),
+// not the held stocks'. Where that cannot answer: kb_headlines (migration 0043), the stock headlines the engine reads
+// anyway, held and decided stocks first. They inform only: no order, no setting, never a warning colour.
 //
 // Licence (Product, 23 Nov 2026). Two sources, each row carries its licence:
 //   alpaca_benzinga -> owner_only  Alpaca/Benzinga via our Trading API key: the single owner may see them, nobody else
@@ -11,6 +12,7 @@
 // Untrusted text: a headline is rendered as a React text node only (never HTML). A link is kept only when it is a
 // plain https URL; anything else is dropped.
 import { supa } from "./api";
+import { EVERY, type Freshness, freshness } from "./freshness";
 
 export type Licence = "owner_only" | "public";
 export type Viewer = "owner" | "other";
@@ -18,12 +20,23 @@ export type Tag = "analyst_up" | "analyst_down" | "management_change" | "listing
 export interface Headline {
   id: number; symbols: string[]; headline: string; source: "alpaca_benzinga" | "sec_edgar"; licence: Licence;
   url: string | null; tags: Tag[]; focus: boolean; created_at: string;
+  /** The provider's own name for where the story is from, when the row carries it. */
+  from?: string;
 }
 
 export const TAGS: Record<Tag, string> = {
   analyst_up: "Analyst up", analyst_down: "Analyst down", management_change: "Management", listing: "Listing",
 };
 export const SOURCE_LABEL: Record<Headline["source"], string> = { alpaca_benzinga: "Benzinga", sec_edgar: "SEC filing" };
+/** The main news names its source as "benzinga": the words this app knows for it; any other name stays as it came. */
+const FROM: Record<string, string> = { ...SOURCE_LABEL, benzinga: SOURCE_LABEL.alpaca_benzinga };
+const fromWord = (v: unknown): string | undefined => { const s = plain(v), k = s.toLowerCase(); return (Object.hasOwn(FROM, k) ? FROM[k] : s) || undefined; };
+/** The headlines and where they were read. `asOf`: when api/news.ts read them; undefined for the engine's own list. */
+export interface News { items: Headline[]; asOf?: string | null }
+/** How fresh the headlines on the card are. The main news by its own reading time; `poller` (the engine's news poller,
+ *  lib/freshness newsFreshness) only for the engine's own list, because it says nothing about the other. */
+export const newsNote = (n: News, poller: Freshness | null | undefined, now = Date.now()): Freshness | null =>
+  n.asOf === undefined ? poller ?? null : freshness(n.asOf === null ? null : Date.parse(n.asOf), EVERY.news, now);
 export const MAX_CHARS = 140;
 /** How long one headline stays in the cycling card. */
 export const DWELL_MS = 6_000;
@@ -80,14 +93,29 @@ export function parseHeadlines(data: unknown, viewer: Viewer): Headline[] {
   return ordered(visibleTo(items, viewer));
 }
 
-/** kb_headlines; null while migration 0043 is not applied (the function does not exist yet). */
-export async function fetchHeadlines(viewer: Viewer): Promise<Headline[] | null> {
+/** api/news.ts's answer as headlines: owner only, as every Alpaca story. */
+export function parseMarketNews(data: unknown, viewer: Viewer): Headline[] {
+  const raw = data && typeof data === "object" ? (data as { items?: unknown }).items : null;
+  const items = (Array.isArray(raw) ? raw : []).flatMap((x) => {
+    const h = parseHeadline({ ...x, source: "alpaca_benzinga", licence: "owner_only" });
+    return h ? [{ ...h, from: fromWord((x as { from?: unknown }).from) }] : [];
+  });
+  return ordered(visibleTo(items, viewer));
+}
+
+/** The main stock news for the owner (`market`: the caller's read of api/news.ts), else kb_headlines; null while
+ *  migration 0043 is not applied (the function does not exist yet). */
+export async function fetchHeadlines(viewer: Viewer, market?: () => Promise<unknown>): Promise<News | null> {
+  if (viewer === "owner" && market) {
+    const raw = await market().catch(() => null), main = parseMarketNews(raw, viewer), at = (raw as { as_of?: unknown } | null)?.as_of;
+    if (main.length) return { items: main, asOf: typeof at === "string" ? at : null };
+  }
   const { data, error } = await supa.rpc("kb_headlines", { p_limit: 20 });
   if (error) {
     if (error.code === "PGRST202" || error.code === "42883" || /could not find the function|does not exist/i.test(error.message ?? "")) return null;
     throw Object.assign(new Error(error.message), { code: error.code });
   }
-  return parseHeadlines(data, viewer);
+  return { items: parseHeadlines(data, viewer) };
 }
 
 /** "now", "12 min", "3 h", "2 d". */

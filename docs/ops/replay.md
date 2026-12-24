@@ -1,5 +1,8 @@
 # Session replay (M12 ticket 3.4, #466)
 
+> **After the move** ([one_kaibo_folder.md](one_kaibo_folder.md), not before): `~/Projects/kaibot` below is
+> `~/Library/Kaibo/engine`, and `falconomad/kaibot` is `falconomad/kaibo`. Secrets and backups stay where they are.
+
 `scripts/replay_session.py` runs a recorded session again through the code of a commit and compares what the
 engine did: **decisions** (which evening decided for which session, late or not, which names), **sends** (each
 window's targets and shares, and a late send's `late_of`), **orders** (every order intent, its size and last state)
@@ -8,6 +11,22 @@ unless `tests/replay/allowlist.toml` acknowledges it with a reason, in the same 
 
 The `replay` workflow runs it on every pull request, on main and every night (03:23 UTC); the ordinary `ci` run
 replays the fixtures too (`tests/replay/test_replay_session.py`). A nightly difference opens an issue.
+
+## What a green replay proves today
+
+**No session of the paper account has ever been replayed** (audit 6 T6-5, #1686; audit 8 T8-7). `tests/replay/sessions/`
+is empty. The four files that run are made by our own simulator, with invented stocks and prices, three sessions each.
+So green means: today's code decides, sends and books those four made-up stories as before (or as `allowlist.toml`
+says). It does not show that the simulator behaves like Alpaca, that a real night's data passes the checks before a
+decision, or that today's code reads the real book. The summary of each run says how many real sessions it had.
+
+To change that, record a real week on the Mac (about two minutes, read-only, any time):
+1. `cd ~/Projects/kaibot && python3 scripts/replay_session.py export data/live/journal.sqlite --sessions 5 --out ~/Desktop/kaibot-week-$(date +%F).jsonl`
+2. Open the file in a text editor. It holds symbols, share counts, prices and the paper cash, and no key or account number.
+3. Decide whether it may be public (the repository is), then send it to Product, who adds it to `tests/replay/sessions/`.
+
+A Mac session is checked for its **book** only (see the limitation below), so it closes half of #1686: a real night's
+data and Alpaca's own answers still need a recording of their own.
 
 ## What is replayed
 

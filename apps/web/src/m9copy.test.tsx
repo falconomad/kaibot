@@ -10,9 +10,10 @@ import { parseBook } from "./lib/book";
 import { carriesFrom, skipText } from "./lib/carry";
 import { parsePlan } from "./lib/multiday";
 import { lateDecision, lateSend, planNotes } from "./lib/planlate";
-import { SEEN_AFTER_S, commandSeen, flattenState, startState } from "./lib/startstate";
+import { SEEN_AFTER_S, commandSeen, flattenState } from "./lib/enginebeat";
+import { startState } from "./lib/startstate";
 import { Controls } from "./pages/Controls";
-import { StartBanner } from "./pages/Home";
+import { StartBanner } from "./components/HomeLow";
 import { Positions } from "./pages/Positions";
 import { ctxFor, glitches, paperRun, render, text } from "./pages/testkit";
 
@@ -57,7 +58,7 @@ describe("Flatten and stop from the click to the run's end (#525)", () => {
     const h = html(o), t = text(h);
     expect(t).toContain("Sell everything is waiting: the sale is not complete yet, buys are blocked.");
     expect(t).toContain("The run ends when everything is sold.");
-    expect(h).not.toMatch(/<button class="danger full-sm" aria-haspopup="dialog">Sell everything and end the run…<\/button>/);
+    expect(h).not.toMatch(/<button type="button" class="lc-row danger" aria-haspopup="dialog">.*Sell everything and end the run…<\/b>/);
     expect(t).not.toContain("Waiting for the engine");
     expect(h).toContain('role="status"');
     expect(glitches(h)).toEqual([]);
@@ -73,7 +74,7 @@ describe("Flatten and stop from the click to the run's end (#525)", () => {
     expect(off).toContain("Sell everything waits for kaibo: it has not checked in for more than 90 seconds.");
   });
   it("Controls: nothing pending keeps the button", () => {
-    expect(html(ov(beat(5)))).toMatch(/<button class="danger full-sm" aria-haspopup="dialog">Sell everything and end the run…<\/button>/);
+    expect(html(ov(beat(5)))).toMatch(/<button type="button" class="lc-row danger" aria-haspopup="dialog">.*Sell everything and end the run…<\/b>/);
   });
 });
 
@@ -150,7 +151,7 @@ describe("a decision sent late (#518): from the multi_day_carry event's late_of"
     expect(n.skipped.map((x) => x.symbol)).toEqual(["NVDA", "APA"]);
     expect(n.skipped[1].text).toContain("it had no price at the last close");
     expect(planNotes(plans, carriesFrom([lateCarry()], 7), "2026-11-25")[0].text).toContain("They went out once");
-    expect(skipText("no bar at the last close", "trend_momentum", MON).again).toBe(true);
+    expect(skipText("no bar at the last close").again).toBe(true);
   });
 
   it("on the page: the plan panel says it, above the orders", () => {

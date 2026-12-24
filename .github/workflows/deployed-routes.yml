@@ -1,0 +1,80 @@
+# Audit 8, T8-6 (#2076): after each production deployment, one bare GET to every server route of the dashboard. A route
+# that crashes (5xx), is missing or answers something else opens an issue. Vercel says that a deployment is ready as the
+# commit status `Vercel`; the job waits for it. Not `on: status` (T9-5): that starts a skipped run for every status of
+# every branch. A push that Vercel does not build ("Canceled by Ignored Build Step") ends green with a line. No secret
+# and no session: every question is one the route refuses by itself.
+name: deployed-routes
+on:
+  push:
+    branches: [main]
+    paths: ["apps/web/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: deployed-routes
+  cancel-in-progress: false
+jobs:
+  ask:
+    permissions:
+      contents: read
+      statuses: read  # Vercel's word on this commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
+      - name: wait for Vercel (at most 20 minutes)
+        id: vercel
+        if: github.event_name == 'push'
+        env: {GH_TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", SHA: "${{ github.sha }}"}
+        run: |
+          for _ in $(seq 60); do
+            said=$(gh api "repos/$REPO/commits/$SHA/status" \
+                     --jq '[.statuses[] | select(.context == "Vercel")] | first | "\(.state) \(.description)"' || true)
+            case "$said" in
+              "success Deployment has completed"*) echo "ready=true" >> "$GITHUB_OUTPUT"; exit 0 ;;
+              "success "*) echo "nothing deployed: $said" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0 ;;
+              "failure "*|"error "*) echo "::error::Vercel could not deploy this commit: $said"; exit 1 ;;
+            esac
+            sleep 20
+          done
+          echo "::error::no word from Vercel on this commit after 20 minutes"; exit 1
+      - name: one bare GET per route
+        if: github.event_name == 'workflow_dispatch' || steps.vercel.outputs.ready == 'true'
+        run: |
+          rc=0; python3 scripts/check_deployed_routes.py --report routes.md || rc=$?
+          cat routes.md >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" != 2 ] || { echo "::warning::the site did not let every route be asked: nothing proven"; exit 0; }
+          exit "$rc"
+  report:
+    # audit 8 (#2076): a red run opens an issue (or comments on the open one). Runs no repository code
+    needs: ask
+    if: always() && (needs.ask.result == 'failure' || needs.ask.result == 'cancelled')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write  # to open the issue: the only thing this job writes
+    steps:
+      - name: open an issue that names the red run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          COMMIT: ${{ github.sha }}
+          RESULT: ${{ needs.ask.result }}  # a job past its time limit ends as `cancelled` (T9-4)
+        run: |
+          {
+            echo "The dashboard was not deployed, or a server route of it does not answer as it should. The run says which."
+            echo
+            echo "- commit: \`$COMMIT\`"
+            echo "- run: $RUN_URL"
+            [ "$RESULT" != cancelled ] || echo "- cut off (its time limit, a newer run or a person): not a finding by itself"
+          } > issue.md
+          title="A server route of the deployed dashboard is broken"
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body-file issue.md
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file issue.md \
+              --label bug --label team:frontend
+          fi

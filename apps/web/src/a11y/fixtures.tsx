@@ -8,7 +8,7 @@ import { parseSummary } from "../lib/summary";
 import { Health } from "../pages/Safety";
 import { HowItDecides } from "../pages/HowItDecides";
 import { Gate } from "../pages/Gate";
-import { Live } from "../pages/Home";
+import { Live, loadLow } from "../pages/Home";
 import { More } from "../pages/More";
 import { Onboarding } from "../pages/Onboarding";
 import { Positions } from "../pages/Positions";
@@ -22,6 +22,7 @@ import { Tape } from "../pages/Activity";
 import { TradeDetailPage } from "../pages/TradeDetail";
 import { ctxFor, emptyOverview, paperRun, type Seed } from "../pages/testkit";
 import { RAW_BOOK, RAW_EMPTY_BOOK } from "../pages/testkit-book";
+await loadLow(); // Home's second file, as on a page that has settled
 
 export const run = paperRun();
 const now = () => new Date().toISOString();
@@ -123,9 +124,9 @@ export const PAGES: Page[] = [
     empty: [{ key: ["health"], data: health0 }, { key: ["llm_budget"], data: budget0 }, { key: ["summary_spend"], data: null }],
     loaded: [{ key: ["health"], data: health1() }, { key: ["llm_budget"], data: budget1 }, { key: ["summary_spend"], data: null }] },
   { name: "Current rule", el: <Gate />, keys: [["gate", 1]], empty: [{ key: ["gate", 1], data: gate0 }], loaded: [{ key: ["gate", 1], data: gate1 }] },
-  { name: "Rule", el: <Rule />, path: "/rule", route: "/rule", keys: [["gate", 1], ["book", 1], ["equity_series", 1]],
-    empty: [{ key: ["gate", 1], data: gate0 }, book(RAW_EMPTY_BOOK), { key: ["equity_series", 1], data: [] }],
-    loaded: [{ key: ["gate", 1], data: gate1 }, book(RAW_BOOK), { key: ["equity_series", 1], data: [{ session: "2026-11-16", closeEquity: 10040, marked: true },
+  { name: "Rule", el: <Rule />, path: "/rule", route: "/rule", keys: [["gate", 1], ["book", 1], ["equity_series", 1], ["runProfile", 1]],
+    empty: [{ key: ["runProfile", 1], data: { run_id: 1, profile: null } }, { key: ["gate", 1], data: gate0 }, book(RAW_EMPTY_BOOK), { key: ["equity_series", 1], data: [] }],
+    loaded: [{ key: ["runProfile", 1], data: { run_id: 1, profile: null } }, { key: ["gate", 1], data: gate1 }, book(RAW_BOOK), { key: ["equity_series", 1], data: [{ session: "2026-11-16", closeEquity: 10040, marked: true },
       { session: "2026-11-17", closeEquity: 10065, marked: true }] }] },
   { name: "Stock lists", el: <StockLists />, path: "/rule/lists", route: "/rule/lists", keys: [["tickerLists"]],
     empty: [{ key: ["tickerLists"], data: { lists: [] } }],

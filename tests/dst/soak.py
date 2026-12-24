@@ -60,6 +60,11 @@ def _init(plant: str | None) -> None:
 LIVENESS_EVERY = 4  # audit 3, T-5 (#860): every fourth seed of the soak runs in the liveness mode
 BOOK_EVERY = 20  # audit 3, T-7 (#862): and one in twenty (seed % 20 == 10) on the big book (about 15 times slower)
 WIDE_EVERY = 40  # #849: and one in forty (seed % 40 == 30) on the big book over the full index (about 80 times slower)
+NETS_OFF_EVERY = 20  # M38 Q1 (#1916): and one in twenty (seed % 20 == 5) on the big book as a Custom run with every
+# safety net off on paper (profiles.ALL_OFF, read by the engine from the run's profile)
+
+STORE_EVERY = 10  # audit 8, T8-1: and one in ten (seed % 10 == 7) on a real daily store that the real night job fills
+# (nightstore.py), through the live loader, the daily entry checks and the corporate-action guard (about 3 times slower)
 
 
 def _run(seed: int) -> tuple[int, bool, str, dict]:
@@ -68,12 +73,14 @@ def _run(seed: int) -> tuple[int, bool, str, dict]:
 
     net_guard.take()
     try:
+        from profiles import ALL_OFF, saved
         from world import BOOK_NAMES
 
         mode = seed_mode(seed)
         wide = mode == "wide"
         res = run_seed(seed, liveness=seed % LIVENESS_EVERY == 0 and not wide,
-                       book=BOOK_NAMES if mode else 0, wide=wide)
+                       book=BOOK_NAMES if mode in BIG else 0, wide=wide, store=mode == "store",
+                       switches=saved(ALL_OFF) if mode == "nets_off" else ())
     except Exception as e:  # the harness itself broke: that is a failure of the seed too
         import traceback
 
@@ -126,7 +133,7 @@ def main(argv: list[str] | None = None) -> int:
     deadline = time.monotonic() + a.minutes * 60
     print(f"soak: seeds from {first}, {a.minutes:g} minutes, {a.jobs} processes", flush=True)
     done, failed, kinds = 0, [], set()
-    book_seeds = wide_seeds = 0  # T-2 (audit 4): the big-book and full-index seeds, counted apart in soak.json
+    book_seeds = wide_seeds = store_seeds = 0  # T-2 (audit 4): counted apart in soak.json
     totals = {"kills": 0, "pauses": 0, "faults": 0, "watchdog_acts": 0, "tick_errors": 0}
     cover = Coverage()
     ctx = mp.get_context("spawn")
@@ -138,7 +145,8 @@ def main(argv: list[str] | None = None) -> int:
             seed, ok, report, stats = r.get()
             done += 1
             wide_seeds += seed_mode(seed) == "wide"
-            book_seeds += seed_mode(seed) in ("book", "wide")
+            store_seeds += seed_mode(seed) == "store"
+            book_seeds += seed_mode(seed) in BIG
             kinds |= set(stats.get("fault_kinds") or ())
             cover.add(stats)
             for k in totals:
@@ -186,24 +194,34 @@ def main(argv: list[str] | None = None) -> int:
     drills_ok = all(v.startswith("PASS") for v in drilled.values())
     if a.json is not None:
         a.json.write_text(json.dumps(result_record(a.commit, first, done, [s for s, _ in failed], drilled,
-                                                   book_seeds=book_seeds, wide_seeds=wide_seeds), indent=1) + "\n")
+                                                   book_seeds=book_seeds, wide_seeds=wide_seeds,
+                                                   store_seeds=store_seeds), indent=1) + "\n")
     return 1 if failed or not drills_ok else 0
 
 
+BIG = ("book", "wide", "nets_off")  # the modes on the big book
+
+
 def seed_mode(seed: int) -> str:
-    """The soak's mode of a seed (`_run`): "wide" (the big book over the full index), "book" (the big book) or ""."""
+    """The soak's mode of a seed (`_run`): "wide" (the big book over the full index), "book" (the big book),
+    "nets_off" (the big book as a Custom run with every net off on paper, M38 Q1), "store" (the live data chain on a
+    store the night job fills, audit 8 T8-1) or ""."""
     if seed % WIDE_EVERY == 3 * WIDE_EVERY // 4:
         return "wide"
+    if seed % NETS_OFF_EVERY == NETS_OFF_EVERY // 4:
+        return "nets_off"
+    if seed % STORE_EVERY == 7:
+        return "store"
     return "book" if seed % BOOK_EVERY == BOOK_EVERY // 2 else ""
 
 
 def result_record(commit: str, first: int, seeds: int, failed: list[int], drills: dict[str, str],
-                  book_seeds: int = 0, wide_seeds: int = 0) -> dict:
+                  book_seeds: int = 0, wide_seeds: int = 0, store_seeds: int = 0) -> dict:
     """The soak's result as the release workflow reads it (soak.json in the `dst-soak` artifact): `green` only when
     seeds ran, none failed and every drill passed. The workflow checks `commit` against the run's own commit."""
     drills_ok = all(v.startswith("PASS") for v in drills.values())
     return {"format": 1, "commit": commit, "first_seed": first, "seeds": seeds, "book_seeds": book_seeds,
-            "wide_seeds": wide_seeds, "failed": len(failed),
+            "wide_seeds": wide_seeds, "store_seeds": store_seeds, "failed": len(failed),
             "failed_seeds": sorted(failed)[:200], "drills": drills, "drills_ok": drills_ok,
             "green": seeds > 0 and not failed and drills_ok}
 
@@ -216,6 +234,7 @@ class Coverage:
         self.modes: dict[str, int] = {}
         self.actions: dict[str, int] = {}  # corporate action -> seeds that met it
         self.band_checks = self.band_alerts = 0
+        self.nights: dict[str, int] = {}  # audit 8, T8-1: the drawn nights of the store seeds
         self.kept = 0  # seeds of the liveness mode in which a kept fault hit (audit 3, T-5)
 
     def add(self, stats: dict) -> None:
@@ -225,6 +244,8 @@ class Coverage:
         for d, k in ((self.weeks, stats.get("week")), (self.modes, stats.get("book_stop"))):
             if k:
                 d[k] = d.get(k, 0) + 1
+        for k in stats.get("nights") or ():
+            self.nights[k] = self.nights.get(k, 0) + 1
         for k in stats.get("corporate_actions") or ():
             self.actions[k] = self.actions.get(k, 0) + 1
         self.band_checks += int(stats.get("band_checks") or 0)
@@ -238,6 +259,7 @@ class Coverage:
                 f"- book stop mode (seeds): {fmt(self.modes)}; band checks {self.band_checks}, band alerts "
                 f"{self.band_alerts}",
                 f"- corporate actions (seeds that met one): {fmt({k: self.actions.get(k, 0) for k in CA})}",
+                f"- nights on a real daily store: {fmt(self.nights)}",
                 f"- liveness mode: {self.kept} seeds met a fault kept for the last session"]
 
     def line(self) -> str:

@@ -22,7 +22,10 @@ const start = async (h: HealthResp) => {
   await mount(<Health />, { ctx: ctxFor(run, { overview: { ...emptyOverview(run), heartbeat: h.heartbeat } }), seeds: [{ key: ["health"], data: h }] });
 };
 const text = (el: Element | null) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
-const feedRow = () => all<HTMLButtonElement>("button.row").find((b) => /Trade-halt list/.test(b.textContent ?? "")) ?? null;
+/** A Safety check's row (components/Cards ListRow); a tap opens its sheet. */
+const tile = (name: RegExp) => all<HTMLButtonElement>("button.lc-row").find((b) => name.test(b.textContent ?? ""));
+const openTile = (b: HTMLButtonElement) => activate(b);
+const feedRow = () => tile(/Trade-halt list/) ?? null;
 const HALTS = { state: "alarm", known: false, why: "the feed has no pubDate", as_of: null, unknown_since: "2026-11-19T17:20:00+00:00",
   unknown_minutes: 19, last_known: "2026-11-19T17:00:00+00:00", skipped: 2, skipped_symbols: ["ABC.PR", "XYZ.U"], halted: 0,
   last_read: "2026-11-19T17:39:00+00:00", alarm_after_minutes: 10 };
@@ -40,7 +43,7 @@ describe("Safety: the trade-halt list", () => {
     const r = feedRow()!;
     expect(r).not.toBeNull();
     expect(text(r)).toMatch(/Cannot be read since .* · orders go ahead without this check|Not known now: .* is not running/);
-    await activate(r);
+    await openTile(r);
     expect(text(q('[role="dialog"]'))).toContain("2 items in the list were skipped");
     expect(text(q('[role="dialog"]'))).toContain("ABC.PR, XYZ.U");
   });
@@ -52,7 +55,7 @@ describe("Safety: the news check failing", () => {
       payload: { strategy: "trend_momentum", session: "2026-11-19", failures_in_a_row: 3, error: "timeout", alarm: true, mode: "shadow", acted: false } };
     await start(health({}, { events: [ev] as never }));
     expect(document.body.textContent).toContain("News check failed 3 sessions in a row (watching only: no effect on trades)");
-    const row = all<HTMLButtonElement>("button.row").find((b) => /News check/.test(b.textContent ?? ""));
+    const row = all<HTMLButtonElement>("button.lc-row").find((b) => /News check/.test(b.textContent ?? ""));
     expect(text(row ?? null)).toContain("Failing: 3 sessions in a row");
   });
 });

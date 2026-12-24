@@ -1,0 +1,9 @@
+/* The mark on a stock's tile (components/Tone.tsx), in its order's colour. Loaded with Portfolio, never in the first load. */
+.t-blue { --c: var(--sea-ink); --t: var(--sea-tint); }
+.t-violet { --c: var(--ai); --t: var(--ai-tint); }
+.t-amber { --c: var(--warn-text); --t: var(--warn-tint); }
+/* bought (blue, arrow in) or sold (violet, arrow out) on the corner of a stock's tile */
+.sidetile { position: relative; display: inline-flex; flex: none; }
+.sidemark { position: absolute; right: calc(var(--sp-1) * -1); bottom: calc(var(--sp-1) * -1); width: 19px; height: 19px; border-radius: var(--r-pill); display: grid; place-items: center;
+  background: var(--t); color: var(--c); box-shadow: 0 0 0 2px var(--surface); }
+.sidemark svg { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }

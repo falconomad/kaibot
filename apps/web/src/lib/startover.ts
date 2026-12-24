@@ -5,6 +5,8 @@
 import type { Run } from "./api";
 import type { Book } from "./book";
 import { bookTotals } from "./book";
+import { addDays, isTradingDay, sendFromMin } from "./nyse";
+import { NAME } from "../brand/brand";
 
 /** Statuses after which a run is over: nothing of it is sold by a new run. Every other status (scheduled, running,
  *  paused, halted, or one this page does not know) is treated as in progress, so the warning shows when in doubt. */
@@ -17,20 +19,45 @@ export function runInProgress(runs: readonly Run[] | undefined): Run | null {
 
 export interface Holding { stocks: number; invested: number; pot: number | null }
 
-/** What the run holds at its last close: the number of stocks, their value, and the pot (cash included). */
-export function holding(b: Book): Holding {
+/** What the run holds at its last close: the number of stocks, their value, and the pot (cash included). Null: not known,
+ *  never "nothing" (#1971). kb_book has no session until the run's first close is booked, so a run that bought its first
+ *  stocks an hour ago answers with an empty list; and money in stocks beside an empty list is a list that was not read. */
+export function holding(b: Book): Holding | null {
   const stocks = b.positions.filter((p) => p.qty > 0).length;
   const invested = b.invested ?? bookTotals(b).invested;
+  if (b.session === null || (stocks === 0 && invested > 0)) return null;
   return { stocks, invested, pot: b.equityReported ?? b.equity };
+}
+
+/** #1971: the book is the last booked close, not now. True once the rule's send window (15:50 ET) of a later trading day
+ *  has begun: from then until that day's close is booked, a count from the book may miss what was bought since. */
+export function tradedSince(session: string | null | undefined, now: Date): boolean {
+  if (!session) return false;
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now).map((x) => [x.type, x.value]));
+  const today = `${p.year}-${p.month}-${p.day}`, min = Number(p.hour) * 60 + Number(p.minute);
+  for (let d = addDays(session, 1), i = 0; d <= today; d = addDays(d, 1), i++)
+    if (i > 14 || (isTradingDay(d) && (d < today || min >= sendFromMin(d)))) return true;
+  return false;
+}
+
+/** The heading and line in place of an empty list of holdings (Home, Portfolio). "None" is said only of a booked close,
+ *  and as of that close; a book that loads, failed, or has no close yet is not "nothing held". `live`: the run goes on. */
+export function noHoldings(b: Book | null | undefined, failed: boolean, live = true): { title: string; line: string } {
+  if (!b) return { title: "Holdings", line: failed ? `${NAME} can't read the holdings right now.` : "Loading the holdings…" };
+  if (b.session === null) return { title: "Holdings", line: `The stocks ${NAME} buys show here once this run's first close is booked.` };
+  if (!holding(b)) return { title: "Holdings", line: `${NAME} can't read the holdings right now.` };
+  return { title: "No stocks at the last close", line: live ? "Stocks bought since then show here once the next close is booked." : "" };
 }
 
 /** "1 stock", "24 stocks". */
 export const stocksWord = (n: number) => `${n} ${n === 1 ? "stock" : "stocks"}`;
 
-/** The last button of the wizard: it names what happens. */
-export function startLabel(h: Holding | null, inProgress: boolean): string {
+/** The last button of the wizard: it names what happens. `since`: tradedSince, so the count may be too low. */
+export function startLabel(h: Holding | null, inProgress: boolean, since = false): string {
   if (!inProgress) return "Start paper run";
   if (!h || h.stocks === 0) return "End this run and start the new one";
+  if (since) return "Sell everything and start the new run";
   return `Sell ${stocksWord(h.stocks)} and start the new run`;
 }
 

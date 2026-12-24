@@ -1,33 +1,14 @@
 // Profiles v1 section 3.1 (F1, #1911): the four profile cards, left to right on desktop and a vertical stack on the
 // phone, as one radiogroup (arrow keys move and select, one tab stop). Each card: the control meter (1-4 bars), the
-// name and its promise, "You choose", the row of 12 shields with its one text twin, and on Custom the Paper only tag.
-import { NAME } from "../brand/brand";
-import { useRef, type KeyboardEvent } from "react";
-import { SHIELDS } from "../lib/safetynets";
+// name and its promise, "You choose", the row of shields with its one text twin, and on Custom the Paper only tag.
+import "./badge.css";
+import { shapes } from "../components/Tiles";
+import { ILL } from "./ill";
+import { useRef, type CSSProperties, type KeyboardEvent } from "react";
 import type { ProfileKind } from "./types";
 import { KINDS } from "./types";
-
-export interface CardWords { title: string; promise: string; choose: string; chooseLong: string; shields: string }
-
-/** The approved words of each card (profiles_v1.md section 1, prototype Picker). */
-export const CARD: Record<ProfileKind, CardWords> = {
-  default: { title: `${NAME} default`, promise: `${NAME} does it all. Every safety net on.`, choose: "nothing", chooseLong: "",
-    shields: "All 12 safety nets on and locked." },
-  guided: { title: "Guided", promise: `Pick how bold. ${NAME} does the rest.`, choose: "1 thing:", chooseLong: "the level",
-    shields: "All 12 safety nets on and locked." },
-  flexible: { title: "Flexible", promise: "Pick how bold, and call the market yourself.", choose: "2 things:", chooseLong: "the level and the market filter",
-    shields: "11 locked on · market filter: yours." },
-  custom: { title: "Custom", promise: "Every dial is yours. Paper only.", choose: "everything", chooseLong: "",
-    shields: "All start on. Each is yours to switch." },
-};
-
-/** Each profile's icon (COLOURS.md 3): default auto, Guided compass, Flexible sliders, Custom wrench. */
-export const KIND_ICON: Record<ProfileKind, string> = {
-  default: "M12 3 V6 M5 9 H19 V19 H5 Z M9 13 V14.5 M15 13 V14.5 M2.5 13 V15 M21.5 13 V15",
-  guided: "M12 3 A9 9 0 1 0 12 21 A9 9 0 1 0 12 3 M15.5 8.5 L13.5 13.5 L8.5 15.5 L10.5 10.5 Z",
-  flexible: "M4 7 H12 M18 7 H20 M4 17 H6 M12 17 H20 M15 4 A3 3 0 1 0 15 10 A3 3 0 1 0 15 4 M9 14 A3 3 0 1 0 9 20 A3 3 0 1 0 9 14",
-  custom: "M14.7 6.3 a1 1 0 0 0 0 1.4 l1.6 1.6 a1 1 0 0 0 1.4 0 l3.3 -3.3 a6 6 0 0 1 -7.9 7.9 l-6.2 6.2 a2.1 2.1 0 0 1 -3 -3 l6.2 -6.2 a6 6 0 0 1 7.9 -7.9 Z",
-};
+import { CARD, CUSTOM_NOTE, cardName, meterOf, shieldsOf } from "./cards";
+export { KIND_ICON } from "./colour";
 
 /** A tinted icon chip; its hue is the enclosing .pf-k-<kind> (or .pf-net) class's. */
 export function Chip({ d, small }: { d: string; small?: boolean }) {
@@ -35,11 +16,15 @@ export function Chip({ d, small }: { d: string; small?: boolean }) {
   return <span className={small ? "pf-chip s" : "pf-chip"} aria-hidden="true"><svg width={px} height={px} viewBox="0 0 24 24"><path d={d} /></svg></span>;
 }
 
-const n = (k: ProfileKind) => KINDS.indexOf(k) + 1;
+/** Each profile's picture in its own hue (COLOURS.md 3; the shapes are ill.ts, shared with the phone app). */
+export function Ill({ kind }: { kind: ProfileKind }) {
+  return <svg className="pf-ill" viewBox="0 0 96 96" aria-hidden="true">{shapes(ILL[kind], (s) => (s.s ? (s.c === "w" ? "pf-ill-ws" : "pf-ill-s") : `pf-ill-${s.c}`))}</svg>;
+}
 
-function Shield({ filled, dot }: { filled: boolean; dot?: boolean }) {
+function Shield({ filled, dot, i = 0 }: { filled: boolean; dot?: boolean; i?: number }) {
   return (
-    <svg className={filled ? "pf-shield on" : dot ? "pf-shield dot" : "pf-shield"} width="12" height="14" viewBox="0 0 24 24" aria-hidden="true">
+    <svg className={filled ? "pf-shield on" : dot ? "pf-shield dot" : "pf-shield"} width="13" height="15" viewBox="0 0 24 24" aria-hidden="true"
+      style={{ "--i": i } as CSSProperties}>
       <path d="M12 3 L20 6 V12 C20 16.5 16.5 20 12 21 C7.5 20 4 16.5 4 12 V6 Z" />
       {dot && <circle cx="12" cy="12" r="2.5" className="pf-shield-dot" />}
     </svg>
@@ -47,12 +32,9 @@ function Shield({ filled, dot }: { filled: boolean; dot?: boolean }) {
 }
 
 export function ShieldRow({ kind }: { kind: ProfileKind }) {
-  // Flexible: the market filter is the one outlined shield, drawn last (prototype)
-  const order = kind === "flexible" ? [...SHIELDS.filter((s) => s.key !== "market_filter"), ...SHIELDS.filter((s) => s.key === "market_filter")] : SHIELDS;
   return (
     <span className="pf-shields" aria-hidden="true">
-      {order.map((s) => kind === "custom" ? <Shield key={s.key} filled={false} dot />
-        : <Shield key={s.key} filled={!(kind === "flexible" && s.key === "market_filter")} />)}
+      {shieldsOf(kind).map((x, i) => <Shield key={x.key} i={i} filled={x.filled} dot={!x.filled} />)}
     </span>
   );
 }
@@ -60,12 +42,6 @@ export function ShieldRow({ kind }: { kind: ProfileKind }) {
 export function Meter({ n: filled }: { n: number }) {
   return <span className="pf-meter" aria-hidden="true">{[0, 1, 2, 3].map((i) => <i key={i} className={i < filled ? "on" : undefined} />)}</span>;
 }
-
-/** "Guided. Pick how bold. You choose 1 thing: the level. All 12 safety nets on and locked." */
-export const cardName = (k: ProfileKind) => {
-  const c = CARD[k];
-  return `${c.title}. ${c.promise} You choose ${c.choose}${c.chooseLong ? ` ${c.chooseLong}` : ""}. ${c.shields}`;
-};
 
 export function ProfilePicker({ selected, onSelect, unavailable, labelledBy }: {
   selected: ProfileKind;
@@ -95,14 +71,15 @@ export function ProfilePicker({ selected, onSelect, unavailable, labelledBy }: {
               ref={(el) => { refs.current[k] = el; }} tabIndex={on ? 0 : -1} aria-label={off ? `${cardName(k)} ${off}` : cardName(k)}
               className={`pf-card pf-k-${k}${on ? " on" : ""}${off ? " off" : ""}`} onClick={() => { if (!off) onSelect(k); }} onKeyDown={(e) => onKey(e, k)}>
               {on && <span className="pf-check" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24"><path d="M5 12 L10 17 L19 7" /></svg></span>}
-              <span className="pf-hdr"><Chip d={KIND_ICON[k]} /><Meter n={n(k)} /></span>
+              <span className="pf-pic"><Ill kind={k} /></span>
+              <Meter n={meterOf(k)} />
               <span className="pf-name">{c.title}</span>
               <span className="pf-promise">{c.promise}</span>
               <span className="pf-choose">You choose: <span className="pf-choose-v">{c.chooseLong ? <><b>{c.choose}</b> {c.chooseLong}</> : <b>{c.choose}</b>}</span></span>
               <ShieldRow kind={k} />
               <span className="pf-shield-text">{c.shields}</span>
               {k === "custom" && <><span className="pf-paper">Paper only</span>
-                <span className="pf-note">Results are labelled Custom paper run: not tested.</span></>}
+                <span className="pf-note">{CUSTOM_NOTE}</span></>}
               {off && <span className="pf-note">{off}</span>}
             </button>
           );

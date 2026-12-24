@@ -100,7 +100,7 @@ news:
   alpaca_news_ws:   {use: primary_stream, auth: key, note: "Benzinga feed; verify free status + latency day 1",
                    licence: {terms: "Benzinga news through Alpaca: subscriber's own use; no redistribution", engine: yes, owner: yes, others: no, store: "kaibot.headline (owner only)"}}
   alpaca_news_rest: {use: engine_news_poller, auth: key, endpoint: "/v1beta1/news (50 symbols and 50 stories a request)",
-                     note: "requests count against alpaca; src/kaibot/ingest/news_poll.py inside the engine: every 5 min weekdays 04:00-20:00 ET, 30 min otherwise; about 2-3 requests a poll for ~75 symbols (about 600 a weekday, 150 a weekend day); free plan confirmed 19 Nov 2026; KAIBOT_NEWS_POLL=off stops it",
+                     note: "requests count against alpaca; src/kaibot/ingest/news_poll.py inside the engine: every 5 min weekdays 04:00-20:00 ET, 30 min otherwise; about 2-3 requests a poll for ~75 symbols (about 600 a weekday, 150 a weekend day); free plan confirmed 19 Nov 2026; KAIBOT_NEWS_POLL=off stops it; second reader: the website's apps/web/api/news.ts (main stock news on Home), at most one request per 5 min per server instance, only while the owner has Home open",
                    licence: {terms: "Benzinga news through Alpaca: subscriber's own use; no redistribution", engine: yes, owner: yes, others: no, store: "kaibot.headline (owner only)"}}
   finnhub_news:     {use: secondary, budget_per_min: 10,
                    licence: {terms: "Finnhub free plan: personal, non-commercial use; no redistribution", engine: no, owner: yes, others: no, store: "none"}}

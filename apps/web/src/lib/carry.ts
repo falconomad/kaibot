@@ -56,21 +56,13 @@ export function carriesFrom(events: Ev[] | undefined, runId: number): Carry[] {
   return out.sort((a, b) => b.session.localeCompare(a.session) || b.ts.localeCompare(a.ts));
 }
 
-/** When the rule decides again, in words ("Wednesday's decision"): its cadence (strategies/momentum.py) and the
- *  weekday of the plan's fill session. */
-const WEEKLY = new Set(["trend_momentum"]), MONTHLY = new Set(["mom_12_1_band"]);
-const weekday = (d: string) => new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" }).format(new Date(d + "T00:00:00Z"));
-export function nextDecisionText(rule: string, fillsAt: string | null): string {
-  if (WEEKLY.has(rule) && fillsAt) return `${weekday(fillsAt)}'s decision`;
-  if (MONTHLY.has(rule)) return "next month's decision";
-  return "the rule's next decision";
-}
+const NEXT = "the rule's next decision"; // no day: each rule has its own
 
 /** A skip reason (engine/daily.py carry_targets, engine/live_daily.py _carry, _carry_room) in plain words, and whether
  *  the next session tries again (`again`) or the buy waits for the next decision. */
-export function skipText(reason: string, rule: string, fillsAt: string | null): { text: string; again: boolean } {
-  const until = `it will try again next session until ${nextDecisionText(rule, fillsAt)}`;
-  const never = `it is not bought before ${nextDecisionText(rule, fillsAt)}`;
+export function skipText(reason: string): { text: string; again: boolean } {
+  const until = `it will try again next session until ${NEXT}`;
+  const never = `it is not bought before ${NEXT}`;
   const r = reason.trim();
   const fixed: Record<string, [string, boolean]> = {
     "market filter off": ["the market check is off: the rule doesn't buy while the market trend is down", true],
@@ -137,10 +129,10 @@ export function buyState(plan: Plan, o: PlanOrder, carries: Carry[], book: Book 
     const open = booked === null || c.session > booked; // its close is not booked yet
     if (c.carried.some((x) => x.symbol === o.symbol) && open) return { kind: "carried", day: c.session, today: isToday };
     const why = c.skipped[o.symbol];
-    if (why) return { kind: "skipped", day: c.session, today: isToday, ...skipText(why, plan.rule, plan.fillsAt) };
+    if (why) return { kind: "skipped", day: c.session, today: isToday, ...skipText(why) };
     if (c.failed && open) {
       const text = c.failed === "unread" ? "the evening's daily prices were not ready, so nothing was carried" : "the carry-over failed, so nothing was carried";
-      return { kind: "skipped", day: c.session, today: isToday, text: `${text}; it will try again next session until ${nextDecisionText(plan.rule, plan.fillsAt)}`, again: true };
+      return { kind: "skipped", day: c.session, today: isToday, text: `${text}; it will try again next session until ${NEXT}`, again: true };
     }
   }
   return { kind: "waiting", held, target: o.sharesTarget };

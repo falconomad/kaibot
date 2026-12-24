@@ -20,7 +20,7 @@ const withBeat = (detail: Record<string, unknown>) => {
 describe("the PAPER pill (S7-8)", () => {
   it("opens the experiment's sheet while a rule runs as one, and names it for a screen reader", () => {
     const html = render(<Shell />, { seeds: seeds(withBeat({ experiments: [EXP] })) });
-    expect(html).toMatch(/<button type="button" class="pill-btn" aria-haspopup="dialog"[^>]*><span class="pill">PAPER<span class="pill-exp" aria-hidden="true"> · EXP<\/span><\/span><span class="sr-only">: Experiment: failed the ten-year test<\/span><\/button>/);
+    expect(html).toMatch(/<button type="button" class="pill-btn" aria-haspopup="dialog"[^>]*><span class="pill">PAPER<\/span><span class="sr-only">: Experiment: failed the ten-year test<\/span><\/button>/);
   });
   it("is a plain label when no rule runs as an experiment", () => {
     const html = render(<Shell />, { seeds: seeds(withBeat({ experiments: [] })) });
@@ -29,6 +29,6 @@ describe("the PAPER pill (S7-8)", () => {
   });
   it("the Home row wraps on a phone instead of being cut", async () => {
     const css = (await import("./app.css?raw")).default;
-    expect(css).toContain(".home-notices .status-row:not(.exp) .status-text { white-space: nowrap;");
+    expect(css).not.toMatch(/\.status-(row|text)[^{]*\{[^}]*(nowrap|ellipsis)/);
   });
 });

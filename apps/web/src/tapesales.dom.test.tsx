@@ -48,22 +48,13 @@ const DM = fill({ symbol: "TMO", side: "sell", qty: 4, venue_px: 615.1, ts: "202
 const start = (items: TapeItem[], events: Health["events"] = []) => mount(<Tape />, { ctx: ctxFor(run, { overview: emptyOverview(run) }),
   seeds: [{ key: ["tape", run.id], data: items, infinite: true }, { key: ["health"], data: health(events) }] });
 const norm = (el: Element | null | undefined) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
-const rows = () => all<HTMLButtonElement>("ul.act-rows button.row")
-  .map((b) => [norm(b.querySelector(".row-mid b")), norm(b.querySelector(".row-mid .muted")), norm(b.querySelector(".row-end"))].join(" | "));
-// S7-22 (#1657): a time most of a day's rows share is said once, in the day's header; this puts it back on each row
-const timedRows = () => {
-  let dayTime = "";
-  return all<HTMLLIElement>("ul.act-rows > li").map((li) => {
-    const h = li.querySelector(".day-head");
-    if (h) dayTime = norm(h.querySelector(".day-time")).match(/\d\d:\d\d \(\d\d:\d\d ET\)|\d\d:\d\d ET/)?.[0] ?? "";
-    const b = li.querySelector("button.row")!;
-    const line = norm(b.querySelector(".row-mid .muted"));
-    const own = /\d\d:\d\d (\(\d\d:\d\d ET\)|ET)$/.test(line);
-    return [norm(b.querySelector(".row-mid b")), own || !dayTime ? line : `${line} · ${dayTime}`, norm(b.querySelector(".row-end"))].join(" | ");
-  });
-};
-const row = (sym: string) => all<HTMLButtonElement>("ul.act-rows button.row").find((b) => (b.textContent ?? "").includes(sym))!;
-const chip = (label: string) => all<HTMLButtonElement>("button.chip-btn").find((b) => norm(b) === label)!;
+const rows = () => all<HTMLButtonElement>(".act-days button.lc-row")
+  .map((b) => [norm(b.querySelector(".lc-words b")), norm(b.querySelector(".sp-one")), norm(b.querySelector(".sp-end"))].join(" | "));
+/** The rows with New York's time, as the audit's list has it. */
+const timedRows = () => rows().map((r) => { const m = /(\d\d):(\d\d)( ET)?$/.exec(r)!; return [r.slice(0, m.index).trim(), m[3] ? `${m[1]}:${m[2]}` : etOf(m[1], m[2])]; }).map(([r, t]) => r.replace(/ \| ([^|]*)$/, ` · ${t} ET | $1`));
+const etOf = (h: string, m: string) => `${String((Number(h) + 24 - 6) % 24).padStart(2, "0")}:${m}`;
+const row = (sym: string) => all<HTMLButtonElement>(".act-days button.lc-row").find((b) => (b.textContent ?? "").includes(sym))!;
+const chip = (label: string) => all<HTMLButtonElement>(".act-tools button").find((b) => norm(b) === label)!;
 const sheet = () => norm(q('[role="dialog"]'));
 const etMin = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso));
 
@@ -109,7 +100,7 @@ describe("Activity: every sale, at the broker's time (#884)", () => {
     await start(TAPE);
     await activate(chip("Orders"));
     const seen = timedRows().map((r) => {
-      const m = r.match(/^(Bought|Sold) (\w+) \| (\d+) shares? at \$([\d.]+)(?: average)? · (?:.* · )?\d\d:\d\d \((\d\d:\d\d) ET\) \|/);
+      const m = r.match(/^(Bought|Sold) (\w+) \| (\d+) shares? at \$([\d.]+)(?: average)? · (?:.* · )?(\d\d:\d\d) ET \|/);
       expect(m, r).not.toBeNull();
       return `${m![2]} ${m![1] === "Sold" ? "sell" : "buy"} ${m![3]} ${m![4]} ${m![5]}`;
     }).sort();
@@ -129,7 +120,7 @@ describe("Activity: every sale, at the broker's time (#884)", () => {
   it("a sale the watchdog made is listed under Buys & sells from kb_health, before 0056, with its reason and time", async () => {
     await start(TAPE, [WD]);
     await activate(chip("Orders"));
-    expect(rows()[0]).toBe("Sold BIIB | 11 shares at $264.20 · closed by the backup guard while kaibo was down · 21:31 (15:31 ET) | $2,906.20");
+    expect(rows()[0]).toBe("Sold BIIB | 11 shares at $264.20 · closed by the backup guard while kaibo was down | $2,906.20 21:31");
     await activate(row("BIIB"));
     expect(sheet()).toContain("Why it soldclosed by the backup guard while kaibo was down");
     expect(sheet()).toContain("Filled at the broker Mon 30 Nov 15:31:02 ET (21:31:02 CET)");
@@ -146,13 +137,13 @@ describe("Activity: every sale, at the broker's time (#884)", () => {
   it("a fail-safe stop's fill says so, whatever the decision said for the stock", async () => {
     await start([DM, ...TAPE]);
     await activate(chip("Orders"));
-    expect(rows()[0]).toBe("Sold TMO | 4 shares at $615.10 · last-resort stop filled while kaibo was down · 20:02 (14:02 ET) | $2,460.40");
+    expect(rows()[0]).toBe("Sold TMO | 4 shares at $615.10 · last-resort stop filled while kaibo was down | $2,460.40 20:02");
   });
 
   it("a row without the broker's time keeps the booking time and its sheet says which it is", async () => {
     const old = fill({ side: "sell", symbol: "XOM", qty: 16, venue_px: 158.86, ts: "2026-11-25T20:52:10Z", exit_reason: "trend" });
     await start([old]);
-    expect(rows()[0]).toContain("· 21:52 (15:52 ET) |");
+    expect(rows()[0]).toMatch(/ 21:52$/);
     await activate(row("XOM"));
     expect(sheet()).toContain("Booked by kaibo Wed 25 Nov 21:52 (15:52 ET). The broker's own fill time was not sent with this row");
     expect(sheet()).not.toContain("Filled at the broker");

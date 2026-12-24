@@ -1,4 +1,5 @@
 // v4 PR 5 (docs/design/mobile_first_v4.md, "Engine", "Go / no-go", "Report", "Trade detail") and the Activity trim.
+import { PK } from "./profiles/rpc";
 import { describe, expect, it, vi } from "vitest";
 import type { GateResp, Health as HealthResp, Heartbeat, LlmBudget, TapeItem, TradeDetail } from "./lib/api";
 import { Health } from "./pages/Safety";
@@ -27,17 +28,17 @@ const budget: LlmBudget = { day: "2026-11-16", day_usd: 0, month_usd: 0, state: 
 describe("Engine: status first", () => {
   it("the status, the halt row, four safety checks, today, and Technical details behind one row", () => {
     const html = render(<Health />, { ctx, seeds: [{ key: ["health"], data: health }, { key: ["llm_budget"], data: budget },
-      { key: ["deadman_state"], data: deadmanReady }] });
+      { key: ["deadman_state"], data: deadmanReady }, { key: PK.run(ctx.run.id), data: null }] });
     const t = text(html);
-    // N1: the trading-state line sits under the headline (this heartbeat has no `lease`: not "Buying", said honestly)
-    expect(t).toMatch(/^Safety Halted: Engine halted entries for today\. Running Trading: Holding — lease not reported · reason not reported Engine halted entries for today Controls /);
+    // the owner's page of 22 Dec 2026: the status card with its three facts, what needs a look, the controls, the checks
+    expect(t).toMatch(/^Safety Halted Engine halted entries for today\. Run started .* Next decision .* Last check-in .* Pause buying /);
     // #1322: Engine is Safety: one status sentence, then the controls moved from Run & settings, before the checks
     // W-3: the row says "Running", not the heartbeat's raw `state` ("trading": the retired intraday entry window)
-    expect(t).toContain("Safety checks kaibo Running OK Backup guard watching"); // S7-11: the host name is in the sheet, not on the row
-    expect(t).toContain("Last-resort stop Ready");
-    expect(t).toContain("Paper account Clean");
-    expect(t).toContain("Today Rule The ten-year test"); // #1334 b: no day-scan row; S7-8 (#1648): no experiment row
-    expect(html).toMatch(/<details class="acc"><summary><span class="acc-title">Technical details<\/span>/);
+    expect(t).toContain("Backup guard Cancels buys if kaibo goes quiet"); // S7-11: the host name is in the sheet, not on the row
+    expect(t).toContain("Last-resort stop Same, even with the Mac off Ready");
+    expect(t).toContain("Paper account Holds only what kaibo placed Clean");
+    expect(t).toContain("Rule What it does and its record"); // #1334 b: no day-scan row; S7-8 (#1648): no experiment row
+    expect(html).toMatch(/<button type="button" class="lc-row" aria-expanded="false">.*Technical details/);
   });
 });
 
@@ -67,11 +68,11 @@ describe("Trade detail: the result first, detail in accordions", () => {
     const at = { path: "/positions/7?tab=gate", route: "/positions/:id", seeds: [{ key: ["trade", "7"], data: d }], ctx };
     const html = render(<TradeDetailPage />, at);
     const t = text(html);
-    expect(t).toContain("Why it closed stop hit");
-    expect(t).toContain("Rule Trend momentum Experiment · failed the ten-year test · paper only");
-    expect(t).toContain("Stop · target $140.00 · $170.00");
-    expect(html).toContain('<details class="acc" open="" id="trade-gate">');
-    expect(html).toMatch(/<details class="acc" id="trade-room">/);
+    expect(t).toContain("Why it closed Stop hit.");
+    expect(t).toContain("Trend momentum Experiment · failed the ten-year test · paper only");
+    expect(html).toContain("stop $140.00, target $170.00"); // the price picture, in words
+    expect(html).toContain('<details class="sp-fold" open="" id="trade-gate">');
+    expect(html).toMatch(/<details class="sp-fold" id="trade-room">/);
   });
 });
 
@@ -84,6 +85,6 @@ describe("Activity: the label once in full, no tag on every row (#1325)", () => 
     expect(html).not.toContain('class="row-tag"');
     expect(text(html)).not.toContain("Experiment: failed the ten-year test");
     expect(html).toContain('aria-label="Activity · Trend momentum: Experiment: failed the ten-year test"');
-    expect(html).toContain('class="chips chips-scroll"');
+    expect(html).toContain('class="act-tools"');
   });
 });

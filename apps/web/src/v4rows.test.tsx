@@ -8,10 +8,16 @@ import { parseBook } from "./lib/book";
 import { HomeStatus } from "./components/StatusRows";
 import { Positions } from "./pages/Positions";
 import { Tape } from "./pages/Activity";
-import { Live } from "./pages/Home";
+import { Live, loadLow } from "./pages/Home";
 import mainSrc from "./main.tsx?raw";
+import appCss from "./app.css?raw";
+import positionsCss from "./pages/positions.css?raw";
+import activityCss from "./pages/activity.css?raw";
+import resultsCss from "./pages/results.css?raw";
+import tonesCss from "./components/tones.css?raw";
 import { RAW_BOOK, RAW_EMPTY_BOOK } from "./pages/testkit-book";
 import { ctxFor, emptyOverview, glitches, paperRun, render, text } from "./pages/testkit";
+await loadLow(); // Home's second file, as on a page that has settled
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
 
@@ -28,27 +34,33 @@ const book = (raw: unknown) => ({ key: ["book", 1], data: parseBook(raw, 1) });
 describe("Positions (v4, Holdings folded in)", () => {
   it("open: the day's positions and the multi-day book as rows, biggest first, with invested and share of the pot", () => {
     // the pot is the marked book's close_equity (equity_reported), here set to the run's 10,070
-    const html = render(<Positions />, { ctx: ctxFor(run, { overview: ov() }), seeds: [book({ ...RAW_BOOK, mtm: { ...RAW_BOOK.mtm, equity_reported: 10070 } })] });
+    const html = render(<Positions />, { ctx: ctxFor(run, { overview: ov() }), seeds: [book({ ...RAW_BOOK, mtm: { ...RAW_BOOK.mtm, equity_reported: 10070 } }), { key: ["runProfile", 1], data: null }] });
     const t = text(html);
-    expect(t).toContain("Portfolio 5 open · $5,121.70 invested · 51% of the pot");
-    expect(t).toContain("NVDA 10 shares · in at $200.00 $2,070.00 +$70.00");
-    // S7-19 (#1655): the company's name leads the grey line
-    expect(t).toContain("AAPL Apple · Trend momentum · 4 shares · 51 days");
-    // S7-19 / S7-21: the rows and the table come before the book's checks and the sector weights
-    expect(html.indexOf('class="rows pos-rows"')).toBeLessThan(html.indexOf("Safety stops"));
-    expect(html.indexOf('class="list pos-table"')).toBeLessThan(html.indexOf("By sector"));
+    expect(t).toContain("Portfolio 5 open · $5,121.70 invested");
+    expect(t).toContain("NVIDIA NVDA · 10 shares · in at $200.00 $2,070.00 +$70.00");
+    // S7-19 (#1655): the company's name leads; how long it is held is in its sheet
+    expect(t).toContain("Apple AAPL · Trend momentum · 4 shares");
+    // S7-21: the limits are said once, under the ring
+    expect(t).toMatch(/Largest sector: .+% of 40% allowed · Largest stock: \w+ [\d.]+% of \d+% allowed/);
+    // a Custom run's own caps; while the profile is not read, no limit is named
+    const line = (seeds: Parameters<typeof render>[1]) => /Largest sector: [^·]+ · Largest stock: \w+ [\d.]+%( of \d+% allowed)?(, its limit is off)?/.exec(text(render(<Positions />, seeds)))![0];
+    const at = (...more: { key: unknown[]; data: unknown }[]) => ({ ctx: ctxFor(run, { overview: ov() }), seeds: [book(RAW_BOOK), ...more] }) as never;
+    expect(line(at())).not.toMatch(/allowed|limit/);
+    expect(line(at({ key: ["runProfile", 1], data: { run_id: 1, profile: { id: 4, kind: "custom", name: "Mine", current: { settings: { max_name_pct: 25, max_sector_pct: false }, effective: {}, nets_off: [], market_filter_off: false } } } })))
+      .toMatch(/^Largest sector: .+%, its limit is off · Largest stock: \w+ [\d.]+% of 25% allowed$/);
     expect(t).not.toContain("is an experiment"); // S7-8 (#1648): said once, on Home and Rule; the header pill opens it here
-    expect(t).toContain("2 of 3 in place · COST being placed again · 1 sold by the rule's list instead"); // the strip: ZZZQ (trend_momentum) has no stop by design
+    // owner, 23 Dec 2026: Safety says that stops and books are well; here they show only when something is wrong
+    expect(html).not.toMatch(/book-strip|Safety stops|Match the broker/);
     // #1324: the rows stay for phones; from 761 px the same holdings are a table (CSS shows one of the two)
-    expect(html).toContain('<ul class="rows pos-rows" aria-label="Open now">');
+    expect(html).toContain('<ul class="lc" aria-label="Open now">');
     expect(html).toContain('<table class="list pos-table" aria-label="Open positions">');
-    expect((html.match(/class="row"/g) ?? []).length).toBe(5);
+    expect((html.match(/class="sp-end num"/g) ?? []).length).toBe(5);
     expect(glitches(html)).toEqual([]);
   });
   it("empty: nothing held, in words", () => {
     const t = text(render(<Positions />, { ctx: ctxFor(run, { overview: ov({ ledger: null }) }), seeds: [book(RAW_EMPTY_BOOK)] }));
-    expect(t).toContain("Portfolio 0 open");
-    expect(t).toContain("Nothing held right now.");
+    expect(t).not.toMatch(/0 open|Nothing held/); // #1971: no close booked yet
+    expect(t).toContain("show here once this run's first close is booked.");
   });
   it("/holdings and /trades lead to Positions", () => {
     expect(mainSrc).toContain('<Route path="holdings" element={<Navigate to="/positions" replace />} />');
@@ -73,7 +85,7 @@ describe("Activity (v4)", () => {
     expect(t).toContain("Sold NVDA 5 shares at $142.18 · target reached");
     expect(t).not.toContain("Experiment: failed the ten-year test"); // S7-8 (#1648): no banner row on Activity
     expect(t).toContain("+$38.20");
-    expect(t).toContain("Skipped AMD the company had news in the last 24 hours");
+    expect(t).toContain("Skipped AMD The company had news in the last 24 hours");
     expect(t).toContain("3 losses in a row: 60-minute pause");
     expect(t).not.toContain("TSLA");
     expect(t).toContain("Test only · 1");
@@ -87,8 +99,8 @@ describe("Home fixes (Product, 16 Nov 2026)", () => {
     const o = ov({ heartbeat: beat({ experiments: [EXP], multi_day: { book: "open", rules: { trend_momentum: {
       note: "no decision today: daily store not refreshed (see logs/fetch_daily.log)" } } } }) });
     const html = renderToStaticMarkup(<MemoryRouter><HomeStatus run={run} overview={o} engineLive book={undefined} risk={undefined} /></MemoryRouter>);
-    expect(html).toMatch(/class="status-row warn"[^>]*><span class="status-text">No decision today: Trend momentum skipped its decision/);
-    expect(html.indexOf("No decision today")).toBeLessThan(html.indexOf("Experiment: failed the ten-year test"));
+    expect(html).toMatch(/class="status-row warn"[^>]*>.*?<b>No decision today<\/b><span class="muted">Trend momentum skipped its decision/);
+    expect(html.indexOf("No decision today")).toBeLessThan(html.indexOf("Failed the ten-year test"));
     const yet = ov({ heartbeat: beat({ multi_day: { book: "open", rules: { trend_momentum: { note: "no decision yet: the first one is taken after a close" } } } }) });
     expect(renderToStaticMarkup(<MemoryRouter><HomeStatus run={run} overview={yet} engineLive book={undefined} risk={undefined} /></MemoryRouter>))
       .not.toContain("skipped its decision");
@@ -101,4 +113,16 @@ describe("Home fixes (Product, 16 Nov 2026)", () => {
     expect(html).toContain(`aria-label="Pot ${hero} versus SPY`);
     expect(html).toContain(">Pot $10,070 now<");
   });
+});
+
+// owner, 22 Dec 2026: "remove the gradient background from this table. it can stay grey"
+it("a list's row is plain: no stock tint, no tone fill behind it; the tile, the icon and the figures keep their colour", () => {
+  const css = [appCss, positionsCss, activityCss, resultsCss, tonesCss].join("\n").replace(/\/\*[\s\S]*?\*\//g, "");
+  // a rule whose last part is the row itself, with its states and classes; not a figure or a tile inside it
+  const isRow = /(\.(hold-row|row|res-week)|pos-table tbody tr)([.:][\w-]+(\([^)]*\))?)*\)?$/;
+  let seen = 0;
+  for (const [, sel, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) if (sel.split(/,(?![^(]*\))/).some((x) => isRow.test(x.trim()))) {
+    seen++; expect(body, sel.trim()).not.toMatch(/gradient|var\(--(tint|\w+-tint|f|t)\b/);
+  }
+  expect(seen).toBeGreaterThan(5);
 });

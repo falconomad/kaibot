@@ -4,14 +4,15 @@
 // Data, all from answers that exist today (until kb_results, #1349, is applied):
 // - kb_equity_series (lib/book.parseSeries): one close per session; with lib/book.mtmCurve the same amount in SPY.
 // - kb_overview.daily[].spy_ret: SPY's return per session.
-// - kb_tape fills (paged with p_before): the orders of each week, one row per order (fills grouped by client order id).
+// - kb_results_orders (migration 0100, #1639): the run's orders, one row per order. While it is not in the database, the
+//   same rows are made here from the kb_tape fills (paged with p_before, grouped by client order id).
 // - kb_book_closed (lib/multiday.parseSold): the result of each sale.
 // - kb_book at the period's start and at the latest close: what each stock added in the period.
 // Nothing here invents a figure: a value the sources do not give is null and the page prints "—" or says why.
 import type { Daily, TapeItem } from "./api";
 import type { Book, SeriesPoint } from "./book";
 import { mtmCurve } from "./book";
-import { signedMoney } from "./fmt";
+import { moneySign, signedMoney } from "./fmt";
 import { addDays, isTradingDay } from "./nyse";
 import { NAME } from "../brand/brand";
 import type { Sold } from "./multiday";
@@ -133,7 +134,7 @@ export function periods(all: Point[], runStart: string | null, today = nyToday()
   const name = mondayOf(today) > mon ? "Last week" : "This week";
   const weekLabel = last >= weekEnd(last) ? `${name} · ${wdm(week.pts[0]?.session ?? mon)}–${wdm(last)}` : `${name} · ${span(week.pts[0]?.session ?? mon, last)} · so far`;
   const m = utc(last);
-  const monthLabel = `${MONTHS_LONG[m.getUTCMonth()]} · ${month.pts.length} session${month.pts.length === 1 ? "" : "s"} so far`;
+  const monthLabel = `${MONTHS_LONG[m.getUTCMonth()]} · ${month.pts.length} session${month.pts.length === 1 ? "" : "s"}${today.slice(0, 7) > last.slice(0, 7) ? "" : " so far"}`;
   const first = runStart ?? all[0].session;
   const early = all.length < 5;
   return [
@@ -166,7 +167,13 @@ export interface Order {
 }
 const STOP_REASONS = new Set(["stop", "failsafe_stop"]);
 
-export function ordersFrom(tape: TapeItem[], sold: Sold[] = []): Order[] {
+/** One order as kb_results_orders gives it (migration 0100), before the closed book fills what the fills do not say. */
+export interface OrderRow {
+  key: string; session: string; side: "buy" | "sell"; symbol: string; qty: number; avg_px: number; pnl_usd: number | null; reason: string | null;
+}
+
+/** The orders of the run's fills: what kb_results_orders does in the database (keep both the same). */
+export function groupFills(tape: TapeItem[]): OrderRow[] {
   const by = new Map<string, { fills: Fill[]; session: string }>();
   for (const t of tape) {
     if (t.kind !== "fill" || !(t.qty > 0) || !Number.isFinite(t.venue_px)) continue;
@@ -176,7 +183,7 @@ export function ordersFrom(tape: TapeItem[], sold: Sold[] = []): Order[] {
     g.fills.push(t);
     by.set(key, g);
   }
-  const out: Order[] = [];
+  const out: OrderRow[] = [];
   for (const [key, { fills, session }] of by) {
     const f0 = fills[0];
     const qty = fills.reduce((a, f) => a + f.qty, 0);
@@ -186,19 +193,35 @@ export function ordersFrom(tape: TapeItem[], sold: Sold[] = []): Order[] {
     if (f0.side === "sell") {
       const own = fills.filter((f) => f.pnl_usd !== null && f.pnl_usd !== undefined);
       if (own.length === fills.length) pnl = own.reduce((a, f) => a + (f.pnl_usd as number), 0);
-      else pnl = sold.find((s) => s.symbol === f0.symbol && s.closed === session)?.pnl ?? null;
     }
-    out.push({ key, session, side: f0.side, symbol: f0.symbol, qty, avgPx, pnl,
-      reason: reason ?? (f0.side === "sell" ? sold.find((s) => s.symbol === f0.symbol && s.closed === session)?.reason ?? null : null),
-      stop: STOP_REASONS.has(reason ?? "") });
+    out.push({ key, session, side: f0.side, symbol: f0.symbol, qty, avg_px: avgPx, pnl_usd: pnl, reason });
   }
-  return out.sort((a, b) => a.session.localeCompare(b.session) || (a.side === b.side ? a.symbol.localeCompare(b.symbol) : a.side === "sell" ? -1 : 1));
+  return out;
+}
+
+/** The page's orders, oldest first, sales before buys: a sale without its own result or reason takes the closed book's. */
+export function ordersOf(rows: OrderRow[], sold: Sold[] = []): Order[] {
+  return rows.map((r): Order => {
+    const closed = r.side === "sell" ? sold.find((s) => s.symbol === r.symbol && s.closed === r.session) : undefined;
+    return { key: r.key, session: r.session, side: r.side, symbol: r.symbol, qty: r.qty, avgPx: r.avg_px,
+      pnl: r.pnl_usd ?? closed?.pnl ?? null, reason: r.reason ?? closed?.reason ?? null, stop: STOP_REASONS.has(r.reason ?? "") };
+  }).sort((a, b) => a.session.localeCompare(b.session) || (a.side === b.side ? a.symbol.localeCompare(b.symbol) || a.key.localeCompare(b.key) : a.side === "sell" ? -1 : 1));
+}
+
+/** #1639: the run's orders in one call. No list (null: the function is not in the database yet): the tape is paged as before.
+ *  Any other failure stays an error. `complete` is false only when the paging stopped at its cap. */
+export async function runOrders(rpc: () => Promise<unknown>, tape: (before?: string) => Promise<TapeItem[]>, from: string):
+  Promise<{ rows: OrderRow[]; complete: boolean }> {
+  const got = await rpc();
+  if (Array.isArray(got)) return { rows: got as OrderRow[], complete: true };
+  const t = await tapeSince(tape, from);
+  return { rows: groupFills(t.items), complete: t.complete };
 }
 
 // ---------------------------------------------------------------- weeks
 
 export const arrowMoney = (v: number | null | undefined) =>
-  v === null || v === undefined ? "—" : `${v > 0 ? "▲ " : v < 0 ? "▼ " : ""}${signedMoney(v)}`;
+  v === null || v === undefined ? "—" : `${["▼ ", "", "▲ "][moneySign(v) + 1]}${signedMoney(v)}`;
 export const arrowPct = (v: number | null | undefined, dp = 1) => {
   if (v === null || v === undefined || !Number.isFinite(v)) return "—";
   const r = Number(v.toFixed(dp));
@@ -234,22 +257,25 @@ export interface Week {
 
 const said = (v: number) => `${v >= 0 ? "up" : "down"} ${Math.abs(Number(v.toFixed(1)))} per cent`;
 
-/** One row per Mon–Fri week with a close, newest first. `soFar`: the latest week before its Friday. */
-export function weeks(all: Point[], start: number, orders: Order[]): Week[] {
+/** One row per Mon–Fri week with a close, newest first. `soFar`: the latest week before its Friday. `orders` null: not read (yet, or it
+ *  `failed`), and a week says so instead of "no orders"; so do the weeks before `since`, the oldest order read when not all were. */
+export function weeks(all: Point[], start: number, orders: Order[] | null, failed = false, since = ""): Week[] {
   const groups = new Map<string, Point[]>();
   for (const p of all) groups.set(mondayOf(p.session), [...(groups.get(mondayOf(p.session)) ?? []), p]);
-  const out: Week[] = [];
+  const out: Week[] = [], last = all.at(-1)?.session ?? "";
   for (const [monday, days] of groups) {
+    const missing = !!orders && !!since && monday < mondayOf(since), notRead = failed || missing;
+    const unread = orders && !missing ? null : notRead ? "Orders not loaded" : "Orders loading";
     const i = all.indexOf(days[0]);
     const prev = i > 0 ? all[i - 1] : null;
     const fig = figures(days, prev, start)!;
-    const os = orders.filter((o) => mondayOf(o.session) === monday);
+    const os = (orders ?? []).filter((o) => mondayOf(o.session) === monday && o.session <= last); // W9-6: the row and the fact "Orders" count to the same close
     const sold = os.filter((o) => o.side === "sell").length, bought = os.filter((o) => o.side === "buy").length;
     const soFar = monday === mondayOf(all[all.length - 1].session) && fig.to < weekEnd(fig.to); // W6-30: a short week ends early
     const sellNames = [...new Set(os.filter((o) => o.side === "sell").map((o) => o.symbol))];
-    const orderSaid = !os.length ? "no orders" : [sold ? `sold ${sellNames.length <= 3 ? sellNames.join(" and ") : `${sold} stocks`}` : "",
+    const orderSaid = unread ? unread.toLowerCase() : !os.length ? "no orders" : [sold ? `sold ${sellNames.length <= 3 ? sellNames.join(" and ") : `${sold} stocks`}` : "",
       bought ? `bought ${bought} stock${bought === 1 ? "" : "s"}` : ""].filter(Boolean).join(", ");
-    out.push({ monday, fig, days, prev, orders: os, sold, bought, sentence: weekSentence(os), soFar,
+    out.push({ monday, fig, days, prev, orders: os, sold, bought, sentence: unread ? `${unread}${notRead ? "." : "…"}` : weekSentence(os), soFar,
       said: `Week of ${spanSaid(fig.from, fig.to)}${soFar ? " so far" : ""}, pot ${said(fig.potPct)}, SPY ${said(fig.spyPct)}, ${orderSaid}` });
   }
   return out.reverse();

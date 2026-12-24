@@ -2,9 +2,8 @@
 // no figure about the past or the future is attached to any of them (C.md: "Our templates must carry no performance
 // figure"), and starting from one makes an ordinary draft, every field marked "suggested". Testing it still uses one
 // of the month's tests, like any rule. "Like the rule that trades today" is the closest the rule card can write
-// Trend momentum (docs/prereg/trend_momentum.md; lib/rule.ts ruleLines), and says what it leaves out.
-import { DEFAULT_FIELDS, normalise, sentence, type RuleFields } from "./rules";
-import type { DraftKey } from "./ruleDraft";
+// Trend momentum (docs/prereg/trend_momentum.md; lib/rulesview.ts currentRuleRows), and says what it leaves out.
+import { DEFAULT_FIELDS, normalise, type RuleFields } from "./rules";
 
 export interface Template {
   id: string;
@@ -36,12 +35,3 @@ export const TEMPLATES: Template[] = [
   t("six_month", "6-month trend, weekly", "The biggest risers of the past six months, looked at every week.",
     { signals: ["mom_6_1"], enterN: 20, stayM: 40, cadence: "weekly", weekday: 2 }),
 ];
-
-export const templateOf = (id: unknown): Template | null => TEMPLATES.find((x) => x.id === id) ?? null;
-
-/** The fields an example fills, each marked "suggested" until the owner changes it. "Why should this work?" is left
- *  for her own words: it is the idea of her written test plan. */
-export const TEMPLATE_KEYS: DraftKey[] = ["name", "universe", "signals", "holds", "cadence", "filter"];
-
-/** The example's card, in words: its sentence (the same as the freeze sheet's). */
-export const templateLine = (x: Template) => sentence(x.fields);

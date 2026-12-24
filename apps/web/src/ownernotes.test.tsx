@@ -11,8 +11,10 @@ import { engineChip } from "./components/Shell";
 import { tradingState } from "./lib/tradingstate";
 import { HaltChip, HaltSheetBody } from "./components/HaltChip";
 import { HowItDecides } from "./pages/HowItDecides";
+import { steps } from "./lib/helpwords";
+import { UNKNOWN_STOPS } from "./lib/stopfacts";
 import { More } from "./pages/More";
-import { Live } from "./pages/Home";
+import { Live, loadLow } from "./pages/Home";
 import { Tape } from "./pages/Activity";
 import SinceLastLook from "./components/SinceLastLook";
 import { ROUTE_LOADERS } from "./routes";
@@ -23,6 +25,7 @@ import positionsSrc from "./pages/Positions.tsx?raw";
 import mainSrc from "./main.tsx?raw";
 import sinceCss from "./components/since.css?raw";
 import chipCss from "./components/haltchip.css?raw";
+await loadLow(); // Home's second file, as on a page that has settled
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
 
@@ -98,7 +101,7 @@ describe("N9: the database out of reach is its own state", () => {
   const net = new TypeError("Failed to fetch");
   it("connection errors are; answers from the database are not", () => {
     for (const e of [net, new Error("TypeError: Load failed"), { message: "fetch failed" }, { message: "", code: "PGRST002" },
-      { message: "x", code: "08006" }, { message: "x", code: "57P01" }, new Error("HTTP 503"), new Error("Bad Gateway"), new Error("canceling statement due to statement timeout")])
+      { message: "x", code: "08006" }, { message: "x", code: "57P01" }, { message: "x", code: "PGRST001" }, new Error("HTTP 503"), new Error("Bad Gateway"), new Error("canceling statement due to statement timeout")])
       expect(dbUnreachable(e), JSON.stringify(e) + String(e)).toBe(true);
     for (const e of [Object.assign(new Error("permission denied for function"), { code: "42501" }), { message: "x", code: "PGRST202" },
       new Error("not authorised"), null, undefined, 42])
@@ -110,7 +113,7 @@ describe("N9: the database out of reach is its own state", () => {
     expect(html).toContain('data-state="db-unreachable"');
     const t = text(html);
     expect(t).toContain(`${DB_DOWN}.`);
-    expect(t).toContain("The run overview couldn't load. This is the connection to the database, not the engine. The engine runs on its own.");
+    expect(t).toContain("The run overview couldn't load. This is the database, not the engine. The engine runs on its own.");
     expect(t).not.toMatch(/stop/i);
     expect(t).toContain("Try again");
   });
@@ -120,7 +123,9 @@ describe("N9: the database out of reach is its own state", () => {
     expect(t).not.toContain(DB_DOWN);
   });
   it("the shell shows a strip when the overview fails at the connection with older figures on screen", () => {
-    expect(shellSrc).toContain("{o && overview.isError && dbUnreachable(overview.error) && (");
+    // the overview at the connection, or (audit 8, W8-1) the list of runs that could not be read again
+    expect(shellSrc).toContain("const dbDown = !!o && overview.isError, answered = dbDown && !dbUnreachable(overview.error);");
+    expect(shellSrc).toContain("const gone = dbDown ? overview.error : runs.isError ? runs.error : null;");
     expect(shellSrc).toContain('<div className="riskstrip warn db-down" role="status">');
   });
 });
@@ -162,7 +167,7 @@ describe("N10: since you last looked", () => {
     const tape = [fill(40, "sell", "NVDA"), fill(41, "sell", "AVGO"), fill(42, "buy", "LLY"), fill(-1, "buy", "OLD"), sig(43, "COST", true), sig(44, "CAT", false)];
     const d = digest(T0, events, tape, 1);
     expect(d.lines.map((l) => l.text)).toEqual([
-      "Halt: Daily stop: everything sold and halted for today (2 times)",
+      "Halt: Daily stop: buying halted for today; the stop itself sells nothing (2 times)",
       "A command from the dashboard was refused by kaibo",
       "Order left by a crash taken back", // worth knowing, not a warning: after the warnings
       "Bought LLY", // buys and sells newest first
@@ -199,7 +204,7 @@ describe("N10: since you last looked", () => {
       const html = render(<SinceLastLook run={run} />, { seeds });
       const t = text(html);
       expect(t).toContain("Since you last looked");
-      expect(t).toContain("Halt: Daily stop: everything sold and halted for today");
+      expect(t).toContain("Halt: Daily stop: buying halted for today; the stop itself sells nothing");
       expect(t).toContain("Sold NVDA");
       expect(html).toContain('href="/activity?show=orders&amp;at=');
       expect(html).toContain('class="since-row red"');
@@ -211,7 +216,7 @@ describe("N10: since you last looked", () => {
     it("Home loads it lazily, in a boundary of its own, for a live paper run", async () => {
       const src = (await import("./pages/Home.tsx?raw")).default;
       expect(src).toContain('const SinceLastLook = lazy(() => import("../components/SinceLastLook"));');
-      expect(src).toContain('<ErrorBoundary name="Since you last looked" compact><Suspense fallback={null}><SinceLastLook run={run} /></Suspense></ErrorBoundary>');
+      expect(src).toContain('<ErrorBoundary name="Since you last looked" compact><Suspense fallback={<Holding />}><SinceLastLook run={run} /></Suspense></ErrorBoundary>');
       expect(sinceCss).toContain("min-height: 48px");
     });
   });
@@ -236,13 +241,14 @@ describe("How kaibo decides", () => {
   it("a page in plain words, lazy, reached from More and Home's details", () => {
     const t = text(renderToStaticMarkup(<MemoryRouter><HowItDecides /></MemoryRouter>));
     expect(t).toContain("How kaibo decides");
-    for (const s of ["A language model never picks a stock, a price, a size, a stop or the moment to sell.", "It may hold back a buy or halve it, and nothing else.",
-      "Paper trading only"]) expect(t).toContain(s);
+    const full = [t, ...steps(UNKNOWN_STOPS).flatMap((x) => x.p)].join(" "); // the full text is a tap away
+    for (const s of ["A language model never picks a stock, a price, a size, a stop or the moment to sell.", "For now it only watches: the plan and the orders are the same with it or without it.",
+      "Paper trading only"]) expect(full).toContain(s);
     // W-2 (third audit): no stop order is stated as a fixed fact. Without the book (as here) the page says it does not
     // know; what it says with a book is in stopfacts.test.tsx.
-    expect(t).toContain("This page could not read the holdings just now, so it does not say whether stop orders are at the broker.");
-    expect(t).not.toMatch(/Every holding has a safety stop|has a stop order waiting at the broker|The stop stays there/);
-    expect(t).not.toMatch(/\byou should\b|\bgood time to\b|kaibo thinks/i);
+    expect(full).toContain("This page could not read the holdings just now, so it does not say whether stop orders are at the broker.");
+    expect(full).not.toMatch(/Every holding has a safety stop|has a stop order waiting at the broker|The stop stays there/);
+    expect(full).not.toMatch(/\byou should\b|\bgood time to\b|kaibo thinks/i);
     expect(ROUTE_LOADERS["/how"]).toBeTypeOf("function");
     expect(mainSrc).toContain('<Route path="how" element={page("How it decides", <HowItDecides />)} />');
     const more = render(<More />, { path: "/more", route: "/more" });

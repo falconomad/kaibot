@@ -1,20 +1,12 @@
 import { noteServerTime } from "./serverclock";
-import { createClient, type RealtimeChannel, type RealtimeClient } from "./supa";
-import { coerce } from "./coerce";
-import { newKey } from "./intentkey";
-import { parseBook, parseSeries } from "./book";
+import { createClient } from "./supa";
+import { makeApi, optional, rpcOn } from "./apiCore";
 // The stock summary's and the ticker checker's parsers are fetched with the pages that use them (Home's stock sheet,
 // Strategy), not in the first load: a static import here would pull their whole modules into it.
 import { type Marks, parseMarks } from "./marks";
 import { type ExtAnswer, parseExtended } from "./extended";
-import { STREAM_EVENT, STREAM_TOPIC, type Stream, parseStream } from "./stream";
-import type { Chapter, ConfigBody, ConfigResp } from "./config";
-import type { TickerCheck, TickerLists } from "./tickers";
-import type { DeadmanState } from "./deadman";
-// lib/history.ts and lib/invites.ts are read only by pages loaded on demand (My lists, Settings): their parsers are
-// fetched with the answer, not in the first load (size budget, #297).
-const history = () => import("./history");
-export { coerce };
+import { makePrices } from "./pricestream";
+import type { TickerCheck } from "./tickers";
 
 const url = import.meta.env.VITE_SUPABASE_URL as string;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string;
@@ -26,6 +18,7 @@ export interface Run {
   id: number; created_at: string; amount_usd: number; status: string; end_reason: string | null;
   peak_equity: number | null; kind: "paper" | "replay"; label: string | null; level: Level | null;
   started_on: string | null; ended_on: string | null;
+  /** Only this device adds it (lib/commandstore useLiveRun): last read as paused, and a resume may have ended that. */ unsure?: boolean;
 }
 export interface Daily { session: string; pnl: number; pnl_venue: number; pnl_shadow: number; spy_ret: number | null; cash_ret?: number | null; trades: number }
 export interface GateCriterion { value: number | null; limit: number | null; met: boolean | null }
@@ -147,9 +140,6 @@ export interface LlmBudget {
   /** 0026: every AI dollar so far, both ledgers (engine calls and stock summaries), and the summaries' part. */
   lifetime_usd?: number; lifetime_summaries_usd?: number;
 }
-const numValues = (o: Record<string, unknown> | null | undefined) =>
-  Object.fromEntries(Object.entries(o ?? {}).map(([k, v]) => [k, Number(v)]));
-
 /** `accept_reconcile` (M9 1.14, migration 0037): payload {reason, shown}, see lib/reconcile.ts. */
 export type CommandKind = "pause" | "resume" | "flatten_and_stop" | "set_level" | "accept_reconcile";
 export interface Trade {
@@ -165,102 +155,15 @@ export interface TradeDetail {
   fills: { ts: string; side: string; qty: number; venue_px: number; shadow_px: number; fees: number }[];
 }
 
-async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
-  const { data, error } = await supa.rpc(fn, args);
-  if (error) throw Object.assign(new Error(error.message), { code: error.code, hint: error.hint });
-  return data as T;
-}
-
-/** An RPC that may not be in production yet: a missing function is "not yet" (null), any other error stays an error. */
-async function optional<T>(call: () => Promise<T>): Promise<T | null> {
-  try { return await call(); } catch (e) {
-    const x = e as { code?: string; message?: string };
-    if (x?.code === "PGRST202" || x?.code === "42883" || /could not find the function|function .* does not exist/i.test(String(x?.message ?? ""))) return null;
-    throw e;
-  }
-}
-
+const rpc = rpcOn((fn, args) => supa.rpc(fn, args));
+const core = makeApi((fn, args) => supa.rpc(fn, args));
 /** One RPC that may not be in the database yet (null until it is). For data modules outside the first load, such as
  *  lib/rulesRpc.ts, so their functions stay out of `api` and out of the first screen's bytes (size budget, #297). */
 export const optionalRpc = (fn: string, args?: Record<string, unknown>) => optional(() => rpc<unknown>(fn, args));
 
-// Postgres numerics arrive as strings; coerce the fields we do maths on.
-const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
-/** A number the RPC may not send yet (an older migration): null unless it is a finite number. */
-const optNum = (v: unknown) => { const n = v === null || v === undefined || v === "" ? NaN : Number(v); return Number.isFinite(n) ? n : null; };
-function fixTrade(t: Trade): Trade {
-  return { ...t, qty: Number(t.qty), entry_px: Number(t.entry_px), exit_px: num(t.exit_px), stop_px: num(t.stop_px),
-    target_px: num(t.target_px), risk_usd: num(t.risk_usd), pnl_usd: num(t.pnl_usd) };
-}
-function fixRun(r: Run): Run { return { ...r, amount_usd: Number(r.amount_usd), peak_equity: num(r.peak_equity) }; }
+/** `stopRealtime`: at sign-out or another account (lib/session.ts) every realtime channel is left and its listeners go. */
+export const { prices, stopRealtime } = makePrices(() => supa.realtime());
 
-
-/** The one shared subscription behind api.prices. */
-const PRICES_LEAVE_MS = 2_000;
-const priceStream: {
-  listeners: Set<(s: Stream) => void>; rt: RealtimeClient | null; ch: RealtimeChannel | null; joining: boolean;
-  leaveTimer: ReturnType<typeof setTimeout> | null;
-  /** `joined`: the channel was subscribed once; `down`: it was, and is lost now. */
-  joined: boolean; down: boolean; downs: Set<(down: boolean) => void>;
-} = { listeners: new Set(), rt: null, ch: null, joining: false, leaveTimer: null, joined: false, down: false, downs: new Set() };
-
-function setDown(down: boolean): void {
-  const p = priceStream;
-  if (p.down === down) return;
-  p.down = down;
-  for (const f of [...p.downs]) f(down);
-}
-
-function leavePrices(): void {
-  const p = priceStream;
-  if (p.leaveTimer) { clearTimeout(p.leaveTimer); p.leaveTimer = null; }
-  if (p.ch) { const ch = p.ch; p.ch = null; void p.rt?.removeChannel(ch); }
-  p.joined = false;
-  setDown(false);
-}
-
-/** Sign-out or another account (lib/session.ts): the price channel and every other realtime channel are left, and the
- *  listeners of the account before are dropped, so nothing it subscribed to reaches the next one. */
-export function stopRealtime(): void {
-  const p = priceStream;
-  leavePrices();
-  p.listeners.clear();
-  p.downs.clear();
-  void p.rt?.removeAllChannels().catch(() => []);
-}
-
-async function joinPrices(): Promise<void> {
-  const p = priceStream;
-  p.joining = true;
-  let rt: RealtimeClient;
-  try {
-    // The realtime code is not in the first load (lib/supa.ts): it is fetched here, the first time a page asks for
-    // streamed prices. If that fails the page stays on the 10 s poll, and the next page that asks tries again.
-    rt = p.rt = await supa.realtime();
-    await rt.setAuth().catch(() => {});  // the signed-in session's token, so the owner policy can see who asks
-    // A channel of this topic still leaving (an earlier leave) would be handed back by rt.channel and never join again.
-    const old = rt.getChannels().find((c) => c.topic === `realtime:${STREAM_TOPIC}`);
-    if (old) await rt.removeChannel(old).catch(() => "error");
-  } catch {
-    return;
-  } finally {
-    p.joining = false;
-  }
-  if (!p.listeners.size || p.ch) return;
-  const ch = rt.channel(STREAM_TOPIC, { config: { private: true } });
-  p.ch = ch
-    .on("broadcast", { event: STREAM_EVENT }, (m: { payload?: unknown }) => {
-      const s = parseStream(m.payload);
-      if (s) for (const f of [...p.listeners]) f(s);
-    })
-    .subscribe((status, err) => {
-      if (p.ch !== ch) return;
-      // refused by the owner policy: there is no stream here at all, which is not a stream that dropped
-      if (status === "CHANNEL_ERROR" && /unauthori[sz]ed|denied|policy/i.test(String(err?.message ?? ""))) return leavePrices();
-      if (status === "SUBSCRIBED") { p.joined = true; setDown(false); }
-      else if (p.joined) setDown(true);  // CHANNEL_ERROR, TIMED_OUT or CLOSED after a join; supabase-js joins again
-    });
-}
 
 /** kb_me (migration 0045): who the signed-in account is. */
 export interface Me { owner: boolean; member: boolean; helper: boolean; name: string | null; can_invite: boolean }
@@ -274,113 +177,11 @@ export interface InviteRow { id: number; email: string; created_at: string; expi
   can_revoke?: boolean; revoked_at?: string | null }
 export interface InviteRevoked { id: number; email: string; status: "revoked"; revoked_at: string }
 
-/** Who the signed-in account is (kb_me), after repairing a missing profile (0046's kb_profile_repair, #635): an invited
- * member whose profile was not made at confirmation would otherwise see "Not your dashboard". The repair is asked only
- * for an account that is neither owner, member nor helper; it makes the profile only for a confirmed account with an
- * invite it redeemed. Before 0046 (or if the repair fails) the first answer stands. */
-export async function meRepaired(me: () => Promise<Me | null>, repair: () => Promise<boolean | null>): Promise<Me | null> {
-  const first = await me();
-  if (!first || first.owner || first.member || first.helper) return first;
-  let made: boolean | null = null;
-  try { made = await repair(); } catch { return first; }
-  return made ? (await me()) ?? first : first;
-}
 export interface InviteList { cap: number | null; taken: number | null; invites: InviteRow[] }
 
 
 export const api = {
-  claimOwner: () => rpc<boolean>("kb_claim_owner"),
-  // 0045's invites. Each is null while the migration is not applied (the pages then keep the old behaviour and say so).
-  me: () => optional(() => rpc<Me>("kb_me")),
-  /** kb_me, and a missing profile made first if this account is owed one (0046; see meRepaired). */
-  meAtSignIn: () => meRepaired(() => optional(() => rpc<Me>("kb_me")),
-    () => optional(() => rpc<boolean>("kb_profile_repair"))),
-  inviteCreate: (email: string) => optional(() => rpc<InviteMade>("kb_invite_create", { p_email: email })),
-  inviteCheck: (code: string, email?: string) =>
-    optional(() => rpc<InviteCheck>("kb_invite_check", { p_code: code, p_email: email ?? null })),
-  inviteList: async () => {
-    const raw = await optional(() => rpc<InviteList>("kb_invite_list"));
-    return (await import("./invites")).fixInviteList(raw);
-  },
-  /** 0046 (#635): null while the migration is not applied. */
-  inviteRevoke: (id: number) => optional(() => rpc<InviteRevoked>("kb_invite_revoke", { p_id: id })),
-  // Push notifications (migration 0074, #1233). Each is null until the migration is applied.
-  notifyStatus: async (endpoint?: string | null) => {
-    const s = await optional(() => rpc<Partial<NotifyStatus> | null>("kb_notify_status", { p_endpoint: endpoint ?? null }));
-    if (!s || typeof s !== "object") return null;
-    return { vapid_public: typeof s.vapid_public === "string" && s.vapid_public ? s.vapid_public : null, dry_run: s.dry_run === true,
-      sender_seen: s.sender_seen ?? null, devices: Array.isArray(s.devices) ? s.devices : [], recent: Array.isArray(s.recent) ? s.recent : [] } as NotifyStatus;
-  },
-  notifySubscribe: (s: NotifySubscribe) => optional(() => rpc<{ ok: boolean }>("kb_notify_subscribe", {
-    p_channel: s.channel, p_endpoint: s.endpoint, p_p256dh: s.p256dh, p_auth: s.auth, p_device: s.device, p_categories: s.categories,
-    p_quiet_from: s.quietFrom, p_quiet_until: s.quietUntil, p_tz: s.tz })),
-  notifyUnsubscribe: (endpoint: string) => optional(() => rpc<{ ok: boolean }>("kb_notify_unsubscribe", { p_endpoint: endpoint })),
-  notifyTest: (endpoint: string | null) => optional(() => rpc<{ ok: boolean; devices: number }>("kb_notify_test", { p_endpoint: endpoint })),
-  runs: async () => (await rpc<Run[]>("kb_runs")).map(fixRun),
-  overview: async (run: number) => {
-    const o = await rpc<Overview>("kb_overview", { p_run: run });
-    const ledger = o.ledger ? { ...o.ledger, cash: Number(o.ledger.cash), equity_venue: Number(o.ledger.equity_venue),
-      equity_shadow: Number(o.ledger.equity_shadow) } : null;
-    return { ...o, ledger, run: fixRun(o.run), daily: o.daily.map((d) => ({ ...d, pnl: Number(d.pnl), pnl_venue: Number(d.pnl_venue),
-      pnl_shadow: Number(d.pnl_shadow), spy_ret: num(d.spy_ret) })) };
-  },
-  trades: async (run: number, limit = 50, offset = 0) => {
-    const r = await rpc<{ total: number; rows: Trade[] }>("kb_trades", { p_run: run, p_limit: limit, p_offset: offset });
-    return { total: r.total, rows: r.rows.map(fixTrade) };
-  },
-  trade: async (id: number) => {
-    const r = await rpc<TradeDetail | null>("kb_trade", { p_id: id });
-    return r ? { ...r, trade: fixTrade(r.trade), run: fixRun(r.run), room: r.room ? coerce(r.room) : null } : null;
-  },
-  /** W4-09 (#1189): `idem` is the intent's key (lib/intentkey.ts): a retry or a second click of one intent sends the
-   *  same key, so kb_command queues it once. */
-  command: (kind: CommandKind, payload: Record<string, unknown> = {}, idem: string = newKey()) =>
-    rpc<{ queued: boolean }>("kb_command", { p_kind: kind, p_idem: idem, p_payload: payload }),
-  evidence: async (run: number) => coerce(await rpc<Evidence>("kb_evidence", { p_run: run })),
-  report: async (run: number, session?: string) =>
-    coerce(await rpc<Report>("kb_report", { p_run: run, p_session: session ?? null })),
-  attribution: async (run: number, weeks = 4) => coerce(await rpc<Attribution>("kb_attribution", { p_run: run, p_weeks: weeks })),
-  tape: async (run: number, limit = 100, before?: string) =>
-    coerce(await rpc<TapeItem[]>("kb_tape", { p_run: run, p_limit: limit, p_before: before ?? null })),
-  // #886 (W-12): kb_health's `now` is the database's clock; every heartbeat age is taken against it (lib/serverclock.ts)
-  /** W6-3 / B6-1 (migration 0093): the dead-man's real readiness; null until 0093 is applied. */
-  deadmanState: async () => {
-    const r = await optional(() => rpc<DeadmanState>("kb_deadman_state"));
-    return r ? coerce(r) : null;
-  },
-  health: async () => {
-    const sent = Date.now();
-    const h = coerce(await rpc<Health>("kb_health"));
-    noteServerTime(h?.now, sent, Date.now());
-    return h;
-  },
-  room: async (signal: number) => {
-    const r = await rpc<Room | null>("kb_room", { p_signal: signal });
-    return r ? coerce(r) : null;
-  },
-  roomAb: async (run: number, weeks = 13) => {
-    const r = coerce(await rpc<RoomAB>("kb_room_ab", { p_run: run, p_weeks: weeks }));
-    return { ...r, spend: { ...r.spend, by_purpose: numValues(r.spend?.by_purpose) } };
-  },
-  llmBudget: async () => {
-    const b = coerce(await rpc<LlmBudget>("kb_llm_budget"));
-    return { ...b, by_purpose: numValues(b.by_purpose) };
-  },
-  gate: async (run: number) => rpc<GateResp>("kb_gate_report", { p_run: run }),
-  // M5 config (docs/m5/contract.md). The server validates every save and apply; the UI is bounded so it never trips that.
-  getConfig: async (run: number) => rpc<ConfigResp>("kb_get_config", { p_run: run }),
-  saveConfig: (run: number, body: ConfigBody) =>
-    rpc<{ ok: boolean; draft: { body: ConfigBody; updated_at: string } }>("kb_save_config", { p_run: run, p_body: body }),
-  /** W6-2 (#1576): the caller holds one key per intent, so a retry after a lost answer is applied once. */
-  applyConfig: (run: number, idem: string = newKey()) => rpc<{ version: number; applies_from: string }>("kb_apply_config", { p_run: run, p_idem: idem }),
-  resetConfig: (run: number) => rpc<unknown>("kb_reset_config", { p_run: run }),
-  chapters: async (run: number) => {
-    const r = coerce(await rpc<Chapter[] | null>("kb_chapters", { p_run: run })) ?? [];
-    return r.map((c) => ({ ...c, version: Number(c.version), n_trades: Number(c.n_trades), pnl_usd: Number(c.pnl_usd ?? 0) }));
-  },
-  // S68/S69 custom ticker lists (contract "Custom ticker lists"). kb_delete_ticker_list may not exist in the database
-  // yet (migrations_pending step 1): callers read that with tickers.isMissingFunction and say so in plain words.
-  checkTicker: (symbol: string) => rpc<TickerCheck>("kb_check_ticker", { p_symbol: symbol }),
+  ...core,
   /** The check answered on Vercel (api/check-ticker.ts; migration 0024): reads Alpaca paper (GET only), writes the
    *  answer with the owner-only kb_ticker_check_answer and returns it. Null when it can't answer here (no keys, local
    *  dev, not deployed): the row stays pending for the Mac worker and the caller keeps polling kb_check_ticker. */
@@ -393,32 +194,6 @@ export const api = {
     const { checkerAnswer } = await import("./tickers");
     return checkerAnswer(r.status, type, (type ?? "").includes("application/json") ? await r.json().catch(() => null) : null);
   },
-  tickerLists: async () => {
-    const r = await rpc<TickerLists | null>("kb_ticker_lists");
-    return { max_tickers: Number(r?.max_tickers ?? 40), max_lists: Number(r?.max_lists ?? 20), min_only: Number(r?.min_only ?? 5),
-      lists: Array.isArray(r?.lists) ? r.lists : [] };
-  },
-  saveTickerList: (name: string, symbols: string[]) =>
-    rpc<{ ok: boolean; name: string; symbols: string[] }>("kb_save_ticker_list", { p_name: name, p_symbols: symbols }),
-  deleteTickerList: (name: string) => rpc<{ ok: boolean }>("kb_delete_ticker_list", { p_name: name }),
-  /** #1015 (migration 0062): each ticker's 10-year history download status; null while 0062 isn't applied. */
-  historyStatus: async (symbols: string[]) => {
-    const r = await optional(() => rpc<unknown>("kb_history_status", { p_symbols: symbols }));
-    return r === null ? null : (await history()).parseHistory(r);
-  },
-  /** #1015: "Download 10 years of history for backtesting?" -> Yes. Queues the tickers for the Mac's night job. */
-  requestHistory: async (symbols: string[]) =>
-    (await history()).parseHistory(await rpc<unknown>("kb_request_history", { p_symbols: symbols })),
-  // #130: the multi-day book (0018, contract docs/ops/ledger.md). Parsed defensively in lib/book.ts.
-  book: async (run: number) => parseBook(await rpc<unknown>("kb_book", { p_run: run, p_session: null }), run),
-  /** #1321: the book at one session's close (kb_book's p_session), for what each stock added in a period. */
-  bookAt: async (run: number, session: string) => parseBook(await rpc<unknown>("kb_book", { p_run: run, p_session: session }), run),
-  /** #229 (migration 0020): null while 0020 isn't applied (the function does not exist yet). */
-  multidayPlan: async (run: number) => optional(() => rpc<unknown>("kb_multiday_plan", { p_run: run })),
-  /** #1331 / #1354: one stock's daily closes and 100-day average; null while kb_price_history is not in the database. */
-  priceHistory: async (symbol: string, sessions = 90) => optional(() => rpc<unknown>("kb_price_history", { p_symbol: symbol, p_sessions: sessions })),
-  bookClosed: async (run: number, limit = 50) => optional(() => rpc<unknown>("kb_book_closed", { p_run: run, p_limit: limit })),
-  equitySeries: async (run: number) => parseSeries(await rpc<unknown>("kb_equity_series", { p_run: run, p_from: null, p_to: null })),
   /** Live marks (api/marks.ts): what the paper run holds (its booked book, kb_book) and each stock's price now, from
    *  the data host's IEX snapshots with the data pair (#835; GET only), for the owner, at most once in 10 s. Null when the function cannot answer here (no keys on a preview, local
    *  dev, not deployed, not the owner): the page then keeps the engine's minute ledger and the close marks
@@ -442,27 +217,21 @@ export const api = {
     if (!r.ok || !(r.headers.get("content-type") ?? "").includes("application/json")) return null;
     return parseExtended(await r.json().catch(() => null));
   },
+  /** The main stock news (api/news.ts), unread: lib/headlines.ts parses it. Null when the function cannot answer here. */
+  marketNews: async (): Promise<unknown> => {
+    const token = (await supa.auth.getSession()).data.session?.access_token;
+    if (!token) return null;
+    const r = await fetch("/api/news", { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(8000) });
+    return r.ok && (r.headers.get("content-type") ?? "").includes("application/json") ? r.json() : null;
+  },
   /** Streamed prices (lib/stream.ts, scripts/price_stream.py): joins the private Realtime channel that only the owner
    *  may read (migration 0032) and calls `on` with each message the relay broadcasts, at most one a second. Returns the
    *  function that stops `on`. Every page shares ONE channel (supabase-js hands out one channel per topic, so a page
    *  leaving its own would take the next page's with it); the channel is left 2 s after the last page stops, so a move
    *  between Live and Positions keeps it. Refused (not the owner, 0032 not applied, the relay off): no message comes
    *  and the page stays on the 10 s poll; a refusal leaves the channel, so nothing retries until a page asks again. */
-  prices: (on: (s: Stream) => void, onDown?: (down: boolean) => void): (() => void) => {
-    const p = priceStream;
-    p.listeners.add(on);
-    if (onDown) { p.downs.add(onDown); onDown(p.down); }
-    if (p.leaveTimer) { clearTimeout(p.leaveTimer); p.leaveTimer = null; }
-    if (!p.ch && !p.joining) void joinPrices();
-    let done = false;
-    return () => {
-      if (done) return;
-      done = true;
-      p.listeners.delete(on);
-      if (onDown) p.downs.delete(onDown);
-      if (!p.listeners.size && !p.leaveTimer) p.leaveTimer = setTimeout(leavePrices, PRICES_LEAVE_MS);
-    };
-  },
+  prices,
+
   /** Stock summaries (migration 0023): the card from /api/summary, which writes today's on the first view (owner only,
    *  inside its own caps). Where the function is not deployed (local dev) the stored card is read with the RPC.
    *  Null: no card yet, or summaries unavailable here. */
@@ -478,15 +247,4 @@ export const api = {
     }
     return (await import("./summary")).parseSummary(await optional(() => rpc<unknown>("kb_stock_summary", { p_symbol: symbol })));
   },
-  summarySpend: async () => {
-    const r = await optional(() => rpc<Record<string, unknown> | null>("kb_summary_spend"));
-    return r ? { day_usd: Number(r.day_usd ?? 0), month_usd: Number(r.month_usd ?? 0), day_cap: Number(r.day_cap ?? 0.3),
-      month_cap: Number(r.month_cap ?? 5), cards_today: Number(r.cards_today ?? 0),
-      // 0026/0027: the combined lifetime total and its cap, and the calls that settled above their reservation
-      lifetime_usd: optNum(r.lifetime_usd), lifetime_cap: optNum(r.lifetime_cap), over_reservation_calls: optNum(r.over_reservation_calls) } : null;
-  },
-  /** W6-2 (#1576): `idem` is the wizard's key for this amount and level (lib/intentkey): a retry after a lost answer
-   *  sends the same key, and kb_new_run queues one command. */
-  newRun: (amount: number, level: Level, idem: string = newKey()) =>
-    rpc<{ queued: boolean }>("kb_new_run", { p_amount: amount, p_level: level, p_idem: idem }),
 };

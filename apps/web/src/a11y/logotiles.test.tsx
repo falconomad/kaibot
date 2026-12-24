@@ -3,7 +3,7 @@
 // (`label`) is an image named by its ticker.
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { StockBadge, StockCell, SystemTile } from "../components/StockBadge";
+import { StockBadge, StockCell } from "../components/StockBadge";
 import { companyName } from "../lib/companies";
 import { render } from "../pages/testkit";
 import { audit, lines } from "./axe";
@@ -30,11 +30,8 @@ describe("a tile beside its ticker is decoration", () => {
     expect(dom(renderToStaticMarkup(<StockBadge symbol="AAPL" />)).querySelector("img")).not.toBeNull();
     expect(dom(renderToStaticMarkup(<StockBadge symbol="1234" />)).textContent).toBe("1234");
     const pending = dom(renderToStaticMarkup(<StockBadge symbol="QQZZ" />));
-    // S7-14 (#1679): while its logo is looked up a tile shows the stock's tinted initials (aria-hidden like any tile)
-    expect([pending.querySelector("img"), pending.textContent]).toEqual([null, "QQZZ"]);
-  });
-  it("the icon tile of a row with no company is hidden too", () => {
-    expect(dom(renderToStaticMarkup(<SystemTile><i /></SystemTile>)).getAttribute("aria-hidden")).toBe("true");
+    // while its logo is looked up a tile is grey (owner, 24 Dec 2026), aria-hidden like any tile
+    expect([pending.querySelector("img"), pending.textContent, pending.outerHTML.includes('class="badge wait"'), pending.outerHTML.includes('aria-hidden="true"')]).toEqual([null, "", true, true]);
   });
   it("logo, ticker and name in a table cell: the ticker is read once, from the text", () => {
     const cell = dom(renderToStaticMarkup(<StockCell symbol="AAPL" sub={companyName("AAPL")} />));

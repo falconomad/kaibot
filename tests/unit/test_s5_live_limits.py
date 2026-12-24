@@ -1,9 +1,9 @@
 """Audit 4, S-5 (P2): the limits that govern the live multi-day book, in the engine's heartbeat, and no dead settings.
 
 `config/profiles.yaml` `levels` (Hunter: daily stop 3%, 8 positions, run end 12%) govern only the retired intraday
-path; the live book holds up to 30 names, has no daily stop and ends at 27%. The heartbeat's `multi_day.limits`
-block (LiveDaily.limits_block) says what does govern it, so the dashboard can show the truth; its keys are pinned
-here (a frontend reads them). And every key of `all_levels` has a reader in src/."""
+path; the live book holds up to 30 names and ends at 27%. (Its daily stop is the level's: audit 8, E8-7.) The
+heartbeat's `multi_day.limits` block (LiveDaily.limits_block) says what does govern it, so the dashboard can show the
+truth; its keys are pinned here (a frontend reads them). And every key of `all_levels` has a reader in src/."""
 
 from __future__ import annotations
 
@@ -37,7 +37,9 @@ def test_the_heartbeat_reports_the_live_books_limits_at_hunter(data, tmp_path): 
     assert got == {"rule": "trend_momentum", "max_names": 30, "name_cap_pct": 20.0, "sector_cap_pct": 40.0,
                    "gross_cap_pct": 100.0, "cash_floor_pct": 1.0, "cash_reserve_pct": 3.0, "book_line_pct": 27.0,
                    "leverage": False, "gap_scenario": {"cap_pct": 15.0, "shock_pct": 10.0}, "daily_stop": None}
-    # not the intraday level's numbers (8 positions, a 3% daily stop, a 12% run end)
+    h.live.daily_stop_pct = lambda: 3.0  # audit 8, E8-7: the engine's own cap (tests/unit/test_profile_rules.py)
+    assert h.live.status()["limits"]["daily_stop"] == 3.0
+    # not the intraday level's numbers (8 positions, a 12% run end)
     assert got["max_names"] != 8 and got["book_line_pct"] != 12.0
 
 

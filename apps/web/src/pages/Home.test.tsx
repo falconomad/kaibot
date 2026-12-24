@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { Live, StartBanner } from "./Home";
+import { Live, loadLow } from "./Home";
+import { StartBanner } from "../components/HomeLow";
 import { renderToStaticMarkup } from "react-dom/server";
 import { boom, ctxFor, glitches, hasAlert, hasStatus, paperRun, render, replayRun, text, zeros } from "./testkit";
 
+await loadLow();
 vi.mock("../lib/api", () => import("./testkit-api"));
 
 const run = paperRun();
@@ -45,8 +47,8 @@ describe("Live (Home) page states", () => {
       vi.useRealTimers();
     }
     const t = text(html);
-    expect(t).toContain("Holding nothing");
-    expect(t).toContain("Nothing held right now.");
+    expect(html).toContain('aria-label="Loading the holdings…"'); // #1971: a book that is not here yet is not "Holding nothing"
+    expect(t).not.toMatch(/Holding nothing|Nothing held|No stocks at/);
     expect(t).toContain("$10,000.00");
     expect(t).toContain("kaibo is not running · no new trades until it is back"); // never connected: always the warning
     expect(glitches(html)).toEqual([]);
@@ -55,7 +57,7 @@ describe("Live (Home) page states", () => {
   it("empty: a replay with no trading day", () => {
     const r = replayRun();
     const html = render(<Live />, { ctx: ctxFor(r), seeds: [{ key: ["trades-all", r.id], data: { total: 0, rows: [] } }] });
-    expect(text(html)).toContain("Replay on past data, not live trading");
+    expect(text(html)).toContain("Replay, not live trading Played on past market data");
     expect(text(html)).toContain("No trades yet.");
     expect(glitches(html)).toEqual([]);
   });

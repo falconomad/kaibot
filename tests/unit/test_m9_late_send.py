@@ -128,10 +128,10 @@ def test_a_late_send_buys_nothing_while_the_market_filter_is_off_and_the_buys_st
     carry-over sends them on the first session the filter is on again, checked against cash and caps as any carry."""
     h = Days(data, tmp_path, no_window={fill})
     to_the_window(h, fill + 1)
-    real = daily.market_on
-    monkeypatch.setattr(daily, "market_on", lambda spy: False)
+    real = daily.market_weak
+    monkeypatch.setattr(daily, "market_weak", lambda rule, view: True)
     window(h, fill + 1)
-    monkeypatch.setattr(daily, "market_on", real)
+    monkeypatch.setattr(daily, "market_weak", real)
     (late,) = late_sends(h)
     assert late["late"]["risk_off"] is True and not [t for t in late["targets"] if t[2] in ("buy", "resize")]
     assert late["late"]["due"] and set(late["late"]["skipped"].values()) == {"market filter off"}
@@ -288,10 +288,10 @@ def test_of_two_decisions_that_were_never_sent_only_the_newer_one_is_sent_late(d
 
 
 def test_a_fill_session_that_sent_only_a_pending_sale_is_sent_late_and_no_sale_goes_out_twice(data, fill, tmp_path):
-    """The daily view was gone in the fill session's window, so that session sent only a sale still pending from
-    before (a send without the builder's plan). The decision is then still due: the next session sends it late.
-    The pending sale that filled is not sent again, its stock is not bought back (it lost shares since the
-    decision: Amendment 12, item 2), and the decision's own sale and buy go out once each."""
+    """The daily view was gone in the fill session's window, so that session sent only sales (a send
+    without the builder's plan): the one still pending from before and, since #2087, the decision's own. The decision is
+    then still due: the next session sends it late. The sales that filled are not sent again, the pending one's stock is
+    not bought back (it lost shares since the decision: Amendment 12, item 2), and the decision's buy goes out once."""
     f2 = fill + 5  # the fill session of the next weekly decision: it sells one holding and buys a new name
     h = Days(data, tmp_path)
     h.run(f2 - 1)
@@ -308,7 +308,9 @@ def test_a_fill_session_that_sent_only_a_pending_sale_is_sent_late_and_no_sale_g
     open_day(h, f2)
     window(h, f2)
     (first,) = [b for b in h.sends() if b["session"] == str(data.day(f2))]
-    assert "equity" not in first and [t[:3] for t in first["targets"]] == [[x, 0, "sell"]]
+    # #2087: and the decision's own sales, which need no price; its buys are still due
+    assert "equity" not in first
+    assert sorted(t[:3] for t in first["targets"]) == sorted([s, 0, "sell"] for s in {x, *sells})
     close_day(h, f2)
     h.unready = set()
     for i in (f2 + 1, f2 + 2, f2 + 3):
@@ -322,7 +324,7 @@ def test_a_fill_session_that_sent_only_a_pending_sale_is_sent_late_and_no_sale_g
              if datetime.fromisoformat(o["submitted_at"]).astimezone(NY).date() >= data.day(f2)]
     sold = [(o["symbol"], float(o["qty"])) for o in after if o["side"] == "sell"]
     assert sorted(sold) == sorted([(x, held[x]), *[(s, held[s]) for s in sells]])  # each sale once, never more
-    assert [o["symbol"] for o in orders_on(h, data.day(f2)) if o["side"] == "sell"] == [x]
+    assert sorted(o["symbol"] for o in orders_on(h, data.day(f2)) if o["side"] == "sell") == sorted({x, *sells})
     assert sorted(o["symbol"] for o in after if o["side"] == "buy") == sorted(news)  # once each; x not bought back
     assert x not in h.account.held(S.name) and not (sells & set(h.account.held(S.name)))
     assert "multi_day_error" not in [k for k, _ in h.events]

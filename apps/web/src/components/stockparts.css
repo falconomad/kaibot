@@ -1,0 +1,29 @@
+/* the clean-up's stock rows and sheets (components/StockParts.tsx) on the plain cards of cards.css */
+.sp-one { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-one.two { white-space: normal; }
+.lc-sub .sp-more { display: block; white-space: nowrap; }
+.sp-end { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-hair); max-width: 46%; text-align: right; }
+.sp-end > b { font-size: var(--t-sm); } .sp-end > small, .sp-end .day, .sp-end .day span { font-size: var(--t-cap); font-weight: 400; color: var(--slate); } .sp-end .day .gain { color: var(--gain); } .sp-end .day .loss { color: var(--loss); }
+.sp-chg { display: inline-flex; align-items: center; padding: var(--sp-hair) var(--sp-2); border-radius: var(--r-pill); font-size: var(--t-cap); font-weight: 600; background: var(--surface-2); }
+.sp-chg.gain { background: var(--gain-tint); } .sp-chg.loss { background: var(--loss-tint); }
+.sp-flask { display: inline-block; margin-left: var(--sp-1); color: var(--ai); vertical-align: -2px; } .sp-flask svg, .sp-note svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sp-note { display: flex; align-items: center; gap: var(--sp-2); margin: 0 var(--sp-hair); color: var(--ai); font-size: var(--t-cap); } .sp-note .sp-flask { margin: 0; }
+.lc > li + li > .sp-fold { border-top: 1px solid var(--rule); }
+.sp-fold > summary { list-style: none; cursor: pointer; } .sp-fold > summary::-webkit-details-marker { display: none; }
+.sp-fold .lc-chev { transition: transform var(--d-base) var(--ease); } .sp-fold[open] .lc-chev { transform: rotate(90deg); }
+.sp-fold > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.sp-fold-body { padding: var(--sp-hair) var(--sp-4) var(--sp-4); font-size: var(--t-sm); animation: kb-fade var(--d-base) var(--ease) both; }
+.sp-fold-body > :first-child { margin-top: 0; } .sp-fold-body > :last-child { margin-bottom: 0; }
+.sp-paid { display: flex; flex-direction: column; gap: var(--sp-3); }
+.sp-paid > div:first-child { display: flex; justify-content: space-between; gap: var(--sp-3); } .sp-paid span { display: flex; flex-direction: column; } .sp-paid span + span { text-align: right; }
+.sp-paid small { font-size: var(--t-cap); color: var(--slate); } .sp-paid b { font-size: var(--t-sm); font-weight: 600; } .sp-paid b.up { color: var(--gain); } .sp-paid b.down { color: var(--loss); }
+.sp-track { position: relative; height: 6px; margin: var(--sp-1) 0; border-radius: var(--r-pill); background: var(--surface-2); --sp: var(--gain); } .sp-track.down { --sp: var(--loss); }
+.sp-track i { position: absolute; top: 0; bottom: 0; background: var(--sp); }
+.sp-track b { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px; border-radius: var(--r-pill); background: var(--slate); border: 2px solid var(--surface); box-sizing: border-box; } .sp-track b.now { background: var(--ink); } /* token-exempt: centres a 14 px dot */
+.lc.sp-card { padding: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-3); }
+.sp-worth small { display: block; font-size: var(--t-cap); color: var(--slate); } .sp-worth > span { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); }
+.sp-worth b { font-size: var(--t-xl); font-weight: 700; letter-spacing: -0.03em; line-height: 1.2; }
+.sp-stack { display: flex; flex-direction: column; gap: var(--sp-3); }
+.sp-value { flex: none; max-width: 60%; font-size: var(--t-sm); font-weight: 600; text-align: right; }
+.sp-row-tag { display: inline-flex; margin-top: var(--sp-hair); padding: var(--sp-hair) var(--sp-2); border-radius: var(--r-pill); font-size: var(--t-cap); font-weight: 600; color: var(--warn-text); background: var(--warn-tint); box-shadow: inset 0 0 0 1px var(--warn-line); }
+@media (prefers-reduced-motion: reduce) { .sp-fold .lc-chev { transition: none; } .sp-fold-body { animation: none; } }

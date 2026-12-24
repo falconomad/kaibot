@@ -1,8 +1,10 @@
 // S69 (#97): the 'My lists' card, now only in Rules › Lists (#1601, #1602): states, the database-update notes and the rules.
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
 import type { Item } from "../lib/tickers";
-import { MyListsCard, type ListEditor } from "./MyLists";
+import { ListEditorPage } from "./MyLists";
+import type { ListEditor } from "../lib/hooks/useLists";
 import { StockLists } from "./StockLists";
 import { glitches, hasAlert, render, text, type Seed } from "./testkit";
 
@@ -11,7 +13,7 @@ vi.mock("../lib/api", () => import("./testkit-api"));
 const ok = (symbol: string, etf = "XLK", inCatalogue = false): Item => ({ symbol, state: "accepted", etf, inCatalogue });
 const missing = Object.assign(new Error("Could not find the function public.kb_ticker_lists without parameters in the schema cache"), { code: "PGRST202" });
 
-const page = (seeds: Seed[]) => render(<StockLists />, { path: "/rule/lists", route: "/rule/lists", seeds });
+const page = (seeds: Seed[], at = "/rule/lists") => render(<StockLists />, { path: at, route: "/rule/lists", seeds });
 
 /** A list editor with fixed state, for rendering the card on its own. */
 function fakeEd(items: Item[], over: Partial<ListEditor> = {}): ListEditor {
@@ -25,14 +27,15 @@ function fakeEd(items: Item[], over: Partial<ListEditor> = {}): ListEditor {
     ...over,
   } as unknown as ListEditor;
 }
-const card = (ed: ListEditor) => renderToStaticMarkup(<MyListsCard ed={ed} />);
+const card = (ed: ListEditor) => renderToStaticMarkup(<MemoryRouter><ListEditorPage ed={ed} name={null} onGone={() => {}} /></MemoryRouter>);
 
 describe("My lists in Rules › Lists", () => {
-  it("one copy, for rules: no day-rule note, no 'Prefer / Only' modes; the saved lists load as skeleton cards", () => {
+  it("one copy, for rules: no day-rule note, no 'Prefer / Only' modes; the saved lists load as skeleton rows", () => {
     const html = page([]);
     const t = text(html);
     expect(t).toContain("My lists");
-    expect(t).toContain("Your own tickers. A rule may buy only from the list it picks.");
+    expect(t).toContain("Nothing trades from a list");
+    expect(text(page([{ key: ["tickerLists"], data: { max_tickers: 40, max_lists: 20, min_only: 5, lists: [] } }]))).toContain("Your own tickers. A rule may buy only from the list it picks.");
     expect(t).not.toMatch(/day rules|do not change current trading|Only these|Prefer these/);
     expect(html).toContain('aria-label="Loading your lists"');
     expect(glitches(html)).toEqual([]);
@@ -43,7 +46,7 @@ describe("My lists in Rules › Lists", () => {
     const t = text(html);
     expect(t).toContain("Saved lists need a database update that isn't applied yet.");
     expect(t).not.toContain("schema cache");
-    expect(html).toContain('id="ml-add"');
+    expect(page([{ key: ["tickerLists"], error: missing }], "/rule/lists?new=1")).toContain('id="ml-add"');
   });
 
   it("another error loading the lists is an alert with the message", () => {

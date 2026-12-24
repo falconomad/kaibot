@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from datetime import UTC, timedelta
+from datetime import UTC, datetime, timedelta
 
 from kaibot.engine.core_common import (
     COMMAND_KINDS,
@@ -46,6 +46,37 @@ def run_refusal(amount, level, policies) -> str | None:
     return None
 
 
+def profile_refusal(pl) -> str | None:
+    """M38 B1 (#1905, migration 0103): a `new_run` from a profile names `profile_id` and `profile_version`, both
+    whole numbers >= 1, or neither (a run without a profile). Anything else is refused before the old book is sold."""
+    pid, ver = pl.get("profile_id"), pl.get("profile_version")
+    if pid is None and ver is None:
+        return None
+    for name, v in (("profile_id", pid), ("profile_version", ver)):
+        if isinstance(v, bool) or not isinstance(v, int) or v < 1:
+            return f"{name} is not a whole number >= 1: {_brief(v)}"
+    return None
+
+
+# #1984 (migration 0110): the commands that may name the run they mean (`expected_run` in the payload)
+EXPECTED_RUN = "expected_run"
+# (0111) a new_run names the run it replaces, or NO_RUN: started from a page that showed no main run
+RUN_COMMANDS = ("pause", "resume", "flatten_and_stop", "set_level", "new_run")
+NO_RUN = "none"
+# soak of 24 Dec 2026 (seed 16091833): an error on the way (a disk that fails for one write) never closes "Flatten and
+# stop": it stays pending and is carried out again on every pass (its sales are asked for once: `_nothing_to_sell`). Any
+# other command that fails is closed and said; the owner sends it again, and it must never hold a flatten.
+NEVER_GIVEN_UP = ("flatten_and_stop",)
+
+
+def run_id_of(v) -> int | None:
+    """A run id as a command row holds it (a whole number, or its digits), or None for anything that is not one."""
+    if isinstance(v, bool) or not isinstance(v, (int, str)):
+        return None
+    s = str(v)
+    return int(s) if len(s) <= 18 and s.isascii() and s.isdigit() and s[0] != "0" else None
+
+
 SPLIT_CREDIT_WAIT_DAYS = 10  # seed 2797242447: how long a booked split's new shares are expected at the paper venue
 
 
@@ -71,6 +102,15 @@ class Commands:
             if why is not None:  # M9 1.15: refused before anything is done (a bad new_run sells nothing)
                 self._reject_command(c, why)
                 continue
+            # on every pass: the run may have changed since the page sent it. Not for a new run that already began:
+            # after a crash the run it made, or the ended old one, is no longer the run it named
+            wrong = None if kind == "new_run" and EXPECTED_RUN in pl and self._cmd_began(c) else \
+                self._wrong_run(kind, pl)
+            if wrong is not None:
+                self._reject_command(c, wrong[1], wrong[0])
+                continue
+            rid = self._rid()  # the run it is carried out on (a flatten ends it)
+            applied = False
             if held and kind != ACCEPT_COMMAND:
                 # audit 6, E26-7 (#1591): the commands are applied in the owner's order. Behind one that waits (a
                 # new run waiting for the old book to be sold, a flatten still selling), a later pause, resume,
@@ -91,7 +131,8 @@ class Commands:
                         held = True
                         continue
                     self._cmd_started(c, kind)
-                    self._new_run(float(pl["amount_usd"]), pl["level"])
+                    self._new_run(float(pl["amount_usd"]), pl["level"], pl.get("profile_id"),
+                                  pl.get("profile_version"))
                 elif kind == "pause" and self.run:
                     self._set_run_status("paused")
                 elif kind == "resume" and self.run:
@@ -128,12 +169,25 @@ class Commands:
                         returning=False,
                     )
                 self._journal_intact()  # damage a handler caught itself: the command is not applied
-                self.store.mark_applied(c["id"])
+                if kind in RUN_COMMANDS and EXPECTED_RUN in pl:  # #1984: on which run, and was it the one named
+                    named, on = run_id_of(pl[EXPECTED_RUN]), run_id_of(rid)
+                    checked = (kind == "new_run" and pl[EXPECTED_RUN] == NO_RUN) or (named is not None and (
+                        on is not None or (rid is None and self._run_over(named) is True)))
+                    pl = {**pl, "current_run": rid, "run_checked": checked,  # no run left: not another run
+                          "run_changed": named is not None and on is not None and named != on}
+                    self.store.mark_applied(c["id"], pl)
+                else:
+                    self.store.mark_applied(c["id"])
+                applied = True
                 self._cmd_done(str(c["id"]))
                 self.store.event(f"command_{kind}", pl, self._rid())
             except Exception as e:  # a bad command must never stop the engine (a damaged journal does)
                 self._journal_intact(cause=e)
                 log.exception("command %s failed", kind)
+                if kind in NEVER_GIVEN_UP and not applied:
+                    held = True
+                    self._cmd_again(str(c.get("id")), kind, e)
+                    continue
                 self._cmd_done(str(c.get("id")))
                 self.store.mark_applied(c["id"], {**pl, "error": str(e)[:200]})
                 self._command_failed(c, e)
@@ -164,6 +218,25 @@ class Commands:
                 self._journal_intact(cause=e)
                 log.warning("flatten and stop (id %s): the sale without its command failed (%s): tried again", cid, e)
 
+    def _cmd_again(self, cid: str, kind: str, e: Exception) -> None:
+        """An error while "Flatten and stop" was carried out: it is tried again on the next pass, no position is
+        opened until then, and the Health page says so once per error. Never raises."""
+        if cid not in self._cmd_waiting:
+            self._cmd_waiting[cid] = f"{kind.replace('_', ' ')} failed and is tried again"
+            self._cmd_kind[cid] = kind
+            self._cmd_unsaved.add(cid)  # `_cmd_wait` still has to journal it
+        note = f"{type(e).__name__}: {e}"[:200]
+        if self._cmd_note.get(cid) == note:
+            return
+        try:
+            self.store.event("command_waiting", {"command_id": cid, "kind": kind, "state": "failed",
+                                                 "why": f"it failed ({note})",
+                                                 "action": "tried again on every pass; no position is opened until "
+                                                           "it is carried out"}, self._rid())
+            self._cmd_note[cid] = note  # after the write: the disk may be what failed
+        except Exception:
+            log.exception("command %r: its failure could not be recorded", kind)
+
     def _command_failed(self, c: dict, e: Exception) -> None:
         """Audit 6, E26-5 (#1537): a command closed with an error is said on the Health page, not only in a log
         line: one `command_rejected` event (warn, listed by kb_health since 0039; no migration) with `failed` and
@@ -182,6 +255,11 @@ class Commands:
     def _cmd_started(self, c: dict, kind: str) -> None:
         self.journal.append("command_started", {"id": str(c.get("id")), "kind": kind, "run_id": self._rid(),
                                                 "ts": self.now().isoformat()})
+
+    def _cmd_began(self, c: dict) -> bool:
+        """Whether this command's action was begun (`command_started`): its run was checked then."""
+        cid = str(c.get("id"))
+        return any(str(b.get("id")) == cid for _s, _t, _k, b in self.journal.entries(kinds=("command_started",)))
 
     def _done_before_restart(self, c: dict, kind: str, nxt=None) -> bool:
         """E26-6: was this pending command's action already done? Asked only when it has a `command_started`:
@@ -214,7 +292,11 @@ class Commands:
         (and raised as one `command_waiting` event), so that a restart keeps it. Without it, an engine that came
         back while Supabase was unreachable (`pending_commands` answers none) would open positions in a book the
         owner had told it to sell."""
-        if cid not in self._cmd_waiting:
+        new = cid not in self._cmd_waiting or cid in self._cmd_unsaved
+        self._cmd_waiting[cid] = why  # first: a disk that fails now does not lift the block
+        self._cmd_kind[cid] = kind
+        if new:
+            self._cmd_unsaved.add(cid)
             rid = self._rid()
             self.journal.append("command_waiting", {"id": cid, "kind": kind, "why": why, "run_id": rid,
                                                     "ts": self.now().isoformat()})
@@ -222,13 +304,14 @@ class Commands:
                                                  "action": "no position is opened until the book is flat; the "
                                                            "sales are sent while the market is open and tried "
                                                            "again on every pass"}, rid)
-        self._cmd_waiting[cid] = why
-        self._cmd_kind[cid] = kind
+            self._cmd_unsaved.discard(cid)
 
     def _cmd_done(self, cid: str) -> None:
         self._cmd_note.pop(cid, None)
+        self._cmd_unsaved.discard(cid)
         self._cmd_aged.pop(cid, None)
         self._cmd_kind.pop(cid, None)
+        self.__dict__.get("_cmd_record", {}).pop(cid, None)
         if self._cmd_waiting.pop(cid, None) is not None:
             self.journal.append("command_done", {"id": cid, "ts": self.now().isoformat()})
 
@@ -270,6 +353,12 @@ class Commands:
         # weaker test (positions and sleeves only) ended the old run with orders working, never cancelled them,
         # and their fills were then booked into the new run.
         flat = self._nothing_to_sell()
+        unchecked = None
+        if flat and self.run:  # DST seed 611082: shares a merger took from the venue are booked before the run ends
+            waits, unchecked = self._end_must_wait(cid, kind)
+            if waits:
+                return False
+            flat = self._nothing_to_sell()  # the acquirer's or the renamed shares are the run's now: sold first
         if flat and (self.run or not new):  # nothing to sell: the flatten still cancels the daily path's working
             try:  # orders (#207: protective stops too), once, at any hour (it sends no sale), before the run is ended
                 self.flatten_all("manual")
@@ -277,10 +366,96 @@ class Commands:
                 log.warning("command %s (id %s): the last flatten failed (%s): tried again", kind, cid, e)
                 flat = False
         if flat:
+            if unchecked is not None:
+                self._say_ended_unchecked(cid, kind, *unchecked)
             return True  # the caller completes the command (`_cmd_done` lifts the block)
         self._cmd_wait(cid, kind, "new run pending: the old book is being sold" if new else "flatten and stop pending")
         self._flatten_step(cid, kind)
         return False
+
+    def _end_must_wait(self, cid: str, kind: str) -> tuple[bool, tuple[str, str] | None]:
+        """#2148: nothing is left to sell; must the run's end still wait for what a corporate action did
+        (`_adopt_before_end`)? (True, reason) while it waits. (False, None): everything is booked. (False, reason):
+        it waited one full session (`_record_wait_over`) and the run ends without it, with the alarm
+        `run_ended_unchecked` (`_say_ended_unchecked`). A booking that failed waits and is tried again too: before,
+        its error closed the command and the run went on (the owner's stop was lost)."""
+        try:
+            reason = self._adopt_before_end()
+        except Exception as e:
+            self._journal_intact(cause=e)
+            log.exception("command %s (id %s): a corporate action could not be booked: tried again", kind, cid)
+            reason = ("booking_failed", f"a corporate action could not be booked: {type(e).__name__}: {e}"[:200])
+        if reason is None:
+            return False, None
+        if self._record_wait_over(cid):
+            return False, reason
+        self._cmd_record_wait(cid, kind, *reason)
+        return True, reason
+
+    def _record_waits(self, cid: str) -> dict[str, datetime]:
+        """state -> when this command first waited in it, for the waits after the sale (`_cmd_record_wait`). From the
+        journal once a process, so that a restart neither starts the limit again nor says it again."""
+        cache = self.__dict__.setdefault("_cmd_record", {})
+        if cid not in cache:
+            cache[cid] = {}
+            for _, _t, _k, b in self.journal.entries(kinds=("command_waiting",)):
+                if str(b.get("id")) == cid and b.get("state") and b.get("run_id") == self._rid():
+                    cache[cid].setdefault(str(b["state"]), datetime.fromisoformat(str(b["ts"])))
+        return cache[cid]
+
+    def _record_wait_over(self, cid: str) -> bool:
+        """One full session of waiting has gone by since the command first waited for the corporate actions: the
+        shares of the sessions that passed since then add up to one (from 09:31, until 09:31 of the next session;
+        from before the open, until that close). By the local NYSE calendar (a broker that is down must not make the
+        wait endless); outside its years, five days."""
+        waits = self._record_waits(cid)
+        if not waits:
+            return False
+        from kaibot.engine.live_daily import local_hours
+
+        since, now = min(waits.values()), self.now()
+        if now - since >= timedelta(days=5):  # longer than any closure of the exchange
+            return True
+        day, waited = since.astimezone(_et()).date(), 0.0
+        while day <= now.astimezone(_et()).date():
+            hours = local_hours(day)
+            if hours is not None:
+                span = (min(now, hours[0] + timedelta(minutes=hours[1])) - max(since, hours[0])).total_seconds()
+                waited += max(span, 0.0) / (hours[1] * 60)
+            day += timedelta(days=1)
+        return waited >= 1.0
+
+    def _cmd_record_wait(self, cid: str, kind: str, state: str, why: str) -> None:
+        """The command waits although nothing is left to sell: its real reason, once per state (journalled, one
+        `command_waiting` event with `state`), also when it already waited for the sale."""
+        self._cmd_waiting[cid] = why
+        self._cmd_kind[cid] = kind
+        waits = self._record_waits(cid)
+        if state in waits:
+            return
+        now, rid = self.now(), self._rid()
+        self.journal.append("command_waiting", {"id": cid, "kind": kind, "why": why, "run_id": rid, "state": state,
+                                                "ts": now.isoformat()})
+        waits[state] = now
+        log.warning("command %s (id %s): nothing is left to sell, the run's end waits: %s", kind, cid, why)
+        self.store.event("command_waiting", {
+            "command_id": cid, "kind": kind, "state": state, "why": why,
+            "action": f"nothing is left to sell; tried again every {self.LATE_RETRY_MIN} minutes, and the run ends "
+                      "after one full session at the latest"}, rid)
+
+    def _say_ended_unchecked(self, cid: str, kind: str, state: str, why: str) -> None:
+        """The critical alarm of a run that ends without its corporate actions looked at or booked. Never raises: it
+        must not keep the run from ending."""
+        try:
+            b = self.ledger.book(self._rid())
+            left = {s: round(q, 6) for s, q in b.qty_by_symbol().items() if q > 1e-9} if b is not None else {}
+            self.store.event("run_ended_unchecked", {
+                "why": why, "action": "the run's books may differ from the broker: compare the shares and the cash in "
+                                      "the Alpaca paper account with the run, and sell there what is left of it",
+                "state": state, "kind": kind, "ledger_shares": left,
+                "command_id": cid}, self._rid())
+        except Exception:
+            log.exception("run end (%s): the alarm run_ended_unchecked could not be written (%s)", kind, why)
 
     def _flatten_step(self, cid: str, kind: str) -> None:
         """One pass of a waiting command's sales (`_flat_for_command`, and `sell_waiting_flattens` while the
@@ -477,25 +652,86 @@ class Commands:
         if not isinstance(pl, Mapping):
             return "the payload is not an object"
         if kind == "new_run":
-            return run_refusal(pl.get("amount_usd"), pl.get("level"), self.policies)
+            return run_refusal(pl.get("amount_usd"), pl.get("level"), self.policies) or profile_refusal(pl)
         return None
 
-    def _reject_command(self, c: dict, why: str) -> None:
+    def _wrong_run(self, kind, pl: Mapping) -> tuple[str, str] | None:
+        """#1984: (code, words) when this command names a run (`expected_run`) that is not the current one, else None.
+        Without the key: never (a page from before 0110). For resume and the level change a null or unreadable id is
+        refused, never taken for a match.
+
+        - `pause` is never refused for another run: buying on after the owner pressed Pause is the worse mistake; a
+          pause sells nothing and Resume undoes it. It is said (`run_changed`). Only with no run at all is there
+          nothing to pause, and that is said as a refusal.
+        - `flatten_and_stop` is refused only when the current run is KNOWN to be another one (Product, 22 Dec 2026):
+          with an id that cannot be read it is carried out, and said (`run_checked: false`).
+        - `new_run` names the run it replaces, or NO_RUN. With no run left and the named one over it goes on ("Sell
+          everything", then a start): nothing is sold that was not meant.
+        - `flatten_and_stop` with no run left, whose own run is over: that is what was asked for (a crash between the
+          run's end and the command's mark), so it is done, not refused. Nor is it refused when that run's row cannot
+          be read (QA-Ops on #1987): the stocks may have been sold; it is said as not checked."""
+        if kind not in RUN_COMMANDS or EXPECTED_RUN not in pl:
+            return None
+        named = run_id_of(pl[EXPECTED_RUN])
+        if kind == "pause":
+            return None if self.run else ("run_changed", "no run is active: nothing was paused")
+        if kind == "new_run" and pl[EXPECTED_RUN] == NO_RUN:
+            return None if not self.run else (
+                "run_changed", f"it was to start with no run active, run {self._rid()} is current: nothing was done")
+        if named is None:
+            return None if kind == "flatten_and_stop" else \
+                ("run_unreadable", "the run this command is meant for cannot be read: nothing was done")
+        cur = run_id_of((self.run or {}).get("id"))
+        if self.run and cur is None:
+            return None if kind == "flatten_and_stop" else \
+                ("run_unreadable", "the current run's id cannot be read: nothing was done")
+        if cur == named:
+            return None
+        if kind in ("flatten_and_stop", "new_run") and not self.run:
+            over = self._run_over(named)
+            if over or (over is None and kind == "flatten_and_stop"):
+                return None
+            if over is None:
+                return "run_unreadable", f"run {named}, which it was to replace, cannot be read: nothing was done"
+        return "run_changed", (f"it was meant for run {named}, the current run is {cur if cur else 'none'}: "
+                               "nothing was done")
+
+    def _run_over(self, rid: int) -> bool | None:
+        """Whether this run has ended or was stopped; None when its row cannot be read."""
+        try:
+            rows = self.store.select("run", {"id": f"eq.{rid}"})
+        except Exception as e:
+            self._journal_intact(cause=e)
+            log.warning("run %s could not be read (%s)", rid, str(e)[:120])
+            return None
+        return bool(rows) and rows[0].get("status") in ("ended", "stopped")
+
+    def _reject_command(self, c: dict, why: str, code: str = "other") -> None:
         """A refused command: marked applied with the reason (it is never looked at again) and one
-        `command_rejected` event. The event's type never carries the row's own kind."""
+        `command_rejected` event. The event's type never carries the row's own kind. `code` (#1984): the reason's
+        name for the page (`kb_command_result`); a block a waiting command had put on buys ends with it."""
         kind, pl = c.get("kind"), c.get("payload")
         log.error("command %r (id %s) rejected: %s", kind, c.get("id"), why)
         try:
-            self.store.mark_applied(c["id"], {**(pl if isinstance(pl, Mapping) else {}), "error": why[:200]})
-            self.store.event("command_rejected", {"command_id": c.get("id"), "kind": str(kind)[:40], "reason": why,
-                                                  "payload": _brief(pl)}, self._rid())
+            run = {} if code == "other" else {"current_run": self._rid()}
+            self.store.mark_applied(c["id"], {**(pl if isinstance(pl, Mapping) else {}), "error": why[:200],
+                                              "refused": code, **run})
+            self._cmd_done(str(c.get("id")))
+            self.store.event("command_rejected", {
+                "command_id": c.get("id"), "kind": str(kind)[:40], "reason": why, "payload": _brief(pl),
+                **({"code": code, EXPECTED_RUN: _brief(pl.get(EXPECTED_RUN)) if run_id_of(pl.get(EXPECTED_RUN)) is None
+                    else run_id_of(pl.get(EXPECTED_RUN)), **run} if run else {})}, self._rid())
         except Exception:  # a bad command must never stop the engine
             log.exception("command %r: the rejection could not be recorded", kind)
 
-    def _new_run(self, amount: float, level: str) -> None:
+    def _new_run(self, amount: float, level: str, profile_id: int | None = None,
+                 profile_version: int | None = None) -> None:
         why = run_refusal(amount, level, self.policies)  # M9 1.15: never a run outside the limits, whoever calls
+        why = why or profile_refusal({"profile_id": profile_id, "profile_version": profile_version})
         if why is not None:
             raise ValueError(why)
+        # M38 B1 (#1905): the run names its profile (0103's columns), written only when the command named one
+        prof = {} if profile_id is None else {"profile_id": profile_id, "profile_version": profile_version}
         if self.run:
             self._end_run("ended", "replaced by a new run")
         run = self.store.insert(
@@ -507,6 +743,7 @@ class Commands:
                 "level": level,
                 "label": f"Paper · {LEVEL_NAMES[level]} · ${amount:,.0f}",
                 "peak_equity": amount,
+                **prof,
             },
         )
         self.store.insert(

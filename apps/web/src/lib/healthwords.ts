@@ -8,7 +8,7 @@
 // - `clock_skew` reports the start ({state: "skewed", seconds: host minus broker} or {state: "unreadable"}) and the
 //   end ({state: "ok"}) under one name (#435). #994: an ok event with `corrected_s` (host minus broker, negative: the
 //   Mac is slow) says the engine keeps time by the broker's clock until the Mac's clock is set.
-// - `command_waiting` {command_id, kind, why, action} (#427) and `command_rejected` {command_id, kind, reason,
+// - `command_waiting` {command_id, kind, why, action, state?} (#427; `state`: #2148) and `command_rejected` {command_id, kind, reason,
 //   payload} (#440) start with "command_" but are not "you asked to ...": kind is the command they are about.
 import { COMMAND_TEXT, commandText } from "./explain";
 import { dateWord } from "./fmt";
@@ -46,6 +46,17 @@ export function clockSkewText(p: Payload): string {
 export function commandEventText(type: string, p: Payload): string | null {
   const kind = str(p?.kind);
   if (type === "command_waiting") {
+    // #2148: `state` says that nothing is left to sell and what the run's end waits for (engine/commands.py)
+    const state = str(p?.state);
+    if (state === "failed")  // the soak of 24 Dec: an error on the way; the command stays and is carried out again
+      return "Sell everything did not go through yet: the engine tries again every few seconds, buys are blocked";
+    if (state) {
+      const what = kind === "new_run" ? "The new run is waiting" : "Sell everything is waiting";
+      const why = state === "record_unread" ? "Alpaca's record of mergers and spin-offs can't be read yet"
+        : state === "shares_due" ? "Alpaca has not delivered the shares from a merger or ticker change yet"
+        : state === "booking_failed" ? "a merger or spin-off could not be booked yet" : "a last check is not done yet";
+      return `${what}: everything it could sell is sold, but ${why}. ${kind === "new_run" ? "It starts" : "The run ends"} after one full trading day at the latest`;
+    }
     if (kind === "new_run") return "The new run is waiting: the old run's sale is not complete yet, buys are blocked";
     return "Sell everything is waiting: the sale is not complete yet, buys are blocked";
   }
@@ -76,12 +87,13 @@ export function refusedPayloadText(type: string, p: Payload): string | null {
 }
 
 /** #645 (M12 3.11): `multi_day_data_late` {session, deadline, strategy, why}: the daily prices of `session` missed their
- *  deadline (03:30 ET the night after it), so the multi-day rule makes no decision until they arrive. Null for every
- *  other event. */
+ *  deadline (03:30 ET the night after it), so the multi-day rule makes no decision until they arrive. `held` (audit 8,
+ *  D8-2): they are in and wait for a person. Null for every other event. */
 export function dataLateText(type: string, p: Payload): string | null {
   if (type !== "multi_day_data_late") return null;
   const s = str(p?.session, 10);
   const day = s && /^\d{4}-\d{2}-\d{2}$/.test(s)
     ? dateWord(s) : null;
+  if (p?.held === true) return `The daily prices${day ? ` for ${day}` : ""} are held for your check: no multi-day decision until you confirm them`;
   return `The daily prices${day ? ` for ${day}` : ""} missed their deadline: no multi-day decision until they arrive`;
 }

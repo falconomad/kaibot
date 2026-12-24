@@ -8,7 +8,7 @@
   --amber: var(--warn); --amber-tint: var(--warn-tint);
   --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px; --sp-8: 32px; --sp-12: 48px;
   --t-hero: 44px; --t-xl: 28px; --t-lg: 20px; --t-md: 17px; --t-sm: 15px; --t-cap: 13px;
-  --r-tag: 8px; --r-input: 12px; --r-row: 16px; --r-card: 24px; --r-pill: 999px;
+  --r-tag: 8px; --r-input: 12px; --r-row: 16px; --r-card: 24px; --r-pill: 999px; --r-list: 20px; /* the clean-up's cards; --row-pad: their rows, a name, a line and a figure side by side at 390 px */ --row-pad: 11px 14px;
   --tap: 44px; --tab-item: 48px; --row: 64px; --btn: 52px; --topbar: 72px;
   /* D7-9 (#1668, docs/design/tokens_v5.md): the 4 px grid's optical nudge (a glyph's baseline, a ring's offset; never
      a gap between blocks) */
@@ -17,7 +17,7 @@
   --d-fast: 120ms; --d-base: 200ms; --d-move: 240ms; --d-slow: 320ms; --d-spring: 440ms;
   --d-sheet: var(--d-slow); --d-sheet-out: var(--d-move);
   /* signal and data speeds, each for one thing (--d-point, --d-draw and --d-grow are in tokens.css) */
-  --d-wash: 560ms; --d-glow: 600ms; --d-breathe: 1600ms; --d-pulse: 2000ms; --d-logo: 4000ms;
+  --d-wash: 560ms; --d-glow: 600ms; --d-drift: 16000ms; --d-breathe: 1600ms; --d-pulse: 2000ms; --d-logo: 4000ms;
   /* layers, in order */
   --z-behind: -1; --z-raised: 5; --z-haltbar: 9; --z-header: 10; --z-dock: 15; --z-tabbar: 20; --z-menu: 30; --z-sheet: 50; --z-toast: 60;
   /* #1661: a press shows at once and eases out on release in --press-out */

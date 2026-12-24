@@ -24,6 +24,8 @@ export interface ProfileField {
   by_level: boolean;
   kinds: ProfileKind[];
   live: boolean;
+  /** the engine reads it although this page keeps its row closed (model.ts withDailyStop): what is stored is said and saved */
+  read?: boolean;
   main_run_only: boolean;
 }
 
@@ -64,5 +66,19 @@ export interface SaveArgs {
   p_confirm: string | null;
 }
 
-/** A refusal from the server: PostgREST's SQLSTATE and hint (contract "Error codes"). */
-export interface RpcRefusal { code?: string; message?: string; hint?: string }
+/** One version's test on past prices (kb_profile_trials). `passed` means only: earned more after costs than the same
+ *  amount in SPY with dividends, no allowance for luck. */
+export interface ProfileTrial {
+  version: number;
+  state: "not_tested" | "waiting" | "running" | "passed" | "did_not_pass" | "could_not_run";
+  queued_at: string; finished_at: string | null; trial_id: string | null;
+  result: null | { outcome?: "passed" | "did_not_pass"; label: string; tested_on: string; not_simulated: string[]; missing?: string;
+    window?: { from: string; to: string }; cagr_pct?: number | null; spy_same_amount_cagr_pct?: number | null;
+    max_drawdown_pct?: number | null; trades?: number;
+    // since 0120; an older result has none of these
+    options?: { years: "2" | "5" | "all"; costs: "low" | "normal" | "high"; pot: number }; spy_same_amount_max_drawdown_pct?: number | null;
+    curve?: { date: string; rule: number; spy_same_amount: number }[]; // both 100 at the first point, then month ends
+    nearby?: { tried: { setting: string; value: number }[]; ran: number; beat_spy: number; cagr_pct: TrialRange | null; max_drawdown_pct: TrialRange | null; missing?: string } };
+  looks?: number | null; // how many configurations of this profile had been tried when this test ended
+}
+export interface TrialRange { lowest: number; highest: number }

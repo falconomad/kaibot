@@ -1,5 +1,8 @@
 # Spin-off share ratios from SEC filings, as a shadow collector (story #298)
 
+> **After the move** ([one_kaibo_folder.md](one_kaibo_folder.md), not before): `~/Projects/kaibot` below is
+> `~/Library/Kaibo/engine`, and `falconomad/kaibot` is `falconomad/kaibo`. Secrets and backups stay where they are.
+
 Research data only, in shadow: nothing in the live path reads it (a test asserts that). #262 found that the
 corporate-actions table lists spin-offs without a distribution value, and #275 does not adopt a record without a
 share ratio. This collector reads the ratio from the parent's own 8-K filings and stamps it with the time EDGAR

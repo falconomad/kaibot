@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Tick, TINT_MS, tickDir } from "./components/Tick";
-import { navKind } from "./components/Shell";
+import { navKind } from "./lib/navmap";
 import css from "./app.css?raw";
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
@@ -35,7 +35,7 @@ describe("number tick", () => {
     expect(css).toMatch(/\.tint-up > \.tk-mid \{ animation: kb-roll-up calc\(var\(--d-fast\) \+ var\(--d-wash\)\)/);
     // colour is never the only cue: an arrow, drawn by CSS (so it is not in the figure's text) and hidden from readers
     expect(css).toMatch(/\.tint-up > \.tk-fx::after \{ content: "\\25B2"; color: var\(--up\); \} \.tint-down > \.tk-fx::after \{ content: "\\25BC"; color: var\(--down\); \}/);
-    expect(css).toMatch(/\.tk:is\(\.gain, \.loss, \.flat\) > \.tk-fx::after \{ content: none; \}/); // no second arrow
+    expect(css).toMatch(/\.tk:is\(\.gain, \.loss, \.flat, \.tk-in\) > \.tk-fx::after \{ content: none; \}/); // no second arrow
     // reduced motion: all of it is animation, so the global rule below turns it off and the figure just changes
     expect(css).not.toMatch(/\.tint-(up|down)[^{]*\{[^}]*color: var\(--(up|down)\) !important/);
   });

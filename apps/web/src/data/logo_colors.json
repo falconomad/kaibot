@@ -1,1837 +1,2151 @@
 {
  "A": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "AAPL": {
-  "bg": "#14171A",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/AAPL.png",
+  "bg": "#0085D4",
+  "from": "https://cdn.tickerlogos.com/agilent.com",
   "pad": 0,
   "sampled": true
  },
+ "AAPL": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/apple.com",
+  "pad": 12,
+  "sampled": true
+ },
  "ABBV": {
-  "bg": "#00003A",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/ABBV.png",
+  "bg": "#061C49",
+  "from": "https://cdn.tickerlogos.com/abbvie.com",
   "pad": 0,
   "sampled": true
  },
  "ABNB": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#FF385C",
+  "from": "https://cdn.tickerlogos.com/airbnb.com",
+  "pad": 0,
+  "sampled": true
  },
  "ABT": {
-  "bg": null,
+  "bg": "#1B1E23",
+  "from": "https://cdn.tickerlogos.com/abbott.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "ACGL": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/archcapgroup.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "ACN": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/accenture.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "ADBE": {
-  "bg": "#ED1C24",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/ADBE.png",
+  "bg": "#FB0F01",
+  "from": "https://cdn.tickerlogos.com/adobe.com",
   "pad": 0,
   "sampled": true
  },
  "ADI": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#0070B8",
+  "from": "https://cdn.tickerlogos.com/analog.com",
+  "pad": 0,
+  "sampled": true
  },
  "ADM": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/adm.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "ADP": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#CF271C",
+  "from": "https://cdn.tickerlogos.com/adp.com",
+  "pad": 0,
+  "sampled": true
  },
  "ADSK": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#000000",
+  "from": "https://cdn.tickerlogos.com/autodesk.com",
+  "pad": 0,
+  "sampled": true
  },
  "AEE": {
-  "bg": null,
+  "bg": "#FEFFFE",
+  "from": "https://cdn.tickerlogos.com/ameren.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "AEP": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/aep.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "AES": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/aes.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "AFL": {
-  "bg": null,
+  "bg": "#1B1E23",
+  "from": "https://cdn.tickerlogos.com/aflac.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "AIG": {
-  "bg": null,
+  "bg": "#1B1E23",
+  "from": "https://cdn.tickerlogos.com/aig.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "AIZ": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/assurant.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "AJG": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/ajg.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "AKAM": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#000000",
+  "from": "https://cdn.tickerlogos.com/akamai.com",
+  "pad": 0,
+  "sampled": true
  },
  "ALB": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/albemarle.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "ALGN": {
-  "bg": null,
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/aligntech.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "ALL": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/allstate.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "ALLE": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/allegion.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "AMAT": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#337DA2",
+  "from": "https://cdn.tickerlogos.com/appliedmaterials.com",
+  "pad": 0,
+  "sampled": true
  },
  "AMCR": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/amcor.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "AMD": {
-  "bg": "#14171A",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/AMD.png",
-  "pad": 0,
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/amd.com",
+  "pad": 12,
   "sampled": true
  },
  "AME": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "AMGN": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "AMP": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "AMT": {
-  "bg": "#14171A",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/942959033886.png",
+  "bg": "#000000",
+  "from": "https://cdn.tickerlogos.com/ametek.com",
   "pad": 0,
   "sampled": true
  },
+ "AMGN": {
+  "bg": "#0462C4",
+  "from": "https://cdn.tickerlogos.com/amgen.com",
+  "pad": 0,
+  "sampled": true
+ },
+ "AMP": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/ameriprise.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "AMT": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/americantower.com",
+  "pad": 12,
+  "sampled": true
+ },
  "AMZN": {
-  "bg": "#14171A",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/AMZN.png",
+  "bg": "#232E3E",
+  "from": "https://cdn.tickerlogos.com/amazon.com",
   "pad": 0,
   "sampled": true
  },
  "ANET": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/sz000004.cn",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "AON": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#EB0017",
+  "from": "https://cdn.tickerlogos.com/aon.com",
+  "pad": 0,
+  "sampled": true
  },
  "AOS": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/aosmith.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "APA": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/apacorp.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "APD": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#019A48",
+  "from": "https://cdn.tickerlogos.com/airproducts.com",
+  "pad": 0,
+  "sampled": true
  },
  "APH": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#005CB9",
+  "from": "https://cdn.tickerlogos.com/amphenol.com",
+  "pad": 0,
+  "sampled": true
  },
  "APO": {
-  "bg": null,
+  "bg": "#FBFBFB",
+  "from": "https://cdn.tickerlogos.com/apollo.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "APP": {
-  "bg": null,
+  "bg": "#1B1E23",
+  "from": "https://cdn.tickerlogos.com/applovin.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "APTV": {
-  "bg": null,
+  "bg": "#F7F7F7",
+  "from": "https://cdn.tickerlogos.com/aptiv.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "ARE": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/are.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "ARES": {
-  "bg": null,
+  "bg": "#F6F8F7",
+  "from": "https://cdn.tickerlogos.com/aresmgmt.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "ATO": {
-  "bg": null,
+  "bg": "#FEFFFF",
+  "from": "https://cdn.tickerlogos.com/atmosenergy.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "AVGO": {
-  "bg": "#CC092F",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/AVGO.png",
-  "pad": 0,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/broadcom.com",
+  "pad": 12,
   "sampled": true
  },
  "AVY": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/averydennison.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "AWK": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/amwater.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "AXON": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#000000",
+  "from": "https://cdn.tickerlogos.com/axon.com",
+  "pad": 0,
+  "sampled": true
  },
  "AXP": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#016FD0",
+  "from": "https://cdn.tickerlogos.com/americanexpress.com",
+  "pad": 0,
+  "sampled": true
  },
  "AZO": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/a-star.co",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "BA": {
-  "bg": "#0065B3",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/BA.png",
-  "pad": 0,
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/boeing.com",
+  "pad": 12,
   "sampled": true
  },
  "BAC": {
-  "bg": "#157FC4",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/BAC.png",
-  "pad": 0,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/bankofamerica.com",
+  "pad": 12,
   "sampled": true
  },
  "BALL": {
-  "bg": null,
+  "bg": "#1B1E23",
+  "from": "https://cdn.tickerlogos.com/ball.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "BAX": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/baxter.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "BBY": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "BDX": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "BEN": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "BF.B": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "BG": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "BIIB": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "BKNG": {
-  "bg": "#14171A",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/BKNG.png",
+  "bg": "#090CB3",
+  "from": "https://cdn.tickerlogos.com/investors.bestbuy.com",
   "pad": 0,
   "sampled": true
  },
- "BKR": {
-  "bg": null,
+ "BDX": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/bd.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
+ },
+ "BEN": {
+  "bg": "#1B1E23",
+  "from": "https://cdn.tickerlogos.com/franklinresources.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "BF.B": {
+  "bg": "#FFFFFF",
+  "from": "https://financialmodelingprep.com/image-stock/BF.B.png",
+  "pad": 12,
+  "sampled": true
+ },
+ "BG": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/bunge.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "BIIB": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/biogen.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "BKNG": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/bookingholdings.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "BKR": {
+  "bg": "#05322B",
+  "from": "https://cdn.tickerlogos.com/bakerhughes.com",
+  "pad": 0,
+  "sampled": true
  },
  "BLK": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#000000",
+  "from": "https://cdn.tickerlogos.com/blackrock.com",
+  "pad": 0,
+  "sampled": true
  },
  "BMY": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/bms.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "BNY": {
-  "bg": null,
+  "bg": "#F0F3FA",
+  "from": "https://financialmodelingprep.com/image-stock/BNY.png",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "BR": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#00578D",
+  "from": "https://cdn.tickerlogos.com/broadridge.com",
+  "pad": 0,
+  "sampled": true
  },
  "BRK.B": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#2E3192",
+  "from": "https://financialmodelingprep.com/image-stock/BRK.B.png",
+  "pad": 0,
+  "sampled": true
  },
  "BRO": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#002758",
+  "from": "https://cdn.tickerlogos.com/bbinsurance.com",
+  "pad": 0,
+  "sampled": true
  },
  "BSX": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#03487F",
+  "from": "https://cdn.tickerlogos.com/bostonscientific.com",
+  "pad": 0,
+  "sampled": true
  },
  "BX": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/a-star.co",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "BXP": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/bostonproperties.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "C": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/citigroup.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "CAH": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#DB1E34",
+  "from": "https://cdn.tickerlogos.com/cardinalhealth.com",
+  "pad": 0,
+  "sampled": true
  },
  "CARR": {
-  "bg": null,
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/corporate.carrier.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "CASY": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/caseys.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "CAT": {
-  "bg": "#08090D",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/CAT.png",
+  "bg": "#302E2F",
+  "from": "https://cdn.tickerlogos.com/caterpillar.com",
   "pad": 0,
   "sampled": true
  },
  "CB": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#F1362B",
+  "from": "https://cdn.tickerlogos.com/chubb.com",
+  "pad": 0,
+  "sampled": true
  },
  "CBOE": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/cboe.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "CBRE": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#003E2D",
+  "from": "https://cdn.tickerlogos.com/cbre.com",
+  "pad": 0,
+  "sampled": true
  },
  "CCI": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#520A90",
+  "from": "https://cdn.tickerlogos.com/crowncastle.com",
+  "pad": 0,
+  "sampled": true
  },
  "CCL": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/carnivalcorp.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "CDNS": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/cadence.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "CDW": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/cdw.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "CEG": {
-  "bg": null,
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/constellationenergy.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "CF": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/ies-co.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "CFG": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#378259",
+  "from": "https://cdn.tickerlogos.com/citizensbank.com",
+  "pad": 0,
+  "sampled": true
  },
  "CHD": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/churchdwight.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "CHRW": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/chrobinson.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "CHTR": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#00669E",
+  "from": "https://cdn.tickerlogos.com/corporate.charter.com",
+  "pad": 0,
+  "sampled": true
  },
  "CI": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/cigna.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "CIEN": {
-  "bg": null,
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/ciena.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "CINF": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#004F88",
+  "from": "https://cdn.tickerlogos.com/cinfin.com",
+  "pad": 0,
+  "sampled": true
  },
  "CL": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#CF2027",
+  "from": "https://cdn.tickerlogos.com/colgatepalmolive.com",
+  "pad": 0,
+  "sampled": true
  },
  "CLX": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/thecloroxcompany.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "CMCSA": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/corporate.comcast.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "CME": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#122A4A",
+  "from": "https://cdn.tickerlogos.com/cmegroup.com",
+  "pad": 0,
+  "sampled": true
  },
  "CMG": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#421301",
+  "from": "https://cdn.tickerlogos.com/chipotle.com",
+  "pad": 0,
+  "sampled": true
  },
  "CMI": {
-  "bg": null,
+  "bg": "#1B1E23",
+  "from": "https://cdn.tickerlogos.com/cummins.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "CMS": {
-  "bg": null,
+  "bg": "#1B1E23",
+  "from": "https://cdn.tickerlogos.com/cmsenergy.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "CNC": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/centene.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "CNP": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/centerpointenergy.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "COF": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/a-star.co",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "COHR": {
-  "bg": null,
+  "bg": "#FEFEFE",
+  "from": "https://cdn.tickerlogos.com/coherent.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "COIN": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#0052FF",
+  "from": "https://cdn.tickerlogos.com/coinbase.com",
+  "pad": 0,
+  "sampled": true
  },
  "COO": {
-  "bg": null,
+  "bg": "#FDFEFE",
+  "from": "https://cdn.tickerlogos.com/coopercos.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "COP": {
-  "bg": "#14171A",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/COP.png",
-  "pad": 0,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/conocophillips.com",
+  "pad": 12,
   "sampled": true
  },
  "COR": {
-  "bg": null,
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/cencora.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "COST": {
-  "bg": "#14171A",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/COST.png",
-  "pad": 0,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/costco.com",
+  "pad": 12,
   "sampled": true
  },
  "CPAY": {
-  "bg": null,
+  "bg": "#F7F6F7",
+  "from": "https://cdn.tickerlogos.com/corpay.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "CPRT": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/copart.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "CPT": {
-  "bg": null,
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/camdenliving.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "CRH": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/crh.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "CRL": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#0047BB",
+  "from": "https://cdn.tickerlogos.com/criver.com",
+  "pad": 0,
+  "sampled": true
  },
  "CRM": {
-  "bg": "#009CDB",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/CRM.png",
-  "pad": 0,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/salesforce.com",
+  "pad": 12,
   "sampled": true
  },
  "CRWD": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "CSCO": {
-  "bg": "#1BA0D7",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/950800186156.png",
+  "bg": "#FB0202",
+  "from": "https://cdn.tickerlogos.com/crowdstrike.com",
   "pad": 0,
   "sampled": true
  },
- "CSGP": {
-  "bg": null,
+ "CSCO": {
+  "bg": "#1B1E23",
+  "from": "https://cdn.tickerlogos.com/cisco.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
+ },
+ "CSGP": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/costargroup.com",
+  "pad": 12,
+  "sampled": true
  },
  "CSX": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#0A1064",
+  "from": "https://cdn.tickerlogos.com/csx.com",
+  "pad": 0,
+  "sampled": true
  },
  "CTAS": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/cintas.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "CTSH": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/cognizant.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "CVNA": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/carvana.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "CVS": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/cvshealth.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "CVX": {
-  "bg": "#F4F5F7",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/CVX.png",
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/chevron.com",
   "pad": 12,
   "sampled": true
  },
  "D": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/dominionenergy.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "DAL": {
-  "bg": null,
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/delta.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "DASH": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/doordash.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "DD": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/dupont.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "DDOG": {
-  "bg": null,
+  "bg": "#FCFCFC",
+  "from": "https://cdn.tickerlogos.com/datadoghq.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "DE": {
-  "bg": "#FCE24C",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/DE.png",
-  "pad": 0,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/deere.com",
+  "pad": 12,
   "sampled": true
  },
  "DECK": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/deckers.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "DELL": {
-  "bg": null,
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/delltechnologies.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "DG": {
-  "bg": null,
+  "bg": "#FFFFFE",
+  "from": "https://cdn.tickerlogos.com/dollargeneral.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "DGX": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/questdiagnostics.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "DHI": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#192958",
+  "from": "https://cdn.tickerlogos.com/drhorton.com",
+  "pad": 0,
+  "sampled": true
  },
  "DHR": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/danaher.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "DIS": {
-  "bg": "#187BE0",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/DIS.png",
+  "bg": "#32A5CE",
+  "from": "https://cdn.tickerlogos.com/thewaltdisneycompany.com",
   "pad": 0,
   "sampled": true
  },
  "DLR": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/digitalrealty.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "DLTR": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/dollartree.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "DOC": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/docreit.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "DOV": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/dovercorporation.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "DOW": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/dow.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "DPZ": {
-  "bg": null,
+  "bg": "#FEFFFF",
+  "from": "https://cdn.tickerlogos.com/dominos.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "DRI": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/darden.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "DTE": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/newlook.dteenergy.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "DUK": {
-  "bg": "#14171A",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/DUK.png",
-  "pad": 0,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/duke-energy.com",
+  "pad": 12,
   "sampled": true
  },
  "DVA": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/davita.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "DVN": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/devonenergy.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "DXCM": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "EBAY": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "ECHO": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "ECL": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "ED": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "EFX": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "EG": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "EIX": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "EL": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "ELV": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "EME": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "EMR": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "EOG": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "EQIX": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "EQT": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "ERIE": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "ES": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "ESS": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "ETN": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "ETR": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "EVRG": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "EW": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "EXC": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "EXE": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "EXPD": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "EXPE": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "EXR": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "F": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "FANG": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "FAST": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "FCX": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "FDS": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "FDX": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "FDXF": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "FE": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "FFIV": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "FICO": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "FIS": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "FISV": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "FITB": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "FIX": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "FLEX": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "FOX": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "FOXA": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "FRT": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "FSLR": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "FTNT": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "FTV": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "GD": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "GDDY": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "GE": {
-  "bg": "#3B73B9",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/GE.png",
+  "bg": "#56A846",
+  "from": "https://cdn.tickerlogos.com/dexcom.com",
   "pad": 0,
   "sampled": true
  },
- "GEHC": {
-  "bg": null,
+ "EBAY": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/ebayinc.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
+ },
+ "ECHO": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/echo.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "ECL": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/ecolab.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "ED": {
+  "bg": "#1B1E23",
+  "from": "https://cdn.tickerlogos.com/conedison.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "EFX": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/equifax.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "EG": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/everestglobal.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "EIX": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/edison.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "EL": {
+  "bg": "#041C2C",
+  "from": "https://cdn.tickerlogos.com/elcompanies.com",
+  "pad": 0,
+  "sampled": true
+ },
+ "ELV": {
+  "bg": "#1B3874",
+  "from": "https://cdn.tickerlogos.com/elevancehealth.com",
+  "pad": 0,
+  "sampled": true
+ },
+ "EME": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/emcorgroup.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "EMR": {
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/emerson.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "EOG": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/eogresources.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "EQIX": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/equinix.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "EQT": {
+  "bg": "#0E1E43",
+  "from": "https://cdn.tickerlogos.com/eqt.com",
+  "pad": 0,
+  "sampled": true
+ },
+ "ERIE": {
+  "bg": "#0A79C0",
+  "from": "https://cdn.tickerlogos.com/erieinsurance.com",
+  "pad": 0,
+  "sampled": true
+ },
+ "ES": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/eversource.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "ESS": {
+  "bg": "#00828E",
+  "from": "https://cdn.tickerlogos.com/essexapartmenthomes.com",
+  "pad": 0,
+  "sampled": true
+ },
+ "ETN": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/eaton.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "ETR": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/entergy.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "EVRG": {
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/evergyinc.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "EW": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/edwards.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "EXC": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/exeloncorp.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "EXE": {
+  "bg": "#1B1E23",
+  "from": "https://cdn.tickerlogos.com/expandenergy.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "EXPD": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/expeditors.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "EXPE": {
+  "bg": "#020098",
+  "from": "https://cdn.tickerlogos.com/expediagroup.com",
+  "pad": 0,
+  "sampled": true
+ },
+ "EXR": {
+  "bg": "#1B1E23",
+  "from": "https://cdn.tickerlogos.com/extraspace.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "F": {
+  "bg": "#020B5C",
+  "from": "https://cdn.tickerlogos.com/ford.com",
+  "pad": 0,
+  "sampled": true
+ },
+ "FANG": {
+  "bg": "#FEFEFE",
+  "from": "https://cdn.tickerlogos.com/diamondbackenergy.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "FAST": {
+  "bg": "#0045AE",
+  "from": "https://cdn.tickerlogos.com/fastenal.com",
+  "pad": 0,
+  "sampled": true
+ },
+ "FCX": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/fcx.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "FDS": {
+  "bg": "#122953",
+  "from": "https://cdn.tickerlogos.com/factset.com",
+  "pad": 0,
+  "sampled": true
+ },
+ "FDX": {
+  "bg": "#FEFEFE",
+  "from": "https://cdn.tickerlogos.com/fedex.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "FDXF": {
+  "bg": "#FEFEFE",
+  "from": "https://cdn.tickerlogos.com/fedexfreight.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "FE": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/firstenergycorp.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "FFIV": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/sz000004.cn",
+  "pad": 12,
+  "sampled": true
+ },
+ "FICO": {
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/fico.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "FIS": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/fisglobal.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "FISV": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/fiserv.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "FITB": {
+  "bg": "#1B1E23",
+  "from": "https://cdn.tickerlogos.com/53.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "FIX": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/comfortsystemsusa.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "FLEX": {
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/flex.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "FOX": {
+  "bg": "#E5E5E5",
+  "from": "https://cdn.tickerlogos.com/foxcorporation.com",
+  "pad": 0,
+  "sampled": true
+ },
+ "FOXA": {
+  "bg": "#E5E5E5",
+  "from": "https://cdn.tickerlogos.com/foxcorporation.com",
+  "pad": 0,
+  "sampled": true
+ },
+ "FRT": {
+  "bg": "#262626",
+  "from": "https://cdn.tickerlogos.com/federalrealty.com",
+  "pad": 0,
+  "sampled": true
+ },
+ "FSLR": {
+  "bg": "#FFFFFE",
+  "from": "https://cdn.tickerlogos.com/firstsolar.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "FTNT": {
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/fortinet.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "FTV": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/fortive.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "GD": {
+  "bg": "#274080",
+  "from": "https://cdn.tickerlogos.com/gd.com",
+  "pad": 0,
+  "sampled": true
+ },
+ "GDDY": {
+  "bg": "#000000",
+  "from": "https://cdn.tickerlogos.com/godaddy.com",
+  "pad": 0,
+  "sampled": true
+ },
+ "GE": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/geaerospace.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "GEHC": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/gehealthcare.com",
+  "pad": 12,
+  "sampled": true
  },
  "GEN": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/gendigital.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "GEV": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/gevernova.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "GILD": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/gilead.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "GIS": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/generalmills.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "GL": {
-  "bg": null,
+  "bg": "#FFFFFE",
+  "from": "https://cdn.tickerlogos.com/globelifeinsurance.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "GLW": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#000000",
+  "from": "https://cdn.tickerlogos.com/corning.com",
+  "pad": 0,
+  "sampled": true
  },
  "GM": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/gm.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "GNRC": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/generac.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "GOOG": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/abc.xyz",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "GOOGL": {
-  "bg": "#F4F5F7",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/GOOG.png",
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/abc.xyz",
   "pad": 12,
   "sampled": true
  },
  "GPC": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/genpt.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "GPN": {
-  "bg": null,
+  "bg": "#FEFFFE",
+  "from": "https://cdn.tickerlogos.com/globalpaymentsinc.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "GRMN": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#000000",
+  "from": "https://cdn.tickerlogos.com/garmin.com",
+  "pad": 0,
+  "sampled": true
  },
  "GS": {
-  "bg": "#64A8F0",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/GS.png",
+  "bg": "#7396C0",
+  "from": "https://cdn.tickerlogos.com/goldmansachs.com",
   "pad": 0,
   "sampled": true
  },
  "GWW": {
-  "bg": null,
+  "bg": "#FAFEFE",
+  "from": "https://cdn.tickerlogos.com/grainger.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "HAL": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "HAS": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "HBAN": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "HCA": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "HD": {
-  "bg": "#F6821F",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/HD.png",
+  "bg": "#CC0000",
+  "from": "https://cdn.tickerlogos.com/halliburton.com",
   "pad": 0,
   "sampled": true
  },
- "HIG": {
-  "bg": null,
+ "HAS": {
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/hasbro.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
+ },
+ "HBAN": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/huntington.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "HCA": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/hcahealthcare.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "HD": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/homedepot.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "HIG": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/thehartford.com",
+  "pad": 12,
+  "sampled": true
  },
  "HII": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#0F3E4C",
+  "from": "https://cdn.tickerlogos.com/huntingtoningalls.com",
+  "pad": 0,
+  "sampled": true
  },
  "HLT": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/hilton.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "HON": {
-  "bg": "#DE1E34",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/942965692746.png",
+  "bg": "#EE3025",
+  "from": "https://cdn.tickerlogos.com/honeywell.com",
   "pad": 0,
   "sampled": true
  },
  "HONA": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/honeywellaerospace.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "HOOD": {
-  "bg": null,
+  "bg": "#1B1E23",
+  "from": "https://cdn.tickerlogos.com/robinhood.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "HPE": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/hpe.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "HPQ": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/www8.hp.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "HRL": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/hormelfoods.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "HSIC": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/henryschein.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "HST": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/hosthotels.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "HSY": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#430413",
+  "from": "https://cdn.tickerlogos.com/thehersheycompany.com",
+  "pad": 0,
+  "sampled": true
  },
  "HUBB": {
-  "bg": null,
+  "bg": "#1B1E23",
+  "from": "https://cdn.tickerlogos.com/hubbell.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "HUM": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#78BE21",
+  "from": "https://cdn.tickerlogos.com/humana.com",
+  "pad": 0,
+  "sampled": true
  },
  "HWM": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/howmet.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "IBKR": {
-  "bg": null,
+  "bg": "#1B1E23",
+  "from": "https://cdn.tickerlogos.com/interactivebrokers.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "IBM": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#0F62FE",
+  "from": "https://cdn.tickerlogos.com/ibm.com",
+  "pad": 0,
+  "sampled": true
  },
  "ICE": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#000000",
+  "from": "https://cdn.tickerlogos.com/intercontinentalexchange.com",
+  "pad": 0,
+  "sampled": true
  },
  "IDXX": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#F9423A",
+  "from": "https://cdn.tickerlogos.com/idexx.com",
+  "pad": 0,
+  "sampled": true
  },
  "IEX": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/idexcorp.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "IFF": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/iff.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "ILMN": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/illumina.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "INCY": {
-  "bg": null,
+  "bg": "#FEFEFE",
+  "from": "https://cdn.tickerlogos.com/incyte.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "INTC": {
-  "bg": "#0071C5",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/INTC.png",
+  "bg": "#31C5F3",
+  "from": "https://cdn.tickerlogos.com/intel.com",
   "pad": 0,
   "sampled": true
  },
  "INTU": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "INVH": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "IP": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "IQV": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "IR": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "IRM": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "ISRG": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "IT": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "ITW": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "IVZ": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "J": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "JBHT": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "JBL": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "JCI": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "JKHY": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "JNJ": {
-  "bg": "#E92431",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/JNJ.png",
+  "bg": "#246CFF",
+  "from": "https://cdn.tickerlogos.com/intuit.com",
   "pad": 0,
   "sampled": true
  },
+ "INVH": {
+  "bg": "#FEFFFE",
+  "from": "https://cdn.tickerlogos.com/invitationhomes.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "IP": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/internationalpaper.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "IQV": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/iqvia.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "IR": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/irco.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "IRM": {
+  "bg": "#1B1E23",
+  "from": "https://cdn.tickerlogos.com/ironmountain.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "ISRG": {
+  "bg": "#1D22BA",
+  "from": "https://cdn.tickerlogos.com/intuitive.com",
+  "pad": 0,
+  "sampled": true
+ },
+ "IT": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/gartner.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "ITW": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/itw.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "IVZ": {
+  "bg": "#0009D2",
+  "from": "https://cdn.tickerlogos.com/invesco.com",
+  "pad": 0,
+  "sampled": true
+ },
+ "J": {
+  "bg": "#000000",
+  "from": "https://cdn.tickerlogos.com/jacobs.com",
+  "pad": 0,
+  "sampled": true
+ },
+ "JBHT": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/jbhunt.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "JBL": {
+  "bg": "#002B49",
+  "from": "https://cdn.tickerlogos.com/jabil.com",
+  "pad": 0,
+  "sampled": true
+ },
+ "JCI": {
+  "bg": "#FEFEFE",
+  "from": "https://cdn.tickerlogos.com/johnsoncontrols.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "JKHY": {
+  "bg": "#193568",
+  "from": "https://cdn.tickerlogos.com/jackhenry.com",
+  "pad": 0,
+  "sampled": true
+ },
+ "JNJ": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/jnj.com",
+  "pad": 12,
+  "sampled": true
+ },
  "JPM": {
-  "bg": "#14171A",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/JPM.png",
+  "bg": "#0A4879",
+  "from": "https://cdn.tickerlogos.com/jpmorganchase.com",
   "pad": 0,
   "sampled": true
  },
  "KDP": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/keurigdrpepper.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "KEY": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/key.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "KEYS": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#E80028",
+  "from": "https://cdn.tickerlogos.com/keysight.com",
+  "pad": 0,
+  "sampled": true
  },
  "KHC": {
-  "bg": null,
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/kraftheinzcompany.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "KIM": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#003666",
+  "from": "https://cdn.tickerlogos.com/kimcorealty.com",
+  "pad": 0,
+  "sampled": true
  },
  "KKR": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#4A0E4C",
+  "from": "https://cdn.tickerlogos.com/kkr.com",
+  "pad": 0,
+  "sampled": true
  },
  "KLAC": {
-  "bg": null,
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/kla.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "KMB": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/kimberly-clark.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "KMI": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/kindermorgan.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "KO": {
-  "bg": "#ED1C24",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/KO.png",
-  "pad": 0,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/coca-colacompany.com",
+  "pad": 12,
   "sampled": true
  },
  "KR": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/thekrogerco.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "L": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/loews.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "LDOS": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "LEN": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "LH": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "LHX": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "LII": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "LIN": {
-  "bg": "#005590",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/950838588696.png",
+  "bg": "#3E1064",
+  "from": "https://cdn.tickerlogos.com/leidos.com",
   "pad": 0,
   "sampled": true
  },
- "LITE": {
-  "bg": null,
+ "LEN": {
+  "bg": "#2D2D2D",
+  "from": "https://cdn.tickerlogos.com/lennar.com",
+  "pad": 0,
+  "sampled": true
+ },
+ "LH": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/labcorp.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
+ },
+ "LHX": {
+  "bg": "#ED1B24",
+  "from": "https://cdn.tickerlogos.com/l3harris.com",
+  "pad": 0,
+  "sampled": true
+ },
+ "LII": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/lennoxinternational.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "LIN": {
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/linde.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "LITE": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/lumentum.com",
+  "pad": 12,
+  "sampled": true
  },
  "LLY": {
-  "bg": "#ED1D24",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/LLY.png",
+  "bg": "#EE3A2A",
+  "from": "https://cdn.tickerlogos.com/lilly.com",
   "pad": 0,
   "sampled": true
  },
  "LMT": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#003378",
+  "from": "https://cdn.tickerlogos.com/lockheedmartin.com",
+  "pad": 0,
+  "sampled": true
  },
  "LNT": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/alliantenergy.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "LOW": {
-  "bg": "#004990",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/LOW.png",
-  "pad": 0,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/lowes.com",
+  "pad": 12,
   "sampled": true
  },
  "LRCX": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#6A7885",
+  "from": "https://cdn.tickerlogos.com/lamresearch.com",
+  "pad": 0,
+  "sampled": true
  },
  "LULU": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/lululemon.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "LUV": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#1A2D80",
+  "from": "https://cdn.tickerlogos.com/southwest.com",
+  "pad": 0,
+  "sampled": true
  },
  "LVS": {
-  "bg": null,
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/sands.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "LYB": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/lyondellbasell.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "LYV": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#E71C38",
+  "from": "https://cdn.tickerlogos.com/livenationentertainment.com",
+  "pad": 0,
+  "sampled": true
  },
  "MA": {
-  "bg": "#14171A",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/MA.png",
-  "pad": 0,
+  "bg": "#F9F7F6",
+  "from": "https://cdn.tickerlogos.com/mastercard.com",
+  "pad": 12,
   "sampled": true
  },
  "MAA": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/maac.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "MAR": {
-  "bg": null,
+  "bg": "#FEFEFE",
+  "from": "https://cdn.tickerlogos.com/marriott.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "MAS": {
-  "bg": null,
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/masco.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "MCD": {
-  "bg": "#BD0017",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/MCD.png",
-  "pad": 0,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/mcdonalds.com",
+  "pad": 12,
   "sampled": true
  },
  "MCHP": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/microchip.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "MCK": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#015B8D",
+  "from": "https://cdn.tickerlogos.com/mckesson.com",
+  "pad": 0,
+  "sampled": true
  },
  "MCO": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/moodys.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "MDLZ": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#522173",
+  "from": "https://cdn.tickerlogos.com/mondelezinternational.com",
+  "pad": 0,
+  "sampled": true
  },
  "MDT": {
-  "bg": null,
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/medtronic.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "MET": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/metlife.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "META": {
-  "bg": "#F4F5F7",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/FB.png",
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/meta.com",
   "pad": 12,
   "sampled": true
  },
  "MGM": {
-  "bg": null,
+  "bg": "#1B1E23",
+  "from": "https://cdn.tickerlogos.com/mgmresorts.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "MKC": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/mccormickcorporation.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "MLM": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/martinmarietta.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "MMM": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/3m.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "MNST": {
-  "bg": null,
+  "bg": "#1B1E23",
+  "from": "https://cdn.tickerlogos.com/monsterbevcorp.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "MO": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/altria.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "MOS": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/mosaicco.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "MPC": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "MPWR": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "MRK": {
-  "bg": "#009394",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/MRK.png",
+  "bg": "#005399",
+  "from": "https://cdn.tickerlogos.com/marathonpetroleum.com",
   "pad": 0,
   "sampled": true
  },
- "MRNA": {
-  "bg": null,
+ "MPWR": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/monolithicpower.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
+ },
+ "MRK": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/merck.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "MRNA": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/modernatx.com",
+  "pad": 12,
+  "sampled": true
  },
  "MRSH": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#CEECFE",
+  "from": "https://cdn.tickerlogos.com/corporate.marsh.com",
+  "pad": 0,
+  "sampled": true
  },
  "MRVL": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#222322",
+  "from": "https://cdn.tickerlogos.com/marvell.com",
+  "pad": 0,
+  "sampled": true
  },
  "MS": {
-  "bg": "#14171A",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/MS.png",
+  "bg": "#002C51",
+  "from": "https://cdn.tickerlogos.com/morganstanley.com",
   "pad": 0,
   "sampled": true
  },
  "MSCI": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/msci.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "MSFT": {
-  "bg": "#F4F5F7",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/MSFT.png",
+  "bg": "#F4F4F5",
+  "from": "https://cdn.tickerlogos.com/microsoft.com",
   "pad": 12,
   "sampled": true
  },
  "MSI": {
-  "bg": null,
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/motorolasolutions.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "MTB": {
-  "bg": null,
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/mtb.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "MTD": {
-  "bg": null,
+  "bg": "#FCFEFC",
+  "from": "https://cdn.tickerlogos.com/mt.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "MU": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/micron.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "NCLH": {
-  "bg": null,
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/nclhltd.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "NDAQ": {
-  "bg": null,
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/nasdaq.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "NDSN": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/nordson.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "NEE": {
-  "bg": "#14171A",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/NEE.png",
+  "bg": "#000000",
+  "from": "https://cdn.tickerlogos.com/nexteraenergy.com",
   "pad": 0,
   "sampled": true
  },
  "NEM": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/newmont.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "NFLX": {
-  "bg": "#14171A",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/NFLX.png",
+  "bg": "#000000",
+  "from": "https://cdn.tickerlogos.com/netflix.com",
   "pad": 0,
   "sampled": true
  },
  "NI": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/nisource.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "NKE": {
-  "bg": "#14171A",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/NKE.png",
+  "bg": "#000000",
+  "from": "https://cdn.tickerlogos.com/nike.com",
   "pad": 0,
   "sampled": true
  },
  "NOC": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/northropgrumman.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "NOW": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "NRG": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "NSC": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "NTAP": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "NTRS": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "NUE": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "NVDA": {
-  "bg": "#14171A",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/942959144056.png",
+  "bg": "#022D43",
+  "from": "https://cdn.tickerlogos.com/servicenow.com",
   "pad": 0,
   "sampled": true
  },
- "NVR": {
-  "bg": null,
+ "NRG": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/nrg.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
+ },
+ "NSC": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/norfolksouthern.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "NTAP": {
+  "bg": "#111920",
+  "from": "https://cdn.tickerlogos.com/netapp.com",
+  "pad": 0,
+  "sampled": true
+ },
+ "NTRS": {
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/northerntrust.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "NUE": {
+  "bg": "#1B1E23",
+  "from": "https://cdn.tickerlogos.com/nucor.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "NVDA": {
+  "bg": "#1B1E23",
+  "from": "https://cdn.tickerlogos.com/nvidia.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "NVR": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/nvrinc.com",
+  "pad": 12,
+  "sampled": true
  },
  "NWS": {
-  "bg": null,
+  "bg": "#1B1E23",
+  "from": "https://cdn.tickerlogos.com/newscorp.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "NWSA": {
-  "bg": null,
+  "bg": "#1B1E23",
+  "from": "https://cdn.tickerlogos.com/newscorp.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "NXPI": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/nxp.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "O": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/realtyincome.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "ODFL": {
-  "bg": null,
+  "bg": "#FEFEFE",
+  "from": "https://cdn.tickerlogos.com/odfl.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "OKE": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/a-star.co",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "OMC": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#018FB5",
+  "from": "https://cdn.tickerlogos.com/omnicomgroup.com",
+  "pad": 0,
+  "sampled": true
  },
  "ON": {
-  "bg": null,
+  "bg": "#FEFEFE",
+  "from": "https://cdn.tickerlogos.com/onsemi.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "ORCL": {
-  "bg": "#F80000",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/ORCL.png",
+  "bg": "#C74634",
+  "from": "https://cdn.tickerlogos.com/oracle.com",
   "pad": 0,
   "sampled": true
  },
  "ORLY": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/oreillyauto.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "OTIS": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#002955",
+  "from": "https://cdn.tickerlogos.com/otis.com",
+  "pad": 0,
+  "sampled": true
  },
  "OXY": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/oxy.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "PANW": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/sz000004.cn",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "PAYX": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#0059A3",
+  "from": "https://cdn.tickerlogos.com/paychex.com",
+  "pad": 0,
+  "sampled": true
  },
  "PCAR": {
-  "bg": null,
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/paccar.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "PCG": {
-  "bg": null,
+  "bg": "#1B1E23",
+  "from": "https://cdn.tickerlogos.com/pgecorp.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "PEG": {
-  "bg": null,
+  "bg": "#FDFDFD",
+  "from": "https://cdn.tickerlogos.com/pseg.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "PEP": {
-  "bg": "#28458E",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/PEP.png",
+  "bg": "#004B92",
+  "from": "https://cdn.tickerlogos.com/pepsico.com",
   "pad": 0,
   "sampled": true
  },
  "PFE": {
-  "bg": "#F4F5F7",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/PFE.png",
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/pfizer.com",
   "pad": 12,
   "sampled": true
  },
  "PFG": {
-  "bg": null,
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/principal.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "PG": {
   "bg": "#003CAE",
@@ -1840,621 +2154,730 @@
   "sampled": true
  },
  "PGR": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "PH": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "PHM": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "PKG": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "PLD": {
-  "bg": "#054D53",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/942959032636.png",
+  "bg": "#24B7FF",
+  "from": "https://cdn.tickerlogos.com/progressive.com",
   "pad": 0,
   "sampled": true
  },
- "PLTR": {
-  "bg": null,
+ "PH": {
+  "bg": "#FEB91F",
+  "from": "https://cdn.tickerlogos.com/parker.com",
+  "pad": 0,
+  "sampled": true
+ },
+ "PHM": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/pultegroup.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
+ },
+ "PKG": {
+  "bg": "#FEFEFE",
+  "from": "https://cdn.tickerlogos.com/packagingcorp.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "PLD": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/prologis.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "PLTR": {
+  "bg": "#1A1E1E",
+  "from": "https://cdn.tickerlogos.com/palantir.com",
+  "pad": 0,
+  "sampled": true
  },
  "PM": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#0172BB",
+  "from": "https://cdn.tickerlogos.com/pmi.com",
+  "pad": 0,
+  "sampled": true
  },
  "PNC": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#CCCCCC",
+  "from": "https://cdn.tickerlogos.com/pnc.com",
+  "pad": 0,
+  "sampled": true
  },
  "PNR": {
-  "bg": null,
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/pentair.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "PNW": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/pinnaclewest.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "PODD": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/insulet.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "PPG": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/ppg.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "PPL": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/pplweb.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "PRU": {
-  "bg": null,
+  "bg": "#FEFEFE",
+  "from": "https://cdn.tickerlogos.com/prudential.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "PSA": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/publicstorage.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "PSX": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/phillips66.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "PTC": {
-  "bg": null,
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/ptc.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "PWR": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#221E20",
+  "from": "https://cdn.tickerlogos.com/quantaservices.com",
+  "pad": 0,
+  "sampled": true
  },
  "PYPL": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#FFD142",
+  "from": "https://cdn.tickerlogos.com/paypal.com",
+  "pad": 0,
+  "sampled": true
  },
  "Q": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#CDFE04",
+  "from": "https://cdn.tickerlogos.com/qnityelectronics.com",
+  "pad": 0,
+  "sampled": true
  },
  "QCOM": {
-  "bg": "#3253DC",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/QCOM.png",
+  "bg": "#3353DC",
+  "from": "https://cdn.tickerlogos.com/qualcomm.com",
   "pad": 0,
   "sampled": true
  },
  "RCL": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/rclinvestor.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "REG": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#3B3C3C",
+  "from": "https://cdn.tickerlogos.com/regencycenters.com",
+  "pad": 0,
+  "sampled": true
  },
  "REGN": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/regeneron.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "RF": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#87BE41",
+  "from": "https://cdn.tickerlogos.com/regions.com",
+  "pad": 0,
+  "sampled": true
  },
  "RJF": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/raymondjames.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "RL": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#192740",
+  "from": "https://cdn.tickerlogos.com/ralphlauren.com",
+  "pad": 0,
+  "sampled": true
  },
  "RMD": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/resmed.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "ROK": {
-  "bg": null,
+  "bg": "#1B1E23",
+  "from": "https://cdn.tickerlogos.com/rockwellautomation.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "ROL": {
-  "bg": null,
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/rollins.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "ROP": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/ropertech.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "ROST": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/rossstores.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "RSG": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/republicservices.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "RTX": {
-  "bg": "#E31937",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/RTX.png",
-  "pad": 0,
+  "bg": "#1B1E23",
+  "from": "https://cdn.tickerlogos.com/rtx.com",
+  "pad": 12,
   "sampled": true
  },
  "RVTY": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "SBAC": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "SBUX": {
-  "bg": "#14171A",
-  "from": "https://static9.finnhub.io/file/publicdatany/finnhubimage/stock_logo/942959080056.png",
+  "bg": "#FFEB0E",
+  "from": "https://cdn.tickerlogos.com/revvity.com",
   "pad": 0,
   "sampled": true
  },
- "SCHW": {
-  "bg": null,
+ "SBAC": {
+  "bg": "#FEFFFF",
+  "from": "https://cdn.tickerlogos.com/sbasite.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
+ },
+ "SBUX": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/starbucks.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "SCHW": {
+  "bg": "#00A0DE",
+  "from": "https://cdn.tickerlogos.com/schwab.com",
+  "pad": 0,
+  "sampled": true
  },
  "SHW": {
-  "bg": null,
+  "bg": "#1B1E23",
+  "from": "https://cdn.tickerlogos.com/sherwin-williams.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "SJM": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/jmsmucker.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "SLB": {
-  "bg": null,
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/slb.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "SMCI": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/supermicro.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "SNA": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/snapon.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "SNDK": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/sandisk.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "SNPS": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#5A2982",
+  "from": "https://cdn.tickerlogos.com/synopsys.com",
+  "pad": 0,
+  "sampled": true
  },
  "SO": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/southerncompany.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "SOLV": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#01332B",
+  "from": "https://cdn.tickerlogos.com/solventum.com",
+  "pad": 0,
+  "sampled": true
  },
  "SPG": {
-  "bg": null,
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/simon.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "SPGI": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#D7002A",
+  "from": "https://cdn.tickerlogos.com/spglobal.com",
+  "pad": 0,
+  "sampled": true
  },
  "SPY": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/ssga.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "SRE": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/sempra.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "STE": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/steris.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "STLD": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#C02C38",
+  "from": "https://cdn.tickerlogos.com/steeldynamics.com",
+  "pad": 0,
+  "sampled": true
  },
  "STT": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#111F2F",
+  "from": "https://cdn.tickerlogos.com/statestreet.com",
+  "pad": 0,
+  "sampled": true
  },
  "STX": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/seagate.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "STZ": {
-  "bg": null,
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/cbrands.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "SW": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#00205B",
+  "from": "https://cdn.tickerlogos.com/smurfitwestrock.com",
+  "pad": 0,
+  "sampled": true
  },
  "SWK": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#FFD20D",
+  "from": "https://cdn.tickerlogos.com/stanleyblackanddecker.com",
+  "pad": 0,
+  "sampled": true
  },
  "SWKS": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#0B4669",
+  "from": "https://cdn.tickerlogos.com/skyworksinc.com",
+  "pad": 0,
+  "sampled": true
  },
  "SYF": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/synchrony.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "SYK": {
-  "bg": null,
+  "bg": "#F4F5F7",
+  "from": "https://financialmodelingprep.com/image-stock/SYK.png",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "SYY": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://financialmodelingprep.com/image-stock/SYY.png",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "T": {
-  "bg": null,
+  "bg": "#1B1E23",
+  "from": "https://financialmodelingprep.com/image-stock/T.png",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "TDG": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/transdigm.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "TDY": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/teledyne.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "TECH": {
-  "bg": null,
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/bio-techne.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "TEL": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#F8901F",
+  "from": "https://cdn.tickerlogos.com/te.com",
+  "pad": 0,
+  "sampled": true
  },
  "TER": {
-  "bg": null,
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/teradyne.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "TFC": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#2D1A46",
+  "from": "https://cdn.tickerlogos.com/truist.com",
+  "pad": 0,
+  "sampled": true
  },
  "TGT": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#D71B32",
+  "from": "https://cdn.tickerlogos.com/corporate.target.com",
+  "pad": 0,
+  "sampled": true
  },
  "TJX": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/tjx.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "TKO": {
-  "bg": null,
+  "bg": "#1B1E23",
+  "from": "https://cdn.tickerlogos.com/tkogrp.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "TMO": {
-  "bg": "#14171A",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/TMO.png",
+  "bg": "#DE0113",
+  "from": "https://cdn.tickerlogos.com/thermofisher.com",
   "pad": 0,
   "sampled": true
  },
  "TMUS": {
-  "bg": "#ED008C",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/TMUS.png",
-  "pad": 0,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/t-mobile.com",
+  "pad": 12,
   "sampled": true
  },
  "TPL": {
-  "bg": null,
+  "bg": "#FEFEFE",
+  "from": "https://cdn.tickerlogos.com/texaspacific.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "TPR": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#FACD03",
+  "from": "https://cdn.tickerlogos.com/tapestry.com",
+  "pad": 0,
+  "sampled": true
  },
  "TRGP": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/targaresources.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "TRMB": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/trimble.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "TROW": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#05C2DF",
+  "from": "https://cdn.tickerlogos.com/troweprice.com",
+  "pad": 0,
+  "sampled": true
  },
  "TRV": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/travelers.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "TSCO": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/tractorsupply.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "TSLA": {
-  "bg": "#E82127",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/TSLA.png",
+  "bg": "#E41A37",
+  "from": "https://cdn.tickerlogos.com/tesla.com",
   "pad": 0,
   "sampled": true
  },
  "TSN": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#002454",
+  "from": "https://cdn.tickerlogos.com/tysonfoods.com",
+  "pad": 0,
+  "sampled": true
  },
  "TT": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/tranetechnologies.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "TTWO": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/sz000004.cn",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "TXN": {
-  "bg": "#14171A",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/TXN.png",
+  "bg": "#EC1D25",
+  "from": "https://cdn.tickerlogos.com/ti.com",
   "pad": 0,
   "sampled": true
  },
  "TXT": {
-  "bg": null,
+  "bg": "#1B1E23",
+  "from": "https://cdn.tickerlogos.com/textron.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "TYL": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/tylertech.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "UAL": {
-  "bg": null,
+  "bg": "#F4F5F7",
+  "from": "https://financialmodelingprep.com/image-stock/UAL.png",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "UBER": {
-  "bg": null,
+  "bg": "#1B1E23",
+  "from": "https://financialmodelingprep.com/image-stock/UBER.png",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "UDR": {
-  "bg": null,
+  "bg": "#1B1E23",
+  "from": "https://financialmodelingprep.com/image-stock/UDR.png",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "UHS": {
-  "bg": null,
+  "bg": "#F4F5F7",
+  "from": "https://financialmodelingprep.com/image-stock/UHS.png",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "ULTA": {
-  "bg": null,
+  "bg": "#1B1E23",
+  "from": "https://financialmodelingprep.com/image-stock/ULTA.png",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "UNH": {
-  "bg": "#1A4687",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/UNH.png",
+  "bg": "#0066F6",
+  "from": "https://cdn.tickerlogos.com/unitedhealthgroup.com",
   "pad": 0,
   "sampled": true
  },
  "UNP": {
-  "bg": null,
+  "bg": "#1B1E23",
+  "from": "https://financialmodelingprep.com/image-stock/UNP.png",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "UPS": {
-  "bg": "#330000",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/UPS.png",
-  "pad": 0,
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/ups.com",
+  "pad": 12,
   "sampled": true
  },
  "URI": {
-  "bg": null,
+  "bg": "#F4F5F7",
+  "from": "https://financialmodelingprep.com/image-stock/URI.png",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "USB": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#D82A43",
+  "from": "https://financialmodelingprep.com/image-stock/USB.png",
+  "pad": 0,
+  "sampled": true
  },
  "V": {
-  "bg": "#22275E",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/V.png",
-  "pad": 0,
+  "bg": "#F9FBFC",
+  "from": "https://cdn.tickerlogos.com/visa.com",
+  "pad": 12,
   "sampled": true
  },
  "VEEV": {
-  "bg": null,
+  "bg": "#1B1E23",
+  "from": "https://financialmodelingprep.com/image-stock/VEEV.png",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "VICI": {
-  "bg": null,
+  "bg": "#F4F5F7",
+  "from": "https://financialmodelingprep.com/image-stock/VICI.png",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "VLO": {
-  "bg": null,
+  "bg": "#F4F5F7",
+  "from": "https://financialmodelingprep.com/image-stock/VLO.png",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "VLTO": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "VMC": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "VRSK": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "VRSN": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "VRT": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "VRTX": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "VST": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "VTR": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "VTRS": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "VZ": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "WAB": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "WAT": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "WDAY": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "WDC": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "WEC": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "WELL": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
- },
- "WFC": {
-  "bg": "#E61B27",
-  "from": "https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/WFC.png",
+  "bg": "#713191",
+  "from": "https://financialmodelingprep.com/image-stock/VLTO.png",
   "pad": 0,
   "sampled": true
  },
- "WM": {
-  "bg": null,
+ "VMC": {
+  "bg": "#FEFEFE",
+  "from": "https://financialmodelingprep.com/image-stock/VMC.png",
   "pad": 12,
-  "sampled": false
+  "sampled": true
+ },
+ "VRSK": {
+  "bg": "#FFFFFF",
+  "from": "https://financialmodelingprep.com/image-stock/VRSK.png",
+  "pad": 12,
+  "sampled": true
+ },
+ "VRSN": {
+  "bg": "#FFFFFF",
+  "from": "https://financialmodelingprep.com/image-stock/VRSN.png",
+  "pad": 12,
+  "sampled": true
+ },
+ "VRT": {
+  "bg": "#1B1E23",
+  "from": "https://financialmodelingprep.com/image-stock/VRT.png",
+  "pad": 12,
+  "sampled": true
+ },
+ "VRTX": {
+  "bg": "#1B1E23",
+  "from": "https://financialmodelingprep.com/image-stock/VRTX.png",
+  "pad": 12,
+  "sampled": true
+ },
+ "VST": {
+  "bg": "#FFFFFF",
+  "from": "https://financialmodelingprep.com/image-stock/VST.png",
+  "pad": 12,
+  "sampled": true
+ },
+ "VTR": {
+  "bg": "#FFFFFF",
+  "from": "https://financialmodelingprep.com/image-stock/VTR.png",
+  "pad": 12,
+  "sampled": true
+ },
+ "VTRS": {
+  "bg": "#F4F5F7",
+  "from": "https://financialmodelingprep.com/image-stock/VTRS.png",
+  "pad": 12,
+  "sampled": true
+ },
+ "VZ": {
+  "bg": "#000000",
+  "from": "https://cdn.tickerlogos.com/verizon.com",
+  "pad": 0,
+  "sampled": true
+ },
+ "WAB": {
+  "bg": "#FFFEFE",
+  "from": "https://cdn.tickerlogos.com/wabteccorp.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "WAT": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/waters.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "WDAY": {
+  "bg": "#045FB9",
+  "from": "https://cdn.tickerlogos.com/workday.com",
+  "pad": 0,
+  "sampled": true
+ },
+ "WDC": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/westerndigital.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "WEC": {
+  "bg": "#FCFDFE",
+  "from": "https://cdn.tickerlogos.com/wecenergygroup.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "WELL": {
+  "bg": "#F4F5F7",
+  "from": "https://cdn.tickerlogos.com/welltower.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "WFC": {
+  "bg": "#1B1E23",
+  "from": "https://cdn.tickerlogos.com/wellsfargo.com",
+  "pad": 12,
+  "sampled": true
+ },
+ "WM": {
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/wm.com",
+  "pad": 12,
+  "sampled": true
  },
  "WMB": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/williams.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "WMT": {
   "bg": "#007DC3",
@@ -2463,94 +2886,112 @@
   "sampled": true
  },
  "WRB": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/berkley.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "WSM": {
-  "bg": null,
+  "bg": "#FFFFFE",
+  "from": "https://cdn.tickerlogos.com/williams-sonomainc.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "WST": {
-  "bg": null,
+  "bg": "#1B1E23",
+  "from": "https://cdn.tickerlogos.com/westpharma.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "WTW": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#7F35B2",
+  "from": "https://cdn.tickerlogos.com/wtwco.com",
+  "pad": 0,
+  "sampled": true
  },
  "WY": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#005F0E",
+  "from": "https://cdn.tickerlogos.com/weyerhaeuser.com",
+  "pad": 0,
+  "sampled": true
  },
  "WYNN": {
-  "bg": null,
+  "bg": "#1B1E23",
+  "from": "https://cdn.tickerlogos.com/wynnresorts.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "XEL": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/xcelenergy.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "XLB": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/ssga.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "XLC": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/ssga.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "XLE": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/ssga.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "XLF": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/ssga.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "XLI": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/ssga.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "XLK": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/ssga.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "XLP": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/ssga.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "XLRE": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/ssga.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "XLU": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/ssga.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "XLV": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/ssga.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "XLY": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/ssga.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "XOM": {
   "bg": "#ED1B2D",
@@ -2559,33 +3000,39 @@
   "sampled": true
  },
  "XYL": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/xylem.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "XYZ": {
-  "bg": null,
-  "pad": 12,
-  "sampled": false
+  "bg": "#000000",
+  "from": "https://cdn.tickerlogos.com/block.xyz",
+  "pad": 0,
+  "sampled": true
  },
  "YUM": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/yum.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "ZBH": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/zimmerbiomet.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "ZBRA": {
-  "bg": null,
+  "bg": "#FEFEFE",
+  "from": "https://cdn.tickerlogos.com/zebra.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  },
  "ZTS": {
-  "bg": null,
+  "bg": "#FFFFFF",
+  "from": "https://cdn.tickerlogos.com/tis.com",
   "pad": 12,
-  "sampled": false
+  "sampled": true
  }
 }

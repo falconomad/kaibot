@@ -3,9 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 import css from "./app.css?raw";
 import shellSrc from "./components/Shell.tsx?raw";
 import { procState } from "./pages/Safety";
-import { STRIP, steps } from "./pages/HowItDecides";
+import { LOOK, steps } from "./lib/helpwords";
 import { UNKNOWN_STOPS } from "./lib/stopfacts";
-import motionSrc from "./components/MotionCard.tsx?raw";
+import { MOTION_WORDS } from "./lib/settingsview";
 import { SoldList } from "./pages/Positions";
 import { ErrorState } from "./components/States";
 import { render, text } from "./pages/testkit";
@@ -21,20 +21,20 @@ describe("audit 5 P3", () => {
     expect(procState("new_state")).toBe("New state");
     expect(procState(undefined)).toBe("—");
   });
-  it("#1333 a: a sold holding's row: date, then reason; result in $ and %", () => {
+  it("#1333 a: a sold holding under its day: the reason; result in $ and %", () => {
     const sold = parseSold([{ rule: "trend_momentum", symbol: "BIIB", opened_session: "2026-11-18", closed_session: "2026-12-09", qty: 9, avg_cost: 251.48,
       exit_px: 301.11, pnl_usd: 446.69, dividends: 0, days_held: 21, reason: "gap" }]);
     const t = text(render(<SoldList sold={sold} />));
-    expect(t).toContain("BIIB Wed 9 Dec · a big daily move · held 21 days · 9 shares +$446.69 +19.7%");
+    expect(t).toContain("BIIB · a big daily move · held 21 days · 9 shares +$446.69 +19.7%");
   });
-  it("#1334 f g h: How kaibo decides opens with five boxes, and step 3 names the live rule's limits, not a daily stop", () => {
-    expect(STRIP).toHaveLength(5);
+  it("#1334 f g h: How kaibo decides is one path of seven marks, and step 3 names the live rule's limits, not a daily stop", () => {
+    expect(steps(UNKNOWN_STOPS)).toHaveLength(LOOK.length);
     const s3 = steps(UNKNOWN_STOPS)[2].p.join(" ");
     expect(s3).not.toMatch(/daily stop/);
     expect(s3).toContain("how far the book may fall from its peak");
   });
   it("#1335 c: 'Reduce motion', not a second 'Pause' beside 'Pause buying'", () => {
-    expect(motionSrc).toContain(">Reduce motion</h2>");
+    expect(MOTION_WORDS.title).toBe("Reduce motion");
   });
   it("#1336 d: a statement timeout reads as slow, not unreachable; the server's sentence sits behind Details", () => {
     const html = render(<ErrorState what="Home" error={new Error("canceling statement due to statement timeout")} retry={() => {}} />);

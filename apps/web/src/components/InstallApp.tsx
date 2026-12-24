@@ -1,6 +1,7 @@
 // Settings, "On your phone" (M13 4.7, #481): put the dashboard on the home screen. Chrome and Edge make an install
 // offer the button can use; Safari has none, so the steps are written out. Once it runs from the home screen the card
 // says so.
+import { CardHead } from "./Tiles";
 import { useState, useSyncExternalStore } from "react";
 import { NAME } from "../brand/brand";
 import { installOffer, installSteps, isStandalone, platform, subscribe } from "../pwa/install";
@@ -17,8 +18,8 @@ export function InstallApp() {
     setAsked((await offer.userChoice).outcome);
   }
   return (
-    <section className="card" aria-labelledby="install-h">
-      <h2 id="install-h">On your phone</h2>
+    <section className="card ti-card tn-cyan" aria-labelledby="install-h">
+      <CardHead icon="phone" id="install-h">On your phone</CardHead>
       {installed ? <p style={{ marginBottom: 0 }}>{NAME} is on your home screen and you are using it from there.</p> : (
         <>
           <p>Put {NAME} on your home screen. It opens full screen, like an app, with nothing to download from a store.</p>

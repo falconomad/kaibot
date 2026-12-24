@@ -3,7 +3,10 @@
 #   check:a11y    keyboard, focus, axe, at 390 and again at 360
 #   check:pwa     installable, the worker holds only the app shell, opens offline, at 390 and again at 360
 #   check:states  the audit 4 states (scripts/states/*.py: sign-in link, offline start, pot first, ...), each at its own size
+#   check:shift   nothing on a page moves while it loads: every page, slow answers in several orders, phone and desktop
 #   check:csp     the enforced Content-Security-Policy of vercel.json: every route, the worker's logo fetch, the price stream (O-11)
+# Every check runs even when one before it failed (22 Dec 2026: a failing check:mobile hid a11y, pwa and csp for days);
+# one failing check still fails the job. They are skipped only when the setup itself failed.
 # Too slow for the `ci` web job (check:mobile alone is about 9 minutes, #673), so they run here instead of by hand.
 # Read-only token, no secret: every request of the checks is answered by the mock (scripts/mobile_check.py), never by
 # Supabase, Alpaca or Vercel. Playwright is installed from a hash-locked requirements file.
@@ -36,22 +39,63 @@ jobs:
         with: {version: "0.11.32", enable-cache: true}
       - run: npm ci --no-audit --no-fund
       - name: Playwright (hash-locked) and its Chromium
+        id: browser
         run: |
           uv venv /tmp/pw --python 3.12
           uv pip install --python /tmp/pw --require-hashes -r scripts/requirements-browser.txt
           /tmp/pw/bin/playwright install --with-deps chromium
       - name: check:mobile (both themes, --interact --stress; 360 px for Home, Positions, Activity)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: PATH=/tmp/pw/bin:$PATH npm run check:mobile
-      - name: check:a11y at 390 px and at 360 px
-        run: |
-          PATH=/tmp/pw/bin:$PATH npm run check:a11y
-          PATH=/tmp/pw/bin:$PATH npm run check:a11y -- --width 360
-      - name: check:pwa at 390 px and at 360 px
-        run: |
-          PATH=/tmp/pw/bin:$PATH npm run check:pwa
-          PATH=/tmp/pw/bin:$PATH npm run check:pwa -- --width 360
+      - name: check:a11y at 390 px
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: PATH=/tmp/pw/bin:$PATH npm run check:a11y
+      - name: check:a11y at 360 px
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: PATH=/tmp/pw/bin:$PATH npm run check:a11y -- --width 360
+      - name: check:pwa at 390 px
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: PATH=/tmp/pw/bin:$PATH npm run check:pwa
+      - name: check:pwa at 360 px
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: PATH=/tmp/pw/bin:$PATH npm run check:pwa -- --width 360
       - name: check:states (the audit 4 states, one module each in scripts/states/)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: PATH=/tmp/pw/bin:$PATH npm run check:states
+      - name: check:shift (no page moves while it loads, 24 Dec 2026)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        run: PATH=/tmp/pw/bin:$PATH npm run check:shift
       - name: check:csp (vercel.json's enforced policy in Chromium; every outside host answered locally, O-11 #1271)
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         run: PATH=/tmp/pw/bin:$PATH npm run check:csp
+  report:
+    # audit 8 (#2067): a red run opens an issue (or comments on the open one). Runs no repository code
+    needs: browser-checks
+    if: always() && (needs.browser-checks.result == 'failure' || needs.browser-checks.result == 'cancelled') && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write  # to open the issue: the only thing this job writes
+    steps:
+      - name: open an issue that names the red run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          COMMIT: ${{ github.sha }}
+          RESULT: ${{ needs.browser-checks.result }}  # a job past its time limit ends as `cancelled` (T9-4)
+        run: |
+          {
+            echo "The nightly browser checks of the web app are red. The red steps of the run name the check."
+            echo
+            echo "- commit: \`$COMMIT\`"
+            echo "- run: $RUN_URL"
+            [ "$RESULT" != cancelled ] || echo "- cut off (its time limit, a newer run or a person): not a finding by itself"
+          } > issue.md
+          title="Nightly browser checks are red or did not finish"
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body-file issue.md
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file issue.md \
+              --label bug --label team:frontend
+          fi

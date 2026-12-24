@@ -7,10 +7,12 @@ stands in for the data API (another host), and opens the site in headless Chromi
 
 1. Chromium reads the manifest and finds nothing that stops an install (its own list of installability errors;
    "in-incognito" is the test browser's private window, not the site).
-2. The service worker registers, takes control of the page, and its store holds exactly the app shell of the build.
+2. The service worker registers, takes control of the page, and its store holds the first screen's files (SHELL); once
+   the page is idle it adds the tab pages' and sign-in's (LATER, #1636), and then holds exactly the two lists.
 3. Data is never stored: /api/marks and the data API answer differently on every call, online, with the worker in
    control; neither is in the store afterwards; offline both fail instead of answering from anywhere.
-4. Offline, the app still opens on any route (the stored page and scripts), and shows its own screen.
+4. Offline, the app still opens on any route (the stored page and scripts), and shows its own screen: here the sign-in
+   screen, on a device that was here once.
 5. A new build replaces the old store.
 
 Exit code 1 and one line per failure.
@@ -107,6 +109,7 @@ def run(dist: pathlib.Path) -> list[str]:
     fails: list[str] = []
     need = lambda ok, msg: None if ok else fails.append(msg)  # noqa: E731
     shell = json.loads(re.search(r"^const SHELL = (\[.*\]);$", (dist / "sw.js").read_text(), re.M)[1])
+    later = json.loads(re.search(r"^const LATER = (\[.*\]);$", (dist / "sw.js").read_text(), re.M)[1])
     store_name = re.search(r'^const CACHE = "([^"]+)";$', (dist / "sw.js").read_text(), re.M)[1]
     hits = itertools.count(1)
     web, api = site(dist, hits), data_api(hits)
@@ -130,9 +133,21 @@ def run(dist: pathlib.Path) -> list[str]:
         page.wait_for_function("navigator.serviceWorker.controller !== null", timeout=20_000)
         store = page.evaluate(STORE)
         need(list(store) == [store_name], f"store: expected only {store_name}, found {list(store)}")
-        need(store.get(store_name) == sorted(shell), "store: its files are not exactly the build's shell list")
+        held = set(store.get(store_name) or [])
+        need(held >= set(shell), f"store: the first screen's files are missing: {sorted(set(shell) - held)}")
+        need(held <= {*shell, *later}, f"store: files outside the build's two lists: {sorted(held - {*shell, *later})}")
         errors = [e["errorId"] for e in cdp.send("Page.getInstallabilityErrors").get("installabilityErrors", [])]
         need(not [e for e in errors if e not in IGNORED], f"installability: Chromium reports {errors}")
+
+        # the idle "warm" brings the rest; from here on the store must not change
+        full = sorted({*shell, *later})
+        for _ in range(60):  # at most 30 s; not full by then: reported below
+            store = page.evaluate(STORE)
+            if len(store.get(store_name) or []) >= len(full):
+                break
+            page.wait_for_timeout(500)
+        missing = sorted(set(full) - set(store.get(store_name) or []))
+        need(store == {store_name: full}, f"store: not exactly the build's two lists once idle: missing {missing}")
 
         # 3. data is never stored
         for url, what in ((app + "/api/marks", "/api/marks"), (other + "/rest/v1/rpc/kb_overview", "the data API")):
@@ -140,13 +155,15 @@ def run(dist: pathlib.Path) -> list[str]:
             need(isinstance(a, int) and isinstance(b, int) and b > a,
                  f"{what}: two calls answered {a} and {b}; each must reach the server")
         after = page.evaluate(STORE)
-        need(after == store, f"store: changed after data calls: {sorted(set(sum(after.values(), [])) - set(shell))}")
+        need(after == store, f"store: changed after data calls: {sorted(set(sum(after.values(), [])) - set(full))}")
 
         # 4. offline: the app opens on any route; data fails
         ctx.set_offline(True)
         page.goto(app + "/positions", wait_until="load")
-        page.wait_for_selector("#root > *", timeout=10_000)
-        need(len(page.inner_text("#root").strip()) > 20, "offline: the page is empty")
+        with contextlib.suppress(Exception):  # nothing drawn: reported below with what is there
+            page.wait_for_selector("#root input[type=email]", timeout=10_000)
+        said = page.inner_text("#root").strip()
+        need("Sign in" in said and "couldn't load" not in said, f"offline: not the sign-in screen: {said[:120]!r}")
         for url, what in ((app + "/api/marks", "/api/marks"), (other + "/rest/v1/rpc/kb_overview", "the data API")):
             need(page.evaluate(ASK, url) == "failed", f"offline: {what} answered; it must fail")
         ctx.set_offline(False)

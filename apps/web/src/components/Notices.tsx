@@ -14,6 +14,7 @@ import type { Freshness } from "../lib/freshness";
 import { FreshNote } from "./Fresh";
 import { Sheet } from "./Sheet";
 import { NAME } from "../brand/brand";
+import { useHold } from "./Reserve";
 import "./notices.css";
 
 const MAX_ROWS = 2;
@@ -31,6 +32,7 @@ const Chev = () => <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="
  *  are older than its rule allows, instead of vanishing behind an error line. */
 export default function MarketNotices({ tz }: { tz?: string }) {
   const q = useQuery({ queryKey: ["market-notices"], queryFn: fetchNotices, staleTime: 10 * MIN, ...poll(NOTICES_EVERY) });
+  useHold(q.isLoading);
   if (!q.data) return q.isError ? (
     <p className="nt-err">Market notices could not load. <button type="button" className="link" onClick={() => { void q.refetch(); }}>Try again</button></p>
   ) : null;
@@ -112,7 +114,7 @@ export function NoticeSheetBody({ n, data, tz }: { n: Notice; data: Notices; tz?
           <span>First day of trading</span><span className="v">{dayName(n.session)}{when(n, data) === "next" || when(n, data) === "later" ? " (expected)" : ""}</span>
           {eligibleRows(n).map(([k, v]) => <Fragment key={k}><span>{k}</span><span className="v">{v}</span></Fragment>)}
         </div>
-        <p className="muted">The earliest dates, not a forecast. Trend momentum looks only at S&amp;P 500 companies, and a new company can join the index after
+        <p className="muted">The earliest dates, not a forecast. The standard rule looks only at S&amp;P 500 companies, and a new company can join the index after
           12 months of trading at the earliest.</p>
         {n.alsoBigDay && <p className="muted">{NAME} is also recording how the rest of the market moves {when(n, data) === "today" ? "today" : "on its first day"}.</p>}
       </>) : (<>

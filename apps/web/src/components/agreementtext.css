@@ -1,0 +1,5 @@
+/* A published agreement (components/AgreementText.tsx): the sign-up's page and a member's sheet */
+.ag-text section { display: grid; gap: var(--sp-2); padding: var(--sp-5) 0; border-top: 1px solid var(--rule); }
+.ag-text :is(h2, h3) { margin: 0; font-size: var(--t-md); font-weight: 600; color: var(--ink); }
+.ag-text :is(p, li) { margin: 0; color: var(--slate); line-height: 1.5; text-wrap: pretty; overflow-wrap: anywhere; }
+.ag-text ul { display: grid; gap: var(--sp-2); margin: 0; padding-left: var(--sp-5); list-style: disc; }

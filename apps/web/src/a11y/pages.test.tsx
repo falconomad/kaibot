@@ -4,9 +4,11 @@
 // No serious or critical finding is allowed; what is left out is listed in ./axe.ts (EXCLUDED) with the reason.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
 import { Shell } from "../components/Shell";
 import { StockSummary } from "../components/StockSummary";
-import { MyListsCard, type ListEditor } from "../pages/MyLists";
+import { ListEditorPage } from "../pages/MyLists";
+import type { ListEditor } from "../lib/hooks/useLists";
 import type { Item } from "../lib/tickers";
 import { boom, ctxFor, emptyOverview, render, type Seed } from "../pages/testkit";
 import type { RunCtx } from "../components/Shell";
@@ -110,7 +112,7 @@ const MIXED: Item[] = [ok("NBIS"), { symbol: "FSLY", state: "checking" }, { symb
   { symbol: "PLTR", state: "slow" }, { symbol: "SNOW", state: "error", reason: "We could not check SNOW right now. Try again later." }];
 
 describe("axe: the My lists card", () => {
-  const card = (ed: ListEditor) => renderToStaticMarkup(<MyListsCard ed={ed} />);
+  const card = (ed: ListEditor) => renderToStaticMarkup(<MemoryRouter><ListEditorPage ed={ed} name={null} onGone={() => {}} /></MemoryRouter>);
   it("tickers being checked, accepted, refused, waiting and not checked", async () => { await clean(card(fakeEd(MIXED))); });
   it("empty", async () => { await clean(card(fakeEd([]))); });
   it("the saved lists still loading, and not readable", async () => {

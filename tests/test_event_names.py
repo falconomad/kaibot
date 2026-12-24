@@ -151,6 +151,8 @@ def test_the_critical_events_are_the_ones_that_stop_trading_or_need_the_owner():
                     "ledger_mismatch", "reconcile_blocked", "engine_degraded_start",
                     "multi_day_sale_refused",  # audit 2 5.9: a due sale the venue refused all window: owner looks
                     "daily_bars_off_session",  # #1069: daily bars outside the regular session (the night job's /fail)
+                    "run_ended_unchecked",  # #2148: a run ended with a merger or spin-off maybe not in its books
+                    "stop_not_judged",  # a holding's own stop could not be judged two evenings in a row: owner looks
                     "account_restricted"}  # #1146 (audit G3): the paper account is not ACTIVE or is blocked
     assert all(e.severity != "critical" for e in en.ROUTINE)  # routine flow is never critical
 

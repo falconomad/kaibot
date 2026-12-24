@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import mainSrc from "./main.tsx?raw";
 import shellSrc from "./components/Shell.tsx?raw";
+import navmapSrc from "./lib/navmap.ts?raw";
 import { DEST, ROUTE_LOADERS, isLazyRoute } from "./routes";
 
 describe("lazy routes (#80)", () => {
@@ -9,18 +10,18 @@ describe("lazy routes (#80)", () => {
     for (const eager of ["./pages/Home", "./components/Shell"]) expect(mainSrc).toContain(`from "${eager}"`);
     // P7-13 (#1678): an owner who is signed in does not download the sign-in screens
     expect(mainSrc).toContain('const signInChunk = () => import("./pages/SignIn");');
-    expect(mainSrc).toContain("if (!hasStoredSession(kept)) void signInChunk()");
+    expect(mainSrc).toContain("if (!hasStoredSession(kept)) void preloadDoor()");
   });
 
   it("imports no other page eagerly: every other page goes through a loader", () => {
     const eagerPages = [...mainSrc.matchAll(/from "\.\/pages\/(\w+)"/g)].map((m) => m[1]).sort();
     expect(eagerPages).toEqual(["Home"]);
-    expect(Object.keys(ROUTE_LOADERS)).toHaveLength(15); // #724: /how; decision 25: /rule/rules, one rule, R7/R8; /rule/lists; #1602: no retired pages; M38 #1913: /profiles/custom
+    expect(Object.keys(ROUTE_LOADERS)).toHaveLength(16); // #724: /how; decision 25: /rule/rules, one rule, R7/R8; /rule/lists; #1602: no retired pages; M38 #1913: /profiles/custom; #1915: /side/:id
     for (const path of Object.keys(ROUTE_LOADERS)) expect(mainSrc).toContain(`load["${path}"]()`);
   });
 
   it("has a loader for every nav link except Home, so hover and focus can warm it", () => {
-    const navTargets = [...shellSrc.matchAll(/\{ to: "([^"]+)"/g)].map((m) => m[1]).concat(Object.values(DEST));
+    const navTargets = [...(navmapSrc + shellSrc).matchAll(/\{ to: "([^"]+)"/g)].map((m) => m[1]).concat(Object.values(DEST));
     expect(navTargets.length).toBeGreaterThanOrEqual(8); // page map v5: six links, Settings and Help in the account menu
     for (const to of navTargets) expect(isLazyRoute(to)).toBe(to !== "/");
     expect(shellSrc.match(/\{\.\.\.warm\((n\.)?to\)\}/g)).toHaveLength(2); // top nav and tab bar

@@ -51,7 +51,8 @@ describe("the display name is written once, in lowercase", () => {
   it("the source never spells the name: no string or JSX text writes it, in either form or any case", () => {
     const sources = import.meta.glob("./**/*.{ts,tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
     // brand.ts is the one module that writes the name, knows the earlier one (brandText) and the repo's folder (REPO_DIR).
-    const files = Object.keys(sources).filter((f) => !/\.test\.tsx?$/.test(f) && !/\/testkit[^/]*$/.test(f) && f !== "./brand/brand.ts");
+    const files = Object.keys(sources).filter((f) => !/\.test\.tsx?$/.test(f) && !/\/testkit[^/]*$/.test(f) && f !== "./brand/brand.ts"
+      && f !== "./lib/openlink.ts"); // the phone app's scheme and package id: names for the phone, never shown (openlink.dom.test.tsx pins them to app.json)
     expect(files.length).toBeGreaterThan(40);
     const found: string[] = [];
     for (const f of files) {
@@ -216,14 +217,14 @@ describe("the logo: Design's Rising k, drawn from the delivered files", () => {
     expect(text(signIn)).toMatch(/^PAPER Sign in/);
     const sources = import.meta.glob("./**/*.tsx", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
     const draws = Object.keys(sources).filter((f) => !/\.test\.tsx$/.test(f) && /brand\/logo\/|<Logo\b/.test(sources[f])).sort();
-    expect(draws).toEqual(["./components/Logo.tsx", "./components/Shell.tsx", "./pages/Onboarding.tsx", "./pages/Register.tsx",
-      "./pages/SignIn.tsx"]);
+    expect(draws).toEqual(["./components/Logo.tsx", "./components/Shell.tsx", "./pages/Onboarding.tsx", "./pages/OpenLink.tsx", "./pages/Register.tsx",
+      "./pages/SignIn.tsx", "./pages/SignUp.tsx"]);
   });
 
-  it("the size comes from the stylesheet: 37.5 px on phones, 40 px above, in a 72 px and an 80 px header", () => {
-    expect(SIZE.header).toEqual({ phone: 37.5, wide: 40 });
+  it("the size comes from the stylesheet: 20 px on phones (the approved prototype, 22 Dec 2026), 40 px above, in a 72 px and an 80 px header", () => {
+    expect(SIZE.header).toEqual({ phone: 20, wide: 40 });
     expect(css).toMatch(/\.logo \{ display: block; flex: none; height: 40px;/);
-    expect(css).toMatch(/@media \(max-width: 760px\) \{[^@]*\.logo \{ height: 37\.5px; \}/);
+    expect(css).toMatch(/@media \(max-width: 760px\) \{[^@]*\.logo \{ height: 20px; \}/);
     // the header's padding leaves at least 16 px above and below the logo, on phones and above
     expect((72 - SIZE.header.phone) / 2).toBeGreaterThanOrEqual(16);
     expect((80 - SIZE.header.wide) / 2).toBeGreaterThanOrEqual(16);
@@ -231,7 +232,7 @@ describe("the logo: Design's Rising k, drawn from the delivered files", () => {
     expect(css).toMatch(/header\.top \{[^}]*min-height: 80px;/);
     expect(css).toMatch(/header\.top \{ flex-wrap: nowrap; min-height: var\(--topbar\);/);
     expect(tokens).toMatch(/--topbar: 72px;/);
-    expect(css).toMatch(/\.haltbar-wrap \{[^}]*top: var\(--topbar\)/);
+    expect(css).toMatch(/\.haltbar-wrap \{[^}]*top: var\(--hdr, var\(--topbar\)\)/); // #1915: under the header as measured, status strip included
     expect(css).toMatch(/header\.top \.engine-chip::before \{[^}]*inset: var\(--sp-1\) 0;/);
     expect(css).toMatch(/\.brand \{[^}]*min-height: 44px/);
     // on phones the larger logo takes the spacer's room, not the trading chip's label: it never truncates, its reason
@@ -270,7 +271,9 @@ describe("the logo: Design's Rising k, drawn from the delivered files", () => {
     const top = (logo: number, box = logo) => Math.round(((box - logo) / 2 - 0.08 * logo) * 100) / 100;
     expect(px(rule(".brand-row .pill"), "margin-top")).toBe(top(SIZE.large.wide));
     expect(px(rule(".brand-lockup .pill"), "margin-top")).toBe(top(SIZE.header.wide, 44));
-    expect(phone).toContain(`.brand-lockup .pill { margin-top: ${top(SIZE.header.phone, 44)}px; } .brand-row .pill { margin-top: ${top(SIZE.large.phone)}px; }`);
+    // the phones' header, as the approved prototype draws it (22 Dec 2026): PAPER in line with the logo, vertically centred
+    expect(phone).toContain(".brand-lockup { align-items: center; gap: var(--sp-2); } .brand-lockup .pill { margin-top: 0; } header.top .pill-btn { align-items: center; }");
+    expect(phone).toContain(`.brand-row .pill { margin-top: ${top(SIZE.large.phone)}px; }`);
   });
 
   it("PAPER follows the logo everywhere it is shown: the header, New run, sign-in and /register", () => {
@@ -281,19 +284,18 @@ describe("the logo: Design's Rising k, drawn from the delivered files", () => {
     expect(render(<SignIn />)).toMatch(/<div class="brand-row">(<span class="logo-box">)?<svg class="logo logo-word logo-lg[^]*?<span class="pill">PAPER<\/span><\/div>/);
     const sources = import.meta.glob("./**/*.tsx", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
     const shown = Object.keys(sources).filter((f) => !/\.test\.tsx$/.test(f) && /className="pill"/.test(sources[f])).sort();
-    expect(shown).toEqual(["./components/Shell.tsx", "./pages/Onboarding.tsx", "./pages/Register.tsx", "./pages/SignIn.tsx"]);
+    expect(shown).toEqual(["./components/Shell.tsx", "./pages/Onboarding.tsx", "./pages/OpenLink.tsx", "./pages/Register.tsx", "./pages/SignIn.tsx", "./pages/SignUp.tsx"]);
   });
 
-  it("the header's logo is the largest brand element on every page: no page title is set larger (25 Nov 2026)", () => {
+  it("from 761 px no page title is set larger than the header's logo (25 Nov 2026; on phones the approved prototype's 20 px logo is smaller)", () => {
     const n = (re: RegExp, src = css) => Number(re.exec(src)?.[1]);
     // every page title (.page-title, --t-xl); the retired Strategy pages' .kb-h1 went with them (#1602)
     expect(css).toMatch(/\n\.page-title \{[^}]*font-size: var\(--t-xl\);/);
     const page = n(/--t-xl: (\d+)px;/, tokens);
     expect(page).toBe(28);
     expect(css).not.toContain(".kb-h1");
-    // at most 85% of the logo's height, on phones and above
+    // at most 85% of the logo's height
     expect(page).toBeLessThanOrEqual(0.85 * SIZE.header.wide);
-    expect(page).toBeLessThanOrEqual(0.85 * SIZE.header.phone);
     // and no page sets a larger <h1> inline (the trade's name is 28 px; sign-in, /register and New run 18-20 px)
     const sources = import.meta.glob("./pages/*.tsx", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
     const TOK: Record<string, number> = { "--t-xl": 28, "--t-lg": 20, "--t-md": 17 }; // #1371: inline sizes are tokens
@@ -403,7 +405,7 @@ describe("the logo's idle motion: the point's hop and the arm's redraw in turn, 
 
   it("the same everywhere: sign-in, /register, the app's header and New run", () => {
     const sources = import.meta.glob("./**/*.tsx", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
-    for (const f of ["./pages/SignIn.tsx", "./pages/Register.tsx"]) expect(sources[f], f).toContain("<Logo animate idle large />");
+    for (const f of ["./pages/SignIn.tsx", "./pages/Register.tsx", "./pages/SignUp.tsx"]) expect(sources[f], f).toContain("<Logo animate idle large />");
     for (const f of ["./components/Shell.tsx", "./pages/Onboarding.tsx"]) expect(sources[f], f).toContain("<Logo animate idle />");
     expect(Object.values(sources).join("\n")).not.toMatch(/idle="/);
     const html = still(<Logo idle />);
@@ -481,8 +483,8 @@ describe("the browser tab, the home-screen label and the manifest read the same 
     expect([m.background_color, m.theme_color]).toEqual([APP_COLOUR, APP_COLOUR]);
     // D7-8: one theme-color per device scheme before any script; the dark one is the manifest's (Android's splash stays dark)
     expect(indexHtml).toContain(`<meta name="theme-color" media="(prefers-color-scheme: dark)" content="${APP_COLOUR}" />`);
-    expect(indexHtml).toContain('<meta name="theme-color" media="(prefers-color-scheme: light)" content="#F4F5F7" />');
-    expect(themes).toMatch(/--paper: #F4F5F7;/);
+    expect(indexHtml).toContain('<meta name="theme-color" media="(prefers-color-scheme: light)" content="#F9F6F0" />');
+    expect(themes).toMatch(/--paper: #F9F6F0;/);
     expect(indexHtml).toContain('<meta name="apple-mobile-web-app-capable" content="yes" />');
     expect(indexHtml).toContain('<meta name="mobile-web-app-capable" content="yes" />');
     expect(indexHtml).toContain('<meta name="apple-mobile-web-app-status-bar-style" content="black" />');

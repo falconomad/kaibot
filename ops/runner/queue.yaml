@@ -577,6 +577,18 @@ jobs:
     args: ["--end", "2024-12-31", "--universe", "pit", "--cost-model", "v1"]
     posts_to_issue: 1569
     note: "re-run after S6-5, prediction features ranked across the universe of the day (#1569)"
+  # Audit 8 O8-7 (#2039): once, as soon as migrations 0107 and 0108 are applied (until then both wait: exit 75). The
+  # side-runs button opens only after this job ran once, and the weekday jobs of 22 and 23 Dec may be spent by then.
+  - id: side-runs-after-0108
+    script: kaibot.evaluation.side_runs
+    args: []
+    posts_to_issue: 1910
+    note: "first run after migration 0108 (#2039); simulated, not tested; no order, no trial"
+  - id: profile-trials-after-0107
+    script: kaibot.evaluation.profile_trials
+    args: ["--max", "3"]
+    posts_to_issue: 1909
+    note: "first run after migration 0107 (#2039); not a verdict, blocks nothing"
 
   # #1910, #1906 (docs/prereg/addenda/trend_momentum_nofilter_profile.md section 3): the fresh engine + SimBroker run of
   # trend_momentum whose neighbour row `trend_momentum~nofilter` must be in the trial registry before the first run
@@ -678,3 +690,70 @@ weekly:
     weekday: monday
     posts_to_issue: 1619
     note: "daily snapshot of the rule preview (#1619); places only, no result, no trial"
+  # #1910 (M38 B6): the side runs' evening, once each weekday, late in this list on purpose: a tick runs its due jobs
+  # in file order, one after the other, so the rule tests, the rule preview and Monday's reports always go first. The
+  # first tick of the New York day plays the session that closed the evening before (Monday's: Friday's), and every
+  # session missed before it, in order. A repeat changes nothing. No active side run: it ends in seconds, no price read.
+  - id: side-runs-tuesday
+    script: kaibot.evaluation.side_runs
+    args: []
+    weekday: tuesday
+    posts_to_issue: 1910
+    note: "side runs played forward (#1910); simulated, not tested; no order, no trial"
+  - id: side-runs-wednesday
+    script: kaibot.evaluation.side_runs
+    args: []
+    weekday: wednesday
+    posts_to_issue: 1910
+    note: "side runs played forward (#1910); simulated, not tested; no order, no trial"
+  - id: side-runs-thursday
+    script: kaibot.evaluation.side_runs
+    args: []
+    weekday: thursday
+    posts_to_issue: 1910
+    note: "side runs played forward (#1910); simulated, not tested; no order, no trial"
+  - id: side-runs-friday
+    script: kaibot.evaluation.side_runs
+    args: []
+    weekday: friday
+    posts_to_issue: 1910
+    note: "side runs played forward (#1910); simulated, not tested; no order, no trial"
+  - id: side-runs-monday
+    script: kaibot.evaluation.side_runs
+    args: []
+    weekday: monday
+    posts_to_issue: 1910
+    note: "side runs played forward (#1910); simulated, not tested; no order, no trial"
+  # #1966, #1909: one replay per saved Custom profile version (the owner's yes of 22 Dec 2026), once each weekday, LAST
+  # of all: nothing waits for it, and no run waits for its result. At most 3 versions a day, about a minute each; an
+  # empty queue ends in seconds. Signs in as the helper.
+  - id: profile-trials-tuesday
+    script: kaibot.evaluation.profile_trials
+    args: ["--max", "3"]
+    weekday: tuesday
+    posts_to_issue: 1909
+    note: "saved Custom versions on past prices (#1909), at most 3; not a verdict, blocks nothing"
+  - id: profile-trials-wednesday
+    script: kaibot.evaluation.profile_trials
+    args: ["--max", "3"]
+    weekday: wednesday
+    posts_to_issue: 1909
+    note: "saved Custom versions on past prices (#1909), at most 3; not a verdict, blocks nothing"
+  - id: profile-trials-thursday
+    script: kaibot.evaluation.profile_trials
+    args: ["--max", "3"]
+    weekday: thursday
+    posts_to_issue: 1909
+    note: "saved Custom versions on past prices (#1909), at most 3; not a verdict, blocks nothing"
+  - id: profile-trials-friday
+    script: kaibot.evaluation.profile_trials
+    args: ["--max", "3"]
+    weekday: friday
+    posts_to_issue: 1909
+    note: "saved Custom versions on past prices (#1909), at most 3; not a verdict, blocks nothing"
+  - id: profile-trials-monday
+    script: kaibot.evaluation.profile_trials
+    args: ["--max", "3"]
+    weekday: monday
+    posts_to_issue: 1909
+    note: "saved Custom versions on past prices (#1909), at most 3; not a verdict, blocks nothing"

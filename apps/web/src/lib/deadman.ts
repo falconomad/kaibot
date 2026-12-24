@@ -36,6 +36,14 @@ const KEYS_TEXT: Record<string, string> = {
   "no keys": "no: not in Vault",
 };
 
+/** #1933: kb_deadman_state's answer as the page reads it, checked once. An answer of another shape is an error of this
+ *  row's own question (the row then says "being checked", never "Ready"), so it can't take the page with Pause and Sell
+ *  everything down. */
+export function readDeadmanState(s: DeadmanState | null): DeadmanState | null {
+  if (s !== null && !(Array.isArray(s.problems) && Array.isArray(s.runs) && Array.isArray(s.jobs) && s.keys)) throw new Error("kb_deadman_state: unexpected answer");
+  return s;
+}
+
 /** The row's dot, its line and the problems in words. `time` formats the last run's time for the line. `state`: kb_deadman_state's answer; `null` while migration 0093
  *  is not applied (the function does not exist); `undefined` while it loads. */
 export function deadmanCheck(d: Health["deadman"], state: DeadmanState | null | undefined,

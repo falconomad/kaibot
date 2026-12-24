@@ -51,6 +51,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+from kaibot.ingest import nyse_sessions
+
 log = logging.getLogger("kaibot.ingest.news_poll")
 ET = ZoneInfo("America/New_York")
 FLAG_ENV = "KAIBOT_NEWS_POLL"
@@ -295,6 +297,9 @@ class NewsPoller:
     def _empty(self, now: datetime) -> bool:
         if not _weekday_between(now, EMPTY_WINDOW) or self._started is None:
             return False
+        day = now.astimezone(ET).date()
+        if not nyse_sessions.is_session(day) or now >= nyse_sessions.close_utc(day):
+            return False  # a holiday, or the afternoon of a half day (audit 8, round 13)
         if now - self._started < EMPTY_AFTER:
             return False
         return self._last_item is None or now - self._last_item >= EMPTY_AFTER

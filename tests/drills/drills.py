@@ -8,8 +8,10 @@ operations documents promise. Each drill names the sentences of docs/ops it hold
 test_drills.py fails when a sentence is no longer in its document, so a changed promise changes its drill.
 
     watchdog takeover          the engine dies in the send window with a buy working
-    dead-man stop placement    the engine is silent all session with a multi-day sleeve and no stop: the watchdog and
-                               the SQL dead-man each place the same protective stop, and neither sells the sleeve
+    engine dead: held shares ride  the engine dies in the send window with a buy working and shares held: the watchdog
+                               and the SQL dead-man each cancel the buy, send nothing of their own, and the held shares
+                               stay as they are; the owner is told by the database's push, without Healthchecks
+                               (decision 32, interim)
     lease lost                 renewals fail through the send window (no entries until one works); later the engine
                                sleeps past the lease, another engine takes it, and this one stops and writes nothing
     supabase down at start     every start while Supabase is unreachable is refused (exit code 3) before the broker is
@@ -22,7 +24,7 @@ test_drills.py fails when a sentence is no longer in its document, so a changed 
     refused start loop         audit 2, 5.20: the engine restarts with KAIBOT_MULTIDAY off while its run holds a
                                multi-day sleeve: every start exits with code 5 before any order call and gives the lease
                                back, the launcher tries again after the service's back-off (scripts/service_run.sh), the
-                               watchdog keeps the sleeve's stop; with the switch on again, the next start trades
+                               watchdog places nothing; with the switch on again, the next start trades
     refused sale alarm         audit 3, O-18 (#833): the venue refuses a due sale at every try of the send window; the
                                engine's log goes to a file as the service writes engine.log, the real alarm pinger
                                (scripts/healthcheck.py watch, its own process) follows it, and a failure ping for the
@@ -40,6 +42,7 @@ import inspect
 import json
 import logging
 import os
+import shlex
 import sqlite3
 import subprocess
 import sys
@@ -414,51 +417,50 @@ def watchdog_takeover(tmp: Path) -> list[Check]:
     return out
 
 
-# ---------------------------------------------------------------- 2. dead-man stop placement
+# ---------------------------------------------------------------- 2. engine dead: held shares ride
+# Decision 32 (interim, 23 Dec 2026; the owner's choice is open): the live rule has no protective stop, so since #1867
+# no fail-safe places one. A dead engine means: open buys cancelled, no new risk, the held shares stay as they are
+# (nothing sells or stops them until the engine is back), and a person is told, also without Healthchecks.
 def _silent_day(seed: int, watchdog: bool) -> Scenario:
-    # B is bought on D1; on D2 the engine is gone from 09:40 to after the close: a multi-day sleeve with no stop
-    # (trend_momentum has none by design) under a silent engine
-    return Scenario(seed, {D1: ("B",), D2: None, D3: None}, ON_TIME, profile=NO_FAULTS, watchdog=watchdog, heal=D3,
-                    outages=(Outage(et(D2, "09:40"), 420, effects=1),))
+    # B is held since D1. On D2 the buy of C works at the venue when the engine dies (15:51) and stays dead past the
+    # close, so both flatten windows (15:55, 15:56) pass over the held shares
+    return Scenario(seed, {D1: ("B",), D2: ("B", "C"), D3: None}, ON_TIME, profile=NO_FAULTS, watchdog=watchdog,
+                    heal=D3, forced=(Forced("hold", "|C|buy", "never"),),
+                    outages=(Outage(et(D2, "15:51"), 120, effects=1),))
 
 
-def _stop_check(out: list[Check], who: str, w: World, prefix: str) -> dict | None:
-    held = float((w.sim.pos.get("B") or {}).get("qty") or 0)
-    stops = [o for o in w.sim.orders.values() if str(o.get("client_order_id") or "").startswith(prefix)
-             and o.get("type") == "stop"]
-    check(out, f"{who}: one protective stop for the sleeve", len(stops) == 1,
-          [(o["client_order_id"], o["qty"], o.get("stop_price"), o.get("time_in_force")) for o in stops])
-    if len(stops) != 1:
-        return None
-    st = stops[0]
-    qty, px = float(st["qty"]), float(st["stop_price"])
-    check(out, f"{who}: GTC, a sell, whole shares, never more than held",
-          st.get("time_in_force") == "gtc" and st["side"] == "sell" and qty.is_integer() and 0 < qty <= held,
-          f"{st.get('time_in_force')} {st['side']} {qty:g} of {held:g}")
-    t = pd.Timestamp(st.get("submitted_at") or st.get("created_at"))
-    last = w.sim.bars.last_close("B", t.to_pydatetime())
-    want = int(last * 0.9 * 100) / 100 if last else None
-    check(out, f"{who}: no stop known, so 10% below the last price", want is not None and abs(px - want) <= 0.011,
-          f"stop {px:.2f}, last {last}, 10% below {want}")
-    return {"qty": qty, "stop": px}
+def _held(w: World, sym: str) -> float:
+    return float((w.sim.pos.get(sym) or {}).get("qty") or 0)
 
 
-def deadman_stop_placement(tmp: Path) -> list[Check]:
+def _rides(out: list[Check], who: str, w: World) -> None:
+    """What the venue shows after the silent close: the buy cancelled, no order of a fail-safe, no sale of B on D2."""
+    buy = _orders(w, "buy", "C", D2)
+    check(out, f"{who}: the open buy is cancelled", buy and all(o["status"] == "canceled" for o in buy),
+          [(o["client_order_id"], o["status"]) for o in buy])
+    sent = [(o["client_order_id"], o.get("type"), o["side"]) for o in w.sim.orders.values()
+            if str(o.get("client_order_id") or "").startswith(("kbdm-", "kbwd-"))]
+    check(out, f"{who}: no new risk and no order of its own (no buy, no stop, no sale)", not sent, sent or "none")
+    sold = [o["client_order_id"] for o in w.sim.orders.values() if o.get("symbol") == "B" and o["side"] == "sell"]
+    check(out, f"{who}: the held shares ride: nothing sells or stops them, before or after the engine is back",
+          not sold and _held(w, "B") > 0, f"held {_held(w, 'B'):g}, sales {sold or 'none'}")
+
+
+def engine_dead_held_shares_ride(tmp: Path) -> list[Check]:
     out: list[Check] = []
     w = DrillWorld(_silent_day(32, watchdog=True), tmp / "watchdog")
     res = play(w)
-    py = _stop_check(out, "watchdog", w, "kbdm-")  # #585: the id both fail-safes send
-    held_d2 = float((w.sim.pos.get("B") or {}).get("qty") or 0)
-    sold = [o for o in w.sim.orders.values() if o.get("symbol") == "B" and o["side"] == "sell"
-            and o.get("type") != "stop"]
-    check(out, "watchdog: the multi-day sleeve is not sold at 15:55", not sold and held_d2 > 0,
-          f"sales {[(o['client_order_id'], o['status']) for o in sold]}, held {held_d2:g}")
+    check(out, "the engine died in the send window with its buy working",
+          any("engine down: killed" in ln for ln in w.trace), next((x for x in w.trace if "killed" in x), None))
+    _rides(out, "watchdog", w)
+    halts = [h for h in w.replica.tables.get("halt", []) if h.get("kind") == "watchdog"]
+    told = [e for e in w.replica.tables.get("event", []) if e.get("type") == "halt"
+            and (e.get("payload") or {}).get("kind") == "watchdog"]
+    check(out, "watchdog: a person is told (its halt row, and the `halt` event the push is made from)",
+          halts and told, f"halt rows {len(halts)}, halt events {len(told)}")
     check(out, "watchdog run: the simulation's invariants hold", res.ok, res.violations or "ok")
-    sq = _deadman_run(out, tmp / "deadman")
-    if py is not None and sq is not None:
-        # each is 10% below the last price it read (a minute apart here): the same rule, the same shares
-        check(out, "the SQL dead-man and the watchdog place the same stop (shares; the same 10% rule, each at its "
-              "own last price)", py["qty"] == sq["qty"], f"watchdog {py}, dead-man {sq}")
+    _deadman_run(out, tmp / "deadman")
+    _told_without_healthchecks(out)
     return out
 
 
@@ -495,7 +497,7 @@ class DeadmanWorld(DrillWorld):
         self.db.pump(self.sim)
 
 
-def _deadman_run(out: list[Check], root: Path) -> dict | None:
+def _deadman_run(out: list[Check], root: Path) -> None:
     import pytest
     from pg_harness import DeadmanDb
 
@@ -506,22 +508,66 @@ def _deadman_run(out: list[Check], root: Path) -> dict | None:
             check(out, "the SQL dead-man drill can run (PostgreSQL)", False, str(e))
         else:
             check(out, "the SQL dead-man part (skipped: no PostgreSQL binaries)", True, str(e))
-        return None
+        return
     try:
         w = DeadmanWorld(_silent_day(32, watchdog=False), root, db)
         res = play(w)
-        sq = _stop_check(out, "dead-man", w, "kbdm-")
-        held = float((w.sim.pos.get("B") or {}).get("qty") or 0)
-        sold = [o for o in w.sim.orders.values() if o.get("symbol") == "B" and o["side"] == "sell"
-                and o.get("type") != "stop"]
-        check(out, "dead-man: the multi-day sleeve is not sold in the 15:56 window", not sold and held > 0,
-              f"sales {len(sold)}, held {held:g}")
+        _rides(out, "dead-man", w)
         halts = db.one("select count(*) from kaibot.halt where kind = 'deadman'") if _has_halt(db) else "?"
         check(out, "dead-man: one `deadman` halt for the session", halts in ("1", "?"), f"halt rows {halts}")
-        check(out, "dead-man run: the simulation's invariants hold", res.ok, res.violations or "ok")
-        return sq
+        # documented (failsafe.md, "Carried, not lost"): a buy the dead-man cancelled waits for the next decision
+        rest = [v for v in res.violations or [] if "at the end the book holds ('B',)" not in v]
+        check(out, "dead-man run: the simulation's invariants hold (the cancelled buy waits for the next decision)",
+              not rest, rest or "ok")
     finally:
         db.stop()
+
+
+def _told_without_healthchecks(out: list[Check]) -> None:
+    """The telling part on the real database functions (every migration, tests/pg_scratch.py), with no Healthchecks
+    address anywhere: the engine is silent in the send window, the database's own minute writes the push for the owner's
+    phone and calls the sender. The Mac may be off: nothing of it is asked. (What the sender then does is checked on
+    every web change: apps/web/scripts/server_check.mjs.)"""
+    from pg_scratch import TEMPLATE, ScratchPg
+
+    try:
+        pg = ScratchPg()
+    except FileNotFoundError as e:
+        check(out, "a person is told without Healthchecks (skipped: no PostgreSQL binaries)",
+              os.environ.get("KAIBOT_DRILLS_REQUIRE_PG") != "1", str(e))
+        return
+    owner, day = "00000000-0000-0000-0000-000000000001", D2
+    beat, now = et(day, "15:50"), et(day, "15:54")
+    try:
+        pg.build_template()
+        got = subprocess.run([pg.psql, *shlex.split(pg.conn(TEMPLATE)), "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1"],
+                             capture_output=True, text=True, check=True, input=f"""
+          insert into auth.users (id) values ('{owner}');
+          insert into kaibot.owner (user_id) values ('{owner}');
+          insert into kaibot.run (amount_usd, status) values (95000, 'running');
+          insert into kaibot.notify_device
+            (user_id, channel, endpoint, p256dh, auth, device, quiet_from, quiet_until) values
+            ('{owner}', 'webpush', 'https://web.push.apple.com/x', 'BPk', 'au', 'iPhone', '20:00', '08:00');
+          insert into kaibot.heartbeat (process, ts, detail)
+            values ('engine', '{beat.isoformat()}', '{{"state": "ok"}}')
+            on conflict (process) do update set ts = excluded.ts, detail = excluded.detail;
+          truncate net.calls;
+          select 'tick', kaibot.notify_tick('{now.isoformat()}');
+          select 'deadman', kaibot.deadman_tick('{now.isoformat()}');
+          select 'push', m.category, m.title, d.status, d.not_before <= '{now.isoformat()}'
+            from kaibot.notify_message m join kaibot.notify_delivery d on d.message_id = m.id;
+          select 'poke', count(*) from net.calls
+            where method = 'POST' and url = (select sender_url from kaibot.notify_config);
+          select 'healthchecks', count(*) from net.calls where url like '%hc-ping.com%';""").stdout.splitlines()
+    finally:
+        pg.stop()
+    rows = [ln.split("|") for ln in got if "|" in ln]
+    push = [x[1:] for x in rows if x[0] == "push"]
+    check(out, "a person is told without Healthchecks: the database writes the push, at once, also in quiet hours",
+          ["safety", "kaibo is not running", "pending", "t"] in push, push)
+    check(out, "and calls the sender in the same minute", ["poke", "1"] in rows, [x for x in rows if x[0] == "poke"])
+    check(out, "no Healthchecks address was used", ["healthchecks", "0"] in rows,
+          [x for x in rows if x[0] == "healthchecks"])
 
 
 def _has_halt(db) -> bool:
@@ -975,10 +1021,12 @@ DRILLS: dict[str, tuple] = {
         ("docs/ops/failsafe.md", "a buy the watchdog cancelled is sent again at the next session like one that never "
                                  "reached the venue"),
     ], None),
-    "dead-man stop placement": (deadman_stop_placement, [
-        ("docs/ops/failsafe.md", "a multi-day sleeve whose shares no resting stop of its own covers gets one: GTC "
-                                 "stop sell, whole shares"),
-        ("docs/ops/failsafe.md", "if none is known, or it is not below the last price, 10% below the last price"),
+    "engine dead: held shares ride": (engine_dead_held_shares_ride, [
+        ("docs/ops/failsafe.md", "While the engine is dead, nothing sells or stops the shares it holds"),
+        ("docs/ops/failsafe.md", "a rule that is pre-registered without a stop gets none (`failsafe.wants_stop`, "
+                                 "`kaibot.deadman_wants_stop`)"),
+        ("docs/ops/failsafe.md", "stays \"order canceled\" until the next decision"),
+        ("docs/ops/failsafe.md", "the push \"kaibo is not running\" comes from the database"),
         ("docs/ops/failsafe.md", "Since S80 (decision 15 sections 4 and 6) none of them sells a **multi-day** sleeve"),
         ("docs/ops/failsafe.md", "One plan, two implementations"),
     ], None),

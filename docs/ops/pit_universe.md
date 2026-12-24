@@ -1,5 +1,8 @@
 # Point-in-time universe: S&P 500 membership by date (story S83, #123)
 
+> **After the move** ([one_kaibo_folder.md](one_kaibo_folder.md), not before): `~/Projects/kaibot` below is
+> `~/Library/Kaibo/engine`, and `falconomad/kaibot` is `falconomad/kaibo`. Secrets and backups stay where they are.
+
 **Live data, not research data only** (audit 3, D-18). The live engine reads this membership every evening: the multi-day
 decision ranks the index members of that day, and the daily-data check `universe_stale` blocks every buy when the
 change log has had no new row for 95 days. An edit of `src/kaibot/ingest/sp500/` is a live-trading change: it takes effect at
@@ -332,7 +335,8 @@ finding D-2). Each change is a pull request by the Data team:
    **And its sector** (#849): an added member the universe file does not list needs its row in
    `src/kaibot/ingest/sp500/sectors.csv` (company, the ETF of its GICS sector, the GICS sector's name). On the
    full-index view a member without a sector is held back (`multi_day_not_tradable`, "no sector"), and
-   `tests/unit/test_wide_universe_849.py` fails until the row is there.
+   `tests/unit/test_wide_universe_849.py` fails until the row is there. A Custom profile's stock list may hold the new
+   member once `kaibot.profile_stock` has it (0119): a new migration that adds the row; until then the save refuses it.
 
 A rename also changes what other readers ask for: the Alpha Vantage earnings universe
 (`scripts/fetch_av_earnings.py`) is the current members' last tickers, so it asks for SKYD, no longer PSKY. The IVV

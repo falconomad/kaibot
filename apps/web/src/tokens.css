@@ -38,6 +38,9 @@
 :root {
   /* D7-16 (#1680): a hover's veil over a control's own colour, in place of filter: brightness (both themes) */
   --hover-veil: linear-gradient(rgb(255 255 255 / .1), rgb(255 255 255 / .1));
+  --hover-shade: linear-gradient(rgb(0 0 0 / .1), rgb(0 0 0 / .1)); /* under white words a light veil takes their contrast below 4.5 */
+  /* Buttons, "Soft" (owner's pick, 23 Dec 2026): the main and the final-sale face, a touch lighter at the top */
+  --face-main: linear-gradient(var(--main-1), var(--main-2)); --face-end: linear-gradient(var(--end-1), var(--end-2));
 }
 :root {
   /* brand system v1 (docs/design/brand/tokens_v1.css, #265): every colour derives from the Rising k logo */
@@ -68,6 +71,20 @@
   --p-flexible: var(--ai); --p-flexible-tint: var(--ai-tint); --p-flexible-line: var(--ai-line);
   --p-custom: #EF9EDE; --p-custom-tint: #381A32; --p-custom-line: #6F3F65;
   --lv-steady: var(--blue-200); --lv-balanced: var(--blue-300); --lv-hunter: var(--blue-400);
+  /* colour v6 bold pass (owner, 22 Dec 09:10): card fills (fill, stronger when picked), the Limits group hue, SPY in words */
+  --fill-blue: #183863; --fill-blue-2: #1C447B; --fill-cyan: #034047; --fill-cyan-2: #044E56;
+  --fill-violet: #3C2D5F; --fill-violet-2: #49376F; --fill-mauve: #522549; --fill-mauve-2: #642B59;
+  --fill-lime: #294007; --fill-lime-2: #334F07; --fill-green: #00442A; --fill-green-2: #045235;
+  --fill-red: #5C2321; --fill-red-2: #702A28; --fill-amber: #4A3302; --fill-amber-2: #5A3E00;
+  --fill-spy: #4D2650; --fill-spy-2: #5D2E60;
+  --g-limits: #B4E373; --g-limits-tint: #172408; --g-limits-line: #4E6F24; --s-spy-ink: #CB95CE;
+  /* Safety's passed check tiles (owner 09:53): a dim green-black; text --ink on both sides */
+  --check-tile: #0F1A14; --check-tile-2: #0C1210; --check-tile-line: #1C3327;
+  /* "Soft" buttons: the raised face, the two solid faces (white words, 4.5:1), a picker's groove and thumb; a light top edge, a shadow */
+  --raised: #30343C; --main-1: #3975E1; --main-2: #2762CB; --end-1: #D13C42; --end-2: #BB2C33; --on-main: #FFFFFF; --groove: #131519; --thumb: #3A3F49;
+  --lift: inset 0 1px 0 rgba(255, 255, 255, .16), 0 1px 2px rgba(0, 0, 0, .55), 0 4px 10px rgba(0, 0, 0, .35);
+  --lift-main: inset 0 1px 0 rgba(255, 255, 255, .3), 0 1px 2px rgba(0, 0, 0, .55), 0 4px 10px rgba(0, 0, 0, .35); --lift-end: var(--lift-main);
+  --press: inset 0 2px 4px rgba(0, 0, 0, .4), inset 0 0 0 999px rgba(0, 0, 0, .14);
   --exp-bg: #1B1E23; --exp-line: #808692; --exp-hatch: #40454F; --exp-text: #F4F5F7;
   --s-grid: #262A31; --s-up: #10A66E; --s-down: #BC262F;
   --scrim: rgba(0, 0, 0, .6); --bar-bg: rgba(10, 11, 13, .86); --elev-sheet: 0 -12px 40px rgba(0, 0, 0, .55);
@@ -80,23 +97,38 @@
    before the first paint). Without it (no script) the page is dark. */
 :root[data-theme="light"] {
   color-scheme: light;
-  --paper: #F4F5F7; --surface: #FFFFFF; --surface-2: #E4E6EA; --rule: #CDD1D9; --rule-strong: #808692;
-  --ink: #0A0B0D; --slate: #40454F; --stale: #5D646F;
+  /* warm beige page, cream cards, no pure white (owner, 23 Dec 2026) */
+  --paper: #F9F6F0; --surface: #FFFDFA; --surface-2: #EFE9DF; --rule: #E1DACE; --rule-strong: #857C6D;
+  --ink: #0A0B0D; --slate: #46413A; --stale: #615A4F;
   --sea: #2F6FDE; --sea-ink: #1A54B7; --sea-tint: #ECF4FF;
   --gain: #00764C; --gain-tint: #D8F8E5; --loss: #BC262F; --loss-tint: #FFE9E6;
   --pass: #00764C; --warn: #F7B746; --warn-tint: #FFECCF; --fail: #BC262F;
   --ai: #6844AA; --ai-tint: #F0EBFF;
   --s-pot: #2F6FDE; --s-spy: #A168A4;
-  --on-sea: #FFFFFF; --sea-line: #B4D4FE; --focus: #2F6FDE; --selection: #B4D4FE; --live: #2F6FDE; --control: #5D646F;
+  --on-sea: #FFFFFF; --sea-line: #B4D4FE; --focus: #2F6FDE; --selection: #B4D4FE; --live: #2F6FDE; --control: #615A4F;
   --gain-line: #8ECFAC; --loss-line: #D14E4D; --warn-line: #A87507; --warn-text: #835B05; --sea-text: #1A54B7; --on-warn: #0A0B0D; --paper-edge: #A87507; --ai-line: #C0B7DF;
+  --p-default: var(--sea-ink); --p-default-tint: var(--sea-tint); --p-default-line: var(--sea-line);
+  --p-flexible: var(--ai); --p-flexible-tint: var(--ai-tint); --p-flexible-line: var(--ai-line);
   --p-guided: #04616B; --p-guided-tint: #D1F2F7; --p-guided-line: #86D7E2;
   --p-custom: #7F3471; --p-custom-tint: #FBE3F5; --p-custom-line: #E9B4DC;
   --lv-steady: var(--blue-300); --lv-balanced: var(--blue-500); --lv-hunter: var(--blue-600);
-  --exp-bg: #E4E6EA; --exp-line: #5D646F; --exp-hatch: #B2B8C1; --exp-text: #0A0B0D;
-  --s-grid: #CDD1D9; --s-up: #039F68; --s-down: #A7021D;
-  --scrim: rgba(10, 11, 13, .45); --bar-bg: rgba(244, 245, 247, .94); --elev-sheet: 0 -12px 40px rgba(10, 11, 13, .18);
+  --fill-blue: #D5E6FE; --fill-blue-2: #BAD6FE; --fill-cyan: #C3EEF4; --fill-cyan-2: #98E3ED;
+  --fill-violet: #E6E0FE; --fill-violet-2: #D7CCFF; --fill-mauve: #F9DAF1; --fill-mauve-2: #F4C2E8;
+  --fill-lime: #DBEBCC; --fill-lime-2: #C4DFAB; --fill-green: #CCEEDA; --fill-green-2: #A9E4C3;
+  --fill-red: #FEDBD8; --fill-red-2: #FFC3BE; --fill-amber: #F5E2C4; --fill-amber-2: #EECF9C;
+  --fill-spy: #F9E6F9; --fill-spy-2: #EEC4F0;
+  --g-limits: #406113; --g-limits-tint: #E2F1D5; --g-limits-line: #ABCA8C; --s-spy-ink: #78377C;
+  --check-tile: #EEF6F1; --check-tile-2: #F7FBF8; --check-tile-line: #B9DCC7;
+  --raised: #FFFEFC; --main-1: #3975E1; --main-2: #2762CB; --end-1: #C8303A; --end-2: #AE1F28; --on-main: #FFFFFF; --groove: #EBE5DA; --thumb: #FFFEFC;
+  --lift: 0 0 0 1px rgba(10, 11, 13, .1), 0 1px 2px rgba(10, 11, 13, .16), 0 4px 10px rgba(10, 11, 13, .08);
+  --lift-main: inset 0 1px 0 rgba(255, 255, 255, .3), 0 1px 2px rgba(10, 11, 13, .25), 0 4px 12px rgba(47, 111, 222, .25);
+  --lift-end: inset 0 1px 0 rgba(255, 255, 255, .3), 0 1px 2px rgba(10, 11, 13, .25), 0 4px 12px rgba(188, 38, 47, .22);
+  --press: 0 0 0 1px rgba(10, 11, 13, .1), inset 0 2px 4px rgba(0, 0, 0, .18), inset 0 0 0 999px rgba(0, 0, 0, .07);
+  --exp-bg: #EFE9DF; --exp-line: #615A4F; --exp-hatch: #C4BCAE; --exp-text: #0A0B0D;
+  --s-grid: #E1DACE; --s-up: #039F68; --s-down: #A7021D;
+  --scrim: rgba(10, 11, 13, .45); --bar-bg: rgba(249, 246, 240, .94); --elev-sheet: 0 -12px 40px rgba(10, 11, 13, .18);
   /* #1666: a link on hover (8.9:1 on the page; --blue-200 was 1.40:1) and the select arrow (6.0:1 on white, was 2.40:1) */
-  --link-hover: var(--blue-700); --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%235D646F' fill='none' stroke-width='1.5'/%3E%3C/svg%3E");
+  --link-hover: var(--blue-700); --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23615A4F' fill='none' stroke-width='1.5'/%3E%3C/svg%3E");
   --glow: radial-gradient(36.667% 23.333% at 50% 50%, var(--blue-100) 0%, var(--paper) 60%);
 }
 

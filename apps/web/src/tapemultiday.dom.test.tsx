@@ -33,10 +33,10 @@ const start = (items: TapeItem[]) => mount(<Tape />, { ctx: ctxFor(run, { overvi
   seeds: [{ key: ["tape", run.id], data: items, infinite: true }] });
 const norm = (el: Element | null | undefined) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
 // a row as "head | line | value"
-const rows = () => all<HTMLButtonElement>("ul.act-rows button.row")
-  .map((b) => [norm(b.querySelector(".row-mid b")), norm(b.querySelector(".row-mid .muted")), norm(b.querySelector(".row-end"))].join(" | "));
-const row = (sym: string) => all<HTMLButtonElement>("ul.act-rows button.row").find((b) => (b.textContent ?? "").includes(sym))!;
-const chip = (label: string) => all<HTMLButtonElement>("button.chip-btn").find((b) => norm(b) === label)!;
+const rows = () => all<HTMLButtonElement>(".act-days button.lc-row")
+  .map((b) => [norm(b.querySelector(".lc-words b")), norm(b.querySelector(".sp-one")), norm(b.querySelector(".sp-end"))].join(" | "));
+const row = (sym: string) => all<HTMLButtonElement>(".act-days button.lc-row").find((b) => (b.textContent ?? "").includes(sym))!;
+const chip = (label: string) => all<HTMLButtonElement>(".act-tools button").find((b) => norm(b) === label)!;
 const sheet = () => norm(q('[role="dialog"]'));
 
 beforeEach(() => { reducedMotionOn(); });
@@ -49,15 +49,15 @@ describe("Activity: the multi-day rule's buys and sells (0050)", () => {
     const r = rows();
     expect(r).toHaveLength(4);
     // #1325: one row per order: shares, price, why, time
-    expect(r[0]).toMatch(/^Sold XOM \| 20 shares at \$158\.86 · fell below its average · [^|]+ ET\) \| \$3,177\.24$/);
-    expect(r[1]).toMatch(/^Bought AAPL \| 3 shares at \$231\.40 · [^|]+ ET\) \| \$694\.20$/);
-    expect(r[2]).toMatch(/^Sold HAL \| 4 shares at \$50\.25 · sold · [^|]+ \| \$201\.00$/); // no reason sent: "sold"
-    // S7-22 (#1657): the value column is always the order's value; a sale's result is a second line under it
-    expect(r[3]).toMatch(/^Sold NVDA \| 5 shares at \$142\.18 · target reached · [^|]+ \| \$710\.90 result \+\$38\.20$/);
-    expect(row("NVDA").querySelector(".row-end .row-sub")!.className).toContain("gain");
+    expect(r[0]).toMatch(/^Sold XOM \| 20 shares at \$158\.86 · fell below its average \| \$3,177\.24 \d\d:\d\d$/);
+    expect(r[1]).toMatch(/^Bought AAPL \| 3 shares at \$231\.40 \| \$694\.20 \d\d:\d\d$/);
+    expect(r[2]).toMatch(/^Sold HAL \| 4 shares at \$50\.25 · sold \| \$201\.00 \d\d:\d\d$/); // no reason sent: "sold"
+    // approved prototype (22 Dec 2026): a sale with a known result shows it, toned; otherwise its proceeds, plain
+    expect(r[3]).toMatch(/^Sold NVDA \| 5 shares at \$142\.18 · target reached \| result \+\$38\.20 \d\d:\d\d$/);
+    expect(row("NVDA").querySelector(".sp-chg")!.className).toContain("gain");
     expect(r.join(" ")).not.toMatch(/AMD|—|null|undefined|NaN/);
     // the sale's value is its proceeds, not a gain or loss: no tint
-    expect(row("XOM").querySelector(".row-end")!.className).not.toMatch(/gain|loss/);
+    expect(row("XOM").querySelector(".sp-end")!.className).not.toMatch(/gain|loss/);
   });
 
   it("All shows them too, among the other rows", async () => {
@@ -75,7 +75,7 @@ describe("Activity: the multi-day rule's buys and sells (0050)", () => {
     expect(t).toContain("Why it soldfell below its average");
     expect(t).toContain("The result of the holding is under Positions, Closed.");
     expect(t).not.toMatch(/Shadow price|Fees|Costs vs the shadow model|Result|Full trade details|—/);
-    expect(q<HTMLAnchorElement>('[role="dialog"] a[href="/positions"]')).not.toBeNull();
+    expect(q<HTMLAnchorElement>('[role="dialog"] a[href="/positions?show=closed"]')).not.toBeNull();
   });
 
   it("a multi-day fill that does carry a shadow price and fees shows them; a buy has no 'Why it sold'", async () => {
@@ -95,7 +95,7 @@ describe("Activity: the multi-day rule's buys and sells (0050)", () => {
   it("a payload without the keys at all (not even null) is hidden the same way", async () => {
     const { shadow_px: _s, fees: _f, pnl_usd: _p, ...bare } = XOM as Extract<TapeItem, { kind: "fill" }>;
     await start([bare as TapeItem]);
-    expect(rows()[0]).toMatch(/^Sold XOM \| 20 shares at \$158\.86 · fell below its average · [^|]+ \| \$3,177\.24$/);
+    expect(rows()[0]).toMatch(/^Sold XOM \| 20 shares at \$158\.86 · fell below its average \| \$3,177\.24 \d\d:\d\d$/);
     await activate(row("XOM"));
     expect(sheet()).not.toMatch(/Shadow price|Fees|Costs vs the shadow model|Result|—|NaN/);
   });
@@ -125,15 +125,14 @@ describe("S7-22 (#1657): one time per day, one kind of figure on the right, a st
       el.dispatchEvent(new Event("input", { bubbles: true }));
     });
   };
-  it("the close's time is said once, in the day's header; a row keeps a time only when it differs", async () => {
-    const MSFT = md({ ts: "2026-11-25T20:51:00Z", side: "buy", qty: 2, venue_px: 400, symbol: "MSFT", exit_reason: null, coid: "kb1-trend_momentum-MSFT-20261125-buy-1" });
+  it("a row has the owner's own time; New York's is in its sheet", async () => {
     const ODD = md({ ts: "2026-11-25T18:02:00Z", side: "buy", qty: 1, venue_px: 10, symbol: "ODD", exit_reason: null, coid: "kb1-trend_momentum-ODD-20261125-buy-1" });
-    await start([XOM, MSFT, ODD]);
-    const head = norm(q("ul.act-rows .day-head"));
-    expect(head).toMatch(/at the close, \d\d:\d\d \(15:51 ET\)|at the close, 15:51 ET/);
-    expect(norm(row("XOM").querySelector(".row-mid .muted"))).not.toMatch(/\d\d:\d\d/);
-    expect(norm(row("MSFT").querySelector(".row-mid .muted"))).not.toMatch(/\d\d:\d\d/);
-    expect(norm(row("ODD").querySelector(".row-mid .muted"))).toMatch(/13:02 ET\)$|13:02 ET$/);
+    await start([XOM, ODD]);
+    expect(norm(q(".act-days .lc-head"))).toContain("1 sold, 1 bought");
+    expect(norm(row("ODD").querySelector(".sp-end small"))).toMatch(/^\d\d:02( ET)?$/);
+    expect(norm(row("ODD"))).not.toMatch(/\(\d\d:\d\d ET\)/);
+    await activate(row("ODD"));
+    expect(sheet()).toContain("(13:02 ET)");
   });
   it("typing a ticker's start shows that stock's rows only; × shows every stock again", async () => {
     await start([XOM, AAPL, HAL, NVDA]);

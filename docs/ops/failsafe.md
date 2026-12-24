@@ -1,18 +1,28 @@
 # Fail-safes (M1: stories S11, S15, S16, S18; overnight-safe since M7 S80, #120)
 
 What stops Kaibot from adding risk when something breaks, from the inside out. Since S80 (decision 15 sections 4
-and 6) none of them sells a **multi-day** sleeve: they cancel entries, keep (or re-create) its protective stop and
-raise the alarm. Intraday sleeves are flattened at the close as before. Only run drawdown, a new run and "Flatten
+and 6) none of them sells a **multi-day** sleeve: they cancel entries and raise the alarm. A protective stop is kept or
+re-created only for a rule that was pre-registered with one. Intraday sleeves are flattened at the close as before. Only run drawdown, a new run and "Flatten
 and stop" sell everything.
+
+> **While the engine is dead, nothing sells or stops the shares it holds.** Today's rule (`trend_momentum`) has no
+> protective stop, so none rests at Alpaca, and since #1867 (21 Dec 2026) no fail-safe places one. The line that ends the
+> book (13, 21 or 27 % below its peak) and the rule's own sales run only inside the engine. Until it is back there is no
+> new risk, but the held shares move with the market; how the book was sized when it was bought is the only limit, and
+> that is no bound on a bad day (about 24 % on a day like 19 Oct 1987, `risk/gate.py`). What remains is that a person
+> is told: the push "kaibo is not running" comes from the database (migration 0074, from 09:30 New York to the close),
+> with the Mac off and without Healthchecks. Whoever reads it starts the engine again, or sells at Alpaca by hand.
+> [Decision 32](../decisions/32_engine_dead_held_shares.md) is interim: whether something should act after a long
+> silence is the owner's open choice. Drilled weekly ([drills.md](drills.md), "engine dead: held shares ride").
 
 | Layer | Runs where | Protects against | What it does |
 |---|---|---|---|
-| Broker-held **GTC** stops | Alpaca | engine or laptop dead at any time | intraday: bracket legs (stop and 2R target); multi-day: one standalone GTC stop per sleeve, whole shares (S78, `engine/protect.py`). They stay at the broker until filled or replaced |
+| Broker-held **GTC** stops | Alpaca | engine or laptop dead at any time | intraday: bracket legs (stop and 2R target); multi-day: one standalone GTC stop per sleeve, whole shares (S78, `engine/protect.py`), **only for a rule with a stop; today's has none**. They stay at the broker until filled or replaced |
 | Engine halts | engine | bad state | no new entries for the session (exits keep being managed); `Engine.entry_block()` says why, for the multi-day target path too |
 | Daily stop | engine | a bad day, overnight gaps included | the day's change in mark-to-market equity (start = yesterday's close mark) at the level's stop: entries blocked for the day, intraday sleeves flattened, multi-day sleeves keep their stops |
 | Engine lease | Supabase row + engine | a second engine on another machine | start-up refused while another engine's lease is live; renewal failing: no new entries; lease taken by another engine: this one stops ([run_engine.md](run_engine.md#engine-lease-one-engine-whatever-the-machine)). Supabase unreachable at start-up: a start "reducing only" when the last lease recorded in the journal was this machine's own ([Degraded start](#degraded-start-supabase-down-when-the-engine-starts-m10-125-450)); every order is preceded by a renewal with the tenure's epoch (M13 4.3, #477, `engine/fence.py`), so a paused or older process whose tenure ended sends nothing |
-| Watchdog | separate process, same machine | engine crashed or hung | heartbeat > 90 s (one that cannot be read counts only if this machine does not show the engine alive, see below): cancel open Kaibot buys (`kb...`) not yet completely filled, halt row + event; once a minute: every multi-day sleeve has its stop at the broker, a missing one is re-created; still stale at close minus 5 min (15:55 ET, 12:55 on early closes): sell the **intraday** shares only, retried until close minus 4 min |
-| Dead-man | Supabase (pg_cron + pg_net) | laptop asleep, off or offline | with 0019: heartbeat > 3 min old while the market is open: the same plan as the watchdog (cancel entries, verify and re-create stops, alarm: a halt row and, since 0051, a ping to its own Healthchecks check, [Dead-man alerts](#dead-man-alerts-audit-2-77-717)); from close minus 4 min to the close: sell the intraday shares only. Before 0019 (0006/0017): `DELETE /v2/positions?cancel_orders=true` at close minus 4 min, i.e. the whole account |
+| Watchdog | separate process, same machine | engine crashed or hung | heartbeat > 90 s (one that cannot be read counts only if this machine does not show the engine alive, see below): cancel open Kaibot buys (`kb...`) not yet completely filled, halt row + event; once a minute: a sleeve of a rule with a stop has it at the broker, a missing one is re-created (a rule without a stop, as today's, gets none); still stale at close minus 5 min (15:55 ET, 12:55 on early closes): sell the **intraday** shares only, retried until close minus 4 min |
+| Dead-man | Supabase (pg_cron + pg_net) | laptop asleep, off or offline | with 0019: heartbeat > 3 min old while the market is open: the same plan as the watchdog (cancel entries, stops only for a rule that has them, alarm: a halt row and, since 0051, a ping to its own Healthchecks check, [Dead-man alerts](#dead-man-alerts-audit-2-77-717)); from close minus 4 min to the close: sell the intraday shares only. Before 0019 (0006/0017): `DELETE /v2/positions?cancel_orders=true` at close minus 4 min, i.e. the whole account |
 
 Restart and recovery (crash, 10-minute outage, API outage, half-written order, two engines): see
 [outage_drill.md](outage_drill.md) and `scripts/outage_drill.sh`.
@@ -179,7 +189,7 @@ Another halt raised while `engine_errors` is set takes the kill over (its own ro
 | clock skew (no halt row) | M9 1.10 (#435): the broker clock's timestamp, read at every tick, is more than 5 s from this machine's clock (or the answer has no timestamp): no new order until they agree (the near-close send of the multi-day path, buys and sales alike, and intraday entries); exits, stops, cancels and the flatten go on. One `clock_skew` event when it starts and one (`state: ok`) when it ends; an ERROR log line `clock skew: ...`; `entry_block` says how far and which way. Fix: set the machine's clock (System Settings, Date & Time, "Set time and date automatically") |
 | market data checks (no halt row) | M12 3.11 (#473), **off by default**: only with `KAIBOT_DATA_CHECKS_BLOCK=on` (or a comma list of checks: `stale`, `no_bars`, `bad_price`, `unmatched_move`, `bar_gap`; `on` = all but `bar_gap`, which IEX's quiet minutes would trip). Today's IEX minute bars are checked at every minute's read (`kaibot.ingest.data_checks`, the same checks `KAIBOT_DATA_CHECKS=1` only reports). A blocking finding on a stock (a zero or negative price anywhere today, a move of 5 % in 5 minutes the index does not share, no bar or none for more than 5 minutes) blocks **new positions in that stock**: intraday entries (signal row with `rules_veto` "market data: ..."), and the multi-day path's buys ("entries blocked: market data: ..."; the buy waits for a later tick in the window, or the carry-over on the next session). A blocking finding on the index (SPY stale, empty, bad or gappy) or a check that itself fails blocks **every intraday entry**; the multi-day path asks about the stock alone (its buys have the pre-send quote gate, M9 1.16). A stock the engine does not scan has no bars to judge and is not blocked. **Since the book loop (M10 1.19, #538) the live engine, with the intraday path off (the default), reads minute bars of its holdings only (`BookMarket`), which has no data checks: then the switch could block nothing, and the engine refuses to start with it on (`KAIBOT_DATA_CHECKS_BLOCK is on (...), but this engine's market has no data checks ... Not starting`; Product's ruling on #583, fail closed). With the intraday path on (`LiveMarket`) intraday entries and the multi-day buys of scanned stocks are blocked as described.** A follow-up is needed for the book loop itself to judge the send's buys Sales, stops, cancels and the flatten never ask. The heartbeat has `data_checks` (blocking set, count, first five) only while it is on; a WARNING `data check (blocks entries): ...` when a finding first appears. The limits are the report's first guesses (`Limits` in data_checks.py): turn it on only after the report-only run has shown them quiet on real sessions. An unknown check name stops the engine at start |
 | daily-data checks (no halt row) | M12 3.11 (#473), **on by default** since audit 2 5.15 (#695; docs/ops/switches.md): unset or `KAIBOT_DAILY_CHECKS_BLOCK=on` (`off` switches them off; or a comma list of `benchmark_bar_missing`, `daily_bar_stale`, `price_not_positive`, `split_not_applied`, `universe_stale`, `universe_incomplete`, `price_jump`; `on` = all but `price_jump`, which a real news move would trip and which the pre-send quote gate already covers). The multi-day path's daily store is checked when a buy is about to leave (`kaibot.ingest.entry_checks`). **Market checks block every buy**: SPY has no daily bar for the last session after its deadline (03:30 ET the night after it), a zero or negative SPY price in its last 5 bars, or the S&P 500 change log with no new row for 95 days (#847; announced from 45 days as `calendar_expiring`, docs/ops/pit_universe.md), or more than 1% of the current S&P 500 members (5 of 500) without a key in the daily store (`universe_incomplete`, #843: the members are named); a check that raises blocks too (`checks_failed`, fail closed). **Stock checks block buys of that stock**: its bars stop before SPY's, a bad price in its last 5 bars, a split-sized step in the last 60 sessions the corporate-actions table lacks, or (only when named) a move beyond SPY of more than 8 sigma and 10 % in the last 5 sessions with no corporate action. Sales, exits, stops, cancels and the flatten never ask. `Engine.entry_block()` reads `data check <code> ...: <detail>` (the codes are `entry_checks.REASONS`, for the heartbeat's `entry_block`, #446); each new block is journalled once a day (`md_data_block`, its code and detail), a WARNING and one `data_entry_block` event; a market block that lets go is `md_data_unblock` and `data_entry_unblocked`. The heartbeat's `multi_day.data_checks` (only while on) lists the findings. Every block clears by itself when the data is right (the refresh writes the bar, the action is added, the log is updated) or the bar leaves its window. With the multi-day path off the switch blocks nothing. Takes effect at the engine's start. |
-| late daily prices (alert only) | M12 3.11 (#473), always on: the wait for an evening's daily prices (`multi_day_waiting`, e.g. 24 Nov 2026: no SPY bar until `./scripts/fetch_daily.sh` ran after 20:15 ET) has a deadline, 03:30 ET the night after the session (after the nightly refresh and its 07:45 Berlin catch-up). Past it: one ERROR `daily prices for ... are not usable after their deadline`, one `multi_day_data_late` event per session, and the heartbeat's `multi_day.data_late` and note until the rule decides or a newer session takes over. Nothing sent changes. Fix: `./scripts/fetch_daily.sh`, then `logs/fetch_daily.log` |
+| late daily prices (alert only) | M12 3.11 (#473), always on: the wait for an evening's daily prices (`multi_day_waiting`, e.g. 24 Nov 2026: no SPY bar until `./scripts/fetch_daily.sh` ran after 20:15 ET) has a deadline, 03:30 ET the night after the session (after the nightly refresh and its 07:45 Berlin catch-up). Past it: one ERROR `daily prices for ... are not usable after their deadline`, one `multi_day_data_late` event per session, and the heartbeat's `multi_day.data_late` and note until the rule decides or a newer session takes over. Nothing sent changes. Fix: `./scripts/fetch_daily.sh`, then `logs/fetch_daily.log`. Prices **held** for a person's check (`held: true`, in the heartbeat at once) need `./scripts/fetch_daily.sh --confirm-revisions` instead (docs/ops/daily_bars.md, "While the store is held") |
 
 Also enforced per entry by `risk/gate.py`: quote older than 5 s, missing bars, buying power (the smaller of the pot
 and the paper account's own figure), the ±30 min event blackout (FOMC 14:00; CPI 08:30 is pre-open), and VIX > 35.
@@ -306,7 +316,8 @@ accounts and checks that they agree.
   the engine's local journal (`$KAIBOT_DATA_DIR/journal.sqlite`, opened read-only), else the ledger rows in Supabase
   (`ledger_position`, the last close); for the dead-man, the ledger rows. Multi-day strategies:
   `strategies/registry.MULTI_DAY` (in SQL: `kaibot.strategy_holding`, kept equal by a test).
-- **Stops:** a multi-day sleeve whose shares no resting stop of its own covers gets one: GTC stop sell, whole shares
+- **Stops, only for a rule that has one:** a rule that is pre-registered without a stop gets none (`failsafe.wants_stop`,
+  `kaibot.deadman_wants_stop`): that is every rule that trades today. Otherwise a multi-day sleeve whose shares no resting stop of its own covers gets one: GTC stop sell, whole shares
   (a fraction is never covered), at its last known stop (the order manager's journal, or `ledger_position.stop_px`);
   if none is known, or it is not below the last price, 10% below the last price (`risk/gate.GAP_SCENARIO_PCT`). Never
   for more shares than are free (other sell orders hold shares); what cannot be covered is an alarm (`unprotected`).
@@ -343,9 +354,9 @@ accounts and checks that they agree.
   before applying 0019 (Alpaca dashboard, paper account, Account Configurations, Shorting off; API:
   `PATCH /v2/account/configurations {"no_shorting": true}`; check `GET /v2/account` shows `shorting_enabled: false`), and keep #179 (the order manager's re-arm) fixed
   before protective stops go live.
-- **Fail closed:** a position that neither the book nor a multi-day stop explains counts as intraday and is sold at
-  the close minus 5 minutes. So with Supabase down AND the journal unreadable, a multi-day position keeps its place
-  only through its own resting stop; one with no stop at all is sold rather than carried unprotected.
+- **Shares nobody explains:** with the intraday path off (`config/profiles.yaml`, as today) or the book unreadable, the
+  flatten sells nothing: shares that neither the book nor a multi-day stop explains are listed in the alarm and the owner
+  checks them (audit 6 E36-7, #1544). Only with the intraday path on and the book known are they sold as intraday.
 - **Alarm:** watchdog: `halt` row `watchdog` and events `watchdog_protect`, `watchdog_flatten` (with `kept`). Dead-man:
   one `halt` row `deadman` per session ("engine silent ...") and a `kaibot.deadman_pass` row per pass with everything
   it did (`result`). The alarm channel of S81 reads these.
@@ -374,12 +385,14 @@ accounts and checks that they agree.
 
 ### Drills (`tests/test_failsafe_drills.py`, every one with 40 shares of a multi-day sleeve held from the day before)
 
+These play a rule **with** a stop, to keep that machinery working; no such rule trades today.
+
 | Drill | Who acts | What must happen |
 |---|---|---|
 | Engine killed at 15:50 | watchdog | the closing-auction buy is cancelled; the resting stop is kept (a missing one re-created, whole shares, at the journal's stop price); 15:55 sells the intraday position only; the restarted engine knows the sleeve |
 | Engine killed at 15:50, laptop gone | dead-man (SQL) | the same from Supabase: entry cancelled, stop re-created (`kbdm-`), intraday legs cancelled then the position closed in the 15:56-16:00 window, the multi-day position kept; one `deadman` halt |
 | Network cut overnight | dead-man, then the engine | the engine and the watchdog cannot reach Alpaca (loop errors, kill switch); the dead-man reads the account at 09:35, finds the stop resting and sells nothing; when the network is back the engine counts the overnight gap, the daily stop blocks entries and the stop stays |
-| Supabase down at the open | watchdog | the heartbeat is unreadable and the engine is dead (its journal is silent): stale, entries cancelled, the missing stop re-created from the local journal; at 15:55 nothing multi-day is sold. With the journal unreadable too: kept through its own stop, or sold if it has none (fail closed) |
+| Supabase down at the open | watchdog | the heartbeat is unreadable and the engine is dead (its journal is silent): stale, entries cancelled, the missing stop re-created from the local journal; at 15:55 nothing multi-day is sold. With the journal unreadable too: nothing is sold, the alarm lists the shares |
 
 The dead-man drills run the migration in a throwaway local Postgres (`tests/pg_harness.py`: stand-ins for pg_net,
 Vault and pg_cron; never Supabase). They are skipped where no PostgreSQL binaries are installed.
@@ -418,3 +431,15 @@ limit 1;` shows what it did. It never sells a multi-day position.
 | 18 | Shadow and room counterfactuals end at the flatten | unchanged | they belong to intraday shadow rules; the room as a pre-open review of the candidate list is #131 |
 | 19 | Owner config: flatten and "no overnight" locked | unchanged here | tighten-only multi-day settings are #132; until then the switches are `KAIBOT_MULTIDAY` (this story) and `all_levels.allow_overnight` (the stakeholder's level limits) |
 | 20 | Dashboard functions by entry day | changed in S77 | 0018 added `kb_book`, `kb_equity_series` and the mark-to-market start equity of `kb_report`; the multi-day dashboard is #130 |
+
+## A Custom run with the backup guard or the last-resort stop switched off (M38, #1908)
+
+Only the main run's Custom profile can switch them off, on paper, from the session whose open follows the save.
+
+- **Backup guard off** (`net_watchdog`): with the engine silent the watchdog cancels nothing, places nothing and sells
+  nothing. It writes one `halt_skipped` event and an ERROR log line.
+- **Last-resort stop off** (`net_deadman`, migration 0109): the dead-man reads and sends nothing. Its Healthchecks.io
+  check still goes red every minute, with "nothing was done about it".
+- Each is on again when: the switch cannot be read, the run is not Custom, or the engine refused the profile that
+  session. If the engine never started that day, the version in force at 09:30 New York counts.
+- A drill by hand (`select kaibot.deadman_flatten(true)`) still acts.

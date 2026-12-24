@@ -1,119 +1,59 @@
-// The run's controls (Settings): pause or resume entries, flatten and stop. The level moved to the Rule page (#1340).
-// Its own file so that only Settings loads it: pages/Home.tsx is part of the first load (#297).
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+// The run's controls (Safety): pause or resume entries, flatten and stop. The level moved to the Rule page (#1340).
+// What they send and say is lib/useControls.ts, which the phone app runs too; this file is only how they look here:
+// one main button with its caption, then the sale as a row of its own (owner, 22 Dec 2026).
+import { ListCard, ListRow } from "../components/Cards";
 import { Sheet } from "../components/Sheet";
-import { bookTotals } from "../lib/book";
-import { flattenWords, pauseControl, pauseLine } from "../lib/controlwords";
-import { serverNow } from "../lib/serverclock";
-import { api, type CommandKind, type Overview, type Run } from "../lib/api";
-import { levelPlan } from "../lib/derive";
-import { commandText } from "../lib/explain";
-import { day } from "../lib/fmt";
-import { LEVELS } from "../lib/model";
-import { flattenState } from "../lib/startstate";
-import { intentKeys } from "../lib/intentkey";
-import { Link } from "react-router-dom";
-import { NAME } from "../brand/brand";
+import { IconChip, TILE_ICON } from "../components/Tiles";
+import type { Overview, Run } from "../lib/api";
+import { UNREAD_RUN } from "../lib/controlwords";
+import { SELL_NOTE, pauseCaption } from "../lib/safetycards";
+import { CONTROL_WORDS, FLATTEN_MORE, endedText, useControls, type ControlsState } from "../lib/useControls";
 
-/** "Flatten and stop" between the click and the run's end (M9 1.2, #525): the engine keeps the command unapplied
- *  until every position is sold, so "waiting for the engine" would be wrong while the engine is online. */
-// #1323: "Sell everything and end the run" in the owner's words (docs/design/content_guide.md); the command is the same
-const FLATTEN_TEXT = {
-  sent: `Sell everything is sent. ${NAME} picks it up within about 10 seconds.`,
-  waiting: "Sell everything is waiting: the sale is not complete yet, buys are blocked.",
-  engine_off: `Sell everything waits for ${NAME}: it has not checked in for more than 90 seconds.`,
-} as const;
-const FLATTEN_MORE = `${NAME} sends the sales while the market is open and tries again about every 10 seconds. With the market closed they go out at the next open. The run ends when everything is sold.`;
+/** The finger tells its button what the words were when it went down (lib/commandstate.ts, rule a). */
+const fingers = (b: ControlsState["onMain"]) => ({ onPointerDown: b.down, onPointerUp: b.up, onPointerCancel: b.up, onPointerLeave: b.up, onKeyDown: b.key, onClick: b.tap });
 
-export function Controls({ run, overview }: { run: Run; overview: Overview }) {
-  const qc = useQueryClient();
-  const [confirm, setConfirm] = useState(false);
-  const keys = useRef(intentKeys()).current;
-  // #1323: the pause's receipt: when it was sent, and when the page saw the engine apply it
-  const [sentAt, setSentAt] = useState<string | null>(null);
-  const [appliedAt, setAppliedAt] = useState<string | null>(null);
-  // S7-25 (#1658): the pause or resume this page sent and got an answer for, until the run shows it applied
-  const [sentKind, setSentKind] = useState<"pause" | "resume" | null>(null);
-  const lastStatus = useRef(run.status);
-  useEffect(() => {
-    if (lastStatus.current !== run.status && (run.status === "paused" || lastStatus.current === "paused")) setAppliedAt(new Date(serverNow()).toISOString());
-    lastStatus.current = run.status;
-  }, [run.status]);
-  // the book's count and value for the confirmation (the shell's kb_book query, cached)
-  const book = useQuery({ queryKey: ["book", run.id], queryFn: () => api.book(run.id), enabled: run.kind === "paper" && confirm, retry: false });
-  const cmd = useMutation({
-    mutationFn: ({ kind, payload }: { kind: CommandKind; payload?: Record<string, unknown> }) => api.command(kind, payload, keys.key(kind, payload)),
-    onSuccess: (_r, v) => { keys.done(v.kind, v.payload); if (v.kind === "pause" || v.kind === "resume") { setSentAt(new Date(serverNow()).toISOString()); setSentKind(v.kind); setAppliedAt(null); }
-      setConfirm(false); qc.invalidateQueries({ queryKey: ["overview"] }); qc.invalidateQueries({ queryKey: ["runs"] }); },
-  });
-  const send = (kind: CommandKind, payload?: Record<string, unknown>) => { if (!cmd.isPending) cmd.mutate({ kind, payload }); };
-  const flat = flattenState(overview);
-  // the flatten has its own line below; the others are listed as before
-  const pending = overview.pending_commands.filter((p) => p.kind !== "flatten_and_stop");
-  const plan = levelPlan(run, overview.segments);
-  const paused = run.status === "paused";
-  // S7-25 (#1658): the command's own answer stands for it until the overview lists it, so the tap shows at once: the
-  // line says "Pause sent HH:MM · waiting…" and the button already offers to take it back. The run's status is asked
-  // again every 5 s until the engine has applied it.
-  const waiting = !!sentKind && !!sentAt && !appliedAt && (sentKind === "pause") !== paused;
-  const listed = overview.pending_commands.some((p) => p.kind === "pause" || p.kind === "resume");
-  const pendingNow: Overview["pending_commands"] = waiting && !listed
-    ? [...overview.pending_commands, { kind: sentKind!, ts: sentAt!, payload: {} } as Overview["pending_commands"][number]] : overview.pending_commands;
-  useEffect(() => {
-    if (!waiting) return;
-    const id = setInterval(() => { void qc.invalidateQueries({ queryKey: ["runs"] }); }, 5_000);
-    return () => clearInterval(id);
-  }, [waiting, qc]);
-  // W6-1 (#1575): the button follows the newest waiting pause or resume, so a queued resume can be taken back
-  const pc = pauseControl({ paused, pending: pendingNow });
-  // S7-25: from the tap until the answer the button says "Sending…"
-  const toggling = cmd.isPending && (cmd.variables?.kind === "pause" || cmd.variables?.kind === "resume");
-  const ended = !["scheduled", "running", "paused"].includes(run.status);
+export function Controls({ run, overview, dbDown, unread, caption = pauseCaption(false, true) }: { run: Run; /** undefined: not read */ overview: Overview | undefined; dbDown?: boolean; /** the list of runs could not be read again */ unread?: boolean; /** what holds under the button now */ caption?: string }) {
+  const c = useControls(run, overview, dbDown);
   return (
-    <section className="card" aria-labelledby="ctl-h">
-      <h2 id="ctl-h">Controls</h2>
-      <p className="muted" style={{ marginTop: 0, fontSize: "var(--t-sm)" }}>No trade-by-trade control. You can pause buying, or sell everything and end the run.{" "}
-        {NAME} applies a command within about 10 seconds; nothing here changes until it does.</p>
-      {ended ? <p>This run has {run.status}{run.end_reason ? `: ${run.end_reason}` : ""}. Start a new paper run under Settings › Runs and profiles.</p> : (
-        <div style={{ display: "flex", gap: "var(--sp-3)", flexWrap: "wrap", alignItems: "center" }}>
-          <button className="full-sm" disabled={cmd.isPending} aria-busy={toggling || undefined} onClick={() => send(pc.kind)}>{toggling ? "Sending…" : pc.label}</button>
-          {flat !== "none" ? null : <button className="danger full-sm" aria-haspopup="dialog" onClick={() => setConfirm(true)}>Sell everything and end the run…</button>}
-          {/* #1340: the level is changed on the Rule page, in a sheet with a confirmation and a receipt */}
-          <Link to="/rule" className="full-sm" style={{ fontSize: "var(--t-sm)", display: "inline-flex", alignItems: "center", minHeight: 44 }}>Change level on the Rule page ›</Link>
-        </div>
+    <section className="ctl" aria-label="Controls">
+      {c.ended ? <p>{endedText(run)}</p> : (<>
+        <button type="button" className="primary ctl-main" disabled={c.busy || !c.main.on} aria-busy={c.toggling || undefined} aria-describedby="ctl-cap" {...fingers(c.onMain)}>
+          {!c.toggling && <svg className="lc-ic" width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d={TILE_ICON[c.main.kind === "pause" ? "pause" : "play"]} /></svg>}{c.toggling ? CONTROL_WORDS.sending : c.main.label}</button>
+        <p id="ctl-cap" className="ctl-cap">{caption}</p>
+      </>)}
+      {c.line && <p className={`ctl-cap pause-line${c.line.tone === "warn" ? " warn-text" : ""}`} role="status">{c.line.text}</p>}
+      {c.back && !c.ended && <button type="button" className="ctl-back" disabled={c.busy} {...fingers(c.onBack)}>{c.back.label}</button>}
+      {c.moved && <p className="ctl-cap warn-text" role="status">{c.moved}</p>}
+      {c.error && !c.confirm && <p className="loss" role="alert">{c.error}</p>}
+      {c.sellRow && <ListCard><ListRow danger icon="exit" tone="red" title={c.sellRow} sub={SELL_NOTE} onPress={() => c.setConfirm(true)} /></ListCard>}
+      <FlattenSheet c={c} unread={unread} />
+      {c.flatText && !c.ended && (
+        <p className={c.flat === "sent" ? "banner" : "banner warn"} role="status" style={{ marginBottom: 0 }}>
+          <b>{c.flatText}</b>{c.flat === "waiting" ? <> {FLATTEN_MORE}</> : null}</p>
       )}
-      {(() => { const l = pauseLine({ paused, pending: pendingNow, sentAt, appliedAt });
-        return l && !ended ? <p className={`muted pause-line ${l.tone === "warn" ? "warn-text" : ""}`} role="status" style={{ fontSize: "var(--t-sm)", margin: "var(--sp-2) 0 0" }}>{l.text}</p> : null; })()}
-      <FlattenSheet open={confirm && flat === "none" && !ended} onClose={() => setConfirm(false)} run={run} overview={overview}
-        stocks={book.data ? book.data.positions.filter((p) => p.qty > 0).length : null}
-        value={book.data ? book.data.invested ?? bookTotals(book.data).invested : null}
-        busy={cmd.isPending} onConfirm={() => send("flatten_and_stop")} />
-      {plan.next && <p className="muted" style={{ fontSize: "var(--t-cap)" }}>{LEVELS[plan.current ?? "balanced"].name} today; {LEVELS[plan.next.level].name} from {day(plan.next.from_session)}.</p>}
-      {flat !== "none" && !ended && (
-        <p className={flat === "sent" ? "banner" : "banner warn"} role="status" style={{ marginBottom: 0 }}>
-          <b>{FLATTEN_TEXT[flat]}</b>{flat === "waiting" ? <> {FLATTEN_MORE}</> : null}</p>
-      )}
-      {cmd.isError && <p className="loss" role="alert">The command was not sent: {cmd.error instanceof Error ? cmd.error.message : String(cmd.error)}. Try again; a second try of the same command is queued once.</p>}
-      {pending.filter((p) => p.kind !== "pause" && p.kind !== "resume").length > 0 && <p className="muted" style={{ fontSize: "var(--t-cap)", marginBottom: 0 }}>Waiting for the engine: {pending.filter((p) => p.kind !== "pause" && p.kind !== "resume").map((p) => commandText(p.kind)).join(", ")}</p>}
+      {c.levelLine && <p className="ctl-cap">{c.levelLine}</p>}
+      {c.waitingFor && <p className="ctl-cap">{c.waitingFor}</p>}
     </section>
   );
 }
 
 /** #1323 (UI-05): the confirmation as a sheet: the count and value from the book, the real time the sales go out, that
- *  the run cannot be resumed. Focus starts on "Keep running"; Escape and the scrim close it (components/Sheet). */
-function FlattenSheet({ open, onClose, run, overview, stocks, value, busy, onConfirm }: { open: boolean; onClose: () => void; run: Run; overview: Overview;
-  stocks: number | null; value: number | null; busy: boolean; onConfirm: () => void }) {
-  const w = flattenWords({ stocks, value, started: run.started_on, now: new Date(serverNow()), beat: overview.heartbeat.find((h) => h.process === "engine") });
+ *  the run cannot be resumed. The button never waits for the book (#1971): it is the
+ *  emergency sale, and the engine sells from its own books. Focus starts on "Keep running"; Escape and the scrim close it (components/Sheet). */
+function FlattenSheet({ c, unread }: { c: ControlsState; unread?: boolean }) {
+  const w = c.words();
   return (
-    <Sheet open={open} onClose={onClose} title={w.title}>
-      <p>{w.what}{stocks === null && <span className="muted" role="status"> Loading what the run holds…</span>}</p>
+    <Sheet open={c.confirm} onClose={() => c.setConfirm(false)} title={<span className="ti-head mt-0" style={{ marginBottom: 0 }}><IconChip icon="warn" tone="red" size="l" /><span>{w.title}</span></span>}>
+      <p>{w.what}{c.holdsLoading && <span className="muted" role="status"> {CONTROL_WORDS.loading}</span>}</p>
       {w.when && <p>{w.when}</p>}
+      {c.againNote && <p className="warn-text">{c.againNote}</p>}
+      {w.behind && <p className="warn-text">{w.behind}</p>}
       <p><b>{w.ends}</b></p>
+      {unread && <p className="warn-text">{UNREAD_RUN}</p>}
+      {c.error && <p className="loss" role="alert">{c.error}</p>}
       <div className="sheet-actions">
-        <button type="button" className="primary" data-autofocus onClick={onClose}>Keep running</button>
-        <button type="button" className="danger" disabled={busy || stocks === null} onClick={onConfirm}>{busy ? "Sending…" : w.confirm}</button>
+        <button type="button" className="primary" data-autofocus onClick={() => c.setConfirm(false)}>{CONTROL_WORDS.keep}</button>
+        <button type="button" className="danger" disabled={c.busy} onClick={c.sellEverything}>{c.busy ? CONTROL_WORDS.sending : w.confirm}</button>
       </div>
     </Sheet>
   );

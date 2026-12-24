@@ -106,6 +106,36 @@ def test_an_evening_closing_auction_order_still_works_the_next_session_1014():
     assert len(m._roots()) == 1
 
 
+SEND = {"fault": "none", "fit": True, "part": 1, "style": "near_close"}
+UNREAD_1853: list[tuple[str, dict]] = [  # the weekly run of 19 Dec 2026, seed 953042285, as Hypothesis printed it
+    ("begin", {"start": "15:44", "shares": [0, 0, 0, 4], "warm": False}),
+    ("send", SEND),
+    ("tick", {"minutes": 30, "then_sync": False}),
+    ("send", SEND),
+    ("to_next_session", {}),
+    ("send", SEND),
+]
+
+
+@pytest.mark.parametrize("down", [False, True], ids=["as-found", "session-start-unread"])
+def test_an_unread_day_order_of_yesterday_is_not_bought_again_1853(down):
+    """#1853 (audit 8, T8-2): a day order filled and never read. The next session's start reads it; with the
+    network down at that start (`down`), the check before the send does."""
+    program = list(UNREAD_1853)
+    if down:
+        program[4:5] = [("network", {"down": True}), ("to_next_session", {}), ("network", {"down": False})]
+    m = replay([*program, ("settle", {})])
+    assert [(f["side"], float(f["qty"])) for f in m.sim.fills] == [("buy", 4.0)]
+
+
+def test_without_the_check_before_the_send_the_unread_order_is_bought_again_1853(monkeypatch):
+    """The teeth: no check at the session's start or before the send, as the machine was."""
+    monkeypatch.setattr(OrdersAndLedger, "_reconcile", lambda self, when: setattr(self.recon, "checked", True))
+    monkeypatch.setattr(OrderManager, "sync", lambda self: [])
+    with pytest.raises(AssertionError, match="above their cap"):
+        replay(UNREAD_1853)
+
+
 # ---------------------------------------------------------------- the reference ledger itself
 def test_the_reference_ledger_books_average_cost_fees_and_each_execution_once():
     ref = ReferenceLedger(1000)

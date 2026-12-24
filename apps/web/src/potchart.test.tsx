@@ -5,7 +5,8 @@
 // tokens (never the series colour).
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { PotChart, changePct, chartCaption, rangesFor } from "./components/PotChart";
+import { PotChart } from "./components/PotChart";
+import { changePct, chartCaption, rangesFor } from "./lib/chartwords";
 import { text } from "./pages/testkit";
 
 // the three sessions of the real run (kb_equity_series) and SPY from the same start (daily_result spy_ret)
@@ -78,11 +79,12 @@ describe("the Home chart is readable with three flat sessions", () => {
     expect(css).toMatch(/\.chart-caption \{ margin: 0 0 var\(--sp-2\); font-size: var\(--t-cap\); color: var\(--text-2\); \}/);
     expect(css.match(/\.chart-caption/g)).toHaveLength(1);
   });
-  it("the fill is a short fade under the line, never a block down to the baseline", () => {
+  it("the fill fades from 34% at the line to 2% at the foot (COLOURS.md 5, approved 22 Dec 2026), never a flat block", () => {
     const html = renderToStaticMarkup(<PotChart data={DATA} start={95000} compact />);
     expect(html).toMatch(/<linearGradient id="kb-potfill"[^>]*gradientUnits="userSpaceOnUse"/);
     const m = /<linearGradient id="kb-potfill"[^>]*y1="([\d.]+)"[^>]*y2="([\d.]+)"/.exec(html)!;
-    expect(Number(m[2]) - Number(m[1])).toBeLessThanOrEqual(60);
+    expect(Number(m[2])).toBeGreaterThan(Number(m[1]));
+    expect(html).toMatch(/stop-opacity="0.34"(?:\/>|><\/stop>)<stop offset="1"[^>]*stop-opacity="0.02"/);
   });
   it("one axis: a single set of y ticks for both lines", () => {
     const html = renderToStaticMarkup(<PotChart data={DATA} start={95000} />);

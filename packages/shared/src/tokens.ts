@@ -67,6 +67,54 @@ export const dark = {
   onWarn: "#0A0B0D",
   paperEdge: "#F7B746",
   aiLine: "#50466C",
+  pDefault: "#7FB4F9",
+  pDefaultTint: "#0F1F39",
+  pDefaultLine: "#174189",
+  pGuided: "#5BD5E5",
+  pGuidedTint: "#002D32",
+  pGuidedLine: "#025E67",
+  pFlexible: "#C9B7FD",
+  pFlexibleTint: "#231E30",
+  pFlexibleLine: "#50466C",
+  pCustom: "#EF9EDE",
+  pCustomTint: "#381A32",
+  pCustomLine: "#6F3F65",
+  lvSteady: "#B4D4FE",
+  lvBalanced: "#7FB4F9",
+  lvHunter: "#4F95F0",
+  fillBlue: "#183863",
+  fillBlue2: "#1C447B",
+  fillCyan: "#034047",
+  fillCyan2: "#044E56",
+  fillViolet: "#3C2D5F",
+  fillViolet2: "#49376F",
+  fillMauve: "#522549",
+  fillMauve2: "#642B59",
+  fillLime: "#294007",
+  fillLime2: "#334F07",
+  fillGreen: "#00442A",
+  fillGreen2: "#045235",
+  fillRed: "#5C2321",
+  fillRed2: "#702A28",
+  fillAmber: "#4A3302",
+  fillAmber2: "#5A3E00",
+  fillSpy: "#4D2650",
+  fillSpy2: "#5D2E60",
+  gLimits: "#B4E373",
+  gLimitsTint: "#172408",
+  gLimitsLine: "#4E6F24",
+  sSpyInk: "#CB95CE",
+  checkTile: "#0F1A14",
+  checkTile2: "#0C1210",
+  checkTileLine: "#1C3327",
+  raised: "#30343C",
+  main1: "#3975E1",
+  main2: "#2762CB",
+  end1: "#D13C42",
+  end2: "#BB2C33",
+  onMain: "#FFFFFF",
+  groove: "#131519",
+  thumb: "#3A3F49",
   expBg: "#1B1E23",
   expLine: "#808692",
   expHatch: "#40454F",
@@ -95,14 +143,14 @@ export const dark = {
 } as const;
 
 export const light = {
-  paper: "#F4F5F7",
-  surface: "#FFFFFF",
-  surface2: "#E4E6EA",
-  rule: "#CDD1D9",
-  ruleStrong: "#808692",
+  paper: "#F9F6F0",
+  surface: "#FFFDFA",
+  surface2: "#EFE9DF",
+  rule: "#E1DACE",
+  ruleStrong: "#857C6D",
   ink: "#0A0B0D",
-  slate: "#40454F",
-  stale: "#5D646F",
+  slate: "#46413A",
+  stale: "#615A4F",
   sea: "#2F6FDE",
   seaInk: "#1A54B7",
   seaTint: "#ECF4FF",
@@ -123,7 +171,7 @@ export const light = {
   focus: "#2F6FDE",
   selection: "#B4D4FE",
   live: "#2F6FDE",
-  control: "#5D646F",
+  control: "#615A4F",
   gainLine: "#8ECFAC",
   lossLine: "#D14E4D",
   warnLine: "#A87507",
@@ -132,22 +180,70 @@ export const light = {
   onWarn: "#0A0B0D",
   paperEdge: "#A87507",
   aiLine: "#C0B7DF",
-  expBg: "#E4E6EA",
-  expLine: "#5D646F",
-  expHatch: "#B2B8C1",
+  pDefault: "#1A54B7",
+  pDefaultTint: "#ECF4FF",
+  pDefaultLine: "#B4D4FE",
+  pFlexible: "#6844AA",
+  pFlexibleTint: "#F0EBFF",
+  pFlexibleLine: "#C0B7DF",
+  pGuided: "#04616B",
+  pGuidedTint: "#D1F2F7",
+  pGuidedLine: "#86D7E2",
+  pCustom: "#7F3471",
+  pCustomTint: "#FBE3F5",
+  pCustomLine: "#E9B4DC",
+  lvSteady: "#7FB4F9",
+  lvBalanced: "#2F6FDE",
+  lvHunter: "#1A54B7",
+  fillBlue: "#D5E6FE",
+  fillBlue2: "#BAD6FE",
+  fillCyan: "#C3EEF4",
+  fillCyan2: "#98E3ED",
+  fillViolet: "#E6E0FE",
+  fillViolet2: "#D7CCFF",
+  fillMauve: "#F9DAF1",
+  fillMauve2: "#F4C2E8",
+  fillLime: "#DBEBCC",
+  fillLime2: "#C4DFAB",
+  fillGreen: "#CCEEDA",
+  fillGreen2: "#A9E4C3",
+  fillRed: "#FEDBD8",
+  fillRed2: "#FFC3BE",
+  fillAmber: "#F5E2C4",
+  fillAmber2: "#EECF9C",
+  fillSpy: "#F9E6F9",
+  fillSpy2: "#EEC4F0",
+  gLimits: "#406113",
+  gLimitsTint: "#E2F1D5",
+  gLimitsLine: "#ABCA8C",
+  sSpyInk: "#78377C",
+  checkTile: "#EEF6F1",
+  checkTile2: "#F7FBF8",
+  checkTileLine: "#B9DCC7",
+  raised: "#FFFEFC",
+  main1: "#3975E1",
+  main2: "#2762CB",
+  end1: "#C8303A",
+  end2: "#AE1F28",
+  onMain: "#FFFFFF",
+  groove: "#EBE5DA",
+  thumb: "#FFFEFC",
+  expBg: "#EFE9DF",
+  expLine: "#615A4F",
+  expHatch: "#C4BCAE",
   expText: "#0A0B0D",
-  sGrid: "#CDD1D9",
+  sGrid: "#E1DACE",
   sUp: "#039F68",
   sDown: "#A7021D",
   scrim: "rgba(10, 11, 13, .45)",
-  barBg: "rgba(244, 245, 247, .94)",
+  barBg: "rgba(249, 246, 240, .94)",
   linkHover: "#174189",
-  bg: "#F4F5F7",
-  line: "#CDD1D9",
-  lineStrong: "#808692",
+  bg: "#F9F6F0",
+  line: "#E1DACE",
+  lineStrong: "#857C6D",
   text: "#0A0B0D",
-  text2: "#40454F",
-  text3: "#5D646F",
+  text2: "#46413A",
+  text3: "#615A4F",
   accent: "#2F6FDE",
   accentText: "#1A54B7",
   accentTint: "#ECF4FF",
@@ -191,7 +287,8 @@ export const radius = {
   input: 12,
   row: 16,
   card: 24,
-  pill: 999
+  pill: 999,
+  list: 20
 } as const;
 
 /** Touch and bar sizes, px */
@@ -206,5 +303,338 @@ export const size = {
 /** Motion, ms */
 export const duration = {
   fast: 120,
-  base: 200
+  base: 200,
+  move: 240,
+  slow: 320,
+  spring: 440,
+  sheet: 320,
+  sheetOut: 240,
+  wash: 560,
+  glow: 600,
+  drift: 16000,
+  breathe: 1600,
+  pulse: 2000,
+  logo: 4000,
+  draw: 2500,
+  grow: 1650,
+  point: 180
+} as const;
+
+/** Motion curves, as cubic-bezier's four numbers */
+export const ease = {
+  ease: [
+    0.2,
+    0.7,
+    0.2,
+    1
+  ],
+  easePop: [
+    0.3,
+    1.4,
+    0.5,
+    1
+  ],
+  easeOut: [
+    0.4,
+    0,
+    1,
+    1
+  ]
+} as const;
+
+/** Colour groups per theme: a tone's text, tint, line and fill (components/tiles.css), a hue's text, tint and line
+ *  (components/hues.css, potring.css), the page glow's colour and the buttons' shadows (boxShadow). */
+export const groups = {
+  dark: {
+    tones: {
+      blue: {
+        c: "#7FB4F9",
+        f: "#183863",
+        t: "#0F1F39",
+        l: "#174189"
+      },
+      cyan: {
+        c: "#5BD5E5",
+        f: "#034047",
+        t: "#002D32",
+        l: "#025E67"
+      },
+      violet: {
+        c: "#C9B7FD",
+        f: "#3C2D5F",
+        t: "#231E30",
+        l: "#50466C"
+      },
+      mauve: {
+        c: "#EF9EDE",
+        f: "#522549",
+        t: "#381A32",
+        l: "#6F3F65"
+      },
+      green: {
+        c: "#3ADD98",
+        f: "#00442A",
+        t: "#092B1C",
+        l: "#0A5C3B"
+      },
+      red: {
+        c: "#FF716D",
+        f: "#5C2321",
+        t: "#371715",
+        l: "#AD4B48"
+      },
+      amber: {
+        c: "#F7B746",
+        f: "#4A3302",
+        t: "#32240B",
+        l: "#906E34"
+      },
+      grey: {
+        c: "#C0C5CD",
+        f: "#1B1E23",
+        t: "#1B1E23",
+        l: "#40454F"
+      }
+    },
+    hues: {
+      from: {
+        h: "#7FB4F9",
+        ht: "#0F1F39",
+        hl: "#174189"
+      },
+      look: {
+        h: "#C9B7FD",
+        ht: "#231E30",
+        hl: "#50466C"
+      },
+      hold: {
+        h: "#5BD5E5",
+        ht: "#002D32",
+        hl: "#025E67"
+      },
+      when: {
+        h: "#C1C382",
+        ht: "#28280C",
+        hl: "#4F501F"
+      },
+      out: {
+        h: "#EDAD90",
+        ht: "#391F13",
+        hl: "#6D402C"
+      },
+      why: {
+        h: "#E6A8CA",
+        ht: "#361D2B",
+        hl: "#683D56"
+      },
+      XLK: {
+        h: "#99C1F4",
+        ht: "#17273C",
+        hl: "#324E73"
+      },
+      XLC: {
+        h: "#B7B7F3",
+        ht: "#24233C",
+        hl: "#494772"
+      },
+      XLY: {
+        h: "#D3AEE4",
+        ht: "#2F1F36",
+        hl: "#5B4167"
+      },
+      XLP: {
+        h: "#C1C382",
+        ht: "#28280C",
+        hl: "#4F501F"
+      },
+      XLV: {
+        h: "#E6A8CA",
+        ht: "#361D2B",
+        hl: "#683D56"
+      },
+      XLF: {
+        h: "#78D0CA",
+        ht: "#022D2B",
+        hl: "#085955"
+      },
+      XLI: {
+        h: "#EDAD90",
+        ht: "#391F13",
+        hl: "#6D402C"
+      },
+      XLE: {
+        h: "#E1B581",
+        ht: "#34220B",
+        hl: "#65461E"
+      },
+      XLU: {
+        h: "#8DCFAB",
+        ht: "#0F2D1F",
+        hl: "#255940"
+      },
+      XLRE: {
+        h: "#EFA8AC",
+        ht: "#391D1F",
+        hl: "#6E3C41"
+      },
+      XLB: {
+        h: "#7CCBE4",
+        ht: "#052B36",
+        hl: "#115667"
+      }
+    },
+    glow: "#0F1F39",
+    shadows: {
+      lift: "inset 0 1px 0 rgba(255, 255, 255, .16), 0 1px 2px rgba(0, 0, 0, .55), 0 4px 10px rgba(0, 0, 0, .35)",
+      liftMain: "inset 0 1px 0 rgba(255, 255, 255, .3), 0 1px 2px rgba(0, 0, 0, .55), 0 4px 10px rgba(0, 0, 0, .35)",
+      liftEnd: "inset 0 1px 0 rgba(255, 255, 255, .3), 0 1px 2px rgba(0, 0, 0, .55), 0 4px 10px rgba(0, 0, 0, .35)",
+      press: "inset 0 2px 4px rgba(0, 0, 0, .4), inset 0 0 0 999px rgba(0, 0, 0, .14)"
+    }
+  },
+  light: {
+    tones: {
+      blue: {
+        c: "#1A54B7",
+        f: "#D5E6FE",
+        t: "#ECF4FF",
+        l: "#B4D4FE"
+      },
+      cyan: {
+        c: "#04616B",
+        f: "#C3EEF4",
+        t: "#D1F2F7",
+        l: "#86D7E2"
+      },
+      violet: {
+        c: "#6844AA",
+        f: "#E6E0FE",
+        t: "#F0EBFF",
+        l: "#C0B7DF"
+      },
+      mauve: {
+        c: "#7F3471",
+        f: "#F9DAF1",
+        t: "#FBE3F5",
+        l: "#E9B4DC"
+      },
+      green: {
+        c: "#00764C",
+        f: "#CCEEDA",
+        t: "#D8F8E5",
+        l: "#8ECFAC"
+      },
+      red: {
+        c: "#BC262F",
+        f: "#FEDBD8",
+        t: "#FFE9E6",
+        l: "#D14E4D"
+      },
+      amber: {
+        c: "#835B05",
+        f: "#F5E2C4",
+        t: "#FFECCF",
+        l: "#A87507"
+      },
+      grey: {
+        c: "#46413A",
+        f: "#EFE9DF",
+        t: "#EFE9DF",
+        l: "#857C6D"
+      }
+    },
+    hues: {
+      from: {
+        h: "#1A54B7",
+        ht: "#ECF4FF",
+        hl: "#B4D4FE"
+      },
+      look: {
+        h: "#6844AA",
+        ht: "#F0EBFF",
+        hl: "#C0B7DF"
+      },
+      hold: {
+        h: "#04616B",
+        ht: "#D1F2F7",
+        hl: "#86D7E2"
+      },
+      when: {
+        h: "#595901",
+        ht: "#ECEDD7",
+        hl: "#CCCFA2"
+      },
+      out: {
+        h: "#824121",
+        ht: "#FEE5DB",
+        hl: "#EDBFAB"
+      },
+      why: {
+        h: "#7B3C62",
+        ht: "#FBE4F0",
+        hl: "#E8BBD3"
+      },
+      XLK: {
+        h: "#2B568B",
+        ht: "#DFEDFE",
+        hl: "#B1CDF2"
+      },
+      XLC: {
+        h: "#504C8A",
+        ht: "#E9E9FE",
+        hl: "#C6C6F1"
+      },
+      XLY: {
+        h: "#6A427B",
+        ht: "#F3E6F9",
+        hl: "#DABFE6"
+      },
+      XLP: {
+        h: "#595901",
+        ht: "#ECEDD7",
+        hl: "#CCCFA2"
+      },
+      XLV: {
+        h: "#7B3C62",
+        ht: "#FBE4F0",
+        hl: "#E8BBD3"
+      },
+      XLF: {
+        h: "#06625F",
+        ht: "#D6F2EF",
+        hl: "#9DD8D3"
+      },
+      XLI: {
+        h: "#824121",
+        ht: "#FEE5DB",
+        hl: "#EDBFAB"
+      },
+      XLE: {
+        h: "#774A03",
+        ht: "#F9E8D6",
+        hl: "#E4C4A1"
+      },
+      XLU: {
+        h: "#056641",
+        ht: "#DBF2E4",
+        hl: "#A9D7BD"
+      },
+      XLRE: {
+        h: "#833B43",
+        ht: "#FFE4E5",
+        hl: "#EFBBBE"
+      },
+      XLB: {
+        h: "#005F75",
+        ht: "#D6F0F9",
+        hl: "#9FD4E6"
+      }
+    },
+    glow: "#D9E9FF",
+    shadows: {
+      lift: "0 0 0 1px rgba(10, 11, 13, .1), 0 1px 2px rgba(10, 11, 13, .16), 0 4px 10px rgba(10, 11, 13, .08)",
+      liftMain: "inset 0 1px 0 rgba(255, 255, 255, .3), 0 1px 2px rgba(10, 11, 13, .25), 0 4px 12px rgba(47, 111, 222, .25)",
+      liftEnd: "inset 0 1px 0 rgba(255, 255, 255, .3), 0 1px 2px rgba(10, 11, 13, .25), 0 4px 12px rgba(188, 38, 47, .22)",
+      press: "0 0 0 1px rgba(10, 11, 13, .1), inset 0 2px 4px rgba(0, 0, 0, .18), inset 0 0 0 999px rgba(0, 0, 0, .07)"
+    }
+  }
 } as const;

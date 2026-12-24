@@ -30,7 +30,7 @@ vi.mock("../lib/rulesRpc", () => ({ rulesRpc: {
 
 const ctx = ctxFor(paperRun({ level: "balanced" }));
 const page = () => (document.body.textContent ?? "").replace(/\s+/g, " ");
-const startBtn = () => [...document.querySelectorAll("button")].find((b) => /^(Request it on paper|Requesting)/.test(b.textContent ?? ""));
+const startBtn = () => [...document.querySelectorAll("button")].find((b) => /^(Request it|Requesting)/.test(b.textContent ?? ""));
 const settle = (ms = 0) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
 const err = (code: string, message: string, hint?: string) => Object.assign(new Error(message), { code, hint });
 const open = async () => { await mount(<RuleExperiment />, { ctx, path: "/rule/rules/7/experiment", route: "/rule/rules/:id/experiment" }); await settle(); };
@@ -74,11 +74,19 @@ describe("R7 for a passed rule", () => {
     expect(page()).toContain("Paper experiments are not switched on yet.");
     expect(page()).not.toContain("Started.");
   });
-  it("a retry after a refusal sends the same key", async () => {
+  it("a lost answer: it may have arrived, and the rule is read again; the request that did arrive is shown", async () => {
+    db.answers = [new Error("Failed to fetch")];
+    await open();
+    db.experiment = { id: 1, rule_id: 7, state: "requested", ends_on: "2027-04-05", confirm_first: 4, requested_at: "2026-12-17T20:00:00Z", runs_on_paper: false };
+    await tickAndStart(); await settle(20);
+    expect(page()).toContain("Paper experiment requested");
+    expect(page()).not.toContain("Nothing was started");
+  });
+  it("a retry after a lost answer sends the same key", async () => {
     db.answers = [new Error("Failed to fetch")];
     await open();
     await tickAndStart();
-    expect(page()).toContain("Nothing was started. Check your connection and try again.");
+    expect(page()).toContain("No answer came, and it may have arrived: check what is shown here before you try again.");
     await tickAndStart();
     expect(db.calls).toHaveLength(2);
     expect(db.calls[1].idem).toBe(db.calls[0].idem);
@@ -106,7 +114,7 @@ describe("#1582 (0087): the request as it is", () => {
   it("a rule with a request shows it, with the way to the rule's page, and no second form", async () => {
     db.experiment = { id: 1, rule_id: 7, state: "requested", ends_on: "2027-04-05", confirm_first: 4, requested_at: "2026-12-17T20:00:00Z", runs_on_paper: false };
     await open();
-    expect(page()).toContain("Paper experiment requested · nothing runs it yet. See or cancel the request on the rule's page ›");
+    expect(page()).toContain("Paper experiment requested · nothing runs it yet. See or cancel the request on the rule's page");
     expect(startBtn()).toBeUndefined();
   });
   it("a passed rule on a hand-picked list gets the server's reason, no form", async () => {

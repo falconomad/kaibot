@@ -29,6 +29,7 @@ from kaibot.engine.clock import SimClock
 from kaibot.engine.daily import DailyData, momentum_limits, run_daily
 from kaibot.engine.journal import Journal
 from kaibot.engine.ledger import LEDGER_KINDS, Ledger, price_key
+from kaibot.engine.owner_limits import past_of
 from kaibot.engine.reconcile import Reconciler
 from kaibot.engine.targets import Target
 from kaibot.risk.profiles import load_profiles, rule_book_limits
@@ -81,6 +82,12 @@ class SimAccount:
 
     def held(self, strategy):
         return {s: (sl.qty, sl.mark) for (st, s), sl in self.book.sleeves.items() if st == strategy and sl.qty > 0}
+
+    def lots(self, strategy):  # as EngineAccount.lots
+        return self.book.lots(strategy)
+
+    def past(self, strategy):  # as EngineAccount.past
+        return past_of(self.book, strategy)
 
     def costs(self, strategy):  # #1782: as EngineAccount.costs (the book check at send values an unpriced holding)
         return {s: float(sl.avg_cost) for (st, s), sl in self.book.sleeves.items() if st == strategy and sl.qty > 1e-9}
@@ -726,7 +733,7 @@ def test_a_carry_waits_while_the_market_filter_is_off(data, tmp_path, monkeypatc
     so the filter is read at the previous close; while it is off nothing is carried (the plan is kept)."""
     from kaibot.engine import daily
 
-    monkeypatch.setattr(daily, "market_on", lambda spy: False)  # the carry's own read (decisions read momentum's)
+    monkeypatch.setattr(daily, "market_weak", lambda rule, view: True)  # the carry's own read
     s, h = _carry_run(data, tmp_path)
     h.run()
     assert not [o for o in h.broker.orders.values() if "-carry-" in o["client_order_id"]]
@@ -741,7 +748,7 @@ def test_a_carry_held_by_the_market_filter_journals_each_short_buy_once_per_sess
     one `md_send` and one `multi_day_carry` event per (rule, session), never a carry order."""
     from kaibot.engine import daily
 
-    monkeypatch.setattr(daily, "market_on", lambda spy: False)
+    monkeypatch.setattr(daily, "market_weak", lambda rule, view: True)
     s, h = _carry_run(data, tmp_path)
     h.run()
     x, y = _first_orders(h)
@@ -1128,7 +1135,7 @@ def test_a_stock_the_rule_could_not_buy_at_the_last_close_is_not_carried(data):
         ok = [x for x in data.symbols[:60] if np.isfinite(data.raw_c[k - 1, data.col(x)])]
         bad = [x for x in ok if sell_if(data.col(x)) is not None]
         good = [x for x in ok if sell_if(data.col(x)) is None]
-        if bad and good and daily.market_on(data.view(k).close(daily.SMA_MARKET)[:, data.view(k).spy]):
+        if bad and good and not daily.market_weak(s, data.view(k)):
             break
     else:
         pytest.fail("the fixture has no such session")
@@ -1153,7 +1160,7 @@ def test_a_stock_outside_the_rules_ranked_universe_at_the_last_close_is_not_carr
     for k in range(I0, I1):
         v = data.view(k)
         score, ok, sell_if = s.signals(v)
-        if getattr(s, "market_filter", False) and not daily.market_on(v.close(daily.SMA_MARKET)[:, v.spy]):
+        if daily.market_weak(s, v):
             continue
         cols = [int(j) for j in data.stocks if np.isfinite(data.raw_c[k - 1, j]) and sell_if(int(j)) is None]
         good = [data.symbols[j] for j in cols if ok[j] and np.isfinite(score[j])]

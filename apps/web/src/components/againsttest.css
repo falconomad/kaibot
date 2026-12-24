@@ -1,0 +1,5 @@
+/* The run against its rule's test (AgainstTest.tsx). */
+.res-test-verdict { margin: 0 0 var(--sp-2); }
+.res-test-stale { padding: var(--sp-2) var(--sp-3); border: 1px solid var(--warn-line); border-radius: var(--r-row); }
+.res-test { margin-bottom: var(--sp-5); } .res-test h2 { font-size: var(--t-md); font-weight: 600; margin: 0 0 var(--sp-3); }
+.res-note { font-size: var(--t-sm); margin: var(--sp-1) 0 var(--sp-2); }

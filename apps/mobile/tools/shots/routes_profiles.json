@@ -1,0 +1,100 @@
+[
+ {
+  "name": "start",
+  "web": "/start",
+  "app": "/start",
+  "mock": "tools/shots/profiles_mock.py:Profiles"
+ },
+ {
+  "name": "start-before",
+  "web": "/start",
+  "app": "/start"
+ },
+ {
+  "name": "start-default",
+  "web": "/start",
+  "app": "/start",
+  "mock": "tools/shots/profiles_mock.py:Profiles",
+  "steps": [
+   {
+    "press": "Next"
+   },
+   {
+    "wait": 700
+   }
+  ]
+ },
+ {
+  "name": "guided",
+  "web": "/start",
+  "app": "/start",
+  "mock": "tools/shots/profiles_mock.py:Profiles",
+  "webSteps": [
+   {
+    "tap": "Guided"
+   },
+   {
+    "press": "Next"
+   },
+   {
+    "wait": 500
+   }
+  ],
+  "appSteps": [
+   {
+    "tap": "Guided"
+   },
+   {
+    "press": "Next"
+   },
+   {
+    "wait": 500
+   }
+  ]
+ },
+ {
+  "name": "flexible",
+  "web": "/start",
+  "app": "/start",
+  "mock": "tools/shots/profiles_mock.py:Profiles",
+  "steps": [
+   {
+    "tap": "Flexible"
+   },
+   {
+    "press": "Next"
+   },
+   {
+    "wait": 500
+   }
+  ]
+ },
+ {
+  "name": "runmenu",
+  "web": "/more",
+  "app": "/more",
+  "mock": "tools/shots/profiles_mock.py:Profiles",
+  "webSteps": [
+   {
+    "tap": "Paper 1"
+   },
+   {
+    "wait": 700
+   }
+  ],
+  "appSteps": [
+   {
+    "tap": "Paper 1"
+   },
+   {
+    "wait": 700
+   }
+  ]
+ },
+ {
+  "name": "side",
+  "web": "/side/2",
+  "app": "/side/2",
+  "mock": "tools/shots/profiles_mock.py:Profiles"
+ }
+]

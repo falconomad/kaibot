@@ -220,16 +220,20 @@ SWITCHES: dict[str, Switch] = {s.name: s for s in (
         ("KAIBOT_REFUSED_BACKOFF_S", "qa-ops", "the service's wait after a start refused with exit code 5 (300 s)"),
         ("KAIBOT_LAUNCH_AGENTS_DIR", "qa-ops", "where uninstall_service.sh looks for the launch agents"),
         ("KAIBOT_BACKUP_DIR", "qa-ops", "backup_local.sh's target"),
-        ("KAIBOT_BACKUP_KEEP_DAYS", "qa-ops", "backup_local.sh's retention"),
+        ("KAIBOT_BACKUP_KEEP_DAYS", "qa-ops", "backup_local.sh's local archives (unset: none once copied off)"),
         ("KAIBOT_BACKUP_OFFBOX_DIR", "qa-ops", "audit 2 7.5 (#715): backup_local.sh's encrypted off-box folder "
          "(iCloud Drive, an external disk; unset: iCloud Drive's kaibot-backups with a key, else a warning, #890)"),
-        ("KAIBOT_BACKUP_OFFBOX_KEEP_DAYS", "qa-ops", "#715: the off-box copies' retention (default 14 days)"),
+        ("KAIBOT_BACKUP_OFFBOX_KEEP_DAYS", "qa-ops", "#715: the off-box copies' retention (default 10 days)"),
+        ("KAIBOT_BACKUP_MIN_FREE_GB", "qa-ops", "backup_local.sh does not start with less free disk (default 5 GB)"),
+        ("KAIBOT_BACKUP_RETRY_S", "qa-ops", "backup_local.sh: the wait before a refused rename is tried again"),
         ("KAIBOT_BACKUP_AGE_RECIPIENTS", "qa-ops", "#715: the age public key file the off-box copy is encrypted to"),
         ("KAIBOT_BACKUP_PASSFILE", "qa-ops", "#715: the openssl passphrase file, when there is no age key"),
         ("KAIBOT_AV_EARNINGS", "qa-ops", "#891 (audit 3 O-9): 0 leaves the Alpha Vantage night batch out of the "
          "service's daily job (default 1)"),
         ("KAIBOT_BACKUP_DB", "qa-ops", "#889 (audit 3 O-15): 0 turns backup_local.sh's database dump off on purpose "
          "(default 1: on; not set up, a warning)"),
+        ("KAIBOT_BACKUP_WHY_FILE", "qa-ops", "#2042 (audit 8 O8-4): where backup_local.sh writes why it failed, for "
+         "the service's daily job (set by service_run.sh, never by hand)"),
         ("KAIBOT_BACKUP_PGSERVICE", "qa-ops", "#889: the libpq service the nightly database dump runs through "
          "(password in ~/.pgpass; default KAIBOT_MIGRATIONS_PGSERVICE)"),
         ("KAIBOT_PRICE_STREAM", "frontend", "the price relay (scripts/price_stream.py) in the service"),

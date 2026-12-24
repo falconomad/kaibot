@@ -19,9 +19,11 @@ arithmetic; `scripts/tracking_report.py` reads the inputs and writes `docs/resea
 
 from __future__ import annotations
 
+import json
 import math
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, date, datetime
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pandas as pd
@@ -273,20 +275,59 @@ def staleness(written: str | None, today: date, regenerated: date | None = None)
             f"regeneration was missed ({last})")
 
 
-def coverage_gap(t: Mapping) -> str | None:
+def _due_late(session: str, at: datetime) -> bool:
+    """Whether session's daily prices were late at `at`: past the engine's own deadline (03:30 ET the night after)."""
+    from kaibot.ingest.entry_checks import data_deadline
+
+    return at >= data_deadline(date.fromisoformat(session[:10]))
+
+
+def prices_awaited(store: Path, now: datetime) -> date | None:
+    """#1972: the last closed session when its daily prices are not in the store and not late yet, else None. Read from
+    the store's fetch-complete marker (no price is read, so no hold-out read)."""
+    from kaibot.ingest.nyse_sessions import last_session_closed_by
+
+    last = last_session_closed_by(now)
+    try:
+        through = str(json.loads((Path(store) / "fetch_complete.json").read_text()).get("through") or "")
+    except (OSError, ValueError, AttributeError):
+        through = ""
+    return None if through >= last.isoformat() or _due_late(last.isoformat(), now) else last
+
+
+def not_there_yet(t: Mapping, at: datetime) -> str | None:
+    """#1972: the paper record's sessions the replay lacks only because their prices were not due yet at `at`."""
+    early = sorted(str(x) for x in (t.get("missing_in_replay") or []) if not _due_late(str(x), at))
+    if not early:
+        return None
+    return (f"the prices of {', '.join(early)} are not there yet (they come with the night's refresh): the next page "
+            "compares them")
+
+
+def coverage_gap(t: Mapping, at: datetime | None = None) -> str | None:
     """S6-31 (#1574): why the replay does not cover the paper record, from `tracking`'s result, else None. Stop rule 2
     is judged only on the sessions both have; a live session the replay lacks (`missing_in_replay`: the daily store
     stopped getting new days, `engine.daily.sessions_window` then ends the replay at its last session) is left out of
     the rolling window, so the rule could never fire on it. Gap sessions (no ledger row before them, #1250) are not
     live sessions to compare and do not count. Any missing session is a reason; a page written before S6-31 (no
-    `missing_in_replay` key) has none."""
-    missing = sorted(str(x) for x in (t.get("missing_in_replay") or []))
+    `missing_in_replay` key) has none. #1972: `at`, when the page was made: a session whose prices were not due yet
+    then is no reason (`not_there_yet` says it)."""
+    missing = sorted(str(x) for x in (t.get("missing_in_replay") or []) if at is None or _due_late(str(x), at))
     if not missing:
         return None
     n = len(missing)
     return (f"the replay covers {t.get('sessions', 0)} sessions but misses {n} of the paper record's "
             f"({missing[0]}" + (f" to {missing[-1]}" if n > 1 else "") + "): stop rule 2 is not judged on "
             f"{'them' if n > 1 else 'it'}; the runner's daily store has probably stopped getting new days")
+
+
+def _made_at(page: Mapping) -> datetime | None:
+    """When the page was made (`written_at`; a page from before #1972 has only its UTC date: the start of that day)."""
+    try:
+        at = datetime.fromisoformat(str(page.get("written_at") or page.get("written")))
+    except ValueError:
+        return None
+    return at if at.tzinfo else at.replace(tzinfo=UTC)
 
 
 def alarm(page: Mapping | None, today: date, regenerated: date | None = None) -> str | None:
@@ -299,7 +340,7 @@ def alarm(page: Mapping | None, today: date, regenerated: date | None = None) ->
     if pooled.get("stop_rule_2_fired"):
         return (f"tracking stop rule 2 fired on the whole record: {pooled.get('longest_breach')} sessions in a row "
                 f"above {STOP_BP:g} bp (rolling {ROLLING}); decision 15 section 11")
-    short = coverage_gap(pooled)
+    short = coverage_gap(pooled, _made_at(page))
     if short:
         return "tracking: " + short
     return staleness(page.get("written") or page.get("as_of"), today, regenerated)

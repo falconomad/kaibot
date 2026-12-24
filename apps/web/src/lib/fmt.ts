@@ -1,8 +1,10 @@
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export const money = (v: number | null | undefined) => (v === null || v === undefined ? "—" : usd.format(v));
+/** 1, -1 or 0: the sign of an amount as it is written. Less than half a cent is $0.00, which has none. */
+export const moneySign = (v: number): -1 | 0 | 1 => (usd.format(Math.abs(v)) === "$0.00" ? 0 : v > 0 ? 1 : -1);
 export const signedMoney = (v: number | null | undefined) =>
-  v === null || v === undefined ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "") + usd.format(Math.abs(v));
+  v === null || v === undefined ? "—" : ["−", "", "+"][moneySign(v) + 1] + usd.format(Math.abs(v));
 export const pct = (v: number, digits = 2) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(digits) + "%";
 export const px = (v: number | null | undefined) => (v === null || v === undefined ? "—" : "$" + v.toFixed(2));
 export const tone = (v: number | null | undefined) => (!v ? "flat" : v > 0 ? "gain" : "loss");
@@ -16,11 +18,21 @@ export const tone = (v: number | null | undefined) => (!v ? "flat" : v > 0 ? "ga
 const etTime = new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const ET_ZONE = "America/New_York";
 const viewerZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch { return "UTC"; } };
+/** A formatter is slow to make (a page of times made over a hundred, each time it was drawn) and safe to keep. */
+const kept = new Map<string, Intl.DateTimeFormat>();
+function gb(zone: string, kind: "day" | "clock" | "dayClock"): Intl.DateTimeFormat {
+  let f = kept.get(kind + zone);
+  if (!f) {
+    const at = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } as const;
+    f = new Intl.DateTimeFormat("en-GB", { timeZone: zone, ...(kind === "day" ? { weekday: "short", day: "numeric", month: "short", year: "numeric" } as const
+      : kind === "clock" ? at : { ...at, day: "2-digit" } as const) });
+    kept.set(kind + zone, f);
+  }
+  return f;
+}
 const sameClock = (zone: string, at: Date) =>
-  new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit", day: "2-digit", hourCycle: "h23" }).format(at)
-  === new Intl.DateTimeFormat("en-GB", { timeZone: ET_ZONE, hour: "2-digit", minute: "2-digit", day: "2-digit", hourCycle: "h23" }).format(at);
-const parts = (d: Date, zone: string) => Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: zone, weekday: "short", day: "numeric",
-  month: "short", year: "numeric" }).formatToParts(d).map((p) => [p.type, p.value]));
+  gb(zone, "dayClock").format(at) === gb(ET_ZONE, "dayClock").format(at);
+const parts = (d: Date, zone: string) => Object.fromEntries(gb(zone, "day").formatToParts(d).map((p) => [p.type, p.value]));
 
 let yearNow: () => Date = () => new Date();
 /** Tests only (src/test-setup.ts): which year counts as "this year", so a fixture's date reads the same in any year. */
@@ -41,9 +53,11 @@ export function clock(iso: string | Date, zone: string = viewerZone()): string {
   if (Number.isNaN(d.getTime())) return "";
   const et = etTime.format(d);
   if (sameClock(zone, d)) return `${et} ET`;
-  const own = new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
+  const own = gb(zone, "clock").format(d);
   return `${own} (${et} ET)`;
 }
+/** The viewer's own clock time alone ("16:16"); New York's with its zone for a viewer there ("10:16 ET"). */
+export const ownTime = (iso: string) => clock(iso).replace(/ \(.*\)$/, "");
 /** "1 share", "9 shares"; a fraction keeps up to four decimals. */
 export const shares = (n: number) => `${Number.isInteger(n) ? n : Number(n.toFixed(4))} ${n === 1 ? "share" : "shares"}`;
 
@@ -57,4 +71,6 @@ export const day = (isoDate: string) => dateWord(isoDate);
 
 export const R = (pnl: number | null, risk: number | null) =>
   pnl === null || !risk ? "—" : (pnl >= 0 ? "+" : "−") + Math.abs(pnl / risk).toFixed(1) + "R";
-
+const own24 = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+/** The time of day here, always in 24 hours ("18:40"): one clock on every page (audit 8, W8-14). */
+export const atClock = (ms: number) => own24.format(ms);

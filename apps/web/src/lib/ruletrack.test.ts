@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextStep, stageOf, track, trackChip } from "./ruletrack";
+import { nextStep, stageOf, track } from "./ruletrack";
 
 describe("C7-4 (#1613): the road of a rule", () => {
   it("places each state on the four stages", () => {
@@ -20,7 +20,6 @@ describe("C7-4 (#1613): the road of a rule", () => {
     const words = track("draft").map((s) => `${s.title} ${s.note}`).join(" ");
     expect(words).toBe("Draft free Frozen and tested uses 1 of 3 tests a month Result passed or not Paper experiment not run yet");
     expect(nextStep("passed")).toMatch(/Nothing runs paper experiments yet/);
-    expect(trackChip("testing")).toBe("2 of 4 · Frozen and tested");
     for (const s of ["draft", "queued", "testing", "could_not_run", "tested", "did_not_pass", "passed", "experiment", "retired"] as const)
       expect(nextStep(s)).not.toMatch(/%|a year/);
   });

@@ -453,7 +453,20 @@ class CorporateActions:
         self._late_closed_at = (d.day, now)
         self._late_actions(int((now - d.open_utc).total_seconds() // 60))
 
-    def _adopt_actions(self, b, today: date) -> None:
+    def _say_record_unread(self, today: date, step: str, e: Exception) -> None:
+        """Alpaca's record could not be read while adopting: one `corporate_actions_error` event and one ERROR line a
+        day and step (#2148: the read is tried again every few minutes, and each try used to write both)."""
+        self._record_unread = True  # `_adopt_actions` answers with it, also when a step below went on without it
+        said = getattr(self, "_record_unread_said", set())
+        if (str(today), step) in said:
+            log.info("%s: Alpaca's record still unreadable (%s)", step, type(e).__name__)
+            return
+        self._record_unread_said = said | {(str(today), step)}
+        log.error("%s: Alpaca's record unreadable", step, exc_info=e)
+        self.store.event("corporate_actions_error", {"day": str(today), "error": str(e)[:200],
+                                                     "action": "nothing adopted; entries stay blocked"}, self._rid())
+
+    def _adopt_actions(self, b, today: date) -> tuple[str, str] | None:
         """#266: what Alpaca did before the open to a held multi-day position, adopted from the venue's positions and
         a sourced record (Alpaca's corporate actions of the last days), never guessed:
         - a spin-off: the new symbol is at the broker, not in the ledger, and the record names a held parent. Its
@@ -467,12 +480,17 @@ class CorporateActions:
           cash in lieu of a fraction (its MA cash row) as a sale of the fraction (`stock_merger`). The acquirer is
           then a holding like any other: the rule's next decision keeps or sells it, as decided (trend_momentum.md
           Amendment 6, item 3: no sale because of the announcement).
-        Anything else is left as it is (the account guard and the reconciliation keep entries blocked) and said."""
+        Anything else is left as it is (the account guard and the reconciliation keep entries blocked) and said.
+        Returns None when everything was looked at, else (state, why) for a run about to end (`_adopt_before_end`):
+        "record_unread" (the venue's positions or the record could not be read) or "shares_due" (the record names a
+        share merger or a ticker change, the old shares are gone and the new ones are not at the venue yet)."""
+        self._record_unread = False
+        unread = ("record_unread", "Alpaca's record of mergers, spin-offs and ticker changes could not be read")
         try:
             bpos = self.broker.positions()
         except Exception:
             log.exception("corporate actions: positions unreadable")
-            return
+            return "record_unread", "Alpaca's positions could not be read"
         mine = b.qty_by_symbol()
         intraday = {p.symbol for p in self.pos.values()}
         foreign = {s: p for s, p in bpos.items() if s not in mine and s not in intraday}
@@ -484,15 +502,12 @@ class CorporateActions:
             for s in self._adopt_spin_offs_of_sold_parents(b, today, foreign):
                 foreign.pop(s, None)
         if not foreign and not gone:
-            return
+            return None  # a step above that could not read the record left its shares in `foreign`
         try:
             links = self.recent_actions(today, sorted(mine))
         except Exception as e:
-            log.exception("corporate actions: Alpaca's record unreadable")
-            self.store.event("corporate_actions_error", {"day": str(today), "error": str(e)[:200],
-                                                         "action": "nothing adopted; entries stay blocked"},
-                             self._rid())
-            return
+            self._say_record_unread(today, "corporate actions", e)
+            return unread
         for x in [y for y in links if y.kind == "cash_merger" and y.symbol in gone]:
             self._book_cash_merger(b, x, today)
             gone.discard(x.symbol)
@@ -549,6 +564,54 @@ class CorporateActions:
                     continue
             if why:
                 self._say_not_adopted(today, x.kind, x.symbol, x.new_symbol, x.ref, why)
+        if self._record_unread:
+            return unread
+        due = sorted({f"{x.new_symbol} (for {x.symbol})" for x in links if x.symbol in gone
+                      and (x.kind == "symbol_change" or (x.kind == "stock_merger" and x.ratio is not None))
+                      and float((bpos.get(x.new_symbol) or {}).get("qty") or 0) <= mine.get(x.new_symbol, 0.0) + 1e-9})
+        if due:
+            return "shares_due", f"Alpaca has not credited the new shares yet: {', '.join(due)}"
+        return None
+
+    def _adopt_before_end(self) -> tuple[str, str] | None:
+        """DST seed 611082: a "Flatten and stop" (or a new run) finds a sleeve the venue holds nothing of. The run used
+        to end at once; when a merger or a ticker change had removed the shares and no session start had booked it
+        yet, no later step ever did (they all need a run): the ended ledger kept the shares and missed the cash, and
+        the acquirer's or renamed shares stayed at the venue unsold. So the venue's actions are adopted here, before
+        the run may end, by the session start's own rules and refs (`_adopt_actions`, booked once).
+
+        #2148: also for a flat ledger, when the run traded in the last days (`_traded_lately`, from the journal, no
+        broker call): a parent sold while the record was unreadable leaves its spun-off shares at the venue
+        (`_adopt_spin_offs_of_sold_parents`). A run that did not is never looked at and never waits.
+
+        None: looked at (or there is nothing to look at). Else (state, why) as `_adopt_actions` gives them: the
+        command waits (`Commands._end_must_wait` has its limit) and it is read again every `LATE_RETRY_MIN` minutes.
+        A sleeve the record names no action for is said (`corporate_action_not_adopted`) and does not keep the run,
+        as before. Raises what a booking raised (then too it is tried again after `LATE_RETRY_MIN` minutes)."""
+        if self.daily is None or self.corporate_actions is not None or self.recent_actions is None or not self.run:
+            return None
+        b = self.ledger.book(self._rid())
+        if b is None:
+            return None
+        held = b.qty_by_symbol()
+        if not any(q > 1e-9 for q in held.values()) and not self._traded_lately(b):
+            return None
+        now, last = self.now(), getattr(self, "_adopt_end_wait", None)
+        if last is not None and last[0] == b.run_id and timedelta(0) <= now - last[1] \
+                < timedelta(minutes=self.LATE_RETRY_MIN):
+            return last[2]
+        today = now.astimezone(_et()).date()
+        self._adopt_end_wait = (b.run_id, now, ("booking_failed", "a corporate action could not be booked"))
+        try:
+            wait = self._adopt_actions(b, today)
+        finally:  # also what was booked before a failure: the fail-safes read these rows
+            if b.qty_by_symbol() != held:
+                try:
+                    self._write_positions(b, today, why="corporate action before the run's end")
+                except Exception:
+                    log.exception("corporate action before the run's end: the positions rows were not written")
+        self._adopt_end_wait = None if wait is None else (b.run_id, now, wait)
+        return wait
 
     def _say_not_adopted(self, today: date, kind: str, symbol: str, new_symbol: str, ref: str, why: str) -> None:
         """`corporate_action_not_adopted`, once a session per (ref, why) (#285: the late retry runs again)."""
@@ -641,10 +704,7 @@ class CorporateActions:
         try:
             links = [x for x in self.recent_actions(today, cands) if x.kind == "split" and x.symbol in foreign]
         except Exception as e:
-            log.exception("split credits: Alpaca's record unreadable")
-            self.store.event("corporate_actions_error", {"day": str(today), "error": str(e)[:200],
-                                                         "action": "nothing adopted; entries stay blocked"},
-                             self._rid())
+            self._say_record_unread(today, "split credits", e)
             return []
         done: list[str] = []
         for x in sorted(links, key=lambda y: (y.symbol, str(y.on))):
@@ -721,10 +781,7 @@ class CorporateActions:
             links = [x for x in self.recent_actions(today, parents)
                      if x.kind == "spin_off" and x.symbol in parents and x.new_symbol in foreign]
         except Exception as e:
-            log.exception("spin-offs of sold parents: Alpaca's record unreadable")
-            self.store.event("corporate_actions_error", {"day": str(today), "error": str(e)[:200],
-                                                         "action": "nothing adopted; entries stay blocked"},
-                             self._rid())
+            self._say_record_unread(today, "spin-offs of sold parents", e)
             return []
         done: list[str] = []
         for x in sorted(links, key=lambda y: (y.new_symbol, str(y.on), y.ref)):

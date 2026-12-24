@@ -22,14 +22,16 @@ import { JournalSteps } from "./components/TradingState";
 import type { Health as HealthResp, Heartbeat, Overview } from "./lib/api";
 import { type Book, parseBook } from "./lib/book";
 import { nextAction } from "./lib/nextaction";
-import { FAILSAFE_TEXT, FAILSAFE_UNDONE, UNKNOWN_STOPS, allByDesign, anyStop, endLine, holdingsLine, keepsStops, salesLine,
+import { FAILSAFE_TEXT, FAILSAFE_NONE, UNKNOWN_STOPS, allByDesign, anyStop, endLine, holdingsLine, keepsStops, salesLine,
   stopFacts, stopSection } from "./lib/stopfacts";
 import { Health, SAFETY_NET_TEXT, WATCHDOG_TEXT } from "./pages/Safety";
-import { HowItDecides, steps } from "./pages/HowItDecides";
-import { Live } from "./pages/Home";
+import { HowItDecides } from "./pages/HowItDecides";
+import { steps } from "./lib/helpwords";
+import { Live, loadLow } from "./pages/Home";
 import { Positions } from "./pages/Positions";
 import { ctxFor, emptyOverview, paperRun, render, text, type Seed } from "./pages/testkit";
 import { RAW_BOOK } from "./pages/testkit-book";
+await loadLow(); // Home's second file, as on a page that has settled
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
 vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
@@ -97,7 +99,7 @@ const OLD = [
   "kaibo applies its limits by itself. Open trades keep their stop at the broker.",
   "Stocks already held stay held. Stops already at the broker stay there.",
   "Stops already at the broker stay there, and the watchdog keeps watching meanwhile.",
-  "This is the connection to the database, not the engine. The engine runs on its own, and stops stay at the broker.",
+  "This is the database, not the engine. The engine runs on its own, and stops stay at the broker.",
   "Next: no new buys while the run is paused; stops stay at the broker",
   "This session's decision was skipped, so it bought and sold nothing new; its stocks keep their safety stops.",
   "It keeps the stocks it already holds, with their safety stops.",
@@ -116,7 +118,7 @@ describe("the check itself", () => {
   });
   it("and passes what is true of a rule without stop orders", () => {
     for (const t of [NO_STOP, NO_STOP_NAMED, "Safety stop at the broker none by design: the rule sells by its list at a close", "Sales go on as usual.",
-      "No safety stop at the broker for GM. kaibo places it again.", FAILSAFE_TEXT, FAILSAFE_UNDONE, WATCHDOG_TEXT, SAFETY_NET_TEXT, endLine(STOPS),
+      "No safety stop at the broker for GM. kaibo places it again.", FAILSAFE_TEXT, FAILSAFE_NONE, WATCHDOG_TEXT, SAFETY_NET_TEXT, endLine(STOPS),
       "A language model never picks a stock, a price, a size, a stop or the moment to sell.", "Daily stop (flatten and halt) −3%",
       "Live prices are from one exchange (IEX). The stop line and P&L use confirmed closing marks.",
       "Broker-side stop and target on every day trade, fresh quotes only", "kaibo stops new buys. It keeps selling by its rule."])
@@ -210,6 +212,9 @@ async function readAll(): Promise<string> {
   const out = [read()];
   for (const d of all<HTMLElement>("details:not([open])")) d.setAttribute("open", "");
   out.push(read());
+  // Safety's passed checks: turned over, each offers its sheet
+  for (const b of all<HTMLButtonElement>('.ck-flip[aria-expanded="false"]')) await doing(() => { b.click(); });
+  out.push(read());
   const n = all<HTMLElement>(OPENERS).length;
   for (let i = 0; i < n; i++) {
     const b = all<HTMLElement>(OPENERS)[i];
@@ -249,13 +254,14 @@ describe("every page, with every position `none_by_design`: no page claims a sto
 describe("each text the audit named, with the book as it is", () => {
   it("How kaibo decides: step 6 says there is no stop order, and why; steps 1 and 7 claim none", async () => {
     await mount(<HowItDecides />, { path: "/how", route: "/how", ctx: ctxFor(run, { overview: overviewOf(beat()), stops: STOPS }) });
-    const t = text(document.body.innerHTML);
+    let t = text(document.body.innerHTML);
+    for (const b of document.querySelectorAll<HTMLButtonElement>(".how-path button")) { await activate(b); t += ` ${text(q('[role="dialog"]')!.innerHTML)}`; } // the full text of each step
     expect(t).toContain("6. This rule keeps no stop order at the broker");
     expect(t).toContain("kaibo keeps no stop order at the broker for the 6 stocks it holds now. That is how the rule is written: it sells a stock by its list, at its weekly decision, and not at a price.");
     expect(t).toContain("The book as a whole has an end rule instead: if it falls 27% from its peak, kaibo sells all of it and retires the rule.");
     expect(t).toContain("Until they are in, it makes no new decision. Sales go on as usual.");
     expect(t).toContain("kaibo stops new buys. It keeps selling by its rule. A halt shows as a red line on every page.");
-    expect(t).toContain(`${FAILSAFE_TEXT} ${FAILSAFE_UNDONE}`);
+    expect(t).toContain(`${FAILSAFE_TEXT} ${FAILSAFE_NONE}`);
     expect(claims(t)).toEqual([]);
     expect(t).not.toMatch(/Every holding has|safety stop/);
     // the page is built from the facts, not from a list of fixed sentences
@@ -314,9 +320,9 @@ describe("each text the audit named, with the book as it is", () => {
     expect(t).toContain(WATCHDOG_TEXT);
     expect(t).toContain(SAFETY_NET_TEXT);
     expect(WATCHDOG_TEXT).toBe("A separate process on the same Mac. If kaibo goes quiet while the market is open, it cancels buys that have not filled "
-      + "and puts an emergency stop order, 10% below the last price, under each multi-day stock that has no stop order. At 15:55 ET it sells day-trade shares only. It does not sell the multi-day stocks.");
+      + "and puts an emergency stop order, 10% below the last price, only under stocks whose rule was tested with stop orders (the rules here were not: they sell by their list). 5 minutes before the close it sells day-trade shares only. It does not sell the multi-day stocks.");
     expect(SAFETY_NET_TEXT).toBe("If kaibo has not checked in for more than 3 minutes while the market is open, the database does the backup guard's job by itself, even if your Mac is off: "
-      + "it cancels buys that have not filled and puts an emergency stop order under each multi-day stock that has none. At 15:56 ET it sells day-trade shares only. It does not sell the multi-day stocks.");
+      + "it cancels buys that have not filled and puts an emergency stop order only under stocks whose rule was tested with stop orders. 4 minutes before the close it sells day-trade shares only. It does not sell the multi-day stocks.");
     expect(claims(t)).toEqual([]);
   });
 
@@ -332,7 +338,7 @@ describe("each text the audit named, with the book as it is", () => {
 
   it("the database out of reach, and a paused run's 'Next' line, claim nothing", () => {
     const db = text(renderToStaticMarkup(<ErrorState what="The run overview" error={new TypeError("Failed to fetch")} />));
-    expect(db).toContain("This is the connection to the database, not the engine. The engine runs on its own.");
+    expect(db).toContain("This is the database, not the engine. The engine runs on its own.");
     const next = nextAction({ run: { kind: "paper", status: "paused" }, detail: beat().detail, engine: { live: true, asleep: false }, held: 6 })!;
     expect(next).toBe("Next: no new buys while the run is paused; sales still go out");
     expect(claims(`${db} ${next}`)).toEqual([]);
@@ -362,7 +368,7 @@ describe("no screen writes a stop order as a fixed fact", () => {
 
   it("reads the app's own files", () => {
     expect(Object.keys(files).length).toBeGreaterThan(100);
-    for (const f of ["./pages/HowItDecides.tsx", "./components/StatusRows.tsx", "./components/Shell.tsx", "./pages/Safety.tsx", "./lib/stopfacts.ts"]) expect(files[f], f).toBeTypeOf("string");
+    for (const f of ["./pages/HowItDecides.tsx", "./lib/helpwords.ts", "./components/StatusRows.tsx", "./components/Shell.tsx", "./pages/Safety.tsx", "./lib/stopfacts.ts"]) expect(files[f], f).toBeTypeOf("string");
   });
   it("only lib/stopfacts.ts (and the listed, true exceptions) holds a sentence about a holding's stop order", () => {
     const found: string[] = [];

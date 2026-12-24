@@ -1,14 +1,13 @@
 // #210: the paper experiment's badge (with its cap and stop line) and the daily path's status card (Home, Engine).
 // Everything comes from the engine heartbeat; with no `experiments` / `multi_day` fields nothing renders.
 import { useState, type KeyboardEvent, type MouseEvent } from "react";
-import { Sheet } from "./Sheet";
-import type { Halt, Heartbeat } from "../lib/api";
-import { ruleName } from "../lib/explain";
-import { type Experiment, experimentView, haltTone, retirementUndone, experimentsFrom, findExperiment, multiDayFrom, noDecisionText, parseRetired, retiredText } from "../lib/experiment";
+import { Sheet } from "./SheetLater";
+import type { Heartbeat } from "../lib/api";
+import { ruleName } from "../lib/rulenames";
+import { type Experiment, experimentView, findExperiment, multiDayFrom, noDecisionText, parseRetired, retiredText, experimentsOf } from "../lib/experiment";
 import { NAME } from "../brand/brand";
 
-export const engineDetail = (beats: Heartbeat[] | undefined) => beats?.find((b) => b.process === "engine")?.detail ?? null;
-export const experimentsOf = (beats: Heartbeat[] | undefined) => experimentsFrom(engineDetail(beats));
+export { engineDetail, experimentsOf } from "../lib/experiment";
 
 /** A hyphenated word in a pill ("ten-year", "re-run") never breaks at its hyphen ("ten- / year" at 375 px; owner, 4 Dec
  *  2026): each is kept whole in a nowrap span. The text, and what a screen reader says, are unchanged. */
@@ -58,14 +57,4 @@ export function ExperimentSheetBody({ e, md }: { e: Experiment; md?: ReturnType<
 export function RuleExperiment({ code, beats, limits }: { code: string; beats: Heartbeat[] | undefined; limits?: boolean }) {
   const e = findExperiment(code, experimentsOf(beats));
   return e ? <> <ExperimentBadge e={e} limits={limits} /></> : null;
-}
-
-/** A halt row's tag (Engine, Report). Red stays for genuine breaches; the experiment's planned end (book stop line,
- *  retirement) is amber; switching a rule back on is info. Watchdog and dead-man notes keep no tag. */
-export function HaltTag({ x, all }: { x: Halt; all: Halt[] }) {
-  const t = haltTone(x.kind);
-  if (t === "ended") return <> <span className="tag downgrade">{retirementUndone(x, all) ? "experiment ended · switched back on later" : "experiment ended"}</span></>;
-  if (t === "info") return <> <span className="tag info">info</span></>;
-  if (t === "breach") return <> <span className="tag veto">halt</span></>;
-  return null;
 }

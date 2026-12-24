@@ -1,0 +1,91 @@
+"""A migration that replaces a function starts from the newest version of it (audit 8: O8-1, and #2000).
+
+`create or replace function` puts a whole body in place, so a copy made from an older version silently takes back what
+came after it: 0109's `deadman_tick` was copied from 0093 and dropped 0102's push alarm; 0111's `kb_profile_save` was
+copied from 0103 before 0103 got the market filter's check. Each file that replaces an earlier function therefore says
+here what it was copied from: the file, and a fingerprint of that version (comments and spacing do not count).
+
+Red? Another file changed or replaced the function since. Take over what changed, then write the values the message
+gives. Never only the values."""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from pathlib import Path
+
+MIG = Path(__file__).resolve().parents[2] / "migrations"
+FIRST = "0103"  # the older ones are applied and never change again
+
+# file -> function -> (the file it was copied from, the fingerprint of that version)
+COPIED = {
+    "0108": {"public.kb_profile_capabilities()": ("0103", "89921998baf4")},
+    "0109": {"kaibot.deadman_check(boolean, boolean, timestamptz)": ("0080", "124afae262a8"),
+             "kaibot.deadman_tick(timestamptz)": ("0102", "dd5a5d83fbca")},
+    "0110": {"public.kb_command(text, text, jsonb)": ("0099", "8161d03676ed")},
+    "0111": {"public.kb_profile_save(bigint, text, text, jsonb, text, integer, text)":
+             ("0103", "d8440fa36266")},
+    "0112": {"kaibot.notify_handle(bigint, timestamptz)": ("0074", "78551309a661"),
+             "kaibot.notify_safety_text(text, jsonb, title text, body text)": ("0074", "e4232cdf9a6d"),
+             "public.kb_health()": ("0088", "b9986dcd99a5")},
+    "0113": {"kaibot.deadman_wants_stop(text)": ("0094", "675f1423546d")},
+    "0115": {"kaibot.run_profile_own_rule()": ("0113", "1b135d3e44fa")},
+    "0116": {"kaibot.run_profile_own_rule()": ("0115", "56682a317509")},
+    "0119": {"kaibot.run_profile_check(text, jsonb, uuid)": ("0103", "7ad34631cb73")},
+    "0120": {"kaibot.notify_tick(timestamptz)": ("0074", "2594c395a0e2"),
+             "public.kb_helper_profile_trial_finish(bigint, text, jsonb, jsonb)": ("0107", "12b679185b06"),
+             "public.kb_profile_trials(bigint)": ("0107", "c4a57ceea115")},
+}
+
+
+def functions(sql: str) -> dict[str, str]:
+    """name(argument types) -> the whole definition, without comments and with single spaces."""
+    sql = re.sub(r"--[^\n]*", "", sql)
+    out = {}
+    for m in re.finditer(r"create (?:or replace )?function ([\w.]+)\s*\(", sql, re.I):
+        i, depth = m.end(), 1
+        while depth:
+            depth += {"(": 1, ")": -1}.get(sql[i], 0)
+            i += 1
+        plain = re.sub(r"(?i)\s(?:default|=)\s[^,]*", "", sql[m.end():i - 1])
+        args = [a.split() for a in re.split(r",(?![^()]*\))", plain) if a.strip()]
+        tag = re.search(r"\bas\s+(\$\w*\$)", sql[i:], re.I)
+        end = sql.index(tag[1], i + tag.end()) + len(tag[1])
+        name = m[1].lower() if "." in m[1] else f"public.{m[1].lower()}"
+        out[f"{name}({', '.join(' '.join(a[1:]).lower() for a in args)})"] = " ".join(sql[m.start():end].split())
+    return out
+
+
+def fingerprint(body: str) -> str:
+    return hashlib.sha256(body.encode()).hexdigest()[:12]
+
+
+def copies(files: dict[str, str]) -> dict[str, dict[str, tuple[str, str]]]:
+    """What `COPIED` must say: for each file from FIRST on, the newest earlier version of each function it replaces."""
+    newest: dict[str, tuple[str, str]] = {}
+    out: dict[str, dict[str, tuple[str, str]]] = {}
+    for nr, sql in sorted(files.items()):
+        for f, body in functions(sql).items():
+            if f in newest and nr >= FIRST:
+                out.setdefault(nr, {})[f] = newest[f]
+            newest[f] = (nr, fingerprint(body))
+    return out
+
+
+def test_every_replaced_function_was_copied_from_its_newest_version():
+    want = copies({p.name[:4]: p.read_text() for p in MIG.glob("[0-9]*.sql")})
+    assert want == COPIED, "a file replaces a function from another version than it says; see the top of this file"
+
+
+def test_a_change_of_the_source_and_a_version_in_between_are_seen():
+    def f(body, args="a bigint, b text default 'x'"):
+        return f"create or replace function public.f({args}) returns int language sql as $$ {body} $$;\n"
+
+    base = {"0050": f("select 1"), "0103": f("select 2")}
+    said = copies(base)
+    assert list(said["0103"]) == ["public.f(bigint, text)"] and said["0103"]["public.f(bigint, text)"][0] == "0050"
+    assert copies({**base, "0050": f("select  1  -- a word\n")}) == said  # comments and spacing do not count
+    assert copies({**base, "0050": f("select 3")}) != said  # the source changed after the copy
+    assert copies({**base, "0060": f("select 1")}) != said  # a newer version was passed over
+    assert copies({**base, "0103": f("select 9")}) == said  # what the file itself does with it is its own business
+    assert "0103" not in copies({"0050": f("select 1"), "0103": f("select 2", "a bigint")})  # another overload

@@ -1,0 +1,12 @@
+/* Stacked company tiles (components/TileStack.tsx, #1943). Each tile has a 1 px ring in the card's colour (--ring). */
+.tstack { display: flex; align-items: center; min-width: 0; }
+.tstack-i { flex: none; display: inline-flex; border: 1px solid var(--ring, var(--surface)); border-radius: var(--r-input); background: var(--ring, var(--surface)); }
+.tstack:not(.open) > .tstack-i + .tstack-i { margin-left: calc(var(--sp-1) * -1); position: relative; }
+.tstack .badge.ini { letter-spacing: -.02em; }
+/* under another tile: the letters sit in the part that shows */
+.tstack:not(.open) > .tstack-i:not(:nth-last-of-type(1)) .badge.ini { padding-right: var(--sp-1); }
+.tstack > b { margin-left: var(--sp-1); color: var(--slate); font-size: var(--t-cap); }
+.tstack.open { flex-wrap: wrap; gap: var(--sp-2); }
+.tstack.open > .tstack-i { animation: tstack-pop var(--d-slow) var(--ease) backwards; }
+@keyframes tstack-pop { from { transform: scale(.5); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .tstack.open > .tstack-i { animation: none; } }

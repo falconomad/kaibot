@@ -206,7 +206,9 @@ def test_the_committed_allow_list_loads_and_lists_exactly_the_approved_scripts()
                               "scripts/report_851_rows.py",  # #851: the hole log and ELV/ANTM rows, read-only
                               "kaibot.engine.research",  # #870 (C5): the engine + SimBroker run, SimBroker only
                               "kaibot.evaluation.rule_tests",  # #1392: queued rule tests, as the helper
-                              "kaibot.evaluation.rule_preview"}  # #1619: the builder's daily picks snapshot
+                              "kaibot.evaluation.rule_preview",  # #1619: the builder's daily picks snapshot
+                              "kaibot.evaluation.profile_trials",  # #1909: a replay per saved Custom version
+                              "kaibot.evaluation.side_runs"}  # #1910: the side runs' evening (SimBroker only)
     assert not cfg.specs["scripts/shadow_results.py"].flags and not cfg.specs["scripts/shadow_results.py"].writes
     assert cfg.repo == "falconomad/kaibot" and cfg.tail_lines == 150
     assert sorted(t for t, s in cfg.specs.items() if s.sec) == ["scripts/fetch_listings.py",
@@ -391,7 +393,7 @@ def test_a_duplicate_id_runs_once(tmp_path):
 
 def test_at_most_max_jobs_per_tick(tmp_path):
     res, _, popen = tick(tmp_path, [job(f"j{i}") for i in range(8)])
-    assert len(popen.cmds) == 5 and len(res) == 5
+    assert len(popen.cmds) == 6 and len(res) == 6  # #1966: Monday has six weekly jobs
 
 
 def test_without_gh_the_result_is_written_to_out_and_logged(tmp_path):
@@ -410,7 +412,10 @@ def test_with_gh_the_redacted_tail_is_posted_on_the_issue_via_rest(tmp_path):
     assert path == "repos/falconomad/kaibot/issues/474/comments"
     assert "hunter2" not in body and "jane@example.com" not in body and "status **ok**" in body
     assert "````text" in body  # the fence is longer than any backtick run in the output
-    post = next(c for c in run.calls if c[:2] == ["gh", "api"])
+    api = [c for c in run.calls if c[:2] == ["gh", "api"]]
+    reads = [c for c in api if c[2:4] == ["--method", "GET"]]  # which of its two names the repository has now
+    assert all(c[4:] in (["repos/falconomad/kaibot"], ["repos/falconomad/kaibo"]) for c in reads)
+    (post,) = [c for c in api if c not in reads]
     assert post[2:4] == ["--method", "POST"] and "graphql" not in " ".join(post)
 
 
@@ -1352,6 +1357,19 @@ def test_the_rule_tests_entry_is_strict_1392():
         assert rr.check_job({k: v for k, v in w.items()}, cfg, weekly=w["id"]).args == ("--max", "3")
 
 
+def test_the_profile_trials_entry_is_strict_1909():
+    """#1909: one replay per saved Custom version, as the helper (no env, no writes), heavy, at most 2 hours,
+    --max 1 to 3 only (the module takes up to 5)."""
+    cfg = rr.load_allowed()
+    spec = cfg.specs["kaibot.evaluation.profile_trials"]
+    assert set(spec.flags) == {"--max"} and not spec.env and not spec.writes and spec.heavy and spec.timeout_min == 120
+    for ok in ("1", "2", "3"):
+        assert rr.check_args(spec, ["--max", ok])
+    for bad in ("0", "4", "5", "10", "3 "):
+        with pytest.raises(rr.JobError):
+            rr.check_args(spec, ["--max", bad])
+
+
 def test_the_rule_preview_entry_is_strict_1619():
     """#1619: the rule preview's snapshot job takes only --dry-run; no --env, no holdout opening, no writes."""
     cfg = rr.load_allowed()
@@ -1362,3 +1380,27 @@ def test_the_rule_preview_entry_is_strict_1619():
     assert sorted(w["weekday"] for w in weekly) == sorted(["monday", "tuesday", "wednesday", "thursday", "friday"])
     for w in weekly:
         assert rr.check_job({k: v for k, v in w.items()}, cfg, weekly=w["id"]).args == ()
+
+
+def test_the_side_runs_job_is_queued_each_weekday_after_every_other_weekly_job():
+    """#1910: helper only (no env, no writes), --dry-run its only flag; after every job but the Custom replays."""
+    cfg = rr.load_allowed()
+    spec = cfg.specs["kaibot.evaluation.side_runs"]
+    assert not spec.env and not spec.writes and set(spec.flags) == {"--dry-run"}
+    weekly = rr.load_weekly()
+    mine = [w for w in weekly if w["script"] == "kaibot.evaluation.side_runs"]
+    assert weekly[-10:-5] == mine and sorted(w["weekday"] for w in mine) == sorted(rr.WEEKDAYS[:5])
+    for w in mine:
+        assert rr.check_job(dict(w), cfg, weekly=w["id"]).args == ()
+    for day in rr.WEEKDAYS[:5]:  # one tick takes a whole day's weekly jobs: none waits for the next tick
+        assert sum(w["weekday"] == day for w in weekly) <= cfg.max_jobs
+
+
+def test_the_custom_replays_are_queued_each_weekday_last_of_all():
+    """#1966, #1909: `kaibot.evaluation.profile_trials`, one entry a weekday, behind everything else."""
+    cfg = rr.load_allowed()
+    weekly = rr.load_weekly()
+    mine = [w for w in weekly if w["script"] == "kaibot.evaluation.profile_trials"]
+    assert weekly[-5:] == mine and sorted(w["weekday"] for w in mine) == sorted(rr.WEEKDAYS[:5])
+    for w in mine:
+        assert rr.check_job(dict(w), cfg, weekly=w["id"]).args == ("--max", "3") and w["posts_to_issue"] == 1909

@@ -10,7 +10,9 @@
 // - kb_book_closed(p_run, p_limit): [{ rule, symbol, opened_session, closed_session, qty, avg_cost, exit_px, pnl_usd,
 //     dividends, days_held, reason }]
 import { NAME } from "../brand/brand";
-import { dateWord, shares } from "./fmt";
+import type { BookLine } from "./bookline";
+import { dateWord, day, shares } from "./fmt";
+export * from "./bookline";
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null);
 const num = (v: unknown): number | null => {
   const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN;
@@ -20,14 +22,6 @@ const str = (v: unknown, max = 40) => (typeof v === "string" && v.trim() ? v.tri
 const arr = (v: unknown, max = 200) => (Array.isArray(v) ? v.slice(0, max) : []);
 
 // ---------------------------------------------------------------- 1. the stop line
-export interface BookLine { equity: number; peak: number; drawdownPct: number; endPct: number; ended: boolean; peakTs: string | null }
-export function bookLine(multiDay: unknown, runId: number): BookLine | null {
-  const b = obj(obj(multiDay)?.book_line);
-  const equity = num(b?.equity), peak = num(b?.peak), dd = num(b?.drawdown_pct), end = num(b?.end_pct);
-  if (!b || equity === null || peak === null || dd === null || end === null || end <= 0) return null;
-  if (num(b.run_id) !== null && num(b.run_id) !== runId) return null;
-  return { equity, peak, drawdownPct: Math.max(0, dd), endPct: end, ended: b.ended === true, peakTs: str(b.peak_ts) };
-}
 const pctText = (v: number) => `${Number(v.toFixed(1))}%`;
 /** #1333 d (content guide, "below peak"): "The pot is 2.2% below its peak. kaibo ends this rule if it falls 21% below
  *  its peak." (#229 item 1; was "Multi-day book: 2.2% below its peak · retires at 21%"). */
@@ -94,16 +88,18 @@ export function parsePlan(raw: unknown): Plan[] {
   });
 }
 const OPEN: OrderState[] = ["planned", "working", "deferred"];
-/** The tag on a held row: "Selling tonight", "Selling 3 tonight", "Adding 2 tonight"; null when nothing is planned. */
-export function rowTag(plans: Plan[], rule: string, symbol: string): string | null {
+/** The tag on a held row: "Selling tonight", "Selling 3 tonight", "Adding 2 tonight"; the day instead of "tonight" when
+ *  the orders do not go out today (`today`: New York's date); null when nothing is planned. */
+export function rowTag(plans: Plan[], rule: string, symbol: string, today: string): string | null {
   const p = plans.find((x) => x.rule === rule);
+  const at = !p?.fillsAt || p.fillsAt === today ? "tonight" : `on ${day(p.fillsAt)}`;
   const o = p?.orders.find((x) => x.symbol === symbol && OPEN.includes(x.state));
   if (o) {
     const d = o.sharesTarget - o.sharesNow;
-    if (o.sharesTarget === 0) return "Selling tonight";
-    return d > 0 ? `Adding ${d} tonight` : `Selling ${-d} tonight`;
+    if (o.sharesTarget === 0) return `Selling ${at}`;
+    return d > 0 ? `Adding ${d} ${at}` : `Selling ${-d} ${at}`;
   }
-  return p && !p.orders.length && p.sellSoon.includes(symbol) ? "Selling tonight" : null;
+  return p && !p.orders.length && p.sellSoon.includes(symbol) ? `Selling ${at}` : null;
 }
 export const STATE_TEXT: Record<OrderState, string> = { planned: "planned", working: "waiting for the close", filled: "filled", canceled: "canceled",
   refused: "refused by the broker", deferred: "waits for a sale first" };
@@ -128,6 +124,10 @@ export const soldQtyText = (qty: number) => (qty > 0 ? shares(qty) : "shares not
 const REASON: Record<string, string> = { rank: "fell out of the top ranks", rank_below_cutoff: "fell out of the top ranks", trend: "fell below its average",
   below_average: "fell below its average", gap: "a big daily move", stop: "safety stop", book_drawdown: "the pot reached its stop line",
   run_drawdown: "the run reached its stop line", flatten_and_stop: "you sold everything and ended the run", flatten: "sold everything",
+  // a Custom rule's own exits (engine/daily.py PRICE_EXITS, engine/ledger.py PART_SALES), by the builder's names
+  stop_loss: "stop loss", stop_swings: "stop by its own swings", break_even: "no loss after a gain: back at what you paid", trailing_stop: "trailing stop",
+  take_profit: "take profit", max_hold: "longest time held", weak_market: "sell everything when the market is weak",
+  half_stop: "stop loss: half sold", half_profit: "take profit: half sold", third_profit: "take profit: a third sold",
   // #884 (W-7): the two sales a fail-safe makes while the engine is down (lib/tapesales.ts)
   watchdog_close: `closed by the backup guard while ${NAME} was down`, failsafe_stop: `last-resort stop filled while ${NAME} was down` };
 export const reasonText = (code: string | null) => (code ? REASON[code] ?? code.replace(/_/g, " ") : "sold");

@@ -14,7 +14,7 @@ import META from "./data/symbols.json";
 import html from "../index.html?raw";
 import py from "../../../src/kaibot/engine/config.py?raw";
 import { ownLogoUrl, tickerLogo } from "./lib/logos";
-import { fmpLogo } from "./components/StockBadge";
+import { fmpLogo } from "./lib/tile";
 import { PREPAINT } from "./lib/theme";
 
 type Header = { key: string; value: string };

@@ -5,7 +5,7 @@
 // 20 Nov 2026: every carried buy was skipped with "market filter off"; the panel showed Wednesday's buys as "not filled".
 import { describe, expect, it, vi } from "vitest";
 import { parseBook } from "./lib/book";
-import { buyState, buyStateText, carriesFrom, nextDecisionText, skipText } from "./lib/carry";
+import { buyState, buyStateText, carriesFrom, skipText } from "./lib/carry";
 import { parsePlan } from "./lib/multiday";
 import type { Health as HealthResp } from "./lib/api";
 import { Positions } from "./pages/Positions";
@@ -39,18 +39,17 @@ describe("the carry-over events", () => {
 
 describe("each reason in plain words", () => {
   it("market filter off: the market check, and it tries again until the next decision", () => {
-    expect(skipText("market filter off", "trend_momentum", WED)).toEqual({ again: true,
-      text: "the market check is off: the rule doesn't buy while the market trend is down; it will try again next session until Wednesday's decision" });
-    expect(nextDecisionText("mom_12_1_band", WED)).toBe("next month's decision");
+    expect(skipText("market filter off")).toEqual({ again: true,
+      text: "the market check is off: the rule doesn't buy while the market trend is down; it will try again next session until the rule's next decision" });
   });
   it("a buy that is not sent again says so", () => {
-    expect(skipText("order canceled", "trend_momentum", WED)).toEqual({ again: false, text: "its order was canceled; it is not bought before Wednesday's decision" });
-    expect(skipText("sold since the decision", "trend_momentum", WED).again).toBe(false);
-    expect(skipText("not buyable: universe", "trend_momentum", WED).text).toMatch(/^it is not in the list of stocks the rule may buy today/);
-    expect(skipText("no cash room at the last close (the cash reserve is kept)", "trend_momentum", WED).text).toContain("not enough cash");
+    expect(skipText("order canceled")).toEqual({ again: false, text: "its order was canceled; it is not bought before the rule's next decision" });
+    expect(skipText("sold since the decision").again).toBe(false);
+    expect(skipText("not buyable: universe").text).toMatch(/^it is not in the list of stocks the rule may buy today/);
+    expect(skipText("no cash room at the last close (the cash reserve is kept)").text).toContain("not enough cash");
   });
   it("an unknown reason is shown as the engine wrote it, never with a capitalised brand", () => {
-    expect(skipText("Kaibo said no", "trend_momentum", WED).text).toMatch(/^kaibo said no; it will try again/);
+    expect(skipText("Kaibo said no").text).toMatch(/^kaibo said no; it will try again/);
   });
 });
 

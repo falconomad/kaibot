@@ -15,11 +15,13 @@ import argparse
 import logging
 import sys
 import time
+from dataclasses import replace
 from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1])]
 
 import net_guard  # noqa: E402
+import profiles  # noqa: E402
 from world import WEEKS, Scenario, run_scenario  # noqa: E402
 
 from kaibot.broker.faulty import DEFAULT_FAULTS, NO_FAULTS  # noqa: E402
@@ -47,6 +49,10 @@ def main(argv: list[str] | None = None) -> int:
                     help="the seed's dividend draw at the venue, all of it (#1215; world.DIVIDEND_*_IN_SEEDS)")
     ap.add_argument("--two-hosts", dest="two_hosts", action="store_true",
                     help="the seeded two-host mode (#1215, tests/dst/hosts.py: the Mac and the VM on one lease)")
+    ap.add_argument("--switches-off", default="", metavar="NAME",
+                    help="a Custom profile's run with this safety switch off, or `all` (M38 Q1 #1916)")
+    ap.add_argument("--store", action="store_true",
+                    help="on a real daily store filled by the night job (audit 8, T8-1; tests/dst/nightstore.py)")
     a = ap.parse_args(argv)
     week = next((w for w in WEEKS if w.name == a.week), None)
     logging.basicConfig(level=logging.INFO if a.log else logging.CRITICAL)
@@ -64,10 +70,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  {time.time() - t0:.1f} s  {w.plan}")
             bad += _tried(seed) | (not res.ok)
             continue
-        res = run_scenario(Scenario.from_seed(seed, profile, week=week, book_loop=a.book_loop,
-                                                    liveness=a.liveness, book=a.book, wide=a.wide,
-                                                    rule="scripted" if a.scripted else None,
-                                                    dividends=True if a.dividends else None))
+        sc = Scenario.from_seed(seed, profile, week=week, book_loop=a.book_loop, liveness=a.liveness, book=a.book,
+                                wide=a.wide, rule="scripted" if a.scripted else None,
+                                dividends=True if a.dividends else None, store=a.store)
+        if a.switches_off:
+            sc = profiles.bad_week(seed, replace(sc, switches=profiles.saved(profiles.by_name(a.switches_off))))
+        res = run_scenario(sc)
         print(res.report(tail=10_000 if a.trace else 60) if not res.ok or a.trace else f"seed {seed}: ok")
         print(f"  {time.time() - t0:.1f} s  {res.stats}")
         bad += _tried(seed) | (not res.ok)

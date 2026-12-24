@@ -1,5 +1,8 @@
 # Always-on engine on the Mac mini (issue #121)
 
+> **After the move** ([one_kaibo_folder.md](one_kaibo_folder.md), not before): `~/Projects/kaibot` below is
+> `~/Library/Kaibo/engine`, and `falconomad/kaibot` is `falconomad/kaibo`. Secrets and backups stay where they are.
+
 Until now someone had to type `./scripts/run_engine.sh` every trading day and leave the terminal open. Once
 positions are held overnight, "engine off" is a risk, not just a missed day. This page sets the Mac up to run the
 engine by itself, restart it after a crash, raise an alarm when something is wrong, and keep a nightly backup.
@@ -222,6 +225,8 @@ Docker image instead of from a checkout, the pin above is not enough: a containe
   Between the two commands a restart is refused (exit 6), never run on the other build. The drill is
   `tests/unit/test_release_promotion.py::test_deploy_and_rollback_drill`; on the VM it is a step of the cloud move's
   runbook.
+- With migration 0103 applied, `release.sh` refuses a tag from before the run profiles: it cannot run on that schema.
+  `--force` pins it anyway; when the level cannot be read it warns and pins.
 
 **A release is a green simulation (#841, audit 3 T-2, O-22).** `release.sh` accepts a tag only when it is annotated,
 on main, and its message is the release workflow's record for its commit: `commit: <full commit>`, `soak-run: <run>`
@@ -284,7 +289,11 @@ the same day. After an off-box copy has been written once, "not set up" (iCloud 
 failure, not a warning; give it up on purpose by deleting `~/Projects/kaibot-backups/.offbox-ok`.
 
 No pings at all (Mac off, asleep, offline, service stopped) turns the check red after period + grace (about 20
-minutes). Without `HEALTHCHECKS_PING_URL` the alarms are off: one line in `healthcheck.log`, nothing else.
+minutes). Without `HEALTHCHECKS_PING_URL` the alarms are off: one line in `healthcheck.log`, and (audit 8 O8-4, #2042) the line
+"The Mac's alarms are off" on the Safety page plus one `mac_alarms_off` event, repeated every 7 days while they stay off. A failed nightly job shows there too
+("The Mac's nightly job failed", with what to do) and writes one `daily_job_failed` event. The service leaves
+`mac_alarms.json` and `daily_job.json` in `data/live`; the engine puts them into its heartbeat (`mac`). Both need a
+running engine, so they do not replace the ping address.
 The dead-man in Supabase has a check of its own too, pinged from the database, not the Mac
 ([failsafe.md](failsafe.md#dead-man-alerts-audit-2-77-717)). The research runner has a check of its own ([research_runner.md](research_runner.md#one-time-setup-owner-on-the-mac)).
 Every one of these pings from a known machine. The heartbeat watched from **outside** the engine's host (a scheduled
@@ -336,7 +345,7 @@ dead-man cover a dead engine during the session (`docs/ops/failsafe.md`).
 | `kaibot engine_gap: engine gap: no engine heartbeat for …` | The engine was off or frozen for that long (usually the Mac asleep). `./scripts/run_engine.sh --check` (any FAILED mac_sleep line: `sudo pmset -a sleep 0 disksleep 0 autorestart 1`; any FAILED mac_schedule line: `sudo pmset repeat cancel`); check the dashboard for a late or missed multi-day decision and `logs/fetch_daily.log` for the nightly refresh (run `./scripts/fetch_daily.sh` by hand if it is missing: resumable, it skips what it has). |
 | "waiting for Docker Desktop" in the log | Open Docker Desktop; the service starts within a minute after it is up. |
 | A bad release | `touch data/AUTO_RELEASE_OFF` (so the auto-release job does not promote it again), then `./scripts/release.sh <previous rel-* tag> --force` and `./scripts/service.sh restart`. The previous tags are in `./scripts/release.sh --show` and `git tag --list 'rel-*'`. |
-| Restore local files | Backups are in `~/Projects/kaibot-backups/kaibot-<date>-<time>.tar.gz` (30 days), and encrypted off the Mac once set up. `./scripts/restore_drill.sh --keep --into ~/kaibot-restore` rebuilds and checks them in that folder; copy back what you need with the engine stopped ([backup_restore.md](backup_restore.md)). The price-history cache is not backed up: it downloads again. |
+| Restore local files | Backups are encrypted in iCloud Drive's `kaibot-backups` (10 days). `./scripts/restore_drill.sh --offbox --ask-key --keep --into ~/kaibot-restore` rebuilds and checks them in that folder; copy back what you need with the engine stopped ([backup_restore.md](backup_restore.md)). The price-history cache is not backed up: it downloads again. |
 
 ## Backups
 
@@ -344,8 +353,8 @@ dead-man cover a dead engine during the session (`docs/ops/failsafe.md`).
 log, running release, and any `*.sqlite` journal copied consistently with `sqlite3`), the release pin and history,
 the research stores (`data/fundamentals` without its download cache, `data/listings`, `data/reports`, `data/alarm`,
 `data/trials.jsonl`), the runner's `done.json` and the logs into
-`~/Projects/kaibot-backups/kaibot-<date>-<time>.tar.gz` with a `MANIFEST.sha256`, then deletes archives older than
-30 days (`KAIBOT_BACKUP_DIR`, `KAIBOT_BACKUP_KEEP_DAYS`). Once set up (`./scripts/backup_local.sh --setup`), an
+`~/Projects/kaibot-backups/kaibot-<date>-<time>.tar.gz` with a `MANIFEST.sha256`, copies it encrypted off the Mac and
+then deletes it here (`KAIBOT_BACKUP_DIR`, `KAIBOT_BACKUP_KEEP_DAYS`; [backup_restore.md](backup_restore.md)). Once set up (`./scripts/backup_local.sh --setup`), an
 age- or openssl-encrypted copy also goes to iCloud Drive or an external disk (`KAIBOT_BACKUP_OFFBOX_DIR`); a copy that
 cannot be written fails the daily job. Until it is set up, the daily job ends with a WARNING and a Healthchecks
 `/log`, not a `/fail` (with `HEALTHCHECKS_DAILY_URL`, a `/fail` on the nightly job's own check). Once a copy has

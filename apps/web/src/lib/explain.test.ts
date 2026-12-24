@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { explainSignal } from "./explain";
+import { CHECK_TEXT, bindingText, checkText, explainSignal, vetoText } from "./explaintrade";
 
 const base = {
   kind: "signal" as const, ts: "2026-11-12T14:45:26Z", mode: "live" as const, strategy: "dip_reversal", symbol: "ABBV",
@@ -7,6 +7,9 @@ const base = {
   veto: null as string | null, approved: null as boolean | null, qty: null as number | null, binding: null as string | null,
   trade_id: null, counterfactual: null,
 };
+
+/** a rule and its verdict, as the pages say them together */
+const ruleLabel = (code: string) => { const t = ruleStatusText(code); return t ? `${ruleName(code)} (${t})` : ruleName(code); };
 
 describe("explainSignal", () => {
   it("explains a news veto in plain words", () => {
@@ -33,8 +36,8 @@ describe("explainSignal", () => {
   });
 });
 
-import { CHECK_TEXT, EXIT_TEXT, RETIRED_TEXT, TEST_PHASE, bindingText, causeText, checkText, commandText, exitText, ruleLabel,
-  V3_RULES, ruleName, ruleStatus, vetoText } from "./explain";
+import { EXIT_TEXT, RETIRED_TEXT, TEST_PHASE, causeText, commandText, exitText,
+  V3_RULES, ruleName, ruleStatus, ruleStatusText } from "./explain";
 
 describe("plain words for engine codes", () => {
   it("names the rules and marks the dip and SPY late-day rules as retired (decision 15)", () => {

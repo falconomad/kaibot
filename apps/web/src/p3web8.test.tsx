@@ -1,11 +1,12 @@
 // Lane web8: the audit 5 polish items it built (#1332, #1334, #1335) and their pure helpers.
 import { describe, expect, it, vi } from "vitest";
-import { movers } from "./components/StatusRows";
+import { movers } from "./lib/holdrows";
 import { hasDates } from "./components/UpcomingEarnings";
 import { parseUpcoming } from "./lib/earnings";
 import { runStateSentence } from "./pages/Settings";
 import { paperRun } from "./pages/testkit";
 import liveSrc from "./pages/Home.tsx?raw";
+import lowSrc from "./components/HomeLow.tsx?raw";
 import healthSrc from "./pages/Safety.tsx?raw";
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
@@ -35,7 +36,7 @@ describe("#1332 a: the earnings card only with a date", () => {
     expect(hasDates({ ...data, fetchedAt: null }, ["MSFT"])).toBe(false);
   });
   it("Home reserves no space for it on a first visit", () => {
-    expect(liveSrc).toContain('<Reserve id="lines" base={0}>');
+    expect(liveSrc).not.toMatch(/<Reserve id="lines"|earningsBase/); // the notices come in order (components/Reserve InOrder)
   });
 });
 
@@ -43,7 +44,7 @@ describe("#1332 c d e: Home's first screen and Details", () => {
   it("no raw S&P 500 lead on the first screen; the rule's limits and How kaibo decides are rows; two columns", () => {
     expect(liveSrc).toContain('{vsSame === null && <span className="muted desk-only">{vsSpyText(vsSpy, spyAt, true, end?.spyGap)}</span>}');
     expect(liveSrc).not.toContain('id="rules-h"');
-    expect(liveSrc).toMatch(/<ul className="rows home-detail-rows">/);
+    expect(lowSrc).toMatch(/<ul className="rows home-detail-rows">/);
     expect(liveSrc).toContain('<div className="home-cols">');
   });
 });
@@ -51,7 +52,7 @@ describe("#1332 c d e: Home's first screen and Details", () => {
 describe("#1334 b: Safety's Today row is the weekly decision", () => {
   it("no 'Today's scan' row; the scan card sits in Technical details", () => {
     expect(healthSrc).not.toContain('<SheetRow head="Today\'s scan"');
-    expect(healthSrc).toContain('<SheetRow head="Weekly decision"');
+    expect(healthSrc).toContain('<SheetRow head={view.decision.head}');
   });
 });
 

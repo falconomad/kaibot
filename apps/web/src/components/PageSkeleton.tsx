@@ -2,7 +2,8 @@
 // by address, so a cold start at /safety shows Safety's shape and the real page replaces it without anything moving.
 // Drawn from the measured recipes in that spec (first screen only, plus one row; phone numbers, desktop in its columns).
 // Left out on purpose: whatever depends on data (halt, decision and experiment notices, "Holding 4 of 5").
-// It shows only after 300 ms (SKELETON_DELAY_MS): a page that is ready sooner shows no skeleton at all.
+// The page's name stands there at once (lib/pagetitle.ts); the bars after 300 ms (SKELETON_DELAY_MS), so a page that is
+// ready sooner shows none. On a cold start they come at once: the page's own bars (boot/frame.ts) stood there already.
 // Small on purpose: bars from a list of boxes, no page code. One role="status" per page; every bar aria-hidden.
 import { Suspense, lazy, useEffect, useState } from "react";
 import "./skeleton.css";
@@ -17,7 +18,7 @@ export function skeletonFor(pathname: string, search = ""): SkeletonPage {
   const p = pathname.replace(/\/+$/, "") || "/";
   if (p === "/") return "home";
   if (/^\/positions\/[^/]+$/.test(p)) return "position";
-  if (p === "/positions") return /(?:^|[?&])(view|seg|tab)=closed\b/.test(search) ? "closed" : "portfolio";
+  if (p === "/positions") return /(?:^|[?&])(show|view|seg|tab)=closed\b/.test(search) ? "closed" : "portfolio";
   if (p === "/activity") return "activity";
   if (p === "/rule/rules") return "rules";
   if (p === "/rule/lists") return "lists";
@@ -39,8 +40,11 @@ const NAMES: Record<SkeletonPage, string> = {
 export const loadShapes = () => import("./PageShapes");
 const Shape = lazy(() => loadShapes().then((m) => ({ default: m.Shape })));
 
+/** The start's own bars (boot/frame.ts) until the page's shape is here: never an empty page between the two. */
+const BARS = <div className="boot-sk">{[0, 1, 2, 3, 4, 5].map((i) => <span key={i} className="sk" />)}</div>;
+
 /** The page's skeleton, shown only once SKELETON_DELAY_MS have passed (`delay={0}` to draw it at once, e.g. in a test). */
-export function PageSkeleton({ page, delay = SKELETON_DELAY_MS }: { page: SkeletonPage; delay?: number }) {
+export function PageSkeleton({ page, delay = SKELETON_DELAY_MS, title = null }: { page: SkeletonPage; delay?: number; /** the page's name, when its address says it */ title?: string | null }) {
   const [shown, setShown] = useState(delay <= 0);
   useEffect(() => {
     void loadShapes(); // fetched at once, drawn after the delay
@@ -50,7 +54,8 @@ export function PageSkeleton({ page, delay = SKELETON_DELAY_MS }: { page: Skelet
   }, [delay]);
   return (
     <div className="psk" role="status" aria-busy="true" aria-label={`Loading ${NAMES[page]}`} data-page={page}>
-      {shown && <div aria-hidden="true"><Suspense fallback={null}><Shape page={page} /></Suspense></div>}
+      {title && <div className="page-title" aria-hidden="true">{title}</div>}
+      {shown && <div className={title ? "psk-titled" : undefined} aria-hidden="true"><Suspense fallback={BARS}><Shape page={page} /></Suspense></div>}
     </div>
   );
 }

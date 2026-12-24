@@ -7,8 +7,9 @@
 // then work as for any rule. The card has no field for price, size, stop or exit, so an answer that carries any key the
 // card does not have, or a value outside the grammar, is not used at all: nothing is filled ("not a rule card").
 // The server checks the same against migration 0073's rules; this check is the second key, not the first.
-import { ENTER_MAX, ENTER_MIN, NAME_MAX, SIGNALS, STAY_MAX, WHY_MAX, currentMenu, normalise, sentence, type RuleFields, type Weekday } from "./rules";
+import { ENTER_MAX, ENTER_MIN, NAME_MAX, SIGNALS, STAY_MAX, WHY_MAX, currentMenu, type RuleFields, type Weekday } from "./rules";
 import { NAME } from "../brand/brand";
+import { why } from "./errorwords";
 
 /** The longest description the box takes (the server takes the same). */
 export const IDEA_MAX = 500;
@@ -33,31 +34,8 @@ export type DraftAnswer =
   | { kind: "draft"; draft: Draft }
   | { kind: "refused"; text: string }
   | { kind: "invalid" };
-
-export const NOT_A_CARD = `The drafter's answer did not fit the rule card, so nothing was filled. You can fill in the five fields yourself.`;
 export const NEEDS_PREFIX = `That needs something ${NAME} does not have`;
-export const DRAFTER_OFF = "The drafter is not switched on yet. You can fill in the five fields yourself.";
-export const DRAFT_COSTS = `A draft costs nothing. Testing it uses one of your 3 tests this month, like any rule; nothing is tested until you freeze it.`;
-export const CANNOT_SET = `It cannot set prices, sizes, stops or exits: the rule card has no field for them. ${NAME} sets those from your level.`;
-
-/** C7-9 (#1617): ideas to tap, each built only from the six signals of the menu, the two cadences and the one market
- *  filter (nothing the card cannot hold: no price, size, stop or exit, no figure about the future). */
-export const IDEA_EXAMPLES = [
-  "Steady risers, monthly, stay out in weak markets",
-  "The 20 stocks with the strongest 12-month trend, every Friday",
-  "Calm stocks that are near their 52-week high",
-  "Strongest 6-month trend among the calmest stocks, weekly",
-  "Stocks furthest above their 100-day average, once a month",
-];
-
-/** C7-9: the text a follow-up sends to the same drafter: the card as it is now, in words, then the owner's change.
- *  Cut to IDEA_MAX by shortening the card's words, never the change. */
-export function changeText(f: RuleFields, change: string): string {
-  const ask = ` Change: ${change.trim().replace(/\s+/g, " ")}`;
-  const now = `The rule now: ${sentence(f)}`;
-  const room = Math.max(0, IDEA_MAX - ask.length);
-  return (now.length <= room ? now : `${now.slice(0, Math.max(0, room - 1)).trimEnd()}…`) + ask;
-}
+export const DRAFTER_OFF = "The drafter is not switched on yet. You can fill in the steps yourself.";
 
 const obj = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null);
 const only = (o: Record<string, unknown>, keys: string[]) => Object.keys(o).every((k) => keys.includes(k));
@@ -140,22 +118,6 @@ export function draftFrom(raw: unknown, text: string, lists: { id: number; name:
   return { kind: "draft", draft: { fields, name, why, suggested: suggested.length ? suggested : filled, loggedId: logged, text: text.trim() } };
 }
 
-/** The builder's fields with a draft on top: only the keys the drafter filled change; the result stays in the grammar. */
-export function applyDraft(base: RuleFields, d: Draft): RuleFields {
-  return normalise({ ...base, ...d.fields });
-}
-
-/** Which draft key an edit of the builder touched, so that key loses its "suggested" tag. */
-export function keyOfEdit(before: RuleFields, after: RuleFields): DraftKey[] {
-  const out: DraftKey[] = [];
-  if (before.universe !== after.universe || before.list !== after.list) out.push("universe");
-  if (before.signals.join() !== after.signals.join()) out.push("signals");
-  if (before.enterN !== after.enterN || before.stayM !== after.stayM) out.push("holds");
-  if (before.cadence !== after.cadence || before.weekday !== after.weekday) out.push("cadence");
-  if (before.filter !== after.filter) out.push("filter");
-  return out;
-}
-
 /** The drafter's errors in words (the server's codes; anything else: its message). Nothing is ever saved by a failure. */
 export function draftError(e: unknown): string {
   const x = e as { code?: string; message?: string; hint?: string };
@@ -164,12 +126,12 @@ export function draftError(e: unknown): string {
     const what = x.message ? `${x.message.charAt(0).toUpperCase()}${x.message.slice(1).replace(/[.\s]+$/, "")}. ` : "The drafter has used its allowance for now. ";
     const h = (x.hint ?? "").trim().replace(/[.\s]+$/, "");
     const when = !h ? "Try again later" : /^again\b/i.test(h) ? `Try ${h}` : `${h.charAt(0).toUpperCase()}${h.slice(1)}`;
-    return `${what}${when}, or fill in the five fields yourself`;
+    return `${what}${when}, or fill in the steps yourself`;
   }
   if (x?.code === "KB503") return "the drafter could not answer just now";
   if (x?.code === "42501") return "Only the owner can use the drafter";
   if (x?.code === "22023") return x.message ? `The description was not taken: ${x.message}` : "The description was not taken";
-  return x?.message ?? String(e);
+  return why(e);
 }
 
 /** The refusal as one sentence that always names what is missing as "something kaibo does not have". */
@@ -177,12 +139,4 @@ export function refusalWords(text: string): string {
   const t = text.trim().replace(/\s+/g, " ");
   const s = /[.!?]$/.test(t) ? t : `${t}.`;
   return s.toLowerCase().startsWith(NEEDS_PREFIX.toLowerCase()) ? s : `${NEEDS_PREFIX}: ${s.charAt(0).toLowerCase()}${s.slice(1)}`;
-}
-
-/** A draft handed over in the address's state (R3 to R4): only the shape draftFrom makes, read back through the grammar. */
-export function isDraft(v: unknown): v is Draft {
-  const o = obj(v);
-  return !!o && obj(o.fields) !== null && Array.isArray(o.suggested) && o.suggested.every((k) => DRAFT_KEYS.includes(k as DraftKey))
-    && typeof o.text === "string" && (o.name === null || typeof o.name === "string") && (o.why === null || typeof o.why === "string")
-    && (o.loggedId === null || typeof o.loggedId === "string");
 }

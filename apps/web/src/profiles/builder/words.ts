@@ -1,0 +1,44 @@
+// The builder's own sentences, for both apps.
+import { NAME } from "../../brand/brand";
+import type { Capabilities, ProfileDetail, Settings } from "../custom/contract";
+import { changed, effective, fieldMap, label, same, show } from "../custom/model";
+import { LIST_WORD, STEPS, TREND_JUMP, checkOn, dropped, isBand } from "./model";
+
+export const DAILY = "Checked every trading day on the closing price, sold near the next close. After a sudden drop the loss can be bigger than the number you set.";
+export const SWINGS = { on: "In normal days' moves of that stock: a jumpy one gets more room, a calm one less.", off: "“By its own swings” gives a jumpy stock more room and a calm one less." } as const;
+export const ALWAYS = ["Paper money only", `One ${NAME} at a time`, "No AI sets a price, a size, a stop or an exit", "No borrowing, no betting on falls", "Your Stop and sell button"];
+export const NEW_RUN = "If you change the signals or the checks, a run that owns stocks still sells by the rule it has, stop loss included, but buys nothing more. Start a new run to use the change.";
+/** The checks step while the 12-month band is chosen: the engine has no checks for it. */
+export const BAND_CHECKS = "Checks do not work with this ranking. It uses three trends at once. Choose another signal on the step Signals, then set your checks here.";
+export const netWord = (off: number) => (off ? `${off} safety net${off === 1 ? "" : "s"} off` : "All safety nets on");
+/** The Rules page's line under an unfinished rule. */
+export const notFinished = (seen: number) => `Not finished: ${Math.min(seen, STEPS.length)} of ${STEPS.length} steps`;
+
+/** "Stop loss 10% to 8%, Take profit off to 25%": what one version changed of the one before it. */
+export function versionWords(caps: Capabilities, now: ProfileDetail["settings"], before: ProfileDetail["settings"] | null): string {
+  if (!before) return "first save";
+  const a = effective(caps, before), b = effective(caps, now), m = fieldMap(caps), keys = changed(caps, a, b);
+  const say = keys.slice(0, 2).map((k) => { const f = m.get(k)!; return `${label(f)} ${show(f, a[k])} to ${show(f, b[k])}`; });
+  return keys.length ? `${say.join(", ")}${keys.length > 2 ? ` and ${keys.length - 2} more` : ""}` : same(before, now) ? "the same settings" : `no setting ${NAME} uses`;
+}
+/** "Trend breaks", as the rule that is chosen does it: it sells, and it buys no such stock either. */
+export const trendExitWords = (eff: Settings): string => (isBand(eff) ? "Does nothing with this ranking: it sells by place only."
+  : `Sells a stock that falls below its average price or moves more than ${TREND_JUMP}% in one day. It also buys no stock that is below that average or made such a move in the last 90 trading days.`);
+/** Under "No big jumps": the trend exit is the stricter one while it is on. */
+export const jumpNote = (eff: Settings): string | null => (checkOn(eff, "check_jump_max") && Number(eff.check_jump_max) > TREND_JUMP && eff.trend_exit !== false && !isBand(eff)
+  ? `Trend breaks is on, on the step Take profit: with it, ${TREND_JUMP}% is the limit.` : null);
+/** What happens to sizes while "Bring sizes back in line" is off: the rule's own habit, not nothing. */
+export const resizeNote = (eff: Settings): string | null => (eff.resize_off_pct != null ? null : eff.market_action === "hold_half" ? `Off: with “Hold half”, ${NAME} still does this at every decision, for a stock that is 10% off its size.` : isBand(eff) ? "Off: this ranking sets a stock's size once, when it buys."
+  : `Off: ${NAME} still does this ${eff.schedule === "monthly" || eff.schedule === "quarterly" ? "at about every second decision" : "every second week"}, for a stock that is 10% off its size.`);
+
+/** A rule that loses its picked list does not stand still: it buys from the default stocks. */
+export const wholeIndex = (out: string[]) => (out.includes(LIST_WORD) ? " Until then this rule picks from the whole S&P 500." : "");
+/** Stored settings the engine does not use yet, named: on the rule's page, and in the builder, where a save leaves them out. */
+export function notUsed(caps: Capabilities, s: ProfileDetail["settings"], saving = false): string | null {
+  const x = dropped(caps, s), it = x.length > 1 ? "them" : "it";
+  return !x.length ? null : saving ? `Saving leaves out ${x.join(", ")}: ${NAME} does not use ${it} yet. Set ${it} again once ${NAME} does.${wholeIndex(x)}` : `Stored with this rule, but ${NAME} does not use ${it} yet: ${x.join(", ")}.`;
+}
+/** "Go back" to an earlier version while a change to the rule is unfinished: asked first, it would be replaced. */
+export const GO_BACK = { title: (v: number) => `Go back to version ${v}?`, text: "You have changes to this rule that are not saved yet. Going back drops them.", go: "Drop them and go back", keep: "Keep my changes" } as const;
+/** The rule of the main run while the list of rules is not read yet, or could not be. */
+export const MAIN_RUN = "Your main run";

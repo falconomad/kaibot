@@ -9,12 +9,13 @@ import type { ReactElement } from "react";
 import { HomeStatus } from "./components/StatusRows";
 import { BookChecks } from "./components/Book";
 import { engineChip } from "./components/Shell";
-import { Live } from "./pages/Home";
+import { Live, loadLow } from "./pages/Home";
 import { bookChecks, parseBook, parseSeries, potNow } from "./lib/book";
 import { needsStop } from "./lib/exits";
 import { engineClock, marketHours } from "./lib/engineclock";
 import type { Heartbeat, Overview } from "./lib/api";
 import { ctxFor, emptyOverview, paperRun, render, text } from "./pages/testkit";
+await loadLow(); // Home's second file, as on a page that has settled
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
 vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
@@ -111,7 +112,7 @@ describe("2. the safety-stop alarm counts only positions meant to carry a broker
     const html = inRouter(<HomeStatus run={run} overview={overview()} engineLive book={b} risk={{ severity: "ok", items: [] }} />);
     expect(text(html)).not.toMatch(/no safety stop/);
     expect(html).not.toContain("status-row breach");
-    expect(text(inRouter(<BookChecks b={b} />))).toContain("None by design");
+    expect(inRouter(<BookChecks b={b} />)).toBe("");
   });
   it("still red for a rule that should carry one: an intraday position, or a multi-day sleeve with a stop", () => {
     const b = parseBook({ ...RAW, positions: [...RAW.positions, pos("NVDA", 3, 190, 191, "orb"), pos("GM", 2, 60, 61, "trend_momentum", null)] }, 7);
@@ -161,7 +162,7 @@ describe("3. the engine at night is asleep, not offline", () => {
       const chip = engineChip(o(b), run);
       expect(chip).toMatchObject({ live: false, asleep: true, text: "kaibo asleep" });
       const html = inRouter(<HomeStatus run={run} overview={o(b)} engineLive={false} engine={chip} book={undefined} risk={{ severity: "ok", items: [] }} />);
-      expect(html).toMatch(/class="status-row neutral"[^>]*><span class="status-text">kaibo asleep · starts /);
+      expect(html).toMatch(/class="status-row neutral"[^>]*>.*?<b>The engine is asleep<\/b><span class="muted">kaibo asleep · starts /);
       expect(html).not.toContain("status-row warn");
       expect(text(html)).not.toMatch(/nothing new trades/);
     } finally { vi.useRealTimers(); }
@@ -187,7 +188,7 @@ describe("3. the engine at night is asleep, not offline", () => {
       const chip = engineChip(o(b), run);
       expect(chip).toMatchObject({ live: false, asleep: false, text: "Not running" });
       const html = inRouter(<HomeStatus run={run} overview={o(b)} engineLive={false} engine={chip} book={undefined} risk={{ severity: "ok", items: [] }} />);
-      expect(html).toMatch(/class="status-row warn"[^>]*><span class="status-text">kaibo is not running · no new trades until it is back/);
+      expect(html).toMatch(/class="status-row warn"[^>]*>.*?<b>kaibo is not running<\/b><span class="muted">kaibo is not running · no new trades until it is back/);
     } finally { vi.useRealTimers(); }
   });
 });

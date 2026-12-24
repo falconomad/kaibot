@@ -5,7 +5,8 @@ Healthchecks.io (free plan) e-mails or pushes when the pings stop or a `/fail` p
 separate process next to the engine. It never imports the engine and never sits on the order path: it only reads
 the engine's log file and makes short HTTP calls (10 s timeout, in a background thread).
 
-    healthcheck.py start|success|fail|log [message]   one ping (fail/log carry the message)
+    healthcheck.py start|success|fail|log [message]   one ping (fail/log carry the message); exit 0 also when it was
+        not sent. With --confirm: exit 3 unless Healthchecks.io took it (#2051: no URL, no answer, an unknown check)
     healthcheck.py watch --log FILE [--log FILE2] --pid PID
         start ping, then every 5 minutes a success ping while process PID is alive and the engine is not stalled;
         a /fail ping (with the log line) on every event the engine's registry marks critical (#833: a halt, a sale
@@ -86,6 +87,7 @@ ALERTS = [
 TICK = re.compile(r" tick \{")
 MINUTE = re.compile(r"'minute': (-?\d+)")
 LOOP_ERROR = re.compile(r"loop error \(will retry\)")  # kaibot.engine.__main__: a pass that raised
+NOT_DELIVERED = 3  # the exit code of `--confirm` when the ping did not arrive (1: disk low, 2: usage)
 
 
 def log(msg: str) -> None:
@@ -111,11 +113,15 @@ def check_url(env: dict, env_file: str | None, check: str = "engine") -> str:
 class Pinger:
     """Sends pings without blocking the caller. No URL: logs once and does nothing."""
 
-    def __init__(self, url: str, opener=urllib.request.urlopen):
+    def __init__(self, url: str, opener=urllib.request.urlopen, check: str = "engine"):
         self.url, self.opener = url, opener
         self.threads: list[threading.Thread] = []
+        self.answer: bytes | None = None  # what the service said to the last ping that got an answer
         if not url:
-            log(f"{ENV_KEY} is not set: alarms are off (docs/ops/always_on.md, step 1)")
+            own = CHECK_KEYS[check]  # O8-10 (#2043): the job's own setting is named too, not only the engine's
+            what = (f"{ENV_KEY} is not set: alarms are off" if own == ENV_KEY else
+                    f"neither {own} nor {ENV_KEY} is set: the {check} job's alarms are off")
+            log(f"{what} (docs/ops/always_on.md, step 1)")
 
     def send(self, kind: str, body: str = "") -> None:
         if not self.url:
@@ -130,7 +136,7 @@ class Pinger:
                                      method="POST", headers={"User-Agent": "kaibot-healthcheck"})
         try:
             with self.opener(req, timeout=TIMEOUT_S) as r:
-                r.read()
+                self.answer = r.read()
         except Exception as e:  # an alarm channel must never take anything down
             log(f"{kind} ping failed: {type(e).__name__}")
 
@@ -412,8 +418,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--min-gb", type=float, default=DISK_MIN_GB)
     ap.add_argument("--check", choices=sorted(CHECK_KEYS), default="engine",
                     help="whose Healthchecks check: the engine's (default), the nightly job's or auto-release's")
+    ap.add_argument("--confirm", action="store_true", help=f"one ping: exit {NOT_DELIVERED} unless it was delivered")
     a = ap.parse_args(argv)
-    pinger = Pinger(check_url(dict(os.environ), a.env_file, a.check))
+    pinger = Pinger(check_url(dict(os.environ), a.env_file, a.check), urllib.request.urlopen, a.check)
     if a.action == "watch":
         if not a.pid or not a.log:
             ap.error("watch needs --pid and --log")
@@ -429,6 +436,9 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if why else 0
     pinger.send(a.action, a.message)
     pinger.wait()
+    # a ping for an unknown check, or one too many, is answered 200 too: "OK (not found)", "OK (rate limited)"
+    if a.confirm and (pinger.answer or b"").strip() != b"OK":
+        return NOT_DELIVERED
     return 0
 
 

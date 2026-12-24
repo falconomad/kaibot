@@ -6,7 +6,8 @@
 #                the whole value must match (anchored by the runner). Anything else is rejected, and so are
 #                --env, --data, --out, --root, --trials and --open-holdout (the runner adds --env itself).
 #   env:         true = the runner appends `--env ~/Projects/kaibot-secrets/.env`. The runner never opens that file.
-#   heavy:       true = started under `nice -n 10` (market hours are allowed, #600, 24 Nov 2026).
+#   heavy:       true = started under `nice -n 10` (market hours are allowed, #600, 24 Nov 2026). Heavy or not, no job
+#                runs in the quiet window around the close (#1966: 20:00 to 21:30 UTC on a trading day).
 #   sec:         true = calls SEC EDGAR in bulk: never two at once (see sec_process_patterns).
 #   timeout_min: the job is killed (its whole process group) after this many minutes.
 #   holdout_opening: (#874) one committed gate_c_tracking opening of config/holdout.yaml that names the script. The
@@ -14,14 +15,16 @@
 #                weekly job (queue.yaml `weekly:`) and only while the opening has reads left: one weekly run, one read.
 #   engine_journal: (#874) true = the runner appends `--journal <engine checkout>/data/live/journal.sqlite` (the path
 #                only; the script copies the journal read-only with SQLite's backup API, the runner never opens it).
+#   after_prices: (#1972) true = deferred while the last session's daily prices are not in the store and not late yet (the
+#                night's refresh; at the latest until 03:30 New York time).
 #   writes:      folders under docs/ (ending in "/") the job may change in the checkout. After the job, changes only
 #                there are committed on runner/<job id> and opened as a pull request (never pushed to main), and the
 #                checkout goes back to clean main. Any change anywhere else pauses the runner until it is clean.
 #
 # Changing this file widens what Product can run on the owner's Mac: it needs the QA-Ops key and the owner.
 
-repo: falconomad/kaibot          # where results are posted (issue comments)
-max_jobs_per_run: 5              # at most this many new jobs per 15-minute tick
+repo: falconomad/kaibot          # where results are posted (issue comments); after the rename, falconomad/kaibo: post_repo()
+max_jobs_per_run: 6              # at most this many new jobs per 15-minute tick (#1966: Monday has six weekly jobs)
 tail_lines: 150                  # lines of output posted per job
 # Other processes on the Mac that call SEC EDGAR in bulk. A sec job is deferred to the next tick while one of these
 # runs (as well as while the runner's own SEC lock is held).
@@ -193,6 +196,20 @@ scripts:
     flags:
       --max: '[1-3]'
 
+  # #1909 (M38 B5, decision 31 guardrail 6; needs QA-Ops and the owner's OK): one replay per saved Custom profile
+  # version. In plain words: each time the owner saves a Custom profile, this plays its settings over past years in
+  # Kaibo's own simulator (SimBroker: no order, no Alpaca, no key) and writes one row to the test log in the family
+  # `custom`, labelled "Custom paper run: not tested" (never a verdict, never a rule's luck bar). At most 3 saved
+  # versions per job, and at most 2 hours a job (niced; nothing in the quiet window around the close).
+  # Signs in as the HELPER (helper.env, refused if it holds a service key); research window only (the hold-out guard
+  # refuses later sessions); writes only through migration 0107's kb_helper_profile_trial_* functions. No --env, no
+  # writes, no lease, no engine.
+  kaibot.evaluation.profile_trials:
+    heavy: true
+    timeout_min: 120
+    flags:
+      --max: '[1-3]'
+
   # #1619 (audit 7 B7-2, PR #1694, migration 0086): the rule builder's "what this rule would pick today". Signs in as
   # the HELPER (helper.env; refused if it holds a service key), reads the last finished session through the live
   # engine's point-in-time loader (rows <= that close only) and publishes each stock's PLACE in each signal's order
@@ -201,6 +218,18 @@ scripts:
   # second run of the same session changes nothing. --dry-run computes and sends nothing.
   kaibot.evaluation.rule_preview:
     timeout_min: 20
+    flags:
+      --dry-run: null
+
+  # #1910 (M38 B6, decision 31 G2): the side runs' evening. Signs in as the HELPER (helper.env; refused if it holds a
+  # service key), plays each active side run's finished sessions through the one decision core on SimBroker and
+  # records them once through migration 0108's kb_helper_side_run_* functions. Simulated only: no broker, no Alpaca
+  # key, no order, no engine, no lease, no trial, no --env, no writes. It reads daily bars inside the hold-out and
+  # stops before the first one unless config/holdout.yaml holds Product's opening `side_runs.forward`. Safe to repeat:
+  # a recorded session is never revised. --dry-run plays and records nothing.
+  kaibot.evaluation.side_runs:
+    heavy: true
+    timeout_min: 60
     flags:
       --dry-run: null
 
@@ -326,5 +355,6 @@ scripts:
     timeout_min: 60
     holdout_opening: 2026-11-30.trend_momentum.gate_c_tracking
     engine_journal: true
+    after_prices: true
     writes: [docs/research/results/tracking/]
     flags: {}

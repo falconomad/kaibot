@@ -69,8 +69,8 @@ export function groupOrders(fills: readonly Fill[], sold: readonly Sold[] = []):
 /** "9 shares", "1 share" (lib/fmt `shares`, #1328). */
 export const sharesText = shares;
 
-/** `weekly`: the day is the send day of a weekly plan (a fail-safe sale on another day is just "orders"). */
-export interface DaySummary { sold: number; bought: number; weekly: boolean; filled: "all" | "some" | null; notFilled: number }
+/** `planned`: the day is the send day of the rule's plan (a fail-safe sale on another day is just "orders"). */
+export interface DaySummary { sold: number; bought: number; planned: boolean; filled: "all" | "some" | null; notFilled: number }
 
 /** One day's orders in a line's worth of facts. `filled` is "all" only when that day's plan lists its orders and every
  *  one of them is filled; `notFilled` counts the orders the venue let expire that day (lib/engineevents). */
@@ -79,12 +79,12 @@ export function daySummary(orders: readonly Order[], plans: readonly Plan[], not
   const plan = session ? plans.find((p) => p.fillsAt === session && p.orders.length) : undefined;
   const filled = notFilled > 0 ? "some" : plan ? (plan.orders.every((o) => o.state === "filled") ? "all" : "some") : null;
   return { sold: orders.filter((o) => o.side === "sell").length, bought: orders.filter((o) => o.side === "buy").length,
-    weekly: !!plan, filled, notFilled };
+    planned: !!plan, filled, notFilled };
 }
 
-/** "weekly orders · 2 sold, 0 bought · all filled" */
+/** "Planned orders · 2 sold, 0 bought · all filled" */
 export function summaryText(s: DaySummary): string {
-  const parts = [s.weekly ? "weekly orders" : "orders", `${s.sold} sold, ${s.bought} bought`];
+  const parts = [...(s.planned ? ["Planned orders"] : []), `${s.sold} sold, ${s.bought} bought`];
   if (s.notFilled) parts.push(`${s.notFilled} not filled at the close`);
   else if (s.filled === "all") parts.push("all filled");
   return parts.join(" · ");

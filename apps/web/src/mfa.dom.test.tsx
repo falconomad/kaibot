@@ -5,7 +5,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthClient } from "@supabase/auth-js";
 import { doing, mount, q, reducedMotionOn, settle, unmount } from "./a11y/dom";
-import { LOST_AUTHENTICATOR, WRONG_CODE, aalOf, cleanCode, codeError, isCode, needsCode, tokenAal } from "./lib/mfa";
+import { LOST_AUTHENTICATOR, aalOf, cleanCode, isCode, needsCode, tokenAal } from "./lib/mfa";
+import { WRONG_CODE, codeError } from "./lib/errorwords";
 import { MfaCode } from "./pages/SignIn";
 import { MfaCard } from "./components/MfaCard";
 import type { Session } from "./lib/supa";
@@ -87,9 +88,11 @@ describe("the gate's decision", () => {
   });
 
   it("main.tsx asks for the code before the owner check, so nothing of the dashboard is fetched first", () => {
-    expect(src).toContain("const code = !!session && needsCode(aalOf(session));");
+    expect(src).toContain("const asksCode = (s: Session | null | undefined) => !!s && needsCode(aalOf(s));");
+    expect(src).toContain("const code = asksCode(session);");
+    expect(src).toMatch(/if \(s && !asksCode\(s\)\) \{\s*askFirst\(\)/); // the first questions too
     expect(src).toMatch(/queryFn: api\.claimOwner, enabled: !!session && !code/);
-    const ask = src.indexOf("if (code) return signing(<MfaCode session={session} />);");
+    const ask = src.indexOf('if (code || entering === "code") return signing(<MfaCode session={session} />);');
     expect(ask).toBeGreaterThan(0);
     expect(ask).toBeLessThan(src.indexOf("if (owner.isPending)"));
   });
@@ -141,6 +144,9 @@ describe("the code screen at sign-in", () => {
 });
 
 describe("Settings: Two-factor sign-in", () => {
+  /** The apps and the form are in the row's sheet. */
+  const openIt = async () => { await doing(() => { [...document.querySelectorAll("button")].find((b) => text(b).startsWith("Two-factor sign-in"))!.click(); }); await settle(); };
+
   it("off: add an app, see the QR code and the key, confirm with a code", async () => {
     let factors: ReturnType<typeof factor>[] = [];
     rec.list.mockImplementation(() => ok({ all: factors, totp: factors.filter((f) => f.status === "verified") }));
@@ -149,6 +155,7 @@ describe("Settings: Two-factor sign-in", () => {
     rec.verify.mockImplementation(() => { factors = [factor("verified", "new", "Authenticator app")]; return ok(); });
     await mount(<MfaCard />);
     await settle();
+    await openIt();
     expect(text(document.body)).toContain("Off.");
     await click("Add an authenticator app");
     expect(rec.enroll).toHaveBeenCalledTimes(1);
@@ -178,6 +185,7 @@ describe("Settings: Two-factor sign-in", () => {
     rec.verify.mockImplementation(() => Promise.resolve({ data: null, error: { code: "mfa_verification_failed", message: "Invalid TOTP code entered" } }));
     await mount(<MfaCard />);
     await settle();
+    await openIt();
     await click("Add an authenticator app");
     await type("#mfa-new-code", "111111");
     await submit();
@@ -191,6 +199,7 @@ describe("Settings: Two-factor sign-in", () => {
     rec.unenroll.mockImplementation(() => ok());
     await mount(<MfaCard />);
     await settle();
+    await openIt();
     await click("Add an authenticator app");
     await click("Cancel");
     expect(rec.unenroll).toHaveBeenCalledWith({ factorId: "new" });
@@ -203,6 +212,7 @@ describe("Settings: Two-factor sign-in", () => {
     rec.unenroll.mockImplementation(() => { factors = []; return ok(); });
     await mount(<MfaCard />);
     await settle();
+    await openIt();
     expect(text(document.body)).toContain("On.");
     expect(text(document.body)).toContain(LOST_AUTHENTICATOR); // W4-13 (#1227)
     expect(text(q('[aria-label="Authenticator apps"]'))).toContain("Phone");
@@ -221,6 +231,7 @@ describe("Settings: Two-factor sign-in", () => {
     rec.unenroll.mockImplementation(() => Promise.resolve({ data: null, error: { message: "AAL2 required to unenroll verified factor" } }));
     await mount(<MfaCard />);
     await settle();
+    await openIt();
     await click("Remove Phone");
     await click("Yes, remove Phone");
     expect(text(q('[role="alert"]'))).toBe("AAL2 required to unenroll verified factor");

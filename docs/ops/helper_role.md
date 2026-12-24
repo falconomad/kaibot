@@ -1,5 +1,8 @@
 # A narrow key for the helpers (M10 ticket 1.26, issue #451)
 
+> **After the move** ([one_kaibo_folder.md](one_kaibo_folder.md), not before): `~/Projects/kaibot` below is
+> `~/Library/Kaibo/engine`, and `falconomad/kaibot` is `falconomad/kaibo`. Secrets and backups stay where they are.
+
 **Why.** The engine's Supabase service key can do anything in the database: insert a command, take the engine
 lease, write a fresh engine heartbeat (so the dead-man never fires), replace the owner. Until now the price relay,
 the market-notice job and some research scripts used that same key. After this setup they sign in as a separate
@@ -15,6 +18,7 @@ the market-notice job and some research scripts used that same key. After this s
 | read nine columns of closed trades | `kb_helper_trades` | read open positions, orders, the ledger |
 | read the shadow rules' results (#371, migration 0047) | `kb_helper_shadow_results` | read `event` or `signal` rows themselves |
 | read which stocks the paper run holds, with their size (#712, migration 0053; the price relay) | `kb_helper_held_symbols` | read cost, stops, strategies, P&L or the ledger rows themselves |
+| read the active side runs and record their simulated sessions (#1910, migration 0108; `kaibot.evaluation.side_runs`) | `kb_helper_side_runs`, `kb_helper_side_run_record`, `kb_helper_side_run_note` | start, stop or promote a side run, change a recorded session, queue a command |
 
 It cannot insert a command, read or take the lease, write a halt, or touch the owner row: the helper is the
 ordinary `authenticated` role, which has no right on any `kaibot` table (migration 0004), and the dashboard's
@@ -71,6 +75,9 @@ file of step 3.
    stop here and tell Product: sending on a private channel with a user's sign-in over Realtime's REST endpoint
    is the one step that could not be tried before this setup (see "Not verified" below); delete `helper.env` and
    everything runs as before.
+   **The research runner has a copy of its own (#1966).** After you create or change this file, run once:
+   `sudo ./scripts/install_runner.sh --fix-perms --user kaibot-runner`. It copies the three lines above, and nothing
+   else, into the runner's own secrets folder; without it the runner's helper jobs fail.
 5. **Restart the service** so the relay picks the file up: `./scripts/service.sh restart` outside 09:30-16:00 New
    York time. `logs/price_stream.log` then says "signed in as the helper (no service key in this process)", and
    the Health page still shows the price stream's heartbeat. The next morning's `logs/notices.log` no longer says

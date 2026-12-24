@@ -42,7 +42,7 @@ async function open(lists: { name: string; symbols: string[] }[]) {
   for (let i = 0; i < 4; i++) await k.settle();
   return k;
 }
-const cardOf = (name: string) => [...document.querySelectorAll<HTMLButtonElement>(".kb-lcard")].find((b) => b.querySelector(".kb-lcard-name")?.textContent === name)!;
+const cardOf = (name: string) => [...document.querySelectorAll<HTMLElement>("[data-testid='saved-list']")].find((b) => b.querySelector("b")?.textContent === name)!;
 const imgs = (card: Element) => [...card.querySelectorAll<HTMLImageElement>(".kb-lstack img")];
 
 beforeEach(() => { store = new Map(); lookups = []; calls.tickerLists = 0; });
@@ -59,7 +59,7 @@ describe("stacked logos on a saved list's card", () => {
     expect(card.querySelector(".kb-lstack b")).toBeNull();
     expect(lookups.filter((s) => FIVE.includes(s))).toEqual([]);   // the editor's chips (the draft's tickers) look up their own
     // Read by its name: the list, then its tickers; the logos themselves are hidden.
-    expect(card.getAttribute("aria-label")).toBe("High beta: ZQAA, ZQAB, ZQAC, ZQAD, ZQAE");
+    expect(card.querySelector(".sr-only")!.textContent).toBe(". ZQAA, ZQAB, ZQAC, ZQAD, ZQAE");
     expect(card.querySelector(".kb-lstack")!.getAttribute("aria-hidden")).toBe("true");
   });
 
@@ -71,7 +71,7 @@ describe("stacked logos on a saved list's card", () => {
     expect(card.querySelector(".kb-lstack b")!.textContent).toBe("+4");
     expect(lookups.filter((s) => EIGHT.includes(s)).sort()).toEqual(EIGHT.slice(0, 4));   // only the logos shown are looked up
     expect(card.textContent).toContain("8 stocks · ready for a rule (up to 8)");
-    expect(card.getAttribute("aria-label")).toBe(`AI infrastructure: ${EIGHT.join(", ")}`);
+    expect(card.querySelector(".sr-only")!.textContent).toBe(`. ${EIGHT.join(", ")}`);
   });
 
   it("a ticker with no logo gets the letter tile", async () => {
@@ -85,24 +85,24 @@ describe("stacked logos on a saved list's card", () => {
     const tiles = [...card.querySelectorAll(".kb-lstack .badge")];
     expect(tiles).toHaveLength(5);
     expect(tiles[4].classList.contains("logo")).toBe(false);
-    expect(tiles[4].textContent).toBe("ZQA");
+    expect(tiles[4].textContent).toBe("ZQAE");               // #1943: the whole ticker, never cut
     expect(imgs(card)).toHaveLength(4);
   });
 
-  it("changing the selected card looks nothing up again and keeps the same images", async () => {
+  it("opening a list and coming back looks nothing up again", async () => {
     stubs(dom);
     const k = await open([{ name: "High beta", symbols: FIVE }, { name: "AI infrastructure", symbols: EIGHT }]);
-    const before = [...document.querySelectorAll(".kb-lstack img")];
+    const srcs = () => [...document.querySelectorAll(".kb-lstack img")].map((i) => i.getAttribute("src"));
+    const before = srcs();
     expect(before).toHaveLength(9);
+    await k.doing(() => { cardOf("High beta").click(); });
+    await k.settle();
+    expect(document.querySelector("#ml-add")).not.toBeNull();   // its editor, a step of its own
+    expect(cardOf("High beta")).toBeUndefined();
     const asked = [...lookups], lists = calls.tickerLists;
-    for (const name of ["High beta", "AI infrastructure", "New list", "High beta"]) {
-      await k.doing(() => { cardOf(name).click(); });
-      await k.settle();
-      expect(cardOf(name).getAttribute("aria-checked")).toBe("true");
-    }
-    const after = [...document.querySelectorAll(".kb-lstack img")];
-    expect(after).toHaveLength(9);
-    after.forEach((img, i) => expect(img).toBe(before[i]));  // the same elements: nothing remounted, nothing reloaded
+    await k.doing(() => { document.querySelector<HTMLElement>(".bk")!.click(); });
+    await k.settle();
+    expect(srcs()).toEqual(before);
     expect(lookups).toEqual(asked);
     expect(calls.tickerLists).toBe(lists);
   });

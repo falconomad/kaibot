@@ -53,6 +53,15 @@ describe("a command that waits or was refused (#427, #440)", () => {
     expect(commandEventText("command_waiting", { kind: "new_run" }))
       .toBe("The new run is waiting: the old run's sale is not complete yet, buys are blocked");
   });
+  it("waiting with nothing left to sell: the real reason, never the sale (#2148)", () => {
+    const say = (kind: string, state: unknown) => commandEventText("command_waiting", { kind, state });
+    expect(say("flatten_and_stop", "record_unread")).toBe("Sell everything is waiting: everything it could sell is sold, but Alpaca's record of mergers and spin-offs can't be read yet. The run ends after one full trading day at the latest");
+    expect(say("new_run", "shares_due")).toBe("The new run is waiting: everything it could sell is sold, but Alpaca has not delivered the shares from a merger or ticker change yet. It starts after one full trading day at the latest");
+    expect(say("flatten_and_stop", "booking_failed")).toContain("a merger or spin-off could not be booked yet");
+    expect(say("flatten_and_stop", "constructor")).toContain("a last check is not done yet");
+    expect(say("flatten_and_stop", "failed")).toBe("Sell everything did not go through yet: the engine tries again every few seconds, buys are blocked");
+    expect(say("flatten_and_stop", 5)).toBe("Sell everything is waiting: the sale is not complete yet, buys are blocked");
+  });
   it("refused: a known kind is named, an unknown one is never echoed", () => {
     expect(commandEventText("command_rejected", { kind: "new_run", reason: "amount 5 is below 100" })).toBe("The engine refused your request to start a new run");
     expect(commandEventText("command_rejected", { kind: "drop_tables" })).toBe("The engine refused a command it does not know");

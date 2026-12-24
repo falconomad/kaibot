@@ -165,7 +165,7 @@ HEALTH: tuple[Event, ...] = (
           "The broker refused a sale all through the send window: it is tried again next session"),
     # Audit 2, 5.11: a multi-day decision day whose daily prices never came in time (or that a newer one replaced)
     Event("multi_day_decision_lost", "warn",
-          "A multi-day decision was never taken: its daily prices did not come in time"),
+          "A multi-day decision was never taken"),  # the payload says why: no prices, or a newer day
     # #780: a decision's buy the daily data has no prices for (no column in the view): not bought; once per name
     Event("multi_day_no_daily_bar", "warn", "A planned buy has no daily prices: it was not bought"),
     # #746: the broker's calendar unreadable: the session's days and hours from the engine's local NYSE calendar
@@ -202,9 +202,20 @@ HEALTH: tuple[Event, ...] = (
     # 0088: A6-4 (#1704) the shadow pre-open review failed 3+ sessions in a row (live_daily._shadow_collect)
     Event("preopen_shadow_failing", "warn",
           "Shadow pre-open review failing several sessions in a row (observer only: no effect on orders)"),
+    # 0112 (#2090): Audit 8 O8-4 (#2042, engine/mac_report.py): also on Safety, from the heartbeat
+    Event("mac_alarms_off", "warn", "Alarms of the Mac are off: a failure there may reach nobody"),
+    Event("daily_job_failed", "warn", "The Mac's nightly job failed (backup, daily prices)"),
 )
 
-PENDING: tuple[Event, ...] = ()
+PENDING: tuple[Event, ...] = (
+    # #2148: a run ended after one full session of waiting for Alpaca's record of corporate actions: what a merger or a
+    # spin-off did may not be in its books
+    Event("run_ended_unchecked", "critical",
+          "The run ended before a merger or spin-off could be checked: its books may differ from the broker"),
+    # price_exits.md Amendment 3: the evening's prices could not judge a holding's own exits, twice in a row
+    Event("stop_not_judged", "critical",
+          "The stop loss or take profit of a stock you hold could not be checked for two evenings: look at it"),
+)
 
 ROUTINE: tuple[Event, ...] = (
     Event("cash_merger_booked", "info", why="a cash merger booked (S78)"),
@@ -213,6 +224,8 @@ ROUTINE: tuple[Event, ...] = (
     Event("daily_fetch", "info", why="audit 2 5.12: the engine started, or finished, its own daily-bars fetch"),
     Event("dividend_booked", "info", why="a dividend booked"),
     Event("filing_flag_shadow", "info", why="#375: the 8-K flags' shadow log (research)"),
+    Event("halt_skipped", "warn",
+          why="M38 B4 (#1908): an automatic halt or check that did not stop buys: the run's Custom profile has it off"),
     Event("headline_feed_failed", "warn",
           why="the dashboard's headline line could not write (display only; nothing stops)"),
     Event("headline_feed_ok", "info", why="the headline line writes again"),
@@ -223,12 +236,14 @@ ROUTINE: tuple[Event, ...] = (
     Event("multi_day_fill", "info", why="a daily-path fill"),
     Event("multi_day_orders", "info", why="the send's orders"),
     Event("multi_day_plan", "info", why="the send's plan"),
+    Event("multi_day_price_exit", "info", why="the owner's stop loss or take profit: a sale at the next close"),
     Event("multi_day_review_applied", "info", why="the pre-open review applied"),
     Event("multi_day_sold", "info", why="a daily-path sale"),
     Event("multi_day_stops_cancelled", "info", why="stops cancelled for a sale"),
     Event("multi_day_view_dropped", "info", why="the daily view dropped stocks"),
     Event("multi_day_held_kept", "warn",
-          why="#1523: held stocks whose daily prices failed the check, kept as is; the rule decides the rest"),
+          why="#1523: held stocks whose daily prices failed the check, kept as is; the rule decides the rest. Also a "
+              "stop not judged, or not sent, for a split the ledger and the prices did not agree on"),
     Event("official_close", "info",
           why="third audit W-1/W-5: a session's close marked again at its official closes (old and new figures)"),
     Event("positions_rewritten", "info", why="positions folded again"),

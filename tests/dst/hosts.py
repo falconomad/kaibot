@@ -32,6 +32,8 @@ WRITES = ("submit", "replace", "cancel", "close_position")
 class Wire:
     """The venue as one host reaches it: every write is recorded with the host's name, then passed on."""
 
+    wraps_broker = "inner"  # #1907: engine/profile_limits.broker_is_paper judges the broker inside
+
     def __init__(self, inner, name: str, world: TwoHosts) -> None:
         self.inner, self.name, self.world = inner, name, world
 

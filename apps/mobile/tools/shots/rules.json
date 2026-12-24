@@ -1,0 +1,116 @@
+[
+ {
+  "name": "rules",
+  "web": "/rule/rules",
+  "app": "/rule/rules",
+  "mock": "tools/shots/rules_mock.py:Rules"
+ },
+ {
+  "name": "rule",
+  "web": "/rule",
+  "app": "/rule",
+  "mock": "tools/shots/rules_mock.py:Rules"
+ },
+ {
+  "name": "lists",
+  "web": "/rule/lists",
+  "app": "/rule/lists",
+  "mock": "tools/shots/rules_mock.py:Rules"
+ },
+ {
+  "name": "themes",
+  "web": "/rule/lists?themes=1",
+  "app": "/rule/lists?themes=1",
+  "mock": "tools/shots/rules_mock.py:Rules"
+ },
+ {
+  "name": "waiting",
+  "web": "/rule/rules/1",
+  "app": "/rule/rules/1",
+  "mock": "tools/shots/rules_mock.py:Rules"
+ },
+ {
+  "name": "result",
+  "web": "/rule/rules/2",
+  "app": "/rule/rules/2",
+  "mock": "tools/shots/rules_mock.py:Rules"
+ },
+ {
+  "name": "passed",
+  "web": "/rule/rules/3",
+  "app": "/rule/rules/3",
+  "mock": "tools/shots/rules_mock.py:Rules"
+ },
+ {
+  "name": "experiment",
+  "web": "/rule/rules/3/experiment",
+  "app": "/rule/rules/3/experiment",
+  "mock": "tools/shots/rules_mock.py:Rules"
+ },
+ {
+  "name": "theme-open",
+  "web": "/rule/lists?themes=1",
+  "app": "/rule/lists?themes=1",
+  "mock": "tools/shots/rules_mock.py:Rules",
+  "steps": [
+   {
+    "press": "Big Tech"
+   }
+  ]
+ },
+ {
+  "name": "list-open",
+  "web": "/rule/lists?list=AI%20infrastructure",
+  "app": "/rule/lists?list=AI%20infrastructure",
+  "mock": "tools/shots/rules_mock.py:Rules"
+ },
+ {
+  "name": "rules-off",
+  "web": "/rule/rules",
+  "app": "/rule/rules",
+  "mock": "tools/shots/rules_mock.py:NoStorage"
+ },
+ {
+  "name": "rules-offline",
+  "web": "/rule/rules",
+  "app": "/rule/rules",
+  "mock": "tools/shots/rules_mock.py:Rules",
+  "offline": true
+ },
+ {
+  "name": "result-offline",
+  "web": "/rule/rules/2",
+  "app": "/rule/rules/2",
+  "mock": "tools/shots/rules_mock.py:Rules",
+  "offline": true
+ },
+ {
+  "name": "mark",
+  "web": "/rule/rules/2",
+  "app": "/rule/rules/2",
+  "mock": "tools/shots/rules_mock.py:Rules",
+  "steps": [
+   {
+    "press": "More than luck"
+   }
+  ]
+ },
+ {
+  "name": "path",
+  "web": "/rule/rules/2",
+  "app": "/rule/rules/2",
+  "mock": "tools/shots/rules_mock.py:Rules",
+  "steps": [
+   {
+    "press": "Where this rule stands"
+   }
+  ]
+ },
+ {
+  "name": "list-new",
+  "web": "/rule/lists?new=1",
+  "app": "/rule/lists?new=1",
+  "mock": "tools/shots/rules_mock.py:Rules",
+  "steps": []
+ }
+]

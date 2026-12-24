@@ -1,6 +1,14 @@
-/* How it decides (pages/HowItDecides.tsx): moved out of app.css on 18 Dec 2026 (first-load CSS budget). */
-/* #1334 h: How kaibo decides, its five steps as one strip of boxes (wraps on phones) */
-.how-strip { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2); counter-reset: how; }
-.how-strip li { counter-increment: how; flex: 1 1 140px; padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-row);
-  background: var(--surface); font-weight: 600; font-size: var(--t-sm); }
-.how-strip li::before { content: counter(how) " "; color: var(--sea-text); }
+/* Help (pages/HowItDecides.tsx): seven marks of 44 px on one path, a line between them. */
+.how-lead { margin: calc(var(--sp-3) * -1) 0 0; }
+.how-path { padding: var(--sp-2) 0; }
+.how-path li { position: relative; } .how-path.lc > li:not(:first-child) { border-top: 0; }
+.how-path button { display: flex; align-items: flex-start; gap: var(--sp-3); width: 100%; height: auto; padding: var(--sp-2) var(--sp-4); border: 0; border-radius: 0; background: none; color: var(--ink);
+  font-size: var(--t-sm); font-weight: 400; line-height: 1.35; text-align: left; white-space: normal; }
+.how-path .lc-words { min-height: var(--tap); justify-content: center; } .how-path b { font-weight: 600; }
+.how-path button:active { transform: none; background: var(--surface-2); } @media (hover: hover) { .how-path button:hover { color: var(--ink); background: var(--surface-2); } }
+.how-path button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.how-mark { flex: none; display: grid; place-items: center; width: var(--tap); height: var(--tap); border-radius: var(--r-pill); color: var(--tn); background: var(--tt); box-shadow: inset 0 0 0 1px var(--tl); }
+.how-mark svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.how-path li:not(:last-child)::after { content: ""; position: absolute; left: calc(var(--sp-4) + var(--tap) / 2); top: calc(var(--sp-2) + var(--tap) + var(--sp-hair)); bottom: calc(var(--sp-hair) - var(--sp-2)); width: var(--sp-hair); transform: translateX(-50%); background: var(--rule-strong); pointer-events: none; }
+.how-words { margin: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.how-words dt { display: inline; font-weight: 600; } .how-words dd { display: inline; margin: 0 0 0 var(--sp-1); color: var(--slate); }

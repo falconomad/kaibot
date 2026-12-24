@@ -7,9 +7,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { client, mount, settle, unmount } from "./a11y/dom";
 import { Shell } from "./components/Shell";
-import { Live } from "./pages/Home";
+import { Live, loadLow } from "./pages/Home";
 import { emptyOverview, paperRun } from "./pages/testkit";
 import type { Snapshot } from "./lib/snapshot";
+await loadLow(); // Home's second file, as on a page that has settled
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
 
@@ -20,7 +21,7 @@ const daily = [{ session: "2026-12-15", pnl: 0, pnl_venue: 0, pnl_shadow: 0, spy
   { session: "2026-12-16", pnl: 1234.5, pnl_venue: 0, pnl_shadow: 0, spy_ret: 0, trades: 1 }];
 const snap: Snapshot = { v: 1, uid: "owner", at: AT, runs: [run], runId: 7, overview: { ...emptyOverview(run), daily }, book: null, series: null };
 const page = () => (document.body.textContent ?? "").replace(/\s+/g, " ");
-const hm = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(AT);
+const hm = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(AT);
 
 afterEach(async () => { await unmount(); });
 
@@ -44,6 +45,10 @@ describe("the last visit's figures at start", () => {
       client.setQueryData(["runs"], [run]);
       client.setQueryData(["overview", 7], { ...emptyOverview(run), daily });
     });
+    await settle(20);
+    // the book and the line are still the stored ones: they stay, under their time, until the live ones are here
+    expect(page()).toContain("updating");
+    await act(async () => { client.setQueryData(["book", 7], null); client.setQueryData(["equity_series", 7], []); });
     await settle(20);
     expect(page()).not.toContain("updating");
     expect(page()).toContain("Run ended by a limit");

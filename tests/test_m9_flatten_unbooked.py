@@ -135,6 +135,7 @@ def _aged_engine(now, records):
     e.now = lambda: now
     e._cmd_aged = {}
     e._cmd_note, e._cmd_waiting, e._cmd_kind = {}, {}, {}
+    e._cmd_unsaved = set()
     e.journal = SimpleNamespace(append=lambda *a, **k: None)
     e.store = SimpleNamespace(event=lambda kind, body, rid=None: events.append((kind, body)))
     return e, events

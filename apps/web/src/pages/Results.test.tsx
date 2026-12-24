@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Overview, TapeItem } from "../lib/api";
 import type { SeriesPoint } from "../lib/book";
 import { parseBook } from "../lib/book";
+import { groupFills } from "../lib/results";
 import { Results } from "./Results";
 import { boom, ctxFor, emptyOverview, glitches, hasAlert, hasStatus, paperRun, render, text } from "./testkit";
 
@@ -15,14 +16,14 @@ const overview: Overview = { ...emptyOverview(run), daily: sessions.map((s) => (
 const ctx = ctxFor(run, { overview });
 const fill = (o: Record<string, unknown>) => ({ kind: "fill", ts: "2026-12-09T20:59:30Z", side: "sell", qty: 8, venue_px: 301.11, shadow_px: null, fees: null,
   tag: null, symbol: "BIIB", strategy: "trend_momentum", trade_id: null, exit_reason: "gap", pnl_usd: 446.69, source: "multi_day", coid: "x1", ...o }) as TapeItem;
-const tape = { items: [fill({}), fill({ symbol: "PFE", qty: 140, venue_px: 25.02, pnl_usd: -17.4, coid: "x2", exit_reason: "rank" }),
+const tape = { rows: groupFills([fill({}), fill({ symbol: "PFE", qty: 140, venue_px: 25.02, pnl_usd: -17.4, coid: "x2", exit_reason: "rank" }),
   fill({ ts: "2026-11-18T20:59:30Z", side: "buy", symbol: "PG", qty: 10, venue_px: 150, pnl_usd: null, coid: "b1", exit_reason: null }),
   fill({ ts: "2026-11-18T20:59:30Z", side: "buy", symbol: "BIIB", qty: 8, venue_px: 245.27, pnl_usd: null, coid: "b2", exit_reason: null }),
-  fill({ ts: "2026-11-18T20:59:30Z", side: "buy", symbol: "PFE", qty: 140, venue_px: 25.144, pnl_usd: null, coid: "b3", exit_reason: null })], complete: true };
+  fill({ ts: "2026-11-18T20:59:30Z", side: "buy", symbol: "PFE", qty: 140, venue_px: 25.144, pnl_usd: null, coid: "b3", exit_reason: null })]), complete: true };
 const book = parseBook({ session: "2026-12-11", mtm: { equity: 97_300 }, positions: [{ rule: "trend_momentum", symbol: "PG", qty: 10, avg_cost: 150, mark: 151.1 }] }, 1);
 const seeds = [
   { key: ["equity_series", run.id], data: series }, { key: ["book", run.id], data: book }, { key: ["md-sold", run.id, 200], data: [] },
-  { key: ["results-tape", run.id, "2026-11-16"], data: tape },
+  { key: ["results-orders", run.id, "2026-11-16"], data: tape },
 ];
 
 describe("Results page", () => {
@@ -52,8 +53,8 @@ describe("Results page", () => {
     expect(t).toContain("Since 16 Nov · 19 sessions");
     expect(html).toMatch(/role="radiogroup" aria-label="Period"/);
     expect(html).toMatch(/aria-checked="true"[^>]*>Since 16 Nov</);
-    for (const l of ["Pot", "Same amount in SPY", "SPY", "Below peak", "fully invested"]) expect(t).toContain(l);
-    expect(t).toContain("ends at 21%"); // no heartbeat: the balanced level's line (lib/model BOOK_LEVELS, tested against profiles.yaml)
+    for (const l of ["Same amount in SPY", "SPY", "Below peak", "fully invested"]) expect(t).toContain(l);
+    expect(t).toContain("Run ends at 21%"); // no heartbeat: the balanced level's line (lib/model BOOK_LEVELS, tested against profiles.yaml)
     expect(t).toMatch(/\$[\d,]+ (ahead of|behind) the same amount in SPY\./);
     for (const w of ["7–11 Dec", "30 Nov–4 Dec", "23–27 Nov", "16–20 Nov"]) expect(t).toContain(w);
     expect(t).toContain("Sold BIIB ▲ +$446.69, PFE ▼ −$17.40.");
@@ -61,7 +62,7 @@ describe("Results page", () => {
     expect(t).toContain("No orders this week.");
     expect(html).toContain('aria-label="7–11 Dec: Week of 7 to 11 December, pot down');
     // phone rows: no aria-label (axe label-content-name-mismatch); the visible week words, then the spoken summary
-    { const row = html.slice(html.indexOf("class=\"row res-week\""), html.indexOf("</button>", html.indexOf("class=\"row res-week\"")));
+    { const row = html.slice(html.indexOf("class=\"lc-row res-week"), html.indexOf("</button>", html.indexOf("class=\"lc-row res-week")));
       expect(row).not.toContain("aria-label"); expect(row.replace(/<!-- -->/g, "")).toMatch(/<b>7–11 Dec[^<]*<\/b><span class="sr-only">: Week of 7 to 11 December, pot down/); }
     expect(t).not.toContain("Retired day-rule pages");
     // retired concepts stay below the fold: nothing of the day pages before Week by week
@@ -86,10 +87,27 @@ describe("Results page", () => {
   });
 
   it("an error on the weeks' orders shows its own card; the figures stay", () => {
-    const html = render(<Results />, { ctx, seeds: [...seeds.slice(0, 3), { key: ["results-tape", run.id, "2026-11-16"], error: boom("rpc kb_tape failed") }] });
+    const html = render(<Results />, { ctx, seeds: [...seeds.slice(0, 3), { key: ["results-orders", run.id, "2026-11-16"], error: boom("rpc kb_results_orders failed") }] });
     expect(hasAlert(html)).toBe(true);
     expect(text(html)).toContain("The orders of each week couldn't load.");
     expect(text(html)).toContain("Same amount in SPY");
+    // audit 8, round 7: orders that were not read are not "no orders", in words, for a screen reader or in the chart
+    expect(text(html)).toContain("Orders not loaded.");
+    expect(html).toMatch(/aria-label="7–11 Dec: Week of [^"]*, orders not loaded"/);
+    expect(html).not.toMatch(/no orders/i);
+    expect(html).toContain("What each stock added couldn&#x27;t load."); // not a skeleton for ever
+  });
+  it("orders read only in part: older weeks are not loaded, not \"no orders\"", () => {
+    const part = { rows: tape.rows.filter((r) => r.session > "2026-12-01"), complete: false };
+    const html = render(<Results />, { ctx, seeds: [...seeds.slice(0, 3), { key: ["results-orders", run.id, "2026-11-16"], data: part }] });
+    expect(html).toMatch(/aria-label="7–11 Dec: Week of [^"]*, sold /);
+    expect(html).toMatch(/aria-label="16–20 Nov[^"]*, orders not loaded"/);
+    expect(html).not.toMatch(/no orders/i);
+  });
+  it("the weeks' orders still on their way: not \"no orders\"", () => {
+    const html = render(<Results />, { ctx, seeds: seeds.slice(0, 3) });
+    expect(html).toMatch(/aria-label="7–11 Dec: Week of [^"]*, orders loading"/);
+    expect(html).not.toMatch(/no orders/i);
   });
 
   it("the end line comes from the engine's experiment row", () => {

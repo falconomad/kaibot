@@ -6,6 +6,7 @@
 import type { ConfigBody, CustomTicker } from "./config";
 import { plainLineWords } from "./plainLine";
 import { NAME, brandText } from "../brand/brand";
+import { plainError } from "./errorwords";
 
 /** Most tickers in one list (the 5-minute scan and the free data limits). The server rejects more. */
 export const MAX_TICKERS = 40;
@@ -221,7 +222,7 @@ export function rpcErrorText(e: unknown): string {
   const x = e as RpcError;
   if (isMissingFunction(e)) return DB_UPDATE;
   if (x?.code === "22023" && x.message) return x.message;
-  return `Couldn't reach the server: ${x?.message ?? String(e)}`;
+  return plainError(e);
 }
 
 /** "NBIS", "NBIS and CRWV", "NBIS, CRWV and FSLY", "NBIS, CRWV, FSLY and 2 more" */

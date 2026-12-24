@@ -6,9 +6,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { Heartbeat, Overview } from "./lib/api";
 import { PotChart } from "./components/PotChart";
-import { Live } from "./pages/Home";
+import { Live, loadLow } from "./pages/Home";
 import { ctxFor, emptyOverview, paperRun, render } from "./pages/testkit";
 import css from "./app.css?raw";
+import chartSrc from "./components/PotChart.tsx?raw";
+await loadLow(); // Home's second file, as on a page that has settled
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
 
@@ -24,7 +26,8 @@ describe("S7-15: the chart before the notices on Home", () => {
   it("pot, then the chart, then the movers, then the status rows; Details last", () => {
     const html = render(<Live />, { ctx: ctxFor(run, { overview }), seeds: [{ key: ["trades-all", 7], data: { total: 0, rows: [] } }] });
     const at = (s: string) => { const i = html.indexOf(s); expect(i, s).toBeGreaterThan(-1); return i; };
-    expect(at('id="pot-h"')).toBeLessThan(at('class="home-chart"'));
+    expect(at('id="pot-h"')).toBeLessThan(at('data-reserve="news"')); // owner, 23 Dec 2026: the news at the top, under the pot
+    expect(at('data-reserve="news"')).toBeLessThan(at('class="home-chart"'));
     expect(at('class="home-chart"')).toBeLessThan(at('class="home-notices"'));
     expect(at('class="home-cols"')).toBeLessThan(at('class="status-rows"'));
     expect(at('class="status-rows"')).toBeLessThan(at('class="home-details"'));
@@ -40,8 +43,8 @@ describe("S7-15: the chart before the notices on Home", () => {
     expect(full).toMatch(/<p class="chart-caption" data-note="spy-dividend">/);
   });
 
-  it("phones: SPY fully invested is not a third legend line on Home (it is in Details); the summary is a 32 px target", () => {
-    expect(css).toMatch(/\.potchart\.compact \.spy-full \{ display: none; \}/);
-    expect(css).toMatch(/\.chart-notes > summary \{[^}]*min-height: 32px/);
+  it("phones: SPY fully invested is not a third legend line on Home (it is in Details); the summary is a full target", () => {
+    expect(chartSrc).toContain('{same && view !== "peak" && !phone &&');
+    expect(css).toMatch(/\.chart-notes > summary \{[^}]*min-height: var\(--tap\)/);
   });
 });

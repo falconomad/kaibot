@@ -2,6 +2,7 @@
 # Nightly backup of what exists only on this Mac (issue #121; audit 2 ticket 7.5, #715). Run by the daily launchd
 # job; safe by hand.
 #   ./scripts/backup_local.sh          one archive now, its encrypted off-box copy if one is set up, then prune
+#   KAIBOT_ENGINE_CHECKOUT=~/Projects/kaibot ./scripts/backup_local.sh   the same, run from another copy of the repository
 #   ./scripts/backup_local.sh --setup  print the one-time commands for the encrypted off-box copy (changes nothing)
 # What (docs/ops/backup_restore.md):
 # - the engine: data/live (holder id, trial log, running release; any *.sqlite journal copied consistently with
@@ -12,10 +13,17 @@
 #   alarm/ and trials.jsonl in the runner's checkout only, so those come from <runner checkout>/data/ into
 #   runner/data/ (both trial registries are kept while two exist, O-8); and its state, data/runner/done.json (lost,
 #   every queued job runs again);
+# - the registry the runner left behind when it moved to a user of its own (#837): install_runner.sh --daemon copied
+#   its state and outputs, not trials.jsonl, so ~/Projects/kaibot-runner/data/trials.jsonl in this user's home may hold
+#   trial rows that are nowhere else (restore drill of 23 Dec 2026: 893 rows, the live registry has 537). A plain file
+#   there that is not the live registry goes into runner-old/data/trials.jsonl; also from ~/Library/Kaibo/runner, where
+#   the move to one folder (#2114) takes that copy. Once it was kept ($KAIBOT_BACKUP_DIR/.runner-old-kept), an archive
+#   without it is a WARNING (exit 3) every night;
 # - the logs (logs/ and ~/Library/Logs/kaibot);
 # - the database (audit 3 O-15, #889; Supabase's free plan keeps no backup): a logical dump of the schemas kaibot and
 #   public and of the migration history (supabase_migrations.schema_migrations), data and schema, no owners, no
-#   grants, as supabase/kaibot.sql.gz; and (audit 6 O-4, #1552) the kaibot pg_cron jobs (supabase/cron.sql.gz),
+#   grants, as supabase/kaibot.sql.gz; the grants and default rights of both schemas (supabase/rights.sql.gz, audit 8
+#   O8-3, #2041); and (audit 6 O-4, #1552) the kaibot pg_cron jobs (supabase/cron.sql.gz),
 #   and, only age-encrypted, auth's users and identities and the Vault secrets (supabase/auth.sql.gz.age,
 #   supabase/vault.sql.gz.age; never in plain, not even for a moment on disk). With an age recipients file the dump is encrypted
 #   in the archive too (supabase/kaibot.sql.gz.age), so the local archive holds no plain database rows. pg_dump runs
@@ -23,12 +31,15 @@
 #   service of #888; the password in ~/.pgpass, never on a command line), in a read-only transaction;
 # - MANIFEST.sha256, one line per file, which scripts/restore_drill.sh checks.
 # Not the price-history cache (data/live/history, data/daily: downloaded again) and never a secrets file.
-# Where: $KAIBOT_BACKUP_DIR (default ~/Projects/kaibot-backups), kept $KAIBOT_BACKUP_KEEP_DAYS days (default 30).
+# Where: only off this Mac (the owner, 24 Dec 2026: their disk had filled up). The local archive in $KAIBOT_BACKUP_DIR
+# (default ~/Projects/kaibot-backups) is deleted, with every older one, as soon as its off-box copy is written and read
+# back; it stays only when there is no such copy (kept 5 days). $KAIBOT_BACKUP_KEEP_DAYS set: kept that many days anyway.
+# Not started with less than $KAIBOT_BACKUP_MIN_FREE_GB (5) GB free: staging, archive and copy need about 4.
 # Off-box (by default since #890, encrypted, never in plain): $KAIBOT_BACKUP_OFFBOX_DIR (iCloud Drive, an external
 # disk); when it is not set, iCloud Drive's kaibot-backups folder if iCloud Drive is there. With an age recipients
 # file ($KAIBOT_BACKUP_AGE_RECIPIENTS, default ~/Projects/kaibot-secrets/backup_age_recipients.txt; a public key
 # only) or, without one, an openssl passphrase file ($KAIBOT_BACKUP_PASSFILE, default
-# ~/Projects/kaibot-secrets/backup.pass); kept $KAIBOT_BACKUP_OFFBOX_KEEP_DAYS days (default 14). The off-box
+# ~/Projects/kaibot-secrets/backup.pass); kept $KAIBOT_BACKUP_OFFBOX_KEEP_DAYS days (default 10). The off-box
 # settings come from the environment, else the .env ($KAIBOT_ENV_FILE), as the service reads its settings. Neither
 # key may sit inside a checkout.
 # Exit codes (the daily job, service_run.sh, reads them):
@@ -36,7 +47,8 @@
 #   3  the off-box copy or the database dump is NOT SET UP (no KAIBOT_BACKUP_OFFBOX_DIR, and no iCloud Drive or no
 #      key for it; no libpq service for the dump): the local archive is written, a WARNING line says so and the
 #      daily job pings Healthchecks /log, not /fail (#890 follow-up: an owner who has not set something up yet gets
-#      a nightly note, not a nightly alarm). KAIBOT_BACKUP_DB=0 turns the dump off on purpose (no warning). Also
+#      a nightly note, not a nightly alarm). KAIBOT_BACKUP_DB=0 turns the dump off on purpose (no warning). Once a
+#      dump has worked, a missing service is a failure (1). Also
 #      (#837) when a file of the runner's checkout cannot be read by this user: it is left out, the WARNING names
 #      it and the fix (sudo ./scripts/install_runner.sh --fix-perms --user <runner user>), up to the third day in a
 #      row, which is exit 1 (audit 4 O-12, #1271);
@@ -44,17 +56,21 @@
 #      mark ($KAIBOT_BACKUP_DIR/.offbox-ok: the day and the folder); with the mark, "not set up" (iCloud Drive
 #      signed out, the key file gone) is exit 1, a failure, not a nightly note;
 #   1  a real failure: the off-box copy is set up (KAIBOT_BACKUP_OFFBOX_DIR named, or iCloud Drive and a key) and
-#      could not be written (no key, a key inside a checkout, the disk not mounted, no access), the dump is set up and
+#      could not be written (no key, a key inside a checkout, the disk not mounted, no access), the disk is nearly full, the dump is set up and
 #      failed (no pg_dump, cannot connect, a pg_dump older than the server), or the archive itself failed. The local
-#      archive is kept either way. Also (O-3, #1551): the copy read back is not the size written; or the off-box
+#      archive is kept when its off-box copy is not there. Also (O-3, #1551): the copy read back is not the size written; or the off-box
 #      folder is iCloud Drive and `brctl quota` says less than twice the copy's size is left (a full iCloud keeps
 #      every copy on this Mac's disk only, and the copy would still look written).
+#      Also: started in a copy of the repository that is not the engine's (no journal here, one in the engine's place):
+#      refused, nothing is written. Its archive would be the newest one and hold no journal.
 # The newest 3 off-box copies are never pruned, whatever their age (O-3: copies that stopped syncing).
 set -euo pipefail
-cd "$(dirname "$0")/.."
+SELF="$(cd "$(dirname "$0")" && pwd -P)"  # this script's own folder: its helper files come from here
+cd "${KAIBOT_ENGINE_CHECKOUT:-$(dirname "$0")/..}"  # named: another copy of the scripts backs up the engine's checkout
 REPO="$(pwd -P)"
 ENV_FILE="${KAIBOT_ENV_FILE:-$HOME/Projects/kaibot-secrets/.env}"
-RUNNER="${KAIBOT_RUNNER_CHECKOUT:-$HOME/Projects/kaibot-runner}"
+RUNNER="${KAIBOT_RUNNER_CHECKOUT:-$HOME/Library/Kaibo/runner}"  # after the move (docs/ops/one_kaibo_folder.md)
+[ -n "${KAIBOT_RUNNER_CHECKOUT:-}" ] || [ -d "$RUNNER" ] || RUNNER="$HOME/Projects/kaibot-runner"
 # #837: once the runner is a daemon of its own user (install_runner.sh --daemon), its checkout is the daemon's
 RUNNER_DAEMON="${KAIBOT_RUNNER_DAEMON_PLIST:-/Library/LaunchDaemons/com.kaibot.research-runner.plist}"
 if [ -z "${KAIBOT_RUNNER_CHECKOUT:-}" ] && [ -f "$RUNNER_DAEMON" ] && command -v plutil >/dev/null 2>&1; then
@@ -79,10 +95,11 @@ setting() {  # setting NAME DEFAULT
   printf '%s\n' "$v"
 }
 DEST="$(setting KAIBOT_BACKUP_DIR "$HOME/Projects/kaibot-backups")"
-KEEP="$(setting KAIBOT_BACKUP_KEEP_DAYS 30)"
+KEEP="$(setting KAIBOT_BACKUP_KEEP_DAYS "")"  # unset: none once the off-box copy is written, else 5 days
+MIN_FREE_GB="$(setting KAIBOT_BACKUP_MIN_FREE_GB 5)"
 OFFBOX="$(setting KAIBOT_BACKUP_OFFBOX_DIR "")"
 ICLOUD="$HOME/Library/Mobile Documents/com~apple~CloudDocs"
-OFFBOX_KEEP="$(setting KAIBOT_BACKUP_OFFBOX_KEEP_DAYS 14)"
+OFFBOX_KEEP="$(setting KAIBOT_BACKUP_OFFBOX_KEEP_DAYS 10)"
 AGE_RCPT="$(setting KAIBOT_BACKUP_AGE_RECIPIENTS "$HOME/Projects/kaibot-secrets/backup_age_recipients.txt")"
 PASSFILE="$(setting KAIBOT_BACKUP_PASSFILE "$HOME/Projects/kaibot-secrets/backup.pass")"
 # #890: the off-box copy is the default; iCloud Drive when nothing else is named. It counts as set up when the
@@ -108,12 +125,9 @@ One-time setup of the encrypted off-box copy (docs/ops/backup_restore.md). Nothi
 
 1. A key pair with age (recommended: only the PUBLIC key stays on this Mac):
      brew install age
-     mkdir -p ~/Projects/kaibot-secrets && chmod 700 ~/Projects/kaibot-secrets
-     age-keygen -o /tmp/kaibot-backup.agekey        # prints "Public key: age1..."
-     age-keygen -y /tmp/kaibot-backup.agekey > ~/Projects/kaibot-secrets/backup_age_recipients.txt
-   Put the whole of /tmp/kaibot-backup.agekey (the line AGE-SECRET-KEY-1...) in your password manager AND on a USB
-   stick kept away from the Mac, then delete it here:
-     rm -P /tmp/kaibot-backup.agekey
+     ./scripts/backup_new_key.sh
+   It puts the private key on the clipboard for the Passwords app, asks for it back to prove it is saved, and only
+   then writes the public key to ~/Projects/kaibot-secrets/backup_age_recipients.txt. No file holds the private key.
    Without age: an openssl passphrase (then the key does stay on the Mac; keep a second copy off it too):
      openssl rand -base64 48 > ~/Projects/kaibot-secrets/backup.pass && chmod 600 ~/Projects/kaibot-secrets/backup.pass
 2. Choose the folder and add it to $ENV_FILE (one line; quotes because of the spaces). Without the line, iCloud
@@ -122,11 +136,11 @@ One-time setup of the encrypted off-box copy (docs/ops/backup_restore.md). Nothi
    folder is named, a copy that cannot be written FAILS the nightly backup:
      iCloud Drive:  KAIBOT_BACKUP_OFFBOX_DIR="~/Library/Mobile Documents/com~apple~CloudDocs/kaibot-backups"
      external disk: KAIBOT_BACKUP_OFFBOX_DIR="/Volumes/<disk name>/kaibot-backups"
-   Optional: KAIBOT_BACKUP_OFFBOX_KEEP_DAYS=14 (iCloud's free 5 GB fills up at about 30 copies of a large data/).
+   Optional: KAIBOT_BACKUP_OFFBOX_KEEP_DAYS=10 (10 copies of 400 MB are 4 GB of iCloud Drive).
 3. Once by hand in Terminal (macOS may ask to allow access to iCloud Drive or the disk; allow it):
      ./scripts/backup_local.sh
-4. The restore drill, with the key from the USB stick (the encrypted copy, into a temporary folder):
-     ./scripts/restore_drill.sh --offbox --identity /Volumes/<usb>/kaibot-backup.agekey
+4. The restore drill (the encrypted copy, into a temporary folder); it asks for the key, unseen:
+     ./scripts/restore_drill.sh --offbox --ask-key
 5. A second copy of the secrets off the Mac (they are never in a backup): docs/ops/backup_restore.md, "Secrets".
 6. The database dump (Supabase's free plan keeps no backup): pg_dump (brew install libpq) and a libpq service with
    its password in ~/.pgpass. The migration record check's service (KAIBOT_MIGRATIONS_PGSERVICE, #888) is used when
@@ -140,6 +154,9 @@ EOF
   exit 0
 fi
 
+# O8-4 (#2042): each reason for exit 1 as one word, for the nightly job's result on the dashboard
+why() { [ -z "${KAIBOT_BACKUP_WHY_FILE:-}" ] || echo "$1" >> "$KAIBOT_BACKUP_WHY_FILE" 2>/dev/null || true; }
+
 inside() {  # inside PATH DIR: PATH is DIR or below it (both made absolute; a missing PATH uses its folder)
   local p="$1" d="$2" pd
   [ -d "$d" ] || return 1
@@ -149,9 +166,30 @@ inside() {  # inside PATH DIR: PATH is DIR or below it (both made absolute; a mi
   return 1
 }
 
+# From another copy of the repository the engine's checkout has to be named: that archive would have no journal, and be
+# the newest, which the drill and a restore take first
+if [ ! -f data/live/journal.sqlite ]; then
+  for e in Projects/kaibot Library/Kaibo/engine; do
+    [ -f "$HOME/$e/data/live/journal.sqlite" ] || continue
+    echo "backup REFUSED: $REPO is not the engine's folder (it has no data/live/journal.sqlite). Nothing was written." \
+         "Use this command:" >&2
+    echo "KAIBOT_ENGINE_CHECKOUT=~/$e ./scripts/backup_local.sh" >&2
+    exit 1
+  done
+fi
+
 STAMP="$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$DEST"
-STAGE="$(mktemp -d)"; trap 'rm -rf "$STAGE"' EXIT
+find -H "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz.part' -type f -mmin +720 -delete  # cut short on an earlier night
+case "$MIN_FREE_GB" in ""|*[!0-9]*) MIN_FREE_GB=5 ;; esac
+FREE_KB="$(df -Pk "$DEST" | awk 'END {print $4}')"
+if [ "${FREE_KB:-0}" -lt $((10#$MIN_FREE_GB * 1048576)) ]; then  # 24 Dec 2026: a full disk cut the off-box copy short
+  echo "backup FAILED: $((${FREE_KB:-0} / 1048576)) GB free on this disk, $MIN_FREE_GB are needed; nothing was written or deleted." \
+       "Local archives take $(du -sh "$DEST/" 2>/dev/null | cut -f1) in $DEST" >&2
+  why archive
+  exit 1
+fi
+STAGE="$(mktemp -d)"; COPYING=""; trap 'rm -rf "$STAGE"; [ -z "$COPYING" ] || rm -f "$COPYING"' EXIT
 B="$STAGE/kaibot"
 mkdir -p "$B/data"
 
@@ -205,6 +243,26 @@ else
   echo "backup: WARNING no runner checkout at $RUNNER (KAIBOT_RUNNER_CHECKOUT): its research stores are not in this archive"
 fi
 
+# the registry left behind in this user's home by the runner's move (#837; above): kept until someone merges it. Its
+# folder is ~/Projects/kaibot-runner, and ~/Library/Kaibo/runner after the move to one folder (#2114)
+OLD_KEPT="" OLD_MARK="$DEST/.runner-old-kept" OLD_RC=0  # the mark: the day, the rows and the file of the last one kept
+for o in "$HOME/Projects/kaibot-runner" "$HOME/Library/Kaibo/runner"; do
+  f="$o/data/trials.jsonl"
+  if [ -f "$f" ] && [ ! -L "$f" ] && ! [ "$o" -ef "$RUNNER" ] && ! cmp -s "$f" data/trials.jsonl; then
+    to="runner-old/data/trials.jsonl"
+    [ -z "$OLD_KEPT" ] || to="runner-old/data/trials-2.jsonl"  # both places: neither is dropped
+    mkdir -p "$B/runner-old/data"; cp -p "$f" "$B/$to"
+    OLD_KEPT="$(date +%F) $(wc -l < "$f" | tr -d ' ') $f"
+    echo "backup: note: the runner's old registry $f ($(wc -l < "$f" | tr -d ' ') rows) is not the live one: kept as $to"
+  fi
+done
+if [ -z "$OLD_KEPT" ] && [ -s "$OLD_MARK" ]; then
+  OLD_RC=3
+  echo "backup: WARNING the runner's old registry is GONE and not in this archive: $(cut -d ' ' -f 3- "$OLD_MARK")" \
+       "($(cut -d ' ' -f 2 "$OLD_MARK") rows). The archives until $(cut -d ' ' -f 1 "$OLD_MARK") have it as runner-old/;" \
+       "off-box copies are deleted after $OFFBOX_KEEP days, so put it back from one now. If it was merged on purpose, delete $OLD_MARK"
+fi
+
 # the research runner's state
 if [ -d "$RUNNER/data/runner" ] && [ ! -x "$RUNNER/data/runner" ]; then echo "data/runner/" >> "$RUNNER_SKIP"
 elif [ -e "$RUNNER/data/runner/done.json" ]; then runner_cp runner/done.json; fi
@@ -226,7 +284,7 @@ if [ -s "$RUNNER_SKIP" ]; then
        "sudo ./scripts/install_runner.sh --fix-perms --user $(ls -ld "$RUNNER" | awk '{print $3}')" \
        "(or sudo ./scripts/install_runner.sh --daemon --user <runner user> again); the rest of the archive is kept"
   if [ "$runner_days" -ge "$RUNNER_DAYS_MAX" ]; then
-    RUNNER_RC=1
+    RUNNER_RC=1; why runner
     echo "backup FAILED: the runner's checkout has had unreadable paths on $runner_days days in a row (since" \
          "$(head -n 1 "$RUNNER_DAYS_FILE")): its research stores are missing from every archive since; make the fix above" >&2
   fi
@@ -247,7 +305,7 @@ dump_db() {
          PGSERVICE="$PGSVC" PGCONNECT_TIMEOUT=20 PGOPTIONS='-c default_transaction_read_only=on' \
            pg_dump "${opts[@]}" --table=supabase_migrations.schema_migrations </dev/null
        } 2>"$STAGE/pg_dump.err" | gzip -9 > "$out"; then
-    rm -f "$out"; DB_FAIL="pg_dump failed: $(grep -m1 -i error "$STAGE/pg_dump.err" | cut -c1-200)"; return
+    rm -f "$out"; DB_FAIL="pg_dump failed: $(grep -m1 -i error "$STAGE/pg_dump.err" | cut -c1-200 || true)"; return
   fi
   if [ -f "$AGE_RCPT" ]; then  # encrypted in the archive too: no plain rows on this Mac
     command -v age >/dev/null 2>&1 || { rm -f "$out"; DB_FAIL="$AGE_RCPT is set up but age is not installed"; return; }
@@ -258,6 +316,8 @@ dump_db() {
   dump_extra
 }
 # Audit 6 O-4 (#1552): what a restore needs beyond kaibot and public, each as SQL that loads into a new project:
+#   supabase/rights.sql.gz[.age] who may do what (audit 8 O8-3, #2041; scripts/backup_rights.sql): the dump holds no
+#                                grant, and without them the engine cannot write and anon may call every function;
 #   supabase/cron.sql.gz[.age]   the kaibot* pg_cron jobs (cron.schedule lines; the dead-man runs on them);
 #   supabase/auth.sql.gz.age     auth.users and auth.identities rows (e-mails, password hashes): ONLY age-encrypted;
 #   supabase/vault.sql.gz.age    every Vault secret as vault.create_secret(...): ONLY age-encrypted.
@@ -286,7 +346,13 @@ extra_part() {  # extra_part NAME SECRET QUERY...: supabase/NAME.sql.gz (.age wh
   echo "backup: database dump supabase/$(basename "$out")"
 }
 dump_extra() {
-  command -v psql >/dev/null 2>&1 || { echo "backup: note: no psql: the cron, auth and Vault parts are not in the dump"; return 0; }
+  command -v psql >/dev/null 2>&1 || { echo "backup: note: no psql: the cron, auth and Vault parts are not in the dump"
+    DB_FAIL="no psql, so no rights part: a database restored from this dump has no grants (brew install libpq)"; return 0; }
+  # O8-3: any role can read the catalogs, so a rights part that is not there is a fault, not a missing permission
+  local rights; rights="$(cat "$SELF/backup_rights.sql" 2>/dev/null || true)"
+  [ -z "$rights" ] || extra_part rights 0 "$rights"
+  [ -n "$(find "$B/supabase" -name 'rights.sql.gz*' -size +0 2>/dev/null)" ] ||
+    DB_FAIL="the rights part could not be written: a database restored from this dump has no grants (scripts/backup_rights.sql)"
   extra_part cron 0 "select format('select cron.schedule(%L, %L, %L);', jobname, schedule, command)
       || case when coalesce((to_jsonb(j)->>'active')::boolean, true) then ''
               else format(E'\nupdate cron.job set active = false where jobname = %L;', jobname) end
@@ -320,25 +386,53 @@ if command -v shasum >/dev/null 2>&1; then SHA=(shasum -a 256); else SHA=(sha256
 mv "$STAGE/MANIFEST.sha256" "$B/MANIFEST.sha256"
 
 ARCHIVE="$DEST/kaibot-$STAMP.tar.gz"
+find -H "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz.part' -type f -mmin +720 -delete  # cut short on an earlier night
 # COPYFILE_DISABLE: macOS tar would add ._* files for extended attributes, which the manifest does not list
-COPYFILE_DISABLE=1 tar -czf "$ARCHIVE.part" -C "$STAGE" kaibot && mv "$ARCHIVE.part" "$ARCHIVE"
-find "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz' -type f -mtime +"$KEEP" -print -delete | sed 's/^/deleted old backup: /'
+# Not `tar && mv`: `set -e` does not stop there, so a full disk went on to delete old archives (audit 8, round 11)
+if ! COPYFILE_DISABLE=1 tar -czf "$ARCHIVE.part" -C "$STAGE" kaibot || ! mv "$ARCHIVE.part" "$ARCHIVE"; then
+  rm -f "$ARCHIVE.part"
+  echo "backup FAILED: the archive could not be written in $DEST ($(df -h "$DEST" | awk 'END {print $4}') free);" \
+       "no old backup was deleted" >&2
+  why archive
+  exit 1
+fi
+# A lost database setting must not count as "never set up": the copies with a dump would age out behind a warning
+DB_MARK="$DEST/.db-ok"  # the last archive with a database dump (the day)
+if [ -n "$DB_WARN" ] && [ -s "$DB_MARK" ]; then
+  DB_FAIL="$DB_WARN; it worked until $(cat "$DB_MARK" 2>/dev/null || echo "an unknown day"). If it was given up on purpose, set KAIBOT_BACKUP_DB=0"; DB_WARN=""
+fi
+[ -n "$DB_FAIL$DB_WARN" ] || [ ! -d "$B/supabase" ] || date +%F > "$DB_MARK" || echo "backup: note: cannot write $DB_MARK"
+[ -z "$OLD_KEPT" ] || printf '%s\n' "$OLD_KEPT" > "$OLD_MARK" || echo "backup: note: cannot write $OLD_MARK"
+# not without a database dump: an old archive here may hold the newest one (audit 8, round 13)
+[ -n "$DB_FAIL" ] ||
+  find -H "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz' -type f -mtime +"${KEEP:-5}" -print -delete | sed 's/^/deleted old backup: /' ||
+  echo "backup: note: the clean-up of $DEST is not complete"
 echo "backup: $ARCHIVE ($(du -h "$ARCHIVE" | cut -f1), $(($(wc -l < "$B/MANIFEST.sha256"))) files);" \
-     "$(find "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz' | wc -l | tr -d ' ') kept"
+     "$(find -H "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz' | wc -l | tr -d ' ') kept"
 
 # the encrypted off-box copy
 DB_RC=0
-if [ -n "$DB_FAIL" ]; then echo "database dump FAILED: $DB_FAIL" >&2; DB_RC=1; fi
+if [ -n "$DB_FAIL" ]; then echo "database dump FAILED: $DB_FAIL" >&2; DB_RC=1; why database; fi
 if [ -n "$DB_WARN" ]; then echo "backup: WARNING $DB_WARN"; DB_RC=3; fi
 [ "$DB_RC" != 0 ] || DB_RC="$RUNNER_RC"  # #837: a runner store this user cannot read is a warning, not a failure
+[ "$DB_RC" != 0 ] || DB_RC="$OLD_RC"
 [ "$RUNNER_RC" != 1 ] || DB_RC=1  # O-12: ... until its third day in a row (above)
-offbox_fail() { echo "off-box copy FAILED: $*" >&2; exit 1; }
+offbox_fail() { echo "off-box copy FAILED: $*" >&2; why "${OFFBOX_WHY:-offbox}"; exit 1; }
+# O8-4 (#2042): macOS lets a job of launchd into iCloud Drive or onto a disk only when /bin/bash may; Terminal's own
+# permission does not count, so the copy works by hand and fails every night with "Operation not permitted"
+offbox_denied() {
+  OFFBOX_WHY=offbox_permission offbox_fail "macOS does not let this job write to $OFFBOX ($1). The archive is on this" \
+    "Mac only. To allow it, once: System Settings > Privacy & Security > Full Disk Access, press +, then Cmd+Shift+G," \
+    "type /bin/bash, Open, and switch bash on. Then test it as the nightly job runs it, not from Terminal:" \
+    "launchctl kickstart gui/$(id -u)/com.kaibot.daily, and read the last lines of $SVC_LOGS/daily.log"
+}
 OK_MARK="$DEST/.offbox-ok"  # O-3 (#1551): an off-box copy has been written before (the day and the folder)
 if [ -n "$NOT_SET_UP" ]; then  # #890 follow-up: a warning, not a failure, until the owner sets it up
   if [ -s "$OK_MARK" ]; then  # O-3: it worked before; losing it is a failure, never a nightly note
     echo "off-box copy FAILED: it was written until $(cut -d ' ' -f 1 "$OK_MARK") (to $(cut -d ' ' -f 2- "$OK_MARK"))" \
          "and is not set up any more: $NOT_SET_UP; the archive above stays on this Mac only. Sign in to iCloud" \
          "Drive again or put the key back (docs/ops/backup_restore.md); if it was given up on purpose, delete $OK_MARK" >&2
+    why offbox
     exit 1
   fi
   echo "backup: WARNING no off-box copy, not set up: $NOT_SET_UP; the archive above stays on this Mac only" \
@@ -355,7 +449,18 @@ done
 for c in "$REPO" "$RUNNER"; do
   if inside "$OFFBOX/x" "$c"; then offbox_fail "the off-box folder $OFFBOX is inside the checkout $c"; fi
 done
-mkdir -p "$OFFBOX" 2>/dev/null || offbox_fail "cannot make $OFFBOX (disk not mounted, or no access: docs/ops/backup_restore.md)"
+if ! err="$(mkdir -p "$OFFBOX" 2>&1)"; then
+  case "$err" in *"not permitted"*) offbox_denied "Operation not permitted" ;; esac
+  offbox_fail "cannot make $OFFBOX (disk not mounted, or no access: docs/ops/backup_restore.md)"
+fi
+PROBE="$OFFBOX/.kaibot-write-test.part"
+if ! err="$( { : > "$PROBE"; } 2>&1)"; then
+  case "$err" in
+    *"not permitted"*) offbox_denied "Operation not permitted" ;;
+    *) offbox_fail "cannot write in $OFFBOX: ${err##*: }" ;;
+  esac
+fi
+rm -f "$PROBE" || true
 if [ -f "$AGE_RCPT" ]; then
   command -v age >/dev/null 2>&1 || offbox_fail "$AGE_RCPT is set up but age is not installed (brew install age)"
   OUT="$OFFBOX/kaibot-$STAMP.tar.gz.age"
@@ -368,10 +473,40 @@ else
   offbox_fail "no key: neither $AGE_RCPT nor $PASSFILE exists (./scripts/backup_local.sh --setup); nothing is copied in plain"
 fi
 WROTE="$(wc -c < "$OUT.part" | tr -d ' ')"
-mv "$OUT.part" "$OUT" || offbox_fail "cannot write $OUT"
-# O-3 (#1551): the copy is read back (its size); then, for iCloud Drive, its room: a full iCloud uploads nothing
-[ "$(wc -c < "$OUT" 2>/dev/null | tr -d ' ')" = "$WROTE" ] && [ "$WROTE" -gt 0 ] ||
-  offbox_fail "$OUT reads back as $(wc -c < "$OUT" 2>/dev/null | tr -d ' ' || echo 0) bytes, $WROTE were written"
+SIZE="$(wc -c < "$ARCHIVE" 2>/dev/null | tr -d ' ')" || offbox_fail "$ARCHIVE went away while it was copied (a second backup at the same time?)"
+# macOS refused this rename in iCloud Drive on 9 nights ("Operation not permitted") although the file had just been
+# written there: tried again, then copied. A copy without its name is never found by the drill, nor pruned
+for try in 1 2 3; do
+  mv -f "$OUT.part" "$OUT" 2>/dev/null && break
+  [ "$try" = 3 ] || { sleep "${KAIBOT_BACKUP_RETRY_S:-5}"; continue; }
+  COPYING="$OUT"  # cut short, it must not stand there under a whole copy's name (the EXIT trap)
+  if ! { cp "$OUT.part" "$OUT" && cmp -s "$OUT.part" "$OUT"; }; then
+    rm -f "$OUT" "$OUT.part" || true
+    offbox_fail "cannot write $OUT: it can be neither renamed nor copied from $(basename "$OUT.part")"
+  fi
+  COPYING=""
+  rm -f "$OUT.part" || true
+  echo "backup: note: $(basename "$OUT") could not be renamed in $OFFBOX, so it was copied"
+done
+# O-3 (#1551): the copy is read back (its size). An encrypted file is always larger than what is in it
+[ "$(wc -c < "$OUT" 2>/dev/null | tr -d ' ')" = "$WROTE" ] && [ "$WROTE" -gt "$SIZE" ] ||
+  offbox_fail "$OUT reads back as $(wc -c < "$OUT" 2>/dev/null | tr -d ' ' || echo 0) bytes, $WROTE were written for an archive of $SIZE"
+# prune by age, never the newest 3 (O-3: copies that stopped syncing must not all age out)
+NL='
+'
+NEWEST="$(cd "$OFFBOX" && ls -1t -- kaibot-*.tar.gz.age kaibot-*.tar.gz.enc 2>/dev/null | head -n 3 || true)"
+find -H "$OFFBOX" -maxdepth 1 -type f \( -name 'kaibot-*.tar.gz.age' -o -name 'kaibot-*.tar.gz.enc' \) \
+  -mtime +"$OFFBOX_KEEP" -print | while IFS= read -r f; do
+    [ -z "$DB_FAIL" ] || continue  # this archive has no database: every copy that may have one stays
+    case "$NL$NEWEST$NL" in *"$NL$(basename "$f")$NL"*) continue ;; esac
+    if rm -f "$f"; then echo "deleted old off-box copy: $f"; else echo "backup: note: cannot delete $f"; fi
+  done || echo "backup: note: the clean-up of $OFFBOX is not complete"
+# a copy that never got its name (a refused rename, a run cut short): a newer whole copy is there now
+find -H "$OFFBOX" -maxdepth 1 -type f -name 'kaibot-*.part' -mmin +720 -print | while IFS= read -r f; do
+  [ -z "$DB_FAIL" ] || continue
+  if rm -f "$f"; then echo "deleted unfinished off-box copy: $f"; else echo "backup: note: cannot delete $f"; fi
+done || echo "backup: note: the clean-up of $OFFBOX is not complete"
+# after the clean-up, so that a nearly full iCloud frees itself
 case "$OFFBOX" in
   *"com~apple~CloudDocs"*)
     if command -v brctl >/dev/null 2>&1; then
@@ -388,14 +523,23 @@ case "$OFFBOX" in
     ;;
 esac
 mkdir -p "$DEST" && printf '%s %s\n' "$(date +%F)" "$OFFBOX" > "$OK_MARK"
-# prune by age, never the newest 3 (O-3: copies that stopped syncing must not all age out)
-NL='
-'
-NEWEST="$(cd "$OFFBOX" && ls -1t -- kaibot-*.tar.gz.age kaibot-*.tar.gz.enc 2>/dev/null | head -n 3 || true)"
-find "$OFFBOX" -maxdepth 1 -type f \( -name 'kaibot-*.tar.gz.age' -o -name 'kaibot-*.tar.gz.enc' \) \
-  -mtime +"$OFFBOX_KEEP" -print | while IFS= read -r f; do
-    case "$NL$NEWEST$NL" in *"$NL$(basename "$f")$NL"*) continue ;; esac
-    rm -f "$f" && echo "deleted old off-box copy: $f"
-  done
+# in iCloud Drive the earlier copies need not stay on this disk too (macOS refuses one that is not uploaded yet)
+if [ -n "$OFFBOX_DEFAULT" ] || [[ "$OFFBOX" == *"com~apple~CloudDocs"* ]]; then
+  if command -v brctl >/dev/null 2>&1; then
+    for f in "$OFFBOX"/kaibot-*.tar.gz.age "$OFFBOX"/kaibot-*.tar.gz.enc; do
+      [ "$f" = "$OUT" ] || [ ! -f "$f" ] || brctl evict "$f" >/dev/null 2>&1 || true
+    done
+  fi
+fi
+if [ -z "$KEEP" ]; then
+  if [ -n "$DB_FAIL" ]; then
+    rm -f "$ARCHIVE"
+    echo "local archive deleted: the backup is $OUT; earlier ones here stay, they may hold the newest database dump"
+  else
+    find -H "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz' -type f ! -newer "$ARCHIVE" -delete ||  # not a later run's
+      echo "backup: note: the clean-up of $DEST is not complete"
+    echo "local archives deleted: the backup is $OUT"
+  fi
+fi
 echo "off-box copy: $OUT ($(du -h "$OUT" | cut -f1))"
 exit "$DB_RC"

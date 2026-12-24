@@ -9,10 +9,10 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount, reducedMotionOn, unmount } from "./a11y/dom";
 import { ctxFor, paperRun } from "./pages/testkit";
-import { RuleScreen } from "./pages/RuleScreen";
+import { useLocation, useNavigate } from "react-router-dom";
+import { ThemeLists } from "./components/ThemePick";
 import { StockLists } from "./pages/StockLists";
 import { freeName, themeBlocker, themeListName, themeUnion } from "./lib/themelists";
-import { LIST_MIN } from "./lib/rules";
 
 const THEMES = {
   chips: { label: "AI chips", symbols: ["NVDA", "AMD", "AVGO", "QCOM", "TXN", "INTC", "MU", "ARM", "BADX"] },
@@ -22,7 +22,7 @@ const THEMES = {
 
 const db = vi.hoisted(() => ({
   lists: [] as { id: number; name: string; symbols: { symbol: string; status: string; in_catalogue?: boolean }[]; updated_at: string }[],
-  saves: [] as { name: string; symbols: string[] }[], rules: [] as Record<string, unknown>[], ruleSaves: [] as Record<string, unknown>[],
+  hold: null as Promise<void> | null, saves: [] as { name: string; symbols: string[] }[], rules: [] as Record<string, unknown>[], ruleSaves: [] as Record<string, unknown>[],
 }));
 vi.mock("./lib/api", async () => {
   const kit = await import("./pages/testkit-api");
@@ -35,7 +35,7 @@ vi.mock("./lib/api", async () => {
       : { symbol, status: "accepted", reason: null, in_catalogue: true }),
     runTickerCheck: async () => null,
     saveTickerList: async (name: string, symbols: string[]) => {
-      db.saves.push({ name, symbols });
+      db.saves.push({ name, symbols }); if (db.hold) await db.hold;
       const old = db.lists.find((l) => l.name === name);
       const row = { id: old?.id ?? 100 + db.lists.length, name, updated_at: `t${db.saves.length}`,
         symbols: symbols.map((s) => ({ symbol: s, status: "accepted", in_catalogue: true })) };
@@ -61,9 +61,7 @@ vi.mock("./lib/rulesRpc", () => ({ rulesRpc: {
 
 const ctx = ctxFor(paperRun({ level: "balanced" }));
 const page = () => (document.body.textContent ?? "").replace(/\s+/g, " ");
-const byLabel = (role: string, name: string) => [...document.querySelectorAll<HTMLElement>(`[role="${role}"]`)].find((b) => b.getAttribute("aria-label") === name);
 const button = (text: string | RegExp) => [...document.querySelectorAll("button")].find((b) => (typeof text === "string" ? b.textContent?.trim() === text : text.test(b.textContent ?? "")));
-const tile = (label: string) => [...document.querySelectorAll<HTMLButtonElement>("button[aria-pressed]")].find((b) => b.textContent?.includes(label));
 const settle = (ms = 0) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
 const click = (el: HTMLElement | undefined) => act(async () => { if (!el) throw new Error("not found"); el.click(); });
 
@@ -94,56 +92,34 @@ describe("themes as lists (lib)", () => {
   });
 });
 
-describe("a theme list made in the builder opens in Stock lists", () => {
-  it("builder: theme > check > save as list > the rule picks from it; then Stock lists opens it", async () => {
-    await mount(<RuleScreen />, { ctx, path: "/rule/rules/new", route: "/rule/rules/:id" });
-    await settle();
-    expect(page()).toContain("Which stocks the rule may buy. Nothing is bought until the rule passes its test and you confirm it.");
-    await click(byLabel("radio", "A theme"));
-    await settle();
-    expect(tile("AI chips")).toBeTruthy();
-    expect(button("Save as a list")?.disabled).toBe(true);
-    await click(tile("AI chips"));
-    await click(tile("Cloud"));
-    await settle(20);
-    // the stocks are shown, checked, before anything is saved; the refused one with its reason
-    expect(page()).toContain("Stocks in Theme: AI chips + Cloud");
-    expect(page()).toContain("19 accepted · 1 refused");
-    expect(page()).toContain("not tradable at the broker");
-    expect(db.saves).toHaveLength(0);
-    expect(page()).toContain("Saves 19 checked stocks as “Theme: AI chips + Cloud”; 1 refused is left out.");
-    await click(button("Save as a list"));
-    await settle(20);
-    expect(db.saves).toEqual([{ name: "Theme: AI chips + Cloud", symbols: expect.not.arrayContaining(["BADX"]) }]);
-    expect(db.saves[0].symbols).toHaveLength(19);
-    // the rule now picks from that list, by its id
-    expect(byLabel("radio", "One of my lists")?.getAttribute("aria-checked")).toBe("true");
-    expect(page()).toContain("Saved as your list “Theme: AI chips + Cloud”.");
-    const edit = [...document.querySelectorAll("a")].find((a) => a.textContent?.includes("Edit it in My lists"));
-    expect(edit?.getAttribute("href")).toBe("/rule/lists?list=Theme%3A%20AI%20chips%20%2B%20Cloud");
-    // B7-12 (#1629): a new rule is stored once it says what it looks for
-    await click(button(/Calmest/));
-    await settle(900);
-    const last = db.ruleSaves.at(-1) as { universe: unknown } | undefined;
-    expect(last?.universe).toEqual({ kind: "list", list_id: 100 });
-    await unmount();
-
-    // Stock lists, from the link: the theme list is open in the editor, like any list
-    await mount(<StockLists />, { ctx, path: "/rule/lists?list=Theme%3A%20AI%20chips%20%2B%20Cloud", route: "/rule/lists" });
-    await settle(20);
-    expect((document.getElementById("ml-name") as HTMLInputElement).value).toBe("Theme: AI chips + Cloud");
-    expect(byLabel("radio", "Theme: AI chips + Cloud: " + db.saves[0].symbols.join(", "))?.getAttribute("aria-checked")).toBe("true");
-    expect(document.querySelector('[aria-label="Remove NVDA"]')).toBeTruthy();
-    expect(page()).toContain("A list or a theme picks which stocks a rule may buy.");
-    expect(page()).not.toMatch(/do not affect trading/i);
-  });
-
+describe("a theme in Stock lists", () => {
   it("Stock lists: a theme saved there never overwrites a list of the same name", async () => {
     db.lists = [{ id: 7, name: "Theme: Banks", updated_at: "x", symbols: [{ symbol: "WFC", status: "accepted", in_catalogue: true }] }];
     await mount(<StockLists />, { ctx, path: "/rule/lists?themes=1", route: "/rule/lists" });
     await settle(10);
-    await click(tile("Banks"));
+    // #1943: in Rules › Lists a tap opens the theme's stocks; "Add to my pick" is in the sheet
+    const opener = document.getElementById("sl-th-banks")!;
+    expect(opener.textContent).toMatch(/^Banks.*2 stocks\. See its stocks$/); // named by its own words
+    await click(opener);
+    await settle(150);
+    const sheet = () => document.querySelector<HTMLElement>("[role=dialog]")!;
+    expect([...sheet().querySelectorAll(".tp-tiles li")].map((l) => l.querySelector(".num")?.textContent)).toEqual(["JPM", "BAC"]);
+    // the arrows go to the next theme and back; a sector over 40 stocks cannot be added and says why
+    await click(sheet().querySelector<HTMLElement>('[aria-label="Next theme"]')!);
+    expect(sheet().querySelector("h2")?.textContent).not.toBe("Banks");
+    await click(sheet().querySelector<HTMLElement>('[aria-label="Previous theme"]')!);
+    expect(sheet().querySelector("h2")?.textContent).toBe("Banks");
+    await click(sheet().querySelector<HTMLElement>('[aria-label="Previous theme"]')!);
+    await click(sheet().querySelector<HTMLElement>('[aria-label="Previous theme"]')!);
+    await click(sheet().querySelector<HTMLElement>('[aria-label="Previous theme"]')!);
+    expect(sheet().textContent).toMatch(/more than a list holds \(40\)/);
+    expect(button("Add to my pick")?.disabled).toBe(true);
+    for (let i = 0; i < 3; i++) await click(sheet().querySelector<HTMLElement>('[aria-label="Next theme"]')!);
+    await click(button("Add to my pick"));
+    expect(button("Take it out of my pick")).toBeTruthy();
+    await click(button("Done"));
     await settle(20);
+    expect(opener.textContent).toMatch(/2 stocks✓, picked\. See its stocks$/);
     await click(button("Save as a list"));
     await settle(20);
     expect(db.saves.map((s) => s.name)).toEqual(["Theme: Banks (2)"]);
@@ -153,116 +129,84 @@ describe("a theme list made in the builder opens in Stock lists", () => {
   });
 });
 
-// webfix15: the picked themes live in the builder, not in the theme tiles. On a phone the builder shows one field at a
-// time, so "Next" and "Back" unmount field 1; a window that crosses 760 px (a phone turned sideways, a narrowed desktop
-// window, a full-page screenshot) swaps the two layouts. Either way the picked themes were lost and "Save as a list"
-// went back to disabled ("Pick one or more themes") with the theme radio still on.
-function phoneMedia(initial: boolean) {
-  const subs = new Set<() => void>();
-  const state = { phone: initial };
-  window.matchMedia = ((query: string) => ({
-    get matches() { return /max-width: 760px/.test(query) ? state.phone : /prefers-reduced-motion/.test(query); },
-    media: query, onchange: null,
-    addEventListener: (_: string, f: () => void) => { subs.add(f); }, removeEventListener: (_: string, f: () => void) => { subs.delete(f); },
-    addListener() {}, removeListener() {}, dispatchEvent: () => false,
-  })) as unknown as typeof window.matchMedia;
-  return async (phone: boolean) => { state.phone = phone; await act(async () => { subs.forEach((f) => f()); }); };
-}
+describe("audit 8 round 12: an answer that comes late", () => {
+  const goTo = async (to: string) => { await act(async () => { nav(to); }); await settle(20); };
+  let nav: (to: string) => void = () => {};
+  const At = () => { nav = useNavigate(); const l = useLocation(); return <><p id="at">{l.pathname + l.search}</p><StockLists /></>; };
+  const at = () => decodeURIComponent(document.getElementById("at")!.textContent!);
+  const put = (id: string, v: string) => act(async () => { const e = document.getElementById(id) as HTMLInputElement; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(e, v); e.dispatchEvent(new Event("input", { bubbles: true })); });
+  const nameNow = () => (document.getElementById("ml-name") as HTMLInputElement).value;
+  const mine = (name: string, s: string) => ({ id: s.length, name, updated_at: "x", symbols: [{ symbol: s, status: "accepted", in_catalogue: true }] });
+  beforeEach(() => { db.lists = [mine("One", "KO"), mine("Two", "PEP")]; });
+  afterEach(() => { db.hold = null; });
+  const holdSave = () => { let go = () => {}; db.hold = new Promise<void>((r) => { go = r; }); return () => act(async () => { go(); await new Promise((r) => setTimeout(r, 20)); }); };
 
-describe("C7-7 (#1615): ready lists by sector", () => {
-  it("a sector that fits is enough for a rule on its own and saves as 'Sector: …'; a big sector says why it cannot", async () => {
-    await mount(<RuleScreen />, { ctx, path: "/rule/rules/new", route: "/rule/rules/:id" });
-    await settle();
-    await click(byLabel("radio", "A theme"));
-    await settle();
-    expect(page()).toContain("Sectors of the S&P 500");
-    expect(page()).toContain(`Pick a sector, or one or more themes. A rule needs at least ${LIST_MIN} stocks`);
-    const tech = tile("Information Technology")!;
-    expect(tech.disabled).toBe(true);
-    expect(tech.textContent).toMatch(/\d+ stocks: more than a list holds \(40\)/);
-    const util = tile("Utilities")!;
-    expect(util.textContent).toMatch(/\d+ stocks · enough for a rule/);
-    await click(util);
-    await settle(20);
-    expect(page()).toContain("Stocks in Sector: Utilities");
-    await click(button("Save as a list"));
-    await settle(20);
-    expect(db.saves[0].name).toBe("Sector: Utilities");
-    expect(db.saves[0].symbols.length).toBeGreaterThanOrEqual(20);
-    expect(db.saves[0].symbols).toContain("NEE");
+  it("a list renamed, left, and changed again before its save landed: its row opens it, with what was typed", async () => {
+    await mount(<At />, { ctx, path: "/rule/lists?list=One", route: "/rule/lists" }); await settle(20);
+    await put("ml-name", "Uno"); const answer = holdSave();
+    await click(button(/^Save/)); await put("ml-name", "Uno b");
+    await goTo("/rule/lists"); await answer();
+    expect(at()).toBe("/rule/lists"); // the late answer opens nothing
+    await goTo("/rule/lists?list=Uno");
+    expect(nameNow()).toBe("Uno b");
+    await goTo("/rule/lists"); await goTo("/rule/lists?list=One");
+    expect(nameNow()).toBe("One");
+  });
+  it("changed before the save landed, and the list of the old name is opened first", async () => {
+    await mount(<At />, { ctx, path: "/rule/lists?list=One", route: "/rule/lists" }); await settle(20);
+    await put("ml-name", "Uno"); const answer = holdSave();
+    await click(button(/^Save/)); await put("ml-name", "Uno b"); await goTo("/rule/lists"); await answer();
+    await goTo("/rule/lists?list=One");
+    expect([at(), nameNow()]).toEqual(["/rule/lists?list=One", "One"]);
+  });
+  it("saved while away: the next opening of a list is the owner's, not the last save's", async () => {
+    await mount(<At />, { ctx, path: "/rule/lists?list=One", route: "/rule/lists" }); await settle(20);
+    await put("ml-name", "Uno"); const answer = holdSave();
+    await click(button(/^Save/)); await goTo("/rule/lists"); await answer();
+    await goTo("/rule/lists?list=One"); // the list it was before, still there
+    expect([at(), nameNow()]).toEqual(["/rule/lists?list=One", "One"]);
+  });
+  it("a theme saved after the owner went on opens nothing", async () => {
+    const saved = vi.fn();
+    await mount(<ThemeLists onSaved={saved} picked={[["banks"], () => {}]} />, { ctx }); await settle(20);
+    const answer = holdSave();
+    await click(button("Save as a list")); await unmount(); await answer();
+    expect(db.saves).toHaveLength(1); expect(saved).not.toHaveBeenCalled();
+  });
+});
+
+describe("#1943: hues and swipes", () => {
+  it("a list takes its main sector's hue, a known theme its parent's, and a swipe needs 44 px sideways", async () => {
+    const { groupLook, hueOf } = await import("./lib/hues");
+    const { swipeStep } = await import("./lib/builderPics");
+    expect(hueOf(["NEE", "SO", "NVDA"])).toBe("hue-XLU");
+    expect(hueOf(["ZQAA"])).toBe("hue-from");
+    expect(groupLook("healthcare", [])).toEqual({ hue: "hue-XLV", icon: "heart" });
+    expect(groupLook("sector:XLE", [])).toEqual({ hue: "hue-XLE", icon: "flame" });
+    expect(groupLook("mine", ["JPM"])).toEqual({ hue: "hue-XLF", icon: "bank" });
+    expect([swipeStep(-60, 10), swipeStep(60, 10), swipeStep(-30, 0), swipeStep(-60, 90)]).toEqual([1, -1, 0, 0]);
   });
 });
 
 describe("C7-13 (#1676): a list says which rules use it", () => {
-  it("on its card and in the editor", async () => {
+  it("in the editor and on its row", async () => {
     db.lists = [{ id: 7, name: "AI core", updated_at: "x", symbols: [{ symbol: "NVDA", status: "accepted", in_catalogue: true }] }];
     db.rules = [{ id: "3", name: "AI leaders", state: "draft", fields: { universe: { kind: "list", list_id: 7, list_name: "AI core" }, signals: ["calm"],
       holds: { top: 10, keep_until_rank: 20 }, cadence: { every: "month" }, filter: "none" } }];
     await mount(<StockLists />, { ctx, path: "/rule/lists?list=AI%20core", route: "/rule/lists" });
     await settle(20); await settle(20);
-    expect(document.querySelector(".kb-lcard-used")?.textContent).toBe("Used by: AI leaders (draft)");
     expect(page()).toContain("Used by: AI leaders (draft). A change here reaches a draft; a frozen rule keeps the list it was tested with.");
-  });
-});
-
-describe("picked themes survive a layout change", () => {
-  async function pickTwo() {
-    await mount(<RuleScreen />, { ctx, path: "/rule/rules/new", route: "/rule/rules/:id" });
-    await settle();
-    await click(byLabel("radio", "A theme"));
-    await settle();
-    await click(tile("AI chips"));
-    await click(tile("Cloud"));
-    await settle(20);
-    expect(button("Save as a list")?.disabled).toBe(false);
-  }
-  const pressed = () => [...document.querySelectorAll<HTMLButtonElement>(".themes-pick button[aria-pressed='true']")].map((b) => b.id);
-
-  it("phone: Next to field 2 and Back keeps the picked themes and the save", async () => {
-    phoneMedia(true);
-    await pickTwo();
-    await click(button(/^Next: Looks for/));
-    await settle();
-    await click(button("Back"));
-    await settle(20);
-    expect(byLabel("radio", "A theme")?.getAttribute("aria-checked")).toBe("true");
-    expect(pressed()).toEqual(["rb-th-chips", "rb-th-cloud"]);
-    expect(page()).toContain("Saves 19 checked stocks as “Theme: AI chips + Cloud”");
-    expect(button("Save as a list")?.disabled).toBe(false);
-    await click(button("Save as a list"));
-    await settle(20);
-    expect(db.saves.map((s) => [s.name, s.symbols.length])).toEqual([["Theme: AI chips + Cloud", 19]]);
-  });
-
-  it("desktop to phone width and back keeps the picked themes and the save", async () => {
-    const set = phoneMedia(false);
-    await pickTwo();
-    await set(true);
-    await settle(20);
-    await set(false);
-    await settle(20);
-    expect(pressed()).toEqual(["rb-th-chips", "rb-th-cloud"]);
-    expect(button("Save as a list")?.disabled).toBe(false);
-  });
-
-  it("choosing another universe and then A theme again starts from no theme", async () => {
-    phoneMedia(false);
-    await pickTwo();
-    await click(byLabel("radio", "A theme"));  // the radio already on: nothing changes
-    await settle();
-    expect(pressed()).toEqual(["rb-th-chips", "rb-th-cloud"]);
-    await click(byLabel("radio", "The S&P 500"));
-    await settle();
-    await click(byLabel("radio", "A theme"));
-    await settle();
-    expect(pressed()).toEqual([]);
-    expect(button("Save as a list")?.disabled).toBe(true);
+    await unmount();
+    await mount(<StockLists />, { ctx, path: "/rule/lists", route: "/rule/lists" });
+    await settle(20); await settle(20);
+    expect(page()).toContain("A list or a theme picks which stocks a rule may buy.");
+    expect(document.querySelector(".rv-used")?.textContent).toBe("Used by: AI leaders (draft)");
   });
 });
 
 describe("N7-4 (#1603): My lists edits saved lists only", () => {
   it("the editor takes no retired draft, stock catalogue or report", async () => {
-    const { useListEditor } = await import("./pages/MyLists");
+    const { useListEditor } = await import("./lib/webLists");
     expect(useListEditor.length).toBe(0);
     const src = (await import("./pages/StockLists.tsx?raw")).default;
     expect(src).not.toMatch(/NO_DRAFT|ConfigBody|StrategyShared/);

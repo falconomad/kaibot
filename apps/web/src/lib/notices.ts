@@ -2,7 +2,7 @@
 // Read-only: kb_market_notices (migration 0035). They inform only; nothing here leads to an order or a setting.
 // Loaded with the Notices chunk only (components/Notices.tsx is lazy), so none of this is in the first load.
 import { supa } from "./api";
-import { ruleName } from "./explain";
+import { ruleName } from "./rulenames";
 import { type Freshness, freshness } from "./freshness";
 import { NAME } from "../brand/brand";
 import { dateWord } from "./fmt";

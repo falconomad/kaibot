@@ -4,6 +4,8 @@ import appCss from "./app.css?raw";
 import posCss from "./pages/positions.css?raw";
 const css = appCss + "\n" + posCss; // Portfolio's own rules load with its chunk
 import { Positions } from "./pages/Positions";
+import { planView } from "./lib/activityview";
+import { day } from "./lib/fmt";
 import { bookLine, lineText, parsePlan, parseSold, reasonText, readingsAsOf, rowTag, sectorText, sellWhen, soldQtyText } from "./lib/multiday";
 import { ctxFor, emptyOverview, paperRun, render, text } from "./pages/testkit";
 import { etToday } from "./lib/derive";
@@ -19,6 +21,11 @@ const planRaw = { rules: [{ rule: "trend_momentum", decided_after_close_of: "202
     { symbol: "NVDA", shares_now: 3, shares_target: 5, action: "resize", why: null, coid: null, state: "planned" },
     { symbol: "AAPL", shares_now: 1, shares_target: 4, action: "buy", why: "rank", coid: "c2", state: "working" },
     { symbol: "BAD", action: "launch" }], skipped: 1, note: null }] };
+
+it("audit 8, round 13: before the sizing the decision names its sales; it never says that it sells nothing", () => {
+  const [p] = parsePlan({ rules: [{ ...planRaw.rules[0], fills_at_close_of: "2026-12-30", orders: [] }] });
+  expect(planView(p).line).toBe("sell XOM · buys are sized on the morning of the send day · orders at the close of Wed 30 Dec");
+});
 
 describe("the shapes", () => {
   it("the stop line: 'The pot is 2.2% below its peak. kaibo ends this rule if it falls 21% below its peak.', only for this run, nothing when absent", () => {
@@ -46,11 +53,13 @@ describe("the shapes", () => {
     expect(readingsAsOf(sellWhen([{ code: "rank", reading: 10, threshold: 54, met: false }]))).toBeNull();
   });
   it("the plan: orders and their state; row tags; a bad order is dropped", () => {
-    const plans = parsePlan(planRaw);
+    const plans = parsePlan(planRaw), send = plans[0].fillsAt!;
     expect(plans[0].orders.map((o) => [o.symbol, o.state])).toEqual([["XOM", "working"], ["NVDA", "planned"], ["AAPL", "working"]]);
-    expect(rowTag(plans, "trend_momentum", "XOM")).toBe("Selling tonight");
-    expect(rowTag(plans, "trend_momentum", "NVDA")).toBe("Adding 2 tonight");
-    expect(rowTag(plans, "trend_momentum", "MSFT")).toBeNull();
+    expect(rowTag(plans, "trend_momentum", "XOM", send)).toBe("Selling tonight");
+    expect(rowTag(plans, "trend_momentum", "NVDA", send)).toBe("Adding 2 tonight");
+    // audit 8, round 13: the evening before the send day it is not "tonight"
+    expect(rowTag(plans, "trend_momentum", "XOM", "2026-01-02")).toBe(`Selling on ${day(send)}`);
+    expect(rowTag(plans, "trend_momentum", "MSFT", send)).toBeNull();
     expect(parsePlan(null)).toEqual([]);
   });
   it("sold holdings and their reason in words; sector 'unknown' reads as not known", () => {
@@ -74,16 +83,15 @@ describe("Positions with #247's data", () => {
     expect(t).toContain("The pot is 2.2% below its peak. kaibo ends this rule if it falls 21% below its peak.");
     expect(t).toMatch(/At the close of .* XOM Sell all 2 shares · fell out of the top ranks waiting for the close/);
     expect(t).toContain("AAPL Add 3 shares · in the top ranks waiting for the close · 1 of 4 held");
-    expect(html).toMatch(/<b>XOM<\/b>.*?<span class="row-plan">Selling tonight<\/span>/);
-    expect(html).toMatch(/<b>NVDA<\/b>.*?<span class="row-plan">Adding 2 tonight<\/span>/);
+    expect(html).toMatch(/<b>Exxonmobil<\/b>.*?<span class="sp-row-tag">Selling tonight<\/span>/);
+    expect(html).toMatch(/<b>NVIDIA<\/b>.*?<span class="sp-row-tag">Adding 2 tonight<\/span>/);
   });
   it("before 0020 and the engine code: nothing new", () => {
     const html = render(<Positions />, { ctx: ctxFor(run), seeds: [{ key: ["book", 1], data: book }, { key: ["md-plan", 1], data: null }] });
-    expect(html).not.toMatch(/row-plan|next-close|Multi-day book:/);
+    expect(html).not.toMatch(/sp-row-tag|nc-state|Multi-day book:/);
   });
   it("the styles keep a row's tag and the plan's lines inside a 375 px screen", () => {
-    expect(css).toMatch(/\.nc-list li > \* \{ min-width: 0; overflow-wrap: anywhere; \}/);
-    expect(css).toMatch(/\.row-plan \{[^}]*color: var\(--warn-text\)/);
+    expect(css).toMatch(/\.nc-state \{ flex: none; max-width: 9em; \}/);
   });
 });
 

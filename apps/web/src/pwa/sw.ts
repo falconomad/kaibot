@@ -52,8 +52,10 @@ export type Output = { fileName: string; type: "chunk" | "asset"; isEntry?: bool
   viteMetadata?: { importedCss?: Set<string> } };
 
 /** The pages a tab or the first screens lead to: their code is fetched when the browser is idle after the first screen.
+ *  The sign-in screen too: its code is loaded before the worker takes over, so it was stored only on a second visit, and
+ *  a signed-out phone that was offline before that got "This part couldn't load" (22 Dec 2026).
  *  Every other page (the retired day-rule pages among them) is stored the first time it is opened. */
-export const TAB_PAGES = ["Positions", "Activity", "Safety", "More", "Results", "Rule", "Rules", "Settings"];
+export const TAB_PAGES = ["Positions", "Activity", "Safety", "More", "Results", "Rule", "Rules", "Settings", "SignIn"];
 
 /** P7-5 (#1636): the worker's two lists.
  *  - `first`: what the first screen needs (the page, the entry script and everything it imports statically, their
@@ -78,7 +80,7 @@ export function shellPlan(outputs: Output[]): { first: string[]; later: string[]
   const entry = outputs.filter((o) => o.type === "chunk" && o.isEntry).map((o) => o.fileName);
   const first = closure(entry, new Set());
   for (const o of outputs) if (o.type === "asset" && /^assets\/index-[^/]+\.css$/.test(o.fileName)) first.add(o.fileName);
-  const tab = new RegExp(`/pages/(?:${TAB_PAGES.join("|")})\\.tsx$`);
+  const tab = new RegExp(`/(?:pages/(?:${TAB_PAGES.join("|")})|components/(?:HomeLow|Sheet))\\.tsx$`); // and what Home's first file left out
   const pages = outputs.filter((o) => o.type === "chunk" && !o.isEntry && o.facadeModuleId && tab.test(o.facadeModuleId)).map((o) => o.fileName);
   const later = [...closure(pages, new Set())].filter((f) => !first.has(f));
   const code = (f: string) => /^assets\/[^/]+\.(?:js|css)$/.test(f);

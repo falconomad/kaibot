@@ -81,12 +81,11 @@ describe("320 px: no horizontal scroll on any page", () => {
     expect(check).toMatch(/if \(w, h\) == TINY:[^]*?if wide\["over"\]:\n\s+fails\.append/);
   });
   // below 360 px only (359, a token-lint breakpoint): at 360 the header keeps its 16 px sides and the 37.5 px logo
-  it("under 360 px the header gives the trading chip its room: 12 px sides, a 4 px gap (--sp-1, D7-9) and a 34 px logo", () => {
+  it("under 360 px the header gives the trading chip its room: 12 px sides, a 4 px gap (--sp-1, D7-9)", () => {
     const tiny = /@media \(max-width: 359px\) \{\n([^]*?)\n\}/.exec(css)?.[1] ?? "";
     expect(css).not.toMatch(/@media \(max-width: 360px\) \{\n  header\.top \{ padding-left: 12px/);
     // D7-15: never less than the notch's inset either
     expect(tiny).toMatch(/header\.top \{ padding-left: max\(var\(--sp-3\), env\(safe-area-inset-left\)\); padding-right: max\(var\(--sp-3\), env\(safe-area-inset-right\)\); gap: var\(--sp-1\); \}/);
-    expect(tiny).toMatch(/header\.top \.logo \{ height: 34px; \}/);
   });
   it("a loading placeholder is never wider than its column (the 320 px hero bar pushed the page 16 px wide)", () => {
     expect(css).toMatch(/\.sk \{ display: block; flex: 1 1 auto; min-width: 0; max-width: 100%;/);

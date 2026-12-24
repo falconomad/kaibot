@@ -1,5 +1,5 @@
 /* The stock summary (components/StockSummary.tsx): moved out of app.css on 18 Dec 2026 (first-load CSS budget). */
-/* stock summaries (kb_stock_summary, migration 0023): type 17 / 15 / 13, no motion but the skeleton's breathe */
+/* stock summaries (kb_stock_summary, migration 0023): type 17 / 15 / 13, no motion but the skeleton's wave */
 .ss { margin: var(--sp-4) 0 var(--sp-3); padding: var(--sp-4); border: 1px solid var(--rule); border-radius: var(--r-row); background: var(--surface-2); display: flex; flex-direction: column; gap: var(--sp-2); }
 .ss-h { margin: 0; font-size: var(--t-md); font-weight: 600; color: var(--ink); }
 .ss-body { margin: 0; font-size: var(--t-sm); line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }

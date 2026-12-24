@@ -6,7 +6,7 @@
 // (nyse.test.ts fails from 1 Dec 2027 to say so).
 // Pure: unit-tested in nyse.test.ts.
 
-/** The last day the table covers. */
+/** The last day the table covers. @internal its test says when to extend it */
 export const COVERED_UNTIL = "2027-12-31";
 
 /** NYSE full-day holidays (weekdays only; a holiday on a weekend is observed on the day listed). */
@@ -22,6 +22,8 @@ export const EARLY_CLOSES: Readonly<Record<string, number>> = { "2026-11-27": 78
 
 export const OPEN_MIN = 9 * 60 + 30;
 export const CLOSE_MIN = 16 * 60;
+/** The close of a short day. */
+export const SHORT_CLOSE_MIN = 13 * 60;
 
 const noon = (d: string) => new Date(`${d}T12:00:00Z`);
 export const addDays = (d: string, n: number) => new Date(noon(d).getTime() + n * 86_400_000).toISOString().slice(0, 10);

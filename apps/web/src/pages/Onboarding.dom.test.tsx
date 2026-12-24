@@ -4,19 +4,25 @@
 // default profile and queues kb_new_run with p_profile. Without the profiles API (migration 0103 not applied) the
 // picker is read-only and kaibo default starts with the 3-argument kb_new_run at Balanced, as before.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { all, doing, mount, press, q, reducedMotionOn, settle, unmount } from "../a11y/dom";
+import { all, client, doing, mount, press, q, reducedMotionOn, settle, type, unmount } from "../a11y/dom";
 import { Onboarding } from "./Onboarding";
 import { paperRun } from "./testkit";
-import { RAW_BOOK } from "./testkit-book";
+import { RAW_BOOK as BOOK } from "./testkit-book";
 import { parseBook } from "../lib/book";
+import { NO_ANSWER, NOT_SENT } from "../lib/writes";
 import { ALWAYS_ON, ROWS } from "../lib/safetynets";
 import { ProfilePicker } from "../profiles/Picker";
 import type { Capabilities, Profile } from "../profiles/types";
 
+// #1971: a book whose close is the newest there is, whatever day the test runs (the kit's own date is March 2027)
+const RAW_BOOK = { ...BOOK, session: "2099-12-31" };
+
 const rec = vi.hoisted(() => ({
+  list: { now: [] as unknown[] }, sides: { now: [] as unknown[] },
   newRun: vi.fn(async (..._a: unknown[]) => ({ queued: true })),
   save: vi.fn(async (a: Record<string, unknown>) => ({ id: 7, kind: a.kind, name: a.name, version: 1, settings: a.settings, saved: true })),
   pNewRun: vi.fn(async (..._a: unknown[]) => ({ queued: true, profile_id: 7, profile_version: 1, level: "balanced" })),
+  sideStart: vi.fn(async (..._a: unknown[]) => ({ id: 3, role: "side" })),
 }));
 vi.mock("../lib/api", async () => {
   const kit = await import("./testkit-api");
@@ -26,7 +32,7 @@ vi.mock("../lib/api", async () => {
 vi.mock("../profiles/rpc", async (orig) => {
   const real = await orig<typeof import("../profiles/rpc")>();
   const never = () => new Promise<never>(() => {});
-  return { ...real, profilesRpc: { capabilities: never, list: never, runProfile: never, save: rec.save, newRun: rec.pNewRun } };
+  return { ...real, profilesRpc: { capabilities: never, list: async () => rec.list.now, sideList: async () => rec.sides.now, runProfile: never, save: rec.save, newRun: rec.pNewRun, sideStart: rec.sideStart } };
 });
 
 const CAPS: Capabilities = { version: 1, fields: [], always_on: [], kinds: [
@@ -38,7 +44,7 @@ const DEFAULT_PROFILE: Profile = { id: 3, kind: "default", name: "kaibo default"
   market_filter_off: false, active_run_id: null, created_at: "2026-12-22T08:00:00Z", updated_at: "2026-12-22T08:00:00Z" };
 
 const page = () => (document.body.textContent ?? "").replace(/\s+/g, " ").trim();
-const button = (label: string | RegExp) => all<HTMLButtonElement>("button").find((b) => (typeof label === "string" ? b.textContent === label : label.test(b.textContent ?? "")));
+const button = (label: string | RegExp) => all<HTMLButtonElement>("button").find((b) => (typeof label === "string" ? b.textContent === label || !!b.textContent?.startsWith(`${label} · $`) : label.test(b.textContent ?? "")));
 const click = async (label: string | RegExp) => {
   const b = button(label);
   if (!b) throw new Error(`no button "${label}" in: ${page().slice(0, 300)}`);
@@ -47,12 +53,14 @@ const click = async (label: string | RegExp) => {
 };
 const at = { path: "/start", route: "/start" };
 const running = paperRun({ id: 1, label: "Paper 1", started_on: "2026-11-16" });
-const seeds = (o: { runs?: unknown[]; caps?: Capabilities | null; list?: Profile[]; book?: boolean; health?: unknown } = {}) => [
+const seedsOf = (o: { runs?: unknown[]; caps?: Capabilities | null; list?: Profile[]; book?: boolean; health?: unknown } = {}) => [
   { key: ["runs"], data: o.runs ?? [] }, { key: ["profileCaps"], data: o.caps === undefined ? CAPS : o.caps },
   { key: ["profiles"], data: o.list ?? [] }, { key: ["health"], data: o.health ?? { heartbeat: [], pending_commands: [] } },
   ...(o.book ? [{ key: ["book", 1], data: parseBook(RAW_BOOK, 1) }] : [])];
 
-beforeEach(() => { reducedMotionOn(); rec.newRun.mockClear(); rec.save.mockClear(); rec.pNewRun.mockClear(); });
+const seeds = (o: Parameters<typeof seedsOf>[0] = {}) => { rec.list.now = o.list ?? []; return seedsOf(o); };
+
+beforeEach(() => { reducedMotionOn(); rec.sides.now = []; rec.newRun.mockClear(); rec.save.mockClear(); rec.pNewRun.mockClear(); rec.sideStart.mockClear(); });
 afterEach(async () => { await unmount(); });
 
 describe("the picker", () => {
@@ -69,7 +77,7 @@ describe("the picker", () => {
     expect(cards[1].getAttribute("aria-label")).toMatch(/^Guided. Pick how bold. kaibo does the rest. You choose 1 thing: the level. All 12 safety nets on and locked./);
     expect(page()).toContain("Start your first paper run");
     expect(page()).toContain("Results are labelled Custom paper run: not tested.");
-    expect(button("‹ Cancel")).toBeUndefined(); // the first run: nowhere to go back to
+    expect(document.querySelector(".bk")).toBeNull(); // the first run: nowhere to go back to
   });
 
   it("arrow keys move and select, skipping a card that cannot be chosen; one tab stop", async () => {
@@ -99,7 +107,8 @@ describe("the picker", () => {
     expect(page()).toContain("Guided, Flexible and Custom arrive with the next kaibo release. kaibo default can start now.");
     expect(all('[role="radio"][aria-disabled="true"]').length).toBe(3);
     await click("Next");
-    await click("Start with kaibo default");
+    await type("#pf-pot", "5000");
+    await click("Start as the main run");
     expect(rec.newRun).toHaveBeenCalledTimes(1);
     expect(rec.newRun.mock.calls[0].slice(0, 2)).toEqual([5000, "balanced"]);
     expect(rec.save).not.toHaveBeenCalled();
@@ -127,10 +136,11 @@ describe("the kaibo default sheet", () => {
     await mount(<Onboarding />, { ...at, seeds: seeds() });
     await settle();
     await click("Next");
-    expect(button("Side run")).toBeUndefined(); // no run in progress: the first run is the main run
-    await click("Start with kaibo default");
+    expect(button("Side run")).toBeUndefined(); // no run in progress and no side runs here: only the main run is possible
+    await type("#pf-pot", "5000");
+    await click("Start as the main run");
     expect(rec.save).toHaveBeenCalledTimes(1);
-    expect(rec.save.mock.calls[0][0]).toMatchObject({ id: null, kind: "default", name: "kaibo default", settings: {}, baseVersion: null });
+    expect(rec.save.mock.calls[0][0]).toMatchObject({ id: null, kind: "default", name: "kaibo default", settings: {} });
     expect(String(rec.save.mock.calls[0][0].idem).length).toBeGreaterThanOrEqual(8);
     expect(rec.pNewRun).toHaveBeenCalledTimes(1);
     const [amount, level, idem, profile] = rec.pNewRun.mock.calls[0];
@@ -143,19 +153,31 @@ describe("the kaibo default sheet", () => {
     await mount(<Onboarding />, { ...at, seeds: seeds({ list: [DEFAULT_PROFILE] }) });
     await settle();
     await click("Next");
-    await click("Start with kaibo default");
+    await type("#pf-pot", "5000");
+    await click("Start as the main run");
     expect(rec.save).not.toHaveBeenCalled();
     expect(rec.pNewRun.mock.calls[0][3]).toBe(3);
   });
 
+  it.each([NOT_SENT, NO_ANSWER])("a new run: only %j", async (words) => {
+    rec.pNewRun.mockImplementationOnce(async () => { throw new Error(words); });
+    await mount(<Onboarding />, { ...at, seeds: seeds({ list: [DEFAULT_PROFILE] }) });
+    await settle();
+    await click("Next");
+    await type("#pf-pot", "5000");
+    await click("Start as the main run");
+    expect(all('[role="alert"]').map((x) => x.textContent)).toContain(words);
+    expect(page()).not.toContain("was not confirmed");
+  });
   it("a retry after a lost answer sends the same keys", async () => {
     rec.pNewRun.mockImplementationOnce(async () => { throw new Error("network down"); });
     await mount(<Onboarding />, { ...at, seeds: seeds({ list: [DEFAULT_PROFILE] }) });
     await settle();
     await click("Next");
-    await click("Start with kaibo default");
+    await type("#pf-pot", "5000");
+    await click("Start as the main run");
     expect(page()).toContain("The new run was not confirmed: network down");
-    await click("Start with kaibo default");
+    await click("Start as the main run");
     expect(rec.pNewRun).toHaveBeenCalledTimes(2);
     expect(rec.pNewRun.mock.calls[1][2]).toBe(rec.pNewRun.mock.calls[0][2]);
   });
@@ -177,11 +199,93 @@ describe("the kaibo default sheet", () => {
     expect(rec.pNewRun.mock.calls[0][0]).toBe(4500);
   });
 
+  it("#1971: no run in progress: the pot is empty, says what to type, and nothing starts until it is typed", async () => {
+    await mount(<Onboarding />, { ...at, seeds: seeds({ list: [DEFAULT_PROFILE] }) });
+    await settle();
+    await click("Next");
+    expect(q<HTMLInputElement>("#pf-pot")!.value).toBe("");
+    expect(page()).toContain("Type the pot to start with: $1,000 to $100,000.");
+    expect(button("Start as the main run")!.disabled).toBe(true);
+    await type("#pf-pot", "20000");
+    expect(q<HTMLInputElement>("#pf-pot")!.value).toBe("$20,000");
+    expect(page()).not.toContain("Type the pot to start with");
+    await type("#pf-pot", ""); // emptied again: never back to a number of its own
+    expect(q<HTMLInputElement>("#pf-pot")!.value).toBe("");
+    expect(button("Start as the main run")!.disabled).toBe(true);
+    await type("#pf-pot", "20000");
+    await click("Start as the main run");
+    expect(rec.pNewRun.mock.calls[0][0]).toBe(20000);
+  });
+
+  it("#1971: no close booked yet: the pot is the amount the run started with, and it is never said to hold no stocks", async () => {
+    const big = paperRun({ id: 1, label: "Paper 1", started_on: "2026-12-22", amount_usd: 95000 });
+    const empty = { key: ["book", 1], data: parseBook({ run_id: 1, session: null, mtm: null, positions: [], exposure: null, reconciled: null }, 1) };
+    await mount(<Onboarding />, { ...at, seeds: [...seeds({ runs: [big], list: [DEFAULT_PROFILE] }), empty] });
+    await settle();
+    await click("Next");
+    expect(q<HTMLInputElement>("#pf-pot")!.value).toBe("$95,000");
+    expect(page()).toContain("kaibo can't read what your current run holds right now. Starting sells everything it holds and ends that run for good.");
+    expect(page()).not.toContain("holds no stocks");
+    await click("End this run and start the new one");
+    expect(rec.pNewRun.mock.calls[0][0]).toBe(95000);
+  });
+
+  it("#1971: the warning names the last close: no stocks then, or a count that today's orders may have changed", async () => {
+    const cash = { key: ["book", 1], data: parseBook({ ...RAW_BOOK, positions: [], mtm: { equity: 5000, cash: 5000, invested: 0 } }, 1) };
+    await mount(<Onboarding />, { ...at, seeds: [...seeds({ runs: [running] }), cash] });
+    await settle();
+    await click("Next");
+    expect(page()).toContain("This ends your current run for good. At the last close it held no stocks. Anything bought since is sold too.");
+    await unmount();
+    const old = { key: ["book", 1], data: parseBook({ ...RAW_BOOK, session: "2026-01-05" }, 1) }; // closes since then are not booked
+    await mount(<Onboarding />, { ...at, seeds: [...seeds({ runs: [running] }), old] });
+    await settle();
+    await click("Next");
+    expect(page()).toContain("This sells everything your current run holds as soon as the market is open, and ends that run for good. At the last close it held 4 stocks (about $3,051.70).");
+    expect(button("Sell everything and start the new run")).toBeTruthy();
+  });
+
+  it("#1971: while the current run's pot loads the field is empty and nothing can start; a typed amount is kept", async () => {
+    await mount(<Onboarding />, { ...at, seeds: seeds({ runs: [running] }) });
+    await settle();
+    await click("Next");
+    expect(q<HTMLInputElement>("#pf-pot")!.value).toBe("");
+    expect(page()).toContain("Loading what your current run holds…");
+    await type("#pf-pot", "30000");
+    await doing(() => { client.setQueryData(["book", 1], parseBook(RAW_BOOK, 1)); });
+    await settle();
+    expect(q<HTMLInputElement>("#pf-pot")!.value).toBe("$30,000");
+  });
+
   it("a new run already waiting: the sheet says so and does not send a second", async () => {
     await mount(<Onboarding />, { ...at, seeds: seeds({ health: { heartbeat: [], pending_commands: [{ kind: "new_run", ts: "2026-12-12T02:00:00Z" }] } }) });
     await settle();
     await click("Next");
     expect(page()).toContain("A new run is already waiting for kaibo");
-    expect(button("Start with kaibo default")!.disabled).toBe(true);
+    expect(button("Start as the main run")!.disabled).toBe(true);
+  });
+
+  it("side runs live: Side run is chosen first, says simulated, and starts kb_side_run_start; the main run is left alone", async () => {
+    await mount(<Onboarding />, { ...at, seeds: seeds({ runs: [running], book: true, caps: { ...CAPS, side_runs: true }, list: [DEFAULT_PROFILE] }) });
+    await settle();
+    await click("Next");
+    expect(button("Side run")!.getAttribute("aria-checked")).toBe("true");
+    expect(page()).toContain("Simulated, not sent to Alpaca, not tested. Your main run stays as it is.");
+    expect(page()).not.toContain("This sells all");
+    await click("Start as a side run");
+    expect(rec.sideStart).toHaveBeenCalledTimes(1);
+    expect(rec.sideStart.mock.calls[0].slice(0, 2)).toEqual([3, 4500]);
+    expect(rec.pNewRun).not.toHaveBeenCalled();
+  });
+
+  it("REGRESSION: a side run while the main run plays kaibo default saves its own profile, never the main run's", async () => {
+    const mainOn: Profile = { ...DEFAULT_PROFILE, active_run_id: 1 };
+    await mount(<Onboarding />, { ...at, seeds: seeds({ runs: [running], book: true, caps: { ...CAPS, side_runs: true }, list: [mainOn] }) });
+    await settle();
+    await click("Next");
+    await click("Start as a side run");
+    expect(rec.save).toHaveBeenCalledTimes(1);
+    expect(rec.save.mock.calls[0][0]).toMatchObject({ id: null, name: "kaibo default 2" });
+    expect(rec.sideStart.mock.calls[0][0]).toBe(7); // the new profile, not the main run's 3
   });
 });

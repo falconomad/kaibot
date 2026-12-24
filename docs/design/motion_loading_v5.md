@@ -65,6 +65,20 @@ everything off. This spec adds direction, an exit, one shared element, and a ske
   Chromium check that the header and tab bar have no running animation during a navigation, that a tap on Pause
   buying 50 ms after a navigation reaches the button, and that with reduced motion `document.getAnimations()` is empty.
 
+### Signing in and out (owner, 24 Dec 2026)
+
+Built in `apps/web/src/lib/door.ts` and `navtransitions.css`; the phone app fades its pages the same way.
+
+| Moment | What the user sees | Time |
+|---|---|---|
+| **Sign out**, at the tap | the page dims at once; after 320 ms "Signing out…" shows under it, or why it did not work | until the session has ended |
+| **Sign out**, then | the dashboard steps back and fades, sign-in's light sweeps in, the card rises | 240 ms, then 440 ms |
+| **Email to code to authenticator code** | the card stays where it is, its words cross-fade and its height follows | 240 ms |
+| **Sign in** | the card stays, "Checking…", until the server has answered; then it lifts away, its light fades, and the dashboard is there. No loading page between | 440 ms |
+
+A tapped Sign out also resets the address, so the next sign-in opens Home. Reduced motion: the same pages, without the motion.
+The e-mail's link starts a new page load in the browser, so it has the start's own frame, not this movement.
+
 ## 2. Skeletons per page (D7-10)
 
 ### When a skeleton shows
@@ -84,10 +98,47 @@ everything off. This spec adds direction, an exit, one shared element, and a ske
    button state in `design_system_v1.md`).
 6. An empty result is never a skeleton left running: the page's `<Empty>` sentence takes its place.
 
+### Nothing moves while a page loads (owner, 24 Dec 2026)
+
+"There shouldn't be any layout shifts while loading." Every part of a page has its place before its answer is here:
+
+1. **One known part**: a grey block of its own height (`.sk`), in the place where it will be.
+2. **A part that may or may not come** (Home's lines, a note on Safety): `Reserve` keeps the height it had the last time on
+   this device, only while its answer is on its way. An answer with nothing in it gives the space back at once.
+3. **Several such parts one under the other**: `InOrder`. Each shows once it and all above it are complete; one grey block
+   stands for the rest; no part holds the others for more than 4 s. In a list of groups, a group waits for the ones above.
+4. **A page's first figures** (Home): asked for together, drawn together, after 2.5 s at the latest. The last visit's figures
+   stay, under their time, until all the new ones are here.
+5. **A line that comes and goes** ("updating", "loading") sits beside something, never on a line of its own above content.
+6. **The footer** is not drawn while anything above it is still grey.
+7. `content-visibility` with a guessed height is for rows far below the first screen only.
+8. **A line of words that is on its way** (the extended-hours estimate, a stock's name): the same lines in grey, as long as
+   the longest answer (`.ext-pot`, `.sk-t`; phone: `Ghost`, `Kept`), each a bar of its own: 0.72 x the text's size in the middle
+   of its line, so two lines never read as one block. It keeps its height with and without an answer.
+9. **A company logo**: a grey tile until the picture is drawn (`.badge.wait`; phone: `CompanyTile`). The ticker's letters are
+   only for a stock with no logo, never a stand-in that a logo then replaces.
+10. **A page of several lists** (Rules): drawn once, whole. Until then the same groups in grey, each as long as the last time on
+    this device (`lib/rulesshape.ts`, 4 s at most).
+
+Safety's two controls and the red halt bar never wait. On a device's very first visit during a halt the bar and the reason
+therefore still come in above them; later visits keep their place. `npm run check:shift` (every night) opens every page with
+slow answers in several orders, on four days: a calm one, one with a halt, one before the market opens and one after it closed
+(the extended-hours lines are only there then). It fails above a layout shift of 0.01, and when anything moves up or down by
+more than 12 px in one step, except the chart's own scale. A new address the pages ask must be answered in the check's mock: what
+it does not answer, it cannot see arriving late.
+
 ### How a skeleton is drawn
 
-Unchanged from the design system: `--surface-2` bars, 8 px corners, the opacity breathe (`kb-breathe`, 1.6 s), still
-under reduced motion. Added rules:
+`--surface-2` bars, 8 px corners. **A wave** (owner, 24 Dec 2026: "a smooth waving animation"; it replaces the breathe): a soft
+band in `--rule` passes from left to right in 1.6 s (`kb-wave`), over every grey block, logos too. It is a layer moved by
+`transform`; a moving `background-position` repaints every frame. Phone: `Bar`. Still under reduced motion.
+
+**What takes a skeleton's place fades in**, 320 ms, opacity only (owner, 24 Dec 2026: "right now it's a sudden shift"). One place
+does it for every page: `lib/arrive.ts`; phone: `ui/arrive.tsx`. A page or card with its answers already here does not fade.
+
+The shapes below were measured in v5 and are out of date; the ones in use were measured on 24 Dec 2026 and stand in
+`components/PageShapes.tsx` (phone: `ui/PageShape.tsx`). A change to a page's first screen changes its shape there too.
+ Added rules:
 
 - **A text line** is a bar 0.72 × the text's font size high, vertically centred in the line, as wide as typical text
   (measured widths below). A **title** is one bar, 20 px high on phones (the 28 px title).
@@ -131,6 +182,10 @@ Every proof is from the mock with its own sample data; row counts above are the 
 - The skeleton component is small (bars from a list of boxes); it must not pull a page's code into the first load.
 - Check: a Chromium test that renders each page's skeleton and the loaded page at 390 px and fails when the first card's
   top differs by more than 8 px (the measurement script here shows how to read the boxes).
+
+Phone app (`apps/mobile`): the same rules with `ui/InOrder.tsx`. A late card calls `useHold(query.isLoading)`; `InOrder` shows it once it and every
+card above it have an answer (four seconds at most), with one grey block for the rest. Home draws its first figures together (2.5 s at most), and
+rows that come later keep their place (`RowWait`, `ListLoading`).
 
 ## Open for the stakeholder (through Product)
 

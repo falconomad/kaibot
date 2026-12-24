@@ -3,13 +3,10 @@
 // the check-in old), and "asleep" for a process that is off by design (the Mac's night, the weekend): the same rule the
 // engine's own row uses (Shell's engineChip `asleep`). Pure: unit-tested in safetychecks.test.ts.
 import { NAME } from "../brand/brand";
+import type { StopFacts } from "./stopfacts";
 
 export type CheckState = "ok" | "problem" | "unknown" | "asleep";
 export interface Check { state: CheckState; line: string }
-
-/** The dot's colour and the word a screen reader hears, per state. */
-export const CHECK_DOT: Record<CheckState, string> = { ok: "var(--up)", problem: "var(--down)", unknown: "var(--warn)", asleep: "var(--text-3)" };
-export const CHECK_WORD: Record<CheckState, string> = { ok: "OK", problem: "Problem", unknown: "Not known", asleep: "Asleep" };
 
 /** A heartbeat older than this is not "now": the engine checks in every few seconds, the backup guard every few. */
 export const FRESH_S = { engine: 90, watchdog: 60 } as const;
@@ -44,4 +41,17 @@ export function guardCheck(o: { beat: { ts: string; detail?: Record<string, unkn
   if (!fresh) return o.asleep ? { state: "asleep", line: `asleep with ${NAME}${age}` } : { state: "problem", line: `quiet${age}` };
   if (typeof raw !== "string" || !GUARD_OK.has(raw)) return { state: "problem", line: `${word}${age}` };
   return { state: "ok", line: `${word}${age}` };
+}
+
+/** "Stop orders": what the stocks held have at the broker now, from the book's own stop state. Null when the book is not
+ *  read or nothing is held. A rule tested without stop orders keeps none, and no emergency stop is placed for it either
+ *  (engine/failsafe.wants_stop): that is "Not in use", never "4 of 4 have one". */
+export function stopsCheck(f: StopFacts): (Check & { word?: string; sub?: string }) | null {
+  if (!f.known || f.n === 0) return null;
+  const n = f.n - f.byDesign.length;
+  if (f.missing.length) return { state: "problem", line: `${f.missing.length} of ${n} stock${n === 1 ? "" : "s"} should have one and ${f.missing.length === 1 ? "has" : "have"} none` };
+  if (f.rearming.length) return { state: "unknown", line: `${f.rearming.length} being placed again`, word: "Being placed" };
+  if (n === 0) return { state: "asleep", word: "Not in use", ...(f.prices ? { line: "This rule uses no stop orders: it checks its own prices after each close", sub: "This rule checks its prices after each close" }
+    : { line: "This rule uses no stops: it sells by its list" }) };
+  return { state: "ok", line: `${f.resting.length} of ${n} stock${n === 1 ? "" : "s"} have one${f.byDesign.length ? "; the others' rule uses none" : ""}` };
 }

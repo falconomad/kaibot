@@ -11,7 +11,13 @@ const data = [{ session: "2026-11-12", pot: 10000, spy: 10000 }, { session: "202
 describe("the phone chart's live point", () => {
   it("is a dot over the stretched chart, at the line's end in percent of the chart, only in the compact chart", () => {
     const html = renderToStaticMarkup(<PotChart data={data} start={10000} compact />);
-    expect(html).toMatch(/<span class="chart-point" aria-hidden="true" style="left:87\.89\d*%;top:10\.86\d*%"><\/span>/);
+    // where the pot's own line ends, whatever the chart's margins are
+    const [, w, h] = /viewBox="0 0 (\d+) (\d+)"/.exec(html)!.map(Number), end = /<path class="morph" d="[^"]*L([\d.]+),([\d.]+)" fill="none" stroke="var\(--s-pot\)"/.exec(html)!;
+    const dot = /<span class="chart-point" aria-hidden="true" style="left:([\d.]+)%;top:([\d.]+)%"><\/span>/.exec(html)!;
+    expect(Number(dot[1])).toBeCloseTo((Number(end[1]) / w) * 100, 1);
+    expect(Number(dot[2])).toBeCloseTo((Number(end[2]) / h) * 100, 1);
+    // the box its percentages count from holds the plot alone: the days stand after it (they put the dot 8 px too low)
+    expect(html).toMatch(/<\/svg><div class="chart-scale".*?<\/div><span class="chart-point"[^>]*><\/span><\/div><div class="chart-days"/);
     expect(renderToStaticMarkup(<PotChart data={data} start={10000} />)).not.toContain("chart-point");
     expect(css).toMatch(/\.chart-point \{ display: none; position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: var\(--r-pill\);/);
     expect(css).toMatch(/@media \(max-width: 760px\) \{ \.potchart\.compact \.chart-point \{ display: block; \} \}/);
@@ -20,16 +26,13 @@ describe("the phone chart's live point", () => {
 
 describe("landing from the emailed sign-in link", () => {
   const setup = (search: string) => {
-    const style = new Map<string, string>();
-    const doc = { body: { dataset: {} as Record<string, string>, style: { setProperty: (k: string, v: string) => style.set(k, v) } } } as unknown as Document;
     const calls: string[] = [];
     (globalThis as { history?: unknown }).history = { state: null, replaceState: (_s: unknown, _t: string, url: string) => calls.push(url) };
-    return { doc, calls, primed: primeGlowFromUrl({ search, pathname: "/", hash: "#access_token=x" }, doc) };
+    return { calls, primed: primeGlowFromUrl({ search, pathname: "/", hash: "#access_token=x" }) };
   };
-  it("starts the glow at sign-in's place and takes the marker out of the address bar, keeping the rest", () => {
-    const { doc, calls, primed } = setup(`?${FROM_SIGNIN}&tab=1`);
+  it("takes the marker out of the address bar, keeping the rest", () => {
+    const { calls, primed } = setup(`?${FROM_SIGNIN}&tab=1`);
     expect(primed).toBe(true);
-    expect(doc.body.dataset.glow).toBe("signin");
     expect(calls).toEqual(["/?tab=1#access_token=x"]);
   });
   it("does nothing on an ordinary load", () => {

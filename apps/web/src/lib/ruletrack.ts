@@ -1,6 +1,7 @@
 // Audit 7 C7-4 (#1613): the road of a rule as one visible track: Draft (free) -> Frozen and tested (1 of 3 a month)
 // -> Result -> Paper experiment. Pure: the rule's state gives each stage done / now / next / closed, and the one next
 // step in words. The fourth stage says plainly that nothing runs paper experiments yet (W6-20, #1582).
+import { NAME } from "../brand/brand";
 import type { RuleState } from "./rules";
 
 export type StageMark = "done" | "now" | "next" | "closed";
@@ -49,23 +50,10 @@ export function nextStep(s: RuleState): string {
   }
 }
 
-/** Short form for a library row: "2 of 4 · Frozen and tested". */
-export function trackChip(s: RuleState): string {
-  const at = stageOf(s);
-  return at === null ? "Retired" : `${at + 1} of 4 · ${STAGES[at].title}`;
-}
-
-/** First visit to Rules (C7-4): the same road as three short cards, and why a test is "spent". Words only. */
-export const ROAD_CARDS = [
-  { title: "Draft", text: "Pick what it looks for, how many it holds and how often it changes. A draft is free; change it as often as you like." },
-  { title: "Frozen and tested", text: "Freezing locks the rule and runs its test. That uses 1 of 3 tests a month: every test makes a lucky result more likely, so tests are few." },
-  { title: "Result, then paper", text: "The result says in words whether, after costs, it beat the same amount in SPY by more than luck would explain. Only a rule that passed can go on as a paper experiment." },
-] as const;
-
-const ROAD_KEY = "kb.rules.road";
-export function roadSeen(): boolean {
-  try { return localStorage.getItem(ROAD_KEY) === "1"; } catch { return false; }
-}
-export function setRoadSeen(): void {
-  try { localStorage.setItem(ROAD_KEY, "1"); } catch { /* storage blocked: shown again next visit */ }
-}
+/** The four stages in full words, for the sheet that a rule's marks open. */
+export const ROAD_DETAIL = [
+  "The rule was free to change until you locked it.",
+  `The rule and its written test plan cannot change now. ${NAME} tests the waiting rules once each weekday, up to 3 a day.`,
+  "The result says in words whether, after costs, it beat the same amount in SPY by more than luck would explain.",
+  "Only a rule that passed can go on as a paper experiment. Nothing runs paper experiments yet; a request is kept.",
+];

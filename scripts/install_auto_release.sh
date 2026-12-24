@@ -27,7 +27,8 @@ esac
 HOME_DIR="${KAIBOT_AUTO_RELEASE_HOME:-$HOME/Library/Application Support/kaibot/auto-release}"
 ENV_FILE="${KAIBOT_ENV_FILE:-$HOME/Projects/kaibot-secrets/.env}"
 LOG_DIR="${KAIBOT_LOG_DIR:-$HOME/Library/Logs/kaibot}"
-RUNNER="${KAIBOT_RUNNER_CHECKOUT:-$HOME/Projects/kaibot-runner}"
+RUNNER="${KAIBOT_RUNNER_CHECKOUT:-$HOME/Library/Kaibo/runner}"  # after the move (docs/ops/one_kaibo_folder.md)
+[ -n "${KAIBOT_RUNNER_CHECKOUT:-}" ] || [ -d "$RUNNER" ] || RUNNER="$HOME/Projects/kaibot-runner"
 INTERVAL="${KAIBOT_AUTO_RELEASE_EVERY_S:-1800}"
 PLIST="$OUT/$LABEL.plist"
 DOMAIN="gui/$(id -u)"

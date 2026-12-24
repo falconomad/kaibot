@@ -88,6 +88,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import github_repo  # scripts/github_repo.py (the same folder)
 import yaml
 from healthcheck import Pinger, disk_free, disk_problem  # scripts/healthcheck.py (stdlib only, the same folder)
 
@@ -128,6 +129,16 @@ WRITES_RE = re.compile(r"docs/[a-z0-9_-]{1,64}(/[a-z0-9_-]{1,64}){0,5}/")
 SAFE_PATH_RE = re.compile(r"[A-Za-z0-9_.-]{1,128}(/[A-Za-z0-9_.-]{1,128}){0,15}")
 MAX_COMMIT_FILES, MAX_FILE_BYTES = 400, 2_000_000
 BRANCH_PREFIX = "runner/"
+FAILURES = "failures.json"       # #1966, in data/runner: per script, how often in a row it failed and why
+MIRROR_NAME = "the trial registry mirror (scripts/trial_registry.py mirror)"
+# Audit 8 O8-7 (#2039): a job that ends with this code could not start yet (its database function is not there: the
+# migration is not applied; or the time around the close). It is not done and not failed: no comment, no failure
+# counted, and the next tick runs it again. In FAILURES it is a wait; after WAIT_ALARM, and waits on
+# WAIT_ALARM_DAYS different days (a Mac that was off counts no day), it becomes an alarm, so a
+# migration that never comes (or a misspelled function) is not silent.
+WAITS_RC = 75                    # kaibot.common.helper_session.TRY_AGAIN_RC
+WAIT_ALARM = timedelta(days=3)
+WAIT_ALARM_DAYS = 3
 PAUSED = "paused.json"           # in data/runner: set while the checkout holds changes the runner will not commit
 GIT_USER = ("Kaibot research runner", "research-runner@users.noreply.github.com")  # never the owner's own email
 
@@ -136,6 +147,7 @@ GIT_USER = ("Kaibot research runner", "research-runner@users.noreply.github.com"
 ENGINE_CHECKOUT_ENV = "KAIBOT_ENGINE_CHECKOUT"
 RATELIMIT_DIR_ENV = "KAIBOT_RATELIMIT_DIR"
 DEFAULT_ENGINE_CHECKOUT = "~/Projects/kaibot"
+MOVED_ENGINE_CHECKOUT = "~/Library/Kaibo/engine"  # once scripts/move_to_kaibo.sh has run
 # Audit 2 7.1 (#711): the runner's own GitHub credential, a fine-grained token for falconomad/kaibot only, in a file
 # outside the repository (mode 600, the runner's user). gh and git get it as GH_TOKEN with an empty gh config folder
 # of the runner's own, so the owner's `gh auth login` is never used. No file, or a bad one: nothing is pushed or
@@ -169,6 +181,7 @@ class Spec:
     writes: tuple[str, ...] = ()     # folders the job may change in the checkout; committed to a PR, never to main
     holdout_opening: str = ""        # #874: the one opening the runner appends as --open-holdout (weekly jobs only)
     engine_journal: bool = False     # #874: the runner appends --journal <engine checkout>/data/live/journal.sqlite
+    after_prices: bool = False       # #1972: deferred while the last session's daily prices are not there and not late
 
 
 @dataclass(frozen=True)
@@ -242,7 +255,8 @@ def load_allowed(path: Path = ALLOWED, root: Path = ROOT) -> Config:
         if journal and not re.search(r"add_argument\(\s*['\"]--journal['\"]", source):
             raise JobError(f"allowed.yaml: {target}: engine_journal needs a --journal option in the script")
         specs[target] = Spec(target, flags, bool(raw.get("env")), bool(raw.get("heavy")), bool(raw.get("sec")),
-                             float(raw.get("timeout_min", 60)), tuple(writes), str(opening), journal)
+                             float(raw.get("timeout_min", 60)), tuple(writes), str(opening), journal,
+                             raw.get("after_prices") is True)
     return Config(repo, specs, int(doc.get("max_jobs_per_run", 5)), int(doc.get("tail_lines", 150)),
                   tuple(str(p) for p in doc.get("sec_process_patterns") or ()),
                   {"holdout_from": holdout_from(root) or holdout_from(ROOT)})
@@ -511,11 +525,16 @@ def rejected_comment(jid: str, reason: str) -> str:
 # ---------------------------------------------------------------- the runner's own checkout
 
 
+def default_engine_checkout() -> str:
+    """Where the engine's checkout is when nothing says so: the place after the move once it is there."""
+    return MOVED_ENGINE_CHECKOUT if Path(MOVED_ENGINE_CHECKOUT).expanduser().is_dir() else DEFAULT_ENGINE_CHECKOUT
+
+
 def engine_checkouts(env: dict | None = None, plist: str | None = None) -> list[Path]:
     """The engine's checkout(s): KAIBOT_ENGINE_CHECKOUT (else ~/Projects/kaibot) and the WorkingDirectory of the
     engine service's launchd plist when there is one. Read only."""
     env = os.environ if env is None else env
-    found = [Path(env.get(ENGINE_CHECKOUT_ENV) or DEFAULT_ENGINE_CHECKOUT).expanduser()]
+    found = [Path(env.get(ENGINE_CHECKOUT_ENV) or default_engine_checkout()).expanduser()]
     with contextlib.suppress(OSError, ValueError, plistlib.InvalidFileException, AttributeError, TypeError):
         wd = plistlib.loads(Path(plist or ENGINE_SERVICE_PLIST).expanduser().read_bytes()).get("WorkingDirectory")
         if wd:
@@ -564,7 +583,7 @@ def link_engine_data(root: Path, engines: list[Path]) -> list[str]:
 def engine_journal(env: dict | None = None) -> Path:
     """The engine's journal: <KAIBOT_ENGINE_CHECKOUT, else ~/Projects/kaibot>/data/live/journal.sqlite."""
     env = os.environ if env is None else env
-    checkout = Path(env.get(ENGINE_CHECKOUT_ENV) or DEFAULT_ENGINE_CHECKOUT).expanduser()
+    checkout = Path(env.get(ENGINE_CHECKOUT_ENV) or default_engine_checkout()).expanduser()
     return checkout / "data" / "live" / "journal.sqlite"
 
 
@@ -725,20 +744,23 @@ def tick_problem(res: dict, free: int | None) -> str | None:
     tick by hand beside launchd's); everything else that kept jobs from running is. #1251: so is the tracking
     drift alarm (`tracking_alarm`)."""
     for key, what in (("_refused", "refused"), ("_paused", "paused"), ("_error", "cannot read queue or allow-list"),
-                      ("_unchecked", "ran nothing"), ("_tracking", "drift alarm")):
+                      ("_unchecked", "ran nothing"), ("_failing", "alarm, a job keeps failing"),
+                      ("_tracking", "drift alarm")):
         if key in res:
             return f"runner {what}: {redact(str(res[key]))[:300]}"
     return disk_problem(free)
 
 
 @contextlib.contextmanager
-def keepalive(pinger, every_s: float = KEEPALIVE_S):
-    """A success ping every `every_s` while the block runs (a long job), from a daemon thread."""
+def keepalive(pinger, every_s: float = KEEPALIVE_S, red=lambda: False):
+    """A success ping every `every_s` while the block runs (a long job), from a daemon thread; none while `red()`
+    (#1966: it would turn a check that must stay red green)."""
     stop = threading.Event()
 
     def beat():
         while not stop.wait(every_s):
-            pinger.send("success", "research runner: a job is running")
+            if not red():
+                pinger.send("success", "research runner: a job is running")
 
     t = threading.Thread(target=beat, daemon=True)
     t.start()
@@ -929,6 +951,27 @@ def gh_post(endpoint: str, payload: dict, state: Path, run=subprocess.run, env: 
             os.unlink(tmp)
 
 
+_REPO_NOW: dict[str, str] = {}
+
+
+def post_repo(repo: str, state: Path, run=subprocess.run, env: dict | None = None) -> str | None:
+    """The name to POST and push to. The owner renames the repository (docs/ops/one_kaibo_folder.md) and GitHub does
+    not promise to pass a POST on from the old name: a name of this repository (`repo` in allowed.yaml) is turned into
+    the one GitHub gives for its number. GitHub silent: `repo` as it is, as before. Another repository answers under
+    both names: None, nothing is sent."""
+    if repo not in github_repo.NAMES or repo in _REPO_NOW:
+        return _REPO_NOW.get(repo, repo)
+    answers = [github_repo.ask(name, run, env) for name in (repo, *(n for n in github_repo.NAMES if n != repo))]
+    name = next((n for n in map(github_repo.confirmed, answers) if n), None)
+    if name:
+        _REPO_NOW[repo] = name
+        return name
+    if any(isinstance(a, dict) and a.get("id") for a in answers):
+        log(state, f"not sent to GitHub: {repo} is not this repository any more (its number differs)")
+        return None
+    return repo
+
+
 def post(repo: str, issue: int, body: str, state: Path, run=subprocess.run) -> bool:
     """POST the comment on the issue (REST), with the runner's token only (#711)."""
     mode, env, why = gh_credentials(state)
@@ -936,8 +979,9 @@ def post(repo: str, issue: int, body: str, state: Path, run=subprocess.run) -> b
         log(state, f"not posted to GitHub: {why}")
     if not gh_ready(run, env):
         return False
-    return gh_post(f"repos/{repo}/issues/{int(issue)}/comments", {"body": body[:60000]}, state, run,
-                   env) is not None
+    repo = post_repo(repo, state, run, env)
+    return repo is not None and gh_post(f"repos/{repo}/issues/{int(issue)}/comments", {"body": body[:60000]}, state,
+                                        run, env) is not None
 
 
 # ---------------------------------------------------------------- #837: only a commit whose checks passed
@@ -1251,9 +1295,10 @@ def settle_checkout(job: Job, res: dict, sha: str, cfg: Config, root: Path, stat
     mode, genv, why = gh_credentials(state)
     if mode == "refused":
         log(state, f"not pushed: {why}")
-    if gh and gh_ready(run, genv):
+    if gh and gh_ready(run, genv) and post_repo(cfg.repo, state, run, genv):
         helper = f"!{shlex.quote(gh)} auth git-credential"
-        dest = f"https://github.com/{cfg.repo}.git"
+        repo = post_repo(cfg.repo, state, run, genv)
+        dest = f"https://github.com/{repo}.git"
         refspec = f"refs/heads/{branch}:refs/heads/{branch}"
         if not branch.startswith(BRANCH_PREFIX) or not refspec.startswith(f"refs/heads/{BRANCH_PREFIX}"):
             raise RuntimeError("the runner never pushes to main")  # unreachable: ids cannot make "main"
@@ -1263,12 +1308,12 @@ def settle_checkout(job: Job, res: dict, sha: str, cfg: Config, root: Path, stat
                       "-c", f"credential.helper={helper}", "push", "--no-verify",
                       "--porcelain", dest, refspec, run=run, push_env=genv, timeout=180).returncode == 0
         if pushed:
-            out = gh_post(f"repos/{cfg.repo}/pulls", {"title": title, "head": branch, "base": "main", "body": body,
+            out = gh_post(f"repos/{repo}/pulls", {"title": title, "head": branch, "base": "main", "body": body,
                                                      **({"draft": True} if draft else {})},
                           state, run, genv)
             with contextlib.suppress(ValueError, TypeError, AttributeError):
                 u = json.loads(out or "")["html_url"]
-                url = u if re.fullmatch(rf"https://github\.com/{re.escape(cfg.repo)}/pull/[0-9]+", u) else None
+                url = u if re.fullmatch(rf"https://github\.com/{re.escape(str(repo))}/pull/[0-9]+", u) else None
 
     # back to clean main: the branch holds the files, and main == origin/main, so switching back changes only them
     _git(root, "checkout", "-q", "main", run=run)
@@ -1312,7 +1357,10 @@ def paused_reason(root: Path, state: Path, run=subprocess.run) -> str | None:
 
 # ---------------------------------------------------------------- the quiet window around the close (#718)
 
-QUIET_BEFORE_CLOSE_MIN, QUIET_AFTER_CLOSE_MIN = 30, 10
+# #1966 (Product, 22 Dec 2026): ONE window for ALL jobs, heavy or light. The close is 21:00 UTC in winter and 20:00
+# in summer: a full session's window never ends before 21:30 UTC, so 20:00 to 21:30 UTC is quiet all year.
+QUIET_BEFORE_CLOSE_MIN, QUIET_AFTER_CLOSE_MIN = 60, 30
+QUIET_UNTIL_UTC = (21, 30)
 
 
 def wall_now() -> datetime:
@@ -1341,6 +1389,8 @@ def quiet_window(at: datetime) -> tuple[datetime, datetime] | None:
     close = ns.close_utc(day)
     lo = close - timedelta(minutes=QUIET_BEFORE_CLOSE_MIN)
     hi = close + timedelta(minutes=QUIET_AFTER_CLOSE_MIN)
+    if not ns.early_close(day):
+        hi = max(hi, close.replace(hour=QUIET_UNTIL_UTC[0], minute=QUIET_UNTIL_UTC[1]))
     return (lo, hi) if at < hi else None
 
 
@@ -1363,7 +1413,7 @@ def run_job(job: Job, cmd: list[str], logfile: Path, popen=subprocess.Popen, env
         left = job.spec.timeout_min * 60.0  # running time; a pause in the quiet window does not count
         try:
             while True:
-                w = quiet_window(wall_now()) if job.spec.heavy else None
+                w = quiet_window(wall_now())
                 until_quiet = (w[0] - wall_now()).total_seconds() if w else None
                 if until_quiet is not None and until_quiet <= 0:  # the window: stop the job's group until it ends
                     paused += _pause_group(p, w[1], out, sleep)
@@ -1505,6 +1555,20 @@ def recover_interrupted(cfg: Config, state: Path, done: dict, jobs: list, run) -
     return found
 
 
+def prices_awaited(root: Path) -> str | None:
+    """#1972: the session whose daily prices an `after_prices` job waits for, else None. When it cannot be told the job
+    runs, as before (the script checks again before it reads anything)."""
+    if str(ROOT / "src") not in sys.path:
+        sys.path.append(str(ROOT / "src"))
+    try:
+        from kaibot.evaluation import tracking
+
+        day = tracking.prices_awaited(root / "data" / "daily", wall_now())
+    except Exception:  # noqa: BLE001 - a wait that fails must never stop the tick
+        return None
+    return None if day is None else day.isoformat()
+
+
 def tick(*, root: Path = ROOT, state: Path = STATE, queue: Path = QUEUE, allowed: Path = ALLOWED, pull: bool = True,
          run=subprocess.run, popen=subprocess.Popen, python: str | None = None,
          engines: list[Path] | None = None, checks=None) -> dict:
@@ -1594,6 +1658,10 @@ def tick(*, root: Path = ROOT, state: Path = STATE, queue: Path = QUEUE, allowed
                     _save_json(state / BLOCKED, blocked_seen)
                     _deliver(cfg, state, job.id, job.issue, blocked_comment(job, bad + waiting), run)
                 continue
+            if job.spec.after_prices and (day := prices_awaited(root)):
+                did[job.id] = "deferred"
+                log(state, f"{job.id}: deferred, the daily prices of {day} are not there yet (#1972)")
+                continue
             if job.spec.holdout_opening:  # #874: never a read the opening does not allow
                 used, allowed_reads = holdout_reads(job.spec, root)
                 if used >= allowed_reads:
@@ -1605,9 +1673,9 @@ def tick(*, root: Path = ROOT, state: Path = STATE, queue: Path = QUEUE, allowed
                     log(state, f"{job.id}: not run, opening {job.spec.holdout_opening} has used {used} of "
                                f"{allowed_reads} reads")
                     continue
-            if job.spec.heavy and (w := in_quiet(wall_now())):
+            if w := in_quiet(wall_now()):
                 did[job.id] = "deferred"
-                log(state, f"{job.id}: deferred, heavy jobs wait for the end of the quiet window around the close "
+                log(state, f"{job.id}: deferred, jobs wait for the end of the quiet window around the close "
                            f"({w[1].strftime('%H:%M')} UTC)")
                 continue
             if gate is False:
@@ -1629,7 +1697,7 @@ def tick(*, root: Path = ROOT, state: Path = STATE, queue: Path = QUEUE, allowed
                     held = _execute(job, cfg, state, done, did, sha, python, run, popen, root)
             else:
                 held = _execute(job, cfg, state, done, did, sha, python, run, popen, root)
-            ran += 1
+            ran += did.get(job.id) != "deferred"  # O8-7: a job that only waits takes no other job's place
             if held:
                 log(state, f"paused after {job.id}: the checkout holds changes the runner will not commit")
                 break
@@ -1651,6 +1719,93 @@ def add_tracking_alarm(res: dict, root: Path = ROOT, state: Path = STATE, today=
     return res
 
 
+# ---------------------------------------------------------------- a job that keeps failing (#1966)
+
+
+# numbers that ARE the reason (an HTTP status, an exit code, an errno); every other number is a time, an id or a count
+_KEEP_NUMBER = re.compile(r"((?:HTTP|status|helper|exit|exit code|code|Errno|error)[ :=]*)(\d{1,3})\b", re.I)
+
+
+def failure_reason(res: dict) -> tuple[str, str]:
+    """(the reason without times, ids and paths, to compare two failures; the same line as printed, redacted)."""
+    if res.get("status") == "timeout":
+        return "stopped at its time limit", "stopped at its time limit"
+    if res.get("error"):
+        return f"did not start ({res['error']})", f"did not start ({res['error']})"
+    lines = [ln.strip() for ln in str(res.get("tail") or "").splitlines()
+             if ln.strip() and not ln.startswith("[research runner]")]
+    if not lines:
+        return (f"exit {res.get('rc')}, no output",) * 2
+    said = redact(lines[-1])[:300]
+    key = _KEEP_NUMBER.sub(lambda m: m[1] + "".join(chr(ord("A") + int(c)) for c in m[2]), said)
+    key = re.sub(r"(?:~|\.{0,2})/[^\s'\",:;)]+", "<path>", key)
+    key = re.sub(r"\b[0-9a-f]{7,}\b", "#", key)
+    return re.sub(r"\d+(?:[.:-]\d+)*(?:T#?)?", "#", key), said
+
+
+def note_outcome(state: Path, name: str, ok: bool, res: dict, at: str) -> str | None:
+    """Count one finished run of `name` (a script, or the registry mirror). Returns the alarm's text when this run is
+    the one that raises it: the second failure in a row for the same reason, or the third in a row for any. A success
+    clears everything."""
+    book = _load_json(state / FAILURES)
+    if ok:
+        if book.pop(name, None) is not None:
+            _save_json(state / FAILURES, book)
+        return None
+    key, said = failure_reason(res)
+    was = book.get(name) if isinstance(book.get(name), dict) else {}
+    was = {} if was.get("waits") else was  # O8-7: a wait is no failure in the row
+    same = int(was.get("same", 0)) + 1 if was.get("reason") == key else 1
+    e = {"reason": key, "said": said, "same": same, "fails": int(was.get("fails", 0)) + 1,
+         "since": was.get("since") or at}
+    e["alarm"] = bool(was.get("alarm")) or same >= 2 or e["fails"] >= 3  # three in a row: whatever the reasons
+    book[name] = e
+    _save_json(state / FAILURES, book)
+    return failing_text(name, e) if e["alarm"] and not was.get("alarm") else None
+
+
+def note_wait(state: Path, name: str, res: dict, at: str) -> None:
+    """One run of `name` that ended with WAITS_RC. A failure already counted stays and its waits are counted
+    beside it, unless it was the same missing database function (the runs before this rule: the wait takes its place and
+    the alarm ends)."""
+    book = _load_json(state / FAILURES)
+    was = book.get(name) if isinstance(book.get(name), dict) else {}
+    kept = bool(was) and not was.get("waits") and "could not find the function" not in str(was.get("said")).lower()
+    w = (was.get("waited") if kept else was if was.get("waits") else None) or {}  # a failure keeps the waits after it
+    since = w.get("since") or at
+    seen = w.get("days")
+    days = sorted({*(seen if isinstance(seen, list) else [since[:10]]), at[:10]})[-WAIT_ALARM_DAYS:]  # UTC days
+    try:
+        long = datetime.fromisoformat(at) - datetime.fromisoformat(since) >= WAIT_ALARM and len(days) >= WAIT_ALARM_DAYS
+    except ValueError:
+        since, long = at, False
+    e = {"since": since, "days": days, "said": failure_reason(res)[1], "alarm": long}
+    book[name] = {**was, "waited": e, "alarm": bool(was.get("alarm")) or long} if kept else {"waits": True, **e}
+    _save_json(state / FAILURES, book)
+
+
+def failing_text(name: str, e: dict) -> str:
+    if e.get("waits"):
+        return f"{name} has waited since {e.get('since')} and could not start: {e.get('said')}"
+    w = e.get("waited") or {}
+    after = f"; it has waited since {w.get('since')} and could not start: {w.get('said')}" if w.get("alarm") else ""
+    return f"{name} failed {e.get('fails')} times in a row since {e.get('since')}: {e.get('said')}{after}"
+
+
+def failing(state: Path) -> list[str]:
+    """The scripts whose alarm is on, one line each."""
+    return [failing_text(n, e) for n, e in sorted(_load_json(state / FAILURES).items())
+            if isinstance(e, dict) and e.get("alarm")]
+
+
+def add_failing_alarm(res: dict, state: Path = STATE) -> dict:
+    """After a tick that ran (not refused, not locked), a job that keeps failing joins its result, so `report` pings
+    /fail on every tick until that script succeeds."""
+    if "_refused" not in res and "_locked" not in res and (bad := failing(state)):
+        res["_failing"] = "; ".join(bad)
+    return res
+
+
 def _execute(job, cfg, state, done, did, sha, python, run, popen, root) -> bool:
     """Run one job, settle the checkout, post the result. True when the runner must pause (changes held)."""
     done[job.id] = {"status": "started", "started": now(), "script": job.spec.target, "issue": job.issue}
@@ -1663,10 +1818,26 @@ def _execute(job, cfg, state, done, did, sha, python, run, popen, root) -> bool:
     except OSError as e:
         res = {"status": "failed", "rc": None, "minutes": 0.0, "finished": now(), "error": type(e).__name__}
     res["tail"] = tail(logfile, cfg.tail_lines) if logfile.exists() else ""
+    if res.get("rc") == WAITS_RC:  # not started: nothing read, written or logged, so nothing to settle, mirror or post
+        note_wait(state, job.spec.target, res, res["finished"])
+        done.pop(job.id, None)
+        save_done(state, done)
+        did[job.id] = "deferred"
+        log(state, f"{job.id}: deferred, it could not start yet and runs again at the next tick: "
+                   f"{failure_reason(res)[1]}")
+        return False
     mirror = mirror_registry(python, root, run)  # #1246: every job, whatever its status (a failed run may log rows)
     res["registry_mirror"] = mirror.get("status")
     settled = settle_checkout(job, res, sha, cfg, root, state, run, mirror=mirror)
     res["checkout_note"] = settled["note"] + mirror_line(mirror) + "\n"
+    alarms = [note_outcome(state, job.spec.target, res["status"] == "ok", res, res["finished"]),
+              note_outcome(state, MIRROR_NAME, mirror.get("status") == "match",
+                           {"status": "failed", "tail": f"{mirror.get('status')}: {mirror.get('why') or ''}"},
+                           res["finished"])]
+    for text in filter(None, alarms):  # once per streak, in this run's own comment
+        res["checkout_note"] += (f"\n**Alarm (#1966):** {text.replace('`', chr(39))}\n\n"
+                                 "The runner's check is red until it succeeds.\n")
+        log(state, f"ALARM: {text}")
     if settled["checkout"] == "held":
         (state / PAUSED).write_text(json.dumps({"job": job.id, "since": now(), "reason": settled["reason"]}))
     body = comment(job, res, sha)
@@ -1706,7 +1877,18 @@ def main(argv_: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--check", action="store_true", help="validate the queue against the allow-list; run nothing")
     ap.add_argument("--no-pull", action="store_true", help="do not git pull first")
+    ap.add_argument("--clear-failure", metavar="SCRIPT",
+                    help="put away the alarm of a script that keeps failing and will not be run again; run nothing")
     a = ap.parse_args(argv_)
+    if a.clear_failure:
+        book = _load_json(STATE / FAILURES)
+        if a.clear_failure not in book:
+            print(f"no failure on record for {a.clear_failure}; on record: {', '.join(sorted(book)) or 'none'}")
+            return 1
+        del book[a.clear_failure]
+        _save_json(STATE / FAILURES, book)
+        log(STATE, f"alarm of {a.clear_failure} put away by hand")
+        return 0
     if a.check:
         cfg = load_allowed()
         bad = 0
@@ -1723,8 +1905,8 @@ def main(argv_: list[str] | None = None) -> int:
         return 1 if bad else 0
     url = ping_url(STATE)
     pinger = Pinger(url) if url else _NoPing()
-    with keepalive(pinger):
-        res = add_tracking_alarm(tick(pull=not a.no_pull))
+    with keepalive(pinger, red=lambda: bool(failing(STATE))):
+        res = add_failing_alarm(add_tracking_alarm(tick(pull=not a.no_pull)))
     if why := report(pinger, res, disk_free(str(ROOT))):
         with contextlib.suppress(OSError):
             log(STATE, f"alarm: {why}")

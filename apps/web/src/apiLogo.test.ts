@@ -1,5 +1,6 @@
 // P7-9 (#1640), X7-6 (#1681): /api/logo fetches one fixed upstream image per request, server-side, and passes on only a
 // small raster image; nothing else is ever fetched or served.
+import CASES from "../scripts/logo_fixtures.json";
 import { describe, expect, it, vi } from "vitest";
 import { CACHE_FOUND, CACHE_MISS, MAX_BYTES, handle, newLimits, upstreamFor } from "../api/logo";
 import VERCEL from "../vercel.json";
@@ -60,5 +61,32 @@ describe("the route", () => {
   });
   it("is a function of its own in vercel.json", () => {
     expect((VERCEL as { functions: Record<string, { maxDuration: number }> }).functions["api/logo.ts"].maxDuration).toBe(10);
+  });
+});
+
+describe("tile=1: the colour under the logo, for the phones", () => {
+  const png = (name: string) => Uint8Array.from(atob(CASES.find((c) => c.name === name)!.file), (x) => x.charCodeAt(0));
+  const answer = (body: Uint8Array, type = "image/png") => async () => new Response(body as BodyInit, { status: 200, headers: { "content-type": type } });
+  it("answers the colour of the very image it would pass on, with the same cache and sandbox, and no image", async () => {
+    const f = vi.fn(answer(png("round badge")));
+    const r = await handle(req("?t=apple.com&tile=1"), f, newLimits());
+    expect(f).toHaveBeenCalledWith("https://cdn.tickerlogos.com/apple.com", expect.anything());
+    expect(r.headers.get("content-type")).toBe("application/json");
+    expect(r.headers.get("cache-control")).toBe(CACHE_FOUND);
+    expect(r.headers.get("content-security-policy")).toBe("default-src 'none'; sandbox");
+    expect(await r.json()).toEqual({ bg: "#C9102E", pad: 0 });
+  });
+  it("no colour, and no error, for an image it cannot read", async () => {
+    for (const f of [answer(new Uint8Array(64)), answer(png("solid square").subarray(0, 200)), answer(png("solid square, webp"), "image/webp")])
+      expect(await (await handle(req("?m=AAPL&tile=1"), f, newLimits())).json()).toEqual({});
+  });
+  it("is no way around a check: a bad source, another value, SVG, a big file, the caller's limit", async () => {
+    const f = vi.fn(answer(png("solid square")));
+    for (const q of ["?tile=1", "?t=evil&tile=1", "?t=a.com&tile=2", "?t=a.com&tile=1&tile=1", "?t=a.com&m=A&tile=1"]) expect((await handle(req(q), f, newLimits())).status, q).toBe(400);
+    expect(f).not.toHaveBeenCalled();
+    for (const r of [img(10, "image/svg+xml"), img(MAX_BYTES + 1), img(10, "image/png", 404)]) expect((await handle(req("?m=AAPL&tile=1"), async () => r, newLimits())).status).toBe(404);
+    const lim = newLimits({ perIp: 1, upstream: 9 });
+    expect((await handle(req("?t=a.com"), f, lim, 0)).status).toBe(200);
+    expect((await handle(req("?t=a.com&tile=1"), f, lim, 1)).status).toBe(429);
   });
 });

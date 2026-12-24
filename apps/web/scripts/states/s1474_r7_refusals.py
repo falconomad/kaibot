@@ -1,6 +1,6 @@
 # ruff: noqa: E501  (state sentences run past 120)
 """#1474 (decision 25, owner 14 Dec): R7 Start a paper experiment against kb_rule_start_experiment (migration 0083).
-On the B25 mock: a rule that did not pass, opened by its address, shows no form; a passed rule starts and says so; the
+On the B25 mock: a rule that did not pass, opened by its address, shows no form; a passed rule's request is recorded and says that nothing runs it yet (#1582); the
 server's refusals (KB412 with its hint, 55000) are one sentence each, never the raw error or its code."""
 from __future__ import annotations
 
@@ -58,7 +58,7 @@ def page(browser, dist, mock, w, h, path):
 
 def start(pg):
     pg.get_by_role("checkbox").check()
-    pg.get_by_role("button", name="Start on paper from", exact=False).click()
+    pg.get_by_role("button", name="Request it").click()
     pg.wait_for_timeout(1200)
 
 
@@ -66,13 +66,13 @@ def run(browser, dist, fails: list[str]) -> None:
     for w, h in WIDTHS:
         ctx, pg = page(browser, dist, R7Mock(mc.CLOSED), w, h, "/rule/rules/2/experiment")
         look(pg, "r7_did_not_pass", w, fails, must=("Only a rule that passed its own test can run as a paper experiment.",),
-             never=("I confirm each of the first", "Start on paper from", "Ends on"))
+             never=("I confirm each of the first", "Request it", "Ends on"))
         ctx.close()
 
         m = R7Mock(mc.CLOSED)
         ctx, pg = page(browser, dist, m, w, h, "/rule/rules/3/experiment")
         start(pg)
-        look(pg, "r7_started", w, fails, must=("Started.", "It runs on paper from Mon 23 Nov"), never=RAW)
+        look(pg, "r7_started", w, fails, must=("Requested.", "Nothing runs it yet: it would run on paper from Mon 23 Nov"), never=RAW)
         ctx.close()
 
         for nm, refuse, sentence in [
@@ -86,7 +86,7 @@ def run(browser, dist, fails: list[str]) -> None:
             body = look(pg, nm, w, fails, must=(sentence,))
             if any(r in body for r in RAW):
                 fails.append(f"{nm} @{w}: the raw error reached the page")
-            pg.get_by_role("button", name="Start on paper from", exact=False).click()  # a retry keeps the key
+            pg.get_by_role("button", name="Request it").click()  # a retry keeps the key
             pg.wait_for_timeout(1200)
             if len(m.keys) != 2 or m.keys[0] != m.keys[1]:
                 fails.append(f"{nm} @{w}: a retry sent keys {m.keys}, not the same key twice")

@@ -1,5 +1,6 @@
 # ruff: noqa: E501  (the browser scripts here are JavaScript inside strings, as in mobile_check.py)
-"""W4-13 (#1227): Settings' invite card says each refusal of kb_invite_create in plain words (the server's sentence is
+"""W4-13 (#1227): Settings' invite card (Settings > People since S7-26; its form is in the sheet of
+"Invite someone" since #2002) says each refusal of kb_invite_create in plain words (the server's sentence is
 not shown), at 320 and 393 px."""
 from __future__ import annotations
 
@@ -35,13 +36,14 @@ def run(browser, dist, fails: list[str]) -> None:
             ctx.add_init_script(mc.signed_in(now))
             ctx.route("**/*", refusing(mc.serve(mock_data.Mock("running", now), dist, now), body))
             pg = ctx.new_page()
-            pg.goto(audit.APP + "/settings", wait_until="load")
+            pg.goto(audit.APP + "/settings?s=people", wait_until="load")
             try:
-                pg.wait_for_selector("#inv-email", timeout=10000)
+                pg.get_by_role("button", name="Invite someone").click(timeout=10000)
+                pg.wait_for_selector("[role=dialog] #inv-email", timeout=8000)
                 pg.fill("#inv-email", "friend@example.com")
-                pg.click("#inv-h ~ form button.primary")
-                pg.wait_for_selector("#inv-h ~ [role=alert]", timeout=8000)
-                got = pg.evaluate("(() => { const a = document.querySelector('#inv-h ~ [role=alert]'); const b = a.getBoundingClientRect(); return [a.innerText, b.right <= innerWidth + 1]; })()")
+                pg.click("[role=dialog] form button.primary")
+                pg.wait_for_selector("[role=dialog] [role=alert]", timeout=8000)
+                got = pg.evaluate("(() => { const a = document.querySelector('[role=dialog] [role=alert]'); const b = a.getBoundingClientRect(); return [a.innerText, b.right <= innerWidth + 1]; })()")
             except Exception as e:
                 got = [str(e)[:120], False]
             print(f"  {what} {w}: {got}")

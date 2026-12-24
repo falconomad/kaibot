@@ -1,11 +1,14 @@
 // #604 on the page: the "Next" line under the pot, the late daily prices notice (#645) on Home and Engine, and the one
 // freshness cue on the engine chip, the headlines and the Engine headline. The rules themselves are unit-tested in
 // lib/nextaction.test.ts and lib/freshness.test.ts.
+import { noDecisionFacts } from "./lib/statusrows";
+import { multiDayFrom } from "./lib/experiment";
+import { nextDecision } from "./lib/nextdecision";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Health as HealthResp, Heartbeat, LlmBudget, Overview } from "./lib/api";
 import { parseBook, parseSeries } from "./lib/book";
-import { Live } from "./pages/Home";
+import { Live, loadLow } from "./pages/Home";
 import { Health } from "./pages/Safety";
 import { HeadlineCard } from "./components/Headlines";
 import { FreshNote } from "./components/Fresh";
@@ -13,6 +16,7 @@ import { dataLateText } from "./lib/healthwords";
 import { ctxFor, emptyOverview, paperRun, render, text } from "./pages/testkit";
 import liveSrc from "./pages/Home.tsx?raw";
 import css from "./app.css?raw";
+await loadLow(); // Home's second file, as on a page that has settled
 
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
 vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
@@ -45,7 +49,7 @@ describe("Home: one 'Next' line under the pot", () => {
     vi.useFakeTimers({ now: new Date(EVENING), toFake: ["Date"] });
     const html = home(beat("2026-11-25T21:59:50Z", { rules: met }), [{ key: ["market-notices"], data: CAL }]);
     // #887 (W-14): the viewer's own time follows outside New York ("(21:50 your time)" in Berlin)
-    expect(html).toMatch(/<p class="muted home-next">Next: weekly orders on Wed 2 Dec at 15:50 ET( \(\d\d:\d\d your time\))?<\/p>/);
+    expect(html).toMatch(/<a class="home-next"[^>]*href="\/rule"[^>]*>.*?<span><span class="next-full">Next: weekly orders on Wed 2 Dec at 15:50 ET( \(\d\d:\d\d your time\))?<\/span>/);
     // under the pot, in the hero
     expect(html.indexOf("home-next")).toBeGreaterThan(html.indexOf('class="hero num"'));
     expect(html.indexOf("home-next")).toBeLessThan(html.indexOf("home-chart"));
@@ -65,6 +69,18 @@ describe("Home: one 'Next' line under the pot", () => {
   });
 });
 
+describe("the status strip's next decision", () => {
+  const md = (standing: object) => ({ multi_day: { rules: { trend_momentum: { standing } } } });
+  const TUE = Date.parse("2026-12-15T15:00:00Z"), THU = Date.parse("2026-12-17T15:00:00Z");
+  it("the session before the next weekly orders; today when it is today; nothing while orders are due or unknown", () => {
+    expect(nextDecision(md({ state: "sent", fill_session: "2026-12-16" }), THU)).toBe("Tue 22 Dec"); // orders Wed 23 Dec, another week (W9-9)
+    expect(nextDecision(md({ state: "sent", fill_session: "2026-12-09" }), TUE)).toBe("today");
+    expect(nextDecision(md({ state: "due", fill_session: "2026-12-16" }), TUE)).toBeNull();
+    expect(nextDecision({ multi_day: { book: "ended", rules: {} } }, TUE)).toBeNull();
+    expect(nextDecision(null, TUE)).toBeNull();
+  });
+});
+
 describe("late daily prices (#645)", () => {
   const late = { rules: { trend_momentum: { last_decision: "2026-11-23", note: "no decision today: daily store not refreshed" } },
     data_late: [{ session: SESSION, deadline: "2026-11-25T03:30:00-05:00", rules: ["trend_momentum"], why: "daily store not refreshed" }] };
@@ -72,9 +88,25 @@ describe("late daily prices (#645)", () => {
     vi.useFakeTimers({ now: new Date("2026-11-25T14:00:00Z"), toFake: ["Date"] });
     const html = home(beat("2026-11-25T13:59:50Z", late));
     const t = text(html);
-    expect(html).toMatch(/class="status-row warn"[^>]*><span class="status-text">The prices for Tue 24 Nov haven&#x27;t arrived; kaibo is waiting<\/span>/);
+    expect(html).toMatch(/class="status-row warn"[^>]*>.*?<b>Waiting for the daily prices<\/b><span class="muted">The prices for Tue 24 Nov haven&#x27;t arrived; kaibo is waiting<\/span>/);
     expect(t).not.toContain("No decision today: Trend momentum skipped its decision");
     expect(t).toContain("Next: decision once the prices for Tue 24 Nov arrive");
+  });
+  it("held for a check (audit 8, D8-2): the true reason and the true cure, on Home and in the log, never 'fetch again' alone", () => {
+    const why = "the daily prices are held for a person's check: Alpaca changed 506 past values (data/daily/revisions.csv). Then run ./scripts/fetch_daily.sh --confirm-revisions";
+    const held = { rules: { trend_momentum: { last_decision: "2026-11-23", note: `no decision today: ${why}` } }, data_late: [{ ...late.data_late[0], held: true, why }] };
+    vi.useFakeTimers({ now: new Date("2026-11-25T14:00:00Z"), toFake: ["Date"] });
+    const t = text(home(beat("2026-11-25T13:59:50Z", held)));
+    expect(t).toContain("The daily prices are held for your check");
+    expect(t).toContain("Next: decision once the prices for Tue 24 Nov are checked");
+    expect(t).not.toMatch(/haven't arrived|Waiting for the daily prices|skipped its decision/);
+    const [row, ...rest] = noDecisionFacts(multiDayFrom({ multi_day: held }));
+    expect(rest).toEqual([]);
+    const body = JSON.stringify(row.body);
+    expect(body).toContain("./scripts/fetch_daily.sh --confirm-revisions");
+    expect(body).toContain("506");
+    expect(body).not.toContain("not in yet");
+    expect(dataLateText("multi_day_data_late", { session: SESSION, held: true })).toBe("The daily prices for Tue 24 Nov are held for your check: no multi-day decision until you confirm them");
   });
   it("Engine: the same row, and the event in plain words in the operations log", () => {
     const now = new Date().toISOString();
@@ -125,7 +157,7 @@ describe("one freshness cue", () => {
     const budget = { day: "2026-11-25", day_usd: 0, month_usd: 0, state: "ok", alert: false, caps: { daily_soft: 1, monthly_alert: 15, monthly_hard: 20 },
       calls_today: 0, open_reserved_usd: 0, by_purpose: {} } as LlmBudget;
     const t = text(render(<Health />, { ctx: ctxFor(run, { overview: overview(hb) }), seeds: [{ key: ["health"], data: health }, { key: ["llm_budget"], data: budget }] }));
-    expect(t).toMatch(/^Safety All good\. kaibo is running\. Running Trading:/); // #1322: Engine is Safety, one status sentence first
+    expect(t).toMatch(/^Safety Running Whether new buys are allowed is not reported\. Run started/); // #1322: Engine is Safety, one status sentence first
     expect(t).not.toMatch(/Checked in/);
   });
 });

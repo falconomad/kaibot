@@ -3,12 +3,12 @@
 // at least one compared session (the owner's choice 3B of the Results design: no empty box); never on a replay or a
 // past run (section 4, "Past run or replay shown"). Numbers are the weekly tracking report's (evaluation/tracking.py).
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
 import type { Run } from "../lib/api";
 import { STALE } from "../lib/poll";
-import { ageText, bandShape, bpPct, gapText, hasTracking, parseTracking, trackingCurve, verdictText, type Tracking } from "../lib/tracking";
+import { ageText, bandShape, gapText, hasTracking, parseTracking, trackingCurve, verdictText, type Tracking } from "../lib/tracking";
 import { PotChart } from "./PotChart";
 import { resultsRpc } from "../lib/resultsRpc";
+import "./againsttest.css";
 
 const LIVE_RUN = ["scheduled", "running", "paused"];
 const BENCH = { legend: "Same rule replayed", short: "Replay", table: "Same rule replayed (SimBroker)" };
@@ -44,15 +44,5 @@ export function AgainstTestCard({ t, start, now = new Date() }: { t: Tracking; s
         {age.stale ? " The weekly report is late." : ""}</p>
       <p className="muted res-note">Why the two differ (orders not filled, data timing, the stock list) is not split out yet.</p>
     </section>
-  );
-}
-
-/** The Rule page's Evidence row: the verdict in words and a link to the chart on Results. Nothing without a report. */
-export function TrackingEvidence({ run }: { run: Run }) {
-  const t = useTracking(run);
-  if (!t) return null;
-  const gap = t.meanAbsBp === null ? "" : ` Average gap ${bpPct(t.meanAbsBp)} a day (allowed: ${bpPct(t.toleranceBp)}).`;
-  return (
-    <div><dt>Against the test</dt><dd>{verdictText(t)} {t.reason}{gap} <Link to="/results">Results ›</Link></dd></div>
   );
 }

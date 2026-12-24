@@ -41,7 +41,8 @@ runs do not change (Amendment 10 of trend_momentum, Amendment 8 of mom_12_1_band
 not sent again that session; a sale is sent again at the next session, and so is a buy (below). Audit 2, 5.9: so is a
 reduction (a `resize` down) that did not fill, at its target, until the next decision sizes the name anew
 (`_pending_cuts`); a sale the venue REFUSES is sent again at every tick to the window's end, then the
-`multi_day_sale_refused` alarm, and it is pending at the next session (a refused buy waits, as before).
+`multi_day_sale_refused` alarm, and it is pending at the next session, the owner's part sales too (`_refused_parts`;
+a refused buy waits, as before).
 
 Carry-over (issue #363; Amendments 11 to 13 of trend_momentum, 9 to 11 of mom_12_1_band). On a session that is not a
 decision's fill session, `send` plans again what the latest decision's buys still lack: the plan's own target shares
@@ -50,9 +51,10 @@ target. Left out, each with its reason in `md_send.carry.skipped` and the `multi
 filter is off, a stock outside the rule's ranked universe or that it could not buy now, one without a bar on the fill
 day, one whose last order the venue cancelled or refused, one that lost shares since the decision (by any path), one
 with a fill not booked yet, a split, an announced corporate action, the overnight cap, and whatever does not fit the
-cash less the reserve or the book's caps at the previous close (`_carry_room`: the paper account lends, so the engine
-checks). A failure in the carry-over carries nothing and never holds back the session's sales. No decision record for
-the session, no send of the decision, or no daily view of the previous close: nothing is carried that session.
+cash less the reserve or the book's caps at the previous close (`daily.carry_room`: the paper account lends, so the
+engine checks). A failure in the carry-over carries nothing and never holds back the session's sales. No decision
+record for the session, no send of the decision, or no daily view of the previous close: nothing is carried that
+session.
 
 Pre-send gate (M9 ticket 1.16, #441; Amendments 14-15 of trend_momentum, 12-13 of mom_12_1_band). With a quote source
 (`quotes`: the engine's IEX latest quotes; None on the research path and in replays: no gate, nothing read), each
@@ -133,10 +135,11 @@ such an order without a request (`broker/protocol.not_sendable`). A sale of what
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 import math
 import secrets
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
@@ -153,12 +156,18 @@ from kaibot.engine.corp_guard import Link
 from kaibot.engine.daily import (
     CARRY,
     CASH_RESERVE,
+    PRICE_EXITS,
     DailyData,
+    carry_room,
     carry_targets,
     decide_after_close,
     ended_buys,
+    has_price_exits,
     momentum_limits,
     plan_session,
+    price_exits,
+    sized,
+    split_notes,
 )
 from kaibot.engine.execution import (
     NEAR_CLOSE_MIN,
@@ -174,12 +183,30 @@ from kaibot.engine.execution import (
 )
 from kaibot.engine.fence import unproved
 from kaibot.engine.journal import JournalCorrupt
-from kaibot.engine.ledger import split_ex_date
+from kaibot.engine.ledger import PART_SALES, split_ex_date
 from kaibot.engine.orders import UNCONFIRMED, Fill, OrderBlocked, OrderManager, OrderRecord, St
+from kaibot.engine.owner_limits import (
+    Past,
+    at_most,
+    has_pause,
+    parts_of,
+    past_of,
+    paused,
+    split_exits,
+    with_parts,
+)
 from kaibot.engine.protect import ProtectiveStops
 from kaibot.engine.reconcile import NEVER_BLOCKED, accepted_foreign
 from kaibot.engine.standing import Standing
-from kaibot.engine.targets import CAP_REACHED, WINDOW_OVER, PassCap, Target, budget_presend, reconcile_targets
+from kaibot.engine.targets import (
+    CAP_REACHED,
+    WINDOW_OVER,
+    PassCap,
+    Target,
+    budget_presend,
+    ended_with_session,
+    reconcile_targets,
+)
 from kaibot.risk import profiles
 from kaibot.risk.gate import (
     BOOK_FLOORS,
@@ -194,7 +221,7 @@ from kaibot.risk.gate import (
 from kaibot.risk.portfolio import PortfolioBuilder
 from kaibot.risk.profiles import allow_leverage
 from kaibot.strategies.base import TargetList
-from kaibot.strategies.momentum import RESIZE_BUFFER
+from kaibot.strategies.momentum import CADENCES, RESIZE_BUFFER
 
 log = logging.getLogger("kaibot.engine.daily")
 
@@ -297,6 +324,9 @@ LATE_EVERY = timedelta(minutes=5)
 # Audit 2, 5.11: how many sessions back `catch_up` looks for a decision day without a decision record (its daily
 # prices came only after its fill session); older, or replaced by a newer decision day, it is journalled as lost
 DECISION_LOOKBACK = 5
+# Audit 8, round 6: after a longer gap (the engine off for weeks), how many sessions back its missed decision days are
+# journalled as lost: five weekly decisions, one monthly. Each session costs at most one read of the broker's calendar
+LOST_LOOKBACK = 25
 # Audit 3, E-2: why a held name the evening's daily view has no column for is sold (a ticker change the ledger
 # adopted, a key that left the store): the decision's reason for it (`LiveDaily._outside_view`) and the send's
 NOT_IN_VIEW = "not_in_daily_view"
@@ -307,6 +337,11 @@ PREREG_STOP_ATR, exit_kind = failsafe.PREREG_STOP_ATR, failsafe.exit_kind
 
 class DataNotReady(RuntimeError):
     """The daily store does not hold the decision's session yet (or not as available at this time)."""
+
+
+class StoreHeld(DataNotReady):
+    """D8-2 (audit 8): the prices are in the store, and the store waits for a person (`ingest/data_alarms`, the revision
+    hold). A fetch does not cure it. The message is the reason and the cure."""
 
 
 class StoreFailedCheck(DataNotReady):
@@ -327,6 +362,10 @@ class Account(Protocol):
 
     # optional (#1782): `costs(strategy)` -> {symbol: average cost}, the send-time book check's bound for a holding
     # without a price (with its last close; neither: the check withholds the buy)
+
+    # `lots(strategy)` -> {symbol: (average cost, the first buy's session, the parts sold)}: needed only for a rule with
+    # an exit or a holding time of the owner's own (`_lots`)
+    # `past(strategy)` -> owner_limits.Past: needed only for a rule with a wait before buying back or a pause of buying
 
     def book_fill(self, body: dict) -> None: ...  # fold a `fill` entry the order manager journalled
 
@@ -371,14 +410,14 @@ def live_limits(strategy, pol: RiskPolicy, book: BookLimits) -> BookLimits:
     return out
 
 
-def live_builder(strategy, limits: BookLimits) -> PortfolioBuilder:
+def live_builder(strategy, limits: BookLimits, ceilings: BookLimits | None = None) -> PortfolioBuilder:
     """`engine/daily.momentum_builder`'s construction (ranked fill, the rule's k, the 10% resize buffer, the 3% cash
     reserve) at `limits`. The rule's k is never clamped: a book whose k is below the rule's refuses to build."""
     b = PortfolioBuilder(limits, k=float(strategy.atr_risk), band=RESIZE_BUFFER, fill="ranked",
-                         cash_reserve=CASH_RESERVE)
+                         cash_reserve=CASH_RESERVE, ceilings=ceilings)
     if b.k > b.limits.atr_risk_pct / 100 + 1e-12:
         raise ValueError(f"{strategy.name}: the book's atr_risk_pct {limits.atr_risk_pct} is below the rule's k")
-    return b
+    return sized(b, strategy)
 
 
 # ---------------------------------------------------------------- the journal shapes
@@ -397,6 +436,20 @@ def target_to_json(tl: TargetList | None) -> dict | None:
             "resize": bool(tl.resize), "features": f, "sell": [[s, r] for s, r in sell.items()]}
 
 
+def last_evening(decisions: Sequence[Mapping], reenabled: Sequence[Mapping], rule: str, rid: int,
+                 before: date) -> date | None:
+    """Audit 8, round 6: the last close before `before` after which `rule` was deciding in run `rid`, however long ago:
+    the start of a gap in which the engine was off. None: no such close (a new run, a new journal), or the rule itself
+    was off since (re-enabled after that close, or another rule of the run has an on-time record this one lacks)."""
+    run = [b for b in decisions if b.get("run_id") == rid]
+    mine = {str(b["session"]) for b in run if b.get("strategy") == rule}
+    last = max((s for s in mine if s < str(before)), default=None)
+    if last is None or any(b.get("rule") == rule and str(b.get("ts"))[:10] > last for b in reenabled) or any(
+            str(b["session"]) > last and str(b["session"]) not in mine and not b.get("late") for b in run):
+        return None
+    return date.fromisoformat(last)
+
+
 def sold_outside(tl: TargetList | None, outside: Mapping[str, str]) -> TargetList | None:
     """Audit 3, E-2: the rule's target list with the held names outside the evening's view (`outside`: symbol -> why)
     as sales, after the rule's own: in its `sell` map and its reasons, never in `weights` (a held name missing
@@ -407,6 +460,13 @@ def sold_outside(tl: TargetList | None, outside: Mapping[str, str]) -> TargetLis
     sell = {**(tl.features.get("sell") or {}), **outside}
     return replace(tl, reasons=(*tl.reasons, *(f"sell {s}: {w}" for s, w in outside.items())),
                    features={**tl.features, "sell": sell})
+
+
+def decided_sales(tl: TargetList, held: Collection[str]) -> dict[str, str]:
+    """#2087: the held names the decision `tl` sells, each with its reason: every one that is neither in its weights nor
+    kept as held (#1523), as the full plan sells them. Needs no price: for a send that cannot use the evening's view."""
+    keep, why = {*tl.weights, *(tl.features.get("kept_as_is") or {})}, dict(tl.features.get("sell") or {})
+    return {s: str(why.get(s) or "rank") for s in held if s not in keep}
 
 
 def kept_held(tl: TargetList | None, kept: Mapping[str, str]) -> TargetList | None:
@@ -508,6 +568,70 @@ def fetch_record(data) -> dict | None:
     return out
 
 
+def _names(symbol: str, moved: Mapping[str, str]) -> list[str]:
+    """`symbol` and the tickers it became, in order (`LiveDaily._moved`)."""
+    names = [symbol]
+    while names[-1] in moved and moved[names[-1]] not in names:
+        names.append(moved[names[-1]])
+    return names
+
+
+PRICED_EXITS = tuple(x for x in PRICE_EXITS if x != "max_hold")  # those that compare a price with the price paid
+
+
+def _part_rank(part: Sequence[str]) -> tuple[float, bool]:
+    kind, share = PART_SALES[part[0]]
+    return share, kind == "stop"
+
+
+def _never_taken(x: OrderRecord) -> bool:
+    """The venue never had this order: refused, or the call never reached it. One called lost counts only when a lookup
+    after its session's regular close found nothing either (`orders.LOST`: until then the answer can lag)."""
+    if x.state is not St.REJECTED or max(x.cum, x.booked) > 0:
+        return False
+    if not str(x.reason or "").startswith("lost"):
+        return True
+    return x.last_miss is not None and datetime.fromisoformat(x.last_miss) >= \
+        datetime.combine(date.fromisoformat(x.session), REGULAR_CLOSE, tzinfo=NY)
+
+
+OWN_RHYTHM = {"trend_momentum": "weekly", "own_rule": "weekly", "mom_12_1_band": "monthly"}  # without a `cadence`
+NEXT_FILL_SESSIONS = 100  # how far `next_fill` looks: more than a quarter
+
+
+def rhythm(strategy) -> str | None:
+    """How often the rule decides ("weekly", "two_weeks", "monthly", "quarterly"), or None: not one of these."""
+    own = getattr(strategy, "cadence", None) or OWN_RHYTHM.get(getattr(strategy, "rule", None))
+    return own if own in CADENCES else None
+
+
+def next_fill(strategy, fill: date) -> date | None:
+    """The first session after `fill` on which a decision of `strategy` fills, by the rule's own `decision_day`. By the
+    local calendar: a report must not cost up to a hundred reads of the broker's. None past the calendar's years."""
+    prev = day = fill
+    for _ in range(NEXT_FILL_SESSIONS):
+        day += timedelta(days=1)
+        while (trades := local_session(day)) is False:
+            day += timedelta(days=1)
+        if trades is None:
+            return None
+        if strategy.decision_day(prev, day):
+            return day
+        prev = day
+    return None
+
+
+def view_since(k: date, opened: Iterable[object]) -> date | None:
+    """Where the view of session k must start so that the owner's own exits (`daily.price_exits`) see every holding
+    since the close before its first buy, with the 20 sessions its normal swing is measured over. None while
+    StoreLoader.LOOKBACK_DAYS reaches that far (a stock held for less than about 18 months)."""
+    days = [date.fromisoformat(str(d)[:10]) for d in opened if d is not None]
+    if not days:
+        return None
+    first = min(days) - timedelta(days=60)
+    return first if first < k - timedelta(days=StoreLoader.LOOKBACK_DAYS) else None
+
+
 class StoreLoader:
     """The daily view of the evening of session k from the daily store (`<root>/daily`, written by
     scripts/fetch_daily.sh on the Mac; free Alpaca history under the shared budget). The same preparation as the
@@ -548,9 +672,23 @@ class StoreLoader:
         self._sectors = None if sectors is None else {str(k).upper(): str(v) for k, v in sectors.items()}
         self.ticker_key: dict[str, str] = {}  # #849: ticker -> store key of the last view (`widen`)
         self._gate = None  # kaibot.ingest.daily_integrity.StoreGate, made at the first decision
+        self.view_from: date | None = None  # a longer view, from here (`view_since`); None: LOOKBACK_DAYS
+
+    def held(self) -> str | None:
+        """D8-2 (audit 8): why the store waits for a person, or None (`data_alarms.active_hold`)."""
+        from kaibot.ingest import data_alarms
+
+        hold = data_alarms.active_hold(self.root / "daily")
+        return None if hold is None else data_alarms.held_reason(hold)
 
     def available(self, k: date, now: datetime) -> str | None:
-        """None when session k's bars are in the store and were available at `now`; else why not."""
+        """None when session k's bars are in the store and were available at `now`; else why not. An open revision hold
+        comes first: whatever else is missing, no fetch marks the store complete until a person has confirmed it."""
+        return self.held() or self._missing(k, now)
+
+    def _missing(self, k: date, now: datetime) -> str | None:
+        """`available` without the hold: what the store itself lacks for session k."""
+        from kaibot.ingest.daily_bars import complete_path, read_complete, refused_reason
         from kaibot.ingest.daily_store import DailyStore
 
         store = DailyStore(self.root / "daily")
@@ -571,8 +709,6 @@ class StoreLoader:
         # "fetch complete" marker of scripts/fetch_daily.py, session k is ready only when the last complete run
         # reached it (a fetch still running at 98% coverage is not finished: its tail names and its corporate
         # actions are missing). A store without the marker (filled before #848) is read as before
-        from kaibot.ingest.daily_bars import complete_path, read_complete
-
         done = read_complete(self.root / "daily")
         if done is None and self.wide:  # #849: the full index only on a store whose last full fetch finished
             return (f"the full-index live universe (#849) needs the daily fetch's completion marker "
@@ -583,8 +719,9 @@ class StoreLoader:
             if not through:
                 return f"the daily store's fetch marker {complete_path(self.root / 'daily')} cannot be read"
             if str(through) < str(k):
-                return (f"the daily fetch for {k} has not finished (the last complete run reached {through}; "
-                        "run ./scripts/fetch_daily.sh)")
+                return refused_reason(self.root / "daily", k) or (  # D9-2: the true reason and cure
+                    f"the daily fetch for {k} has not finished (the last complete run reached {through}; "
+                    "run ./scripts/fetch_daily.sh)")
             # #1235 (data lane hand-off): the marker says how many live keys hold k; the loader reads that number
             # instead of assuming it (a marker without it, written before #1235, reads as before)
             live, holding = done.get("live"), done.get("holding")
@@ -595,12 +732,20 @@ class StoreLoader:
         return None
 
     def __call__(self, k: date, now: datetime) -> DailyData:
-        why = self.available(k, now)
+        if held := self.held():
+            raise StoreHeld(held)
+        return self.stored(k, now)
+
+    def stored(self, k: date, now: datetime) -> DailyData:
+        """The view of session k whether or not the store is held: for the send of a decision already journalled, which
+        a hold never stops (audit 8). A new decision asks the loader itself."""
+        why = self._missing(k, now)
         if why:
             raise DataNotReady(why)
         from kaibot.engine import daily_report as dr
 
-        start = k - timedelta(days=self.LOOKBACK_DAYS)
+        usual = k - timedelta(days=self.LOOKBACK_DAYS)
+        start = min(usual, self.view_from or k)
         if self._gate is None:
             from kaibot.ingest.daily_integrity import StoreGate
 
@@ -608,9 +753,13 @@ class StoreLoader:
         dropped: dict[str, str] = {}
 
         def screen(symbols, stocks):
-            v = self._gate(start, k, symbols, stocks)
+            # judged over the usual look-back, also when the view is longer: an old bad bar must not stop a decision or
+            # take a held stock's stops away. It is only said
+            v = self._gate(usual, k, symbols, stocks)
             if v.block:
                 raise StoreFailedCheck(v.block)
+            if start < usual:
+                self._say_old_errors(start, usual - timedelta(days=1), symbols)
             dropped.update(v.dropped)
             return sorted(v.dropped)
 
@@ -645,6 +794,18 @@ class StoreLoader:
             raise DataNotReady(why)
         self.ticker_key = dict(data.notes["ticker_key"])
         return data
+
+    def _say_old_errors(self, start: date, end: date, symbols: Sequence[str]) -> None:
+        """One warning for bad bars in the part of a longer view (`view_from`) before the usual look-back."""
+        from kaibot.ingest.daily_integrity import failure_reason, window_errors
+        from kaibot.ingest.daily_store import DailyStore
+
+        try:
+            why = failure_reason(window_errors(DailyStore(self.root / "daily"), start, end, symbols, self.market))
+        except Exception as e:  # never what stops a decision
+            why = f"not checked ({type(e).__name__}: {e})"
+        if why:
+            log.warning("prices from %s to %s, read for a stock held that long: %s", start, end, why)
 
     def sectors(self) -> dict[str, str]:
         """#849: company -> sector ETF for the members the universe file does not list (ingest/sp500/sectors.csv,
@@ -910,6 +1071,7 @@ def store_state(root: Path, market: str = "SPY") -> dict:
 class Rule:
     strategy: object
     builder: PortfolioBuilder
+    nets_off: frozenset = frozenset()  # M38 B4 (#1908): the run's net switches off (a Custom profile; paper only)
 
     @property
     def name(self) -> str:
@@ -973,6 +1135,8 @@ class _Gate:
         self.restricted: str | None = None  # #1146: set by LiveDaily: the account is not ACTIVE or is blocked
         # M12 3.11 (#473): symbol -> why the daily-data checks block a buy of it (LiveDaily.data_block); None: off
         self.data_block: Callable[[str], str | None] | None = None
+        # audit 8, T8-2 (#1853): symbol -> why its buys wait this pass (`LiveDaily._check_unread`)
+        self.unread: dict[str, str] = {}
 
     def allows(self, symbol: str, side: str, purpose: str = "target", qty: float | None = None) -> str | None:
         other = {"buy": "sell", "sell": "buy"}[side]
@@ -991,6 +1155,8 @@ class _Gate:
             why = self.data_block(symbol) if self.data_block is not None else None
             if why:
                 return f"entries blocked: {why}"
+            if symbol in self.unread:
+                return self.unread[symbol]
         return self.account.allows(symbol, side, purpose, qty)
 
 
@@ -1051,7 +1217,10 @@ class LiveDaily:
         self.om: OrderManager | None = None
         self.stops: ProtectiveStops | None = None
         self._rid: int | None = None
-        self._data: dict[date, DailyData] = {}  # the day's view, read once per decision session
+        self._data: dict[date, DailyData] = {}  # the day's prices, read once per decision session
+        self._since: date | None = None  # where they start, when longer than the loader's own look-back (`view_since`)
+        self._narrowed: tuple = (None, None, None)  # (the prices, `view_key`, the view of them): `_view`
+        self._next_fill: dict[str, tuple] = {}  # rule -> (its strategy, the standing fill, `next_fill` of both)
         self._waiting: dict[str, str] = {}  # rule -> why the last decision could not be taken (event once)
         self._failed_check: set[str] = set()  # rules whose last wait was a store failing the integrity check
         self._dropped: dict[str, tuple[str, str]] = {}  # rule -> (fill session, note): stocks the gate left out
@@ -1068,6 +1237,12 @@ class LiveDaily:
         self._caught_up: date | None = None  # M9 1.3: the session whose decision records are all there
         self._late_tried: tuple[date, datetime] | None = None  # (session, when its late decision was last tried)
         self.ca = ca
+        # M38 B4 (#1908): True while the run's Custom profile (paper only) has the automatic halts off (`for_engine`)
+        self.auto_halts_off: Callable[[], bool] = lambda: False
+        self._skips_said: set[tuple] = set()
+        self.profile_view: Callable[[DailyData], DailyData] = lambda data: data  # M38 B5 (#1909), `for_engine`
+        self.daily_stop_pct: Callable[[], float | None] = lambda: None  # E8-7: the engine's daily loss cap
+        self.view_key: Callable[[], object] = lambda: None  # E8-2: whose view it is (the profile and its version)
         self._ca_unread: dict[str, tuple[str, str]] = {}  # rule -> (session, why the read failed): no buys then
         self._ca_evening: date | None = None  # the decision evening whose held names the heartbeat notes cover
         self._preopen_day: date | None = None
@@ -1093,6 +1268,7 @@ class LiveDaily:
         # Engine.on_progress), called from inside the send loop at most every SEND_BEAT_S; None: no beat (research)
         self.progress: Callable[[dict], None] | None = None
         self._beat_at: float | None = None
+        self._recheck_open = False  # audit 8, T8-2: the last check before a send failed or differed: made again
         self._unsent_said: date | None = None  # E-11 (#1195): the session whose unsent sales were last checked
         self._withheld: set[tuple] | None = None  # (rule, session, symbol, side) already journalled (md_withheld)
 
@@ -1357,6 +1533,18 @@ class LiveDaily:
         """The enabled rules that are not retired."""
         return [r for r in self.rules if self.retirement(r.name) is None]
 
+    def say_retired(self, session: date) -> None:
+        """Audit 8, E8-3: at a session's start, one `multi_day_no_decision` per retired rule of this run. `active` drops
+        such a rule, so a run started on it sat in cash without a word. Not in the run whose own book ended."""
+        if self.account.run_id() is None or self.account.book_ended():
+            return
+        for r in self.rules:
+            ret = self.retirement(r.name)
+            if ret is not None:
+                self.event("multi_day_no_decision", {
+                    "strategy": r.name, "session": str(session), "reenable": reenable_value(ret),
+                    "note": f"this run buys nothing: {retired_note(ret)}; a new run does not switch it on again"[:240]})
+
     def startup(self) -> None:
         """Before any decision: the manager recovers its orders from the venue (unconfirmed ones by client id), the
         fail-safe stops of the sleeves are adopted, the fills since the last start are booked. Retirements are read
@@ -1450,6 +1638,10 @@ class LiveDaily:
             self._unsent_sales(self.now().astimezone(NY).date())
         except Exception:
             log.exception("E-11: the unsent-sales check failed")
+        try:  # audit 8, T8-2: likewise the buys that waited for a clean reconciliation to the window's end
+            self._unchecked_buys(self.now().astimezone(NY).date())
+        except Exception:
+            log.exception("T8-2: the check for buys that waited failed")
         # #311: the day's plain-words report, from 16:10 ET, after this tick's fills are booked (also after the early
         # returns). Not after a failed sync: its facts could miss fills, and a note is written once (never read back
         # by this path; never raises). A sync that keeps failing leaves the note to the engine's stop (note_final).
@@ -1838,7 +2030,8 @@ class LiveDaily:
             now = self.now()
             fill = self.next_session(closed)
             day = getattr(r.strategy, "decision_day", None)
-            if day is not None and not day(closed, fill):  # not its decision day: no target list, no data needed
+            rests = day is not None and not day(closed, fill)
+            if rests and not has_price_exits(r.strategy):  # not its decision day: no target list, no data needed
                 self.journal.append("md_decision", {"run_id": rid, "strategy": r.name, "session": str(closed),
                                                     "fill_session": str(fill), "decided_at": now.isoformat(),
                                                     "target": None, "note": "not a decision day", **mark})
@@ -1846,7 +2039,7 @@ class LiveDaily:
                 done.append(r.name)
                 continue
             try:
-                data = self._view(closed, now)
+                data = self._view(closed, now, decide=True)
             except DataNotReady as e:
                 if isinstance(e, StoreFailedCheck):
                     self._failed_check.add(r.name)
@@ -1855,7 +2048,7 @@ class LiveDaily:
                 if self._waiting.get(r.name) != str(e):
                     self._waiting[r.name] = str(e)
                     self.event("multi_day_waiting", {"strategy": r.name, "session": str(closed), "why": str(e)[:200]})
-                self._late_check(closed, r.name, str(e))
+                self._late_check(closed, r.name, str(e), held=isinstance(e, StoreHeld))
                 continue
             held = all_held = {s: q for s, (q, _) in self.account.held(r.name).items()}
             # #1523 (audit 6, D6-2): a held stock that failed the check tonight is kept exactly as it is (never through
@@ -1896,13 +2089,27 @@ class LiveDaily:
                 self._say_not_tradable({"at": "decision", "strategy": r.name, "session": str(closed),
                                         "members": uni["members"], "tradable": uni["tradable"]},
                                        uni["not_mapped"], uni["no_bar"], uni["no_sector"])
-            tl = decide_after_close(r.strategy, data, data.index_of(closed), fill, held)
+            lots = self._lots(r, held)
+            past = self.account.past(r.name) if getattr(r.strategy, "rebuy_wait", None) is not None else None
+            tl = decide_after_close(r.strategy, data, data.index_of(closed), fill, held, lots, past)
             tl = sold_outside(tl, outside)
             tl = kept_held(tl, kept_as_is)
+            # the owner's own exits (stop loss, take profit and so on), every evening (addenda/price_exits.md): sent
+            # as sales at the next session (`_plan`), also when the list of a decision day would keep the stock
+            exits, part = split_exits(r.strategy, price_exits(r.strategy, data, data.index_of(closed), lots), lots)
+            odd = split_notes(data, data.index_of(closed), lots) if has_price_exits(r.strategy) else {}
+            # audit 8 r9: a stock outside the evening's prices (a new ticker, the company it merged into) is sold by a
+            # decision; on any other evening nothing can judge its stop, and that is said
+            unseen = dict.fromkeys(outside, "not in the evening's prices") if tl is None else {}
+            blind = self._not_judged(r, rid, closed, data, lots, {**kept_as_is, **unseen}, odd)
             body = {"run_id": rid, "strategy": r.name, "session": str(closed), "fill_session": str(fill),
                     "decided_at": now.isoformat(), "held": holdings, "target": target_to_json(tl),
                     "universe": decision_universe(data),  # #874 (audit 3 D-19): the view this decision ranked
                     **({"fetch": rec} if (rec := fetch_record(data)) else {}),  # #1236: the fetch it was taken on
+                    **({"exits": exits} if exits else {}), **({"part_exits": part} if part else {}),
+                    **({"splits_differ": {s: w for s, (_, w) in odd.items()}} if odd else {}),
+                    **({"not_judged": blind} if blind else {}),
+                    **({"note": "not a decision day"} if rests else {}),
                     **({"outside_view": outside} if outside else {}), **mark}
             self.journal.append("md_decision", body)
             self._decision_error.pop(r.name, None)
@@ -1910,6 +2117,19 @@ class LiveDaily:
                 log.warning("%s holds %s, which the daily prices of %s do not have: %s", r.name,
                             ", ".join(f"{s} ({w})" for s, w in outside.items()), closed,
                             f"sold at the close of {fill}" if tl is not None else "the rule gave no target list")
+            for s, (_, w) in odd.items():
+                log.warning("%s: %s on %s: %s", r.name, s, closed, w)
+            if unjudged := {s: w for s, (judged, w) in odd.items() if not judged}:  # every evening it lasts
+                self.event("multi_day_held_kept", {"strategy": r.name, "session": str(closed), "kept": unjudged})
+            if exits or part:
+                log.warning("%s: sold at the close of %s: %s", r.name, fill,
+                            ", ".join(f"{s} ({w})" for s, w in [*exits.items(), *((s, x[0]) for s, x in part.items())]))
+                self.event("multi_day_price_exit", {"strategy": r.name, "session": str(closed),
+                                                    "fill_session": str(fill), "sell": exits,
+                                                    **({"sell_part": part} if part else {})})
+            if rests:  # no decision to show: the last one stays the dashboard's plan
+                done.append(r.name)
+                continue
             buy = list(tl.features.get("buy") or []) if tl else []
             self._ca_prewarm(closed, fill, set(holdings) | set((tl.weights if tl else {}) or {}))
             self.event("multi_day_decision", {"strategy": r.name, "session": str(closed), "fill_session": str(fill),
@@ -1967,36 +2187,66 @@ class LiveDaily:
                                        **({"symbol": sym} if sym else {})})
 
     # ---------------------------------------------------------------- late daily prices (M12 3.11, #473)
-    def _late_check(self, closed: date, rule: str, why: str) -> None:
+    def _late_check(self, closed: date, rule: str, why: str, held: bool = False) -> None:
         """The wait for session `closed`'s daily prices has a deadline (entry_checks.data_deadline: 03:30 ET the
         night after it, after the nightly refresh and its catch-up). Past it, one ERROR log line and one
         `multi_day_data_late` event per session (per process), and the heartbeat says so (`data_late`) until the
-        rule decides or a newer session takes over. An alert only: what is sent does not change."""
+        rule decides or a newer session takes over. An alert only: what is sent does not change.
+        D8-2 (audit 8): prices held for a person's check (`held`) are in the heartbeat at once, with `held`: waiting
+        for the deadline helps nobody. The event still comes at the deadline, and carries `held` too."""
         from kaibot.ingest.entry_checks import data_deadline
 
         due = data_deadline(closed)
-        if self.now() < due:
-            return
         k = str(closed)
+        if self.now() < due and not held:
+            self._late.pop(k, None)  # held a moment ago, confirmed now: an ordinary wait again
+            return
         late = self._late.setdefault(k, {"session": k, "deadline": due.isoformat(), "rules": []})
         late["why"] = why[:200]
+        late.pop("held", None)
+        if held:
+            late["held"] = True
         if rule not in late["rules"]:
             late["rules"].append(rule)
-        if k in self._late_said:
+        if k in self._late_said or self.now() < due:
             return
         self._late_said.add(k)
         log.error("daily prices for %s are not usable after their deadline %s ET: no multi-day decision until they "
-                  "are (%s). Run ./scripts/fetch_daily.sh and see logs/fetch_daily.log", k, f"{due:%Y-%m-%d %H:%M}",
-                  why[:200])
+                  "are (%s). %s", k, f"{due:%Y-%m-%d %H:%M}", why[:200],
+                  "Another fetch does not help" if held else
+                  "Run ./scripts/fetch_daily.sh and see logs/fetch_daily.log")
         self.event("multi_day_data_late", {"session": k, "deadline": due.isoformat(), "strategy": rule,
-                                           "why": why[:200]})
+                                           "why": why[:200], **({"held": True} if held else {})})
+
+    def _held_now(self) -> str | None:
+        """E9-4: why the store waits for a person, with the cure, or None. Whatever else is missing then, another fetch
+        does not help. Never raises."""
+        ask = getattr(self.load, "held", None)
+        try:
+            return ask() if ask is not None else None
+        except Exception:
+            log.exception("the revision hold could not be read")
+            return None
+
+    def _late_now(self) -> list[dict]:
+        """The heartbeat's `data_late`: the alerts in force, and an open hold also when no decision waits for it (E9-4:
+        on a day without one nothing said that the next decision will wait)."""
+        late, why = dict(self._late), self._held_now()
+        if why is not None and not any(v.get("held") for v in late.values()):
+            from kaibot.ingest.entry_checks import data_deadline
+
+            now = self.now().astimezone(NY)
+            k = self.prev_session(now.date() + timedelta(days=1 if now.time() >= REGULAR_CLOSE else 0))
+            late[str(k)] = {"session": str(k), "deadline": data_deadline(k).isoformat(),
+                            "rules": [r.name for r in self.active()], "why": why[:200], "held": True}
+        return [dict(v) for _, v in sorted(late.items())]
 
     def _late_done(self, closed: date, rule: str) -> None:
         late = self._late.get(str(closed))
         if late is None or rule not in late["rules"]:
             return
         late["rules"].remove(rule)
-        log.warning("daily prices for %s arrived after their deadline: %s decides now", closed, rule)
+        log.warning("daily prices for %s are usable now, after an alert: %s decides", closed, rule)
         if not late["rules"]:
             self._late.pop(str(closed))
 
@@ -2006,7 +2256,9 @@ class LiveDaily:
         `symbol`: the market checks (every buy; `Engine.entry_block` reads this); with it: that stock's checks
         (`_Gate.allows`, buys only). A check that raises blocks (fail closed: `checks_failed`). Each new block is
         journalled once a day (`md_data_block`, with its code) and is one event; a market block that lets go is
-        journalled too (`md_data_unblock`). Never raises."""
+        journalled too (`md_data_unblock`). Never raises.
+        M38 B4 (#1908): with the run's automatic halts off the checks are asked just the same, block nothing, and
+        what they would have blocked is one `halt_skipped` per session and code."""
         ec = self.entry_checks
         if ec is None:
             return None
@@ -2026,11 +2278,28 @@ class LiveDaily:
         except Exception as e:  # noqa: BLE001 - fail closed: no buy on data nobody could check
             log.exception("daily-data check failed: buys are blocked until it runs again")
             blocks = [Block("checks_failed", f"{type(e).__name__}: {e}"[:160], symbol)]
+        if self.auto_halts_off():
+            from kaibot.ingest.alpaca_history import ET
+
+            for b in blocks:
+                self._say_skip(str(now.astimezone(ET).date()), "data_check", b.code, b.text(), b.symbol)
+            return None
         try:
             self._note_blocks(now, symbol, blocks)
         except Exception:  # the record must never be what lets a buy through or stops the tick
             log.exception("daily-data block not journalled")
         return blocks[0].text() if blocks else None
+
+    def _say_skip(self, session: str, kind: str, code: str, reason: str, symbol: str | None = None) -> None:
+        """M38 B4 (#1908): one `halt_skipped` per session, kind and code (the first stock is named). Never raises."""
+        if (session, kind, code) in self._skips_said:
+            return
+        self._skips_said.add((session, kind, code))
+        try:
+            self.event("halt_skipped", {"kind": kind, "code": code, "reason": reason[:200], "symbol": symbol,
+                                        "net_off": "net_auto_halts", "session": session})
+        except Exception:
+            log.exception("halt_skipped not written")
 
     def _note_blocks(self, now: datetime, symbol: str | None, blocks: list) -> None:
         from kaibot.ingest.alpaca_history import ET
@@ -2114,10 +2383,11 @@ class LiveDaily:
         """Audit 2, 5.11: the decision days before the previous session (that one is `catch_up`'s own step) that
         have no decision record: the latest per rule within DECISION_LOOKBACK sessions, as close -> the rules to
         decide for it. Only after a close where the rule was deciding in this run (a decision record of this run
-        within the look-back, older than the gap): a new run, a new journal or a rule switched on since has nothing
-        to make up. A missed decision day that a newer decision day replaced, or that is now beyond the bound, will
-        never be taken: journalled once (`md_decision_lost`), with an event. In normal operation every decision day
-        has its record and this returns nothing and writes nothing."""
+        older than the gap, however long the gap is: `last_evening`): a new run, a new journal or a rule switched on
+        since has nothing to make up. A missed decision day that a newer decision day replaced, or that is now beyond
+        the bound, will never be taken: journalled once (`md_decision_lost`), with an event, at most LOST_LOOKBACK
+        sessions back. In normal operation every decision day has its record and this returns nothing and writes
+        nothing."""
         rid = self.account.run_id()
         if rid is None or self.account.book_ended():
             return {}
@@ -2130,11 +2400,23 @@ class LiveDaily:
             day = getattr(r.strategy, "decision_day", None)
             recs = {c: self.decision(r.name, c) for c in closes}
             ran = [c for c in closes if recs[c] is not None and recs[c].get("run_id") == rid]
-            if not ran:
+            # the rule was deciding in this run at that close
+            since = min(ran, default=None)
+            days = closes
+            if recs[closes[-1]] is None:  # the gap may reach further back than these closes
+                old = last_evening(self._entries("md_decision"), self._entries("md_reenabled"), r.name, rid, closes[-1])
+                if old is not None:
+                    since, days = old, list(closes)
+                    while days[-1] > old and len(days) < LOST_LOOKBACK:
+                        days.append(self.prev_session(days[-1]))
+                        recs[days[-1]] = self.decision(r.name, days[-1])
+                    if days[-1] > old:
+                        log.error("%s: no decision was taken since the close of %s: missed decision days before %s are "
+                                  "not listed", r.name, old, days[-1])
+            if since is None:
                 continue
-            since = min(ran)  # the rule was deciding in this run at that close
             newer = False  # a newer decision day exists (with its record, or the previous session's own step)
-            for i, c in enumerate(closes):
+            for i, c in enumerate(days):
                 if c <= since:
                     break
                 if day is not None and not day(c, self.next_session(c)):
@@ -2174,10 +2456,26 @@ class LiveDaily:
         except Exception:
             log.exception("filing flag observer failed (no effect on the plan or the orders)")
 
-    def _view(self, k: date, now: datetime) -> DailyData:
-        if k not in self._data:
-            self._data = {k: self.load(k, now)}  # one evening's view at a time
-        return self._data[k]
+    def _view(self, k: date, now: datetime, decide: bool = False) -> DailyData:
+        """The evening's view of session k. While the store is held for a person's check a new decision (`decide`) gets
+        none (StoreHeld), also when the prices were read before; the send of a decision already journalled does: a hold
+        stops new decisions only, never a decided sale or buy, before or after a restart (audit 8)."""
+        held = getattr(self.load, "held", None) if decide else None
+        if held is not None and (why := held()):
+            raise StoreHeld(why)
+        since = view_since(k, [lot[1] for r in self.active() if has_price_exits(r.strategy)
+                               for lot in self.account.lots(r.name).values()])
+        if k not in self._data or (since is not None and (self._since is None or since < self._since)):
+            read = self.load if decide else getattr(self.load, "stored", self.load)
+            if hasattr(self.load, "view_from"):
+                self.load.view_from = since
+            self._data, self._since = {k: read(k, now)}, since  # one evening's prices at a time
+        # audit 8, E8-2: narrowed for the run that asks. Kept with the prices it was the first run's of the evening, and
+        # a run started after it decided on the other run's stocks
+        data, key = self._data[k], self.view_key()
+        if self._narrowed[0] is not data or self._narrowed[1] != key:
+            self._narrowed = (data, key, self.profile_view(data))
+        return self._narrowed[2]
 
     def _close(self, day: date) -> time:
         """The session's close: the broker's calendar, read once per session (QA-Ops second key: not one per tick).
@@ -2339,6 +2637,7 @@ class LiveDaily:
                                               "decided": planned.get("decided"), "note": planned.get("note"),
                                               "skipped": planned.get("skipped"),
                                               **({"late_of": planned["late_of"]} if planned.get("late_of") else {}),
+                                              **({"paused": planned["paused"]["why"]} if planned.get("paused") else {}),
                                               **({"not_sent": planned["not_sent"]} if planned.get("not_sent")
                                                  else {}),
                                               "targets": [[s, float(held.get(s, 0.0)), q, p, w]
@@ -2362,7 +2661,18 @@ class LiveDaily:
                        and x.state is St.REJECTED and not str(x.reason or "").startswith("lost")
                        and not unproved(x.reason)}
             targets = [t for t in targets if t.symbol not in refused and t.symbol not in stuck]
-            held_now ={(r.name, s): q for s, (q, _) in self.account.held(r.name).items()}
+            try:  # audit 8, T8-2: before `held_now`: it can book a fill
+                seen = self._check_unread(om, r.name, session, targets)
+            except JournalCorrupt:
+                raise
+            except Exception as e:  # only the buys wait for it: the sales below go out
+                log.exception("T8-2: the check before the send failed: the buys wait, the sales go out")
+                why = f"the check before the send failed ({type(e).__name__}): waiting"
+                self.gate.unread, self._recheck_open = {t.symbol: why for t in targets}, True
+                self._note_wait(r.name, session, self.gate.unread)
+                seen = {}  # it proves nothing about the sales either
+            targets = self._without_made_sales(om, r.name, session, targets, seen)  # audit 8, E10-1
+            held_now = {(r.name, s): q for s, (q, _) in self.account.held(r.name).items()}
             try:
                 mine = {i for x in om.live.values() if x.purpose != "stop" for i in x.ids}  # a stop counts
                 self.gate.opposite = opposite_orders(self.broker.open_orders(), mine)
@@ -2463,6 +2773,8 @@ class LiveDaily:
         """E-9 (#1194): this pass's cap (`profiles.pass_cap`). Its value limit is `max_turnover` times the equity
         (unreadable: no value limit, the order count still holds); an order's value is its shares at the sizing
         close (`_sizing_closes`, read once, only when a buy asks), else not counted."""
+        if "pass_cap" in getattr(r, "nets_off", ()):  # M38 B4 (#1908): a Custom run on paper switched it off
+            return PassCap(10**12, math.inf)
         n, turnover = self.pass_cap
         try:
             limit = float(self.account.equity()) * turnover
@@ -2510,17 +2822,19 @@ class LiveDaily:
 
     def _unsent_sales(self, session: date) -> None:
         """E-11 (fourth audit, #1195): after the send window of `session`, a due SALE that never went out (no sale
-        order of the session for the stock, and the sleeve still holds more than its target): one critical
+        order of the session for the stock, or the last try was turned away before the venue made an order,
+        `unproved`: a rate limit, a refused sign-in; and the sleeve still holds more than its target). A sale the
+        venue refused is `_refused_sales`'s; one called lost or not answered yet is neither's. One critical
         `multi_day_error` (step `sale_unsent`) per session and process. Due: the session's journalled plan, when its
         send never completed (the window ended under it, E-2), or, with no plan journalled at all (the engine was
         down for the whole window), the names the session's decision no longer wants. The sale stays due: it is sent
-        at the next session (`_pending`, `_pending_cuts`). Reads the journal and the ledger only."""
+        at the next session (`_pending`, `_pending_cuts`, `_refused_parts`). Reads the journal and the ledger only."""
         now = self.now()
         if self._unsent_said == session or now.astimezone(NY) < datetime.combine(session, UNSENT_FROM, tzinfo=NY) \
                 or self._window_left(now) > 0:
             return  # (before the earliest window end, not even the session's close is read: no extra calendar call)
         self._unsent_said = session
-        out = []
+        out, answers = [], []
         for r in self.active():
             try:
                 if self._send_entry(r.name, session, "md_sent") is not None:
@@ -2534,23 +2848,202 @@ class LiveDaily:
                     due = {s: q for s, q in due.items() if s in held and held[s] > q + 1e-9}
                 else:
                     dec = self._decision_for(r.name, session)
-                    if dec is None or not dec.get("target"):
+                    out_now, part = self._due_exits(r.name, session, self.account.run_id(), held)
+                    part = self._parts_left(r, part, held)
+                    if (dec is None or not dec.get("target")) and not out_now and not part:
                         continue
-                    want = {str(s) for s, _ in (dec.get("target") or {}).get("weights") or []}
-                    due = {s: 0 for s in held if s not in want}
-                sold = {x.symbol for x in self.orders_of(session) if x.strategy == r.name and x.side == "sell"}
-                out += [[r.name, s, held[s], q] for s, q in sorted(due.items()) if s not in sold]
+                    want = {str(s) for s, _ in ((dec or {}).get("target") or {}).get("weights") or []}
+                    due = {t.symbol: int(t.shares) for t in with_parts(r.name, [], part, held)}
+                    due.update({s: 0 for s in held
+                                if s in out_now or (want or (dec or {}).get("target")) and s not in want})
+                tries: dict[str, list[OrderRecord]] = {}  # in the order they were made
+                for x in self.orders_of(session):
+                    if x.strategy == r.name and x.side == "sell":
+                        tries.setdefault(x.symbol, []).append(x)
+                sold = {s for s, xs in tries.items() if any(x.open for x in xs)
+                        or not (xs[-1].state is St.REJECTED and unproved(xs[-1].reason))}
+                made = dict(self._made_sales(r.name, session))  # E10-1: left out on purpose, said when it was
+                for s, xs in tries.items():  # what an earlier try sold and the ledger has not booked yet
+                    made[s] = made.get(s, 0.0) + sum(max(x.cum - x.booked - x.waived, 0.0) for x in xs)
+                mine = [[r.name, s, held[s], q] for s, q in sorted(due.items())
+                        if s not in sold and math.floor(held[s] - q + 1e-9) > made.get(s, 0.0) + 1e-6]
+                out += mine
+                answers += [[r.name, s, str(tries[s][-1].reason or "")[:160]] for _, s, *_ in mine if s in tries]
             except Exception:
                 log.exception("E-11: the unsent sales of %s on %s could not be checked", r.name, session)
         if not out:
             return
         log.error("E-11: due sales not sent in the window of %s: %s", session, out)
+        why = ["the engine was down or slow, or the window ended under the send"] if len(out) > len(answers) else []
+        if answers:
+            why.append("the last try was turned away before the broker made an order, see `answers`")
         self.event("multi_day_error", {
             "step": "sale_unsent", "session": str(session), "sales": out[:NOT_TRADABLE_SHOWN], "count": len(out),
+            **({"answers": answers[:NOT_TRADABLE_SHOWN]} if answers else {}),
             "error": f"{len(out)} due sale(s) did not go out in the send window",
-            "action": "these sales were due and not sent in the window (the engine was down or slow, or the "
-                      "window ended under the send): they are sent at the next session's window. Check the "
-                      "engine's heartbeat and the send's events of today"})
+            "action": f"these sales were due and did not go out in the window ({'; or '.join(why)}): they are sent "
+                      "at the next session's window. Check the engine's heartbeat and the send's events of today"})
+
+    def _check_unread(self, om: OrderManager, rule: str, session: date,
+                      targets: Sequence[Target]) -> dict[str, tuple[float, float]]:
+        """Audit 8, T8-2 (#1853): right before a send, a planned buy of a stock with an order of an EARLIER session
+        whose end the manager never read (`targets.ended_with_session`: it counts as no working order today, so
+        its shares would be bought again). Whether the venue filled it is known only from the reconciliation,
+        and the session start's can be six hours old: it is made again now (`Account.fresh_reconcile`). While it
+        fails or differs the buys wait, and the next pass asks again. An unread buy AND an unread sale of one
+        stock (two rules) can cancel out in its shares and its cash, which no reconciliation can see: the
+        stock's buys then wait until one of them is read. A share difference the owner ACCEPTED (audit 8, E9-1)
+        makes the check clean and says nothing about the order: accepted while it was only the unread fill, the
+        shares were bought a second time. The buys of such a stock wait until its order is read. Buys only: a
+        sale, a stop or a cancel never waits for this. What waited is journalled when it changes
+        (`md_buys_wait`), for `_unchecked_buys`. An account without the check (research, tests) changes
+        nothing.
+
+        E10-1: the check is made too when a due sale may be made already (`_maybe_made`) and the owner's acceptance
+        stands for its stock (without one nothing can be left out, and a failed read would hold every buy for
+        nothing). Returned for those stocks: the ledger's and the venue's shares, where the check is clean but for the
+        accepted difference. This is a pass's ONLY check: the buys it holds and the sales it proves made rest on one
+        reading. A second one could succeed where this one failed, and release a buy that no hold was set for."""
+        held = {s: q for s, (q, _) in self.account.held(rule).items()}
+        due = {t.symbol for t in targets if t.shares > float(held.get(t.symbol, 0.0)) + 1e-9}
+        old = {s: sides for s, sides in self._unread_orders(om, session).items() if s in due}
+        self.gate.unread = {s: f"an unread buy and an unread sale of {s} from an earlier session: waiting until one "
+                               "is read" for s, sides in old.items() if len(sides) == 2}
+        wait = dict(self.gate.unread)
+        fresh = getattr(self.account, "fresh_reconcile", None)
+        took, stands = (getattr(self.account, k, None) for k in ("accepted_shares", "accepted_symbols"))
+        maybe = set(self._maybe_made(om, rule, session, targets)) if None not in (fresh, took, stands) else set()
+        maybe = maybe & stands() if maybe else maybe
+        seen: dict[str, tuple[float, float]] = {}
+        if fresh is not None and (maybe or (due and (old or self._recheck_open))):
+            got = fresh(sorted(due | maybe))
+            self._recheck_open = bool(got)
+            accepted = took() if took is not None else {}
+            seen = {s: accepted[s] for s in maybe & set(accepted) - set(got)}
+            for s in set(accepted) & set(old):
+                self.gate.unread.setdefault(s, f"an order of an earlier session in {s} is still unread: the accepted "
+                                               "difference may be its fill: waiting until the order is read")
+            wait = {**{s: why for s, why in got.items() if s in due}, **self.gate.unread}
+        self._note_wait(rule, session, wait)
+        return seen
+
+    def _without_made_sales(self, om: OrderManager, rule: str, session: date,
+                            targets: Sequence[Target], seen: Mapping[str, tuple[float, float]]) -> list[Target]:
+        """Audit 8, E10-1: `targets` without the sales an unread sale of an earlier session has already made: the
+        owner accepted the share difference, the ledger still holds the shares, and the same sale went out again
+        every day, refused each time with a critical event. Which ones: `_find_made_sales`. In any doubt the sale
+        goes, as always. The next session asks again. The answer is journalled when it changes (`md_sales_made`),
+        for the rules after this one, the alarms after the window and a restart, and said when it does."""
+        try:
+            made = self._find_made_sales(om, rule, session, targets, seen)
+        except JournalCorrupt:
+            raise
+        except Exception:
+            log.exception("E10-1: the check for sales already made failed: every sale goes out")
+            made = {}
+        if made != self._made_sales(rule, session):
+            if made:  # said first: a crash between the two says it twice, never not at all
+                self.event("multi_day_waiting", {
+                    "strategy": rule, "session": str(session),
+                    "why": f"not sent: the sale of {', '.join(f'{q:g} {s}' for s, q in made.items())}. A sale of an "
+                           "earlier session is still unread and at least as many shares are already gone from the "
+                           "paper account (difference accepted): it was very likely made"})
+            self.journal.append("md_sales_made", {"run_id": self.account.run_id(), "strategy": rule,
+                                                  "session": str(session), "made": made})
+        return [t for t in targets if t.symbol not in made]
+
+    def _maybe_made(self, om: OrderManager, rule: str, session: date, targets: Sequence[Target]) -> dict[str, float]:
+        """E10-1: symbol -> shares of the due sales of `rule` that its OWN unread sale of an earlier session may have
+        made: what that sale has not booked covers them. Whole shares: a split's fraction has its own sale
+        (`reconcile_targets`)."""
+        held = {s: float(q) for s, (q, _) in self.account.held(rule).items()}
+        cut = {t.symbol: float(math.floor(held.get(t.symbol, 0.0) - t.shares + 1e-9)) for t in targets}
+        unread: dict[str, float] = {}
+        for x in om.working():
+            if x.strategy == rule and x.side == "sell" and x.purpose != "stop" and ended_with_session(x, str(session)):
+                unread[x.symbol] = unread.get(x.symbol, 0.0) + x.left
+        return {s: q for s, q in cut.items() if q >= 1 and unread.get(s, 0.0) >= q - 1e-9}
+
+    def _find_made_sales(self, om: OrderManager, rule: str, session: date, targets: Sequence[Target],
+                         seen: Mapping[str, tuple[float, float]]) -> dict[str, float]:
+        """symbol -> shares of the due sales of `rule` that are already made. Reads nothing from the venue: `seen` is
+        what this pass's one check found (`_check_unread`). All of it must hold:
+
+        - this rule's OWN sale of an earlier session is unread, and what it has not booked covers the due sale
+          (`_maybe_made`, worked out again: the check can book a fill);
+        - the check is clean but for the difference the owner accepted (`seen`), and that difference was worked out on
+          the ledger's shares of now (a fill booked during the check, or since a check of the same minute, changes
+          them: then nothing is proved);
+        - the shares missing at the venue, less those another rule's sale of the stock was left out for today and
+          those another rule's open stop may have sold (its fill can be unread too), cover the WHOLE due sale. A sale
+          that filled in part leaves fewer missing: the rest is still to be sold."""
+        if not seen:
+            return {}
+        now = self._maybe_made(om, rule, session, targets)
+        out: dict[str, float] = {}
+        for s in sorted(set(now) & set(seen)):
+            ledger, venue = seen[s]
+            mine = self.account.ledger_qty(s)
+            if mine is None or abs(mine - ledger) > 1e-6:
+                continue
+            others = sum(m.get(s, 0.0) for r, m in self._all_made_sales(session).items() if r != rule)
+            others += sum(x.left for x in om.working()
+                          if x.purpose == "stop" and x.side == "sell" and x.symbol == s and x.strategy != rule)
+            if ledger - venue - others >= now[s] - 1e-6:
+                out[s] = now[s]
+        return out
+
+    def _all_made_sales(self, session: date) -> dict[str, dict[str, float]]:
+        """rule -> symbol -> shares of its sales left out of `session`'s send as already made (the last answer)."""
+        rid = self.account.run_id()
+        return {str(b["strategy"]): {str(s): float(q) for s, q in (b.get("made") or {}).items()}
+                for b in self._entries("md_sales_made") if b.get("run_id") == rid and b.get("session") == str(session)}
+
+    def _made_sales(self, rule: str, session: date) -> dict[str, float]:
+        return self._all_made_sales(session).get(rule, {})
+
+    @staticmethod
+    def _unread_orders(om: OrderManager, session: date) -> dict[str, set[str]]:
+        """symbol -> the sides of its orders of an earlier session whose end the manager never read (no stops)."""
+        old: dict[str, set[str]] = {}
+        for x in om.working():
+            if x.purpose != "stop" and ended_with_session(x, str(session)):
+                old.setdefault(x.symbol, set()).add(x.side)
+        return old
+
+    def unread_symbols(self) -> set[str]:
+        """The stocks with an unread order of an earlier session now (for the reconciliation's alarm)."""
+        return set(self._unread_orders(self.om, self.now().astimezone(NY).date())) if self.om is not None else set()
+
+    def _note_wait(self, rule: str, session: date, wait: Mapping[str, str]) -> None:
+        """Audit 8, T8-2: journal which buys wait for a clean check, and why, when that changed (empty: none)."""
+        last = self._send_entry(rule, session, "md_buys_wait")
+        if wait != ((last or {}).get("wait") or {}):
+            self.journal.append("md_buys_wait", {"run_id": self.account.run_id(), "strategy": rule,
+                                                 "session": str(session), "wait": dict(wait)})
+
+    def _unchecked_buys(self, session: date) -> None:
+        """Audit 8, T8-2: the send window of `session` ended while buys still waited for a clean check
+        (`_check_unread`): one critical `multi_day_error` (step `buys_not_checked`) per rule and session, across
+        restarts (the journal says it was said). Reads the journal only."""
+        now = self.now()
+        if now.astimezone(NY) < datetime.combine(session, UNSENT_FROM, tzinfo=NY):
+            return
+        for r in self.active():
+            last = self._send_entry(r.name, session, "md_buys_wait")
+            if not last or not last.get("wait") or last.get("said") or self._window_left(now) > 0 \
+                    or self._send_entry(r.name, session, "md_sent") is not None:
+                continue
+            syms = sorted(last["wait"])
+            log.error("T8-2: %s, session %s: buys waited to the end of the window: %s", r.name, session, last["wait"])
+            self.event("multi_day_error", {
+                "step": "buys_not_checked", "strategy": r.name, "session": str(session),
+                "symbols": syms[:NOT_TRADABLE_SHOWN], "count": len(syms), "error": last["wait"][syms[0]][:200],
+                "action": "these buys were not sent today: an order of an earlier day could not be read, and the "
+                          "books could not be matched with the broker's before the send window ended. Sales went "
+                          "out. The buys are tried again at the next session once the books match"})
+            # E9-2: after the event: an engine that dies between the two says it twice, never not at all
+            self.journal.append("md_buys_wait", {**last, "said": True})
 
     def _refuse_non_tickers(self, rule: str, session: date, planned: dict) -> dict:
         """Audit 3, E-1, the guard before the send: a BUY (a target above the shares held) whose symbol is not a
@@ -2577,9 +3070,10 @@ class LiveDaily:
 
     def _refused_sales(self, session: date) -> None:
         """Audit 2, 5.9: after the send window of `session`, every sale (not a stop) whose LAST attempt of the
-        session the venue refused: one `multi_day_sale_refused` alarm per session (and per process). The sale is
-        not lost: it is still a target, and `_pending` sends it again at the next session. Nothing is journalled
-        when no sale was refused, and nothing is read from the venue."""
+        session the venue refused (and that was not left out afterwards as already made, E10-1): one
+        `multi_day_sale_refused` alarm per session (and per process). The sale is not lost: it is still a target, and
+        `_pending` (a part: `_refused_parts`) sends it again at the next session. Nothing is journalled when no sale
+        was refused, and nothing is read from the venue."""
         if self._sale_alarm == session or self._window_left(self.now()) > 0:
             return  # before the window ends (or already said)
         last: dict[tuple[str, str], OrderRecord] = {}
@@ -2587,7 +3081,8 @@ class LiveDaily:
             if x.side == "sell":
                 last[(x.strategy, x.symbol)] = x
         self._sale_alarm = session
-        bad = sorted((k, x) for k, x in last.items() if x.state is St.REJECTED
+        made = self._all_made_sales(session)
+        bad = sorted((k, x) for k, x in last.items() if x.state is St.REJECTED and k[1] not in made.get(k[0], {})
                      and not str(x.reason or "").startswith("lost") and not unproved(x.reason))
         if not bad:
             return
@@ -2670,6 +3165,7 @@ class LiveDaily:
             state["closes"] = self._sizing_closes(r.name, session, symbols)
             state["cap"], state["floor"], state["quotes"] = None, 0.0, {}
             state["ceiling"], state["unread"], state["equity"] = None, None, None
+            state["not_paper"] = self._relaxed_not_paper(r, session)
             state["sectors"] = self._send_sectors(session)
             state["session"], state["book_closes"] = session, {}
             try:
@@ -2678,7 +3174,9 @@ class LiveDaily:
                     raise ValueError(f"the equity read is {eq}")
                 state["cap"] = eq * float(lim.max_name_pct) / 100 * (1 + self.presend_gate.collar)
                 state["floor"] = eq * float(lim.min_cash_pct) / 100
-                state["ceiling"] = eq * float(BOOK_HARD_CEILINGS.max_name_pct) / 100  # audit 6, R6-1
+                # M38 B3 (#1907): the run's ceiling set (a Custom run on paper: CUSTOM_PAPER_CEILINGS)
+                state["ceil"] = getattr(r.builder, "ceilings", None) or BOOK_HARD_CEILINGS
+                state["ceiling"] = eq * float(state["ceil"].max_name_pct) / 100  # audit 6, R6-1
                 state["equity"] = eq  # #1559: the book's hard ceilings at send (gate.book_room)
             except Exception as e:
                 # audit 6, R6-4: no cap and no floor is no check: every BUY of this pass is withheld (sales go on)
@@ -2714,6 +3212,8 @@ class LiveDaily:
                 return None  # the gate withholds no sale, and a sale never waits for the quote read (QA-Ops, #490)
             stop = halted(t.symbol) is True  # #1201: unknown (None) is not a halt
             load()
+            if state["not_paper"] and not stop:  # #1907: relaxed limits never buy on a broker not proven paper
+                return f"{WITHHELD}the book's limits are relaxed and the broker is not proven paper: no buy this pass"
             if state["unread"] is not None and not stop:  # audit 6, R6-4: fail closed for a buy
                 return (f"{WITHHELD}the book's equity or limits cannot be read ({state['unread']}): no value cap "
                         "and no cash floor, so no buy this pass")
@@ -2844,8 +3344,31 @@ class LiveDaily:
                 book[s] = v
         if state.get("sectors") is None:
             return 0.0, "sector (no sector map)"
-        room, rule = book_room(sym, float(eq), book, state["sectors"], BOOK_HARD_CEILINGS)
+        room, rule = book_room(sym, float(eq), book, state["sectors"], state.get("ceil") or BOOK_HARD_CEILINGS)
         return room, rule.removesuffix("_pct")
+
+    def _relaxed_not_paper(self, r: Rule, session: date) -> bool:
+        """M38 B3 (#1907, QA-Ops on #1935): asked again at every send pass, not only at the session open: a book on
+        the relaxed ceilings (`gate.CUSTOM_PAPER_CEILINGS`) and a broker that is not provably paper. True withholds
+        every buy of the pass (sales go on), with one `multi_day_error` per rule and session. A check that fails
+        counts as not paper."""
+        from kaibot.engine import profile_limits
+        from kaibot.risk.gate import CUSTOM_PAPER_CEILINGS
+
+        if getattr(r.builder, "ceilings", None) is not CUSTOM_PAPER_CEILINGS:
+            return False
+        try:
+            if profile_limits.broker_is_paper(self.broker):
+                return False
+        except Exception:
+            log.exception("the paper check at the send failed: no buy this pass")
+        if self._said.get(f"{r.name}:paper") != str(session):
+            self._said[f"{r.name}:paper"] = str(session)
+            self.event("multi_day_error", {
+                "step": "presend_paper", "strategy": r.name, "session": str(session),
+                "error": "the book's limits are relaxed (a Custom profile) and the broker is not proven paper",
+                "action": "no buy is sent; sales still go; asked again at every pass"})
+        return True
 
     def _book_closes(self, state: dict, symbols: Sequence[str]) -> dict[str, float]:
         """#1782: the previous session's raw close of each of `symbols` from the evening's daily view, on today's
@@ -3204,6 +3727,34 @@ class LiveDaily:
         log.warning("%s: open orders unreadable in the send of %s: sales go out, buys wait", rule, session)
         self.event("multi_day_waiting", {"strategy": rule, "session": str(session), "why": OPEN_UNREAD})
 
+    def _not_judged(self, r: Rule, rid: int, closed: date, data: DailyData, lots: Mapping[str, tuple],
+                    failed: Mapping[str, str], odd: Mapping[str, tuple[bool, str]]) -> dict[str, str]:
+        """The holdings whose own stop or take profit this evening's prices could not judge -> why. The second evening
+        in a row is an alarm, once for as long as it lasts (from the journal, so a restart does not repeat it; before
+        the decision is journalled, so a crash does not lose it)."""
+        if all(getattr(r.strategy, x, None) is None for x in PRICED_EXITS):
+            return {}
+        k = data.index_of(closed)
+        blind = {**{s: "no closing price" for s in lots if s in data._col and not data.raw_c[k, data.col(s)] > 0},
+                 **{s: str(w)[:200] for s, w in failed.items()},
+                 **{s: w for s, (judged, w) in odd.items() if not judged}}
+        if blind:
+            past = [b.get("not_judged") or {} for b in self._entries("md_decision") if b.get("strategy") == r.name
+                    and b.get("run_id") == rid and str(b["session"]) < str(closed)][-2:]
+            new = {s: w for s, w in blind.items() if past and s in past[-1] and not (len(past) > 1 and s in past[0])}
+            if new:
+                self.event("stop_not_judged", {"strategy": r.name, "session": str(closed), "stocks": new})
+        return blind
+
+    def _lots(self, r: Rule, held: Mapping[str, float]) -> dict[str, tuple[float, object]]:
+        """What was paid for each of `held`, since when, and the parts sold (they count also once the owner's exits are
+        off). An account without them serves a rule without an exit or holding time of the owner's own."""
+        if not held or not (hasattr(self.account, "lots") or has_price_exits(r.strategy)
+                            or getattr(r.strategy, "min_hold", None) is not None):
+            return {}
+        lots = self.account.lots(r.name)
+        return {s: lots[s] for s in held if s in lots}
+
     def _pending(self, rule: str, session: date, held: Mapping[str, object]) -> dict[str, str]:
         """Sales sent on an earlier session that did not fill (no closing print): sent again, with their reason."""
         last, rid = None, self.account.run_id()
@@ -3212,7 +3763,92 @@ class LiveDaily:
                 last = b
         if last is None or last.get("run_id") != rid:  # E16-1 (#1530): another run's sale is never this run's
             return {}
-        return {s: str(w) for s, q, _, w in last["targets"] if int(q) == 0 and s in held}
+        due = {s: str(w) for s, q, _, w in last["targets"] if int(q) == 0 and s in held}
+        judged = {s: w for s, w in due.items() if w in PRICED_EXITS}
+        off = self._split_since(rid, "md_send", last,
+                                str(date.fromisoformat(last["session"]) - timedelta(days=1))) if judged else set()
+        return {s: w for s, w in due.items() if s not in off or s not in judged}
+
+    def _split_since(self, rid: int, kind: str, entry: Mapping, day: str) -> set[str]:
+        """The stocks whose split was in the prices of session `day` already and was booked only after this entry: a
+        stop or take profit it holds compared a price after the split with a cost before it."""
+        if not any(b.get("run_id") == rid and split_ex_date(b) <= day for b in self._entries("split")):
+            return set()
+        rows = [x for x in self.journal.entries(kinds=("split",))
+                if x[3].get("run_id") == rid and split_ex_date(x[3]) <= day]
+        at = max((x[0] for x in self.journal.entries(kinds=(kind,)) if x[3] == entry), default=0)
+        return {str(x[3]["symbol"]) for x in rows if x[0] > at}
+
+    def _judged_right(self, rid: int, dec: Mapping, exits: Mapping) -> dict:
+        """`exits` of a decision without those on a split booked since: judged again the next evening."""
+        off = {s for s, w in exits.items() if (w if isinstance(w, str) else w[1]) in PRICED_EXITS
+               and s not in (dec.get("splits_differ") or {})}
+        since = self._split_since(rid, "md_decision", dec, str(dec.get("session") or "")) if off else set()
+        off = {s for s in off if not since.isdisjoint(_names(s, self._moved(rid)))} if since else set()
+        key = f"{dec['strategy']}:split_since"
+        if off and self._said.get(key) != (said := f"{dec['session']}:{sorted(off)}"):
+            self._said[key] = said
+            why = f"not sold: the stop of {dec['session']} was judged before the split was booked; judged again tonight"
+            log.warning("%s: %s: %s", dec["strategy"], ", ".join(sorted(off)), why)
+            self.event("multi_day_held_kept", {"strategy": dec["strategy"], "session": str(dec["session"]),
+                                               "kept": dict.fromkeys(sorted(off), why)})
+        return {s: w for s, w in exits.items() if s not in off}
+
+    def _moved(self, rid: int) -> dict[str, str]:
+        """Old ticker -> new one: the symbol changes and stock mergers the ledger adopted in this run."""
+        return {str(b["symbol"]): str(b["new_symbol"])
+                for b in self._entries("symbol_change") + self._entries("stock_merger")
+                if b.get("run_id") == rid and b.get("symbol") and b.get("new_symbol")}
+
+    def _due_exits(self, rule: str, session: date, rid: int,
+                   held: Collection[str]) -> tuple[dict[str, str], dict[str, list[str]]]:
+        """The owner's own exits (whole, part) decided for `session`, and those of earlier evenings that no send has
+        carried yet: a session whose window was missed does not cancel a stop, also when the price has recovered since.
+        Once sent, `_pending` sends an unfilled sale again, and `_refused_parts` a part the venue never took. Named as
+        `held` now, also after a ticker change. Of two parts of one stock the larger is due (a stop's before a
+        profit's): the other is judged again after it."""
+        last = max((b for b in self._entries("md_send") if b.get("strategy") == rule
+                    and b.get("run_id") == rid and str(b["session"]) < str(session)),
+                   key=lambda b: str(b["session"]), default=None)
+        sent = str(last["session"]) if last is not None else ""
+        whole: dict[str, str] = {}
+        part = self._refused_parts(rule, rid, last, session) if last is not None else {}
+        for b in self._entries("md_decision"):
+            if b.get("strategy") == rule and b.get("run_id") == rid and sent < str(b["fill_session"]) <= str(session):
+                whole.update(self._judged_right(rid, b, b.get("exits") or {}))
+                for s, p in self._judged_right(rid, b, b.get("part_exits") or {}).items():
+                    if s not in part or _part_rank(p) >= _part_rank(part[s]):
+                        part[s] = p
+        moved = self._moved(rid) if any(s not in held for s in (*whole, *part)) else {}
+
+        def now(s: str) -> str:
+            return s if s in held else _names(s, moved)[-1]
+
+        due: dict[str, list[str]] = {}  # decided under the old ticker and again under the new one: the larger here too
+        for s, p in part.items():
+            if (n := now(s)) not in due or _part_rank(p) >= _part_rank(due[n]):
+                due[n] = p
+        return {now(s): w for s, w in whole.items()}, due
+
+    def _refused_parts(self, rule: str, rid: int, last: Mapping, session: date) -> dict[str, list[str]]:
+        """The part sales of the last send that the venue never took: refused at every try, or no order was made (a
+        crash, the window's end). Due again, of the shares held now. Left to the next evening's judgement instead: one
+        with an order the venue took, filled or not; one already made (E10-1); one whose split was booked since."""
+        parts = {str(s): [str(p), str(w)] for s, _, p, w in last.get("targets") or () if p in PART_SALES}
+        if not parts:
+            return {}
+        day = date.fromisoformat(str(last["session"]))
+        off = {x.symbol for x in self.orders_of(day) if x.strategy == rule and x.side == "sell" and not _never_taken(x)}
+        off |= set(self._made_sales(rule, day))
+        if split := self._split_since(rid, "md_send", last, str(session)):
+            moved = self._moved(rid)
+            off |= {s for s in parts if not split.isdisjoint(_names(s, moved))}
+        return {s: p for s, p in parts.items() if s not in off}
+
+    def _parts_left(self, r: Rule, part: Mapping[str, list[str]], held: Mapping[str, float]) -> dict[str, list[str]]:
+        """`part` without those whose sale the ledger has booked since the decision (a fill reported a day late)."""
+        lots = self._lots(r, held) if part else {}
+        return {s: p for s, p in part.items() if PART_SALES[p[0]][0] not in parts_of(lots.get(s))}
 
     def _booked_late(self, rule: str, session: date, rid: int,
                      held: Mapping[str, tuple[float, float | None]]) -> dict[str, str]:
@@ -3235,18 +3871,12 @@ class LiveDaily:
         fills = find("fill", run_id=rid, strategy=rule, side="buy") if find is not None else [
             b for b in self._entries("fill") if b.get("run_id") == rid and b.get("strategy") == rule
             and b.get("side") == "buy"]
-        # #1510 (soak seed 966654434): a late buy whose ticker changed since (a symbol change or a stock merger the
-        # ledger adopted) is held under the new ticker: followed through this run's changes, so it is found there.
-        # Kept when the decision wants either name
-        moved: dict[str, str] = {}
-        for b in self._entries("symbol_change") + self._entries("stock_merger"):
-            if b.get("run_id") == rid and b.get("symbol") and b.get("new_symbol"):
-                moved[str(b["symbol"])] = str(b["new_symbol"])
+        # #1510 (soak seed 966654434): a late buy whose ticker changed since is found under the new one. Kept when the
+        # decision wants either name
+        moved = self._moved(rid)
         out = {}
         for b in fills:
-            names = [str(b.get("symbol"))]
-            while names[-1] in moved and moved[names[-1]] not in names:
-                names.append(moved[names[-1]])
+            names = _names(str(b.get("symbol")), moved)
             sym = names[-1]
             if sym in held and not keep & set(names) and str(b.get("session") or "9999") <= str(d["session"]) \
                     and float(held[sym][0]) > 1e-9:
@@ -3283,7 +3913,34 @@ class LiveDaily:
                         if split & {c[0] for c in cuts} else "")
         return out
 
+    def _paused(self, r: Rule, session: date) -> str | None:
+        """The owner's own pause of buying in force in `session` (docs/prereg/addenda/sell_parts_limits.md), or None."""
+        return paused(r.strategy, self.account.past(r.name), session) if has_pause(r.strategy) else None
+
     def _plan(self, r: Rule, session: date, rid: int) -> dict | None:
+        """`_plan_base` with the owner's part sales, the most orders at a time and the pauses of buying, by the research
+        runner's functions (engine/owner_limits.py). A pause's buys stay due (`paused.due`: `Standing.plan`)."""
+        body = self._plan_base(r, session, rid)
+        held = {s: float(q) for s, (q, _) in self.account.held(r.name).items()}
+        part = self._due_exits(r.name, session, rid, held)[1]
+        most = getattr(r.strategy, "orders", None)
+        if body is None or not (part or most is not None or has_pause(r.strategy)):
+            return body
+        part = self._parts_left(r, part, held)  # none is sold twice
+        before = [Target(r.name, s, int(q), p, {"why": w}) for s, q, p, w in body["targets"]]
+        targets = at_most(with_parts(r.name, before, part, held), held, most)
+        why = self._paused(r, session)
+        due = [t for t in targets if t.shares > held.get(t.symbol, 0.0)] if why else []
+        sent = [t for t in targets if t not in due]
+        out = {**body, "targets": [[t.symbol, int(t.shares), t.purpose, t.meta.get("why")] for t in sent]}
+        if why:
+            out["paused"] = {"why": why, "due": [[t.symbol, int(t.shares), t.purpose] for t in due
+                                                 if t.purpose != CARRY]}
+        if left := [t.symbol for t in before if t.shares > 0 and t.symbol not in {x.symbol for x in targets}]:
+            out["over_orders_max"] = left
+        return out
+
+    def _plan_base(self, r: Rule, session: date, rid: int) -> dict | None:
         """The builder's targets for `session` from the decision taken after the previous close."""
         prev = self.prev_session(session)
         dec = self._decision_for(r.name, session)
@@ -3291,11 +3948,15 @@ class LiveDaily:
             dec = self._decision_for(r.name, session)
         held = self.account.held(r.name)
         pending = {**self._pending(r.name, session, held),
+                   **{s: str(w) for s, w in self._due_exits(r.name, session, rid, held)[0].items() if s in held},
                    **{s: w for s, w in self._adopted(r.name).items() if s in held}}
         tl = target_from_json(dec["target"]) if dec is not None else None
         late = self._unsent(r.name, session, rid) if dec is not None and tl is None else None
         if late is not None:  # M9 1.4: the latest decision was never sent: it is still due, at this session's prices
             tl = target_from_json(late["target"])
+            if (newer := self._replaced_by(r, late, prev)) is not None:  # audit 8, round 6: only its sales still go out
+                pending = {**self._old_sales(r.name, session, late, tl, newer, held), **pending}
+                tl = late = None
         if dec is None:
             self._no_decision(r.name, session, prev)
         if tl is None:  # audit 2, 5.13 (#529): a buy booked after the decision in force, which does not want it
@@ -3323,6 +3984,8 @@ class LiveDaily:
                     for sym, why in self._carry_room(r, prev, [t for t in targets if t.purpose == CARRY],
                                                      held, selling=out_now).items():
                         note["skipped"][sym] = why
+                    if off := self._paused(r, session):  # they stay due, as with the market filter off
+                        note["skipped"].update({t.symbol: f"buying is paused: {off}" for t in carry})
                     targets = [t for t in targets if t.purpose != CARRY or t.symbol not in note["skipped"]]
                     kept = {t.symbol for t in targets if t.purpose == CARRY}
                     note = {**note, "carried": [c for c in note["carried"] if c[0] in kept]}
@@ -3337,18 +4000,21 @@ class LiveDaily:
             return {**self._planned(r, session, rid, prev, targets, None), **ca, **({"carry": note} if note else {})}
         try:
             data = self._view(prev, self.now())
-        except DataNotReady as e:  # the evening's view went away (store moved): only the pending sales
-            self.event("multi_day_waiting", {"strategy": r.name, "session": str(session), "why": str(e)[:200]})
-            _, targets = plan_session(r.builder, None, r.name, {}, pending, None, 0, 0.0, 0.0)
+        except DataNotReady as e:  # the evening's view went away (store moved): only sales, no buy and no resize
+            self.event("multi_day_waiting", {"strategy": r.name, "session": str(session),
+                                             "why": (self._held_now() or str(e))[:200]})
+            _, targets = plan_session(r.builder, None, r.name, {}, {**decided_sales(tl, held), **pending}, None, 0,
+                                      0.0, 0.0)  # #2087: the decision's own sales too
             return self._planned(r, session, rid, prev, targets, None)
         kept = {s for s in (tl.features.get("kept_as_is") or {}) if s in held}  # #1523: never resized, never sold
         hit = sorted((set(data.dropped) & (set(held) | set(tl.weights))) - kept)
         if hit:  # the store changed since the decision (restart) and a name of it now fails the check: no new
-            # sizing on those prices, only the sales already pending (as when the view went away)
+            # sizing on those prices, only the sales (as when the view went away)
             self.event("multi_day_waiting", {"strategy": r.name, "session": str(session),
                                              "why": ("failed the check since the decision: "
                                                      + "; ".join(data.dropped[s] for s in hit))[:200]})
-            _, targets = plan_session(r.builder, None, r.name, {}, pending, None, 0, 0.0, 0.0)
+            _, targets = plan_session(r.builder, None, r.name, {}, {**decided_sales(tl, held), **pending}, None, 0,
+                                      0.0, 0.0)  # #2087: the decision's own sales too
             return self._planned(r, session, rid, prev, targets, None)
         live = with_session(data, session, self.account.splits(session))
         i = len(live.dates) - 1
@@ -3436,9 +4102,35 @@ class LiveDaily:
     def _unsent(self, rule: str, session: date, rid: int) -> dict | None:
         """M9 1.4 (audit M2): the latest decision of this run, when its plan was never sent (the engine was down
         in its fill session's 15:50-15:57 ET window). None when it was sent, on its fill session or late: a late
-        send is built once. An older decision is never returned: the newer one replaced it."""
+        send is built once. An older decision is never returned: the newer one replaced it. One that a missed decision
+        day replaced is returned, and `_plan` sends its sales only (`_replaced_by`)."""
         st = self.standing(rule, session, rid)
         return dict(st.decision) if st is not None and st.state() == standing.DUE else None
+
+    def _replaced_by(self, r: Rule, dec: Mapping, prev: date) -> date | None:
+        """Audit 8, round 6: the newest decision day after the unsent decision `dec`, up to the close of `prev`, that
+        has no decision record: the engine was off then. The rule would have decided anew, so `dec` is no longer what
+        it wants. None: `dec` is still the rule's latest word. A rule without `decision_day` decides every session."""
+        day = getattr(r.strategy, "decision_day", None)
+        c = prev
+        while str(c) > str(dec["session"]):
+            if (day is None or day(c, self.next_session(c))) and self.decision(r.name, c) is None:
+                return c
+            c = self.prev_session(c)
+        return None
+
+    def _old_sales(self, rule: str, session: date, dec: Mapping, tl: TargetList, newer: date,
+                   held: Mapping[str, object]) -> dict[str, str]:
+        """Audit 8, round 6: what still goes out of an unsent decision that the missed decision day `newer` replaced:
+        its sales of names still held (it holds the rule's exits, and an exit is never held back), at every session
+        until they fill or the rule decides again. No buy and no resize; the buys left out are said."""
+        left = {s: "a newer decision day replaced it" for s in tl.weights if s not in held}
+        log.warning("%s: the decision of %s was never sent and the decision day %s has replaced it: only its sales go "
+                    "out on %s", rule, dec["session"], newer, session)
+        if left:
+            self.event("multi_day_carry", {"strategy": rule, "session": str(session), "of": dec["fill_session"],
+                                           "carried": [], "skipped": left, "risk_off": False})
+        return decided_sales(tl, held)
 
     def _late_cut(self, r: Rule, session: date, prev: date, dec: dict, targets: list[Target],
                   held: Mapping[str, tuple[float, float | None]], data: DailyData) -> tuple[list[Target], dict]:
@@ -3512,9 +4204,10 @@ class LiveDaily:
         try:
             data = self._view(prev, self.now())
         except DataNotReady as e:
+            why = self._held_now() or str(e)
             self.event("multi_day_waiting", {"strategy": r.name, "session": str(session),
-                                             "why": ("no carry-over: " + str(e))[:200]})
-            return [], {**note, "unread": str(e)[:200]}
+                                             "why": ("no carry-over: " + why)[:200]})
+            return [], {**note, "unread": why[:200]}
         short = {s for s, q, p in plan if p in ("buy", "resize") and is_short(s, q)}
         early = {s: "daily prices failed the check" for s in short if s in data.dropped}
         splits = self.account.splits(session)
@@ -3572,65 +4265,13 @@ class LiveDaily:
     def _carry_room(self, r: Rule, prev: date, carry: Sequence[Target],
                     held: Mapping[str, tuple[float, float | None]],
                     selling: Collection[str] = ()) -> dict[str, str]:
-        """QA-Ops on #366: a carried buy keeps the plan's share count, which was sized at the decision's prices and
-        against that day's cash. Nothing downstream sizes it again, and the paper account is a margin account (the
-        venue lends, it does not refuse). So before a carried buy goes out it must still fit at the previous close,
-        as a decision-day buy must in the builder: the per-name cap, its sector's cap, the cash less the builder's
-        reserve, and the book's gross and overnight cap with the cash floor. Best-ranked first (the plan's order);
-        as in the ranked fill, a name over its own or its sector's cap is skipped and the next may fit, and once
-        the cash or the book's cap is reached buying stops. Returns symbol -> why it is not sent this session (it
-        is tried again at the next). Only ever removes a buy; a book that cannot be valued carries nothing.
-        #1510: a holding this send sells in full (`selling`) leaves the book before the carried buys: it is not
-        valued (a merger's new ticker has no column in the daily view and may have no mark yet), and its proceeds
-        are not counted as cash either (the cash is read before the sale fills)."""
+        """`engine/daily.carry_room` (the replay's check too) on the live book at the previous close: symbol -> why it
+        is not sent this session."""
         if not carry:
             return {}
-        lim = r.builder.limits
-        eq, cash = float(self.account.equity()), float(self.account.cash())
-        if not (math.isfinite(eq) and eq > 0 and math.isfinite(cash)):
-            return {t.symbol: "the book's equity or cash cannot be read" for t in carry}
         data = self._view(prev, self.now())
-        k, tol = data.index_of(prev), 1e-9 * eq
-
-        def close(sym: str) -> float:
-            j = data._col.get(sym)
-            return float(data.px[k, j]) if j is not None else math.nan
-
-        def bucket(sym: str) -> str:
-            return data.sector.get(sym) or f"own:{sym}"  # a stock without a sector is its own (Amendment 4)
-
-        exposure, used = 0.0, {}
-        for sym, (q, mark) in held.items():
-            if sym in selling:
-                continue
-            px = float(mark) if mark is not None and math.isfinite(float(mark)) and float(mark) > 0 else close(sym)
-            if not (math.isfinite(px) and px > 0):
-                return {t.symbol: f"the book cannot be valued (no price for {sym})" for t in carry}
-            exposure += float(q) * px
-            used[bucket(sym)] = used.get(bucket(sym), 0.0) + float(q) * px
-        money = cash - float(r.builder.cash_reserve or 0.0) * eq
-        cap = eq * min(lim.max_gross_pct, lim.max_overnight_pct, 100 - lim.min_cash_pct) / 100
-        out: dict[str, str] = {}
-        stopped: str | None = None
-        for t in carry:
-            px, have = close(t.symbol), float(held.get(t.symbol, (0.0, None))[0])
-            add = (t.shares - have) * px
-            if stopped is not None:
-                out[t.symbol] = stopped
-            elif not (math.isfinite(px) and px > 0):
-                out[t.symbol] = "no price at the last close"
-            elif t.shares * px > eq * lim.max_name_pct / 100 + tol:
-                out[t.symbol] = "above the per-name cap at the last close"
-            elif used.get(bucket(t.symbol), 0.0) + add > eq * lim.max_sector_pct / 100 + tol:
-                out[t.symbol] = "its sector is at the sector cap at the last close"
-            elif add > money + tol:
-                out[t.symbol] = stopped = "no cash room at the last close (the cash reserve is kept)"
-            elif exposure + add > cap + tol:
-                out[t.symbol] = stopped = "the book is at its exposure cap at the last close"
-            else:
-                money, exposure = money - add, exposure + add
-                used[bucket(t.symbol)] = used.get(bucket(t.symbol), 0.0) + add
-        return out
+        return carry_room(r.builder, carry, held, float(self.account.equity()), float(self.account.cash()), data,
+                          data.index_of(prev), selling)
 
     def _adopted(self, rule: str) -> dict[str, str]:
         f = getattr(self.account, "adopted", None)  # an Account without corporate actions adopts nothing
@@ -3675,6 +4316,15 @@ class LiveDaily:
         if not buys:
             return targets, {}
         found, why = self.ca.lookup(prev, session, {t.symbol for t in buys} | set(held))
+        if self.auto_halts_off():  # M38 B4 (#1908): asked and said, not applied; `unapplied` above always holds
+            if why is not None:
+                self._say_skip(str(session), "corporate_action", "unread", why)
+            self._ca_unread.pop(rule, None)
+            for t in buys:
+                a = found.get(t.symbol.upper()) if why is None else None
+                if a is not None:
+                    self._say_skip(str(session), "corporate_action", t.symbol, f"{a.action} on {a.when}", t.symbol)
+            return targets, {}
         self._ca_evening = prev if why is None else self._ca_evening
         if why is not None:
             self._ca_unread[rule] = (str(session), why)
@@ -3710,6 +4360,8 @@ class LiveDaily:
 
     def _no_decision(self, rule: str, session: date, prev: date) -> None:
         """No decision for this session: say why, plainly (heartbeat `multi_day.note`, event)."""
+        from kaibot.ingest.data_alarms import HELD
+
         why = self._waiting.get(rule)
         avail = getattr(self.load, "available", None)
         if why is None and avail is not None:
@@ -3722,6 +4374,8 @@ class LiveDaily:
         error = self._decision_error.get(rule)  # audit 3, E-2: the decision step itself raised after that close
         if error is not None and error[0] == str(prev) and error[2] == self.account.run_id():
             note, why = f"no decision today: {error[1]}", None
+        elif why is not None and why.startswith(HELD):  # D8-2: the prices are in and wait for a person
+            note, why = f"no decision today: {why}", None
         else:
             note = ("no decision today: daily prices failed the check" if failed else
                     "no decision today: daily store not refreshed (see logs/fetch_daily.log)" if why else
@@ -3778,7 +4432,9 @@ class LiveDaily:
           leverage          false: never (all_levels.allow_leverage; the pre-send cash budget enforces it)
           gap_scenario      {"cap_pct", "shock_pct"}: the per-name gap scenario's cap (% of equity) and the shock
                             each name is assumed to gap (it treats names alone: audit 4, S-4)
-          daily_stop        null: the live book has no daily stop (its exits: `exits`, beside this block)
+          daily_stop        the day's loss, in %, at which buying stops for the rest of the day
+                            (`Engine.daily_loss_cap`: the level's, or a Custom profile's own; it sells nothing, and
+                            three such days in 14 pause the run); null: switched off (E8-7)
         Never raises (a heartbeat must not fail on it): None on any error."""
         try:
             r = next((x for x in self.rules if self.retirement(x.name) is None), None)
@@ -3792,7 +4448,7 @@ class LiveDaily:
                     "cash_reserve_pct": round(float(getattr(r.builder, "cash_reserve", CASH_RESERVE)) * 100, 4),
                     "book_line_pct": float(lim.run_drawdown_end_pct), "leverage": False,
                     "gap_scenario": {"cap_pct": float(lim.max_gap_loss_pct), "shock_pct": float(GAP_SCENARIO_PCT)},
-                    "daily_stop": None}
+                    "daily_stop": self.daily_stop_pct()}
         except Exception:
             log.exception("the live limits are unreadable (heartbeat)")
             return None
@@ -3816,6 +4472,7 @@ class LiveDaily:
                 if b.get("strategy") == r.name:
                     last, dec = b.get("session"), b
             row: dict = {"last_decision": last, "exit": exit_kind(r.name)}
+            st = None
             try:  # M10 1.19: what the decision in force still owes (a report: it never stops the heartbeat)
                 rid = self.account.run_id()
                 st = self.standing(r.name, None, rid) if rid is not None else None
@@ -3823,6 +4480,10 @@ class LiveDaily:
                     row["standing"] = st.summary({s: float(q) for s, (q, _) in self.account.held(r.name).items()})
             except Exception:
                 log.exception("standing targets unreadable (heartbeat)")
+            try:
+                row |= self._rhythm_block(r.strategy, st.fill_session if st is not None else None)
+            except Exception:
+                log.exception("the rule's rhythm is unreadable (heartbeat)")
             miss = self._missed.get(r.name)
             if miss is not None and (today is None or miss[0] == str(today)):
                 row["note"] = miss[1]
@@ -3896,10 +4557,19 @@ class LiveDaily:
             out["payload_refused"] = self.om.invalid_count
             notes.insert(0, f"{len(self.om.invalid)} broker answer(s) refused and not booked (Health: step "
                             "broker_payload)")
-        if self._late:  # M12 3.11 (#473): the daily prices missed their deadline
-            out["data_late"] = [dict(v) for _, v in sorted(self._late.items())]
+        try:
+            late = self._late_now()
+        except Exception:  # a report never stops the heartbeat
+            log.exception("the late daily prices could not be listed")
+            late = [dict(v) for _, v in sorted(self._late.items())]
+        if late:  # M12 3.11 (#473): the daily prices missed their deadline, or are held for a person (D8-2)
+            out["data_late"] = late
+            held = next((v["why"] for v in late if v.get("held")), None)
+            if held is not None and notes and not any(held[:60] in n for n in notes):
+                notes.insert(0, held)  # E9-4: beside a rule's own note too
             if not notes:  # a rule's own note ("no decision today: daily store not refreshed") already says it
-                notes += [f"daily prices for {v['session']} not in by their deadline: no decision until they are "
+                notes += [v["why"] if v.get("held") else
+                          f"daily prices for {v['session']} not in by their deadline: no decision until they are "
                           "(run ./scripts/fetch_daily.sh)" for v in out["data_late"]]
         if self.entry_checks is not None:  # M12 3.11 (#473): absent while KAIBOT_DAILY_CHECKS_BLOCK is off
             try:
@@ -3909,6 +4579,20 @@ class LiveDaily:
                 log.exception("daily-data check status unreadable")
         if notes:
             out["note"] = "; ".join(notes)[:300]
+        return out
+
+    def _rhythm_block(self, strategy, fill: str | None) -> dict:
+        """The rule's own rhythm for the heartbeat (a Custom rule's is the owner's): `rhythm`, `next_fill` (the session
+        its next decision fills in, after the standing one's) and `price_exits`. What is not known is left out."""
+        out: dict = {"price_exits": True} if has_price_exits(strategy) else {}
+        if (how := rhythm(strategy)) is not None:
+            out["rhythm"] = how
+        if fill is not None:
+            was = self._next_fill.get(strategy.name)
+            if was is None or was[0] is not strategy or was[1] != fill:  # worked out once per decision, not per beat
+                was = self._next_fill[strategy.name] = (strategy, fill, next_fill(strategy, date.fromisoformat(fill)))
+            if was[2] is not None:
+                out["next_fill"] = str(was[2])
         return out
 
     @staticmethod
@@ -3988,6 +4672,17 @@ class EngineAccount:
             return {}
         return {sym: (float(s.qty), s.mark) for (st, sym), s in b.sleeves.items() if st == strategy and s.qty > 1e-9}
 
+    def lots(self, strategy: str) -> dict[str, tuple[float, object]]:
+        """symbol -> (the average cost of the rule's open sleeve, the session of its first buy, the parts sold): the
+        owner's own exits and shortest holding time (`daily.price_exits`)."""
+        b = self._book()
+        return {} if b is None else b.lots(strategy)
+
+    def past(self, strategy: str) -> Past:
+        """The run so far for the owner's own limits: its closes and the rule's finished sales."""
+        b = self._book()
+        return past_of(b, strategy) if b is not None else Past(0.0)
+
     def costs(self, strategy: str) -> dict[str, float]:
         """#1782: symbol -> the average cost of the rule's open sleeve (the send-time book check's bound for a
         holding without a price; optional on `Account`)."""
@@ -4044,6 +4739,21 @@ class EngineAccount:
                 if why:
                     return why
         return self.e.recon.allows(symbol, side, purpose, qty)
+
+    def accepted_shares(self) -> dict[str, tuple[float, float]]:
+        """E9-1: the stocks whose share difference to the venue stands as accepted by the owner now, each with the
+        ledger's and the venue's shares the check compared (E10-1)."""
+        return {str(d.symbol): (float(d.detail["ledger"]), float(d.detail["broker"]))
+                for d in self.e.recon.last.accepted if d.symbol and d.kind == "quantity"}
+
+    def accepted_symbols(self) -> set[str]:
+        """E10-1: the stocks of which the owner's acceptance of a share difference stands, by the journal: unlike
+        `accepted_shares` it needs no check that worked."""
+        return {str(s) for kind, s in self.e.recon.accepted if s and kind == "quantity"}
+
+    def fresh_reconcile(self, symbols: Sequence[str]) -> dict[str, str]:
+        """Audit 8, T8-2: the ledger against the venue now; symbol -> why its buy waits (empty: none does)."""
+        return self.e.fresh_reconcile(symbols)
 
     def book_ended(self) -> bool:
         rid = self.run_id()
@@ -4125,10 +4835,17 @@ def for_engine(engine, load: Callable[[date, datetime], DailyData],
         from kaibot.strategies.base import Holding
 
         names = tuple(s.name for s in engine.live_strategies() if s.holding is Holding.MULTI_DAY)
-        key = (names, engine.level())
+        if not hasattr(engine, "session_profile"):  # a duck-typed engine (unit tests)
+            return rules_for(names, engine.policy(), engine.level())
+        from kaibot.engine import profile_rules
+
+        prof, paper = engine.session_profile()  # M38 (#1907, #1906, #1908, #1909): the run's profile in force
+        names, no = engine.session_rule_names(names), engine.profile_nets_off()
+        key = (names, engine.level(), prof and (prof.profile_id, prof.version), paper, no)
         if key not in cache:
             cache.clear()
-            cache[key] = rules_for(names, engine.policy(), engine.level())
+            cache[key] = profile_rules.profile_rules(prof, names, engine.policy(), engine.level(), paper=paper,
+                                                     nets_off=no)
         return cache[key]
 
     def known_ids() -> set[str]:
@@ -4144,6 +4861,15 @@ def for_engine(engine, load: Callable[[date, datetime], DailyData],
                      shadow=shadow, note=note, filing_flags=filing_flags,
                      quotes=quotes if quotes is not None else presend_quotes(engine), entry_checks=entry_checks,
                      halts=halts)
+    if hasattr(engine, "profile_nets_off"):  # M38 B4 (#1908)
+        ld.auto_halts_off = lambda: "net_auto_halts" in engine.profile_nets_off()
+    if hasattr(engine, "daily_loss_cap"):
+        ld.daily_stop_pct = engine.daily_loss_cap
+    if hasattr(engine, "session_profile"):  # M38 B5 (#1909): the stocks the run may choose from
+        from kaibot.engine import profile_rules
+
+        ld.profile_view = lambda data: profile_rules.profile_view(engine.session_profile()[0], data)
+        ld.view_key = lambda: (p := engine.session_profile()[0]) and (p.profile_id, p.version)
     # E-1 (#1196): the send loop's beat, through the engine's progress hook (engine/__main__ sets it to its beat;
     # read at each call, so a hook set after this build is the one used)
     ld.progress = lambda st: engine.on_progress(engine._daily_status(dict(st)))
@@ -4236,15 +4962,34 @@ def engine_close(cal: dict | None, day: date) -> time:
     return close
 
 
-def rules_for(names: Sequence[str], pol: RiskPolicy, level: str) -> list[Rule]:
-    """The enabled multi-day rules at the run's level, each with its live builder (#205's book: risk/profiles)."""
+def rules_for(names: Sequence[str], pol: RiskPolicy, level: str, *, custom: Mapping | None = None,
+              paper: bool = False, market_filter: bool | None = None,
+              nets_off: frozenset = frozenset()) -> list[Rule]:
+    """The enabled multi-day rules at the run's level, each with its live builder (#205's book: risk/profiles).
+    M38 B3 (#1907): `custom` (a Custom profile's settings, migration 0103's keys) sets the book's numbers on top of
+    the level's live book, checked against `gate.book_ceilings("custom", paper)`: relaxed values only when `paper`
+    is True, refused (ValueError) otherwise. Without `custom` the book is exactly today's.
+    M38 B2 (#1906): `market_filter=False` (a Flexible or Custom profile with the filter off) runs each rule that has
+    the SPY 200-day filter without it: its pre-registered `nofilter` neighbour (docs/prereg/addenda/
+    trend_momentum_nofilter_profile.md), under the rule's own name, so the run's sleeves and orders stay the rule's.
+    None (the default) keeps each rule exactly as registered.
+    M38 B4 (#1908): `nets_off` (a Custom run's net switches off) is carried on each Rule (the send pass reads
+    `pass_cap`); empty (the default) is today's."""
+    from kaibot.risk.gate import CUSTOM_BOOK_KEYS, book_ceilings, custom_book_limits
     from kaibot.risk.profiles import rule_book_limits
     from kaibot.strategies import registry
 
     out = []
     for n in registry.multi_day_names(names):
         s = registry.get(n)
-        out.append(Rule(s, live_builder(s, live_limits(s, pol, rule_book_limits(n, level)))))
+        if market_filter is False and getattr(s, "market_filter", False) is True \
+                and "market_filter" in {f.name for f in dataclasses.fields(s)}:
+            s = replace(s, market_filter=False)
+        lim, ceil = live_limits(s, pol, rule_book_limits(n, level)), None
+        if custom is not None:
+            ceil = book_ceilings("custom", paper)
+            lim = custom_book_limits(lim, {k: v for k, v in custom.items() if k in CUSTOM_BOOK_KEYS}, ceil)
+        out.append(Rule(s, live_builder(s, lim, ceil), frozenset(nets_off)))
     return out
 
 

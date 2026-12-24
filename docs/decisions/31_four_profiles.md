@@ -63,7 +63,7 @@ Legend: **locked** = shown with its value and a one-line explanation, not change
 | Limits | Most in one sector | `max_sector_pct` | 40 % | no | locked | locked | locked | 5-100 %, off ok |
 | Limits | Cash kept aside | `min_cash_pct` (+ 3% reserve) | 1 % (+3 %) | no | locked | locked | locked | 0-50 %, off ok |
 | Limits | Overnight gap test per stock | `max_gap_loss_pct` | 15 % | no | locked | locked | locked | off ok |
-| Limits | Daily loss cap | none on the live book today (`daily_stop: null`); `HARD_CEILINGS.max_daily_loss_pct` binds only the retired intraday path | none | no | locked (shown as "the run end is the loss line") | locked | locked | new: 0.5-20 %, off by default in Custom too, because Kaibo default has none |
+| Limits | Daily loss cap | 0.75 / 1.5 / 3 % by level (`max_daily_loss_pct`, never above `HARD_CEILINGS`): no more buys that day, nothing is sold; three such days in 14 pause the run | 0.75 / 1.5 / 3 % by level | via level (and `kb_save_config` risk, tighten-only) | locked | via level | via level | 0.5-20 %, off ok; starts at the level's number |
 | Limits | Orders per pass (backstop) | `pass_cap` 120 orders / 1.5x turnover | as configured | no | locked | locked | locked | off ok |
 | Safety nets | Emergency stops under held stocks (fail-safe stops) | `engine/failsafe.py` | on | no | locked | locked | locked | off ok |
 | Safety nets | Backup guard (watchdog) | watchdog process | on | no (whole account) | locked | locked | locked | off ok, main run only |
@@ -96,7 +96,12 @@ for Custom only, CLAUDE.md's "Profiles may only tighten `HARD_CEILINGS`" (sectio
 5. **Logged.** Saving, starting and changing a profile write events (`profile_saved`, `profile_started`,
    `safety_net_off`, `safety_net_on`) with the before and after values; the engine's `session_start` names the
    profile and every net that is off.
-6. **Every parameter change is a trial.** Each saved Custom configuration runs a replay that logs a `trial` row
+6. **Every parameter change is a trial, unless the owner turned the test off (amended 22 Dec 2026, 10:32 Berlin).** The
+   owner: testing a Custom profile on past prices "should be an optional field", and "even if the test is failing, if we
+   want to proceed, then he should be allowed to proceed". So `test_on_past_prices` is a Custom setting, on by default.
+   Off, the version is stored as not tested, logs no trial, and can be tested later once. The test never blocks: no
+   Custom paper run waits for it, or is refused because it failed, is missing or was skipped. Built-in rules and rule
+   cards keep their rules. With the test on, each saved Custom configuration runs a replay that logs a `trial` row
    (CLAUDE.md), in its own family `custom`, so Custom changes do not raise the luck bar of the programme's rules.
    A Custom result is labelled "Custom paper run: not tested" and never reads as a pass; it never starts a decision 25
    paper experiment, and decision 25's rule ("only a rule that passed may run as a paper experiment") is unchanged.
@@ -166,6 +171,33 @@ owner-approved Custom profile on paper (decision 31)." Everything else in that l
 3. **What "truly everything" covers:** Product reads it as every safety net and limit, but not the integrity checks in
    section 3's "always on" list, and never the owner's own Stop and sell button. Confirm or widen.
 4. **Design approval** of the screens (`docs/design/profiles_v1.md`) when Design posts them (planned 23 Dec).
+
+## Amendment: one builder (the owner, 23 Dec 2026)
+
+- **Decided by the owner:** the rule cards and Custom are joined into one builder, in December, so the owner's own rule
+  can trade on paper. The screens wait for the owner's approval of the designs; the engine and database parts do not.
+- **First part (0113):** Custom's `rule` offers `own_rule`: one or two of the rule cards' six signals, computed by the
+  rule cards' own code (`strategies/user_rule.py`), inside the shape and limits Custom already has. One decision core:
+  the paper run, side runs and the replay use the same strategy object. Pre-registration: `docs/prereg/addenda/own_rule.md`.
+- **Second part (0114):** a stop loss and a take profit for every Custom rule, off by default, judged on each day's close
+  and sold near the next close (`docs/prereg/addenda/price_exits.md`). No order rests at the broker for them.
+- **Third part (0115):** up to three of ten signals with shares, seven checks before buying, four rhythms, the trade day
+  and a cap on new stocks (`docs/prereg/addenda/own_rule.md`, Amendment 1). Every default is the rule as it was.
+- **Fourth part (0116):** a trailing stop, a stop by a stock's own swings, no loss after a gain, the longest and
+  shortest time held, and the trend exit's average (`docs/prereg/addenda/price_exits.md`, Amendment 1). All off by default.
+- **Fifth part (0117):** what the rule does in a weak market: stop buying, hold half or sell everything, after a wait, and
+  a slow way back (`docs/prereg/addenda/market_weak.md`). The default is the market filter as it was.
+- **Sixth part (0118):** a stop or a profit may sell a part, a wait before a sold stock is bought back, pauses of new buys
+  after a week's or month's loss or a row of losing sales, and fewer orders at a time
+  (`docs/prereg/addenda/sell_parts_limits.md`). The defaults are the runs as they were; none of them ever holds back a sale.
+- **Seventh part (0119):** one of the owner's stock lists or picked stocks, copied into the saved version; equal sizes or more
+  of the best; when sizes are brought back in line; and a cap by what a stock trades (`docs/prereg/addenda/position_sizes.md`).
+  Every default is as it was. Spare cash in SPY is not built (the reasons are in that document).
+- **Eighth part (0120):** how the test on past prices is run (years, costs, pot, and up to four slightly different
+  settings, each a trial of its own; Amendment 9 of the runs' addendum), and a message when a run trades. Neither changes
+  a trade.
+- **Product's reading:** section 4's ruling covers it, so a failed or missing test never blocks a start on paper.
+- **Unchanged:** the "always on" list of section 3; no LLM sets a price, size, stop or exit.
 
 ## References
 

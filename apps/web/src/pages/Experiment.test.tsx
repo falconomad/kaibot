@@ -3,11 +3,12 @@ import { describe, expect, it, vi } from "vitest";
 import type { Health as HealthResp, Heartbeat, LlmBudget, TapeItem, Trade, TradeDetail } from "../lib/api";
 import { Gate } from "./Gate";
 import { Health } from "./Safety";
-import { Live } from "./Home";
+import { Live, loadLow } from "./Home";
 import { Tape } from "./Activity";
 import { TradeDetailPage } from "./TradeDetail";
 import { Positions } from "./Positions";
 import { ctxFor, emptyOverview, glitches, paperRun, render, text } from "./testkit";
+await loadLow(); // Home's second file, as on a page that has settled
 
 vi.mock("../lib/api", () => import("./testkit-api"));
 
@@ -35,17 +36,17 @@ const health = (hb: Heartbeat[], halts: HealthResp["halts"] = []): HealthResp =>
 describe("Home (#210, v4 status rows)", () => {
   it("the experiment row states the label in full; its sheet holds the badge, cap, stop line and the no-decision note", () => {
     const html = render(<Live />, { ctx: ctx(withExp), seeds: [trades(["trades-all", 1])] });
-    expect(html).toMatch(/<button type="button" class="status-row exp"[^>]*><span class="status-text">Experiment: failed the ten-year test<\/span>/);
+    expect(html).toMatch(/<button type="button" class="status-row exp"[^>]*>.*?<b>Experiment<\/b><span class="muted">Failed the ten-year test · paper only<\/span>/);
   });
   it("a retired experiment reads as ended, in amber, never red", () => {
     const html = render(<Live />, { ctx: ctx(retired), seeds: [trades(["trades-all", 1])] });
-    expect(html).toMatch(/class="status-row warn"[^>]*><span class="status-text">Experiment ended: Trend momentum retired/);
+    expect(html).toMatch(/class="status-row warn"[^>]*>.*?<b>Experiment ended<\/b><span class="muted">Trend momentum retired/);
     expect(html).not.toContain("status-row breach");
   });
   it("an old engine: no experiment, the test-phase row instead", () => {
     const html = render(<Live />, { ctx: ctx(old), seeds: [trades(["trades-all", 1])] });
     expect(text(html)).not.toContain("Experiment");
-    expect(text(html)).toContain("Paper only: kaibo is testing its systems");
+    expect(text(html)).toContain("Paper only kaibo is testing its systems");
     expect(glitches(html)).toEqual([]);
   });
 });
@@ -60,7 +61,7 @@ describe("Engine (#210)", () => {
     const html = render(<Health />, { seeds: [{ key: ["health"], data: health(withExp, halts) }, { key: ["llm_budget"], data: budget }] });
     const t = text(html);
     expect(t).not.toContain("Trend momentum Experiment: failed the ten-year test"); // S7-8 (#1648): not on Safety
-    expect(t).toContain("No decision today: Trend momentum skipped its decision");
+    expect(t).toContain("No decision today Trend momentum skipped its decision");
     expect(t).toContain("Trend momentum switched back on by you info");
     expect(t).toContain("Experiment ended: Trend momentum retired");
     expect(t).toContain("experiment ended · switched back on later");

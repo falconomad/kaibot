@@ -15,7 +15,10 @@ are shown on the lock screen (decision 28 proposed none); the VAPID key pair sta
 | Reminder | 10 minutes before the send window (the session's close less 10 minutes; early closes from the calendar) | **Orders go out in 10 minutes: 2 sells, up to 3 buys** · At 21:50 (15:50 ET). Sell PFE, BIIB; buy COST, … | Activity |
 | Each order | when the order's outcome is final: all shares filled, or the engine says it expired, or the close + 20 min | **Bought 6 COST at $912.40** · **Sold 140 PFE at $28.38 · ▼ −$17.35** · **Bought 26 of 48 APA at $45.54** (22 not filled: …) · **Sale of 140 PFE not filled** (the broker refused it: …) · **Buy of COST not sent** (held back before sending: …) | Activity |
 | Summary | when every order of the send is final (or the close + 25 min) | **Orders done: 2 sold, 3 bought, all filled** | Activity |
+| Rule test (`rule_test`, migration 0101, #1622) | when the runner finishes the test, or the final check, of a rule the owner made, or could not run it | **Your rule's test is in** · “Calm momentum” did not pass its test. Open it to see why. | the rule's page |
+| A profile's trades (`notify_trades` of a Custom profile, off by default, migration 0120; no switch in Settings) | main run: after the summary, only on phones with "Each order" off, where it takes the summary's place; side run: once the evening job has recorded the session | **“Calm”: 2 bought, 1 sold** · Wed 9 Dec. Bought COST, KO. Sold PFE. · **Simulated side run “Bold”: 2 bought** | Activity, or the side run |
 | Safety (on by default, also in quiet hours) | a halt; a critical engine event (books differ, sale refused all window, due sale not sent, watchdog sold, account restricted, ...); a last-resort stop's sale; kaibo not running in market hours | **Halted: kaibo stopped new buys** · **Last-resort stop sold 4 TSLA at $361.00 · ▼ −$204.62** · **kaibo is not running** | Safety |
+| Safety, since 0112 (#2090): once per cause and day | the daily prices held for a person or past their deadline; a decision never taken; and, held back until the quiet hours end: a failed fetch, a failed nightly job on the Mac (backup and others), the Mac's alarms being off | **Daily prices are on hold: a person has to look** · **A decision was never taken** · **Last night's backup failed** | Safety |
 
 - Buys in the plan: the decision journals the ranked buy candidates (up to 60), not the buys. The plan names only as
   many as there are free places (`kaibot.notify_config.max_names`, 30 as in `config/profiles.yaml`, less the stocks
@@ -55,6 +58,12 @@ notify-send: kb_notify_claim --> Web Push (VAPID, aes128gcm) to apple/google/moz
   key.
 - `notify-send` is deployed with JWT verification off: it takes no input and only drains what the database has
   already queued, with its own service key, so a stray call sends nothing that was not due.
+- Alarm (migration 0102, audit 6 B6-7, #1588): the dead-man's Healthchecks check gets `/fail` while
+  `kaibot.notify_outbox` has a row with an error in the last 24 h (that notification was lost) or a delivery has been
+  `pending` for more than 15 minutes (notify-send is not draining: down, or its secrets missing). The ping names the
+  counts only. Read it: `select kaibot.notify_path_state(now());`; the row: `select id, event_id, type, done_at, error
+  from kaibot.notify_outbox where error is not null order by id desc limit 5;`. It clears by itself once the sender
+  drains and 24 h after the last outbox error.
 - What the engine does not journal (engine issues for after the 16 Dec release): the order's fees per fill (the gain
   is before fees); the realised gain of a sale (computed from the ledger's average cost here); a withheld or skipped
   item's side (taken from the plan: a sale is never withheld).

@@ -8,7 +8,7 @@ import { InstallApp } from "../components/InstallApp";
 import CodeEntry from "./CodeEntry";
 import { type InstallPrompt, installOffer, installSteps, isStandalone, platform, resetInstall, startPwa } from "./install";
 
-const auth = vi.hoisted(() => ({ verifyOtp: vi.fn<(a: unknown) => Promise<{ error: { message: string } | null }>>() }));
+const auth = vi.hoisted(() => ({ onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }), verifyOtp: vi.fn<(a: unknown) => Promise<{ error: { message: string } | null }>>() }));
 vi.mock("../lib/api", async () => ({ ...(await import("../pages/testkit-api")), supa: { auth } }));
 
 const text = (el: Element | null) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();

@@ -3,9 +3,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Health as HealthResp, Heartbeat } from "../lib/api";
 import { parseBook } from "../lib/book";
-import { BookSheet, Positions, dayListHidden } from "./Positions";
+import { BookSheet, Positions } from "./Positions";
+import { dayListHidden } from "../lib/portfolioview";
 import { boom, ctxFor, emptyOverview, glitches, hasAlert, hasStatus, paperRun, render, replayRun, text, zeros } from "./testkit";
-import { RAW_EMPTY_BOOK } from "./testkit-book";
+import { RAW_BOOK, RAW_EMPTY_BOOK } from "./testkit-book";
 
 vi.mock("../lib/api", () => import("./testkit-api"));
 vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
@@ -47,11 +48,18 @@ describe("Positions page states", () => {
     const html = render(<Positions />, { ctx: ctxFor(run), seeds: [{ key: ["book", 7], data: parseBook(RAW_EMPTY_BOOK, 7) },
       { key: ["md-plan", 7], data: null }, { key: ["health"], data: health([]) }] });
     const t = text(html);
-    expect(t).toContain("Portfolio 0 open");
-    expect(t).toContain("Nothing held right now. Stocks show here once bought at a close."); // S7-13: no retired day rule
+    // #1971: before the run's first close is booked the count is not known: no "0 open", no "nothing held"
+    expect(t).not.toMatch(/0 open|Nothing held|No stocks at/);
+    expect(t).toContain("The stocks kaibo buys show here once this run's first close is booked."); // S7-13: no retired day rule
     expect(html).not.toMatch(/next-close|book-strip/);
     expect(hasStatus(html)).toBe(false);
     expect(glitches(html)).toEqual([]);
+  });
+
+  it("#1971: a booked close all in cash: 'no stocks' as of that close, not now", () => {
+    const t = text(render(<Positions />, { ctx: ctxFor(run), seeds: [{ key: ["book", 7], data: parseBook({ ...RAW_BOOK, positions: [], mtm: { equity: 5000, cash: 5000, invested: 0 } }, 7) }, { key: ["md-plan", 7], data: null }, { key: ["health"], data: health([]) }] }));
+    expect(t).toContain("0 open at the last close");
+    expect(t).toContain("No stocks at the last close. Stocks bought since then show here once the next close is booked.");
   });
 
   it("error: the book's error with a retry, and never 'nothing held' or '0 open' under it", () => {
@@ -74,12 +82,26 @@ describe("Positions page states", () => {
     expect(t).toContain("Portfolio 2 open");
     expect(html).toMatch(/<b>ABBV<\/b>/);
     expect(html).toMatch(/<b>NVDA<\/b>/);
-    // the exit kind: one stop needed (NVDA's, in place), ABBV sold by its rule's list
-    expect(t).toContain("Safety stops 1 of 1 in place · 1 sold by the rule's list instead");
+    // one stop needed (NVDA's, in place), ABBV sold by its rule's list: all is well, so Portfolio says nothing about it
+    expect(html).not.toMatch(/book-strip|Safety stops/);
     expect(t).toContain("At the close of Thu 19 Nov");
     expect(t).toMatch(/AAPL Buy 5 shares .*planned/);
     expect(t).toContain("MPC 4 shares not filled · expired at the close not filled");
     expect(glitches(html)).toEqual([]);
+  });
+
+  it("a missing stop and books that differ are an alert under the holdings, each only when it is wrong", () => {
+    const page = (data: typeof BOOK) => render(<Positions />, { ctx: ctxFor(run, { overview: ov }), seeds: [{ key: ["book", 7], data },
+      { key: ["md-plan", 7], data: null }, { key: ["health"], data: health([]) }] });
+    const differ = { ts: "2026-11-18T21:05:00Z", ok: false, cashDiff: null, diffs: [{ symbol: "ABBV", ledger: 4, broker: 3 }] } as typeof BOOK.reconciled;
+    const noStop = BOOK.positions.map((p) => (p.symbol === "NVDA" ? { ...p, stop: null } : p));
+    const strip = (html: string) => text(/<div class="book-strip" role="alert">.*?<\/div>/.exec(html)?.[0] ?? "");
+    const books = page({ ...BOOK, reconciled: differ }), stops = page({ ...BOOK, positions: noStop });
+    expect(strip(books)).toMatch(/Books Problem: ABBV: 4 shares here, 3 shares at the broker/);
+    expect(strip(books)).not.toContain("Safety stops");
+    expect(strip(stops)).toMatch(/Safety stops Problem: 0 of 1 in place · NVDA missing/);
+    expect(strip(stops)).not.toContain("Books");
+    expect(books.indexOf('aria-label="Open now"')).toBeLessThan(books.indexOf("book-strip"));
   });
 
   it("the holding's sheet: no stop by design is not a missing stop", () => {
@@ -101,6 +123,16 @@ describe("Positions page states", () => {
     expect(dayListHidden(0, 12, 1, 4)).toBe(false);
   });
 
+  it("Closed lists closed trades only: one still open is left out, and is not counted", () => {
+    const r = paperRun();
+    const t = (id: number, symbol: string, exit_ts: string | null) => ({ id, run_id: r.id, signal_id: null, strategy: "trend_momentum", symbol, entry_ts: "2026-11-13T15:00:00Z", exit_ts, qty: 4,
+      entry_px: 231.4, exit_px: null, stop_px: 196.7, target_px: null, risk_usd: 138.8, exit_reason: exit_ts ? "stop" : null, pnl_usd: exit_ts ? -20 : null, verdict: null });
+    const html = text(render(<Positions />, { path: "/positions?show=closed", route: "/positions", ctx: ctxFor(r), seeds: [
+      { key: ["trades", r.id, 0], data: { total: 2, rows: [t(2, "NVDA", null), t(1, "JPM", "2026-11-13T19:00:00Z")] } }] }));
+    expect(html).toContain("JPM");
+    expect(html).not.toMatch(/NVDA|· open ·|2 total/);
+  });
+
   it("a replay: its trades load, are empty, or fail with a retry", () => {
     const r = replayRun();
     expect(hasStatus(render(<Positions />, { ctx: ctxFor(r) }))).toBe(true);
@@ -115,7 +147,7 @@ describe("Positions page states", () => {
 
 describe("S7-19 (#1655): the phone rows' sort", () => {
   it("by value keeps the booked order; Today and Since bought put the largest first and a missing figure last", async () => {
-    const { phoneOrder } = await import("./Positions");
+    const { phoneOrder } = await import("../lib/portfolioview");
     const rows = [{ s: "A", value: 300, gain: -5, day: 1 }, { s: "B", value: 200, gain: 20, day: null }, { s: "C", value: 100, gain: 3, day: 4 }];
     expect(phoneOrder(rows, "value").map((r) => r.s)).toEqual(["A", "B", "C"]);
     expect(phoneOrder(rows, "gain").map((r) => r.s)).toEqual(["B", "C", "A"]);
@@ -125,7 +157,7 @@ describe("S7-19 (#1655): the phone rows' sort", () => {
 
 describe("S7-19: the company's short name on a phone row", () => {
   it("drops the legal form", async () => {
-    const { shortName } = await import("./Positions");
+    const { shortName } = await import("../lib/companies");
     expect(shortName("NVDA")).toBe("NVIDIA");
     expect(shortName("XOM")).toBe("Exxonmobil");
     expect(shortName("JPM")).toBe("JPMorgan Chase");

@@ -1,9 +1,9 @@
-import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import type { Session } from "./lib/supa";
-import { Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { lazyPage } from "./components/lazyPage";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import "./tokens.css";
 import "./v4tokens.css";
 import "./app.css";
@@ -11,15 +11,19 @@ import { api, stopRealtime, supa } from "./lib/api";
 import { resetUserData, watchUser } from "./lib/session";
 import { Shell } from "./components/Shell";
 import { aalOf, needsCode } from "./lib/mfa";
-import { Live } from "./pages/Home";
+import { keptSession, offlineNow } from "./lib/keptsession";
+import { Live, loadLow } from "./pages/Home";
+import { loadSheet } from "./components/SheetLater";
 import { Skeleton } from "./components/Skeleton";
 import { BootFrame } from "./components/BootFrame";
 import { ErrorBoundary, PageBoundary } from "./components/ErrorBoundary";
 import { ROUTE_LOADERS as load } from "./routes";
-import { STALE } from "./lib/poll";
+import { makeQueryClient } from "./lib/queryclient";
 import { hasStoredSession, primeGlowArrival, primeGlowFromUrl } from "./lib/glow";
 import { startTheme } from "./lib/theme";
-import { importWithRetry, prefetchSafetyWhenIdle } from "./lib/prefetch";
+import { watchArrivals } from "./lib/arrive";
+import { watchStill } from "./lib/motion";
+import { calm, importWithRetry, prefetchSafetyWhenIdle } from "./lib/prefetch";
 import { SafetyFallback } from "./components/SafetyFallback";
 import { preloadPath, prefetchStart, rememberSeen } from "./lib/startup";
 import { afterFirstData } from "./pwa/after";
@@ -48,21 +52,29 @@ const RuleExperiment = lazyPage(() => load["/rule/rules/:id/later"](), (m) => m.
 const More = lazyPage(() => load["/more"](), (m) => m.More);
 const Positions = lazyPage(() => load["/positions"](), (m) => m.Positions);
 const HowItDecides = lazyPage(() => load["/how"](), (m) => m.HowItDecides);
-// M38 F3 (#1913): the Custom profile, wizard and dashboard in one chunk
-const CustomWizard = lazyPage(() => load["/profiles/custom"](), (m) => m.CustomWizard);
-const CustomDashboard = lazyPage(() => load["/profiles/custom"](), (m) => m.CustomDashboard);
+// The single rule builder (owner, 23 Dec 2026): New rule, the twelve steps and a saved rule in one chunk
+const NewRule = lazyPage(() => load["/profiles/custom"](), (m) => m.NewRule);
+const NewBuilder = lazyPage(() => load["/profiles/custom"](), (m) => m.NewBuilder);
+const EditBuilder = lazyPage(() => load["/profiles/custom"](), (m) => m.EditBuilder);
+const SavedRule = lazyPage(() => load["/profiles/custom"](), (m) => m.SavedRule);
+const SideRunPage = lazyPage(() => load["/side/:id"](), (m) => m.SideRunPage);
 // Invites (migration 0045): the registration page and an invited user's page, neither in the first load.
 // P7-13 (#1678): the sign-in screens are their own chunk, not in the first load of an owner who is signed in already.
 // With no session kept on this device the chunk is asked for at once, beside the first load.
+// lazyPages, so a sign-out draws the form at once (preloadDoor: also at an idle moment while signed in).
 const signInChunk = () => import("./pages/SignIn");
-const SignIn = lazy(() => signInChunk().then((m) => ({ default: m.SignIn })));
-const MfaCode = lazy(() => signInChunk().then((m) => ({ default: m.MfaCode })));
-const NotOwner = lazy(() => signInChunk().then((m) => ({ default: m.NotOwner })));
+const SignIn = lazyPage(signInChunk, (m) => m.SignIn);
+const MfaCode = lazyPage(signInChunk, (m) => m.MfaCode);
+const NotOwner = lazyPage(signInChunk, (m) => m.NotOwner);
+// signing in and out as one movement: with that chunk, not in the first load. Until it is here the pages change at once.
+let through: typeof import("./lib/door").through = (_way, change) => change();
+const preloadDoor = async () => { void import("./lib/door").then((m) => { through = m.through; }, () => null); await Promise.all([SignIn, MfaCode, NotOwner].map((p) => p.preload())); };
 const kept = (() => { try { return window.localStorage; } catch { return undefined; } })(); // blocked storage: undefined
-if (!hasStoredSession(kept)) void signInChunk().catch(() => null);
+if (!hasStoredSession(kept)) void preloadDoor();
 /** The sign-in screens behind the first-load skeleton while their chunk arrives. */
 const signing = (el: ReactNode) => <Suspense fallback={<Skeleton variant="center" />}>{el}</Suspense>;
 const Register = lazy(() => import("./pages/Register").then((m) => ({ default: m.Register })));
+const OpenLink = lazy(() => import("./pages/OpenLink").then((m) => ({ default: m.OpenLink })));
 const Member = lazy(() => import("./pages/Member").then((m) => ({ default: m.Member })));
 
 /** A lazy page inside the shell. Each page has its own error boundary (#738): a page that throws (or whose chunk fails)
@@ -74,23 +86,44 @@ const page = (name: string, el: ReactNode, _variant: "list" | "detail" = "list",
   <PageBoundary key={name} name={name} fallback={fallback}>{el}</PageBoundary>
 );
 
+/** The tab pages' elements: the routes below and the shell, which builds them ahead of their first visit, use the same ones. */
+const TABS = {
+  "/": <PageBoundary key="Home" name="Home"><Live /></PageBoundary>,
+  "/positions": page("Positions", <Positions />),
+  "/rule/rules": page("Rules", <Rules />),
+  "/safety": page("Safety", <Health />, "list", (retry) => <SafetyFallback retry={retry} />),
+  "/more": page("More", <More />),
+};
+
 /** P7-3 (#1634): the pages a tab or a segment opens, loaded at the first idle moment after the owner's first screen
  *  (Safety's chunk is warmed first, lib/prefetch.ts), one after another. The service worker stores them anyway. */
-const TAB_PAGES = [Health, Positions, Tape, Rules, StockLists, Rule, More, Results, Settings];
-function preloadTabsWhenIdle() {
-  const idle = (globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
-  const go = () => { void TAB_PAGES.reduce<Promise<void>>((p, pg) => p.then(() => pg.preload()), Promise.resolve()); };
-  if (idle) idle(go, { timeout: 4_000 }); else setTimeout(go, 1_000);
+const TAB_PAGES = [Health, Positions, Rules, More, Tape, StockLists, Rule, Results, Settings, TradeDetailPage, RuleScreen, HowItDecides];
+/** The four tabs first, then their first answers (lib/warm), then `ready`: the shell may build the tab pages ahead (when the
+ *  answers are in, or after 3 s without them); then the pages below the tabs. Every step waits for a calm moment. */
+function preloadTabsWhenIdle(ready: () => void) {
+  const load = async (pages: { preload: () => Promise<void> }[]) => { for (const p of pages) { await calm(); await p.preload(); } };
+  const go = async () => {
+    await calm();
+    await loadSheet().catch(() => undefined); // the red bar's and the PAPER pill's sheet (a tap before this asks for it itself)
+    await load(TAB_PAGES.slice(0, 4));
+    await calm();
+    await import("./lib/warm").then((m) => Promise.race([m.warmTabs(qc), new Promise((r) => setTimeout(r, 3_000))])).catch(() => undefined);
+    await calm();
+    ready();
+    await load(TAB_PAGES.slice(4));
+    await calm();
+    await preloadDoor();
+  };
+  setTimeout(() => { void go(); }, 300);
 }
 
 // Polls pause in hidden tabs; a refocus refetches only data older than 30 s (lib/poll.ts), so switching back to the tab
 // doesn't fire every query at once.
-const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true, staleTime: STALE.default,
-  refetchIntervalInBackground: false } } });
+const qc = makeQueryClient();
 
 // The theme (#720): index.html's inline script set it before the first paint; from here it follows Settings, the device
 // (System) and other tabs.
-startTheme();
+startTheme(); watchStill(); watchArrivals();
 
 // Sign-out, or another account in this tab: drop every cached answer and the realtime channels (lib/session.ts). Wired
 // before Gate subscribes, so the cache is empty before the next screen renders.
@@ -101,9 +134,13 @@ watchUser(supa.auth, () => resetUserData(qc, stopRealtime));
 rememberSeen(qc);
 // P7-2 (#1633): the owner's last figures are kept, dated, for the next start (lib/snapshot.ts)
 keepSnapshot(qc);
+const askFirst = () => {
+  prefetchStart(qc);
+  if (window.location.pathname === "/") void loadLow(); // Home's second file: what stands under its chart
+};
 void supa.auth.getSession().then(({ data }) => {
   if (data.session && !needsCode(aalOf(data.session))) {
-    prefetchStart(qc);
+    askFirst();
     preloadPath(window.location.pathname); // P7-6 (#1637): a deep link's page code, beside the data
   }
 }).catch(() => { /* the gate asks again and shows its own state */ });
@@ -122,17 +159,42 @@ function OldTrade() {
   return <Navigate to={`/positions/${id}${search}`} replace />;
 }
 
+const asksCode = (s: Session | null | undefined) => !!s && needsCode(aalOf(s));
+/** Who is here, and `entering`: the card that let them in stays (its button says "Checking…") until the server has answered
+ *  whose dashboard this is, so the way in is one movement and not three screens (lib/door.ts). */
+type Here = { session: Session | null | undefined; entering: false | "form" | "code" };
+
 function Gate() {
-  const [session, setSession] = useState<Session | null | undefined>(undefined);
+  const [{ session, entering }, setHere] = useState<Here>(() => ({ session: (offlineNow() && keptSession()) || undefined, entering: false }));
+  const latest = useRef(session), navigate = useRef(useNavigate());
   useEffect(() => {
-    supa.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data } = supa.auth.onAuthStateChange((_e, s) => setSession(s));
+    const go = (s: Session | null) => {
+      const was = latest.current;
+      latest.current = s;
+      // a start, or the same person with a fresh token: nothing moves
+      if (was === undefined || (!!was === !!s && asksCode(was) === asksCode(s))) { setHere((h) => ({ ...h, session: s })); return; }
+      if (s && !asksCode(s)) {
+        askFirst(); // beside the ownership check, as at a start with a kept session
+        setHere({ session: s, entering: was ? "code" : "form" });
+        return;
+      }
+      // `latest`: whatever became true in the frame between
+      through(s || asksCode(was) ? "step" : "out", () => {
+        const root = document.documentElement.dataset;
+        if (root.leaving) navigate.current("/", { replace: true }); // Sign out was tapped: the next sign-in opens Home, as the e-mail's link does
+        delete root.leaving;
+        setHere({ session: latest.current, entering: false });
+      });
+    };
+    // no connection: the library answers "none" for a session it could not renew; the one kept here still stands
+    supa.auth.getSession().then(({ data, error }) => go(data.session ?? (error?.name === "AuthRetryableFetchError" ? keptSession() : null)));
+    const { data } = supa.auth.onAuthStateChange((e, s) => { if (s || e !== "INITIAL_SESSION") go(s); });
     return () => data.subscription.unsubscribe();
   }, []);
   // Two-factor sign-in (#892; lib/mfa.ts): an account with a verified authenticator app gives its code before anything
   // of the dashboard is fetched. Decided from the session in this render (no flash); an account without one is let
   // through as before, so turning MFA on can't lock the owner out.
-  const code = !!session && needsCode(aalOf(session));
+  const code = asksCode(session);
   // Server decides ownership: the first account to sign in claims the dashboard; everyone else is refused.
   // P7-2 (#1633): this account's last figures, at most 24 h old (lib/snapshot.ts). Written only for the owner, so while the
   // check is on its way it lets the shell open on them, labelled with their time; the server's answer still decides.
@@ -144,10 +206,21 @@ function Gate() {
   // A member whose profile was not made at confirmation gets it made here first (0046's kb_profile_repair, #635).
   const me = useQuery({ queryKey: ["me", session?.user.id], queryFn: api.meAtSignIn, enabled: !!session && owner.data === false,
     staleTime: Infinity, retry: 1 });
+  const answered = owner.isError || owner.fetchStatus === "paused" || (owner.data === false ? !me.isPending || me.fetchStatus === "paused" : !owner.isPending);
+  useEffect(() => {
+    if (entering && answered) through("in", () => setHere((h) => ({ ...h, entering: false })));
+  }, [entering, answered]);
   const { pathname, search } = useLocation();
   // #1443: once the owner's dashboard is on the screen, warm the Safety page's chunk at the next idle moment
   const isOwner = !!session && !code && owner.data === true;
-  useEffect(() => { if (isOwner) { prefetchSafetyWhenIdle(); preloadTabsWhenIdle(); } }, [isOwner]);
+  const [ready, setReady] = useState(false);
+  useEffect(() => { if (isOwner) { prefetchSafetyWhenIdle(); preloadTabsWhenIdle(() => setReady(true)); } }, [isOwner]);
+  // the pages one tap below the tab on screen: their answers are asked for once that tab has settled
+  useEffect(() => {
+    if (!ready) return;
+    const t = window.setTimeout(() => { void import("./lib/warm").then((m) => m.warmBelow(qc, pathname), () => null); }, 600);
+    return () => window.clearTimeout(t);
+  }, [ready, pathname]);
   // W6-23 (#1585): after the first screen, check that this device's notifications still reach it (lib/pushcheck, lazy)
   useEffect(() => {
     if (!isOwner) return;
@@ -160,28 +233,32 @@ function Gate() {
   }, [isOwner]);
 
   // P7-7 (#1638): until the session is known, and while the owner check runs, the frame index.html was painted with stays
+  // the page behind a sign-in e-mail's button: on to the phone app or the website, signed in here or not (lib/openlink.ts)
+  if (pathname === "/open") return signing(<OpenLink />);
   if (session === undefined) return <BootFrame />;
-  if (!session) return pathname === "/register"
+  if (!session || entering === "form") return pathname === "/register"
     ? <Suspense fallback={<Skeleton variant="center" />}><Register search={search} /></Suspense> : signing(<SignIn />);
-  if (code) return signing(<MfaCode session={session} />);
+  if (code || entering === "code") return signing(<MfaCode session={session} />);
   // M-4 (#1231): offline at a cold start the ownership check is paused (react-query waits for a connection), not
   // failed: say so instead of a skeleton that never ends; it runs by itself when the connection is back.
-  if (owner.isPending && owner.fetchStatus === "paused") return signing(<NotOwner failed paused retry={() => { void owner.refetch(); }} />);
+  // "Not the owner" is only half an answer: who it is then can fail or wait in the same way.
+  const who = owner.data === false ? me : owner, retry = () => { void who.refetch(); };
+  if (who.isPending && who.fetchStatus === "paused") return signing(<NotOwner failed paused retry={retry} />);
   if (owner.isPending) return <BootFrame />;
   if (owner.data === false && me.isPending) return <Skeleton variant="center" />;
   if (owner.data === false && me.data?.member) {
     return <Suspense fallback={<Skeleton variant="center" />}><Member name={me.data.name} canInvite={me.data.can_invite === true} /></Suspense>;
   }
-  if (owner.isError || owner.data === false) return signing(<NotOwner failed={owner.isError} error={owner.error} retry={() => { void owner.refetch(); }} />);
+  if (owner.isError || owner.data === false) return signing(<NotOwner failed={who.isError} error={who.error} retry={retry} />);
   return (
     <Suspense fallback={<Skeleton variant="center" />}>
     <Routes>
-      <Route element={<Shell snapshot={snap} />}>
-        <Route index element={<PageBoundary key="Home" name="Home"><Live /></PageBoundary>} />
-        <Route path="positions" element={page("Positions", <Positions />)} />
+      <Route element={<Shell snapshot={snap} tabs={TABS} ready={ready} />}>
+        <Route index element={TABS["/"]} />
+        <Route path="positions" element={TABS["/positions"]} />
         <Route path="positions/:id" element={page("Position detail", <TradeDetailPage />, "detail")} />
         <Route path="activity" element={page("Activity", <Tape />)} />
-        <Route path="more" element={page("More", <More />)} />
+        <Route path="more" element={TABS["/more"]} />
         {/* v4: Trades is now Positions and Tape is Activity; old links keep working */}
         <Route path="trades" element={<Navigate to="/positions" replace />} />
         <Route path="trades/:id" element={<OldTrade />} />
@@ -195,15 +272,16 @@ function Gate() {
         <Route path="results" element={page("Results", <Results />)} />
         <Route path="report" element={<Moved to="/results" />} />
         {/* page_map_v5.md section 8: Engine is now Safety (with the controls from Run & settings) */}
-        <Route path="safety" element={page("Safety", <Health />, "list", (retry) => <SafetyFallback retry={retry} />)} />
+        <Route path="safety" element={TABS["/safety"]} />
         <Route path="health" element={<Moved to="/safety" />} />
         {/* #1339 (page_map_v5 section 8): Go / no-go and Strategy are the Rule page now; old links keep working */}
         <Route path="rule" element={page("Rule", <Rule />)} />
         {/* #1602 (owner, 17 Dec 2026): the retired day rules' pages are removed; their old addresses open Rules */}
         <Route path="rule/retired/*" element={<Navigate to="/rule/rules" replace />} />
         <Route path="rule/lists" element={page("Stock lists", <StockLists />)} />
-        <Route path="rule/rules" element={page("Rules", <Rules />)} />
+        <Route path="rule/rules" element={TABS["/rule/rules"]} />
         {/* one route for /new and /:id, so the builder stays mounted when its first save gives the draft its address */}
+        <Route path="rule/rules/new" element={page("New rule", <NewRule />)} />
         <Route path="rule/rules/:id" element={page("Rule card", <RuleScreen />)} />
         {/* R7: opened from a passed rule's card ("Run as a paper experiment…"). N7-5 (#1604): R8 "Confirm this week's
             orders" had no link and nothing runs a paper experiment yet, so its route and screen are removed until the
@@ -213,8 +291,10 @@ function Gate() {
         <Route path="strategy/*" element={<Navigate to="/rule/rules" replace />} />
         <Route path="settings" element={page("Settings", <Settings />)} />
         <Route path="how" element={page("How it decides", <HowItDecides />)} />
-        <Route path="profiles/custom" element={page("Custom profile", <CustomWizard />)} />
-        <Route path="profiles/custom/:id" element={page("Custom settings", <CustomDashboard />)} />
+        <Route path="profiles/custom" element={page("Rule builder", <NewBuilder />)} />
+        <Route path="profiles/custom/:id" element={page("Rule", <SavedRule />)} />
+        <Route path="profiles/custom/:id/edit" element={page("Rule builder", <EditBuilder />)} />
+        <Route path="side/:id" element={page("Side run", <SideRunPage />)} />
       </Route>
       <Route path="start" element={<PageBoundary key="Start" name="Start"><Onboarding /></PageBoundary>} />
       <Route path="*" element={<Navigate to="/" replace />} />
@@ -227,8 +307,8 @@ function Gate() {
 // once the first screen has its data (or after 6 s), then when the browser is idle (pwa/install.ts).
 if (import.meta.env.PROD) afterFirstData(qc, () => { void import("./pwa/start"); });
 
-// Landing from the emailed sign-in link: the glow starts where sign-in had it (lib/glow.ts). Otherwise, a signed-out
-// first load (sign-in or /register) plays sign-in's entrance, the mirror of the sign-out drift.
+// A return from the emailed sign-in link drops its marker from the address. Otherwise, a signed-out first load (sign-in or
+// /register) has sign-in's light from the first frame (lib/glow.ts).
 if (!primeGlowFromUrl()) primeGlowArrival();
 
 // D7-1 (#1660): each navigation's direction from the history index (not the address depth), on <html data-nav>, before
