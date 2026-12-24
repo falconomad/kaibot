@@ -51,6 +51,8 @@ describe("results: line, periods and figures", () => {
     expect(wf.spyPct).toBeCloseTo((0.997 ** 5 - 1) * 100, 6);
     expect(wf.samePct).not.toBeNull();
     expect(ps.find((p) => p.key === "month")!.label).toBe("December · 9 sessions so far");
+    // audit 8, round 13: the month is over although January has no close yet
+    expect(periods(all, "2026-11-16", "2027-01-02").find((p) => p.key === "month")!.label).toBe("December · 9 sessions");
   });
   it("default: since the start in the first eight weeks; only this week before the fifth close", () => {
     expect(defaultPeriod(all, "2026-11-16")).toBe("run");

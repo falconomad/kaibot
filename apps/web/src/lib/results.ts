@@ -134,7 +134,7 @@ export function periods(all: Point[], runStart: string | null, today = nyToday()
   const name = mondayOf(today) > mon ? "Last week" : "This week";
   const weekLabel = last >= weekEnd(last) ? `${name} · ${wdm(week.pts[0]?.session ?? mon)}–${wdm(last)}` : `${name} · ${span(week.pts[0]?.session ?? mon, last)} · so far`;
   const m = utc(last);
-  const monthLabel = `${MONTHS_LONG[m.getUTCMonth()]} · ${month.pts.length} session${month.pts.length === 1 ? "" : "s"} so far`;
+  const monthLabel = `${MONTHS_LONG[m.getUTCMonth()]} · ${month.pts.length} session${month.pts.length === 1 ? "" : "s"}${today.slice(0, 7) > last.slice(0, 7) ? "" : " so far"}`;
   const first = runStart ?? all[0].session;
   const early = all.length < 5;
   return [

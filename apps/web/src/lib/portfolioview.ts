@@ -69,7 +69,7 @@ export function phoneOrder<T extends { value: number; gain: number | null; day?:
 export const stockName = (symbol: string) => shortName(symbol) ?? symbol;
 
 /** One phone row's words: the grey line (one line: how long it is held stands in its sheet), the extended-hours line, the experiment's tag and the plan's. */
-export function openRowWords(o: Open, x: { b: Book | null | undefined; multiRule: boolean; exps: Experiment[]; current: Plan[]; ext: ExtView }) {
+export function openRowWords(o: Open, x: { b: Book | null | undefined; multiRule: boolean; exps: Experiment[]; current: Plan[]; ext: ExtView; today: string }) {
   if (o.kind === "day") return { sub: `${o.symbol} · ${shares(o.p.qty)} · in at ${px(o.p.fill)}${o.p.status === "pending" ? " · filling" : ""}`, ext: null, exp: null, tag: null };
   const fx = findExperiment(o.p.rule, x.exps), xr = extRow(x.ext, o.symbol, o.p.mark);
   return {
@@ -78,7 +78,7 @@ export function openRowWords(o: Open, x: { b: Book | null | undefined; multiRule
     // #1324: no "Experiment" tag on every row while one rule holds the book: the row above the list says it once
     exp: x.multiRule && fx ? experimentTag(fx) : null,
     // one line of tags: the plan's tag joins the experiment's, so it adds no height when it arrives
-    tag: rowTag(x.current, o.p.rule, o.symbol) };
+    tag: rowTag(x.current, o.p.rule, o.symbol, x.today) };
 }
 
 // ---------------------------------------------------------------- the book's checks (components/Book.tsx)

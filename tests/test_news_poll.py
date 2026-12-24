@@ -185,6 +185,16 @@ def test_no_items_for_two_hours_in_market_hours_is_empty():
     assert [k for k, _ in p.take_events()] == ["news_feed_unhealthy"]
 
 
+def test_a_holiday_and_the_afternoon_of_a_half_day_are_not_empty():
+    """Audit 8, round 13: 25 Dec 2026 is no session, and 24 Dec closes at 13:00 ET."""
+    for start in (datetime(2026, 12, 25, 15, 0, tzinfo=UTC), datetime(2026, 12, 24, 16, 30, tzinfo=UTC)):
+        p, st, src, clock, _ = make([], clock=Clock(start))
+        p.poll_once()
+        clock.t = start + NP.EMPTY_AFTER
+        p.poll_once()
+        assert p.status()["state"] == "ok" and p.take_events() == []
+
+
 def test_a_quiet_night_is_not_empty():
     t = datetime(2026, 11, 20, 4, 0, tzinfo=UTC)  # 23:00 ET
     p, st, src, clock, _ = make([], clock=Clock(t))

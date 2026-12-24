@@ -441,7 +441,8 @@ def pg_bindir() -> Path | None:
                 "/usr/lib/postgresql/*/bin/initdb"):
         found += sorted(glob.glob(pat), reverse=True)  # the newest major version first
     for f in found:
-        if f and Path(f).exists() and (Path(f).parent / "pg_ctl").exists():
+        if f and Path(f).exists() and (Path(f).parent / "pg_ctl").exists() \
+                and (Path(f).parent / "postgres").exists():  # Homebrew's libpq has initdb and no server
             return Path(f).parent
     return None
 
@@ -693,7 +694,8 @@ def drill(a: argparse.Namespace, argv: list[str] | None) -> int:
             folder = a.backup_dir or HOME / "Projects" / "kaibot-backups"
             src = newest(folder, ("kaibot-*.tar.gz",))
         if src is None:
-            print(f"no backup found in {folder}", file=sys.stderr)
+            print(f"no backup found in {folder}" + ("" if a.offbox else " (the backups are off this Mac: --offbox)"),
+                  file=sys.stderr)
             return 2
     if not src.is_file():
         print(f"no such file: {src}", file=sys.stderr)

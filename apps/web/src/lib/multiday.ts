@@ -11,7 +11,7 @@
 //     dividends, days_held, reason }]
 import { NAME } from "../brand/brand";
 import type { BookLine } from "./bookline";
-import { dateWord, shares } from "./fmt";
+import { dateWord, day, shares } from "./fmt";
 export * from "./bookline";
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null);
 const num = (v: unknown): number | null => {
@@ -88,16 +88,18 @@ export function parsePlan(raw: unknown): Plan[] {
   });
 }
 const OPEN: OrderState[] = ["planned", "working", "deferred"];
-/** The tag on a held row: "Selling tonight", "Selling 3 tonight", "Adding 2 tonight"; null when nothing is planned. */
-export function rowTag(plans: Plan[], rule: string, symbol: string): string | null {
+/** The tag on a held row: "Selling tonight", "Selling 3 tonight", "Adding 2 tonight"; the day instead of "tonight" when
+ *  the orders do not go out today (`today`: New York's date); null when nothing is planned. */
+export function rowTag(plans: Plan[], rule: string, symbol: string, today: string): string | null {
   const p = plans.find((x) => x.rule === rule);
+  const at = !p?.fillsAt || p.fillsAt === today ? "tonight" : `on ${day(p.fillsAt)}`;
   const o = p?.orders.find((x) => x.symbol === symbol && OPEN.includes(x.state));
   if (o) {
     const d = o.sharesTarget - o.sharesNow;
-    if (o.sharesTarget === 0) return "Selling tonight";
-    return d > 0 ? `Adding ${d} tonight` : `Selling ${-d} tonight`;
+    if (o.sharesTarget === 0) return `Selling ${at}`;
+    return d > 0 ? `Adding ${d} ${at}` : `Selling ${-d} ${at}`;
   }
-  return p && !p.orders.length && p.sellSoon.includes(symbol) ? "Selling tonight" : null;
+  return p && !p.orders.length && p.sellSoon.includes(symbol) ? `Selling ${at}` : null;
 }
 export const STATE_TEXT: Record<OrderState, string> = { planned: "planned", working: "waiting for the close", filled: "filled", canceled: "canceled",
   refused: "refused by the broker", deferred: "waits for a sale first" };

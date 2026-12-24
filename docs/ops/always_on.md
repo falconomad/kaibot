@@ -347,7 +347,7 @@ cancel open buys and raise the alarm when the engine dies during a session (`doc
 | `kaibot engine_gap: engine gap: no engine heartbeat for …` | The engine was off or frozen for that long (usually the Mac asleep). `./scripts/run_engine.sh --check` (any FAILED mac_sleep line: `sudo pmset -a sleep 0 disksleep 0 autorestart 1`; any FAILED mac_schedule line: `sudo pmset repeat cancel`); check the dashboard for a late or missed multi-day decision and `logs/fetch_daily.log` for the nightly refresh (run `./scripts/fetch_daily.sh` by hand if it is missing: resumable, it skips what it has). |
 | "waiting for Docker Desktop" in the log | Open Docker Desktop; the service starts within a minute after it is up. |
 | A bad release | `touch data/AUTO_RELEASE_OFF` (so the auto-release job does not promote it again), then `./scripts/release.sh <previous rel-* tag> --force` and `./scripts/service.sh restart`. The previous tags are in `./scripts/release.sh --show` and `git tag --list 'rel-*'`. |
-| Restore local files | Backups are in `~/Projects/kaibot-backups/kaibot-<date>-<time>.tar.gz` (30 days), and encrypted off the Mac once set up. `./scripts/restore_drill.sh --keep --into ~/kaibot-restore` rebuilds and checks them in that folder; copy back what you need with the engine stopped ([backup_restore.md](backup_restore.md)). The price-history cache is not backed up: it downloads again. |
+| Restore local files | Backups are encrypted in iCloud Drive's `kaibot-backups` (10 days). `./scripts/restore_drill.sh --offbox --ask-key --keep --into ~/kaibot-restore` rebuilds and checks them in that folder; copy back what you need with the engine stopped ([backup_restore.md](backup_restore.md)). The price-history cache is not backed up: it downloads again. |
 
 ## Backups
 
@@ -355,8 +355,8 @@ cancel open buys and raise the alarm when the engine dies during a session (`doc
 log, running release, and any `*.sqlite` journal copied consistently with `sqlite3`), the release pin and history,
 the research stores (`data/fundamentals` without its download cache, `data/listings`, `data/reports`, `data/alarm`,
 `data/trials.jsonl`), the runner's `done.json` and the logs into
-`~/Projects/kaibot-backups/kaibot-<date>-<time>.tar.gz` with a `MANIFEST.sha256`, then deletes archives older than
-30 days (`KAIBOT_BACKUP_DIR`, `KAIBOT_BACKUP_KEEP_DAYS`). Once set up (`./scripts/backup_local.sh --setup`), an
+`~/Projects/kaibot-backups/kaibot-<date>-<time>.tar.gz` with a `MANIFEST.sha256`, copies it encrypted off the Mac and
+then deletes it here (`KAIBOT_BACKUP_DIR`, `KAIBOT_BACKUP_KEEP_DAYS`; [backup_restore.md](backup_restore.md)). Once set up (`./scripts/backup_local.sh --setup`), an
 age- or openssl-encrypted copy also goes to iCloud Drive or an external disk (`KAIBOT_BACKUP_OFFBOX_DIR`); a copy that
 cannot be written fails the daily job. Until it is set up, the daily job ends with a WARNING and a Healthchecks
 `/log`, not a `/fail` (with `HEALTHCHECKS_DAILY_URL`, a `/fail` on the nightly job's own check). Once a copy has

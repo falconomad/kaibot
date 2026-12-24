@@ -75,7 +75,7 @@ describe("Activity: the multi-day rule's buys and sells (0050)", () => {
     expect(t).toContain("Why it soldfell below its average");
     expect(t).toContain("The result of the holding is under Positions, Closed.");
     expect(t).not.toMatch(/Shadow price|Fees|Costs vs the shadow model|Result|Full trade details|—/);
-    expect(q<HTMLAnchorElement>('[role="dialog"] a[href="/positions"]')).not.toBeNull();
+    expect(q<HTMLAnchorElement>('[role="dialog"] a[href="/positions?show=closed"]')).not.toBeNull();
   });
 
   it("a multi-day fill that does carry a shadow price and fees shows them; a buy has no 'Why it sold'", async () => {
