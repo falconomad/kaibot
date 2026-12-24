@@ -146,6 +146,11 @@ def book_cash_config(cfg: Mapping[str, Any]) -> dict:
     if not isinstance(d, _date):
         raise ValueError("config/gate_v3.yaml: book.cash.decided_from must be a date")
     out["decided_from"] = d
+    if out["judged"] == "tbill":
+        # engine audit A1-D5: no mark adds the bills today, and a chance test on raw Sharpes would pass a book for
+        # holding them; the switch comes with the code that passes the bill rate to `b2_chance`
+        raise ValueError("config/gate_v3.yaml: book.cash.judged: tbill is not built: B1 to B3 judge idle cash at 0%, "
+                         "and the chance test needs returns above the bill rate first")
     return out
 
 
@@ -1247,7 +1252,8 @@ def _sharpe_rows(x: np.ndarray) -> np.ndarray:
     return np.where(sd > 0, x.mean(axis=-1) / np.where(sd > 0, sd, 1.0), 0.0)
 
 
-def b2_chance(gate: GateV3, net: pd.Series, spy: pd.Series, configurations: int | None) -> dict:
+def b2_chance(gate: GateV3, net: pd.Series, spy: pd.Series, configurations: int | None,
+              rf: pd.Series | None = None) -> dict:
     """#701 (decision 18): is the book's daily Sharpe above SPY's by more than the best of N no-skill book
     configurations would show? N = the configurations of the book's idea.
 
@@ -1256,11 +1262,16 @@ def b2_chance(gate: GateV3, net: pd.Series, spy: pd.Series, configurations: int 
 
     The null is "no Sharpe gain over SPY": a de-levered SPY has SPY's Sharpe, so it is what a book with no timing
     skill shows. V from the resamples is this statistic's own sampling variance, the counterpart of S4's 1/(T-1)
-    floor. Holds when DSR >= `dsr_min`. Unknown when N is not known (no registry, or no logged configuration)."""
+    floor. `rf` (engine audit A1-D5): the bill return of each session, when `net` holds idle cash in bills; both
+    Sharpes are then of the return ABOVE bills, or a book would be paid for merely holding them. None: cash at 0%, as
+    judged today. Holds when DSR >= `dsr_min`. Unknown when N is not known (no registry, or no logged configuration)."""
     c = gate.cfg["book"]["b2_chance"]
     lim = float(c["dsr_min"])
     limit = {"dsr_min": lim, "statistic": c.get("statistic"), "trials": c.get("trials")}
     a, s = net.to_numpy(dtype=float), spy.to_numpy(dtype=float)
+    if rf is not None:
+        bills = mtm.align(net, rf)[1].to_numpy(dtype=float)
+        a, s = a - bills, s - bills
     d = float(_sharpe_rows(a) - _sharpe_rows(s))
     rows = bootstrap_paths(gate, a.size)
     boot = _sharpe_rows(a[rows]) - _sharpe_rows(s[rows])
