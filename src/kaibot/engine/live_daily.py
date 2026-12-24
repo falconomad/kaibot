@@ -546,11 +546,27 @@ def fetch_record(data) -> dict | None:
     return out
 
 
+def _names(symbol: str, moved: Mapping[str, str]) -> list[str]:
+    """`symbol` and the tickers it became, in order (`LiveDaily._moved`)."""
+    names = [symbol]
+    while names[-1] in moved and moved[names[-1]] not in names:
+        names.append(moved[names[-1]])
+    return names
+
+
+def _part_rank(part: Sequence[str]) -> tuple[float, bool]:
+    kind, share = PART_SALES[part[0]]
+    return share, kind == "stop"
+
+
 def view_since(k: date, opened: Iterable[object]) -> date | None:
     """Where the view of session k must start so that the owner's own exits (`daily.price_exits`) see every holding
     since the close before its first buy, with the 20 sessions its normal swing is measured over. None while
     StoreLoader.LOOKBACK_DAYS reaches that far (a stock held for less than about 18 months)."""
-    first = min((date.fromisoformat(str(d)[:10]) for d in opened if d is not None), default=k) - timedelta(days=60)
+    days = [date.fromisoformat(str(d)[:10]) for d in opened if d is not None]
+    if not days:
+        return None
+    first = min(days) - timedelta(days=60)
     return first if first < k - timedelta(days=StoreLoader.LOOKBACK_DAYS) else None
 
 
@@ -666,7 +682,8 @@ class StoreLoader:
             raise DataNotReady(why)
         from kaibot.engine import daily_report as dr
 
-        start = min(k - timedelta(days=self.LOOKBACK_DAYS), self.view_from or k)
+        usual = k - timedelta(days=self.LOOKBACK_DAYS)
+        start = min(usual, self.view_from or k)
         if self._gate is None:
             from kaibot.ingest.daily_integrity import StoreGate
 
@@ -674,9 +691,13 @@ class StoreLoader:
         dropped: dict[str, str] = {}
 
         def screen(symbols, stocks):
-            v = self._gate(start, k, symbols, stocks)
+            # judged over the usual look-back, also when the view is longer: an old bad bar must not stop a decision or
+            # take a held stock's stops away. It is only said
+            v = self._gate(usual, k, symbols, stocks)
             if v.block:
                 raise StoreFailedCheck(v.block)
+            if start < usual:
+                self._say_old_errors(start, usual - timedelta(days=1), symbols)
             dropped.update(v.dropped)
             return sorted(v.dropped)
 
@@ -711,6 +732,18 @@ class StoreLoader:
             raise DataNotReady(why)
         self.ticker_key = dict(data.notes["ticker_key"])
         return data
+
+    def _say_old_errors(self, start: date, end: date, symbols: Sequence[str]) -> None:
+        """One warning for bad bars in the part of a longer view (`view_from`) before the usual look-back."""
+        from kaibot.ingest.daily_integrity import failure_reason, window_errors
+        from kaibot.ingest.daily_store import DailyStore
+
+        try:
+            why = failure_reason(window_errors(DailyStore(self.root / "daily"), start, end, symbols, self.market))
+        except Exception as e:  # never what stops a decision
+            why = f"not checked ({type(e).__name__}: {e})"
+        if why:
+            log.warning("prices from %s to %s, read for a stock held that long: %s", start, end, why)
 
     def sectors(self) -> dict[str, str]:
         """#849: company -> sector ETF for the members the universe file does not list (ingest/sp500/sectors.csv,
@@ -2726,11 +2759,13 @@ class LiveDaily:
                     due = {s: q for s, q in due.items() if s in held and held[s] > q + 1e-9}
                 else:
                     dec = self._decision_for(r.name, session)
-                    out_now = self._due_exits(r.name, session, self.account.run_id())[0]
-                    if (dec is None or not dec.get("target")) and not out_now:
+                    out_now, part = self._due_exits(r.name, session, self.account.run_id(), held)
+                    if (dec is None or not dec.get("target")) and not out_now and not part:
                         continue
                     want = {str(s) for s, _ in ((dec or {}).get("target") or {}).get("weights") or []}
-                    due = {s: 0 for s in held if s in out_now or (want or (dec or {}).get("target")) and s not in want}
+                    due = {t.symbol: int(t.shares) for t in with_parts(r.name, [], part, held)}
+                    due.update({s: 0 for s in held
+                                if s in out_now or (want or (dec or {}).get("target")) and s not in want})
                 sold = {x.symbol for x in self.orders_of(session) if x.strategy == r.name and x.side == "sell"}
                 made = self._made_sales(r.name, session)  # E10-1: left out on purpose, said when it was
                 out += [[r.name, s, held[s], q] for s, q in sorted(due.items())
@@ -3609,10 +3644,18 @@ class LiveDaily:
             return {}
         return {s: str(w) for s, q, _, w in last["targets"] if int(q) == 0 and s in held}
 
-    def _due_exits(self, rule: str, session: date, rid: int) -> tuple[dict[str, str], dict[str, list[str]]]:
+    def _moved(self, rid: int) -> dict[str, str]:
+        """Old ticker -> new one: the symbol changes and stock mergers the ledger adopted in this run."""
+        return {str(b["symbol"]): str(b["new_symbol"])
+                for b in self._entries("symbol_change") + self._entries("stock_merger")
+                if b.get("run_id") == rid and b.get("symbol") and b.get("new_symbol")}
+
+    def _due_exits(self, rule: str, session: date, rid: int,
+                   held: Collection[str]) -> tuple[dict[str, str], dict[str, list[str]]]:
         """The owner's own exits (whole, part) decided for `session`, and those of earlier evenings that no send has
         carried yet: a session whose window was missed does not cancel a stop, also when the price has recovered since.
-        Once sent, `_pending` sends an unfilled sale again."""
+        Once sent, `_pending` sends an unfilled sale again. Named as `held` now, also after a ticker change. Of two
+        parts of one stock the larger is due (a stop's before a profit's): the other is judged again after it."""
         sent = max((str(b["session"]) for b in self._entries("md_send") if b.get("strategy") == rule
                     and b.get("run_id") == rid and str(b["session"]) < str(session)), default="")
         whole: dict[str, str] = {}
@@ -3620,8 +3663,15 @@ class LiveDaily:
         for b in self._entries("md_decision"):
             if b.get("strategy") == rule and b.get("run_id") == rid and sent < str(b["fill_session"]) <= str(session):
                 whole.update(b.get("exits") or {})
-                part.update(b.get("part_exits") or {})
-        return whole, part
+                for s, p in (b.get("part_exits") or {}).items():
+                    if s not in part or _part_rank(p) >= _part_rank(part[s]):
+                        part[s] = p
+        moved = self._moved(rid) if any(s not in held for s in (*whole, *part)) else {}
+
+        def now(d: dict) -> dict:
+            return {s if s in held else _names(s, moved)[-1]: w for s, w in d.items()}
+
+        return now(whole), now(part)
 
     def _booked_late(self, rule: str, session: date, rid: int,
                      held: Mapping[str, tuple[float, float | None]]) -> dict[str, str]:
@@ -3644,18 +3694,12 @@ class LiveDaily:
         fills = find("fill", run_id=rid, strategy=rule, side="buy") if find is not None else [
             b for b in self._entries("fill") if b.get("run_id") == rid and b.get("strategy") == rule
             and b.get("side") == "buy"]
-        # #1510 (soak seed 966654434): a late buy whose ticker changed since (a symbol change or a stock merger the
-        # ledger adopted) is held under the new ticker: followed through this run's changes, so it is found there.
-        # Kept when the decision wants either name
-        moved: dict[str, str] = {}
-        for b in self._entries("symbol_change") + self._entries("stock_merger"):
-            if b.get("run_id") == rid and b.get("symbol") and b.get("new_symbol"):
-                moved[str(b["symbol"])] = str(b["new_symbol"])
+        # #1510 (soak seed 966654434): a late buy whose ticker changed since is found under the new one. Kept when the
+        # decision wants either name
+        moved = self._moved(rid)
         out = {}
         for b in fills:
-            names = [str(b.get("symbol"))]
-            while names[-1] in moved and moved[names[-1]] not in names:
-                names.append(moved[names[-1]])
+            names = _names(str(b.get("symbol")), moved)
             sym = names[-1]
             if sym in held and not keep & set(names) and str(b.get("session") or "9999") <= str(d["session"]) \
                     and float(held[sym][0]) > 1e-9:
@@ -3700,11 +3744,11 @@ class LiveDaily:
         """`_plan_base` with the owner's part sales, the most orders at a time and the pauses of buying, by the research
         runner's functions (engine/owner_limits.py). A pause's buys stay due (`paused.due`: `Standing.plan`)."""
         body = self._plan_base(r, session, rid)
-        part = self._due_exits(r.name, session, rid)[1]
+        held = {s: float(q) for s, (q, _) in self.account.held(r.name).items()}
+        part = self._due_exits(r.name, session, rid, held)[1]
         most = getattr(r.strategy, "orders", None)
         if body is None or not (part or most is not None or has_pause(r.strategy)):
             return body
-        held = {s: float(q) for s, (q, _) in self.account.held(r.name).items()}
         lots = self._lots(r, held) if part else {}
         # a part whose sale the ledger has booked since the decision (a fill reported a day late) is not sold twice
         part = {s: p for s, p in part.items() if PART_SALES[p[0]][0] not in parts_of(lots.get(s))}
@@ -3729,7 +3773,7 @@ class LiveDaily:
             dec = self._decision_for(r.name, session)
         held = self.account.held(r.name)
         pending = {**self._pending(r.name, session, held),
-                   **{s: str(w) for s, w in self._due_exits(r.name, session, rid)[0].items() if s in held},
+                   **{s: str(w) for s, w in self._due_exits(r.name, session, rid, held)[0].items() if s in held},
                    **{s: w for s, w in self._adopted(r.name).items() if s in held}}
         tl = target_from_json(dec["target"]) if dec is not None else None
         late = self._unsent(r.name, session, rid) if dec is not None and tl is None else None

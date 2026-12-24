@@ -15,6 +15,7 @@ from test_profile_rules import one
 from test_side_runs import Server, custom, evening
 from test_side_runs import fx as _fx
 
+from kaibot.engine import live_daily as ld
 from kaibot.engine import profile_rules as pr
 from kaibot.engine.daily import DayState, decide_after_close, price_exits, run_daily
 from kaibot.engine.ledger import PART_SALES, Ledger
@@ -334,6 +335,45 @@ def test_a_missed_window_never_cancels_a_part_sale(data, tmp_path):
     for sym in got:
         assert len([b for *_, b in h.journal.entries(kinds=("fill",)) if b["symbol"] == sym
                     and b.get("purpose") == got[sym][0] and b["session"] <= str(data.day(i + 3))]) <= 1
+
+
+def due(entries, held):
+    live = object.__new__(ld.LiveDaily)
+    live._entries = lambda kind: [{"run_id": 1, "strategy": "r", **b} for k, b in entries if k == kind]
+    return live._due_exits("r", date(2026, 8, 6), 1, held)
+
+
+def test_what_is_still_due_after_missed_windows():
+    def dec(day, **kw):
+        return "md_decision", {"fill_session": f"2026-08-0{day}", **kw}
+
+    half, third = ["half_stop", "trailing_stop"], ["third_profit", "take_profit"]
+    mon, tue = dec(4, exits={"A": "stop_loss"}, part_exits={"B": half}), dec(5, part_exits={"B": third, "C": third})
+    assert due([mon, tue], "ABC") == ({"A": "stop_loss"}, {"B": half, "C": third})  # the larger part, not the later
+    assert due([dec(4, part_exits={"B": third}), dec(5, part_exits={"B": half})], "B")[1] == {"B": half}
+    profit = ["half_profit", "take_profit"]
+    assert due([dec(4, part_exits={"B": half}), dec(5, part_exits={"B": profit})], "B")[1] == {"B": half}
+    assert due([mon, ("md_send", {"session": "2026-08-04"}), tue], "ABC") == ({}, {"B": third, "C": third})
+    new = [("symbol_change", {"symbol": "A", "new_symbol": "AA"}),
+           ("stock_merger", {"symbol": "B", "new_symbol": "BB"})]
+    assert due([mon, tue, *new], ["AA", "BB", "C"]) == ({"AA": "stop_loss"}, {"BB": half, "C": third})
+    assert due([mon, *new], "AB")[0] == {"A": "stop_loss"}  # still held under the name it was decided for
+
+
+def test_the_alarm_names_a_stop_whose_window_was_missed(data, tmp_path):
+    s = EVERY["parts"]
+    h = Harness(data, s, builder(s), tmp_path)
+    h.run()
+    day, live = data.day(I1), h.live
+    held = {sym: q for sym, (q, _) in h.account.held(s.name).items() if q >= 4}
+    a, b = list(held)[:2]
+    live._due_exits = lambda *x: ({a: "stop_loss"}, {b: ["half_stop", "trailing_stop"]})
+    live._send_entry, live._decision_for, live.orders_of = lambda *x: None, lambda *x: {"target": None}, lambda *x: []
+    live._window_left, live._unsent_said = lambda now: 0, None
+    h.events.clear()
+    live._unsent_sales(day)
+    (said,) = [e for k, e in h.events if k == "multi_day_error"]
+    assert {(x[1], x[3]) for x in said["sales"]} == {(a, 0), (b, held[b] // 2)}
 
 
 SIDE = {"stop_loss_pct": 4, "trailing_stop_pct": 6, "take_profit_pct": 6, "stop_sell_part": "half",

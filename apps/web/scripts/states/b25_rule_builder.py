@@ -227,6 +227,16 @@ def keyboard(browser, dist, m, w, h, fails):
             if hidden:
                 fails.append(f"keyboard, {step} @{w}: the control in focus is under the bar ({hidden})")
                 break
+        # and backwards, from the bar up through the list of steps beside the page (wide screens)
+        pg.evaluate("window.scrollTo(0, 0)")
+        pg.locator(".bld-foot button").first.focus()
+        for _ in range(70):
+            pg.keyboard.press("Shift+Tab")
+            pg.wait_for_timeout(20)
+            hidden = pg.evaluate(UNDER)
+            if hidden:
+                fails.append(f"keyboard backwards, {step} @{w}: the control in focus is under the bar ({hidden})")
+                break
         ctx.close()
 
 

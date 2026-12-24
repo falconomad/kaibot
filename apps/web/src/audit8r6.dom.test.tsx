@@ -113,6 +113,7 @@ describe("a stored setting the engine does not use", () => {
     expect(dropped(caps, s)).toEqual(["trailing stop 12%", "automatic halts off"]);
     expect(notUsed(caps, s, true)).toBe("Saving leaves out trailing stop 12%, automatic halts off: kaibo does not use them yet. Set them again once kaibo does.");
     expect(notUsed(caps, { max_names: 25 }, true)).toBeNull();
+    expect(notUsed(caps, { universe: "list", universe_list_id: 4 }, true)).toBe("Saving leaves out your stock list: kaibo does not use it yet. Set it again once kaibo does. Until then this rule picks from the whole S&P 500.");
     expect(versionWords(caps, { max_names: 25 }, s)).toBe("no setting kaibo uses");
   });
   it("a choice goes with the setting it needs: picked stocks nobody reads are not the whole index in silence", () => {
