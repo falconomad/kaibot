@@ -73,6 +73,17 @@ def test_a_stale_quote_is_withheld_as_not_trading():
     assert GATE.check("buy", 10, close=100.0, quote=q(100.0, 100.1, age_s=GATE.max_age_s - 1), now=NOW) is None
 
 
+def test_a_quote_from_the_future_is_not_fresh():
+    """Engine audit A3, D5: before, only `age > 300` was refused, so a quote stamped a day ahead passed as fresh."""
+    assert GATE.max_ahead_s == 60.0
+    for ahead in (61.0, 3600.0, 86_400.0):
+        why = GATE.check("buy", 10, close=100.0, quote=q(100.0, 100.1, age_s=-ahead), now=NOW)
+        assert why and "in the future" in why
+        assert GATE.check("sell", 10, close=100.0, quote=q(100.0, 100.1, age_s=-ahead), now=NOW) is None
+    for ahead in (0.0, 5.0, 59.0):  # two honest clocks
+        assert GATE.check("buy", 10, close=100.0, quote=q(100.0, 100.1, age_s=-ahead), now=NOW) is None
+
+
 @pytest.mark.parametrize("gap", [0.20, -0.20])
 def test_a_buy_twenty_percent_from_the_sizing_close_is_withheld(gap):
     px = 100.0 * (1 + gap)
