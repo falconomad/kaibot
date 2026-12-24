@@ -74,4 +74,4 @@ main scores under the current gate, so the job above brings the table onto it as
 
 Decision 33 (24 Dec 2026) then added S3's second random control.
 
-config/gate_v3.yaml sha256: `42bcf8f9f60b468cb41b774645d0614505c51c5a689741363525cb85aa4a68d8`
+config/gate_v3.yaml sha256: `e6944d92684c328e348fee75188eb0ba713e2ecdccaa148d35ebcd93b268784b`

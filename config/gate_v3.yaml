@@ -278,8 +278,9 @@ families:
     rules:
       post_earnings_week: {kind: selection, v3_declared: false, existing_control: universe}
       # docs/prereg/earnings_surprise_drift.md (#797, decision 20 Amendment 1): SUE-SEC (primary), AV surprise
-      # (secondary), the pre-report filter; 7 trials, not run yet
-      earnings_surprise_drift: {kind: selection, v3_declared: true, existing_control: universe}
+      # (secondary), the pre-report filter; 7 trials, not run yet. Its Amendment 1 (24 Dec 2026) declares the pool the
+      # owner chose (decision 24 s.7): the stocks that reported in the last five sessions
+      earnings_surprise_drift: {kind: selection, v3_declared: true, existing_control: candidate_pool}
   short_term_reversal:
     idea: a sharp short-term fall in a large stock rebounds
     rules:
@@ -293,3 +294,8 @@ families:
     idea: sessions with a very large scheduled event differ from other sessions (event study, not a trading rule)
     rules:
       market_alarm_study: {kind: timing, v3_declared: false, existing_control: none}
+  low_beta:
+    idea: stocks that move little with the market earn more than their risk pays for (betting against beta)
+    rules:
+      # docs/prereg/low_beta_sleeve.md (24 Dec 2026, the engine audit's candidate 8); 6 configurations, not run yet
+      low_beta_sleeve: {kind: selection, v3_declared: true, existing_control: candidate_pool}

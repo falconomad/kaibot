@@ -305,4 +305,9 @@ than 1.1 x SPY's over the same sessions. The hash before that edit was
 `own_volatility_from`: the lower of two percentiles is judged. The hash before that edit was
 `10775f80c53ce7c9f5c2d358ce9f65486fd46986c833dc655dbe43b75399694e`.
 
-config/gate_v3.yaml sha256: `42bcf8f9f60b468cb41b774645d0614505c51c5a689741363525cb85aa4a68d8`
+24 Dec 2026, later the same day: two registrations before any run, no mark changed (decision 16 section 17). The new
+family `low_beta` makes thirteen, so Holm asks more of every later rule; `earnings_surprise_drift` declares its
+candidate pool. The hash before that edit was
+`42bcf8f9f60b468cb41b774645d0614505c51c5a689741363525cb85aa4a68d8`.
+
+config/gate_v3.yaml sha256: `e6944d92684c328e348fee75188eb0ba713e2ecdccaa148d35ebcd93b268784b`
