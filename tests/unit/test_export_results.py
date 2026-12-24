@@ -36,7 +36,7 @@ def test_a_page_exists_for_every_pre_registration(out):
     # #471: preopen_negative_news_veto; #458: index_core; #459: index_core_trend_momentum, trend_momentum_sleeve;
     # #797: earnings_surprise_drift (decision 20, not run yet)
     # engine audit, 24 Dec 2026: trend_momentum_ensemble (not run yet)
-    assert len(PREREGS) == 27
+    assert len(PREREGS) == 29
     for rule in PREREGS:
         assert (folder / f"{rule}.md").is_file() and (folder / f"{rule}.json").is_file(), rule
     index = (folder / "README.md").read_text()

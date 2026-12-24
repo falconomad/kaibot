@@ -310,4 +310,8 @@ than 1.1 x SPY's over the same sessions. The hash before that edit was
 later verdicts: harder, never easier. No mark, level or window changes. The hash before that edit was
 `42bcf8f9f60b468cb41b774645d0614505c51c5a689741363525cb85aa4a68d8`.
 
-config/gate_v3.yaml sha256: `73fd05e1ac48f175514b9a151e445f04aa2e7209f1287c898709c374ff41239d`
+24 Dec 2026: two pre-registered rules joined the family `cross_sectional_momentum`, `trend_momentum_volcap` and
+`trend_momentum_riskshare` (docs/prereg/, engine audit A1 section 8). No mark or level changed; the family's correction
+grows by two. The hash before that edit was `42bcf8f9f60b468cb41b774645d0614505c51c5a689741363525cb85aa4a68d8`.
+
+config/gate_v3.yaml sha256: `18baf4ac3b2a8b47fbae70fdf28ba6218731e96548eca1a002f3d81e4d2c6af4`
