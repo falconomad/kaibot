@@ -8,7 +8,7 @@
 // 5 Dec: the button stayed disabled for an 8-digit code. The field had maxLength 7 and the button wanted exactly 6
 // digits, so an 8-digit code was cut to 7 and never enabled it. Now 6 to 10 digits (lib/emailcode.ts), no maxLength,
 // spaces and dashes dropped, and the value is also read from the field itself, so an autofill that React missed counts.
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { supa } from "../lib/api";
 import { cleanEmailCode, isEmailCode } from "../lib/emailcode";
 import { BAD_EMAIL_CODE } from "../lib/signinwords";
@@ -19,6 +19,11 @@ export default function CodeEntry({ email, action = "Sign in" }: { email: string
   const [state, setState] = useState<"idle" | "checking" | "error">("idle");
   const id = useId();
   const field = useRef<HTMLInputElement>(null);
+  // the session ended before the dashboard was there (another tab signed out): this card is still here, and works again
+  useEffect(() => {
+    const { data } = supa.auth.onAuthStateChange((e) => { if (e === "SIGNED_OUT") setState("idle"); });
+    return () => data.subscription.unsubscribe();
+  }, []);
   const take = (v: string) => { setCode(v); if (state === "error") setState("idle"); };
   async function check(e: React.FormEvent | React.MouseEvent | React.KeyboardEvent) {
     e.preventDefault();

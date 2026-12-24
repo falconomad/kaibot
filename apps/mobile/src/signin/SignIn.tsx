@@ -55,13 +55,15 @@ function EmailForm({ set }: { set: boolean }) {
 }
 
 function SecondFactor({ email }: { email: string | undefined }) {
-  const { verifySecondFactor, signOut } = useAuth();
+  const { verifySecondFactor, signOut, entering } = useAuth();
   const [code, setCode] = useState(""), [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null);
+  const wait = busy || entering;
   const check = async () => {
-    if (busy || !isCode(code)) return;
+    if (wait || !isCode(code)) return;
     setBusy(true);
     const e = await verifySecondFactor(code);
-    if (e) { setErr(e); setBusy(false); setCode(""); }
+    setBusy(false); setErr(e);
+    if (e) setCode("");
   };
   return (
     <InPage>
@@ -69,7 +71,7 @@ function SecondFactor({ email }: { email: string | undefined }) {
       <T tone="text2">{MFA_LEAD(email)}</T>
       <Field label="6-digit code" value={code} onChangeText={setCode} onSubmitEditing={() => void check()} keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="one-time-code" maxLength={7} />
       {err && <Problem>{err}</Problem>}
-      <Act primary label={busy ? "Checking…" : "Continue"} busy={busy} disabled={!isCode(code)} onPress={() => void check()} />
+      <Act primary label={wait ? "Checking…" : "Continue"} busy={wait} disabled={!isCode(code)} onPress={() => void check()} />
       <Act label="Sign out" onPress={() => void signOut()} />
       <Small>{LOST_AUTHENTICATOR.replace(" here in Settings", " in Settings")}</Small>
     </InPage>

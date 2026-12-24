@@ -17,6 +17,8 @@ type Err = { code?: string; message: string } | null;
 const auth = vi.hoisted(() => ({
   verifyOtp: vi.fn<(a: { email: string; token: string; type: string }) => Promise<{ data: unknown; error: Err }>>(),
   signInWithOtp: vi.fn<(a: unknown) => Promise<{ error: Err }>>(),
+  said: new Set<(e: string) => void>(),
+  onAuthStateChange: (f: (e: string) => void) => { auth.said.add(f); return { data: { subscription: { unsubscribe: () => { auth.said.delete(f); } } } }; },
 }));
 vi.mock("../lib/api", async () => {
   const kit = await import("../pages/testkit-api");
@@ -62,6 +64,15 @@ describe("the emailed code", () => {
 });
 
 describe("signing in with the code from the home screen", () => {
+  it("right: the button stays on Checking… until the dashboard takes over; if the session ends before that, it works again", async () => {
+    await mount(<CodeEntry email="owner@example.com" />);
+    await fill(codeInput(), "123456");
+    await activate(signInButton());
+    await settle();
+    expect(text(q("button.primary"))).toBe("Checking…");
+    await doing(() => { for (const f of auth.said) f("SIGNED_OUT"); });
+    expect(signInButton().disabled).toBe(false);
+  });
   it.each([["6 digits", "123456"], ["8 digits", "12345678"]])("%s: typed, the button enables and verifyOtp gets type 'email'", async (_, code) => {
     await mount(<CodeEntry email="owner@example.com" />);
     expect(signInButton().disabled).toBe(true);

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const calls: string[] = [];
 vi.mock("./pushcheck", () => ({ pushSignOut: vi.fn(async () => { calls.push("push"); }) }));
-vi.mock("./api", () => ({ supa: { auth: { signOut: vi.fn(async () => { calls.push("signout"); }) } } }));
+vi.mock("./api", () => ({ supa: { auth: { signOut: vi.fn(async () => { calls.push("signout"); }), getSession: vi.fn(async () => ({ data: { session: {} }, error: null })) } } }));
 
 import { supa } from "./api";
 import { SIGNING_OUT, SIGN_OUT_FAILED } from "./leaving";
@@ -41,5 +41,21 @@ describe("signOutHere", () => {
     await signOutHere();
     expect(root.leaving).toBeUndefined();
     expect(line()).toBe(SIGN_OUT_FAILED);
+  });
+  it("an error that ended the session all the same is a sign-out", async () => {
+    vi.mocked(supa.auth.signOut).mockResolvedValueOnce({ error: new Error("refresh token not found") } as never);
+    vi.mocked(supa.auth.getSession).mockResolvedValueOnce({ data: { session: null }, error: null } as never);
+    await signOutHere();
+    expect(root.leaving).toBe("1");
+    expect(line()).toBe(SIGNING_OUT);
+  });
+  it("a connection that hangs gives the page back", async () => {
+    vi.useFakeTimers();
+    vi.mocked(supa.auth.signOut).mockReturnValueOnce(new Promise(() => {}) as never);
+    const done = signOutHere();
+    await vi.advanceTimersByTimeAsync(10_000);
+    await done;
+    vi.useRealTimers();
+    expect(root.leaving).toBeUndefined();
   });
 });

@@ -27,7 +27,6 @@ import { SafetyFallback } from "./components/SafetyFallback";
 import { preloadPath, prefetchStart, rememberSeen } from "./lib/startup";
 import { afterFirstData } from "./pwa/after";
 import { keepSnapshot, readSnapshot } from "./lib/snapshot";
-import { through } from "./lib/door";
 import { watchNavDirection } from "./lib/navDirection";
 import { deferPopstate } from "./lib/popTransition";
 import { KEPT } from "./components/KeptPages";
@@ -66,7 +65,9 @@ const signInChunk = () => import("./pages/SignIn");
 const SignIn = lazyPage(signInChunk, (m) => m.SignIn);
 const MfaCode = lazyPage(signInChunk, (m) => m.MfaCode);
 const NotOwner = lazyPage(signInChunk, (m) => m.NotOwner);
-const preloadDoor = async () => { await Promise.all([SignIn, MfaCode, NotOwner].map((p) => p.preload())); };
+// signing in and out as one movement: with that chunk, not in the first load. Until it is here the pages change at once.
+let through: typeof import("./lib/door").through = (_way, change) => change();
+const preloadDoor = async () => { void import("./lib/door").then((m) => { through = m.through; }, () => null); await Promise.all([SignIn, MfaCode, NotOwner].map((p) => p.preload())); };
 const kept = (() => { try { return window.localStorage; } catch { return undefined; } })(); // blocked storage: undefined
 if (!hasStoredSession(kept)) void preloadDoor();
 /** The sign-in screens behind the first-load skeleton while their chunk arrives. */
@@ -132,10 +133,13 @@ watchUser(supa.auth, () => resetUserData(qc, stopRealtime));
 rememberSeen(qc);
 // P7-2 (#1633): the owner's last figures are kept, dated, for the next start (lib/snapshot.ts)
 keepSnapshot(qc);
+const askFirst = () => {
+  prefetchStart(qc);
+  if (window.location.pathname === "/") void loadLow(); // Home's second file: what stands under its chart
+};
 void supa.auth.getSession().then(({ data }) => {
   if (data.session && !needsCode(aalOf(data.session))) {
-    prefetchStart(qc);
-    if (window.location.pathname === "/") void loadLow(); // Home's second file: what stands under its chart
+    askFirst();
     preloadPath(window.location.pathname); // P7-6 (#1637): a deep link's page code, beside the data
   }
 }).catch(() => { /* the gate asks again and shows its own state */ });
@@ -169,8 +173,7 @@ function Gate() {
       // a start, or the same person with a fresh token: nothing moves
       if (was === undefined || (!!was === !!s && asksCode(was) === asksCode(s))) { setHere((h) => ({ ...h, session: s })); return; }
       if (s && !asksCode(s)) {
-        prefetchStart(qc); // the shell's first questions, beside the ownership check, as at a start with a kept session
-        if (window.location.pathname === "/") void loadLow();
+        askFirst(); // beside the ownership check, as at a start with a kept session
         setHere({ session: s, entering: was ? "code" : "form" });
         return;
       }

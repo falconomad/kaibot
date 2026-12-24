@@ -18,11 +18,17 @@ function say(words: string, failed = false) {
 }
 const clear = () => { line?.remove(); line = null; };
 
+/** A connection that hangs must not leave the page dimmed. */
+export const WAIT_MS = 10_000;
+/** An error can still end the session (its token was already revoked): what is kept here decides. */
+const out = () => supa.auth.signOut().then((r) => !r?.error, () => false).then((ok) => ok
+  || supa.auth.getSession().then((r) => !r.data.session && r.error?.name !== "AuthRetryableFetchError", () => false));
+
 /** True once signed out. Without a connection the library keeps the session: that is said, and it can be tried again. */
 export async function leave(): Promise<boolean> {
   say(SIGNING_OUT);
   await import("./pushcheck").then((m) => m.pushSignOut()).catch(() => null);
-  const gone = await supa.auth.signOut().then((r) => !r?.error, () => false);
+  const gone = await Promise.race([out(), new Promise<false>((r) => setTimeout(() => r(false), WAIT_MS))]);
   if (gone) timer = setTimeout(clear, 1000); // hidden with data-leaving already
   else { say(SIGN_OUT_FAILED, true); timer = setTimeout(clear, FAILED_MS); }
   return gone;
