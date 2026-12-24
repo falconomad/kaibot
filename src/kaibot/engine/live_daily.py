@@ -154,6 +154,7 @@ from kaibot.engine.corp_guard import Link
 from kaibot.engine.daily import (
     CARRY,
     CASH_RESERVE,
+    PRICE_EXITS,
     DailyData,
     carry_targets,
     decide_after_close,
@@ -163,6 +164,7 @@ from kaibot.engine.daily import (
     plan_session,
     price_exits,
     sized,
+    split_notes,
 )
 from kaibot.engine.execution import (
     NEAR_CLOSE_MIN,
@@ -569,6 +571,9 @@ def _names(symbol: str, moved: Mapping[str, str]) -> list[str]:
     while names[-1] in moved and moved[names[-1]] not in names:
         names.append(moved[names[-1]])
     return names
+
+
+PRICED_EXITS = tuple(x for x in PRICE_EXITS if x != "max_hold")  # those that compare a price with the price paid
 
 
 def _part_rank(part: Sequence[str]) -> tuple[float, bool]:
@@ -2051,11 +2056,15 @@ class LiveDaily:
             # the owner's own exits (stop loss, take profit and so on), every evening (addenda/price_exits.md): sent
             # as sales at the next session (`_plan`), also when the list of a decision day would keep the stock
             exits, part = split_exits(r.strategy, price_exits(r.strategy, data, data.index_of(closed), lots), lots)
+            odd = split_notes(data, data.index_of(closed), lots) if has_price_exits(r.strategy) else {}
+            blind = self._not_judged(r, rid, closed, data, lots, kept_as_is, odd)
             body = {"run_id": rid, "strategy": r.name, "session": str(closed), "fill_session": str(fill),
                     "decided_at": now.isoformat(), "held": holdings, "target": target_to_json(tl),
                     "universe": decision_universe(data),  # #874 (audit 3 D-19): the view this decision ranked
                     **({"fetch": rec} if (rec := fetch_record(data)) else {}),  # #1236: the fetch it was taken on
                     **({"exits": exits} if exits else {}), **({"part_exits": part} if part else {}),
+                    **({"splits_differ": {s: w for s, (_, w) in odd.items()}} if odd else {}),
+                    **({"not_judged": blind} if blind else {}),
                     **({"note": "not a decision day"} if rests else {}),
                     **({"outside_view": outside} if outside else {}), **mark}
             self.journal.append("md_decision", body)
@@ -2064,6 +2073,10 @@ class LiveDaily:
                 log.warning("%s holds %s, which the daily prices of %s do not have: %s", r.name,
                             ", ".join(f"{s} ({w})" for s, w in outside.items()), closed,
                             f"sold at the close of {fill}" if tl is not None else "the rule gave no target list")
+            for s, (_, w) in odd.items():
+                log.warning("%s: %s on %s: %s", r.name, s, closed, w)
+            if unjudged := {s: w for s, (judged, w) in odd.items() if not judged}:  # every evening it lasts
+                self.event("multi_day_held_kept", {"strategy": r.name, "session": str(closed), "kept": unjudged})
             if exits or part:
                 log.warning("%s: sold at the close of %s: %s", r.name, fill,
                             ", ".join(f"{s} ({w})" for s, w in [*exits.items(), *((s, x[0]) for s, x in part.items())]))
@@ -3656,6 +3669,25 @@ class LiveDaily:
         log.warning("%s: open orders unreadable in the send of %s: sales go out, buys wait", rule, session)
         self.event("multi_day_waiting", {"strategy": rule, "session": str(session), "why": OPEN_UNREAD})
 
+    def _not_judged(self, r: Rule, rid: int, closed: date, data: DailyData, lots: Mapping[str, tuple],
+                    failed: Mapping[str, str], odd: Mapping[str, tuple[bool, str]]) -> dict[str, str]:
+        """The holdings whose own stop or take profit this evening's prices could not judge -> why. The second evening
+        in a row is an alarm, once for as long as it lasts (from the journal, so a restart does not repeat it; before
+        the decision is journalled, so a crash does not lose it)."""
+        if all(getattr(r.strategy, x, None) is None for x in PRICED_EXITS):
+            return {}
+        k = data.index_of(closed)
+        blind = {**{s: "no closing price" for s in lots if s in data._col and not data.raw_c[k, data.col(s)] > 0},
+                 **{s: str(w)[:200] for s, w in failed.items()},
+                 **{s: w for s, (judged, w) in odd.items() if not judged}}
+        if blind:
+            past = [b.get("not_judged") or {} for b in self._entries("md_decision") if b.get("strategy") == r.name
+                    and b.get("run_id") == rid and str(b["session"]) < str(closed)][-2:]
+            new = {s: w for s, w in blind.items() if past and s in past[-1] and not (len(past) > 1 and s in past[0])}
+            if new:
+                self.event("stop_not_judged", {"strategy": r.name, "session": str(closed), "stocks": new})
+        return blind
+
     def _lots(self, r: Rule, held: Mapping[str, float]) -> dict[str, tuple[float, object]]:
         """What was paid for each of `held`, since when, and the parts sold (they count also once the owner's exits are
         off). An account without them serves a rule without an exit or holding time of the owner's own."""
@@ -3673,7 +3705,36 @@ class LiveDaily:
                 last = b
         if last is None or last.get("run_id") != rid:  # E16-1 (#1530): another run's sale is never this run's
             return {}
-        return {s: str(w) for s, q, _, w in last["targets"] if int(q) == 0 and s in held}
+        due = {s: str(w) for s, q, _, w in last["targets"] if int(q) == 0 and s in held}
+        judged = {s: w for s, w in due.items() if w in PRICED_EXITS}
+        off = self._split_since(rid, "md_send", last,
+                                str(date.fromisoformat(last["session"]) - timedelta(days=1))) if judged else set()
+        return {s: w for s, w in due.items() if s not in off or s not in judged}
+
+    def _split_since(self, rid: int, kind: str, entry: Mapping, day: str) -> set[str]:
+        """The stocks whose split was in the prices of session `day` already and was booked only after this entry: a
+        stop or take profit it holds compared a price after the split with a cost before it."""
+        if not any(b.get("run_id") == rid and split_ex_date(b) <= day for b in self._entries("split")):
+            return set()
+        rows = [x for x in self.journal.entries(kinds=("split",))
+                if x[3].get("run_id") == rid and split_ex_date(x[3]) <= day]
+        at = max((x[0] for x in self.journal.entries(kinds=(kind,)) if x[3] == entry), default=0)
+        return {str(x[3]["symbol"]) for x in rows if x[0] > at}
+
+    def _judged_right(self, rid: int, dec: Mapping, exits: Mapping) -> dict:
+        """`exits` of a decision without those on a split booked since: judged again the next evening."""
+        off = {s for s, w in exits.items() if (w if isinstance(w, str) else w[1]) in PRICED_EXITS
+               and s not in (dec.get("splits_differ") or {})}
+        since = self._split_since(rid, "md_decision", dec, str(dec.get("session") or "")) if off else set()
+        off = {s for s in off if not since.isdisjoint(_names(s, self._moved(rid)))} if since else set()
+        key = f"{dec['strategy']}:split_since"
+        if off and self._said.get(key) != (said := f"{dec['session']}:{sorted(off)}"):
+            self._said[key] = said
+            why = f"not sold: the stop of {dec['session']} was judged before the split was booked; judged again tonight"
+            log.warning("%s: %s: %s", dec["strategy"], ", ".join(sorted(off)), why)
+            self.event("multi_day_held_kept", {"strategy": dec["strategy"], "session": str(dec["session"]),
+                                               "kept": dict.fromkeys(sorted(off), why)})
+        return {s: w for s, w in exits.items() if s not in off}
 
     def _moved(self, rid: int) -> dict[str, str]:
         """Old ticker -> new one: the symbol changes and stock mergers the ledger adopted in this run."""
@@ -3693,8 +3754,8 @@ class LiveDaily:
         part: dict[str, list[str]] = {}
         for b in self._entries("md_decision"):
             if b.get("strategy") == rule and b.get("run_id") == rid and sent < str(b["fill_session"]) <= str(session):
-                whole.update(b.get("exits") or {})
-                for s, p in (b.get("part_exits") or {}).items():
+                whole.update(self._judged_right(rid, b, b.get("exits") or {}))
+                for s, p in self._judged_right(rid, b, b.get("part_exits") or {}).items():
                     if s not in part or _part_rank(p) >= _part_rank(part[s]):
                         part[s] = p
         moved = self._moved(rid) if any(s not in held for s in (*whole, *part)) else {}
@@ -4572,8 +4633,7 @@ class EngineAccount:
         """symbol -> (the average cost of the rule's open sleeve, the session of its first buy, the parts sold): the
         owner's own exits and shortest holding time (`daily.price_exits`)."""
         b = self._book()
-        return {} if b is None else {sym: (float(s.avg_cost), s.opened, s.parts) for (st, sym), s in b.sleeves.items()
-                                     if st == strategy and s.qty > 1e-9}
+        return {} if b is None else b.lots(strategy)
 
     def past(self, strategy: str) -> Past:
         """The run so far for the owner's own limits: its closes and the rule's finished sales."""

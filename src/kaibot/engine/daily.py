@@ -61,7 +61,7 @@ from kaibot.engine.clock import SimClock
 from kaibot.engine.execution import NEAR_CLOSE_MIN, REGULAR_CLOSE, ExecutionPolicy, minus
 from kaibot.engine.fence import unproved
 from kaibot.engine.journal import Journal, canon
-from kaibot.engine.ledger import PART_SALES, Ledger, price_key
+from kaibot.engine.ledger import PART_SALES, Basis, Ledger, price_key
 from kaibot.engine.ledger import Book as LedgerBook
 from kaibot.engine.orders import OrderManager, St
 from kaibot.engine.owner_limits import (
@@ -372,7 +372,9 @@ def builder_sizing(builder: PortfolioBuilder, tl: TargetList, held: Mapping[str,
 
 
 # a holding's average price paid a share, the session of its first buy (date or text) and, where something was sold for
-# the owner's exits, which part when (`Sleeve.parts`)
+# the owner's exits, which part when (`Sleeve.parts`); live also `ledger.Basis`:
+# only there can a split be booked late or a stock merger make a holding another stock (this runner books the splits of
+# its own prices, and a merger ends a holding)
 Lot = tuple
 
 
@@ -415,6 +417,9 @@ def price_exits(strategy, data: DailyData, k: int, lots: Mapping[str, Lot]) -> d
     "sell everything" while the market is weak, docs/prereg/addenda/market_weak.md). The price paid is in the shares of
     session k. They are sold at the next close, like a sale of the target list. No close that day, no column or no price
     paid: no sale. Shared by the research runner, side runs and the live path (decision 15).
+    A split that the prices and the ledger do not agree on: `split_basis`; the longest time and a weak market go by no
+    price, so they still sell. A holding that a stock merger made (`ledger.Sleeve.moved`) is judged on this stock's
+    prices from that day on and on what its old stock did before.
     After a part sale (addenda/sell_parts_limits.md; `owner_limits.split_exits`: how much each sells) take profit
     does not fire again, and the stops start anew from the close of the session a stop's half was sold in."""
     out: dict[str, str] = {}
@@ -428,18 +433,33 @@ def price_exits(strategy, data: DailyData, k: int, lots: Mapping[str, Lot]) -> d
         px = float(data.raw_c[k, j]) if j is not None else math.nan
         if not (math.isfinite(px) and px > 0 and math.isfinite(cost) and cost > 0):
             continue
+        basis = lot[3] if len(lot) > 3 else None
+        same = split_basis(data, k, j, basis) if basis is not None else SameShares()
+        cost, moved = cost * same.rate, (basis.moved if basis is not None else None) or {}
+        n_moved = held_sessions(data, k, moved["on"]) if moved else None
         # a half-millionth of slack: a close exactly at the level counts, whatever the last binary digit says
         low, high = px * (1 - 5e-7), px * (1 + 5e-7)
         n = held_sessions(data, k, opened) if swings is not None or even is not None or trail is not None \
             or longest is not None else None  # sessions since the first buy, this one not counted
-        peak = _peak(data, k, j, n, px) if n is not None and (even is not None or trail is not None) else None
-        swing = _swing(data, k - n - 1, j) if n is not None and swings is not None else None
+        old = "stop" in done and moved and done["stop"] < moved["on"]  # a part sold while it was the old stock
+        fresh = moved if moved and ("stop" not in done or old) else None  # the peak reaches back over the merger
+        sig = same.series(data, k, j) if n is not None or "stop" in done else None
+        peak = _peak(sig, n if n_moved is None else min(n, n_moved), px) \
+            if n is not None and (even is not None or trail is not None) else None
+        swing = _swing(data, k - (n if n_moved is None else n_moved) - 1, j) if n is not None and swings is not None \
+            else None
         base = cost  # what the stop loss and the stop by its own swings are measured from
         if "stop" in done:
-            m = held_sessions(data, k, done["stop"])
-            now = float(data.sig_c[k, j])
-            base = float(data.sig_c[k - m, j]) * px / now if math.isfinite(now) and now > 0 else math.nan
-            peak = _peak(data, k, j, m, px)
+            m = n_moved if old else held_sessions(data, k, done["stop"])
+            now = float(sig[k])
+            base = float(sig[k - m]) * px / now if math.isfinite(now) and now > 0 else math.nan
+            if old and moved["base"] is not None:
+                base = moved["base"] * same.unit
+            peak = _peak(sig, m, px)
+        if peak is not None and fresh and fresh["peak"] is not None:
+            peak = max(peak, fresh["peak"] * same.unit)
+        if not same.judged:
+            base, peak = math.nan, None
         if stop is not None and low <= base * (1 - stop):
             out[sym] = "stop_loss"
         elif swing is not None and low <= base * (1 - swings * swing):
@@ -457,9 +477,128 @@ def price_exits(strategy, data: DailyData, k: int, lots: Mapping[str, Lot]) -> d
     return out
 
 
-def _peak(data: DailyData, k: int, j: int, n: int, px: float) -> float:
-    """The highest close since the first buy (that session's own included), in the shares of session k."""
-    w = data.sig_c[max(0, k - n):k + 1, j]
+SPLIT_NEAR_DAYS = 10  # calendar days between the days the ledger, the price list and the price itself have a split
+SMALL_SPLIT = math.log(1.2)  # a smaller split (a stock dividend) cannot be told from an ordinary day by its price
+
+
+@dataclass(frozen=True)
+class SameShares:
+    """What brings a holding's cost and its closes into the shares of the evening's price (`split_basis`)."""
+
+    rate: float = 1.0  # the cost a share is multiplied with; NaN: not known, so nothing is judged on a price
+    unit: float = 1.0  # the same for one old share (the peak a merger carries over)
+    fixes: tuple[tuple[int, float], ...] = ()  # (row, factor): the closes before it are multiplied with the factor
+    why: str | None = None  # what to say
+
+    @property
+    def judged(self) -> bool:
+        return math.isfinite(self.rate)
+
+    def series(self, data: DailyData, k: int, j: int) -> np.ndarray:
+        sig = data.sig_c[:k + 1, j]
+        if self.fixes:
+            sig = sig.copy()
+            for t, f in self.fixes:
+                sig[:t] *= f
+        return sig
+
+
+def split_basis(data: DailyData, k: int, j: int, basis: Basis) -> SameShares:
+    """Brings the cost and the closes into the shares of session k's price. Which splits that price is after is read
+    from the prices themselves (`_split_step`), not from their list of splits:
+    - booked by the ledger and the price made the step: the cost is right, whether the list has the split or not;
+    - booked and the price plainly did not: it is in the old shares, nothing is judged on it, for SPLIT_NEAR_DAYS at
+      most: after that the ledger is right and that day's own move hid the step;
+    - listed, not booked, and the price made the step: the cost is divided, for the shares bought before it;
+    - listed, not booked, and the price plainly did not: no split, the list is wrong;
+    - listed, not booked, and a step that fits neither: nothing is judged.
+    A split the ledger books after session k (a decision taken late): the cost goes back to the old shares."""
+    if basis.known is None:
+        return SameShares()
+    first, today = int(np.searchsorted(data.dates, np.datetime64(basis.known), side="right")), data.day(k)
+    listed = [(data.day(t), r, t) for t in range(first, k + 1) if (r := data.split_at(t, j)) != 1.0]
+    known: list[tuple[date, float, int | None, bool]] = []  # (day, ratio, row in the list, booked)
+    for text, ratio in basis.splits:
+        on = date.fromisoformat(text)
+        near = [x for x in listed if abs((x[0] - on).days) <= SPLIT_NEAR_DAYS and abs(math.log(x[1] / ratio)) < 0.05]
+        if near:
+            listed.remove(hit := min(near, key=lambda x: abs((x[0] - on).days)))
+            known.append((*hit, True))
+        else:
+            known.append((on, ratio, None, True))
+    known += [(*x, False) for x in listed]
+    shares, unit = 1.0, 1.0  # what one share of the ledger's is in the price's shares; `unit`: of an old one
+    fixes: list[tuple[int, float]] = []
+    lost, said = False, []
+    for on, ratio, row, booked in sorted(known, key=lambda x: x[0]):
+        at, sure = _split_step(data, k, j, first, on, ratio)
+        if booked and at is None and (today - on).days > SPLIT_NEAR_DAYS:
+            # by now no price is in the old shares: that day's own move hid the step
+            at = row if row is not None else next((t for t in range(first, k + 1) if data.day(t) >= on), None)
+        if at != row:  # the closes go by the list: moved to the session of the step
+            fixes += [(row, ratio)] if row is not None else []
+            fixes += [(at, 1 / ratio)] if at is not None else []
+        text = f"the split of {on} ({ratio:g} for 1)"
+        new = _new_part(basis, on if at is None else data.day(at))
+        if booked and at is None and on > today:
+            shares, unit = (shares - new) / ratio + new, unit * ratio
+        elif booked and at is None:
+            lost = True
+            said.append(f"stop not judged: the ledger has {text}, the daily prices are still in the old shares")
+        elif not booked and at is not None and not sure:
+            lost = True
+            said.append(f"stop not judged: {text} is not booked, and the price that day fits neither a split nor none")
+        elif not booked and at is not None:
+            shares, unit = (shares - new) * ratio + new, unit / ratio
+            said.append(f"{text} is not booked yet: judged on the price paid a new share")
+    return SameShares(math.nan if lost or shares <= 0 else 1 / shares, unit, tuple(fixes), "; ".join(said) or None)
+
+
+def _new_part(basis: Basis, on: date) -> float:
+    """The part of a holding bought on or after `on`: new shares already. A sale takes from old and new alike, as it
+    does from the average price paid."""
+    after = [q for day, q in basis.trades if day >= str(on)]
+    held, new = 1.0 - sum(after), 0.0
+    for q in after:
+        if q > 0:
+            new = (new * held + q) / (held + q) if held + q > 0 else 1.0
+        held += q
+    return new
+
+
+def _split_step(data: DailyData, k: int, j: int, first: int, on: date, ratio: float) -> tuple[int | None, bool]:
+    """(the session from which on the price is after this split, whether that is plain); None: it is before it.
+    The step of the split's own session (its first close from `on` on) against a full split's, in logs: over two
+    thirds is plainly a split, under one third plainly none. Failing that, a session close by whose step is the
+    split's to a tenth. A small split's own session always: the record that names it is Alpaca's, and the price
+    cannot say otherwise."""
+    steps = {t: math.log(data.raw_c[t, j] / data.px[t - 1, j]) for t in range(max(first, 1), k + 1)
+             if data.raw_c[t, j] > 0 and data.px[t - 1, j] > 0}
+    own, full = next((t for t in steps if data.day(t) >= on), None), -math.log(ratio)
+    if own is not None and (abs(full) < SMALL_SPLIT or steps[own] / full > 2 / 3):
+        return own, True
+    near = [t for t, x in steps.items() if abs((data.day(t) - on).days) <= SPLIT_NEAR_DAYS and abs(x - full) < 0.1]
+    if near and abs(full) >= SMALL_SPLIT:
+        return min(near, key=lambda t: abs((data.day(t) - on).days)), True
+    return (own, False) if own is not None and steps[own] / full > 1 / 3 else (None, False)
+
+
+def split_notes(data: DailyData, k: int, lots: Mapping[str, Lot]) -> dict[str, tuple[bool, str]]:
+    """The holdings with a split the ledger and the prices of session k do not agree on: (judged all the same, what to
+    say)."""
+    out = {}
+    for sym, lot in lots.items():
+        j = data._col.get(sym)
+        if j is not None and len(lot) > 3 and lot[3] is not None and data.raw_c[k, j] > 0:
+            same = split_basis(data, k, j, lot[3])
+            if same.why is not None:
+                out[sym] = (same.judged, same.why)
+    return out
+
+
+def _peak(sig: np.ndarray, n: int, px: float) -> float:
+    """The highest close since the first buy (that session's own included), in the shares of the last session."""
+    w = sig[max(0, len(sig) - 1 - n):]
     now = w[-1]
     return float(np.nanmax(w)) * px / float(now) if math.isfinite(now) and now > 0 else px
 

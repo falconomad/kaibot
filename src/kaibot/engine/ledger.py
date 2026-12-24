@@ -80,10 +80,26 @@ class Sleeve:
     origin: str | None = None  # #266: "spin_off:<parent>" for shares a spin-off credited (sold at the next close)
     realized: float = 0.0  # what its sales so far brought against their cost (fees in, dividends out)
     parts: dict[str, str] | None = None  # "stop" | "profit" -> the session a part was sold for it (`PART_SALES`)
+    known: str | None = None  # the shares and the cost are in the shares of this session, times `splits` booked since
+    splits: list[tuple[str, float]] = field(default_factory=list)  # (ex-date, new shares per old), those after `known`
+    moved: dict | None = None  # a stock merger made it this stock: {"on", "peak", "base"} (`Ledger._moved`)
+    was: tuple[str, ...] = ()  # its earlier tickers
 
     @property
     def avg_cost(self) -> float:
         return self.cost / self.qty if self.qty else 0.0
+
+
+@dataclass(frozen=True)
+class Basis:
+    """On which shares a sleeve's cost is (`Sleeve.known`, `splits`), its merger (`Sleeve.moved`), and its trades after
+    `known`: (day, shares as a part of those held now, sales negative). They are what a split booked late does not
+    split (`Book.split_exact`)."""
+
+    known: str | None = None
+    splits: tuple[tuple[str, float], ...] = ()
+    moved: Mapping | None = None
+    trades: tuple[tuple[str, float], ...] = ()
 
 
 @dataclass
@@ -178,6 +194,14 @@ class Book:
             out[sym] = out.get(sym, 0.0) + s.qty
         return out
 
+    def lots(self, strategy: str) -> dict[str, tuple]:
+        """The rule's open sleeves as the owner's own exits read them (`daily.Lot`), with what the ledger alone knows:
+        which splits it has booked and since when it is this stock (`Basis`)."""
+        return {sym: (float(s.avg_cost), s.opened, s.parts, Basis(
+            s.known, tuple(s.splits), s.moved, tuple((d, q / s.qty) for d, q in self.traded.get((st, sym), ())
+                                                     if d and s.known and d > s.known)))
+                for (st, sym), s in self.sleeves.items() if st == strategy and s.qty > 1e-9}
+
     def holders(self, symbol: str) -> list[Sleeve]:
         return [s for (_, sym), s in self.sleeves.items() if sym == symbol and s.qty > 0]
 
@@ -252,6 +276,8 @@ class Ledger:
             s.mark = float(e["mark"])
         s.realized += float(e.get("realized") or 0.0)
         s.parts = e.get("parts") or s.parts
+        if b.closes and s.known is not None:  # E26-2: a takeover's book is in the shares of its last close
+            s.known = max(s.known, b.closes[-1].session)
         if e.get("dividends"):
             s.dividends += float(e["dividends"])
 
@@ -420,6 +446,11 @@ class Ledger:
         b.splits.setdefault(e["symbol"], []).append({
             "on": on, "ratio": ratio, "cil": float(e["price"]) if whole_cash else None,
             "exact": sum(b.split_exact(s, on, ratio) for s in b.holders(e["symbol"]))})
+        for s in b.holders(e["symbol"]):
+            if s.known is not None and on > s.known:
+                s.splits.append((on, ratio))
+            if s.moved is not None and on > s.moved["on"]:
+                s.moved = {**s.moved, **{k: s.moved[k] / ratio for k in ("peak", "base") if s.moved[k] is not None}}
         if e.get("whole") and e.get("price") is not None:
             self._split_whole(b, e, ratio, on)
             return
@@ -569,7 +600,7 @@ class Ledger:
             return
         for (strategy, sym) in [k for k in b.sleeves if k[1] == old]:
             s = b.sleeves.pop((strategy, sym))
-            s.symbol = new
+            s.symbol, s.was = new, (*s.was, old)
             have = b.sleeves.get((strategy, new))
             if have is None:
                 b.sleeves[(strategy, new)] = s
@@ -578,6 +609,27 @@ class Ledger:
                 have.cost += s.cost
                 have.dividends += s.dividends
                 have.realized += s.realized
+
+    @staticmethod
+    def _moved(b: Book, s: Sleeve, on: str, ratio: float) -> dict:
+        """What the owner's exits carry over a stock merger (addenda/price_exits.md, Amendment 3), in the acquirer's
+        shares: `on` its day, `peak` the old stock's highest close since the buy (or since a stop sold a part), `base`
+        its close of the session of that part sale. From the closes this book has; None where it has none."""
+        part = (s.parts or {}).get("stop")
+        since, names, before = part or s.opened or "", {s.symbol, *s.was}, s.moved or {}
+        marks: dict[str, float] = {}
+        for c in b.closes:
+            if since <= c.session < on and c.session >= before.get("on", ""):
+                for p in c.positions:
+                    if p["strategy"] == s.strategy and p["symbol"] in names and p.get("priced"):
+                        later = math.prod(r for ex, r in s.splits if ex > c.session)
+                        marks[c.session] = float(p["mark"]) / later
+        base = marks.get(part) if part else None
+        peaks = list(marks.values())
+        if since < before.get("on", ""):  # a second merger of the same holding
+            base = before["base"]
+            peaks += [before["peak"]] if before["peak"] is not None else []
+        return {"on": on, "peak": max(peaks) / ratio if peaks else None, "base": base / ratio if base else None}
 
     def _stock_merger(self, b: Book, e: dict) -> None:
         """#856: the acquired company's sleeves become the acquirer's, in the venue's whole shares."""
@@ -604,7 +656,11 @@ class Ledger:
             mark = s.mark / ratio if s.mark is not None else None
             have = b.sleeves.get((s.strategy, new))
             if have is None:
+                on = str(e["ex_date"])[:10]
+                s.moved = self._moved(b, s, on, ratio)
                 s.symbol, s.qty, s.mark = new, qty * w, mark
+                s.known, s.was = on, ()
+                s.splits = [(x["on"], x["ratio"]) for x in b.splits.get(new, ()) if x["on"] > on]
                 b.sleeves[(s.strategy, new)] = s
             else:
                 have.qty += qty * w
@@ -686,7 +742,9 @@ class Ledger:
     def _sleeve(b: Book, strategy: str, symbol: str, session: str | None) -> Sleeve:
         key = (strategy, symbol)
         if key not in b.sleeves:
-            b.sleeves[key] = Sleeve(strategy, symbol, opened=session)
+            known = None if session is None else str(session)[:10]
+            b.sleeves[key] = Sleeve(strategy, symbol, opened=session, known=known, splits=[
+                (x["on"], x["ratio"]) for x in b.splits.get(symbol, ()) if known is not None and x["on"] > known])
         return b.sleeves[key]
 
     @staticmethod

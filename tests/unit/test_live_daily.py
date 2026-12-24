@@ -84,8 +84,7 @@ class SimAccount:
         return {s: (sl.qty, sl.mark) for (st, s), sl in self.book.sleeves.items() if st == strategy and sl.qty > 0}
 
     def lots(self, strategy):  # as EngineAccount.lots
-        return {s: (float(sl.avg_cost), sl.opened, sl.parts) for (st, s), sl in self.book.sleeves.items()
-                if st == strategy and sl.qty > 1e-9}
+        return self.book.lots(strategy)
 
     def past(self, strategy):  # as EngineAccount.past
         return past_of(self.book, strategy)
