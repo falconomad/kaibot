@@ -65,6 +65,9 @@ export function useWhileOpen<A extends unknown[]>(go: (...a: A) => void) {
   return (...a: A) => { if (open.current) now.current(...a); };
 }
 
+/** The starts whose answer never came. Outside the page, like `lastingKeys`: leaving the page does not settle them. */
+const unanswered = new Set<string>();
+
 export function useProfileStart(whenDone: () => void) {
   const onDone = useWhileOpen(whenDone);
   const qc = useQueryClient();
@@ -95,7 +98,6 @@ export function useProfileStart(whenDone: () => void) {
     setPot(Math.min(100000, Math.max(1000, from)));
   }, [from, set]);
 
-  const open = useRef(new Set<string>()); // the starts whose answer never came
   const start = useMutation({
     mutationFn: async (v: StartIntent) => {
       const settings = onlyAllowed(v.kind, v.settings);
@@ -125,13 +127,13 @@ export function useProfileStart(whenDone: () => void) {
       } catch (e) {
         // a press without an answer may have started the run: a later no for the same start does not say that it was not
         const no = refusedBy(e), k = JSON.stringify([v.role, intent]);
-        if (mayHaveArrived(e)) open.current.add(k);
-        throw no && !open.current.has(k) ? refusal(profileErrorWords(e)) : new Error(profileErrorWords(e));
+        if (mayHaveArrived(e)) unanswered.add(k);
+        throw no && !unanswered.has(k) ? refusal(profileErrorWords(e)) : new Error(profileErrorWords(e));
       }
     },
     onSuccess: (_r, v) => {
       const intent = { kind: v.kind, settings: onlyAllowed(v.kind, v.settings), amount: v.amount, profile: v.profileId ?? null } as Record<string, unknown>;
-      open.current.delete(JSON.stringify([v.role, intent]));
+      unanswered.delete(JSON.stringify([v.role, intent]));
       keys.done("new_run", intent); keys.done("profile_save", { ...intent, role: v.role }); keys.done("side_start", intent);
       void qc.invalidateQueries();
       onDone();
