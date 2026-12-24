@@ -109,7 +109,7 @@ Found by the audit of 24 Dec 2026. No level or default changes. The part sales o
     trusted, the ledger's or the list's: both come from Alpaca's own record. A wrong one moves the level by less than a
     fifth, and the stop stays on.
 - **Not judged is said.** Every evening a warning names the stock. The second evening in a row that the prices could not judge a
-  holding's own exits (a split as above, daily prices that failed the check, or no close that day) is an alarm to the
+  holding's own exits (a split as above, daily prices that failed the check, no close that day, or no prices for the stock at all) is an alarm to the
   owner, `stop_not_judged`, once for as long as it lasts. The longest time held, a weak market, the rule's own sales, halts
   and fail-safes are not held back by a split.
 - **An exit judged before a split was booked** that was already in that evening's price is not sent. It is judged again the
@@ -125,7 +125,20 @@ Found by the audit of 24 Dec 2026. No level or default changes. The part sales o
   the send, that sale is not sent; the record of corporate actions the send has loaded starts with the send's own day, so it
   cannot say more. Shares sold between the ex-date and the booking leave the ledger's price paid too low once it is booked.
   A split the ledger books that never happened is believed after the 10 days, and can then sell wrongly.
-- **A new ticker** changes nothing.
+- **A new ticker** changes nothing while the evening's prices have the new name. A stock they do not have (a new ticker not
+  taken over yet, a merger into a company outside the list) cannot be judged by any of these exits, nor by the longest time
+  held: it is "not judged" as above (warning, then the alarm; a rule whose only such setting is the longest time held gets none)
+  and the rule's next decision sells it.
 - **A spin-off** (unchanged): part of the price paid moves to the new shares once they are booked, so the stop loss goes by what
   is left. The highest close is on one share basis for splits only: the parent's fall on that day counts, as a dividend's
   does, and can reach the trailing stop.
+
+## Amendment 4 (24 Dec 2026, before any run): a part sale the broker never took
+
+Found by the audit of 24 Dec 2026. No level or default changes. The part sales of `sell_parts_limits.md` follow it.
+
+- **A part sale that was planned but never taken by the broker** (refused or rate limited at every try, or the engine
+  stopped before its first order) goes out in the next session, as a missed window does under Amendment 2: once, of the
+  shares held then, and again the session after while it is refused. A whole sale of the stock wins, and of two parts the
+  larger. It is judged anew that evening instead when the broker took any order of it, filled or not (an order without a
+  clear answer counts as taken), or when a split of the stock was booked since.

@@ -69,8 +69,8 @@ export function levelsView(run: Run, overview: Overview | undefined, current: Le
       return { key: k, name: LEVELS[k].name, current: cur, rows: [["Most invested", `${cap}%`], ["Most in one stock", `${b.namePct}%`], ["Stocks", String(b.names)], ["One sector", `${b.sectorPct}%`], ["Ends at", `${end}% below peak`]] as [string, string][] };
     }),
     now: line ? `This run now: ${line.drawdownPct < 0.05 ? "at its peak" : `${Number(line.drawdownPct.toFixed(1))}% below its peak`}, ends at ${Number(line.endPct.toFixed(1))}% below its peak (${NAME}'s own figure).` : null,
-    lead: "What each level allows the rule that trades now: it buys the strongest stocks of the S&P 500 and holds them overnight, for weeks. You change the level on the",
-    foot: `${NAME} enforces these itself; the dashboard only shows them. The rule holds stocks overnight and for weeks. No level sells short or borrows: at most the whole pot is invested, and at least ${BOOK_LEVELS.aggressive.cashPct}% stays in cash. At its end line, that far below the pot's peak, ${NAME} sells everything and the run buys nothing more.`,
+    lead: "What each level allows the standard rule: it buys the strongest stocks of the S&P 500 and holds them overnight, for weeks. A rule of your own can have its own limits. You change the level on the",
+    foot: `${NAME} enforces these itself; the dashboard only shows them. The standard rule holds stocks overnight and for weeks. No level sells short or borrows: at most the whole pot is invested, and at least ${BOOK_LEVELS.aggressive.cashPct}% stays in cash. At its end line, that far below the pot's peak, ${NAME} sells everything and the run buys nothing more.`,
   };
 }
 export const THEME_WORDS = { title: "Theme", text: "System follows your device. Kept on this device.", label: { system: "System", dark: "Dark", light: "Light" } } as const;

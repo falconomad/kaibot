@@ -10,6 +10,7 @@ import { ExperimentScreen } from "../rules/ExperimentScreen";
 import { ListsScreen } from "../rules/ListsScreen";
 import { RuleScreen } from "../rules/RuleScreen";
 import { RulesScreen } from "../rules/RulesScreen";
+import builderCaps from "../../tools/shots/builder_caps.json";
 import { overview } from "../testkit/fixtures";
 import { draw, makeFrame } from "../testkit/render";
 import { valueAt } from "../ui/Slider";
@@ -160,7 +161,7 @@ test("the paper experiment, a lost answer: it may have arrived, and the rule is 
 test("change level: choosing sends nothing; the button names the change and sends one set_level with one key", async () => {
   server.__answers.kb_command = { queued: true };
   await draw(<CurrentRuleScreen />, { frame: makeFrame(overview({ segments: [] } as never)) });
-  await fireEvent.press(screen.getByRole("button", { name: "Change level" }));
+  await fireEvent.press(await screen.findByRole("button", { name: "Change level" }));
   expect(screen.getByRole("button", { name: "Choose another level" })).toBeDisabled();
   const steady = screen.getAllByRole("radio").find((r) => !/Current/.test(r.props.accessibilityLabel))!;
   await fireEvent.press(steady);
@@ -173,7 +174,7 @@ const LOST = { message: "TypeError: Network request failed", code: "" }, MAYBE =
 test.each([["lost", LOST, MAYBE], ["refused", { message: "this run has ended", code: "55000" }, "Not sent: this run has ended."]])("change level, %s: \"not sent\" only when the server refused", async (_n, e, words) => {
   server.__answers.kb_command = () => { throw e; };
   await draw(<CurrentRuleScreen />, { frame: makeFrame(overview({ segments: [] } as never)) });
-  await fireEvent.press(screen.getByRole("button", { name: "Change level" }));
+  await fireEvent.press(await screen.findByRole("button", { name: "Change level" }));
   await fireEvent.press(screen.getAllByRole("radio").find((r) => !/Current/.test(r.props.accessibilityLabel))!);
   await fireEvent.press(screen.getByRole("button", { name: /^(Change to|End the rule)/ }));
   expect(await screen.findByText(words)).toBeTruthy();
@@ -190,7 +191,7 @@ test.each([["lost", LOST, MAYBE, 2], ["refused", { message: "a retired rule stay
 test("halted: the level cannot be changed, and it says why", async () => {
   const f = makeFrame(overview({ segments: [] } as never));
   await draw(<CurrentRuleScreen />, { frame: { ...f, ctx: { ...f.ctx, red: ["Daily loss limit"] } } });
-  expect(screen.getByRole("button", { name: "Change level" })).toBeDisabled();
+  expect(await screen.findByRole("button", { name: "Change level" })).toBeDisabled();
   expect(screen.getByText("Change level waits until the problem above is cleared.")).toBeTruthy();
   await fireEvent.press(screen.getByRole("button", { name: /No level change until this is cleared/ }));
   expect(router.navigate).toHaveBeenCalledWith("/safety");
@@ -259,4 +260,68 @@ test("a slider's value under the finger stays inside its own range", () => {
   expect(valueAt(16, 332, 1, 100, 5, 30)).toBe(5);
   expect(valueAt(316, 332, 1, 100, 5, 30)).toBe(30);
   expect(valueAt(166, 332, 0, 100, 0, 100)).toBe(50);
+});
+
+describe("audit 8 round 12: whose rule the current rule's page describes", () => {
+  const ran = (kind: string, settings: object, off = false) => ({ run_id: 7, profile: { id: 8, kind, name: "Calm risers", archived: false, started_version: 1, current_version: 2, pending: true, current: { settings, effective: settings, nets_off: [], market_filter_off: off } } });
+  const beat = (rule: object) => ({ heartbeat: [{ process: "engine", ts: new Date().toISOString(), detail: { state: "trading", multi_day: { book: "open", rules: { own_rule: { retired: false, exit: "target_list", ...rule } } } } }] });
+  test("until it is known, a skeleton and nothing of the standard rule", async () => {
+    server.__answers.kb_run_profile = () => new Promise(() => {});
+    await draw(<CurrentRuleScreen />, { frame: makeFrame() });
+    expect(screen.getByLabelText("Loading the rule")).toBeTruthy();
+    for (const s of ["Trend momentum", "Up to 30", "Evidence", "Other rules tested", "What kaibo decides, not you"]) expect(screen.queryByText(s)).toBeNull();
+  });
+  test("a Custom run: its own name, steps and limits, a way to its own page, and the level can still be changed", async () => {
+    server.__answers.kb_profile_capabilities = builderCaps;
+    server.__answers.kb_run_profile = ran("custom", { rule: "own_rule", schedule: "monthly", max_names: 12, max_name_pct: 15, run_end_pct: 30 });
+    await draw(<CurrentRuleScreen />, { frame: makeFrame(overview({ segments: [], ...beat({ rhythm: "monthly", next_fill: "2099-01-07" }) } as never)) });
+    expect(await screen.findByRole("header", { name: "Calm risers" })).toBeTruthy();
+    for (const s of ["Up to 12", "Monthly", "Stop loss", "Its record", /^No stock above 15% · no sector above \d+%$/]) expect(screen.getByText(s)).toBeTruthy();
+    expect(screen.getByText(/^Wed 7 Jan 2099/)).toBeTruthy();
+    for (const s of ["Trend momentum", "Weekly", "Ideas tested", "Other rules tested", "What kaibo decides, not you"]) expect(screen.queryByText(s)).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Change level" }));
+    expect(screen.getAllByText("No stock above 15%. Ends the rule at 30% below the peak.")).toHaveLength(3);
+    await fireEvent.press(screen.getByRole("link", { name: /^Its own page/ }));
+    expect(router.push).toHaveBeenCalledWith("/profiles/custom/8");
+  });
+  test("Flexible with the market filter off claims no filter", async () => {
+    server.__answers.kb_run_profile = ran("flexible", { market_filter: false }, true);
+    await draw(<CurrentRuleScreen />, { frame: makeFrame() });
+    expect(await screen.findByRole("header", { name: "Trend momentum" })).toBeTruthy();
+    expect(screen.getByText(/^Off in this run/)).toBeTruthy(); expect(screen.queryByText(/buys nothing new, keeps/)).toBeNull();
+  });
+});
+describe("audit 8 round 12: a list saved late", () => {
+  /** The save waits until `answer`; the list is stored then. */
+  const held = () => { let go = () => {}; const wait = new Promise<void>((r) => { go = r; });
+    server.__answers.kb_check_ticker = (a: { p_symbol: string }) => ({ symbol: a.p_symbol, status: "accepted", reason: null, etf: null, in_catalogue: true, name: null });
+    server.__answers.kb_save_ticker_list = async (a: { p_name: string; p_symbols: string[] }) => { await wait; const l = server.__answers.kb_ticker_lists as { lists: object[] };
+      server.__answers.kb_ticker_lists = { ...l, lists: [...l.lists, { name: a.p_name, updated_at: null, symbols: a.p_symbols }] }; return { ok: true }; };
+    return () => act(async () => { go(); await new Promise((r) => setTimeout(r, 30)); }); };
+  const row = (n: string) => screen.findByRole("button", { name: new RegExp(`^${n}\\. `) });
+  test("a theme's list opens only while the themes are still looked at", async () => {
+    serve([]); const answer = held(); route.params = { themes: "1" };
+    await draw(<ListsScreen />, { frame: makeFrame() });
+    await fireEvent.press(await screen.findByRole("button", { name: /^Hyperscalers/ }));
+    await fireEvent.press(screen.getByRole("button", { name: "Add to my pick" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Done" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Save as a list" }));
+    await fireEvent.press(screen.getByRole("tab", { name: "My lists" }));
+    await fireEvent.press(await row("Chips"));
+    await answer();
+    expect(sent("kb_save_ticker_list")).toHaveLength(1);
+    expect(screen.getByRole("header", { name: "Chips" })).toBeTruthy();
+  });
+  test("renamed, left, changed before the save landed: the list of the old name opens as it is", async () => {
+    serve([]); const answer = held();
+    await draw(<ListsScreen />, { frame: makeFrame() });
+    await fireEvent.press(await row("Chips"));
+    await fireEvent.changeText(await screen.findByLabelText("List name"), "Chips two");
+    await fireEvent.press(screen.getByRole("button", { name: "Save changes" }));
+    await fireEvent.changeText(screen.getByLabelText("List name"), "Chips three");
+    await fireEvent.press(screen.getByRole("link", { name: "Back to My lists" }));
+    await answer();
+    await fireEvent.press(await row("Chips"));
+    expect(screen.getByLabelText("List name").props.value).toBe("Chips");
+  });
 });

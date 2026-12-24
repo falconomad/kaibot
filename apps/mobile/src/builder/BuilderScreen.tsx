@@ -9,6 +9,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type ScrollViewInstance, View } from "react-native";
 import { newKey } from "@kaibot/shared/intentkey";
 import { editKey } from "@kaibot/shared/profiles/builder/drafts";
+import { RULE_GONE, ruleGone } from "@kaibot/shared/profiles/errors";
 import { ICONS, STEPS } from "@kaibot/shared/profiles/builder/model";
 import { RULES_HOME, draftPath, savedPath } from "@kaibot/shared/profiles/builder/paths";
 import { useBuilder, useBuilderCapsQuery } from "@kaibot/shared/profiles/builder/useBuilder";
@@ -28,7 +29,7 @@ import { Screen } from "../ui/Screen";
 import { Skeleton } from "../ui/Skeleton";
 import { ErrorState } from "../ui/States";
 import { T } from "../ui/Text";
-import { useBackCloses } from "../ui/platform";
+import { useBackCloses, useWhenShown } from "../ui/platform";
 import { AllSteps, NetWord, StepRows, Would } from "./Frame";
 import { Cap, Card, HueOf, Rows, stepHue } from "./Parts";
 import { AddSignal, BuyingStep, ChecksStep, LossStep, MarketStep, NetsOffCard, NetsStep, ProfitStep, SignalsStep, SizeStep, StopStep, TestStep } from "./Steps";
@@ -49,6 +50,7 @@ export function useSavedRule(): { id: number; wait: ReactNode; p: null } | { id:
   const none = (wait: ReactNode) => ({ id, wait, p: null });
   if (!ok) return none(<Plain><T accessibilityRole="alert">This rule does not exist.</T></Plain>);
   if (q.isPending) return none(<Skeleton variant="detail" what="the rule" />);
+  if (ruleGone(q.error) && !q.data) return none(<Plain><T accessibilityRole="alert">{RULE_GONE}</T></Plain>);
   if (q.isError && !q.data) return none(<ErrorState what="The rule" error={q.error} retry={() => { void q.refetch(); }} />);
   if (!q.data) return none(<Missing />);
   if (q.data.kind !== "custom") return none(<Plain><T>{`${q.data.name} is not a rule of your own: its settings are set on its own page.`}</T></Plain>);
@@ -73,7 +75,7 @@ function Builder({ caps, draftKey, saved: now }: { caps: Capabilities; draftKey:
   const t = useTheme(), p = useLocalSearchParams<{ s?: string; add?: string }>(), top = useRef<ScrollViewInstance>(null);
   const x = useBuilder({ caps, draftKey, now, s: p.s ?? null, add: p.add ?? null, wide: false, move: (to) => router.setParams({ s: undefined, add: undefined, ...to }),
     // the pages it was opened from (New rule, the rule's own page) are left behind: back goes to Rules
-    done: (r, mine) => router.dismissTo({ pathname: "/profiles/custom/[id]", params: { id: String(r.id), ...(mine ? { saved: String(r.version) } : {}) } }) });
+    done: useWhenShown((r: { id: number; version: number }, mine: boolean) => router.dismissTo({ pathname: "/profiles/custom/[id]", params: { id: String(r.id), ...(mine ? { saved: String(r.version) } : {}) } })) });
   const { b, c, at, all, adding, step, last, go, busy } = x;
   const where = `${at}${adding}${all}`, was = useRef(where), title = x.title;
   useEffect(() => { if (was.current === where) return; was.current = where; top.current?.scrollTo({ y: 0, animated: false }); say(all || adding ? title : `Step ${at + 1} of ${STEPS.length}: ${title}`); }, [where, all, adding, at, title]);

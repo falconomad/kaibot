@@ -401,6 +401,14 @@ class Nights:
                 out.append(f"{e['type']}: {p.get('why') or p.get('error')}")
         return out
 
+    def unread_through(self, day: str) -> bool:
+        """The night before session `day` drew a fault (held until the owner's word, or late) and its store was not
+        complete by that session's send: the engine cannot read the evening's prices, so it carries no buy."""
+        ev = self.week.days[self.week.days.index(day) - 1]
+        kind = "held" if ev in self.held_over else self.kinds.get(ev, ("normal",))[0]
+        return kind not in ("normal", "lagging") and (
+            ev not in self.complete or self.complete[ev] > self.w.close_of(day) - timedelta(minutes=10))
+
     def judge(self, day: str) -> None:
         """Invariant 17, after session `day` (30 minutes and more after its close)."""
         ev = self.week.days[self.week.days.index(day) - 1]

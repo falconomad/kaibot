@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { NAME } from "../brand/brand";
-import { profileErrorWords } from "./errors";
+import { profileErrorWords, ruleGone } from "./errors";
 import { PK, profilesRpc } from "./rpc";
 import { kindChip } from "./runs";
 import { useSideRuns } from "./side";
@@ -17,6 +17,9 @@ export function inUse(p: Profile, sides: SideRun[]): string | null {
   return null;
 }
 
+/** It is gone already: an earlier press deleted it and its answer was lost on the way, or it was deleted on another device. */
+const gone = (e: unknown) => { if (ruleGone(e)) return true; throw e; };
+
 export function useProfileList() {
   const q = useQuery({ queryKey: PK.list, queryFn: profilesRpc.list, retry: false, staleTime: 60_000 });
   const caps = useQuery({ queryKey: PK.caps, queryFn: profilesRpc.capabilities, retry: false, staleTime: 300_000 });
@@ -27,7 +30,7 @@ export function useProfileList() {
   const qc = useQueryClient();
   const out = useRef(false); // sent and not answered yet: a second tap sends nothing; released also when the page rests (phones)
   const del = useMutation({
-    mutationFn: async (p: Profile) => { if (!await profilesRpc.remove(p.id)) throw refusal(`deleting arrives with the next ${NAME} release`); },
+    mutationFn: async (p: Profile) => { if (!await profilesRpc.remove(p.id).catch(gone)) throw refusal(`deleting arrives with the next ${NAME} release`); },
     onSuccess: async (_d, p) => {
       setDone(`"${p.name}" is deleted. Its past runs and results stay.`);
       close();

@@ -25,6 +25,7 @@ import { ResultChart } from "../../components/ResultChart";
 import { Missing, SaveLine } from "../custom/parts";
 import { profileKey } from "../custom/useCaps";
 import { profilesRpc } from "../custom/profilesRpc";
+import { RULE_GONE, ruleGone } from "../errors";
 import { StartCustom } from "../custom/StartCustom";
 import { useLists } from "../custom/useUniverse";
 import { useLayout } from "../../lib/useLayout";
@@ -44,6 +45,7 @@ export function SavedRule() {
   if (!ok) return <section className="card" role="alert">This rule does not exist.</section>;
   if (caps.wait) return caps.wait;
   if (prof.isPending) return <Skeleton />;
+  if (ruleGone(prof.error) && !prof.data) return <section className="card" role="alert">{RULE_GONE}</section>;
   if (prof.isError && !prof.data) return <ErrorState what="The rule" error={prof.error} retry={() => void prof.refetch()} />;
   if (!prof.data) return <Missing />;
   if (prof.data.kind !== "custom") return <section className="card" role="status">{prof.data.name} is not a rule of your own: its settings are set on its own page.</section>;
@@ -77,7 +79,7 @@ function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
   return (
     <div className="bld bld-page">
       <Back to={RULES_HOME} label="Rules"><h1 className="page-title">{p.name}</h1></Back>
-      <SaveLine state={just ? { kind: "saved", version: just, changed: true } : { kind: "idle" }} tests={hasTest(caps) ? testOn(caps, eff) : undefined} />
+      <SaveLine state={just === p.version ? { kind: "saved", version: just, changed: true } : { kind: "idle" }} tests={hasTest(caps) ? testOn(caps, eff) : undefined} />
       <p className="bld-line bld-state"><span className="muted">{main ? "Running on paper" : side ? "On paper beside the main run" : "Not started"} · version {p.version}</span><NetWord off={off} /></p>
       {unused && <p className="bld-note muted">{unused}</p>}
       <div className="bld-acts">

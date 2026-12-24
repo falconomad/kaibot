@@ -14,6 +14,7 @@
 import { AuthClient } from "@supabase/auth-js";
 import { PostgrestClient } from "@supabase/postgrest-js";
 import type { RealtimeClient } from "@supabase/realtime-js";
+import { givenUp } from "./writes";
 import type { FunctionsClient, FunctionInvokeOptions, FunctionsResponse } from "@supabase/functions-js";
 
 export type { Session } from "@supabase/auth-js";
@@ -48,7 +49,7 @@ export function createClient(supabaseUrl: string, supabaseKey: string) {
   const sessionToken = async () => (await auth.getSession()).data.session?.access_token ?? null;
   const authed = (inner: typeof fetch): typeof fetch => async (input, init) => {
     const token = await sessionToken();
-    if (init?.signal?.aborted) throw new DOMException("given up while the sign-in was renewed", "AbortError"); // lib/writes.ts
+    if (givenUp(init?.signal)) throw new DOMException("given up while the sign-in was renewed", "AbortError"); // lib/writes.ts
     const headers = new Headers(init?.headers);
     if (!headers.has("apikey")) headers.set("apikey", supabaseKey);
     if (!headers.has("Authorization")) headers.set("Authorization", `Bearer ${token ?? supabaseKey}`);

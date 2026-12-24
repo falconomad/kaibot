@@ -4,7 +4,7 @@
 // before profiles: that is exactly what kaibo default is. One idempotency key per intent (W6-2, #1576).
 import { NAME } from "../brand/brand";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type Level } from "../lib/api";
 import { lastingKeys } from "../lib/intentkey";
 import { holding, pendingNewRun, runInProgress } from "../lib/startover";
@@ -54,7 +54,17 @@ export function freeName(base: string, list: readonly Profile[]): string {
 /** Whether side runs exist on this server (#1910 sets `side_runs: true`). */
 export const sideRunsLive = (caps: Capabilities | null | undefined) => caps?.side_runs === true;
 
-export function useProfileStart(onDone: () => void) {
+/** `go`, but only while the page is still open: a late answer never takes the owner away from where they went meanwhile. It
+ *  is the page's latest `go`, not the one of the press. */
+export function useWhileOpen<A extends unknown[]>(go: (...a: A) => void) {
+  const open = useRef(true), now = useRef(go);
+  now.current = go;
+  useEffect(() => { open.current = true; return () => { open.current = false; }; }, []);
+  return (...a: A) => { if (open.current) now.current(...a); };
+}
+
+export function useProfileStart(whenDone: () => void) {
+  const onDone = useWhileOpen(whenDone);
   const qc = useQueryClient();
   const caps = useQuery({ queryKey: PK.caps, queryFn: profilesRpc.capabilities, retry: false, staleTime: 300_000 });
   const runs = useQuery({ queryKey: ["runs"], queryFn: api.runs, retry: false });

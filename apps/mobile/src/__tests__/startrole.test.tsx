@@ -1,6 +1,6 @@
 // The start question on the phone, as on the web (StartRole.dom.test.tsx): side run or main run is her visible choice when
 // both are possible, the button names what is sent, and no main run starts while it is not known what it would sell.
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { StartSheet } from "../custom/parts";
 import { StartScreen } from "../profiles/StartScreen";
 import caps from "../../tools/shots/profile_caps.json";
@@ -9,6 +9,7 @@ import { draw } from "../testkit/render";
 import { api, optionalRpc } from "../webapi";
 
 jest.mock("../webapi", () => ({ api: { runs: jest.fn(), book: jest.fn(async () => ({ session: "2026-12-10", positions: [{ symbol: "NVDA", qty: 1, value: 1000 }], invested: 1000, cash: 9000, equity: 10000 })), health: jest.fn(async () => ({ pending_commands: [] })), newRun: jest.fn() }, optionalRpc: jest.fn() }));
+const { router, __route } = jest.requireMock("expo-router");
 const rpc = optionalRpc as jest.Mock, runs = api.runs as jest.Mock;
 let answers: Record<string, unknown>;
 beforeEach(() => {
@@ -76,4 +77,23 @@ test("the runs can't be read: no main run, said in words, with Try again; then t
   expect(await screen.findByText(/ends that run for good/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: /^Start as the main run · \$/ })).toBeNull();
   expect(sent("kb_new_run")).toHaveLength(0);
+});
+
+test.each(["default", "custom"] as const)("%s: the owner is on another tab when the start is answered: Home opens on the return, not before", async (kind) => {
+  let answer = () => {};
+  answers.kb_side_run_start = new Promise((r) => { answer = () => r({ id: 3 }); });
+  await open(kind);
+  await waitFor(() => expect(radio("Side run")).toBeEnabled());
+  await fireEvent.press(radio("Side run"));
+  await waitFor(() => expect(go()).toBeEnabled());
+  router.replace.mockClear();
+  await fireEvent.press(go());
+  await waitFor(() => expect(sent("kb_side_run_start")).toHaveLength(1));
+  __route.focused = false;
+  try {
+    await act(async () => { answer(); await new Promise((r) => setTimeout(r, 20)); });
+    expect(router.replace).not.toHaveBeenCalled();
+    await act(async () => { __route.focus(); });
+    expect(router.replace).toHaveBeenCalledWith("/");
+  } finally { __route.focused = true; }
 });

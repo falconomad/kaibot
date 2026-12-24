@@ -67,7 +67,7 @@ export const GROUPS: NetGroup[] = [
   ] },
   { id: "nets", title: "Safety nets", rows: [
     { key: "net_failsafe_stops", name: "Emergency stops", // failsafe.wants_stop and migration 0094 (#1539): a rule pre-registered without stop orders gets no emergency stop
-      sentence: `If ${NAME} goes quiet, a stop order goes under stocks whose rule was tested with stop orders. Trend momentum was not: it sells by its list, so its stocks get none.`,
+      sentence: `If ${NAME} goes quiet, a stop order goes under stocks whose rule was tested with stop orders. The standard rule was not: it sells by its list, so its stocks get none.`,
       value: fixed("not used"), shield: false, unused: "This rule uses no stops", risk: `A rule with stop orders would have nothing under its stocks while ${NAME} is quiet.` },
     { key: "net_watchdog", name: "Backup guard", sentence: `A separate process watches ${NAME} and acts if it goes quiet.`, value: fixed("on"), shield: true, mainOnly: true,
       risk: `Nobody acts if ${NAME} freezes during the day until the last-resort stop, 4 minutes before the close.` },

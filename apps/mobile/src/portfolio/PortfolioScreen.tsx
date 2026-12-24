@@ -7,10 +7,9 @@ import { View } from "react-native";
 import { findExperiment, experimentTag } from "@kaibot/shared/experiment";
 import { exitText, ruleName } from "@kaibot/shared/explain";
 import { R, money, pct, shares, signedMoney } from "@kaibot/shared/fmt";
-import { BOOK_LEVELS } from "@kaibot/shared/model";
 import { lineText } from "@kaibot/shared/multiday";
 import { carryHoldText } from "@kaibot/shared/plantoday";
-import { NO_TRADES, type Open, PHONE_SORTS, type PhoneSort, TRADES_PAGE, byDay, cashLine, closedDay, closedWhy, countWords, experimentNotes, dayListHidden, openKey, limitsLine, openRowWords, pagerText, phoneOrder, secOf, stockName } from "@kaibot/shared/portfolioview";
+import { NO_TRADES, type Open, PHONE_SORTS, type PhoneSort, TRADES_PAGE, byDay, cashLine, closedDay, closedWhy, countWords, experimentNotes, dayListHidden, openKey, openRowWords, pagerText, phoneOrder, secOf, stockName } from "@kaibot/shared/portfolioview";
 import type { Trade } from "@kaibot/shared/types";
 import { inFilter } from "@kaibot/shared/ring";
 import { usePortfolio } from "@kaibot/shared/usePortfolio";
@@ -44,7 +43,7 @@ export function PortfolioScreen() {
 }
 
 function Portfolio() {
-  const t = useTheme(), { run, overview } = useRunCtx(), { show } = useLocalSearchParams<{ show?: string }>(), tab = show === "closed" ? "closed" : "open";
+  const t = useTheme(), { run, overview, stops } = useRunCtx(), { show } = useLocalSearchParams<{ show?: string }>(), tab = show === "closed" ? "closed" : "open";
   const [page, setPage] = useState(0), [order, setOrder] = useState<PhoneSort>("value"), [only, setOnly] = useState<string | null>(null);
   // the sheet keeps what it shows while it slides away
   const [sheet, setSheet] = useState<Open | Trade | null>(null), [up, setUp] = useState(false), [sorting, setSorting] = useState(false);
@@ -72,7 +71,7 @@ function Portfolio() {
         {held && <ExtendedPot v={v.ext} />}
         {v.line && <T tone={v.line.ended ? "down" : "text2"}>{lineText(v.line)}</T>}
         {/* only of a pot and a book that were read: all cash is a ring too, before the first booked close there is none */}
-        {!v.showClosed && v.countKnown && pot !== null && pot > 0 && <ErrorBoundary name="Pot ring"><PotRing stocks={open.map((o) => ({ symbol: o.symbol, value: o.value, sector: secOf(o) }))} cash={Math.max(0, pot - invested)} pot={pot} limit={run.level ? BOOK_LEVELS[run.level].sectorPct : null} note={b?.session ? limitsLine(b, run.level) : null} only={only} onOnly={setOnly} /></ErrorBoundary>}
+        {!v.showClosed && v.countKnown && pot !== null && pot > 0 && <ErrorBoundary name="Pot ring"><PotRing stocks={open.map((o) => ({ symbol: o.symbol, value: o.value, sector: secOf(o) }))} cash={Math.max(0, pot - invested)} pot={pot} limit={v.sectorLimit} note={v.limits} only={only} onOnly={setOnly} /></ErrorBoundary>}
       </View>
       {v.showClosed ? <Closed v={v} page={page} setPage={setPage} onOpen={show1} /> : (
         <>
@@ -97,7 +96,7 @@ function Portfolio() {
       <Sheet open={up && sheet !== null} onClose={close} label={sheet ? stockName(sheet.symbol) : ""} title={sheet ? <View accessible accessibilityRole="header"><T size="lg" weight="600">{stockName(sheet.symbol)}</T><T size="cap" tone="text2">{`${sheet.symbol} · ${"id" in sheet ? ruleName(sheet.strategy) : sheet.kind === "book" ? ruleName(sheet.p.rule) : shares(sheet.p.qty)}`}</T></View> : ""} start={sheet ? <CompanyTile symbol={sheet.symbol} size={44} /> : null} nav={nav} testID="stock-sheet">
         {!sheet ? null : "id" in sheet ? <ClosedSheet key={sheet.id} t={sheet} exp={findExperiment(sheet.strategy, exps)} go={go} />
           : sheet.kind === "day" ? <DaySheet key={sheet.symbol} o={sheet} exps={exps} go={go} />
-          : b ? <BookSheet key={sheet.symbol} o={sheet} b={b} exp={findExperiment(sheet.p.rule, exps)} exits={v.exits} live={v.markNow(sheet.symbol)} go={go} /> : null}
+          : b ? <BookSheet key={sheet.symbol} o={sheet} b={b} exp={findExperiment(sheet.p.rule, exps)} exits={v.exits} prices={stops?.prices} live={v.markNow(sheet.symbol)} go={go} /> : null}
       </Sheet>
     </>
   );

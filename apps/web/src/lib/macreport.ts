@@ -21,6 +21,7 @@ const WHY: Record<string, [string, string?]> = {
     "Check that the Mac is signed in to iCloud Drive with free space, or that the disk is plugged in."],
   runner: ["The research files are missing from the backup: the Mac does not let the nightly job read them.",
     "In Terminal on the Mac, in the project's folder: sudo ./scripts/install_runner.sh --fix-perms --user followed by the research runner's user name. The full line is in the nightly log, daily.log."],
+  archive: ["The backup itself could not be written. The older backups are still there.", "The Mac's disk is probably full: make some room on it."],
   database: ["The copy of the database was not made."],
   prices_held: [`The data vendor changed many past prices at once, so ${NAME} waits for a person to look before it uses them.`],
 };

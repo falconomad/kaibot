@@ -8,6 +8,7 @@ import { Onboarding } from "../pages/Onboarding";
 import { paperRun } from "../pages/testkit";
 import { StartCustom } from "./custom/StartCustom";
 import type { Capabilities } from "./types";
+import { useProfileStart } from "./useStart";
 
 const rec = vi.hoisted(() => ({
   save: vi.fn(async (a: Record<string, unknown>) => ({ id: 9, kind: a.kind, name: a.name, version: 1, settings: a.settings, saved: true })),
@@ -175,4 +176,18 @@ describe("W8-8: the pot is sent as it was typed", () => {
     expect(last().disabled).toBe(true);
     expect(q<HTMLInputElement>("#pf-pot")!.value.replace(/\D/g, "")).toBe(typed.replace(/\D/g, ""));
   });
+});
+
+it("the owner left before the answer came: it takes them nowhere", async () => {
+  const went = vi.fn(), Hook = () => { const s = useProfileStart(went); go = () => s.start.mutate({ kind: "custom", settings: {}, amount: 5000, role: "side" }); return null; };
+  let go = () => {}, answer!: (v: { id: number }) => void;
+  await mount(<Hook />, { seeds: seeds(true) as never });
+  rec.side.mockImplementationOnce(() => new Promise((r) => { answer = r; }));
+  await doing(() => go()); await settle();
+  await unmount();
+  await doing(() => answer({ id: 3 })); await settle();
+  expect(went).not.toHaveBeenCalled();
+  await mount(<Hook />, { seeds: seeds(true) as never });
+  await doing(() => go()); await settle();
+  expect(went).toHaveBeenCalledTimes(1);
 });

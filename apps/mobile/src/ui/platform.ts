@@ -1,7 +1,8 @@
 // Every difference between the two phones, in one place. Screens never ask Platform.OS themselves.
 import * as Haptics from "expo-haptics";
-import { useNavigation } from "expo-router";
-import { useEffect, useRef } from "react";
+import { useFocusEffect, useNavigation } from "expo-router";
+import { useCallback, useEffect, useRef } from "react";
+import { useWhileOpen } from "@kaibot/shared/profiles/useStart";
 import { BackHandler, Platform, type TextStyle, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -48,6 +49,14 @@ export function useBackCloses(open: boolean, close: () => void, busy = false) {
     });
     return () => sub.remove();
   }, [open]);
+}
+
+/** `go`, but only on the page the owner is looking at. A page under another tab stays alive: a late answer waits there until
+ *  the owner is back on it, and never takes them away from where they went. */
+export function useWhenShown<A extends unknown[]>(go: (...a: A) => void) {
+  const page = useNavigation(), run = useRef(useWhileOpen(go)), held = useRef<A | null>(null);
+  useFocusEffect(useCallback(() => { const a = held.current; held.current = null; if (a) run.current(...a); }, []));
+  return (...a: A) => { if (page.isFocused()) run.current(...a); else held.current = a; };
 }
 
 /** A short buzz: `tick` (a slider's stop, a segment), `toggle`, `lock` (a hold that completed), `warn` (a refusal). A phone

@@ -365,6 +365,34 @@ def test_a_stop_that_cannot_be_judged_two_evenings_in_a_row_is_an_alarm_once(dat
     assert held in alarm["stocks"] and alarm["session"] == str(d.day(AT + 1))
 
 
+def test_a_holding_the_evenings_prices_do_not_have_is_said_and_an_alarm_the_second_evening(data, held, tmp_path):
+    """Audit 8 r9: a new ticker or a merger into a company outside the list left the owner's stop off in silence. (On a
+    decision day such a holding is sold.)"""
+    class Unseen(Late):
+        def build(self):
+            super().build()
+            load = self.live.load
+
+            def without(k, now):
+                d = load(k, now)
+                if self.d.day(AT + 1) <= k <= self.d.day(AT + 3):
+                    d = replace(d)
+                    object.__setattr__(d, "_col", {s: j for s, j in d._col.items() if s != held})
+                return d
+            self.live.load = without
+
+    (tmp_path / "a").mkdir()
+    h = Unseen(data, STOP, builder(STOP), tmp_path / "a")
+    h.sym, h.lag = held, 10**6
+    h.build()
+    h.run()
+    decided = {b["session"]: b for *_, b in h.journal.entries(kinds=("md_decision",))}
+    seen = [i for i in range(AT, AT + 6) if held in (decided[str(data.day(i))].get("not_judged") or {})]
+    assert seen == [AT + 1, AT + 2, AT + 3]
+    (alarm,) = [b for k, b in h.events if k == "stop_not_judged"]
+    assert "not in the evening's prices" in alarm["stocks"][held] and alarm["session"] == str(data.day(AT + 2))
+
+
 def test_a_side_run_and_the_replay_agree_over_a_split(fx, monkeypatch):
     d, i0 = fx
     monkeypatch.setattr(sr, "MAX_SESSIONS", 60)

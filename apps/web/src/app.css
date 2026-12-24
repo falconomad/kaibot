@@ -235,6 +235,7 @@ button:where(.primary, .danger:not(.lc-row), .destructive, .btn, .chip-btn, .cha
   box-shadow: var(--press); transition-duration: 0s; }
 @media (forced-colors: active), (prefers-contrast: more) { button:where(.primary, .danger:not(.lc-row), .destructive, .btn, :not([class], [role])), :is(button, a).btn { border: 1px solid; } }
 button:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
+button:is(.primary, .danger, .destructive)[aria-disabled=true] { opacity: 0.45; cursor: not-allowed; } /* sending: keeps the focus */
 button.danger:disabled, button:not([class], [role]):disabled { background-color: var(--surface-2); } /* white on a white card without its shadow */
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-tag); }

@@ -40,16 +40,15 @@ import { ExtendedPot} from "../components/Extended";
 import { FreshNote } from "../components/Fresh";
 import { carryHoldText} from "../lib/plantoday";
 import { type HoldingRow, type SortDir, type SortKey, nearestSell, sectorName, sellShort, sortRows, totals, weightText } from "../lib/holdings";
-import { BOOK_LEVELS } from "../lib/model";
 import { useLayout } from "../lib/useLayout";
-import { DAY_STOPS, NO_TRADES, cashLine, ruleAndPrices, soldLine, soldNewest, type NextOrder, type Open, PHONE_SORTS, type PhoneSort, SOLD_PAGE, TRADES_PAGE, countWords, holdingFacts, nextClose, openKey, limitsLine, openRowWords, pagerText, pctOf, phoneOrder, secOf, dayListHidden, stopWords } from "../lib/portfolioview";
+import { DAY_STOPS, NO_TRADES, cashLine, ruleAndPrices, soldLine, soldNewest, type NextOrder, type Open, PHONE_SORTS, type PhoneSort, SOLD_PAGE, TRADES_PAGE, countWords, holdingFacts, nextClose, openKey, openRowWords, pagerText, pctOf, phoneOrder, secOf, dayListHidden, stopWords } from "../lib/portfolioview";
 import { HOLDING_STOP } from "../lib/stopfacts";
 import { byDay, closedDay, closedWhy, experimentNotes, paidAndNow, stockName, worthWords } from "../lib/portfolioview";
 import { usePortfolio } from "../lib/usePortfolio";
 
 const tone = (v: number | null | undefined) => (!v ? "flat" : v > 0 ? "gain" : "loss");
 export function Positions() {
-  const { run, overview } = useRunCtx();
+  const { run, overview, stops } = useRunCtx();
   const layout = useLayout();
   // page map v6 (#1600): Open and Closed are segments of Portfolio with their own address (/positions?show=closed)
   const [params] = useSearchParams();
@@ -60,7 +59,7 @@ export function Positions() {
   const [order, setOrder] = useState<PhoneSort>("value");
   const [only, setOnly] = useState<string | null>(null);
   const { paper, book, b, mk, ext, closed, exps, current, soldQ, sold, soldLimit, moreSold, line, today, unmatched, hold, notes, orders, exits, open, from,
-    invested, pot, multiRule, expHeld, closedRows, showClosed, countKnown, none, fresh, markNow } = usePortfolio(run, overview, tab, page);
+    invested, pot, multiRule, expHeld, closedRows, showClosed, countKnown, none, fresh, markNow, sectorLimit, limits } = usePortfolio(run, overview, tab, page);
   const openRef = useRef(open);
   openRef.current = open;
   const openSheet = useCallback((key: string) => { const o = openRef.current.find((x) => openKey(x) === key); if (o) setSheet(o); }, []);
@@ -80,7 +79,7 @@ export function Positions() {
     prevLabel: at > 0 ? `Previous: ${shownOpen[at - 1].symbol}` : "Previous", nextLabel: at < shownOpen.length - 1 ? `Next: ${shownOpen[at + 1].symbol}` : "Next" };
   // owner, 22 Dec 2026: the pot as a ring. Only of a pot and a book that were read: all cash is a ring too, day one is none
   const ring = !showClosed && countKnown && pot !== null && pot > 0
-    ? <PotRing stocks={open.map((o) => ({ symbol: o.symbol, value: o.value, sector: secOf(o) }))} cash={Math.max(0, pot - invested)} pot={pot} limit={run.level ? BOOK_LEVELS[run.level].sectorPct : null} note={b?.session ? limitsLine(b, run.level) : null} only={only} onOnly={setOnly} /> : null;
+    ? <PotRing stocks={open.map((o) => ({ symbol: o.symbol, value: o.value, sector: secOf(o) }))} cash={Math.max(0, pot - invested)} pot={pot} limit={sectorLimit} note={limits} only={only} onOnly={setOnly} /> : null;
   const list = open.length ? (
             <>
             {/* #1324: from 761 px a table (pos-table); phones keep the rows (pos-rows) */}
@@ -169,7 +168,7 @@ export function Positions() {
       <Sheet side open={sheet !== null} onClose={() => setSheet(null)} title={sheet ? <span className="sheet-stock"><StockBadge symbol={sheet.symbol} size={44} /><span>{stockName(sheet.symbol)}<small>{sheet.symbol} · {"id" in sheet ? ruleName(sheet.strategy) : sheet.kind === "book" ? ruleName(sheet.p.rule) : shares(sheet.p.qty)}</small></span></span> : ""} nav={sheetNav}>
         {sheet && ("id" in sheet ? <ClosedSheet t={sheet} exp={findExperiment(sheet.strategy, exps)} />
           : sheet.kind === "day" ? <DaySheet o={sheet} exps={exps} />
-          : <BookSheet o={sheet} b={b!} exp={findExperiment(sheet.p.rule, exps)} exits={exits} live={markNow(sheet.symbol)} />)}
+          : <BookSheet o={sheet} b={b!} exp={findExperiment(sheet.p.rule, exps)} exits={exits} prices={stops?.prices} live={markNow(sheet.symbol)} />)}
       </Sheet>
     </>
   );
@@ -281,11 +280,11 @@ function DaySheet({ o, exps }: { o: Extract<Open, { kind: "day" }>; exps: Experi
 
 /** A multi-day holding (the former Holdings page's detail). With `live` (the paper account's price now, lib/marks.ts)
  *  every figure is at that price and the day's change is shown; without it, at the close mark. */
-export function BookSheet({ o, b, exp, exits, live }: { o: Pick<Extract<Open, { kind: "book" }>, "symbol" | "p">; b: Book; exp: Experiment | null;
-  exits?: Record<string, string>; live?: LiveMark | null }) {
+export function BookSheet({ o, b, exp, exits, prices, live }: { o: Pick<Extract<Open, { kind: "book" }>, "symbol" | "p">; b: Book; exp: Experiment | null;
+  exits?: Record<string, string>; /** the rule also sells at a price of its own */ prices?: boolean; live?: LiveMark | null }) {
   const { p } = o;
   const v = holdingView(p, b, live);
-  const stop = stopWords(p, v.stopBelowPct, exits), more = holdingFacts(p, v);
+  const stop = stopWords(p, v.stopBelowPct, exits, prices), more = holdingFacts(p, v);
   const rs = sellWhen(p.sellWhen), near = nearestSell(p.sellWhen);
   return (
     <div className="sp-stack">

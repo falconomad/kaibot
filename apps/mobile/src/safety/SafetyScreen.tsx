@@ -179,15 +179,15 @@ function ThisRun({ loading, part, run, live, profile, failed, overview }: { load
       <SectionHead>This run</SectionHead>
       {loading ? <ListLoading rows={4} label="Loading this run" /> : <ListCard>
         {live && run.level && <ListRow icon="gauge" tone="blue" title={`Level: ${LEVELS[run.level].name}`} sub="Changed on the Rule page" to="/rule" />}
-        {v?.decision && <ListRow icon="cal" tone="cyan" title="Weekly decision" sub={v.decision.line} onPress={() => setSheet("decision")} />}
+        {v?.decision && <ListRow icon="cal" tone="cyan" title={v.decision.head} sub={v.decision.line} onPress={() => setSheet("decision")} />}
         {news && <ListRow icon="eye" tone="violet" title="News check" onPress={() => setSheet("news")}
           sub={<><T size="cap" tone="text2">{v.failing[0] ? failingLine(v.failing[0]) : v.shadow[0] ? `${shadowLine(v.shadow[0])}${v.shadow.length > 1 ? ` · ${ruleName(v.shadow[0].rule)}` : ""}` : ""}</T><T size="cap" tone="text2" weight="600">{NEWS.tag}</T></>} />}
         {run.kind === "paper" && <ListRow icon="sliders" lead={hue && <IconChip icon="sliders" colors={{ c: hue.hue, l: hue.line, t: hue.tint }} tinted />} title={profile ? `Profile: ${profile.chip}` : "Profile"} sub={profile ? profileLine(profile) : failed ? "It could not be read" : "Loading"} to="/settings?s=runs" />}
-        <ListRow icon="trend" tone="violet" title="Rule" sub="Ten-year test and real-money mark" to="/rule" />
+        <ListRow icon="trend" tone="violet" title="Rule" sub="What it does and its record" to="/rule" />
         {part && <ListRow icon="list" title="Technical details" sub="Version, processes, AI cost, halts, log" expanded={tech} onPress={() => setTech(!tech)} testID="technical" />}
       </ListCard>}
       {v?.pending && !overview ? <T size="sm" tone="text2">{v.pending}</T> : null}
-      {v?.decision && <Sheet open={sheet === "decision"} onClose={close} title="Weekly decision"><T>{v.decision.text}</T><KvRows rows={v.decision.rows} /></Sheet>}
+      {v?.decision && <Sheet open={sheet === "decision"} onClose={close} title={v.decision.head}><T>{v.decision.text}</T><KvRows rows={v.decision.rows} /></Sheet>}
       {news && <Sheet open={sheet === "news"} onClose={close} title={NEWS.title}>
         <Tag>{NEWS.tag}</Tag><T>{NEWS.text}</T>
         {v.failing.map((f) => <T key={f.rule} tone="amber">{failingText(f)}</T>)}

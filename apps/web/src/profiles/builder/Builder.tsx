@@ -19,6 +19,7 @@ import { Icon } from "../custom/icons";
 import { Missing, SaveLine } from "../custom/parts";
 import { profileKey, testedWords } from "../custom/useCaps";
 import { profilesRpc } from "../custom/profilesRpc";
+import { RULE_GONE, ruleGone } from "../errors";
 import { TypedConfirm } from "../custom/TypedConfirm";
 import { editKey } from "./drafts";
 import { AllSteps, NetWord, Rail, StepBoard, StepRows, Would } from "./Frame";
@@ -44,6 +45,7 @@ export function EditBuilder() {
   if (caps.wait) return caps.wait;
   if (prof.isPending) return <Skeleton />;
   // a read that fails again keeps what is on the screen: a save without an answer would lose its key with it (W10-2)
+  if (ruleGone(prof.error) && !prof.data) return <section className="card" role="alert">{RULE_GONE}</section>;
   if (prof.isError && !prof.data) return <ErrorState what="The rule" error={prof.error} retry={() => void prof.refetch()} />;
   if (!prof.data) return <Missing />;
   if (prof.data.kind !== "custom") return <section className="card" role="status">{prof.data.name} is not a rule of your own: its settings are set on its own page.</section>;

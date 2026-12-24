@@ -3,6 +3,8 @@
 // trying many addresses from one browser slow. It is a courtesy, not a lock: Supabase Auth's own per-email and per-IP
 // limits stay the real ones (Auth -> Rate Limits), and a script can skip this page.
 
+import { offlineNow } from "./keptsession";
+
 export const ATTEMPT_LIMIT = 5;
 export const ATTEMPT_WINDOW_MS = 15 * 60_000;
 const KEY = "kb:auth-attempts";
@@ -22,6 +24,7 @@ export function takeAttempt(now = Date.now(), store: Store | undefined = globalT
   if (!store) return { ok: true };
   const recent = read(store, now);
   if (recent.length >= ATTEMPT_LIMIT) return { ok: false, waitMs: Math.max(1000, recent[0] + ATTEMPT_WINDOW_MS - now) };
+  if (offlineNow()) return { ok: true }; // nothing goes out, and the page says why: five such presses locked an invited person out
   try { store.setItem(KEY, JSON.stringify([...recent, now])); } catch { /* the limit is a courtesy */ }
   return { ok: true };
 }

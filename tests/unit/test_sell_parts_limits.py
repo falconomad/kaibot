@@ -271,6 +271,24 @@ def test_the_live_path_and_the_replay_agree_and_the_setting_bites(data, tmp_path
         assert any(len(v) > 2 for v in by_day.values())
 
 
+@pytest.mark.parametrize("kw", [{"losing_sales": 2, "stop_loss": 0.05, "max_names": 3},
+                                {"week_loss": 0.01, "stop_loss": 0.03, "max_names": 8}])
+def test_a_postponed_buy_that_no_longer_fits_is_left_out_of_the_replay_too(data, tmp_path, kw):
+    """Audit 8, F2: the replay and the side runs bought what the live path's check for carried buys drops."""
+    s = replace(TREND, size_by="score", **kw)
+    ref, h = live(data, s, tmp_path)
+    left = [(b["session"], sym) for k, b in h.events if k == "multi_day_carry"
+            for sym, why in b["skipped"].items() if why == "above the per-name cap at the last close"]
+    assert left
+    assert not [f for f in ref.fills if f["side"] == "buy" and (str(data.day(f["i"])), f["symbol"]) in left]
+
+
+def test_without_a_pause_nothing_is_carried(data):
+    for which in ("parts", "wait", "orders"):
+        assert reference(data, EVERY[which], builder(EVERY[which])).carried == []
+    assert reference(data, EVERY["week"], builder(EVERY["week"])).carried
+
+
 def test_no_holding_is_sold_in_part_more_than_once_for_each_kind(data):
     ref = reference(data, EVERY["parts"], builder(EVERY["parts"]))
     seen, qty, kinds = {}, {}, set()

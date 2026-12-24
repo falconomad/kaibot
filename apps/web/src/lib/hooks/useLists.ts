@@ -74,6 +74,9 @@ export const SECTORS_AS_OF = (sectorFile as SectorFile).as_of;
 /** The themes the server's config names, else the ones shipped with the app. */
 export const themesOf = (got: unknown): Themes => (got && typeof got === "object" && Object.keys(got).length ? got as Themes : (themesJson as Themes));
 
+/** A new or renamed list whose name another list already has. */
+export const nameTaken = (n: string) => `You already have a list called "${n}". Choose another name, or open that list to change it.`;
+
 type ThemeSave = { kind: "idle" } | { kind: "saving" } | { kind: "error"; text: string };
 export type ListEditor = ReturnType<ReturnType<typeof makeListHooks>["useListEditor"]>;
 
@@ -145,6 +148,8 @@ export function makeListHooks(api: ListsApi, library: () => Promise<Library>) {
     const [del, setDel] = useState<{ kind: "idle" | "confirm" | "busy" } | { kind: "error"; text: string }>({ kind: "idle" });
     // #1015: the tickers of the last save, so the history question is put once for that save
     const [asked, setAsked] = useState<{ at: number; symbols: string[] } | null>(null);
+    // the name of the last save of this list, also when it was changed again meanwhile; null after another was opened
+    const [landed, setLanded] = useState<string | null>(null);
     // B7-12: the last ticker removed, for Undo
     const [removed, setRemoved] = useState<{ item: Item; at: number } | null>(null);
     useEffect(() => {
@@ -154,6 +159,8 @@ export function makeListHooks(api: ListsApi, library: () => Promise<Library>) {
     }, [removed]);
     const [, force] = useState(0);
     const touched = useRef(false);
+    // which opening of a list this is, the changes made since, the opening whose save is under way, the names it tried to save
+    const opened = useRef(0), version = useRef(0), saving = useRef(-1), tried = useRef(new Set<string>());
     const alive = useRef(true);
     const started = useRef(new Set<string>());
     useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []); // a page kept behind another comes back
@@ -189,7 +196,7 @@ export function makeListHooks(api: ListsApi, library: () => Promise<Library>) {
 
     const t = tally(items);
 
-    const change = (fn: () => void) => { touched.current = true; setSave({ kind: "idle" }); setDel({ kind: "idle" }); fn(); };
+    const change = (fn: () => void) => { touched.current = true; version.current++; if (saving.current !== opened.current) setSave({ kind: "idle" }); setDel({ kind: "idle" }); fn(); };
     function add(raw: string) {
       const { add: fresh, overflow } = addable(items.map((i) => i.symbol), parseTickers(raw));
       setMsg(overflow ? `${overflow} left out: a list holds at most ${MAX_TICKERS} tickers.` : null);
@@ -203,11 +210,14 @@ export function makeListHooks(api: ListsApi, library: () => Promise<Library>) {
       && savedSymbols(cur).sort().join() === [...okSyms].sort().join();
 
     return {
-      lists, saved, sel, cur, name, items, draft, msg, save, del, t, same, isNew: sel === NEW_LIST, asked, removed,
+      lists, saved, sel, cur, name, items, draft, msg, save, del, t, same, isNew: sel === NEW_LIST, asked, removed, landed,
       /** C7-13: "Used by: 12-month leaders (draft)" for a saved list, or null */
       usedBy: (list: string) => usedByLine(ruleLib.data?.rules ?? [], list),
       deleteMissing: () => deleteMissing,
+      /** The page went back to the lists: what the last save named is no longer what the address waits for. */
+      left: () => setLanded(null),
       pick(l: SavedList | null) {
+        opened.current++; tried.current.clear(); setLanded(null); // the answer to a save of the list left behind is not this list's
         change(() => {
           started.current.clear();
           setSel(l ? l.name : NEW_LIST); setName(l ? l.name : ""); setDraft(""); setMsg(null); setAsked(null);
@@ -244,35 +254,50 @@ export function makeListHooks(api: ListsApi, library: () => Promise<Library>) {
         change(() => setItems((xs) => (xs.some((x) => x.symbol === item.symbol) ? xs : [...xs.slice(0, at), item, ...xs.slice(at)])));
       },
       retry: (symbol: string) => change(() => setItems((xs) => xs.map((x) => (x.symbol === symbol ? { symbol, state: "checking" } : x)))),
+      // (a page kept behind another takes its answers too: it is right when it is shown again)
       async saveList() {
-        if (saveBlocker(name, items)) return;
-        const nm = name.trim();
+        if (saving.current === opened.current || saveBlocker(name, items)) return;
+        const nm = name.trim(), page = opened.current, at = version.current;
+        saving.current = page;
         setSave({ kind: "saving" });
         try {
+          // a name that another list has would replace that list without a word (kb_save_ticker_list saves by name); one
+          // this page sent before is its own: the answer was lost
+          // (a read that fails says nothing about the names: then nothing is saved)
+          if (nm !== sel && !tried.current.has(nm)) {
+            const now = await qc.fetchQuery({ queryKey: ["tickerLists"], queryFn: api.tickerLists, staleTime: 0, networkMode: "always" });
+            if (now.lists.some((l) => l.name === nm)) {
+              if (page === opened.current) setSave({ kind: "error", text: nameTaken(nm) });
+              return;
+            }
+          }
+          if (page === opened.current) tried.current.add(nm);
           await api.saveTickerList(nm, okSyms);
-          if (!alive.current) return;
-          touched.current = true;
-          setSel(nm); setName(nm);
-          setItems((xs) => xs.filter((x) => x.state === "accepted"));
-          setSave({ kind: "saved" });
-          setAsked({ at: Date.now(), symbols: t.accepted.filter((i) => !i.inCatalogue).map((i) => i.symbol) });
+          if (page === opened.current) {
+            touched.current = true;
+            setSel(nm); setLanded(nm); tried.current.clear();
+            // what was changed while the answer was on its way stays on the page, and is not called saved
+            if (at === version.current) { setName(nm); setItems((xs) => xs.filter((x) => x.state === "accepted")); setSave({ kind: "saved" }); }
+            else setSave({ kind: "idle" });
+            setAsked({ at: Date.now(), symbols: t.accepted.filter((i) => !i.inCatalogue).map((i) => i.symbol) });
+          }
           await qc.invalidateQueries({ queryKey: ["tickerLists"] });
-        } catch (e) { if (alive.current) setSave({ kind: "error", text: rpcErrorText(e) }); }
+        } catch (e) { if (page === opened.current) setSave({ kind: "error", text: rpcErrorText(e) }); } finally { if (saving.current === page) saving.current = -1; }
       },
       askDelete: () => setDel({ kind: "confirm" }),
       cancelDelete: () => setDel({ kind: "idle" }),
       async deleteList() {
         if (!cur) return;
+        const page = opened.current, mine = () => page === opened.current; // another list may be open by then
         setDel({ kind: "busy" });
         try {
           await api.deleteTickerList(cur.name);
-          if (!alive.current) return;
-          setDel({ kind: "idle" });
+          if (mine()) setDel({ kind: "idle" });
           await qc.invalidateQueries({ queryKey: ["tickerLists"] });
-          setSel(NEW_LIST);
+          if (mine()) setSel(NEW_LIST);
         } catch (e) {
           if (isMissingFunction(e)) { deleteMissing = true; setDel({ kind: "idle" }); force((n) => n + 1); }
-          else if (alive.current) setDel({ kind: "error", text: rpcErrorText(e) });
+          else if (mine()) setDel({ kind: "error", text: rpcErrorText(e) });
         }
       },
     };
@@ -303,8 +328,8 @@ export function makeListHooks(api: ListsApi, library: () => Promise<Library>) {
       if (blocker || !check.info) return;
       setSave({ kind: "saving" });
       try {
-        const lists = await qc.fetchQuery({ queryKey: ["tickerLists"], queryFn: api.tickerLists, staleTime: 0, networkMode: "always" }).catch(() => null);
-        const nm = freeName(name, (lists?.lists ?? []).map((l) => l.name));
+        const lists = await qc.fetchQuery({ queryKey: ["tickerLists"], queryFn: api.tickerLists, staleTime: 0, networkMode: "always" }); // unread, it could replace one of the same name
+        const nm = freeName(name, lists.lists.map((l) => l.name));
         const ok = check.items.filter((i) => i.state === "accepted").map((i) => i.symbol);
         await api.saveTickerList(nm, ok);
         await Promise.all([qc.invalidateQueries({ queryKey: ["tickerLists"] }), qc.invalidateQueries({ queryKey: ["rules"] })]);

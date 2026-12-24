@@ -70,7 +70,7 @@ export function ListEditorPage({ ed, name, onGone }: { ed: ListEditor; name: str
   const have = new Set(ed.items.map((i) => i.symbol));
   const q = ed.draft.trim();
   const hits = q.length >= 2 && !t.full && !/[,;|]/.test(q) ? searchCompanies(q, 6).filter((h) => !have.has(h.symbol)) : [];
-  const waiting = name !== null && ed.cur?.name !== name && ed.save.kind !== "saved";
+  const waiting = name !== null && ed.cur?.name !== name && ed.landed === null;
   const had = useRef(false);
   useEffect(() => { if (ed.cur) had.current = true; else if (had.current && ed.isNew && name !== null) { had.current = false; onGone(); } }, [ed.cur, ed.isNew]); // eslint-disable-line react-hooks/exhaustive-deps
   const back = (title?: ReactNode) => <Back to="/rule/lists" label="My lists">{title}</Back>;
