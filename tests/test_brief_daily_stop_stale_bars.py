@@ -110,9 +110,37 @@ def test_no_fresh_price_for_a_real_part_of_the_book_holds_buys_until_one_is_read
 def test_the_part_of_the_book_that_holds(share, eq, held):
     sent = []
     sleeves = {("m", "A"): NS(qty=share * 1000, mark=100.0, avg_cost=90.0)}
-    e = NS(_md_sleeves=lambda: sleeves, _md_live=lambda s, base: (base, "base", None, False), _md_blind=None,
+    e = NS(_md_sleeves=lambda: sleeves, _md_live=lambda s, base, now: (base, "base", None, False), _md_blind=None,
            _md_blind_said=None, _rid=lambda: 1, now=lambda: NOW, store=NS(event=lambda *x: sent.append(x)))
     for _ in range(2):
         Engine._md_blind_check(e, eq)
         assert (e._md_blind is not None) is held
     assert len(sent) == int(held)
+
+
+def test_one_time_for_every_price_of_a_tick(tmp_path, monkeypatch):
+    """The clock runs while a tick computes. A bar 15 minutes old at its start was a price for the equity and none for
+    the book's P&L beside it: the run's own equity (equity less the book) then moved by the difference."""
+    a, f = _big(tmp_path, monkeypatch)
+    f.freeze()
+    f.broker = 0.9
+    a.eng._reconciled()  # nothing pending
+    a.eng._bpos = a.broker.positions()
+    t0 = f.frozen + timedelta(minutes=MD_BAR_DEAD_MIN)
+    a.eng._bpos_ts = t0
+    clock = iter(t0 + timedelta(seconds=n) for n in range(10_000))
+    monkeypatch.setattr(a.eng, "now", lambda: next(clock))
+    seen, live = set(), a.eng._md_live
+
+    def spy(sym, base, now=None):
+        got = live(sym, base, now)
+        seen.add((now, got[1]))
+        return got
+
+    monkeypatch.setattr(a.eng, "_md_live", spy)
+    a.eng._book_end_check = lambda *x, **k: None
+    now = a.eng.now()
+    eq, _ = a.eng.equity_now(now)
+    a.eng._risk_halts(50, eq, now)
+    a.eng._ledger(eq, now)
+    assert seen == {(t0, "minute_bar")}

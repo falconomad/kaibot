@@ -72,7 +72,8 @@ class Bookkeeping:
             return px
         return _price((self._bpos.get(symbol) or {}).get("current_price"))
 
-    def _md_live(self, symbol: str, base: float) -> tuple[float, str, datetime | None, bool]:
+    def _md_live(self, symbol: str, base: float,
+                 now: datetime | None = None) -> tuple[float, str, datetime | None, bool]:
         """Engine audit A3, D2: the price a multi-day holding counts at in this minute's equity (the daily loss stop,
         the book's P&L beside it, the minute row): (price, source, when it is from, fresh). `base`: its last close
         mark, else its cost.
@@ -81,8 +82,11 @@ class Bookkeeping:
         more (the market data is down, or the stock is silent on IEX): the broker's own price, read at most
         MD_BROKER_MAX_AGE_S ago, is used instead, as the book's run-end check does. With neither, the holding is
         not priced now (`fresh` False) and counts at the LOWEST of the old bar, the old broker price and `base`: a
-        doubtful price can show a loss, never hide one behind a gain nobody can confirm."""
-        now, end = self.now(), getattr(self.market, "last_bar_end", None)
+        doubtful price can show a loss, never hide one behind a gain nobody can confirm.
+
+        `now`: the tick's one time, so that the equity, the book's P&L and the minute row judge the same bar and
+        broker price alike (a bar crossed the 15 minutes between two of them). None: this moment."""
+        now, end = now or self.now(), getattr(self.market, "last_bar_end", None)
         bar = _price(self.market.last_close(symbol))
         t = end(symbol) if bar is not None and end is not None else None
         if bar is not None and t is not None and (now - t).total_seconds() <= MD_BAR_DEAD_MIN * 60:
@@ -96,15 +100,16 @@ class Bookkeeping:
         old += [(cp, "broker", self._bpos_ts)] if cp is not None else []
         return (*min(old, key=lambda x: x[0]), False)
 
-    def _md_blind_check(self, eq: float) -> None:
+    def _md_blind_check(self, eq: float, now: datetime | None = None) -> None:
         """Engine audit A3, D2: when holdings worth MD_BLIND_HOLD_PCT % of equity or more have no fresh price (no bar
         that counts, no broker price of this tick), the daily loss stop cannot see their loss: new buys are held
         (`_md_blind`, the `positions` hold of `entry_reason`) until the next risk step that can price them. Sales
         and stops go on. One `multi_day_book_unchecked` event per run and day. An equity that is no number holds
         too. Read at every risk step (`_risk_halts`)."""
+        now = now or self.now()
         blind: dict[str, float] = {}
         for (_, sym), sl in self._md_sleeves().items():
-            px, _, _, fresh = self._md_live(sym, sl.mark if sl.mark is not None else sl.avg_cost)
+            px, _, _, fresh = self._md_live(sym, sl.mark if sl.mark is not None else sl.avg_cost, now)
             if not fresh:
                 blind[sym] = blind.get(sym, 0.0) + px * sl.qty
         worth = sum(blind.values())
@@ -116,7 +121,7 @@ class Bookkeeping:
         names = sorted(blind)
         shown = ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
         self._md_blind = f"no fresh price for {shown}: the daily loss stop cannot see them, no new buys"
-        rid, now = self._rid(), self.now()
+        rid = self._rid()
         key = (rid, str(now.astimezone(_et()).date()))
         if self._md_blind_said == key:
             return
@@ -297,7 +302,7 @@ class Bookkeeping:
         return total
 
     # ================= bookkeeping =================
-    def _ledger(self, eq: float) -> None:
+    def _ledger(self, eq: float, now: datetime | None = None) -> None:
         d = self.day
         if self.run is None:
             return
@@ -314,7 +319,7 @@ class Bookkeeping:
             }
         unreal = eq - d.start_equity - d.realized_reported
         try:
-            md = self._md_minute()
+            md = self._md_minute(now)
         except Exception:  # QA-Ops on #384: the block is a report; it must never fail the minute (and its retry)
             log.exception("minute row: multi_day block unreadable, row written without it")
             md = None
@@ -337,10 +342,10 @@ class Bookkeeping:
             self.store.update("run", {"id": self.run["id"]}, {"peak_equity": round(self.peak, 2)})
             self.run["peak_equity"] = round(self.peak, 2)
 
-    def _md_mark(self, symbol: str, sl, b) -> tuple[float, str | None, str]:
+    def _md_mark(self, symbol: str, sl, b, now: datetime | None = None) -> tuple[float, str | None, str]:
         """#384: the price a multi-day sleeve is counted at in this minute's equity (`equity_now`: the same order),
         when that price is from, and where it comes from."""
-        px, src, t, _ = self._md_live(symbol, sl.mark if sl.mark is not None else sl.avg_cost)
+        px, src, t, _ = self._md_live(symbol, sl.mark if sl.mark is not None else sl.avg_cost, now)
         if src != "base":
             return px, _iso(t), src
         if sl.mark is not None:
@@ -348,7 +353,7 @@ class Bookkeeping:
             return px, _close_ts(last), "last_close"
         return px, None, "cost"
 
-    def _md_minute(self) -> dict | None:
+    def _md_minute(self, now: datetime | None = None) -> dict | None:
         """#384: the minute row's `multi_day` block: the ledger's cash and every multi-day sleeve with its shares and
         the mark this row's equity counts it at. None (no key in the row) for an engine without the daily path that
         holds no multi-day sleeve: its rows stay exactly what they were. Contract: issue #384, docs/ops/ledger.md."""
@@ -361,7 +366,7 @@ class Bookkeeping:
             return None
         out = []
         for (rule, sym), sl in sorted(sleeves.items()):
-            mark, ts, src = self._md_mark(sym, sl, b)
+            mark, ts, src = self._md_mark(sym, sl, b, now)
             out.append({"rule": rule, "symbol": sym, "qty": sl.qty, "avg_cost": round(sl.avg_cost, 4),
                         "mark": round(mark, 4), "mark_ts": ts, "mark_from": src, "value": round(sl.qty * mark, 2)})
         settling = {k[1] for x in self._md_exits.values() for k, _ in x["keys"]}

@@ -2226,8 +2226,9 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
             self._set_run_status("paused", reason)
             self.store.event("run_paused", {"reason": reason, "sessions": recent}, self._rid())
 
-    def equity_now(self) -> tuple[float, float]:
-        d = self.day
+    def equity_now(self, now: datetime | None = None) -> tuple[float, float]:
+        """(the equity, its unrealised part) at `now`, the tick's one time for every price's age."""
+        d, now = self.day, now or self.now()
         unreal = 0.0
         for p in self.pos.values():
             if p.status == "open" and p.fill is not None:
@@ -2236,20 +2237,20 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
                 unreal += (last - base) * p.qty
         for (_, sym), sl in self._md_sleeves().items():  # S80: multi-day sleeves, from the last close mark (the gap
             base = sl.mark if sl.mark is not None else sl.avg_cost  # since that close counts: audit B1 item 4)
-            last = self._md_live(sym, base)[0]  # A3 D2: a bar over 15 minutes old gives way to the broker's price
+            last = self._md_live(sym, base, now)[0]  # A3 D2: a bar over 15 minutes old gives way to the broker's price
             unreal += (last - base) * sl.qty
         # audit 6, E46-1: the multi-day sales since the last close, against its marks, from the ledger (not the Day)
         rid = self._rid() or d.run_id
         md = self._md_day(self.ledger.book(rid) if rid is not None else None)[2]
         return d.start_equity + d.realized_reported + unreal + d.adjust + md, unreal
 
-    def _risk_halts(self, m: int, eq: float) -> None:
+    def _risk_halts(self, m: int, eq: float, now: datetime | None = None) -> None:
         if self.run is None:
             # S74b (#137): the run has ended (run drawdown) and its flatten is out; until the closes are booked the
             # engine only manages them. Nothing to halt any more: a second pass wrote the halt again and raised.
             return
         d, pol = self.day, self.policy()
-        self._md_blind_check(eq)  # A3 D2: holdings nobody can price now hold new buys
+        self._md_blind_check(eq, now)  # A3 D2: holdings nobody can price now hold new buys
         cap = self.daily_loss_cap()  # the level's, or a Custom profile's own (#1909)
         if cap is not None and not d.halted and eq <= d.start_equity * (1 - cap / 100):
             # S80 (#120): the day's change in mark-to-market equity, overnight gaps included. Entries are blocked;
@@ -2269,7 +2270,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         # #206: with the live daily path the multi-day book has its own run end (`_book_end_check`), and the run's
         # intraday end (unchanged: RiskPolicy.run_drawdown_end_pct, the same formula) is measured without the book's
         # P&L. Without the daily path the book's P&L is 0 and this is exactly the check it always was.
-        book_pnl = self._book_pnl()
+        book_pnl = self._book_pnl(now=now)  # at the time `eq` was read
         checked, unconfirmed = self._book_pnl_checked()  # M9 1.1: the book's end on confirmed prices only
         self._book_end_check(checked, unconfirmed=unconfirmed)
         eq_i = intraday_equity(eq, book_pnl)
