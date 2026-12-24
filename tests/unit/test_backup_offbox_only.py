@@ -139,7 +139,7 @@ def test_a_dump_that_never_reached_the_offbox_folder_is_kept_too(cloud, tmp_path
     x = sh(BACKUP, r, {**good, "KAIBOT_BACKUP_PGSERVICE": "kaibot", "KAIBOT_BACKUP_OFFBOX_DIR": str(bad)})
     (dump,) = local.glob("kaibot-*.tar.gz")
     assert x.returncode == 1 and (local / ".db-ok").exists()
-    aged(dump, 1)
+    dump = aged(dump.rename(local / "kaibot-20261223-031500.tar.gz"), 1)  # last night's, never the same second
     x = sh(BACKUP, r, env)
     assert x.returncode == 1 and dump.exists() and list(icloud.glob("kaibot-*.age")), x.stdout + x.stderr
 
@@ -187,3 +187,11 @@ def test_the_drill_wants_a_postgres_with_a_server(tmp_path, monkeypatch):
     monkeypatch.setattr(rd.shutil, "which", lambda n: str(bins["libpq"] / n))
     monkeypatch.setattr(rd.glob, "glob", lambda p: [str(bins["pg17"] / "initdb")] if "homebrew" in p else [])
     assert rd.pg_bindir() == bins["pg17"]
+
+
+def test_a_mark_that_cannot_be_written_does_not_stop_the_offbox_copy(cloud, tmp_path):
+    r, env, icloud, local = cloud
+    env = fake(fake(env, tmp_path, "pg_dump", 'echo "-- dump"\n'), tmp_path, "psql", 'echo "select 1;"\n')
+    (local / ".db-ok").mkdir(parents=True)
+    x = sh(BACKUP, r, {**env, "KAIBOT_BACKUP_DB": "1", "KAIBOT_BACKUP_PGSERVICE": "kaibot"})
+    assert "cannot write" in x.stdout and list(icloud.glob("kaibot-*.age")), x.stdout + x.stderr

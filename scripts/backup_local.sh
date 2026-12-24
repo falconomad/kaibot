@@ -401,8 +401,8 @@ DB_MARK="$DEST/.db-ok"  # the last archive with a database dump (the day)
 if [ -n "$DB_WARN" ] && [ -s "$DB_MARK" ]; then
   DB_FAIL="$DB_WARN; it worked until $(cat "$DB_MARK"). If it was given up on purpose, set KAIBOT_BACKUP_DB=0"; DB_WARN=""
 fi
-[ -n "$DB_FAIL$DB_WARN" ] || [ ! -d "$B/supabase" ] || date +%F > "$DB_MARK"
-[ -z "$OLD_KEPT" ] || printf '%s\n' "$OLD_KEPT" > "$OLD_MARK"
+[ -n "$DB_FAIL$DB_WARN" ] || [ ! -d "$B/supabase" ] || date +%F > "$DB_MARK" || echo "backup: note: cannot write $DB_MARK"
+[ -z "$OLD_KEPT" ] || printf '%s\n' "$OLD_KEPT" > "$OLD_MARK" || echo "backup: note: cannot write $OLD_MARK"
 # not without a database dump: an old archive here may hold the newest one (audit 8, round 13)
 [ -n "$DB_FAIL" ] ||
   find -H "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz' -type f -mtime +"${KEEP:-5}" -print -delete | sed 's/^/deleted old backup: /' ||
