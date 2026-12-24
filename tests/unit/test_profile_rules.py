@@ -73,7 +73,16 @@ def test_each_field_sets_its_own_setting_only():
     for key, value, attr, want in (("enter_top_pct", 35, "enter_top", 0.35), ("exit_top_pct", 60, "exit_top", 0.60),
                                    ("max_names", 12, "max_names", 12), ("trend_exit", False, "trend_exit", False),
                                    ("schedule", "monthly", "cadence", "monthly"),
-                                   ("atr_risk_pct", 0.05, "atr_risk", 0.0005)):
+                                   ("atr_risk_pct", 0.05, "atr_risk", 0.0005),
+                                   ("stop_loss_pct", 8, "stop_loss", 0.08),
+                                   ("take_profit_pct", 25, "take_profit", 0.25),
+                                   ("trailing_stop_pct", 12, "trailing_stop", 0.12),
+                                   ("break_even_pct", 10, "break_even", 0.10),
+                                   ("stop_swings", 2.5, "stop_swings", 2.5), ("max_hold_days", 60, "max_hold", 60),
+                                   ("min_hold_days", 5, "min_hold", 5),
+                                   ("trend_exit_days", "200", "trend_days", 200),
+                                   ("size_by", "same", "size_by", "same"), ("resize_off_pct", 15, "resize_off", 0.15),
+                                   ("max_traded_pct", 0.5, "max_traded", 0.5)):
         s = one({key: value, **({"exit_top_pct": 35} if key == "enter_top_pct" else {})}).strategy
         assert getattr(s, attr) == pytest.approx(want) and s.name == base.name
         same = {f for f in base.__dataclass_fields__ if f not in (attr, "exit_top")}
@@ -85,8 +94,20 @@ def test_each_field_sets_its_own_setting_only():
                                  {"atr_risk_pct": 1.5}, {"atr_risk_pct": True}, {"enter_top_pct": "20"},
                                  {"schedule": "daily"}, {"trend_exit": None}, {"rule": "dip_reversal"},
                                  {"max_names": 51}, {"max_names": 0}, {"exit_top_pct": float("nan")},
+                                 {"trailing_stop_pct": 51}, {"break_even_pct": 0},
+                                 {"stop_swings": 0.1}, {"max_hold_days": 1}, {"max_hold_days": 9.5},
+                                 {"min_hold_days": 20, "max_hold_days": 10}, {"trend_exit_days": 100},
+                                 {"trend_exit_days": "90"}, {"stop_loss_pct": 0.5}, {"stop_loss_pct": 51},
+                                 {"take_profit_pct": 1}, {"take_profit_pct": 501}, {"stop_loss_pct": True},
+                                 {"stop_loss_pct": "8"}, {"take_profit_pct": float("nan")},
                                  {"daily_loss_pct": 0.1}, {"daily_loss_pct": 21}, {"universe": "picked"},
-                                 {"universe": "list"}, {"universe": "sectors"},
+                                 {"universe": "list"}, {"universe": "list", "universe_list_id": 3},
+                                 {"universe": "picked", "universe_symbols": list("ABCD")},
+                                 {"universe": "list", "universe_symbols": list("ABCDE"), "universe_exclude": ["A"]},
+                                 {"universe": "picked", "universe_symbols": list("ABCDEA")},
+                                 {"size_by": "atr"}, {"size_by": None}, {"resize_off_pct": 0.5},
+                                 {"resize_off_pct": 101}, {"resize_off_pct": True}, {"max_traded_pct": 0.05},
+                                 {"max_traded_pct": 11}, {"max_traded_pct": "1"}, {"universe": "sectors"},
                                  {"universe": "sectors", "universe_sectors": ["XXX"]}, {"universe_exclude": "A"}])
 def test_out_of_range_or_not_built_is_refused_never_clamped(bad):
     with pytest.raises(ValueError):
@@ -221,7 +242,7 @@ def test_the_session_runs_the_profiles_rule_and_never_calls_it_an_experiment(tmp
 def test_a_bad_setting_refuses_the_session(tmp_path, monkeypatch):
     a = _start(tmp_path, monkeypatch, {"universe": "picked", "universe_symbols": ["A"]})
     (h,) = _halts(a)
-    assert "picked" in h["reason"] and a.eng.day.profile_refused
+    assert "universe_symbols" in h["reason"] and a.eng.day.profile_refused
 
 
 def test_a_big_size_is_refused_off_paper(tmp_path, monkeypatch):

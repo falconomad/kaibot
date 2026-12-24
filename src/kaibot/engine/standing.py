@@ -56,11 +56,13 @@ class Standing:
 
     def plan(self) -> list[tuple[str, int, str]]:
         """(symbol, target shares, purpose) of the plan as sent, with the buys a late send left out and still owes
-        (`late.due`, M9 1.4) after them. Empty while nothing was sent."""
+        (`late.due`, M9 1.4) and those the owner's pause of buying stopped (`paused.due`) after them.
+        Empty while nothing was sent."""
         if self.send is None:
             return []
         out = [(s, int(q), p) for s, q, p, _ in self.send.get("targets") or []]
-        return out + [(s, int(q), p) for s, q, p in (self.send.get("late") or {}).get("due") or []]
+        return out + [(s, int(q), p) for k in ("late", "paused")
+                      for s, q, p in (self.send.get(k) or {}).get("due") or []]
 
     def short(self, held: Mapping[str, float]) -> dict[str, float]:
         """The buys still short of their target: symbol -> shares missing, against the shares held now."""

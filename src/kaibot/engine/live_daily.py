@@ -137,7 +137,7 @@ import dataclasses
 import logging
 import math
 import secrets
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
@@ -158,8 +158,11 @@ from kaibot.engine.daily import (
     carry_targets,
     decide_after_close,
     ended_buys,
+    has_price_exits,
     momentum_limits,
     plan_session,
+    price_exits,
+    sized,
 )
 from kaibot.engine.execution import (
     NEAR_CLOSE_MIN,
@@ -175,8 +178,18 @@ from kaibot.engine.execution import (
 )
 from kaibot.engine.fence import unproved
 from kaibot.engine.journal import JournalCorrupt
-from kaibot.engine.ledger import split_ex_date
+from kaibot.engine.ledger import PART_SALES, split_ex_date
 from kaibot.engine.orders import UNCONFIRMED, Fill, OrderBlocked, OrderManager, OrderRecord, St
+from kaibot.engine.owner_limits import (
+    Past,
+    at_most,
+    has_pause,
+    parts_of,
+    past_of,
+    paused,
+    split_exits,
+    with_parts,
+)
 from kaibot.engine.protect import ProtectiveStops
 from kaibot.engine.reconcile import NEVER_BLOCKED, accepted_foreign
 from kaibot.engine.standing import Standing
@@ -342,6 +355,10 @@ class Account(Protocol):
     # optional (#1782): `costs(strategy)` -> {symbol: average cost}, the send-time book check's bound for a holding
     # without a price (with its last close; neither: the check withholds the buy)
 
+    # `lots(strategy)` -> {symbol: (average cost, the first buy's session, the parts sold)}: needed only for a rule with
+    # an exit or a holding time of the owner's own (`_lots`)
+    # `past(strategy)` -> owner_limits.Past: needed only for a rule with a wait before buying back or a pause of buying
+
     def book_fill(self, body: dict) -> None: ...  # fold a `fill` entry the order manager journalled
 
     # optional (follow-up of #333): `before_send(strategy, session, planned)` with planned = {symbol: target shares}
@@ -392,7 +409,7 @@ def live_builder(strategy, limits: BookLimits, ceilings: BookLimits | None = Non
                          cash_reserve=CASH_RESERVE, ceilings=ceilings)
     if b.k > b.limits.atr_risk_pct / 100 + 1e-12:
         raise ValueError(f"{strategy.name}: the book's atr_risk_pct {limits.atr_risk_pct} is below the rule's k")
-    return b
+    return sized(b, strategy)
 
 
 # ---------------------------------------------------------------- the journal shapes
@@ -529,6 +546,14 @@ def fetch_record(data) -> dict | None:
     return out
 
 
+def view_since(k: date, opened: Iterable[object]) -> date | None:
+    """Where the view of session k must start so that the owner's own exits (`daily.price_exits`) see every holding
+    since the close before its first buy, with the 20 sessions its normal swing is measured over. None while
+    StoreLoader.LOOKBACK_DAYS reaches that far (a stock held for less than about 18 months)."""
+    first = min((date.fromisoformat(str(d)[:10]) for d in opened if d is not None), default=k) - timedelta(days=60)
+    return first if first < k - timedelta(days=StoreLoader.LOOKBACK_DAYS) else None
+
+
 class StoreLoader:
     """The daily view of the evening of session k from the daily store (`<root>/daily`, written by
     scripts/fetch_daily.sh on the Mac; free Alpaca history under the shared budget). The same preparation as the
@@ -569,6 +594,7 @@ class StoreLoader:
         self._sectors = None if sectors is None else {str(k).upper(): str(v) for k, v in sectors.items()}
         self.ticker_key: dict[str, str] = {}  # #849: ticker -> store key of the last view (`widen`)
         self._gate = None  # kaibot.ingest.daily_integrity.StoreGate, made at the first decision
+        self.view_from: date | None = None  # a longer view, from here (`view_since`); None: LOOKBACK_DAYS
 
     def held(self) -> str | None:
         """D8-2 (audit 8): why the store waits for a person, or None (`data_alarms.active_hold`)."""
@@ -640,7 +666,7 @@ class StoreLoader:
             raise DataNotReady(why)
         from kaibot.engine import daily_report as dr
 
-        start = k - timedelta(days=self.LOOKBACK_DAYS)
+        start = min(k - timedelta(days=self.LOOKBACK_DAYS), self.view_from or k)
         if self._gate is None:
             from kaibot.ingest.daily_integrity import StoreGate
 
@@ -1097,6 +1123,7 @@ class LiveDaily:
         self.stops: ProtectiveStops | None = None
         self._rid: int | None = None
         self._data: dict[date, DailyData] = {}  # the day's prices, read once per decision session
+        self._since: date | None = None  # where they start, when longer than the loader's own look-back (`view_since`)
         self._narrowed: tuple = (None, None, None)  # (the prices, `view_key`, the view of them): `_view`
         self._waiting: dict[str, str] = {}  # rule -> why the last decision could not be taken (event once)
         self._failed_check: set[str] = set()  # rules whose last wait was a store failing the integrity check
@@ -1907,7 +1934,8 @@ class LiveDaily:
             now = self.now()
             fill = self.next_session(closed)
             day = getattr(r.strategy, "decision_day", None)
-            if day is not None and not day(closed, fill):  # not its decision day: no target list, no data needed
+            rests = day is not None and not day(closed, fill)
+            if rests and not has_price_exits(r.strategy):  # not its decision day: no target list, no data needed
                 self.journal.append("md_decision", {"run_id": rid, "strategy": r.name, "session": str(closed),
                                                     "fill_session": str(fill), "decided_at": now.isoformat(),
                                                     "target": None, "note": "not a decision day", **mark})
@@ -1965,13 +1993,20 @@ class LiveDaily:
                 self._say_not_tradable({"at": "decision", "strategy": r.name, "session": str(closed),
                                         "members": uni["members"], "tradable": uni["tradable"]},
                                        uni["not_mapped"], uni["no_bar"], uni["no_sector"])
-            tl = decide_after_close(r.strategy, data, data.index_of(closed), fill, held)
+            lots = self._lots(r, held)
+            past = self.account.past(r.name) if getattr(r.strategy, "rebuy_wait", None) is not None else None
+            tl = decide_after_close(r.strategy, data, data.index_of(closed), fill, held, lots, past)
             tl = sold_outside(tl, outside)
             tl = kept_held(tl, kept_as_is)
+            # the owner's own exits (stop loss, take profit and so on), every evening (addenda/price_exits.md): sent
+            # as sales at the next session (`_plan`), also when the list of a decision day would keep the stock
+            exits, part = split_exits(r.strategy, price_exits(r.strategy, data, data.index_of(closed), lots), lots)
             body = {"run_id": rid, "strategy": r.name, "session": str(closed), "fill_session": str(fill),
                     "decided_at": now.isoformat(), "held": holdings, "target": target_to_json(tl),
                     "universe": decision_universe(data),  # #874 (audit 3 D-19): the view this decision ranked
                     **({"fetch": rec} if (rec := fetch_record(data)) else {}),  # #1236: the fetch it was taken on
+                    **({"exits": exits} if exits else {}), **({"part_exits": part} if part else {}),
+                    **({"note": "not a decision day"} if rests else {}),
                     **({"outside_view": outside} if outside else {}), **mark}
             self.journal.append("md_decision", body)
             self._decision_error.pop(r.name, None)
@@ -1979,6 +2014,15 @@ class LiveDaily:
                 log.warning("%s holds %s, which the daily prices of %s do not have: %s", r.name,
                             ", ".join(f"{s} ({w})" for s, w in outside.items()), closed,
                             f"sold at the close of {fill}" if tl is not None else "the rule gave no target list")
+            if exits or part:
+                log.warning("%s: sold at the close of %s: %s", r.name, fill,
+                            ", ".join(f"{s} ({w})" for s, w in [*exits.items(), *((s, x[0]) for s, x in part.items())]))
+                self.event("multi_day_price_exit", {"strategy": r.name, "session": str(closed),
+                                                    "fill_session": str(fill), "sell": exits,
+                                                    **({"sell_part": part} if part else {})})
+            if rests:  # no decision to show: the last one stays the dashboard's plan
+                done.append(r.name)
+                continue
             buy = list(tl.features.get("buy") or []) if tl else []
             self._ca_prewarm(closed, fill, set(holdings) | set((tl.weights if tl else {}) or {}))
             self.event("multi_day_decision", {"strategy": r.name, "session": str(closed), "fill_session": str(fill),
@@ -2299,9 +2343,13 @@ class LiveDaily:
         held = getattr(self.load, "held", None) if decide else None
         if held is not None and (why := held()):
             raise StoreHeld(why)
-        if k not in self._data:
+        since = view_since(k, [lot[1] for r in self.active() if has_price_exits(r.strategy)
+                               for lot in self.account.lots(r.name).values()])
+        if k not in self._data or (since is not None and (self._since is None or since < self._since)):
             read = self.load if decide else getattr(self.load, "stored", self.load)
-            self._data = {k: read(k, now)}  # one evening's prices at a time
+            if hasattr(self.load, "view_from"):
+                self.load.view_from = since
+            self._data, self._since = {k: read(k, now)}, since  # one evening's prices at a time
         # audit 8, E8-2: narrowed for the run that asks. Kept with the prices it was the first run's of the evening, and
         # a run started after it decided on the other run's stocks
         data, key = self._data[k], self.view_key()
@@ -2469,6 +2517,7 @@ class LiveDaily:
                                               "decided": planned.get("decided"), "note": planned.get("note"),
                                               "skipped": planned.get("skipped"),
                                               **({"late_of": planned["late_of"]} if planned.get("late_of") else {}),
+                                              **({"paused": planned["paused"]["why"]} if planned.get("paused") else {}),
                                               **({"not_sent": planned["not_sent"]} if planned.get("not_sent")
                                                  else {}),
                                               "targets": [[s, float(held.get(s, 0.0)), q, p, w]
@@ -2677,10 +2726,11 @@ class LiveDaily:
                     due = {s: q for s, q in due.items() if s in held and held[s] > q + 1e-9}
                 else:
                     dec = self._decision_for(r.name, session)
-                    if dec is None or not dec.get("target"):
+                    out_now = self._due_exits(r.name, session, self.account.run_id())[0]
+                    if (dec is None or not dec.get("target")) and not out_now:
                         continue
-                    want = {str(s) for s, _ in (dec.get("target") or {}).get("weights") or []}
-                    due = {s: 0 for s in held if s not in want}
+                    want = {str(s) for s, _ in ((dec or {}).get("target") or {}).get("weights") or []}
+                    due = {s: 0 for s in held if s in out_now or (want or (dec or {}).get("target")) and s not in want}
                 sold = {x.symbol for x in self.orders_of(session) if x.strategy == r.name and x.side == "sell"}
                 made = self._made_sales(r.name, session)  # E10-1: left out on purpose, said when it was
                 out += [[r.name, s, held[s], q] for s, q in sorted(due.items())
@@ -3540,6 +3590,15 @@ class LiveDaily:
         log.warning("%s: open orders unreadable in the send of %s: sales go out, buys wait", rule, session)
         self.event("multi_day_waiting", {"strategy": rule, "session": str(session), "why": OPEN_UNREAD})
 
+    def _lots(self, r: Rule, held: Mapping[str, float]) -> dict[str, tuple[float, object]]:
+        """What was paid for each of `held`, since when, and the parts sold (they count also once the owner's exits are
+        off). An account without them serves a rule without an exit or holding time of the owner's own."""
+        if not held or not (hasattr(self.account, "lots") or has_price_exits(r.strategy)
+                            or getattr(r.strategy, "min_hold", None) is not None):
+            return {}
+        lots = self.account.lots(r.name)
+        return {s: lots[s] for s in held if s in lots}
+
     def _pending(self, rule: str, session: date, held: Mapping[str, object]) -> dict[str, str]:
         """Sales sent on an earlier session that did not fill (no closing print): sent again, with their reason."""
         last, rid = None, self.account.run_id()
@@ -3549,6 +3608,20 @@ class LiveDaily:
         if last is None or last.get("run_id") != rid:  # E16-1 (#1530): another run's sale is never this run's
             return {}
         return {s: str(w) for s, q, _, w in last["targets"] if int(q) == 0 and s in held}
+
+    def _due_exits(self, rule: str, session: date, rid: int) -> tuple[dict[str, str], dict[str, list[str]]]:
+        """The owner's own exits (whole, part) decided for `session`, and those of earlier evenings that no send has
+        carried yet: a session whose window was missed does not cancel a stop, also when the price has recovered since.
+        Once sent, `_pending` sends an unfilled sale again."""
+        sent = max((str(b["session"]) for b in self._entries("md_send") if b.get("strategy") == rule
+                    and b.get("run_id") == rid and str(b["session"]) < str(session)), default="")
+        whole: dict[str, str] = {}
+        part: dict[str, list[str]] = {}
+        for b in self._entries("md_decision"):
+            if b.get("strategy") == rule and b.get("run_id") == rid and sent < str(b["fill_session"]) <= str(session):
+                whole.update(b.get("exits") or {})
+                part.update(b.get("part_exits") or {})
+        return whole, part
 
     def _booked_late(self, rule: str, session: date, rid: int,
                      held: Mapping[str, tuple[float, float | None]]) -> dict[str, str]:
@@ -3619,7 +3692,36 @@ class LiveDaily:
                         if split & {c[0] for c in cuts} else "")
         return out
 
+    def _paused(self, r: Rule, session: date) -> str | None:
+        """The owner's own pause of buying in force in `session` (docs/prereg/addenda/sell_parts_limits.md), or None."""
+        return paused(r.strategy, self.account.past(r.name), session) if has_pause(r.strategy) else None
+
     def _plan(self, r: Rule, session: date, rid: int) -> dict | None:
+        """`_plan_base` with the owner's part sales, the most orders at a time and the pauses of buying, by the research
+        runner's functions (engine/owner_limits.py). A pause's buys stay due (`paused.due`: `Standing.plan`)."""
+        body = self._plan_base(r, session, rid)
+        part = self._due_exits(r.name, session, rid)[1]
+        most = getattr(r.strategy, "orders", None)
+        if body is None or not (part or most is not None or has_pause(r.strategy)):
+            return body
+        held = {s: float(q) for s, (q, _) in self.account.held(r.name).items()}
+        lots = self._lots(r, held) if part else {}
+        # a part whose sale the ledger has booked since the decision (a fill reported a day late) is not sold twice
+        part = {s: p for s, p in part.items() if PART_SALES[p[0]][0] not in parts_of(lots.get(s))}
+        before = [Target(r.name, s, int(q), p, {"why": w}) for s, q, p, w in body["targets"]]
+        targets = at_most(with_parts(r.name, before, part, held), held, most)
+        why = self._paused(r, session)
+        due = [t for t in targets if t.shares > held.get(t.symbol, 0.0)] if why else []
+        sent = [t for t in targets if t not in due]
+        out = {**body, "targets": [[t.symbol, int(t.shares), t.purpose, t.meta.get("why")] for t in sent]}
+        if why:
+            out["paused"] = {"why": why, "due": [[t.symbol, int(t.shares), t.purpose] for t in due
+                                                 if t.purpose != CARRY]}
+        if left := [t.symbol for t in before if t.shares > 0 and t.symbol not in {x.symbol for x in targets}]:
+            out["over_orders_max"] = left
+        return out
+
+    def _plan_base(self, r: Rule, session: date, rid: int) -> dict | None:
         """The builder's targets for `session` from the decision taken after the previous close."""
         prev = self.prev_session(session)
         dec = self._decision_for(r.name, session)
@@ -3627,6 +3729,7 @@ class LiveDaily:
             dec = self._decision_for(r.name, session)
         held = self.account.held(r.name)
         pending = {**self._pending(r.name, session, held),
+                   **{s: str(w) for s, w in self._due_exits(r.name, session, rid)[0].items() if s in held},
                    **{s: w for s, w in self._adopted(r.name).items() if s in held}}
         tl = target_from_json(dec["target"]) if dec is not None else None
         late = self._unsent(r.name, session, rid) if dec is not None and tl is None else None
@@ -3659,6 +3762,8 @@ class LiveDaily:
                     for sym, why in self._carry_room(r, prev, [t for t in targets if t.purpose == CARRY],
                                                      held, selling=out_now).items():
                         note["skipped"][sym] = why
+                    if off := self._paused(r, session):  # they stay due, as with the market filter off
+                        note["skipped"].update({t.symbol: f"buying is paused: {off}" for t in carry})
                     targets = [t for t in targets if t.purpose != CARRY or t.symbol not in note["skipped"]]
                     kept = {t.symbol for t in targets if t.purpose == CARRY}
                     note = {**note, "carried": [c for c in note["carried"] if c[0] in kept]}
@@ -4351,6 +4456,18 @@ class EngineAccount:
         if b is None:
             return {}
         return {sym: (float(s.qty), s.mark) for (st, sym), s in b.sleeves.items() if st == strategy and s.qty > 1e-9}
+
+    def lots(self, strategy: str) -> dict[str, tuple[float, object]]:
+        """symbol -> (the average cost of the rule's open sleeve, the session of its first buy, the parts sold): the
+        owner's own exits and shortest holding time (`daily.price_exits`)."""
+        b = self._book()
+        return {} if b is None else {sym: (float(s.avg_cost), s.opened, s.parts) for (st, sym), s in b.sleeves.items()
+                                     if st == strategy and s.qty > 1e-9}
+
+    def past(self, strategy: str) -> Past:
+        """The run so far for the owner's own limits: its closes and the rule's finished sales."""
+        b = self._book()
+        return past_of(b, strategy) if b is not None else Past(0.0)
 
     def costs(self, strategy: str) -> dict[str, float]:
         """#1782: symbol -> the average cost of the rule's open sleeve (the send-time book check's bound for a
