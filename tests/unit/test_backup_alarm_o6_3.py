@@ -65,7 +65,7 @@ def test_o6_3_icloud_lost_after_a_copy_worked_is_a_failure(mac):
     assert x.returncode == 1, x.stdout + x.stderr
     assert "off-box copy FAILED: it was written until" in x.stderr and "no iCloud Drive" in x.stderr
     assert "WARNING no off-box copy" not in x.stdout
-    assert len(list((home / "Projects" / "kaibot-backups").glob("kaibot-*.tar.gz"))) == 2  # the archive is kept
+    assert len(list((home / "Projects" / "kaibot-backups").glob("kaibot-*.tar.gz"))) == 1  # kept
 
 
 def test_o6_3_key_removed_after_a_copy_worked_is_a_failure(mac):
@@ -129,7 +129,7 @@ def test_o6_3_a_failed_backup_runs_again_at_the_catch_up(mac, pings, tmp_path):
     assert list(off.glob("kaibot-*.enc"))
     z = daily(r, env, url, KAIBOT_BACKUP_OFFBOX_DIR=str(off))
     assert "daily job: backup" not in z.stdout  # done for today
-    assert len(list((home / "Projects" / "kaibot-backups").glob("kaibot-*.tar.gz"))) == 2
+    assert not list((home / "Projects" / "kaibot-backups").glob("kaibot-*.tar.gz"))  # copied off (24 Dec 2026)
 
 
 # ---------------------------------------------------------------- O-10: checks of their own

@@ -199,6 +199,7 @@ def test_two_old_registries_are_both_kept(moved):
 
 def test_an_old_registry_that_was_kept_and_is_gone_is_said_every_night(moved):
     r, env, home, old, new = moved
+    env = {**env, "KAIBOT_BACKUP_KEEP_DAYS": "1"}  # the drill below reads the local archive
     (home / "Library/Mobile Documents/com~apple~CloudDocs").mkdir(parents=True)
     (home / "Projects/kaibot-secrets/backup.pass").write_text("a passphrase\n")
     assert sh(["bash", "scripts/backup_local.sh"], r, env).returncode == 0

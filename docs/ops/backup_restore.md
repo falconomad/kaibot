@@ -12,8 +12,10 @@ objectives, audit 4 O-8): [recovery.md](recovery.md).
 ## What is backed up
 
 `scripts/backup_local.sh` runs every night from the daily job (`service_run.sh daily`) and is safe to run by hand. It
-writes one archive, `~/Projects/kaibot-backups/kaibot-<date>-<time>.tar.gz`, and keeps 30 days of them
-(`KAIBOT_BACKUP_DIR`, `KAIBOT_BACKUP_KEEP_DAYS`). When the archive cannot be written (a full
+writes one archive, `~/Projects/kaibot-backups/kaibot-<date>-<time>.tar.gz`, copies it encrypted off the Mac (below)
+and then deletes the local archive and every older one: nothing stays on this Mac (the owner, 24 Dec 2026). Only without
+an off-box copy does the local archive stay, for 5 days. `KAIBOT_BACKUP_KEEP_DAYS` keeps local archives anyway. It does
+not start with less than 5 GB free (`KAIBOT_BACKUP_MIN_FREE_GB`). When the archive cannot be written (a full
 disk) the backup fails and deletes no older one.
 
 | In the archive | From | Why it matters |
@@ -81,8 +83,8 @@ below, step "A real database restore". The drill proves every part loads, in tha
 The same archive is also encrypted and written to a folder off the Mac: iCloud Drive or an external disk. **Since
 #890 this is the default, not an option.** The folder is `KAIBOT_BACKUP_OFFBOX_DIR`; when that is not set, it is
 `~/Library/Mobile Documents/com~apple~CloudDocs/kaibot-backups` (iCloud Drive) if iCloud Drive is on. A plain copy
-never leaves the Mac. Off-box copies are kept 14 days (`KAIBOT_BACKUP_OFFBOX_KEEP_DAYS`). The local archive is
-kept in every case below.
+never leaves the Mac. Off-box copies are kept 10 days (`KAIBOT_BACKUP_OFFBOX_KEEP_DAYS`). The local archive is
+kept only when the copy is not written.
 
 What the nightly run does depends on whether the off-box copy is **set up**: the folder is named
 (`KAIBOT_BACKUP_OFFBOX_DIR`), or iCloud Drive is on and a key exists (step 1 below).
@@ -124,7 +126,7 @@ a copy that cannot be written is a real failure and alarms.
    - iCloud Drive: `KAIBOT_BACKUP_OFFBOX_DIR="~/Library/Mobile Documents/com~apple~CloudDocs/kaibot-backups"`
    - an external disk: `KAIBOT_BACKUP_OFFBOX_DIR="/Volumes/<disk name>/kaibot-backups"` (a disk that is unplugged
      at night fails the job each night; leave it plugged in, or use iCloud Drive)
-   - iCloud's free 5 GB holds about 30 copies of a large `data/reports`. Lower `KAIBOT_BACKUP_OFFBOX_KEEP_DAYS` if it fills.
+   - iCloud's free 5 GB holds about 12 copies of 400 MB. Lower `KAIBOT_BACKUP_OFFBOX_KEEP_DAYS` if it fills.
 3. **Run it once by hand** in Terminal: `./scripts/backup_local.sh`. macOS may ask whether Terminal may use
    iCloud Drive or the disk; allow it. **Terminal's permission does not count for the
    nightly job**: a copy that works by hand can still fail every night ("Operation not permitted"; since #2042: "macOS

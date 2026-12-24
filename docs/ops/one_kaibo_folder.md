@@ -103,7 +103,7 @@ Who: the owner, at the Mac. 15 to 40 minutes, most of it waiting. kaibo is stopp
 | `~/Library/Kaibo/engine/scripts/install_auto_release.sh --dry-run` | `checkout:` is the new folder, no "could not read ... from GitHub" (this proves the new name) |
 | `~/Library/Kaibo/engine/scripts/install_runner.sh --status` | the runner's user, `engine checkout:` is the new folder |
 | Safety on the website | the heartbeat is fresh; "Main is N commits ahead" has a number |
-| Next morning | a backup of that night in `~/Projects/kaibot-backups`, the day's bars are there |
+| Next morning | a backup of that night in iCloud Drive's `kaibot-backups`, the day's bars are there |
 | A pull request after the rename | the checks run; Vercel builds it |
 | `~/Projects/kaibo/apps/mobile/scripts/phone.sh check` | ok; the first build afterwards takes the long time again |
 

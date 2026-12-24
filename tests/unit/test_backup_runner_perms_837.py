@@ -113,7 +113,8 @@ def test_a_readable_runner_checkout_gives_no_runner_warning(mac, tmp_path):
     for f in rd.rglob("*"):
         f.chmod(0o755 if f.is_dir() else 0o644)
     (home / "Projects" / "kaibot-secrets" / "backup.pass").write_text("pass\n")
-    x = sh(["bash", "scripts/backup_local.sh"], r, {**env, "KAIBOT_BACKUP_OFFBOX_DIR": str(tmp_path / "offbox")})
+    x = sh(["bash", "scripts/backup_local.sh"], r, {**env, "KAIBOT_BACKUP_OFFBOX_DIR": str(tmp_path / "offbox"),
+                                                              "KAIBOT_BACKUP_KEEP_DAYS": "1"})
     assert x.returncode == 0, x.stdout + x.stderr
     assert "runner's checkout" not in x.stdout
     names = archive_names(home)

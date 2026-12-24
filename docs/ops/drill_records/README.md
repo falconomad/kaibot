@@ -10,6 +10,6 @@ the block the drill printed, unedited. A FAILED drill is recorded too.
 The owner runs a drill and sends the file to Product, who commits it here. No record is written by CI or by an
 agent: a record says what happened on the Mac.
 
-No restore drill has been recorded yet (audit 3 O-20, #890; audit 6 O-4, #1552). The owner's steps:
+The first restore drill passed on 24 December 2026 ([record](2026-12-24-restore.md)). The owner's steps:
 [backup_restore.md](../backup_restore.md#the-owners-restore-drill-audit-6-o-4-1552). A monthly workflow
 (`restore-drill-age.yml`) opens an issue while the newest record is missing or older than 35 days.

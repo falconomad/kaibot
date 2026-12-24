@@ -31,12 +31,15 @@
 #   service of #888; the password in ~/.pgpass, never on a command line), in a read-only transaction;
 # - MANIFEST.sha256, one line per file, which scripts/restore_drill.sh checks.
 # Not the price-history cache (data/live/history, data/daily: downloaded again) and never a secrets file.
-# Where: $KAIBOT_BACKUP_DIR (default ~/Projects/kaibot-backups), kept $KAIBOT_BACKUP_KEEP_DAYS days (default 30).
+# Where: only off this Mac (the owner, 24 Dec 2026: their disk had filled up). The local archive in $KAIBOT_BACKUP_DIR
+# (default ~/Projects/kaibot-backups) is deleted, with every older one, as soon as its off-box copy is written and read
+# back; it stays only when there is no such copy (kept 5 days). $KAIBOT_BACKUP_KEEP_DAYS set: kept that many days anyway.
+# Not started with less than $KAIBOT_BACKUP_MIN_FREE_GB (5) GB free: staging, archive and copy need about 4.
 # Off-box (by default since #890, encrypted, never in plain): $KAIBOT_BACKUP_OFFBOX_DIR (iCloud Drive, an external
 # disk); when it is not set, iCloud Drive's kaibot-backups folder if iCloud Drive is there. With an age recipients
 # file ($KAIBOT_BACKUP_AGE_RECIPIENTS, default ~/Projects/kaibot-secrets/backup_age_recipients.txt; a public key
 # only) or, without one, an openssl passphrase file ($KAIBOT_BACKUP_PASSFILE, default
-# ~/Projects/kaibot-secrets/backup.pass); kept $KAIBOT_BACKUP_OFFBOX_KEEP_DAYS days (default 14). The off-box
+# ~/Projects/kaibot-secrets/backup.pass); kept $KAIBOT_BACKUP_OFFBOX_KEEP_DAYS days (default 10). The off-box
 # settings come from the environment, else the .env ($KAIBOT_ENV_FILE), as the service reads its settings. Neither
 # key may sit inside a checkout.
 # Exit codes (the daily job, service_run.sh, reads them):
@@ -52,9 +55,9 @@
 #      mark ($KAIBOT_BACKUP_DIR/.offbox-ok: the day and the folder); with the mark, "not set up" (iCloud Drive
 #      signed out, the key file gone) is exit 1, a failure, not a nightly note;
 #   1  a real failure: the off-box copy is set up (KAIBOT_BACKUP_OFFBOX_DIR named, or iCloud Drive and a key) and
-#      could not be written (no key, a key inside a checkout, the disk not mounted, no access), the dump is set up and
+#      could not be written (no key, a key inside a checkout, the disk not mounted, no access), the disk is nearly full, the dump is set up and
 #      failed (no pg_dump, cannot connect, a pg_dump older than the server), or the archive itself failed. The local
-#      archive is kept either way. Also (O-3, #1551): the copy read back is not the size written; or the off-box
+#      archive is kept when its off-box copy is not there. Also (O-3, #1551): the copy read back is not the size written; or the off-box
 #      folder is iCloud Drive and `brctl quota` says less than twice the copy's size is left (a full iCloud keeps
 #      every copy on this Mac's disk only, and the copy would still look written).
 #      Also: started in a copy of the repository that is not the engine's (no journal here, one in the engine's place):
@@ -91,10 +94,11 @@ setting() {  # setting NAME DEFAULT
   printf '%s\n' "$v"
 }
 DEST="$(setting KAIBOT_BACKUP_DIR "$HOME/Projects/kaibot-backups")"
-KEEP="$(setting KAIBOT_BACKUP_KEEP_DAYS 30)"
+KEEP="$(setting KAIBOT_BACKUP_KEEP_DAYS "")"  # unset: none once the off-box copy is written, else 5 days
+MIN_FREE_GB="$(setting KAIBOT_BACKUP_MIN_FREE_GB 5)"
 OFFBOX="$(setting KAIBOT_BACKUP_OFFBOX_DIR "")"
 ICLOUD="$HOME/Library/Mobile Documents/com~apple~CloudDocs"
-OFFBOX_KEEP="$(setting KAIBOT_BACKUP_OFFBOX_KEEP_DAYS 14)"
+OFFBOX_KEEP="$(setting KAIBOT_BACKUP_OFFBOX_KEEP_DAYS 10)"
 AGE_RCPT="$(setting KAIBOT_BACKUP_AGE_RECIPIENTS "$HOME/Projects/kaibot-secrets/backup_age_recipients.txt")"
 PASSFILE="$(setting KAIBOT_BACKUP_PASSFILE "$HOME/Projects/kaibot-secrets/backup.pass")"
 # #890: the off-box copy is the default; iCloud Drive when nothing else is named. It counts as set up when the
@@ -131,7 +135,7 @@ One-time setup of the encrypted off-box copy (docs/ops/backup_restore.md). Nothi
    folder is named, a copy that cannot be written FAILS the nightly backup:
      iCloud Drive:  KAIBOT_BACKUP_OFFBOX_DIR="~/Library/Mobile Documents/com~apple~CloudDocs/kaibot-backups"
      external disk: KAIBOT_BACKUP_OFFBOX_DIR="/Volumes/<disk name>/kaibot-backups"
-   Optional: KAIBOT_BACKUP_OFFBOX_KEEP_DAYS=14 (iCloud's free 5 GB fills up at about 30 copies of a large data/).
+   Optional: KAIBOT_BACKUP_OFFBOX_KEEP_DAYS=10 (10 copies of 400 MB are 4 GB of iCloud Drive).
 3. Once by hand in Terminal (macOS may ask to allow access to iCloud Drive or the disk; allow it):
      ./scripts/backup_local.sh
 4. The restore drill (the encrypted copy, into a temporary folder); it asks for the key, unseen:
@@ -175,6 +179,12 @@ fi
 
 STAMP="$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$DEST"
+FREE_KB="$(df -Pk "$DEST" | awk 'END {print $4}')"
+if [ "${FREE_KB:-0}" -lt $((MIN_FREE_GB * 1048576)) ]; then  # 24 Dec 2026: a full disk cut the off-box copy short
+  echo "backup FAILED: $((${FREE_KB:-0} / 1048576)) GB free on this disk, $MIN_FREE_GB are needed; nothing was written or deleted" >&2
+  why archive
+  exit 1
+fi
 STAGE="$(mktemp -d)"; trap 'rm -rf "$STAGE"' EXIT
 B="$STAGE/kaibot"
 mkdir -p "$B/data"
@@ -383,7 +393,7 @@ if ! COPYFILE_DISABLE=1 tar -czf "$ARCHIVE.part" -C "$STAGE" kaibot || ! mv "$AR
   exit 1
 fi
 [ -z "$OLD_KEPT" ] || printf '%s\n' "$OLD_KEPT" > "$OLD_MARK"
-find "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz' -type f -mtime +"$KEEP" -print -delete | sed 's/^/deleted old backup: /'
+find "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz' -type f -mtime +"${KEEP:-5}" -print -delete | sed 's/^/deleted old backup: /'
 echo "backup: $ARCHIVE ($(du -h "$ARCHIVE" | cut -f1), $(($(wc -l < "$B/MANIFEST.sha256"))) files);" \
      "$(find "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz' | wc -l | tr -d ' ') kept"
 
@@ -450,7 +460,18 @@ else
   offbox_fail "no key: neither $AGE_RCPT nor $PASSFILE exists (./scripts/backup_local.sh --setup); nothing is copied in plain"
 fi
 WROTE="$(wc -c < "$OUT.part" | tr -d ' ')"
-mv "$OUT.part" "$OUT" || offbox_fail "cannot write $OUT"
+# macOS refused this rename in iCloud Drive on 9 nights ("Operation not permitted") although the file had just been
+# written there: tried again, then copied. A copy without its name is never found by the drill, nor pruned
+for try in 1 2 3; do
+  mv -f "$OUT.part" "$OUT" 2>/dev/null && break
+  [ "$try" = 3 ] || { sleep "${KAIBOT_BACKUP_RETRY_S:-5}"; continue; }
+  if ! { cp "$OUT.part" "$OUT" && cmp -s "$OUT.part" "$OUT"; }; then
+    rm -f "$OUT" "$OUT.part"
+    offbox_fail "cannot write $OUT: it can be neither renamed nor copied from $(basename "$OUT.part")"
+  fi
+  rm -f "$OUT.part" || true
+  echo "backup: note: $(basename "$OUT") could not be renamed in $OFFBOX, so it was copied"
+done
 # O-3 (#1551): the copy is read back (its size); then, for iCloud Drive, its room: a full iCloud uploads nothing
 [ "$(wc -c < "$OUT" 2>/dev/null | tr -d ' ')" = "$WROTE" ] && [ "$WROTE" -gt 0 ] ||
   offbox_fail "$OUT reads back as $(wc -c < "$OUT" 2>/dev/null | tr -d ' ' || echo 0) bytes, $WROTE were written"
@@ -479,5 +500,21 @@ find "$OFFBOX" -maxdepth 1 -type f \( -name 'kaibot-*.tar.gz.age' -o -name 'kaib
     case "$NL$NEWEST$NL" in *"$NL$(basename "$f")$NL"*) continue ;; esac
     rm -f "$f" && echo "deleted old off-box copy: $f"
   done
+# a copy that never got its name (a refused rename, a run cut short): a newer whole copy is there now
+find "$OFFBOX" -maxdepth 1 -type f -name 'kaibot-*.part' -mmin +720 -print | while IFS= read -r f; do
+  rm -f "$f" && echo "deleted unfinished off-box copy: $f"
+done
+# in iCloud Drive the earlier copies need not stay on this disk too (macOS refuses one that is not uploaded yet)
+if [ -n "$OFFBOX_DEFAULT" ] || [[ "$OFFBOX" == *"com~apple~CloudDocs"* ]]; then
+  if command -v brctl >/dev/null 2>&1; then
+    for f in "$OFFBOX"/kaibot-*.tar.gz.age "$OFFBOX"/kaibot-*.tar.gz.enc; do
+      [ "$f" = "$OUT" ] || [ ! -f "$f" ] || brctl evict "$f" >/dev/null 2>&1 || true
+    done
+  fi
+fi
+if [ -z "$KEEP" ]; then
+  find "$DEST" -maxdepth 1 -name 'kaibot-*.tar.gz' -type f -delete
+  echo "local archives deleted: the backup is $OUT"
+fi
 echo "off-box copy: $OUT ($(du -h "$OUT" | cut -f1))"
 exit "$DB_RC"
