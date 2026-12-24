@@ -202,7 +202,10 @@ def renamed(st: DayState, names: Mapping[str, str]) -> DayState:
 
     tl = st.target
     if tl is not None:
-        tl = replace(tl, weights=m(tl.weights), features={**tl.features, "sell": m(tl.features.get("sell") or {})})
+        # the lists too (audit 8, round 7): `runs_on` keeps the rest of a part sale as it is (engine/daily.builder_sizing)
+        f = tl.features
+        lists = {k: [names.get(s, s) for s in f[k]] for k in ("runs_on", "keep", "buy") if f.get(k)}
+        tl = replace(tl, weights=m(tl.weights), features={**f, **lists, "sell": m(f.get("sell") or {})})
     pl = st.plan
     if pl is not None:
         pl = replace(pl, targets=tuple((names.get(s, s), q, p) for s, q, p in pl.targets), base=m(pl.base),

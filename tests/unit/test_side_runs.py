@@ -9,7 +9,8 @@ from __future__ import annotations
 import ast
 import copy
 import json
-from datetime import UTC, datetime, timedelta
+from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
 
 import numpy as np
 import pytest
@@ -418,6 +419,21 @@ def test_a_ticker_change_keeps_the_holding(fx):
     assert out["waiting"] == {}
     assert {"kind": "symbol_change", "symbol": "NEWT", "reason": f"was {sym}"} in srv.days[1][-1]["ledger"]
     assert "NEWT" in [p["symbol"] for p in srv.runs[1]["state"]["positions"]]
+
+
+def test_a_ticker_change_keeps_what_a_part_sale_left_as_it_is():
+    """Audit 8, round 7: between the decision and its fill the rest of a part sale got a new ticker, `runs_on` kept the
+    old one, and the sizing topped the holding up again (sell_parts_limits.md: no resize adds to it or trims it)."""
+    from kaibot.strategies.base import TargetList
+
+    tl = TargetList(strategy="r", session=date(2023, 2, 28), weights={"OLD": 0.5, "B": 0.5}, sizing="equal",
+                    features={"runs_on": ["OLD", "B"], "keep": ["OLD"], "buy": ["B"], "sell": {"OLD": "x"}})
+    st = sr.DayState(1.0, 1.0, (), tl, {}, None, part_sales={"OLD": (1, 2)})
+    got = sr.renamed(st, {"OLD": "NEW"})
+    assert got.target.features == {"runs_on": ["NEW", "B"], "keep": ["NEW"], "buy": ["B"], "sell": {"NEW": "x"}}
+    assert got.target.weights == {"NEW": 0.5, "B": 0.5} and got.part_sales == {"NEW": (1, 2)}
+    assert "runs_on" not in sr.renamed(sr.DayState(1.0, 1.0, (), replace(tl, features={}), {}, None),
+                                       {"OLD": "NEW"}).target.features
 
 
 def test_one_runs_failure_does_not_stop_the_others(fx):
