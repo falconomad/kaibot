@@ -16,6 +16,16 @@ from kaibot.evaluation.trials import Registry
 
 CFG = sc.load_config()
 B = sc.Budget.from_config(CFG)
+_TEXT = (ROOT / CFG["ledger"]).read_text()
+START = _TEXT[:_TEXT.index("\n", _TEXT.index("| start |")) + 1]  # the committed ledger before its first batch
+
+
+@pytest.fixture
+def first_batch(tmp_path, monkeypatch):
+    """The script reads a ledger that no batch has used yet, whatever the committed one holds by now."""
+    f, real = tmp_path / "start.md", sc.load_config
+    f.write_text(START)
+    monkeypatch.setattr(sc, "load_config", lambda *a, **k: {**real(*a, **k), "ledger": str(f)})
 
 
 def test_the_config_holds_the_design():
@@ -42,9 +52,13 @@ def test_the_batch_levels_halve_without_a_confirmed_survivor_and_the_budget_runs
 
 
 def test_the_committed_ledger_replays_and_a_wrong_line_is_refused(tmp_path):
-    led = sc.read_ledger(ROOT / CFG["ledger"], B)
+    led = sc.read_ledger(ROOT / CFG["ledger"], B)  # one batch so far (24 Dec 2026), no survivor
+    assert led["wealth"] == pytest.approx(0.04288) and led["batches"] == ["2026_12_residual_quality"]
+    assert led["next_level"] == pytest.approx(0.02144)
+    (tmp_path / "s.md").write_text(START)
+    led = sc.read_ledger(tmp_path / "s.md", B)
     assert led["wealth"] == pytest.approx(0.09) and led["batches"] == [] and led["next_level"] == pytest.approx(0.045)
-    good = (ROOT / CFG["ledger"]).read_text() + sc.ledger_line("2026-12-01", "b1", 0.09, 0.045, 1, B) + "\n" \
+    good = START + sc.ledger_line("2026-12-01", "b1", 0.09, 0.045, 1, B) + "\n" \
         + sc.payout_line("2027-01-10", "b1", "rule_b1", "pass", 0.042880, B) + "\n"
     f = tmp_path / "l.md"
     f.write_text(good)
@@ -61,7 +75,7 @@ def test_the_committed_ledger_replays_and_a_wrong_line_is_refused(tmp_path):
 def test_the_budget_is_refilled_only_by_a_survivor_the_engine_confirmed(tmp_path):
     """QA-Ops (#574), design section 4: 0.10 back only for a survivor of an earlier batch whose engine verdict is
     `pass`; never for `evidence_based`, never without a batch or beyond its survivors, never twice for one rule."""
-    head = (ROOT / CFG["ledger"]).read_text()
+    head = START
     b1 = sc.ledger_line("2026-12-01", "b1", 0.09, 0.045, 1, B) + "\n"
     w = 0.09 - B.cost(0.045)
     f = tmp_path / "l.md"
@@ -89,7 +103,7 @@ def test_the_budget_is_refilled_only_by_a_survivor_the_engine_confirmed(tmp_path
     refused("| 2026-12-02 | - | start | 0.09 | - | 0.09 | - | 0.18 |\n", "only the first line")
 
 
-def test_the_batch_runs_benjamini_hochberg_at_the_budgets_level_not_a_fixed_one(tmp_path, monkeypatch):
+def test_the_batch_runs_benjamini_hochberg_at_the_budgets_level_not_a_fixed_one(tmp_path, monkeypatch, first_batch):
     """QA-Ops (#574): the script passes the ledger's q_b (0.045 for the first batch) to Benjamini-Hochberg."""
     sys.path.insert(0, str(ROOT / "scripts"))
     import screen_batch
@@ -168,7 +182,7 @@ def test_a_screen_candidate_does_not_change_s4s_count():
     assert two["numbers"]["whole_registry_configurations"] == 2  # still a trial in the registry
 
 
-def test_the_batch_script_on_the_fixture(tmp_path):
+def test_the_batch_script_on_the_fixture(tmp_path, first_batch):
     sys.path.insert(0, str(ROOT / "scripts"))
     import screen_batch
 

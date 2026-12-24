@@ -14,6 +14,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 import yaml
+from test_screen import first_batch as _first_batch
 
 from kaibot.data.fundamentals import Fundamentals
 from kaibot.engine.config import ROOT
@@ -23,6 +24,8 @@ from kaibot.ingest.sec_fundamentals import CIK_SCHEMA, SCHEMA
 
 sys.path.insert(0, str(ROOT / "scripts"))
 import screen_batch  # noqa: E402
+
+first_batch = _first_batch  # the fixture: a ledger no batch has used yet
 
 BATCH = ROOT / "docs" / "research" / "tier_one_screen" / "batches" / "2026_12_residual_quality.yaml"
 
@@ -229,7 +232,7 @@ def _run(tmp_path):
 
 
 @pytest.mark.parametrize("known, covered", [(29, True), (12, False)])
-def test_the_whole_batch_on_the_fixture_with_made_up_accounts(tmp_path, monkeypatch, known, covered):
+def test_the_whole_batch_on_the_fixture_with_made_up_accounts(tmp_path, monkeypatch, first_batch, known, covered):
     real = sc.load_config
     monkeypatch.setattr(sc, "load_config", lambda: {**real(), "statistic": {**real()["statistic"], "min_stocks": 10}})
     facts, companies = [], []

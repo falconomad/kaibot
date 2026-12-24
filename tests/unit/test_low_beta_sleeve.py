@@ -4,6 +4,7 @@ cap, the primary metric by hand and the script on the committed fixture."""
 from __future__ import annotations
 
 import json
+import re
 import sys
 from datetime import date
 from pathlib import Path
@@ -155,3 +156,12 @@ def test_the_script_logs_six_trials_before_it_judges(tmp_path, monkeypatch):
     s1 = rep["gate_v3_sleeve"]["marks"]["s1"]["met"]
     assert rep["rejected"] is not (rep["primary"]["correlation"] <= .3 and s1)
     assert Path(out["file"]).with_suffix(".md").is_file()
+
+
+def test_nothing_that_trades_imports_the_sleeve_runner():
+    """`evaluation/sleeve_run.py` reads the research harness and the 15:50 research prices: scripts only."""
+    src = ROOT / "src" / "kaibot"
+    hits = [p.relative_to(src).as_posix() for p in src.rglob("*.py")
+            if p.name != "sleeve_run.py" and re.search(r"\bimport .*\bsleeve_run\b|\bsleeve_run import\b",
+                                                     p.read_text())]
+    assert hits == []
