@@ -68,6 +68,22 @@ def test_a_wait_of_three_days_is_an_alarm(tmp_path, monkeypatch):
     assert kind == "success" and book(tmp_path)[SCRIPT]["fails"] == 1
 
 
+def test_a_job_that_failed_once_and_then_only_waits_is_an_alarm_too(tmp_path, monkeypatch):
+    """The one failure stayed and hid every wait after it: silence for good."""
+    monkeypatch.setattr(rr, "now", lambda: "2026-12-19T12:00:00Z")
+    (kind, _), _ = step(tmp_path, "side-0", "no helper.env\n", 1)
+    assert kind == "success"
+    for day, want in ((20, "success"), (22, "success"), (23, "fail"), (24, "fail")):
+        monkeypatch.setattr(rr, "now", lambda d=day: f"2026-12-{d}T12:00:00Z")
+        (kind, body), _ = step(tmp_path, "side-1", WAITS, rr.WAITS_RC)
+        assert kind == want, (day, body)
+    assert "no helper.env; it has waited since 2026-12-20T12:00:00Z" in body and "migration 0108" in body
+    assert book(tmp_path)[SCRIPT]["fails"] == 1
+    monkeypatch.setattr(rr, "now", lambda: "2026-12-25T12:00:00Z")
+    (kind, _), _ = step(tmp_path, "side-1")
+    assert kind == "success" and book(tmp_path) == {}
+
+
 def test_a_mac_that_was_off_for_a_long_weekend_is_no_alarm_yet(tmp_path, monkeypatch):
     """#2039's three days were calendar time: two tries, Wednesday and Monday, rang."""
     for at, want in (("23T12", "success"), ("23T13", "success"), ("28T07", "success"), ("28T08", "success"),

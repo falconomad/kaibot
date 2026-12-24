@@ -1765,27 +1765,31 @@ def note_outcome(state: Path, name: str, ok: bool, res: dict, at: str) -> str | 
 
 
 def note_wait(state: Path, name: str, res: dict, at: str) -> None:
-    """One run of `name` that ended with WAITS_RC. A failure already counted stays, unless it was the same missing
-    database function (the runs before this rule: the wait takes its place and the alarm ends)."""
+    """One run of `name` that ended with WAITS_RC. A failure already counted stays and its waits are counted
+    beside it, unless it was the same missing database function (the runs before this rule: the wait takes its place and
+    the alarm ends)."""
     book = _load_json(state / FAILURES)
-    was = book.get(name) if isinstance(book.get(name), dict) else None
-    if was and not was.get("waits") and "could not find the function" not in str(was.get("said")).lower():
-        return
-    since = was["since"] if was and was.get("waits") and was.get("since") else at
-    seen = was.get("days") if was and was.get("waits") else None
+    was = book.get(name) if isinstance(book.get(name), dict) else {}
+    kept = bool(was) and not was.get("waits") and "could not find the function" not in str(was.get("said")).lower()
+    w = (was.get("waited") if kept else was if was.get("waits") else None) or {}  # a failure keeps the waits after it
+    since = w.get("since") or at
+    seen = w.get("days")
     days = sorted({*(seen if isinstance(seen, list) else [since[:10]]), at[:10]})[-WAIT_ALARM_DAYS:]  # UTC days
     try:
         long = datetime.fromisoformat(at) - datetime.fromisoformat(since) >= WAIT_ALARM and len(days) >= WAIT_ALARM_DAYS
     except ValueError:
         since, long = at, False
-    book[name] = {"waits": True, "since": since, "days": days, "said": failure_reason(res)[1], "alarm": long}
+    e = {"since": since, "days": days, "said": failure_reason(res)[1], "alarm": long}
+    book[name] = {**was, "waited": e, "alarm": bool(was.get("alarm")) or long} if kept else {"waits": True, **e}
     _save_json(state / FAILURES, book)
 
 
 def failing_text(name: str, e: dict) -> str:
     if e.get("waits"):
         return f"{name} has waited since {e.get('since')} and could not start: {e.get('said')}"
-    return f"{name} failed {e.get('fails')} times in a row since {e.get('since')}: {e.get('said')}"
+    w = e.get("waited") or {}
+    after = f"; it has waited since {w.get('since')} and could not start: {w.get('said')}" if w.get("alarm") else ""
+    return f"{name} failed {e.get('fails')} times in a row since {e.get('since')}: {e.get('said')}{after}"
 
 
 def failing(state: Path) -> list[str]:
