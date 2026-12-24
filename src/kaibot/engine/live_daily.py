@@ -3235,7 +3235,7 @@ class LiveDaily:
                 # audit A3, D1: the run's own caps (level or Custom) with the day's allowance, inside those ceilings
                 state["limits"] = send_limits(lim, state["ceil"])
                 state["ceiling"] = eq * float(state["limits"].max_name_pct) / 100  # audit 6, R6-1
-                state["equity"] = eq  # #1559: the book's limits at the send (gate.book_room)
+                state["equity"] = eq  # readable; the book's limits use the equity at send prices (`_book_room`)
             except Exception as e:
                 # audit 6, R6-4: no cap and no floor is no check: every BUY of this pass is withheld (sales go on)
                 log.exception("pre-send gate: the book's limits or equity are unreadable: no buy this pass")
@@ -3425,7 +3425,11 @@ class LiveDaily:
     def _book_room(self, sym: str, state: dict, price, sold: bool = False) -> tuple[float | None, str]:
         """Audit 6, R6-1 (#1559): (the $ `sym` may still take, the binding limit) under the book's limits at the send
         (risk/gate.book_room at `state["limits"]`, gate.send_limits: the run's own caps plus the day's allowance,
-        inside the hard ceilings; audit A3, D1: before, the hard ceilings alone) of the equity the gate read.
+        inside the hard ceilings; audit A3, D1: before, the hard ceilings alone) of the equity now: the ledger's cash
+        plus the held shares at the book's own prices, which is the last close's equity plus their move since their
+        marks and the day's booked fills (audit A3, D1b: against the last close's equity a full Balanced book on a
+        +1.7% day was over its cap by the day's rise alone, and the plan's buys were cut). A doubtful price never
+        makes room (`_held_prices`).
         `sold`: with the working sales counted as filled (for the question "does it fit once they are"); shares a
         sale has filled and the ledger has not booked are gone either way, and a buy's are held.
         The book: every rule's shares and every working buy, priced as the buy is (the quote,
@@ -3434,9 +3438,10 @@ class LiveDaily:
         (gate.held_value), so it does not stop the other buys. (None, ...) when the buy itself cannot be valued (the
         gate withholds a buy without its equity; no price: the cash budget). Fail closed: a holding nothing bounds
         (no price, no last close, no cost) or an unreadable sector map gives no room."""
-        eq, px = state.get("equity"), price(sym, "buy")
-        if eq is None or px is None:
+        px = price(sym, "buy")
+        if state.get("equity") is None or px is None:
             return None, "name"
+        lots: list[tuple[str, float]] = []  # what the ledger's cash has paid for: (symbol, shares)
         shares: dict[str, float] = {}
         marks: dict[str, float] = {}
         costs: dict[str, float] = {}
@@ -3444,6 +3449,7 @@ class LiveDaily:
         for r in self.rules:
             for s, (q, mark) in self.account.held(r.name).items():
                 shares[s] = shares.get(s, 0.0) + float(q)
+                lots.append((s, float(q)))
                 if mark is not None and math.isfinite(mark) and mark > 0:
                     marks.setdefault(s, float(mark))
             if read_costs is not None:
@@ -3459,11 +3465,13 @@ class LiveDaily:
             elif s in shares:
                 shares[s] = max(shares[s] - done - (left if sold else 0.0), 0.0)
         book: dict[str, float] = {}
+        now = {s: self._held_prices(state, s, price(s, "buy") or marks.get(s),
+                                      marks.get(s) or costs.get(s)) for s in shares}
         unpriced: list[str] = []
         for s, q in shares.items():
             if q <= 1e-9:
                 continue
-            p = price(s, "buy") or marks.get(s)
+            p = now[s][1]
             if p is None:
                 unpriced.append(s)
             else:
@@ -3475,10 +3483,27 @@ class LiveDaily:
                 if v is None:
                     return 0.0, f"book (no price for {s})"
                 book[s] = v
+                now[s] = (min(x for x in (closes.get(s), costs.get(s)) if x is not None), None)
         if state.get("sectors") is None:
             return 0.0, "sector (no sector map)"
-        room, rule = book_room(sym, float(eq), book, state["sectors"], state.get("limits") or BOOK_HARD_CEILINGS)
+        eq = float(self.account.cash()) + sum(q * float(now[s][0] or 0.0) for s, q in lots)
+        room, rule = book_room(sym, eq, book, state["sectors"], state.get("limits") or BOOK_HARD_CEILINGS)
         return room, rule.removesuffix("_pct")
+
+    def _held_prices(self, state: dict, sym: str, px: float | None, base: float | None) -> tuple:
+        """Audit A3, D1b: the prices a held stock counts at in `_book_room`: (in the equity, in the book). `px`: the
+        send's price of it (`price`: the ask, else the sizing close or the mark). `base`: its last close mark, or the
+        cost of shares bought today. A quote the pre-send gate would take for a buy (both sides, fresh, inside the
+        collar from `base`): the book at `px`, the equity at the side nearest `base` (`base` itself between the two:
+        one far side of one exchange's book is no gain). Any other price is doubtful: the equity takes the lower of
+        it and `base`, the book the higher, so it can only leave less room. (None, None): no price at all."""
+        if px is None or base is None:
+            return px, px
+        q = quote_from_alpaca((state.get("quotes") or {}).get(sym))
+        if q is not None and q.usable and q.bid <= q.ask \
+                and self.presend_gate.check("buy", 0.0, close=base, quote=q, now=self.now()) is None:
+            return min(max(base, float(q.bid)), float(q.ask)), px
+        return min(px, base), max(px, base)
 
     def _relaxed_not_paper(self, r: Rule, session: date) -> bool:
         """M38 B3 (#1907, QA-Ops on #1935): asked again at every send pass, not only at the session open: a book on

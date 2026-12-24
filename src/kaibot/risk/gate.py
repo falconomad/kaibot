@@ -427,8 +427,9 @@ def size_position(p: Proposal, s: Snapshot, pol: RiskPolicy,
 
 
 # Engine audit A3, D1: how far prices may carry a planned buy past the run's own cap at the send, in points of equity.
-# A plan is sized at the previous close to the cap itself, so an ordinary day would trim it by a hair. One point is
-# what a 60% book moves its own share by on a day of about 4%. Not tuned on results; never past the hard ceiling.
+# A plan is sized at the previous close to the cap itself, so an ordinary day would trim it by a hair. The live caller
+# measures the book and the equity at the same prices (`LiveDaily._book_room`): a 60% book is then 60.7% of the equity
+# on a +3% day, and one point covers a day of about +4.3%. Not tuned on results; never past the hard ceiling.
 SEND_DRIFT_PCT = 1.0
 SEND_CAPS = ("max_name_pct", "max_gross_pct", "max_overnight_pct", "max_sector_pct")
 

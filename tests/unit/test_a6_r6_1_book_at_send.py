@@ -15,10 +15,11 @@ import dataclasses
 import math
 
 import pytest
-from test_presend_gate import POL, Quoted, data  # noqa: F401  (the module's fixture)
+from test_presend_gate import NOW, POL, Quoted, data  # noqa: F401  (the module's fixture)
 
 from kaibot.engine import live_daily as ld
 from kaibot.engine.daily import momentum_limits
+from kaibot.engine.execution import PreSendGate
 from kaibot.risk.gate import BOOK_HARD_CEILINGS, BookLimits, book_room
 
 LIM = BOOK_HARD_CEILINGS  # name 20, gross 100 with a 1% floor (99), overnight 100, sector 40
@@ -194,6 +195,12 @@ class _Acct:
     def costs(self, rule):
         return self._costs.get(rule, {})
 
+    def cash(self):  # the last close's equity was 100,000
+        def base(rule, s, mark):
+            return mark if mark is not None and mark == mark else self._costs.get(rule, {}).get(s, 0.0)
+
+        return 100_000.0 - sum(q * base(r, s, m) for r, h in self._held.items() for s, (q, m) in h.items())
+
 
 class _OM:
     def working(self, symbol=None):
@@ -202,10 +209,13 @@ class _OM:
 
 def _fake(held, costs, closes):
     import types
-    return types.SimpleNamespace(rules=[types.SimpleNamespace(name="trend_momentum")], account=_Acct(held, costs),
+    fake = types.SimpleNamespace(rules=[types.SimpleNamespace(name="trend_momentum")], account=_Acct(held, costs),
                                  om=_OM(), _unbooked=lambda: [],
                                  _book_closes=lambda state, syms: {s: closes[s] for s in syms
                                                                               if s in closes})
+    fake.presend_gate, fake.now = PreSendGate(), lambda: NOW
+    fake._held_prices = types.MethodType(ld.LiveDaily._held_prices, fake)
+    return fake
 
 
 def test_r6_1_seed162_an_unpriced_holding_does_not_block_another_buy():
