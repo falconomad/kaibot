@@ -290,7 +290,7 @@ failure, not a warning; give it up on purpose by deleting `~/Projects/kaibot-bac
 
 No pings at all (Mac off, asleep, offline, service stopped) turns the check red after period + grace (about 20
 minutes). Without `HEALTHCHECKS_PING_URL` the alarms are off: one line in `healthcheck.log`, and (audit 8 O8-4, #2042) the line
-"The Mac's alarms are off" on the Safety page plus one `mac_alarms_off` event. A failed nightly job shows there too
+"The Mac's alarms are off" on the Safety page plus one `mac_alarms_off` event, repeated every 7 days while they stay off. A failed nightly job shows there too
 ("The Mac's nightly job failed", with what to do) and writes one `daily_job_failed` event. The service leaves
 `mac_alarms.json` and `daily_job.json` in `data/live`; the engine puts them into its heartbeat (`mac`). Both need a
 running engine, so they do not replace the ping address.

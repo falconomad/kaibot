@@ -62,6 +62,13 @@ describe("Safety's checks", () => {
     await activate(all<HTMLButtonElement>('[aria-label="Needs a look"] button').find((b) => b.textContent!.includes("nightly job"))!);
     expect(q('[role="dialog"]')!.textContent).toContain("Full Disk Access");
   });
+  it("names which alarms are off when only some are, never the one that works", async () => {
+    await show({ mac: { alarms_off: ["engine", "release"] } });
+    const card = q('[aria-label="Needs a look"]')!;
+    expect(card.textContent).toContain("Some of the Mac's alarms are off");
+    expect(card.textContent).toContain("kaibo itself, updates of kaibo");
+    expect(card.textContent).not.toContain("nightly job");
+  });
   it("says nothing about the Mac when all is well, the engine does not tell, or the block is odd", async () => {
     for (const mac of [undefined, { alarms_off: [], daily: { at: "2026-12-22T02:20:00Z", failed: [], why: [] } }, "x", { alarms_off: 3, daily: { at: "never", failed: ["backup"] } }]) {
       await show({ mac });

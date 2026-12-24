@@ -68,6 +68,40 @@ def test_a_wait_of_three_days_is_an_alarm(tmp_path, monkeypatch):
     assert kind == "success" and book(tmp_path)[SCRIPT]["fails"] == 1
 
 
+def test_a_job_that_failed_once_and_then_only_waits_is_an_alarm_too(tmp_path, monkeypatch):
+    """The one failure stayed and hid every wait after it: silence for good."""
+    monkeypatch.setattr(rr, "now", lambda: "2026-12-19T12:00:00Z")
+    (kind, _), _ = step(tmp_path, "side-0", "no helper.env\n", 1)
+    assert kind == "success"
+    for day, want in ((20, "success"), (22, "success"), (23, "fail"), (24, "fail")):
+        monkeypatch.setattr(rr, "now", lambda d=day: f"2026-12-{d}T12:00:00Z")
+        (kind, body), _ = step(tmp_path, "side-1", WAITS, rr.WAITS_RC)
+        assert kind == want, (day, body)
+    assert "no helper.env; it has waited since 2026-12-20T12:00:00Z" in body and "migration 0108" in body
+    assert book(tmp_path)[SCRIPT]["fails"] == 1
+    monkeypatch.setattr(rr, "now", lambda: "2026-12-25T12:00:00Z")
+    (kind, _), _ = step(tmp_path, "side-1")
+    assert kind == "success" and book(tmp_path) == {}
+
+
+def test_a_mac_that_was_off_for_a_long_weekend_is_no_alarm_yet(tmp_path, monkeypatch):
+    """#2039's three days were calendar time: two tries, Wednesday and Monday, rang."""
+    for at, want in (("23T12", "success"), ("23T13", "success"), ("28T07", "success"), ("28T08", "success"),
+                     ("29T07", "fail")):
+        monkeypatch.setattr(rr, "now", lambda a=at: f"2026-12-{a}:00:00Z")
+        (kind, body), _ = step(tmp_path, "side-1", WAITS, rr.WAITS_RC)
+        assert kind == want, (at, body)
+    assert "since 2026-12-23T12:00:00Z" in body
+
+
+def test_a_wait_noted_before_the_days_were_kept_counts_its_first_day(tmp_path):
+    old = {"waits": True, "since": "2026-12-20T12:00:00Z", "alarm": True}
+    (tmp_path / rr.FAILURES).write_text(json.dumps({"x": old}))
+    for day, alarm in ((24, False), (25, True)):
+        rr.note_wait(tmp_path, "x", {"rc": rr.WAITS_RC, "tail": WAITS}, f"2026-12-{day}T12:00:00Z")
+        assert json.loads((tmp_path / rr.FAILURES).read_text())["x"]["alarm"] is alarm
+
+
 def test_a_waiting_job_takes_no_other_jobs_place(tmp_path):
     n = rr.load_allowed().max_jobs
     res, _, popen = tick(tmp_path, [job(f"w{i}") for i in range(n + 2)], popen=FakePopen(WAITS, rr.WAITS_RC))

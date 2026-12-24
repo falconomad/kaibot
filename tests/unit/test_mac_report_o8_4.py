@@ -7,6 +7,7 @@ engine's main loop puts them into its heartbeat and writes one health event per 
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from test_backup_restore import daily, mac, sh  # noqa: F401  (mac: a fixture)
@@ -38,6 +39,38 @@ def test_one_event_per_change_also_across_a_restart_and_the_report_on_every_beat
     m, got = report(tmp_path, OFF, {**FAILED, "at": "2026-12-25T02:20:00Z"})
     m.step()
     assert [k for k, _ in got] == ["mac_alarms_off", "daily_job_failed"]  # off again, and another failed night
+
+
+def test_alarms_that_stay_off_are_said_again_each_week_on_a_new_york_day(tmp_path):
+    """The push came with a later migration (0112): what was said once, before it, never reached the phone."""
+    m, got = report(tmp_path, OFF, FAILED)
+    t = datetime(2026, 12, 23, 22, 0, tzinfo=UTC)  # 17:00 in New York
+    while t < datetime(2027, 1, 7, 12, 0, tzinfo=UTC):
+        before = len(got)
+        m.step(t)
+        if len(got) > before:
+            assert (t.day, t.hour) in ((23, 22), (30, 5), (6, 5)), t  # New York's midnight, seven days on
+        t += timedelta(minutes=30)
+        m = MacReport(tmp_path, m.event)  # a restart changes nothing
+    assert [k for k, _ in got] == ["mac_alarms_off", "daily_job_failed", "mac_alarms_off", "mac_alarms_off"]
+
+
+def test_a_note_without_the_day_or_with_an_odd_one_is_said_once_more(tmp_path):
+    t = datetime(2026, 12, 24, 15, 0, tzinfo=UTC)
+    for day in (None, "x", 5, "2027-03-01"):  # the notes of before; a clock that was wrong
+        m, got = report(tmp_path, OFF)
+        note = {"alarms_off": ["engine", "daily", "release"], "daily": None, "alarms_day": day}
+        (tmp_path / "mac_said.json").write_text(json.dumps(note))
+        m.step(t), m.step(t)
+        assert len(got) == 1, day
+
+
+def test_no_word_from_the_service_repeats_nothing(tmp_path):
+    m, got = report(tmp_path, OFF, FAILED)
+    m.step(datetime(2026, 12, 1, tzinfo=UTC))
+    (tmp_path / "mac_alarms.json").unlink()
+    m.step(datetime(2026, 12, 24, tzinfo=UTC))
+    assert len(got) == 2
 
 
 @pytest.mark.parametrize("alarms, job", [

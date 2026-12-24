@@ -37,13 +37,13 @@ Since S40 the heartbeat carries `account_clean` outside the session too (`market
 ```
 ./scripts/outage_drill.sh --dry-run          # checks + plan, stops nothing (read-only heartbeat select)
 ./scripts/outage_drill.sh                    # the drill (refused 09:30-16:00 ET on weekdays)
-./scripts/outage_drill.sh --during-session   # in session, loud warning, refused after 15:50 ET
+./scripts/outage_drill.sh --during-session   # in session, loud warning, refused from 10 min before the close (15:50 ET; 12:50 on a half day)
 ```
 Options: `--graceful` (SIGTERM instead of a crash), `--no-wait` (restart at once), `--timeout S` (default 600).
 
 What it does:
 1. Refuses unless `ALPACA_BASE_URL` (environment, then `.env`, default paper) is `https://paper-api.alpaca.markets`.
-2. Refuses during the session unless `--during-session` is given.
+2. Refuses during the session unless `--during-session` is given. With it, refuses from ten minutes before the day's own close (`kaibot.ingest.nyse_sessions`: 13:00 ET on a half day), on a holiday, and when that calendar cannot be read.
 3. Finds the one running engine with `scripts/engine_guard.sh` (Docker `kaibot-engine`, a compose `engine` service, or a Python `-m kaibot.engine`). It refuses if there are none or more than one, and refuses if the heartbeat is not already healthy.
 4. **T0**: stops it (`docker kill`, `docker compose kill engine` or `kill -KILL <pid>`) and waits until no engine is left.
 5. In session, waits for the watchdog's `engine heartbeat … s old` log line (about 105 s). Outside the session the watchdog idles, so it waits for the heartbeat to be older than 90 s instead (the dashboard then shows "Engine offline").

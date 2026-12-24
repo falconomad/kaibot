@@ -493,7 +493,7 @@ run again: as the runner's user, `.venv/bin/python scripts/research_runner.py --
 **A job that waits (audit 8 O8-7, #2039).** A job that ends with exit code 75 could not start yet: the database
 function it calls does not exist (its migration is not applied), or it is the time around the close. It is not marked
 done, posts nothing, counts as no failure and runs again at the next tick; `runner.log` says why. A script that has
-waited for 3 days turns the runner's check red. Today `side_runs` and `profile_trials` do this. `side_runs` and
+waited for 3 days, and was tried on at least 3 different days (a Mac that was off counts none), turns the runner's check red. Today `side_runs` and `profile_trials` do this. `side_runs` and
 `rule_preview` also wait this way while the last finished session's prices are not in the store, or while the store is
 held for a person's check (audit 8 D8-5): they read only the fetch-complete marker and the hold file, so a wait spends no
 hold-out read, and the session is played or published once, when its prices are there.

@@ -83,7 +83,7 @@ export const EVENT_LABELS: Record<string, string> = {
   halt_feed_unknown: "Trade-halt feed unknown for 10+ minutes: the halt check before buys and sales is off",
   halt_feed_ok: "Trade-halt feed back",
   preopen_shadow_failing: "Shadow pre-open review failing several sessions in a row (observer only: no effect on orders)",
-  mac_alarms_off: "The Mac's alarms are off: nobody is told when something fails there",
+  mac_alarms_off: "Alarms of the Mac are off: a failure there may reach nobody",
   daily_job_failed: "The Mac's nightly job failed (backup, daily prices)",
 };
 
