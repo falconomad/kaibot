@@ -29,7 +29,7 @@ export function Register() {
   };
   if (sent)
     return (
-      <WayIn glow><InPage>
+      <WayIn glow><InPage step="code">
         <Title>Check your email</Title>
         <T tone="text2">{`We sent a code to ${email.trim()}. Type it here to finish registering. After that, sign in any time with your email on the sign-in page.`}</T>
         <CodeEntry email={email} action="Finish registering" />

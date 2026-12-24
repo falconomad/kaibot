@@ -33,7 +33,7 @@ function EmailForm({ set }: { set: boolean }) {
   if (!set) return <InPage><Title>Sign in</Title><T tone="text2">This copy of the app does not know your kaibo yet: its two settings are missing. apps/mobile/README.md says where they go.</T></InPage>;
   if (sent)
     return (
-      <InPage>
+      <InPage step="code">
         <Title>Enter the code from your email</Title>
         <T tone="text2">{APP_SENT(email.trim())}</T>
         <Small>{PHONE_NOTE}</Small>
@@ -61,8 +61,7 @@ function SecondFactor({ email }: { email: string | undefined }) {
     if (busy || !isCode(code)) return;
     setBusy(true);
     const e = await verifySecondFactor(code);
-    setBusy(false); setErr(e);
-    if (e) setCode("");
+    if (e) { setErr(e); setBusy(false); setCode(""); }
   };
   return (
     <InPage>

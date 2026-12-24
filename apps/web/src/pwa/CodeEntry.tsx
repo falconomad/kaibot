@@ -27,7 +27,8 @@ export default function CodeEntry({ email, action = "Sign in" }: { email: string
     setState("checking");
     const { error } = await supa.auth.verifyOtp({ email, token: cleanEmailCode(raw), type: "email" });
     // Signed in: the app's session listener takes over, and asks for the authenticator code next if the account has one (#997).
-    setState(error ? "error" : "idle");
+    // The button keeps "Checking…" until then.
+    if (error) setState("error");
   }
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--sp-4)" }}>

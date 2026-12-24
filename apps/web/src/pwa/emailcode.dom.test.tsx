@@ -173,8 +173,8 @@ describe("two-factor after a code sign-in (#997)", () => {
 
   it("the code field signs in only through Supabase Auth: the gate (main.tsx) still sees the session and asks for aal2", async () => {
     const src = (await import("../main.tsx?raw")).default;
-    expect(src).toMatch(/onAuthStateChange\(\(e, s\) => \{ if \(s \|\| e !== "INITIAL_SESSION"\) setSession\(s\); \}\)/);
-    expect(src.indexOf("if (code) return signing(<MfaCode")).toBeGreaterThan(-1);
-    expect(src.indexOf("if (code) return signing(<MfaCode")).toBeLessThan(src.indexOf("if (owner.isPending)"));
+    expect(src).toMatch(/onAuthStateChange\(\(e, s\) => \{ if \(s \|\| e !== "INITIAL_SESSION"\) go\(s\); \}\)/);
+    expect(src.indexOf('if (code || entering === "code") return signing(<MfaCode')).toBeGreaterThan(-1);
+    expect(src.indexOf('if (code || entering === "code") return signing(<MfaCode')).toBeLessThan(src.indexOf("if (owner.isPending)"));
   });
 });

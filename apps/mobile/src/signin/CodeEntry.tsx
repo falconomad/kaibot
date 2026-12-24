@@ -11,8 +11,9 @@ export function CodeEntry({ email, action = "Sign in" }: { email: string; action
     if (busy || !isEmailCode(code)) return;
     setBusy(true); setErr(null);
     // signed in: the session's listener takes over and asks for the authenticator code next, if the account has one
-    setErr(await verifyCode(email, code));
-    setBusy(false);
+    // and the button keeps "Checking…" until this card is taken away
+    const e = await verifyCode(email, code);
+    if (e) { setErr(e); setBusy(false); }
   };
   return (
     <>

@@ -68,6 +68,8 @@ function Frame() {
     <RunProvider on={inside} snapshot={snapshot}><Pages inside={inside} /></RunProvider>
   );
 }
+/** Signing in and out: one page fades into the other, as on the web (lib/door.ts), never a slide. */
+const FADE = { animation: "fade" } as const;
 const held = ({ children }: { children: ReactNode }) => <Held>{children}</Held>;
 /** The navigator. It is drawn again only when the theme or the session changes, never for an answer or a new address. */
 const Pages = memo(function Pages({ inside }: { inside: boolean }) {
@@ -80,9 +82,9 @@ const Pages = memo(function Pages({ inside }: { inside: boolean }) {
       <NavigationBar style={t.scheme === "dark" ? "light" : "dark"} />
       <Stack screenLayout={held} screenOptions={options}>
         <Stack.Protected guard={inside}>
-          {["(tabs)", "start", "positions/[id]", "rule/rules/new", "rule/rules/[id]/index", "rule/rules/[id]/experiment", "profiles/custom/index", "profiles/custom/[id]/index", "profiles/custom/[id]/edit", "side/[id]"].map((n) => <Stack.Screen key={n} name={n} />)}
+          {["(tabs)", "start", "positions/[id]", "rule/rules/new", "rule/rules/[id]/index", "rule/rules/[id]/experiment", "profiles/custom/index", "profiles/custom/[id]/index", "profiles/custom/[id]/edit", "side/[id]"].map((n) => <Stack.Screen key={n} name={n} options={n === "(tabs)" ? FADE : undefined} />)}
         </Stack.Protected>
-        <Stack.Protected guard={!inside}><Stack.Screen name="sign-in" options={{ animation: "fade" }} /><Stack.Screen name="register" /></Stack.Protected>
+        <Stack.Protected guard={!inside}><Stack.Screen name="sign-in" options={FADE} /><Stack.Screen name="register" /></Stack.Protected>
         {/* the e-mail's button (src/signin/OpenLink.tsx): it decides by itself where to go on, signed in or not */}
         <Stack.Screen name="open" options={{ animation: "none" }} />
       </Stack>

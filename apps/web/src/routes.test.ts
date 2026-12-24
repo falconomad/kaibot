@@ -10,7 +10,7 @@ describe("lazy routes (#80)", () => {
     for (const eager of ["./pages/Home", "./components/Shell"]) expect(mainSrc).toContain(`from "${eager}"`);
     // P7-13 (#1678): an owner who is signed in does not download the sign-in screens
     expect(mainSrc).toContain('const signInChunk = () => import("./pages/SignIn");');
-    expect(mainSrc).toContain("if (!hasStoredSession(kept)) void signInChunk()");
+    expect(mainSrc).toContain("if (!hasStoredSession(kept)) void preloadDoor()");
   });
 
   it("imports no other page eagerly: every other page goes through a loader", () => {
