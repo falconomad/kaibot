@@ -56,18 +56,19 @@ export function RulesScreen() {
               sub={`${p.active_run_id !== null ? "Running on paper" : side ? "On paper beside the main run" : "Saved, not started"} · version ${p.version}${edit ? " · changes not saved" : ""}`} />); })}
         </ListCard>}
 
-      {lib.isPending ? <ListLoading rows={2} label="Loading your old rule cards" />
+      {/* each group waits for the ones above it (owner, 24 Dec 2026: nothing moves while a page loads) */}
+      {q.isPending ? null : lib.isPending ? <ListLoading rows={2} label="Loading your old rule cards" />
         : lib.isError && !lib.data ? <StateCard icon="warn" tone="amber" title="Couldn't load your old rule cards" action={<Btn label="Try again" onPress={() => { void lib.refetch(); }} />}>{`${NAME} keeps trading.`}</StateCard>
         : cards.length > 0 && <><SectionHead count={String(cards.length)}>My old rule cards</SectionHead>
           <ListCard label="My old rule cards">{cards.map((r) => { const v = ruleRow(r); return (
             <ListRow key={r.id} to={ruleHref(r.id)} icon={VIEW_ICON[v.icon]} tone={v.tone} title={v.title} sub={v.sub}
               extra={<View style={{ justifyContent: "center", paddingRight: t.space[3] }}><Button small label="Use" accessibilityLabel={`Use ${r.name} for a new rule`} onPress={() => go(asNewRule(r.id))} style={{ paddingHorizontal: t.space[4] }} /></View>} />); })}</ListCard></>}
 
-      <SectionHead count={lists.length ? String(lists.length) : undefined}>My stock lists</SectionHead>
+      {!q.isPending && !lib.isPending && <><SectionHead count={lists.length ? String(lists.length) : undefined}>My stock lists</SectionHead>
       <ListCard label="My stock lists">
         {lists.map((l) => <ListRow key={l.id} to={listHref(l.name)} title={l.name} sub={`${l.size} stock${l.size === 1 ? "" : "s"}`} />)}
         {!lists.length && <ListRow to={`${LISTS}?new=1`} title="Make a list" sub="Your own stocks, for any rule" />}
-      </ListCard>
+      </ListCard></>}
 
       <ConfirmSheet open={ask} onClose={() => setAsk(false)} title={`Delete ${drop?.name ?? "this unfinished rule"}?`} kind="danger" confirm="Delete it" cancel="Keep it" onConfirm={() => { if (drop) dropDraft(drop.key); setAsk(false); }}>
         <T>It was never saved, so it cannot be brought back.</T>

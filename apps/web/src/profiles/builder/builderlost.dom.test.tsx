@@ -10,7 +10,7 @@ import { profileWith } from "../custom/testkit-custom";
 import { forgetDrafts } from "./drafts";
 import { builderCaps } from "./testkit-builder";
 
-const db = vi.hoisted(() => ({ profile: null as ProfileDetail | null, keys: [] as string[], saves: [] as SaveArgs[], lose: "" as "" | "answer" | "all", readFails: false }));
+const db = vi.hoisted(() => ({ profile: null as ProfileDetail | null, keys: [] as string[], saves: [] as SaveArgs[], lose: "" as "" | "answer" | "all", readFails: false, listNow: ["AAPL", "KO", "MSFT", "NVDA", "XOM"] }));
 vi.mock("../custom/profilesRpc", () => ({ profilesRpc: {
   capabilities: async () => builderCaps(), trials: async () => [], testNow: async () => null,
   profile: async () => { if (db.readFails) throw new Error("Failed to fetch"); return db.profile; },
@@ -22,7 +22,7 @@ vi.mock("../custom/profilesRpc", () => ({ profilesRpc: {
     if (!db.keys.includes(a.p_idem)) {
       if (a.p_base_version !== null && a.p_base_version !== db.profile!.version) throw Object.assign(new Error("stale"), { code: "KB409", hint: String(db.profile!.version) });
       db.keys.push(a.p_idem);
-      db.profile = profileWith(a.p_settings, { id: 3, name: a.p_name, version: (a.p_base_version ?? 0) + 1, updated_at: "2026-12-23T10:00:00Z" });
+      db.profile = profileWith(a.p_settings.universe === "list" ? { universe_symbols: db.listNow, ...a.p_settings } : a.p_settings, { id: 3, name: a.p_name, version: (a.p_base_version ?? 0) + 1, updated_at: "2026-12-23T10:00:00Z" });
       r = { ...db.profile, saved: true, level_change_queued: false };
     }
     if (how === "answer") throw Object.assign(new TypeError("Failed to fetch"), { code: "" });
@@ -123,4 +123,12 @@ it("stored, answer lost, another device saved after it: that version is not call
   db.profile = profileWith({ max_names: 12 }, { id: 3, version: 5 });
   await save();
   expect(text()).toContain("Your save is stored, but version 5 was saved after it on another device."); expect(at).toBe("/profiles/custom/3/edit");
+});
+it("a rule on a list: the builder's save leaves the copy to the server, and a lost answer is no conflict", async () => {
+  db.profile = profileWith({ universe: "list", universe_list_id: 4, universe_symbols: ["AAPL", "CVX", "KO", "MSFT", "NVDA"] }, { id: 3, version: 3 });
+  await open(); await change();
+  db.lose = "answer"; db.readFails = true;
+  await save(); await save();
+  expect(db.saves[0].p_settings).toMatchObject({ universe: "list", universe_list_id: 4 }); expect(db.saves[0].p_settings).not.toHaveProperty("universe_symbols");
+  expect(keys()).toBe(1); expect(at).toBe("/profiles/custom/3"); expect(db.profile!.settings.universe_symbols).toEqual(db.listNow);
 });

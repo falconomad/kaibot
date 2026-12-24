@@ -3,7 +3,8 @@
 import { NAME } from "../brand/brand";
 import type { PackItem, Room, RoomSession, Trade, TradeDetail } from "./api";
 import { fmtR } from "./derive";
-import { bindingText, causeText, checkText } from "./explain";
+import { causeText } from "./explain";
+import { bindingText, checkText } from "./explaintrade";
 import { clock, dateEt, money, ownTime, px, signedMoney, timeEt } from "./fmt";
 import { safeDate } from "./roomview";
 
