@@ -464,7 +464,8 @@ def test_one_symbol_the_quote_source_does_not_know_leaves_the_others_their_live_
     """Probe 3. The quote source answers 400 "invalid symbol" for the whole request while one name of the plan is
     in it (Alpaca's behaviour). On main every buy then went out checked at its prior close only. Now each name is
     read on its own: a second buy whose live quote is 20% above its sizing close is WITHHELD (its check is on),
-    the unknown name keeps the prior-close fallback and is named in the event, the rest go out as before."""
+    the unknown name is named in the event and its buy is held (24 Dec 2026, the owner's choice; before: checked at
+    the prior close and sent), the rest go out as before."""
     (tmp_path / "dry").mkdir()
     s, day, buys, dry = _first_plan(data, tmp_path)
     unknown, gapped = buys[0], buys[1]
@@ -480,10 +481,12 @@ def test_one_symbol_the_quote_source_does_not_know_leaves_the_others_their_live_
     h.gap = {(str(day), gapped): 0.20}
     h.run()
     got = sorted((o["symbol"], o["side"], float(o["qty"])) for o in _orders_on(h, day))
-    want = sorted((o["symbol"], o["side"], float(o["qty"])) for o in _orders_on(dry, day) if o["symbol"] != gapped)
-    assert got == want and unknown in [x[0] for x in got]
+    want = sorted((o["symbol"], o["side"], float(o["qty"])) for o in _orders_on(dry, day)
+                  if o["symbol"] not in (gapped, unknown))
+    assert got == want and got
     held = [b for *_, b in h.journal.entries(kinds=("md_withheld",)) if b["session"] == str(day)]
-    assert [(b["symbol"], b["side"]) for b in held] == [(gapped, "buy")] and "sizing close" in held[0]["why"]
+    why = {b["symbol"]: b["why"] for b in held}
+    assert set(why) == {gapped, unknown} and "sizing close" in why[gapped] and "no price quote" in why[unknown]
     ev = [b for k, b in h.events if k == "multi_day_error" and b["session"] == str(day)]
     assert len(ev) == 1 and ev[0]["step"] == "presend_quotes" and list(ev[0]["no_quote"]) == [unknown]
     assert "invalid symbol" in ev[0]["error"] and "1 of" in ev[0]["action"] and "live quotes" in ev[0]["action"]

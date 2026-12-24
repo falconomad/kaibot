@@ -65,8 +65,9 @@ not trading), a move outside the collar, or a value above the book's per-name ca
 again on every tick of the window. A buy still withheld when the window ends is carried to the next session by the
 carry-over above (it has no order, so `ended_buys` has nothing against it). A sale (to zero or a reduction) is
 never withheld: it goes out whatever its quote says (QA-Ops on #490; decision 15: sales go out, the book is never
-locked in). Without a quote (the read failed or timed out, or the feed has none for the stock) the buy is checked
-at the prior close and goes out.
+locked in). Without a quote (the read failed or timed out, or the feed has no bid and ask for the stock) the buy is
+withheld too (the owner's choice of 24 Dec 2026; Amendment 35 of trend_momentum, 31 of mom_12_1_band). A quote read
+more than 30 s ago is read again before its buy is judged (`_refresh_quotes`).
 
 Late start (M9 1.3; Amendment 19 of trend_momentum, 17 of mom_12_1_band). A session that is open without its decision
 record (no tick ran between the last close and the open) takes the after-close step during the session (`catch_up`,
@@ -3123,10 +3124,10 @@ class LiveDaily:
         """The target loop's `presend` for this tick. The quotes are read once, only when the loop has a BUY to
         send (sales go out first and never wait for the read), for every stock of the plan in one request
         (`read_quotes`). Audit 3, E-1: when the venue refuses that request because of one name in it, each stock is
-        read on its own, so the others keep their live-quote check. The stocks that still have no quote are checked
-        at their prior close, as before, and one `multi_day_error` event (step `presend_quotes`) per session names
-        them (`no_quote`); when the whole read failed, that is every stock. Without a quote source (replays) there
-        is no per-order gate and every price is the sizing close.
+        read on its own, so the others keep their live-quote check. The buys of the stocks that still have no
+        quote are withheld (24 Dec 2026), and one `multi_day_error` event (step `presend_quotes`) per session names
+        them (`no_quote`); when no stock has one, that is every stock and no buy goes out. Without a
+        quote source (replays) there is no per-order gate and every price is the sizing close.
 
         Audit 4, S-1: then the pass's cash budget (`targets.budget_presend`, execution.CashBudget; the research
         runner calls the same, where its venue makes the cut at the print): each buy, in the plan's order, against
@@ -3198,18 +3199,10 @@ class LiveDaily:
                 self._said.pop(f"{r.name}:limits", None)
             if self.quotes is None:
                 return
+            asked = self.now()
             state["quotes"], unread, why = read_quotes(self.quotes, symbols)
-            if not unread:
-                self._said.pop(f"{r.name}:quotes", None)
-            elif self._said.get(f"{r.name}:quotes") != str(session):  # once per session, not per tick
-                self._said[f"{r.name}:quotes"] = str(session)
-                every = len(unread) == len(symbols)
-                self.event("multi_day_error", {
-                    "step": "presend_quotes", "strategy": r.name, "session": str(session), "error": why,
-                    "no_quote": {x: w[:120] for x, w in sorted(unread.items())[:NOT_TRADABLE_SHOWN]},
-                    "action": "orders are checked at the prior close" if every else
-                              f"{len(unread)} of {len(symbols)} stocks are checked at the prior close (named "
-                              "in no_quote); the others at their live quotes"})
+            state["read_at"] = {x: asked for x in symbols if x not in unread}  # E3: `_refresh_quotes`
+            self._note_no_quotes(r.name, session, targets, state["quotes"], unread, why)
 
         def gate(t: Target, side: str, qty: float) -> str | None:
             if side != "buy":
@@ -3225,7 +3218,8 @@ class LiveDaily:
                 why = self.presend_gate.check(side, qty, close=None, quote=None, now=self.now(), halted=True) \
                     if stop else None
             else:
-                load()
+                if not stop:
+                    self._refresh_quotes(t, targets, state)
                 why = self.presend_gate.check(side, qty, close=state["closes"].get(t.symbol),
                                               quote=quote_from_alpaca(state["quotes"].get(t.symbol)), now=self.now(),
                                               max_value=state["cap"], halted=stop)
@@ -3295,6 +3289,61 @@ class LiveDaily:
             return why
 
         return presend
+
+    def _note_no_quotes(self, rule: str, session: date, targets: Sequence[Target], quotes: Mapping[str, dict],
+                        unread: Mapping[str, str], why: str | None) -> None:
+        """24 Dec 2026: one `multi_day_error` event (a critical alarm; step `presend_quotes`) per session when the read
+        failed for some stocks, or the feed gave no usable quote for any stock of the plan: their buys are held. One
+        more only when it was some stocks and is now all. One stock the feed simply has no quote for is no failure of
+        the feed: its held buy and the reason are in `md_withheld` and the `multi_day_orders` event."""
+        names = {t.symbol for t in targets}
+        got = {x: quote_from_alpaca(quotes.get(x)) for x in names if x not in unread}
+        none = dict(unread) | {x: "the feed has no usable bid and ask" for x, q in got.items()
+                               if q is None or not q.usable}
+        every = len(none) == len(names)
+        if not every or (len(names) == 1 and not unread):
+            none = dict(unread)
+        if not none or self._said.get(f"{rule}:quotes_all") == str(session) \
+                or (not every and self._said.get(f"{rule}:quotes") == str(session)):
+            return
+        self._said[f"{rule}:quotes_all" if every else f"{rule}:quotes"] = str(session)
+        self.event("multi_day_error", {
+            "step": "presend_quotes", "strategy": rule, "session": str(session),
+            "error": why or f"no usable bid and ask for {len(none)} of {len(names)} stocks",
+            "no_quote": {x: w[:120] for x, w in sorted(none.items())[:NOT_TRADABLE_SHOWN]},
+            "action": ("no buy is sent while the feed has no price quote for any stock" if every else
+                       f"a buy of the {len(none)} of {len(names)} stocks without a price quote (named in no_quote) is "
+                       "held; the others are checked at their live quotes")
+            + "; sales still go; asked again at every tick, carried to the next session if the window ends first"})
+
+    def _refresh_quotes(self, t: Target, targets: Sequence[Target], state: dict) -> None:
+        """Engine audit A2, E3: a pass reads its quotes once and its last orders can leave minutes later. Before the buy
+        of `t` is judged, a quote read more than `PRESEND_REFRESH_S` ago is read again, with those of the next stocks of
+        the plan (one request, at most `PRESEND_REFRESH_BATCH` stocks). Bounded: a pass spends at most
+        `PRESEND_REFRESH_TOTAL_S` on it, and a read that failed is not tried again for `PRESEND_REFRESH_S`: the
+        quote it had stays, under the gate's own age limit. A stock a good answer has no quote for loses the old one
+        (no quote: held). Never before a sale still to come in the plan: that sale would wait for it."""
+        now, read_at = self.now(), state["read_at"]
+        old = {x for x, at in read_at.items() if (now - at).total_seconds() > PRESEND_REFRESH_S}
+        if t.symbol not in old or now < state.get("refresh_from", now) \
+                or state.get("refresh_s", 0.0) + PRESEND_QUOTE_DEADLINE_S > PRESEND_REFRESH_TOTAL_S:
+            return
+        rest = list(targets)[next((i for i, x in enumerate(targets) if x.symbol == t.symbol), 0):]
+        held = self.account.held(t.strategy)
+        if any(x.shares < held.get(x.symbol, (0.0, None))[0] - 1e-9 for x in rest):
+            return
+        batch = [x.symbol for x in rest if x.symbol in old][:PRESEND_REFRESH_BATCH]
+        try:
+            got = dict(self.quotes(batch) or {})
+        except Exception as e:
+            log.warning("pre-send gate: %d quotes could not be read again (%s): the ones read before stay",
+                        len(batch), str(e)[:200])
+            state["refresh_from"] = self.now() + timedelta(seconds=PRESEND_REFRESH_S)
+        else:
+            for x in batch:
+                read_at[x] = now
+                state["quotes"][x] = got.get(x)
+        state["refresh_s"] = state.get("refresh_s", 0.0) + max((self.now() - now).total_seconds(), 0.0)
 
     def _send_sectors(self, session: date) -> dict[str, str | None] | None:
         """#1559: symbol -> sector of the evening's daily view the plan was sized on (Amendment 4's map; a stock
@@ -3477,7 +3526,7 @@ class LiveDaily:
                     if sides:
                         ref = min(sides, key=lambda x: abs(x - close)) if close else sum(sides) / len(sides)
                 else:
-                    qd["quote"] = "none: checked at the prior close"
+                    qd["quote"] = "none: the buy is held"
                 ref = ref if ref is not None else close
                 if ref is not None and close:
                     qd["move_pct"] = round(100 * (ref / close - 1), 3)
@@ -4908,8 +4957,13 @@ def for_engine(engine, load: Callable[[date, datetime], DailyData],
 
 PRESEND_QUOTE_DEADLINE_S = 8.0  # the gate's one quote read per tick ends by then (the send window is seven ticks)
 # Audit 3, E-1: when the venue refuses the one request, the stocks are read one by one for at most this long in all
-# (a single read still ends by its own deadline); a stock not reached by then has no quote (the prior close)
+# (a single read still ends by its own deadline); a stock not reached by then has no quote (its buy is held)
 PRESEND_QUOTES_EACH_S = 15.0
+# Engine audit A2, E3 (`LiveDaily._refresh_quotes`): a quote read longer ago than this is read again before its buy is
+# judged, this many stocks a request (one request of the `alpaca` budget), and at most this long a pass in all
+PRESEND_REFRESH_S = 30.0
+PRESEND_REFRESH_BATCH = 20
+PRESEND_REFRESH_TOTAL_S = 15.0
 # the answers that mean "this request is wrong" (Alpaca: 400 "invalid symbol" for the whole request when it does not
 # know one name; 404, 422 likewise). Not 401/403 (the keys), 429 (the budget) or no answer: reading again one by one
 # would fail the same way and only cost time

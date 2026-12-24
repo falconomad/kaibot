@@ -22,9 +22,10 @@ The pre-send gate (M9 ticket 1.16, issue #441; `PreSendGate`, pure like the rest
 before a near-close market BUY goes out. The share count was sized at the previous close, so the gate reads the
 stock's latest quote and WITHHOLDS the buy when the stock is halted, when its quote is not fresh (no update for
 `max_age_s`: halted or not trading), when both sides of the quote are further than `collar` from the sizing close,
-or when the buy is worth more than the caller's cap. A missing quote falls back to the prior close: the order is
-checked at that price and goes out (a market-data outage must not become one more way to miss a rebalance). The
-gate never changes a quantity or a price. A SALE IS NEVER WITHHELD (QA-Ops on #490; decision 15, section 12:
+or when the buy is worth more than the caller's cap. A buy without a quote, or whose quote has no
+usable bid and ask, is WITHHELD too (the owner's choice of 24 Dec 2026; Amendment 35 of trend_momentum; before, it was
+checked at the prior close and went out). The gate never changes a quantity or a price.
+A SALE IS NEVER WITHHELD (QA-Ops on #490; decision 15, section 12:
 "Sales go out even when entries are blocked"; the audit: the book cannot be locked in): a sale only takes risk
 off, its quantity is never above the shares held, and a stock whose IEX quote is stale or far from the close day
 after day would otherwise never be sold. The caller carries a withheld buy to the next session
@@ -135,6 +136,11 @@ class Quote:
     def sides(self) -> list[float]:
         return [float(x) for x in (self.bid, self.ask) if x is not None and math.isfinite(x) and x > 0]
 
+    @property
+    def usable(self) -> bool:
+        """Both a bid and an ask (24 Dec 2026): a buy is judged on nothing less."""
+        return len(self.sides()) == 2
+
 
 def quote_from_alpaca(row) -> Quote | None:
     """Alpaca's latest-quote row ({"bp", "ap", "t": RFC 3339 with nanoseconds}) as a `Quote`; None when it is not
@@ -171,25 +177,21 @@ class PreSendGate:
         if halted:
             return f"{WITHHELD}the stock is halted"
         close = float(close) if close is not None and math.isfinite(close) and close > 0 else None
-        sides = quote.sides() if quote is not None else []
-        if sides:
-            age = (now - quote.ts).total_seconds()
-            if age > self.max_age_s:
-                return (f"{WITHHELD}no fresh quote ({age:.0f} s old, limit {self.max_age_s:.0f} s): halted or not "
-                        "trading")
-            if not age >= -self.max_ahead_s:
-                return (f"{WITHHELD}no fresh quote (stamped {-age:.0f} s in the future, limit {self.max_ahead_s:.0f} "
-                        "s): its age is unknown")
-            # the side nearest the sizing close: one exchange's book can show one far side (IEX), a gap moves both
-            ref = min(sides, key=lambda x: abs(x - close)) if close is not None else sum(sides) / len(sides)
-            if close is not None and abs(ref / close - 1) > self.collar + 1e-12:
-                return (f"{WITHHELD}moved {100 * (ref / close - 1):+.1f}% since the sizing close "
-                        f"({close:.2f} -> {ref:.2f}; collar {100 * self.collar:.0f}%)")
-        else:
-            ref = close  # no quote: the prior close
-        if ref is None:  # audit 6, R6-4: no quote and no sizing close: nothing to check the buy against
-            return f"{WITHHELD}no price: no quote and no sizing close to check the buy against"
-        if max_value is not None and ref is not None and float(qty) * ref > max_value + 1e-6:
+        if quote is None or not quote.usable:  # the owner's choice of 24 Dec 2026 (before: the prior close)
+            return f"{WITHHELD}no price quote: the feed has no usable bid and ask for the stock"
+        sides = quote.sides()
+        age = (now - quote.ts).total_seconds()
+        if age > self.max_age_s:
+            return f"{WITHHELD}no fresh quote ({age:.0f} s old, limit {self.max_age_s:.0f} s): halted or not trading"
+        if not age >= -self.max_ahead_s:
+            return (f"{WITHHELD}no fresh quote (stamped {-age:.0f} s in the future, limit {self.max_ahead_s:.0f} "
+                    "s): its age is unknown")
+        # the side nearest the sizing close: one exchange's book can show one far side (IEX), a gap moves both
+        ref = min(sides, key=lambda x: abs(x - close)) if close is not None else sum(sides) / len(sides)
+        if close is not None and abs(ref / close - 1) > self.collar + 1e-12:
+            return (f"{WITHHELD}moved {100 * (ref / close - 1):+.1f}% since the sizing close "
+                    f"({close:.2f} -> {ref:.2f}; collar {100 * self.collar:.0f}%)")
+        if max_value is not None and float(qty) * ref > max_value + 1e-6:
             return f"{WITHHELD}order value ${float(qty) * ref:,.0f} is above the cap ${max_value:,.0f}"
         return None
 
