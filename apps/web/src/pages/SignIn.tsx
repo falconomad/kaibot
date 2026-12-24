@@ -10,7 +10,7 @@ import { LINK_PROBLEM_TEXT, linkProblem, withoutLinkParams } from "../lib/signin
 import { lazyPage } from "../components/lazyPage";
 import { through } from "../lib/door";
 import { useOnline } from "../components/Shell";
-import { ABOUT, APP_LEAD, APP_NOTE, APP_SENT, EMAIL_NEEDED, MFA_LEAD, NO_FACTOR, gateWords, looksLikeEmail } from "../lib/signinwords";
+import { ABOUT, APP_LEAD, APP_NOTE, APP_SENT, EMAIL_NEEDED, MFA_LEAD, NO_FACTOR, gateWords, looksLikeEmail, noConnection, plainError } from "../lib/signinwords";
 
 // #481: the installed app signs in with the code from the email; since M-3 (#1230) a browser tab offers it too. On demand.
 const CodeEntry = lazyPage(() => import("../pwa/CodeEntry"), (m) => m.default);
@@ -41,7 +41,7 @@ export function SignIn() {
     // email without an account Supabase sends nothing and answers otp_disabled.
     const { error } = await supa.auth.signInWithOtp({ email,
       options: { shouldCreateUser: false, emailRedirectTo: `${window.location.origin}/?${FROM_SIGNIN}` } });
-    if (error) { setErr(isNoAccount(error) ? NO_ACCOUNT : error.message); setState("error"); return; }
+    if (error) { setErr(isNoAccount(error) ? NO_ACCOUNT : plainError(error)); setState("error"); return; }
     await field;
     through("step", () => setState("sent"));
   }
@@ -133,7 +133,7 @@ export function MfaCode({ session }: { session: Session }) {
     if (!factorId || !isCode(code)) return;
     setState("checking");
     const { error } = await supa.auth.mfa.challengeAndVerify({ factorId, code: cleanCode(code) });
-    if (error) { setErr(codeError(error)); setState("error"); setCode(""); }
+    if (error) { setErr(noConnection(error) ? plainError(error) : codeError(error)); setState("error"); setCode(""); }
     // right: the button keeps "Checking…" until the gate takes this card away
   }
 

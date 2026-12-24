@@ -12,7 +12,7 @@
 import type { Daily, TapeItem } from "./api";
 import type { Book, SeriesPoint } from "./book";
 import { mtmCurve } from "./book";
-import { signedMoney } from "./fmt";
+import { moneySign, signedMoney } from "./fmt";
 import { addDays, isTradingDay } from "./nyse";
 import { NAME } from "../brand/brand";
 import type { Sold } from "./multiday";
@@ -221,7 +221,7 @@ export async function runOrders(rpc: () => Promise<unknown>, tape: (before?: str
 // ---------------------------------------------------------------- weeks
 
 export const arrowMoney = (v: number | null | undefined) =>
-  v === null || v === undefined ? "—" : `${v > 0 ? "▲ " : v < 0 ? "▼ " : ""}${signedMoney(v)}`;
+  v === null || v === undefined ? "—" : `${["▼ ", "", "▲ "][moneySign(v) + 1]}${signedMoney(v)}`;
 export const arrowPct = (v: number | null | undefined, dp = 1) => {
   if (v === null || v === undefined || !Number.isFinite(v)) return "—";
   const r = Number(v.toFixed(dp));

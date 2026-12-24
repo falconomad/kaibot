@@ -12,7 +12,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { MIN, poll } from "../lib/poll";
-import { DWELL_MS, type Headline, SOURCE_LABEL, STATIC_ROWS, TAGS, type Viewer, age, fetchHeadlines, nextIndex } from "../lib/headlines";
+import { DWELL_MS, type Headline, SOURCE_LABEL, STATIC_ROWS, TAGS, type Viewer, age, fetchHeadlines, newsNote, nextIndex } from "../lib/headlines";
 import { useHold } from "./Reserve";
 import "./headlines.css";
 import type { Freshness } from "../lib/freshness";
@@ -34,12 +34,12 @@ function useReducedMotion(): boolean {
 
 /** Home's headlines: nothing while loading, without headlines or before migration 0043; nothing on an error either
  *  (the line is extra, never a reason for an error row). Polls every 2 minutes, only while the tab is visible. */
-/** `fresh` (#604): the news feed's freshness; the card says it when the feed is not live. */
+/** `fresh` (#604): the engine's news poller; the card says it for the engine's own headlines only (lib/headlines newsNote). */
 export default function Headlines({ viewer = "owner", fresh }: { viewer?: Viewer; fresh?: Freshness | null }) {
   const q = useQuery({ queryKey: ["headlines", viewer], queryFn: () => fetchHeadlines(viewer, api.marketNews), staleTime: MIN, retry: 1, ...poll(2 * MIN) });
   useHold(q.isLoading);
-  if (!q.data?.length) return null;
-  return <HeadlineCard items={q.data} fresh={fresh} />;
+  if (!q.data?.items.length) return null;
+  return <HeadlineCard items={q.data.items} fresh={newsNote(q.data, fresh)} />;
 }
 
 function Line({ h, now }: { h: Headline; now: number }) {

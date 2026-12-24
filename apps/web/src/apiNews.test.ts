@@ -96,10 +96,10 @@ describe("the page", () => {
   });
   it("without it, the engine's headlines as before", async () => {
     rpc.mockResolvedValue({ data: { items: [{ id: 7, symbols: ["GILD"], headline: "Gilead", source: "alpaca_benzinga", licence: "owner_only", created_at: "2026-12-23T11:00:00Z" }] }, error: null });
-    expect((await fetchHeadlines("owner", async () => market))!.map((h) => h.id)).toEqual([1]);
+    expect((await fetchHeadlines("owner", async () => market))!.items.map((h) => h.id)).toEqual([1]);
     expect(rpc).not.toHaveBeenCalled();
     for (const no of [async () => null, async () => ({ available: true, items: [] }), async () => { throw new Error("offline"); }])
-      expect((await fetchHeadlines("owner", no))!.map((h) => h.id)).toEqual([7]);
+      expect((await fetchHeadlines("owner", no))!.items.map((h) => h.id)).toEqual([7]);
     rpc.mockClear();
     const never = vi.fn(async () => market);
     await fetchHeadlines("other", never);

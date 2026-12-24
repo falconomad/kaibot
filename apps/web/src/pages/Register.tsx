@@ -7,7 +7,7 @@ import { Skeleton } from "../components/Skeleton";
 import { Logo } from "../components/Logo";
 import { FROM_SIGNIN, useGlow } from "../lib/glow";
 import { TOO_MANY, isSignupRefused, takeAttempt } from "../lib/attempts";
-import { NOT_USABLE, REFUSED, REGISTER_LEAD, inviteData, inviteProblem } from "../lib/signinwords";
+import { NOT_USABLE, REFUSED, REGISTER_LEAD, inviteData, inviteProblem, plainError } from "../lib/signinwords";
 
 // /register?code=... (stakeholder, 24 Nov 2026): the invitee types their name and the invited email. The code is
 // checked first (kb_invite_check, migration 0045), then Supabase Auth's own email sends the link that creates the
@@ -71,10 +71,10 @@ export function Register({ search = typeof window === "undefined" ? "" : window.
       if (problem) { setErr(problem); setState("error"); return; }
       const { error } = await supa.auth.signInWithOtp({ email, options: { shouldCreateUser: true,
         data: inviteData(name, code), emailRedirectTo: `${window.location.origin}/?${FROM_SIGNIN}` } });
-      if (error) { setErr(isSignupRefused(error) ? REFUSED : error.message); setState("error"); return; }
+      if (error) { setErr(isSignupRefused(error) ? REFUSED : plainError(error)); setState("error"); return; }
       through("step", () => setState("sent"));
     } catch (x) {
-      setErr((x as Error).message || "Something went wrong. Try again."); setState("error");
+      setErr(plainError(x as Error) || "Something went wrong. Try again."); setState("error");
     }
   }
 
