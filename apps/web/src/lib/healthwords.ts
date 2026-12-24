@@ -8,7 +8,7 @@
 // - `clock_skew` reports the start ({state: "skewed", seconds: host minus broker} or {state: "unreadable"}) and the
 //   end ({state: "ok"}) under one name (#435). #994: an ok event with `corrected_s` (host minus broker, negative: the
 //   Mac is slow) says the engine keeps time by the broker's clock until the Mac's clock is set.
-// - `command_waiting` {command_id, kind, why, action} (#427) and `command_rejected` {command_id, kind, reason,
+// - `command_waiting` {command_id, kind, why, action, state?} (#427; `state`: #2148) and `command_rejected` {command_id, kind, reason,
 //   payload} (#440) start with "command_" but are not "you asked to ...": kind is the command they are about.
 import { COMMAND_TEXT, commandText } from "./explain";
 import { dateWord } from "./fmt";
@@ -46,6 +46,15 @@ export function clockSkewText(p: Payload): string {
 export function commandEventText(type: string, p: Payload): string | null {
   const kind = str(p?.kind);
   if (type === "command_waiting") {
+    // #2148: `state` says that nothing is left to sell and what the run's end waits for (engine/commands.py)
+    const state = str(p?.state);
+    if (state) {
+      const what = kind === "new_run" ? "The new run is waiting" : "Sell everything is waiting";
+      const why = state === "record_unread" ? "Alpaca's record of mergers and spin-offs can't be read yet"
+        : state === "shares_due" ? "Alpaca has not delivered the shares from a merger or ticker change yet"
+        : state === "booking_failed" ? "a merger or spin-off could not be booked yet" : "a last check is not done yet";
+      return `${what}: everything it could sell is sold, but ${why}. ${kind === "new_run" ? "It starts" : "The run ends"} after one full trading day at the latest`;
+    }
     if (kind === "new_run") return "The new run is waiting: the old run's sale is not complete yet, buys are blocked";
     return "Sell everything is waiting: the sale is not complete yet, buys are blocked";
   }

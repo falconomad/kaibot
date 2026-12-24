@@ -421,3 +421,47 @@ def test_a_flatten_of_two_multi_day_symbols_sells_both(tmp_path, monkeypatch):
     a.eng._flatten_md("book_drawdown", failed, a.eng.monotonic())
     sold = sorted(o["symbol"] for o in a.broker.orders.values() if o["side"] == "sell" and o["type"] == "market")
     assert failed == {} and sold == ["A", "B"]
+
+
+# ---------------------------------------------------------------- #2148: the run's drawdown end
+def _drawdown_end(a, monkeypatch):
+    """The merger took B before DAY2's open and no read has booked it; then the run reaches its drawdown end."""
+    from kaibot.engine import core
+
+    a.hold()
+    a.broker.cash = 10_000.0 - QTY * a.b_px
+    a.broker.cash_merger("B", price=120.0, day=DAY2)
+    monkeypatch.setattr(core.Engine, "_corporate_actions", lambda self, today: None)
+    a.ticks(a.open2, 0, 2)
+    assert a.eng.run is not None and (MD, "B") in a.eng.ledger.book(a.rid).sleeves
+    monkeypatch.setattr(core, "run_drawdown_reached", lambda *x: True)
+    a.ticks(a.open2, 2, 3)
+    assert a.eng.run is None and a.store.tables["run"][0]["status"] == "ended"  # never held back
+
+
+def test_2148_the_drawdown_end_books_a_merger_first(tmp_path, monkeypatch):
+    a = Held(tmp_path, monkeypatch, Feed(CASH))
+    _drawdown_end(a, monkeypatch)
+    assert (MD, "B") not in a.eng.ledger.book(a.rid).sleeves and _kinds(a).count("cash_merger_booked") == 1
+    assert "run_ended_unchecked" not in _kinds(a)
+
+
+def test_2148_the_drawdown_end_goes_through_with_the_record_down_and_says_so(tmp_path, monkeypatch):
+    def down(path, params):
+        raise RuntimeError("data api down")
+
+    a = Held(tmp_path, monkeypatch, down)
+    _drawdown_end(a, monkeypatch)
+    assert _kinds(a).count("run_ended_unchecked") == 1
+
+
+def test_2148_the_drawdown_end_goes_through_when_a_booking_raises(tmp_path, monkeypatch):
+    from kaibot.engine import core
+
+    def boom(self, *x):
+        raise ValueError("bad position row")
+
+    monkeypatch.setattr(core.Engine, "_book_cash_merger", boom)
+    a = Held(tmp_path, monkeypatch, Feed(CASH))
+    _drawdown_end(a, monkeypatch)
+    assert _kinds(a).count("run_ended_unchecked") == 1

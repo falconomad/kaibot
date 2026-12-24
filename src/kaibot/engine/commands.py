@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from datetime import UTC, timedelta
+from datetime import UTC, datetime, timedelta
 
 from kaibot.engine.core_common import (
     COMMAND_KINDS,
@@ -278,6 +278,7 @@ class Commands:
         self._cmd_note.pop(cid, None)
         self._cmd_aged.pop(cid, None)
         self._cmd_kind.pop(cid, None)
+        self.__dict__.get("_cmd_record", {}).pop(cid, None)
         if self._cmd_waiting.pop(cid, None) is not None:
             self.journal.append("command_done", {"id": cid, "ts": self.now().isoformat()})
 
@@ -319,10 +320,10 @@ class Commands:
         # weaker test (positions and sleeves only) ended the old run with orders working, never cancelled them,
         # and their fills were then booked into the new run.
         flat = self._nothing_to_sell()
+        unchecked = None
         if flat and self.run:  # DST seed 611082: shares a merger took from the venue are booked before the run ends
-            if not self._adopt_before_end():
-                self._cmd_wait(cid, kind, "Alpaca's record of corporate actions could not be read: the run ends once "
-                                          "it is")
+            waits, unchecked = self._end_must_wait(cid, kind)
+            if waits:
                 return False
             flat = self._nothing_to_sell()  # the acquirer's or the renamed shares are the run's now: sold first
         if flat and (self.run or not new):  # nothing to sell: the flatten still cancels the daily path's working
@@ -332,10 +333,96 @@ class Commands:
                 log.warning("command %s (id %s): the last flatten failed (%s): tried again", kind, cid, e)
                 flat = False
         if flat:
+            if unchecked is not None:
+                self._say_ended_unchecked(cid, kind, *unchecked)
             return True  # the caller completes the command (`_cmd_done` lifts the block)
         self._cmd_wait(cid, kind, "new run pending: the old book is being sold" if new else "flatten and stop pending")
         self._flatten_step(cid, kind)
         return False
+
+    def _end_must_wait(self, cid: str, kind: str) -> tuple[bool, tuple[str, str] | None]:
+        """#2148: nothing is left to sell; must the run's end still wait for what a corporate action did
+        (`_adopt_before_end`)? (True, reason) while it waits. (False, None): everything is booked. (False, reason):
+        it waited one full session (`_record_wait_over`) and the run ends without it, with the alarm
+        `run_ended_unchecked` (`_say_ended_unchecked`). A booking that failed waits and is tried again too: before,
+        its error closed the command and the run went on (the owner's stop was lost)."""
+        try:
+            reason = self._adopt_before_end()
+        except Exception as e:
+            self._journal_intact(cause=e)
+            log.exception("command %s (id %s): a corporate action could not be booked: tried again", kind, cid)
+            reason = ("booking_failed", f"a corporate action could not be booked: {type(e).__name__}: {e}"[:200])
+        if reason is None:
+            return False, None
+        if self._record_wait_over(cid):
+            return False, reason
+        self._cmd_record_wait(cid, kind, *reason)
+        return True, reason
+
+    def _record_waits(self, cid: str) -> dict[str, datetime]:
+        """state -> when this command first waited in it, for the waits after the sale (`_cmd_record_wait`). From the
+        journal once a process, so that a restart neither starts the limit again nor says it again."""
+        cache = self.__dict__.setdefault("_cmd_record", {})
+        if cid not in cache:
+            cache[cid] = {}
+            for _, _t, _k, b in self.journal.entries(kinds=("command_waiting",)):
+                if str(b.get("id")) == cid and b.get("state") and b.get("run_id") == self._rid():
+                    cache[cid].setdefault(str(b["state"]), datetime.fromisoformat(str(b["ts"])))
+        return cache[cid]
+
+    def _record_wait_over(self, cid: str) -> bool:
+        """One full session of waiting has gone by since the command first waited for the corporate actions: the
+        shares of the sessions that passed since then add up to one (from 09:31, until 09:31 of the next session;
+        from before the open, until that close). By the local NYSE calendar (a broker that is down must not make the
+        wait endless); outside its years, five days."""
+        waits = self._record_waits(cid)
+        if not waits:
+            return False
+        from kaibot.engine.live_daily import local_hours
+
+        since, now = min(waits.values()), self.now()
+        if now - since >= timedelta(days=5):  # longer than any closure of the exchange
+            return True
+        day, waited = since.astimezone(_et()).date(), 0.0
+        while day <= now.astimezone(_et()).date():
+            hours = local_hours(day)
+            if hours is not None:
+                span = (min(now, hours[0] + timedelta(minutes=hours[1])) - max(since, hours[0])).total_seconds()
+                waited += max(span, 0.0) / (hours[1] * 60)
+            day += timedelta(days=1)
+        return waited >= 1.0
+
+    def _cmd_record_wait(self, cid: str, kind: str, state: str, why: str) -> None:
+        """The command waits although nothing is left to sell: its real reason, once per state (journalled, one
+        `command_waiting` event with `state`), also when it already waited for the sale."""
+        self._cmd_waiting[cid] = why
+        self._cmd_kind[cid] = kind
+        waits = self._record_waits(cid)
+        if state in waits:
+            return
+        now, rid = self.now(), self._rid()
+        self.journal.append("command_waiting", {"id": cid, "kind": kind, "why": why, "run_id": rid, "state": state,
+                                                "ts": now.isoformat()})
+        waits[state] = now
+        log.warning("command %s (id %s): nothing is left to sell, the run's end waits: %s", kind, cid, why)
+        self.store.event("command_waiting", {
+            "command_id": cid, "kind": kind, "state": state, "why": why,
+            "action": f"nothing is left to sell; tried again every {self.LATE_RETRY_MIN} minutes, and the run ends "
+                      "after one full session at the latest"}, rid)
+
+    def _say_ended_unchecked(self, cid: str | None, kind: str, state: str, why: str) -> None:
+        """The critical alarm of a run that ends without its corporate actions looked at or booked. Never raises: it
+        must not keep the run from ending."""
+        try:
+            b = self.ledger.book(self._rid())
+            left = {s: round(q, 6) for s, q in b.qty_by_symbol().items() if q > 1e-9} if b is not None else {}
+            self.store.event("run_ended_unchecked", {
+                "why": why, "action": "the run's books may differ from the broker: compare the shares and the cash in "
+                                      "the Alpaca paper account with the run, and sell there what is left of it",
+                "state": state, "kind": kind, "ledger_shares": left,
+                **({"command_id": cid} if cid is not None else {})}, self._rid())
+        except Exception:
+            log.exception("run end (%s): the alarm run_ended_unchecked could not be written (%s)", kind, why)
 
     def _flatten_step(self, cid: str, kind: str) -> None:
         """One pass of a waiting command's sales (`_flat_for_command`, and `sell_waiting_flattens` while the

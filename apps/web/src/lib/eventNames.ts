@@ -281,6 +281,7 @@ export const EVENT_SEVERITY: Record<string, EventSeverity> = {
   preopen_shadow_failing: "warn",
   mac_alarms_off: "warn",
   daily_job_failed: "warn",
+  run_ended_unchecked: "critical",
   cash_merger_booked: "info",
   config_applied: "info",
   custom_tickers: "info",
