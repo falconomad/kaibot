@@ -202,7 +202,7 @@ def renamed(st: DayState, names: Mapping[str, str]) -> DayState:
 
     tl = st.target
     if tl is not None:
-        # the lists too (audit 8, round 7): `runs_on` keeps the rest of a part sale as it is (engine/daily.builder_sizing)
+        # the lists too (audit 8, round 7): `runs_on` keeps a part sale's rest as it is (engine/daily.builder_sizing)
         f = tl.features
         lists = {k: [names.get(s, s) for s in f[k]] for k in ("runs_on", "keep", "buy") if f.get(k)}
         tl = replace(tl, weights=m(tl.weights), features={**f, **lists, "sell": m(f.get("sell") or {})})
@@ -211,7 +211,8 @@ def renamed(st: DayState, names: Mapping[str, str]) -> DayState:
         pl = replace(pl, targets=tuple((names.get(s, s), q, p) for s, q, p in pl.targets), base=m(pl.base),
                      ended=m(pl.ended))
     return replace(st, positions=tuple(replace(p, symbol=names.get(p.symbol, p.symbol)) for p in st.positions),
-                   target=tl, pending=m(st.pending), plan=pl, part_sales=m(st.part_sales))
+                   target=tl, pending=m(st.pending), plan=pl, part_sales=m(st.part_sales),
+                   past=st.past and replace(st.past, sales=tuple((d, names.get(s, s), v) for d, s, v in st.past.sales)))
 
 
 def with_columns(data: DailyData, symbols: Sequence[str]) -> DailyData:
@@ -309,8 +310,11 @@ def play(run: Mapping, day: date, nxt: date, data: DailyData, nofilter_trial: ob
     moved: list[dict] = []
     if st is not None:  # a company that changed its ticker overnight: the same store key under another name
         by_key = {k: t for t, k in ticker_key.items()}
+        # by the key, also when another company has the old ticker tonight (audit 8, round 7)
         names = {p.symbol: by_key[keys[p.symbol]] for p in st.positions
-                 if p.symbol not in data._col and keys.get(p.symbol) in by_key}
+                 if keys.get(p.symbol) in by_key and ticker_key.get(p.symbol) != keys[p.symbol]}
+        if len({names.get(p.symbol, p.symbol) for p in st.positions}) < len(st.positions):
+            raise ValueError(f"two holdings would share one ticker after a change ({names}): not played")
         if names:
             st = renamed(st, names)
             idle = {names.get(s, s): n for s, n in idle.items()}
