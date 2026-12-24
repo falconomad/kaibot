@@ -385,7 +385,7 @@ def _engine_marks(extra, key="promote-key-1"):
 
 
 @needs_pg
-@pytest.mark.parametrize("why", ["run_changed", "run_unreadable"])
+@pytest.mark.parametrize("why", ["run_changed", "run_unreadable", "too_old"])
 def test_sql_a_promotion_the_engine_refuses_gives_the_side_run_back(main, why):
     _, cur, p = main
     sid, days, before = _promoted(p, cur)

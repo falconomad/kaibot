@@ -136,7 +136,8 @@ revoke all on function kaibot.new_run_check(text, jsonb, jsonb), kaibot.new_run_
   kaibot.new_run_names(text, jsonb, bigint)
   from public, anon, authenticated, service_role;
 
--- The engine refused a named promotion because of the run (run_changed, run_unreadable): it checks that before it begins,
+-- The engine refused a promotion because of the run (run_changed, run_unreadable) or because the command had waited too
+-- long (too_old, a coming engine release): it checks that before it begins,
 -- so nothing was sold or started, and the side run goes on. Its book, its days and its last session were never touched;
 -- the evening job plays the sessions it missed, in order, as after any missed evening. No row of kaibot.run is made or
 -- changed. A command that failed or was refused for something else changes nothing here, as before.
@@ -146,7 +147,8 @@ language plpgsql security definer set search_path = '' as $$
 begin
   begin
     update kaibot.side_run s set status = 'active', finished_at = null, end_reason = null, note_at = now(),
-        note = 'not made the main run: the main run had changed'
+        note = case new.payload->>'refused' when 'too_old' then 'not made the main run: the request had waited too long'
+               else 'not made the main run: the main run had changed' end
      where s.id = (old.payload->>'side_run_id')::bigint and s.status = 'promoted';
   exception when others then
     raise warning 'side run % could not be given back: %', old.payload->>'side_run_id', sqlerrm;
@@ -155,7 +157,7 @@ begin
 end $$;
 create or replace trigger command_promotion_refused after update of applied_at on kaibot.command
   for each row when (old.kind = 'new_run' and old.applied_at is null and new.applied_at is not null
-                     and old.payload ? 'side_run_id' and new.payload->>'refused' in ('run_changed', 'run_unreadable'))
+                     and old.payload ? 'side_run_id' and new.payload->>'refused' in ('run_changed', 'run_unreadable', 'too_old'))
   execute function kaibot.side_run_promotion_refused();
 
 -- while its promotion waits a side run keeps its place: it can come back, and then neither as a second side run of its
