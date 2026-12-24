@@ -117,7 +117,7 @@ def execution_summary(j, rule: str) -> dict:
     mine = {str(b.get("coid")) for b in intents}
     states = [b for *_, b in j.entries(kinds=("om_state",)) if str(b.get("coid")) in mine]
     return eq.summarise(eq.order_records(intents, states, j.find("fill", strategy=rule), sends, decisions,
-                                         j.find("md_sent", strategy=rule)), sends, decisions)
+                                         j.find("md_sale_quotes", strategy=rule)), sends, decisions)
 
 
 def journal_record(journal: Path, rule: str, run_id: int | None = None) -> dict:
@@ -161,7 +161,11 @@ def journal_record(journal: Path, rule: str, run_id: int | None = None) -> dict:
             mine = {str(o["coid"]) for o in out["orders"]}
             out["fills"] = [{k: b.get(k) for k in ("coid", "qty", "px", "ts")}
                             for b in j.find("fill", strategy=rule) if str(b.get("coid")) in mine]
-            out["execution"] = execution_summary(j, rule)
+            try:
+                out["execution"] = execution_summary(j, rule)
+            except Exception as e:  # a measurement for one line of the page: never the reason the page is missing
+                print(f"the orders' execution could not be measured: {type(e).__name__}: {str(e)[:160]}",
+                      file=sys.stderr)
         finally:
             j.db.close()
     if not days:

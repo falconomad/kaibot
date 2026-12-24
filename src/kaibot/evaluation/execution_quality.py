@@ -9,13 +9,15 @@ What each number is, and which entry it comes from:
   the intent's `created` is then the send time and there is no latency);
 - fills: the `fill` entries (the venue's own times and prices);
 - expected price: for a buy the ask the pre-send check read (`om_intent.meta.presend`, `expected_from` "quote"). A
-  sale never waits for a quote, so its bid is the first one the same send read for its buys, usually a few seconds
-  AFTER the sale (`md_sent.sale_quotes`, "quote_after"). With neither, the price it was sized at ("close"): that is a
-  day's move, not execution, so it has no `shortfall_bps`, only `close_bps`.
+  sale never waits for a quote, so its bid is the one the same pass read for its buys, usually a few seconds AFTER
+  the sale (`md_sale_quotes`, "quote_after"); one stamped more than `QUOTE_AFTER_MAX_S` after the send is not used.
+  With neither, the price it was sized at ("close"): that is a day's move, not execution, so it has no
+  `shortfall_bps`, only `close_bps`.
 
 Basis points are against the order: positive means the fill cost more than expected. `mid_bps` is the same against the
-middle of that quote. No account id, venue order id or key is in a record; `reject_reason` is the venue's own text, so
-the summary and its line leave it out."""
+middle of that quote. An order filled for more than it asked (a split between the two) gets no basis points: its price
+and its quote are not on the same shares. No account id, venue order id or key is in a record; `reject_reason` is the
+venue's own text, so the summary and its line leave it out."""
 
 from __future__ import annotations
 
@@ -23,11 +25,14 @@ import math
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 
+QUOTE_AFTER_MAX_S = 60.0  # a sold name's quote stamped later than this after the sale's send says nothing about it
+SLOWEST_UNDER = 20  # with fewer measured values than this the 95th percentile is only the largest, and is called that
+
 
 def _f(x) -> float | None:
     try:
         v = float(x)
-    except (TypeError, ValueError):
+    except (OverflowError, TypeError, ValueError):
         return None
     return v if math.isfinite(v) else None
 
@@ -35,6 +40,11 @@ def _f(x) -> float | None:
 def _pos(x) -> float | None:
     v = _f(x)
     return v if v is not None and v > 0 else None
+
+
+def _map(x) -> Mapping:
+    """`x` when it is a mapping, else an empty one (a damaged entry)."""
+    return x if isinstance(x, Mapping) else {}
 
 
 def _t(x) -> datetime | None:
@@ -58,9 +68,9 @@ def _bps(side: str, px: float | None, ref: float | None) -> float | None:
 
 def order_records(intents: Iterable[Mapping], states: Iterable[Mapping], fills: Iterable[Mapping],
                   sends: Iterable[Mapping] = (), decisions: Iterable[Mapping] = (),
-                  sents: Iterable[Mapping] = ()) -> list[dict]:
+                  sale_quotes: Iterable[Mapping] = ()) -> list[dict]:
     """One record per order (protective stops left out), in the order they were made (see the module's text). The
-    arguments are one rule's bodies of `om_intent`, `om_state`, `fill`, `md_send`, `md_decision`, `md_sent`."""
+    arguments are one rule's bodies of `om_intent`, `om_state`, `fill`, `md_send`, `md_decision`, `md_sale_quotes`."""
     timed: dict[str, Mapping] = {}
     last: dict[str, Mapping] = {}
     for s in states:
@@ -74,7 +84,11 @@ def order_records(intents: Iterable[Mapping], states: Iterable[Mapping], fills: 
         if q is not None and p is not None:
             got.setdefault(str(f.get("coid")), []).append((q, p, f.get("ts")))
     send = {str(b.get("session")): b for b in sends}
-    after = {str(b.get("session")): b.get("sale_quotes") or {} for b in sents}
+    after: dict[tuple[str, str], Sequence] = {}  # (session, symbol) -> [bid, ask, its time]: the first one counts
+    for b in sale_quotes:
+        for s, q in _map(b.get("sale_quotes")).items():
+            if isinstance(q, list | tuple) and len(q) == 3:
+                after.setdefault((str(b.get("session")), str(s)), q)
     made = sorted((b for b in decisions if b.get("target") is not None), key=lambda b: str(b.get("fill_session")))
     out = []
     for o in intents:
@@ -88,14 +102,15 @@ def order_records(intents: Iterable[Mapping], states: Iterable[Mapping], fills: 
         times = sorted(t for t in (_t(ts) for *_, ts in parts) if t is not None)
         tm, end = timed.get(coid, {}), last.get(coid, {})
         sent = tm.get("sent") or o.get("created")
-        checks = ((o.get("meta") or {}).get("presend") or {}).get("checks") or {}
-        quote = checks.get("quote") if isinstance(checks.get("quote"), Mapping) else {}
+        quote = _map(_map(_map(_map(o.get("meta")).get("presend")).get("checks")).get("quote"))
         bid, ask, basis = _pos(quote.get("bid")), _pos(quote.get("ask")), "quote"
-        if side == "sell" and bid is None and ask is None and (q := after.get(session, {}).get(sym)):
+        if side == "sell" and bid is None and ask is None and (q := after.get((session, sym))) \
+                and (late := _secs(sent, q[2])) is not None and late <= QUOTE_AFTER_MAX_S:
             bid, ask, basis = _pos(q[0]), _pos(q[1]), "quote_after"
-        close = _pos((send.get(session, {}).get("px") or {}).get(sym)) or _pos(quote.get("close"))
+        close = _pos(_map(send.get(session, {}).get("px")).get(sym)) or _pos(quote.get("close"))
         touch = ask if side == "buy" else bid
         mid = (bid + ask) / 2 if bid is not None and ask is not None and bid <= ask else None
+        priced = avg if have <= want + 1e-9 else None  # more than asked: a split between, another share basis
         dec = next((b for b in reversed(made) if str(b.get("fill_session")) <= session), {})
         out.append({
             "coid": coid, "session": session, "symbol": sym, "side": side, "purpose": o.get("purpose"),
@@ -108,13 +123,14 @@ def order_records(intents: Iterable[Mapping], states: Iterable[Mapping], fills: 
             "expected_from": basis if touch else "close" if close else None,
             "qty": want, "filled_qty": have, "avg_px": avg, "state": end.get("state"),
             "reject_reason": str(end.get("reason") or "")[:160] if end.get("state") == "rejected" else None,
-            "shortfall_bps": _bps(side, avg, touch), "mid_bps": _bps(side, avg, mid),
-            "close_bps": _bps(side, avg, close)})
+            "shortfall_bps": _bps(side, priced, touch), "mid_bps": _bps(side, priced, mid),
+            "close_bps": _bps(side, priced, close)})
     return out
 
 
 def _spread(xs: Iterable[float | None]) -> dict:
-    """{"n", "median", "p95"}; the 95th percentile is the nearest rank, a value that was measured."""
+    """{"n", "median", "p95"}; the 95th percentile is the nearest rank, a value that was measured (under 20 values that
+    is the largest: `line` then says "slowest")."""
     v = sorted(x for x in xs if x is not None)
     if not v:
         return {"n": 0, "median": None, "p95": None}
@@ -162,11 +178,12 @@ def line(s: Mapping) -> str:
         return "-" if v is None else format(v, fmt)
 
     def lat(d: Mapping) -> str:
-        return f"{x(d['median'], '.2f')} / {x(d['p95'], '.2f')} s (n {d['n']})"
+        word = "slowest" if d["n"] < SLOWEST_UNDER else "95th percentile"
+        return f"median {x(d['median'], '.2f')} s, {word} {x(d['p95'], '.2f')} s (n {d['n']})"
 
     sf, md, n = s["shortfall_bps"], s["mid_bps"], s["priced"]
     return (f"Execution of the whole record, {s['orders']} orders: filled in full {s['fill_rate']:.1%}, in part "
-            f"{s['partial_rate']:.1%}, refused {s['reject_rate']:.1%}; median / 95th percentile from send to answer "
+            f"{s['partial_rate']:.1%}, refused {s['reject_rate']:.1%}; from send to answer "
             f"{lat(s['submit_s'])}, from send to first fill {lat(s['fill_s'])}, of a decision {lat(s['decision_s'])}, "
             f"of the sizing {lat(s['plan_s'])}; shortfall against the quoted ask or bid: buys "
             f"{x(sf['buy'], '+.1f')} bp (n {n['buy']}), sales {x(sf['sell'], '+.1f')} bp (n {n['sell']}, quote read "

@@ -78,13 +78,64 @@ def test_a_plan_keeps_its_time_duration_and_prices(live):
     assert all(b["took_s"] >= 0 for b in bodies(live, "md_decision") if b.get("target"))
 
 
-def test_the_quotes_of_the_sold_names_are_kept_with_the_finished_send(live):
-    kept = [b for b in bodies(live, "md_sent") if b.get("sale_quotes")]
+def test_the_quotes_of_the_sold_names_are_kept(live):
+    kept = bodies(live, "md_sale_quotes")
     sold = {(b["session"], b["symbol"]) for b in bodies(live, "om_intent") if b["side"] == "sell"}
     assert kept
     for b in kept:
         for s, (bid, ask, ts) in b["sale_quotes"].items():
             assert (b["session"], s) in sold and bid > 0 and ask > 0 and ts
+
+
+def test_two_rules_keep_their_own_sold_names_and_write_them_without_a_finished_send(live):
+    """Kept per (rule, session): before, the second rule's read threw the first one's away, and a day whose send never
+    completed (no `md_sent`) lost them all."""
+    from types import SimpleNamespace as NS
+
+    wrote, day = [], ld.date(2026, 9, 15)
+    sold = [NS(strategy=r, side="sell", symbol=s) for r, s in (("r1", "A"), ("r1", "B"), ("r2", "A"))]
+    f = NS(_pass_quotes={}, orders_of=lambda d: sold, journal=NS(append=lambda k, b: wrote.append((k, b))))
+
+    def q(p):
+        return {"bp": p, "ap": p + 1, "t": f"{day}T19:50:03+00:00"}
+
+    ld.LiveDaily._keep_quotes(f, "r1", day, {"A": q(1.0), "X": q(5.0)})
+    ld.LiveDaily._keep_quotes(f, "r2", day, {"A": q(2.0)})
+    for r in ("r1", "r2", "r1"):  # a pass without a read writes nothing
+        ld.LiveDaily._note_sale_quotes(f, r, day, 1)
+    ld.LiveDaily._keep_quotes(f, "r1", day, {"A": q(9.0), "B": q(3.0)})  # the next pass: only the name not yet written
+    ld.LiveDaily._note_sale_quotes(f, "r1", day, 1)
+    got = [(b["strategy"], {s: v[0] for s, v in b["sale_quotes"].items()}) for _, b in wrote]
+    assert {k for k, _ in wrote} == {"md_sale_quotes"}
+    assert got == [("r1", {"A": 1.0}), ("r2", {"A": 2.0}), ("r1", {"B": 3.0})]
+
+
+@pytest.mark.parametrize("how", ["off", "raises"])
+def test_the_records_change_no_order(live, data, tmp_path, monkeypatch, how):  # noqa: F811
+    """The same run without the quote record and the held-again note, or with their every write failing: the same
+    orders, fills, plans and held buys, entry for entry."""
+    if how == "off":
+        for name in ("_keep_quotes", "_note_sale_quotes", "_note_held_again"):
+            monkeypatch.setattr(ld.LiveDaily, name, lambda self, *a: None)
+    else:
+        real = Journal.append
+
+        def append(self, kind, body, *a, **kw):
+            if kind == "md_sale_quotes":
+                raise OSError("disk")
+            return real(self, kind, body, *a, **kw)
+        monkeypatch.setattr(Journal, "append", append)
+    s = mom.VERSIONS["trend_momentum"]
+    limits = replace(momentum_limits(s, POL, 100.0), max_names=3)
+    h = Quoted(data, s, ld.live_builder(s, limits), tmp_path)
+    h.run()
+    assert not bodies(h, "md_sale_quotes") and bodies(live, "md_sale_quotes")
+
+    def bare(x):  # the wall-clock durations aside
+        return [{k: v for k, v in b.items() if k != "took_s"} for b in x]
+    for kind in ("om_intent", "om_state", "fill", "md_send", "md_sent", "md_decision", "md_withheld"):
+        assert bare(bodies(h, kind)) == bare(bodies(live, kind)), kind
+    assert h.events == live.events
 
 
 # ---------------------------------------------------------------- E2: the send and the answer
@@ -166,8 +217,8 @@ def records():
     sends = [{"session": DAY, "took_s": 0.5, "px": {"A": 98.0, "B": 51.0, "C": 7.0}}]
     decisions = [{"session": "2026-09-14", "fill_session": DAY, "decided_at": "2026-09-14T21:00:00+00:00",
                   "target": {}, "took_s": 1.5}]
-    sents = [{"session": DAY, "sale_quotes": {"B": [50.0, 50.2, f"{DAY}T19:50:03+00:00"]}}]
-    return eq.order_records(intents, states, fills, sends, decisions, sents), sends, decisions
+    after = [{"session": DAY, "sale_quotes": {"B": [50.0, 50.2, f"{DAY}T19:50:03+00:00"]}}]
+    return eq.order_records(intents, states, fills, sends, decisions, after), sends, decisions
 
 
 def test_an_order_record_holds_times_prices_and_the_shortfall():
@@ -199,6 +250,9 @@ def test_the_summary_of_a_run_and_its_line():
     assert s["decision_s"]["median"] == 1.5 and s["plan_s"]["median"] == 0.5
     line = eq.line(s)
     assert "\n" not in line and "50.0%" in line and "422" not in line
+    assert "slowest 9.00 s (n 4)" in line and "95th" not in line  # under 20 values the 95th is only the largest
+    many = eq.line(s | {"submit_s": {"n": 20, "median": 1.0, "p95": 2.0}})
+    assert "median 1.00 s, 95th percentile 2.00 s (n 20)" in many
     json.dumps(s)
     empty = eq.summarise([])
     assert empty["fill_rate"] is None and "no order" in eq.line(empty)
@@ -212,11 +266,50 @@ def test_old_and_damaged_entries_give_no_number_and_never_raise():
     assert eq.summarise(rs)["submit_s"]["median"] is None
 
 
+@pytest.mark.parametrize("meta", ["junk", 7, ["x"], {"presend": "x"}, {"presend": {"checks": [1]}},
+                                  {"presend": {"checks": {"quote": "none"}}},
+                                  {"presend": {"checks": {"quote": {"bid": [], "ask": {}, "close": "x"}}}}])
+def test_a_damaged_meta_gives_no_price_and_never_raises(meta):
+    bad = [{"session": DAY, "sale_quotes": x} for x in ("x", [1], {"A": "xyz"}, {"A": [1.0]}, {"A": [1.0, 2.0, None]})]
+    rs = eq.order_records([intent("a", "buy", meta=meta), intent("b", "sell", meta=meta)], [state("a"), state("b")],
+                          [fill("a", 10, 5.0, 1), fill("b", 10, 5.0, 1)], [{"session": DAY, "px": "x"}], [], bad)
+    assert len(rs) == 2 and all(r["shortfall_bps"] is None and r["expected_px"] is None for r in rs)
+    assert eq.line(eq.summarise(rs))
+
+
+def test_an_order_filled_for_more_than_it_asked_has_no_price_figures():
+    """A 2-for-1 split between the order and its fills: 20 shares at half the price against a quote of 100."""
+    q = {"bid": 99.0, "ask": 100.0, "close": 98.0}
+    (r,) = eq.order_records([intent("a", "buy", quote=q)], [state("a")], [fill("a", 20, 50.0, 1)])
+    assert (r["shortfall_bps"], r["mid_bps"], r["close_bps"]) == (None, None, None) and r["filled_qty"] == 20
+    assert eq.summarise([r])["shortfall_bps"]["buy"] is None and eq.summarise([r])["fill_rate"] == 1
+
+
+@pytest.mark.parametrize(("ts", "used"), [("19:50:59", True), ("19:51:00", True), ("19:51:01", False), ("x", False)])
+def test_a_sales_quote_from_over_a_minute_after_it_is_not_used(ts, used):
+    after = [{"session": DAY, "sale_quotes": {"A": [50.0, 50.2, f"{DAY}T{ts}+00:00"]}},
+             {"session": DAY, "sale_quotes": {"A": [70.0, 70.2, f"{DAY}T19:50:02+00:00"]}}]  # the first one counts
+    (r,) = eq.order_records([intent("a", "sell")], [state("a")], [fill("a", 10, 49.5, 1)], sale_quotes=after)
+    assert r["expected_from"] == ("quote_after" if used else None)
+    assert r["shortfall_bps"] == (pytest.approx(100) if used else None)
+
+
+def test_a_measurement_that_fails_never_costs_the_page(live, tmp_path, monkeypatch, capsys):
+    import tracking_report as trp
+
+    def broken(*_a):
+        raise KeyError("coid")
+    monkeypatch.setattr(trp, "execution_summary", broken)
+    rec = trp.journal_record(live.path, live.strategy.name)
+    assert rec["source"] and rec.get("execution") is None
+    assert not rec["orders"] or "could not be measured" in capsys.readouterr().err
+
+
 def test_the_live_journal_gives_a_whole_record_and_the_page_prints_the_line(live, tmp_path: Path):
     import tracking_report as trp
 
     recs = eq.order_records(*(bodies(live, k) for k in
-                              ("om_intent", "om_state", "fill", "md_send", "md_decision", "md_sent")))
+                              ("om_intent", "om_state", "fill", "md_send", "md_decision", "md_sale_quotes")))
     assert recs and all(r["submit_s"] is not None and r["decided_at"] for r in recs)
     done = [r for r in recs if r["avg_px"]]
     assert done and all(r["expected_px"] and r["shortfall_bps"] is not None or r["expected_from"] == "close"
