@@ -431,7 +431,7 @@ mom_12_1_band.
    - a buy's value at that price is above the book's per-name cap plus 10% (a wrong quantity; a sale is exempt: it
      only reduces exposure and can never be larger than the shares held).
    The constants are fixed here and are not tuned on results.
-3. **No quote: the prior close.** (Changed on 24 Dec 2026 by Amendment 35: the buy is held.) When the quote cannot be read, or the feed has none for the stock, the order is
+3. **No quote: the prior close.** When the quote cannot be read, or the feed has none for the stock, the order is
    checked at the sizing close and goes out. A market-data outage must not become one more way to miss a rebalance;
    the read failure is one `multi_day_error` event (step `presend_quotes`) per session.
 4. **Withheld, not dropped.** The check is asked again on every tick of the send window, so an order goes out the
