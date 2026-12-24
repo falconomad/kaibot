@@ -100,7 +100,8 @@ Found by the audit of 24 Dec 2026. No level or default changes. The part sales o
   next evening.
 - **After a stock merger** the closes and the normal swing are the new stock's from the day of the merger on. The old stock's
   highest close since the buy still counts, divided by the merger's ratio; so does, after a stop sold half, the close it
-  was sold at. Where the old closes are not known (an engine that took over an empty journal) the count starts that day.
+  was sold at. Known limit: an engine that took over an empty journal knows no merger date, so it still counts the new
+  stock's closes from the first buy.
   The price paid, the longest and shortest time held and the waits go on from the first buy. Only the paper run can
   hold a stock through a merger: in a replay and in a side run the old stock's holding ends with its last price.
 - **A new ticker** changes nothing.
