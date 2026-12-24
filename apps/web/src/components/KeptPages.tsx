@@ -117,15 +117,20 @@ export function KeptPages({ context, tabs = NO_TABS, ready = false }: { context:
   // A link to a part of a page (/rule#evidence) goes there, also when the page has yet to load (audit 8, round 13)
   useEffect(() => {
     const id = location.hash.slice(1);
-    if (!id) return;
+    // Back shows the page at the place it was left
+    if (!id || (navType === "POP" && key !== null && scrolls.current.has(key))) return;
+    // until the reader moves the page
     let left = 30, t: ReturnType<typeof setTimeout> | undefined;
+    const stop = () => clearTimeout(t);
     const look = () => {
       const el = document.getElementById(id);
       if (el && shownEl.current?.contains(el)) el.scrollIntoView?.(); else if (left--) t = setTimeout(look, 100);
     };
+    window.addEventListener("wheel", stop, { passive: true });
+    window.addEventListener("touchmove", stop, { passive: true });
     look();
-    return () => clearTimeout(t);
-  }, [location.key, location.hash]);
+    return () => { stop(); window.removeEventListener("wheel", stop); window.removeEventListener("touchmove", stop); };
+  }, [location.key, location.hash]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const now = Date.now();
   return (

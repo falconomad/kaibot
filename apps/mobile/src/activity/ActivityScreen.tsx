@@ -42,7 +42,7 @@ export function ActivityScreen() {
   const [at, setAt] = useState<string | null>(p.at ?? null), [askedAt, setAskedAt] = useState(p.at);
   const [symbol, setSymbol] = useState<string | null>(cleanSymbol(p.symbol)), [askedSym, setAskedSym] = useState(p.symbol);
   // the page stays mounted under its tab: a new link to it ("Orders for PG", "Since you last looked") counts again
-  if (p.at !== askedAt) { setAskedAt(p.at); if (p.at) setAt(p.at); }
+  if (p.at !== askedAt) { setAskedAt(p.at); if (p.at) { setAt(p.at); setSymbol(cleanSymbol(p.symbol)); } } // the row it names may be of another stock
   if (p.symbol !== askedSym) { setAskedSym(p.symbol); if (p.symbol) setSymbol(cleanSymbol(p.symbol)); }
   const [testOnly, setTestOnly] = useState(false), [open, setOpen] = useState<Row | null>(null), [pulling, setPulling] = useState(false);
   const a = useActivity({ run, overview, filter, symbol, testOnly, engine: (events) => engineChip(overview, run, events) }), { q, rows, loading } = a;

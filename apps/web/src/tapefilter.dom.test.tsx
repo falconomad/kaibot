@@ -81,6 +81,16 @@ describe("a link to Activity counts although the page is kept (audit 8, round 13
       await press("Escape");
     }
   });
+  it("'Since you last looked' opens its row although another stock's filter was on", async () => {
+    await kept();
+    await doing(() => go("/positions"));
+    await doing(() => go("/activity?symbol=ZZ"));
+    expect(field()).toBe("ZZ");
+    await doing(() => go("/positions"));
+    await doing(() => go(`/activity?show=orders&at=${encodeURIComponent(fill.ts)}`));
+    expect(field()).toBe("");
+    expect(q("[role=dialog]")).not.toBeNull();
+  });
   it("a failed read keeps the rows on the screen", async () => {
     await start("/activity");
     await doing(() => { const x = client.getQueryCache().find({ queryKey: ["tape", run.id] })!; x.setState({ ...x.state, status: "error", error: new Error("offline") }); });
