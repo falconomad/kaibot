@@ -214,6 +214,24 @@ def mark_1_pre_declared(net: pd.Series) -> dict:
     return gate_v2.mark_1(_GATE_V2, net)
 
 
+def active_sharpe_of(book, rule: str, spy) -> float | None:
+    """The annualised Sharpe of a run's return above the same amount of SPY, for its trial row
+    (`trials.ACTIVE_SHARPE`; `gate_v3.active_sharpe_ann`: the research window only, hold-out sessions are dropped
+    first). S4 takes its trial spread from it. `spy`: SPY's daily returns on the run's own sessions. None when it
+    cannot be computed (fewer than 30 sessions on the research window)."""
+    from kaibot.evaluation import gate_v3
+
+    idx = pd.DatetimeIndex(pd.to_datetime([str(r["date"]) for r in book.daily]))
+    acc = gate_v3.Account(pd.Series([r["pnl"] / r["start"] for r in book.daily], index=idx, dtype=float),
+                          pd.Series(np.asarray(spy, dtype=float), index=idx),
+                          pd.Series([float(r["exposure"]) for r in book.daily], index=idx))
+    try:
+        got = gate_v3.active_sharpe_ann(gate_v3.GateV3.load(ROOT), rule, acc)
+    except ValueError:  # a session without a finite return: no number, never a wrong one
+        return None
+    return got if got is not None and np.isfinite(got) else None
+
+
 def run_stats(run: DailyRun) -> dict:
     from kaibot.replay import multiday_core as mc
 
@@ -315,9 +333,11 @@ def report(version: str, market, info: dict, *, universe: str, level: str = "bal
     spy_c = data.sig_unfilled_c[:, data.spy]
     spy_r = spy_c[i0:i1 + 1] / spy_c[i0 - 1:i1] - 1
     bench = {"spy": mc.series_stats(dates, spy_r)}
+    spy_ret = spy_r  # what a run's active return is measured against: SPY total return when the store has it
     if data.spy_tr is not None:
         r = np.asarray(data.spy_tr[i0:i1 + 1], dtype=float)
         if np.isfinite(r).all():
+            spy_ret = r
             bench["spy_total_return"] = mc.series_stats(dates, r)
     control = None
     if control_runs > 0:
@@ -383,7 +403,9 @@ def report(version: str, market, info: dict, *, universe: str, level: str = "bal
                            "exposure_cap_pct": row["exposure_pct"], "kind": row["kind"]},
                 "window": rep["oos_window"],
                 "metrics": {"trades": st["trades"], "net_return_pct": st["return_pct"], "cagr_pct": st["cagr_pct"],
-                            "daily_sharpe_ann": st["sharpe"], "max_drawdown_pct": st["max_drawdown_pct"]}},
+                            "daily_sharpe_ann": st["sharpe"],
+                            trials_registry.ACTIVE_SHARPE: active_sharpe_of(r.book, strategy.rule, spy_ret),
+                            "max_drawdown_pct": st["max_drawdown_pct"]}},
                 default=str)))
             pd.DataFrame({"date": [str(x["date"]) for x in r.book.daily], "ret": daily_returns(r.book)}).to_csv(
                 Path(trials).parent / "trials" / f"{tag}_{lab.replace('|', '_').replace('~', '-')}.csv",
