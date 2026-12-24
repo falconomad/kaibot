@@ -106,7 +106,7 @@ def test_a_sale_the_watchdog_could_not_make_is_said(closed, failed, body):
 
 @needs_pg
 def test_what_the_mac_finds_at_night_waits_for_the_morning():
-    got = _said([_ev("2026-12-24 02:20:00+00", "daily_job_failed", JOB), _ev("2026-12-24 02:20:00+00", "mac_alarms_off", {"checks": ["engine"]}),
+    got = _said([_ev("2026-12-24 02:20:00+00", "daily_job_failed", JOB), _ev("2026-12-24 02:20:00+00", "mac_alarms_off", {"checks": ["engine", "daily", "release"]}),
                  _ev("2026-12-24 02:20:00+00", "daily_job_failed", {"failed": ["av_earnings"], "why": []})], ["2026-12-24 02:21:00+00"], QUIET)
     assert got == [("held", "Daily prices are on hold: a person has to look", "2026-12-24T06:00"),
                    ("backup", "Last night's backup failed", "2026-12-24T06:00"),  # 07:00 in Berlin
@@ -119,7 +119,18 @@ def test_what_the_mac_finds_at_night_waits_for_the_morning():
 
 
 @needs_pg
-@pytest.mark.parametrize("payload", [{}, {"failed": "backup"}, {"failed": None, "why": 3}, {"fill_session": "not a date"}, {"held": None}])
+@pytest.mark.parametrize("checks, title, body", [
+    (["engine", "daily", "release"], "The Mac's alarms are off", "If something fails there, no alarm of its own goes out. Safety says how to switch them on."),
+    (["release", "engine"], "Some of the Mac's alarms are off", "No alarm goes out when these fail: kaibo itself, updates of kaibo. Safety says how to switch them on."),
+    (["daily"], "Some of the Mac's alarms are off", "No alarm goes out when these fail: the nightly job. Safety says how to switch them on."),
+    (["new"], "The Mac's alarms are off", "Safety says which ones and how to switch them on."), (None, "The Mac's alarms are off", "Safety says which ones and how to switch them on.")])
+def test_the_macs_alarms_say_which_are_off_once_a_day(checks, title, body):
+    msgs = run([_ev(f"2026-12-24 {h}:00:00+00", "mac_alarms_off", {"checks": checks}) for h in ("12", "13")], ["2026-12-24 12:01:00+00", "2026-12-24 13:01:00+00"])
+    assert [(m["title"], m["body"]) for m in msgs] == [(title, body)]
+
+
+@needs_pg
+@pytest.mark.parametrize("payload", [{}, {"checks": 3}, {"failed": "backup"}, {"failed": None, "why": 3}, {"fill_session": "not a date"}, {"held": None}])
 @pytest.mark.parametrize("kind", ["daily_job_failed", "multi_day_decision_lost", "multi_day_data_late", "daily_fetch_failed", "mac_alarms_off"])
 def test_an_odd_payload_never_costs_the_notification(kind, payload):
     msgs = run([_ev("2026-12-24 12:00:00+00", kind, payload)], ["2026-12-24 12:01:00+00"])

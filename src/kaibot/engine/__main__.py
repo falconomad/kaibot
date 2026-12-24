@@ -1071,7 +1071,7 @@ def main() -> None:
         if not lease.degraded:  # #1525: the halt feed's health; nothing is written while reducing only (M10 1.25)
             status = halt_feed_step(eng, status)
             with contextlib.suppress(Exception):  # O8-4 (#2042): a report only, never able to stop a pass
-                if isinstance(status, dict) and (told := mac.step()):
+                if isinstance(status, dict) and (told := mac.step(now=datetime.now(UTC))):
                     status = {**status, "mac": told}
         beat(status)
         for _ in range(10):
