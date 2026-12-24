@@ -218,11 +218,13 @@ button:active:not(:disabled), .btn:active { transform: scale(.97); }
 a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 /* "Soft" buttons (owner's pick, 23 Dec 2026, after Apple's button guide): no outline, a raised face with a small shadow that
    sinks in under the finger. Plain push buttons, and the classes named here; a button that is a row, a tile, a tab or a
-   bare icon has its own look and no shadow. The :where() keeps this as weak as `button`, so a page's own rule wins. */
+   bare icon has its own look and no shadow. The :where() keeps this as weak as `button`, so a page's own rule wins; .btn stands bare, or the base rule above would
+   keep its outline. */
 button:where(.primary, .danger:not(.lc-row), .destructive, .btn, .chip-btn, .chart-table-btn, .full, .full-sm, .ctl-back, .rm-quiet, .rules-more,
-  :not([class], [role], .seg *, .range *, .tabs *, .levels *, .lc-head > *, .cp-path *, .cp-rail *, .rb-wall *, .rb-play > *, .how-path *)), a:where(.btn) {
+  :not([class], [role], .seg *, .range *, .tabs *, .levels *, .lc-head > *, .cp-path *, .cp-rail *, .rb-wall *, .rb-play > *, .how-path *)), .btn {
   border: 0; background-color: var(--raised); box-shadow: var(--lift); }
 :is(button, a.btn).primary { background-color: var(--main-2); background-image: var(--face-main); box-shadow: var(--lift-main); color: var(--on-main); }
+button.primary:has(> .lc-ic) { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); }
 /* a button that leads to a sale or a removal: red words. #1319 (UI-01): `destructive` is the last step, all red, never blue */
 button.danger { color: var(--loss); }
 button.destructive { background-color: var(--end-2); background-image: var(--face-end); box-shadow: var(--lift-end); color: var(--on-main); }
@@ -231,7 +233,7 @@ button.destructive { background-color: var(--end-2); background-image: var(--fac
 button:where(.primary, .danger:not(.lc-row), .destructive, .btn, .chip-btn, .chart-table-btn, .full, .full-sm, .ctl-back, .rm-quiet, .rules-more,
   :not([class], [role], .seg *, .range *, .tabs *, .levels *, .lc-head > *, .cp-path *, .cp-rail *, .rb-wall *, .rb-play > *, .how-path *)):active:not(:disabled), a.btn:active {
   box-shadow: var(--press); transition-duration: 0s; }
-@media (forced-colors: active), (prefers-contrast: more) { button:where(.primary, .danger:not(.lc-row), .destructive, .btn, :not([class], [role])), a.btn { border: 1px solid; } }
+@media (forced-colors: active), (prefers-contrast: more) { button:where(.primary, .danger:not(.lc-row), .destructive, .btn, :not([class], [role])), :is(button, a).btn { border: 1px solid; } }
 button:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
 button.danger:disabled, button:not([class], [role]):disabled { background-color: var(--surface-2); } /* white on a white card without its shadow */
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }

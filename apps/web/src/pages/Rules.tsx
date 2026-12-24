@@ -45,7 +45,7 @@ export function Rules() {
           <ListRow to={live ? own(live.id) : "/rule"} title={<span className="rv-now"><small>Running on paper</small>{live?.name ?? (q.isPending || (q.isError && !q.data) ? MAIN_RUN : "Trend momentum")}</span>} sub={live ? `Version ${live.version}` : exp ? experimentView(exp).text : "Paper only"}
             lead={<span className="lc-chip big tn-violet" aria-hidden="true"><svg className="lc-ic" width="27" height="27" viewBox="0 0 24 24"><path d={VIEW_ICON.trend} /></svg></span>} />
         </ListCard>
-        <Link to={`${RULES}/new`} className="btn rules-btn primary rv-main"><span aria-hidden="true">+</span>New rule</Link>
+        <Link to={`${RULES}/new`} className="btn rules-btn primary rv-main"><svg className="lc-ic" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5 V19 M5 12 H19" /></svg>New rule</Link>
       </div>
 
       <section aria-labelledby="g-own" className="rv-group">
@@ -68,7 +68,7 @@ export function Rules() {
           <SectionHead id="g-old" count={cards.length}>My old rule cards</SectionHead>
           <ListCard label="My old rule cards">{cards.map((r) => { const v = ruleRow(r); return (
             <ListRow key={r.id} to={ruleHref(r.id)} icon={VIEW_ICON[v.icon]} tone={v.tone} title={v.title} sub={v.sub}
-              extra={<button type="button" className="rh-use" aria-label={`Use ${r.name} for a new rule`} onClick={() => nav(asNewRule(r.id))}>Use</button>} />); })}</ListCard>
+              extra={<button type="button" className="btn rh-use" aria-label={`Use ${r.name} for a new rule`} onClick={() => nav(asNewRule(r.id))}>Use</button>} />); })}</ListCard>
         </section>}
 
       <section aria-labelledby="g-lists" className="rv-group">

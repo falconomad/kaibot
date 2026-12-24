@@ -33,7 +33,7 @@ export function ListsPage({ ed }: { ed: ListEditor }) {
   const missing = ed.lists.isError && isMissingFunction(ed.lists.error);
   return (
     <>
-      <Link to="/rule/lists?new=1" className="btn rules-btn primary rv-main"><span aria-hidden="true">+</span>New list</Link>
+      <Link to="/rule/lists?new=1" className="btn rules-btn primary rv-main"><svg className="lc-ic" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5 V19 M5 12 H19" /></svg>New list</Link>
       <SectionHead count={ed.saved.length || undefined}>My lists</SectionHead>
       {ed.lists.isPending ? <ListLoading rows={2} label="Loading your lists" />
         : missing ? <StateCard title="Saved lists are not ready yet">Saved lists need a database update that isn't applied yet. You can still check tickers and use them.</StateCard>

@@ -130,7 +130,7 @@ describe("B7-11: lists as rows, the editor named, the next step", () => {
     await mount(<StockLists />, { ctx, path: "/rule/lists", route: "/rule/lists" });
     await settle(); await settle();
     expect(page()).toContain("3 stocks · needs 2 more for a rule");
-    await click([...document.querySelectorAll("a")].find((a) => a.textContent === "+New list"));
+    await click([...document.querySelectorAll("a")].find((a) => a.textContent === "New list"));
     await settle();
     expect(page()).toContain("0 of 40 tickers");
     expect(document.querySelector("h1")?.textContent).toBe("New list");
