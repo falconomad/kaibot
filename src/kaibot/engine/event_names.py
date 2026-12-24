@@ -212,6 +212,9 @@ PENDING: tuple[Event, ...] = (
     # spin-off did may not be in its books
     Event("run_ended_unchecked", "critical",
           "The run ended before a merger or spin-off could be checked: its books may differ from the broker"),
+    # price_exits.md Amendment 3: the evening's prices could not judge a holding's own exits, twice in a row
+    Event("stop_not_judged", "critical",
+          "The stop loss or take profit of a stock you hold could not be checked for two evenings: look at it"),
 )
 
 ROUTINE: tuple[Event, ...] = (

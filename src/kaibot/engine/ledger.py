@@ -92,11 +92,14 @@ class Sleeve:
 
 @dataclass(frozen=True)
 class Basis:
-    """On which shares a sleeve's cost is (`Sleeve.known`, `splits`), and its merger (`Sleeve.moved`)."""
+    """On which shares a sleeve's cost is (`Sleeve.known`, `splits`), its merger (`Sleeve.moved`), and its trades after
+    `known`: (day, shares as a part of those held now, sales negative). They are what a split booked late does not
+    split (`Book.split_exact`)."""
 
     known: str | None = None
     splits: tuple[tuple[str, float], ...] = ()
     moved: Mapping | None = None
+    trades: tuple[tuple[str, float], ...] = ()
 
 
 @dataclass
@@ -194,7 +197,9 @@ class Book:
     def lots(self, strategy: str) -> dict[str, tuple]:
         """The rule's open sleeves as the owner's own exits read them (`daily.Lot`), with what the ledger alone knows:
         which splits it has booked and since when it is this stock (`Basis`)."""
-        return {sym: (float(s.avg_cost), s.opened, s.parts, Basis(s.known, tuple(s.splits), s.moved))
+        return {sym: (float(s.avg_cost), s.opened, s.parts, Basis(
+            s.known, tuple(s.splits), s.moved, tuple((d, q / s.qty) for d, q in self.traded.get((st, sym), ())
+                                                     if d and s.known and d > s.known)))
                 for (st, sym), s in self.sleeves.items() if st == strategy and s.qty > 1e-9}
 
     def holders(self, symbol: str) -> list[Sleeve]:

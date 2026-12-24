@@ -2057,12 +2057,14 @@ class LiveDaily:
             # as sales at the next session (`_plan`), also when the list of a decision day would keep the stock
             exits, part = split_exits(r.strategy, price_exits(r.strategy, data, data.index_of(closed), lots), lots)
             odd = split_notes(data, data.index_of(closed), lots) if has_price_exits(r.strategy) else {}
+            blind = self._not_judged(r, rid, closed, data, lots, kept_as_is, odd)
             body = {"run_id": rid, "strategy": r.name, "session": str(closed), "fill_session": str(fill),
                     "decided_at": now.isoformat(), "held": holdings, "target": target_to_json(tl),
                     "universe": decision_universe(data),  # #874 (audit 3 D-19): the view this decision ranked
                     **({"fetch": rec} if (rec := fetch_record(data)) else {}),  # #1236: the fetch it was taken on
                     **({"exits": exits} if exits else {}), **({"part_exits": part} if part else {}),
                     **({"splits_differ": {s: w for s, (_, w) in odd.items()}} if odd else {}),
+                    **({"not_judged": blind} if blind else {}),
                     **({"note": "not a decision day"} if rests else {}),
                     **({"outside_view": outside} if outside else {}), **mark}
             self.journal.append("md_decision", body)
@@ -3666,6 +3668,25 @@ class LiveDaily:
         self._said[key] = str(session)
         log.warning("%s: open orders unreadable in the send of %s: sales go out, buys wait", rule, session)
         self.event("multi_day_waiting", {"strategy": rule, "session": str(session), "why": OPEN_UNREAD})
+
+    def _not_judged(self, r: Rule, rid: int, closed: date, data: DailyData, lots: Mapping[str, tuple],
+                    failed: Mapping[str, str], odd: Mapping[str, tuple[bool, str]]) -> dict[str, str]:
+        """The holdings whose own stop or take profit this evening's prices could not judge -> why. The second evening
+        in a row is an alarm, once for as long as it lasts (from the journal, so a restart does not repeat it; before
+        the decision is journalled, so a crash does not lose it)."""
+        if all(getattr(r.strategy, x, None) is None for x in PRICED_EXITS):
+            return {}
+        k = data.index_of(closed)
+        blind = {**{s: "no closing price" for s in lots if s in data._col and not data.raw_c[k, data.col(s)] > 0},
+                 **{s: str(w)[:200] for s, w in failed.items()},
+                 **{s: w for s, (judged, w) in odd.items() if not judged}}
+        if blind:
+            past = [b.get("not_judged") or {} for b in self._entries("md_decision") if b.get("strategy") == r.name
+                    and b.get("run_id") == rid and str(b["session"]) < str(closed)][-2:]
+            new = {s: w for s, w in blind.items() if past and s in past[-1] and not (len(past) > 1 and s in past[0])}
+            if new:
+                self.event("stop_not_judged", {"strategy": r.name, "session": str(closed), "stocks": new})
+        return blind
 
     def _lots(self, r: Rule, held: Mapping[str, float]) -> dict[str, tuple[float, object]]:
         """What was paid for each of `held`, since when, and the parts sold (they count also once the owner's exits are

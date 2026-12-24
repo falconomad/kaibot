@@ -107,27 +107,105 @@ def test_a_split_that_is_never_booked_leaves_the_stop_in_force_and_says_so_every
     assert judge(b, Prices([*raw, 37.0], {2: 2.0}), **ANY) == {"A": "stop_loss"}
 
 
-def test_a_booked_split_the_prices_do_not_know_yet():
-    d = Prices([100, 100, 100])  # the decision after session 2, taken once the split of session 3 is booked
-    b = fold(buy(1), split(3, 2.0))
+def case(ratio, listed, booked, moved, end, then=1.0):
+    """Bought at 100, flat; `end`: the ex-date's close (one basis), `then` times that on the next two."""
+    step = ratio if moved else 1.0
+    raw = [100, 100, 100, *[100 * end / step], *[100 * end * then / step] * 2]
+    return fold(buy(1), *([split(3, ratio)] if booked else [])), Prices(raw, {3: ratio} if listed else {})
+
+
+@pytest.mark.parametrize("ratio", [2.0, 0.1, 1.5, 1.05])
+@pytest.mark.parametrize("listed", [True, False])
+@pytest.mark.parametrize("booked", [True, False])
+@pytest.mark.parametrize("moved", [True, False])
+def test_the_table_of_cases(ratio, listed, booked, moved):
+    kw = {"stop_loss": 0.25, "take_profit": 0.4, "trailing_stop": 0.3, "break_even": 0.3}
+    if not moved and booked and abs(np.log(ratio)) > np.log(1.2):
+        for then in (1.0, 0.6):  # the prices are plainly in the old shares: skipped, and said
+            b, d = case(ratio, listed, booked, moved, 1.0, then)
+            assert judge(b, d, **kw) == {} and split_notes(d, 5, b.lots(R))["A"][0] is False
+        return
+    if moved and not booked and not listed and ratio != 1.05:
+        return  # nobody knows the split (a known limit)
+    b, d = case(ratio, listed, booked, moved, 1.0)
+    assert judge(b, d, **kw) == {}
+    for end, then in ((1.0, 0.6), (0.6, 1.0)):  # a real fall of 40%, after that day or on it
+        if not moved and listed and ratio in (2.0, 1.5) and end < 1:
+            continue  # the test below
+        b, d = case(ratio, listed, booked, moved, end, then)
+        assert judge(b, d, **kw) == {"A": "stop_loss"}, (end, then)
+        assert judge(b, d, trailing_stop=0.3) == {"A": "trailing_stop"}
+    b, d = case(ratio, listed, booked, moved, 1.0, 1.6)
+    assert judge(b, d, **kw) == {"A": "take_profit"}
+
+
+def test_a_listed_split_and_a_step_that_fits_neither_is_not_judged():
+    one = fold(buy(1))
+    d = Prices([100, 100, 70, 70, 60], {2: 2.0})  # a split and +40%, or no split and -30%
+    assert judge(one, d, **ANY) == {} and split_notes(d, 4, one.lots(R))["A"][0] is False
+    assert judge(fold(buy(1), split(2, 2.0)), d, take_profit=0.15) == {"A": "take_profit"}  # booked: 50 paid
+    for raw in ([100, 100, 100, 40], [100, 100, 85, 70]):  # no split that day, a fall the day after or both days
+        assert judge(one, Prices(raw, {2: 2.0}), **ANY) == {"A": "stop_loss"}
+
+
+@pytest.mark.parametrize("on,ratio,row", [(2, 1.98, 2), (2, 2.0, 7), (4, 2.0, 2), (2, 2.0, None)])
+def test_the_two_records_need_not_be_exactly_the_same(on, ratio, row):
+    """A ratio 1% off, a date some sessions apart, or no list at all: 35 evenings later a fall of 60% still sells."""
+    b = fold(buy(1), split(on, ratio))
+    step = on if row is None else row
+    raw = [100.0] * step + [50.0] * 35
+    d = Prices(raw, {row: 2.0} if row else {})
+    assert judge(b, d, **ANY) == {} and split_notes(d, len(raw) - 1, b.lots(R)) == {}
+    assert judge(b, Prices([*raw, 20.0], {row: 2.0} if row else {}), **ANY) == {"A": "stop_loss"}
+
+
+def test_a_list_a_day_early_and_a_halt_on_the_ex_date():
+    one = fold(buy(1))
+    early = [100, 100, 100, 50, 50]
+    for n in (3, 4, 5):
+        assert judge(one, Prices(early[:n], {2: 2.0}), **ANY) == {}
+    assert judge(one, Prices([*early, 34], {2: 2.0}), trailing_stop=0.3) == {"A": "trailing_stop"}
+    d = Prices([100, 100, np.nan, 50, 50], {2: 2.0})
+    d.px = np.array([100, 100, 100, 50, 50], float)[:, None]
+    assert judge(one, d, **ANY) == {} and split_notes(d, 4, one.lots(R))["A"][0]
+
+
+def test_after_a_stop_sold_half_a_split_the_list_lacks_divides_that_close_too():
+    b = fold(buy(1, 20), part(2, 10, 74), split(3, 2.0))
+    assert judge(b, Prices([100, 100, 74, 37]), stop_loss=0.25, trailing_stop=0.25) == {}
+    assert judge(b, Prices([100, 100, 74, 27]), stop_loss=0.25) == {"A": "stop_loss"}
+
+
+def test_shares_added_after_a_split_that_is_not_booked_yet():
+    b = fold(buy(1), buy(2, 20, 50.0))  # 10 at 100, then 20 at 50 on the ex-date: 50 a new share
+    booked = fold(buy(1), buy(2, 20, 50.0), split(2, 2.0))
+    assert booked.lots(R)["A"][0] == pytest.approx(50.0)
+    for px, want in ((50, {}), (68, {}), (71, {"A": "take_profit"}), (39, {}), (37, {"A": "stop_loss"})):
+        d = Prices([100, 100, 50, px], {2: 2.0})
+        assert judge(b, d, take_profit=0.4, stop_loss=0.25) == want == judge(booked, d, take_profit=0.4, stop_loss=0.25)
+
+
+def test_shares_sold_after_a_split_that_is_not_booked_yet():
+    sold = ("fill", {**buy(3)[1], "side": "sell", "qty": 5, "px": 50.0})
+    for entries in ([buy(1)], [buy(1), buy(2, 20, 50.0)]):  # still 50 a new share
+        b = fold(*entries, sold)
+        for px, want in ((68, {}), (71, {"A": "take_profit"}), (39, {}), (37, {"A": "stop_loss"})):
+            assert judge(b, Prices([100, 100, 50, px], {2: 2.0}), take_profit=0.4, stop_loss=0.25) == want
+
+
+def test_a_booked_split_of_a_later_day():
+    b = fold(buy(1), split(3, 2.0))  # the decision after session 2, taken once the split of session 3 is booked
+    d = Prices([100, 100, 100])
     assert judge(b, d, **ANY) == {} and split_notes(d, 2, b.lots(R)) == {}
     assert judge(b, Prices([100, 100, 75.0]), **ANY) == {"A": "stop_loss"}
-    old = Prices([100, 100, 50, 50])  # the ex-date is past and the prices still lack the split: nothing is judged
-    b = fold(buy(1), split(2, 2.0))
-    assert judge(b, old, **ANY) == {} and split_notes(old, 3, b.lots(R))["A"][0] is False
-    assert judge(b, old, max_hold=4, **ANY) == {}
+    old = Prices([100, 100, 100, 100])  # the ex-date is past and the prices are still in the old shares
+    assert judge(b, old, **ANY) == {} and judge(b, old, max_hold=4, **ANY) == {}
     assert judge(b, old, max_hold=3, **ANY) == {"A": "max_hold"}  # goes by no price
-
-
-def test_a_split_that_did_not_happen_is_not_judged_on():
-    d = Prices([100, 100, 100, 100], {2: 0.1})  # listed, and neither the price nor the ledger shows it
-    b = fold(buy(1))
-    assert judge(b, d, **ANY) == {} and split_notes(d, 3, b.lots(R))["A"][0] is False
 
 
 def test_which_splits_a_holding_knows():
     first = split(2, 2.0)
-    assert fold(buy(1), first, buy(3)).lots(R)["A"][3] == Basis(day(1), ((day(2), 2.0),), None)
+    assert fold(buy(1), first, buy(3)).lots(R)["A"][3] == Basis(day(1), ((day(2), 2.0),), None, ((day(3), 1 / 3),))
     assert fold(buy(1), first, ("fill", {**buy(3)[1], "side": "sell", "qty": 20}), buy(4)).lots(R)["A"][3].splits == ()
     assert fold(buy(2), first).lots(R)["A"][3].splits == ()  # bought on the ex-date: new shares already
     late = fold(buy(1, sym="C"), buy(1), ("split", {**first[1]}))
@@ -138,7 +216,8 @@ def test_which_splits_a_holding_knows():
                                    "session": day(1)})]).book(1)
     d = Prices([100, 100, 50, 50, 50, 50, 50], {2: 2.0})
     assert judge(b, d, **ANY) == {} and split_notes(d, 6, b.lots(R)) == {}
-    assert split_basis(d, 6, 0, Basis()) == (1.0, None)
+    assert split_basis(d, 6, 0, Basis()).rate == 1.0
+    assert fold(buy(1), buy(2, 30)).lots(R)["A"][3].trades == ((day(2), 0.75),)
 
 
 # ------------------------------------------------------------------ the whole path
@@ -240,10 +319,34 @@ def test_a_stop_judged_before_the_split_was_booked_is_not_sent(data, held, tmp_p
     assert [b["kept"] for k, b in h.events if k == "multi_day_held_kept"][0].keys() == {held}
 
 
-def test_prices_that_contradict_the_ledger_are_said_every_evening(data, held, tmp_path):
-    h = run_late(with_split(data, held, AT, 2.0, listed=False), held, tmp_path / "a")
+def with_fall(d, sym, i, by):
+    kw = {f.name: getattr(d, f.name) for f in dataclasses.fields(d)}
+    for k in ("raw_o", "raw_c", "raw_h", "raw_l", "sig_c", "sig_h", "sig_l", "sig_unfilled_c"):
+        kw[k] = np.array(kw[k], float)
+        kw[k][i:, d.col(sym)] *= by
+    return DailyData(**kw)
+
+
+def test_a_split_the_price_list_never_gets_leaves_the_stop_on(data, held, tmp_path):
+    d = with_split(data, held, AT, 2.0, listed=False)
+    h = run_late(with_fall(d, held, AT + 2, 0.4), held, tmp_path / "a")
+    dec = {b["session"]: b.get("exits") or {} for *_, b in h.journal.entries(kinds=("md_decision",))}
+    assert held not in dec[str(d.day(AT))] and held not in dec[str(d.day(AT + 1))]
+    assert dec[str(d.day(AT + 2))][held] == "stop_loss"
+    assert any(f[0] == str(d.day(AT + 3)) for f in sales(h, held))
+    assert not [k for k, _ in h.events if k == "stop_not_judged"]
+
+
+def test_a_stop_that_cannot_be_judged_two_evenings_in_a_row_is_an_alarm_once(data, held, tmp_path):
+    d = with_split(data, held, AT, 2.0)  # the prices as they are, and a split only the ledger has
+    for k in ("raw_o", "raw_c", "raw_h", "raw_l"):
+        getattr(d, k)[AT:, d.col(held)] *= 2.0
+    d = DailyData(**{**{f.name: getattr(d, f.name) for f in dataclasses.fields(d)}, "split": np.ones(d.raw_c.shape)})
+    h = run_late(d, held, tmp_path / "a")
     said = [b for k, b in h.events if k == "multi_day_held_kept" and held in b["kept"]]
-    assert len(said) > 1 and len({b["session"] for b in said}) == len(said)
+    assert len(said) > 2 and len({b["session"] for b in said}) == len(said)
+    (alarm,) = [b for k, b in h.events if k == "stop_not_judged"]
+    assert held in alarm["stocks"] and alarm["session"] == str(d.day(AT + 1))
 
 
 def test_a_side_run_and_the_replay_agree_over_a_split(fx, monkeypatch):

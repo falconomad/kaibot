@@ -90,20 +90,38 @@ Found by the review of the pull request. No level or default changes.
 
 Found by the audit of 24 Dec 2026. No level or default changes. The part sales of `sell_parts_limits.md` follow it too.
 
-- **A split the paper account has not booked yet.** The price paid is divided by the split's ratio, so that both are in the
-  shares of that evening's prices, and the exit is judged as it will be once the split is booked. This holds for as long as
-  it stays unbooked: a holding never loses its stop over it. The evening's record names the stock (`splits_differ`).
-- **When the prices and the ledger contradict each other** (a split only the ledger has, or a listed split that the price does
-  not show), nothing that compares prices is judged that evening, whole or part. A warning names the stock, every evening
-  until they agree. The longest time held, a weak market, the rule's own sales, halts and fail-safes are not held back.
+- **One rule for splits: the price paid and the closes are brought into the shares of that evening's price.** Which splits
+  that price is after is read from the prices themselves. The step of the split's own session (its first close from the
+  ex-date on, against the close before) is compared with a full split's, in logarithms: over two thirds of it is plainly a
+  split, under one third plainly none. Failing that, a session within 10 days whose step is the split's to a tenth counts.
+  - **Booked, and the price made the step:** the price paid is right and everything is judged on it. The highest close
+    and the close a stop sold half at are divided by the ratio where the price list lacks the split. The list's ratio may be
+    5% and its date 10 days off.
+  - **Booked, and the price plainly did not make it** (it is still in the old shares): nothing that compares prices is judged.
+  - **Listed, not booked yet, and the price made the step:** the price paid is divided by the ratio, only for the shares
+    bought before that session. The evening's record names the stock (`splits_differ`). The stop stays on however long it lasts.
+  - **Listed, not booked, and the price plainly did not make it:** there was no split; it is judged on the old shares.
+  - **Listed, not booked, and a step in between** (a 2 for 1 split and a rise, or no split and a fall of 21 to 37%, look the
+    same): nothing that compares prices is judged until the ledger books it.
+  - **Small splits, below 1.2 for 1** (stock dividends), cannot be told from the price. The record that names one is
+    trusted, the ledger's or the list's: both come from Alpaca's own record. A wrong one moves the level by less than a
+    fifth, and the stop stays on.
+- **Not judged is said.** Every evening a warning names the stock. The second evening in a row that the prices could not judge a
+  holding's own exits (a split as above, daily prices that failed the check, or no close that day) is an alarm to the
+  owner, `stop_not_judged`, once for as long as it lasts. The longest time held, a weak market, the rule's own sales, halts
+  and fail-safes are not held back by a split.
 - **An exit judged before a split was booked** that was already in that evening's price is not sent. It is judged again the
   next evening.
 - **After a stock merger** the closes and the normal swing are the new stock's from the day of the merger on. The old stock's
   highest close since the buy still counts, divided by the merger's ratio; so does, after a stop sold half, the close it
   was sold at. Known limit: an engine that took over an empty journal knows no merger date, so it still counts the new
-  stock's closes from the first buy.
+  stock's closes from the first buy. Nor is a split of the old stock that was still not booked at the merger taken out of
+  that highest close: it is then too high by the ratio, and the trailing stop sells too early.
   The price paid, the longest and shortest time held and the waits go on from the first buy. Only the paper run can
   hold a stock through a merger: in a replay and in a side run the old stock's holding ends with its last price.
+- **Known limits.** A split that neither the ledger nor the price list knows looks like a fall. If the ledger books it before
+  the send, that sale is not sent; the record of corporate actions the send has loaded starts with the send's own day, so it
+  cannot say more. Shares sold between the ex-date and the booking leave the ledger's price paid too low once it is booked.
 - **A new ticker** changes nothing.
 - **A spin-off** (unchanged): part of the price paid moves to the new shares once they are booked, so the stop loss goes by what
   is left. The highest close is on one share basis for splits only: the parent's fall on that day counts, as a dividend's
