@@ -1,8 +1,8 @@
 // The builder's own sentences, for both apps.
 import { NAME } from "../../brand/brand";
-import type { Capabilities, ProfileDetail } from "../custom/contract";
+import type { Capabilities, ProfileDetail, Settings } from "../custom/contract";
 import { changed, effective, fieldMap, label, same, show } from "../custom/model";
-import { LIST_WORD, STEPS, dropped } from "./model";
+import { LIST_WORD, STEPS, TREND_JUMP, checkOn, dropped, isBand } from "./model";
 
 export const DAILY = "Checked every trading day on the closing price, sold near the next close. After a sudden drop the loss can be bigger than the number you set.";
 export const SWINGS = { on: "In normal days' moves of that stock: a jumpy one gets more room, a calm one less.", off: "“By its own swings” gives a jumpy stock more room and a calm one less." } as const;
@@ -19,6 +19,16 @@ export function versionWords(caps: Capabilities, now: ProfileDetail["settings"],
   const say = keys.slice(0, 2).map((k) => { const f = m.get(k)!; return `${label(f)} ${show(f, a[k])} to ${show(f, b[k])}`; });
   return keys.length ? `${say.join(", ")}${keys.length > 2 ? ` and ${keys.length - 2} more` : ""}` : same(before, now) ? "the same settings" : `no setting ${NAME} uses`;
 }
+/** "Trend breaks", as the rule that is chosen does it: it sells, and it buys no such stock either. */
+export const trendExitWords = (eff: Settings): string => (isBand(eff) ? "Does nothing with this ranking: it sells by place only."
+  : `Sells a stock that falls below its average price or moves more than ${TREND_JUMP}% in one day. It also buys no stock that did so in the last 90 trading days.`);
+/** Under "No big jumps": the trend exit is the stricter one while it is on. */
+export const jumpNote = (eff: Settings): string | null => (checkOn(eff, "check_jump_max") && Number(eff.check_jump_max) > TREND_JUMP && eff.trend_exit !== false && !isBand(eff)
+  ? `Trend breaks is on, on the step Take profit: with it, ${TREND_JUMP}% is the limit.` : null);
+/** What happens to sizes while "Bring sizes back in line" is off: the rule's own habit, not nothing. */
+export const resizeNote = (eff: Settings): string | null => (eff.resize_off_pct != null ? null : isBand(eff) ? "Off: this ranking sets a stock's size once, when it buys."
+  : `Off: ${NAME} still does this every second week, for a stock that is 10% off its size.`);
+
 /** A rule that loses its picked list does not stand still: it buys from the default stocks. */
 export const wholeIndex = (out: string[]) => (out.includes(LIST_WORD) ? " Until then this rule picks from the whole S&P 500." : "");
 /** Stored settings the engine does not use yet, named: on the rule's page, and in the builder, where a save leaves them out. */

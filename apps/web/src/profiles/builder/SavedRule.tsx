@@ -33,6 +33,7 @@ import { useDrafts } from "./drafts";
 import { NetWord, StepRows, Would } from "./Frame";
 import { openSettings, unfinished } from "./idea";
 import { ICONS, lines } from "./model";
+import { asSaved } from "../custom/universe";
 import { Card, Mark } from "./Parts";
 import { RULES_HOME, editPath, savedPath } from "./paths";
 import { GO_BACK, notUsed, versionWords } from "./words";
@@ -55,11 +56,11 @@ function TestCurve({ caps, id, version }: { caps: Capabilities; id: number; vers
 }
 
 function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
-  const nav = useNavigate(), wide = useLayout() !== "phone", lists = useLists().data ?? [], l = useProfileList();
+  const nav = useNavigate(), wide = useLayout() !== "phone", all = useLists().data, l = useProfileList();
   usePageName(savedPath(p.id), p.name);
   const just = (useLocation().state as { saved?: number } | null)?.saved, [start, setStart] = useState(false), [ask, setAsk] = useState<ProfileDetail["versions"][number] | null>(null);
   useDrafts();
-  const eff = effective(caps, p.settings), words = lines(caps, eff, lists), off = netsOff(caps, eff).length, unused = notUsed(caps, p.settings);
+  const eff = effective(caps, p.settings), lists = asSaved(eff, all ?? [], !!all), words = lines(caps, eff, lists), off = netsOff(caps, eff).length, unused = notUsed(caps, p.settings);
   const mine = l.list.find((x) => x.id === p.id), side = l.sides.some((s) => s.status === "active" && s.profile.id === p.id), main = p.active_run_id !== null;
   const earlier = [...p.versions].sort((a, b) => b.version - a.version), draft = unfinished(caps, p);
   const open = (settings: ProfileDetail["settings"], step: "stocks" | "review", copy: boolean) => nav(openSettings(p, settings, step, copy));

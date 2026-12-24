@@ -15,7 +15,7 @@ import { PK, profilesRpc as profiles } from "../rpc";
 import { freeName } from "../useStart";
 import { draftNow, draftOf, dropDraft, keepDraft, useDrafts, type Draft, type ListDraft } from "./drafts";
 import { withBuilder } from "./fields";
-import { STEPS, autoName, lines, ownRuleLive, stepIndex, stepOfKey } from "./model";
+import { STEPS, autoName, lines, ownRuleLive, stepIndex, stepOfKey, withChecks } from "./model";
 import { notUsed, wholeIndex } from "./words";
 
 /** What every step gets. `wide`: two columns and the rail (a computer). */
@@ -83,9 +83,10 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
   useEffect(() => { if (c.state.kind === "saved" && now && !gone.current) onSaved({ ...now, saved: true, level_change_queued: false } as SaveResult, true); }, [c.state]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = c.title, busy = c.state.kind === "saving";
   const base = useMemo(() => (saved ? effective(caps, saved.settings) : null), [caps, saved]);
-  const ctx: RowCtx = { caps, eff: c.eff, base, busy, errors: c.errors, set: (k, v) => { setTouched(true); c.set(k, v); }, invalid: c.invalid };
+  const change = (vals: Settings) => { setTouched(true); c.setMany(withChecks(caps, c.eff, vals)); };
+  const ctx: RowCtx = { caps, eff: c.eff, base, busy, errors: c.errors, set: (k, v) => change({ [k]: v }), invalid: c.invalid };
   const b: B = { caps, ctx, busy, wide, editing: !!saved, list: list1, keepList: (l) => { if (l) setTouched(true); setList1(l); }, lists: lists.data ?? [], listsState: lists.isPending ? "loading" : lists.isError ? "failed" : "ready",
-    c: { ...c, set: ctx.set, setMany: (v) => { setTouched(true); c.setMany(v); } } };
+    c: { ...c, set: ctx.set, setMany: change } };
 
   const put = (to: Record<string, string>) => move({ ...(saved ? {} : { d: draftKey }), ...to });
   const go = (i: number, more?: Record<string, string>) => {

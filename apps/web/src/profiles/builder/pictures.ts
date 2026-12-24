@@ -4,7 +4,7 @@ import { money } from "../../lib/fmt";
 import type { Capabilities, Settings } from "../custom/contract";
 import { fieldMap, levelOf, onValue } from "../custom/model";
 import { count, fromSettings, type ListRef } from "../custom/universe";
-import { CHECKS, checkOn } from "./model";
+import { CHECKS, checkOn, checksNeeded, checksOn } from "./model";
 
 export const n = (v: unknown) => (typeof v === "number" ? v : null);
 export const linePath = (xs: number[], x: (i: number) => number, y: (v: number) => number) => "M" + xs.map((v, i) => `${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(" L");
@@ -35,7 +35,7 @@ export function stopStory(eff: Settings): PriceStory & { stop: number | null } {
     if (hit) { sold = i; why = hit; }
   });
   return { prices: RISE_FALL, sold, stop, trail: tr === null ? null : trail, lines: stop === null ? [] : [{ v: stop, text: `stop loss ${usd(stop)}`, tone: "loss" }],
-    say: sold >= 0 ? `Bought at $100. ${why} sells it at about ${usd(RISE_FALL[sold])}.` : stop === null && tr === null && be === null ? "Nothing sells it on the way down but the rule's ranking." : "In this made-up fall no stop is touched." };
+    say: sold >= 0 ? `Bought at $100. ${why} sells ${eff.stop_sell_part === "half" ? "half of it" : "it"} at about ${usd(RISE_FALL[sold])}${eff.stop_sell_part === "half" ? ", the rest at the next stop" : ""}.` : stop === null && tr === null && be === null ? "Nothing sells it on the way down but the rule's ranking." : "In this made-up fall no stop is touched." };
 }
 
 const RISE = [100, 99, 102, 104, 103, 107, 110, 108, 113, 116, 114, 119, 122, 121, 125, 127, 124, 128, 131, 129, 133];
@@ -83,7 +83,7 @@ const PASS: Record<string, number> = { check_price_min: 0.98, check_traded_min: 
 /** What the checks leave of the stocks (example numbers). */
 export function checkRows(eff: Settings, of: number): BarRow[] {
   const one = CHECKS.filter((k) => checkOn(eff, k)).reduce((p, k) => p * PASS[k], 1);
-  const pass = eff.checks_needed === "all" ? one : Math.min(1, one * (eff.checks_needed === "any_3" ? 1.6 : 1.25)), left = Math.round(of * pass), buy = Math.round((left * Number(eff.enter_top_pct ?? 20)) / 100);
+  const pass = checksNeeded(eff) === checksOn(eff) ? one : Math.min(1, one * (eff.checks_needed === "any_3" ? 1.6 : 1.25)), left = Math.round(of * pass), buy = Math.round((left * Number(eff.enter_top_pct ?? 20)) / 100);
   return [{ name: "In your stocks", value: String(of), share: 100, tone: "h" }, { name: "Pass the checks", value: String(left), share: (left / of) * 100, tone: "h" }, { name: "Good enough to buy", value: String(buy), share: (buy / of) * 100, tone: "h" }];
 }
 

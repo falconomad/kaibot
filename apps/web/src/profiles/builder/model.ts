@@ -114,6 +114,16 @@ export const ownRuleLive = (caps: Capabilities): boolean => { const m = fieldMap
 export const CHECKS = ["check_price_min", "check_traded_min", "check_jump_max", "check_average", "check_near_high", "check_rsi_max", "check_rise_6m"];
 export const checkOn = (eff: Settings, k: string): boolean => (k === "check_average" ? eff[k] !== "none" && eff[k] != null : k === "check_rise_6m" ? eff[k] === true : eff[k] != null);
 export const checksOn = (eff: Settings): number => CHECKS.filter((k) => checkOn(eff, k)).length;
+/** How many of `on` checks must pass, as the engine counts (strategies/own_signals.passes): "all but one" of one is that one,
+ *  "any 3" of fewer is all of them. */
+export const checksNeeded = (eff: Settings, on = checksOn(eff)): number => (eff.checks_needed === "all_but_one" ? Math.max(1, on - 1) : eff.checks_needed === "any_3" ? Math.min(3, on) : on);
+/** The engine reads the checks only with the owner's own rule: the first one set makes a built-in rule that rule, with the
+ *  same signal, or it would do nothing. */
+export const withChecks = (caps: Capabilities, eff: Settings, vals: Settings): Settings =>
+  (eff.rule !== "own_rule" && ownRuleLive(caps) && Object.keys(vals).some((k) => CHECKS.includes(k) || k === "checks_needed") ? { ...withPicked(eff, picked(eff)), ...vals } : vals);
+/** The 12-1 band rule sells by its place only and sizes a stock once; the other rules have a trend exit and even out sizes. */
+export const isBand = (eff: Settings): boolean => eff.rule === "mom_12_1_band";
+export const TREND_JUMP = 15; // strategies/momentum.MOVE_MAX, over 90 sessions
 
 // ---------------------------------------------------------------- every step in one line
 
@@ -142,18 +152,19 @@ export function lines(caps: Capabilities, eff: Settings, lists: ListRef[] = []):
   const known = u.mode !== "list" || !!list;
   const never = u.exclude.length ? `, never ${u.exclude.slice(0, 3).join(", ")}${u.exclude.length > 3 ? ` and ${u.exclude.length - 3} more` : ""}` : "";
   const sig = picked(eff), on = checksOn(eff);
-  const need = eff.checks_needed === "all_but_one" ? "all but one must pass" : eff.checks_needed === "any_3" ? "any 3 must pass" : "all must pass";
+  const must = checksNeeded(eff, on), need = must === on ? "all must pass" : eff.checks_needed === "any_3" ? "any 3 must pass" : "all but one must pass";
   const weak = weakWords(v, eff), wait = Number(eff.market_wait_days) || 1;
   const then: Record<string, string> = { stop_buying: "Stops buying", hold_half: "Cuts to half", sell_all: "Sells everything" };
   const newN = eff.new_names_max == null ? "" : `, at most ${v("new_names_max")} new at a time`;
   const by = eff.size_by === "same" ? "the same for each" : eff.size_by === "score" ? "more of the best" : "less of jumpy ones";
   const stops = [eff.stop_loss_pct != null && `${v("stop_loss_pct")} below what you paid`, eff.stop_swings != null && `${v("stop_swings").replace("×", "")} normal days' moves below what you paid`,
     eff.trailing_stop_pct != null && `${v("trailing_stop_pct")} below its high`, eff.break_even_pct != null && `back at what you paid after a ${v("break_even_pct")} gain`].filter((x): x is string => !!x);
-  const stopsShort = [eff.stop_loss_pct != null && `${v("stop_loss_pct")} below`, eff.stop_swings != null && `${v("stop_swings")} swings`, eff.trailing_stop_pct != null && `${v("trailing_stop_pct")} trailing`].filter(Boolean).join(", ");
+  const stopsShort = [eff.stop_loss_pct != null && `${v("stop_loss_pct")} below`, eff.stop_swings != null && `${v("stop_swings")} swings`, eff.trailing_stop_pct != null && `${v("trailing_stop_pct")} trailing`, eff.break_even_pct != null && `no loss after ${v("break_even_pct")} up`].filter(Boolean).join(", ");
+  const halfStop = eff.stop_sell_part === "half";
   const part = eff.profit_sell_part === "half" ? "half " : eff.profit_sell_part === "third" ? "a third " : "";
-  const sells = [eff.take_profit_pct != null && `${part}at ${v("take_profit_pct")} up`, `when it leaves the best ${v("exit_top_pct")}`, eff.trend_exit !== false && `when it falls below its ${eff.trend_exit_days}-day average`,
+  const sells = [eff.take_profit_pct != null && `${part}at ${v("take_profit_pct")} up`, `when it leaves the best ${v("exit_top_pct")}`, ...(eff.trend_exit !== false && !isBand(eff) ? [`when it falls below its ${eff.trend_exit_days}-day average`, `when it moves more than ${TREND_JUMP}% in one day`] : []),
     eff.max_hold_days != null && `after ${plural(Number(eff.max_hold_days), "trading day")}`].filter((x): x is string => !!x);
-  const pauses = [eff.daily_loss_pct != null && `${v("daily_loss_pct")} lost in a day`, eff.week_loss_pct != null && `${v("week_loss_pct")} in a week`, eff.month_loss_pct != null && `${v("month_loss_pct")} in a month`].filter((x): x is string => !!x);
+  const pauses = [eff.daily_loss_pct != null && `${v("daily_loss_pct")} lost in a day`, eff.week_loss_pct != null && `${v("week_loss_pct")} in a week`, eff.month_loss_pct != null && `${v("month_loss_pct")} in a month`, eff.losing_sales_max != null && `${v("losing_sales_max")} losing sales in a row`].filter((x): x is string => !!x);
   const gone = netsOff(caps, eff), off = gone.filter((k) => STEPS[9].keys.includes(k)).length, far = gone.filter((k) => !STEPS[9].keys.includes(k)).map((k) => { const f = m.get(k); return f ? label(f) : k; });
   const nets = [off && `${off} switched off`, far.length && `${far.length} off on other steps`].filter(Boolean).join(", ");
   const years = eff.test_years === "2" ? "2 years" : eff.test_years === "5" ? "5 years" : "all years", tests = eff.test_on_past_prices !== false;
@@ -162,13 +173,14 @@ export function lines(caps: Capabilities, eff: Settings, lists: ListRef[] = []):
   return {
     stocks: { short: known ? `${n}${u.mode === "sp500" ? "" : u.mode === "sectors" && out.length <= 2 ? `, without ${out.join(", ")}` : `, ${which}`}` : cut(which), long: `${known ? `${stocksWord(n)}: ` : ""}${known ? which : cut(which)}${never}` },
     signals: { short: sig.length === 1 ? signalOf(sig[0].id).title : `${sig.length} signals, weighted`, long: sig.length === 1 ? signalOf(sig[0].id).title : cut(sig.map((s) => `${s === sig[0] ? signalOf(s.id).title : signalOf(s.id).title.toLowerCase()} ${s.share}%`).join(", ")) },
-    checks: { short: on ? `${on} on, ${need.replace(" must pass", on === 1 ? "" : " must pass")}` : "None of your own", long: on ? `${plural(on, "check")} on, ${need}` : "None of your own. The safety filters always stay on" },
+    checks: { short: on ? `${on} on${on === 1 ? "" : `, ${need}`}` : "None of your own", long: on ? `${plural(on, "check")} on, ${on === 1 ? "it must pass" : need}` : "None of your own. The safety filters always stay on" },
     market: { short: weak ? WEAK_SHORT[String(eff.market_action)] ?? WEAK_SHORT.stop_buying : "Buys whatever happens", long: weak ? `${then[String(eff.market_action)] ?? then.stop_buying} when ${weak}${wait > 1 ? ` for ${wait} days` : ""}` : "Buys whatever the market does" },
     buying: { short: `Best ${v("enter_top_pct")}, ${whenWords(eff)}`, long: `From the best ${v("enter_top_pct")}, ${whenWords(eff)}${newN}` },
     size: { short: `Up to ${plural(Number(eff.max_names) || 0, "stock")}`, long: `${level ? `${level}: up` : "Up"} to ${plural(Number(eff.max_names) || 0, "stock")}, ${by}, ${v("max_exposure_pct")} in stocks at most` },
-    stop: { short: stopsShort || "Off", long: stops.length ? cut(or(stops)) : "No stop loss" },
+    stop: { short: stopsShort ? cut(`${stopsShort}${halfStop ? ", sells half" : ""}`) : "Off", long: !stops.length ? "No stop loss" : halfStop ? `Half of it ${or(stops)}. The rest at the next stop` : cut(or(stops)) },
     profit: { short: eff.take_profit_pct != null ? `${cut(`${part}at`)} ${v("take_profit_pct")} up` : "By the ranking", long: cut(or(sells)) },
-    loss: { short: [eff.daily_loss_pct != null && `${v("daily_loss_pct")} a day`, eff.run_end_pct != null && `${v("run_end_pct")} in all`].filter(Boolean).join(", ") || "Off",
+    loss: { short: [eff.daily_loss_pct != null && `${v("daily_loss_pct")} a day`, eff.week_loss_pct != null && `${v("week_loss_pct")} a week`, eff.month_loss_pct != null && `${v("month_loss_pct")} a month`,
+      eff.losing_sales_max != null && `${v("losing_sales_max")} losing sales`, eff.run_end_pct != null && `${v("run_end_pct")} in all`].filter(Boolean).join(", ") || "Off",
       long: `${pauses.length ? `No buys after ${or(pauses)}. ` : ""}${eff.run_end_pct != null ? `Run ends at ${v("run_end_pct")}` : "The run never ends by itself"}` },
     nets: { short: nets || "All on", long: nets ? `${nets}${far.length ? `: ${far.join(", ")}` : ""}` : "All on" },
     test: { short: !tests ? "No test" : live("test_years") ? `${years}, ${eff.test_costs} costs` : "On past prices", long: !tests ? "Not tested on past prices" : live("test_years") ? `On ${years} of past prices, ${eff.test_costs} costs` : "On past prices, after you save" },
