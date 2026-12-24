@@ -13,10 +13,12 @@ from test_live_daily import data as _data
 from test_price_exits import builder
 from test_sell_parts_limits import EVERY, live
 
-from kaibot.broker.protocol import BrokerError
+from kaibot.broker.protocol import BrokerError, NotSent
 from kaibot.engine import live_daily as ld
+from kaibot.engine.fence import Fenced
+from kaibot.engine.lease import NOT_PROVED
 from kaibot.engine.ledger import PART_SALES
-from kaibot.engine.orders import LOST, LOST_UNANSWERED, St
+from kaibot.engine.orders import LOST, LOST_UNANSWERED, TERMINAL, St
 
 data = _data
 S = replace(EVERY["parts"], take_profit=None, profit_part="all")
@@ -49,7 +51,13 @@ class Refuses(Harness):
 
     def submit(self, req):
         if self.today() in self.bad and self.how != "crash":
-            raise BrokerError(*{"422": (422, "stock halted"), "429": (429, "slow down")}[self.how])
+            self.tries = getattr(self, "tries", 0) + 1
+            how = self.how.split(",")  # several answers: one per try, the last one from then on
+            how = how[min(self.tries, len(how)) - 1]
+            if how != "ok":
+                raise {"422": BrokerError(422, "stock halted"), "429": BrokerError(429, "slow down"),
+                       "401": BrokerError(401, "unauthorized"), "slot": NotSent(0, "no request slot"),
+                       "fence": Fenced(NOT_PROVED), "none": BrokerError(0, "timed out")}[how]
         return self.real(req)
 
     def run(self):
@@ -137,6 +145,95 @@ def test_it_survives_several_refused_sessions_and_a_restart_in_each(data, tmp_pa
              and str(data.day(i)) <= b["session"] <= str(data.day(i + 4))]
     assert sells and sells[0][0] == str(data.day(i + 3))
     assert len([x for x in sells if x[1] == purpose]) <= 1
+
+
+# ------------------------------------------------------------------ the alarm
+
+
+def alarms(h, i):
+    day = str(h.d.day(i))
+    unsent = [b for k, b in h.events if k == "multi_day_error" and b.get("step") == "sale_unsent"
+              and b["session"] == day]
+    return unsent, [b for k, b in h.events if k == "multi_day_sale_refused" and b["session"] == day]
+
+
+def sales_on(data, s, path):
+    """The first session with a whole sale of the rule's own and nothing sold in part."""
+    _, h = live(data, s, path)
+    by = {}
+    for *_, b in h.journal.entries(kinds=("fill",)):
+        if b["side"] == "sell":
+            by.setdefault(data.index_of(date.fromisoformat(b["session"])), []).append(b)
+    return next((i, sorted({b["symbol"] for b in bs})) for i, bs in sorted(by.items())
+                if I0 < i < I1 - 4 and not any(b.get("purpose") in PART_SALES for b in bs))
+
+
+@pytest.fixture(scope="module")
+def whole(data, tmp_path_factory):
+    return sales_on(data, S, tmp_path_factory.mktemp("whole"))
+
+
+@pytest.mark.parametrize("kind,how", [("whole", "429"), ("part", "429"), ("part", "401"), ("part", "slot"),
+                                      ("part", "fence"), ("whole", "422,429")])
+def test_a_sale_turned_away_all_window_is_said_once(data, tmp_path, days, whole, kind, how):
+    i, syms = whole if kind == "whole" else (days["half"][0][0], [days["half"][0][1]])
+    h = run(data, S, tmp_path / "x", {i}, how)
+    assert not h.of("fill", i)
+    (said,), refused = alarms(h, i)
+    assert refused == [] and set(syms) <= {x[1] for x in said["sales"]} and said["count"] == len(said["sales"])
+    assert {x[1] for x in said["answers"]} == {x[1] for x in said["sales"]}
+    assert all("not taken" in x[2] or "fenced" in x[2] for x in said["answers"])
+    assert "turned away" in said["action"] and "engine was down" not in said["action"]
+    assert alarms(h, i + 1) == ([], [])  # it went out then
+
+
+@pytest.mark.parametrize("kind", ["part", "whole"])
+def test_a_sale_the_broker_refused_keeps_its_own_alarm_alone(data, tmp_path, days, whole, kind):
+    i = whole[0] if kind == "whole" else days["half"][0][0]
+    unsent, refused = alarms(run(data, S, tmp_path / "x", {i}, "429,422"), i)
+    assert unsent == [] and len(refused) == 1
+
+
+@pytest.mark.parametrize("kind,how", [("part", "429,429,ok"), ("whole", "429,429,ok"), ("part", "none")])
+def test_no_alarm_when_the_sale_went_out_or_its_answer_is_unknown(data, tmp_path, days, whole, kind, how):
+    i = whole[0] if kind == "whole" else days["half"][0][0]
+    h = run(data, S, tmp_path / "x", {i}, how)
+    assert alarms(h, i) == ([], []) and bool(h.of("fill", i)) == (how != "none")
+
+
+def said(tries, held=10.0, target=0, made=None):
+    """`_unsent_sales` after the window for one due sale of A and its orders of the day."""
+    x = object.__new__(ld.LiveDaily)
+    x._unsent_said, x.now, x._window_left = None, lambda: datetime(2026, 8, 5, 16, 5, tzinfo=NY), lambda t: 0.0
+    x.active = lambda: [SimpleNamespace(name="r")]
+    plan = {"targets": [["A", target, "sell", "stop_loss"]]}
+    x._send_entry = lambda rule, day, kind="md_send": plan if kind == "md_send" else None
+    x.account = SimpleNamespace(held=lambda rule: {"A": (held, 1.0)})
+    x.orders_of = lambda day: tries
+    x._made_sales = lambda rule, day: made or {}
+    out = []
+    x.event = lambda kind, body: out.append((kind, body))
+    x._unsent_sales(DAY.replace(day=5))
+    x._unsent_sales(DAY.replace(day=5))
+    return out
+
+
+def test_only_what_did_not_go_out_is_said():
+    late = "429: not taken (rate limit): x"
+
+    def order(state=St.REJECTED, reason=late, **kw):
+        return sale("A", state, reason, open=state not in TERMINAL, waived=0.0, **kw)
+
+    assert len(said([])) == len(said([order(), order()])) == 1  # once, also when asked again
+    assert "answers" not in said([])[0][1] and "engine was down" in said([])[0][1]["action"]
+    assert said([order(reason="422: halted")]) == said([order(), order(reason="422: halted")]) == []
+    assert said([order(reason=LOST)]) == said([order(reason=LOST_UNANSWERED)]) == []
+    for state in St:
+        if state is not St.REJECTED:
+            assert said([order(), order(state, None)]) == []
+    assert said([order(St.CANCELED, None, cum=10.0), order()]) == []  # filled, not booked yet
+    assert said([order()], made={"A": 10.0}) == said([order()], held=5.0, target=5) == []
+    assert len(said([order(St.CANCELED, None, cum=4.0, booked=4.0), order()], held=6.0)) == 1  # the rest
 
 
 # ------------------------------------------------------------------ which part is due, and which is judged anew

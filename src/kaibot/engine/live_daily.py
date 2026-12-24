@@ -2822,7 +2822,9 @@ class LiveDaily:
 
     def _unsent_sales(self, session: date) -> None:
         """E-11 (fourth audit, #1195): after the send window of `session`, a due SALE that never went out (no sale
-        order of the session for the stock, and the sleeve still holds more than its target): one critical
+        order of the session for the stock, or the last try was turned away before the venue made an order,
+        `unproved`: a rate limit, a refused sign-in; and the sleeve still holds more than its target). A sale the
+        venue refused is `_refused_sales`'s; one called lost or not answered yet is neither's. One critical
         `multi_day_error` (step `sale_unsent`) per session and process. Due: the session's journalled plan, when its
         send never completed (the window ended under it, E-2), or, with no plan journalled at all (the engine was
         down for the whole window), the names the session's decision no longer wants. The sale stays due: it is sent
@@ -2832,7 +2834,7 @@ class LiveDaily:
                 or self._window_left(now) > 0:
             return  # (before the earliest window end, not even the session's close is read: no extra calendar call)
         self._unsent_said = session
-        out = []
+        out, answers = [], []
         for r in self.active():
             try:
                 if self._send_entry(r.name, session, "md_sent") is not None:
@@ -2854,21 +2856,33 @@ class LiveDaily:
                     due = {t.symbol: int(t.shares) for t in with_parts(r.name, [], part, held)}
                     due.update({s: 0 for s in held
                                 if s in out_now or (want or (dec or {}).get("target")) and s not in want})
-                sold = {x.symbol for x in self.orders_of(session) if x.strategy == r.name and x.side == "sell"}
-                made = self._made_sales(r.name, session)  # E10-1: left out on purpose, said when it was
-                out += [[r.name, s, held[s], q] for s, q in sorted(due.items())
+                tries: dict[str, list[OrderRecord]] = {}  # in the order they were made
+                for x in self.orders_of(session):
+                    if x.strategy == r.name and x.side == "sell":
+                        tries.setdefault(x.symbol, []).append(x)
+                sold = {s for s, xs in tries.items() if any(x.open for x in xs)
+                        or not (xs[-1].state is St.REJECTED and unproved(xs[-1].reason))}
+                made = dict(self._made_sales(r.name, session))  # E10-1: left out on purpose, said when it was
+                for s, xs in tries.items():  # what an earlier try sold and the ledger has not booked yet
+                    made[s] = made.get(s, 0.0) + sum(max(x.cum - x.booked - x.waived, 0.0) for x in xs)
+                mine = [[r.name, s, held[s], q] for s, q in sorted(due.items())
                         if s not in sold and math.floor(held[s] - q + 1e-9) > made.get(s, 0.0) + 1e-6]
+                out += mine
+                answers += [[r.name, s, str(tries[s][-1].reason or "")[:160]] for _, s, *_ in mine if s in tries]
             except Exception:
                 log.exception("E-11: the unsent sales of %s on %s could not be checked", r.name, session)
         if not out:
             return
         log.error("E-11: due sales not sent in the window of %s: %s", session, out)
+        why = ["the engine was down or slow, or the window ended under the send"] if len(out) > len(answers) else []
+        if answers:
+            why.append("the last try was turned away before the broker made an order, see `answers`")
         self.event("multi_day_error", {
             "step": "sale_unsent", "session": str(session), "sales": out[:NOT_TRADABLE_SHOWN], "count": len(out),
+            **({"answers": answers[:NOT_TRADABLE_SHOWN]} if answers else {}),
             "error": f"{len(out)} due sale(s) did not go out in the send window",
-            "action": "these sales were due and not sent in the window (the engine was down or slow, or the "
-                      "window ended under the send): they are sent at the next session's window. Check the "
-                      "engine's heartbeat and the send's events of today"})
+            "action": f"these sales were due and did not go out in the window ({'; or '.join(why)}): they are sent "
+                      "at the next session's window. Check the engine's heartbeat and the send's events of today"})
 
     def _check_unread(self, om: OrderManager, rule: str, session: date,
                       targets: Sequence[Target]) -> dict[str, tuple[float, float]]:
