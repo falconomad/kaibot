@@ -1,4 +1,5 @@
-"""`trend_momentum_band` (M11 ticket 2.9, issue #460): docs/prereg/trend_momentum_band.md with Amendment 1, frozen.
+"""`trend_momentum_band` (M11 ticket 2.9, issue #460): docs/prereg/trend_momentum_band.md with
+Amendments 1 and 2, frozen.
 
 `trend_momentum`'s signal (the 90-session regression slope times R-squared; not buyable below the 100-day average or
 after a 15% day; buys only while SPY is above its 200-day average), with two changes the audit names: entry only in
@@ -139,8 +140,10 @@ class TrendMomentumBand:
         rank = {s: place.get(col.get(s, -1), n) for s in count}
         held = [s for s in ctx.held if s in count]
         # row 4: no new buys while the market filter is off, also not of a stock a tranche chose earlier and the
-        # builder could not buy (Amendment 1, item 3: it stays in the tranche's list, and is listed again once on)
-        new = sorted((s for s in count if s not in ctx.held), key=lambda s: (rank[s], s)) if buying else []
+        # builder could not buy (Amendment 1, item 3: it stays in the tranche's list, and is listed again once on).
+        # Amendment 2, item 7: rows 1 and 3 come first, a waiting stock is listed only on a day it is buyable
+        fit = [s for s in count if s not in ctx.held and s in col and col[s] in place and sell_if(col[s]) is None]
+        new = sorted(fit, key=lambda s: (rank[s], s)) if buying else []
         weights = {s: count[s] / self.n_tranches for s in [*held, *new]}
         sell = {s: "rank" for s in ctx.held if s not in count}
         return TargetList(self.name, ctx.fill_session, weights, sizing="atr_risk", resize=True,
