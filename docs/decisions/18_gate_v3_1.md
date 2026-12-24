@@ -319,4 +319,8 @@ family `low_beta` makes thirteen, so Holm asks more of every later rule; `earnin
 candidate pool. The hash before that edit was
 `42bcf8f9f60b468cb41b774645d0614505c51c5a689741363525cb85aa4a68d8`.
 
+24 Dec 2026, the three registrations above together: they were written side by side on the same file, so each names the
+same earlier hash. In the file as it is now `cross_sectional_momentum` lists ten rules, S3's correction inside it is 10
+instead of 7, and there are thirteen families.
+
 config/gate_v3.yaml sha256: `9f7c46c8c2a2606e0eb819d40adc96a807f25cc36a623c57679453af03148978`
