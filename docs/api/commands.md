@@ -66,7 +66,7 @@ when you cannot tell: that is today's call, unchanged. `p_profile` may be null (
 - Otherwise today's answer plus `run_checked: true`, `run_changed: false`, `current_run`. The engine checks again when it
   takes the command, by the same rules; ask `kb_command_result(p_idem)`. For a new run `current_run` is always the run that
   was, or was to be, replaced (null: none), never the new one.
-- **A promotion the engine refuses later** (`run_changed` or `run_unreadable`): nothing was sold or started, and the side
+- **A promotion the engine refuses later** (`run_changed`, `run_unreadable`, or `too_old`: it waited more than 24 hours): nothing was sold or started, and the side
   run is `active` again with its book and days as they were and a `note`. The evening job plays the sessions it missed. Until
   the engine takes the command the side run says `promoted` and keeps its place: `kb_side_run_start` counts it for "one per
   profile" (`55000`, hint `profile`) and "at most 5" (`54000`). When the command ends as `failed`, or is refused with

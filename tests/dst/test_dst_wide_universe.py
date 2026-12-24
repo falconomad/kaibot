@@ -28,6 +28,7 @@ from scenarios import quiet_in
 from world import BOOK_NAMES, THANKSGIVING, World, run_scenario, run_seed, wide_plan, wide_universe
 
 from kaibot.broker.protocol import is_ticker
+from kaibot.engine.execution import PreSendGate
 from kaibot.ingest import sp500_pit as pit
 
 WIDE_SEEDS = int(os.environ.get("KAIBOT_DST_WIDE_SEEDS", "1"))
@@ -112,8 +113,16 @@ def test_a_planted_mapping_bug_breaks_invariant_16(plant, word, monkeypatch):
 
 def test_an_order_for_a_name_the_venue_does_not_know_breaks_16a(monkeypatch):
     """The 27 Nov code: a rule that ranks the view's names buys what the view calls them. Here the old-ticker plant
-    and a decision that wants the name the bad map gave SKYD's column (PSKY): the order reaches the venue."""
+    and a decision that wants the name the bad map gave SKYD's column (PSKY): the order reaches the venue. Since 24 Dec
+    2026 a buy without a quote is held (engine audit, A3), which stops it first: that rule is off here."""
     _plant_old_ticker(monkeypatch)
+    real = PreSendGate.check
+
+    def check(self, *a, **k):
+        why = real(self, *a, **k)
+        return None if why and "no price quote" in why else why
+
+    monkeypatch.setattr(PreSendGate, "check", check)
     plan = {D1: ("PSKY", *PLAN[D1][1:])}
     res = run_scenario(quiet_wide(plan))
     assert any(v.startswith("invariant 16a: a buy order for 'PSKY'") for v in res.violations), res.report()

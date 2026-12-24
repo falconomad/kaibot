@@ -49,6 +49,10 @@ def _run(tmp_path, monkeypatch, settings, **kw):
 def test_a_saved_version_logs_one_trial_in_family_custom_and_no_verdict(tmp_path, monkeypatch):
     out, row, fin = _run(tmp_path, monkeypatch, {"enter_top_pct": 30, "exit_top_pct": 40, "daily_loss_pct": 2})
     assert fin["p_result"]["outcome"] in ("passed", "did_not_pass") and row["outcome"] == fin["p_result"]["outcome"]
+    # engine audit A1-D6: the stored code is "passed"; the words say what it is
+    words = pt.OUTCOME_TEXT[row["outcome"]]
+    assert row["outcome_text"] == fin["p_result"]["outcome_text"] == words
+    assert "Not a test of skill" in words and "pass" not in words and "same amount held in SPY" in words
     assert out == {"status": "done", "id": 5, "trial_id": "custom_profile_7_v3"}
     assert (row["strategy"], row["family"], row["variant"], row["n_trials"]) == (
         "custom_profile_7", "custom", "config_replay", 1)

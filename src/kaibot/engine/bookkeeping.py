@@ -22,6 +22,10 @@ from kaibot.engine.config import ROOT
 from kaibot.engine.core_common import (
     CASH_TOLERANCE_PCT,
     CASH_TOLERANCE_USD,
+    MD_BAR_DEAD_MIN,
+    MD_BLIND_HOLD_PCT,
+    MD_BROKER_MAX_AGE_S,
+    MD_SPLIT_TOL_PCT,
     Day,
     Pos,
     _close_ts,
@@ -33,6 +37,7 @@ from kaibot.engine.core_common import (
 )
 from kaibot.engine.dividends import receivable
 from kaibot.engine.execution import flatten_at_close
+from kaibot.engine.failsafe import SPLIT_RATIOS
 from kaibot.engine.journal import canon
 from kaibot.engine.ledger import price_key
 from kaibot.evaluation import gate_report
@@ -68,6 +73,93 @@ class Bookkeeping:
         if px is not None:
             return px
         return _price((self._bpos.get(symbol) or {}).get("current_price"))
+
+    def _md_live(self, symbol: str, base: float,
+                 now: datetime | None = None) -> tuple[float, str, datetime | None, bool]:
+        """Engine audit A3, D2: the price a multi-day holding counts at in this minute's equity (the daily loss stop,
+        the book's P&L beside it, the minute row): (price, source, when it is from, fresh). `base`: its last close
+        mark, else its cost.
+
+        A minute bar that ended at most MD_BAR_DEAD_MIN minutes ago is used, as always. An older one is no price any
+        more (the market data is down, or the stock is silent on IEX): the broker's own price, read at most
+        MD_BROKER_MAX_AGE_S ago, is used instead, as the book's run-end check does. With neither, the holding is
+        not priced now (`fresh` False) and counts at the LOWEST of the old bar, the old broker price and `base`: a
+        doubtful price can show a loss, never hide one behind a gain nobody can confirm.
+
+        A broker price that a split explains is not fresh (`_split_doubt`): with the split booked today it is not used
+        at all; without one it can only show a loss.
+
+        `now`: the tick's one time, so that the equity, the book's P&L and the minute row judge the same bar and
+        broker price alike (a bar crossed the 15 minutes between two of them). None: this moment."""
+        now, end = now or self.now(), getattr(self.market, "last_bar_end", None)
+        bar = _price(self.market.last_close(symbol))
+        t = end(symbol) if bar is not None and end is not None else None
+        if bar is not None and t is not None and (now - t).total_seconds() <= MD_BAR_DEAD_MIN * 60:
+            return bar, "minute_bar", t, True
+        cp = _price((self._bpos.get(symbol) or {}).get("current_price"))
+        off = Bookkeeping._split_doubt(self, symbol, float(base), cp, now) if cp is not None else None
+        if off == "booked":
+            cp = None  # the price of the old shares: neither a loss nor a gain
+        if cp is not None and off is None and self._bpos_ts is not None \
+                and abs((now - self._bpos_ts).total_seconds()) <= MD_BROKER_MAX_AGE_S:
+            return cp, "broker", self._bpos_ts, True
+        old = [(float(base), "base", None)]
+        old += [(bar, "minute_bar", t)] if bar is not None else []
+        old += [(cp, "broker", self._bpos_ts)] if cp is not None else []
+        return (*min(old, key=lambda x: x[0]), False)
+
+    def _split_doubt(self, symbol: str, base: float, cp: float, now: datetime) -> str | None:
+        """Is the broker's price `cp` of a holding the price before (or after) a split, against `base`, the ledger's?
+        "booked": a split of it was booked today (`_splits_booked`; after a restart, the ledger's split of today) and
+        `cp` is nearer to the other side of it than to `base`: the broker has not adjusted its price yet. "like": none
+        is booked, but the two are a split's factor apart (failsafe.SPLIT_RATIOS or the inverse, within
+        MD_SPLIT_TOL_PCT %). None: neither."""
+        move = math.log(cp / base) if base > 0 else 0.0
+        today = str(now.astimezone(_et()).date())
+        ledger, booked = getattr(self, "ledger", None), getattr(self, "_splits_booked", ("", ()))
+        b = ledger.book(self._rid()) if ledger is not None else None
+        rows = b.splits.get(symbol, ()) if b is not None else ()
+        here = booked[0] == today and symbol in booked[1]
+        rows = [x for x in rows if str(x["on"]) == today] or (list(rows[-1:]) if here else [])
+        ratios = [float(x["ratio"]) for x in rows]
+        if any(move * math.log(r) > math.log(r) ** 2 / 2 for r in ratios if r > 0):  # the unadjusted one is at base * r
+            return "booked"
+        near = math.log(1 + MD_SPLIT_TOL_PCT / 100)
+        return "like" if any(abs(abs(move) - math.log(r)) <= near for r in SPLIT_RATIOS) else None
+
+    def _md_blind_check(self, eq: float, now: datetime | None = None) -> None:
+        """Engine audit A3, D2: when holdings worth MD_BLIND_HOLD_PCT % of equity or more have no fresh price (no bar
+        that counts, no broker price of this tick), the daily loss stop cannot see their loss: new buys are held
+        (`_md_blind`, the `positions` hold of `entry_reason`) until the next risk step that can price them. Sales
+        and stops go on. One `multi_day_book_unchecked` event per run and day. An equity that is no number holds
+        too. Read at every risk step (`_risk_halts`)."""
+        now = now or self.now()
+        blind: dict[str, float] = {}
+        for (_, sym), sl in self._md_sleeves().items():
+            px, _, _, fresh = self._md_live(sym, sl.mark if sl.mark is not None else sl.avg_cost, now)
+            if not fresh:
+                blind[sym] = blind.get(sym, 0.0) + px * sl.qty
+        worth = sum(blind.values())
+        if not blind or (math.isfinite(eq) and eq > 0 and worth < eq * MD_BLIND_HOLD_PCT / 100):
+            if self._md_blind is not None:
+                log.warning("daily stop: the holdings have a fresh price again: buys allowed")
+            self._md_blind = None
+            return
+        names = sorted(blind)
+        shown = ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
+        self._md_blind = f"no fresh price for {shown}: the daily loss stop cannot see them, no new buys"
+        rid = self._rid()
+        key = (rid, str(now.astimezone(_et()).date()))
+        if self._md_blind_said == key:
+            return
+        self._md_blind_said = key
+        log.error("daily stop: %s (sales go on)", self._md_blind)
+        self.store.event("multi_day_book_unchecked", {
+            "run_id": rid, "why": self._md_blind, "symbols": names, "ts": now.isoformat(),
+            "value": round(worth, 2), "equity": round(eq, 2) if math.isfinite(eq) else None,
+            "action": f"no minute bar of the last {MD_BAR_DEAD_MIN:g} minutes and no price from the broker: these "
+                      "holdings count at the lowest price known. New buys wait until a fresh price is read; sales "
+                      "go on"}, rid)
 
     def _md_day(self, b) -> tuple[list[str], float, float]:
         """Audit 6, E46-1: the multi-day rules with a realised result since the last close in the ledger (`Book.day_by`:
@@ -237,7 +329,7 @@ class Bookkeeping:
         return total
 
     # ================= bookkeeping =================
-    def _ledger(self, eq: float) -> None:
+    def _ledger(self, eq: float, now: datetime | None = None) -> None:
         d = self.day
         if self.run is None:
             return
@@ -254,7 +346,7 @@ class Bookkeeping:
             }
         unreal = eq - d.start_equity - d.realized_reported
         try:
-            md = self._md_minute()
+            md = self._md_minute(now)
         except Exception:  # QA-Ops on #384: the block is a report; it must never fail the minute (and its retry)
             log.exception("minute row: multi_day block unreadable, row written without it")
             md = None
@@ -277,23 +369,18 @@ class Bookkeeping:
             self.store.update("run", {"id": self.run["id"]}, {"peak_equity": round(self.peak, 2)})
             self.run["peak_equity"] = round(self.peak, 2)
 
-    def _md_mark(self, symbol: str, sl, b) -> tuple[float, str | None, str]:
+    def _md_mark(self, symbol: str, sl, b, now: datetime | None = None) -> tuple[float, str | None, str]:
         """#384: the price a multi-day sleeve is counted at in this minute's equity (`equity_now`: the same order),
         when that price is from, and where it comes from."""
-        px = self.market.last_close(symbol)
-        if px:
-            end = getattr(self.market, "last_bar_end", None)
-            t = end(symbol) if end is not None else None
-            return float(px), _iso(t), "minute_bar"
-        cp = (self._bpos.get(symbol) or {}).get("current_price")
-        if cp and float(cp):
-            return float(cp), _iso(self._bpos_ts), "broker"
+        px, src, t, _ = self._md_live(symbol, sl.mark if sl.mark is not None else sl.avg_cost, now)
+        if src != "base":
+            return px, _iso(t), src
         if sl.mark is not None:
             last = b.closes[-1].session if b.closes else None
-            return float(sl.mark), _close_ts(last), "last_close"
-        return float(sl.avg_cost), None, "cost"
+            return px, _close_ts(last), "last_close"
+        return px, None, "cost"
 
-    def _md_minute(self) -> dict | None:
+    def _md_minute(self, now: datetime | None = None) -> dict | None:
         """#384: the minute row's `multi_day` block: the ledger's cash and every multi-day sleeve with its shares and
         the mark this row's equity counts it at. None (no key in the row) for an engine without the daily path that
         holds no multi-day sleeve: its rows stay exactly what they were. Contract: issue #384, docs/ops/ledger.md."""
@@ -306,7 +393,7 @@ class Bookkeeping:
             return None
         out = []
         for (rule, sym), sl in sorted(sleeves.items()):
-            mark, ts, src = self._md_mark(sym, sl, b)
+            mark, ts, src = self._md_mark(sym, sl, b, now)
             out.append({"rule": rule, "symbol": sym, "qty": sl.qty, "avg_cost": round(sl.avg_cost, 4),
                         "mark": round(mark, 4), "mark_ts": ts, "mark_from": src, "value": round(sl.qty * mark, 2)})
         settling = {k[1] for x in self._md_exits.values() for k, _ in x["keys"]}

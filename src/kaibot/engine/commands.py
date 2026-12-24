@@ -20,6 +20,7 @@ from kaibot.engine.core_common import (
     RUN_AMOUNT_MIN_USD,
     FlattenIncomplete,
     _brief,
+    _clock_ts,
     _et,
     log,
 )
@@ -67,6 +68,15 @@ NO_RUN = "none"
 # stop": it stays pending and is carried out again on every pass (its sales are asked for once: `_nothing_to_sell`). Any
 # other command that fails is closed and said; the owner sends it again, and it must never hold a flatten.
 NEVER_GIVEN_UP = ("flatten_and_stop",)
+# Owner's audit of Dec 2026: a command that waited longer than this before the engine first saw it (the Mac was off) is
+# refused, not carried out days later on a book its owner no longer has in mind. 24 hours: a command sent in the evening
+# still works for a Mac started the next day at that hour; anything older is asked again with one press. Counted only
+# until the engine first sees it: a new run that waits over a weekend for the open is not refused for that wait.
+COMMAND_MAX_AGE = timedelta(hours=24)
+TOO_OLD = "too_old"
+# The commands that add risk or change the run. Never refused for their age: `pause` (it only stops buying) and
+# `flatten_and_stop` (what an old one should do is the owner's decision; it is carried out, as before).
+AGING_COMMANDS = ("new_run", "resume", "set_level", ACCEPT_COMMAND)
 
 
 def run_id_of(v) -> int | None:
@@ -80,6 +90,15 @@ def run_id_of(v) -> int | None:
 SPLIT_CREDIT_WAIT_DAYS = 10  # seed 2797242447: how long a booked split's new shares are expected at the paper venue
 
 
+def sent_at(v) -> datetime | None:
+    """When a command row was written (`command.ts`, the database's clock); None when that is missing or unreadable."""
+    try:
+        t = v if isinstance(v, datetime) else datetime.fromisoformat(str(v))
+    except ValueError:
+        return None
+    return t if t.tzinfo else None
+
+
 class Commands:
     # ================= commands =================
     def apply_commands(self) -> None:
@@ -89,10 +108,16 @@ class Commands:
         self._journal_intact()
         seen: set[str] = set()
         held = False  # audit 6, E26-1: an older flatten command still waits in this pass
+        unproved: list[dict] = []  # look too old, but the broker's clock could not confirm it in this pass
+        self._venue_now = None  # the broker's clock, read once in this pass (`_too_old`)
         for c in self.store.pending_commands():
             self._journal_intact()
             seen.add(str(c.get("id")))
             kind, pl = c["kind"], c.get("payload") or {}
+            refused = self._refusals_unsaved().get(str(c.get("id")))
+            if refused is not None:  # refused before, Supabase did not take it: only the mark is tried again
+                self._reject_command(c, *refused)
+                continue
             try:
                 why = self._command_refusal(kind, pl)
             except Exception as e:  # QA-Ops (#513): a row the check itself cannot read is refused, never applied,
@@ -108,6 +133,23 @@ class Commands:
                 self._wrong_run(kind, pl)
             if wrong is not None:
                 self._reject_command(c, wrong[1], wrong[0])
+                continue
+            old = self._too_old(c, kind)
+            if old:
+                self._reject_command(c, "it waited more than 24 hours for the engine: nothing was done, send it again "
+                                        "if you still want it", TOO_OLD)
+                continue
+            if old is None:  # neither carried out nor refused: asked again on the next pass
+                if kind != ACCEPT_COMMAND:  # about the account, not the run: it keeps nothing waiting
+                    unproved.append(c)
+                continue
+            if unproved and kind in ("pause", "flatten_and_stop"):
+                # these never wait for a doubt about an older command, and it must not undo them later
+                for o in [u for u in unproved if u["kind"] in ("resume", "new_run")]:
+                    self._reject_command(o, f"it waited more than 24 hours by this machine's clock, and a later "
+                                            f"{kind.replace('_', ' ')} came: nothing was done", TOO_OLD)
+                    unproved.remove(o)
+            elif unproved and kind != ACCEPT_COMMAND:  # the owner's order is kept
                 continue
             rid = self._rid()  # the run it is carried out on (a flatten ends it)
             applied = False
@@ -309,6 +351,7 @@ class Commands:
     def _cmd_done(self, cid: str) -> None:
         self._cmd_note.pop(cid, None)
         self._cmd_unsaved.discard(cid)
+        self.__dict__.get("_cmd_in_time", set()).discard(cid)
         self._cmd_aged.pop(cid, None)
         self._cmd_kind.pop(cid, None)
         self.__dict__.get("_cmd_record", {}).pop(cid, None)
@@ -655,6 +698,43 @@ class Commands:
             return run_refusal(pl.get("amount_usd"), pl.get("level"), self.policies) or profile_refusal(pl)
         return None
 
+    def _too_old(self, c: dict, kind: str) -> bool | None:
+        """Did this command wait longer than COMMAND_MAX_AGE before the engine first saw it? None: it looks so, but
+        cannot be confirmed now (the command stays pending).
+
+        The row's time is the database's and this machine's clock may be wrong, so a command is too old only when the
+        broker's clock says so too: a fast clock here never refuses a fresh command. The broker is asked only for one
+        that looks too old. Never too old: a row without a readable time, a command seen in time by this process, one
+        that is waiting (`command_waiting`, kept over a restart) or was begun (`command_started`)."""
+        cid = str(c.get("id"))
+        in_time = self.__dict__.setdefault("_cmd_in_time", set())
+        if kind not in AGING_COMMANDS or cid in in_time or cid in self._cmd_waiting:
+            return False
+        sent = sent_at(c.get("ts"))
+        if sent is None or self.now() - sent <= COMMAND_MAX_AGE:
+            in_time.add(cid)
+            return False
+        if self._cmd_began(c):
+            return False
+        if self._venue_now is None:  # once a pass, a failure included: many old commands never add up time-outs
+            self._venue_now = (None,)
+            try:
+                self._venue_now = (_clock_ts(self.broker.clock().get("timestamp")),)
+            except Exception as e:
+                self._journal_intact(cause=e)
+                log.warning("command %s: the broker's clock could not be read (%s)", kind, str(e)[:160])
+        venue, = self._venue_now
+        if venue is None:
+            note = "it looks more than 24 hours old, and the broker's clock cannot confirm it: tried again"
+            if self._cmd_note.get(cid) != note:  # once per change, not every 10 s
+                self._cmd_note[cid] = note
+                log.warning("command %s (id %s) stays pending: %s", kind, cid, note)
+            return None
+        if venue - sent <= COMMAND_MAX_AGE:
+            in_time.add(cid)
+            return False
+        return True
+
     def _wrong_run(self, kind, pl: Mapping) -> tuple[str, str] | None:
         """#1984: (code, words) when this command names a run (`expected_run`) that is not the current one, else None.
         Without the key: never (a page from before 0110). For resume and the level change a null or unreadable id is
@@ -706,6 +786,15 @@ class Commands:
             return None
         return bool(rows) and rows[0].get("status") in ("ended", "stopped")
 
+    def _refusals_unsaved(self) -> dict[str, tuple[str, str]]:
+        """id -> (why, code) of the refused commands whose mark could not be written. Such a row is still pending; what
+        refused it may look different on the next pass, and by then a later command (a pause) was carried out: a refused
+        command is never applied. From the journal once a process, so that a restart keeps it."""
+        if "_cmd_refused" not in self.__dict__:
+            self._cmd_refused = {str(b.get("id")): (str(b.get("why")), str(b.get("code"))) for _s, _t, _k, b
+                                 in self.journal.entries(kinds=("command_refused",))}
+        return self._cmd_refused
+
     def _reject_command(self, c: dict, why: str, code: str = "other") -> None:
         """A refused command: marked applied with the reason (it is never looked at again) and one
         `command_rejected` event. The event's type never carries the row's own kind. `code` (#1984): the reason's
@@ -714,13 +803,22 @@ class Commands:
         log.error("command %r (id %s) rejected: %s", kind, c.get("id"), why)
         try:
             run = {} if code == "other" else {"current_run": self._rid()}
-            self.store.mark_applied(c["id"], {**(pl if isinstance(pl, Mapping) else {}), "error": why[:200],
-                                              "refused": code, **run})
+            try:
+                self.store.mark_applied(c["id"], {**(pl if isinstance(pl, Mapping) else {}), "error": why[:200],
+                                                  "refused": code, **run})
+            except Exception:
+                unsaved, cid = self._refusals_unsaved(), str(c.get("id"))
+                if cid not in unsaved:
+                    unsaved[cid] = (why, code)  # first: a disk that fails now does not lift it
+                    self.journal.append("command_refused", {"id": cid, "kind": str(kind)[:40], "why": why[:200],
+                                                            "code": code, "ts": self.now().isoformat()})
+                raise
             self._cmd_done(str(c.get("id")))
             self.store.event("command_rejected", {
                 "command_id": c.get("id"), "kind": str(kind)[:40], "reason": why, "payload": _brief(pl),
-                **({"code": code, EXPECTED_RUN: _brief(pl.get(EXPECTED_RUN)) if run_id_of(pl.get(EXPECTED_RUN)) is None
-                    else run_id_of(pl.get(EXPECTED_RUN)), **run} if run else {})}, self._rid())
+                **({"code": code, **run} if run else {}),
+                **({EXPECTED_RUN: _brief(pl[EXPECTED_RUN]) if run_id_of(pl[EXPECTED_RUN]) is None
+                    else run_id_of(pl[EXPECTED_RUN])} if run and EXPECTED_RUN in pl else {})}, self._rid())
         except Exception:  # a bad command must never stop the engine
             log.exception("command %r: the rejection could not be recorded", kind)
 

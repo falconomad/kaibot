@@ -60,7 +60,7 @@ WANT = {
     "broker": "FencedBroker",
     "daily": "LiveDaily",
     "ca": "CorporateActionGuard",
-    "entry_checks": "DailyEntryChecks",
+    "entry_checks": "BuyChecks",
     "quotes": True,
     "halts": "HaltFeed",
     "ex_dividends": "ExDateDividends",

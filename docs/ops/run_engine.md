@@ -120,6 +120,15 @@ An engine of an older release (no epoch) keeps its lease only until an engine of
 If the renewal cannot reach Supabase, the order is refused when it is a buy, and sent when it only reduces (a sale, a
 stop, a cancel, a protective stop's resize), as for any renewal failure below. Log line of a refused order: `order not sent (...): ...`.
 
+The machine can also sleep **inside** a call (engine audit A6). So the renewal is asked again where a request leaves
+(`broker/authority.py`): before every repeat of a write after a lost answer, a 5xx or a 429, before each cancel and
+the sale when a position is closed, and before a first write whose own renewal is older than 5 s. A write's 20 s limit
+counts the larger of the monotonic and the wall-clock time (up to 25 s spent on the question itself is not counted, so
+a sale is still repeated while Supabase hangs); a sent write that is not repeated is an order without an answer
+(`unknown`: looked up, never assumed unsent). A renewal's age counts from the request. An order of the daily send does
+not leave at or after its window's end (15:57 ET), and no order leaves more than 90 s after its call began: it was then
+not sent, and the next pass decides anew. Reads are retried as before.
+
 | Moment | What the engine does |
 |---|---|
 | Start-up, before it touches the broker | Takes the lease with one atomic database call. Free, expired or already its own: it starts. |
@@ -212,7 +221,8 @@ moves with the engine, and `data/live/engine_holder_id` never does.
 Every outgoing call (Alpaca data, Alpaca paper trading, FRED, SEC, FINRA, GDELT) waits for its source's budget in
 `config/sources.yaml` (`kaibot.common.ratelimit`): sliding windows (`budget_per_s/_min/_hour`) plus an optional
 minimum gap. All clients of one source in a process share one budget; a 429 makes every caller of that source back
-off together, and 429/5xx are retried with backoff (1, 2, 4, 8, 16 s). Budgets are per process, so the engine and a
+off together, and 429/5xx are retried with backoff (1, 2, 4, 8, 16 s; a repeated order asks the
+lease first, see "Engine lease"). Budgets are per process, so the engine and a
 script such as `fetch_history.py` running at the same time each get the full budget: keep the sum under the
 provider limit (Alpaca: 150 + `--per-min` < 200/min). Nightly alt-data collection: see `alt_data.md`.
 

@@ -50,7 +50,9 @@ from kaibot.broker.protocol import BrokerError, OrderRequest
 SEEDS = {
     "735": (387, 579),  # also 873: invariant 12c at 64de471, held at da4a471
     "737": (1637, 2098),  # also 1705, 2854: invariant 12a at da4a471, held at f31614a
-    "736": (83, 95),  # also 138: invariant 12b at f31614a (and before), held at 60c7b03
+    # also 138: invariant 12b at f31614a (and before), held at 60c7b03. 308 instead of 83 from 24 Dec 2026: in 83 a
+    # buy beside the refused sale has no quote for a minute; it is held now, so the send stays open and hides the plant
+    "736": (95, 308),
 }
 PLANTS = {"735": lease_blip_drops_the_buy, "737": positions_read_fails_the_minute, "736": refused_sale_not_sent_again}
 # #1196 (E-1): the send's first beat renews the lease in the same minute of the world's clock as the fence, so 735's
