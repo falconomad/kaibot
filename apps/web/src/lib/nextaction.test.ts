@@ -41,12 +41,12 @@ describe("early closes (audit): orders at the close minus 10 minutes", () => {
   const due = (fill: string) => detail({ standing: { state: "due", fill_session: fill } });
   const FRI = (hhmmZ: string) => at(`2026-11-27T${hhmmZ}:00Z`);
   it("Thanksgiving, 26 Nov, is closed: a due decision goes out on Fri 27 Nov at 12:50 ET", () => {
-    expect(next(due("2026-11-27"), { calendar: null, now: at("2026-11-26T16:00:00Z") })).toBe("Next: orders go out on Fri 27 Nov at 12:50 ET");
+    expect(next(due("2026-11-27"), { calendar: null, now: at("2026-11-26T16:00:00Z") })).toBe("Next: any orders go out on Fri 27 Nov at 12:50 ET");
   });
   it("on Fri 27 Nov the window is 12:50-12:57 ET; after 12:57 it is the next session's 15:50", () => {
-    expect(next(due("2026-11-27"), { calendar: null, now: FRI("17:00") })).toBe("Next: orders go out today at 12:50 ET");   // 12:00 ET
-    expect(next(due("2026-11-27"), { calendar: null, now: FRI("17:56") })).toBe("Next: orders go out now, until 12:57 ET");   // 12:56 ET
-    expect(next(due("2026-11-27"), { calendar: null, now: FRI("17:58") })).toBe("Next: orders go out late, on Mon 30 Nov at 15:50 ET");
+    expect(next(due("2026-11-27"), { calendar: null, now: FRI("17:00") })).toBe("Next: any orders go out today at 12:50 ET");   // 12:00 ET
+    expect(next(due("2026-11-27"), { calendar: null, now: FRI("17:56") })).toBe("Next: any orders go out now, until 12:57 ET");   // 12:56 ET
+    expect(next(due("2026-11-27"), { calendar: null, now: FRI("17:58") })).toBe("Next: any orders go out late, on Mon 30 Nov at 15:50 ET");
   });
   it("the market closes at 13:00 on 27 Nov: from then the stops line, as after any close", () => {
     const met = detail({ standing: { state: "met", fill_session: "2026-11-25" } });
@@ -54,22 +54,22 @@ describe("early closes (audit): orders at the close minus 10 minutes", () => {
     expect(next(met, { calendar: null, now: FRI("18:05") })).toBe("Next: stops checked at the open, Mon 30 Nov 09:30 ET"); // 13:05, closed
   });
   it("Christmas Eve sends at 12:50 ET; Christmas Day is closed, so the next window after it is Mon 28 Dec", () => {
-    expect(next(due("2026-12-24"), { calendar: null, now: at("2026-12-24T15:00:00Z") })).toBe("Next: orders go out today at 12:50 ET");
-    expect(next(due("2026-12-24"), { calendar: null, now: at("2026-12-24T19:00:00Z") })).toBe("Next: orders go out late, on Mon 28 Dec at 15:50 ET");
-    expect(next(due("2026-12-28"), { calendar: null, now: at("2026-12-25T16:00:00Z") })).toBe("Next: orders go out on Mon 28 Dec at 15:50 ET");
+    expect(next(due("2026-12-24"), { calendar: null, now: at("2026-12-24T15:00:00Z") })).toBe("Next: any orders go out today at 12:50 ET");
+    expect(next(due("2026-12-24"), { calendar: null, now: at("2026-12-24T19:00:00Z") })).toBe("Next: any orders go out late, on Mon 28 Dec at 15:50 ET");
+    expect(next(due("2026-12-28"), { calendar: null, now: at("2026-12-25T16:00:00Z") })).toBe("Next: any orders go out on Mon 28 Dec at 15:50 ET");
   });
 });
 
 describe("the next action, from the standing targets (multi_day.rules.<rule>.standing)", () => {
   it("a decision due: its orders go out on the fill session at 15:50 ET", () => {
     const due = { standing: { state: "due", decided: "2026-11-24", fill_session: "2026-11-25" } };
-    expect(next(detail(due))).toBe("Next: orders go out today at 15:50 ET");
-    expect(next(detail(due), { now: MORNING })).toBe("Next: orders go out today at 15:50 ET");
-    expect(next(detail({ standing: { state: "due", fill_session: "2026-11-27" } }))).toBe("Next: orders go out on Fri 27 Nov at 12:50 ET");
+    expect(next(detail(due))).toBe("Next: any orders go out today at 15:50 ET");
+    expect(next(detail(due), { now: MORNING })).toBe("Next: any orders go out today at 15:50 ET");
+    expect(next(detail({ standing: { state: "due", fill_session: "2026-11-27" } }))).toBe("Next: any orders go out on Fri 27 Nov at 12:50 ET");
   });
   it("a due decision whose window has passed goes out late, at the next session's window", () => {
     const due = { standing: { state: "due", fill_session: "2026-11-25" } };
-    expect(next(detail(due), { now: EVENING })).toBe("Next: orders go out late, on Fri 27 Nov at 12:50 ET");
+    expect(next(detail(due), { now: EVENING })).toBe("Next: any orders go out late, on Fri 27 Nov at 12:50 ET");
   });
   it("buys still short after the send: carried at the next window, or on hold while the market filter is off", () => {
     const sent = { standing: { state: "sent", fill_session: "2026-11-24", sent_on: "2026-11-24", short: ["XOM", "TMO"] } };
@@ -109,22 +109,22 @@ describe("what comes first, and when there is nothing to say", () => {
   const block = (code: string | null, why: string | null = null, state = "reducing_only") => ({ trading_state: state, entry_block: code, entry_block_why: why });
   it("the engine's own entry block (#446), in plain words, never its code or its text", () => {
     expect(next(detail(due, block("data_check", "data check benchmark_bar_missing SPY: no daily bar for 2026-11-24"))))
-      .toBe("Next: orders go out today at 15:50 ET; buys on hold, daily prices failed a check");
-    expect(next(detail(due, block("lease_unverified", "lease unverified")))).toBe("Next: orders go out today at 15:50 ET; buys on hold, engine lease not verified");
-    expect(next(detail(due, block("positions_unread", "positions unread: TimeoutError")))).toBe("Next: orders go out today at 15:50 ET; buys on hold, can't read the broker's positions");
-    expect(next(detail(due, block("config_refused", "config refused: bad")))).toBe("Next: orders go out today at 15:50 ET; buys on hold, strategy settings refused");
-    expect(next(detail(due, { trading_state: "active", entry_block: null, entry_block_why: null }))).toBe("Next: orders go out today at 15:50 ET");
-    expect(next(detail(due))).toBe("Next: orders go out today at 15:50 ET"); // a heartbeat without the fields: what the others say
+      .toBe("Next: any orders go out today at 15:50 ET; buys on hold, daily prices failed a check");
+    expect(next(detail(due, block("lease_unverified", "lease unverified")))).toBe("Next: any orders go out today at 15:50 ET; buys on hold, engine lease not verified");
+    expect(next(detail(due, block("positions_unread", "positions unread: TimeoutError")))).toBe("Next: any orders go out today at 15:50 ET; buys on hold, can't read the broker's positions");
+    expect(next(detail(due, block("config_refused", "config refused: bad")))).toBe("Next: any orders go out today at 15:50 ET; buys on hold, strategy settings refused");
+    expect(next(detail(due, { trading_state: "active", entry_block: null, entry_block_why: null }))).toBe("Next: any orders go out today at 15:50 ET");
+    expect(next(detail(due))).toBe("Next: any orders go out today at 15:50 ET"); // a heartbeat without the fields: what the others say
   });
   it("a block this page has no words for, or 'reducing only' with no reason: said as unknown, the engine's text not shown", () => {
-    const unknown = "Next: orders go out today at 15:50 ET; buys on hold, reason not known here";
+    const unknown = "Next: any orders go out today at 15:50 ET; buys on hold, reason not known here";
     expect(next(detail(due, block("solar_flare", "solar_flare: x_ray_class M5")))).toBe(unknown);
     expect(next(detail(due, { trading_state: "reducing_only" }))).toBe(unknown);
     // the shapes an earlier design allowed (a text, a list of {code, text}): read, never printed
     expect(next(detail(due, { entry_block: "lease unverified" }))).toBe(unknown);
     expect(next(detail(due, { entry_block: [{ code: "data_check", text: "data check daily_bar_stale XOM" }] })))
-      .toBe("Next: orders go out today at 15:50 ET; buys on hold, daily prices failed a check");
-    expect(next(detail(due, { entry_block: [] }))).toBe("Next: orders go out today at 15:50 ET");
+      .toBe("Next: any orders go out today at 15:50 ET; buys on hold, daily prices failed a check");
+    expect(next(detail(due, { entry_block: [] }))).toBe("Next: any orders go out today at 15:50 ET");
   });
   it("every block code of the engine has words, and no line carries a code", () => {
     for (const code of BLOCK_CODES) {
@@ -135,7 +135,7 @@ describe("what comes first, and when there is nothing to say", () => {
   });
   it("the market filter holds the carried buys only: a new decision's orders are not 'on hold'", () => {
     const off = block("market_filter_off", "market filter off: trend_momentum (read at the close before 2026-11-24): carried buys on hold", "active");
-    expect(next(detail(due, off))).toBe("Next: orders go out today at 15:50 ET");
+    expect(next(detail(due, off))).toBe("Next: any orders go out today at 15:50 ET");
     expect(next(detail({ standing: { state: "sent", fill_session: "2026-11-24", short: [["APA", 10, 0]] } }, off))).toBe("Next: carried buys on hold, market filter off");
   });
   it("a block while the next orders are days away is said as 'now'; with nothing else to say, on its own", () => {
@@ -149,8 +149,8 @@ describe("what comes first, and when there is nothing to say", () => {
   });
   it("a heartbeat from before the engine's night says nothing about a block now", () => {
     const check = block("data_check", "data check benchmark_bar_missing SPY: no bar");
-    expect(next(detail(due, check), { engine: { live: false, asleep: true } })).toBe("Next: orders go out today at 15:50 ET");
-    expect(next(detail(due, block("lease_unverified", "lease unverified", "halted")), { engine: { live: false, asleep: true } })).toBe("Next: orders go out today at 15:50 ET");
+    expect(next(detail(due, check), { engine: { live: false, asleep: true } })).toBe("Next: any orders go out today at 15:50 ET");
+    expect(next(detail(due, block("lease_unverified", "lease unverified", "halted")), { engine: { live: false, asleep: true } })).toBe("Next: any orders go out today at 15:50 ET");
   });
   it("a halted engine sends nothing", () => {
     expect(next(detail(due, block("lease_unverified", "lease unverified", "halted")))).toBe("Next: no order goes out while the engine is halted");
@@ -158,11 +158,11 @@ describe("what comes first, and when there is nothing to say", () => {
   });
   it("late daily prices are said after orders that are due (W9-1), and alone when none are", () => {
     expect(next(detail(due, {}, { data_late: [{ session: "2026-11-24", deadline: "2026-11-25T03:30:00-05:00", rules: ["trend_momentum"] }] })))
-      .toBe("Next: orders go out today at 15:50 ET; the decision after that waits for the prices for Tue 24 Nov");
+      .toBe("Next: any orders go out today at 15:50 ET; the decision after that waits for the prices for Tue 24 Nov");
   });
   it("an engine that should run and does not; a paused run", () => {
     expect(next(detail(due), { engine: { live: false, asleep: false } })).toBe("Next: nothing new until the engine runs again");
-    expect(next(detail(due), { engine: { live: false, asleep: true } })).toBe("Next: orders go out today at 15:50 ET");
+    expect(next(detail(due), { engine: { live: false, asleep: true } })).toBe("Next: any orders go out today at 15:50 ET");
     // W-2: no word about stop orders here (the momentum rules have none; lib/stopfacts.ts says what the holdings have)
     expect(next(detail(due), { run: { kind: "paper", status: "paused" } })).toBe("Next: no new buys while the run is paused; sales still go out");
   });
@@ -241,17 +241,17 @@ describe("Home's line (owner, 23 Dec 2026)", () => {
     const d = detail({ standing: { state: "due", fill_session: "2026-11-25" } }), base = { run, calendar: CAL, held: 7, now: NOON, tz: "Europe/Berlin" };
     expect(homeNext({ ...base, detail: d, engine: { live: false, asleep: false } })).toBeNull();
     expect(homeNext({ ...base, detail: { ...d, trading_state: "halted" }, engine: LIVE })).toBeNull();
-    expect(homeNext({ ...base, detail: d, engine: LIVE })).toEqual({ text: "Next: orders go out today at 15:50 ET (21:50 your time)", short: "Next: orders go out today, 21:50" });
+    expect(homeNext({ ...base, detail: d, engine: LIVE })).toEqual({ text: "Next: any orders go out today at 15:50 ET (21:50 your time)", short: "Next: any orders go out today, 21:50" });
   });
   it.each([
     ["Next: weekly orders on Wed 2 Dec at 15:50 ET (21:50 your time)", "Next: weekly orders Wed 2 Dec, 21:50"],
     ["Next: weekly orders on Wed 2 Dec at 15:50 ET; buys are on hold now, daily prices failed a check", "Next: weekly orders Wed 2 Dec, 15:50 ET"],
-    ["Next: orders go out today at 15:50 ET (21:50 your time); buys on hold, daily prices failed a check", "Next: orders today, 21:50; buys on hold"],
-    ["Next: orders go out now, until 15:57 ET (21:57 your time); buys on hold, daily prices failed a check; the decision after that waits for the prices for Tue 24 Nov", "Next: orders now, until 21:57; buys on hold"],
-    ["Next: orders go out late, on Mon 28 Dec at 15:50 ET (21:50 your time); buys on hold, reason not known here", "Next: orders late, Mon 28 Dec; buys on hold"],
-    ["Next: orders go out on Fri 27 Nov at 12:50 ET (Sat 04:50 your time)", "Next: orders go out Fri 27 Nov, 12:50 ET"],
-    ["Next: orders go out late, on Mon 28 Dec at 15:50 ET (21:50 your time)", "Next: orders go out late, Mon 28 Dec, 21:50"],
-    ["Next: orders go out now, until 15:57 ET (21:57 your time)", "Next: orders go out now, until 21:57"],
+    ["Next: any orders go out today at 15:50 ET (21:50 your time); buys on hold, daily prices failed a check", "Next: any orders today, 21:50; buys on hold"],
+    ["Next: any orders go out now, until 15:57 ET (21:57 your time); buys on hold, daily prices failed a check; the decision after that waits for the prices for Tue 24 Nov", "Next: any orders now, until 21:57; buys on hold"],
+    ["Next: any orders go out late, on Mon 28 Dec at 15:50 ET (21:50 your time); buys on hold, reason not known here", "Next: any orders late, Mon 28 Dec; buys on hold"],
+    ["Next: any orders go out on Fri 27 Nov at 12:50 ET (Sat 04:50 your time)", "Next: any orders go out Fri 27 Nov, 12:50 ET"],
+    ["Next: any orders go out late, on Mon 28 Dec at 15:50 ET (21:50 your time)", "Next: any orders go out late, Mon 28 Dec, 21:50"],
+    ["Next: any orders go out now, until 15:57 ET (21:57 your time)", "Next: any orders go out now, until 21:57"],
     ["Next: decision once the daily prices are in", "Next: decision once prices are in"],
     ["Next: decision once the prices for Tue 22 Dec are checked", "Next: decision after your price check"],
     ["Next: decision once the prices for Tue 22 Dec arrive", "Next: decision once prices arrive"],

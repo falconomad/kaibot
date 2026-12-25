@@ -184,7 +184,7 @@ function NextBlock({ run, overview, next, live, asleep, journal, lost, now, cale
   const row = (when: string, what: string) => <View accessible style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: t.space[4] }}><T>{when}</T><T tone="text2">{what}</T></View>;
   return <>
     {!live && !asleep && !lost && <T>{`When ${NAME} is back: next decision ${dateWord(next.decide)}.`}</T>}
-    {row(`${dateWord(next.decide)} after the close`, decideWord(next, now, (beat?.detail as { multi_day?: unknown } | null)?.multi_day))}{row(`${dateWord(next.send)} ${sendClock(next.send)}`, "orders go out")}
+    {row(`${dateWord(next.decide)} after the close`, decideWord(next, now, (beat?.detail as { multi_day?: unknown } | null)?.multi_day))}{row(`${dateWord(next.send)} ${sendClock(next.send)}`, "any orders go out")}
     {extra && <Note>{`${extra.charAt(0).toUpperCase()}${extra.slice(1)}.`}</Note>}
   </>;
 }

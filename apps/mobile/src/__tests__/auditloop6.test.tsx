@@ -33,3 +33,10 @@ test.each([["one swapped", [HELD[0], ["LLY", 1, 810, 812]] as typeof HELD, 2, "$
   await draw(<PortfolioScreen />, { frame: makeFrame(o, run), seeds });
   expect(screen.getByTestId("count")).toHaveTextContent(`${n} open · ${usd} invested`); expect(screen.getByText(new RegExp(words.replace(/[.]/g, "\\.")))).toBeTruthy(); expect(screen.queryByText(/No stocks/)).toBeNull();
 });
+
+test.each([["a stock it may buy", ["NEE"], "Sell none · may buy NEE · orders at the close of Wed 30 Dec"], ["nothing", [], "Nothing to sell or buy · sizes may be adjusted at the close of Wed 30 Dec"]])("R6-APP-1: a decision that names %s stands in Activity from the evening it is taken", async (_n, buy, line) => {
+  at("2026-12-30T10:00:00Z");
+  const o = { ...overview(), run }, plan = { rules: [{ rule: "trend_momentum", decided_after_close_of: "2026-12-29", decided_at: "2026-12-30T03:00:00Z", fills_at_close_of: "2026-12-30", decides: true, sell: [], buy_candidates: buy, orders: [], note: "sized at 09:00 ET on the fill session" }] };
+  await draw(<ActivityScreen />, { frame: makeFrame(o, run), seeds: [{ key: ["tape", 7], data: { pages: [[]], pageParams: [undefined] } }, { key: ["md-plan", 7], data: plan }, { key: ["health"], data: { events: [], heartbeat: [], pending_commands: [] } }] });
+  expect(screen.getByText(line)).toBeTruthy();
+});

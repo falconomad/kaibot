@@ -207,7 +207,8 @@ export function nextAction(x: NextInput): string | null {
     if (state === "due" && fill) {
       const day = open(fill) ? fill : sendDay;
       if (!day) continue;
-      const head = `Next: orders go out ${fill === day ? "" : "late, "}${at(day)}`;
+      // R6-APP-1: a decision is due, but which orders come of it is only known at the send: it can be none
+      const head = `Next: any orders go out ${fill === day ? "" : "late, "}${at(day)}`;
       return `${head}${block ? `; buys on hold, ${block}` : ""}${afterIt("the decision after that")}`;
     }
     const short = Array.isArray(st?.short) ? st.short.length : 0;
