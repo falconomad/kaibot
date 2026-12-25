@@ -25,7 +25,7 @@
 import type { Overview, Run } from "./api";
 import type { Curve } from "./model";
 import { money } from "./fmt";
-import { type Book, type LiveMark, type PotNow, type SeriesPoint, heldBook, parseMinuteBook, potNow } from "./book";
+import { type Book, type LiveMark, type PotNow, type SeriesPoint, heldBook, parseMinuteBook, potNow, splitLike } from "./book";
 
 /** Prices older than this are not live any more (three missed polls). */
 export const STALE_MS = 30_000;
@@ -174,6 +174,8 @@ export function liveBook(book: Book | null | undefined, marks: Marks | null | un
     const m = marks.by[s];
     if (!m || !fin(m.price) || m.price <= 0 || !(Math.abs(m.qty - qty) < 1e-6)) return null;
   }
+  // R7-APP-4: on the morning of a split the prices are in the new shares and the book still in the old ones
+  if (book.positions.some((p) => p.mark > 0 && splitLike(marks.by[p.symbol].price, p.mark))) return null;
   // W6-5 (#1579): each stock by its own last trade. No trade yet today (a halt, or IEX has not printed it since the
   // open): its price is the book's close mark, it adds nothing to today and its row has no change today (its last
   // trade's previous close would be the day before: yesterday's move read as today's). A trade today older than

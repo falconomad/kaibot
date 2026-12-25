@@ -143,6 +143,10 @@ export function parseSeries(raw: unknown): SeriesPoint[] {
   });
 }
 
+/** R7-APP-4: a price so far from the close before it that it is most likely in the shares after a split (2 for 1 and more, 3 for
+ *  2, or the other way round), which the book has not taken in yet: shares times that price is no value. */
+export const splitLike = (price: number, close: number) => { const r = price / close; return r < 0.55 || r > 1.8 || Math.abs(r * 1.5 - 1) < 0.05; };
+
 /** The pot line marked to market (close_equity) next to SPY from the same start (daily_result spy_ret).
  *  #719: and SPY held at the pot's own exposure, as gate v3 measures it (evaluation/mtm.exposure_matched): each
  *  session's SPY return times the share invested at the close before it; the first session earns nothing. "What the
