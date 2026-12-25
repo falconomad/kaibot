@@ -377,7 +377,9 @@ class Flatten:
         """#1593 E46-8: the ledger holds `sym` and the broker's positions did not list it. The positions are read
         again: listed there, its shares (the sale goes out); absent again, None and a `ledger_mismatch` event (the
         books say held, the broker says nothing to sell: the owner checks the account); unreadable, None and the
-        symbol stays in `failed` (the flatten is not complete)."""
+        symbol stays in `failed` (the flatten is not complete). The event is written once per run, day, stock and
+        number of shares (R4-ENGINE-1: a stop that waits for a split's new shares comes here at every pass, and each
+        event is a push message); while a split still owes the shares it says so."""
         try:
             again = float((self.broker.positions().get(sym) or {}).get("qty") or 0)
         except Exception as e:
@@ -388,11 +390,19 @@ class Flatten:
             return again
         failed.pop(sym, None)
         ledger = round(sum(float(q) for _, q in keys), 6)
+        key = (self._rid(), str(self.now().astimezone(_et()).date()), sym, ledger)
+        said = getattr(self, "_flat_absent_said", set())
+        if key in said:
+            return None
+        self._flat_absent_said = said | {key}
+        due = bool(self._split_credit_due([sym], {}))
         log.warning("flatten (%s): %s is in the ledger (%g) but not held at the broker (read twice): not sold",
                     reason, sym, ledger)
         self.store.event("ledger_mismatch", {"ok": False, "positions": {sym: {"ledger": ledger, "broker": 0.0}},
                                              "during": f"flatten ({reason})",
-                                             "action": "nothing to sell at the broker: check the paper account"},
+                                             "action": "waiting for Alpaca to add the new shares of a split: they "
+                                                       "are sold once they arrive" if due else
+                                                       "nothing to sell at the broker: check the paper account"},
                          self._rid())
         return None
 
