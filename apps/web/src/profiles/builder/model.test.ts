@@ -220,3 +220,7 @@ describe("the words say what the engine does (audit 8, round 7)", () => {
     expect(left("the steadiest 90-day rise near the 52-week high while SPY is above its 200-day average")).toEqual([]); expect(left("above its 50-day average")).toEqual(["50-day"]);
   });
 });
+
+it("\"Tell me when it trades\" promises what the server sends: what a day's trades were, not a message each (R2-APP-12)", () => {
+  expect(sentence(fieldMap(CAPS).get("notify_trades")!, effective(CAPS, {}))).toBe("On a day it trades, your phone says what it bought and sold. Notifications must be on in Settings.");
+});
