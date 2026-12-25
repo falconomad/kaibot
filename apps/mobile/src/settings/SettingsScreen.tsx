@@ -90,7 +90,7 @@ function Runs({ levels = false }: { levels?: boolean }) {
         <ListRow to="/start" icon="refresh" tone={inProgress ? "red" : "blue"} title={RUNS_WORDS.start} sub={RUNS_WORDS.startSub(inProgress)} />
       </ListCard>
       <Note>{`${runSentence(run, plan.current)} ${runStateSentence(run, plan.next ? { level: plan.next.level, from: plan.next.from_session } : null)} ${RUNS_WORDS.old(runs.length)}`}</Note>
-      <Press accessibilityRole="link" accessibilityLabel={`${RUNS_WORDS.change} Safety.`} onPress={() => router.navigate("/safety")}><Note>{RUNS_WORDS.change} <T size="cap" tone="accent" style={{ textDecorationLine: "underline" }}>Safety</T>.</Note></Press>
+      {LIVE.includes(run.status) && <Press accessibilityRole="link" accessibilityLabel={`${RUNS_WORDS.change} Safety.`} onPress={() => router.navigate("/safety")}><Note>{RUNS_WORDS.change} <T size="cap" tone="accent" style={{ textDecorationLine: "underline" }}>Safety</T>.</Note></Press>}
       <ProfileList />
     </>
   );
@@ -104,7 +104,7 @@ function RunRow({ r, on, pick }: { r: Run; on: boolean; pick?: (id: number) => v
   );
 }
 function Levels() {
-  const t = useTheme(), router = useRouter(), { run, overview } = useRunCtx(), v = levelsView(run, overview, levelPlan(run, overview?.segments).current, overview?.heartbeat);
+  const t = useTheme(), router = useRouter(), { run, overview } = useRunCtx(), v = levelsView(run, levelPlan(run, overview?.segments).current, overview?.heartbeat);
   return (
     <Card style={{ gap: t.space[3] }}>
       <CardHead icon="gauge">The levels</CardHead>

@@ -283,3 +283,35 @@ it("both tabs changed it, and she goes on here: a change, and a save, put this t
   await inTab2({ settings: { max_name_pct: 7 } }); expect(text()).toContain(SEEN);
   await save(); expect(db.saves[0].p_name).toBe("Mine 2"); expect(db.saves[0].p_settings.max_name_pct).not.toBe(7);
 });
+
+// audit loop 4 (reviewer's remark): back at the saved rule there is no draft any more, and the other tab was not told
+const goneInTab2 = async () => { await doing(() => { localStorage.setItem("kb.builder.drafts.v1", "[]"); window.dispatchEvent(new StorageEvent("storage", { key: "kb.builder.drafts.v1" })); }); await settle(20); };
+const inRule1 = (over: object) => keepDraft({ key: editKey(1), id: 1, base: 1, name: "Mine", settings: { max_name_pct: 7 }, step: "review", seen: 12, ...over });
+const named = () => q<HTMLInputElement>('input[type="text"]')!.value;
+it("another tab sets a changed rule back to the saved one: this tab follows, and a step does not bring the change back", async () => {
+  db.rules = [profileWith({ max_name_pct: 5 }, { id: 1, name: "Saved" })]; inRule1({});
+  await open("/profiles/custom/1/edit?s=review"); expect(named()).toBe("Mine");
+  await goneInTab2(); expect(named()).toBe("Saved"); expect(text()).not.toContain(SEEN);
+  await click(button(/^Back$/)); await click(button(/^Next/)); expect(drafts()).toEqual([]); expect(named()).toBe("Saved");
+  await type(q('input[type="text"]'), "Again"); expect(draftOf(editKey(1))).toMatchObject({ name: "Again", settings: { max_name_pct: 5 } }); expect(text()).not.toContain(SEEN);
+});
+it("the same while this tab changed something too: said, and she chooses", async () => {
+  db.rules = [profileWith({ max_name_pct: 5 }, { id: 1, name: "Saved" })]; inRule1({});
+  await open("/profiles/custom/1/edit?s=review"); await type(q('input[type="text"]'), "Mine 2");
+  await goneInTab2(); expect(text()).toContain(SEEN); expect(named()).toBe("Mine 2");
+  await click(button(/^Back$/)); expect(drafts()).toEqual([]); await click(button(/^Next/));
+  await click(button(OTHER)); expect(named()).toBe("Saved"); expect(text()).not.toContain(SEEN); expect(drafts()).toEqual([]);
+});
+it("another tab saved the change: this tab goes on with the new version", async () => {
+  db.rules = [profileWith({ max_name_pct: 5 }, { id: 1, name: "Saved" })]; inRule1({});
+  await open("/profiles/custom/1/edit?s=review");
+  db.rules = [profileWith({ max_name_pct: 7 }, { id: 1, name: "Mine", version: 2 })];
+  await goneInTab2(); expect(text()).not.toContain(SEEN);
+  await type(q('input[type="text"]'), "Third"); await save();
+  expect(db.saves[0]).toMatchObject({ p_name: "Third", p_base_version: 2 }); expect(db.saves[0].p_settings.max_name_pct).toBe(7);
+});
+
+it("R4-APP-5: a saved rule that no run plays now is not running, whether it ran before or not", async () => {
+  db.rules = [profileWith({}, { id: 1, name: "Saved" })];
+  await open("/profiles/custom/1"); expect(text()).toContain("Not running · version"); expect(text()).not.toMatch(/not started/i);
+});

@@ -12,6 +12,7 @@
 import { NAME } from "../brand/brand";
 import type { BookLine } from "./bookline";
 import { dateWord, day, shares } from "./fmt";
+import { NO_END } from "./rule";
 export * from "./bookline";
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null);
 const num = (v: unknown): number | null => {
@@ -27,7 +28,7 @@ const pctText = (v: number) => `${Number(v.toFixed(1))}%`;
  *  its peak." (#229 item 1; was "Multi-day book: 2.2% below its peak · retires at 21%"). */
 export function lineText(l: BookLine): string {
   if (l.ended) return `The pot fell ${pctText(l.endPct)} below its peak: ${NAME} ended this rule.`;
-  return `${l.drawdownPct < 0.05 ? "The pot is at its peak." : `The pot is ${pctText(l.drawdownPct)} below its peak.`} ${NAME} ends this rule if it falls ${pctText(l.endPct)} below its peak.`;
+  return `${l.drawdownPct < 0.05 ? "The pot is at its peak." : `The pot is ${pctText(l.drawdownPct)} below its peak.`} ${l.endPct >= 100 ? NO_END : `${NAME} ends this rule if it falls ${pctText(l.endPct)} below its peak.`}`;
 }
 
 // ---------------------------------------------------------------- 3. sells when
@@ -70,7 +71,7 @@ export const sectorText = (raw: unknown) => { const s = str(raw, 40); return s &
 export type OrderState = "planned" | "working" | "filled" | "canceled" | "refused" | "deferred";
 const STATES: OrderState[] = ["planned", "working", "filled", "canceled", "refused", "deferred"];
 export interface PlanOrder { symbol: string; action: "buy" | "sell" | "resize"; sharesNow: number; sharesTarget: number; why: string | null; state: OrderState }
-export interface Plan { rule: string; decidedAfter: string | null; fillsAt: string | null; orders: PlanOrder[]; sellSoon: string[]; note: string | null;
+export interface Plan { rule: string; decidedAfter: string | null; fillsAt: string | null; orders: PlanOrder[]; sellSoon: string[]; /** the names it may buy, best first */ buySoon?: string[]; /** the sizes were worked out: `orders` is all there is */ sized?: boolean; /** false: the rule gave no list */ decides?: boolean; note: string | null;
   /** when the decision was taken (kb_multiday_plan `decided_at`, the engine's clock); read by lib/planlate.ts */ decidedAt?: string | null }
 export function parsePlan(raw: unknown): Plan[] {
   return arr(obj(raw)?.rules, 20).flatMap((r) => {
@@ -82,8 +83,11 @@ export function parsePlan(raw: unknown): Plan[] {
       const state = STATES.find((s) => s === q?.state) ?? "planned";
       return q && symbol && now !== null && target !== null && action ? [{ symbol, action, sharesNow: now, sharesTarget: target, why: str(q.why, 40), state }] : [];
     });
+    const buySoon = arr(o.buy_candidates, 100).flatMap((s) => str(s, 12) ?? []), note = str(o.note, 200);
     const sellSoon = arr(o.sell, 100).flatMap((s) => { const sym = str(obj(s)?.symbol, 12); return sym ? [sym] : []; });
-    return [{ rule, decidedAfter: str(o.decided_after_close_of, 10), fillsAt: str(o.fills_at_close_of, 10), orders, sellSoon, note: str(o.note, 200),
+    // without a plan of the send day the note says so (kb_multiday_plan)
+    const sized = !!orders.length || !(sellSoon.length || note?.startsWith("sized at 09:00"));
+    return [{ rule, decidedAfter: str(o.decided_after_close_of, 10), fillsAt: str(o.fills_at_close_of, 10), orders, sellSoon, buySoon, sized, decides: o.decides !== false, note: sized ? note : null,
       decidedAt: str(o.decided_at, 40) }];
   });
 }

@@ -4,8 +4,8 @@
 // The order: the engine's own book line (heartbeat multi_day.book_line, the figure that acts), then the experiment row
 // the engine sends for the run's level (retire_drawdown_pct), then the level's mirror of config/profiles.yaml
 // (lib/model BOOK_LEVELS). Never the retired day rules' run drawdown (LEVELS[...].runDd).
-import { type Experiment, experimentsFrom, multiDayFrom } from "./experiment";
-import type { Level, Run } from "./api";
+import { type Experiment, engineDetail, experimentsFrom, multiDayFrom } from "./experiment";
+import type { Heartbeat, Level, Run } from "./api";
 import { type Limits, levelPlan, runLimits } from "./derive";
 import { BOOK_LEVELS, LEVELS } from "./model";
 import { type BookLine, bookLine } from "./bookline";
@@ -44,4 +44,10 @@ export function meterLimits(overview: Parameters<typeof runEnd>[0], run: Run, dd
   const lv = run.level ? LEVELS[run.level] : null;
   const end = runEnd(overview, run);
   return runLimits(lv, end?.line ?? (end ? { drawdownPct: dd, endPct: end.pct } : null), dd);
+}
+
+/** R5-APP-2: the engine's word that this run reached its end line. The run then goes on without buying, so `status` does not say it. */
+export function runOver(overview: { heartbeat?: Heartbeat[] } | null | undefined, id: number | null): boolean {
+  const md = id === null ? null : multiDayFrom(engineDetail(overview?.heartbeat));
+  return !!md && (md.bookEnded || bookLine(md.raw, id!)?.ended === true);
 }

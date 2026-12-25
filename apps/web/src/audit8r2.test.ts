@@ -25,16 +25,16 @@ const NOON = ny("2026-12-23", "12:40");
 
 describe("W9-1: a decision already taken comes before the hold's line", () => {
   it("held prices: today's orders first, then what waits", () => {
-    expect(next(detail(DUE, {}, { data_late: HELD }), NOON)).toBe("Next: orders go out today at 15:50 ET; the decision after that waits for your check of the prices for Tue 22 Dec");
+    expect(next(detail(DUE, {}, { data_late: HELD }), NOON)).toBe("Next: any orders go out today at 15:50 ET; the decision after that waits for your check of the prices for Tue 22 Dec");
   });
   it("also when the rule says that its next decision waits, and with a second rule that has none", () => {
-    expect(next(detail(DUE, {}, { data_late: HELD }, { waiting: "the daily prices are held" }), NOON)).toMatch(/^Next: orders go out today at 15:50 ET;/);
+    expect(next(detail(DUE, {}, { data_late: HELD }, { waiting: "the daily prices are held" }), NOON)).toMatch(/^Next: any orders go out today at 15:50 ET;/);
     const d = detail(DUE, {}, { data_late: HELD }) as { multi_day: { rules: Record<string, unknown> } };
     d.multi_day.rules = { mom_12_1_band: { waiting: "held", standing: { state: "undecided" } }, ...d.multi_day.rules };
-    expect(next(d, NOON)).toMatch(/^Next: orders go out today at 15:50 ET;/);
+    expect(next(d, NOON)).toMatch(/^Next: any orders go out today at 15:50 ET;/);
   });
   it("late prices, and buys that are sent again", () => {
-    expect(next(detail(DUE, {}, { data_late: LATE }), NOON)).toBe("Next: orders go out today at 15:50 ET; the decision after that waits for the prices for Tue 22 Dec");
+    expect(next(detail(DUE, {}, { data_late: LATE }), NOON)).toBe("Next: any orders go out today at 15:50 ET; the decision after that waits for the prices for Tue 22 Dec");
     expect(next(detail({ ...MET, state: "sent", short: [["APA", 10, 0]] }, {}, { data_late: HELD }), NOON)).toBe("Next: 1 short buy sent again today at 15:50 ET; the next decision waits for your check of the prices for Tue 22 Dec");
   });
   it("a block of the buys is still said", () => {
@@ -88,10 +88,10 @@ describe("W9-2: a hold or late prices in force: amber, never 'all good'", () => 
 
 describe("W9-7: in the send window nothing is 'next … at 15:50'", () => {
   it("15:52: the orders go out now, with the end of the window", () => {
-    expect(next(detail(DUE), ny("2026-12-23", "15:49"))).toBe("Next: orders go out today at 15:50 ET");
-    expect(next(detail(DUE), ny("2026-12-23", "15:52"))).toBe("Next: orders go out now, until 15:57 ET");
-    expect(next(detail(DUE), ny("2026-12-23", "15:52"), { tz: "Europe/Berlin" })).toBe("Next: orders go out now, until 15:57 ET (21:57 your time)");
-    expect(next(detail({ ...DUE, fill_session: "2026-12-24" }), ny("2026-12-24", "12:52"))).toBe("Next: orders go out now, until 12:57 ET");
+    expect(next(detail(DUE), ny("2026-12-23", "15:49"))).toBe("Next: any orders go out today at 15:50 ET");
+    expect(next(detail(DUE), ny("2026-12-23", "15:52"))).toBe("Next: any orders go out now, until 15:57 ET");
+    expect(next(detail(DUE), ny("2026-12-23", "15:52"), { tz: "Europe/Berlin" })).toBe("Next: any orders go out now, until 15:57 ET (21:57 your time)");
+    expect(next(detail({ ...DUE, fill_session: "2026-12-24" }), ny("2026-12-24", "12:52"))).toBe("Next: any orders go out now, until 12:57 ET");
   });
 });
 

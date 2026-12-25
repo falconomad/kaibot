@@ -16,9 +16,12 @@ import { effective, netsOff } from "@kaibot/shared/profiles/custom/model";
 import { CURVE_TITLE, hasTest, testOn, useTestCurve } from "@kaibot/shared/profiles/custom/usePastTest";
 import { useLists } from "@kaibot/shared/profiles/custom/useUniverse";
 import { asSaved } from "@kaibot/shared/profiles/custom/universe";
+import { runOver } from "@kaibot/shared/endline";
+import { ownRuleNow } from "@kaibot/shared/rulesview";
 import { DELETE_WORDS, useProfileList } from "@kaibot/shared/profiles/useProfileList";
 import { PastTest, SaveLine, StartSheet } from "../custom/parts";
 import { ResultChart } from "../rules/ResultChart";
+import { useRunCtx } from "../run";
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { ConfirmSheet } from "../ui/ConfirmSheet";
@@ -39,13 +42,13 @@ function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
   const t = useTheme(), all = useLists().data, l = useProfileList(), just = Number(useLocalSearchParams<{ saved?: string }>().saved), [start, setStart] = useState(false), [ask, setAsk] = useState<ProfileDetail["versions"][number] | null>(null), curve = useTestCurve(caps, p.id, p.version);
   useDrafts(); // "Go on editing" while a change to it is unfinished
   const eff = effective(caps, p.settings), lists = asSaved(eff, all ?? [], !!all), words = lines(caps, eff, lists), draft = unfinished(caps, p), unused = notUsed(caps, p.settings);
-  const mine = l.list.find((x) => x.id === p.id), side = l.sides.some((s) => s.status === "active" && s.profile.id === p.id), main = p.active_run_id !== null;
+  const mine = l.list.find((x) => x.id === p.id), side = l.sides.some((s) => s.status === "active" && s.profile.id === p.id), main = p.active_run_id !== null, over = runOver(useRunCtx().overview, p.active_run_id);
   const earlier = [...p.versions].sort((a, b) => b.version - a.version), open = (settings: Settings, step: "stocks" | "review", copy: boolean) => router.push(openSettings(p, settings, step, copy) as never);
   if (l.done) return <Screen back={RULES_BACK} title={p.name}><T accessibilityLiveRegion="polite">{l.done}</T></Screen>;
   return (
     <Screen back={RULES_BACK} title={p.name} testID="saved-rule">
       {just === p.version && <SaveLine state={{ kind: "saved", version: just, changed: true }} tests={hasTest(caps) ? testOn(caps, eff) : undefined} />}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: t.space[3], rowGap: t.space[1] }}><T size="sm" tone="text2">{`${main ? "Running on paper" : side ? "On paper beside the main run" : "Not started"} · version ${p.version}`}</T><NetWord off={netsOff(caps, eff).length} /></View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: t.space[3], rowGap: t.space[1] }}><T size="sm" tone="text2">{`${ownRuleNow(main, side, over)} · version ${p.version}`}</T><NetWord off={netsOff(caps, eff).length} /></View>
       {unused && <T size="sm" tone="text2">{unused}</T>}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: t.space[2] }}>
         {!main && <Button primary icon={<Icon d={ICONS.play} size={18} color={t.c.onMain} />} label="Start on paper" onPress={() => setStart(true)} style={{ flexGrow: 1, flexBasis: 180 }} />}

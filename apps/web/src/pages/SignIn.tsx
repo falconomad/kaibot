@@ -10,7 +10,7 @@ import { LINK_PROBLEM_TEXT, linkProblem, withoutLinkParams } from "../lib/signin
 import { lazyPage } from "../components/lazyPage";
 import { through, useCardTitle } from "../lib/door";
 import { useOnline } from "../components/Shell";
-import { ABOUT, APP_LEAD, APP_NOTE, APP_SENT, EMAIL_NEEDED, MFA_LEAD, NO_FACTOR, gateWords, looksLikeEmail } from "../lib/signinwords";
+import { ABOUT, APP_LEAD, APP_NOTE, APP_SENT, EMAIL_NEEDED, ENDED, type Ended, MFA_LEAD, NO_FACTOR, gateWords, looksLikeEmail } from "../lib/signinwords";
 import { codeError, plainError } from "../lib/errorwords";
 
 // #481: the installed app signs in with the code from the email; since M-3 (#1230) a browser tab offers it too. On demand.
@@ -20,7 +20,8 @@ const LegalLinks = lazyPage(() => import("../components/LegalLinks").catch(() =>
 /** M-3 (#1230): the link signs in only in the browser that asked for it (PKCE); a mail app may open it elsewhere. */
 const TAB_NOTE = "Open the link in this same browser, or type the code from the email here. A link opened in another browser or in your mail app can't sign you in.";
 
-export function SignIn() {
+/** `ended`: the server ended the session that was here. */
+export function SignIn({ ended }: { ended?: Ended | null }) {
   useGlow("signin");
   const app = isStandalone();
   const [email, setEmail] = useState("");
@@ -77,6 +78,7 @@ export function SignIn() {
           <>
             <h1 {...title} style={{ margin: 0, fontSize: "var(--t-lg)" }}>Sign in</h1>
             {problem && <p className="loss" style={{ margin: 0 }} role="alert" data-state="link-problem">{LINK_PROBLEM_TEXT[problem]}</p>}
+            {ended && <p style={{ margin: 0 }} role="status">{ENDED[ended]}</p>}
             <p style={{ margin: 0 }}>{ABOUT}</p>
             <p className="muted" style={{ margin: 0 }}>{app ? APP_LEAD
               : "We'll email you a one-time link and code; no password."}</p>

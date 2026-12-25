@@ -29,6 +29,9 @@ export const DEFAULT_CATEGORIES: Category[] = CATEGORIES.map((c) => c.id);
 /** The settings screen says it plainly: a large send means many notifications (up to 54 orders in one day). */
 export const MANY_ORDERS = "A large send means many notifications: up to one per order, so as many as 54 in one day. Turn off \"Each order\" and keep the summary if that is too many.";
 
+/** Why a device is off that was taken off the list on another one: it stays off until notifications are turned on there again (R4-APP-2). */
+export const OFF_REMOVED = "this device was taken off the list of devices";
+
 /** The phone's own time zone, for its quiet hours. */
 export function deviceZone(): string {
   try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Berlin"; } catch { return "Europe/Berlin"; }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Curve } from "../lib/model";
 import { day, money } from "../lib/fmt";
 import { NAME } from "../brand/brand";
@@ -49,6 +49,7 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
   const same = benchmark === "same" && raw.length > 0 && raw.every((d) => d.spyMatched !== undefined);
   // the dotted line's values in `spy` (the same amount in SPY when `same`), SPY fully invested kept in `full`
   const data = useMemo(() => (same ? raw.map((d) => ({ ...d, spy: d.spyMatched!, full: d.spy })) : raw.map((d) => ({ ...d, full: d.spy }))), [raw, same]);
+  const uid = useId().replace(/\W/g, ""); // the page before may still be in the document
   const [hover, setHover] = useState<number | null>(null);
   // S7-3 (#1643): a finger shows its point in the legend line above the chart (a floating box would sit under it)
   const [touch, setTouch] = useState(false);
@@ -235,7 +236,7 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
               <path key={`o${d.session}`} className="chart-ordertick" d={`M${g.x(i).toFixed(1)},${H - M.b + 4} l4,7 h-8 z`} fill="var(--slate)">
                 <title>{`Orders ${day(d.session)} · ${ordersText(days.get(d.session)!)}`}</title></path>) : null)}
             <defs>
-              <linearGradient id="kb-potfill" gradientUnits="userSpaceOnUse" x1="0" y1={g.fillTop.toFixed(1)} x2="0" y2={(H - M.b).toFixed(1)}>
+              <linearGradient id={`kb-potfill${uid}`} gradientUnits="userSpaceOnUse" x1="0" y1={g.fillTop.toFixed(1)} x2="0" y2={(H - M.b).toFixed(1)}>
                 <stop offset="0" stopColor="var(--s-pot)" stopOpacity="0.34" /><stop offset="1" stopColor="var(--s-pot)" stopOpacity="0.02" />
               </linearGradient>
             </defs>
@@ -248,7 +249,7 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
                 <path className="morph" d={g.pot} fill="none" stroke="var(--s-down)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
               </>) : (<>
               {g.bandPath && <path d={g.bandPath} fill="var(--s-spy)" fillOpacity="0.12" stroke="none" data-band />}
-              <path className="morph" d={g.area} fill="url(#kb-potfill)" />
+              <path className="morph" d={g.area} fill={`url(#kb-potfill${uid})`} />
               <path className="morph" d={g.spy} fill="none" stroke="var(--s-spy)" strokeWidth="1.5" strokeDasharray="0.1 5" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
               <path className="morph" d={g.pot} fill="none" stroke="var(--s-pot)" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
               </>)}

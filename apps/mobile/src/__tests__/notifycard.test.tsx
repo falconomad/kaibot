@@ -61,6 +61,15 @@ test("on: save, test, off; stopped without a word: said", async () => {
   await draw(<NotificationsCard />);
   expect(await screen.findByText(/They were on, but the phone no longer accepts them/)).toBeTruthy();
 });
+test("R4-APP-2, -3: taken off the list elsewhere: said so; a device that is off can be removed as well", async () => {
+  mockSaved.mockReturnValue({ endpoint: mine.endpoint, categories: ["safety"], quietFrom: null, quietUntil: null, removed: true });
+  mockStatus = answer([{ ...web, active: false }]);
+  await draw(<NotificationsCard />);
+  expect(await screen.findByText(/They were on, but this device was taken off the list of devices\. Nothing arrives here until you turn them on again\./)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Turn on for this device" })).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: /^Remove iPhone/ }));
+  expect(mockOff).toHaveBeenCalledWith(web.endpoint);
+});
 test("safety can be switched off, and no word says that it comes anyway; with every kind off Save says that nothing comes (R2-APP-3)", async () => {
   mockSaved.mockReturnValue({ endpoint: mine.endpoint, categories: ["safety"], quietFrom: null, quietUntil: null });
   mockStatus = answer([mine]);

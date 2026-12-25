@@ -59,7 +59,7 @@ export function useActivity(o: { run: Run; overview: Overview | undefined; filte
   const orderRows: Row[] = orders.map((o) => ({ kind: "order", o, ts: o.ts }));
   const signalRows: Row[] = all.filter((it): it is Signal => it.kind === "signal" && (testOnly || it.mode !== "shadow"))
     .map((it) => ({ kind: "item", it, ts: itemTs(it) }));
-  const planRows: Row[] = plans.filter((p) => p.decidedAt && (p.orders.length || p.sellSoon.length)).map((p) => ({ kind: "plan", p, ts: p.decidedAt! }));
+  const planRows: Row[] = plans.filter((p) => p.decidedAt && (p.decides !== false || p.orders.length || p.sellSoon.length)).map((p) => ({ kind: "plan", p, ts: p.decidedAt! }));
   const everyRow = [...halts, ...caRows, ...unfRows, ...orderRows, ...signalRows, ...planRows].sort((a, b) => b.ts.localeCompare(a.ts));
   const rows = everyRow.filter((r) => (filter === "all" || kindOf(r) === filter) && (!symbol || rowHas(r, symbol)));
   const shownFilters = FILTERS.filter(([k]) => k === "all" || k === filter || everyRow.some((r) => kindOf(r) === k));

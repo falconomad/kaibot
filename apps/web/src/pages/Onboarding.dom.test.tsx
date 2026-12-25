@@ -334,6 +334,22 @@ describe("the first run, started", () => {
     expect(q("h1")?.textContent).toBe("Start your first paper run");
     expect(page()).toContain("is no longer waiting, and there is no run"); expect(all('[role="radio"]')).toHaveLength(4);
   });
+  const no = (payload: object, ts = "2026-12-21T14:31:00Z") => ({ heartbeat: [], pending_commands: [], events: [{ type: "command_rejected", ts: "2026-12-14T14:31:00Z", run_id: null, payload: { kind: "new_run", code: "run_changed" } }, { type: "command_rejected", ts, run_id: null, payload: { kind: "new_run", ...payload } }, { type: "command_rejected", ts: "2026-12-22T14:31:00Z", run_id: null, payload: { kind: "pause", code: "too_old" } }] });
+  it.each([["too old", { code: "too_old", reason: "expired after 24 h" }, /^Your run was not started\. kaibo refused it on .*21 Dec.*: it waited too long before kaibo could take it\. Press again if you still want this\.$/],
+    ["no code: the engine's own words", { reason: "amount_usd 5 is outside the limits (100 to 100,000 dollars)" }, /refused it on .*21 Dec.*: amount_usd 5 is outside the limits \(100 to 100,000 dollars\)\.$/],
+    ["an error", { failed: true, reason: "the command failed: KeyError: x" }, /^Your run was not started: kaibo had a problem with it on .*21 Dec.*\. You can start it again\.$/]])("R5-APP-4: the engine refused it, and the page is opened afresh: that and why, over the cards (%s)", async (_n, payload, words) => {
+    await mount(<Onboarding />, { ...at, seeds: seeds({ health: no(payload) }) }); await settle();
+    expect(q('p[role="status"]')?.textContent).toMatch(words); expect(all('[role="radio"]')).toHaveLength(4);
+  });
+  it("R5-APP-4: refused while the page was open; an older refusal says nothing of a start sent after it", async () => {
+    await mount(<Homes />, { ...any, seeds: seeds({ health: { ...no({ code: "too_old" }), ...queued([beatNow()]) } }) });
+    expect(q("h1")?.textContent).toBe("Your first run is queued");
+    const t = Date.now(), gone = async (health: object) => { await doing(() => { client.setQueryData(["health"], health, { updatedAt: t }); client.setQueryData(["runs"], [], { updatedAt: t + 15_000 }); }); await settle(); };
+    await gone(no({ code: "too_old" }));
+    expect(page()).toContain("is no longer waiting, and there is no run"); expect(page()).not.toContain("refused it on");
+    await gone(no({ code: "too_old" }, new Date().toISOString()));
+    expect(page()).toContain("it waited too long before kaibo could take it"); expect(page()).not.toContain("is no longer waiting");
+  });
   it("only a side run: the page says that it is there", async () => {
     rec.sides.now = [{ id: 3, status: "active", profile: { kind: "guided", name: "Guided" } }];
     await mount(<Onboarding />, { ...at, seeds: seeds({ caps: { ...CAPS, side_runs: true } }) }); await settle();

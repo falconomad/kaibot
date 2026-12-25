@@ -35,10 +35,10 @@ export type Severity = "ok" | "warn" | "breach";
  *  book's end line); the level's run drawdown (12% at Hunter) is measured by the engine without the book's P&L
  *  (core._risk_halts, intraday equity) and does not act on it. The daily stop does act: the day's marked-to-market
  *  change, the book's included, at -max_daily_loss_pct blocks new buys (the book keeps its holdings). */
-export interface Limits { dayStop: number | null; runDd: number; dd: number; book: boolean }
-export function runLimits(lv: { stop: number; runDd: number } | null, line: { drawdownPct: number; endPct: number } | null,
+export interface Limits { dayStop: number | null; runDd: number; dd: number; book: boolean; /** the engine's word that the line was reached */ over?: boolean }
+export function runLimits(lv: { stop: number; runDd: number } | null, line: { drawdownPct: number; endPct: number; ended?: boolean } | null,
   ddRealised: number): Limits | null {
-  if (line) return { dayStop: lv?.stop ?? null, runDd: line.endPct, dd: line.drawdownPct, book: true };
+  if (line) return { dayStop: lv?.stop ?? null, runDd: line.endPct, dd: line.drawdownPct, book: true, over: line.ended || undefined };
   return lv ? { dayStop: lv.stop, runDd: lv.runDd, dd: ddRealised, book: false } : null;
 }
 
@@ -56,7 +56,7 @@ export function riskStatus(run: Run, o: Overview | undefined, dayPct: number, dd
   };
   const lv = run.level ? LEVELS[run.level] : null;
   const beat = o?.heartbeat.find((h) => h.process === "engine");
-  const detail = (beat?.detail ?? {}) as { halted?: boolean; account_clean?: boolean; trading_state?: unknown };
+  const detail = (beat?.detail ?? {}) as { halted?: boolean; account_clean?: boolean; trading_state?: unknown; multi_day?: { retired?: unknown } | null };
   if (run.status === "paused") add(run.unsure ? PAUSED_OR_ON : "Buying paused", "warn");
   // W8-13 (audit 8): the engine's own word that no order may leave says more than "halted buying"
   if (detail.halted) add(detail.trading_state === "halted" ? `${NAME} can send no order now, not even a sale` : `${NAME} halted buying for today`, "breach");
@@ -77,7 +77,8 @@ export function riskStatus(run: Run, o: Overview | undefined, dayPct: number, dd
   else if (stop !== null && dayPct < 0 && -dayPct >= 0.8 * stop) add("Close to the daily stop", "warn");
   // W4-02: the book's own end line is the engine's to act on (it closes the book and says so in a halt); the strip
   // warns as it nears and does not claim a breach of a line the engine has not reported reached
-  if (lim?.book) { if (lim.dd >= 0.8 * lim.runDd) add(`Close to the pot's end line (${lim.runDd}% below its peak)`, "warn"); }
+  if (lim?.over) add(`The pot passed its end line (${lim.runDd}% below its peak): ${NAME} buys ${detail.multi_day?.retired ? "nothing more in this run" : "again only in a new run"}`, "warn"); // R5-APP-2; a retired rule buys in no run
+  else if (lim?.book) { if (lim.dd >= 0.8 * lim.runDd) add(`Close to the pot's end line (${lim.runDd}% below its peak)`, "warn"); }
   else if (lim && lim.dd >= lim.runDd) add(`The pot fell ${lim.runDd}% below its peak: the run ends`, "breach");
   else if (lim && lim.dd >= 0.8 * lim.runDd) add(`Close to the run's end line (${lim.runDd}% below its peak)`, "warn");
   return { severity, items: [...new Set(items)], red: [...new Set(red)] };

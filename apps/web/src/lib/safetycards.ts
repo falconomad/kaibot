@@ -6,6 +6,7 @@ import type { Run } from "./api";
 import type { StateTone } from "./cardicons";
 import { DEADMAN_RUN_MAX_AGE_S, type DeadmanCheck, type DeadmanState } from "./deadman";
 import { ageS } from "./derive";
+import { multiDayFrom } from "./experiment";
 import { engineBlock } from "./entryblock";
 import { dateWord } from "./fmt";
 import { noDecision, nextDecisionShort } from "./nextdecision";
@@ -70,7 +71,7 @@ export interface HeroFact { label: string; value: string; icon: "cal" | "clock" 
 /** The three facts under it. A date is never guessed, an old check-in is amber (not while the market is closed). */
 export function heroFacts(o: { unsure?: boolean; run: Run; chip: Chip; beat: Beat; lost: boolean; tone: HeroTone; /** the commands not carried out yet */ pending?: readonly { kind: string }[] | null; now?: number; tz?: string }): HeroFact[] {
   const { run, chip, beat } = o, on = !o.lost && (chip.live || chip.asleep), age = beat ? ageS(beat.ts) : null;
-  const next = noDecision(run, o.pending) ? "None" : run.status === "paused" ? (o.unsure ? null : "Paused") : on ? nextDecisionShort(beat?.detail, o.now, o.tz, run.standard) : null;
+  const next = noDecision(run, o.pending) || multiDayFrom(beat?.detail)?.bookEnded ? "None" : run.status === "paused" ? (o.unsure ? null : "Paused") : on ? nextDecisionShort(beat?.detail, o.now, o.tz, run.standard) : null;
   return [{ label: "Run started", value: run.started_on ? dateWord(run.started_on) : "Not known", icon: "cal", tone: "violet" },
     { label: "Next decision", value: next ?? "Not known", icon: "clock", tone: "cyan" },
     { label: "Last check-in", value: age === null ? "Never" : ageText(Math.max(0, age)), icon: "motion", tone: o.tone, ...(age !== null && age > FRESH_S.engine && !chip.asleep ? { valueTone: "amber" as const } : {}) }];

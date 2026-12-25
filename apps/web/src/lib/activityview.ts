@@ -71,9 +71,11 @@ export function planView(p: Plan): View {
   const buys = p.orders.filter((o) => o.action === "buy" || (o.action === "resize" && o.sharesTarget > o.sharesNow)).map((o) => o.symbol);
   const list = (xs: string[]) => (xs.length ? (xs.length > 6 ? `${xs.slice(0, 6).join(", ")} +${xs.length - 6}` : xs.join(", ")) : "none");
   const at = p.fillsAt ? ` · orders at the close of ${day(p.fillsAt)}` : "";
-  // audit 8, round 13: before the sizing (09:00 ET on the send day) there are no orders yet, only the names to sell
-  if (!p.orders.length) return { icon: "took", head: `Decided: ${ruleName(p.rule)}`,
-    line: `sell ${list(p.sellSoon)} · buys are sized on the morning of the send day${at}`, value: "", valueTone: "" };
+  // audit 8, round 13: before the send (10 minutes before the close of the send day) there are no orders yet, only names.
+  // R6-APP-1: a list without names can still send orders, in a week that adjusts the sizes
+  if (!p.orders.length) return { icon: "took", head: `Decided: ${ruleName(p.rule)}`, value: "", valueTone: "",
+    line: p.sized ? `no orders${at.slice(9)}` : p.sellSoon.length || p.buySoon?.length ? `sell ${list(p.sellSoon)} · ${p.buySoon?.length ? `may buy ${list(p.buySoon)}` : "buy none"}${at}`
+      : `nothing to sell or buy · sizes may be adjusted${p.fillsAt ? ` at the close of ${day(p.fillsAt)}` : ""}` };
   return { icon: "took", head: `Decided: ${ruleName(p.rule)}`,
     line: `sell ${list(sells)} · buy ${list(buys)}${at}`, value: "", valueTone: "" };
 }
@@ -103,7 +105,7 @@ export function rowHas(r: Row, sym: string) {
     case "order": return is(r.o.symbol);
     case "ca": return is(r.c.symbol);
     case "unf": return is(r.u.symbol);
-    case "plan": return r.p.orders.some((o) => is(o.symbol)) || r.p.sellSoon.some(is);
+    case "plan": return r.p.orders.some((o) => is(o.symbol)) || r.p.sellSoon.some(is) || (!r.p.sized && !!r.p.buySoon?.some(is));
     default: return false;
   }
 }
@@ -181,8 +183,10 @@ export function sheetOf(r: Row): RowSheet {
   if (r.kind === "plan") {
     const p = r.p;
     return { ...blank(planView(p).head),
-      text: [{ t: `${ruleName(p.rule)} decided${p.decidedAfter ? ` after the close of ${day(p.decidedAfter)}` : ""}${p.fillsAt ? `; its orders go out at the close of ${day(p.fillsAt)}` : ""}.` },
-        ...(!p.orders.length && p.sellSoon.length ? [{ t: `To sell: ${p.sellSoon.join(", ")}.` }] : [])],
+      text: [{ t: `${ruleName(p.rule)} decided${p.decidedAfter ? ` after the close of ${day(p.decidedAfter)}` : ""}${p.fillsAt ? `; ${p.sized && !p.orders.length ? "it needed no orders" : p.sized ? "its orders go out" : "any orders go out"} at the close of ${day(p.fillsAt)}` : ""}.` },
+        ...(!p.orders.length && p.sellSoon.length ? [{ t: `To sell: ${p.sellSoon.join(", ")}.` }] : []),
+        ...(!p.sized ? [...(p.buySoon?.length ? [{ t: `May buy, best first, as far as places and cash allow: ${p.buySoon.join(", ")}.` }] : []),
+          { t: "How many shares is worked out just before the orders go out, 10 minutes before the close. At some decisions that also changes the shares of a stock it keeps.", muted: true }] : [])],
       notes: [...(p.note ? [{ t: p.note }] : []), { t: when(r.ts) }],
       list: p.orders.length ? { title: null, items: p.orders.map((o) => [`${o.action === "buy" ? "Buy" : o.sharesTarget === 0 ? "Sell" : o.sharesTarget > o.sharesNow ? "Add to" : "Trim"} ${o.symbol}`,
         `${sharesText(Math.abs(o.sharesTarget - o.sharesNow))}${o.why ? ` · ${o.action === "sell" || o.sharesTarget < o.sharesNow ? reasonText(o.why) : o.why.replace(/_/g, " ")}` : ""}`, STATE_TEXT[o.state]]) } : null };

@@ -11,7 +11,7 @@ import { Back } from "../components/Back";
 import { getRule, retire } from "../lib/rulesApi";
 import { rulesRpc } from "../lib/rulesRpc";
 import {
-  NOT_YET, editable, experimentLine, factsLine, mayExperiment, noteLine, readBack, verdict, whyNoExperiment, type StoredRule,
+  NOT_YET, editable, experimentLine, factsLine, judged, mayExperiment, noteLine, readBack, verdict, whyNoExperiment, type StoredRule,
 } from "../lib/rules";
 import { waitedLine } from "../lib/ruleWait";
 import { dateWord } from "../lib/fmt";
@@ -83,9 +83,7 @@ function useMinute(on: boolean): number {
 export function RuleResult({ rule: r, already = false }: { rule: StoredRule; already?: boolean }) {
   const v = verdictView(r);
   const res = r.result;
-  // 0073 retires only drafts and tested rules; a frozen rule (queued, testing, could not run) waits for its result
-  const inTest = ["queued", "testing", "could_not_run"].includes(r.state);
-  const hasResult = ["did_not_pass", "passed", "experiment", "retired"].includes(r.state) && !!res;
+  const hasResult = ["did_not_pass", "passed", "experiment", "retired"].includes(r.state) && !!res && judged(r), withResult = hasResult ? " with its result" : "";
   const qc = useQueryClient();
   const nav = useNavigate();
   const [ask, setAsk] = useState(false);
@@ -97,10 +95,12 @@ export function RuleResult({ rule: r, already = false }: { rule: StoredRule; alr
   const again = () => { void qc.invalidateQueries({ queryKey: ["rules"] }); void qc.invalidateQueries({ queryKey: ["rule", r.id] }); };
   const retireIt = useMutation({ mutationFn: () => retire(r.id), onSuccess: () => { again(); setAsk(false); },
     onError: (e) => { if (mayHaveArrived(e)) again(); } }); // it may be retired already: show what is true now
-  const tested = r.result?.testedOn ?? null;
+  const tested = (judged(r) && r.result?.testedOn) || null;
   const head = [tested ? `Tested ${dateWord(tested)}` : r.frozenAt ? `Locked ${dateWord(r.frozenAt)}` : "Locked",
     tested ? "locked" : null, r.ideaNo ? `idea ${r.ideaNo} of yours` : null].filter(Boolean).join(" · ");
   const facts = factsLine(res);
+  // 0073 retires only drafts and tested rules; a frozen rule (queued, testing) waits for its result. One whose test could
+  // not run is over: the database has it as tested (R4-APP-4)
   const waits = r.state === "queued" || r.state === "testing";
   const [sheet, setSheet] = useState<"bar" | "path" | MarkRow | null>(null);
   const marks = hasResult ? markRows(r) : [];
@@ -180,13 +180,13 @@ export function RuleResult({ rule: r, already = false }: { rule: StoredRule; alr
           <SectionHead id="wd-h">What you can do</SectionHead>
           <ListCard label="What you can do">
             {(mayExperiment(r) || !hasResult) && <ListRow icon={VIEW_ICON.doc} tone="blue" title={use.label} sub="Its settings, filled in to the 12 steps" onPress={use.run} />}
-            {!inTest && r.state !== "experiment" && <ListRow icon={VIEW_ICON.box} tone="red" danger title="Retire…" sub="It stays in Retired with its result" onPress={() => setAsk(true)} />}
-            {inTest && <ListRow icon={VIEW_ICON.info} title={small("A rule in its test can be retired once its result is in.")} />}
+            {!waits && r.state !== "experiment" && <ListRow icon={VIEW_ICON.box} tone="red" danger title="Retire…" sub={`It stays in Retired${withResult}`} onPress={() => setAsk(true)} />}
+            {waits && <ListRow icon={VIEW_ICON.info} title={small("A rule in its test can be retired once its result is in.")} />}
             {!mayExperiment(r) && r.state !== "experiment" && !(r.experiment && r.experiment.state !== "stopped") && <ListRow icon={VIEW_ICON.lock} title="On paper" sub={whyNoExperiment(r)} />}
           </ListCard>
           {/* W6-34 (#1599): a real sheet: focus moves into it, Escape and the backdrop close it */}
           <Sheet open={ask} onClose={() => setAsk(false)} title="Retire this rule?">
-            <p style={{ marginTop: 0 }}>Retire “{r.name}”? It stays in Retired with its result; the test it used is not given back.</p>
+            <p style={{ marginTop: 0 }}>Retire “{r.name}”? It stays in Retired{withResult}; the test it used is not given back.</p>
             <div className="rule-sheet-actions">
               <button type="button" onClick={() => setAsk(false)} data-autofocus="">Keep it</button>
               <button type="button" className="danger" disabled={retireIt.isPending} onClick={() => retireIt.mutate()}>{retireIt.isPending ? "Retiring…" : "Retire the rule"}</button>

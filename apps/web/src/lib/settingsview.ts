@@ -1,6 +1,6 @@
 // Settings' words, for both apps: the sections, what a run's state says, the levels. Pure.
-import type { Heartbeat, Level, Overview, Run } from "./api";
-import { runEnd } from "./endline";
+import type { Heartbeat, Level, Run } from "./api";
+import { NO_END, pct1 } from "./rule";
 import { experimentsFrom } from "./experiment";
 import { NAME } from "../brand/brand";
 import { day, money } from "./fmt";
@@ -21,7 +21,7 @@ export function runSentence(run: Run, level: Level | null | undefined): string {
   if (run.kind === "replay") return `A replay of past data, with ${money(run.amount_usd)}${at}.`;
   if (!run.started_on) return `This run starts at the next open with ${money(run.amount_usd)}${at}.`;
   const ended = !LIVE.includes(run.status) && run.ended_on ? ` and ended on ${day(run.ended_on)}` : "";
-  return `This run started on ${day(run.started_on)}${ended} with ${money(run.amount_usd)}${at}.`;
+  return `This run started on ${day(run.started_on)} with ${money(run.amount_usd)}${at}${ended}.`;
 }
 
 /** #1335 a: the run's state and its scheduled level change in one sentence ("It is running; no level change is
@@ -50,6 +50,7 @@ export const runTile = (r: Run) => { const live = LIVE.includes(r.status); retur
   live, name: r.label ?? `Run ${r.id}`, state: `${r.kind === "paper" ? "" : "replay · "}${r.unsure ? MAYBE_PAUSED : STATUS[r.status] ?? r.status}${live ? "" : " · read-only"}`,
   dates: `${r.started_on ? day(r.started_on) : "not started"}${r.ended_on ? ` to ${day(r.ended_on)}` : ""} · ${money(r.amount_usd)}` }; };
 export const RUNS_WORDS = {
+  /** only of a run that goes on */
   change: "A level change never applies mid-session: it applies from the next open, and the results since your last change are shown on their own. Pause buying or sell everything on",
   old: (n: number) => `${n > 1 ? "Tap a run to look at it. " : ""}Every old run stays read-only, so its record can't change.`,
   start: "Start a new paper run",
@@ -58,18 +59,19 @@ export const RUNS_WORDS = {
 
 /** W4-05 (#1188): the limits that govern the book that trades now, from config/profiles.yaml and, for this run, the
  *  engine's own figures from its heartbeat: one block per level, its figures as rows. */
-export function levelsView(run: Run, overview: Overview | undefined, current: Level | null | undefined, beats: Heartbeat[] | undefined) {
-  const detail = beats?.find((b) => b.process === "engine")?.detail ?? null;
+export function levelsView(run: Run, current: Level | null | undefined, beats: Heartbeat[] | undefined) {
+  const on = LIVE.includes(run.status), detail = beats?.find((b) => b.process === "engine")?.detail ?? null;
   const line = run.kind === "paper" ? bookLine((detail as { multi_day?: unknown } | null)?.multi_day, run.id) : null;
   const rule = run.kind === "paper" ? experimentsFrom(detail).find((e) => e.level === current && (e.capPct !== null || e.retirePct !== null)) ?? null : null;
   return {
+    // R4-APP-9: a run that is over has no level now, and is at no distance from its end
     levels: (Object.keys(LEVELS) as Level[]).map((k) => {
       const b = BOOK_LEVELS[k], cur = k === current;
-      const cap = cur && rule?.capPct != null ? rule.capPct : b.capPct, end = cur ? runEnd(overview, run)?.pct ?? b.endPct : b.endPct; // S7-10 (#1650): lib/endline
-      return { key: k, name: LEVELS[k].name, current: cur, rows: [["Most invested", `${cap}%`], ["Most in one stock", `${b.namePct}%`], ["Stocks", String(b.names)], ["One sector", `${b.sectorPct}%`], ["Ends at", `${end}% below peak`]] as [string, string][] };
+      const cap = cur && rule?.capPct != null ? rule.capPct : b.capPct, end = cur && rule?.retirePct ? rule.retirePct : b.endPct; // R5-APP-3: the level's own, never the end line a Custom run sets itself
+      return { key: k, name: LEVELS[k].name, current: cur && on, rows: [["Most invested", `${cap}%`], ["Most in one stock", `${b.namePct}%`], ["Stocks", String(b.names)], ["One sector", `${b.sectorPct}%`], ["Ends at", `${end}% below peak`]] as [string, string][] };
     }),
-    now: line ? `This run now: ${line.drawdownPct < 0.05 ? "at its peak" : `${Number(line.drawdownPct.toFixed(1))}% below its peak`}, ends at ${Number(line.endPct.toFixed(1))}% below its peak (${NAME}'s own figure).` : null,
-    lead: "What each level allows the standard rule: it buys the strongest stocks of the S&P 500 and holds them overnight, for weeks. A rule of your own can have its own limits. You change the level on the",
+    now: line && on ? `This run now: ${line.drawdownPct < 0.05 ? "at its peak" : `${pct1(line.drawdownPct)} below its peak`}${line.ended ? `; it passed its end line of ${pct1(line.endPct)}` : line.endPct >= 100 ? `. ${NO_END.slice(0, -1)}` : `, ends at ${pct1(line.endPct)} below its peak`} (${NAME}'s own figure).` : null,
+    lead: "What each level allows the standard rule: it buys the strongest stocks of the S&P 500 and holds them overnight, for weeks. A rule of your own can have its own limits. The level of a run in progress is changed on the",
     foot: `${NAME} enforces these itself; the dashboard only shows them. The standard rule holds stocks overnight and for weeks. No level sells short or borrows: at most the whole pot is invested, and at least ${BOOK_LEVELS.aggressive.cashPct}% stays in cash. At its end line, that far below the pot's peak, ${NAME} sells everything and the run buys nothing more.`,
   };
 }

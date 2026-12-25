@@ -7,7 +7,7 @@ import { api } from "../lib/api";
 import { dateWord, money } from "../lib/fmt";
 import { intentKeys } from "../lib/intentkey";
 import { runRefused, unreadableRun } from "../lib/runname";
-import { replacesOf } from "../lib/startover";
+import { replacesOf } from "../lib/startrun";
 import { couldNot, mayHaveArrived, refusal, writeFailed } from "../lib/errorwords";
 import { profileRefusal } from "./errors";
 import { PK, profilesRpc } from "./rpc";

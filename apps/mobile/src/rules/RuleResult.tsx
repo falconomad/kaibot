@@ -7,7 +7,7 @@ import { View } from "react-native";
 import { NAME } from "@kaibot/shared/brand";
 import { couldNot, mayHaveArrived, writeFailed } from "@kaibot/shared/errorwords";
 import { dateWord } from "@kaibot/shared/fmt";
-import { NOT_YET, type StoredRule, experimentLine, factsLine, mayExperiment, noteLine, readBack, verdict, whyNoExperiment } from "@kaibot/shared/rules";
+import { NOT_YET, type StoredRule, experimentLine, factsLine, judged, mayExperiment, noteLine, readBack, verdict, whyNoExperiment } from "@kaibot/shared/rules";
 import { asNewRule } from "@kaibot/shared/profiles/builder/paths";
 import { retire } from "@kaibot/shared/rulesApi";
 import { rulesRpc } from "@kaibot/shared/rulesRpc";
@@ -38,9 +38,10 @@ function useMinute(on: boolean): number {
 
 export function RuleResult({ rule: r, refresh }: { rule: StoredRule; refresh?: () => unknown }) {
   const t = useTheme(), qc = useQueryClient(), v = verdictView(r), res = r.result, [ask, setAsk] = useState(false);
-  const waits = r.state === "queued" || r.state === "testing", inTest = waits || r.state === "could_not_run";
-  const hasResult = ["did_not_pass", "passed", "experiment", "retired"].includes(r.state) && !!res;
-  const note = waits ? noteLine(r.resultNote) : null, waited = waitedLine(r, useMinute(waits)), tested = res?.testedOn ?? null, facts = factsLine(res);
+  // a rule whose test could not run is over: it can be retired (R4-APP-4)
+  const waits = r.state === "queued" || r.state === "testing";
+  const hasResult = ["did_not_pass", "passed", "experiment", "retired"].includes(r.state) && !!res && judged(r), withResult = hasResult ? " with its result" : "";
+  const note = waits ? noteLine(r.resultNote) : null, waited = waitedLine(r, useMinute(waits)), tested = (judged(r) && res?.testedOn) || null, facts = factsLine(res);
   const again = () => { void qc.invalidateQueries({ queryKey: ["rules"] }); void qc.invalidateQueries({ queryKey: ["rule", r.id] }); };
   const retireIt = useMutation({ mutationFn: () => retire(r.id), onSuccess: () => { again(); setAsk(false); }, onError: (e) => { if (mayHaveArrived(e)) again(); } });
   const head = [tested ? `Tested ${dateWord(tested)}` : r.frozenAt ? `Locked ${dateWord(r.frozenAt)}` : "Locked", tested ? "locked" : null, r.ideaNo ? `idea ${r.ideaNo} of yours` : null].filter(Boolean).join(" · ");
@@ -94,8 +95,8 @@ export function RuleResult({ rule: r, refresh }: { rule: StoredRule; refresh?: (
         <SectionHead>What you can do</SectionHead>
         <ListCard label="What you can do">
           {(mayExperiment(r) || !hasResult) && <ListRow icon={VIEW_ICON.doc} tone="blue" title={USE} sub="Its settings, filled in to the 12 steps" onPress={use} />}
-          {!inTest && r.state !== "experiment" && <ListRow icon={VIEW_ICON.box} tone="red" danger title="Retire…" sub="It stays in Retired with its result" onPress={() => setAsk(true)} />}
-          {inTest && <ListRow icon={VIEW_ICON.info} title={small("A rule in its test can be retired once its result is in.")} />}
+          {!waits && r.state !== "experiment" && <ListRow icon={VIEW_ICON.box} tone="red" danger title="Retire…" sub={`It stays in Retired${withResult}`} onPress={() => setAsk(true)} />}
+          {waits && <ListRow icon={VIEW_ICON.info} title={small("A rule in its test can be retired once its result is in.")} />}
           {!mayExperiment(r) && r.state !== "experiment" && !(r.experiment && r.experiment.state !== "stopped") && <ListRow icon={VIEW_ICON.lock} title="On paper" sub={whyNoExperiment(r)} />}
         </ListCard>
         {retireIt.data === false && <Note>Retiring needs the rule storage, which is not ready yet.</Note>}
@@ -107,7 +108,7 @@ export function RuleResult({ rule: r, refresh }: { rule: StoredRule; refresh?: (
       <Sheet open={sheet === "path"} onClose={() => setSheet(null)} title="Where this rule stands"><Steps rows={track(r.state).map((x, i) => ({ title: x.title, text: ROAD_DETAIL[i] }))} /></Sheet>
       <Sheet open={sheet === "mark"} onClose={() => setSheet(null)} title={mark?.title ?? ""}>{mark && <T><T weight="600">{`${markWord(mark.met)[0].toUpperCase()}${markWord(mark.met).slice(1)}.`}</T>{` ${mark.found} `}<T tone="text2">{mark.ask}</T></T>}</Sheet>
       <Sheet open={ask} onClose={() => setAsk(false)} title="Retire this rule?" busy={retireIt.isPending}>
-        <T>{`Retire “${r.name}”? It stays in Retired with its result; the test it used is not given back.`}</T>
+        <T>{`Retire “${r.name}”? It stays in Retired${withResult}; the test it used is not given back.`}</T>
         <Button full label="Keep it" onPress={() => setAsk(false)} /><Button full kind="danger" label={retireIt.isPending ? "Retiring…" : "Retire the rule"} disabled={retireIt.isPending} onPress={() => retireIt.mutate()} />
       </Sheet>
     </Screen>

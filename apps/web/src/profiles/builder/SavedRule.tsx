@@ -10,7 +10,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { Back } from "../../components/Back";
-import { usePageName } from "../../components/Shell";
+import { usePageName, useRunCtx } from "../../components/Shell";
 import { Sheet } from "../../components/Sheet";
 import { Skeleton } from "../../components/Skeleton";
 import { ErrorState } from "../../components/States";
@@ -28,6 +28,8 @@ import { profilesRpc } from "../custom/profilesRpc";
 import { RULE_GONE, ruleGone } from "../errors";
 import { StartCustom } from "../custom/StartCustom";
 import { useLists } from "../custom/useUniverse";
+import { runOver } from "../../lib/endline";
+import { ownRuleNow } from "../../lib/rulesview";
 import { useLayout } from "../../lib/useLayout";
 import { useBuilderCaps } from "./Builder";
 import { useDrafts } from "./drafts";
@@ -63,7 +65,7 @@ function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
   const just = (useLocation().state as { saved?: number } | null)?.saved, [start, setStart] = useState(false), [ask, setAsk] = useState<ProfileDetail["versions"][number] | null>(null);
   useDrafts();
   const eff = effective(caps, p.settings), lists = asSaved(eff, all ?? [], !!all), words = lines(caps, eff, lists), off = netsOff(caps, eff).length, unused = notUsed(caps, p.settings);
-  const mine = l.list.find((x) => x.id === p.id), side = l.sides.some((s) => s.status === "active" && s.profile.id === p.id), main = p.active_run_id !== null;
+  const mine = l.list.find((x) => x.id === p.id), side = l.sides.some((s) => s.status === "active" && s.profile.id === p.id), main = p.active_run_id !== null, over = runOver(useRunCtx()?.overview, p.active_run_id);
   const earlier = [...p.versions].sort((a, b) => b.version - a.version), draft = unfinished(caps, p);
   const open = (settings: ProfileDetail["settings"], step: "stocks" | "review", copy: boolean) => nav(openSettings(p, settings, step, copy));
   const versions = (
@@ -80,7 +82,7 @@ function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
     <div className="bld bld-page">
       <Back to={RULES_HOME} label="Rules"><h1 className="page-title">{p.name}</h1></Back>
       <SaveLine state={just === p.version ? { kind: "saved", version: just, changed: true } : { kind: "idle" }} tests={hasTest(caps) ? testOn(caps, eff) : undefined} />
-      <p className="bld-line bld-state"><span className="muted">{main ? "Running on paper" : side ? "On paper beside the main run" : "Not started"} · version {p.version}</span><NetWord off={off} /></p>
+      <p className="bld-line bld-state"><span className="muted">{ownRuleNow(main, side, over)} · version {p.version}</span><NetWord off={off} /></p>
       {unused && <p className="bld-note muted">{unused}</p>}
       <div className="bld-acts">
         {!main && <button type="button" className="primary" onClick={() => setStart(true)}><Icon d={ICONS.play} size={18} /> Start on paper</button>}
