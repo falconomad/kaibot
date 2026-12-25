@@ -109,7 +109,7 @@ def test_marks_are_those_of_decision_16():
     assert c["holdout_check"]["band"] == 0.05 and c["bootstrap"]["runs"] == 2000 and c["bootstrap"]["seed"] == 16
     for phrase in ("Holm", "500 runs", "0.90", "0.75", "5 of 8", "5th percentile", "twelve families"):
         assert phrase in text, phrase
-    assert len(GATE.families) == 12 and f"| {len(GATE.families)} |" in text
+    assert len(GATE.families) == 13 and f"| {len(GATE.families)} |" in text
     for fam in GATE.families:
         assert f"`{fam}`" in text, f"{fam} is not in the decision's family table"
 
@@ -212,7 +212,7 @@ def test_the_momentum_family_only_grows():
     """QA-Ops (#556): the family size is read from the config, so a rule taken out of the list would quietly shrink
     the Bonferroni factor of every verdict in it. The list is append-only: every rule it has named stays."""
     named = {"trend_momentum", "mom_12_1_band", "mom_12_1_band_nofilter", "rel_strength", "trend_momentum_band",
-             "trend_momentum_gbm", "trend_momentum_sleeve"}
+             "trend_momentum_gbm", "trend_momentum_sleeve", "trend_momentum_ensemble"}
     assert named <= set(GATE.families["cross_sectional_momentum"]["rules"]) and len(named) <= MOMENTUM
 
 
@@ -309,7 +309,7 @@ def test_no_edge_fails_s1_and_costs_can_fail_s2():
     ({**GOOD_CONTROL, "runs": 500, "p_value": 1 / 501}, None, "500 runs, 2000 needed"),
     ({**GOOD_CONTROL, "matched": False}, None, "not matched"),
     ({**GOOD_CONTROL, "pool": "universe"}, True, ""),  # the rule's entry says its existing control is its pool
-    ({**GOOD_CONTROL, "percentile": 93.0, "p_value": 141 / 2001}, False, "Holm, 12 families"),
+    ({**GOOD_CONTROL, "percentile": 93.0, "p_value": 141 / 2001}, False, "Holm, 13 families"),
 ])
 def test_s3_needs_a_matched_control_from_the_pool_and_survives_the_correction(control, state, why):
     m = judge(sleeve(0.03, control=control))["marks"]["s3"]
@@ -317,23 +317,23 @@ def test_s3_needs_a_matched_control_from_the_pool_and_survives_the_correction(co
 
 
 def test_s3_a_93rd_percentile_passed_gate_v2_and_fails_gate_v3():
-    """93rd percentile: gate v2's mark 3 passes it. Under gate v3 the family has four rules or more and there are twelve
-    families: the family p is 4 x 0.072 = 0.29, far above 0.10 / 12."""
+    """93rd percentile: gate v2's mark 3 passes it. Under gate v3 the family has four rules or more and there are
+    thirteen families: the family p is 4 x 0.072 = 0.29, far above 0.10 / 13."""
     control = {"percentile": 93.0, "runs": 2000, "matched": True, "pool": "candidate_pool"}
     assert g2.mark_3(g2.GateV2.load(ROOT), control)["met"] is True
     m = judge(sleeve(0.03, control=control))["marks"]["s3"]
     assert m["met"] is False and m["numbers"]["family_p"] == pytest.approx(MOMENTUM * 141 / 2001)
-    assert m["numbers"]["holm_threshold"] == pytest.approx(0.10 / 12) and m["numbers"]["family_members"] == MOMENTUM
+    assert m["numbers"]["holm_threshold"] == pytest.approx(0.10 / 13) and m["numbers"]["family_members"] == MOMENTUM
     assert m["numbers"]["bh_adjusted"] >= m["numbers"]["family_p"]
 
 
 def test_s3_the_step_down_uses_the_other_families():
     control = {"percentile": 99.6, "runs": 2000, "matched": True, "pool": "candidate_pool"}  # p 9/2001, family 0.018
     alone = judge(sleeve(0.03, control=control))["marks"]["s3"]
-    assert alone["met"] is False  # 0.024 > 0.10 / 12
-    others = {f: 0.0005 for f in GATE.families if f != "cross_sectional_momentum"}  # eleven clear rejections
+    assert alone["met"] is False  # 0.024 > 0.10 / 13
+    others = {f: 0.0005 for f in GATE.families if f != "cross_sectional_momentum"}  # twelve clear rejections
     after = judge(sleeve(0.03, control=control), other_family_p=others)["marks"]["s3"]
-    assert after["met"] is True and after["numbers"]["holm_rank"] == 12  # the last step tests at the full 0.10
+    assert after["met"] is True and after["numbers"]["holm_rank"] == 13  # the last step tests at the full 0.10
 
 
 def test_s3_an_event_rule_scored_against_the_whole_universe_is_unknown():

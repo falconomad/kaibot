@@ -1,0 +1,15 @@
+# The first batch of the tier-one screen. Definitions, rejection rules and what follows a survivor:
+# docs/prereg/addenda/screen_2026_12_residual_quality.md (committed before this file). Never edited after its run.
+id: "2026_12_residual_quality"
+date: 2026-12-24
+family: cross_sectional_momentum
+prereg: screen_2026_12_residual_quality
+candidates:
+  - name: screen_residual_mom_12_1
+    signal: residual_momentum
+    params: {window: 252, skip: 21}
+  - name: screen_quality_mom_12_1
+    signal: quality_momentum
+    params: {back: 252, skip: 21, weight: 0.5}
+    paired: true
+    min_coverage: 0.70

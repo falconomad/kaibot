@@ -100,7 +100,8 @@ def test_gate_v2_still_reads_the_absolute_sharpes():
 
 
 def test_the_writers_log_the_active_sharpe():
-    for script in ("trend_momentum_gbm.py", "trend_momentum_band.py", "index_core_book.py"):
+    for script in ("trend_momentum_gbm.py", "trend_momentum_band.py", "trend_momentum_ensemble.py",
+                   "index_core_book.py"):
         assert "trials_mod.ACTIVE_SHARPE: g3.active_sharpe_ann(" in (ROOT / "scripts" / script).read_text(), script
     assert '"daily_sharpe_series": "absolute_return"' in (ROOT / "src" / "kaibot" / "replay" /
                                                           "config_replay.py").read_text()

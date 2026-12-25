@@ -237,12 +237,18 @@ families:
                               Novy-Marx and Velikov (buy-hold spread); Alpha Architect and Concretum (tranches)"}
       mom_12_1_band_nofilter: {kind: selection, v3_declared: false, existing_control: candidate_pool}
       rel_strength: {kind: selection, v3_declared: false, existing_control: none}
+      # docs/prereg/trend_momentum_volcap.md, trend_momentum_riskshare.md (engine audit A1 section 8, candidates 2
+      # and 3): trend_momentum with a reduce-only size on top, a 15% book volatility cap or a cut of risk hogs
+      trend_momentum_volcap: {kind: selection, v3_declared: true, existing_control: candidate_pool}
+      trend_momentum_riskshare: {kind: selection, v3_declared: true, existing_control: candidate_pool}
       # docs/prereg/trend_momentum_sleeve.md (#459): trend_momentum, frozen, declared for gate v3 as an
       # evidence-based sleeve (decision 16 s.14); the family now has seven rules (its prereg, Amendment 1)
       trend_momentum_sleeve: {kind: selection, v3_declared: true, existing_control: candidate_pool,
                               tier: evidence_based,
                               evidence: "Jegadeesh and Titman (1993, 2001); Asness, Moskowitz and Pedersen (2013);
                                 Fama and French (2012)"}
+      # docs/prereg/trend_momentum_ensemble.md: trend_momentum ranked by the mean of three lookbacks (60, 90, 125)
+      trend_momentum_ensemble: {kind: selection, v3_declared: true, existing_control: candidate_pool}
   new_highs_breakout:
     idea: a stock at a new high keeps trending
     rules:
@@ -278,8 +284,9 @@ families:
     rules:
       post_earnings_week: {kind: selection, v3_declared: false, existing_control: universe}
       # docs/prereg/earnings_surprise_drift.md (#797, decision 20 Amendment 1): SUE-SEC (primary), AV surprise
-      # (secondary), the pre-report filter; 7 trials, not run yet
-      earnings_surprise_drift: {kind: selection, v3_declared: true, existing_control: universe}
+      # (secondary), the pre-report filter; 7 trials, not run yet. Its Amendment 1 (24 Dec 2026) declares the pool the
+      # owner chose (decision 24 s.7): the stocks that reported in the last five sessions
+      earnings_surprise_drift: {kind: selection, v3_declared: true, existing_control: candidate_pool}
   short_term_reversal:
     idea: a sharp short-term fall in a large stock rebounds
     rules:
@@ -293,3 +300,8 @@ families:
     idea: sessions with a very large scheduled event differ from other sessions (event study, not a trading rule)
     rules:
       market_alarm_study: {kind: timing, v3_declared: false, existing_control: none}
+  low_beta:
+    idea: stocks that move little with the market earn more than their risk pays for (betting against beta)
+    rules:
+      # docs/prereg/low_beta_sleeve.md (24 Dec 2026, the engine audit's candidate 8); 6 configurations, not run yet
+      low_beta_sleeve: {kind: selection, v3_declared: true, existing_control: candidate_pool}

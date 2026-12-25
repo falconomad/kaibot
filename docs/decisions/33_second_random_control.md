@@ -67,4 +67,7 @@ previous config/gate_v3.yaml sha256: `10775f80c53ce7c9f5c2d358ce9f65486fd46986c8
 
 re-score job: `gate-v3-rescore-second-control-2026-12-24`
 
-config/gate_v3.yaml sha256: `42bcf8f9f60b468cb41b774645d0614505c51c5a689741363525cb85aa4a68d8`
+Later the same day `trend_momentum_ensemble` joined a rule family (decision 18's hash note); no mark changed, and the job
+above scores under the file as it is now.
+
+config/gate_v3.yaml sha256: `9f7c46c8c2a2606e0eb819d40adc96a807f25cc36a623c57679453af03148978`

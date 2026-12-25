@@ -197,7 +197,7 @@ def test_the_rescore_scores_existing_reports_without_running_anything(data: Path
     assert grey["p"] == pytest.approx(2 / 501) and any("2000 needed" in w for w in grey["why"])
     assert any("into the hold-out" in w for w in grey["why"]) and any("engine is" in w for w in grey["why"])
     assert res["families"]["spy_intraday_momentum"]["greyed"]["spy_noise_band"]["p"] == pytest.approx(2 / 501)
-    assert res["families"]["news_drift"]["p"] is None and len(res["families"]) == 12
+    assert res["families"]["news_drift"]["p"] is None and len(res["families"]) == 13
     assert not any(h["rejected"] for h in res["holm"].values())
     assert tm["holm_input"]["enters_holm"] is False
     spy = by[("spy_noise_band", "spy, point_in_time, 0.5 bp")]["gate_v3"]
