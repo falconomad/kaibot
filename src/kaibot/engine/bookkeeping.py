@@ -752,8 +752,12 @@ class Bookkeeping:
                   if p.status == "open" and p.fill is not None}
         self._md_plan = (None, {})  # QA-Ops on #342: the day's rows below replace the planned buys
         md = self._md_sleeves()
-        for (strategy, sym) in md:  # S80: multi-day sleeves are marked at the close too (unpriced: last mark)
-            px = self._md_price(sym)
+        at = min(self.now(), d.open_utc + timedelta(minutes=d.n_min))  # a bar's age is judged at the close
+        for (strategy, sym), sl in md.items():  # S80: multi-day sleeves are marked at the close too (unpriced: last
+            # mark), at the price the last minutes counted (R1-ENGINE-3: not a bar that stopped long before the close
+            # while the broker's price went on); without a fresh one at the last price known, as before
+            live, _, _, fresh = self._md_live(sym, sl.mark if sl.mark is not None else sl.avg_cost, at)
+            px = live if fresh else self._md_price(sym)
             if px:
                 prices[price_key(strategy, sym)] = px
         b = self.ledger.book(d.run_id)
