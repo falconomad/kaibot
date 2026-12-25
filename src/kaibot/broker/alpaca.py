@@ -164,7 +164,9 @@ class _Http:
                     # fuzz 49018996752: a 429 whose body names the client order id is the venue's word that the
                     # order exists: raised with its body at once, never retried into "giving up ... 429" (not taken)
                     if method == "POST" and attempt and not only_429 and not names_client_order_id(text):
-                        raise AlpacaError(0, f"a try had no answer, its repeat {e.code}: {text}") from None
+                        doubt = AlpacaError(0, f"a try had no answer, its repeat {e.code}: {text}")
+                        doubt.repeat = AlpacaError(e.code, text)
+                        raise doubt from None
                     raise AlpacaError(e.code, text) from None
                 only_429 = text is not None and e.code == 429 and (attempt == 0 or only_429)
                 if self._left(end, wall_end) - delay < MIN_ATTEMPT_S:

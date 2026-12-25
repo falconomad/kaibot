@@ -133,7 +133,7 @@ def test_resend_goes_through_the_trading_gate():
     m = mgr(v, gate=HALTED)
     r = put(m, orphan())
     m.resend(C1)
-    assert v.sent == [] and r.state is St.REJECTED and r.reason.startswith("403: trading halted")
+    assert v.sent == [] and r.state is St.REJECTED and r.reason.startswith("lost: 403: trading halted")
 
 
 @pytest.mark.parametrize("body, state, reason", [
@@ -249,7 +249,7 @@ def test_a_lost_order_sent_again_goes_through_the_trading_gate():
     m = mgr(v, gate=HALTED)
     r = lost(m, side="buy", reason=LOST)
     send(m, again(side="buy"))
-    assert v.sent == [] and r.state is St.REJECTED and r.reason.startswith("403: trading halted")
+    assert v.sent == [] and r.state is St.REJECTED and r.reason.startswith("lost: 403: trading halted")
 
 
 @pytest.mark.parametrize("e, state, reason", [

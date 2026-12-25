@@ -203,6 +203,7 @@ class OrderRecord:
     client_ids: list[str] = field(default_factory=list)  # the client ids replaces gave it, oldest first (#197)
     waived: float = 0.0  # #529: filled shares the owner accepted without a booking (no longer "unbooked")
     run_id: int | None = None  # the run that sent it, whole (the client id cuts it); None: journalled before this
+    refused: str | None = None  # R7-ORDER-1: the venue's last refusal of an order whose first call had no answer
 
     @property
     def open(self) -> bool:
@@ -326,7 +327,7 @@ class OrderManager:
                 self.live.pop(r.coid, None)
             else:  # #535: a lost order adopted while the venue still works it is managed again
                 self.live[r.coid] = r
-            for k in ("venue", "reason", "expires_at", "last_miss"):
+            for k in ("venue", "reason", "expires_at", "last_miss", "refused"):
                 if k in b:
                     setattr(r, k, b[k])
             if r.state is St.REJECTED and str(r.reason or "").startswith("lost"):
@@ -557,7 +558,7 @@ class OrderManager:
             elif kind == "not_taken":  # audit 4, E-4: 401 (or the front end's 403): the venue made no order
                 self._state(r, St.REJECTED, reason=f"{e.status}: {NOT_TAKEN_AUTH}: {_reason(e)}")
             else:  # no answer, 5xx, or "client order id must be unique" without the order read back
-                self._state(r, St.UNKNOWN, reason=f"{e.status}: {_reason(e)}")
+                self._state(r, St.UNKNOWN, reason=f"{e.status}: {_reason(e)}", refused=_said_no(e))
             return r
         except Exception as e:  # anything else: the order may be at the venue
             self._state(r, St.UNKNOWN, reason=f"{type(e).__name__}: {str(e)[:160]}")
@@ -590,12 +591,14 @@ class OrderManager:
             o = self._call(r, r.request())
         except BrokerError as e:
             kind = refusal(e)
-            if kind == "final" or isinstance(e, order_path.NotAllowed):
+            if kind == "final":
                 self._state(r, St.REJECTED, reason=f"{e.status}: {_reason(e)}")
-                if kind == "final":
-                    self.refusals[r.coid] = str(r.reason)
-            elif kind == "refused" and str(e.body or "").startswith("fenced:"):  # R6-ORDER-1: nothing left this
-                self._state(r, St.REJECTED, reason=f"lost: {e.status}: {_reason(e)}")  # process: still lost
+                self.refusals[r.coid] = str(r.reason)
+            elif kind == "refused":  # R6-ORDER-1, R7-ORDER-1: the venue's 403 (the first call may be what holds the
+                # cash or the shares), the fence's or the gate's (nothing left this process): none says anything of
+                # the first call. Still lost: never a new client id beside it, and it blocks no other order. The
+                # venue's own words are kept (`refused`: the evening's alarm, live_daily._refused_sales)
+                self._state(r, St.REJECTED, reason=f"lost: {e.status}: {_reason(e)}", refused=_said_no(e))
             elif kind == "not_taken" and isinstance(e, NotSent):  # #1561: nothing left this process
                 self._state(r, St.REJECTED, reason=f"lost: {e.status}: {NOT_SENT} on the resend")
             elif kind == "not_taken" and e.status == 429:  # the rate limit took nothing: the venue's word that it
@@ -603,9 +606,8 @@ class OrderManager:
                 self._state(r, St.REJECTED, reason=f"lost: {e.status}: {NOT_TAKEN} on the resend")
             elif kind == "not_taken":  # audit 4, E-4: nor did a 401; it stays in the lost chain (its own id again)
                 self._state(r, St.REJECTED, reason=f"lost: {e.status}: {NOT_TAKEN_AUTH} on the resend")
-            else:  # no answer, 5xx, "client order id must be unique" without the order read back, or (R6-ORDER-1)
-                # a 403: the first call may be what holds the cash or the shares. Never a new client id beside it
-                self._state(r, St.UNKNOWN, reason=f"{e.status}: {_reason(e)}")
+            else:  # no answer, 5xx, or "client order id must be unique" without the order read back
+                self._state(r, St.UNKNOWN, reason=f"{e.status}: {_reason(e)}", refused=_said_no(e))
             return r
         except Exception as e:
             self._state(r, St.UNKNOWN, reason=f"{type(e).__name__}: {str(e)[:160]}")
@@ -639,12 +641,14 @@ class OrderManager:
         try:
             o = self._call(r, r.request())
         except BrokerError as e:
-            if refusal(e) == "final" or isinstance(e, order_path.NotAllowed):  # audit 4, E-4: the request itself is
-                self._state(r, St.REJECTED, reason=f"{e.status}: {_reason(e)}")  # refused (as it was then)
+            if refusal(e) == "final":  # audit 4, E-4: the request itself is refused (as it was then)
+                self._state(r, St.REJECTED, reason=f"{e.status}: {_reason(e)}")
+            elif isinstance(e, order_path.NotAllowed):  # R7-ORDER-1: the gate stopped the repeat, not the first call:
+                self._state(r, St.REJECTED, reason=f"lost: {e.status}: {_reason(e)}")  # its own id again, later
             else:  # no answer, 5xx, a 429, a 401 or a 403 (R6-ORDER-1: the first order may hold the cash or the
                 # shares; the lease's fence: they say nothing of the dead process's own call), or "client
                 # order id must be unique" without the order read back
-                self._state(r, St.UNKNOWN, reason=f"{e.status}: {_reason(e)}")
+                self._state(r, St.UNKNOWN, reason=f"{e.status}: {_reason(e)}", refused=_said_no(e))
             return r
         except Exception as e:  # anything else: the order may be at the venue
             self._state(r, St.UNKNOWN, reason=f"{type(e).__name__}: {str(e)[:160]}")
@@ -954,7 +958,7 @@ class OrderManager:
                 self.errors.append((r.coid, f"not lost: {why}"[:200]))
             else:  # soak 30 Nov (seed 797035261): after a submit without an answer the call was made: say so
                 self._state(r, St.REJECTED, reason=LOST_UNANSWERED if r.state is St.UNKNOWN else LOST, misses=misses,
-                            last_miss=now.isoformat())
+                            last_miss=now.isoformat(), refused=r.refused)
         else:
             self._state(r, r.state, misses=misses, last_miss=now.isoformat())
 
@@ -1319,6 +1323,16 @@ def refusal(e: BrokerError) -> str:
     if e.status in FINAL_REFUSALS:
         return "final"
     return "unknown"
+
+
+def _said_no(e: BrokerError) -> str | None:
+    """R7-ORDER-1: the venue's own refusal (status and words) in the error of an order that may be there from an
+    earlier call, else None: no answer, a rate limit, a refused sign-in, the lease's fence, the trading gate."""
+    e = e.repeat or e
+    if refusal(e) not in ("refused", "final") or isinstance(e, order_path.NotAllowed) \
+            or str(e.body or "").startswith("fenced:"):
+        return None
+    return f"{e.status}: {_reason(e)}"
 
 
 def _reason(e: BrokerError) -> str:

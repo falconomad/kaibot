@@ -67,7 +67,10 @@ def not_sendable(symbol, side) -> str | None:
 
 class BrokerError(RuntimeError):
     """The venue refused or failed a request. `status` follows HTTP: 403 and 422 are rejections, 0 means no
-    answer at all (the order may or may not exist at the venue: look it up by its client order id)."""
+    answer at all (the order may or may not exist at the venue: look it up by its client order id). `repeat`: with
+    status 0, the refusal its repeat got (R7-ORDER-1: the order is still in doubt, but the words are kept)."""
+
+    repeat: BrokerError | None = None
 
     def __init__(self, status: int, body: str, message: str | None = None):
         super().__init__(message if message is not None else f"broker {status}: {body[:300]}")

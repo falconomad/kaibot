@@ -144,6 +144,7 @@ from __future__ import annotations
 
 import logging
 import math
+import re
 import secrets
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -281,6 +282,7 @@ log = logging.getLogger("kaibot.engine.daily")
 SEND_FROM, SEND_UNTIL = minus(REGULAR_CLOSE, NEAR_CLOSE_MIN), minus(REGULAR_CLOSE, 3)  # 15:50 / 15:57 ET
 SEND_LAST_MIN = 3
 SEND_BEAT_S = 10.0  # E-1 (#1196): the send loop beats after an order once this long passed since its last beat
+REFUSED_WAIT_S = 600.0  # R7-ORDER-1: the longest `_refused_sales` waits for a refused sale that is still looked up
 UNSENT_FROM = time(12, 57)  # E-11 (#1195): the earliest end of a send window (an early close's), for `_unsent_sales`
 # #780: the reason journalled (`md_send.not_sent`) for a decision's buy the evening's daily view has no column for
 NO_DAILY_BAR = "no_daily_bar"
@@ -396,6 +398,17 @@ PRICED_EXITS = tuple(x for x in PRICE_EXITS if x != "max_hold")  # those that co
 def _part_rank(part: Sequence[str]) -> tuple[float, bool]:
     kind, share = PART_SALES[part[0]]
     return share, kind == "stop"
+
+
+def _refused(x: OrderRecord) -> bool:
+    """The venue said no to this rejected order. One called lost only when it said so to a repeat (R7-ORDER-1)."""
+    return bool(x.refused) or not str(x.reason or "").startswith("lost") and not unproved(x.reason)
+
+
+def _turned_away(x: OrderRecord) -> bool:
+    """The last try of this rejected order was stopped before the venue judged it (R7-ORDER-1: also of one called lost,
+    whose reason then carries that try's status: `lost: 401: ...`)."""
+    return unproved(x.reason) or re.match(r"lost: \d", str(x.reason or "")) is not None and not x.refused
 
 
 def _never_taken(x: OrderRecord) -> bool:
@@ -2055,8 +2068,7 @@ class LiveDaily:
             # Audit 2 5.9: a refused SALE is sent again at every tick to the window's end (`_refused_sales` then
             # raises the alarm), under a new attempt: the venue took nothing, so there is nothing to double
             refused = {x.symbol for x in self.orders_of(session) if x.strategy == r.name and x.side == "buy"
-                       and x.state is St.REJECTED and not str(x.reason or "").startswith("lost")
-                       and not unproved(x.reason)}
+                       and x.state is St.REJECTED and _refused(x)}
             targets = [t for t in targets if t.symbol not in refused and t.symbol not in stuck]
             try:  # audit 8, T8-2: before `held_now`: it can book a fill
                 seen = self._check_unread(om, r.name, session, targets)
@@ -2264,7 +2276,7 @@ class LiveDaily:
     def _unsent_sales(self, session: date) -> None:
         """E-11 (fourth audit, #1195): after the send window of `session`, a due SALE that never went out (no sale
         order of the session for the stock, or the last try was turned away before the venue made an order,
-        `unproved`: a rate limit, a refused sign-in; and the sleeve still holds more than its target). A sale the
+        `_turned_away`: a rate limit, a refused sign-in; and the sleeve still holds more than its target). A sale the
         venue refused is `_refused_sales`'s; one called lost or not answered yet is neither's. One critical
         `multi_day_error` (step `sale_unsent`) per session and process. Due: the session's journalled plan, when its
         send never completed (the window ended under it, E-2), or, with no plan journalled at all (the engine was
@@ -2302,7 +2314,7 @@ class LiveDaily:
                     if x.strategy == r.name and x.side == "sell":
                         tries.setdefault(x.symbol, []).append(x)
                 sold = {s for s, xs in tries.items() if any(x.open for x in xs)
-                        or not (xs[-1].state is St.REJECTED and unproved(xs[-1].reason))}
+                        or not (xs[-1].state is St.REJECTED and _turned_away(xs[-1]))}
                 made = dict(self._made_sales(r.name, session))  # E10-1: left out on purpose, said when it was
                 for s, xs in tries.items():  # what an earlier try sold and the ledger has not booked yet
                     made[s] = made.get(s, 0.0) + sum(max(x.cum - x.booked - x.waived, 0.0) for x in xs)
@@ -2521,13 +2533,16 @@ class LiveDaily:
         for x in self.orders_of(session):  # the order manager keeps them in the order they were made
             if x.side == "sell":
                 last[(x.strategy, x.symbol)] = x
+        if self._window_left(self.now()) > -REFUSED_WAIT_S and any(x.state in UNCONFIRMED and x.refused
+                                                                   for x in last.values()):
+            return  # R7-ORDER-1: refused after a lost answer and still looked up: said when that is over
         self._sale_alarm = session
         made = self._all_made_sales(session)
         bad = sorted((k, x) for k, x in last.items() if x.state is St.REJECTED and k[1] not in made.get(k[0], {})
-                     and not str(x.reason or "").startswith("lost") and not unproved(x.reason))
+                     and _refused(x))
         if not bad:
             return
-        sales = [[k[0], k[1], x.coid, str(x.reason or "")[:160]] for k, x in bad]
+        sales = [[k[0], k[1], x.coid, str(x.refused or x.reason or "")[:160]] for k, x in bad]
         log.error("audit 2 5.9: sales still refused at the end of the send window of %s: %s", session, sales)
         self.event("multi_day_sale_refused", {"session": str(session), "sales": sales,
                                               "action": "the venue refused these sales at every try of the "
