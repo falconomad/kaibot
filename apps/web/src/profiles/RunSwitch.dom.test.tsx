@@ -33,6 +33,17 @@ describe("runFacts", () => {
   });
 });
 
+describe("a run whose profile could not be read (R1-WEBSITE-5)", () => {
+  const failed = [{ key: ["runProfile", 1], error: new Error("statement timeout") }], run = paperRun({ id: 1, label: "Main run" });
+  it("is not called kaibo default: not in the header, nor in the menu", async () => {
+    expect(runFacts(run, undefined)).toMatchObject({ chip: "", netsOff: [], filterOff: false });
+    await mount(<RunSwitch run={run} runs={[run, paperRun({ id: 2, status: "ended" })]} />, { seeds: failed });
+    expect(q(".kb-runsw")!.textContent).toBe("Run: Main run . Change run");
+    await doing(() => { q<HTMLButtonElement>(".kb-runsw")!.click(); }); await until("[data-testid='run-row']");
+    expect(q("[data-testid='run-row']")!.textContent).not.toContain("kaibo default");
+  });
+});
+
 describe("the run's name in the header (owner, 22 Dec 2026)", () => {
   it("leaves the amount at its end out; any other name stays whole", () => {
     expect(headerName("Paper · Hunter · $95,168")).toEqual({ short: "Paper · Hunter", rest: " · $95,168" });

@@ -11,7 +11,7 @@ import type { Marks } from "@kaibot/shared/marks";
 import { KIND_ICON } from "@kaibot/shared/profiles/colour";
 import { ILL } from "@kaibot/shared/profiles/ill";
 import { PK, profilesRpc } from "@kaibot/shared/profiles/rpc";
-import { kindChip, runFacts, useRunProfile } from "@kaibot/shared/profiles/runs";
+import { chipLine, kindChip, runFacts, useRunProfile } from "@kaibot/shared/profiles/runs";
 import { SIDE_HEAD, pctWords, sideLive, sideWords, useSideRuns } from "@kaibot/shared/profiles/side";
 import type { ProfileKind, SideRun } from "@kaibot/shared/profiles/types";
 import { type RunDay, runDay } from "@kaibot/shared/runday";
@@ -68,10 +68,10 @@ const End = ({ children }: { children: ReactNode }) => <View style={{ alignItems
 const useTight = (name: string) => useWindowDimensions().fontScale > 1.1 || name.length > 14;
 const Below = ({ children }: { children: ReactNode }) => <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 4 }}>{children}</View>;
 function MainRow({ r, on, change, pick }: { r: Run; on: boolean; change: RunDay | null; pick: () => void }) {
-  const t = useTheme(), f = runFacts(r, useRunProfile(r.id).data), name = r.label ?? `Run ${r.id}`, today = on ? change : null, words = `${f.chip}${LIVE.has(r.status) ? "" : ` · ${r.status}`}`;
+  const t = useTheme(), f = runFacts(r, useRunProfile(r.id).data), name = r.label ?? `Run ${r.id}`, today = on ? change : null, words = chipLine(f.chip, LIVE.has(r.status) ? null : r.status);
   const tight = useTight(name), end = on ? <>{today !== null && <Pill v={today.usd} size="cap">{`${signedMoney(today.usd)} ${today.label}`}</Pill>}<View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Icon d="check" size={14} stroke={2.4} color={t.c.accentText} /><T size="cap" weight="600" tone="accent">Shown</T></View></> : null;
   return <ListRow onAct={pick} selected={on} lead={<Lead kind={f.kind} />} title={name} sub={<><Under words={words} nets={f.netsOff.length} filter={f.filterOff} />{tight && end && <Below>{end}</Below>}</>}
-    label={`${name}, ${words}, main run${on ? ", shown" : ""}${f.netsOff.length ? `, ${f.netsOff.length} safety nets off` : ""}${f.filterOff ? ", market filter off" : ""}${today !== null ? `, ${signedMoney(today.usd)} ${today.label}` : ""}`}
+    label={`${name}, ${words ? `${words}, ` : ""}main run${on ? ", shown" : ""}${f.netsOff.length ? `, ${f.netsOff.length} safety nets off` : ""}${f.filterOff ? ", market filter off" : ""}${today !== null ? `, ${signedMoney(today.usd)} ${today.label}` : ""}`}
     end={!tight && end ? <End>{end}</End> : undefined} />;
 }
 function SideRow({ r, open }: { r: SideRun; open: () => void }) {

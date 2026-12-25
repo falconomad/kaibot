@@ -6,7 +6,7 @@ import { type ReactNode, useState } from "react";
 import { View } from "react-native";
 import { levelPlan } from "@kaibot/shared/derive";
 import { ILL } from "@kaibot/shared/profiles/ill";
-import { runFacts, useRunProfile } from "@kaibot/shared/profiles/runs";
+import { chipLine, runFacts, useRunProfile } from "@kaibot/shared/profiles/runs";
 import { ACCOUNT_LINE, DEVICE_ICON, LIVE, MOTION_WORDS, RUNS_WORDS, SECTIONS, type SectionId, THEME_WORDS, levelsView, runSentence, runStateSentence, runTile } from "@kaibot/shared/settingsview";
 import type { Run } from "@kaibot/shared/types";
 import { useRunCtx } from "../run";
@@ -96,7 +96,7 @@ function Runs({ levels = false }: { levels?: boolean }) {
   );
 }
 function RunRow({ r, on, pick }: { r: Run; on: boolean; pick?: (id: number) => void }) {
-  const t = useTheme(), f = runFacts(r, useRunProfile(r.id, r.kind === "paper").data), x = runTile(r), state = `${r.kind === "paper" ? `${f.chip} · ` : ""}${x.state}`;
+  const t = useTheme(), f = runFacts(r, useRunProfile(r.id, r.kind === "paper").data), x = runTile(r), state = chipLine(r.kind === "paper" ? f.chip : null, x.state);
   return (
     <ListRow lead={<Picture size={40} shapes={ILL[f.kind]} hue={t.profile(f.kind).hue} />} title={x.name} state={on ? { tone: "green", word: "Shown" } : undefined}
       onAct={pick && (() => pick(r.id))} selected={pick ? on : undefined} label={`${x.name}. ${state}. ${x.dates}${f.netsOff.length ? `. Safety nets off: ${f.netsOff.length}` : ""}`} hint={pick && !on ? "Shows this run" : undefined}

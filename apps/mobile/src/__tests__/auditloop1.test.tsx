@@ -6,10 +6,12 @@ import { ActivityScreen } from "../activity/ActivityScreen";
 import { CurrentRuleScreen } from "../rules/CurrentRuleScreen";
 import { RulesScreen } from "../rules/RulesScreen";
 import { Controls } from "../safety/Controls";
+import { SettingsScreen } from "../settings/SettingsScreen";
 import { RUN, overview } from "../testkit/fixtures";
 import { draw, makeFrame } from "../testkit/render";
 import { api } from "../webapi";
 
+const { __route } = jest.requireMock("expo-router");
 jest.mock("../webapi", () => {
   const never = jest.fn(() => new Promise(() => {}));
   return { api: { command: jest.fn(), book: jest.fn(async () => ({ session: "2026-12-10", positions: [{ symbol: "AAPL" }], invested: 100 })), bookClosed: jest.fn(async () => []), multidayPlan: jest.fn(async () => []), tape: jest.fn(async () => []),
@@ -80,4 +82,16 @@ test.each([["running", {}, "Running on paper"], ["ended", { status: "ended" }, "
   await draw(<CurrentRuleScreen />, { frame });
   expect(await screen.findByText("Trend momentum")).toBeTruthy();
   for (const w of ["Running on paper", "Ended", "Replay"]) expect(screen.queryAllByText(w)).toHaveLength(w === word ? 1 : 0);
+});
+
+test("R1-WEBSITE-5: a run whose profile could not be read is not called kaibo default: header, menu, Settings", async () => {
+  jest.spyOn(profilesRpc, "runProfile").mockRejectedValue(new Error("statement timeout")); jest.spyOn(profilesRpc, "capabilities").mockResolvedValue(null as never);
+  jest.spyOn(profilesRpc, "list").mockResolvedValue([] as never); __route.params = { s: "runs" };
+  const r = await draw(<SettingsScreen />, { frame: makeFrame() });
+  await waitFor(() => expect(r.qc.getQueryState(["runProfile", RUN.id])?.status).toBe("error"));
+  await fireEvent.press(await screen.findByRole("button", { name: `Run: Run ${RUN.id}. Change run` }));
+  expect(await screen.findByRole("button", { name: new RegExp(`^Run ${RUN.id}, main run, shown`) })).toBeTruthy();
+  expect(screen.getAllByText("running").length).toBeGreaterThan(0);
+  expect(screen.queryByText(/^kaibo default/)).toBeNull();
+  __route.params = {};
 });
