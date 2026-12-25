@@ -325,3 +325,13 @@ describe("audit 8 round 12: a list saved late", () => {
     expect(screen.getByLabelText("List name").props.value).toBe("Chips");
   });
 });
+test("R4-APP-4: a rule whose test could not run can be retired; nothing says that a result is coming or kept", async () => {
+  const x = { test: { state: "could_not_run", idea_no: 2, finished_at: "2026-12-11T12:00:00Z" }, result: { missing: "prices for CRWV" } };
+  serve([rule(2, "Quality dip", "tested", x), rule(3, "Old dip", "retired", x)]);
+  await open("2");
+  expect(await screen.findByRole("button", { name: /^Retire….*It stays in Retired$/ })).toBeTruthy();
+  expect(screen.queryByText(/once its result is in|with its result|^Tested /)).toBeNull();
+  await open("3");
+  expect(await screen.findByText("Its test could not run. Missing: prices for CRWV.")).toBeTruthy();
+  expect(screen.queryByText(/kept below|In numbers|Kept unseen|final check|^Tested /)).toBeNull();
+});
