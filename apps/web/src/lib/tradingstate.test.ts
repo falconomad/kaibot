@@ -114,7 +114,7 @@ describe("the engine's own entry block", () => {
     expect(of("account_not_clean")).toEqual(["selling_only", "red", true, "account holds positions or orders kaibo didn't place"]);
     expect(of("reconcile_difference")).toEqual(["selling_only", "red", true, "books and broker disagree"]);
     expect(of("halted")).toEqual(["selling_only", "red", true, "a safety halt is in force"]);
-    expect(of("daily_stop")).toEqual(["selling_only", "red", true, "daily stop reached"]);
+    expect(of("daily_stop")).toEqual(["selling_only", "red", false, "daily stop reached"]); // it ends by itself with the session
   });
   it("the market filter: Holding, carried buys wait, and the tooltip says nothing else is blocked", () => {
     const x = s(run(), ov(beat({ state: "trading", ...book(), ...blocked("market_filter_off", "market filter off: trend_momentum (read at the close before 2026-11-24): carried buys on hold", "active") })));

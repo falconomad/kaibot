@@ -10,6 +10,8 @@ import { runDay } from "./lib/runday";
 import { meterLimits } from "./lib/endline";
 import { heroFacts } from "./lib/safetycards";
 import { levelsView } from "./lib/settingsview";
+import { decideWord } from "./lib/rule";
+import { nextClose } from "./lib/portfolioview";
 import { shellFacts } from "./lib/shellstate";
 import { holding, soldSince } from "./lib/startover";
 import { holdingsLine } from "./lib/stopfacts";
@@ -150,6 +152,16 @@ it("R5-APP-3: an end line that is switched off is never \"100% below its peak\":
   const seeds = [{ key: ["book", 7], data: BOOK }, { key: ["equity_series", 7], data: SERIES }, { key: ["trades", 7, 0], data: { rows: [], total: 0 } }, { key: ["md-sold", 7, 50], data: { rows: [] } }, { key: ["md-sold", 7, 200], data: { rows: [] } }];
   for (const [el, has] of [[<Results />, "End lineOff"], [<Positions />, off], [<Live />, "Below peak"]] as const) {
     await loadLow(); await mount(el, { ctx: ctxFor(ON, { overview: o, meters }), seeds }); await settle();
-    expect(page()).toContain(has); expect(page()).not.toMatch(/100% below|(ends|falls|Ends|at) ?100%/);
+    expect(document.body.innerHTML).not.toContain("ends at 100%"); expect(page()).toContain(has); expect(page()).not.toMatch(/100% below|(ends|falls|Ends|at) ?100%/);
   }
+});
+
+it("round 5, small remarks: one share, the decision's day once it is past, and a daily stop that ends by itself", () => {
+  const sell = (now: number, target: number) => nextClose([{ symbol: "V", action: "sell", sharesNow: now, sharesTarget: target, why: null, state: "planned", rule: "trend_momentum", fillsAt: null } as never]).rows[0].line;
+  expect([sell(1, 0), sell(2, 0), sell(3, 2)]).toEqual(["Sell all 1 share", "Sell all 2 shares", "Sell 1 share"]);
+  const next = { decide: "2026-12-15", send: "2026-12-16" }, say = (iso: string, state?: string) => decideWord(next, Date.parse(iso), { rules: { trend_momentum: { standing: { state, fill_session: "2026-12-16" } } } });
+  expect(say("2026-12-15T20:59:00Z")).toBe("kaibo decides"); expect(say("2026-12-15T21:01:00Z")).toBe("kaibo decides once the prices are in"); expect(say("2026-12-16T15:00:00Z", "due")).toBe("kaibo decided");
+  const now = Date.parse("2026-12-16T16:16:00Z"), stop = (more: object) => tradingState(ON, overLine("2026-12-16T16:15:55Z", more), undefined, now);
+  expect(stop({ halts_today: [{ ts: "2026-12-16T15:31:00Z", kind: "daily_stop", reason: "day -2%", run_id: 7, payload: null }] })).toMatchObject({ tone: "red", needsYou: false });
+  expect(stop({ halts_today: [{ ts: "2026-12-16T15:31:00Z", kind: "drift", reason: "x", run_id: 7, payload: null }] })).toMatchObject({ tone: "red", needsYou: true });
 });

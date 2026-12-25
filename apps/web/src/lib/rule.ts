@@ -6,7 +6,7 @@
 import { NAME } from "../brand/brand";
 import type { Level } from "./api";
 import { BOOK_LEVELS, LEVELS } from "./model";
-import { addDays, isTradingDay, OPEN_MIN, sendFromMin, sendUntilMin } from "./nyse";
+import { addDays, closeMin, isTradingDay, OPEN_MIN, sendFromMin, sendUntilMin } from "./nyse";
 import { clock, dateWord } from "./fmt";
 import { date, etAt, etInstant, obj, sessionBefore, str } from "./nextaction";
 
@@ -141,6 +141,12 @@ export function nextOrders(now: number, sessions: string[], multiDay: unknown, s
   const row = Object.values(obj(obj(multiDay)?.rules) ?? {}).map(obj).find((r) => r && r.retired !== true), told = date(row?.next_fill), st = obj(row?.standing), due = str(st?.state) === "due" ? date(st?.fill_session) : null;
   const et = etAt(now), send = told && [due, told].find((d) => d && (d > et.day || (d === et.day && et.min < sendUntilMin(d))));
   return send ? { decide: sessionBefore(send, sessions), send } : standard ? nextWeekly(now, sessions) : null;
+}
+/** Beside the decision's day: after that day's close it is taken once its orders are due, and waits for the prices until then. */
+export function decideWord(next: { decide: string; send: string }, now: number, multiDay: unknown): string {
+  const due = Object.values(obj(obj(multiDay)?.rules) ?? {}).some((r) => { const st = obj(obj(r)?.standing); return str(st?.state) === "due" && date(st?.fill_session) === next.send; });
+  const et = etAt(now), past = et.day > next.decide || (et.day === next.decide && et.min >= closeMin(next.decide));
+  return due ? `${NAME} decided` : past ? `${NAME} decides once the prices are in` : `${NAME} decides`;
 }
 /** The "Next" sentence that only repeats those two days. */
 export const SAYS_DAY = /^Next: (weekly orders|monthly orders|quarterly orders|orders every two weeks)/;

@@ -82,7 +82,7 @@ export function useResults(run: Run, overview: Overview | undefined, pick: Perio
     .reduce((a, o) => (o.side === "sell" ? { ...a, sold: a.sold + 1 } : { ...a, bought: a.bought + 1 }), { sold: 0, bought: 0 });
 
   const label: Record<PeriodKey, string> = { week: ps.find((p) => p.key === "week")?.name ?? "This week", month: "Month", run: `Since ${dm(runStart ?? all[0].session)}` };
-  return { ...base, state: "ready" as const, all, ps, key, period, fig, orders, soldLoading: soldQ.isLoading, /** null: not read, or the list may be cut */ sold: Array.isArray(soldQ.data) && sold.length < 200 ? sold : null, shownWeeks, line, nOrders, label,
+  return { ...base, state: "ready" as const, all, ps, key, period, fig, orders, soldLoading: soldQ.isLoading, /** null: not read, or the list may be cut */ sold: Array.isArray(soldQ.data) && sold.length < 200 ? sold : null, shownWeeks, /** for the chart */ line: off ? null : line, nOrders, label,
     /** "$24 ahead of the same amount in SPY." and SPY fully invested beside it */
     cmp, spyFull: `SPY fully invested: ${sp(fig.spyPct)}${gap ? ` · ${gap === 1 ? "1 day" : `${gap} days`} not known` : ""}.`,
     gapNote: gapText ? `${gapText}: the SPY figures above and the line in the chart are off by that day's move.` : null,

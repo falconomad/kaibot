@@ -152,7 +152,7 @@ export function nextClose(orders: NextOrder[], extra: Unfilled[] = [], today?: s
   const rows = orders.map((o) => {
     const d = o.sharesTarget - o.sharesNow;
     const what = o.sharesTarget === 0 ? `Sell all ${o.sharesNow}` : d > 0 ? `${o.sharesNow ? "Add" : "Buy"} ${d}` : `Sell ${-d}`;
-    const plan = `${what} share${Math.abs(d) === 1 && o.sharesTarget !== 0 ? "" : "s"}${o.why ? ` · ${d < 0 || o.sharesTarget === 0 ? reasonText(o.why) : buyText(o.why)}` : ""}`;
+    const plan = `${what} share${Math.abs(d) === 1 ? "" : "s"}${o.why ? ` · ${d < 0 || o.sharesTarget === 0 ? reasonText(o.why) : buyText(o.why)}` : ""}`;
     // #366: once the fill session is over a buy says where it stands: filled, carried, waiting or skipped (and why)
     const c = o.carry && o.carry.kind !== "order" ? buyStateText(o.carry) : null;
     return { key: `${o.rule}-${o.symbol}`, symbol: o.symbol,

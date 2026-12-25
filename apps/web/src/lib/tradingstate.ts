@@ -181,9 +181,9 @@ function stateNow(run: Run, o: Pick<Overview, "heartbeat" | "pending_commands" |
   // A `three_stops` halt is what paused the run: on a paused run rule 9 says it ("paused after three daily stops").
   // W4-04 (#1187): or the engine restarted after it and reports itself active with nothing blocking
   const open = halts.filter((h) => !haltCleared(h, events) && !endedByRestart(h, events, beat) && !(h.kind === "watchdog" && t(beat.ts) > t(h.ts)) && !(paused && h.kind === "three_stops"));
-  if (open.length) return { ...make("selling_only", `halt: ${cut(haltText(open[0]))}`, "red", true), halt: open[0] };
+  if (open.length) return { ...make("selling_only", `halt: ${cut(haltText(open[0]))}`, "red", open[0].kind !== "daily_stop"), halt: open[0] };
   if (d.halted === true && !(paused && halts.some((h) => h.kind === "three_stops")))
-    return make("selling_only", "halt: daily stop reached", "red", true);
+    return make("selling_only", "halt: daily stop reached", "red");
   if (d.account_clean === false) return make("selling_only", `account holds positions or orders ${NAME} didn't place`, "red", true);
   if (obj(d.reconcile)?.ok === false) return make("selling_only", "books and broker disagree", "red", true);
   const skew = [...(events ?? [])].filter((e) => e.type === "clock_skew").sort((a, b) => t(b.ts) - t(a.ts))[0];
@@ -215,7 +215,7 @@ function stateNow(run: Run, o: Pick<Overview, "heartbeat" | "pending_commands" |
     const out = eb.code === "market_filter_off" ? make("holding", words, "calm")
       : eb.code === "no_run" || eb.code === "run_not_running" ? make("holding", words, "calm")
       : eb.code === "paused" || eb.code === "command_selling" ? make("selling_only", words, "calm")
-      : RED_BLOCKS.includes(eb.code) ? make("selling_only", words, "red", true)
+      : RED_BLOCKS.includes(eb.code) ? make("selling_only", words, "red", eb.code !== "daily_stop")
       : make("selling_only", words, "warn", eb.code !== "positions_unread" && eb.code !== "unknown");
     return more ? { ...out, detail: more } : out;
   }
