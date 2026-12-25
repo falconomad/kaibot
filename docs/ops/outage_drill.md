@@ -51,7 +51,17 @@ What it does:
 7. Polls `kaibot.heartbeat` every 5 s with a read-only PostgREST select, using `SUPABASE_URL` and `SUPABASE_SERVICE_KEY` from the `.env`. The key goes to curl on stdin and is never printed or put on a command line.
 8. Prints the downtime (T0→T1), the recovery time (T1→healthy), and **PASS** (recovery < 300 s) or **FAIL**. Exit codes: 0 pass, 1 fail, 2 refused.
 
-After the drill the engine keeps running in the background. Follow it with `tail -f logs/engine.log` (Docker: `docker logs -f kaibot-engine`) and stop it as usual.
+**With the always-on service** ([always_on.md](always_on.md), the Mac's normal setup) launchd starts the engine again
+about a minute after the drill kills it. The drill sees that the service runs and starts nothing itself: it skips steps 5
+and 6 and measures from the kill (T0) to the first new healthy heartbeat, and says who started the engine. `--graceful`
+is refused then, because launchd may leave the engine off after a clean stop. The follow-up below is
+`./scripts/service.sh logs` then.
+
+**It is a FAIL, never a PASS**, when the drill cannot say what it measured (R2-OPS-3): outside the session the heartbeat
+never went stale after the stop, something else started an engine first, or its own start was refused. Records from before
+this change that were made with the service running may hold a recovery time that is too short.
+
+After the drill (without the service) the engine keeps running in the background. Follow it with `tail -f logs/engine.log` (Docker: `docker logs -f kaibot-engine`) and stop it as usual.
 
 The first drill after deploying S40 needs the engine to have been restarted once on the new code. Older engines don't send `account_clean` outside the session, so the pre-check refuses.
 
