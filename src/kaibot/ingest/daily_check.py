@@ -30,7 +30,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from kaibot.ingest.daily_bars import ADJUSTING_TYPES
+from kaibot.ingest.daily_bars import ADJUSTING_TYPES, SETTLING_SESSIONS
 from kaibot.ingest.daily_store import SCALE_TOL, DailyStore, _columns, table_factors
 
 ET = "America/New_York"
@@ -45,7 +45,6 @@ REL_TOL = 0.25  # ... and so is one below a quarter of the action's own size (la
 NOISE_K = 6.0
 NOISY = 0.005  # rounding noise that hides steps of 0.5%: the key cannot be verified
 SPLIT_TOL = 0.01
-FRESH_SESSIONS = 5  # Alpaca still corrects the volume of the newest sessions, and not in both of its series at once
 VERDICT_COLUMNS = ["key", "verdict", "sessions", "steps", "worst_step_pct", "split_basis_days", "noise_pct",
                    "first_step"]
 STEP_COLUMNS = ["key", "date", "class", "alpaca_factor", "table_factor"]
@@ -193,9 +192,10 @@ def check_adjustment(store: DailyStore, keys: Sequence[str] | None = None) -> tu
             sr = np.where((rv > 0) & (v > 0), v / rv / t_split[:, 0], np.nan)
         off = np.abs(sr - 1.0) > SPLIT_TOL
         # A late correction of the newest volumes is no split: a split also moves the price or stands in the table.
+        # Alpaca corrects them for days (`SETTLING_SESSIONS`), and not in both of its series at once (R1-QUANT-2).
         # Only for a key without any price step: one with a step is adjusted by Alpaca's volume factor
         # (`DailyPanel.adjusted`), which the corrected volume makes wrong. Not on a history of the newest bars only.
-        fresh = int(idx[-1]) + 1 - FRESH_SESSIONS
+        fresh = int(idx[-1]) + 1 - SETTLING_SESSIONS
         if fresh > int(idx[0]) and not len(big) and not (split[fresh:] != 1.0).any():
             off[fresh:] = False
         split_off = int(off.sum())
@@ -205,6 +205,14 @@ def check_adjustment(store: DailyStore, keys: Sequence[str] | None = None) -> tu
                          "split_basis_days": split_off, "noise_pct": round(noise * 100, 4),
                          "first_step": str(dates[idx[big[0] + 1]]) if len(big) else ""})
     return (pd.DataFrame(verdicts, columns=VERDICT_COLUMNS), pd.DataFrame(steps, columns=STEP_COLUMNS))
+
+
+def save_adjustment(store: DailyStore) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """`check_adjustment` of every key, written where `DailyStore.adjustment_report` reads it."""
+    verdicts, steps = check_adjustment(store)
+    _save(verdicts, store.root / "check" / "adjustment.csv")
+    _save(steps, store.root / "check" / "adjustment_steps.csv")
+    return verdicts, steps
 
 
 def _grid(x: np.ndarray) -> float:
@@ -294,9 +302,7 @@ def run_check(data_dir: str | Path, sample: Sequence[str] | None = None, extra: 
         say("Minute history against daily bars: nothing to compare (no minute files for the sample under "
             f"{data_dir / 'bars_1m'}).")
 
-    verdicts, steps = check_adjustment(store)
-    _save(verdicts, out / "adjustment.csv")
-    _save(steps, out / "adjustment_steps.csv")
+    verdicts, steps = save_adjustment(store)
     counts = verdicts["verdict"].value_counts().to_dict() if len(verdicts) else {}
     res["adjustment"] = counts
     say(f"Corporate-actions table against Alpaca's adjusted bars: {len(verdicts)} keys: "

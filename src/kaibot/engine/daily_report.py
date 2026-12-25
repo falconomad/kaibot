@@ -98,7 +98,9 @@ def load_store(data: Path, universe_file: Path, mode: str, start: str, end: str,
 
     `screen(symbols, stocks)` (the live daily path's integrity gate, #230; None in research): called with the keys
     the view will read and its stocks before anything is read; it may raise, and the stocks it returns may not be
-    bought (`Market.from_panel(exclude=...)`, as a disputed key's never-bought window)."""
+    bought (`Market.from_panel(exclude=...)`, as a disputed key's never-bought window). With `screen` the bundle also
+    says which stocks a split dispute alone keeps out of its last session (`notes["in_doubt"]`: key -> why): the live
+    path keeps a held one as it is instead of selling it as out of the ranking (audit loop, R1-QUANT-1)."""
     import yaml
 
     from kaibot.ingest.daily_store import DailyStore, read_once
@@ -159,6 +161,8 @@ def load_store(data: Path, universe_file: Path, mode: str, start: str, end: str,
     spins = mc.spin_off_records(actions)
     m = mc.Market.from_panel(panel, names, spy, member=member, terminal_returns=tr, disputed=bad, sectors=sectors,
                              exclude=exclude, spin_offs=spins)
+    if screen is not None:
+        m.notes["in_doubt"] = _in_doubt(m, set(bad) & set(names) - set(exclude), member, panel.dates)
     m.notes["sectors"] = {"from_universe_file": sum(s in sectors for s in names),
                           "own_sector": sum(s not in sectors for s in names)}
     if mode == "pit":
@@ -186,6 +190,17 @@ def load_store(data: Path, universe_file: Path, mode: str, start: str, end: str,
 
         info["hand_picked"] = {"tickers": list(tickers or []), "keys": names, "bias": BIAS_LABEL}
     return m, info
+
+
+def _in_doubt(m, disputed: set[str], member: np.ndarray | None, dates: np.ndarray) -> dict[str, str]:
+    """The `disputed` keys whose dispute window covers the last session of `m` -> why. `member`: the index membership
+    before the disputes (panel rows, `dates`; None: every stock); a stock that left the index is not in doubt."""
+    if m.member is None:
+        return {}
+    row = int(np.searchsorted(dates, m.raw.dates[-1]))
+    return {s: f"{s}: its share basis differs from Alpaca's adjusted prices (a split or volume in dispute)"
+            for s in sorted(disputed) if not m.member[-1, m.raw.col(s)]
+            and (member is None or member[row, m.raw.col(s)])}
 
 
 # ---------------------------------------------------------------- one account and its statistics

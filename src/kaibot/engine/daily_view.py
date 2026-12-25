@@ -133,7 +133,9 @@ class StoreLoader:
     integrity gate (kaibot.ingest.daily_integrity.StoreGate, #230): a structural error, a bad bar in SPY or a sector
     ETF, more than 1% of the stocks failing, or an unreadable file: StoreFailedCheck (no decision for any rule).
     Otherwise a stock with a bad bar is dropped from the evening's view (never bought; `data.dropped`, key ->
-    reason), and a rule that holds a dropped stock keeps it as it is and decides the rest (#1523). Live, a held company
+    reason), and a rule that holds a dropped stock keeps it as it is and decides the rest (#1523). A stock whose split
+    is in dispute on the view's last session is not in the ranking either; its prices are good, so it is named apart
+    (`data.notes["in_doubt"]`, symbol -> reason; audit loop, R1-QUANT-1). Live, a held company
     whose bars stop is the venue's business (Alpaca books a delisting), so the research runner's terminal closes
     are dropped. docs/ops/daily_bars.md says what to do when the gate trips.
 
@@ -446,6 +448,8 @@ def widen(data: DailyData, ms, sectors: Mapping[str, str], universe_sectors: Map
                 data.sector[t] = data.sector.pop(key)
             if key in data.dropped:
                 data.dropped[t] = data.dropped.pop(key)
+            if key in (doubt := data.notes.get("in_doubt") or {}):
+                doubt[t] = doubt.pop(key)
     data._col = {s: j for j, s in enumerate(data.symbols)}
     no_sector: list[str] = []
     for j in cols:

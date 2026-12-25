@@ -15,6 +15,7 @@ import pytest
 from daily_helpers import ET, NOW, FakeAlpaca, adjusted, bars, load_script, run, sessions
 
 from kaibot.ingest import daily_check as dc
+from kaibot.ingest.daily_bars import SETTLING_SESSIONS
 from kaibot.ingest.daily_store import DailyStore
 
 DAYS = sessions("2026-10-01")  # 1 Oct .. 11 Nov 2026: 30 sessions across the end of summer time (1 Nov)
@@ -212,7 +213,9 @@ def test_a_late_volume_correction_of_the_newest_session_is_no_split(tmp_path, al
 
     alpaca.add("LATE", raw, corrected(-1))
     alpaca.add("LASTF", raw, corrected(-5, 0.9))
-    alpaca.add("OLDER", raw, corrected(-6))  # older than the newest five: still reported
+    alpaca.add("SIXTH", raw, corrected(-6))  # R1-QUANT-2: corrections were seen up to six sessions back
+    alpaca.add("LASTS", raw, corrected(-SETTLING_SESSIONS))
+    alpaca.add("OLDER", raw, corrected(-SETTLING_SESSIONS - 1))  # older than the settling sessions: still reported
     # a real split on the newest session, known to Alpaca only, and one known to the table only
     cut = [dict(b) for b in raw]
     cut[-1].update({k: cut[-1][k] / 2 for k in ("o", "h", "l", "c", "vw")}, v=cut[-1]["v"] * 2)
@@ -224,11 +227,12 @@ def test_a_late_volume_correction_of_the_newest_session_is_no_split(tmp_path, al
     spun = adjusted(raw, other={DAYS[9]: 0.8})
     spun[-1]["v"] = spun[-1]["v"] * 1.057
     alpaca.add("SPUN", raw, spun)
-    v = dc.check_adjustment(stored(tmp_path, "LATE,LASTF,OLDER,REAL,TABLE,SPUN"))[0].set_index("key")
-    assert v["verdict"].to_dict() == {"LATE": "ok", "LASTF": "ok", "OLDER": "mismatch", "REAL": "mismatch",
-                                      "TABLE": "mismatch", "SPUN": "mismatch", "SPY": "ok"}
-    assert v["split_basis_days"].to_dict() == {"LATE": 0, "LASTF": 0, "OLDER": 1, "REAL": len(raw) - 1,
-                                               "TABLE": len(raw) - 1, "SPUN": 1, "SPY": 0}
+    v = dc.check_adjustment(stored(tmp_path, "LATE,LASTF,SIXTH,LASTS,OLDER,REAL,TABLE,SPUN"))[0].set_index("key")
+    assert v["verdict"].to_dict() == {"LATE": "ok", "LASTF": "ok", "SIXTH": "ok", "LASTS": "ok", "OLDER": "mismatch",
+                                      "REAL": "mismatch", "TABLE": "mismatch", "SPUN": "mismatch", "SPY": "ok"}
+    assert v["split_basis_days"].to_dict() == {
+        "LATE": 0, "LASTF": 0, "SIXTH": 0, "LASTS": 0, "OLDER": 1, "REAL": len(raw) - 1, "TABLE": len(raw) - 1,
+        "SPUN": 1, "SPY": 0}
 
 
 def test_a_history_of_only_a_few_new_bars_keeps_its_volume_difference(tmp_path, alpaca):
