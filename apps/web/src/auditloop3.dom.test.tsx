@@ -5,6 +5,8 @@ import { mount, reducedMotionOn, unmount } from "./a11y/dom";
 import { nextAction, sessionsFrom } from "./lib/nextaction";
 import { nextDecision, nextDecisionShort } from "./lib/nextdecision";
 import { nextWeekly } from "./lib/rule";
+import { safetyView } from "./lib/safetyview";
+import { UNKNOWN_STOPS } from "./lib/stopfacts";
 import { useLiveRun } from "./lib/commandstore";
 import { paperRun } from "./pages/testkit";
 import { InstallApp } from "./components/InstallApp";
@@ -101,6 +103,14 @@ it("R3-APP-3: on every hour of nine weeks with their holidays it is the Rule pag
     const text = say({ ...run3, standard: true }, t)!, want = new Date(`${page.send}T12:00:00Z`).getUTCDate();
     if (page.send === day) expect(text).toMatch(/today at|now, until/); else expect(text).toContain(` ${want} `);
   }
+});
+const view = (row: object, now = FRI) => { const h = { now: new Date(now).toISOString(), heartbeat: [{ process: "engine", ts: new Date().toISOString(), detail: fresh(row) }], halts: [], events: [], pending_commands: [], deadman: { armed: true, jobs: [], runs: [] } };
+  return safetyView({ h: h as never, dm: null, run: paperRun(), stops: UNKNOWN_STOPS, chip: { live: true, asleep: false, text: "Running", sub: "" }, lost: true }).decision!; };
+it("R3-APP-2: the last decision is one this run took, never an evening on which nothing was decided", () => {
+  const x = view({ last_decision: "2026-12-16", standing: { state: "met", decided: "2026-12-15", fill_session: "2026-12-16" } });
+  expect([x.line, x.rows[0].v]).toEqual(["Last: after the close of Tue 15 Dec", "after the close of Tue 15 Dec"]);
+  const none = view({});
+  expect(JSON.stringify([none.line, none.rows])).not.toContain("17 Dec"); expect(none.line).toBe("No decision of this run is known yet"); expect(none.rows[0].v).toBe("none known of this run yet");
 });
 it.each([[{ run_id: 1, profile: null }, true], [{ run_id: 1, profile: { kind: "guided" } }, true], [{ run_id: 1, profile: { kind: "custom" } }, undefined], [undefined, undefined]])("R3-APP-3: the frame marks a run of the standard rule, once that is read (%#)", async (rp, want) => {
   const run = paperRun({ id: 1 }), runs = [run]; let got: unknown = "none";
