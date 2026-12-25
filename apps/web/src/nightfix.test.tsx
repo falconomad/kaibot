@@ -1,7 +1,7 @@
 // Stakeholder, 18 Nov 2026 23:35 CET, after the first real trading day of the multi-day book:
 // 1. the pot read $95,000.00 · $0.00 all time · $0.00 today while 7 stocks were held (it summed closed trades);
 // 2. a red "7 stocks have no safety stop" for trend_momentum, a rule that has no per-stock stop by design;
-// 3. "Engine offline: nothing new trades" in amber at night, while the Mac is off on purpose.
+// 3. "Engine offline: nothing new trades" in amber at night, while the market is closed.
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
@@ -125,7 +125,7 @@ describe("2. the safety-stop alarm counts only positions meant to carry a broker
   });
 });
 
-describe("3. the engine at night is asleep, not offline", () => {
+describe("3. the engine off at night: calm, true, and no promise (the Mac is no longer shut down, 8 Dec 2026)", () => {
   const beat = (ts: string, state = "market_closed", next_open = "2026-11-19T09:30:00-05:00"): Heartbeat =>
     ({ process: "engine", ts, detail: { state, next_open } });
   const o = (b: Heartbeat) => overview({ heartbeat: [b] });
@@ -145,12 +145,14 @@ describe("3. the engine at night is asleep, not offline", () => {
     // an engine that died while trading: still market hours
     expect(marketHours(new Date("2026-11-19T15:00:00Z"), beat("2026-11-19T14:50:00Z", "trading", "2026-11-20T09:30:00-05:00"))).toBe(true);
   });
-  it("23:35 CET: asleep, starting at 13:45 Berlin time, in the viewer's time", () => {
+  it("23:35 CET and at the weekend: not running, the market is closed, and it must run before the open; never when it starts", () => {
     const c = engineClock(NIGHT, beat("2026-11-18T21:20:00Z"), "Europe/Berlin");
-    expect(c).toMatchObject({ kind: "asleep", text: "kaibo asleep · starts 13:45 (07:45 ET)" });
-    expect(engineClock(NIGHT, beat("2026-11-18T21:20:00Z"), "America/New_York").text).toBe("kaibo asleep · starts 07:45 ET");
-    // Friday night: Monday
-    expect(engineClock(new Date("2026-11-20T22:35:00Z"), beat("2026-11-20T21:20:00Z"), "Europe/Berlin").text).toBe("kaibo asleep · starts Mon 13:45 (07:45 ET)"); // Product, 12 Dec: with its zone
+    const OFF = { kind: "off", text: "kaibo is not running · the market is closed · it must run before the next open", wake: null };
+    expect(c).toEqual(OFF);
+    expect(engineClock(NIGHT, beat("2026-11-18T21:20:00Z"), "America/New_York")).toEqual(OFF);
+    // Friday night, and the evening after the close
+    expect(engineClock(new Date("2026-11-20T22:35:00Z"), beat("2026-11-20T21:20:00Z"), "Europe/Berlin")).toEqual(OFF);
+    expect(engineClock(new Date("2026-11-18T21:10:00Z"), beat("2026-11-18T20:00:00Z"), "Europe/Berlin")).toEqual(OFF);
   });
   it("offline during market hours is still the amber warning", () => {
     expect(engineClock(new Date("2026-11-19T15:00:00Z"), beat("2026-11-19T14:50:00Z", "trading"), "Europe/Berlin").kind).toBe("offline");
@@ -160,11 +162,12 @@ describe("3. the engine at night is asleep, not offline", () => {
     vi.useFakeTimers({ now: NIGHT });
     try {
       const chip = engineChip(o(b), run);
-      expect(chip).toMatchObject({ live: false, asleep: true, text: "kaibo asleep" });
+      expect(chip).toMatchObject({ live: false, asleep: true, text: "Not running", sub: "market closed", dot: "var(--text-3)" });
       const html = inRouter(<HomeStatus run={run} overview={o(b)} engineLive={false} engine={chip} book={undefined} risk={{ severity: "ok", items: [] }} />);
-      expect(html).toMatch(/class="status-row neutral"[^>]*>.*?<b>The engine is asleep<\/b><span class="muted">kaibo asleep · starts /);
+      expect(html).toMatch(/class="status-row neutral"[^>]*>.*?<b>kaibo is not running<\/b><span class="muted">kaibo is not running · the market is closed · it must run before the next open/);
       expect(html).not.toContain("status-row warn");
       expect(text(html)).not.toMatch(/nothing new trades/);
+      expect(html).not.toMatch(/asleep|starts|13:00|expected/i);
     } finally { vi.useRealTimers(); }
   });
   it("the chip's small line: the host alone while it runs (no ticking age, 23 Nov 2026); the shared freshness when offline (#604)", () => {

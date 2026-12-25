@@ -1,7 +1,7 @@
 // #1984, #1999: on the phone too every command names the run on the screen (migrations 0110, 0111), and a refusal because of
 // the run is said in plain words, with the runs read again. The rules themselves: apps/web/src/runname.dom.test.tsx.
 import { QueryClient } from "@tanstack/react-query";
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { Controls } from "../safety/Controls";
 import { StandIn } from "../safety/StandIn";
 import { RUN, overview } from "../testkit/fixtures";
@@ -27,6 +27,18 @@ test("refused for its run: plain words, the runs are read again, a new key for t
   expect(asked).toHaveBeenCalledWith({ queryKey: ["runs"] });
   await fireEvent.press(screen.getByTestId("stand-in-pause")); await waitFor(() => expect(command).toHaveBeenCalledTimes(2));
   expect(command.mock.calls[1][2]).not.toBe(command.mock.calls[0][2]);
+});
+test("what stands in for them, refused while the runs can't be read: its question closes, and the next one is for the run in progress now", async () => {
+  const frame = makeFrame(), p = await draw(<StandIn run={RUN} retry={jest.fn()} />, { frame });
+  p.qc.setQueryData(["runs"], [RUN]); await act(async () => { await p.qc.fetchQuery({ queryKey: ["runs"], queryFn: async () => { throw new Error("down"); }, retry: false, staleTime: 0 }).catch(() => {}); });
+  command.mockRejectedValueOnce(no("run_changed"));
+  await fireEvent.press(screen.getByTestId("stand-in-sell")); await fireEvent.press(await screen.findByTestId("stand-in-confirm"));
+  expect(await screen.findByText(/ was not carried out: that run is no longer in progress\. /)).toBeTruthy();
+  await waitFor(() => expect(screen.queryByTestId("stand-in-confirm")).toBeNull());
+  await fireEvent.press(screen.getByTestId("stand-in-sell"));
+  expect(await screen.findByText(/^This ends the run in progress now\./)).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("stand-in-confirm"));
+  await waitFor(() => expect(command.mock.calls.map((c) => c[1])).toEqual([{ expected_run: RUN.id }, {}]));
 });
 test("the engine refuses the sale later: the page that sent it says so", async () => {
   result.mockResolvedValue({ state: "refused", kind: "flatten_and_stop", reason: "too_old" });

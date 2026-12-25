@@ -30,7 +30,7 @@ export function useLevelChange({ run, overview, offline, onSent }: { run: Run; o
   const via = levelChangeVia(rp.data);
   const reload = () => { for (const queryKey of [PK.run(run.id), ["overview"], ["runs"]]) void qc.invalidateQueries({ queryKey }); };
   // the engine looks at the run again when it takes the command: its no takes the place of the receipt
-  const { no } = useOutcome(sent && sent.key && sent.doneAt === null ? { key: sent.key, at: sent.at } : null);
+  const { no } = useOutcome(sent && sent.key && sent.doneAt === null ? { key: sent.key, at: sent.at } : null, run.id);
   const cmd = useMutation({
     mutationFn: async (level: Level) => {
       // the run's profile may still be loading: ask before choosing the way, never send set_level past a profile

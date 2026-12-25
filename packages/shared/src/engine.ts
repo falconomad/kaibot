@@ -53,7 +53,7 @@ export function engineState(o: Pick<Overview, "heartbeat"> | undefined, run: Pic
     const c = engineClock(now, beat);
     if (c.kind === "late") return { tone: "stale", text: "Engine late", sub: `expected since ${c.wake}`, live: false, asleep: false, note: c.text, late: true };
     if (c.kind !== "offline")
-      return { tone: "quiet", text: c.kind === "asleep" ? "Engine asleep" : "Engine off", sub: c.wake ? `starts ${c.wake}` : "market closed",
+      return { tone: "quiet", text: "Engine off", sub: "market closed",
         live: false, asleep: true, note: c.text };
     const fresh = freshness(Date.parse(beat.ts), EVERY.heartbeat, now.getTime());
     const host = hostOf(beat.detail) ?? undefined;

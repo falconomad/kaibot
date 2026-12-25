@@ -36,10 +36,15 @@ export function nextOpen(now: Date, beat?: Heartbeat | null): { iso: string | nu
 const nyDay = (d: Date) => { const p = nyParts(d); return `${p.year}-${p.month}-${p.day}`; };
 
 /** Which run the two controls act on, in front of them on Safety: always said, by its name (W10-1). `viewed`: the run the other
- *  pages show, when it is another one. `unread`: the list of runs could not be read again, so a newer run may be in its place. */
+ *  pages show, when it is another one. */
 type Named = { id: number; label?: string | null };
 export const runName = (r: Named) => r.label ?? `Run ${r.id}`;
-export const UNREAD_RUN = "Your runs couldn't be read again. If a new run has started since, they act on that one.";
+/** The list of runs could not be read again, so a newer run may be in progress. The sale and Resume name their run and are refused
+ *  for another one (migration 0110); a pause acts on whatever run is in progress. In front of the controls, and in the sale's question. */
+export const unreadRun = (run: Named) => `Your runs couldn't be read again. If a new run has started since, Pause buying acts on that one, but Resume buying and Sell everything are only for ${runName(run)}.`;
+export const unreadSale = (run: Named) => `Your runs couldn't be read again. This sale is only for ${runName(run)}: if a new run has started since, nothing is sold and this page tells you.`;
+/** A command was refused because this run is over, and the list still can't be read (lib/rungone.ts): over what stands in then. */
+export const goneRun = (run: Named) => `Your command for ${runName(run)} was not carried out: that run is no longer in progress. Your runs couldn't be read again, so these two controls are for the run in progress now.`;
 export const controlsFor = (run: Named & { status: string }, viewed?: Named | null) =>
   `For ${runName(run)}, ${run.status === "scheduled" ? "the run that starts next" : "the run in progress"}.${viewed && viewed.id !== run.id ? ` The other pages show ${runName(viewed)}.` : ""}`;
 /** In place of the controls. */
@@ -55,7 +60,7 @@ export interface FlattenWords { title: string; what: string; when: string; ends:
  *  after the close the count is from (lib/startover tradedSince), so no exact count is promised; `started` the run's first
  *  session; `state`: whether kaibo can send an order at all now (lib/tradingstate; audit 8, W8-3), so "now" is promised
  *  only then: a halt of new buys and a pause still sell; `zone` for tests. */
-export function flattenWords(o: { newRun?: boolean; /** the run's name */ name?: string; stocks: number | null; value: number | null; unread?: boolean; since?: boolean; started: string | null; now: Date; beat?: Heartbeat | null; state?: Pick<TradingState, "kind" | "tone"> | null; zone?: string }): FlattenWords {
+export function flattenWords(o: { newRun?: boolean; /** the run's name */ name?: string; stocks: number | null; value: number | null; unread?: boolean; since?: boolean; started: string | null; now: Date; beat?: Heartbeat | null; state?: Pick<TradingState, "kind"> | null; zone?: string }): FlattenWords {
   const { stocks, value } = o;
   const money = (v: number) => `$${Math.round(v).toLocaleString("en-US")}`;
   const what = stocks === null && o.unread ? `${NAME} can't read the holdings right now. It will still sell everything it holds.`
@@ -67,8 +72,8 @@ export function flattenWords(o: { newRun?: boolean; /** the run's name */ name?:
   if (stocks !== 0 || o.since) {
     const k = o.state?.kind, told = o.beat?.detail, open = marketOpen(o.now) && !(told?.state === "market_closed" && Date.parse(told.next_open ?? "") > o.now.getTime());
     if (k === "stopped") when = `${NAME} is stopped and can send no order now, not even a sale. The orders wait until it can trade again and the market is open.`;
-    // asleep while the market is closed is its normal night: it is back before the open
-    else if (k === "not_running" && (open || o.state?.tone !== "calm")) when = `${NAME} is not running now. The orders wait, and go out once it runs and the market is open.`;
+    // also with the market closed: nothing says that it is back before the open
+    else if (k === "not_running") when = `${NAME} is not running now. The orders wait, and go out once it runs and the market is open.`;
     else if (k === "offline" || k === "unknown") when = CANT_TELL;
     else if (open) when = "The market is open: the orders go out now, within about 10 seconds.";
     else {

@@ -16,7 +16,8 @@ import { commandText } from "./explain";
 import { day } from "./fmt";
 import { LEVELS } from "./model";
 import { runRefused } from "./runname";
-import { refusedWords } from "./runrefusal";
+import { isBefore, refusedWords } from "./runrefusal";
+import { noteRefused, noteRunGone } from "./rungone";
 import { serverNow } from "./serverclock";
 import { holding, tradedSince } from "./startover";
 import { tradingState } from "./tradingstate";
@@ -37,7 +38,7 @@ export const movedText = (run: Run) => `Another run is on the screen now (${runN
 export const endedText = (run: Run) => `This run has ${run.status}${run.end_reason ? `: ${run.end_reason}` : ""}. Start a new paper run under Settings › Runs and profiles.`;
 
 /** W10-7: only an answer of the server says that a command was not taken; a lost connection says nothing about it. */
-export const commandFailed = (e: unknown) => refusedWords(e) ?? (refusedBy(e) ? `${couldNot("The command was refused", e)} Nothing was sent to the engine.`
+export const commandFailed = (e: unknown, /** it named an older run than the one shown now */ before = false) => refusedWords(e, before) ?? (refusedBy(e) ? `${couldNot("The command was refused", e)} Nothing was sent to the engine.`
   : "No answer to the command: it may have arrived. Check the state shown here. You can try again: a second try of the same command is queued once.");
 
 /** What the controls work with before the overview has answered, or when it did not (#1974). */
@@ -62,15 +63,16 @@ export function useControls(run: Run, read: Overview | undefined, dbDown = false
   const held = book.data ? holding(book.data) : null;
   const reload = () => { void qc.invalidateQueries({ queryKey: ["overview"] }); void qc.invalidateQueries({ queryKey: ["runs"] }); };
   const cmd = useMutation({
-    mutationFn: ({ kind }: { kind: Kind }) => c.send(kind, (key, payload) => api.command(kind, payload, key)),
+    mutationFn: ({ kind }: { kind: Kind; /** the run it was asked for */ run: number }) => c.send(kind, (key, payload) => api.command(kind, payload, key)),
     onSuccess: (sent) => { if (!sent) return; setConfirm(false); reload(); },
-    onError: (e) => { if (runRefused(e)) reload(); },
+    onError: (e, x) => { noteRefused(qc, e, x.run); if (runRefused(e)) reload(); },
   });
   // the engine looks at the run again when it takes the command: its no is said here too, and the button is free again
-  const { went, engineSaidNo, heard } = c, later = useOutcome(went), final = later.no !== null || later.other !== null;
+  const { went, engineSaidNo, heard } = c, later = useOutcome(went, run.id), final = later.no !== null || later.other !== null;
   useEffect(() => {
     if (!went || !final) return;
     if (later.no !== null) engineSaidNo(went.key);
+    if (later.changed) noteRunGone(qc, run.id);
     void qc.invalidateQueries({ queryKey: ["overview"] }); void qc.invalidateQueries({ queryKey: ["runs"] });
     return () => heard(went.key); // said until the next command, or until the page is left
   }, [went, final]); // eslint-disable-line react-hooks/exhaustive-deps -- once for each command
@@ -81,7 +83,7 @@ export function useControls(run: Run, read: Overview | undefined, dbDown = false
   const send = (kind: Kind | null) => {
     if (!kind || busy || out.current) return;
     out.current = true;
-    cmd.mutateAsync({ kind }).catch(() => { /* said from cmd.error */ }).finally(() => { out.current = false; });
+    cmd.mutateAsync({ kind, run: run.id }).catch(() => { /* said from cmd.error */ }).finally(() => { out.current = false; });
   };
   // the overview is read more often than the list of runs: a pause from another device, or the run's end, is asked for at
   // once instead of within a minute (W8-12)
@@ -146,7 +148,7 @@ export function useControls(run: Run, read: Overview | undefined, dbDown = false
       state: tradingState(run, overview, qc.getQueryData<Health>(["health"])?.events, serverNow(), globalThis.navigator?.onLine !== false, blind() ? NaN : null) }),
     sellEverything: () => send("flatten_and_stop"),
     levelLine: plan.next ? `${LEVELS[plan.current ?? "balanced"].name} today; ${LEVELS[plan.next.level].name} from ${day(plan.next.from_session)}.` : null,
-    error: cmd.isError && !arrived ? said(cmd.error, commandFailed(cmd.error)) : later.no,
+    error: cmd.isError && !arrived ? said(cmd.error, commandFailed(cmd.error, isBefore(cmd.variables.run, run.id))) : later.no,
     waitingFor: others.length ? `Waiting for the engine: ${others.map((p) => commandText(p.kind)).join(", ")}` : null,
   };
 }

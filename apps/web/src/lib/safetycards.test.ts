@@ -14,7 +14,7 @@ const RUN = { id: 7, kind: "paper", status: "running", started_on: "2026-12-11",
 const GOOD = { state: "managing", lease: "held", trading_state: "active", entry_block: null, account_clean: true, reconcile: { ok: true, ts: ago(20), diffs: [] },
   halts: { state: "ok", known: true, last_read: ago(40), halted: 2, skipped: 0 }, multi_day: { book: "open", rules: { trend_momentum: { standing: { state: "sent", fill_session: "2026-12-16" } } } } };
 const READY = { ready: true, problems: [], keys: { verdict: "ok" }, jobs: [], active_jobs: 2, expected_jobs: 2, runs: [{ status: "succeeded", message: "", start: ago(50) }] } as DeadmanState;
-const chipOf = (o: Partial<{ live: boolean; asleep: boolean; journal: boolean; checking: boolean; sub: string }> = {}) => ({ live: true, asleep: false, text: "Running", sub: "mac", note: "", ...o });
+const chipOf = (o: Partial<{ live: boolean; asleep: boolean; journal: boolean; checking: boolean; text: string; sub: string }> = {}) => ({ live: true, asleep: false, text: "Running", sub: "mac", note: "", ...o });
 interface Case { unsure?: boolean; detail?: Record<string, unknown>; run?: Partial<Run>; chip?: Parameters<typeof chipOf>[0]; age?: number; link?: Link; red?: string[]; warn?: string[]; halts?: unknown[]; guard?: { age: number; state?: string } | null; dm?: DeadmanState | null; noDm?: boolean; dmFailed?: boolean; netsOff?: string[] | null; netsFailed?: boolean }
 function page(c: Case = {}) {
   const run = { ...RUN, ...c.run } as Run, chip = chipOf(c.chip), beat = { process: "engine", ts: ago(c.age ?? 4), detail: { ...GOOD, ...c.detail } } as unknown as Heartbeat;
@@ -26,7 +26,7 @@ function page(c: Case = {}) {
   const v = safetyView({ h, dm, run, stops: UNKNOWN_STOPS, chip: chip as never });
   const rows = checkRows({ checks: v.checks, dead: v.dead, dm, dmFailed: !!c.dmFailed, engine: beat, guard: guard[0], recon: v.recon, lastRead: haltFeedFrom(beat.detail)?.lastRead ?? null, chip, lost,
     netsOff: c.netsOff === undefined ? [] : c.netsOff, netsFailed: !!c.netsFailed });
-  return { hero, rows, facts: heroFacts({ unsure: c.unsure, run, chip, beat, lost, tone: hero.tone }), row: (k: string) => rows.find((r) => r.key === k)! };
+  return { view: v, hero, rows, facts: heroFacts({ unsure: c.unsure, run, chip, beat, lost, tone: hero.tone }), row: (k: string) => rows.find((r) => r.key === k)! };
 }
 
 describe("the status card", () => {
@@ -50,7 +50,7 @@ describe("the status card", () => {
   it("a failed price check is an amber 'No new buys', not a halt", () => {
     expect(page({ detail: { trading_state: "reducing_only", entry_block: "data_check" } }).hero).toMatchObject({ tone: "amber", title: "No new buys", line: "Daily prices failed a check. kaibo still sells." });
   });
-  it("paused, journal, ended, checking, heads up, asleep", () => {
+  it("paused, journal, ended, checking, heads up, off at night", () => {
     // #2119: a resume that may still apply takes the certainty away, never a red state
     const doubt = page({ unsure: true, run: { status: "paused" }, warn: ["Buying paused"] });
     expect(doubt.hero).toMatchObject({ tone: "amber", title: "Not known yet", line: "A resume was asked for: buying may be paused or on. kaibo still sells." });
@@ -61,8 +61,16 @@ describe("the status card", () => {
     expect(page({ run: { status: "stopped" } as never }).hero).toMatchObject({ tone: "grey", title: "Run ended" });
     expect(page({ chip: { live: false, asleep: true, checking: true } }).hero).toMatchObject({ tone: "grey", title: "Checking" });
     expect(page({ warn: ["Close to the daily stop"] }).hero).toMatchObject({ tone: "amber", title: "Heads up", line: "Close to the daily stop." });
-    const night = page({ age: 9000, chip: { live: false, asleep: true, sub: "starts 13:45" } }).hero;
-    expect(night).toMatchObject({ tone: "green", title: "All good", line: "kaibo is off while the market is closed; it starts 13:45.", sells: false });
+    const night = page({ age: 9000, chip: { live: false, asleep: true, sub: "market closed" } }).hero;
+    expect(night).toMatchObject({ tone: "green", title: "Not running", line: "The market is closed; kaibo must run before the next open.", sells: false });
+    expect(page({ age: 9000, run: { status: "paused" }, chip: { live: false, asleep: true } }).hero).toMatchObject({ tone: "amber", title: "Buying paused", line: "kaibo is not running. The market is closed; it must run before the next open." });
+  });
+  it("off at night, the backup guard too: grey, true words, and nothing is called expected", () => {
+    const p = page({ age: 9000, guard: { age: 9000 }, chip: { live: false, asleep: true, text: "Not running", sub: "market closed" } });
+    expect(p.view.checks.find((c) => c.key === "guard")!.text[1].t).toBe("It runs on the same Mac as kaibo and is not running either. The market is closed, so nothing trades now. Both must run before the next open.");
+    expect(p.rows.find((r) => r.key === "guard")).toMatchObject({ sub: "kaibo is not running either", state: { tone: "grey", word: "Not running" } });
+    expect(checkTally(p.rows).text).toContain("1 not running");
+    expect(p.view.checks.find((c) => c.key === "engine")!.line).toBe("Not running · market closed");
   });
   it("a block that is not reported is grey, never 'all good'", () => {
     const detail = { trading_state: undefined, entry_block: undefined }; const d = { ...GOOD, ...detail } as Record<string, unknown>; delete d.entry_block; delete d.trading_state;

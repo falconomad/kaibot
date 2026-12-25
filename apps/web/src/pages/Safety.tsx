@@ -38,6 +38,7 @@ import { LOADING_FIGURES, NET_OFF, UNKNOWN_HOLDINGS, UNREAD, checkTally, pauseCa
 import { newestBeats } from "../lib/engineseen";
 import { healthLink, pageFacts, unsureItems } from "../lib/safetypage";
 import { usePauseUnsure } from "../lib/commandstore";
+import { useRunGone } from "../lib/rungone";
 import { LEVELS } from "../lib/model";
 import { type ShadowFailing } from "../lib/haltfeed";
 import { macNotes } from "../lib/macreport";
@@ -45,7 +46,7 @@ import { KIND_TONE, NEWS, NO_RECON, PROC, budgetView, eventDetail, eventText, fa
 export { SAFETY_NET_TEXT, WATCHDOG_TEXT, procState, shortHost } from "../lib/safetyview";
 import { Controls } from "./Controls";
 import { SafetyFallback } from "../components/SafetyFallback";
-import { MAYBE_LIVE_RUN, NO_LIVE_RUN, UNREAD_RUN, controlsFor } from "../lib/controlwords";
+import { MAYBE_LIVE_RUN, NO_LIVE_RUN, controlsFor, goneRun, unreadRun } from "../lib/controlwords";
 
 function Proc({ h }: { h: Heartbeat }) {
   const p = procView(h);
@@ -149,7 +150,7 @@ export function Health() {
   const [sheet, setSheet] = useState<string | null>(null), [tech, setTech] = useState(false);
   const qc = useQueryClient(), unsure = usePauseUnsure(run, overview ?? null, qc.getQueryState(["overview", run.id])?.dataUpdatedAt ?? 0);
   const risk = found && unsure ? { ...found, items: unsureItems(found.items) } : found, [asking, setAsking] = useState(false); // a question is open in what stands in for the controls
-  const eager = useContext(FoldsEager);
+  const eager = useContext(FoldsEager), gone = useRunGone(run);
   const openBooks = (ev: { preventDefault(): void }) => { ev.preventDefault(); setSheet("books"); };
   const live = paper && ["scheduled", "running", "paused"].includes(run.status), loading = !q.data && !q.isError;
   const seen = healthLink(link, q.isError, q.error, !!overview), h0 = q.data && { ...q.data, heartbeat: Array.isArray(q.data.heartbeat) ? newestBeats(q.data.heartbeat, overview?.heartbeat) : q.data.heartbeat };
@@ -191,9 +192,9 @@ export function Health() {
         {lag && <FreshNote f={lag} what="Figures" />}
       </div>
       {/* the controls stand here in every state: Pause buying and Sell everything never wait for an answer (#1971, #1974) */}
-      <div className="safety-controls">{asking || (!live && runsUnread) ? <SafetyFallback text={MAYBE_LIVE_RUN} retry={() => { void qc.invalidateQueries({ queryKey: ["runs"] }); }} onHeld={setAsking} />
+      <div className="safety-controls">{asking || gone || (!live && runsUnread) ? <SafetyFallback text={gone ? goneRun(run) : MAYBE_LIVE_RUN} retry={() => { void qc.invalidateQueries({ queryKey: ["runs"] }); }} onHeld={setAsking} />
         : !live ? <p className="ctl-cap">{NO_LIVE_RUN}</p> : <>
-        <p className="ctl-cap">{controlsFor(run, viewed)}{runsUnread && <span className="warn-text"> {UNREAD_RUN}</span>}</p>
+        <p className="ctl-cap">{controlsFor(run, viewed)}{runsUnread && <span className="warn-text"> {unreadRun(run)}</span>}</p>
         <Controls unread={runsUnread} run={run} overview={overview} dbDown={link?.dbDown} caption={pauseCaption(!!hero?.sells, !hero || !!chip?.live, seen, lost)} />
         {!overview && (overviewError ? <><ErrorState compact what="The run's figures" error={overviewError} retry={retryOverview} /><p className="muted" style={{ margin: 0 }}>{UNKNOWN_HOLDINGS}</p></>
           : <p className="sr-only" role="status">{LOADING_FIGURES}</p>)}</>}</div>

@@ -61,14 +61,14 @@ describe("W9-2: a hold or late prices in force: amber, never 'all good'", () => 
     expect(tradingLine(s)).toBe(`Heads up — the next decision waits for ${what}`);
     expect([s.tone, s.needsYou, LABEL_TINY[s.kind]]).toEqual(["warn", false, "Heads up"]);
   });
-  it("in every calm state: the send window, the market filter, after the close, asleep", () => {
+  it("in every calm state: the send window, the market filter, after the close, off at night", () => {
     const late = { data_late: HELD }, wait = "the next decision waits for your check of the daily prices";
     expect(tradingLine(line(detail(DUE, {}, late), ny("2026-12-23", "15:52")))).toBe(`Heads up — orders are going out now; the daily prices wait for your check`);
     expect(tradingLine(line(detail(MET, { entry_block: "market_filter_off" }, late), NOON))).toBe(`Heads up — market filter off; ${wait}`);
     expect(tradingLine(line(detail(MET, { state: "market_closed" }, late), ny("2026-12-23", "17:00")))).toBe(`Heads up — ${wait}`);
     const night = line(detail(MET, { state: "stopped" }, late), ny("2026-12-23", "22:00"), RUN, 9000);
     expect(night.kind).toBe("heads_up");
-    expect(night.reason).toMatch(/^asleep · starts .*; the next decision waits/);
+    expect(night.reason).toMatch(/^not running · market closed · must run before the next open; the next decision waits/);
   });
   it("a red state, a pause and an ended run keep their own words; without a hold nothing changes", () => {
     expect(line(detail(MET, { account_clean: false }, { data_late: HELD }), NOON).kind).toBe("selling_only");
@@ -76,9 +76,9 @@ describe("W9-2: a hold or late prices in force: amber, never 'all good'", () => 
     expect(line(detail(MET, {}, { data_late: HELD, book: "ended" }), NOON).kind).toBe("selling_only");
     expect(tradingLine(line(detail(MET), NOON))).toBe("Running — nothing blocks new buys");
   });
-  it("Safety's card says it too, awake and asleep", () => {
+  it("Safety's card says it too, running and off at night", () => {
     for (const [d, now, chip, age] of [[detail(MET, {}, { data_late: HELD }), NOON, { live: true, asleep: false, sub: "" }, 5],
-      [detail(MET, { state: "stopped" }, { data_late: HELD }), ny("2026-12-23", "22:00"), { live: false, asleep: true, sub: "starts 13:45" }, 9000]] as const) {
+      [detail(MET, { state: "stopped" }, { data_late: HELD }), ny("2026-12-23", "22:00"), { live: false, asleep: true, sub: "market closed" }, 9000]] as const) {
       const hero = heroView({ run: RUN, chip, ts: line(d, now, RUN, age), beat: beat(d, now, age), lost: false, red: [], warn: [] });
       expect(hero).toMatchObject({ tone: "amber", title: "Heads up" });
       expect(hero.line).toContain("he next decision waits for your check of the daily prices.");

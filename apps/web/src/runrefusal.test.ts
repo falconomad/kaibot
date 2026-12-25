@@ -27,9 +27,16 @@ const WORDS: [string, string][] = [
 describe("the refusals", () => {
   it.each(WORDS)("%s is one plain sentence, the same from the server and from the engine, never its code", (hint, words) => {
     expect(commandFailed(no(hint))).toBe(words);
-    expect(outcomeOf({ state: "refused", reason: hint })).toEqual({ settled: true, no: words, other: null });
+    expect(outcomeOf({ state: "refused", reason: hint })).toEqual({ settled: true, no: words, other: null, ...(hint === "run_changed" ? { changed: true } : {}) });
     expect(profileErrorWords(no(hint))).toBe(whyRefused(hint));
     expect(words).not.toMatch(/KB412|_|server words/);
+  });
+  it("another run is in progress and the screen shows it by now: the words are for the run the command named", () => {
+    const BEFORE = "Not done: this was for the run before the one shown now, and that run is over. Press again if you want it for this run.", r = { state: "refused", reason: "run_changed", expected_run: 5 } as const;
+    expect(outcomeOf(r, 6).no).toBe(BEFORE); expect(commandFailed(no("run_changed"), true)).toBe(BEFORE);
+    // the run on the screen is still the one it named, or an older one (an old list): not that sentence
+    for (const shown of [5, 4, undefined]) expect(outcomeOf(r, shown).no).toBe(WORDS[0][1]);
+    expect(outcomeOf({ ...r, reason: "too_old" }, 6).no).toBe(WORDS[4][1]);
   });
   it("anything else keeps its own words", () => {
     expect(refusedWords(new Error("boom"))).toBeNull();
