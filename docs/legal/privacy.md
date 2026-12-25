@@ -1,6 +1,6 @@
 ## Who is responsible
 
-The person who invited you. kaibo is their private project, and only they send invites. You reach them the way they reached you.
+The person who invited you (“we”). kaibo is their private project, and only they send invites. You reach us the way they reached you. If nobody invited you, we keep nothing about you except the technical logs below.
 
 ## What we keep, and why
 
@@ -10,7 +10,7 @@ The person who invited you. kaibo is their private project, and only they send i
 - If you never confirm your email, the unfinished account and its agreement are deleted within days after the invite ends.
 - Your last sign-in and your open sessions, with IP address and browser type, to keep you signed in and to notice misuse. Our legitimate interest: a secure service, Art. 6 (1) f GDPR. Kept until the session ends or your account is deleted.
 - A list of when accounts were made and deleted, by a random number, without name or email. Our legitimate interest: noticing an account nobody should have made, Art. 6 (1) f GDPR. It stays, but once your agreement is deleted the number no longer leads to you.
-- Technical logs, including your IP address, to find faults and attacks. Our legitimate interest: a secure and working service, Art. 6 (1) f GDPR. We can look at them for up to one day. The companies below may keep some longer to protect their own systems.
+- Technical logs, including your IP address, to find faults and attacks. Our legitimate interest: a secure and working service, Art. 6 (1) f GDPR. We can look at them for up to one day. The companies below may keep some for as long as their own security rules require.
 - Backups hold copies of this, except sessions and technical logs. Our legitimate interest: repairing kaibo after a failure, Art. 6 (1) f GDPR. A deleted entry normally leaves the last backup within six weeks: we delete a copy after about ten days, and iCloud can hold deleted files for 30 more. It can take longer if the backup computer is off.
 
 ## You can object
@@ -28,7 +28,7 @@ No ads, no tracking, no selling of data. No automated decision with legal or sim
 - Apple keeps our backups in iCloud Drive. They are encrypted before they get there, and Apple does not have the key.
 - Anthropic, a US company, makes the AI assistant that helps us build and repair kaibo. The assistant can reach the database. We do not ask it to look at your data, but it may see some while it works.
 
-Apple’s company for iCloud here is in Ireland and belongs to a US company. So access from Singapore and the US cannot be ruled out. Our terms with Supabase contain the EU’s standard contractual clauses. Vercel is certified under the EU-US Data Privacy Framework. Anthropic serves Europe through its company in Ireland, which says it relies on decisions of the EU Commission and on the same clauses. Ask us if you want a copy of these safeguards.
+Apple’s company for iCloud here is in Ireland and belongs to a US company. So access from Singapore and the US cannot be ruled out. Our terms with Supabase contain the EU’s standard contractual clauses. Vercel is certified under the EU-US Data Privacy Framework. Anthropic serves Europe through its company in Ireland, which says it relies on decisions of the EU Commission and on the same clauses. Ask us for a copy of the clauses.
 
 ## On your device
 

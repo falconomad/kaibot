@@ -16,8 +16,9 @@ The database part and the script below arrive with migration 0122, in a later pu
   see; editing these files changes nothing until a new version is published.
 - **No name, address or email** (owner, 26 Dec 2026: "agreements can still show but without these details"). Both texts
   point to "the person who invited you", which is true because only the owner can send an invite (migration 0048), and an
-  invited person already knows who that is (GDPR Art. 13 (4), 14 (5) a; proving it is the owner's part). **This does not
-  carry strangers**: before inviting anyone who doesn't know the owner, or opening sign-up, the first section of both
+  invited person already knows who that is (GDPR Art. 13 (4), 14 (5) a; proving it is the owner's part, so they must know how to
+  reach the owner too, and be told if that changes). **Accepted gap:** someone who opens the sign-in page without an
+  invite leaves an IP address in the logs and is not told by name who is responsible. **This does not carry strangers**: before inviting anyone who doesn't know the owner, or opening sign-up, the first section of both
   texts needs the full name, postal address and email (GDPR Art. 13 (1) a; for a business-like site DDG section 5).
   Write them as `{{operator}}` and `{{contact}}` here; the script fills them in and the values never enter this repository.
 - **The texts fit people who only watch**: no pot, totals only, no stock names. Any of those, real money or a price
@@ -32,7 +33,9 @@ The database part and the script below arrive with migration 0122, in a later pu
 - The notice says that Supabase sends the emails. Its built-in email reaches only the project's own team, so inviting
   people needs a mail provider set up in Supabase, and a new notice that names it first (<https://supabase.com/docs/guides/auth/auth-smtp>).
 - A data-processing contract with every company the notice names (GDPR Art. 28). Supabase's comes with its terms; whether
-  Vercel's covers the free plan is unclear from its own documents.
+  Vercel's covers the free plan is unclear: its contract names only Pro and Enterprise, its terms include it for all.
+  Anthropic's is part of its commercial terms; none was found for a personal Claude plan.
+- Vercel's terms let it use a free account's content to train AI unless that is switched off. Check that switch.
 - Supabase's switch that writes audit events to `auth.audit_log_entries` stays off (the table was empty on 23 Dec 2026), or
   the notice and the clean-up must cover that table: its rows hold emails and outlive an account.
 - Backups: only in iCloud Drive, encrypted, 10 days, at least the newest three (`scripts/backup_local.sh`, 24 Dec 2026), plus the 30 days

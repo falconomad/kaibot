@@ -4,7 +4,7 @@ import { AgreementText } from "./AgreementText";
 import { Sheet } from "./Sheet";
 import "./agreementtext.css";
 
-/** Who runs kaibo, and the privacy notice, for anyone who opens the sign-in or sign-up page (owner, 23 Dec 2026: "Everyone,
+/** The privacy notice, and who runs kaibo once the terms name them, for anyone who opens the sign-in or sign-up page (owner, 23 Dec 2026: "Everyone,
  *  on the sign-in page"). The words are the published ones, from the database; before terms are published, or with no
  *  answer, there is nothing to show and nothing is shown. "Legal notice" only when the terms hold an address (lib/agreement.ts). `docs`: the texts when the page has them already. */
 export default function LegalLinks({ docs }: { docs?: Pick<AgreementDocs, "terms" | "privacy"> | null }) {

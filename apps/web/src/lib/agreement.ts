@@ -14,7 +14,7 @@ export interface MyAgreement { required: boolean; ask: boolean; agreed: (Agreeme
   privacy: AgreementDoc | null; docs: AgreementDocs | null }
 
 export const agreementForInvite = (code: string) => optionalRpc("kb_agreement_for_invite", { p_code: code }) as Promise<InviteAgreement | null>;
-/** For anyone, signed in or not: who runs kaibo and the privacy notice. Null before terms are published. */
+/** For anyone, signed in or not: the terms and the privacy notice. Null before terms are published. */
 export const legalTexts = () => optionalRpc("kb_legal") as Promise<Pick<AgreementDocs, "terms" | "privacy"> | null>;
 export const myAgreement = () => optionalRpc("kb_my_agreement") as Promise<MyAgreement | null>;
 export const acceptAgreement = (sha256: string, adult: boolean | null, app: "web" | "ios" | "android" = "web") =>

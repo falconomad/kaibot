@@ -30,7 +30,7 @@ export function PrivacySheet({ doc, open, onClose }: { doc: AgreementDoc; open: 
 }
 
 type Texts = Pick<AgreementDocs, "terms" | "privacy">;
-/** Who runs kaibo, and the privacy notice, for anyone who opens the app (owner, 23 Dec 2026: "Everyone, on the sign-in
+/** The privacy notice, and who runs kaibo once the terms name them, for anyone who opens the app (owner, 23 Dec 2026: "Everyone, on the sign-in
  *  page"). Before terms are published, or with no answer, there is nothing to show. `docs`: the page has the texts already. */
 export function LegalLinks({ docs }: { docs?: Texts | null }) {
   const t = useTheme(), [got, setGot] = useState<Texts | null>(null), [open, setOpen] = useState<"who" | "privacy" | null>(null);
