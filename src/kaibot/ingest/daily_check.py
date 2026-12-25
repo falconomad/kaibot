@@ -207,6 +207,14 @@ def check_adjustment(store: DailyStore, keys: Sequence[str] | None = None) -> tu
     return (pd.DataFrame(verdicts, columns=VERDICT_COLUMNS), pd.DataFrame(steps, columns=STEP_COLUMNS))
 
 
+def save_adjustment(store: DailyStore) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """`check_adjustment` of every key, written where `DailyStore.adjustment_report` reads it."""
+    verdicts, steps = check_adjustment(store)
+    _save(verdicts, store.root / "check" / "adjustment.csv")
+    _save(steps, store.root / "check" / "adjustment_steps.csv")
+    return verdicts, steps
+
+
 def _grid(x: np.ndarray) -> float:
     """The price step a series is rounded to (1, 0.1, 0.01, ...); 0.0 when it carries more than six decimals."""
     for decimals in range(7):
@@ -294,9 +302,7 @@ def run_check(data_dir: str | Path, sample: Sequence[str] | None = None, extra: 
         say("Minute history against daily bars: nothing to compare (no minute files for the sample under "
             f"{data_dir / 'bars_1m'}).")
 
-    verdicts, steps = check_adjustment(store)
-    _save(verdicts, out / "adjustment.csv")
-    _save(steps, out / "adjustment_steps.csv")
+    verdicts, steps = save_adjustment(store)
     counts = verdicts["verdict"].value_counts().to_dict() if len(verdicts) else {}
     res["adjustment"] = counts
     say(f"Corporate-actions table against Alpaca's adjusted bars: {len(verdicts)} keys: "
