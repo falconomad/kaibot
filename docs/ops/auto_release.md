@@ -171,6 +171,24 @@ gets no `refused` line and the next run tries again; one fail ping after three s
 hand in the engine's folder (`Local changes in ...`) counts as `cause=outside`. Tests:
 `tests/unit/test_auto_release_pin_r1_ops.py`.
 
+**An install that was cut off** (audit loop R1-OPERATIONS-2): the Mac restarted, lost power or the job was killed
+between the pin and the verdict. The job writes `data/auto_release/promoting` (`<new> <previous> <UTC time> <install
+number>`) before the pin and removes it after the verdict. The next run in the window that finds it finishes that
+install before it looks at anything newer:
+
+- the engine runs the new release steadily and its lease is confirmed: healthy, no restart (also when its verdict was
+  "failed" and it came up later);
+- the verdict was "failed" already (a `refused` line with the same time): only the roll-back is left; it is done and told;
+- anything else: the release is installed again and judged as usual. Cut off a second time: rolled back,
+  `cause=outside`, so it is tried again at the next window.
+
+It waits outside the window, on hold, switched off, while bars are fetched, or while the lease is not confirmed. A
+person who pinned another release since is left alone. A roll-back that 09:30-16:00 forbids (the Mac slept) is told and
+done in the next window. A damaged file is ignored, and a fault while finishing sends one fail ping and forgets the
+install, so no later release waits for it. To forget one by hand: `rm data/auto_release/promoting`. The run that
+installs the release with this change is still the older job, which writes no such file. Tests:
+`tests/unit/test_auto_release_cut_off_r1_ops.py`.
+
 **Pre-check: the running engine's lease.** No promotion starts unless the running engine's own lease is confirmed
 now: the last lease line of `engine.log` (or, when the daily job has emptied it, of its rotated copies
 `engine.log.N.gz`, newest first) must be `engine lease confirmed and journal verified`, `engine lease taken (host`
