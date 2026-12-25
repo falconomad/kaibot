@@ -39,3 +39,13 @@ test("R3-APP-6: Start, and this page again: queued, although the server does not
   expect(await screen.findByText("Your first run is queued")).toBeTruthy();
   await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/"));
 });
+test("two taps on Next in one moment open Custom's page once; back on this page Next works again", async () => {
+  const { __route } = jest.requireMock("expo-router");
+  await draw(<StartScreen />);
+  await fireEvent.press(await screen.findByRole("radio", { name: /Custom/ }));
+  const b = await screen.findByRole("button", { name: /^Next/ });
+  await fireEvent.press(b); await fireEvent.press(b);
+  expect(router.push).toHaveBeenCalledTimes(1);
+  await act(async () => { __route.focus(); });
+  await fireEvent.press(b); expect(router.push).toHaveBeenCalledTimes(2);
+});
