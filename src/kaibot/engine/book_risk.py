@@ -278,8 +278,12 @@ class BookRisk:
                 # stand at their last close mark; journalled and raised as an event once per run, day and reason
                 book_pnl, unconfirmed = self._book_pnl_checked(at_mark=doubt)
                 key = (rid, str(now.astimezone(_et()).date()), tuple(doubt))
-                if self._book_skip != key:
-                    self._book_skip = key
+                # do buys wait now? A holding nobody can price holds them (`_md_blind_check`, which leaves the alarm to
+                # this one): said again when that begins after this alarm
+                blind, recon = getattr(self, "_md_blind", None) is not None, self.recon
+                wait = blind or bool(self.kill) or bool(recon.last.diffs and recon.blocks_every_buy())
+                if (self._book_skip or ())[:3] != key or (blind and not self._book_skip[3]):
+                    self._book_skip = (*key, wait)
                     log.warning("the multi-day book's run end does not see today's prices of %s: %s",
                                 ", ".join(doubt), why)
                     self.journal.append("md_book_check_skipped", {"run_id": rid, "why": why, "symbols": doubt,
@@ -287,7 +291,8 @@ class BookRisk:
                     self.store.event("multi_day_book_unchecked", {
                         "run_id": rid, "why": why, "symbols": doubt, "ts": now.isoformat(),
                         "action": "these holdings are measured at their last close mark until the difference is "
-                                  "cleared; the book's run end is still checked on every other holding"}, rid)
+                                  "cleared; the book's run end is still checked on every other holding"
+                                  + ("; new buys wait too, sales go on" if wait else "")}, rid)
             self._unconfirmed_alarm(rid, now, unconfirmed)
         equity = float(b.amount) + book_pnl
         if not math.isfinite(equity) and not at_close:

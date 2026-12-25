@@ -46,6 +46,7 @@ def test_a_split_that_is_not_booked_yet_holds_buys_and_is_no_daily_stop(tmp_path
     said = _events(a, "multi_day_book_unchecked")  # one alarm: the book's run end's own when the shares differ already
     assert len(said) == 1 and said[0]["symbols"] == ["B"]
     assert ("shares differ" if counts == "new" else "no split is booked") in said[0]["why"]
+    assert "new buys wait" in said[0]["action"]  # whichever alarm it is: it says so
     row = a.store.tables["ledger"][-1]["multi_day"]["positions"][0]
     assert row["mark_from"] == "last_close"  # the minute row says which price it is
     a.broker.pos["B"]["qty"] = 2 * N
@@ -55,6 +56,20 @@ def test_a_split_that_is_not_booked_yet_holds_buys_and_is_no_daily_stop(tmp_path
     assert not _halts(a) and abs(_loss_pct(a)) < 1 and a.eng._md_blind is None
     if counts == "old":  # (with the new count the drift halt of the wait stays for the session)
         assert a.eng.entry_reason() is None
+
+
+def test_the_alarm_of_a_doubt_says_that_buys_wait_only_when_they_do(tmp_path, monkeypatch):
+    """The shares differ first (new buys go on), then the price moves by a split's factor (they wait)."""
+    a, f = _held_overnight(tmp_path, monkeypatch)
+    monkeypatch.setattr(a.eng, "_halt_entries", lambda *x, **k: None)  # the drift check has its own halt and alarm
+    a.broker.pos["B"]["qty"] = 2 * N
+    a.ticks(a.open2, 40, 42)
+    (first,) = _events(a, "multi_day_book_unchecked")
+    assert a.eng.entry_reason() is None and "buys wait" not in first["action"]
+    f.bar = f.broker = 0.5
+    a.ticks(a.open2, 42, 46)
+    first, second = _events(a, "multi_day_book_unchecked")
+    assert a.eng.entry_reason() is not None and "new buys wait" in second["action"]
 
 
 def test_a_real_fall_of_half_without_a_split_holds_buys_and_fires_the_stop_once_no_split_explains_it(
