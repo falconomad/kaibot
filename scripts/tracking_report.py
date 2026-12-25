@@ -386,12 +386,16 @@ def decide_on_live_holdings(data: DailyData, rule: str, decisions: dict[str, dic
     difference and not the decision. Call it after `replay` on the same `data`, so the same universe masks apply.
 
     A held name the live engine itself found outside its view (`outside_view`, audit 3 E-2) is left out of the
-    holdings and sold, as the live path does (`sold_outside`). S6-30 (#1573): a held name the replay's view has no
+    holdings and sold, as the live path does (`sold_outside`). A held name the live engine kept as it is
+    (`features.kept_as_is`: a split in dispute, prices that failed the check) is out of the holdings and of the ranking
+    while the rule decides, and kept after it, as the live path does (`kept_held`).
+
+    S6-30 (#1573): a held name the replay's view has no
     column for, where the live view had one, is not looked up (it raised KeyError and stopped the job before any
     page was written): that session is not compared and is named in `skipped` (session -> why)."""
     from datetime import date as _date
 
-    from kaibot.engine.live_daily import sold_outside, target_to_json
+    from kaibot.engine.live_daily import kept_held, sold_outside, target_to_json
 
     strategy = mom.VERSIONS[rule]
     out: dict[str, dict | None] = {}
@@ -402,14 +406,24 @@ def decide_on_live_holdings(data: DailyData, rule: str, decisions: dict[str, dic
         except (KeyError, ValueError):
             continue  # a session the view does not hold, or a record without its fill session: not compared
         outside = {str(s): str(w) for s, w in (body.get("outside_view") or {}).items()}
-        held = {str(s): float(q) for s, q in (body.get("held") or {}).items() if str(s) not in outside}
+        kept = {str(s): str(w) for s, w in
+                (((body.get("target") or {}).get("features") or {}).get("kept_as_is") or {}).items()}
+        held = {str(s): float(q) for s, q in (body.get("held") or {}).items()
+                if str(s) not in outside and str(s) not in kept}
         missing = sorted(s for s in held if s not in data._col)
         if missing:
             if skipped is not None:
                 skipped[session] = ("the live book held " + ", ".join(missing) + ", which the replay's view has no "
                                     "column for")
             continue
-        out[session] = target_to_json(sold_outside(decide_after_close(strategy, data, k, fill, held), outside))
+        cols = [data.col(s) for s in kept if s in data._col]
+        was = data.ok[k, cols].copy()
+        data.ok[k, cols] = False
+        try:
+            tl = decide_after_close(strategy, data, k, fill, held)
+        finally:
+            data.ok[k, cols] = was
+        out[session] = target_to_json(kept_held(sold_outside(tl, outside), kept))
     return out
 
 
