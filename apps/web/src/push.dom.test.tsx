@@ -215,6 +215,16 @@ describe("the Settings card", () => {
     expect(button("Turn on for this device")).toBeTruthy();
     localStorage.removeItem("kb.push.device");
   });
+  it("R4-APP-2: taken off the list on another device: said, with the way back on", async () => {
+    localStorage.setItem("kb.push.device", JSON.stringify({ endpoint: made.endpoint, device: "This computer", categories: ["safety"], quietFrom: null, quietUntil: null }));
+    existing = made; permission = "granted";
+    await mount(<PushCard />);
+    await settle();
+    expect(text()).toContain("Notifications are off on this device. They were on, but this device was taken off the list of devices. Nothing arrives here until you turn them on again.");
+    await activate(button("Turn on for this device")); await settle();
+    expect(rec.sub).toHaveBeenCalledTimes(1); expect(JSON.parse(localStorage.getItem("kb.push.device")!).removed).toBeUndefined();
+    localStorage.removeItem("kb.push.device");
+  });
   it("W6-23: turning on remembers this device; turning off forgets it", async () => {
     permission = "granted";
     await mount(<PushCard />);

@@ -10,7 +10,7 @@ import { api } from "../lib/api";
 import type { NotifyDevice } from "../lib/api";
 import { NAME } from "../brand/brand";
 import { clock, dateWord } from "../lib/fmt";
-import { CATEGORIES, DEFAULT_CATEGORIES, MANY_ORDERS, PUSH_DRY_RUN, PUSH_NOTE, PUSH_NOT_SET_UP, QUIET_NOTE, SENT_WORDS, deviceName, deviceZone, iosVersion, keyBytes, pickKey, pushService, pushSupport, quietLabel, quietProblem, savedWords, subscriptionParts, APP_VAPID_KEY } from "../lib/push";
+import { CATEGORIES, DEFAULT_CATEGORIES, MANY_ORDERS, OFF_REMOVED, PUSH_DRY_RUN, PUSH_NOTE, PUSH_NOT_SET_UP, QUIET_NOTE, SENT_WORDS, deviceName, deviceZone, iosVersion, keyBytes, pickKey, pushService, pushSupport, quietLabel, quietProblem, savedWords, subscriptionParts, APP_VAPID_KEY } from "../lib/push";
 import { installSteps } from "../pwa/install";
 import { forget, offReason, remember, remembered } from "../lib/pushcheck";
 import { couldNot } from "../lib/errorwords";
@@ -40,6 +40,7 @@ export function PushCard() {
   const [until, setUntil] = useState("07:00");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
+  const [just, setJust] = useState(false); // turned on a moment ago: the list may not have it yet
   const id = useId();
 
   useEffect(() => {
@@ -101,7 +102,7 @@ export function PushCard() {
       const saved = await api.notifySubscribe({ channel: "webpush", ...subscriptionParts(sub), device, ...set });
       if (saved === null) { setMsg({ text: PUSH_NOT_SET_UP, ok: false }); return; }
       remember({ endpoint: sub.endpoint, device, categories: set.categories, quietFrom: set.quietFrom, quietUntil: set.quietUntil });
-      setMine(sub.endpoint);
+      setMine(sub.endpoint); setJust(true);
       setMsg({ text: "Notifications are on for this device. Send a test to see one arrive.", ok: true });
       refresh();
     } catch (e) { setMsg({ text: couldNot("Couldn't turn notifications on", e), ok: false }); }
@@ -160,8 +161,9 @@ export function PushCard() {
   const flip = (k: string) => setCats((ks) => (ks.includes(k) ? ks.filter((x) => x !== k) : [...ks, k]));
   const on = !!(mine && row);
   // W6-23 (#1585): notifications were turned on here and have stopped (the phone dropped the subscription, or the
-  // sender marked it gone): say so plainly instead of the plain button
-  const lost = !on && !busy && !!remembered() && (!mine || status.data.devices.some((d) => d.endpoint === mine && !d.active));
+  // sender marked it gone, or it was taken off the list elsewhere): say so plainly instead of the plain button
+  const mem = remembered(), lost = !on && !busy && !just && mem !== null;
+  const why = offReason() ?? (status.data.devices.some((d) => d.endpoint === mem?.endpoint) ? `the phone no longer accepts them for ${NAME}` : OFF_REMOVED);
 
   return section(<>
     <p className="muted" style={{ fontSize: "var(--t-sm)", marginTop: 0 }}>{PUSH_NOTE}</p>
@@ -184,7 +186,7 @@ export function PushCard() {
       <span className={times ? "loss" : "muted"} role={times ? "alert" : undefined} style={{ fontSize: "var(--t-cap)", flexBasis: "100%" }}>{times ?? QUIET_NOTE}</span>
     </div>}
     {lost && !denied && <p className="banner warn" role="alert" data-note="push-lost"><b>Notifications are off on this device.</b>{" "}
-      They were on, but {offReason() ?? `the phone no longer accepts them for ${NAME}`}. Nothing arrives here until you turn them on again.</p>}
+      They were on, but {why}. Nothing arrives here until you turn them on again.</p>}
     {denied ? <p className="loss" role="alert">{PUSH_DENIED}</p> : on ? (
       <div style={{ display: "flex", gap: "var(--sp-2)", flexWrap: "wrap" }}>
         <button type="button" className="primary" disabled={busy || !!times} onClick={() => void save()}>Save</button>

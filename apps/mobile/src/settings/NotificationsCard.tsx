@@ -7,7 +7,7 @@ import { Linking, TextInput, View } from "react-native";
 import { NAME } from "@kaibot/shared/brand";
 import { couldNot } from "@kaibot/shared/errorwords";
 import { clock, dateWord } from "@kaibot/shared/fmt";
-import { CATEGORIES, DEFAULT_CATEGORIES, MANY_ORDERS, PUSH_DRY_RUN, PUSH_NOTE, PUSH_NOT_SET_UP, QUIET_NOTE, SENT_WORDS, pushService, quietLabel, quietProblem, savedWords } from "@kaibot/shared/pushkinds";
+import { CATEGORIES, DEFAULT_CATEGORIES, MANY_ORDERS, OFF_REMOVED, PUSH_DRY_RUN, PUSH_NOTE, PUSH_NOT_SET_UP, QUIET_NOTE, SENT_WORDS, pushService, quietLabel, quietProblem, savedWords } from "@kaibot/shared/pushkinds";
 import { type Prefs, type Where, save, saved, turnOff, turnOn, where } from "../notify";
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
@@ -33,7 +33,7 @@ export function NotificationsCard() {
   const [from, setFrom] = useState(mine?.quietFrom ?? "22:00"), [until, setUntil] = useState(mine?.quietUntil ?? "07:00");
   const [busy, setBusy] = useState(false), [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
   const devices = status.data?.devices ?? [], on = !!mine && devices.some((d) => d.endpoint === mine.endpoint && d.active);
-  const lost = !!mine && !on && status.isSuccess && !!status.data, times = quietProblem(quiet, from, until);
+  const lost = !!mine && !on && status.isSuccess && !status.isFetching && !!status.data, listed = devices.some((d) => d.endpoint === mine?.endpoint), times = quietProblem(quiet, from, until);
 
   /** One action at a time; whatever it does, the list is read again. */
   const run = async (what: string, f: () => Promise<{ text: string; ok: boolean }>) => {
@@ -73,7 +73,7 @@ export function NotificationsCard() {
             <View style={{ flexDirection: "row", gap: t.space[3] }}><Time label="From" value={from} onChange={setFrom} /><Time label="until" value={until} onChange={setUntil} /></View>
             <T size="cap" tone={times ? "down" : "text2"}>{times ?? QUIET_NOTE}</T>
           </>}
-          {lost && <T tone="amber" accessibilityRole="alert"><T weight="600" tone="amber">Notifications are off on this device.</T>{` They were on, but the phone no longer accepts them for ${NAME}. Nothing arrives here until you turn them on again.`}</T>}
+          {lost && <T tone="amber" accessibilityRole="alert"><T weight="600" tone="amber">Notifications are off on this device.</T>{` They were on, but ${listed ? `the phone no longer accepts them for ${NAME}` : OFF_REMOVED}. Nothing arrives here until you turn them on again.`}</T>}
           {on ? <>
             <Button full primary label="Save" disabled={busy || !!times} onPress={() => void run("save", async () => { await save(prefs()); return { text: savedWords(cats), ok: true }; })} />
             <Button full label="Send test notification" disabled={busy} onPress={() => void run("send a test", async () => ((await api.notifyTest(mine!.endpoint))?.ok

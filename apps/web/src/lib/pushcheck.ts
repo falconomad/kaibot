@@ -9,13 +9,14 @@
 //   be made without a tap, or permission withdrawn), Settings says "Notifications are off on this device".
 // Lazy: not in the first load (main.tsx imports it when idle). `decide` is pure: unit-tested in pushcheck.test.ts.
 import { api, type NotifyDevice } from "./api";
-import { CATEGORIES, deviceZone, keyBytes, pickKey, APP_VAPID_KEY, subscriptionParts } from "./push";
+import { CATEGORIES, OFF_REMOVED, deviceZone, keyBytes, pickKey, APP_VAPID_KEY, subscriptionParts } from "./push";
 
 export const PUSH_KEY = "kb.push.device";
 export const PUSH_OFF_KEY = "kb.push.off";
 
 /** What this device turned on, as it was saved. */
-export interface Remembered { endpoint: string; device: string; categories: string[]; quietFrom: string | null; quietUntil: string | null }
+export interface Remembered { endpoint: string; device: string; categories: string[]; quietFrom: string | null; quietUntil: string | null;
+  /** taken off the list of devices: nothing is sent again from here until she turns them on here (R4-APP-2) */ removed?: boolean }
 
 /** The kinds there were before this device wrote down which kinds it was asked about (#1622). */
 const FIRST_KINDS: string[] = ["plan", "reminder", "order", "summary", "safety"];
@@ -54,7 +55,10 @@ export const OFF_DROPPED = "the phone ended this device's subscription";
 export function decide(o: { remembered: Remembered | null; permission: string; endpoint: string | null; devices: NotifyDevice[] | null }): Decision {
   if (!o.remembered) return { kind: "none" };
   if (o.permission === "denied") return { kind: "off", why: OFF_BLOCKED };
-  if (!o.endpoint) return o.permission === "granted" ? { kind: "resubscribe" } : { kind: "off", why: OFF_DROPPED };
+  if (!o.endpoint && o.permission !== "granted") return { kind: "off", why: OFF_DROPPED };
+  // R4-APP-2: a row only ever goes when somebody removes the device (one the push service gave up stays, inactive)
+  if (o.devices && !o.devices.some((d) => d.endpoint === o.remembered!.endpoint || d.endpoint === o.endpoint)) return { kind: "off", why: OFF_REMOVED };
+  if (!o.endpoint) return { kind: "resubscribe" };
   if (o.devices === null) return { kind: "ok" }; // the database's state is not known (0074 missing): nothing to compare
   const row = o.devices.find((d) => d.endpoint === o.endpoint);
   if (row?.active) return { kind: "ok" };
@@ -70,6 +74,7 @@ export async function checkPush(): Promise<Decision["kind"] | "error"> {
   try {
     const mem = remembered();
     if (!mem || typeof navigator === "undefined" || !navigator.serviceWorker || typeof Notification === "undefined") return "none";
+    if (mem.removed) return "off";
     const reg = (await navigator.serviceWorker.ready) as unknown as Reg;
     let sub = await reg.pushManager.getSubscription();
     const status = await api.notifyStatus(sub?.endpoint ?? null);
@@ -81,6 +86,11 @@ export async function checkPush(): Promise<Decision["kind"] | "error"> {
       if (d.drop && sub) { try { await sub.unsubscribe(); } catch { /* replaced below anyway */ } }
       try { sub = key ? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) as BufferSource }) : null; } catch { sub = null; }
       if (!sub) { setOff(OFF_DROPPED); return "off"; }
+    }
+    if (d.kind === "off" && d.why === OFF_REMOVED) {
+      if (remembered()?.endpoint !== mem.endpoint) return "none"; // turned off or on here meanwhile
+      remember({ ...mem, removed: true });
+      await sub?.unsubscribe().catch(() => false);
     }
     if (d.kind === "off") { setOff(d.why); return "off"; }
     if ((d.kind === "resend" || d.kind === "resubscribe") && sub) {
