@@ -87,7 +87,7 @@ describe("R7-APP-1: a page that stays open over a close", () => {
   });
 });
 
-// ---------------------------------------------------------------- R7-APP-2 and -3: one figure for one sale (kb_book_closed, 0123)
+// ---------------------------------------------------------------- R7-APP-2 and -3: one figure for one sale (kb_book_closed, 0122)
 const ID = (d: string, s = "JPM") => `kb3-trend_momentum-${s}-${d}-sell-1`;
 const JPM = { rule: "trend_momentum", symbol: "JPM", opened_session: "2026-11-18", closed_session: "2026-12-10", qty: 2, avg_cost: 230.263, exit_px: 229.434999, pnl_usd: -1.66, dividends: 3, days_held: 22, reason: "rank",
   sales: [{ coid: ID("20261209"), session: "2026-12-09", qty: 1, pnl_usd: -3.43 }, { coid: ID("20261210"), session: "2026-12-10", qty: 1, pnl_usd: 1.77 }] };
@@ -113,7 +113,7 @@ describe("R7-APP-2: a stock sold in parts", () => {
     expect(groupOrders([none], parseSold([JPM]))[0].pnl).toBe(-1.93);
     expect(groupOrders([fill("JPM", "2026-12-10", 1, 1, "another-order")], parseSold([JPM]))[0].pnl).toBeNull(); // never another order's result
   });
-  it("a database before 0123, or sales that are not all of it: the row's own result on the day it closed, as before", () => {
+  it("a database before 0122, or sales that are not all of it: the row's own result on the day it closed, as before", () => {
     const { sales, ...before } = { ...JPM, qty: 1, pnl_usd: 1.77 };
     for (const raw of [before, { ...before, sales: [] }, { ...before, qty: 5, sales }]) {
       const sold = parseSold([raw]);

@@ -1,4 +1,4 @@
-"""Migration 0123 (audit loop, R7-APP-2 and R7-APP-3): a stock sold in parts, or on the day its split takes effect. The file
+"""Migration 0122 (audit loop, R7-APP-2 and R7-APP-3): a stock sold in parts, or on the day its split takes effect. The file
 checks need nothing; the SQL checks need KAIBOT_TEST_PG (CI builds it), never Supabase."""
 
 # ruff: noqa: E501  (the SQL and the expected rows read best whole)
@@ -12,7 +12,7 @@ from test_run_profiles_sql import ROOT, needs_pg, psql
 from test_tape_multiday_fills_sql import _ev, owner  # noqa: F401  (owner: the autouse seed)
 from test_tracking_statement_sql import _statement
 
-FILE = ROOT / "migrations" / "0123_sales_in_parts_and_splits.sql"
+FILE = ROOT / "migrations" / "0122_sales_in_parts_and_splits.sql"
 M121 = ROOT / "migrations" / "0121_levels_fills_promotions.sql"
 
 
@@ -27,7 +27,7 @@ def _fn(path, name: str) -> str:
 
 def test_the_file_only_replaces_two_functions_and_keeps_their_signatures():
     text = FILE.read_text().lower()
-    assert "if lvl > 123 then" in text and text.rstrip().endswith("commit;")
+    assert "if lvl > 122 then" in text and text.rstrip().endswith("commit;")
     # Supabase's connector asks the owner about these words wherever they stand, also in a comment or a body
     assert not re.search(r"\b(delete|drop|truncate|alter|grant|revoke|insert|update)\b", text)
     assert re.findall(r"create or replace function ([\w.]+)\(", text) == ["public.kb_book_closed", "public.kb_results"]
@@ -42,7 +42,7 @@ def test_it_refuses_a_database_without_0121_and_the_rights_are_as_they_were():
     psql("begin;" + guard + "rollback;", role=None)
     old = (ROOT / "migrations" / "0067_book_closed_intraday_sale.sql").read_text()
     i = old.index("create or replace function public.kb_book_closed")
-    with pytest.raises(AssertionError, match="0123 needs 0121"):
+    with pytest.raises(AssertionError, match="0122 needs 0121"):
         psql("begin;" + old[i:old.index("end $$;", i) + 7] + guard + "rollback;", role=None)
     for sig in ("kb_book_closed(bigint, int)", "kb_results(bigint, date, date)"):
         got = psql(f"select has_function_privilege('anon', 'public.{sig}', 'execute'), "

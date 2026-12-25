@@ -1,4 +1,4 @@
--- 0123 (backend-quant, 25 Dec 2026; audit loop, R7-APP-2 and R7-APP-3): a stock sold in parts, or on the day of its split.
+-- 0122 (backend-quant, 25 Dec 2026; audit loop, R7-APP-2 and R7-APP-3): a stock sold in parts, or on the day of its split.
 --
 -- Status (applied or pending): docs/ops/migrations_pending.md.
 -- After 0121 (refused without it). Independent of 0120 and 0122: it replaces nothing that they replace. Before or after the
@@ -27,8 +27,8 @@ declare lvl integer;
 begin
   if to_regprocedure('public.kb_schema_level()') is not null then
     execute 'select public.kb_schema_level()' into lvl;
-    if lvl > 123 then
-      raise exception '0123 is older than this database (schema level %): an applied migration is never run again (#1519)', lvl;
+    if lvl > 122 then
+      raise exception '0122 is older than this database (schema level %): an applied migration is never run again (#1519)', lvl;
     end if;
   end if;
 end
@@ -38,7 +38,7 @@ do $kb_need$
 begin
   if (select count(*) from pg_catalog.pg_proc where pronamespace = 'public'::regnamespace
         and proname in ('kb_book_closed', 'kb_results') and prosrc like '%l.ts >= e.ts%') <> 2 then
-    raise exception '0123 needs 0121: apply it first';
+    raise exception '0122 needs 0121: apply it first';
   end if;
 end
 $kb_need$;
@@ -50,7 +50,7 @@ declare v_open date := (select max(d.session) + 1 from kaibot.ledger_day d where
 begin
   if not kaibot.is_owner() then raise exception 'not authorised' using errcode = '42501'; end if;
   return coalesce((
-  with splits as (  -- 0123: each split booked for the run, and the first close that holds it
+  with splits as (  -- 0122: each split booked for the run, and the first close that holds it
     select e.id, e.payload->>'symbol' as symbol, (e.payload->>'ratio')::numeric as ratio,
            coalesce((select min(l.session) from kaibot.ledger_day l where l.run_id = p_run and l.ts >= e.ts), 'infinity'::date) as booked
       from kaibot.event e
@@ -60,7 +60,7 @@ begin
   select jsonb_agg(c.obj order by c.closed_session desc, c.rule, c.symbol) from (
     select h.rule, h.symbol, h.closed_session, jsonb_build_object(
         'rule', h.rule, 'symbol', h.symbol, 'opened_session', h.opened_session, 'closed_session', h.closed_session,
-        -- 0123: all sales of the holding, not its last one alone; `sales` has each order's own result
+        -- 0122: all sales of the holding, not its last one alone; `sales` has each order's own result
         'qty', trim_scale(y.qty + coalesce(x.early_qty, 0)),
         'avg_cost', case when x.early_qty is null then y.cost else round((y.cost * y.qty + x.early_cost) / (y.qty + x.early_qty), 6) end,
         'exit_px', case when x.early_qty is null then x.px else round((x.px * y.qty + x.early_usd) / (y.qty + x.early_qty), 6) end,
@@ -116,7 +116,7 @@ begin
           and jsonb_typeof(e.payload->'qty') = 'number' and jsonb_typeof(e.payload->'px') = 'number'
           and b.booked <= h.closed_session
           and (b.booked > coalesce(h.held_session, h.opened_session - 1, h.closed_session - 1)
-               -- 0123: an earlier sale of the same holding; on its first day only one made after its purchase
+               -- 0122: an earlier sale of the same holding; on its first day only one made after its purchase
                or b.booked > h.opened_session or b.booked = h.opened_session and exists (
                  select 1 from kaibot.event o where o.run_id = p_run and o.type = 'multi_day_fill' and o.id < e.id
                     and o.payload->>'side' = 'buy' and o.payload->>'strategy' = h.rule and o.payload->>'symbol' = h.symbol
@@ -133,7 +133,7 @@ begin
           and jsonb_typeof(e.payload->'px') = 'number'
           and b.booked <= h.closed_session
           and (b.booked > coalesce(h.held_session, h.opened_session - 1, h.closed_session - 1)
-               -- 0123: an earlier sale of the same holding; on its first day only one made after its purchase
+               -- 0122: an earlier sale of the same holding; on its first day only one made after its purchase
                or b.booked > h.opened_session or b.booked = h.opened_session and exists (
                  select 1 from kaibot.event o where o.run_id = p_run and o.type = 'multi_day_fill' and o.id < e.id
                     and o.payload->>'side' = 'buy' and o.payload->>'strategy' = h.rule and o.payload->>'symbol' = h.symbol
@@ -216,7 +216,7 @@ begin
 
   -- every order of the run in the range: the multi-day fills grouped by order (client order id), and the watchdog's
   -- sales booked to a sleeve that no fill event carries (as 0067)
-  with splits as (  -- 0123: each split booked for the run, and the first close that holds it
+  with splits as (  -- 0122: each split booked for the run, and the first close that holds it
     select e.id, e.payload->>'symbol' as symbol, (e.payload->>'ratio')::numeric as ratio,
            coalesce((select min(l.session) from kaibot.ledger_day l where l.run_id = p_run and l.ts >= e.ts), 'infinity'::date) as booked
       from kaibot.event e
@@ -270,7 +270,7 @@ begin
             and d.payload->>'fill_session' = o.session::text order by d.id desc limit 1)) end as reason
     from ord o
     left join lateral (
-      -- 0123: what a share cost at the last close before the sale, through the splits booked since
+      -- 0122: what a share cost at the last close before the sale, through the splits booked since
       select coalesce(round(p.avg_cost / (select round(exp(sum(ln(s.ratio))), 12) from splits s
                               where s.symbol = o.symbol and s.booked > p.session and s.id < o.eid), 6), p.avg_cost) as avg_cost
         from kaibot.ledger_position p

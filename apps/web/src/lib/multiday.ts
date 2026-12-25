@@ -111,8 +111,8 @@ export const STATE_TEXT: Record<OrderState, string> = { planned: "planned", work
 // ---------------------------------------------------------------- 4. sold
 export interface Sold { rule: string; symbol: string; opened: string | null; closed: string; qty: number; avgCost: number; exitPx: number | null;
   /** the sale's result with the dividends booked while it was held, as a held stock's (R3-APP-1) */ pnl: number | null; dividends?: number; days: number | null; reason: string | null;
-  /** R7-APP-2: each sale's own result, the holding's dividends shared by the shares sold (kb_book_closed `sales`, 0123).
-   *  Absent from a database before 0123, and when the sales booked are not all of its shares */ parts?: Part[] }
+  /** R7-APP-2: each sale's own result, the holding's dividends shared by the shares sold (kb_book_closed `sales`, 0122).
+   *  Absent from a database before 0122, and when the sales booked are not all of its shares */ parts?: Part[] }
 interface Part { coid: string | null; session: string; qty: number; pnl: number }
 const cents = (v: number) => Math.round(v * 100) / 100;
 /** Together the parts are the row's own result to the cent: the last one has what rounding left. */
@@ -126,7 +126,7 @@ function parts(raw: unknown, qty: number, pnl: number, dividends: number): Part[
   return ps.map((p, i) => { const v = i < ps.length - 1 ? cents(p.pnl + dividends * p.qty / qty) : cents(left); left -= v; return { ...p, pnl: v }; });
 }
 /** One sale's result, the same on Activity and on Results: its own part of the holding, by the order's id, else by its day;
- *  before 0123 the row's, on the day it closed. Null when no closed holding says it. */
+ *  before 0122 the row's, on the day it closed. Null when no closed holding says it. */
 export function saleResult(sold: readonly Sold[], o: { symbol: string; rule?: string; session: string; coid?: string | null }): number | null {
   const own = sold.filter((s) => s.symbol === o.symbol && (o.rule === undefined || s.rule === o.rule) && s.pnl !== null), split = own.flatMap((s) => s.parts ?? []);
   const mine = split.filter((p) => o.coid && p.coid === o.coid), use = mine.length ? mine : split.filter((p) => p.session === o.session && !(o.coid && p.coid));
