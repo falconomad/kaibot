@@ -52,7 +52,11 @@ from kaibot.engine import book_loop
 from kaibot.engine.book_risk import BookRisk
 from kaibot.engine.bookkeeping import Bookkeeping
 from kaibot.engine.clock import session_minutes
-from kaibot.engine.commands import Commands, run_refusal  # noqa: F401  (run_refusal: `core.run_refusal`)
+from kaibot.engine.commands import (  # noqa: F401  (run_refusal: `core.run_refusal`)
+    Commands,
+    run_refusal,
+    sent_at,
+)
 from kaibot.engine.config import ROOT
 from kaibot.engine.core_common import (  # noqa: F401  (#694: moved there; imported back for `core.<name>`)
     BREACH_CONFIRM_S,
@@ -2214,16 +2218,38 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
                 self._position_row({**r, "qty": 0.0, "priced": False})  # #1117: and its stop cleared
 
     def _check_recent_stops(self, today: date) -> None:
-        rows = self.store.select("halt", {"run_id": f"eq.{self.run['id']}", "kind": "eq.daily_stop"})
+        """Three daily stops within STOPS_WINDOW_DAYS pause the run until the owner resumes it.
+
+        R1-ENGINE-1: the stops a pause already named were answered by the Resume after it: they alone never pause the
+        run again, at a restart, a later session start or on another machine (the `halt` rows are copied there). One
+        new daily stop with three or more still inside the window does. New: of a later session than the last pause,
+        or of its session and written after it."""
+        rows = self.store.select("halt", {"run_id": f"eq.{self.run['id']}", "kind": "in.(daily_stop,three_stops)"})
         if self.daily_loss_cap() is None:  # #1909: switched off, so stops of earlier days do not pause the run
             return
         lo = today - timedelta(days=STOPS_WINDOW_DAYS)
-        recent = sorted({r["session"] for r in rows if r.get("session") and lo <= date.fromisoformat(r["session"])})
-        if len(recent) >= STOPS_TO_PAUSE and self.run["status"] == "running":
-            reason = f"{len(recent)} daily stops since {lo}: paused until you resume"
+        first: dict[str, tuple] = {}
+        paused = ("",)
+        for i, r in enumerate(rows):
+            if not r.get("session"):
+                continue
+            ts = sent_at(r.get("ts"))
+            at = (str(r["session"]), ts.timestamp() if ts else 0.0, i)
+            if r["kind"] == "three_stops":
+                paused = max(paused, at)
+            else:
+                first[at[0]] = min(first.get(at[0], at), at)
+        recent = sorted(s for s in first if lo <= date.fromisoformat(s))
+        if len(recent) < STOPS_TO_PAUSE or not any(first[s] > paused for s in recent):
+            return
+        reason = f"{len(recent)} daily stops since {lo}: paused until you resume"
+        # the pause before its record: a crash in between leaves the run paused, never a record that reads as a pause
+        # the owner has ended; the next start (the same reason) then writes the record
+        if self.run["status"] == "running" or (self.run["status"] == "paused"
+                                               and self.run.get("end_reason") == reason):
+            self._set_run_status("paused", reason)
             self.store.insert("halt", {"run_id": self._rid(), "kind": "three_stops", "reason": reason,
                                        "session": str(today)}, returning=False)
-            self._set_run_status("paused", reason)
             self.store.event("run_paused", {"reason": reason, "sessions": recent}, self._rid())
 
     def equity_now(self, now: datetime | None = None) -> tuple[float, float]:

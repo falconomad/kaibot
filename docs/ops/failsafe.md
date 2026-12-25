@@ -181,7 +181,7 @@ Another halt raised while `engine_errors` is set takes the kill over (its own ro
 | `drift` | engine positions differ from the broker's on two consecutive minutes |
 | `engine_errors` | 3 loop iterations in a row raised; cleared after 5 ticks in a row that did not raise (about 5 minutes) |
 | `calendar_stale` | today is after `covers_until` in `config/macro_calendar.yaml` |
-| `three_stops` | 3 daily stops within 14 calendar days (~10 sessions): run paused |
+| `three_stops` | 3 daily stops within 14 calendar days (~10 sessions): run paused. Your Resume holds over restarts and later sessions; one new daily stop while 3 or more are still inside the 14 days pauses it again |
 | lease unverified (no halt row) | the engine lease could not be renewed: entries blocked until a renewal succeeds; shown as `lease: unverified` in the heartbeat |
 | degraded start (no halt row) | M10 1.25: the engine started while Supabase was down and is reducing only: entries blocked ("lease unverified"), no command applied, no heartbeat, until the lease is taken and the journal verified; events `engine_degraded_start`, then `engine_lease_confirmed` (`entries: false` and `entries_off` while something, such as an unreadable owner config, still blocks buys) |
 | `config` | the owner's config was rejected at the session's open (entries off for that session), or could not be read (`config unreadable`: asked again once a minute while the lease is ours; lifted with a `halt_cleared` event when read) |
