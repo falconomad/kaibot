@@ -4,6 +4,7 @@ import { NO_END, pct1 } from "./rule";
 import { experimentsFrom } from "./experiment";
 import { NAME } from "../brand/brand";
 import { day, money } from "./fmt";
+import { etToday } from "./derive";
 import { BOOK_LEVELS, LEVELS } from "./model";
 import { bookLine } from "./multiday";
 import { MAYBE_PAUSED, PAUSED_OR_ON } from "./pausewords";
@@ -15,13 +16,17 @@ export const STATUS: Record<string, string> = {
 
 export const LIVE = ["scheduled", "running", "paused"];
 
-/** "This run started on Mon 16 Nov with $95,000 at Hunter." (page_map_v5.md section 7) */
-export function runSentence(run: Run, level: Level | null | undefined): string {
-  const at = level ? ` at ${LEVELS[level].name}` : "";
+/** "This run started on Mon 16 Nov with $95,000 at Hunter." (page_map_v5.md section 7). R8-APP-5: with the run's level
+ *  segments, at the level it started at, and when it moved to the one it is at ("... at Balanced and moved to Hunter on ..."). */
+export function runSentence(run: Run, level: Level | null | undefined, segments?: { level: Level; from_session: string }[]): string {
+  const past = [...(segments ?? [])].sort((a, b) => a.from_session.localeCompare(b.from_session)).filter((s) => s.from_session <= etToday());
+  const move = past.filter((s, i) => s.level !== (past[i - 1]?.level ?? run.level ?? s.level)).at(-1), first = move ? run.level ?? past[0].level : level;
+  const at = first ? ` at ${LEVELS[first].name}` : "";
   if (run.kind === "replay") return `A replay of past data, with ${money(run.amount_usd)}${at}.`;
   if (!run.started_on) return `This run starts at the next open with ${money(run.amount_usd)}${at}.`;
-  const ended = !LIVE.includes(run.status) && run.ended_on ? ` and ended on ${day(run.ended_on)}` : "";
-  return `This run started on ${day(run.started_on)} with ${money(run.amount_usd)}${at}${ended}.`;
+  const moved = move ? `moved ${move.level === first ? "back " : ""}to ${LEVELS[move.level].name} on ${day(move.from_session)}` : "";
+  const ended = !LIVE.includes(run.status) && run.ended_on ? `ended on ${day(run.ended_on)}` : "";
+  return `This run started on ${day(run.started_on)} with ${money(run.amount_usd)}${at}${moved && ended ? `, ${moved}` : ""}${moved || ended ? ` and ${ended || moved}` : ""}.`;
 }
 
 /** #1335 a: the run's state and its scheduled level change in one sentence ("It is running; no level change is

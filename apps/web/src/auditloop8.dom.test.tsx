@@ -8,6 +8,7 @@ import { runAsked } from "./lib/derive";
 import { parsePlan } from "./lib/multiday";
 import { lastPlan } from "./lib/plantoday";
 import { nextClose } from "./lib/portfolioview";
+import { runSentence } from "./lib/settingsview";
 import { weekTicks } from "./lib/weekticks";
 import { emptyOverview, paperRun } from "./pages/testkit";
 import { Settings } from "./pages/Settings";
@@ -131,4 +132,24 @@ describe("R8-APP-7: the dates under the chart never touch", () => {
     if (w === 1000) expect(at.length).toBeGreaterThan(4);
   });
   it("three weeks: every Monday, as before", () => { const d = sessions(15); expect(weekTicks(d, (i) => i * 60, "Fri 14 Aug", "now")).toHaveLength(2); });
+});
+
+// ---------------------------------------------------------------- R8-APP-5
+const seg = (level: "conservative" | "balanced" | "aggressive", from_session: string) => ({ level, from_session });
+describe("R8-APP-5: a run that changed its level", () => {
+  const own = paperRun({ id: 7, amount_usd: 10_000, level: "balanced", label: "Paper · Balanced · $10,000", started_on: "2026-11-16", status: "running" });
+  const UP = [seg("balanced", "2026-11-16"), seg("aggressive", "2026-11-30")];
+  it("Settings' sentence says the level it started at, and when it moved", () => {
+    const said = (segments: typeof UP, o: Partial<typeof own> = {}, now: "balanced" | "aggressive" = "aggressive") => runSentence({ ...own, ...o }, now, segments);
+    expect(said(UP)).toBe("This run started on Mon 16 Nov with $10,000.00 at Balanced and moved to Hunter on Mon 30 Nov.");
+    expect(said(UP.slice(1))).toBe(said(UP)); // a list without the first one: the run itself says it
+    expect(said(UP, { status: "ended", ended_on: "2026-12-17" })).toBe("This run started on Mon 16 Nov with $10,000.00 at Balanced, moved to Hunter on Mon 30 Nov and ended on Thu 17 Dec.");
+    expect(said([...UP, seg("balanced", "2026-12-07")], {}, "balanced")).toBe("This run started on Mon 16 Nov with $10,000.00 at Balanced and moved back to Balanced on Mon 7 Dec.");
+    expect(said([UP[0], seg("aggressive", "2999-01-04")], {}, "balanced")).toBe("This run started on Mon 16 Nov with $10,000.00 at Balanced."); // still to come
+  });
+  it("the header's name and the list of runs name the level it is at now", async () => {
+    net.answers = { runs: [own], overview: { ...emptyOverview(own), segments: UP }, book: null, health: { events: [], heartbeat: [], pending_commands: [] } };
+    await mount(<Shell />, { path: "/settings", route: "/settings", seeds: [{ key: ["runs"], data: [own] }, { key: ["overview", 7], data: { ...emptyOverview(own), segments: UP } }, { key: ["runProfile", 7], data: { run_id: 7, profile: null } }] }); await settle();
+    expect(q(".kb-runsw-name")!.textContent).toBe("Paper · Hunter"); expect(page()).not.toContain("Paper · Balanced");
+  });
 });

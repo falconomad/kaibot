@@ -80,3 +80,15 @@ test("R8-APP-3: a buy a pause held back says so once its close is over; never 'p
   await draw(<NextClose orders={[{ ...o, held: "no running run" }]} extra={[]} today="2026-12-23" />);
   expect(screen.getByText("not sent: buying was paused")).toBeTruthy(); expect(screen.queryByText("planned")).toBeNull();
 });
+
+// ---------------------------------------------------------------- R8-APP-5
+test("R8-APP-5: a run that moved to another level carries that level's name, and Settings says where it started", async () => {
+  const own = { ...RUN, id: 7, level: "balanced", label: "Paper · Balanced · $10,000", amount_usd: 10_000, started_on: "2026-11-16", status: "running" } as typeof RUN;
+  const o = { ...overview(), segments: [{ level: "balanced", from_session: "2026-11-16" }, { level: "aggressive", from_session: "2026-11-30" }] } as never;
+  mockNet.answers = { runs: [own], overview: o, book: null, health: { events: [], heartbeat: [], pending_commands: [] } };
+  const r = await draw(<RunProvider><Which /></RunProvider>, { seeds: [{ key: ["runs"], data: [own] }, { key: ["overview", 7], data: o }] });
+  await waitFor(() => expect(screen.getByTestId("which")).toHaveTextContent("Paper · Hunter · $10,000")); await r.unmount();
+  __route.params = { s: "runs" };
+  await draw(<SettingsScreen />, { frame: makeFrame(o, own), seeds: known(null) });
+  expect(screen.getByText(/^This run started on Mon 16 Nov with \$10,000\.00 at Balanced and moved to Hunter on Mon 30 Nov\. /)).toBeTruthy();
+});

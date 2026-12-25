@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Overview, Run } from "./api";
 import { type Facts, type Hand, type Kind, type Mark, type Memory, NOTHING, NO_HAND, QUIET_MS, answered, ask, drawn, lift, look, noFinger, over, refused, settle, tap, touch } from "./commandstate";
-import { liveRun } from "./derive";
+import { labelNow, levelPlan, liveRun } from "./derive";
 import { newKey } from "./newkey";
 import { serverNow } from "./serverclock";
 import { flattenState } from "./enginebeat";
@@ -72,7 +72,7 @@ async function send(kind: Kind, facts: Facts, call: (key: string, payload: { exp
 }
 
 type RunNow = Pick<Run, "id" | "status"> | null;
-type Read = Pick<Overview, "heartbeat" | "pending_commands"> & { run?: { status: string } } | null;
+type Read = Pick<Overview, "heartbeat" | "pending_commands" | "segments"> & { run?: { status: string } } | null;
 const factsOf = (run: RunNow, overview: Read, landed: number, sending: Kind | null): Facts => ({ now: Date.now(), skew: serverNow() - Date.now(), mark: { page: PAGE, n: place }, run, sending, engine: overview ? flattenState(overview) : "none",
   overview: overview && { status: overview.run?.status ?? run?.status ?? "", pending: overview.pending_commands, landed, ...readOf(run?.id ?? 0, landed) } });
 
@@ -85,12 +85,14 @@ export function usePauseUnsure(run: RunNow, overview: Read, landed = 0): boolean
 }
 
 /** The list of runs and the one on the screen, for the frame of every page: the run in progress carries `unsure`, so that whatever
- *  is said of the pause (header, strip, Home, Settings) follows the controls. `overview`: of the run on the screen. */
+ *  is said of the pause (header, strip, Home, Settings) follows the controls. `overview`: of the run on the screen, whose
+ *  label was written when it started: it names the level the run is at now (R8-APP-5). */
 export function useLiveRun(runs: Run[], run: Run | undefined, overview: Read | undefined, landed: number): [Run[], Run | undefined] {
   const live = liveRun(runs), unsure = usePauseUnsure(live ?? null, (live?.id === run?.id && overview) || null, landed);
   // whose rule it follows (the header reads the same answer): `standard` only once that is known
   const rp = useRunProfile(run?.kind === "paper" ? run.id : null).data, standard = rp !== undefined && rp?.profile?.kind !== "custom";
-  return useMemo(() => { const mark = (r: Run) => (r.id === live?.id ? { ...r, unsure } : r), own = run && standard ? { ...run, standard } : run; return unsure ? [runs.map(mark), own && mark(own)] : [runs, own]; }, [runs, run, live, unsure, standard]);
+  const label = run && overview ? labelNow(run, levelPlan(run, overview.segments).current) : run?.label, id = run?.id, named = label !== run?.label;
+  return useMemo(() => { const mark = (r: Run) => ({ ...r, ...(unsure && r.id === live?.id && { unsure }), ...(named && r.id === id && { label: label! }) }), own = run && standard ? { ...run, standard } : run; return unsure || named ? [runs.map(mark), own && mark(own)] : [runs, own]; }, [runs, run, live, unsure, standard, named, label, id]);
 }
 
 /** The two controls on this screen. `run` and `overview` null: neither could be read. `landed`: when the overview did. */

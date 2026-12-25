@@ -157,6 +157,10 @@ export function levelPlan(run: Run, segments: { level: Level; from_session: stri
   return { current, next: next && next.level !== current ? next : null };
 }
 
+/** "Paper · Hunter · $10,000" for a run that started at Balanced: the engine writes a label once, at the start. */
+export const labelNow = (run: Pick<Run, "label" | "level">, at: Level | null) =>
+  (at && run.level && run.label ? run.label.replace(`· ${LEVELS[run.level].name} ·`, `· ${LEVELS[at].name} ·`) : run.label);
+
 /** S30: the day against SPY and cash, in percent of the day's starting pot. */
 /** W4-01 (#1184): `potPct`, when given, is the pot's marked-to-market change (lib/reportday.dayResult); without it the
  *  realised P&L over the start, as before. */

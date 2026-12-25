@@ -91,7 +91,7 @@ function Runs({ levels = false }: { levels?: boolean }) {
         {levels && <ListRow to="/settings?s=levels" icon="gauge" tone="blue" title="Levels" sub="What each level allows" />}
         <ListRow to="/start" icon="refresh" tone={inProgress ? "red" : "blue"} title={RUNS_WORDS.start} sub={RUNS_WORDS.startSub(inProgress)} />
       </ListCard>
-      <Note>{`${runSentence(run, plan.current)} ${runStateSentence(run, plan.next ? { level: plan.next.level, from: plan.next.from_session } : null)} ${RUNS_WORDS.old(runs.length)}`}</Note>
+      <Note>{`${runSentence(run, plan.current, overview?.segments)} ${runStateSentence(run, plan.next ? { level: plan.next.level, from: plan.next.from_session } : null)} ${RUNS_WORDS.old(runs.length)}`}</Note>
       {LIVE.includes(run.status) && <Press accessibilityRole="link" accessibilityLabel={`${RUNS_WORDS.change} Safety.`} onPress={() => router.navigate("/safety")}><Note>{RUNS_WORDS.change} <T size="cap" tone="accent" style={{ textDecorationLine: "underline" }}>Safety</T>.</Note></Press>}
       <ProfileList />
       <SideRuns />
