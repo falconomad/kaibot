@@ -169,6 +169,30 @@ said nothing) and every line written before this change (no `cause=`) are refuse
 tag's lines to allow it. The roll-back is unchanged. An older installed copy reads only the first word of each line,
 so it keeps refusing every listed tag until the job updates itself.
 
+**A pin that could not be made for a reason outside the release** (audit loop R1-OPERATIONS-3): the Mac slept into
+09:30-16:00 New York, the pin file could not be written, or `release.sh` took too long. Nothing was changed, the tag
+gets no `refused` line and the next run tries again; one fail ping after three such runs in a row. A file changed by
+hand in the engine's folder (`Local changes in ...`) counts as `cause=outside`. Tests:
+`tests/unit/test_auto_release_pin_r1_ops.py`.
+
+**An install that was cut off** (audit loop R1-OPERATIONS-2): the Mac restarted, lost power or the job was killed
+between the pin and the verdict. The job writes `data/auto_release/promoting` (`<new> <previous> <UTC time> <install
+number>`) before the pin and removes it after the verdict. The next run in the window that finds it finishes that
+install before it looks at anything newer:
+
+- the engine runs the new release steadily and its lease is confirmed: healthy, no restart (also when its verdict was
+  "failed" and it came up later);
+- the verdict was "failed" already (a `refused` line with the same time): only the roll-back is left; it is done and told;
+- anything else: the release is installed again and judged as usual. Cut off a second time: rolled back,
+  `cause=outside`, so it is tried again at the next window.
+
+It waits outside the window, on hold, switched off, while bars are fetched, or while the lease is not confirmed. A
+person who pinned another release since is left alone. A roll-back that 09:30-16:00 forbids (the Mac slept) is told and
+done in the next window. A damaged file is ignored, and a fault while finishing sends one fail ping and forgets the
+install, so no later release waits for it. To forget one by hand: `rm data/auto_release/promoting`. The run that
+installs the release with this change is still the older job, which writes no such file. Tests:
+`tests/unit/test_auto_release_cut_off_r1_ops.py`.
+
 **GitHub gone between the check and the pin.** `release.sh <tag>` asks GitHub again and ends with exit code 3 when it
 could not read the answer (1: refused). The job takes that, and a pin that needs more than 3 minutes, as no verdict:
 no line in `refused`, no alarm, one line in the history, and the next run tries again.

@@ -710,8 +710,9 @@ def health_evidence(text: str, tag: str, commit: str) -> dict[str, bool]:
 # QA-Ops (audit v1 safety, finding 3): why a start failed. "outside": nothing says the new code is at fault, and
 # the same start may well pass when the outside cause is gone: Supabase unreachable (a degraded start says it is
 # reducing only, or the engine exits with code 3, EXIT_LEASE, when the lease cannot be checked or another engine
-# holds it), a restart that did not finish in time (service.sh's `Still running after`), or a pip or Docker failure
-# before the engine ran. "code": anything else (a traceback, another exit code, a crash loop, a refused journal,
+# holds it), a restart that did not finish in time (service.sh's `Still running after`), a file changed by hand in the
+# engine's folder (`Local changes in`), or a pip or Docker failure before the engine ran. "code": anything else (a
+# traceback, another exit code, a crash loop, a refused journal,
 # a start that said nothing at all): refused for good, as before.
 DEGRADED_LINES = re.compile(r"Starting REDUCING ONLY|The engine lease could not be checked|still reducing only")
 INSTALL_FAIL = re.compile(r"^ERROR: |Could not fetch URL|Could not install packages|subprocess-exited-with-error|"
@@ -722,7 +723,7 @@ INSTALL_FAIL = re.compile(r"^ERROR: |Could not fetch URL|Could not install packa
 def failure_cause(why: str, text: str, tag: str, commit: str) -> str:
     """"outside" or "code" for a failed start of `tag`: `why` as wait_healthy/switch_to said it, `text` engine.log
     since the restart."""
-    if "Still running after" in why:
+    if "Still running after" in why or "Local changes in " in why:  # a changed file in the engine's folder
         return "outside"
     exited = re.search(r"engine exited with code (\d+)", why)
     ran = health_evidence(text, tag, commit)["engine up"] or "Traceback" in text
@@ -970,11 +971,33 @@ def refresh_install(repo: Path, home: Path, min_age_s: float | None = None) -> t
 # ---------------------------------------------------------------------------------------------- the job
 PIN_TIMEOUT_S = 180
 PIN_NOT_ASKED = 3  # release.sh's exit code for "GitHub could not be read": nothing changed, no verdict on the tag
+# release.sh's refusals that say nothing about the tag (R1-OPERATIONS-3): the Mac slept into the session, a full disk
+PIN_NOT_THE_TAG = re.compile(r"^.*(?:it is 09:30-16:00 in New York|the pin could not be written).*$", re.M)
 NOT_ASKED_ALARM = 3  # runs in a row that could not ask, before the one alarm
+START_FAILED = re.compile(r"engine exited with code \d+|engine refused to start|Release refused|REFUSED:|"
+                          r"Release '[^']*' does not exist|Local changes in |Still running after")
+
+# R1-OPERATIONS-2 (audit loop, 25 Dec 2026): the roll-back lived only in the running job. A restart of the Mac, a power
+# cut or a kill between the pin and the verdict left the new release pinned, unwatched and unreported. promote() now
+# writes PROMOTING, `<new> <previous> <UTC time> <install number>`, before the pin and removes it after the verdict; a
+# later run in the window that finds it finishes that install first (finish). The time is the `refused` line's: a line
+# of the new release with it says that the verdict was "failed" and only the roll-back is left.
+PROMOTING = f"{STATE}/promoting"
+MAX_INSTALLS = 2  # an install cut off this many times is rolled back, not started again
 
 
 class CannotAsk(Exception):
     """A pin that was not made for a reason outside the release: try again at the next run."""
+
+
+@dataclass
+class Cut:
+    """An install that was cut off (PROMOTING)."""
+    tag: str
+    previous: str
+    stamp: str
+    installs: int
+    failed: str  # why its verdict was "failed" (then only the roll-back is left), else ""
 
 
 @dataclass
@@ -991,6 +1014,7 @@ class Job:
     lines: list[str] = field(default_factory=list)
     reasons: list[str] = field(default_factory=list)  # why nothing is done, without times (the note)
     steady: bool = False  # the engine runs steadily on the pinned release (plan)
+    cut: Cut | None = None  # an install that a run before this one did not finish (plan)
     start_text: str = ""  # engine.log since the last restart (wait_healthy), for failure_cause
 
     # -- output
@@ -1055,9 +1079,86 @@ class Job:
         """A promotion and a roll-back, each a restart (up to 3 minutes) and a health wait."""
         return 2 * (self.health_min + self.settle_s / 60 + 3)
 
+    # -- an install that was cut off (R1-OPERATIONS-2)
+    def stamp(self) -> str:
+        return self.now.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def mark(self, tag: str, previous: str, installs: int) -> None:
+        """Write PROMOTING, on the disk before the pin is. One that cannot be written stops no install."""
+        f = self.repo / PROMOTING
+        try:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            with open(f"{f}.tmp", "w", encoding="utf-8") as h:
+                h.write(f"{tag} {previous} {self.stamp()} {installs}\n")
+                h.flush()
+                os.fsync(h.fileno())
+            os.replace(f"{f}.tmp", f)
+        except OSError as e:
+            print(f"{PROMOTING} could not be written: {e}", file=sys.stderr, flush=True)
+
+    def unmark(self) -> None:
+        with contextlib.suppress(OSError):
+            (self.repo / PROMOTING).unlink(missing_ok=True)
+
+    def cut_off(self) -> Cut | None:
+        """The install that a run before this one left half done; None when there is none, or when nothing is left to
+        do: it was cut off before the pin, or another release has been pinned since (a person's choice stands)."""
+        w = read(self.repo / PROMOTING).split()
+        if not w:
+            return None
+        pin, pin_file = pinned(self.repo), self.repo / "data/RELEASE"
+        torn = not pin and pin_file.exists()  # cut off while the pin was written
+        if len(w) == 4 and key(w[0]) and key(w[1]) and w[3].isdigit():
+            failed = next((" ".join(ln.split()[3:]) or "it failed" for ln in
+                           read(self.repo / STATE / "refused").splitlines() if ln.split()[:2] == [w[0], w[2]]), "")
+            if pin == w[0] or torn or (failed and pin == w[1]):
+                return Cut(w[0], w[1], w[2], int(w[3]), failed)
+        if not self.dry:
+            self.unmark()
+        return None
+
+    def running_well(self, eng: Engine, tag: str, min_age_s: float) -> bool:
+        """The engine runs steadily on `tag`, and engine.log says no failure since its last start."""
+        if eng.steady(tag, min_age_s):
+            return False
+        try:
+            text = (self.log_dir / "engine.log").read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return True
+        return not START_FAILED.search(text[max(text.rfind("service starting the engine"), 0):])
+
+    def finish(self, cut: Cut) -> int:
+        """The verdict that a cut-off install never got: healthy when the new release is found running well; else it is
+        installed again and judged as usual (promote), or rolled back when it had failed or was cut off twice."""
+        commit = out(git(self.repo, "rev-parse", f"refs/tags/{cut.tag}^{{commit}}"))
+        deadline = time.monotonic() + self.health_min * 60
+        while True:  # a start that is still going on (the Mac came up a moment ago) gets its time
+            eng = engine(self.repo)
+            on_new, on_old = self.running_well(eng, cut.tag, self.min_age_s), self.running_well(eng, cut.previous, 0)
+            if on_new or on_old or cut.failed or not eng.running or time.monotonic() > deadline:
+                break
+            time.sleep(self.poll_s)
+        lease = lease_unconfirmed(self.log_dir, self.repo) if on_new or on_old else None
+        if lease:  # as for a promotion: nothing is judged or restarted now
+            self.note(f"the install of {cut.tag} was cut off and waits to be finished: {lease}")
+            return 0
+        if on_new and pinned(self.repo) == cut.tag:
+            # also after "failed": it has come up since, and a roll-back now would only stop a good engine
+            return self.healthy(cut.tag, "its install was cut off, and the engine runs it steadily")
+        if cut.failed:
+            return self.roll_back(cut.tag, cut.previous, f"{cut.failed}; the roll-back was cut off",
+                                  done=on_old and pinned(self.repo) == cut.previous)
+        if cut.installs >= MAX_INSTALLS:
+            why = f"its install was cut off {cut.installs} times"
+            self.mark(cut.tag, cut.previous, cut.installs)  # with the time of the line below
+            why += self.refuse(cut.tag, "outside", why)
+            return self.roll_back(cut.tag, cut.previous, why)
+        self.action(f"the install of {cut.tag} was cut off before its verdict: installing it again")
+        return self.promote(Verdict(cut.tag, True, "", commit), cut.previous, cut.installs + 1)
+
     # -- the plan
     def plan(self) -> tuple[str, Verdict | None, str]:
-        """(kind, the chosen tag, the pinned release); kind: off, wait, nothing, error, pin."""
+        """(kind, the chosen tag, the pinned release); kind: off, wait, nothing, error, pin, finish."""
         sep = separation(self.repo)
         if sep:
             self.show(f"  checkout: REFUSED: {sep}")
@@ -1077,6 +1178,23 @@ class Job:
             self.show(f"            next window: {et_text(nxt) if nxt else 'none in 9 days'}")
             self.reasons.append(f"waiting for the window ({why})")
         pin = pinned(self.repo)
+        self.cut = self.cut_off()
+        if self.cut:  # before anything newer: the engine's state is not known until it is finished
+            busy = [w for w in ("another auto-release run is active"
+                                if self.dry and lock_busy(self.repo / STATE / "lock") else None,
+                                f"a daily bar fetch is running ({FETCH_LOCK})"
+                                if lock_busy(self.repo / FETCH_LOCK) else None,
+                                "the engine is on hold (data/HOLD): the owner stopped it"
+                                if (self.repo / "data/HOLD").exists() else None) if w]
+            fit = fit and fits(self.now, self.budget_min() + self.health_min)
+            if fit and not busy:  # O6-13, as below
+                off = clock_skew_s()
+                if off is None or abs(off) > MAX_SKEW_S:
+                    busy.append("this Mac's clock could not be confirmed with GitHub's")
+            self.show(f"  cut off:  the install of {self.cut.tag} (from {self.cut.previous}) was not finished"
+                      + "".join(f"; {b}" for b in busy))
+            self.reasons += [*busy, f"the install of {self.cut.tag} was cut off and waits to be finished"]
+            return ("finish" if fit and not busy else "wait"), None, pin
         if not key(pin):
             self.show(f"  pinned:   {pin or 'nothing'}: the job moves only from one release to the next; pin one "
                       "first (./scripts/release.sh --latest)")
@@ -1163,8 +1281,6 @@ class Job:
         log = self.log_dir / "engine.log"
         deadline = time.monotonic() + self.health_min * 60
         healthy_since: float | None = None
-        bad = re.compile(r"engine exited with code \d+|engine refused to start|Release refused|REFUSED:|"
-                         r"Release '[^']*' does not exist|Local changes in |Still running after")
         while True:
             try:
                 size = log.stat().st_size
@@ -1176,7 +1292,7 @@ class Job:
             except OSError:
                 text = ""
             self.start_text = text
-            m = bad.search(text)
+            m = START_FAILED.search(text)
             if m:
                 line = next(ln for ln in text.splitlines() if m.group(0) in ln)
                 return False, f"the start failed: {line.strip()[:200]}"
@@ -1198,11 +1314,16 @@ class Job:
 
     def switch_to(self, tag: str, commit: str) -> tuple[bool, str, bool]:
         """(healthy, why, restarted): pin `tag`, restart, wait for its healthy start. `CannotAsk`: not pinned, and
-        that says nothing about `tag` (GitHub could not be read, or release.sh took too long)."""
+        that says nothing about `tag` (GitHub could not be read, release.sh took too long, or PIN_NOT_THE_TAG)."""
+        before = pinned(self.repo)  # `tag` itself when a cut-off install is finished: then the pin proves nothing
         p = run(["bash", "scripts/release.sh", tag], self.repo, PIN_TIMEOUT_S)
-        if p.returncode in (PIN_NOT_ASKED, 124) and pinned(self.repo) != tag:  # 124: it may have pinned just in time
+        made = pinned(self.repo) == tag and (before != tag or p.returncode == 124)
+        if p.returncode in (PIN_NOT_ASKED, 124) and not made:  # 124: it may have pinned just in time
             raise CannotAsk(last_line(p.stderr if p.returncode == 124 else p.stdout) or "GitHub could not be read")
-        if p.returncode not in (0, 124) and pinned(self.repo) != tag:  # pinned all the same: go on, it must be watched
+        outside = PIN_NOT_THE_TAG.search(p.stdout + p.stderr)
+        if p.returncode != 0 and outside and not made:
+            raise CannotAsk(outside.group(0).strip()[:200])
+        if p.returncode != 0 and not made:  # pinned all the same: go on, it must be watched
             return False, f"release.sh {tag} refused: {last_line(p.stdout + p.stderr)}", False
         self.action(f"pinned {tag} ({commit[:7]})")
         log = self.log_dir / "engine.log"
@@ -1232,15 +1353,60 @@ class Job:
             self.alarm(f"{tag} could not be pinned in {n} runs in a row ({why}): nothing was changed, the job keeps "
                        "trying; look at release_history.log")
 
-    def promote(self, choice: Verdict, previous: str) -> int:
+    def healthy(self, tag: str, why: str) -> int:
+        self.action(f"{tag} is healthy: {why}")
+        self.unmark()
+        self.ping("log", f"now on {tag}")
+        self.self_update(None)  # the start was just seen healthy
+        (self.repo / STATE / "note").unlink(missing_ok=True)
+        return 0
+
+    def refuse(self, tag: str, cause: str, why: str) -> str:
+        """The `refused` line; "", or what to say when it cannot be saved (a full disk never stops a roll-back)."""
+        try:
+            (self.repo / STATE).mkdir(parents=True, exist_ok=True)
+            with open(self.repo / STATE / "refused", "a", encoding="utf-8") as f:
+                f.write(f"{tag} {self.stamp()} cause={cause} {why[:160]}\n")
+        except OSError as e:  # the roll-back comes first; the next run would try this release again
+            return f"; the refusal could NOT be saved ({e}), so the next run tries it again"
+        return ""
+
+    def roll_back(self, tag: str, previous: str, why: str, done: bool = False) -> int:
+        """Back to `previous` after `tag` failed (`why`), with the alarm; always 1. `done`: a roll-back that was cut
+        off had already worked, so there is no second restart."""
+        prev_commit = out(git(self.repo, "rev-parse", f"refs/tags/{previous}^{{commit}}"))
+        self.action(f"{tag} FAILED: {why}; rolling back to {previous}")
+        later = ""
+        if done:
+            back, bwhy = True, ""
+        else:
+            try:
+                back, bwhy, _ = self.switch_to(previous, prev_commit)
+            except CannotAsk as e:  # not pinned, so not done: PROMOTING stays, the next run in the window rolls back
+                back, bwhy, later = False, f"{previous} was not pinned: {e}", "; the job tries again at its next run"
+        self.action(f"rollback to {previous}: " + ("healthy" if back else f"ALSO FAILED: {bwhy}{later}"))
+        self.alarm(f"{tag} did not start healthy ({why}); rolled back to {previous}: "
+                   + ("healthy" if back else f"ALSO FAILED ({bwhy}{later}): look now, ./scripts/service.sh status"))
+        if not later:
+            self.unmark()
+        return 1
+
+    def promote(self, choice: Verdict, previous: str, installs: int = 1) -> int:
         prev_commit = out(git(self.repo, "rev-parse", f"refs/tags/{previous}^{{commit}}"))
         if not self.action(f"promoting {choice.tag} ({choice.commit[:7]}), from {previous} ({prev_commit[:7]})"):
             self.alarm(f"{choice.tag} was not installed: {HISTORY} cannot be written (is the disk full?); nothing was "
                        f"changed, the engine stays on {previous}")
             return 1
+        self.mark(choice.tag, previous, installs)  # R1-OPERATIONS-2: a later run finishes what this one cannot
         try:
             ok, why, restarted = self.switch_to(choice.tag, choice.commit)
         except CannotAsk as e:  # not the release's fault: no `refused` line, the next run asks again
+            if pinned(self.repo) != previous:  # finishing a cut-off install: still not finished, and not counted
+                self.mark(choice.tag, previous, installs - 1)
+                self.action(f"the install of {choice.tag} could not be finished: {e}; the next run tries again")
+                self.not_asked(choice.tag, f"its install was cut off and is not finished; {e}")
+                return 0
+            self.unmark()
             self.action(f"{choice.tag} was not pinned: {e}; nothing was changed, the engine stays on {previous}; "
                         "the next run tries again")
             self.not_asked(choice.tag, str(e))
@@ -1248,37 +1414,19 @@ class Job:
         with contextlib.suppress(OSError):  # only a counter: never in the way of the roll-back below
             (self.repo / STATE / "not_asked").unlink(missing_ok=True)
         if ok:
-            self.action(f"{choice.tag} is healthy: {why}")
-            self.ping("log", f"now on {choice.tag}")
-            self.self_update(None)  # the start was just seen healthy
-            (self.repo / STATE / "note").unlink(missing_ok=True)
-            return 0
+            return self.healthy(choice.tag, why)
         cause = failure_cause(why, self.start_text, choice.tag, choice.commit) if restarted else "code"
         tries = len(refusals(self.repo).get(choice.tag, (False, []))[1]) + 1
-        unsaved = ""
-        try:
-            (self.repo / STATE).mkdir(parents=True, exist_ok=True)
-            with open(self.repo / STATE / "refused", "a", encoding="utf-8") as f:
-                f.write(f"{choice.tag} {self.now.astimezone(UTC).strftime('%Y-%m-%dT%H:%M:%SZ')} cause={cause} "
-                        f"{why[:160]}\n")
-        except OSError as e:  # the roll-back below comes first; the next run would try this release again
-            unsaved = f"; the refusal could NOT be saved ({e}), so the next run tries it again"
+        unsaved = self.refuse(choice.tag, cause, why)
         then = ("an outside cause (not the new code): " + (f"tried again at the next window (try {tries + 1} of "
                 f"{MAX_TRIES})" if tries < MAX_TRIES else f"refused for good after {tries} tries")
                 if cause == "outside" else "refused for good") + unsaved
-        if not restarted:  # the pin was refused: nothing changed, the engine runs on
-            self.action(f"{choice.tag} FAILED: {why}; nothing was changed, the engine stays on {previous}")
-            self.alarm(f"{choice.tag} was not pinned ({why}); the engine stays on {previous}")
+        if not restarted and pinned(self.repo) == previous:  # the pin was refused: nothing changed, it runs on
+            self.unmark()
+            self.action(f"{choice.tag} FAILED: {why}; {then}; nothing was changed, the engine stays on {previous}")
+            self.alarm(f"{choice.tag} was not pinned ({why}; {then}); the engine stays on {previous}")
             return 1
-        self.action(f"{choice.tag} FAILED: {why}; {then}; rolling back to {previous}")
-        try:
-            back, bwhy, _ = self.switch_to(previous, prev_commit)
-        except CannotAsk as e:
-            back, bwhy = False, f"{previous} was not pinned: {e}"
-        self.action(f"rollback to {previous}: " + ("healthy" if back else f"ALSO FAILED: {bwhy}"))
-        self.alarm(f"{choice.tag} did not start healthy ({why}; {then}); rolled back to {previous}: "
-                   + ("healthy" if back else f"ALSO FAILED ({bwhy}): look now, ./scripts/service.sh status"))
-        return 1
+        return self.roll_back(choice.tag, previous, f"{why}; {then}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1321,6 +1469,8 @@ def main(argv: list[str] | None = None) -> int:
         print("  decision: " + {
             "error": "CANNOT RUN: fix the checkout line above",
             "off": "OFF: does nothing until switched on",
+            "finish": f"WOULD FINISH the install of {job.cut.tag if job.cut else '?'} that was cut off: keep it if the "
+                      "engine runs it steadily, else install it again or roll it back",
             "nothing": "nothing to do: no newer verified release",
             "wait": (f"WAIT, then pin {choice.tag}" if choice else "WAIT") + " (see the lines above)",
             "pin": (f"WOULD PIN {choice.tag} and restart the engine; wait up to {job.health_min:g} min for a healthy "
@@ -1358,6 +1508,14 @@ def main(argv: list[str] | None = None) -> int:
         if kind == "error":
             job.note(next(ln for ln in job.lines if "REFUSED" in ln).strip())
             return 2
+        if kind == "finish" and job.cut:
+            try:
+                return job.finish(job.cut)
+            except Exception as e:  # a fault here must not hold every later install: said once and forgotten
+                job.unmark()
+                job.alarm(f"the cut-off install of {job.cut.tag} could not be finished ({type(e).__name__}): look now, "
+                          "./scripts/service.sh status")
+                raise
         if kind != "pin" or choice is None:
             job.note(" | ".join(job.reasons) or kind)
             if job.steady:  # a copy behind the release the engine runs steadily catches up
