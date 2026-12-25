@@ -57,15 +57,15 @@ export interface FlattenWords { title: string; what: string; when: string; ends:
 /** The confirmation's sentences. `stocks` and `value` from the book (null: not known, because it still
  *  loads or, with `unread`, because it can't be read: the engine sells from its own books, so the sale never waits for
  *  the page's list, #1971); `since`: stocks may have been bought
- *  after the close the count is from (lib/startover tradedSince), so no exact count is promised; `started` the run's first
+ *  after the close the count is from (lib/startrun tradedSince), so no exact count is promised; `started` the run's first
  *  session; `state`: whether kaibo can send an order at all now (lib/tradingstate; audit 8, W8-3), so "now" is promised
  *  only then: a halt of new buys and a pause still sell; `zone` for tests. */
-export function flattenWords(o: { newRun?: boolean; /** the run's name */ name?: string; stocks: number | null; value: number | null; unread?: boolean; since?: boolean; started: string | null; now: Date; beat?: Heartbeat | null; state?: Pick<TradingState, "kind"> | null; zone?: string }): FlattenWords {
+export function flattenWords(o: { newRun?: boolean; /** the run's name */ name?: string; stocks: number | null; value: number | null; unread?: boolean; since?: boolean; /** the count is what is held now, not the last close's (lib/startrun askHeld) */ fresh?: boolean; started: string | null; now: Date; beat?: Heartbeat | null; state?: Pick<TradingState, "kind"> | null; zone?: string }): FlattenWords {
   const { stocks, value } = o;
   const money = (v: number) => `$${Math.round(v).toLocaleString("en-US")}`;
   const what = stocks === null && o.unread ? `${NAME} can't read the holdings right now. It will still sell everything it holds.`
     : stocks === null ? `${NAME} will sell every stock of this run at the market price.`
-    : stocks === 0 ? "At the last close this run held no stocks. Anything bought since is sold too."
+    : stocks === 0 ? o.fresh ? "This run holds no stocks now." : "At the last close this run held no stocks. Anything bought since is sold too."
     : o.since ? `At the last close this run held ${stocks === 1 ? "1 stock" : `${stocks} stocks`}${value !== null ? ` (about ${money(value)})` : ""}. ${NAME} will sell everything it holds now, at the market price.`
     : `${NAME} will sell all ${stocks === 1 ? "1 stock" : `${stocks} stocks`}${value !== null ? ` (about ${money(value)})` : ""} at the market price.`;
   let when = "";

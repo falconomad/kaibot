@@ -1,9 +1,10 @@
 // Portfolio's data (split from pages/Positions.tsx for the phone app, decision 29): the queries, the open list, the next
 // close's plan and the closed lists, for the web's page and the phone's.
+import { runOver } from "./endline";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { type Overview, type Run, api } from "./api";
-import { holdingView } from "./book";
+import { heldBook, holdingView } from "./book";
 import { buyState, carriesFrom } from "./carry";
 import { exitKinds, unfilledFrom } from "./engineevents";
 import { engineDetail, experimentsOf, findExperiment, multiDayFrom } from "./experiment";
@@ -13,8 +14,8 @@ import { type Plan, type Sold, bookLine, parsePlan, parseSold } from "./multiday
 import { planNotes } from "./planlate";
 import { carriedToday, carryHold, currentPlans, sessionDate } from "./plantoday";
 import { poll } from "./poll";
-import { type NextOrder, type Open, SOLD_PAGE, TRADES_PAGE, bookCaps, limitsLine } from "./portfolioview";
-import { holding, noHoldings } from "./startover";
+import { type NextOrder, type Open, SOLD_PAGE, TRADES_PAGE, bookCaps, countWords, limitsLine } from "./portfolioview";
+import { holding, noHoldings, soldSince } from "./startover";
 import { useBook } from "./useBook";
 import { useExtended } from "./useExtended";
 import { useMarks } from "./useMarks";
@@ -22,14 +23,13 @@ import { useRunProfile } from "../profiles/runs";
 
 /** `tab`: the segment on screen; `page`: the page of closed trades. */
 export function usePortfolio(run: Run, overview: Overview | undefined, tab: "open" | "closed", page: number) {
-  const { book } = useBook(run);
+  const { book } = useBook(run), b = heldBook(book.data, overview?.ledger);
   const mk = useMarks(run, overview);
   // #1070: outside the regular session, each holding's latest extended-hours price on its own line
-  const ext = useExtended(run, book.data);
+  const ext = useExtended(run, b);
   const closed = useQuery({ queryKey: ["trades", run.id, page], queryFn: () => api.trades(run.id, TRADES_PAGE, page * TRADES_PAGE), placeholderData: keepPreviousData,
     enabled: tab === "closed" || run.kind === "replay" });
   const exps = experimentsOf(overview?.heartbeat);
-  const b = book.data;
   // #229 (PR #247): the next close's plan, the book's stop line, and the sold holdings. Absent until 0020 and the
   // engine code are live: then nothing new shows.
   const paper = run.kind === "paper";
@@ -81,7 +81,9 @@ export function usePortfolio(run: Run, overview: Overview | undefined, tab: "ope
   ].sort((x, y) => y.rank - x.rank);
   // for Tick: a change of source (live prices, the engine's row, close marks) replaces a figure without the tint of a move
   const from = live?.live ? "live" : live?.engine ? "engine" : "close";
-  const invested = open.reduce((a, o) => a + o.value, 0);
+  // R5-APP-1: what was bought since the close has no row of its own yet, but it is held: it counts, and so does its value
+  const bought = b?.now?.bought ?? [], held = open.length + bought.length, listed = open.reduce((a, o) => a + o.value, 0);
+  const more = bought.length ? b!.invested! + open.reduce((a, o) => a + (o.kind === "day" ? o.value : 0), 0) - listed : 0, invested = listed + more;
   const pot = live?.pot ?? null;
   // #1324: the rule's name and tag per row only when more than one rule holds stocks
   const multiRule = new Set(open.map((o) => (o.kind === "book" ? o.p.rule : "day"))).size > 1;
@@ -90,15 +92,18 @@ export function usePortfolio(run: Run, overview: Overview | undefined, tab: "ope
   const closedRows = (closed.data?.rows ?? []).filter((t) => run.kind === "replay" || t.exit_ts);
   const showClosed = tab === "closed" || run.kind === "replay";
   // #1971: "0 open" only of a booked close, and as of it; before the run's first close the count is not known
-  const countKnown = run.kind !== "paper" || (!!b && holding(b) !== null) || open.length > 0;
-  const none = noHoldings(b, book.isError, !["ended", "stopped"].includes(run.status));
+  const countKnown = run.kind !== "paper" || (!!b && holding(b) !== null) || held > 0;
+  const none = noHoldings(b, book.isError, !["ended", "stopped"].includes(run.status) && !runOver(overview, run.id));
 
   const orders: NextOrder[] = withCarry.map((o) => ({ ...o, unfilled: matchU(o.rule, o.symbol, o.fillsAt) }));
   const fresh = paper && ["running", "paused"].includes(run.status) ? holdingsFreshness(live, b?.session, mk.watching, mk.pricesAt) : null;
   // a Custom run sets its own limits: until the profile is read no limit is named
   const rp = useRunProfile(run.id, paper).data, caps = paper && rp === undefined ? null : bookCaps(run.level, rp?.profile);
-  const sectorLimit = caps?.sectorPct !== undefined && caps.sectorPct < 100 ? caps.sectorPct : null, limits = b?.session ? limitsLine(b, caps) : null;
+  const sectorLimit = caps?.sectorPct !== undefined && caps.sectorPct < 100 ? caps.sectorPct : null, limits = b?.session && !bought.length ? limitsLine(b, caps) : null;
   const markNow = (symbol: string) => markOf(live?.live ?? live?.engine, symbol);
   return { paper, book, b, mk, ext, closed, exps, current, soldQ, sold, soldLimit, moreSold: () => setSoldLimit((n) => n + SOLD_PAGE), line, today, unmatched, hold, notes, orders, exits, live, open, from,
-    invested, pot, multiRule, expHeld, closedRows, showClosed, countKnown, none, fresh, markNow, sectorLimit, limits };
+    invested, pot, multiRule, expHeld, closedRows, showClosed, countKnown, count: countWords(held, paper && !b?.now), held,
+    /** the stocks bought since the close, for the ring (in cents they add up to the row's own sum), and for the table: their value and its gain */
+    bought: bought.map((p) => ({ symbol: p.symbol, value: more * p.qty * p.mark / bought.reduce((a, q) => a + q.qty * q.mark, 0), sector: null })), more: more ? { value: more, gain: bought.reduce((a, p) => a + p.qty * (p.mark - p.avgCost), 0) } : null,
+    /** R5-APP-1: what was traded since the last close, where the list in its place does not say it */ soldNote: showClosed || open.length ? soldSince(b, undefined, showClosed) : null, none, fresh, markNow, sectorLimit, limits };
 }

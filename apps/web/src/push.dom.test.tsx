@@ -123,7 +123,8 @@ describe("the Settings card", () => {
     await activate(button("Send test notification"));
     await settle();
     expect(rec.test).toHaveBeenCalledWith(made.endpoint);
-    expect(text()).toContain("Test sent.");
+    expect(text()).toContain("Test sent. It should arrive within a minute.");
+    expect(text()).not.toMatch(/help below|see the steps/); // R4-APP-10: there is none
     await activate(button("Turn off on this device"));
     await settle();
     expect(rec.unsub).toHaveBeenCalledWith(made.endpoint);
@@ -215,6 +216,16 @@ describe("the Settings card", () => {
     expect(button("Turn on for this device")).toBeTruthy();
     localStorage.removeItem("kb.push.device");
   });
+  it("R4-APP-2: taken off the list on another device: said, with the way back on", async () => {
+    localStorage.setItem("kb.push.device", JSON.stringify({ endpoint: made.endpoint, device: "This computer", categories: ["safety"], quietFrom: null, quietUntil: null }));
+    existing = made; permission = "granted";
+    await mount(<PushCard />);
+    await settle();
+    expect(text()).toContain("Notifications are off on this device. They were on, but this device was taken off the list of devices. Nothing arrives here until you turn them on again.");
+    await activate(button("Turn on for this device")); await settle();
+    expect(rec.sub).toHaveBeenCalledTimes(1); expect(JSON.parse(localStorage.getItem("kb.push.device")!).removed).toBeUndefined();
+    localStorage.removeItem("kb.push.device");
+  });
   it("W6-23: turning on remembers this device; turning off forgets it", async () => {
     permission = "granted";
     await mount(<PushCard />);
@@ -269,5 +280,14 @@ describe("devices: their push service, and a Remove for each", () => {
     expect(rec.unsub).toHaveBeenCalledWith("https://collector.example/p");
     expect(rec.unsub).toHaveBeenCalledTimes(1);
     expect(text()).toContain("That device no longer gets notifications.");
+  });
+  it("R4-APP-3: a device that is off can be removed too, so ten of them never fill the list for good", async () => {
+    rec.status.mockResolvedValue({ ...STATUS, devices: Array.from({ length: 10 }, (_, i) => ({ ...dev(`https://web.push.apple.com/${i}`, "iPhone"), active: false })) });
+    await mount(<PushCard />);
+    await settle();
+    const removes = [...document.querySelectorAll<HTMLButtonElement>("button")].filter((b) => b.textContent === "Remove");
+    expect(removes).toHaveLength(10);
+    await activate(removes[3]); await settle();
+    expect(rec.unsub).toHaveBeenCalledWith("https://web.push.apple.com/3");
   });
 });

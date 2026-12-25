@@ -5,7 +5,7 @@ export const money = (v: number | null | undefined) => (v === null || v === unde
 export const moneySign = (v: number): -1 | 0 | 1 => (usd.format(Math.abs(v)) === "$0.00" ? 0 : v > 0 ? 1 : -1);
 export const signedMoney = (v: number | null | undefined) =>
   v === null || v === undefined ? "—" : ["−", "", "+"][moneySign(v) + 1] + usd.format(Math.abs(v));
-export const pct = (v: number, digits = 2) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(digits) + "%";
+export const pct = (v: number, digits = 2) => { const a = Math.abs(v).toFixed(digits); return (+a ? v > 0 ? "+" : "−" : "") + a + "%"; };
 export const px = (v: number | null | undefined) => (v === null || v === undefined ? "—" : "$" + v.toFixed(2));
 export const tone = (v: number | null | undefined) => (!v ? "flat" : v > 0 ? "gain" : "loss");
 

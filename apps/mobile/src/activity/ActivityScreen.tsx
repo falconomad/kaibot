@@ -8,7 +8,6 @@ import { CLOSED_NOTE, type Filter, ICON, type Row, type RowSheet, type Shown, cl
 import { type Experiment, experimentView, findExperiment } from "@kaibot/shared/experiment";
 import { engineChip } from "@kaibot/shared/shellstate";
 import { money } from "@kaibot/shared/fmt";
-import { countWords } from "@kaibot/shared/portfolioview";
 import { usePortfolio } from "@kaibot/shared/usePortfolio";
 import { useActivity } from "@kaibot/shared/useActivity";
 import { useRunCtx } from "../run";
@@ -96,7 +95,7 @@ function Find({ value, set }: { value: string | null; set: (v: string | null) =>
 /** "20 open · $75,676.90 invested", as on the other two segments. */
 function PortfolioCount() {
   const { run, overview } = useRunCtx(), v = usePortfolio(run, overview, "open", 0);
-  return <T tone="text2">{v.countKnown ? `${countWords(v.open.length, v.paper)}${v.open.length ? ` · ${money(v.invested)} invested` : ""}` : "\u00a0"}</T>;
+  return <T tone="text2">{v.countKnown ? `${v.count}${v.held ? ` · ${money(v.invested)} invested` : ""}` : "\u00a0"}</T>;
 }
 /** One row of its day's card: the day's heading stands above the first, the card closes under the last. */
 const Line = memo(function Line({ s, open }: { s: Shown; open: (r: Row) => void }) {

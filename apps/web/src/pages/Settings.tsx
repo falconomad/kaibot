@@ -102,7 +102,7 @@ function RunsSection({ levels }: { levels?: boolean }) {
       </ListCard>
       {/* #1335 a: the run in two sentences, not a record card */}
       <p className="lc-note">{runSentence(run, plan.current)} {runStateSentence(run, plan.next ? { level: plan.next.level, from: plan.next.from_session } : null)} {RUNS_WORDS.old(runs.length)}</p>
-      <p className="lc-note">{RUNS_WORDS.change} <Link to="/safety">Safety</Link>.</p>
+      {LIVE.includes(run.status) && <p className="lc-note">{RUNS_WORDS.change} <Link to="/safety">Safety</Link>.</p>}
       <ProfileList />
     </>
   );
@@ -113,7 +113,7 @@ function RunsSection({ levels }: { levels?: boolean }) {
 function LevelsSection() {
   const { run, overview } = useRunCtx();
   const plan = levelPlan(run, overview?.segments);
-  const v = levelsView(run, overview, plan.current, overview?.heartbeat);
+  const v = levelsView(run, plan.current, overview?.heartbeat);
   return (
     <section className="card ti-card tn-blue" aria-labelledby="lv-h">
       <CardHead icon="gauge" id="lv-h">The levels</CardHead>

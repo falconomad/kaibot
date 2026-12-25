@@ -3,6 +3,7 @@ import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { markPot } from "../lib/potmark";
 import { Link } from "react-router-dom";
 import { useOnline, useRunCtx } from "../components/Shell";
+import { runOver } from "../lib/endline";
 import { asOfLine } from "../lib/snapshot";
 import { LimitMeters } from "../components/LimitMeters";
 import { PotChart } from "../components/PotChart";
@@ -20,7 +21,8 @@ import { lazyPage } from "../components/lazyPage";
 import { homeView, pctPrecise } from "../lib/homeview";
 import { RunBadges } from "../profiles/RunBadges";
 import { useBook } from "../components/useBook";
-import { noHoldings } from "../lib/startover";
+import { heldBook } from "../lib/book";
+import { noHoldings, soldSince } from "../lib/startover";
 import { useMarks } from "../components/Marks";
 import { ExtendedPot, useExtended } from "../components/Extended";
 import { SAME_AMOUNT_NOTE, vsSameText, vsSpyText } from "../lib/marks";
@@ -69,7 +71,7 @@ export function Live() {
   if (stored) last.current = stored;
   const lines = bookQ.isLoading || series.isLoading;
   const asOf = stored ?? (lines ? last.current : null);
-  const useBookData = bookQ.data ?? asOf?.book ?? undefined;
+  const useBookData = heldBook(bookQ.data ?? asOf?.book ?? undefined, overview?.ledger);
   const seriesData = series.data ?? asOf?.series ?? undefined;
   // Stakeholder, 19 Nov 2026: between two closes the book is marked at the paper account's prices (lib/marks.ts),
   // asked for every 10 s while the market is open. The book itself keeps its 5-minute cache.
@@ -145,12 +147,13 @@ export function Live() {
             halt or a red limit is above it, in the shell's red bar; the pot and today's change stay first (M-5). Its space is
             held, so the chart below does not move. */}
         <div className="home-side">
-        {meters?.limits && run.kind === "paper" && (
+        {/* R4-APP-7: a run that is over is held to no limit: no meter */}
+        {meters?.limits && run.kind === "paper" && !ended && (
           <div className="desk-only meters home-meters" aria-label="Limits">
             <LimitMeters meters={meters} />
           </div>
         )}
-        {!meters && run.kind === "paper" && <span className="desk-only sk meters-wait" aria-hidden="true" />}
+        {!meters && run.kind === "paper" && !ended && <span className="desk-only sk meters-wait" aria-hidden="true" />}
         {run.kind === "paper" && !ended && <Reserve id="news" base={NEWS_BASE_PX}><Suspense fallback={<Holding />}><News viewer="owner" fresh={newsFresh} /></Suspense></Reserve>}
         </div>
       </div>
@@ -173,7 +176,7 @@ export function Live() {
       </section>
       </ErrorBoundary>
 
-      {run.kind === "paper" && <ErrorBoundary name="Holdings"><TopHoldings none={noHoldings(book, bookQ.isError, !ended)} fresh={rowsFresh} from={live?.live ? "live" : live?.engine ? "engine" : "close"} rows={rows} max={book?.positions.length ? null : lv?.maxPositions ?? null} waiting={soon} loading={!book && !bookQ.isError} /></ErrorBoundary>}
+      {run.kind === "paper" && <ErrorBoundary name="Holdings"><TopHoldings none={noHoldings(book, bookQ.isError, !ended && !runOver(overview, run.id))} more={book?.now?.bought.length} note={soldSince(book)} fresh={rowsFresh} from={live?.live ? "live" : live?.engine ? "engine" : "close"} rows={rows} max={book?.positions.length ? null : lv?.maxPositions ?? null} waiting={soon} loading={!book && !bookQ.isError} /></ErrorBoundary>}
       </div>
       {/* S7-15 (#1652, audit 7): on the first phone screen the pot, its change and the chart; the notices come after the
           chart and the day's movers, where a late card (S7-17: the earnings card, layout shift 0.13) moves nothing in view.
@@ -185,14 +188,14 @@ export function Live() {
       {/* the rows, the details and the note are in Home's second file (components/HomeLow): they stand under the chart */}
       <InOrder parts={[
       <ErrorBoundary name="What to know"><Suspense fallback={red ? <p className="banner warn" role="alert">{red} <Link to="/safety">Safety</Link></p> : <Holding />}>
-        <Know waiting={!!asOf || (healthCache.isLoading && !red)} {...{ run, overview, risk, meters, chip, book, events: healthCache.data?.events, newer, onShow: newer && pickRun ? () => pickRun(newer.id) : undefined,
+        <Know waiting={!!asOf || (healthCache.isLoading && !red)} {...{ run, overview, risk, meters: ended ? undefined : meters, ended, chip, book, events: healthCache.data?.events, newer, onShow: newer && pickRun ? () => pickRun(newer.id) : undefined,
           spyAt, spyPct, spyGap: end?.spyGap, vsSpy, vsSame, samePct, capPct: runRule?.capPct ?? null, endPct: endL?.pct ?? null }} />
       </Suspense></ErrorBoundary>,
       run.kind === "paper" && !ended && (
         <ErrorBoundary name="Since you last looked" compact><Suspense fallback={<Holding />}><SinceLastLook run={run} /></Suspense></ErrorBoundary>
       ),
       <Suspense fallback={<Holding />}><Starting run={run} overview={overview} /></Suspense>,
-      run.kind === "paper" && <Suspense fallback={<Holding />}><Lines viewer="owner" earnings={!ended} held={book ? book.positions.map((p) => p.symbol) : undefined} /></Suspense>,
+      run.kind === "paper" && <Suspense fallback={<Holding />}><Lines viewer="owner" earnings={!ended} held={book ? [...book.positions, ...book.now?.bought ?? []].map((p) => p.symbol) : undefined} /></Suspense>,
       note && <Suspense fallback={<Holding />}><Note note={note} /></Suspense>,
       ]} />
       </div>

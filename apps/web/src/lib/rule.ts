@@ -6,7 +6,7 @@
 import { NAME } from "../brand/brand";
 import type { Level } from "./api";
 import { BOOK_LEVELS, LEVELS } from "./model";
-import { addDays, isTradingDay, OPEN_MIN, sendFromMin, sendUntilMin } from "./nyse";
+import { addDays, closeMin, isTradingDay, OPEN_MIN, sendFromMin, sendUntilMin } from "./nyse";
 import { clock, dateWord } from "./fmt";
 import { date, etAt, etInstant, obj, sessionBefore, str } from "./nextaction";
 
@@ -45,7 +45,8 @@ export function levelLimits(level: Level, endPct?: number | null, own?: OwnLimit
   const b = BOOK_LEVELS[level], l = { capPct: b.capPct, namePct: b.namePct, sectorPct: b.sectorPct, endPct: b.endPct, ...own };
   return endPct == null ? l : { ...l, endPct };
 }
-const NO_END = "No fall from its peak ends this rule: that limit is off.";
+/** A limit of 100% is one that is off (a Custom rule may switch its end line off): never written as "100% below its peak". */
+export const NO_END = "No fall from its peak ends this rule: that limit is off.";
 const noStock = (pct: number) => (pct >= 100 ? "No limit for one stock" : `No stock above ${pct}%`);
 
 /** The level card's lines (spec 2.3, "What you can change"). */
@@ -141,6 +142,12 @@ export function nextOrders(now: number, sessions: string[], multiDay: unknown, s
   const et = etAt(now), send = told && [due, told].find((d) => d && (d > et.day || (d === et.day && et.min < sendUntilMin(d))));
   return send ? { decide: sessionBefore(send, sessions), send } : standard ? nextWeekly(now, sessions) : null;
 }
+/** Beside the decision's day: after that day's close it is taken once its orders are due, and waits for the prices until then. */
+export function decideWord(next: { decide: string; send: string }, now: number, multiDay: unknown): string {
+  const due = Object.values(obj(obj(multiDay)?.rules) ?? {}).some((r) => { const st = obj(obj(r)?.standing); return str(st?.state) === "due" && date(st?.fill_session) === next.send; });
+  const et = etAt(now), past = et.day > next.decide || (et.day === next.decide && et.min >= closeMin(next.decide));
+  return due ? `${NAME} decided` : past ? `${NAME} decides once the prices are in` : `${NAME} decides`;
+}
 /** The "Next" sentence that only repeats those two days. */
 export const SAYS_DAY = /^Next: (weekly orders|monthly orders|quarterly orders|orders every two weeks)/;
 
@@ -155,7 +162,7 @@ export type ReceiptStep = "sent" | "applied" | "offline" | "not_applied";
 export const NOT_APPLIED_AFTER_MS = 60_000;
 export function receiptText(step: ReceiptStep, at: string, scheduled: string | null): string {
   if (step === "applied") return `Done at ${at}.${scheduled ? ` ${scheduled}.` : ""}`;
-  if (step === "not_applied") return `Sent at ${at}, but not applied: ${NAME} took it off the queue without changing the level. Look at Safety's log, or try again.`;
+  if (step === "not_applied") return `Sent at ${at}, but the run is not at that level: ${NAME} refused it, or another change came after it. The level shown here counts. Choose again if you want another.`;
   if (step === "offline") return `Sent at ${at}. ${NAME} is not running; it picks this up when it is back.`;
   return `Sent at ${at}. Waiting for ${NAME} to pick it up.`;
 }

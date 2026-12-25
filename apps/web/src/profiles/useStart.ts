@@ -10,9 +10,9 @@ import { serverNow } from "../lib/serverclock";
 import { refusedBy } from "../lib/writes";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { api, type Level } from "../lib/api";
+import { api, type Level, type Overview } from "../lib/api";
 import { lastingKeys } from "../lib/intentkey";
-import { holding, pendingNewRun, replacesOf, runInProgress } from "../lib/startover";
+import { askHeld, pendingNewRun, replacesOf, runInProgress } from "../lib/startrun";
 import { PK, profilesRpc } from "./rpc";
 import type { Capabilities, Profile, ProfileKind, Settings, SideRun } from "./types";
 import { CARD } from "./cards";
@@ -85,7 +85,7 @@ export function useProfileStart(whenDone: () => void) {
   /** the list answered: only then "no run in progress" is true, and a main run sells nothing */
   const runsKnown = !!runs.data && !runs.isError, replaces = replacesOf(runs.data, runs.isError);
   const book = useQuery({ queryKey: ["book", current?.id], queryFn: () => api.book(current!.id), enabled: !!current, retry: false });
-  const held = book.data ? holding(book.data) : null;
+  const { held, since, fresh } = askHeld(book.data, qc.getQueryData<Overview>(["overview", current?.id])?.ledger, new Date(serverNow()));
   const health = useQuery({ queryKey: ["health"], queryFn: api.health, retry: false, staleTime: 60_000 });
   const waiting = pendingNewRun(health.data?.pending_commands);
   const keys = lastingKeys; // the same start keeps its key when the page was left before an answer came
@@ -156,7 +156,7 @@ export function useProfileStart(whenDone: () => void) {
   /** Start a saved profile (main: kb_new_run with p_profile; side: kb_side_run_start). Save it, nets off confirmed with
    *  "turn off", through kb_profile_save first: kb_new_run takes no confirmation. */
   const startSaved = (profileId: number, kind: ProfileKind, role: RunRole) => { if (amount !== null) start.mutate({ kind, settings: {}, amount, role, profileId }); };
-  return { startSaved, caps, runs, runsKnown, current, book, held, unread, health, waiting, amount, setAmount, start,
+  return { startSaved, caps, runs, runsKnown, current, book, held, since, fresh, unread, health, waiting, amount, setAmount, start,
     /** the profiles API answered: every kind may be chosen */
     profilesLive: !!caps.data, sideLive: sideRunsLive(caps.data) };
 }

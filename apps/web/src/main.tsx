@@ -1,5 +1,6 @@
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import type { Session } from "./lib/supa";
+import type { Ended } from "./lib/signinwords";
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { lazyPage } from "./components/lazyPage";
 import { createRoot } from "react-dom/client";
@@ -200,11 +201,18 @@ function Gate() {
   // check is on its way it lets the shell open on them, labelled with their time; the server's answer still decides.
   const uid = session && !code ? session.user.id : null;
   const snap = useMemo(() => readSnapshot(uid), [uid]);
-  const owner = useQuery({ queryKey: ["owner", session?.user.id], queryFn: api.claimOwner, enabled: !!session && !code, staleTime: Infinity,
+  // an answer from before the code is not the answer after it (lib/meorcode.ts)
+  const asked = useRef(code);
+  asked.current ||= code;
+  // why the sign-in form is here, when the server ended this session (lib/meorcode.ts); a session in its place ends that
+  const ended = useRef<Ended | null>(null);
+  if (code || entering) ended.current = null;
+  const owner = useQuery({ queryKey: ["owner", session?.user.id, asked.current], queryFn: api.claimOwner, enabled: !!session && !code, staleTime: Infinity,
     placeholderData: snap ? true : undefined });
   // Not the owner: an invited member (0045's kb_me) gets their own page; anyone else, or before 0045, "Not your dashboard".
   // A member whose profile was not made at confirmation gets it made here first (0046's kb_profile_repair, #635).
-  const me = useQuery({ queryKey: ["me", session?.user.id], queryFn: api.meAtSignIn, enabled: !!session && owner.data === false,
+  const me = useQuery({ queryKey: ["me", session?.user.id, asked.current], queryFn: async () => (await import("./lib/meorcode")).meOrCode(api.meAtSignIn, () => supa.auth.refreshSession(),
+    () => { ended.current = snap ? "two-factor" : "over"; return supa.auth.signOut({ scope: "local" }); }), enabled: !!session && owner.data === false,
     staleTime: Infinity, retry: 1 });
   const answered = owner.isError || owner.fetchStatus === "paused" || (owner.data === false ? !me.isPending || me.fetchStatus === "paused" : !owner.isPending);
   useEffect(() => {
@@ -237,7 +245,7 @@ function Gate() {
   if (pathname === "/open") return signing(<OpenLink />);
   if (session === undefined) return <BootFrame />;
   if (!session || entering === "form") return pathname === "/register"
-    ? <Suspense fallback={<Skeleton variant="center" />}><Register search={search} /></Suspense> : signing(<SignIn />);
+    ? <Suspense fallback={<Skeleton variant="center" />}><Register search={search} /></Suspense> : signing(<SignIn ended={ended.current} />);
   if (code || entering === "code") return signing(<MfaCode session={session} />);
   // M-4 (#1231): offline at a cold start the ownership check is paused (react-query waits for a connection), not
   // failed: say so instead of a skeleton that never ends; it runs by itself when the connection is back.

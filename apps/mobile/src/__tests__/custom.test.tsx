@@ -218,6 +218,7 @@ test("the saved rule: a test that did not pass blocks nothing; Start on paper op
 });
 test("the saved rule: edit, copy, and Go back to an earlier version, which saves nothing by itself", async () => {
   await page();
+  expect(await screen.findByText(/^Not running · version 3/)).toBeTruthy(); // R4-APP-5: it may have run before
   await press("Edit");
   expect(router.push).toHaveBeenLastCalledWith("/profiles/custom/12/edit");
   await press("Go back to version 2");

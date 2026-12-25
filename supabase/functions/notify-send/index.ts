@@ -11,6 +11,7 @@
 // the private JWK). VAPID_SUBJECT is optional (default: the app's address). No key is ever logged or returned; only the
 // public half is written to the database (kb_notify_sender_key) so the app can tell when the two keys differ.
 
+import { planWords } from "./planwords.ts";
 import { isPushEndpoint, privateJwkFrom, pushRequest, type Vapid } from "./webpush.ts";
 
 const URL_ = Deno.env.get("SUPABASE_URL") ?? "";
@@ -95,7 +96,7 @@ async function drain(): Promise<{ sent: number; failed: number }> {
   let sent = 0, failed = 0;
   let v: Vapid | null = null;
   for (let round = 0; round < 5; round++) {  // at most 500 a call; the next poke takes the rest
-    const ds = await rpc<Delivery[]>("kb_notify_claim", { p_limit: 100 });
+    const ds = (await rpc<Delivery[]>("kb_notify_claim", { p_limit: 100 })).map(planWords);
     if (!ds.length) break;
     const web = ds.filter((d) => d.channel === "webpush");
     if (web.length && !v) v = await vapid();

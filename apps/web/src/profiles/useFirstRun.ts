@@ -2,10 +2,12 @@
 // no run yet every address leads to /start, so this page says that the run is queued, asks again, and goes Home once it is there.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { NAME } from "../brand/brand";
 import { api } from "../lib/api";
 import { commandSeen, engineOnline } from "../lib/enginebeat";
 import { dateEt, timeBoth } from "../lib/fmt";
 import { poll } from "../lib/poll";
+import { whyRefused } from "../lib/runrefusal";
 import { useSideRuns } from "./side";
 import { type ProfileStart, SENT_KEY, type SentRun } from "./useStart";
 
@@ -28,15 +30,26 @@ export function useFirstRun(s: ProfileStart, goHome: () => void) {
   const there = !!asked && !!s.runs.data?.length, listed = !!s.waiting;
   useEffect(() => { if (there || lost || listed) qc.removeQueries({ queryKey: SENT_KEY }); if (there) goHome(); }, [there, lost, listed]); // eslint-disable-line react-hooks/exhaustive-deps
   const sides = useSideRuns(none ? s.caps.data : null).data?.filter((r) => r.status === "active") ?? [];
+  // R5-APP-4: the engine's own word that it refused the start; it stands in its log, so a reload and another device say it too
+  const no = none ? (s.health.data?.events ?? []).filter((e) => e.type === "command_rejected" && e.payload?.kind === "new_run").reduce<{ ts: string; payload: Record<string, unknown> } | null>((a, e) => (a && Date.parse(a.ts) >= Date.parse(e.ts) ? a : e), null) : null;
+  const refused = no && !queued && !(asked && Date.parse(no.ts) < Date.parse(asked.ts)) ? no : null;
   const when = (t: string) => `${dateEt(t)}, ${timeBoth(t)}`;
   return {
     /** nothing to draw yet: whether a start is waiting is not read, or Home opens now */
     unread: there || (none && !asked && s.health.isPending),
     queued: queued ? { title: "Your first run is queued", sent: `You sent it on ${when(asked.ts)}.`, text: engineText(s, asked.ts), then: "Home opens by itself once the run is there." } : null,
     /** above the cards */
-    note: lost ? `The run you sent on ${when(asked.ts)} is no longer waiting, and there is no run. You can start it again.`
+    note: refused ? refusedText(refused.payload, when(refused.ts))
+      : lost ? `The run you sent on ${when(asked.ts)} is no longer waiting, and there is no run. You can start it again.`
       : none && sides.length ? `Your side run${sides.length > 1 ? "s" : ""} ${sides.map((r) => r.profile.name).join(", ")} ${sides.length > 1 ? "are" : "is"} started. You can open ${sides.length > 1 ? "them" : "it"} once you have a main run.` : null,
   };
+}
+
+/** The engine's code has words here; without one its own reason is given as it is (a pot or a level outside its limits). */
+function refusedText(p: Record<string, unknown>, when: string): string {
+  if (p.failed === true) return `Your run was not started: ${NAME} had a problem with it on ${when}. You can start it again.`;
+  const own = typeof p.code !== "string" && typeof p.reason === "string" ? p.reason.trim().slice(0, 200) : "";
+  return `Your run was not started. ${NAME} refused it on ${when}: ${own || whyRefused(p.code)}.`;
 }
 
 const THEN = "Once it is picked up, the run starts within a few minutes if the market is open, else at the next open.";

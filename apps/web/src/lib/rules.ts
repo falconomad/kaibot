@@ -450,9 +450,12 @@ export function verdict(r: StoredRule, now = Date.now()): { head: string; body: 
     }
     case "passed": case "experiment":
       return { head: "Passed the first test.", body: res?.sentence ?? "On its own, after costs, it beat the same amount in SPY by more than luck would explain. It can run on paper inside a book that also passes." };
-    case "retired": return { head: "Retired.", body: res ? "Its test result is kept below." : "It was retired before a result came in." };
+    case "retired": return { head: "Retired.", body: res?.verdict ? "Its test result is kept below." : res?.missing ? `Its test could not run. Missing: ${res.missing}.` : "It was retired before a result came in." };
   }
 }
+
+/** Whether its test came to a verdict: not when it could not run, also after the rule was retired (R4-APP-4). */
+export const judged = (r: StoredRule) => r.state === "retired" ? !!r.result?.verdict : r.state !== "could_not_run";
 
 /** The four tiles, never more (audit5 6.7 R6). A figure the result does not carry is "—" with "not available yet". */
 export function tiles(res: Result | null): Tile[] {

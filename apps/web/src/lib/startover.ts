@@ -1,51 +1,39 @@
-// #1319 (UI-01, audit 5 section 5.12): starting a new run while one is in progress sells every stock of that run and
-// ends it. The engine does this by design (src/kaibot/engine/commands.py `_flat_for_command`: a `new_run` is
-// completed only when the old book is flat, then `_new_run` ends the old run). This module says which run that is and
-// what it holds, so the wizard can show it before anything can be pressed. Pure: unit-tested in startover.test.ts.
-import type { Run } from "./api";
+// What a run holds, in words: the count for a question, what was traded since the last close, and what stands in place of an
+// empty list (Home, Portfolio). In the first load; what only a start or a sale asks is lib/startrun.ts. Pure: startover.test.ts.
 import type { Book } from "./book";
 import { bookTotals } from "./book";
-import { addDays, isTradingDay, sendFromMin } from "./nyse";
+import { dateWord } from "./fmt";
+import { addDays, isTradingDay } from "./nyse";
 import { NAME } from "../brand/brand";
-import type { Replaces } from "./runname";
-
-/** Statuses after which a run is over: nothing of it is sold by a new run. Every other status (scheduled, running,
- *  paused, halted, or one this page does not know) is treated as in progress, so the warning shows when in doubt. */
-const OVER = new Set(["ended", "stopped"]);
-
-/** The paper run a new run would end, or null. Replays are never ended by a new run. */
-export function runInProgress(runs: readonly Run[] | undefined): Run | null {
-  return (runs ?? []).find((r) => r.kind === "paper" && !OVER.has(r.status)) ?? null;
-}
-
-/** What a new main run says it replaces (migration 0111), from the list of runs on the screen: the run in progress, "none"
- *  when the list shows that there is none, null while that is not known (not loaded, or the last read failed). */
-export function replacesOf(runs: readonly Run[] | undefined, failed: boolean): Replaces | null {
-  return runInProgress(runs)?.id ?? (runs && !failed ? "none" : null);
-}
 
 export interface Holding { stocks: number; invested: number; pot: number | null }
 
-/** What the run holds at its last close: the number of stocks, their value, and the pot (cash included). Null: not known,
+/** What the run holds at its last close, or now where the book is heldBook's: the number of stocks, their value, and the pot (cash included). Null: not known,
  *  never "nothing" (#1971). kb_book has no session until the run's first close is booked, so a run that bought its first
  *  stocks an hour ago answers with an empty list; and money in stocks beside an empty list is a list that was not read. */
 export function holding(b: Book): Holding | null {
-  const stocks = b.positions.filter((p) => p.qty > 0).length;
+  const stocks = b.positions.filter((p) => p.qty > 0).length + (b.now?.bought.length ?? 0);
   const invested = b.invested ?? bookTotals(b).invested;
   if (b.session === null || (stocks === 0 && invested > 0)) return null;
   return { stocks, invested, pot: b.equityReported ?? b.equity };
 }
 
-/** #1971: the book is the last booked close, not now. True once the rule's send window (15:50 ET) of a later trading day
- *  has begun: from then until that day's close is booked, a count from the book may miss what was bought since. */
-export function tradedSince(session: string | null | undefined, now: Date): boolean {
-  if (!session) return false;
-  const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now).map((x) => [x.type, x.value]));
-  const today = `${p.year}-${p.month}-${p.day}`, min = Number(p.hour) * 60 + Number(p.minute);
-  for (let d = addDays(session, 1), i = 0; d <= today; d = addDays(d, 1), i++)
-    if (i > 14 || (isTradingDay(d) && (d < today || min >= sendFromMin(d)))) return true;
-  return false;
+/** R5-APP-1: what was sold and bought after the close that the book is of (lib/book.heldBook), in one line; null when nothing
+ *  was. `closed`: under the closed holdings, where only what was sold belongs. */
+export function soldSince(b: Book | null | undefined, now = new Date(), closed = false): string | null {
+  const x = b?.now;
+  if (!b || !x) return null;
+  const et = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(d), day = et(new Date(x.ts));
+  let next = addDays(b.session!, 1);
+  while (!isTradingDay(next)) next = addDays(next, 1);
+  // with a close between the two that was never booked, the row does not say on which day it was
+  const today = day === et(now) && next === day, when = today ? "today" : next < day ? `since the close of ${dateWord(b.session!)}` : `on ${dateWord(day)}`;
+  const shows = today ? "" : ` once ${next < day ? "the next" : "that day's"} close is booked`, held = b.positions.length + x.bought.length;
+  const list = (s: string[]) => (s.length > 1 ? `${s.slice(0, -1).join(", ")} and ${s.at(-1)} were` : `${s[0]} was`), got = x.bought.map((p) => p.symbol);
+  return [x.sold.length && `${!held && !x.open ? "Every stock was" : x.sold.length > 2 ? `${x.sold.length} stocks were` : list(x.sold)} sold ${when}; the result ${today ? "is booked after the close" : `shows${shows}`}.`,
+    !closed && got.length && `${list(got)} bought ${when}; ${got.length > 1 ? "they show" : "it shows"} here${shows || " after the close"}.`,
+    !closed && x.resized.length && `Shares of ${x.resized.join(", ")} were bought or sold ${when}.`,
+    x.open && !closed && `Orders were still open at ${new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit" }).format(new Date(x.ts))} ET.`].filter(Boolean).join(" ") || null;
 }
 
 /** The heading and line in place of an empty list of holdings (Home, Portfolio). "None" is said only of a booked close,
@@ -54,24 +42,6 @@ export function noHoldings(b: Book | null | undefined, failed: boolean, live = t
   if (!b) return { title: "Holdings", line: failed ? `${NAME} can't read the holdings right now.` : "Loading the holdings…" };
   if (b.session === null) return { title: "Holdings", line: `The stocks ${NAME} buys show here once this run's first close is booked.` };
   if (!holding(b)) return { title: "Holdings", line: `${NAME} can't read the holdings right now.` };
+  if (b.now) { const n = b.now.bought.length; return { title: n ? `Holding ${n}` : b.now.open ? "Holdings" : "No stocks now", line: soldSince(b) ?? "" }; }
   return { title: "No stocks at the last close", line: live ? "Stocks bought since then show here once the next close is booked." : "" };
-}
-
-/** "1 stock", "24 stocks". */
-export const stocksWord = (n: number) => `${n} ${n === 1 ? "stock" : "stocks"}`;
-
-/** The last button of the wizard: it names what happens. `since`: tradedSince, so the count may be too low. */
-export function startLabel(h: Holding | null, inProgress: boolean, since = false): string {
-  if (!inProgress) return "Start paper run";
-  if (!h || h.stocks === 0) return "End this run and start the new one";
-  if (since) return "Sell everything and start the new run";
-  return `Sell ${stocksWord(h.stocks)} and start the new run`;
-}
-
-/** W6-2 (#1576): a `new_run` the engine has not picked up yet (kb_health's pending_commands), the oldest first, or
- *  null. While one waits the wizard does not queue a second: the engine would end the run the first one starts. */
-export function pendingNewRun(pending: readonly { kind: string; ts: string }[] | undefined): { ts: string } | null {
-  const mine = (pending ?? []).filter((p) => p.kind === "new_run");
-  if (!mine.length) return null;
-  return mine.reduce((a, b) => (Date.parse(b.ts) < Date.parse(a.ts) ? b : a));
 }

@@ -25,7 +25,8 @@ const load = (): Module | null => (where() === "ok" ? (require("expo-notificatio
 /** What this phone turned on (the web's key and shape, lib/pushcheck.ts); `kb.` keys go at sign-out. */
 const KEY = "kb.push.device";
 export interface Prefs { categories: string[]; quietFrom: string | null; quietUntil: string | null }
-export type Saved = Prefs & { endpoint: string };
+/** `removed`: taken off the list of devices; nothing is sent again from here until she turns them on here (R4-APP-2). */
+export type Saved = Prefs & { endpoint: string; removed?: boolean };
 export function saved(): Saved | null {
   try { const r = JSON.parse(localStorage.getItem(KEY) ?? "null") as Saved | null; return r && typeof r.endpoint === "string" && Array.isArray(r.categories) ? r : null; } catch { return null; }
 }
@@ -71,13 +72,20 @@ export async function leave(): Promise<void> {
   keep(null);
 }
 /** At start: notifications must not stop without a word. If the database no longer has this phone's address as active, or
- *  the phone got a new one, it is sent again with the same choices. Never asks the owner for anything. */
+ *  the phone got a new one, it is sent again with the same choices. Never asks the owner for anything. A phone that is not on the
+ *  list at all was removed there (R4-APP-2: a row only ever goes by a removal): it stays off, and Settings says so. */
 export async function recheck(): Promise<"none" | "ok" | "sent" | "off" | "error"> {
   const s = saved(), n = s && load();
   if (!s || !n) return "none";
   try {
     if ((await n.getPermissionsAsync()).status !== "granted") return "off";
-    const now = await token(n), devices: NotifyDevice[] = (await api.notifyStatus(now))?.devices ?? [];
+    if (s.removed) return "off";
+    const now = await token(n), st = await api.notifyStatus(now), devices: NotifyDevice[] = st?.devices ?? [];
+    if (st && !devices.some((d) => d.endpoint === s.endpoint || d.endpoint === now)) {
+      if (saved()?.endpoint !== s.endpoint) return "none"; // turned off or on here meanwhile
+      keep({ ...s, removed: true });
+      return "off";
+    }
     if (now === s.endpoint && devices.some((d) => d.endpoint === now && d.active)) return "ok";
     if ((await subscribe(now, s)) === null) return "error";
     if (now !== s.endpoint) void api.notifyUnsubscribe(s.endpoint).catch(() => null);

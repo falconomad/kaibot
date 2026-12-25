@@ -189,7 +189,7 @@ export function experimentHaltText(h: Halt, name: (code: string) => string): str
   if (h.kind === "book_drawdown") {
     const dd = /drawdown\s+(\d+(?:\.\d+)?)%/i.exec(reason), end = /end of\s+(\d+(?:\.\d+)?)%/i.exec(reason);
     const fell = dd ? ` fell ${fmtPct(Number(dd[1]))} from its peak` : " reached its stop line";
-    return `Experiment ended: the pot${fell}${end ? ` (stop line ${fmtPct(Number(end[1]))})` : ""}; its shares are sold, the day rules go on`;
+    return `Experiment ended: the pot${fell}${end ? ` (stop line ${fmtPct(Number(end[1]))})` : ""}; its shares are sold`;
   }
   if (h.kind === "multi_day_reenabled") {
     const rule = haltRule(h);

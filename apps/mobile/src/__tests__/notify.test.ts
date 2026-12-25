@@ -60,10 +60,25 @@ phone("on Android", () => {
     mockApi.notifyStatus.mockResolvedValueOnce({ devices: [{ endpoint: "ExponentPushToken[a]", active: true }] });
     expect(await recheck()).toBe("ok");
     mockN.getExpoPushTokenAsync.mockResolvedValueOnce({ data: "ExponentPushToken[b]" });
+    mockApi.notifyStatus.mockResolvedValueOnce({ devices: [{ endpoint: "ExponentPushToken[a]", active: true }] }); // the old address is still on the list
     expect(await recheck()).toBe("sent");
     expect(mockApi.notifySubscribe).toHaveBeenLastCalledWith(expect.objectContaining({ endpoint: "ExponentPushToken[b]", categories: ["safety"], quietFrom: "22:00", quietUntil: "07:00" }));
     expect(mockApi.notifyUnsubscribe).toHaveBeenCalledWith("ExponentPushToken[a]");
     expect(mockN.requestPermissionsAsync).toHaveBeenCalledTimes(1);
+  });
+  test("R4-APP-2: taken off the list on another device: it stays off, also with a new address, until she turns it on here", async () => {
+    await turnOn({ categories: ["safety"], quietFrom: null, quietUntil: null });
+    mockApi.notifySubscribe.mockClear();
+    mockApi.notifyStatus.mockResolvedValueOnce({ devices: [{ endpoint: "https://web.push.apple.com/abc", active: true }] });
+    expect(await recheck()).toBe("off");
+    mockN.getExpoPushTokenAsync.mockResolvedValueOnce({ data: "ExponentPushToken[b]" });
+    expect(await recheck()).toBe("off");
+    expect(mockApi.notifySubscribe).not.toHaveBeenCalled();
+    expect(saved()).toMatchObject({ removed: true });
+    mockN.getExpoPushTokenAsync.mockResolvedValue({ data: "ExponentPushToken[a]" });
+    expect((await turnOn()).ok).toBe(true); expect(saved()!.removed).toBeUndefined();
+    mockApi.notifyStatus.mockResolvedValueOnce({ devices: [{ endpoint: "ExponentPushToken[a]", active: false }] }); // the push service gave it up: sent again, as before
+    expect(await recheck()).toBe("sent");
   });
   test("signing out takes the phone off the list, and does not wait for a database that does not answer", async () => {
     await turnOn();

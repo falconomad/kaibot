@@ -16,7 +16,7 @@ import { dateWord } from "@kaibot/shared/fmt";
 import { etAt, nextAction, sessionsFrom } from "@kaibot/shared/nextaction";
 import { STALE, poll } from "@kaibot/shared/poll";
 import { resultsRpc } from "@kaibot/shared/resultsRpc";
-import { HOLDINGS_EFFECT, LEVEL_ORDER, LOCKED_ROWS, LOCKED_WHY, NOT_YET, endLineNote, endsRule, holdingsEffect, levelCardLines, levelFrom, levelName, levelOptionLines, nextOrders, OWN_EFFECT, type OwnLimits, ownLimits, pct1, SAYS_DAY, sendClock } from "@kaibot/shared/rule";
+import { HOLDINGS_EFFECT, LEVEL_ORDER, LOCKED_ROWS, LOCKED_WHY, NOT_YET, decideWord, endLineNote, endsRule, holdingsEffect, levelCardLines, levelFrom, levelName, levelOptionLines, nextOrders, OWN_EFFECT, type OwnLimits, ownLimits, pct1, SAYS_DAY, sendClock } from "@kaibot/shared/rule";
 import { paperRecord } from "@kaibot/shared/paperrecord";
 import { ideasTestedFrom, ideasTestedLine, ruleCard } from "@kaibot/shared/rulecard";
 import { tenYearVerdict, whyItRuns } from "@kaibot/shared/ruleEvidence";
@@ -135,7 +135,7 @@ function LevelCard({ run, overview, fall, endPct, own, halted, offline, nextOpen
       )}
       {offline && !step && <Note>{`${NAME} is not running now; a change is picked up when it is back.`}</Note>}
       {pending && !sent && <T size="cap" tone="text2">{`Waiting for the engine: ${commandText("set_level")}`}</T>}
-      <LevelSheet open={open} onClose={() => setOpen(false)} current={plan.next?.level ?? current} pot={pot} fall={fall} own={own} from={levelFrom(serverNow(), nextOpen)} sending={cmd.isPending} error={failed} onConfirm={(lv) => { if (!cmd.isPending) cmd.mutate(lv); }} />
+      <LevelSheet open={open} onClose={() => setOpen(false)} current={plan.next?.level ?? current} scheduled={!!plan.next} pot={pot} fall={fall} own={own} from={levelFrom(serverNow(), nextOpen)} sending={cmd.isPending} error={failed} onConfirm={(lv) => { if (!cmd.isPending) cmd.mutate(lv); }} />
       {plan.next && <Sheet open={undo} onClose={() => setUndo(false)} title="Undo the level change" busy={cmd.isPending}>
         <T>{`Keep ${levelName(current)} after all? The change to ${levelName(plan.next.level)} is not made.`}</T>
         {failed && <Alert>{failed}</Alert>}
@@ -147,7 +147,7 @@ function LevelCard({ run, overview, fall, endPct, own, halted, offline, nextOpen
 
 /** R2: three levels, the current one marked. The button stays off until another level is chosen and names the change and its
  *  date; choosing sends nothing. */
-export function LevelSheet({ open, onClose, current, pot, fall, own, from, sending, error, onConfirm }: { open: boolean; onClose: () => void; current: Level; pot: number | null; fall: number | null; own?: OwnLimits; from: string; sending: boolean; error: string | null; onConfirm: (l: Level) => void }) {
+export function LevelSheet({ open, onClose, current, scheduled = false, pot, fall, own, from, sending, error, onConfirm }: { open: boolean; onClose: () => void; current: Level; /** `current` is not in force yet: it starts with the next session */ scheduled?: boolean; pot: number | null; fall: number | null; own?: OwnLimits; from: string; sending: boolean; error: string | null; onConfirm: (l: Level) => void }) {
   const t = useTheme(), [choice, setChoice] = useState<Level>(current), key = `${open}${current}`, [was, setWas] = useState(key);
   if (key !== was) { setWas(key); if (open) setChoice(current); }
   const changed = choice !== current, note = changed ? endLineNote(fall, choice, own) : null, ends = changed && endsRule(fall, choice, own), when = dateWord(from);
@@ -160,10 +160,10 @@ export function LevelSheet({ open, onClose, current, pot, fall, own, from, sendi
         {LEVEL_ORDER.map((lv) => {
           const [a, b] = levelOptionLines(lv, pot, own), on = choice === lv;
           return (
-            <Press key={lv} scale={0.98} accessibilityRole="radio" accessibilityState={{ selected: on, checked: on }} accessibilityLabel={`${levelName(lv)}${lv === current ? ", Current" : ""}. ${a} ${b}`} onPress={() => { if (!on) buzz("tick"); setChoice(lv); }}
+            <Press key={lv} scale={0.98} accessibilityRole="radio" accessibilityState={{ selected: on, checked: on }} accessibilityLabel={`${levelName(lv)}${lv === current ? scheduled ? ", Scheduled" : ", Current" : ""}. ${a} ${b}`} onPress={() => { if (!on) buzz("tick"); setChoice(lv); }}
               style={{ flexDirection: "row", gap: t.space[3], minHeight: t.size.row, padding: t.space[3], borderWidth: on ? 2 : 1, margin: on ? 0 : 1, borderColor: on ? t.c.text : t.c.line, borderRadius: t.radius.row }}>
               <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: on ? t.c.text : t.c.control, alignItems: "center", justifyContent: "center", marginTop: 2 }}>{on && <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: t.c.text }} />}</View>
-              <View style={{ flex: 1, gap: 2 }}><View style={{ flexDirection: "row", alignItems: "center", gap: t.space[2] }}><T weight="600">{levelName(lv)}</T>{lv === current && <Tag tone="blue">Current</Tag>}</View><Note>{a}</Note><Note>{b}</Note></View>
+              <View style={{ flex: 1, gap: 2 }}><View style={{ flexDirection: "row", alignItems: "center", gap: t.space[2] }}><T weight="600">{levelName(lv)}</T>{lv === current && <Tag tone="blue">{scheduled ? "Scheduled" : "Current"}</Tag>}</View><Note>{a}</Note><Note>{b}</Note></View>
             </Press>
           );
         })}
@@ -184,7 +184,7 @@ function NextBlock({ run, overview, next, live, asleep, journal, lost, now, cale
   const row = (when: string, what: string) => <View accessible style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: t.space[4] }}><T>{when}</T><T tone="text2">{what}</T></View>;
   return <>
     {!live && !asleep && !lost && <T>{`When ${NAME} is back: next decision ${dateWord(next.decide)}.`}</T>}
-    {row(`${dateWord(next.decide)} after the close`, `${NAME} decides`)}{row(`${dateWord(next.send)} ${sendClock(next.send)}`, "orders go out")}
+    {row(`${dateWord(next.decide)} after the close`, decideWord(next, now, (beat?.detail as { multi_day?: unknown } | null)?.multi_day))}{row(`${dateWord(next.send)} ${sendClock(next.send)}`, "any orders go out")}
     {extra && <Note>{`${extra.charAt(0).toUpperCase()}${extra.slice(1)}.`}</Note>}
   </>;
 }
@@ -199,12 +199,12 @@ function Evidence({ run, overview, exp, own, filterOff, ended }: { run: Run; ove
   const onPaper = <ListRow icon={VIEW_ICON.cal} tone="blue" title={paper && !ended ? "On paper so far" : "On paper"} sub={record} to={last ? "/results" : undefined} end={paper && series.isError ? <Btn label="Try again" onPress={() => { void series.refetch(); }} /> : undefined} />;
   if (own !== null) return <>
     <ListCard label="Its record">{onPaper}<ListRow icon={VIEW_ICON.doc} tone="violet" title={OWN_RULE.page} sub={OWN_RULE.pageSub} to={savedPath(own)} /></ListCard>
-    <Note>{OWN_RULE.note}</Note>
+    <Note>{OWN_RULE.note(ended)}</Note>
   </>;
   return <>
     <ListCard label="Evidence">
       <ListRow icon={VIEW_ICON[test.icon]} tone={test.tone} title={test.title} sub={test.sub} onPress={() => setOpen("test")} />
-      <ListRow icon={VIEW_ICON.flask} tone="violet" title="Why it runs anyway" sub="To check that live trading matches the test" onPress={() => setOpen("why")} />
+      <ListRow icon={VIEW_ICON.flask} tone="violet" title={OWN_RULE.why(ended)} sub="To check that live trading matches the test" onPress={() => setOpen("why")} />
       {hasTracking(tr) && <ListRow icon={VIEW_ICON.trend} tone="cyan" title="Against the test" sub={`${verdictText(tr)} ${tr.reason}${tr.meanAbsBp === null ? "" : ` Average gap ${bpPct(tr.meanAbsBp)} a day (allowed: ${bpPct(tr.toleranceBp)}).`}`} />}
       {onPaper}
       <ListRow icon={VIEW_ICON.target} tone="amber" title="Ideas tested" sub={`${tested[0].toUpperCase()}${tested.slice(1)}. Every test raises the pass mark.`} />
@@ -212,6 +212,6 @@ function Evidence({ run, overview, exp, own, filterOff, ended }: { run: Run; ove
       <ListRow icon={VIEW_ICON.info} tone="grey" title={`How ${NAME} decides`} sub="Step by step" to="/how" />
     </ListCard>
     <Sheet open={open === "test"} onClose={() => setOpen(null)} title="Ten-year test"><T>{tenYearVerdict(exp)}</T></Sheet>
-    <Sheet open={open === "why"} onClose={() => setOpen(null)} title="Why it runs anyway"><T>{whyItRuns(exp)}</T></Sheet>
+    <Sheet open={open === "why"} onClose={() => setOpen(null)} title={OWN_RULE.why(ended)}><T>{whyItRuns(exp)}</T></Sheet>
   </>;
 }

@@ -54,7 +54,7 @@ export function useResults(run: Run, overview: Overview | undefined, pick: Perio
   const all = points(run.amount_usd, marked, daily);
   const ended = paper && !LIVE.includes(run.status);
   const over = runOver(run);
-  const line = runEnd(overview, run)?.pct ?? null; // S7-10 (#1650): lib/endline, the same as Home and Rule
+  const line = runEnd(overview, run)?.pct ?? null, off = line !== null && line >= 100; // S7-10 (#1650): lib/endline, the same as Home and Rule
 
   if (!all.length) return { ...base, state: "empty" as const,
     text: firstResults(runStart) };
@@ -82,13 +82,13 @@ export function useResults(run: Run, overview: Overview | undefined, pick: Perio
     .reduce((a, o) => (o.side === "sell" ? { ...a, sold: a.sold + 1 } : { ...a, bought: a.bought + 1 }), { sold: 0, bought: 0 });
 
   const label: Record<PeriodKey, string> = { week: ps.find((p) => p.key === "week")?.name ?? "This week", month: "Month", run: `Since ${dm(runStart ?? all[0].session)}` };
-  return { ...base, state: "ready" as const, all, ps, key, period, fig, orders, soldLoading: soldQ.isLoading, /** null: not read, or the list may be cut */ sold: Array.isArray(soldQ.data) && sold.length < 200 ? sold : null, shownWeeks, line, nOrders, label,
+  return { ...base, state: "ready" as const, all, ps, key, period, fig, orders, soldLoading: soldQ.isLoading, /** null: not read, or the list may be cut */ sold: Array.isArray(soldQ.data) && sold.length < 200 ? sold : null, shownWeeks, /** for the chart */ line: off ? null : line, nOrders, label,
     /** "$24 ahead of the same amount in SPY." and SPY fully invested beside it */
     cmp, spyFull: `SPY fully invested: ${sp(fig.spyPct)}${gap ? ` · ${gap === 1 ? "1 day" : `${gap} days`} not known` : ""}.`,
     gapNote: gapText ? `${gapText}: the SPY figures above and the line in the chart are off by that day's move.` : null,
     ended: !ended ? null : `This run ended on ${run.ended_on ? wdm(run.ended_on) : wdm(all[all.length - 1].session)}${line !== null && fig.maxBelow >= line - 0.05 ? `: the pot fell ${pct1(line)} below its peak.` : "."}`,
     /** the three facts under the chart */
-    facts: [{ label: "Below peak", value: fig.maxBelow < 0.05 ? "At its peak" : `${pct1(fig.maxBelow)} at most` }, { label: "Run ends at", value: line === null ? "Not known yet" : pct1(line) },
+    facts: [{ label: "Below peak", value: fig.maxBelow < 0.05 ? "At its peak" : `${pct1(fig.maxBelow)} at most` }, { label: over || off ? "End line" : "Run ends at", value: line === null ? "Not known yet" : off ? "Off" : pct1(line) },
       { label: "Orders", wait: nOrders === null && !orderQ.isError, value: nOrders === null ? (orderQ.isError ? "Not loaded" : "Loading…") : nOrders.bought + nOrders.sold ? `${nOrders.bought} in, ${nOrders.sold} out` : "None" }],
     same: fig.samePct === null ? "Same amount in SPY: not known for this run." : `Same amount in SPY: ${arrowPct(fig.samePct)}${fig.sameUsd === null ? "" : ` (${arrowMoney(fig.sameUsd)})`}.`,
     chart: { data: period.pts.map((p) => ({ session: p.session, pot: p.pot, spy: p.spy, ...(p.same !== null ? { spyMatched: p.same } : {}), ...(p.spyMissing ? { spyMissing: true } : {}) })),

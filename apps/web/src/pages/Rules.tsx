@@ -6,17 +6,17 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useRunCtx } from "../components/Shell";
-import { engineDetail, experimentsOf } from "../components/Experiment";
+import { experimentsOf } from "../components/Experiment";
 import { ListCard, ListLoading, ListRow, SectionHead, StateCard } from "../components/Cards";
 import { RulesHead } from "../components/RulesHead";
 import { Sheet } from "../components/Sheet";
-import { experimentView, findExperiment, multiDayFrom } from "../lib/experiment";
-import { bookLine } from "../lib/multiday";
+import { experimentView, findExperiment } from "../lib/experiment";
 import { library } from "../lib/rulesApi";
 import { discarded } from "../lib/rules";
 import { NAME } from "../brand/brand";
 import { type RulesShape, useRulesShape } from "../lib/rulesshape";
-import { OWN_RULE, REPLAY_TAG, VIEW_ICON, currentRule, ruleRow } from "../lib/rulesview";
+import { runOver } from "../lib/endline";
+import { OWN_RULE, REPLAY_TAG, VIEW_ICON, currentRule, ownRuleNow, ruleRow } from "../lib/rulesview";
 import { useRunProfile } from "../profiles/runs";
 import { useProfileList } from "../profiles/useProfileList";
 import { dropDraft, editKey, useDrafts, type Draft } from "../profiles/builder/drafts";
@@ -38,8 +38,8 @@ export function Rules() {
   const gone = (useLocation().state as { discarded?: string } | null)?.discarded ?? null;
   const [drop, setDrop] = useState<Draft | null>(null);
   const mine = list.filter((p) => p.kind === "custom"), live = mine.find((p) => p.active_run_id !== null), fresh = kept.filter((d) => d.id === null);
-  const rp = useRunProfile(run.id, run.kind === "paper"), md = multiDayFrom(engineDetail(overview?.heartbeat));
-  const now = currentRule(run, live, rp.data, run.kind === "paper" && (md?.bookEnded === true || bookLine(md?.raw, run.id)?.ended === true));
+  const rp = useRunProfile(run.id, run.kind === "paper"), over = runOver(overview, live?.active_run_id ?? null);
+  const now = currentRule(run, live, rp.data, run.kind === "paper" && runOver(overview, run.id), over);
   const cards = (lib.data?.rules ?? []).filter((r) => !discarded(r)), lists = lib.data?.lists ?? [];
   const shape = useRulesShape(q.isPending || lib.isPending ? null : [mine.length + fresh.length, cards.length, lists.length || 1]);
   return (
@@ -66,7 +66,7 @@ export function Rules() {
               extra={<button type="button" className="rules-rowmore" aria-label={`More for ${d.name ?? "the unnamed rule"}`} aria-haspopup="dialog" onClick={() => setDrop(d)}>…</button>} />)}
             {mine.map((p) => { const side = sides.some((s) => s.status === "active" && s.profile.id === p.id), edit = kept.some((d) => d.key === editKey(p.id) && d.base === p.version); return (
               <ListRow key={p.id} icon={VIEW_ICON.trend} tone="violet" title={p.name} to={own(p.id)}
-                sub={`${p.active_run_id !== null ? "Running on paper" : side ? "On paper beside the main run" : "Saved, not started"} · version ${p.version}${edit ? " · changes not saved" : ""}`} />); })}
+                sub={`${ownRuleNow(p.active_run_id !== null, side, over)} · version ${p.version}${edit ? " · changes not saved" : ""}`} />); })}
           </ListCard>}
       </section>
 

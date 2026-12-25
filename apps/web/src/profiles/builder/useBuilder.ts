@@ -97,15 +97,20 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
     setStepOf(to >= at ? "fwd" : "back"); setSeen((n) => Math.max(n, to + 1)); if (to !== at) setTouched(true);
     put({ s: STEPS[to].id, ...more });
   };
+  const here = useDrafts().some((d) => d.key === draftKey), had = useRef(false);
+  if (here) had.current = true;
   // R3-APP-8: another tab may write the same draft. `agreed`: the content this tab last wrote or took over; `own`: something in
   // it was changed here. What another tab wrote since is taken over while nothing here is lost by it, else said (`older`).
   const mine: Content = { settings: c.draft, name: typed, list: list1 }, agreed = useRef(mine), own = useRef(old?.sent != null);
   const alike = (a: Content, x: Content) => (a.name ?? auto) === (x.name ?? auto) && JSON.stringify(a.list ?? null) === JSON.stringify(x.list ?? null) && changed(caps, effective(caps, a.settings), effective(caps, x.settings)).length === 0;
   const auto = typed === null ? c.title : freeName(autoName(c.eff), list.data ?? []), named = (d: Draft): Content => ({ settings: d.settings, name: d.name ?? saved?.name ?? null, list: d.list ?? null });
-  const written = (d: Draft | null | undefined) => (d && !gone.current && !alike(named(d), agreed.current) && !alike(named(d), mine) ? d : null);
+  // a saved rule's draft that is gone was set back to the saved one, or saved, in another tab: the rule as stored stands for it
+  const stored = now ?? saved, back: Draft | null = stored && { key: draftKey, id: stored.id, base: stored.version, name: stored.name, settings: stored.settings, step: step.id, seen, at: "" };
+  const written = (kept: Draft | null | undefined, d = kept ?? (sent.current || !had.current ? null : back)) => (d && !gone.current && !alike(named(d), agreed.current) && !alike(named(d), mine) ? d : null);
   const take = (d: Draft) => {
     agreed.current = named(d); own.current = false; froze.current = false;
     if (now && d.base === now.version) setSaved(now);
+    if (!d.at) void qc.invalidateQueries({ queryKey: profileKey(d.id!) }); // a save there made a newer version
     c.reset(d.settings); setTyped(agreed.current.name); setList1(agreed.current.list ?? null); setTouched(true);
     setFrom(d.from ?? (now && d.base !== null && d.base < now.version ? d.base : null));
   };
@@ -126,8 +131,6 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
   // a setting the server refused opens on its own step
   useEffect(() => { if (c.state.kind === "refused" && c.state.key && c.state.key !== "name") { const i = stepOfKey(c.state.key); if (i >= 0) go(i); } }, [c.state]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const here = useDrafts().some((d) => d.key === draftKey), had = useRef(false);
-  if (here) had.current = true;
   const builtIn = !!base && base.rule !== "own_rule" && ownRuleLive(caps); // its run needs a new start for other signals or checks
   const unused = at === 0 || last ? notUsed(caps, c.draft, true) : null;
   const notes = [

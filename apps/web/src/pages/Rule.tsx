@@ -35,7 +35,7 @@ import { tenYearVerdict, whyItRuns } from "../lib/ruleEvidence";
 import { paperRecord } from "../lib/paperrecord";
 import { ideasTestedFrom, ideasTestedLine, ruleCard } from "../lib/rulecard";
 import {
-  HOLDINGS_EFFECT, LEVEL_ORDER, endsRule, holdingsEffect, LOCKED_ROWS, LOCKED_WHY, NOT_YET, OWN_EFFECT, SAYS_DAY, endLineNote, levelCardLines, levelFrom, levelName, levelOptionLines,
+  HOLDINGS_EFFECT, LEVEL_ORDER, endsRule, holdingsEffect, LOCKED_ROWS, LOCKED_WHY, NOT_YET, OWN_EFFECT, SAYS_DAY, endLineNote, decideWord, levelCardLines, levelFrom, levelName, levelOptionLines,
   nextOrders, ownLimits, pct1, sendClock, type OwnLimits,
 } from "../lib/rule";
 import { Gate as OtherRulesReport } from "./Gate";
@@ -210,7 +210,7 @@ function LevelCard({ run, overview, fall, endPct, own, halted, offline, nextOpen
       )}
       {offline && !step && <p className="muted" style={{ fontSize: "var(--t-sm)" }}>{NAME} is not running now; a change is picked up when it is back.</p>}
       {pending && !sent && <p className="muted" style={{ fontSize: "var(--t-cap)" }}>Waiting for the engine: {commandText("set_level")}</p>}
-      <LevelSheet open={open} onClose={() => setOpen(false)} current={plan.next?.level ?? current} pot={pot} fall={fall} own={own}
+      <LevelSheet open={open} onClose={() => setOpen(false)} current={plan.next?.level ?? current} scheduled={!!plan.next} pot={pot} fall={fall} own={own}
         from={levelFrom(serverNow(), nextOpen)} sending={cmd.isPending} error={failed}
         onConfirm={(lv) => { if (!cmd.isPending) cmd.mutate(lv); }} />
     </>
@@ -223,8 +223,8 @@ function UndoButton({ onAsk }: { onAsk: () => void }) {
 
 /** R2: three levels, the current one marked; the confirm button stays off until another level is chosen and names the
  *  change and its date. An arrow key only moves the choice: nothing is sent without the button. */
-export function LevelSheet({ open, onClose, current, pot, fall, own, from, sending, error, onConfirm }: { open: boolean; onClose: () => void;
-  current: Level; pot: number | null; fall: number | null; own?: OwnLimits; from: string; sending: boolean; error: string | null; onConfirm: (l: Level) => void }) {
+export function LevelSheet({ open, onClose, current, scheduled = false, pot, fall, own, from, sending, error, onConfirm }: { open: boolean; onClose: () => void;
+  current: Level; /** `current` is not in force yet: it starts with the next session */ scheduled?: boolean; pot: number | null; fall: number | null; own?: OwnLimits; from: string; sending: boolean; error: string | null; onConfirm: (l: Level) => void }) {
   const [choice, setChoice] = useState<Level>(current);
   useEffect(() => { if (open) setChoice(current); }, [open, current]);
   const changed = choice !== current;
@@ -245,7 +245,7 @@ export function LevelSheet({ open, onClose, current, pot, fall, own, from, sendi
                 <input type="radio" name="level" value={lv} checked={choice === lv} onChange={() => setChoice(lv)}
                   data-autofocus={lv === current ? "" : undefined} />
                 <span className="rule-level-text">
-                  <span className="rule-level-title"><b>{levelName(lv)}</b>{lv === current && <span className="tag info">Current</span>}</span>
+                  <span className="rule-level-title"><b>{levelName(lv)}</b>{lv === current && <span className="tag info">{scheduled ? "Scheduled" : "Current"}</span>}</span>
                   <span className="muted">{a}</span><span className="muted">{b}</span>
                 </span>
               </label>
@@ -280,8 +280,8 @@ function NextBlock({ run, overview, next, live, asleep, journal, lost, now, cale
     <>
       {off && <p style={{ marginTop: 0 }}>When {NAME} is back: next decision {dateWord(next.decide)}.</p>}
       <dl className="rule-next">
-        <div><dt>{dateWord(next.decide)} after the close</dt><dd>{NAME} decides</dd></div>
-        <div><dt>{dateWord(next.send)} {sendClock(next.send)}</dt><dd>orders go out</dd></div>
+        <div><dt>{dateWord(next.decide)} after the close</dt><dd>{decideWord(next, now, (beat?.detail as { multi_day?: unknown } | null)?.multi_day)}</dd></div>
+        <div><dt>{dateWord(next.send)} {sendClock(next.send)}</dt><dd>any orders go out</dd></div>
       </dl>
       {extra && <p className="muted" style={{ marginBottom: 0, fontSize: "var(--t-sm)" }}>{extra.charAt(0).toUpperCase() + extra.slice(1)}.</p>}
     </>
@@ -306,14 +306,14 @@ function Evidence({ run, overview, exp, own, filterOff, ended }: { run: Run; ove
   if (own !== null) return (
     <>
       <ListCard label="Its record">{onPaper}<ListRow icon={VIEW_ICON.doc} tone="violet" title={OWN_RULE.page} sub={OWN_RULE.pageSub} to={savedPath(own)} /></ListCard>
-      <p className="muted" style={{ margin: 0, fontSize: "var(--t-sm)" }}>{OWN_RULE.note}</p>
+      <p className="muted" style={{ margin: 0, fontSize: "var(--t-sm)" }}>{OWN_RULE.note(ended)}</p>
     </>
   );
   return (
     <>
       <ListCard label="Evidence">
         <ListRow icon={VIEW_ICON[test.icon]} tone={test.tone} title={test.title} sub={test.sub} onPress={() => setOpen("test")} />
-        <ListRow icon={VIEW_ICON.flask} tone="violet" title="Why it runs anyway" sub="To check that live trading matches the test" onPress={() => setOpen("why")} />
+        <ListRow icon={VIEW_ICON.flask} tone="violet" title={OWN_RULE.why(ended)} sub="To check that live trading matches the test" onPress={() => setOpen("why")} />
         {track && <ListRow icon={VIEW_ICON.trend} tone="cyan" title="Against the test" sub={`${verdictText(track)} ${track.reason}${track.meanAbsBp === null ? "" : ` Average gap ${bpPct(track.meanAbsBp)} a day (allowed: ${bpPct(track.toleranceBp)}).`}`} />}
         {onPaper}
         <ListRow icon={VIEW_ICON.target} tone="amber" title="Ideas tested" sub={`${cap(ideasTestedLine(ideas.data ?? null))}. Every test raises the pass mark.`} />
@@ -321,7 +321,7 @@ function Evidence({ run, overview, exp, own, filterOff, ended }: { run: Run; ove
         <ListRow icon={VIEW_ICON.info} tone="grey" title={`How ${NAME} decides`} sub="Step by step" to="/how" />
       </ListCard>
       <Sheet open={open === "test"} onClose={() => setOpen(null)} title="Ten-year test"><p style={{ margin: 0 }}>{tenYearVerdict(exp)}</p></Sheet>
-      <Sheet open={open === "why"} onClose={() => setOpen(null)} title="Why it runs anyway"><p style={{ margin: 0 }}>{whyItRuns(exp)}</p></Sheet>
+      <Sheet open={open === "why"} onClose={() => setOpen(null)} title={OWN_RULE.why(ended)}><p style={{ margin: 0 }}>{whyItRuns(exp)}</p></Sheet>
     </>
   );
 }
