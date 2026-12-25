@@ -1201,7 +1201,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         if d.entries or closed or d.halted:
             self.store.event("session_restored", {"day": str(d.day), "entries": d.entries, "closed": len(closed),
                                                   "realized": round(d.realized_reported, 2), "halted": d.halted},
-                             self._rid())
+                             d.run_id)
 
     def _payload_refused(self, key: str, why: str) -> None:
         """QA-Ops on #545: a broker payload a path of this engine did not book (broker/payloads.py): an ERROR log
@@ -1784,6 +1784,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         elif self.day is None:
             self._finalize_missed(now)  # S77 (audit D8): a restart after the close still closes the day
         self._official_closes(now)  # W-1 / W-5: the provisional close marked again at the official closes
+        self._close_ended_runs(now)  # R3-ENGINE-1: the last session of a run that ended before its close
         self._late_actions_closed(now)  # #822: a late split or spin-off is booked after the close too
         self._daily_step("after_close", lambda: self._daily_after_close(now))  # #206: decide for the next session
         if getattr(self.daily, "review", None) is not None:  # #131: off by default (review None)

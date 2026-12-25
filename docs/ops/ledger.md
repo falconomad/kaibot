@@ -110,6 +110,11 @@ yet; a position is only held over a close when the engine was off at 15:55.
   in a fixed order to the end (`store.read_all`, R2-ENGINE-1). If Supabase cannot be read then, or a read cannot be
   shown to be complete, the engine exits with **code 4** and trades nothing: it would not know its own open
   positions. Start it again.
+- **The last session of a run that ended** (R3-ENGINE-1). A run that is replaced during a session, or stopped with a
+  restart or a new run before that day's close, gets that day's close after the bell all the same: `daily_result`,
+  the journal's `mark`, `ledger_position`, `ledger_day`, one `session_finalized_late` event (`only: ended_run`), then
+  its official close. It is written from the run's own fills, and `reconciled` says `not compared` (the account may
+  hold the new run's stocks). Runs that ended this way before are closed once, at the first closed tick.
 - **The multi-day book at a takeover** (E26-2, `engine/takeover.py`). The book lives in the journal; a new journal
   rebuilds it at its start from what Supabase holds, as of the run's **last closed session**: the closes
   (`ledger_day`), the cash, every sleeve at its shares, average cost and close mark (`ledger_position` of that

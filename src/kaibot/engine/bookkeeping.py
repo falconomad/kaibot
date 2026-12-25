@@ -39,8 +39,11 @@ from kaibot.engine.dividends import receivable
 from kaibot.engine.execution import flatten_at_close
 from kaibot.engine.failsafe import SPLIT_RATIOS, split_like
 from kaibot.engine.journal import canon
-from kaibot.engine.ledger import price_key
+from kaibot.engine.ledger import fill_trade_day, price_key
 from kaibot.evaluation import gate_report
+
+ENDED_OFFICIAL_DAYS = 10  # R3-ENGINE-1: how long the official close of an ended run's last session is asked for
+OFFICIAL_STATE = ("_official_synced", "_official_next", "_official_rebase", "_official_error")  # one run's
 
 
 def _price(x) -> float | None:
@@ -552,18 +555,19 @@ class Bookkeeping:
             open_utc, n_min = self._session_hours(session, "official_close")
         return official_close.due(open_utc + timedelta(minutes=n_min), now)
 
-    def _official_closes(self, now: datetime) -> None:
+    def _official_closes(self, now: datetime, rid=None) -> None:
         """Third audit, W-1 and W-5. Every tick with the market closed: the sessions of the run whose close is still
         provisional and whose daily bars can be read are marked again at their official closes, oldest first, one
         `official_close` journal entry each (`_official_book`); then the rows follow the journal (`_official_rows`).
         A read that fails, or that does not have the bar yet, is tried again after official_close.RETRY; nothing is
         booked from anything but a daily bar. Not while the host's clock and the broker's disagree (M9 1.10: "the
         session closed half an hour ago" is read off that clock). Without the source (None: replays, tests, SimBroker
-        research) nothing runs and nothing changes. Never raises: a failure is logged, one `engine_error` event per
+        research) nothing runs and nothing changes. `rid`: a run that ended (`_official_ended`); None: the run of the
+        moment. Never raises: a failure is logged, one `engine_error` event per
         distinct failure (step `official_close`), and the closes stay provisional."""
         if self.official_closes is None:
             return
-        rid = self._rid() or (self.day.run_id if self.day else None)
+        rid = rid or self._rid() or (self.day.run_id if self.day else None)
         if rid is None:
             return
         try:
@@ -935,6 +939,124 @@ class Bookkeeping:
         self._close_ledger(d)
         self._book_line_marked()
         d.finalized = True
+
+    # ================= an ended run's last session (R3-ENGINE-1) =================
+    def _close_ended_runs(self, now: datetime) -> None:
+        """R3-ENGINE-1: a run that was replaced during a session, or stopped with a restart or a new run before that
+        day's close, has no Day any more, so nobody closed its last session. Its close is written here, after the
+        bell, from its own book. Which run and which session comes from the journal (`_unclosed_session`), so a
+        restart loses nothing and runs that ended this way before the fix are closed too. The running run, its Day and
+        its book are not touched. Then the official close of the runs that ended (`_official_ended`). Never raises:
+        said once per failure, tried again at the next closed tick."""
+        try:
+            current = self._rid() or (self.day.run_id if self.day else None)
+            for rid, b in sorted(self.ledger.books.items()):
+                if rid != current:
+                    self._close_ended_run(rid, b, now)
+            self._official_ended(current, now)
+        except Exception as e:
+            self._journal_intact(cause=e)
+            why = f"{type(e).__name__}: {e}"[:200]
+            if getattr(self, "_ended_error", None) == why:
+                log.warning("the last session of an ended run is still not closed: %s", why)
+                return
+            self._ended_error = why
+            log.exception("the last session of an ended run is not closed (tried again)")
+            try:
+                self.store.event("engine_error", {"step": "ended_run_close", "error": why}, self._rid())
+            except Exception:  # the event must never be what stops the tick
+                log.exception("ended run's close: the engine_error event was not written")
+
+    def _unclosed_session(self, rid: int, b) -> str | None:
+        """The last session run `rid` traded in after its last ledger close (its fills' trade day), or None. A late
+        fill of a session that is already closed opens none."""
+        last = ""
+        for _, _, kind, e in self.journal.entries(kinds=("fill", "mark")):
+            if e.get("run_id") == rid:
+                last = "" if kind == "mark" else max(last, fill_trade_day(e))
+        return last if last and (not b.closes or last > b.closes[-1].session) else None
+
+    def _close_ended_run(self, rid: int, b, now: datetime) -> None:
+        seen = self.__dict__.setdefault("_ended_seen", {})  # run -> its cash when nothing was left to close
+        if seen.get(rid) == b.cash or self._run_over(rid) is not True:
+            return
+        session = self._unclosed_session(rid, b)
+        if session is None:
+            c = b.closes[-1] if b.closes else None
+            if c is not None and not self.store.select(
+                    "ledger_day", {"run_id": f"eq.{rid}", "session": f"eq.{c.session}"}):
+                self._ended_rows(rid, c)  # a kill between the close's journal entry and its rows
+            seen[rid] = b.cash
+            return
+        day, closed = date.fromisoformat(session), self._last_closed_session(now)
+        if closed is None or day > closed:
+            return  # before the bell
+        results = [str(r.get("session")) for r in self.store.select("daily_result", {"run_id": f"eq.{rid}"})]
+        if not b.closes and any(s < session for s in results):
+            seen[rid] = b.cash  # a run from before the ledger, as `_finalize_missed`
+            return
+        open_utc, n_min = self._session_hours(day, "ended_run_close")
+        d = Day(rid, day, open_utc, n_min, float(self.ledger.start_equity(rid)))
+        self._restore_session(d)
+        rules, md_pnl, _ = self._md_day(b)
+        if session not in results:
+            self.store.upsert("daily_result", {
+                "run_id": rid, "session": session, "pnl_venue": round(d.realized_venue + md_pnl, 2),
+                "pnl_shadow": round(d.realized_shadow + md_pnl, 2),
+                "spy_ret": self.market.spy_return() if self.market.day == day else None,
+                "trades": d.trades_closed, "config_version": 0}, "run_id,session")
+        # what the run still holds (it ended on an alarm: `run_ended_unchecked`): at today's price for today's close
+        prices = {price_key(*k): px for k in b.sleeves if day == closed and (px := self._md_price(k[1]))}
+        self._book("mark", {"run_id": rid, "session": session, "prices": prices, "ts": now,
+                            "pnl_venue": round(d.realized_venue, 2), "pnl_shadow": round(d.realized_shadow, 2),
+                            "md": rules})
+        self._ended_rows(rid, b.closes[-1])
+        self.store.event("session_finalized_late", {"day": session, "positions": sorted({k[1] for k in b.sleeves}),
+                                                    "only": "ended_run"}, rid)
+        seen[rid] = b.cash
+        log.warning("run %s ended before the close of %s: that session is closed now", rid, session)
+
+    def _ended_rows(self, rid: int, c) -> None:
+        """The rows of an ended run's last close `c`. Its shares and cash are not compared with the broker: the
+        account may hold another run's stocks by now. The day's row comes last: with it, all rows are there."""
+        held = {(p["strategy"], p["symbol"]): p for p in c.positions}
+        for r in self.store.select("ledger_position", {"run_id": f"eq.{rid}", "session": f"eq.{c.session}"}):
+            if (r["strategy"], r["symbol"]) not in held and float(r.get("qty") or 0) != 0:
+                self._position_row({**r, "qty": 0.0, "priced": False})  # written at the open, sold since
+        for (strategy, sym), p in held.items():
+            self._position_row({
+                "run_id": rid, "session": c.session, "strategy": strategy, "symbol": sym, "qty": p["qty"],
+                "avg_cost": round(p["avg_cost"], 4), "mark": round(p["mark"], 4), "priced": p["priced"],
+                "opened_session": p["opened"], "dividends": round(p["dividends"], 2), "stop_px": None,
+                "stop_state": self._stop_state(strategy, False)})
+        gross = c.invested / c.close_equity_venue if c.close_equity_venue > 0 else 0.0
+        self.store.upsert("ledger_day", {
+            "run_id": rid, "session": c.session, "start_equity": round(c.start_equity, 2),
+            "close_equity": round(c.close_equity, 2), "close_equity_venue": round(c.close_equity_venue, 2),
+            "cash": round(c.cash, 2), "invested": round(c.invested, 2), "realized_venue": round(c.realized_venue, 2),
+            "pnl_venue": c.pnl_venue, "pnl_shadow": c.pnl_shadow, "dividends": round(c.dividends, 2),
+            "gross": round(gross, 6), "overnight": round(gross, 6), "positions": len(c.positions),
+            "reconciled": {"ok": None, "note": "not compared: the run had ended", "ts": self.now().isoformat()},
+            "ts": self.now()}, "run_id,session")
+
+    def _official_ended(self, current, now: datetime) -> None:
+        """The official close of a run that ended within the last ENDED_OFFICIAL_DAYS days and whose last close is
+        still provisional: `_official_closes` follows only the run of the moment. Each run has its own state."""
+        if self.official_closes is None:
+            return
+        first = str((now - timedelta(days=ENDED_OFFICIAL_DAYS)).astimezone(_et()).date())
+        states = self.__dict__.setdefault("_official_of", {})
+        for rid, b in sorted(self.ledger.books.items()):
+            if rid == current or not b.closes or b.closes[-1].official or b.closes[-1].session < first \
+                    or self._run_over(rid) is not True:
+                continue
+            mine = {k: self.__dict__.pop(k, None) for k in OFFICIAL_STATE}
+            self.__dict__.update(states.get(rid, {}))
+            try:
+                self._official_closes(now, rid)
+            finally:
+                states[rid] = {k: self.__dict__.get(k) for k in OFFICIAL_STATE}
+                self.__dict__.update(mine)
 
     def _last_closed_session(self, now: datetime) -> date | None:
         today = now.astimezone(_et()).date()
