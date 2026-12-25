@@ -206,7 +206,7 @@ iphone_find() {
   # one line: udid, developer mode, iOS version, name; nothing when no iPhone is reachable
   line=$(LIST="$list" node -e '
     let d = []; try { d = JSON.parse(require("fs").readFileSync(process.env.LIST, "utf8")).result.devices } catch {}
-    const near = d.filter((x) => /iPhone|iPad/.test(x.hardwareProperties?.deviceType ?? "") && x.hardwareProperties?.reality !== "virtual" && x.hardwareProperties?.udid && x.connectionProperties?.tunnelState !== "unavailable" && x.connectionProperties?.pairingState !== "unpaired");
+    const near = d.filter((x) => /iPhone|iPad/.test(x.hardwareProperties?.deviceType ?? "") && !["virtual", "simulated"].includes(x.hardwareProperties?.reality) && x.hardwareProperties?.udid && x.connectionProperties?.tunnelState !== "unavailable" && x.connectionProperties?.pairingState !== "unpaired");
     near.sort((a, b) => Number(b.connectionProperties?.transportType === "wired") - Number(a.connectionProperties?.transportType === "wired"));
     const x = near[0]; if (x) console.log([x.hardwareProperties.udid, x.deviceProperties?.developerModeStatus ?? "unknown", x.deviceProperties?.osVersionNumber ?? "0", x.deviceProperties?.name ?? "iPhone"].join("\t"))')
   rm -f "$list"

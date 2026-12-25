@@ -96,6 +96,7 @@ want "her team in Xcode is kept" "Apple team CHOSEN7890" X=1 xcode
 echo >> "$A/app.json"; want "a newer version makes the project again" "prebuild --platform ios" X=1 xcode
 if grep -q CHOSEN7890 "$PB" && [ -f "$A/ios/kaibo.xcodeproj/xcuserdata/choice" ]; then good "... and her choices in Xcode are still there"; else bad "her choices are gone"; fi
 want "no iPhone" "no iPhone found" DEVICES='{"result":{"devices":[]}}' iphone
+want "a simulator is not an iPhone (Xcode 27 calls it simulated)" "no iPhone found" DEVICES='{"result":{"devices":[{"hardwareProperties":{"udid":"S-1","deviceType":"iPhone","reality":"simulated"},"deviceProperties":{"name":"Sim"},"connectionProperties":{"pairingState":"paired","tunnelState":"connected"}}]}}' iphone
 want "connected for the first time" "tap Trust, type its code" DEVICES="$(dev 26.2 enabled unpaired)" iphone
 want "... and goes on after it" "INSTALL" DEVICES="$(dev 26.2 enabled unpaired)" iphone
 want "Developer Mode off" "Settings > Privacy & Security > Developer Mode" DEVICES="$(dev 26.2 disabled)" iphone
