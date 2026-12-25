@@ -127,7 +127,7 @@ function AskBody({ mine, done, later = false }: { mine: MyAgreement; done: (m: M
         <section key={i} className="mem-change"><h2 className="mem-h2">{c.title}</h2>{c.version && new Set(changes.map((x) => x.version)).size > 1 && <p>Since version {c.version}</p>}
           {c.before && <p><b>Before</b>{c.before}</p>}{c.after && <p data-new><b>New</b>{c.after}</p>}</section>
       ))}
-      {all ? <AgreementText doc={terms} /> : <button type="button" onClick={() => setAll(true)}>Read all of version {terms.version}</button>}
+      {all || !changes.length ? <AgreementText doc={terms} /> : <button type="button" onClick={() => setAll(true)}>Read all of version {terms.version}</button>}
       {!old && <>
         <label className="mem-tick"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />{W.terms}</label>
         <label className="mem-tick"><input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} />{W.adult}</label></>}

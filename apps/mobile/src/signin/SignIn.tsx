@@ -3,12 +3,14 @@
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { isCode, LOST_AUTHENTICATOR } from "@kaibot/shared/mfa";
-import { ABOUT, APP_LEAD, APP_SENT, MEMBER_WHY, MFA_LEAD, PHONE_NOTE, WELCOME, gateWords } from "@kaibot/shared/signinwords";
+import { ABOUT, APP_LEAD, APP_SENT, MFA_LEAD, PHONE_NOTE, gateWords } from "@kaibot/shared/signinwords";
 import { useAuth } from "../auth";
 import { useOnline } from "../net";
 import { T } from "../ui/Text";
 import { Act, Field, InPage, LineLink, Problem, Small, Title, WayIn } from "./Card";
 import { CodeEntry } from "./CodeEntry";
+import { LegalLinks } from "./Agreement";
+import { Member } from "./Member";
 import { codeDone, codeWaits } from "./step";
 
 /** The page for whoever is not inside (app/sign-in.tsx). */
@@ -50,6 +52,7 @@ function EmailForm({ set }: { set: boolean }) {
       {err && <Problem>{err}</Problem>}
       <Act primary label={busy ? "Sending…" : "Email me a code"} busy={busy} onPress={() => void send()} />
       <LineLink before="Got an invite?" link="Register with your code" onPress={() => router.push("/register")} />
+      <LegalLinks />
     </InPage>
   );
 }
@@ -87,17 +90,6 @@ function NotOwner({ failed, paused, error, retry }: { failed: boolean; paused: b
       <T tone="text2">{w.why}</T>
       {failed && <Act label="Try again" onPress={retry} />}
       {!w.offline && !w.unreachable && <Act label="Sign out" onPress={() => void signOut()} />}
-    </InPage>
-  );
-}
-
-function Member({ name }: { name: string | null }) {
-  const { signOut } = useAuth();
-  return (
-    <InPage logo={false}>
-      <Title>{WELCOME(name)}</Title>
-      <T tone="text2">{MEMBER_WHY}</T>
-      <Act label="Sign out" onPress={() => void signOut()} />
     </InPage>
   );
 }
