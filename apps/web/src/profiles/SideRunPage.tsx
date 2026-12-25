@@ -33,7 +33,7 @@ export function SideRunPage() {
   if (!res.data) return <><Back to="/" label="Home"><h1 className="page-title">Side run</h1></Back>
     <ErrorState what="The side run" error={res.error ?? new Error("side runs are not in the database yet")} retry={() => { void res.refetch(); }} /></>;
   const { run: r, days, positions } = res.data;
-  const p = sidePot(r), ask = SIDE_WORDS.ask(r), over = SIDE_WORDS.over(r);
+  const p = sidePot(r), ask = SIDE_WORDS.ask(r, x.none), over = SIDE_WORDS.over(r);
   return (
     <div className="rm-page">
       <Back to="/" label="Home"><h1 className="page-title">{r.profile.name}</h1></Back>
@@ -83,8 +83,8 @@ export function SideRunPage() {
         {typed.length > 0 && !ok && <span id="side-promote-err" className="loss" style={{ fontSize: "var(--t-cap)" }}>{SIDE_WORDS.wrong}</span>}
         {x.promoteError && <p className="loss" role="alert">{x.promoteError}</p>}
         <div className="kb-runmenu-actions">
-          <button type="button" className="primary" disabled={promote.isPending} onClick={x.keep}>{SIDE_WORDS.keep}</button>
-          <button type="button" className="destructive" disabled={!ok} aria-disabled={promote.isPending || undefined} onClick={() => { if (!promote.isPending) promote.mutate(); }}>{promote.isPending ? SIDE_WORDS.sending : SIDE_WORDS.go}</button>
+          <button type="button" className="primary" disabled={promote.isPending} onClick={x.keep}>{SIDE_WORDS.keep(x.none)}</button>
+          <button type="button" className="destructive" disabled={!ok} aria-disabled={promote.isPending || undefined} onClick={() => { if (!promote.isPending) promote.mutate(); }}>{promote.isPending ? SIDE_WORDS.sending : SIDE_WORDS.go(x.none)}</button>
         </div>
       </Sheet>
     </div>

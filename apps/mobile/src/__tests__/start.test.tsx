@@ -92,6 +92,15 @@ test("Make it the main run: locked until the words are typed, sent once with the
   expect(router.replace).not.toHaveBeenCalled();
 });
 
+test("Make it the main run with no main run in progress: nothing is said of one that is sold (R1-WEBSITE-3)", async () => {
+  await draw(<SideRunScreen />, { frame: makeFrame(), seeds: [{ key: ["runs"], data: [{ ...RUN, status: "ended" }] }] });
+  await press("Make it the main run…");
+  expect(await screen.findByText(/^This starts .+ as your main run\. It trades on the Alpaca paper account/)).toBeTruthy();
+  expect(screen.queryByText(/sells everything|replaces your main run/)).toBeNull();
+  expect(screen.getByRole("button", { name: "Make it the main run" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Keep it a side run" })).toBeTruthy();
+});
+
 test("the run menu names the side run simulated and not tested, and opens its page", async () => {
   await draw(<RunMenu open onClose={jest.fn()} run={RUN} runs={[RUN]} />);
   expect(await screen.findByText("Side runs · simulated each evening, not tested")).toBeTruthy();
