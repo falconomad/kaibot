@@ -56,3 +56,15 @@ test("R1-PHONE-2: with older rows loaded, the newest page that can't be read aga
   expect(await screen.findByText(words)).toBeTruthy();
   tape.mockImplementation(async () => []);
 });
+
+test("R1-PHONE-3: one failed re-read keeps the saved rules on the page", async () => {
+  jest.spyOn(profilesRpc, "capabilities").mockResolvedValue(null as never);
+  const list = jest.spyOn(profilesRpc, "list").mockResolvedValue([{ id: 3, name: "Steady growers", kind: "custom", version: 2, active_run_id: null, nets_off: [], effective: { level: "balanced" }, current: { settings: {} } }] as never);
+  const r = await draw(<RulesScreen />, { frame: makeFrame() });
+  expect(await screen.findByText("Steady growers")).toBeTruthy();
+  list.mockRejectedValue(new Error("statement timeout"));
+  await act(async () => { await r.qc.refetchQueries({ queryKey: ["profiles"] }); await new Promise((x) => setTimeout(x, 50)); });
+  expect(r.qc.getQueryState(["profiles"])?.status).toBe("error");
+  expect(screen.getByText("Steady growers")).toBeTruthy();
+  expect(screen.queryByText("Couldn't load your rules")).toBeNull();
+});

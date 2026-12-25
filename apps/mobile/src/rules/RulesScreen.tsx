@@ -57,7 +57,7 @@ export function RulesScreen() {
       </> : <>
       <SectionHead count={count ? String(count) : undefined}>My rules</SectionHead>
       {q.isPending ? <ListLoading rows={2} label="Loading your rules" />
-        : q.isError && !fresh.length ? <StateCard icon="warn" tone="amber" title="Couldn't load your rules" action={<Btn label="Try again" onPress={() => { void refetch(); }} />}>{`${NAME} keeps trading.`}</StateCard>
+        : q.isError && !q.data && !fresh.length ? <StateCard icon="warn" tone="amber" title="Couldn't load your rules" action={<Btn label="Try again" onPress={() => { void refetch(); }} />}>{`${NAME} keeps trading.`}</StateCard>
         : !count ? <Note>{NO_RULES}</Note>
         : <ListCard label="My rules">
           {fresh.map((d) => <ListRow key={d.key} icon={VIEW_ICON.pen} tone="blue" title={d.name ?? "Unnamed rule"} sub={notFinished(d.seen)} to={goOn(d)} end={<T size="sm" weight="600" tone="accent">Go on</T>}
