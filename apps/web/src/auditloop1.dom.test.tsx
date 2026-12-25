@@ -28,3 +28,12 @@ it("R1-PHONE-3: one failed re-read keeps the saved rules on the page", async () 
   expect(client.getQueryState(["profiles"])?.status).toBe("error");
   expect(page()).toContain("Steady growers"); expect(page()).not.toContain("Couldn't load your rules");
 });
+
+it("R1-PHONE-4: a rule that could not be read is not \"not saved here\", and can be read again", async () => {
+  db.rule = LOST;
+  await mount(<RuleExperiment />, { path: "/rule/rules/7/experiment", route: "/rule/rules/:id/experiment" }); await settle(20);
+  expect(page()).toContain("Couldn't load this rule. kaibo keeps trading."); expect(page()).not.toContain("not saved here");
+  db.rule = null;
+  await act(async () => { again()!.click(); }); await settle(20);
+  expect(page()).toContain("This rule is not saved here.");
+});
