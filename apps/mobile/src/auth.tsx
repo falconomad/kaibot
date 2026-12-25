@@ -13,10 +13,11 @@ import { dropAccountKeys, watchUser } from "@kaibot/shared/accountkeys";
 import { NO_ACCOUNT, TOO_MANY, isNoAccount, isSignupRefused, takeAttempt } from "@kaibot/shared/attempts";
 import type { agreementMeta } from "@kaibot/shared/agreement";
 import { cleanEmailCode } from "@kaibot/shared/emailcode";
-import { aalOf, cleanCode, meOrCode, needsCode } from "@kaibot/shared/mfa";
+import { meOrCode } from "@kaibot/shared/meorcode";
+import { aalOf, cleanCode, needsCode } from "@kaibot/shared/mfa";
 import { APP_LINK, type OpenLink } from "@kaibot/shared/openlink";
 import { codeError, noConnection, plainError, serverFailed } from "@kaibot/shared/errorwords";
-import { BAD_LINK, EMAIL_NEEDED, NO_FACTOR, REFUSED, emailCodeError, inviteData, inviteProblem, looksLikeEmail } from "@kaibot/shared/signinwords";
+import { type Ended, BAD_LINK, EMAIL_NEEDED, NO_FACTOR, REFUSED, emailCodeError, inviteData, inviteProblem, looksLikeEmail } from "@kaibot/shared/signinwords";
 import { type Snapshot, clearSnapshot, keepSnapshot, readSnapshot } from "@kaibot/shared/snapshot";
 import { makeApi } from "../../web/src/lib/apiCore";
 import { again, noReply } from "./patient";
@@ -26,7 +27,7 @@ import { WEB_URL } from "./env";
 import { getClient, type NativeClient } from "./supabase";
 
 export type AuthState =
-  | { kind: "loading" } | { kind: "unconfigured" } | { kind: "signedOut" }
+  | { kind: "loading" } | { kind: "unconfigured" } | { kind: "signedOut"; /** the server ended the session that was here */ ended: Ended | null }
   | { kind: "needsSecondFactor"; session: Session }
   | { kind: "member"; name: string | null; canInvite: boolean }
   /** `failed`: the question had no answer; otherwise the answer was no */
@@ -82,6 +83,8 @@ const background = (flush: () => void) => {
 export function AuthProvider({ children, client: given }: { children: ReactNode; client?: NativeClient | null }) {
   const client = given === undefined ? getClient() : given, qc = useQueryClient();
   const [session, setSession] = useState<Session | null | undefined>(undefined);
+  // why the sign-in form is here, when the server ended the session (lib/meorcode.ts); a new session ends that
+  const [ended, setEnded] = useState<Ended | null>(null);
   const api = useMemo(() => (client ? makeApi(client.rpc) : null), [client]);
 
   // What one account saw is never shown to the next: on sign-out, and when the account changes, every answer goes.
@@ -100,19 +103,20 @@ export function AuthProvider({ children, client: given }: { children: ReactNode;
       const s = data.session ?? (error && isAuthRetryableFetchError(error) ? await client.stored() : null);
       if (live) setSession(s);
     }, () => { if (live) setSession(null); });
-    const { data } = client.auth.onAuthStateChange((e, s) => { if (live && (s || e !== "INITIAL_SESSION")) setSession(s); });
+    const { data } = client.auth.onAuthStateChange((e, s) => { if (live && (s || e !== "INITIAL_SESSION")) { setSession(s); if (s) setEnded(null); } });
     return () => { live = false; data.subscription.unsubscribe(); };
   }, [client]);
 
   const code = !!session && needsCode(aalOf(session)), uid = session && !code ? session.user.id : null;
   const snap = useMemo(() => readSnapshot(uid), [uid]);
-  // an answer from before the code is not the answer after it (lib/mfa.ts meOrCode)
+  // an answer from before the code is not the answer after it (lib/meorcode.ts)
   const [asked, setAsked] = useState(code);
   if (code && !asked) setAsked(true);
   const owner = useQuery({ queryKey: ["owner", uid ?? undefined, asked], queryFn: () => api!.claimOwner(), enabled: !!uid && !!api, staleTime: Infinity, retry: again,
     placeholderData: snap ? true : undefined,
     refetchInterval: deadSpot });
-  const me = useQuery({ queryKey: ["me", uid ?? undefined, asked], queryFn: () => meOrCode(api!.meAtSignIn, () => client!.auth.refreshSession()), enabled: !!uid && !!api && owner.data === false, staleTime: Infinity, retry: again, refetchInterval: deadSpot });
+  const me = useQuery({ queryKey: ["me", uid ?? undefined, asked], queryFn: () => meOrCode(api!.meAtSignIn, () => client!.auth.refreshSession(),
+    () => { setEnded(snap ? "two-factor" : "over"); return client!.auth.signOut({ scope: "local" }); }), enabled: !!uid && !!api && owner.data === false, staleTime: Infinity, retry: again, refetchInterval: deadSpot });
 
   // "not the owner" is only half an answer: who it is then can fail or wait in the same way
   const who = owner.data === false ? me : owner, { refetch, isPending, isError, error } = who, paused = who.fetchStatus === "paused";
@@ -120,13 +124,13 @@ export function AuthProvider({ children, client: given }: { children: ReactNode;
   const answer = useMemo<AuthState>(() => {
     if (!client) return { kind: "unconfigured" };
     if (session === undefined) return { kind: "loading" };
-    if (!session) return { kind: "signedOut" };
+    if (!session) return { kind: "signedOut", ended };
     if (code) return { kind: "needsSecondFactor", session };
     if (owner.data === true) return { kind: "signedIn", session };
     if (owner.data === false && me.data?.member) return { kind: "member", name: me.data.name, canInvite: me.data.can_invite === true };
     if (isError || (paused && isPending)) return { kind: "notOwner", failed: true, paused, error, retry };
     return isPending ? { kind: "loading" } : { kind: "notOwner", failed: false, paused: false, error: null, retry };
-  }, [client, session, code, owner.data, isPending, isError, error, paused, me.data, retry]);
+  }, [client, session, code, owner.data, isPending, isError, error, paused, me.data, retry, ended]);
 
   // The way in is one movement, not a card, a loading page and the dashboard (the web's Gate does the same): while that
   // question is open after a sign-in, the page it was asked from stays. At a start there is no such page.
