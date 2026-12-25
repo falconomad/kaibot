@@ -1,3 +1,4 @@
+import type { WeekTicks } from "../lib/weekticks";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Curve } from "../lib/model";
 import { day, money } from "../lib/fmt";
@@ -30,7 +31,7 @@ export interface ChartMarker { session: string; label: string }
  *  an HTML scale (top and bottom value, first and last day) stands in. The legend shows at every width.
  *  `base`: where each line's change is measured from (the run's start for All, the range's first point otherwise). */
 export function PotChart({ data: raw, start, markers = [], compact = false, base, caption = null, quiet = false, benchmark = "spy",
-  peaks, endLine = null, orderDays, views = false, benchLabel, band, controls }: { /** more controls for the row under the chart (Home's ranges) */ controls?: ReactNode; data: Curve[]; start: number; markers?: ChartMarker[];
+  peaks, endLine = null, orderDays, views = false, benchLabel, band, controls, weeks }: { /** the Mondays under a chart with room for them (lib/weekticks.ts, out of the first load) */ weeks?: WeekTicks; /** more controls for the row under the chart (Home's ranges) */ controls?: ReactNode; data: Curve[]; start: number; markers?: ChartMarker[];
   /** #1291: the dotted line is something else than SPY (the same rule replayed): its legend, short and table names */
   benchLabel?: { legend: string; short: string; table: string };
   /** #1291: a shaded area drawn in the $ view only (the tolerance around the replay): the values it spans, and its
@@ -226,12 +227,9 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
             })}
             <text className="axis" x={M.l} y={H - 6} fill="var(--slate)">{day(data[0].session)}</text>
             <text className="axis" x={W - M.r} y={H - 6} fill="var(--slate)" textAnchor="end">{last.live ? "now" : day(last.session)}</text>
-            {/* section 2.2: each Monday labelled (every second one past eight weeks), never on top of the first or last date */}
-            {!compact && mondays(data).filter((m, k, all) => all.length <= 8 || k % 2 === 0).map(({ i, label }) => {
-              const xx = g.x(i);
-              if (xx - M.l < 90 || W - M.r - xx < 90) return null;
-              return <text key={label} className="axis" x={xx} y={H - 6} fill="var(--slate)" textAnchor="middle">{label}</text>;
-            })}
+            {/* section 2.2: Mondays, as many as have room (R8-APP-7), never on top of the first or last date */}
+            {weeks?.(data, g.x, day(data[0].session), last.live ? "now" : day(last.session)).map(({ i, label }) =>
+              <text key={i} className="axis" x={g.x(i)} y={H - 6} fill="var(--slate)" textAnchor="middle">{label}</text>)}
             {marks && data.map((d, i) => days.has(d.session) ? (
               <path key={`o${d.session}`} className="chart-ordertick" d={`M${g.x(i).toFixed(1)},${H - M.b + 4} l4,7 h-8 z`} fill="var(--slate)">
                 <title>{`Orders ${day(d.session)} · ${ordersText(days.get(d.session)!)}`}</title></path>) : null)}
@@ -308,22 +306,6 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
       {compact ? <div className="chart-foot">{viewsSeg}{controls}{tableBtn}</div> : narrow ? <div className="chart-foot">{viewsSeg}{tableBtn}</div> : viewsSeg}
     </div>
   );
-}
-
-/** The Mondays in the line after its first point, with their labels ("7 Dec"): the week ticks of section 2.2. */
-export function mondays(data: { session: string }[]): { i: number; label: string }[] {
-  const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  const out: { i: number; label: string }[] = [];
-  let lastWeek = "";
-  data.forEach((d, i) => {
-    const t = new Date(d.session + "T00:00:00Z");
-    if (Number.isNaN(t.getTime())) return;
-    const mon = new Date(t.getTime() - ((t.getUTCDay() + 6) % 7) * 86_400_000);
-    const key = mon.toISOString().slice(0, 10);
-    if (key !== lastWeek && i > 0) out.push({ i, label: `${mon.getUTCDate()} ${MON[mon.getUTCMonth()]}` });
-    lastWeek = key;
-  });
-  return out;
 }
 
 function niceStep(raw: number) {

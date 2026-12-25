@@ -8,6 +8,7 @@ import { runAsked } from "./lib/derive";
 import { parsePlan } from "./lib/multiday";
 import { lastPlan } from "./lib/plantoday";
 import { nextClose } from "./lib/portfolioview";
+import { weekTicks } from "./lib/weekticks";
 import { emptyOverview, paperRun } from "./pages/testkit";
 import { Settings } from "./pages/Settings";
 import { RunSwitch } from "./profiles/RunSwitch";
@@ -117,4 +118,17 @@ describe("R8-APP-3: a buy that was not sent says why, and a day that is over pla
     expect(line(PAUSE)).toBe("Last plan (Wed 30 Dec): 0 of 1 buy filled, 1 not sent: buying was paused");
     expect(line({})).toBe("Last plan (Wed 30 Dec): 0 of 1 buy filled, rest not filled");
   });
+});
+
+// ---------------------------------------------------------------- R8-APP-7
+describe("R8-APP-7: the dates under the chart never touch", () => {
+  const sessions = (n: number) => { const out: { session: string }[] = []; for (let d = Date.UTC(2026, 7, 14); out.length < n; d += 86_400_000) if (![0, 6].includes(new Date(d).getUTCDay())) out.push({ session: new Date(d).toISOString().slice(0, 10) }); return out; };
+  it.each([[66, 280], [100, 280], [165, 280], [296, 280], [500, 280], [66, 1000], [165, 1000], [296, 1000]])("%i sessions on %i px", (n, w) => {
+    const data = sessions(n), x = (i: number) => 8 + (i / (n - 1)) * w, first = "Fri 14 Aug 2026", last = "Mon 25 Jan 2027";
+    const at = weekTicks(data, x, first, last).map((t) => [x(t.i) - t.label.length * 3.5, x(t.i) + t.label.length * 3.5]);
+    const boxes = [[8, 8 + first.length * 7], ...at, [8 + w - last.length * 7, 8 + w]];
+    boxes.slice(1).forEach((b, i) => expect(b[0] - boxes[i][1]).toBeGreaterThan(3));
+    if (w === 1000) expect(at.length).toBeGreaterThan(4);
+  });
+  it("three weeks: every Monday, as before", () => { const d = sessions(15); expect(weekTicks(d, (i) => i * 60, "Fri 14 Aug", "now")).toHaveLength(2); });
 });
