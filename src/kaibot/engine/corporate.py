@@ -635,6 +635,7 @@ class CorporateActions:
           support request to make;
         - no buy and no add of that stock while it lasts (`_ca_unapplied`, read by the daily path's corporate-action
           guard, `LiveDaily._ca_cut`). Sales are never touched; the next decision keeps or sells it as before.
+        R4-ENGINE-2: not a spin-off that is booked, nor one the run held no share over (`_spin_off_settled`).
         Rebuilt at every corporate-action read, so it ends once the venue applies the action. Never raises."""
         held = {s for s, q in b.qty_by_symbol().items() if q > 1e-9}
         out: dict[str, str] = {}
@@ -666,6 +667,8 @@ class CorporateActions:
                 continue  # splits: #1180/#1181
             if x.symbol not in bpos or (x.kind == "spin_off" and x.new_symbol in bpos):
                 continue  # applied (or being adopted)
+            if x.kind == "spin_off" and self._spin_off_settled(b, x):
+                continue
             try:
                 waited = int(np.busday_count(date.fromisoformat(x.on), today))
             except ValueError:
@@ -688,6 +691,20 @@ class CorporateActions:
                           f"{x.symbol} to the paper account, and whether {x.symbol} stays sellable there"},
                 self._rid())
         self._ca_unapplied = out
+
+    def _spin_off_settled(self, b, x) -> bool:
+        """R4-ENGINE-2: this run waits for no shares of the spin-off `x`: it is booked (also from the other source, with
+        another ref), or the run bought the parent on or after its date. Only a spin-off: a merger or a symbol change
+        ends the old ticker, so an old ticker at the venue is open whenever it was bought. A holding taken over
+        (`position`) has no purchase date: open."""
+        if x.ref and x.ref in b.booked:
+            return True
+        if any(int(e.get("run_id", -1)) == int(b.run_id) and (e.get("symbol"), e.get("new_symbol")) == (
+                x.symbol, x.new_symbol) and str(e.get("ex_date"))[:10] == str(x.on)[:10]
+               for *_, e in self.journal.entries(kinds=("spinoff",))):
+            return True
+        trades = self._run_trades(b, x.symbol)
+        return bool(trades) and all(f["_kind"] == "fill" for f in trades) and not self._held_over(b, x.symbol, x.on)
 
     def _adopt_split_credits(self, b, today: date, foreign: Mapping[str, dict]) -> list[str]:
         """#1181 (seed 797469109 under #1179's `paper_split_unapplied`): the paper venue did not apply a split,
