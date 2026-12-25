@@ -154,7 +154,8 @@ export function safetyView(o: { h: Health; dm: DeadmanState | null | undefined; 
   const row = rule && obj(obj(md!.raw.rules)?.[rule.rule]), decided = date(obj(row?.standing)?.decided), last = decided ? `after the close of ${day(decided)}` : null;
   const next = run.kind === "paper" ? nextAction({ run, detail: engine?.detail, engine: { live: chip.live, asleep: chip.asleep, journal: chip.journal === true, lost: o.lost === true }, events: h.events, pending }) : null;
   const rhythm = rule ? rhythmOf(rule.rule, row) : null;
-  const decision = rule ? {
+  // R4-APP-6: the engine reports the decisions of the run that goes on; of a run that is over it says nothing, so no row
+  const decision = rule && ["scheduled", "running", "paused"].includes(run.status) ? {
     head: decisionHead(rhythm),
     line: next ?? (last ? `Last: ${last}` : "No decision of this run is known yet"),
     text: decisionText(rule.rule, rhythm),

@@ -4,6 +4,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mount, reducedMotionOn, unmount } from "./a11y/dom";
 import { ruleFrom } from "./lib/rules";
+import { safetyView } from "./lib/safetyview";
+import { UNKNOWN_STOPS } from "./lib/stopfacts";
+import { paperRun } from "./pages/testkit";
 import { RuleResult } from "./pages/RuleScreen";
 
 vi.mock("./lib/api", async () => import("./pages/testkit-api"));
@@ -21,4 +24,10 @@ it("R4-APP-4: a rule whose test could not run can be retired, and nothing says t
   expect(page()).not.toMatch(/kept below|In numbers|Kept unseen|final check|Tested /);
   await unmount(); await mount(<RuleResult rule={{ ...card("frozen"), state: "testing" }} />, {});
   expect(page()).toContain("A rule in its test can be retired once its result is in."); expect(page()).not.toContain("Retire…");
+});
+
+it.each([["running", true], ["paused", true], ["scheduled", true], ["stopped", false], ["ended", false], ["halted", false]])("R4-APP-6: a %s run has a decision row: %s", (status, has) => {
+  const beat = { process: "engine", ts: new Date().toISOString(), detail: { state: "idle", multi_day: { rules: { trend_momentum: {} } } } };
+  const v = safetyView({ h: { now: new Date().toISOString(), heartbeat: [beat], halts: [], events: [], pending_commands: [], deadman: { armed: true, jobs: [], runs: [] } } as never, dm: null, run: paperRun({ status: status as never }), stops: UNKNOWN_STOPS, chip: { live: true, asleep: false, text: "Running", sub: "" } });
+  expect(v.decision !== null).toBe(has);
 });
