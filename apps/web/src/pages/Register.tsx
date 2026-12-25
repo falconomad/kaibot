@@ -18,7 +18,7 @@ import { plainError } from "../lib/errorwords";
 // only ok or not (no reason, and the email is not compared), and only the click of the account admitted with the code
 // redeems the invite, never after it expired.
 //
-// Once terms are published (migration 0121, docs/legal/) the page is pages/SignUp.tsx, which shows and records the
+// Once terms are published (migration 0122, docs/legal/) the page is pages/SignUp.tsx, which shows and records the
 // agreement. Until then, before the migration, or when that question gets no answer, it is the form below.
 
 const SignUp = lazy(() => import("./SignUp").then((m) => ({ default: m.SignUp })));
