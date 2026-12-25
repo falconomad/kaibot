@@ -34,18 +34,22 @@ from __future__ import annotations
 
 import argparse
 import json
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
 from kaibot.engine.ledger import PART_SALES, Book, Ledger
-from kaibot.engine.store import read_all
+from kaibot.engine.store import StoreError, read_all
 
 _NY = ZoneInfo("America/New_York")
 QTY_TOL = 1e-6
 STATE_EVENT, FILL_EVENT = "multi_day_close_state", "multi_day_fill"
 EVENTS = f"in.({STATE_EVENT},{FILL_EVENT})"
+
+
+class HoldingsMissing(StoreError):
+    """The last close is in Supabase without all of its holdings (`holdings_missing`): nothing is imported."""
 
 
 @dataclass
@@ -172,15 +176,19 @@ def plan(run: Mapping, days: Iterable[Mapping], positions: Iterable[Mapping], ha
     (`days`), its `ledger_position` rows (`positions`, any sessions), its halt rows and the old engine's last
     `book_line` (heartbeat), and the run's `EVENTS` rows (`events`). None when Supabase has no closed session of the
     run (nothing to import: the run is attached as before). `skip`: (strategy, symbol) keys the engine already holds
-    as intraday positions."""
+    as intraday positions. Raises when the last close's holdings are not all there (`holdings_missing`)."""
     rid = int(run["id"])
     days = sorted((d for d in days if int(d["run_id"]) == rid), key=lambda d: str(d["session"]))
     if not days:
         return None
+    events = list(events)
+    rows = [r for r in positions if int(r["run_id"]) == rid]
+    why = holdings_missing(days, rows, events)
+    if why is not None:
+        raise HoldingsMissing(why)
     amount = float(run["amount_usd"])
     last = str(days[-1]["session"])[:10]
     skip = set(skip)
-    rows = [r for r in positions if int(r["run_id"]) == rid]
     held = [r for r in rows if str(r["session"])[:10] == last and abs(_f(r.get("qty"))) > QTY_TOL
             and (r["strategy"], r["symbol"]) not in skip]
     later = sorted({str(r["session"])[:10] for r in rows if str(r["session"])[:10] > last})
@@ -278,7 +286,8 @@ def read_book(remote, rid) -> dict[str, list[dict]]:
     """The rows of run `rid` the import reads, for a new journal and the preview: every `ledger_day`, the
     `ledger_position` rows from the last closed session on (one row per holding and session: the whole run's soon
     pass one answer's limit), that close's state and the run's fills. Each read is complete or raises
-    (`store.read_all`, R2-ENGINE-1). No ledger rows before migration 0018 (the tables do not exist)."""
+    (`store.read_all`, R2-ENGINE-1), and so does a last close whose holdings are not all there (`holdings_missing`).
+    No ledger rows before migration 0018 (the tables do not exist)."""
     from kaibot.engine.journal import _schema_missing
 
     q = {"run_id": f"eq.{rid}"}
@@ -294,7 +303,34 @@ def read_book(remote, rid) -> dict[str, list[dict]]:
     if days:
         events = read_all(remote, "event", {**q, "type": f"eq.{STATE_EVENT}", "ts": f"gte.{days[-1]['session']}"},
                           ("id",)) + read_all(remote, "event", {**q, "type": f"eq.{FILL_EVENT}"}, ("id",))
+    why = holdings_missing(days, pos, events)
+    if why is not None:
+        raise HoldingsMissing(why)
     return {"ledger_day": days, "ledger_position": pos, "event": events}
+
+
+def holdings_missing(days: Sequence[Mapping], positions: Iterable[Mapping], events: Iterable[Mapping] = ()) \
+        -> str | None:
+    """Audit loop 3: the last close reaches Supabase row by row, its `ledger_day` before its `ledger_position` rows. A
+    takeover in between would import the cash without the holdings. Why the holdings of the last close are not all
+    there (None: they are): fewer rows of that session than the close counted (`ledger_day.positions`), or a holding
+    the close's own record names has none. A row with 0 shares is a row: what was sold, renamed or merged after the
+    close keeps it, so a book that is all there is never refused."""
+    if not days:
+        return None
+    last = str(days[-1]["session"])[:10]
+    have = {(r["strategy"], r["symbol"]) for r in positions if str(r["session"])[:10] == last}
+    named = [(e.get("payload") or {}).get("holdings") or [] for e in events if e.get("type") == STATE_EVENT
+             and str((e.get("payload") or {}).get("session"))[:10] == last]
+    lost = sorted({f"{h['strategy']}|{h['symbol']}" for h in named[-1] if (h["strategy"], h["symbol"]) not in have}) \
+        if named else []
+    count = max(int(days[-1].get("positions") or 0), len(named[-1]) if named else 0)
+    if len(have) >= count and not lost:
+        return None
+    shown = ", ".join(lost[:5]) + (f" and {len(lost) - 5} more" if len(lost) > 5 else "")
+    return (f"the close of {last} has {count} holdings and Supabase has the rows of only {len(have)}: the old engine "
+            "has not sent them all yet. Nothing is taken over. Start the old computer's engine again until its journal "
+            "shows pending 0, stop it, then start here again" + (f". Missing: {shown}" if lost else ""))
 
 
 def preview(remote, broker) -> dict:

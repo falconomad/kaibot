@@ -1133,6 +1133,8 @@ class JournalStore:
                 if r.get("id") not in have]
             tip = engine_chain_tip(self.remote)  # E36-8 (#1592): the engine's own newest row (writer null)
             seen = self._seen_now(self.observe(process))  # the journals before this one: known, not newer
+        except takeover.HoldingsMissing as e:
+            raise BootstrapError(f"The journal is new and {e}. Not starting.") from None
         except Exception as e:
             raise BootstrapError(
                 f"The journal is new and Supabase cannot be read ({str(e)[:160]}). The engine needs Supabase once, "

@@ -109,7 +109,10 @@ yet; a position is only held over a close when the engine was off at 15:55.
   engine's last book line). Supabase answers at most 1,000 rows a request, so each of these reads goes page by page
   in a fixed order to the end (`store.read_all`, R2-ENGINE-1). If Supabase cannot be read then, or a read cannot be
   shown to be complete, the engine exits with **code 4** and trades nothing: it would not know its own open
-  positions. Start it again.
+  positions. Start it again. The same when Supabase has the last close (`ledger_day`) but not a row for each of its
+  holdings (`ledger_position`): `the close of <session> has <n> holdings and Supabase has <m> of their rows`. The old
+  engine had not sent them all. Let its replica drain (step 1 of "Taking over"). If the old journal file is lost, the
+  rows are too: do not force the start. The stocks stay in the Alpaca paper account until you sell them there.
 - **The last session of a run that ended** (R3-ENGINE-1). A run that is replaced during a session, or stopped with a
   restart or a new run before that day's close, gets that day's close after the bell all the same: `daily_result`,
   the journal's `mark`, `ledger_position`, `ledger_day`, one `session_finalized_late` event (`only: ended_run`), then

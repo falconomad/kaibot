@@ -272,6 +272,40 @@ def test_R2_ENGINE_1_a_read_not_shown_complete_refuses_the_takeover(tmp_path):
         takeover.preview(remote, _Broker())
 
 
+@pytest.mark.parametrize("count", [20, None])  # `None`: only the close's own record names the holdings
+def test_a_close_that_is_only_half_in_supabase_refuses_the_takeover(tmp_path, count):
+    """Audit loop 3: `ledger_day` reaches Supabase before its `ledger_position` rows. A takeover in between imported
+    the cash without the holdings. A row with 0 shares (sold or merged after the close) counts as sent."""
+    from kaibot.engine.journal import BootstrapError
+    from kaibot.engine.store import StoreError
+
+    remote = _capped()
+    run, days = _long_run(remote, 3)
+    pos, day = remote.tables["ledger_position"], remote.tables["ledger_day"][-1]
+    if count is None:
+        remote.insert("event", {"run_id": run["id"], "type": takeover.STATE_EVENT,
+                                "ts": f"{days[-1]}T20:01:00+00:00", "hash": "h", "prev_hash": None,
+                                "payload": {"session": days[-1], "sales": [], "holdings": [
+                                    {"strategy": MD, "symbol": f"S{i}", "realized": 0.0} for i in range(20)]}})
+    else:
+        day["positions"] = count
+    whole = list(pos)
+    pos[-1] = {**pos[-1], "qty": 0.0}
+    assert len(takeover.preview(remote, _Broker())["sleeves"]) == 19  # all rows are there: never refused
+    for left in (whole[:-1], whole[:-20]):
+        pos[:] = left
+        st = JournalStore(Journal(tmp_path / f"{len(left)}.sqlite"), remote, live=True)
+        with pytest.raises(BootstrapError, match="has not sent them all yet"):
+            st.bootstrap()
+        assert not list(st.journal.entries(kinds=("import", "bootstrap")))
+        with pytest.raises(StoreError, match="Nothing is taken over"):
+            takeover.preview(remote, _Broker())
+    pos[:] = whole
+    st = JournalStore(Journal(tmp_path / "ok.sqlite"), remote, live=True)
+    st.bootstrap()
+    assert len(st.select("ledger_position", {"session": f"eq.{days[-1]}"})) == 20
+
+
 def test_R2_ENGINE_1_the_plain_stores_run_result_reads_every_day(monkeypatch):
     from kaibot.engine.store import Store
 
