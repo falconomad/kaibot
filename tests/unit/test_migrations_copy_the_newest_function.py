@@ -48,6 +48,9 @@ COPIED = {
              "public.kb_deadman_state()": ("0093", "04a72b683b75")},
     "0122": {"public.kb_book_closed(bigint, int)": ("0121", "1ad02dc81058"),
              "public.kb_results(bigint, date, date)": ("0121", "54bf138ea155")},
+    "0124": {"kaibot.notify_handle(bigint, timestamptz)": ("0112", "3454785a791f"),
+             "kaibot.notify_order_text(kaibot.notify_order, text, title text, body text)": ("0074", "fc0f9cad6302"),
+             "kaibot.notify_due(timestamptz)": ("0074", "081d68080064")},
 }
 
 

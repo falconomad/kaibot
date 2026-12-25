@@ -58,6 +58,10 @@ notify-send: kb_notify_claim --> Web Push (VAPID, aes128gcm) to apple/google/moz
   key.
 - `notify-send` is deployed with JWT verification off: it takes no input and only drains what the database has
   already queued, with its own service key, so a stray call sends nothing that was not due.
+- Which run (migration 0124, R8-APP-1): the rows of `kaibot.notify_send` and `kaibot.notify_order` and the messages' keys
+  hold the rule and the run (`trend_momentum#57`), and an address of Activity names it (`/activity?run=57`). A run that is
+  over, or is being sold, gets no reminder; a paused one gets "Buying is paused". A side run that the evening job ended at
+  its end line is said once (`side-ended:<id>`, category Summary, so it waits for the end of the quiet hours).
 - Alarm (migration 0102, audit 6 B6-7, #1588): the dead-man's Healthchecks check gets `/fail` while
   `kaibot.notify_outbox` has a row with an error in the last 24 h (that notification was lost) or a delivery has been
   `pending` for more than 15 minutes (notify-send is not draining: down, or its secrets missing). The ping names the

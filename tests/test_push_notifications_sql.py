@@ -171,7 +171,7 @@ def test_the_week_of_9_dec_plan_reminder_each_sale_and_the_summary():
         ("order", "Sold 140 PFE at $28.38 · ▼ −$17.35", "Wed 9 Dec, 21:50 (15:50 ET) · $3,973.20 in total · bought at $28.50 on average"),
         ("summary", "Orders done: 2 sold, all filled", "Wed 9 Dec. Activity has each order."),
     ]
-    assert {m["url"] for m in msgs} == {"/activity"}
+    assert all(re.fullmatch(r"/activity\?run=\d+", m["url"]) for m in msgs)  # 0124: on the run they are about
     assert {m["status"] for m in msgs} == {"pending"}
     # the two sales add up to the session's reported result (session_end 429.34)
     assert round(446.69 - 17.35, 2) == 429.34

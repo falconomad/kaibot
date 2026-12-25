@@ -5,6 +5,7 @@ message when a run trades. The file checks need nothing; the SQL checks need KAI
 from __future__ import annotations
 
 import json
+import re
 
 from test_profile_trials_sql import HELPER, LABEL, _finish, _row
 from test_profile_trials_sql import db as _db
@@ -196,6 +197,8 @@ def test_one_message_names_the_days_buys_and_sales_once(db):
 def test_off_by_default_and_every_other_message_is_the_same(db):
     off, on = do_save("custom", "Off", {}), do_save("custom", "On", {"notify_trades": True})
     a, b = (_trades(p["id"], phones=[_phone("few", "summary,safety")], ticks=AFTER) for p in (off, on))
+    # 0124: each names its own run, in the key and the address
+    a, b = (json.loads(re.sub(r"(#|run=|run:)\d+", r"\1N", json.dumps(x))) for x in (a, b))
     assert _mine(a) == [] and len(_mine(b)) == 1 and [m for m in b if m not in _mine(b)] == a
 
 

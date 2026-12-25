@@ -31,6 +31,10 @@ GONE = {  # (migration, function): (code lines of the newest earlier body that i
     ("0121", "public.kb_deadman_state"): (9, "each job's own newest finished run (R2-OPS-2)"),
     ("0122", "public.kb_book_closed"): (16, "all sales of the holding, not only the last; splits (R7-APP-2, -3)"),
     ("0122", "public.kb_results"): (5, "a sold share's cost in the shares of its own day (R7-APP-3)"),
+    # each of these lines is back with the run in the key and the address (R8-APP-1)
+    ("0124", "kaibot.notify_handle"): (10, "the run of an event, in the keys and the address"),
+    ("0124", "kaibot.notify_order_text"): (1, "the rule is read out of the key"),
+    ("0124", "kaibot.notify_due"): (14, "the reminder in the run's state, the run in the address"),
 }
 
 

@@ -1,0 +1,218 @@
+"""Migration 0124 (audit loop, R8-APP-1, R8-APP-4, R8-APP-8): notifications know which run they are about, a side run that
+the evening job ends says so once, and four indexes for a long history. The order day is Wed 30 Dec 2026, as in the audit."""
+
+# ruff: noqa: E501  (the SQL and the expected texts read best whole)
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+from test_push_notifications_sql import DEVICE, OWNER, RULE, SEED, needs_pg, owner, psql  # noqa: F401  (the fixture that seeds the owner)
+
+MIG = Path(__file__).resolve().parents[1] / "migrations"
+FILE = MIG / "0124_notifications_know_their_run.sql"
+DAY = "2026-12-30"
+REMIND, AFTER = f"{DAY} 20:40:30+00", f"{DAY} 21:26:00+00"  # 10 minutes before the send window; the close + 26 minutes
+SILENT = f"update kaibot.heartbeat set ts = '{DAY} 20:00:00+00' where process = 'engine';"
+NEW_RUN = "insert into kaibot.run (amount_usd, status) values (20000, 'running') returning id as r2 \\gset\n"
+
+
+def ev(ts: str, typ: str, payload: dict, run: str = ":r1") -> str:
+    body = json.dumps({"strategy": RULE, **payload}).replace("'", "''")
+    return f"insert into kaibot.event (ts, run_id, type, payload, hash) values ('{ts}'::timestamptz, {run}, '{typ}', '{body}'::jsonb, 'h');"
+
+
+def decided(buys=("NEE",), sells=(), run=":r1", ts="2026-12-30 02:56:12+00") -> str:
+    return ev(ts, "multi_day_decision", {"decides": True, "fill_session": DAY, "held": {"PFE": 1, "KO": 1}, "sell": dict.fromkeys(sells, "rank"), "buy_candidates": list(buys)}, run)
+
+
+def sent(syms, side, run=":r1", ts=f"{DAY} 20:50:12+00") -> str:
+    return ev(ts, "multi_day_orders", {"session": DAY, "sent": [{"symbol": s, "side": side, "qty": 2, "state": "accepted", "coid": f"kb1-{RULE}-{s}-20261230-{side}-1"} for s in syms]}, run)
+
+
+def fill(sym, side, run=":r1", ts=f"{DAY} 20:51:00+00", qty=2) -> str:
+    return ev(ts, "multi_day_fill", {"symbol": sym, "side": side, "qty": qty, "px": 10, "coid": f"kb1-{RULE}-{sym}-20261230-{side}-1", "purpose": side}, run)
+
+
+def status(run: str, st: str) -> str:
+    return f"update kaibot.run set status = '{st}' where id = {run};"
+
+
+def tick(ts: str) -> str:
+    return f"select kaibot.notify_tick('{ts}'::timestamptz);"
+
+
+def told(*steps: str) -> list[dict]:
+    sql = "begin;\n" + SEED + DEVICE + "\n" + "\n".join(steps) + """
+      select coalesce(jsonb_agg(jsonb_build_object('key', m.key, 'category', m.category, 'title', m.title, 'body', m.body, 'tag', m.tag,
+        'run', case when m.url = '/activity?run=' || :r1 then 1 when m.url like '/activity?run=%' then 2 end, 'url', m.url) order by m.id), '[]')
+        from kaibot.notify_message m;
+      rollback;"""
+    return json.loads(psql(sql).splitlines()[-1])
+
+
+def of(msgs: list[dict], *cats: str) -> list[str]:
+    return [m["title"] for m in msgs if m["category"] in cats]
+
+
+# ---------------------------------------------------------------- R8-APP-1
+
+
+@needs_pg
+def test_no_reminder_for_a_run_that_ended_or_is_being_sold():
+    assert of(told(decided(), tick(REMIND)), "reminder") == ["Orders go out in 10 minutes: up to 1 buy"]
+    for st in ("stopped", "ended"):
+        assert of(told(decided(), status(":r1", st), tick(REMIND)), "reminder") == [], st
+    for kind in ("flatten_and_stop", "new_run"):
+        waits = f"insert into kaibot.command (idempotency_key, kind) values ('k8-waits', '{kind}');"
+        assert of(told(decided(), waits, tick(REMIND)), "reminder") == [], kind
+        done = "update kaibot.command set applied_at = now() where idempotency_key = 'k8-waits';"
+        assert len(of(told(decided(), waits, done, tick(REMIND)), "reminder")) == 1, kind
+
+
+@needs_pg
+def test_a_new_run_of_the_same_day_has_its_own_plan_reminder_and_summary():
+    msgs = told(decided(), tick(f"{DAY} 03:00:00+00"),
+                *[fill(s, "sell", ts=f"{DAY} 15:01:00+00") for s in ("PFE", "KO")], status(":r1", "ended"), tick(f"{DAY} 15:07:00+00"),
+                NEW_RUN, decided(("NVDA", "NEE"), run=":r2", ts=f"{DAY} 15:31:00+00"), tick(REMIND),
+                sent(("NVDA", "NEE"), "buy", ":r2"), fill("NVDA", "buy", ":r2"), fill("NEE", "buy", ":r2"), tick(AFTER))
+    assert [(m["run"], m["title"]) for m in msgs if m["category"] != "order"] == [
+        (1, "Plan for Wed 30 Dec, 21:50 (15:50 ET)"), (1, "Orders done: 2 sold, all filled"),
+        (2, "Plan for Wed 30 Dec, 21:50 (15:50 ET)"), (2, "Orders go out in 10 minutes: up to 2 buys"), (2, "Orders done: 2 bought, all filled")]
+    first, second = [m["tag"] for m in msgs if m["category"] == "summary"]
+    assert first == f"summary-{DAY}" and second.startswith(first + "-")  # beside it, not silently in its place
+
+
+@needs_pg
+def test_a_paused_run_says_paused_never_that_buys_go_out():
+    only = [m for m in told(status(":r1", "paused"), decided(), tick(REMIND)) if m["category"] in ("plan", "reminder")]
+    assert only[0]["body"] == "Buy up to 1 (NEE). Buying is paused: no buy goes out until you resume."
+    assert (only[1]["title"], only[1]["body"]) == ("Buying is paused: no orders go out today", "Planned for 21:50 (15:50 ET): buy NEE. Nothing is bought unless you resume before then.")
+    both = [m for m in told(decided(sells=("PFE",)), status(":r1", "paused"), tick(REMIND)) if m["category"] == "reminder"]
+    assert [(m["title"], m["body"]) for m in both] == [("Orders go out in 10 minutes: 1 sell, no buys while buying is paused", "At 21:50 (15:50 ET). Sell PFE. Planned but paused: buy NEE.")]
+    sells = [m for m in told(decided((), ("PFE",)), status(":r1", "paused"), tick(REMIND)) if m["category"] == "reminder"]
+    assert [m["title"] for m in sells] == ["Orders go out in 10 minutes: 1 sell"]
+
+
+@needs_pg
+def test_a_buy_held_back_by_a_pause_says_so():
+    held = ev(f"{DAY} 20:50:12+00", "multi_day_orders", {"session": DAY, "sent": [], "skipped": [["NEE", "entries blocked: no running run"]]})
+    for st, why in (("paused", "buying was paused"), ("ended", "the run had ended")):
+        msgs = told(decided(), status(":r1", st), held, tick(AFTER))
+        assert [(m["title"], m["body"]) for m in msgs if m["category"] == "order"] == [("Buy of NEE not sent", f"Held back before sending: {why}.")]
+
+
+@needs_pg
+def test_orders_are_due_is_said_only_for_a_run_whose_orders_go_out():
+    due = "Orders are due and kaibo is not running"
+    at = tick(f"{DAY} 20:52:00+00")
+    assert due in of(told(SILENT, decided(), at), "safety")
+    for st in ("ended", "paused"):
+        assert of(told(SILENT, decided(), status(":r1", st), at), "safety") == ["kaibo is not running"], st
+    assert due in of(told(SILENT, decided(sells=("PFE",)), status(":r1", "paused"), at), "safety")  # a sale is due
+
+
+# ---------------------------------------------------------------- the update itself
+
+
+def before() -> str:
+    """The functions of the day before the update, over the same tables."""
+    out = []
+    for f, name in (("0074_push_notifications", "notify_due"), ("0074_push_notifications", "notify_order_text"), ("0112_owner_alarms_push", "notify_handle")):
+        s = (MIG / f"{f}.sql").read_text()
+        i = s.index(f"create or replace function kaibot.{name}(")
+        out.append(s[i:s.index("\nend $$;", i) + 8])
+    return "\n".join(out)
+
+
+def update() -> str:
+    return re.sub(r"^(begin|commit);$", "", FILE.read_text(), flags=re.M)
+
+
+@needs_pg
+def test_installed_in_the_middle_of_a_send_nothing_is_said_twice_and_late_fills_find_their_order():
+    s = [before(), decided(("NEE", "KO"), ("PFE",)), tick(REMIND), sent(("NEE", "KO"), "buy"), sent(("PFE",), "sell"),
+         fill("PFE", "sell"), fill("NEE", "buy", qty=1), tick(f"{DAY} 20:52:00+00")]
+    rest = [fill("NEE", "buy", qty=1), fill("KO", "buy"), tick(f"{DAY} 20:53:00+00"), tick(AFTER)]
+    now, then = told(*s, update(), *rest), told(*s, *rest)
+    strip = lambda ms: [(m["category"], m["title"], m["body"]) for m in ms]  # noqa: E731
+    assert strip(now) == strip(then) and len(then) == 6  # plan, reminder, three orders, one summary
+    # after it: the same decision told again, and quiet minutes, say nothing new
+    again = told(*s, *rest, update(), decided(("NEE", "KO"), ("PFE",)), tick(REMIND), tick(AFTER), tick("2026-12-31 15:00:00+00"))
+    assert strip(again) == strip(then)
+    # a fill that comes after the last word is the order's update, under the row it had
+    late = told(*s, *rest[1:], update(), fill("NEE", "buy", qty=1, ts="2026-12-31 13:00:00+00"), tick("2026-12-31 13:01:00+00"))
+    assert of(late, "order")[-1] == "Update: Bought 2 NEE at $10.00"
+
+
+@needs_pg
+def test_after_the_update_a_new_run_of_that_day_still_gets_its_own_words():
+    msgs = told(before(), decided(), tick(REMIND), *[fill(s, "sell", ts=f"{DAY} 15:01:00+00") for s in ("PFE", "KO")], tick(f"{DAY} 15:07:00+00"),
+                status(":r1", "ended"), update(), NEW_RUN, decided(("NVDA",), run=":r2"), tick(f"{DAY} 20:41:00+00"), sent(("NVDA",), "buy", ":r2"), fill("NVDA", "buy", ":r2"), tick(AFTER))
+    assert of([m for m in msgs if m["run"] == 2], "plan", "reminder", "summary") == ["Plan for Wed 30 Dec, 21:50 (15:50 ET)", "Orders go out in 9 minutes: up to 1 buy", "Orders done: 1 bought, all filled"]
+    assert of(msgs, "summary") == ["Orders done: 2 sold, all filled", "Orders done: 1 bought, all filled"]
+
+
+@needs_pg
+def test_an_event_without_a_run_works_as_before():
+    (plan,) = told(decided(run="null"), tick(f"{DAY} 03:00:00+00"))
+    assert (plan["key"], plan["url"]) == (f"plan:{RULE}:{DAY}", "/activity")
+
+
+def test_nothing_is_dropped_or_deleted_in_the_file():
+    code = "\n".join(ln for ln in FILE.read_text().splitlines() if not ln.lstrip().startswith("--")).lower()
+    assert not re.search(r"\b(drop|truncate|delete from)\b", code)
+
+
+# ---------------------------------------------------------------- R8-APP-4
+
+
+def side(end_reason: str | None = "run_end", st: str = "ended", quiet: str = "") -> str:
+    done = "null" if st == "active" else f"'{DAY} 22:30:00+00'"
+    why = f"'{end_reason}'" if end_reason else "null"
+    return f"""{quiet}
+      set local session_replication_role = replica;
+      insert into kaibot.run_profile (id, owner, kind, name, created_at) overriding system value values (9001, '{OWNER}', 'custom', 'Wild one', '2026-12-01');
+      insert into kaibot.side_run (id, owner, profile_id, started_version, amount_usd, idem, created_at, status, end_reason, finished_at, last_session)
+        overriding system value values (9001, '{OWNER}', 9001, 1, 10000, 'side-ended-x', '2026-12-02', '{st}', {why}, {done}, '{DAY}');
+      insert into kaibot.side_run_day (side_run_id, session, profile_version, start_equity, close_equity, cash, exposure, costs, positions, recorded_at)
+        values (9001, '2026-12-29', 1, 10000, 10500, 0, 1, 0, '[]', '{DAY} 00:00+00'), (9001, '{DAY}', 1, 10500, 7875, 7875, 0, 0, '[]', '{DAY} 22:30+00');
+      set local session_replication_role = origin;"""
+
+
+@needs_pg
+def test_a_side_run_that_reached_its_end_line_says_so_once():
+    ticks = [tick(f"{DAY} 22:31:00+00"), tick(f"{DAY} 22:32:00+00"), tick("2026-12-31 21:00:00+00"), tick("2027-01-02 21:00:00+00")]
+    (m,) = told(side(), *ticks)
+    assert (m["category"], m["title"], m["url"]) == ("summary", "Side run “Wild one” ended at its end line", "/side/9001")
+    assert m["body"] == "On Wed 30 Dec at $7,875.00, 25.0% below its peak. It plays no more evenings. It was simulated: nothing was sold at the broker."
+    for reason, st in ((None, "active"), ("stopped by you", "stopped"), ("made the main run", "promoted")):  # the owner did those
+        assert told(side(reason, st), *ticks) == [], st
+
+
+@needs_pg
+def test_it_waits_for_the_end_of_the_quiet_hours():
+    quiet = "update kaibot.notify_device set quiet_from = '22:00', quiet_until = '07:00', tz = 'Europe/Berlin';"
+    out = psql("begin;\n" + SEED + DEVICE + side(quiet=quiet) + tick(f"{DAY} 22:31:00+00") + "\nselect d.not_before at time zone 'UTC' from kaibot.notify_delivery d;\nrollback;")
+    assert out.splitlines()[-1] == "2026-12-31 06:00:00"
+
+
+# ---------------------------------------------------------------- R8-APP-8, rights
+
+
+@needs_pg
+def test_the_four_indexes_are_there():
+    got = psql("select string_agg(indexname, ',' order by indexname) from pg_indexes where schemaname = 'kaibot' and indexname in ('event_run_type', 'event_run_symbol', 'ledger_position_run_symbol', 'ledger_day_run_ts');")
+    assert got == "event_run_symbol,event_run_type,ledger_day_run_ts,ledger_position_run_symbol"
+
+
+@needs_pg
+@pytest.mark.parametrize("fn", ["notify_run_key(text, bigint)", "notify_run_url(text, bigint)", "notify_run_state(bigint)", "notify_said(text, text, date, bigint)",
+                                "notify_held_words(text, text)", "notify_handle(bigint, timestamptz)", "notify_due(timestamptz)"])
+def test_nobody_but_the_notifier_calls_it(fn):
+    for role in ("anon", "authenticated"):
+        assert psql(f"select has_function_privilege('{role}', 'kaibot.{fn}', 'execute');") == "f", role
+
+
