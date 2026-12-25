@@ -9,7 +9,7 @@ import type { ProfileField } from "@kaibot/shared/profiles/custom/contract";
 import { ICON } from "@kaibot/shared/profiles/custom/iconpaths";
 import { label, risk } from "@kaibot/shared/profiles/custom/model";
 import { SOON } from "@kaibot/shared/profiles/custom/rowstate";
-import { TEST_KEY, hasTest, testOn } from "@kaibot/shared/profiles/custom/usePastTest";
+import { TEST_KEY, hasTest, sectorNote, testOn } from "@kaibot/shared/profiles/custom/usePastTest";
 import { PastTestSwitch } from "../custom/parts";
 import { Choices, ValueSlider } from "../custom/rows";
 import { useTheme } from "../theme";
@@ -178,11 +178,11 @@ export function NetsOffCard({ b }: { b: B }) {
 }
 
 export function TestStep({ b }: { b: B }) {
-  const on = testOn(b.caps, b.c.eff), has = hasTest(b.caps);
+  const on = testOn(b.caps, b.c.eff), has = hasTest(b.caps), sectors = on ? sectorNote(b.c.eff) : null;
   return (
     <>
       <Card title="What you get back" sub="Made-up lines. The test shows the growth a year beside the S&P 500 fund."><CurvePic /></Card>
-      {(has || on) && <Card>{has && <PastTestSwitch on={on} busy={b.busy} onChange={(v) => b.c.set(TEST_KEY, v)} />}{on && <><Rule /><Rows b={b} keys={["test_years", "test_pot"]} /></>}</Card>}
+      {(has || on) && <Card>{has && <PastTestSwitch on={on} busy={b.busy} onChange={(v) => b.c.set(TEST_KEY, v)} />}{on && <><Rule /><Rows b={b} keys={["test_years", "test_pot"]} />{sectors && <T size="sm" tone="text2">{sectors}</T>}</>}</Card>}
       {on && <Card><Rows b={b} keys={["test_nearby"]} /></Card>}
       {on && <Card title="Trading costs in the test"><Choice b={b} k="test_costs" icons={{ low: ICONS.minus, normal: ICONS.size, high: ICONS.plus }} /></Card>}
     </>

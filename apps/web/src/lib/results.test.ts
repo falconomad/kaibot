@@ -66,6 +66,12 @@ describe("results: line, periods and figures", () => {
     expect(periods(wed, null, "2026-12-09")[0].label).toBe("This week · 7–9 Dec · so far");
     expect(weeks(wed, 100_000, [])[0].soFar).toBe(true);
   });
+  it("a run that is over has nothing \"so far\" (R1-WEBSITE-4)", () => {
+    const wed = all.slice(0, all.findIndex((p) => p.session === "2026-12-09") + 1), ps = periods(wed, null, "2026-12-09", true), w = weeks(wed, 100_000, [], false, "", true)[0];
+    expect(ps[0].label).toBe("This week · 7–9 Dec");
+    expect(ps[1].label).toBe("December · 7 sessions");
+    expect([w.soFar, w.said.includes("so far")]).toEqual([false, false]);
+  });
 });
 
 describe("results: orders and weeks", () => {

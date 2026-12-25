@@ -72,7 +72,9 @@ export function ActivityScreen() {
   return (
     <Screen anchor="activity" fixed flush testID="activity">
       <FlatList data={shown} keyExtractor={(x, i) => `${x.r.kind}-${x.r.ts}-${i}`} renderItem={({ item }) => <Line s={item} open={setOpen} />} ListHeaderComponent={head} ListEmptyComponent={empty} accessibilityLabel={a.label}
-        ListFooterComponent={<View style={{ gap: t.space[4] }}>{shown.length > 0 && <T size="cap" tone="text2" style={{ marginHorizontal: 2 }}>Times are yours. Tap a row for New York time.</T>}{q.hasNextPage && shown.length > 0 && <Button label={q.isFetchingNextPage ? "Loading…" : "Older"} busy={q.isFetchingNextPage} onPress={() => void q.fetchNextPage()} />}<Credit /></View>}
+        ListFooterComponent={<View style={{ gap: t.space[4] }}>
+          {a.stale && shown.length > 0 && <View accessibilityLiveRegion="polite" style={{ gap: t.space[2] }}><T tone="text2">{"The activity can't be read again right now. These are the rows read before."}</T><Button label="Try again" onPress={a.reread} /></View>}
+          {shown.length > 0 && <T size="cap" tone="text2" style={{ marginHorizontal: 2 }}>Times are yours. Tap a row for New York time.</T>}{q.hasNextPage && shown.length > 0 && <Button label={q.isFetchingNextPage ? "Loading…" : "Older"} busy={q.isFetchingNextPage} onPress={() => void q.fetchNextPage()} />}<Credit /></View>}
         onEndReachedThreshold={0.6} onEndReached={() => { if (filter === "all" && !symbol && q.hasNextPage && !q.isFetchingNextPage && !q.isFetchNextPageError) void q.fetchNextPage(); }}
         initialNumToRender={14} windowSize={9} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: t.space[4], paddingBottom: t.space[2] }}
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={refresh} tintColor={t.c.text3} colors={[t.c.accent]} progressBackgroundColor={t.c.surface} />} />

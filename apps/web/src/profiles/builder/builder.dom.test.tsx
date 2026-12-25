@@ -21,7 +21,7 @@ vi.mock("../custom/profilesRpc", () => ({ profilesRpc: {
 } }));
 vi.mock("../rpc", async (orig) => ({ ...(await orig<object>()), profilesRpc: { list: async () => [], capabilities: async () => db.caps, sides: async () => [] } }));
 vi.mock("../../lib/api", async () => import("../../pages/testkit-api"));
-vi.mock("../../lib/rulesRpc", () => ({ rulesRpc: { rules: async () => ({ budget: { limit: 3, used: 0, left: 3 }, rules: db.rules, lists: [] }), rule: async () => null,
+vi.mock("../../lib/rulesRpc", () => ({ rulesRpc: { rules: async () => ({ budget: { limit: 3, used: 0, left: 3 }, rules: db.rules, lists: [{ id: 7, name: "Prop2", size: 29, usable: true }] }), rule: async () => null,
   draftRule: async (t: string) => { db.drafted.push(t); if (db.hold) await db.hold; return null; } } }));
 
 const { EditBuilder, NewBuilder, NewRule, SavedRule } = await import("./index");
@@ -191,6 +191,16 @@ describe("a saved rule", () => {
 });
 
 describe("a tested rule", () => {
+  it("R2-QUANT-3: says that stocks without a known sector are left out, only with chosen sectors", async () => {
+    const LINE = "Stocks whose sector is not known in the past data are left out of the test.", XLK = { universe: "sectors", universe_sectors: ["XLK"] };
+    db.trials = [{ version: 2, state: "passed", result: { cagr_pct: 8, spy_same_amount_cagr_pct: 6 } } as unknown as ProfileTrial];
+    for (const path of ["/profiles/custom/3", "/profiles/custom/3/edit?s=test"]) for (const [settings, said] of [[XLK, true], [{}, false], [{ ...XLK, test_on_past_prices: false }, path === "/profiles/custom/3"]] as const) {
+      db.profile = profileWith(settings as never, { id: 3, name: "Calm risers", version: 2 });
+      await open(path); await settle(20);
+      expect(text().includes(LINE), `${path} ${JSON.stringify(settings)}`).toBe(said);
+      await unmount(); reducedMotionOn(); wide(false); forgetDrafts();
+    }
+  });
   it("draws the test's own months beside the same amount in the S&P 500, and nothing without them", async () => {
     db.profile = profileWith({}, { id: 3, name: "Calm risers", version: 2 });
     const curve = ["2017-01-03", "2017-01-31", "2017-02-28", "2018-01-31"].map((date, i) => ({ date, rule: 100 + i * 5, spy_same_amount: 100 + i * 2 }));
@@ -219,5 +229,17 @@ describe("New rule", () => {
     await open("/rule/rules/new");
     await click(button(/^An empty rule/));
     expect(title()).toBe("Which stocks?");
+  });
+  it("\"Start with your list\": every start keeps that list, and an old card with its own list says so (R2-APP-7)", async () => {
+    const card = (id: string, name: string, universe: object) => ({ id, name, state: "saved", fields: { universe, signals: ["calm"], holds: { top: 20, keep_until_rank: 40 }, cadence: "weekly" } });
+    db.rules = [card("1", "Old index card", { kind: "sp500" }), card("2", "Old list card", { kind: "list", list_id: 3, list_name: "Mine" })] as never;
+    const pick = async (...names: RegExp[]) => { await unmount(); forgetDrafts(); localStorage.clear(); await open("/rule/rules/new?list=Prop2"); expect(text()).toContain("Start with your list Prop2"); for (const n of names) await click(button(n)); return drafts()[0].settings; };
+    expect(await pick(/^An empty rule/)).toMatchObject({ universe: "list", universe_list_id: 7 });
+    expect(await pick(/^Trend momentum/)).toMatchObject({ universe: "list", universe_list_id: 7 });
+    expect(await pick(/^A ready example/, /^Calm/)).toMatchObject({ universe: "list", universe_list_id: 7, enter_top_pct: 50 }); // a share of 500 stocks would buy one or two of the list
+    expect(await pick(/^One of my old rule cards/, /^Old index card/)).toMatchObject({ universe: "list", universe_list_id: 7 });
+    expect(await pick(/^One of my old rule cards/, /^Old list card.*its own list/)).toMatchObject({ universe: "list", universe_list_id: 3 });
+    await unmount(); await open("/rule/rules/new?list=Prop2"); await type(q<HTMLTextAreaElement>("textarea")!, "sell if one drops 8%"); await click(button(/Fill in the steps/)); await settle(20);
+    expect(drafts()[0].settings).toEqual({ stop_loss_pct: 8, universe: "list", universe_list_id: 7 });
   });
 });

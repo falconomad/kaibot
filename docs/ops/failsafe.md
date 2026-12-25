@@ -271,7 +271,7 @@ select vault.update_secret(id, new_secret => '<the right paper secret>') from va
 insert into kaibot.deadman_key_probe (ts, state, settled_at) values (now() - interval '1 hour', 'unanswered', now());
 -- two minutes later: ok, the check turns green
 ```
-The Health page's "Last-resort stop" reads `public.kb_deadman_state()` (W6-3, #1577): ready only with proven keys, both `kaibot_deadman*` jobs active and a successful run in the last 10 minutes; otherwise it names the part that is wrong.
+The Health page's "Last-resort stop" reads `public.kb_deadman_state()` (W6-3, #1577): ready only with proven keys, both `kaibot_deadman*` jobs active, neither job's newest finished run failed (0121) and a run in the last 10 minutes; otherwise it names the part that is wrong.
 
 **Drill: a disabled Vault key produces an alert.** Do it on a weekday after the close, 16:05-16:55 ET (cron still
 runs until 21:59 UTC), with the engine running. Never do it in market hours: there the dead-man could not act

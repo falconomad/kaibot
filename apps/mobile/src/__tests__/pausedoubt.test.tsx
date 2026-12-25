@@ -41,11 +41,13 @@ const resume = async () => {
 };
 const SCREENS: [string, string, () => ReactElement, RegExp[]][] = [
   ["Home", "/", () => <HomeScreen />, [/Next: buying may be paused or on/, /A resume was asked for: buying may be paused or on/]],
-  ["Settings", "/settings", () => <SettingsScreen />, [/Heads up:.*A resume was asked for: buying may be paused or on/, /buying may be paused or on; no level change is scheduled/, /· buying may be paused or on\. Mon 16 Nov/]],
+  ["Settings", "/settings", () => <SettingsScreen />, [/Heads up:.*A resume was asked for: buying may be paused or on/, /buying may be paused or on; no level change is scheduled/, /buying may be paused or on\. Mon 16 Nov/]],
   ["Safety", "/safety", () => <SafetyScreen />, [/Weekly decision.*Next: buying may be paused or on; sales still go out/, /Not known yet.*A resume was asked for: buying may be paused or on/]],
 ];
 test.each(SCREENS)("%s: paused for certain before it, not known after it, also three minutes on", async (name, path, ui, said) => {
   const ready = async () => { if (name === "Safety") await screen.findByTestId("status");
+    // a run's profile is named once it is read (R1-WEBSITE-5), and the line under test has it
+    if (name === "Settings") await waitFor(() => expect(words()).toContain("kaibo default ·"));
     // Home draws its first figures together, and the book never answers here: it waits its 2.5 s, no longer
     if (name === "Home") await waitFor(() => expect(words()).not.toContain("Loading Home"), { timeout: 4_000 }); };
   const before = await open(path, ui()); await ready();

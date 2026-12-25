@@ -122,5 +122,5 @@ export const BUILDER_WORDS: Record<string, { label: string; sentence?: string; o
   test_costs: { label: "Trading costs in the test", options: { low: { label: "Low", sentence: "Half of normal, the best case" }, normal: { label: "Normal", sentence: "Our usual cost estimate" }, high: { label: "High", sentence: "Twice normal, a hard test" } } },
   test_pot: { label: "Pot to start with", sentence: "Pretend money for the test." },
   test_nearby: { label: "Also test nearby numbers", sentence: "Tries slightly different settings, to see if the result was luck." },
-  notify_trades: { label: "Tell me when it trades", sentence: "A message on your phone for each buy and sale. Notifications must be on in Settings." },
+  notify_trades: { label: "Tell me when it trades", sentence: "On a day it trades, your phone says what it bought and sold. Notifications must be on in Settings." },
 };

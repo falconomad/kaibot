@@ -23,7 +23,7 @@ import { tenYearVerdict, whyItRuns } from "@kaibot/shared/ruleEvidence";
 import { savedPath } from "@kaibot/shared/profiles/builder/paths";
 import { type RunRuleProfile, useRunRule } from "@kaibot/shared/profiles/builder/useRunRule";
 import { runFacts, useRunProfile } from "@kaibot/shared/profiles/runs";
-import { OWN_RULE, type RuleFacts, VIEW_ICON, standardRule, tenYearRow } from "@kaibot/shared/rulesview";
+import { OWN_RULE, REPLAY_TAG, type RuleFacts, VIEW_ICON, runWord, standardRule, tenYearRow } from "@kaibot/shared/rulesview";
 import { serverNow } from "@kaibot/shared/serverclock";
 import { engineChip, livePot } from "@kaibot/shared/shellstate";
 import { bpPct, hasTracking, parseTracking, verdictText } from "@kaibot/shared/tracking";
@@ -64,7 +64,7 @@ export function CurrentRuleScreen() {
   const next = nextOrders(now, sessionsFrom(etAt(now).day, calendar.data?.sessions, obj(detail)?.next_open), obj(detail)?.multi_day, standard);
   const runEnded = paper && !ACTIVE.includes(run.status), bookEnded = paper && (line?.ended === true || md?.bookEnded === true), ended = runEnded || bookEnded;
   const chip = overview ? engineChip(overview, run, undefined, now, link) : null, halted = paper && !ended && (red?.length ?? 0) > 0 ? red![0] : null;
-  const card = (rule: RuleFacts, tag: string) => <RuleCard rule={rule} tag={tag} ended={bookEnded ? line : null} runEnded={runEnded ? run : null} level={levelPlan(run, overview?.segments).current ?? run.level ?? null} halted={halted} />;
+  const card = (rule: RuleFacts, tag: string) => <RuleCard rule={rule} word={runWord(run, bookEnded)} tag={paper ? tag : REPLAY_TAG} ended={bookEnded ? line : null} runEnded={runEnded ? run : null} level={levelPlan(run, overview?.segments).current ?? run.level ?? null} halted={halted} />;
   const end = runEnd(overview, run), limits = own ? ownLimits(own.current.settings) : undefined;
   return (
     <Screen tabs={false} back={{ label: "Rules", to: RULES }} onRefresh={retryOverview} testID="rule">
@@ -72,7 +72,7 @@ export function CurrentRuleScreen() {
         : own ? <OwnRule p={own}>{(r) => card(r, OWN_RULE.tag)}</OwnRule>
         : card(standardRule(next ? sendClock(next.send) : "15:50 ET", filterOff), exp ? experimentView(exp).text : "Experiment · paper only")}
       {known && <SectionHead>{own ? "Its record" : "Evidence"}</SectionHead>}
-      {known && <Evidence run={run} overview={overview} exp={exp} own={own?.id ?? null} filterOff={filterOff} />}
+      {known && <Evidence run={run} overview={overview} exp={exp} own={own?.id ?? null} filterOff={filterOff} ended={ended} />}
       {standard && <Accordion title="Other rules tested" hint="good enough for real money?"><OtherRules /></Accordion>}
       {paper && !ended && !unknown && <Card><H2>What you can change</H2>{overview && known ? <LevelCard run={run} overview={overview} fall={line?.drawdownPct ?? null} endPct={(end?.source === "book" ? null : limits?.endPct) ?? end?.pct ?? null} own={limits} halted={halted} offline={chip ? !chip.live : false} nextOpen={obj(detail)?.next_open} />
         : <View accessible accessibilityRole="progressbar" accessibilityLabel="Loading the level"><Bar h={160} s="card" /></View>}</Card>}
@@ -93,12 +93,12 @@ function OwnRule({ p, children }: { p: RunRuleProfile; children: (rule: RuleFact
   return pending ? <ListLoading rows={5} label="Loading the rule" /> : rule ? children(rule) : <ErrorState what={`What ${p.name} does`} error={error} retry={retry} />;
 }
 
-function RuleCard({ rule, tag: label, ended, runEnded, level, halted }: { rule: RuleFacts; tag: string; ended: BookLine | null; runEnded: Run | null; level: Level | null; halted: string | null }) {
+function RuleCard({ rule, word, tag: label, ended, runEnded, level, halted }: { rule: RuleFacts; word: string; tag: string; ended: BookLine | null; runEnded: Run | null; level: Level | null; halted: string | null }) {
   const t = useTheme(), tag = ended ? `Ended: the pot fell ${pct1(ended.drawdownPct)} below its peak` : runEnded ? `This run has ended${runEnded.end_reason ? `: ${runEnded.end_reason}` : ""}` : label;
   return <>
     <View style={{ borderRadius: 20, borderWidth: 1, borderColor: t.c.line, backgroundColor: t.c.surface, overflow: "hidden" }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[4], padding: t.space[4] }}><CardChip big icon={VIEW_ICON.trend} tone="violet" />
-        <View style={{ flex: 1, minWidth: 0 }}><T size="cap" tone="text2">{ended || runEnded ? "Ended" : "Running on paper"}</T><T size="lg" weight="600" accessibilityRole="header">{rule.name}</T><T size="cap" style={{ color: t.tone("violet").c }}>{tag}</T></View></View>
+        <View style={{ flex: 1, minWidth: 0 }}><T size="cap" tone="text2">{word}</T><T size="lg" weight="600" accessibilityRole="header">{rule.name}</T><T size="cap" style={{ color: t.tone("violet").c }}>{tag}</T></View></View>
       <FactStrip facts={[{ label: "Holds", value: rule.holds }, { label: "Decides", value: rule.decides }, { label: "Level", value: level ? levelName(level) : "Not known" }]} />
     </View>
     {halted && <View accessibilityLiveRegion="assertive"><ListCard label="Level"><ListRow icon={VIEW_ICON.lock} tone="red" title="No level change until this is cleared" sub={`${halted}. Open Safety`} onPress={() => router.navigate("/safety" as never)} /></ListCard></View>}
@@ -189,14 +189,14 @@ function NextBlock({ run, overview, next, live, asleep, journal, lost, now, cale
   </>;
 }
 
-function Evidence({ run, overview, exp, own, filterOff }: { run: Run; overview: Overview | undefined; exp: Experiment | null; /** a Custom rule's number: the tests below are not of it */ own: number | null; filterOff: boolean }) {
+function Evidence({ run, overview, exp, own, filterOff, ended }: { run: Run; overview: Overview | undefined; exp: Experiment | null; /** a Custom rule's number: the tests below are not of it */ own: number | null; filterOff: boolean; /** the run, or the rule at its own end line: as the card above says */ ended: boolean }) {
   const paper = run.kind === "paper", series = useSeries(run), pts = paper && series.data && overview ? mtmCurve(run.amount_usd, series.data, overview.daily) : [], last = pts.at(-1);
   const ideas = useQuery({ queryKey: ["rule-card"], queryFn: async () => ideasTestedFrom(await ruleCard()), staleTime: 10 * 60_000, retry: false, enabled: own === null });
   const on = paper && ACTIVE.includes(run.status), tq = useQuery({ queryKey: ["tracking", run.id], queryFn: () => resultsRpc.tracking(run.id), enabled: on, staleTime: STALE.daily, retry: false });
   const tr = on ? parseTracking(tq.data) : null;
   const [open, setOpen] = useState<"test" | "why" | null>(null), test = tenYearRow(exp, filterOff), tested = ideasTestedLine(ideas.data ?? null);
   const record = !paper ? "A replay on past data: no paper record." : series.isError ? `The record couldn't load. ${NAME} keeps trading.` : !last ? (series.isPending ? "Loading…" : "No closed session yet.") : paperRecord(pts, run.amount_usd);
-  const onPaper = <ListRow icon={VIEW_ICON.cal} tone="blue" title="On paper so far" sub={record} to={last ? "/results" : undefined} end={paper && series.isError ? <Btn label="Try again" onPress={() => { void series.refetch(); }} /> : undefined} />;
+  const onPaper = <ListRow icon={VIEW_ICON.cal} tone="blue" title={paper && !ended ? "On paper so far" : "On paper"} sub={record} to={last ? "/results" : undefined} end={paper && series.isError ? <Btn label="Try again" onPress={() => { void series.refetch(); }} /> : undefined} />;
   if (own !== null) return <>
     <ListCard label="Its record">{onPaper}<ListRow icon={VIEW_ICON.doc} tone="violet" title={OWN_RULE.page} sub={OWN_RULE.pageSub} to={savedPath(own)} /></ListCard>
     <Note>{OWN_RULE.note}</Note>

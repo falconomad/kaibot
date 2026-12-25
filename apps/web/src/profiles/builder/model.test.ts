@@ -1,13 +1,14 @@
 // The single rule builder's pure parts: every setting has its step, the signals' shares, old rule cards as steps, what an idea
 // in words may set, and the pictures' stories.
+import { NAME } from "../../brand/brand";
 import { describe, expect, it } from "vitest";
 import { capsWith } from "../custom/testkit-custom";
-import { crossErrors, effective, fieldMap, netsOff, refusal, show } from "../custom/model";
+import { crossErrors, effective, fieldMap, netsOff, refusal, sentence, show } from "../custom/model";
 import type { Settings } from "../custom/contract";
 import { asSaved, type ListRef } from "../custom/universe";
 import { NEW_KEYS, STARTS, withBuilder } from "./fields";
 import { STEPS, exitsFromWords, fromCard, lines, picked, reshared, stepOfKey, toggled, withPicked, withoutExits, figuresLeft, readable, autoName, withRule } from "./model";
-import { jumpNote, resizeNote, trendExitWords } from "./words";
+import { jumpNote, resizeNote, trendExitWords, versionWords } from "./words";
 import { builderCaps } from "./testkit-builder";
 import { potRows, stopStory } from "./pictures";
 import { MAY_HAVE_ARRIVED } from "../../lib/errorwords";
@@ -23,6 +24,11 @@ describe("the steps", () => {
     expect(CAPS.fields.map((f) => f.key).filter((k) => !keys.includes(k))).toEqual([]);
     expect(stepOfKey("take_profit_pct")).toBe(7);
     expect(stepOfKey("no_such")).toBe(-1);
+  });
+  it("Come back slowly says what the rule's own rhythm gets (R1-QUANT-4)", () => {
+    const f = CAPS.fields.find((x) => x.key === "market_come_back")!;
+    expect(sentence(f, eff({}))).toBe("Buys in 3 steps over 3 weeks when the market is strong again.");
+    for (const schedule of ["two_weeks", "monthly", "quarterly"]) expect(sentence(f, eff({ schedule }))).toBe("On a decision day in the first 2 weeks after a weak market it buys only part. Later it buys everything at once.");
   });
   it("a setting the server does not have yet is closed, and the server's own row wins", () => {
     const f = withBuilder(capsWith("all")).fields;
@@ -178,8 +184,43 @@ describe("the words say what the engine does (audit 8, round 7)", () => {
   it("a deleted list is said in words", () => {
     expect(refusal({ code: "22023", message: "universe_list_id is not one of your lists", hint: "universe_list_id" }, CAPS)).toEqual({ text: "Which stocks: the list this rule used was deleted. Pick another one.", key: "universe_list_id" });
   });
+  it("the server's own sentence names the product as this app does (R2-APP-2)", () => {
+    const text = refusal({ code: "22023", message: "Kaibo has no daily prices for ARE: it trades S&P 500 stocks only. Take it off the list.", hint: "universe_list_id" }, CAPS).text;
+    expect(text).toContain(`${NAME} has no daily prices for ARE`); expect(text).not.toContain("Kaibo ");
+  });
   it("a save without the server's no may have arrived; a no keeps no programmer's text", () => {
     expect(refusal(new TypeError("Failed to fetch"), CAPS).text).toBe(MAY_HAVE_ARRIVED);
     expect(refusal({ code: "57014", message: "canceling statement due to statement timeout" }, CAPS).text).toBe("The profile could not be saved: the database took too long to answer. Try again in a moment.");
   });
+  it("an earlier version says what it changed, by name (R2-APP-6)", () => {
+    const v = (was: Settings, is: Settings, ls: ListRef[] = []) => versionWords(CAPS, is, was, ls), five = ["AAPL", "MSFT", "NVDA", "JPM", "XOM"], list = (id: number, universe_symbols: string[]) => ({ universe: "list", universe_list_id: id, universe_symbols });
+    expect(v(list(1, five), list(1, [...five.slice(0, 4), "CVX"]))).toBe("Stocks: added CVX, took out XOM");
+    expect(v(list(1, five), list(7, ["GE", "CAT", "HD", "V", "KO"]))).toBe("Stocks: another list");
+    expect(v(list(1, five), list(7, ["GE"]), [{ id: 7, name: "Big ones", size: 1 }])).toBe("Stocks: a list of 5 stocks to Big ones");
+    expect(v({ universe: "picked", universe_symbols: five }, { universe: "picked", universe_symbols: ["GE"] })).toBe("Stocks: added GE, took out AAPL, MSFT, NVDA and 2 more");
+    expect(v({ universe: "sectors", universe_sectors: ["XLE"] }, { universe: "sectors", universe_sectors: ["XLK"] })).toBe("Sectors: added Technology, took out Energy");
+    expect(v({}, { universe: "sectors", universe_sectors: ["XLK", "XLE"] })).toBe("Stocks: the S&P 500 to Technology, Energy");
+    expect(v({ universe_exclude: ["XOM"] }, { universe_exclude: ["CVX"] })).toBe("Never buy: added CVX, took out XOM");
+    expect(v({}, { rule: "own_rule", own_signal: "calm" })).toBe("Ranks by: Steady 90-day rise to Calmest");
+    expect(v({ rule: "own_rule", own_signal: "calm", own_weight: 100 }, { rule: "own_rule", own_signal: "calm", own_signal_2: "busy", own_weight: 60, own_weight_2: 40 })).toBe("Ranks by: Calmest to Calmest 60%, busier than usual 40%");
+    expect(v({}, { rule: "mom_12_1_band" })).toBe("Ranks by: Steady 90-day rise to Strongest 12-month trend, The rule Trend momentum to 12-1 momentum band");
+    expect(v({}, { rule: "own_rule", check_average: "200" })).toBe("The rule Trend momentum to Your own signals, Above its own average price none to 200 days");
+    expect(v({ stop_loss_pct: 10 }, { stop_loss_pct: 8, take_profit_pct: 25, max_names: 20 })).toMatch(/ and 1 more$/);
+    // no choice of any setting is shown as its code
+    for (const f of CAPS.fields.filter((x) => x.options && !/^own_signal|^universe/.test(x.key))) for (const o of f.options!) if (o !== f.default) expect(v({}, { rule: "own_rule", [f.key]: o }), `${f.key} ${o}`).not.toMatch(/[a-z]_[a-z]/);
+  });
+  it("\"percent\" is %, and a number that was not used is named (R2-APP-8)", () => {
+    const t = "Calm stocks near their high, sell if one drops 8 percent";
+    expect(exitsFromWords(t)).toEqual({ stop_loss_pct: 8 }); expect(withoutExits(t)).toBe("Calm stocks near their high"); expect(figuresLeft(withoutExits(t))).toEqual([]);
+    expect(exitsFromWords("calm stocks, stop loss of 8 per cent, take profit at 25 pct")).toEqual({ stop_loss_pct: 8, take_profit_pct: 25 });
+    expect(exitsFromWords("sell if one drops 8 percent of the pot")).toEqual({}); expect(figuresLeft("sell if one drops 8 percent of the pot")).toEqual(["8%"]);
+    const left = (x: string) => figuresLeft(withoutExits(x));
+    expect(left("strong trend stocks, sell after 30 days")).toEqual(["30 days"]); expect(left("strong stocks, sell after 90 days")).toEqual(["90 days"]);
+    expect(left("top 10 of the S&P 500 by 12-month trend, price above $20, RSI under 70")).toEqual(["how many stocks (10)", "$20", "70"]);
+    expect(left("the steadiest 90-day rise near the 52-week high while SPY is above its 200-day average")).toEqual([]); expect(left("above its 50-day average")).toEqual(["50-day"]);
+  });
+});
+
+it("\"Tell me when it trades\" promises what the server sends: what a day's trades were, not a message each (R2-APP-12)", () => {
+  expect(sentence(fieldMap(CAPS).get("notify_trades")!, effective(CAPS, {}))).toBe("On a day it trades, your phone says what it bought and sold. Notifications must be on in Settings.");
 });

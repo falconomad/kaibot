@@ -69,13 +69,16 @@ when you cannot tell: that is today's call, unchanged. `p_profile` may be null (
 - **A promotion the engine refuses later** (`run_changed`, `run_unreadable`, or `too_old`: it waited more than 24 hours): nothing was sold or started, and the side
   run is `active` again with its book and days as they were and a `note`. The evening job plays the sessions it missed. Until
   the engine takes the command the side run says `promoted` and keeps its place: `kb_side_run_start` counts it for "one per
-  profile" (`55000`, hint `profile`) and "at most 5" (`54000`). When the command ends as `failed`, or is refused with
-  `other`, the side run stays `promoted`, as before 0111; so does one promoted without `p_replaces`.
+  profile" (`55000`, hint `profile`) and "at most 5" (`54000`). Since 0121 the
+  same holds when the command ends as `failed` or is refused with `other`, unless a run of its profile was made since.
+  A side run promoted without `p_replaces` stays `promoted`.
 
 `kb_profile_save` needs nothing new. When it queued a level change, that change names the profile's run, and the answer
 has `level_command` (`"profile:"` + the save's `p_idem`, also when the save's answer was lost): ask
-`kb_command_result(level_command)` whether it was applied or refused. Not named when the newest waiting new run is this
-profile's own: the change is then for that new run.
+`kb_command_result(level_command)` whether it was applied or refused. When the newest waiting new run is this profile's
+own, the change is for that new run: since 0121 its payload then has `after_new_run`, that command's `p_idem`, and the
+engine refuses it when that new run was refused or failed. Since 0121 the level is queued whenever the run is not at it,
+also when the settings are unchanged; when the same change waits already, `level_command` is that one's key.
 
 ## Again with the same key
 
