@@ -19,9 +19,10 @@ What it does:
    (#837 decision 2: `install_runner.sh --daemon` prints a WARNING), the copy the owner's daily job writes for it,
    `data/journal_share/journal.sqlite` (scripts/share_journal.py: group kaibot-trials, mode 640). Reading the paper
    record needs no hold-out opening: it is the experiment itself. Nothing found (no readable journal, no run, no
-   `ledger_day` row, a record that does not start at the run's first session), or a run the standard rule at one level
-   does not describe (R2-QUANT-4: a Custom profile, the market filter off, a level change): the job stops BEFORE its
-   hold-out read, so no read of the 13 is spent and no page is written;
+   `ledger_day` row, a record that does not start at the run's first session): the job FAILS before its hold-out read,
+   so no read of the 13 is spent and no page is written. A run the standard rule at one level does not describe
+   (R2-QUANT-4: a Custom profile, the market filter off, a level change) is no fault (R3-OPS-4): the job stops at the
+   same place, says "NOT COMPARED" and why, and ends well (exit 0);
 2. replays the same sessions through the engine's daily path with `SimBroker` (`engine.daily.run_daily`, the one
    decision core), from the run's first session, with its pot, level and the rule's exposure cap at that level, on
    the universe each session had (D-19: the 288 plain keys before the universe break, every point-in-time member
@@ -136,14 +137,15 @@ def of_run(j, rule: str, run: dict, kind: str) -> list[dict]:
 
 def not_the_standard_rule(store, run: dict, days: list[dict]) -> str | None:
     """R2-QUANT-4: why the replay (the standard rule at one level, `replay`) does not describe this run, or None. The
-    profile is read from the run's own `session_start` events, the levels from its `segment` rows."""
+    profile is read from the run's own `session_start` events, the levels from its `segment` rows. A journal that does
+    not say what the profile is raises LookupError: a fault, not a run with its own rules (R3-OPS-4)."""
     if run.get("profile_id") is not None:
         starts = [e.get("payload") or {} for e in store.select("event", {"run_id": f"eq.{run['id']}",
                                                                          "type": "eq.session_start"})]
         starts = [b for b in starts if b.get("profile")]
         kinds = {str(b["profile"].get("kind")) for b in starts}
         if not kinds:
-            return f"the journal does not say what its profile {run['profile_id']} is"
+            raise LookupError(f"the journal does not say what its profile {run['profile_id']} is")
         if own := sorted(kinds - {"default", "guided", "flexible"}):
             return f"it follows its own rules ({', '.join(own)} profile {run['profile_id']}), not the standard rule"
         if any(b.get("market_filter") != "on" for b in starts):
@@ -175,12 +177,13 @@ def execution_summary(j, rule: str, run: dict) -> dict:
 
 def journal_record(journal: Path, rule: str, run_id: int | None = None) -> dict:
     """The paper record and the decisions, from ONE read-only copy of the engine journal (#1104):
-    {"source", "run", "days", "decisions", "problem"}. `problem` is None when the record can be tracked, else why it
-    cannot (then the caller stops before its hold-out read). The engine's file is never written."""
+    {"source", "run", "days", "decisions", "problem", "not_compared"}. `problem` is None when the record can be read,
+    else the fault; `not_compared` says why a readable run cannot be set against the test, else None (R3-OPS-4: no
+    fault). With either the caller stops before its hold-out read. The engine's file is never written."""
     from kaibot.engine.journal import Journal, live_store
 
     out: dict = {"source": None, "run": None, "days": [], "decisions": {}, "unfilled": [], "orders": [], "fills": [],
-                 "unfilled_orders": [], "problem": None}
+                 "unfilled_orders": [], "problem": None, "not_compared": None}
     with tempfile.TemporaryDirectory() as tmp:
         copy = Path(tmp) / "journal.sqlite"
         used, why = copy_journal(journal_sources(journal), copy)
@@ -202,7 +205,11 @@ def journal_record(journal: Path, rule: str, run_id: int | None = None) -> dict:
             days = [{k: d.get(k) for k in ("session", "start_equity", "close_equity")}
                     for d in store.select("ledger_day", {"run_id": f"eq.{run['id']}", "order": "session.asc"})]
             out["run"], out["days"] = run, days
-            why_not = not_the_standard_rule(store, runs[0], days)
+            unknown = None
+            try:
+                why_not = not_the_standard_rule(store, runs[0], days)
+            except LookupError as e:
+                why_not, unknown = None, str(e)
             out["decisions"] = {b["session"]: b for b in of_run(j, rule, runs[0], "md_decision")
                                 if b.get("target") is not None}
             # #1241: the sessions an order of the rule expired unfilled (one of the gap's causes)
@@ -230,13 +237,15 @@ def journal_record(journal: Path, rule: str, run_id: int | None = None) -> dict:
             j.db.close()
     if not days:
         out["problem"] = f"run {run['id']}: no ledger_day row yet in {used}"
+    elif why_not:
+        out["not_compared"] = f"run {run['id']} cannot be set against the test: {why_not}"
     elif run.get("started_on") and str(days[0]["session"]) > str(run["started_on"]):
         # a journal begun after the run (a take-over copies no ledger_day rows): the replay would start from an
         # empty book against a live book that holds positions, which measures something else
         out["problem"] = (f"run {run['id']} started on {run['started_on']} but {used} holds its ledger_day rows "
                           f"only from {days[0]['session']}")
-    elif why_not:
-        out["problem"] = f"run {run['id']} cannot be set against the test: {why_not}"
+    elif unknown:
+        out["problem"] = f"run {run['id']} cannot be set against the test: {unknown}"
     return out
 
 
@@ -377,12 +386,16 @@ def decide_on_live_holdings(data: DailyData, rule: str, decisions: dict[str, dic
     difference and not the decision. Call it after `replay` on the same `data`, so the same universe masks apply.
 
     A held name the live engine itself found outside its view (`outside_view`, audit 3 E-2) is left out of the
-    holdings and sold, as the live path does (`sold_outside`). S6-30 (#1573): a held name the replay's view has no
+    holdings and sold, as the live path does (`sold_outside`). A held name the live engine kept as it is
+    (`features.kept_as_is`: a split in dispute, prices that failed the check) is out of the holdings and of the ranking
+    while the rule decides, and kept after it, as the live path does (`kept_held`).
+
+    S6-30 (#1573): a held name the replay's view has no
     column for, where the live view had one, is not looked up (it raised KeyError and stopped the job before any
     page was written): that session is not compared and is named in `skipped` (session -> why)."""
     from datetime import date as _date
 
-    from kaibot.engine.live_daily import sold_outside, target_to_json
+    from kaibot.engine.live_daily import kept_held, sold_outside, target_to_json
 
     strategy = mom.VERSIONS[rule]
     out: dict[str, dict | None] = {}
@@ -393,14 +406,24 @@ def decide_on_live_holdings(data: DailyData, rule: str, decisions: dict[str, dic
         except (KeyError, ValueError):
             continue  # a session the view does not hold, or a record without its fill session: not compared
         outside = {str(s): str(w) for s, w in (body.get("outside_view") or {}).items()}
-        held = {str(s): float(q) for s, q in (body.get("held") or {}).items() if str(s) not in outside}
+        kept = {str(s): str(w) for s, w in
+                (((body.get("target") or {}).get("features") or {}).get("kept_as_is") or {}).items()}
+        held = {str(s): float(q) for s, q in (body.get("held") or {}).items()
+                if str(s) not in outside and str(s) not in kept}
         missing = sorted(s for s in held if s not in data._col)
         if missing:
             if skipped is not None:
                 skipped[session] = ("the live book held " + ", ".join(missing) + ", which the replay's view has no "
                                     "column for")
             continue
-        out[session] = target_to_json(sold_outside(decide_after_close(strategy, data, k, fill, held), outside))
+        cols = [data.col(s) for s in kept if s in data._col]
+        was = data.ok[k, cols].copy()
+        data.ok[k, cols] = False
+        try:
+            tl = decide_after_close(strategy, data, k, fill, held)
+        finally:
+            data.ok[k, cols] = was
+        out[session] = target_to_json(kept_held(sold_outside(tl, outside), kept))
     return out
 
 
@@ -566,6 +589,10 @@ def main(argv: list[str] | None = None) -> dict:
         if rec["problem"]:
             sys.exit(f"the paper record cannot be read: {rec['problem']}. No hold-out read was spent; no page "
                      "was written")
+        if rec.get("not_compared"):  # R3-OPS-4: nothing is wrong, so the job is not a failed one
+            print(f"NOT COMPARED: {rec['not_compared']}. This is no fault: the next run on the standard rule is "
+                  "compared again. No hold-out read was spent; no page was written, the last page stays as it is")
+            return {"not_compared": rec["not_compared"]}
         execution = rec.get("execution")
         run, days, decisions, unfilled = rec["run"], rec["days"], rec["decisions"], rec.get("unfilled") or []
         live = tracking.live_returns(days)  # #1250: a session after a missing ledger row is NaN, never differenced

@@ -983,6 +983,11 @@ START_FAILED = re.compile(r"engine exited with code \d+|engine refused to start|
 # later run in the window that finds it finishes that install first (finish). The time is the `refused` line's: a line
 # of the new release with it says that the verdict was "failed" and only the roll-back is left.
 PROMOTING = f"{STATE}/promoting"
+# R3-OPS-2: Healthchecks.io tells the phone only when a check changes its state, so a job that never sent a success rang
+# once and never again. PINGED holds the last `<fail|success> <UTC time>`; a success at most every WELL_EVERY, and not
+# sooner after a /fail (the check stays red that long).
+PINGED = f"{STATE}/pinged"
+WELL_EVERY = timedelta(hours=20)
 MAX_INSTALLS = 2  # an install cut off this many times is rolled back, not started again
 
 
@@ -1061,19 +1066,65 @@ class Job:
         if read(state / "note") != text and self.log(text):
             (state / "note").write_text(text + "\n")
 
-    def ping(self, kind: str, text: str) -> None:
+    def ping(self, kind: str, text: str, *confirm: str) -> bool:
         """Through auto-release's own Healthchecks.io check (HEALTHCHECKS_RELEASE_URL; audit 6 O-10, #1558), else the
         engine's (scripts/healthcheck.py, copied beside this file). On the engine's check a /fail (a failed roll-back)
         was turned green by the engine watcher's next success ping within 5 minutes."""
         hc = HERE / "healthcheck.py"
         if not hc.exists():
             self.log(f"no {hc}: the {kind} ping was not sent")
-            return
-        run([sys.executable, str(hc), *(["--env-file", self.env_file] if self.env_file else []), "--check", "release",
-             kind, f"kaibot auto_release: {text}"], self.repo, 30)
+            return False
+        env = ["--env-file", self.env_file] if self.env_file else []
+        cmd = [sys.executable, str(hc), *env, "--check", "release", kind, f"kaibot auto_release: {text}", *confirm]
+        return run(cmd, self.repo, 30).returncode == 0
 
     def alarm(self, text: str) -> None:
         self.ping("fail", text)
+        self.pinged("fail")
+
+    def pinged(self, kind: str) -> bool:
+        f = self.repo / PINGED
+        try:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            Path(f"{f}.tmp").write_text(f"{kind} {self.stamp()}\n", encoding="utf-8")
+            os.replace(f"{f}.tmp", f)
+        except OSError:
+            return False
+        return True
+
+    def well(self, text: str, promoted: bool = False) -> bool:
+        """R3-OPS-2: a success on the job's own check, so the next /fail rings again (healthcheck.py: without a check of
+        its own it is a /log line on the engine's). At most every WELL_EVERY, and that long after a /fail; only a
+        promotion that leaves no refused release behind it says so at once. A release that is not installed because it
+        was refused is named. False: not sent now."""
+        pin = key(pinned(self.repo))
+        left = sorted(t for t in refusals(self.repo) if pin and (k := key(t)) and k > pin)
+        try:
+            at = datetime.strptime(read(self.repo / PINGED).split()[-1], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+            recent = timedelta(0) <= self.now - at < WELL_EVERY
+        except (IndexError, ValueError):
+            recent = False
+        if recent and (left or not promoted):
+            return False
+        was = read(self.repo / PINGED)
+        if not self.pinged("success"):  # it could not be told from a first one: never one per run
+            return False
+        if not self.ping("success", text + (f"; not installed: {', '.join(left)} (refused, see {STATE}/refused)"
+                                            if left else ""), "--confirm"):
+            with contextlib.suppress(OSError):  # not delivered: tried again at the next run
+                (self.repo / PINGED).write_text(was + "\n", encoding="utf-8")
+        return True
+
+    def says_well(self, kind: str, choice: Verdict | None) -> str:
+        """What a run that installs nothing can call well, else ""."""
+        tag, _, n = read(self.repo / STATE / "not_asked").rpartition(" ")
+        if choice and tag == choice.tag and n.isdigit() and int(n) >= NOT_ASKED_ALARM:
+            return ""  # its alarm stands until the release is pinned
+        if self.steady:
+            return f"the engine runs steadily on {pinned(self.repo)}"
+        if (self.repo / "data/HOLD").exists():
+            return "the engine is on hold (data/HOLD)"
+        return "auto-release is switched off" if kind == "off" else ""
 
     def budget_min(self) -> float:
         """A promotion and a roll-back, each a restart (up to 3 minutes) and a health wait."""
@@ -1356,7 +1407,8 @@ class Job:
     def healthy(self, tag: str, why: str) -> int:
         self.action(f"{tag} is healthy: {why}")
         self.unmark()
-        self.ping("log", f"now on {tag}")
+        if not self.well(f"now on {tag}", promoted=True):
+            self.ping("log", f"now on {tag}")
         self.self_update(None)  # the start was just seen healthy
         (self.repo / STATE / "note").unlink(missing_ok=True)
         return 0
@@ -1520,6 +1572,8 @@ def main(argv: list[str] | None = None) -> int:
             job.note(" | ".join(job.reasons) or kind)
             if job.steady:  # a copy behind the release the engine runs steadily catches up
                 job.self_update(job.min_age_s)
+            if text := job.says_well(kind, choice):
+                job.well(text)
             return 0
         return job.promote(choice, pin)
     finally:

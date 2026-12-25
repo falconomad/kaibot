@@ -752,7 +752,7 @@ run_daily() {
   if [ "${#warned[@]}" -gt 0 ]; then for w in "${warned[@]}"; do warn="$warn; WARNING: $w"; done; fi
   mac_alarms
   mac_file daily_job.json "{\"at\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\", \"failed\": $(json_words ${failed[@]+"${failed[@]}"}), \"why\": $(json_words ${why[@]+"${why[@]}"})}"
-  # Audit 6 O-10 (#1558) and O-3 (#1551): with a check of its own (HEALTHCHECKS_DAILY_URL, period 1 day), the nightly
+  # Audit 6 O-10 (#1558) and O-3 (#1551): with a check of its own (HEALTHCHECKS_DAILY_URL, always_on.md), the nightly
   # job pings success only when nothing failed AND the backup wrote its verified off-box copy (exit 0); anything else
   # is /fail there, and stays red until the next good night, since nothing else pings that check. A night the job
   # does not run at all turns it red by itself. The engine's check then gets only a /log line: a /fail there was
