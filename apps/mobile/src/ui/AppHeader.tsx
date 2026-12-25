@@ -71,7 +71,7 @@ export function StatusStrip({ f }: { f: Frame }) {
   // Safety's card and the red notice say the state: the strip then says the market alone, never the same thing twice
   const quiet = !!ts && ts.kind !== "offline" && (facts.red.length > 0 || path === "/safety");
   const dot = !ts ? (facts.chip.live ? t.c.live : wrong ? t.c.warn : t.c.text3) : ts.kind === "running" || ts.tone === "ok" ? t.c.live : { calm: t.c.text3, warn: t.c.warn, red: t.c.fail, ok: t.c.live }[ts.tone];
-  const beat = facts.engineBeat, next = ts && !wrong && !noDecision(f.ctx.run, facts.known?.pending_commands) ? nextDecision(engineDetail(facts.known?.heartbeat), serverNow()) : null;
+  const beat = facts.engineBeat, next = ts && !wrong && !noDecision(f.ctx.run, facts.known?.pending_commands) ? nextDecision(engineDetail(facts.known?.heartbeat), serverNow(), f.ctx.run.standard) : null;
   const narrow = useWindowDimensions().width <= 360; // as on the web: the whole day, without the word "decision"
   const words = ts ? LABEL_TINY[ts.kind] : facts.chip.text;
   const rest = ts ? ` · ${MARKET_SHORT[marketSession(serverNow(), beat)]}${next ? ` · next ${narrow ? "" : "decision "}${next}` : ""}` : facts.chip.sub ? ` · ${facts.chip.sub}` : "";

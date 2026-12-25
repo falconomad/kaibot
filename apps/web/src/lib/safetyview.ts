@@ -7,7 +7,7 @@ import { caEvent } from "./corpactions";
 import { type DeadmanState, deadmanCheck } from "./deadman";
 import { ageS, haltResolved, haltText } from "./derive";
 import { engineVersion } from "./engine";
-import { type ShadowReview, shadowReviews } from "./engineevents";
+import { type ShadowReview, shadowReviews } from "./shadowreview";
 import { engineWords } from "./enginewords";
 import { EVENT_LABELS } from "./eventNames";
 import { multiDayFrom } from "./experiment";

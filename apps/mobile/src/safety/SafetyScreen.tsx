@@ -7,7 +7,7 @@ import { View } from "react-native";
 import { haltText } from "@kaibot/shared/derive";
 import { MAYBE_LIVE_RUN, NO_LIVE_RUN, controlsFor, goneRun, unreadRun } from "@kaibot/shared/controlwords";
 import { readDeadmanState } from "@kaibot/shared/deadman";
-import { shadowLine } from "@kaibot/shared/engineevents";
+import { shadowLine } from "@kaibot/shared/shadowreview";
 import { engineDetail, experimentsFrom, findExperiment } from "@kaibot/shared/experiment";
 import { engineWords } from "@kaibot/shared/enginewords";
 import { ruleName } from "@kaibot/shared/explain";

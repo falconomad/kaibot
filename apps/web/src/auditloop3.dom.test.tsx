@@ -2,6 +2,11 @@
 // Audit loop, round 3 (the phones': apps/mobile/src/__tests__/auditloop3.test.tsx).
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mount, reducedMotionOn, unmount } from "./a11y/dom";
+import { nextAction, sessionsFrom } from "./lib/nextaction";
+import { nextDecision, nextDecisionShort } from "./lib/nextdecision";
+import { nextWeekly } from "./lib/rule";
+import { useLiveRun } from "./lib/commandstore";
+import { paperRun } from "./pages/testkit";
 import { InstallApp } from "./components/InstallApp";
 import { vsSameText } from "./lib/marks";
 import { parseSold, soldPct } from "./lib/multiday";
@@ -75,4 +80,31 @@ it.each([
   expect(firstNumbers({ last_session: null, status: "active", created_at }, Date.parse(now))).toBe(words);
   expect(firstNumbers({ last_session: null, status: "stopped", created_at }, Date.parse(now))).toBe("No numbers: it ended before its first evening");
   expect(firstNumbers({ last_session: "2026-12-18", status: "active", created_at }, Date.parse(now))).toBeNull();
+});
+
+// Friday 18 Dec 2026, 11:00 ET, a run started that morning: the engine names no next day while nothing is decided
+const FRI = Date.parse("2026-12-18T16:00:00Z"), run3 = { kind: "paper", status: "running" };
+const fresh = (row: object = {}) => ({ state: "trading", multi_day: { book: "open", rules: { trend_momentum: { last_decision: "2026-12-17", exit: "target_list", rhythm: "weekly", ...row } } } });
+const say = (run: object, now = FRI, detail: unknown = fresh()) => nextAction({ run: run as never, detail, engine: { live: true, asleep: false }, now, tz: "America/New_York" });
+it("R3-APP-3: a run that has decided nothing yet says when it first does, as the Rule page", () => {
+  expect(say({ ...run3, standard: true })).toBe("Next: weekly orders on Wed 23 Dec at 15:50 ET");
+  expect(nextDecision(fresh(), FRI, true)).toBe("Tue 22 Dec"); expect(nextDecisionShort(fresh(), FRI, "America/New_York", true)).toBe("Tue 22 Dec");
+  // not the standard rule, or not known whose: no day is guessed; and what is still to come first is said first
+  expect([say(run3), nextDecision(fresh(), FRI), nextDecisionShort(fresh(), FRI)]).toEqual([null, null, null]);
+  expect(say({ ...run3, standard: true }, FRI, fresh({ waiting: "prices" }))).toBe("Next: decision once the daily prices are in");
+  expect(nextDecision(fresh({ waiting: "prices" }), FRI, true)).toBeNull();
+  expect(say({ ...run3, standard: true }, FRI, fresh({ next_fill: "2026-12-28" }))).toContain("Mon 28 Dec");
+});
+it("R3-APP-3: on every hour of nine weeks with their holidays it is the Rule page's day", () => {
+  for (let t = Date.parse("2026-11-16T05:00:00Z"); t < Date.parse("2027-01-18T05:00:00Z"); t += 3600_000 * 5) {
+    const day = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(t), page = nextWeekly(t, sessionsFrom(day))!;
+    const text = say({ ...run3, standard: true }, t)!, want = new Date(`${page.send}T12:00:00Z`).getUTCDate();
+    if (page.send === day) expect(text).toMatch(/today at|now, until/); else expect(text).toContain(` ${want} `);
+  }
+});
+it.each([[{ run_id: 1, profile: null }, true], [{ run_id: 1, profile: { kind: "guided" } }, true], [{ run_id: 1, profile: { kind: "custom" } }, undefined], [undefined, undefined]])("R3-APP-3: the frame marks a run of the standard rule, once that is read (%#)", async (rp, want) => {
+  const run = paperRun({ id: 1 }), runs = [run]; let got: unknown = "none";
+  function F() { got = useLiveRun(runs, run, undefined, 0)[1]?.standard; return null; }
+  await mount(<F />, { seeds: rp ? [{ key: ["runProfile", 1], data: rp }] : [] });
+  expect(got).toBe(want);
 });
