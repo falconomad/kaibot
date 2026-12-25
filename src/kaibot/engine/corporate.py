@@ -20,7 +20,7 @@ from kaibot.broker import payloads
 from kaibot.broker.payloads import PayloadError
 from kaibot.broker.protocol import OrderRequest
 from kaibot.engine.core_common import _et, _posted_since, log
-from kaibot.engine.dividends import match_payment, open_accruals, overdue_accruals
+from kaibot.engine.dividends import match_payment, open_accruals, overdue_accruals, venue_pays
 from kaibot.engine.ledger import (
     CORPORATE_ACTIVITIES,
     CORPORATE_ACTIVITY_GROUPS,
@@ -1242,13 +1242,24 @@ class CorporateActions:
         """#1593 (audit 6, E46-7): an accrual still unpaid long after its pay date (`dividends.overdue_accruals`)
         is said once, ever (journalled `div_overdue` first): a `dividend_difference` event, paid 0. From then on it
         no longer counts as receivable (`receivable(..., as_of)`), so the reconciliation shows the missing cash; the
-        owner's acceptance of that difference is its write-off. A late payment still matches the accrual."""
+        owner's acceptance of that difference is its write-off. A late payment still matches the accrual.
+
+        R8-ENGINE-1: at a venue that never pays dividends (`dividends.venue_pays`) nothing is missing: the accrual
+        stays in the expected cash and is said once as information (`dividend_unpaid`)."""
+        pays = venue_pays(self.broker)
         entries = self.journal.entries(kinds=("div_accrual", "div_paid", "div_overdue"))
         said = {e[3].get("ref") for e in entries if e[2] == "div_overdue"}
         for acc in overdue_accruals([e for e in entries if e[2] != "div_overdue"], today):
             if acc["ref"] in said:
                 continue
             self.journal.append("div_overdue", {"ref": acc["ref"], "run_id": acc.get("run_id"), "day": str(today)})
+            if not pays:
+                self.store.event("dividend_unpaid", {
+                    "ref": acc["ref"], "symbol": acc.get("symbol"), "ex_date": acc.get("ex_date"),
+                    "accrued": round(float(acc.get("amount") or 0), 2), "pay_date": acc.get("pay_date"),
+                    "note": "the paper account does not pay dividends: this one stays in the run's value and is not "
+                            "in the broker's cash. Nothing to do"}, self._rid())
+                continue
             self.store.event("dividend_difference", {
                 "ref": acc["ref"], "symbol": acc.get("symbol"), "accrued": round(float(acc.get("amount") or 0), 2),
                 "paid": 0.0, "booked": 0.0, "overdue": True, "ex_date": acc.get("ex_date"),

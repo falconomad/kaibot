@@ -283,6 +283,7 @@ export const EVENT_SEVERITY: Record<string, EventSeverity> = {
   daily_job_failed: "warn",
   run_ended_unchecked: "critical",
   stop_not_judged: "critical",
+  dividend_unpaid: "info",
   cash_merger_booked: "info",
   config_applied: "info",
   custom_tickers: "info",

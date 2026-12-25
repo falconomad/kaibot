@@ -349,6 +349,9 @@ with the broker (`engine/reconcile.py`):
 
 - **What is checked:** shares per symbol, and the cash change since the run began. The cash change is net of
   dividends accrued at the ex-date that are not paid yet.
+  Alpaca's paper account pays no dividends at all, so there an unpaid one stays in that sum for good and is said once
+  as information (`dividend_unpaid`, R8-ENGINE-1). At a venue that pays them, one still missing 10 days after its pay
+  date becomes a cash difference.
 - **Tolerance (cash):** the larger of **$1 and 0.05% of the run's pot** ($50 at $100k). It covers what the ledger
   does not model to the cent:
   - a regulatory fee the venue has taken but not posted yet. Alpaca puts no fee on a fill; it posts its fees

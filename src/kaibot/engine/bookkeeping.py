@@ -35,7 +35,7 @@ from kaibot.engine.core_common import (
     _iso,
     log,
 )
-from kaibot.engine.dividends import receivable
+from kaibot.engine.dividends import receivable, receivable_date
 from kaibot.engine.execution import flatten_at_close
 from kaibot.engine.failsafe import SPLIT_RATIOS, split_like
 from kaibot.engine.journal import canon
@@ -877,10 +877,11 @@ class Bookkeeping:
         pos = {s: {"ledger": mine.get(s, 0), "broker": theirs.get(s, 0)} for s in sorted(set(mine) | set(theirs))
                if abs(mine.get(s, 0) - theirs.get(s, 0)) > 1e-9}
         cash_diff = None
-        # S78: accrued, not yet paid; #1593 (E46-7): an overdue one is not; E46-2 (#1546): this run's, less other
+        # S78: accrued, not yet paid; #1593 (E46-7): an overdue one is not, but at a venue that never pays
+        # (R8-ENGINE-1); E46-2 (#1546): this run's, less other
         # runs' paid since this run began
         due = receivable(self.journal.entries(kinds=("run", "div_accrual", "div_paid")),
-                         as_of=self.now().astimezone(_et()).date(), run_id=b.run_id)
+                         as_of=receivable_date(self.broker, self.now().astimezone(_et()).date()), run_id=b.run_id)
         if b.broker_cash0 is not None and acct.get("cash") is not None:
             cash_diff = round((float(acct["cash"]) - float(b.broker_cash0)) - (b.cash - due - b.amount), 2)
         tol = max(CASH_TOLERANCE_USD, CASH_TOLERANCE_PCT / 100 * b.amount)

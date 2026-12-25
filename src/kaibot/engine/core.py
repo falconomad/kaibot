@@ -112,7 +112,7 @@ from kaibot.engine.core_common import (  # noqa: F401  (#694: moved there; impor
     new_idempotency_key,
 )
 from kaibot.engine.corporate import CorporateActions
-from kaibot.engine.dividends import receivable
+from kaibot.engine.dividends import receivable, receivable_date
 from kaibot.engine.events import from_fomc_dates, in_blackout
 from kaibot.engine.execution import flatten_at_close
 from kaibot.engine.flatten import Flatten
@@ -543,7 +543,8 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
                 "broker_cash": float(cash) if cash is not None and b.broker_cash0 is not None else None,
                 "broker_cash0": b.broker_cash0,
                 "receivable": receivable(self.journal.entries(kinds=("run", "div_accrual", "div_paid")),
-                                         as_of=self.now().astimezone(_et()).date(),  # #1593: overdue out
+                                         # #1593: an overdue one is out; R8-ENGINE-1: not where none is ever paid
+                                         as_of=receivable_date(self.broker, self.now().astimezone(_et()).date()),
                                          run_id=b.run_id),  # E46-2 (#1546): this run's
                 "equity": b.amount, "now": self.now(),
                 # #868 follow-up: a paper venue that kept the pre-split count is named as such (reconcile.py)

@@ -199,6 +199,9 @@ class AlpacaPaper(BrokerBase):
     """Trading endpoints (paper account): the `Broker` protocol over Alpaca's REST API."""
 
     name = "alpaca_paper"
+    # R8-ENGINE-1: "Paper trading account does NOT simulate dividends." (docs.alpaca.markets/us/docs/paper-trading, read
+    # 25 Dec 2026). A venue that says nothing pays them (`engine/dividends.venue_pays`)
+    pays_dividends = False
 
     def __init__(self, key: str, secret: str):
         self.http = _Http(key, secret, source="alpaca_trading", timeout_s=ORDER_TIMEOUT_S, deadline_s=ORDER_DEADLINE_S)

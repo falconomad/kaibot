@@ -215,6 +215,8 @@ PENDING: tuple[Event, ...] = (
     # price_exits.md Amendment 3: the evening's prices could not judge a holding's own exits, twice in a row
     Event("stop_not_judged", "critical",
           "The stop loss or take profit of a stock you hold could not be checked for two evenings: look at it"),
+    # R8-ENGINE-1: a dividend past its pay date at the paper account, which pays none (once per dividend)
+    Event("dividend_unpaid", "info", "The paper account did not pay a dividend (it never does): nothing to do"),
 )
 
 ROUTINE: tuple[Event, ...] = (
