@@ -788,3 +788,47 @@ def test_fetch_listings_reads_the_user_agent_the_runner_declares(tmp_path, monke
         "with_offer_price": 0, "errors": {}})
     assert script.main(["--env", str(env), "--data", str(tmp_path / "l")]) == 0
     assert seen == ["Kaibot research ops@example.com"]
+
+
+# ---------------------------------------------------------------- R6-ENGINE small remark: half a file
+
+
+def _night_2_with(tmp_path, name: str, body: bytes):
+    """Night 1 as it is, night 2 with one file cut, night 3 as it is again."""
+    ls.collect(tmp_path, CREDS, now=N1, **net(1).kw)
+    with pytest.raises(ls.InputsFailed) as e:
+        ls.collect(tmp_path, CREDS, now=N2, **net(2, first=[(name, body)]).kw)
+    ls.collect(tmp_path, CREDS, now=N3, **net(3).kw)
+    return str(e.value)
+
+
+def _seen(root) -> set[tuple]:
+    ev = store.read_source(root, ls.SOURCE)
+    return {(r["key"], r["kind"], r["form"]) for r in ev.to_dict("records") if r["source"] != "collector"}
+
+
+def test_half_a_symbol_directory_is_refused_and_gives_no_gone_and_returned_rows(tmp_path):
+    """Cut after its first line and one symbol short, without a length header: above the shrink limit, so the last
+    line, "File Creation Time", is what says that the file is whole."""
+    whole = fx("otherlisted_night2.txt")
+    cut = whole[:whole.rstrip(b"\r\n").rfind(b"\n") - 8]
+    assert "otherlisted" in _night_2_with(tmp_path / "cut", "otherlisted.txt", cut)
+    three_nights(tmp_path / "clean")
+    gone = {k for k in _seen(tmp_path / "cut") - _seen(tmp_path / "clean") if k[0].startswith("symdir:")}
+    assert not gone
+
+
+@pytest.mark.parametrize("rows_gone", [0, 1], ids=["in the last row", "in the row before"])
+def test_half_an_edgar_index_is_read_again_the_next_night(tmp_path, rows_gone):
+    cut = b"\n".join(fx("master.20261118.idx").rstrip(b"\r\n").split(b"\n")[:-1 if rows_gone else None])[:-20]
+    _night_2_with(tmp_path / "cut", "master.20261118.idx", cut)
+    three_nights(tmp_path / "clean")
+    filings = [{k for k in _seen(tmp_path / x) if k[0].startswith("edgar:")} for x in ("cut", "clean")]
+    assert filings[0] == filings[1]
+
+
+def test_an_index_without_a_last_line_end_is_whole_when_its_last_row_is():
+    text = fx("master.20261118.idx").decode("latin-1").rstrip("\r\n")
+    assert ls.parse_master_index(text) == ls.parse_master_index(text + "\n")
+    with pytest.raises(ValueError, match="cut"):
+        ls.parse_master_index(text[:-5])
