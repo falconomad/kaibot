@@ -32,17 +32,17 @@ export function useFirstRun(s: ProfileStart, goHome: () => void) {
   return {
     /** nothing to draw yet: whether a start is waiting is not read, or Home opens now */
     unread: there || (none && !asked && s.health.isPending),
-    queued: queued ? { title: "Your first run is queued", sent: `You sent it at ${when(asked.ts)}.`, text: engineText(s, asked.ts), then: "Home opens by itself once the run is there." } : null,
+    queued: queued ? { title: "Your first run is queued", sent: `You sent it on ${when(asked.ts)}.`, text: engineText(s, asked.ts), then: "Home opens by itself once the run is there." } : null,
     /** above the cards */
-    note: lost ? `The run you sent at ${when(asked.ts)} is no longer waiting, and there is no run. You can start it again.`
+    note: lost ? `The run you sent on ${when(asked.ts)} is no longer waiting, and there is no run. You can start it again.`
       : none && sides.length ? `Your side run${sides.length > 1 ? "s" : ""} ${sides.map((r) => r.profile.name).join(", ")} ${sides.length > 1 ? "are" : "is"} started. You can open ${sides.length > 1 ? "them" : "it"} once you have a main run.` : null,
   };
 }
 
-const THEN = "If the market is open then, the run starts within a few minutes; if not, at the next open.";
+const THEN = "Once it is picked up, the run starts within a few minutes if the market is open, else at the next open.";
 function engineText(s: ProfileStart, ts: string): string {
   const h = s.health.data;
-  if (!h || s.health.isError) return `This page can't see right now whether the engine is running. The engine picks the run up when it is. ${THEN}`;
+  if (!h || s.health.isError) return `This page can't see right now whether the engine is running. ${THEN}`;
   if (!engineOnline(h)) return `The engine is not running now. It picks the run up when it is back. ${THEN}`;
   return `${commandSeen(h, ts) ? "The engine is running, but has not picked it up yet." : "The engine is running and picks it up in a moment."} ${THEN}`;
 }

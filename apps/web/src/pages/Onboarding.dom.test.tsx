@@ -302,7 +302,7 @@ describe("the first run, started", () => {
     await mount(<Onboarding />, { ...at, seeds: seeds({ health: queued([beatNow()]) }) });
     expect(q("h1")?.textContent).toBe("Your first run is queued");
     expect(all('[role="radio"]')).toHaveLength(0); expect(button("Next")).toBeUndefined();
-    expect(page()).toContain("The engine is running and picks it up in a moment."); expect(page()).toContain("You sent it at");
+    expect(page()).toContain("The engine is running and picks it up in a moment."); expect(page()).toContain("You sent it on");
     await mount(<Onboarding />, { ...at, seeds: seeds({ health: queued([]) }) });
     expect(page()).toContain("The engine is not running now"); expect(page()).not.toContain("in a moment");
   });
