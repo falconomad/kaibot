@@ -67,7 +67,7 @@ INGEST_BATCH = 10  # stories per lock hold (each is 1-3 Supabase calls); the loc
 STORE_TIMEOUT_S = 5.0  # per Supabase call of the poller's writes (Store.quick: one try)
 MAX_BACKOFF_S = 3600.0
 _HTTP_CODE = re.compile(r" -> (\d{3})\b")
-_TURNED_AWAY = ("401", "403", "408", "429")
+_TURNED_AWAY = ("401", "402", "403", "408", "429")
 
 
 class _StoreDown(RuntimeError):
@@ -77,8 +77,8 @@ class _StoreDown(RuntimeError):
 class _GuardedStore:
     """The desk's store for one poll's writes: one try with a short timeout, and a breaker. The first error that
     is not the refusal of a row (a 4xx answer, e.g. the unique index) trips it; then every call fails at once. Such
-    refusals are passed on and do not trip it. R6-ENGINE: a call turned away (401, 403, 408, 429) says nothing of its
-    row and trips it too, so the poll's stories are asked for again."""
+    refusals are passed on and do not trip it. R6-ENGINE: a call turned away (401, 402, 403, 408, 429) says nothing of
+    its row and trips it too, so the poll's stories are asked for again."""
 
     def __init__(self, store, timeout_s: float = STORE_TIMEOUT_S) -> None:
         quick = getattr(store, "quick", None)

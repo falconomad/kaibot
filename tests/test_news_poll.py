@@ -404,7 +404,7 @@ def test_supabase_down_costs_one_failed_call_backs_off_and_loses_nothing():
     assert [k for k, _ in p.take_events()] == ["news_feed_ok"]
 
 
-@pytest.mark.parametrize("code", [401, 403, 408, 429])
+@pytest.mark.parametrize("code", [401, 402, 403, 408, 429])
 def test_a_supabase_that_turns_a_call_away_loses_no_story(code):
     """R6-ENGINE small remark: a rate limit or a refused sign-in says nothing of the row. Counted as "row refused", the
     story was not asked for again after the 10-minute overlap."""
