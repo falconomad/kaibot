@@ -265,7 +265,7 @@ class Seen:
             raise e
         if table == "heartbeat":
             return [{"detail": self.hb}] if self.hb else []
-        return [dict(r) for r in self.by.get(table, [])]
+        return [dict(r) for r in self.by.get(table, [])][int(params.get("offset", 0)):]
 
     def active_run(self):
         e = self.fail("run")
