@@ -79,7 +79,7 @@ export function flattenWords(o: { newRun?: boolean; /** the run's name */ name?:
   return {
     title: "Sell everything and end this run?",
     what, when,
-    behind: o.newRun ? `A new run is waiting to start: ${NAME} sells this run's stocks for it first. Sell everything waits behind it, so it then ends the new run too.` : null,
+    behind: o.newRun ? `A new run is waiting to start: ${NAME} sells this run's stocks for it first. Sell everything is only for this run, so the new run still starts. To end that one too, press it again once it is shown here.` : null,
     ends: `This ends ${o.name ?? "the run"}${o.started ? `${o.name ? ", which" : " that"} started on ${dateWord(o.started)}` : ""}. It cannot be resumed.`,
     confirm: stocks && !o.since ? `Sell all ${stocks} and end the run` : stocks === null || o.since ? "Sell everything and end the run" : "End the run",
   };

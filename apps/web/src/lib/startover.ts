@@ -7,6 +7,7 @@ import type { Book } from "./book";
 import { bookTotals } from "./book";
 import { addDays, isTradingDay, sendFromMin } from "./nyse";
 import { NAME } from "../brand/brand";
+import type { Replaces } from "./runname";
 
 /** Statuses after which a run is over: nothing of it is sold by a new run. Every other status (scheduled, running,
  *  paused, halted, or one this page does not know) is treated as in progress, so the warning shows when in doubt. */
@@ -15,6 +16,12 @@ const OVER = new Set(["ended", "stopped"]);
 /** The paper run a new run would end, or null. Replays are never ended by a new run. */
 export function runInProgress(runs: readonly Run[] | undefined): Run | null {
   return (runs ?? []).find((r) => r.kind === "paper" && !OVER.has(r.status)) ?? null;
+}
+
+/** What a new main run says it replaces (migration 0111), from the list of runs on the screen: the run in progress, "none"
+ *  when the list shows that there is none, null while that is not known (not loaded, or the last read failed). */
+export function replacesOf(runs: readonly Run[] | undefined, failed: boolean): Replaces | null {
+  return runInProgress(runs)?.id ?? (runs && !failed ? "none" : null);
 }
 
 export interface Holding { stocks: number; invested: number; pot: number | null }

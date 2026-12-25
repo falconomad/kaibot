@@ -69,7 +69,7 @@ export interface PageLink { offline: boolean; dbDown: boolean; answered?: boolea
 export interface EngineChip { dot: string; text: string; sub: string; live: boolean;
   /** M-2: the page lost its connection; the engine's state is unknown, not "off" */
   lost?: boolean;
-  /** Not live, but on purpose: outside market hours (the Mac's night, lib/engineclock.ts). A calm, neutral state. */
+  /** Not live, but on purpose: outside market hours (lib/engineclock.ts). A calm, neutral state. */
   asleep: boolean;
   /** The Home row's words for an engine that is not live. */
   note: string;

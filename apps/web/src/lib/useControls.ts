@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { NAME } from "../brand/brand";
 import { api, type Health, type Overview, type Run } from "./api";
 import { type Kind } from "./commandstate";
+import { useOutcome } from "./commandresult";
 import { useCommands } from "./commandstore";
 import { flattenWords, pauseLine, runName } from "./controlwords";
 import { levelPlan } from "./derive";
@@ -14,6 +15,8 @@ import { couldNot } from "./errorwords";
 import { commandText } from "./explain";
 import { day } from "./fmt";
 import { LEVELS } from "./model";
+import { runRefused } from "./runname";
+import { refusedWords } from "./runrefusal";
 import { serverNow } from "./serverclock";
 import { holding, tradedSince } from "./startover";
 import { tradingState } from "./tradingstate";
@@ -34,7 +37,7 @@ export const movedText = (run: Run) => `Another run is on the screen now (${runN
 export const endedText = (run: Run) => `This run has ${run.status}${run.end_reason ? `: ${run.end_reason}` : ""}. Start a new paper run under Settings › Runs and profiles.`;
 
 /** W10-7: only an answer of the server says that a command was not taken; a lost connection says nothing about it. */
-export const commandFailed = (e: unknown) => (refusedBy(e) ? `${couldNot("The command was refused", e)} Nothing was sent to the engine.`
+export const commandFailed = (e: unknown) => refusedWords(e) ?? (refusedBy(e) ? `${couldNot("The command was refused", e)} Nothing was sent to the engine.`
   : "No answer to the command: it may have arrived. Check the state shown here. You can try again: a second try of the same command is queued once.");
 
 /** What the controls work with before the overview has answered, or when it did not (#1974). */
@@ -57,10 +60,20 @@ export function useControls(run: Run, read: Overview | undefined, dbDown = false
   // the book's count and value for the confirmation (the shell's kb_book query, cached)
   const book = useQuery({ queryKey: ["book", run.id], queryFn: () => api.book(run.id), enabled: run.kind === "paper" && confirm, retry: false });
   const held = book.data ? holding(book.data) : null;
+  const reload = () => { void qc.invalidateQueries({ queryKey: ["overview"] }); void qc.invalidateQueries({ queryKey: ["runs"] }); };
   const cmd = useMutation({
-    mutationFn: ({ kind }: { kind: Kind }) => c.send(kind, (key) => api.command(kind, undefined, key)),
-    onSuccess: (sent) => { if (!sent) return; setConfirm(false); void qc.invalidateQueries({ queryKey: ["overview"] }); void qc.invalidateQueries({ queryKey: ["runs"] }); },
+    mutationFn: ({ kind }: { kind: Kind }) => c.send(kind, (key, payload) => api.command(kind, payload, key)),
+    onSuccess: (sent) => { if (!sent) return; setConfirm(false); reload(); },
+    onError: (e) => { if (runRefused(e)) reload(); },
   });
+  // the engine looks at the run again when it takes the command: its no is said here too, and the button is free again
+  const { went, engineSaidNo, heard } = c, later = useOutcome(went), final = later.no !== null || later.other !== null;
+  useEffect(() => {
+    if (!went || !final) return;
+    if (later.no !== null) engineSaidNo(went.key);
+    void qc.invalidateQueries({ queryKey: ["overview"] }); void qc.invalidateQueries({ queryKey: ["runs"] });
+    return () => heard(went.key); // said until the next command, or until the page is left
+  }, [went, final]); // eslint-disable-line react-hooks/exhaustive-deps -- once for each command
   const busy = cmd.isPending || c.sending !== null;
   // isPending is true only from the next draw on: a second tap in that moment must not send it again. Released with the
   // promise, which also ends when the page rests, and when the command was refused before anything ran (offline)
@@ -91,7 +104,7 @@ export function useControls(run: Run, read: Overview | undefined, dbDown = false
   // the confirmation is open only while the sale can still be asked for; once it closed it stays closed (#2097, 2)
   const open = confirm && (sale.on || c.sending !== null) && !ended;
   if (confirm && !open) setAsked(null);
-  // a command carries no run, so while the question is open the list is asked again: a run that starts meanwhile closes it (W10-1)
+  // the sale names the run on the screen, and the server refuses it for another one. While the question is open the list is asked again: a run that starts meanwhile closes it (W10-1)
   useEffect(() => {
     if (!open) return;
     const again = () => { void qc.invalidateQueries({ queryKey: ["runs"] }); }, id = setInterval(again, 5_000);
@@ -124,8 +137,8 @@ export function useControls(run: Run, read: Overview | undefined, dbDown = false
     confirm: open,
     /** a new question starts without the last one's failure */
     /** the question closed because another run came on the screen */
-    moved: moved && !cmd.isPending && !cmd.isError ? movedText(run) : null,
-    setConfirm: (open: boolean) => { if (open && cmd.isError) cmd.reset(); setConfirm(open); },
+    moved: later.other ?? (moved && !cmd.isPending && !cmd.isError ? movedText(run) : null),
+    setConfirm: (open: boolean) => { if (open && cmd.isError) cmd.reset(); if (open && final && went) heard(went.key); setConfirm(open); },
     /** "Loading what the run holds…": never a reason to hold the button back (#1971) */
     holdsLoading: (held?.stocks ?? null) === null && !unread,
     words: () => flattenWords({ name: runName(run), stocks: held?.stocks ?? null, value: held?.invested ?? null, unread, since: !!held && tradedSince(book.data?.session, new Date(serverNow())),
@@ -133,7 +146,7 @@ export function useControls(run: Run, read: Overview | undefined, dbDown = false
       state: tradingState(run, overview, qc.getQueryData<Health>(["health"])?.events, serverNow(), globalThis.navigator?.onLine !== false, blind() ? NaN : null) }),
     sellEverything: () => send("flatten_and_stop"),
     levelLine: plan.next ? `${LEVELS[plan.current ?? "balanced"].name} today; ${LEVELS[plan.next.level].name} from ${day(plan.next.from_session)}.` : null,
-    error: cmd.isError && !arrived ? said(cmd.error, commandFailed(cmd.error)) : null,
+    error: cmd.isError && !arrived ? said(cmd.error, commandFailed(cmd.error)) : later.no,
     waitingFor: others.length ? `Waiting for the engine: ${others.map((p) => commandText(p.kind)).join(", ")}` : null,
   };
 }

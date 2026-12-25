@@ -10,7 +10,7 @@ const said = new Map<string, string>(), clock = (iso: string) => { const k = iso
 const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {}, DAYS = Number(env.DAYS ?? 500), FROM = Number(env.FROM ?? 1);
 const rng = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const T0 = Date.parse("2026-12-23T10:00:00Z");
-interface Try { kind: Kind; key: string; at: number; answered: number | null; refused: boolean; wish: string; real: number }
+interface Try { kind: Kind; key: string; at: number; answered: number | null; refused: boolean; wish: string; real: number; /** the run it named */ run: number | null }
 
 let doubts = 0;
 /** One day: a server with its queue and engine, one device with its memory and its finger. */
@@ -60,6 +60,9 @@ function play(seed: number, steps: number) {
   const send = (kind: Kind) => {
     mark(); const f = facts(), was: Memory = m, before = look(m, f), fresh = `k${++n}`, a = ask(m, f, kind, fresh);
     const old = tries.filter((t) => t.key === a.key), last = old.at(-1);
+    // f: a key names one run for good; on a screen that shows a run it is that one, whatever was sent before (0110)
+    if (last && last.run !== a.run) fail("f (one key, two runs)", { was: last.run, now: a.run });
+    if (list && a.run !== list.id) fail("f (another run than the one shown)", { shown: list.id, named: a.run });
     // f: a used key only for the retry, without an answer, of the same wish; and such a retry within a minute keeps it
     if (last && (last.kind !== kind || old.some((t) => t.answered !== null) || tries.slice(tries.indexOf(old[0])).some((t) => t.kind !== kind && kind !== "flatten_and_stop" && t.kind !== "flatten_and_stop" && t.key !== a.key))) fail("f (an old key for a new wish)", { kind, key: a.key });
     if (last && (local() - old[0].at >= (kind === "flatten_and_stop" ? HOLD_MS : RETRY_MS) || local() < old[0].at)) fail("f (a key that is too old)", { kind, key: a.key });
@@ -68,14 +71,14 @@ function play(seed: number, steps: number) {
     if (kind === "flatten_and_stop") {
       // d: what the question said
       for (const s of open) if (!names(before.sale.note, s.first)) fail("d", { open, note: before.sale.note });
-      if (open.length && !/If a new run was started since, this ends that one/.test(before.sale.note!)) fail("d (new run)", before.sale.note);
+      if (open.length && !(list ? /This one is only for the run shown here: a run started since is not touched/ : /If a new run was started since, this ends that one/).test(before.sale.note!)) fail("d (new run)", before.sale.note);
       const same = open.find((s) => s.keys.includes(a.key)) ?? open.find((s) => s.run === (list?.id ?? null));
       if (same) { same.last = local(); same.at = null; same.real = real; same.keys.push(a.key); } else open.push({ run: list?.id ?? null, first: local(), last: local(), at: null, keys: [a.key], real });
     }
     const wasLoose = loose.map((s) => ({ ...s }));
     if (kind === "resume") { const s = loose.find((x) => x.key === a.key); if (s) s.real = real; else loose.push({ key: a.key, real, answered: false }); }
     m = a.memory; sending = kind; log.push(`  sends ${kind} ${a.key}`); draw();
-    const t: Try = { kind, key: a.key, at: tries.find((x) => x.key === a.key)?.at ?? f.now, answered: null, refused: false, real, wish: `${version}/${!!list}/${off}` };
+    const t: Try = { kind, key: a.key, at: tries.find((x) => x.key === a.key)?.at ?? f.now, answered: null, refused: false, real, run: a.run, wish: `${version}/${!!list}/${off}` };
     tries.push(t);
     const how = pick(["answered", "answered", "lost", "arrived, no answer", "refused"] as const);
     if (how !== "lost" && how !== "refused") arrive(kind, a.key);

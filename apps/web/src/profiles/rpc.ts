@@ -3,6 +3,7 @@
 // release. Kept out of lib/api.ts so only the pages that use profiles load it (size budget, #297).
 import { optionalRpc as call } from "../lib/api";
 import type { Level } from "../lib/api";
+import type { Replaces } from "../lib/runname";
 import type { Capabilities, NewRunResult, Profile, ProfileKind, RunProfile, SaveResult, Settings, SideRun, SideRunResults } from "./types";
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -37,9 +38,10 @@ export const profilesRpc = {
   })) as SaveResult | null,
   /** Archives it: gone from every list, its runs and their results stay. 55000 while a run uses it. */
   remove: async (id: number) => (await call("kb_profile_delete", { p_id: id })) as { deleted: true; id: number } | null,
-  /** kb_new_run with a profile: the level comes from the profile (p_level may be null). Replaces the main run. */
-  newRun: async (amount: number, level: Level | null, idem: string, profile: number) =>
-    (await call("kb_new_run", { p_amount: amount, p_level: level, p_idem: idem, p_profile: profile })) as NewRunResult | null,
+  /** kb_new_run with a profile: the level comes from the profile (p_level may be null). Replaces the main run,
+   *  which it names (0111): `replaces`, the run the page shows as current, or "none". */
+  newRun: async (amount: number, level: Level | null, idem: string, profile: number, replaces: Replaces) =>
+    (await call("kb_new_run", { p_amount: amount, p_level: level, p_idem: idem, p_profile: profile, p_replaces: replaces })) as NewRunResult | null,
   events: async (id: number, limit = 50) => (await call("kb_profile_events", { p_id: id, p_limit: limit })) as
     { id: number; at: string; type: string; detail: { key?: string } }[] | null,
   /** Side runs (#1910, contract "Side runs"): null while the functions are not in the database. */
@@ -48,8 +50,8 @@ export const profilesRpc = {
   sideStop: async (id: number) => (await call("kb_side_run_stop", { p_id: id })) as SideRun | null,
   sideList: async () => { const v = await call("kb_side_run_list"); return v === null ? null : Array.isArray(v) ? v as SideRun[] : []; },
   sideResults: async (id: number, days = 400) => (await call("kb_side_run_results", { p_id: id, p_days: days })) as SideRunResults | null,
-  sidePromote: async (id: number, idem: string, confirm: string) =>
-    (await call("kb_side_run_promote", { p_id: id, p_idem: idem, p_confirm: confirm })) as { new_run: NewRunResult; side_run: SideRun } | null,
+  sidePromote: async (id: number, idem: string, confirm: string, replaces: Replaces) =>
+    (await call("kb_side_run_promote", { p_id: id, p_idem: idem, p_confirm: confirm, p_replaces: replaces })) as { new_run: NewRunResult; side_run: SideRun } | null,
   runProfile: async (runId: number) => (await call("kb_run_profile", { p_run_id: runId })) as RunProfile | null,
 };
 

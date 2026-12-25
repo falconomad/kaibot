@@ -32,9 +32,11 @@ type Api = ReturnType<typeof makeApi>;
 /** Everything that changes something: what is called, and what the database must get. */
 const CHANGES: [string, (a: Api) => Promise<unknown>, string, Record<string, unknown>][] = [
   ["Pause buying", (a) => a.command("pause", {}, K), "kb_command", { p_kind: "pause", p_idem: K, p_payload: {} }],
-  ["Resume buying", (a) => a.command("resume", {}, K), "kb_command", { p_kind: "resume", p_idem: K, p_payload: {} }],
+  ["Resume buying", (a) => a.command("resume", { expected_run: 7 }, K), "kb_command", { p_kind: "resume", p_idem: K, p_payload: { expected_run: 7 } }],
+  ["Sell everything of run 7", (a) => a.command("flatten_and_stop", { expected_run: 7 }, K), "kb_command", { p_kind: "flatten_and_stop", p_idem: K, p_payload: { expected_run: 7 } }],
+  ["Change the level", (a) => a.command("set_level", { level: "balanced", expected_run: 7 }, K), "kb_command", { p_kind: "set_level", p_idem: K, p_payload: { level: "balanced", expected_run: 7 } }],
   ["Sell everything", (a) => a.command("flatten_and_stop", {}, K), "kb_command", { p_kind: "flatten_and_stop", p_idem: K, p_payload: {} }],
-  ["Start a paper run", (a) => a.newRun(5000, "balanced", K), "kb_new_run", { p_amount: 5000, p_level: "balanced", p_idem: K }],
+  ["Start a paper run", (a) => a.newRun(5000, "balanced", K, 7), "kb_new_run", { p_amount: 5000, p_level: "balanced", p_idem: K, p_profile: null, p_replaces: 7 }],
   ["Save the settings", (a) => a.saveConfig(7, { x: 1 } as never), "kb_save_config", { p_run: 7, p_body: { x: 1 } }],
   ["Apply the settings", (a) => a.applyConfig(7, K), "kb_apply_config", { p_run: 7, p_idem: K }],
   ["Undo the draft", (a) => a.resetConfig(7), "kb_reset_config", { p_run: 7 }],

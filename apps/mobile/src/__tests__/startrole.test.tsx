@@ -53,7 +53,7 @@ describe.each(KINDS)("%s, no run in progress", (kind) => {
     noWarning();
     await fireEvent.press(screen.getByRole("button", { name: /^Start as the main run · \$/ }));
     await waitFor(() => expect(sent("kb_new_run")).toHaveLength(1));
-    expect(sent("kb_new_run")[0]).toMatchObject({ p_amount: 5000, p_profile: 40 });
+    expect(sent("kb_new_run")[0]).toMatchObject({ p_amount: 5000, p_profile: 40, p_replaces: "none" });
     expect(sent("kb_side_run_start")).toHaveLength(0);
   });
   test("no side runs on this server: only a main run, and the button says so", async () => {

@@ -6,14 +6,17 @@ import { useEffect, useRef, useState } from "react";
 import { PK, profilesRpc } from "../profiles/rpc";
 import { profileRefusal } from "../profiles/errors";
 import { levelChangeVia } from "../profiles/levelchange";
+import { useOutcome } from "./commandresult";
+import { forRun, runRefused } from "./runname";
+import { whyRefused } from "./runrefusal";
 import { api, type Level, type Overview, type Run } from "./api";
 import { levelPlan } from "./derive";
-import { couldNot, mayHaveArrived, refusal, writeFailed } from "./errorwords";
+import { couldNot, refusal, writeFailed } from "./errorwords";
 import { clock } from "./fmt";
 import { intentKeys } from "./intentkey";
 import { NOT_APPLIED_AFTER_MS, receiptText, scheduledText, type ReceiptStep } from "./rule";
 
-type Sent = { level: Level; at: number; doneAt: number | null };
+type Sent = { level: Level; at: number; doneAt: number | null; /** the queued command's key; null: none is known */ key: string | null };
 
 export function useLevelChange({ run, overview, offline, onSent }: { run: Run; overview: Overview; offline: boolean; /** the command was accepted: the sheet and the undo question close */ onSent: () => void }) {
   const qc = useQueryClient();
@@ -25,6 +28,9 @@ export function useLevelChange({ run, overview, offline, onSent }: { run: Run; o
   // set_level for the run); a run from before profiles keeps the set_level command. kaibo default keeps Balanced.
   const rp = useQuery({ queryKey: PK.run(run.id), queryFn: () => profilesRpc.runProfile(run.id), retry: false, staleTime: 60_000 });
   const via = levelChangeVia(rp.data);
+  const reload = () => { for (const queryKey of [PK.run(run.id), ["overview"], ["runs"]]) void qc.invalidateQueries({ queryKey }); };
+  // the engine looks at the run again when it takes the command: its no takes the place of the receipt
+  const { no } = useOutcome(sent && sent.key && sent.doneAt === null ? { key: sent.key, at: sent.at } : null);
   const cmd = useMutation({
     mutationFn: async (level: Level) => {
       // the run's profile may still be loading: ask before choosing the way, never send set_level past a profile
@@ -32,24 +38,32 @@ export function useLevelChange({ run, overview, offline, onSent }: { run: Run; o
       if (way.kind === "locked" || way.kind === "settings") throw refusal("this run's level is set by its profile");
       if (way.kind === "profile") {
         const p = way.profile;
+        // the server names the run that plays the profile now (0111): it must be the one on this screen
+        const all = await qc.fetchQuery({ queryKey: PK.list, queryFn: profilesRpc.list, retry: false, staleTime: 0, networkMode: "always" }).catch(() => []);
+        const now = all?.find((x) => x.id === p.id);
+        if (all && now?.active_run_id !== run.id) throw refusal(whyRefused(now ? "run_changed" : "run_unreadable"));
         const r = await profilesRpc.save({ id: p.id, kind: p.kind, name: p.name, settings: { ...p.current.settings, level },
           idem: keys.key("set_level", { level, profile: p.id }), baseVersion: p.current_version })
           .catch((e: unknown) => { throw profileRefusal(e); });
         if (!r) throw refusal("the profiles are not in the database yet");
-        return r;
+        return r.level_command ?? null;
       }
-      return api.command("set_level", { level }, keys.key("set_level", { level }));
+      const intent = { level, run: run.id }, key = keys.key("set_level", intent);
+      await api.command("set_level", { level, ...forRun(run.id) }, key).catch((e: unknown) => { if (!runRefused(e)) throw e; keys.done("set_level", intent); throw profileRefusal(e); });
+      return key;
     },
-    onSuccess: (_r, level) => {
-      keys.done("set_level", { level }); if (rp.data?.profile) keys.done("set_level", { level, profile: rp.data.profile.id });
+    onMutate: () => { if (no) setSent(null); }, // the engine's no belongs to the change before this one
+    onSuccess: (key, level) => {
+      keys.done("set_level", { level, run: run.id }); if (rp.data?.profile) keys.done("set_level", { level, profile: rp.data.profile.id });
       void qc.invalidateQueries({ queryKey: PK.run(run.id) });
-      setSent({ level, at: Date.now(), doneAt: null });
+      setSent({ level, at: Date.now(), doneAt: null, key });
       onSent();
       void qc.invalidateQueries({ queryKey: ["overview"] });
     },
-    // it may be on its way all the same: read the level again
-    onError: (e) => { if (mayHaveArrived(e)) { void qc.invalidateQueries({ queryKey: PK.run(run.id) }); void qc.invalidateQueries({ queryKey: ["overview"] }); } },
+    // it may be on its way all the same, or it was refused because another run is in progress: read what is true now
+    onError: () => { reload(); },
   });
+  useEffect(() => { if (no) { void qc.invalidateQueries({ queryKey: ["overview"] }); void qc.invalidateQueries({ queryKey: ["runs"] }); } }, [no, qc]);
   const pending = overview.pending_commands.some((p) => p.kind === "set_level");
   // the receipt: sent -> applied once the engine has taken the command off the queue
   // applied: the engine took it off the queue and the run's segments show it (not merely "no answer yet" before the
@@ -63,9 +77,9 @@ export function useLevelChange({ run, overview, offline, onSent }: { run: Run; o
   }, [sent, pending, cmd.isPending, shows]);
   // W6-12 (#1598): the engine took the command off its queue and, a minute on, the run's levels still do not show it
   const refused = !!sent && sent.doneAt === null && !pending && !cmd.isPending && !shows && Date.now() - sent.at > NOT_APPLIED_AFTER_MS;
-  const step: ReceiptStep | null = !sent ? null : sent.doneAt !== null ? "applied" : refused ? "not_applied" : offline ? "offline" : "sent";
+  const step: ReceiptStep | null = !sent || no ? null : sent.doneAt !== null ? "applied" : refused ? "not_applied" : offline ? "offline" : "sent";
   const scheduled = plan.next ? scheduledText(current, plan.next) : null;
   const receipt = step ? receiptText(step, clock(new Date(step === "applied" ? sent!.doneAt! : sent!.at)), scheduled) : null;
   return { plan, current, via, cmd, pending, sent, step, scheduled, receipt,
-    failed: cmd.isError ? writeFailed(cmd.error, couldNot("Not sent", cmd.error)) : null };
+    failed: cmd.isError ? writeFailed(cmd.error, couldNot("Not sent", cmd.error)) : no };
 }

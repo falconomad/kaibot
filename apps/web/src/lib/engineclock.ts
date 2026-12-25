@@ -1,13 +1,15 @@
-// The engine's night (stakeholder, 18 Nov 2026): the Mac that runs the engine shuts down at 22:20 CET on purpose and
-// starts on weekdays at 13:45 CET, before the 09:30 ET open. An engine that is off outside market hours is asleep, a
-// calm and neutral state; off during market hours (09:30-16:00 ET on a trading day) it is the amber warning.
+// The engine off outside market hours. It runs around the clock: the Mac's nightly shutdown was removed on 8 Dec 2026
+// (docs/ops/incidents/2026-11-28-engine-silent.md, docs/ops/always_on.md). The two times below are that old schedule. They
+// now only say from when an engine that is off counts as late before the open, and when the calm words change. An engine that
+// is off outside market hours is a calm and neutral state, because nothing would trade; off during market hours (09:30-16:00
+// ET on a trading day) it is the amber warning.
 // Pure: unit-tested in nightfix.test.tsx.
 import { NAME } from "../brand/brand";
 import { clock } from "./fmt";
 import type { Heartbeat } from "./api";
 import { OPEN_MIN, closeMin, isTradingDay } from "./nyse";
 
-/** The Mac's schedule (Berlin time, weekdays). */
+/** By when it is expected before the open, and the end of its trading day (Berlin time, weekdays). Not a schedule of the Mac. */
 export const ENGINE_WAKE = { tz: "Europe/Berlin", h: 13, m: 45 } as const;
 export const ENGINE_SLEEP = { tz: "Europe/Berlin", h: 22, m: 20 } as const;
 
@@ -30,7 +32,7 @@ export function marketHours(now: Date, beat?: Pick<Heartbeat, "ts" | "detail"> |
   return true;
 }
 
-/** The next time the Mac starts (13:45 Berlin on a weekday) after `now`. */
+/** The next time by which the engine is expected (13:45 Berlin on a weekday) after `now`. */
 export function nextWake(now: Date): Date {
   for (let i = 0; i < 8; i++) {
     // a guess near 13:45 Berlin on day i, corrected for the offset that day (CET or CEST)
@@ -55,8 +57,8 @@ export function wakeText(now: Date, at: Date, tz?: string): string {
 export interface EngineClock { kind: "asleep" | "off" | "offline" | "late"; text: string; wake: string | null }
 
 /** The state of an engine that is not live: offline during market hours (amber); late before the open when the Mac's
- *  wake time has passed without a heartbeat (amber, W-11); otherwise asleep (the Mac's night) or off (its waking
- *  hours), both neutral. */
+ *  wake time has passed without a heartbeat (amber, W-11); otherwise asleep (the night) or off (the
+ *  afternoon and evening), both neutral. */
 export function engineClock(now: Date, beat?: Pick<Heartbeat, "ts" | "detail"> | null, tz?: string): EngineClock {
   if (marketHours(now, beat)) return { kind: "offline", text: `${NAME} is not running · no new trades until it is back`, wake: null };
   // W-11 (#886): the Mac's wake time has passed on a trading day and the engine has not checked in: amber, not calm
@@ -66,7 +68,7 @@ export function engineClock(now: Date, beat?: Pick<Heartbeat, "ts" | "detail"> |
     return { kind: "late", text: `${NAME} expected since ${at}, not seen yet · check the Mac before the open`, wake: at };
   }
   const b = parts(now, ENGINE_WAKE.tz);
-  // the Mac's waking hours, outside market hours (before the open, or between the close and 22:20): off, still calm
+  // the afternoon and evening, outside market hours (before the open, or between the close and 22:20): off, still calm
   if (!WEEKEND.includes(b.wd) && b.min >= ENGINE_WAKE.h * 60 + ENGINE_WAKE.m && b.min < ENGINE_SLEEP.h * 60 + ENGINE_SLEEP.m)
     return { kind: "off", text: `${NAME} is not running · market closed`, wake: null };
   const wake = wakeText(now, nextWake(now), tz);
@@ -78,7 +80,7 @@ export const LATE_AFTER_MIN = 10;
 
 /** W-11: on a trading day, from the wake time plus LATE_AFTER_MIN until the open, an engine whose last heartbeat is from
  *  before today's wake time (or that never beat) is late: the Mac did not wake, or the engine did not start (the
- *  24-25 Nov sleep). Returns today's wake time, else null. The wake time is the Mac's schedule (ENGINE_WAKE), a
+ *  24-25 Nov sleep). Returns today's wake time, else null. The wake time is ENGINE_WAKE, a
  *  constant, not a report: the words say "expected", never "failed". */
 export function lateSince(now: Date, beat?: Pick<Heartbeat, "ts"> | null): Date | null {
   const b = parts(now, ENGINE_WAKE.tz), et = parts(now, "America/New_York");

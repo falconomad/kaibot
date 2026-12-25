@@ -31,7 +31,7 @@ export interface Profile {
   nets_off: string[]; market_filter_off: boolean; active_run_id: number | null; created_at: string; updated_at: string;
 }
 
-export interface SaveResult extends Profile { saved: boolean; level_change_queued: boolean }
+export interface SaveResult extends Profile { saved: boolean; level_change_queued: boolean; /** 0111: the queued level change's key, for kb_command_result */ level_command?: string }
 
 export interface RunProfile {
   run_id: number;

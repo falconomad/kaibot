@@ -60,7 +60,7 @@ export function homeFacts({ run, overview, risk, engineLive, engine, book, event
     rows.push({ key: "off", tone: "breach", dup: true, title: "Stopped: its journal is damaged", text: engine.note, body: [{ journal: stops }, safety] });
   else if (active && !engineLive && engine?.asleep)
     rows.push({ key: "off", tone: "neutral", icon: "moon", title: "The engine is asleep", text: engine.note, body: [
-      { p: "The market is closed, so nothing would trade now anyway. The Mac that runs the engine is off on purpose at night: it shuts down at 22:20 CET and starts again on weekdays at 13:45 CET, before the US market opens (15:30 CET; 14:30 in the weeks when the US and Europe change their clocks on different dates)." },
+      { p: "The market is closed, so nothing would trade now anyway. But the engine is meant to run day and night, so something stopped it: the Mac may be off or without a connection. If the Mac is on, it starts the engine by itself, on weekdays at 13:00 Mac time at the latest. Look at the Mac before the US market opens (15:30 CET; 14:30 in the weeks when the US and Europe change their clocks on different dates)." },
       { p: `The stocks held overnight stay as they are. The multi-day rule sells only at a close${stops.prices ? "" : ", by its own list"}.`, muted: true }] });
   else if (active && !engineLive)
     rows.push({ key: "off", tone: "warn", title: engine?.late ? `${NAME} hasn't started` : `${NAME} is not running`, text: engine?.note || `${NAME} is not running · no new trades until it is back`, body: [
