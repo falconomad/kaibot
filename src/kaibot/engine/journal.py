@@ -1116,7 +1116,7 @@ class JournalStore:
                 # book line (its journalled peak), read before this engine writes a heartbeat of its own
                 rows.update(takeover.read_book(self.remote, rid))
                 hb = self.remote.select("heartbeat", {"process": f"eq.{process}"})
-                rows["event"] = read_all(self.remote, "event", {**q, "type": "eq.engine_start"}, ("id",))
+                rows["event"] += read_all(self.remote, "event", {**q, "type": "eq.engine_start"}, ("id",))
                 rows["signal"] = self.remote.select("signal", {**q, "mode": "eq.live", "order": "id.desc",
                                                                "limit": "200"})
                 ids = ",".join(str(r["id"]) for r in rows["signal"])

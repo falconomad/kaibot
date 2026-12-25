@@ -252,7 +252,8 @@ class Bookkeeping:
         q = {"run_id": f"eq.{rid}"}
         imp = takeover.plan(self.run, self.store.select("ledger_day", dict(q)),
                             self.store.select("ledger_position", dict(q)), self.store.select("halt", dict(q)),
-                            self._takeover_book_line(), skip=set(self.pos))
+                            self._takeover_book_line(), skip=set(self.pos),
+                            events=self.store.select("event", {**q, "type": takeover.EVENTS}))
         if imp is None:
             return False
         try:
@@ -281,6 +282,8 @@ class Bookkeeping:
         self.journal.append("takeover_import", rec)
         (log.info if not diff else log.error)("takeover: run %s imported as of %s (%d sleeves); broker %s", rid,
                                               imp.session, len(imp.positions), diff or "matches")
+        for line in imp.notes():
+            log.warning("takeover: %s", line)
         return True
 
     def _takeover_book_line(self) -> dict | None:
@@ -777,6 +780,10 @@ class Bookkeeping:
         c = b.closes[-1]
         rec = self._reconcile(b)
         gross = c.invested / c.close_equity_venue if c.close_equity_venue > 0 else 0.0
+        from kaibot.engine import takeover
+
+        # R2-ENGINE-2: before the day's row, so Supabase never has the close without what a takeover needs with it
+        self.store.event("multi_day_close_state", takeover.close_state(b, str(d.day)), d.run_id)
         self.store.upsert("ledger_day", {
             "run_id": d.run_id, "session": str(d.day), "start_equity": round(c.start_equity, 2),
             "close_equity": round(c.close_equity, 2), "close_equity_venue": round(c.close_equity_venue, 2),

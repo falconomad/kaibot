@@ -259,6 +259,7 @@ class Ledger:
                      broker_cash0=body.get("broker_cash0"))
             b.carried, b.book_carried = float(body.get("carry") or 0.0), float(body.get("book_carry") or 0.0)
             b.closes = [_imported_close(c) for c in body.get("closes") or ()]  # E26-2: a takeover's import
+            b.sold = [(str(st), str(sym), str(day), float(x)) for st, sym, day, x in body.get("sold") or ()]
             self.books[rid] = b
             return
         b = self.books.get(rid)
@@ -276,6 +277,7 @@ class Ledger:
             s.mark = float(e["mark"])
         s.realized += float(e.get("realized") or 0.0)
         s.parts = e.get("parts") or s.parts
+        s.origin, s.moved = e.get("origin") or s.origin, e.get("moved") or s.moved  # R2-ENGINE-2: a takeover's
         if b.closes and s.known is not None:  # E26-2: a takeover's book is in the shares of its last close
             s.known = max(s.known, b.closes[-1].session)
         if e.get("dividends"):

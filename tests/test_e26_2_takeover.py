@@ -7,6 +7,9 @@ Supabase here); then the Mac dies and a new engine starts on the same store with
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
 import pytest
 from test_failsafe_drills import DAY1, MD, QTY
 from test_live_daily_engine import DailyAccount
@@ -278,3 +281,102 @@ def test_R2_ENGINE_1_the_plain_stores_run_result_reads_every_day(monkeypatch):
     s = Store("http://x", "k")
     monkeypatch.setattr(s, "select", remote.select)
     assert s.run_realized(1) == 1200.0
+
+
+# ---------------------------------------------------------------- R2-ENGINE-2: what the ledger rows do not hold
+
+
+def _close_again(a, change):
+    """The old engine's book changed by `change`, and DAY1's close state written again as its close writes it."""
+    b = a.eng.ledger.book(a.rid)
+    change(b)
+    a.store.event(takeover.STATE_EVENT, takeover.close_state(b, b.closes[-1].session), a.rid)
+    return b
+
+
+def test_R2_ENGINE_2_every_close_records_the_state_before_the_days_row(tmp_path, monkeypatch):
+    a = _old_engine_holds_b(tmp_path, monkeypatch)
+    (e,) = [e for e in a.store.tables["event"] if e["type"] == takeover.STATE_EVENT]
+    assert e["payload"]["session"] == a.eng.ledger.book(a.rid).closes[-1].session
+    assert [(h["strategy"], h["symbol"]) for h in e["payload"]["holdings"]] == [(MD, "B")]
+
+
+def test_R2_ENGINE_2_part_sales_past_sales_and_a_spin_off_come_over(tmp_path, monkeypatch):
+    sys.path.insert(0, str(Path(__file__).resolve().parent / "unit"))
+    from test_sell_parts_limits import path, split_of
+
+    from kaibot.engine.ledger import Ledger
+
+    a = _old_engine_holds_b(tmp_path, monkeypatch)
+    d = path([100, 100, 89, 88, 88])  # half sold in session 3 at 88, no further fall since
+    sold_on = str(d.dates[3])[:10]
+
+    def change(b):
+        s = b.sleeves[(MD, "B")]
+        s.parts, s.realized, s.origin = {"stop": sold_on}, -12.5, "spin_off:A"
+        s.moved = {"on": "2026-07-01", "peak": 120.0, "base": None}
+        b.sold = [(MD, "C", "2026-07-30", -3.0), (MD, "D", "2026-07-31", 4.0)]
+
+    old = _close_again(a, change)
+    _take_over(a, tmp_path)
+    b = a.eng.ledger.book(a.rid)
+    s = b.sleeves[(MD, "B")]
+    assert (s.parts, s.realized, s.moved) == ({"stop": sold_on}, -12.5, old.sleeves[(MD, "B")].moved)
+    assert b.sold == old.sold and a.eng.daily.account.past(MD).sales == (("2026-07-30", "C", -3.0),
+                                                                         ("2026-07-31", "D", 4.0))
+    assert a.eng.daily.account.adopted(MD) == {"B": "spin_off_adopted"}
+    assert split_of(d, b.lots(MD)["B"][2], stop_loss=0.10) is None  # the half stop does not sell a second half
+    (rec,) = [x for *_, x in a.eng.journal.entries(kinds=("takeover_import",))]
+    assert rec["state_source"] == "close" and rec["notes"] == [] and rec["past_sales"] == 2
+    again = Ledger.fold(a.eng.journal.entries()).book(a.rid)  # a restart of the new engine finds the same
+    assert again.sleeves[(MD, "B")] == s and again.sold == b.sold
+
+
+def _plan(events, positions=None, last="2026-08-04"):
+    days = [{"run_id": 1, "session": last, "start_equity": 10_000, "close_equity": 10_000, "close_equity_venue": 10_000,
+             "cash": 9_000, "invested": 1_000, "realized_venue": 0, "pnl_venue": 0, "pnl_shadow": 0, "dividends": 0}]
+    pos = [{"run_id": 1, "session": last, "strategy": MD, "symbol": s, "qty": q, "avg_cost": 100, "mark": 100,
+            "opened_session": "2026-08-03", "dividends": 0} for s, q in (positions or {"B": 20}).items()]
+    return takeover.plan({"id": 1, "amount_usd": 10_000}, days, pos, events=events)
+
+
+def _fill(day, side, sym, qty, px=100.0, purpose="target", strategy=MD):
+    return {"type": "multi_day_fill", "run_id": 1, "payload": {
+        "strategy": strategy, "symbol": sym, "side": side, "qty": qty, "px": px, "purpose": purpose,
+        "ts": f"{day}T20:00:00+00:00"}}
+
+
+BOUGHT = [_fill("2026-08-03", "buy", "B", 40), _fill("2026-08-03", "buy", "C", 5),
+          _fill("2026-08-04", "sell", "C", 5, 90.0)]
+
+
+def test_R2_ENGINE_2_without_the_closes_record_the_fills_show_part_and_past_sales():
+    imp = _plan([*BOUGHT, _fill("2026-08-04", "sell", "B", 20, 88.0, "half_stop")])
+    (p,) = imp.positions
+    assert p["parts"] == {"stop": "2026-08-04"} and p["realized"] == pytest.approx(-240)
+    assert imp.run["sold"] == [[MD, "C", "2026-08-04", -50.0]]
+    assert imp.state_source == "fills" and imp.not_known == [] and "spin-off" in imp.notes()[0]
+
+
+def test_R2_ENGINE_2_a_holding_the_fills_do_not_explain_is_never_sold_a_second_half():
+    """No record, and the shares do not add up (a split, a rename): a rule that has sold in part counts both parts as
+    done, and says so; a rule that never did has nothing to forget."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent / "unit"))
+    from test_sell_parts_limits import path, split_of
+
+    part = _fill("2026-08-04", "sell", "B", 20, 88.0, "half_stop")
+    imp = _plan([*BOUGHT, part], {"B": 40, "NEW": 3})
+    assert [p["parts"] for p in imp.positions] == [{"stop": "2026-08-04", "profit": "2026-08-04"}] * 2
+    assert imp.not_known == [f"{MD}|B", f"{MD}|NEW"] and "not known" in " ".join(imp.notes())
+    d = path([100, 100, 89, 88, 88])
+    last = str(d.dates[4])[:10]
+    assert split_of(d, {"stop": last, "profit": last}, stop_loss=0.10) is None
+    imp = _plan(BOUGHT, {"B": 40, "NEW": 3})
+    assert not any(p.get("parts") for p in imp.positions) and imp.not_known == []
+
+
+def test_R2_ENGINE_2_a_part_sold_after_the_last_close_is_known_from_its_fill():
+    state = {"type": takeover.STATE_EVENT, "payload": {"session": "2026-08-04", "sales": [], "holdings": [
+        {"strategy": MD, "symbol": "B", "realized": 0.0}]}}
+    imp = _plan([*BOUGHT, state, _fill("2026-08-05", "sell", "B", 20, 88.0, "half_stop")], {"B": 40})
+    assert imp.positions[0]["parts"] == {"stop": "2026-08-05"} and imp.state_source == "close"
