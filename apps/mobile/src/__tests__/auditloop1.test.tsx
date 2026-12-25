@@ -1,9 +1,13 @@
 // Audit loop, round 1, on the phones (the web's: apps/web/src/auditloop1.dom.test.tsx).
-import { fireEvent, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { onlineManager } from "@tanstack/react-query";
+import { profilesRpc } from "@kaibot/shared/profiles/rpc";
+import { ActivityScreen } from "../activity/ActivityScreen";
+import { RulesScreen } from "../rules/RulesScreen";
 import { Controls } from "../safety/Controls";
 import { RUN, overview } from "../testkit/fixtures";
 import { draw, makeFrame } from "../testkit/render";
+import { api } from "../webapi";
 
 jest.mock("../webapi", () => {
   const never = jest.fn(() => new Promise(() => {}));
@@ -21,4 +25,34 @@ test.each([[true, "The market is open: the orders go out now, within about 10 se
   await fireEvent.press(screen.getByRole("button", { name: "Sell everything and end the run…" }));
   if (words) expect(screen.getByText(words)).toBeTruthy();
   else { expect(screen.queryByText(/orders go out now/)).toBeNull(); expect(screen.getByText(/can't tell/)).toBeTruthy(); }
+});
+
+test("R1-PHONE-2: Activity says that it could not be read again, and offers it", async () => {
+  const tape = api.tape as jest.Mock;
+  tape.mockResolvedValueOnce([{ kind: "fill", ts: "2026-12-10T20:59:00Z", trade_id: 5, symbol: "NVDA", side: "sell", qty: 3, price: 150, exit_reason: "target", source: "intraday", pnl_usd: 38.2, strategy: "trend_momentum", coid: "x1" }]);
+  const r = await draw(<ActivityScreen />, { frame: makeFrame() }), words = /^The activity can't be read again right now\. These are the rows read before\.$/;
+  expect(await screen.findByRole("button", { name: /Sold NVDA/ })).toBeTruthy();
+  expect(screen.queryByText(words)).toBeNull();
+  tape.mockRejectedValue(new Error("statement timeout"));
+  await act(async () => { await r.qc.refetchQueries({ queryKey: ["tape", RUN.id] }); });
+  expect(await screen.findByText(words)).toBeTruthy();
+  expect(screen.getByRole("button", { name: /Sold NVDA/ })).toBeTruthy();
+  const before = tape.mock.calls.length;
+  await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+  expect(tape.mock.calls.length).toBeGreaterThan(before);
+  tape.mockResolvedValue([]);
+});
+test("R1-PHONE-2: with older rows loaded, the newest page that can't be read again is said too", async () => {
+  const at = (i: number) => new Date(Date.parse("2026-12-10T20:59:00Z") - i * 60_000).toISOString(), tape = api.tape as jest.Mock;
+  const rows = (from: number, n: number) => Array.from({ length: n }, (_, i) => ({ kind: "fill", ts: at(from + i), trade_id: from + i, symbol: "NVDA", side: "sell", qty: 3, price: 150, exit_reason: "target", source: "intraday", pnl_usd: 1, strategy: "trend_momentum", coid: `x${from + i}` }));
+  let headFails = false;
+  tape.mockImplementation(async (_run: number, n: number, before?: string) => { if (before) return rows(n, 3); if (headFails) throw new Error("statement timeout"); return rows(0, n); });
+  const r = await draw(<ActivityScreen />, { frame: makeFrame() }), words = /^The activity can't be read again right now\./;
+  await fireEvent.press(await screen.findByRole("button", { name: "Older" }));
+  await waitFor(() => expect(r.qc.getQueryState(["tape-head", RUN.id])?.status).toBe("success"));
+  expect(screen.queryByText(words)).toBeNull();
+  headFails = true;
+  await act(async () => { await r.qc.refetchQueries({ queryKey: ["tape-head", RUN.id] }); });
+  expect(await screen.findByText(words)).toBeTruthy();
+  tape.mockImplementation(async () => []);
 });

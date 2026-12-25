@@ -76,7 +76,9 @@ export function useActivity(o: { run: Run; overview: Overview | undefined; filte
     engine: o.engine(health.data?.events) as never, held: book.data?.positions.length ?? 0, pending: overview.pending_commands, events: (health.data?.events ?? []).filter((e) => e.run_id === null || e.run_id === run.id) }) : null;
   const expShown = exps.find((e) => e.experiment && rows.some((r) => (r.kind === "item" && findExperiment(r.it.strategy, [e]))
     || (r.kind === "order" && findExperiment(r.o.strategy, [e])))) ?? null;
-  return { q, health, rows, shown: shownRows(rows, daySummaries, symbol), any: all.length > 0, filters: shownFilters, exps, emptyNext,
+  return { q, health, rows,
+    /** what is shown was read before, and the last read failed: the list itself, or its newest page while older ones are shown */
+    stale: !!q.data && (q.isError || (stacked && head.isError)), reread: () => { if (q.isError) void q.refetch(); if (stacked && head.isError) void head.refetch(); }, shown: shownRows(rows, daySummaries, symbol), any: all.length > 0, filters: shownFilters, exps, emptyNext,
     lastPlan: last?.text ?? null, loading: q.isPending || (paper && health.isPending),
     /** the list's name says the experiment once, never a tag on every row (#1325) */
     label: expShown ? `Activity · ${ruleName(expShown.strategy)}: ${experimentTag(expShown)}` : "Activity",
