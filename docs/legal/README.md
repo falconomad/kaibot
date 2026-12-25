@@ -30,7 +30,8 @@ The database part and the script below arrive with migration 0122, in a later pu
   Vercel's covers the free plan is unclear from its own documents.
 - Supabase's switch that writes audit events to `auth.audit_log_entries` stays off (the table was empty on 23 Dec 2026), or
   the notice and the clean-up must cover that table: its rows hold emails and outlive an account.
-- Backups: only in iCloud Drive, encrypted, 10 days, at least the newest three (`scripts/backup_local.sh`, 24 Dec 2026). If
+- Backups: only in iCloud Drive, encrypted, 10 days, at least the newest three (`scripts/backup_local.sh`, 24 Dec 2026), plus the 30 days
+  Apple keeps deleted files (<https://support.apple.com/en-us/111763>). If
   their place or time changes, the notice changes first.
 - A new helper (Google Cloud, another AI assistant or mail provider) goes into the notice before the change, not after.
 

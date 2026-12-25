@@ -11,7 +11,7 @@
 - Your last sign-in and your open sessions, with IP address and browser type, to keep you signed in and to notice misuse. Our legitimate interest: a secure service, Art. 6 (1) f GDPR. Kept until the session ends or your account is deleted.
 - A list of when accounts were made and deleted, by a random number, without name or email. Our legitimate interest: noticing an account nobody should have made, Art. 6 (1) f GDPR. It stays, but once your agreement is deleted the number no longer leads to you.
 - Technical logs, including your IP address, to find faults and attacks. Our legitimate interest: a secure and working service, Art. 6 (1) f GDPR. Kept for {{log_period}}.
-- Backups hold copies of this, except sessions and technical logs. Our legitimate interest: repairing kaibo after a failure, Art. 6 (1) f GDPR. A deleted entry normally leaves the last backup within two weeks. It can take longer if the backup computer is off.
+- Backups hold copies of this, except sessions and technical logs. Our legitimate interest: repairing kaibo after a failure, Art. 6 (1) f GDPR. A deleted entry normally leaves the last backup within six weeks: we delete a copy after about ten days, and iCloud can hold deleted files for 30 more. It can take longer if the backup computer is off.
 
 ## You can object
 
