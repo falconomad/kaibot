@@ -69,7 +69,7 @@ export interface PageLink { offline: boolean; dbDown: boolean; answered?: boolea
 export interface EngineChip { dot: string; text: string; sub: string; live: boolean;
   /** M-2: the page lost its connection; the engine's state is unknown, not "off" */
   lost?: boolean;
-  /** Not live, but on purpose: outside market hours (the Mac's night, lib/engineclock.ts). A calm, neutral state. */
+  /** Not live, outside market hours (lib/engineclock.ts): nothing would trade, so a calm, neutral state. Not on purpose. */
   asleep: boolean;
   /** The Home row's words for an engine that is not live. */
   note: string;
@@ -121,7 +121,7 @@ export function engineChip(o: Overview | undefined, run: Run, events?: HealthEve
     // W-11: late before the open is amber, like offline in market hours
     if (c.kind === "late") return { dot: "var(--stale)", text: `${NAME} late`, sub: `expected since ${c.wake}`, live: false, asleep: false, note: c.text, late: true };
     if (c.kind !== "offline")
-      return { dot: "var(--text-3)", text: c.kind === "asleep" ? `${NAME} asleep` : "Not running", sub: c.wake ? `starts ${c.wake}` : "market closed",
+      return { dot: "var(--text-3)", text: "Not running", sub: "market closed",
         live: false, asleep: true, note: c.text };
     const fresh = freshness(Date.parse(beat.ts), EVERY.heartbeat, now.getTime());
     const host = hostOf(beat.detail) ?? undefined;

@@ -133,7 +133,7 @@ export function safetyView(o: { h: Health; dm: DeadmanState | null | undefined; 
       line: !engine ? "never connected" : chip.asleep ? `${chip.text} · ${chip.sub}` : chip.text, text: [{ t: `${PROC.engine.what}.` }],
       rows: [{ k: "State", v: procState(d.state) }, ...(d.host ? [{ k: "Computer", v: shortHost(d.host) }] : []), { k: "Last check-in", v: beatTs ? ageText(ageS(beatTs)) : "never" }] },
     { key: "guard", state: guard.state, name: "Backup guard", line: guard.line, rows: [],
-      text: [{ t: WATCHDOG_TEXT }, ...(guard.state === "asleep" ? [{ t: `It runs on the same Mac as ${NAME} and sleeps with it outside market hours. That is expected.`, muted: true }] : [])] },
+      text: [{ t: WATCHDOG_TEXT }, ...(guard.state === "asleep" ? [{ t: `It runs on the same Mac as ${NAME} and is not running either. The market is closed, so nothing trades now. Both must run before the next open.`, muted: true }] : [])] },
     { key: "deadman", state: dead.ok ? "ok" : "problem", name: "Last-resort stop", line: dead.line,
       text: [{ t: SAFETY_NET_TEXT }, ...(dead.problems.length ? [{ t: `Not ready: ${dead.problems.join("; ")}.` }] : [])],
       rows: [{ k: "Paper keys", v: dead.keys, tone: o.dm?.keys.verdict === "ok" ? "gain" : "loss" },

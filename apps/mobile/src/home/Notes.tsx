@@ -65,7 +65,7 @@ export function Said({ b, close }: { b: Say; close: () => void }) {
   if ("experiment" in b) return <ExperimentBody e={b.experiment} md={b.md} />;
   if ("journal" in b) return (
     <>
-      <T>{`An entry in ${NAME}'s local journal failed its check, so the engine stopped and will refuse every start until the file is dealt with. This is not the engine's night: it will not start by itself.`}</T>
+      <T>{`An entry in ${NAME}'s local journal failed its check, so the engine stopped and will refuse every start until the file is dealt with. It will not start by itself.`}</T>
       <T>{'At the Mac: move the damaged journal file aside, then restore last night\'s backup, or start a fresh journal from Supabase ("Taking over" in docs/ops/ledger.md). Do not edit the file.'}</T>
       {b.journal.known && <T tone="text2">{holdingsLine(b.journal, NAME)}</T>}
     </>

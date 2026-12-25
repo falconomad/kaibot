@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Audit 8, round 3 (W10-1): Pause buying and Sell everything stand on Safety for the run in progress, by its name, whatever
-// run the owner is looking at elsewhere. kb_command carries no run: it acts on the newest paper run that is scheduled,
-// running or paused, so that is the one Safety must name.
+// run the owner is looking at elsewhere. The newest paper run that is scheduled, running or paused is the one Safety must
+// name; the sale and Resume carry its name (migration 0110), and only a pause acts on whatever run is in progress.
 import { act } from "react";
 import { Link } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,16 +9,19 @@ import { client, mount, reducedMotionOn, settle, unmount } from "./a11y/dom";
 import { Shell, useRunCtx } from "./components/Shell";
 import "./components/TradingState";
 import { liveRun } from "./lib/derive";
+import { noteRunGone } from "./lib/rungone";
 import { Health } from "./pages/Safety";
 import { emptyOverview, paperRun } from "./pages/testkit";
 import type { Run } from "./lib/api";
 
-const net = vi.hoisted(() => ({ runs: [] as unknown[], broken: false, sent: [] as string[] }));
+const net = vi.hoisted(() => ({ runs: [] as unknown[], broken: false, hang: null as Promise<unknown> | null, sent: [] as string[], payloads: [] as unknown[], keys: [] as string[], refuse: false, result: { state: "waiting" } as unknown }));
 vi.mock("./lib/api", async () => {
   const kit = await import("./pages/testkit-api") as Record<string, unknown> & { api: Record<string, unknown> };
-  return { ...kit, api: new Proxy({}, { get: (_t, k: string) => k === "runs" ? async () => { if (net.broken) throw new Error("boom"); return net.runs; }
+  return { ...kit, api: new Proxy({}, { get: (_t, k: string) => k === "runs" ? async () => { if (net.hang) await net.hang; if (net.broken) throw new Error("boom"); return net.runs; }
     : k === "overview" ? async (id: number) => emptyOverview((net.runs as Run[]).find((r) => r.id === id) ?? paperRun({ id }))
-    : k === "command" ? async (kind: string) => { net.sent.push(kind); return { queued: true }; } : kit.api[k] }) };
+    : k === "command" ? async (kind: string, payload: { expected_run?: number }, key: string) => { net.sent.push(kind); net.payloads.push(payload); net.keys.push(key);
+      if (net.refuse && payload.expected_run) throw Object.assign(new Error("server words"), { code: "KB412", hint: "run_changed" }); return { queued: true }; }
+    : k === "commandResult" ? async () => net.result : kit.api[k] }) };
 });
 
 const ended = paperRun({ id: 1, label: "Paper 1", status: "ended", end_reason: "ended by user", ended_on: "2026-12-21" });
@@ -39,7 +42,7 @@ const dialog = () => document.querySelector('[role="dialog"]');
 const closed = async () => { for (let i = 0; i < 100 && dialog(); i++) await settle(20); expect(dialog()).toBeNull(); };
 const SELL = "Sell everything and end the run…";
 
-beforeEach(() => { reducedMotionOn(); net.broken = false; net.sent = []; localStorage.clear(); });
+beforeEach(() => { reducedMotionOn(); net.broken = false; Object.assign(net, { hang: null, sent: [], payloads: [], keys: [], refuse: false, result: { state: "waiting" } }); localStorage.clear(); });
 afterEach(async () => { await unmount(); });
 
 describe("liveRun: the run a command acts on", () => {
@@ -105,14 +108,79 @@ describe("W10-1: Safety is always about the run in progress", () => {
     expect(net.sent).toEqual(["flatten_and_stop"]);
     expect(controls()).toContain("Paper 2, the run in progress");
   });
-  it("the list can't be read again: the run it last named, and that a newer one would be hit instead", async () => {
+  it("the list can't be read again: the run it last named, and what each command would do with a newer one", async () => {
     localStorage.setItem("kb.run", "1");
     await open([second, ended]);
     net.broken = true; await reread();
     expect(controls()).toContain("Paper 2, the run in progress");
-    expect(controls()).toContain("If a new run has started since, they act on that one.");
+    expect(controls()).toContain("Your runs couldn't be read again. If a new run has started since, Pause buying acts on that one, but Resume buying and Sell everything are only for Paper 2.");
     await tap(button(SELL));
-    expect(dialog()!.textContent).toContain("If a new run has started since");
+    expect(dialog()!.textContent).toContain("Your runs couldn't be read again. This sale is only for Paper 2: if a new run has started since, nothing is sold and this page tells you.");
+    expect(document.body.textContent).not.toContain("they act on that one");
+  });
+  const GONE = "Your command for Paper 2 was not carried out: that run is no longer in progress. Your runs couldn't be read again, so these two controls are for the run in progress now.";
+  it("the list can't be read and the sale is refused, another run is in progress: the second press goes through, without a name and under its own question", async () => {
+    await open([second, ended]);
+    net.broken = true; net.refuse = true; await reread();
+    await tap(button(SELL)); await tap(dialog()!.querySelector<HTMLElement>("button.danger")); await settle(30);
+    // nothing asks for "the run in progress now" before the owner has read that question
+    expect(dialog()).toBeNull(); expect(net.payloads).toEqual([{ expected_run: 2 }]);
+    expect(controls()).toContain(GONE); expect(controls()).not.toContain("Paper 2, the run in progress");
+    await tap(button("Sell everything…"));
+    expect(controls()).toContain("It is for the run in progress now: it sells everything that run holds and ends it.");
+    await tap(button("Sell everything and end the run"));
+    expect(net.sent).toEqual(["flatten_and_stop", "flatten_and_stop"]); expect(net.payloads[1]).toEqual({}); expect(net.keys[1]).not.toBe(net.keys[0]);
+    expect(controls()).toContain("Sell everything is sent.");
+    // the list reads again: the normal controls, for the run it names now
+    net.broken = false; net.runs = [{ ...third, status: "running" }, { ...second, status: "ended" }, ended]; await reread();
+    expect(controls()).toContain("Paper 3, the run in progress"); expect(controls()).not.toContain("was not carried out");
+    // and with the list lost once more they stay: that refusal was for another run
+    net.broken = true; await reread(); expect(controls()).toContain("Paper 3, the run in progress");
+  });
+  it("a refusal for one run says nothing about another that is on the screen while the list can't be read", async () => {
+    await open([second, ended]); net.broken = true; await reread();
+    await act(async () => { noteRunGone(client, 1); });
+    expect(controls()).toContain("Paper 2, the run in progress"); expect(controls()).not.toContain("was not carried out");
+  });
+  it("the same when the engine refuses the sale later", async () => {
+    await open([second, ended]);
+    net.broken = true; net.result = { state: "refused", kind: "flatten_and_stop", reason: "run_changed", expected_run: 2 }; await reread();
+    await tap(button(SELL)); await tap(dialog()!.querySelector<HTMLElement>("button.danger")); await settle(60);
+    expect(controls()).toContain(GONE);
+    await tap(button("Sell everything…")); await tap(button("Sell everything and end the run"));
+    expect(net.payloads).toEqual([{ expected_run: 2 }, {}]);
+  });
+  it("the list hangs longer than the open question asks for it: the slow read still gets to fail, and the sale is not stuck", async () => {
+    await open([second, ended]); net.refuse = true;
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      let fail!: (e: Error) => void; net.hang = new Promise((_, no) => { fail = no; });
+      const slow = net.hang;
+      await tap(button(SELL)); net.hang = new Promise(() => {}); // a read started from here on never answers
+      await tap(dialog()!.querySelector<HTMLElement>("button.danger")); await settle(30);
+      for (let i = 0; i < 2; i++) { await act(async () => { vi.advanceTimersByTime(5_000); }); await settle(10); }
+      expect(net.payloads).toEqual([{ expected_run: 2 }]);
+      await act(async () => { fail(new Error("timeout")); await slow.catch(() => {}); }); await settle(30);
+      expect(controls()).toContain(GONE); expect(dialog()).toBeNull();
+      await tap(button("Sell everything…")); await tap(button("Sell everything and end the run"));
+      expect(net.payloads).toEqual([{ expected_run: 2 }, {}]);
+    } finally { vi.useRealTimers(); }
+  });
+  it("refused while the list can be read: the name stays", async () => {
+    await open([second, ended]); net.refuse = true;
+    await tap(button(SELL)); await tap(dialog()!.querySelector<HTMLElement>("button.danger")); await settle(30);
+    expect(controls()).toContain("Paper 2, the run in progress"); expect(dialog()).not.toBeNull();
+    await tap(dialog()!.querySelector<HTMLElement>("button.danger"));
+    expect(net.payloads).toEqual([{ expected_run: 2 }, { expected_run: 2 }]);
+  });
+  it.each(["at once", "later, by the engine"])("a sale for the run before is refused %s, and the next run is shown by then: the words are for the run it named", async (when) => {
+    await open([second, ended]);
+    if (when === "at once") net.refuse = true; else net.result = { state: "refused", kind: "flatten_and_stop", reason: "run_changed", expected_run: 2 };
+    await tap(button(SELL)); net.runs = [{ ...third, status: "running" }, { ...second, status: "ended" }, ended];
+    await tap(dialog()!.querySelector<HTMLElement>("button.danger")); await settle(60); await closed();
+    expect(controls()).toContain("Paper 3, the run in progress");
+    expect(controls()).toContain("Not done: this was for the run before the one shown now, and that run is over. Press again if you want it for this run.");
+    expect(controls()).not.toContain("no longer the one in progress");
   });
   it.each([["with an old pick", "1"], ["with no pick", null]])("a new run starts while the question is open, %s: it closes, nothing is sent, the page says so", async (_t, pick) => {
     if (pick) localStorage.setItem("kb.run", pick);

@@ -73,7 +73,7 @@ describe("the side-run page", () => {
     days: [{ session: "2026-12-21", profile_version: 1, start_equity: 5000, close_equity: 5021.4, cash: 3000, exposure: 0.4, costs: 1, positions: 2 }],
     positions: [{ symbol: "NVDA", qty: 3, avg_cost: 180, mark: 182, value: 546, since: "2026-12-21" }], ledger: [] });
   const open = async (r: SideRunResults) => {
-    await mount(<SideRunPage />, { path: "/side/5", route: "/side/:id", seeds: [{ key: ["sideRun", 5], data: r }] });
+    await mount(<SideRunPage />, { path: "/side/5", route: "/side/:id", seeds: [{ key: ["sideRun", 5], data: r }, { key: ["runs"], data: [main] }] });
     await settle();
   };
 
@@ -112,6 +112,7 @@ describe("the side-run page", () => {
     expect(rec.promote).toHaveBeenCalledTimes(1);
     expect(rec.promote.mock.calls[0][0]).toBe(5);
     expect(rec.promote.mock.calls[0][2]).toBe("replace main run");
+    expect(rec.promote.mock.calls[0][3]).toBe(main.id);
   });
 
   it("while it is being sent it can't be kept or closed, and a refusal is shown (round 10)", async () => {
@@ -144,7 +145,7 @@ describe("the side run made the main one, and the owner is elsewhere by then", (
     rec.promote.mockImplementationOnce(() => new Promise((ok) => { done = () => ok({ new_run: { queued: true }, side_run: {} }); }));
     let x!: ReturnType<typeof useSideRun>;
     const Use = () => { x = useSideRun(5, promoted); return null; };
-    await mount(<Use />, { seeds: [{ key: ["sideRun", 5], data: { label: "x", run: side(), days: [], positions: [], ledger: [] } }] as never });
+    await mount(<Use />, { seeds: [{ key: ["sideRun", 5], data: { label: "x", run: side(), days: [], positions: [], ledger: [] } }, { key: ["runs"], data: [main] }] as never });
     await doing(() => { x.promote.mutate(); }); await settle();
     if (left) await unmount();
     await doing(() => done()); await settle(20);

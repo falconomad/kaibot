@@ -104,21 +104,22 @@ describe("HomeStatus draws again when what it reads of the engine chip changes",
     setProps = set;
     return <HomeStatus {...p} />;
   });
-  const asleep = (note: string, sub: string, sleeping = true) => ({ asleep: sleeping, note, sub, dot: "", text: "Engine asleep", live: false });
-  const base: Props = { run, overview, risk: undefined, engineLive: false, book: undefined, engine: asleep("Starts at 15:30 CET", "starts 15:30") };
+  const asleep = (note: string, sub: string, sleeping = true) => ({ asleep: sleeping, note, sub, dot: "", text: "Not running", live: false });
+  const base: Props = { run, overview, risk: undefined, engineLive: false, book: undefined, engine: asleep("Off since 22:30 CET", "market closed") };
   const again = (p: Props) => act(async () => { setProps(p); });
 
   it("a new `sub` (or a new chip object) is no redraw; a new `note` or `asleep` is, and the row shows it", async () => {
     await mount(<Harness first={base} />);
-    expect(page()).toContain("Starts at 15:30 CET");
+    expect(page()).toContain("Off since 22:30 CET");
+    expect(document.querySelector(".status-row.neutral b")?.textContent).toBe("kaibo is not running");
     const n0 = renders.n.HomeStatus;
-    await again({ ...base, engine: asleep("Starts at 15:30 CET", "starts 15:30 · 1 s") });
+    await again({ ...base, engine: asleep("Off since 22:30 CET", "market closed · 1 s") });
     expect(renders.n.HomeStatus).toBe(n0);
-    await again({ ...base, engine: asleep("Starts on Monday at 15:30 CET", "starts Monday") });
+    await again({ ...base, engine: asleep("Off since Friday at 22:30 CET", "market closed") });
     expect(renders.n.HomeStatus).toBe(n0 + 1);
-    expect(page()).toContain("Starts on Monday at 15:30 CET");
-    await again({ ...base, engine: asleep("Starts on Monday at 15:30 CET", "starts Monday", false) });
+    expect(page()).toContain("Off since Friday at 22:30 CET");
+    await again({ ...base, engine: asleep("Off since Friday at 22:30 CET", "market closed", false) });
     expect(renders.n.HomeStatus).toBe(n0 + 2);
-    expect(page()).not.toContain("The engine is asleep");
+    expect([document.querySelector(".status-row.neutral"), document.querySelector(".status-row.warn b")?.textContent]).toEqual([null, "kaibo is not running"]);
   });
 });

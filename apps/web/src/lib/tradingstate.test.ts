@@ -345,10 +345,10 @@ describe("Not running", () => {
     expect([x.tone, x.needsYou]).toEqual(["warn", true]);
     expect(s(run(), ov(null)).reason).toBe("never connected · market open");
   });
-  it("at night: asleep, calm", () => {
+  it("at night: calm, and it says that it must run before the open", () => {
     const x = s(run(), ov(beat({ state: "stopped" }, NIGHT, 3600)), [], NIGHT);
     expect(x.kind).toBe("not_running");
-    expect(x.reason).toMatch(/^asleep · starts /);
+    expect(x.reason).toBe("market closed · must run before the next open");
     expect([x.tone, x.needsYou]).toEqual(["calm", false]);
   });
 });

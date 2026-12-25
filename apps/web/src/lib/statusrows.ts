@@ -31,7 +31,7 @@ export interface HomeFactsInput { run: Run; overview: Overview; risk: { severity
   engineLive: boolean; book: Book | undefined;
   /** kb_health's events when a page already fetched them (a `multi_day_data_late` while the engine is not live) */
   events?: LateEvents;
-  /** The header chip's state (lib/shellstate engineChip): asleep outside market hours is a calm row, not the warning. */
+  /** The header chip's state (lib/shellstate engineChip): off outside market hours is a calm row, not the warning. */
   engine?: { asleep: boolean; note: string; journal?: boolean; late?: boolean } }
 
 /** "Experiment: failed the ten-year test" under the row's name "Experiment": "Failed the ten-year test · paper only". */
@@ -59,8 +59,8 @@ export function homeFacts({ run, overview, risk, engineLive, engine, book, event
   if (active && engine?.journal)
     rows.push({ key: "off", tone: "breach", dup: true, title: "Stopped: its journal is damaged", text: engine.note, body: [{ journal: stops }, safety] });
   else if (active && !engineLive && engine?.asleep)
-    rows.push({ key: "off", tone: "neutral", icon: "moon", title: "The engine is asleep", text: engine.note, body: [
-      { p: "The market is closed, so nothing would trade now anyway. The Mac that runs the engine is off on purpose at night: it shuts down at 22:20 CET and starts again on weekdays at 13:45 CET, before the US market opens (15:30 CET; 14:30 in the weeks when the US and Europe change their clocks on different dates)." },
+    rows.push({ key: "off", tone: "neutral", icon: "moon", title: `${NAME} is not running`, text: engine.note, body: [
+      { p: "The market is closed, so nothing would trade now anyway. But the engine is meant to run day and night, so something stopped it: the Mac may be off or without a connection. It must run before the next open: look at the Mac before the US market opens (15:30 CET; 14:30 in the weeks when the US and Europe change their clocks on different dates)." },
       { p: `The stocks held overnight stay as they are. The multi-day rule sells only at a close${stops.prices ? "" : ", by its own list"}.`, muted: true }] });
   else if (active && !engineLive)
     rows.push({ key: "off", tone: "warn", title: engine?.late ? `${NAME} hasn't started` : `${NAME} is not running`, text: engine?.note || `${NAME} is not running · no new trades until it is back`, body: [

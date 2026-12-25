@@ -59,9 +59,9 @@ describe("audit 8, W8-3: when the sale goes out is only promised when kaibo can 
   it("selling only (a halt of new buys), running, paused: a sale goes out now", () => {
     for (const s of [st("selling_only", "red"), st("running"), st("buying", "ok"), st("holding"), null]) expect(at(WED_OPEN, s)).toBe("The market is open: the orders go out now, within about 10 seconds.");
   });
-  it("market closed: asleep as planned keeps the next open; not there when it should be does not", () => {
-    expect(at(SAT, st("not_running", "calm"))).toBe("The market is closed, so the orders go out at the next open: Mon 14 Dec, 09:30 ET.");
-    expect(at(SAT, st("not_running", "warn"))).toMatch(/^kaibo is not running now\./);
+  it("market closed: only a running kaibo gets the next open promised; one that is off, calm or not, does not", () => {
+    expect(at(SAT, st("holding", "calm"))).toBe("The market is closed, so the orders go out at the next open: Mon 14 Dec, 09:30 ET.");
+    for (const tone of ["calm", "warn"] as const) expect(at(SAT, st("not_running", tone))).toBe("kaibo is not running now. The orders wait, and go out once it runs and the market is open.");
   });
   it("a closure the calendar does not know, told by the engine: closed", () => {
     const beat: Heartbeat = { process: "engine", ts: "", detail: { state: "market_closed", next_open: "2026-12-17T09:30:00-05:00" } };

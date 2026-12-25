@@ -3,8 +3,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { NAME } from "../brand/brand";
+import { api } from "../lib/api";
 import { dateWord, money } from "../lib/fmt";
 import { intentKeys } from "../lib/intentkey";
+import { runRefused, unreadableRun } from "../lib/runname";
+import { replacesOf } from "../lib/startover";
 import { couldNot, mayHaveArrived, refusal, writeFailed } from "../lib/errorwords";
 import { profileRefusal } from "./errors";
 import { PK, profilesRpc } from "./rpc";
@@ -18,6 +21,8 @@ export function useSideRun(id: number, whenPromoted: () => void) {
   const onPromoted = useWhileOpen(whenPromoted);
   const qc = useQueryClient();
   const res = useQuery({ queryKey: PK.side(id), queryFn: () => profilesRpc.sideResults(id), enabled: Number.isFinite(id), retry: false });
+  // the main run it would replace, as the app shows it: named in the command (0111)
+  const runs = useQuery({ queryKey: ["runs"], queryFn: api.runs, retry: false }), replaces = replacesOf(runs.data, runs.isError);
   const keys = useRef(intentKeys()).current;
   const [asking, setAsking] = useState(false);
   const [stopping, setStopping] = useState(false);
@@ -32,8 +37,10 @@ export function useSideRun(id: number, whenPromoted: () => void) {
   const promote = useMutation({
     /** the typed words: what the web's field holds, or what the phone's confirmation passes along */
     mutationFn: async (said: string | void) => {
-      const r = await profilesRpc.sidePromote(id, keys.key("side_promote", { id }), (said || typed).trim().toLowerCase())
-        .catch((e: unknown) => { throw profileRefusal(e); });
+      if (replaces === null) throw profileRefusal(unreadableRun()); // not known is not "none"
+      const [idem, was] = keys.named("side_promote", { id }, replaces);
+      const r = await profilesRpc.sidePromote(id, idem, (said || typed).trim().toLowerCase(), was)
+        .catch((e: unknown) => { if (runRefused(e)) { keys.done("side_promote", { id }); void qc.invalidateQueries({ queryKey: ["runs"] }); } throw profileRefusal(e); });
       if (!r) throw refusal("side runs are not in the database yet");
       return r;
     },

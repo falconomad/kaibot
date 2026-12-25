@@ -141,6 +141,8 @@ export interface LlmBudget {
   lifetime_usd?: number; lifetime_summaries_usd?: number;
 }
 /** `accept_reconcile` (M9 1.14, migration 0037): payload {reason, shown}, see lib/reconcile.ts. */
+/** kb_command_result (0110). `reason`: why the engine refused it (lib/runrefusal.ts has the words). */
+export interface CommandResult { state: "unknown" | "waiting" | "done" | "refused" | "failed"; kind?: CommandKind | "new_run"; reason?: string | null; run_changed?: boolean; /** the run the command named */ expected_run?: number | string | null }
 export type CommandKind = "pause" | "resume" | "flatten_and_stop" | "set_level" | "accept_reconcile";
 export interface Trade {
   id: number; run_id: number; signal_id: number | null; strategy: string; symbol: string;

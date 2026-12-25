@@ -92,7 +92,7 @@ export function defaultRun<T extends Pick<Run, "kind" | "status" | "started_on">
   return runs.find((r) => r.kind === "paper" && r.status !== "scheduled" && !!r.started_on) ?? first;
 }
 
-/** The run in progress: the one a command acts on (kb_command carries no run), read as the engine reads it (store.py
+/** The run in progress: the one a command acts on, and names (lib/runname forRun), read as the engine reads it (store.py
  *  active_run; migration 0110 current_run_id): the newest paper run that is scheduled, running or paused. Safety is always
  *  about this one, whatever run the other pages show (W10-1). */
 export function liveRun<T extends Pick<Run, "id" | "kind" | "status">>(runs: readonly T[]): T | undefined {

@@ -1,4 +1,4 @@
-// W6-7 (#1581): unknown is shown as unknown; the backup guard sleeps with the engine.
+// W6-7 (#1581): unknown is shown as unknown; the backup guard stops with the engine.
 import { describe, expect, it } from "vitest";
 import { accountCheck, guardCheck } from "./safetychecks";
 
@@ -30,9 +30,9 @@ describe("W6-7 (b): Backup guard", () => {
     expect(guardCheck({ beat: beat({ state: "watching" }), ageS: 20, asleep: false, ageText: "20 s ago", stateWord: word }))
       .toEqual({ state: "ok", line: "watching · 20 s ago" });
   });
-  it("quiet at night while the engine is asleep by design: asleep (grey), not a red problem", () => {
+  it("quiet at night while the engine is off too: grey, not a red problem", () => {
     expect(guardCheck({ beat: beat({ state: "watching" }), ageS: 8 * 3600, asleep: true, ageText: "8 h ago", stateWord: word }))
-      .toEqual({ state: "asleep", line: "asleep with kaibo · 8 h ago" });
+      .toEqual({ state: "asleep", line: "not running, like kaibo · 8 h ago" });
     expect(guardCheck({ beat: undefined, ageS: null, asleep: true, ageText: null, stateWord: word }).state).toBe("asleep");
   });
   it("quiet while the engine should run: a problem", () => {

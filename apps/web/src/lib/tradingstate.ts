@@ -24,7 +24,7 @@
 //  2b. a heartbeat stamped more than 30 s ahead of the database's clock (#886, W-12) -> State unknown, amber
 //  3. no engine heartbeat, a stale one, or `state: stopped` -> Not running: in market hours amber with "reason not
 //     reported"; before the open, once the Mac's wake time is 10 minutes past with no heartbeat since, amber
-//     "expected since 13:45, not seen yet" (#886, W-11); otherwise calm ("asleep" / "off").
+//     "expected since 13:45, not seen yet" (#886, W-11); otherwise calm, and it says that it must run before the next open.
 //     Ages are on the database's clock (lib/serverclock.ts), so a device clock set wrong changes nothing.
 //  3b. the engine itself says `trading_state: halted` -> Stopped, red: it may send no order at all, not even a sale
 //  4. lease `degraded` -> Selling only, database unreachable at start; lease `unverified` / `lost` / missing on a
@@ -120,7 +120,7 @@ export function tradingState(...a: Parameters<typeof stateNow>): TradingState {
   const late = dataLate(md, s.kind === "not_running" ? events : null)[0];
   if (!late) return s;
   const waits = !decisionAhead(md, a[3] ?? serverNow()) ? `the next decision waits for ${late.held ? "your check of " : ""}the daily prices` : late.held ? "the daily prices wait for your check" : "the daily prices are late";
-  return { ...make("heads_up", s.reason === NOTHING_BLOCKS || s.reason === "market closed" ? waits : `${s.reason}; ${waits}`, "warn"), waits };
+  return { ...make("heads_up", s.reason === NOTHING_BLOCKS || s.reason === "market closed" ? waits : `${s.kind === "not_running" ? "not running · " : ""}${s.reason}; ${waits}`, "warn"), waits };
 }
 
 /** `now`: the server's clock (lib/serverclock.ts, W-12), never the device's alone. `online`: the device has a
@@ -159,7 +159,7 @@ function stateNow(run: Run, o: Pick<Overview, "heartbeat" | "pending_commands" |
     if (c.kind === "offline") return make("not_running", beat ? `${UNKNOWN} · market open` : "never connected · market open", "warn", true);
     // W-11 (#886): the Mac's wake time has passed before the open without a heartbeat
     if (c.kind === "late") return make("not_running", `expected since ${c.wake}, not seen yet`, "warn", true);
-    return make("not_running", c.kind === "asleep" ? `asleep · starts ${c.wake}` : "engine off · market closed", "calm");
+    return make("not_running", "market closed · must run before the next open", "calm");
   }
 
   // rule 3b: the engine's own word that no order may leave (today: its lease was taken; engine/state.py LEASE_LOST)

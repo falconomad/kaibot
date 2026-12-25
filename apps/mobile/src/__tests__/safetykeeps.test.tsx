@@ -2,7 +2,7 @@
 // everything are there, with the command they are sending, its question and its error.
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { SafetyScreen } from "../safety/SafetyScreen";
-import { overview } from "../testkit/fixtures";
+import { RUN, overview } from "../testkit/fixtures";
 import { draw, makeFrame } from "../testkit/render";
 import { api } from "../webapi";
 
@@ -42,7 +42,7 @@ test("the controls card itself breaks: the stand-in pauses, and sells only after
   health.mockResolvedValue(H);
   await show(overview({ pending_commands: 5 as never }));
   await fireEvent.press(await screen.findByTestId("stand-in-pause"));
-  await waitFor(() => expect(command).toHaveBeenCalledWith("pause", undefined, expect.any(String)));
+  await waitFor(() => expect(command).toHaveBeenCalledWith("pause", { expected_run: RUN.id }, expect.any(String)));
   expect(await screen.findByText(/^Pause is sent/)).toBeTruthy();
   await fireEvent.press(screen.getByTestId("stand-in-sell"));
   expect(command).toHaveBeenCalledTimes(1);
@@ -62,7 +62,7 @@ test("the overview could not be read: both controls work and the page says the h
   expect(await screen.findByText(/^What the run holds, and what is already waiting for the engine, is not known right now\./)).toBeTruthy();
   await fireEvent.press(screen.getByTestId("sell-all"));
   await fireEvent.press(await screen.findByTestId("sell-confirm"));
-  await waitFor(() => expect(command).toHaveBeenCalledWith("flatten_and_stop", undefined, expect.any(String)));
+  await waitFor(() => expect(command).toHaveBeenCalledWith("flatten_and_stop", { expected_run: RUN.id }, expect.any(String)));
 });
 
 const beat = (age: number, detail: object = {}) => [{ process: "engine", ts: new Date(Date.now() - age * 1000).toISOString(), detail: { state: "managing", lease: "held", trading_state: "active", entry_block: null, account_clean: true, reconcile: { ok: true, ts: new Date().toISOString(), diffs: [] }, ...detail } },

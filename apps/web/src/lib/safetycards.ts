@@ -47,7 +47,7 @@ export function heroView(o: { /** a resume may have ended the pause (lib/command
   if (chip.checking) return say("grey", "Checking");
   if (ts?.kind === "unknown") return say("amber", "Not known", `${cap(end(ts.reason))}.`);
   if (!chip.live && !chip.asleep) return say("amber", "Not running", "It cannot send orders until it is back.");
-  const still = sells ? ` ${SELLS}` : "", off = `${NAME} is off while the market is closed${chip.sub.startsWith("starts") ? `; it ${chip.sub}` : ""}.`;
+  const still = sells ? ` ${SELLS}` : "", off = `${NAME} is not running. The market is closed; it must run before the next open.`;
   if (chip.live && block.state === "halted") return say("red", "Halted", `${NAME} may send no order, not even a sale.`);
   if (chip.live && ts?.tone === "red") { const why = cap(end(ts.reason.replace(/^halt: /, ""))); return say("red", "Halted", `${why}${why.includes(":") ? ". No" : ": no"} new buys.${still}`); }
   if (o.red.length) return say("red", "Halted", `${end(o.red[0])}${o.red.length > 1 ? ` (and ${o.red.length - 1} more)` : ""}.`);
@@ -59,7 +59,7 @@ export function heroView(o: { /** a resume may have ended the pause (lib/command
   if (chip.live && ts?.kind === "selling_only") return say("amber", "No new buys", `${cap(end(ts.reason))}.${ts.tone === "warn" ? still : ""}`);
   if (ts?.waits) return say("amber", "Heads up", `${cap(ts.waits)}.`);
   if (o.warn.length) return say("amber", "Heads up", `${end(o.warn[0])}.`);
-  if (chip.asleep) return say("green", "All good", off);
+  if (chip.asleep) return say("grey", "Not running", `The market is closed; ${NAME} must run before the next open.`);
   const silent = !block.reported || block.state === null;
   if (ts?.kind === "holding" && !(silent && ts.tone === "warn")) return say(ts.tone === "warn" ? "amber" : "grey", "Holding", `${cap(end(ts.reason))}.`);
   if (silent || block.code !== null) return say("grey", "Running", "Whether new buys are allowed is not reported.");
@@ -67,7 +67,7 @@ export function heroView(o: { /** a resume may have ended the pause (lib/command
 }
 
 export interface HeroFact { label: string; value: string; icon: "cal" | "clock" | "motion"; tone: "violet" | "cyan" | HeroTone; valueTone?: "amber" }
-/** The three facts under it. A date is never guessed, an old check-in is amber (not while kaibo is off by design). */
+/** The three facts under it. A date is never guessed, an old check-in is amber (not while the market is closed). */
 export function heroFacts(o: { unsure?: boolean; run: Run; chip: Chip; beat: Beat; lost: boolean; tone: HeroTone; /** the commands not carried out yet */ pending?: readonly { kind: string }[] | null; now?: number; tz?: string }): HeroFact[] {
   const { run, chip, beat } = o, on = !o.lost && (chip.live || chip.asleep), age = beat ? ageS(beat.ts) : null;
   const next = noDecision(run, o.pending) ? "None" : run.status === "paused" ? (o.unsure ? null : "Paused") : on ? nextDecisionShort(beat?.detail, o.now, o.tz) : null;
@@ -112,7 +112,7 @@ export function checkRows(o: RowsInput): CheckRow[] {
       const c = by.get("guard")!;
       if (o.lost || (o.unread && (!o.guard || ageS(o.guard.ts) > FRESH_S.watchdog))) return gone("guard", hhmm(o.guard?.ts, o.tz));
       if (c.state === "ok") return row("guard", { tone: "green", word: "Watching", time: guardAt });
-      if (c.state === "asleep") return row("guard", { tone: "grey", word: "Asleep", time: guardAt }, `Sleeps with ${NAME} on the Mac`);
+      if (c.state === "asleep") return row("guard", { tone: "grey", word: "Not running", time: guardAt }, `${NAME} is not running either`);
       const quiet = !o.guard || ageS(o.guard.ts) > FRESH_S.watchdog;
       return row("guard", { tone: "red", word: quiet ? "Not reporting" : "Problem", time: guardAt }, o.guard ? c.line.replace(/ · .*$/, "") : "no check-in yet");
     }),
@@ -149,7 +149,7 @@ export function checkRows(o: RowsInput): CheckRow[] {
 export function checkTally(rows: CheckRow[]): { text: string; tone?: "red" | "amber" } {
   const n = (f: (r: CheckRow) => boolean) => rows.filter(f).length, w = (r: CheckRow) => r.state.word;
   const bad = n((r) => (r.state.tone === "red" || r.state.tone === "amber") && w(r) !== "Switched off"), off = n((r) => w(r) === "Switched off"), ok = n((r) => r.state.tone === "green");
-  const grey = [["Clean", "fine at the last check"], ["Not in use", "not in use"], ["Asleep", "asleep"], ["Checking", "being checked"], ["Not known now", "not known now"]].map(([k, t]) => [n((r) => r.state.tone === "grey" && (w(r) === k || (k === "Clean" && w(r) === "Matched"))), t] as const);
+  const grey = [["Clean", "fine at the last check"], ["Not in use", "not in use"], ["Not running", "not running"], ["Checking", "being checked"], ["Not known now", "not known now"]].map(([k, t]) => [n((r) => r.state.tone === "grey" && (w(r) === k || (k === "Clean" && w(r) === "Matched"))), t] as const);
   const parts = [bad ? `${bad} ${bad === 1 ? "needs" : "need"} a look` : "", off ? `${off} switched off` : "", ok ? `${ok} working` : "", ...(bad || off ? [] : grey.map(([k, t]) => (k ? `${k} ${t}` : "")))].filter(Boolean);
   return { text: parts.join(" · "), ...(rows.some((r) => r.state.tone === "red") ? { tone: "red" as const } : bad || off ? { tone: "amber" as const } : {}) };
 }

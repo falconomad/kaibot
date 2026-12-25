@@ -1,6 +1,6 @@
 // W6-7 (#1581): the Safety page's checks have three states, not two. "ok" only when the fact is known and fresh,
 // "problem" when it is known to be wrong, "unknown" when the page cannot tell (never connected, the field not sent,
-// the check-in old), and "asleep" for a process that is off by design (the Mac's night, the weekend): the same rule the
+// the check-in old), and "asleep" for a process that is off while the market is closed (nothing trades then): the same rule the
 // engine's own row uses (Shell's engineChip `asleep`). Pure: unit-tested in safetychecks.test.ts.
 import { NAME } from "../brand/brand";
 import type { StopFacts } from "./stopfacts";
@@ -30,15 +30,15 @@ export function accountCheck(o: { beat: { ts: string; detail?: Record<string, un
 }
 
 /** "Backup guard": ok when its heartbeat is fresh and its state is a working one; asleep (grey) when it is quiet while
- *  the engine is asleep by design; a problem when it is quiet while the engine should run, or reports another state. */
+ *  the engine is off outside market hours; a problem when it is quiet while the engine should run, or reports another state. */
 export function guardCheck(o: { beat: { ts: string; detail?: Record<string, unknown> | null } | undefined; ageS: number | null;
   asleep: boolean; ageText: string | null; stateWord: (v: unknown) => string }): Check {
-  if (!o.beat) return o.asleep ? { state: "asleep", line: `not reporting · asleep with ${NAME}` } : { state: "problem", line: "not reporting" };
+  if (!o.beat) return o.asleep ? { state: "asleep", line: `not reporting · ${NAME} is not running either` } : { state: "problem", line: "not reporting" };
   const raw = (o.beat.detail ?? {}).state ?? "watching";
   const word = o.stateWord(raw).toLowerCase();
   const age = o.ageText ? ` · ${o.ageText}` : "";
   const fresh = o.ageS !== null && o.ageS <= FRESH_S.watchdog;
-  if (!fresh) return o.asleep ? { state: "asleep", line: `asleep with ${NAME}${age}` } : { state: "problem", line: `quiet${age}` };
+  if (!fresh) return o.asleep ? { state: "asleep", line: `not running, like ${NAME}${age}` } : { state: "problem", line: `quiet${age}` };
   if (typeof raw !== "string" || !GUARD_OK.has(raw)) return { state: "problem", line: `${word}${age}` };
   return { state: "ok", line: `${word}${age}` };
 }

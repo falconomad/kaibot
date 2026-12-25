@@ -131,7 +131,7 @@ describe("phones: a compact top-bar line, never cut off (stakeholder, 27 Nov 202
     expect(pieces(chip)).toEqual({ "trading-mk": "Market open", "trading-tl": "Sell only", "trading-ss": " · Open", "trading-st": " · Open" });
     vi.useFakeTimers({ now: NIGHT, toFake: ["Date"] });
     const off = chipHtml(shell(paperRun(), { process: "engine", ts: at(NIGHT, 600), detail: { state: "stopped" } }));
-    expect(text(off.replace(SHORT, "").replace(ASOF, ""))).toContain("Trading: Not running — asleep · starts ");
+    expect(text(off.replace(SHORT, "").replace(ASOF, ""))).toContain("Trading: Not running — market closed · must run before the next open");
     expect(pieces(off)).toMatchObject({ "trading-tl": "Off", "trading-ss": " · After hours" });
   });
   it("at 760 px and under the compact form replaces the reason; wider screens keep the full line", async () => {
@@ -163,14 +163,14 @@ describe("N2: a damaged-journal stop is never shown as asleep", () => {
     expect(text(html)).not.toMatch(/asleep/i);
     expect(html).toContain('class="haltbar"');
     expect(html).toContain('class="tab-dot breach"');
-    // without the events the same night is calm (the engine's night): the events decide
-    expect(text(topChip(shell(paperRun(), stopped(NIGHT))))).toMatch(/^Trading: Not running — asleep · starts /);
+    // without the events the same night is calm (the market is closed): the events decide
+    expect(text(topChip(shell(paperRun(), stopped(NIGHT))))).toMatch(/^Trading: Not running — market closed · must run before the next open/);
   });
   it("in market hours too", () => {
     vi.useFakeTimers({ now: OPEN, toFake: ["Date"] });
     expect(text(topChip(shell(paperRun(), stopped(OPEN), { events: journalAt(OPEN) })))).toMatch(/^Trading: Stopped — journal damaged · needs you at the Mac/);
   });
-  it("Home's engine row is the red journal row with the steps, not the calm asleep row", () => {
+  it("Home's engine row is the red journal row with the steps, not the calm off row", () => {
     vi.useFakeTimers({ now: NIGHT, toFake: ["Date"] });
     const run = paperRun();
     const o = { ...emptyOverview(run), heartbeat: [stopped(NIGHT)] };

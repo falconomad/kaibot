@@ -84,7 +84,7 @@ describe.each(KINDS)("%s, no run in progress", (kind) => {
     NO_WARNING();
     expect(page()).toContain("kaibo starts it at the next open.");
     await click("Start as the main run");
-    expect(rec.main.mock.calls).toEqual([[5000, null, expect.any(String), id]]);
+    expect(rec.main.mock.calls).toEqual([[5000, null, expect.any(String), id, "none"]]);
     expect(rec.side).not.toHaveBeenCalled();
   });
   it("no side runs on this server: only a main run is possible, and the button says so", async () => {

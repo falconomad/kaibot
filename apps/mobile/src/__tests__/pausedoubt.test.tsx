@@ -36,7 +36,7 @@ const words = () => { const out: string[] = [], walk = (n: unknown): void => { i
 const resume = async () => {
   const p = await open("/safety", <SafetyScreen />); await screen.findByTestId("status");
   jest.setSystemTime(Date.now() + 2_000); await fireEvent.press(screen.getByTestId("pause"));
-  await waitFor(() => expect(api.command).toHaveBeenCalledWith("resume", undefined, expect.any(String)));
+  await waitFor(() => expect(api.command).toHaveBeenCalledWith("resume", { expected_run: RUN.id }, expect.any(String)));
   await waitFor(() => expect(words()).toContain("Resume sent")); await p.unmount();
 };
 const SCREENS: [string, string, () => ReactElement, RegExp[]][] = [
