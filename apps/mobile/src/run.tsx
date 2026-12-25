@@ -2,10 +2,10 @@
 // their timing are the web's (lib/poll.ts), and so is the maths (lib/shellstate.ts shellFacts), so a halt, a limit or a
 // lost connection reads the same on both. Pages read it with useRunCtx(), the same fields as on the web.
 import { useQuery } from "@tanstack/react-query";
-import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { usePathname } from "expo-router";
 import { AppState } from "react-native";
-import { defaultRun, liveRun } from "@kaibot/shared/derive";
+import { defaultRun, liveRun, runAsked } from "@kaibot/shared/derive";
 import { dbUnreachable } from "@kaibot/shared/ownernotes";
 import { overviewPollMs, poll, STALE } from "@kaibot/shared/poll";
 import { noteRead, useLiveRun } from "@kaibot/shared/commandstore";
@@ -26,6 +26,15 @@ export interface Frame { ctx: RunCtx; facts: Facts; ts: TradingState | null; rea
 const Ctx = createContext<Frame | null>(null);
 const RUN_KEY = "kb.run";
 const savedRun = () => { try { const n = Number(localStorage.getItem(RUN_KEY)); return Number.isFinite(n) && n > 0 ? n : null; } catch { return null; } };
+
+// R8-APP-2: the run that a tapped notification is about, until the list of runs has it. Not kept as this phone's own pick.
+let asked = "";
+const hear = new Set<() => void>(), listen = (f: () => void) => { hear.add(f); return () => { hear.delete(f); }; }, ask = (v: string) => { asked = v; hear.forEach((f) => f()); };
+/** A notification's address as this app opens it: its run is shown, and the page's own address goes on. One of Activity that names no run is about the one in progress. */
+export function pageOfRun(page: string): string {
+  if (/[?&]run=\w/.test(page) || page === "/activity") ask(page === "/activity" ? "?run=live" : page);
+  return page.replace(/([?&])run=\w*(&|$)/, (_m, a: string, b: string) => (b ? a : ""));
+}
 
 /** Read the clock again every 15 s and when the app comes back, so a status ages even while no answer arrives. */
 function useTick(ms: number) {
@@ -51,6 +60,13 @@ export function RunProvider({ children, on = true, snapshot = null }: { children
   const [picked, setPicked] = useState<number | null>(savedRun);
   const runs = useQuery({ queryKey: ["runs"], queryFn: api.runs, enabled: on, placeholderData: snapshot?.runs, ...poll(60_000) });
   const all = useMemo(() => runs.data ?? [], [runs.data]);
+  const wanted = useSyncExternalStore(listen, () => asked), named = wanted && !runs.isPlaceholderData ? runAsked(wanted, all) : null, askAgain = runs.refetch;
+  useEffect(() => {
+    if (!named) { if (wanted && on) void askAgain(); return; } // a run newer than the list
+    setPicked(named.id);
+    if (named.id === null) try { localStorage.removeItem(RUN_KEY); } catch { /* the pick lasts this visit */ }
+    ask("");
+  }, [wanted, named?.id, named?.said, on, askAgain]); // eslint-disable-line react-hooks/exhaustive-deps
   // W10-1: Safety is about the run in progress, the one its two controls act on, whatever run was picked for the other pages
   const viewed: Run | undefined = all.find((r) => r.id === picked) ?? defaultRun(all), shown = (path === "/safety" ? liveRun(all) : null) ?? viewed;
   const paper = shown?.kind === "paper";

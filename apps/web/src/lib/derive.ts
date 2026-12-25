@@ -100,6 +100,13 @@ export function liveRun<T extends Pick<Run, "id" | "kind" | "status">>(runs: rea
   return runs.reduce<T | undefined>((a, r) => (r.kind === "paper" && ["scheduled", "running", "paused"].includes(r.status) && (!a || r.id > a.id) ? r : a), undefined);
 }
 
+/** R8-APP-2: the run an address names ("?run=57", a notification's; "live": the one in progress). `id` is null for the run
+ *  shown anyway, so that nothing is picked for it. Null: none named, or not in the list. */
+export function runAsked<T extends Pick<Run, "id" | "kind" | "status" | "started_on">>(address: string, runs: T[]): { said: string; id: number | null } | null {
+  const said = /[?&]run=(\w+)/.exec(address)?.[1], own = defaultRun(runs), r = said === "live" ? liveRun(runs) ?? own : runs.find((x) => x.id === Number(said));
+  return said && r ? { said, id: r === own ? null : r.id } : null;
+}
+
 /** v4 (Product, 16 Nov 2026): a run that a limit ended is a red kind on the phone bar. A run you stopped, or one
  *  replaced by a new run, is not: nothing went wrong. The engine ends a run with status "ended" and the reason
  *  "drawdown N% from peak" (engine/core.py), or marks it "halted". */

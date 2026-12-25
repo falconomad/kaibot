@@ -1,0 +1,88 @@
+// @vitest-environment jsdom
+// Audit loop, round 8 (the phones': apps/mobile/src/__tests__/auditloop8.test.tsx).
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { all, doing, mount, q, reducedMotionOn, settle, unmount } from "./a11y/dom";
+import { Shell } from "./components/Shell";
+import { runAsked } from "./lib/derive";
+import { emptyOverview, paperRun } from "./pages/testkit";
+import { Settings } from "./pages/Settings";
+import { RunSwitch } from "./profiles/RunSwitch";
+import { SideRunPage } from "./profiles/SideRunPage";
+import { sideEnd } from "./profiles/side";
+import type { SideRun } from "./profiles/types";
+
+const net = vi.hoisted(() => ({ answers: {} as Record<string, unknown>, asked: [] as string[] }));
+vi.mock("./lib/api", async () => {
+  const kit = await import("./pages/testkit-api") as Record<string, unknown> & { api: Record<string, unknown> };
+  const ask = (k: string) => async () => { net.asked.push(k); const a = net.answers[k]; if (a instanceof Error) throw a; return a; };
+  return { ...kit, api: new Proxy({}, { get: (_t, k: string) => (k in net.answers ? ask(k) : kit.api[k]) }), optionalRpc: (k: string) => ask(k)() };
+});
+const page = () => (document.body.textContent ?? "").replace(/\s+/g, " ");
+beforeEach(() => { reducedMotionOn(); localStorage.clear(); net.answers = {}; net.asked = []; });
+afterEach(async () => { await unmount(); vi.useRealTimers(); });
+
+const run = paperRun({ id: 7, amount_usd: 10_000, level: "balanced", started_on: "2026-12-07", status: "running" });
+
+// ---------------------------------------------------------------- R8-APP-4
+const side = (o: Partial<SideRun> = {}): SideRun => ({ id: 5, role: "side", simulated: true, label: "Side run: simulated, not sent to Alpaca", status: "ended", end_reason: "run_end", amount_usd: 10_000, created_at: "2026-12-01T20:00:00Z",
+  finished_at: "2026-12-17T01:30:00Z", profile: { id: 8, kind: "custom", name: "Wild one", started_version: 1, current_version: 1 }, level: "aggressive", nets_off: [], market_filter_off: false, not_tested: true, last_session: "2026-12-16",
+  equity: 7_875, day_change_pct: -4, total_change_pct: -21.25, positions: 0, note: null, note_at: null, ...o });
+const SIDES = [side({ id: 3, status: "stopped", end_reason: "stopped by you", finished_at: "2026-12-10T15:00:00Z", profile: { id: 9, kind: "guided", name: "Try two", started_version: 1, current_version: 1 } }), side()];
+const caps = { version: 1, kinds: [], fields: [], always_on: [], side_runs: true };
+const day = (session: string, start_equity: number, close_equity: number) => ({ session, profile_version: 1, start_equity, close_equity, cash: 0, exposure: 1, costs: 0, positions: 0 });
+
+describe("R8-APP-4: a side run that is over stays, with why and when", () => {
+  it("the switcher lists it and leads to it", async () => {
+    await mount(<RunSwitch run={run} runs={[run]} />, { seeds: [{ key: ["runProfile", 7], data: { run_id: 7, profile: null } }, { key: ["profileCaps"], data: caps }, { key: ["sideRuns"], data: SIDES }] });
+    await doing(() => { q<HTMLButtonElement>("button.kb-runsw")!.click(); });
+    for (let i = 0; i < 60 && !q("[data-testid='run-row']"); i++) await settle(50);
+    expect(page()).toContain("Side runs that ended"); expect(page()).toContain("Ended at its end line on Wed 16 Dec"); expect(page()).toContain("−21.3% in all"); expect(page()).not.toContain("coming soon");
+  });
+  it("the evening job idle for a week: not 'coming soon' beside one that ended", async () => {
+    await mount(<RunSwitch run={run} runs={[run]} />, { seeds: [{ key: ["runProfile", 7], data: { run_id: 7, profile: null } }, { key: ["profileCaps"], data: { ...caps, side_runs: false } }, { key: ["sideRuns"], data: SIDES }] });
+    await doing(() => { q<HTMLButtonElement>("button.kb-runsw")!.click(); });
+    for (let i = 0; i < 60 && !q("[data-testid='run-row']"); i++) await settle(50);
+    expect(page()).not.toContain("coming soon"); expect(page()).toContain("The evening simulation has not run for a week.");
+  });
+  it("Settings, Runs lists every side run, the stopped one too; an older database has none and shows the page", async () => {
+    const seeds = [{ key: ["runs"], data: [run] }, { key: ["overview", 7], data: emptyOverview(run) }, { key: ["profileCaps"], data: caps }, { key: ["runProfile", 7], data: { run_id: 7, profile: null } }, { key: ["runProfiles"], data: [] }];
+    await mount(<Settings />, { path: "/settings?s=runs", route: "/settings", ctx: { run, runs: [run], overview: emptyOverview(run) }, seeds: [...seeds, { key: ["sideRuns"], data: SIDES }] } as never); await settle();
+    const rows = all('[aria-label="Side runs"] [data-testid="run-row"]').map((r) => r.textContent);
+    expect(rows[0]).toContain("Ended at its end line on Wed 16 Dec"); expect(rows[1]).toContain("Stopped by you on Thu 10 Dec");
+    await unmount();
+    await mount(<Settings />, { path: "/settings?s=runs", route: "/settings", ctx: { run, runs: [run], overview: emptyOverview(run) }, seeds: [...seeds, { key: ["sideRuns"], data: null }] } as never); await settle();
+    expect(page()).toContain("This run started on"); expect(q('[aria-label="Side runs"]')).toBeNull();
+  });
+  it("its page says what happened, and how far below its peak it closed", async () => {
+    const days = [day("2026-12-15", 10_000, 10_500), day("2026-12-16", 10_500, 7_875)];
+    await mount(<SideRunPage />, { path: "/side/5", route: "/side/:id", seeds: [{ key: ["sideRun", 5], data: { label: "", run: side(), days, positions: [], ledger: [] } }, { key: ["runs"], data: [run] }] }); await settle();
+    expect(page()).toContain("Ended at its end line on Wed 16 Dec, 25.0% below its peak."); expect(page()).not.toContain("has ended");
+  });
+  it("every end has its words", () => {
+    expect([side({ status: "active", end_reason: null }), side({ status: "promoted", end_reason: "made the main run" }), side({ end_reason: null, finished_at: null })].map(sideEnd))
+      .toEqual([null, "Became the main run on Wed 16 Dec", "Ended"]);
+  });
+});
+
+// ---------------------------------------------------------------- R8-APP-2
+const old = paperRun({ id: 3, label: "Old run", status: "ended", started_on: "2026-11-16", ended_on: "2026-12-07" }), now = paperRun({ id: 7, label: "New run", status: "running", started_on: "2026-12-07" });
+const shell = async (path: string, runs = [now, old]) => {
+  Object.assign(net.answers, { runs, overview: emptyOverview(now), health: { now: new Date().toISOString(), heartbeat: [], halts: [], events: [], pending_commands: [], deadman: { armed: true, jobs: [], runs: [] } } });
+  await mount(<Shell />, { path, route: "*", seeds: [{ key: ["runs"], data: runs }]}); await settle(40);
+};
+describe("R8-APP-2: a notification opens the run it is about", () => {
+  it("the address says which; the old pick of this device does not win, and the next start follows the run in progress", async () => {
+    localStorage.setItem("kb.run", "3");
+    await shell("/activity"); expect(document.querySelector("header")!.textContent).toContain("Old run"); await unmount();
+    await shell("/activity?run=7"); expect(document.querySelector("header")!.textContent).toContain("New run"); expect(localStorage.getItem("kb.run")).toBeNull(); await unmount();
+    localStorage.setItem("kb.run", "3");
+    await shell("/activity?run=live"); expect(document.querySelector("header")!.textContent).toContain("New run");
+  });
+  it("one about the run that ended shows that run, and is not kept as the pick", async () => {
+    await shell("/activity?run=3"); expect(document.querySelector("header")!.textContent).toContain("Old run"); expect(localStorage.getItem("kb.run")).toBeNull();
+  });
+  it("a run it does not know, or a text that is no run, changes nothing", async () => {
+    await shell("/activity?run=99"); expect(document.querySelector("header")!.textContent).toContain("New run");
+    expect([runAsked("/activity?run=3", [now, old]), runAsked("?show=orders&run=live", [now, old]), runAsked("?run=", [now, old]), runAsked("/activity", [now, old]), runAsked("?run=x7", [now, old])]).toEqual([{ said: "3", id: 3 }, { said: "live", id: null }, null, null, null]);
+  });
+});
