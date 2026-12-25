@@ -790,8 +790,11 @@ class Bookkeeping:
         gross = c.invested / c.close_equity_venue if c.close_equity_venue > 0 else 0.0
         from kaibot.engine import takeover
 
-        # R2-ENGINE-2: before the day's row, so Supabase never has the close without what a takeover needs with it
-        self.store.event("multi_day_close_state", takeover.close_state(b, str(d.day)), d.run_id)
+        # R2-ENGINE-2: before the day's row, so Supabase never has the close without what a takeover needs with it.
+        # A book that never held a multi-day stock has nothing to say
+        state = takeover.close_state(b, str(d.day))
+        if state["holdings"] or state["sales"]:
+            self.store.event("multi_day_close_state", state, d.run_id)
         self.store.upsert("ledger_day", {
             "run_id": d.run_id, "session": str(d.day), "start_equity": round(c.start_equity, 2),
             "close_equity": round(c.close_equity, 2), "close_equity_venue": round(c.close_equity_venue, 2),

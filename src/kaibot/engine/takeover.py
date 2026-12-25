@@ -102,11 +102,16 @@ def _f(x) -> float:
 
 
 def close_state(b: Book, session: str) -> dict:
-    """R2-ENGINE-2: what the ledger rows of a close do not hold and the owner's own exits and limits need."""
+    """R2-ENGINE-2: what the ledger rows of a close do not hold and the owner's own exits and limits need.
+    Of the multi-day rules only: the retired intraday rules have neither."""
+    from kaibot.engine.failsafe import is_multi_day, multi_day_names
+
+    names = multi_day_names()
     return {"session": session, "holdings": [
         {"strategy": s.strategy, "symbol": s.symbol, "realized": s.realized,
          **{k: v for k, v in (("parts", s.parts), ("origin", s.origin), ("moved", s.moved)) if v}}
-        for s in b.sleeves.values()], "sales": [list(x) for x in b.sold]}
+        for s in b.sleeves.values() if is_multi_day(s.strategy, names)], "sales": [
+            list(x) for x in b.sold if is_multi_day(x[0], names)]}
 
 
 def _fills(events: Iterable[Mapping], rid: int) -> list[dict]:
