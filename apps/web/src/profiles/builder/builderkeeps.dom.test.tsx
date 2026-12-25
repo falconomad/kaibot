@@ -256,3 +256,30 @@ it("a rule saved after some steps: one Back leaves it, and the page before the b
   await doing(() => goBack()); await settle(10);
   expect(at).toBe("/profiles/custom/9");
 });
+
+// R3-APP-8: two tabs on one unfinished rule
+const inTab2 = async (over: object) => { const d = draftOf("x")!; await doing(() => { localStorage.setItem("kb.builder.drafts.v1", JSON.stringify([{ ...d, ...over, at: "tab 2" }])); window.dispatchEvent(new StorageEvent("storage", { key: "kb.builder.drafts.v1" })); }); await settle(10); };
+const pot = () => draftOf("x")?.settings.max_name_pct, OTHER = /^Use the other tab/, SEEN = "This rule was changed in another tab.";
+it("another tab changes a rule that has no changes of this one: taken over, and Next leaves it alone", async () => {
+  await open("/profiles/custom?d=x&s=size"); await click(button(/^Next/));
+  await inTab2({ settings: { max_name_pct: 7 }, name: "Tab two" });
+  expect(text()).not.toContain(SEEN);
+  await click(button(/^Next/)); expect(pot()).toBe(7); expect(draftOf("x")?.name).toBe("Tab two");
+  await click(button(/^Skip to review/)); expect(q<HTMLInputElement>('input[type="text"]')!.value).toBe("Tab two");
+  await inTab2({ settings: { max_name_pct: 6 }, name: null }); await click(button(/^Back$/)); expect(pot()).toBe(6); // again and again
+});
+it("both tabs changed it: said, a step puts nothing back, and she chooses", async () => {
+  await open(NEW); await type(q('input[type="text"]'), "Mine");
+  await inTab2({ settings: { max_name_pct: 7 }, name: "Tab two" });
+  expect(text()).toContain(SEEN);
+  await click(button(/^Back$/)); expect([pot(), draftOf("x")?.name]).toEqual([7, "Tab two"]); expect(text()).toContain(SEEN);
+  await click(button(OTHER)); expect(text()).not.toContain(SEEN); expect([pot(), draftOf("x")?.name]).toEqual([7, "Tab two"]);
+  await click(button(/^Next/)); expect(q<HTMLInputElement>('input[type="text"]')!.value).toBe("Tab two"); expect(pot()).toBe(7);
+});
+it("both tabs changed it, and she goes on here: a change, and a save, put this tab's in its place", async () => {
+  await open(NEW); await type(q('input[type="text"]'), "Mine");
+  await inTab2({ settings: { max_name_pct: 7 } });
+  await type(q('input[type="text"]'), "Mine 2"); expect(pot()).toBeUndefined(); expect(draftOf("x")?.name).toBe("Mine 2"); expect(text()).not.toContain(SEEN);
+  await inTab2({ settings: { max_name_pct: 7 } }); expect(text()).toContain(SEEN);
+  await save(); expect(db.saves[0].p_name).toBe("Mine 2"); expect(db.saves[0].p_settings.max_name_pct).not.toBe(7);
+});
