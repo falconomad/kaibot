@@ -103,7 +103,10 @@ class _Http:
         """One request, retried on no answer, a 5xx or a 429 within the deadline. Every failure is an
         `AlpacaError` (a `BrokerError`): #1595 R6-10, a 2xx body that is not JSON (a proxy or captive-portal page),
         a raw `OSError` (a reset connection) and an `http.client` read error are "no answer" (status 0), retried as
-        a timeout is. #1595 R6-11: a position's DELETE (`close_position`) is sent once: a retry after a lost answer
+        a timeout is. R5-ENGINE-1: so is a GET answered 200 with a blank body or `null` (an empty list or object is an
+        answer), and R5-ENGINE-2: an error whose body is cut (a cut "this order exists" would read as a refusal). A
+        repeated order carries the same client order id, so the venue never takes two.
+        #1595 R6-11: a position's DELETE (`close_position`) is sent once: a retry after a lost answer
         reads 404, which would say "nothing held" for a close that happened."""
         retry = not (method == "DELETE" and "/v2/positions/" in url)
         if params:
@@ -145,14 +148,21 @@ class _Http:
                 sent = True
                 with self._open(req, timeout=min(self.timeout_s, self._left(end, wall_end))) as r:
                     raw = r.read()
-                    return json.loads(raw) if raw else None
+                    ans = json.loads(raw) if raw else None
+                    if ans is None and not write:
+                        raise ValueError("a blank answer")
+                    return ans
             except urllib.error.HTTPError as e:
-                text = e.read().decode(errors="replace")
-                if (e.code < 500 and e.code != 429) or (e.code == 429 and names_client_order_id(text)):
+                try:
+                    text = e.read().decode(errors="replace")
+                except (OSError, http.client.HTTPException):
+                    text = None
+                if text is not None and (e.code < 500 and e.code != 429
+                                         or e.code == 429 and names_client_order_id(text)):
                     # fuzz 49018996752: a 429 whose body names the client order id is the venue's word that the
                     # order exists: raised with its body at once, never retried into "giving up ... 429" (not taken)
                     raise AlpacaError(e.code, text) from None
-                only_429 = e.code == 429 and (attempt == 0 or only_429)
+                only_429 = text is not None and e.code == 429 and (attempt == 0 or only_429)
                 if self._left(end, wall_end) - delay < MIN_ATTEMPT_S:
                     break
                 if e.code == 429:
@@ -191,8 +201,21 @@ class AlpacaPaper(BrokerBase):
     def _t(self, method, path, params=None, body=None):
         return self.http.call(method, f"{self.base}{path}", params, body)
 
+    def _get(self, path: str, params: dict | None, kind: type):
+        """R5-ENGINE-1: a GET whose 200 answer is not what the path gives (an error object for a list or an account)
+        is no answer: status 0, as a lost one. One blank account was read as restricted: a page to the owner and no
+        buy for the whole session (seed 607). `_answer`: the same for an order placed or replaced or a position
+        closed: not sent again, looked up as after a lost answer."""
+        return self._answer(self._t("GET", path, params), f"GET {path}", kind)
+
+    @staticmethod
+    def _answer(ans, what: str, kind: type):
+        if not isinstance(ans, kind) or (kind is dict and (not ans or "message" in ans)):  # `message`: Alpaca's errors
+            raise AlpacaError(0, f"no usable answer on {what}: {json.dumps(ans)[:200]}")
+        return ans
+
     def account(self) -> dict:
-        return self._t("GET", "/v2/account")
+        return self._get("/v2/account", None, dict)
 
     def activities(self, after: datetime | None = None, types: tuple[str, ...] = ("FILL",)) -> list[dict]:
         """Account activities, oldest first (GET /v2/account/activities, 100 a page). Fills: the order manager
@@ -207,7 +230,7 @@ class AlpacaPaper(BrokerBase):
         if after is not None:
             params["after"] = after.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         for _ in range(ACTIVITY_MAX_PAGES):
-            rows = self._t("GET", "/v2/account/activities", dict(params)) or []
+            rows = self._get("/v2/account/activities", dict(params), list)
             out.extend(rows)
             if len(rows) < ACTIVITY_PAGE:
                 break
@@ -219,33 +242,33 @@ class AlpacaPaper(BrokerBase):
         return out
 
     def clock(self) -> dict:
-        return self._t("GET", "/v2/clock")
+        return self._get("/v2/clock", None, dict)
 
     def calendar(self, day: str) -> dict | None:
-        rows = self._t("GET", "/v2/calendar", {"start": day, "end": day})
+        rows = self._get("/v2/calendar", {"start": day, "end": day}, list)
         return rows[0] if rows else None
 
     def asset(self, symbol: str) -> dict | None:
         """Read-only asset record (S68): is this ticker listed and tradable at the broker? None when unknown."""
         try:
-            return self._t("GET", f"/v2/assets/{symbol}")
+            return self._get(f"/v2/assets/{symbol}", None, dict)
         except AlpacaError as e:
             if e.status == 404:
                 return None
             raise
 
     def positions(self) -> dict[str, dict]:
-        return {p["symbol"]: p for p in self._t("GET", "/v2/positions")}
+        return {p["symbol"]: p for p in self._get("/v2/positions", None, list)}
 
     def open_orders(self) -> list[dict]:
-        return self._t("GET", "/v2/orders", {"status": "open", "nested": "true", "limit": 500})
+        return self._get("/v2/orders", {"status": "open", "nested": "true", "limit": 500}, list)
 
     def order(self, order_id: str) -> dict:
-        return self._t("GET", f"/v2/orders/{order_id}", {"nested": "true"})
+        return self._get(f"/v2/orders/{order_id}", {"nested": "true"}, dict)
 
     def order_by_client_id(self, coid: str) -> dict | None:
         try:
-            return self._t("GET", "/v2/orders:by_client_order_id", {"client_order_id": coid, "nested": "true"})
+            return self._get("/v2/orders:by_client_order_id", {"client_order_id": coid, "nested": "true"}, dict)
         except AlpacaError as e:
             if e.status == 404:
                 return None
@@ -262,7 +285,7 @@ class AlpacaPaper(BrokerBase):
         if why:
             raise AlpacaError(422, json.dumps({"message": why, "source": "kaibot: refused before sending"}))
         try:
-            return self._t("POST", "/v2/orders", body=order.body())
+            return self._answer(self._t("POST", "/v2/orders", body=order.body()), "POST /v2/orders", dict)
         except AlpacaError as e:
             if names_client_order_id(e.body):  # the duplicate, under any status (fuzz 49018996752; was 422 only)
                 existing = self.order_by_client_id(order.client_order_id)
@@ -286,7 +309,7 @@ class AlpacaPaper(BrokerBase):
             body["stop_price"] = f"{stop_price:.2f}"
         if client_order_id:
             body["client_order_id"] = client_order_id
-        return self._t("PATCH", f"/v2/orders/{order_id}", body=body)
+        return self._answer(self._t("PATCH", f"/v2/orders/{order_id}", body=body), f"PATCH /v2/orders/{order_id}", dict)
 
     def cancel(self, order_id: str) -> None:
         try:
@@ -321,7 +344,7 @@ class AlpacaPaper(BrokerBase):
                 raise AlpacaError(409, f"close {symbol}: cancel not confirmed after {polls * poll_s:g} s ({ids})")
             self.http._sleep(poll_s)
         try:  # #1595 R6-11: sent once; a lost answer is status 0 (the caller reads orders and positions)
-            return self._t("DELETE", f"/v2/positions/{symbol}")
+            return self._answer(self._t("DELETE", f"/v2/positions/{symbol}"), f"DELETE /v2/positions/{symbol}", dict)
         except AlpacaError as e:
             if e.status == 404:
                 return None
