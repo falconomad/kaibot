@@ -4,6 +4,7 @@ import { money } from "../../lib/fmt";
 import type { Capabilities, Settings } from "../custom/contract";
 import { fieldMap, levelOf, onValue } from "../custom/model";
 import { count, fromSettings, type ListRef } from "../custom/universe";
+import { topOf } from "./example";
 import { CHECKS, checkOn, checksNeeded, checksOn } from "./model";
 
 export const n = (v: unknown) => (typeof v === "number" ? v : null);
@@ -64,7 +65,7 @@ export const CURVE = (() => {
 /** Every stock from best to worst: where it buys, where it still keeps (shares of 1), and that in words. */
 export function band(eff: Settings, of: number) {
   const enter = n(eff.enter_top_pct) ?? 20, exit = Math.max(enter, n(eff.exit_top_pct) ?? 20);
-  return { enter: enter / 100, exit: exit / 100, say: `About ${Math.round((of * enter) / 100)} of ${of} are good enough to buy.` };
+  return { enter: enter / 100, exit: exit / 100, say: `About ${topOf(enter, of)} of ${of} are good enough to buy.` };
 }
 
 export interface BarRow { name: string; value: string; share: number; tone: string }
@@ -83,7 +84,7 @@ const PASS: Record<string, number> = { check_price_min: 0.98, check_traded_min: 
 /** What the checks leave of the stocks (example numbers). */
 export function checkRows(eff: Settings, of: number): BarRow[] {
   const one = CHECKS.filter((k) => checkOn(eff, k)).reduce((p, k) => p * PASS[k], 1);
-  const pass = checksNeeded(eff) === checksOn(eff) ? one : Math.min(1, one * (eff.checks_needed === "any_3" ? 1.6 : 1.25)), left = Math.round(of * pass), buy = Math.round((left * Number(eff.enter_top_pct ?? 20)) / 100);
+  const pass = checksNeeded(eff) === checksOn(eff) ? one : Math.min(1, one * (eff.checks_needed === "any_3" ? 1.6 : 1.25)), left = Math.round(of * pass), buy = topOf(eff.enter_top_pct ?? 20, left);
   return [{ name: "In your stocks", value: String(of), share: 100, tone: "h" }, { name: "Pass the checks", value: String(left), share: (left / of) * 100, tone: "h" }, { name: "Good enough to buy", value: String(buy), share: (buy / of) * 100, tone: "h" }];
 }
 

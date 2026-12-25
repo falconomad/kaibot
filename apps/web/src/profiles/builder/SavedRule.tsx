@@ -89,7 +89,7 @@ function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
       </div>
       <div className="bld-cols">
         <div><PastTest caps={caps} id={p.id} version={p.version} /><TestCurve caps={caps} id={p.id} version={p.version} /><Card title="What this rule does"><StepRows words={words} /></Card></div>
-        <div><Would eff={eff} lists={lists} wide={wide} title="Could hold" />{versions}{remove}</div>
+        <div><Would eff={eff} lists={lists} wide={wide} hold />{versions}{remove}</div>
       </div>
       <Sheet open={start} onClose={() => setStart(false)} title="Start on paper"><StartCustom id={p.id} version={p.version} dirty={!!draft} /></Sheet>
       <Sheet open={!!ask} onClose={() => setAsk(null)} title={GO_BACK.title(ask?.version ?? 0)}>

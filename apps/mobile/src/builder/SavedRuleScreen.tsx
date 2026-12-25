@@ -55,7 +55,7 @@ function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
       <PastTest caps={caps} id={p.id} version={p.version} />
       {curve && <Card title={CURVE_TITLE}><ResultChart series={curve} /></Card>}
       <Card title="What this rule does"><StepRows words={words} /></Card>
-      <Would eff={eff} lists={lists} title="Could hold" />
+      <Would eff={eff} lists={lists} hold />
       <Card title="Earlier versions">
         {earlier.length ? <Lined pad={t.space[2]}>{earlier.map((v, i) => (
           <View key={v.version} style={{ flexDirection: "row", alignItems: "center", gap: t.space[3] }}><Mark d={ICONS.doc} />
