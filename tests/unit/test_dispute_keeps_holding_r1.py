@@ -10,8 +10,10 @@ import pytest
 import test_live_daily as T
 from test_d6_2_held_split_suspect import _H, I0, KD, S
 from test_dispute_in_view_r1 import dispute
+from test_profile_rules import prof
 
 from kaibot.engine import daily_report as dr
+from kaibot.engine import profile_rules as pr
 from kaibot.engine.daily import DailyData
 
 STOP = replace(S, stop_loss=0.02)
@@ -72,3 +74,20 @@ def test_the_owners_stop_loss_still_sells_a_stock_in_dispute(tmp_path, monkeypat
     assert sym in dec["target"]["features"]["kept_as_is"] and dec["exits"] == {sym: "stop_loss"}
     assert "not_judged" not in dec
     assert (sym, "sell") in h.orders_on(full.day(KD + 1)) and sym not in h.account.held(STOP.name)
+
+
+def test_a_stock_in_dispute_the_owner_put_on_the_never_hold_list_is_sold(tmp_path, monkeypatch):
+    """NO-3 (audit loop): it was kept for the dispute, for as long as that lasted."""
+    first, full = _run(tmp_path / "a", monkeypatch)
+    sym, day = first.decision(full.day(KD))["target"]["features"]["keep"][0], full.day(KD)
+    build, never = _H.build, prof({"universe_exclude": [sym]})
+
+    def built(self):
+        build(self)
+        self.live.profile_view = lambda d: d if d.dates[-1].astype(object) < day else pr.profile_view(never, d)
+
+    monkeypatch.setattr(_H, "build", built)
+    h, _ = _run(tmp_path / "b", monkeypatch, sym)
+    target = h.decision(day)["target"]
+    assert sym in dict(target["sell"]) and "kept_as_is" not in target["features"]
+    assert (sym, "sell") in h.orders_on(full.day(KD + 1)) and sym not in h.account.held(S.name)
