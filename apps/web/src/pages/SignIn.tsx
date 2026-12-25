@@ -15,6 +15,8 @@ import { codeError, plainError } from "../lib/errorwords";
 
 // #481: the installed app signs in with the code from the email; since M-3 (#1230) a browser tab offers it too. On demand.
 const CodeEntry = lazyPage(() => import("../pwa/CodeEntry"), (m) => m.default);
+// two small links must never cost the form: without their file (offline, a dropped request) there are none
+const LegalLinks = lazyPage(() => import("../components/LegalLinks").catch(() => ({ default: () => null })), (m) => m.default);
 /** M-3 (#1230): the link signs in only in the browser that asked for it (PKCE); a mail app may open it elsewhere. */
 const TAB_NOTE = "Open the link in this same browser, or type the code from the email here. A link opened in another browser or in your mail app can't sign you in.";
 
@@ -84,6 +86,7 @@ export function SignIn() {
             <p className="muted" style={{ margin: 0, fontSize: "var(--t-cap)" }}>Got an invite? <a href="/register">Register with your code</a>.</p>
           </>
         )}
+        <Suspense><LegalLinks /></Suspense>
       </form>
     </div>
   );

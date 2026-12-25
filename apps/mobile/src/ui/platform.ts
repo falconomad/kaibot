@@ -3,10 +3,12 @@ import * as Haptics from "expo-haptics";
 import { useFocusEffect, useNavigation } from "expo-router";
 import { useCallback, useEffect, useRef } from "react";
 import { useWhileOpen } from "@kaibot/shared/profiles/useStart";
-import { BackHandler, Platform, type TextStyle, type ViewStyle } from "react-native";
+import { AccessibilityInfo, BackHandler, Platform, type TextStyle, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export const android = Platform.OS === "android";
+/** Which app this is, for the record of an agreement (migration 0122). */
+export const app = android ? "android" as const : "ios" as const;
 
 /** Android pads a line of text for accents above and below, so it sits lower than on the web and on an iPhone. */
 export const fontBox: TextStyle = android ? { includeFontPadding: false, textAlignVertical: "center" } : {};
@@ -57,6 +59,11 @@ export function useWhenShown<A extends unknown[]>(go: (...a: A) => void) {
   const page = useNavigation(), run = useRef(useWhileOpen(go)), held = useRef<A | null>(null);
   useFocusEffect(useCallback(() => { const a = held.current; held.current = null; if (a) run.current(...a); }, []));
   return (...a: A) => { if (page.isFocused()) run.current(...a); else held.current = a; };
+}
+
+/** Says `words` on an iPhone, a moment after the screen has settled: VoiceOver has no live regions. Android's are read by themselves. */
+export function useSaid(words: string | null) {
+  useEffect(() => { if (android || !words) return; const id = setTimeout(() => AccessibilityInfo.announceForAccessibility(words), 600); return () => clearTimeout(id); }, [words]);
 }
 
 /** A short buzz: `tick` (a slider's stop, a segment), `toggle`, `lock` (a hold that completed), `warn` (a refusal). A phone

@@ -3,10 +3,12 @@
 import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 
-export async function shareCsv(name: string, body: string): Promise<void> {
+async function share(name: string, body: string, mimeType: string, UTI: string): Promise<void> {
   if (!(await Sharing.isAvailableAsync())) throw new Error("this phone cannot share files");
   const f = new File(Paths.cache, name);
   f.create({ overwrite: true });
   f.write(body);
-  await Sharing.shareAsync(f.uri, { mimeType: "text/csv", UTI: "public.comma-separated-values-text", dialogTitle: name });
+  await Sharing.shareAsync(f.uri, { mimeType, UTI, dialogTitle: name });
 }
+export const shareCsv = (name: string, body: string) => share(name, body, "text/csv", "public.comma-separated-values-text");
+export const shareText = (name: string, body: string) => share(name, body, "text/plain", "public.plain-text");
