@@ -4,6 +4,7 @@ import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mount, reducedMotionOn, unmount } from "./a11y/dom";
 import { nextAction, shortNext } from "./lib/nextaction";
+import { pct } from "./lib/fmt";
 import { Tape } from "./pages/Activity";
 import { ctxFor, emptyOverview, paperRun } from "./pages/testkit";
 
@@ -31,4 +32,8 @@ it("R6-APP-1: Home and Safety do not promise orders for a decision that may need
   const text = nextAction({ run: { kind: "paper", status: "running" }, engine: { live: true, asleep: false }, now: Date.parse("2026-12-30T10:00:00Z"), tz: "Europe/Berlin", calendar: null,
     detail: { multi_day: { book: "open", rules: { trend_momentum: { standing: { state: "due", fill_session: "2026-12-30" } } } } } });
   expect(text).toBe("Next: any orders go out today at 15:50 ET (21:50 your time)"); expect(shortNext(text!)).toBe("Next: any orders go out today, 21:50");
+});
+
+it("small remark: a move that rounds to zero has no sign", () => {
+  expect([pct(0.004), pct(-0.004), pct(-0.04, 1), pct(0.05, 1), pct(-1.2)]).toEqual(["0.00%", "0.00%", "0.0%", "+0.1%", "−1.20%"]);
 });

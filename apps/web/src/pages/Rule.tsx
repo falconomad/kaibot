@@ -210,7 +210,7 @@ function LevelCard({ run, overview, fall, endPct, own, halted, offline, nextOpen
       )}
       {offline && !step && <p className="muted" style={{ fontSize: "var(--t-sm)" }}>{NAME} is not running now; a change is picked up when it is back.</p>}
       {pending && !sent && <p className="muted" style={{ fontSize: "var(--t-cap)" }}>Waiting for the engine: {commandText("set_level")}</p>}
-      <LevelSheet open={open} onClose={() => setOpen(false)} current={plan.next?.level ?? current} pot={pot} fall={fall} own={own}
+      <LevelSheet open={open} onClose={() => setOpen(false)} current={plan.next?.level ?? current} scheduled={!!plan.next} pot={pot} fall={fall} own={own}
         from={levelFrom(serverNow(), nextOpen)} sending={cmd.isPending} error={failed}
         onConfirm={(lv) => { if (!cmd.isPending) cmd.mutate(lv); }} />
     </>
@@ -223,8 +223,8 @@ function UndoButton({ onAsk }: { onAsk: () => void }) {
 
 /** R2: three levels, the current one marked; the confirm button stays off until another level is chosen and names the
  *  change and its date. An arrow key only moves the choice: nothing is sent without the button. */
-export function LevelSheet({ open, onClose, current, pot, fall, own, from, sending, error, onConfirm }: { open: boolean; onClose: () => void;
-  current: Level; pot: number | null; fall: number | null; own?: OwnLimits; from: string; sending: boolean; error: string | null; onConfirm: (l: Level) => void }) {
+export function LevelSheet({ open, onClose, current, scheduled = false, pot, fall, own, from, sending, error, onConfirm }: { open: boolean; onClose: () => void;
+  current: Level; /** `current` is not in force yet: it starts with the next session */ scheduled?: boolean; pot: number | null; fall: number | null; own?: OwnLimits; from: string; sending: boolean; error: string | null; onConfirm: (l: Level) => void }) {
   const [choice, setChoice] = useState<Level>(current);
   useEffect(() => { if (open) setChoice(current); }, [open, current]);
   const changed = choice !== current;
@@ -245,7 +245,7 @@ export function LevelSheet({ open, onClose, current, pot, fall, own, from, sendi
                 <input type="radio" name="level" value={lv} checked={choice === lv} onChange={() => setChoice(lv)}
                   data-autofocus={lv === current ? "" : undefined} />
                 <span className="rule-level-text">
-                  <span className="rule-level-title"><b>{levelName(lv)}</b>{lv === current && <span className="tag info">Current</span>}</span>
+                  <span className="rule-level-title"><b>{levelName(lv)}</b>{lv === current && <span className="tag info">{scheduled ? "Scheduled" : "Current"}</span>}</span>
                   <span className="muted">{a}</span><span className="muted">{b}</span>
                 </span>
               </label>

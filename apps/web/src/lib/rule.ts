@@ -162,7 +162,7 @@ export type ReceiptStep = "sent" | "applied" | "offline" | "not_applied";
 export const NOT_APPLIED_AFTER_MS = 60_000;
 export function receiptText(step: ReceiptStep, at: string, scheduled: string | null): string {
   if (step === "applied") return `Done at ${at}.${scheduled ? ` ${scheduled}.` : ""}`;
-  if (step === "not_applied") return `Sent at ${at}, but not applied: ${NAME} took it off the queue without changing the level. Look at Safety's log, or try again.`;
+  if (step === "not_applied") return `Sent at ${at}, but the run is not at that level: ${NAME} refused it, or another change came after it. The level shown here counts. Choose again if you want another.`;
   if (step === "offline") return `Sent at ${at}. ${NAME} is not running; it picks this up when it is back.`;
   return `Sent at ${at}. Waiting for ${NAME} to pick it up.`;
 }

@@ -135,7 +135,7 @@ function LevelCard({ run, overview, fall, endPct, own, halted, offline, nextOpen
       )}
       {offline && !step && <Note>{`${NAME} is not running now; a change is picked up when it is back.`}</Note>}
       {pending && !sent && <T size="cap" tone="text2">{`Waiting for the engine: ${commandText("set_level")}`}</T>}
-      <LevelSheet open={open} onClose={() => setOpen(false)} current={plan.next?.level ?? current} pot={pot} fall={fall} own={own} from={levelFrom(serverNow(), nextOpen)} sending={cmd.isPending} error={failed} onConfirm={(lv) => { if (!cmd.isPending) cmd.mutate(lv); }} />
+      <LevelSheet open={open} onClose={() => setOpen(false)} current={plan.next?.level ?? current} scheduled={!!plan.next} pot={pot} fall={fall} own={own} from={levelFrom(serverNow(), nextOpen)} sending={cmd.isPending} error={failed} onConfirm={(lv) => { if (!cmd.isPending) cmd.mutate(lv); }} />
       {plan.next && <Sheet open={undo} onClose={() => setUndo(false)} title="Undo the level change" busy={cmd.isPending}>
         <T>{`Keep ${levelName(current)} after all? The change to ${levelName(plan.next.level)} is not made.`}</T>
         {failed && <Alert>{failed}</Alert>}
@@ -147,7 +147,7 @@ function LevelCard({ run, overview, fall, endPct, own, halted, offline, nextOpen
 
 /** R2: three levels, the current one marked. The button stays off until another level is chosen and names the change and its
  *  date; choosing sends nothing. */
-export function LevelSheet({ open, onClose, current, pot, fall, own, from, sending, error, onConfirm }: { open: boolean; onClose: () => void; current: Level; pot: number | null; fall: number | null; own?: OwnLimits; from: string; sending: boolean; error: string | null; onConfirm: (l: Level) => void }) {
+export function LevelSheet({ open, onClose, current, scheduled = false, pot, fall, own, from, sending, error, onConfirm }: { open: boolean; onClose: () => void; current: Level; /** `current` is not in force yet: it starts with the next session */ scheduled?: boolean; pot: number | null; fall: number | null; own?: OwnLimits; from: string; sending: boolean; error: string | null; onConfirm: (l: Level) => void }) {
   const t = useTheme(), [choice, setChoice] = useState<Level>(current), key = `${open}${current}`, [was, setWas] = useState(key);
   if (key !== was) { setWas(key); if (open) setChoice(current); }
   const changed = choice !== current, note = changed ? endLineNote(fall, choice, own) : null, ends = changed && endsRule(fall, choice, own), when = dateWord(from);
@@ -160,10 +160,10 @@ export function LevelSheet({ open, onClose, current, pot, fall, own, from, sendi
         {LEVEL_ORDER.map((lv) => {
           const [a, b] = levelOptionLines(lv, pot, own), on = choice === lv;
           return (
-            <Press key={lv} scale={0.98} accessibilityRole="radio" accessibilityState={{ selected: on, checked: on }} accessibilityLabel={`${levelName(lv)}${lv === current ? ", Current" : ""}. ${a} ${b}`} onPress={() => { if (!on) buzz("tick"); setChoice(lv); }}
+            <Press key={lv} scale={0.98} accessibilityRole="radio" accessibilityState={{ selected: on, checked: on }} accessibilityLabel={`${levelName(lv)}${lv === current ? scheduled ? ", Scheduled" : ", Current" : ""}. ${a} ${b}`} onPress={() => { if (!on) buzz("tick"); setChoice(lv); }}
               style={{ flexDirection: "row", gap: t.space[3], minHeight: t.size.row, padding: t.space[3], borderWidth: on ? 2 : 1, margin: on ? 0 : 1, borderColor: on ? t.c.text : t.c.line, borderRadius: t.radius.row }}>
               <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: on ? t.c.text : t.c.control, alignItems: "center", justifyContent: "center", marginTop: 2 }}>{on && <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: t.c.text }} />}</View>
-              <View style={{ flex: 1, gap: 2 }}><View style={{ flexDirection: "row", alignItems: "center", gap: t.space[2] }}><T weight="600">{levelName(lv)}</T>{lv === current && <Tag tone="blue">Current</Tag>}</View><Note>{a}</Note><Note>{b}</Note></View>
+              <View style={{ flex: 1, gap: 2 }}><View style={{ flexDirection: "row", alignItems: "center", gap: t.space[2] }}><T weight="600">{levelName(lv)}</T>{lv === current && <Tag tone="blue">{scheduled ? "Scheduled" : "Current"}</Tag>}</View><Note>{a}</Note><Note>{b}</Note></View>
             </Press>
           );
         })}
