@@ -380,6 +380,7 @@ def builder_sizing(builder: PortfolioBuilder, tl: TargetList, held: Mapping[str,
     on a split day): there the harness sizes the per-name cap on the carried close and the builder on the mark."""
     k, name = i - 1, tl.strategy
     still = set(tl.features.get("runs_on") or ())  # what a part sale left: no ATR, so the builder keeps it as it is
+    as_is = still | set(tl.features.get("kept_as_is") or ())  # #1523: kept as held: never resized (side runs too)
     reasons = {s: pending.get(s, r) for s, r in tl.features.get("sell", {}).items()}
     reasons.update({s: r for s, r in pending.items() if s in held and s not in reasons})
     weights = {s: w for s, w in tl.weights.items() if s not in pending}
@@ -395,7 +396,7 @@ def builder_sizing(builder: PortfolioBuilder, tl: TargetList, held: Mapping[str,
             last = float(held[s][1])
             if math.isfinite(px) and px != last:
                 gaps.append(s)
-            market[s] = Instrument(last, atr if math.isfinite(px) and s not in still else math.nan, data.sector.get(s),
+            market[s] = Instrument(last, atr if math.isfinite(px) and s not in as_is else math.nan, data.sector.get(s),
                                    adv20=float(data.adv[k, j]))
         else:  # the harness refuses an entry without the previous close or a 14-session ATR, after sizing it
             a14 = data.atr14[k, j]

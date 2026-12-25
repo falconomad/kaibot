@@ -70,6 +70,13 @@ def kept_held(tl: TargetList | None, kept: Mapping[str, str]) -> TargetList | No
     return replace(tl, weights=weights, features={**tl.features, "keep": keep, "buy": buy, "kept_as_is": dict(kept)})
 
 
+def held_in_doubt(data, held: Collection[str]) -> dict[str, str]:
+    """R1-QUANT-1: the held names whose split is in dispute (`data.notes["in_doubt"]`, symbol -> why), which the ranking
+    leaves out: kept as they are (`kept_held`). Their prices are good, so the owner's own exits still judge them. One
+    that failed the price check too is not here (`data.dropped`). The live path and the side runs both read this."""
+    return {s: w for s, w in (data.notes.get("in_doubt") or {}).items() if s in held and s not in data.dropped}
+
+
 def target_from_json(d: dict | None) -> TargetList | None:
     if d is None:
         return None

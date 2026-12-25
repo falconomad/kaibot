@@ -188,6 +188,7 @@ from kaibot.engine.daily_engine import (  # noqa: F401  (also re-exported: calle
 )
 from kaibot.engine.daily_records import (  # noqa: F401  (also re-exported: callers and tests read them here)
     decided_sales,
+    held_in_doubt,
     kept_held,
     last_evening,
     sold_outside,
@@ -1431,7 +1432,7 @@ class LiveDaily:
             # sessions, so a held stock's real fall of a split's size cost the week's rebalance
             # R1-QUANT-1: so is a held stock whose split is in dispute (`in_doubt`), which the ranking leaves out. Its
             # prices are good, so the owner's own exits still judge it (`lots` below)
-            doubt = {s: w for s, w in (data.notes.get("in_doubt") or {}).items() if s in held and s not in data.dropped}
+            doubt = held_in_doubt(data, held)
             kept_as_is = {s: w for s, w in sorted({**data.dropped, **doubt}.items()) if s in held}
             if kept_as_is:
                 self.event("multi_day_held_kept", {"strategy": r.name, "session": str(closed),
