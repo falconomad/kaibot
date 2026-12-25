@@ -4,7 +4,8 @@ sends goes through it, whatever created it; it never decides what to trade, only
 One record per logical order, keyed by its client order id (deterministic: `client_order_id`). Its state is a
 pure fold over the local journal (engine/journal.py), so a restart rebuilds it exactly:
 
-    om_intent  {coid, strategy, symbol, side, qty, type, tif, limit, stop, purpose, session, meta}  BEFORE the call
+    om_intent  {coid, strategy, symbol, side, qty, type, tif, limit, stop, purpose, session, meta, run_id}  BEFORE
+               the call
     om_terms   {coid, qty?, stop?, limit?}                       the new terms of a replace the venue accepted
     om_state   {coid, state, order_id?, venue?, cum?, avg?, reason?, ids?, client_id?}              every transition
                (the first one after a submit also: sent, answered; measurements, not folded)
@@ -201,6 +202,7 @@ class OrderRecord:
     expires_at: str | None = None
     client_ids: list[str] = field(default_factory=list)  # the client ids replaces gave it, oldest first (#197)
     waived: float = 0.0  # #529: filled shares the owner accepted without a booking (no longer "unbooked")
+    run_id: int | None = None  # the run that sent it, whole (the client id cuts it); None: journalled before this
 
     @property
     def open(self) -> bool:
@@ -235,12 +237,13 @@ class Fill:
     run_id: int | None = None  # audit 6, E16-6: the run whose order this is (`run_of`), the ledger's book for it
 
 
+RUN_TAG_MAX = 12
 _RUN_TAG = re.compile(r"kb([A-Za-z0-9_.]*)-")
 
 
 def run_tag(run) -> str:
     """The run's part of its client order ids (`client_order_id`: at most 12 characters of the run id)."""
-    return re.sub(r"[^A-Za-z0-9_.]", "", str(run))[:12]
+    return re.sub(r"[^A-Za-z0-9_.]", "", str(run))[:RUN_TAG_MAX]
 
 
 def run_of(coid: str | None) -> str | None:
@@ -536,7 +539,8 @@ class OrderManager:
             "coid": coid, "strategy": strategy, "symbol": req.symbol, "side": req.side, "qty": req.qty,
             "type": req.type, "tif": req.time_in_force, "limit": req.limit_price, "stop": req.stop_price,
             "order_class": req.order_class, "take_profit": req.take_profit, "stop_loss": req.stop_loss,
-            "purpose": purpose, "session": session, "meta": dict(meta or {}), "created": self.now().isoformat()})
+            "purpose": purpose, "session": session, "meta": dict(meta or {}), "created": self.now().isoformat(),
+            "run_id": self._own_run(coid)})
         r = self.orders[coid]
         try:
             o = self._call(r, req)
@@ -659,7 +663,7 @@ class OrderManager:
             "type": o.get("type") or "stop", "tif": o.get("time_in_force") or "gtc",
             "limit": _num(o.get("limit_price")), "stop": _num(o.get("stop_price")), "purpose": purpose,
             "session": session, "meta": {**(meta or {}), "adopted": True},
-            "created": o.get("created_at") or self.now().isoformat()})
+            "created": o.get("created_at") or self.now().isoformat(), "run_id": self._own_run(coid)})
         r = self.orders[coid]
         self._adopt(r, o)
         return r
@@ -1028,24 +1032,35 @@ class OrderManager:
                 self._poll(r)
         return fills
 
+    def _own_run(self, coid: str) -> int | None:
+        """This manager's run for the order's `om_intent`; None when the client id names another run."""
+        return self.run_id if run_of(coid) in (None, run_tag(self.run_id)) else None
+
     def fill_run(self, r: OrderRecord) -> int | None:
-        """Audit 6, E16-6 (#1590) / E26-1 (#1533): the run a fill of `r` is booked to: the run its client id names
-        (an order an ended run sent is that run's, also when its activity comes after a new run began; the run is
-        found by its `run` entry in the journal), else this manager's run. None for a manager without a run
-        (research: `om_fill`)."""
+        """Audit 6, E16-6 (#1590) / E26-1 (#1533): the run a fill of `r` is booked to: the run that sent the order,
+        also when its activity comes after a new run began. It is the run its `om_intent` names. An order journalled
+        before that says it only in its client id, which keeps 12 of a live run id's 16 digits, so runs of one
+        journal share them: then it is the run whose `run` entry stood last before the order's. Else this manager's
+        run. None for a manager without a run (research: `om_fill`)."""
         if self.run_id is None:
             return None
+        if r.run_id is not None:
+            return r.run_id
         tag = run_of(r.coid)
-        if tag is None or tag == run_tag(self.run_id):
+        if tag is None or (tag == run_tag(self.run_id) and len(tag) < RUN_TAG_MAX):  # not cut: the run itself
             return self.run_id
+        found, sent = [], False
         try:
-            runs = [b.get("run_id") for _, _, _, b in self.journal.entries(kinds=("run",))]
+            for _, _, kind, b in self.journal.entries(kinds=("run", "om_intent")):
+                if kind == "om_intent":
+                    sent = sent or b.get("coid") == r.coid
+                elif b.get("run_id") is not None and run_tag(b["run_id"]) == tag and not (sent and found):
+                    found.append(b["run_id"])
         except Exception:  # a journal that cannot list its runs: as before, this manager's run
             return self.run_id
-        found = [x for x in runs if x is not None and run_tag(x) == tag]
         if found:
             return found[-1]
-        return int(tag) if tag.isdigit() and len(tag) < 12 else self.run_id  # an id not cut: the run itself
+        return int(tag) if tag.isdigit() and len(tag) < RUN_TAG_MAX else self.run_id  # an id not cut: the run itself
 
     def read_fills(self) -> list[Fill]:
         after = self._fills_from() if self.last_fill is None else self.last_fill - FILL_LOOKBACK

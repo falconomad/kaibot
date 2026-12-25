@@ -565,7 +565,7 @@ def test_submit_journals_the_whole_request_before_the_call():
     assert [b for _, _, k, b in m.journal.rows if k == "om_intent"] == [{
         "coid": C1, "strategy": "mom", "symbol": "B", "side": "buy", "qty": 10, "type": "limit", "tif": "day",
         "limit": 10.5, "order_class": "oto", "stop_loss": 9.0, "purpose": "entry", "session": "2026-08-03",
-        "meta": {"k": 1}, "created": NOW.isoformat()}]
+        "meta": {"k": 1}, "created": NOW.isoformat(), "run_id": 7}]
     assert v.sent == [req] and r.state is St.ACCEPTED
 
 
