@@ -108,9 +108,10 @@ def test_e36_4_a_fresh_engine_with_an_unreadable_clock_is_left_alone():
 
 
 def test_e36_4_outside_the_local_calendar_the_error_is_raised_after_a_beat(monkeypatch):
-    import kaibot.engine.live_daily as ld
+    from kaibot.engine import live_daily, session_hours
 
-    monkeypatch.setattr(ld, "local_session", lambda day: None)
+    for module in (session_hours, live_daily):  # its own calls, and the name the watchdog imports
+        monkeypatch.setattr(module, "local_session", lambda day: None)
     st = Store("2026-12-15T14:50:00+00:00")
     with pytest.raises(RuntimeError, match="401"):
         _dog(TUE_1000, st).step()

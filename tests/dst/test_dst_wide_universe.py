@@ -79,17 +79,17 @@ def _plant_old_ticker(mp):
 
 def _plant_no_sectors(mp):
     """The 27 Nov code's D-10: the 225 without a sector (each its own sector), traded anyway."""
-    from kaibot.engine import live_daily as ld
+    from kaibot.engine import daily_view
 
-    real = ld.widen
-    mp.setattr(ld, "widen", lambda data, ms, sectors, uni: {**real(data, ms, {}, uni), "no_sector": []})
+    real = daily_view.widen
+    mp.setattr(daily_view, "widen", lambda data, ms, sectors, uni: {**real(data, ms, {}, uni), "no_sector": []})
 
 
 def _plant_unstable_map(mp):
     """A map that is not a function of the store: on later evenings the renamed members keep their keys."""
-    from kaibot.engine import live_daily as ld
+    from kaibot.engine import daily_view
 
-    real, seen = ld.widen, []
+    real, seen = daily_view.widen, []
 
     def widen(data, ms, sectors, uni):
         seen.append(1)
@@ -98,7 +98,7 @@ def _plant_unstable_map(mp):
             data.symbols = [s if s not in keep else s.replace("@", "@x") for s in data.symbols]
         return real(data, ms, sectors, uni)
 
-    mp.setattr(ld, "widen", widen)
+    mp.setattr(daily_view, "widen", widen)
 
 
 @pytest.mark.parametrize(("plant", "word"), [(_plant_old_ticker, "invariant 16c: the view of 2026-11-24 can trade"),
