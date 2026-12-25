@@ -113,6 +113,8 @@ class Commands:
         seen: set[str] = set()
         held = False  # audit 6, E26-1: an older flatten command still waits in this pass
         unproved: list[dict] = []  # look too old, but the broker's clock could not confirm it in this pass
+        # these, the level changes that cannot be decided in this pass, and what waits behind either (NO-1, audit loop)
+        waits: list[dict] = []
         self._venue_now = None  # the broker's clock, read once in this pass (`_too_old`)
         self._new_run_last = None  # was the last new run closed in this pass made? (`_new_run_missing`)
         for c in self.store.pending_commands():
@@ -150,19 +152,27 @@ class Commands:
             if old is None:  # neither carried out nor refused: asked again on the next pass
                 if kind != ACCEPT_COMMAND:  # about the account, not the run: it keeps nothing waiting
                     unproved.append(c)
+                    waits.append(c)
                 continue
-            if unproved and kind in ("pause", "flatten_and_stop"):
+            if waits and kind in ("pause", "flatten_and_stop"):
                 # these never wait for a doubt about an older command, and it must not undo them later
-                for o in list(unproved):
+                for o in list(waits):
                     if o["kind"] in ("resume", "new_run"):
-                        self._reject_command(o, f"it waited more than 24 hours by this machine's clock, and a later "
-                                                f"{kind.replace('_', ' ')} came: nothing was done", TOO_OLD)
+                        later = f"a later {kind.replace('_', ' ')} came: nothing was done"
+                        if any(o is u for u in unproved):
+                            self._reject_command(o, "it waited more than 24 hours by this machine's clock, and "
+                                                    + later, TOO_OLD)
+                        else:
+                            self._reject_command(o, f"it waited behind an older command, and {later}")
                     elif o["kind"] == "set_level" and self._new_run_missing(o.get("payload") or {}):
                         self._reject_command(o, NOT_STARTED)
                     else:
                         continue
-                    unproved.remove(o)
-            elif unproved and kind != ACCEPT_COMMAND:  # the owner's order is kept
+                    waits.remove(o)
+            elif waits and kind != ACCEPT_COMMAND and not (kind == "new_run" and all(
+                    AFTER_NEW_RUN in (w := o.get("payload") or {}) and w[AFTER_NEW_RUN] == c.get("idempotency_key")
+                    for o in waits)):  # the owner's order is kept (never behind a level change that waits for this one)
+                waits.append(c)
                 continue
             rid = self._rid()  # the run it is carried out on (a flatten ends it)
             applied = False
@@ -177,7 +187,8 @@ class Commands:
                 continue
             if kind == "set_level" and AFTER_NEW_RUN in pl:
                 missing = self._new_run_missing(pl, read=True)
-                if missing is None:  # neither: asked again on the next pass
+                if missing is None:  # neither: asked again on the next pass, and no later command overtakes it
+                    waits.append(c)
                     continue
                 if missing:
                     self._reject_command(c, NOT_STARTED)
@@ -217,6 +228,7 @@ class Commands:
                             self._cmd_note[str(c["id"])] = note
                             log.warning("command set_level (id %s) stays pending: %s: %s", c["id"], note,
                                         str(e)[:160])
+                        waits.append(c)
                         continue
                     if self._done_before_restart(c, kind, nxt):  # E26-6: the segment was written, not the mark
                         continue

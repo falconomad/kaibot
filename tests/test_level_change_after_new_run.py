@@ -126,3 +126,97 @@ def test_a_pause_that_refuses_a_doubtful_new_run_ends_its_level_change_too(tmp_p
         a.eng.apply_commands()
     a.eng.apply_commands()
     assert a.eng.run["status"] == "paused" and _segments(a) == before and _refused(a)
+
+
+def _unknown_once(a, monkeypatch, how):
+    """The first pass cannot decide the level change: its new run cannot be read, or the broker's clock."""
+    n = [0]
+    obj, name = (a.eng.store, "select") if how == "new_run" else (a.eng, "_next_session_date")
+    real = getattr(obj, name)
+
+    def once(*args):
+        if (how == "clock" or args[0] == "command") and n[0] == 0:
+            n[0] += 1
+            raise RuntimeError("503 once")
+        return real(*args)
+
+    monkeypatch.setattr(obj, name, once)
+
+
+def _made_then_restarted(tmp_path, how):
+    a = Account(tmp_path)
+    send(a, "new_run", "n", NOW)
+    a.eng.apply_commands()
+    a.restart()  # the process that knew the new run was made is gone
+    send(a, "set_level", "l1", NOW, level="aggressive", **({"after_new_run": "n"} if how == "new_run" else {}))
+    return a, a.eng.run["id"]
+
+
+@pytest.mark.parametrize("how", ["new_run", "clock"])
+@pytest.mark.parametrize("named", [{"after_new_run": "n"}, {}])
+def test_a_later_level_change_never_overtakes_one_that_waits(tmp_path, monkeypatch, named, how):
+    a, rid = _made_then_restarted(tmp_path, how)
+    before = _segments(a)
+    send(a, "set_level", "l2", NOW, level="conservative", **named)
+    _unknown_once(a, monkeypatch, how)
+    a.eng.apply_commands()
+    assert _segments(a) == before and _row(a, "l2")["applied_at"] is None
+    a.eng.apply_commands()
+    assert _segments(a) == [*before, (rid, "aggressive"), (rid, "conservative")]  # the owner's last word
+
+
+@pytest.mark.parametrize("how", ["new_run", "clock"])
+def test_a_later_new_run_never_overtakes_a_level_change_that_waits(tmp_path, monkeypatch, how):
+    a, rid = _made_then_restarted(tmp_path, how)
+    send(a, "new_run", "n2", NOW, level="conservative")
+    _unknown_once(a, monkeypatch, how)
+    a.eng.apply_commands()
+    assert a.eng.run["id"] == rid
+    a.eng.apply_commands()
+    assert a.eng.run["id"] != rid
+    assert _segments(a)[-2:] == [(rid, "aggressive"), (a.eng.run["id"], "conservative")]
+
+
+@pytest.mark.parametrize("how", ["new_run", "clock"])
+@pytest.mark.parametrize("kind", ["pause", "flatten_and_stop"])
+@pytest.mark.parametrize("between", [None, "resume", "new_run"])
+def test_a_pause_or_sale_passes_a_level_change_that_waits_and_stays(tmp_path, monkeypatch, how, kind, between):
+    a, rid = _made_then_restarted(tmp_path, how)
+    if between:
+        send(a, between, "b", NOW)
+    send(a, kind, "p", NOW)
+    _unknown_once(a, monkeypatch, how)
+    a.eng.apply_commands()
+    assert _row(a, "p")["applied_at"]
+    row = next(r for r in a.store.tables["run"] if r["id"] == rid)
+    status = "paused" if kind == "pause" else "stopped"
+    assert row["status"] == status
+    a.eng.apply_commands()
+    a.eng.apply_commands()
+    assert row["status"] == status and len(a.store.tables["run"]) == 2  # nothing older undid it, no run was started
+    assert all(r["applied_at"] for r in a.store.tables["command"])
+    if between:
+        assert "a later" in _row(a, "b")["payload"]["error"]
+
+
+def test_a_resume_behind_a_doubtful_command_does_not_undo_a_later_pause(tmp_path, monkeypatch):
+    a = Account(tmp_path)
+    a.eng.now = lambda: a.clock() + timedelta(days=3)
+    send(a, "set_level", "l", OLD, level="conservative")
+    monkeypatch.setattr(a.eng, "_too_old", lambda c, kind: None if c["idempotency_key"] == "l" and first[0] else False)
+    first = [True]
+    send(a, "resume", "r", NOW)
+    send(a, "pause", "p", NOW)
+    a.eng.apply_commands()
+    first[0] = False
+    a.eng.apply_commands()
+    assert a.eng.run["status"] == "paused" and "a later pause" in _row(a, "r")["payload"]["error"]
+
+
+def test_a_new_run_is_never_kept_waiting_by_the_level_change_that_waits_for_it(tmp_path):
+    a = Account(tmp_path)
+    send(a, "set_level", "l", NOW, level="conservative", after_new_run="n")  # its row was written first
+    send(a, "new_run", "n", NOW)
+    a.eng.apply_commands()
+    a.eng.apply_commands()
+    assert a.eng.run["id"] != a.rid and _segments(a)[-1] == (a.eng.run["id"], "conservative")
