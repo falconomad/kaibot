@@ -9,14 +9,15 @@ import { client, mount, reducedMotionOn, settle, unmount } from "./a11y/dom";
 import { Shell, useRunCtx } from "./components/Shell";
 import "./components/TradingState";
 import { liveRun } from "./lib/derive";
+import { noteRunGone } from "./lib/rungone";
 import { Health } from "./pages/Safety";
 import { emptyOverview, paperRun } from "./pages/testkit";
 import type { Run } from "./lib/api";
 
-const net = vi.hoisted(() => ({ runs: [] as unknown[], broken: false, sent: [] as string[], payloads: [] as unknown[], keys: [] as string[], refuse: false, result: { state: "waiting" } as unknown }));
+const net = vi.hoisted(() => ({ runs: [] as unknown[], broken: false, hang: null as Promise<unknown> | null, sent: [] as string[], payloads: [] as unknown[], keys: [] as string[], refuse: false, result: { state: "waiting" } as unknown }));
 vi.mock("./lib/api", async () => {
   const kit = await import("./pages/testkit-api") as Record<string, unknown> & { api: Record<string, unknown> };
-  return { ...kit, api: new Proxy({}, { get: (_t, k: string) => k === "runs" ? async () => { if (net.broken) throw new Error("boom"); return net.runs; }
+  return { ...kit, api: new Proxy({}, { get: (_t, k: string) => k === "runs" ? async () => { if (net.hang) await net.hang; if (net.broken) throw new Error("boom"); return net.runs; }
     : k === "overview" ? async (id: number) => emptyOverview((net.runs as Run[]).find((r) => r.id === id) ?? paperRun({ id }))
     : k === "command" ? async (kind: string, payload: { expected_run?: number }, key: string) => { net.sent.push(kind); net.payloads.push(payload); net.keys.push(key);
       if (net.refuse && payload.expected_run) throw Object.assign(new Error("server words"), { code: "KB412", hint: "run_changed" }); return { queued: true }; }
@@ -41,7 +42,7 @@ const dialog = () => document.querySelector('[role="dialog"]');
 const closed = async () => { for (let i = 0; i < 100 && dialog(); i++) await settle(20); expect(dialog()).toBeNull(); };
 const SELL = "Sell everything and end the run…";
 
-beforeEach(() => { reducedMotionOn(); net.broken = false; Object.assign(net, { sent: [], payloads: [], keys: [], refuse: false, result: { state: "waiting" } }); localStorage.clear(); });
+beforeEach(() => { reducedMotionOn(); net.broken = false; Object.assign(net, { hang: null, sent: [], payloads: [], keys: [], refuse: false, result: { state: "waiting" } }); localStorage.clear(); });
 afterEach(async () => { await unmount(); });
 
 describe("liveRun: the run a command acts on", () => {
@@ -136,6 +137,11 @@ describe("W10-1: Safety is always about the run in progress", () => {
     // and with the list lost once more they stay: that refusal was for another run
     net.broken = true; await reread(); expect(controls()).toContain("Paper 3, the run in progress");
   });
+  it("a refusal for one run says nothing about another that is on the screen while the list can't be read", async () => {
+    await open([second, ended]); net.broken = true; await reread();
+    await act(async () => { noteRunGone(client, 1); });
+    expect(controls()).toContain("Paper 2, the run in progress"); expect(controls()).not.toContain("was not carried out");
+  });
   it("the same when the engine refuses the sale later", async () => {
     await open([second, ended]);
     net.broken = true; net.result = { state: "refused", kind: "flatten_and_stop", reason: "run_changed", expected_run: 2 }; await reread();
@@ -143,6 +149,22 @@ describe("W10-1: Safety is always about the run in progress", () => {
     expect(controls()).toContain(GONE);
     await tap(button("Sell everything…")); await tap(button("Sell everything and end the run"));
     expect(net.payloads).toEqual([{ expected_run: 2 }, {}]);
+  });
+  it("the list hangs longer than the open question asks for it: the slow read still gets to fail, and the sale is not stuck", async () => {
+    await open([second, ended]); net.refuse = true;
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      let fail!: (e: Error) => void; net.hang = new Promise((_, no) => { fail = no; });
+      const slow = net.hang;
+      await tap(button(SELL)); net.hang = new Promise(() => {}); // a read started from here on never answers
+      await tap(dialog()!.querySelector<HTMLElement>("button.danger")); await settle(30);
+      for (let i = 0; i < 2; i++) { await act(async () => { vi.advanceTimersByTime(5_000); }); await settle(10); }
+      expect(net.payloads).toEqual([{ expected_run: 2 }]);
+      await act(async () => { fail(new Error("timeout")); await slow.catch(() => {}); }); await settle(30);
+      expect(controls()).toContain(GONE); expect(dialog()).toBeNull();
+      await tap(button("Sell everything…")); await tap(button("Sell everything and end the run"));
+      expect(net.payloads).toEqual([{ expected_run: 2 }, {}]);
+    } finally { vi.useRealTimers(); }
   });
   it("refused while the list can be read: the name stays", async () => {
     await open([second, ended]); net.refuse = true;

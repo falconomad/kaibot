@@ -59,7 +59,7 @@ export function heroView(o: { /** a resume may have ended the pause (lib/command
   if (chip.live && ts?.kind === "selling_only") return say("amber", "No new buys", `${cap(end(ts.reason))}.${ts.tone === "warn" ? still : ""}`);
   if (ts?.waits) return say("amber", "Heads up", `${cap(ts.waits)}.`);
   if (o.warn.length) return say("amber", "Heads up", `${end(o.warn[0])}.`);
-  if (chip.asleep) return say("green", "Not running", `The market is closed; ${NAME} must run before the next open.`);
+  if (chip.asleep) return say("grey", "Not running", `The market is closed; ${NAME} must run before the next open.`);
   const silent = !block.reported || block.state === null;
   if (ts?.kind === "holding" && !(silent && ts.tone === "warn")) return say(ts.tone === "warn" ? "amber" : "grey", "Holding", `${cap(end(ts.reason))}.`);
   if (silent || block.code !== null) return say("grey", "Running", "Whether new buys are allowed is not reported.");

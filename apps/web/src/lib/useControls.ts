@@ -2,7 +2,7 @@
 // with which key, what the page says between the tap and the engine's answer. No DOM and no component, so both apps run
 // this one hook: Pause buying and Sell everything cannot differ between them (decision 29).
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { NAME } from "../brand/brand";
 import { api, type Health, type Overview, type Run } from "./api";
 import { type Kind } from "./commandstate";
@@ -61,11 +61,14 @@ export function useControls(run: Run, read: Overview | undefined, dbDown = false
   // the book's count and value for the confirmation (the shell's kb_book query, cached)
   const book = useQuery({ queryKey: ["book", run.id], queryFn: () => api.book(run.id), enabled: run.kind === "paper" && confirm, retry: false });
   const held = book.data ? holding(book.data) : null;
+  // a read of the list that is under way is waited for, never started over: asked for every 5 s, a slow one would otherwise
+  // never get to fail, and Safety would never learn that the list can't be read (lib/rungone.ts)
+  const askRuns = useCallback(() => { void qc.invalidateQueries({ queryKey: ["runs"] }, { cancelRefetch: false }); }, [qc]);
   const reload = () => { void qc.invalidateQueries({ queryKey: ["overview"] }); void qc.invalidateQueries({ queryKey: ["runs"] }); };
   const cmd = useMutation({
     mutationFn: ({ kind }: { kind: Kind; /** the run it was asked for */ run: number }) => c.send(kind, (key, payload) => api.command(kind, payload, key)),
     onSuccess: (sent) => { if (!sent) return; setConfirm(false); reload(); },
-    onError: (e, x) => { noteRefused(qc, e, x.run); if (runRefused(e)) reload(); },
+    onError: (e, x) => { noteRefused(qc, e, x.run); if (runRefused(e)) { void qc.invalidateQueries({ queryKey: ["overview"] }); askRuns(); } },
   });
   // the engine looks at the run again when it takes the command: its no is said here too, and the button is free again
   const { went, engineSaidNo, heard } = c, later = useOutcome(went, run.id), final = later.no !== null || later.other !== null;
@@ -73,7 +76,7 @@ export function useControls(run: Run, read: Overview | undefined, dbDown = false
     if (!went || !final) return;
     if (later.no !== null) engineSaidNo(went.key);
     if (later.changed) noteRunGone(qc, run.id);
-    void qc.invalidateQueries({ queryKey: ["overview"] }); void qc.invalidateQueries({ queryKey: ["runs"] });
+    void qc.invalidateQueries({ queryKey: ["overview"] }); askRuns();
     return () => heard(went.key); // said until the next command, or until the page is left
   }, [went, final]); // eslint-disable-line react-hooks/exhaustive-deps -- once for each command
   const busy = cmd.isPending || c.sending !== null;
@@ -97,9 +100,9 @@ export function useControls(run: Run, read: Overview | undefined, dbDown = false
   const waiting = !!view.back;
   useEffect(() => {
     if (!waiting) return;
-    const id = setInterval(() => { void qc.invalidateQueries({ queryKey: ["runs"] }); }, 5_000);
+    const id = setInterval(askRuns, 5_000);
     return () => clearInterval(id);
-  }, [waiting, qc]);
+  }, [waiting, askRuns]);
   // S7-25: from the tap until the answer the button says "Sending…"
   const toggling = c.sending === "pause" || c.sending === "resume", iso = (ms: number | null) => (ms === null ? null : new Date(ms + serverNow() - Date.now()).toISOString());
   const ended = !["scheduled", "running", "paused"].includes(run.status);
@@ -109,10 +112,10 @@ export function useControls(run: Run, read: Overview | undefined, dbDown = false
   // the sale names the run on the screen, and the server refuses it for another one. While the question is open the list is asked again: a run that starts meanwhile closes it (W10-1)
   useEffect(() => {
     if (!open) return;
-    const again = () => { void qc.invalidateQueries({ queryKey: ["runs"] }); }, id = setInterval(again, 5_000);
-    again();
+    const id = setInterval(askRuns, 5_000);
+    askRuns();
     return () => clearInterval(id);
-  }, [open, qc]);
+  }, [open, askRuns]);
   const line = ended ? null : pauseLine({ paused, pending: view.pending, sentAt: iso(view.sentAt), appliedAt: iso(c.changed) });
   const others = pending.filter((p) => p.kind !== "pause" && p.kind !== "resume");
   const unread = !held && !book.isPending;

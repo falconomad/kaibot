@@ -96,6 +96,24 @@ test.each(["at once", "later, by the engine"])("the list can't be read and the s
   expect(await screen.findByText(/^For Paper 3, the run in progress\./)).toBeTruthy();
   expect(screen.queryByText(GONE)).toBeNull();
 });
+test("the list hangs longer than the open question asks for it: the slow read still gets to fail, and the sale is not stuck", async () => {
+  const every = jest.spyOn(global, "setInterval");
+  await open([second, ended]);
+  await screen.findByTestId("pause"); refuse();
+  let fail!: (e: Error) => void; const slow = new Promise<Run[]>((_, no) => { fail = no; });
+  runs.mockImplementation(() => slow); every.mockClear();
+  await tap("sell-all"); await fireEvent.press(await screen.findByTestId("sell-confirm"));
+  await waitFor(() => expect(payloads()).toEqual([{ expected_run: 2 }]));
+  runs.mockImplementation(() => new Promise(() => {})); // a read started from here on never answers
+  const asks = every.mock.calls.filter((c) => c[1] === 5_000).map((c) => c[0] as () => void);
+  expect(asks.length).toBeGreaterThan(0);
+  await act(async () => { asks.forEach((f) => f()); });
+  await act(async () => { fail(new Error("timeout")); await slow.catch(() => {}); });
+  expect(await screen.findByText(GONE)).toBeTruthy();
+  await tap("stand-in-sell"); await fireEvent.press(await screen.findByTestId("stand-in-confirm"));
+  await waitFor(() => expect(payloads()).toEqual([{ expected_run: 2 }, {}]));
+  every.mockRestore();
+});
 test.each(["at once", "later, by the engine"])("a sale for the run before is refused %s, and the next run is shown by then: the words are for the run it named", async (when) => {
   await open([second, ended]);
   await tap("sell-all"); await screen.findByTestId("sell-confirm");

@@ -62,7 +62,7 @@ describe("the status card", () => {
     expect(page({ chip: { live: false, asleep: true, checking: true } }).hero).toMatchObject({ tone: "grey", title: "Checking" });
     expect(page({ warn: ["Close to the daily stop"] }).hero).toMatchObject({ tone: "amber", title: "Heads up", line: "Close to the daily stop." });
     const night = page({ age: 9000, chip: { live: false, asleep: true, sub: "market closed" } }).hero;
-    expect(night).toMatchObject({ tone: "green", title: "Not running", line: "The market is closed; kaibo must run before the next open.", sells: false });
+    expect(night).toMatchObject({ tone: "grey", title: "Not running", line: "The market is closed; kaibo must run before the next open.", sells: false });
     expect(page({ age: 9000, run: { status: "paused" }, chip: { live: false, asleep: true } }).hero).toMatchObject({ tone: "amber", title: "Buying paused", line: "kaibo is not running. The market is closed; it must run before the next open." });
   });
   it("off at night, the backup guard too: grey, true words, and nothing is called expected", () => {
