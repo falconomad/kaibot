@@ -121,8 +121,9 @@ export function heldBook<T extends Book | null | undefined>(b: T, l: Overview["l
     if (!x) { sold.push(p.symbol); return []; }
     if (Math.abs(x.qty - p.qty) < 1e-6) return p;
     const avgCost = x.avgCost ?? p.avgCost;
-    // a split leaves what the holding cost as it was: nothing was traded, and the close's mark is in the old shares
-    if (Math.abs(x.qty * avgCost - p.qty * p.avgCost) < p.qty * p.avgCost / 200) return { ...p, qty: x.qty, avgCost, mark: p.mark * p.qty / x.qty };
+    // a split leaves what the holding cost as it was: nothing was traded, and the close's mark is in the old shares. A sale of
+    // 1 of 400 leaves nearly as much, but not another cost for each share
+    if (Math.abs(x.qty * avgCost - p.qty * p.avgCost) < p.qty * p.avgCost / 200 && Math.abs(avgCost / p.avgCost - 1) > 0.001) return { ...p, qty: x.qty, avgCost, mark: p.mark * p.qty / x.qty };
     resized.push(p.symbol);
     return { ...p, qty: x.qty, avgCost };
   });
