@@ -63,3 +63,10 @@ it.each([[paperRun(), "Running on paper"], [paperRun({ status: "stopped" }), "En
   expect(document.querySelector(".lc-words .lc-sub")?.textContent).toBe(word);
   expect(page().includes("On paper so far")).toBe(word === "Running on paper");
 });
+it("a rule at its own end line has ended, and its record is not \"so far\", while the run goes on", async () => {
+  const run = paperRun(), o = ctxFor(run).overview!;
+  const ended = { ...o, heartbeat: [{ process: "engine", ts: new Date().toISOString(), detail: { multi_day: { book: "ended", rules: {}, book_line: { run_id: run.id, equity: 7300, peak: 10_000, drawdown_pct: 27, end_pct: 27, ended: true } } } }] } as unknown as typeof o;
+  await mount(<Rule />, { ctx: ctxFor(run, { overview: ended }) }); await settle(30);
+  expect(document.querySelector(".lc-words .lc-sub")?.textContent).toBe("Ended");
+  expect(page()).toContain("On paper"); expect(page()).not.toContain("On paper so far");
+});

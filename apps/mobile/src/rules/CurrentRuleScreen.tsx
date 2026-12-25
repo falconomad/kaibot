@@ -72,7 +72,7 @@ export function CurrentRuleScreen() {
         : own ? <OwnRule p={own}>{(r) => card(r, OWN_RULE.tag)}</OwnRule>
         : card(standardRule(next ? sendClock(next.send) : "15:50 ET", filterOff), exp ? experimentView(exp).text : "Experiment · paper only")}
       {known && <SectionHead>{own ? "Its record" : "Evidence"}</SectionHead>}
-      {known && <Evidence run={run} overview={overview} exp={exp} own={own?.id ?? null} filterOff={filterOff} />}
+      {known && <Evidence run={run} overview={overview} exp={exp} own={own?.id ?? null} filterOff={filterOff} ended={ended} />}
       {standard && <Accordion title="Other rules tested" hint="good enough for real money?"><OtherRules /></Accordion>}
       {paper && !ended && !unknown && <Card><H2>What you can change</H2>{overview && known ? <LevelCard run={run} overview={overview} fall={line?.drawdownPct ?? null} endPct={(end?.source === "book" ? null : limits?.endPct) ?? end?.pct ?? null} own={limits} halted={halted} offline={chip ? !chip.live : false} nextOpen={obj(detail)?.next_open} />
         : <View accessible accessibilityRole="progressbar" accessibilityLabel="Loading the level"><Bar h={160} s="card" /></View>}</Card>}
@@ -189,14 +189,14 @@ function NextBlock({ run, overview, next, live, asleep, journal, lost, now, cale
   </>;
 }
 
-function Evidence({ run, overview, exp, own, filterOff }: { run: Run; overview: Overview | undefined; exp: Experiment | null; /** a Custom rule's number: the tests below are not of it */ own: number | null; filterOff: boolean }) {
+function Evidence({ run, overview, exp, own, filterOff, ended }: { run: Run; overview: Overview | undefined; exp: Experiment | null; /** a Custom rule's number: the tests below are not of it */ own: number | null; filterOff: boolean; /** the run, or the rule at its own end line: as the card above says */ ended: boolean }) {
   const paper = run.kind === "paper", series = useSeries(run), pts = paper && series.data && overview ? mtmCurve(run.amount_usd, series.data, overview.daily) : [], last = pts.at(-1);
   const ideas = useQuery({ queryKey: ["rule-card"], queryFn: async () => ideasTestedFrom(await ruleCard()), staleTime: 10 * 60_000, retry: false, enabled: own === null });
   const on = paper && ACTIVE.includes(run.status), tq = useQuery({ queryKey: ["tracking", run.id], queryFn: () => resultsRpc.tracking(run.id), enabled: on, staleTime: STALE.daily, retry: false });
   const tr = on ? parseTracking(tq.data) : null;
   const [open, setOpen] = useState<"test" | "why" | null>(null), test = tenYearRow(exp, filterOff), tested = ideasTestedLine(ideas.data ?? null);
   const record = !paper ? "A replay on past data: no paper record." : series.isError ? `The record couldn't load. ${NAME} keeps trading.` : !last ? (series.isPending ? "Loading…" : "No closed session yet.") : paperRecord(pts, run.amount_usd);
-  const onPaper = <ListRow icon={VIEW_ICON.cal} tone="blue" title={ACTIVE.includes(run.status) ? "On paper so far" : "On paper"} sub={record} to={last ? "/results" : undefined} end={paper && series.isError ? <Btn label="Try again" onPress={() => { void series.refetch(); }} /> : undefined} />;
+  const onPaper = <ListRow icon={VIEW_ICON.cal} tone="blue" title={paper && !ended ? "On paper so far" : "On paper"} sub={record} to={last ? "/results" : undefined} end={paper && series.isError ? <Btn label="Try again" onPress={() => { void series.refetch(); }} /> : undefined} />;
   if (own !== null) return <>
     <ListCard label="Its record">{onPaper}<ListRow icon={VIEW_ICON.doc} tone="violet" title={OWN_RULE.page} sub={OWN_RULE.pageSub} to={savedPath(own)} /></ListCard>
     <Note>{OWN_RULE.note}</Note>

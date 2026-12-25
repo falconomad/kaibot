@@ -87,7 +87,7 @@ export function Rule() {
             : card(standardRule(next ? sendClock(next.send) : "15:50 ET", filterOff), exp ? experimentView(exp).text : "Experiment · paper only")}
           {known && <section aria-labelledby="ev-h" id="evidence" className="rv-group">
             <SectionHead id="ev-h">{own ? "Its record" : "Evidence"}</SectionHead>
-            <Evidence run={run} overview={overview} exp={exp} own={own?.id ?? null} filterOff={filterOff} />
+            <Evidence run={run} overview={overview} exp={exp} own={own?.id ?? null} filterOff={filterOff} ended={ended} />
           </section>}
           {standard && <section aria-labelledby="other-h" className="rule-rows">
             <h2 id="other-h" className="sr-only">More about this rule and the others</h2>
@@ -290,7 +290,7 @@ function NextBlock({ run, overview, next, live, asleep, journal, lost, now, cale
 
 // ---------------------------------------------------------------- 5. evidence
 
-function Evidence({ run, overview, exp, own, filterOff }: { run: Run; overview: Overview | undefined; exp: Experiment | null; /** a Custom rule's number: the tests below are not of it */ own: number | null; filterOff: boolean }) {
+function Evidence({ run, overview, exp, own, filterOff, ended }: { run: Run; overview: Overview | undefined; exp: Experiment | null; /** a Custom rule's number: the tests below are not of it */ own: number | null; filterOff: boolean; /** the run, or the rule at its own end line: as the card above says */ ended: boolean }) {
   const paper = run.kind === "paper";
   const { series } = useBook(run);
   const pts = paper && series.data && overview ? mtmCurve(run.amount_usd, series.data, overview.daily) : [];
@@ -302,7 +302,7 @@ function Evidence({ run, overview, exp, own, filterOff }: { run: Run; overview: 
   const track = useTracking(run);
   const record = !paper ? "A replay on past data: no paper record." : series.isError ? `The record couldn't load. ${NAME} keeps trading.`
     : !last ? (series.isPending ? "Loading…" : "No closed session yet.") : paperRecord(pts, run.amount_usd);
-  const onPaper = <ListRow icon={VIEW_ICON.cal} tone="blue" title={ACTIVE.includes(run.status) ? "On paper so far" : "On paper"} sub={record} to={last ? "/results" : undefined} end={paper && series.isError && <button type="button" onClick={() => { void series.refetch(); }}>Try again</button>} />;
+  const onPaper = <ListRow icon={VIEW_ICON.cal} tone="blue" title={paper && !ended ? "On paper so far" : "On paper"} sub={record} to={last ? "/results" : undefined} end={paper && series.isError && <button type="button" onClick={() => { void series.refetch(); }}>Try again</button>} />;
   if (own !== null) return (
     <>
       <ListCard label="Its record">{onPaper}<ListRow icon={VIEW_ICON.doc} tone="violet" title={OWN_RULE.page} sub={OWN_RULE.pageSub} to={savedPath(own)} /></ListCard>
