@@ -38,7 +38,7 @@ export function Onboarding() {
   const [kind, setKind] = useState<ProfileKind>("default");
   const [sheet, setSheet] = useState(false);
   // the page of a kind is in the address, so the browser's Back leaves it for the cards, not the whole start
-  const kindOf = useSearchParams()[0].get("kind"), asked = kindOf === "guided" || kindOf === "flexible" ? kindOf : null, fromCards = (useLocation().state as { cards?: boolean } | null)?.cards === true;
+  const here = useLocation(), kindOf = useSearchParams()[0].get("kind"), asked = kindOf === "guided" || kindOf === "flexible" ? kindOf : null, fromCards = (here.state as { cards?: boolean } | null)?.cards === true;
   const first = s.runs.data !== undefined && s.runs.data.length === 0;
   const customReady = isLazyRoute(CUSTOM_PATH);
 
@@ -49,10 +49,14 @@ export function Onboarding() {
     if (!customReady) unavailable.custom = SOON;
   }
 
+  // two clicks in one moment (before the next page is drawn) are one step; any page that came sets it free
+  const left = useRef(false);
+  useEffect(() => { left.current = false; }, [here.key]);
   const next = () => {
-    if (unavailable[kind]) return;
-    if (kind === "default") setSheet(true);
-    else if (kind === "custom") nav(CUSTOM_PATH);
+    if (unavailable[kind] || left.current) return;
+    if (kind === "default") { setSheet(true); return; }
+    left.current = true;
+    if (kind === "custom") nav(CUSTOM_PATH);
     else nav(`?kind=${kind}`, { state: { cards: true } });
   };
   const kindPage = asked && !started.queued && !unavailable[asked] ? KIND_PAGES[asked] : undefined, open = kindPage ? asked : null;

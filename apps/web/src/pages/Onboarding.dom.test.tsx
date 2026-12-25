@@ -5,7 +5,8 @@
 // picker is read-only and kaibo default starts with the 3-argument kb_new_run at Balanced, as before.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { all, client, doing, mount, press, q, reducedMotionOn, settle, type, unmount } from "../a11y/dom";
-import { Route, Routes } from "react-router-dom";
+import { useEffect } from "react";
+import { Route, Routes, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { Onboarding } from "./Onboarding";
 import { paperRun } from "./testkit";
 import { RAW_BOOK as BOOK } from "./testkit-book";
@@ -338,4 +339,16 @@ describe("the first run, started", () => {
     await mount(<Onboarding />, { ...at, seeds: seeds({ caps: { ...CAPS, side_runs: true } }) }); await settle();
     expect(page()).toContain("Your side run Guided is started. You can open it once you have a main run.");
   });
+});
+
+it("two clicks on Next in the same moment put the page in the history once, and Next works again after Back (audit loop 3)", async () => {
+  let depth = 0;
+  const Home = () => { const l = useLocation(), nav = useNavigate(), t = useNavigationType(); useEffect(() => { if (t === "PUSH") depth++; }, [l.key]); return <><button type="button" onClick={() => nav(-1)}>back one</button><Onboarding /></>; }; // eslint-disable-line react-hooks/exhaustive-deps
+  await mount(<Home />, { ...at, seeds: seeds() });
+  const pick = (name: string) => doing(() => { all<HTMLElement>('[role="radio"]').find((r) => r.textContent?.includes(name))!.click(); });
+  await pick("Guided");
+  await doing(() => { const b = button("Next")!; b.click(); b.click(); });
+  expect(depth).toBe(1); expect(q("h1")?.textContent).toBe("How bold?");
+  await click("back one"); expect(q("h1")?.textContent).toBe("Start your first paper run");
+  await click("Next"); expect(depth).toBe(2); expect(q("h1")?.textContent).toBe("How bold?");
 });
