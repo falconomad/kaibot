@@ -201,15 +201,37 @@ class CorporateActions:
             held[str(f.get("strategy"))] = held.get(str(f.get("strategy")), 0.0) + sign * q
         return {k: v for k, v in held.items() if v > 1e-9}
 
+    def _all_bought(self, b, symbol: str, on: str) -> bool:
+        """R4-ENGINE-2/-3: the run's fills of `symbol` tell how many shares it held over the day `on`. False for a
+        holding taken over (`position`: no purchase date), for shares a corporate action of this run brought under
+        this ticker (a ticker change, a merger, a spin-off, a late split credit: no fill of `symbol` says since when
+        they were held) and after a split booked before `on` (the fills count shares of before it)."""
+        rid, trades = int(b.run_id), self._run_trades(b, symbol)
+        if not trades or any(f["_kind"] != "fill" for f in trades):
+            return False
+        for _, _, kind, e in self.journal.entries(kinds=("symbol_change", "stock_merger", "spinoff", "split_credit",
+                                                         "split")):
+            if int(e.get("run_id", -1)) != rid:
+                continue
+            if kind == "split":
+                ref = str(e.get("ref"))  # its own ex-date when announced; `ex_date` may be the day its row came
+                day = ref.split(":")[2] if ref.startswith("split:") else str(e.get("ex_date"))[:10]
+                if e.get("symbol") == symbol and day < on:
+                    return False
+            elif e.get("symbol" if kind == "split_credit" else "new_symbol") == symbol:
+                return False
+        return True
+
     def _split_before_buys(self, b, a: Action) -> bool:
         """R4-ENGINE-3: the split is older than every share the run holds (the account's rows of the last days also hold
         those of an old run): nothing to book, nothing in doubt. Not for shares bought on the ex-date, a split without
-        its announced ex-date, a trade without a day or a holding taken over (`position`): `_split_after_buy`."""
+        its announced ex-date, a trade without a day or shares its fills do not tell of (`_all_bought`):
+        `_split_after_buy`."""
         if a.kind != "split" or not a.ref.startswith("split:"):
             return False
         on, trades = a.ref.split(":")[2], self._run_trades(b, a.symbol)
-        return bool(trades) and not self._held_over(b, a.symbol, on) and all(
-            f["_kind"] == "fill" and _trade_day(f) and _trade_day(f) != on for f in trades)
+        return self._all_bought(b, a.symbol, on) and not self._held_over(b, a.symbol, on) and all(
+            _trade_day(f) and _trade_day(f) != on for f in trades)
 
     def _split_after_buy(self, b, a: Action, today: date) -> bool:
         """#1181 (point-in-time): a split applies only to shares held over its ex-date. When the run bought
@@ -707,16 +729,15 @@ class CorporateActions:
     def _spin_off_settled(self, b, x) -> bool:
         """R4-ENGINE-2: this run waits for no shares of the spin-off `x`: it is booked (also from the other source, with
         another ref), or the run bought the parent on or after its date. Only a spin-off: a merger or a symbol change
-        ends the old ticker, so an old ticker at the venue is open whenever it was bought. A holding taken over
-        (`position`) has no purchase date: open."""
+        ends the old ticker, so an old ticker at the venue is open whenever it was bought. Shares
+        whose fills do not tell what was held over it (`_all_bought`): open."""
         if x.ref and x.ref in b.booked:
             return True
         if any(int(e.get("run_id", -1)) == int(b.run_id) and (e.get("symbol"), e.get("new_symbol")) == (
                 x.symbol, x.new_symbol) and str(e.get("ex_date"))[:10] == str(x.on)[:10]
                for *_, e in self.journal.entries(kinds=("spinoff",))):
             return True
-        trades = self._run_trades(b, x.symbol)
-        return bool(trades) and all(f["_kind"] == "fill" for f in trades) and not self._held_over(b, x.symbol, x.on)
+        return self._all_bought(b, x.symbol, x.on) and not self._held_over(b, x.symbol, x.on)
 
     def _adopt_split_credits(self, b, today: date, foreign: Mapping[str, dict]) -> list[str]:
         """#1181 (seed 797469109 under #1179's `paper_split_unapplied`): the paper venue did not apply a split,

@@ -36,6 +36,51 @@ def engine(links, *entries):
     return e, led.book(1)
 
 
+def named(symbol, entry):
+    return entry[0], {**entry[1], "symbol": symbol}
+
+
+OLD = named("OLD", fill("2026-12-01"))
+RENAMED = "symbol_change", {"run_id": 1, "symbol": "OLD", "new_symbol": "GE", "ex_date": "2026-12-03", "ref": "x"}
+MERGED = "stock_merger", {"run_id": 1, "symbol": "OLD", "new_symbol": "GE", "ex_date": "2026-12-03", "ratio": 1.0,
+                          "qty": 10.0, "cash": 0.0, "cost": 400.0, "ref": "m"}
+SPUN_IN = "spinoff", {"run_id": 1, "symbol": "OLD", "new_symbol": "GE", "ex_date": "2026-12-03", "qty": 10.0,
+                      "cost": 40.0, "ref": "s"}
+CREDITED = "split_credit", {"run_id": 1, "symbol": "GE", "ex_date": "2026-12-03", "ratio": 2.0, "qty": 10.0,
+                            "cost": 0.0, "sleeves": {"s": 10.0}, "ref": "c"}
+# the review of round 4: shares held over EX that no fill of GE shows, then a trade of GE after it
+BROUGHT_IN = [[OLD, how, trade] for how in (RENAMED, MERGED, SPUN_IN, CREDITED)
+              for trade in (fill("2026-12-09", qty=2.0), fill("2026-12-09", "sell", qty=2.0))]
+
+
+@pytest.mark.parametrize("entries", BROUGHT_IN)
+def test_shares_another_action_brought_in_are_never_settled_by_the_fills_of_the_new_ticker(entries):
+    e, b = engine([SPIN], *entries)
+    assert b.qty_by_symbol()["GE"] in (8.0, 12.0)
+    e._unapplied_actions(b, TODAY)
+    assert set(e._ca_unapplied) == {"GE"} and len(_said(e)) == 1
+    assert not e._split_before_buys(b, SPLIT)
+    topped_up = entries[-1][1]["side"] == "buy"
+    assert e._split_after_buy(b, SPLIT, TODAY) is topped_up  # in doubt: said; a part sold only: booked
+
+
+@pytest.mark.parametrize("posted", ["2026-12-03", "2026-12-08"])  # the ex-date, or the day the venue's row came
+def test_a_split_booked_before_it_counts_for_what_was_held_over_it(posted):
+    """10 bought, 20 after the split, 10 sold: 10 were held over EX, though the fills alone add up to none."""
+    split = "split", {"run_id": 1, "symbol": "GE", "ex_date": posted, "ratio": 2.0, "ref": "split:GE:2026-12-03:2"}
+    e, b = engine([SPIN], fill("2026-12-01"), split, fill("2026-12-04", "sell"), fill("2026-12-09"))
+    assert b.qty_by_symbol()["GE"] == 20.0
+    e._unapplied_actions(b, TODAY)
+    assert set(e._ca_unapplied) == {"GE"} and len(_said(e)) == 1
+    assert not e._split_before_buys(b, SPLIT) and e._split_after_buy(b, SPLIT, TODAY)
+
+
+def test_another_runs_ticker_change_does_not_reopen_it():
+    e, b = engine([SPIN], ("symbol_change", {**RENAMED[1], "run_id": 2}), fill("2026-12-09"))
+    e._unapplied_actions(b, TODAY)
+    assert e._ca_unapplied == {} and e._split_before_buys(b, SPLIT)
+
+
 @pytest.mark.parametrize("entries", [
     [fill("2026-12-09")],  # bought two days after it
     [fill(EX)],  # bought on the ex-date: without the new shares
