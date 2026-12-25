@@ -299,3 +299,19 @@ describe("the owner is on another tab when the answer comes: nothing pulls them 
     expect(router.replace).toHaveBeenCalledWith(expect.stringMatching(/^\/profiles\/custom\?d=/));
   });
 });
+
+test("R2-QUANT-3: the test page and the saved rule say that stocks without a known sector are left out, only with chosen sectors", async () => {
+  const LINE = "Stocks whose sector is not known in the past data are left out of the test.";
+  answers.kb_profile_trials = [{ version: 3, state: "passed", result: { cagr_pct: 8, spy_same_amount_cagr_pct: 6 } }];
+  for (const [settings, said] of [[{ universe: "sectors", universe_sectors: ["XLK"] }, 1], [{}, 0]] as const) {
+    answers.kb_profile_get = { ...saved, settings };
+    const p = await page();
+    await screen.findByText("Beat the S&P 500 on past prices");
+    expect(screen.queryAllByText(LINE)).toHaveLength(said);
+    await p.unmount(); forgetDrafts();
+    const e = await edit("test");
+    await screen.findByText("Trading costs in the test");
+    expect(screen.queryAllByText(LINE)).toHaveLength(said);
+    await e.unmount(); forgetDrafts();
+  }
+});

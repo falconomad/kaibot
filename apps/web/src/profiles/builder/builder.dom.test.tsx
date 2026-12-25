@@ -191,6 +191,16 @@ describe("a saved rule", () => {
 });
 
 describe("a tested rule", () => {
+  it("R2-QUANT-3: says that stocks without a known sector are left out, only with chosen sectors", async () => {
+    const LINE = "Stocks whose sector is not known in the past data are left out of the test.", XLK = { universe: "sectors", universe_sectors: ["XLK"] };
+    db.trials = [{ version: 2, state: "passed", result: { cagr_pct: 8, spy_same_amount_cagr_pct: 6 } } as unknown as ProfileTrial];
+    for (const path of ["/profiles/custom/3", "/profiles/custom/3/edit?s=test"]) for (const [settings, said] of [[XLK, true], [{}, false], [{ ...XLK, test_on_past_prices: false }, path === "/profiles/custom/3"]] as const) {
+      db.profile = profileWith(settings as never, { id: 3, name: "Calm risers", version: 2 });
+      await open(path); await settle(20);
+      expect(text().includes(LINE), `${path} ${JSON.stringify(settings)}`).toBe(said);
+      await unmount(); reducedMotionOn(); wide(false); forgetDrafts();
+    }
+  });
   it("draws the test's own months beside the same amount in the S&P 500, and nothing without them", async () => {
     db.profile = profileWith({}, { id: 3, name: "Calm risers", version: 2 });
     const curve = ["2017-01-03", "2017-01-31", "2017-02-28", "2018-01-31"].map((date, i) => ({ date, rule: 100 + i * 5, spy_same_amount: 100 + i * 2 }));

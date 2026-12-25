@@ -88,7 +88,7 @@ function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
         <button type="button" onClick={() => open(p.settings, "stocks", true)}>Copy</button>
       </div>
       <div className="bld-cols">
-        <div><PastTest caps={caps} id={p.id} version={p.version} /><TestCurve caps={caps} id={p.id} version={p.version} /><Card title="What this rule does"><StepRows words={words} /></Card></div>
+        <div><PastTest caps={caps} id={p.id} version={p.version} eff={eff} /><TestCurve caps={caps} id={p.id} version={p.version} /><Card title="What this rule does"><StepRows words={words} /></Card></div>
         <div><Would eff={eff} lists={lists} wide={wide} hold />{versions}{remove}</div>
       </div>
       <Sheet open={start} onClose={() => setStart(false)} title="Start on paper"><StartCustom id={p.id} version={p.version} dirty={!!draft} /></Sheet>

@@ -52,7 +52,7 @@ function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
         <Button label={draft ? "Go on editing" : "Edit"} onPress={() => router.push(editPath(p.id) as never)} style={{ flexGrow: 1, flexBasis: 110 }} />
         <Button label="Copy" onPress={() => open(p.settings, "stocks", true)} style={{ flexGrow: 1, flexBasis: 110 }} />
       </View>
-      <PastTest caps={caps} id={p.id} version={p.version} />
+      <PastTest caps={caps} id={p.id} version={p.version} eff={eff} />
       {curve && <Card title={CURVE_TITLE}><ResultChart series={curve} /></Card>}
       <Card title="What this rule does"><StepRows words={words} /></Card>
       <Would eff={eff} lists={lists} hold />

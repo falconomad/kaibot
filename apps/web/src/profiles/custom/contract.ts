@@ -75,6 +75,7 @@ export interface ProfileTrial {
   result: null | { outcome?: "passed" | "did_not_pass"; label: string; tested_on: string; not_simulated: string[]; missing?: string;
     window?: { from: string; to: string }; cagr_pct?: number | null; spy_same_amount_cagr_pct?: number | null;
     max_drawdown_pct?: number | null; trades?: number;
+    stocks_without_a_sector_left_out?: number; // only with chosen sectors
     // since 0120; an older result has none of these
     options?: { years: "2" | "5" | "all"; costs: "low" | "normal" | "high"; pot: number }; spy_same_amount_max_drawdown_pct?: number | null;
     curve?: { date: string; rule: number; spy_same_amount: number }[]; // both 100 at the first point, then month ends
