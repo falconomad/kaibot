@@ -900,11 +900,11 @@ class Bookkeeping:
         day = self._last_closed_session(now)
         if day is None or day == self._finalize_checked or str(day) < str(run["started_on"]):
             return
-        self._finalize_checked = day
         results = self.store.select("daily_result", {"run_id": f"eq.{run['id']}"})
         result = any(str(r.get("session")) == str(day) for r in results)
         b = self.ledger.book(run["id"])
         if b is not None and b.closes and b.closes[-1].session >= str(day):
+            self._finalize_checked = day
             return
         if result:
             # #1590 E16-5: the day's result is written but the ledger has no close for it (a kill or an exception
@@ -912,11 +912,13 @@ class Bookkeeping:
             # for good. Not for a run whose earlier sessions have results and the ledger no close at all (rows from
             # before the ledger: nothing to repair there)
             if b is None or (not b.closes and any(str(r.get("session")) < str(day) for r in results)):
+                self._finalize_checked = day
                 return
             self._late_ledger_close(run, day)
             return
-        open_utc, n_min = session_minutes(self.broker.calendar(str(day)), day)
+        open_utc, n_min = self._session_hours(day, "finalize")
         d = Day(run["id"], day, open_utc, n_min, self._start_equity())
+        self._finalize_checked = day  # R6-ENGINE-1: not before the reads above: a failed one is tried again
         d.last_m = d.done_m = n_min - 1
         d.flattened = True
         self.day = d
@@ -927,8 +929,9 @@ class Bookkeeping:
 
     def _late_ledger_close(self, run: dict, day: date) -> None:
         """#1590 E16-5: the ledger's close of a finalised session whose close was lost (`_finalize_missed`)."""
-        open_utc, n_min = session_minutes(self.broker.calendar(str(day)), day)
+        open_utc, n_min = self._session_hours(day, "finalize")
         d = Day(run["id"], day, open_utc, n_min, self._start_equity())
+        self._finalize_checked = day  # R6-ENGINE-1: not before the reads above: a failed one is tried again
         d.last_m = d.done_m = n_min - 1
         d.flattened = True
         self.day = d
