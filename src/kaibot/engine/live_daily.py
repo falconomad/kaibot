@@ -435,6 +435,19 @@ def next_fill(strategy, fill: date) -> date | None:
     return None
 
 
+def last_sent_session(now: datetime) -> date | None:
+    """The latest session whose send window is over at `now`, by the local calendar (as `next_fill`); None outside its
+    years."""
+    et = now.astimezone(NY)
+    day = et.date()
+    close = local_close(day)
+    if close is None or et.time() < minus(close, SEND_LAST_MIN):
+        day -= timedelta(days=1)
+    while (trades := local_session(day)) is False:
+        day -= timedelta(days=1)
+    return day if trades else None
+
+
 def retired_note(b: dict) -> str:
     """The heartbeat's line for a retired rule, e.g. "trend_momentum retired: book fell 21.3% from its peak on
     2026-11-20"."""
@@ -4150,10 +4163,16 @@ class LiveDaily:
 
     def _rhythm_block(self, strategy, fill: str | None) -> dict:
         """The rule's own rhythm for the heartbeat (a Custom rule's is the owner's): `rhythm`, `next_fill` (the session
-        its next decision fills in, after the standing one's) and `price_exits`. What is not known is left out."""
+        its next decision fills in, after the standing one's) and `price_exits`. What is not known is left out.
+        R4-ENGINE-4: without a standing decision (`fill` None) `next_fill` is the first session the run's first decision
+        can fill in: the first one of the rule after the last session whose send is over (`last_sent_session`)."""
         out: dict = {"price_exits": True} if has_price_exits(strategy) else {}
         if (how := rhythm(strategy)) is not None:
             out["rhythm"] = how
+        if fill is None and hasattr(strategy, "decision_day") and self.account.run_id() is not None \
+                and not self.account.book_ended():
+            last = last_sent_session(self.now())
+            fill = str(last) if last is not None else None
         if fill is not None:
             was = self._next_fill.get(strategy.name)
             if was is None or was[0] is not strategy or was[1] != fill:  # worked out once per decision, not per beat
