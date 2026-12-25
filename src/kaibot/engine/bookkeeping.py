@@ -196,6 +196,8 @@ class Bookkeeping:
             return
         self._md_blind_said = key
         log.error("daily stop: %s (sales go on)", self._md_blind)
+        if split and set(names) <= self._said_by_book_end(rid):
+            return  # the book's run end says the same holdings are in doubt, in this same step: one alarm, not two
         self.store.event("multi_day_book_unchecked", {
             "run_id": rid, "why": self._md_blind, "symbols": names, "ts": now.isoformat(),
             "value": round(worth, 2), "equity": round(eq, 2) if math.isfinite(eq) else None,
@@ -204,6 +206,12 @@ class Bookkeeping:
                       f"no minute bar of the last {MD_BAR_DEAD_MIN:g} minutes and no price from the broker: these "
                       "holdings count at the lowest price known. New buys wait until a fresh price is read; sales "
                       "go on"}, rid)
+
+    def _said_by_book_end(self, rid) -> set[str]:
+        """The holdings the book's run-end check sets aside now and says so (`_book_doubt`); empty when not known."""
+        doubt, ledger = getattr(self, "_book_doubt", None), getattr(self, "ledger", None)
+        b = ledger.book(rid) if doubt is not None and ledger is not None else None
+        return set(doubt(b)[1]) if b is not None else set()
 
     def _md_day(self, b) -> tuple[list[str], float, float]:
         """Audit 6, E46-1: the multi-day rules with a realised result since the last close in the ledger (`Book.day_by`:

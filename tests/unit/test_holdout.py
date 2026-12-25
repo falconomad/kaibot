@@ -185,6 +185,8 @@ EXEMPT = {
                              "and each read is logged (kaibot.replay.config_replay.research_window)",
     "bench_scan.py": "a speed benchmark of the scan; prints timings only",
     "experiments_summary.py": "reads reports that guarded runs already wrote",
+    "fetch_daily.py": "data collection; reads the store only to check its splits before the marker "
+                      "(R1-QUANT-3); no rule result",
     "fetch_earnings_dates.py": "data collection and its coverage report; no rule result",
     "fetch_minute_pit.py": "data collection (#794): reads only the store's keys; refuses an --end in the hold-out "
                            "itself and its coverage report gives no rule result",

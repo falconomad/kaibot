@@ -43,8 +43,9 @@ def test_a_split_that_is_not_booked_yet_holds_buys_and_is_no_daily_stop(tmp_path
     a.ticks(a.open2, 40, 44)
     assert not _halts(a) and not a.eng.day.halted and abs(_loss_pct(a)) < 1
     assert "no split is booked" in a.eng._md_blind and a.eng.entry_reason() is not None
-    said = [e for e in _events(a, "multi_day_book_unchecked") if "no split is booked" in e["why"]]
-    assert len(said) == 1 and said[0]["symbols"] == ["B"] and "sales go on" in said[0]["action"]
+    said = _events(a, "multi_day_book_unchecked")  # one alarm: the book's run end's own when the shares differ already
+    assert len(said) == 1 and said[0]["symbols"] == ["B"]
+    assert ("shares differ" if counts == "new" else "no split is booked") in said[0]["why"]
     row = a.store.tables["ledger"][-1]["multi_day"]["positions"][0]
     assert row["mark_from"] == "last_close"  # the minute row says which price it is
     a.broker.pos["B"]["qty"] = 2 * N
