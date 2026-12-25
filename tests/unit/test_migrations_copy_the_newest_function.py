@@ -46,6 +46,8 @@ COPIED = {
              "kaibot.side_run_promotion_refused()": ("0111", "e2378274d96d"),
              "public.kb_notify_claim(integer)": ("0081", "7d251a2c4d83"),
              "public.kb_deadman_state()": ("0093", "04a72b683b75")},
+    "0123": {"public.kb_book_closed(bigint, int)": ("0121", "1ad02dc81058"),
+             "public.kb_results(bigint, date, date)": ("0121", "54bf138ea155")},
 }
 
 

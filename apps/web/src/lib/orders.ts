@@ -5,9 +5,9 @@
 //   rule, stock, side and the session day in New York (the rule sends one order per stock and side a day). A day
 //   trade's fills are grouped by their trade and side. Anything else stays one fill, one order.
 // - A multi-day sale carries no result on its fills (0050); the closed holding does (kb_book_closed, lib/multiday
-//   parseSold): it is matched by rule, stock and the session the holding closed.
+//   parseSold): it is matched by rule, stock and the session the holding closed, a part of it by its order (saleResult).
 // - A send day gets one summary: how many sold and bought, and whether every order of that day's plan filled.
-import type { Plan, Sold } from "./multiday";
+import { type Plan, type Sold, saleResult } from "./multiday";
 import { type Fill, fillTime } from "./tapesales";
 import { shares } from "./fmt";
 
@@ -54,10 +54,7 @@ export function groupOrders(fills: readonly Fill[], sold: readonly Sold[] = []):
     if (f0.side === "sell") {
       const known = g.filter((f) => f.pnl_usd != null);
       if (known.length) pnl = known.reduce((a, f) => a + (f.pnl_usd ?? 0), 0);
-      else if (md) {
-        const s = sold.find((x) => x.symbol === f0.symbol && x.rule === f0.strategy && x.closed === session && x.pnl !== null);
-        pnl = s ? s.pnl : null;
-      }
+      else if (md) pnl = saleResult(sold, { symbol: f0.symbol, rule: f0.strategy, session, coid: f0.coid });
     }
     out.push({ key, side: f0.side, symbol: f0.symbol, strategy: f0.strategy, source: md ? "multi_day" : "day", qty, avgPx: qty ? value / qty : f0.venue_px,
       value, fills: g, ts, first: fillTime(f0).ts, session, why: g.find((f) => f.exit_reason)?.exit_reason ?? null, coid: f0.coid ?? null,

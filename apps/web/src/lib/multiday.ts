@@ -110,13 +110,35 @@ export const STATE_TEXT: Record<OrderState, string> = { planned: "planned", work
 
 // ---------------------------------------------------------------- 4. sold
 export interface Sold { rule: string; symbol: string; opened: string | null; closed: string; qty: number; avgCost: number; exitPx: number | null;
-  /** the sale's result with the dividends booked while it was held, as a held stock's (R3-APP-1) */ pnl: number | null; dividends?: number; days: number | null; reason: string | null }
+  /** the sale's result with the dividends booked while it was held, as a held stock's (R3-APP-1) */ pnl: number | null; dividends?: number; days: number | null; reason: string | null;
+  /** R7-APP-2: each sale's own result, the holding's dividends shared by the shares sold (kb_book_closed `sales`, 0123).
+   *  Absent from a database before 0123, and when the sales booked are not all of its shares */ parts?: Part[] }
+interface Part { coid: string | null; session: string; qty: number; pnl: number }
+const cents = (v: number) => Math.round(v * 100) / 100;
+/** Together the parts are the row's own result to the cent: the last one has what rounding left. */
+function parts(raw: unknown, qty: number, pnl: number, dividends: number): Part[] | undefined {
+  const ps = arr(raw).flatMap((r): Part[] => {
+    const o = obj(r), session = str(o?.session, 10), n = num(o?.qty), usd = num(o?.pnl_usd);
+    return session && n && usd !== null ? [{ coid: str(o?.coid, 80), session, qty: n, pnl: usd }] : [];
+  });
+  if (!ps.length || Math.abs(ps.reduce((a, p) => a + p.qty, 0) - qty) > 1e-6) return undefined;
+  let left = pnl;
+  return ps.map((p, i) => { const v = i < ps.length - 1 ? cents(p.pnl + dividends * p.qty / qty) : cents(left); left -= v; return { ...p, pnl: v }; });
+}
+/** One sale's result, the same on Activity and on Results: its own part of the holding, by the order's id, else by its day;
+ *  before 0123 the row's, on the day it closed. Null when no closed holding says it. */
+export function saleResult(sold: readonly Sold[], o: { symbol: string; rule?: string; session: string; coid?: string | null }): number | null {
+  const own = sold.filter((s) => s.symbol === o.symbol && (o.rule === undefined || s.rule === o.rule) && s.pnl !== null), split = own.flatMap((s) => s.parts ?? []);
+  const mine = split.filter((p) => o.coid && p.coid === o.coid), use = mine.length ? mine : split.filter((p) => p.session === o.session && !(o.coid && p.coid));
+  return use.length ? cents(use.reduce((a, p) => a + p.pnl, 0)) : own.find((s) => !s.parts && s.closed === o.session)?.pnl ?? null;
+}
 /** `max`: at most this many rows are read (W6-24: the Closed list's "Show more" asks for more than 200). */
 export function parseSold(raw: unknown, max = 200): Sold[] {
   return arr(raw, max).flatMap((r) => {
     const o = obj(r), rule = str(o?.rule, 80), symbol = str(o?.symbol, 12), closed = str(o?.closed_session, 10), qty = num(o?.qty), cost = num(o?.avg_cost), dividends = num(o?.dividends) ?? 0, pnl = num(o?.pnl_usd);
+    const total = pnl === null ? null : cents(pnl + dividends), ps = total === null || qty === null ? undefined : parts(o?.sales, qty, total, dividends);
     return o && rule && symbol && closed && qty !== null && cost !== null
-      ? [{ rule, symbol, opened: str(o.opened_session, 10), closed, qty, avgCost: cost, exitPx: num(o.exit_px), pnl: pnl === null ? null : Math.round((pnl + dividends) * 100) / 100, dividends,
+      ? [{ rule, symbol, opened: str(o.opened_session, 10), closed, qty, avgCost: cost, exitPx: num(o.exit_px), pnl: total, dividends, ...(ps ? { parts: ps } : {}),
         days: num(o.days_held), reason: str(o.reason, 40) }] : [];
   });
 }

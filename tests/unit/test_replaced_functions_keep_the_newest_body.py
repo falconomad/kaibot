@@ -29,6 +29,8 @@ GONE = {  # (migration, function): (code lines of the newest earlier body that i
     ("0121", "public.kb_multiday_plan"): (1, "the day of a fill"),
     ("0121", "public.kb_notify_claim"): (1, "a message waits for the one that takes its place (R1-DATABASE-5)"),
     ("0121", "public.kb_deadman_state"): (9, "each job's own newest finished run (R2-OPS-2)"),
+    ("0123", "public.kb_book_closed"): (16, "all sales of the holding, not only the last; splits (R7-APP-2, -3)"),
+    ("0123", "public.kb_results"): (5, "a sold share's cost in the shares of its own day (R7-APP-3)"),
 }
 
 
