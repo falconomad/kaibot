@@ -12,6 +12,7 @@
 import { NAME } from "../brand/brand";
 import type { BookLine } from "./bookline";
 import { dateWord, day, shares } from "./fmt";
+import { NO_END } from "./rule";
 export * from "./bookline";
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null);
 const num = (v: unknown): number | null => {
@@ -27,7 +28,7 @@ const pctText = (v: number) => `${Number(v.toFixed(1))}%`;
  *  its peak." (#229 item 1; was "Multi-day book: 2.2% below its peak · retires at 21%"). */
 export function lineText(l: BookLine): string {
   if (l.ended) return `The pot fell ${pctText(l.endPct)} below its peak: ${NAME} ended this rule.`;
-  return `${l.drawdownPct < 0.05 ? "The pot is at its peak." : `The pot is ${pctText(l.drawdownPct)} below its peak.`} ${NAME} ends this rule if it falls ${pctText(l.endPct)} below its peak.`;
+  return `${l.drawdownPct < 0.05 ? "The pot is at its peak." : `The pot is ${pctText(l.drawdownPct)} below its peak.`} ${l.endPct >= 100 ? NO_END : `${NAME} ends this rule if it falls ${pctText(l.endPct)} below its peak.`}`;
 }
 
 // ---------------------------------------------------------------- 3. sells when

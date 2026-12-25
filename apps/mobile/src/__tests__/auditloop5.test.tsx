@@ -1,10 +1,11 @@
 // Audit loop, round 5, on the phones (the web's: apps/web/src/auditloop5.dom.test.tsx).
-import { screen } from "@testing-library/react-native";
+import { fireEvent, screen } from "@testing-library/react-native";
 import { parseBook, parseSeries } from "@kaibot/shared/book";
 import builderCaps from "../../tools/shots/builder_caps.json";
 import { SavedRuleScreen } from "../builder/SavedRuleScreen";
 import { HomeScreen } from "../home/HomeScreen";
 import { PortfolioScreen } from "../portfolio/PortfolioScreen";
+import { ResultsScreen } from "../results/ResultsScreen";
 import { RulesScreen } from "../rules/RulesScreen";
 import { RUN, overview } from "../testkit/fixtures";
 import { draw, makeFrame } from "../testkit/render";
@@ -64,4 +65,20 @@ test("R5-APP-2: after the pot's end line ended the run, no page says \"close to\
   await rules.unmount(); __route.params = { id: "2" };
   await draw(<SavedRuleScreen />, { frame });
   expect(await screen.findByText("Ended at its end line · version 1")).toBeTruthy();
+});
+
+test("R5-APP-3: a Custom run whose end line is off: never \"100% below its peak\" on Portfolio, Results and Home", async () => {
+  const on = { ...RUN, amount_usd: 10_000, status: "running" } as typeof RUN;
+  const off = { ...o, run: on, ledger: null, heartbeat: [{ process: "engine", ts: new Date().toISOString(), detail: { state: "managing", lease: "ok", account_clean: true, trading_state: "active", entry_block: null, entry_block_why: null,
+    multi_day: { book: "open", rules: {}, book_line: { run_id: on.id, equity: 9831.79, peak: 10_022.1, drawdown_pct: 1.9, end_pct: 100, ended: false } } } }] } as unknown as ReturnType<typeof overview>;
+  const frame = makeFrame(off, on), s = [{ key: ["book", on.id], data: BOOK }, { key: ["equity_series", on.id], data: seeds[1].data }, { key: ["trades", on.id, 0], data: { rows: [], total: 0 } }, { key: ["md-sold", on.id, 50], data: { rows: [] } }, { key: ["md-sold", on.id, 200], data: { rows: [] } }];
+  const pf = await draw(<PortfolioScreen />, { frame, seeds: s });
+  expect(screen.getByText("The pot is 1.9% below its peak. No fall from its peak ends this rule: that limit is off.")).toBeTruthy();
+  await pf.unmount();
+  const res = await draw(<ResultsScreen />, { frame, seeds: s });
+  expect(screen.getByText("End line")).toBeTruthy(); expect(screen.getByText("Off")).toBeTruthy(); expect(screen.queryByText("Run ends at")).toBeNull();
+  await res.unmount();
+  await draw(<HomeScreen />, { frame, seeds: s });
+  await fireEvent.press(screen.getByText("Details"));
+  expect(screen.getByText("1.9% below peak")).toBeTruthy(); expect(screen.queryByText(/ends at 100%/)).toBeNull();
 });

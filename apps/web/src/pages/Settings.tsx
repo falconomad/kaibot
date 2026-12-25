@@ -113,7 +113,7 @@ function RunsSection({ levels }: { levels?: boolean }) {
 function LevelsSection() {
   const { run, overview } = useRunCtx();
   const plan = levelPlan(run, overview?.segments);
-  const v = levelsView(run, overview, plan.current, overview?.heartbeat);
+  const v = levelsView(run, plan.current, overview?.heartbeat);
   return (
     <section className="card ti-card tn-blue" aria-labelledby="lv-h">
       <CardHead icon="gauge" id="lv-h">The levels</CardHead>

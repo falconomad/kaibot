@@ -201,7 +201,7 @@ function Details({ v, meters }: { v: HomeView; meters: ReturnType<typeof useRunC
         {v.vsSame !== null && v.samePct !== null && <><KV k={`The same amount in SPY (at the pot's invested share)${c}`}>{sign(v.samePct)}</KV><KV k={vsSameText(v.vsSame, v.spyAt, false, v.end?.spyGap)}>{money(Math.abs(v.vsSame))}</KV></>}
       </View>
       {v.vsSame !== null && <T size="cap" tone="text2">{`The same amount in SPY: ${SAME_AMOUNT_NOTE.split(": ")[0]}.`}</T>}
-      {l && <Meter label="Below peak" value={`${l.dd.toFixed(1)}% below peak (ends at ${Number(l.runDd.toFixed(1))}%)`} frac={l.dd / l.runDd} />}
+      {l && <Meter label="Below peak" value={`${l.dd.toFixed(1)}% below peak${l.runDd < 100 ? ` (ends at ${Number(l.runDd.toFixed(1))}%)` : ""}`} frac={l.dd / l.runDd} />}
       <T weight="600" accessibilityRole="header">Good enough for real money?</T>
       <T size="sm">{"No rule trades real money unless it passes its pass mark. The test counts closed trades on the current version; the rule that trades now books none, so it can neither pass nor fail there, and real money stays barred for it. Its paper run is judged by how closely it tracks its replay instead."}</T>
       <Button kind="link" label="Details: Rule › Evidence" onPress={() => router.navigate(DEST.rule)} />

@@ -45,7 +45,8 @@ export function levelLimits(level: Level, endPct?: number | null, own?: OwnLimit
   const b = BOOK_LEVELS[level], l = { capPct: b.capPct, namePct: b.namePct, sectorPct: b.sectorPct, endPct: b.endPct, ...own };
   return endPct == null ? l : { ...l, endPct };
 }
-const NO_END = "No fall from its peak ends this rule: that limit is off.";
+/** A limit of 100% is one that is off (a Custom rule may switch its end line off): never written as "100% below its peak". */
+export const NO_END = "No fall from its peak ends this rule: that limit is off.";
 const noStock = (pct: number) => (pct >= 100 ? "No limit for one stock" : `No stock above ${pct}%`);
 
 /** The level card's lines (spec 2.3, "What you can change"). */

@@ -104,7 +104,7 @@ function RunRow({ r, on, pick }: { r: Run; on: boolean; pick?: (id: number) => v
   );
 }
 function Levels() {
-  const t = useTheme(), router = useRouter(), { run, overview } = useRunCtx(), v = levelsView(run, overview, levelPlan(run, overview?.segments).current, overview?.heartbeat);
+  const t = useTheme(), router = useRouter(), { run, overview } = useRunCtx(), v = levelsView(run, levelPlan(run, overview?.segments).current, overview?.heartbeat);
   return (
     <Card style={{ gap: t.space[3] }}>
       <CardHead icon="gauge">The levels</CardHead>

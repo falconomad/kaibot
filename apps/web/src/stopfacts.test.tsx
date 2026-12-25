@@ -139,13 +139,13 @@ describe("the words come from the positions' stop state", () => {
     expect(keepsStops(STOPS)).toBe("");
     expect(stopSection(STOPS)).toEqual({ h: "6. This rule keeps no stop order at the broker", p: [
       "kaibo keeps no stop order at the broker for the 6 stocks it holds now. That is how the rule is written: it sells a stock by its list, at its weekly decision, and not at a price.",
-      "The book as a whole has an end rule instead: if it falls 27% from its peak, kaibo sells all of it and retires the rule."] });
+      "The book as a whole has an end rule instead: if it falls 27% from its peak, kaibo sells all of it and buys no more in this run."] });
   });
   it("the stop state alone decides: `none_by_design` rows with no word from the heartbeat, and a rule this page has never heard of", () => {
     const f = stopFacts(parseBook(rawBook(() => ({ rule: "brand_new_rule", stop: null, stop_state: "none_by_design" })), 1));
     expect([f.byDesign.length, f.resting.length, f.cadence, f.endPct]).toEqual([6, 0, null, null]);
     expect(holdingsLine(f)).toBe("It keeps no stop order at the broker for the 6 stocks it holds: the rule sells them by its list, at its next decision.");
-    expect(endLine(f)).toBe("The book as a whole has an end rule instead: if it falls too far from its peak, kaibo sells all of it and retires the rule.");
+    expect(endLine(f)).toBe("The book as a whole has an end rule instead: if it falls too far from its peak, kaibo sells all of it and buys no more in this run.");
     expect(claims(`${holdingsLine(f)} ${stopSection(f).h} ${stopSection(f).p.join(" ")}`)).toEqual([]);
   });
   it("every holding with its stop resting: then, and only then, the page says each has one", () => {
@@ -174,7 +174,7 @@ describe("the words come from the positions' stop state", () => {
     expect(holdingsLine(stopFacts(empty), "kaibo")).toBe("kaibo held no stocks at the last close.");
     expect(stopSection(stopFacts(empty, KINDS, ["trend_momentum"], 27))).toEqual({ h: "6. A stop order at the broker depends on the rule", p: [
       "kaibo held no stocks at the last close. The rule running now keeps no stop order at the broker: it sells a stock by its list, at its weekly decision.",
-      "The book as a whole has an end rule instead: if it falls 27% from its peak, kaibo sells all of it and retires the rule."] });
+      "The book as a whole has an end rule instead: if it falls 27% from its peak, kaibo sells all of it and buys no more in this run."] });
     expect(stopSection(stopFacts(empty, { swing_stop: "broker_stop" }, ["swing_stop"])).p[0])
       .toBe("kaibo held no stocks at the last close. The rule running now keeps a stop order at the broker for each stock it buys.");
     expect(stopSection(stopFacts(empty)).p).toEqual(["kaibo held no stocks at the last close. Positions shows it for each stock."]);
@@ -258,7 +258,7 @@ describe("each text the audit named, with the book as it is", () => {
     for (const b of document.querySelectorAll<HTMLButtonElement>(".how-path button")) { await activate(b); t += ` ${text(q('[role="dialog"]')!.innerHTML)}`; } // the full text of each step
     expect(t).toContain("6. This rule keeps no stop order at the broker");
     expect(t).toContain("kaibo keeps no stop order at the broker for the 6 stocks it holds now. That is how the rule is written: it sells a stock by its list, at its weekly decision, and not at a price.");
-    expect(t).toContain("The book as a whole has an end rule instead: if it falls 27% from its peak, kaibo sells all of it and retires the rule.");
+    expect(t).toContain("The book as a whole has an end rule instead: if it falls 27% from its peak, kaibo sells all of it and buys no more in this run.");
     expect(t).toContain("Until they are in, it makes no new decision. Sales go on as usual.");
     expect(t).toContain("kaibo stops new buys. It keeps selling by its rule. A halt shows as a red line on every page.");
     expect(t).toContain(`${FAILSAFE_TEXT} ${FAILSAFE_NONE}`);

@@ -1,11 +1,13 @@
 // The longer sentences about stop orders (lib/stopfacts.ts has the facts and the rule for them): only Help and Safety say them,
 // so they are not in the first load. Pure: unit-tested in stopfacts.test.tsx.
 import { NAME } from "../brand/brand";
+import { NO_END } from "./rule";
 import { type StopFacts, allByDesign, atDecision, holdingsLine, pctText, stocks } from "./stopfacts";
 
 /** The book's end rule in one sentence: the protection a rule without stop orders has. */
 export function endLine(f: StopFacts): string {
-  return `The book as a whole has an end rule instead: if it falls ${f.endPct !== null ? pctText(f.endPct) : "too far"} from its peak, ${NAME} sells all of it and retires the rule.`;
+  if (f.endPct !== null && f.endPct >= 100) return NO_END;
+  return `The book as a whole has an end rule instead: if it falls ${f.endPct !== null ? pctText(f.endPct) : "too far"} from its peak, ${NAME} sells all of it and buys no more in this run.`;
 }
 
 /** "How kaibo decides", step 6: the heading and its paragraphs, for the holdings as they are. */

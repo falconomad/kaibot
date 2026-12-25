@@ -76,7 +76,7 @@ export function homeView(x: HomeInput) {
   // W-8 (#885): the running rule's own limits (the heartbeat's experiment row at the run's level), not the day rules'
   const runExps = experimentsFrom(engineDetail(overview.heartbeat));
   const runRule = runExps.find((e) => e.level === run.level) ?? runExps[0] ?? null;
-  const endL = runEnd(overview, run); // S7-10 (#1650): the one end line (lib/endline)
+  const e = runEnd(overview, run), endL = e && e.pct < 100 ? e : null; // S7-10 (#1650): the one end line (lib/endline); R5-APP-3: 100% is off
   const allTime = pot - run.amount_usd;
   const src = live?.fresh?.kind ?? "none";
   // #604: one freshness rule for the pot, the holdings and the headlines (lib/freshness.ts); words only when not live

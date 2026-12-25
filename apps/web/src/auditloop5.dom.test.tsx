@@ -7,12 +7,18 @@ import type { Overview } from "./lib/api";
 import { heldBook, parseBook, parseSeries } from "./lib/book";
 import { liveBook } from "./lib/marks";
 import { runDay } from "./lib/runday";
+import { meterLimits } from "./lib/endline";
 import { heroFacts } from "./lib/safetycards";
+import { levelsView } from "./lib/settingsview";
 import { shellFacts } from "./lib/shellstate";
 import { holding, soldSince } from "./lib/startover";
 import { holdingsLine } from "./lib/stopfacts";
+import { endLine } from "./lib/stopwords";
+import { lineText } from "./lib/multiday";
+import { LimitMeters } from "./components/LimitMeters";
 import { Live, loadLow } from "./pages/Home";
 import { Positions } from "./pages/Positions";
+import { Results } from "./pages/Results";
 import { Rules } from "./pages/Rules";
 import { SavedRule } from "./profiles/builder/SavedRule";
 import builderCaps from "../../mobile/tools/shots/builder_caps.json";
@@ -121,4 +127,29 @@ it("R5-APP-2: Rules and the rule's own page say that it ended", async () => {
   expect(document.querySelector('[aria-label="Current rule"]')?.textContent).toMatch(/^Ended/);
   await mount(<SavedRule />, { ctx: ctxFor(ON, { overview: o }), path: "/profiles/custom/2", route: "/profiles/custom/:id" }); await settle(); await settle();
   expect(page()).toContain("Ended at its end line · version 1"); expect(page()).not.toContain("Running on paper");
+});
+
+// the auditor's Custom runs (round 5, c-fall and e): the end line switched off (the engine then reports 100), or set to 5%
+const own = (end: number) => ({ ...emptyOverview(ON), ledger: null, heartbeat: [{ process: "engine", ts: new Date().toISOString(), detail: { state: "managing", lease: "ok", account_clean: true, trading_state: "active", entry_block: null, entry_block_why: null,
+  experiments: [{ strategy: "trend_momentum", experiment: true, level: "balanced", max_exposure_pct: 60, retire_drawdown_pct: 21 }], multi_day: { book: "open", rules: { trend_momentum: { retired: false, exit: "target_list" } }, book_line: { run_id: 7, equity: 9831.79, peak: 10_022.1, drawdown_pct: 1.9, end_pct: end, ended: false } } } }] } as unknown as Overview);
+
+it("R5-APP-3: Levels keeps each level's own end line, and names the run's own apart", () => {
+  const view = (end: number) => { const v = levelsView(ON, "balanced", own(end).heartbeat); return [v.levels.find((l) => l.key === "balanced")!.rows.at(-1)![1], v.now]; };
+  expect(view(100)).toEqual(["21% below peak", "This run now: 1.9% below its peak. No fall from its peak ends this rule: that limit is off (kaibo's own figure)."]);
+  expect(view(5)).toEqual(["21% below peak", "This run now: 1.9% below its peak, ends at 5% below its peak (kaibo's own figure)."]);
+  expect(levelsView(ON, "balanced", overLine(new Date().toISOString()).heartbeat).now).toBe("This run now: 7.7% below its peak; it passed its end line of 5% (kaibo's own figure).");
+});
+
+it("R5-APP-3: an end line that is switched off is never \"100% below its peak\": Portfolio, Results, Home and Safety", async () => {
+  const o = own(100), off = "No fall from its peak ends this rule: that limit is off.", l = { equity: 9831.79, peak: 10_022.1, drawdownPct: 1.9, endPct: 100, ended: false, peakTs: null };
+  expect(lineText(l)).toBe(`The pot is 1.9% below its peak. ${off}`); expect(lineText({ ...l, endPct: 5 })).toBe("The pot is 1.9% below its peak. kaibo ends this rule if it falls 5% below its peak.");
+  const stops = (x: Overview) => endLine(shellFacts({ run: ON, o: x, book: BOOK, link, stored: false, failed: false }).stops);
+  expect(stops(o)).toBe(off); expect(stops(own(5))).toBe("The book as a whole has an end rule instead: if it falls 5% from its peak, kaibo sells all of it and buys no more in this run.");
+  const meters = { dayPct: 0, dd: 1.9, replay: false, limits: meterLimits(o, ON, 1.9) };
+  await mount(<LimitMeters meters={meters} />, {}); expect(page()).toContain("1.9% below peak"); expect(page()).not.toContain("100%");
+  const seeds = [{ key: ["book", 7], data: BOOK }, { key: ["equity_series", 7], data: SERIES }, { key: ["trades", 7, 0], data: { rows: [], total: 0 } }, { key: ["md-sold", 7, 50], data: { rows: [] } }, { key: ["md-sold", 7, 200], data: { rows: [] } }];
+  for (const [el, has] of [[<Results />, "End lineOff"], [<Positions />, off], [<Live />, "Below peak"]] as const) {
+    await loadLow(); await mount(el, { ctx: ctxFor(ON, { overview: o, meters }), seeds }); await settle();
+    expect(page()).toContain(has); expect(page()).not.toMatch(/100% below|(ends|falls|Ends|at) ?100%/);
+  }
 });

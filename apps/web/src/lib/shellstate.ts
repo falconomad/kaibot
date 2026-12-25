@@ -5,13 +5,13 @@ import { atClock } from "./fmt";
 import type { Health, Overview, Run } from "./api";
 import { curve } from "./model";
 import { type Limits, etToday, riskStatus, runEndedRed } from "./derive";
-import { meterLimits } from "./endline";
+import { meterLimits, runEnd } from "./endline";
 import { endedByRestart } from "./haltend";
 import { haltCleared } from "./tradingstate";
 import { type Book, type SeriesPoint, bookChecks, heldBook, potNow } from "./book";
 import { engineClock } from "./engineclock";
 import { exitKinds } from "./engineevents";
-import { engineDetail, experimentsFrom, multiDayFrom } from "./experiment";
+import { engineDetail, multiDayFrom } from "./experiment";
 import { type StopFacts, stopFacts } from "./stopfacts";
 import { type HealthEvent, JOURNAL_REASON, journalDamaged } from "./journalstop";
 import { EVERY, type Freshness, freshness } from "./freshness";
@@ -202,7 +202,7 @@ export function shellFacts({ run, o, heard, book, events, link, stored, failed }
   const checks = book?.session ? bookChecks(book, kinds) : null;
   // W-2: every sentence about stop orders is built from the book's own stop state, never written as a fixed fact
   const stops = stopFacts(run.kind === "paper" ? book : null, kinds, (md?.rules ?? []).filter((r) => !r.retired).map((r) => r.rule),
-    experimentsFrom(engineDetail(known?.heartbeat)).find((e) => e.retirePct !== null)?.retirePct ?? null, md?.raw);
+    runEnd(known, run)?.pct ?? null, md?.raw);
   const red = stored ? [] : [...risk.red, ...(run.kind === "paper" ? runEndedRed(run) : []),
     ...(checks?.missing.length ? [`${checks.missing.length} stock${checks.missing.length === 1 ? " has" : "s have"} no safety stop (${checks.missing.join(", ")})`] : []),
     ...(checks?.reconciled && !checks.reconciled.ok ? [`${NAME}'s books and the broker disagree`] : []),
