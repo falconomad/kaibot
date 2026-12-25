@@ -405,7 +405,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
           // match (axe label-content-name-mismatch; the nightly check:a11y, #887)
           <Link key="ts" to="/safety" className={`chip engine-chip ts-chip ${ts.tone}${ts.kind !== "offline" && (red.length || pathname === "/safety") ? " quiet" : ""}`} title={`${tsm.tradingLine(ts)}${ts.detail ? `. ${ts.detail}` : ""} · ${chip.text} · ${chip.sub}${chip.host ? ` · ${lastSeenText(chip.host)}` : ""}`}>
             <span className="sr-only">Trading: </span><tsm.TradingLine s={ts} market={tsm.marketSession(serverNow(), engineBeat)}
-              next={(ts.tone === "ok" || ts.tone === "calm") && !tsm.noDecision(run, known?.pending_commands) ? tsm.nextDecision(engineDetail(known?.heartbeat), serverNow()) : null} />
+              next={(ts.tone === "ok" || ts.tone === "calm") && !tsm.noDecision(run, known?.pending_commands) ? tsm.nextDecision(engineDetail(known?.heartbeat), serverNow(), run.standard) : null} />
             <FreshNote f={chip.fresh} what={NAME} inline className="hide-sm" />
             {chip.host && <span className="num hide-sm chip-host">· {lastSeenText(chip.host)}</span>}
             {!!overview.dataUpdatedAt && !stored && <span className="num strip-asof"><span className="sr-only"> · </span>as of {atClock(overview.dataUpdatedAt)}</span>}

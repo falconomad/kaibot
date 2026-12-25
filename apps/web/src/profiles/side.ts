@@ -2,6 +2,10 @@
 // `label` says "not sent to Alpaca"; "simulated, not tested" is the app's own and is shown on every side-run result
 // (switcher, side-run page), because those figures are never evidence that a rule passed.
 import { useQuery } from "@tanstack/react-query";
+import { dateWord } from "../lib/fmt";
+import { etAt } from "../lib/nextaction";
+import { OPEN_MIN, addDays, tradingDayFrom } from "../lib/nyse";
+import { serverNow } from "../lib/serverclock";
 import { PK, profilesRpc } from "./rpc";
 import type { Capabilities, SideRun } from "./types";
 
@@ -29,3 +33,12 @@ export const pctWords = (v: number | null) => (v === null ? null : `${v >= 0 ? "
 
 /** The known gap (docs/api/profiles.md, side runs): shown once with every side run's results. */
 export const SIDE_CAP_GAP = "Daily loss cap: a side run sees opening and closing prices only, so some buys may differ from the main run (marked in its orders).";
+
+/** What stands in for the figures of a side run that has none. It plays only sessions that open after it was made
+ *  (evaluation/side_runs.py, 0108), so the evening it was started on may not count: the first one that does is named (R3-APP-7).
+ *  Null once it has figures. */
+export function firstNumbers(r: Pick<SideRun, "last_session" | "status" | "created_at">, now = serverNow()): string | null {
+  if (r.last_session !== null) return null;
+  const made = etAt(Date.parse(r.created_at)), day = tradingDayFrom(made.min < OPEN_MIN ? made.day : addDays(made.day, 1));
+  return r.status !== "active" ? "No numbers: it ended before its first evening" : etAt(now).day > day ? "No numbers yet" : `First numbers after ${dateWord(day)}`;
+}

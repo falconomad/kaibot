@@ -104,7 +104,8 @@ export function NotOwner({ failed, retry, error, paused }: { failed: boolean; re
     if (!failed) return;
     const again = () => retry();
     window.addEventListener("online", again);
-    return () => window.removeEventListener("online", again);
+    const id = setInterval(again, 15_000); // R3-APP-5: a dead spot often leaves the device "online", so that event never comes
+    return () => { window.removeEventListener("online", again); clearInterval(id); };
   }, [failed, retry]);
   return (
     <div className="center" role="main"><div className="card" data-state={offline ? "offline" : unreachable ? "db-unreachable" : undefined}>

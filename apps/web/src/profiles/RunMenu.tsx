@@ -17,7 +17,7 @@ import { KIND_COLOUR } from "./colour";
 import { chipLine, kindChip, runFacts, useRunProfile } from "./runs";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PK, profilesRpc } from "./rpc";
-import { SIDE_HEAD, pctWords, sideLive, sideWords, useSideRuns } from "./side";
+import { SIDE_HEAD, firstNumbers, pctWords, sideLive, sideWords, useSideRuns } from "./side";
 import { Ill } from "./Picker";
 import type { ProfileKind, SideRun } from "./types";
 import "./profiles.css";
@@ -68,12 +68,12 @@ function RunRow({ r, on, change, pick }: { r: Run; on: boolean; change: RunDay |
       {on && <span className="rm-shown"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12 L10 17 L19 7" /></svg>Shown</span>}</span>} />;
 }
 
-/** A side run's row: its profile, its badges, and its last evening's change with its date, or "First numbers after tonight". */
+/** A side run's row: its profile, its badges, and its last evening's change with its date, or when its first numbers come. */
 function SideRow({ r, open }: { r: SideRun; open: () => void }) {
   const day = pctWords(r.day_change_pct);
   return <ListRow testID="run-row" lead={picture(r.profile.kind)} title={r.profile.name} onAct={open}
     sub={<>{kindChip(r.profile.kind, r.level)}<span className="sr-only">. {sideWords(r)}.</span>
       {(r.nets_off.length > 0 || r.market_filter_off) && <span className="rm-badges">{r.nets_off.length > 0 && <RunBadge kind="nets" count={r.nets_off.length} />}{r.market_filter_off && <RunBadge kind="filter" />}</span>}</>}
-    end={<span className="rm-end">{r.last_session === null ? <span className="lc-sub">First numbers after tonight</span>
+    end={<span className="rm-end">{r.last_session === null ? <span className="lc-sub">{firstNumbers(r)}</span>
       : day ? <span className={`rm-pill num ${(r.day_change_pct ?? 0) >= 0 ? "gain" : "loss"}`}>{day} on {dateWord(r.last_session)}</span> : null}</span>} />;
 }

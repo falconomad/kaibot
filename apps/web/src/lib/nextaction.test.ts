@@ -1,6 +1,7 @@
 // #604 "Next action" (ui_after_engine_v3 N5) and #645's late daily prices (lib/nextaction.ts).
 import { describe, expect, it } from "vitest";
-import { dataLate, dayText, etInstant, lateText, localSuffix, nextAction, nextDecisionFill, sessionsFrom, type NextInput, homeNext, shortNext } from "./nextaction";
+import { dataLate, dayText, etInstant, localSuffix, nextAction, nextDecisionFill, sessionsFrom, type NextInput, homeNext, shortNext } from "./nextaction";
+import { lateText } from "./nextdecision";
 import { BLOCK_CODES } from "./entryblock";
 
 const at = (iso: string) => Date.parse(iso);

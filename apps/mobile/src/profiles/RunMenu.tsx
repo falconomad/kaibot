@@ -12,7 +12,7 @@ import { KIND_ICON } from "@kaibot/shared/profiles/colour";
 import { ILL } from "@kaibot/shared/profiles/ill";
 import { PK, profilesRpc } from "@kaibot/shared/profiles/rpc";
 import { chipLine, kindChip, runFacts, useRunProfile } from "@kaibot/shared/profiles/runs";
-import { SIDE_HEAD, pctWords, sideLive, sideWords, useSideRuns } from "@kaibot/shared/profiles/side";
+import { SIDE_HEAD, firstNumbers, pctWords, sideLive, sideWords, useSideRuns } from "@kaibot/shared/profiles/side";
 import type { ProfileKind, SideRun } from "@kaibot/shared/profiles/types";
 import { type RunDay, runDay } from "@kaibot/shared/runday";
 import type { Overview, Run } from "@kaibot/shared/types";
@@ -76,8 +76,8 @@ function MainRow({ r, on, change, pick }: { r: Run; on: boolean; change: RunDay 
 }
 function SideRow({ r, open }: { r: SideRun; open: () => void }) {
   const pc = pctWords(r.day_change_pct), day = pc && r.last_session ? `${pc} on ${dateWord(r.last_session)}` : null, chip = kindChip(r.profile.kind, r.level), tight = useTight(r.profile.name);
-  const end = r.last_session === null ? <T size="cap" tone="text2" style={tight ? undefined : { textAlign: "right", maxWidth: 110 }}>First numbers after tonight</T> : day ? <Pill v={(r.day_change_pct ?? 0) >= 0 ? 1 : -1} size="cap">{day}</Pill> : null;
+  const end = r.last_session === null ? <T size="cap" tone="text2" style={tight ? undefined : { textAlign: "right", maxWidth: 110 }}>{firstNumbers(r)}</T> : day ? <Pill v={(r.day_change_pct ?? 0) >= 0 ? 1 : -1} size="cap">{day}</Pill> : null;
   return <ListRow onAct={open} lead={<Lead kind={r.profile.kind} />} title={r.profile.name} sub={<><Under words={chip} nets={r.nets_off.length} filter={r.market_filter_off} />{tight && end && <Below>{end}</Below>}</>}
-    label={`${r.profile.name}, ${chip}. ${sideWords(r)}${r.nets_off.length ? `. ${r.nets_off.length} safety nets off` : ""}${r.market_filter_off ? ". Market filter off" : ""}${r.last_session === null ? ". First numbers after tonight" : day ? `. ${day}` : ""}`}
+    label={`${r.profile.name}, ${chip}. ${sideWords(r)}${r.nets_off.length ? `. ${r.nets_off.length} safety nets off` : ""}${r.market_filter_off ? ". Market filter off" : ""}${r.last_session === null ? `. ${firstNumbers(r)}` : day ? `. ${day}` : ""}`}
     end={!tight && end ? <End>{end}</End> : undefined} />;
 }

@@ -10,7 +10,7 @@ import { etInstant } from "./nextaction";
 import { closeMin, hm, tradingDayFrom } from "./nyse";
 import { spyGapText } from "./marks";
 import { curve } from "./model";
-import { parseSold } from "./multiday";
+import { type Sold, parseSold } from "./multiday";
 import { STALE } from "./poll";
 import { type Contribution, type Order, type Period, type PeriodKey, type Week, arrowMoney, arrowPct, comparison, contributions, defaultPeriod, dm, figures, helpedHurt, ordersOf, periods,
   points, runOrders, spyGapIn, wdm, weeks } from "./results";
@@ -82,7 +82,7 @@ export function useResults(run: Run, overview: Overview | undefined, pick: Perio
     .reduce((a, o) => (o.side === "sell" ? { ...a, sold: a.sold + 1 } : { ...a, bought: a.bought + 1 }), { sold: 0, bought: 0 });
 
   const label: Record<PeriodKey, string> = { week: ps.find((p) => p.key === "week")?.name ?? "This week", month: "Month", run: `Since ${dm(runStart ?? all[0].session)}` };
-  return { ...base, state: "ready" as const, all, ps, key, period, fig, orders, shownWeeks, line, nOrders, label,
+  return { ...base, state: "ready" as const, all, ps, key, period, fig, orders, soldLoading: soldQ.isLoading, /** null: not read, or the list may be cut */ sold: Array.isArray(soldQ.data) && sold.length < 200 ? sold : null, shownWeeks, line, nOrders, label,
     /** "$24 ahead of the same amount in SPY." and SPY fully invested beside it */
     cmp, spyFull: `SPY fully invested: ${sp(fig.spyPct)}${gap ? ` · ${gap === 1 ? "1 day" : `${gap} days`} not known` : ""}.`,
     gapNote: gapText ? `${gapText}: the SPY figures above and the line in the chart are off by that day's move.` : null,
@@ -114,20 +114,20 @@ export function useHelpedHurt(...of: Parameters<typeof helpedHurtOf>) {
   useEffect(() => { const t = setTimeout(() => setLate(true), 4_000); return () => clearTimeout(t); }, []);
   return { ...h, /** what stands under it may be drawn: this part has its height, or takes too long */ shown: late || h.state !== "loading" };
 }
-function helpedHurtOf(runId: number, r: { period: Period; orders: Order[] | null; book: ReturnType<typeof useResults>["book"]; orderQ: ReturnType<typeof useResults>["orderQ"]; fig: { potUsd: number } }) {
-  const { period, orders, book: endBook, orderQ, fig: { potUsd } } = r;
+function helpedHurtOf(runId: number, r: { period: Period; orders: Order[] | null; book: ReturnType<typeof useResults>["book"]; orderQ: ReturnType<typeof useResults>["orderQ"]; fig: { potUsd: number }; sold: Sold[] | null; soldLoading: boolean }) {
+  const { period, orders, sold, book: endBook, orderQ, fig: { potUsd } } = r;
   const at = period.prev?.session ?? null;
   const start = useQuery({ queryKey: ["book", runId, at], queryFn: () => api.bookAt(runId, at!), enabled: !!at, staleTime: STALE.immutable });
   const failed = endBook.isError ? endBook : start.isError ? start : !orders && orderQ.isError ? orderQ : null;
   if (failed) return { state: "error" as const, failed };
-  if (!endBook.data || !orders || (at && !start.data)) return { state: "loading" as const };
-  const cs: Contribution[] = contributions(at ? start.data! : null, endBook.data, orders.filter((o) => o.session >= period.pts[0].session));
+  if (!endBook.data || !orders || r.soldLoading || (at && !start.data)) return { state: "loading" as const };
+  const from = period.pts[0].session, cs: Contribution[] = contributions(at ? start.data! : null, endBook.data, orders.filter((o) => o.session >= from), (sold ?? []).filter((x) => x.closed >= from));
   const sum = cs.reduce((a, c) => a + c.usd, 0), potEnd = period.pts[period.pts.length - 1].pot;
   if (Math.abs(sum - potUsd) > Math.max(100, 0.005 * potEnd)) return { state: "off" as const,
     text: `The stock figures for this period do not add up to the pot's change yet (${arrowMoney(sum)} against ${arrowMoney(potUsd)}), so they are not shown yet.` };
   if (!cs.length) return { state: "none" as const };
   return { state: "ready" as const, hh: helpedHurt(cs),
-    rest: Math.abs(sum - potUsd) >= 1 ? `The stocks add up to ${arrowMoney(sum)}; the pot changed ${arrowMoney(potUsd)}. The rest is cash and costs.` : null };
+    rest: Math.abs(sum - potUsd) >= 1 ? `The stocks${sold ? ", with their dividends," : ""} add up to ${arrowMoney(sum)}; the pot changed ${arrowMoney(potUsd)}. The rest is ${sold ? "cash and costs" : "cash, costs and the dividends of stocks sold"}.` : null };
 }
 
 /** Each week's two bars, kaibo and SPY, as shares of the largest move in the list: one scale for all of them. */

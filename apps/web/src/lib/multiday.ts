@@ -106,13 +106,13 @@ export const STATE_TEXT: Record<OrderState, string> = { planned: "planned", work
 
 // ---------------------------------------------------------------- 4. sold
 export interface Sold { rule: string; symbol: string; opened: string | null; closed: string; qty: number; avgCost: number; exitPx: number | null;
-  pnl: number | null; days: number | null; reason: string | null }
+  /** the sale's result with the dividends booked while it was held, as a held stock's (R3-APP-1) */ pnl: number | null; dividends?: number; days: number | null; reason: string | null }
 /** `max`: at most this many rows are read (W6-24: the Closed list's "Show more" asks for more than 200). */
 export function parseSold(raw: unknown, max = 200): Sold[] {
   return arr(raw, max).flatMap((r) => {
-    const o = obj(r), rule = str(o?.rule, 80), symbol = str(o?.symbol, 12), closed = str(o?.closed_session, 10), qty = num(o?.qty), cost = num(o?.avg_cost);
+    const o = obj(r), rule = str(o?.rule, 80), symbol = str(o?.symbol, 12), closed = str(o?.closed_session, 10), qty = num(o?.qty), cost = num(o?.avg_cost), dividends = num(o?.dividends) ?? 0, pnl = num(o?.pnl_usd);
     return o && rule && symbol && closed && qty !== null && cost !== null
-      ? [{ rule, symbol, opened: str(o.opened_session, 10), closed, qty, avgCost: cost, exitPx: num(o.exit_px), pnl: num(o.pnl_usd),
+      ? [{ rule, symbol, opened: str(o.opened_session, 10), closed, qty, avgCost: cost, exitPx: num(o.exit_px), pnl: pnl === null ? null : Math.round((pnl + dividends) * 100) / 100, dividends,
         days: num(o.days_held), reason: str(o.reason, 40) }] : [];
   });
 }

@@ -11,7 +11,7 @@ import { replacesOf } from "../lib/startover";
 import { couldNot, mayHaveArrived, refusal, writeFailed } from "../lib/errorwords";
 import { profileRefusal } from "./errors";
 import { PK, profilesRpc } from "./rpc";
-import { pctWords, sideWords } from "./side";
+import { firstNumbers, pctWords, sideWords } from "./side";
 import type { SideRun } from "./types";
 import { useWhileOpen } from "./useStart";
 
@@ -62,7 +62,7 @@ export function useSideRun(id: number, whenPromoted: () => void) {
 /** The pot card's lines. */
 export const sidePot = (r: SideRun) => ({
   pot: r.last_session === null ? money(r.amount_usd) : r.equity !== null ? money(r.equity) : "—",
-  first: r.last_session === null ? "First numbers after tonight's run" : null,
+  first: firstNumbers(r),
   day: r.last_session !== null && pctWords(r.day_change_pct) ? { t: `${pctWords(r.day_change_pct)} on ${dateWord(r.last_session)}`, up: (r.day_change_pct ?? 0) >= 0 } : null,
   total: r.last_session !== null && pctWords(r.total_change_pct) ? { t: `${pctWords(r.total_change_pct)} since the start`, up: (r.total_change_pct ?? 0) >= 0 } : null,
 });

@@ -10,7 +10,8 @@ import { LEVELS } from "./model";
 import { serverNow } from "./serverclock";
 import { CA_REASON, caNotes, onDay } from "./corpactions";
 import { exitKinds } from "./engineevents";
-import { type Late, dataLate, dayText, decisionAhead, lateText } from "./nextaction";
+import { type Late, dataLate, dayText, decisionAhead } from "./nextaction";
+import { lateText } from "./nextdecision";
 import { type StopFacts, UNKNOWN_STOPS, holdingsLine, salesLine, stopFacts } from "./stopfacts";
 import { NAME, REPO_DIR } from "../brand/brand";
 

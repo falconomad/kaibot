@@ -18,7 +18,7 @@ describe("the start page's states", () => {
   });
 
   it("loaded: the picker, in words the content guide allows", () => {
-    const html = render(<Onboarding />, { ...at, seeds: [{ key: ["runs"], data: [] }, { key: ["profileCaps"], data: caps }] });
+    const html = render(<Onboarding />, { ...at, seeds: [{ key: ["runs"], data: [] }, { key: ["profileCaps"], data: caps }, { key: ["health"], data: { heartbeat: [], pending_commands: [] } }] });
     expect(text(html)).toContain("Start your first paper run");
     expect(text(html)).toContain("All four trade paper money only. You can add another profile later and run it side by side.");
     expect(glitches(html)).toEqual([]);

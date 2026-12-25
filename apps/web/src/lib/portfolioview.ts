@@ -169,7 +169,7 @@ export const countWords = (n: number, paper: boolean) => `${n} open${n || !paper
 /** The pot bar's filter on cash. */
 export const cashLine = (cash: number) => `Cash: ${money(Math.max(0, cash))} kept aside, no stock.`;
 /** #1333 a: a sold holding's grey line under its day: why, how long, how many. It has no sheet, so nothing is cut. */
-export const soldLine = (x: Sold) => `${reasonText(x.reason)}${x.days !== null ? ` · held ${x.days} days` : ""} · ${soldQtyText(x.qty)}`;
+export const soldLine = (x: Sold) => `${reasonText(x.reason)}${x.days !== null ? ` · held ${x.days} days` : ""} · ${soldQtyText(x.qty)}${x.dividends ? ` · ${money(x.dividends)} of it dividends` : ""}`;
 export const soldNewest = (n: number) => `The newest ${n}; older ones with “Show ${SOLD_PAGE} more” at the end.`;
 /** Why a trade closed, short for a row; its sheet has exitText in full. */
 const SHORT_EXIT: Record<string, string> = { time: "end of day", moc: "at the close", daily_stop: "daily loss stop", run_drawdown: "run loss limit", carried_over: "left over", watchdog: "by the watchdog", deadman: "dead-man check" };

@@ -10,6 +10,7 @@ import { serverNow } from "./serverclock";
 import { flattenState } from "./enginebeat";
 import { forRun, keyUsed, runRefused } from "./runname";
 import { NOT_SENT, refusedBy } from "./writes";
+import { useRunProfile } from "../profiles/runs";
 
 const PAGE = newKey(), STORE = "kb.sent";
 let place = 0, /** this page's place when it last sent something */ sentAt = 0, flight: Kind | null = null, /** the main button that went last, and when */ left = { label: "", at: -Infinity };
@@ -87,7 +88,9 @@ export function usePauseUnsure(run: RunNow, overview: Read, landed = 0): boolean
  *  is said of the pause (header, strip, Home, Settings) follows the controls. `overview`: of the run on the screen. */
 export function useLiveRun(runs: Run[], run: Run | undefined, overview: Read | undefined, landed: number): [Run[], Run | undefined] {
   const live = liveRun(runs), unsure = usePauseUnsure(live ?? null, (live?.id === run?.id && overview) || null, landed);
-  return useMemo(() => { const mark = (r: Run) => (r.id === live?.id ? { ...r, unsure } : r); return unsure ? [runs.map(mark), run && mark(run)] : [runs, run]; }, [runs, run, live, unsure]);
+  // whose rule it follows (the header reads the same answer): `standard` only once that is known
+  const rp = useRunProfile(run?.kind === "paper" ? run.id : null).data, standard = rp !== undefined && rp?.profile?.kind !== "custom";
+  return useMemo(() => { const mark = (r: Run) => (r.id === live?.id ? { ...r, unsure } : r), own = run && standard ? { ...run, standard } : run; return unsure ? [runs.map(mark), own && mark(own)] : [runs, own]; }, [runs, run, live, unsure, standard]);
 }
 
 /** The two controls on this screen. `run` and `overview` null: neither could be read. `landed`: when the overview did. */
