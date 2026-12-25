@@ -14,6 +14,7 @@ import { type RunCtx, fromHealth, pageLink, shellFacts, toldBoth } from "@kaibot
 import type { Snapshot } from "@kaibot/shared/snapshot";
 import { type TradingState, tradingState } from "@kaibot/shared/tradingstate";
 import type { Run } from "@kaibot/shared/types";
+import { useNewClose } from "@kaibot/shared/useNewClose";
 import { useOnline } from "./net";
 import { api } from "./webapi";
 
@@ -66,6 +67,7 @@ export function RunProvider({ children, on = true, snapshot = null }: { children
   const events = health.data?.events, healthData = health.data, { data: read, error, isError: failed, isPending: pending, dataUpdatedAt: readAt, refetch } = overview, booked = book.data;
   const data = useMemo(() => toldBoth(read, failed, readAt, healthData, healthAt), [read, failed, readAt, healthData, healthAt]);
   const [list, run] = useLiveRun(all, shown, stored ? undefined : data, readAt);
+  useNewClose(shown, booked, stored ? undefined : data);
   const { isError: noRuns, error: runsError, isPending: asking, refetch: askRuns } = runs;
   const runsLive = runs.data !== undefined && !runs.isPlaceholderData;
   const filling = stored || overview.isLoading || book.isLoading || health.isLoading;

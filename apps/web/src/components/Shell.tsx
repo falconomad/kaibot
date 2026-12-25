@@ -21,8 +21,7 @@ import { STALE, overviewPollMs, poll } from "../lib/poll";
 import { noteRead, useLiveRun } from "../lib/commandstore";
 import { OFFLINE } from "../lib/writes";
 import type { Snapshot } from "../lib/snapshot";
-import { type Experiment, experimentTag, experimentsFrom, multiDayFrom } from "../lib/experiment";
-import { ExperimentSheetBody, engineDetail } from "./Experiment";
+import { type Experiment, engineDetail, experimentTag, experimentView, experimentsFrom, multiDayFrom } from "../lib/experiment";
 import { ruleName } from "../lib/rulenames";
 import { type StopFacts, holdingsLine } from "../lib/stopfacts";
 import { Sheet } from "./SheetLater";
@@ -232,6 +231,9 @@ function useTick(ms: number): void {
   }, [ms]);
 }
 
+/** The words of the PAPER pill's sheet: not in the first load. If they cannot be fetched, the one sentence stands there. */
+const ExperimentSheetBody = lazy(() => import("./Experiment").then((m) => ({ default: m.ExperimentSheetBody }), () => ({ default: ({ e }: { e: Experiment; md?: ReturnType<typeof multiDayFrom> }) => <p>{experimentView(e).tip}</p> })));
+
 /** S7-8 (#1648): the header's PAPER pill. While a rule runs as an experiment the pill is a button that opens the
  *  experiment's sheet: Home and Rule keep the full row, the other pages no longer repeat it above their content. It reads
  *  PAPER alone at every width (owner, 23 Dec 2026); its spoken name says the rest. */
@@ -244,7 +246,7 @@ function PaperPill({ title, exp, md }: { title: string; exp: Experiment | null; 
         <span className="pill">PAPER</span>
         <span className="sr-only">: {experimentTag(exp)}</span>
       </button>
-      <Sheet open={open} onClose={() => setOpen(false)} title={ruleName(exp.strategy)}><ExperimentSheetBody e={exp} md={md} /></Sheet>
+      <Sheet open={open} onClose={() => setOpen(false)} title={ruleName(exp.strategy)}><Suspense fallback={null}><ExperimentSheetBody e={exp} md={md} /></Suspense></Sheet>
     </>
   );
 }
@@ -255,6 +257,8 @@ function keepRed(on: boolean) { redBefore = on; try { localStorage.setItem("kb.r
 
 /** S7-7: pull to refresh is a chunk of its own, loaded only on a touch screen (not in the first load). */
 const PullToRefresh = lazy(() => import("./PullRefresh").then((m) => ({ default: m.PullToRefresh })));
+/** R7-APP-1: draws nothing, so not in the first load; without it a page keeps each figure's own time. */
+const NewClose = lazy(() => import("../lib/useNewClose").then((m) => ({ default: m.NewClose }), () => ({ default: () => null })));
 const coarse = typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
 /** S7-7: the pages with pull to refresh. */
 export const PULL_PAGES = ["/", "/positions", "/activity"];
@@ -422,6 +426,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
         <AccountMenu />
       </header>
       {/* S7-7 (#1647): pull to refresh where the figures change during the day */}
+      <Suspense fallback={null}><NewClose run={shown} book={bookQ.data} overview={o} /></Suspense>
       {coarse && PULL_PAGES.includes(pathname) && <Suspense fallback={null}><PullToRefresh on /></Suspense>}
       {red.length > 0 ? <PhoneHaltBar items={red} stops={stops} />
         : redBefore && !redKnown && <div className="haltbar-wrap" aria-hidden="true"><div className="haltbar"><span className="haltbar-in sk" /></div></div>}
