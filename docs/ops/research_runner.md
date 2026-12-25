@@ -238,12 +238,15 @@ functions), and any engine restart then ran unreviewed `main`. Now:
   comment on its issue naming the queued jobs that need it, and blocks them (step 5 above). To run it, queue it
   again under a new id.
 - **Only a commit whose checks passed (#837, audit 3 O-1).** Before its first job, a tick reads the GitHub check
-  runs of the commit it has checked out (`gh api repos/falconomad/kaibot/commits/<sha>/check-runs` with the
-  runner's own credentials, else an anonymous read: the repository is public). Every check must have ended
-  `success`, `skipped` or `neutral`, and the required `python` check must be among them.
-  - A red check: no job runs (`no job runs on <sha>: red check(s) on the commit: ...` in `runner.log`). This is no
-    runner alarm: main's red check is CI's own alarm. The jobs stay queued and run on the first tick after main is
-    green again.
+  runs of the commit it has checked out: those of its push to main (`actions/runs?event=push&head_sha=<sha>`, then
+  each run's checks; the same jobs as on the pull request), with the runner's own credentials, else an anonymous read:
+  the repository is public. Every check must have ended `success`, `skipped` or `neutral`, and the required `python`
+  check must be among them. **Nightly runs do not count (R3-OPS-1):** GitHub hangs every scheduled or dispatched run
+  (website, soak, fuzz, drills) on the same commit; a red one there is its own alarm and holds no job.
+  - A red check: no job runs (`no job runs on <sha>: red check(s) on the commit: ...` in `runner.log`). At first this
+    is no runner alarm: main's red check is CI's own alarm. The jobs stay queued and run on the first tick after main
+    is green again. **Held for more than a day** they are one: the fail ping "runner held for more than a day: no job
+    has started since ..." (since when is in `data/runner/held.json`), until a job may start again.
   - A check still running, or no `python` check yet (CI starts a few seconds after a merge): no job runs this tick;
     the next tick looks again.
   - Checks that cannot be read (GitHub down, a bad answer): no job runs, and the tick sends the runner's fail ping

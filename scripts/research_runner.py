@@ -56,10 +56,11 @@ starts it only while the opening has reads left in data/holdout_access.jsonl; on
 `engine_journal: true` appends `--journal <engine checkout>/data/live/journal.sqlite`, which such a script copies
 read-only (SQLite's backup API); the runner never opens it.
 #837 (audit 3 O-1, second half): the runner runs only a commit whose checks passed. Before the first job of a tick it
-reads the GitHub check runs of the checked-out commit (`commit_checks`; with gh and the runner's credentials, else
-anonymously: the repository is public). Any red check: no job runs (`_checks`). A check still running, or no
-`python` check yet (CI has not reported): no job runs this tick, the next one looks again. Checks that cannot be
-read: no job runs and the tick is an alarm (`_unchecked`). Jobs that did not run stay queued.
+reads the GitHub check runs of the checked-out commit's push to main (`commit_checks`; with gh and the runner's
+credentials, else anonymously: the repository is public). Any red check: no job runs (`_checks`). A check still
+running, or no `python` check yet (CI has not reported): no job runs this tick, the next one looks again. Checks that
+cannot be read: no job runs and the tick is an alarm (`_unchecked`). Jobs that did not run stay queued. R3-OPS-1: the
+nightly runs GitHub hangs on the same commit do not count, and jobs held longer than a day are an alarm (`_held`).
 """
 
 from __future__ import annotations
@@ -139,6 +140,8 @@ MIRROR_NAME = "the trial registry mirror (scripts/trial_registry.py mirror)"
 WAITS_RC = 75                    # kaibot.common.helper_session.TRY_AGAIN_RC
 WAIT_ALARM = timedelta(days=3)
 WAIT_ALARM_DAYS = 3
+HELD = "held.json"               # R3-OPS-1, in data/runner: since when main's checks have let no job start
+HELD_ALARM = timedelta(days=1)   # longer than this is an alarm: with nobody merging, the stop has no end
 PAUSED = "paused.json"           # in data/runner: set while the checkout holds changes the runner will not commit
 GIT_USER = ("Kaibot research runner", "research-runner@users.noreply.github.com")  # never the owner's own email
 
@@ -752,7 +755,8 @@ def tick_problem(res: dict, free: int | None) -> str | None:
     tick by hand beside launchd's); everything else that kept jobs from running is. #1251: so is the tracking
     drift alarm (`tracking_alarm`)."""
     for key, what in (("_refused", "refused"), ("_paused", "paused"), ("_error", "cannot read queue or allow-list"),
-                      ("_unchecked", "ran nothing"), ("_failing", "alarm, a job keeps failing"),
+                      ("_unchecked", "ran nothing"), ("_held", "held for more than a day"),
+                      ("_failing", "alarm, a job keeps failing"),
                       ("_tracking", "drift alarm")):
         if key in res:
             return f"runner {what}: {redact(str(res[key]))[:300]}"
@@ -1008,29 +1012,52 @@ def _anonymous_get(url: str, timeout: float = 30) -> str:
 
 
 def commit_checks(repo: str, sha: str, state: Path, run=subprocess.run, get=_anonymous_get) -> list[dict] | str:
-    """The latest check run of each name on `sha` ({name, status, conclusion}), or why they could not be read. gh with
-    the runner's credentials (`gh_credentials`) when it can sign in; otherwise an anonymous GET (no credentials of any
-    kind: the repository is public). Fails closed: anything unexpected is a reason, never an empty list."""
+    """The latest check runs of `sha`'s own push to main ({name, status, conclusion}), or why they could not be read.
+    R3-OPS-1: GitHub hangs every nightly run on main's newest commit too, more each night; only the runs of the event
+    `push` are read (the same jobs as on the pull request), so a red nightly run stops no job. A push run that is red or
+    unfinished while none of its checks says so (a job not created yet) is an entry of its own. gh with the runner's
+    credentials (`gh_credentials`) when it can sign in; otherwise anonymous GETs (no credentials of any kind: the
+    repository is public). Fails closed: anything unexpected is a reason, never an empty list."""
     if not re.fullmatch(r"[0-9a-f]{40}", sha):
         return f"no commit to check ({sha!r})"
-    endpoint = f"repos/{repo}/commits/{sha}/check-runs?per_page={CHECKS_PER_PAGE}"
     _, env, _ = gh_credentials(state)
-    try:
-        if gh_ready(run, env):
+    signed_in = gh_ready(run, env)
+
+    def ask(endpoint: str, key: str) -> list[dict]:
+        endpoint = f"repos/{repo}/{endpoint}per_page={CHECKS_PER_PAGE}"
+        if signed_in:
             r = run(["gh", "api", endpoint], capture_output=True, text=True, timeout=60, env=env)
             if r.returncode != 0:
-                return f"gh api failed ({redact(r.stderr.strip())[:200]})"
+                raise RuntimeError(f"gh api failed ({redact(r.stderr.strip())[:200]})")
             text = r.stdout
         else:
             text = get(f"{GITHUB_API}/{endpoint}")
         doc = json.loads(text)
-        runs = doc["check_runs"]
-        if not isinstance(runs, list) or int(doc["total_count"]) > len(runs):
-            return f"{doc.get('total_count')} check runs, more than one page of {CHECKS_PER_PAGE}"
-        return [{"name": str(c["name"]), "status": str(c["status"]), "conclusion": str(c.get("conclusion"))}
-                for c in runs]
+        if not isinstance(doc[key], list) or int(doc["total_count"]) > len(doc[key]):
+            raise RuntimeError(f"{doc.get('total_count')} {key}, more than one page of {CHECKS_PER_PAGE}")
+        return doc[key]
+
+    def entry(c: dict) -> dict:
+        return {"name": str(c["name"]), "status": str(c["status"]), "conclusion": str(c.get("conclusion"))}
+
+    try:
+        found: list[dict] = []
+        for w in ask(f"actions/runs?event=push&head_sha={sha}&", "workflow_runs"):
+            if w["event"] != "push" or w["head_sha"] != sha:
+                raise RuntimeError("GitHub answered with another commit's runs")
+            its = [entry(c) for c in ask(f"check-suites/{int(w['check_suite_id'])}/check-runs?", "check_runs")]
+            if not _passed(entry(w)) and all(_passed(c) for c in its):
+                its.append(entry({**w, "name": f"workflow {w['name']}"}))
+            found += its
+        return found
+    except RuntimeError as e:
+        return str(e)
     except (OSError, subprocess.SubprocessError, urllib.error.URLError, ValueError, KeyError, TypeError) as e:
         return f"{type(e).__name__}: {redact(str(e))[:200]}"
+
+
+def _passed(c: dict) -> bool:
+    return c["status"] == "completed" and c["conclusion"] in CHECK_OK
 
 
 def checks_verdict(checks: list[dict] | str) -> tuple[str, str] | None:
@@ -1048,6 +1075,22 @@ def checks_verdict(checks: list[dict] | str) -> tuple[str, str] | None:
     if not any(c["name"] == REQUIRED_CHECK for c in checks):
         return "waiting", f"no {REQUIRED_CHECK!r} check on the commit yet"
     return None
+
+
+def note_held(state: Path, why: str | None) -> str | None:
+    """R3-OPS-1: keep since when main's checks have let no job start (`why`; None: they do, or no job is due), and
+    return the alarm's text once that has lasted longer than HELD_ALARM."""
+    f = state / HELD
+    if why is None:
+        f.unlink(missing_ok=True)
+        return None
+    since = _load_json(f).get("since")
+    try:
+        long = wall_now() - datetime.fromisoformat(since) > HELD_ALARM
+    except (TypeError, ValueError):
+        since, long = wall_now().isoformat(timespec="seconds"), False
+        _save_json(f, {"since": since})
+    return f"no job has started since {since}: {why}" if long else None
 
 
 def git_pull(root: Path, run=subprocess.run) -> str:
@@ -1692,6 +1735,8 @@ def tick(*, root: Path = ROOT, state: Path = STATE, queue: Path = QUEUE, allowed
                 kind, why = gate
                 did[job.id] = "held"
                 did["_unchecked" if kind == "unreadable" else "_checks"] = why
+                if kind != "unreadable" and (long := note_held(state, why)):
+                    did["_held"] = long
                 log(state, f"no job runs on {sha[:12]}: {why}" + ("" if kind == "unreadable" else
                                                                    "; the next tick looks again"))
                 break
@@ -1709,6 +1754,9 @@ def tick(*, root: Path = ROOT, state: Path = STATE, queue: Path = QUEUE, allowed
             if held:
                 log(state, f"paused after {job.id}: the checkout holds changes the runner will not commit")
                 break
+        # a job that waits for the quiet window or for prices was not asked about: the time goes on
+        if gate is None or (gate is False and "deferred" not in did.values()):
+            note_held(state, None)
     return did
 
 
