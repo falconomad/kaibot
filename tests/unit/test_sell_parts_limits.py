@@ -131,6 +131,8 @@ def test_the_rest_is_not_resized(data):
     from kaibot.engine.daily import builder_sizing
     p = builder_sizing(builder(free), tl, held, {}, data, k + 1, 100_000.0, 90_000.0)
     assert names[1] in dict(p.resize) and names[0] not in dict(p.resize)
+    # R1-ENGINE-4: it is in the plan as it is, so the record does not call it left out for missing data
+    assert names[0] not in p.left_out and names[0] not in p.cut and p.px[names[0]] == held[names[0]][1]
 
 
 # ------------------------------------------------------------------ limits on new buys

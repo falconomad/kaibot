@@ -45,6 +45,12 @@ def test_a_record_that_cannot_be_made_costs_no_plan():
     p = NS(skipped=[NS(symbol="A", reason="cash")], binding={("r", "B"): "sector", ("r", "C"): "vol"})
     assert _plan_record(NS(size_by="swings"), p, {"B": NS(px=2)}) == ({"A": "cash"}, {"B": "sector"}, {"B": 2.0})
     assert _plan_record(NS(), p, {}) == ({}, {}, {})  # no `size_by`
+    # R1-ENGINE-4: what a part sale left (`kept`) has no ATR on purpose; another name without data, and any other reason
+    # for a kept one, are said as before
+    p = NS(skipped=[NS(symbol="A", reason="no_data"), NS(symbol="B", reason="no_data"), NS(symbol="C", reason="cash")],
+           binding={("r", "A"): "no_data", ("r", "D"): "no_data", ("r", "E"): "no_data"})
+    assert _plan_record(NS(size_by="swings"), p, {}, ["A", "C", "D"]) == (
+        {"B": "no_data", "C": "cash"}, {"E": "no_data"}, {})
     assert _plan_record(NS(size_by="swings"), NS(skipped=[]), {}) == ({}, {}, {})  # no `binding`
 
 

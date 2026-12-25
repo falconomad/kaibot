@@ -313,14 +313,17 @@ def sizing_reasons(plan: Plan) -> dict:
     return {**out, "more": more} if more else out
 
 
-def _plan_record(builder, p, market: Mapping) -> tuple[dict, dict, dict]:
+def _plan_record(builder, p, market: Mapping, kept: Collection[str] = ()) -> tuple[dict, dict, dict]:
     """D4: (`left_out`, `cut`, `px`) of the builder's plan `p`. A record only, so an error in here is logged and
-    leaves it empty: it never costs a plan."""
+    leaves it empty: it never costs a plan. `kept`: what part sales left. It is given to the builder without an ATR
+    so that it stays as it is; it is in the plan, and no data is missing (R1-ENGINE-4)."""
     try:
-        left_out = {x.symbol: x.reason for x in p.skipped}
+        as_is = set(kept)
+        left_out = {x.symbol: x.reason for x in p.skipped if x.reason != "no_data" or x.symbol not in as_is}
         # got its size, or is kept or sold by the rule
         full = {"vol", builder.size_by, "hold", "band", "resize", "exit"}
-        cut = {s: why for (_, s), why in p.binding.items() if why not in full and s not in left_out}
+        cut = {s: why for (_, s), why in p.binding.items() if why not in full and s not in left_out
+               and (why != "no_data" or s not in as_is)}
         return left_out, cut, {s: float(m.px) for s, m in market.items()}
     except Exception:
         log.exception("the reasons of a plan could not be kept for the record")
@@ -406,7 +409,7 @@ def builder_sizing(builder: PortfolioBuilder, tl: TargetList, held: Mapping[str,
     buy = [(s, float(p.targets[(name, s)])) for (_, s) in p.sequence if s not in held]
     skipped = sum(1 for x in p.skipped if x.reason == "unaffordable" and x.symbol not in held)
     return Plan(sell, resize, buy, skipped, {s: why for (_, s), why in p.guarded.items()}, gaps,
-                *_plan_record(builder, p, market))
+                *_plan_record(builder, p, market, still))
 
 
 # ---------------------------------------------------------------- the decision core shared with the live path
