@@ -60,7 +60,7 @@ test("the Rules page: what runs, New rule, unfinished rules first, saved rules, 
   expect(await screen.findByText("My tech mix")).toBeTruthy();
   expect(screen.getByText("Trend momentum")).toBeTruthy();
   expect(screen.getByText("Not finished: 4 of 12 steps")).toBeTruthy();
-  expect(screen.getByText("Saved, not started · version 3")).toBeTruthy();
+  expect(screen.getByText("Not running · version 3")).toBeTruthy();
   await fireEvent.press(screen.getByRole("button", { name: "New rule" }));
   expect(router.push).toHaveBeenLastCalledWith("/rule/rules/new");
   await fireEvent.press(await screen.findByRole("button", { name: "Use Low swings for a new rule" }));

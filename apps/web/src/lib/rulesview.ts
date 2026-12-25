@@ -104,6 +104,9 @@ export function currentRule(run: { id: number; kind: string; status: string }, l
   const paper = run.kind === "paper", p = paper ? followed?.profile : null, own = live ?? (p?.kind === "custom" ? p : null);
   return { word: live && live.active_run_id !== run.id ? "Running on paper" : runWord(run, bookEnded), own: !!own, name: own ? own.name : paper && followed === undefined ? null : "Trend momentum" };
 }
+/** What a saved rule of the owner's own does now, in the list and on its own page. Whether it ran before is not known here, so
+ *  never "not started" (R4-APP-5). */
+export const ownRuleNow = (main: boolean, side: boolean) => (main ? "Running on paper" : side ? "On paper beside the main run" : "Not running");
 /** Under the name of a replay's rule, in place of what is said of the paper experiment. */
 export const REPLAY_TAG = "On past data, not paper trading";
 /** What the page of the running rule says of it. */

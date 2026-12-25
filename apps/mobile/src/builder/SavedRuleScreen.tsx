@@ -16,6 +16,7 @@ import { effective, netsOff } from "@kaibot/shared/profiles/custom/model";
 import { CURVE_TITLE, hasTest, testOn, useTestCurve } from "@kaibot/shared/profiles/custom/usePastTest";
 import { useLists } from "@kaibot/shared/profiles/custom/useUniverse";
 import { asSaved } from "@kaibot/shared/profiles/custom/universe";
+import { ownRuleNow } from "@kaibot/shared/rulesview";
 import { DELETE_WORDS, useProfileList } from "@kaibot/shared/profiles/useProfileList";
 import { PastTest, SaveLine, StartSheet } from "../custom/parts";
 import { ResultChart } from "../rules/ResultChart";
@@ -45,7 +46,7 @@ function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
   return (
     <Screen back={RULES_BACK} title={p.name} testID="saved-rule">
       {just === p.version && <SaveLine state={{ kind: "saved", version: just, changed: true }} tests={hasTest(caps) ? testOn(caps, eff) : undefined} />}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: t.space[3], rowGap: t.space[1] }}><T size="sm" tone="text2">{`${main ? "Running on paper" : side ? "On paper beside the main run" : "Not started"} · version ${p.version}`}</T><NetWord off={netsOff(caps, eff).length} /></View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: t.space[3], rowGap: t.space[1] }}><T size="sm" tone="text2">{`${ownRuleNow(main, side)} · version ${p.version}`}</T><NetWord off={netsOff(caps, eff).length} /></View>
       {unused && <T size="sm" tone="text2">{unused}</T>}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: t.space[2] }}>
         {!main && <Button primary icon={<Icon d={ICONS.play} size={18} color={t.c.onMain} />} label="Start on paper" onPress={() => setStart(true)} style={{ flexGrow: 1, flexBasis: 180 }} />}

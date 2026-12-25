@@ -16,7 +16,7 @@ import { library } from "../lib/rulesApi";
 import { discarded } from "../lib/rules";
 import { NAME } from "../brand/brand";
 import { type RulesShape, useRulesShape } from "../lib/rulesshape";
-import { OWN_RULE, REPLAY_TAG, VIEW_ICON, currentRule, ruleRow } from "../lib/rulesview";
+import { OWN_RULE, REPLAY_TAG, VIEW_ICON, currentRule, ownRuleNow, ruleRow } from "../lib/rulesview";
 import { useRunProfile } from "../profiles/runs";
 import { useProfileList } from "../profiles/useProfileList";
 import { dropDraft, editKey, useDrafts, type Draft } from "../profiles/builder/drafts";
@@ -66,7 +66,7 @@ export function Rules() {
               extra={<button type="button" className="rules-rowmore" aria-label={`More for ${d.name ?? "the unnamed rule"}`} aria-haspopup="dialog" onClick={() => setDrop(d)}>…</button>} />)}
             {mine.map((p) => { const side = sides.some((s) => s.status === "active" && s.profile.id === p.id), edit = kept.some((d) => d.key === editKey(p.id) && d.base === p.version); return (
               <ListRow key={p.id} icon={VIEW_ICON.trend} tone="violet" title={p.name} to={own(p.id)}
-                sub={`${p.active_run_id !== null ? "Running on paper" : side ? "On paper beside the main run" : "Saved, not started"} · version ${p.version}${edit ? " · changes not saved" : ""}`} />); })}
+                sub={`${ownRuleNow(p.active_run_id !== null, side)} · version ${p.version}${edit ? " · changes not saved" : ""}`} />); })}
           </ListCard>}
       </section>
 

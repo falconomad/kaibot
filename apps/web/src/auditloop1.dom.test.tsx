@@ -70,3 +70,9 @@ it("a rule at its own end line has ended, and its record is not \"so far\", whil
   expect(document.querySelector(".lc-words .lc-sub")?.textContent).toBe("Ended");
   expect(page()).toContain("On paper"); expect(page()).not.toContain("On paper so far");
 });
+
+it("R4-APP-5: an own rule whose run has ended is not running; the list never says that it was not started", async () => {
+  db.list = [steady]; db.runProfile = rp("Steady growers");
+  await mount(<Rules />, { ctx: ctxFor(paperRun({ status: "ended" })) }); await settle(30);
+  expect(card()).toMatch(/^EndedSteady growers/); expect(page()).toContain("Not running · version 2"); expect(page()).not.toMatch(/not started/i);
+});

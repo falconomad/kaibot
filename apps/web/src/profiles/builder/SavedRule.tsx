@@ -28,6 +28,7 @@ import { profilesRpc } from "../custom/profilesRpc";
 import { RULE_GONE, ruleGone } from "../errors";
 import { StartCustom } from "../custom/StartCustom";
 import { useLists } from "../custom/useUniverse";
+import { ownRuleNow } from "../../lib/rulesview";
 import { useLayout } from "../../lib/useLayout";
 import { useBuilderCaps } from "./Builder";
 import { useDrafts } from "./drafts";
@@ -80,7 +81,7 @@ function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
     <div className="bld bld-page">
       <Back to={RULES_HOME} label="Rules"><h1 className="page-title">{p.name}</h1></Back>
       <SaveLine state={just === p.version ? { kind: "saved", version: just, changed: true } : { kind: "idle" }} tests={hasTest(caps) ? testOn(caps, eff) : undefined} />
-      <p className="bld-line bld-state"><span className="muted">{main ? "Running on paper" : side ? "On paper beside the main run" : "Not started"} · version {p.version}</span><NetWord off={off} /></p>
+      <p className="bld-line bld-state"><span className="muted">{ownRuleNow(main, side)} · version {p.version}</span><NetWord off={off} /></p>
       {unused && <p className="bld-note muted">{unused}</p>}
       <div className="bld-acts">
         {!main && <button type="button" className="primary" onClick={() => setStart(true)}><Icon d={ICONS.play} size={18} /> Start on paper</button>}

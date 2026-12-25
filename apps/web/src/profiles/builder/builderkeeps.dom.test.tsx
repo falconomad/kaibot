@@ -310,3 +310,8 @@ it("another tab saved the change: this tab goes on with the new version", async 
   await type(q('input[type="text"]'), "Third"); await save();
   expect(db.saves[0]).toMatchObject({ p_name: "Third", p_base_version: 2 }); expect(db.saves[0].p_settings.max_name_pct).toBe(7);
 });
+
+it("R4-APP-5: a saved rule that no run plays now is not running, whether it ran before or not", async () => {
+  db.rules = [profileWith({}, { id: 1, name: "Saved" })];
+  await open("/profiles/custom/1"); expect(text()).toContain("Not running · version"); expect(text()).not.toMatch(/not started/i);
+});
