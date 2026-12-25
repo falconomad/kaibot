@@ -39,6 +39,12 @@ test("R3-APP-6: Start, and this page again: queued, although the server does not
   expect(await screen.findByText("Your first run is queued")).toBeTruthy();
   await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/"));
 });
+test("R5-APP-4: the engine refused the first run: the page opened afresh says so, and why", async () => {
+  health.mockResolvedValue({ heartbeat: [], pending_commands: [], events: [{ type: "command_rejected", ts: "2026-12-21T14:31:00Z", run_id: null, payload: { kind: "new_run", code: "too_old", reason: "expired" } }] });
+  await draw(<StartScreen />);
+  expect(await screen.findByText(/^Your run was not started\. kaibo refused it on .*21 Dec.*: it waited too long before kaibo could take it\. Press again if you still want this\.$/)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Next" })).toBeTruthy();
+});
 test("two taps on Next in one moment open Custom's page once; back on this page Next works again", async () => {
   const { __route } = jest.requireMock("expo-router");
   await draw(<StartScreen />);
