@@ -2,7 +2,7 @@
 // 0122): the words come from the database, letter for letter, and are drawn as plain text.
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { type AgreementDoc, type AgreementDocs, legalTexts, longDay, sections } from "@kaibot/shared/agreement";
+import { type AgreementDoc, type AgreementDocs, legalNotice, legalTexts, longDay, sections } from "@kaibot/shared/agreement";
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { Sheet } from "../ui/Sheet";
@@ -40,14 +40,15 @@ export function LegalLinks({ docs }: { docs?: Texts | null }) {
     legalTexts().then((d) => { if (on) setGot(d); }, () => {});
     return () => { on = false; };
   }, [docs]);
-  const texts = docs ?? got, who = texts?.terms && texts.privacy && sections(texts.terms.body)[0]; // "Who we are": docs/legal/README.md keeps it first
-  if (!texts || !who) return null;
+  const texts = docs ?? got;
+  if (!texts?.terms || !texts.privacy) return null;
+  const who = legalNotice(texts.terms);
   const close = () => setOpen(null);
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: t.space[5] }}>
-      <Button kind="link" label="Legal notice" onPress={() => setOpen("who")} />
+      {who && <Button kind="link" label="Legal notice" onPress={() => setOpen("who")} />}
       <Button kind="link" label="Privacy notice" onPress={() => setOpen("privacy")} />
-      <Sheet open={open === "who"} onClose={close} title="Legal notice">{who.blocks.map((b, i) => <T key={i} selectable>{b.kind === "p" ? b.text : b.items.join(" ")}</T>)}</Sheet>
+      {who && <Sheet open={open === "who"} onClose={close} title="Legal notice">{who.blocks.map((b, i) => <T key={i} selectable>{b.kind === "p" ? b.text : b.items.join(" ")}</T>)}</Sheet>}
       <PrivacySheet doc={texts.privacy} open={open === "privacy"} onClose={close} />
     </View>
   );

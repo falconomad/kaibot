@@ -1,6 +1,6 @@
 ## Who is responsible
 
-{{operator}}. You reach us at {{contact}}.
+The person who invited you. kaibo is their private project, and only they send invites. You reach them the way they reached you.
 
 ## What we keep, and why
 
@@ -10,12 +10,12 @@
 - If you never confirm your email, the unfinished account and its agreement are deleted within days after the invite ends.
 - Your last sign-in and your open sessions, with IP address and browser type, to keep you signed in and to notice misuse. Our legitimate interest: a secure service, Art. 6 (1) f GDPR. Kept until the session ends or your account is deleted.
 - A list of when accounts were made and deleted, by a random number, without name or email. Our legitimate interest: noticing an account nobody should have made, Art. 6 (1) f GDPR. It stays, but once your agreement is deleted the number no longer leads to you.
-- Technical logs, including your IP address, to find faults and attacks. Our legitimate interest: a secure and working service, Art. 6 (1) f GDPR. Kept for {{log_period}}.
+- Technical logs, including your IP address, to find faults and attacks. Our legitimate interest: a secure and working service, Art. 6 (1) f GDPR. We can look at them for up to one day. The companies below may keep some longer to protect their own systems.
 - Backups hold copies of this, except sessions and technical logs. Our legitimate interest: repairing kaibo after a failure, Art. 6 (1) f GDPR. A deleted entry normally leaves the last backup within six weeks: we delete a copy after about ten days, and iCloud can hold deleted files for 30 more. It can take longer if the backup computer is off.
 
 ## You can object
 
-Where we rely on our legitimate interest, you can object at any time, for reasons that come from your own situation. Write to the address above. We then stop, unless we have compelling reasons that weigh more, or we need the data for a legal claim.
+Where we rely on our legitimate interest, you can object at any time, for reasons that come from your own situation. Tell us. We then stop, unless we have compelling reasons that weigh more, or we need the data for a legal claim.
 
 ## What we don’t do
 
@@ -23,13 +23,12 @@ No ads, no tracking, no selling of data. No automated decision with legal or sim
 
 ## Who helps us
 
-- Supabase stores the accounts, in Frankfurt. Our contract is with its company in Singapore. Its US company helps with support and operations.
+- Supabase stores the accounts, in Frankfurt, and sends the sign-in emails. Our contract is with its company in Singapore. Its US company helps with support and operations.
 - Vercel, a US company, delivers the website.
 - Apple keeps our backups in iCloud Drive. They are encrypted before they get there, and Apple does not have the key.
-- {{mail_provider}} sends the sign-in emails.
 - Anthropic, a US company, makes the AI assistant that helps us build and repair kaibo. The assistant can reach the database. We do not ask it to look at your data, but it may see some while it works.
 
-Apple’s company for iCloud here is in Ireland and belongs to a US company. So access from Singapore and the US cannot be ruled out. {{transfer_safeguards}} Write to us if you want a copy of these safeguards.
+Apple’s company for iCloud here is in Ireland and belongs to a US company. So access from Singapore and the US cannot be ruled out. Our terms with Supabase contain the EU’s standard contractual clauses. Vercel is certified under the EU-US Data Privacy Framework. Anthropic serves Europe through its company in Ireland, which says it relies on decisions of the EU Commission and on the same clauses. Ask us if you want a copy of these safeguards.
 
 ## On your device
 
@@ -37,6 +36,6 @@ Your browser keeps your sign-in, so you stay signed in. It keeps the times of re
 
 ## Your other rights
 
-You can ask what we hold about you, have it corrected, deleted or limited, and take it with you. Write to the address above. You can also complain to a data protection authority, for example where you live.
+You can ask what we hold about you, have it corrected, deleted or limited, and take it with you. Tell us. You can also complain to a data protection authority, for example where you live.
 
 You must give a name and email to get an account. Without them we cannot create one.

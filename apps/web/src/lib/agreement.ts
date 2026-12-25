@@ -51,6 +51,13 @@ export function sections(body: string): Section[] {
   return out;
 }
 
+/** "Who we are", the first section of the terms (docs/legal/README.md), as the public "Legal notice": only once it says how
+ *  to reach us. Without a name and address (owner, 26 Dec 2026) it would be a notice about nobody. */
+export function legalNotice(terms: AgreementDoc): Section | null {
+  const who = sections(terms.body)[0];
+  return who?.blocks.some((b) => (b.kind === "p" ? b.text : b.items.join(" ")).includes("@")) ? who : null;
+}
+
 export const longDay = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 export const dayTime = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
