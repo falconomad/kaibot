@@ -123,7 +123,8 @@ describe("the Settings card", () => {
     await activate(button("Send test notification"));
     await settle();
     expect(rec.test).toHaveBeenCalledWith(made.endpoint);
-    expect(text()).toContain("Test sent.");
+    expect(text()).toContain("Test sent. It should arrive within a minute.");
+    expect(text()).not.toMatch(/help below|see the steps/); // R4-APP-10: there is none
     await activate(button("Turn off on this device"));
     await settle();
     expect(rec.unsub).toHaveBeenCalledWith(made.endpoint);

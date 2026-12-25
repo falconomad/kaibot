@@ -127,7 +127,7 @@ export function PushCard() {
     setBusy(true); setMsg(null);
     try {
       const r = await api.notifyTest(mine);
-      setMsg(r?.ok ? { text: "Test sent. It should arrive within a minute; if it doesn't, see the steps in the help below.", ok: true }
+      setMsg(r?.ok ? { text: "Test sent. It should arrive within a minute.", ok: true }
         : { text: "No device to send to: turn notifications on first.", ok: false });
       window.setTimeout(refresh, 20_000);
     } catch (e) { setMsg({ text: couldNot("Couldn't send a test", e), ok: false }); }
