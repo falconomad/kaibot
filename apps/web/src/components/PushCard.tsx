@@ -209,8 +209,8 @@ export function PushCard() {
               {svc.known ? <span className="muted">{` · via ${svc.name}`}</span>
                 : <span className="loss" role="note">{` · via ${svc.name}: not a browser's push service. If you did not add this device, remove it.`}</span>}
             </span>
-            {d.active && <button type="button" disabled={busy} onClick={() => void remove(d.endpoint)}
-              aria-label={`Remove ${d.device ?? "this device"}${d.endpoint === mine ? " (this one)" : ""}, via ${svc.name}`}>Remove</button>}
+            <button type="button" disabled={busy} onClick={() => void remove(d.endpoint)}
+              aria-label={`Remove ${d.device ?? "this device"}${d.endpoint === mine ? " (this one)" : ""}, via ${svc.name}`}>Remove</button>
           </li>;
         })}
       </ul>

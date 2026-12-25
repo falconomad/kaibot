@@ -93,7 +93,7 @@ export function NotificationsCard() {
               {!d.active ? " · off (the phone no longer accepts them)" : d.last_ok ? ` · last delivered ${when(d.last_ok)}` : " · nothing delivered yet"}
               {via.known ? ` · via ${via.name}` : <T size="sm" tone="down">{` · via ${via.name}: not a browser's push service. If you did not add this device, remove it.`}</T>}
             </T>
-            {d.active && <Button small label="Remove" disabled={busy} accessibilityLabel={`Remove ${name}${here ? " (this one)" : ""}, via ${via.name}`} onPress={() => void remove(d.endpoint)} />}
+            <Button small label="Remove" disabled={busy} accessibilityLabel={`Remove ${name}${here ? " (this one)" : ""}, via ${via.name}`} onPress={() => void remove(d.endpoint)} />
           </View>
         );
       })}

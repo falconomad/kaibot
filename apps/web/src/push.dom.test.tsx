@@ -280,4 +280,13 @@ describe("devices: their push service, and a Remove for each", () => {
     expect(rec.unsub).toHaveBeenCalledTimes(1);
     expect(text()).toContain("That device no longer gets notifications.");
   });
+  it("R4-APP-3: a device that is off can be removed too, so ten of them never fill the list for good", async () => {
+    rec.status.mockResolvedValue({ ...STATUS, devices: Array.from({ length: 10 }, (_, i) => ({ ...dev(`https://web.push.apple.com/${i}`, "iPhone"), active: false })) });
+    await mount(<PushCard />);
+    await settle();
+    const removes = [...document.querySelectorAll<HTMLButtonElement>("button")].filter((b) => b.textContent === "Remove");
+    expect(removes).toHaveLength(10);
+    await activate(removes[3]); await settle();
+    expect(rec.unsub).toHaveBeenCalledWith("https://web.push.apple.com/3");
+  });
 });
