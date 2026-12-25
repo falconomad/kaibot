@@ -35,6 +35,16 @@ COPIED = {
     "0120": {"kaibot.notify_tick(timestamptz)": ("0074", "2594c395a0e2"),
              "public.kb_helper_profile_trial_finish(bigint, text, jsonb, jsonb)": ("0107", "12b679185b06"),
              "public.kb_profile_trials(bigint)": ("0107", "c4a57ceea115")},
+    "0121": {"public.kb_profile_save(bigint, text, text, jsonb, text, integer, text)":
+             ("0111", "c5117e7e8354"),
+             "public.kb_book_closed(bigint, int)": ("0067", "f57af4bd5367"),
+             "public.kb_statement(bigint, date)": ("0078", "f2a86e0fa990"),
+             "public.kb_results(bigint, date, date)": ("0070", "6ac819fffc0d"),
+             "public.kb_results_orders(bigint)": ("0100", "727c25786219"),
+             "public.kb_tape(bigint, int, timestamptz)": ("0056", "ff3aeaad2d5a"),
+             "public.kb_multiday_plan(bigint)": ("0020", "f1ea87d19c11"),
+             "kaibot.side_run_promotion_refused()": ("0111", "e2378274d96d"),
+             "public.kb_notify_claim(integer)": ("0081", "7d251a2c4d83")},
 }
 
 

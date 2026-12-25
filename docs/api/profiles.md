@@ -99,7 +99,8 @@ export interface ProfileDetail extends Profile {
 
 export interface SaveResult extends Profile {
   saved: boolean;            // false: nothing changed (same settings and name) or the same p_idem was seen
-  level_change_queued: boolean; // the profile's active or waiting run gets a set_level command (applies next session)
+  level_change_queued: boolean; // a set_level command is on its way for the profile's active or waiting run (applies next
+                             // session): queued by this save or, since 0121, waiting already; false: no run, or it is at the level
   level_command?: string;    // 0111, only when a level change was queued: ask kb_command_result(level_command)
 }
 
