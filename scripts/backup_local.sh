@@ -23,7 +23,8 @@
 # - the database (audit 3 O-15, #889; Supabase's free plan keeps no backup): a logical dump of the schemas kaibot and
 #   public and of the migration history (supabase_migrations.schema_migrations), data and schema, no owners, no
 #   grants, as supabase/kaibot.sql.gz; the grants and default rights of both schemas (supabase/rights.sql.gz, audit 8
-#   O8-3, #2041); and (audit 6 O-4, #1552) the kaibot pg_cron jobs (supabase/cron.sql.gz),
+#   O8-3, #2041); Kaibo's triggers and policies on auth and realtime tables (supabase/guards.sql.gz, R2-OPS-1); and
+#   (audit 6 O-4, #1552) the kaibot pg_cron jobs (supabase/cron.sql.gz),
 #   and, only age-encrypted, auth's users and identities and the Vault secrets (supabase/auth.sql.gz.age,
 #   supabase/vault.sql.gz.age; never in plain, not even for a moment on disk). With an age recipients file the dump is encrypted
 #   in the archive too (supabase/kaibot.sql.gz.age), so the local archive holds no plain database rows. pg_dump runs
@@ -326,6 +327,8 @@ dump_db() {
 # Audit 6 O-4 (#1552): what a restore needs beyond kaibot and public, each as SQL that loads into a new project:
 #   supabase/rights.sql.gz[.age] who may do what (audit 8 O8-3, #2041; scripts/backup_rights.sql): the dump holds no
 #                                grant, and without them the engine cannot write and anon may call every function;
+#   supabase/guards.sql.gz[.age] Kaibo's triggers on auth tables and policies on realtime.messages (R2-OPS-1;
+#                                scripts/backup_guards.sql): without them anyone can sign up to a restored database;
 #   supabase/cron.sql.gz[.age]   the kaibot* pg_cron jobs (cron.schedule lines; the dead-man runs on them);
 #   supabase/auth.sql.gz.age     auth.users and auth.identities rows (e-mails, password hashes): ONLY age-encrypted;
 #   supabase/vault.sql.gz.age    every Vault secret as vault.create_secret(...): ONLY age-encrypted.
@@ -361,6 +364,12 @@ dump_extra() {
   [ -z "$rights" ] || extra_part rights 0 "$rights"
   [ -n "$(find "$B/supabase" -name 'rights.sql.gz*' -size +0 2>/dev/null)" ] ||
     DB_FAIL="the rights part could not be written: a database restored from this dump has no grants (scripts/backup_rights.sql)"
+  # R2-OPS-1: a WARNING and no failure (the rest of the dump is good, and restore_guards.sql can stand in); the drill fails
+  local guards; guards="$(cat "$SELF/backup_guards.sql" 2>/dev/null || true)"
+  [ -z "$guards" ] || extra_part guards 0 "$guards"
+  [ -n "$(find "$B/supabase" -name 'guards.sql.gz*' -size +0 2>/dev/null)" ] ||
+    echo "backup: WARNING no guards part in the dump (scripts/backup_guards.sql): a database restored from it needs" \
+         "scripts/restore_guards.sql, or anyone can sign up (docs/ops/backup_restore.md)"
   extra_part cron 0 "select format('select cron.schedule(%L, %L, %L);', jobname, schedule, command)
       || case when coalesce((to_jsonb(j)->>'active')::boolean, true) then ''
               else format(E'\nupdate cron.job set active = false where jobname = %L;', jobname) end

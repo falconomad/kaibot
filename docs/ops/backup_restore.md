@@ -33,6 +33,7 @@ disk) the backup fails and deletes no older one.
 | `runner/data/runner/done.json` | the runner's checkout | if it is lost, every queued job runs again |
 | `logs/`, `service-logs/` | the checkout, `~/Library/Logs/kaibot` | what happened |
 | `supabase/kaibot.sql.gz` (`.gz.age` when an age key is set up) | Supabase, `pg_dump` through a libpq service (#889) | **the database's only backup**: Supabase's free plan keeps none (audit 3 O-15). Schemas `kaibot` and `public` and the migration history (`supabase_migrations.schema_migrations`), data and schema, no owners or grants |
+| `supabase/guards.sql.gz` (`.gz.age` with an age key) | `scripts/backup_guards.sql`, through the same service (R2-OPS-1) | Kaibo's own triggers on `auth.users` and `auth.mfa_factors` and its policies on `realtime.messages`. They sit on tables of other schemas, so the dump does not hold them. Without them a restored database lets anyone sign up |
 | `supabase/cron.sql.gz` (`.gz.age` with an age key) | `cron.job`, through the same service (audit 6 O-4, #1552) | the `kaibot*` pg_cron jobs as `cron.schedule(...)` lines (the dead-man runs on them); no secret |
 | `supabase/auth.sql.gz.age`, `supabase/vault.sql.gz.age` | `auth.users` and `auth.identities`; `vault.decrypted_secrets` (#1552) | the accounts (e-mails, password hashes) and every Vault secret (the dead-man's paper pair, its Healthchecks URL), as SQL that loads into a new project. **Only age-encrypted**: when they are backed up, psql writes straight into gzip and age, so no secret touches the disk in plain (the drill is different: [below](#restore-drill)). Without an age recipients file they are left out, with a `backup: note:` line |
 | `MANIFEST.sha256` | written last | the restore drill checks every file against it |
@@ -165,7 +166,7 @@ is never in a file, an argument, the screen or the shell's history; a key pasted
 
 | Backup | Lost | Still readable |
 |---|---|---|
-| Local archive made while a recipients file was there | `supabase/kaibot.sql.gz.age`, `cron.sql.gz.age`, `auth.sql.gz.age`, `vault.sql.gz.age` | everything else: the journal, holder id, release, registries, reports, SEC store, listings, alarm files, the runner's state, the logs |
+| Local archive made while a recipients file was there | `supabase/kaibot.sql.gz.age`, `rights.sql.gz.age`, `guards.sql.gz.age`, `cron.sql.gz.age`, `auth.sql.gz.age`, `vault.sql.gz.age` | everything else: the journal, holder id, release, registries, reports, SEC store, listings, alarm files, the runner's state, the logs |
 | Local archive from before that file | nothing (its `kaibot.sql.gz` is plain; auth and Vault were never in it) | everything |
 | Off-box copy `*.tar.gz.age` | all of it | nothing |
 | Off-box copy `*.tar.gz.enc` | what is `.age` inside it | the rest, with `backup.pass` |
@@ -281,6 +282,9 @@ What it does and checks (exit 0 when every check passes, 1 when one fails):
    `kaibot_alpaca_paper_secret`) must be there. The cron part must hold `kaibot_deadman` and `kaibot_deadman_watch`,
    active. A part that is missing fails the drill if it should be there and does not load; a part that is absent
    from the archive, or age-encrypted without `--identity`, is noted.
+   **Since R2-OPS-1** the `guards` part loads after the rights. Afterwards the four triggers on `auth` tables and the
+   three policies on `realtime.messages` must be there; each missing one is named. An archive from before that part
+   FAILS on this one line. It can still be restored: see step 2 of "A real database restore".
 8. When it picks the newest backup itself (no `--archive`), that backup must be under 36 hours old.
 
 It prints one block (`restore drill <date>: PASSED`, one line per check). `--record FILE` also writes it, dated, to
@@ -336,12 +340,14 @@ cd ~/Projects/kaibot
 ./scripts/backup_local.sh
 ./scripts/restore_drill.sh --offbox --ask-key --record ~/Desktop/$(date +%F)-restore.md
 ```
-The backup must print four lines `backup: database dump supabase/...`: `rights.sql.gz.age`, `cron.sql.gz.age`,
-`auth.sql.gz.age` and `vault.sql.gz.age`.
+The backup must print, after the dump's own line, five lines `backup: database dump supabase/...`: `rights.sql.gz.age`,
+`guards.sql.gz.age`, `cron.sql.gz.age`, `auth.sql.gz.age` and `vault.sql.gz.age`. A line `backup: WARNING no guards part`
+does not fail the backup, but the drill will fail until it is gone.
 
 **PASSED** needs these lines: `decrypted .age copy`; the manifest; the engine journal; both registries "the same as"
 (or rows appended since); `database: dump loaded ...`; `rights part loaded: service_role writes ...` (an archive from
-before #2041 has no such part and FAILS: make a new backup first); `auth part loaded: N accounts` (N is the number of people
+before #2041 has no such part and FAILS: make a new backup first); `guards part loaded: sign-up by invite only ...` (the
+same for an archive from before R2-OPS-1); `auth part loaded: N accounts` (N is the number of people
 who sign in); `Vault part loaded: N secrets`; `cron part loaded: ... (kaibot_deadman, kaibot_deadman_watch active)`.
 Send the file to Product for `docs/ops/drill_records/`. A FAILED record is sent too: it is the finding.
 
@@ -353,14 +359,22 @@ Send the file to Product for `docs/ops/drill_records/`. A FAILED record is sent 
    `read -rs K; printf '%s\n' "$K" | age -d -i - auth.sql.gz.age | gunzip | psql -v ON_ERROR_STOP=1` (paste the key at
    the empty line, Return; `unset K` at the end), then the kaibot dump
    (`gunzip -c kaibot.sql.gz | psql`, or its `.age` the same way), then **at once the rights**
-   (`rights.sql.gz`, or its `.age`: `gunzip -c rights.sql.gz | psql -v ON_ERROR_STOP=1`), then `vault.sql.gz.age`, then
-   `cron.sql.gz`. These commands write nothing decrypted to a file. The rights are not optional (audit 8 O8-3, #2041):
+   (`rights.sql.gz`, or its `.age`: `gunzip -c rights.sql.gz | psql -v ON_ERROR_STOP=1`), then **at once the guards**
+   (`guards.sql.gz`, or its `.age`, the same way), then `vault.sql.gz.age`, then `cron.sql.gz`. These commands write nothing decrypted to a file. The rights are not optional (audit 8 O8-3, #2041):
    the dump holds no grant, so until they are loaded the engine cannot write, and a new Supabase project lets anyone with
    the public key call every function of `public`. Load them as the project's `postgres` role. A line `-- not restored`
    names a role of the old project that you set up again by hand (the backup's own reader, for example).
+   The guards are not optional either: until they are loaded anyone can make an account, invites give no profile and the
+   dashboard gets no live prices. **An older backup has no `guards` file.** Then load
+   `psql -v ON_ERROR_STOP=1 -f ~/Projects/kaibot/scripts/restore_guards.sql` at this point instead (any newer copy of the
+   repository has the file). Keep e-mail sign-up off in the new project (Authentication, Sign In / Providers) until the
+   check in step 3 is good.
 3. Check: `select kb_schema_level();` the level of the dump; `select count(*) from auth.users;`;
    `select has_function_privilege('anon', 'public.kb_notify_claim(integer)', 'execute');` **false**;
    `select has_table_privilege('service_role', 'kaibot.event', 'insert');` **true**;
+   `select tgname from pg_trigger where tgname like 'kaibot%' and tgrelid::regclass::text like 'auth.%';` **4 rows**,
+   `kaibot_invite_admit` and `kaibot_invite_redeem` among them;
+   `select policyname from pg_policies where schemaname = 'realtime' and policyname like 'kb %';` **3 rows**;
    `select name from vault.secrets;` (names only); `select jobname, active from cron.job;` both dead-man jobs.
 4. Point the engine's `.env`, the dashboard (Vercel) and the Edge Functions at the new project (its URL and keys:
    [secrets.md](secrets.md)), then start the engine. The lease and journal identity checks decide whether it may run.
