@@ -21,7 +21,7 @@ vi.mock("../custom/profilesRpc", () => ({ profilesRpc: {
 } }));
 vi.mock("../rpc", async (orig) => ({ ...(await orig<object>()), profilesRpc: { list: async () => [], capabilities: async () => db.caps, sides: async () => [] } }));
 vi.mock("../../lib/api", async () => import("../../pages/testkit-api"));
-vi.mock("../../lib/rulesRpc", () => ({ rulesRpc: { rules: async () => ({ budget: { limit: 3, used: 0, left: 3 }, rules: db.rules, lists: [] }), rule: async () => null,
+vi.mock("../../lib/rulesRpc", () => ({ rulesRpc: { rules: async () => ({ budget: { limit: 3, used: 0, left: 3 }, rules: db.rules, lists: [{ id: 7, name: "Prop2", size: 29, usable: true }] }), rule: async () => null,
   draftRule: async (t: string) => { db.drafted.push(t); if (db.hold) await db.hold; return null; } } }));
 
 const { EditBuilder, NewBuilder, NewRule, SavedRule } = await import("./index");
@@ -219,5 +219,17 @@ describe("New rule", () => {
     await open("/rule/rules/new");
     await click(button(/^An empty rule/));
     expect(title()).toBe("Which stocks?");
+  });
+  it("\"Start with your list\": every start keeps that list, and an old card with its own list says so (R2-APP-7)", async () => {
+    const card = (id: string, name: string, universe: object) => ({ id, name, state: "saved", fields: { universe, signals: ["calm"], holds: { top: 20, keep_until_rank: 40 }, cadence: "weekly" } });
+    db.rules = [card("1", "Old index card", { kind: "sp500" }), card("2", "Old list card", { kind: "list", list_id: 3, list_name: "Mine" })] as never;
+    const pick = async (...names: RegExp[]) => { await unmount(); forgetDrafts(); localStorage.clear(); await open("/rule/rules/new?list=Prop2"); expect(text()).toContain("Start with your list Prop2"); for (const n of names) await click(button(n)); return drafts()[0].settings; };
+    expect(await pick(/^An empty rule/)).toMatchObject({ universe: "list", universe_list_id: 7 });
+    expect(await pick(/^Trend momentum/)).toMatchObject({ universe: "list", universe_list_id: 7 });
+    expect(await pick(/^A ready example/, /^Calm/)).toMatchObject({ universe: "list", universe_list_id: 7, enter_top_pct: 50 }); // a share of 500 stocks would buy one or two of the list
+    expect(await pick(/^One of my old rule cards/, /^Old index card/)).toMatchObject({ universe: "list", universe_list_id: 7 });
+    expect(await pick(/^One of my old rule cards/, /^Old list card.*its own list/)).toMatchObject({ universe: "list", universe_list_id: 3 });
+    await unmount(); await open("/rule/rules/new?list=Prop2"); await type(q<HTMLTextAreaElement>("textarea")!, "sell if one drops 8%"); await click(button(/Fill in the steps/)); await settle(20);
+    expect(drafts()[0].settings).toEqual({ stop_loss_pct: 8, universe: "list", universe_list_id: 7 });
   });
 });

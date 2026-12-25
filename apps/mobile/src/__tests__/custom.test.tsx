@@ -253,6 +253,16 @@ test("New rule: an idea with only figures needs no drafter; the stop is the one 
   expect(drafts()[0].settings).toEqual({ stop_loss_pct: 8 });
   expect(sent("kb_profile_save")).toHaveLength(0);
 });
+test("New rule from a list: every start keeps that list (R2-APP-7)", async () => {
+  answers.kb_rules = { budget: { limit: 3, used: 0, left: 3 }, rules: [], lists: [{ id: 7, name: "Prop2", size: 29, usable: true }] };
+  for (const [names, more] of [[[/^Trend momentum/], {}], [[/^A ready example/, /^Calm/], { enter_top_pct: 50 }]] as const) {
+    const page = await at(NewRuleScreen, { list: "Prop2" });
+    expect(await screen.findByText("Start with your list Prop2")).toBeTruthy();
+    for (const n of names) await press(n);
+    expect(drafts()[0].settings).toMatchObject({ universe: "list", universe_list_id: 7, ...more });
+    await page.unmount();
+  }
+});
 test("W10-2: a new rule whose first save lost its answer, then changed on another device: opened without calling that version saved here", async () => {
   await at(NewBuilderScreen, { d: "x", s: "review" });
   answers.kb_profile_save = { ...saved, version: 5, settings: { ...saved.settings, max_names: 12 }, saved: false, level_change_queued: false };
