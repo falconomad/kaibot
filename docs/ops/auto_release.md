@@ -155,8 +155,16 @@ it is not a review (a change written to pass it would pass). Tests: `tests/unit/
 
 **When it does not start healthy**: the job re-pins the previous release, restarts, waits for it the same way, adds
 the tag to `data/auto_release/refused` with its cause and sends a **fail ping**
-through the engine's Healthchecks.io check (`kaibot auto_release: rel-... did not start healthy (...); rolled back to
-rel-...: healthy`). A healthy promotion sends a `log` ping (shown on the check's page, no state change).
+through its own Healthchecks.io check, `HEALTHCHECKS_RELEASE_URL` ([always_on.md](always_on.md)), else the engine's
+(`kaibot auto_release: rel-... did not start healthy (...); rolled back to rel-...: healthy`).
+
+**When the check is green** (R3-OPS-2). Healthchecks.io tells the phone only when a check changes, so the job's own check
+also gets a success: after a healthy promotion, and about once a day from a run that finds nothing wrong (the engine
+steady on its release, on hold, or auto-release switched off). After a fail ping it stays red for at least 20 hours, also
+when an older release is installed meanwhile; the success that ends it says `not installed: rel-... (refused ...)` while
+that release is refused. No success while a release could not be pinned three runs in a row. The time of the last one is
+in `data/auto_release/pinged`. Without a check of its own the job sends a `log` ping to the engine's check instead: a
+success there could hide a stopped engine. Tests: `tests/unit/test_auto_release_well_r3_ops_2.py`.
 
 **Outside causes are tried again (audit v1 safety, finding 3; QA-Ops 12 Dec 2026).** Each line of `refused` is
 `<tag> <UTC time> cause=<code|outside> <why>`. `cause=outside` when nothing says the new code is at fault: the

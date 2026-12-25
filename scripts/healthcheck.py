@@ -24,7 +24,8 @@ The URL comes from HEALTHCHECKS_PING_URL in the environment, or from that one li
     --check daily|release   (audit 6 O-10, #1558; O-3, #1551) ping a check of that job's own instead of the engine's:
         HEALTHCHECKS_DAILY_URL (the nightly job and its backup) or HEALTHCHECKS_RELEASE_URL (the auto-release job,
         its roll-back included). A /fail there stays red until that job's own next success; on the engine's check the
-        watcher's next success ping (every 5 minutes) turned it green again. Unset: the engine's check, as before.
+        watcher's next success ping (every 5 minutes) turned it green again. Unset: the engine's check, as before,
+        and a `success` goes there as a `log`: a job that ended well says nothing about the engine (R3-OPS-2).
 Stdlib only, Python 3.9+ (macOS /usr/bin/python3 is enough in Docker mode). Runbook: docs/ops/always_on.md.
 """
 
@@ -434,6 +435,8 @@ def main(argv: list[str] | None = None) -> int:
             pinger.send("fail", f"kaibot disk_low: {why}")
             pinger.wait()
         return 1 if why else 0
+    if a.action == "success" and not url_from(dict(os.environ), a.env_file, CHECK_KEYS[a.check]):
+        a.action = "log"  # this job has no check of its own: only the engine's watcher may turn the engine's green
     pinger.send(a.action, a.message)
     pinger.wait()
     # a ping for an unknown check, or one too many, is answered 200 too: "OK (not found)", "OK (rate limited)"
