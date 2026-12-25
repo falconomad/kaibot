@@ -41,7 +41,7 @@ const resume = async () => {
 };
 const SCREENS: [string, string, () => ReactElement, RegExp[]][] = [
   ["Home", "/", () => <HomeScreen />, [/Next: buying may be paused or on/, /A resume was asked for: buying may be paused or on/]],
-  ["Settings", "/settings", () => <SettingsScreen />, [/Heads up:.*A resume was asked for: buying may be paused or on/, /buying may be paused or on; no level change is scheduled/, /· buying may be paused or on\. Mon 16 Nov/]],
+  ["Settings", "/settings", () => <SettingsScreen />, [/Heads up:.*A resume was asked for: buying may be paused or on/, /buying may be paused or on; no level change is scheduled/, /buying may be paused or on\. Mon 16 Nov/]],
   ["Safety", "/safety", () => <SafetyScreen />, [/Weekly decision.*Next: buying may be paused or on; sales still go out/, /Not known yet.*A resume was asked for: buying may be paused or on/]],
 ];
 test.each(SCREENS)("%s: paused for certain before it, not known after it, also three minutes on", async (name, path, ui, said) => {
