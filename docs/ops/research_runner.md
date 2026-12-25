@@ -70,6 +70,9 @@ The runner works in a checkout of its **own**, `~/Projects/kaibot-runner` (a sec
    weekday (from 00:00 ET, about 06:00 Berlin). One queued after that day's run is played on the next weekday: up to a day
    later, on Monday when it was queued on a Friday or at the weekend. A Custom run never waits for its test. The pages
    say so.
+   The Gate C tracking job stops before its hold-out read, with the reason in its comment, when the newest run is not
+   the standard rule at one level (R2-QUANT-4): a Custom profile, the market filter off, or a level change during the
+   run. The replay cannot repeat such a run yet, and a page of it would read as "live trading is not tracking the test".
    The Gate C tracking job also waits for the last session's daily prices (`after_prices`, #1972): it is deferred until
    the night's refresh has them, at the latest until 03:30 New York time. A page made without them says "not there
    yet"; only a session missing after that time is the "store has probably stopped" alarm.
