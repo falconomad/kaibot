@@ -216,3 +216,30 @@ def test_nobody_but_the_notifier_calls_it(fn):
         assert psql(f"select has_function_privilege('{role}', 'kaibot.{fn}', 'execute');") == "f", role
 
 
+
+
+# ---------------------------------------------------------------- R8-APP-3
+
+
+@needs_pg
+def test_an_order_that_was_not_sent_says_why():
+    from test_tape_multiday_fills_sql import _ev, tape
+
+    def e(ts, typ, **p):
+        return _ev(ts, {"strategy": RULE, **p}, typ=typ)
+
+    dec = e("2026-12-30 02:56:12+00", "multi_day_decision", session="2026-12-29", decides=True, fill_session=DAY, sell={}, buy_candidates=["NEE", "KO", "PFE", "XOM"])
+    plan = e(f"{DAY} 14:00:00+00", "multi_day_plan", session=DAY, decided="2026-12-29", targets=[[s, 0, 6, "buy", "rank"] for s in ("NEE", "KO", "PFE", "XOM")])
+    orders = e(f"{DAY} 20:50:12+00", "multi_day_orders", session=DAY, sent=[{"symbol": "PFE", "side": "buy", "qty": 6, "state": "accepted", "coid": "c1"}],
+               skipped=[["NEE", "no running run"], ["PFE", "earlier"]], withheld=[["KO", "sector cap"]])
+    for events, want in (([dec, plan, orders], {"NEE": "no running run", "KO": "sector cap", "PFE": None, "XOM": None}),
+                         ([dec, plan], {"NEE": None, "KO": None, "PFE": None, "XOM": None}),
+                         ([dec, plan, e(f"{DAY} 20:50:12+00", "multi_day_orders", session=DAY, skipped="x", sent=[])], dict.fromkeys(("NEE", "KO", "PFE", "XOM")))):
+        [got] = tape(events, ["public.kb_multiday_plan(:r1)"])
+        assert {o["symbol"]: o["held"] for o in got["rules"][0]["orders"]} == want
+        assert {o["symbol"]: o["state"] for o in got["rules"][0]["orders"]}["NEE"] == "planned"
+
+
+@needs_pg
+def test_the_plan_is_still_only_the_owners():
+    assert psql("select has_function_privilege('anon', 'public.kb_multiday_plan(bigint)', 'execute'), has_function_privilege('authenticated', 'public.kb_multiday_plan(bigint)', 'execute');") == "f|t"

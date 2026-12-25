@@ -1,7 +1,7 @@
--- 0124 (frontend, 25 Dec 2026; audit loop, R8-APP-1, R8-APP-4 and R8-APP-8): notifications know which run they are about.
+-- 0124 (frontend, 25 Dec 2026; audit loop, R8-APP-1, -3, -4 and -8): notifications know which run they are about.
 --
 -- Status (applied or pending): docs/ops/migrations_pending.md.
--- After 0112 and 0108 (refused without them). Independent of 0120, 0122 and 0123: it replaces nothing that they replace,
+-- After 0108, 0112 and 0121 (refused without them). Independent of 0120, 0122 and 0123: it replaces nothing that they replace,
 -- and 0120's own message about a run's trades keeps working whichever of the two comes first. Any time, best not in the
 -- half hour around the send window (10 minutes before the close). Before or after the website and the apps.
 --
@@ -14,7 +14,8 @@
 --    For a paused run the reminder says that buying is paused. A buy that a pause held back says so in plain words.
 -- 3) The addresses of Activity carry the run (/activity?run=57). An app that does not know it opens Activity as before.
 -- 4) One notification when the evening job ends a side run at its end line (kaibot.side_run, 0108).
--- 5) Four indexes for the pages that read a long history (Closed, the tape, Results).
+-- 5) kb_multiday_plan: each order that was not sent says why (new key `held`), so Activity can say it. Rights as before.
+-- 6) Four indexes for the pages that read a long history (Closed, the tape, Results).
 -- Nothing is said twice: what an earlier message has said for the same run is not said again under the new key.
 -- The engine writes the same events; it is not changed, and an older or newer engine works with it.
 -- Changes no order, size, price or stop. Creates no trial. Nothing is dropped, deleted or emptied.
@@ -45,8 +46,10 @@ $kb_level$;
 do $kb_need$
 begin
   if to_regprocedure('kaibot.notify_owner_alarm(bigint, text, jsonb, timestamptz, text)') is null
-     or to_regclass('kaibot.side_run_day') is null then
-    raise exception '0124 needs 0108 and 0112: apply them first';
+     or to_regclass('kaibot.side_run_day') is null
+     or not exists (select 1 from pg_catalog.pg_proc where oid = to_regprocedure('public.kb_multiday_plan(bigint)')
+                      and prosrc like '%kaibot.results_ts(f.payload%') then
+    raise exception '0124 needs 0108, 0112 and 0121: apply them first';
   end if;
 end
 $kb_need$;
@@ -453,6 +456,68 @@ begin
     end if;
   end loop;
   return n;
+end $$;
+
+-- ---------- 5) R8-APP-3: why an order of the plan was not sent. 0121's body with one key ----------
+create or replace function public.kb_multiday_plan(p_run bigint) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not kaibot.is_owner() then raise exception 'not authorised' using errcode = '42501'; end if;
+  return jsonb_build_object('rules', coalesce((
+    select jsonb_agg(r.obj order by r.rule) from (
+      select dec.rule, jsonb_build_object(
+        'rule', dec.rule,
+        'decided_after_close_of', dec.p->>'session',
+        'decided_at', dec.p->>'decided_at',
+        'fills_at_close_of', dec.p->>'fill_session',
+        'decides', coalesce((dec.p->>'decides')::boolean, false),
+        'sell', coalesce((select jsonb_agg(jsonb_build_object('symbol', s.key, 'why', s.value) order by s.key)
+                          from jsonb_each_text(coalesce(dec.p->'sell', '{}'::jsonb)) s), '[]'::jsonb),
+        'buy_candidates', coalesce(dec.p->'buy_candidates', dec.p->'buy', '[]'::jsonb),
+        'orders', coalesce((
+          select jsonb_agg(jsonb_build_object(
+              'symbol', t->>0, 'shares_now', (t->>1)::numeric, 'shares_target', (t->>2)::numeric,
+              'action', case when t->>3 in ('sell', 'resize', 'buy') then t->>3
+                             when (t->>2)::numeric = 0 then 'sell'
+                             when (t->>1)::numeric > 0 then 'resize' else 'buy' end,
+              'why', t->4,
+              'coid', sent.x->>'coid',
+              -- 0124: why an order of the plan was not sent, in the engine's words ([[symbol, why]])
+              'held', case when sent.x is null then (
+                select left(h->>1, 160) from jsonb_array_elements(
+                    (case when jsonb_typeof(ord.p->'withheld') = 'array' then ord.p->'withheld' else '[]'::jsonb end)
+                    || (case when jsonb_typeof(ord.p->'skipped') = 'array' then ord.p->'skipped' else '[]'::jsonb end)) h
+                 where jsonb_typeof(h) = 'array' and h->>0 = t->>0 limit 1) end,
+              'state', case
+                when exists (select 1 from kaibot.event f where f.run_id = p_run and f.type = 'multi_day_fill'
+                             and f.payload->>'strategy' = dec.rule and f.payload->>'symbol' = t->>0
+                             and (coalesce(kaibot.results_ts(f.payload->>'ts'), f.ts) at time zone 'America/New_York')::date = (dec.p->>'fill_session')::date)
+                  then 'filled'
+                when ord.p->'deferred' ? (t->>0) then 'deferred'
+                when sent.x->>'state' = 'rejected' then 'refused'
+                when sent.x->>'state' in ('canceled', 'expired') then 'canceled'
+                when sent.x->>'state' = 'filled' then 'filled'
+                when sent.x is not null then 'working'
+                else 'planned' end)
+            order by case when t->>3 = 'sell' then 0 else 1 end, t->>0)
+          from jsonb_array_elements(coalesce(plan.p->'targets', '[]'::jsonb)) t
+          left join lateral (select x from jsonb_array_elements(coalesce(ord.p->'sent', '[]'::jsonb)) x
+                             where x->>'symbol' = t->>0 limit 1) sent on true
+          where (t->>1)::numeric <> (t->>2)::numeric), '[]'::jsonb),
+        'skipped', coalesce((plan.p->>'skipped')::int, 0),
+        'note', case when plan.p is null then 'sized at 09:00 ET on the fill session' else plan.p->>'note' end
+      ) as obj
+      from (select distinct on (e.payload->>'strategy') e.payload->>'strategy' as rule, e.payload as p
+            from kaibot.event e where e.run_id = p_run and e.type = 'multi_day_decision'
+            order by e.payload->>'strategy', (e.payload->>'session')::date desc, e.id desc) dec
+      left join lateral (select e.payload as p from kaibot.event e where e.run_id = p_run and e.type = 'multi_day_plan'
+                         and e.payload->>'strategy' = dec.rule and e.payload->>'session' = dec.p->>'fill_session'
+                         order by e.id desc limit 1) plan on true
+      left join lateral (select e.payload as p from kaibot.event e where e.run_id = p_run
+                         and e.type = 'multi_day_orders' and e.payload->>'strategy' = dec.rule
+                         and e.payload->>'session' = dec.p->>'fill_session'
+                         order by e.id desc limit 1) ord on true
+    ) r), '[]'::jsonb));
 end $$;
 
 revoke all on function kaibot.notify_handle(bigint, timestamptz), kaibot.notify_due(timestamptz),

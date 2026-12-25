@@ -1,6 +1,7 @@
 // Audit loop, round 8, on the phones (the web's: apps/web/src/auditloop8.dom.test.tsx).
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import type { SideRun } from "@kaibot/shared/profiles/types";
+import { NextClose } from "../portfolio/Blocks";
 import { RunMenu } from "../profiles/RunMenu";
 import { SideRunScreen } from "../profiles/SideRunScreen";
 import { RunProvider, pageOfRun, useFrame } from "../run";
@@ -71,4 +72,11 @@ test("R8-APP-2: a run newer than the phone's list: the list is read again, then 
   mockNet.answers.runs = [NEW, OLD]; localStorage.setItem("kb.run", "3");
   await act(async () => { pageOfRun("/activity?run=7"); });
   await waitFor(() => expect(screen.getByTestId("which")).toHaveTextContent("New run"));
+});
+
+// ---------------------------------------------------------------- R8-APP-3
+test("R8-APP-3: a buy a pause held back says so once its close is over; never 'planned'", async () => {
+  const o = { rule: "trend_momentum", fillsAt: "2026-12-23", symbol: "NEE", action: "buy" as const, sharesNow: 0, sharesTarget: 6, why: "rank", state: "planned" as const };
+  await draw(<NextClose orders={[{ ...o, held: "no running run" }]} extra={[]} today="2026-12-23" />);
+  expect(screen.getByText("not sent: buying was paused")).toBeTruthy(); expect(screen.queryByText("planned")).toBeNull();
 });

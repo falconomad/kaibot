@@ -14,7 +14,8 @@ import { dateEt, day, money, px, shares } from "./fmt";
 import { BOOK_LEVELS } from "./model";
 import { type OwnLimits, ownLimits } from "./rule";
 import type { RunProfile } from "../profiles/types";
-import { type Plan, type PlanOrder, type Sold, STATE_TEXT, buyText, reasonText, rowTag, sectorText, soldQtyText } from "./multiday";
+import { type Plan, type PlanOrder, type Sold, buyText, reasonText, rowTag, sectorText, soldQtyText } from "./multiday";
+import { stateText } from "./planwords";
 import { carriedText } from "./plantoday";
 import { RULE_WHAT } from "./rulewhat";
 import { DAY_STOPS } from "./stopfacts";
@@ -147,7 +148,7 @@ export function holdingFacts(p: BookPosition, v: { days: number | null; share: n
 export type NextOrder = PlanOrder & { rule: string; fillsAt: string | null; unfilled?: Unfilled | null; carry?: BuyState; carriedFrom?: string | null };
 /** #229 item 2: what the multi-day rule sends at the next close, and where each order stands. `extra` (#333): today's
  *  orders not filled at the close that the plan no longer lists. `tone`: the web's class for the state. */
-export function nextClose(orders: NextOrder[], extra: Unfilled[] = [], today?: string) {
+export function nextClose(orders: NextOrder[], extra: Unfilled[] = [], today?: string, now: Date = new Date()) {
   const at = orders.find((o) => o.fillsAt)?.fillsAt ?? (extra.length ? today ?? null : null);
   const rows = orders.map((o) => {
     const d = o.sharesTarget - o.sharesNow;
@@ -158,7 +159,7 @@ export function nextClose(orders: NextOrder[], extra: Unfilled[] = [], today?: s
     return { key: `${o.rule}-${o.symbol}`, symbol: o.symbol,
       line: c ? `${plan}${c.line ? ` · ${c.line}` : ""}` : o.unfilled ? unfilledLine(o.unfilled) : o.carriedFrom ? `${plan} · ${carriedText({ from: o.carriedFrom })}` : plan,
       ...(c ? { tag: c.tag, tone: c.tone as string } : o.unfilled ? { tag: "not filled", tone: "canceled" } : o.carriedFrom ? { tag: "carried", tone: "" }
-        : { tag: `${STATE_TEXT[o.state]}${o.state === "working" && o.sharesNow > 0 && o.sharesTarget > o.sharesNow ? ` · ${o.sharesNow} of ${o.sharesTarget} held` : ""}`, tone: o.state as string }) };
+        : { tag: `${stateText(o, o.fillsAt, now)}${o.state === "working" && o.sharesNow > 0 && o.sharesTarget > o.sharesNow ? ` · ${o.sharesNow} of ${o.sharesTarget} held` : ""}`, tone: o.state as string }) };
   });
   return { title: `At the ${at ? `close of ${day(at)}` : "next close"}`,
     rows: [...rows, ...extra.map((u) => ({ key: `u-${u.rule}-${u.symbol}-${u.ts}`, symbol: u.symbol, line: unfilledLine(u), tag: "not filled", tone: "canceled" }))] };

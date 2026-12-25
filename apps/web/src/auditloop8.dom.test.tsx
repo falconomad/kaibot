@@ -3,7 +3,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { all, doing, mount, q, reducedMotionOn, settle, unmount } from "./a11y/dom";
 import { Shell } from "./components/Shell";
+import { sheetOf } from "./lib/activityview";
 import { runAsked } from "./lib/derive";
+import { parsePlan } from "./lib/multiday";
+import { lastPlan } from "./lib/plantoday";
+import { nextClose } from "./lib/portfolioview";
 import { emptyOverview, paperRun } from "./pages/testkit";
 import { Settings } from "./pages/Settings";
 import { RunSwitch } from "./profiles/RunSwitch";
@@ -84,5 +88,33 @@ describe("R8-APP-2: a notification opens the run it is about", () => {
   it("a run it does not know, or a text that is no run, changes nothing", async () => {
     await shell("/activity?run=99"); expect(document.querySelector("header")!.textContent).toContain("New run");
     expect([runAsked("/activity?run=3", [now, old]), runAsked("?show=orders&run=live", [now, old]), runAsked("?run=", [now, old]), runAsked("/activity", [now, old]), runAsked("?run=x7", [now, old])]).toEqual([{ said: "3", id: 3 }, { said: "live", id: null }, null, null, null]);
+  });
+});
+
+// ---------------------------------------------------------------- R8-APP-3
+describe("R8-APP-3: a buy that was not sent says why, and a day that is over plans nothing", () => {
+  const raw = (o: object, fills = "2026-12-30") => ({ rules: [{ rule: "trend_momentum", decided_after_close_of: "2026-12-29", decided_at: "2026-12-30T02:56:12Z", fills_at_close_of: fills, decides: true, sell: [], buy_candidates: ["NEE"],
+    orders: [{ symbol: "NEE", shares_now: 0, shares_target: 6, action: "buy", why: "rank", coid: null, state: "planned", ...o }], skipped: 0, note: null }] });
+  const said = (o: object, now: string) => {
+    const [p] = parsePlan(raw(o)), at = new Date(now), s = sheetOf({ kind: "plan", p, ts: p.decidedAt! }, at);
+    const n = nextClose(p.orders.map((x) => ({ ...x, rule: p.rule, fillsAt: p.fillsAt })), [], "2026-12-30", at);
+    return { sheet: s.list!.items[0][2], tag: n.rows[0].tag, text: s.text[0].t };
+  };
+  const DURING = "2026-12-30T20:52:00Z", CLOSED = "2026-12-30T21:05:00Z", NEXT = "2026-12-31T15:00:00Z", PAUSE = { held: "no running run" };
+  it("held back by a pause", () => {
+    expect(said(PAUSE, DURING)).toMatchObject({ sheet: "not sent so far: buying is paused", tag: "not sent so far: buying is paused" });
+    for (const t of [CLOSED, NEXT]) expect(said(PAUSE, t)).toMatchObject({ sheet: "not sent: buying was paused", tag: "not sent: buying was paused" });
+    expect(said(PAUSE, NEXT).text).toContain("its orders were due at the close of Wed 30 Dec");
+    expect(said(PAUSE, DURING).text).toContain("its orders go out at the close of Wed 30 Dec");
+  });
+  it("a halt, another reason, and an older database without one", () => {
+    expect(said({ held: "halted: data" }, NEXT).sheet).toBe("not sent: buying was stopped"); expect(said({ held: "sector cap" }, NEXT).sheet).toBe("not sent");
+    expect(said({}, DURING).sheet).toBe("planned"); expect(said({}, CLOSED).sheet).toBe("not filled"); expect(said({ state: "working" }, NEXT).tag).toBe("not filled");
+    expect(said({ state: "working" }, CLOSED).tag).toBe("waiting for the close"); expect(said({ ...PAUSE, state: "filled" }, NEXT).sheet).toBe("filled");
+  });
+  it("Activity's line about the last plan", () => {
+    const line = (o: object) => lastPlan(parsePlan(raw(o)), [], null, "2026-12-31")!.text;
+    expect(line(PAUSE)).toBe("Last plan (Wed 30 Dec): 0 of 1 buy filled, 1 not sent: buying was paused");
+    expect(line({})).toBe("Last plan (Wed 30 Dec): 0 of 1 buy filled, rest not filled");
   });
 });

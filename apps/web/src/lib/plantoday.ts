@@ -16,6 +16,7 @@ import type { Carry } from "./carry";
 import type { Unfilled } from "./engineevents";
 import type { Plan, PlanOrder } from "./multiday";
 import { dateWord } from "./fmt";
+import { notSent } from "./planwords";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ET_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
@@ -94,15 +95,18 @@ export function lastPlan(plans: Plan[], unfilled: Unfilled[], book: Book | null 
   const mine = unfilled.filter((u) => u.rule === past.rule && u.side === "buy" && (u.session === null || u.session === at));
   const held = (s: string) => (book?.positions ?? []).filter((p) => p.rule === past.rule && p.symbol === s).reduce((a, p) => a + p.qty, 0);
   let filled = 0, expired = 0, carry = 0;
+  const kept: string[] = []; // R8-APP-3: not sent, and why
   for (const o of buys) {
     const u = mine.find((x) => x.symbol === o.symbol);
     if (carried.some((c) => c.rule === past.rule && c.from === at && c.symbol === o.symbol)) { carry += 1; continue; }
     // filled, even partly: the order says so, the expiry left shares filled, or the book holds more than before the plan
     if (o.state === "filled" || (u && u.filled > 0) || held(o.symbol) > o.sharesNow) filled += 1;
     else if (u) expired += 1;
+    else if (o.held) kept.push(notSent(o.held));
   }
-  const rest = buys.length - filled - carry;
-  const tail = (carry ? `, ${carry} carried into today's close` : "") + (rest === 0 ? "" : expired === rest ? `, ${expired} expired at the close`
+  const rest = buys.length - filled - carry - kept.length;
+  const why = new Set(kept).size === 1 ? kept[0] : "not sent";
+  const tail = (carry ? `, ${carry} carried into today's close` : "") + (kept.length ? `, ${kept.length} ${why}` : "") + (rest === 0 ? "" : expired === rest ? `, ${expired} expired at the close`
     : expired > 0 ? `, ${expired} expired at the close, the rest not filled` : ", rest not filled");
   return { rule: past.rule, session: at, buys: buys.length, filled, carried: carry, expired: expired || null,
     text: `Last plan (${shortDay(at)}): ${filled} of ${buys.length} buy${buys.length === 1 ? "" : "s"} filled${tail}` };

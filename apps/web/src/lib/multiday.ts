@@ -70,7 +70,7 @@ export const sectorText = (raw: unknown) => { const s = str(raw, 40); return s &
 // ---------------------------------------------------------------- 2. the next close's plan
 export type OrderState = "planned" | "working" | "filled" | "canceled" | "refused" | "deferred";
 const STATES: OrderState[] = ["planned", "working", "filled", "canceled", "refused", "deferred"];
-export interface PlanOrder { symbol: string; action: "buy" | "sell" | "resize"; sharesNow: number; sharesTarget: number; why: string | null; state: OrderState }
+export interface PlanOrder { symbol: string; action: "buy" | "sell" | "resize"; sharesNow: number; sharesTarget: number; why: string | null; state: OrderState; /** why it was not sent, in the engine's words (from 0124; lib/planwords.ts) */ held?: string }
 export interface Plan { rule: string; decidedAfter: string | null; fillsAt: string | null; orders: PlanOrder[]; sellSoon: string[]; /** the names it may buy, best first */ buySoon?: string[]; /** the sizes were worked out: `orders` is all there is */ sized?: boolean; /** false: the rule gave no list */ decides?: boolean; note: string | null;
   /** when the decision was taken (kb_multiday_plan `decided_at`, the engine's clock); read by lib/planlate.ts */ decidedAt?: string | null }
 export function parsePlan(raw: unknown): Plan[] {
@@ -80,8 +80,8 @@ export function parsePlan(raw: unknown): Plan[] {
     const orders = arr(o.orders).flatMap((x) => {
       const q = obj(x), symbol = str(q?.symbol, 12), now = num(q?.shares_now), target = num(q?.shares_target);
       const action = ["buy", "sell", "resize"].includes(String(q?.action)) ? q!.action as PlanOrder["action"] : null;
-      const state = STATES.find((s) => s === q?.state) ?? "planned";
-      return q && symbol && now !== null && target !== null && action ? [{ symbol, action, sharesNow: now, sharesTarget: target, why: str(q.why, 40), state }] : [];
+      const state = STATES.find((s) => s === q?.state) ?? "planned", held = str(q?.held, 160);
+      return q && symbol && now !== null && target !== null && action ? [{ symbol, action, sharesNow: now, sharesTarget: target, why: str(q.why, 40), state, ...(held ? { held } : {}) }] : [];
     });
     const buySoon = arr(o.buy_candidates, 100).flatMap((s) => str(s, 12) ?? []), note = str(o.note, 200);
     const sellSoon = arr(o.sell, 100).flatMap((s) => { const sym = str(obj(s)?.symbol, 12); return sym ? [sym] : []; });
@@ -97,7 +97,7 @@ const OPEN: OrderState[] = ["planned", "working", "deferred"];
 export function rowTag(plans: Plan[], rule: string, symbol: string, today: string): string | null {
   const p = plans.find((x) => x.rule === rule);
   const at = !p?.fillsAt || p.fillsAt === today ? "tonight" : `on ${day(p.fillsAt)}`;
-  const o = p?.orders.find((x) => x.symbol === symbol && OPEN.includes(x.state));
+  const o = p?.orders.find((x) => x.symbol === symbol && OPEN.includes(x.state) && !x.held);
   if (o) {
     const d = o.sharesTarget - o.sharesNow;
     if (o.sharesTarget === 0) return `Selling ${at}`;
