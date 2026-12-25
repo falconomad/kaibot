@@ -37,7 +37,7 @@ from kaibot.engine.core_common import (
 )
 from kaibot.engine.dividends import receivable
 from kaibot.engine.execution import flatten_at_close
-from kaibot.engine.failsafe import SPLIT_RATIOS
+from kaibot.engine.failsafe import SPLIT_RATIOS, split_like
 from kaibot.engine.journal import canon
 from kaibot.engine.ledger import price_key
 from kaibot.evaluation import gate_report
@@ -89,22 +89,30 @@ class Bookkeeping:
         A broker price that a split explains is not fresh (`_split_doubt`): with the split booked today it is not used
         at all; without one it can only show a loss.
 
+        R1-ENGINE-2: a minute bar a split's factor away from `base`, with no split booked today (`_split_unbooked`), is
+        most likely a split whose row is late: old share count, new price. It is no price then, and neither is a broker
+        price that says the same: the holding counts at `base`, not fresh, and `_md_blind_check` holds new buys until
+        it is clear, whatever the holding's size (a real fall of just that size is held the same way). A broker price
+        that no split explains still shows its loss.
+
         `now`: the tick's one time, so that the equity, the book's P&L and the minute row judge the same bar and
         broker price alike (a bar crossed the 15 minutes between two of them). None: this moment."""
         now, end = now or self.now(), getattr(self.market, "last_bar_end", None)
         bar = _price(self.market.last_close(symbol))
         t = end(symbol) if bar is not None and end is not None else None
-        if bar is not None and t is not None and (now - t).total_seconds() <= MD_BAR_DEAD_MIN * 60:
+        live = bar is not None and t is not None and (now - t).total_seconds() <= MD_BAR_DEAD_MIN * 60
+        split = Bookkeeping._split_unbooked(self, symbol, float(base), now)
+        if live and not split:
             return bar, "minute_bar", t, True
         cp = _price((self._bpos.get(symbol) or {}).get("current_price"))
         off = Bookkeeping._split_doubt(self, symbol, float(base), cp, now) if cp is not None else None
-        if off == "booked":
+        if off == "booked" or (off == "like" and split):
             cp = None  # the price of the old shares: neither a loss nor a gain
-        if cp is not None and off is None and self._bpos_ts is not None \
+        if cp is not None and off is None and not (live and split) and self._bpos_ts is not None \
                 and abs((now - self._bpos_ts).total_seconds()) <= MD_BROKER_MAX_AGE_S:
             return cp, "broker", self._bpos_ts, True
         old = [(float(base), "base", None)]
-        old += [(bar, "minute_bar", t)] if bar is not None else []
+        old += [(bar, "minute_bar", t)] if bar is not None and not split else []
         old += [(cp, "broker", self._bpos_ts)] if cp is not None else []
         return (*min(old, key=lambda x: x[0]), False)
 
@@ -115,32 +123,63 @@ class Bookkeeping:
         is booked, but the two are a split's factor apart (failsafe.SPLIT_RATIOS or the inverse, within
         MD_SPLIT_TOL_PCT %). None: neither."""
         move = math.log(cp / base) if base > 0 else 0.0
+        ratios = Bookkeeping._splits_today(self, symbol, now)
+        if any(move * math.log(r) > math.log(r) ** 2 / 2 for r in ratios if r > 0):  # the unadjusted one is at base * r
+            return "booked"
+        near = math.log(1 + MD_SPLIT_TOL_PCT / 100)
+        return "like" if any(abs(abs(move) - math.log(r)) <= near for r in SPLIT_RATIOS) else None
+
+    def _splits_today(self, symbol: str, now: datetime) -> list[float]:
+        """The ratios of the symbol's splits booked today: in this process, or in the ledger (after a restart)."""
         today = str(now.astimezone(_et()).date())
         ledger, booked = getattr(self, "ledger", None), getattr(self, "_splits_booked", ("", ()))
         b = ledger.book(self._rid()) if ledger is not None else None
         rows = b.splits.get(symbol, ()) if b is not None else ()
         here = booked[0] == today and symbol in booked[1]
         rows = [x for x in rows if str(x["on"]) == today] or (list(rows[-1:]) if here else [])
-        ratios = [float(x["ratio"]) for x in rows]
-        if any(move * math.log(r) > math.log(r) ** 2 / 2 for r in ratios if r > 0):  # the unadjusted one is at base * r
-            return "booked"
-        near = math.log(1 + MD_SPLIT_TOL_PCT / 100)
-        return "like" if any(abs(abs(move) - math.log(r)) <= near for r in SPLIT_RATIOS) else None
+        return [float(x["ratio"]) for x in rows]
+
+    def _split_unbooked(self, symbol: str, base: float, now: datetime) -> bool:
+        """R1-ENGINE-2: does a split that is not booked yet explain today's price of this holding? Its last minute bar
+        is a split's factor away from `base`; or there is no such bar, the broker's price is, and the broker's shares
+        differ from the ledger's by that same split (the price alone is taken for a loss there, as before). Never
+        once a split of it is booked today: the bars and the mark are in the same shares then, and any fall counts."""
+        market = getattr(self, "market", None)
+        if market is None or base <= 0 or Bookkeeping._splits_today(self, symbol, now):
+            return False
+        bar = _price(market.last_close(symbol))
+        if bar is not None:
+            return Bookkeeping._split_doubt(self, symbol, base, bar, now) == "like"
+        at = self._bpos.get(symbol) or {}
+        cp, have = _price(at.get("current_price")), _price(at.get("qty"))
+        ledger = getattr(self, "ledger", None)
+        b = ledger.book(self._rid()) if ledger is not None else None
+        if cp is None or have is None or b is None:
+            return False
+        ratio = split_like(have, float(b.qty_by_symbol().get(symbol, 0.0)))
+        return ratio is not None and abs(math.log(cp / base * ratio)) <= math.log(1 + MD_SPLIT_TOL_PCT / 100)
 
     def _md_blind_check(self, eq: float, now: datetime | None = None) -> None:
         """Engine audit A3, D2: when holdings worth MD_BLIND_HOLD_PCT % of equity or more have no fresh price (no bar
         that counts, no broker price of this tick), the daily loss stop cannot see their loss: new buys are held
         (`_md_blind`, the `positions` hold of `entry_reason`) until the next risk step that can price them. Sales
-        and stops go on. One `multi_day_book_unchecked` event per run and day. An equity that is no number holds
-        too. Read at every risk step (`_risk_halts`)."""
+        and stops go on. One `multi_day_book_unchecked` event per run, day and kind. An equity that is no number holds
+        too. Read at every risk step (`_risk_halts`).
+
+        R1-ENGINE-2: a holding whose price a split that is not booked explains (`_split_unbooked`) holds buys whatever
+        it is worth: its loss is not counted, so nothing else would."""
         now = now or self.now()
         blind: dict[str, float] = {}
+        split: set[str] = set()
         for (_, sym), sl in self._md_sleeves().items():
-            px, _, _, fresh = self._md_live(sym, sl.mark if sl.mark is not None else sl.avg_cost, now)
+            base = sl.mark if sl.mark is not None else sl.avg_cost
+            px, _, _, fresh = self._md_live(sym, base, now)
             if not fresh:
                 blind[sym] = blind.get(sym, 0.0) + px * sl.qty
+                if Bookkeeping._split_unbooked(self, sym, float(base), now):
+                    split.add(sym)
         worth = sum(blind.values())
-        if not blind or (math.isfinite(eq) and eq > 0 and worth < eq * MD_BLIND_HOLD_PCT / 100):
+        if not blind or (not split and math.isfinite(eq) and eq > 0 and worth < eq * MD_BLIND_HOLD_PCT / 100):
             if self._md_blind is not None:
                 log.warning("daily stop: the holdings have a fresh price again: buys allowed")
             self._md_blind = None
@@ -148,8 +187,11 @@ class Bookkeeping:
         names = sorted(blind)
         shown = ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
         self._md_blind = f"no fresh price for {shown}: the daily loss stop cannot see them, no new buys"
+        if split:
+            self._md_blind = (f"the price of {', '.join(sorted(split)[:5])} moved by a split's factor and no split is "
+                              f"booked: the daily loss stop does not count it, no new buys")
         rid = self._rid()
-        key = (rid, str(now.astimezone(_et()).date()))
+        key = (rid, str(now.astimezone(_et()).date()), bool(split))
         if self._md_blind_said == key:
             return
         self._md_blind_said = key
@@ -157,7 +199,9 @@ class Bookkeeping:
         self.store.event("multi_day_book_unchecked", {
             "run_id": rid, "why": self._md_blind, "symbols": names, "ts": now.isoformat(),
             "value": round(worth, 2), "equity": round(eq, 2) if math.isfinite(eq) else None,
-            "action": f"no minute bar of the last {MD_BAR_DEAD_MIN:g} minutes and no price from the broker: these "
+            "action": "until the split is booked, or the price is no longer a split's factor away, these holdings "
+                      "count at their last close and new buys wait; sales go on" if split else
+                      f"no minute bar of the last {MD_BAR_DEAD_MIN:g} minutes and no price from the broker: these "
                       "holdings count at the lowest price known. New buys wait until a fresh price is read; sales "
                       "go on"}, rid)
 
