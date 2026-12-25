@@ -102,7 +102,7 @@ function RunsSection({ levels }: { levels?: boolean }) {
       </ListCard>
       {/* #1335 a: the run in two sentences, not a record card */}
       <p className="lc-note">{runSentence(run, plan.current)} {runStateSentence(run, plan.next ? { level: plan.next.level, from: plan.next.from_session } : null)} {RUNS_WORDS.old(runs.length)}</p>
-      <p className="lc-note">{RUNS_WORDS.change} <Link to="/safety">Safety</Link>.</p>
+      {LIVE.includes(run.status) && <p className="lc-note">{RUNS_WORDS.change} <Link to="/safety">Safety</Link>.</p>}
       <ProfileList />
     </>
   );

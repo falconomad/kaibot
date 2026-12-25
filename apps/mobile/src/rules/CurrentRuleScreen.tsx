@@ -199,12 +199,12 @@ function Evidence({ run, overview, exp, own, filterOff, ended }: { run: Run; ove
   const onPaper = <ListRow icon={VIEW_ICON.cal} tone="blue" title={paper && !ended ? "On paper so far" : "On paper"} sub={record} to={last ? "/results" : undefined} end={paper && series.isError ? <Btn label="Try again" onPress={() => { void series.refetch(); }} /> : undefined} />;
   if (own !== null) return <>
     <ListCard label="Its record">{onPaper}<ListRow icon={VIEW_ICON.doc} tone="violet" title={OWN_RULE.page} sub={OWN_RULE.pageSub} to={savedPath(own)} /></ListCard>
-    <Note>{OWN_RULE.note}</Note>
+    <Note>{OWN_RULE.note(ended)}</Note>
   </>;
   return <>
     <ListCard label="Evidence">
       <ListRow icon={VIEW_ICON[test.icon]} tone={test.tone} title={test.title} sub={test.sub} onPress={() => setOpen("test")} />
-      <ListRow icon={VIEW_ICON.flask} tone="violet" title="Why it runs anyway" sub="To check that live trading matches the test" onPress={() => setOpen("why")} />
+      <ListRow icon={VIEW_ICON.flask} tone="violet" title={OWN_RULE.why(ended)} sub="To check that live trading matches the test" onPress={() => setOpen("why")} />
       {hasTracking(tr) && <ListRow icon={VIEW_ICON.trend} tone="cyan" title="Against the test" sub={`${verdictText(tr)} ${tr.reason}${tr.meanAbsBp === null ? "" : ` Average gap ${bpPct(tr.meanAbsBp)} a day (allowed: ${bpPct(tr.toleranceBp)}).`}`} />}
       {onPaper}
       <ListRow icon={VIEW_ICON.target} tone="amber" title="Ideas tested" sub={`${tested[0].toUpperCase()}${tested.slice(1)}. Every test raises the pass mark.`} />
@@ -212,6 +212,6 @@ function Evidence({ run, overview, exp, own, filterOff, ended }: { run: Run; ove
       <ListRow icon={VIEW_ICON.info} tone="grey" title={`How ${NAME} decides`} sub="Step by step" to="/how" />
     </ListCard>
     <Sheet open={open === "test"} onClose={() => setOpen(null)} title="Ten-year test"><T>{tenYearVerdict(exp)}</T></Sheet>
-    <Sheet open={open === "why"} onClose={() => setOpen(null)} title="Why it runs anyway"><T>{whyItRuns(exp)}</T></Sheet>
+    <Sheet open={open === "why"} onClose={() => setOpen(null)} title={OWN_RULE.why(ended)}><T>{whyItRuns(exp)}</T></Sheet>
   </>;
 }

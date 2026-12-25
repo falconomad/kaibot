@@ -88,7 +88,7 @@ export function useResults(run: Run, overview: Overview | undefined, pick: Perio
     gapNote: gapText ? `${gapText}: the SPY figures above and the line in the chart are off by that day's move.` : null,
     ended: !ended ? null : `This run ended on ${run.ended_on ? wdm(run.ended_on) : wdm(all[all.length - 1].session)}${line !== null && fig.maxBelow >= line - 0.05 ? `: the pot fell ${pct1(line)} below its peak.` : "."}`,
     /** the three facts under the chart */
-    facts: [{ label: "Below peak", value: fig.maxBelow < 0.05 ? "At its peak" : `${pct1(fig.maxBelow)} at most` }, { label: "Run ends at", value: line === null ? "Not known yet" : pct1(line) },
+    facts: [{ label: "Below peak", value: fig.maxBelow < 0.05 ? "At its peak" : `${pct1(fig.maxBelow)} at most` }, { label: over ? "End line" : "Run ends at", value: line === null ? "Not known yet" : pct1(line) },
       { label: "Orders", wait: nOrders === null && !orderQ.isError, value: nOrders === null ? (orderQ.isError ? "Not loaded" : "Loading…") : nOrders.bought + nOrders.sold ? `${nOrders.bought} in, ${nOrders.sold} out` : "None" }],
     same: fig.samePct === null ? "Same amount in SPY: not known for this run." : `Same amount in SPY: ${arrowPct(fig.samePct)}${fig.sameUsd === null ? "" : ` (${arrowMoney(fig.sameUsd)})`}.`,
     chart: { data: period.pts.map((p) => ({ session: p.session, pot: p.pot, spy: p.spy, ...(p.same !== null ? { spyMatched: p.same } : {}), ...(p.spyMissing ? { spyMissing: true } : {}) })),

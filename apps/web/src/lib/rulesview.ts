@@ -126,7 +126,7 @@ export function currentRuleRows(orderClock: string, filterOff = false): ViewRow[
 export const CURRENT_FACTS = { holds: "Up to 30", decides: "Weekly" } as const;
 export const standardRule = (orderClock: string, filterOff: boolean): RuleFacts => ({ name: "Trend momentum", ...CURRENT_FACTS, rows: currentRuleRows(orderClock, filterOff).map((r) => ({ ...r, icon: VIEW_ICON[r.icon] })) });
 /** A Custom run's rule: what stands in place of the standard rule's label and evidence. */
-export const OWN_RULE = { tag: "Your own rule · paper only", page: "Its own page", pageSub: "Its test on past prices, its versions, and editing it", note: "These are its newest saved settings. A change you save applies from the next session." } as const;
+export const OWN_RULE = { tag: "Your own rule · paper only", page: "Its own page", pageSub: "Its test on past prices, its versions, and editing it", note: (ended: boolean) => `These are its newest saved settings.${ended ? "" : " A change you save applies from the next session."}`, why: (ended: boolean) => (ended ? "Why it ran anyway" : "Why it runs anyway") } as const;
 /** The ten-year test as a row; the whole verdict is in the sheet it opens. Nothing known is never green. */
 export function tenYearRow(exp: Experiment | null, filterOff = false): ViewRow {
   const row = (icon: ViewIcon, tone: ViewTone, title: string, sub: string): ViewRow => ({ icon, tone, title, sub: filterOff && exp ? `${sub}. Tested with the market filter on; this run has it off` : sub });

@@ -306,14 +306,14 @@ function Evidence({ run, overview, exp, own, filterOff, ended }: { run: Run; ove
   if (own !== null) return (
     <>
       <ListCard label="Its record">{onPaper}<ListRow icon={VIEW_ICON.doc} tone="violet" title={OWN_RULE.page} sub={OWN_RULE.pageSub} to={savedPath(own)} /></ListCard>
-      <p className="muted" style={{ margin: 0, fontSize: "var(--t-sm)" }}>{OWN_RULE.note}</p>
+      <p className="muted" style={{ margin: 0, fontSize: "var(--t-sm)" }}>{OWN_RULE.note(ended)}</p>
     </>
   );
   return (
     <>
       <ListCard label="Evidence">
         <ListRow icon={VIEW_ICON[test.icon]} tone={test.tone} title={test.title} sub={test.sub} onPress={() => setOpen("test")} />
-        <ListRow icon={VIEW_ICON.flask} tone="violet" title="Why it runs anyway" sub="To check that live trading matches the test" onPress={() => setOpen("why")} />
+        <ListRow icon={VIEW_ICON.flask} tone="violet" title={OWN_RULE.why(ended)} sub="To check that live trading matches the test" onPress={() => setOpen("why")} />
         {track && <ListRow icon={VIEW_ICON.trend} tone="cyan" title="Against the test" sub={`${verdictText(track)} ${track.reason}${track.meanAbsBp === null ? "" : ` Average gap ${bpPct(track.meanAbsBp)} a day (allowed: ${bpPct(track.toleranceBp)}).`}`} />}
         {onPaper}
         <ListRow icon={VIEW_ICON.target} tone="amber" title="Ideas tested" sub={`${cap(ideasTestedLine(ideas.data ?? null))}. Every test raises the pass mark.`} />
@@ -321,7 +321,7 @@ function Evidence({ run, overview, exp, own, filterOff, ended }: { run: Run; ove
         <ListRow icon={VIEW_ICON.info} tone="grey" title={`How ${NAME} decides`} sub="Step by step" to="/how" />
       </ListCard>
       <Sheet open={open === "test"} onClose={() => setOpen(null)} title="Ten-year test"><p style={{ margin: 0 }}>{tenYearVerdict(exp)}</p></Sheet>
-      <Sheet open={open === "why"} onClose={() => setOpen(null)} title="Why it runs anyway"><p style={{ margin: 0 }}>{whyItRuns(exp)}</p></Sheet>
+      <Sheet open={open === "why"} onClose={() => setOpen(null)} title={OWN_RULE.why(ended)}><p style={{ margin: 0 }}>{whyItRuns(exp)}</p></Sheet>
     </>
   );
 }

@@ -9,10 +9,16 @@ import { vsSameText, vsSpyText } from "./lib/marks";
 import { ruleFrom } from "./lib/rules";
 import { safetyView } from "./lib/safetyview";
 import { shellFacts } from "./lib/shellstate";
+import { runSentence } from "./lib/settingsview";
 import { UNKNOWN_STOPS } from "./lib/stopfacts";
 import { Live, loadLow } from "./pages/Home";
 import { ctxFor, emptyOverview, paperRun } from "./pages/testkit";
+import { Results } from "./pages/Results";
+import { Rule } from "./pages/Rule";
 import { RuleResult } from "./pages/RuleScreen";
+import { Settings } from "./pages/Settings";
+import { withBuilder } from "./profiles/builder/fields";
+import { builderCaps } from "./profiles/builder/testkit-builder";
 
 vi.mock("./lib/api", async () => import("./pages/testkit-api"));
 const page = () => (document.body.textContent ?? "").replace(/\s+/g, " ");
@@ -73,4 +79,30 @@ it("R4-APP-8: a new run before its first close is not ahead of the S&P 500 by no
   await mount(<Live />, { ctx: ctxFor(run), seeds: [{ key: ["book", 7], data: null }, { key: ["equity_series", 7], data: [] }] });
   await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
   expect(page()).toContain("Level with the S&P 500"); expect(page()).not.toMatch(/(Ahead of|Behind) the S&P 500/);
+});
+
+it("R4-APP-9: what a run started with is not said as what it ended with", () => {
+  expect(runSentence(own(ENDED), "balanced")).toBe("This run started on Mon 16 Nov with $10,000.00 at Balanced and ended on Thu 17 Dec.");
+  expect(runSentence(own(), "balanced")).toBe("This run started on Mon 16 Nov with $10,000.00 at Balanced.");
+});
+it.each([["goes on", {}, true], ["is over", ENDED, false]])("R4-APP-9: Settings, when the run %s", async (_n, over, on) => {
+  const run = own(over);
+  await mount(<Settings />, { ctx: ctxFor(run), path: "/settings?s=runs", route: "/settings" });
+  expect(page().includes("A level change never applies mid-session")).toBe(on); expect(page().includes("Pause buying or sell everything on")).toBe(on);
+  await mount(<Settings />, { ctx: ctxFor(run), path: "/settings?s=levels", route: "/settings" });
+  expect(page()).toContain("The level of a run in progress is changed on the Rule page.");
+});
+const custom = { run_id: 7, profile: { id: 8, kind: "custom", name: "Calm risers", archived: false, started_version: 1, current_version: 2, pending: true, current: { settings: { rule: "own_rule" }, effective: { rule: "own_rule" }, nets_off: [], market_filter_off: false } } };
+it.each([["goes on", {}, true], ["is over", ENDED, false]])("R4-APP-9: Rule, when the run %s", async (_n, over, on) => {
+  const run = own(over), at = (profile: object) => ({ ctx: ctxFor(run), path: "/rule", route: "/rule", seeds: [{ key: ["runProfile", 7], data: profile }, { key: ["profiles", "capabilities"], data: withBuilder(builderCaps()) }] });
+  await mount(<Rule />, at(custom));
+  await vi.waitFor(() => act(async () => { await new Promise((r) => setTimeout(r, 25)); expect(page()).toContain("These are its newest saved settings."); }), 5000);
+  expect(page().includes("A change you save applies from the next session.")).toBe(on);
+  await mount(<Rule />, at({ run_id: 7, profile: null }));
+  expect(page().includes("Why it runs anyway")).toBe(on); expect(page().includes("Why it ran anyway")).toBe(!on);
+});
+it.each([["goes on", {}, "Run ends at"], ["is over", ENDED, "End line"]])("R4-APP-9: Results, the name of the line when the run %s", async (_n, over, label) => {
+  const run = own(over), o = { ...emptyOverview(run), daily: ["2026-12-16", "2026-12-17"].map((session) => ({ session, pnl: 1, pnl_venue: 1, pnl_shadow: 1, spy_ret: 0.001, trades: 0 })) };
+  await mount(<Results />, { ctx: ctxFor(run, { overview: o }), path: "/results", route: "/results", seeds: [{ key: ["equity_series", 7], data: parseSeries([{ session: "2026-12-16", close_equity: 10_001, marked: true }, { session: "2026-12-17", close_equity: 10_003.3, marked: true }]) }] });
+  expect(page()).toContain(`${label}21%`); expect(page().includes("Run ends at")).toBe(label === "Run ends at");
 });
