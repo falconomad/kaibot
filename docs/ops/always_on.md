@@ -99,7 +99,7 @@ Logs, in `~/Library/Logs/kaibot/`: `engine.log`, `watchdog.log` (both modes: in 
 | see what is going on | `./scripts/service.sh status` / `./scripts/service.sh logs` |
 | test keys, connections and the Mac's sleep setting | `./scripts/run_engine.sh --check` (read-only: at any time, also beside the running engine) |
 | run newer code | `./scripts/release.sh --latest` (when you pin), then `./scripts/service.sh restart`, outside 09:30-16:00 New York. Never `git pull` in this folder |
-| stop for today | `./scripts/service.sh stop` (clean stop, as Ctrl-C: lease released, broker-held stops stay). It starts again next weekday at 13:00 or at the next login. |
+| stop for today | `./scripts/service.sh stop` (clean stop, as Ctrl-C: lease released). Nothing sells or stops the held shares while it is off: today's rule has no stop at Alpaca. It starts again next weekday at 13:00 or at the next login. |
 | stop until I say so | `./scripts/service.sh hold` (survives reboots), later `./scripts/service.sh unhold` |
 | start now | `./scripts/service.sh start` |
 | go back to starting by hand | `./scripts/uninstall_service.sh`, then `./scripts/run_engine.sh` as before |

@@ -76,8 +76,8 @@ print(f"{(nyse.close_utc(d) - timedelta(minutes=10)).astimezone(nyse.ET):%H%M}" 
   cat <<EOF
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 !!  DRILL DURING THE SESSION (paper account). The engine will be killed while the  !!
-!!  market is open: the watchdog will CANCEL unfilled entry orders, open positions   !!
-!!  keep only their broker-held stops/targets, and no new entries happen until the  !!
+!!  market is open: the watchdog will CANCEL unfilled entry orders, nothing sells    !!
+!!  the held shares (today's rule has no stop), and no new entries happen until the !!
 !!  restart. Do not do this after ${LAST:0:2}:${LAST:2} ET (the flatten, then the dead-man).     !!
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 EOF

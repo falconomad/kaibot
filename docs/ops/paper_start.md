@@ -65,7 +65,8 @@ The sections below explain each step, for reference or to do it by hand.
 - Started by hand: press Ctrl-C in its window.
 - Always-on service: `cd ~/Projects/kaibot && ./scripts/service.sh stop`.
 
-Open positions keep their stops at Alpaca while it is stopped.
+**Nothing sells or stops the held shares until the engine is back**: today's rule has no stop, so none rests at Alpaca
+([failsafe.md](failsafe.md)).
 
 ## 2. Get the latest code
 

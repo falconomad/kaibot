@@ -15,7 +15,7 @@ throughout: what is at stake is the record and the track record, not money.
 | Open positions and their protection | nothing (the shares are at the broker) | as the engine's, next row | without the engine the watchdog and the SQL dead-man cancel open buys and raise the alarm. **Nothing sells or stops the held shares until the engine is back**: today's rule has no stop, so no fail-safe places one (#1867, #2089) | `kaibot.engine.watchdog`, the dead-man ([failsafe.md](failsafe.md)); a stop at the broker only for a rule that has one |
 | The engine process | n/a | before the next send window (15:50 ET), at most **one trading day** | the engine acts once a day in the send window; a missed day is a missed day, not a loss | launchd restart after 60 s, the morning start, `service.sh`; on the VM the units in [linux/](linux/README.md) |
 | The engine's journal (`data/live/journal.sqlite`) and `engine_holder_id` | **24 hours** (the last nightly backup) | **4 hours** (restore and verify before a start) | everything the journal holds since the backup is also in Supabase (ledger, orders) and at the broker; a start refuses a journal older than the one last used (exit 4) | `scripts/backup_local.sh` nightly, off-box copy; `restore_drill.sh` proves it opens |
-| The Supabase database (ledger, trades, runs, settings) | **24 hours** once the nightly dump is set up; **everything** until then | **1 day** to a new project (dump loaded, then Vault, auth users and pg_cron jobs by hand) | the free plan keeps no backup; the lease puts Supabase before every buy, so buys stop while it is away | the nightly `pg_dump` (#889) **only when its libpq service is set up**; nothing else |
+| The Supabase database (ledger, trades, runs, settings) | **24 hours** (the last nightly dump) | **1 day** to a new project (the parts of the archive loaded in order; keys, dashboard and functions pointed at it by hand) | the free plan keeps no backup; the lease puts Supabase before every buy, so buys stop while it is away | the nightly `pg_dump` in the backup (#889); nothing else |
 | The trial registry (`runner/data/trials.jsonl`, `data/trials.jsonl`) | **24 hours** | 1 day | append-only; the restore drill checks the restored file is the start of the live one | nightly archive (#890); mirror to Supabase in #1246 |
 | The release in use | nothing | 30 minutes | tags live on GitHub; the pin is one file | `data/RELEASE`, `release.sh <tag>` |
 | Secrets | nothing (a second copy) | 1 hour | never in a backup | [backup_restore.md](backup_restore.md#secrets-a-second-copy-off-the-mac) |
@@ -25,7 +25,7 @@ throughout: what is at stake is the record and the track record, not money.
 | Single point | Covered by | Gap |
 |---|---|---|
 | One Mac on home power and internet | dead-man (pg_cron) and watchdog; Healthchecks alarms | the engine is away until someone acts (RTO above) |
-| One Supabase project, free plan, in `eu-central-1` | nothing for buys (the lease); the nightly dump once set up | no backup until #889's setup; the free plan pauses an idle project |
+| One Supabase project, free plan, in `eu-central-1` | nothing for buys (the lease); the nightly dump | the dump is the only copy; the free plan pauses an idle project |
 | GitHub's scheduler (soak, release, the outside watcher) | the Mac's own Healthchecks pings | runs start hours late (O-5, #1254) |
 | One person who can act on an alarm | none | no on-call or escalation rule (O-15, #1271) |
 
@@ -36,23 +36,29 @@ throughout: what is at stake is the record and the track record, not money.
    newest archive: `./scripts/restore_drill.sh --archive <file> --keep --into ~/kaibot-restore` (it verifies the
    journal with the engine's own checks), copy its `data/` into the new checkout, start. The start refuses a stale
    journal (exit 4), so take the newest archive.
-3. **Supabase project lost or damaged:** a new project, load `supabase/kaibot.sql.gz` from the newest archive
-   ([backup_restore.md](backup_restore.md#the-database-dump-audit-3-o-15-889)), re-create Vault secrets, auth users
-   and the pg_cron jobs ([failsafe.md](failsafe.md)), point the engine's `.env` and the dashboard at it. Without a
-   dump there is nothing to load: the history is gone and the engine starts on an empty ledger.
+3. **Supabase project lost or damaged:** a new project, then every part of the newest archive in the order of
+   [backup_restore.md](backup_restore.md#the-owners-restore-drill-audit-6-o-4-1552), "A real database restore": accounts,
+   dump, **at once the rights and the guards**, Vault, scheduled jobs. Then point the engine's `.env` and the dashboard
+   at it. Without a dump there is nothing to load: the history is gone and the engine starts on an empty ledger.
 4. Every restore is recorded in `docs/ops/drill_records/` (a drill) or `docs/ops/incidents/` (a real one).
 
 ## Proven so far
 
-Nothing. No restore drill is recorded (`docs/ops/drill_records/` holds only its README); the database dump's setup
-(#889) and the off-box copy (#890) are owner steps on #1144. The objectives above are met only once a drill record
-shows a restore within them.
+The restore drill of **24 December 2026 passed** ([record](drill_records/2026-12-24-restore.md)): the encrypted off-box
+copy was opened with the owner's key, the engine's journal and both trial registries checked, and the database dump
+loaded into a scratch Postgres with its accounts, rights, Vault secrets and scheduled jobs.
+
+Not proven yet:
+- the guards part (sign-up by invite only, who gets live prices): it was added after that drill, so the next one is the
+  first to check it ([backup_restore.md](backup_restore.md));
+- the times above: the drill opens and checks the parts. Nobody has yet moved the engine to a new machine or the
+  database to a new Supabase project, so no "back within" has been measured.
 
 ## Owner decisions (not for agents)
 
 - [ ] Confirm or change the objectives above (one reply on #1257 is enough).
-- [ ] Set up the nightly database dump (#889, [migrations_pending.md](migrations_pending.md) "One-time setup"), or
+- [x] (the drill of 24 Dec 2026 loaded one) Set up the nightly database dump (#889, [migrations_pending.md](migrations_pending.md) "One-time setup"), or
   choose Supabase's paid plan, which adds daily backups kept seven days (about 25 dollars a month: money, the
-  owner's decision). Until one of the two is done the database's RPO is "everything".
-- [ ] Run the restore drill once and send the record (`./scripts/restore_drill.sh --record
-  docs/ops/drill_records/<date>-restore.md`), then monthly.
+  owner's decision). The dump is set up; the paid plan stays an option.
+- [x] Run the restore drill once and send the record (`./scripts/restore_drill.sh --record
+  docs/ops/drill_records/<date>-restore.md`), then monthly: next in January 2027.

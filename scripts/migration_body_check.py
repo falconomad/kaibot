@@ -208,10 +208,12 @@ def _parens(toks: list[tuple[str, str]], i: int) -> tuple[str, int]:
     return " ".join(out), i
 
 
-def expected(folder: Path = MIGRATIONS) -> dict[str, Definition]:
-    """schema.name(types) -> the final definition the files give it, in number order."""
+def expected(folder: Path = MIGRATIONS, only: set[str] | None = None) -> dict[str, Definition]:
+    """schema.name(types) -> the final definition the files give it, in number order. `only`: just these numbers."""
     out: dict[str, Definition] = {}
     for path in sorted(p for p in folder.iterdir() if FILE_RE.match(p.name)):
+        if only is not None and path.name[:4] not in only:
+            continue
         for line, toks in statements(path.read_text()):
             words = [t.lower() for k, t in toks[:6] if k == "word"]
             if words[:2] == ["create", "function"] or words[:4] == ["create", "or", "replace", "function"]:
@@ -285,8 +287,8 @@ def compare(files: dict[str, Definition], live: dict[str, str]) -> list[str]:
     return diffs
 
 
-def check(rows: list[dict], folder: Path = MIGRATIONS) -> tuple[list[str], int]:
-    files = expected(folder)
+def check(rows: list[dict], folder: Path = MIGRATIONS, only: set[str] | None = None) -> tuple[list[str], int]:
+    files = expected(folder, only)
     live = live_from_rows(rows)
     return compare(files, live), len(set(files) & set(live))
 
