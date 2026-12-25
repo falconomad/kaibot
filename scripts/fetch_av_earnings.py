@@ -245,7 +245,8 @@ def main(argv=None) -> int:
     res, st = av.backfill(symbols, data, get, budget=a.budget, reserve_calendar=True)
     print(summary(symbols, st, a.budget, res))
     print(json.dumps(av.progress(symbols, st, a.budget)))
-    return res.exit_code or cal_rc
+    # round 7: a key refused earlier today is still refused: the 07:45 check must not turn the 03:15 failure green
+    return res.exit_code or cal_rc or (2 if st.stopped_today == "key" else 0)
 
 
 if __name__ == "__main__":
