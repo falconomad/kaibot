@@ -2,7 +2,7 @@ import "./settings.css";
 import { Back } from "../components/Back";
 import { ACCOUNT_LINE, DEVICE_ICON, LIVE, RUNS_WORDS, SECTIONS, type SectionId, levelsView, runSentence, runStateSentence, runTile } from "../lib/settingsview";
 import { Suspense, lazy, useEffect, type ReactNode } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ListCard, ListRow, SectionHead } from "../components/Cards";
 import { useRunCtx } from "../components/Shell";
 import type { Run } from "../lib/api";
@@ -17,6 +17,8 @@ import { CardHead } from "../components/Tiles";
 import { Ill } from "../profiles/Picker";
 import { ProfileList } from "../profiles/ProfileList";
 import { RunBadge } from "../profiles/Badge";
+import { SideRow } from "../profiles/SideRow";
+import { SIDE_HEAD, useSideList } from "../profiles/side";
 import { chipLine, runFacts, useRunProfile } from "../profiles/runs";
 import "../profiles/profiles.css";
 import { SignOutRow } from "./More";
@@ -104,8 +106,15 @@ function RunsSection({ levels }: { levels?: boolean }) {
       <p className="lc-note">{runSentence(run, plan.current)} {runStateSentence(run, plan.next ? { level: plan.next.level, from: plan.next.from_session } : null)} {RUNS_WORDS.old(runs.length)}</p>
       {LIVE.includes(run.status) && <p className="lc-note">{RUNS_WORDS.change} <Link to="/safety">Safety</Link>.</p>}
       <ProfileList />
+      <SideRuns />
     </>
   );
+}
+
+/** R8-APP-4: the side runs, the ones that are over too, each with why it ended. */
+function SideRuns() {
+  const nav = useNavigate(), all = useSideList();
+  return all.length > 0 && <><SectionHead>{`Side runs · ${SIDE_HEAD}`}</SectionHead><ListCard label="Side runs">{all.map((r) => <SideRow key={r.id} r={r} open={() => nav(`/side/${r.id}`)} />)}</ListCard></>;
 }
 
 /** W4-05 (#1188): the limits that govern the book that trades now (the multi-day rule), from config/profiles.yaml and,

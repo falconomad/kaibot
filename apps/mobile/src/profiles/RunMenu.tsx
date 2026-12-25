@@ -12,7 +12,7 @@ import { KIND_ICON } from "@kaibot/shared/profiles/colour";
 import { ILL } from "@kaibot/shared/profiles/ill";
 import { PK, profilesRpc } from "@kaibot/shared/profiles/rpc";
 import { chipLine, kindChip, runFacts, useRunProfile } from "@kaibot/shared/profiles/runs";
-import { SIDE_HEAD, firstNumbers, pctWords, sideLive, sideWords, useSideRuns } from "@kaibot/shared/profiles/side";
+import { SIDE_HEAD, SIDE_OVER, firstNumbers, pctWords, sideEnd, sideLive, sideQuiet, sideWords, sidesEnded, useSideRuns } from "@kaibot/shared/profiles/side";
 import type { ProfileKind, SideRun } from "@kaibot/shared/profiles/types";
 import { type RunDay, runDay } from "@kaibot/shared/runday";
 import type { Overview, Run } from "@kaibot/shared/types";
@@ -42,7 +42,7 @@ export function RunMenu({ open, onClose, run, runs, pickRun, overview }: RunMenu
   const t = useTheme(), router = useRouter(), cur = runFacts(run, useRunProfile(run.id).data);
   const list = runs.filter((r) => r.kind === "paper" && (LIVE.has(r.status) || r.id === run.id));
   const caps = useQuery({ queryKey: PK.caps, queryFn: profilesRpc.capabilities, retry: false, staleTime: 300_000 }), live = sideLive(caps.data);
-  const active = (useSideRuns(caps.data).data ?? []).filter((r) => r.status === "active");
+  const sides = useSideRuns(caps.data).data, active = (sides ?? []).filter((r) => r.status === "active"), over = sidesEnded(sides);
   const go = (to: string) => { onClose(); router.push(to as never); };
   return (
     <Sheet open={open} onClose={onClose} title="Your paper runs" testID="run-menu">
@@ -50,7 +50,9 @@ export function RunMenu({ open, onClose, run, runs, pickRun, overview }: RunMenu
       <ListCard label="Main run">{list.map((r) => <MainRow key={r.id} r={r} on={r.id === run.id} change={change} pick={() => { pickRun?.(r.id); /* the one on the screen too: Safety may show another run than the other pages */ onClose(); }} />)}</ListCard>
       {active.length > 0 && <><Head>{`Side runs · ${SIDE_HEAD}`}</Head>
         <ListCard label="Side runs">{active.map((r) => <SideRow key={r.id} r={r} open={() => go(`/side/${r.id}`)} />)}</ListCard></>}
-      {!live && <T size="sm" tone="text2">{active.length ? "The evening simulation has not run for a week. These side runs keep their last figures until it runs again." : "Side runs, simulated each evening next to your main run: coming soon."}</T>}
+      {over.length > 0 && <><Head>{SIDE_OVER}</Head>
+        <ListCard label={SIDE_OVER}>{over.map((r) => <SideRow key={r.id} r={r} open={() => go(`/side/${r.id}`)} />)}</ListCard></>}
+      {!live && <T size="sm" tone="text2">{sideQuiet(active.length, over.length)}</T>}
       <View style={{ gap: t.space[2] }}>
         <Button full primary label="Add a profile" icon={<Icon d="plus" size={18} color={t.c.onMain} />} onPress={() => go("/start")} />
         {cur.kind === "custom" && cur.profileId ? <Button full label={`Edit settings of ${run.label ?? `Run ${run.id}`}`} onPress={() => go(`/profiles/custom/${cur.profileId}`)} /> : null}
@@ -74,10 +76,11 @@ function MainRow({ r, on, change, pick }: { r: Run; on: boolean; change: RunDay 
     label={`${name}, ${words ? `${words}, ` : ""}main run${on ? ", shown" : ""}${f.netsOff.length ? `, ${f.netsOff.length} safety nets off` : ""}${f.filterOff ? ", market filter off" : ""}${today !== null ? `, ${signedMoney(today.usd)} ${today.label}` : ""}`}
     end={!tight && end ? <End>{end}</End> : undefined} />;
 }
-function SideRow({ r, open }: { r: SideRun; open: () => void }) {
-  const pc = pctWords(r.day_change_pct), day = pc && r.last_session ? `${pc} on ${dateWord(r.last_session)}` : null, chip = kindChip(r.profile.kind, r.level), tight = useTight(r.profile.name);
-  const end = r.last_session === null ? <T size="cap" tone="text2" style={tight ? undefined : { textAlign: "right", maxWidth: 110 }}>{firstNumbers(r)}</T> : day ? <Pill v={(r.day_change_pct ?? 0) >= 0 ? 1 : -1} size="cap">{day}</Pill> : null;
-  return <ListRow onAct={open} lead={<Lead kind={r.profile.kind} />} title={r.profile.name} sub={<><Under words={chip} nets={r.nets_off.length} filter={r.market_filter_off} />{tight && end && <Below>{end}</Below>}</>}
-    label={`${r.profile.name}, ${chip}. ${sideWords(r)}${r.nets_off.length ? `. ${r.nets_off.length} safety nets off` : ""}${r.market_filter_off ? ". Market filter off" : ""}${r.last_session === null ? `. ${firstNumbers(r)}` : day ? `. ${day}` : ""}`}
+/** One that is over says why and when, and its whole change (R8-APP-4). */
+export function SideRow({ r, open }: { r: SideRun; open: () => void }) {
+  const over = sideEnd(r), change = over ? r.total_change_pct : r.day_change_pct, pc = pctWords(change), day = pc && r.last_session ? `${pc} ${over ? "in all" : `on ${dateWord(r.last_session)}`}` : null, chip = kindChip(r.profile.kind, r.level), tight = useTight(r.profile.name);
+  const end = r.last_session === null ? <T size="cap" tone="text2" style={tight ? undefined : { textAlign: "right", maxWidth: 110 }}>{firstNumbers(r)}</T> : day ? <Pill v={(change ?? 0) >= 0 ? 1 : -1} size="cap">{day}</Pill> : null;
+  return <ListRow onAct={open} lead={<Lead kind={r.profile.kind} />} title={r.profile.name} sub={<><Under words={chip} nets={r.nets_off.length} filter={r.market_filter_off} />{over && <T size="cap" tone="text2">{over}</T>}{tight && end && <Below>{end}</Below>}</>}
+    label={`${r.profile.name}, ${chip}. ${sideWords(r)}${over ? `. ${over}` : ""}${r.nets_off.length ? `. ${r.nets_off.length} safety nets off` : ""}${r.market_filter_off ? ". Market filter off" : ""}${r.last_session === null ? `. ${firstNumbers(r)}` : day ? `. ${day}` : ""}`}
     end={!tight && end ? <End>{end}</End> : undefined} />;
 }
