@@ -18,6 +18,17 @@ GONE = {  # (migration, function): (code lines of the newest earlier body that i
     ("0113", "kaibot.deadman_wants_stop"): (1, "the rules without an own stop, with the owner's own rule added"),
     ("0119", "kaibot.run_profile_check"): (2, "whole numbers may be off too; the list is copied in"),
     ("0111", "public.kb_profile_save"): (2, "the level change names its run (#1999)"),
+    ("0121", "public.kb_profile_save"): (19, "compared with the run's level (R1-DATABASE-1, -2)"),
+    ("0121", "kaibot.side_run_promotion_refused"): (2, "a failed promotion too (R1-DATABASE-4)"),
+    # each of these lines is back with the broker's own time of the fill or the session that holds it (R1-DATABASE-3)
+    ("0121", "public.kb_book_closed"): (11, "the day of a fill, and the session that holds it"),
+    ("0121", "public.kb_statement"): (4, "the day of a fill"),
+    ("0121", "public.kb_results"): (13, "the day of a fill, and the session that holds it"),
+    ("0121", "public.kb_results_orders"): (1, "the day of a fill"),
+    ("0121", "public.kb_tape"): (1, "the day of a fill"),
+    ("0121", "public.kb_multiday_plan"): (1, "the day of a fill"),
+    ("0121", "public.kb_notify_claim"): (1, "a message waits for the one that takes its place (R1-DATABASE-5)"),
+    ("0121", "public.kb_deadman_state"): (9, "each job's own newest finished run (R2-OPS-2)"),
 }
 
 

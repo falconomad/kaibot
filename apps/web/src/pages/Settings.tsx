@@ -17,7 +17,7 @@ import { CardHead } from "../components/Tiles";
 import { Ill } from "../profiles/Picker";
 import { ProfileList } from "../profiles/ProfileList";
 import { RunBadge } from "../profiles/Badge";
-import { runFacts, useRunProfile } from "../profiles/runs";
+import { chipLine, runFacts, useRunProfile } from "../profiles/runs";
 import "../profiles/profiles.css";
 import { SignOutRow } from "./More";
 const PushCard = lazy(() => import("../components/PushCard").then((m) => ({ default: m.PushCard })));
@@ -68,7 +68,7 @@ function RunRow({ r, on, pick }: { r: Run; on: boolean; pick?: (id: number) => v
   const f = runFacts(r, useRunProfile(r.id, r.kind === "paper").data), t = runTile(r);
   return (
     <ListRow lead={<span className={`pf-k-${f.kind}`}><Ill kind={f.kind} /></span>} title={t.name} onAct={pick && (() => pick(r.id))} selected={pick ? on : undefined}
-      sub={<>{r.kind === "paper" ? `${f.chip} · ` : ""}{t.state}<br /><span className="num">{t.dates}</span>{f.netsOff.length > 0 && <><br /><RunBadge kind="nets" count={f.netsOff.length} /></>}</>}
+      sub={<>{chipLine(r.kind === "paper" ? f.chip : null, t.state)}<br /><span className="num">{t.dates}</span>{f.netsOff.length > 0 && <><br /><RunBadge kind="nets" count={f.netsOff.length} /></>}</>}
       state={on ? { tone: "green", word: "Shown" } : undefined} />
   );
 }

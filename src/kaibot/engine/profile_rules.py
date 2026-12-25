@@ -314,6 +314,10 @@ def profile_view(profile: RunProfile | None, data):
     out = copy.copy(data)
     out.ok = np.array(data.ok, copy=True)
     out.ok[:, off] = False
+    if doubt := (getattr(data, "notes", None) or {}).get("in_doubt"):
+        # NO-3 (audit loop): what the owner took away is sold, never kept for a split in dispute (R1-QUANT-1)
+        gone = {data.symbols[j] for j in off}
+        out.notes = {**data.notes, "in_doubt": {s: w for s, w in doubt.items() if s not in gone}}
     if not out.ok[-1].any():
         raise ValueError("the profile's choice of stocks leaves no stock to choose from")
     return out

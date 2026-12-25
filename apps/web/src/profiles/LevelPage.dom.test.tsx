@@ -2,6 +2,7 @@
 // F2 (#1912, profiles_v1.md 3.3-3.4): Guided has one control (the level), Flexible two (the level and the market
 // filter). Saving sends only those keys. The filter switch is live only when the capability list says so.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useLocation, useNavigate } from "react-router-dom";
 import { all, doing, mount, press, q, reducedMotionOn, settle, type, unmount } from "../a11y/dom";
 import { Onboarding } from "../pages/Onboarding";
 import type { Capabilities } from "./types";
@@ -41,6 +42,24 @@ const controls = () => [...all(".pf-level-main [role=radiogroup]"), ...all<HTMLB
 
 beforeEach(() => { reducedMotionOn(); rec.save.mockClear(); rec.pNewRun.mockClear(); });
 afterEach(async () => { await unmount(); });
+
+describe("the page of a kind is a place of its own (R2-APP-9)", () => {
+  let back = () => {}, at = "";
+  function Where() { const nav = useNavigate(), l = useLocation(); back = () => { void nav(-1); }; at = l.pathname + l.search; return null; }
+  const start = async (path: string) => { await mount(<><Where /><Onboarding /></>, { path, route: "/start", seeds: seeds(true) }); await settle(); };
+  it("the browser's Back goes to the four cards, and the title of the page that came has the focus", async () => {
+    await start("/start"); await click(all<HTMLButtonElement>('[role="radio"]')[1]); await click("Next");
+    expect(at).toBe("/start?kind=guided"); expect(document.activeElement?.textContent).toBe("How bold?");
+    await doing(() => back()); await settle();
+    expect(at).toBe("/start"); expect(all('[role="radio"]')).toHaveLength(4); expect(document.activeElement?.id).toBe("pf-h");
+    expect(all('[role="radio"]')[1].getAttribute("aria-checked")).toBe("true"); // the choice is still there
+  });
+  it("opened by its address: the arrow goes to the cards; an address that names no page shows the cards", async () => {
+    await start("/start?kind=flexible"); expect(page()).toContain("How bold?");
+    await click(q<HTMLButtonElement>(".bk")!); expect(at).toBe("/start"); expect(all('[role="radio"]')).toHaveLength(4);
+    await start("/start?kind=constructor"); expect(all('[role="radio"]')).toHaveLength(4);
+  });
+});
 
 describe("Guided", () => {
   it("one control, the level; its consequences follow it; the rest is locked rows", async () => {

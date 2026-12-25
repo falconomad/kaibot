@@ -95,7 +95,7 @@ export function SettingRow({ f, ctx, first = false, colour }: { f: ProfileField;
       <View style={{ gap: t.space[2] }}>
         <View style={{ flexDirection: "row", alignItems: "flex-start", gap: t.space[3] }}>
           {f.is_net && !unused && <NetChip on={!off} small />}
-          <View style={{ flex: 1, gap: 2 }}><T weight="600" tone={live ? "text" : "text3"}>{label(f)}</T><T size="cap" tone={live ? "text2" : "text3"}>{sentence(f)}</T>{note && <T size="cap" weight="600" tone="text2">{note}</T>}</View>
+          <View style={{ flex: 1, gap: 2 }}><T weight="600" tone={live ? "text" : "text3"}>{label(f)}</T><T size="cap" tone={live ? "text2" : "text3"}>{sentence(f, ctx.eff)}</T>{note && <T size="cap" weight="600" tone="text2">{note}</T>}</View>
           {is(f, "bool") ? <WordToggle name={label(f)} on={v !== false} disabled={lock} onChange={set} /> : number && f.off_ok ? <WordToggle name={`${label(f)} on`} on={!off} disabled={lock} onChange={(on) => { ctx.invalid(f.key, false); set(on ? onValue(f, lv) : null); }} /> : null}
         </View>
         {number ? (off ? null : <ValueSlider f={f} value={typeof v === "number" ? v : onValue(f, lv)} disabled={lock} error={err} colour={hue} put={set} bad={(b) => ctx.invalid(f.key, b)} />)

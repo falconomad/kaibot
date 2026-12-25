@@ -1000,3 +1000,68 @@ before any session that uses it. The same text is Amendment 29 of mom_12_1_band.
 4. **Research and Gate B unchanged.** The research runner misses no evening. No trial row, report or Gate B mark changes,
    and `n_trials` is unchanged. A session that goes this way is a deviation of operations, counted by Gate C as in
    Amendment 20, item 6. Paper only.
+
+## Amendment 34 (24 Dec 2026, backend-quant, engine audit A3, before its first live paper session): doubtful numbers hold buys, and the run's own caps hold at the send
+
+Live-only implementation note; no trial replay (rule unchanged); written on 24 Dec 2026, before any session that uses
+it. It can only withhold or shrink a buy, or stop new buys for the day earlier; it adds no order and never holds a
+sale. The same text is Amendment 30 of mom_12_1_band.
+
+1. **The daily loss stop reads a fresh price.** A holding's minute bar more than 15 minutes old is no price for the
+   day's loss any more: the broker's own price of that tick is used, as Amendment 21 does for the run end. With
+   neither, the holding counts at the lowest price known, and when such holdings are worth 10% of equity or more, new
+   buys wait until a fresh price is read (one event a day, `multi_day_book_unchecked`). Before, an old bar counted all
+   day, so a fall that only the broker showed did not stop the buys. Code: `engine/bookkeeping._md_live`,
+   `_md_blind_check`.
+2. **The run's own caps at the send.** The last check before a buy goes out measured the finished book against the hard
+   ceilings only (99% invested). While the plan's sales did not fill, the buys of a level with a lower cap went out on
+   top of the old names (93% invested at a 30% cap, with every sale refused). It now measures the run's own caps: name,
+   exposure, overnight and sector, of the level or the Custom profile, plus 1 point of equity for the price move since
+   the sizing close, never past the hard ceilings. A sale still working makes no room until it fills, as in the cash
+   check: a buy that fits only then waits whole for the next tick, and is carried (Amendment 11) when the window
+   ends first. Code: `risk/gate.send_limits`, `LiveDaily._book_room`.
+3. **Doubtful daily bars hold that stock's buys**, until they clear: 5 or more flat, unchanged bars inside the ATR(20)
+   window; a last close beyond 8 standard deviations and 10% against SPY, with no corporate action and not confirmed by
+   the nightly second source; a close more than 0.5% away from the second source's. The numbers are those the existing
+   checks already had. A reason in the plan's `skipped`, like every data check. Code: `engine/bar_doubts.py`.
+4. **A quote from the future is not fresh.** Amendment 14 refuses a quote older than 300 seconds; one stamped more than
+   60 seconds ahead is refused too. What happens without any quote is unchanged (Amendment 14, item 3).
+5. **An unusable ATR.** An ATR(20) below 0.01% of the price is treated as missing: that stock is not bought (or stays
+   as it is, when held) and the rest of the plan is built. This is in the shared builder, so research has it too; the
+   plans of the repo's fixtures do not change.
+6. **Research and Gate B unchanged.** Items 1 to 4 run in the live engine only. In research the sales and buys of a
+   plan fill at the same closing print, so item 2 has nothing to hold there. On the repo's fixture, with the sales
+   filled at once as on the paper account, the live path sends the same orders as before at every level. No trial row,
+   report or Gate B mark changes, and `n_trials` is unchanged. A buy these checks hold is a deviation of operations,
+   counted by Gate C as in Amendment 14. Paper only.
+
+## Amendment 35 (24 Dec 2026, backend-quant, engine audit A3 and A2, before its first live paper session): a buy without a price quote is held
+
+Live-only implementation note; no trial replay (rule unchanged); written on 24 Dec 2026, before any session that uses
+it. The stakeholder chose item 1 on 24 Dec 2026. It can only hold a buy back; it adds no order, changes no share count,
+rank or target, and never holds a sale. The same text is Amendment 31 of mom_12_1_band.
+
+1. **Amendment 14, item 3, changed.** A buy whose stock has no quote, or a quote without an ask, is held
+   like a buy with a stale quote. Before, it was checked at the sizing close and went out. It is asked again at every
+   tick of the window, goes out the minute the feed has a quote, and is carried to the next session by the existing
+   carry-over (Amendment 11) when the window ends first. The reason is in `md_withheld` and in the session's
+   `multi_day_orders` event. Code: `engine/execution.PreSendGate.check`.
+2. **The feed down for every stock: no buy that session.** One `multi_day_error` event (step `presend_quotes`) says so,
+   not one per stock. The sales go out. The buys follow item 1. One stock the feed simply has no quote for raises no
+   alarm; its reason is recorded as in item 1. The alarm needs three buys or more without a quote, or a read that
+   failed.
+3. **Old quotes are read again.** The quotes were read once at the start of a pass, and the last orders of a long pass
+   could leave minutes later. A quote read more than 30 seconds ago is now read again before its buy is judged: at most
+   20 stocks a request, at most 15 seconds a pass, and never while a sale of the plan is still to come. When that read
+   fails, or answers without a usable quote for a stock, the quote read before stays, under the 300-second limit of
+   Amendment 14. Code: `LiveDaily._refresh_quotes`.
+4. **What this can cost.** A market-data outage now can delay a rebalance's buys by a session or more: the opposite
+   choice was made on 21 Nov 2026. IEX is one exchange: a stock with no ask there is held although it trades.
+5. **Research and Gate B unchanged.** The research venue has no quotes and no such check. No trial row, report or Gate B
+   mark changes, and `n_trials` is unchanged. A held buy is a deviation of operations, counted by Gate C as in
+   Amendment 14. Paper only.
+6. **Correction, 24 Dec 2026 (the same day, before it ran anywhere).** Items 1 to 4 first held a buy whose quote had an
+   ask but no bid as well. The stakeholder's choice was to hold a buy whose price quote is missing, and a buy pays the
+   ask; IEX often shows no bid near the close. A fresh quote with an ask is enough, and the limits of Amendment 14 are
+   checked on the side or sides it has, as before. A quote with a bid and no ask counts as missing. What makes room in
+   the book (the new price of a stock already held) still needs both sides.

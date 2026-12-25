@@ -8,6 +8,8 @@
 # Options: --graceful   stop with SIGTERM instead of a crash (SIGKILL)
 #          --no-wait    restart at once instead of waiting for the watchdog / a stale heartbeat
 #          --timeout S  give up waiting for a healthy heartbeat after S seconds (default 600)
+# With the always-on service running (docs/ops/always_on.md) the drill starts nothing: launchd does, and the time is taken
+# from the kill to the first new healthy heartbeat. --graceful is refused then (after a clean stop launchd may leave it off).
 # PASS: restart -> fresh heartbeat (<= 30 s old, newer than the restart) with account_clean true, in < 300 s.
 # Exit codes: 0 PASS (or dry run OK), 1 FAIL, 2 refused.
 set -euo pipefail
@@ -20,7 +22,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) DRY=1;; --during-session) DURING=1;; --graceful) SIG=TERM;; --no-wait) WAIT=0;;
     --timeout) TIMEOUT="${2:?--timeout needs seconds}"; shift;;
-    -h|--help) sed -n '2,14p' "$0"; exit 0;;
+    -h|--help) sed -n '2,16p' "$0"; exit 0;;
     *) echo "unknown option: $1" >&2; exit 2;;
   esac
   shift
@@ -131,6 +133,22 @@ if [ -z "$KIND" ]; then
   say "no engine running (dry run: continuing with the plan for Python mode)"; KIND=python; ID="<pid>"
 fi
 say "engine: $KIND $ID"
+OLD="$(grep "^$KIND " <<<"$ENGINES" | head -1 || true)"
+
+# R2-OPS-3: the always-on service starts the engine again by itself, as run_engine.sh asks it (#613)
+service_runs() {
+  local p; p="$(cat data/live/service.pid 2>/dev/null || true)"
+  if [ -n "$p" ] && kill -0 "$p" 2>/dev/null &&
+     grep -q service_run <<<"$(ps -p "$p" -o command= 2>/dev/null)"; then return 0; fi
+  command -v launchctl >/dev/null 2>&1 &&
+    grep -q 'state = running' <<<"$(launchctl print "gui/$(id -u)/com.kaibot.engine" 2>/dev/null)"
+}
+SERVICE=0; if service_runs; then SERVICE=1; fi
+if [ "$SERVICE" = 1 ]; then
+  say "the always-on service runs this engine: launchd will start it again, this drill starts nothing"
+  [ "$SIG" = KILL ] || refuse "--graceful with the always-on service: after a clean stop launchd may leave the engine off. \
+Run the drill without it, or use ./scripts/service.sh restart."
+fi
 
 read -r AGE _ CLEAN STATE <<<"$(heartbeat)" || true
 if [ "${AGE:-none}" = none ]; then
@@ -153,6 +171,12 @@ esac
 if [ "$DRY" = 1 ]; then
   echo "Plan (dry run, nothing is stopped):"
   echo "  T0 stop the engine:        ${STOP[*]}"
+  if [ "$SERVICE" = 1 ]; then
+    echo "  start nothing:             launchd starts the engine again (the always-on service)"
+    echo "  poll the heartbeat until:  <= ${FRESH_S} s old, newer than the stop, account_clean=true (timeout ${TIMEOUT} s)"
+    echo "  PASS if T0 -> healthy < ${PASS_S} s"
+    exit 0
+  fi
   if [ "$IN_SESSION" = 1 ]; then echo "  wait for the watchdog:     'engine heartbeat ... s old' in its log (~105 s)"
   else echo "  wait for a stale beat:     heartbeat older than ${STALE_S} s (watchdog idles outside the session)"; fi
   if [ "$KIND" = compose ]; then echo "  T1 restart:                ${RESTART[*]}"
@@ -166,9 +190,16 @@ fi
 T0="$(date +%s)"; WD_OFF=0; [ -f logs/watchdog.log ] && WD_OFF="$(wc -c < logs/watchdog.log | tr -d ' ')"
 say "T0: stopping the engine (${STOP[*]})"
 "${STOP[@]}" >/dev/null
-for _ in $(seq 1 30); do ./scripts/engine_guard.sh >/dev/null 2>&1 && break; sleep 1; done
-./scripts/engine_guard.sh || { echo "FAIL: the engine did not stop" >&2; exit 1; }
-if [ "$KIND" = docker ]; then  # run_engine.sh starts it with --rm: wait until the name is free again
+BAD=""  # why this run proves nothing, whatever the heartbeat says later
+if [ "$SERVICE" = 1 ]; then  # launchd may be quick: the killed engine must be gone, not every engine
+  gone() { ! grep -qxF "$OLD" <<<"$(./scripts/engine_guard.sh --list)"; }
+  for _ in $(seq 1 30); do gone && break; sleep 1; done
+  gone || { echo "FAIL: the engine did not stop" >&2; exit 1; }
+else
+  for _ in $(seq 1 30); do ./scripts/engine_guard.sh >/dev/null 2>&1 && break; sleep 1; done
+  ./scripts/engine_guard.sh || { echo "FAIL: the engine did not stop" >&2; exit 1; }
+fi
+if [ "$KIND" = docker ] && [ "$SERVICE" = 0 ]; then  # run_engine.sh starts it with --rm: wait until the name is free again
   for _ in $(seq 1 30); do [ -z "$(docker ps -aq -f name=^kaibot-engine$)" ] && break; sleep 1; done
 fi
 say "engine stopped"
@@ -181,7 +212,7 @@ watchdog_saw_it() {
     compose) grep -q "engine heartbeat .* s old" <<<"$(docker compose logs --no-log-prefix --since "$T0" watchdog 2>&1)";;
   esac
 }
-if [ "$WAIT" = 1 ]; then
+if [ "$WAIT" = 1 ] && [ "$SERVICE" = 0 ]; then
   if [ "$IN_SESSION" = 1 ]; then
     say "waiting for the watchdog to log the stale heartbeat (normally ~105 s)"
     seen=0
@@ -190,28 +221,49 @@ if [ "$WAIT" = 1 ]; then
     else say "WARNING: no watchdog stale log within 240 s: is the watchdog running? (see the runbook)"; fi
   else
     say "market closed: the watchdog only acts in the session; waiting for the heartbeat to go stale (> ${STALE_S} s)"
+    seen=0
     for _ in $(seq 1 60); do
       read -r AGE _ _ _ <<<"$(heartbeat)" || true
-      [ "${AGE:-none}" != none ] && [ "${AGE%.*}" -gt "$STALE_S" ] && break
+      if [ "${AGE:-none}" != none ] && [ "${AGE%.*}" -gt "$STALE_S" ]; then seen=1; break; fi
       sleep 5
     done
-    say "heartbeat ${AGE:-?} s old: the dashboard now shows Engine offline"
+    if [ "$seen" = 1 ]; then say "heartbeat ${AGE} s old: the dashboard now shows Engine offline"
+    else
+      if [ "${AGE:-none}" = none ]; then BAD="the heartbeat could not be read, so nobody saw it go stale"
+      else BAD="the heartbeat never went stale after the stop (${AGE} s old): an engine kept running or came back by itself"; fi
+      say "$BAD"
+    fi
   fi
 fi
 
 # ---------- 7. T1: restart ----------
-T1="$(date +%s)"
-say "T1: restarting (${RESTART[*]}) after $((T1 - T0)) s down"
-if [ "$KIND" = compose ]; then "${RESTART[@]}" >/dev/null
-else nohup "${RESTART[@]}" >> logs/engine.log 2>&1 & echo "  engine log: logs/engine.log (pid $!)"; fi
+T1="$(date +%s)"; CHILD=""; OURS=1  # OURS: this drill made the start it times (or, with the service, launchd did)
+if [ "$SERVICE" = 1 ]; then
+  say "T1: stopped after $((T1 - T0)) s; waiting for launchd to start the engine again"
+elif ! ./scripts/engine_guard.sh >/dev/null 2>&1; then  # nothing to start, so nothing to time
+  OURS=0; BAD="something else started an engine before this drill did (the always-on service?)${BAD:+; $BAD}"
+  say "T1: $BAD"
+else
+  say "T1: restarting (${RESTART[*]}) after $((T1 - T0)) s down"
+  if [ "$KIND" = compose ]; then
+    "${RESTART[@]}" >/dev/null || { OURS=0; BAD="the start command failed: ${RESTART[*]}"; }
+  else nohup "${RESTART[@]}" >> logs/engine.log 2>&1 & CHILD=$!; echo "  engine log: logs/engine.log (pid $CHILD)"; fi
+fi
+# run_engine.sh stays in front of its engine: once it has ended, that start was refused or failed
+start_ended() { [ -n "$CHILD" ] && ! kill -0 "$CHILD" 2>/dev/null; }
 
 # ---------- 8. poll until healthy ----------
 T2=""
-while [ $(( $(date +%s) - T1 )) -lt "$TIMEOUT" ]; do
+# with the service: the second after the stop at the earliest, so the killed engine's last beat never counts
+SINCE="$T1"; [ "$SERVICE" = 0 ] || SINCE=$((T1 + 1))
+while [ "$OURS" = 1 ] && [ $(( $(date +%s) - T1 )) -lt "$TIMEOUT" ]; do
   read -r AGE TS CLEAN STATE <<<"$(heartbeat)" || true
+  if start_ended; then OURS=0
+    BAD="the start was refused or ended at once: read the end of logs/engine.log${BAD:+; $BAD}"; break
+  fi
   if [ "${AGE:-none}" != none ]; then
     printf '  +%3ss heartbeat %ss old, state=%s, account_clean=%s\n' "$(( $(date +%s) - T1 ))" "$AGE" "$STATE" "$CLEAN"
-    if [ "$TS" -ge "$T1" ] && [ "${AGE%.*}" -le "$FRESH_S" ] && [ "$CLEAN" = true ]; then T2="$(date +%s)"; break; fi
+    if [ "$TS" -ge "$SINCE" ] && [ "${AGE%.*}" -le "$FRESH_S" ] && [ "$CLEAN" = true ]; then T2="$(date +%s)"; break; fi
   fi
   sleep 5
 done
@@ -219,12 +271,26 @@ N_AFTER="$(./scripts/engine_guard.sh --list | grep -cE '^(docker|compose|python)
 
 echo
 echo "Outage drill $(date -u +%Y-%m-%dT%H:%M:%SZ) ($KIND mode, SIG$SIG, $([ "$IN_SESSION" = 1 ] && echo in || echo outside) session)"
-echo "  down (T0 -> T1):      $((T1 - T0)) s"
-if [ -z "$T2" ]; then
-  echo "  recovery (T1 -> ok):  none within ${TIMEOUT} s"
-  echo "FAIL: no fresh heartbeat with account_clean=true. See docs/ops/outage_drill.md, 'On FAIL'."; exit 1
+if [ "$OURS" = 0 ]; then
+  echo "FAIL: no recovery was measured: $BAD."
+  [ "$N_AFTER" -ge 1 ] || echo "No engine runs now: start it (docs/ops/run_engine.md)."
+  exit 1
 fi
-echo "  recovery (T1 -> ok):  $((T2 - T1)) s   (pass < ${PASS_S} s)"
+if [ "$SERVICE" = 1 ]; then
+  echo "  started again by:     the always-on service (launchd), not by this drill"
+  FROM="$T0"; SPAN="T0 -> ok"
+else
+  echo "  down (T0 -> T1):      $((T1 - T0)) s"
+  FROM="$T1"; SPAN="T1 -> ok"
+fi
+if [ -z "$T2" ]; then
+  echo "  recovery ($SPAN):  none within ${TIMEOUT} s"
+  echo "FAIL: no fresh heartbeat with account_clean=true. See docs/ops/outage_drill.md, 'On FAIL'."
+  [ "$SERVICE" = 0 ] || echo "The engine may still be off: ./scripts/service.sh status; ./scripts/service.sh start starts it."
+  exit 1
+fi
+echo "  recovery ($SPAN):  $((T2 - FROM)) s   (pass < ${PASS_S} s)"
 [ "$N_AFTER" -ge 1 ] || say "WARNING: no engine process seen after the restart"
-if [ $((T2 - T1)) -lt "$PASS_S" ]; then echo "PASS"; exit 0; fi
-echo "FAIL: recovery took $((T2 - T1)) s. See docs/ops/outage_drill.md, 'On FAIL'."; exit 1
+if [ -n "$BAD" ]; then echo "FAIL: $BAD. The engine runs again."; exit 1; fi
+if [ $((T2 - FROM)) -lt "$PASS_S" ]; then echo "PASS"; exit 0; fi
+echo "FAIL: recovery took $((T2 - FROM)) s. See docs/ops/outage_drill.md, 'On FAIL'."; exit 1

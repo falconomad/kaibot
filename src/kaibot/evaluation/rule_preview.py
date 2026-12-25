@@ -229,7 +229,7 @@ def load_views(root: Path, day: date, list_symbols: Sequence[str], now: datetime
                                if dbars.bars_path(droot, k).exists() else {})
         if got:
             start = day - timedelta(days=live_daily.StoreLoader.LOOKBACK_DAYS)
-            m, _ = dr.load_store(root, uf, "list", str(start), str(day), tickers=list(got))
+            m, _ = dr.load_store(root, uf, "list", str(start), str(day), tickers=list(got), short_view=True)
             lists = DailyData.from_market(m)
             keymap = {v: t for t, v in got.items()}
             if lists.dates[-1].astype(object) != day:

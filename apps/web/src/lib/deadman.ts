@@ -22,7 +22,7 @@ export interface DeadmanState {
 /** The two pg_cron jobs a working dead-man has (0057), by the end of their names (the schema's prefix is no display
  *  text): the acting tick and the alarm-only tick, with how the sheet names them. */
 export const DEADMAN_JOBS = [{ suffix: "_deadman", what: "acting" }, { suffix: "_deadman_watch", what: "alarm" }] as const;
-/** The newest run of either job must be this recent (both run every minute, the watch job at all hours). */
+/** The newest finished run must be this recent (both jobs run every minute, the watch job at all hours). */
 export const DEADMAN_RUN_MAX_AGE_S = 10 * 60;
 
 export interface DeadmanCheck { ok: boolean; line: string; keys: string; problems: string[];
@@ -44,11 +44,19 @@ export function readDeadmanState(s: DeadmanState | null): DeadmanState | null {
   return s;
 }
 
+type Run = { job?: string; status: string; message: string; start: string };
+/** R2-OPS-2: the newest finished run of each job (a run in progress has no result yet), newest first. kb_health names no job
+ *  in its runs: there both jobs start in the same minute, so every run of the newest minute counts. */
+export function lastFinished(runs: readonly Run[]): Run[] {
+  const done = runs.filter((r) => r.status === "succeeded" || r.status === "failed").sort((a, b) => Date.parse(b.start) - Date.parse(a.start));
+  return done.filter((r, i) => r.job ? done.findIndex((x) => x.job === r.job) === i : Date.parse(done[0].start) - Date.parse(r.start) < 55_000);
+}
+
 /** The row's dot, its line and the problems in words. `time` formats the last run's time for the line. `state`: kb_deadman_state's answer; `null` while migration 0093
  *  is not applied (the function does not exist); `undefined` while it loads. */
 export function deadmanCheck(d: Health["deadman"], state: DeadmanState | null | undefined,
   time: (iso: string) => string = (iso) => iso, now: number = serverNow()): DeadmanCheck {
-  const last = (state?.runs ?? d.runs)[0];
+  const finished = lastFinished(state?.runs ?? d.runs), last = finished[0] as Run | undefined;
   const lastText = last ? `last check ${time(last.start)}` : "";
   let problems: string[];
   let keys: string;
@@ -64,7 +72,7 @@ export function deadmanCheck(d: Health["deadman"], state: DeadmanState | null | 
       if (!d.jobs.some((x) => x.job.endsWith(j.suffix) && x.active)) problems.push(`its ${j.what} schedule is off or missing`);
     }
     if (!last) problems.push("it has not run yet");
-    else if (last.status !== "succeeded") problems.push(`its last run ${last.status || "has no status"}`);
+    else if (finished.some((r) => r.status === "failed")) problems.push("its last run failed");
     else if (ageS(last.start, now) > DEADMAN_RUN_MAX_AGE_S) problems.push("it has not run in the last 10 minutes");
     keys = !d.armed ? KEYS_TEXT["no keys"] : state === null ? "in Vault, not checked with the broker" : KEYS_TEXT.pending;
   }

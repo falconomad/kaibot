@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The second look at the builder (23 Dec 2026): a save is stored once whatever happens in between, nothing the owner asked for
 // is dropped without a word, and a number nobody can see never holds up Save. The list of rules here holds what was stored.
-import { Outlet, Route, useLocation } from "react-router-dom";
+import { Outlet, Route, useLocation, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { all, client, doing, mount, q, reducedMotionOn, settle, unmount } from "../../a11y/dom";
 import type { Capabilities, ProfileDetail, SaveArgs } from "../custom/contract";
@@ -37,8 +37,8 @@ vi.mock("../../lib/api", async () => import("../../pages/testkit-api"));
 vi.mock("../../lib/rulesRpc", () => ({ rulesRpc: { rules: async () => ({ budget: { limit: 3, used: 0, left: 3 }, rules: [], lists: [] }), rule: async () => null } }));
 const { EditBuilder, NewBuilder, SavedRule } = await import("./index");
 
-let at = "";
-function Where() { const l = useLocation(); at = l.pathname + l.search; return null; }
+let at = "", goBack = () => {};
+function Where() { const l = useLocation(), nav = useNavigate(); at = l.pathname + l.search; goBack = () => { void nav(-1); }; return null; }
 const text = () => (document.body.textContent ?? "").replace(/\s+/g, " ");
 const click = async (e?: Element | null) => { await doing(() => { if (!e) throw new Error("no such element"); (e as HTMLElement).click(); }); await settle(10); };
 const button = (r: RegExp) => all("button").find((b) => r.test(b.getAttribute("aria-label") ?? b.textContent ?? ""));
@@ -231,4 +231,16 @@ it("a new stock list that is not saved is still there after Next and Back, and a
   await reload("/profiles/custom?d=x&s=stocks");
   expect((q('input[placeholder="Steady growers"]') as HTMLInputElement).value).toBe("Mine");
   expect(draftOf("x")!.list).toEqual(had);
+});
+
+it("the browser's Back after a new rule is saved opens that rule, never an empty copy of it (R2-APP-5)", async () => {
+  await open("/profiles/custom?d=x&s=stop"); await click(button(/^Next/)); await click(button(/^Skip to review/));
+  await save();
+  expect(at).toBe("/profiles/custom/1");
+  for (let i = 0; i < 2; i++) {
+    await doing(() => goBack()); await settle(20);
+    expect(at).toBe("/profiles/custom/1"); expect(text()).not.toContain("Nothing saved yet"); expect(q("h1")!.textContent).toBe("Steady risers");
+  }
+  await reload("/profiles/custom?d=x&s=stop"); expect(at).toBe("/profiles/custom/1"); expect(drafts()).toEqual([]);
+  await reload("/profiles/custom?d=other&s=stop"); expect(q("h1")!.textContent).toBe("Stop loss"); // another draft is not this one
 });

@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useState } from "react";
 import CodeEntry from "../pwa/CodeEntry";
 import { api, supa } from "../lib/api";
-import { through } from "../lib/door";
+import { through, useCardTitle } from "../lib/door";
 import { type InviteAgreement, agreementForInvite } from "../lib/agreement";
 import { Skeleton } from "../components/Skeleton";
 import { Logo } from "../components/Logo";
@@ -18,7 +18,7 @@ import { plainError } from "../lib/errorwords";
 // only ok or not (no reason, and the email is not compared), and only the click of the account admitted with the code
 // redeems the invite, never after it expired.
 //
-// Once terms are published (migration 0121, docs/legal/) the page is pages/SignUp.tsx, which shows and records the
+// Once terms are published (migration 0122, docs/legal/) the page is pages/SignUp.tsx, which shows and records the
 // agreement. Until then, before the migration, or when that question gets no answer, it is the form below.
 
 const SignUp = lazy(() => import("./SignUp").then((m) => ({ default: m.SignUp })));
@@ -48,6 +48,7 @@ export function Register({ search = typeof window === "undefined" ? "" : window.
   const [email, setEmail] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [err, setErr] = useState("");
+  const title = useCardTitle(state === "sent");
   const [gate, setGate] = useState<InviteAgreement | null | undefined>(undefined);
   useEffect(() => {
     let on = true;
@@ -93,7 +94,7 @@ export function Register({ search = typeof window === "undefined" ? "" : window.
           <span className="pill">PAPER</span></div>
         {state === "sent" ? (
           <>
-            <h1 style={{ margin: 0, fontSize: "var(--t-lg)" }}>Check your email</h1>
+            <h1 {...title} style={{ margin: 0, fontSize: "var(--t-lg)" }}>Check your email</h1>
             <p className="muted" style={{ margin: 0 }}>We sent a link and a code to {email}. Open the link in this same browser, or
               type the code here, to finish registering. After that, sign in any time with your email on the sign-in page.</p>
             {/* X7-2 (#1672): another browser, a mail app's own window or a reload is never a dead end */}
@@ -102,7 +103,7 @@ export function Register({ search = typeof window === "undefined" ? "" : window.
           </>
         ) : (
           <>
-            <h1 style={{ margin: 0, fontSize: "var(--t-lg)" }}>Register with an invite</h1>
+            <h1 {...title} style={{ margin: 0, fontSize: "var(--t-lg)" }}>Register with an invite</h1>
             <p className="muted" style={{ margin: 0 }}>{REGISTER_LEAD}</p>
             <label className="cap" htmlFor="code">Invite code</label>
             <input id="code" required autoComplete="off" spellCheck={false} placeholder="XXXX-XXXX-XXXX-XXXX" value={code}

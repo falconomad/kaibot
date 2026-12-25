@@ -7,6 +7,7 @@ import { NAME } from "../brand/brand";
 import { api, type Health, type Overview, type Run } from "./api";
 import { type Kind } from "./commandstate";
 import { useOutcome } from "./commandresult";
+import { offlineNow } from "./keptsession";
 import { useCommands } from "./commandstore";
 import { flattenWords, pauseLine, runName } from "./controlwords";
 import { levelPlan } from "./derive";
@@ -148,7 +149,7 @@ export function useControls(run: Run, read: Overview | undefined, dbDown = false
     holdsLoading: (held?.stocks ?? null) === null && !unread,
     words: () => flattenWords({ name: runName(run), stocks: held?.stocks ?? null, value: held?.invested ?? null, unread, since: !!held && tradedSince(book.data?.session, new Date(serverNow())),
       started: run.started_on, newRun: overview.pending_commands.some((p) => p.kind === "new_run"), now: new Date(serverNow()), beat: overview.heartbeat.find((h) => h.process === "engine"),
-      state: tradingState(run, overview, qc.getQueryData<Health>(["health"])?.events, serverNow(), globalThis.navigator?.onLine !== false, blind() ? NaN : null) }),
+      state: tradingState(run, overview, qc.getQueryData<Health>(["health"])?.events, serverNow(), !offlineNow(), blind() ? NaN : null) }),
     sellEverything: () => send("flatten_and_stop"),
     levelLine: plan.next ? `${LEVELS[plan.current ?? "balanced"].name} today; ${LEVELS[plan.next.level].name} from ${day(plan.next.from_session)}.` : null,
     error: cmd.isError && !arrived ? said(cmd.error, commandFailed(cmd.error, isBefore(cmd.variables.run, run.id))) : later.no,

@@ -505,7 +505,10 @@ def render(res: dict) -> str:
             f"{_num(n1['interval'][0])} to {_num(n1['interval'][1])} | {n1['t']:.2f} | "
             f"{_num((n2.get('active_return_at') or {}).get('2x'))} | {_pcell(r, n3)} | "
             f"{_hcell(r, n3)} | {_num(n4.get('dsr'), '{:.3f}')}"
-            f"{' (' + format(n4['configurations'], ',') + ')' if n4.get('configurations') else ''} | "
+            f"{' (' + format(n4['configurations'], ',') + ')' if n4.get('configurations') else ''}"
+            # A1-D3: a primary rule is judged at N = 1; the family's figure stands beside it, for information
+            + (f"; family {n4['family_dsr']:.3f} ({n4['family_configurations']:,}), not judged"
+               if n4.get("family_dsr") is not None else "") + " | "
             + " | ".join(_cell(m[k]) for k in ("s1", "s2", "s3", "s4", "s5", "s6"))
             + f" | {g.get('verdict_text') or g['verdict']} |")
     out += ["", "## The data each row read (#1245)", "",

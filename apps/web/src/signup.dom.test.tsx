@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-// The sign-up with agreements (owner, 23 Dec 2026; docs/legal/, migration 0121). What matters: until terms are published
+// The sign-up with agreements (owner, 23 Dec 2026; docs/legal/, migration 0122). What matters: until terms are published
 // everything is as it was; nothing is sent before both boxes are ticked; what is sent names the texts that were on
 // screen; a text that changed meanwhile is shown again; new terms are asked for and a no is respected.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { all, doing, mount, q, reducedMotionOn, settle, unmount } from "./a11y/dom";
 import { Register } from "./pages/Register";
 import { Member } from "./pages/Member";
+import { SignIn } from "./pages/SignIn";
 import { AGREE_WORDS as W, type AgreementDoc, type AgreementDocs, type MyAgreement, agreementFile, sections } from "./lib/agreement";
 
 const rec = vi.hoisted(() => ({ rpc: vi.fn<(fn: string, a?: Record<string, unknown>) => Promise<unknown>>(), otp: vi.fn(), signOut: vi.fn(async () => ({})), save: vi.fn() }));
@@ -67,7 +68,33 @@ describe("before terms are published", () => {
   });
 });
 
+describe("the sign-in page", () => {
+  const signIn = async () => { await mount(<SignIn />); await vi.waitFor(async () => { await settle(); expect(rec.rpc).toHaveBeenCalledWith("kb_legal"); }); await settle(); };
+  it("shows anyone who runs kaibo and the privacy notice, in the published words", async () => {
+    rec.rpc.mockResolvedValue({ terms: { ...DOCS.terms, body: DOCS.terms.body.replace("{{operator}}", "Test Person, Street 1, Berlin") }, privacy: DOCS.privacy });
+    await signIn();
+    await tap("Legal notice");
+    expect(text(q('[role="dialog"]'))).toContain("kaibo is run by Test Person, Street 1, Berlin");
+    expect(text(q('[role="dialog"]'))).not.toContain("What you get");
+    await doing(() => { q('[role="dialog"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    await vi.waitFor(async () => { await settle(); expect(q('[role="dialog"]')).toBeNull(); });
+    await tap("Privacy notice");
+    expect(text(q('[role="dialog"]'))).toContain("Who is responsible");
+  });
+  it.each([["nothing is published", async () => null], ["no answer", async () => { throw new Error("Failed to fetch"); }]])("is as it was before: %s", async (_n, answer) => {
+    rec.rpc.mockImplementation(answer);
+    await signIn();
+    expect(button("Legal notice")).toBeUndefined();
+    expect(q("#email")).toBeTruthy();
+  });
+});
+
 describe("the sign-up", () => {
+  it("a code that can't be used: who runs this is still there to read", async () => {
+    rec.rpc.mockImplementation(async (fn) => (fn === "kb_legal" ? { terms: DOCS.terms, privacy: DOCS.privacy } : { required: true, ok: false, docs: null }));
+    await open();
+    await vi.waitFor(async () => { await settle(); expect(button("Legal notice")).toBeTruthy(); });
+  });
   it("offers the privacy notice on the first page, before anything is typed, with the right to object under its own heading", async () => {
     await open();
     await tap("Privacy notice");
@@ -96,6 +123,12 @@ describe("the sign-up", () => {
     expect(rec.otp.mock.calls[0][0]).toMatchObject({ email: "sam@example.com", options: { shouldCreateUser: true, data: { name: "Sam Winter",
       invite_code: "ABCD-1234-ABCD-1234", agreement: { terms: "t1", privacy: "p1", statements: "s1", adult: true, app: "web" } } } });
     expect(text()).toContain("Check your email");
+  });
+
+  it("a double click on Next shows the next statement, not the one after it (R2-APP-11)", async () => {
+    await open(); await tap("Tell me");
+    const titles = sections(DOCS.statements.body).map((s) => s.title), click = (detail: number) => doing(() => { q(".su-two .primary")!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail })); });
+    for (let i = 0; i < 4; i++) { await click(1); await click(2); expect(text(q("h1"))).toBe(titles[i + 1]); }
   });
 
   it.each([[[]], [[0]], [[1]]])("sends nothing with boxes %j ticked, and says so", async (boxes) => {

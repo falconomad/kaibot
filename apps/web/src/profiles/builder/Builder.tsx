@@ -7,7 +7,7 @@ import "../profiles.css";
 import "../custom/custom.css";
 import "./builder.css";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useMemo, useRef } from "react";
 import { Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Back } from "../../components/Back";
 import { Skeleton } from "../../components/Skeleton";
@@ -21,7 +21,7 @@ import { profileKey, testedWords } from "../custom/useCaps";
 import { profilesRpc } from "../custom/profilesRpc";
 import { RULE_GONE, ruleGone } from "../errors";
 import { TypedConfirm } from "../custom/TypedConfirm";
-import { editKey } from "./drafts";
+import { editKey, finishedAs } from "./drafts";
 import { AllSteps, NetWord, Rail, StepBoard, StepRows, Would } from "./Frame";
 import { ICONS, STEPS } from "./model";
 import { Card, Rows } from "./Parts";
@@ -32,8 +32,9 @@ import { useBuilder, useBuilderCapsQuery } from "./useBuilder";
 
 /** A new rule, or an unfinished one: its draft is named in the address. */
 export function NewBuilder() {
-  const [sp] = useSearchParams(), d = sp.get("d"), caps = useBuilderCaps();
+  const [sp] = useSearchParams(), d = sp.get("d"), caps = useBuilderCaps(), rule = useMemo(() => (d ? finishedAs(d) : null), [d]); // looked up when it opens
   if (!d) return <><Navigate replace to={draftPath(newKey())} /><Skeleton /></>; // never an empty page between the two addresses
+  if (rule !== null) return <><Navigate replace to={savedPath(rule)} /><Skeleton /></>; // saved meanwhile: Back is never an empty copy
   if (caps.wait) return caps.wait;
   return <Builder key={d} caps={caps.data} draftKey={d} saved={null} />;
 }

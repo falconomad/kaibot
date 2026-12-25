@@ -4,7 +4,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { ActivityScreen } from "../activity/ActivityScreen";
 import { ResultsScreen } from "../results/ResultsScreen";
 import { shareCsv } from "../share";
-import { overview, seriesRaw } from "../testkit/fixtures";
+import { RUN, overview, seriesRaw } from "../testkit/fixtures";
 import { draw, makeFrame } from "../testkit/render";
 import { api } from "../webapi";
 
@@ -30,6 +30,12 @@ test("Results: nothing closed yet says when the first results appear", async () 
   equity.mockResolvedValue([]);
   await show(<ResultsScreen />, overview({ daily: [] }));
   expect(await screen.findByText(/^The first results appear after the first close/)).toBeTruthy();
+});
+test.each([["in progress", {}, true], ["ended", { status: "ended", ended_on: "2026-12-10" }, false], ["a replay", { kind: "replay", status: "ended" }, false]])("Results: \"so far\" is only of a run that goes on: %s (R1-WEBSITE-4)", async (_n, over, says) => {
+  await draw(<ResultsScreen />, { frame: makeFrame(overview(), { ...RUN, ...over } as typeof RUN) });
+  const row = await screen.findByRole("button", { name: /^8–10 Dec/ });
+  expect(/so far/.test(row.props.accessibilityLabel)).toBe(says);
+  expect(screen.queryAllByText(/so far/).length > 0).toBe(says);
 });
 test("Results: a week opens its sheet; the pot by day goes to the share sheet as a file", async () => {
   await show(<ResultsScreen />);

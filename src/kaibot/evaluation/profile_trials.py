@@ -12,7 +12,9 @@ The row (data/trials.jsonl, then kaibot.trial_registry through migration 0107): 
 `family` custom, `variant` config_replay, `n_trials` 1. It belongs to no family of config/gate_v3.yaml, so it never
 raises a rule's luck bar, and a config_replay row is never eligible for a verdict (`trials.verdict_eligible`). The
 result carries no gate verdict. Its `outcome` is one plain comparison (Amendment 1 of the addendum): `passed` when the
-settings earned more after costs than the same amount held in SPY with its dividends, else `did_not_pass`. It is for
+settings earned more after costs than the same amount held in SPY with its dividends, else `did_not_pass`. The two words
+are only the stored codes of migration 0107: neither is a test of skill, and a setup with none ends above SPY about
+half the time (engine audit A1-D6). `outcome_text` says it in plain words, and that is what a page shows. It is for
 the owner to read; nothing waits for it and nothing refuses because of it (the owner, 22 Dec 2026).
 
 When it may run: never from 20:00 to 21:30 UTC on a trading day, nor from an hour before a session's close to half an
@@ -45,6 +47,10 @@ from kaibot.evaluation import rule_tests as rt
 
 LABEL = "Custom paper run: not tested"
 FAMILY = "custom"
+OUTCOME_TEXT = {
+    "passed": "Ended above the same amount held in SPY, after costs. Not a test of skill: luck alone does this about "
+              "half the time.",
+    "did_not_pass": "Ended at or below the same amount held in SPY, after costs. Not a test of skill."}
 EXPLORATORY = "the stocks were picked by hand, knowing how they did: past prices cannot say whether that works again"
 LIMIT = timedelta(minutes=15)  # one replay, prices included; past it: could_not_run
 CLOSE_BEFORE, CLOSE_AFTER = timedelta(minutes=60), timedelta(minutes=30)
@@ -229,6 +235,7 @@ def _run_nearby(prof, rule, plan: Callable, trial: dict, trials_file: Path, seco
             timer.stop()
             row["params"]["rule"] = {a: getattr(s, a, v) for a, v in trial["params"]["rule"].items()}
             row["outcome"] = "passed" if row["metrics"]["beat_spy"] else "did_not_pass"
+            row["outcome_text"] = OUTCOME_TEXT[row["outcome"]]
             got.append(row["metrics"])
         except Exception as e:  # noqa: BLE001 - a neighbour never costs the version its own result
             timer.stop()
@@ -366,9 +373,11 @@ def run_one(session, *, data: Path, trials_file: Path, root: Path = rt.ROOT, loa
         if not got["spy_with_dividends"]:
             raise rt.CouldNotRun("SPY's prices with dividends are missing, so there is nothing fair to compare with")
         result["outcome"] = "passed" if got["beat_spy"] else "did_not_pass"
+        result["outcome_text"] = OUTCOME_TEXT[result["outcome"]]
         window = [str(dd.dates[i0]), str(dd.dates[i1])]
         result.update(got, window={"from": window[0], "to": window[1]}, fill=execution)
-        trial.update(n_trials=1, outcome=result["outcome"], window=window, fill=execution, metrics=got,
+        trial.update(n_trials=1, outcome=result["outcome"], outcome_text=result["outcome_text"], window=window,
+                     fill=execution, metrics=got,
                      universe_mode="point_in_time", not_simulated=result["not_simulated"])
         result["curve"] = curve(run, dd, i0, i1)
         state = "done"

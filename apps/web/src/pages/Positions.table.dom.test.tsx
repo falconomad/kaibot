@@ -47,6 +47,20 @@ describe("Positions table (desktop and tablet)", () => {
     expect(q(".pos-sectors")).toBeNull(); // the sector weights are web4's bars above the table, not a line under it
     expect(all("table.pos-table th[scope=col]").length).toBe(7);
   });
+  it("a chip of the ring: the rows and the total are the sector's, the cash row stays the pot's cash (R1-WEBSITE-1)", async () => {
+    const run = paperRun({ amount_usd: 10_000 });
+    await mount(<Positions />, { path: "/positions", route: "/positions", ctx: ctxFor(run, { overview: emptyOverview(run) }), seeds: [{ key: ["book", 1], data: parseBook(RAW_BOOK, 1) }] });
+    const cash = () => q("table.pos-table tfoot tr:nth-child(2)")!.textContent, was = cash();
+    const chips = all<HTMLButtonElement>("button[aria-pressed]");
+    expect(chips.length).toBeGreaterThan(1);
+    const cashChip = chips.find((c) => /^Cash/.test(c.textContent ?? ""))!;
+    await activate(cashChip); expect(symbols()).toEqual([]); await activate(cashChip);
+    for (const c of chips) {
+      await activate(c);
+      expect(cash()).toBe(was);
+      await activate(c);
+    }
+  });
 });
 
 describe("P7-15 (#1678): Positions draws one layout", () => {

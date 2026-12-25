@@ -20,7 +20,7 @@ and stop" sell everything.
 | Broker-held **GTC** stops | Alpaca | engine or laptop dead at any time | intraday: bracket legs (stop and 2R target); multi-day: one standalone GTC stop per sleeve, whole shares (S78, `engine/protect.py`), **only for a rule with a stop; today's has none**. They stay at the broker until filled or replaced |
 | Engine halts | engine | bad state | no new entries for the session (exits keep being managed); `Engine.entry_block()` says why, for the multi-day target path too |
 | Daily stop | engine | a bad day, overnight gaps included | the day's change in mark-to-market equity (start = yesterday's close mark) at the level's stop: entries blocked for the day, intraday sleeves flattened, multi-day sleeves keep their stops |
-| Engine lease | Supabase row + engine | a second engine on another machine | start-up refused while another engine's lease is live; renewal failing: no new entries; lease taken by another engine: this one stops ([run_engine.md](run_engine.md#engine-lease-one-engine-whatever-the-machine)). Supabase unreachable at start-up: a start "reducing only" when the last lease recorded in the journal was this machine's own ([Degraded start](#degraded-start-supabase-down-when-the-engine-starts-m10-125-450)); every order is preceded by a renewal with the tenure's epoch (M13 4.3, #477, `engine/fence.py`), so a paused or older process whose tenure ended sends nothing |
+| Engine lease | Supabase row + engine | a second engine on another machine | start-up refused while another engine's lease is live; renewal failing: no new entries; lease taken by another engine: this one stops ([run_engine.md](run_engine.md#engine-lease-one-engine-whatever-the-machine)). Supabase unreachable at start-up: a start "reducing only" when the last lease recorded in the journal was this machine's own ([Degraded start](#degraded-start-supabase-down-when-the-engine-starts-m10-125-450)); every order is preceded by a renewal with the tenure's epoch (M13 4.3, #477, `engine/fence.py`), so an older process whose tenure ended is stopped at its next order. The renewal is asked again before every repeat inside a call, so a machine that slept in one does not go on with an old answer. One limit: sales, stops and cancels still go out while Supabase cannot be reached (on purpose: reducing never waits for it) |
 | Watchdog | separate process, same machine | engine crashed or hung | heartbeat > 90 s (one that cannot be read counts only if this machine does not show the engine alive, see below): cancel open Kaibot buys (`kb...`) not yet completely filled, halt row + event; once a minute: a sleeve of a rule with a stop has it at the broker, a missing one is re-created (a rule without a stop, as today's, gets none); still stale at close minus 5 min (15:55 ET, 12:55 on early closes): sell the **intraday** shares only, retried until close minus 4 min |
 | Dead-man | Supabase (pg_cron + pg_net) | laptop asleep, off or offline | with 0019: heartbeat > 3 min old while the market is open: the same plan as the watchdog (cancel entries, stops only for a rule that has them, alarm: a halt row and, since 0051, a ping to its own Healthchecks check, [Dead-man alerts](#dead-man-alerts-audit-2-77-717)); from close minus 4 min to the close: sell the intraday shares only. Before 0019 (0006/0017): `DELETE /v2/positions?cancel_orders=true` at close minus 4 min, i.e. the whole account |
 
@@ -181,7 +181,7 @@ Another halt raised while `engine_errors` is set takes the kill over (its own ro
 | `drift` | engine positions differ from the broker's on two consecutive minutes |
 | `engine_errors` | 3 loop iterations in a row raised; cleared after 5 ticks in a row that did not raise (about 5 minutes) |
 | `calendar_stale` | today is after `covers_until` in `config/macro_calendar.yaml` |
-| `three_stops` | 3 daily stops within 14 calendar days (~10 sessions): run paused |
+| `three_stops` | 3 daily stops within 14 calendar days (~10 sessions): run paused. Your Resume holds over restarts and later sessions; one new daily stop while 3 or more are still inside the 14 days pauses it again |
 | lease unverified (no halt row) | the engine lease could not be renewed: entries blocked until a renewal succeeds; shown as `lease: unverified` in the heartbeat |
 | degraded start (no halt row) | M10 1.25: the engine started while Supabase was down and is reducing only: entries blocked ("lease unverified"), no command applied, no heartbeat, until the lease is taken and the journal verified; events `engine_degraded_start`, then `engine_lease_confirmed` (`entries: false` and `entries_off` while something, such as an unreadable owner config, still blocks buys) |
 | `config` | the owner's config was rejected at the session's open (entries off for that session), or could not be read (`config unreadable`: asked again once a minute while the lease is ours; lifted with a `halt_cleared` event when read) |
@@ -210,8 +210,9 @@ the sale goes out again at the next session; look at the reason at the broker (t
   select vault.create_secret('<paper key id>', 'kaibot_alpaca_paper_key_id');
   select vault.create_secret('<paper secret>', 'kaibot_alpaca_paper_secret');
   ```
-  Test it outside market hours: `select kaibot.deadman_flatten(force => true);` with the engine stopped closes all
-  paper positions; with the engine running it returns `engine alive`.
+  Test it outside market hours as in [Applying 0019](#applying-0019-the-stakeholder). The old name
+  `kaibot.deadman_flatten(force => true)` does the same since 0019: it no longer closes the account's positions. With
+  the engine running it still answers `engine alive` and does nothing.
 - Every autumn, extend `config/macro_calendar.yaml` (Fed tentative schedule ~September, BLS CPI schedule) and
   bump `covers_until`, or entries stop on 1 January.
 - **The engine says so 30 days ahead** (M9 1.17, #442). At every session start it checks both hand-kept calendars
@@ -270,7 +271,7 @@ select vault.update_secret(id, new_secret => '<the right paper secret>') from va
 insert into kaibot.deadman_key_probe (ts, state, settled_at) values (now() - interval '1 hour', 'unanswered', now());
 -- two minutes later: ok, the check turns green
 ```
-The Health page's "Last-resort stop" reads `public.kb_deadman_state()` (W6-3, #1577): ready only with proven keys, both `kaibot_deadman*` jobs active and a successful run in the last 10 minutes; otherwise it names the part that is wrong.
+The Health page's "Last-resort stop" reads `public.kb_deadman_state()` (W6-3, #1577): ready only with proven keys, both `kaibot_deadman*` jobs active, neither job's newest finished run failed (0121) and a run in the last 10 minutes; otherwise it names the part that is wrong.
 
 **Drill: a disabled Vault key produces an alert.** Do it on a weekday after the close, 16:05-16:55 ET (cron still
 runs until 21:59 UTC), with the engine running. Never do it in market hours: there the dead-man could not act

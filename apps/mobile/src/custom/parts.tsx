@@ -2,7 +2,7 @@
 import { useRouter } from "expo-router";
 import { View } from "react-native";
 import { CONFIRM_LABELS, confirmView } from "@kaibot/shared/profiles/custom/confirm";
-import type { Capabilities } from "@kaibot/shared/profiles/custom/contract";
+import type { Capabilities, Settings } from "@kaibot/shared/profiles/custom/contract";
 import { ICON } from "@kaibot/shared/profiles/custom/iconpaths";
 import { CONFIRM_WORDS, label, risk } from "@kaibot/shared/profiles/custom/model";
 import { MISSING, saveText } from "@kaibot/shared/profiles/custom/useCaps";
@@ -39,14 +39,15 @@ export function PastTestSwitch({ on, onChange, busy }: { on: boolean; onChange: 
   );
 }
 /** What the optional test on past prices said. It blocks nothing. */
-export function PastTest({ caps, id, version }: { caps: Capabilities; id: number; version: number }) {
-  const t = useTheme(), w = usePastTest(caps, id, version);
+export function PastTest({ caps, id, version, eff }: { caps: Capabilities; id: number; version: number; eff: Settings }) {
+  const t = useTheme(), w = usePastTest(caps, id, version, eff);
   if (!w) return null;
   return (
     <View testID="past-test" style={{ flexDirection: "row", gap: t.space[3], padding: t.space[4], borderWidth: 1, borderColor: t.c.lineStrong, borderRadius: t.radius.row, backgroundColor: t.c.surface }}>
       <IconChip icon={ICON.trend} tinted />
       <View style={{ flex: 1, gap: t.space[1] }}>
         <View accessible accessibilityLiveRegion="polite"><T weight="600">{w.head}</T>{w.lines.map((l) => <T key={l} size="cap" tone="text2">{l}</T>)}</View>
+        {w.sectors && <T size="cap" tone="text2">{w.sectors}</T>}
         {w.left && <T size="cap" tone="text2">{w.left}</T>}
         {w.error && <T size="sm" tone="down" accessibilityRole="alert">{w.error}</T>}
         {w.canAsk && <Button small label={w.busy ? TEST_SWITCH.busy : TEST_SWITCH.ask} busy={w.busy} onPress={w.ask} />}

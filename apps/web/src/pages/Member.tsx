@@ -20,8 +20,8 @@ import "./member.css";
 // 0048 (#721, Product 25 Nov 2026): only the owner invites. kb_me's can_invite is then false for a member, and the
 // invite card is not shown (before 0048 it is true for a member, and the card shows as it did).
 
-// 0121 (owner, 23 Dec 2026): what we agreed, to read and keep; new terms are asked for before anything else, and a no
-// keeps the earlier version; the account can be deleted here. Before 0121 or before terms are published, none of it shows.
+// 0122 (owner, 23 Dec 2026): what we agreed, to read and keep; new terms are asked for before anything else, and a no
+// keeps the earlier version; the account can be deleted here. Before 0122 or before terms are published, none of it shows.
 export function Member({ name, canInvite }: { name: string | null; canInvite: boolean }) {
   const [mine, setMine] = useState<MyAgreement | null | undefined>(undefined);
   const [failed, setFailed] = useState(false);
@@ -127,7 +127,7 @@ function AskBody({ mine, done, later = false }: { mine: MyAgreement; done: (m: M
         <section key={i} className="mem-change"><h2 className="mem-h2">{c.title}</h2>{c.version && new Set(changes.map((x) => x.version)).size > 1 && <p>Since version {c.version}</p>}
           {c.before && <p><b>Before</b>{c.before}</p>}{c.after && <p data-new><b>New</b>{c.after}</p>}</section>
       ))}
-      {all ? <AgreementText doc={terms} /> : <button type="button" onClick={() => setAll(true)}>Read all of version {terms.version}</button>}
+      {all || !changes.length ? <AgreementText doc={terms} /> : <button type="button" onClick={() => setAll(true)}>Read all of version {terms.version}</button>}
       {!old && <>
         <label className="mem-tick"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />{W.terms}</label>
         <label className="mem-tick"><input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} />{W.adult}</label></>}

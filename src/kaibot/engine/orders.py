@@ -7,6 +7,7 @@ pure fold over the local journal (engine/journal.py), so a restart rebuilds it e
     om_intent  {coid, strategy, symbol, side, qty, type, tif, limit, stop, purpose, session, meta}  BEFORE the call
     om_terms   {coid, qty?, stop?, limit?}                       the new terms of a replace the venue accepted
     om_state   {coid, state, order_id?, venue?, cum?, avg?, reason?, ids?, client_id?}              every transition
+               (the first one after a submit also: sent, answered; measurements, not folded)
     om_fill    {coid, activity, strategy, symbol, side, qty, px, fees, ts}  a fill read from the account activities
                (or the ledger's own `fill` entry with the same fields plus run_id, when the manager books the ledger)
 
@@ -291,6 +292,9 @@ class OrderManager:
         # every sleeve it books, the sleeves journalled so far). A kill between two sleeves' entries leaves the rest
         # here, and `finish_failsafe_sales` books it (folded)
         self.failsafe_sales: dict[str, tuple[dict, list[tuple[str, float]], set[str]]] = {}
+        # audit A2, E2 (a measurement, not folded): coid -> when the call to the venue began and ended, written with
+        # the order's next state
+        self._timed: dict[str, dict] = {}
         for _, _t, kind, body in journal.entries(kinds=OM_KINDS):
             self._fold(kind, body)
 
@@ -399,7 +403,22 @@ class OrderManager:
         self._fold(kind, body)
 
     def _state(self, r: OrderRecord, state: St, **kw) -> None:
-        self._append("om_state", {"coid": r.coid, "state": str(state), **kw})
+        self._append("om_state", {"coid": r.coid, "state": str(state), **kw, **self._timed.pop(r.coid, {})})
+
+    def _stamp(self) -> str | None:
+        """The clock for a measurement: never raises (an order may just have reached the venue)."""
+        try:
+            return self.now().isoformat()
+        except Exception:
+            return None
+
+    def _call(self, r: OrderRecord, req: OrderRequest) -> dict:
+        """One submit to the venue, timed (`sent`, `answered` of the next `om_state`; audit A2, E2)."""
+        sent = self._stamp()
+        try:
+            return order_path.submit(self.broker, req, gate=self.gate)
+        finally:
+            self._timed[r.coid] = {"sent": sent, "answered": self._stamp()}
 
     # ---------------------------------------------------------------- reads
     def get(self, coid: str) -> OrderRecord | None:
@@ -520,7 +539,7 @@ class OrderManager:
             "purpose": purpose, "session": session, "meta": dict(meta or {}), "created": self.now().isoformat()})
         r = self.orders[coid]
         try:
-            o = order_path.submit(self.broker, req, gate=self.gate)
+            o = self._call(r, req)
         except BrokerError as e:
             kind = refusal(e)
             if kind in ("refused", "final"):
@@ -564,7 +583,7 @@ class OrderManager:
         if terms:
             self._append("om_terms", {"coid": r.coid, **terms})
         try:
-            o = order_path.submit(self.broker, r.request(), gate=self.gate)
+            o = self._call(r, r.request())
         except BrokerError as e:
             kind = refusal(e)
             if kind in ("refused", "final"):
@@ -611,7 +630,7 @@ class OrderManager:
             return r
         self._state(r, St.INTENT, reason="resent: the intent of a process that died, never answered")
         try:
-            o = order_path.submit(self.broker, r.request(), gate=self.gate)
+            o = self._call(r, r.request())
         except BrokerError as e:
             if refusal(e) in ("refused", "final"):  # audit 4, E-4: the request itself is refused (as it was then)
                 self._state(r, St.REJECTED, reason=f"{e.status}: {_reason(e)}")
@@ -872,8 +891,8 @@ class OrderManager:
                                        "position qty")
                 late = sum((x.cum - x.booked) * (1 if x.side == "buy" else -1) for x in self.orders.values()
                            if x.symbol == r.symbol and x is not r and x.cum > x.booked + 1e-9)
-                # this order's own fills the ledger has not booked yet
-                late += max(filled - r.booked, 0.0) * (1 if r.side == "buy" else -1)
+                # this order's own fills the ledger has not booked yet, by the activities or by its last view (`cum`)
+                late += max(max(filled, r.cum) - r.booked, 0.0) * (1 if r.side == "buy" else -1)
                 off = have - float(want) - late  # soak 24 Dec (seed 74969467): a buy's fill can be late as well
                 if off < -1e-9 if r.side == "sell" else off > 1e-9:
                     log.warning("%s: not among the open orders, but the venue holds %g %s and the ledger %g: its "

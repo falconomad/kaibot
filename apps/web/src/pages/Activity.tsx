@@ -93,7 +93,7 @@ export function Tape() {
                 <ListRow key={`${r.kind}-${r.ts}-${i}`} onPress={() => setOpen(r)} chevron={false} title={v.head} sub={<span className="sp-one">{line}</span>}
                   lead={sym ? <SideTile symbol={sym} side={side} size={40} /> : undefined} icon={sym ? undefined : ICON[v.icon]} tone={t ?? "grey"}
                   end={<span className="sp-end num">{v.value && (v.result ? <span><span className="sr-only">result </span><span className={`sp-chg ${v.valueTone}`}>{v.value}</span></span> : <b className={v.valueTone || undefined}>{v.value}</b>)}{" "}<small>{time}</small></span>} />))}</ListCard></section>))}
-          {q.isError && <p className="muted" role="status">The activity can't be read again right now. These are the rows read before. <button type="button" onClick={() => void q.refetch()}>Try again</button></p>}
+          {a.stale && <p className="muted" role="status">The activity can't be read again right now. These are the rows read before. <button type="button" onClick={a.reread}>Try again</button></p>}
           <p className="muted act-times">Times are yours. Tap a row for New York time.</p>
         </div>
       )}

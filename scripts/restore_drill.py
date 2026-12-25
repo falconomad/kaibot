@@ -42,6 +42,8 @@ Steps (docs/ops/backup_restore.md, "Restore drill"):
    that opens new objects to the API roles as a new Supabase project does; then service_role must be able to write
    kaibot.event, and anon and authenticated must not reach the service-only functions, a kaibot table or a function
    made afterwards. An archive without the part fails.
+   R2-OPS-1: then the guards part (Kaibo's triggers on auth tables, its policies on realtime.messages); each must
+   be there afterwards. An archive without the part fails, and the line names what to load instead in a real restore.
 --record FILE writes the printed block, dated, to FILE (a new file) for docs/ops/drill_records/.
 Exit 0 when every check passed, 1 when one failed (each failure is printed), 2 for a usage error. The temporary
 folder is deleted unless --keep. The drill result is printed as one block to paste into the drill record.
@@ -391,6 +393,12 @@ create or replace function auth.role() returns text language sql stable as $f$ s
 create or replace function auth.jwt() returns jsonb language sql stable as $f$ select '{}'::jsonb $f$;
 create table if not exists auth.users (id uuid primary key, email text, raw_user_meta_data jsonb,
   email_confirmed_at timestamptz);
+-- R2-OPS-1: the tables of other schemas that carry Kaibo's triggers and policies
+create table if not exists auth.mfa_factors (id uuid primary key, user_id uuid, factor_type text, status text);
+create schema if not exists realtime;
+create table if not exists realtime.messages (id bigserial primary key, topic text, extension text);
+alter table realtime.messages enable row level security;
+create or replace function realtime.topic() returns text language sql stable as $f$ select null::text $f$;
 create schema if not exists extensions;
 create schema if not exists supabase_migrations;
 -- audit 8 O8-3 (#2041): what a new Supabase project gives its API roles by itself, on every object made in public
@@ -432,6 +440,19 @@ select 'tables|' || count(*) from pg_class c where c.relnamespace = 'kaibot'::re
    and (has_table_privilege('anon', c.oid, 'select, insert, update, delete')
         or has_table_privilege('authenticated', c.oid, 'select, insert, update, delete'));
 rollback;"""
+# R2-OPS-1: what Kaibo puts on tables of other schemas; no dump of kaibot and public holds it
+GUARDS = {"trigger auth.users.kaibot_invite_admit": "anyone can sign up without an invite",
+          "trigger auth.users.kaibot_invite_redeem": "an invited person gets no profile",
+          "trigger auth.users.kaibot_change_log_account": "account changes are not logged",
+          "trigger auth.mfa_factors.kaibot_change_log_mfa": "second-factor changes are not logged",
+          "policy realtime.messages.kb owner receives prices": "no live prices on the dashboard",
+          "policy realtime.messages.kb helper sends prices": "the price helper cannot send",
+          "policy realtime.messages.kb mfa required": "the second factor is not asked for live prices"}
+GUARDS_Q = """
+select format('trigger %s.%s.%s', n.nspname, c.relname, t.tgname) from pg_trigger t join pg_class c on c.oid = t.tgrelid
+  join pg_namespace n on n.oid = c.relnamespace where not t.tgisinternal and t.tgenabled in ('O', 'A')
+union all
+select format('policy %s.%s.%s', schemaname, tablename, policyname) from pg_policies;"""
 AUTH_COLS = re.compile(r"^insert into auth\.(users|identities) \(([^)]*)\)", re.M)
 
 
@@ -501,6 +522,23 @@ def check_rights(folder: Path, part: str | None, answer: str, d: Drill) -> None:
              f"{one.get('kept', '?')} service-only functions, every kaibot table and new functions")
 
 
+def check_guards(folder: Path, part: str | None, answer: str, d: Drill) -> None:
+    """R2-OPS-1: the restored database keeps strangers out and has the private price channel's policies."""
+    if part is None:
+        if not (folder / "guards.sql.gz.age").is_file():  # encrypted without a key is noted by read_part
+            d.fail("database: no guards part: a database restored from this archive lets ANYONE SIGN UP until "
+                   "scripts/restore_guards.sql is loaded too (docs/ops/backup_restore.md, \"A real database restore\", "
+                   "step 2). The archive is from before this part or its backup log has a warning; the rest of it can "
+                   "be restored. Run backup_local.sh again")
+        return
+    missing = [f"{g} ({why})" for g, why in GUARDS.items() if g not in answer.splitlines()]
+    if missing:
+        d.fail("database: guards part loaded, but MISSING " + "; ".join(missing))
+    else:
+        d.ok(f"database: guards part loaded: sign-up by invite only, {len(GUARDS)} triggers and policies on auth and "
+             "realtime tables")
+
+
 def check_database(top: Path, work: Path, identity: Identity, d: Drill) -> None:
     folder = top / "supabase"
     dump = folder / "kaibot.sql.gz"
@@ -542,7 +580,7 @@ def check_database(top: Path, work: Path, identity: Identity, d: Drill) -> None:
         subprocess.run([psql, *conn, "-v", "ON_ERROR_STOP=1"], input=STANDINS, check=True, capture_output=True,
                        text=True)
         # O-4 (#1552): auth first, so the kaibot rows that point at an account load with their links
-        parts = {n: read_part(folder, n, identity, d) for n in ("auth", "vault", "cron", "rights")}
+        parts = {n: read_part(folder, n, identity, d) for n in ("auth", "vault", "cron", "rights", "guards")}
         part_errors: list[str] = []
         if parts["auth"] is not None:
             subprocess.run([psql, *conn, "-v", "ON_ERROR_STOP=1"], input=auth_standin(parts["auth"]), check=True,
@@ -553,7 +591,7 @@ def check_database(top: Path, work: Path, identity: Identity, d: Drill) -> None:
         with gzip.open(dump, "rt", encoding="utf-8") as f:
             sql = f.read()
         r = subprocess.run([psql, *conn, "-v", "ON_ERROR_STOP=0"], input=sql, capture_output=True, text=True)
-        for n in ("rights", "vault", "cron"):  # the rights straight after the dump: nothing stays open meanwhile
+        for n in ("rights", "guards", "vault", "cron"):  # rights first: nothing stays open meanwhile
             if parts[n] is not None:
                 rp = subprocess.run([psql, *conn, "-v", "ON_ERROR_STOP=0"], input=parts[n], capture_output=True,
                                     text=True)
@@ -570,6 +608,7 @@ def check_database(top: Path, work: Path, identity: Identity, d: Drill) -> None:
         counts = {t: one(f"select count(*) from kaibot.{t}") for t in ("run", "ledger", "trade")}
         tables = one("select count(*) from pg_tables where schemaname = 'kaibot'")
         rights = one(RIGHTS_Q) if parts["rights"] is not None else ""
+        guards = one(GUARDS_Q)
         history = one("select count(*) from supabase_migrations.schema_migrations")
         ver = one("show server_version")
         users = one("select count(*) from auth.users")
@@ -592,6 +631,7 @@ def check_database(top: Path, work: Path, identity: Identity, d: Drill) -> None:
     if parts["auth"] is not None:
         d.ok(f"database: auth part loaded: {users} accounts")
     check_rights(folder, parts["rights"], rights, d)
+    check_guards(folder, parts["guards"], guards, d)
     if parts["vault"] is not None:
         missing = [n for n in VAULT_NEEDED if n not in names]
         (d.fail if missing else d.ok)(f"database: Vault part loaded: {len(names - {''})} secrets (names only checked)"

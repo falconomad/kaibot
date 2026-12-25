@@ -19,7 +19,8 @@ One session of one side run:
    one continuous run), with the paper account's fill model: near-close orders at 15:50 ET filled at the closing
    print, cost model v1, the replay scripts/tracking_report.py sets against the paper record;
 4. the decision for the next session (`decide_after_close`), with the live path's two adjustments: a held name outside
-   the view is sold, one whose prices failed the check tonight is kept;
+   the view is sold, one whose prices failed the check tonight, or whose split is in dispute, is kept (the owner's own
+   exits still judge the second);
 5. the run end (`gate.book_run_ended`) on the close: the book is sold at the next session's close and the run ends.
    (The live engine checks it each minute and sells at once: a side run's exit is a session later.)
 The session is recorded once, in order (0108 refuses anything else); a repeat changes nothing.
@@ -309,7 +310,7 @@ def play(run: Mapping, day: date, nxt: date, data: DailyData, nofilter_trial: ob
     """Session `day` of one side run: {"day", "ledger", "state", "end", "note"}, the first four as
     `kb_helper_side_run_record` takes them.
     `data`: the view of that evening, its last row is `day`. Pure: no network, no file, no clock."""
-    from kaibot.engine.live_daily import kept_held, sold_outside
+    from kaibot.engine.live_daily import held_in_doubt, kept_held, sold_outside
     from kaibot.ingest.nyse_sessions import open_utc
 
     i = data.index_of(day)
@@ -395,10 +396,12 @@ def play(run: Mapping, day: date, nxt: date, data: DailyData, nofilter_trial: ob
     if ending:  # every holding is sold at the next close, nothing is bought; what finds no bar is tried again
         st = replace(st, target=None, plan=None, pending={s: RUN_END for s in held})
     else:
-        kept = {s: data.dropped[s] for s in held if s in data.dropped}
+        doubt = held_in_doubt(data, held)
+        kept = {**{s: data.dropped[s] for s in held if s in data.dropped}, **doubt}
         outside = {s: NOT_IN_VIEW for s in held if s not in known and s not in kept}
         mine = {s: p.qty for s, p in held.items() if s not in kept and s not in outside}
-        lots = {s: (held[s].cost / held[s].qty, held[s].entry, held[s].parts) for s in mine if held[s].qty > 0}
+        lots = {s: (held[s].cost / held[s].qty, held[s].entry, held[s].parts) for s in held
+                if (s in mine or s in doubt) and held[s].qty > 0}
         tl = decide_after_close(rule.strategy, view, i, nxt, mine, lots, st.past)
         exits, part = split_exits(rule.strategy, price_exits(rule.strategy, view, i, lots), lots)
         st = replace(st, target=kept_held(sold_outside(tl, outside), kept), pending={**st.pending, **exits},

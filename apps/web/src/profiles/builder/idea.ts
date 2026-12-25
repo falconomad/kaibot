@@ -4,7 +4,7 @@
 import { NAME } from "../../brand/brand";
 import { newKey } from "../../lib/intentkey";
 import { DRAFTER_OFF, draftError, draftFrom, refusalWords } from "../../lib/ruleDraft";
-import { DEFAULT_FIELDS, normalise } from "../../lib/rules";
+import { DEFAULT_FIELDS, normalise, type RuleFields } from "../../lib/rules";
 import { rulesRpc } from "../../lib/rulesRpc";
 import { said } from "../../lib/writes";
 import type { Capabilities, ProfileDetail, Settings } from "../custom/contract";
@@ -33,6 +33,11 @@ export async function ideaToStart(text: string, lists: Parameters<typeof draftFr
   const some = Object.fromEntries(Object.entries(card).filter(([k]) => FROM_WORDS.includes(k)));
   return { settings: { ...some, ...exits }, name: a.draft.name, left: figuresLeft(rest, a.draft.fields.enterN) };
 }
+/** "Start with your list": every start takes that list; what has a list of its own keeps it. An S&P 500 card on a list buys as a
+ *  list card does (fromCard): its share of 500 stocks would be one or two of the list. */
+export const onList = (s: Settings, list?: number): Settings => (list === undefined || s.universe !== undefined ? s : { ...s, universe: "list", universe_list_id: list });
+export const ownList = (f: RuleFields) => f.universe === "list" && f.listId !== null;
+export const cardOn = (f: RuleFields, list?: number): Settings => fromCard(list === undefined || ownList(f) ? f : { ...f, universe: "list", listId: list });
 export const ideaError = (e: unknown) => said(e, `The steps could not be filled in: ${draftError(e)}. Nothing was saved.`);
 
 /** A draft on this device from a start; returns its address. Nothing is saved or started. */

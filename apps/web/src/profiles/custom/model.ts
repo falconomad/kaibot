@@ -52,7 +52,11 @@ export const WORDS: Record<string, Words> = {
 };
 
 export const label = (f: ProfileField) => WORDS[f.key]?.label ?? f.label;
-export const sentence = (f: ProfileField) => WORDS[f.key]?.sentence ?? f.help;
+/** "Come back slowly" counts market days, and a rule buys only on its decision days: only a weekly rule meets all 3 steps. */
+const SLOW_BACK_RARE = "On a decision day in the first 2 weeks after a weak market it buys only part. Later it buys everything at once.";
+/** `eff`: the settings in force, for the setting whose words depend on another one. */
+export const sentence = (f: ProfileField, eff?: Settings) =>
+  f.key === "market_come_back" && typeof eff?.schedule === "string" && eff.schedule !== "weekly" ? SLOW_BACK_RARE : WORDS[f.key]?.sentence ?? f.help;
 export const risk = (f: ProfileField) => WORDS[f.key]?.risk ?? f.warning ?? "";
 export const optionLabel = (f: ProfileField, o: string) => WORDS[f.key]?.options?.[o]?.label ?? o;
 
@@ -203,10 +207,10 @@ export function universeWords(eff: Settings): string {
 /** A refusal in words (contract "Error codes"), and the setting it names when there is one. */
 export function refusal(e: unknown, caps: Capabilities | null): { text: string; key: string | null } {
   const x = (e ?? {}) as { code?: string; message?: string; hint?: string };
-  const f = caps && x.hint ? caps.fields.find((y) => y.key === x.hint) ?? null : null;
+  const f = caps && x.hint ? caps.fields.find((y) => y.key === x.hint) ?? null : null, why = x.message?.replace(/\bKaibo\b/g, NAME); // the server's own sentence
   switch (x.code) {
     case "22023": if (x.hint === "universe_list_id" && /not one of your lists/.test(x.message ?? "")) return { text: "Which stocks: the list this rule used was deleted. Pick another one.", key: "universe_list_id" };
-      return { text: f ? `${label(f)}: ${x.message ?? "refused"}` : `Refused: ${x.message ?? "a setting is not allowed"}`, key: f?.key ?? (x.hint === "name" ? "name" : null) };
+      return { text: f ? `${label(f)}: ${why ?? "refused"}` : `Refused: ${why ?? "a setting is not allowed"}`, key: f?.key ?? (x.hint === "name" ? "name" : null) };
     case "KB428": return { text: "Saving with a safety net off needs the typed turn off.", key: null };
     case "KB409": return { text: `Someone saved version ${x.hint ?? "a newer version"} in between. Reload to see it; nothing was saved.`, key: null };
     case "23505": return { text: "Another profile already has this name.", key: "name" };

@@ -78,6 +78,16 @@ describe("sign-in: registered users only", () => {
     expect(text(document.body)).toContain("We sent a sign-in link and code to owner@example.com.");
   });
 
+  it("the card that comes after \"Email me a link\" has the focus on its title, and so has the one before it (R2-APP-10)", async () => {
+    rec.otp.mockResolvedValue({ error: null });
+    await mount(<SignIn />);
+    expect(document.activeElement).toBe(document.body); // nothing is moved when the page opens
+    await type("#email", "owner@example.com"); await submit();
+    expect(text(document.activeElement)).toBe("Check your email");
+    await doing(() => { all("button").find((b) => text(b) === "Use a different email")!.click(); }); await settle();
+    expect(text(document.activeElement)).toBe("Sign in");
+  });
+
   it("too many e-mails asked for is said in plain words", async () => {
     rec.otp.mockResolvedValue({ error: { code: "over_email_send_rate_limit", message: "Email rate limit exceeded" } });
     await mount(<SignIn />);
@@ -165,6 +175,7 @@ describe("registration: /register?code=...", () => {
     expect(arg.email).toBe("friend@example.com");
     expect(arg.options).toMatchObject({ shouldCreateUser: true, data: { name: "Fran", invite_code: "ABCD-1234-ABCD-1234" } });
     expect(text(document.body)).toContain("We sent a link and a code to friend@example.com.");
+    expect(text(document.activeElement)).toBe("Check your email"); // R2-APP-10
     // X7-2 (#1672): the e-mailed code can be typed here too, so a reload or another browser is not a dead end
     expect(text(document.body)).toContain("Code from the email");
     expect(text(document.body)).toContain("After that, sign in any time with your email");

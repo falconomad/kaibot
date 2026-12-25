@@ -25,6 +25,8 @@ export const sp = (v: number | null | undefined) => arrowPct(v).replace(/^[▲�
 export const sm = (v: number | null | undefined) => arrowMoney(v).replace(/^[▲▼] /, "");
 
 const LIVE = ["scheduled", "running", "paused"];
+/** Nothing is added to this run any more: it ended, or it is a replay. */
+export const runOver = (run: Pick<Run, "kind" | "status">) => run.kind !== "paper" || !LIVE.includes(run.status);
 
 /** W10-5: the first close is the start day's own: 13:00 ET on a short day. */
 export function firstResults(runStart: string | null): string {
@@ -51,18 +53,19 @@ export function useResults(run: Run, overview: Overview | undefined, pick: Perio
     : curve(run.amount_usd, daily).map((c) => ({ session: c.session, closeEquity: c.pot, marked: false }));
   const all = points(run.amount_usd, marked, daily);
   const ended = paper && !LIVE.includes(run.status);
+  const over = runOver(run);
   const line = runEnd(overview, run)?.pct ?? null; // S7-10 (#1650): lib/endline, the same as Home and Rule
 
   if (!all.length) return { ...base, state: "empty" as const,
     text: firstResults(runStart) };
-  const ps = periods(all, runStart);
+  const ps = periods(all, runStart, undefined, over);
   const def = defaultPeriod(all, runStart);
   const key: PeriodKey = pick && ps.find((p) => p.key === pick)?.enabled ? pick : def;
   const period = ps.find((p) => p.key === key)!;
   const fig = figures(period.pts, period.prev, run.amount_usd)!;
   const sold = parseSold(soldQ.data);
   const orders = orderQ.data ? ordersOf(orderQ.data.rows, sold) : null;
-  const ws = weeks(all, run.amount_usd, orders, orderQ.isError || !runStart, orderQ.data?.complete === false ? orders?.[0]?.session : "");
+  const ws = weeks(all, run.amount_usd, orders, orderQ.isError || !runStart, orderQ.data?.complete === false ? orders?.[0]?.session : "", over);
   const shownWeeks = ws.filter((w) => w.fig.to >= period.pts[0].session);
   const cmp = comparison(fig.potUsd, fig.sameUsd);
   // W6-6 (#1580): sessions of the period with no SPY return count as unchanged; say so beside the comparison

@@ -232,6 +232,8 @@ ROUTINE: tuple[Event, ...] = (
     Event("market_alarm", "info", why="S103: the market-event alarm's notice (gates nothing)"),
     Event("market_alarm_error", "warn", why="S103: its failure row (stops nothing)"),
     Event("multi_day_canceled", "info", why="a daily-path order cancelled"),
+    Event("multi_day_close_state", "info",
+          why="R2-ENGINE-2: what a takeover needs of each holding and past sale besides the ledger rows, every close"),
     Event("multi_day_decision", "info", why="the evening's decision"),
     Event("multi_day_fill", "info", why="a daily-path fill"),
     Event("multi_day_orders", "info", why="the send's orders"),

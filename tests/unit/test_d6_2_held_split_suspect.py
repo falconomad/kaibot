@@ -102,6 +102,7 @@ def _run(tmp_path, q, vol, confirm=False):
         m, _ = dr.load_store(tmp_path, uni, "today", "2000-01-01", "2100-01-01")
         full = DailyData.from_market(m)
         h = _H(full, tmp_path, uni)
+        T.sales_fill_at_once(h)  # as the paper account: the plan's buys wait for the room its sales make
         h.evening(I0 - 1)
         for i in range(I0, KD - 1):
             h.session(i)

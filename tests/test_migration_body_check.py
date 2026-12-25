@@ -67,7 +67,7 @@ def test_b6_4_every_migration_function_is_found():
     got = bc.expected()
     assert len(got) > 150
     assert "kaibot.deadman_act(bigint, jsonb, boolean, timestamp with time zone)" in got
-    assert got["public.kb_notify_claim(integer)"].file.startswith("0081")
+    assert got["public.kb_notify_claim(integer)"].file.startswith("0121")
 
 
 def test_b6_4_json_answers_in_the_shapes_agents_save():

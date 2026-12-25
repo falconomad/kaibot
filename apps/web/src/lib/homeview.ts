@@ -94,7 +94,7 @@ export function homeView(x: HomeInput) {
   // "at the last close" only when the pot is today's and the share could only be read from the last booked close.
   const inv = run.kind === "paper" ? investedShare(book, live, overview) : null;
   const caption = run.kind === "paper" ? chartCaption(c.filter((p) => !p.live).length, inv?.share ?? null,
-    inv?.at === "close" && src !== "close" && src !== "none", sameAll) : null;
+    inv?.at === "close" && src !== "close" && src !== "none", sameAll, ended) : null;
   return { daily, curve: c, live, end, spyAt, ranges, range, shown, shownBelow, sameAll, chip, pot, vsSpy, spyPct, vsSame, samePct, ended, newer, rows, note, runRule, endL, allTime, src, potFresh, rowsFresh, newsFresh,
     next, chartStart, rangeChange, caption, book };
 }

@@ -38,8 +38,8 @@ export function StepRows({ words, edit }: { words: Lines; edit?: (i: number) => 
     <View key={s.id} style={{ flexDirection: "row", alignItems: "flex-start", gap: t.space[3] }}><Mark d={s.icon} size={36} colour={stepHue(t, s.id)} /><View accessible style={{ flex: 1 }}><Words title={s.name} sub={words[s.id].long} /></View>
       {edit && <Button small label="Edit" text="md" accessibilityLabel={`Edit ${s.name}`} onPress={() => edit(i)} />}</View>))}</Lined>;
 }
-export function Would({ eff, lists, title = "What it would pick" }: { eff: Settings; lists: ListRef[]; title?: string }) {
-  const x = example(eff, lists);
+export function Would({ eff, lists, hold = false }: { eff: Settings; lists: ListRef[]; hold?: boolean }) {
+  const x = example(eff, lists, hold);
   if (!x.symbols.length) return null;
-  return <Card title={exampleHead(title, x.n)}><Wall symbols={x.symbols.slice(0, FIRST)} /><Cap>{exampleFoot(x.n)}</Cap></Card>;
+  return <Card title={exampleHead(hold ? "Could hold" : "What it would pick", x.n)}><Wall symbols={x.symbols.slice(0, FIRST)} /><Cap>{exampleFoot(x.n)}</Cap></Card>;
 }

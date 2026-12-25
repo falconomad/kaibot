@@ -45,6 +45,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, time
 from zoneinfo import ZoneInfo
 
+from kaibot.broker.authority import sending_until
 from kaibot.engine.execution import NY, CashBudget, CashCut, ExecutionPolicy, ExecutionRefused
 from kaibot.engine.orders import UNCONFIRMED, OrderManager, OrderRecord
 
@@ -261,7 +262,8 @@ def reconcile_targets(om: OrderManager, policy: ExecutionPolicy, targets: Sequen
             if why is None:
                 if cap is not None:
                     cap.took(t.symbol, abs(diff))
-                res.sent.append(om.resend(orphans[0].coid))
+                with sending_until(clock, until):
+                    res.sent.append(om.resend(orphans[0].coid))
                 beat()
             elif why[0] == "withheld":
                 res.withheld.append((t.key, why[1], why[2]))
@@ -338,7 +340,8 @@ def reconcile_targets(om: OrderManager, policy: ExecutionPolicy, targets: Sequen
         except ExecutionRefused as e:
             res.skipped.append((t.key, str(e)))
             continue
-        res.sent.append(om.submit(req, strategy=t.strategy, purpose=t.purpose, session=session, meta=meta))
+        with sending_until(clock, until):  # engine audit A6 (D1): a call that slept sends nothing after the window
+            res.sent.append(om.submit(req, strategy=t.strategy, purpose=t.purpose, session=session, meta=meta))
         if cap is not None:
             cap.took(t.symbol, abs(diff))
         if side == "sell":

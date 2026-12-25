@@ -21,4 +21,12 @@ describe("one stock's price (#1331, #1354)", () => {
     expect(html).toMatch(/100-day avg \$149\.99/);
     expect(html).toContain("Show table");
   });
+  it("bought before the first close shown: no point and no date of the chart's own; the last close has its date, never \"now\" (R1-WEBSITE-6)", () => {
+    const pts = Array.from({ length: 90 }, (_, i) => ({ session: new Date(Date.UTC(2026, 6, 16) + i * 86_400_000).toISOString().slice(0, 10), close: 150 + i, avg: null }));
+    const draw = (session: string) => renderToStaticMarkup(<PriceChart pts={pts} mark={{ session, label: "Bought", price: 40 }} />);
+    expect(draw("2026-04-02")).not.toMatch(/bought|\$40\.00/i);
+    expect(draw("2026-07-16")).toContain("Bought 16 Jul · $40.00");
+    expect(draw("2026-04-02")).toContain("$239.00 on 13 Oct");
+    expect(draw("2026-04-02")).not.toContain(" now");
+  });
 });

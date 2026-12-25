@@ -85,7 +85,7 @@ export function Positions() {
             {/* #1324: from 761 px a table (pos-table); phones keep the rows (pos-rows) */}
             {/* P7-15 (#1678): only the layout this width shows is drawn (lib/useLayout) */}
             {only === "cash" && pot !== null && <p className="muted num">{cashLine(pot - invested)}</p>}
-            {layout !== "phone" && <HoldingsTable rows={tableRows.filter((r) => inFilter(only, open.find((o) => openKey(o) === r.key) ? secOf(open.find((o) => openKey(o) === r.key)!) : null))} pot={pot} multiRule={multiRule} onOpen={openSheet} />}
+            {layout !== "phone" && <HoldingsTable rows={tableRows.filter((r) => inFilter(only, open.find((o) => openKey(o) === r.key) ? secOf(open.find((o) => openKey(o) === r.key)!) : null))} pot={pot} invested={invested} multiRule={multiRule} onOpen={openSheet} />}
             {/* S7-19 (#1655): phones sort the rows by value, today's change or the result since bought */}
             {layout !== "wide" && <div className="phone-only pos-list"><div className="lc-head"><h2 id="stocks-h">Stocks</h2>
               {open.length > 1 && <label className="pos-sort"><span className="sr-only">Sort by</span>
@@ -183,10 +183,10 @@ const COLS: { key: SortKey | null; label: string; num?: boolean }[] = [
 /** #1324: the holdings as a table on desktop and tablet: sortable by any figure (buttons in real column headers with
  *  aria-sort), a total row equal to the header's invested amount, and a cash row. A row opens the
  *  same sheet as a phone row. */
-function HoldingsTable({ rows, pot, multiRule, onOpen }: { rows: HoldingRow[]; pot: number | null; multiRule: boolean; onOpen: (key: string) => void }) {
+function HoldingsTable({ rows, pot, invested, multiRule, onOpen }: { rows: HoldingRow[]; pot: number | null; /** of all holdings, whatever the filter shows */ invested: number; multiRule: boolean; onOpen: (key: string) => void }) {
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: "weight", dir: "descending" });
   const list = sortRows(rows, sort.key, sort.dir);
-  const t = totals(rows, pot);
+  const t = totals(rows, pot, invested);
   const press = (key: SortKey) => setSort((s) => ({ key, dir: s.key === key ? (s.dir === "descending" ? "ascending" : "descending") : key === "stock" ? "ascending" : "descending" }));
   return (
     <div className="pos-table-wrap">

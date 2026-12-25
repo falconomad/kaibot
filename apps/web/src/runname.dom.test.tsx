@@ -15,7 +15,7 @@ import { useSideRun } from "./profiles/useSideRun";
 import { useProfileStart } from "./profiles/useStart";
 
 type Sent = [string, ...unknown[]];
-const net = vi.hoisted(() => ({ sent: [] as unknown[][], runs: [] as unknown[], reads: 0, fail: null as unknown, runsFail: false, result: { state: "waiting" } as unknown, asked: [] as string[], list: null as unknown, saved: {} as Record<string, unknown> }));
+const net = vi.hoisted(() => ({ sent: [] as unknown[][], runs: [] as unknown[], reads: 0, fail: null as unknown, runsFail: false, result: { state: "waiting" } as unknown, asked: [] as string[], list: null as unknown, overview: null as unknown, saved: {} as Record<string, unknown> }));
 vi.mock("./lib/api", async () => {
   const kit = await import("./pages/testkit-api") as Record<string, unknown> & { api: Record<string, unknown> };
   const does = async (...a: unknown[]) => { net.sent.push(a); if (net.fail) { const e = net.fail; net.fail = null; throw e; } return { queued: true }; };
@@ -25,7 +25,7 @@ vi.mock("./lib/api", async () => {
     commandResult: async (idem: string) => { net.asked.push(idem); return net.result; },
     runs: async () => { net.reads++; if (net.runsFail) throw new Error("down"); return net.runs; },
   };
-  return { ...kit, api: new Proxy({}, { get: (_t, k: string) => mine[k] ?? kit.api[k] }),
+  return { ...kit, api: new Proxy({}, { get: (_t, k: string) => (k === "overview" && net.overview ? async () => net.overview : mine[k] ?? kit.api[k]) }),
     optionalRpc: async (fn: string, a: Record<string, unknown>) => {
       if (fn === "kb_profile_list") { if (net.list instanceof Error) throw net.list; return net.list; }
       if (fn === "kb_profile_save") { net.sent.push([fn, a, a.p_idem]); return net.saved; }
@@ -49,7 +49,7 @@ const ov = (run = five, over: Partial<Overview> = {}): Overview => ({ ...emptyOv
 const Frame = () => { useQuery({ queryKey: ["runs"], queryFn: api.runs }); return null; };
 const controls = (run = five) => mount(<><Frame /><Controls run={run} overview={ov(run)} /></>, { seeds: [{ key: ["runs"], data: [run] }] });
 
-beforeEach(() => { reducedMotionOn(); localStorage.clear(); Object.assign(net, { sent: [], runs: [five], reads: 0, fail: null, runsFail: false, result: { state: "waiting" }, asked: [], list: null, saved: {} }); });
+beforeEach(() => { reducedMotionOn(); localStorage.clear(); Object.assign(net, { sent: [], runs: [five], reads: 0, fail: null, runsFail: false, result: { state: "waiting" }, asked: [], list: null, overview: null, saved: {} }); });
 afterEach(async () => { await unmount(); });
 
 describe("the two controls", () => {
@@ -191,6 +191,24 @@ describe("the level change names its run", () => {
     await mount(<Use />, { seeds: [own] }); await go(); await settle(20);
     expect(sent().map((y) => y[0])).toEqual(["kb_profile_save"]); expect(net.asked[0]).toBe("profile:abc");
     expect(x.failed).toMatch(/^Not done: it waited too long/);
+  });
+  describe("R1-DATABASE-2: the save answers that no level change was queued", () => {
+    beforeEach(() => { net.list = [{ id: 8, kind: "guided", active_run_id: 5 }]; net.saved = { id: 8, saved: false, level_change_queued: false }; net.result = { state: "unknown" }; net.overview = ov(five); });
+    it("the run is not at the level: never \"Sent\", and the next press is a new save", async () => {
+      await mount(<Use />, { seeds: [own] }); await go();
+      expect([x.receipt, x.sent]).toEqual([null, null]);
+      expect(x.failed).toBe("Not sent: this level is saved in the rule, but the run is not at it. Choose another level first, then this one again.");
+      await go(); expect(keys()[1]).not.toBe(keys()[0]);
+    });
+    it("an earlier try of the same press did queue it: sent, and its outcome is asked for", async () => {
+      net.result = { state: "waiting" }; await mount(<Use />, { seeds: [own] }); await go();
+      expect(x.failed).toBeNull(); expect(x.receipt).toMatch(/^Sent at /); expect(net.asked[0]).toBe(`profile:${keys()[0]}`);
+    });
+    it("the run is at the level by now, or a change waits: no error", async () => {
+      net.overview = { ...ov(five), segments: [{ level: "conservative", from_session: "2026-01-02" }] }; await mount(<Use />, { seeds: [own] }); await go();
+      expect(x.failed).toBeNull();
+      net.overview = { ...ov(five), pending_commands: [{ kind: "set_level", ts: "2026-12-10T15:00:00Z", payload: { level: "conservative" } }] }; await go(); expect(x.failed).toBeNull();
+    });
   });
   it.each([[[{ id: 8, kind: "guided", active_run_id: 6 }], CHANGED], [[{ id: 8, kind: "guided", active_run_id: null }], CHANGED], [new Error("down"), "Not done: kaibo could not tell which run this is for. Check the run shown now, then press again."]])
   ("its profile plays another run by now, or that can't be read: nothing is saved (%#)", async (list, words) => {

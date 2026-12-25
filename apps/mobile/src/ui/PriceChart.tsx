@@ -30,12 +30,14 @@ export function PriceChartBlock({ symbol, mark }: { symbol: string; mark?: Price
 const H = 180, M = { t: 18, r: 12, b: 6, l: 58 };
 export function PriceChart({ pts, mark }: { pts: PricePoint[]; mark: PriceMark | null }) {
   const t = useTheme(), [w, setW] = useState(0), [table, setTable] = useState(false), { index, gesture } = useScrub(pts.length, w, M.l, M.r);
-  const vals = pts.flatMap((p) => (p.avg !== null ? [p.close, p.avg] : [p.close])).concat(mark ? [mark.price] : []);
+  // a buy (or sale) before the first close shown has no place on the chart; its day is in the fact row above
+  const mi = mark && mark.session >= pts[0].session ? pts.findIndex((p) => p.session >= mark.session) : -1;
+  const vals = pts.flatMap((p) => (p.avg !== null ? [p.close, p.avg] : [p.close])).concat(mi >= 0 && mark ? [mark.price] : []);
   const rawLo = Math.min(...vals), rawHi = Math.max(...vals), pad = (rawHi - rawLo) * 0.08 || rawHi * 0.01, lo = rawLo - pad, hi = rawHi + pad;
   const x = (i: number) => M.l + (i / (pts.length - 1)) * (w - M.l - M.r), y = (v: number) => M.t + (1 - (v - lo) / (hi - lo)) * (H - M.t - M.b);
   const line = pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.close).toFixed(1)}`).join("");
   const avg = pts.map((p, i) => (p.avg === null ? "" : `${i > 0 && pts[i - 1].avg !== null ? "L" : "M"}${x(i).toFixed(1)},${y(p.avg).toFixed(1)}`)).join("");
-  const last = pts[pts.length - 1], mi = mark ? pts.findIndex((p) => p.session >= mark.session) : -1, h = index !== null ? pts[index] : null, show = h ?? last;
+  const last = pts[pts.length - 1], h = index !== null ? pts[index] : null, show = h ?? last;
   return (
     <View style={{ gap: t.space[2] }}>
       <Button kind="link" label={table ? "Show chart" : "Show table"} onPress={() => setTable(!table)} style={{ marginVertical: -6 }} />
@@ -46,7 +48,7 @@ export function PriceChart({ pts, mark }: { pts: PricePoint[]; mark: PriceMark |
         </ScrollView>
       ) : (
         <>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: t.space[5] }}>{h && <T size="sm" weight="600">{dm(h.session)}</T>}<T size="sm" tone="text2"><T size="sm" weight="600">{px(show.close)}</T>{h ? "" : " now"}</T>{show.avg !== null && <T size="sm" tone="text2">{`100-day avg ${px(show.avg)}`}</T>}</View>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: t.space[5] }}>{h && <T size="sm" weight="600">{dm(h.session)}</T>}<T size="sm" tone="text2"><T size="sm" weight="600">{px(show.close)}</T>{h ? "" : ` at the close on ${dm(last.session)}`}</T>{show.avg !== null && <T size="sm" tone="text2">{`100-day avg ${px(show.avg)}`}</T>}</View>
           <GestureDetector gesture={gesture}>
             <View accessible accessibilityRole="image" accessibilityLabel={`Price ${px(last.close)} at the last close${last.avg !== null ? `, 100-day average ${px(last.avg)}` : ""}${mi >= 0 && mark ? `; ${mark.label.toLowerCase()} ${dm(pts[mi].session)} at ${px(mark.price)}` : ""}`}
               onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ height: H }}>

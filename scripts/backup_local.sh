@@ -23,7 +23,8 @@
 # - the database (audit 3 O-15, #889; Supabase's free plan keeps no backup): a logical dump of the schemas kaibot and
 #   public and of the migration history (supabase_migrations.schema_migrations), data and schema, no owners, no
 #   grants, as supabase/kaibot.sql.gz; the grants and default rights of both schemas (supabase/rights.sql.gz, audit 8
-#   O8-3, #2041); and (audit 6 O-4, #1552) the kaibot pg_cron jobs (supabase/cron.sql.gz),
+#   O8-3, #2041); Kaibo's triggers and policies on auth and realtime tables (supabase/guards.sql.gz, R2-OPS-1); and
+#   (audit 6 O-4, #1552) the kaibot pg_cron jobs (supabase/cron.sql.gz),
 #   and, only age-encrypted, auth's users and identities and the Vault secrets (supabase/auth.sql.gz.age,
 #   supabase/vault.sql.gz.age; never in plain, not even for a moment on disk). With an age recipients file the dump is encrypted
 #   in the archive too (supabase/kaibot.sql.gz.age), so the local archive holds no plain database rows. pg_dump runs
@@ -65,6 +66,7 @@
 #      refused, nothing is written. Its archive would be the newest one and hold no journal.
 # The newest 3 off-box copies are never pruned, whatever their age (O-3: copies that stopped syncing).
 set -euo pipefail
+umask 077  # the archives hold the database and the journal: only this user may read them
 SELF="$(cd "$(dirname "$0")" && pwd -P)"  # this script's own folder: its helper files come from here
 cd "${KAIBOT_ENGINE_CHECKOUT:-$(dirname "$0")/..}"  # named: another copy of the scripts backs up the engine's checkout
 REPO="$(pwd -P)"
@@ -275,9 +277,11 @@ RUNNER_DAYS_MAX=3
 if [ -s "$RUNNER_SKIP" ]; then
   RUNNER_RC=3
   mkdir -p "$DEST"
-  today="$(date +%F)"
-  [ "$(tail -n 1 "$RUNNER_DAYS_FILE" 2>/dev/null)" = "$today" ] || echo "$today" >> "$RUNNER_DAYS_FILE"
-  runner_days="$(grep -c . "$RUNNER_DAYS_FILE" 2>/dev/null || echo 1)"
+  today="$(date +%F)" unsaved=0
+  [ "$(tail -n 1 "$RUNNER_DAYS_FILE" 2>/dev/null)" = "$today" ] || echo "$today" >> "$RUNNER_DAYS_FILE" ||
+    { unsaved=1; echo "backup: note: cannot write $RUNNER_DAYS_FILE"; }
+  runner_days="$(grep -c . "$RUNNER_DAYS_FILE" 2>/dev/null || true)"
+  runner_days=$((${runner_days:-0} + unsaved))  # today counts also when it could not be written down
   echo "backup: WARNING $(wc -l < "$RUNNER_SKIP" | tr -d ' ') path(s) of the runner's checkout $RUNNER cannot be" \
        "read by $(id -un) and are NOT in this archive: $(head -n 5 "$RUNNER_SKIP" | tr '\n' ' ')" \
        "$([ "$(wc -l < "$RUNNER_SKIP")" -le 5 ] || echo '... ')- fix (once, as the owner, outside market hours):" \
@@ -289,13 +293,18 @@ if [ -s "$RUNNER_SKIP" ]; then
          "$(head -n 1 "$RUNNER_DAYS_FILE")): its research stores are missing from every archive since; make the fix above" >&2
   fi
 elif [ -d "$RUNNER" ]; then
-  rm -f "$RUNNER_DAYS_FILE"
+  rm -f "$RUNNER_DAYS_FILE" || echo "backup: note: cannot delete $RUNNER_DAYS_FILE"
 fi
 
 [ -d logs ] && cp -pR logs "$B/logs"
 
 # the database (audit 3 O-15, #889): one logical dump, read-only, through a libpq service (password in ~/.pgpass)
 DB_WARN="" DB_FAIL=""
+dump_err() {  # the first error line of the dump's own words, else its last line; never nothing
+  local t
+  t="$(grep -m1 -i error "$STAGE/pg_dump.err" 2>/dev/null || tail -n 1 "$STAGE/pg_dump.err" 2>/dev/null || true)"
+  printf '%s' "${t:-no error text}" | cut -c"1-$1"
+}
 dump_db() {
   local out="$B/supabase/kaibot.sql.gz" opts=(--no-owner --no-privileges --quote-all-identifiers)
   mkdir -p "$B/supabase"
@@ -305,7 +314,7 @@ dump_db() {
          PGSERVICE="$PGSVC" PGCONNECT_TIMEOUT=20 PGOPTIONS='-c default_transaction_read_only=on' \
            pg_dump "${opts[@]}" --table=supabase_migrations.schema_migrations </dev/null
        } 2>"$STAGE/pg_dump.err" | gzip -9 > "$out"; then
-    rm -f "$out"; DB_FAIL="pg_dump failed: $(grep -m1 -i error "$STAGE/pg_dump.err" | cut -c1-200 || true)"; return
+    rm -f "$out"; DB_FAIL="pg_dump failed: $(dump_err 200)"; return
   fi
   if [ -f "$AGE_RCPT" ]; then  # encrypted in the archive too: no plain rows on this Mac
     command -v age >/dev/null 2>&1 || { rm -f "$out"; DB_FAIL="$AGE_RCPT is set up but age is not installed"; return; }
@@ -318,6 +327,8 @@ dump_db() {
 # Audit 6 O-4 (#1552): what a restore needs beyond kaibot and public, each as SQL that loads into a new project:
 #   supabase/rights.sql.gz[.age] who may do what (audit 8 O8-3, #2041; scripts/backup_rights.sql): the dump holds no
 #                                grant, and without them the engine cannot write and anon may call every function;
+#   supabase/guards.sql.gz[.age] Kaibo's triggers on auth tables and policies on realtime.messages (R2-OPS-1;
+#                                scripts/backup_guards.sql): without them anyone can sign up to a restored database;
 #   supabase/cron.sql.gz[.age]   the kaibot* pg_cron jobs (cron.schedule lines; the dead-man runs on them);
 #   supabase/auth.sql.gz.age     auth.users and auth.identities rows (e-mails, password hashes): ONLY age-encrypted;
 #   supabase/vault.sql.gz.age    every Vault secret as vault.create_secret(...): ONLY age-encrypted.
@@ -337,11 +348,11 @@ extra_part() {  # extra_part NAME SECRET QUERY...: supabase/NAME.sql.gz (.age wh
   fi
   if [ -f "$AGE_RCPT" ] && command -v age >/dev/null 2>&1; then
     if ! { for q in "$@"; do extra_q "$q" || exit 1; done; } | gzip -9 | age -R "$AGE_RCPT" -o "$out.age"; then
-      rm -f "$out.age"; echo "backup: note: no $name part in the dump: it could not be read ($(grep -m1 -i error "$STAGE/pg_dump.err" | cut -c1-160))"; return 0
+      rm -f "$out.age"; echo "backup: note: no $name part in the dump: it could not be read ($(dump_err 160))"; return 0
     fi
     out="$out.age"
   elif ! { for q in "$@"; do extra_q "$q" || exit 1; done; } | gzip -9 > "$out"; then
-    rm -f "$out"; echo "backup: note: no $name part in the dump: it could not be read ($(grep -m1 -i error "$STAGE/pg_dump.err" | cut -c1-160))"; return 0
+    rm -f "$out"; echo "backup: note: no $name part in the dump: it could not be read ($(dump_err 160))"; return 0
   fi
   echo "backup: database dump supabase/$(basename "$out")"
 }
@@ -353,6 +364,12 @@ dump_extra() {
   [ -z "$rights" ] || extra_part rights 0 "$rights"
   [ -n "$(find "$B/supabase" -name 'rights.sql.gz*' -size +0 2>/dev/null)" ] ||
     DB_FAIL="the rights part could not be written: a database restored from this dump has no grants (scripts/backup_rights.sql)"
+  # R2-OPS-1: a WARNING and no failure (the rest of the dump is good, and restore_guards.sql can stand in); the drill fails
+  local guards; guards="$(cat "$SELF/backup_guards.sql" 2>/dev/null || true)"
+  [ -z "$guards" ] || extra_part guards 0 "$guards"
+  [ -n "$(find "$B/supabase" -name 'guards.sql.gz*' -size +0 2>/dev/null)" ] ||
+    echo "backup: WARNING no guards part in the dump (scripts/backup_guards.sql): a database restored from it needs" \
+         "scripts/restore_guards.sql, or anyone can sign up (docs/ops/backup_restore.md)"
   extra_part cron 0 "select format('select cron.schedule(%L, %L, %L);', jobname, schedule, command)
       || case when coalesce((to_jsonb(j)->>'active')::boolean, true) then ''
               else format(E'\nupdate cron.job set active = false where jobname = %L;', jobname) end

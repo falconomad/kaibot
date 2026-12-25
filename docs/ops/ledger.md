@@ -105,8 +105,11 @@ yet; a position is only held over a close when the engine was off at 15:55.
   the last durable entry left it.
 - The first start of a new journal copies the active run from Supabase (run, segments, trades, daily results,
   halts, the random baseline, the last 200 live signals with their gate runs and orders, and, E26-2 (#1534), the
-  run's `ledger_day` and `ledger_position` rows with the old engine's last book line). If Supabase cannot be
-  read then, the engine exits with **code 4** and trades nothing: it would not know its own open positions.
+  run's `ledger_day` rows, its `ledger_position` rows from the last closed session on and its fills, with the old
+  engine's last book line). Supabase answers at most 1,000 rows a request, so each of these reads goes page by page
+  in a fixed order to the end (`store.read_all`, R2-ENGINE-1). If Supabase cannot be read then, or a read cannot be
+  shown to be complete, the engine exits with **code 4** and trades nothing: it would not know its own open
+  positions. Start it again.
 - **The multi-day book at a takeover** (E26-2, `engine/takeover.py`). The book lives in the journal; a new journal
   rebuilds it at its start from what Supabase holds, as of the run's **last closed session**: the closes
   (`ledger_day`), the cash, every sleeve at its shares, average cost and close mark (`ledger_position` of that
@@ -115,6 +118,17 @@ yet; a position is only held over a close when the engine was off at 15:55.
   `differences`). From the first tick the rule exits, the book's drawdown stop and "Flatten and stop" act on those
   sleeves. The imported shares are compared with the broker's: any difference keeps **buys blocked** (the start-up
   reconciliation, `reconcile_difference`) until it is resolved or accepted; nothing that sells waits for it.
+  **Part sales, past sales, spin-offs** (R2-ENGINE-2). Every close also writes one `multi_day_close_state` event:
+  for each holding which part was already sold (a stop, take profit), whether it came from a spin-off, the prices a
+  stock merger carries, and every finished sale of the run. The import takes them over, so a half stop does not sell
+  a second half, "wait before buying back" and the pause after losing sales count the earlier sales, and a
+  spin-off's shares are still sold at the next closing auction. A part sold after the last close is read from the
+  booked fills. When the last close has **no** such record (an older release made it), the preview and the log say
+  so (`state_source: fills`), and part sales and past sales are rebuilt from the run's `multi_day_fill` events. Then
+  these do not come over: the spin-off mark (sell those shares yourself), a merger's carried prices, and past sales
+  the fills alone do not show (after a split, a ticker change or a "Flatten and stop"). A holding whose shares the
+  fills do not explain, of a rule that has sold in part in this run, is listed in `not_known`: its part sales count
+  as already done, so no second part is sold. Its stop is measured from the last close, and sells the rest.
   Not imported: fills after the last close (a takeover during a session the old engine traded in shows them as a
   difference), the order manager's records (the decision is taken again from the daily bars; the venue's orders on
   held stocks are the engine's own), accepted reconcile differences (accept again), an unconfirmed book breach
@@ -146,6 +160,8 @@ yet; a position is only held over a close when the engine was off at 15:55.
      With differences, find their cause first (a fill after the last close, a fail-safe stop that filled): after
      the start buys stay blocked until the book matches or you accept the difference (`accept_reconcile`), while
      exits, the book's stop and "Flatten and stop" sell what the imported book holds;
+   - `state_source: close`, `not_known` and `notes` empty: what was sold in part and the past sales came over whole.
+     Otherwise `notes` says what did not; check those holdings after the start;
    - `peak_source: heartbeat` (the old engine's own peak). `closes` means the heartbeat had no book line: the
      peak is the highest close, which may be below the true one; `book_ended: true` if the book had ended.
 3. On the new machine, start with **no** `journal.sqlite` (move an old one aside, never delete it): the new

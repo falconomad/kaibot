@@ -11,6 +11,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { AppState } from "react-native";
 import { dropAccountKeys, watchUser } from "@kaibot/shared/accountkeys";
 import { NO_ACCOUNT, TOO_MANY, isNoAccount, isSignupRefused, takeAttempt } from "@kaibot/shared/attempts";
+import type { agreementMeta } from "@kaibot/shared/agreement";
 import { cleanEmailCode } from "@kaibot/shared/emailcode";
 import { aalOf, cleanCode, needsCode } from "@kaibot/shared/mfa";
 import { APP_LINK, type OpenLink } from "@kaibot/shared/openlink";
@@ -40,7 +41,8 @@ interface AuthApi {
   snapshot: Snapshot | null;
   /** each answers what went wrong, in words, or null */
   sendCode(email: string): Promise<string | null>;
-  register(code: string, name: string, email: string): Promise<string | null>;
+  /** `agreement`: the texts that were on screen, by fingerprint, once terms are published (signin/SignUp.tsx) */
+  register(code: string, name: string, email: string, agreement?: ReturnType<typeof agreementMeta>): Promise<string | null>;
   verifyCode(email: string, code: string): Promise<string | null>;
   /** the e-mail's button, handed over by the website (app/open.tsx) */
   verifyLink(link: OpenLink): Promise<string | null>;
@@ -140,14 +142,14 @@ export function AuthProvider({ children, client: given }: { children: ReactNode;
     if (!error) await codeSent(email);
     return !error ? null : isNoAccount(error) ? NO_ACCOUNT : words(error);
   }), [client]);
-  const register = useCallback((invite: string, name: string, email: string) => said(async () => {
+  const register = useCallback((invite: string, name: string, email: string, agreement?: ReturnType<typeof agreementMeta>) => said(async () => {
     if (!client || !api) return NOT_SET_UP;
     if (!looksLikeEmail(email)) return EMAIL_NEEDED;
     const turn = takeAttempt();
     if (!turn.ok) return TOO_MANY(turn.waitMs, "phone");
     const problem = inviteProblem(await api.inviteCheck(invite, email.trim()));
     if (problem) return problem;
-    const { error } = await client.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true, data: inviteData(name, invite), ...linkTo() } });
+    const { error } = await client.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true, data: { ...inviteData(name, invite), ...(agreement && { agreement }) }, ...linkTo() } });
     if (!error) await codeSent(email);
     return !error ? null : isSignupRefused(error) ? REFUSED : words(error);
   }), [client, api]);

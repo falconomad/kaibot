@@ -32,7 +32,9 @@ export function PriceChart({ pts, mark }: { pts: PricePoint[]; mark: { session: 
   const [boxRef, bw] = useChartWidth<HTMLDivElement>(W0);
   const W = Math.max(280, bw), narrow = W < 600;
   const H = narrow ? 180 : 160, M = { ...M0, r: narrow ? 12 : M0.r };
-  const vals = pts.flatMap((p) => (p.avg !== null ? [p.close, p.avg] : [p.close])).concat(mark ? [mark.price] : []);
+  // a buy (or sale) before the first close shown has no place on the chart; its day is in the fact row above
+  const mi = mark && mark.session >= pts[0].session ? pts.findIndex((p) => p.session >= mark.session) : -1;
+  const vals = pts.flatMap((p) => (p.avg !== null ? [p.close, p.avg] : [p.close])).concat(mi >= 0 && mark ? [mark.price] : []);
   let lo = Math.min(...vals), hi = Math.max(...vals);
   const pad = (hi - lo) * 0.08 || hi * 0.01; lo -= pad; hi += pad;
   const x = (i: number) => M.l + (i / (pts.length - 1)) * (W - M.l - M.r);
@@ -41,7 +43,6 @@ export function PriceChart({ pts, mark }: { pts: PricePoint[]; mark: { session: 
   const avgPts = pts.map((p, i) => (p.avg === null ? null : `${x(i).toFixed(1)},${y(p.avg).toFixed(1)}`));
   const avg = avgPts.reduce((a, p, i) => (p === null ? a : `${a}${a && avgPts[i - 1] !== null && i > 0 ? "L" : "M"}${p}`), "");
   const last = pts[pts.length - 1], lastAvg = [...pts].reverse().find((p) => p.avg !== null)?.avg ?? null;
-  const mi = mark ? pts.findIndex((p) => p.session >= mark.session) : -1;
   let yl = y(last.close), ya = lastAvg !== null ? y(lastAvg) : 0;
   if (lastAvg !== null && Math.abs(yl - ya) < 14) { const mid = (yl + ya) / 2, s = yl < ya ? -1 : 1; yl = mid + s * 7; ya = mid - s * 7; }
   const h = hover !== null ? pts[hover] : null;
@@ -52,7 +53,7 @@ export function PriceChart({ pts, mark }: { pts: PricePoint[]; mark: { session: 
     <div className="pricechart" ref={boxRef}>
       <button type="button" className="linkish" onClick={() => setTable(!table)}>{table ? "Show chart" : "Show table"}</button>
       {!table && <p className="legend chart-legend price-readout num" data-readout={h ? "" : undefined}>
-        {show ? <>{h && <b className="chart-at">{dm(h.session)}</b>}<span><b>{px(show.close)}</b>{h ? "" : " now"}</span>
+        {show ? <>{h && <b className="chart-at">{dm(h.session)}</b>}<span><b>{px(show.close)}</b>{h ? "" : ` at the close on ${dm(last.session)}`}</span>
           {show.avg !== null && <span>100-day avg {px(show.avg)}</span>}</> : <span>&nbsp;</span>}
       </p>}
       {table ? (
@@ -65,7 +66,7 @@ export function PriceChart({ pts, mark }: { pts: PricePoint[]; mark: { session: 
           {[lo + pad, hi - pad].map((v) => <text key={v} x={M.l - 8} y={y(v) + 4} textAnchor="end" fill="var(--slate)" className="num axis">{px(v)}</text>)}
           {avg && <path d={avg} fill="none" stroke="var(--control)" strokeWidth="1" />}
           <path d={line} fill="none" stroke="var(--ink)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-          {!narrow && <text x={W - M.r + 8} y={yl + 4} fontWeight="600" fill="var(--ink)" className="num axis">{px(last.close)} now</text>}
+          {!narrow && <text x={W - M.r + 8} y={yl + 4} fontWeight="600" fill="var(--ink)" className="num axis">{px(last.close)} on {dm(last.session)}</text>}
           {!narrow && lastAvg !== null && <text x={W - M.r + 8} y={ya + 4} fill="var(--slate)" className="num axis">100-day avg {px(lastAvg)}</text>}
           {mi >= 0 && mark && (
             <g data-mark={mark.label}>

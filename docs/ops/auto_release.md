@@ -78,7 +78,11 @@ take a tag's message on trust: before it pins a tag, `auto_release.py` asks GitH
 whether the `made-by` run is a green `release.yml` run on main whose `tag` job succeeded on the tag's date, whether
 the `soak-run` is a green nightly soak of exactly the tag's commit that started before it, that the soak ran at
 least 1,000 seeds, and that GitHub Actions' bot is the tagger (`provenance()`). GitHub unreachable: the tag waits for
-the next run. A pin by hand checks the same with `./scripts/release.sh --verify-origin <tag>`; since audit 6
+the next run. A pin by hand (`./scripts/release.sh <tag>`) needs the same answer and is refused without it. Two
+exceptions, each said on the screen: a tag this Mac pinned before on the same commit (the history is looked at first
+and GitHub is then not asked, so going back never waits for it; a tag that only `--force` ever pinned passes this way
+only while GitHub cannot be read, and needs `--force` again when GitHub says no), and `--force`, for an emergency (the history then says `not confirmed by GitHub`). `--verify-origin
+<tag>` only asks. Since audit 6
 O6-5 (#1553) `./scripts/release.sh --latest`, an unpinned engine start (`release.sh --apply` pins the newest
 release) and `./scripts/build_image.sh` (`--latest` or a tag) ask the same, and refuse when GitHub cannot be read
 (fail closed: they never fall back to an older tag then); `--show` and `--status` still read only the disk. The audit's
@@ -164,6 +168,34 @@ refuses it for good. `cause=code` (a traceback, any other exit code, a crash loo
 said nothing) and every line written before this change (no `cause=`) are refused for good, as before: delete the
 tag's lines to allow it. The roll-back is unchanged. An older installed copy reads only the first word of each line,
 so it keeps refusing every listed tag until the job updates itself.
+
+**A pin that could not be made for a reason outside the release** (audit loop R1-OPERATIONS-3): the Mac slept into
+09:30-16:00 New York, the pin file could not be written, or `release.sh` took too long. Nothing was changed, the tag
+gets no `refused` line and the next run tries again; one fail ping after three such runs in a row. A file changed by
+hand in the engine's folder (`Local changes in ...`) counts as `cause=outside`. Tests:
+`tests/unit/test_auto_release_pin_r1_ops.py`.
+
+**An install that was cut off** (audit loop R1-OPERATIONS-2): the Mac restarted, lost power or the job was killed
+between the pin and the verdict. The job writes `data/auto_release/promoting` (`<new> <previous> <UTC time> <install
+number>`) before the pin and removes it after the verdict. The next run in the window that finds it finishes that
+install before it looks at anything newer:
+
+- the engine runs the new release steadily and its lease is confirmed: healthy, no restart (also when its verdict was
+  "failed" and it came up later);
+- the verdict was "failed" already (a `refused` line with the same time): only the roll-back is left; it is done and told;
+- anything else: the release is installed again and judged as usual. Cut off a second time: rolled back,
+  `cause=outside`, so it is tried again at the next window.
+
+It waits outside the window, on hold, switched off, while bars are fetched, or while the lease is not confirmed. A
+person who pinned another release since is left alone. A roll-back that 09:30-16:00 forbids (the Mac slept) is told and
+done in the next window. A damaged file is ignored, and a fault while finishing sends one fail ping and forgets the
+install, so no later release waits for it. To forget one by hand: `rm data/auto_release/promoting`. The run that
+installs the release with this change is still the older job, which writes no such file. Tests:
+`tests/unit/test_auto_release_cut_off_r1_ops.py`.
+
+**GitHub gone between the check and the pin.** `release.sh <tag>` asks GitHub again and ends with exit code 3 when it
+could not read the answer (1: refused). The job takes that, and a pin that needs more than 3 minutes, as no verdict:
+no line in `refused`, no alarm, one line in the history, and the next run tries again.
 
 **Pre-check: the running engine's lease.** No promotion starts unless the running engine's own lease is confirmed
 now: the last lease line of `engine.log` (or, when the daily job has emptied it, of its rotated copies

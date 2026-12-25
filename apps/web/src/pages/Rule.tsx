@@ -16,7 +16,7 @@ import { Sheet } from "../components/Sheet";
 import { useTracking } from "../components/AgainstTest";
 import { FactStrip, ListCard, ListLoading, ListRow, SectionHead } from "../components/Cards";
 import { ErrorState } from "../components/States";
-import { OWN_RULE, VIEW_ICON, standardRule, tenYearRow, type RuleFacts } from "../lib/rulesview";
+import { OWN_RULE, REPLAY_TAG, VIEW_ICON, runWord, standardRule, tenYearRow, type RuleFacts } from "../lib/rulesview";
 import { savedPath } from "../profiles/builder/paths";
 import { runFacts, useRunProfile } from "../profiles/runs";
 import { bpPct, verdictText } from "../lib/tracking";
@@ -71,7 +71,7 @@ export function Rule() {
   const ended = runEnded || bookEnded;
   const chip = overview ? engineChip(overview, run, undefined, now, link) : null;
   const halted = paper && !ended && (red?.length ?? 0) > 0 ? red![0] : null;
-  const card = (rule: RuleFacts, tag: string) => <RuleCard rule={rule} tag={tag} ended={bookEnded ? line : null} runEnded={runEnded ? run : null}
+  const card = (rule: RuleFacts, tag: string) => <RuleCard rule={rule} word={runWord(run, bookEnded)} tag={paper ? tag : REPLAY_TAG} ended={bookEnded ? line : null} runEnded={runEnded ? run : null}
     level={levelPlan(run, overview?.segments).current ?? run.level ?? null} halted={halted} />;
   const end = runEnd(overview, run), limits = own ? ownLimits(own.current.settings) : undefined;
 
@@ -87,7 +87,7 @@ export function Rule() {
             : card(standardRule(next ? sendClock(next.send) : "15:50 ET", filterOff), exp ? experimentView(exp).text : "Experiment · paper only")}
           {known && <section aria-labelledby="ev-h" id="evidence" className="rv-group">
             <SectionHead id="ev-h">{own ? "Its record" : "Evidence"}</SectionHead>
-            <Evidence run={run} overview={overview} exp={exp} own={own?.id ?? null} filterOff={filterOff} />
+            <Evidence run={run} overview={overview} exp={exp} own={own?.id ?? null} filterOff={filterOff} ended={ended} />
           </section>}
           {standard && <section aria-labelledby="other-h" className="rule-rows">
             <h2 id="other-h" className="sr-only">More about this rule and the others</h2>
@@ -137,7 +137,7 @@ export function Rule() {
 
 // ---------------------------------------------------------------- 1. the rule card
 
-function RuleCard({ rule, tag: label, ended, runEnded, level, halted }: { rule: RuleFacts; tag: string;
+function RuleCard({ rule, word, tag: label, ended, runEnded, level, halted }: { rule: RuleFacts; word: string; tag: string;
   ended: ReturnType<typeof bookLine>; runEnded: Run | null; level: Level | null; halted: string | null }) {
   const tag = ended ? `Ended: the pot fell ${pct1(ended.drawdownPct)} below its peak`
     : runEnded ? `This run has ended${runEnded.end_reason ? `: ${runEnded.end_reason}` : ""}`
@@ -146,7 +146,7 @@ function RuleCard({ rule, tag: label, ended, runEnded, level, halted }: { rule: 
     <>
       <section className="lc" aria-label={rule.name}>
         <div className="lc-top"><span className="lc-chip big tn-violet" aria-hidden="true"><svg className="lc-ic" width="27" height="27" viewBox="0 0 24 24"><path d={VIEW_ICON.trend} /></svg></span>
-          <div className="lc-words"><span className="lc-sub">{ended || runEnded ? "Ended" : "Running on paper"}</span><h1 className="rv-name">{rule.name}</h1><span className="lc-sub rv-exp"><Whole text={tag} /></span></div></div>
+          <div className="lc-words"><span className="lc-sub">{word}</span><h1 className="rv-name">{rule.name}</h1><span className="lc-sub rv-exp"><Whole text={tag} /></span></div></div>
         <FactStrip facts={[{ label: "Holds", value: rule.holds }, { label: "Decides", value: rule.decides }, { label: "Level", value: level ? levelName(level) : "Not known" }]} />
       </section>
       {halted && <ListCard label="Level"><ListRow icon={VIEW_ICON.lock} tone="red" to="/safety" title={<span role="alert">No level change until this is cleared</span>} sub={`${halted}. Open Safety`} /></ListCard>}
@@ -290,7 +290,7 @@ function NextBlock({ run, overview, next, live, asleep, journal, lost, now, cale
 
 // ---------------------------------------------------------------- 5. evidence
 
-function Evidence({ run, overview, exp, own, filterOff }: { run: Run; overview: Overview | undefined; exp: Experiment | null; /** a Custom rule's number: the tests below are not of it */ own: number | null; filterOff: boolean }) {
+function Evidence({ run, overview, exp, own, filterOff, ended }: { run: Run; overview: Overview | undefined; exp: Experiment | null; /** a Custom rule's number: the tests below are not of it */ own: number | null; filterOff: boolean; /** the run, or the rule at its own end line: as the card above says */ ended: boolean }) {
   const paper = run.kind === "paper";
   const { series } = useBook(run);
   const pts = paper && series.data && overview ? mtmCurve(run.amount_usd, series.data, overview.daily) : [];
@@ -302,7 +302,7 @@ function Evidence({ run, overview, exp, own, filterOff }: { run: Run; overview: 
   const track = useTracking(run);
   const record = !paper ? "A replay on past data: no paper record." : series.isError ? `The record couldn't load. ${NAME} keeps trading.`
     : !last ? (series.isPending ? "Loading…" : "No closed session yet.") : paperRecord(pts, run.amount_usd);
-  const onPaper = <ListRow icon={VIEW_ICON.cal} tone="blue" title="On paper so far" sub={record} to={last ? "/results" : undefined} end={paper && series.isError && <button type="button" onClick={() => { void series.refetch(); }}>Try again</button>} />;
+  const onPaper = <ListRow icon={VIEW_ICON.cal} tone="blue" title={paper && !ended ? "On paper so far" : "On paper"} sub={record} to={last ? "/results" : undefined} end={paper && series.isError && <button type="button" onClick={() => { void series.refetch(); }}>Try again</button>} />;
   if (own !== null) return (
     <>
       <ListCard label="Its record">{onPaper}<ListRow icon={VIEW_ICON.doc} tone="violet" title={OWN_RULE.page} sub={OWN_RULE.pageSub} to={savedPath(own)} /></ListCard>
