@@ -98,6 +98,12 @@ describe("the sign-up", () => {
     expect(text()).toContain("Check your email");
   });
 
+  it("a double click on Next shows the next statement, not the one after it (R2-APP-11)", async () => {
+    await open(); await tap("Tell me");
+    const titles = sections(DOCS.statements.body).map((s) => s.title), click = (detail: number) => doing(() => { q(".su-two .primary")!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail })); });
+    for (let i = 0; i < 4; i++) { await click(1); await click(2); expect(text(q("h1"))).toBe(titles[i + 1]); }
+  });
+
   it.each([[[]], [[0]], [[1]]])("sends nothing with boxes %j ticked, and says so", async (boxes) => {
     await open(); await toAgreement();
     for (const b of boxes) await tick(b);

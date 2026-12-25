@@ -112,7 +112,7 @@ export function SignUp({ code: first, docs: given, words, typed }: { code: strin
     return (
       <Page key={step} onSubmit={(e) => { e.preventDefault(); go(step + 1 < said.length ? step + 1 : "details"); }}
         top={<><div className="su-wide"><Brand /></div><div className="su-bars" role="img" aria-label={`Statement ${step + 1} of ${said.length}`}>{said.map((_, i) => <span key={i} data-on={i <= step || undefined} />)}</div></>}
-        foot={<div className="su-two">{back(step ? step - 1 : "invite")}<button className="primary">{step + 1 < said.length ? "Next" : "Set up my account"}</button></div>}>
+        foot={<div className="su-two">{back(step ? step - 1 : "invite")}<button className="primary" onClick={(e) => { if (e.detail > 1) e.preventDefault(); /* the second click of a double click: this statement was not read */ }}>{step + 1 < said.length ? "Next" : "Set up my account"}</button></div>}>
         {alert}
         <div className="su-say"><StatementArt index={step} />
           <div className="su-say-words">{head(s.title)}{s.blocks.map((b, i) => <p className="su-lead" key={i}>{b.kind === "p" ? b.text : b.items.join(" ")}</p>)}</div></div>
