@@ -52,10 +52,10 @@ SEARCH_GAP_S = 1.2  # the same pace as apps/web/scripts/logo_domains.mjs
 US_EXCHANGES = frozenset({"NASDAQ", "NASDAQGS", "NASDAQGM", "NASDAQCM", "NYSE", "NYSE ARCA", "NYSEARCA", "ARCA",
                           "NYSE AMERICAN", "NYSE MKT", "NYSEAMERICAN", "AMEX", "BATS", "CBOE", "CBOE BZX", "BZX",
                           "CBOE BZX EXCHANGE"})
-# What one failed lookup may raise (#383). kaibot.common.http turns statuses, retries that ran out and invalid JSON
-# into HttpError, but three failures pass through it as they are: a body cut short (http.client.IncompleteRead, an
-# HTTPException) and a TLS error during the read (ssl.SSLEOFError, an SSLError) come from r.read(), which `get` neither
-# retries nor wraps, and a body nested too deeply makes json.loads raise RecursionError, not ValueError. Nothing wider:
+# What one failed lookup may raise (#383). kaibot.common.http turns statuses, retries that ran out (R5-ENGINE-2: also
+# of a body cut short or a TLS error during the read) and invalid JSON into HttpError; a body nested too deeply makes
+# json.loads raise RecursionError, not ValueError. The two others stay named for a reader that does not go through
+# `get`. Nothing wider:
 # Ctrl-C, an exit and a bug in this script (TypeError, ValueError, ...) still stop the run.
 LOOKUP_FAILURES = (HttpError, http.client.HTTPException, ssl.SSLError, RecursionError)
 _LABEL = re.compile(r"^(?!-)[a-z0-9-]{1,63}(?<!-)$")
