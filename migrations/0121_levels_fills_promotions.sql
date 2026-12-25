@@ -1,8 +1,8 @@
--- 0121 (backend-quant, 25 Dec 2026; audit loop, round 1, R1-DATABASE-1 to -5): level changes, late fills, failed
--- promotions and the order of two messages.
+-- 0121 (backend-quant, 25 Dec 2026; audit loop, R1-DATABASE-1 to -5 and R2-OPS-2): level changes, late fills,
+-- failed promotions, the order of two messages and the last-resort stop's state.
 --
 -- Status (applied or pending): docs/ops/migrations_pending.md.
--- After 0074, 0100, 0108 and 0111 (refused without them). Independent of 0120: it replaces nothing that 0120 replaces, so
+-- After 0074, 0093, 0100, 0108 and 0111 (refused without them). Independent of 0120: it replaces nothing that 0120 replaces, so
 -- the two may be applied in either order. Before the engine release that reads `after_new_run`, or after it.
 --
 -- What changes. Function bodies and one trigger condition; every signature and right stays.
@@ -11,13 +11,17 @@
 --    queues the level whenever the profile's run is not at it and no such change waits, also when the settings are
 --    unchanged: after a refused change, pressing again works. `level_change_queued` and `level_command` also speak of a
 --    change that waits already, and of the one the same press queued before its answer was lost.
--- 2) kb_book_closed, kb_statement, kb_results, kb_results_orders, kb_tape and kb_multiday_plan take a fill's New York day
+-- 2) kb_book_closed, kb_statement, kb_results, kb_results_orders, kb_tape and kb_multiday_plan take the day a fill was made
 --    from the broker's own time (as kb_results_orders already did for its session), else from the event's time: a sale
---    filled at the close and booked the next morning keeps its price, reason and month.
+--    filled at the close and booked later keeps its reason. The first three count it in the first session whose ledger row
+--    was written at or after its event, so each fill is in exactly one month: the one whose cash it moved.
 -- 3) command_promotion_refused. A side run whose promotion fails, or is refused for any reason, is active again, unless a
 --    run of its profile was made since. Rows of the past are not touched.
--- 4) kb_notify_claim. The summary is not sent to a device that gets the message naming the same trades (0120), nor an
---    order's first word when its update waits too.
+-- 4) kb_notify_claim. The summary waits while the message naming the same trades (0120) is on its way to the same device,
+--    and is not sent once that one arrived; if that one cannot be delivered, the summary goes. The same for an order's first
+--    word and its update.
+-- 5) kb_deadman_state. Each of the two cron jobs is judged by its own newest finished run (R2-OPS-2): a failing acting job is
+--    no longer hidden by the alarm job's good run, and a run in progress is not "not ready".
 -- No table, constraint or existing row changes. Outside 09:30-16:00 ET (it replaces the notifier's claim and a trigger on
 -- kaibot.command). Changes no order, size, price or stop. Creates no trial.
 --
@@ -25,6 +29,9 @@
 --   select prosrc like '%after_new_run%' from pg_proc where proname = 'kb_profile_save';                    -- true
 --   select count(*) from pg_proc where prosrc like '%results_ts(%' and proname in ('kb_book_closed', 'kb_statement',
 --     'kb_results', 'kb_results_orders', 'kb_tape', 'kb_multiday_plan');                                    -- 6
+--   select count(*) from pg_proc where prosrc like '%l.ts >= e.ts%'
+--     and proname in ('kb_book_closed', 'kb_statement', 'kb_results');                                       -- 3
+--   select prosrc like '%act_status%' from pg_proc where proname = 'kb_deadman_state';                      -- true
 --   select has_function_privilege('anon', 'public.kb_notify_claim(integer)', 'execute');                    -- false
 
 begin;
@@ -48,8 +55,8 @@ set local lock_timeout = '5s';  -- the trigger locks kaibot.command: after 5 s t
 do $kb_need$
 begin
   if to_regprocedure('kaibot.results_ts(text)') is null or to_regprocedure('kaibot.side_run_promotion_refused()') is null
-     or to_regclass('kaibot.notify_delivery') is null then
-    raise exception '0121 needs 0074, 0100, 0108 and 0111: apply them first';
+     or to_regclass('kaibot.notify_delivery') is null or to_regprocedure('public.kb_deadman_state()') is null then
+    raise exception '0121 needs 0074, 0093, 0100, 0108 and 0111: apply them first';
   end if;
 end
 $kb_need$;
@@ -206,9 +213,14 @@ begin
 end $$;
 
 -- ---------- R1-DATABASE-3: a fill belongs to the day it was made, not the day it was booked ----------
--- Each body is the newest one; only the New York date of a fill differs (0100's kaibot.results_ts, else the event's time)
+-- Each body is the newest one; only the day of a fill differs. The day it was made (shown, and what finds a sale's reason)
+-- is the broker's own (0100's kaibot.results_ts, else the event's time). The day it counts in is the first session whose
+-- ledger row was written at or after the fill's event: that close is the first whose cash and shares hold it, also when the
+-- engine booked it after midnight, a session later, or after the session was closed without it. A fill no close holds yet is
+-- in no month and no result; the closed list takes it for the session that is open.
 create or replace function public.kb_book_closed(p_run bigint, p_limit int default 50) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
+declare v_open date := (select max(d.session) + 1 from kaibot.ledger_day d where d.run_id = p_run);  -- 0121: not closed yet
 begin
   if not kaibot.is_owner() then raise exception 'not authorised' using errcode = '42501'; end if;
   return coalesce((select jsonb_agg(c.obj order by c.closed_session desc, c.rule, c.symbol) from (
@@ -223,7 +235,7 @@ begin
           x.fill_reason,
           (select e.payload->'sell'->>h.symbol from kaibot.event e where e.run_id = p_run
              and e.type = 'multi_day_decision' and e.payload->>'strategy' = h.rule
-             and e.payload->>'fill_session' = h.closed_session::text order by e.id desc limit 1),
+             and e.payload->>'fill_session' = coalesce(x.fill_day, h.closed_session)::text order by e.id desc limit 1),
           x.flatten)) as obj
     from (
       select last.strategy as rule, last.symbol, last.opened_session,
@@ -250,10 +262,10 @@ begin
     ) h
     left join lateral (
       select sum(f.qty * f.px) / nullif(sum(f.qty), 0) as px, sum(f.qty) filter (where f.counted) as sold_qty,
-             max(f.flatten) as flatten,
+             max(f.flatten) as flatten, max(f.day) as fill_day,
              (array_agg(f.reason order by f.ts) filter (where f.reason is not null))[1] as fill_reason
       from (
-        select e.ts, (e.payload->>'qty')::numeric as qty, (e.payload->>'px')::numeric as px, null::text as flatten, true as counted,
+        select e.ts, b.day, (e.payload->>'qty')::numeric as qty, (e.payload->>'px')::numeric as px, null::text as flatten, true as counted,
           coalesce(nullif(coalesce(e.payload->>'exit_reason', e.payload->>'reason'), ''),
             case when e.payload->>'coid' like 'kbdm-%' or e.payload->>'coid' like 'kbwd-%' then 'failsafe_stop' end,
             case when coalesce(nullif(e.payload->>'purpose', ''),
@@ -261,23 +273,31 @@ begin
                  in ('stop', 'flatten')
               then coalesce(nullif(e.payload->>'purpose', ''),
                    (string_to_array(e.payload->>'coid', '-'))[cardinality(string_to_array(e.payload->>'coid', '-')) - 1]) end) as reason
-        from kaibot.event e where e.run_id = p_run and e.type = 'multi_day_fill' and e.payload->>'side' = 'sell'
+        from kaibot.event e
+          cross join lateral (select (coalesce(kaibot.results_ts(e.payload->>'ts'), e.ts) at time zone 'America/New_York')::date as day) t
+          cross join lateral (select t.day, coalesce((select min(l.session) from kaibot.ledger_day l where l.run_id = p_run and l.ts >= e.ts),
+                                                     greatest(t.day, v_open)) as booked) b
+        where e.run_id = p_run and e.type = 'multi_day_fill' and e.payload->>'side' = 'sell'
           and e.payload->>'strategy' = h.rule and e.payload->>'symbol' = h.symbol
           and jsonb_typeof(e.payload->'qty') = 'number' and jsonb_typeof(e.payload->'px') = 'number'
-          and (coalesce(kaibot.results_ts(e.payload->>'ts'), e.ts) at time zone 'America/New_York')::date <= h.closed_session
-          and (coalesce(kaibot.results_ts(e.payload->>'ts'), e.ts) at time zone 'America/New_York')::date > coalesce(h.held_session, h.opened_session - 1, h.closed_session - 1)
+          and b.booked <= h.closed_session
+          and b.booked > coalesce(h.held_session, h.opened_session - 1, h.closed_session - 1)
         union all
         -- 0067: a sale the watchdog (or a fail-safe) made, booked to this rule's sleeve (payload sleeves {rule: shares})
-        select e.ts, (e.payload->'sleeves'->>h.rule)::numeric, (e.payload->>'px')::numeric, null::text, true, 'watchdog_close'
-        from kaibot.event e where e.run_id = p_run and e.type = 'watchdog_close_booked' and e.payload->>'symbol' = h.symbol
+        select e.ts, b.day, (e.payload->'sleeves'->>h.rule)::numeric, (e.payload->>'px')::numeric, null::text, true, 'watchdog_close'
+        from kaibot.event e
+          cross join lateral (select (coalesce(kaibot.results_ts(e.payload->>'ts'), e.ts) at time zone 'America/New_York')::date as day) t
+          cross join lateral (select t.day, coalesce((select min(l.session) from kaibot.ledger_day l where l.run_id = p_run and l.ts >= e.ts),
+                                                     greatest(t.day, v_open)) as booked) b
+        where e.run_id = p_run and e.type = 'watchdog_close_booked' and e.payload->>'symbol' = h.symbol
           and jsonb_typeof(e.payload->'sleeves') = 'object' and jsonb_typeof(e.payload->'sleeves'->h.rule) = 'number'
           and jsonb_typeof(e.payload->'px') = 'number'
-          and (coalesce(kaibot.results_ts(e.payload->>'ts'), e.ts) at time zone 'America/New_York')::date <= h.closed_session
-          and (coalesce(kaibot.results_ts(e.payload->>'ts'), e.ts) at time zone 'America/New_York')::date > coalesce(h.held_session, h.opened_session - 1, h.closed_session - 1)
+          and b.booked <= h.closed_session
+          and b.booked > coalesce(h.held_session, h.opened_session - 1, h.closed_session - 1)
           and not exists (select 1 from kaibot.event m where m.run_id = p_run and m.type = 'multi_day_fill'
                             and m.payload->>'coid' = e.payload->>'client_order_id')
         union all
-        select e.ts, h.qty, (e.payload->>'px')::numeric, e.payload->>'reason', false, null::text
+        select e.ts, null::date, h.qty, (e.payload->>'px')::numeric, e.payload->>'reason', false, null::text
         from kaibot.event e where e.run_id = p_run and e.type = 'multi_day_sold'
           and e.payload->'keys' ? (h.rule || '|' || h.symbol)
           and (e.ts at time zone 'America/New_York')::date = h.closed_session) f
@@ -332,7 +352,7 @@ begin
        and jsonb_typeof(e.payload->'qty') = 'number' and jsonb_typeof(e.payload->'px') = 'number'
        and (e.payload->>'qty')::numeric > 0 and (e.payload->>'px')::numeric > 0
        and coalesce(e.payload->>'symbol', '') <> ''
-       and (coalesce(kaibot.results_ts(e.payload->>'ts'), e.ts) at time zone 'America/New_York')::date between v_from and v_last
+       and (select min(l.session) from kaibot.ledger_day l where l.run_id = p_run and l.ts >= e.ts) between v_first and v_last
     union all
     -- a watchdog sale booked to the rule's sleeves that no fill event carries (0056 / 0067)
     select e.ts, (coalesce(kaibot.results_ts(e.payload->>'ts'), e.ts) at time zone 'America/New_York')::date, s.key, e.payload->>'symbol', 'sell', s.value::text::numeric,
@@ -345,7 +365,7 @@ begin
      where e.run_id = p_run and e.type = 'watchdog_close_booked' and jsonb_typeof(s.value) = 'number'
        and s.value::text::numeric > 0 and jsonb_typeof(e.payload->'px') = 'number' and (e.payload->>'px')::numeric > 0
        and coalesce(e.payload->>'symbol', '') <> ''
-       and (coalesce(kaibot.results_ts(e.payload->>'ts'), e.ts) at time zone 'America/New_York')::date between v_from and v_last
+       and (select min(l.session) from kaibot.ledger_day l where l.run_id = p_run and l.ts >= e.ts) between v_first and v_last
        and not exists (select 1 from kaibot.event m where m.run_id = p_run and m.type = 'multi_day_fill'
                          and m.payload->>'coid' = e.payload->>'client_order_id')
     union all
@@ -447,6 +467,7 @@ begin
     select coalesce(e.payload->>'coid', 'event-' || e.id) as oid, e.payload->>'strategy' as rule,
            e.payload->>'symbol' as symbol, e.payload->>'side' as side,
            (coalesce(kaibot.results_ts(e.payload->>'ts'), e.ts) at time zone 'America/New_York')::date as session,
+           (select min(l.session) from kaibot.ledger_day l where l.run_id = p_run and l.ts >= e.ts) as booked,
            sum((e.payload->>'qty')::numeric) as qty,
            sum((e.payload->>'qty')::numeric * (e.payload->>'px')::numeric) / sum((e.payload->>'qty')::numeric) as px,
            (array_agg(coalesce(nullif(coalesce(e.payload->>'exit_reason', e.payload->>'reason'), ''),
@@ -462,20 +483,19 @@ begin
        and jsonb_typeof(e.payload->'qty') = 'number' and jsonb_typeof(e.payload->'px') = 'number'
        and (e.payload->>'qty')::numeric > 0 and (e.payload->>'px')::numeric > 0
        and coalesce(e.payload->>'strategy', '') <> '' and coalesce(e.payload->>'symbol', '') <> ''
-       and (coalesce(kaibot.results_ts(e.payload->>'ts'), e.ts) at time zone 'America/New_York')::date <= v_last
-       and (v_prev is null or (coalesce(kaibot.results_ts(e.payload->>'ts'), e.ts) at time zone 'America/New_York')::date > v_prev)
-     group by 1, 2, 3, 4, 5
+       and (select min(l.session) from kaibot.ledger_day l where l.run_id = p_run and l.ts >= e.ts) between v_first and v_last
+     group by 1, 2, 3, 4, 5, 6
     union all
     select (e.payload->>'client_order_id') || '|' || s.key, s.key, e.payload->>'symbol', 'sell',
-           (coalesce(kaibot.results_ts(e.payload->>'ts'), e.ts) at time zone 'America/New_York')::date, s.value::text::numeric, (e.payload->>'px')::numeric,
+           (coalesce(kaibot.results_ts(e.payload->>'ts'), e.ts) at time zone 'America/New_York')::date,
+           (select min(l.session) from kaibot.ledger_day l where l.run_id = p_run and l.ts >= e.ts), s.value::text::numeric, (e.payload->>'px')::numeric,
            'watchdog_close'
       from kaibot.event e, jsonb_each(case when jsonb_typeof(e.payload->'sleeves') = 'object'
                                            then e.payload->'sleeves' else '{}'::jsonb end) s
      where e.run_id = p_run and e.type = 'watchdog_close_booked' and jsonb_typeof(s.value) = 'number'
        and s.value::text::numeric > 0 and jsonb_typeof(e.payload->'px') = 'number' and (e.payload->>'px')::numeric > 0
        and coalesce(e.payload->>'symbol', '') <> ''
-       and (coalesce(kaibot.results_ts(e.payload->>'ts'), e.ts) at time zone 'America/New_York')::date <= v_last
-       and (v_prev is null or (coalesce(kaibot.results_ts(e.payload->>'ts'), e.ts) at time zone 'America/New_York')::date > v_prev)
+       and (select min(l.session) from kaibot.ledger_day l where l.run_id = p_run and l.ts >= e.ts) between v_first and v_last
        and not exists (select 1 from kaibot.event m where m.run_id = p_run and m.type = 'multi_day_fill'
                          and m.payload->>'coid' = e.payload->>'client_order_id')
   ), ordx as (
@@ -484,7 +504,7 @@ begin
       case when o.side = 'sell' and held.avg_cost is not null then round((o.px - held.avg_cost) * o.qty, 2) end as pnl_usd,
       case when o.side = 'sell' then not exists (
         select 1 from kaibot.ledger_position p where p.run_id = p_run and p.strategy = o.rule and p.symbol = o.symbol
-           and p.session = o.session and p.qty > 0) end as closed,
+           and p.session = o.booked and p.qty > 0) end as closed,
       case when o.side = 'sell' then coalesce(o.fill_reason,
         (select d.payload->'sell'->>o.symbol from kaibot.event d where d.run_id = p_run
             and d.type = 'multi_day_decision' and d.payload->>'strategy' = o.rule
@@ -492,7 +512,7 @@ begin
     from ord o
     left join lateral (
       select p.avg_cost from kaibot.ledger_position p
-       where p.run_id = p_run and p.strategy = o.rule and p.symbol = o.symbol and p.session < o.session and p.qty > 0
+       where p.run_id = p_run and p.strategy = o.rule and p.symbol = o.symbol and p.session < o.booked and p.qty > 0
        order by p.session desc limit 1) held on o.side = 'sell'
   ), days as (
     select x.* from (
@@ -526,15 +546,15 @@ begin
       'spy_ret', round(w.spy_ret, 6), 'same_spy_ret', round(w.same_ret, 6),
       'same_spy_usd', round(w.start_eq * w.same_ret, 2),
       'max_below_peak_pct', round(greatest(w.below, 0), 2),
-      'sold', (select count(*) from ordx o where o.side = 'sell' and o.session between w.week_of and w.week_of + 6),
-      'bought', (select count(*) from ordx o where o.side = 'buy' and o.session between w.week_of and w.week_of + 6),
+      'sold', (select count(*) from ordx o where o.side = 'sell' and o.booked between w.week_of and w.week_of + 6),
+      'bought', (select count(*) from ordx o where o.side = 'buy' and o.booked between w.week_of and w.week_of + 6),
       'sales', coalesce((select jsonb_agg(jsonb_build_object('rule', o.rule, 'symbol', o.symbol, 'session', o.session,
            'qty', o.qty, 'avg_px', round(o.px, 4), 'avg_cost', o.avg_cost, 'pnl_usd', o.pnl_usd, 'closed', o.closed,
            'reason', o.reason) order by o.session, o.symbol)
-         from ordx o where o.side = 'sell' and o.session between w.week_of and w.week_of + 6), '[]'::jsonb),
+         from ordx o where o.side = 'sell' and o.booked between w.week_of and w.week_of + 6), '[]'::jsonb),
       'buys', coalesce((select jsonb_agg(jsonb_build_object('rule', o.rule, 'symbol', o.symbol, 'session', o.session,
            'qty', o.qty, 'avg_px', round(o.px, 4)) order by o.session, o.symbol)
-         from ordx o where o.side = 'buy' and o.session between w.week_of and w.week_of + 6), '[]'::jsonb))
+         from ordx o where o.side = 'buy' and o.booked between w.week_of and w.week_of + 6), '[]'::jsonb))
       order by w.week_of desc), '[]'::jsonb),
     (select jsonb_build_object('spy_ret', round(exp(sum(ln(d.f_spy))) - 1, 6), 'same_spy_ret', round(exp(sum(ln(d.f_same))) - 1, 6),
        'max_below_peak_pct', round(greatest(max(case when d.peak > 0 then (d.peak - d.eq) / d.peak * 100 else 0 end), 0), 2),
@@ -866,11 +886,12 @@ create or replace trigger command_promotion_refused after update of applied_at o
   execute function kaibot.side_run_promotion_refused();
 
 -- ---------- R1-DATABASE-5: the message that names the trades stays on the phone ----------
--- 0081's kb_notify_claim plus one update
+-- 0081's kb_notify_claim plus the messages that wait
 create or replace function public.kb_notify_claim(p_limit integer default 100) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   t timestamptz := now();
+  held bigint[];  -- 0121
   out jsonb;
 begin
   update kaibot.notify_config set last_claim_at = t where true;
@@ -880,20 +901,31 @@ begin
   update kaibot.notify_delivery set status = 'pending'
    where status = 'sending' and claimed_at < t - interval '5 minutes' and attempts < 5;
   -- 0121: a message that takes another's place on the phone is written after it, and the sender sends a batch side by
-  -- side, so the older one could arrive last and stay. The older one is therefore not sent any more: the summary when
-  -- the message that names the trades of the same send (0120) goes to the same device, an order's word when its update does
-  update kaibot.notify_delivery dl set status = 'expired', done_at = t
-    from kaibot.notify_message m, kaibot.notify_delivery nd, kaibot.notify_message nm
-   where m.id = dl.message_id and dl.status = 'pending' and nd.device_id = dl.device_id and nd.id > dl.id
-     and nm.id = nd.message_id and nd.status in ('pending', 'sending', 'sent')
-     and ((m.key like 'summary:%' and nm.key like 'trades:run:%'
-           and right(nm.key, length(m.key) - 7) = substr(m.key, 8))
-       or (nm.key like 'order-update:%' and regexp_replace(nm.key, '^order-update:(.*):[^:]*$', '\1')
-           = case when m.key like 'order:%' then substr(m.key, 7)
-                  when m.key like 'order-update:%' then regexp_replace(m.key, '^order-update:(.*):[^:]*$', '\1') end));
+  -- side, so the older one could arrive last and stay: the summary when the message that names the trades of the same send
+  -- (0120) goes to the same device, an order's word when its update does. While the newer one is on its way (it has tries
+  -- left, or is being sent) the older one is held back; once it has arrived the older one is given up; and when it cannot be
+  -- delivered (failed, expired, gone, its sender died at the last try) the older one goes out
+  with older as (
+    select dl.id, bool_or(nd.status = 'sent') as told
+      from kaibot.notify_delivery dl
+      join kaibot.notify_message m on m.id = dl.message_id
+      join kaibot.notify_delivery nd on nd.device_id = dl.device_id and nd.id > dl.id
+      join kaibot.notify_message nm on nm.id = nd.message_id
+     where dl.status = 'pending'
+       and (nd.status = 'sent' or (nd.status in ('pending', 'sending') and nd.attempts < 5)
+            or (nd.status = 'sending' and nd.claimed_at >= t - interval '5 minutes'))
+       and ((m.key like 'summary:%' and nm.key like 'trades:run:%'
+             and right(nm.key, length(m.key) - 7) = substr(m.key, 8))
+         or (nm.key like 'order-update:%' and regexp_replace(nm.key, '^order-update:(.*):[^:]*$', '\1')
+             = case when m.key like 'order:%' then substr(m.key, 7)
+                    when m.key like 'order-update:%' then regexp_replace(m.key, '^order-update:(.*):[^:]*$', '\1') end))
+     group by dl.id),
+  given_up as (
+    update kaibot.notify_delivery dl set status = 'expired', done_at = t from older o where o.id = dl.id and o.told)
+  select coalesce(array_agg(o.id), '{}') into held from older o;
   with picked as (
     select dl.id from kaibot.notify_delivery dl
-     where dl.status = 'pending' and dl.not_before <= t and dl.attempts < 5
+     where dl.status = 'pending' and dl.not_before <= t and dl.attempts < 5 and dl.id <> all (held)
      order by dl.not_before, dl.id limit greatest(1, least(coalesce(p_limit, 100), 500))
      for update skip locked),
   upd as (
@@ -908,5 +940,69 @@ begin
     from upd u join kaibot.notify_message m on m.id = u.message_id join kaibot.notify_device d on d.id = u.device_id;
   return out;
 end $$;
+
+-- ---------- R2-OPS-2: the last-resort stop is ready when each of its jobs is ----------
+-- 0093's kb_deadman_state; only which runs it judges differs
+create or replace function public.kb_deadman_state() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  kp jsonb;
+  jobs jsonb;
+  runs jsonb;
+  n_active int;
+  have_act boolean;
+  have_watch boolean;
+  act_status text;       -- 0121: each job's own newest finished run
+  watch_status text;
+  watch_start timestamptz;
+  problems text[] := '{}';
+begin
+  if not kaibot.is_owner() then raise exception 'not authorised' using errcode = '42501'; end if;
+  kp := kaibot.deadman_key_state(now());
+  select coalesce(jsonb_agg(jsonb_build_object('job', j.jobname, 'schedule', j.schedule, 'active', j.active)
+                            order by j.jobname), '[]'::jsonb),
+         count(*) filter (where j.active),
+         coalesce(bool_or(j.jobname = 'kaibot_deadman' and j.active), false),
+         coalesce(bool_or(j.jobname = 'kaibot_deadman_watch' and j.active), false)
+    into jobs, n_active, have_act, have_watch
+    from cron.job j where j.jobname in ('kaibot_deadman', 'kaibot_deadman_watch');
+  select coalesce(jsonb_agg(jsonb_build_object('job', d.jobname, 'status', d.status,
+                                               'message', left(d.return_message, 200), 'start', d.start_time)
+                            order by d.start_time desc), '[]'::jsonb)
+    into runs
+    from (select j.jobname, r.status, r.return_message, r.start_time from cron.job_run_details r
+            join cron.job j on j.jobid = r.jobid
+           where j.jobname in ('kaibot_deadman', 'kaibot_deadman_watch')
+           order by r.start_time desc limit 5) d;
+  -- 0121: both jobs start in the same minute, so the newest run of the two said nothing about the other; and a run that is
+  -- starting or running has no result yet
+  select r.status into act_status from cron.job_run_details r join cron.job j on j.jobid = r.jobid
+   where j.jobname = 'kaibot_deadman' and r.status in ('succeeded', 'failed') order by r.start_time desc limit 1;
+  select r.status, r.start_time into watch_status, watch_start from cron.job_run_details r
+    join cron.job j on j.jobid = r.jobid
+   where j.jobname = 'kaibot_deadman_watch' and r.status in ('succeeded', 'failed') order by r.start_time desc limit 1;
+  if kp->>'verdict' <> 'ok' then
+    problems := problems || (case kp->>'verdict'
+      when 'no keys' then 'no paper keys in Vault'
+      when 'refused' then 'the broker refused its paper keys'
+      when 'unproven' then 'the broker has not confirmed its paper keys'
+      else 'its paper keys are not checked yet' end);
+  end if;
+  if not have_act then problems := problems || 'its acting schedule is off or missing'::text; end if;
+  if not have_watch then
+    problems := problems || 'its alarm schedule is off or missing'::text;
+  end if;
+  if 'failed' in (act_status, watch_status) then
+    problems := problems || 'its last run failed'::text;
+  elsif watch_start is null then  -- the alarm job runs every minute of the week, the acting one only in US hours
+    problems := problems || 'it has not run yet'::text;
+  elsif watch_start < now() - interval '10 minutes' then
+    problems := problems || 'it has not run in the last 10 minutes'::text;
+  end if;
+  return jsonb_build_object('ready', cardinality(problems) = 0, 'problems', to_jsonb(problems), 'keys', kp,
+                            'jobs', jobs, 'active_jobs', n_active, 'expected_jobs', 2, 'runs', runs,
+                            'now', now());
+end;
+$$;
 
 commit;

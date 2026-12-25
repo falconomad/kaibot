@@ -44,7 +44,8 @@ COPIED = {
              "public.kb_tape(bigint, int, timestamptz)": ("0056", "ff3aeaad2d5a"),
              "public.kb_multiday_plan(bigint)": ("0020", "f1ea87d19c11"),
              "kaibot.side_run_promotion_refused()": ("0111", "e2378274d96d"),
-             "public.kb_notify_claim(integer)": ("0081", "7d251a2c4d83")},
+             "public.kb_notify_claim(integer)": ("0081", "7d251a2c4d83"),
+             "public.kb_deadman_state()": ("0093", "04a72b683b75")},
 }
 
 
