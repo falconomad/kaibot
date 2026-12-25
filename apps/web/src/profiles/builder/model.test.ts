@@ -2,7 +2,7 @@
 // in words may set, and the pictures' stories.
 import { describe, expect, it } from "vitest";
 import { capsWith } from "../custom/testkit-custom";
-import { crossErrors, effective, fieldMap, netsOff, refusal, show } from "../custom/model";
+import { crossErrors, effective, fieldMap, netsOff, refusal, sentence, show } from "../custom/model";
 import type { Settings } from "../custom/contract";
 import { asSaved, type ListRef } from "../custom/universe";
 import { NEW_KEYS, STARTS, withBuilder } from "./fields";
@@ -23,6 +23,11 @@ describe("the steps", () => {
     expect(CAPS.fields.map((f) => f.key).filter((k) => !keys.includes(k))).toEqual([]);
     expect(stepOfKey("take_profit_pct")).toBe(7);
     expect(stepOfKey("no_such")).toBe(-1);
+  });
+  it("Come back slowly says what the rule's own rhythm gets (R1-QUANT-4)", () => {
+    const f = CAPS.fields.find((x) => x.key === "market_come_back")!;
+    expect(sentence(f, eff({}))).toBe("Buys in 3 steps over 3 weeks when the market is strong again.");
+    for (const schedule of ["two_weeks", "monthly", "quarterly"]) expect(sentence(f, eff({ schedule }))).toBe("On a decision day in the first 2 weeks after a weak market it buys only part. Later it buys everything at once.");
   });
   it("a setting the server does not have yet is closed, and the server's own row wins", () => {
     const f = withBuilder(capsWith("all")).fields;

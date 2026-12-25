@@ -1,12 +1,15 @@
 // Audit loop, round 1, on the phones (the web's: apps/web/src/auditloop1.dom.test.tsx).
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { onlineManager } from "@tanstack/react-query";
+import type { Capabilities } from "@kaibot/shared/profiles/custom/contract";
 import { profilesRpc } from "@kaibot/shared/profiles/rpc";
 import { ActivityScreen } from "../activity/ActivityScreen";
 import { CurrentRuleScreen } from "../rules/CurrentRuleScreen";
+import { SettingRow } from "../custom/rows";
 import { RulesScreen } from "../rules/RulesScreen";
 import { Controls } from "../safety/Controls";
 import { SettingsScreen } from "../settings/SettingsScreen";
+import allCaps from "../../tools/shots/builder_caps.json";
 import { RUN, overview } from "../testkit/fixtures";
 import { draw, makeFrame } from "../testkit/render";
 import { api } from "../webapi";
@@ -94,4 +97,10 @@ test("R1-WEBSITE-5: a run whose profile could not be read is not called kaibo de
   expect(screen.getAllByText("running").length).toBeGreaterThan(0);
   expect(screen.queryByText(/^kaibo default/)).toBeNull();
   __route.params = {};
+});
+
+test.each([["weekly", /^Buys in 3 steps over 3 weeks/], ["monthly", /^On a decision day in the first 2 weeks after a weak market it buys only part\. Later it buys everything at once\.$/]])("R1-QUANT-4: Come back slowly, for a rule that decides %s", async (schedule, words) => {
+  const caps = allCaps as unknown as Capabilities, f = caps.fields.find((x) => x.key === "market_come_back")!;
+  await draw(<SettingRow f={f} ctx={{ caps, eff: { schedule, market_come_back: true }, base: null, busy: false, errors: {}, set: () => {}, invalid: () => {} }} />, { frame: makeFrame() });
+  expect(screen.getByText(words)).toBeTruthy();
 });
