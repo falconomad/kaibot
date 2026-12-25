@@ -262,7 +262,9 @@ def staleness(written: str | None, today: date, regenerated: date | None = None)
     a missed regeneration: it is older than STALE_DAYS days, `today` is a weekday (at weekends the Mac is off and no
     run is due) and the runner has not regenerated it in the last STALE_DAYS days (`regenerated`: the day of its
     newest successful run, None when unknown). A page the runner did regenerate but whose results pull request is not
-    merged yet is not an alarm here: that run's comment on #874 carries the pull request."""
+    merged yet is not an alarm here: that run's comment on #874 carries the pull request. Nor is a page that stays old
+    because the newest paper run cannot be compared (R3-OPS-4: Custom rules, a level change): that weekly job ends well
+    with "NOT COMPARED", so its day is `regenerated`."""
     try:
         w = date.fromisoformat(str(written)[:10])
     except ValueError:
