@@ -22,9 +22,11 @@ The pre-send gate (M9 ticket 1.16, issue #441; `PreSendGate`, pure like the rest
 before a near-close market BUY goes out. The share count was sized at the previous close, so the gate reads the
 stock's latest quote and WITHHOLDS the buy when the stock is halted, when its quote is not fresh (no update for
 `max_age_s`: halted or not trading), when both sides of the quote are further than `collar` from the sizing close,
-or when the buy is worth more than the caller's cap. A missing quote falls back to the prior close: the order is
-checked at that price and goes out (a market-data outage must not become one more way to miss a rebalance). The
-gate never changes a quantity or a price. A SALE IS NEVER WITHHELD (QA-Ops on #490; decision 15, section 12:
+or when the buy is worth more than the caller's cap. A buy without a quote, or whose quote has no
+ask, is WITHHELD too (the owner's choice of 24 Dec 2026; Amendment 35 of trend_momentum; before, it was checked at the
+prior close and went out). An ask without a bid (IEX near the close) is enough: the buy is judged on it.
+The gate never changes a quantity or a price.
+A SALE IS NEVER WITHHELD (QA-Ops on #490; decision 15, section 12:
 "Sales go out even when entries are blocked"; the audit: the book cannot be locked in): a sale only takes risk
 off, its quantity is never above the shares held, and a stock whose IEX quote is stale or far from the close day
 after day would otherwise never be sold. The caller carries a withheld buy to the next session
@@ -135,6 +137,16 @@ class Quote:
     def sides(self) -> list[float]:
         return [float(x) for x in (self.bid, self.ask) if x is not None and math.isfinite(x) and x > 0]
 
+    @property
+    def usable(self) -> bool:
+        """An ask, the price a buy pays (24 Dec 2026): a buy without one is held. A missing bid holds nothing."""
+        return self.ask is not None and math.isfinite(self.ask) and self.ask > 0
+
+    @property
+    def two_sided(self) -> bool:
+        """Both a bid and an ask: what a holding's new price needs before it makes room (`LiveDaily._held_prices`)."""
+        return len(self.sides()) == 2
+
 
 def quote_from_alpaca(row) -> Quote | None:
     """Alpaca's latest-quote row ({"bp", "ap", "t": RFC 3339 with nanoseconds}) as a `Quote`; None when it is not
@@ -155,9 +167,13 @@ class PreSendGate:
     `max_age_s` 300 s (a limit-up/limit-down pause lasts five minutes; a liquid stock's quote changes every few
     seconds), `collar` 10% from the sizing close (the rule's sizing assumed that close), and for a buy the caller's
     value cap (the live path: the book's per-name cap with the collar's head-room, so a price inside the collar
-    never trips it and a wrong quantity does)."""
+    never trips it and a wrong quantity does).
+    `max_ahead_s` (engine audit A3, D5): a quote stamped this far in the future is no fresh quote either: its age is
+    unknown (a bad vendor stamp could hide any staleness). 60 s, well above the 5 s two honest clocks may differ by
+    (core_common.CLOCK_SKEW_MAX_S, beyond which no order goes out at all)."""
 
     max_age_s: float = 300.0
+    max_ahead_s: float = 60.0
     collar: float = 0.10
 
     def check(self, side: str, qty: float, *, close: float | None, quote: Quote | None, now: datetime,
@@ -167,39 +183,41 @@ class PreSendGate:
         if halted:
             return f"{WITHHELD}the stock is halted"
         close = float(close) if close is not None and math.isfinite(close) and close > 0 else None
-        sides = quote.sides() if quote is not None else []
-        if sides:
-            age = (now - quote.ts).total_seconds()
-            if age > self.max_age_s:
-                return (f"{WITHHELD}no fresh quote ({age:.0f} s old, limit {self.max_age_s:.0f} s): halted or not "
-                        "trading")
-            # the side nearest the sizing close: one exchange's book can show one far side (IEX), a gap moves both
-            ref = min(sides, key=lambda x: abs(x - close)) if close is not None else sum(sides) / len(sides)
-            if close is not None and abs(ref / close - 1) > self.collar + 1e-12:
-                return (f"{WITHHELD}moved {100 * (ref / close - 1):+.1f}% since the sizing close "
-                        f"({close:.2f} -> {ref:.2f}; collar {100 * self.collar:.0f}%)")
-        else:
-            ref = close  # no quote: the prior close
-        if ref is None:  # audit 6, R6-4: no quote and no sizing close: nothing to check the buy against
-            return f"{WITHHELD}no price: no quote and no sizing close to check the buy against"
-        if max_value is not None and ref is not None and float(qty) * ref > max_value + 1e-6:
+        if quote is None or not quote.usable:  # the owner's choice of 24 Dec 2026 (before: the prior close)
+            return f"{WITHHELD}no price quote: the feed has no ask for the stock"
+        sides = quote.sides()
+        age = (now - quote.ts).total_seconds()
+        if age > self.max_age_s:
+            return f"{WITHHELD}no fresh quote ({age:.0f} s old, limit {self.max_age_s:.0f} s): halted or not trading"
+        if not age >= -self.max_ahead_s:
+            return (f"{WITHHELD}no fresh quote (stamped {-age:.0f} s in the future, limit {self.max_ahead_s:.0f} "
+                    "s): its age is unknown")
+        # the side nearest the sizing close: one exchange's book can show one far side (IEX), a gap moves both
+        ref = min(sides, key=lambda x: abs(x - close)) if close is not None else sum(sides) / len(sides)
+        if close is not None and abs(ref / close - 1) > self.collar + 1e-12:
+            return (f"{WITHHELD}moved {100 * (ref / close - 1):+.1f}% since the sizing close "
+                    f"({close:.2f} -> {ref:.2f}; collar {100 * self.collar:.0f}%)")
+        if max_value is not None and float(qty) * ref > max_value + 1e-6:
             return f"{WITHHELD}order value ${float(qty) * ref:,.0f} is above the cap ${max_value:,.0f}"
         return None
 
 
 def name_ceiling_cut(qty: float, price: float | None, room: float | None,
                      what: str = "name") -> str | CashCut | None:
-    """Audit 6, R6-1 (the value cap): the hard per-name ceiling at send time. `room`: the $ the name may still take
-    (BOOK_HARD_CEILINGS.max_name_pct of equity, less what every rule holds and has working in it, at `price`).
+    """Audit 6, R6-1 (the value cap): the book's limits at send time. `room`: the $ the name may still take
+    (`gate.book_room` at `gate.send_limits`, less what every rule holds and has working, at `price`).
     None: the buy fits (or there is nothing to judge: no price, which the cash budget withholds, or no room
-    known, which the caller withholds); a `CashCut` to the whole shares that fit; else a withheld reason. Pure.
-    `what`: the hard ceiling that binds (#1559: name, gross, overnight or sector, `gate.book_room`), for the text."""
-    if room is None or not (price is not None and math.isfinite(price) and price > 0) or not math.isfinite(room):
+    known, which the caller withholds); a room that is no finite number is no room (audit A3, D6);
+    a `CashCut` to the whole shares that fit; else a withheld reason. Pure.
+    `what`: the limit that binds (#1559: name, gross, overnight or sector, `gate.book_room`), for the text."""
+    if room is None or not (price is not None and math.isfinite(price) and price > 0):
         return None
+    if not math.isfinite(room):
+        return f"{WITHHELD}{what} ceiling: the room left in the book is not a number"
     if float(qty) * float(price) <= room + 1e-6:
         return None
     fit = min(int(math.floor(max(room, 0.0) / float(price) + 1e-9)), int(qty) - 1)
-    said = (f"{what} ceiling: {float(qty):g} shares at {float(price):.2f} would take the {what} past the hard ceiling "
+    said = (f"{what} ceiling: {float(qty):g} shares at {float(price):.2f} would take the {what} past the book's limit "
             f"(room ${max(room, 0.0):,.0f})")
     if fit >= 1:
         return CashCut(fit, f"{WITHHELD}reduced to {fit} of {float(qty):g} shares; {said}")

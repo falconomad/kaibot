@@ -31,9 +31,10 @@ from kaibot.risk.gate import drawdown_pct
 
 
 class BookRisk:
-    def _book_pnl(self, live: bool = True) -> float:
+    def _book_pnl(self, live: bool = True, now: datetime | None = None) -> float:
         """#206: the multi-day book's P&L since the run began (realised, dividends, open sleeves at the last price,
-        or at the last close mark with `live=False`). 0 without the daily path: nothing changes then."""
+        or at the last close mark with `live=False`).
+        `now`: the tick's time, as `equity_now` had it. 0 without the daily path: nothing changes then."""
         if self.daily is None:
             return 0.0
         rid = self._rid() or (self.day.run_id if self.day else None)
@@ -44,12 +45,11 @@ class BookRisk:
 
         names = set(multi_day_names())
         prices = {}
+        now = now or self.now()
         if live:
-            for k in b.sleeves:
-                if k[0] in names:
-                    px = self._md_price(k[1])  # audit 6, R6-5: finite and above zero, or None
-                    if px is not None:
-                        prices[k] = px
+            for k, sl in b.sleeves.items():
+                if k[0] in names and sl.qty > 1e-9:  # A3 D2: the price `equity_now` counts it at
+                    prices[k] = self._md_live(k[1], sl.mark if sl.mark is not None else sl.avg_cost, now)[0]
         return b.strategy_pnl(names, prices)
 
     def _book_pnl_checked(self, at_mark: Sequence[str] = ()) -> tuple[float, list[str]]:

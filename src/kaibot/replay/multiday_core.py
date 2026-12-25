@@ -35,7 +35,7 @@ from __future__ import annotations
 import dataclasses
 import math
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import pandas as pd
@@ -782,6 +782,52 @@ def matched_schedule(book: MBook, rule: CoreRule, bars: DailyBars) -> list[Match
     return out
 
 
+OWN_VOLATILITY_CATCH_UP = 0.25  # one session's orders may close the exposure gap by at most this share of themselves
+
+
+def own_volatility_slots(slots: Sequence[MatchedSlot], selection: Sequence[int], sig: Signals,
+                         cap: float) -> list[MatchedSlot]:
+    """The slots of one random portfolio with each drawn name sized by its own ATR (engine audit A1-D2,
+    decision 33). On every session the orders of that session (entries and resizes) share their total between them in
+    proportion to 1 / (ATR(20) / price) of the names drawn, both read at the close before the fill as the rule reads
+    them, none above `cap` (the level's per-name cap). A session with one order has nothing to share.
+
+    The total is the rule's own, corrected for what the book has drifted from the rule's (a sold slot frees another
+    amount than the rule's did), by at most `OWN_VOLATILITY_CATCH_UP` of the session's orders."""
+    at: dict[int, list[tuple[int, float]]] = {}
+    gone: dict[int, list[int]] = {}
+    for k, sl in enumerate(slots):
+        if selection[k] < 0:
+            continue
+        at.setdefault(sl.entry, []).append((k, sl.weight))
+        gone.setdefault(sl.exit, []).append(k)
+        for r, w in sl.resizes:
+            at.setdefault(r, []).append((k, w))
+    new: dict[tuple[int, int], float] = {}
+    rule: dict[int, float] = {}  # slot -> the rule's weight now, and the random portfolio's
+    mine: dict[int, float] = {}
+    for i in sorted({*at, *gone}):
+        for k in gone.get(i, ()):
+            rule.pop(k, None)
+            mine.pop(k, None)
+        orders = [(k, w) for k, w in at.get(i, ()) if slots[k].exit > i]
+        if not orders:
+            continue
+        rule.update(orders)
+        now = {k for k, _ in orders}
+        total = sum(w for _, w in orders)
+        want = sum(rule.values()) - sum(w for k, w in mine.items() if k not in now)
+        lo, hi = (1.0 - OWN_VOLATILITY_CATCH_UP) * total, (1.0 + OWN_VOLATILITY_CATCH_UP) * total
+        scale = min(max(want, lo), hi) / total if total > 0 else 1.0
+        cols = [int(selection[k]) for k, _ in orders]
+        with np.errstate(invalid="ignore", divide="ignore"):
+            vol = sig.atr20[i - 1, cols] / sig.px[i - 1, cols]
+        for (k, _), w in zip(orders, rc.own_volatility_weights([w * scale for _, w in orders], vol, cap), strict=True):
+            new[(k, i)] = mine[k] = float(w)
+    return [replace(sl, weight=new.get((k, sl.entry), sl.weight),
+                    resizes=tuple((r, new.get((k, r), w)) for r, w in sl.resizes)) for k, sl in enumerate(slots)]
+
+
 class SlotReplay:
     """The control's rule: slot k buys `selection[k]` at the slot's fill, sized to the slot's share of the equity
     at the previous close (the rule's own sizing price convention), resizes it to the rule's share on the rule's
@@ -891,8 +937,11 @@ def exposure_matched_control(market: Market, pol: RiskPolicy, spec: CoreSpec, bo
     price and volume filter on the decision's data (`Signals.ok` of the session before the fill: price >= $5,
     20-day dollar volume >= $50M, and index membership on the point-in-time universe) and have a bar to fill on.
     The rule's own names are run through the same replay as a check (`simulated_strategy_sharpe`); the lower of
-    the two percentiles counts. Returns `kaibot.evaluation.random_control.ControlResult` as a dict plus the per-run
-    numbers of the report (Sharpe, CAGR, drawdown, return, average exposure) and the CAGR percentile.
+    the two percentiles counts. A1-D2 (decision 33): every random portfolio is also replayed with its names
+    sized by their own ATR (`own_volatility_slots`); both percentiles are reported (`own_volatility`) and the lower
+    one is `sharpe_percentile` and `sharpe_p_value`. This doubles the control's running time.
+    Returns `kaibot.evaluation.random_control.ControlResult` as a dict plus the per-run numbers of the report (Sharpe,
+    CAGR, drawdown, return, average exposure; of the first control) and the CAGR percentile.
     `fills`: fill name -> (where, cost factor) of the rule's own runs (default `FILLS`; the one-shots of #112 whose
     base fill is the next open pass their own).
     `pool` (#474): the columns the rule itself could buy for a fill on session e (its candidate pool, decision 16
@@ -910,10 +959,22 @@ def exposure_matched_control(market: Market, pol: RiskPolicy, spec: CoreSpec, bo
         cols = np.flatnonzero(sig.ok[e - 1] & np.isfinite(fill_px[e]) & np.isfinite(sig.px[e - 1]))
         return cols if pool is None else np.intersect1d(cols, np.asarray(pool(e), dtype=int))
 
-    def simulate(selection) -> np.ndarray:
-        ctl = SlotReplay(sig, slots, selection, where, caps)
+    def replay(use: Sequence[MatchedSlot], selection) -> tuple[SlotReplay, MBook]:
+        ctl = SlotReplay(sig, use, selection, where, caps)
         b = Engine(raw, market.ind, pol, ctl, lambda i: None, equity0, cost_mult=cost * factor, costs=costs,
                    actions=market.actions, terminal=market.terminal, exits=market.exits).run(i0, i1)
+        return ctl, b
+
+    own_gaps: list[float] = []
+
+    def simulate_own_volatility(selection) -> np.ndarray:
+        ctl, b = replay(own_volatility_slots(slots, selection, sig, pol.max_position_pct / 100), selection)
+        got = committed_exposure(list(ctl.events.values()), i0, i1)
+        own_gaps.append(float(np.mean(np.abs(got - want))) * 100)
+        return daily_returns(b)
+
+    def simulate(selection) -> np.ndarray:
+        ctl, b = replay(slots, selection)
         r = daily_returns(b)
         if record[0]:
             got = committed_exposure(list(ctl.events.values()), i0, i1)
@@ -945,13 +1006,16 @@ def exposure_matched_control(market: Market, pol: RiskPolicy, spec: CoreSpec, bo
         return simulate(selection)
 
     res = rc.matched_random_control(mine_r, schedule, eligible, sim_all, runs=runs, seed=seed,
-                                    strategy_selection=[sl.col for sl in slots])
+                                    strategy_selection=[sl.col for sl in slots],
+                                    simulate_own_volatility=simulate_own_volatility)
     d = res.to_dict()
     sharpes = [x["sharpe"] for x in per_run]
     gaps = [x["committed_gap_pts"] for x in per_run]
     expo = [x["avg_exposure_pct"] for x in per_run]
     used = min(d["percentile"], d["percentile_simulated"]) if d["percentile_simulated"] is not None else d[
         "percentile"]
+    copied = used
+    used = min(used, d["own_volatility_percentile"])  # A1-D2: the lower of the two controls is judged
     # S6-4 (#1568): the exact p-value of the percentile used, from the unrounded share (the stored percentile is
     # rounded to 0.1, which at 2,000 runs moves the count of random portfolios at or above the rule by one)
     p_exact = rc.p_from_percentile(used, int(runs))
@@ -959,13 +1023,23 @@ def exposure_matched_control(market: Market, pol: RiskPolicy, spec: CoreSpec, bo
         # matched: every slot found a free eligible name in every run, and in every run the money committed per
         # session differs from the rule's by at most EXPOSURE_TOLERANCE_PTS of equity on average (a cut to
         # whole shares, the cash or the cap, or a slot left unfilled, makes it smaller)
-        "control_result": d, "matched": bool(res.matched and per_run and max(gaps) <= EXPOSURE_TOLERANCE_PTS),
+        # The own-volatility replays must hold the same money on average over the runs (it can only lower the
+        # percentile, so a gap there can never help the rule)
+        "control_result": d, "matched": bool(res.matched and per_run and max(gaps) <= EXPOSURE_TOLERANCE_PTS
+                                             and float(np.mean(own_gaps)) <= EXPOSURE_TOLERANCE_PTS),
         "exposure_tolerance_pts": EXPOSURE_TOLERANCE_PTS,
-        "committed_exposure_gap_pts": {"mean": round(float(np.mean(gaps)), 3), "max": round(float(max(gaps)), 3)},
+        "committed_exposure_gap_pts": {"mean": round(float(np.mean(gaps)), 3),
+                                       "max": round(float(max(gaps)), 3)},
         "rule_avg_committed_pct": round(float(want.mean()) * 100, 2),
         "unfilled_in_replay": int(sum(x["unfilled"] for x in per_run)),
         "sharpe_percentile": round(float(used), 1), "sharpe_percentile_rule_run": round(d["percentile"], 1),
         "sharpe_at_or_above": int(round(p_exact * (int(runs) + 1))) - 1, "sharpe_p_value": p_exact,
+        "sharpe_percentile_copied_weights": round(float(copied), 1),
+        "own_volatility": {"sharpe_percentile": round(d["own_volatility_percentile"], 1),
+                           "p_value": d["own_volatility_p_value"], "median_sharpe": round(
+                               d["own_volatility_median"], 2),
+                           "committed_exposure_gap_pts": {"mean": round(float(np.mean(own_gaps)), 3),
+                                                          "max": round(max(own_gaps), 3)}},
         "sharpe_percentile_replayed_names": None if d["percentile_simulated"] is None else round(
             d["percentile_simulated"], 1),
         "cagr_percentile": percentile_of(mine["cagr_pct"], [x["cagr_pct"] for x in per_run]),
@@ -1245,8 +1319,10 @@ def gate_b(base: Mapping, at_2x: Mapping | None, at_3x: Mapping | None, spy: Map
                     "detail": f"net Sharpe at percentile {control['sharpe_percentile']} of {control['runs']} "
                               f"exposure-matched random portfolios (lower of the rule's run "
                               f"{control.get('sharpe_percentile_rule_run')} and its names replayed "
-                              f"{control.get('sharpe_percentile_replayed_names')}; CAGR at percentile "
-                              f"{control['cagr_percentile']}; committed exposure within {gap.get('max')} points)"
+                              f"{control.get('sharpe_percentile_replayed_names')}, and against names sized by their "
+                              f"own volatility {(control.get('own_volatility') or {}).get('sharpe_percentile')}; "
+                              f"CAGR at percentile {control['cagr_percentile']}; committed exposure "
+                              f"within {gap.get('max')} points)"
                               + why})
     if at_2x is None:
         out.append({"mark": 4, "verdict": CANNOT, "detail": "no 2x run"})

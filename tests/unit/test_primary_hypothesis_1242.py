@@ -93,3 +93,28 @@ def test_the_declaration_time_is_the_first_commit_that_says_true(tmp_path: Path)
 
 def test_no_committed_pre_registration_declares_a_primary_yet_so_no_verdict_moves():
     assert all(g3.family_primaries(GATE, f) == [] for f in GATE.families)
+
+
+# ---------------------------------------------------------------- engine audit A1-D3: the family's figure beside it
+
+
+def test_a_primary_verdict_prints_the_family_figure_and_its_earlier_relatives_and_judges_neither():
+    acc = sleeve(0.02, noise=0.002)
+    fam = [r for r in GATE.families[GATE.family_of(RULE)]["rules"] if r != RULE]
+    active = {"metrics": {"daily_active_sharpe_ann": 0.1}, "n_trials": 10}
+    rows = [*big_family().rows,
+            {"trial_id": "a", "strategy": fam[0], "ts": "2026-11-01T10:00:00+00:00", **active},
+            {"trial_id": "b", "strategy": fam[0], "ts": "2026-12-20T10:00:00+00:00", **active},
+            {"trial_id": "me", "strategy": RULE, "ts": "2026-12-01T10:00:00+00:00", **active}]
+    reg = Registry(tuple(rows), ("test",), 0)
+    rep = judge(acc, registry=reg, prereg=primary(), primaries=[RULE])
+    n = rep["marks"]["s4"]["numbers"]
+    explo = judge(acc, registry=reg)
+    e = explo["marks"]["s4"]["numbers"]
+    assert n["configurations"] == 1 and (n["family_dsr"], n["family_hurdle"]) == (e["dsr"], e["hurdle"])
+    assert n["relatives_configurations_before"] == 10  # the relative's later row did not come first
+    assert "family_dsr" not in e
+    text = g3.render_sleeve(rep)
+    assert "For information, not judged: against all 791 configurations of its family" in text
+    assert "10 configurations of related rules came before this rule's first run." in text
+    assert "For information, not judged" not in g3.render_sleeve(explo)

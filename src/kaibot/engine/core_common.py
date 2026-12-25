@@ -72,6 +72,12 @@ MD_BAR_MAX_AGE_MIN, MD_FAR_PCT, MD_AGREE_PCT, MD_BROKER_MAX_AGE_S = 5.0, 10.0, 2
 # broker's price of this tick is then used alone, as for a holding without bars. A holding measured at its last
 # close mark for MD_UNCONFIRMED_ALARM_MIN minutes on end raises an event (`multi_day_book_unconfirmed`).
 MD_BAR_DEAD_MIN, MD_UNCONFIRMED_ALARM_MIN = 15.0, 5.0
+# Engine audit A3, D2: the daily loss stop reads the same two sources (`Bookkeeping._md_live`): a bar up to
+# MD_BAR_DEAD_MIN old, else the broker's price of this tick. Holdings with neither are valued at the lowest price
+# known, and from this share of equity on new buys wait (sales go on): a loss there would not be seen.
+MD_BLIND_HOLD_PCT = 10.0
+# The broker's price this close (in %) to a split's factor from the ledger's mark is not trusted alone (`_split_doubt`).
+MD_SPLIT_TOL_PCT = 3.0
 
 
 class DailyPathMissing(RuntimeError):

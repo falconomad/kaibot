@@ -165,7 +165,7 @@ def test_E26_4_provisional_close_marks_never_raise_the_peak_the_official_close_d
     pot = float(b.amount)
     peak0 = a.eng._book_peak(a.rid)
     assert peak0 < pot + 700.0
-    a.eng._book_pnl = lambda live=True: 700.0  # at the close marks the book is 700 up (one high last print)
+    a.eng._book_pnl = lambda live=True, now=None: 700.0  # at the close marks the book is 700 up (one high last print)
     b.closes.append(Close("2026-08-03", pot, pot + 700.0, pot + 700.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0))
     a.eng._book_line_marked()
     assert a.eng._book_peak(a.rid) == peak0, "a provisional close raised the peak"

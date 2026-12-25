@@ -52,7 +52,8 @@ shards = 6
 [lease]
 source = "src/kaibot/engine/lease.py"
 tests = ["tests/test_engine_lease.py", "tests/test_engine_lease_machine.py", "tests/test_lease_fencing.py",
-         "tests/unit/test_lease_renew_gap.py", "tests/unit/test_lease_survivors.py"]
+         "tests/unit/test_lease_renew_gap.py", "tests/unit/test_lease_survivors.py",
+         "tests/test_stale_authority_in_call.py"]
 
 [watchdog]
 source = "src/kaibot/engine/watchdog.py"
@@ -112,7 +113,8 @@ shards = 2
 [fence]
 # the lease's fence around every order call (FencedBroker)
 source = "src/kaibot/engine/fence.py"
-tests = ["tests/test_lease_fencing.py", "tests/test_send_beat_fence_1196.py", "tests/unit/test_trading_holds.py"]
+tests = ["tests/test_lease_fencing.py", "tests/test_send_beat_fence_1196.py", "tests/unit/test_trading_holds.py",
+         "tests/test_stale_authority_in_call.py"]
 
 [order_path]
 # the order path's trading gate (what may be sent while trading is paused, stopped or held)

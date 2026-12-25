@@ -432,6 +432,52 @@ def test_redaction_removes_keys_tokens_emails_and_credential_urls(secret):
     assert secret not in rr.redact(f"before {secret} after")
 
 
+# every key format the project's services use, made up here and split as above
+NEW_FORMATS = {
+    "supabase secret": "sb_" + "secret_aB3dE5gH7jK9mN1pQ3sT5v_W7yZ9bC1",
+    "supabase access": "sb" + "p_0123456789abcdef0123",
+    "age": "AGE-SECRET-" + "KEY-1" + "QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L" * 2,
+    "age, post-quantum": "AGE-SECRET-" + "KEY-PQ-1" + "QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L",
+    "healthchecks": "https://hc-" + "ping.com/01234567-89ab-cdef-0123-456789abcdef/fail",
+    "healthchecks by name": "https://hc-" + "ping.com/aB3dE5gH7jK9mN1pQ3sT5v/engine",
+    "vercel": "vc" + "p_aB3dE5gH7jK9mN1pQ3sT5v", "databento": "db" + "-aB3dE5gH7jK9mN1pQ3sT5v",
+    "expo": "Exponent" + "PushToken[aB3dE5gH7jK9mN1pQ3sT5v]", "massive": "aB3dE5gH7jK9mN1p" + "Q3sT5vW7yZ9bC1dE",
+}
+
+
+def _shown(name):
+    """The part of the value that must never be seen (a Healthchecks address keeps its host)."""
+    return NEW_FORMATS[name].split("ping.com/")[-1]
+
+
+@pytest.mark.parametrize("name", NEW_FORMATS)
+@pytest.mark.parametrize("line", ["got {} here", "{{'x': '{}'}}", '{{"x": "{}"}}', "HTTP 401 for {}", "({})", "{}"])
+def test_a_bare_key_of_every_service_is_blanked(name, line):
+    out = rr.redact(line.format(NEW_FORMATS[name]))
+    assert "[REDACTED" in out and _shown(name)[:12] not in out and _shown(name)[-10:] not in out
+
+
+@pytest.mark.parametrize("name", NEW_FORMATS)
+def test_the_error_and_publish_paths_blank_it_too(tmp_path, name):
+    secret = NEW_FORMATS[name]
+    assert _shown(name) not in rr.rejected_comment("j1", f"bad argument {secret}")
+    f = tmp_path / "out.md"
+    f.write_text(f"result {secret}\n")
+    assert "redaction would hide" in rr._file_problem(tmp_path, "out.md", None)
+
+
+def test_a_printed_python_dict_is_blanked_by_its_names():
+    out = rr.redact("{'apikey': 'short-one', 'password': 'hunter2', 'n': 3}")
+    assert "short-one" not in out and "hunter2" not in out and "'n': 3" in out
+
+
+def test_placeholders_and_long_names_are_kept():
+    text = ("set hc-ping.com/<uuid>, sb_publishable_... and db-backup in the file\n"
+            "sha256 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n"
+            "wrote data/reports/index_core_book_cap97_20261124T101500Z.md 01234567-89ab-cdef-0123-456789abcdef\n")
+    assert rr.redact(text) == text
+
+
 @pytest.mark.parametrize("line", ["APCA_API_SECRET_KEY=abcd1234", "SUPABASE_SERVICE_KEY: xyz.abc", "password=hunter2",
                                   'DATABASE_URL="postgres://x"', "Authorization: Bearer abcdefghijklmnop"])
 def test_redaction_blanks_the_values_of_secret_looking_assignments(line):

@@ -323,6 +323,7 @@ def test_E26_1_a_new_run_waits_behind_an_older_flatten_command_that_waits():
             self.store, self.run, self.policies = Store(), {"id": 7}, {"balanced": object()}
             self.started, self.waits = [], []
             self._cmd_waiting = {}  # E26-3 (#1746): apply_commands ends with sell_waiting_flattens
+            self._cmd_refused = {}  # no journal here: no refusal waits to be saved
 
         def _journal_intact(self, cause=None):
             pass
