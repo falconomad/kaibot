@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Day-to-day control of the always-on engine (issue #121; install first with ./scripts/install_service.sh).
 #   ./scripts/service.sh status    is it running (engine, ticker-check worker, price relay), which release, last log lines
-#   ./scripts/service.sh stop      stop cleanly for today (starts again next weekday 15:00 or at login)
+#   ./scripts/service.sh stop      stop cleanly for today (starts again next weekday 13:00 or at login)
 #   ./scripts/service.sh start     start now
 #   ./scripts/service.sh restart   stop cleanly, then start (e.g. after ./scripts/release.sh)
-#   ./scripts/service.sh hold      stop and stay stopped until "unhold" (survives reboots and 15:00 starts)
+#   ./scripts/service.sh hold      stop and stay stopped until "unhold" (survives reboots and 13:00 starts)
 #   ./scripts/service.sh unhold    remove the hold and start
 #   ./scripts/service.sh logs      follow the engine log
 # stop and hold record a planned stop in Supabase first (scripts/planned_stop.py, #852), so the alarms off the Mac do

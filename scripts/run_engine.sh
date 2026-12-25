@@ -205,7 +205,7 @@ mac_schedule() {
   done <<<"$found"
   [ -z "$rep$one" ] && return 0
   echo "  A scheduled shutdown or sleep stops the engine with a clean engine_stop and no planned stop, and nothing"
-  echo "  starts it again until a login or the next weekday 15:00 (the 1-4 Dec and 7-8 Dec 2026 silences)."
+  echo "  starts it again until a login or the next weekday 13:00 (the 1-4 Dec and 7-8 Dec 2026 silences)."
   [ -n "$rep" ] && echo "  Fix: sudo pmset repeat cancel"
   [ -n "$one" ] && echo "  Fix: sudo pmset schedule cancelall"
   echo "  Then pmset -g sched lists nothing (docs/ops/always_on.md)."
