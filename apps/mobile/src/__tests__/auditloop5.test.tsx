@@ -1,0 +1,41 @@
+// Audit loop, round 5, on the phones (the web's: apps/web/src/auditloop5.dom.test.tsx).
+import { screen } from "@testing-library/react-native";
+import { parseBook, parseSeries } from "@kaibot/shared/book";
+import { HomeScreen } from "../home/HomeScreen";
+import { PortfolioScreen } from "../portfolio/PortfolioScreen";
+import { RUN, overview } from "../testkit/fixtures";
+import { draw, makeFrame } from "../testkit/render";
+
+const { __route } = jest.requireMock("expo-router");
+jest.mock("../webapi", () => { const never = jest.fn(() => new Promise(() => {})); return { api: new Proxy({ health: jest.fn() } as Record<string, unknown>, { get: (o, k: string) => o[k] ?? never }), optionalRpc: jest.fn(async () => null) }; });
+beforeEach(() => { localStorage.clear(); __route.params = {}; });
+afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks(); });
+const at = (iso: string) => jest.useFakeTimers({ now: new Date(iso), doNotFake: ["nextTick", "setImmediate", "queueMicrotask"] });
+
+// the auditor's run (round 5, f-flat2): five stocks at the close of Wed 16 Dec, all sold on Thu 17 Dec by 11:16 ET
+const HELD: [string, number, number, number][] = [["NVDA", 3, 148.74, 162.36], ["KO", 6, 71.46, 71.04], ["GOOGL", 2, 210.27, 211.96], ["AMZN", 2, 190.45, 182.88], ["V", 1, 277.88, 279.08]];
+const BOOK = parseBook({ run_id: 7, session: "2026-12-16", mtm: { ts: "2026-12-16T21:05:00Z", at_close: true, cash: 8020.99, invested: 1982.04, equity: 10_003.03, equity_reported: 10_003.03, start_equity: 10_000, prev_close_equity: 10_003.92, dividends_to_date: 0 },
+  positions: HELD.map(([symbol, qty, avg_cost, mark]) => ({ rule: "trend_momentum", symbol, qty, avg_cost, mark, last: mark, opened_session: "2026-12-09", dividends: 0, stop: null, exit: "target_list" })),
+  exposure: { gross: 0.198, by_rule: [] }, reconciled: { ok: true, ts: "2026-12-16T21:06:00Z", positions: {}, cash_diff: 0 } }, 7);
+const OVER = { ...RUN, amount_usd: 10_000, status: "stopped", ended_on: "2026-12-17", end_reason: "stopped by user" } as typeof RUN;
+const SOLD = { ts: "2026-12-17T16:16:00Z", cash: 10_003.3, positions: {}, equity_venue: 10_003.3, equity_shadow: 10_003.3, multi_day: { v: 1, cash_ledger: 10_003.3, invested: 0, settling: [], positions: [] } };
+const o = { ...overview(), run: OVER, daily: [], ledger: SOLD };
+const seeds = [{ key: ["book", 7], data: BOOK }, { key: ["equity_series", 7], data: parseSeries([{ session: "2026-12-15", close_equity: 10_003.92, marked: true }, { session: "2026-12-16", close_equity: 10_003.03, marked: true }]) },
+  { key: ["trades", 7, 0], data: { rows: [], total: 0 } }, { key: ["md-sold", 7, 50], data: { rows: [] } }];
+
+test.each([["the same day", "2026-12-17T17:31:00Z", "sold today; the result is booked after the close.", "today"],
+  ["with the Mac off since then", "2026-12-20T17:44:00Z", "sold on Thu 17 Dec; the result shows once that day's close is booked.", "on Thu 17 Dec"]])("R5-APP-1: everything was sold, %s: Home and Portfolio say so, with one pot", async (_n, now, words, day) => {
+  at(now);
+  const home = await draw(<HomeScreen />, { frame: makeFrame(o, OVER), seeds });
+  expect(screen.getByTestId("pot")).toHaveTextContent("$10,003.30");
+  expect(screen.getByLabelText(`+$0.27 ${day}`)).toBeTruthy(); expect(screen.getByText(/0% invested, 100% cash/)).toBeTruthy();
+  expect(screen.getByText("No stocks now")).toBeTruthy(); expect(screen.getByText(`Every stock was ${words}`)).toBeTruthy();
+  expect(screen.queryByText(/^Holding \d|NVIDIA/)).toBeNull();
+  await home.unmount();
+  const open = await draw(<PortfolioScreen />, { frame: makeFrame(o, OVER), seeds });
+  expect(screen.getByTestId("count")).toHaveTextContent("0 open");
+  expect(screen.getByText(`No stocks now. Every stock was ${words}`)).toBeTruthy(); expect(screen.queryByText(/NVIDIA|Largest sector/)).toBeNull();
+  await open.unmount(); __route.params = { show: "closed" };
+  await draw(<PortfolioScreen />, { frame: makeFrame(o, OVER), seeds });
+  expect(screen.getByText(`Every stock was ${words}`)).toBeTruthy(); expect(screen.queryByText(/^No trades in this run yet/)).toBeNull();
+});

@@ -1,6 +1,7 @@
 // Help ("How kaibo decides") in words, for both apps (pages/HowItDecides.tsx, the phone app's HelpScreen).
 import { NAME } from "../brand/brand";
-import { FAILSAFE_NONE, FAILSAFE_TEXT, type StopFacts, keepsStops, salesLine, stopSection } from "./stopfacts";
+import { type StopFacts, keepsStops, salesLine } from "./stopfacts";
+import { FAILSAFE_NONE, FAILSAFE_TEXT, stopSection } from "./stopwords";
 import { TEST_PHASE } from "./explain";
 
 /** What the news check does: it only watches (the shadow review, as Safety says), or it acts, when the newest review the

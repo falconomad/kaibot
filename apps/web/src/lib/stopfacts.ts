@@ -17,8 +17,8 @@ export interface StopFacts {
   known: boolean;
   /** the book was read, but this run's first close is not booked yet: its empty list is not "nothing held" */
   unbooked?: boolean;
-  /** stocks held at the last booked close */
-  n: number;
+  /** stocks held at the last booked close, without those sold since (lib/book.heldBook) */
+  n: number; /** some were sold since */ sold?: boolean;
   /** symbols whose stop order rests at the broker / is being placed again / should be there and is not */
   resting: string[]; rearming: string[]; missing: string[];
   /** symbols with no stop order by design: their rule sells by its list */
@@ -56,16 +56,16 @@ export function stopFacts(book: Book | null | undefined, kinds: Record<string, s
   const off = new Set([...c.missing, ...c.rearming, ...c.byDesign]);
   const resting = book.positions.filter((p) => !off.has(p.symbol)).map((p) => p.symbol);
   const listRules = c.n ? book.positions.filter((p) => c.byDesign.includes(p.symbol)).map((p) => p.rule) : rules;
-  return { known: true, n: c.n, resting, rearming: c.rearming, missing: c.missing, byDesign: c.byDesign,
+  return { known: true, ...(book.sold ? { sold: true } : {}), n: c.n, resting, rearming: c.rearming, missing: c.missing, byDesign: c.byDesign,
     ...own(listRules), ruleExit: same(exits),
     endPct: end };
 }
 
-const stocks = (n: number) => `${n} stock${n === 1 ? "" : "s"}`;
+export const stocks = (n: number) => `${n} stock${n === 1 ? "" : "s"}`;
 const names = (s: string[], max = 6) => (s.length > max ? `${s.slice(0, max).join(", ")} and ${s.length - max} more` : s.join(", "));
-const pctText = (v: number) => `${Number.isInteger(v) ? v : Number(v.toFixed(1))}%`;
+export const pctText = (v: number) => `${Number.isInteger(v) ? v : Number(v.toFixed(1))}%`;
 /** "at its weekly decision" / "at its next decision", and at a price where the rule has one */
-const atDecision = (f: StopFacts) => `at its ${f.cadence === "two_weeks" ? "decision every two weeks" : `${f.cadence ?? "next"} decision`}${f.prices ? ", or at a price of its own, which it checks after each close" : ""}`;
+export const atDecision = (f: StopFacts) => `at its ${f.cadence === "two_weeks" ? "decision every two weeks" : `${f.cadence ?? "next"} decision`}${f.prices ? ", or at a price of its own, which it checks after each close" : ""}`;
 /** A stop order is at the broker (or being placed again) for at least one holding. */
 export const anyStop = (f: StopFacts) => f.known && f.resting.length + f.rearming.length > 0;
 /** Every holding is without a stop order by design. */
@@ -76,7 +76,7 @@ export const allByDesign = (f: StopFacts) => f.known && f.n > 0 && f.byDesign.le
 export function holdingsLine(f: StopFacts, who?: string): string {
   if (!f.known) return "";
   const It = who ?? "It", it = who ?? "it";
-  if (f.n === 0) return `${It} held no stocks at the last close.`;
+  if (f.n === 0) return f.sold ? `${It} holds no stocks now.` : `${It} held no stocks at the last close.`;
   const one = f.n === 1;
   // "keeps no stop order": what the book's stop state says (none by design). It is not "no order exists": while the
   // engine is silent the fail-safes may have put an emergency stop there (FAILSAFE_TEXT), which the book does not show.
@@ -99,42 +99,6 @@ export function salesLine(f: StopFacts): string {
 
 /** " and keeps the stop orders that are at the broker" for a sentence about what a halt leaves alone; "" when none is. */
 export const keepsStops = (f: StopFacts) => (anyStop(f) ? " and keeps the stop orders that are at the broker" : "");
-
-/** The book's end rule in one sentence: the protection a rule without stop orders has. */
-export function endLine(f: StopFacts): string {
-  return `The book as a whole has an end rule instead: if it falls ${f.endPct !== null ? pctText(f.endPct) : "too far"} from its peak, ${NAME} sells all of it and retires the rule.`;
-}
-
-/** "How kaibo decides", step 6: the heading and its paragraphs, for the holdings as they are. */
-export function stopSection(f: StopFacts): { h: string; p: string[] } {
-  const where = "Positions shows it for each stock.";
-  if (!f.known && !f.unbooked)
-    return { h: "6. A stop order at the broker depends on the rule", p: [
-      `This page could not read the holdings just now, so it does not say whether stop orders are at the broker. ${where}`] };
-  if (f.unbooked || f.n === 0) {
-    const rule = f.ruleExit === "target_list" ? ` The rule running now keeps no stop order at the broker: it sells a stock by its list, ${atDecision(f)}.`
-      : f.ruleExit === "broker_stop" ? " The rule running now keeps a stop order at the broker for each stock it buys." : ` ${where}`;
-    return { h: "6. A stop order at the broker depends on the rule", p: [`${f.unbooked ? "This run's first close is not booked yet, so this page does not say which stocks it holds." : `${NAME} held no stocks at the last close.`}${rule}`,
-      ...(f.ruleExit === "target_list" ? [endLine(f)] : [])] };
-  }
-  if (allByDesign(f))
-    return { h: "6. This rule keeps no stop order at the broker", p: [
-      `${NAME} keeps no stop order at the broker for the ${stocks(f.n)} it holds now. That is how the rule is written: it sells a stock by its list, ${atDecision(f)}${f.prices ? "" : ", and not at a price"}.`,
-      endLine(f)] };
-  if (f.resting.length === f.n)
-    return { h: "6. Every stock it holds has a stop order at the broker", p: [
-      `${f.n === 1 ? "The stock it holds now has" : `Each of the ${f.n} stocks it holds now has`} a stop order waiting at the broker. A stop order stays there when the engine, the Mac or this dashboard is down.`] };
-  return { h: "6. Some of the stocks it holds have a stop order at the broker", p: [`${holdingsLine(f)} ${where}`,
-    ...(f.byDesign.length ? [endLine(f)] : [])] };
-}
-
-/** "How kaibo decides", step 7: what the watchdog and the safety net do while the engine is silent (engine/failsafe.py,
- *  migration 0019). A description of the design, not of an order that exists now. */
-export const FAILSAFE_TEXT = `A backup guard on the same Mac watches ${NAME}. If ${NAME} goes silent while the market is open, `
-  + "the backup guard cancels buys that have not filled. It puts an emergency stop order, 10% below the last price, only under stocks whose rule was tested with stop orders. "
-  + "A last-resort stop in the database does the same when the Mac is off.";
-/** For a rule without stop orders (engine/failsafe.wants_stop, migration 0094; #1539): nothing is placed for it. */
-export const FAILSAFE_NONE = `The rule running now was not: it sells by its list, so its stocks get no emergency stop and wait until ${NAME} runs again.`;
 
 /** A day position's bracket orders (its sheet, beside their prices). */
 export const DAY_STOPS = `${NAME} manages each trade itself; the stop and target rest at the broker.`;

@@ -1,0 +1,76 @@
+// @vitest-environment jsdom
+// Audit loop, round 5 (the phones': apps/mobile/src/__tests__/auditloop5.test.tsx).
+import { act } from "react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { mount, reducedMotionOn, unmount } from "./a11y/dom";
+import type { Overview } from "./lib/api";
+import { heldBook, parseBook, parseSeries } from "./lib/book";
+import { liveBook } from "./lib/marks";
+import { runDay } from "./lib/runday";
+import { shellFacts } from "./lib/shellstate";
+import { holding, soldSince } from "./lib/startover";
+import { holdingsLine } from "./lib/stopfacts";
+import { Live, loadLow } from "./pages/Home";
+import { Positions } from "./pages/Positions";
+import { ctxFor, emptyOverview, paperRun } from "./pages/testkit";
+
+vi.mock("./lib/api", async () => import("./pages/testkit-api"));
+const page = () => (document.body.textContent ?? "").replace(/\s+/g, " ");
+beforeEach(() => { reducedMotionOn(); localStorage.clear(); });
+afterEach(async () => { await unmount(); vi.useRealTimers(); });
+const at = (iso: string) => vi.useFakeTimers({ toFake: ["Date"], now: new Date(iso) });
+const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+
+// the auditor's run (round 5, f-flat2): five stocks at the close of Wed 16 Dec, all sold on Thu 17 Dec by 11:16 ET
+const HELD: [string, number, number, number][] = [["NVDA", 3, 148.74, 162.36], ["KO", 6, 71.46, 71.04], ["GOOGL", 2, 210.27, 211.96], ["AMZN", 2, 190.45, 182.88], ["V", 1, 277.88, 279.08]];
+const BOOK = parseBook({ run_id: 7, session: "2026-12-16", mtm: { ts: "2026-12-16T21:05:00Z", at_close: true, cash: 8020.99, invested: 1982.04, equity: 10_003.03, equity_reported: 10_003.03, start_equity: 10_000, prev_close_equity: 10_003.92, dividends_to_date: 0 },
+  positions: HELD.map(([symbol, qty, avg_cost, mark]) => ({ rule: "trend_momentum", symbol, qty, avg_cost, mark, last: mark, opened_session: "2026-12-09", dividends: 0, stop: null, exit: "target_list" })),
+  exposure: { gross: 0.198, by_rule: [] }, reconciled: { ok: true, ts: "2026-12-16T21:06:00Z", positions: {}, cash_diff: 0 } }, 7);
+const SERIES = parseSeries([{ session: "2026-12-15", close_equity: 10_003.92, marked: true }, { session: "2026-12-16", close_equity: 10_003.03, marked: true }]);
+const run = (over: object = {}) => paperRun({ id: 7, amount_usd: 10_000, level: "balanced", started_on: "2026-11-16", status: "stopped", ended_on: "2026-12-17", end_reason: "stopped by user", ...over });
+const row = (left: string[], equity = 10_003.3, ts = "2026-12-17T16:16:00Z") => ({ ts, cash: equity, positions: {}, equity_venue: equity, equity_shadow: equity, multi_day: { v: 1, cash_ledger: equity, settling: [],
+  invested: HELD.filter(([s]) => left.includes(s)).reduce((a, [, q, , m]) => a + q * m, 0), positions: HELD.filter(([s]) => left.includes(s)).map(([symbol, qty, avg_cost, mark]) => ({ rule: "trend_momentum", symbol, qty, avg_cost, mark })) } });
+const over = (left: string[], r = run(), l = row(left)): Overview => ({ ...emptyOverview(r), ledger: l });
+const link = { offline: false, dbDown: false, since: null };
+const draw = async (el: React.ReactElement, o: Overview, path = "/") => {
+  await loadLow();
+  await mount(el, { ctx: ctxFor(o.run, { overview: o }), path, route: path.split("?")[0], seeds: [{ key: ["book", 7], data: BOOK }, { key: ["equity_series", 7], data: SERIES }, { key: ["trades", 7, 0], data: { rows: [], total: 0 } }, { key: ["md-sold", 7, 50], data: { rows: [] } }] });
+  await settle();
+};
+
+it.each([["the same day", "2026-12-17T17:31:00Z", "sold today; the result is booked after the close.", "today"],
+  ["with the Mac off since then", "2026-12-20T17:44:00Z", "sold on Thu 17 Dec; the result shows once that day's close is booked.", "on Thu 17 Dec"]])("R5-APP-1: everything was sold, %s: Home, Portfolio and the header say so, with one pot", async (_n, now, words, day) => {
+  at(now);
+  const o = over([]);
+  await draw(<Live />, o);
+  expect(page()).toContain("$10,003.30"); expect(page()).toContain(`+$0.27 ${day}`); expect(page()).toContain("0% invested, 100% cash");
+  expect(page()).toContain("No stocks now"); expect(page()).toContain(`Every stock was ${words}`); expect(page()).not.toMatch(/Holding \d|NVIDIA|20% invested/);
+  await draw(<Positions />, o, "/positions");
+  expect(page()).toMatch(/Portfolio0 open(?! at)/); expect(page()).toContain(`No stocks now. Every stock was ${words}`); expect(page()).not.toMatch(/5 open|\$1,982\.04|NVIDIA|Largest/);
+  await draw(<Positions />, o, "/positions?show=closed");
+  expect(page()).toContain(`Every stock was ${words}`); expect(page()).not.toContain("No trades in this run yet");
+  const f = shellFacts({ run: o.run, o, book: BOOK, link, stored: false, failed: false });
+  expect(f.dd).toBe(0); expect(f.stops.n).toBe(0); expect(holdingsLine(f.stops)).toBe("It holds no stocks now.");
+  expect(runDay(o.run, o, BOOK, SERIES)).toEqual({ usd: expect.closeTo(0.27, 6), label: day });
+});
+
+it("R5-APP-1: a stock of several was sold: the others stay, priced by one source, and Portfolio names what is gone", async () => {
+  at("2026-12-17T17:31:00Z");
+  const o = over(["NVDA", "KO", "GOOGL", "AMZN"], run({ status: "running", ended_on: null, end_reason: null }));
+  await draw(<Live />, o); expect(page()).toContain("Holding 4");
+  await draw(<Positions />, o, "/positions");
+  expect(page()).toContain("4 open · $1,703.00 invested"); expect(page()).toContain("V was sold today; the result is booked after the close.");
+  // the prices' own list is the last close's: it must not count the sold stock again
+  const by = Object.fromEntries(HELD.map(([s, qty, , price]) => [s, { qty, price: price * 2, prevClose: price }]));
+  expect(liveBook(heldBook(BOOK, o.ledger), { at: Date.now(), by }, o)).toBeNull();
+});
+
+it("R5-APP-1: the book stands as it is without a newer row of the engine, or one that can't be read", () => {
+  at("2026-12-17T17:31:00Z");
+  for (const l of [null, row([], 1, "2026-12-16T20:59:00Z"), { ...row([]), multi_day: undefined }, { ...row([]), multi_day: { v: 2 } }, row(HELD.map(([s]) => s))]) expect(heldBook(BOOK, l)).toBe(BOOK);
+  const sold = heldBook(BOOK, row([]));
+  expect(heldBook(sold, row([]))).toBe(sold);
+  expect(holding(sold)).toEqual({ stocks: 0, invested: 0, pot: 10_003.3 });
+  expect(soldSince(heldBook(BOOK, row(["V"])))).toBe("4 stocks were sold today; the result is booked after the close.");
+  expect(soldSince(heldBook(BOOK, row(["V", "KO", "AMZN"])))).toBe("NVDA and GOOGL were sold today; the result is booked after the close.");
+});

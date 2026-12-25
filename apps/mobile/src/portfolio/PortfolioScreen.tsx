@@ -9,7 +9,7 @@ import { exitText, ruleName } from "@kaibot/shared/explain";
 import { R, money, pct, shares, signedMoney } from "@kaibot/shared/fmt";
 import { lineText } from "@kaibot/shared/multiday";
 import { carryHoldText } from "@kaibot/shared/plantoday";
-import { NO_TRADES, type Open, PHONE_SORTS, type PhoneSort, TRADES_PAGE, byDay, cashLine, closedDay, closedWhy, countWords, experimentNotes, dayListHidden, openKey, openRowWords, pagerText, phoneOrder, secOf, stockName } from "@kaibot/shared/portfolioview";
+import { NO_TRADES, type Open, PHONE_SORTS, type PhoneSort, TRADES_PAGE, byDay, cashLine, closedDay, closedWhy, experimentNotes, dayListHidden, openKey, openRowWords, pagerText, phoneOrder, secOf, stockName } from "@kaibot/shared/portfolioview";
 import type { Trade } from "@kaibot/shared/types";
 import { inFilter } from "@kaibot/shared/ring";
 import { usePortfolio } from "@kaibot/shared/usePortfolio";
@@ -61,12 +61,13 @@ function Portfolio() {
     <>
       <View style={{ gap: t.space[2] }}>
         <T size="xl" accessibilityRole="header">Portfolio</T>
-        {v.countKnown ? <View testID="count" accessible accessibilityLabel={`${countWords(open.length, v.paper)}${open.length ? ` · ${money(invested)} invested` : ""}`} style={{ flexDirection: "row", flexWrap: "wrap" }}>
-          <T tone="text2">{`${countWords(open.length, v.paper)}${open.length ? " · " : ""}`}</T>
+        {v.countKnown ? <View testID="count" accessible accessibilityLabel={`${v.count}${open.length ? ` · ${money(invested)} invested` : ""}`} style={{ flexDirection: "row", flexWrap: "wrap" }}>
+          <T tone="text2">{`${v.count}${open.length ? " · " : ""}`}</T>
           {open.length > 0 && <><Tick soft value={invested} from={from}><T tone="text2">{money(invested)}</T></Tick><T tone="text2">{" invested"}</T></>}</View> : <T>{"\u00a0"}</T>}
         {/* the tabs stand in the same place on all three pages; what can come and go is under them */}
         <PortfolioSeg at={v.showClosed ? "closed" : "open"} />
         <RunBadges run={run} />
+        {v.soldNote && <T tone="text2">{v.soldNote}</T>}
         {held && <FreshNote f={v.fresh} what="Holdings" />}
         {held && !v.showClosed && <ExtendedPot v={v.ext} />}
         {v.line && <T tone={v.line.ended ? "down" : "text2"}>{lineText(v.line)}</T>}
@@ -136,7 +137,7 @@ function Closed({ v, page, setPage, onOpen }: { v: ReturnType<typeof usePortfoli
                   label={`${stockName(x.symbol)}, ${signedMoney(x.pnl_usd)}, ${R(x.pnl_usd, x.risk_usd)}, ${ruleName(x.strategy)}, ${exitText(x.exit_reason)}${e ? `, ${experimentTag(e)}` : ""}`}
                   end={<><Change v={x.pnl_usd}>{signedMoney(x.pnl_usd)}</Change><T size="cap" tone="text2">{R(x.pnl_usd, x.risk_usd)}</T></>} />); })}</ListCard></View>))}
             <ExpNotes notes={experimentNotes(closedRows.map((x) => x.strategy), v.exps)} /></>
-            : <EmptyState>{NO_TRADES}</EmptyState>}
+            : v.soldNote ? null : <EmptyState>{NO_TRADES}</EmptyState>}
           {(page > 0 || total > TRADES_PAGE) && <View accessibilityLabel="Pages" style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: t.space[3] }}>
             <Button small label="Newer" disabled={page === 0} onPress={() => setPage(page - 1)} />
             <T size="sm" tone="text2" accessibilityLiveRegion="polite">{pagerText(closedRows.length === rows.length, total, page)}</T>

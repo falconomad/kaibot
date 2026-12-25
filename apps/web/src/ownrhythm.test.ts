@@ -7,7 +7,8 @@ import { homeNext, nextAction, shortNext, type NextInput } from "./lib/nextactio
 import { decisionHead, decisionText, nextDecision } from "./lib/nextdecision";
 import { bookCaps, bookCheckWords, limitsLine, stopWords } from "./lib/portfolioview";
 import { levelCardLines, levelOptionLines, nextOrders, ownLimits } from "./lib/rule";
-import { UNKNOWN_STOPS, stopFacts, stopSection } from "./lib/stopfacts";
+import { UNKNOWN_STOPS, stopFacts } from "./lib/stopfacts";
+import { stopSection } from "./lib/stopwords";
 import { steps } from "./lib/helpwords";
 import { WATCHDOG_TEXT } from "./lib/safetyview";
 import { RAW_BOOK } from "./pages/testkit-book";

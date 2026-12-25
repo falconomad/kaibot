@@ -22,6 +22,7 @@ import { noHoldings } from "@kaibot/shared/startover";
 import { startState, startWords } from "@kaibot/shared/startstate";
 import { homeFacts, newRunFact } from "@kaibot/shared/statusrows";
 import { useBook } from "@kaibot/shared/useBook";
+import { heldBook } from "@kaibot/shared/book";
 import { useExtended } from "@kaibot/shared/useExtended";
 import { useMarks } from "@kaibot/shared/useMarks";
 import { RunBadges } from "../profiles/RunBadges";
@@ -74,7 +75,7 @@ function Live({ online }: { online: boolean }) {
   const asOf = stored ?? (lines ? last : null), soon = mk.waiting || (!!asOf && !!mk.marks);
   const [first, setFirst] = useState(true);
   useEffect(() => { const id = setTimeout(() => setFirst(false), FIRST_MS); return () => clearTimeout(id); }, []);
-  const book0 = bookQ.data ?? asOf?.book ?? undefined, ext = useExtended(run, book0);
+  const book0 = heldBook(bookQ.data ?? asOf?.book ?? undefined, overview?.ledger), ext = useExtended(run, book0);
   const health = useQuery<Awaited<ReturnType<typeof api.health>>>({ queryKey: ["health"], queryFn: skipToken });
   const calendar = useQuery<{ sessions?: string[] } | null>({ queryKey: ["market-notices"], queryFn: skipToken });
   const [range, setRange] = useState<RangeKey>("ALL");

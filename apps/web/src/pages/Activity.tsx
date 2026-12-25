@@ -6,7 +6,6 @@ import "./activity.css";
 import { Cross, Go } from "../components/Signs";
 import { CLOSED_NOTE, type Filter, ICON, type Row, type RowSheet, type Shown, cleanSymbol, emptyText, sheetOf, showParam } from "../lib/activityview";
 import { usePortfolio } from "../lib/usePortfolio";
-import { countWords } from "../lib/portfolioview";
 import { money } from "../lib/fmt";
 import { ListCard, ListLoading, ListRow, SectionHead } from "../components/Cards";
 import "../components/stockparts.css";
@@ -114,7 +113,7 @@ function days(shown: Shown[]): { key: number; date: string; sum: string | null; 
 /** "20 open · $75,676.90 invested", as on the other two segments. */
 function PortfolioCount() {
   const { run, overview } = useRunCtx(), v = usePortfolio(run, overview, "open", 0);
-  return <p className="muted num" style={{ margin: 0 }}>{v.countKnown ? `${countWords(v.open.length, v.paper)}${v.open.length ? ` · ${money(v.invested)} invested` : ""}` : "\u00a0"}</p>;
+  return <p className="muted num" style={{ margin: 0 }}>{v.countKnown ? `${v.count}${v.open.length ? ` · ${money(v.invested)} invested` : ""}` : "\u00a0"}</p>;
 }
 
 /** A row's sheet (lib/activityview.sheetOf): its sentences, its figures, the fills or planned orders, and where to go on. */

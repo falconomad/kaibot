@@ -2,7 +2,7 @@
 // comparison with SPY, the chart's line and ranges, the holdings, what comes next and how fresh each figure is. The web's
 // pages/Home.tsx and the phone app's Home draw this, so a figure can never differ between them.
 import type { Health, Overview, Run } from "./api";
-import { type Book, type SeriesPoint, mtmCurve } from "./book";
+import { type Book, type SeriesPoint, heldBook, mtmCurve } from "./book";
 import { RANGES, type RangeKey, changePct, chartCaption, rangesFor } from "./chartwords";
 import { etToday } from "./derive";
 import { runEnd } from "./endline";
@@ -26,7 +26,7 @@ export interface HomeInput { run: Run; runs: Run[]; overview: Overview; book: Bo
   watching: boolean; pricesAt: number | null }
 
 export function homeView(x: HomeInput) {
-  const { run, runs, overview, book, series, marks, events, calendar, link, stored } = x;
+  const { run, runs, overview, series, marks, events, calendar, link, stored } = x, book = heldBook(x.book, overview.ledger);
   const daily = overview.daily;
   const marked = (series ?? []).filter((p) => p.marked);
   const closes = marked.length ? mtmCurve(run.amount_usd, series!, daily) : curve(run.amount_usd, daily);

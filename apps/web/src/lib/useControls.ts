@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { NAME } from "../brand/brand";
 import { api, type Health, type Overview, type Run } from "./api";
+import { heldBook } from "./book";
 import { type Kind } from "./commandstate";
 import { useOutcome } from "./commandresult";
 import { offlineNow } from "./keptsession";
@@ -61,7 +62,7 @@ export function useControls(run: Run, read: Overview | undefined, dbDown = false
   const c = useCommands(run, read ?? null, qc.getQueryState(["overview", run.id])?.dataUpdatedAt ?? 0), { view } = c, sale = view.sale;
   // the book's count and value for the confirmation (the shell's kb_book query, cached)
   const book = useQuery({ queryKey: ["book", run.id], queryFn: () => api.book(run.id), enabled: run.kind === "paper" && confirm, retry: false });
-  const held = book.data ? holding(book.data) : null;
+  const held = book.data ? holding(heldBook(book.data, overview.ledger)) : null;
   // a read of the list that is under way is waited for, never started over: asked for every 5 s, a slow one would otherwise
   // never get to fail, and Safety would never learn that the list can't be read (lib/rungone.ts)
   const askRuns = useCallback(() => { void qc.invalidateQueries({ queryKey: ["runs"] }, { cancelRefetch: false }); }, [qc]);

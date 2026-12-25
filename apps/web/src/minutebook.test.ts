@@ -68,7 +68,8 @@ describe("the minute row's multi-day block", () => {
     expect(at(ledger(md({ settling: ["XOM"] })))).toBeNull(); // 15:50-15:57 ET: fills landing
     expect(at(ledger(md({}, [{ rule: "trend_momentum", symbol: "ABBV", qty: 5, mark: 282 }, { rule: "trend_momentum", symbol: "XOM", qty: 21, mark: 158.9 }])))).toBeNull();
     expect(at(ledger(md({}, [{ rule: "trend_momentum", symbol: "ABBV", qty: 5, mark: 282 }, { rule: "trend_momentum", symbol: "PFE", qty: 20, mark: 28 }])))).toBeNull();
-    expect(at(ledger(md({}, [{ rule: "trend_momentum", symbol: "ABBV", qty: 5, mark: 282 }])))).toBeNull();
+    // R5-APP-1: XOM was sold since the close. The book as held now is ABBV alone, and the row prices exactly that
+    expect(at(ledger(md({}, [{ rule: "trend_momentum", symbol: "ABBV", qty: 5, mark: 282 }])))?.by).toEqual({ ABBV: { qty: 5, price: 282, prevClose: 285.92 } });
     expect(at(ledger(md(), {}, "2026-11-18T20:59:00Z"))).toBeNull();
     expect(at(ledger(undefined))).toBeNull(); // before migration 0034, and old rows
     expect(at(ledger(md({ v: 2 })))).toBeNull();

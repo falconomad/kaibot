@@ -20,6 +20,7 @@ import { lazyPage } from "../components/lazyPage";
 import { homeView, pctPrecise } from "../lib/homeview";
 import { RunBadges } from "../profiles/RunBadges";
 import { useBook } from "../components/useBook";
+import { heldBook } from "../lib/book";
 import { noHoldings } from "../lib/startover";
 import { useMarks } from "../components/Marks";
 import { ExtendedPot, useExtended } from "../components/Extended";
@@ -69,7 +70,7 @@ export function Live() {
   if (stored) last.current = stored;
   const lines = bookQ.isLoading || series.isLoading;
   const asOf = stored ?? (lines ? last.current : null);
-  const useBookData = bookQ.data ?? asOf?.book ?? undefined;
+  const useBookData = heldBook(bookQ.data ?? asOf?.book ?? undefined, overview?.ledger);
   const seriesData = series.data ?? asOf?.series ?? undefined;
   // Stakeholder, 19 Nov 2026: between two closes the book is marked at the paper account's prices (lib/marks.ts),
   // asked for every 10 s while the market is open. The book itself keeps its 5-minute cache.

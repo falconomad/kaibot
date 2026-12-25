@@ -5,6 +5,7 @@
 import type { Run } from "./api";
 import type { Book } from "./book";
 import { bookTotals } from "./book";
+import { dateWord } from "./fmt";
 import { addDays, isTradingDay, sendFromMin } from "./nyse";
 import { NAME } from "../brand/brand";
 import type { Replaces } from "./runname";
@@ -33,7 +34,7 @@ export function holding(b: Book): Holding | null {
   const stocks = b.positions.filter((p) => p.qty > 0).length;
   const invested = b.invested ?? bookTotals(b).invested;
   if (b.session === null || (stocks === 0 && invested > 0)) return null;
-  return { stocks, invested, pot: b.equityReported ?? b.equity };
+  return { stocks, invested, pot: b.sold?.pot ?? b.equityReported ?? b.equity };
 }
 
 /** #1971: the book is the last booked close, not now. True once the rule's send window (15:50 ET) of a later trading day
@@ -48,12 +49,21 @@ export function tradedSince(session: string | null | undefined, now: Date): bool
   return false;
 }
 
+/** R5-APP-1: what was sold after the close that the book is of (lib/book.heldBook), in one sentence; null when nothing was. */
+export function soldSince(b: Book | null | undefined, now = new Date()): string | null {
+  if (!b?.sold) return null;
+  const { symbols: s, ts } = b.sold, et = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(d), day = et(new Date(ts));
+  const who = !b.positions.length ? "Every stock was" : s.length > 2 ? `${s.length} stocks were` : `${s.join(" and ")} ${s.length > 1 ? "were" : "was"}`;
+  return day === et(now) ? `${who} sold today; the result is booked after the close.` : `${who} sold on ${dateWord(day)}; the result shows once that day's close is booked.`;
+}
+
 /** The heading and line in place of an empty list of holdings (Home, Portfolio). "None" is said only of a booked close,
  *  and as of that close; a book that loads, failed, or has no close yet is not "nothing held". `live`: the run goes on. */
 export function noHoldings(b: Book | null | undefined, failed: boolean, live = true): { title: string; line: string } {
   if (!b) return { title: "Holdings", line: failed ? `${NAME} can't read the holdings right now.` : "Loading the holdings…" };
   if (b.session === null) return { title: "Holdings", line: `The stocks ${NAME} buys show here once this run's first close is booked.` };
   if (!holding(b)) return { title: "Holdings", line: `${NAME} can't read the holdings right now.` };
+  if (b.sold) return { title: "No stocks now", line: soldSince(b)! };
   return { title: "No stocks at the last close", line: live ? "Stocks bought since then show here once the next close is booked." : "" };
 }
 

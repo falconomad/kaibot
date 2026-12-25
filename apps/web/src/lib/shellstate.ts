@@ -8,7 +8,7 @@ import { type Limits, etToday, riskStatus, runEndedRed } from "./derive";
 import { meterLimits } from "./endline";
 import { endedByRestart } from "./haltend";
 import { haltCleared } from "./tradingstate";
-import { type Book, type SeriesPoint, bookChecks, potNow } from "./book";
+import { type Book, type SeriesPoint, bookChecks, heldBook, potNow } from "./book";
 import { engineClock } from "./engineclock";
 import { exitKinds } from "./engineevents";
 import { engineDetail, experimentsFrom, multiDayFrom } from "./experiment";
@@ -173,6 +173,7 @@ export function pageLink(x: { online: boolean; failed: boolean; error: unknown; 
  *  `failed`: the overview's last read failed. `heard`: what the health answer tells while there is no overview (fromHealth). */
 export function shellFacts({ run, o, heard, book, events, link, stored, failed }: { heard?: Known; run: Run; o: Overview | undefined; book: Book | null | undefined;
   events?: HealthEvent[]; link: PageLink; stored: boolean; failed: boolean }) {
+  book = heldBook(book, o?.ledger);
   // #1326: no answer because the request failed is not "checking" either: the engine's state is unknown here
   const known = o ?? heard;
   const chip: EngineChip = !known && failed && !link.offline

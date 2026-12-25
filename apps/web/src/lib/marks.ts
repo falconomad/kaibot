@@ -25,7 +25,7 @@
 import type { Overview, Run } from "./api";
 import type { Curve } from "./model";
 import { money } from "./fmt";
-import { type Book, type LiveMark, type PotNow, type SeriesPoint, potNow } from "./book";
+import { type Book, type LiveMark, type PotNow, type SeriesPoint, heldBook, parseMinuteBook, potNow } from "./book";
 
 /** Prices older than this are not live any more (three missed polls). */
 export const STALE_MS = 30_000;
@@ -111,16 +111,18 @@ export function homeLine(c: Curve[], p: Pick<PotNow, "pot"> & { fresh: Fresh | n
   const tail = curve.at(-1);
   const f = p?.fresh;
   if (p && f && f.kind !== "close") {
-    // the close the S&P 500 line ends at: the last point before today (today's own point is replaced below)
-    const close = tail?.session === today ? curve.at(-2) : tail;
-    const k = close && close.session < today ? spyFactor(spy, close.session, now) : null;
-    const base = tail?.session === today ? tail.spy : tail?.spy ?? start;
+    // the engine's row can be of an earlier day (lib/book potNow: everything was sold, and that day's close is not booked)
+    const day = f.kind === "engine" && etDay(f.at) < today ? etDay(f.at) : today;
+    // the close the S&P 500 line ends at: the last point before that day (its own point is replaced below)
+    const close = tail?.session === day ? curve.at(-2) : tail;
+    const k = close && close.session < day ? spyFactor(spy, close.session, now) : null;
+    const base = tail?.session === day ? tail.spy : tail?.spy ?? start;
     // #719: the matched line moves by the last close's invested share of SPY's move, under the same rule (k)
     const baseM = tail?.spyMatched;
     const same = k !== null && close!.spyMatched !== undefined ? close!.spyMatched * (1 + (close!.exposure ?? 0) * (k - 1)) : baseM;
-    const point: Curve = { session: today, pot: p.pot, spy: k !== null ? close!.spy * k : base, live: true, ...(k !== null ? {} : { spyClose: true }),
+    const point: Curve = { session: day, pot: p.pot, spy: k !== null ? close!.spy * k : base, live: day === today, ...(k !== null ? {} : { spyClose: true }),
       ...(same !== undefined ? { spyMatched: same } : {}), ...(close?.spyGap ? { spyGap: close.spyGap } : {}) };
-    if (tail?.session === today) curve[curve.length - 1] = point;
+    if (tail?.session === day) curve[curve.length - 1] = point;
     else curve.push(point);
     return { curve, end: point, spyAt: k !== null ? "live" : "close" };
   }
@@ -205,18 +207,7 @@ export function liveBook(book: Book | null | undefined, marks: Marks | null | un
 export interface PricedBook { by: Record<string, Mark>; pot: number }
 export interface EngineBook extends PricedBook { at: number }
 
-interface MinutePos { rule: string; symbol: string; qty: number; mark: number }
-/** `ledger.multi_day` -> its holdings, or null when it is absent, of another version, or not what the engine writes. */
-export function parseMinuteBook(raw: unknown): { settling: string[]; positions: MinutePos[] } | null {
-  const r = raw as { v?: unknown; settling?: unknown; positions?: unknown } | null;
-  if (!r || typeof r !== "object" || r.v !== 1 || !Array.isArray(r.positions) || !Array.isArray(r.settling)) return null;
-  const positions: MinutePos[] = [];
-  for (const p of r.positions.slice(0, 600) as ({ rule?: unknown; symbol?: unknown; qty?: unknown; mark?: unknown } | null)[]) {
-    if (!p || typeof p.rule !== "string" || typeof p.symbol !== "string" || !fin(p.qty) || !fin(p.mark) || p.mark <= 0) return null;
-    positions.push({ rule: p.rule, symbol: p.symbol, qty: p.qty, mark: p.mark });
-  }
-  return { settling: r.settling.filter((s): s is string => typeof s === "string"), positions };
-}
+export { parseMinuteBook };
 
 /** The book priced at the engine's minute marks, or null when they may not be used (see above). `prevClose` is the
  *  book's close mark, so a row's "today" is against the last close, as the pot's is. */
@@ -282,6 +273,7 @@ export function markOf(live: PricedBook | null | undefined, symbol: string): Liv
  *  The rows' figures and the pot then come from one source, as with `live`. */
 export function potLive(run: Pick<Run, "amount_usd">, o: Pick<Overview, "daily" | "ledger" | "today"> | undefined, book?: Book | null,
   series?: SeriesPoint[] | null, marks?: Marks | null, now = new Date()): PotNow & { live: LiveBook | null; engine: EngineBook | null; fresh: Fresh | null } {
+  book = heldBook(book, o?.ledger); // R5-APP-1: before the live prices, whose list is the last close's too
   const live = liveBook(book, marks, o, now.getTime());
   if (live) return { pot: live.pot, dayPnl: live.dayPnl, dayPct: live.dayPct, dayLabel: "today", today: true, positions: {}, source: "book", from: null,
     live, engine: null, fresh: { kind: "live", at: live.streamAt ?? live.at } };

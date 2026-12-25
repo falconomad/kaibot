@@ -164,7 +164,7 @@ export function nextClose(orders: NextOrder[], extra: Unfilled[] = [], today?: s
     rows: [...rows, ...extra.map((u) => ({ key: `u-${u.rule}-${u.symbol}-${u.ts}`, symbol: u.symbol, line: unfilledLine(u), tag: "not filled", tone: "canceled" }))] };
 }
 
-/** The line under the page's title: how many, how much, what share of the pot. Split where the web's figure ticks. */
+/** `paper`: the count is of the last booked close. The line under the page's title: how many, how much, what share of the pot. Split where the web's figure ticks. */
 export const countWords = (n: number, paper: boolean) => `${n} open${n || !paper ? "" : " at the last close"}`;
 /** The pot bar's filter on cash. */
 export const cashLine = (cash: number) => `Cash: ${money(Math.max(0, cash))} kept aside, no stock.`;

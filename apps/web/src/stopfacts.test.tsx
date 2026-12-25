@@ -22,8 +22,8 @@ import { JournalSteps } from "./components/TradingState";
 import type { Health as HealthResp, Heartbeat, Overview } from "./lib/api";
 import { type Book, parseBook } from "./lib/book";
 import { nextAction } from "./lib/nextaction";
-import { FAILSAFE_TEXT, FAILSAFE_NONE, UNKNOWN_STOPS, allByDesign, anyStop, endLine, holdingsLine, keepsStops, salesLine,
-  stopFacts, stopSection } from "./lib/stopfacts";
+import { UNKNOWN_STOPS, allByDesign, anyStop, holdingsLine, keepsStops, salesLine, stopFacts } from "./lib/stopfacts";
+import { FAILSAFE_TEXT, FAILSAFE_NONE, endLine, stopSection } from "./lib/stopwords";
 import { Health, SAFETY_NET_TEXT, WATCHDOG_TEXT } from "./pages/Safety";
 import { HowItDecides } from "./pages/HowItDecides";
 import { steps } from "./lib/helpwords";
@@ -356,6 +356,7 @@ describe("no screen writes a stop order as a fixed fact", () => {
   const ALLOWED: Record<string, RegExp[]> = {
     // the one place the conditional sentences are written, each behind the stop state that makes it true
     "./lib/stopfacts.ts": CLAIMS,
+    "./lib/stopwords.ts": CLAIMS, // its second half, apart from the first load
     // a DAY position's own sheet (its stop and target are bracket orders at the broker, shown with their prices), and
     // the holding sheet's row label, whose value is the stop's state ("none by design" for a list rule)
     "./pages/Positions.tsx": [/\bstops? at the broker\b/i, /\bstop and target rest\b/i],
@@ -368,7 +369,7 @@ describe("no screen writes a stop order as a fixed fact", () => {
 
   it("reads the app's own files", () => {
     expect(Object.keys(files).length).toBeGreaterThan(100);
-    for (const f of ["./pages/HowItDecides.tsx", "./lib/helpwords.ts", "./components/StatusRows.tsx", "./components/Shell.tsx", "./pages/Safety.tsx", "./lib/stopfacts.ts"]) expect(files[f], f).toBeTypeOf("string");
+    for (const f of ["./pages/HowItDecides.tsx", "./lib/helpwords.ts", "./components/StatusRows.tsx", "./components/Shell.tsx", "./pages/Safety.tsx", "./lib/stopfacts.ts", "./lib/stopwords.ts"]) expect(files[f], f).toBeTypeOf("string");
   });
   it("only lib/stopfacts.ts (and the listed, true exceptions) holds a sentence about a holding's stop order", () => {
     const found: string[] = [];

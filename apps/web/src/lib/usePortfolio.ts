@@ -3,7 +3,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { type Overview, type Run, api } from "./api";
-import { holdingView } from "./book";
+import { heldBook, holdingView } from "./book";
 import { buyState, carriesFrom } from "./carry";
 import { exitKinds, unfilledFrom } from "./engineevents";
 import { engineDetail, experimentsOf, findExperiment, multiDayFrom } from "./experiment";
@@ -13,8 +13,8 @@ import { type Plan, type Sold, bookLine, parsePlan, parseSold } from "./multiday
 import { planNotes } from "./planlate";
 import { carriedToday, carryHold, currentPlans, sessionDate } from "./plantoday";
 import { poll } from "./poll";
-import { type NextOrder, type Open, SOLD_PAGE, TRADES_PAGE, bookCaps, limitsLine } from "./portfolioview";
-import { holding, noHoldings } from "./startover";
+import { type NextOrder, type Open, SOLD_PAGE, TRADES_PAGE, bookCaps, countWords, limitsLine } from "./portfolioview";
+import { holding, noHoldings, soldSince } from "./startover";
 import { useBook } from "./useBook";
 import { useExtended } from "./useExtended";
 import { useMarks } from "./useMarks";
@@ -22,14 +22,13 @@ import { useRunProfile } from "../profiles/runs";
 
 /** `tab`: the segment on screen; `page`: the page of closed trades. */
 export function usePortfolio(run: Run, overview: Overview | undefined, tab: "open" | "closed", page: number) {
-  const { book } = useBook(run);
+  const { book } = useBook(run), b = heldBook(book.data, overview?.ledger);
   const mk = useMarks(run, overview);
   // #1070: outside the regular session, each holding's latest extended-hours price on its own line
-  const ext = useExtended(run, book.data);
+  const ext = useExtended(run, b);
   const closed = useQuery({ queryKey: ["trades", run.id, page], queryFn: () => api.trades(run.id, TRADES_PAGE, page * TRADES_PAGE), placeholderData: keepPreviousData,
     enabled: tab === "closed" || run.kind === "replay" });
   const exps = experimentsOf(overview?.heartbeat);
-  const b = book.data;
   // #229 (PR #247): the next close's plan, the book's stop line, and the sold holdings. Absent until 0020 and the
   // engine code are live: then nothing new shows.
   const paper = run.kind === "paper";
@@ -100,5 +99,6 @@ export function usePortfolio(run: Run, overview: Overview | undefined, tab: "ope
   const sectorLimit = caps?.sectorPct !== undefined && caps.sectorPct < 100 ? caps.sectorPct : null, limits = b?.session ? limitsLine(b, caps) : null;
   const markNow = (symbol: string) => markOf(live?.live ?? live?.engine, symbol);
   return { paper, book, b, mk, ext, closed, exps, current, soldQ, sold, soldLimit, moreSold: () => setSoldLimit((n) => n + SOLD_PAGE), line, today, unmatched, hold, notes, orders, exits, live, open, from,
-    invested, pot, multiRule, expHeld, closedRows, showClosed, countKnown, none, fresh, markNow, sectorLimit, limits };
+    invested, pot, multiRule, expHeld, closedRows, showClosed, countKnown, count: countWords(open.length, paper && !b?.sold),
+    /** R5-APP-1: what was sold since the last close, where the list in its place does not say it */ soldNote: showClosed || open.length ? soldSince(b) : null, none, fresh, markNow, sectorLimit, limits };
 }

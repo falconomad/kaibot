@@ -41,7 +41,7 @@ import { FreshNote } from "../components/Fresh";
 import { carryHoldText} from "../lib/plantoday";
 import { type HoldingRow, type SortDir, type SortKey, nearestSell, sectorName, sellShort, sortRows, totals, weightText } from "../lib/holdings";
 import { useLayout } from "../lib/useLayout";
-import { DAY_STOPS, NO_TRADES, cashLine, ruleAndPrices, soldLine, soldNewest, type NextOrder, type Open, PHONE_SORTS, type PhoneSort, SOLD_PAGE, TRADES_PAGE, countWords, holdingFacts, nextClose, openKey, openRowWords, pagerText, pctOf, phoneOrder, secOf, dayListHidden, stopWords } from "../lib/portfolioview";
+import { DAY_STOPS, NO_TRADES, cashLine, ruleAndPrices, soldLine, soldNewest, type NextOrder, type Open, PHONE_SORTS, type PhoneSort, SOLD_PAGE, TRADES_PAGE, holdingFacts, nextClose, openKey, openRowWords, pagerText, pctOf, phoneOrder, secOf, dayListHidden, stopWords } from "../lib/portfolioview";
 import { HOLDING_STOP } from "../lib/stopfacts";
 import { byDay, closedDay, closedWhy, experimentNotes, paidAndNow, stockName, worthWords } from "../lib/portfolioview";
 import { usePortfolio } from "../lib/usePortfolio";
@@ -58,8 +58,8 @@ export function Positions() {
   // S7-19 (#1659): the phone rows' order (the desktop table sorts by its own column headers)
   const [order, setOrder] = useState<PhoneSort>("value");
   const [only, setOnly] = useState<string | null>(null);
-  const { paper, book, b, mk, ext, closed, exps, current, soldQ, sold, soldLimit, moreSold, line, today, unmatched, hold, notes, orders, exits, open, from,
-    invested, pot, multiRule, expHeld, closedRows, showClosed, countKnown, none, fresh, markNow, sectorLimit, limits } = usePortfolio(run, overview, tab, page);
+  const { book, b, mk, ext, closed, exps, current, soldQ, sold, soldLimit, moreSold, line, today, unmatched, hold, notes, orders, exits, open, from,
+    invested, pot, multiRule, expHeld, closedRows, showClosed, countKnown, count, soldNote, none, fresh, markNow, sectorLimit, limits } = usePortfolio(run, overview, tab, page);
   const openRef = useRef(open);
   openRef.current = open;
   const openSheet = useCallback((key: string) => { const o = openRef.current.find((x) => openKey(x) === key); if (o) setSheet(o); }, []);
@@ -108,11 +108,12 @@ export function Positions() {
       <section aria-labelledby="pos-h" className="pos-head">
         <h1 id="pos-h" className="page-title">Portfolio</h1>
         {/* #359: no count while the book loads or failed (a "0 open" there reads as data); a space keeps the line's height */}
-        <p className="muted num" style={{ margin: 0 }}>{countKnown ? <>{countWords(open.length, paper)}{open.length ? <> · <Tick value={invested} from={from} className="tk-in">{money(invested)}</Tick> invested</> : ""}
+        <p className="muted num" style={{ margin: 0 }}>{countKnown ? <>{count}{open.length ? <> · <Tick value={invested} from={from} className="tk-in">{money(invested)}</Tick> invested</> : ""}
           </> : "\u00a0"}</p>
         {/* the tabs stand in the same place on all three pages; what can come and go is under them */}
         <PortfolioSeg at={showClosed ? "closed" : "open"} />
         <RunBadges run={run} />
+        {soldNote && <p className="muted" style={{ margin: 0 }}>{soldNote}</p>}
         {open.some((o) => o.kind === "book") && <FreshNote f={fresh} what="Holdings" />}
         {!showClosed && open.some((o) => o.kind === "book") && <ExtendedPot v={ext} />}
         {line && <p className={`muted num ${line.ended ? "loss" : ""}`} style={{ margin: 0 }} title={`peak ${money(line.peak)}, now ${money(line.equity)}`}>{lineText(line)}</p>}
@@ -155,7 +156,7 @@ export function Positions() {
                   <StockRow key={t.id} symbol={t.symbol} name={stockName(t.symbol)} onPress={() => setSheet(t)} sub={<>{ruleName(t.strategy)}{x && <Flask text={experimentTag(x)} />} · {closedWhy(t)}</>}
                     end={<><Change v={t.pnl_usd}>{signedMoney(t.pnl_usd)}</Change><small>{R(t.pnl_usd, t.risk_usd)}</small></>} />); })}</ListCard></section>))}
             <ExpNotes notes={experimentNotes(closedRows.map((t) => t.strategy), exps)} /></>
-          ) : <Empty>{NO_TRADES}</Empty>}
+          ) : soldNote ? null : <Empty>{NO_TRADES}</Empty>}
           {(page > 0 || closed.data.total > TRADES_PAGE) && <nav aria-label="Pages" className="pager">
             <button disabled={page === 0} onClick={() => setPage(page - 1)}>Newer</button>
             <span className="num muted" aria-live="polite">{pagerText(closedRows.length === closed.data.rows.length, closed.data.total, page)}</span>

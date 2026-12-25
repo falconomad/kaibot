@@ -10,7 +10,8 @@ import { serverNow } from "../lib/serverclock";
 import { refusedBy } from "../lib/writes";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { api, type Level } from "../lib/api";
+import { api, type Level, type Overview } from "../lib/api";
+import { heldBook } from "../lib/book";
 import { lastingKeys } from "../lib/intentkey";
 import { holding, pendingNewRun, replacesOf, runInProgress } from "../lib/startover";
 import { PK, profilesRpc } from "./rpc";
@@ -85,7 +86,7 @@ export function useProfileStart(whenDone: () => void) {
   /** the list answered: only then "no run in progress" is true, and a main run sells nothing */
   const runsKnown = !!runs.data && !runs.isError, replaces = replacesOf(runs.data, runs.isError);
   const book = useQuery({ queryKey: ["book", current?.id], queryFn: () => api.book(current!.id), enabled: !!current, retry: false });
-  const held = book.data ? holding(book.data) : null;
+  const held = book.data ? holding(heldBook(book.data, qc.getQueryData<Overview>(["overview", current?.id])?.ledger)) : null;
   const health = useQuery({ queryKey: ["health"], queryFn: api.health, retry: false, staleTime: 60_000 });
   const waiting = pendingNewRun(health.data?.pending_commands);
   const keys = lastingKeys; // the same start keeps its key when the page was left before an answer came

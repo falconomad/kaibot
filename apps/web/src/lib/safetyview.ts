@@ -19,7 +19,8 @@ import { date, nextAction, obj, rhythmOf } from "./nextaction";
 import { reconLine, reconcileFrom, unreadIn } from "./reconcile";
 import { budgetText } from "./roomview";
 import { type CheckState, accountCheck, guardCheck, stopsCheck } from "./safetychecks";
-import { type StopFacts, endLine, holdingsLine } from "./stopfacts";
+import { type StopFacts, holdingsLine } from "./stopfacts";
+import { endLine } from "./stopwords";
 import { decisionHead, decisionText } from "./nextdecision";
 
 /** An age in words, for this page only (the dashboard shows no ages: stakeholder, 23 Nov 2026). Kept out of

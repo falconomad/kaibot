@@ -38,6 +38,8 @@ export interface Book {
   gross: number | null; overnight: number | null;
   byRule: { rule: string; value: number; share: number }[];
   positions: BookPosition[];
+  /** R5-APP-1 (heldBook): what the engine sold after this close. `pot`: the pot then, once nothing is held */
+  sold?: { symbols: string[]; ts: string; pot: number | null };
   reconciled: { ok: boolean; ts: string | null; cashDiff: number | null; diffs: { symbol: string; ledger: number | null; broker: number | null }[] } | null;
 }
 /** `exposure` (#719): the share of the pot invested at that close, kb_equity_series `gross` (invested / the venue's
@@ -50,6 +52,7 @@ const num = (v: unknown): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 const str = (v: unknown, max = 40) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
+const fin = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const STOP_STATES = ["resting", "missing", "re-arming"] as const;
 
 export function parseBook(raw: unknown, runId = 0): Book {
@@ -84,6 +87,34 @@ export function parseBook(raw: unknown, runId = 0): Book {
     reconciled: rec && typeof rec.ok === "boolean"
       ? { ok: rec.ok, ts: str(rec.ts), cashDiff: num(rec.cash_diff), diffs: diffs.filter((d) => d.ledger !== d.broker) } : null,
   };
+}
+
+interface MinutePos { rule: string; symbol: string; qty: number; mark: number }
+/** `ledger.multi_day` -> its holdings, or null when it is absent, of another version, or not what the engine writes. */
+export function parseMinuteBook(raw: unknown): { settling: string[]; positions: MinutePos[] } | null {
+  const r = raw as { v?: unknown; settling?: unknown; positions?: unknown } | null;
+  if (!r || typeof r !== "object" || r.v !== 1 || !Array.isArray(r.positions) || !Array.isArray(r.settling)) return null;
+  const positions: MinutePos[] = [];
+  for (const p of r.positions.slice(0, 600) as ({ rule?: unknown; symbol?: unknown; qty?: unknown; mark?: unknown } | null)[]) {
+    if (!p || typeof p.rule !== "string" || typeof p.symbol !== "string" || !fin(p.qty) || !fin(p.mark) || p.mark <= 0) return null;
+    positions.push({ rule: p.rule, symbol: p.symbol, qty: p.qty, mark: p.mark });
+  }
+  return { settling: r.settling.filter((s): s is string => typeof s === "string"), positions };
+}
+
+/** R5-APP-1: the book as held now. kb_book is the last booked close; the engine's minute row (kb_overview `ledger`), once it
+ *  is of a later day, lists what the run still holds. What it lists no more was sold since: it is left out here, and `sold`
+ *  names it. What was bought since stays out until its close is booked, as before. Every page's holdings, and the pot, go
+ *  through this; what is worked out of closes alone (Results, Activity's plans) reads the book itself. */
+export function heldBook<T extends Book | null | undefined>(b: T, l: Overview["ledger"] | undefined): T {
+  const m = b?.session && l && b.positions.length && etDay(new Date(l.ts)) > b.session ? parseMinuteBook(l.multi_day) : null;
+  if (!b || !l || !m) return b;
+  const held = (p: BookPosition) => m.positions.some((x) => x.rule === p.rule && x.symbol === p.symbol && x.qty > 0);
+  const positions = b.positions.filter(held), gone = b.positions.filter((p) => !held(p));
+  if (!gone.length) return b;
+  const usd = gone.reduce((a, p) => a + p.qty * p.mark, 0), none = !positions.length;
+  return { ...b, positions, invested: none ? 0 : b.invested === null ? null : b.invested - usd, cash: b.cash === null ? null : b.cash + usd,
+    sold: { symbols: gone.map((p) => p.symbol), ts: l.ts, pot: none ? Math.min(l.equity_venue, l.equity_shadow) : null } };
 }
 
 export function parseSeries(raw: unknown): SeriesPoint[] {
@@ -234,8 +265,11 @@ export function potNow(run: Pick<Run, "amount_usd">, o: Pick<Overview, "daily" |
   const before = run.amount_usd + daily.filter((d) => d.session < today).reduce((a, d) => a + d.pnl, 0);
   const closedAll = run.amount_usd + daily.reduce((a, d) => a + d.pnl, 0);
   const l = o?.ledger;
-  const fresh = !!l && etDay(new Date(l.ts)) === today;
-  const positions = fresh ? l!.positions : {};
+  book = heldBook(book, l);
+  const day = l ? etDay(new Date(l.ts)) : today, isNow = day === today;
+  // R5-APP-1: once everything is sold the pot is cash: the row stands until its day's close is booked, also after its day
+  const fresh = !!l && (isNow || typeof book?.sold?.pot === "number");
+  const positions = fresh && isNow ? l!.positions : {};
   const ledgerPot = fresh ? Math.min(l!.equity_venue, l!.equity_shadow) : closedAll;
   const close = book?.session ? book.equityReported ?? book.equity : null;
   if (close === null || close === undefined || !book?.session) {
@@ -248,7 +282,7 @@ export function potNow(run: Pick<Run, "amount_usd">, o: Pick<Overview, "daily" |
     // in the session: the engine's minute ledger is the whole run marked live (its start equity is the last ledger
     // close, multi-day sleeves at the latest price: engine/core.py equity_now), so today = it less the last close
     const d = ledgerPot - close;
-    return { pot: ledgerPot, dayPnl: d, dayPct: close ? (d / close) * 100 : 0, dayLabel: "today", today: true, positions, source: "book",
+    return { pot: ledgerPot, dayPnl: d, dayPct: close ? (d / close) * 100 : 0, dayLabel: isNow ? "today" : `on ${sessionDay(day)}`, today: isNow, positions, source: "book",
       from: { kind: "engine", ts: l!.ts } };
   }
   const prior = (series ?? []).filter((p) => p.session < book.session!).at(-1)?.closeEquity ?? book.prevClose ?? run.amount_usd;
