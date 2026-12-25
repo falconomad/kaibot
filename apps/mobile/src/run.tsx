@@ -63,7 +63,7 @@ export function RunProvider({ children, on = true, snapshot = null }: { children
   const wanted = useSyncExternalStore(listen, () => asked), named = wanted && !runs.isPlaceholderData ? runAsked(wanted, all) : null, askAgain = runs.refetch;
   useEffect(() => {
     if (!named) { if (wanted && on) void askAgain(); return; } // a run newer than the list
-    setPicked(named.id);
+    setPicked(named.id); // eslint-disable-line react-hooks/set-state-in-effect -- the run a notification names, once the list has it
     if (named.id === null) try { localStorage.removeItem(RUN_KEY); } catch { /* the pick lasts this visit */ }
     ask("");
   }, [wanted, named?.id, named?.said, on, askAgain]); // eslint-disable-line react-hooks/exhaustive-deps
