@@ -6,6 +6,7 @@ import { NAME } from "../brand/brand";
 import { mayHaveArrived, refusal } from "../lib/errorwords";
 import { keyUsed, runRefused } from "../lib/runname";
 import { whyRefused } from "../lib/runrefusal";
+import { serverNow } from "../lib/serverclock";
 import { refusedBy } from "../lib/writes";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -66,6 +67,11 @@ export function useWhileOpen<A extends unknown[]>(go: (...a: A) => void) {
   useEffect(() => { open.current = true; return () => { open.current = false; }; }, []);
   return (...a: A) => { if (open.current) now.current(...a); };
 }
+
+/** A main run sent from here ({@link SentRun}), for the page that says so while there is no run yet (useFirstRun.ts). */
+export const SENT_KEY = ["newRunSent"];
+/** `ts` on the server's clock, for words; `at` on this device's, against the answers' times */
+export interface SentRun { ts: string; at: number }
 
 /** The starts whose answer never came. Outside the page, like `lastingKeys`: leaving the page does not settle them. */
 const unanswered = new Set<string>();
@@ -141,6 +147,7 @@ export function useProfileStart(whenDone: () => void) {
       const intent = { kind: v.kind, settings: onlyAllowed(v.kind, v.settings), amount: v.amount, profile: v.profileId ?? null } as Record<string, unknown>;
       unanswered.delete(JSON.stringify([v.role, intent]));
       keys.done("new_run", intent); keys.done("profile_save", { ...intent, role: v.role }); keys.done("side_start", intent);
+      if (v.role === "main") qc.setQueryData<SentRun>(SENT_KEY, { ts: new Date(serverNow()).toISOString(), at: Date.now() });
       void qc.invalidateQueries();
       onDone();
     },
@@ -149,7 +156,7 @@ export function useProfileStart(whenDone: () => void) {
   /** Start a saved profile (main: kb_new_run with p_profile; side: kb_side_run_start). Save it, nets off confirmed with
    *  "turn off", through kb_profile_save first: kb_new_run takes no confirmation. */
   const startSaved = (profileId: number, kind: ProfileKind, role: RunRole) => { if (amount !== null) start.mutate({ kind, settings: {}, amount, role, profileId }); };
-  return { startSaved, caps, runs, runsKnown, current, book, held, unread, waiting, amount, setAmount, start,
+  return { startSaved, caps, runs, runsKnown, current, book, held, unread, health, waiting, amount, setAmount, start,
     /** the profiles API answered: every kind may be chosen */
     profilesLive: !!caps.data, sideLive: sideRunsLive(caps.data) };
 }
