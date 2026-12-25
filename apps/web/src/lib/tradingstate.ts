@@ -123,6 +123,9 @@ export function tradingState(...a: Parameters<typeof stateNow>): TradingState {
   return { ...make("heads_up", s.reason === NOTHING_BLOCKS || s.reason === "market closed" ? waits : `${s.kind === "not_running" ? "not running · " : ""}${s.reason}; ${waits}`, "warn"), waits };
 }
 
+/** R5-APP-2: a long reason for one line: whole sentences or parts of one, never cut in the middle. */
+const cut = (s: string) => (s.length > 80 ? /^.{0,79}(?=[;.,] )/.exec(s)?.[0] ?? `${s.slice(0, 79)}…` : s);
+
 /** `now`: the server's clock (lib/serverclock.ts, W-12), never the device's alone. `online`: the device has a
  *  connection (navigator.onLine); without one every figure on screen is the last answer, so the line says so first. */
 function stateNow(run: Run, o: Pick<Overview, "heartbeat" | "pending_commands" | "halts_today"> | undefined,
@@ -147,7 +150,7 @@ function stateNow(run: Run, o: Pick<Overview, "heartbeat" | "pending_commands" |
 
   if (!["scheduled", "running", "paused"].includes(run.status)) {
     const why = run.end_reason?.trim();
-    return make("stopped", !why ? "the run has ended" : /by user/i.test(why) ? "stopped by you" : why.slice(0, 80), "calm");
+    return make("stopped", !why ? "the run has ended" : /by user/i.test(why) ? "stopped by you" : cut(why), "calm");
   }
 
   const age = (now - t(beat?.ts)) / 1000;
@@ -178,7 +181,7 @@ function stateNow(run: Run, o: Pick<Overview, "heartbeat" | "pending_commands" |
   // A `three_stops` halt is what paused the run: on a paused run rule 9 says it ("paused after three daily stops").
   // W4-04 (#1187): or the engine restarted after it and reports itself active with nothing blocking
   const open = halts.filter((h) => !haltCleared(h, events) && !endedByRestart(h, events, beat) && !(h.kind === "watchdog" && t(beat.ts) > t(h.ts)) && !(paused && h.kind === "three_stops"));
-  if (open.length) return { ...make("selling_only", `halt: ${haltText(open[0]).slice(0, 80)}`, "red", true), halt: open[0] };
+  if (open.length) return { ...make("selling_only", `halt: ${cut(haltText(open[0]))}`, "red", true), halt: open[0] };
   if (d.halted === true && !(paused && halts.some((h) => h.kind === "three_stops")))
     return make("selling_only", "halt: daily stop reached", "red", true);
   if (d.account_clean === false) return make("selling_only", `account holds positions or orders ${NAME} didn't place`, "red", true);

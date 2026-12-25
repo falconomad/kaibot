@@ -7,16 +7,23 @@ import type { Overview } from "./lib/api";
 import { heldBook, parseBook, parseSeries } from "./lib/book";
 import { liveBook } from "./lib/marks";
 import { runDay } from "./lib/runday";
+import { heroFacts } from "./lib/safetycards";
 import { shellFacts } from "./lib/shellstate";
 import { holding, soldSince } from "./lib/startover";
 import { holdingsLine } from "./lib/stopfacts";
 import { Live, loadLow } from "./pages/Home";
 import { Positions } from "./pages/Positions";
+import { Rules } from "./pages/Rules";
+import { SavedRule } from "./profiles/builder/SavedRule";
+import builderCaps from "../../mobile/tools/shots/builder_caps.json";
 import { ctxFor, emptyOverview, paperRun } from "./pages/testkit";
+import { tradingLine, tradingState } from "./lib/tradingstate";
 
-vi.mock("./lib/api", async () => import("./pages/testkit-api"));
+const db = vi.hoisted(() => ({ answers: {} as Record<string, unknown> }));
+vi.mock("./lib/api", async () => ({ ...(await import("./pages/testkit-api")), optionalRpc: async (fn: string) => db.answers[fn] ?? null }));
+vi.mock("./lib/rulesRpc", () => ({ rulesRpc: { rules: async () => ({ rules: [], budget: null, menu: null, lists: [], max_rules: 50 }), tickerLists: async () => null } }));
 const page = () => (document.body.textContent ?? "").replace(/\s+/g, " ");
-beforeEach(() => { reducedMotionOn(); localStorage.clear(); });
+beforeEach(() => { reducedMotionOn(); localStorage.clear(); db.answers = {}; });
 afterEach(async () => { await unmount(); vi.useRealTimers(); });
 const at = (iso: string) => vi.useFakeTimers({ toFake: ["Date"], now: new Date(iso) });
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
@@ -73,4 +80,45 @@ it("R5-APP-1: the book stands as it is without a newer row of the engine, or one
   expect(holding(sold)).toEqual({ stocks: 0, invested: 0, pot: 10_003.3 });
   expect(soldSince(heldBook(BOOK, row(["V"])))).toBe("4 stocks were sold today; the result is booked after the close.");
   expect(soldSince(heldBook(BOOK, row(["V", "KO", "AMZN"])))).toBe("NVDA and GOOGL were sold today; the result is booked after the close.");
+});
+
+// the auditor's run (round 5, e-kill and e-after): a run that ends at 5% below its peak, and the line was hit on Wed 16 Dec
+const KILLED = "Experiment ended: the pot fell 7.7% from its peak (stop line 5%); its shares are sold and the rule buys nothing more";
+const ON = run({ status: "running", ended_on: null, end_reason: null });
+const overLine = (ts: string, more: object = {}): Overview => ({ ...emptyOverview(ON), ledger: row([], 9071.86, ts), heartbeat: [{ process: "engine", ts, detail: { state: "managing", lease: "ok", account_clean: true, trading_state: "active", entry_block: null, entry_block_why: null,
+  multi_day: { book: "ended", rules: {}, book_line: { run_id: 7, equity: 9071.86, peak: 9828.6, drawdown_pct: 7.7, end_pct: 5, ended: true } } } }], ...more } as unknown as Overview);
+const EMPTY = { ...BOOK, positions: [], session: "2026-12-16", invested: 0, cash: 9071.86, equity: 9071.86, equityReported: 9071.86 } as typeof BOOK;
+
+it("R5-APP-2: the reason in the header and on Safety is never cut inside a sentence", () => {
+  const now = Date.parse("2026-12-16T16:16:00Z"), o = overLine("2026-12-16T16:15:55Z", { halts_today: [{ ts: "2026-12-16T15:31:00Z", kind: "book_drawdown", reason: "book drawdown 7.7% from the peak, at the book end of 5%", run_id: 7, payload: null }] });
+  expect(tradingLine(tradingState(ON, o, undefined, now))).toBe("Selling only \u2014 halt: Experiment ended: the pot fell 7.7% from its peak (stop line 5%)");
+  expect(tradingState({ ...ON, status: "ended", end_reason: KILLED }, o, undefined, now).reason).toBe("Experiment ended: the pot fell 7.7% from its peak (stop line 5%)");
+  expect(tradingState({ ...ON, status: "ended", end_reason: "x".repeat(200) }, o, undefined, now).reason).toBe(`${"x".repeat(79)}\u2026`);
+});
+
+it("R5-APP-2: after the end line was passed nothing is \"close to\" it, no stock is promised, no decision is awaited", async () => {
+  at("2026-12-17T17:31:00Z");
+  const o = overLine("2026-12-17T17:30:50Z"), f = shellFacts({ run: ON, o, book: EMPTY, link, stored: false, failed: false });
+  expect(f.risk.items).toEqual(["The pot passed its end line (5% below its peak): kaibo buys again only in a new run"]); expect(f.risk.severity).toBe("warn");
+  const gone = structuredClone(o); (gone.heartbeat[0].detail as { multi_day: object }).multi_day = { ...(gone.heartbeat[0].detail as { multi_day: object }).multi_day, retired: ["trend_momentum"] }; // the level's own line: no new run switches the rule on again
+  expect(shellFacts({ run: ON, o: gone, book: EMPTY, link, stored: false, failed: false }).risk.items).toEqual(["The pot passed its end line (5% below its peak): kaibo buys nothing more in this run"]);
+  expect(heroFacts({ run: ON, chip: f.chip, beat: o.heartbeat[0], lost: false, tone: "green" })[1].value).toBe("None");
+  const seeds = [{ key: ["book", 7], data: EMPTY }, { key: ["equity_series", 7], data: SERIES }, { key: ["trades", 7, 0], data: { rows: [], total: 0 } }, { key: ["md-sold", 7, 50], data: { rows: [] } }];
+  await loadLow();
+  await mount(<Live />, { ctx: ctxFor(ON, { overview: o }), seeds }); await settle();
+  expect(page()).toContain("No stocks at the last close"); expect(page()).not.toContain("Stocks bought since then");
+  await mount(<Positions />, { ctx: ctxFor(ON, { overview: o }), path: "/positions", route: "/positions", seeds }); await settle();
+  expect(page()).toContain("kaibo ended this rule."); expect(page()).not.toContain("Stocks bought since then");
+});
+
+it("R5-APP-2: Rules and the rule's own page say that it ended", async () => {
+  const mine = { id: 2, name: "Short leash", kind: "custom", version: 1, active_run_id: 7, nets_off: [], market_filter_off: false, settings: {}, effective: { level: "balanced" }, created_at: "2026-12-04T17:00:00Z", updated_at: "2026-12-04T17:00:00Z", versions: [] };
+  db.answers = { kb_profile_list: [mine], kb_profile_get: mine, kb_profile_capabilities: builderCaps, kb_side_run_list: [], kb_profile_trials: [] };
+  const o = overLine(new Date().toISOString());
+  await mount(<Rules />, { ctx: ctxFor(ON, { overview: o }) }); await settle(); await settle();
+  expect(page()).toContain("Ended at its end line · version 1"); expect(page()).not.toContain("Running on paper");
+  await mount(<Rules />, { ctx: ctxFor(run({ id: 5 }), { overview: o }) }); await settle(); await settle(); // an older run on the screen
+  expect(document.querySelector('[aria-label="Current rule"]')?.textContent).toMatch(/^Ended/);
+  await mount(<SavedRule />, { ctx: ctxFor(ON, { overview: o }), path: "/profiles/custom/2", route: "/profiles/custom/:id" }); await settle(); await settle();
+  expect(page()).toContain("Ended at its end line · version 1"); expect(page()).not.toContain("Running on paper");
 });

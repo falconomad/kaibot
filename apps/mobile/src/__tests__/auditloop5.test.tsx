@@ -1,10 +1,14 @@
 // Audit loop, round 5, on the phones (the web's: apps/web/src/auditloop5.dom.test.tsx).
 import { screen } from "@testing-library/react-native";
 import { parseBook, parseSeries } from "@kaibot/shared/book";
+import builderCaps from "../../tools/shots/builder_caps.json";
+import { SavedRuleScreen } from "../builder/SavedRuleScreen";
 import { HomeScreen } from "../home/HomeScreen";
 import { PortfolioScreen } from "../portfolio/PortfolioScreen";
+import { RulesScreen } from "../rules/RulesScreen";
 import { RUN, overview } from "../testkit/fixtures";
 import { draw, makeFrame } from "../testkit/render";
+import { optionalRpc } from "../webapi";
 
 const { __route } = jest.requireMock("expo-router");
 jest.mock("../webapi", () => { const never = jest.fn(() => new Promise(() => {})); return { api: new Proxy({ health: jest.fn() } as Record<string, unknown>, { get: (o, k: string) => o[k] ?? never }), optionalRpc: jest.fn(async () => null) }; });
@@ -38,4 +42,26 @@ test.each([["the same day", "2026-12-17T17:31:00Z", "sold today; the result is b
   await open.unmount(); __route.params = { show: "closed" };
   await draw(<PortfolioScreen />, { frame: makeFrame(o, OVER), seeds });
   expect(screen.getByText(`Every stock was ${words}`)).toBeTruthy(); expect(screen.queryByText(/^No trades in this run yet/)).toBeNull();
+});
+
+// the auditor's run (round 5, e-after): a run that ends at 5% below its peak; the line was hit the day before
+test("R5-APP-2: after the pot's end line ended the run, no page says \"close to\" it, that the rule runs, or that stocks are to come", async () => {
+  const on = { ...RUN, amount_usd: 10_000, status: "running" } as typeof RUN, empty = { ...BOOK, positions: [], invested: 0, cash: 9071.86, equity: 9071.86, equityReported: 9071.86 } as typeof BOOK;
+  const ended = { ...o, run: on, ledger: null, heartbeat: [{ process: "engine", ts: new Date().toISOString(), detail: { state: "managing", lease: "ok", account_clean: true, trading_state: "active", entry_block: null, entry_block_why: null,
+    multi_day: { book: "ended", rules: {}, book_line: { run_id: on.id, equity: 9071.86, peak: 9828.6, drawdown_pct: 7.7, end_pct: 5, ended: true } } } }] } as unknown as ReturnType<typeof overview>;
+  const frame = makeFrame(ended, on), s = [{ key: ["book", on.id], data: empty }, ...seeds.slice(1)];
+  const mine = { id: 2, name: "Short leash", kind: "custom", version: 1, active_run_id: on.id, nets_off: [], market_filter_off: false, settings: {}, effective: { level: "balanced" }, created_at: "2026-12-04T17:00:00Z", updated_at: "2026-12-04T17:00:00Z", versions: [] };
+  (optionalRpc as jest.Mock).mockImplementation(async (fn: string) => ({ kb_profile_list: [mine], kb_profile_get: mine, kb_profile_capabilities: builderCaps, kb_side_run_list: [], kb_profile_trials: [] } as Record<string, unknown>)[fn] ?? null);
+  expect(frame.facts.risk.items).toEqual(["The pot passed its end line (5% below its peak): kaibo buys again only in a new run"]);
+  const home = await draw(<HomeScreen />, { frame, seeds: s });
+  expect(screen.getByText("No stocks at the last close")).toBeTruthy(); expect(screen.queryByText(/Stocks bought since then/)).toBeNull();
+  await home.unmount();
+  const pf = await draw(<PortfolioScreen />, { frame, seeds: s });
+  expect(screen.queryByText(/Stocks bought since then/)).toBeNull();
+  await pf.unmount();
+  const rules = await draw(<RulesScreen />, { frame });
+  expect(await screen.findByText(/^Ended at its end line · version 1/)).toBeTruthy(); expect(screen.queryByText(/^Running on paper/)).toBeNull();
+  await rules.unmount(); __route.params = { id: "2" };
+  await draw(<SavedRuleScreen />, { frame });
+  expect(await screen.findByText("Ended at its end line · version 1")).toBeTruthy();
 });

@@ -3,8 +3,7 @@
 import { useState } from "react";
 import { View } from "react-native";
 import { NAME } from "@kaibot/shared/brand";
-import { engineDetail, experimentView, experimentsFrom, findExperiment, multiDayFrom } from "@kaibot/shared/experiment";
-import { bookLine } from "@kaibot/shared/multiday";
+import { engineDetail, experimentView, experimentsFrom, findExperiment } from "@kaibot/shared/experiment";
 import { type Draft, dropDraft, editKey, useDrafts } from "@kaibot/shared/profiles/builder/drafts";
 import { NEW_RULE, asNewRule, goOn, savedPath } from "@kaibot/shared/profiles/builder/paths";
 import { MAIN_RUN, notFinished } from "@kaibot/shared/profiles/builder/words";
@@ -12,6 +11,7 @@ import { useRunProfile } from "@kaibot/shared/profiles/runs";
 import { useProfileList } from "@kaibot/shared/profiles/useProfileList";
 import { discarded } from "@kaibot/shared/rules";
 import { useRulesShape } from "@kaibot/shared/rulesshape";
+import { runOver } from "@kaibot/shared/endline";
 import { OWN_RULE, REPLAY_TAG, VIEW_ICON, currentRule, ownRuleNow, ruleRow } from "@kaibot/shared/rulesview";
 import { useRunCtx } from "../run";
 import { useTheme } from "../theme";
@@ -38,8 +38,8 @@ export function RulesScreen() {
   const [drop, setDrop] = useState<Draft | null>(null), [ask, setAsk] = useState(false);
   const { refetch } = q;
   const mine = list.filter((p) => p.kind === "custom"), live = mine.find((p) => p.active_run_id !== null), fresh = kept.filter((d) => d.id === null);
-  const rp = useRunProfile(run.id, run.kind === "paper"), md = multiDayFrom(engineDetail(overview?.heartbeat));
-  const now = currentRule(run, live, rp.data, run.kind === "paper" && (md?.bookEnded === true || bookLine(md?.raw, run.id)?.ended === true));
+  const rp = useRunProfile(run.id, run.kind === "paper"), over = runOver(overview, live?.active_run_id ?? null);
+  const now = currentRule(run, live, rp.data, run.kind === "paper" && runOver(overview, run.id), over);
   const cards = (lib.data?.rules ?? []).filter((r) => !discarded(r)), lists = lib.data?.lists ?? [], count = mine.length + fresh.length;
   const shape = useRulesShape(q.isPending || lib.isPending ? null : [count, cards.length, lists.length || 1]);
   return (
@@ -68,7 +68,7 @@ export function RulesScreen() {
             extra={<Press onPress={() => { setDrop(d); setAsk(true); }} accessibilityLabel={`More for ${d.name ?? "the unnamed rule"}`} style={{ width: 48, alignItems: "center", justifyContent: "center" }}><Icon d={MORE} size={20} stroke={3} /></Press>} />)}
           {mine.map((p) => { const side = sides.some((s) => s.status === "active" && s.profile.id === p.id), edit = kept.some((d) => d.key === editKey(p.id) && d.base === p.version); return (
             <ListRow key={p.id} icon={VIEW_ICON.trend} tone="violet" title={p.name} to={savedPath(p.id)}
-              sub={`${ownRuleNow(p.active_run_id !== null, side)} · version ${p.version}${edit ? " · changes not saved" : ""}`} />); })}
+              sub={`${ownRuleNow(p.active_run_id !== null, side, over)} · version ${p.version}${edit ? " · changes not saved" : ""}`} />); })}
         </ListCard>}
 
       {/* after useRulesShape's wait each group still comes after the ones above it (owner, 24 Dec 2026) */}

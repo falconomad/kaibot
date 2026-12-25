@@ -26,6 +26,7 @@ import { heldBook } from "@kaibot/shared/book";
 import { useExtended } from "@kaibot/shared/useExtended";
 import { useMarks } from "@kaibot/shared/useMarks";
 import { RunBadges } from "../profiles/RunBadges";
+import { runOver } from "@kaibot/shared/endline";
 import { useFrame, useRunCtx } from "../run";
 import { useTheme } from "../theme";
 import { ListCard, ListLoading, ListRow, SectionHead } from "../ui/Cards";
@@ -117,7 +118,7 @@ function Live({ online }: { online: boolean }) {
           <Segmented dense label="Chart range" items={RANGES.filter(([k]) => v.ranges.includes(k)).map(([k, , label]) => [k, label] as const)} value={v.range} onChange={setRange} />
           {v.rangeChange && <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><Figure v={v.rangeChange.usd} size="sm">{`${signedMoney(v.rangeChange.usd)} (${v.rangeChange.pct})`}</Figure></View>}</View> : null} /></Card></ErrorBoundary>
 
-      {paper && <ErrorBoundary name="Holdings"><TopHoldings waiting={soon} loading={!v.book && !bookQ.isError} rows={v.rows} max={v.book?.positions.length ? null : run.level ? LEVELS[run.level].maxPositions : null} none={noHoldings(v.book, bookQ.isError, !v.ended)} fresh={v.rowsFresh} from={v.live?.live ? "live" : v.live?.engine ? "engine" : "close"} /></ErrorBoundary>}
+      {paper && <ErrorBoundary name="Holdings"><TopHoldings waiting={soon} loading={!v.book && !bookQ.isError} rows={v.rows} max={v.book?.positions.length ? null : run.level ? LEVELS[run.level].maxPositions : null} none={noHoldings(v.book, bookQ.isError, !v.ended && !runOver(overview, run.id))} fresh={v.rowsFresh} from={v.live?.live ? "live" : v.live?.engine ? "engine" : "close"} /></ErrorBoundary>}
 
       <SectionHead>What to know</SectionHead>
       <ListCard label="What to know">

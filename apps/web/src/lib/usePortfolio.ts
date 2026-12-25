@@ -1,5 +1,6 @@
 // Portfolio's data (split from pages/Positions.tsx for the phone app, decision 29): the queries, the open list, the next
 // close's plan and the closed lists, for the web's page and the phone's.
+import { runOver } from "./endline";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { type Overview, type Run, api } from "./api";
@@ -90,7 +91,7 @@ export function usePortfolio(run: Run, overview: Overview | undefined, tab: "ope
   const showClosed = tab === "closed" || run.kind === "replay";
   // #1971: "0 open" only of a booked close, and as of it; before the run's first close the count is not known
   const countKnown = run.kind !== "paper" || (!!b && holding(b) !== null) || open.length > 0;
-  const none = noHoldings(b, book.isError, !["ended", "stopped"].includes(run.status));
+  const none = noHoldings(b, book.isError, !["ended", "stopped"].includes(run.status) && !runOver(overview, run.id));
 
   const orders: NextOrder[] = withCarry.map((o) => ({ ...o, unfilled: matchU(o.rule, o.symbol, o.fillsAt) }));
   const fresh = paper && ["running", "paused"].includes(run.status) ? holdingsFreshness(live, b?.session, mk.watching, mk.pricesAt) : null;

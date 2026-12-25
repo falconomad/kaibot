@@ -3,6 +3,7 @@ import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { markPot } from "../lib/potmark";
 import { Link } from "react-router-dom";
 import { useOnline, useRunCtx } from "../components/Shell";
+import { runOver } from "../lib/endline";
 import { asOfLine } from "../lib/snapshot";
 import { LimitMeters } from "../components/LimitMeters";
 import { PotChart } from "../components/PotChart";
@@ -175,7 +176,7 @@ export function Live() {
       </section>
       </ErrorBoundary>
 
-      {run.kind === "paper" && <ErrorBoundary name="Holdings"><TopHoldings none={noHoldings(book, bookQ.isError, !ended)} fresh={rowsFresh} from={live?.live ? "live" : live?.engine ? "engine" : "close"} rows={rows} max={book?.positions.length ? null : lv?.maxPositions ?? null} waiting={soon} loading={!book && !bookQ.isError} /></ErrorBoundary>}
+      {run.kind === "paper" && <ErrorBoundary name="Holdings"><TopHoldings none={noHoldings(book, bookQ.isError, !ended && !runOver(overview, run.id))} fresh={rowsFresh} from={live?.live ? "live" : live?.engine ? "engine" : "close"} rows={rows} max={book?.positions.length ? null : lv?.maxPositions ?? null} waiting={soon} loading={!book && !bookQ.isError} /></ErrorBoundary>}
       </div>
       {/* S7-15 (#1652, audit 7): on the first phone screen the pot, its change and the chart; the notices come after the
           chart and the day's movers, where a late card (S7-17: the earnings card, layout shift 0.13) moves nothing in view.
