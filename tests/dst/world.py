@@ -1173,6 +1173,12 @@ class Venue(SimBroker):
         return out
 
 
+def spun_off_minutes(parent, ratio: float):
+    """The minutes of a spin-off's new stock: the parent's, at the price `FaultyBroker` gives the new shares."""
+    k = faulty.SPINOFF_BASIS / ratio
+    return parent.assign(**{c: parent[c] * k for c in ("o", "h", "l", "c", "vw")})
+
+
 class KeptBroker(Dividends, FaultyBroker):
     """The faulty venue, paying cash dividends (`Dividends`, #1215: none unless the scenario draws or forces them),
     with the liveness mode's kept faults (audit 3, T-5; `Scenario.keep`): while `keeping`, every
@@ -1739,6 +1745,11 @@ class World:
             if f is not None:
                 r = float(a["ratio"])
                 self._whole[a["symbol"]] = f.assign(**{c: f[c] / r for c in ("o", "h", "l", "c", "vw")}, v=f["v"] * r)
+        if a["kind"] == "spin_off" and any(sym == a["symbol"] for sym, _, _ in self.halts):
+            # soak 25 Dec 2026 (seed 284302649): the venue makes the new stock's minutes from the parent's feed, which
+            # lacks the minutes of a halt of the parent. The new company is a stock of its own and trades on: without
+            # its minutes the engine's sale of it rested and expired, and the checker called the held shares wrong
+            self.history.frames[a["new_symbol"]] = spun_off_minutes(self._whole[a["symbol"]], float(a["ratio"]))
         if a["kind"] in ("split", "spin_off"):
             old, self.daily_all = self.daily_all, daily_from(self._whole, self.week, self.stocks, self._shapes)
             if a["kind"] == "split":  # triage 5 (soak run 49354192002): the real store keeps its bars RAW (as traded,
