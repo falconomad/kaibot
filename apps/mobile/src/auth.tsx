@@ -13,7 +13,7 @@ import { dropAccountKeys, watchUser } from "@kaibot/shared/accountkeys";
 import { NO_ACCOUNT, TOO_MANY, isNoAccount, isSignupRefused, takeAttempt } from "@kaibot/shared/attempts";
 import type { agreementMeta } from "@kaibot/shared/agreement";
 import { cleanEmailCode } from "@kaibot/shared/emailcode";
-import { aalOf, cleanCode, needsCode } from "@kaibot/shared/mfa";
+import { aalOf, cleanCode, meOrCode, needsCode } from "@kaibot/shared/mfa";
 import { APP_LINK, type OpenLink } from "@kaibot/shared/openlink";
 import { codeError, noConnection, plainError, serverFailed } from "@kaibot/shared/errorwords";
 import { BAD_LINK, EMAIL_NEEDED, NO_FACTOR, REFUSED, emailCodeError, inviteData, inviteProblem, looksLikeEmail } from "@kaibot/shared/signinwords";
@@ -106,10 +106,13 @@ export function AuthProvider({ children, client: given }: { children: ReactNode;
 
   const code = !!session && needsCode(aalOf(session)), uid = session && !code ? session.user.id : null;
   const snap = useMemo(() => readSnapshot(uid), [uid]);
-  const owner = useQuery({ queryKey: ["owner", uid ?? undefined], queryFn: () => api!.claimOwner(), enabled: !!uid && !!api, staleTime: Infinity, retry: again,
+  // an answer from before the code is not the answer after it (lib/mfa.ts meOrCode)
+  const [asked, setAsked] = useState(code);
+  if (code && !asked) setAsked(true);
+  const owner = useQuery({ queryKey: ["owner", uid ?? undefined, asked], queryFn: () => api!.claimOwner(), enabled: !!uid && !!api, staleTime: Infinity, retry: again,
     placeholderData: snap ? true : undefined,
     refetchInterval: deadSpot });
-  const me = useQuery({ queryKey: ["me", uid ?? undefined], queryFn: () => api!.meAtSignIn(), enabled: !!uid && !!api && owner.data === false, staleTime: Infinity, retry: again, refetchInterval: deadSpot });
+  const me = useQuery({ queryKey: ["me", uid ?? undefined, asked], queryFn: () => meOrCode(api!.meAtSignIn, () => client!.auth.refreshSession()), enabled: !!uid && !!api && owner.data === false, staleTime: Infinity, retry: again, refetchInterval: deadSpot });
 
   // "not the owner" is only half an answer: who it is then can fail or wait in the same way
   const who = owner.data === false ? me : owner, { refetch, isPending, isError, error } = who, paused = who.fetchStatus === "paused";

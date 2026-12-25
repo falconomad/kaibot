@@ -6,6 +6,7 @@
 // owner can't be locked out by turning this on. Once the account has a verified factor, the database refuses an aal1
 // token on every owner and helper path (migration 0061, `kaibot.mfa_ok()`; W6-12, #1598): this gate asks for the code
 // so the owner sees the prompt instead of "not authorised".
+import type { AuthError } from "@supabase/auth-js";
 import type { Session } from "./supa";
 
 type Level = "aal1" | "aal2" | null;
@@ -34,6 +35,20 @@ export function aalOf(session: Pick<Session, "access_token" | "user"> | null): A
 /** Ask for the code: the account has a verified factor and this session has not used it yet. A session without a
  *  factor never needs one. */
 export const needsCode = (a: Aal): boolean => a.nextLevel === "aal2" && a.currentLevel !== "aal2";
+
+/** R4-APP-1: who is here, after the server said "not the owner". It says so of the owner too when two-factor was turned on
+ *  with another device: this session is from before and does not know of the factor. So for anyone who is no member the
+ *  session is renewed, once, before "Not your dashboard" may be said: with a verified factor in it the gate asks for the
+ *  code, and this never answers (what the server says after the code is asked anew). A renewal that did not get through is
+ *  an error, never a "no". */
+export async function meOrCode<T extends { member?: boolean } | null>(me: () => Promise<T>,
+  renew: () => Promise<{ data: { session: Session | null }; error: AuthError | null }>): Promise<T> {
+  const m = await me();
+  if (m?.member) return m;
+  const { data, error } = await renew();
+  if (error) throw error;
+  return needsCode(aalOf(data.session)) ? new Promise<T>(() => undefined) : m;
+}
 
 /** A code as an authenticator app shows it: six digits. Spaces (some apps show "123 456") are dropped. */
 export const cleanCode = (s: string): string => s.replace(/\s+/g, "");

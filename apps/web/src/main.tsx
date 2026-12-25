@@ -10,7 +10,7 @@ import "./app.css";
 import { api, stopRealtime, supa } from "./lib/api";
 import { resetUserData, watchUser } from "./lib/session";
 import { Shell } from "./components/Shell";
-import { aalOf, needsCode } from "./lib/mfa";
+import { aalOf, meOrCode, needsCode } from "./lib/mfa";
 import { keptSession, offlineNow } from "./lib/keptsession";
 import { Live, loadLow } from "./pages/Home";
 import { loadSheet } from "./components/SheetLater";
@@ -200,11 +200,14 @@ function Gate() {
   // check is on its way it lets the shell open on them, labelled with their time; the server's answer still decides.
   const uid = session && !code ? session.user.id : null;
   const snap = useMemo(() => readSnapshot(uid), [uid]);
-  const owner = useQuery({ queryKey: ["owner", session?.user.id], queryFn: api.claimOwner, enabled: !!session && !code, staleTime: Infinity,
+  // an answer from before the code is not the answer after it (lib/mfa.ts meOrCode)
+  const asked = useRef(code);
+  asked.current ||= code;
+  const owner = useQuery({ queryKey: ["owner", session?.user.id, asked.current], queryFn: api.claimOwner, enabled: !!session && !code, staleTime: Infinity,
     placeholderData: snap ? true : undefined });
   // Not the owner: an invited member (0045's kb_me) gets their own page; anyone else, or before 0045, "Not your dashboard".
   // A member whose profile was not made at confirmation gets it made here first (0046's kb_profile_repair, #635).
-  const me = useQuery({ queryKey: ["me", session?.user.id], queryFn: api.meAtSignIn, enabled: !!session && owner.data === false,
+  const me = useQuery({ queryKey: ["me", session?.user.id, asked.current], queryFn: () => meOrCode(api.meAtSignIn, () => supa.auth.refreshSession()), enabled: !!session && owner.data === false,
     staleTime: Infinity, retry: 1 });
   const answered = owner.isError || owner.fetchStatus === "paused" || (owner.data === false ? !me.isPending || me.fetchStatus === "paused" : !owner.isPending);
   useEffect(() => {
