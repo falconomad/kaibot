@@ -282,7 +282,7 @@ log = logging.getLogger("kaibot.engine.daily")
 SEND_FROM, SEND_UNTIL = minus(REGULAR_CLOSE, NEAR_CLOSE_MIN), minus(REGULAR_CLOSE, 3)  # 15:50 / 15:57 ET
 SEND_LAST_MIN = 3
 SEND_BEAT_S = 10.0  # E-1 (#1196): the send loop beats after an order once this long passed since its last beat
-REFUSED_WAIT_S = 600.0  # R7-ORDER-1: the longest `_refused_sales` waits for a refused sale that is still looked up
+LAST_PASS_S = 60.0  # R7-QA-1: a pass this close to the close is the last one before it (a pass a minute)
 UNSENT_FROM = time(12, 57)  # E-11 (#1195): the earliest end of a send window (an early close's), for `_unsent_sales`
 # #780: the reason journalled (`md_send.not_sent`) for a decision's buy the evening's daily view has no column for
 NO_DAILY_BAR = "no_daily_bar"
@@ -626,7 +626,7 @@ class LiveDaily:
         self._failed_check: set[str] = set()  # rules whose last wait was a store failing the integrity check
         self._dropped: dict[str, tuple[str, str]] = {}  # rule -> (fill session, note): stocks the gate left out
         self._said: dict[str, str] = {}  # rule -> the last orders event (a retry that changes nothing is silent)
-        self._sale_alarm: date | None = None  # audit 2 5.9: the session whose refused sales were last checked
+        self._sale_alarm: date | None = None  # R7-QA-1: the day the refused sales of the session before were checked
         self._missed: dict[str, tuple[str, str]] = {}  # rule -> (session, the heartbeat's plain note)
         # audit 3, E-2: rule -> (the close its decision step failed after, why in plain words, the run), until it
         # decides again; and the failures already raised as an event in this process (rule, close, error)
@@ -1030,7 +1030,13 @@ class LiveDaily:
         auction), from then on at every call.
         """
         self._shadow_collect()  # #310: an observer's finished records (never read back by this path)
-        self._sync(force)
+        try:
+            self._sync(force)
+        finally:  # R7-QA-1: also after the close, after a restart, and when the venue could not be read
+            try:
+                self._refused_sales(self.now().astimezone(NY).date())
+            except Exception:
+                log.exception("audit 2 5.9: the refused-sales check failed (tried again at the next pass)")
         try:  # E36-2 (#1539): a fail-safe stop on a rule without stops goes as soon as the engine ticks again
             self._release_failsafe_stops()
         except Exception:
@@ -2000,7 +2006,6 @@ class LiveDaily:
             return []
         window = self.in_window(self.now())
         if not window:
-            self._refused_sales(session)  # audit 2 5.9: the window is over with a sale still refused: the alarm
             self._unsent_sales(session)  # E-11 (#1195): the window is over with a due sale never sent: the alarm
         if not window and self._caught_up == session:
             return []
@@ -2521,33 +2526,68 @@ class LiveDaily:
         return {**planned, "targets": [x for x in planned["targets"] if str(x[0]) not in bad],
                 "not_sent": {**(planned.get("not_sent") or {}), **{x: NOT_A_TICKER for x in bad}}}
 
-    def _refused_sales(self, session: date) -> None:
-        """Audit 2, 5.9: after the send window of `session`, every sale (not a stop) whose LAST attempt of the
-        session the venue refused (and that was not left out afterwards as already made, E10-1): one
-        `multi_day_sale_refused` alarm per session (and per process). The sale is not lost: it is still a target, and
-        `_pending` (a part: `_refused_parts`) sends it again at the next session. Nothing is journalled when no sale
-        was refused, and nothing is read from the venue."""
-        if self._sale_alarm == session or self._window_left(self.now()) > 0:
-            return  # before the window ends (or already said)
+    def _refused_sales(self, today: date) -> None:
+        """Audit 2, 5.9: after the send window, every sale of the session (not a stop) whose LAST attempt the venue
+        refused, whose shares are still held and that was not left out afterwards as already made (E10-1): a
+        `multi_day_sale_refused` alarm, once per sale, also across restarts (`md_sale_refused`, journalled after the
+        event: an engine that dies between the two says it twice, never not at all). The sale is not lost: it is still a
+        target, and `_pending` (a part: `_refused_parts`) sends it again at the next session. Reads the journal and
+        the ledger only.
+
+        R7-QA-1: called at every sync, so also after the close and after a restart, then also for the run's last session
+        before `today` (an engine down until the next morning). A sale refused after a lost answer and still looked up
+        holds back no other: it is said by itself when that is over, at the latest at the last pass before the
+        close, as still being checked."""
+        rid = self.account.run_id()
+        if rid is None or self.om is None:
+            return
+        self._say_refused(today, rid)
+        if self._sale_alarm != today:
+            before = max((x.session for x in self.om.orders.values() if x.side == "sell" and x.purpose != "stop"
+                          and x.run_id in (None, rid) and x.session and x.session < str(today)), default=None)
+            if before is not None:
+                self._say_refused(date.fromisoformat(before), rid, over=True)
+            self._sale_alarm = today
+
+    def _say_refused(self, session: date, rid: int, over: bool = False) -> None:
         last: dict[tuple[str, str], OrderRecord] = {}
         for x in self.orders_of(session):  # the order manager keeps them in the order they were made
-            if x.side == "sell":
+            if x.side == "sell" and x.run_id in (None, rid):
                 last[(x.strategy, x.symbol)] = x
-        if self._window_left(self.now()) > -REFUSED_WAIT_S and any(x.state in UNCONFIRMED and x.refused
-                                                                   for x in last.values()):
-            return  # R7-ORDER-1: refused after a lost answer and still looked up: said when that is over
-        self._sale_alarm = session
-        made = self._all_made_sales(session)
-        bad = sorted((k, x) for k, x in last.items() if x.state is St.REJECTED and k[1] not in made.get(k[0], {})
-                     and _refused(x))
-        if not bad:
+        plain = {k: x for k, x in last.items() if x.state is St.REJECTED and _refused(x)}
+        doubt = {k: x for k, x in last.items() if x.state in UNCONFIRMED and x.refused}
+        if not plain and not doubt:
             return
-        sales = [[k[0], k[1], x.coid, str(x.refused or x.reason or "")[:160]] for k, x in bad]
-        log.error("audit 2 5.9: sales still refused at the end of the send window of %s: %s", session, sales)
-        self.event("multi_day_sale_refused", {"session": str(session), "sales": sales,
-                                              "action": "the venue refused these sales at every try of the "
-                                                        "window: they are sent again at the next session; "
-                                                        "check the reason at the broker"})
+        left = 0.0 if over else self._window_left(self.now())
+        if left > 0:
+            return  # before the window ends
+        if not over and left + 60 * SEND_LAST_MIN > LAST_PASS_S:
+            doubt = {}  # R7-ORDER-1: refused after a lost answer and still looked up: said when that is over
+        said = {(str(s), str(sym)) for b in self._entries("md_sale_refused")
+                if b.get("run_id") == rid and b.get("session") == str(session) for s, sym in b.get("sales") or []}
+        made = self._all_made_sales(session)
+        held = getattr(self.account, "ledger_qty", lambda symbol: None)
+
+        def due(k: tuple[str, str]) -> bool:
+            q = held(k[1])  # None: not known, so it is said
+            return k not in said and k[1] not in made.get(k[0], {}) and (q is None or q > 1e-9)
+
+        for group, checking in ((plain, False), (doubt, True)):
+            bad = sorted(k for k in group if due(k))
+            if not bad:
+                continue
+            sales = [[*k, group[k].coid, str(group[k].refused or group[k].reason or "")[:160]] for k in bad]
+            log.error("audit 2 5.9: sales still refused at the end of the send window of %s%s: %s", session,
+                      " (still being checked)" if checking else "", sales)
+            self.event("multi_day_sale_refused", {
+                "session": str(session), "sales": sales, **({"checking": True} if checking else {}),
+                "action": ("refused, still being checked: the venue refused these sales, but an earlier try had no "
+                           "answer and may have reached it. If it did not, they are sent again at the next session; "
+                           "check the reason at the broker") if checking else
+                          ("the venue refused these sales at every try of the window: they are sent again at the next "
+                           "session; check the reason at the broker")})
+            self.journal.append("md_sale_refused", {"run_id": rid, "session": str(session),
+                                                    "sales": [list(k) for k in bad]})
 
     # ---------------------------------------------------------------- the pre-send gate (M9 1.16, issue #441)
     def _sizing_closes(self, rule: str, session: date, symbols: Sequence[str]) -> dict[str, float]:

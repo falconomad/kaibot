@@ -338,6 +338,7 @@ SALE_NEUTRAL = ("sale_refused", "submit_refused", "calendar_down", "mark_bad")
 CANCEL_FAULTS = ("cancel_lost", "cancel_late")  # 12d (and the kept ones for 12a): a fault of one stock's order
 log = logging.getLogger("kaibot.dst")
 SAID = {  # the journal entries the trace shows, with the fields that tell the story
+    "md_sale_refused": ("session", "sales"),  # R7-QA-1
     "run": ("run_id", "amount"), "om_intent": ("coid", "side", "qty", "type"), "om_state": ("coid", "state", "reason"),
     "fill": ("coid", "activity", "side", "qty", "px"), "md_decision": ("session", "fill_session", "late", "note"),
     "md_send": ("session", "late_of", "targets"), "md_sent": ("session", "sent", "skipped"),
