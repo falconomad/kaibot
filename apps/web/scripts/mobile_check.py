@@ -1034,7 +1034,11 @@ def stress_notes(browser, dist: pathlib.Path, metrics: str, fails: list[str]) ->
 
 # The live state on a page: the freshness line (its text, and that it fits its box and the screen), how many rows carry
 # a change today, and the longest figure in a row's end column.
-LIVE_JS = """() => { const f = document.querySelector('.fresh'); const r = f ? f.getBoundingClientRect() : null;
+# A logo far below the screen is not asked for until the person scrolls near it (StockBadge: loading="lazy"), so its
+# waiting tile is right (#2158); it is not counted as something that loops. On the screen, or once loaded, it is.
+LIVE_JS = """() => { const unasked = (e) => { const i = e.matches('.badge.wait') && e.querySelector('img[loading=lazy]');
+    return !!i && !i.complete && e.getBoundingClientRect().top > innerHeight; };
+  const f = document.querySelector('.fresh'); const r = f ? f.getBoundingClientRect() : null;
   const ends = [...document.querySelectorAll('.hold-end, .row-end, .sp-end')];
   const wide = ends.filter((e) => e.scrollWidth > e.clientWidth + 1 || [...e.children].some((k) => k.getBoundingClientRect().left < e.parentElement.getBoundingClientRect().left)).length;
   return { line: f ? f.textContent : null, live: !!f && f.classList.contains('live'), lines: f ? Math.round(r.height / parseFloat(getComputedStyle(f).lineHeight)) : 0,
@@ -1044,7 +1048,7 @@ LIVE_JS = """() => { const f = document.querySelector('.fresh'); const r = f ? f
     hero: (document.querySelector('.hero') || {}).textContent || null,
     heroOver: !!document.querySelector('.hero') && document.querySelector('.hero').scrollWidth > document.querySelector('.hero').clientWidth + 1,
     moving: document.getAnimations().filter((a) => a.effect && a.effect.getComputedTiming().iterations === Infinity
-      && a.effect.target && a.effect.target.closest('.home-hero, .hold-rows, .rows, .lc, .pos-head')).length }; }"""
+      && a.effect.target && a.effect.target.closest('.home-hero, .hold-rows, .rows, .lc, .pos-head') && !unasked(a.effect.target)).length }; }"""
 
 
 def stress_live(browser, dist: pathlib.Path, metrics: str, fails: list[str]) -> None:
