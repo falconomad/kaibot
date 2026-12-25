@@ -116,6 +116,8 @@ class CorporateActions:
                 wait.update({str(r.get("symbol")): "Alpaca's corporate-actions record unreadable" for r in rows
                              if r.get("activity_type") in SPLIT_ROW_TYPES and r.get("symbol")})
         for a in acts:
+            if self.corporate_actions is None and self._split_before_buys(b, a):
+                continue
             if self.corporate_actions is None and self._split_after_buy(b, a, today):
                 wait[a.symbol] = "shares bought on or after the ex-date: the split is not booked"
                 continue
@@ -198,6 +200,16 @@ class CorporateActions:
             sign = -1.0 if f["_kind"] == "fill" and f.get("side") != "buy" else 1.0
             held[str(f.get("strategy"))] = held.get(str(f.get("strategy")), 0.0) + sign * q
         return {k: v for k, v in held.items() if v > 1e-9}
+
+    def _split_before_buys(self, b, a: Action) -> bool:
+        """R4-ENGINE-3: the split is older than every share the run holds (the account's rows of the last days also hold
+        those of an old run): nothing to book, nothing in doubt. Not for shares bought on the ex-date, a split without
+        its announced ex-date, a trade without a day or a holding taken over (`position`): `_split_after_buy`."""
+        if a.kind != "split" or not a.ref.startswith("split:"):
+            return False
+        on, trades = a.ref.split(":")[2], self._run_trades(b, a.symbol)
+        return bool(trades) and not self._held_over(b, a.symbol, on) and all(
+            f["_kind"] == "fill" and _trade_day(f) and _trade_day(f) != on for f in trades)
 
     def _split_after_buy(self, b, a: Action, today: date) -> bool:
         """#1181 (point-in-time): a split applies only to shares held over its ex-date. When the run bought

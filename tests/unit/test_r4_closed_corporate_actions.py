@@ -3,11 +3,13 @@ blocks no buy. One the venue really has not applied still does both."""
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 from test_audit4_1204_unapplied_actions import TODAY, Eng, _said
 
 from kaibot.engine.corp_guard import Link
-from kaibot.engine.ledger import Ledger
+from kaibot.engine.ledger import Action, Ledger
 
 EX = "2026-12-07"
 SPIN = Link("spin_off", "GE", "GEV", EX, 0.25, "store-ca:1")
@@ -63,3 +65,22 @@ def test_an_action_the_venue_really_has_not_applied_still_alarms_and_blocks(link
     e, b = engine([link], *entries)
     e._unapplied_actions(b, TODAY)
     assert set(e._ca_unapplied) == {"GE"} and len(_said(e)) == 1
+
+
+SPLIT = Action("GE", EX, "split", ratio=2.0, ref=f"split:GE:{EX}:2", row_ref="alpaca:9")
+
+
+@pytest.mark.parametrize("entries,nothing", [
+    ([fill("2026-12-01", run_id=2), fill("2026-12-09")], True),  # the old run's split
+    ([fill("2026-12-01"), fill("2026-12-04", "sell"), fill("2026-12-09")], True),  # sold before it, bought after it
+    ([fill(EX)], False),  # on the ex-date the count is in doubt
+    ([fill("2026-12-01"), fill("2026-12-09")], False),
+    ([("position", {"run_id": 1, "strategy": "s", "symbol": "GE", "qty": 10.0, "px": 40.0,
+                    "session": "2026-12-09"})], False),
+])
+def test_a_split_before_every_purchase_of_the_run_is_nothing_to_book(entries, nothing):
+    e, b = engine([], *entries)
+    assert e._split_before_buys(b, SPLIT) is nothing
+    if not nothing:
+        assert e._split_after_buy(b, SPLIT, TODAY) and len(_said(e)) == 1
+    assert not e._split_before_buys(b, replace(SPLIT, ref="alpaca:9"))  # no ex-date on record: in doubt
