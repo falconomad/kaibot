@@ -1,7 +1,7 @@
 -- 0122 (backend-quant, 25 Dec 2026; audit loop, R7-APP-2 and R7-APP-3): a stock sold in parts, or on the day of its split.
 --
 -- Status (applied or pending): docs/ops/migrations_pending.md.
--- After 0121 (refused without it). Independent of 0120 and 0122: it replaces nothing that they replace. Before or after the
+-- After 0121 (refused without it). Independent of 0120: it replaces nothing that 0120 replaces. Before or after the
 -- website and the apps that read `sales`: without it they show what they showed.
 --
 -- What changes. Two read functions; every signature, right and key of their answers stays.
