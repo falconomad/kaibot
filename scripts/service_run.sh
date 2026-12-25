@@ -456,7 +456,7 @@ refused_backoff() {
   # whose signal lands while it parses one, as in `say` or the alarm's hostname)
   say "engine refused to start (exit code 5): its run holds multi-day sleeves and it has no daily path" \
       "(KAIBOT_MULTIDAY off, or no multi-day rule enabled; the ERROR line above names the fix;" \
-      "docs/ops/run_engine.md). Nothing was sent; the broker-held stops stay. Next try in $wait_s s"
+      "docs/ops/run_engine.md). Nothing was sent, and nothing sells the held shares meanwhile. Next try in $wait_s s"
   # The caller's trap ('stopping=1') is set: a stop before or during the wait ends it. In 1 s slices: a stop whose
   # trap runs between the check and `wait` (a race a single long `wait` lost, sitting out the whole back-off) costs
   # at most one slice; a stop during `wait` interrupts it at once.

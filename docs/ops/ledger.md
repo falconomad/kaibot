@@ -32,8 +32,8 @@ yet; a position is only held over a close when the engine was off at 15:55.
   Fix: keep `$KAIBOT_DATA_DIR` on a local disk (APFS on the Mac, ext4 or xfs on a server, a Docker volume and not
   a network share). Under the service (`scripts/service_run.sh`) launchd starts the engine again every minute and
   it is refused each time until the cause is fixed: the service log and the alarm say "refused its journal (exit
-  code 4)", nothing is sent to the broker meanwhile, and the broker-held stops, the watchdog and the dead-man keep
-  working. In Docker on a Mac the engine is a Linux process on a bind mount of `data/live`: write-ahead mode is
+  code 4)", nothing is sent to the broker meanwhile. The watchdog and the dead-man keep working, but nothing sells
+  the held shares, and today's rule has no stop at the broker. In Docker on a Mac the engine is a Linux process on a bind mount of `data/live`: write-ahead mode is
   asserted there too, but `fullfsync` is a macOS setting and does not apply (the Python mode gets it).
 - **Size and speed** (M10 1.24, #449; measured with `scripts/bench_journal.py` on a synthetic year: 252 sessions,
   15 positions, 110,828 entries, 412 MB). Before: a start took 7.3 s and held 1.56 GB, nearly all of it the 98,280
@@ -70,8 +70,8 @@ yet; a position is only held over a close when the engine was off at 15:55.
   engine and by the watchdog's read-only reader. An entry that fails, or one that has none where it must, is never
   folded: the error names the entry (`journal entry 4711 fails its checksum`).
   - At start: the engine logs the line and exits with **code 4** before it takes the lease or reads the broker.
-  - While running: the engine writes an `engine_error` event with the line, stops (broker-held stops stay; the
-    watchdog takes over as for any stop) and exits with code 4; every later start refuses the file the same way.
+  - While running: the engine writes an `engine_error` event with the line, stops (the watchdog
+    takes over as for any stop: it sells no multi-day share, and today's rule has no stop at the broker) and exits with code 4; every later start refuses the file the same way.
     The watchdog, on a journal it cannot trust, reads the ledger rows in Supabase instead.
   - What to do: the file is damaged (disk, or a bad copy). Move it aside and restore last night's backup, or start
     a fresh journal from Supabase ("Taking over" below). Do not edit the file.

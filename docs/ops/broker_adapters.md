@@ -126,7 +126,7 @@ configuration alone.
 
 **Fail-safes (assumption 15).** The Supabase dead-man works because Alpaca is plain HTTPS with two keys. A socket
 to a gateway on the engine's own machine cannot be reached from Postgres, and dies with that machine. An IB
-deployment needs a different off-box protection: stops resting at the broker (already the multi-day design), plus
+deployment needs a different off-box protection: stops resting at the broker (today only for a rule with a stop, and `trend_momentum` has none), plus
 either IBKR's REST API from the dead-man if its session can be held without the machine, or a second small host.
 This is the hardest open question and should be answered before any adapter code.
 
