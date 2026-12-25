@@ -405,13 +405,15 @@ def test_sql_a_promotion_the_engine_refuses_gives_the_side_run_back(main, why):
 
 
 @needs_pg
-@pytest.mark.parametrize("extra", [{"run_checked": True}, {"error": "boom"}, {"refused": "other", "error": "x"}])
-def test_sql_only_a_promotion_refused_for_its_run_gives_the_side_run_back(main, extra):
-    """Done; failed (the old run may be over by then); refused for something else, as before."""
+@pytest.mark.parametrize("extra,status", [({"run_checked": True}, "promoted"), ({"error": "boom"}, "active"),
+                                          ({"refused": "other", "error": "x"}, "active")])
+def test_sql_only_a_promotion_that_did_not_happen_gives_the_side_run_back(main, extra, status):
+    """Done: it is the main run. Failed or refused for something else: active again since 0121 (R1-DATABASE-4; before,
+    it stayed promoted and could not go on). A run made before the failure: tests/test_audit_loop_1_0121_sql.py."""
     _, cur, p = main
     sid, *_ = _promoted(p, cur)
     _engine_marks(extra)
-    assert _side(sid)["status"] == "promoted"
+    assert _side(sid)["status"] == status
 
 
 @needs_pg
@@ -462,7 +464,7 @@ def test_sql_a_saved_level_names_the_profiles_run(main):
     assert s["level_change_queued"] is True and queued() == [{"level": "conservative", "expected_run": rid}]
     assert j(f"public.kb_command_result('{s['level_command']}')")["state"] == "waiting"
     again = do_save("guided", "Bold", {"level": "conservative"}, pid=p["id"], base=2)
-    assert "level_command" not in again and len(queued()) == 1
+    assert again["level_command"] == s["level_command"] and len(queued()) == 1  # 0121: the one that waits, nothing new
 
 
 @needs_pg
@@ -473,7 +475,7 @@ def test_sql_a_save_while_a_new_run_of_the_same_profile_waits_is_for_that_new_ru
     rid = _run(p["id"])
     j(new_run(rid, p["id"]))
     _level(p, "conservative")
-    assert queued()[-1] == {"level": "conservative"}
+    assert queued()[-1] == {"level": "conservative", "after_new_run": "replace-key-1"}  # 0121: named by its key
 
 
 @needs_pg

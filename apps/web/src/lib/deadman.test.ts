@@ -44,6 +44,22 @@ describe("W6-3: the last-resort stop's dot", () => {
       .toEqual(["no paper keys stored", "it has not run yet"]);
   });
 
+  it("R2-OPS-2: each job by its own newest finished run, and a run in progress is no result", () => {
+    const at = (s: number) => new Date(NOW - s * 1000).toISOString();
+    const run = (status: string, s: number, job?: string) => ({ ...(job ? { job } : {}), status, message: "x", start: at(s) });
+    const problems = (...runs: ReturnType<typeof run>[]) => deadmanCheck(health({ runs }), null, undefined, NOW).problems.slice(1);
+    // kb_health's runs name no job: the acting one fails, the alarm one succeeded a second later
+    expect(problems(run("succeeded", 0), run("failed", 1), run("succeeded", 60), run("failed", 61))).toEqual(["its last run failed"]);
+    expect(problems(run("succeeded", 0), run("succeeded", 1), run("succeeded", 60), run("failed", 61))).toEqual([]);
+    expect(problems(run("running", 1), run("starting", 1), run("succeeded", 61), run("succeeded", 62))).toEqual([]);
+    expect(problems(run("running", 1))).toEqual(["it has not run yet"]);
+    // named runs: a job's own newest one, however long ago the other's is
+    expect(problems(run("succeeded", 0, "a_watch"), run("succeeded", 60, "a_watch"), run("failed", 120, "a"))).toEqual(["its last run failed"]);
+    // the time beside "Ready" is a finished run's
+    expect(deadmanCheck(health(), state({ runs: [run("running", 1, "kaibot_deadman"), run("succeeded", 61, "kaibot_deadman")] }), (x) => x, NOW))
+      .toMatchObject({ ok: true, line: `Ready · last check ${at(61)}` });
+  });
+
   it("while kb_deadman_state loads: not green, said as being checked", () => {
     expect(deadmanCheck(health(), undefined, undefined, NOW))
       .toMatchObject({ ok: false, line: "Not ready · its paper keys are being checked with the broker" });

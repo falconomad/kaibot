@@ -196,7 +196,7 @@ DAYS = [("2026-11-27", 10000, 10000, 10000, 0, 0, 0), ("2026-11-30", 10000, 1005
         ("2026-12-07", 10100, 10110, 9515.5, 0, 3, 0.06), ("2026-12-08", 10130, 10120, 9515.5, 0, 0, 0.06)]
 
 
-def _statement(calls: list[str], days=DAYS, events=None) -> list:
+def _statement(calls: list[str], days=DAYS, events=None, before: str = "") -> list:
     d = ",".join(f"(:r1, '{s}', {a}, {b}, {b}, {c}, {b - c}, {r}, {r}, {r}, {div}, {g}, 0, 0, '{s}T21:00:00Z')"
                  for s, a, b, c, r, div, g in days)
     spy = ",".join(f"(:r1, '{s}', 0, 0, 0.01)" for s, *_ in days)
@@ -212,6 +212,7 @@ def _statement(calls: list[str], days=DAYS, events=None) -> list:
         realized_venue, pnl_venue, pnl_shadow, dividends, gross, overnight, positions, ts) values {d};
       insert into kaibot.daily_result (run_id, session, pnl_venue, pnl_shadow, spy_ret) values {spy};
       insert into kaibot.event (ts, run_id, type, payload, hash) values {",".join(events)};
+      {before}
       set local test.uid = '{OWNER}'; set local role authenticated;
       {sel}
       rollback;""").splitlines()

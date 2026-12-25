@@ -49,10 +49,10 @@ def test_0067_is_additive_and_keeps_the_grants():
     assert " to anon" not in s
 
 
-def test_0067_is_the_only_later_definition_and_answers_0020s_keys():
+def test_only_0067_and_0121_define_it_again_and_0067_answers_0020s_keys():
     later = sorted(p.name for p in (ROOT / "migrations").glob("*.sql")
                    if p.name > M20.name and "function public.kb_book_closed(" in p.read_text())
-    assert later == [M67.name]
+    assert later == [M67.name, "0121_levels_fills_promotions.sql"]  # 0121: only the day of a fill differs
     keys = lambda p: set(re.findall(r"'(\w+)', (?:h|x|case|coalesce|round)", _fn(p)))  # noqa: E731
     assert keys(M20) <= keys(M67)
 

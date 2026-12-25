@@ -51,7 +51,8 @@ def test_0100_reads_the_fills_kb_tape_lists():
         assert want in s and want in tape_sql, want
     later = sorted(p.name for p in (ROOT / "migrations").glob("*.sql")
                    if p.name > M56.name and "function public.kb_tape(" in p.read_text())
-    assert later == [], "kb_tape changed after 0056: check kb_results_orders reads the same fills"
+    # 0121 took the reason's day from the broker's time in both functions (tests/test_audit_loop_1_0121_sql.py)
+    assert later == ["0121_levels_fills_promotions.sql"], "kb_tape changed after 0121: check kb_results_orders reads the same fills"
 
 
 def test_the_page_groups_the_way_the_function_does():
